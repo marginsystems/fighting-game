@@ -24,9 +24,10 @@ export function createGame({ world, ui, audio, events, input = createInput(), pl
       const pace = m.stop > 0 ? 1 : slow.k; left = Math.min(left + real * pace, DT * 5); let steps = 0
       while (left >= DT) {
         left -= DT; steps++
-        const read = (i) => (this.demo || i >= this.players ? brains[i].read(m.f[i], m.f[1 - i]) : input.read(i)); m.step(read(0), read(1))
+        const read = (i) => (this.demo || i >= this.players ? brains[i].read(m.f[i], m.f[1 - i], m) : input.read(i)); m.step(read(0), read(1))
         if (m.phase === 'ready' && m.p > wait) m.fight()
-        if (m.phase === 'ending' && m.p > 150) { if (m.match) for (const f of m.f) f.wins = 0; m.start(m.match ? 1 : m.round + 1); world.reset(m) }
+        if (m.phase === 'finisher' && m.p > 60) m.finished()          // the scenes come from src/cinema
+        if (m.phase === 'ending' && m.p > 150 && (!m.match || m.done)) { if (m.match) for (const f of m.f) { f.wins = 0; f.meter = 0 } m.start(m.match ? 1 : m.round + 1); world.reset(m) }
       }
       const df = steps ? steps : 0, a = left / DT, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: f.wins })
       world.update(m, a, m.stop > 0 ? 0 : real * pace * 60, m.stop > 0 ? 0 : real * pace, real); world.fx.shots(m.shots); void df
