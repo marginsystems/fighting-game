@@ -1,0 +1,17 @@
+# Hit effects
+
+You build the **hit effects** in `src/fx/` (textures in `public/fx/`), with the calls listed in `docs/PLAN.md` under Effects. Read `docs/WORKING.md` first and follow it: skills, checklist, PRs, clock.
+Skills to read: `threejs-game-rendering`, `KIT.md`.
+
+When somebody is hit, the player must feel it in the stomach.
+
+- **Never a flat ring, disc, perfect circle, plain oval or solid ribbon.** The owner has refused them again and again. Shock and smoke are torn, uneven and lit; a parry is a hard fan of sparks and a short bend of the picture.
+- **A blow has layers, each with its own timing:** a white-hot core for one or two pictures, a burst shaped along the blow, long thin streaks, white-hot slag that flies, bounces on the floor, cools from white to orange to dark and lights what it passes, rolling smoke, dust at the feet, sweat and blood torn off the way of the blow. What flies depends on what was struck: skin, leather, steel, the floor. Light, solid, heavy and crushing blows differ in size, time and shape; blocks are hard, small and metallic.
+- **Filmed, not drawn:** smoke and dust as lit volumes from high-quality flip-book pictures made by a script, with their own light direction; sparks as streaks with real motion; blood as stretchy drops and sheets that shine and leave marks on the floor for the match. Nothing moves at constant speed. No glow that whites out the fighters.
+- **Light:** `flashes` holds up to 4 lights the effects cast right now.
+- **Distortion:** a group `warp` whose meshes write a screen offset (red and green, 0.5 is none); the lead bends the picture by it: heat above molten steel, the hardest blows.
+- **Motion** of fast limbs, blades and the chain: smeared air and light along the true path, thin and broken.
+- Throwing blades with a spinning glint, chain lash with sparks along the links, falling debris at the wall, dust and stones at a slam, a knock-out blow nobody forgets. For scenes: `beam`, `fire`, `steam`, `sparks(at, dir, amount, seconds)`, `rain(freeze)`, `gore(level)` with `off` replacing blood by sparks and dark dust.
+- Fixed pools on the graphics card, no memory made during a fight, at most 25 draw calls, under 2.5 ms at the worst moment. `warm(renderer, scene, camera)` draws every effect once behind the loading picture, so the first hit never stutters. Shaders safe against negative powers and zero division.
+- Matter uses slowed time `dt`, flashes true time `real`.
+- **Check** in `dev/fx.html` (every call on a key): twelve pictures in a row for each kind of blow, and a real match from `index.html?still&muted&demo`, beside the reference.

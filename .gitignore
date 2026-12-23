@@ -1,0 +1,10 @@
+node_modules
+dist
+media
+.cache
+shots
+*.log
+.DS_Store
+__pycache__
+.env*
+tools/fighters/shared/packs/

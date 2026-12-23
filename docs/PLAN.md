@@ -1,0 +1,74 @@
+# How this game is built
+
+One browser game, nine parts, one owner per folder. Read [WORKING.md](WORKING.md) first (the owner's skills come before any code), then [LOOK.md](LOOK.md) and [CHECKLIST.md](CHECKLIST.md).
+
+## Who owns what
+
+Change only files in your own folders. If you need something from another part, write it in your PR text under "Needs" and work around it until it lands. The lead joins the parts.
+
+| Part | Folders |
+| --- | --- |
+| Mako (heavyweight) | `src/fighter/mako/`, `tools/fighters/mako/`, `public/fighters/mako/` |
+| Sable (kicker) | `src/fighter/sable/`, `tools/fighters/sable/`, `public/fighters/sable/` |
+| Fighter rendering | `src/fighter/*.js`, `src/fighter/shared/`, `public/fighters/shared/`, `tools/fighters/shared/` |
+| Stage | `src/stage/`, `tools/stage/`, `public/stage/` |
+| Hit effects | `src/fx/`, `public/fx/` |
+| Camera, supers, finishers | `src/view/camera.js`, `src/cinema/` |
+| Combat and game flow | `src/sim/`, `src/game/`, `test/` |
+| Interface | `src/ui/`, `public/fonts/` |
+| Sound and music | `src/audio/`, `public/audio/` |
+| Lead | `index.html`, `src/main.js`, `src/math.js`, `src/events.js`, `src/anim/`, the rest of `src/view/` (world, driver, post, anti-aliasing, light probes), `tools/bake/`, `tools/shoot.mjs`, `docs/`, `package.json` |
+
+Test pages go into `dev/<your part>.html` and `dev/<your part>.js`.
+
+## The world
+
+- Metres. `x` runs along the fight, `y` is up, `z` points to the camera. The fight happens at `z = 0`, walls at `x = +-5.1`, fighters stay within `x = +-4.55`.
+- `src/sim` holds the rules: 60 fixed steps a second, no pictures, no `Math.random`, no clock. Same input, same fight. It tells the rest what happened through `src/events.js`; read that file, it is the full list.
+- A picture reads the match and never changes it. During a hit stop the rules stand still while camera, sparks, cloth and sweat go on. Bullet time is a time scale: `dt` is slowed time, `real` is true time.
+- Poses come from `src/anim`: a pose solver (`rig.js`), clips as keys on move frames (`clip.js`), one file of clips per fighter. A move's pose depends only on the move and its frame.
+
+## The calls between the parts
+
+The game runs from the first day on plain stand-ins (`src/fighter/dummy.js`, `src/stage/index.js`, `src/fx/index.js`, `src/ui/index.js`, `src/audio/index.js`). They only hold what the running game calls today; the list below is what each part must offer in the end, and `src/cinema/` starts empty. Guard calls to another part's newer functions with `?.` until they land. Replace the inside, keep the calls. New optional calls are welcome.
+
+### Fighter: `createMako(opts)`, `createSable(opts)` (async)
+`opts = { renderer, quality: 'high' | 'low' }`, returns
+
+- `who`, `group` (goes into the scene), `skeleton` (`{ bones: [{ name, parent, at, rest, up }], index }`, see `src/fighter/skeleton.js`)
+- `setPose(rig, facing, dt)`: `rig.p[i]` and `rig.q[i]` are place and turn of bone `i` in the fighter's own space, which looks along `+x`. `facing` is `1` or `-1`; the left-looking fighter is a mirror image (`group.scale.x = -1`), so check normal maps and any lettering both ways
+- `where(bone, offset)`: a point in the world, for sparks and cameras
+- `hurt({ at, dir, power, kind })`: flesh ripples, sweat flies, bruises, cuts and blood stay for the match
+- `face(name, amount)`: `neutral effort pain shout ko rage grin blink`
+- `update(dt, real)`: cloth, hair and muscle follow; `reset()` for a clean round, `dispose()`
+- `light({ field, flashes })`: `field` is the stage's baked probe volume from the kit's `loadProbes` (light from six directions at every point, so head and feet differ); `flashes` is a list of up to 4 moving lights `{ at, colour, power, radius }` from sparks and molten steel
+- for finishers: `xray(amount, bone)`, `burn(amount)`, `soak(amount)`, `slice(planes)`, `hide(bones)`
+
+### Fighter asset
+One GLB per fighter, made by `tools/fighters/<who>/`. **The body is Quaternius' `Superhero_Male_FullBody` or `Superhero_Female_FullBody` with its 65 joints untouched: same names, parents, places and rest pose, same skin weights** (`pelvis`, `spine_01..03`, `neck_01`, `Head`, `clavicle_ upperarm_ lowerarm_ hand_` with fingers, `thigh_ calf_ foot_ ball_`, each `_l` and `_r`; y up, looking along +z). Everything worn is skinned to the same joints. The lead's `src/fighter/pack.js` turns a solved pose into those joints (`pose(rig, joints)`) and brings the fighter to size (Mako 1.96 m, Sable 1.74 m), so build in the pack's own size.
+Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `leather_*`, `metal_*`), face shapes are morph targets (`blinkL blinkR jaw smile snarl brow_up brow_down cheek_puff mouth_wide lips_tight`), textures: colour, normal, occlusion-roughness-metal, and a mask (red: how thin the flesh is, green: where sweat gathers, blue: where veins show). Hair, chain and straps that swing carry extra joints named `sim_<piece>_<row>_<column>` hanging on a pack joint.
+`bash tools/fighters/shared/fetch.sh` loads the packs once into `tools/fighters/shared/packs/` (CC0: bodies, hair, outfits, both animation libraries). They stay out of git.
+
+### Stage: `createStage({ renderer, quality })` (async)
+`group`, `env` (PMREM texture), `update(dt, real, { camera, fighters })`, `slam({ x, y, power })`, `wall({ side, y, power })`, `crowd(mood, amount)` (`idle cheer gasp chant`), `mood(name, amount)` (`fight super finish`), `reset()`, `dispose()`, `props` for finishers: `gears { at, spin(speed), jam() }`, `furnace { at, door(open), heat(amount) }`, `hammer { at, drop() }`, `crane { hook, move(x, y) }`.
+
+### Effects: `createFx({ renderer, quality })`
+`group`, `flashes` (up to 4 lights the effects cast right now), `update(dt, camera, real)`, `hit(e)`, `block(e)`, `parry(e)`, `dust({ x, z, dir, power, kind })`, `slam(e)`, `wall(e)`, `burst(e)`, `shots(list)`, `lash(on, from, to)`, `limb(side, bone, from, to, speed)` (motion trail), `blood({ at, dir, power })`, `sweat({ at, dir, power })`, `clear()`, `dispose()`. `e` is the event data plus `power` 0..1.2 and `who`.
+
+### Camera: `Director` in `src/view/camera.js`
+`cam`, `reset(a, b)`, `update(real, a, b)`, `blow(dir, power)`, `quake(power)`, `play(shots, base)`, `stop(blend)`. Cut scenes live in `src/cinema/`: `createCinema({ world, events })` with `play(id, side, match)`, `update(dt, real)`, `active`.
+
+### Interface: `createUI(root, { onAction })`
+`hud { show, set({ time, round, p1, p2 }), combo(side, hits, damage), fresh() }`, `call(name)`, `versus(a, b)`, `letterbox(on)`, `prompt(text)`, `toast(text)`, `title()`, `select()`, `pause()`, `moves(who)`, `result(data)`, `finishers(list)`, `close()`, `open`, `touch { show, ready }`, `sound(state)`. Moving in or out is animated, calls that show something return a promise.
+
+### Sound: `createAudio(events, { muted })`
+`wake()` on the first key or click, `setMuted(on)`, `muted`, `volume(kind, amount)`, `music(name)`, `duck(amount, seconds)`, `slow(amount)`, `say(name)`. Everything else it hears from the events.
+
+## Budgets
+
+60 pictures a second at 1080p on an ordinary laptop graphics card. A fighter: up to 100,000 triangles, 14 MB on disk. Stage: 500,000 triangles, 24 MB. Sound: 8 MB. Whole game: under 70 MB, playable after 35 MB. Textures as KTX2 or WebP. Only `three` at run time.
+
+## Working rules
+
+In [WORKING.md](WORKING.md). In short: skills first, small PRs, Auto land on, watch to landed, pictures looked at before anything is called done.
+Code: plain modules, no semicolons, short plain comment on top of each file saying what it does. `npm test` must pass. `bash tools/setup.sh && node tools/shoot.mjs shots/x.jpg --url 'index.html?still&muted&demo' --js 'film(40)' --js 'film(80)'` writes a sheet; `film(n)` moves the game on by `n` pictures of 1/60 s; several statements in one `--js` end with `return ...`.
