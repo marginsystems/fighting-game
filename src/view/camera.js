@@ -1,36 +1,59 @@
-// The camera operator. In a fight it stays calm and keeps both in the frame; a blow nudges it; scenes give it exact shots.
+// The camera operator. In a fight it stands at chest height, follows softly and keeps both in the picture; a blow makes it lean in and settle;
+// a knock-out gets one slow low swing around the falling body; scenes give it exact shots.
 import * as THREE from 'three'
-import { RAD, clamp, lerp, smooth, chance } from '../math.js'
+import { RAD, clamp, lerp, smooth, mix3 } from '../math.js'
 
-const KEYS = ['yaw', 'pitch', 'd', 'fov', 'roll']
 const spring = (s, to, dt, w, z = 1) => { const n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let i = 0; i < n; i++) { s.v += ((to - s.x) * w * w - 2 * z * w * s.v) * h; s.x += s.v * h } return s.x }
-const S = (x = 0) => ({ x, v: 0 })
+const S = (x = 0) => ({ x, v: 0 }), put = (s, x) => { s.x = x; s.v = 0 }
+const KEYS = ['yaw', 'pitch', 'd', 'fov', 'roll'], LENS = 32, LENS_TALL = 40, NEAR = 4.95, SIDE = .98, SIDE_TALL = .62
+export const HEAD = 1.86                               // head of a jumper above their feet: up to here everybody stays in the picture
+const EDGES = .44, CORNER = 3.05                      // space kept beside a fighter, how far the camera goes into a corner
 
 export class Director {
   constructor(aspect = 16 / 9) {
-    this.cam = new THREE.PerspectiveCamera(24, aspect, .1, 400); this.x = S(0); this.y = S(1.1); this.d = S(7.4); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0)
-    this.trauma = 0; this.t = 0; this.rand = chance(77); this.shot = null; this.mix = 0; this.now = { at: [0, 1, 0], yaw: 0, pitch: 2, d: 7.4, fov: 24, roll: 0 }; this.calm = 1; this.last = null; this.pan = [0, 0]; this.screen = [.5, .5]
+    this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0)
+    this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.aim = 0; this.focus = null
+    this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
-  reset(a, b) { this.fight(a, b, 1, true); for (const s of [this.push, this.kickX, this.kickY, this.tilt]) { s.x = 0; s.v = 0 } this.trauma = 0; this.shot = null; this.mix = 0 }
+  reset(a, b) {
+    for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead]) put(s, 0)
+    this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
+  }
 
-  // where the calm camera wants to be for these two
+  // where the calm camera stands for these two
   fight(a, b, dt, now = false) {
-    const asp = this.cam.aspect, tall = asp < 1, fov = tall ? 32 : 24, th = Math.tan(fov * RAD / 2), tw = th * asp
-    const gap = Math.abs(a.x - b.x), high = Math.max(a.y, b.y), need = (gap / 2 + (tall ? .72 : 1.18)) / tw, up = (high + 2.35) / (1.62 * th)
-    const d = clamp(Math.max(need, high > .25 ? Math.min(up, 9) : 0), tall ? 6 : 6.1, tall ? 15 : 10.6), hh = d * th, x = clamp((a.x + b.x) / 2, -3.35, 3.35), y = hh * (tall ? .52 : .70) + Math.max(0, high - .9) * .28
-    if (now) { Object.assign(this.x, { x, v: 0 }); Object.assign(this.y, { x: y, v: 0 }); Object.assign(this.d, { x: d, v: 0 }) } else { spring(this.x, x, dt, 7.5); spring(this.d, d, dt, d > this.d.x ? 6.5 : 3.2); spring(this.y, y, dt, 6) }
-    return { at: [this.x.x, this.y.x, 0], yaw: 0, pitch: 2.2, d: this.d.x, fov, roll: 0 }
+    const asp = this.cam.aspect, tall = asp < 1, fov = tall ? LENS_TALL : LENS, th = Math.tan(fov * RAD / 2), tw = th * asp, near = tall ? 6 : NEAR, side = tall ? SIDE_TALL : SIDE
+    // a jump and a flight are seen coming: where they will be in a moment counts too
+    const soon = (f) => f.x + clamp((f.vx || 0) * .22, -.9, .9), rise = (f) => f.y + Math.max(0, f.vy || 0) ** 2 / 34, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x), mid = (lo + hi) / 2
+    const wide = Math.max(hi, soon(a), soon(b)) - Math.min(lo, soon(a), soon(b)), high = Math.max(a.y, b.y), peak = Math.max(rise(a), rise(b)) + HEAD
+    let d = Math.max((wide / 2 + side) / tw, near); if (peak > HEAD + .3) d = Math.max(d, peak / (1.83 * th))
+    if (Math.abs(mid - this.aim) > .09) this.aim = mid - Math.sign(mid - this.aim) * .09                                                 // small steps do not move the camera
+    if (now) { put(this.x, clamp(mid, -CORNER, CORNER)); put(this.d, d) } else {
+      const lead = spring(this.lead, clamp(((a.vx || 0) + (b.vx || 0)) / 2 * .12, -.3, .3), dt, 5)                                       // a run is met, not chased
+      spring(this.d, d, dt, d > this.d.x ? 7 : 2.8); spring(this.x, clamp(this.aim + lead, -CORNER, CORNER), dt, 6)
+    }
+    const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / (1.88 * th)); if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
+    const hw = this.d.x * tw, l = hi + EDGES - hw, r = lo - EDGES + hw; this.x.x = l < r ? clamp(this.x.x, l, r) : (l + r) / 2
+    const hh = this.d.x * th, far = clamp((this.d.x - near) / 2.2, 0, 1), y = Math.max(hh * (tall ? .56 : lerp(.76, .68, far)), Math.min(peak - hh, hh * .92)); if (now) put(this.y, y); else spring(this.y, y, dt, 8)
+    this.y.x = clamp(this.y.x, Math.min(high + HEAD - hh * .94, hh * .95), hh * .95)
+    return { at: [this.x.x, this.y.x, 0], yaw: tall ? 0 : -this.x.x / CORNER * 4, pitch: lerp(3.5, 2.6, far), d: this.d.x, fov, roll: 0 }
   }
 
-  // a blow: a short push in, a nudge along its way, a little roll, a tremble. Everything returns by itself
-  blow(dir, power) { const p = power * this.calm; this.push.v += 1.35 * p; this.kickX.v += dir * 1.5 * p; this.tilt.v += -dir * 9 * p; this.trauma = Math.min(1, this.trauma + .30 * p) }
+  // a blow: a short push in, a nudge along its way, a little roll. A tremble only when it is really heavy. Everything returns by itself
+  blow(dir, power) { const p = power * this.calm; this.push.v += 1.15 * p; this.kickX.v += dir * 1.3 * p; this.tilt.v += -dir * 8 * p; if (power > .9) this.trauma = Math.min(1, this.trauma + .34 * p) }
   quake(power) { const p = power * this.calm; this.kickY.v -= 1.9 * p; this.trauma = Math.min(1, this.trauma + .42 * p) }
+  // stay close to a place for a moment: a counter, a crushing blow, a super that starts
+  lean({ x, y, power = 1, time = .3, dir = 0 }) { if (this.down) return; this.spot = { x, y, power: power * this.calm, left: time, dir } }
+  // the knock-out: a slow low swing around the falling body, then back. body() tells where the body is
+  knock({ body, dir = 1, time = 2.5 }) { this.spot = null; const p = body(); this.down = { body, dir, time, t: 0, at: [S(p[0]), S(p[1])] } }
 
-  /* A shot list: [[time, { at, yaw, pitch, d, fov, roll, on }, ease], ...]. Places count from `x`, with +x toward the opponent (`face`).
+  /* A shot list: [[time, { at, yaw, pitch, d, fov, roll, on }, ease], ...]. Places count from `x`, with +x toward the opponent (`face`). The caller moves shot.t.
      ease: 'io' (default), 'lin', 'in', 'out', 'cut'. on: [side, bone] adds the place of a bone. blend: seconds to come from the fight camera, 0 = cut */
-  play(keys, { x = 0, face = 1, blend = 0, where } = {}) { this.shot = { keys, x, face, blend, where, t: 0 }; this.mix = blend ? 0 : 1; this.out = null; return this.shot }
-  stop(blend = .5) { if (this.shot) { this.out = { s: this.shot, blend }; this.shot = null } }
-  pose(k, s) { const [on, bone] = k.on || [], b = on != null && s.where ? s.where(on, bone) : [s.x, 0, 0], a = k.at || [0, 1, 0]; return { at: [b[0] + a[0] * s.face, b[1] + a[1], b[2] + a[2]], yaw: (k.yaw || 0) * s.face, pitch: k.pitch ?? 2, d: k.d ?? 6, fov: k.fov ?? 24, roll: (k.roll || 0) * s.face } }
+  play(keys, { x = 0, face = 1, blend = 0, where } = {}) { const s = { keys, x, face, where, t: 0 }; return this.film(() => this.frame(this.read(s)), blend, s) }
+  // a scene that works its own camera: look(real) gives { eye, at, fov, roll, focus } in the world for every picture
+  film(look, blend = 0, shot = {}) { shot.look = look; shot.blend = blend; this.from = this.now; this.shot = shot; this.mix = blend ? 0 : 1; this.out = null; this.down = null; this.spot = null; return shot }
+  stop(blend = .5) { if (this.shot) { this.out = blend ? { from: this.now, blend } : null; this.shot = null; this.mix = 1 } }
+  pose(k, s) { const [on, bone] = k.on || [], b = on != null && s.where ? s.where(on, bone) : [s.x, 0, 0], a = k.at || [0, 1, 0]; return { at: [b[0] + a[0] * s.face, b[1] + a[1], b[2] + a[2]], yaw: (k.yaw || 0) * s.face, pitch: k.pitch ?? 2, d: k.d ?? 5, fov: k.fov ?? LENS, roll: (k.roll || 0) * s.face } }
   read(s) {
     const k = s.keys, t = s.t; let i = 0; while (i < k.length - 1 && k[i + 1][0] <= t) i++
     const A = { ...k[0][1] }; for (let j = 1; j <= i; j++) Object.assign(A, k[j][1])
@@ -39,19 +62,35 @@ export class Director {
     const b = this.pose(B, s), u = (t - k[i][0]) / (k[i + 1][0] - k[i][0]), e = k[i + 1][2] || 'io', w = e === 'lin' ? u : e === 'in' ? u ** 2.2 : e === 'out' ? 1 - (1 - u) ** 2.4 : e === 'snap' ? 1 - (1 - u) ** 5 : smooth(0, 1, u)
     return this.blendPose(a, b, w)
   }
-  blendPose(a, b, w) { const o = { at: a.at.map((x, i) => lerp(x, b.at[i], w)) }; for (const k of KEYS) o[k] = lerp(a[k], b[k], w); return o }
+  blendPose(a, b, w) { const o = { at: mix3(a.at, b.at, w) }; for (const k of KEYS) o[k] = lerp(a[k], b[k], w); return o }
+  // from "look at this place from there" to the place of the lens itself
+  frame({ at, yaw, pitch, d, fov, roll }) { const y = yaw * RAD, p = pitch * RAD; return { at, eye: [at[0] + Math.sin(y) * Math.cos(p) * d, at[1] + Math.sin(p) * d, at[2] + Math.cos(y) * Math.cos(p) * d], fov, roll } }
+  between(a, b, w) { return { eye: mix3(a.eye, b.eye, w), at: mix3(a.at, b.at, w), fov: lerp(a.fov, b.fov, w), roll: lerp(a.roll || 0, b.roll || 0, w), focus: b.focus } }
+
+  leaning(p, real) {
+    const s = this.spot, on = !!s && s.left > 0; if (on) s.left -= real
+    const k = spring(this.near, on ? s.power : 0, real, on ? 17 : 5.5, .9); if (!s) return p
+    if (!on && Math.abs(k) < .002) { this.spot = null; return p }
+    return { ...p, at: [lerp(p.at[0], s.x, .30 * k), lerp(p.at[1], s.y, .20 * k), p.at[2]], d: p.d * (1 - .13 * clamp(k, 0, 1.8)), pitch: p.pitch - 2.2 * k, yaw: p.yaw + s.dir * 5 * k, roll: p.roll - s.dir * 1.5 * k }
+  }
+  knocked(p, real) {
+    const k = this.down; if (!k) return p
+    k.t += real; const u = k.t / k.time; if (u >= 1) { this.down = null; return p }
+    const b = k.body(), x = spring(k.at[0], b[0], real, 7), y = spring(k.at[1], b[1], real, 7), w = smooth(0, .20, u) * (1 - smooth(.66, 1, u)), go = smooth(-.1, .8, u)
+    return this.blendPose(p, { at: [x, Math.max(.42, y * .8 + .12), 0], yaw: k.dir * lerp(8, 38, go), pitch: lerp(1, -4.5, go), d: lerp(4.3, 3.3, go), fov: p.fov, roll: -k.dir * 2.5 }, w)
+  }
 
   update(real, a, b) {
-    this.t += real; let p = this.fight(a, b, real)
-    if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; const q = this.read(s); p = this.mix < 1 ? this.blendPose(p, q, smooth(0, 1, this.mix)) : q }
-    else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / Math.max(.01, o.blend)); if (this.mix <= 0) this.out = null; else p = this.blendPose(p, this.read(o.s), smooth(0, 1, this.mix)) }
-    this.now = p
+    this.t += real; const calm = this.frame(this.knocked(this.leaning(this.fight(a, b, real), real), real)); let p = calm
+    if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
+    else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
+    this.now = p; this.focus = (this.shot && p.focus) || null
     const zoom = spring(this.push, 0, real, 13, .62), kx = spring(this.kickX, 0, real, 17, .5), ky = spring(this.kickY, 0, real, 19, .42), roll = spring(this.tilt, 0, real, 14, .5)
     this.trauma = Math.max(0, this.trauma - real * 2.6); const tr = this.trauma * this.trauma, n = (f, s) => Math.sin(this.t * f + s) * .6 + Math.sin(this.t * f * 1.73 + s * 2.1) * .4
-    const c = this.cam, yaw = p.yaw * RAD, pit = p.pitch * RAD, d = p.d * (1 - clamp(zoom, -.1, .16)), k = p.d / 7
-    const sx = (kx * .45 + tr * n(61, 1) * .075) * k, sy = (ky * .4 + tr * n(53, 4) * .075) * k
-    c.fov = p.fov; c.position.set(p.at[0] + Math.sin(yaw) * Math.cos(pit) * d + sx * Math.cos(yaw), Math.max(.09, p.at[1] + Math.sin(pit) * d + sy), p.at[2] + Math.cos(yaw) * Math.cos(pit) * d - sx * Math.sin(yaw))
-    c.up.set(0, 1, 0); c.lookAt(p.at[0] + sx * .8, p.at[1] + sy * .8, p.at[2]); c.rotateZ((p.roll + roll * .5 + tr * n(37, 2) * .5) * RAD); c.updateProjectionMatrix(); c.updateMatrixWorld()
+    const c = this.cam, e = p.eye, t = p.at, dx = t[0] - e[0], dy = t[1] - e[1], dz = t[2] - e[2], d = Math.hypot(dx, dy, dz) || 1, flat = Math.hypot(dx, dz) || 1, k = clamp(d / 5, .25, 1.6), z = clamp(zoom, -.1, .16)
+    const sx = (kx * .45 + tr * n(61, 1) * .07) * k, sy = (ky * .4 + tr * n(53, 4) * .07) * k, rx = -dz / flat, rz = dx / flat            // rx, rz: to the right of the lens
+    c.position.set(e[0] + dx * z + rx * sx, Math.max(.07, e[1] + dy * z + sy), e[2] + dz * z + rz * sx)
+    c.up.set(0, 1, 0); c.lookAt(t[0] + rx * sx * .8, t[1] + sy * .8, t[2] + rz * sx * .8); c.rotateZ(((p.roll || 0) + roll * .5 + tr * n(37, 2) * .5) * RAD); c.fov = p.fov; c.updateProjectionMatrix(); c.updateMatrixWorld()
     return p
   }
   // where a place of the world is on the screen, 0..1

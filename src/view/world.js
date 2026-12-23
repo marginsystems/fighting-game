@@ -32,7 +32,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       cast.forEach((h, i) => {
         const f = m.f[i]; if (f.face !== h.face) { if (h.face) h.anim.flip(); h.face = f.face }
         let x = lerp(f.prevX, f.x, still); const y = lerp(f.prevY, f.y, still); if (m.stop > 0 && (f.state === 'hit' || f.state === 'float')) x += (m.stop % 2 ? 1 : -1) * .012 * Math.min(1, m.stop / 6)
-        const p = over[i] || choose(h, f, still, df); h.anim.play({ ...p, df, x: x * f.face, y, dt }); h.body.setPose(h.anim.rig, f.face, dt); h.body.update(dt, real); spots.push({ x, y, vx: f.vx, face: f.face })
+        const p = over[i] || choose(h, f, still, df); h.anim.play({ ...p, df, x: x * f.face, y, dt }); h.body.setPose(h.anim.rig, f.face, dt); h.body.update(dt, real); spots.push({ x, y, vx: f.vx, vy: f.vy, face: f.face })
       })
       const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots }); fx.update(dt, director.cam, real); post.u.uTime.value = time; return view
     },
