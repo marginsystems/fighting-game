@@ -42,9 +42,11 @@ export function qbasis(x, y, z) {
   else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = [(m02 + m20) / s, (m12 + m21) / s, s / 4, (m10 - m01) / s] }
   return qunit(q)
 }
-export const qfrom = (r) => qbasis([r[0], r[3], r[6]], [r[1], r[4], r[7]], [r[2], r[5], r[8]])
 // a bone that hangs along `down` with its hinge (local z) as close to `z` as possible
 export function qlimb(down, z) { const y = unit([-down[0], -down[1], -down[2]]); let x = cross(y, z); if (len(x) < 1e-4) x = cross(y, [0, .1, 1]); x = unit(x); return qbasis(x, y, cross(x, y)) }
+
+// the shortest turn from one direction to another (unit vectors)
+export const qbetween = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b); return w < 1e-5 ? qaxis(...unit(cross(a, Math.abs(a[0]) < .9 ? [1, 0, 0] : [0, 1, 0])), Math.PI) : qunit([c[0], c[1], c[2], w]) }
 
 // repeatable chance
 export function chance(seed) { let s = (seed >>> 0) || 1; const f = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }; f.range = (a, b) => a + (b - a) * f(); f.sign = () => (f() < .5 ? -1 : 1); return f }

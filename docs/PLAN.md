@@ -30,12 +30,12 @@ Test pages go into `dev/<your part>.html` and `dev/<your part>.js`.
 
 ## The calls between the parts
 
-The game runs from the first day on plain stand-ins (`src/fighter/dummy.js`, `src/stage/index.js`, `src/fx/index.js`, `src/ui/index.js`, `src/audio/index.js`). They only hold what the running game calls today; the list below is what each part must offer in the end, and `src/cinema/` starts empty. Guard calls to another part's newer functions with `?.` until they land. Replace the inside, keep the calls. New optional calls are welcome.
+The game runs from the first day on plain stand-ins (`src/fighter/body.js`, `src/stage/index.js`, `src/fx/index.js`, `src/ui/index.js`, `src/audio/index.js`). They only hold what the running game calls today; the list below is what each part must offer in the end, and `src/cinema/` starts empty. Guard calls to another part's newer functions with `?.` until they land. Replace the inside, keep the calls. New optional calls are welcome.
 
 ### Fighter: `createMako(opts)`, `createSable(opts)` (async)
 `opts = { renderer, quality: 'high' | 'low' }`, returns
 
-- `who`, `group` (goes into the scene), `skeleton` (`{ bones: [{ name, parent, at, rest, up }], index }`, see `src/fighter/skeleton.js`)
+- `who`, `group` (goes into the scene), `skeleton` (`{ bones: [{ name, parent, at, up }], index, size, sole }`, one bone for every joint of the pack body, see `src/fighter/skeleton.js`)
 - `setPose(rig, facing, dt)`: `rig.p[i]` and `rig.q[i]` are place and turn of bone `i` in the fighter's own space, which looks along `+x`. `facing` is `1` or `-1`; the left-looking fighter is a mirror image (`group.scale.x = -1`), so check normal maps and any lettering both ways
 - `where(bone, offset)`: a point in the world, for sparks and cameras
 - `hurt({ at, dir, power, kind })`: flesh ripples, sweat flies, bruises, cuts and blood stay for the match
@@ -45,7 +45,7 @@ The game runs from the first day on plain stand-ins (`src/fighter/dummy.js`, `sr
 - for finishers: `xray(amount, bone)`, `burn(amount)`, `soak(amount)`, `slice(planes)`, `hide(bones)`
 
 ### Fighter asset
-One GLB per fighter, made by `tools/fighters/<who>/`. **The body is Quaternius' `Superhero_Male_FullBody` or `Superhero_Female_FullBody` with its 65 joints untouched: same names, parents, places and rest pose, same skin weights** (`pelvis`, `spine_01..03`, `neck_01`, `Head`, `clavicle_ upperarm_ lowerarm_ hand_` with fingers, `thigh_ calf_ foot_ ball_`, each `_l` and `_r`; y up, looking along +z). Everything worn is skinned to the same joints. The lead's `src/fighter/pack.js` turns a solved pose into those joints (`pose(rig, joints)`) and brings the fighter to size (Mako 1.96 m, Sable 1.74 m), so build in the pack's own size.
+One GLB per fighter, made by `tools/fighters/<who>/`. **The body is Quaternius' `Superhero_Male_FullBody` or `Superhero_Female_FullBody` with its 65 joints untouched: same names, parents, places and rest pose, same skin weights** (`pelvis`, `spine_01..03`, `neck_01`, `Head`, `clavicle_ upperarm_ lowerarm_ hand_` with fingers, `thigh_ calf_ foot_ ball_`, each `_l` and `_r`; y up, looking along +z). Everything worn is skinned to the same joints. Build in the pack's own size. `src/fighter/pack.js` does the rest: `fitPack(skeleton, joints)` takes the joints of your GLB in their rest pose and gives `place(p)` and `turn(q)` (from the GLB's space into the fighter's: metres at real size, looking along `+x`, soles on the floor), `rest` (all joints there) and `pose(rig, P, Q)` (place and turn of every joint for a solved pose, ready for the skinning). Joints that are not ours (`sim_*`, finger tips) ride on the nearest one above. `src/fighter/body.js` is a complete small example. `src/fighter/skeleton.js` lists the bones; the numbers in `src/fighter/<who>/skeleton.js` and the hands in `src/anim/hands.js` come from the packs through `tools/anim/pack.py`.
 Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `leather_*`, `metal_*`), face shapes are morph targets (`blinkL blinkR jaw smile snarl brow_up brow_down cheek_puff mouth_wide lips_tight`), textures: colour, normal, occlusion-roughness-metal, and a mask (red: how thin the flesh is, green: where sweat gathers, blue: where veins show). Hair, chain and straps that swing carry extra joints named `sim_<piece>_<row>_<column>` hanging on a pack joint.
 `bash tools/fighters/shared/fetch.sh` loads the packs once into `tools/fighters/shared/packs/` (CC0: bodies, hair, outfits, both animation libraries). They stay out of git.
 

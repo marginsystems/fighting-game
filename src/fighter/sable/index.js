@@ -1,4 +1,4 @@
-// Sable. A stand-in until the real body lands.
+// Sable. The plain pack body until the finished one lands.
 import { skeleton } from './skeleton.js'
-import { createDummy } from '../dummy.js'
-export async function createSable() { return createDummy('sable', skeleton, { colour: 0xb08468, cloth: 0x17181b }) }
+import { createBody } from '../body.js'
+export const createSable = () => createBody('sable', skeleton)

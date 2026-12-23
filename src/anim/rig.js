@@ -1,24 +1,20 @@
 // From an animator's description of a pose to a place and turn for every bone.
 // Space: x is forward (toward the opponent), y up, z toward the camera. Angles in degrees, lengths in metres.
-import { RAD, clamp, smooth, add, sub, mad, mix3, cross, dot, len, unit, qmul, qx, qy, qz, qaxis, qlimb, qfrom, nlerp, rot, Q0 } from '../math.js'
+import { RAD, clamp, smooth, add, sub, mad, mix3, cross, dot, len, unit, qmul, qx, qy, qz, qaxis, qlimb, qbetween, nlerp, rot, Q0 } from '../math.js'
+import { SHAPES } from './hands.js'
 
-// ---- fingers: curl of the three joints of index, middle, ring, little; how far they fan out; the thumb (in, down, curl)
-export const HANDS = {
-  open: [8, 10, 8, 10, 12, 8, 14, 14, 10, 18, 16, 12, 7, 6, 8, 6],
-  flat: [2, 3, 2, 2, 3, 2, 2, 3, 2, 2, 3, 2, 0, -14, 6, 22],
-  relax: [18, 26, 16, 24, 32, 20, 30, 38, 24, 36, 44, 26, 3, 0, 12, 14],
-  fist: [82, 96, 62, 84, 98, 64, 86, 98, 64, 88, 96, 62, -1, 34, 30, 46],
-  claw: [24, 58, 46, 22, 60, 48, 26, 62, 48, 32, 62, 46, 9, 4, 22, 40],
-  point: [2, 3, 2, 4, 4, 3, 84, 96, 60, 86, 94, 60, 1, 30, 28, 44],
-  blade: [4, 4, 3, 3, 4, 3, 5, 5, 4, 9, 8, 5, -1, -22, 10, 26],
-  snap: [40, 30, 14, 58, 52, 26, 78, 84, 50, 84, 88, 52, 1, 22, 30, 18],
-  cup: [44, 52, 30, 48, 54, 32, 52, 56, 34, 16, 18, 10, 2, 20, 26, 20],
-  spread: [-6, 4, 2, -8, 4, 2, -6, 5, 3, -2, 8, 4, 13, -16, -4, 4],
+// ---- hands: shapes from the clip library (src/anim/hands.js), mixed by weight. The names on the left are the ones an animator writes
+const NAMES = Object.keys(SHAPES), ALSO = { blade: 'flat', snap: 'half', cup: 'grip' }
+export const HANDS = Object.fromEntries([...NAMES, ...Object.keys(ALSO)].map((n) => [n, NAMES.map((m) => (m === (ALSO[n] || n) ? 1 : 0))]))
+const JOINTS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((i) => f + i))
+function shapeOf(k, w) {        // joint k of the hand for the weights w
+  let x = 0, y = 0, z = 0, r = 0; for (let i = 0; i < w.length; i++) { const u = w[i]; if (u <= 0) continue; const q = SHAPES[NAMES[i]][k]; x += q[0] * u; y += q[1] * u; z += q[2] * u; r += q[3] * u }
+  const l = Math.hypot(x, y, z, r); return l > 1e-6 ? [x / l, y / l, z / l, r / l] : Q0
 }
 
 const ARM = ['ar', 'ap', 'ay', 'as', 'tw', 'hf', 'hd'], LEG = ['fx', 'fy', 'fz', 'fp', 'ft', 'ks', 'tb', 'km', 'kr', 'kp', 'ky']
 export const CH = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'wy', 'wp', 'wr', 'cy', 'cp', 'cr', 'ny', 'np', 'nr', 'hy', 'hp', 'hr', 'shake', 'spin', 'tip',
-  ...['R', 'L'].flatMap((s) => [...ARM.map((c) => c + s), ...Array.from({ length: 16 }, (_, i) => `f${i}${s}`), ...LEG.map((c) => c + s)])]
+  ...['R', 'L'].flatMap((s) => [...ARM.map((c) => c + s), ...NAMES.map((_, i) => `f${i}${s}`), ...LEG.map((c) => c + s)])]
 export const N = CH.length
 export const IX = Object.fromEntries(CH.map((c, i) => [c, i]))
 
@@ -48,23 +44,19 @@ export function write(v, d) {
 
 const dir = (up, side) => [Math.cos(up * RAD) * Math.cos(side * RAD), Math.sin(up * RAD), Math.cos(up * RAD) * Math.sin(side * RAD)]
 const perp = (v, d) => unit(mad(v, d, -dot(v, d)))
-const FINGERS = ['index', 'middle', 'ring', 'pinky']
 
 export class Rig {
   constructor(art) {
     this.bones = art.bones; this.ix = art.index
-    this.rest = art.bones.map((b) => (b.rest ? qfrom(b.rest) : null))
     const at = (n) => art.bones[art.index.get(n)].at
     this.len = { arm: -at('foreR')[1], fore: -at('handR')[1], thigh: -at('shinR')[1], shin: -at('footR')[1] }
-    this.toe = at('toeR'); this.stand = at('root')[1]
-    this.sole = this.stand + at('thighR')[1] - this.len.thigh - this.len.shin           // ankle height when standing
-    this.p = art.bones.map(() => [0, 0, 0]); this.q = art.bones.map(() => Q0)
-    this.petals = art.bones.map((b, i) => (/^flap/.test(b.name) ? i : -1)).filter((i) => i >= 0)
+    this.toe = at('toeR'); this.stand = at('root')[1]; this.sole = art.ankle           // ankle height when standing
+    this.p = art.bones.map(() => [0, 0, 0]); this.q = art.bones.map(() => Q0); this.w = NAMES.map(() => 0)
   }
   set(name, q, p) { const i = this.ix.get(name); this.q[i] = q; if (p) this.p[i] = p; return i }
-  child(name, local = Q0) {      // place a bone on its parent, turned by `local` after its rest turn
-    const i = this.ix.get(name), b = this.bones[i], u = b.up, q = this.rest[i] ? qmul(this.q[u], this.rest[i]) : this.q[u]
-    this.p[i] = add(this.p[u], rot(this.q[u], b.at)); this.q[i] = local === Q0 ? q : qmul(q, local); return i
+  child(name, local = Q0) {      // place a bone on its parent, turned by `local`
+    const i = this.ix.get(name), b = this.bones[i], u = b.up
+    this.p[i] = add(this.p[u], rot(this.q[u], b.at)); this.q[i] = local === Q0 ? this.q[u] : qmul(this.q[u], local); return i
   }
 
   solve(v, x0 = 0, y0 = 0) {
@@ -98,7 +90,8 @@ export class Rig {
     S.set('root', hips, root)
     // spine: turns are shared out, leans happen in the plane of the fight
     const bend = (name, y, p, r) => { const u = S.q[S.bones[S.ix.get(name)].up], world = qmul(qz(-p * RAD), qx(r * RAD)); const i = S.child(name); S.q[i] = qmul(qmul(world, u), qy(-y * RAD)); return i }
-    bend('waist', g('wy'), g('wp'), g('wr')); bend('chest', g('cy'), g('cp'), g('cr')); bend('neck', g('ny'), g('np'), g('nr'))
+    bend('waist', g('wy'), g('wp'), g('wr')); for (const [n, k] of [['spine', .55], ['chest', .45]]) bend(n, g('cy') * k, g('cp') * k, g('cr') * k)
+    bend('neck', g('ny'), g('np'), g('nr'))
     // the head looks where it is told, whatever the shoulders do: hy 0 = at the opponent
     const nk = S.child('head'), face = qmul(qmul(qz(-g('hp') * RAD), qx(g('hr') * RAD)), qy(-g('hy') * RAD)), up = qmul(qz(-g('tip') * RAD), qy(-g('spin') * RAD))
     S.q[nk] = nlerp(S.q[nk], qmul(up, face), .86)
@@ -107,9 +100,11 @@ export class Rig {
     for (const s of ['R', 'L']) {
       const sgn = s === 'R' ? 1 : -1
       // ---- arm
-      const i = S.child('arm' + s), chestQ = S.q[S.bones[i].up]
+      const c = S.child('collar' + s), i = S.ix.get('arm' + s), chestQ = S.q[c], out = rot(chestQ, S.bones[i].at), tall = rot(chestQ, [0, 1, 0])
       const r = clamp(g('ar' + s), .06, 1), d = rot(frame, dir(g('ap' + s), g('ay' + s)))
-      S.p[i] = mad(S.p[i], d, .030 * S.stand * smooth(.72, 1, r))              // the shoulder follows a long reach
+      // the shoulder rises with the arm and follows a long reach, and the collar bone turns with it
+      S.p[i] = mad(mad(add(S.p[c], out), d, .030 * S.stand * smooth(.72, 1, r)), tall, .046 * S.stand * smooth(-.15, 1, dot(d, tall)))
+      S.q[c] = qmul(qbetween(unit(out), unit(sub(S.p[i], S.p[c]))), chestQ)
       const { arm: A, fore: B } = S.len, L = r * (A + B) * .9985
       let pole = rot(frame, [-.42, -1, 0]); pole = perp(pole, d); pole = rot(qaxis(d[0], d[1], d[2], -g('as' + s) * RAD * sgn), pole)
       const ca = clamp((A * A + L * L - B * B) / (2 * A * L), -1, 1), sa = Math.sqrt(1 - ca * ca)
@@ -119,12 +114,8 @@ export class Rig {
       const fq = qlimb(sub(wr, el), hinge)
       S.set('fore' + s, qmul(fq, qy(-tw * .5)), el)
       S.set('hand' + s, qmul(qmul(fq, qy(-tw)), qmul(qx(g('hf' + s) * RAD * sgn), qz(g('hd' + s) * RAD))), wr)
-      const F = (k) => g(`f${k}${s}`) * RAD
-      FINGERS.forEach((f, k) => {
-        const fan = F(12) * (1.5 - k)
-        for (let j = 0; j < 3; j++) S.child(`${f}${j + 1}${s}`, j ? qx(F(k * 3 + j) * sgn) : qmul(qz(fan), qx(F(k * 3) * sgn)))
-      })
-      S.child('thumb1' + s, qmul(qz(-F(14)), qx(-F(13) * sgn))); S.child('thumb2' + s, qx(-F(15) * .6 * sgn)); S.child('thumb3' + s, qx(-F(15) * sgn))
+      for (let k = 0; k < S.w.length; k++) S.w[k] = g(`f${k}${s}`)
+      JOINTS.forEach((n, k) => { const q = shapeOf(k, S.w); S.child(n + s, sgn > 0 ? q : [-q[0], -q[1], q[2], q[3]]) })
       // ---- leg
       const f = feet[s], t = S.child('thigh' + s), hip = S.p[t], { thigh: T, shin: H } = S.len
       let ankle = f.ankle, pl = rot(f.fq, [1, 0, 0]); pl = [pl[0], 0, pl[2]]
