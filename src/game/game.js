@@ -7,7 +7,7 @@ const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
 
 export function createGame({ world, ui, audio, events, input = createInput(), players = 1 }) {
   const m = new Match(world.cast[0].who, world.cast[1].who, events), brains = [createAI(11), createAI(5)], slow = { k: 1, to: 1, hold: 0, back: 4 }
-  let left = 0, wait = 0
+  let left = 0, wait = 0; input.together = players < 2
   const slowTo = (k, hold, back) => { slow.k = slow.to = k; slow.hold = hold; slow.back = back }
   events.on('hit', (e) => { const p = POWER[e.kind] || .5; world.fx.hit({ ...e, z: .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p) })
   events.on('block', (e) => world.fx.block({ ...e, who: m.f[e.side].who })); events.on('parry', (e) => world.fx.parry(e))
@@ -19,7 +19,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), pl
     start() { for (const f of m.f) f.wins = 0; m.start(1); world.reset(m); wait = 70 },
     // one picture. real: seconds since the last one
     tick(real) {
-      if (this.paused) return
+      input.update?.(); if (this.paused) return
       if (slow.hold > 0) slow.hold -= real; else slow.k = Math.min(1, slow.k + real * slow.back * (slow.k + .1))
       const pace = m.stop > 0 ? 1 : slow.k; left = Math.min(left + real * pace, DT * 5); let steps = 0
       while (left >= DT) {

@@ -1,0 +1,78 @@
+// Controls: no press gets lost, nothing keeps walking, keys can be changed and are remembered, gamepads may come and go.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createInput, ACTIONS } from '../src/game/input.js'
+import { IN } from '../src/sim/match.js'
+
+const { L, R, U, D, A, B, C, S, T, G } = IN
+function desk({ kept = {}, ...more } = {}) {
+  const on = {}, target = { addEventListener: (n, f) => { on[n] = f }, removeEventListener: (n) => { delete on[n] } }, page = { hidden: false, addEventListener: (n, f) => { on[n] = f }, removeEventListener() {} }
+  const store = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v } }, list = [null, null, null, null], input = createInput(target, { store, pads: () => list, page, ...more })
+  const key = (type, code, extra) => { const e = { code, key: code, repeat: false, stopped: false, preventDefault() { this.stopped = true }, ...extra }; on[type](e); return e }
+  const plug = (i) => { const p = { index: i, id: 'pad ' + i, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), shaken: [], vibrationActuator: { playEffect(kind, o) { p.shaken.push(o); return Promise.resolve() } } }; list[i] = p; return p }
+  return { input, on, page, kept, list, plug, down: (c, x) => key('keydown', c, x), up: (c, x) => key('keyup', c, x), blur: () => on.blur({}) }
+}
+
+test('both halves of the keyboard: apart for two players, together for one', () => {
+  const d = desk(); d.input.together = false; d.down('KeyD'); d.down('KeyJ'); d.down('ArrowLeft'); d.down('Numpad3'); assert.equal(d.input.read(0), R | A); assert.equal(d.input.read(1), L | C)
+  const o = desk(); o.down('ArrowRight'); o.down('KeyJ'); assert.equal(o.input.read(0), R | A); assert.equal(o.input.read(1), 0)
+})
+test('a press between two steps is never lost, and two quick ones are two', () => {
+  const d = desk(); d.down('KeyJ'); d.up('KeyJ'); assert.equal(d.input.read(0), A); assert.equal(d.input.read(0), 0)
+  d.down('KeyJ'); assert.equal(d.input.read(0), A); d.up('KeyJ'); d.down('KeyJ'); assert.equal(d.input.read(0), 0, 'let go for one step'); assert.equal(d.input.read(0), A, 'and pressed again'); assert.equal(d.input.read(0), A); d.up('KeyJ'); assert.equal(d.input.read(0), 0)
+})
+test('two whole taps between two steps are two, also in slow motion when steps are rare', () => {
+  const d = desk(), tap = () => { d.down('KeyJ'); d.up('KeyJ') }, reads = (n) => Array.from({ length: n }, () => d.input.read(0) & A ? 1 : 0).join('')
+  tap(); tap(); assert.equal(reads(5), '10100'); d.down('KeyJ'); assert.equal(reads(2), '11'); d.up('KeyJ'); tap(); assert.equal(reads(4), '0100'); for (let i = 0; i < 9; i++) tap(); assert.equal(reads(6), '101000', 'hammering does not pile up')
+})
+test('letting go of one thing never takes away what another still holds', () => {
+  const d = desk(), p = d.plug(0), now = () => { d.input.update(); d.input.read(0); d.input.read(0); return d.input.read(0) }
+  p.axes[0] = 1; d.down('KeyD'); assert.equal(now(), R); d.up('KeyD'); assert.equal(now(), R, 'the stick still points right'); d.down('KeyD'); p.axes[0] = 0; assert.equal(now(), R, 'the key is still down'); d.up('KeyD'); assert.equal(now(), 0)
+  d.down('KeyJ'); p.buttons[2].pressed = true; d.input.touch(A); assert.equal(now(), A); p.buttons[2].pressed = false; assert.equal(now(), A); d.input.touch(0); assert.equal(now(), A); d.up('KeyJ'); assert.equal(now(), 0)
+})
+test('a button held while the page was away does not strike again', () => {
+  const d = desk(), p = d.plug(0), now = () => { d.input.update(); d.input.read(0); return d.input.read(0) }
+  p.buttons[2].pressed = true; p.axes[0] = 1; assert.equal(now(), A | R); d.input.touch(B); assert.equal(now(), A | B | R); d.blur(); d.input.touch(B)
+  for (let i = 0; i < 5; i++) assert.equal(now(), 0, 'nobody walks while the page has lost the focus'); d.on.focus({})
+  assert.equal(now(), R, 'back again only the direction that is really held counts at once'); p.buttons[2].pressed = false; d.input.touch(0); assert.equal(now(), R); p.buttons[2].pressed = true; d.input.touch(B); assert.equal(now(), A | B | R)
+})
+test('left and right are neither, up and down are up, also from two devices', () => {
+  const d = desk(), p = d.plug(0); d.down('KeyA'); d.down('KeyD'); assert.equal(d.input.read(0), 0); d.up('KeyA'); assert.equal(d.input.read(0), R); d.down('KeyW'); d.down('KeyS'); assert.equal(d.input.read(0), R | U)
+  d.up('KeyW'); d.up('KeyS'); p.axes[0] = -1; d.input.update(); assert.equal(d.input.read(0), 0, 'stick left, key right')
+})
+test('nothing keeps walking: lost focus, hidden page, command key, lifted finger, a gamepad that is pulled out', () => {
+  const d = desk(); d.down('KeyD'); d.blur(); assert.equal(d.input.read(0), 0)
+  d.down('KeyD'); d.page.hidden = true; d.on.visibilitychange(); assert.equal(d.input.read(0), 0)
+  d.down('KeyD'); d.down('MetaLeft', { key: 'Meta' }); assert.equal(d.input.read(0), 0)
+  d.input.touch(R | A); assert.equal(d.input.read(0), R | A); d.input.touch(R); assert.equal(d.input.read(0), R); d.input.touch(0); assert.equal(d.input.read(0), 0)
+  const p = d.plug(0); p.axes[0] = 1; d.input.update(); assert.equal(d.input.read(0), R); d.list[0] = null; d.input.update(); assert.equal(d.input.read(0), 0)
+})
+test('one of two keys for the same thing may be let go', () => { const d = desk(); d.down('Numpad1'); d.down('KeyJ'); d.input.read(0); d.input.read(0); d.up('KeyJ'); assert.equal(d.input.read(0), A); d.up('Numpad1'); assert.equal(d.input.read(0), 0) })
+test('gamepad: buttons, stick with eight directions and a dead middle, seats, start pauses', () => {
+  const d = desk(), p = d.plug(0), press = (n, on = true) => { p.buttons[n].pressed = on }, at = (x, y) => { p.axes[0] = x; p.axes[1] = y; d.input.update(); d.input.read(0); return d.input.read(0) & 15 }
+  assert.equal(at(.2, .2), 0); assert.equal(at(1, 0), R); assert.equal(at(-1, 0), L); assert.equal(at(0, 1), D); assert.equal(at(0, -1), U); assert.equal(at(.7, .7), R | D); assert.equal(at(-.7, .7), L | D); assert.equal(at(.7, -.7), R | U); assert.equal(at(0, 0), 0)
+  for (const [n, bit] of [[2, A], [3, B], [1, C], [0, S], [5, T], [7, T], [4, G], [6, G], [14, L]]) { press(n); d.input.update(); assert.equal(d.input.read(0), bit, `button ${n}`); press(n, false); d.input.update(); d.input.read(0) }
+  let paused = 0; d.input.on('pause', () => paused++); press(9); d.input.update(); d.input.update(); assert.equal(paused, 1); press(9, false); d.input.update()
+  assert.equal(d.input.device, 'pad'); d.input.shake(0, .5, .2, 80); assert.equal(p.shaken.length, 1); d.input.rumble = false; d.input.shake(0, 1, 1, 80); assert.equal(p.shaken.length, 1)
+  // two players: one gamepad takes the second seat, two take both
+  d.input.together = false; press(2); d.input.update(); assert.equal(d.input.read(0), 0); assert.equal(d.input.read(1), A); press(2, false); d.input.update()
+  const q = d.plug(1); q.buttons[1].pressed = true; d.input.update(); assert.equal(d.input.read(0), C)
+})
+test('while a menu is open nothing reaches the fight, and what closed the menu is not a punch', () => {
+  const d = desk(), p = d.plug(0); d.input.active = false; const e = d.down('KeyJ'); assert.equal(e.stopped, false, 'the menu may use the key'); p.buttons[0].pressed = true; d.input.update(); assert.equal(d.input.read(0), 0)
+  d.input.active = true; d.input.update(); assert.equal(d.input.read(0), 0); p.buttons[0].pressed = false; d.input.update(); p.buttons[0].pressed = true; d.input.update(); assert.equal(d.input.read(0), S)
+})
+test('keys can be changed, change places when they are taken, are remembered and can be reset', async () => {
+  const d = desk(), wait = d.input.listen(0, 'A'); d.down('KeyP'); assert.equal(await wait, 'KeyP'); d.down('KeyP'); assert.equal(d.input.read(0), A); d.up('KeyP'); d.input.read(0); d.down('KeyJ'); assert.equal(d.input.read(0), 0)
+  d.input.change(0, 'B', 'KeyP'); assert.deepEqual(d.input.keys(0).A, ['KeyK']); assert.deepEqual(d.input.keys(0).B, ['KeyP'])
+  d.input.change(0, 'C', 'ArrowLeft'); assert.deepEqual(d.input.keys(1).L, ['KeyL'], 'across both players too')
+  const again = desk({ kept: d.kept }); assert.deepEqual(again.input.keys(0), d.input.keys(0)); again.input.reset(); assert.deepEqual(again.input.keys(0).A, ['KeyJ'])
+  for (const i of [0, 1]) for (const a of ACTIONS) assert.ok(d.input.keys(i)[a].length, `${i} ${a} has a key`)
+  const held = d.input.listen(0, 'S'); d.down('Enter', { repeat: true }); d.down('MetaLeft', { key: 'Meta' }); d.down('ControlLeft', { ctrlKey: true }); assert.equal(await held, 'ControlLeft', 'the key that opened the choice does not count')
+  d.down('ControlLeft', { ctrlKey: true }); assert.equal(d.input.read(0), S); d.down('KeyD', { ctrlKey: true }); assert.equal(d.input.read(0), S | R); d.up('ControlLeft'); d.up('KeyD'); d.input.read(0)
+  const plain = desk(); plain.down('KeyD', { ctrlKey: true }); assert.equal(plain.input.read(0), 0, 'ctrl and D is a bookmark')
+  const no = d.input.listen(0, 'T'); d.down('Escape'); assert.equal(await no, null)
+  assert.equal(desk({ kept: { 'last-rites-controls': '{"v":1,"keys":[{"L":5}]}' } }).input.keys(0).A[0], 'KeyJ', 'broken memory is ignored')
+  const empty = [0, 1].map((i) => ({ ...desk().input.keys(i), A: [] })); assert.equal(desk({ kept: { 'last-rites-controls': JSON.stringify({ v: 1, keys: empty }) } }).input.keys(0).A[0], 'KeyJ', 'nothing without a key')
+})
+test('keys have names a person knows', () => { const { input } = desk(); assert.equal(input.label(0, 'A', 'keys'), 'J'); assert.equal(input.label(1, 'L', 'keys'), '←'); assert.equal(input.label(1, 'A', 'keys'), 'Num 1'); assert.equal(input.label(0, 'T', 'pad'), 'RT') })
