@@ -12,20 +12,6 @@ const ask = new URLSearchParams(location.search), canvas = document.getElementBy
 const quiet = new Proxy(function () {}, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : quiet), apply: () => undefined })
 let world, game, pair = ask.get('pair')?.split(',') || ['mako', 'sable'], slowest = 1
 
-// the picture bent by the effects, as the last step of the game does it
-class Bend {
-  constructor(gl) {
-    const quad = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', pass = (f, u) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quad, fragmentShader: 'precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tSrc, tWarp;' + f, uniforms: u, depthTest: false, depthWrite: false })
-    this.gl = gl; this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad); this.alone = new THREE.Scene(); this.back = new THREE.Color(.5, .5, 0)
-    this.warp = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.copy = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })
-    this.bend = pass('void main() { vec2 q = texture(tWarp, vUv).rg - vec2(.5); q *= step(vec2(.006), abs(q)); o = texture(tSrc, vUv + q * .14); }', { tSrc: { value: null }, tWarp: { value: this.warp.texture } }); this.same = pass('void main() { o = texture(tSrc, vUv); }', { tSrc: { value: this.copy.texture }, tWarp: { value: null } })
-  }
-  pass(m, to) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.scene, this.cam) }
-  apply(group, camera, main) {
-    if (!group?.children.some((m) => m.visible)) return; const gl = this.gl, w = main.width, h = main.height; this.warp.setSize(w >> 1, h >> 1); this.copy.setSize(w, h); this.alone.add(group)
-    const was = gl.getClearColor(new THREE.Color()), a = gl.getClearAlpha(); gl.setRenderTarget(this.warp); gl.setClearColor(this.back, 1); gl.clear(); gl.render(this.alone, camera); gl.setClearColor(was, a); this.bend.uniforms.tSrc.value = main.texture; this.pass(this.bend, this.copy); this.pass(this.same, main)
-  }
-}
 
 // a dark hall of our own, so that effects can be judged in a neutral light while the stage is being built: steel plates, a cool white key, warm heat behind, a cold rim. ?stage shows the real stage instead
 function hall() {
@@ -70,7 +56,6 @@ const POINT = { x: .3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' }, KEYS = 
 }
 window.ready = (async () => {
   world = await createWorld({ canvas, quality: ask.get('quality') || 'high', pair }); await world.fx.ready; if (!ask.has('stage')) { world.stage.group.visible = false; world.scene.add(hall()) }
-  const bend = new Bend(world.gl), post = world.post, last = post.finish.bind(post); post.finish = (to) => { if (!ask.has('nobend')) bend.apply(world.fx.warp, world.director.cam, post.main); last(to) }
   game = createGame({ world, ui: quiet, audio: quiet, events, input: { read: (i) => held[i] }, players: 2 }); game.start()
   // trails of fast limbs, until the game itself tells them
   const update = world.update.bind(world); world.update = (m, a, df, dt, real, over) => { const v = update(m, a, df, dt, real, over); if (!ask.has('nolimb')) world.cast.forEach((h, i) => world.fx.follow(i, (b) => h.body.where(b), dt)); for (const f of m.f) if (f.def?.lash) world.fx.lash(f.f >= f.def.lash[0] && f.f <= f.def.lash[1], world.where(f.side, 'handR'), [f.x + f.face * 2.0, f.y + 1.15 + Math.sin(f.f * .5) * .25, .1]); return v }

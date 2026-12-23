@@ -49,11 +49,19 @@ One GLB per fighter, made by `tools/fighters/<who>/`. **The body is Quaternius' 
 Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `leather_*`, `metal_*`), face shapes are morph targets (`blinkL blinkR jaw smile snarl brow_up brow_down cheek_puff mouth_wide lips_tight`), textures: colour, normal, occlusion-roughness-metal, and a mask (red: how thin the flesh is, green: where sweat gathers, blue: where veins show). Hair, chain and straps that swing carry extra joints named `sim_<piece>_<row>_<column>` hanging on a pack joint.
 `bash tools/fighters/shared/fetch.sh` loads the packs once into `tools/fighters/shared/packs/` (CC0: bodies, hair, outfits, both animation libraries). They stay out of git.
 
-### Stage: `createStage({ renderer, quality })` (async)
+### Stage: `createStage({ renderer, quality, reflection })` (async)
+`reflection` is a render target with the mirrored picture of everything above the floor, always exactly as big as the main picture: hand it to the kit's `wetGround`, which reads it at `gl_FragCoord.xy / size`. `ground` is the mesh that shows it (it is hidden while the mirror picture is taken), `field` the baked probes from the kit's `loadProbes`, handed on to the fighters.
 `group`, `env` (PMREM texture), `update(dt, real, { camera, fighters })`, `slam({ x, y, power })`, `wall({ side, y, power })`, `crowd(mood, amount)` (`idle cheer gasp chant`), `mood(name, amount)` (`fight super finish`), `reset()`, `dispose()`, `props` for finishers: `gears { at, spin(speed), jam() }`, `furnace { at, door(open), heat(amount) }`, `hammer { at, drop() }`, `crane { hook, move(x, y) }`.
 
 ### Effects: `createFx({ renderer, quality })`
 `group`, `flashes` (up to 4 lights the effects cast right now), `update(dt, camera, real)`, `hit(e)`, `block(e)`, `parry(e)`, `dust({ x, z, dir, power, kind })`, `slam(e)`, `wall(e)`, `burst(e)`, `shots(list)`, `lash(on, from, to)`, `limb(side, bone, from, to, speed)` (motion trail), `blood({ at, dir, power })`, `sweat({ at, dir, power })`, `clear()`, `dispose()`. `e` is the event data plus `power` 0..1.2 and `who`.
+
+### Picture: `Post` in `src/view/post.js`
+The game draws one picture in this order: floor mirror, scene with checked 4x anti-aliasing (`optics.js`), dark creases where surfaces meet, lens blur, motion blur of fast limbs (`motion.js`), glow, film tone (ACES), grade, clean edges. So: no glow, vignette, fog of light, blur, ambient occlusion pass or tone curve in any other part, and colours are linear light (white cloth in full light about 1, sparks 4 to 20, glow starts at 1.1).
+- `world.post.u` for scenes: `uAt` (the blow on screen, 0..1), `uZoom`, `uPan`, `uLines`, `uInk`, `uWhite`, `uFlash`, `uFlashCol`, `uFade`, `uFringe`, `uTint`, `uCut` (angle, slide, gap, edge light), `uExp`. `world.post.lens = { focus: metres, open: blur of a far point in pixels at 1080p }`: 0 to 4 in the fight, 10 to 24 in close-ups.
+- `world.post.motion.cut()` after every hard camera cut, otherwise the cut smears.
+- Layer 3 (`object.layers.set(3)`) is left out of the floor mirror: smoke, tiny things. `userData.noBlur = true` on a skinned mesh keeps it out of the motion blur.
+- `fx.warp` (optional): a group that bends the picture (hot air, the push of a heavy blow). It is drawn alone on grey: red and green say how far to push right and up, .5 is still.
 
 ### Camera: `Director` in `src/view/camera.js`
 `cam`, `reset(a, b)`, `update(real, a, b)`, `blow(dir, power)`, `quake(power)`, `play(shots, base)`, `stop(blend)`. Cut scenes live in `src/cinema/`: `createCinema({ world, events })` with `play(id, side, match)`, `update(dt, real)`, `active`.
