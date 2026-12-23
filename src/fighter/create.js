@@ -1,0 +1,125 @@
+// One fighter from one GLB: loads it, moves it with the poses of src/anim, draws it, and keeps what the fight does to it.
+//   const f = await createFighter({ who, url, skeleton, renderer, quality, look })
+// The GLB is a body of the pack with its 65 joints. url counts from public/. size = metres of the fighter / metres of the pack body (known for mako and sable).
+// look = small changes per material name or kind, e.g. { skin: { pores: 1 }, cloth_top: { fine: 'cloth_knit' }, eyes: { iris: 0x4a6272 } }.
+// The file format is written down in tools/fighters/shared/README.md, the calls in docs/PLAN.md.
+import * as THREE from 'three'
+import { loadBody } from './shared/load.js'
+import { Flesh } from './shared/flesh.js'
+import { Joints } from './shared/joints.js'
+import { Retarget, PACK } from './shared/retarget.js'
+import { Face } from './shared/face.js'
+import { Sim, bodyShapes } from './shared/sim.js'
+import { Lamps, caster } from './shared/lamps.js'
+import { dress } from './shared/materials.js'
+import { kitOf, BASE } from './shared/kit.js'
+import { add, sub, rot, qmul, qinv, Q0, clamp, unit } from '../math.js'
+
+const SIZE = { mako: 1.96 / 1.81, sable: 1.74 / 1.767 }
+
+export async function createFighter({ who, url, skeleton, renderer, quality = 'high', look = {}, size = SIZE[who] || 1 }) {
+  const [kit, body] = await Promise.all([kitOf(renderer, quality), loadBody(/^(https?:|\/|blob:)/.test(url) ? url : BASE + url, size)])
+  return new Fighter({ who, skeleton, renderer, quality, look, kit, body })
+}
+
+class Fighter {
+  constructor({ who, skeleton, renderer, quality, look, kit, body }) {
+    Object.assign(this, { who, skeleton, renderer, quality, kit, parts: body.meshes, bones: body.bones, index: body.index }); this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ''
+    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.mouth = { value: .35 }; this.pupil = { value: .36 }; this.lid = { value: 0 }
+    this.shapes = bodyShapes(this.parts, this.bones, this.index); this.sim = new Sim(this.bones, skeleton, this.shapes, look.sim)
+    this.map = new Retarget(skeleton, this.bones, this.index, body.ground); this.joints = new Joints(this.bones, this.index, this.map)
+    // P: where every joint is, D: how far it is turned away from the resting body
+    const n = this.bones.length, home = { P: this.bones.map((b) => b.p.slice()), D: this.bones.map(() => Q0) }; this.map.solve(this.map.rest, home.P, home.D); this.P = home.P.map((p) => p.slice()); this.D = home.D.slice(); this.pose = new Float32Array(n * 3 * 4)
+    this.tPose = new THREE.DataTexture(this.pose, n, 3, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
+    this.flesh = new Flesh(skeleton, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
+    this.u = {
+      uPose: { value: this.tPose }, uDqs: { value: .82 }, uSwell: { value: this.flesh.swell }, uWork: { value: new Float32Array(24) }, uWaveAt: { value: four() }, uWaveGo: { value: four() }, uWaveDir: { value: four() }, uTime: { value: 0 }, uWet: { value: 0 }, uSweat: { value: 0 }, uDust: { value: 0 }, tHurt: { value: kit.black }, uHurtOn: { value: 0 },
+      uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, uShOn: { value: 0 }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+      uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: [new THREE.Vector3(1.15, 1.45, 1.9), new THREE.Vector3(2.3, 1.25, .62)] },
+    }
+    // a plain three.js skeleton as well, so that other passes over the scene still move the body
+    const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.plainBones = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.plainBones.update = () => {}
+    this.meshes = this.parts.map((part) => {
+      this.flesh.mark(part); this.joints.share(part); const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.plainBones, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true); m.renderOrder = part.kind === 'hair' ? 2 : 0
+      if (part.kind === 'eyes' || part.kind === 'teeth') m.castShadow = false; else { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
+      m.onBeforeRender = (r, scene) => { if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
+      this.group.add(m); part.weights = m.morphTargetInfluences; return m
+    })
+    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.rig = null; this.lamps.add(this); this.reset()
+  }
+  patch(glsl) { return glsl.replaceAll('HURT_HERE', '').replaceAll('END_HERE', this.debug ? `c = vec3(${this.debug});` : '') }
+  // for the test page: show one number of the light instead of the picture
+  peek(expression) { this.debug = expression; this.key = expression || ''; for (const m of this.meshes) m.material.needsUpdate = true }
+
+  // the file has eye balls but no eye bones: give each its own, in the middle of the ball
+  findEyes() {
+    const out = [], head = this.index.get('Head')
+    for (const part of this.parts.filter((p) => p.kind === 'eyes')) {
+      const p = part.geometry.attributes.position.array, n = p.length / 3, si = part.geometry.attributes.skinIndex.array, sw = part.geometry.attributes.skinWeight.array, nr = part.geometry.attributes.normal.array
+      for (const s of [1, -1]) {
+        const lo = [9, 9, 9], hi = [-9, -9, -9], own = []; for (let i = 0; i < n; i++) if (p[i * 3 + 2] * s > 0) { own.push(i); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[i * 3 + c]); hi[c] = Math.max(hi[c], p[i * 3 + c]) } }
+        if (!own.length) continue
+        const r = Math.max(hi[1] - lo[1], hi[2] - lo[2]) / 2, mid = [hi[0] - lo[0] > r * 1.3 ? (hi[0] + lo[0]) / 2 : hi[0] - r, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2], k = this.bones.length
+        this.bones.push({ name: s > 0 ? 'eyeR' : 'eyeL', up: head, p: mid, q: Q0, eye: true }); this.index.set(s > 0 ? 'eyeR' : 'eyeL', k); out.push({ k, mid, r })
+        for (const i of own) { si.set([k, 0, 0, 0], i * 4); sw.set([1, 0, 0, 0], i * 4); const d = unit(sub([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], mid)); nr.set(d, i * 3) }
+      }
+    }
+    return out
+  }
+
+  setPose(rig, facing, dt = 0) {
+    this.rig = rig; this.facing = facing; this.group.scale.x = facing
+    const turned = this.was && this.was !== facing, old = turned ? this.P.map((p) => p.slice()) : null; this.was = facing
+    this.follow(); if (turned && this.sim.ready) this.sim.turn(this.P, this.D, old)
+    this.flesh.tense(rig, dt); this.u.uWork.value.set(this.flesh.work)
+  }
+  // the joints of the pack from our own bones, then everything that hangs on them
+  follow() {
+    if (!this.rig) return
+    const B = this.bones, { P, D } = this; this.map.solve(this.rig, P, D)
+    for (let i = 0; i < B.length; i++) { const b = B[i]; if (!b.sim && !b.eye) continue; const u = b.up; P[i] = add(P[u], rot(D[u], sub(b.p, B[u].p))); D[i] = b.eye && this.act ? qmul(D[u], this.act.gaze) : D[u] }
+    this.joints.solve(P, D)
+  }
+  // hands every joint's way from rest to now over to the drawing
+  send() {
+    const B = this.bones, n = B.length, T = this.pose, M = this.plainBones?.boneMatrices
+    for (let i = 0; i < n; i++) {
+      const q = this.D[i], t = sub(this.P[i], rot(q, B[i].p)); T[i * 4] = q[0]; T[i * 4 + 1] = q[1]; T[i * 4 + 2] = q[2]; T[i * 4 + 3] = q[3]; const o = (n + i) * 4; T[o] = t[0]; T[o + 1] = t[1]; T[o + 2] = t[2]
+      if (M) { const [x, y, z, w] = q, m = i * 16; M[m] = 1 - 2 * (y * y + z * z); M[m + 1] = 2 * (x * y + z * w); M[m + 2] = 2 * (x * z - y * w); M[m + 3] = 0; M[m + 4] = 2 * (x * y - z * w); M[m + 5] = 1 - 2 * (x * x + z * z); M[m + 6] = 2 * (y * z + x * w); M[m + 7] = 0; M[m + 8] = 2 * (x * z + y * w); M[m + 9] = 2 * (y * z - x * w); M[m + 10] = 1 - 2 * (x * x + y * y); M[m + 11] = 0; M[m + 12] = t[0]; M[m + 13] = t[1]; M[m + 14] = t[2]; M[m + 15] = 1 }
+    }
+    this.tPose.needsUpdate = true; if (this.plainBones?.boneTexture) this.plainBones.boneTexture.needsUpdate = true
+  }
+  // some points of the body in the world, for the shadow box
+  *marks() { for (const n of ['head', 'handR', 'handL', 'middle3R', 'middle3L', 'foreR', 'foreL', 'shinR', 'shinL', 'footR', 'footL', 'toeR', 'toeL', 'root']) { const p = this.P[this.index.get(PACK[n])]; yield [p[0] * this.facing + this.group.position.x, p[1] + (n === 'head' ? .16 : 0) + this.group.position.y, p[2] + this.group.position.z] } }
+
+  // bone: a name of skeleton.js (its own axes) or a joint of the file (axes of the resting body)
+  where(bone, off = [0, 0, 0]) {
+    const own = this.skeleton.index.get(bone), i = this.index.get(own === undefined ? bone : PACK[bone]); if (i === undefined) throw new Error(`${this.who} has no bone ${bone}`)
+    const v = add(this.P[i], rot(own === undefined || !this.rig ? this.D[i] : this.rig.q[own], off)), g = this.group.position; return [v[0] * this.facing + g.x, v[1] + g.y, v[2] + g.z]
+  }
+  // the opponent, so that the eyes can follow: a point in the world. Without it they look straight ahead
+  watch(at) { this.target = at }
+  aim() {
+    if (!this.target || !this.rig) return [0, 0]
+    const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(this.target[0] - g.x) * this.facing - eye[0], this.target[1] - g.y - eye[1], this.target[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
+    return [Math.atan2(d[2], d[0]), Math.asin(clamp(d[1] / l, -1, 1))]
+  }
+  hurt({ power = .5 } = {}) { this.act.react('pain', clamp(.45 + power * .6), .25 + power * .45); this.act.shut = 0 }
+  face(name, amount = 1) { this.act.set(name, amount) }
+  light({ sh, flashes } = {}) {
+    if (sh) { for (let i = 0; i < 9; i++) this.u.uSH.value[i].set(sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]); this.u.uShOn.value = 1 } else if (sh === null) this.u.uShOn.value = 0
+    if (flashes) for (let i = 0; i < 4; i++) { const f = flashes[i], a = this.u.uFlashAt.value[i]; if (!f || !(f.power > 0)) { a.w = 0; continue } a.set(f.at[0], f.at[1], f.at[2], f.radius || 3); const c = f.colour ?? f.color ?? [1, .8, .55]; if (c.isColor) this.u.uFlashCol.value[i].set(c.r, c.g, c.b).multiplyScalar(f.power); else if (typeof c === 'number') { const k = new THREE.Color(c); this.u.uFlashCol.value[i].set(k.r, k.g, k.b).multiplyScalar(f.power) } else this.u.uFlashCol.value[i].set(c[0], c[1], c[2]).multiplyScalar(f.power) }
+  }
+  update(dt, real = dt) {
+    this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
+    this.act.update(real, this.aim(), hard); this.mouth.value = .25 + this.act.x.jaw * .75; this.lid.value = this.act.lid || 0
+    this.follow(); if (!this.sim.empty) { this.sim.update(this.P, this.D, dt, real); this.sim.write(this.P, this.D) } this.send()
+    this.lamps.ready(this)
+  }
+  soak(amount) { this.u.uWet.value = clamp(amount) }
+  sweat(amount) { this.u.uSweat.value = clamp(amount) }
+  hide(names = []) { const set = new Set(names.map((x) => PACK[x] || x)), n = this.bones.length; for (let i = 0; i < n; i++) { let b = i, off = false; while (b >= 0 && !off) { off = set.has(this.bones[b].name); b = this.bones[b].up } this.pose[(n + i) * 4 + 3] = off ? 1 : 0 } this.tPose.needsUpdate = true }
+  xray() {} burn() {} slice() {}
+  reset() { this.act.reset(); this.sim.ready = false; this.was = 0; this.flesh.last = null; this.flesh.fast = {}; this.soak(0); this.sweat(0); this.hide([]) }
+  dispose() { this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose(); this.tPose.dispose(); this.plainBones.dispose() }
+}

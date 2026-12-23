@@ -1,0 +1,44 @@
+// What all fighters of one renderer share: fine detail tiles, the table of light under the skin, blank pictures, and a small studio light in case the stage brings none.
+import * as THREE from 'three'
+
+export const BASE = import.meta.env?.BASE_URL ?? '/'
+export const LAYERS = ['skin_face', 'skin_body', 'sweat', 'grunge', 'strands', 'cloth_canvas', 'cloth_knit', 'cloth_plain', 'leather', 'metal']
+export const TILE = { cloth_canvas: .04, cloth_knit: .012, cloth_plain: .02, leather: .10, metal: .08 }       // metres per tile
+
+const kits = new WeakMap()
+export function kitOf(renderer, quality) { const of = kits.get(renderer) || {}, k = quality === 'low' ? 'low' : 'high'; kits.set(renderer, of); return (of[k] ||= make(renderer, quality)) }
+
+async function make(renderer, quality) {
+  const flat = (r, g, b, a = 255) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t }
+  return { white: flat(255, 255, 255), black: flat(0, 0, 0, 0), up: flat(128, 128, 255), scatter: scatterTable(), detail: await tiles(quality === 'low' ? 512 : 1024), studio: null, env() { return (this.studio ||= studioLight(renderer)) } }
+}
+
+async function tiles(size) {
+  const data = new Uint8Array(size * size * 4 * LAYERS.length), cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })
+  await Promise.all(LAYERS.map(async (name, i) => {
+    try {
+      const blob = await (await fetch(`${BASE}fighters/shared/${name}.webp`)).blob(), pic = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high', imageOrientation: 'flipY' })
+      c.drawImage(pic, 0, 0); data.set(c.getImageData(0, 0, size, size).data, i * size * size * 4); pic.close()
+    } catch (e) { console.warn('no detail tile', name, e.message); for (let k = i * size * size * 4; k < (i + 1) * size * size * 4; k += 4) { data[k] = data[k + 1] = 128; data[k + 2] = data[k + 3] = 255 } }
+  }))
+  const t = new THREE.DataArrayTexture(data, size, size, LAYERS.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true
+  return t
+}
+
+// How much light arrives on round flesh, for every angle of the light (across) and every roundness (up). Six blurs of red, green and blue as measured on real skin.
+function scatterTable(w = 128, h = 64, wide = 1.45) {
+  const V = [.0064, .0484, .187, .567, 1.99, 7.41], K = [[.233, .455, .649], [.100, .336, .344], [.118, .198, 0], [.113, .007, .007], [.358, .004, 0], [.078, 0, 0]], out = new Uint16Array(w * h * 4), half = THREE.DataUtils.toHalfFloat, n = 72
+  for (let y = 0; y < h; y++) {
+    const r = 11 / Math.max(.02, (y + .5) / h), S = [], R = [[], [], []], sum = [0, 0, 0]
+    for (let i = 0; i < n; i++) { const u = (i + .5) / n * 2 - 1, s = Math.sign(u) * u * u * Math.min(9 * wide, Math.PI * r), ds = Math.abs(u) + .5 / n, d = 2 * r * Math.sin(Math.abs(s) / r / 2) / wide; S.push(s / r); for (let c = 0; c < 3; c++) { let p = 0; for (let g = 0; g < 6; g++) if (K[g][c]) p += K[g][c] / V[g] * Math.exp(-d * d / (2 * V[g])); R[c].push(p * ds); sum[c] += p * ds } }
+    for (let x = 0; x < w; x++) { const a = Math.acos((x + .5) / w * 2 - 1), o = (y * w + x) * 4; for (let c = 0; c < 3; c++) { let t = 0; for (let i = 0; i < n; i++) t += Math.max(0, Math.cos(a + S[i])) * R[c][i]; out[o + c] = half(t / sum[c]) } out[o + 3] = half(1) }
+  }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t
+}
+
+// a dark hall with a hot gate behind and cold windows above
+function studioLight(renderer) {
+  const s = new THREE.Scene(), add = (w, h, x, y, z, c, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); s.add(m) }
+  s.background = new THREE.Color(0x0d0f12); add(40, 30, 0, -6, 0, 0x1a1512, 1); add(7, 4, 0, 2, -12, 0xff8a3a, 9); add(3, 5, -10, 6, -6, 0x8fb4e0, 7); add(3, 5, 10, 7, -5, 0x9cc0ea, 6); add(5, 4, -8, 7, 8, 0xffe2c0, 7); add(8, 2, 3, 10, 2, 0xaec4dc, 2.4); add(2, 5, 11, 2, 6, 0xffa060, 1.8)
+  const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .02).texture; p.dispose(); s.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() }); return t
+}
