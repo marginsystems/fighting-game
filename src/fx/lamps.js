@@ -1,0 +1,54 @@
+// Light, both ways: finds the lamps of the stage so that smoke, drops and stones are lit like everything else, and keeps the up to four lights the effects cast themselves.
+import * as THREE from 'three'
+
+const v = new THREE.Vector3(), w = new THREE.Vector3(), c = new THREE.Color(), CHEST = new THREE.Vector3(0, 1.1, 0)
+// where a stage has fewer than three lamps of its own (baked light): key from the front left, warm from the pour behind, cold from the roof
+const SPARE = [[[-.42, .72, .56], [3.0, 2.55, 2.1]], [[.45, .30, -.84], [2.6, 1.25, .50]], [[-.50, .62, -.60], [.55, .85, 1.25]]]
+
+export class Lamps {
+  constructor(shared) {
+    this.u = shared; this.found = []; this.best = [null, null, null]; this.sky = []; this.age = 1e9; this.look = (o) => { if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
+    // what the effects cast. Each source fades by itself, the four strongest are shown
+    this.src = Array.from({ length: 12 }, () => ({ at: [0, 1, 0], colour: [1, 1, 1], power: 0, radius: 4, fade: 10, real: true, now: 0, key: 0 }))
+    this.flashes = []; this.group = new THREE.Group(); this.group.name = 'fx lamps'
+    this.points = Array.from({ length: 4 }, () => { const p = new THREE.PointLight(0xffffff, 0, 5, 2); p.userData.fx = true; p.castShadow = false; this.group.add(p); return p })
+  }
+  read(scene) {
+    this.found.length = 0; this.sky.length = 0; scene?.traverseVisible(this.look); this.age = 0
+    for (let i = 0; i < 3; i++) { let k = -1, m = .05; for (let j = 0; j < this.found.length; j++) { const p = this.power(this.found[j]); if (p > m) { m = p; k = j } } this.best[i] = k < 0 ? null : this.found.splice(k, 1)[0] }
+  }
+  // how bright a lamp is at chest height in the middle of the floor. Leaves the way to it in v
+  power(l) {
+    l.getWorldPosition(v); if (l.isDirectionalLight) { l.target.getWorldPosition(w); v.sub(w).normalize(); return l.visible ? l.intensity : 0 }
+    v.sub(CHEST); const d = v.length(); v.divideScalar(d || 1); let p = l.visible ? l.intensity / Math.max(d ** (l.decay ?? 2), .01) : 0
+    if (l.distance > 0) p *= Math.max(0, 1 - (d / l.distance) ** 4) ** 2
+    if (l.isSpotLight) { l.target.getWorldPosition(w); l.getWorldPosition(c0); w.sub(c0).normalize(); const a = -w.dot(v), out = Math.cos(l.angle), inn = Math.cos(l.angle * (1 - l.penumbra)); p *= THREE.MathUtils.smoothstep(a, out, Math.max(inn, out + 1e-3)) }
+    return p
+  }
+  // source `key` shines from now on. power is in candela, like a three.js point light. fade: how fast it dies, per second
+  cast(x, y, z, r, g, b, power, radius, fade, { real = true, key = 0 } = {}) {
+    let s = null; if (key) for (const q of this.src) if (q.key === key) s = q
+    if (!s) { s = this.src[0]; for (const q of this.src) if (q.power < s.power) s = q }
+    s.at[0] = x; s.at[1] = y; s.at[2] = z; s.colour[0] = r; s.colour[1] = g; s.colour[2] = b; s.power = power; s.radius = radius; s.fade = fade; s.real = real; s.key = key
+  }
+  update(scene, dt, real) {
+    this.age += real; if (this.age > 2) this.read(scene)
+    const u = this.u
+    for (let i = 0; i < 3; i++) {
+      const l = this.best[i], d = u.uLampDir.value[i], k = u.uLampCol.value[i]
+      if (l) { const p = Math.min(this.power(l), 6); d.copy(v); c.copy(l.color); k.set(c.r, c.g, c.b).multiplyScalar(p) } else { d.fromArray(SPARE[i][0]).normalize(); k.fromArray(SPARE[i][1]) }
+    }
+    const s = u.uSky.value.set(.10, .12, .16), g = u.uGround.value.set(.08, .06, .045)
+    for (const l of this.sky) { c.copy(l.color); s.x += c.r * l.intensity; s.y += c.g * l.intensity; s.z += c.b * l.intensity; if (l.groundColor) c.copy(l.groundColor); g.x += c.r * l.intensity; g.y += c.g * l.intensity; g.z += c.b * l.intensity }
+    this.flashes.length = 0
+    for (const q of this.src) { if (q.power > 0) { q.power *= Math.exp(-q.fade * (q.real ? real : dt)); if (q.power < .02) { q.power = 0; q.key = 0 } } q.taken = false }
+    for (let i = 0; i < 4; i++) {
+      let b = null; for (const q of this.src) if (!q.taken && q.power > 0 && (!b || q.power > b.power)) b = q
+      const p = this.points[i], at = u.uFlashAt.value[i], k = u.uFlashCol.value[i]
+      if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); p.intensity = b.power; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(b.power) } else { p.intensity = 0; k.set(0, 0, 0) }
+    }
+  }
+  clear() { for (const q of this.src) { q.power = 0; q.key = 0 } this.age = 1e9 }
+  dispose() { for (const p of this.points) p.dispose(); this.group.removeFromParent() }
+}
+const c0 = new THREE.Vector3()
