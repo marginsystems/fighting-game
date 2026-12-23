@@ -1,0 +1,69 @@
+/* The look of the interface: thin dark steel, pale text, heat for everything that just changed. Movement comes from spring.js, never from here. */
+.ui { --bone: #f1f0ed; --dim: rgba(241, 240, 237, .70); --hot: #ffb968; --ember: #e2601d; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
+.ui *, .ui *::before, .ui *::after { box-sizing: border-box }
+.ui i, .ui b { font-style: normal; font-weight: inherit }
+.ui .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* a digit that rolls */
+.wheel { display: block; flex: none; width: .48em; height: 1em; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(transparent, #000 7%, #000 93%, transparent) }
+.wheel i { display: block; will-change: transform }
+.wheel b { display: block; height: 1em; line-height: 1em; text-align: center }
+
+/* ---- fight display ---- */
+.hud { position: absolute; inset: 0; font-size: calc(10px * var(--u, 1)) }
+.shade { position: absolute; left: 0; right: 0; top: 0; height: 15em; background: linear-gradient(180deg, rgba(8, 8, 8, .70), rgba(8, 8, 8, .42) 36%, rgba(8, 8, 8, .13) 72%, transparent) }
+.side { position: absolute; top: calc(2.6em + var(--safe-t)); width: calc(50% - 4.6em - 3.4em); will-change: transform, opacity }
+.side.p1 { left: calc(3.4em + var(--safe-l)); width: calc(50% - 8em - var(--safe-l)) }
+.side.p2 { right: calc(3.4em + var(--safe-r)); width: calc(50% - 8em - var(--safe-r)) }
+.side.p2 .flip { transform: scaleX(-1) }
+.flip { position: relative }
+.bar { position: relative; height: 1.75em; overflow: hidden; clip-path: polygon(0 56%, 100% 0, calc(100% - .62em) 100%, .16em 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .86), rgba(22, 22, 22, .74)) }
+.bar > i { position: absolute; inset: 0 }
+.loss { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #e8541a, #b3300b 55%, #741a06) }
+.loss .white, .life .white { position: absolute; inset: 0; background: linear-gradient(180deg, #fff, #ffe7bd) }
+.life { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #fbfbfa 0, #dededb 50%, #b3b2af 58%, #dbdad7 100%) }
+.life .low { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe0b0 0, #ffad55 50%, #f08226 58%, #ffb869 100%) }
+.ticks { background: linear-gradient(90deg, transparent calc(25% - 1px), rgba(10, 10, 10, .5) calc(25% - 1px) 25%, transparent 25% calc(50% - 1px), rgba(10, 10, 10, .5) calc(50% - 1px) 50%, transparent 50% calc(75% - 1px), rgba(10, 10, 10, .5) calc(75% - 1px) 75%, transparent 75%) }
+.bar .tip { inset: 0 auto; left: -3em; width: 6em; background: linear-gradient(90deg, transparent, rgba(255, 206, 140, .9) 42%, #fff 50%, rgba(255, 206, 140, .55) 58%, transparent) }
+.under { position: absolute; top: 2.25em; left: 0; display: flex; align-items: center; gap: 1.3em; white-space: nowrap }
+.p2 .under { left: auto; right: 0; flex-direction: row-reverse }
+.name { font: 720 2.2em/1 "LR Display", sans-serif; letter-spacing: .035em; text-shadow: 0 .04em .1em rgba(0, 0, 0, .6), 0 0 .5em rgba(0, 0, 0, .4) }
+.meter { display: flex; gap: .45em } .p2 .meter { transform: scaleX(-1) }
+.cell { position: relative; display: block; width: 6.6em; height: .46em; overflow: hidden; clip-path: polygon(.22em 0, 100% 0, calc(100% - .22em) 100%, 0 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .84), rgba(24, 24, 24, .7)) }
+.fill { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe2b4, #ff9b3e 55%, #e06018) }
+.fill .white { position: absolute; inset: 0; background: #fff }
+.ready { font: 640 1.5em/1 "LR Display", sans-serif; letter-spacing: .06em; color: var(--hot); text-shadow: 0 .05em .1em rgba(0, 0, 0, .7) }
+.wins { position: absolute; top: 2.5em; right: .9em; display: flex; flex-direction: row-reverse; gap: .55em } .p2 .wins { right: auto; left: .9em; flex-direction: row }
+.mark { position: relative; display: block; width: .42em; height: 1.5em; transform: skewX(-16deg); background: rgba(8, 8, 8, .72) } .p2 .mark { transform: skewX(16deg) }
+.mark .on { position: absolute; inset: 0; background: linear-gradient(180deg, #fff2d8, #ffb15a 60%, #ee7a26) }
+.clock { position: absolute; left: 50%; top: calc(1.35em + var(--safe-t)); width: 8em; margin-left: -4em; height: 5.4em }
+.digits { position: absolute; inset: 0; display: flex; justify-content: center; font: 620 5.4em/1 "LR Display", sans-serif; text-shadow: 0 .02em .06em rgba(0, 0, 0, .5) } .late { color: #ff9a45 }
+
+/* ---- combo ---- */
+.combo { position: absolute; top: 25%; white-space: nowrap; text-shadow: 0 .02em .05em rgba(0, 0, 0, .62), 0 0 .4em rgba(0, 0, 0, .4) } .combo.p1 { left: calc(34px * var(--u, 1) + var(--safe-l)) } .combo.p2 { right: calc(34px * var(--u, 1) + var(--safe-r)) }
+.combo .body { position: relative } .combo .top { display: flex; align-items: flex-end } .combo.p2 .top, .combo.p2 .sub { justify-content: flex-end } .combo .word, .combo .dmg { display: block }
+.num { display: flex; font: 860 10em/1 "LR Display", sans-serif; transform-origin: 30% 60% } .p2 .num { transform-origin: 70% 60% } .num .wheel { width: .52em } .num { position: relative } .num .hotnum { position: absolute; inset: 0; display: flex; color: #ff9c40; text-shadow: none }
+.word { font: 640 2.7em/1 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .03em; padding: 0 0 .52em .32em }
+.sub { display: flex; align-items: baseline; margin-top: -.6em } .dnum { display: flex; font: 620 2.3em/1 "LR Display", sans-serif } .dmg { font-size: 1.3em; color: var(--dim); padding-left: .45em }
+
+/* low, narrow and very small pictures: less strip, smaller count */
+.ui[data-shape=mini] .ready, .ui[data-shape=tall] .ready { display: none } .ui[data-shape=mini] .cell, .ui[data-shape=tall] .cell { width: 3.5em } .ui[data-shape=mini] .under { gap: 1em }
+.ui[data-shape=mini] .combo { font-size: .56em; top: 27% } .ui[data-shape=mini] .word { font-size: 3.6em } .ui[data-shape=mini] .dnum { font-size: 14px } .ui[data-shape=mini] .dmg { font-size: 10px } .ui[data-shape=mini] .sub { margin-top: -.2em }
+.ui[data-shape=low] .combo { font-size: .86em; top: 24% } .ui[data-shape=low] .dnum, .ui[data-shape=tall] .dnum { font-size: 15px } .ui[data-shape=low] .dmg, .ui[data-shape=tall] .dmg { font-size: 11px } .ui[data-shape=low] .ready { font-size: 1.8em }
+
+/* ---- short calls ---- */
+.tags { position: absolute; top: 45% } .tags.p1 { left: calc(34px * var(--u, 1) + var(--safe-l)) } .tags.p2 { right: calc(34px * var(--u, 1) + var(--safe-r)) }
+.tag { position: absolute; top: 0; white-space: nowrap; font: 760 3.7em/1.08 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .015em } .p1 .tag { left: 0 } .p2 .tag { right: 0 } .ui[data-shape=low] .tags { top: 52% } .ui[data-shape=mini] .tags { top: 55%; font-size: .72em }
+.tag .text { text-shadow: 0 .03em .06em rgba(0, 0, 0, .62), 0 0 .45em rgba(0, 0, 0, .4) } .tag .hot { position: absolute; inset: 0; color: #ff9c40 }
+
+/* ---- announcements ---- */
+.calls, .film { position: absolute; inset: 0 }
+.forge { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden }
+.band { position: absolute; left: -4%; right: -4%; top: 19%; height: 48%; background: radial-gradient(50% 50% at 50% 50%, rgba(6, 6, 6, .60), rgba(6, 6, 6, .30) 52%, rgba(6, 6, 6, .08) 78%, transparent) }
+.film i { position: absolute; left: 0; right: 0; height: 11.5%; background: #000 } .film i:first-child { top: 0 } .film i:last-child { bottom: 0 }
+
+/* ---- one line of help, one line of news ---- */
+.prompt { position: absolute; left: 0; right: 0; bottom: calc(7.5% + var(--safe-b)); display: flex; justify-content: center; font-size: calc(15px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
+.toast { position: absolute; left: 0; right: 0; top: calc(13% + var(--safe-t)); display: flex; justify-content: center; font-size: calc(14px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
+.key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; height: 1.65em; margin: 0 .3em; padding: 0 .45em; border-radius: 3px; background: linear-gradient(180deg, rgba(241, 240, 237, .20), rgba(241, 240, 237, .11)); font-size: .92em; font-weight: 640; line-height: 1; text-shadow: none }

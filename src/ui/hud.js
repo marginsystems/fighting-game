@@ -1,0 +1,102 @@
+// The display during a fight: health with a trailing loss, meter, rounds won, time, names, combo count, short calls.
+// Its sign for "this just changed" is heat: new things are white-hot and cool down to pale steel.
+import { move, wheels, later, loop, SNAP, SOFT, HIT, COOL } from './spring.js'
+import { el, clamp } from './dom.js'
+import { FIGHTERS } from '../sim/moves.js'
+
+const FAST = { f: 7, z: 1 }, DRAIN = { f: .95, z: 1 }, QUICKCOOL = { f: 1.6, z: 1 }
+
+function createSide(i) {
+  const loss = el('i.loss', el('i.white')), life = el('i.life', el('i.low'), el('i.white')), tip = el('i.tip'), ticks = el('i.ticks'), cells = [0, 1, 2].map(() => el('i.cell', el('i.fill', el('i.white')))), marks = [0, 1].map(() => el('i.mark', el('i.on')))
+  const name = el('b.name'), ready = el('span.ready'), bar = el('div.bar', loss, life, tip, ticks), hold = el('div.hold', el('div.flip', bar)), meter = el('div.meter', cells), under = el('div.under', name, meter, ready), wins = el('div.wins', marks), box = el('section.side.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, hold, under, wins)
+  const m = {
+    box: move(box, { x: i ? 60 : -60, y: 0, o: 0 }), hold: move(hold, { x: 0, y: 0 }), loss: move(loss, { xp: 0 }), life: move(life, { xp: 0 }), lossHot: move(loss.firstChild, { o: 0 }), lifeHot: move(life.lastChild, { o: 0 }), low: move(life.firstChild, { o: 0 }), tip: move(tip, { x: 0, o: 0 }), ready: move(ready, { x: i ? 8 : -8, o: 0 }),
+    cells: cells.map((c) => ({ fill: move(c.firstChild, { xp: -101 }), hot: move(c.firstChild.firstChild, { o: 0 }) })), marks: marks.map((k) => move(k.firstChild, { s: 1.6, o: 0 })),
+  }
+  let hp = 1, meterAt = 0, winsAt = 0, wait = 0, wide = 1, who = '', idle = null, full = false
+  // the loss stays for a moment, then drains
+  const watch = () => { idle ||= loop((dt) => { if ((wait -= dt) > 0) return true; m.loss.to({ xp: (1 - hp) * 100 }, DRAIN); idle = null; return false }) }
+  const place = (how) => m.tip.to({ x: (1 - hp) * wide }, how)
+  return {
+    box, m, size() { wide = bar.clientWidth || 1; m.tip.set({ x: (1 - hp) * wide }) },
+    set(p) {
+      if (p.who !== who || p.name !== name.textContent) { who = p.who; name.textContent = p.name; box.dataset.who = who; ready.textContent = FIGHTERS[who]?.moves.T?.name || 'READY' }
+      const h = clamp(p.hp), g = clamp(p.meter, 0, 3), w = p.wins | 0
+      if (h !== hp) {
+        const by = hp - h; hp = h; m.life.to({ xp: (1 - h) * 100 }, by > 0 ? FAST : SOFT); place(by > 0 ? FAST : SOFT)
+        if (by > 0) {
+          wait = .55; watch(); m.lossHot.set({ o: 1 }).to({ o: 0 }, QUICKCOOL); m.tip.set({ o: 1 }); m.tip.to({ o: 0 }, { f: 1.1, z: 1 })
+          m.lifeHot.set({ o: Math.min(.9, .25 + by * 5) }).to({ o: 0 }, QUICKCOOL); m.hold.kick({ y: 40 + by * 900, x: (i ? 1 : -1) * by * 700 }, HIT)
+        } else { wait = 0; idle?.(); idle = null; m.loss.to({ xp: (1 - h) * 100 }, SOFT) }
+        m.low.to({ o: h < .26 ? 1 : 0 }, SOFT)
+      }
+      if (g !== meterAt) {
+        m.cells.forEach((c, k) => { const a = clamp(meterAt - k), b = clamp(g - k); if (a !== b) c.fill.to({ xp: -101 + b * 101 }, b > a ? SNAP : SOFT); if (b >= 1 && a < 1) c.hot.set({ o: 1 }).to({ o: 0 }, COOL) })
+        meterAt = g; const f = g >= 3; if (f !== full) { full = f; m.ready.to({ x: f ? 0 : i ? 8 : -8, o: f ? 1 : 0 }, SNAP) }
+      }
+      if (w !== winsAt) { m.marks.forEach((k, n) => { const on = n < w; if (on && n >= winsAt) k.set({ s: 2.4, o: 0 }); k.to({ s: 1, o: on ? 1 : 0 }, on ? HIT : SOFT) }); winsAt = w }
+    },
+    fresh() { hp = 1; wait = 0; m.life.to({ xp: 0 }, SOFT); m.loss.to({ xp: 0 }, SOFT); m.low.to({ o: 0 }, SOFT); place(SOFT) },
+    show(on) { m.box.to({ x: on ? 0 : i ? 60 : -60, o: on ? 1 : 0 }, on ? SOFT : SNAP) },
+  }
+}
+
+// the count of a combo, on the side of the one who lands it
+function createCombo(i) {
+  const num = el('span.num'), word = el('span.word', 'hits'), top = el('div.top', num, word), dmgNum = el('span.dnum'), dmg = el('span.dmg', 'damage'), sub = el('div.sub', dmgNum, dmg), body = el('div.body', top, sub), hot = el('span.hotnum'), box = el('div.combo.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, body)
+  const align = i ? 'right' : 'left', n = wheels(num, 2, { align }), h = wheels(hot, 2, { align }), d = wheels(dmgNum, 4, { how: { f: 3.4, z: .9 }, align }), out = i ? 90 : -90, m = { box: move(box, { x: out, o: 0 }), num: move(num, { s: 1 }), hot: move(hot, { o: 0 }), word: move(word, { x: 0 }), dmg: move(dmg, { x: 0 }) }
+  num.append(hot); let on = false, turn = 0, begun = false
+  return {
+    box, size() { n.size(); h.size(); d.size() },
+    set(count, damage) {
+      if (count < 2) { if (on) { on = false; const mine = ++turn; later(.85, () => { if (mine === turn) m.box.to({ x: out, o: 0 }, SNAP) }) } return }
+      if (!on) { on = true; if (m.box.at('o') < .05) { m.box.set({ x: out }); begun = false } } turn++; const a = n.set(count, !begun); h.set(count, !begun); const b = d.set(damage, !begun); m.box.to({ x: 0, o: 1 }, SNAP)
+      // on the left the words follow the end of the number
+      if (!i) { m.word[begun ? 'to' : 'set']({ x: -a }, SNAP); m.dmg[begun ? 'to' : 'set']({ x: -b }, SNAP) } begun = true
+      m.num.kick({ s: 2.6 }, HIT); m.hot.set({ o: 1 }).to({ o: 0 }, QUICKCOOL)
+    },
+    clear() { on = false; turn++; m.box.to({ x: out, o: 0 }, SNAP) },
+  }
+}
+
+// short calls at the side of the one who earned them: counter, parry, armour
+function createTags(i) {
+  const box = el('div.tags.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }), pool = [0, 1, 2].map(() => { const hot = el('span.hot'), text = el('span.text'), e = el('div.tag', text, hot); box.append(e); return { e, text, hot, m: move(e, { x: i ? 70 : -70, y: 0, o: 0 }), h: move(hot, { o: 0 }), turn: 0, live: false } })
+  let next = 0, high = 30
+  return {
+    box, size() { high = pool[0].e.offsetHeight || 30 },
+    say(word) {
+      const t = pool[next++ % pool.length], mine = ++t.turn; for (const o of pool) if (o !== t && o.live) o.m.to({ y: o.m.goal('y') + high }, SNAP)
+      t.text.textContent = t.hot.textContent = word; t.live = true; t.m.set({ x: i ? 70 : -70, y: 0, o: 0 }).to({ x: 0, o: 1 }, { f: 6, z: .7 }); t.h.set({ o: 1 }).to({ o: 0 }, { f: 1, z: 1 })
+      later(1.05, () => { if (mine === t.turn) { t.live = false; t.m.to({ x: i ? 40 : -40, o: 0 }, SNAP) } })
+    },
+  }
+}
+
+export function createHud() {
+  const sides = [createSide(0), createSide(1)], combos = [createCombo(0), createCombo(1)], tags = [createTags(0), createTags(1)], clock = el('div.clock', { 'aria-hidden': 'true' }), digits = el('div.digits'), late = el('div.digits.late'); clock.append(digits, late)
+  const shade = el('i.shade'), box = el('div.hud', shade, sides.map((s) => s.box), clock, combos.map((c) => c.box), tags.map((t) => t.box)), a = wheels(digits, 2, { lead: true }), b = wheels(late, 2, { lead: true }), m = { clock: move(clock, { y: -30, o: 0, s: 1 }), late: move(late, { o: 0 }), dark: move(shade, { o: 0 }), digits: move(digits, { o: 1 }) }
+  let shown = null, seconds = null, hot = false
+  const side = (s) => (s === 'p2' || s === 1 ? 1 : 0)
+  const hud = {
+    box, m,
+    // null: nobody has shown or hidden it yet
+    get shown() { return shown },
+    show(on = true) { if (on === shown) return; shown = on; sides.forEach((s) => s.show(on)); m.clock.to({ y: on ? 0 : -30, o: on ? 1 : 0 }, on ? SOFT : SNAP); m.dark.to({ o: on ? 1 : 0 }, SOFT); if (!on) combos.forEach((c) => c.clear()) },
+    set({ time, p1, p2 }) {
+      if (shown === null) hud.show(true)
+      sides[0].set(p1); sides[1].set(p2)
+      const t = time == null || time > 99.5 ? null : Math.max(0, Math.ceil(time))
+      if (t !== seconds) {
+        if ((t == null) !== (seconds == null)) { m.digits.to({ o: t == null ? 0 : 1 }) }
+        if (t != null) { a.set(t); b.set(t); if (t <= 10 && t > 0 && seconds != null) m.clock.kick({ s: 1.5 }, HIT) }
+        const h = t != null && t <= 10; if (h !== hot) { hot = h; m.late.to({ o: h ? 1 : 0 }, SOFT) } seconds = t
+      }
+    },
+    combo(s, hits, damage) { combos[side(s)].set(hits, damage) },
+    tag(s, word) { tags[side(s)].say(word) },
+    fresh() { sides.forEach((s) => s.fresh()); combos.forEach((c) => c.clear()) },
+    size() { for (const p of [...sides, ...combos, ...tags]) p.size() },
+  }
+  return hud
+}
