@@ -1,0 +1,15 @@
+# How the sound is made
+
+Everything one hears is written by the scripts in this folder, from free recordings and from nothing. The game only gets the packed result in `public/audio/`.
+
+```
+pip install numpy scipy soundfile pyloudnorm matplotlib
+python hits.py && python bodies.py && python place.py && python ui.py      finished sounds as wav files in work/out/
+python check.py hits --like --sheet work/hits.png                          numbers, how much takes differ, pictures
+python pack.py                                                             public/audio/*.webm and bank.json
+python sources.py > ../../public/audio/CREDITS.md                          who recorded what
+node render.mjs work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
+python mixcheck.py work/match.wav                                          loudness and peaks of the mix, also as a small speaker plays it
+```
+
+`AUDIO_WORK` moves the work folder, `CHROME` names the browser for `render.mjs`. `dev/audio.html` has every sound on a key.

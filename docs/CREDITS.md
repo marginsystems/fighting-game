@@ -9,3 +9,4 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters and the crowd |
 | [Modular Character Outfits: Fantasy](https://quaternius.com) by Quaternius | CC0 1.0 | clothes of the crowd |
 | [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd and base movements |
+| [Freesound recordings from FSD50K](https://zenodo.org/records/4060432), every clip and its author in [public/audio/CREDITS.md](../public/audio/CREDITS.md) | CC0 1.0, CC BY 3.0, CC BY 4.0 | blows, steps, falls, chain, blades, foundry |

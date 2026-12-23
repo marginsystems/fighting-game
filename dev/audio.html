@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Sound check</title>
+  <style>
+    * { box-sizing: border-box; margin: 0 }
+    body { background: #161616; color: #c9c7c3; font: 13px/1.35 system-ui, sans-serif; padding: 22px 26px 60px }
+    h1 { font-size: 17px; font-weight: 600; color: #f0eeea; margin-bottom: 4px } p { color: #8d8a85; margin-bottom: 18px; max-width: 70ch }
+    section { margin-bottom: 18px } h2 { font-size: 12px; font-weight: 600; color: #8d8a85; margin-bottom: 7px }
+    .row { display: flex; flex-wrap: wrap; gap: 6px }
+    button { height: 28px; padding: 0 10px; border: 0; border-radius: 4px; background: #262626; color: #dedbd6; font: inherit; line-height: 28px; cursor: pointer; transition: background .12s }
+    button:hover { background: #333 } button.on { background: #c4552a; color: #fff } button i { font-style: normal; color: #7d7a75; margin-right: 7px } button.on i { color: #f3c9b8 }
+    .bar { display: inline-flex; align-items: center; gap: 8px; height: 28px; margin-right: 14px } .bar b { width: 92px; height: 4px; border-radius: 2px; background: #333; position: relative; cursor: pointer } .bar b::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--v); background: #c4552a; border-radius: 2px }
+    #note { position: fixed; left: 26px; bottom: 16px; color: #c4552a }
+  </style>
+</head>
+<body><h1>Sound check</h1><p>Every sound on a key or a click. Small letter plays the next take, so press it again and again. The first row plays whole moments as the fight sends them.</p><main></main><div id="note"></div><script type="module" src="./audio.js"></script></body>
+</html>

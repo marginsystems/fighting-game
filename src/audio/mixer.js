@@ -1,0 +1,78 @@
+// The desk: groups with their own volume, everything steps back for a heavy blow, slow motion bends the world down, one hall, one limiter.
+import { cut } from './bank.js'
+
+const gain = (db) => 10 ** (db / 20), clamp = (x, a, b) => (x < a ? a : x > b ? b : x)
+//             level in dB, bends in slow motion, share that goes to the hall
+const GROUPS = { hits: [0, 1, .16], body: [0, 1, .22], voice: [0, 1, .2], call: [0, 0, .1], crowd: [0, 1, .1], place: [0, 1, 0], music: [0, 2, 0], scene: [0, 0, .12], ui: [0, 0, 0] }
+const USER = { hits: ['hits', 'body', 'scene', 'ui'], voices: ['voice', 'call'], crowd: ['crowd'], place: ['place'], music: ['music'] }
+
+// numbers that look random and are the same in every render
+export function dice(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+
+export function createMixer(ctx, bank, { seed = 7 } = {}) {
+  const r = dice(seed), groups = {}, bags = {}, live = new Set()
+  const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g }
+  const F = (type, f, to, q = .7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n }
+
+  // sum, glue, limiter, and a soft edge for the last half decibel
+  const out = G(1, ctx.destination), edge = ctx.createWaveShaper(), n = 2049, curve = new Float32Array(n), knee = .84
+  for (let i = 0; i < n; i++) { const x = i / (n - 1) * 4 - 2, a = Math.abs(x); curve[i] = Math.sign(x) * (a < knee ? a : knee + (.972 - knee) * Math.tanh((a - knee) / (.972 - knee))) }
+  edge.curve = curve; edge.oversample = '4x'; edge.connect(out)
+  const squeeze = (threshold, ratio, attack, release, kneeDb, to) => { const c = ctx.createDynamicsCompressor(); Object.entries({ threshold, ratio, attack, release, knee: kneeDb }).forEach(([k, v]) => { c[k].value = v }); c.connect(to); return c }
+  const trim = G(.5 * gain(-.86), edge), wall = squeeze(-1.5, 20, .001, .08, 0, trim), glue = squeeze(-8, 1.5, .02, .15, 6, G(gain(-1.6), wall)), sum = F('highpass', 26, glue), user = G(1, sum)
+  const world2 = F('lowpass', 20000, user, .5), world = F('lowpass', 20000, world2, .6), song = F('lowpass', 20000, user, .6), hall = ctx.createConvolver(), wet = G(1, world)
+  if (bank.sounds.hall) { hall.normalize = true; hall.buffer = cut(ctx, bank.sounds.hall[0]); hall.connect(wet) }
+
+  // how far slow motion bends the pitch, in cents: one for the world, one for the music
+  const bends = [null, ctx.createConstantSource(), ctx.createConstantSource()]; for (const b of bends) if (b) { b.offset.value = 0; b.start() }
+  for (const [name, [db, bend, send]] of Object.entries(GROUPS)) {
+    const own = G(1, bend === 2 ? song : bend ? world : user), step = G(1, own), into = G(gain(db), step)
+    if (send) into.connect(G(send, hall)); groups[name] = { into, step: step.gain, own: own.gain, bend, depth: 1, until: -1 }
+  }
+
+  // takes come out of a bag, so the same one never returns before the others were heard
+  function take(name) {
+    const takes = bank.sounds[name]; if (!takes) return null; if (takes.length === 1) return takes[0]
+    const bag = (bags[name] ||= { left: [], last: -1 }); if (!bag.left.length) { bag.left = takes.map((_, i) => i).filter((i) => i !== bag.last); for (let i = bag.left.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bag.left[i], bag.left[j]] = [bag.left[j], bag.left[i]] } }
+    return takes[(bag.last = bag.left.pop())]
+  }
+  const M = {
+    ctx, bank, groups, r, live, hall, has: (name) => !!bank.sounds[name], get now() { return ctx.currentTime }, length: (name) => bank.sounds[name]?.[0].length ?? 0,
+    // one sound. at: when, db: louder or softer, rate: pitch, pan: -1..1 (to: where it moves until the end), from: seconds to leave out, last: seconds it may last
+    play(name, { at = ctx.currentTime, db = 0, rate = 1, pan = 0, to = null, group = 'hits', from = 0, last = 0, rise = 0, low = 0, high = 0, loop = false, fall = .03 } = {}) {
+      const s = take(name); if (!s) return null
+      if (live.size > 70) { for (const h of live) if (h.end + 4 < at) live.delete(h); if (live.size > 90 && db < -3 && !loop) return null }
+      const src = ctx.createBufferSource(), amp = ctx.createGain(), g = groups[group], v = gain(db); let node = src; src.buffer = s.buffer; src.playbackRate.value = rate
+      if (low) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; f.Q.value = .5; node.connect(f); node = f }
+      if (high) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = high; f.Q.value = .5; node.connect(f); node = f }
+      node.connect(amp)
+      if (pan || to !== null) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), at); if (to !== null) p.pan.linearRampToValueAtTime(clamp(to, -1, 1), at + (last || s.length)); amp.connect(p); p.connect(g.into) } else amp.connect(g.into)
+      if (rise || from) { amp.gain.setValueAtTime(0, at); amp.gain.linearRampToValueAtTime(v, at + (rise || .004)) } else amp.gain.value = v
+      const bend = bends[g.bend], h = { src, amp, v, name, group, at, loop, end: loop ? Infinity : at + (s.length - from) / rate }
+      if (bend) { if (src.detune) bend.connect(src.detune); else h.old = rate }
+      if (loop) { src.loop = true; src.loopStart = s.start; src.loopEnd = s.start + s.length; src.start(at, s.start + (from % s.length)) } else src.start(at, s.start + from, Math.max(.01, (last && last < s.length - from ? last : s.length - from)))
+      if (last && !loop && last < s.length - from) { amp.gain.setValueAtTime(v, at + Math.max(0, last / rate - fall)); amp.gain.linearRampToValueAtTime(0, at + last / rate) }
+      live.add(h); src.onended = () => { live.delete(h); if (bend && src.detune) try { bend.disconnect(src.detune) } catch { /* already gone */ } amp.disconnect() }
+      return h
+    },
+    // ends a sound early, softly
+    stop(h, at = ctx.currentTime, fall = .03) { if (!h || h.over) return; h.over = true; h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(0, at, fall / 3); h.src.stop(at + fall * 2) },
+    level(h, v, at = ctx.currentTime, time = .3) { if (!h) return; h.v = v; h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(v, at, time / 3) },
+    // a group steps back to `db`, holds, and comes back. A deeper one that still runs is never cut short
+    duck(name, db, at, hold, back) {
+      const g = groups[name]; let v = gain(db), until = at + hold; if (at < g.until && g.depth < v) { v = g.depth; until = Math.max(until, g.until) }
+      g.depth = v; g.until = until; g.step.cancelScheduledValues(at); g.step.setTargetAtTime(v, at, .005); g.step.setTargetAtTime(1, until, back / 3)
+    },
+    // k: pace of time, 1 = normal. The world sinks and gets dull, the music follows less
+    pace(k, at = ctx.currentTime, time = .08) {
+      const c = 1200 * Math.log2(Math.max(.28, k)), open = clamp((k - .1) / .9, 0, 1), f = 650 * (20000 / 650) ** (open ** .8), t = time / 3
+      for (const [b, m] of [[bends[1], .92], [bends[2], .5]]) { b.offset.cancelScheduledValues(at); b.offset.setTargetAtTime(c * m, at, t) }
+      for (const [node, m] of [[world, 1], [world2, 1.3], [song, .8]]) { node.frequency.cancelScheduledValues(at); node.frequency.setTargetAtTime(clamp(f * m, 200, 20000), at, t) }
+      if (!M.bent) for (const h of live) if (h.old) { h.src.playbackRate.cancelScheduledValues(at); h.src.playbackRate.setTargetAtTime(h.old * 2 ** (c * .92 / 1200), at, t) }
+    },
+    bent: typeof AudioBufferSourceNode !== 'undefined' && 'detune' in AudioBufferSourceNode.prototype,
+    volume(kind, v, at = ctx.currentTime) { const x = clamp(v, 0, 1) ** 1.6; if (kind === 'master' || kind === 'all') user.gain.setTargetAtTime(x, at, .02); for (const g of USER[kind] || []) groups[g].own.setTargetAtTime(x, at, .02) },
+    mute(on, at = ctx.currentTime) { out.gain.cancelScheduledValues(at); out.gain.setTargetAtTime(on ? 0 : 1, at, .015) }, out,
+  }
+  return M
+}
