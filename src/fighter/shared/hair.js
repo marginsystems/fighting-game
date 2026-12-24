@@ -25,7 +25,7 @@ class Net {
     for (let i = 0; i < n; i++) each(i, (k) => { count[k + 1]++ }); for (let k = 0; k < many; k++) count[k + 1] += count[k]
     const fill = count.slice(); this.items = new Int32Array(count[many]); for (let i = 0; i < n; i++) each(i, (k) => { this.items[fill[k]++] = i })
   }
-  // calls back with (way, triangle) for everything the ray meets, in no order
+  // calls back with (way, triangle, place in it) for everything the ray meets, in no order
   meet(o, d, far, tell) {
     const { c, lo, dim: D, start, items, E, seen } = this, m = ++this.mark, n = Math.ceil(far / (c * .5)), [ox, oy, oz] = o, [dx, dy, dz] = d; let last = -1
     for (let s = 0; s <= n; s++) {
@@ -36,7 +36,7 @@ class Net {
         const e = i * 9, e1x = E[e + 3], e1y = E[e + 4], e1z = E[e + 5], e2x = E[e + 6], e2y = E[e + 7], e2z = E[e + 8], px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (det < 1e-14 && det > -1e-14) continue
         const sx = ox - E[e], sy = oy - E[e + 1], sz = oz - E[e + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue
         const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue
-        const f = (e2x * qx + e2y * qy + e2z * qz) / det; if (f >= 0 && f <= far) tell(f, i)
+        const f = (e2x * qx + e2y * qy + e2z * qz) / det; if (f >= 0 && f <= far) tell(f, i, u, v)
       }
     }
   }
@@ -84,6 +84,21 @@ function styleOf(piece, eyes) {
   if (small && Math.abs(up) < e.r * .72) return 'lash'
   if ((small || (piece.size[1] < .036 && piece.size[2] < .15)) && up > 0 && up < .05) return 'brow'
   return up < -.02 ? 'beard' : 'scalp'
+}
+
+// Short hair made of loose cards tells where hair grows as well: all cards of one side count as one piece, and what is see-through in their picture is bare skin
+const CARDS = { scalp: { length: .68, density: 62, width: .0001, lift: 1 }, beard: { length: 1.13, density: 80 }, brow: { length: 1 } }     // length: times the length of the cards
+const many = (part) => pieces(part).length > 12, middle = (part) => { const a = pieces(part).map((x) => len(x.size)).sort((x, y) => x - y); return a[a.length >> 1] }
+function cardsOf(part) {
+  const all = pieces(part); if (all.length <= 12) return all
+  const kind = /brow/i.test(part.name) ? 'brow' : /beard|stache/i.test(part.name) ? 'beard' : 'scalp', by = new Map(), seen = holes(part.map)
+  for (const x of all) { const k = kind === 'brow' ? Math.sign(x.mid[2]) : 0; if (!by.has(k)) by.set(k, { T: [], lo: [9, 9, 9], hi: [-9, -9, -9], kind, seen }); const o = by.get(k); o.T.push(...x.T); for (let c = 0; c < 3; c++) { o.lo[c] = Math.min(o.lo[c], x.lo[c]); o.hi[c] = Math.max(o.hi[c], x.hi[c]) } }
+  return [...by.values()].map((o) => ({ ...o, mid: o.lo.map((x, c) => (x + o.hi[c]) / 2), size: o.hi.map((x, c) => x - o.lo[c]) }))
+}
+// how solid the picture of the cards is at a place, 0 to 1
+function holes(texture) {
+  if (!texture?.image?.width) return null
+  try { const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(texture.image, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data; return (u, v) => d[((Math.floor((v - Math.floor(v)) * n) % n) * n + Math.floor((u - Math.floor(u)) * n) % n) * 4 + 3] / 255 } catch { return null }
 }
 
 // ---- where the lids end: from the middle of the ball outward, up and down until the skin is in the way. Angles for 24 places from the inner to the outer corner
@@ -149,31 +164,29 @@ class Coat {
 }
 
 // a stencil is one to a few closed pieces that lie on the head. Single strands of the file and a braid that swings are hair already
-function isShell(part, bones) {
-  if (pieces(part).length > 12) return false
-  const g = part.geometry.attributes, si = g.skinIndex.array, sw = g.skinWeight.array; if (bones) for (let i = 0; i < si.length; i++) if (sw[i] > 0 && bones[si[i]]?.sim) return false
-  return true
-}
+const isShell = (part, bones) => !many(part) && !swings(part, bones)
+function swings(part, bones) { const g = part.geometry.attributes, si = g.skinIndex.array, sw = g.skinWeight.array; if (bones) for (let i = 0; i < si.length; i++) if (sw[i] > 0 && bones[si[i]]?.sim) return true; return false }
 
 export function growHair(parts, eyes, look = {}, low = false, bones = null) {
   const from = performance.now()
-  const shells = parts.filter((p) => { if (p.kind !== 'hair' || p.grown) return false; const own = look[p.name] || look.hair || {}; if (own.grow === false) return false; const seen = lookAt(p.map); if (own.grow === true) return true; return (p.map ? seen && !seen.clear : !p.extras?.cards) && isShell(p, bones) })
+  const shells = parts.filter((p) => { if (p.kind !== 'hair' || p.grown) return false; const own = look[p.name] || look.hair || {}; if (own.grow === false) return false; const seen = lookAt(p.map); if (own.grow === true) return true; if (many(p)) return !low && !!seen && middle(p) < .030 && !swings(p, bones); return (p.map ? seen && !seen.clear : !p.extras?.cards) && isShell(p, bones) })
   if (!shells.length && !eyes.length) return {}
   const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const p of shells) { const a = p.geometry.attributes.position.array; for (let i = 0; i < a.length; i++) { lo[i % 3] = Math.min(lo[i % 3], a[i]); hi[i % 3] = Math.max(hi[i % 3], a[i]) } }
   for (const e of eyes) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], e.mid[c] - e.r * 2); hi[c] = Math.max(hi[c], e.mid[c] + e.r * 2) }
   const skin = skinOf(parts, lo.map((x) => x - .03), hi.map((x) => x + .03)); if (!skin.T.length) return {}
   const lids = eyes.map((e) => lidsOf(skin, e)), balls = parts.find((p) => p.kind === 'eyes'); if (balls) wetRim(balls, skin, eyes, lids)
   shells.forEach((part, number) => {
-    const rand = chance(91 + number * 17), all = pieces(part), p = part.geometry.attributes.position.array, coat = new Coat(skin)
+    const rand = chance(91 + number * 17), all = cardsOf(part), p = part.geometry.attributes.position.array, uv = part.geometry.attributes.uv?.array, coat = new Coat(skin), cards = !!all[0]?.kind, long = cards ? middle(part) : 0
     for (const piece of all) {
-      const kind = styleOf(piece, eyes), own = { ...STYLE[kind], ...(look.hair || {}), ...(look[part.name] || {}), ...(look[kind] || {}) }; if (low) { own.density *= kind === 'brow' ? .7 : .42; own.width *= kind === 'brow' ? 1.2 : 1.5 }
+      const kind = piece.kind || styleOf(piece, eyes), own = { ...STYLE[kind], ...(cards ? { ...CARDS[kind], length: clamp(long * CARDS[kind].length, .005, .022) } : {}), ...(look.hair || {}), ...(look[part.name] || {}), ...(look[kind] || {}) }; if (low) { own.density *= kind === 'brow' ? .7 : .42; own.width *= kind === 'brow' ? 1.2 : 1.5 }
       if (kind === 'lash') { const k = eyes.findIndex((e) => e.mid[2] * piece.mid[2] > 0); if (k >= 0 && lids[k]) lashes(coat, eyes[k], lids[k], own, rand, low); continue }
-      const V = new Map(), Q = [], T = piece.T.map((t) => t.map((i) => { let j = V.get(i); if (j === undefined) { j = Q.length; V.set(i, j); Q.push([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]) } return j })), net = new Net(Q, T)
+      const V = new Map(), Q = [], T = piece.T.map((t) => t.map((i) => { let j = V.get(i); if (j === undefined) { j = Q.length; V.set(i, j); Q.push([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]) } return j })), net = new Net(Q, T, cards ? .005 : .010), reach = cards ? .033 : .043
       // how high the shell stands over a point of the skin, or nothing
-      const over = (at, n) => { let top = -1; net.meet(mad(at, n, -.003), n, .043, (f, i) => { if (dot(net.N[i], n) > .08 && f > top) top = f }); return top < 0 ? -1 : Math.max(0, top - .003) }
+      const solid = (i, u, v) => { const [a, b, c] = piece.T[i]; return piece.seen(uv[a * 2] * (1 - u - v) + uv[b * 2] * u + uv[c * 2] * v, uv[a * 2 + 1] * (1 - u - v) + uv[b * 2 + 1] * u + uv[c * 2 + 1] * v) > .4 }
+      const over = (at, n) => { let top = -1; net.meet(mad(at, n, -.003), n, reach, (f, i, u, v) => { const lean = dot(net.N[i], n); if ((piece.kind ? Math.abs(lean) : lean) > .08 && f > top && (!piece.seen || solid(i, u, v))) top = f }); return top < 0 ? -1 : Math.max(0, top - .003) }
       grow(coat, skin, piece, kind, own, over, rand, eyes)
     }
-    if (coat.hairs.length > 20) { coat.build(part, rand); part.style = all.length ? styleOf(all[0], eyes) : 'scalp' }
+    if (coat.hairs.length > 20) { coat.build(part, rand); part.cards = cards; part.style = all.length ? all[0].kind || styleOf(all[0], eyes) : 'scalp' }
   })
   return { lids, ms: performance.now() - from }
 }

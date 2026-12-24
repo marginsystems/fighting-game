@@ -42,10 +42,12 @@ const VIEWS = {   // place relative to a bone, where the camera stands, field of
   face: ['head', [.02, .075, 0], [.92, .02, .55], 20], profile: ['head', [.02, .075, 0], [.12, .02, 1.05], 20], eyes: ['head', [.06, .09, 0], [.42, .02, .17], 18], mouth: ['head', [.06, .02, 0], [.45, -.02, .20], 18], ear: ['head', [-.01, .08, 0], [-.45, .05, .95], 18],
   chest: ['chest', [0, .20, 0], [1.35, .22, .85], 22], shoulder: ['armR', [0, .0, 0], [.62, .16, .80], 22], arm: ['foreR', [0, 0, 0], [.35, .08, 1.0], 24], hand: ['handR', [0, -.08, 0], [.30, .10, .55], 24], belly: ['waist', [0, .05, 0], [1.2, .1, .7], 24], legs: ['shinR', [0, 0, 0], [1.4, .3, 2.0], 24], feet: ['footR', [0, 0, 0], [1.0, .45, 1.2], 24],
 }
+// look=<json> tries another look, for who=pack and packf only: Mako and Sable bring theirs in their own files
+function own() { try { return JSON.parse(ask.get('look') || '{}') } catch (e) { console.error('look= is not JSON:', e.message); return {} } }
 let fighter, anim, now = { name: 'idle', t: 0, key: 'idle' }, x = 0, view = 'body', custom = null
 window.ready = (async () => {
   const make = { mako: createMako, sable: createSable }[who]
-  fighter = make ? await make({ renderer: gl, quality }) : await createFighter({ who, url: ask.get('url') || `fighters/base/${who === 'packf' ? 'sable' : 'mako'}.glb`, skeleton: who === 'packf' ? sableBones : makoBones, renderer: gl, quality })
+  fighter = make ? await make({ renderer: gl, quality }) : await createFighter({ who, url: ask.get('url') || `fighters/base/${who === 'packf' ? 'sable' : 'mako'}.glb`, skeleton: who === 'packf' ? sableBones : makoBones, renderer: gl, quality, look: own() })
   scene.add(fighter.group); anim = new Animator(fighter.skeleton, /sable|packf/.test(who) ? SABLE : MAKO); fighter.watch?.([facing * 1.6, 1.6, .25]); if (field) fighter.light({ field }); size(); step(1 / 60); draw()
   Object.assign(window, { fighter, anim, scene, gl, post, cam, THREE }); if (!still) { let last = performance.now(); const loop = (t) => { step(Math.min(.05, (t - last) / 1000)); last = t; now.t += 0; draw(); requestAnimationFrame(loop) }; requestAnimationFrame(loop) }
   return true

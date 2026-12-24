@@ -1,5 +1,5 @@
 // Everything that swings: cloth panels, braids, chains. The bones named sim_<piece>_<row>_<column> become points that hang on each other, fall, and stay outside the body.
-// Small steps with real speeds, so it runs the same in slow motion, goes on through a hit stop and never blows up.
+// Small steps with real speeds, so it runs the same in slow motion, stands still in a hit stop and never blows up.
 import { add, sub, rot, qmul, qinv, qbasis, cross, unit, dot, len, clamp } from '../../math.js'
 
 const STEP = 1 / 200
@@ -26,7 +26,7 @@ export class Sim {
       const near = colliders.map((c) => home.map((p) => { const a = c.home, t = clamp(dot(sub(p, a[0]), sub(a[1], a[0])) / (c.long || 1)), q = add(a[0], sub(a[1], a[0]).map((x) => x * t)), d = len(sub(p, q)); return Math.min(1, Math.max(.05, d - .001) / (c.r[0] + (c.r[1] - c.r[0]) * t + feel.gap)) }))
       this.pieces.push({ order: list.map((_, k) => k).sort((a, b) => row[a] - row[b]), name, kind, feel, list, rows, cols, n, home, anchor, above, below, left, right, row, down, side, reach, twin, near, x: new Float64Array(n * 3), v: new Float64Array(n * 3), o: new Float64Array(n * 3), from: new Float64Array(n * 3), to: new Float64Array(n * 3), top: list.map((_, k) => { let a = k; while (above[a] >= 0) a = above[a]; return a }) })
     }
-    this.ready = false; this.t = 0; this.pace = 1; this.wind = [0, 0, 0]
+    this.ready = false; this.t = 0; this.wind = [0, 0, 0]
   }
   get empty() { return !this.pieces.length }
   // the place of a point if it were stiff
@@ -50,13 +50,14 @@ export class Sim {
   update(P, Q, dt, real) {
     if (this.empty) return
     if (!this.ready) this.settle(P, Q)
-    if (dt > 0 && real > 0) this.pace = clamp(dt / real, .03, 1)
-    const time = clamp(dt > 0 ? dt : real * this.pace, 0, .05), n = Math.max(1, Math.ceil(time / STEP)), h = time / n
+    const time = clamp(dt, 0, .05), n = Math.max(1, Math.ceil(time / STEP)), h = time / n
     for (const c of this.colliders) { c.was = c.now; c.now = c.place(P, Q) }
     for (const p of this.pieces) for (let k = 0; k < p.n; k++) { const s = this.stiff(p, k, P, Q); for (let c = 0; c < 3; c++) { p.from[k * 3 + c] = p.to[k * 3 + c]; p.to[k * 3 + c] = s[c] } }
     // a jump further than a body can move in one picture (a new round, a cut) starts afresh
     for (const p of this.pieces) for (let k = 0; k < p.n; k++) if (p.row[k] === 0 && Math.hypot(p.to[k * 3] - p.from[k * 3], p.to[k * 3 + 1] - p.from[k * 3 + 1], p.to[k * 3 + 2] - p.from[k * 3 + 2]) > .9) { this.settle(P, Q); return }
-    if (time > 0) for (let i = 1; i <= n; i++) { this.t += h; const u = i / n; for (const c of this.colliders) c.mix(u); for (const p of this.pieces) this.step(p, h, u) }
+    // no time passes in a hit stop: everything keeps its place and its speed, and goes along when the body trembles
+    if (!(time > 0)) { for (const p of this.pieces) for (let k = 0; k < p.n; k++) { const i = k * 3, r = p.top[k] * 3; for (let c = 0; c < 3; c++) p.x[i + c] += p.to[r + c] - p.from[r + c] } return }
+    for (let i = 1; i <= n; i++) { this.t += h; const u = i / n; for (const c of this.colliders) c.mix(u); for (const p of this.pieces) this.step(p, h, u) }
   }
 
   step(p, h, u) {

@@ -33,7 +33,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
   // hair: a grey picture only gives light and dark, the colour is ours. rough = how wide the highlights are, grey = share of grey hairs, shades = how much single hairs differ
   if (kind === 'hair') {
     const seen = lookAt(mesh.map), own = look[name]?.colour ?? look.hair?.colour, colour = own !== undefined ? lin(own) : seen && !seen.grey ? new THREE.Color().setRGB(...seen.mean, THREE.SRGBColorSpace).multiply(u.uColour.value) : mesh.src.color && !mesh.src.map && mesh.src.color.getHex() !== 0xffffff ? mesh.src.color.clone() : lin(plain.colour)
-    const brow = mesh.style === 'brow' || mesh.style === 'lash'; if (brow) colour.multiplyScalar(.62)   // brows and lashes are darker and duller than the hair above
+    const brow = mesh.style === 'brow' || mesh.style === 'lash'; if (mesh.cards && own === undefined) colour.multiplyScalar(brow ? .42 : .30); else if (brow) colour.multiplyScalar(.62)   // brows and lashes are darker and duller than the hair above; pictures of cards show single hairs in full light, a head of hair is much darker
     u.uPlain.value = colour; Object.assign(u, { uHair: { value: new THREE.Vector4(plain.strands ?? 1, plain.rough ?? .13, plain.grey ?? .012, plain.shades ?? 1) }, uGrey: { value: new THREE.Vector2(seen && (seen.grey || own !== undefined) ? lum(seen.mean) : 0, brow ? .40 : 1) }, uTip: { value: new THREE.Vector3(...(plain.tip || [1.30, 1.14, 1])) }, uPix: { value: new THREE.Vector2(.0004, 1) } })
   }
   if (kind === 'eyes') {
