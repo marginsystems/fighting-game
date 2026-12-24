@@ -57,12 +57,12 @@ void main() { float d = length(vec2(vQ.x - clamp(vQ.x, 0., vLong), vQ.y)), k = s
 const own = (kind) => (HIDE[kind] ? 1 : 0)
 export const CHAPTERS = {
   vtop: (kind) => (own(kind) ? /* glsl */`
-#ifndef STILL_FLESH
+#ifndef CASTER
 attribute vec2 wear; varying vec2 vWear; varying float vDust;
 float dustOf(vec3 n) { ivec4 b = ivec4(skinIndex + .5); float d = 0.; for (int i = 0; i < 4; i++) { vec4 t = texelFetch(uPose, ivec2(b[i], 3), 0); if (t.w > 0.) d += skinWeight[i] * t.w * smoothstep(-.25, .6, dot(n, t.xyz)); } return d; }
 #endif` : ''),
   vertex: (kind) => (own(kind) ? /* glsl */`
-#ifndef STILL_FLESH
+#ifndef CASTER
 vWear = wear; vDust = dustOf(normal);
 #endif` : ''),
   top: (kind) => (own(kind) ? /* glsl */`

@@ -48,7 +48,8 @@ export class Flesh {
         s += soft[b] * w; h += isHead[b] * w; if (B[b].sim) free += w; if (stem[b] === 'shin') s += w * .55 * smooth(0, .05, -(q[0] - P[u][0]))
       }
       if (h > .5) { const q = sub(at, P[this.head]); s = Math.max(s, .8 * smooth(.02, .06, Math.abs(q[2])) * smooth(.12, .05, q[1]) * smooth(-.02, .04, q[0])) }
-      flesh[i * 4] = clamp(k[id[i]], 0, 300); flesh[i * 4 + 1] = s * (1 - free); flesh[i * 4 + 2] = h
+      flesh[i * 4] = Math.min(300, k[id[i]] > 0 ? k[id[i]] : -k[id[i]] * .8);         // light creeps into a narrow hollow as well as around an edge
+      flesh[i * 4 + 1] = s * (1 - free); flesh[i * 4 + 2] = h
       let a = [0, 0], b = [0, 0]
       if (free < .5) this.muscles.forEach((m, x) => {
         let w = 0; for (let j = 0; j < 4; j++) if (B[si[i * 4 + j]].ours === m.bone) w += sw[i * 4 + j]

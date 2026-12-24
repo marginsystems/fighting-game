@@ -24,7 +24,7 @@ export class Sim {
       for (let k = 0; k < n; k++) { let best = 1e9; for (let j = 0; j < n; j++) { const d = Math.hypot(home[j][0] - home[k][0], home[j][1] - home[k][1], home[j][2] + home[k][2]); if (d < best) { best = d; twin[k] = j } } if (best > .06 || Math.abs(mid) > .05) twin[k] = k }
       // how close each point may come to each part of the body: never further away than it was built
       const near = colliders.map((c) => home.map((p) => { const a = c.home, t = clamp(dot(sub(p, a[0]), sub(a[1], a[0])) / (c.long || 1)), q = add(a[0], sub(a[1], a[0]).map((x) => x * t)), d = len(sub(p, q)); return Math.min(1, Math.max(.05, d - .001) / (c.r[0] + (c.r[1] - c.r[0]) * t + feel.gap)) }))
-      this.pieces.push({ name, kind, feel, list, rows, cols, n, home, anchor, above, below, left, right, row, down, side, reach, twin, near, x: new Float64Array(n * 3), v: new Float64Array(n * 3), o: new Float64Array(n * 3), from: new Float64Array(n * 3), to: new Float64Array(n * 3), top: list.map((_, k) => { let a = k; while (above[a] >= 0) a = above[a]; return a }) })
+      this.pieces.push({ order: list.map((_, k) => k).sort((a, b) => row[a] - row[b]), name, kind, feel, list, rows, cols, n, home, anchor, above, below, left, right, row, down, side, reach, twin, near, x: new Float64Array(n * 3), v: new Float64Array(n * 3), o: new Float64Array(n * 3), from: new Float64Array(n * 3), to: new Float64Array(n * 3), top: list.map((_, k) => { let a = k; while (above[a] >= 0) a = above[a]; return a }) })
     }
     this.ready = false; this.t = 0; this.pace = 1; this.wind = [0, 0, 0]
   }
@@ -60,7 +60,7 @@ export class Sim {
   }
 
   step(p, h, u) {
-    const { x, v, o, feel, n, from, to, above, left, down, side, reach, top, row } = p, keep = Math.exp(-feel.drag * h), W = this.wind, t = this.t
+    const { x, v, o, feel, n, from, to, above, left, down, side, row } = p, keep = Math.exp(-feel.drag * h), W = this.wind, t = this.t
     for (let k = 0; k < n; k++) {
       const i = k * 3; o[i] = x[i]; o[i + 1] = x[i + 1]; o[i + 2] = x[i + 2]
       if (row[k] === 0) { for (let c = 0; c < 3; c++) x[i + c] = from[i + c] + (to[i + c] - from[i + c]) * u; continue }
@@ -75,9 +75,11 @@ export class Sim {
       for (let k = 0; k < n; k++) if (above[k] >= 0) this.tie(p, above[k], k, down[k], .92)
       this.collide(p)
     }
-    for (let k = 0; k < n; k++) if (row[k] > 0) {     // never longer than the thread it hangs on
-      const a = above[k] * 3, i = k * 3, X = x[i] - x[a], Y = x[i + 1] - x[a + 1], Z = x[i + 2] - x[a + 2], l = Math.hypot(X, Y, Z) || 1e-6; if (l > down[k] * 1.01) { const f = down[k] * 1.01 / l; x[i] = x[a] + X * f; x[i + 1] = x[a + 1] + Y * f; x[i + 2] = x[a + 2] + Z * f }
-      void reach; void top
+    // from the fixed end down, point by point: outside of the body and never longer than the thread it hangs on
+    for (const k of p.order) for (let again = 0; again < 3 && row[k] > 0; again++) {
+      this.collide(p, k, k + 1)
+      const a = above[k] * 3, i = k * 3, X = x[i] - x[a], Y = x[i + 1] - x[a + 1], Z = x[i + 2] - x[a + 2], l = Math.hypot(X, Y, Z) || 1e-6; if (l <= down[k] * 1.01) break
+      const f = down[k] * 1.01 / l; x[i] = x[a] + X * f; x[i + 1] = x[a + 1] + Y * f; x[i + 2] = x[a + 2] + Z * f
     }
     for (let k = 0; k < n; k++) if (row[k] > 0) { const i = k * 3; for (let c = 0; c < 3; c++) v[i + c] = (x[i + c] - o[i + c]) / h }
   }
@@ -86,26 +88,25 @@ export class Sim {
     const wa = row[a] ? (row[a] < row[b] ? .35 : 1) : 0, wb = row[b] ? 1 : 0, s = wa + wb; if (!s) return
     const f = (l - want) / l / s; x[i] += X * f * wa; x[i + 1] += Y * f * wa; x[i + 2] += Z * f * wa; x[j] -= X * f * wb; x[j + 1] -= Y * f * wb; x[j + 2] -= Z * f * wb
   }
-  collide(p) {
-    const { x, o, n, row, near, feel } = p
+  collide(p, lo = 0, hi = p.n) {
+    const { x, o, row, near, feel } = p
     for (let c = 0; c < this.colliders.length; c++) {
       const C = this.colliders[c], a = C.a, bx = C.d[0], by = C.d[1], bz = C.d[2], l2 = bx * bx + by * by + bz * bz || 1, far = C.long2 + C.r[0] + .5
-      for (let k = 0; k < n; k++) {
+      for (let k = lo; k < hi; k++) {
         if (!row[k]) continue
         const i = k * 3, X = x[i] - a[0], Y = x[i + 1] - a[1], Z = x[i + 2] - a[2]; if (X * X + Y * Y + Z * Z > far * far) continue
         const t = clamp((X * bx + Y * by + Z * bz) / l2), ex = X - bx * t, ey = Y - by * t, ez = Z - bz * t, l = Math.hypot(ex, ey, ez) || 1e-6, r = (C.r[0] + (C.r[1] - C.r[0]) * t + feel.gap) * near[c][k]
         if (l < r) { const f = (r - l) / l; x[i] += ex * f; x[i + 1] += ey * f; x[i + 2] += ez * f; for (let e = 0; e < 3; e++) x[i + e] += (o[i + e] - x[i + e]) * .06 }        // a little friction
       }
     }
-    for (let k = 0; k < n; k++) if (row[k] && x[k * 3 + 1] < .02) { x[k * 3 + 1] = .02; x[k * 3] += (o[k * 3] - x[k * 3]) * .4; x[k * 3 + 2] += (o[k * 3 + 2] - x[k * 3 + 2]) * .4 }
+    for (let k = lo; k < hi; k++) if (row[k] && x[k * 3 + 1] < .02) { x[k * 3 + 1] = .02; x[k * 3] += (o[k * 3] - x[k * 3]) * .4; x[k * 3 + 2] += (o[k * 3 + 2] - x[k * 3 + 2]) * .4 }
   }
 
   // back to bones: each points at the next one down, a cloth also along its row
   write(P, Q) {
     for (const p of this.pieces) {
       const at = (k) => [p.x[k * 3], p.x[k * 3 + 1], p.x[k * 3 + 2]], turnOf = new Array(p.n)
-      const order = [...Array(p.n).keys()].sort((a, b) => p.row[a] - p.row[b])
-      for (const k of order) {
+      for (const k of p.order) {
         const u = p.above[k], w = p.below[k], a = w >= 0 ? k : u, b = w >= 0 ? w : k, d1 = unit(sub(at(b), at(a))), d0 = unit(sub(p.home[b], p.home[a])); let q
         if (p.cols > 1) {
           const L = p.left[k] >= 0 ? p.left[k] : k, R = p.right[k] >= 0 ? p.right[k] : k, frame = (d, s) => { const z = unit(cross(d, unit(s))); return qbasis(d, cross(z, d), z) }

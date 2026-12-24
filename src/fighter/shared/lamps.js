@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { MOVE, bind } from './glsl.js'
 
 const CAST = {
-  vertex: `#include <common>\n#include <morphtarget_pars_vertex>\nvarying vec2 vMap;\nvarying vec3 vRest;\n#define STILL_FLESH\n${MOVE}\n//VTOP\nvoid main() { vec3 objectNormal = normal, transformed = position;\n#include <morphtarget_vertex>\nmove(transformed, objectNormal); vMap = uv; vRest = position;\n//VERTEX\n gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`,
+  vertex: `#include <common>\n#include <morphtarget_pars_vertex>\nvarying vec2 vMap;\nvarying vec3 vRest;\n#define CASTER\n${MOVE}\n//VTOP\nvoid main() { vec3 objectNormal = normal, transformed = position;\n#include <morphtarget_vertex>\nmove(transformed, objectNormal); vMap = uv; vRest = position;\n//VERTEX\n gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`,
   far: `varying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = vec4(gl_FragCoord.z, 0., 0., 1.); }`,
   packed: `#include <packing>\nvarying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`,
 }

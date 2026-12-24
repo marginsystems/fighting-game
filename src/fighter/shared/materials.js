@@ -23,7 +23,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
     tDetail: { value: kit.detail }, tScatter: { value: kit.scatter },
   })
   for (const e of body.extras) Object.assign(u, e.own?.(mesh))
-  if (kind === 'skin') u.uSkin = { value: new THREE.Vector4(plain.pores ?? .85, plain.veins ?? .0011, plain.red ?? 1, plain.oil ?? 1) }
+  if (kind === 'skin') Object.assign(u, { uSkin: { value: new THREE.Vector4(plain.pores ?? .85, plain.veins ?? .0011, plain.red ?? 1, plain.spots ?? 1) }, uTone: { value: new THREE.Vector3(...(plain.tone || [1, .955, 1.13])) } })
   if (CHAPTER[kind] === 'solid') {
     const fine = plain.fine && kind === 'cloth' && !look[name]?.fine ? pick(name) : plain.fine, orm = [...(plain.orm || [1, .6, 0])]; if (mesh.src.roughness !== undefined && !mesh.orm && mesh.src.roughness < 1) orm[1] = mesh.src.roughness
     Object.assign(u, { uFine: { value: new THREE.Vector4(LAYERS.indexOf(fine), TILE[fine] || 1, fine ? plain.depth ?? .7 : 0, plain.tint ?? 0) }, uPlainOrm: { value: new THREE.Vector3(...orm) }, uFuzz: { value: new THREE.Vector3(...(plain.fuzz || [0, 0, 0])) }, uFuzzR: { value: plain.fuzzR ?? .5 }, uMouth: body.mouth })

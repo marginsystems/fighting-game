@@ -24,7 +24,6 @@ void move(inout vec3 p, inout vec3 n) {
   float l = 1. / max(length(r), 1e-5); r *= l; d *= l;
   vec3 dual = turn(r, p) + 2. * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz));
   p = mix(plain, dual, uDqs); n = turn(r, n);
-  #ifndef STILL_FLESH
   p += flesh.y * (texelFetch(uPose, ivec2(b.x, 2), 0).xyz * w.x + texelFetch(uPose, ivec2(b.y, 2), 0).xyz * w.y + texelFetch(uPose, ivec2(b.z, 2), 0).xyz * w.z + texelFetch(uPose, ivec2(b.w, 2), 0).xyz * w.w);
   vec3 bent = vec3(0.);
   for (int i = 0; i < 3; i++) {
@@ -36,7 +35,6 @@ void move(inout vec3 p, inout vec3 n) {
     bent += turn(r, v) / max(far, .01) * fall * pack * (sin(ph) * 6.2832 + cos(ph) * 1.1 * x) / uWaveGo[i].z;
   }
   n = normalize(n + bent - n * dot(n, bent));
-  #endif
   vFlesh = vec4(flesh.x, work, flesh.z, dot(vec4(t0.w, t1.w, t2.w, t3.w), w));
 }`
 
@@ -168,7 +166,7 @@ uniform highp sampler2DArray tDetail;
 #define SWEAT 2.
 #define GRUNGE 3.
 #define STRANDS 4.
-struct Surf { vec3 P, V, N0, N, col, f0; float rough, metal, ao, cav, thin, curve, wet, film; vec3 Nw, T; float k1, k2; };
+struct Surf { vec3 P, V, N0, N, col, f0; float rough, metal, ao, cav, thin, curve, wet, film; vec3 Nw, T; float k1, k2, drop; };          // drop: how sharp the shine of the water on top is
 vec3 dbg = vec3(0.), lightD = vec3(0.), lightS = vec3(0.);            // what comes back: through the material, and off its surface
 mat3 grad; vec3 gu, gv;                               // on the skin: which way the three axes of the resting body run, and which way the picture runs
 vec3 restX, restY;                                   // how the resting body runs from pixel to pixel, taken once outside of every branch
@@ -191,6 +189,8 @@ float ggx(float a, float nh) { float d = nh * nh * (a * a - 1.) + 1.; return a *
 float vis(float a, float nl, float nv) { float k = a * .5; return .25 / max((nl * (1. - k) + k) * (nv * (1. - k) + k), 1e-3); }
 vec3 fres(vec3 f0, float vh) { float f = pow(1. - vh, 5.); return f0 + (1. - f0) * f; }
 vec2 envBrdf(float r, float nv) { vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
+// a highlight may be bright, but it never burns to a white patch
+vec3 soften(vec3 l, float top) { float m = max(l.r, max(l.g, l.b)); return m > .6 ? l * (.6 + top * (1. - exp(-(m - .6) / top))) / m : l; }
 float calm(vec3 n, float r) { vec3 x = dFdx(n), y = dFdy(n); return sqrt(clamp(r * r + min(.6 * (dot(x, x) + dot(y, y)), .20), 0., 1.)); }   // no sparkle from detail smaller than a pixel
 float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(hash1(i), hash1(i + vec3(1, 0, 0)), f.x), mix(hash1(i + vec3(0, 1, 0)), hash1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash1(i + vec3(0, 0, 1)), hash1(i + vec3(1, 0, 1)), f.x), mix(hash1(i + vec3(0, 1, 1)), hash1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
@@ -202,17 +202,17 @@ const SHINE = {
 uniform sampler2D tScatter;
 vec3 passing(float d) { float e = -d * d; return vec3(.233, .455, .649) * exp(e / .0064) + vec3(.100, .336, .344) * exp(e / .0484) + vec3(.118, .198, 0.) * exp(e / .187) + vec3(.113, .007, .007) * exp(e / .567) + vec3(.358, .004, 0.) * exp(e / 1.99) + vec3(.078, 0., 0.) * exp(e / 7.41); }
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
-  float n0 = dot(S.N0, L), nl = dot(S.N, L), k = clamp(S.curve * .011, .02, 1.);
+  float n0 = dot(S.N0, L), nl = dot(S.N, L), k = clamp(S.curve * .0078, .02, 1.);
   // red light travels furthest under the skin: it sees a softer surface and a softer shadow
   vec3 n = vec3(mix(n0, nl, .30), mix(n0, nl, .62), mix(n0, nl, .80)) * .5 + .5, d = vec3(texture2D(tScatter, vec2(n.r, k)).r, texture2D(tScatter, vec2(n.g, k)).g, texture2D(tScatter, vec2(n.b, k)).b);
-  vec3 lit = vec3(mix(own.x, own.y, .85), mix(own.x, own.y, .32), own.x) * far, micro = mix(vec3(1.), vec3(saturate(nl + 2. * S.ao * S.ao - .6)), vec3(.35, .55, .60));
+  vec3 lit = vec3(mix(own.x, own.y, .85), mix(own.x, own.y, .32), own.x) * far, micro = mix(vec3(1.), vec3(saturate(nl + 2. * S.ao * S.ao - .5)), vec3(.24, .44, .50));
   lightD += C * d * lit * micro;
   // light that comes out of ears, nostrils and fingers from behind
   float flesh = mix(7., .70, S.thin * S.thin), deep = own.z < 8. ? max(own.z * 130., .35) : flesh; vec3 t = passing(min(deep, flesh)) * saturate(.06 - n0) * smoothstep(0., .004, own.z); lightD += C * t * far * mix(.30, 1., S.thin) * 1.7;
   if (n0 <= -.1) return;
   vec3 H = normalize(L + S.V); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), nls = saturate(nl), a1 = S.k1 * S.k1, a2 = S.k2 * S.k2, f = .028 + .972 * pow(1. - vh, 5.), open = own.x * far * smoothstep(0., .12, n0 + .06);
   float oil = (.58 * ggx(a2, nh) * vis(a2, nls, nv) + .42 * ggx(a1, nh) * vis(a1, nls, nv)) * f * S.cav;
-  if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); oil = oil * (1. - S.film * .35) + S.film * ggx(.030, h) * vis(.030, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w / max(nls, .05); }
+  if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); oil = oil * (1. - S.film * .35) + S.film * ggx(S.drop, h) * vis(S.drop, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w / max(nls, .05); }
   lightS += C * min(oil * nls, 40.) * open * S.ao;
   lightS += C * vec3(1., .82, .66) * pow(1. - saturate(dot(S.N0, S.V)), 4.) * saturate(n0 * .5 + .5) * open * .020 * S.ao;      // the finest hairs catch light at the edge
 }`,
@@ -228,7 +228,7 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   lightD += C * nls * lit * mix(1., micro, .6) * (1. - S.metal);
   #endif
   lightS += C * min(ggx(a, nh) * vis(a, nls, nv), 60.) * fres(S.f0, vh) * nls * lit * mix(1., S.ao, .7) * S.cav;
-  if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); lightS += C * S.film * ggx(.022, h) * vis(.022, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w * lit; }
+  if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); lightS += C * S.film * ggx(S.drop, h) * vis(S.drop, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w * lit; }
 }`,
   hair: /* glsl */`
 uniform vec3 uTip; float strand = .5;
@@ -297,14 +297,16 @@ export function bind(glsl, chapters, kind) {
 export const FRAGMENT = {
   // ------------------------------------------------------------------ skin
   skin: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.skin}
-uniform vec4 uSkin;                                   // pores, veins, redness, oil
+uniform vec4 uSkin; uniform vec3 uTone;               // pores, veins, redness, freckles; a small shift of the colour
+// round spots of many sizes, one at most in every little box
+float dots(vec3 p, float many, float share, float size) { p *= many; vec3 c = floor(p), f = p - c - .5; float h = hash1(c + 3.7); vec3 o = (vec3(hash1(c), hash1(c + 7.3), hash1(c + 13.1)) - .5) * (1. - 2. * size); return h > share ? 0. : smoothstep(1., .35, length(f - o) / (size * (.45 + .55 * hash1(c + 21.)))) * (.4 + .6 * hash1(c + 31.)); }
 //TOP
 void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
   Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0);
-  vec3 col = uHas.x > .5 ? texture2D(tMap, vMap).rgb * uColour : uPlain, orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .5, 0.), mask = uHas.w > .5 ? texture2D(tMask, vMap).rgb : vec3(.12, .5, 0.);
+  vec3 col = (uHas.x > .5 ? texture2D(tMap, vMap).rgb * uColour : uPlain) * uTone, orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .5, 0.), mask = uHas.w > .5 ? texture2D(tMask, vMap).rgb : vec3(.12, .5, 0.);
   float work = vFlesh.y, head = smoothstep(.35, .8, vFlesh.z), near = length(vViewPosition), close = smoothstep(5.5, 1.2, near); vec3 slope = vec3(0.), w3 = sides(vRestN);
   if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump * (1. + .75 * work); slope += gu * s.x - gv * s.y; }
   // veins stand out when the muscle works
@@ -315,6 +317,10 @@ void main() {
   // blood close under the skin, uneven colour, never one flat tone
   float spot = noise3(vRest * 38.) * .6 + noise3(vRest * 95.) * .4, wide = noise3(vRest * 9.); col *= mix(vec3(1.), mix(vec3(.93, .97, 1.02), vec3(1.08, .985, .95), wide), .8) * mix(.94, 1.05, spot); col = mix(col, col * vec3(1.10, .84, .80), uSkin.z * work * .45);
   col *= mix(vec3(1.), vec3(.86, .80, .76), (1. - cav) * .75);
+  if (close > .1) {                                   // sun spots, tiny veins and small moles, only where the camera can see them
+    vec3 p = vRest + (noise3(vRest * 160.) - .5) * .003; float spots = max(dots(p, 230., .34, .42), dots(p + .31, 120., .22, .30)) * smoothstep(.38, .75, noise3(vRest * 17. + 4.)), red = smoothstep(.60, .85, noise3(vRest * 150. + 9.)) * smoothstep(.45, .75, noise3(vRest * 17.)), mole = dots(p + .77, 13., .16, .035);
+    col *= 1. - close * uSkin.w * (1. - .45 * head) * (vec3(.09, .16, .20) * spots + vec3(.0, .07, .06) * red + vec3(.45, .58, .64) * mole);
+  }
   float ao = orm.r; ao *= mix(1., .80, work * (1. - ao)); 
   S.wet = saturate(uWet); S.film = 0.; float sweat = saturate(uSweat * (.35 + 1.1 * mask.g) + uWet);
   vec3 N = normalize(S.N0 + slope); S.Nw = N; S.rough = clamp(mix(orm.g, orm.g * .55 + .08, sweat * .8), .16, .9); S.rough = mix(S.rough, S.rough * 1.12, 1. - cav);
@@ -324,15 +330,15 @@ void main() {
   }
   S.N = N; S.ao = ao; S.cav = mix(1., cav, .75); S.thin = mask.r; S.curve = vFlesh.x; S.col = col; S.metal = 0.; S.f0 = vec3(.028); S.T = vec3(0.);
   //HURT
-  S.rough = calm(S.N, S.rough); S.k1 = clamp(S.rough * .62, .12, 1.); S.k2 = clamp(S.rough * 1.18, .2, 1.);
+  S.rough = calm(S.N, S.rough); S.drop = calm(S.Nw, .17); S.drop *= S.drop; S.k1 = clamp(S.rough * .62, .12, 1.); S.k2 = clamp(S.rough * 1.18, .2, 1.);
   ${EACH_LAMP}
   ${TAIL}
-  float nv = saturate(dot(S.N, S.V)); vec3 dark = pow(vec3(S.ao), vec3(.72, .98, 1.08)); vec2 eb = envBrdf(S.rough, nv);
+  float nv = saturate(dot(S.N, S.V)); vec3 dark = max(vec3(S.ao), ((S.ao * (2.0404 * S.col - .3324) + (-4.7951 * S.col + .6417)) * S.ao + (2.7552 * S.col + .6903)) * S.ao); dark = pow(clamp(dark, 0., 1.), vec3(.85, .98, 1.04)); vec2 eb = envBrdf(S.rough, nv);
   float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao); lightD += amb * dark; lightS += sky * (.028 * eb.x + eb.y) * so * S.cav;
   #ifdef USE_ENVMAP
   if (S.film > .01) lightS += getIBLRadiance(S.V, S.Nw, .16) * (.022 + .5 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.film * so;
   #endif
-  vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
+  vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, 1.1);
   //END
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>
@@ -366,7 +372,7 @@ void main() {
   #endif
   S.N = normalize(S.N0 + slope); S.Nw = normalize(S.N0 + slope * .35); S.col = col; S.f0 = mix(vec3(.04), col, S.metal);
   //HURT
-  S.rough = calm(S.N, S.rough);
+  S.rough = calm(S.N, S.rough); S.drop = calm(S.Nw, .15); S.drop *= S.drop;
   ${EACH_LAMP}
   ${TAIL}
   float nv = saturate(dot(S.N, S.V)); vec2 eb = envBrdf(S.rough, nv); float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao);
@@ -374,7 +380,7 @@ void main() {
   #ifdef CLOTH
   lightS += amb * uFuzz * .22 * pow(1. - nv, 3.) * S.ao * (1. - S.wet);
   #endif
-  vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
+  vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, mix(1.1, 2.6, S.metal));
   //END
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>

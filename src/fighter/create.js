@@ -13,7 +13,9 @@ import { Sim, bodyShapes } from './shared/sim.js'
 import { Hurt } from './shared/hurt.js'
 import { Lamps, caster } from './shared/lamps.js'
 import { dress } from './shared/materials.js'
+import { Burn } from './shared/burn.js'
 import { kitOf, BASE } from './shared/kit.js'
+import { Xray } from './shared/xray.js'
 import { add, sub, rot, qmul, qinv, Q0, clamp, unit } from '../math.js'
 
 export async function createFighter({ who, url, skeleton, renderer, quality = 'high', look = {} }) {
@@ -42,7 +44,9 @@ class Fighter {
     this.flesh.u = this.u
     // a plain three.js skeleton as well, so that other passes over the scene still move the body
     // whatever adds to the drawing programs: { u: uniforms, glsl: chapters of glsl.js, update(dt, real), reset(), dispose() }
-    this.wounds = new Hurt(this, kit, renderer, quality); this.extras = [this.wounds]; for (const e of this.extras) Object.assign(this.u, e.u)
+    this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.look = new Xray(this, kit, renderer, quality)
+    // the look into the body stays the last one: it takes the finished colour of all the others and turns it into a thin film
+    this.extras = [this.wounds, this.fire, this.look]; for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.plainBones = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.plainBones.update = () => {}
     this.meshes = this.parts.map((part) => {
@@ -130,11 +134,25 @@ class Fighter {
     const s = this.u.uSweat; if (dt > 0) s.value = Math.min(1, s.value + dt * (.0035 + .011 * this.flesh.heat))
     this.lamps.ready(this)
   }
+  // draws every variant once, small and behind the loading picture, so that nothing has to be built in the middle of a fight. Wait for it: the skeleton has to be here first
+  async warm(renderer = this.renderer, scene = null, camera = null) {
+    await this.look.preload(); if (this.gone) return
+    const own = !scene, r = renderer, old = r.getRenderTarget(), auto = r.autoClear, target = new THREE.WebGLRenderTarget(32, 32, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4 }), seen = this.group.visible, up = this.group.parent; if (own) { scene = new THREE.Scene(); scene.add(this.group) }
+    if (!camera) { camera = new THREE.PerspectiveCamera(40, 1, .1, 50); camera.position.set(0, 1, 5); camera.lookAt(0, 1, 0) } this.group.visible = true
+    try {
+      for (const e of this.extras) e.warm?.(true)
+      this.update(0, 0); r.autoClear = true; r.setRenderTarget(target); r.render(scene, camera)
+    } finally { r.setRenderTarget(old); r.autoClear = auto; for (const e of this.extras) e.warm?.(false); this.group.visible = seen; if (own) { scene.remove(this.group); up?.add(this.group) } target.dispose() }
+  }
   soak(amount) { this.u.uWet.value = clamp(amount) }
   sweat(amount) { this.u.uSweat.value = clamp(amount) }
   hide(names = []) { const set = new Set(names.map((x) => (this.skeleton.index.has(x) ? jointName(x) : x))), n = this.bones.length; for (let i = 0; i < n; i++) { let b = i, off = false; while (b >= 0 && !off) { off = set.has(this.bones[b].name); b = this.bones[b].up } this.pose[(n + i) * 4 + 3] = off ? 1 : 0 } this.tPose.needsUpdate = true }
-  xray() {} burn() {} slice() {}
+  // looks into the body around a bone, breaks a bone in there: see shared/xray.js
+  xray(...a) { this.look.set(...a) }
+  crack(...a) { this.look.crack(...a) }
+  slice() {}
+  burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
   reset({ keep = false } = {}) { this.act.reset(); this.sim.ready = false; this.was = 0; this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); for (const e of this.extras) e.reset?.(keep) }
-  dispose() { for (const e of this.extras) e.dispose?.(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose(); this.tPose.dispose(); this.plainBones.dispose() }
+  dispose() { this.gone = true; for (const e of this.extras) e.dispose?.(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose(); this.tPose.dispose(); this.plainBones.dispose() }
 }
