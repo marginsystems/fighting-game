@@ -102,13 +102,17 @@ def head(size):
     # ---- lips: more blood, thinner skin, paler middle, darker inner line
     inner = smooth(.0024, .0046, L); crease = np.zeros(len(p), F32); on = np.where(lip > .01)[0]; s_ = z[on] * (1 + .10 * np.sign(y[on] - 1.557)) + noise(p[on], .0042, 35, 2) * .0011
     for w_, dep, seed in ((.00132, 1., .37), (.00061, .45, .71)): k = np.floor(s_ / w_); r_ = (np.sin(k * 127.1 + seed) * 43758.5453) % 1; pos = (s_ / w_ - k - .5 - (r_ - .5) * .5); crease[on] = np.maximum(crease[on], np.exp(-(pos / .21) ** 2) * dep * (.25 + .75 * ((r_ * 7.7) % 1)))
-    crease *= smooth(.0, .0018, L) * (.55 + .45 * smooth(.012, .004, a)); m = m * (1 - lip * .12) + lip * .33; b = b * (1 - lip) + lip * (1.36 + .20 * N2 + .10 * N3 + .24 * crease + .26 * inner); yl = yl * (1 - lip * .55); m -= .16 * np.exp(-((L + .0016) / .0011) ** 2) * (1 - lip)
+    crease *= smooth(.0, .0018, L) * (.55 + .45 * smooth(.012, .004, a)); red = smooth(-.0008 - .0007 * below, .0012 + .0005 * below, L + N3 * .0007 + N4 * .0003); m = m * (1 - red * .24) + red * .24; b = b * (1 - red) + red * (1.58 + .30 * N2 + .14 * N3 + .30 * crease + .36 * inner); yl = yl * (1 - red * .62); m -= .16 * np.exp(-((L + .0016) / .0011) ** 2) * (1 - lip)
     inside = K.of(mouth_edge(v, src)); b = b * (1 - inside) + inside * 2.5; yl *= 1 - inside * .5; groove = K.line(full['groove'][::4], .00060, False); roof = .18 + .82 * smooth(.25, -.15, K.n[:, 1]); groove *= roof * (1 - .8 * smooth(.016, .021, a))
     scar = scar_mask(K, lm); m -= scar * .62; b += scar * .26; yl -= scar * .4
     cut = np.maximum.reduce([K.line([on_face(K, *q) for q in way], w) * k for way, w, k in CUTS]); m -= cut * .50 * (1 - lip); b += cut * .16 * (1 + N3); yl -= cut * .3
     m, b, yl = amounts(np.maximum(m, .15), np.maximum(b, .1), np.maximum(yl, 0)); mix = lambda q, k: q.__setitem__(low, q[low] * own[low] + plain[k] * (1 - own[low])); mix(m, 'melanin'); mix(b, 'blood'); mix(yl, 'yellow'); col = tone.skin(m, b, yl)
     # ---- blue of veins and of thin skin under the eyes
     vein = veins(K); blue = np.clip(vein * .50 + bag * .12 + lid * .07 + G((.1055, 1.6165, .0205), .0055) * .25, 0, 1)[:, None] * own[:, None]; col *= 1 - blue * np.array([.24, .11, .02], F32)
+    # ---- the underside of the fold over the eye faces the floor and only got dim blue light, like eye shadow. In life the cheek and the skin beside it send warm light there
+    rim = np.zeros(len(p), F32)
+    for q, s_ in ((full['lids'][0], 1), (full['lids'][2], -1)): o = np.argsort(q[:, 2] * s_); rim = np.where(z * s_ > 0, np.interp(a, q[o, 2] * s_, q[o, 1]), rim)
+    fold = smooth(-.05, -.85, K.n[:, 1]) * smooth(.0014, .0030, y - rim) * smooth(1.6440, 1.6400, y) * smooth(.098, .103, x) * smooth(.012, .017, a) * smooth(.054, .047, a); col *= 1 + fold[:, None] * np.array([.62, .36, .22], F32)
     # ---- shaved side, hairline, brows
     shade, dots, cover, crop_ = crop(K, hair, N1, N2, N3); grey = (crop_ * .72)[:, None]; col = col * (1 - grey) + (col @ np.array([.30, .56, .14], F32))[:, None] * np.array([1.06, 1.0, .97], F32) * grey          # hairs that end in the skin make it grey
     col = linear(srgb(np.clip(col, 0, 1)) * (1 - shade[:, None]) + srgb(HAIR) * shade[:, None]).astype(F32)
@@ -143,12 +147,12 @@ def head(size):
     ang = np.arctan2(z, x - .01)
     for yy, dep, a0, wide in ((1.4960, .00020, .4, 1.3), (1.5130, .00018, -.4, 1.1), (1.5060, .00008, -1.0, .6), (1.5010, .00008, 1.2, .6)): h -= np.exp(-((y - yy + np.cos(ang) * .005 + N1 * .0030 + N2 * .0016) / .0026) ** 2) * dep * neck * np.exp(-((ang - a0) / wide) ** 2) * (.75 + .5 * N2)
     h += noise(p * (1, .35, 1), .0016, 53, 2) * .000028 * neck
-    h += lip * (-crease * .000062 + N3 * .000022) + np.exp(-((L + .0001) / .00085) ** 2) * .00019 * smooth(.100, .108, x)          # creases and the raised edge of the lips
+    h += lip * (-crease * .000095 + N3 * .000026) + np.exp(-((L + .0001) / .00085) ** 2) * .00019 * smooth(.100, .108, x)          # creases and the raised edge of the lips
     h += vein * .00016 + scar * (.00013 + N3 * .00005) + cut * (.00009 + N3 * .00004) + dots * .000052
     for at, rad, amt in MOLES: d = np.linalg.norm(p - np.array(at, F32), axis=1); h += smooth(rad * 1.2, 0, d) * rad * .22
     mix(h, 'h'); N = bump(K.P2, K.N2, K.full(h / 1.0112), K.mask); nm = normal_map(v, f, uv, n, N, K.mask)
     # ---- roughness, occlusion, masks
-    oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .545 - .165 * oil + .035 * N2 + .045 * N3 + .03 * N4 - .10 * lip - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
+    oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .545 - .165 * oil + .035 * N2 + .045 * N3 + .03 * N4 - lip * (.10 + .10 * smooth(.0004, .0030, L) - .10 * crease) - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
     pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += lining * .35 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(np.maximum(hole, lining * .5), ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * np.maximum(tear * .85, flesh);          # the lower lid is wet at its edge, the flesh in the corner everywhere
     thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid + .4 * flesh, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1)) * (1 - lining)
     sweat = np.clip(brow_h * .9 + G((.080, 1.660, .062), .022) * .9 + G((.1235, 1.5745, 0), .012) * .9 + nose * .7 + cheek * .45 + neck * .6 + bag * .5 + chin * .5 + .15, 0, 1) * (1 - np.clip(shade * 1.5, 0, 1)); veinmap = np.clip(vein + .25 * smooth(.6, 1., r) * neck, 0, 1)

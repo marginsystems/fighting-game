@@ -159,13 +159,20 @@ def sculpt(H):
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
     d += push(v, (.1255, 1.5645, .009), .008, (.0006, .0003, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0006, -.0002, .0), 1.)      # fuller lips
     d += push(v, (.1290, 1.5672, .007), .0062, (.0004, .0005, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0004, -.0004, .0), 1.)
-    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NF] += nostrils(H, v[:NF], H.tri(np.arange(QF))[0]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
+    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + root(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NF] += nostrils(H, v[:NF], H.tri(np.arange(QF))[0]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
 
 
 def slim(v):
     """narrow tip and wings of the nose, a straight bridge, a chin and jaw that run together more"""
     x, y, z = v.T; out = np.zeros_like(v); mid = .0008; nose = smooth(.112, .124, x) * smooth(1.576, 1.583, y) * (1 - smooth(1.606, 1.620, y)) * smooth(.025, .018, np.abs(z)); out[:, 2] -= (z - mid) * nose * (.065 + .085 * smooth(.126, .139, x))
     out[:, 0] += np.interp(y, [1.590, 1.5945, 1.598, 1.601, 1.604, 1.608, 1.613], [0, .0003, -.0003, -.0010, -.0009, -.0004, 0]) * np.exp(-(z / .0068) ** 2) * smooth(.118, .128, x); out[:, 2] -= z * .055 * smooth(1.558, 1.534, y) * smooth(.055, .085, x); return out
+
+
+def root(v):
+    """a soft line from the forehead into the nose. The scans bulge over a sharp notch, and under a lamp from above the bulge drew one dark bar from eye to eye"""
+    from scipy.interpolate import PchipInterpolator
+    x, y, z = v.T; out = np.zeros_like(v); a = np.abs(z); curve = PchipInterpolator((1.596, 1.604, 1.608, 1.612, 1.616, 1.620, 1.624, 1.628, 1.632, 1.636, 1.640, 1.645, 1.650, 1.656, 1.666), (0, -.0001, -.0005, -.0011, -.0018, -.0019, -.0009, .0002, -.0002, -.0011, -.0016, -.0014, -.0010, -.0005, 0))
+    wide = np.interp(y, (1.612, 1.632, 1.645), (.0095, .0120, .0160)); side = .0015 * np.exp(-((a - .0068) / .0034) ** 2 - ((y - 1.6268) / .0050) ** 2); out[:, 0] = (curve(y.clip(1.596, 1.666)) * np.exp(-(z / wide) ** 2) + side) * smooth(.094, .104, x); return out
 
 
 def nostrils(H, v, f):
@@ -428,11 +435,11 @@ def brows(H, rng, n=210, rise=1.):
     f, _ = H.tri(np.arange(QF)); lines, widths, sides, roots, up_ = [], [], [], [], []
     for side in (1, -1):
         c, hh = brow_line(H, side); u = np.linspace(0, 1, 5); C, HH = PchipInterpolator(u, c), PchipInterpolator(u, hh); t = rng.random(n * 4); e = np.clip(rng.normal(0, .46, n * 4), -1, 1)
-        fade = rng.random(n * 4) < (.10 + .90 * smooth(.0, .22, t)) * (.12 + .88 * smooth(1.0, .68, t)); cut = (side > 0) | (np.abs(t + e * .045 - SCAR[0]) > SCAR[1] * .28) | (rng.random(n * 4) < .04); k = np.where(fade & cut)[0][:n]; t, e = t[k], e[k]; m = len(k)
-        at = C(t); at[:, 1] += e * HH(t); at, nn = onto(H.v[:NF], f, at, at * (0, 1, 1) + (.02, 0, 0))
+        fade = rng.random(n * 4) < (.10 + .90 * smooth(.0, .22, t)) * (.12 + .88 * smooth(1.0, .68, t)); cut = (side > 0) | (np.abs(t + e * .045 - SCAR[0]) > SCAR[1] * .28) | (rng.random(n * 4) < .04); k = np.where(fade & cut)[0][:n]; t, e = t[k], e[k]; m = len(k); young = smooth(.24, .02, t)          # where a brow begins its hairs are short, fine and lie about like grass, else they stand there like a fence
+        at = C(t); at[:, 1] += e * HH(t); at[:, 2] += rng.normal(0, .0010, m) * young; at, nn = onto(H.v[:NF], f, at, at * (0, 1, 1) + (.02, 0, 0))
         lat = unit(C(np.clip(t + .03, 0, 1)) - C(np.clip(t - .03, 0, 1))); upw = unit(np.cross(nn, lat)); upw *= np.sign(upw[:, 1:2])
-        a = np.interp(t, [0, .10, .3, .62, 1], [1.36, 1.05, .60, .22, -.02]) - e * np.interp(t, [0, .25, 1], [.15, .55, .42]) + rng.normal(0, .13, m)      # hairs stand at the nose, lie outwards at the end, lower ones rise and upper ones fall
-        d = unit(lat * np.cos(a)[:, None] + upw * np.sin(a)[:, None]); L = np.interp(t, [0, .15, .55, 1], [.0040, .0060, .0062, .0042]) * rng.uniform(.65, 1.15, m); s = np.linspace(0, 1, 3)[None, :, None]; bend = upw * -(np.sin(a) * .28)[:, None] + lat * .15
+        a = np.interp(t, [0, .10, .3, .62, 1], [1.36, 1.05, .60, .22, -.02]) - e * np.interp(t, [0, .25, 1], [.40, .55, .42]) + rng.normal(0, .13, m) * (1 + 1.5 * young)      # hairs stand at the nose, lie outwards at the end, lower ones rise and upper ones fall
+        d = unit(lat * np.cos(a)[:, None] + upw * np.sin(a)[:, None]); L = np.interp(t, [0, .15, .55, 1], [.0036, .0060, .0062, .0042]) * rng.uniform(.65 - .20 * young, 1.15, m); s = np.linspace(0, 1, 3)[None, :, None]; bend = upw * -(np.sin(a) * .28)[:, None] + lat * .15
         up = rng.uniform(.10, .26, m)[:, None, None] * rise; line = at[:, None] + (d[:, None] * s + bend[:, None] * s ** 2 * .6 + nn[:, None] * (up * (s - s ** 2 * .85))) * L[:, None, None]
         lines.append(line); widths.append(rng.uniform(.00011, .00017, m)); w = rng.uniform(-.5, .5, m)[:, None]; sides.append(unit(np.cross(d, nn)) * np.cos(w) + nn * np.sin(w)); roots.append(at); up_.append(nn)
     return lines, widths, sides, roots, up_
