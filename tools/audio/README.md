@@ -5,12 +5,14 @@ Everything one hears is written by the scripts in this folder, from free recordi
 ```
 pip install numpy scipy soundfile pyloudnorm matplotlib
 python hits.py && python bodies.py && python place.py && python ui.py      finished sounds as wav files in work/out/
-python crowd.py                                                            the workers on the walkways
+python crowd.py && python scenes.py                                        the workers on the walkways, supers and finishers
 python check.py hits --like --sheet work/hits.png                          numbers, how much takes differ, pictures
 python pack.py                                                             public/audio/*.webm and bank.json
 python sources.py > ../../public/audio/CREDITS.md                          who recorded what
 node render.mjs work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
 python mixcheck.py work/match.wav                                          loudness and peaks of the mix, also as a small speaker plays it
 ```
+
+The names a scene can send as `cue` stand at the top of `src/audio/scene.js`, each one is on a key in `dev/audio.html`.
 
 `AUDIO_WORK` moves the work folder, `CHROME` names the browser for `render.mjs`. `dev/audio.html` has every sound on a key.

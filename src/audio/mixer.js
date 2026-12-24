@@ -31,16 +31,16 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
   }
 
   // takes come out of a bag, so the same one never returns before the others were heard
-  function take(name) {
-    const takes = bank.sounds[name]; if (!takes) return null; if (takes.length === 1) return takes[0]
+  function take(name, nth) {
+    const takes = bank.sounds[name]; if (!takes) return null; if (takes.length === 1) return takes[0]; if (nth >= 0) return takes[Math.min(nth, takes.length - 1)]
     const bag = (bags[name] ||= { left: [], last: -1 }); if (!bag.left.length) { bag.left = takes.map((_, i) => i).filter((i) => i !== bag.last); for (let i = bag.left.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bag.left[i], bag.left[j]] = [bag.left[j], bag.left[i]] } }
     return takes[(bag.last = bag.left.pop())]
   }
   const M = {
-    ctx, bank, groups, r, live, hall, has: (name) => !!bank.sounds[name], get now() { return ctx.currentTime }, length: (name) => bank.sounds[name]?.[0].length ?? 0,
-    // one sound. at: when, db: louder or softer, rate: pitch, pan: -1..1 (to: where it moves until the end), from: seconds to leave out, last: seconds it may last
-    play(name, { at = ctx.currentTime, db = 0, rate = 1, pan = 0, to = null, group = 'hits', from = 0, last = 0, rise = 0, low = 0, high = 0, loop = false, fall = .03 } = {}) {
-      const s = take(name); if (!s) return null
+    ctx, bank, groups, r, live, hall, has: (name) => !!bank.sounds[name], get now() { return ctx.currentTime }, length: (name, nth = 0) => bank.sounds[name]?.[nth]?.length ?? 0,
+    // one sound. at: when, db: louder or softer, rate: pitch, pan: -1..1 (to: where it moves until the end), from: seconds to leave out, last: seconds it may last, take: this one and no other
+    play(name, { at = ctx.currentTime, db = 0, rate = 1, pan = 0, to = null, group = 'hits', from = 0, last = 0, rise = 0, low = 0, high = 0, loop = false, fall = .03, take: nth = -1 } = {}) {
+      const s = take(name, nth); if (!s) return null
       if (live.size > 70) { for (const h of live) if (h.end + 4 < at) live.delete(h); if (live.size > 90 && db < -3 && !loop) return null }
       const src = ctx.createBufferSource(), amp = ctx.createGain(), g = groups[group], v = gain(db); let node = src; src.buffer = s.buffer; src.playbackRate.value = rate
       if (low) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; f.Q.value = .5; node.connect(f); node = f }
@@ -63,6 +63,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       const g = groups[name]; let v = gain(db), until = at + hold; if (at < g.until && g.depth < v) { v = g.depth; until = Math.max(until, g.until) }
       g.depth = v; g.until = until; g.step.cancelScheduledValues(at); g.step.setTargetAtTime(v, at, .005); g.step.setTargetAtTime(1, until, back / 3)
     },
+    free(name, at, back) { const g = groups[name]; g.until = at; g.depth = 1; g.step.cancelScheduledValues(at); g.step.setTargetAtTime(1, at, back / 3) },
     // k: pace of time, 1 = normal. The world sinks and gets dull, the music follows less
     pace(k, at = ctx.currentTime, time = .08) {
       const c = 1200 * Math.log2(Math.max(.28, k)), open = clamp((k - .1) / .9, 0, 1), f = 650 * (20000 / 650) ** (open ** .8), t = time / 3

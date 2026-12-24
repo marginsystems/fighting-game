@@ -51,7 +51,7 @@ if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); seen, libs = set(), set()
     for f in sorted(sys.argv[1:] or os.listdir(here)):
         if f.endswith('.py') and f != 'sources.py':
-            t = open(os.path.join(here, f)).read(); seen |= set(re.findall(r"\b(\d{4,6})\b(?=[^\n]*# *fsd)|clip\('?(\d+)", t)) and {a or b for a, b in re.findall(r"\b(\d{4,6})\b(?=[^\n]*# *fsd)|clip\('?(\d+)", t)}; libs |= {k for k in LIBS if f"{k}/" in t}
+            t = open(os.path.join(here, f)).read(); seen |= set(re.findall(r"\b(\d{4,6})\b(?=[^\n]*# *fsd)|clip\('?(\d{4,6})\b", t)) and {a or b for a, b in re.findall(r"\b(\d{4,6})\b(?=[^\n]*# *fsd)|clip\('?(\d{4,6})\b", t)}; libs |= {k for k in LIBS if f"{k}/" in t}
     for f in sorted(sys.argv[1:] or os.listdir(here)):
         d = os.path.join(HOME, 'used', f); late = set(os.listdir(d)) - seen if os.path.isdir(d) else set()
         if late: print('used in', f, 'but not marked with # fsd:', *sorted(late), file=sys.stderr); seen |= late

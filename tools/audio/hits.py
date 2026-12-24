@@ -22,6 +22,7 @@ WET = [361030, 204026, 159663]                                                  
 STEEL = [386117, 386119, 386226, 386214, 386215, 386129, 386111]                     # fsd hammer on anvil, dropped iron
 CLASH = [326800, 326848, 326838, 326850, 326795, 326802]                             # fsd blades that meet
 CLOTH = [396429, 389805]                                                             # fsd a leather jacket, torn cotton
+LIGHT = [386162, 386163, 386164, 386165]           # fsd a gas furnace that lights
 CHAIN = [386213, 386172, 340534, 147589]                                             # fsd chains that drop
 SWISH = [402203, 402196, 402197, 402209, 402195, 402204, 372899, 395265, 395264, 395266, 325261, 394878, 60022]  # fsd sticks and blades through air
 SWIPE = [377134, 380488]                                                             # fsd rows of quick swings
@@ -74,16 +75,17 @@ def glue(x, drive=4, thr=-14, ratio=3, presence=2., mud=-3.): return bell(bell(p
 _hall = hall(1.5, 11, 4200, .8)
 def tail(x, wet, sec): return room(pad(x, sec), _hall, wet, tail=False)
 def done(x, loud, top=-1.): return to_loud(fade(hp(x, 28), .0005, .05), loud, top=top)
+def soft(x, db): return shelf(x, 6200, -db)      # a slap that is too sharp hurts on small speakers
 
 
 # blows
 def blow_light(r):
-    x = mix([(layer(r, SLAP, .11, 1.12, cut=420, half=.02), 0, -1, 0), (layer(r, FIST, .15, 1.1, cut=130, half=.032), 0, -1, 0), (layer(r, BODY, .14, 1.25, cut=110, top=2600, half=.03), .001, -4, 0), (thump(r, 215, 112, .15, .024, .016, 7), 0, -5, 0), (layer(r, CLOTH, .12, 1.3, cut=900, half=.03), .004, -15, 0)]); return done(glue(x, 4), -16)
+    x = mix([(layer(r, SLAP, .11, 1.12, cut=420, half=.02), 0, -1, 0), (layer(r, FIST, .15, 1.1, cut=130, half=.032), 0, -1, 0), (layer(r, BODY, .14, 1.25, cut=110, top=2600, half=.03), .001, -4, 0), (thump(r, 215, 112, .15, .024, .016, 7), 0, -5, 0), (layer(r, CLOTH, .12, 1.3, cut=900, half=.03), .004, -15, 0)]); return done(soft(glue(x, 4), 7), -16)
 
 
 def blow_solid(r):
     x = mix([(layer(r, SLAP, .17, .98, cut=300, half=.03), 0, -1, 0), (layer(r, FIST, .26, .92, cut=80, half=.05, drive=4), 0, 0, 0), (layer(r, BODY, .26, .95, cut=80, top=3000, half=.055, drive=4), .001, -2, 0), (layer(r, BANG, .16, 1.3, cut=160, top=7000, half=.02), 0, -7, 0), (thump(r, 190, 74, .28, .045, .024, 9), 0, -4, 0), (layer(r, CLOTH, .18, 1.1, cut=600, half=.05), .006, -14, 0)])
-    return done(mono(tail(glue(x, 5), -24, .12)), -12.5)
+    return done(mono(tail(soft(glue(x, 5), 4), -24, .12)), -12.5)
 
 
 def blow_heavy(r):
@@ -107,7 +109,7 @@ def mono(x): return x.mean(axis=1) if x.ndim == 2 else x
 
 
 # what was touched
-def skin(r): return done(sat(mix([(layer(r, SLAP, .13, 1.02, .12, cut=420, half=.024), 0, 0, 0), (layer(r, WET, .1, 1.3, cut=1500, half=.03), .003, -13, 0)]), 3), -15)
+def skin(r): return done(soft(sat(mix([(layer(r, SLAP, .13, 1.02, .12, cut=420, half=.024), 0, 0, 0), (layer(r, WET, .1, 1.3, cut=1500, half=.03), .003, -13, 0)]), 3), 9), -15)
 def cloth(r): return done(sat(mix([(layer(r, CLOTH, .2, 1.05, .15, cut=260, half=.04), 0, -2, 0), (layer(r, FIST, .14, 1.05, cut=300, top=3800, half=.03), 0, -4, 0)]), 3), -16.5)
 def leather(r): return done(sat(mix([(layer(r, FIST, .16, .9, .1, cut=180, half=.035), 0, -2, 0), (layer(r, CLOTH, .14, .8, .1, cut=400, top=5000, half=.05), .002, -7, 0), (layer(r, SLAP, .1, .8, cut=500, top=4500, half=.02), 0, -7, 0)]), 5), -15.5)
 def steel(r): return done(sat(mix([(layer(r, STEEL, .5, .95, .16, cut=500, half=.045), 0, -3, 0), (layer(r, CLASH, .4, .8, .12, cut=1400, half=.05), .001, -8, 0), (layer(r, CHAIN, .3, 1.1, cut=1800, half=.05), .01, -16, 0)]), 3), -16)
@@ -149,7 +151,12 @@ def blade_air(r): return done(mix([(swing(r, SWISH, .22, 1.35, 2200, 9500, .45),
 def chain_air(r): return done(hp(mix([(swing(r, SWISH, .4, .7, 300, 3000, .5), 0, -2, 0), (layer(r, CHAIN, .4, 1.05, cut=1200, half=.12), .03, -6, 0), (layer(r, CHAIN, .3, .9, cut=1500, half=.1), .15, -9, 0)]), 120), -18)
 
 
-MAKE = dict(blow_light=10, blow_solid=10, blow_heavy=10, blow_crush=8, blow_lash=6, skin=8, cloth=6, leather=6, steel=6, block_light=6, block_heavy=6, parry=6, tech=3, whoosh_light=8, whoosh_heavy=8, whoosh_huge=5, blade_air=6, chain_air=5)
+def flare(r):
+    """a move that costs meter: a short breath in, then it lights"""
+    x = mix([(swing(r, SWISH, .3, .8, 250, 6000, .8), 0, -4, 0), (layer(r, LIGHT, .42, 1.15, cut=140, half=.08, drive=5), .07, 0, 0), (layer(r, STEEL, .35, 1.35, cut=900, half=.06), .075, -9, 0), (thump(r, 125, 52, .35, .06, .04, 8), .07, -4, 0)]); return done(mono(glue(x, 4)), -14)
+
+
+MAKE = dict(blow_light=10, blow_solid=10, blow_heavy=10, blow_crush=8, blow_lash=6, skin=8, cloth=6, leather=6, steel=6, block_light=6, block_heavy=6, parry=6, tech=3, whoosh_light=8, whoosh_heavy=8, whoosh_huge=5, blade_air=6, chain_air=5, flare=3)
 
 
 def one(job):

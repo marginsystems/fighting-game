@@ -6,9 +6,9 @@ import sys
 from multiprocessing import Pool
 from dsp import *
 from sources import clip
-from hits import layer, even, STEEL, CLASH
+from hits import layer, STEEL, CLASH
 from bodies import BOOT, THUD, PLATE
-from place import NEAR, bed, level, wrap
+from place import NEAR, bed, wrap
 
 BEAT = 40000 / SR                                                   # half-time beat of the fight music, 144 a minute
 OOH = [101309, 101312, 101313, 101314, 237684, 237683, 237675]      # fsd a stadium just misses

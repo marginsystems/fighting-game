@@ -1,7 +1,6 @@
 """Small sounds of the menus: worn steel, short and quiet, never a beep."""
-import sys
 from dsp import *
-from hits import layer, thump, done, mono, tail, STEEL, CLASH, BANG, FIST, CHAIN
+from hits import layer, thump, done, mono, tail, STEEL, BANG, FIST, CHAIN
 from bodies import THUD
 
 

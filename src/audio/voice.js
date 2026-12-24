@@ -1,13 +1,13 @@
 // Voices of the two fighters and the announcer. Nobody talks over themselves, a blow cuts an effort short, and everything makes room for the announcer.
-const CALLS = { round1: 'call_round1', round2: 'call_round2', final: 'call_round3', fight: 'call_fight', ko: 'call_ko', perfect: 'call_perfect', time: 'call_time', rites: 'call_rites', cuts: 'call_cuts', gears: 'call_gears', furnace: 'call_furnace', breaker: 'call_breaker', lastlight: 'call_lastlight', steelmill: 'call_steelmill' }
+const CALLS = { round1: 'call_round1', round2: 'call_round2', final: 'call_round3', fight: 'call_fight', ko: 'call_ko', perfect: 'call_perfect', time: 'call_time', rites: 'call_rites', cuts: 'call_cuts', gears: 'call_gears', furnace: 'call_furnace', breaker: 'call_breaker', lastlight: 'call_lastlight', steelmill: 'call_steelmill', untouched: 'call_untouched', double: 'call_double', extra: 'call_extra' }
 
 export function createVoice(M, fight) {
   const now = [null, null], rest = [0, 0], breath = [0, 0]; let desk = null, done = false
   // rank: a stronger cry replaces a weaker one
-  function cry(side, kind, t, { db = 0, odds = 1, rank = 1, wait = 0, still = .12 } = {}) {
+  function cry(side, kind, t, { db = 0, odds = 1, rank = 1, wait = 0, still = .12, low = 0 } = {}) {
     if (M.r() > odds) return null; const name = `${fight.cast[side]}_${kind}`; if (!M.has(name)) return null
     const old = now[side], at = t + wait; if (old && at < old.until) { if (rank <= old.rank) return null; M.stop(old.h, at, .05) } else if (at < rest[side]) return null
-    const h = M.play(name, { at, group: 'voice', db, rate: .97 + M.r() * .06, pan: fight.at(side) }); if (!h) return null
+    const h = M.play(name, { at, group: 'voice', db, low, rate: .97 + M.r() * .06, pan: fight.at(side) }); if (!h) return null
     now[side] = { h, rank, until: h.end }; rest[side] = h.end + still; breath[side] = h.end + 1.5; return h
   }
   function call(name, t, { wait = 0, db = 0 } = {}) {
@@ -34,11 +34,12 @@ export function createVoice(M, fight) {
         case 'throw': cry(e.side, 'effort_heavy', t, { rank: 3, wait: .1 }); break
         case 'super': cry(e.side, 'shout', t, { rank: 5, wait: .08 }); break
         case 'cinemaEnd': break
-        case 'ko': done = true; if (e.side !== undefined && !now[e.side]) cry(e.side, 'ko', t, { rank: 6, wait: .05 }); call('ko', t, { wait: .95 }); break
+        case 'ko': done = true; for (const s of e.fallen || [e.side]) if (now[s] !== undefined && !(now[s]?.rank >= 6)) cry(s, 'ko', t, { rank: 6, wait: .05 }); call(e.double && M.has('call_double') ? 'double' : 'ko', t, { wait: .95 }); break
+        case 'extra': call('extra', t, { wait: .1 }); break
         case 'timeup': done = true; call('time', t, { wait: .1 }); break
         case 'finish': call('rites', t, { wait: .5 }); break
         case 'finisher': call(e.id, t, { wait: .2 }); break
-        case 'win': { const at = e.perfect ? 1.5 : 0; if (e.perfect) call('perfect', t, { wait: .2 }); call(`${fight.cast[e.side]}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: 2.1 + at, rank: 2 }); break }
+        case 'win': { const at = e.perfect ? 1.5 : 0; if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: .2 }); call(`${fight.cast[e.side]}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: 2.1 + at, rank: 2 }); break }
       }
     },
     // breath between two exchanges, heavier the more they have taken

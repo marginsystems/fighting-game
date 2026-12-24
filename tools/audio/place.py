@@ -5,7 +5,7 @@ from multiprocessing import Pool
 from dsp import *
 from sources import clip
 from hits import layer, thump, even, done, STEEL, CLASH, CHAIN, BANG
-from bodies import THUD, BUMP, SHEET
+from bodies import THUD, SHEET
 
 FIRE = [387924, 395883, 244230]                    # fsd a big fire, the flame of a furnace, a gas torch
 ROOF = [415236, 232288, 238016]                    # fsd rain on a roof, near and far

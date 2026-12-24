@@ -6,9 +6,8 @@
 import sys
 from multiprocessing import Pool
 from dsp import *
-from sources import clip
 import hits
-from hits import layer, thump, glue, done, mono, tail, even, BONE, FIST, BANG, STEEL, CLASH, CHAIN, SWISH, SLAP, BODY
+from hits import layer, thump, glue, done, mono, tail, even, BONE, BANG, STEEL, CLASH, CHAIN, SWISH
 
 BOOT = [273409, 273117]                    # fsd running in trekking boots
 SHOE = [273116, 272556, 272557]            # fsd running in light boots

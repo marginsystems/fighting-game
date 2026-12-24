@@ -4,25 +4,26 @@ import { createPlace } from './place.js'
 import { createMusic } from './music.js'
 import { createCrowd } from './crowd.js'
 import { createVoice } from './voice.js'
+import { createScene } from './scene.js'
 
 // pace, seconds it holds, seconds to come back: as in src/game/game.js
 const knows = (e) => e?.who && (e.side === 0 || e.side === 1)
 const SLOW = { ko: [.12, .9, 1.1], counter: [.35, .12, .25], super: [.4, .5, .3], finish: [.3, .8, .8] }
 
 export function createStageSound(M) {
-  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), parts = [music, crowd, voice]; let steered = false, pace = 1
+  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1
   const S = {
-    fight, place, music, crowd, voice, M,
+    fight, place, music, crowd, voice, scene, M,
     start(t) { place.start(t); crowd.start(t) },
     song(name, t) { music.ask(name, t) },
     say(name, t) { voice.call(name, t) },
     slow(k, t) { steered = true; if (Math.abs(k - pace) < .015 && k !== 1) return; if (k === pace) return; pace = k; M.pace(k, t, k < 1 ? .06 : .12) },
     hear(name, e, t) {
-      if (knows(e)) fight.cast[e.side] = e.who; fight.on[name]?.(e, t); for (const p of parts) p.hear(name, e, t)
+      if (knows(e)) fight.cast[e.side] = e.who; if (!scene.hear(name, e, t)) fight.on[name]?.(e, t); for (const p of parts) p.hear(name, e, t)
       if (name === 'slow' && SLOW[e.why] && !(steered && e.why !== 'super')) { const [k, hold, back] = SLOW[e.why], at = t + (e.why === 'super' ? 0 : .05); M.pace(k, at, .08); M.pace(1, at + hold, back) }      // the crack of the blow stays bright
       if (name === 'super') for (const [g, db] of [['place', -14], ['crowd', -10], ['music', -9], ['body', -8]]) M.duck(g, db, t, .55, .5)
     },
-    update(m, t, stage) { place.run(t + .4); if (m) fight.steps(m, t, stage); for (const p of parts) p.update(m, t) },
+    update(m, t, stage) { place.run(t + .4); if (m) fight.steps(m, t, stage); scene.update(m, t); for (const p of parts) p.update(m, t) },
   }
   return S
 }

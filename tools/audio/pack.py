@@ -10,8 +10,9 @@ from dsp import *
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'audio')
 MARK, GAP, ROLL = .05, .06, .12
 #         folders of finished sounds, kbit/s for one and for two channels, quietest end that is kept (dB under the peak)
-PACKS = dict(fight=(['hits', 'bodies', 'ui'], 56, 92, -62), place=(['place'], 40, 52, -52), voice=(['voices'], 46, 64, -58), crowd=(['crowd'], 44, 56, -56), scene=(['scenes'], 56, 88, -60), music=(['music'], 64, 76, -66))
-LOOPS = {'furnace', 'rain', 'works', 'murmur', 'chant', 'menu', 'tension', 'fight_1', 'fight_2', 'fight_3', 'fight_4', 'fight_5', 'heart', 'whirl'}
+PACKS = dict(fight=(['hits', 'bodies', 'ui'], 56, 92, -62), place=(['place'], 40, 50, -52), voice=(['voices'], 46, 64, -58), crowd=(['crowd'], 44, 50, -56), scene=(['scenes'], 48, 70, -48),
+             music=(['music/fight_?.wav', 'music/tension.wav'], 48, 50, -66), score=(['music/menu.wav', 'music/victory.wav', 'music/hit_*.wav'], 64, 64, -62))      # layers that run together mask each other, so they need fewer bits
+LOOPS = {'furnace', 'rain', 'works', 'murmur', 'chant', 'menu', 'tension', 'fight_1', 'fight_2', 'fight_3', 'fight_4', 'fight_5', 'heart', 'gears'}
 SKIP = set()
 
 
@@ -24,7 +25,7 @@ def tidy(x, floor):
 
 
 def pack(name, dirs, one, two, floor):
-    ps = sorted((p for d in dirs for p in glob.glob(f'{HOME}/out/{d}/*.wav') if os.path.basename(p) not in SKIP), key=order); files, sounds = [], {}
+    ps = sorted((p for d in dirs for p in glob.glob(f'{HOME}/out/{d}' + ('' if d.endswith('.wav') else '/*.wav')) if os.path.basename(p) not in SKIP), key=order); files, sounds = [], {}
     for ch, rate in ((1, one), (2, two)):
         parts, at = [np.zeros((n_of(.15), ch), np.float32)], n_of(.15); parts[0][n_of(MARK):n_of(MARK) + 48] = .8 * np.sin(np.pi * np.arange(48) / 48)[:, None]; got = 0
         for p in ps:

@@ -1,5 +1,6 @@
 """Shared sound tools: load, filter, shape, reverb, measure. Everything is float, 48 kHz, mono (n,) or stereo (n, 2)."""
 import os
+import zlib
 import numpy as np
 import soundfile as sf
 from scipy import signal
@@ -83,6 +84,7 @@ def sweep_lp(x, f0, f1, curve=1., q=.707, block=64):
 
 
 # sources
+def seed(name): return zlib.crc32(name.encode())      # every name has numbers of its own
 def rng(seed): return np.random.default_rng(seed)
 def noise(sec, seed=0, stereo=False): return rng(seed).standard_normal((n_of(sec), 2) if stereo else n_of(sec)) * .25
 

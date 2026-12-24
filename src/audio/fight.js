@@ -16,13 +16,16 @@ export function createFight(M) {
   const pan = (x = 0) => Math.max(-1, Math.min(1, (x - centre) / 3.1)) * .55, near = (a) => 1 + (M.r() - .5) * 2 * a
   const back = (kind, t, but = []) => { const [db, hold, home] = DUCK[kind]; for (const g of ['music', 'place', 'crowd', 'body']) if (!but.includes(g)) M.duck(g, g === 'music' ? db * .8 : db, t, hold, home) }
 
+  // steps until a move reaches a frame. Hot moves play parts of the clip faster, a super draws breath first
+  const until = (m, frame) => { let f = 0, n = 0; if (!m.pace) n = frame; else while (f < frame && n < 200) { let v = 1; if (n) for (const [a, b, k] of m.pace) if (f >= a && f <= b) v = k; f += v; n++ } return n + (m.super ? 33 : 0) }
+  const known = (s, who) => FIGHTERS[who]?.moves[s.move + (s.hot ? '+' : '')] || FIGHTERS[who]?.moves[s.move]
   // the air of every blow of a move, so that each is loudest just before its limb lands
   function air(side, t, from = 0) {
-    const s = swings[side], who = cast[side], move = FIGHTERS[who]?.moves[s.move]; if (!move) return
+    const s = swings[side], who = cast[side], move = known(s, who); if (!move) return
     move.hits.forEach((h, i) => {
       if (i < from) return
       const big = move.super || h.kind === 'crush' || move.dive || move.quake, name = h.kind === 'lash' ? 'chain_air' : big ? 'whoosh_huge' : HARD[h.kind] >= 2 || move.special ? 'whoosh_heavy' : 'whoosh_light'
-      let at = t + (h.from - (s.passed || 0)) * F - PEAK[name] - .012, skip = 0; if (at < t) { skip = Math.min(PEAK[name] * .8, t - at); at = t }
+      let at = t + (until(move, h.from) - (s.passed || 0)) * F - PEAK[name] - .012, skip = 0; if (at < t) { skip = Math.min(PEAK[name] * .8, t - at); at = t }
       s.list.push(M.play(name, { at, from: skip, db: (i ? -3 : 0) + (move.special ? 1 : 0), rate: WEAR[who].deep * near(.05), pan: pan(s.x), group: 'hits', rise: skip ? .012 : 0 }))
       if (who === 'sable' && (move.special || move.super)) s.list.push(M.play('blade_air', { at: at + .02, db: -3, rate: near(.06), pan: pan(s.x) }))
       if (who === 'mako' && h.kind !== 'lash' && (big || move.special)) s.list.push(M.play('chain_air', { at, db: -9, rate: near(.06) * .92, pan: pan(s.x) }))
@@ -33,9 +36,9 @@ export function createFight(M) {
   const on = {
     round() { feet.forEach((f) => Object.assign(f, { x: null, cycle: 0, last: 0, walking: false })); centre = 0; swings[0] = swings[1] = null },
     swing(e, t) {
-      cast[e.side] = e.who || cast[e.side]; quiet(e.side, t); swings[e.side] = { move: e.move, x: e.x, list: [], at: t }; air(e.side, t)
+      cast[e.side] = e.who || cast[e.side]; quiet(e.side, t); swings[e.side] = { move: e.move, hot: e.hot, x: e.x, list: [], at: t }; air(e.side, t); if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(.04), pan: pan(e.x) })
       if (HARD[e.level] >= 2 || e.special) M.play('move', { at: t, db: -2, rate: WEAR[cast[e.side]].deep * near(.08), pan: pan(e.x), group: 'body' })
-      const m = FIGHTERS[cast[e.side]]?.moves[e.move]; if (m?.step && t) M.play(WEAR[cast[e.side]].foot, { at: t + Math.max(0, (m.hits[0]?.from ?? 6) - 4) * F, db: -2, rate: near(.05), pan: pan(e.x), group: 'body' })
+      const m = known(swings[e.side], cast[e.side]); if (m?.step && t) M.play(WEAR[cast[e.side]].foot, { at: t + Math.max(0, (m.hits[0]?.from ?? 6) - 4) * F, db: -2, rate: near(.05), pan: pan(e.x), group: 'body' })
     },
     hit(e, t) {
       const kind = HARD[e.kind] === undefined ? 'solid' : e.kind, h = HARD[kind], who = cast[e.side], by = cast[e.by], w = WEAR[who], p = pan(e.x), extra = e.counter ? 1.5 : 0
@@ -52,7 +55,7 @@ export function createFight(M) {
       if (kind === 'lash') M.play('chain', { at: t + .03, db: -5, rate: near(.08), pan: p, group: 'body' })
       if (e.move === 'shot' && by === 'sable') M.play('blade_stop', { at: t, db: -4, rate: near(.05), pan: p })
       // the rest of a move with several blows waits as long as the hit stop does
-      if (s && !e.scene) { const m = FIGHTERS[by]?.moves[s.move], i = m ? m.hits.findIndex((q) => t - s.at < q.from * F - .02) : -1; if (m && i > 0 && m.hits.length > i) { for (const a of s.list) if (a && a.at > t) M.stop(a, a.at, .01); s.list = []; s.passed = m.hits[i - 1].from; s.at += (m.hits[i - 1].stop || 6) * F; air(e.by, t + (m.hits[i - 1].stop || 6) * F, i) } }
+      if (s && !e.scene) { const m = known(s, by), i = m ? m.hits.findIndex((q) => t - s.at < until(m, q.from) * F - .02) : -1; if (m && i > 0 && m.hits.length > i) { for (const a of s.list) if (a && a.at > t) M.stop(a, a.at, .01); s.list = []; s.passed = until(m, m.hits[i - 1].from); s.at += (m.hits[i - 1].stop || 6) * F; air(e.by, t + (m.hits[i - 1].stop || 6) * F, i) } }
     },
     block(e, t) {
       const h = HARD[e.kind] ?? 1, w = WEAR[cast[e.side]], p = pan(e.x); back(h >= 2 ? 'solid' : 'light', t)
@@ -62,7 +65,7 @@ export function createFight(M) {
     },
     parry(e, t) { back('heavy', t, ['body']); M.play(e.tech ? 'tech' : 'parry', { at: t, db: e.tech ? 1 : 0, rate: near(.03), pan: pan(e.x) }); M.play('scuff', { at: t + .06, db: -3, rate: near(.1), pan: pan(e.x), group: 'body' }) },
     dash(e, t) { const w = WEAR[cast[e.side]], p = pan(e.x); M.play('scuff', { at: t, db: 2, rate: w.deep * near(.08), pan: p, group: 'body' }); M.play(w.foot, { at: t + .015, db: 1, rate: near(.05), pan: p, group: 'body' }); M.play('move', { at: t + .02, db: 0, rate: w.deep * near(.08), pan: p, group: 'body' }); M.play('whoosh_light', { at: t + .02, db: -5, rate: .8 * w.deep * near(.06), pan: p, to: p + e.dir * .2 }); M.play(w.foot, { at: t + .23, db: -1, rate: near(.05), pan: p + e.dir * .15, group: 'body' }) },
-    jump(e, t) { const w = WEAR[cast[e.side]]; M.play(w.jump, { at: t, db: -8, rate: near(.05), pan: pan(e.x), group: 'body' }); M.play('whoosh_light', { at: t + .03, db: -11, rate: .74 * w.deep, pan: pan(e.x) }) },
+    jump(e, t) { const w = WEAR[cast[e.side]]; M.play(w.jump, { at: t, db: -8, rate: near(.05), pan: pan(e.x), group: 'body' }); M.play('whoosh_light', { at: t + .03, db: -11, rate: .74 * w.deep, pan: pan(e.x) }); if (e.wall) { M.play(w.foot, { at: t, db: 5, rate: 1.05, pan: pan(e.x) }); M.play('steel', { at: t, db: -9, rate: .7 * near(.05), pan: pan(e.x) }) } },
     land(e, t) {
       const w = WEAR[cast[e.side]], p = pan(e.x)
       if (e.fall) { M.play('fall', { at: t, db: (cast[e.side] === 'mako' ? -3 : -5) + (health[e.side] <= 0 ? 4 : 0), rate: w.deep * near(.05), pan: p, group: 'body' }); return }

@@ -6,7 +6,7 @@ export function createCrowd(M, music) {
   const hush = (t) => { if (chant) { M.stop(chant, t, .7); chant = null } singing = 0 }
   return {
     start(t) { murmur = M.play('murmur', { at: t, group: 'crowd', loop: true, rise: 1.8, from: M.r() * 12 }) },
-    get mood() { return mood }, get singing() { return singing },
+    say, get mood() { return mood }, get singing() { return singing },
     hear(name, e, t) {
       switch (name) {
         case 'round': hush(t); open = true; hurt = 1; stir(.35, t); say('cheer', t, { db: e.final ? 0 : -4, wait: .5, rest: 3 }); break
@@ -20,8 +20,8 @@ export function createCrowd(M, music) {
         case 'wall': case 'slam': stir(.15, t); say('ooh', t, { db: -1, odds: .75 }); break
         case 'super': stir(.5, t); free.any = 0; say('gasp', t, { db: 0, wait: .12, rest: 2 }); break
         case 'cinemaEnd': say('cheer', t, { db: 0, rest: 3 }); break
-        case 'ko': stir(1, t); hush(t); free = {}; open = false; say('roar', t, { wait: .22, rest: 5 }); if (e.match) M.play('cheer', { at: t + 3.4, group: 'crowd', db: 0, pan: -.3 }); break
-        case 'timeup': stir(.4, t); hush(t); free = {}; open = false; say(M.r() < .5 ? 'boo' : 'cheer', t, { wait: .3, rest: 4 }); break
+        case 'ko': stir(1, t); hush(t); free = {}; open = false; say(e.double ? 'gasp' : 'roar', t, { wait: .22, rest: 5 }); if (e.match) M.play('cheer', { at: t + 3.4, group: 'crowd', db: 0, pan: -.3 }); break
+        case 'timeup': stir(.4, t); hush(t); free = {}; open = false; say(e.by >= 0 ? 'cheer' : 'boo', t, { wait: .3, rest: 4 }); break
         case 'extra': stir(.4, t); say('cheer', t, { rest: 3 }); break
         case 'finish': stir(1, t); free = {}; open = true; hurt = 0; say('cheer', t, { db: 1, rest: 3 }); break
         case 'finisher': hush(t); free = {}; open = false; say('gasp', t, { wait: .3, rest: 3 }); break
