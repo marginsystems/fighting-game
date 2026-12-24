@@ -58,7 +58,7 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
     if (old && old !== r) { old.dim?.to({ o: .84 }); old.light?.(false) } r.dim?.to({ o: 1 }); r.light?.(true); plate.to(i, by === 'now')
     for (const q of go) (q.target?.() || q.box).tabIndex = q === r ? 0 : -1
     const t = r.target?.() || r.box; if (by !== 'focus' && document.activeElement !== t) t.focus({ preventScroll: true })
-    const s = box.parentNode; if ((by === 'nav' || by === 'now') && s?.classList.contains('scroll')) { const y = r.box.offsetTop, h = r.box.offsetHeight, top = s.scrollTop, room = s.clientHeight, pad = Math.min(40, room * .2), want = y - pad < top ? y - pad : y + h + pad > top + room ? y + h + pad - room : top; if (Math.abs(want - top) > 1) { scroll.set({ y: top }); scroll.to({ y: clamp(want, 0, s.scrollHeight - room) }, SOFT) } }
+    const s = box.parentNode; if ((by === 'nav' || by === 'now') && s?.classList.contains('more')) { const y = r.box.offsetTop, h = r.box.offsetHeight, top = s.scrollTop, room = s.clientHeight, pad = Math.min(40, room * .2), want = y - pad < top ? y - pad : y + h + pad > top + room ? y + h + pad - room : top; if (Math.abs(want - top) > 1) { scroll.set({ y: top }); scroll.to({ y: clamp(want, 0, s.scrollHeight - room) }, SOFT) } }
   }
   const press = (r) => { plate.flash(); r?.ok?.() }
   go.forEach((r, i) => { r.box.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && at !== i && open && mouse && mouse !== spot(e)) pick(i, 'mouse') }); r.box.addEventListener('focusin', () => { if (at !== i && open) pick(i, 'focus') }); r.box.addEventListener('click', () => { if (!open) return; if (at !== i) pick(i, 'mouse'); press(r) }) })

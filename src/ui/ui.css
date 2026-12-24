@@ -1,6 +1,6 @@
 /* The look of the interface: thin dark steel, pale text, heat for everything that just changed. Movement comes from spring.js, never from here. */
 .ui { --t: 1; --d: 1; --bone: #f1f0ed; --dim: rgba(241, 240, 237, .70); --hot: #ffb968; --ember: #e2601d; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
-  position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box }
 .ui i, .ui b { font-style: normal; font-weight: inherit }
 :where(.ui h1, .ui h2, .ui h3) { margin: 0; font-size: 1em; font-weight: inherit }
@@ -117,7 +117,7 @@
 
 /* one scroller per screen, with our own thin mark */
 .rolls { position: relative; min-height: 0; margin: 0 -.8em; display: flex } .scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto } .scroll::-webkit-scrollbar { display: none } .scroll > .list { margin: 0 }
-.scroll.more { padding: .5em 0 1.4em; -webkit-mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%); mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%) }
+.scroll:not(.more) { overflow-y: hidden } .scroll.more { padding: .5em 0 1.4em; -webkit-mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%); mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%) }
 .bar_ { position: absolute; right: -.7em; top: .6em; bottom: .6em; width: 2px; background: rgba(241, 240, 237, .12); opacity: 0 } .bar_ i { display: block; width: 2px; height: 100px; transform-origin: 0 0; background: rgba(241, 240, 237, .62) }
 
 /* ---- title ---- */

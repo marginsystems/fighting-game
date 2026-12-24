@@ -127,7 +127,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
         el('h3.head', 'Last rites'), ...endings(WHO[i]).map((f, n) => row('.say', f.name, keys(f.steps, L), cell('tx', n ? '' : 'When your rival sways at the end.'))),
         el('h3.head', 'Basics'), ...BASICS.map(([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text)))))
     }
-    const turn = (w, now) => { const i = WHO.indexOf(w), d = i > WHO.indexOf(who) ? 1 : -1, same = w === who; who = w; tab.forEach((e, k) => { e.setAttribute('aria-selected', String(k === i)); e.tabIndex = k === i ? 0 : -1 }); plate.to(i, now); pages.forEach((p, k) => { if (k === i) { if (!same) p.m.set({ x: 40 * d }); p.m.to({ x: 0, o: 1 }, SOFT) } else p.m.to({ x: -40 * d, o: 0 }, SNAP); p.setAttribute('aria-hidden', String(k !== i)) }) }
+    const turn = (w, now) => { const i = WHO.indexOf(w), d = i > WHO.indexOf(who) ? 1 : -1, same = w === who; who = w; tab.forEach((e, k) => { e.setAttribute('aria-selected', String(k === i)); e.tabIndex = k === i ? 0 : -1 }); plate.to(i, now); pages.forEach((p, k) => { if (k === i) { if (!same) p.m.set({ x: 40 * d }); p.m.to({ x: 0, o: 1 }, SOFT) } else p.m.to({ x: -40 * d, o: 0 }, SNAP); p.setAttribute('aria-hidden', String(k !== i)) }); if (!now) bar.look() }
     const glide = springs({ y: 0 }, ({ y }) => { if (now === s) roll.scrollTop = y })
     s.on = (cmd) => { if (cmd === 'back') back('moves'); else if (cmd === 'left' || cmd === 'right') turn(WHO[(WHO.indexOf(who) + (cmd === 'left' ? WHO.length - 1 : 1)) % WHO.length]); else if (cmd === 'up' || cmd === 'down') { at = clamp((Math.abs(roll.scrollTop - glide.at('y')) > 2 ? roll.scrollTop : glide.goal('y')) + (cmd === 'up' ? -90 : 90), 0, Math.max(0, roll.scrollHeight - roll.clientHeight)); if (Math.abs(roll.scrollTop - glide.at('y')) > 2) glide.set({ y: roll.scrollTop }); glide.to({ y: at }, SOFT) } return true }
     s.fill = (d = {}) => { if (!WHO.includes(d.who)) return; if (now === s) turn(d.who); else who = d.who }; s.came = () => { write(); plate.size(); turn(who, true); plate.show(true); roll.scrollTop = 0; glide.set({ y: 0 }); bar.look(); later(.16, () => now === s && tab[WHO.indexOf(who)].focus({ preventScroll: true })) }; s.fit = () => { plate.size(); bar.look() }; nav.watch(() => now === s && write()); return s
@@ -186,7 +186,10 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   // a thin line that shows how far a list is scrolled; the browser's own bar is hidden
   function scrollbar(roll) {
     const grip = el('i'), box = el('span.bar_', grip), g = springs({ y: 0, h: 100, o: 0 }, ({ y, h, o }) => { grip.style.transform = `translate3d(0,${y.toFixed(1)}px,0) scaleY(${(h / 100).toFixed(4)})`; box.style.opacity = o.toFixed(3) })
-    const look = () => { const a = roll.scrollHeight, b = roll.clientHeight, more = a > b + 2; g.to({ y: more ? roll.scrollTop / a * b : 0, h: more ? b * b / a : b, o: more ? 1 : 0 }, { f: 7, z: 1 }); roll.classList.toggle('more', more) }; roll.addEventListener('scroll', look, { passive: true }); return { box, look }
+    let more = false; const go = () => { const a = roll.scrollHeight, b = roll.clientHeight; g.to({ y: more ? roll.scrollTop / a * b : 0, h: more ? b * b / a : b, o: more ? 1 : 0 }, { f: 7, z: 1 }) }
+    // places at rest count: rows that still glide in would make every list look longer. The air at both ends belongs only to a list that goes on
+    const look = () => { const y = roll.scrollTop; roll.classList.remove('more'); more = Math.max(...[...roll.children].map((c) => c.offsetTop + c.offsetHeight)) - roll.offsetTop > roll.clientHeight + 2; roll.classList.toggle('more', more); if (more) roll.scrollTop = y; go() }
+    roll.addEventListener('scroll', go, { passive: true }); return { box, look }
   }
 
   const make = { title, pause, settings, options, moves, result }; for (const n in make) screens[n] = () => (all[n] ||= make[n]())
