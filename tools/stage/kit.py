@@ -19,7 +19,7 @@ F, FAR = np.float64, 9.0
 
 # name: metres per repeat, mean colour for the light bake, source folder in .cache
 MATERIALS = {                                                                  # metres per repeat, middle colour, how much of the colour stays (greys must be grey)
-    'plate': dict(tile=2.5, mean=(.10, .095, .09), sat=.35), 'steel': dict(tile=1.2, mean=(.16, .165, .17), sat=.5), 'rust': dict(tile=1.6, mean=(.20, .12, .08), sat=.72),
+    'plate': dict(tile=2.5, mean=(.10, .095, .09), sat=.35), 'scale': dict(tile=1.35, mean=(.045, .042, .039), sat=.5), 'steel': dict(tile=1.2, mean=(.16, .165, .17), sat=.5), 'rust': dict(tile=1.6, mean=(.20, .12, .08), sat=.72),
     'paint': dict(tile=1.8, mean=(.17, .15, .14), sat=.42), 'yellow': dict(tile=1.8, mean=(.30, .22, .11), sat=.62), 'green': dict(tile=2.0, mean=(.07, .09, .07), sat=.6),
     'brick': dict(tile=2.2, mean=(.17, .11, .09), sat=.6), 'concrete': dict(tile=3.0, mean=(.12, .11, .10), sat=.45), 'sheet': dict(tile=2.4, mean=(.13, .13, .13), sat=.35),
     'tread': dict(tile=1.0, mean=(.10, .095, .09), sat=.4), 'grate': dict(tile=.8, mean=(.12, .115, .11), sat=.4), 'mesh': dict(tile=1.0, mean=(.10, .095, .09), sat=.4),
@@ -241,14 +241,14 @@ def flange(at, d, r, t=.03, n=8, seg=16):
     T = aim(d); R = r * 1.55; return join([cyl(R, t, seg, .004)] + [bolt(r * .13, r * .11, (math.cos(a) * r * 1.3, t / 2, math.sin(a) * r * 1.3)) for a in np.arange(n) * 2 * math.pi / n]).tint().move(at, T)
 
 
-def pipe(path, r=.08, n=12, bend=None, flanges=True, every=2.2):
+def pipe(path, r=.08, n=12, bend=None, flanges=True, every=2.2, bolts=6):
     """A pipe with round bends and flanges along its straight runs."""
     q = [np.asarray(p, F) for p in path]; out = [tube(q, r, n, round_=bend or r * 2.6)]
     if flanges:
         for a, b in zip(q[:-1], q[1:]):
             L = np.linalg.norm(b - a); d = (b - a) / L; m = max(1, int(L // every))
             for i in range(m):
-                t = (i + .5) / m; out.append(flange(a + (b - a) * t, d, r, t=.05, n=6, seg=n))
+                t = (i + .5) / m; out.append(flange(a + (b - a) * t, d, r, t=.05, n=bolts, seg=n))
     return join(out).tint()
 
 
@@ -259,11 +259,11 @@ def chain(p0, p1, link=.09, wire=.012, sag=0, n=4, seg=4):
     return join([one.move((q[i] + q[i + 1]) / 2, aim(q[i + 1] - q[i]) @ rot(y=90 * (i % 2) + 8 * rng.random())) for i in range(m)]).tint()
 
 
-def rail(p0, p1, h=1.05, post=1.5, r=.021, toe=True, mid=1, lit=False):
+def rail(p0, p1, h=1.05, post=1.5, r=.021, toe=True, mid=1, lit=False, seg=8):
     """A guard rail of steel tube with posts, middle bar and a toe board."""
-    p0, p1 = np.asarray(p0, F), np.asarray(p1, F); L = np.linalg.norm(p1 - p0); m = max(1, round(L / post)); up = np.array([0, 1., 0]); out = [tube([p0 + up * h, p1 + up * h], r, 8)]
-    for i in range(mid): out.append(tube([p0 + up * h * (i + 1) / (mid + 1), p1 + up * h * (i + 1) / (mid + 1)], r * .85, 6))
-    for i in range(m + 1): a = p0 + (p1 - p0) * i / m; out += [tube([a, a + up * h], r, 8), cyl(r * 2.2, .012, 10, .002, a + up * .006), cyl(r * 1.3, r * 2.6, 8, .003, a + up * h, aim(p1 - p0))]
+    p0, p1 = np.asarray(p0, F), np.asarray(p1, F); L = np.linalg.norm(p1 - p0); m = max(1, round(L / post)); up = np.array([0, 1., 0]); out = [tube([p0 + up * h, p1 + up * h], r, seg)]
+    for i in range(mid): out.append(tube([p0 + up * h * (i + 1) / (mid + 1), p1 + up * h * (i + 1) / (mid + 1)], r * .85, min(seg, 6)))
+    for i in range(m + 1): a = p0 + (p1 - p0) * i / m; out += [tube([a, a + up * h], r, seg), cyl(r * 2.2, .012, seg + 2, .002, a + up * .006), cyl(r * 1.3, r * 2.6, seg, .003, a + up * h, aim(p1 - p0))]
     if toe: d = (p1 - p0) / L; out.append(box(L, .12, .006, .001, (p0 + p1) / 2 + up * .07, np.stack([d, up, np.cross(d, up)], 1), lit=lit))
     return join(out).tint()
 

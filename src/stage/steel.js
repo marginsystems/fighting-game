@@ -9,6 +9,7 @@ const BASE = import.meta.env?.BASE_URL || './', pic = new THREE.TextureLoader()
 const LOOK = {
   steel: { tile: 1.2, wear: .6, bare: [.36, .36, .36], tint: [.60, .61, .625], rough: [.26, .80], metal: .85, bump: 1, sat: .4 },
   plate: { tile: 1.35, wear: .5, bare: [.34, .34, .34], tint: [.36, .355, .35], rough: [.42, .95], metal: .6, bump: 1.2, sat: .5, pic: 'steel' },
+  scale: { tile: 1.35, wear: .25, bare: [.20, .19, .18], tint: [.15, .142, .134], rough: [.60, 1], metal: .35, bump: 1.4, sat: .5, pic: 'steel' },          // iron that is white hot again and again: dark scale
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
   paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
   yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
@@ -61,7 +62,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
-uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
+uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey, uSoft;
 #if defined(MAPPED)
 uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
@@ -79,7 +80,8 @@ void main() {
   alb = uTint; vec3 n = n0;
 #else
   #ifdef CUT
-  m = texture2D(tM, uv).rgb; if (m.r < .4) discard;
+  // wire: a clean edge close up, and as much cover as it really has where a wire is thinner than a pixel. So it never breaks into dots
+  m = texture2D(tM, uv).rgb; vec2 px = fwidth(uv) * 512.; float cover = mix(clamp((m.r - .4) / max(fwidth(m.r), .001) + .5, 0., 1.), m.r, smoothstep(.5, 1.5, max(px.x, px.y))); if (uSoft > .5 ? cover < .04 : m.r < .4) discard;
   #else
   m = texture2D(tM, uv).rgb;
   #endif
@@ -119,6 +121,9 @@ void main() {
 #endif
   col += vec3(1., .20, .035) * vC.b * vC.b * 2.4 * uHot * (.35 + .9 * d2.r) + vec3(1., .66, .32) * max(vC.b - .55, 0.) * max(vC.b - .55, 0.) * 8. * uHot;
   gl_FragColor = vec4(air(col, vP), 1.);
+#ifdef CUT
+  if (uSoft > .5) gl_FragColor.a = cover;
+#endif
 }`
 
 // light that comes out of things: lamps, and the night behind dirty glass
@@ -165,7 +170,9 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
     else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}) },
-      uniforms: { ...shared, ...(kind === 'moving' ? { uCube: { value: probes.cube(node) }, uRest: { value: new THREE.Matrix4() } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
+      uniforms: { ...shared, ...(kind === 'moving' ? { uCube: { value: probes.cube(node) }, uRest: { value: new THREE.Matrix4() } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) }, uSoft: { value: 0 } } })
+    // the smoothing of the edges takes the cover of the wire, wherever there is one
+    if (L.cut && m.uniforms.uSoft) { m.alphaToCoverage = true; m.onBeforeRender = (r) => { m.uniforms.uSoft.value = r.getRenderTarget()?.samples ? 1 : 0; m.uniformsNeedUpdate = true } }
     m.name = `stage ${key}`; all.set(key, m); return m
   }
   return { of, tex, shared, cool, hot, dirt, blank, defs, dispose() { for (const m of all.values()) m.dispose(); for (const t of [...Object.values(tex), cool, hot, dirt, blank]) t.dispose() } }

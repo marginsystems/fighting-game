@@ -127,7 +127,7 @@ polar = lambda r, a, y: np.array([r * math.cos(math.radians(a)), y, r * math.sin
 def heat(m, k=1.):
     """Soot toward the mouth, dull red near the lip (own space)."""
     p = m.p; a = np.degrees(np.arctan2(p[:, 2], p[:, 0])); near = np.exp(-(a / 34) ** 2) * np.clip((p[:, 1] - H + .95) / .9, 0, 1) ** 1.6; n = noise(p, 2.2, 3)
-    m.c[:, 0] = np.clip(m.c[:, 0] + .22 + .5 * np.clip((p[:, 1] - 1.7) / 1.0, 0, 1) + .22 * n, 0, 1); m.c[:, 2] = np.maximum(m.c[:, 2], k * np.clip(near * (.62 + .25 * n), 0, .6)); return m
+    m.c[:, 0] = np.clip(m.c[:, 0] + .50 + .4 * np.clip((p[:, 1] - 1.7) / 1.0, 0, 1) + .30 * n, 0, 1); m.c[:, 2] = np.maximum(m.c[:, 2], k * np.clip(near * (.62 + .25 * n), 0, .6)); return m
 
 
 def bare(m):
@@ -140,28 +140,28 @@ def shell(S):
     for (y0, o0), (y1, _) in zip(cut[:-1], cut[1:]):
         if y0: prof += [(rad(y0) + o0 - .004, y0), (rad(y0) + o0, y0 + .005)]
         prof += [(rad(y) + o0, y) for y in ([y0 + .45] if y0 < 1.5 else [2.1, 2.45]) if y0 < y < y1 - .02] + [(rad(y1) + o0, y1)]
-    S.add('plate', put(heat(warp(lathe(prof, 60, lit=True, smooth=28), .017, 1.5, 3, outward))), density=1.1); P, N = [], []
+    S.add('scale', put(heat(warp(lathe(prof, 60, lit=True, smooth=28), .017, 1.5, 3, outward))), density=1.1); P, N = [], []
     def row(y, off, step, a0=-50, a1=182):
         r = rad(y) + off
         for a in np.arange(a0, a1, math.degrees(step / r)): P.append(polar(r, a, y)); N.append(polar(1, a, 0))
     for y, o in ((.90, .017), (1.80, .034)): row(y + .05, o, .185); row(y - .05, o - .017, .185)
     for y0, y1, o, an in ((.10, .80, 0, (8, 66, 131)), (1.0, 1.70, .017, (-24, 36, 152)), (1.9, 2.36, .034, (18, 66, 116, 168))):      # butt straps with their rivets
         for a in an:
-            S.add('steel', put(heat(arcplate(lambda y: rad(y) + o - .004, y0, y1, a - 3.6, a + 3.6, .018, 2))))
+            S.add('scale', put(heat(arcplate(lambda y: rad(y) + o - .004, y0, y1, a - 3.6, a + 3.6, .018, 2))))
             for y in np.arange(y0 + .06, y1, .185):
                 for d in (-2.2, 2.2): P.append(polar(rad(y) + o + .013, a + d, y)); N.append(polar(1, a, 0))
-    S.add('steel', put(heat(rivets(P, N, .025))))
+    S.add('scale', put(heat(rivets(P, N, .025))))
     # rings: a flat one below, two deep box rings that carry the pins, the heavy collar at the mouth. Closed only where somebody can look
-    def ring(y, h, d, off=0, mat='steel', a0=-75, a1=205): r = rad(y); b = .012; S.add(mat, put(heat(warp(lathe([(r - .01, y - h / 2), (r + d - b, y - h / 2), (r + d, y - h / 2 + b), (r + d, y + h / 2 - b), (r + d - b, y + h / 2), (r - .01, y + h / 2)], 36, lit=True, arc=a1 - a0, start=a0), .008, 1.4, 2, outward))))
-    ring(.36, .10, .055); ring(1.06, .035, .185); ring(1.17, .035, .185); ring(1.115, .08, .15, mat='plate'); ring(1.80, .035, .205); ring(1.91, .035, .205); ring(1.855, .08, .17, mat='plate'); ring(2.47, .05, .17, a0=-100, a1=230); ring(2.63, .055, .19, a0=-100, a1=230)
+    def ring(y, h, d, off=0, mat='scale', a0=-75, a1=205): r = rad(y); b = .012; S.add(mat, put(heat(warp(lathe([(r - .01, y - h / 2), (r + d - b, y - h / 2), (r + d, y - h / 2 + b), (r + d, y + h / 2 - b), (r + d - b, y + h / 2), (r - .01, y + h / 2)], 36, lit=True, arc=a1 - a0, start=a0), .008, 1.4, 2, outward))))
+    ring(.36, .10, .055); ring(1.06, .035, .185); ring(1.17, .035, .185); ring(1.115, .08, .15); ring(1.80, .035, .205); ring(1.91, .035, .205); ring(1.855, .08, .17); ring(2.47, .05, .17, a0=-100, a1=230); ring(2.63, .055, .19, a0=-100, a1=230)
     ribs = []
     for a in np.arange(-50, 200, 12.5):
         if abs(a - 90) > 28: ribs.append(box(.13, .56, .026, .005, (rad(1.485) + .075, 1.485, 0), lit=False, skip='xyY').move(turn=rot(y=-a)))
         ribs.append(box(.15, .105, .024, .004, (rad(2.55) + .08, 2.55, 0), lit=False, skip='xyY').move(turn=rot(y=-a - 5)))
-    S.add('steel', put(heat(join(ribs))))
+    S.add('scale', put(heat(join(ribs))))
     P, N = [], []
     for a in np.arange(-50, 182, 11.6): P.append(polar(rad(1.115) + .15, a, 1.115)); P.append(polar(rad(1.855) + .17, a + 2, 1.855)); N += [polar(1, a, 0)] * 2
-    S.add('steel', put(heat(rivets(P, N, .024))))
+    S.add('scale', put(heat(rivets(P, N, .024))))
     # what is left of the hazard band
     left = lambda a: noise(np.array([[a * .045, 3.1, .5]]), 1, 2)[0] - .9 * math.exp(-(a / 46) ** 2); st = 360 / 46
     for i in range(46):
