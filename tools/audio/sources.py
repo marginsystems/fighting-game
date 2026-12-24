@@ -3,7 +3,7 @@
 clip('386213')       a sound from FSD50K (Freesound, one licence per clip), mono
 lib('VCSL/...wav')   a sound from a free instrument library on GitHub (all CC0)
 python sources.py > ../../public/audio/CREDITS.md        writes the list of everything the scripts name (or only the scripts you name)"""
-import json, os, re, sys, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from dsp import HOME, load
 
 FSD = 'https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/'
@@ -18,7 +18,12 @@ _info = {}
 
 def _get(url, path):
     if not os.path.exists(path):
-        os.makedirs(os.path.dirname(path), exist_ok=True); data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'build-script'}), timeout=60).read()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        for go in range(5):
+            try: data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'build-script'}), timeout=60).read(); break
+            except urllib.error.HTTPError as e:      # the server asks for a pause: it gets one, as long as it says
+                if e.code != 429 or go == 4: raise
+                time.sleep(min(300, float(e.headers.get('Retry-After') or 0) or 20 * 2 ** go))
         with open(path + '.part', 'wb') as f: f.write(data)
         os.replace(path + '.part', path)
     return path
@@ -36,6 +41,11 @@ def info(n):
 
 def clip(n, mono=True):
     p = os.path.join(HOME, 'fsd', f'{n}.wav'); v = info(n); _used(n); return load(_get(FSD + f"clips/{v['part']}/{n}.wav", p), mono)
+
+
+def part(n, a, b):
+    """a clip from second a to second b"""
+    return clip(n)[int(max(0, a) * 48000):int(b * 48000)]
 
 
 def _used(n):
@@ -56,7 +66,7 @@ if __name__ == '__main__':
         d = os.path.join(HOME, 'used', f); late = set(os.listdir(d)) - seen if os.path.isdir(d) else set()
         if late: print('used in', f, 'but not marked with # fsd:', *sorted(late), file=sys.stderr); seen |= late
     print('# Where the sounds come from\n\nEverything one hears is built by the scripts in `tools/audio/`: recordings are cut, layered, filtered, pitched and mixed with sounds made from nothing. The recordings come from [FSD50K](https://zenodo.org/records/4060432), a collection of clips from Freesound with one licence per clip (each one links to its page there)' + (', and from free instrument libraries' if libs else '') + '. All of them are CC0 or CC BY ([3.0](https://creativecommons.org/licenses/by/3.0/), [4.0](https://creativecommons.org/licenses/by/4.0/)). Speech comes from an open engine, its licence is in the table.\n\n| By | Recordings | Licence |\n| --- | --- | --- |')
-    print('| Qwen team | every spoken word: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |\n| Masanori Morise | [WORLD](https://github.com/mmorise/World), takes a voice apart and builds it again | modified BSD |')
+    print('| Qwen team | every spoken word, the names the crowd calls and two cries of Sable: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |\n| Masanori Morise | [WORLD](https://github.com/mmorise/World), takes a voice apart and builds it again | modified BSD |')
     for k in sorted(libs): r, _, who, l = LIBS[k]; print(f'| {who} | [{r.split("/")[1]}](https://github.com/{r}), instrument samples | {l} |')
     by = {}
     for n in sorted(seen, key=int):

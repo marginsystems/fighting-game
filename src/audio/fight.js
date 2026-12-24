@@ -11,6 +11,9 @@ const HARD = { light: 0, lash: 1, solid: 1, heavy: 2, crush: 3 }
 // how far each group steps back for a blow, and for how long (seconds of hold, seconds to come back)
 const DUCK = { light: [-2, .05, .12], lash: [-3, .05, .14], solid: [-6, .1, .22], heavy: [-11, .22, .38], crush: [-17, .34, .6] }
 
+// how wet the floor is under the feet, 0 to 1. The stage lays its pools as [x, z, half its width, half its depth], in metres, and the steel around them is damp
+export const water = (stage, x) => Math.max(0, ...(stage?.layout?.pools || []).map(([px, pz, w, d]) => 1.6 - Math.hypot((x - px) / w, Math.max(0, Math.abs(pz) - .16) / d)).map((v) => Math.min(1, v / .6)))
+
 export function createFight(M) {
   const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null]; let centre = 0, health = [1, 1]
   const pan = (x = 0) => Math.max(-1, Math.min(1, (x - centre) / 3.1)) * .55, near = (a) => 1 + (M.r() - .5) * 2 * a
@@ -91,8 +94,8 @@ export function createFight(M) {
       if (f.state === 'walk' && s.x !== null) {
         const fwd = f.walkDir > 0, v = (fwd ? f.d.walk : f.d.back) / 60; s.cycle += Math.abs(f.x - s.x) / v; const n = Math.floor(s.cycle / (w.step[fwd ? 0 : 1] / 2))
         if (n !== s.last || !s.walking) {
-          s.last = n; const p = pan(f.x), floor = stage?.floor?.(f.x, 0); M.play(w.foot, { at: t, db: w.stepDb - (fwd ? 0 : 1.5) - (n % 2 ? 0 : .8), rate: near(.05), pan: p, group: 'body' })
-          if (floor === 'puddle' || floor === 'grate') M.play(floor === 'grate' ? 'grate' : 'splash', { at: t, db: 0, rate: w.deep * near(.08), pan: p, group: 'body' })
+          s.last = n; const p = pan(f.x), wet = water(stage, f.x); M.play(w.foot, { at: t, db: w.stepDb - (fwd ? 0 : 1.5) - (n % 2 ? 0 : .8), rate: near(.05), pan: p, group: 'body' })
+          if (wet) M.play('splash', { at: t, db: wet * 9 - 9, rate: w.deep * near(.08), pan: p, group: 'body' })
           if (M.r() < .3) M.play(f.who === 'mako' ? 'chain' : 'move', { at: t + .05, db: f.who === 'mako' ? -13 : -5, rate: near(.1), pan: p, group: 'body' })
         }
         s.walking = true

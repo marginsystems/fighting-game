@@ -1,0 +1,22 @@
+// A match without a picture, for sound that is written into a file: the real rules, the real scenes with their own pace and cues, two bodies nobody draws.
+import * as THREE from 'three'
+import { createGame } from '../game/game.js'
+import { Animator } from '../anim/animator.js'
+import * as MAKO from '../anim/mako.js'
+import * as SABLE from '../anim/sable.js'
+import * as MK from '../fighter/mako/skeleton.js'
+import * as SK from '../fighter/sable/skeleton.js'
+
+// takes every call and every value, and does nothing. over: what is real all the same
+export const quiet = (over = {}) => new Proxy(function () {}, { get: (_, k) => (k in over ? over[k] : k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : quiet()), apply: () => quiet(), set: (_, k, v) => { over[k] = v; return true } })
+const bones = (m) => Object.values(m).find((x) => x?.bones && x?.index), body = (who) => ({ who, anim: new Animator(bones(who === 'sable' ? SK : MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: quiet() })
+
+// read(side, match): the buttons that side holds now. tape: a fight that was played before (src/game/replay.js), it brings its own. Comes back started
+export function silentGame({ who, events, read = () => 0, tape = null }) {
+  const world = quiet({ cast: who.map(body), scene: new THREE.Scene(), post: null }), replay = globalThis.window?.replay
+  const game = createGame({ world, ui: quiet({ open: null }), audio: quiet(), events, input: quiet({ read: (i) => read(i, game.match) }), players: 2, page: null })
+  if (replay) window.replay = replay          // the game somebody plays on this page keeps its own
+  if (tape && !game.flow) throw new Error('a tape can only be played with the flow of the game, src/game/flow.js')
+  // with the flow the game first plays by itself and is then given this match. Without it start() already runs this match, from "round one" on
+  game.demo = !!game.flow; game.start(); if (tape) game.flow.watch(tape); else if (game.flow) game.begin({ who, hands: [null, null], rules: {} }); return game
+}

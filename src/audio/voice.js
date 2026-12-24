@@ -25,7 +25,7 @@ export function createVoice(M, fight) {
         case 'swing': if (e.special) cry(e.side, e.move === 'T' ? 'shout' : 'effort_heavy', t, { rank: 2, odds: .95, wait: .03 }); else if (e.level === 'heavy' || e.level === 'crush') cry(e.side, 'effort_heavy', t, { rank: 2, odds: .85, wait: .05 }); else cry(e.side, 'effort_light', t, { odds: e.level === 'light' ? .32 : .55, db: -2, wait: .02 }); break
         case 'hit': {
           const s = e.side, big = e.kind === 'heavy' || e.kind === 'crush'; if (now[s] && now[s].rank < 3) hush(s, t)
-          if (e.dead && !e.scene) cry(s, 'ko', t, { rank: 6, wait: .05 }); else if (e.scene) cry(s, e.last ? 'pain_heavy' : 'pain_light', t, { rank: e.last ? 4 : 3, odds: e.last ? 1 : .5, wait: .04 })
+          if (e.dead && !e.scene) cry(s, 'ko', t, { rank: 6, wait: .05 }); else if (e.scene) { if (!(e.last && e.scene === 'lastlight')) cry(s, e.last ? 'pain_heavy' : 'pain_light', t, { rank: e.last ? 4 : 3, odds: e.last ? 1 : .5, wait: .04 }) }      // the quiet cut hurts when it opens
           else cry(s, big ? 'pain_heavy' : 'pain_light', t, { rank: big ? 4 : 3, odds: { light: .4, lash: .35, solid: .62, heavy: .92, crush: 1 }[e.kind] ?? .6, wait: .045, db: big ? 0 : -2 }); break
         }
         case 'block': if (e.kind === 'heavy' || e.kind === 'crush') cry(e.side, 'effort_light', t, { odds: .45, db: -5, wait: .05 }); break

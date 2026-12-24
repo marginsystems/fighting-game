@@ -9,7 +9,7 @@ const held = {}
 export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), small, onProgress }).catch((e) => { delete held[small]; throw e }))
 
 export function createAudio(events, { muted = false } = {}) {
-  const volumes = {}, wish = { song: undefined }; let ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, off = 0
+  const volumes = {}, wish = { song: undefined }; let ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, still = false, off = 0
   const fetchAll = () => (bank ||= load().catch((e) => { bank = null; console.warn('sound could not be loaded', e); throw e }))
   if (!muted) fetchAll().catch(() => {})
   // sound must never stop the game
@@ -29,6 +29,8 @@ export function createAudio(events, { muted = false } = {}) {
     volume(kind, amount) { volumes[kind] = amount; if (M) M.volume(kind, amount) },
     // name: menu, fight, victory, or nothing for silence
     music(name) { wish.song = name || null; if (show) safe(() => show.song(wish.song, ctx.currentTime)) },
+    // the pause: the game may say so, otherwise the running one is looked at
+    pause(on = true) { if (M && still !== !!on) { still = !!on; M.still(still) } },
     say(name) { if (show) safe(() => show.say(name, ctx.currentTime)) },
     duck(amount = .5, seconds = .5) { if (M) for (const g of ['music', 'place', 'crowd', 'body', 'hits']) M.duck(g, -22 * amount, ctx.currentTime, seconds, .4) },
     // pace of time from the game, 1 = normal. Without it the slow events are followed
@@ -41,7 +43,7 @@ export function createAudio(events, { muted = false } = {}) {
   for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => { if (!M || ctx.state !== 'running') A.wake() }, { passive: true, capture: true })
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!muted) ctx.resume()?.catch?.(() => {}) }); addEventListener('pagehide', () => ctx?.suspend())
   // until the game hands over the match itself, follow the running one
-  const follow = () => { requestAnimationFrame(follow); if (show && ctx.state === 'running') safe(() => show.music.idle(window.game?.match, ctx.currentTime)); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
+  const follow = () => { requestAnimationFrame(follow); if (show && ctx.state === 'running') safe(() => { show.music.idle(window.game?.match, ctx.currentTime); if (window.game) A.pause(window.game.paused) }); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(follow)
   return A
 }

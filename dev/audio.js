@@ -2,7 +2,7 @@
 import { createAudio, load } from '../src/audio/index.js'
 import { createEvents } from '../src/events.js'
 import { renderMatch, renderTape, renderSound, toWav } from '../src/audio/render.js'
-import { CINEMA } from '../src/sim/moves.js'
+import { silentGame } from '../src/audio/silent.js'
 
 const events = createEvents(), audio = createAudio(events, { muted: false }), main = document.querySelector('main'), note = document.getElementById('note'), keys = '1234567890qwertyuiopasdfghjklzxcvbnm'.split('')
 const row = (title) => { const s = document.createElement('section'); s.innerHTML = `<h2>${title}</h2><div class="row"></div>`; main.append(s); return s.lastChild }
@@ -14,9 +14,13 @@ const button = (to, label, fn, key = '', shift = false) => {
 const send = (list) => () => list.forEach(([ms, name, data]) => setTimeout(() => events.send(name, data), ms))
 const hit = (kind, side = 1, more = {}) => ['hit', { x: side ? .6 : -.6, y: 1.3, dmg: { light: 34, solid: 60, heavy: 100, crush: 130, lash: 30 }[kind], side, by: 1 - side, kind, dir: side ? 1 : -1, level: 'mid', ...more }]
 const swing = (who, move, side = 0) => ['swing', { who, side, move, x: side ? .6 : -.6, y: 1, level: { A: 'light', B: 'solid', C: 'heavy' }[move], special: false }]
-// a super as the rules send it: 34 steps of breath, then its blows
-const F = 1000 / 60, grand = (id, who, name) => { const c = CINEMA[id], t0 = 34 * F + 220; return [[0, 'super', { who, side: 0, x: -.8, name }], [0, 'slow', { why: 'super', side: 0 }], [t0 - 40, ...hit('heavy', 1, { opener: true, dmg: 0 })], [t0, 'cinema', { id, side: 0, x: 0, face: 1, len: c.len }],
-  ...c.hits.map(([f], i) => [t0 + f * F, 'hit', { x: .8, y: 1.1, dmg: 20, side: 1, by: 0, kind: i === c.hits.length - 1 ? 'crush' : 'solid', scene: id, n: i, last: i === c.hits.length - 1, dir: 1 }]), [t0 + c.len * F, 'cinemaEnd', { id, side: 0 }]] }
+// a super or a throw as the game sends it: the real rules and the real scene, played at once without a picture. clock: which step of the scene it is after so many seconds
+const real = (side, move, gap) => {
+  const events = createEvents(), list = [], steps = [], game = silentGame({ who: ['sable', 'mako'], events }), m = game.match; let t = 0, began = 0, end = 0; for (let i = 0; i < 400 && m.phase !== 'fight'; i++) game.tick(1 / 60)
+  const clock = (s) => { let i = steps.findIndex((k) => k[0] > s); if (i < 0) i = steps.length - 1; const p = steps[Math.max(0, i - 1)], q = steps[i]; return q[0] > p[0] ? p[1] + (q[1] - p[1]) * Math.min(1, (s - p[0]) / (q[0] - p[0])) : q[1] }
+  events.on('*', (e, name) => { if (name === 'cinema') began = t; if (name === 'cinemaEnd') end = t; list.push([t * 1000, name, name === 'cinema' ? { ...e, clock } : { ...e }]) })
+  const f = m.f[side], o = m.f[1 - side]; f.x = f.prevX = side ? .6 : -.6; o.x = o.prevX = f.x + (side ? -gap : gap); f.meter = 3; m.begin(f, move); while (t < 14 && !(end && t > end + .3)) { t += 1 / 60; game.tick(1 / 60); if (m.cinema) steps.push([t - began, m.cinema.t]) } return list
+}
 // how a finisher may send its cues: [seconds, name]
 const last = (id, who, name, list) => [[0, 'finisher', { id, who, side: 0, name }], ...list.map(([s, n, more]) => [s * 1000, 'cue', { name: n, x: .6, ...more }]), [(list.at(-1)[0] + 2.5) * 1000, 'win', { side: 0, who, perfect: false }]]
 export const moments = {
@@ -24,7 +28,7 @@ export const moments = {
   'blocked': [[0, ...swing('sable', 'B')], [133, 'block', { x: .5, y: 1.2, side: 1, by: 0, kind: 'solid', dir: 1 }]], 'heavy blocked': [[0, ...swing('mako', 'C')], [333, 'block', { x: .5, y: 1.2, side: 1, by: 0, kind: 'heavy', dir: 1 }]], 'parry': [[0, ...swing('mako', 'B')], [200, 'parry', { x: .4, y: 1.3, side: 1 }]], 'chain lash': [[0, 'swing', { who: 'mako', side: 0, move: 'S', x: -.8, special: true }], [280, ...hit('lash')], [380, ...hit('lash')], [480, ...hit('lash')], [580, ...hit('lash')]],
   'throwing knife': [[0, 'swing', { who: 'sable', side: 0, move: 'S', x: -1.4, special: true }], [233, 'shot', { x: -1, y: 1.2, side: 0, look: 'knife' }], [520, ...hit('solid', 1, { move: 'shot' })]], 'floor wave': [[0, 'swing', { who: 'mako', side: 0, move: 'dS', x: -1.4, special: true }], [316, 'slam', { x: -1, y: 0, power: 1, side: 0 }], [333, 'shot', { x: -.6, y: .1, side: 0, look: 'wave' }]],
   'jump and land': [[0, 'jump', { side: 0, x: -1 }], [740, 'land', { side: 0, x: -.6 }]], 'dash': [[0, 'dash', { side: 0, x: -1.5, dir: 1 }]], 'into the wall': [[0, 'wall', { x: 4.5, y: 1.2, side: 1, dir: 1 }], [900, 'land', { x: 4, side: 1, heavy: true, fall: true }]], 'into the floor': [[0, 'slam', { x: .5, y: 0, power: 1, side: 1 }], [500, 'land', { x: .9, side: 1, heavy: true, fall: true }]],
-  'round one': [[0, 'round', { n: 1, final: false }], [1900, 'fight', {}]], 'final round': [[0, 'round', { n: 3, final: true }], [1900, 'fight', {}]], 'super, Last Light': grand('lastlight', 'sable', 'LAST LIGHT'), 'super, Steel Mill': grand('steelmill', 'mako', 'STEEL MILL'),
+  'round one': [[0, 'round', { n: 1, final: false }], [1900, 'fight', {}]], 'final round': [[0, 'round', { n: 3, final: true }], [1900, 'fight', {}]], 'super, Last Light': real(0, 'T', 1.2), 'super, Steel Mill': real(1, 'T', 1.2), 'throw, Sable': real(0, 'G', .85), 'throw, Mako': real(1, 'G', 1),
   'time': [[0, 'timeup', { by: 0, match: false }]], 'time, a draw': [[0, 'timeup', { by: -1, match: false }]], 'last rites': [[0, 'finish', { side: 1, by: 0 }]], 
   'thousand cuts': last('cuts', 'sable', 'THOUSAND CUTS', [[1.2, 'freeze'], [2.2, 'heart'], [2.7, 'drops'], [3.1, 'stomp'], [3.4, 'drops'], [3.9, 'stomp'], [4.2, 'line'], [4.5, 'drops'], [4.7, 'line'], [5.0, 'stomp'], [5.1, 'line'], [5.35, 'line'], [5.55, 'line'], [5.7, 'line'], [6.6, 'sheathe'], [7.7, 'release'], [7.75, 'open'], [8.4, 'gore'], [8.9, 'gore']]),
   'into the gears': last('gears', 'sable', 'INTO THE GEARS', [[.9, 'gears'], [1.6, 'swell', { time: 1 }], [2.6, 'boom'], [2.65, 'whip'], [3.5, 'jam'], [3.9, 'sparks'], [4.5, 'sparks'], [4.9, 'snap'], [5.7, 'silence', { time: .7 }], [6.4, 'grind'], [7.1, 'gore'], [8.0, 'gore']]),
@@ -35,7 +39,7 @@ export const moments = {
   'knock-out': [[0, ...swing('mako', 'C')], [333, ...hit('crush', 1, { dead: true })], [333, 'slow', { why: 'ko' }], [333, 'ko', { side: 1, by: 0, x: .5, y: 1, match: false }], [1700, 'land', { x: 1.6, side: 1, heavy: true, fall: true }]],
 }
 const first = row('Moments'); Object.entries(moments).forEach(([n, list], i) => button(first, n, send(list), keys[i], true))
-const words = row('Cues of a scene: events.send(\'cue\', { name, x })'); for (const n of ['whip', 'swell', 'boom', 'freeze', 'release', 'silence', 'heart', 'drops', 'line', 'cut', 'open', 'gore', 'sheathe', 'hook', 'drag', 'door', 'blaze', 'fists', 'crane', 'bell', 'burst', 'gears', 'jam', 'grind', 'sparks', 'rise', 'latch', 'press', 'snap', 'stomp', 'chain']) button(words, n, () => events.send('cue', { name: n, x: .6 }))
+const words = row('Cues of a scene: events.send(\'cue\', { name, x })'); for (const n of ['whip', 'swell', 'boom', 'freeze', 'release', 'silence', 'heart', 'drops', 'line', 'cut', 'open', 'gore', 'sheathe', 'hook', 'drag', 'door', 'blaze', 'fists', 'crane', 'bell', 'burst', 'gears', 'jam', 'grind', 'sparks', 'rise', 'latch', 'press', 'snap', 'stomp', 'chain', 'draw', 'slide', 'grab', 'wrap', 'leap']) button(words, n, () => events.send('cue', { name: n, x: .6 }))
 const vol = row('Volumes'); for (const k of ['master', 'hits', 'voices', 'crowd', 'place', 'music']) { const d = document.createElement('div'); d.className = 'bar'; d.innerHTML = `<span>${k}</span><b style="--v:100%"></b>`; d.lastChild.onpointerdown = (e) => { const v = Math.max(0, Math.min(1, e.offsetX / 92)); d.lastChild.style.setProperty('--v', v * 100 + '%'); audio.volume(k, v) }; vol.append(d) }
 const files = row('Write a file'); button(files, 'demo match, 60 s', async () => save(await renderMatch(1, { seconds: 60 }), 'match.wav'))
 const save = (raw, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'audio/wav' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note.textContent = name + ' is written' }

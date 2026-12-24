@@ -7,6 +7,7 @@ import sys
 from multiprocessing import Pool
 from dsp import *
 import hits
+from sources import part
 from hits import layer, thump, glue, done, mono, tail, even, BONE, BANG, STEEL, CLASH, CHAIN, SWISH
 
 BOOT = [273409, 273117]                    # fsd running in trekking boots
@@ -80,8 +81,9 @@ def chain(r): return done(mix([(layer(r, CHAIN, .4, .95, .12, cut=700, half=.1),
 
 
 def throw_blade(r):
-    n = .46; spin = bp(pink(n, int(r.integers(1e6))), 1800, 8500, 1) * (.35 + .65 * np.abs(np.sin(2 * np.pi * (19 + 4 * r.random()) * np.arange(n_of(n)) / SR)) ** 2) * decay(n, .09, .012); ring = sum(tone(n, f * (1 + .04 * r.random())) * decay(n, .07, .002) * g for f, g in ((3140, 1), (4710, .7), (7350, .5)))
-    return done(mix([(even(spin), 0, 0, 0), (hits.swing(r, SWISH, .24, 1.25, 900, 6000, .3), 0, 6, 0), (even(ring), .004, -10, 0), (layer(r, SCRAPE, .22, 1.2, cut=2500, half=.05), 0, -6, 0)]), -17.5)
+    """a blade leaves the hand and turns in the air: every turn cuts the air once, further away each time"""
+    turns = [(even(hits.swing(r, SWISH, .13, 1.5 + .06 * i, 900, 9000, .45)), i * (.066 + .004 * r.random()), 3 - 4.2 * i, 0) for i in range(5)]
+    return done(mono(mix(turns + [(even(hits.swing(r, hits.SWIPE, .3, .95, 350, 4200, .25)), 0, 3, 0), (even(hp(fade(speed(part(394338, .55, .95), 1.12 + .1 * r.random()), .004, .2), 1800)), .012, -9, 0), (layer(r, JACKET, .14, 1.2, cut=700, half=.04), 0, -7, 0)])), -17.5)
 
 
 def blade_stop(r): return done(mono(tail(mix([(layer(r, CLASH, .5, 1.25, cut=1400, half=.05), 0, 0, 0), (layer(r, STEEL, .3, 1.4, cut=900, half=.03), 0, -4, 0), (layer(r, CLASH, .3, 1.6, cut=2500, half=.03), .09 + .06 * r.random(), -10, 0), (layer(r, CLASH, .3, 1.75, cut=2800, half=.02), .19 + .08 * r.random(), -16, 0)]), -20, .3)), -17)

@@ -8,7 +8,7 @@ All layers of a blow start on the same sample, so it lands as one thing. Names: 
 import sys
 from multiprocessing import Pool
 from dsp import *
-from sources import clip
+from sources import clip, part
 
 # recordings, one line per use. Several sounds in one file are taken apart
 SLAP = [343771, 326954, 387705, 369115, 369116, 369117, 369114]                      # fsd open hands on skin and stone
@@ -22,6 +22,8 @@ WET = [361030, 204026, 159663]                                                  
 STEEL = [386117, 386119, 386226, 386214, 386215, 386129, 386111]                     # fsd hammer on anvil, dropped iron
 CLASH = [326800, 326848, 326838, 326850, 326795, 326802]                             # fsd blades that meet
 CLOTH = [396429, 389805]                                                             # fsd a leather jacket, torn cotton
+TORCH = [(426209, 1.42), (426208, .52), (426207, 1.25)]      # fsd a burning torch swung through the air, and when
+K = 0                                              # which variation is being made
 LIGHT = [386162, 386163, 386164, 386165]           # fsd a gas furnace that lights
 CHAIN = [386213, 386172, 340534, 147589]                                             # fsd chains that drop
 SWISH = [402203, 402196, 402197, 402209, 402195, 402204, 372899, 395265, 395264, 395266, 325261, 394878, 60022]  # fsd sticks and blades through air
@@ -91,13 +93,13 @@ def blow_solid(r):
 def blow_heavy(r):
     x = mix([(layer(r, SLAP, .22, .84, cut=220, half=.042, drive=5), 0, 1.5, 0), (layer(r, FIST, .36, .78, cut=70, half=.065, drive=7), 0, 1, 0), (layer(r, BANG, .34, 1.05, cut=110, top=7500, half=.045, drive=5), 0, 0, 0), (layer(r, BONE, .22, .8, cut=420, half=.05), .010, -1.5, 0), (layer(r, CRUNCH, .26, .75, cut=800, half=.05), .02, -8, 0),
              (layer(r, BODY, .36, .72, cut=70, top=2600, half=.075, drive=6), .002, 0, 0), (thump(r, 178, 56, .42, .06, .032, 11), 0, -6.5, 0), (layer(r, WET, .22, .9, cut=1200, half=.05), .012, -11, 0)])
-    return done(tail(glue(shelf(x, 95, -3.5, False), 6, -13, 3.5), -20, .45), -9.4)
+    return done(tail(glue(soft(shelf(x, 95, -3.5, False), 3.5), 6, -13, 3.5), -20, .45), -9.4)
 
 
 def blow_crush(r):
     x = mix([(layer(r, SLAP, .24, .7, cut=200, half=.055, drive=6), 0, 1, 0), (layer(r, FIST, .46, .64, cut=55, half=.085, drive=9), 0, 0, 0), (layer(r, BANG, .8, .8, cut=70, top=9000, half=.1, drive=8), 0, 1.5, 0), (layer(r, BONE, .32, .62, cut=350, half=.075, drive=6), .012, 1, 0), (layer(r, BONE, .26, .9, cut=800, half=.055), .042, -2, 0), (layer(r, CRUNCH, .36, .6, cut=600, half=.08), .024, -4, 0),
              (layer(r, STEEL, .6, .55, cut=180, top=6500, half=.09), .001, -4, 0), (layer(r, WET, .28, .7, cut=800, half=.06), .016, -8, 0), (layer(r, BODY, .5, .55, cut=50, top=2000, half=.11, drive=7), .002, 0, 0), (thump(r, 200, 44, .9, .12, .04, 14), 0, -4.5, 0), (thump(r, 64, 36, .9, .15, .2, 4), .01, -10.5, 0)])
-    return done(tail(glue(shelf(x, 90, -3., False), 7, -12, 4, 2.5), -16, 1.), -6.4, -.8)
+    return done(tail(glue(soft(shelf(x, 90, -3., False), 2), 7, -12, 4, 2.5), -16, 1.), -6.4, -.8)
 
 
 def blow_lash(r):
@@ -152,15 +154,16 @@ def chain_air(r): return done(hp(mix([(swing(r, SWISH, .4, .7, 300, 3000, .5), 0
 
 
 def flare(r):
-    """a move that costs meter: a short breath in, then it lights"""
-    x = mix([(swing(r, SWISH, .3, .8, 250, 6000, .8), 0, -4, 0), (layer(r, LIGHT, .42, 1.15, cut=140, half=.08, drive=5), .07, 0, 0), (layer(r, STEEL, .35, 1.35, cut=900, half=.06), .075, -9, 0), (thump(r, 125, 52, .35, .06, .04, 8), .07, -4, 0)]); return done(mono(glue(x, 4)), -14)
+    """a move that costs meter: something lights and is torn through the air"""
+    n, at = TORCH[K % 3]; fire = speed(part(n, at - .3, at + .9), .84 + .08 * r.random()); i = int(np.argmax(follow(fire, .01, .04))); fire = fire[max(0, i - n_of(.13)):][:n_of(.72)]; fire = fire * curve([(0, 0), (.1, 1), (.3, .7), (.72, 0)], .72)[:len(fire)]
+    x = mix([(shelf(shelf(hp(fire, 90), 1100, 6), 3000, 6), 0, 0, 0), (layer(r, LIGHT, .5, .95, cut=70, half=.12, drive=4), .1, -4, 0), (layer(r, CLASH, .3, .8, cut=1500, half=.05), .125, -17, 0), (thump(r, 105, 46, .4, .07, .05, 7), .115, -6, 0)]); return done(mono(glue(x, 4)), -14)
 
 
 MAKE = dict(blow_light=10, blow_solid=10, blow_heavy=10, blow_crush=8, blow_lash=6, skin=8, cloth=6, leather=6, steel=6, block_light=6, block_heavy=6, parry=6, tech=3, whoosh_light=8, whoosh_heavy=8, whoosh_huge=5, blade_air=6, chain_air=5, flare=3)
 
 
 def one(job):
-    name, k = job; r = rng([sum(map(ord, name)), k]); x = globals()[name](r); save(f'{HOME}/out/hits/{name}_{k + 1}.wav', x); return name, k + 1, report(x)
+    global K; name, K = job; k = K; r = rng([sum(map(ord, name)), k]); x = globals()[name](r); save(f'{HOME}/out/hits/{name}_{k + 1}.wav', x); return name, k + 1, report(x)
 
 
 if __name__ == '__main__':

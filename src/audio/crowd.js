@@ -1,6 +1,6 @@
 // Sixty workers on the walkways. They talk and wait, breathe in at a heavy blow, cheer a good turn, and beat the railings when somebody is nearly down.
 export function createCrowd(M, music) {
-  let mood = 0, last = 0, murmur = null, chant = null, singing = 0, free = {}, chain = 0, hurt = 1, open = true, bed = 0
+  let mood = 0, last = 0, murmur = null, chant = null, singing = 0, free = {}, chain = 0, hurt = 1, open = true, bed = 0, called = '', turned = 0
   const say = (name, t, { db = 0, wait = .16, rest = 1.6, odds = 1 } = {}) => { if (t < (free[name] || 0) || t < (free.any || 0) || M.r() > odds) return; free[name] = t + rest; free.any = t + .55; const p = (M.r() - .5) * .5; M.play(name, { at: t + wait + M.r() * .09, group: 'crowd', db: db + mood * 3 - 1.5, rate: .95 + M.r() * .1, pan: p }) }
   const stir = (v, t) => { mood = Math.min(1, mood + v); last = t }
   const hush = (t) => { if (chant) { M.stop(chant, t, .7); chant = null } singing = 0 }
@@ -34,7 +34,9 @@ export function createCrowd(M, music) {
       const v = .75 + mood * 1.5; if (murmur && Math.abs(v - bed) > .05) M.level(murmur, bed = v, t, .8)
       // the chant builds: it begins on the beat of the music when somebody is under a third, and grows as they fall
       const k = open && hurt < .33 ? .35 + .65 * (1 - hurt / .33) : 0
-      if (k && !chant && M.has('chant')) { const at = music.song === 'fight' ? music.nextBar(t, 2) : t; chant = M.play('chant', { at, group: 'crowd', loop: true, db: -80 }); singing = 0 }
+      // they call the one who is ahead by name, and "hey" while nobody is
+      const share = m?.f?.map((f) => f.hp / (f.max || 1)), ahead = share && Math.abs(share[0] - share[1]) > .08 ? m.f[share[0] > share[1] ? 0 : 1].who : '', call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
+      if (k && (!chant || (call !== called && t > turned)) && M.has(call)) { const at = music.song === 'fight' ? music.nextBar(t, 2) : t; if (chant) M.stop(chant, at, .2); chant = M.play(call, { at, group: 'crowd', loop: true, db: -80 }); called = call; turned = t + 5; singing = 0 }
       if (chant && Math.abs(k - singing) > .04) { singing = k; if (k) M.level(chant, k, Math.max(t, chant.at), 2); else hush(t) }
     },
   }

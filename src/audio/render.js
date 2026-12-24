@@ -3,11 +3,10 @@ import { load } from './index.js'
 import { createMixer } from './mixer.js'
 import { createStageSound } from './conductor.js'
 import { createEvents } from '../events.js'
-import { createGame } from '../game/game.js'
+import { silentGame } from './silent.js'
 import { createAI } from '../game/ai.js'
 
 const RATE = 48000; let bank = null
-const quiet = () => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : quiet()), apply: () => quiet(), set: () => true })
 
 export function toWav(buffer) {
   const n = buffer.length, ch = buffer.numberOfChannels, v = new DataView(new ArrayBuffer(44 + n * ch * 2)), s = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0))), d = [...Array(ch).keys()].map((c) => buffer.getChannelData(c))
@@ -29,14 +28,13 @@ export const renderTape = (log, { seconds = (log.at(-1)?.t || 0) + 4, beds = tru
   while (done < seconds) show.update(null, done += 1 / 60)
 }, opt)
 
-// seed: a number, the computer plays both sides. Or a replay: { cast, input: [[left, right], ...] } with the held buttons of every step
+// seed: a number, the computer plays both sides. Or a fight that was played: the tape of src/game/replay.js, or { cast, input: [[left, right], ...] } with the held buttons of every step
 export async function renderMatch(seed = 1, { seconds = 60, cast = ['sable', 'mako'], beds = true, wav = true, log = null, ...opt } = {}) {
-  const replay = typeof seed === 'object' ? seed : null, who = replay?.cast || cast, buffer = await renderSound(seconds, (show) => {
-    const events = createEvents(), world = quiet(), brains = [createAI((replay ? 1 : seed) * 2 + 1), createAI((replay ? 1 : seed) * 2 + 2)]; let t = 0, k = 0
-    const input = { read: (i) => { const m = game.match; if (replay) { const row = replay.input[Math.min(k, replay.input.length - 1)] || [0, 0]; if (i) k++; return row[i] || 0 } return brains[i].read(m.f[i], m.f[1 - i]) } }
-    const game = createGame({ world: new Proxy({}, { get: (_, n) => (n === 'cast' ? who.map((w) => ({ who: w, body: quiet() })) : world) }), ui: quiet(), audio: quiet(), events, input, players: 2 })
-    events.on('*', (e, name) => { log?.push({ t, name, data: { ...e } }); show.hear(name, e, t) }); if (beds) show.start(0); game.start()
+  const played = typeof seed === 'string' ? JSON.parse(seed) : typeof seed === 'object' ? seed : null, tape = played?.keys ? played : null, rows = played?.input, who = tape?.who || played?.cast || cast, buffer = await renderSound(seconds, (show) => {
+    const events = createEvents(), n = played ? 1 : seed, brains = [createAI(n * 2 + 1), createAI(n * 2 + 2)]; let t = 0, k = 0
+    const read = (i, m) => { if (!rows) return brains[i].read(m.f[i], m.f[1 - i], m); const row = rows[Math.min(k, rows.length - 1)] || [0, 0]; if (i) k++; return row[i] || 0 }
+    events.on('*', (e, name) => { log?.push({ t, name, data: { ...e } }); show.hear(name, e, t) }); if (beds) show.start(0); const game = silentGame({ who, events, read, tape })
     while (t < seconds) { t += 1 / 60; game.tick(1 / 60); show.update(game.match, t) }
-  }, { seed: replay ? 7 : seed, ...opt })
+  }, { seed: played ? 7 : seed, ...opt })
   return wav ? toWav(buffer) : buffer
 }

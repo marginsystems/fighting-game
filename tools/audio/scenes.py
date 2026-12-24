@@ -1,21 +1,27 @@
 """Supers and finishers: what the camera is close to. src/audio/scene.js plays them on the named cues of a scene.
 
   time      swell (rises, ends on the blow), boom, whip (a limb crosses the camera), freeze (the world stops), release (it goes on), heart (loop), ring
-  blades    line (a thin cut), cut (the last quiet one), open (all cuts at once), gore, sheathe, drops (hanging rain she walks through)
+  blades    draw, slide and sheathe (the guard closes), line (a thin cut), cut (the last quiet one), open (all cuts at once), gore, drops (hanging rain she walks through)
   machines  gears (loop), jam, grind, sparks, crane, rise, latch, press (the drop hammer lands)
   furnace   hook, drag, door, blaze, fists (from inside), bell (knuckles on the casting), burst
-  bodies    snap (bones, seen from inside), stomp (one step in the silence)"""
+  bodies    snap (bones, seen from inside), stomp (one step in the silence), grab (a hand closes on leather), wrap (the chain runs round a body and bites)"""
 import sys
 from multiprocessing import Pool
 from dsp import *
-from sources import clip
+from sources import clip, part
 from hits import LIGHT, layer, thump, even, glue, done, mono, swing, tail, SWISH, SWIPE, STEEL, CLASH, CHAIN, BANG, BONE, CRUNCH, WET, FIST, SLAP, CLOTH
-from bodies import THUD, BUMP, SHEET, WATER, SLIDE, SCRAPE, BOOT, PLATE
+from bodies import THUD, BUMP, SHEET, WATER, SLIDE, SCRAPE, BOOT, PLATE, JACKET
 from place import FAR, NEAR, FIRE, LOAD, RATCHET, HISS, bed, spread
 import dsp
 
 BLAST = [394128, 430977, 186951, 361592]           # fsd explosions
 GLASS = [173601, 173611, 378321, 321139, 389804]   # fsd glass that breaks
+DRIP = [(395181, t) for t in (.89, 2.515, 5.735, 8.94)]      # fsd single drops out of a tap, and when
+HOWL = [121677, 391752]                            # fsd steel dragged over steel, screaming
+COG = [315753, 336328]                             # fsd gears that run
+GONG = 411574                                      # fsd a gong struck with steel
+DRAW = [(394338, 0, .57), (245204, 5.78, 6.35)]     # fsd a sword, a machete leaves its sheath
+EDGE = [(245204, .17, .5), (245204, 2.69, 3.1), (245204, 4.48, 4.9), (211190, .14, .4), (211190, 1.7, 2.), (211190, 3.1, 3.4)]      # fsd steel along steel, short
 GRIND = [386097, 386136]                           # fsd steel on a grinder
 K = 0                                              # which variation is being made
 
@@ -25,6 +31,11 @@ def end(x, loud, top=-1.5): return to_loud(fade(hp(x, 28), .008, .008), loud, to
 def ramp(sec, k=2.): return (np.arange(n_of(sec)) / n_of(sec)) ** k
 def at_sides(x, y): return np.stack([x[:min(len(x), len(y))], y[:min(len(x), len(y))]], axis=1)
 def scatter(r, make, n, a, b, db=0., late=1.4): return [(make(), a + (b - a) * r.random() ** late, db - 6 * r.random(), 1.7 * r.random() - .85) for _ in range(n)]
+
+
+def blast(r, sec, tune, spread_=.07, **more):
+    """an explosion without its slow start: it begins where it is nearly at full level"""
+    x = layer(r, BLAST, sec + .4, tune, spread_, **{**more, 'half': None}); e = follow(x, .003, .05); i = int(np.argmax(e > .6 * e.max())); x = fade(x[max(0, i - n_of(.003)):][:n_of(sec)], .002, .05); return x * decay(len(x) / SR, more.get('half', .2), .0005)[:len(x)]
 
 
 # time
@@ -67,7 +78,9 @@ def ring(r): t = np.arange(n_of(3.2)) / SR; return sum(np.sin(2 * np.pi * f * t 
 
 
 # blades
-def line(r): return done(mix([(layer(r, SCRAPE + CLASH, .3, 1.55, .12, cut=3200, half=.05), .02, 0, 0), (swing(r, SWISH, .2, 1.5, 3000, 11000, .4), 0, -4, 0), (layer(r, CLOTH, .1, 1.5, cut=2200, half=.02), .025, -9, 0)]), -19)
+def line(r):
+    n, a, b = EDGE[K]; x = part(n, a, b); x = hp(tight(x, -30, .004), 1500, 2); x = speed(x, 1.25 + .2 * r.random())[:n_of(.24)]; x = x * decay(len(x) / SR, .07, .0005, .02)
+    return done(shelf(mix([(even(x), .012, 0, 0), (swing(r, SWISH, .2, 1.5, 3000, 11000, .4), 0, -5, 0), (layer(r, CLOTH, .1, 1.5, cut=2200, half=.02), .02, -9, 0)]), 8500, -6), -19)
 
 
 def cut(r):
@@ -85,22 +98,45 @@ def gore(r):
     x = mix([(layer(r, WET, .3, .62, .1, cut=160, half=.09, drive=5), 0, 0, 0), (layer(r, WET, .3, .85, .1, cut=400, half=.07), .05, -2, 0), (layer(r, CRUNCH, .3, .55, cut=250, half=.07), .02, -4, 0), (layer(r, WATER, .4, .5, cut=200, half=.1), .09, -5, 0), (layer(r, CLOTH, .3, .6, cut=300, top=5000, half=.09), 0, -8, 0), (thump(r, 130, 60, .25, .04, .03, 6), 0, -5, 0)]); return done(mono(glue(x, 5)), -12.5)
 
 
+def draw(r):
+    """slowly, right beside the ear"""
+    n = DRAW[0][0]; s = 1.25; x, low = (hp(speed(part(n, 0, 1.6 * k), k)[:n_of(s)], 350, 2) for k in (.92, .46)); x = pad(x, max(0, s - len(x) / SR)); low = pad(low, max(0, s - len(low) / SR))
+    return done((shelf(even(x), 7500, -9) * .6 + even(low) * .7) * curve([(0, .1), (.12, .4), (.48, 1), (.64, .5), (s, 0)], s), -19)
+
+
+def slide(r):
+    """the blade goes home, still open at the end: sheathe closes it"""
+    n, a, b = DRAW[0]; s = .42; x = reverse(part(n, a, b)); x = speed(x, len(x) / SR / s)[:n_of(s)]; low = reverse(part(n, a, b)); low = speed(low, .5)[:n_of(s)]; return end((shelf(even(hp(x, 700, 2)), 7000, -9) + even(hp(low, 400, 2)) * .8) * curve([(0, 0), (.12, .16), (.3, .45), (s, 1)], s)[:len(x)], -23, -4)
+
+
 def sheathe(r):
-    s = .42; slide = clip(SCRAPE[0]); slide = speed(tight(slide, -35), 1.15 + .1 * r.random())[:n_of(s)]; slide = pad(slide, max(0, s - len(slide) / SR)) * curve([(0, 0), (.05, .7), (s - .05, 1), (s, .1)], s)[:n_of(s)]
-    x = mix([(even(hp(slide, 900)), 0, 1, 0), (layer(r, CLASH, .3, 1.25, cut=2400, half=.06), .02, -17, 0), (layer(r, STEEL, .22, 1.3, cut=700, half=.02), s - .02, -1, 0), (layer(r, FIST, .14, 1.2, cut=150, top=1800, half=.025), s - .02, -3, 0), (layer(r, CLASH, .3, 1.6, cut=3200, half=.04), s - .018, -10, 0)]); return done(mono(x), -16)
+    """the last finger of steel, then the guard closes it"""
+    n, a, b = DRAW[K]; s = .075; tip = speed(reverse(part(n, a, b))[-n_of(s * 1.15):], 1.15)[:n_of(s)]; tip = shelf(hp(tip, 700, 2), 7000, -5) * curve([(0, 0), (.02, 1), (s, .3)], s)[:len(tip)]; ping = speed(part(GONG, .178, .9), .84); ping = ping * decay(len(ping) / SR, .05, .0005)[:len(ping)]
+    x = mix([(even(tip), 0, -3, 0), (layer(r, STEEL, .2, 1.15, cut=500, half=.018), s - .012, 0, 0), (layer(r, FIST, .14, 1.1, cut=130, top=1800, half=.025), s - .012, -1, 0), (even(ping), s - .01, -15, 0)]); return done(mono(tail(x, -17, .6)), -15)
+
+
+def grab(r): return done(mono(glue(mix([(layer(r, FIST, .16, .85, cut=110, top=3500, half=.035), 0, 0, 0), (layer(r, CLOTH, .3, .75, cut=250, half=.07), .004, -2, 0), (layer(r, JACKET, .4, .8, cut=300, half=.11), .03, -3, 0), (layer(r, SLAP, .1, .7, cut=300, top=4000, half=.02), 0, -7, 0), (thump(r, 120, 65, .2, .035, .02, 6), 0, -5, 0)]), 3)), -16.5)
+
+
+def wrap(r):
+    links, t = [], 0
+    for i in range(7): links.append((layer(r, CHAIN, .2, .85 + .05 * i, .08, cut=500, half=.03), t, -6 + .8 * i, 0)); t += .068 * .8 ** i
+    return done(mono(tail(glue(mix(links + [(layer(r, STEEL, .3, .85, cut=250, half=.04), 0, -3, 0), (layer(r, FIST, .2, .8, cut=90, half=.05, drive=4), 0, -1, 0), (layer(r, CLOTH, .2, .8, cut=300, half=.05), 0, -4, 0), (layer(r, CHAIN, .5, .7, cut=300, half=.1), t, 1, 0), (layer(r, STEEL, .4, .66, cut=200, half=.05), t, -2, 0), (thump(r, 115, 56, .3, .05, .03, 6), t, -4, 0)]), 4), -18, .5)), -12.5)
 
 
 def drops(r):
-    f = 1500 * 2 ** (r.random() * 1.4); t = np.arange(n_of(.5)) / SR; x = np.sin(2 * np.pi * (f * t + f * .16 * (1 - np.exp(-t * 60)) / 60 * 8)) * np.exp(-t * 26); x += .5 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 60); return done(mix([(even(x), 0, 0, 0), (layer(r, WATER, .12, 1.7, cut=2500, half=.015), 0, -13, 0)]), -24)
+    """a drop that hangs in the air is touched: small, clear, close"""
+    n, a = DRIP[K]; x = part(n, a - .004, a + .3); x = speed(x, (1.5, 1.9, 1.72, 2.2)[K]); x = hp(x, 700, 2) * decay(len(x) / SR, .07, .0005, .03)
+    return done(mix([(even(x), 0, 0, 0), (even(hp(speed(x, 1.5), 1500)), .045 + .03 * r.random(), -11, 0)]), -24)
 
 
 # machines
 def gears(r):
     """two big wheels, three teeth a second, one tooth is worn"""
-    n = n_of(4.); x = np.zeros(n); low = lp(pink(5.5, 4), 110, 2); low = loop(low / np.std(low), 4., 1.5)
+    n = n_of(4.); x = np.zeros(n); low = lp(pink(5.5, 4), 110, 2); low = loop(low / np.std(low), 4., 1.5); cog = speed(clip(COG[1])[n_of(.5):n_of(4.6)], .74); cog = loop(bp(cog, 90, 5200, 1), 4., 1.2); cog = cog / np.std(cog)
     for i in range(12):
         y = mix([(layer(r, THUD + BUMP, .4, .8, .04, cut=60, top=1800, half=.05), 0, -2, 0), (layer(r, STEEL, .3, .5, .05, cut=180, top=3800, half=.035), 0, -3 if i % 4 else 1, 0), (layer(r, CHAIN, .2, .7, cut=700, top=5000, half=.03), .16, -13, 0)]) * gain(-2 * r.random()); at = (n_of(i / 3 + .004 * r.normal()) + np.arange(len(y))) % n; np.add.at(x, at, y)
-    return to_loud(sat(x + low * .05 * (1 + .4 * np.sin(2 * np.pi * 3 * np.arange(n) / n)), 4), -17, top=-3)
+    return to_loud(sat(x + (low * .05 + cog * .045) * (1 + .4 * np.sin(2 * np.pi * 3 * np.arange(n) / n)), 4), -17, top=-3)
 
 
 def squeal(r, s, a, b, wob=7.):
@@ -111,7 +147,8 @@ def squeal(r, s, a, b, wob=7.):
 def jam(r):
     s = 2.7; t = np.arange(n_of(s)) / SR; f = 58 * np.exp(-t * .22) * (1 + .06 * np.sin(2 * np.pi * 5.5 * t)); motor = sat(np.sin(2 * np.pi * np.cumsum(f) / SR) + .5 * np.sin(4 * np.pi * np.cumsum(f) / SR + 1), 14) * (.75 + .25 * np.sin(2 * np.pi * np.cumsum(5 + 5 * t) / SR)); motor = lp(motor, 1400, 1)
     bites = [(layer(r, STEEL + THUD, .5, .55 + .2 * r.random(), .05, cut=90, top=5000, half=.06, drive=5), a, -1 - 3 * r.random(), .5 * r.random() - .25) for a in (0, .11, .34, .72, 1.15, 1.9)]
-    x = mix(bites + [(even(squeal(r, s, .75, 1.7)), .05, -4, .3), (even(squeal(r, s, .42, .9, 4.)), 0, -5, -.35), (even(motor), 0, -10, 0), (layer(r, CRUNCH + BONE, .4, .55, cut=200, half=.08, drive=6), 0, 0, 0)], s); e = curve([(0, .8), (.2, .75), (2.1, 1), (s, 0)], s); return done(room(shape(sat(x, 4), e[:len(x)]), NEAR, -12, 0, False), -11)
+    howl = hp(speed(part(HOWL[0], 1., 3.7), .82), 160)[:n_of(s)]; teeth = hp(speed(part(HOWL[1], .12, 1.9), .64), 140)[:n_of(s)]; low = hp(speed(part(LOAD[0], .5, 1.95), .5), 90)[:n_of(s)]
+    x = mix(bites + [(even(howl), .06, -2, .3), (even(teeth), .02, -4, -.35), (even(low), 0, -1, 0), (even(motor), 0, -10, 0), (layer(r, CRUNCH + BONE, .4, .55, cut=200, half=.08, drive=6), 0, 0, 0)], s); e = curve([(0, .8), (.2, .75), (2.1, 1), (s, 0)], s); return done(room(shape(sat(x, 4), e[:len(x)]), NEAR, -12, 0, False), -11)
 
 
 def grind(r):
@@ -125,7 +162,7 @@ def sparks(r):
         x = bp(speed(clip(GRIND[K % 2]), .9 + .3 * r.random()), 2500, 14000, 1); x = pad(x, 1.4)[:n_of(1.4)]; q = np.zeros(n_of(1.4)); w = rng(seed)
         for _ in range(110): i = int(1.3 * w.random() ** 1.7 * SR); m = 60 + int(w.integers(260)); q[i:i + m] += (w.standard_normal(m) * np.exp(-np.arange(m) / (m / 5)))[:len(q) - i] * w.random() ** 2
         return x / (np.std(x) + 1e-9) * .09 * np.exp(-np.arange(len(x)) / SR * 5) + hp(q, 3000) * .5
-    return done(fade(at_sides(rain_(K * 7 + 1), rain_(K * 7 + 2)), .002, .3), -18)
+    return done(shelf(fade(at_sides(rain_(K * 7 + 1), rain_(K * 7 + 2)), .002, .3), 9000, -7), -19)
 
 
 def crane(r):
@@ -142,8 +179,8 @@ def latch(r): return done(mono(glue(mix([(layer(r, STEEL, .4, .62, cut=160, half
 
 def press_(r):
     """tons of steel, then a floor that jumps"""
-    x = mix([(layer(r, BANG, .7, .62, cut=55, top=9000, half=.11, drive=9), 0, 2, 0), (layer(r, BLAST, 1.6, .7, cut=30, top=5000, half=.22, drive=8), 0, 1, 0), (layer(r, THUD, 1.5, .4, cut=35, top=2600, half=.2, drive=8), 0, 0, 0), (layer(r, STEEL, 1.3, .36, cut=80, top=5500, half=.16, drive=4), 0, 0, 0), (layer(r, BONE, .4, .5, cut=300, half=.09, drive=7), .006, 1, 0), (layer(r, CRUNCH, .5, .45, cut=250, half=.1, drive=5), .02, -1, 0), (layer(r, WET, .4, .5, cut=300, half=.09), .025, -3, 0),
-             (thump(r, 170, 30, 1.7, .24, .06, 14), 0, -1.5, 0), (layer(r, SHEET, .8, .7, cut=500, half=.14), .1, -10, 0), (layer(r, CHAIN, .6, .6, cut=500, half=.12), .16, -11, 0)]); return done(tail(glue(shelf(x, 75, -3, False), 7, -12, 4, 3), -12, 1.5), -5.8, -.8)
+    x = mix([(layer(r, BANG, .7, .62, cut=55, top=9000, half=.11, drive=9), 0, 4, 0), (blast(r, 1.3, .7, cut=34, top=5000, half=.13, drive=6), 0, 1, 0), (layer(r, THUD, 1.3, .45, cut=40, top=2600, half=.1, drive=6), 0, -1, 0), (layer(r, STEEL, 1.3, .36, cut=80, top=5500, half=.16, drive=4), 0, 0, 0), (layer(r, BONE, .4, .5, cut=300, half=.09, drive=7), .006, 1, 0), (layer(r, CRUNCH, .5, .45, cut=250, half=.1, drive=5), .02, -1, 0), (layer(r, WET, .4, .5, cut=300, half=.09), .025, -3, 0),
+             (thump(r, 180, 33, 1.1, .11, .045, 8), 0, -1, 0), (layer(r, SHEET, .8, .7, cut=500, half=.14), .1, -10, 0), (layer(r, CHAIN, .6, .6, cut=500, half=.12), .16, -11, 0)]); return done(tail(glue(shelf(x, 75, -4, False), 7, -12, 3.4, 3), -13, 1.3), -5.8, -.8)
 
 
 # furnace
@@ -169,23 +206,23 @@ def fists(r): x = mix([(lp(layer(r, FIST, .3, .7, cut=60, half=.06, drive=4), 11
 
 def bell(r):
     """he knocks on what is left of the loser: a hollow casting of steel, a little out of round"""
-    s = 3.8; t = np.arange(n_of(s)) / SR; root = 98 * (1 + .07 * K); parts = ((1, 1.1, .8), (2.02, .95, .9), (2.41, .8, 1), (3.03, .7, .9), (4.55, .7, .9), (5.31, .6, .9), (6.74, .46, .8), (8.21, .36, .7), (10.4, .25, .6), (13.7, .16, .5), (18.9, .09, .35)); side = lambda k: sum(np.sin(2 * np.pi * root * f * (1 + k * .0012 * (i % 3 + 1)) * t + i) * np.exp(-t / h) * g for i, (f, h, g) in enumerate(parts))
-    x = mix([(at_sides(side(1), side(-1)) * .13, 0, 0, 0), (layer(r, STEEL, .4, .8, cut=300, half=.03), 0, -4, 0), (layer(r, FIST, .15, 1.2, cut=200, half=.025), 0, -4, 0)], s); return done(room(fade(sat(x, 3), .0008, .8), NEAR, -12, 0, False), -11)
+    s = 3.8; k = .3 + .034 * K; hit = part(GONG, .175, 3.2); a, b = (speed(hit, k * d)[:n_of(s)] for d in (1, 1.006)); m = min(len(a), len(b)); hollow = lp(layer(r, THUD, 1.2, .7, cut=70, half=.16), 1800)
+    x = mix([(even(at_sides(a[:m], b[:m])), 0, 0, 0), (at_sides(hollow, hollow), 0, -5, 0), (layer(r, STEEL, .4, .8, cut=300, half=.03), 0, -5, 0), (layer(r, FIST, .15, 1.2, cut=200, half=.025), 0, -4, 0)], s); return done(room(fade(sat(hp(x, 60), 3), .0008, .9), NEAR, -12, 0, False), -11)
 
 
 def burst(r):
-    s = 2.4; bits = scatter(r, lambda: layer(r, GLASS, .5, .5 + .4 * r.random(), .1, cut=300, half=.08), 9, 0, .5, -3) + scatter(r, lambda: layer(r, STEEL + CLASH, .4, .8 + .8 * r.random(), .1, cut=500, half=.04), 18, .15, 1.7, -8, 1.2); x = mix(bits + [(layer(r, BANG, .6, .8, cut=80, half=.08, drive=8), 0, 2, 0), (layer(r, BLAST, 1.2, .95, cut=40, top=7000, half=.16, drive=7), 0, 0, 0), (layer(r, STEEL, .9, .5, cut=120, half=.12, drive=3), 0, -1, 0), (thump(r, 160, 38, 1.2, .16, .05, 11), 0, -5, 0)], s); return done(room(glue(shelf(x, 80, -2, False), 5, -13, 3, 3), NEAR, -14, 0, False), -7.5)
+    s = 2.4; bits = scatter(r, lambda: layer(r, GLASS, .5, .5 + .4 * r.random(), .1, cut=300, half=.08), 9, 0, .5, -3) + scatter(r, lambda: layer(r, STEEL + CLASH, .4, .8 + .8 * r.random(), .1, cut=500, half=.04), 18, .15, 1.7, -8, 1.2); x = mix(bits + [(layer(r, BANG, .6, .8, cut=80, half=.08, drive=8), 0, 2, 0), (blast(r, 1.2, .95, cut=40, top=7000, half=.16, drive=7), 0, 0, 0), (layer(r, STEEL, .9, .5, cut=120, half=.12, drive=3), 0, -1, 0), (thump(r, 160, 38, 1.2, .16, .05, 11), 0, -5, 0)], s); return done(room(glue(shelf(x, 80, -2, False), 5, -13, 3, 3), NEAR, -14, 0, False), -7.5)
 
 
 # bodies
 def snap(r):
-    x = mix([(layer(r, BONE, .4, .5, .08, cut=200, half=.07, drive=8), 0, 2, 0), (layer(r, BONE, .3, .72, .08, cut=400, half=.05, drive=5), .022, 0, 0), (layer(r, BONE, .25, .95, .1, cut=700, half=.04), .06 + .03 * r.random(), -3, 0), (layer(r, CRUNCH, .5, .48, cut=250, half=.12, drive=5), .02, -1, 0), (layer(r, WET, .35, .55, cut=200, half=.09), .03, -5, 0), (layer(r, BANG, .2, .7, cut=120, top=5000, half=.03, drive=5), 0, -3, 0), (thump(r, 150, 46, .7, .1, .04, 10), 0, -6, 0), (thump(r, 58, 34, .8, .14, .1, 4), .02, -13, 0)]); return done(mono(tail(glue(shelf(x, 80, -3, False), 6, -13, 3.4, 3), -18, .4)), -8.5)
+    x = mix([(layer(r, BONE, .4, .5, .08, cut=200, half=.07, drive=8), 0, 2, 0), (layer(r, BONE, .3, .72, .08, cut=400, half=.05, drive=5), .022, 0, 0), (layer(r, BONE, .25, .95, .1, cut=700, half=.04), .06 + .03 * r.random(), -6, 0), (layer(r, CRUNCH, .5, .48, cut=250, half=.12, drive=5), .02, -1, 0), (layer(r, WET, .35, .55, cut=200, half=.09), .03, -5, 0), (layer(r, BANG, .2, .7, cut=120, top=5000, half=.03, drive=5), 0, -3, 0), (thump(r, 150, 46, .7, .1, .04, 10), 0, -6, 0), (thump(r, 58, 34, .8, .14, .1, 4), .02, -13, 0)]); return done(mono(tail(glue(shelf(x, 80, -3, False), 6, -13, 3.4, 3), -18, .4)), -8.5)
 
 
 def stomp(r): return done(mono(tail(glue(mix([(layer(r, BOOT, .3, .62, cut=45, half=.06), 0, 0, 0), (layer(r, PLATE, .5, .55, cut=55, half=.09), 0, -1, 0), (thump(r, 100, 44, .45, .07, .035, 7), 0, -3, 0), (layer(r, STEEL, .4, .42, cut=200, top=3500, half=.06), .003, -9, 0), (layer(r, CHAIN, .3, .9, cut=1500, half=.06), .06, -17, 0)]), 4), -10, .7)), -15)
 
 
-MAKE = dict(swell=3, boom=3, whip=4, freeze=1, release=1, heart=1, ring=1, line=6, cut=2, open=1, gore=3, sheathe=2, drops=4, gears=1, jam=1, grind=1, sparks=2, crane=1, rise=1, latch=2, press=1, hook=2, drag=1, door=2, blaze=2, fists=4, bell=2, burst=1, snap=5, stomp=2)
+MAKE = dict(draw=1, slide=1, grab=4, wrap=2, swell=3, boom=3, whip=4, freeze=1, release=1, heart=1, ring=1, line=6, cut=2, open=1, gore=3, sheathe=2, drops=4, gears=1, jam=1, grind=1, sparks=2, crane=1, rise=1, latch=2, press=1, hook=2, drag=1, door=2, blaze=2, fists=4, bell=2, burst=1, snap=5, stomp=2)
 LOOPS = ('heart', 'gears')
 
 

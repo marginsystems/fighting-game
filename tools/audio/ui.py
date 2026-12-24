@@ -4,7 +4,7 @@ from hits import layer, thump, done, mono, tail, STEEL, BANG, FIST, CHAIN
 from bodies import THUD
 
 
-def ui_move(r): return done(mix([(layer(r, STEEL, .09, 2.1, .05, cut=1400, half=.012), 0, 0, 0), (layer(r, FIST, .06, 1.8, cut=500, half=.01), 0, -8, 0)]), -24)
+def ui_move(r): return done(shelf(mix([(layer(r, STEEL, .09, 1.7, .05, cut=1100, top=11000, half=.012), 0, 0, 0), (layer(r, FIST, .06, 1.6, cut=400, half=.01), 0, -5, 0)]), 7000, -6), -24)
 def ui_ok(r): return done(mono(tail(mix([(layer(r, STEEL, .3, 1.1, .04, cut=500, half=.03), 0, 0, 0), (layer(r, THUD, .4, 1.3, cut=90, half=.04), 0, -3, 0), (thump(r, 120, 62, .22, .035, .02, 5), 0, -4, 0)]), -18, .4)), -17)
 def ui_back(r): return done(mono(mix([(layer(r, STEEL, .2, .8, .04, cut=350, half=.025), 0, 0, 0), (layer(r, FIST, .1, .9, cut=150, half=.02), 0, -4, 0)])), -21)
 def ui_start(r): return done(tail(mix([(layer(r, BANG, .8, .7, cut=50, half=.1, drive=6), 0, 0, 0), (layer(r, THUD, 1., .7, cut=40, half=.12), 0, -2, 0), (layer(r, STEEL, .8, .55, cut=200, half=.12), 0, -5, 0), (thump(r, 130, 40, .9, .12, .05, 9), 0, -1, 0), (layer(r, CHAIN, .4, .9, cut=1200, half=.1), .06, -14, 0)]), -11, 1.1), -9.5)
