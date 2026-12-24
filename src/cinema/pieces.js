@@ -16,10 +16,12 @@ function landmarks(body) {
 /* the cuts: [name, signed distance to the cut as GLSL of p, where it counts as GLSL]. The first ones part the body, the rest are only skin deep */
 function plan(L) {
   const hip = L.at('thigh_r'), knee = L.at('calf_r'), waist = L.at('spine_01'), chest = L.at('spine_03'), neck = L.at('neck_01'), sh = L.at('upperarm_r'), el = L.at('lowerarm_r'), ha = L.at('hand_r'), y = (n) => f3(n), S = Math.abs(sh[2]), E = Math.abs(el[2]), W = Math.abs(ha[2]), trunk = `abs(p.z) < ${y(S + .06)}`
+  // the planes of the arms go on for ever: only what lies above the hips can be an arm, or a left boot flies off with the left arm
+  const armsR = `p.z > 0. && p.y > ${y(hip[1])}`, armsL = `p.z < 0. && p.y > ${y(hip[1])}`
   const cuts = [
     ['neck', `(p.y - ${y(neck[1] + .045)}) * .95 - p.x * .22 + p.z * .20`, `abs(p.z) < .15`],
-    ['armR', `(p.z - ${y(S + .115)}) * .93 + (p.y - ${y(sh[1])}) * .36`, 'p.z > 0.'], ['foreR', `(p.z - ${y(E + .09)}) * .90 - (p.y - ${y(sh[1])}) * .30 + p.x * .3`, 'p.z > 0.'],
-    ['armL', `(-p.z - ${y(S + .17)}) * .92 - (p.y - ${y(sh[1])}) * .39`, 'p.z < 0.'], ['handL', `(-p.z - ${y(W - .05)}) * .94 + (p.y - ${y(sh[1])}) * .34`, 'p.z < 0.'],
+    ['armR', `(p.z - ${y(S + .115)}) * .93 + (p.y - ${y(sh[1])}) * .36`, armsR], ['foreR', `(p.z - ${y(E + .09)}) * .90 - (p.y - ${y(sh[1])}) * .30 + p.x * .3`, armsR],
+    ['armL', `(-p.z - ${y(S + .17)}) * .92 - (p.y - ${y(sh[1])}) * .39`, armsL], ['handL', `(-p.z - ${y(W - .05)}) * .94 + (p.y - ${y(sh[1])}) * .34`, armsL],
     ['waist', `(p.y - ${y(waist[1] + .075)}) * .93 - p.z * .36 + p.x * .10`, trunk], ['chest', `p.z * .80 + (p.y - ${y(chest[1] + .02)}) * .59`, `${trunk} && p.y > ${y(waist[1])}`],
     ['legR', `(${y(hip[1] - .17)} - p.y) * .92 + p.z * .30 - p.x * .24`, `p.z > 0. && p.y < ${y(hip[1] + .02)}`], ['shinR', `(${y(knee[1] - .11)} - p.y) * .95 + p.x * .30`, `p.z > 0. && p.y < ${y(hip[1])}`],
     ['legL', `(${y(hip[1] - .27)} - p.y) * .90 - p.z * .22 + p.x * .36`, `p.z < 0. && p.y < ${y(hip[1] + .02)}`], ['shinL', `(${y(knee[1] - .19)} - p.y) * .95 - p.x * .28`, `p.z < 0. && p.y < ${y(hip[1])}`],
@@ -36,7 +38,7 @@ const shader = (P) => /* glsl */`
 float cutAt(int i, vec3 p) { ${P.cuts.map(([, d], i) => `if (i == ${i}) return ${d};`).join('\n  ')} return 9.; }
 bool cutIn(int i, vec3 p) { ${P.cuts.map(([, , w], i) => `if (i == ${i}) return ${w};`).join('\n  ')} return false; }
 int cell(vec3 p) {
-  if (p.z > 0.) { if (${P.cuts[2][1]} > 0.) return 5; if (${P.cuts[1][1]} > 0.) return 4; } else { if (${P.cuts[4][1]} > 0.) return 7; if (${P.cuts[3][1]} > 0.) return 6; }
+  if (${P.cuts[2][2]}) { if (${P.cuts[2][1]} > 0.) return 5; if (${P.cuts[1][1]} > 0.) return 4; } else if (${P.cuts[4][2]}) { if (${P.cuts[4][1]} > 0.) return 7; if (${P.cuts[3][1]} > 0.) return 6; }
   if (${P.cuts[0][2]} && ${P.cuts[0][1]} > 0.) return 3;
   if (${P.cuts[7][2]}) { if (${P.cuts[8][1]} > 0.) return 9; if (${P.cuts[7][1]} > 0.) return 8; } else if (${P.cuts[9][2]}) { if (${P.cuts[10][1]} > 0.) return 11; if (${P.cuts[9][1]} > 0.) return 10; }
   if (${P.cuts[5][1]} > 0.) return ${P.cuts[6][1]} > 0. ? 1 : 2; return 0;
@@ -58,7 +60,7 @@ const frame = (p) => { const y = unit(sub(p[1], p[0])), a = sub(p[2], p[3]), x =
 export class Pieces {
   // body: world.cast[i].body, scene: only to know the rig later
   constructor(h) {
-    this.h = h; this.L = landmarks(h.body); this.plan = plan(this.L); const { cuts, deep } = this.plan; this.names = cuts.map((c) => c[0]); this.deep = deep; this.open = false; this.shown = false; this.parts = CELLS.map((name) => ({ name, p: [], o: [], r: FORM[name][4], from: null, free: false, held: null }))
+    this.h = h; this.L = landmarks(h.body); this.plan = plan(this.L); const { cuts, deep } = this.plan; this.names = cuts.map((c) => c[0]); this.shader = shader(this.plan); this.deep = deep; this.open = false; this.shown = false; this.parts = CELLS.map((name) => ({ name, p: [], o: [], r: FORM[name][4], from: null, free: false, held: null }))
     this.u = { uM: { value: CELLS.map(() => new THREE.Matrix4()) }, uSplit: { value: 0 }, uSteel: { value: 0 }, uHeat: { value: 0 }, uMeat: { value: 1 }, uSoot: { value: 0 }, uEdge: { value: new THREE.Vector4(0, 1, 0, 99) } }; this.line = { uLine: { value: new Float32Array(cuts.length) }, uGape: { value: new Float32Array(cuts.length) }, uLim: { value: cuts.map(() => new THREE.Vector2(0, 1)) }, uWet: { value: new THREE.Color(.62, .05, .03) } }
     this.sets = {}; this.use = 'flesh'; this.skins = this.L.meshes.filter((m) => !/eye|teeth|hair|brow|lash/i.test(m.material.name + m.name)).map((m) => this.lineOver(m)); // they stand beside the body, not in it, so that the motion blur of the body does not count them
     const own = h.body.group, box = this.box = new THREE.Group(); box.name = 'pieces'; box.updateMatrix = () => { own.updateMatrix(); box.matrix.copy(own.matrix); box.matrixWorldNeedsUpdate = true }; for (const x of this.skins) { x.visible = false; box.add(x) } own.parent?.add(box)

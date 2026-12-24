@@ -22,12 +22,12 @@ const RULES = { lastlight: ['sable', 'T', 1.2], steelmill: ['mako', 'T', 1.2], t
 const ENDS = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' }, OWN = { ...ENDS, enter_sable: 'sable', enter_mako: 'mako', win_sable: 'sable', win_mako: 'mako' }
 
 // the same loop as src/game/game.js and src/view/world.js, without drawing
-function stage(id, side, x, fps = 60) {
+function stage(id, side, x, fps = 60, props = null) {
   // stands in for the cutter of the fighters: it only remembers what was asked of it
   const cutter = () => { const body = { group: new THREE.Group(), where: () => [0, 1, 0], cuts: null, slice(planes) { return (body.cuts = planes?.length ? { planes, opened: false, line() { return this }, open() { this.opened = true; return this }, heal() { body.cuts = null } } : null) } }; return body }
   const events = createEvents(), make = (who) => ({ who, anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: cutter() })
   const [who, move, gap] = RULES[id] || [OWN[id], null, 1.6], first = who || 'sable', cast = side ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)] : [make(first), make(first === 'sable' ? 'mako' : 'sable')], director = new Director(), scene = new THREE.Scene()
-  const world = { cast, director, scene, stage: any(), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
+  const world = { cast, director, scene, stage: props ? new Proxy({}, { get: (_, k) => (k === 'props' ? props : any()) }) : any(), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
   const f = m.f[side], o = m.f[1 - side], face = side ? -1 : 1; f.x = f.prevX = x * face; o.x = o.prevX = Math.min(x + gap, EDGE) * face; f.face = face; o.face = -face; f.meter = 3; let left = 0
   const tick = (real) => {
     const pace = m.stop > 0 ? 1 : cinema.pace; left = Math.min(left + real * pace, DT * 5); while (left >= DT) { left -= DT; if (cinema.own) continue; m.step(0, 0) }
@@ -80,4 +80,48 @@ for (const id of ['win_sable', 'win_mako']) test(`${id}: the winner stands where
     const g = stage(id, side, x); g.director.cam.aspect = aspect; g.director.cam.updateProjectionMatrix(); for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60); for (let i = 0; i < 30; i++) g.tick(1 / 60)
     const h = g.cast[side], p = h.anim.rig.p[h.anim.rig.ix.get('head')], [u, v] = g.director.toScreen(p[0] * h.face, p[1] + .08, p[2]); assert.ok(u > lo && u < hi && v > .05 && v < .95, `side ${side}, from ${x}, aspect ${aspect.toFixed(2)}: head at ${u.toFixed(2)} ${v.toFixed(2)}`)
   }
+})
+
+// the hall has a steel plate in front of the furnace: he stands on it, not in it
+test('furnace: his soles are on the plate while the door is open', () => {
+  for (const side of [0, 1]) {
+    const g = stage('furnace', side, -.6, 60, { furnace: { at: { x: 5.5, y: 1.75, z: -9.6 }, open: 1, door() {}, heat() {} } }), low = []
+    for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (s && s.t > 197 && s.t < 214) { const r = g.cast[side].anim.rig; low.push(r.p[r.ix.get('toeL')][1] - r.sole - r.toe[1]) } }          // the sole of the foot he stands on: its joint, less the height of that joint over the floor
+    assert.ok(low.length > 8 && low.every((y) => Math.abs(y - .35) < .01), `side ${side}: his sole is at ${Math.min(...low).toFixed(3)} to ${Math.max(...low).toFixed(3)}, the plate is at .35`)
+  }
+})
+
+test('furnace: at the glass nothing of him below the chest is in the picture', () => {
+  for (const side of [0, 1]) { const g = stage('furnace', side, -.6); for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (s && s.t > 251 && s.t < 325) for (const b of ['root', 'shinR', 'shinL', 'footR', 'footL']) { const [, v] = g.director.toScreen(...s.w(s.A.at(b))); assert.ok(v < 0, `side ${side}, ${b} at ${v.toFixed(2)}, frame ${s.t.toFixed(0)}`) } } }
+})
+
+// the rails of the ring stand at 5.0 to 5.5: a lens in there shows a black post
+test('in the corner the lens stays out of the rails', () => {
+  for (const id of [...Object.keys(RULES), ...Object.keys(OWN)]) for (const side of [0, 1]) for (const x of [EDGE - 1.3, 2.6, -EDGE]) {
+    const g = stage(id, side, x); for (let i = 0; i < 2000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (!s || s.real < .5) continue; const [px, py, pz] = g.director.cam.position.toArray(); assert.ok(!(Math.abs(Math.abs(px) - 5.25) < .3 && pz > -2.6 && pz < 2.7 && py < 1.25), `${id}, side ${side}, from ${x.toFixed(1)}: lens at ${px.toFixed(2)} ${py.toFixed(2)} ${pz.toFixed(2)}, frame ${s.t.toFixed(0)}`) }
+  }
+})
+
+// every bone lies in the piece that carries its name: the left boot does not fly off with the left arm
+test('pieces: each place of the body belongs to the right piece', () => {
+  const at = { head: [0, 1.70, 0], foreR: [-.06, 1.45, .74], armR: [-.06, 1.45, .40], handL: [-.06, 1.45, -.78], armL: [-.06, 1.45, -.44], shinR: [-.04, .20, .11], shinL: [-.04, .20, -.11], legR: [-.04, .62, .11], legL: [-.04, .58, -.11], hips: [0, .98, 0], chestR: [0, 1.42, .08], chestL: [0, 1.30, -.12] }
+  const P = piecesOf(stage('cuts', 0, 0).cast[1]), names = P.parts.map((q) => q.name), cell = new Function('p', `const abs = Math.abs; ${P.shader.slice(P.shader.indexOf('int cell(vec3 p) {') + 18).replace(/}\s*$/, '')}`)
+  for (const [name, [x, y, z]] of Object.entries(at)) assert.equal(names[cell({ x, y, z })], name)
+})
+
+// what falls out of the machine at the end is seen, from the air to the floor, beside her and never in front of her face
+test('gears: the boot lands in the picture', () => {
+  for (const side of [0, 1]) {
+    const g = stage('gears', side, -.6), P = piecesOf(g.cast[1 - side]); let seen = 0, still = 0; const boot = side ? 'shinL' : 'shinR'
+    for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (!s || s.t < 404) continue; const p = P.where(boot), [u, v] = g.director.toScreen(...p); if (u > .03 && u < .97 && v > .02 && v < .98) { seen++; if (p[1] < .3) still++ } }
+    assert.ok(seen > 20 && still > 8, `side ${side}: seen in ${seen} pictures, on the floor in ${still}`)
+  }
+})
+
+// behind the loading picture: everything the cues bring in has been drawn once, and afterwards nothing of it is left
+test('warm: each finisher shows its pieces once and puts them away', async () => {
+  const g = stage('cuts', 0, -.6), open = new Set(); g.cinema.stop(0); let n = 0
+  await g.cinema.warm(g.m, async () => { n++; const s = g.cinema.now(); if (s && s.id in ENDS && (s.id === 'cuts' ? apart(s.id, s.B.h) : piecesOf(s.B.h).shown)) open.add(s.id) })
+  assert.deepEqual([...open].sort(), Object.keys(ENDS).sort()); assert.ok(n > 60, `${n} pictures`); assert.equal(g.cinema.now(), null); assert.equal(g.cinema.active, null)
+  for (const h of g.cast) { assert.equal(h.body.group.visible, true, h.who); assert.equal(piecesOf(h).open, false, h.who); assert.equal(piecesOf(h).shown, false, h.who); assert.ok(!h.body.cuts, h.who) }
 })

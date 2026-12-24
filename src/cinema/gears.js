@@ -69,13 +69,14 @@ export function gears(s) {
       [186, () => api?.spin(-.4)], [JAM, (q) => { api?.jam(); q.cue('jam', 0); q.kick(1.2); shower(q, 2.2); q.feel('b', 'pain', 1); q.world.stage.crowd?.('gasp', 1); q.dust([bite[0], 0, BITE[2] + .5], .7) }],
       [JAM + 9, (q) => q.feel('b', 'fear', 1)], [246, (q) => { q.feel('b', 'effort', 1); q.cue('sparks', 0) }], [HER, (q) => { q.cue('silence', 0, { time: 1 }); q.feel('a', 'neutral', 1) }], [SNAP, (q) => q.cue('latch', 0)],
       [WIN, (q) => { api?.spin(-3.4); q.cue('grind', 0); q.kick(1.4); q.feel('b', 'fear', 1); shower(q, 2.6) }], ...BITES.map((b, i) => [b, (q) => { q.cue(i % 2 ? 'snap' : gore ? 'gore' : 'sparks', 0); q.kick(.7); shower(q, 3) }]), [BITES[3] + 4, (q) => q.world.stage.crowd?.('cheer', 1)],
-      [HOME, (q) => { gone = true; P.edge(null); P.split(); P.hide(P.names) }], [BOOT, (q) => { q.cue('stomp', .8); q.kick(.35); q.dust([lane + .62 * f, 0, -1.15], .5) }],
+      [HOME, (q) => { gone = true; P.edge(null); P.split(); P.hide(P.parts.map((q) => q.name)) }], [BOOT, (q) => { q.cue('stomp', .8); q.kick(.35); q.dust([lane + .62 * f, 0, -.75], .5) }],
     ],
     each(q, t) {
       if (t >= CATCH && t < JAM) pull = Math.min(.58 * big, pull + q.dt * (api ? clamp(-api.feed, .2, 1) : .5) * .75)
       const spray = t >= CATCH + 6 && t < JAM ? .5 : t >= JAM && t < HER ? .22 : t >= WIN && t < BITES[3] + 12 ? 1.2 : t >= HOME && t < HOME + 34 ? .6 : 0; q.next = (q.next || 0) - q.dt; if (spray && q.next <= 0) { q.next = t < WIN ? .10 : .05; shower(q, spray) }
       if (t > HIT - 4 && t < HIT + 22) q.xray('b', smooth(HIT - 3, HIT, t) * smooth(HIT + 20, HIT + 9, t), 'chest')
-      if (gone) { if (!fall && t > 372) { fall = true; P.toss(P.names.includes('shin' + O) ? 'shin' + O : P.names[0], [lane + .62 * f, 4.6, -1.15], [0, 0, 0], 5) } if (fall) P.step(q.dt, { floor: 0, gravity: 9.8 }) }
+      // toss() wants a place in the world, like where() gives it, and not one of the scene
+      if (gone) { if (!fall && t > 372) { fall = true; P.toss('shin' + O, q.w([lane + .62 * f, 4.6, -.75]), [0, 0, 0], 5) } if (fall) P.step(q.dt, { floor: 0, gravity: 9.8 }) }
     },
     fix(q, t) {
       const { A, B } = q
@@ -108,7 +109,8 @@ export function gears(s) {
       // hope is a matter of three seconds
       [HER, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [.05, .02, 0]); return go(cam(add(h, [.34 * f, -.26, 1.40]), add(h, [-.04 * f, -.04, 0]), 39, 0, h), cam(add(h, [.26 * f, -.24, 1.12]), add(h, [-.04 * f, -.02, 0]), 38, 0, h), ease(k.u)) }],
       [WIN, ({ r }) => go(cam(W(-1.92, 2.20, -6.35), W(-2.82, 3.50, -8.9), 44, -4), cam(W(-2.10, 2.30, -6.65), W(-2.84, 3.42, -8.9), 41, 2), out(r / 1.4))],
-      [HOME, (k) => { const h = follow(k, 'h', k.s.p('a', 'chest', [0, .06, 0]), 6); return go(cam([lane + .62 * f, .42, .62], add(h, [-.12 * f, .06, 0]), 40, 0, h), cam([lane + .52 * f, .54, 1.12], add(h, [.02 * f, -.12, 0]), 39, 0, h), smooth(HOME, BOOT + 6, k.t)) }],
+      // she comes to us, the camera gives way, and there is room beside her for what still falls out
+      [HOME, (k) => { const h = follow(k, 'h', k.s.p('a', 'chest', [0, .06, 0]), 6), w = smooth(HOME + 6, BOOT - 4, k.t); return go(cam([lane + .62 * f, .42, .62], add(h, [-.12 * f, .06, 0]), 40, 0, h), cam([lane + .56 * f, .40, 1.86], add(h, [.22 * f, -.38, 0]), 41, 0, h), w) }],
     ],
   }
   // what the teeth throw: sparks, and what they get out of the loser

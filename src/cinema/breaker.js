@@ -19,7 +19,7 @@ export function breaker(s) {
   const kit = s.kit, pedal = kit.pedal ||= new Pedal(), P = piecesOf(s.B.h), gore = s.gore, ham = hammerOf(s); let room = null, blow = 1e9, gone = false, back = () => {}
   const hot = (q) => [0, UP + .02, ham.at[2]]
   return {
-    len: 372, stay: true, near: X, enter: .45, leave: .5, melt: 10, wide: true, moveAt: CUT, stand: (q) => ham.at[0],
+    len: 372, stay: true, near: X, room: [-.6, 2.0], enter: .45, leave: .5, melt: 10, wide: true, moveAt: CUT, stand: (q) => ham.at[0],
     a: { loose: 1, keys: [
       [0, {}],
       // both hands under her ribs

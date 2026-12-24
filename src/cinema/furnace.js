@@ -8,7 +8,7 @@ import { piecesOf } from './pieces.js'
 import { walk } from './track.js'
 
 const X = 1.05, DRAG = 50, FIRE = 138, LETGO = 188, OUT = 196, BOOT = 220, GLASS = 250, CAST = 326, COLD = 388, RING = 468, RING2 = 494, FLICK = 526
-const AT = [5.5, 1.75, -9.6], TURN = -24, LOW = -.45, PIN = 'shinR'
+const AT = [5.5, 1.75, -9.6], TURN = -24, LOW = -.45, DECK = .35, PIN = 'shinR'          // DECK: the steel plate in front of the furnace of the hall
 // who beats where on the glass: frame, x, y, turn, which hand
 const BEATS = [[256, -.12, .06, .22, 0], [262, .12, .09, -.18, 1], [270, -.07, .13, .05, 0], [275, .14, -.01, -.30, 1], [285, -.13, -.02, .28, 0], [299, .05, .05, -.08, 1]]
 
@@ -16,7 +16,7 @@ export function furnace(s) {
   const kit = s.kit, chain = kit.chain ||= new Chain(s.world.scene, { links: 88, size: .062, wire: .0092 }), port = kit.port ||= new Porthole(.30), flask = kit.flask ||= new Crane(), P = piecesOf(s.B.h), gore = s.gore, big = s.foe === 'mako' ? 1.12 : 1, props = s.world.stage.props || {}, oven = Number.isFinite(props.furnace?.at?.x) ? props.furnace : null, crane = Number.isFinite(props.crane?.hook?.x) ? props.crane : null
   chain.hide(); chain.mesh.material.color.set(0x9a968e); let room = null, back = () => {}, shut = false, burst = false, beat = 0, leaf = null; const claw = {}
   // places at the furnace: u to the right along the door, y up, v out into the hall
-  const Y = TURN * s.face, c = Math.cos(Y * RAD), n = Math.sin(Y * RAD), at = (u, y, v) => [u * c + v * n, y, AT[2] - u * n + v * c], ga = (u, v, h) => { const p = at(u, 0, v); return [p[0], p[2], h - Y] }, gb = (u, v, h) => { const p = at(u, 0, v); return [p[0], p[2], h + Y] }, right = [c, 0, -n]
+  const Y = TURN * s.face, c = Math.cos(Y * RAD), n = Math.sin(Y * RAD), at = (u, y, v) => [u * c + v * n, y, AT[2] - u * n + v * c], ga = (u, v, h) => { const p = at(u, 0, v); return [p[0], p[2], h - Y] }, gb = (u, v, h) => { const p = at(u, 0, v); return [p[0], p[2], h + Y] }, right = [c, 0, -n], free = (u, y, v) => at(u * s.face, y, v)          // free: the hall is not mirrored with the scene, so where the lens has room does not change with the side
   const track = (k) => [-.20 + .10 * Math.sin(k * 3), -.95 - 2.55 * k], pull = (t) => clamp((t - DRAG) / 88), HOOK = [1.0, 0, -.6], OUTSIDE = [.26, 0, .26], UP = 2.33 * big, DOWN = .27, rise = (t) => lerp(.53, UP, ease((t - CAST) / 62)) - DOWN * ease((t - 440) / 26)
   const hook = (q) => { if (crane) return [(crane.hook.x - q.x) * q.face, crane.hook.y - .13, crane.hook.z]; const k = ease((q.t - 392) / 56); return [lerp(HOOK[0], OUTSIDE[0], k), rise(q.t) - .13, lerp(HOOK[2], OUTSIDE[2], k)] }
   // the ankle: two turns of chain above the boot
@@ -93,7 +93,7 @@ export function furnace(s) {
     ] },
     pace: [[0, 1], [15, .8], [24, .9], [31, .6], [36, 1], [DRAG, .95], [FIRE - 1, 1], [FIRE, .7], [165, .62], [180, 1], [LETGO, .7], [OUT - 1, .55], [OUT, .9], [BOOT - 2, 1], [BOOT + 1, .5], [228, 1], [GLASS, .95], [CAST - 1, .85], [CAST, 1], [COLD, 1], [RING, .9], [RING2 - 6, .9], [RING2 + 3, .7], [516, .75], [FLICK, .8], [FLICK + 3, .32], [550, .40], [568, 1]],
     holds: [[32.4, .06], [BOOT + .4, .12], [RING + .3, .05], [RING2 + .3, .08]],
-    grade: [[0, {}], [DRAG, { con: 1.08, vig: .42 }], [FIRE - 1, { con: 1.08, vig: .42 }], [FIRE, { con: 1.06, vig: .30, sat: 1.05 }], [GLASS, { con: 1.12, vig: .46 }], [CAST, { con: 1.06, vig: .36 }], [600, { con: 1.06, vig: .38 }]],
+    grade: [[0, {}], [DRAG, { con: 1.08, vig: .42 }], [FIRE - 1, { con: 1.08, vig: .42 }], [FIRE, { con: 1.08, vig: .36, sat: 1.12 }], [GLASS, { con: 1.12, vig: .46 }], [CAST, { con: 1.06, vig: .36 }], [600, { con: 1.06, vig: .38 }]],
     start: (q) => { P.off(); q.feel('a', 'effort', .3); q.feel('b', 'pain', .6); oven?.door(.8, 2.4); oven?.heat(.8) },
     stop: (q) => { back(); P.off(); chain.hide(); port.group.removeFromParent(); port.group.visible = false; q.body('b').group.visible = true; q.body('b').burn?.(0); room?.off(); room = null; oven?.door(.35, 2); oven?.heat(0); crane?.park?.(3) },
     cues: [
@@ -127,10 +127,12 @@ export function furnace(s) {
         B.look(add(B.at('head'), [-.12, .30, 1.2]), .9, 50); A.hand('R', A.at('chest', [-.02, .16, .20]), { k: .9 }); q.sparked = (q.sparked || 0) + q.dt; if (q.sparked > .11) { q.sparked = 0; q.sparks(mix3(A.at('handR'), B.at(PIN), .82).map((v, i) => (i === 1 ? .03 : v)), [0, .5, .8], .3, .1) }
       }
       if (t >= FIRE && t < OUT) {
-        const hold = A.at('handR', [0, -.09, -.02]), a = 22 * Math.sin((t - FIRE) * .16) * (1 - smooth(FIRE, 168, t)) * .4 - 38 * smooth(164, 177, t) + 118 * smooth(177, LETGO, t) + 30 * smooth(LETGO, OUT, t), fly = smooth(LETGO - 1, OUT + 2, t), way = add(mix3(hold, at(.16, 1.86, -1.9), fly), [0, .12 * Math.sin(Math.PI * fly), 0])
+        const hold = A.at('handR', [0, -.09, -.02]), a = 22 * Math.sin((t - FIRE) * .16) * (1 - smooth(FIRE, 168, t)) * .4 - 38 * smooth(164, 177, t) + 118 * smooth(177, LETGO, t) + 30 * smooth(LETGO, OUT, t), fly = smooth(LETGO - 1, OUT + 2, t), way = add(mix3(hold, at(-.78, 1.62, -1.9), fly), [0, .12 * Math.sin(Math.PI * fly), 0])          // past the lens, not into it
+       
         if (t < LETGO) q.last = hold; const pin = t < LETGO ? hold : mix3(q.last, way, clamp((t - LETGO) / 3)); B.hang('footR', pin, [0, .05, 0]); B.swing(right, a * RAD, pin); if (t < 180) A.look(B.at('chest'), .5, 30)
       }
-      if (t >= OUT && t < CAST) A.shift([0, LOW, 0])
+      // on the plate. From the hard cut to the glass on only his head, shoulder and hand are in the picture, and they are as high as the glass
+      if (t >= OUT && t < CAST) A.shift([0, oven && t < GLASS ? DECK : LOW, 0])
       if (t >= OUT && t < GLASS) {
         const inn = smooth(BOOT, 230, t); B.swing([0, 1, 0], Math.PI / 2 + Y * RAD, B.at('waist')); B.shift(sub(add(at(.02, .90, lerp(-.62, .02, smooth(OUT, 211, t)) - 1.4 * inn), [0, .16 * inn, 0]), B.at('chest', [.10, 0, 0])))
         const g = smooth(OUT + 2, 208, t) * (1 - smooth(BOOT, BOOT + 3, t)); B.hand('R', at(.26, .73, .14), { k: g, dir: [n, -.5, c], palm: [0, -1, 0] }); B.hand('L', at(-.24, .73, .05), { k: g, dir: [n, -.2, c], palm: [0, -1, 0] })
@@ -149,10 +151,11 @@ export function furnace(s) {
       [24, ({ u, r }) => go(cam([1.95, .26, 1.55], [.62, .52, 0], 46, 5), cam([2.05, .20, 1.35], [.58, .40, 0], 47, 1), out(r / .9 + u * .1))],
       // the floor, ten fingers, and his back
       [DRAG, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [0, .08, 0]), 9); return go(cam(add(h, [.34, .06, 1.02]), add(h, [-.10, .26, -.6]), 52, 4, h), cam(add(h, [-.16, .12, 1.22]), add(h, [-.04, .36, -.8]), 50, -2, h), ease(k.u)) }],
-      // out of the fire
-      [FIRE, ({ u }) => go(cam(at(.42, 1.30, -1.85), at(.02, 1.42, .8), 60, 4), cam(at(.10, 1.24, -1.55), at(.08, 1.40, .8), 57, -2), ease(u))],
-      [OUT, ({ u, r }) => go(cam(at(-1.35, .98, 1.78), at(.22, 1.10, .1), 47, -5), cam(at(-1.12, .92, 1.50), at(.20, 1.02, .1), 45, -2), ease(u * .8 + r * .1))],
-      [228, ({ r }) => go(cam(at(-1.7, .10, 3.1), at(.28, 1.10, .2), 46, 3), cam(at(-1.6, .08, 2.95), at(.24, 1.14, .2), 46, 0), out(r / .8))],
+      // out of the fire. The lens ducks when the body comes flying
+      [FIRE, ({ u, t }) => { const d = smooth(176, LETGO, t); return go(cam(at(.42, 1.42 - .16 * d, -1.70), at(.02, 1.72 - .08 * d, .8), 60, 4), cam(at(.16 + .10 * d, 1.36 - .16 * d, -1.42 - .25 * d), at(.08, 1.70 - .08 * d, .8), 57, -2), ease(u)) }],
+      [OUT, ({ u, r }) => go(cam(at(-1.30, 1.10, 1.44), at(.34, 1.30, .22), 58, -5), cam(at(-1.12, 1.02, 1.30), at(.32, 1.26, .20), 57, -2), ease(u * .8 + r * .1))],
+      // from the free floor in front of the plate: his back, and the door that comes down before him
+      [228, ({ r }) => go(cam(free(.74, .52, 3.05), at(.26, 1.40, .2), 50, 3), cam(free(.66, .46, 2.85), at(.22, 1.44, .2), 49, 0), out(r / .8))],
       [GLASS, ({ u }) => go(cam(at(.42, 1.50, 1.95), at(-.16, 1.45, .35), 33, 1), cam(at(.24, 1.48, 1.40), at(-.10, 1.46, .35), 32, -1), ease(u))],
       // up out of the sand
       [CAST, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [.05, .05, 0]), 7); return go(cam([.02, .62, .62], [HOOK[0], Math.max(.62, h[1]), HOOK[2]], 44, 4, h), cam([.14, .92, .70], [HOOK[0], h[1] - .10, HOOK[2]], 38, -2, h), ease(k.u)) }],

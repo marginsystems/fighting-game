@@ -84,7 +84,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     const shots = s.d.shots; let i = 0; while (i < shots.length - 1 && shots[i + 1][0] <= s.t) i++
     const hard = i !== s.shot; if (hard) { if (s.shot >= 0 || !(s.d.enter ?? .16)) cutBlur(); s.shot = i; s.r = 0; s.mem = {} } else s.r += real
     const a = shots[i][0], b = shots[i + 1]?.[0] ?? s.len, c = shots[i][1]({ t: s.t, u: clamp((s.t - a) / Math.max(1, b - a), 0, 1), r: s.r, s, mem: s.mem, real }), e = s.w(c.eye)
-    if (!s.d.wide) e[0] = clamp(e[0], -EDGE - .5, EDGE + .5); e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; lens(real, view); film(s, view, c.lamp ?? s.d.lamp ?? 1); return view
+    if (!s.d.wide) e[0] = clamp(e[0], -EDGE - .3, EDGE + .3); e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; lens(real, view); film(s, view, c.lamp ?? s.d.lamp ?? 1); return view
   }
 
   // the light of a film: a lamp beside and above the camera, always as strong on what the shot looks at
@@ -109,23 +109,23 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     d.each?.(s, s.t, real)
   }
   // skipped: the scene runs to its last picture within one step, both bodies with it, so that everything that should have happened has happened. Nothing of it is heard, no sparks fly
-  function leap(s, m) {
-    const loud = {}, step = 2; for (const n of ['cue', 'sweat', 'blood', 'sparks', 'hit', 'dust', 'slam', 'kick', 'inkFor']) { loud[n] = s[n]; s[n] = () => {} }
-    s.leap = false; s.hold = 0; s.held = 1e9; s.world = Object.create(world, { fx: { value: { rain: (...a) => world.fx.rain?.(...a) } } })
-    while (s.t < s.len) { s.t = Math.min(s.len, s.t + step); move(s, step / 60, step / 60); const o = overs(s); cast.forEach((h, i) => { if (o[i]) h.anim.play({ df: step, dt: step / 60, ...o[i], x: s.x * (m?.f[i].face || h.face || 1) }) }); o.fix(cast, [{}, {}]) }
-    Object.assign(s, loud, { world })
+  function leap(s, m) { const loud = hush(s); s.leap = false; while (s.t < s.len) jump(s, m, Math.min(s.len, s.t + 2)); Object.assign(s, loud, { world }) }
+  function hush(s) {
+    const loud = {}; for (const n of ['cue', 'sweat', 'blood', 'sparks', 'hit', 'dust', 'slam', 'kick', 'inkFor']) { loud[n] = s[n]; s[n] = () => {} }
+    s.hold = 0; s.held = 1e9; s.world = Object.create(world, { fx: { value: { rain: (...a) => world.fx.rain?.(...a) } } }); return loud
   }
+  function jump(s, m, t) { const df = t - s.t; s.t = t; move(s, df / 60, df / 60); const o = overs(s); cast.forEach((h, i) => { if (o[i]) h.anim.play({ df, dt: df / 60, ...o[i], x: s.x * (m?.f[i].face || h.face || 1) }) }); o.fix(cast, [{}, {}]) }
 
   const cinema = {
     active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => id in list, now: () => run,
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
-    // every scene once, a few of its pictures, drawn small and unseen. draw(share) draws one of them
+    // every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them
     async warm(m, draw) {
       match = m; const all = Object.keys(list).filter((id) => !/^(enter|win)_/.test(id)), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
       for (const id of all) {
-        const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true }); if (!s) continue; s.cued = s.held = 1e9
-        for (const k of AT) { s.t = k * s.len; s.dt = 1 / 60; if (s.d.grade) grade(read(s.d.grade, s.t, blend), 1); s.d.each?.(s, s.t, 1 / 60); this.over = overs(s); await draw((n += 1) / all.length / AT.length) } finish(s, 0)
+        const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true }); if (!s) continue; hush(s); const stops = (s.d.cues || []).map((c) => c[0])
+        for (const k of AT) { const t = k * s.len; while (stops.length && stops[0] <= t) jump(s, m, Math.max(s.t, stops.shift())); jump(s, m, t); if (s.d.grade) grade(read(s.d.grade, s.t, blend), 1); this.over = overs(s); await draw((n += 1) / all.length / AT.length) } finish(s, 0)
       }
       ink(true); await draw(1); ink(false); cancel(); world.reset?.(m); this.over = []; tail = 0; lie = null
     },
