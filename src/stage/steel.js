@@ -64,7 +64,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
-uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
+uniform vec3 uFireAt, uFireCol; uniform vec4 uFireOut; uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #if defined(MAPPED)
 uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
@@ -111,6 +111,7 @@ void main() {
   float mark = vC.r + .34 * (cloud - .5), fat = vC.a * smoothstep(.30, .62, mark), bare = vC.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
   alb = mix(alb, uWear.rgb * (.25 + .25 * d2.b) + alb * .8, bare * .9); rough = mix(rough, .22 + .22 * d.g + .10 * m.g, bare * .9); metal = mix(metal, 1., bare); alb = mix(alb, vec3(.014, .013, .012), min(1.1 * fat, 1.)); rough = mix(rough, .28 + .40 * d2.r, fat); metal *= 1. - fat;
 #endif
+  float scale = smoothstep(.06, .40, vC.b); alb *= 1. - .55 * scale; rough = mix(rough, .85, scale * .7);          // what glows has a dark skin
   float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
 #if defined(MAPPED) || defined(DOTS)
@@ -123,7 +124,10 @@ void main() {
   vec3 lp = normalize(uPourAt - vP); float rh = clamp((max(dot(n, lp), 0.) + .22) / (max(dot(n0, lp), 0.) + .22), .25, 2.6), rc = clamp((max(dot(n, uSkyDir), 0.) + .35) / (max(dot(n0, uSkyDir), 0.) + .35), .35, 1.9);
   c = nightCool(c); h = nightHot(h); vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
   vec3 e = vec3(0.), s = vec3(0.); lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, s); float seen = clamp(dot(h, vec3(1.)) * 3.14159 / max(dot(e, vec3(1.)), 1e-3), 0., 1.); spe += s * seen; e = s = vec3(0.); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, s); spe += s * seen * .7;
-  dif = flashes(vP, n, v, a, spe); vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
+  dif = flashes(vP, n, v, a, spe);
+  // the roaring fire in the furnace: on all bricks inside, and on what it reaches through its mouth
+  if (uFireCol.r > .01) { vec3 w = vP - uFireAt; float out_ = dot(w.xz, uFireOut.xy), side = dot(w.xz, vec2(uFireOut.y, -uFireOut.x)); vec2 hole = vec2(side, w.y) * min(uFireOut.z / max(out_, .01), 1.); float free = out_ < uFireOut.z ? 1. : smoothstep(1.35, 1.0, abs(hole.x)) * smoothstep(1.55, 1.2, hole.y) * smoothstep(-.80, -.62, hole.y); vec3 e2 = vec3(0.), s2 = vec3(0.); lamp(uFireAt, uFireCol * uHot, .5, vP, n, v, max(a, .1), e2, s2); dif += e2 * free * m.r; spe += min(s2, vec3(3.)) * free; }
+  vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
   col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror * shut + alb * metal * arrive * .35;
 #else
   float shade = vA * m.r; vec3 eh = vec3(0.), ec = vec3(0.), sh = vec3(0.), sc = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe), up = step(0., n); float nl = max(dot(n, l), 0.), hs = dot(n * n, mix(uSeen[1], uSeen[0], up)), cs = dot(n * n, mix(uSeen[3], uSeen[2], up));
@@ -132,9 +136,9 @@ void main() {
   vec3 arrive = here(n, eh * hs / 3.14159, ec * cs / 3.14159) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
   col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA * shut + alb * metal * arrive * .35;
 #endif
-  // what glows by itself: the joints between hot bricks stay darker, and drown where it is hottest. The walls of the furnace flare up when it roars
-  vec3 fire = vP - uDoorAt; float ember = vC.b * mix(.60 + .40 * m.r, 1., smoothstep(.62, 1., vC.b)), white = max(ember - .55, 0.);
-  col += (vec3(1., .20, .035) * ember * ember * 2.4 * (.55 + .5 * d2.r) + vec3(1., .62, .19) * white * white * 8.) * uHot * (1. + step(dot(fire, fire), 13.) * max(uDoor - .9, 0.));
+  // what glows by itself: in the colours of real heat (the same as hotColour in molten.js). The joints between hot bricks stay darker, and drown where it is hottest. What is only dull red has black flakes of scale
+  vec3 fire = vP - uFireAt; float ember = max(vC.b * mix(.62 + .38 * m.r, 1., smoothstep(.70, 1., vC.b)) - smoothstep(.02, .12, vC.b) * (1. - smoothstep(.40, .85, vC.b)) * (.30 * smoothstep(.30, .62, d2.r * .6 + d.g * .4) - .04), 0.) * (.90 + .06 * step(dot(fire, fire), 9.) * min(uFireCol.r * .05, 1.5));
+  col += vec3(4.6 * pow(ember, 2.4), 2.2 * pow(ember, 3.6) + 1.35 * pow(ember, 9.), .3 * pow(ember, 5.) + 1.75 * pow(ember, 10.)) * uHot;
   gl_FragColor = vec4(air(col, vP), 1.);
 #ifdef CUT
   gl_FragColor.a = cover;

@@ -1,0 +1,48 @@
+{
+ "about": "Written by tools/stage/fire.py. Places in the flip-book public/stage/tex/fire.webp in pixels: at, pic and cols of the pictures, then of the pictures of the movement. view: size in metres. low: metres of picture under the vent. move: the largest movement, as a share of the picture",
+ "fps": 24,
+ "frames": 54,
+ "size": [
+  2048,
+  2020
+ ],
+ "low": 0.035,
+ "wide": {
+  "at": 0,
+  "pic": [
+   208,
+   208
+  ],
+  "cols": 9,
+  "view": [
+   1.5,
+   1.5
+  ],
+  "moveAt": 1248,
+  "movePic": [
+   52,
+   52
+  ],
+  "moveCols": 19,
+  "move": 0.1792
+ },
+ "tongue": {
+  "at": 1404,
+  "pic": [
+   96,
+   176
+  ],
+  "cols": 21,
+  "view": [
+   0.44,
+   0.806
+  ],
+  "moveAt": 1932,
+  "movePic": [
+   24,
+   44
+  ],
+  "moveCols": 42,
+  "move": 0.1951
+ }
+}

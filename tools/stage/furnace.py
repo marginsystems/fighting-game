@@ -18,9 +18,9 @@ def lay(m): m = m.copy(); m.uv = m.uv[:, ::-1].copy(); return m                 
 
 
 def dirt(m, k=1.):
-    """Soot over the door, red heat around the opening."""
+    """Soot over the door, dull red heat close around the opening."""
     p = m.p; dx = np.maximum(np.abs(p[:, 0]) - W, 0); dy = np.maximum(np.maximum(p[:, 1] - HT, -HT - p[:, 1]), 0); d = np.hypot(dx, dy); n = noise(p, 1.7, 3)
-    soot = np.exp(-(p[:, 0] / 1.5) ** 2) * np.clip(1.25 - np.abs(p[:, 1] - 1.7) / 1.5, 0, 1); m.c[:, 0] = np.clip(m.c[:, 0] + .16 + .55 * soot + .24 * n, 0, 1); m.c[:, 2] = np.maximum(m.c[:, 2], k * np.clip(.40 * np.exp(-(d / .28) ** 2) * (1 + .4 * n), 0, .55)); return m
+    soot = np.exp(-(p[:, 0] / 1.5) ** 2) * np.clip(1.25 - np.abs(p[:, 1] - 1.7) / 1.5, 0, 1); m.c[:, 0] = np.clip(m.c[:, 0] + .16 + .55 * soot + .24 * n, 0, 1); m.c[:, 2] = np.maximum(m.c[:, 2], k * np.clip(.34 * np.exp(-(d / .15) ** 2) * (1 + .5 * n), 0, .44)); return m
 
 
 def front(S):
@@ -46,7 +46,7 @@ def bricks(S):
     """Single bricks around the opening, the reveal behind them, the sill with its crust."""
     g = K.rng; out = []; a = BRICK; far = lambda m: np.hypot(np.maximum(np.abs(m.p[:, 0]) - W, 0), np.maximum(m.p[:, 1] - arch(np.clip(m.p[:, 0], -W, W)), 0)); face = D['opening']['brickOut']
     def add(c, w, h, deep, t):                                                 # deep: how far this brick stands out
-        m = box(w - .010, h - .010, .16, .012, (c[0], c[1], deep - .08 - g.uniform(0, .014)), t, skip='z', lit=False); d = far(m); m.c[:, 2] = np.clip(.66 - d / .42 + .09 * g.normal(), .04, .74); m.c[:, 0] = np.clip(.15 + d / .5 + .15 * g.normal(), 0, .8); out.append(m)
+        m = box(w - .010, h - .010, .16, .012, (c[0], c[1], deep - .08 - g.uniform(0, .014)), t, skip='z', lit=False); d = far(m); m.c[:, 2] = np.clip(.40 - d / .20 + .07 * g.normal(), 0, .46); m.c[:, 0] = np.clip(.15 + d / .5 + .15 * g.normal(), 0, .8); out.append(m)
     n = 16; h = (2 * HT - RISE) / n
     for s in (-1, 1):
         for i in range(n): y = -HT + (i + .5) * h; w1 = a * (.62 if i % 2 else .38); add((s * (W + w1 / 2), y), w1, h, face, None); add((s * (W + w1 + (a - w1) / 2), y), a - w1, h, face - .012, None)
@@ -59,7 +59,7 @@ def bricks(S):
     P(S, 'brick', low(-q, -W - .10, -HT - .04, HT + .47), low(W + .10, q, -HT - .04, HT + .47), low(-W - .10, W + .10, HT + .10, HT + .47))      # dark bricks behind the joints, so that no light leaks
     # reveal: the inside of the wall, half a metre of glowing brick
     zz = np.linspace(.055, -.48, 5); side = [(-W, y) for y in np.linspace(-HT - .05, HT - RISE, 9)] + [(x, arch(x)) for x in np.linspace(-W, W, 15)[1:-1]] + [(W, y) for y in np.linspace(HT - RISE, -HT - .05, 9)]
-    q = sheet([[(x, y, z) for x, y in side] for z in zz], lit=True); q = q if (q.n[:, 0] * np.sign(q.p[:, 0]))[:4].mean() < 0 else q.flip(); q = warp(q, .018, 2.8, 3); q.c[:, 2] = np.clip(.40 - .30 * q.p[:, 2] + .14 * np.exp(-(q.p[:, 1] + HT) / .35) + .13 * noise(q.p, 3, 2), .26, .74); P(S, 'brick', lay(q), density=1.5)
+    q = sheet([[(x, y, z) for x, y in side] for z in zz], lit=True); q = q if (q.n[:, 0] * np.sign(q.p[:, 0]))[:4].mean() < 0 else q.flip(); q = warp(q, .018, 2.8, 3); q.c[:, 2] = np.clip(.14 - .62 * q.p[:, 2] + .24 * np.exp(-(q.p[:, 1] + HT) / .30) + .13 * noise(q.p, 3, 2), .04, .66); P(S, 'brick', lay(q), density=1.5); S.rear = q.p.reshape(5, -1, 3)[-1]      # its last points: the wall inside starts there
     # sill: thick cast plate with a crust of slag, drops over its edge
     P(S, 'steel', dirt(warp(box(2 * W + .30, .15, .52, .025, (0, -HT - .100, .17)), .006, 2, 2, lambda p: np.tile([0, 1., 0], (len(p), 1)))), density=1.5); P(S, 'steel', dirt(join([box(.06, .24, .26, .01, (x, -HT - .285, .14), lit=False) for x in (-1.2, -.6, 0, .6, 1.2)])))
     gx, gz = np.linspace(-W + .01, W - .01, 30), np.linspace(-.62, .435, 12); X, Z = np.meshgrid(gx, gz); q = np.stack([X.ravel(), np.zeros(X.size), Z.ravel()], 1); e = noise(q + 4, 3.1, 4).reshape(X.shape); f = np.clip((Z + .62) / .2, 0, 1) * np.clip((.45 - Z) / .16, 0, 1); door = 1 - np.exp(-((Z - .24) / .17) ** 4)                    # flat where the door comes down
@@ -78,16 +78,18 @@ crown = lambda z: 1.30 - .95 * np.clip((-.46 - z) / 1.98, 0, 1) ** 1.25
 def chamber(S):
     """Vault, walls and back wall of brick in full heat, burner ports, the bath of steel with floating slag."""
     g = K.rng
-    def hot(m, b=0.):                                                           # the heart of the fire: low, in the middle, at the back. The fight looks over the heads of the crowd at the upper half of the back wall, so that half is hot too. Toward the opening dark orange
-        p = m.p; d = np.sqrt(((p[:, 0] + .12) / 1.35) ** 2 + ((p[:, 1] + .30) / 1.15) ** 2 + ((p[:, 2] - ZB) / 1.10) ** 2); m.c[:, 2] = np.clip(.62 + b + .42 * np.exp(-(d / .92) ** 2) + .07 * noise(p, 2.0, 3) + .05 * noise(p, 6., 2), .40, 1.0); return m
+    def hot(m, b=0.):                                                           # the heart of the fire: low, in the middle, at the back. The fight looks over the heads of the crowd at the upper half of the back wall, so that half is hot too. Toward the opening the bricks are only dark red, there the light of the fire shows their relief
+        p = m.p; d = np.sqrt(((p[:, 0] + .12) / 1.35) ** 2 + ((p[:, 1] + .30) / 1.15) ** 2 + ((p[:, 2] - ZB) / 1.10) ** 2); m.c[:, 2] = np.clip(.30 + b + .54 * np.exp(-(d / 1.10) ** 2) + .10 * noise(p, 2.0, 3) + .07 * noise(p, 6., 2), .14, 1.0); return m
     deep = lambda x, t: -.46 + t * (back(x) + .46)                              # t: 0 at the front wall, 1 at the back wall
     X, Z = np.meshgrid(np.linspace(-1, 1, 19), np.linspace(0, 1, 12)); Z = deep(X * CH, Z); m = sheet(np.stack([X * CH, crown(Z) - SPRING * X ** 2, Z], -1), lit=True); m = m if m.n[:, 1].mean() < 0 else m.flip(); P(S, 'brick', hot(warp(m, .03, 2.4, 3)), density=1.3)
     for s in (-1, 1): V, Z = np.meshgrid(np.linspace(0, 1, 9), np.linspace(0, 1, 13)); Z = deep(s * CH, Z); top = crown(Z) - SPRING + .05; m = sheet(np.stack([s * (CH - .34 * (1 - V) ** 3), -1.12 + V * (top + 1.12), Z], -1), lit=True); m = m if (m.n[:, 0] * s).mean() < 0 else m.flip(); P(S, 'brick', hot(lay(warp(m, .03, 2.6, 3))), density=1.2)
     Q, V = np.meshgrid(np.linspace(-1, 1, 21), np.linspace(0, 1, 8)); zb = back(Q * (CH + .06)); top = crown(zb) - SPRING * Q ** 2 + .09; m = sheet(np.stack([Q * (CH + .06), -1.12 + V * (top + 1.12), zb], -1), lit=True); m = m if m.n[:, 2].mean() > 0 else m.flip(); P(S, 'brick', hot(warp(m, .025, 2.6, 3)), density=1.2)
-    for s in (-1, 1): P(S, 'brick', hot(sheet([[(s * W, -1.12, -.47), (s * W, HT - RISE, -.47)], [(s * CH, -1.12, -.47), (s * CH, crown(-.46) - SPRING, -.47)]][::s])))      # back of the front wall
+    # the front wall from inside: from the last points of the reveal out to the side walls and the vault, so that no slot stays open
+    a = S.rear; o = a * [(CH + .04) / W, 1, 1]; o[:, 1] = np.where(np.abs(a[:, 0]) > W - .03, np.interp(a[:, 1], (-HT - .05, HT - RISE), (-1.16, crown(-.46) - SPRING + .04)), crown(-.46) - SPRING * (o[:, 0] / CH) ** 2 + .04); o[:, 2] = -.475
+    m = sheet([a * (1 - t) + o * t for t in (0, .45, 1)]); m = m if m.n[:, 2].mean() < 0 else m.flip(); m.uv = m.p[:, :2] * [-1, 1]; P(S, 'brick', hot(m, .13))
     for x, y, r in ((-.98, -.06, .115), (-.02, .16, .115), (.96, -.04, .115)):                         # burner ports high in the back wall: a ring of fire clay, in it a funnel that glows brighter toward its ground
         o = (x, y, back(x) + .02); t = rot(y=-F['yaw'] if x < .1 else 0) @ rot(x=90); ring = lathe([(r * 1.66, -.02), (r * 1.62, .085), (r * 1.50, .115), (r * 1.12, .12), (r, .105)], 26, o, t, smooth=50)
-        cup = lathe([(r, .105), (r * .80, .055), (r * .52, .030), (0, .022)], 26, o, t, smooth=60); cup.c[:, 2] = np.clip(1.04 - .42 * np.linalg.norm(cup.p - np.array(o), axis=1) / r, .5, 1); P(S, 'brick', ring.glow(.64)); P(S, 'brick', cup)
+        cup = lathe([(r, .105), (r * .80, .055), (r * .52, .030), (0, .022)], 26, o, t, smooth=60); cup.c[:, 2] = np.clip(1.04 - .42 * np.linalg.norm(cup.p - np.array(o), axis=1) / r, .5, 1); P(S, 'brick', ring.glow(.44)); P(S, 'brick', cup)
     X, Z = np.meshgrid(np.linspace(-CH + .02, CH - .02, 27), np.linspace(0, 1, 19)); Z = deep(X, Z); q = np.stack([X.ravel(), np.zeros(X.size), Z.ravel()], 1); e = noise(q + 2, 1.5, 4).reshape(X.shape); v = noise(q + 8, 4.0, 2).reshape(X.shape); isl = np.clip((e - .12) / .22, 0, 1); m = sheet(np.stack([X, -HT - .060 + .035 * isl + .012 * v * isl, Z], -1)); m = m if m.n[:, 1].mean() > 0 else m.flip(); heart = np.exp(-(X / 1.05) ** 2 - ((Z + 1.75) / .85) ** 2); m.c[:, 2] = np.clip(.66 + .34 * heart - .42 * isl * (1 - .35 * heart) + .07 * v, .22, 1.0).ravel(); P(S, 'molten', m)
     P(S, 'brick', join([drip((x, crown(z) - SPRING * (x / CH) ** 2 + .02, z), g.uniform(.06, .24), g.uniform(.014, .028), .5, 5) for x, z in ((g.uniform(-1.3, 1.3), g.uniform(-1.35, -.55)) for _ in range(9))]))
     # banks of slag at both sides, their outer half pressed steeply against the wall, and scrap that is not molten yet: dark shapes in front of the white heart
@@ -113,11 +115,11 @@ def wheel(x):
 
 def door(S):
     n = S.node('furnace_door', AT, YAW); A = lambda mat, *p: S.add(mat, *p, node=n); g = K.rng; q = D['door']; w, y0, y1, zs = q['half'], q['low'], q['high'], q['back']; cy, h = (y0 + y1) / 2, y1 - y0
-    def low(m, k=.44):                                                          # dull red along the lower rim, soot in patches
+    def low(m, k=.36):                                                          # dull red along the lower rim, soot in patches
         d = m.p[:, 1] - y0; m.c[:, 2] = np.maximum(m.c[:, 2], np.clip(k * np.exp(-d / .15) * (1 + .5 * noise(m.p, 4, 2)) + .10 * np.exp(-(w - np.abs(m.p[:, 0])) / .05) * np.exp(-d / .9), 0, .55)); m.c[:, 0] = np.clip(m.c[:, 0] + .22 + .34 * noise(m.p, 2.2, 3) + .25 * np.exp(-d / .5), 0, 1); return m
     def bar(sx, sy, sz, b, at):                                                 # a long bar in pieces, so that the heat ends where it should
         k = max(1, int(round(max(sx, sy) / .42))); wide = sx > sy; return join([box(sx / (k if wide else 1) - .004 * (k > 1), sy / (1 if wide else k) - .004 * (k > 1), sz, b, (at[0] + ((i + .5) / k - .5) * sx * wide, at[1] + ((i + .5) / k - .5) * sy * (not wide), at[2]), skip='z', lit=False) for i in range(k)]).tint()
-    b = join([box(2 * w / 6 - .035 * (i in (0, 5)) - .012, h / 6 - .012, q['lining'] - .006, .012, ((i - 2.5) * 2 * w / 6, y0 + (j + .5) * h / 6, zs - q['lining'] / 2 + g.uniform(-.003, .003)), skip='Z', lit=False) for i in range(6) for j in range(6)]); b.c[:, 2] = np.clip(.46 + .30 * np.exp(-(b.p[:, 1] - y0) / .25) + .12 * noise(b.p, 3, 2), .3, .85); A('brick', b)
+    b = join([box(2 * w / 6 - .035 * (i in (0, 5)) - .012, h / 6 - .012, q['lining'] - .006, .012, ((i - 2.5) * 2 * w / 6, y0 + (j + .5) * h / 6, zs - q['lining'] / 2 + g.uniform(-.003, .003)), skip='Z', lit=False) for i in range(6) for j in range(6)]); b.c[:, 2] = np.clip(.14 + .42 * np.exp(-(b.p[:, 1] - y0) / .28) + .12 * noise(b.p, 3, 2), .04, .62); A('brick', b)
     A('steel', low(slab(-w, w, y0, y1, zs + .035, .035, 12, 12, amp=.006)))
     # cast frame and ribs, each with its own depth
     fr = [bar(.15, h, .13, .016, (s * (w - .075), cy, zs + .10)) for s in (-1, 1)] + [bar(2 * w - .31, .15, .125, .016, (0, y, zs + .098)) for y in (y0 + .075, y1 - .075)]
@@ -188,8 +190,9 @@ def pipes(S):
     P(S, 'steel', *[beam((x0, y - .125, q), (x1, y - .125, q), .10, .20, .012).grime(.35) for q in (z0 + .06, z1 - .07)], *[beam((x, GND, q), (x, y - .23, q), .10, .10, .010, up=(0, 0, 1), lit=False).grime(.4) for x in (x0 + .1, .6, x1 - .1) for q in (z0 + .06, z1 - .07)])
     n = 4; dy = (y - GND) / n; P(S, 'tread', *[box(.27, .02, .92, .003, (x1 + .14 + (i - 1) * .25, y - i * dy, (z0 + z1) / 2), lit=False).grime(.3) for i in range(1, n)])
     P(S, 'steel', *[box(math.hypot(n * .25, n * dy), .17, .02, .004, (x1 + n * .125, y - n * dy / 2 - .02, (z0 + z1) / 2 + s * .475), rot(z=-math.degrees(math.atan2(dy, .25))), lit=False).grime(.4) for s in (-1, 1)])
+    with K.own(31): q = K.rng; P(S, 'concrete', *[lump((q.normal(-.1, .55), y + .014, .50 + abs(q.normal(0, .16))), np.array([1.2, .6, 1]) * q.uniform(.006, .017), i + 40, 5, 3, .5).grime(.5) for i in range(24)])      # crumbs of slag that fell over the sill
     P(S, 'yellow', K.rail((.95, y + .013, z1 - .03), (x1, y + .013, z1 - .03), .98, .8).grime(.35)); g = K.rng
-    P(S, 'concrete', *[lump((g.uniform(-1.0, 1.4), y + .02, .72 + .6 * g.uniform(.55, 1.2)), np.array([1.3, .7, 1]) * g.uniform(.02, .06), i + 3, 7, 4).grime(.35) for i in range(10)], heap((-2.15, GND, .75), 1.1, .22, .6, 3, 14, 5).grime(.45)); P(S, 'black', cables([(2.7, SHAFT - .9, .2), (2.97, 1.6, .26), (2.97, -.6, .26), (3.1, GND + .05, .4), (3.8, GND + .03, .9)], 4, .014, .03))
+    P(S, 'concrete', *[lump((g.uniform(-1.0, 1.4), y + .016, .72 + .6 * g.uniform(.55, 1.2)), np.array([1.2, .62, 1]) * (g.uniform(.02, .06) * .45 + .004), i + 3, 7, 4, .55).grime(.5) for i in range(10)], heap((-2.15, GND, .75), 1.1, .22, .6, 3, 14, 5).grime(.45)); P(S, 'black', cables([(2.7, SHAFT - .9, .2), (2.97, 1.6, .26), (2.97, -.6, .26), (3.1, GND + .05, .4), (3.8, GND + .03, .9)], 4, .014, .03))
 
 
 def build(S):

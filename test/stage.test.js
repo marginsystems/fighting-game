@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { createLight, split } from '../src/stage/light.js'
+import { flames, WIDE } from '../src/stage/flames.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
@@ -55,6 +56,22 @@ test('stage: the finer workers at the rails are the same five bodies', () => {
   const read = (n) => { const b = readFileSync(at(n)), k = b.readUInt32LE(0); return [JSON.parse(b.subarray(4, 4 + k)), b.subarray(4 + k)] }, [all, data] = read('crowd.bin'), [near, fine] = read('crowd_near.bin'), box = (b, t) => [0, 1, 2].flatMap((k) => { let low = 9, high = -9; for (let i = 0; i < t.points; i++) { const v = b.readFloatLE(t.place + i * 12 + k * 4); low = Math.min(low, v); high = Math.max(high, v) } return [low, high] })
   assert.deepEqual(near.types.map((t) => t.name), all.types.map((t) => t.name))
   near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5100, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
+})
+
+test('stage: the flames are few, burn in the furnace and on the moulds, and leave the middle free for the finisher', () => {
+  const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), all = flames(L), F = L.furnace, a = F.yaw * Math.PI / 180; assert.ok(all.length <= 60, `${all.length} flames`)
+  // seen from the furnace: x to the right, z out of its mouth
+  for (const q of all) { const [x, , z] = q.at.map((v, i) => v - F.at[i]), fx = x * Math.cos(a) - z * Math.sin(a), fz = x * Math.sin(a) + z * Math.cos(a), home = Math.abs(fx) < 1.4 && fz < .5 && fz > -2.6, mould = L.moulds.x.some((m) => Math.hypot(q.at[0] - m, q.at[2] - L.moulds.z) < L.moulds.size[0] * .75); assert.ok(home || mould, `a flame at ${q.at}`); assert.ok(q.at[2] < -8.5, 'far behind the fighters') }
+  assert.ok(all.filter((q) => q.calm > 0).length >= 8, 'there is always a fire'); assert.ok(all.every((q) => q.calm === 0 || !(q.open || q.shut || q.door)), 'what depends on the door burns only when it roars')
+  const index = readFileSync(new URL('../src/stage/index.js', import.meta.url), 'utf8'); for (const call of ['update(', 'reset(', 'dispose(']) assert.ok(index.includes(`fire?.${call}`), `the stage passes ${call}) on to the fire`)
+  // Mako's finisher FURNACE looks from inside out through the middle of the mouth
+  for (const q of all.filter((q) => q.kind === WIDE && q.z > -1.2 && q.z < .3 && Math.abs(q.x) < .8)) assert.ok(q.roar * q.tall < .45, `the flame at ${q.x} stands in front of the fighters`)
+})
+
+test('stage: the book of flames has all its pictures', () => {
+  const B = JSON.parse(readFileSync(new URL('../src/stage/fire.json', import.meta.url))), b = readFileSync(at('tex/fire.webp')), rows = (cols) => Math.ceil(B.frames / cols), boxes = []; assert.deepEqual([26, 28].map((k) => b.readUInt16LE(k) & 0x3fff), B.size); assert.ok(b.length < 1e6)
+  for (const o of [B.wide, B.tongue]) { boxes.push([o.at, o.cols * o.pic[0], rows(o.cols) * o.pic[1]], [o.moveAt, o.moveCols * o.movePic[0] * 2, rows(o.moveCols) * o.movePic[1]]); assert.ok(Math.abs(o.view[0] / o.view[1] - o.pic[0] / o.pic[1]) < .01, 'pictures are not squeezed'); assert.ok(o.move > 0 && o.move < .5) }
+  let y = 0; for (const [top, wide, high] of boxes) { assert.equal(top, y); assert.ok(wide <= B.size[0]); y += high } assert.equal(y, B.size[1])
 })
 
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {

@@ -9,7 +9,7 @@ import { createFloor } from './floor.js'
 import { createSky } from './sky.js'
 import { createLight } from './light.js'
 
-const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molten.js', './air.js', './crowd.js', './gears.js', './flood.js', './hammer.js', './furnace.js', './crane.js']), use = (n) => (part[`./${n}.js`] ? part[`./${n}.js`]().catch((e) => (console.warn('stage: without', n, e.message), {})) : Promise.resolve({}))
+const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molten.js', './air.js', './crowd.js', './gears.js', './flood.js', './hammer.js', './furnace.js', './crane.js', './fire.js']), use = (n) => (part[`./${n}.js`] ? part[`./${n}.js`]().catch((e) => (console.warn('stage: without', n, e.message), {})) : Promise.resolve({}))
 const get = (n, how) => again(() => fetch(`${BASE}stage/${n}`)).then((r) => (r.ok ? r[how]() : null)).catch(() => null), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp
 
 const blurred = (renderer, make) => { const gen = new THREE.PMREMGenerator(renderer), env = make(gen); gen.dispose(); return env }
@@ -22,7 +22,7 @@ function reflections(renderer, pic, bake, into) {
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
   const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
-  const [gltf, dots, grid, raw, picture, night, works, molten, air_, flood_, crowd_, gears_, hammer_, furnace_, crane_] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1 }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air'), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane')])
+  const [gltf, dots, grid, raw, picture, night, works, molten, air_, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1 }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air'), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane'), use('fire').then((m) => m.createFire?.()).catch((e) => (console.warn('stage: without the flames', e.message), null))])
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
   // the graphics card forgets what was drawn on it when the browser takes it away: the reflections are the only drawn picture of the stage that has to last
   const redraw = () => { if (picture) { reflections(renderer, picture, bake, pmrem); picture.dispose() } }; renderer.domElement?.addEventListener?.('webglcontextrestored', redraw)
@@ -53,8 +53,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   door.position.set(7.5, 2.6, -9); for (const l of [key, pour, door, moon]) group.add(l, l.target)
 
   const stream = molten.createPour?.({ quality }), air = air_.createAir?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, simple })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
-  for (const p of [stream, air, flood, crowd, crane]) if (p?.group) group.add(p.group)
-  air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror
+  for (const p of [stream, air, flood, crowd, crane, fire]) if (p?.group) group.add(p.group)
+  air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror. The flames are drawn there on purpose, the wet floor catches their orange: 16 cards, .12 million points at 1080p
 
   // lamps on their cords: small pendulums, each with its own length and light
   const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
@@ -74,7 +74,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else flashCol[i].set(0, 0, 0) }
       lamps.forEach((l, i) => { if (!l.node) return; const h = Math.min(dt, .033); l.va -= (l.a * l.w * l.w + l.va * .35) * h; l.vb -= (l.b * l.w * l.w + l.vb * .35) * h; l.a += l.va * h; l.b += l.vb * h; const a = l.a + .006 * Math.sin(time * .9 + i * 2), b = l.b + .005 * Math.sin(time * .7 + i); l.node.rotation.set(b, 0, a); U.uLampAt.value[i].set(l.x + Math.sin(a) * l.cord, l.y - Math.cos(a) * Math.cos(b) * l.cord, l.z - Math.sin(b) * l.cord) })
       for (const s of [-1, 1]) { const w = walls[s]; if (!w.node) continue; const n = Math.max(1, Math.ceil(dt / .006)); for (let i = 0; i < n; i++) { w.v += (-w.x * 900 - w.v * 13) * dt / n; w.x += w.v * dt / n } w.node.rotation.x = -w.x; w.node.position.x = w.home + s * Math.abs(w.x) * .10 }
-      shake = damp(shake, 0, 3, dt); gears?.update(dt, real); flood?.update(real); hammer?.update(dt, real); furnace?.update(dt, real); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
+      shake = damp(shake, 0, 3, dt); gears?.update(dt, real); flood?.update(real); hammer?.update(dt, real); furnace?.update(dt, real); fire?.update(dt, furnace?.fire); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
     },
     // a body hits the ground: dust falls, lamps swing, the water jumps
     slam({ x = 0, z = 0, power = 1 } = {}) { const p = Math.min(power, 1.6); floor.ripple(x, z, p); air?.slam?.(x, p); crane?.shake?.(p * .6); lamps.forEach((l) => { const d = l.x - x, k = p * .34 / (1 + Math.abs(d) * .16); l.va += Math.sign(d || 1) * k; l.vb += k * .5 }); shake = Math.max(shake, p); crowd?.slam?.({ power: p }) },
@@ -85,8 +85,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     // fight, super (colour and light leave the place), finish (dark and red hot)
     mood(name = 'fight', amount = 1) { const t = MOODS[name] || MOODS.fight; want = {}; for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount; speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6 },
     props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api, flood: flood?.api },
-    reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); flood?.reset(); hammer?.reset(); furnace?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
-    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
+    reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); flood?.reset(); hammer?.reset(); furnace?.reset(); fire?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
+    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); fire?.dispose(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
   }
   if (hammer) hammer.onHit = (p) => { lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam?.(L.hammer.at[0], .25 * p) }
   stage.update(0, 0); return stage

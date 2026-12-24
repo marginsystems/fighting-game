@@ -9,6 +9,9 @@ import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.js
 const f = (x) => Number(x).toFixed(4), vec = (a) => `vec3(${a.map(f)})`, list = (type, name, all) => `const ${type} ${name}[${all.length}] = ${type}[${all.length}](${all.join(', ')});`
 // the last one falls through the tall window behind the pour: only its dust shines, the bake knows the other four
 const S = [...L.shafts, { top: [3.9, 7.9, -14.2], foot: [-1.5, -.4, -11.0], wide: 1.8, end: .35 }], NS = S.length, SLAMS = 3
+// the shaft beside the furnace knows nothing of its walls: it is left out while the camera looks out of the furnace
+const F = L.furnace, FA = F.yaw * Math.PI / 180, HEART = [F.at[0] - F.deep / 2 * Math.sin(FA), F.at[2] - F.deep / 2 * Math.cos(FA)]
+const beside = ({ top, foot }) => { const k = (top[1] - F.at[1]) / (top[1] - foot[1]); return Math.hypot(top[0] + (foot[0] - top[0]) * k - HEART[0], top[2] + (foot[2] - top[2]) * k - HEART[1]) < 4 ? 1 : 0 }
 
 // shared by all parts: clock, gusts, slams, the shafts
 const BASE = /* glsl */`
@@ -22,10 +25,11 @@ vec3 push(vec3 p) { vec3 o = vec3(0.); for (int i = 0; i < 2; i++) { float a = u
 
 // ---- light shafts: each is five soft beams (the panes between the window bars), added up exactly along the line of sight
 const SHAFT_V = /* glsl */`
-${BASE} varying vec3 vP; flat varying int vI;
+${BASE} varying vec3 vP; flat varying int vI; ${list('float', 'BESIDE', S.map((s) => f(beside(s))))}
+bool inside() { vec3 d = cameraPosition - ${vec(F.at)}; float x = d.x * ${f(Math.cos(FA))} - d.z * ${f(Math.sin(FA))}, z = d.x * ${f(Math.sin(FA))} + d.z * ${f(Math.cos(FA))}; return abs(x) < 1.75 && abs(d.y) < 1.35 && z < 0. && z > -${f(F.deep)}; }
 void main() {
   int i = gl_InstanceID; vec3 w = normalize(SFOOT[i] - STOP[i]), a = STOP[i] - w * .8, b = SFOOT[i] + w * 1.6, c = mix(a, b, position.y), e = cameraPosition - (a + b) * .5, s = normalize(cross(w, e) + vec3(1e-5, 0., 0.)), n = cross(s, w); if (dot(n, e) < 0.) n = -n;
-  vP = c + s * position.x * SWIDE[i] * .66 * (1. + .28 * position.y) + n * SWIDE[i] * .6; vI = i; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
+  vP = c + s * position.x * SWIDE[i] * .66 * (1. + .28 * position.y) + n * SWIDE[i] * .6; vI = i; gl_Position = BESIDE[i] > .5 && inside() ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`
 const SHAFT_F = /* glsl */`
 ${AIR} ${BASE} ${TINT} uniform vec3 uSkyCol; uniform float uShaft; varying vec3 vP; flat varying int vI;

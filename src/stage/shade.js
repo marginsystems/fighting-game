@@ -23,6 +23,9 @@ export const U = {
   uPourCol: { value: col(P.colour, 30) },                          // light at 1 m, times uHot
   uDoorAt: { value: new THREE.Vector3(D.at[0] - Math.sin(-yaw) * .5, D.at[1], D.at[2] + Math.cos(yaw) * .5) },
   uDoorCol: { value: col(D.colour, 22) },                          // light at 1 m, times uHot * uDoor
+  uFireAt: { value: new THREE.Vector3(D.at[0] - Math.sin(-yaw) * -1.45 - .1, D.at[1] - .45, D.at[2] - Math.cos(yaw) * 1.45) },      // the heart of the fire inside the furnace (furnace.js) ..
+  uFireCol: { value: new THREE.Vector3() },                        // .. and what it throws on the bricks and out of the door when it roars, at 1 m, times uHot. Its calm light is baked
+  uFireOut: { value: new THREE.Vector4(Math.sin(yaw), Math.cos(yaw), 1.45, 0) },        // the way out of the furnace (x, z), metres to its mouth
   uLampAt: { value: L.lamps.map((l) => v3(l.at)) },                // the hanging lamps, they swing
   uLampCol: { value: col(L.lampColour, 5) },
   uFloodAt: { value: v3(L.flood.at) },                             // the work light behind the great wheel (flood.js) ..

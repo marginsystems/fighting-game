@@ -35,7 +35,10 @@ export function createFurnace(nodes, U) {
     if (weight) weight.n.position.y = weight.y - s
     if (shaft) shaft.n.quaternion.copy(shaft.q).multiply(turn.setFromAxisAngle(X, s / D.wheel.pitch))
     run(up, s, D.door.pin + s); run(down, -s, D.weight.pin - s)
-    if (U?.uDoor) U.uDoor.value = (SEAMS + (1 - SEAMS) * clamp(y, 0, OVER)) * (1 + hot * (.75 + .16 * Math.sin(time * 23) * Math.sin(time * 7.3)))
+    // fire never stands still: a slow breath, and a quick flicker when it roars
+    const breath = .55 * Math.sin(time * 2.3) * Math.sin(time * .83 + 1) + .30 * Math.sin(time * 6.1 + 2 * Math.sin(time * 1.7)) + .15 * Math.sin(time * 15.7), roar = hot * (1 + .16 * breath + .10 * Math.sin(time * 23) * Math.sin(time * 7.3))
+    if (U?.uDoor) U.uDoor.value = (SEAMS + (1 - SEAMS) * clamp(y, 0, OVER)) * (1 + .05 * breath + .75 * roar)
+    if (U?.uFireCol) U.uFireCol.value.set(1, .47, .155).multiplyScalar(17 * roar)
   }
 
   function step(h) {
@@ -71,6 +74,8 @@ export function createFurnace(nodes, U) {
       heat(amount) { wantHot = clamp(+amount || 0); if (!wantHot) winch(FIGHT, 2) },
       get open() { return y }
     },
+    // for the flames: how much the fire roars, how far the door is open
+    get fire() { return { roar: hot, open: y } },
     update, reset
   }
 }
