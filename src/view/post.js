@@ -17,7 +17,7 @@ void main() {
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sum = 0.; const float R = .42, R2 = R * R; float px = min(R / (d * uLens.y) * uHalf, 90.);
   for (int i = 0; i < 16; i++) {
     float f = (float(i) + ign) / 16., a = (float(i) + ign * 3.) * 2.39996323; vec3 v = at(vUv + vec2(cos(a), sin(a)) * px * f * f * uTexel + 0.) - p; float vv = dot(v, v), g = max(R2 - vv, 0.) / R2;
-    sum += g * g * max(dot(v, n) - .0011 * d, 0.) / (vv + .0016) * (.35 + 1.3 * f);
+    sum += g * g * max(dot(v, n) - max(.0011 * d, .005), 0.) / (vv + .0016) * (.35 + 1.3 * f);
   }
   o = vec4(1. / (1. + sum * .19), d, 0., 1.);
 }`

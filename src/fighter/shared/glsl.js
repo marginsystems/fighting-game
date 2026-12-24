@@ -555,7 +555,7 @@ void main() {
   lightD += vec3(luminance(amb)) * (.25 + .75 * S.ao) * mix(.55, 1.1, inside);        // the eye light, as on the skin around it
   #endif
   #ifdef USE_ENVMAP
-  lightS += getIBLRadiance(S.V, S.Nw, mix(.05, .30, tear)) * edge * mix(.55, 1.5, eyeIn);
+  lightS += getIBLRadiance(S.V, S.Nw, mix(.05, .30, tear)) * edge * mix(.55, .35, eyeIn);   // calm on the iris: seen from the side the mirrored hall would cover it, and the eye turns white
   #else
   lightS += sky * edge * (1. + 2. * smoothstep(-.1, .5, reflect(-S.V, S.Nw).y));
   #endif
