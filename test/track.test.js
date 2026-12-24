@@ -1,0 +1,33 @@
+// The keys of the cut scenes: feet that stay, limbs that arrive on their frame, nothing that shows a broken number.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Track, walk } from '../src/cinema/track.js'
+import { Touch } from '../src/cinema/touch.js'
+import { Rig, N, IX } from '../src/anim/rig.js'
+import { Animator } from '../src/anim/animator.js'
+import * as SABLE from '../src/anim/sable.js'
+import * as SK from '../src/fighter/sable/skeleton.js'
+
+const art = Object.values(SK).find((x) => x?.bones && x?.index), body = () => ({ anim: new Animator(art, SABLE) })
+
+test('a key is reached on its frame, also between two pictures of 30 a second', () => {
+  const h = body(), t = new Track(h.anim.poses, [[0, { root: [0, 0, 0] }], [10, { root: [.4, -.2, 0] }, 'whip'], [20, { root: [0, 0, 0] }, 'out']]), o = new Float32Array(N); t.at(10, o)
+  assert.ok(Math.abs(o[IX.x] - .4) < 1e-5 && Math.abs(o[IX.y] + .2) < 1e-5); for (let f = 0; f <= 22; f += .37) { t.at(f, o); assert.ok(o.every(Number.isFinite)) }
+})
+
+test('a planted foot is lifted and set down, it does not slide', () => {
+  const h = body(), t = new Track(h.anim.poses, [[0, { pL: [.2, -.1, 0, 0, 0, 0], pR: [-.2, .1, 60, 0, 0, 0] }], [12, { root: [.5, 0, 0], pL: [.7, -.1, 0, 0, 0, 0], pR: [.3, .1, 60, 0, 0, 0] }, 'io']]), o = new Float32Array(N)
+  for (let f = .5; f < 12; f += .5) { t.at(f, o); const x = o[IX.fxL], y = o[IX.fyL], going = x > .21 && x < .69; if (going) assert.ok(y > .001, `left foot slides at ${f}`); assert.ok(!(o[IX.fyL] > .002 && o[IX.fyR] > .002), `both feet in the air at ${f}`) }
+})
+
+test('steps along a path keep the standing foot where it is', () => {
+  const h = body(), keys = walk({ from: 0, to: 60, steps: 4, path: (k) => [k * 2.4, 0] }), t = new Track(h.anim.poses, keys), o = new Float32Array(N); let last = null, worst = 0
+  for (let f = 0; f <= 60; f += .5) { t.at(f, o); const now = ['R', 'L'].map((s) => ({ x: o[IX['fx' + s]], z: o[IX['fz' + s]], y: o[IX['fy' + s]] })); if (last) now.forEach((p, i) => { if (p.y < .001 && last[i].y < .001) worst = Math.max(worst, Math.hypot(p.x - last[i].x, p.z - last[i].z)) }); last = now }
+  assert.ok(worst < .012, `foot slides ${worst.toFixed(3)} m in half a frame`)
+})
+
+test('a hand reaches the place it is told to hold, and stops at the length of the arm', () => {
+  const h = body(), raw = h.anim.poses.stance.slice(); h.anim.play({ name: 'idle', t: 0, df: 1, dt: 1 / 60, x: 0, y: 0, key: 'a', blend: 0 }); void raw; const A = new Touch(h, 0, 1, 1), s = A.at('armR'), near = [s[0] + .3, s[1] - .1, s[2] + .1], far = [s[0] + 2, s[1], s[2]]
+  A.hand('R', near); const p = A.at('handR'), size = Math.hypot(p[0] - near[0], p[1] - near[1], p[2] - near[2]); assert.ok(size < .13, `palm ${size.toFixed(2)} m away`); A.hand('R', far); assert.ok(A.miss > 1.2, 'says how far it is short'); assert.ok(A.rig.p.every((q) => q.every(Number.isFinite)))
+})
+void Rig
