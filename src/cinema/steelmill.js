@@ -37,7 +37,7 @@ export function steelmill(s) {
         return [p[0], Math.max(.03, p[1] + Math.sin(u * 9 - t * .9) * w * e - sag * low + Math.sin(u * 25 + t * 2) * jerk * e), p[2] + Math.cos(u * 7 - t * .7) * w * .5 * e]
       }
     }
-    chain.along((x) => q.w(fn(x)), long)
+    chain.along((x) => q.w(fn(x)), long); q.body?.('a').chain?.(false)          // it is off his forearm while it swings
   }
   return {
     a: { loose: 1.2, keys: [
@@ -114,7 +114,7 @@ export function steelmill(s) {
     pace: [[0, 1], [12, .85], [22, .7], [27, .5], [30, .32], [34, .4], [38, .8], [44, .75], [48, .45], [58, .40], [68, .7], [73, .7], [90, 1], [104, .75], [109, .7], [114, .30], [122, .24], [128, .55], [134, .8], [146, .7], [152, .55], [164, .9], [178, .7], [186, .5], [191, .22], [194, .8], [200, .55], [214, .7], [228, .6], [232, .5], [236, .95]],
     holds: [[34, .07], [72, .16], [110, .13], [150, .56], [196, .46]],
     blows: [{ at: (q) => q.p('b', 'chest', [.08, -.08, .05]) }, { at: (q) => q.p('b', 'waist', [.06, .06, 0]) }, { at: (q) => q.p('b', 'head', [.05, -.05, 0]) }, { at: () => [1.08, 1.42, .04] }, { at: () => [1.02, .10, .30] }],                                                     // bones are one step behind, so where a body flies the place is written down
-    each(q, t) { if (t >= 196) chain.hide() },
+    each(q, t) { if (t >= 196) { chain.hide(); q.body?.('a').chain?.(true) } },
     fix(q, t) {
       const { A, B } = q, on = (a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t))
       A.hand('L', B.at('chest', [.05, .085, -.115]), { k: on(0, 4.5, 5.5, 8) }); A.hand('R', B.at('chest', [.05, .085, .115]), { k: on(0, 4.5, 5.5, 8) })            // a hard shove against both shoulders
@@ -149,7 +149,7 @@ export function steelmill(s) {
       [170, (q) => q.cue('steelmill.lift', .4)], [186, (q) => { q.cue('steelmill.leap', .3); q.dust([.36, 0, 0], .9); q.feel('a', 'shout') }],
       [196, (q) => { q.inkFor(.09); q.cue('steelmill.slam', 1); q.slam([1.05, 0, 0], 1.35); q.kick(1.3); q.feel('b', 'ko'); q.dust([1.05, 0, 0], 1.4) }], [199, (q) => q.sparks([1.05, .1, .1], [.3, 1, .4], 1, .3)], [230, (q) => { q.dust([1.05, 0, 0], .7, 1); q.feel('a', 'neutral') }],
     ],
-    stop() { chain.hide() },
+    stop(q) { chain.hide(); q?.body?.('a').chain?.(true) },
     mood: 'super', leave: .4,
   }
 }

@@ -147,7 +147,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
       if (inkLeft > 0) { inkLeft -= real; ink(true) } else ink(false)
       if (armed > 0 && !run) { armed -= dt; if (armed <= 0) { mood('fight', 1); dark = 1 } }
       if (flash) this.flashing(real, m)
-      const s = run; if (!s) { this.pace = 1; if (!flash) lens(real); return }
+      const s = run; if (!s) { this.pace = 1; const a = director.arc; if (!flash) lens(real, a ? { eye: director.now.eye, at: director.now.at, open: 5.5 * a.w } : null); return }
       s.real += real; if (s.leap) leap(s, m)
       if (s.own) s.t = d0(s) ? s.t + dt * 60 : Math.min(s.len, s.t + dt * 60); else if (m?.cinema) s.t = clamp(m.cinema.t - 1 + (m.stop > 0 ? 1 : a), s.t, s.len); if (!s.own && !m?.cinema) return finish(s)
       const d = s.d; move(s, dt, real); while (s.held < (d.holds?.length || 0) && d.holds[s.held][0] <= s.t) s.hold = d.holds[s.held++][1]
@@ -162,13 +162,15 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     },
   }
 
+  let struck = null                                       // the last blow, for a counter that is worth a look
   // ---- what the match tells. A scene knows where a blow really lands, so it corrects the place before effects and sound hear of it
   events.on('cinema', (e) => { if (match && !cinema.own) begin(e.id, e.side, match, { face: e.face, x: e.x }) })
   events.on('cinemaEnd', (e) => { if (e.tech && run && !run.own) finish(run) })          // a throw torn loose: the scene stops at once
   events.on('hit', (e) => {
     if (e.scene && run && !run.own) { const s = run, b = s.d.blows?.[s.blow++]; e.dir = s.face * (b?.dir ?? 1); if (b) { const p = b.at(s); e.x = s.w(p)[0]; e.y = p[1]; e.z = p[2]; if (b.kind) e.kind = b.kind } return }
-    if (e.counter) director.lean({ x: e.x, y: e.y, power: 1.5, time: .42, dir: e.dir }); else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead) director.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? .8 : .5, time: .16, dir: 0 })
+    struck = e; if (e.counter) director.lean({ x: e.x, y: e.y, power: 1.5, time: .42, dir: e.dir }); else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead) director.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? .8 : .5, time: .16, dir: 0 })
   })
+  events.on('slow', (e) => { if (e.why === 'counter' && struck?.counter && !struck.last) director.swing(struck) })        // the match says so right after the blow
   events.on('super', (e) => {
     const make = flashes[e.who]; if (!make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, world.mocap ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
     if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)

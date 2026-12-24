@@ -1,6 +1,6 @@
 // How fast time runs. A counter, a super and a knock-out bend it, then it runs back to normal by itself. last: the blow before a finisher, shorter, the choice waits
 //   k: 1 = normal. hold: true seconds it stays slow. back: seconds until it is normal again
-const BENDS = { counter: { k: .34, hold: .10, back: .28 }, super: { k: .55, hold: .05, back: .35 }, ko: { k: .13, hold: .85, back: .75 }, last: { k: .15, hold: .5, back: .45 }, finish: { k: .3, hold: .5, back: .6 } }
+const BENDS = { counter: { k: .2, hold: .42, back: .32 }, super: { k: .55, hold: .05, back: .35 }, ko: { k: .13, hold: .85, back: .75 }, last: { k: .15, hold: .5, back: .45 }, finish: { k: .3, hold: .5, back: .6 } }
 
 export function createPace() {
   let from = 1, k = 1, hold = 0, back = 1, t = 0

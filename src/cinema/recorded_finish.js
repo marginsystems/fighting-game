@@ -29,7 +29,7 @@ function cuts(s) {
     pace: [[0, 1], [34, .9], [140, .8], [196, .9], [206, .5], [212, .18], [230, .24], [250, .55], [330, 1]], holds: [[OPEN, .22]],
     fix(q, t) { if (t >= 36 && t < 196) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false },
     each(q, t) {
-      const E = P.u.uEdge.value; if (t >= 47 && !P.on) P.cut(CUTS(h), PARTS)
+      const E = P.u.uEdge.value; if (t >= 47 && !P.on) { P.cut(CUTS(h), PARTS); P.u.uInside.value.set(wet(q) ? 0x4a0705 : 0x191b1e) }          // blood off: dark steel inside, no flesh
       if (P.on && !P.free) { const seen = [0, 0, 0, 0, 0]; for (const [a, b, , , , , k] of DASH) seen[k] = Math.max(seen[k], smooth((a + b) / 2, b, t)); P.lines(seen); E.set(1, .0036, 0, .35 + .7 * Math.max(...DASH.map(([a, b]) => (t > a ? Math.exp(-(t - (a + b) / 2) * .16) : 0))) + 1.4 * smooth(196, OPEN, t)) }
       if (P.free) E.x = 1 - smooth(OPEN + 2, OPEN + 16, t)
       if (t >= OPEN && P.on && !P.free) { const f = q.face; P.push((i) => { const k = [[-.5, 1.0, .5], [.9, .5, -.2], [-.7, .15, .35], [.35, .1, .8], [-.2, .1, -.7], [.5, .5, .9], [-.4, .4, -.9]][i]; return [[k[0] * f, k[1], k[2]], [k[2] * 1.6, k[0] * .8, -k[0] * f * 2.4]] }) }

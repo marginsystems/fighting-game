@@ -8,7 +8,7 @@ import { createScene } from './scene.js'
 
 // pace, seconds it holds, seconds to come back: as in src/game/pace.js
 const knows = (e) => e?.who && (e.side === 0 || e.side === 1)
-const SLOW = { ko: [.13, .85, .75], counter: [.34, .1, .28], super: [.55, .05, .35], last: [.15, .5, .45], finish: [.3, .5, .6] }
+const SLOW = { ko: [.13, .85, .75], counter: [.2, .42, .32], super: [.55, .05, .35], last: [.15, .5, .45], finish: [.3, .5, .6] }
 
 export function createStageSound(M) {
   const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1, away = false

@@ -35,3 +35,13 @@ test('a blow pushes along its way and everything settles again', () => {
   const p = d.cam.position.clone(); d.blow(1, 1.2); d.lean({ x: .5, y: 1.3, power: 1, time: .2, dir: 1 }); let far = 0; for (let i = 0; i < 150; i++) { d.update(1 / 60, a, b); far = Math.max(far, p.distanceTo(d.cam.position)) }
   assert.ok(far > .1 && far < 1.4, 'moved ' + far.toFixed(2)); assert.ok(p.distanceTo(d.cam.position) < .02, 'came back')
 })
+
+test('a heavy counter swings the picture around the blow once, keeps both in it, and gives the fight its camera back', () => {
+  const D = new Director(16 / 9), a = { x: -.6, y: 0 }, b = { x: .6, y: 0 }; D.reset(a, b); for (let i = 0; i < 60; i++) D.update(1 / 60, a, b); const eye = D.cam.position.clone(), old = eye.clone(); let far = 0, step = 0
+  assert.equal(D.swing({ x: .2, y: 1.4, dir: 1 }), true); assert.equal(D.swing({ x: .2, y: 1.4, dir: 1 }), false, 'not twice in a row')
+  for (let i = 0; i < 90; i++) { D.update(1 / 60, a, b); far = Math.max(far, D.cam.position.distanceTo(eye)); step = Math.max(step, D.cam.position.distanceTo(old)); old.copy(D.cam.position); for (const f of [a, b]) { const [x] = D.toScreen(f.x, 1, 0); assert.ok(x > .06 && x < .94, `out of the picture at ${i}: ${x.toFixed(2)}`) } }
+  assert.ok(far > 1.4, `it hardly moved: ${far.toFixed(2)} m`); assert.ok(step < .22, `it jumps ${step.toFixed(2)} m between two pictures`); assert.ok(D.cam.position.distanceTo(eye) < .03, 'it came back')
+  const j = new Director(16 / 9), up = { x: -.5, y: .9 }; j.reset(a, b); for (let i = 0; i < 90; i++) j.update(1 / 60, up, b); j.swing({ x: .1, y: 1.6, dir: 1 }); for (let i = 0; i < 60; i++) { j.update(1 / 60, up, b); const [, y] = j.toScreen(up.x, up.y + HEAD, 0); assert.ok(y < 1, `the head of the jumper is cut off at ${i}: ${y.toFixed(2)}`) }
+  const k = new Director(16 / 9); k.reset(a, b); for (let i = 0; i < 30; i++) k.update(1 / 60, a, b); k.swing({ x: .2, y: 1.4, dir: 1 }); let was = null, most = 0; for (let i = 0; i < 120; i++) { if (i === 34) k.knock({ body: () => [.6, .8], dir: -1 }); k.update(1 / 60, a, b); if (was) most = Math.max(most, k.cam.position.distanceTo(was)); was = k.cam.position.clone() } assert.ok(most < .24, `a knock-out in the middle of it makes the picture jump by ${most.toFixed(2)} m`)
+  const calm = new Director(16 / 9); calm.reset(a, b); calm.calm = .3; assert.equal(calm.swing({ x: 0, y: 1, dir: 1 }), false, 'a calm camera stays calm')
+})

@@ -29,7 +29,7 @@ export function furnace(s) {
       const first = wrap(q, 0), D = len(sub(first, hand)), fly = smooth(9, 16, t), round = clamp((t - 15) / 5), loose = (1 - smooth(15, 21, t)) * .22, F = Math.max(D, D + (t > 24 ? .10 : 0)), sag = t > FIRE ? 0 : .30 * Math.sqrt(Math.max(0, F * F - D * D)); long = F * lerp(.5, 1, fly) + round * ROUND * TURNS
       fn = (x) => { if (x > F) return wrap(q, (x - F) / ROUND); const u = x / F, p = mix3(hand, first, u), e = Math.sin(Math.PI * u); return [p[0], Math.max(.03, p[1] + Math.sin(u * 9 - t * .9) * loose * e - sag * e + Math.sin(u * 23 + t * 2.3) * .012 * e), p[2] + Math.cos(u * 7 - t * .7) * loose * .6 * e] }
     }
-    chain.along((x) => q.w(fn(x)), long)
+    chain.along((x) => q.w(fn(x)), long); q.body('a').chain?.(false)          // it is off his forearm while it swings
   }
   const stride = (p, f, k) => { const w = Math.cos(p * Math.PI * 2) * .02, o = f === 'L' ? 1 : -1; return { root: [.04, -.13 - w, 0], turn: [o * 6 * Math.cos(p * Math.PI) - 14, 20, 0], waist: [0, 6, 0], chest: [-8, 8, 0], neck: [0, -12, 0], head: [6, -4, 0], aR: [.92, -40, 150, 40], hR: ['fist', 60, 0, 0], aL: [.84, -62 + 14 * o * Math.cos(p * Math.PI), -20 * o, 50], hL: ['fist', 40, 0, 0] } }
   const HANG = { aL: [.94, 74, -30, 40], hL: ['relax', 20, 0, 0], aR: [.94, 78, 34, 40], hR: ['relax', 20, 0, 0] }, PRAY = { aL: [.985, 84, 10, 40], hL: ['cup', 40, 0, 0], aR: [.985, 84, -10, 40], hR: ['cup', 40, 0, 0] }
@@ -95,7 +95,7 @@ export function furnace(s) {
     holds: [[32.4, .06], [BOOT + .4, .12], [RING + .3, .05], [RING2 + .3, .08]],
     grade: [[0, {}], [DRAG, { con: 1.08, vig: .42 }], [FIRE - 1, { con: 1.08, vig: .42 }], [FIRE, { con: 1.08, vig: .36, sat: 1.12 }], [GLASS, { con: 1.12, vig: .46 }], [CAST, { con: 1.06, vig: .36 }], [600, { con: 1.06, vig: .38 }]],
     start: (q) => { P.off(); q.feel('a', 'effort', .3); q.feel('b', 'pain', .6); oven?.door(.8, 2.4); oven?.heat(.8) },
-    stop: (q) => { back(); P.off(); chain.hide(); port.group.removeFromParent(); port.group.visible = false; q.body('b').group.visible = true; q.body('b').burn?.(0); room?.off(); room = null; oven?.door(.35, 2); oven?.heat(0); crane?.park?.(3) },
+    stop: (q) => { back(); P.off(); chain.hide(); q.body('a').chain?.(true); port.group.removeFromParent(); port.group.visible = false; q.body('b').group.visible = true; q.body('b').burn?.(0); room?.off(); room = null; oven?.door(.35, 2); oven?.heat(0); crane?.park?.(3) },
     cues: [
       [4, (q) => q.cue('chain', 0)], [10, (q) => q.cue('whip', 0)], [16, (q) => { q.cue('hook', X); const p = q.p('b', PIN, [0, -.3, 0]); q.sparks(p, [-.4, .6, .5], .8, .2); q.kick(.35) }], [24, (q) => { q.cue('hook', X); q.feel('b', 'fear', 1); q.kick(.4) }],
       [32, (q) => { q.cue('boom', X); q.hit(q.p('b', 'chest', [-.1, 0, 0]), 'solid', .8); q.slam([X, 0, 0], .8); q.dust([X + .3, 0, .1], .9); q.feel('b', 'pain', 1) }],
@@ -144,7 +144,7 @@ export function furnace(s) {
         const h = hook(q), shiver = Math.exp(-Math.max(0, t - RING) / 9) * (t > RING ? 1 : 0) + 1.4 * Math.exp(-Math.max(0, t - RING2) / 12) * (t > RING2 ? 1 : 0); if (burst) P.still(); else { B.hang('handR', h, [0, .0, -.04]); B.swing([0, 1, 0], (.10 * Math.sin((t - CAST) * .022) + shiver * .012 * Math.sin(t * 2.9)), h); B.swing([0, 0, 1], .035 * Math.sin((t - CAST) * .05) * Math.exp(-(t - CAST) / 130) + shiver * .008 * Math.sin(t * 3.7), h) }
         const tap = Math.max(smooth(RING - 4, RING, t) * (1 - smooth(RING + 1, RING + 5, t)), smooth(RING2 - 4, RING2, t) * (1 - smooth(RING2 + 1, RING2 + 5, t))); if (!burst) { A.hand('R', knock(q), { k: tap, off: [0, -.115, 0], lean: 14 }); A.hand('R', B.at('head', [.128, .062, 0]), { lean: 20, k: smooth(506, 516, t) * (1 - smooth(FLICK + 1, FLICK + 8, t)), off: [0, -.17, 0] }); A.look(B.at('head'), .75 * smooth(COLD, COLD + 20, t), 45) }
       }
-      if (t < FIRE || t >= CAST && !burst) links(q, t); else chain.hide()
+      if (t < FIRE || t >= CAST && !burst) links(q, t); else { chain.hide(); q.body('a').chain?.(true) }
     },
     shots: [
       [0, ({ u, s: q }) => go(cam([-.55, .95, 3.0], [.62 + q.off * .5, 1.0, 0], 37, 0), cam([.05, .34, 2.15], [.66 + q.off * .8, .62, 0], 46, -4), ease(u))],

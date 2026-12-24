@@ -41,7 +41,7 @@ export async function score() {
 
   // people and machines under everything
   M.play('murmur', { at: 0, group: 'crowd', loop: true, db: -8, rise: .6 }); M.play('works', { at: 0, group: 'place', loop: true, db: -6, rise: .6 })
-  room('gasp', at('hook', 54), -4, 2); room('cheer', at('title', 4), -5, 2.6); room('roar', at('rush', 14), -7, 5); room('cheer', at('heavy', 50), -6, 3); room('ooh', at('sky', 50), -6, 2); room('roar', at('lastlight', 160), -6, 4); room('roar', at('steelmill', 150), -6, 3)
+  room('gasp', at('hook', 54), -4, 2); room('cheer', at('title', 4), -5, 2.6); room('roar', at('rush', 14), -7, 5); room('cheer', at('heavy', 50), -6, 3); room('ooh', at('rail', 50), -6, 2); room('ooh', at('drop', 66), -5, 2); room('roar', at('lastlight', 160), -6, 4); room('roar', at('steelmill', 150), -6, 3)
   room('roar', at('ko', 98), -3, 5.5); room('gasp', at('gears', 100), -4, 2.2); room('gasp', at('cuts', 60), -4, 2.2); room('ooh', at('breaker', 64), -5, 2); room('gasp', at('breaker', 190), -3, 2.2); room('roar', at('furnace', 190), -4, 6); room('chant', at('end', 20), -9, 4)
   f.t = LENGTH; const wav = await f.done(), bytes = new Uint8Array(await new Response(wav).arrayBuffer()); let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768))
   return btoa(s)

@@ -57,19 +57,22 @@ export const PIECES = {
   title: { len: BAR, see: 'title', async start() { place(-.95, .95); quiet(110); game.flow.go('title'); await waitFor(() => game.flow.place === 'title', 40); quiet(2) } },
   sable: { len: BAR / 2, see: 'none', rate: () => .74, start: () => finisher(0, 0), each: (i) => tag('SABLE', 'Blades and long kicks', i) },
   mako: { len: BAR / 2, see: 'none', rate: () => .74, start: () => finisher(1, 0), each: (i) => tag('MAKO', 'Fists like hammers', i) },
-  rush: { len: 2 * BAR, see: 'hud', start: () => replay(1138, [5, 5], 456) },
-  heavy: { len: 1.75 * BAR, see: 'hud', start: () => replay(718, [5, 5], 1034) },
-  sky: { len: 1.25 * BAR, see: 'hud', start: () => replay(461, [5, 5], 398) },
+  // four rounds between two computers: her counter in bullet time and the chase through the air, his, the rail of the ring, and both throws
+  rush: { len: 2 * BAR, see: 'hud', start: () => replay(676, [5, 5], 862) },
+  heavy: { len: 1.5 * BAR, see: 'hud', start: () => replay(816, [5, 5], 738) },
+  rail: { len: 1.5 * BAR, see: 'hud', start: () => replay(7, [5, 5], 745) },
+  toss: { len: BAR, see: 'none', start() { place(-.4, .4); quiet(20); game.match.begin(game.match.f[0], 'G'); quiet(4) } },
+  drop: { len: BAR, see: 'none', start() { place(-.45, .45); quiet(20); game.match.begin(game.match.f[1], 'G'); quiet(4) } },
   lastlight: { len: 2 * BAR, see: 'none', cuts: [[0, 78], [196, 244], [286, 360]], start() { place(-.7, .7); quiet(20); game.match.begin(game.match.f[0], 'T') } },
   steelmill: { len: 2 * BAR, see: 'none', cuts: [[0, 66], [130, 180], [258, 342]], start() { place(-.7, .7); quiet(20); game.match.begin(game.match.f[1], 'T') } },
-  ko: { len: 2 * BAR, see: 'hud', start: () => replay(1, [5, 5], 858) },
+  ko: { len: 3 * BAR, see: 'hud', cuts: [[0, 168], [252, 384]], start: () => replay(1, [5, 5], 1371) },
   gears: { len: 2.5 * BAR, see: 'none', cuts: [[74, 250], [330, 404]], start: () => finisher(0, 1) },
   cuts: { len: 2.5 * BAR, see: 'none', cuts: [[96, 142], [226, 430]], start: () => finisher(0, 0) },
   breaker: { len: 3 * BAR, see: 'none', cuts: [[72, 134], [234, 296], [424, 480], [556, 676]], start: () => finisher(1, 1) },
   furnace: { len: 3 * BAR, see: 'none', cuts: [[90, 246], [440, 584]], start: () => finisher(1, 0) },
   end: { len: 3 * BAR, see: 'title', async start() { place(-.95, .95); quiet(110); game.flow.go('title'); await waitFor(() => game.flow.place === 'title', 40); quiet(2) }, each: (i) => lines(i) },
 }
-export const ORDER = ['hook', 'title', 'sable', 'mako', 'rush', 'heavy', 'sky', 'lastlight', 'steelmill', 'ko', 'gears', 'cuts', 'breaker', 'furnace', 'end']
+export const ORDER = ['hook', 'title', 'sable', 'mako', 'rush', 'heavy', 'rail', 'toss', 'drop', 'lastlight', 'steelmill', 'ko', 'gears', 'cuts', 'breaker', 'furnace', 'end']
 
 let now = null; const RING = .5
 window.trailer = {

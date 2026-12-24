@@ -54,7 +54,7 @@ export class Sim {
     for (const c of this.colliders) { c.was = c.now; c.now = c.place(P, Q) }
     for (const p of this.pieces) for (let k = 0; k < p.n; k++) { const s = this.stiff(p, k, P, Q); for (let c = 0; c < 3; c++) { p.from[k * 3 + c] = p.to[k * 3 + c]; p.to[k * 3 + c] = s[c] } }
     // a jump further than a body can move in one picture (a new round, a cut) starts afresh
-    for (const p of this.pieces) for (let k = 0; k < p.n; k++) if (p.row[k] === 0 && Math.hypot(p.to[k * 3] - p.from[k * 3], p.to[k * 3 + 1] - p.from[k * 3 + 1], p.to[k * 3 + 2] - p.from[k * 3 + 2]) > .9) { this.settle(P, Q); return }
+    for (const p of this.pieces) for (let k = 0; k < p.n; k++) if (p.row[k] === 0 && Math.hypot(p.to[k * 3] - p.from[k * 3], p.to[k * 3 + 1] - p.from[k * 3 + 1], p.to[k * 3 + 2] - p.from[k * 3 + 2]) > .2 + time * 15) { this.settle(P, Q); return }
     // no time passes in a hit stop: everything keeps its place and its speed, and goes along when the body trembles
     if (!(time > 0)) { for (const p of this.pieces) for (let k = 0; k < p.n; k++) { const i = k * 3, r = p.top[k] * 3; for (let c = 0; c < 3; c++) p.x[i + c] += p.to[r + c] - p.from[r + c] } return }
     for (let i = 1; i <= n; i++) { this.t += h; const u = i / n; for (const c of this.colliders) c.mix(u); for (const p of this.pieces) this.step(p, h, u) }

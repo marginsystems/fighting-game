@@ -12,12 +12,12 @@ const EDGES = .44, CORNER = 3.05                      // space kept beside a fig
 export class Director {
   constructor(aspect = 16 / 9) {
     this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0); this.heat = S(0); this.fly = S(0)
-    this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.aim = 0; this.focus = null; this.chain = { k: 0, dir: 1, left: 0 }; this.least = 0
+    this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.arc = null; this.swung = -9; this.aim = 0; this.focus = null; this.chain = { k: 0, dir: 1, left: 0 }; this.least = 0
     this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
   reset(a, b) {
     for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead, this.heat, this.fly]) put(s, 0); this.chain.k = this.chain.left = 0
-    this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
+    this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.arc = null; this.swung = this.t - 9; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
   }
 
   // where the calm camera stands for these two
@@ -44,16 +44,18 @@ export class Director {
   quake(power) { const p = power * this.calm; this.kickY.v -= 1.9 * p; this.trauma = Math.min(1, this.trauma + .42 * p) }
   // stay close to a place for a moment: a counter, a crushing blow, a super that starts
   lean({ x, y, power = 1, time = .3, dir = 0 }) { if (this.down) return; this.spot = { x, y, power: power * this.calm, left: time, dir } }
+  // a heavy counter: the picture swings around the blow while time crawls and is back in its place within a second. Rare on purpose: once in five seconds, never for somebody who wants a calm camera
+  swing({ x, y, dir = 1, time = 1.05 }) { if (this.down || this.shot || this.calm < .5 || this.t - this.swung < 5) return false; this.swung = this.t; this.spot = null; this.arc = { x, y, dir: dir || 1, time, t: 0, w: 0 }; return true }
   // one more blow of a combo. n: how many so far, dir: where they drive the other one
   combo(n, dir = 1) { const c = this.chain; if (n < 2) return; if (c.left <= 0) c.dir = dir; c.k = Math.min(1, (n - 1) / 6) * this.calm; c.left = .75 }
   // the knock-out: a slow low swing around the falling body, then back. body() tells where the body is
-  knock({ body, dir = 1, time = 2.5 }) { this.spot = null; const p = body(); this.down = { body, dir, time, t: 0, at: [S(p[0]), S(p[1])] } }
+  knock({ body, dir = 1, time = 2.5 }) { const p = body(); this.down = { body, dir, time, t: 0, at: [S(p[0]), S(p[1])] } }
 
   /* A shot list: [[time, { at, yaw, pitch, d, fov, roll, on }, ease], ...]. Places count from `x`, with +x toward the opponent (`face`). The caller moves shot.t.
      ease: 'io' (default), 'lin', 'in', 'out', 'cut'. on: [side, bone] adds the place of a bone. blend: seconds to come from the fight camera, 0 = cut */
   play(keys, { x = 0, face = 1, blend = 0, where } = {}) { const s = { keys, x, face, where, t: 0 }; return this.film(() => this.frame(this.read(s)), blend, s) }
   // a scene that works its own camera: look(real) gives { eye, at, fov, roll, focus } in the world for every picture
-  film(look, blend = 0, shot = {}) { shot.look = look; shot.blend = blend; this.from = this.now; this.shot = shot; this.mix = blend ? 0 : 1; this.out = null; this.down = null; this.spot = null; return shot }
+  film(look, blend = 0, shot = {}) { shot.look = look; shot.blend = blend; this.from = this.now; this.shot = shot; this.mix = blend ? 0 : 1; this.out = null; this.down = null; this.spot = null; this.arc = null; return shot }
   stop(blend = .5) { if (this.shot) { this.out = blend ? { from: this.now, blend } : null; this.shot = null; this.mix = 1 } }
   pose(k, s) { const [on, bone] = k.on || [], b = on != null && s.where ? s.where(on, bone) : [s.x, 0, 0], a = k.at || [0, 1, 0]; return { at: [b[0] + a[0] * s.face, b[1] + a[1], b[2] + a[2]], yaw: (k.yaw || 0) * s.face, pitch: k.pitch ?? 2, d: k.d ?? 5, fov: k.fov ?? LENS, roll: (k.roll || 0) * s.face } }
   read(s) {
@@ -76,20 +78,27 @@ export class Director {
     return { ...p, d: Math.max(p.d * (1 - .13 * h), this.least * 1.02), yaw: p.yaw - c.dir * 11 * h * (tall ? .4 : 1), pitch: p.pitch - 2.6 * h - 4.6 * f, roll: p.roll + c.dir * .9 * h }
   }
   leaning(p, real) {
-    const s = this.spot, on = !!s && s.left > 0; if (on) s.left -= real
+    const s = this.spot, on = !!s && s.left > 0 && !this.down; if (on) s.left -= real
     const k = spring(this.near, on ? s.power : 0, real, on ? 17 : 5.5, .9); if (!s) return p
     if (!on && Math.abs(k) < .002) { this.spot = null; return p }
     return { ...p, at: [lerp(p.at[0], s.x, .30 * k), lerp(p.at[1], s.y, .20 * k), p.at[2]], d: p.d * (1 - .13 * clamp(k, 0, 1.8)), pitch: p.pitch - 2.2 * k, yaw: p.yaw + s.dir * 5 * k, roll: p.roll - s.dir * 1.5 * k }
   }
-  knocked(p, real) {
+  swinging(p, real, a, b) {
+    const s = this.arc; if (!s) return p; s.t += real; if (this.down) s.rest = Math.max(0, (s.rest ?? 1) - real / .4); const u = s.t / s.time, rest = s.rest ?? 1; if (u >= 1 || !rest) { this.arc = null; return p }          // a knock-out takes over: it fades, it never cuts
+    const tall = this.cam.aspect < 1, go = smooth(0, .8, u), up = Math.max(a.y, b.y), y = clamp(s.y * .55 + .46, .8, 1.3) + up * .4, whole = (up + HEAD + .3 - y) / Math.tan(p.fov * RAD / 2); s.w = smooth(0, .24, u) * (1 - smooth(.66, 1, u)) * smooth(0, 1, rest)
+    return this.blendPose(p, { at: [s.x + s.dir * .12, y, 0], yaw: -s.dir * lerp(16, 34, go), pitch: lerp(1.5, -3.5, go), d: Math.max(tall ? p.d * .9 : lerp(3.6, 3.05, go), up > .1 ? whole : 0), fov: p.fov, roll: s.dir * 3 * go }, s.w)
+  }
+  knocked(p, real, a, b) {
     const k = this.down; if (!k) return p
     k.t += real; const u = k.t / k.time; if (u >= 1) { this.down = null; return p }
-    const b = k.body(), x = spring(k.at[0], b[0], real, 7), y = spring(k.at[1], b[1], real, 7), w = smooth(0, .20, u) * (1 - smooth(.66, 1, u)), go = smooth(-.1, .8, u)
-    return this.blendPose(p, { at: [x, Math.max(.42, y * .8 + .12), 0], yaw: k.dir * lerp(8, 38, go), pitch: lerp(1, -4.5, go), d: lerp(4.3, 3.3, go), fov: p.fov, roll: -k.dir * 2.5 }, w)
+    const c = k.body(), x = spring(k.at[0], c[0], real, 7), y = spring(k.at[1], c[1], real, 7), w = smooth(0, .20, u) * (1 - smooth(.66, 1, u)), go = smooth(-.1, .8, u)
+    // the last blow fell in the air: both stay whole until they are down
+    const up = Math.max(a.y, b.y), mid = Math.max(.42, y * .8 + .12) + up * .42, whole = up > .05 ? (up + HEAD + .22 - mid) / Math.tan(p.fov * RAD / 2) * Math.min(1, .7 + up * .6) : 0
+    return this.blendPose(p, { at: [x, mid, 0], yaw: k.dir * lerp(8, 38, go), pitch: lerp(1, -4.5, go), d: Math.max(lerp(4.3, 3.3, go), whole), fov: p.fov, roll: -k.dir * 2.5 }, w)
   }
 
   update(real, a, b) {
-    this.t += real; const calm = this.frame(this.knocked(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real), real)); let p = calm
+    this.t += real; const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real), real, a, b), real, a, b)); let p = calm
     if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
     else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
     this.now = p; this.focus = (this.shot && p.focus) || null
