@@ -2,7 +2,7 @@
 import { createEvents } from '../src/events.js'
 import { createWorld } from '../src/view/world.js'
 import { createGame } from '../src/game/game.js'
-import { need } from '../src/anim/mocap/apart.js'
+import { press } from '../src/anim/mocap/apart.js'
 import { keysOf } from '../src/sim/frames.js'
 
 const ask = new URLSearchParams(location.search), canvas = document.getElementById('view'), sheet = document.getElementById('sheet'), pen = sheet.getContext('2d'), events = createEvents()
@@ -16,7 +16,7 @@ function set({ gap = 1, y = 0, x = -.2, foe = 'idle', hp }) {
   m.start(1); m.fight(); const [p, q] = m.f; world.reset(m); p.x = p.prevX = x - gap / 2; q.x = q.prevX = x + gap / 2; for (const f of m.f) { f.meter = 3; f.go('idle') } if (y) { p.y = p.prevY = p.top = y; p.go('jump'); p.vy = 0 } if (hp) q.hp = hp; void foe; keys = [0, 0]; game.tick(1 / 60); game.tick(1 / 60)
 }
 // how deep the bodies are inside each other right now, in centimetres
-const deep = () => { const [a, b] = world.cast, x = world.cast.map((h) => h.body.group.position.x); a.balls.put(x[0], a.face); b.balls.put(x[1], b.face); return Math.round(need(a.balls, b.balls, x[1] > x[0] ? 1 : -1).most * 100) }
+const deep = () => { const [a, b] = world.cast, x = world.cast.map((h) => h.body.group.position.x); a.balls.put(x[0], a.face); b.balls.put(x[1], b.face); return Math.round(press(a.balls, b.balls, x[1] > x[0] ? 1 : -1) * 100) }
 // rows: { by: 0 | 1, move, gap, y, block, from, every, then: [[step, side, keys], ...] }
 window.exchange = async (rows, { n = 12, every = 3, zoom = 1.5, h: tall } = {}) => {
   const W = innerWidth, H = innerHeight, h = tall || H / rows.length, w = W / n, info = []; sheet.width = W; sheet.height = H; pen.fillStyle = '#101214'; pen.fillRect(0, 0, W, H); document.querySelectorAll('b').forEach((b) => b.remove()); world.size(W, H, 1)

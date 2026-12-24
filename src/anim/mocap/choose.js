@@ -9,6 +9,7 @@ export function choose(h, f, a, df, foe) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
   if (h.stateKey !== s + f.count) { h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
   const early = (h.give || 0) * (1 - clamp(t / 14))                // what the body already gave way while the blow stood still
+  if (s !== 'float' || !f.bounced) h.bounce = 0
   switch (s) {
     case 'walk': { const c = C[f.walkDir > 0 ? 'walkF' : 'walkB'], n = c.take.n - 1; h.cycle += Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long)) * n; out.name = c.name; out.key = c.name; out.pic = h.cycle % n; break }
     case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
@@ -22,7 +23,8 @@ export function choose(h, f, a, df, foe) {
       const kind = f.crouched ? 'hitCrouch' : f.level === 'low' ? 'hitLow' : f.level === 'high' ? (f.rising ? 'hitUp' : f.heavy > 1 ? 'hitHigh2' : 'hitHigh') : f.heavy > 1 ? 'hitMid2' : 'hitMid', all = Math.max(8, f.stunAll || 20)
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count); out.key = 'hit' + f.count; const [from, full, end] = C[out.name].hit, peak = f.heavy ? full : lerp(from, full, .62); const u = t + early; out.pic = u < 4 ? lerp(from, peak, smooth(-1.5, 4, u)) : f.heavy ? peak + (u - 4) * clamp((end - peak) / (all - 4), .28, .95) : lerp(peak, from, smooth(5, all, u)); break      // a light blow only makes the body give and come back
     }
-    case 'float': { out.name = h.fell; out.key = 'float' + f.count; out.t = f.vy > 0 ? 50 * (1 - f.vy / Math.max(f.vy0, .5)) : 50 + 50 * (1 - y / Math.max(f.top, .05)); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 } if (f.bounced) out.key += 'b'          // off the floor again: the pose of the fall goes on from where it is
+    case 'float': { out.name = h.fell; out.key = 'float' + f.count; out.t = f.vy > 0 ? 50 * (1 - f.vy / Math.max(f.vy0, .5)) : 50 + 50 * (1 - y / Math.max(f.top, .05)); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 }
+      if (f.bounced) { h.bounce ||= f.count; if (h.bounce === f.count) { out.t = 100 - 14 * (f.vy > 0 ? 1 - f.vy / Math.max(f.vy0, .5) : clamp(y / Math.max(f.top, .05), 0, 1)); out.key += 'b' } }          // off the floor again: it lies in the air as it lay on the floor, nobody sits up on the way
       out.t = clamp(out.t + early * 2.4, 0, 100); if (h.again) { out.t = lerp(40, 100, out.t / 100); out.blend = 3 } break }          // struck again in the air they stay on their back, nobody stands up in between
     case 'wall': out.name = 'wall'; break
     case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : 'down'; break

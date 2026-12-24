@@ -24,6 +24,7 @@ export class Player {
     this.q = new Float32Array(n * 4); this.raw = new Float32Array(n * 4); this.next = new Float32Array(n * 4); this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.spin = new Float32Array(n * 3)
     this.hip = [0, 1, 0]; this.rawHip = [0, 0, 0]; this.nextHip = [0, 0, 0]; this.hipOff = [0, 0, 0]; this.hipVel = [0, 0, 0]; this.hipSpin = [0, 0, 0]
     this.P = bones.map((b) => b.p.slice()); this.R = bones.map((b) => b.q.slice()); this.D = bones.map(() => [0, 0, 0, 1]); this.key = null; this.age = 1; this.blend = 1; this.look = 0; this.low = { to: 0, now: 0, rate: .11, bone: -1, sink: 0, tilt: 0 }
+    this.lane = 0          // metres to one side at which this body stands in a fight, not in a scene (apart.js)
     this.push = {}; this.fast = {}; for (const k in SPRINGS) { this.push[k] = [0, 0, 0]; this.fast[k] = [0, 0, 0] }
     this.extra = new Map(); for (const [k, [list]] of Object.entries(SPRINGS)) for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
     this.trail = new Map(TRAIL.map(([a, b, k]) => [this.index.get(a), [this.index.get(b), k]]).filter(([a, [b]]) => a !== undefined && b !== undefined)); this.wind = [0, 0]; this.lean = 0
@@ -91,12 +92,12 @@ export class Player {
      y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
   play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0, wind = null }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
-    if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go)
+    if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go); else this.rawHip[2] += this.lane
     if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
     const sole = this.feet.ok ? this.feet.read(c, f, [0, 0, 0, 0]) : [0, 0, 0, 0], firm = how === 'air' || y > .02 ? 0 : 1; if (key !== this.key) { const melt = this.key !== null && blend > 0; for (let i = 0; i < 4; i++) this.soleOff[i] = melt ? this.sole[i] - sole[i] : 0; if (!melt) this.footing = firm }
     if (key !== this.key) {
       if (this.key !== null && blend > 0) {
-        this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); if (how === 'air') this.nextHip[1] = this.rawHip[1]
+        this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); else this.nextHip[2] += this.lane; if (how === 'air') this.nextHip[1] = this.rawHip[1]
         for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; log(q, raw, k, off, j); log(next, raw, k, vel, j); let m = 0; for (let i = 0; i < 3; i++) { vel[j + i] = spin[j + i] - vel[j + i] * 2; m += vel[j + i] * vel[j + i] } m = Math.sqrt(m) * blend * .148; if (m > .5) for (let i = 0; i < 3; i++) vel[j + i] *= .5 / m }
         for (let i = 0; i < 3; i++) { this.hipOff[i] = this.hip[i] - this.rawHip[i]; this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -.05, .05) } this.age = 0; this.blend = blend
       } else { off.fill(0); vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.age = 1; this.blend = 1 }

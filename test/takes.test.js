@@ -5,7 +5,8 @@ import { Player } from '../src/anim/mocap/player.js'
 import { choose } from '../src/anim/mocap/choose.js'
 import { mirrored, narrow } from '../src/anim/mocap/takes.js'
 import { Aim } from '../src/anim/mocap/aim.js'
-import { Apart, split } from '../src/anim/mocap/apart.js'
+import { Apart, BACK, LANE, nearest, split } from '../src/anim/mocap/apart.js'
+import { wayOf } from '../src/anim/mocap/way.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
 import { FIGHTERS } from '../src/sim/moves.js'
@@ -71,13 +72,57 @@ test('a blow that rises or dives is aimed along the way the body will really fly
   const dive = aim.path(f({ hits, air: true, dive: [4, 6, -6] }, 1.5)); assert.ok(dive.at(-1)[1] < 1.2 && dive.at(-1)[0] > .2, `the dive hangs in the air at ${dive.at(-1)}`)
 })
 
+// ---- two bodies made of a few balls, [bone, forward, up, thickness, sideways], head and trunk first, and a blow between them
+const doll = (at) => ({ list: at.map(([n]) => [0, 0, 0, .05, n]), core: at.filter(([n]) => /Head|Spine|Hips/.test(n)).length, xyz: new Float32Array(at.length * 4), high: 0, put(x, face) { at.forEach(([, a, b, r, z = 0], k) => this.xyz.set([x + face * a, b + this.high, z, r], k * 4)); return this } })
+const deepest = (a, b) => { let most = 0; for (let i = 0; i < a.xyz.length; i += 4) for (let j = 0; j < b.xyz.length; j += 4) most = Math.max(most, a.xyz[i + 3] + b.xyz[j + 3] - Math.hypot(...[0, 1, 2].map((k) => a.xyz[i + k] - b.xyz[j + k]))); return most }
+const man = (x, face, more) => ({ x, y: 0, vx: 0, vy: 0, face, f: 5, seen: 5, hitDone: 0, juggle: 0, d: FIGHTERS.sable, ...more })
+function duel(a, b, { x = [0, .6], strikes, def = {}, one = {}, two = {} }) {
+  const cast = [{ who: 'sable', clip: 'C', face: 1, balls: a, anim: { clips: { C: { strikes } }, stoop() {} } }, { who: 'mako', clip: 'idle', face: -1, balls: b, anim: { clips: {}, stoop() {} } }], aim = new Aim(cast), apart = new Apart(); aim.ghost = () => a
+  return { aim, apart, m: { f: [man(x[0], 1, { state: 'attack', move: 'C', def: { hits: [{ from: 6, to: 8, box: [0, 1, 1, .5], level: 'mid' }], ...def }, ...one }), man(x[1], -1, { state: 'idle', ...two })], hurtBox: (f) => [f.x - .2, 0, f.x + .2, 3], blowBox: (f) => [f.x, 0, f.x + 2, 3] } }
+}
+const leg = [['Hips', 0, 1, .15], ['RightLeg', .6, 1.3, .06], ['RightLeg', .72, 1.32, .06], ['RightLeg', .85, 1.35, .06], ['RightLeg', .97, 1.37, .06], ['RightFoot', 1.1, 1.4, .06]]
+
 test('from close by the spark sits where the limb ends up, not where it passes through', () => {
-  const body = (at) => ({ list: at.map(([n]) => [0, 0, 0, .05, n]), core: at.length, xyz: new Float32Array(at.length * 4), put(x, face) { at.forEach(([, a, b, r], k) => this.xyz.set([x + face * a, b, 0, r], k * 4)); return this } })
-  const kick = body([['Hips', 0, 1, .15], ['RightLeg', .6, 1.3, .06], ['RightFoot', 1.1, 1.4, .06]]), foe = body([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16], ['LeftHand', .3, 1.4, .05]]), hits = [{ from: 6, to: 8, box: [0, 1, 1, .5], level: 'mid' }]
-  const strikes = ['RightFoot', 'RightLeg'], cast = [{ who: 'sable', clip: 'C', face: 1, balls: kick, anim: { clips: { C: { strikes } }, stoop() {} } }, { who: 'mako', clip: 'idle', face: -1, balls: foe, anim: { clips: {}, stoop() {} } }], aim = new Aim(cast), apart = new Apart(); aim.ghost = () => kick
-  const man = (x, face, more) => ({ x, y: 0, vx: 0, vy: 0, face, f: 5, seen: 5, hitDone: 0, d: FIGHTERS.sable, ...more }), m = { f: [man(0, 1, { state: 'attack', move: 'C', def: { hits } }), man(.6, -1, { state: 'idle' })], hurtBox: () => [.4, 0, .8, 1.8], blowBox: () => [0, 1, 1.2, 1.5] }
+  const { aim, apart, m } = duel(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16], ['LeftHand', .3, 1.4, .05]]), { strikes: ['RightFoot', 'RightLeg'] })
   aim.update(m, apart, 1); const [x, y] = aim.at[0], end = 1.1 - .35 * 1.0; assert.ok(Math.abs(y - 1.4) < .02 || Math.abs(y - 1.3) < .02, `the spark hangs at ${y.toFixed(2)} m`); assert.ok(x > end - .25, `the spark sits at ${x.toFixed(2)} m, the foot ends up near ${end.toFixed(2)} m`)
   assert.deepEqual([split([.35, .65], [-5, -4.9], 1, 4.9), split([.35, .65], [4.7, 5], 1, 4.9), split([.35, .65], [5, 4.7], -1, 4.9), split([.35, .65], [0, 1], 1, 4.9)], [[0, 1], [1, 0], [0, 1], [.35, .65]], 'somebody is pushed through a wall')
+})
+
+test('limbs that pass each other leave both bodies alone, and a leg in a belly is out again after a few pictures without a jump', () => {
+  const run = (a, b, x, n) => { const apart = new Apart(); let most = 0; for (let i = 0; i < n; i++) { const was = [...apart.off]; apart.solve(x, [1, -1], [a, b], [.5, .5], 1, 9); most = Math.max(most, ...apart.off.map((v, k) => Math.abs(v - was[k]))) } a.put(x[0] + apart.off[0], 1); b.put(x[1] + apart.off[1], -1); return { off: apart.off, most, left: deepest(a, b) } }
+  const hand = run(doll([['Hips', 0, 1, .13], ['LeftHand', .6, 1, .04]]), doll([['Hips', 0, 1, .13], ['LeftFoot', .5, 1, .05]]), [0, 1], 20); assert.deepEqual(hand.off, [0, 0], 'a hand is past a foot, they do not touch, and still the bodies are pushed')
+  const belly = run(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), [0, .8], 14); assert.ok(belly.off[1] - belly.off[0] > .3, `only ${(belly.off[1] - belly.off[0]).toFixed(2)} m apart`); assert.ok(belly.left < .02, `the leg is still ${belly.left.toFixed(3)} m inside`); assert.ok(belly.most < .07, `a jump of ${belly.most.toFixed(2)} m in one picture`)
+})
+test('the way to the target is made during the wind-up and given back slowly, and a slam on the floor does not slide', () => {
+  const reach = (more) => { const { aim, apart, m } = duel(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), { x: [0, 1.7], strikes: ['RightFoot', 'RightLeg'], ...more }), f = m.f[0], seen = []; f.f = f.seen = -4; for (let i = 0; i < 10; i++) { apart.solve([0, 1.7], [1, -1], [doll(leg), doll([['Hips', 0, 1, .16]])], [.5, .5], 1, 9); aim.update(m, apart, 1); f.f++; seen.push(apart.reach[0]) } return { seen, apart } }
+  const { seen, apart } = reach({}); assert.ok(Math.abs(seen.at(-1) - .38) < .05, `it glides ${seen.at(-1).toFixed(2)} m`); seen.forEach((v, i) => assert.ok(v >= (seen[i - 1] ?? 0) - 1e-9 && v - (seen[i - 1] ?? 0) < .086, `pulled back or thrown at step ${i}: ${seen.map((v) => v.toFixed(2))}`))
+  apart.going.fill(false); for (let i = 0, was = apart.reach[0]; i < 40; i++) { apart.fade(1); assert.ok(was - apart.reach[0] <= BACK + 1e-9 && apart.reach[0] >= 0); was = apart.reach[0] } assert.ok(apart.reach[0] < .01, 'it stays away')
+  assert.equal(reach({ def: { quakeAt: 6 } }).seen.at(-1), 0, 'the slam slides over the floor')
+})
+test('a run of blows looks ahead to the next one, and front feet on one line do not push the two through the hall', () => {
+  const boxer = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['RightHand', .5, 1.4, .05], ['LeftFoot', .35, .05, .05]]), foe = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['LeftFoot', .35, .05, .05]]), hits = [{ from: 1, to: 2 }, { from: 8, to: 9 }]
+  const { aim, apart, m } = duel(boxer, foe, { x: [0, 1.2], strikes: ['RightHand'], def: { hits } }); m.f[0].f = m.f[0].seen = 3; aim.update(m, apart, 1); assert.ok(apart.reach[0] > .05, 'the first blow is over, and nobody goes to meet the second one')
+  for (let i = 0; i < 90; i++) { apart.solve([0, 1.2], [1, -1], [boxer, foe], [.35, .65], 1, 9); aim.update(m, apart, 1) } assert.ok(Math.abs(apart.reach[0]) < .6 && Math.max(...apart.off.map(Math.abs)) < .2, `reach ${apart.reach[0].toFixed(2)}, pushed ${apart.off.map((v) => v.toFixed(2))}`)
+  assert.ok(LANE.sable * LANE.mako < 0, 'both keep to the same side')
+})
+test('in the air limb and body meet also up and down, and who falls reaches the floor', () => {
+  const foot = doll([['Hips', 0, 1.6, .15], ['RightFoot', .5, 1.2, .06]]), foe = doll([['Hips', 0, .8, .15], ['Spine2', 0, .8, .15]]), { aim, apart, m } = duel(foot, foe, { x: [0, .6], strikes: ['RightFoot'], one: { y: .6, vy: 0 }, two: { y: .5, state: 'float' } }); m.f[0].d = m.f[1].d = { ...FIGHTERS.sable, gravity: 0 }
+  const show = () => { foot.high = apart.high(0, .6); foot.put(apart.reach[0], 1); foot.high = 0; foe.high = apart.high(1, .5); foe.put(.6 + apart.reach[1], -1); return nearest(foot, foe, 1, ['RightFoot']) }
+  const off = Math.hypot(...show().slice(0, 2)); m.f[0].f = m.f[0].seen = -3; for (let i = 0; i < 10; i++) { show(); aim.update(m, apart, 1); m.f[0].f++ } const left = Math.hypot(...show().slice(0, 2)); assert.ok(off > .2 && left < .05, `${off.toFixed(2)} m between them before, ${left.toFixed(2)} m at contact`)
+  assert.ok(apart.lift[1] > .1); apart.going.fill(false); apart.land = [Infinity, 3]; for (const land of [3, 2, 1]) { apart.land[1] = land; apart.fade(1) } assert.equal(apart.lift[1], 0, 'it hangs above the floor when it lands'); assert.equal(apart.high(1, 0), 0)
+})
+test('a fighter aims with the own limbs, also after both have changed places', () => {
+  const t = danced(12, 1), clips = { idle: { take: 't', loop: true }, C: { take: 't', strikes: ['LeftFoot'] } }, cast = ['sable', 'mako'].map((who) => { const anim = new Player(body, { t }, clips); anim.lane = LANE[who]; return { who, anim } }), aim = new Aim(cast), side = (i) => aim.ghost(i, 'C', 3).p.P[0][2]
+  assert.deepEqual([side(0), side(1)].map((v) => +v.toFixed(3)), [LANE.sable, LANE.mako]); cast.reverse(); assert.deepEqual([side(0), side(1)].map((v) => +v.toFixed(3)), [LANE.mako, LANE.sable], 'the poses stayed with the side')
+})
+test('a lunge there and back stays with the body, only what is left at the end is taken out', () => {
+  const n = 41, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p[i * 3] = .6 * Math.sin(i / 40 * Math.PI) + .2 * i / 40; const way = wayOf({ n, p }, { go: 'home', map: (t) => t, end: 40 }), hips = (f) => p[f * 3] - way.at(f)[0]
+  assert.ok(Math.abs(hips(40) - hips(0)) < .03, `it ends ${(hips(40) - hips(0)).toFixed(3)} m beside where it began`); assert.ok(hips(20) - hips(0) > .5, `the lunge is only ${(hips(20) - hips(0)).toFixed(2)} m`)
+})
+test('a body that bounces off the floor stays lying, the next blow lets it fly again', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.mako.idle].flat()[0].take, h = { who: 'mako', anim: new Player(bones, { [idle]: take(40) }, SCORE.mako), clock: 0, cycle: 0 }, f = { who: 'mako', d: FIGHTERS.mako, count: 4, f: 20, pf: 19, x: 0, prevX: 0, y: .2, prevY: .2, vx: 0, vy: -8, vy0: 6, top: 1.2, face: 1, lag: 0, state: 'float', level: 'low', kick: false }
+  const at = (more) => { Object.assign(f, more); f.prevY = f.y; f.f++; return choose(h, f, 1, 1, f).t }, seen = [at({ y: .1 }), at({ y: .02 })]; assert.ok(seen[1] > 95); Object.assign(f, { bounced: true, vy0: 3, top: .3 })
+  for (const [vy, y] of [[3, .01], [2, .12], [1, .22], [0, .3], [-1, .25], [-2, .14], [-3, .02]]) seen.push(at({ vy, y })); seen.forEach((v, i) => i && assert.ok(v > 85 && Math.abs(v - seen[i - 1]) < 12, `it sits up on the way: ${seen.map((v) => v.toFixed(0))}`)); f.count++; assert.ok(at({ vy: 5, vy0: 6, y: .3, f: 1 }) < 80, 'the next blow finds it frozen')
 })
 
 test('the hand that strikes is closed, the other one stays as it was recorded', () => {
