@@ -8,14 +8,15 @@ from common import *
 import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
-ORDER = ['head', 'skin', 'eyes', 'teeth', 'hair_cap', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
+ORDER = ['head', 'skin', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
 # material: [longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal]
-SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
-MASKED, TWO, SAME = {'hair_cards'}, {'hair_cards', 'hair_cap'}, {'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # SAME: stencils that only show the game where to grow hairs, they share the pictures of another material
+SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
+MASKED, TWO = {'hair_cards': .4, 'hair_shaved': .5}, {'hair_cards', 'hair_cap', 'hair_brow', 'hair_lash'}
+SAME = {'hair_shaved': 'hair_cap', 'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # stencils: they only show the game where to grow hairs. A picture they do not have themselves is the one of the cap
 
 
 class Glb:
-    def __init__(self): self.bin = bytearray(); self.j = {'asset': {'version': '2.0', 'generator': 'tools/fighters/sable'}, 'bufferViews': [], 'accessors': [], 'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp']}
+    def __init__(self): self.made = {}; self.bin = bytearray(); self.j = {'asset': {'version': '2.0', 'generator': 'tools/fighters/sable'}, 'bufferViews': [], 'accessors': [], 'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp']}
     def view(self, data, target=None, stride=None):
         while len(self.bin) % 4: self.bin.append(0)
         v = {'buffer': 0, 'byteOffset': len(self.bin), 'byteLength': len(data)}
@@ -68,15 +69,16 @@ def rig(pieces):
 
 
 def material(g, mat):
-    of = SAME.get(mat, mat); twin = next((q for q in g.j['materials'] if SAME.get(q['name'], q['name']) == of), None)          # its pictures are in the file already
-    if twin: g.j['materials'].append({**twin, 'name': mat}); return len(g.j['materials']) - 1
-    c, nn, o, k, qc, qn = SIZES.get(of, (2048, 2048, 1024, 0, 78, 72)); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; T = lambda s: os.path.join(TEX, f'{of}_{s}.png'); sizes = []
-    t, b = picture(g, T('color'), c, qc, Image.open(T('color')).mode == 'RGBA'); pbr['baseColorTexture'] = {'index': t}; sizes.append(b)
-    t, b = picture(g, T('normal'), nn, qn); m['normalTexture'] = {'index': t}; sizes.append(b)
-    t, b = picture(g, T('orm'), o, 80); pbr['metallicRoughnessTexture'] = {'index': t}; m['occlusionTexture'] = {'index': t}; sizes.append(b)
-    if k and os.path.exists(T('mask')): t, b = picture(g, T('mask'), k, 80); m['extras'] = {'mask': t}; sizes.append(b)
-    if of in MASKED: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .4
-    if of in TWO or mat.startswith('cloth'): m['doubleSided'] = True
+    c, nn, o, k, qc, qn = SIZES.get(mat, SIZES.get(SAME.get(mat), (2048, 2048, 1024, 0, 78, 72))); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; sizes = []; T = lambda s: next((q for q in (os.path.join(TEX, f'{x}_{s}.png') for x in (mat, SAME.get(mat, mat))) if os.path.exists(q)), '')
+    def add(s, *how):
+        q = T(s)
+        if q not in g.made: g.made[q], b = picture(g, q, *how); sizes.append(b)
+        return g.made[q]
+    pbr['baseColorTexture'] = {'index': add('color', c, qc, Image.open(T('color')).mode == 'RGBA')}; m['normalTexture'] = {'index': add('normal', nn, qn)}
+    t = add('orm', o, 80); pbr['metallicRoughnessTexture'] = {'index': t}; m['occlusionTexture'] = {'index': t}
+    if k and T('mask'): m['extras'] = {'mask': add('mask', k, 80)}
+    if mat in MASKED: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = MASKED[mat]
+    if mat in TWO or mat.startswith('cloth'): m['doubleSided'] = True
     g.j['materials'].append(m); print(f'  {mat}: textures {[round(x / 1e6, 2) for x in sizes]} MB'); return len(g.j['materials']) - 1
 
 

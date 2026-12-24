@@ -185,7 +185,7 @@ def strands(W, H, n, rng, SS=4, width=(.7, 1.5), clumps=6, pull=(.0, .55), edge=
     return g(col), g(hgt), g(nx), g(sl) / SS, A_
 
 
-DARK, WARM, ROOT = linear(hexa('191310')), linear(hexa('3a261b')), linear(hexa('5e4231'))       # the hair, its warm tips, and its roots, where hair and skin mix below the size of a pixel
+DARK, WARM, ROOT = linear(hexa('191310')), linear(hexa('3a261b')), linear(hexa('46332a'))       # the hair, its warm tips, and its roots, where hair and skin mix below the size of a pixel
 
 
 def paint(lum, hgt, nx, sl, alpha, rng, clump=3.0, mode='nearest', warm=0., fine_=.62):
@@ -211,7 +211,7 @@ def atlas():
             if kind == 'line':
                 x = (np.arange(W) + .5) / W * 2 - 1; lum = (.9, 1.5, 0)[lock]; v = np.arange(H) / H; c = mix(ROOT * (.50 + .20 * lum), DARK * lum + (WARM - DARK) * max(0, lum - .9) * .7, smooth(.08, .42, v)[:, None, None]) if lock < 2 else ROOT * .40 * np.ones((H, W, 1)); pad = 2 if lock < 2 else 26; al[:, a - 2:b + pad] = 1; col[:, a - 2:b + pad] = c[:, :1]; nor[:, a:b] = unit(np.stack([np.broadcast_to(x * .7, (H, W)), np.zeros((H, W)), np.ones((H, W))], -1)); orm[:, a - 2:b + pad] = [.70, .80, 0] if lock < 2 else [.85, .74, 0]; continue
             L, h, nx, sl, aa = strands(W, H, rng=rng, **kinds[kind]); L = L * (1.0, .72, 1.32)[lock]; c, ao, r, n = paint(L, h, nx, sl, aa, rng, warm=.40); m = aa > .02
-            k = smooth(*((.62, .02) if kind == 'baby' else (.062, .004)), (np.arange(H) + .5) / H)[:, None] * (.25 if kind in ('mid', 'thin') else 1); c = mix(c, ROOT * np.clip(L, .5, 1.5)[..., None], .80 * k[..., None]); ao = mix(ao, 1, .75 * k)
+            k = smooth(*((.62, .02) if kind == 'baby' else (.062, .004)), (np.arange(H) + .5) / H)[:, None] * (.25 if kind in ('mid', 'thin') else 1); c = mix(c, ROOT * np.clip(L, .5, 1.5)[..., None], .50 * k[..., None]); ao = mix(ao, 1, .75 * k)
             c = bleed(c, m); n = bleed(n, m); col[:H, a:b] = c; al[:H, a:b] = np.clip(aa * 1.18, 0, 1); nor[:H, a:b] = n; orm[:H, a:b, 0] = bleed(ao, m); orm[:H, a:b, 1] = bleed(r, m)
     rgba = np.concatenate([srgb(col), al[..., None]], -1); write('hair_cards_color.png', rgba); write('hair_cards_normal.png', nor * .5 + .5); write('hair_cards_orm.png', orm)
 

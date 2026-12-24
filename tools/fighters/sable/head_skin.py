@@ -4,7 +4,7 @@ Toward the neck ring everything fades into tone.field(), which the body is paint
 import pack as body
 import tone
 from common import *
-from head import Head, LM, EYE, BALL, IRIS, AMAX, APOW, BROW_UP, BROW_H, ball, SCAR, unit, NH, back, place, unspin
+from head import Head, LM, EYE, BALL, IRIS, AMAX, APOW, BROW_UP, BROW_H, SIZE, ball, SCAR, unit, NH, back, place, unspin
 
 def skin_colour(melanin, blood, yellow):
     """sRGB colour of skin from amounts where 1, 1, 1 is her normal tone. The same as tone.skin with its own numbers"""
@@ -38,10 +38,16 @@ class Paint:
         return out
 
 
+# where the hair ends, as angle round the head (0 in front, 90 at the ear, 180 behind) and height: over the forehead, a step back at the temple, the sideburn, tight round the ear and down behind it to the nape
+EDGE = [(0, 1.7005), (18, 1.7000), (29, 1.6955), (36, 1.6860), (41, 1.6720), (44.5, 1.6590), (48.5, 1.6500), (53, 1.6445), (56, 1.6385), (58.5, 1.6285), (60.5, 1.6140), (63, 1.6035), (67, 1.6000), (70, 1.6055), (73, 1.6215), (77, 1.6285), (85, 1.6310), (93, 1.6305), (98.5, 1.6255), (101.5, 1.6130), (104, 1.5985), (107, 1.5870), (112, 1.5775), (120, 1.5690), (131, 1.5605), (143, 1.5525), (160, 1.5460), (180, 1.5430)]
+
+
 def hair_area(x, y, z):
     """how far inside the hairline a place is, metres. Above 0 there is hair"""
-    deg = np.arange(181.); line = np.interp(deg, [0, 18, 34, 46, 56, 64, 72, 80, 88, 100, 112, 122, 135, 155, 180], [1.703, 1.702, 1.696, 1.684, 1.660, 1.634, 1.612, 1.606, 1.632, 1.640, 1.622, 1.594, 1.566, 1.552, 1.547]); line = np.convolve(np.pad(line, 6, mode='edge'), np.hanning(15)[1:-1] / np.hanning(15).sum(), 'valid')
-    steep = np.gradient(line) / (np.radians(1) * .078); phi = np.degrees(np.arctan2(np.abs(z), x - .010)); return (y - np.interp(phi, deg, line)) / np.sqrt(1 + np.interp(phi, deg, steep) ** 2)
+    from scipy.interpolate import PchipInterpolator
+    from scipy.spatial import cKDTree
+    deg, high = np.array(EDGE).T; line = PchipInterpolator(deg, high); d = np.arange(0, 180.01, .1); phi = np.degrees(np.arctan2(np.abs(z), x - .010)); k = np.radians(1) * .076
+    far, _ = cKDTree(np.stack([d * k, line(d)], 1)).query(np.stack([phi * k, y], -1), workers=2, distance_upper_bound=.06); return (np.minimum(far, .06) * np.sign(y - line(phi))).astype(F32)
 
 
 def lips(q, lm):
@@ -76,7 +82,7 @@ def head(size):
     from time import time; t0 = time(); D = load('head'); full = dict(np.load(os.path.join(CACHE, 'head_full.npz')).items()); f, uv, src, lm = D['f'], D['uv'], full['src'], full['lm']; v, n = back(D['v']).astype(F32), unspin(D['n']).astype(F32)
     E = load('eyes'); T = load('teeth'); B = body.fine(1); bt = B['tri'][(B['v'][B['tri']][:, :, 1].max(1) < 1.516) & (B['v'][B['tri']][:, :, 1].min(1) > 1.25)]; ao = occlusion([(v, f), (back(E['v']), E['f']), (back(T['v']), T['f']), (back(B['v']), bt)], v, n); K = Paint(v, f, uv, n, size); p, x, y, z, a = K.p, K.x, K.y, K.z, K.a; dist = K.of(full['d'].astype(F32)); own = smooth(.002, .032, dist); low = np.where(own < 1)[0]; P = place(p[low]).astype(F32); plain = tone.field(P); plain['h'] = plain['h'] * .6;          # the body's picture is coarser and shows less of the fine relief
     AO = np.clip(K.of(ao), 0, 1); G = K.spot; print('ready', round(time() - t0, 1), len(p))
-    N1, N2, N3, N4 = noise(p, .026, 1, 2), noise(p, .0072, 2, 3), noise(p, .0021, 3, 2), noise(p, .0006, 4, 1)
+    N1, N2, N3, N4 = noise(p, .026, 1, 2), noise(p, .0072, 2, 3), noise(p, .0021, 3, 2), noise(p, .0006, 4, 1); taut = K.of(stretched(D, v, f)); N3, N4 = N3 * (1 - .85 * taut), N4 * (1 - .85 * taut)
     L = lips(p, lm); below = smooth(1.560, 1.553, y); lip = smooth(-.0005 - .0005 * below, .0007 + .0003 * below, L + N3 * .0006 + N4 * .0002); hair = hair_area(x, y, z); front = smooth(.045, .085, x)
     # which zone: nose, cheeks, forehead, chin, lids, bags, neck, ears
     nose = np.maximum(G((.139, 1.597, .001), .016), np.maximum(G((.127, 1.590, .013), .010), G((.129, 1.612, 0), .014) * .8)); cheek = G((.098, 1.594, .045), .026, .95); brow_h = G((.108, 1.678, 0), .034) + G((.098, 1.676, .034), .030); brow_h = np.minimum(brow_h, 1); chin = G((.115, 1.526, 0), .016)
@@ -104,7 +110,8 @@ def head(size):
     # ---- blue of veins and of thin skin under the eyes
     vein = veins(K); blue = np.clip(vein * .50 + bag * .12 + lid * .07 + G((.1055, 1.6165, .0205), .0055) * .25, 0, 1)[:, None] * own[:, None]; col *= 1 - blue * np.array([.24, .11, .02], F32)
     # ---- shaved side, hairline, brows
-    shade, dots, cover, crop_ = crop(K, hair, N1, N2, N3); col = linear(srgb(np.clip(col, 0, 1)) * (1 - shade[:, None]) + srgb(HAIR) * shade[:, None]).astype(F32)
+    shade, dots, cover, crop_ = crop(K, hair, N1, N2, N3); grey = (crop_ * .72)[:, None]; col = col * (1 - grey) + (col @ np.array([.30, .56, .14], F32))[:, None] * np.array([1.06, 1.0, .97], F32) * grey          # hairs that end in the skin make it grey
+    col = linear(srgb(np.clip(col, 0, 1)) * (1 - shade[:, None]) + srgb(HAIR) * shade[:, None]).astype(F32)
     br = np.maximum(brow_shade(K, lm, N3) * .46, brow_paint(K, full) * .95) * (1 - .85 * smooth(.20, .65, scar)); col = col * (1 - br[:, None] * (.92 + .08 * N4[:, None]) * np.array([.85, .895, .915], F32))
     lids = full['lids']; lash = np.maximum.reduce([K.line(lids[i][2:-1:3], .00078, False) * k for i, k in ((0, 1.), (1, .34), (2, 1.), (3, .34))]); halo = np.maximum(K.line(lids[0][2:-1:3], .0021, False), K.line(lids[2][2:-1:3], .0021, False)); col *= 1 - np.maximum(lash * .93, halo * .15)[:, None] * np.array([.92, .97, .985], F32)
     hollow = np.maximum(G((.1035, 1.6120, .0205), .0070), G((.1040, 1.6250, .0190), .0060) * .6); col *= 1 - (hollow * .08 * (1 + .3 * N3))[:, None] * np.array([.85, 1.05, .95], F32)          # tired: dark beside the nose, under the inner corner
@@ -119,7 +126,7 @@ def head(size):
     for i, (w, s, dep) in enumerate(pz.values()):
         c = cells(p + N3[:, None] * s * .25, s, 40 + i); pit = smooth(.44, .08, c[:, 0]) * (.25 + .75 * c[:, 2]); h -= pit * w * dep; tot += w; col *= 1 - (pit * w * (.20 if i < 2 else .10) * own)[:, None] * np.array([.7, 1., 1.05], F32)
     c = cells(p, .00074, 47); h -= smooth(.42, .10, c[:, 0]) * np.clip(1 - tot, .0, 1) * .000020 * (1 - lip); c = cells(p * (1, .8, 1) + N3[:, None] * .0001, .00042, 48); h -= smooth(.16, .0, c[:, 1] - c[:, 0]) * .0000065 * (1 - lip)          # fine net of lines over all skin
-    h += N2 * .000040 + N3 * .000020 + N4 * .000006 + noise(p, .011, 51, 2) * .00009 * front
+    h += N2 * .000040 + N3 * .000020 + N4 * .000006 + noise(p, .011, 51, 2) * .00009 * front; h *= 1 - .7 * taut
     wander = noise(p, .017, 71, 2) * .0034 + N2 * .0006
     for i, (yy, dep, mid, wide) in enumerate(((1.6700, .000040, .012, .020), (1.6768, .000075, -.006, .034), (1.6846, .000066, .010, .030), (1.6931, .000038, -.012, .022))): h -= np.exp(-((y - yy + (a / .05) ** 2 * .005 + (z - mid) * .05 * (-1) ** i + wander) / (.00062 + .00025 * N1)) ** 2) * dep * np.exp(-((z - mid) / wide) ** 4) * smooth(.08, .09, x) * np.clip(.55 + 1.1 * noise(p * (1, .3, 1), .012, 72 + i, 2), 0, 1.2)
     for s_, sg in ((1, 1), (-1, .85)):
@@ -150,6 +157,13 @@ def head(size):
 CUTS = [(((1.6030, -.0480), (1.5975, -.0520), (1.5900, -.0540), (1.5840, -.0545)), .00062, .9), (((1.5745, .0085), (1.5705, .0100), (1.5665, .0108)), .00055, .8), (((1.5300, -.0150), (1.5265, -.0125), (1.5240, -.0090)), .00060, .7)]
 
 
+def stretched(D, v, f):
+    """1 where a closing lid pulls the skin to more than twice its length. Fine marks would turn into streaks there"""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); was = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1); most = np.ones(len(v)); names = [str(k) for k in D['mk']]
+    for k in ('blinkL', 'blinkR'): w = D['v'] + D['md'][names.index(k)]; r = np.linalg.norm(w[e[:, 0]] - w[e[:, 1]], axis=1) / np.maximum(was * SIZE, 1e-6); [np.maximum.at(most, e[:, i], r) for i in (0, 1)]
+    return smooth(1.25, 2.2, most).astype(F32)
+
+
 def on_face(K, y, z):
     """the place on the skin that lies in front of a height and a side"""
     m = np.where((np.abs(K.y - y) < .0012) & (np.abs(K.z - z) < .0012) & (K.x > .05))[0]; return K.p[m[((K.y[m] - y) ** 2 + (K.z[m] - z) ** 2).argmin()]].astype(float)
@@ -167,7 +181,7 @@ def veins(K):
     return out
 
 
-HAIR = np.array([.0092, .0064, .0053], F32)                                             # linear, the dark brown of hair.py, a little cooler because the light in skin turns everything on it red
+HAIR = np.array([.0082, .0066, .0059], F32)                                             # linear, the dark brown of hair.py, a little cooler because the light in skin turns everything on it red
 
 
 def long_hair(K):
@@ -181,13 +195,13 @@ def long_hair(K):
 def crop(K, hair, N1, N2, N3):
     """hair cut to two or three millimetres on her left, and the dark ground under the long hair.
     Returns how far the skin turns into hair colour (0..1, as the eye sees it), the single hairs, and the part under the long hair"""
-    p, z = K.p, K.z; edge = hair + N3 * .0022 + N2 * .0026 + N1 * .0024; t = np.clip((edge + .0055) / .0175, 0, 1); soft = smooth(.10, 1., t) ** 1.15; deep, lie = long_hair(K); left = smooth(-.0005, .0015, PART + .004 - z) * (1 - smooth(.0, .003, deep))
+    p, z = K.p, K.z; edge = hair + N3 * .0022 + N2 * .0026 + N1 * .0024; t = np.clip((edge + .0045) / fade(K.x, z), 0, 1); soft = (t * (1.6 - .6 * t)).astype(F32); deep, lie = long_hair(K); left = smooth(-.0005, .0015, border(K.x) - z) * (1 - smooth(.0, .003, deep))
     under = np.interp(deep + N3 * .0007 + N2 * .0006, [-.0070, -.0030, .0, .008, .015], [.0, .08, .34, .74, .96]).astype(F32) * (1 - left); cover = smooth(.002, .014, deep)
     # the hairs leave a whorl at the crown, run down and a little back on the side; before the long hair they lie the way it does
     crown = np.array([-.045, 1.722, -.012], F32); d = p - crown; far = np.linalg.norm(d, axis=1); flat = lambda q: unit(q - K.n * (q * K.n).sum(1, keepdims=True)); ray = flat(d); ring = np.cross(K.n, ray); near = smooth(.050, .012, far)[:, None]; ray = ray * (1 - .55 * near) + ring * .75 * near; side = smooth(.035, .085, far)[:, None]
     way = flat(ray * (1 - side * .75) + np.array([-.42, -1., 0], F32) * side * .75 + np.stack([N2, N1, N3], 1) * .34 + N2[:, None] * ring * .22); way = np.where((left > .5)[:, None], way, flat(lie + np.stack([N2, N1, N3], 1) * .22)).astype(F32)
     hairs = strokes(K, np.maximum(t ** 1.7 * left, (1 - left) * smooth(-.0065, .003, deep) * .42), way)
-    seam = np.exp(-(np.maximum(-deep, 0) / .0065) ** 2) * left * smooth(.004, .016, edge); up = smooth(1.600, 1.690, K.y); shade = soft * (.73 + .05 * up + .05 * N1 + .05 * N2 + .20 * seam); shade = (shade + (.94 - shade) * hairs * (.42 + .58 * soft)) * np.maximum(left, smooth(.0, .004, PART + .020 - z) * smooth(-.001, .001, deep)); bare = under + (.94 - under) * hairs * (1 - left) * (.55 + .45 * smooth(-.006, .004, deep))
+    seam = np.exp(-(np.maximum(-deep, 0) / .0065) ** 2) * left * smooth(.004, .016, edge); up = smooth(1.600, 1.690, K.y); shade = soft * (.69 + .07 * soft ** 3 + .05 * up + .04 * N1 + .04 * N2 + .10 * seam); shade = (shade + (.94 - shade) * hairs * (.42 + .58 * soft)) * np.maximum(left, smooth(.0, .004, border(K.x) + .016 - z) * np.maximum(smooth(-.001, .001, deep), smooth(-.010, -.035, K.x))); bare = under + (.94 - under) * hairs * (1 - left) * (.55 + .45 * smooth(-.006, .004, deep))
     return np.clip(np.maximum(shade, bare), 0, .96), hairs * (1 - cover), cover, soft * left
 
 
@@ -205,6 +219,16 @@ def strokes(K, dense, way):
             for t in np.arange(0, L, step).tolist(): acc = np.maximum(acc, cv2.remap(dots, xs - fx * t, ys - fy * t, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT) * (1 - .75 * (t / L) ** 1.6))
         out[box] = np.maximum(out[box], acc * ok)
     return out[K.mask]
+
+
+def border(x):
+    """her left ends here: along the parting, and behind the neck where the long hair begins"""
+    return PART + .004 + .019 * smooth(.005, -.035, x)
+
+
+def fade(x, z):
+    """over how many metres the short hair begins: quickly at the forehead, slowly round the ear and at the nape, where the clippers went lower"""
+    return .0150 + .0170 * smooth(52, 68, np.degrees(np.arctan2(np.abs(z), x - .010)))
 
 
 PART = -.035                                                                           # the parting: long hair starts right of it
