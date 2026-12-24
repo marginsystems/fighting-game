@@ -54,6 +54,10 @@ Open http://localhost:5251. `npm test` runs the rules without a browser, `npm ru
 
 The [download](https://github.com/marginsystems/fighting-game/releases/latest) is already built: unzip it, run `npx serve` in the folder and open the address it prints.
 
+## Remix it
+
+Tell your AI agent "remix this game, but make Mako a cat". [REMIX.md](REMIX.md) is the guide it needs: how the game is built, where speed, blows, opponents, looks and sounds live, and a worked example with code. Share the result on [Open Web Arcade](https://openwebarcade.com/games/last-rites/remix).
+
 ## The fighters in this repository
 
 On Open Web Arcade the two are played by characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
