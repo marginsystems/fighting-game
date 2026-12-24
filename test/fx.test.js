@@ -14,3 +14,10 @@ test('warm shows the effects once, as often as it is called, and then puts them 
   }
   console.warn = warn; fx.dispose()
 })
+
+test('a slam throws everything up where it lands: the same slam in the back of the hall is the one of the ring, only further back', () => {
+  const warn = console.warn; console.warn = () => {}; const seen = new Map()          // the dice of the effects start the same way each time, so nothing but the depth may differ
+  const [ring, back] = [undefined, -4].map((z) => { const fx = createFx({ base: '' }), all = []; fx.slam({ x: 1, z, power: 1 }); fx.group.traverse((m) => { const d = m.geometry?.attributes.iA?.data; if (d) all.push([m.name, d.array]) }); return all }); console.warn = warn
+  ring.forEach(([name, a], k) => { const b = back[k][1]; a.forEach((v, i) => { if (v === b[i]) return; assert.ok(Math.abs(b[i] - v + 4) < 1e-4, `${name}: ${v} became ${b[i]}`); seen.set(name, (seen.get(name) || 0) + 1) }) })
+  for (const [name, least] of [['fx sparks', 50], ['fx stones', 10], ['fx smoke', 10], ['fx marks', 2]]) assert.ok(seen.get(name) >= least, `${name}: ${seen.get(name)}`)
+})

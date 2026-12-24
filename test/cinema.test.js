@@ -31,7 +31,7 @@ function stage(id, side, x, fps = 60, props = null) {
   const cutter = () => { const body = { group: new THREE.Group(), where: () => [0, 1, 0], cuts: null, slice(planes) { return (body.cuts = planes?.length ? { planes, opened: false, line() { return this }, open() { this.opened = true; return this }, heal() { body.cuts = null } } : null) } }; return body }
   const events = createEvents(), make = (who) => ({ who, anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: cutter() })
   const [who, move, gap] = RULES[id] || [OWN[id], null, 1.6], first = who || 'sable', cast = side ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)] : [make(first), make(first === 'sable' ? 'mako' : 'sable')], director = new Director(), scene = new THREE.Scene()
-  const world = { cast, director, scene, stage: props ? new Proxy({}, { get: (_, k) => (k === 'props' ? props : any()) }) : any(), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
+  const slams = [], world = { cast, director, scene, stage: new Proxy({}, { get: (_, k) => (k === 'slam' ? (e) => slams.push(e) : k === 'props' && props ? props : any()) }), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
   const f = m.f[side], o = m.f[1 - side], face = side ? -1 : 1; f.x = f.prevX = x * face; o.x = o.prevX = Math.min(x + gap, EDGE) * face; f.face = face; o.face = -face; f.meter = 3; let left = 0
   const tick = (real) => {
     const pace = m.stop > 0 ? 1 : cinema.pace; left = Math.min(left + real * pace, DT * 5); while (left >= DT) { left -= DT; if (cinema.own) continue; m.step(0, 0) }
@@ -40,8 +40,13 @@ function stage(id, side, x, fps = 60, props = null) {
     over.fix?.(cast, spots); director.update(real, spots[0], spots[1])
   }
   if (move) { m.begin(f, move); for (let i = 0; i < 400 && !cinema.active; i++) tick(1 / fps) } else cinema.play(id, side, m)
-  return { cinema, cast, m, tick, director, face, f, o }
+  return { cinema, cast, m, tick, director, face, f, o, slams }
 }
+
+test('a slam is felt where it lands: the door of the furnace shuts in the back of the hall, the first blow falls in the ring', () => {
+  const g = stage('furnace', 1, -.6); for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60)
+  assert.equal(g.slams[0].z, 0); assert.ok(g.slams.at(-1).z < -3, `the last one at ${JSON.stringify(g.slams.at(-1))}`); assert.ok(g.slams.every((e) => [e.x, e.z, e.power].every(Number.isFinite)))
+})
 
 for (const id of [...Object.keys(RULES), ...Object.keys(OWN)]) for (const [side, x, fps] of [[0, -.6, 60], [1, -.6, 60], [0, EDGE - 1.3, 60], [0, -.6, 30], [1, .2, 120]]) test(`${id}, side ${side}, from ${x.toFixed(1)}, ${fps} pictures a second`, () => {
   const g = stage(id, side, x, fps); assert.equal(g.cinema.active, id); let last = null, shot = -1, slide = [0, 0], worst = { d: 0 }, miss = { d: 0 }, at = 0; const fast = [], two = Touch.prototype.two
