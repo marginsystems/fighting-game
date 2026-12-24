@@ -21,8 +21,10 @@ export function createSelect({ kit, foundry, nav, act }) {
 
   const tags = () => sides.forEach((d, i) => d.tag.set(done[i] ? 'Ready' : mode === 'versus' ? `Player ${i + 1}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'))
   const mark = (now) => marks.forEach((m, i) => { m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1]); m.show(true) })
+  // a line that would need a third row is set in narrower letters instead
+  const narrow = (box) => { for (const w of box.children) { w.style.fontStretch = ''; for (const n of [84, 78, 72, 66, 62]) { if (!w.textContent || w.scrollHeight <= box.clientHeight + 1) break; w.style.fontStretch = n + '%' } } }
   const show = (i, now) => {
-    const w = WHO[at[i]], d = sides[i]; d.box.dataset.who = w; d.name.setAttribute('aria-label', NAME(w)); d.line.set(LINES[w]?.line || ''); d.stats.forEach((q, k) => { const v = facts[at[i]][k][1]; q.m.to({ sx: v }, { f: 2.6, z: .74 }, now ? .25 + k * .05 : k * .03); q.e.setAttribute('aria-label', `${q.label} ${Math.round(v * 10)} of 10`) })
+    const w = WHO[at[i]], d = sides[i]; d.box.dataset.who = w; d.name.setAttribute('aria-label', NAME(w)); d.line.set(LINES[w]?.line || ''); narrow(d.line.box); d.stats.forEach((q, k) => { const v = facts[at[i]][k][1]; q.m.to({ sx: v }, { f: 2.6, z: .74 }, now ? .25 + k * .05 : k * .03); q.e.setAttribute('aria-label', `${q.label} ${Math.round(v * 10)} of 10`) })
     if (d.cast.text === NAME(w).toUpperCase() && d.cast.slot) return
     d.cast.hide({ f: 4, x: i ? 120 : -120 }); d.cast.text = NAME(w).toUpperCase(); if (shown) d.cast.show({ heat: 1.15, pour: 0 }, (c) => { c.v.to({ pour: 1 }, { f: 1.9, z: 1 }); c.v.to({ heat: 0 }, { f: 1.1, z: 1 }, .12); c.v.to({ sweep: 1.8 }, { f: .7, z: 1 }, .3) })
   }
@@ -48,7 +50,7 @@ export function createSelect({ kit, foundry, nav, act }) {
   s.came = () => { marks.forEach((m) => m.size()); mark(true); fonts().then(() => { if (kit.now !== s) return; shown = true; sides.forEach((q) => { q.cast.text = '' }); later(.12, () => { if (kit.now !== s) return; show(0, true); show(1, true) }) }); later(.2, () => { if (kit.now === s) aim() }) }
   s.went = () => { shown = false; ended = false; sides.forEach((q, i) => { q.cast.hide({ x: i ? 90 : -90 }); q.stats.forEach((t) => t.m.to({ sx: .1 }, SNAP)) }) }
   s.words = () => WHO.flatMap((w) => sides.map((d) => d.cast.spec(NAME(w).toUpperCase())))
-  s.fit = () => { marks.forEach((m) => m.size()); mark(true); sides.forEach((q) => q.cast.size()) }
+  s.fit = () => { marks.forEach((m) => m.size()); mark(true); sides.forEach((q) => { q.cast.size(); narrow(q.line.box) }) }
   return s
 }
 

@@ -4,7 +4,7 @@ import { frameData, STRINGS } from '../sim/frames.js'
 
 export const LINES = {
   sable: { line: 'Knives and long kicks. Never where you just hit.', role: 'Knife fighter' },
-  mako: { line: 'A foundry worker with fists like hammers. One mistake is enough.', role: 'Heavyweight' },
+  mako: { line: 'Fists like hammers. One mistake is enough.', role: 'Heavyweight' },
 }
 // THOUSAND CUTS as it is written in a line of text
 export const plain = (name) => { const t = String(name ?? ''); return t.slice(0, 1).toUpperCase() + t.slice(1).toLowerCase() }

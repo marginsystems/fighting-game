@@ -7,6 +7,8 @@
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
 //   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
 //   hint {}                  the cross at the hint that prompt(text) shows was pressed
+// result(data) takes { who, names, rounds, rows, streak, best, line, next } and, when known, at: where the winner's face stands in the picture, 0 left to 1 right.
+// The column then stands on the other side of it
 import './ui.css'
 import { move, drive, later, picture, still, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
@@ -43,7 +45,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
     // reading text never gets smaller than 12 px. In a smaller window the logo, the names and the room around them go on with the window: --d
     const d = tall || low ? 1 : clamp(k / .86, .58, 1); box.style.setProperty('--d', d.toFixed(4)); box.toggleAttribute('data-tight', d < .94)
-    box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(w / 388, .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
+    box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(Math.min(w / 388, h / 760), .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
   }
   // casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
   const cast = async () => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list) }

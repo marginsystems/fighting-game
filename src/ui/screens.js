@@ -18,18 +18,19 @@ const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: '
 // measures something that is not shown: it gets its place in the layout for a moment, but no picture is made of it
 export function unseen(box, look) { const was = box.hidden; box.hidden = false; box.style.visibility = 'hidden'; try { return look() } finally { box.style.visibility = ''; box.hidden = was } }
 
-// a word cast in steel that stands where an element of the page stands
+// a word cast in steel that stands where an element of the page stands. A list of words becomes one line, or, up to two words, a block with lines of the same width where the style says --block: 1
 export function casting(foundry, place, text, { align = 'mid', px, ...o }, start, set) {
   let slot = null, was = null
   const box = () => { const u = place.closest('.ui'), w = place.offsetWidth, h = place.offsetHeight; let x = 0, y = 0; for (let e = place; e && e !== u; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop } x -= u.clientWidth / 2; return { l: x, r: x + w, y: u.clientHeight / 2 - y - h / 2, w, h } }
-  const stand = (p) => { const [half, up] = slot.word.inner.map((n) => n / foundry.forge.ratio); slot.x = align === 'left' ? p.l + half : align === 'right' ? p.r - half : (p.l + p.r) / 2; slot.y = px === 'high' ? p.y : p.y + p.h / 2 - up }
-  const form = (p, text) => ({ text, dark: .35, ...o, wide: p.w, px: px === 'high' ? p.h / .8 : p.w })
+  const stand = (p) => { const [half, up] = slot.word.inner.map((n) => n / foundry.forge.ratio); slot.x = align === 'left' ? p.l + half : align === 'right' ? p.r - half : (p.l + p.r) / 2; slot.y = block(me.text) ? p.y - p.h / 2 + up : px === 'high' ? p.y : p.y + p.h / 2 - up }
+  const block = (text) => Array.isArray(text) && text.length < 3 && getComputedStyle(place).getPropertyValue('--block').trim() === '1'
+  const form = (p, text) => ({ dark: .35, ...o, wide: p.w, ...(block(text) ? { text, px: p.w, lead: .06 } : { text: Array.isArray(text) ? text.join(' ') : text, px: px === 'high' ? p.h / .8 : p.w, lead: undefined }) })
   const me = {
     get slot() { return slot }, text,
     // what the foundry will be asked for, so it can be cast ahead of time
     spec: (text = me.text) => form(box(), text),
     show(from = start, then = set) { if (slot || !foundry) return slot; const p = was = box(); slot = foundry.put(form(p, me.text), from); stand(p); then?.(slot); return slot },
-    size() { if (!slot) return; const p = box(); if (Math.abs(p.w - was.w) + Math.abs(p.h - was.h) > 1) { was = p; slot.recast({ wide: p.w, px: px === 'high' ? p.h / .8 : p.w }) } stand(p) },
+    size() { if (!slot) return; const p = box(); if (Math.abs(p.w - was.w) + Math.abs(p.h - was.h) > 1) { was = p; slot.recast(form(p, me.text)) } stand(p) },
     // leaves cut in two, or slides away (x)
     hide({ f = 3, x = 0 } = {}) { const s = slot; if (!s) return; slot = null; s.v.to({ fade: 0 }, { f, z: 1 }); if (x) s.v.to({ x }, { f: 2, z: 1 }); else s.v.to({ slide: 26, open: 4 }, { f: 2.4, z: 1 }); later(.6, s.free) },
   }
@@ -136,16 +137,18 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   const result = () => {
     const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
     s.list = list({ label: 'Next', role: 'menu', nav, items: [{ text: 'Rematch', go: () => act('rematch') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.append(s.list.box); s.wait = .5
+    // at: where the winner's face stands in the picture, 0 left to 1 right. The column stands on the other side
     s.fill = (d = {}) => {
+      const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
       const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
       const best = (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
       const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n' + won(0), { role: 'columnheader' }, names[0]), el('span.n' + won(1), { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v, i) => { const e = el('span.n' + won(i), { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a, 0), cell(b, 1)) }))
-      s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { wait: .32 + i * .03 }))
+      s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: .32 + i * .03 }))
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
       if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
     }
-    s.came = () => fonts().then(() => { if (now !== s) return; cast ||= casting(foundry, name, s.text, { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
-    s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, t.toUpperCase(), { px: 'high' }).spec())
+    s.came = () => fonts().then(() => { if (now !== s) return; cast ||= casting(foundry, name, s.text.split(' '), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
+    s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, t.toUpperCase().split(' '), { px: 'high' }).spec())
     s.went = () => { cast?.hide(); cast = null }; s.fit = () => cast?.size(); return s
   }
 
