@@ -2,6 +2,7 @@
    bash tools/fighters/shared/fetch.sh     loads the packs once
    python3 tools/stage/crowd.py            everything (about 3 minutes on 4 cores), writes public/stage/crowd.bin and crowd_*.webp
    python3 tools/stage/crowd.py paint      only the last step (colours, movements, files) from the kept working files (folder: CROWD_TMP)
+   python3 tools/stage/crowd.py moves      only the movements (10 seconds): bodies and pictures stay as they are in public/stage
    python3 tools/stage/crowd.py check      counts triangles, measures sliding feet
 Needs bpy, numpy, scipy, Pillow. Metres, y up, people look along +z with their left hand at +x, arms out to the sides (rest pose of the packs)."""
 import json, os, struct, subprocess, sys, tempfile, time
@@ -440,20 +441,41 @@ def moves(lib):
     def wave_(t): k = wave(t, .7); p = idle(t * 1.19); return up(p, 'r', .95, 4 + 30 * k, True), 0, .5 + .4 * wave(t, 1.05)
     def gasp(t):
         k = step(0, .22, t) * step(2.5, 1.75, t); p = idle(t); h = mix(phone, flip(phone), arm('l') + hand('l'), 1); p = mix(p, at('Hit_Head', min(t, .43)), TRUNK[:3], .8 * step(.5, .1, t)); p = mix(p, at('Hit_Chest', .12), TRUNK[:3], .5 * k); p = mix(p, h, arm('l') + arm('r'), k); return mix(p, still, hand('l') + hand('r'), .7 * k), 0, .75 * k
+    def reach(pose, s, to, elbow, along, palm, lift=14, curl=14):
+        """One hand laid on a place near the head: `to` in metres from the joint of the head, `elbow` where the elbow points, `along` where the fingers point, `palm` where the palm looks, all in the axes of the chest."""
+        g = -1 if s == 'r' else 1; c, u, w = arm(s); h = IB[f'hand_{s}']; q = pose[0].copy(); q[c] = qaxis([0, 0, 1], g * lift); D = chain(q); J = lib.bindp; P = np.zeros((len(BONES), 3)); chest = D[IB['spine_03']]; to, elbow, along, palm = (qrot(chest, np.asarray(v, float)) for v in (to, elbow, along, palm))
+        for i in range(1, len(BONES)): P[i] = P[UP[i]] + qrot(D[UP[i]], J[i] - J[UP[i]])
+        l1, l2 = np.linalg.norm(J[w] - J[u]), np.linalg.norm(J[h] - J[w]); way = P[IB['Head']] + to - P[u]; far = min(np.linalg.norm(way), (l1 + l2) * .985); way /= np.linalg.norm(way); side = elbow - way * (elbow @ way); side /= np.linalg.norm(side); ca = (l1 * l1 + far * far - l2 * l2) / (2 * l1 * far); up_ = way * ca + side * np.sqrt(max(1 - ca * ca, 0)); low_ = way * far - up_ * l1; low_ /= np.linalg.norm(low_)
+        def turn(x0, y0, x1, y1): f0, f1 = (np.stack([x, y - x * (x @ y), np.cross(x, y)], 1) for x, y in ((np.asarray(x0, float), np.asarray(y0, float)), (x1, y1))); f0, f1 = f0 / np.linalg.norm(f0, axis=0), f1 / np.linalg.norm(f1, axis=0); return qmat(f1 @ f0.T)
+        out, axis = np.array([g, 0, 0.]), np.cross(up_, low_); U_ = slerp(qarc(out, up_), turn(out, [0, -g, 0], up_, axis), .55); W_ = turn(out, [0, -g, 0], low_, axis); H_ = turn(out, [0, -1, 0], along / np.linalg.norm(along), palm)          # the elbow is a hinge; the shoulder and the elbow share the twist
+        q[u], q[w], q[h] = qmul(qinv(D[c]), U_), qmul(qinv(U_), W_), qmul(qinv(W_), H_)
+        for f in FINGERS:
+            if f.endswith('_' + s): q[IB[f]] = qaxis([0, 0, -g], 0 if f.startswith('thumb') else curl)
+        return q, pose[1]
+    def lay(pose, s, k, *to, **more): return mix(mix(pose, guard, arm(s) + hand(s), min(k * 2, 1)), reach(pose, s, *to, **more), arm(s) + hand(s), max(k * 2 - 1, 0))          # first the hand beside the chin, then to its place
+    def bend(pose, x, y=0, z=0): q = pose[0].copy(); t = qmul(qaxis([0, 1, 0], y / 3), qmul(qaxis([1, 0, 0], x / 3), qaxis([0, 0, 1], z / 3))); q[TRUNK[:3]] = qmul(t, q[TRUNK[:3]]); return q, pose[1]
+    def jerk(t, k): p = mix(idle(t), at('Hit_Head', min(t, .43)), TRUNK[:3], .8 * step(.5, .1, t)); return mix(p, at('Hit_Chest', .12), TRUNK[:3], .4 * k)
+    def helm(t):          # both hands on the helmet, elbows wide: how could that happen
+        k = step(.02, .48, t) * step(2.55, 1.95, t); p = bend(jerk(t, k * .5), k * (-7 + 5 * np.sin(t * 5.2)), k * 5 * np.sin(t * 3.1 + 1)); p = lay(p, 'l', k, [.158, .176, .045], [.9, -.1, .45], [-.60, .66, -.42], [-.72, -.62, 0]); return lay(p, 'r', step(.06, .55, t) * step(2.6, 1.9, t), [-.158, .170, .035], [-.9, -.15, .40], [.60, .66, -.42], [.72, -.62, 0]), 0, .85 * k
+    def ward(t):          # turned away, one arm before the eyes, the other hand pushes it all off
+        k = step(0, .26, t) * step(2.45, 1.45, t); p = bend(jerk(t, k), -13 * k, -26 * k, 6 * k); p = lay(p, 'l', k, [-.055, .125, .235], [.75, -.45, .5], [-.80, .58, .05], [.05, .12, 1], lift=22); return lay(p, 'r', step(.05, .36, t) * step(2.3, 1.3, t), [-.24, -.21, .34], [-.6, -.8, 0], [.10, .95, .22], [.05, -.22, 1], curl=8), 0, .45 * k
+    COVER = ([.080, .000, .178], [.35, -.9, .30], [-.86, .40, -.24], [-.10, -.10, -1])
+    def mouth(t):          # one hand over the mouth, the other arm round the belly
+        k = step(.03, .40, t) * step(2.6, 1.9, t); p = bend(jerk(t, k * .6), k * (5 + 2 * np.sin(t * 4)), 8 * k); p = lay(p, 'l', k, *COVER); return lay(p, 'r', step(.1, .55, t) * step(2.5, 1.8, t), [.030, -.37, .285], [-.7, -.6, .2], [.97, .05, -.12], [-.10, 0, -1]), 0, .5 * k
+    def flare(t):          # whoever holds a burning torch keeps it away from the face
+        k = step(.03, .36, t) * step(2.5, 1.7, t); q = calm(flip(at('Idle_Torch_Loop', t % 1.2667))); p = mix(q, jerk(t, k), TRUNK[:3], .8 * k); return lay(bend(p, -4 * k), 'l', k, *COVER), 0, .5 * k
     def back(t):
         u = min(t, 1.06); p = at('Idle_Shield_Break', u); p = mix(idle(t), p, range(len(BONES)), step(0, .06, t) * step(1.6, 1.0, t)); return p, 0, .7 * step(.05, .15, t) * step(1.2, .7, t)
     def chant(t): u = (t % .75) / .75; k = np.interp(u, [0, .16, .34, .62, 1], [1, .96, .46, .32, 1]); p = mix(idle(t * 2.5 / 3.), guard, TRUNK[:3], .35 + .15 * k); return up(p, 'r', k, 12), .0, np.interp(u, [0, .12, .4, .5, .85, 1], [1, 1, .5, .1, .3, 1])
     def pair(t): u = (t % 1.5) / 1.5; k = np.interp(u, [0, .1, .3, .5, .6, .8, 1], [1, .96, .46, 1, .96, .46, 1]); p = mix(idle(t * 2.5 / 3.), guard, TRUNK[:3], .4); p = up(p, 'r', k, 20); return up(p, 'l', np.interp((u - .02) % 1, [0, .1, .3, .5, .6, .8, 1], [1, .96, .46, 1, .96, .46, 1]), 20), 0, np.interp((u * 2) % 1, [0, .2, .7, 1], [1, .6, .1, 1])
     lamp_ = lambda name, T, side: (lambda t: (calm(flip(at(name, t % T)) if side else at(name, t % T)), 0, .12 + .2 * wave(t, T)))
     return dict(stand=(2.5, 0, lambda t: (idle(t), 0, .05)), fold=(2.5, 0, lambda t: (calm(at('Idle_FoldArms_Loop', t % 2.5), .88), 0, .0)), talk=(2.933, 0, lambda t: (calm(at('Idle_Talking_Loop', t % 2.933), .7), 0, .15 + .3 * wave(t, .4888) * wave(t, 2.933))), no=(2.5, 0, lambda t: (calm(at('Idle_No_Loop', t % 2.5), .42), 0, .25 * wave(t, 1.25))), rail=(2.5, 0, lambda t: (at('Idle_Rail_Loop', t % 2.5), 0, .05)), call=(2.5, 0, lambda t: (at('Idle_Rail_Call', t % 2.5), 0, .9 * wave(t, 2.5) ** .5)),
-        torch=(2.533, 0, lamp_('Idle_Torch_Loop', 1.2667, 1)), lantern=(2.5, 0, lamp_('Idle_Lantern_Loop', 2.5, 0)), fist=(1.94, 0, fist), both=(2., 0, both), clap=(2., 0, clap), clapup=(2., 0, clapup), jump=(2., 0, jump), box=(1.867, 0, box_), shout=(2., 0, shout), wave=(2.1, 0, wave_), chant=(3., 0, chant), pair=(3., 0, pair), gasp=(2.6, 1, gasp), back=(1.7, 1, back))
+        torch=(2.533, 0, lamp_('Idle_Torch_Loop', 1.2667, 1)), lantern=(2.5, 0, lamp_('Idle_Lantern_Loop', 2.5, 0)), fist=(1.94, 0, fist), both=(2., 0, both), clap=(2., 0, clap), clapup=(2., 0, clapup), jump=(2., 0, jump), box=(1.867, 0, box_), shout=(2., 0, shout), wave=(2.1, 0, wave_), chant=(3., 0, chant), pair=(3., 0, pair), gasp=(2.6, 1, gasp), back=(1.7, 1, back), helm=(2.7, 1, helm), ward=(2.6, 1, ward), mouth=(2.7, 1, mouth), flare=(2.533, 1, flare))
 
 
-def movement(lib, types):
-    """All movements as tables: turns of all bones, and for every type the place of the hips so that the soles stand on the ground and stay where they are."""
-    out = []; low = {}
-    for k in types: d = np.load(os.path.join(TMP, f'low_{k}.npz')); m = (d['part'] == IP['boot']); ix = np.unique(d['T'][m]); ix = ix[d['V'][ix][:, 1] < .05]; W = np.zeros((len(ix), len(BONES))); np.put_along_axis(W, d['bones'][ix], d['weights'][ix], 1); low[k] = (d['J'], d['V'][ix], W)
-    anchor = {}
+def movement(lib, low):
+    """All movements as tables: turns of all bones, and for every type the place of the hips so that the soles stand on the ground and stay where they are. low: joints, points of the soles and their weights for every type."""
+    out = []; anchor = {}
     for name, (T, once, fn) in moves(lib).items():
         n = int(round(T * FPS)); fr = [fn(min(i / n * T, T - (0 if once else 1e-6)) if i < n or once else 0.) for i in range(n + 1)]; q = np.array([f[0][0] for f in fr]); p = np.array([f[0][1] for f in fr]); air = np.array([f[1] for f in fr], float); mouth = np.array([f[2] for f in fr], float); D = chain(q); place, arms = {}, {}
         for i in range(1, n + 1): s = (q[i] * q[i - 1]).sum(-1, keepdims=True) < 0; q[i] = np.where(s, -q[i], q[i])
@@ -525,6 +547,22 @@ def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, jacke
     return np.clip(c, 0, 1), np.clip(t, 0, 1), np.clip(mark, 0, 1), np.clip(vest, 0, 1), n
 
 
+def acts(store, low): return [dict(name=m['name'], frames=m['frames'], time=m['time'], once=m['once'], turn=store(np.round(m['q'] * 32767).astype(np.int16)), place=[store(m['place'][k]) for k in low], **({'arm': [round(m['arms'][k], 4) for k in low]} if m['arms'] else {})) for m in movement(Library(), low)]
+
+
+def save(info, mv, blob):
+    head = json.dumps(dict(bones=BONES, up=UP, parts=PARTS, fps=FPS, types=info, moves=mv), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
+    with open(os.path.join(OUT, 'crowd.bin'), 'wb') as f: f.write(struct.pack('<I', len(head)) + head + b''.join(blob))
+
+
+def only_moves():
+    """Makes the movements anew and puts them behind the bodies that are already in the file. The soles come from the rounded numbers in there: the turns are the same as with `paint`, the hips lie within .01 mm."""
+    raw = open(os.path.join(OUT, 'crowd.bin'), 'rb').read(); n = struct.unpack('<I', raw[:4])[0]; H = json.loads(raw[4:4 + n]); base = 4 + n; blob = [raw[base:base + H['moves'][0]['turn']]]; low = {}; read = lambda kind, at, count, w: np.frombuffer(raw, kind, count * w, base + at).reshape(count, w)
+    def store(x): at = sum(map(len, blob)); b = np.ascontiguousarray(x).tobytes(); blob.append(b + b'\0' * (-len(b) % 4)); return at
+    for t in H['types']: k = t['points']; V = read(F, t['place'], k, 3); ix = np.nonzero((read(np.uint8, t['part'], k, 1)[:, 0] == IP['boot']) & (V[:, 1] < .05))[0]; W = np.zeros((len(ix), len(BONES))); np.put_along_axis(W, read(np.uint8, t['bones'], k, 4)[ix].astype(int), read(np.uint8, t['weights'], k, 4)[ix] / 255., 1); low[t['name']] = (np.array(t['joints']), V[ix], W)
+    save(H['types'], acts(store, low), blob)
+
+
 def files():
     from PIL import Image
     from scipy.ndimage import distance_transform_edt
@@ -541,9 +579,9 @@ def files():
         full[row, col] = True; T, uv, part = d['T'], d['uv'], d['part']; u = np.round(np.stack([(x0 + uv[..., 0] * CELL[0]) / S, (y0 + (1 - uv[..., 1]) * CELL[1]) / S], -1) * 65535).astype(int); key = np.concatenate([T.reshape(-1, 1), u.reshape(-1, 2), np.repeat(part, 3)[:, None]], 1); un, inv = np.unique(key, axis=0, return_inverse=True); w = np.round(d['weights'][un[:, 0]] * 255).astype(int); w[:, 0] += 255 - w.sum(1)
         info.append(dict(name=k, size=TYPES[k]['size'], points=len(un), triangles=len(T), place=store(d['V'][un[:, 0]].astype(F)), uv=store(un[:, 1:3].astype(np.uint16)), bones=store(d['bones'][un[:, 0]].astype(np.uint8)), weights=store(w.astype(np.uint8)), part=store(un[:, 3].astype(np.uint8)), index=store(inv.reshape(-1).astype(np.uint16)), joints=np.round(d['J'], 5).tolist())); log(k, 'painted', len(un), 'points')
     near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=80, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=84, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=74, alpha_quality=60, method=4, exact=True)
-    mv = [dict(name=m['name'], frames=m['frames'], time=m['time'], once=m['once'], turn=store(np.round(m['q'] * 32767).astype(np.int16)), place=[store(m['place'][k]) for k in types], **({'arm': [round(m['arms'][k], 4) for k in types]} if m['arms'] else {})) for m in movement(Library(), types)]; head = json.dumps(dict(bones=BONES, up=UP, parts=PARTS, fps=FPS, types=info, moves=mv), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
-    with open(os.path.join(OUT, 'crowd.bin'), 'wb') as f: f.write(struct.pack('<I', len(head)) + head + b''.join(blob))
-    log('files', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd.bin', 'crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}, 'moves', len(mv), 'pictures', sum(m['frames'] for m in mv))
+    low = {}
+    for k in types: d = np.load(os.path.join(TMP, f'low_{k}.npz')); m = (d['part'] == IP['boot']); ix = np.unique(d['T'][m]); ix = ix[d['V'][ix][:, 1] < .05]; W = np.zeros((len(ix), len(BONES))); np.put_along_axis(W, d['bones'][ix], d['weights'][ix], 1); low[k] = (d['J'], d['V'][ix], W)
+    mv = acts(store, low); save(info, mv, blob); log('files', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd.bin', 'crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}, 'moves', len(mv), 'pictures', sum(m['frames'] for m in mv))
 
 
 def check():
@@ -573,5 +611,6 @@ if __name__ == '__main__':
     if not a: everything()
     elif a[0] in ('sew', 'shape'): dict(sew=sew, shape=shape)[a[0]](a[1])
     elif a[0] == 'paint': files(); check()
+    elif a[0] == 'moves': only_moves(); check()
     elif a[0] == 'check': check()
     else: sys.exit(__doc__)

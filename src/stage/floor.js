@@ -55,6 +55,8 @@ const SWAP = [
   ['#include <metalnessmap_fragment>', 'float metalnessFactor = (metalPic.b * .42 + .30 * scratch) * (1. - marks.g) * (1. - marks.b) * (1. - .6 * wet);'],
   // the kit was made for a street seen from a hand above it. Here a wave is as long as a hand, and a heavy fall reaches every pool
   ['vec2 delta=pt-wave.xy;', 'vec2 delta=(pt-wave.xy)*.15;'], ['float footprint=max(length(dFdx(pt)),length(dFdy(pt)));', 'float footprint=max(length(dFdx(pt)),length(dFdy(pt)))*.15;'], ['if(length((wave.xy-basin.xy)/basin.zw)<1.14){', '{'], ['vec2 flow=vec2(sin(pt.y*76.+pt.x*26.),cos(pt.x*58.-pt.y*31.));', 'vec2 flow=vec2(sin(pt.y*11.+pt.x*4.+uTime*.7),cos(pt.x*9.-pt.y*5.-uTime*.5));'],
+  // so its crests must not jitter every few centimetres either: long, calm rings that are only a little out of round
+  ['float dist=r*(1.+.057*dot(dir,flow)+.032*sin(dot(pt,vec2(99.,62.))));', 'float dist=r*(1.+.016*dot(dir,flow)+.012*sin(dot(pt,vec2(3.1,4.7))));'], ['float k=wave.w>.3?251.:396.;', 'float k=wave.w>.3?178.:290.;'], ['slope+=dir*amp*(.108*cos(phase)+.037*cos(phase*1.57-age*5.));', 'slope+=dir*amp*(.092*cos(phase)+.024*cos(phase*1.57-age*5.));'],
   ['slope*=1.-smoothstep(.76,1.05,edge);', 'slope += drops(pt) * .05 * (1. - smoothstep(.012, .05, footprint)); slope*=1.-smoothstep(.76,1.05,edge);'],
   // which of the lamps reach the floor: the key and the light from behind, both with the shadows of the fighters, and the pour, which comes in so flat that it only shines
   ['getSpotLightInfo( spotLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight ); { vec3 way = uPourAt - streetPos; directLight.color *= float( UNROLLED_LOOP_INDEX == 0 ) * clamp( 38. / dot( way, way ), 0., 1.6 ); }'],
@@ -62,12 +64,16 @@ const SWAP = [
   ['#include <lights_fragment_maps>', ''],
   ['reflectedLight.indirectDiffuse += material.diffuseColor * baked * RECIPROCAL_PI;', `reflectedLight.indirectDiffuse += material.diffuseColor * baked * RECIPROCAL_PI; reflectedLight.directSpecular = min(reflectedLight.directSpecular * .16, vec3(.46)) * (1. - wet);
    vec3 up3 = normalize(vec3(-slope.x, 1., -slope.y)), eye3 = normalize(cameraPosition - streetPos), sparkle = vec3(0.); reflectedLight.directDiffuse += material.diffuseColor * RECIPROCAL_PI * flashes(streetPos, up3, eye3, max(roughnessFactor * roughnessFactor, .05), sparkle); reflectedLight.directSpecular += min(sparkle * .12, vec3(2.));`],
-  ['vec2 uv=gl_FragCoord.xy/res;', 'vec2 uv=gl_FragCoord.xy/uMain;'], ['vec3 reflected=texture2D(mirrorMap,vec2(uv.x,1.-uv.y)+distortion).rgb;', 'vec3 reflected=min(textureLod(mirrorMap,vec2(uv.x,1.-uv.y)+distortion,0.).rgb,vec3(9.));'], ['+vec3(.23,.32,.4)*glint', '+vec3(.20,.21,.22)*glint*uCool'],
+  ['+vec3(.23,.32,.4)*glint', '+vec3(.20,.21,.22)*glint*uCool'],
   // steel that is only damp or worn smooth: the mirrored picture in upright streaks
   ['if(wet>.001){\n vec2 distortion', `{ vec3 nw = normal * mat3(viewMatrix); float rr = roughnessFactor, nv = max(dot(normalize(cameraPosition - streetPos), nw), .03), blur = rr * rr + rr * .25, lod = clamp(log2(1. + blur * uMirror * .055) - 1.2, 0., 5.), reach = blur * .105, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
    vec2 at = gl_FragCoord.xy / uMain, q = vec2(at.x, 1. - at.y) + vec2(nw.x - sag.x, sag.y - nw.z) * .035 + vec2(sag.x, -sag.y) * 1.7 + (d2.rg - .5) * .006; vec3 streak = vec3(0.); for (int i = 0; i < 6; i++) { float k = (float(i) + .5 + j * .8) / 3. - 1.; streak += min(textureLod(mirrorMap, clamp(q + vec2(k * reach * .10 * (float(i % 2) * 2. - 1.), k * reach), .002, .998), lod).rgb, vec3(7.)); }
    outgoingLight += streak / 6. * fresnel(mix(vec3(.045), diffuseColor.rgb * 1.5 + .05, metalnessFactor), rr, nv) * (1. - wet); }
+ vec2 bent = vec2(gl_FragCoord.x / uMain.x, 1. - gl_FragCoord.y / uMain.y) + vec2(slope.x * (.08 + normalize(cameraPosition - streetPos).y), -slope.y) * .31, bendX = dFdx(bent), bendY = dFdy(bent);
  if(wet>.001){\n vec2 distortion`],
+  // a wave seen this flat moves the mirrored picture up and down, hardly sideways. Where it folds the picture together, four looks along the fold take the place of one, so that it melts and does not break into dashes
+  [' vec2 distortion=vec2(slope.x,-slope.y)*.31;', ''], [' vec2 uv=gl_FragCoord.xy/res;', ''], ['vec3 reflected=texture2D(mirrorMap,vec2(uv.x,1.-uv.y)+distortion).rgb;', `vec3 reflected = vec3(0.); vec2 size = vec2(textureSize(mirrorMap, 0)); float lx = length(bendX * size), ly = length(bendY * size), wide = max(lx, ly);
+   if (wide < 1.5) reflected = min(textureLod(mirrorMap, bent, 0.).rgb, vec3(9.)); else { vec2 run = lx > ly ? bendX : bendY; float lod = min(log2(max(max(min(lx, ly), wide * .25), 1.)), 5.); for (int i = 0; i < 4; i++) reflected += min(textureLod(mirrorMap, clamp(bent + run * (float(i) * .25 - .375), .002, .998), lod).rgb, vec3(9.)) * .25; }`],
 ]
 
 // reflection: target with the mirrored picture. It may be smaller than the main picture (src/view/optics.js): the floor looks into it with shares of the main picture, 0 to 1
