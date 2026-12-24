@@ -19,7 +19,7 @@ import * as MK from '../src/fighter/mako/skeleton.js'
 const art = (m) => Object.values(m).find((x) => x?.bones && x?.index), any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
 const RULES = { lastlight: ['sable', 'T', 1.2], steelmill: ['mako', 'T', 1.2], throwSable: ['sable', 'G', .85], throwMako: ['mako', 'G', 1] }
 // finishers, entrances and win poses run on their own clock, the rules wait. Who does it
-const OWN = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' }
+const ENDS = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' }, OWN = { ...ENDS, enter_sable: 'sable', enter_mako: 'mako', win_sable: 'sable', win_mako: 'mako' }
 
 // the same loop as src/game/game.js and src/view/world.js, without drawing
 function stage(id, side, x, fps = 60) {
@@ -66,10 +66,18 @@ const apart = (id, h) => (id === 'cuts' ? !!h.body.cuts?.opened : piecesOf(h).op
 for (const id of Object.keys(OWN)) test(`${id}, skipped, ends like the whole scene`, () => {
   const run = (side, skip) => { const g = stage(id, side, -.6); for (let i = 0; i < 3000 && g.cinema.active; i++) { if (i === skip) g.cinema.skip(); g.tick(1 / 60); if (i === skip) assert.equal(g.cinema.active, null, 'over at once') } return g }
   for (const side of [0, 1]) {
-    const whole = run(side, -1), a = whole.cinema.now(), parts = apart(id, whole.cast[1 - side]); assert.equal(parts, true, 'the loser of the whole scene is in pieces')
-    for (const skip of [3, 70, 200, 330]) {
+    const whole = run(side, -1), a = whole.cinema.now(), parts = apart(id, whole.cast[1 - side]); assert.equal(parts, id in ENDS, 'the loser of a finisher is in pieces, nobody else')
+    for (const skip of id in ENDS ? [3, 70, 200, 330] : [3, 50, 90, 140]) {
       const g = run(side, skip), b = g.cinema.now(), where = `skipped at ${skip}, side ${side}`; assert.equal(b.cued, a.cued, `all cues, ${where}`); assert.ok(Math.abs(a.x - b.x) < .001, `same place, ${where}`); assert.equal(apart(id, g.cast[1 - side]), parts, `the loser, ${where}`)
       const far = Math.max(...whole.cast[side].anim.rig.p.map((p, j) => Math.hypot(...p.map((v, c) => v - g.cast[side].anim.rig.p[j][c])))); assert.ok(far < .08, `the winner stands elsewhere by ${far.toFixed(2)}, ${where}`)
     }
+  }
+})
+
+// names and numbers of the result stand on the left: the winner stands right of them, on an upright screen in the middle
+for (const id of ['win_sable', 'win_mako']) test(`${id}: the winner stands where the result leaves room`, () => {
+  for (const side of [0, 1]) for (const x of [-.6, 3.6]) for (const [aspect, lo, hi] of [[16 / 9, .56, .80], [.5, .36, .64]]) {
+    const g = stage(id, side, x); g.director.cam.aspect = aspect; g.director.cam.updateProjectionMatrix(); for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60); for (let i = 0; i < 30; i++) g.tick(1 / 60)
+    const h = g.cast[side], p = h.anim.rig.p[h.anim.rig.ix.get('head')], [u, v] = g.director.toScreen(p[0] * h.face, p[1] + .08, p[2]); assert.ok(u > lo && u < hi && v > .05 && v < .95, `side ${side}, from ${x}, aspect ${aspect.toFixed(2)}: head at ${u.toFixed(2)} ${v.toFixed(2)}`)
   }
 })

@@ -8,7 +8,7 @@ import { FIGHTERS } from '../src/sim/moves.js'
 import { IN } from '../src/sim/match.js'
 import { clay } from './clay.js'
 
-const ask = new URLSearchParams(location.search), events = createEvents(), silent = new Proxy({}, { get: (_, n) => (n === 'muted' ? true : () => {}) }), RULES = { lastlight: 'T', steelmill: 'T', throwSable: 'G', throwMako: 'G' }, WHO = { cuts: 'sable', gears: 'sable', breaker: 'mako', furnace: 'mako', inSable: 'sable', inMako: 'mako', winSable: 'sable', winMako: 'mako' }
+const ask = new URLSearchParams(location.search), events = createEvents(), silent = new Proxy({}, { get: (_, n) => (n === 'muted' ? true : () => {}) }), RULES = { lastlight: 'T', steelmill: 'T', throwSable: 'G', throwMako: 'G' }, WHO = { cuts: 'sable', gears: 'sable', breaker: 'mako', furnace: 'mako', enter_sable: 'sable', enter_mako: 'mako', win_sable: 'sable', win_mako: 'mako' }
 window.ready = (async () => {
   const world = await createWorld({ canvas: document.getElementById('view'), quality: ask.get('quality') || 'high' }), draw = world.render.bind(world), keys = [0, 0]
   if (ask.has('clay')) clay(world)
@@ -21,7 +21,7 @@ window.ready = (async () => {
   function start(id, side = 0, { x = +(ask.get('x') ?? -.6), gap = +(ask.get('gap') ?? 1.2), show = false } = {}) {
     now = [id, side]; const who = WHO[id] || Object.keys(FIGHTERS).find((w) => Object.values(FIGHTERS[w].moves).some((v) => v.cinema === id || v.hits.some((h) => h.cinema === id))) || 'sable', foe = who === 'sable' ? 'mako' : 'sable', key = RULES[id]
     keys[0] = keys[1] = 0; game.cinema.stop(0); game.begin({ who: side ? [foe, who] : [who, foe], rules: { rounds: 1e9 } }); const m = game.match; m.start(1); m.fight(); const face = side ? -1 : 1, by = side, f = m.f[by], o = m.f[1 - by]; f.x = f.prevX = x * face; o.x = o.prevX = (x + gap) * face; f.face = face; o.face = -face; world.reset(m); for (let k = 0; k < 20; k++) tick(false)
-    if (key) { f.meter = 3; keys[by] = IN[key]; tick(show); keys[by] = 0; if (!show) for (let k = 0; k < 200 && !game.cinema.active; k++) tick(false) } else game.cinema.play(id, by, m)
+    if (key) { f.meter = 3; keys[by] = IN[key]; tick(show); keys[by] = 0; if (!show) for (let k = 0; k < 200 && !game.cinema.active; k++) tick(false) } else { if (id.startsWith('win_')) { m.winner = by; m.fall(o, face, 1.6); for (let k = 0; k < 110; k++) tick(false) } game.cinema.play(id, by, m) }
     return game.cinema.active
   }
   const blur = +(ask.get('blur') || 1); window.start = start; window.film = (n = 1) => { for (let k = 0; k < n; k++) tick(k > n - 1 - blur); return where() }; window.step = (sec) => film(Math.max(1, Math.round(sec * 60)))

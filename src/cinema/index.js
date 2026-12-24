@@ -16,8 +16,9 @@ import { cuts } from './cuts.js'
 import { breaker } from './breaker.js'
 import { furnace } from './furnace.js'
 import { gears } from './gears.js'
+import { enter_sable, enter_mako, win_sable, win_mako } from './entrances.js'
 
-const SCENES = { lastlight, steelmill, throwSable, throwMako, cuts, breaker, furnace, gears }, FLASH = { sable: flashSable, mako: flashMako }
+const SCENES = { lastlight, steelmill, throwSable, throwMako, cuts, breaker, furnace, gears, enter_sable, enter_mako, win_sable, win_mako }, FLASH = { sable: flashSable, mako: flashMako }
 export const scenes = () => Object.keys(SCENES)
 
 // a value from a list of [frame, value] keys, straight between them. 'cut' as third entry jumps

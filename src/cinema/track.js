@@ -11,6 +11,9 @@ const LATE = new Float32Array(N)
 for (const [c, k] of Object.entries({ cy: .5, cp: .5, cr: .5, ny: .9, np: .9, nr: .9, hy: 1.1, hp: 1.1, hr: 1.1 })) LATE[IX[c]] = k
 for (const s of ['R', 'L']) { for (const c of ['ar', 'ap', 'ay', 'as']) LATE[IX[c + s]] = .8; for (const c of ['tw', 'hf', 'hd']) LATE[IX[c + s]] = 1.3; for (let i = 0; i < 16; i++) LATE[IX[`f${i}${s}`]] = 1.5 }
 
+// one deep breath: the chest rises, the shoulders with it, the head stays level
+const AIR = Object.entries({ cp: -2.2, wp: .5, np: 1.1, y: .004, apR: 1.2, apL: 1.2, arR: -.004, arL: -.004 }).map(([c, x]) => [IX[c], x])
+
 /* Put a pose on a place: go = [x, z, heading]. Heading 0 looks at the other one, 90 into the camera, 180 away.
    m: 1 for the attacker, -1 for the other one, whose own space runs the other way */
 export function place(v, [x = 0, z = 0, h = 0], m) {
@@ -20,9 +23,10 @@ export function place(v, [x = 0, z = 0, h = 0], m) {
 
 export class Track {
   /* keys: [frame, { go: [x, z, heading], from, ...pose }, ease]. ease 'flow' runs through a key without stopping, 'cut' stands there at once: only at a hard cut of the camera.
-     loose: frames that head, arms and hands follow behind the hips. jolts: [[frame, { channel: size }, waves a second, how fast it dies], ...] */
-  constructor(poses, keys, { m = 1, loose = 0, jolts = [], base = 'stance' } = {}) {
-    let v = poses[base], go = [0, 0, 0]; this.loop = false; this.loose = loose
+     loose: frames that head, arms and hands follow behind the hips. jolts: [[frame, { channel: size }, waves a second, how fast it dies], ...]
+     breath: a body that stays in the picture after its last key goes on breathing, this deep */
+  constructor(poses, keys, { m = 1, loose = 0, jolts = [], base = 'stance', breath = 0 } = {}) {
+    let v = poses[base], go = [0, 0, 0]; this.loop = false; this.loose = loose; this.breath = breath
     this.keys = keys.map(([f, d, e = 'io']) => {
       if (d.from && !poses[d.from]) throw new Error('no pose ' + d.from)
       v = write((d.from ? poses[d.from] : v).slice(), d); if (d.ch) for (const [c, x] of Object.entries(d.ch)) v[IX[c]] = x
@@ -53,6 +57,7 @@ export class Track {
     const L = this.loose; let since = -1e9; for (const f of this.cuts) if (f <= t) since = f
     for (let c = 0; c < N; c++) out[c] = this.one(c, L && LATE[c] ? Math.max(since, t - L * LATE[c]) : t)
     for (const j of this.jolts) { const u = (t - j.f) / 60; if (u < 0 || u > 1.4) continue; const w = (1 - Math.exp(-u * 55)) * Math.exp(-u * j.die) * Math.cos(u * j.hz * 6.2832); for (const [c, x] of j.ch) out[c] += x * w }
+    if (this.breath && t > this.end - 30) { const u = t - this.end + 30, w = this.breath * Math.min(1, u / 60), b = Math.sin(u * .042); for (const [c, x] of AIR) out[c] += x * w * b }
     return out
   }
 }
