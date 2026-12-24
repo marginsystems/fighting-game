@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { createEvents } from '../src/events.js'
 import { createCinema } from '../src/cinema/index.js'
 import { Touch } from '../src/cinema/touch.js'
+import { piecesOf } from '../src/cinema/pieces.js'
 import { Director } from '../src/view/camera.js'
 import { choose } from '../src/view/driver.js'
 import { Animator } from '../src/anim/animator.js'
@@ -17,13 +18,15 @@ import * as MK from '../src/fighter/mako/skeleton.js'
 
 const art = (m) => Object.values(m).find((x) => x?.bones && x?.index), any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
 const RULES = { lastlight: ['sable', 'T', 1.2], steelmill: ['mako', 'T', 1.2], throwSable: ['sable', 'G', .85], throwMako: ['mako', 'G', 1] }
+// finishers, entrances and win poses run on their own clock, the rules wait. Who does it
+const OWN = { cuts: 'sable', breaker: 'mako' }
 
 // the same loop as src/game/game.js and src/view/world.js, without drawing
 function stage(id, side, x, fps = 60) {
   const events = createEvents(), make = (who) => ({ who, anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: { group: new THREE.Group(), where: () => [0, 1, 0] } })
-  const [who, move, gap] = RULES[id] || [null, null, 1.3], first = who || 'sable', cast = side ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)] : [make(first), make(first === 'sable' ? 'mako' : 'sable')], director = new Director(), scene = new THREE.Scene()
+  const [who, move, gap] = RULES[id] || [OWN[id], null, 1.6], first = who || 'sable', cast = side ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)] : [make(first), make(first === 'sable' ? 'mako' : 'sable')], director = new Director(), scene = new THREE.Scene()
   const world = { cast, director, scene, stage: any(), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
-  const f = m.f[side], o = m.f[1 - side], face = side ? -1 : 1; f.x = f.prevX = x * face; o.x = o.prevX = (x + gap) * face; f.face = face; o.face = -face; f.meter = 3; let left = 0
+  const f = m.f[side], o = m.f[1 - side], face = side ? -1 : 1; f.x = f.prevX = x * face; o.x = o.prevX = Math.min(x + gap, EDGE) * face; f.face = face; o.face = -face; f.meter = 3; let left = 0
   const tick = (real) => {
     const pace = m.stop > 0 ? 1 : cinema.pace; left = Math.min(left + real * pace, DT * 5); while (left >= DT) { left -= DT; if (cinema.own) continue; m.step(0, 0) }
     const a = left / DT, dt = m.stop > 0 ? 0 : real * pace, over = (cinema.update(dt, real, m, a), cinema.over), still = m.stop > 0 ? 1 : a, spots = []
@@ -34,12 +37,12 @@ function stage(id, side, x, fps = 60) {
   return { cinema, cast, m, tick, director, face, f, o }
 }
 
-for (const id of Object.keys(RULES)) for (const [side, x, fps] of [[0, -.6, 60], [1, -.6, 60], [0, EDGE - 1.3, 60], [0, -.6, 30], [1, .2, 120]]) test(`${id}, side ${side}, from ${x.toFixed(1)}, ${fps} pictures a second`, () => {
+for (const id of [...Object.keys(RULES), ...Object.keys(OWN)]) for (const [side, x, fps] of [[0, -.6, 60], [1, -.6, 60], [0, EDGE - 1.3, 60], [0, -.6, 30], [1, .2, 120]]) test(`${id}, side ${side}, from ${x.toFixed(1)}, ${fps} pictures a second`, () => {
   const g = stage(id, side, x, fps); assert.equal(g.cinema.active, id); let last = null, shot = -1, slide = [0, 0], worst = { d: 0 }, miss = { d: 0 }, at = 0; const fast = [], two = Touch.prototype.two
   Touch.prototype.two = function (a, b, c, to, k, pole) { const far = two.call(this, a, b, c, to, k, pole); if (k > .999 && far > miss.d) miss = { d: far, who: this.h.who, c, t: at }; return far }
   try {
-    for (let i = 0; i < 60 * fps && g.cinema.active; i++) {
-      const s = g.cinema.now(); g.tick(1 / fps); if (!g.cinema.active) break; at = s.t; const now = g.cast.map((h) => h.anim.rig.p.map((p) => p.slice()))
+    let more = OWN[id] ? fps : 0; for (let i = 0; i < 60 * fps && (g.cinema.active || more-- > 0); i++) {
+      const s = g.cinema.now(); g.tick(1 / fps); if (!g.cinema.now()) break; at = s.t; const now = g.cast.map((h) => h.anim.rig.p.map((p) => p.slice()))
       now.forEach((b, k) => b.forEach((p, j) => assert.ok(p.every(Number.isFinite), `${g.cast[k].who} bone ${j} at ${at}`)))
       const dash = s.d.dash && at > s.d.dash[0] && at < s.d.dash[1]          // a move that is meant to be too fast for the eye
       if (last && s.shot === shot && !dash) now.forEach((b, k) => { const r = g.cast[k].anim.rig, v = g.cast[k].anim.raw
@@ -52,4 +55,16 @@ for (const id of Object.keys(RULES)) for (const [side, x, fps] of [[0, -.6, 60],
   // metres in 1/60 s: the hardest slam stays under 48 m/s. At 120 pictures a second a whip is measured over half the time, so its short peak is seen and not the mean of two steps: that peak may reach 60 m/s
   assert.ok(worst.d < (fps > 60 ? 1 : .8), `a limb jumps: ${JSON.stringify(worst)}`); assert.ok(Math.max(...slide) < .30, `feet slide ${slide.map((n) => n.toFixed(2))}`); assert.ok(miss.d < .03, `a hand does not reach: ${JSON.stringify(miss)}`)
   for (const q of g.m.f) assert.ok(Math.abs(q.x) <= EDGE + .001)
+})
+
+// a button at any moment: everything that should have happened has happened, and the last picture is the one of the whole scene
+for (const id of Object.keys(OWN)) test(`${id}, skipped, ends like the whole scene`, () => {
+  const run = (side, skip) => { const g = stage(id, side, -.6); for (let i = 0; i < 3000 && g.cinema.active; i++) { if (i === skip) g.cinema.skip(); g.tick(1 / 60); if (i === skip) assert.equal(g.cinema.active, null, 'over at once') } return g }
+  for (const side of [0, 1]) {
+    const whole = run(side, -1), a = whole.cinema.now(), parts = piecesOf(whole.cast[1 - side]).open; assert.equal(parts, true, 'the loser of the whole scene is in pieces')
+    for (const skip of [3, 70, 200, 330]) {
+      const g = run(side, skip), b = g.cinema.now(), where = `skipped at ${skip}, side ${side}`; assert.equal(b.cued, a.cued, `all cues, ${where}`); assert.ok(Math.abs(a.x - b.x) < .001, `same place, ${where}`); assert.equal(piecesOf(g.cast[1 - side]).open, parts, `the loser, ${where}`)
+      const far = Math.max(...whole.cast[side].anim.rig.p.map((p, j) => Math.hypot(...p.map((v, c) => v - g.cast[side].anim.rig.p[j][c])))); assert.ok(far < .08, `the winner stands elsewhere by ${far.toFixed(2)}, ${where}`)
+    }
+  }
 })

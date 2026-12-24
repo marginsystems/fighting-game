@@ -42,11 +42,17 @@ export class Touch {
     const keep = r.q[C]; this.carry(A, s, qmul(qarc(sub(r.p[B], s), sub(el, s)), r.q[A])); this.carry(B, el, qmul(qarc(sub(r.p[C], r.p[B]), sub(wr, el)), r.q[B])); this.carry(C, wr, keep); return l - far
   }
   /* hand('R', place, { k, off, pole, turn }): the middle of the palm goes to a place. off: a place in the hand to use instead.
-     dir: where the fingers point, palm: where the palm looks (scene directions) */
-  hand(s, to, { k = 1, off, pole, dir, palm } = {}) {
+     dir: where the fingers point, palm: where the palm looks (scene directions). lean: how far the upper body may help (degrees) when the arm alone is too short */
+  hand(s, to, { k = 1, off, pole, dir, palm, lean = 0 } = {}) {
     if (k <= 0) return this; const C = this.ix.get('hand' + s), size = len(this.rig.bones[this.ix.get('middle1' + s)].at)
     if (dir || palm) { const q = this.grip(s, dir, palm); this.rig.q[C] && this.carry(C, this.rig.p[C], nlerp(this.rig.q[C], q, k)) }
-    const o = rot(this.rig.q[C], off || [.0, -size * .82, (s === 'R' ? -1 : 1) * .024]); this.miss = this.two('arm' + s, 'fore' + s, 'hand' + s, sub(this.own(to), o), k, pole); return this
+    const q = this.rig.q[C], o = rot(q, off || [.0, -size * .82, (s === 'R' ? -1 : 1) * .024]), wrist = sub(this.own(to), o); if (lean) { this.lean(s, wrist, k, lean); this.carry(C, this.rig.p[C], q) }
+    this.miss = this.two('arm' + s, 'fore' + s, 'hand' + s, wrist, k, pole); return this
+  }
+  // the upper body goes after a place (of the wrist) that is further away than the arm is long
+  lean(s, goal, k, most) {
+    const r = this.rig, W = this.ix.get('waist'), A = this.ix.get('arm' + s), long = (len(r.bones[this.ix.get('fore' + s)].at) + len(r.bones[this.ix.get('hand' + s)].at)) * .985; let left = most / 57.3
+    for (let i = 0; i < 4 && left > 0; i++) { const c = r.p[W], sh = r.p[A], d = sub(goal, sh), over = len(d) - long; if (over <= 0) break; const q = qarc(sub(sh, c), sub(mad(sh, unit(d), over * 1.1), c)), n = Math.min(1, Math.hypot(q[0], q[1], q[2])), w = Math.min(left, 2 * Math.atan2(n, q[3])); if (n < 1e-5) break; left -= w; this.carry(W, c, qmul(qaxis(q[0] / n, q[1] / n, q[2] / n, w * k), r.q[W])) }
   }
   // the turn of a hand whose fingers point along dir and whose palm looks along palm. The palm of the right hand looks along its own -z
   grip(s, dir, palm) {

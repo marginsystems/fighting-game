@@ -1,0 +1,36 @@
+// Drops of rain big enough to see one by one. They fall, stop in the air, hang there like beads of glass, give way to whoever walks through them, and fall again.
+import * as THREE from 'three'
+import { clamp } from '../math.js'
+
+const hash = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x) }
+
+export class Drops {
+  constructor(count = 640) {
+    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: .05, metalness: 0, transparent: true, depthWrite: false }); this.red = { value: 0 }
+    m.onBeforeCompile = (s) => { s.uniforms.uRed = this.red; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRed;').replace('#include <opaque_fragment>', `vec3 nv = normalize(normal), vv = normalize(vViewPosition); float face = clamp(dot(nv, vv), 0., 1.), rim = pow(1. - face, 2.4), key = smoothstep(.945, .985, dot(nv, normalize(vec3(-.36, .62, .70)))), low = smoothstep(.30, .98, dot(nv, normalize(vec3(.22, -.80, .42)))) * (1. - rim), back = smoothstep(.55, 1., rim) * smoothstep(-.2, .8, nv.y);
+      vec3 water = vec3(1.55, 1.48, 1.36) * key + vec3(.62, .56, .48) * low + vec3(.30, .32, .33) * back + vec3(.012); outgoingLight = mix(water, vec3(.50, .016, .010) * (.25 + low + back) + vec3(1.2, .8, .7) * key, uRed); diffuseColor.a = clamp(.07 + key + low * .72 + rim * .52 + uRed * .7, 0., .96) * smoothstep(.28, .62, vViewPosition.z);\n#include <opaque_fragment>`) }; m.customProgramCacheKey = () => 'drops'
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, count); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.layers.set(3); this.mesh.renderOrder = 30; this.n = count; this.p = []; this.M = new THREE.Matrix4(); this.on = false
+  }
+  // boxes: [[x0, x1], [y0, y1], [z0, z1], how many] in the world, where they hang when they stop
+  start(scene, boxes) {
+    if (this.mesh.parent !== scene) scene.add(this.mesh); this.mesh.visible = true; this.on = true; this.falling = false; this.red.value = 0; this.top = Math.max(...boxes.map((b) => b[1][1]))
+    const of = boxes.flatMap((b) => Array(b[3]).fill(b)).slice(0, this.n); this.mesh.count = of.length
+    this.p = of.map((box, i) => ({ x: box[0][0] + hash(i * 3.1) * (box[0][1] - box[0][0]), y: box[1][0] + hash(i * 7.7 + 2) * (box[1][1] - box[1][0]), z: box[2][0] + hash(i * 5.3 + 9) * (box[2][1] - box[2][0]), r: .0052 + .0110 * hash(i * 11.9) ** 2.2, vx: 0, vy: 0, vz: 0, w: .6 + hash(i) * .8 }))
+  }
+  // freeze 0..1: 1 hangs. bodies: [[place, radius], ...] in the world that push the drops aside. t: real seconds
+  update(dt, freeze, bodies = [], t = 0) {
+    if (!this.on) return; const M = this.M, fall = 7.5 * (1 - freeze); let i = 0
+    for (const d of this.p) {
+      if (this.falling) { d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt } else {
+        if (fall > .01) { d.y -= fall * dt; if (d.y < .02) d.y += this.top }
+        for (const [b, r] of bodies) { const x = d.x - b[0], y = d.y - b[1], z = d.z - b[2], l = Math.hypot(x, y, z); if (l < r && l > 1e-4) { const k = (r - l) / l; d.x += x * k; d.y += y * k; d.z += z * k; if (dt > 0) { d.vx += x / l * .5; d.vy += y / l * .3; d.vz += z / l * .5 } } }
+        const h = Math.exp(-dt * 2.6); d.vx *= h; d.vy *= h; d.vz *= h; d.x += clamp(d.vx, -.5, .5) * dt; d.y += clamp(d.vy, -.3, .3) * dt; d.z += clamp(d.vz, -.5, .5) * dt
+      }
+      const v = this.falling ? -d.vy : fall, s = 1 + v * 1.6 * Math.min(1, .004 / d.r), b = this.falling || fall > 1 ? 0 : Math.sin(t * 2.2 * d.w + d.x * 40) * .06; if (this.falling && d.y < .02) M.makeScale(0, 0, 0); else { const w = d.r * (1 - b) * (1 - .55 * Math.min(1, v / 3)); M.makeScale(w, Math.min(.05, d.r * s * (1 + b)), w) } M.setPosition(d.x, d.y, d.z); this.mesh.setMatrixAt(i++, M)
+    }
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+  // time runs again
+  drop() { this.falling = true; for (const d of this.p) d.vy = Math.min(d.vy, -.2) }
+  off() { this.on = false; this.mesh.visible = false; this.mesh.removeFromParent() }
+}
