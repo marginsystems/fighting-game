@@ -16,7 +16,7 @@ test('slow motion bends time and gives it back, at any picture rate', () => {
   const p = createPace(); p.bend('ko'); p.bend('counter'); assert.ok(p.k < .2, 'a counter does not end the slow knock-out'); p.reset(); assert.equal(p.k, 1)
 })
 // a machine that needs so long for a full picture, on a screen with so many pictures a second
-const machine = (cost, hz = 60) => { const said = []; let k = 1, least = 1; const q = createQuality((v) => { k = v }, { told: (v) => said.push(v) }), out = { q, said, get k() { return k }, get least() { return least }, run(seconds, c = cost) { let t = 0, sum = 0, n = 0; while (t < seconds) { least = Math.min(least, k); const need = q.looking ? 0 : c * (.2 + .8 * k * k), real = Math.max(1, Math.ceil(need * hz - 1e-6)) / hz; q.tick(real); t += real; sum += real; n++ } return n / sum } }; return out }
+const machine = (cost, hz = 60) => { const said = []; let k = 1, least = 1, turns = 0; const q = createQuality((v) => { k = v; turns++ }, { told: (v) => said.push(v) }), out = { q, said, get k() { return k }, get least() { return least }, get turns() { return turns }, run(seconds, c = cost, free = true) { let t = 0, sum = 0, n = 0; while (t < seconds) { least = Math.min(least, k); const need = q.looking ? 0 : c * (.2 + .8 * k * k), real = Math.max(1, Math.ceil(need * hz - 1e-6)) / hz; q.tick(real, free); t += real; sum += real; n++ } return n / sum } }; return out }
 test('a machine that holds 60 always keeps the full picture', () => {
   for (const [cost, hz] of [[.004, 60], [.0155, 60], [.007, 120], [.004, 240]]) { const m = machine(cost, hz); m.run(120); assert.equal(m.k, 1, `${cost} at ${hz}`); assert.equal(m.said.length, 0) }
   const m = machine(.012); for (let i = 0; i < 40; i++) { m.run(2); m.q.tick(.2); m.q.tick(.09); m.q.tick(3) } assert.equal(m.k, 1, 'single stops are not the machine')
@@ -24,6 +24,11 @@ test('a machine that holds 60 always keeps the full picture', () => {
 test('a slow machine gets a smaller picture until it holds 60, and hears about it once', () => {
   for (const cost of [.02, .026, .034]) { const m = machine(cost); m.run(25); assert.ok(m.k < 1 && m.k >= .5, `${m.k}`); assert.ok(m.run(30) > 58, `${cost}`); assert.equal(m.said.length, 1) }
   const late = machine(.03); late.run(30); const small = late.k; late.run(200, .010); assert.ok(late.k > small, 'room again, larger again'); assert.equal(late.k, 1)
+})
+test('nobody sees the picture change its size in the middle of a fight', () => {
+  const m = machine(.026); m.run(25, .026, false); const { k, turns } = m; assert.ok(k < 1); m.run(240, .026, false); assert.equal(m.turns, turns, 'nothing is tried while two fight'); assert.equal(m.k, k)
+  m.run(20, .010, false); assert.equal(m.k, k, 'also not when there is room'); m.run(60, .010); assert.equal(m.k, 1, 'between two fights it is')
+  const slow = machine(.05); slow.run(9, .05, false); assert.ok(slow.turns <= 3, `a very slow machine gets there in ${slow.turns} steps`); assert.ok(slow.run(60, .05, false) > 29); const least = slow.k; slow.run(60, .05, false); assert.equal(slow.k, least, 'the way back waits too'); assert.ok(slow.run(30, .05) > 29, 'and goes to the last size that helped'); assert.ok(slow.k > least && slow.k < 1, `${slow.k}`)
 })
 test('a screen that only shows 30 or 50 pictures keeps the full size, and a fixed choice is never touched', () => {
   for (const hz of [24, 30, 50]) { const m = machine(.005, hz); m.run(90); assert.equal(m.least, 1, `${hz}: never smaller, not even for a moment`); assert.equal(m.said.length, 0) }

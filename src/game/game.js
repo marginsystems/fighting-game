@@ -56,7 +56,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     act: (name, data) => flow.act(name, data),
     // one picture. real: seconds since the last one
     tick(real) {
-      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real)          // picture by picture the interface has no clock of its own
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase))          // picture by picture the interface has no clock of its own
       if (this.paused) { finger = 0; keep(() => flow.update(real)); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0)); keep(() => world.render()) } return }
       keep(() => flow.clock(real)); if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that

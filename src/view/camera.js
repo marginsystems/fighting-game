@@ -11,6 +11,7 @@ const EDGES = .44, CORNER = 3.05                      // space kept beside a fig
 
 export class Director {
   constructor(aspect = 16 / 9) {
+    this.brow = .06          // so much of the height is covered by the bars, on a phone held sideways more: a head in the air stays below them
     this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0); this.heat = S(0); this.fly = S(0)
     this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.arc = null; this.swung = -9; this.aim = 0; this.focus = null; this.chain = { k: 0, dir: 1, left: 0 }; this.least = 0
     this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
@@ -26,16 +27,16 @@ export class Director {
     // a jump and a flight are seen coming: where they will be in a moment counts too
     const soon = (f) => f.x + clamp((f.vx || 0) * .22, -.9, .9), rise = (f) => f.y + Math.max(0, f.vy || 0) ** 2 / 34, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x), mid = (lo + hi) / 2
     const wide = Math.max(hi, soon(a), soon(b)) - Math.min(lo, soon(a), soon(b)), high = Math.max(a.y, b.y), peak = Math.max(rise(a), rise(b)) + HEAD
-    let d = Math.max((wide / 2 + side) / tw, near); if (peak > HEAD + .3) d = Math.max(d, peak / (1.83 * th))
+    let d = Math.max((wide / 2 + side) / tw, near); if (peak > HEAD + .3) d = Math.max(d, peak / ((1.95 - 2 * this.brow) * th))
     if (Math.abs(mid - this.aim) > .09) this.aim = mid - Math.sign(mid - this.aim) * .09                                                 // small steps do not move the camera
     if (now) { put(this.x, clamp(mid, -CORNER, CORNER)); put(this.d, d) } else {
       const lead = spring(this.lead, clamp(((a.vx || 0) + (b.vx || 0)) / 2 * .12, -.3, .3), dt, 5)                                       // a run is met, not chased
       spring(this.d, d, dt, d > this.d.x ? 7 : 2.8); spring(this.x, clamp(this.aim + lead, -CORNER, CORNER), dt, 6)
     }
-    const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / (1.88 * th)); this.least = least; if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
+    const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / ((2 - 2 * this.brow) * th)); this.least = least; if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
     const hw = this.d.x * tw, l = hi + EDGES - hw, r = lo - EDGES + hw; this.x.x = l < r ? clamp(this.x.x, l, r) : (l + r) / 2
     const hh = this.d.x * th, far = clamp((this.d.x - near) / 2.2, 0, 1), y = Math.max(hh * (tall ? .56 : lerp(.76, .68, far)), Math.min(peak - hh, hh * .92)); if (now) put(this.y, y); else spring(this.y, y, dt, 8)
-    this.y.x = clamp(this.y.x, Math.min(high + HEAD - hh * .94, hh * .95), hh * .95)
+    this.y.x = clamp(this.y.x, Math.min(high + HEAD - hh * (1.06 - 2 * this.brow), hh * .95), hh * .95)
     return { at: [this.x.x, this.y.x, 0], yaw: tall ? 0 : -this.x.x / CORNER * 4, pitch: lerp(3.5, 2.6, far), d: this.d.x, fov, roll: 0 }
   }
 
