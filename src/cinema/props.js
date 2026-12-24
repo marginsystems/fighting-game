@@ -1,17 +1,9 @@
-// Things the scenes bring along: her blades, his chain, the thin glowing line of a cut. Made once, shown when needed.
+// Things the scenes bring along: his chain and the thin glowing line of a cut. Made once, shown when needed. Her blades have a file of their own
 import * as THREE from 'three'
 import { add, sub, rot, len, qmul, qz, mix3, clamp, lerp } from '../math.js'
 
-const steel = () => new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 1, roughness: .28 }), dark = () => new THREE.MeshStandardMaterial({ color: 0x15140f, metalness: .2, roughness: .75 })
+export { blade } from './blade.js'
 
-// a throwing blade: two ground edges that meet in a ridge, a ring at the end. It lies along +x of the hand, out of the thumb side of the fist
-export function blade(long = .235, wide = .034) {
-  const g = new THREE.BufferGeometry(), p = [], t = .0036, w = wide / 2, s = [[0, w * .62], [.03, w], [long * .55, w * .92], [long * .84, w * .60], [long, 0]]
-  const q = (a, b, c) => p.push(...a, ...b, ...c); for (let i = 0; i < s.length - 1; i++) for (const e of [1, -1]) for (const f of [1, -1]) { const [x0, y0] = s[i], [x1, y1] = s[i + 1], A = [x0, 0, t * f], B = [x1, 0, i === s.length - 2 ? 0 : t * f], C = [x1, y1 * e, 0], D = [x0, y0 * e, 0]; if (e * f > 0) { q(A, B, C); q(A, C, D) } else { q(A, C, B); q(A, D, C) } }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals()
-  const o = new THREE.Group(), m = new THREE.Mesh(g, steel()), grip = new THREE.Mesh(new THREE.CapsuleGeometry(.0095, .092, 4, 10).rotateZ(Math.PI / 2).translate(-.052, 0, 0), dark()), ring = new THREE.Mesh(new THREE.TorusGeometry(.013, .0034, 8, 18).translate(-.118, 0, 0), m.material)
-  for (const x of [m, grip, ring]) { x.castShadow = true; o.add(x) } o.visible = false; return o
-}
 // put a thing into a fist. It becomes part of the body, so mirroring takes care of itself
 export function inHand(body, side, thing, { along = .045, turn = 0, back = false } = {}) {
   const h = body.h; if (thing.parent !== h.body.group) h.body.group.add(thing); const i = body.ix.get('hand' + side), size = len(body.rig.bones[body.ix.get('middle1' + side)].at), q = qmul(body.rig.q[i], qz((back ? Math.PI : 0) + turn))
