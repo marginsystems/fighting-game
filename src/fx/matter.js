@@ -21,8 +21,8 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
         const big = i >= fine, k = r(); let a, q
         if (k < .24) { a = Math.abs(t1 + bell() * .22) * spread; q = r1 + bell() * .6 } else if (k < .42) { a = Math.abs(t2 + bell() * .18) * spread; q = r2 + bell() * .6 } else if (k < .72) { a = Math.abs(bell()) * 1.15 * spread; q = round() } else if (k < .92) { a = 1.15 + bell() * .7; q = round() } else { a = 1.6 + r() * 1.3; q = round() }
         way(dx, dy, back ? Math.PI - a : a, q)
-        const s = b.speed * (big ? .70 + r() * .65 : .14 + .98 * r() ** 1.35), drag = big ? 8 + r() * 3 : 6 + r() * 6, life = (big ? .12 + r() * .20 : .10 + r() ** 2 * .74) * b.life, w = big ? .0026 + r() * r() * .0036 : .0011 + r() * r() * r() * .0032, wait = r() * r() * .045 - .013, o = .02 + r() * .08
-        sparks.add(x + wx * o, y + wy * o, z + wz * o, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, w, drag, big ? .018 + r() * .016 : .009 + r() * .013, big ? 1.0 + r() * .12 : .66 + r() * .42, cold, wait)
+        const s = b.speed * (big ? .70 + r() * .65 : .14 + .98 * r() ** 1.35), drag = big ? 8 + r() * 3 : 6 + r() * 6, life = (big ? .16 + r() * .34 : .12 + r() ** 2 * .80) * b.life, w = big ? .0026 + r() * r() * .0036 : .0011 + r() * r() * r() * .0032, wait = r() * r() * .045 - .013, o = .02 + r() * .08
+        sparks.add(x + wx * o, y + wy * o, z + wz * o, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, w, drag, big ? .032 + r() * .034 : .011 + r() * .018, big ? 1.0 + r() * .12 : .66 + r() * .42, cold, wait)
         if (!big && life > .22 && r() < fork) sparks.fork(x, y, z, wx * s, wy * s, wz * s, life, drag, 3 + Math.floor(r() * 3), .95, cold)
       }
     },
@@ -32,15 +32,14 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
     },
     // white-hot drops that bounce
     slag(x, y, z, dx, dy, power, n) {
-      for (let i = 0; i < n; i++) { way(dx, dy, r() < .7 ? Math.abs(bell()) * 1.0 : 1.3 + bell() * .5, round()); const s = (1.4 + r() ** 1.4 * 5.0) * (.6 + power * .45); sparks.drop(x + wx * .05, y + wy * .05, z + wz * .05, wx * s, wy * s + 1.0 + r() * 2.0, wz * s, .75 + r() * 1.5, .0030 + r() * r() * r() * .0062, .98 + r() * .14, r() * .03) }
+      for (let i = 0; i < n; i++) { way(dx, dy, r() < .7 ? Math.abs(bell()) * 1.0 : 1.3 + bell() * .5, round()); const s = (1.4 + r() ** 1.4 * 5.0) * (.6 + power * .45); sparks.drop(x + wx * .05, y + wy * .05, z + wz * .05, wx * s, wy * s + 1.0 + r() * 2.0, wz * s, .85 + r() * 1.6, .0036 + r() * r() * .0080, 1.0 + r() * .14, r() * .03) }
     },
-    // sweat torn off the skin: thin skins of water that tear open, and the drops they turn into
+    // sweat torn off the skin: a cloud of fine drops, a few short threads between them
     sweat(x, y, z, dx, dy, n, speed) {
-      const t = bell() * .6, q0 = round(), big = clamp(n / 80, 0, 1.4)
-      if (n > 20) for (let i = 0; i < .4 + big * .8; i++) { way(dx, dy, Math.abs(bell()) * .6, round()); const s = speed * (.24 + r() * .34), l = .05 + big * (.03 + r() * .05); liquid.sheet(SWEAT, x, y + bell() * .05, z + (r() - .3) * .2, wx * s, wy * s + r() * .9, wz * s, .10 + r() * .09, l * .35, l, .45 + r() * .5, bell() * .5) }
+      const t = bell() * .6, q0 = round()
       for (let i = 0; i < n * few; i++) {
         const k0 = r(), a = k0 < .45 ? Math.abs(t + bell() * .22) : k0 < .85 ? Math.abs(bell()) * .85 : 1.0 + r() * 1.0; way(dx, dy, a, k0 < .45 ? q0 + bell() * .6 : round())
-        const s = speed * (.22 + r() ** 1.4 * 1.05), k = r() < .06 ? .70 + r() * .15 : .955 + r() * .04, p = round(), o = .02 + r() * .11; liquid.add(SWEAT, x + Math.cos(p) * o * .6, y + Math.sin(p) * o, z + (r() - .4) * .16, wx * s, wy * s + .9, wz * s, wx * s * k, wy * s * k + .9, wz * s * k, .0022 + r() * r() * r() * .0068, .50 + r() * .6, 3.5, r() * r() * .05, r() < .3, .8)
+        const s = speed * (.22 + r() ** 1.4 * 1.05), k = r() < .05 ? .80 + r() * .12 : .968 + r() * .03, p = round(), o = .02 + r() * .11; liquid.add(SWEAT, x + Math.cos(p) * o * .6, y + Math.sin(p) * o, z + (r() - .4) * .16, wx * s, wy * s + .9, wz * s, wx * s * k, wy * s * k + .9, wz * s * k, .0018 + r() ** 4 * .0062, .50 + r() * .6, 3.5, r() * r() * .05, r() < .3, .22)
       }
     },
     // blood: a sheet and strings first, then the drops they throw. With blood off, sparks and dark dust take its place
@@ -61,7 +60,7 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
       const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .20 + size * .17; if (tint === DUSTY) tint = ASH; if (small) solid *= .5
       smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15 })
       // more of it further out, one after the other: most with the blow, two across it
-      if (size > .5) for (let i = 0; i < 7; i++) { const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1; way(dx, dy, s * (k ? 1.2 + r() * .6 : .08 + i * .15 + r() * .16), 0); const o = size * (k ? .10 : .10 + r() * .34); smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * (3.6 - k), wy * (3.6 - k), 0, life * (.70 + r() * .40), size * (.50 - k * .12), size * (.90 - k * .24 + r() * .34), facing(wx, wy) + bell() * .5, 0, solid * .85, ...tint, heat * (.65 + r() * .35), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: r() * 3 | 0, wait: o * .022, long: 1.10 + r() * .25 }) }
+      if (size > .5) for (let i = 0; i < 7; i++) { const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1; way(dx, dy, s * (k ? .80 + r() * .35 : .08 + i * .15 + r() * .16), 0); const o = size * (k ? .24 : .10 + r() * .34); smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * (3.6 - k), wy * (3.6 - k), 0, life * (.70 + r() * .40), size * (.50 - k * .12), size * (.90 - k * .24 + r() * .34), facing(wx, wy) + bell() * .5, 0, solid * .85, ...tint, heat * (k ? .30 : .65 + r() * .35), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: r() * 3 | 0, wait: o * .022, long: 1.10 + r() * .25 }) }
       if (size > .4) smoke.add(WISP, x + dx * size * .2, y + dy * size * .2, z + .28, dx * 2.4, dy * 2.4 + .2, 0, .26 + size * .12, size * .10, size * .46, round(), bell(), solid * .22, ...tint, 0, { flip: f, drag: 5, lift: .25, grow: 9 })
     },
     // rags of smoke that roll away from the blow: many with it, a few across, gaps between them, no two alike

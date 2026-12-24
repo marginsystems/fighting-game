@@ -30,7 +30,8 @@ export class Pool {
   mark(i) { if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i }
   flush(now) {
     this.mesh.visible = now <= this.until; if (this.hi < 0) return
-    this.range.start = this.lo * this.stride; this.range.count = (this.hi - this.lo + 1) * this.stride; this.buffer.updateRanges.length = 0; this.buffer.updateRanges.push(this.range); this.buffer.needsUpdate = true; this.lo = this.count; this.hi = -1
+    let a = this.lo * this.stride, b = (this.hi + 1) * this.stride; const open = this.buffer.updateRanges, q = open[0]; if (q) { a = Math.min(a, q.start); b = Math.max(b, q.start + q.count) }          // the last picture was not drawn: its numbers still wait
+    this.range.start = a; this.range.count = b - a; open.length = 0; open.push(this.range); this.buffer.needsUpdate = true; this.lo = this.count; this.hi = -1
   }
   clear() { this.data.fill(0); this.at = this.from; this.until = -1; this.lo = 0; this.hi = this.count - 1; this.mesh.visible = false }
   dispose() { this.geometry.dispose(); this.mesh.material.dispose(); this.mesh.removeFromParent() }

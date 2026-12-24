@@ -7,14 +7,17 @@ const SPARE = [[[-.42, .72, .56], [3.0, 2.55, 2.1]], [[.45, .30, -.84], [2.6, 1.
 
 export class Lamps {
   constructor(shared) {
-    this.u = shared; this.found = []; this.best = [null, null, null]; this.sky = []; this.age = 1e9; this.look = (o) => { if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
+    this.u = shared; this.found = []; this.best = [null, null, null]; this.sky = []; this.age = 1e9; this.rooms = []
+    this.look = (o) => { this.room(o.material?.uniforms); if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
     // what the effects cast. Each source fades by itself, the four strongest are shown
     this.src = Array.from({ length: 12 }, () => ({ at: [0, 1, 0], colour: [1, 1, 1], power: 0, radius: 4, fade: 10, real: true, now: 0, key: 0 }))
     this.flashes = []; this.group = new THREE.Group(); this.group.name = 'fx lamps'
     this.points = Array.from({ length: 4 }, () => { const p = new THREE.PointLight(0xffffff, 0, 5, 2); p.userData.fx = true; p.castShadow = false; this.group.add(p); return p })
   }
+  // a place that has room for four short lights of its own (uFlashAt, uFlashCol). The stage takes the same list in its update, but only gets it there from who calls it, so it is also written here. The same numbers twice change nothing
+  room(u) { const a = u?.uFlashAt, c = u?.uFlashCol; if (a && c && a !== this.u.uFlashAt && a.value?.length === 4 && a.value[0]?.isVector4 && c.value?.length === 4 && c.value[0]?.isVector3 && !this.rooms.some((q) => q.c === c.value)) this.rooms.push({ a: a.value, c: c.value }) }
   read(scene) {
-    this.found.length = 0; this.sky.length = 0; scene?.traverseVisible(this.look); this.age = 0
+    this.found.length = 0; this.sky.length = 0; this.rooms.length = 0; scene?.traverseVisible(this.look); this.age = 0
     for (let i = 0; i < 3; i++) { let k = -1, m = .05; for (let j = 0; j < this.found.length; j++) { const p = this.power(this.found[j]); if (p > m) { m = p; k = j } } this.best[i] = k < 0 ? null : this.found.splice(k, 1)[0] }
   }
   // how bright a lamp is at chest height in the middle of the floor. Leaves the way to it in v
@@ -46,6 +49,7 @@ export class Lamps {
       let b = null; for (const q of this.src) if (!q.taken && q.power > 0 && (!b || q.power > b.power)) b = q
       const p = this.points[i], at = u.uFlashAt.value[i], k = u.uFlashCol.value[i]
       if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); p.intensity = b.power; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(b.power) } else { p.intensity = 0; k.set(0, 0, 0) }
+      for (const q of this.rooms) { q.a[i].copy(at); q.c[i].copy(k) }
     }
   }
   clear() { for (const q of this.src) { q.power = 0; q.key = 0 } this.age = 1e9 }

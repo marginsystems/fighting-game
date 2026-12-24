@@ -7,7 +7,7 @@ import { Pool, strip, quad, layer } from './pool.js'
 export const SLAG = 96
 const FALL = 9.8
 // iA: place, start   iB: speed, end   iC: half width, drag, fall, tail in seconds   iD: heat, seed, colour (0 hot, 1 white steel), born   iE: how far true time was ahead when it was born, how fast it loses its white heat, how much it cools while the blow holds everything still
-const ROW = 20, COOL = 2.6, HELD = .35                                                    // heavy drops keep their heat longer than thin sparks
+const ROW = 20, COOL = 2.6, HELD = .35, HANG = .5                                                    // heavy drops keep their heat longer than thin sparks. While a blow holds everything still, drops cool at HELD and thin sparks at HANG of the usual pace, so that streaks are seen as long as the stop lasts
 // how hot it is now and how far through its life. It cools in true time, so also while the blow holds everything still. Sparks.warmth() is the same in numbers
 const WARMTH = /* glsl */`
 vec2 warmth(vec4 B, vec4 D, vec4 E) {
@@ -21,7 +21,7 @@ void main() {
   float s = t - iC.w * uShut * (1. - at.x); if (iA.w <= iD.w + 1e-4) s = max(s, 0.);                 // no tail before it was born, but one across a bounce
   vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, s), d = speed(iB.xyz, iC.y, iC.z, s); if (p.y < 0.) { p.y = -p.y; d.y = -d.y; }
   vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.));
-  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w = iC.x * mix(.20, 1., sqrt(at.x)) * (1. - .45 * u), px = uPix * -mv.z, ww = max(w, px * .8);
+  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w = iC.x * mix(.20, 1., sqrt(at.x)) * (1. - .45 * u), px = uPix * -mv.z, ww = max(w, px * 1.25);
   mv.xyz += side * at.y * ww + dv * (at.x * 2. - 1.) * ww;
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
   vHot = vec4(hot.x, min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, 0.);
@@ -61,8 +61,8 @@ export class Sparks {
     const d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = end; d[i + 8] = width; d[i + 9] = drag; d[i + 10] = fall; d[i + 11] = tail; d[i + 12] = heat; d[i + 13] = this.r(); d[i + 14] = cold; d[i + 15] = born; d[i + 16] = lag; d[i + 17] = cool; d[i + 18] = held
   }
   // one spark. wait: seconds until it starts
-  add(x, y, z, vx, vy, vz, life, width, drag, tail, heat, cold = 0, wait = 0, fall = FALL) {
-    const t = this.now + wait, i = this.pool.take(t + life); this.put(i, x, y, z, t, vx, vy, vz, t + life, width, drag, fall, tail, heat, cold, t)
+  add(x, y, z, vx, vy, vz, life, width, drag, tail, heat, cold = 0, wait = 0, fall = FALL, held = HANG) {
+    const t = this.now + wait, i = this.pool.take(t + life); this.put(i, x, y, z, t, vx, vy, vz, t + life, width, drag, fall, tail, heat, cold, t, this.lag, 0, held)
   }
   // a spark of steel ends in a small star. n: how many arms
   fork(x, y, z, vx, vy, vz, life, drag, n, heat, cold) {
