@@ -137,7 +137,10 @@ export const CHAPTER = {
   sable: {
     ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : ''}`,
     cut: (kind) => (SHARE[kind] ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif` : ''),
-    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) + (kind === 'skin' ? /* glsl */`{
+    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) + (kind === 'skin' ? /* glsl */`if (vRest.y < .3) {          // between boot and guard: a dark wrap, no bare ankle
+  float turn = fract(vRest.y * 62. + vRest.x * 9. - vRest.z * 7. + .5 * noise3(vRest * 21.)), edge = smoothstep(0., .22, turn) * (1. - .45 * smoothstep(.7, 1., turn)), weave = noise3(vRest * vec3(900., 1500., 900.));
+  S.col = vec3(.020, .023, .036) * (.62 + .76 * weave) * mix(.35, 1., edge); S.rough = .93; S.ao *= mix(.5, 1., edge); S.cav *= .5;
+} else {
   float b = 0.; for (int i = 0; i < 10; i++) { vec3 d = vRest - uBlush[i].xyz; b = max(b, exp(-dot(d, d) * uBlush[i].w)); }
   S.col *= mix(vec3(1.), vec3(1.05, .80, .76), b * (.55 + .5 * spot)) * mix(vec3(1.), vec3(.86, .72, .68), baked.b * .6);
   // folds that come and go with the mood: two between the brows, some across the root of the nose, one from the wing of the nose to the corner of the mouth. a: aside, v: above the eyes, in half distances between them
@@ -181,7 +184,7 @@ export const CHAPTER = {
   if (z.b > .02) { S.col *= mix(vec3(1.), vec3(.25, .262, .285), z.b); vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }` : ''),
-    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? '{ vec3 g = texture2D(tGlow, vMap).rgb; float hot = uOwn2.y * uOwn2.y; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * max(g.r, max(g.g, g.b)) * uOwn2.x * (.7 + 7. * hot * (.86 + .14 * sin(uTime * 7.))); }' : '') + (kind === 'eyes' ? '' : EDGE),
+    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? '{ vec2 gp = vMap * vec2(textureSize(tGlow, 0)), gx = dFdx(gp), gy = dFdy(gp); vec3 g = textureLod(tGlow, vMap, max(3., .5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-6)))).rgb; float hot = uOwn2.y * uOwn2.y; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * smoothstep(.08, .34, max(g.r, max(g.g, g.b))) * uOwn2.x * (.7 + 7. * hot * (.86 + .14 * sin(uTime * 7.))); }' : '') + (kind === 'eyes' ? '' : EDGE),
   },
 }
 

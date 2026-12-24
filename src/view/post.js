@@ -83,13 +83,16 @@ vec3 film(vec3 c) {
 }
 float cone(float r, float v) { return clamp(1. - r / max(v, .01), 0., 1.); }
 float cyl(float r, float v) { return 1. - smoothstep(.95 * v, 1.05 * v + .01, r); }
+// how many dots something smears while the shutter is open. What is slower than a strike stays sharp: the hall while the camera follows, a body that walks
+float smear(vec2 v) { float l = length(v * uShutter * uRes) / uRes.y; return min(l * smoothstep(.006, .020, l), .042) * uRes.y; }
 vec3 blur(vec2 uv) {                     // fast limbs smear along their way, still things stay sharp (after McGuire 2012)
   if (uShutter <= 0.) return texture(tScene, uv).rgb;
-  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 way = texture(tAround, uv + vec2(j, -j) * 14. / uRes).xy * uShutter; float px = length(way * uRes), top = uRes.y * .042; if (px < 1.) return texture(tScene, uv).rgb;
-  way *= min(1., top / px); px = min(px, top); vec3 me = texture(tMove, uv).xyz; float mine = min(length(me.xy * uShutter * uRes), top), w = 1. / max(mine, 1.); vec3 c = texture(tScene, uv).rgb * w;
-  for (int i = 0; i < 13; i++) {
-    if (i == 6) continue; float t = (float(i) + j * .95 + .5) / 13. * 2. - 1.; vec2 q = uv + way * t * .5; vec3 s = texture(tMove, q).xyz; float far = abs(t) * px * .5, v = min(length(s.xy * uShutter * uRes), top) * .5, m = mine * .5, front = clamp(1. - (s.z - me.z) * 6., 0., 1.), back = clamp(1. - (me.z - s.z) * 6., 0., 1.);
-    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= 13.; c += texture(tScene, q).rgb * g; w += g;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 to = texture(tAround, uv + vec2(j, -j) * 14. / uRes).xy; float px = smear(to); if (px < 1.) return texture(tScene, uv).rgb;
+  vec2 way = normalize(to * uRes) * px / uRes; vec3 me = texture(tMove, uv).xyz; float mine = smear(me.xy), w = 1. / max(mine, 1.); vec3 c = texture(tScene, uv).rgb * w;
+  int half_ = int(clamp(px / 5., 4., 14.)); float n = float(half_ * 2 + 1); j *= .9 * smoothstep(1.6, 4., px / n);          // enough looks that they need no noise between them
+  for (int i = 0; i < 29; i++) {
+    if (i > half_ * 2) break; if (i == half_) continue; float t = (float(i) + j + .5) / n * 2. - 1.; vec2 q = uv + way * t * .5; vec3 s = texture(tMove, q).xyz; float far = abs(t) * px * .5, v = smear(s.xy) * .5, m = mine * .5, front = clamp(1. - (s.z - me.z) * 6., 0., 1.), back = clamp(1. - (me.z - s.z) * 6., 0., 1.);
+    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= n; c += texture(tScene, q).rgb * g; w += g;
   }
   return c / w;
 }
@@ -132,14 +135,25 @@ void main() {
   c += (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain;
   o = vec4(clamp(c, 0., 1.) * (1. - uFade), 1.);
 }`
+// ---- a slow machine draws a smaller picture than the screen has dots: it is enlarged with a curve that keeps edges steep, a little of what a soft curve would lose is added again, and nothing leaves the range of its neighbours, so no edge gets a halo
+const LARGE = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform float uSharp; const float A = -.75;
+vec4 steep(float f) { float g = 1. - f; return vec4(A * f * g * g, ((A + 2.) * f - (A + 3.)) * f * f + 1., ((A + 2.) * g - (A + 3.)) * g * g + 1., A * g * f * f); }
+vec4 soft(float f) { float g = 1. - f; return vec4(g * g * g, 4. - 6. * f * f + 3. * f * f * f, 4. - 6. * g * g + 3. * g * g * g, f * f * f) / 6.; }
+void main() {
+  ivec2 top = textureSize(tSrc, 0) - 1; vec2 p = vUv * vec2(top + 1) - .5, i = floor(p), f = p - i; vec4 x = steep(f.x), y = steep(f.y), u = soft(f.x), v = soft(f.y); vec3 s = vec3(0.), m = s, lo = vec3(9.), hi = s;
+  for (int n = 0; n < 4; n++) for (int k = 0; k < 4; k++) { vec3 c = texelFetch(tSrc, clamp(ivec2(i) + ivec2(k - 1, n - 1), ivec2(0), top), 0).rgb; s += c * x[k] * y[n]; m += c * u[k] * v[n]; if ((k == 1 || k == 2) && (n == 1 || n == 2)) { lo = min(lo, c); hi = max(hi, c); } }
+  o = vec4(clamp(s + (s - m) * uSharp, lo, hi), 1.);
+}`
 // ---- stairs that are left at very bright edges, then a touch of sharpness
-const EDGE = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp; vec3 t(vec2 p) { return texture(tSrc, vUv + p * uTexel).rgb; } float l(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+const EDGE = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uStep; vec3 t(vec2 p) { return texture(tSrc, vUv + p * uTexel).rgb; } float l(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 void main() {
   vec3 m = t(vec2(0.)), a = t(vec2(0., -1.)), b = t(vec2(0., 1.)), c = t(vec2(-1., 0.)), d = t(vec2(1., 0.)); float lm = l(m), la = l(a), lb = l(b), lc = l(c), ld = l(d), lo = min(lm, min(min(la, lb), min(lc, ld))), hi = max(lm, max(max(la, lb), max(lc, ld))), range = hi - lo; vec3 col = m;
-  if (range > max(.07, hi * .14)) {
+  if (range > max(uStep, hi * uStep * 2.)) {          // four looks per dot have smoothed the quiet edges already, this is for the glaring ones
     float nw = l(t(vec2(-1., -1.))), ne = l(t(vec2(1., -1.))), sw = l(t(vec2(-1., 1.))), se = l(t(vec2(1., 1.))); vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se)); float red = max((nw + ne + sw + se) * .03125, 1. / 128.), k = 1. / (min(abs(dir.x), abs(dir.y)) + red); dir = clamp(dir * k, -6., 6.);
     vec3 A = .5 * (t(dir * (1. / 3. - .5)) + t(dir * (2. / 3. - .5))), B = A * .5 + .25 * (t(dir * -.5) + t(dir * .5)); float lB = l(B); col = lB < lo || lB > hi ? A : B;
-  } else if (uSharp > 0.) { vec3 s = (a + b + c + d) * .25; float k = sqrt(clamp(min(lo, 1. - hi) / max(hi, .01), 0., 1.)); col = clamp(m + (m - s) * uSharp * k, min(m, min(min(a, b), min(c, d))), max(m, max(max(a, b), max(c, d)))); }
+  }
+  // sharper within the range of the neighbours: an edge gets steeper and never a halo
+  if (uSharp > 0.) { vec3 s = (a + b + c + d) * .25; float k = sqrt(clamp(min(lo, 1. - hi) / max(hi, .01), 0., 1.)); col = clamp(col + (col - s) * uSharp * mix(.5, 1., k), min(m, min(min(a, b), min(c, d))), max(m, max(max(a, b), max(c, d)))); }
   o = vec4(col, 1.);
 }`
 
@@ -158,14 +172,15 @@ export class Post {
       tScene: tex(), tGlow: tex(), tMove: tex(), tAround: tex(), tWarp: tex(), uRes: v2(1, 1), uAt: v2(.5, .5), uPan: v2(), uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlashCol: { value: new THREE.Vector3(1, .95, .86) }, uLow: { value: new THREE.Vector3(.95, 1, 1.055) }, uHigh: { value: new THREE.Vector3(1.025, 1, .96) }, uToe: { value: new THREE.Vector4(.20, .36, 1.38, .5) },
       uGlow: n(.55), uZoom: n(0), uFringe: n(0), uVig: n(.34), uSat: n(1.1), uCon: n(1.05), uFlash: n(0), uFade: n(0), uInk: n(0), uWhite: n(0), uLines: n(0), uTime: n(0), uExp: n(1.05), uShutter: n(0), uWarpOn: n(0), uGrain: n(.012), uCut: { value: new THREE.Vector4(0, 0, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 0, 0, 0) }, uBlowAt: v2(.5, .5),
     }
-    this.last = mat(LAST, u); this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? .55 : .3) }); this.levels = []; this.warp = new THREE.Scene(); this.grey = new THREE.Color(.5, .5, 0); this.keep = new THREE.Color(); this.shutter = high ? .55 : 0
+    this.last = mat(LAST, u); this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? .55 : .3), uStep: n(.12) }); this.large = mat(LARGE, { tSrc: tex(), uSharp: n(.8) }); this.levels = []; this.warp = new THREE.Scene(); this.grey = new THREE.Color(.5, .5, 0); this.keep = new THREE.Color(); this.shutter = high ? .55 : 0
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }, t = (x = {}) => new THREE.WebGLRenderTarget(4, 4, { ...o, ...x })
-    this.a = t(); this.b = t(); this.half = t(); this.mid = t(); this.bend = t({ type: THREE.UnsignedByteType }); this.ldr = t({ type: THREE.UnsignedByteType }); for (let i = 0; i < 6; i++) this.levels.push(t())
+    this.a = t(); this.b = t(); this.half = t(); this.mid = t(); this.bend = t({ type: THREE.UnsignedByteType }); this.ldr = t({ type: THREE.UnsignedByteType }); this.out = t({ type: THREE.UnsignedByteType }); for (let i = 0; i < 6; i++) this.levels.push(t())
   }
   get main() { return this.optics.main }
   get reflection() { return this.optics.mirror }
-  size(w, h) {
-    if (this.w === w && this.h === h) return
+  // w, h: dots that are drawn, W, H: dots of the canvas
+  size(w, h, W = w, H = h) {
+    this.grow = W !== w || H !== h; if (this.grow) this.out.setSize(w, h); if (this.w === w && this.h === h) return
     this.w = w; this.h = h; const c = (x, k) => Math.max(2, Math.ceil(x / k)); this.optics.size(w, h); this.motion?.size(w, h); for (const t of [this.a, this.b, this.half]) t.setSize(c(w, 2), c(h, 2)); this.bend.setSize(c(w, 3), c(h, 3)); this.mid.setSize(w, h); this.ldr.setSize(w, h)
     this.levels.forEach((l, i) => l.setSize(c(w, 2 << i), c(h, 2 << i))); this.u.uRes.value.set(w, h); this.edge.uniforms.uTexel.value.set(1 / w, 1 / h); this.motion?.cut()
   }
@@ -185,7 +200,7 @@ export class Post {
     this.u.uWarpOn.value = 0; if (warp?.visible && warp.children.some((c) => c.visible)) { r.getClearColor(this.keep); const k = r.getClearAlpha(), up = warp.parent; this.warp.children = [warp]; r.setClearColor(this.grey, 1); r.setRenderTarget(this.bend); r.clear(); r.render(this.warp, cam); this.warp.children = []; warp.parent = up; r.setClearColor(this.keep, k); this.u.tWarp.value = this.bend.texture; this.u.uWarpOn.value = 1 }
     let src = this.mid.texture, a = w, b = h; L.forEach((l, i) => { set(this.down, 'tSrc', src); this.down.uniforms.uTexel.value.set(1 / a, 1 / b); set(this.down, 'uFirst', i ? 0 : 1); full(this.down, l); src = l.texture; a = l.width; b = l.height })
     for (let i = L.length - 1; i > 0; i--) { set(this.up, 'tSrc', L[i].texture); this.up.uniforms.uTexel.value.set(1 / L[i].width, 1 / L[i].height); set(this.up, 'uK', i > 3 ? .85 : .95); full(this.up, L[i - 1]) }
-    this.u.tScene.value = this.mid.texture; this.u.tGlow.value = L[0].texture; full(this.last, this.ldr); set(this.edge, 'tSrc', this.ldr.texture); full(this.edge, target); r.autoClear = auto; r.shadowMap.autoUpdate = shadow
+    this.u.tScene.value = this.mid.texture; this.u.tGlow.value = L[0].texture; full(this.last, this.ldr); set(this.edge, 'tSrc', this.ldr.texture); const grow = this.grow && !target; full(this.edge, grow ? this.out : target); if (grow) { set(this.large, 'tSrc', this.out.texture); full(this.large, null) } r.autoClear = auto; r.shadowMap.autoUpdate = shadow
   }
-  dispose() { this.optics.dispose(); this.motion?.dispose(); for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr]) l.dispose(); for (const m of [this.crease, this.smooth, this.soft, this.fill, this.join, this.down, this.up, this.last, this.edge]) m.dispose(); this.quad.geometry.dispose() }
+  dispose() { this.optics.dispose(); this.motion?.dispose(); for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr, this.out]) l.dispose(); for (const m of [this.crease, this.smooth, this.soft, this.fill, this.join, this.down, this.up, this.last, this.edge, this.large]) m.dispose(); this.quad.geometry.dispose() }
 }

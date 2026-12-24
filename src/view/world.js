@@ -43,7 +43,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   const world = {
     aim,
     gl, scene, stage, fx, post, director, cast, apart, mocap, ahead: new Ahead(gl),
-    size(w, h, ratio = 1) { gl.setPixelRatio(ratio); gl.setSize(w, h, false); post.size(gl.domElement.width, gl.domElement.height); director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
+    // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
+    size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); post.size(Math.max(2, Math.round(W * k)), Math.max(2, Math.round(H * k)), W, H); director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
     where(side, bone) { return cast[side].body.where(bone) },
     reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
     listen(events) { for (const name of ['hit', 'block']) events.on(name, (e) => { if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return; landed = { by: e.by, side: e.side }; const p = aim.at[e.by]; if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 } }); feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events) },          // the spark sits where the limb touches, so this comes before everybody who looks at the place
