@@ -26,11 +26,10 @@ void main() {
     else { float dry = exp(-vAge * .35); c = vec4(shine(vPos, n, eye, 90.) * .05 * dry, .42 * dry) * k; }
   } else if (kind < 1.5) {
     float r = length(vAt), k = smoothstep(1., .1, r + (noise(vAt * 4. + s) - .5) * .5), h = vHow.w * exp(-vAge * 1.9) * smoothstep(.55, .0, r + (noise(vAt * 7. + s) - .5) * .3); c = vec4(glow(h) * (1. + 6. * h * h), .62 * k * k);
-  } else if (kind < 2.5) {                                                               // plates that gave way: a dent, cracks that run out, hot for a moment
-    float r = length(vAt), a = atan(vAt.y, vAt.x), k = 0.; vec2 d = vAt / max(r, 1e-3);
-    for (int i = 0; i < 2; i++) { float m = i == 0 ? 7. : 13., q = a * m / 6.2831 + s + float(i) * .37 + (noise(vec2(r * 7. + s, float(i) * 9.)) - .5) * .55, id = mod(floor(q), m), l = (i == 0 ? .55 : .25) + .45 * hash(id + s), w = .016 * (1. - r / l) * (.5 + noise(vec2(r * 22., id * 7.))); k = max(k, smoothstep(w, w * .3, abs(fract(q) - .5) * r * 6.2831 / m) * step(r, l)); }
-    float across = .16 + .42 * noise(d * 2.3 + s); k = max(k, smoothstep(.012, .004, abs(r - across)) * smoothstep(.50, .62, noise(d * 4.1 + s * 2.)) * .8);
-    float open = smoothstep(r, r + .12, vAge * 9.), dent = smoothstep(.42, 0., r) * .40, h = vHow.w * exp(-vAge * 1.7) * (1. - r * .7) * k; c = vec4(glow(h) * (1. + 7. * h * h), max(k * .92, dent)) * open;
+  } else if (kind < 2.5) {                                                               // plates that gave way: a dent, and a few cracks that run out unevenly from beside its middle. Never a star
+    vec2 q0 = vAt + (vec2(hash(s), hash(s + 4.)) - .5) * .30; float r = length(q0), a = atan(q0.y, q0.x), k = 0.;
+    for (int i = 0; i < 2; i++) { float m = i == 0 ? 5. : 9., j = float(i), q = a * m / 6.2831 + s + j * .37 + (noise(vec2(r * 5. + s, j * 9.)) - .5) * 1.3 + (noise(vec2(r * 19. + s, j * 5. + 2.)) - .5) * .35, id = mod(floor(q), m), l = hash(id * 1.7 + s + j * 3.) < .35 ? 1e-3 : (i == 0 ? .25 + .60 * hash(id * 3.1 + s) : .12 + .42 * hash(id * 2.3 + s)), w = .013 * (1. - r / l) * (.4 + noise(vec2(r * 22., id * 7.))); k = max(k, smoothstep(w, w * .3, abs(fract(q) - .5) * r * 6.2831 / m) * step(r, l)); }
+    float open = smoothstep(r, r + .12, vAge * 9.), dent = smoothstep(.40, 0., r + (noise(q0 * 5. + s) - .5) * .22) * .34, h = vHow.w * exp(-vAge * 2.6) * (1. - r) * k; c = vec4(glow(h) * (1. + 3. * h * h), max(k * .86, dent)) * open;
   } else { float r = length(vAt), k = smoothstep(1., .2, r) * fbm(vAt * 3.5 + s); c = vec4(vec3(.16, .125, .09) * lit(vPos, vec3(0., 1., 0.), 0.) * .3, 1.) * k * .5; }
   if (c.a + c.r < .004) discard; o = c * vHow.z;
 }`

@@ -76,7 +76,7 @@ export const CINEMA = {
 // the same scenes played by the recorded fighters. own, gap: where both are at the end, lie: the other one stays on the floor
 export const CINEMA_RECORDED = {
   lastlight: { len: 300, hits: [[20, .1], [44, .1], [58, .1], [92, .1], [132, .1], [230, .5]], end: { own: -.73, gap: .38, lie: true } },
-  steelmill: { len: 260, hits: [[14, .1], [44, .15], [84, .15], [116, .4], [168, .2]], end: { own: -.27, gap: 2.39, lie: true } },
+  steelmill: { len: 232, hits: [[26, .25], [56, .15], [88, .4], [140, .2]], end: { own: -.27, gap: 2.39, lie: true } },
   throwSable: { len: 92, hits: [[67, 1]], end: { own: .60, gap: -1.38, lie: true }, tech: 9 },
   throwMako: { len: 96, hits: [[79, 1]], end: { own: .03, gap: 1.63, lie: true }, tech: 9 },
 }
