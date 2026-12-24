@@ -16,6 +16,8 @@ const CLEAR = { helm: 'both', gasp: 'no', ward: 'no', mouth: 'stand', call: 'rai
 export const clear = (m, name) => (m.covered && CLEAR[name]) || name
 
 // who stands where. face: square to the barrier in front of them, reach: how far its top bar is, bar: how high above their ground
+// gone: the place at a side barrier right behind the line of the fight stays empty, a fighter who is thrown back there would have his head inside the one who leans on it. He keeps his number, so nobody else changes
+const CLEAR_OF = .5
 export function place(layout, types, rand, { low = false, fine = false } = {}) {
   const people = []; let last = -1, first = 0
   for (const row of layout.crowd) {
@@ -23,7 +25,7 @@ export function place(layout, types, rand, { low = false, fine = false } = {}) {
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? i / (n - 1) : .5, p = row.from.map((v, k) => v + (row.to[k] - v) * u), step = Math.hypot(row.to[0] - row.from[0], row.to[2] - row.from[2]) / Math.max(1, n - 1); let type; do type = Math.floor(rand() * types.length); while (type === last || (types[type].name === 'woman' && rand() < .35)); last = type
       const off = (rand() - .5) * step * .42, deep = (rand() - .5) * (rail ? .10 : .26); if (wall) { p[2] += off; p[0] += deep } else { p[0] += off; p[2] += deep }
-      people.push({ row: row.name, near: fine && wall && rail, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
+      people.push({ row: row.name, gone: wall && rail && Math.abs(p[2]) < CLEAR_OF, near: fine && wall && rail, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
     }
     first += row.n
   }

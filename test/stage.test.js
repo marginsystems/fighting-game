@@ -59,6 +59,15 @@ test('stage: the finer workers at the rails are the same five bodies', () => {
   near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5200, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
 })
 
+test('stage: nobody leans on a side barrier right behind the line of the fight', () => {
+  const b = readFileSync(at('crowd.bin')), H = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url)))
+  for (const low of [false, true]) {
+    const all = place(L, H.types, chance(20261224), { low }), gone = all.filter((m) => m.gone)
+    assert.deepEqual(gone.map((m) => m.row), ['left', 'right'], `one on each side${low ? ', with fewer people' : ''}`)
+    for (const m of all) if (m.side && m.rail && !m.gone) assert.ok(Math.abs(m.z) > .5, `${m.row} at ${m.z.toFixed(2)}`)
+  }
+})
+
 test('stage: a scarf or a collar, never both, and no hand goes through a visor or a hood', () => {
   const b = readFileSync(at('crowd.bin')), k = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + k)), data = b.subarray(4 + k), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), rand = chance(20261224), B = H.bones.length, head = H.bones.indexOf('Head')
   const wears = H.types.map((t) => Object.fromEntries(H.parts.map((n, i) => [n, data.subarray(t.part, t.part + t.points).includes(i)]))), people = place(L, H.types, rand), look = dress(people, { types: H.types, parts: H.parts, wears, layout: L, rand })

@@ -93,6 +93,17 @@ test('limbs that pass each other leave both bodies alone, and a leg in a belly i
   const hand = run(doll([['Hips', 0, 1, .13], ['LeftHand', .6, 1, .04]]), doll([['Hips', 0, 1, .13], ['LeftFoot', .5, 1, .05]]), [0, 1], 20); assert.deepEqual(hand.off, [0, 0], 'a hand is past a foot, they do not touch, and still the bodies are pushed')
   const belly = run(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), [0, .8], 14); assert.ok(belly.off[1] - belly.off[0] > .3, `only ${(belly.off[1] - belly.off[0]).toFixed(2)} m apart`); assert.ok(belly.left < .02, `the leg is still ${belly.left.toFixed(3)} m inside`); assert.ok(belly.most < .07, `a jump of ${belly.most.toFixed(2)} m in one picture`)
 })
+test('in the freeze after a blow the one who was hit gives way at once, a little in each picture, and the other one keeps still', () => {
+  const freeze = (x, share, edge = 9) => {
+    const a = doll(leg), b = doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), apart = new Apart(), at = [...x], steps = []
+    for (let i = 0; i < 8; i++) { a.put(at[0], 1); b.put(at[1], -1); const way = apart.out(at, [a, b], share, edge); at[0] += way[0]; at[1] += way[1]; steps.push(way) }
+    a.put(at[0], 1); b.put(at[1], -1); return { at, steps, off: apart.off, left: deepest(a, b) }
+  }
+  const { at, steps, off, left } = freeze([0, 1], [0, 1]); assert.equal(at[0], 0, 'the one who strikes slides'); assert.ok(at[1] > 1.05); assert.ok(left < .03, `the leg is still ${left.toFixed(3)} m inside`); assert.ok(Math.abs(off[1] - (at[1] - 1)) < 1e-9, 'it jumps back when the freeze is over')
+  assert.ok(steps.every((w) => Math.abs(w[1]) <= .06 + 1e-9), 'thrown away in one picture'); assert.deepEqual(steps.at(-1), [0, 0], 'it never comes to rest')
+  const wall = freeze([3.9, 4.9], [0, 1], 4.9); assert.equal(wall.at[1], 4.9, 'pushed through the wall'); assert.ok(wall.at[0] < 3.9, 'nobody gives way in front of the wall')
+  assert.deepEqual(freeze([0, 3], [0, 1]).off, [0, 0], 'pushed without a touch')
+})
 test('the way to the target is made during the wind-up and given back slowly, and a slam on the floor does not slide', () => {
   const reach = (more) => { const { aim, apart, m } = duel(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), { x: [0, 1.7], strikes: ['RightFoot', 'RightLeg'], ...more }), f = m.f[0], seen = []; f.f = f.seen = -4; for (let i = 0; i < 10; i++) { apart.solve([0, 1.7], [1, -1], [doll(leg), doll([['Hips', 0, 1, .16]])], [.5, .5], 1, 9); aim.update(m, apart, 1); f.f++; seen.push(apart.reach[0]) } return { seen, apart } }
   const { seen, apart } = reach({}); assert.ok(Math.abs(seen.at(-1) - .38) < .05, `it glides ${seen.at(-1).toFixed(2)} m`); seen.forEach((v, i) => assert.ok(v >= (seen[i - 1] ?? 0) - 1e-9 && v - (seen[i - 1] ?? 0) < .086, `pulled back or thrown at step ${i}: ${seen.map((v) => v.toFixed(2))}`))

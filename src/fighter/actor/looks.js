@@ -17,8 +17,13 @@ const GUARD = [[-9, 1184], [9, 1184], [21, 1199], [38, 1213], [57, 1225], [75, 1
 export const LOOKS = {
   // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps (embers, brighter the fuller the meter), front: the lamp beside the camera,
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
+  // moods: what this face shows in its own way (see shared/face.js). Hers keeps its mouth shut: with the common ones she pulled a crooked sneer in every close-up
   sable: {
     green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
+    moods: {
+      rage: { brow_down: 1, snarl: .12, lips_tight: .70, blinkL: .20, blinkR: .20 }, effort: { brow_down: .80, snarl: .14, lips_tight: .62, blinkL: .20, blinkR: .20 }, pain: { brow_down: .90, snarl: .28, mouth_wide: .30, jaw: .16, blinkL: .78, blinkR: .88 },
+      shout: { jaw: .85, brow_down: .80, snarl: .16, mouth_wide: .12 }, fear: { brow_up: .95, mouth_wide: .12, jaw: .36, brow_down: .16, open: .30 },
+    },
     relief: 'brawn = z.r * .5; lift = vec4(0., .45, .7, 1.1);',
     plan: {
       round: { turn: 10, least: .006, most: 3.2 },

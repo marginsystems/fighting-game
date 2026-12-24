@@ -11,6 +11,7 @@ export const TIP = { handR: ['RightHand', 'RightHandMiddle2'], handL: ['LeftHand
 export const LANE = { sable: -.04, mako: .04 }
 
 const TRUNK = 1.6, LIMBS = .8, SHOVE = .12          // metres apart for each metre inside each other, when a head or trunk is part of it and when only limbs are, and the most in one picture
+const DENT = .02, OUT = .06          // in the freeze after a blow: how deep a limb may stay in the other body, and the most in one picture
 
 export class Balls {
   constructor(player, big = 1) {
@@ -80,6 +81,11 @@ export class Apart {
       const s = split(share, [at(0), at(1)], dir, edge), go = Math.min(most, SHOVE); this.off[0] -= dir * go * s[0]; this.off[1] += dir * go * s[1]
     }
     return [at(0), at(1)]
+  }
+  // the same without waiting: x: where both stand now, returns how far each one goes. A finger's breadth stays, flesh gives way
+  out(x, balls, share, edge) {
+    const dir = x[1] >= x[0] ? 1 : -1, most = press(balls[0], balls[1], dir) - DENT; if (most <= 0) return [0, 0]
+    const s = split(share, x, dir, edge), go = Math.min(most, OUT), way = [-dir * go * s[0], dir * go * s[1]]; this.off[0] += way[0]; this.off[1] += way[1]; return way
   }
   // the height a body is shown at when the rules have it at y
   high(i, y) { return y > 0 ? Math.max(.001, y + this.lift[i]) : y }

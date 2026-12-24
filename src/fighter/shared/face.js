@@ -21,11 +21,12 @@ export function ballOf(at, mid, r) {
 }
 
 export class Face {
-  constructor(meshes, seed = 1) { this.meshes = meshes.filter((m) => m.dict); this.x = Object.fromEntries(NAMES.map((n) => [n, 0])); this.v = { ...this.x }; this.rand = chance(seed); this.t = 0; this.room = null; this.level = 0; this.most = 1; this.has = this.meshes.some((m) => m.dict.blinkL !== undefined); this.reset() }
+  // own: moods that this face shows in its own way
+  constructor(meshes, seed = 1, own = {}) { this.moods = { ...MOODS, ...own }; this.meshes = meshes.filter((m) => m.dict); this.x = Object.fromEntries(NAMES.map((n) => [n, 0])); this.v = { ...this.x }; this.rand = chance(seed); this.t = 0; this.room = null; this.level = 0; this.most = 1; this.has = this.meshes.some((m) => m.dict.blinkL !== undefined); this.reset() }
   reset() { this.under = null; this.mood = 'neutral'; this.amount = 0; this.hold = 0; this.flash = null; this.next = 1.5; this.shut = 1; this.deep = 1; this.slow = 1; this.clench = 0; this.look = [0, this.level]; this.wander = [0, 0]; this.rest = [0, 0]; this.dart = .6; this.tick = .3; this.wide = 0; this.lid = 0; this.pupil = .36; this.open = 0; for (const n of NAMES) { this.x[n] = 0; this.v[n] = 0 } }
-  set(name, amount = 1) { if (name === 'blink') { this.shut = 0; this.deep = 1; return } if (!MOODS[name]) return; this.mood = name; this.amount = amount; this.hold = 1e9; if (name === 'neutral') this.hold = 0 }
+  set(name, amount = 1) { if (name === 'blink') { this.shut = 0; this.deep = 1; return } if (!this.moods[name]) return; this.mood = name; this.amount = amount; this.hold = 1e9; if (name === 'neutral') this.hold = 0 }
   // the mood that lies under all others while nobody asks for one
-  stay(name, amount = 1) { this.under = MOODS[name] ? [name, amount] : null }
+  stay(name, amount = 1) { this.under = this.moods[name] ? [name, amount] : null }
   // the eyes snap shut before the head knows what hit it, and open slowly again
   flinch(amount = 1) { this.shut = 0; this.deep = 1; this.slow = 1; this.clench = Math.max(this.clench, .10 + .22 * amount); this.wide = Math.max(this.wide, .5 * amount); this.next = Math.max(this.next, .5) }
   // a mood of its own for a moment: pain after a blow, a shout with one, effort while striking. A mood that was asked for hides only the effort
@@ -34,7 +35,7 @@ export class Face {
   // aim: [turn, lift] of the eyes toward the opponent, in the head's own space, radians
   update(dt, aim, work) {
     const h = Math.min(dt, .05), to = {}; this.t += h
-    const put = (name, k) => { for (const [n, w] of Object.entries(MOODS[name])) to[n] = Math.max(to[n] || 0, w * k) }
+    const put = (name, k) => { for (const [n, w] of Object.entries(this.moods[name])) to[n] = Math.max(to[n] || 0, w * k) }
     if (this.hold > 0) put(this.mood, this.amount); else if (this.under) put(...this.under); if (this.hold <= 0 && work > .35) put('effort', clamp((work - .35) * 1.6) * .9)
     if (this.flash) { this.flash.t -= h; if (this.flash.t <= 0) this.flash = null; else if (this.hold <= 0 || this.flash.name !== 'effort') put(this.flash.name, this.flash.amount * clamp(this.flash.t / .15)) }
     // the mouth breathes, brows never stand quite still

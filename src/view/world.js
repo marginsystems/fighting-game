@@ -39,6 +39,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       const { by, side } = landed, h = cast[by], o = cast[side], limbs = h.anim.clips[h.clip]?.strikes || [], dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
       if (limbs.length && !m.f[by].def?.quakeAt) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs); if (landed && g.gap > .004 && g.gap < .5) { const go = Math.min(g.gap * (1 - Math.exp(-real * 24)), Math.max(0, room(h.balls, o.balls, dir, limbs)), landed.left) * dir; landed.left -= Math.abs(go); apart.reach[by] += go; spots[by].x += go } }
     }
+    // in the freeze after a blow every picture is looked at. What is still inside the other body comes out at once, and the one who was hit gives way
+    if (m.stop > 0) { cast.forEach((h, i) => h.balls.put(spots[i].x, h.face)); apart.out([spots[0].x, spots[1].x], cast.map((h) => h.balls), on(p) === on(q) ? [.5, .5] : on(p) ? [0, 1] : [1, 0], EDGE + .1).forEach((v, i) => { spots[i].x += v }) }
     cast.forEach((h, i) => h.body.put(spots[i].x))
   }
 

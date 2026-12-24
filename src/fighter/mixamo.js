@@ -78,7 +78,7 @@ export class MocapBody {
       this.group.add(m); return m
     })
     this.ground = new Ground(this)
-    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.act.has = this.lids.some(Boolean); this.lamps.add(this); this.reset()
+    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3, look.moods); this.act.has = this.lids.some(Boolean); this.lamps.add(this); this.reset()
   }
   // how full the meter is, 0..1: the lamps on the suit say so
   charge(full, dt) { const o = this.u.uOwn2.value; o.y += (full - o.y) * Math.min(1, dt * 5) }
