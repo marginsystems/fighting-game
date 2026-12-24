@@ -14,8 +14,8 @@ export function keysOf(id, face = 1) {
 
 const none = { send() {} }, cache = new Map()
 // runs one move against a standing or blocking opponent. gap: metres between the two   block: from which step on the other one holds the guard. Not from the start, or a slow blow would meet nobody, because holding back also walks back
-function trial(who, foe, id, { block = 0, gap }) {
-  const m = new Match(who, foe, none, { training: true }), [p, q] = m.f, d = p.d.moves[id]; m.start(1); m.fight()
+function trial(who, foe, id, { block = 0, gap, rules }) {
+  const m = new Match(who, foe, none, { training: true, ...rules }), [p, q] = m.f, d = p.d.moves[id]; m.start(1); m.fight()
   p.x = p.prevX = -gap / 2; q.x = q.prevX = gap / 2; p.meter = 3
   const low = [...d.hits, ...d.shots].some((h) => h.level === 'low'), hold = block ? (q.face > 0 ? IN.L : IN.R) | (low ? IN.D : 0) : 0
   if (d.air) { p.y = p.prevY = p.top = .9; p.go('jump'); p.vy = 0 }          // from the top of a jump
@@ -34,15 +34,19 @@ function trial(who, foe, id, { block = 0, gap }) {
   return { first, adv: first && pf && qf ? qf - pf : null, damage, hits, down }
 }
 
+// the table the game plays with right now. The move list asks without a match, and it has to show what counts in this game
+let table = {}
+export const playWith = (rules) => { table = rules }
+
 /* what a player wants to know about a move
    start: steps until it can hit   active: steps it stays dangerous   total: until free again   hit, block: steps of advantage (null: knocked down or not blockable) */
-export function frameData(who, id) {
-  const key = who + id; if (cache.has(key)) return cache.get(key)
-  const foe = who === 'mako' ? 'sable' : 'mako', d = FIGHTERS[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
+export function frameData(who, id, { fighters = FIGHTERS, meets = false } = table) {          // the last one: a match or its options
+  const key = who + id + (fighters === FIGHTERS ? '' : '~') + (meets ? '=' : ''); if (cache.has(key)) return cache.get(key)
+  const rules = { fighters, meets }, foe = who === 'mako' ? 'sable' : 'mako', d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
   let steps = 0, f = 0, start = 0, active = 0, total = 0
   const pace = (x) => { for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v; return 1 }
   while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)); if (on) { if (!start) start = steps; active++ } total = steps }
-  const hit = trial(who, foe, id, { gap }), blocked = d.grab ? null : trial(who, foe, id, { gap, block: Math.max(1, hit.first - 4) }), late = d.air && !d.special          // in the air it depends on the height
+  const hit = trial(who, foe, id, { gap, rules }), blocked = d.grab ? null : trial(who, foe, id, { gap, rules, block: Math.max(1, hit.first - 4) }), late = d.air && !d.special          // in the air it depends on the height
   const out = { id, name: d.name || null, clip: d.clip, start, active: d.dive || d.quake ? null : active, total: d.air ? null : total, hit: hit.down || late ? null : hit.adv, block: blocked && !late ? blocked.adv : null, damage: hit.damage, hits: hit.hits, down: hit.down, level: d.grab ? 'grab' : [...d.hits, ...d.shots][0]?.level || 'mid', cost: d.cost || 0, armor: !!d.armor, invulnerable: !!d.invulnerable }
   cache.set(key, out); return out
 }

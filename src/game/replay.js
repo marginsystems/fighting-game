@@ -1,12 +1,12 @@
 // The tape of a fight: who, which rules, and the buttons of every step. Played back, the same fight happens again, blow for blow.
-import { FIGHTERS } from '../sim/moves.js'
+import { FIGHTERS, FREE } from '../sim/moves.js'
 
 // changes with every number of the rules, so an old tape is known as old
-export const RULES = (() => { let h = 7; for (const c of JSON.stringify(FIGHTERS)) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) })()
+export const RULES = (() => { let h = 7; for (const c of JSON.stringify([FIGHTERS, FREE])) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) })()
 
-// keys: [buttons left, buttons right, how many steps] one after the other. marks: [step, what] for everything the flow did to the match (start, fight, again, finished, fall)
-export function createTape({ who, rules, name = {} }) {
-  const data = { v: 1, rules: RULES, who: [...who], match: { ...rules }, name, steps: 0, keys: [], marks: [] }, k = data.keys
+// free: it was fought with the numbers of the free bodies   keys: [buttons left, buttons right, how many steps] one after the other. marks: [step, what] for everything the flow did to the match (start, fight, again, finished, fall)
+export function createTape({ who, rules, name = {}, free = false }) {
+  const data = { v: 1, rules: RULES, who: [...who], match: { ...rules }, free, name, steps: 0, keys: [], marks: [] }, k = data.keys
   return {
     data,
     step(a, b) { const n = k.length; if (n && k[n - 3] === a && k[n - 2] === b) k[n - 1]++; else k.push(a, b, 1); data.steps++ },

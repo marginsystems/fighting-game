@@ -14,13 +14,16 @@ const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trai
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
 const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
+// only where the rules bring the bodies together (`meets`): a blow already counts so far from the skin, and so far a fist sinks in
+export const NEAR = .12
+const DEEP = .03
 const LIES = .95            // metres of floor a lying body needs on the side of its legs
 export const RISE = 32     // steps from the floor to the feet. Who attacks into it counts with it, see ai.js
 const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
 export class Fighter {
-  constructor(who, side) { this.who = who; this.side = side; this.d = FIGHTERS[who]; this.wins = 0; this.meter = 0; this.count = 0; this.reset() }
+  constructor(who, side, table = FIGHTERS) { this.who = who; this.side = side; this.d = table[who]; this.wins = 0; this.meter = 0; this.count = 0; this.reset() }
   reset() {
     const s = this.side ? 1 : -1
     Object.assign(this, {
@@ -39,14 +42,15 @@ export class Fighter {
 
 export class Match {
   // finishers: the loser of the match stands up once more and the winner may choose how it ends
-  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, scenes = CINEMA } = {}) {
-    this.f = [new Fighter(a, 0), new Fighter(b, 1)]; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
+  // fighters: the table with the numbers of both   meets: a blow closes the last gap itself, in the stop. The recorded fighters do that in the picture (src/anim/mocap/apart.js)
+  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, scenes = CINEMA, fighters = FIGHTERS, meets = false } = {}) {
+    this.f = [new Fighter(a, 0, fighters), new Fighter(b, 1, fighters)]; this.fighters = fighters; this.meets = meets; this.near = null; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
     this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
   send(name, data) { this.ev.send(name, data) }
   // stay: everybody keeps their place, for the next round of a match
   start(n = 1, stay = false) {
-    Object.assign(this, { round: n, stop: 0, shots: [], fallen: [], cinema: null, phase: 'ready', p: 0, time: this.limit * 60, sudden: false, late: false, winner: -1, match: false, done: false, finisher: null })
+    Object.assign(this, { round: n, stop: 0, near: null, shots: [], fallen: [], cinema: null, phase: 'ready', p: 0, time: this.limit * 60, sudden: false, late: false, winner: -1, match: false, done: false, finisher: null })
     this.f.forEach((f, i) => { const { x, face, count } = f; f.reset(); if (stay) Object.assign(f, { x, prevX: x, face, count }); f.max = f.hp = f.ghost = Math.round(f.d.hp * this.hpScale[i]) })
     this.send('round', { n, final: this.need > 1 && this.f.every((f) => f.wins === this.need - 1) })
   }
@@ -71,7 +75,7 @@ export class Match {
     for (const s of this.shots) s.prevX = s.x
     if (this.stop <= 0) this.beat++          // presses and taps do not get older while the bodies stand still
     this.read(p, a); this.read(q, b)
-    if (this.stop > 0) { this.stop--; return }
+    if (this.stop > 0) { this.stop--; this.meet(); return }          // everything stands still, only the distance between the two may close until the limb touches the skin
     if (this.cinema) return this.scene()
     if (this.phase === 'fight' && !this.training) this.clock()
     if (this.phase === 'ending' && this.match && !this.done) this.wake()
@@ -258,7 +262,7 @@ export class Match {
   }
   play(id, f, o, dmg, firm) {
     const c = this.scenes[id]; o.go('held'); f.go('cinema'); o.y = 0; f.y = 0; f.vx = f.vy = o.vx = o.vy = 0; f.carry = o.carry = 0; o.face = -f.face
-    this.cinema = { id, t: 0, len: c.len, by: f.side, dmg, firm, x: f.x, face: f.face, gap: Math.abs(o.x - f.x), k: 0, scale: scale(f.worn) }
+    this.near = null; this.cinema = { id, t: 0, len: c.len, by: f.side, dmg, firm, x: f.x, face: f.face, gap: Math.abs(o.x - f.x), k: 0, scale: scale(f.worn) }
     this.send('cinema', { id, side: f.side, x: f.x, face: f.face, len: c.len })
   }
   scene() {
@@ -306,14 +310,34 @@ export class Match {
     }
     f.vx = 0; f.go('land', { lag: 3, hard: false }); this.send('land', { side: f.side, x: f.x })
   }
+  // how far apart the two stand when blow h of f just meets the skin of o. 0: it is no fist and no foot that meets there
+  apart(f, h, o) { const at = h.fit?.[o.who] ?? (typeof h.fit === 'number' ? h.fit : h.box[2]); return at ? at + o.d.front - DEEP : 0 }
+  // a blow makes room for itself: while it winds up the two bodies make way, until the limb can be stretched
+  room(f, o) {
+    const d = f.state === 'attack' && f.y <= 0 ? f.def : null, h = d && (d.hits[f.hitDone] || (f.f <= d.hits.at(-1)?.to ? d.hits.at(-1) : null)); if (!h || f.f > h.to || f.face * (o.x - f.x) <= 0) return 0
+    const k = f.hitDone ? 1 : clamp(f.f / h.from, 0, 1), base = f.d.wide + o.d.wide; return Math.max(0, this.apart(f, h, o) - base) * k * k * (3 - 2 * k)
+  }
+  // a blow landed: this far apart the two will be. The attacker follows by a hand's breadth or two at most. Both hit on the same step: each gives way by half
+  close(f, o, h, shot) {
+    if (!this.meets) return; const now = f.face * (o.x - f.x), want = shot || now <= 0 ? 0 : this.apart(f, h, o), was = this.stop > 0 ? this.near : null; if (!want) return
+    this.near = { by: was && was.by !== f.side ? -1 : f.side, gap: Math.max(want, now - .2, was ? was.gap : 0) }
+  }
+  // in the stop after a blow: the one who was hit goes back as far as the limb needs, or the attacker goes along with the blow
+  meet() {
+    const n = this.near; if (!n) return
+    const [p, q] = this.f, s = sign(q.x - p.x) || 1, e = clamp((n.gap - Math.abs(q.x - p.x)) * .5, -.1, .14), w = n.by < 0 ? .5 : (n.by === 0) === e > 0 ? 1 : 0          // w: the share of the second one
+    q.x += s * e * w; p.x -= s * e * (1 - w)
+    for (const [a, b] of [[p, q], [q, p]]) if (Math.abs(a.x) > EDGE) { const t = sign(a.x), over = Math.abs(a.x) - EDGE; a.x -= t * over; b.x -= t * over }
+    if (this.stop <= 0) this.near = null
+  }
   push(p, q) {
     if (this.cinema) return
     const solid = (f) => f.state !== 'down' && f.state !== 'rise' && !f.dead
     if (solid(p) && solid(q)) {
       const top = (f) => f.y + (f.air ? f.d.tall * .85 : f.d.tall), foot = (f) => f.y + (f.air ? .35 : 0)
-      const need = p.d.wide + q.d.wide, d = q.x - p.x, high = Math.min(top(p), top(q)) - Math.max(foot(p), foot(q))
+      const room = this.meets ? Math.max(this.room(p, q), this.room(q, p)) : 0, need = p.d.wide + q.d.wide + room, d = q.x - p.x, high = Math.min(top(p), top(q)) - Math.max(foot(p), foot(q))
       if (Math.abs(d) < need && high > .2) {
-        const s = d === 0 ? (p.face || 1) : sign(d), k = Math.min(need - Math.abs(d), .12), w = p.d.weight / (p.d.weight + q.d.weight)
+        const s = d === 0 ? (p.face || 1) : sign(d), k = Math.min(need - Math.abs(d), room ? .2 : .12), w = p.d.weight / (p.d.weight + q.d.weight)
         p.x -= s * k * (1 - w); q.x += s * k * w
         for (const [a, b] of [[p, q], [q, p]]) if (Math.abs(a.x) > EDGE) { const t = sign(a.x), e = Math.abs(a.x) - EDGE; a.x -= t * e; b.x -= t * e }
       }
@@ -332,12 +356,12 @@ export class Match {
 
   // shot: legs drawn up in a jump clear a blade that would still catch them in a brawl
   hurtBox(f, shot) {
-    const w = f.d.wide, t = f.d.tall
+    const w = this.meets ? f.d.front + NEAR : f.d.wide * 1.15, t = f.d.tall, fly = this.meets ? w * 1.3 : f.d.wide * 1.5          // a body that flies is easier to catch
     if (f.state === 'down' || f.state === 'rise' || f.state === 'held' || f.state === 'cinema' || f.dead || (f.beaten && this.phase !== 'daze')) return null
-    if (f.state === 'float' || f.state === 'wall') return f.juggle >= JUGGLE ? null : [f.x - w * 1.5, f.y + .05, f.x + w * 1.5, f.y + t * .82]
-    if (f.y > 0) return [f.x - w * 1.15, f.y + t * (shot && !f.move ? .42 : .20), f.x + w * 1.15, f.y + t]
+    if (f.state === 'float' || f.state === 'wall') return f.juggle >= JUGGLE ? null : [f.x - fly, f.y + .05, f.x + fly, f.y + t * .82]
+    if (f.y > 0) return [f.x - w, f.y + t * (shot && !f.move ? .42 : .20), f.x + w, f.y + t]
     const low = f.state === 'crouch' || (f.def?.low && !(f.def.leap && f.f > f.def.hits[0].from)) || ((f.state === 'guard' || f.state === 'hit') && f.crouched)
-    return [f.x - w * 1.15, 0, f.x + w * 1.15, low ? f.d.low : t]
+    return [f.x - w, 0, f.x + w, low ? f.d.low : t]
   }
   // where blow h of f reaches right now
   blowBox(f, h) { const x0 = f.x + f.face * h.box[0], x1 = f.x + f.face * h.box[2]; return [Math.min(x0, x1), f.y + h.box[1], Math.max(x0, x1), f.y + h.box[3]] }
@@ -382,14 +406,14 @@ export class Match {
         this.send('parry', { x, y, side: o.side }); return 'parry'
       }
       o.go('guard'); o.stun = h.guard; o.crouched = low; o.vx = from * h.push * .8; if (!shot && h.push > 0 && Math.abs(o.x) > EDGE - .1) f.carry = -from * h.push * .7
-      if (shot || def?.special || def?.super) o.hp = Math.max(Math.min(o.hp, 1), o.hp - Math.round(h.dmg * .1))          // specials cost a little even when blocked, but never the round
+      this.close(f, o, h, shot); if (shot || def?.special || def?.super) o.hp = Math.max(Math.min(o.hp, 1), o.hp - Math.round(h.dmg * .1))          // specials cost a little even when blocked, but never the round
       this.gain(o, .05); this.gain(f, .05); if (!shot) f.landed = 'block'; this.freeze(h.stop * .7)
       this.send('block', { x, y, side: o.side, by: f.side, kind: h.kind, dir: from }); return 'block'
     }
     // armour shrugs blows off
     const arm = guardedBy?.armor
     if (live && arm && o.f >= arm[0] && o.f <= arm[1] && o.armorLeft > 0 && !h.cinema && (arm[3] !== 'light' || h.kind === 'light')) {
-      const dmg = Math.round(h.dmg * .5); o.armorLeft--; o.hp = Math.max(Math.min(o.hp, 1), o.hp - dmg); this.freeze(h.stop); if (!shot) f.landed = 'hit'
+      const dmg = Math.round(h.dmg * .5); o.armorLeft--; o.hp = Math.max(Math.min(o.hp, 1), o.hp - dmg); this.freeze(h.stop); this.close(f, o, h, shot); if (!shot) f.landed = 'hit'
       this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0 }); return 'armor'
     }
     const swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
@@ -409,6 +433,7 @@ export class Match {
       if (!wasAir && !air && !h.slam && h.push > 0 && Math.abs(o.x) > EDGE - .15) f.carry = -from * h.push * .7
       if (h.hop && f.y > 0) { f.vy = h.hop; if (f.def?.dive) { f.go('jump', { f: 10 }); f.vx = -f.face * 1.4; f.used.jS = 1 } else f.vx *= .5 }
     }
+    this.close(f, o, h, shot)
     const spent = def?.super || def?.hot || shot?.hot; this.gain(f, dmg / (spent ? 1500 : 560)); this.gain(o, dmg / 850)
     this.hurt(f, o, dmg, h); const gone = o.hp <= 0 && live
     this.freeze(gone ? 22 : counter ? clamp(h.stop * 1.55, 16, 21) : h.stop)

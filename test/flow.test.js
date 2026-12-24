@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.js'
-import { FINISHERS } from '../src/sim/moves.js'
+import { FINISHERS, FIGHTERS, FREE, FREE_RULES } from '../src/sim/moves.js'
 import { frameData } from '../src/sim/frames.js'
 import { createEvents } from '../src/events.js'
 import { createHall } from '../src/game/hall.js'
@@ -98,6 +98,14 @@ test('a page that opens straight in a fight has something to show behind the nam
 })
 test('leaving the page pauses a fight, the title goes on', async () => {
   const t = table(), { g, ui, page } = t; g.start(); const hide = () => { page.hidden = true; for (const f of page.listeners.visibilitychange) f(); page.hidden = false }; hide(); assert.equal(g.paused, false); await t.enter(); t.run(1); hide(); hide(); assert.equal(g.paused, true); assert.equal(ui.open, 'pause')
+})
+test('the move list shows the numbers of the bodies that stand there', async () => {
+  const own = (rules) => ['sable', 'mako'].map((who) => ['A', 'dC', 'fS'].map((id) => frameData(who, id, rules)))
+  await table().enter(); assert.deepEqual(own(), own(FREE_RULES)); const o = table(); o.world.mocap = true; await o.enter(); assert.deepEqual(own(), own({})); assert.notDeepEqual(own({}), own(FREE_RULES))
+})
+test('the numbers of the rules go with the bodies that stand there, a tape brings its own', async () => {
+  const t = table(); await t.enter(); assert.equal(t.g.match.fighters, FREE); assert.ok(t.g.match.meets); t.run(1); const tape = JSON.parse(JSON.stringify(t.g.flow.tape)); assert.equal(tape.free, true); assert.ok(!('fighters' in tape.match), 'the table itself is not on it')
+  const o = table(); o.world.mocap = true; await o.enter(); assert.equal(o.g.match.fighters, FIGHTERS); assert.ok(!o.g.match.meets); assert.equal(o.g.flow.tape.free, false); assert.ok(o.g.flow.watch(tape)); assert.equal(o.g.match.fighters, FREE); assert.ok(o.g.match.meets)
 })
 test('the first hint on a phone shows thumbs, and hints that are switched on again start from the first one', async () => {
   const t = table({ touch: true }), { g, ui, run, until } = t; await t.enter(); until(() => g.match.phase === 'fight' && ui.text, 12); assert.match(ui.text, /^\[←\] \[→\] Walk/); g.act('hint'); run(3); assert.match(ui.text, /Strike/)

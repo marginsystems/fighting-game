@@ -9,7 +9,8 @@ import { createHall } from './hall.js'
 import { createBoxes } from './training.js'
 import { createFlow, FINGER } from './flow.js'
 import { createCinema } from '../cinema/index.js'
-import { CINEMA, CINEMA_RECORDED } from '../sim/moves.js'
+import { CINEMA, CINEMA_RECORDED, FREE_RULES } from '../sim/moves.js'
+import { playWith } from '../sim/frames.js'
 
 const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('game', e) } }
@@ -31,13 +32,14 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio * quality.k); dirty = true }
 
   const game = {
-    get match() { return m }, cinema, paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
+    get match() { return m }, get free() { return world.mocap !== true }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
+    paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
     start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title') },
     // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
     begin(o) {
       if (world.cast[0].who !== o.who[0]) world.cast.reverse()
-      m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
+      const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is
     async warm(said = () => {}) {

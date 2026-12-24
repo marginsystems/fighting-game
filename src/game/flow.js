@@ -33,9 +33,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const pose = (what, f, blend = 0) => { const id = `${what}_${f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   let acts = [], wait = 0; const enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
-  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
+  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
-    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules }); tape = createTape({ who: people, rules, name: foe }); game.intro = intro; game.paused = false
+    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free }); tape = createTape({ who: people, rules, name: foe, free }); game.intro = intro; game.paused = false
     const on = human(0); if (on) shut(); hints.on = what === 'ladder'; input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
     safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
     acts = intro ? [...game.match.f] : []; wait = 0; goes = null; if (intro) { bars(true); enter(game.match) }
@@ -56,7 +56,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const show = () => begin('show', { people: ['sable', 'mako'], hands: [createAI({ seed: 11 }), createAI({ seed: 5 })] })
   function watch(what = last) {
     if (!what) return false; const t = readTape(what); if (t.old) console.warn('this tape was made with other rules, the fight may differ')
-    shut(); begin('show', { people: t.data.who, rules: t.data.match }); player = t; tape = null; return true
+    shut(); begin('show', { people: t.data.who, rules: t.data.match, free: t.data.free === true }); player = t; tape = null; return true
   }
 
   // ---- the way there
@@ -96,7 +96,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // after every step: the numbers of a new move in training, the keys of a finisher that are right so far
   function after(m) {
-    const p = m.f[0]; if (kind === 'training' && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.who, ...frameData(p.who, p.id) })) }
+    const p = m.f[0]; if (kind === 'training' && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.who, ...frameData(p.who, p.id, m) })) }
     if (m.phase === 'daze' && human(m.winner)) { const n = m.typed(), best = n[1] > n[0] ? 1 : 0, now = best + ' ' + n[best]; if (now !== lit) { lit = now; safe(() => ui.finishers?.step?.(FINISHERS[m.f[m.winner].who][best].id, n[best])) } }
     else if (lit && m.phase === 'ending') { lit = ''; offer(m) }          // nobody chose: the names go
   }

@@ -6,6 +6,7 @@ import { room } from './strings.js'
 import { PEOPLE } from './people.js'
 import { rung } from '../src/game/ladder.js'
 import { STRINGS } from '../src/sim/frames.js'
+import { FREE_RULES } from '../src/sim/moves.js'
 
 const other = (who) => (who === 'sable' ? 'mako' : 'sable')
 // one match of a newcomer against a computer opponent. first: seconds until they land something
@@ -28,9 +29,9 @@ test('one button carries you through the first opponents, not to the top', () =>
   const wins = (level, n = 40) => ['sable', 'mako'].map((who) => share(Array.from({ length: n }, (_, i) => evening('one', who, { level }, i + 1)), (x) => x.won)), low = wins(1), mid = wins(3), high = wins(5), say = JSON.stringify([low, mid, high])
   assert.ok(low.every((x) => x >= .65), say); assert.ok(mid.every((x) => x <= .65), say); assert.ok(high.every((x) => x <= .25), say)
 })
-test('every combo of the move list works, with time for every press', () => {
+for (const [name, rules] of [['recorded', {}], ['free', FREE_RULES]]) test(`every combo of the move list works, with time for every press (${name})`, () => {
   for (const who of ['sable', 'mako']) {
     assert.equal(STRINGS[who].length, 5); let least = 0
-    STRINGS[who].forEach((ids, n) => { const r = room(who, ids), text = `${who} ${ids.join(' ')}`; assert.ok(r, `${text} does not connect`); const tight = Math.min(...r.room); assert.ok(tight >= (n < 2 ? 9 : 5), `${text} leaves only ${tight} steps`); assert.ok(r.damage > 60, text); least = Math.max(least, r.damage) }); assert.ok(least > 250, `${who}: the best does ${least}`)
+    STRINGS[who].forEach((ids, n) => { const r = room(who, ids, { rules }), text = `${who} ${ids.join(' ')}`; assert.ok(r, `${text} does not connect`); const tight = Math.min(...r.room); assert.ok(tight >= (n < 2 ? 9 : 5), `${text} leaves only ${tight} steps`); assert.ok(r.damage > 60, text); least = Math.max(least, r.damage) }); assert.ok(least > 250, `${who}: the best does ${least}`)
   }
 })

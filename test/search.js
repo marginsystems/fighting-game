@@ -2,7 +2,6 @@
 // The tests use it to prove that every combo ends, and it is the way to find routes worth learning:
 //   node test/search.js sable 0      (fighter, bars of meter at the start)
 import { Match, Fighter, IN } from '../src/sim/match.js'
-import { FIGHTERS } from '../src/sim/moves.js'
 import { keysOf } from '../src/sim/frames.js'
 
 const quiet = { send() {} }
@@ -14,16 +13,16 @@ export function copy(m) {
 const flat = (m) => m.stop > 0 || !!m.cinema
 /* x: where the attacker stands, meter: bars, wide: how many states are kept, deep: moves in a row at most
    returns { damage, hits, route } of the most damage and of the most hits */
-export function search(who, { x = 0, meter = 0, wide = 160, deep = 26, supers = true, foe = who === 'mako' ? 'sable' : 'mako', gap = .95, air = false } = {}) {
-  const base = new Match(who, foe, quiet, { training: true }), [p, q] = base.f; base.start(1); base.fight()
+export function search(who, { x = 0, meter = 0, wide = 160, deep = 26, supers = true, foe = who === 'mako' ? 'sable' : 'mako', gap = .95, air = false, rules = {} } = {}) {
+  const base = new Match(who, foe, quiet, { training: true, ...rules }), [p, q] = base.f, moves = p.d.moves; base.start(1); base.fight()
   p.x = p.prevX = x; q.x = q.prevX = x + gap; p.meter = meter; q.hp = q.max = q.ghost = 100000
   if (air) { p.x = p.prevX = x - .2; p.y = p.prevY = 1.1; p.go('jump'); p.vy = -1; p.vx = 1; p.top = 1.4 }
   let states = [{ m: base, route: [], damage: 0, hits: 0 }], best = { damage: 0, hits: 0, route: [] }, most = best
-  const ids = Object.keys(FIGHTERS[who].moves).filter((id) => supers || id !== 'T')
+  const ids = Object.keys(moves).filter((id) => supers || id !== 'T')
   for (let depth = 0; depth < deep && states.length; depth++) {
     const next = []
     for (const s of states) {
-      const f = s.m.f[0], choices = ids.filter((id) => !!FIGHTERS[who].moves[id].air === f.air && (FIGHTERS[who].moves[id].cost || 0) <= f.meter).map((id) => [id, keysOf(id, f.face), 0])
+      const f = s.m.f[0], choices = ids.filter((id) => !!moves[id].air === f.air && (moves[id].cost || 0) <= f.meter).map((id) => [id, keysOf(id, f.face), 0])
       if (f.landed === 'hit' && f.def?.chase) choices.push(['^', IN.U, 0])
       if (f.free) for (const n of [4, 9]) choices.push(['>' + n, f.face > 0 ? IN.R : IN.L, n])
       for (const [id, keys, walk] of choices) {

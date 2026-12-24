@@ -8,6 +8,7 @@
 //   armor: [from, to, blows, 'light']: shrugs blows off, 'light' only small ones   lag: steps on the floor after an air move
 //   drive: [[from, to, speed], ...] runs forward   near: a run stops this close in front of the other one
 //   pace: [[from, to, speed], ...] plays part of the clip slower or faster, so a move can wind up longer without a new clip
+// FIGHTERS are the numbers of the recorded fighters, FREE those of the free bodies, whose limbs end elsewhere. Match takes one of the two (`fighters`).
 const H = (from, to, box, o) => ({ from, to, box, level: 'mid', kind: 'solid', push: 1.6, ...o })
 // four blows in one run
 const RUSH = (reach, end) => [18, 23, 28, 33].map((f, i) => H(f, f + 3, [.05, .75, reach, 1.85], i < 3 ? { dmg: 20, stop: 5, stun: 24, guard: 14, push: 1.1, kind: 'light', j: .4 } : { kind: 'heavy', j: .4, ...end }))
@@ -92,3 +93,23 @@ const MEET = {
 }
 // every move has a list of blows, a list of shots, the name of its clip and its own name
 for (const f of Object.values(FIGHTERS)) for (const [id, m] of Object.entries(f.moves)) { m.id = id; m.clip ||= id; m.hits ||= []; m.shots ||= []; m.hot = id.endsWith('+'); m.hits.forEach((h, i) => { h.meet = MEET[f.name.toLowerCase()][m.clip]?.[i] }) }
+
+// The free bodies strike with clips made by hand: the same moves, but fists and feet end elsewhere. Only what differs, measured on the picture (test/contact.test.js).
+// to: how far each blow reaches, up to a body that already gives way   box: the whole box   at: the frames it hits on   front: how thick the body is, seen from the side
+// fit: another distance to meet at, also { mako: .. } for one of them only, 0 when no limb meets the body (a stamp, a scene)
+const SEEN = {
+  sable: [{ wide: .30, front: .13, throwReach: 1.0, chin: 1.17 }, {
+    A: { step: .3 }, B: { to: [1.17] }, C: { step: .85, to: [.97], fit: { sable: .87, mako: 1.07 } }, dA: { step: .1, to: [1.02] }, dB: { step: .35, to: [.92] }, dC: { step: .45, to: [.78] },
+    jA: { box: [-.05, .40, 1.0, .85] }, jB: { box: [-.05, .75, .98, 1.2] }, jC: { at: [12, 16], box: [-.05, .3, 1.0, 1.35] },
+    fS: { to: [1.04, 1.0, .9] }, 'fS+': { to: [1.04, 1.0, .9] }, dS: { to: [1.02, 1.0, 1.0] }, 'dS+': { to: [1.02, 1.0, 1.0] }, jS: { box: [-.05, .05, .68, .65] }, 'jS+': { box: [-.05, .05, .70, .7] }, T: { to: [.98], fit: 0 },
+  }],
+  mako: [{ wide: .46, front: .19, throwReach: 1.25, tall: 2.02, low: 1.42, chin: 1.45, hp: 1080 }, {
+    A: { to: [1.05] }, B: { to: [1.10] }, C: { to: [1.30] }, dA: { to: [1.21] }, dB: { step: .4, to: [1.04] }, dC: { step: .65, total: 45, pace: [[1, 11, .78]], at: [11, 15], to: [.75] },
+    jA: { box: [-.1, .5, .76, 1.2] }, jB: { box: [-.1, .6, 1.04, 1.3] }, jC: { box: [-.45, -.05, .6, .8], fit: 0 }, S: { fit: 0 }, 'S+': { fit: 0 }, 'fS+': { to: [.97] }, dS: { fit: 1.1 }, 'dS+': { fit: 1.1 },
+    jS: { box: [-.5, .7, .8, 1.3], fit: 0 }, 'jS+': { box: [-.6, .65, .9, 1.35], fit: 0 }, T: { to: [1.30], fit: 0 },
+  }],
+}
+const bend = (m, { to, box, at, fit, ...rest } = {}) => ({ ...m, ...rest, hits: m.hits.map((h, i) => ({ ...h, ...(at && { from: at[0], to: at[1] }), box: box || (to ? [h.box[0], h.box[1], to[i], h.box[3]] : h.box), meet: undefined, ...(fit !== undefined && { fit }) })) })          // meet is measured on the recorded takes
+export const FREE = Object.fromEntries(Object.entries(SEEN).map(([who, [body, moves]]) => [who, { ...FIGHTERS[who], ...body, moves: Object.fromEntries(Object.entries(FIGHTERS[who].moves).map(([id, m]) => [id, bend(m, moves[id])])) }]))
+// what Match needs for them: their numbers, and that a blow closes the last gap itself
+export const FREE_RULES = { fighters: FREE, meets: true }

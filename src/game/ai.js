@@ -1,8 +1,7 @@
 // The computer opponent. It plays like a person: it sees things late, follows a plan, makes mistakes and remembers what you like to do.
 // It knows only what a player can see. An action of the other fighter reaches it after a reaction time, the buttons never do.
 // The same seed gives the same choices.
-import { IN, EDGE, RISE } from '../sim/match.js'
-import { FIGHTERS } from '../sim/moves.js'
+import { IN, EDGE, NEAR, RISE } from '../sim/match.js'
 import { keysOf, frameData } from '../sim/frames.js'
 import { chance } from '../math.js'
 
@@ -17,7 +16,7 @@ export const LEVELS = [null,
 ]
 
 // where a blow can start a combo, from easy to hard: [level, bars, route]. ^ jumps after them
-const ROUTES = {
+export const ROUTES = {
   sable: {
     A: [[1, 0, 'B'], [2, 0, 'B C'], [3, 0, 'B C fS'], [4, 0, 'B dC ^ jA jB jC'], [5, 0, 'B dB dC ^ jA jB jC jS'], [4, 1, 'B C S+']], B: [[2, 0, 'C'], [3, 0, 'C fS'], [4, 0, 'dC ^ jA jB jC'], [5, 0, 'dB dC ^ jB jC'], [4, 1, 'C S+']],
     C: [[2, 0, 'fS'], [4, 1, 'S+'], [5, 1, 'fS+']], dA: [[1, 0, 'dB'], [3, 0, 'B C fS'], [4, 0, 'B dC ^ jA jB jC'], [5, 0, 'B dB dC ^ jA jB jC']], dB: [[4, 0, 'dC ^ jB jC'], [3, 0, '']], dC: [[2, 0, '^ jA jB'], [3, 0, '^ jA jB jC'], [5, 0, '^ jA jB jC jS'], [5, 1, '^ jA jS+']],
@@ -29,6 +28,8 @@ const ROUTES = {
     jA: [[2, 0, 'jB'], [3, 0, 'jB jS']], jB: [[3, 0, 'jS']], jC: [], S: [[5, 1, 'fS+']], 'S+': [[3, 0, 'dC ^ jA jS'], [2, 0, 'B C']], fS: [], dS: [], jS: [],
   },
 }
+// the free bodies of both reach less far in the air than the recorded ones: with them these routes end sooner
+export const SHORTER = { 'B dB dC ^ jA jB jC jS': 'B dB dC ^ jA jC jS', 'dA B dC ^ jA jB jS': 'dA B dC ^ jA jS', 'dC ^ jB jS': 'dC ^ jA jS', '^ jB jS': '^ jA jS', 'jB jS': 'jS' }
 /* what they like to do in the open: [plan, weight, from, to (metres between them), move]. A style shifts the weights */
 const PLAY = {
   sable: [['walk', 3.2, 1.7, 9], ['dash', 1.5, 1.9, 4.2], ['shoot', 1.7, 2.3, 9, 'S'], ['jump', 1.1, 1.5, 2.7], ['strike', .7, 1.9, 2.6, 'fS'], ['strike', 2.2, 1.2, 1.98, 'B'], ['strike', .9, 1.5, 2.3, 'C'], ['strike', 1.0, .6, 1.6, 'dB'], ['strike', 1.6, .6, 1.4, 'dA'], ['strike', 1.7, .6, 1.5, 'A'], ['strike', .5, .6, 1.3, 'dC'],
@@ -44,7 +45,8 @@ export const STYLES = {
 
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
 export const LEAN = { sable: [0, 0, 0, .07, .22, .45], mako: [0, .82, .46, 0, 0, 0] }
-const skill = (level, who) => { const z = LEVELS[level], k = LEAN[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
+export const LEAN_FREE = { sable: [0, 0, 0, .08, .12, .40], mako: [0, 1.06, .5, 0, 0, 0] }          // with the numbers of the free bodies (FREE in src/sim/moves.js)
+const skill = (level, who, lean) => { const z = LEVELS[level], k = lean[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
 
@@ -56,13 +58,14 @@ export function createAI(options = {}) {
   const c = { me: null, foe: null, m: null, last: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0 }
   const works = {}, habit = { jump: .1, low: .3, throw: .1, block: .3, crouch: .5, shoot: .1, on: .4, press: .3 }, met = {}
   let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0
-  const keys = (id) => keysOf(id, c.me.face), move = (f, id) => FIGHTERS[f.who].moves[id], between = (a, b) => Math.floor(a + (b - a + 1) * r())
+  const keys = (id) => keysOf(id, c.me.face), move = (f, id) => f.d.moves[id], data = (f, id) => frameData(f.who, id, c.m), between = (a, b) => Math.floor(a + (b - a + 1) * r())
   // how far a move reaches, counted from middle to middle
-  const range = (f, o, id) => { const k = f.who + id; if (reach[k]) return reach[k]; const d = move(f, id); let far = d.grab ? d.reach || f.d.throwReach : 0; for (const h of d.hits) { let x = h.box[2] + (d.step || 0); for (const [a, b, v] of d.drive || []) x += Math.max(0, Math.min(b, h.to) - a) * v / 60; far = Math.max(far, x + o.d.wide * 1.15) } if (d.shots.length) far = Math.max(far, d.shots[0].x + d.shots[0].v * d.shots[0].life); return (reach[k] = far) }
+  const skin = (f) => (c.m?.meets ? f.d.front + NEAR : f.d.wide * 1.15)          // so far in front of its middle a body can be hit
+  const range = (f, o, id) => { const k = f.who + id; if (reach[k]) return reach[k]; const d = move(f, id); let far = d.grab ? d.reach || f.d.throwReach : 0; for (const h of d.hits) { let x = h.box[2] + (d.step || 0); for (const [a, b, v] of d.drive || []) x += Math.max(0, Math.min(b, h.to) - a) * v / 60; far = Math.max(far, x + skin(o)) } if (d.shots.length) far = Math.max(far, d.shots[0].x + d.shots[0].v * d.shots[0].life); return (reach[k] = far) }
 
   // ---- what it sees
   function look(me, foe, m) {
-    now++; Object.assign(c, { me, foe, m }); if (!reach) { reach = {}; Z = skill(step, me.who) }
+    now++; Object.assign(c, { me, foe, m }); if (!reach) { reach = {}; Z = skill(step, me.who, m?.meets ? LEAN_FREE : LEAN) }
     const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = !!(foe.crouched || foe.state === 'crouch'); e.lag = foe.lag
     // nobody is equally quick every time. When the last blow it saw is an old friend it hesitates less, but it never knows more than two steps before its level allows
     const known = met[c.last] || 0; c.late = Z.delay + Math.max(-2, noise - Math.min(4, known * Z.learn)); c.seen = ring[(now - Math.min(now - 1, Math.round(c.late)) + 48) % 48]
@@ -80,7 +83,7 @@ export function createAI(options = {}) {
   // is something on its way that could hit me? level: how to block it. A blow is known from what was seen c.late steps ago, a blade once it has flown for c.late steps
   function threat(s) {
     const { me, foe, m } = c, d = s.state === 'attack' ? move(foe, s.id) : null, age = s.f + c.late
-    for (const h of m.shots) if (h.side !== me.side && h.t > c.late && (h.x - me.x) * h.dir < .2) { const far = Math.abs(h.x - me.x) - me.d.wide, t = far / h.v * 60; if (t < 34) return { key: 'shot' + h.id, level: h.level || 'mid', shot: h, far, t } }
+    for (const h of m.shots) if (h.side !== me.side && h.t > c.late && (h.x - me.x) * h.dir < .2) { const far = Math.abs(h.x - me.x) - (m.meets ? skin(me) : me.d.wide), t = far / h.v * 60; if (t < 34) return { key: 'shot' + h.id, level: h.level || 'mid', shot: h, far, t } }
     if (d && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, t: (d.hits[0]?.from ?? 0) - age } }
     if ((s.state === 'jump' || (d && d.air)) && foe.y > 0 && c.gap < 2.6 && (s.vx * (me.x - s.x) > 0 || c.gap < 1)) return { key: 'air' + s.count, level: 'over', air: true, t: 9 }
     return null
@@ -105,7 +108,7 @@ export function createAI(options = {}) {
   // a landed blow goes on with a route it knows
   function* combo(from, floor = c.me.y > 0) {
     const { me, foe } = c, all = (ROUTES[me.who][from] || []).filter(([l, bars]) => l <= Z.route && bars <= me.meter && (!bars || r() < Z.fire * .55)), rich = all.filter((x) => x[1]), list = rich.length ? rich : all, best = list.filter((x) => x[0] >= Z.route - 1), pool = best.length ? best : list
-    let route = pool.length ? pool[Math.floor(r() * pool.length)][2].split(' ').filter(Boolean) : []
+    const line = pool.length ? pool[Math.floor(r() * pool.length)][2] : ''; let route = ((c.m?.meets && SHORTER[line]) || line).split(' ').filter(Boolean)
     const super1 = me.meter >= 3 && !floor && r() < Z.fire && (foe.hp < 330 || r() < .4)
     if (super1) route = route.slice(0, from === 'A' || from === 'dA' ? 1 : 0).concat('T')
     yield* follow(route)
@@ -185,22 +188,22 @@ export function createAI(options = {}) {
   const learnt = (on) => { habit.on += ((on ? 1 : 0) - habit.on) * (.1 + .15 * Z.learn) }          // do they go on after a blocked blow?
   // the best thing that is fast enough and long enough after a blocked move
   function answer(id) {
-    const { me, foe } = c, open = -(frameData(foe.who, id).block ?? 0), low = move(foe, id).low || c.seen.low, can = (n) => frameData(me.who, n).start < open && range(me, foe, n) > c.gap + .05 && !over(n, low)
+    const { me, foe } = c, open = -(data(foe, id).block ?? 0), low = move(foe, id).low || c.seen.low, can = (n) => data(me, n).start < open && range(me, foe, n) > c.gap + .05 && !over(n, low)
     if (me.meter >= 3 && open > 14 && can('T') && r() < Z.fire * .5) return 'T'
-    for (const n of me.who === 'mako' ? ['C', 'dC', 'B', 'fS', 'G', 'A', 'dA'] : ['C', 'dC', 'B', 'fS', 'dB', 'A', 'dA']) if (n === 'G' ? open > 8 && c.gap < 1.15 : can(n)) return n
+    for (const n of me.who === 'mako' ? ['C', 'dC', 'B', 'fS', 'G', 'A', 'dA'] : ['C', 'dC', 'B', 'fS', 'dB', 'A', 'dA']) if (n === 'G' ? open > 8 && c.gap < (c.m?.meets ? range(me, foe, 'G') - .05 : 1.15) : can(n)) return n
     return null
   }
   // nothing is open, but the next word is mine: what comes out before their quickest blow, and reaches
   function turn(id) {
-    const { me, foe } = c, plus = -(frameData(foe.who, id).block ?? 0), quick = frameData(foe.who, 'A').start; if (plus < 1) return null
+    const { me, foe } = c, plus = -(data(foe, id).block ?? 0), quick = data(foe, 'A').start; if (plus < 1) return null
     if (move(foe, id).chain?.length && r() < habit.on * (.4 + .5 * Z.learn)) return null          // they mostly go on after this one: better keep blocking
-    const list = (me.who === 'mako' ? ['B', 'A', 'dA', 'fS', 'dB'] : ['B', 'A', 'dA', 'dB', 'C']).filter((n) => frameData(me.who, n).start < plus + quick && range(me, foe, n) > c.gap + .04 && !over(n, move(foe, id).low || c.seen.low))
+    const list = (me.who === 'mako' ? ['B', 'A', 'dA', 'fS', 'dB'] : ['B', 'A', 'dA', 'dB', 'C']).filter((n) => data(me, n).start < plus + quick && range(me, foe, n) > c.gap + .04 && !over(n, move(foe, id).low || c.seen.low))
     if (c.gap < range(me, foe, 'G') - .05 && r() < .2 + habit.block * .4) return 'G'
     return list.length ? list[Math.floor(r() * Math.min(2, list.length))] : null
   }
   // the other one is in the air and comes closer
   function* antiAir() {
-    const { me, foe } = c, id = me.who === 'mako' ? (r() < .7 ? 'dC' : 'A') : r() < .55 ? 'dC' : r() < .8 ? 'dS' : 'A', d = frameData(me.who, id).start
+    const { me, foe } = c, id = me.who === 'mako' ? (r() < .7 ? 'dC' : 'A') : r() < .55 ? 'dC' : r() < .8 ? 'dS' : 'A', d = data(me, id).start
     for (let i = 0; i < 34 && foe.y > 0; i++) {
       const t = d / 60, x = Math.abs(foe.x + foe.vx * t - me.x), y = foe.y + foe.vy * t - 8.8 * t * t
       if (x < range(me, foe, id) - .1 && y < 1.5 && y > .1 && foe.vy < 2) { yield* strike(id); return }
@@ -215,21 +218,21 @@ export function createAI(options = {}) {
     if (s.state === 'down' || s.state === 'rise') { const k = r(); return k < .22 ? ['wait', wait()] : k < .4 ? ['shoot', shoot(me.who === 'mako' ? 'dS' : 'S')] : ['meaty', meaty()] }
     if ((s.state === 'attack' || s.state === 'land') && foe.y <= 0 && r() < Z.punish) {
       const d = s.id && move(foe, s.id), left = d ? d.total - s.f - c.late : s.lag - s.f - c.late, past = !d || s.f + c.late > (d.hits.at(-1)?.to ?? d.at?.[1] ?? 0)
-      if (past && left > 4) for (const id of me.who === 'mako' ? ['C', 'fS', 'B', 'dB', 'A'] : ['C', 'B', 'dB', 'fS', 'A']) if (frameData(me.who, id).start < left + 2 && range(me, foe, id) > c.gap + .04 && !over(id, d?.low || s.low)) return ['punish' + id, strike(id)]
+      if (past && left > 4) for (const id of me.who === 'mako' ? ['C', 'fS', 'B', 'dB', 'A'] : ['C', 'B', 'dB', 'fS', 'A']) if (data(me, id).start < left + 2 && range(me, foe, id) > c.gap + .04 && !over(id, d?.low || s.low)) return ['punish' + id, strike(id)]
     }
     // somebody walks in: put a long blow where they are going to be
     if ((s.state === 'walk' || s.state === 'dash') && s.vx * (me.x - s.x) > 0 && r() < Z.air * .55) {
-      const near = (n) => c.gap - Math.abs(s.vx) * frameData(me.who, n).start / 60, id = (me.who === 'mako' ? ['B', 'S', 'C'] : ['B', 'C', 'dB']).filter((n) => near(n) < range(me, foe, n) - .06 && c.gap > range(me, foe, n) - .45)[0]
+      const near = (n) => c.gap - Math.abs(s.vx) * data(me, n).start / 60, id = (me.who === 'mako' ? ['B', 'S', 'C'] : ['B', 'C', 'dB']).filter((n) => near(n) < range(me, foe, n) - .06 && c.gap > range(me, foe, n) - .45)[0]
       if (id) return ['stop' + id, strike(id)]
     }
-    const list = [], slower = frameData(me.who, 'A').start > frameData(foe.who, 'A').start; let sum = 0          // slower: against somebody who never stops pressing only blocking helps
+    const list = [], slower = data(me, 'A').start > data(foe, 'A').start; let sum = 0          // slower: against somebody who never stops pressing only blocking helps
     for (const [plan, w, a, b, id] of PLAY[me.who]) {
       if (c.gap < a || c.gap > b) continue
       let v = w * (S[plan] ?? 1) * (works[plan + (id || '')] ?? 1)
       if (plan === 'throw') v *= now < again ? 0 : (.5 + habit.block * 1.6) * (id === 'fG' ? Z.confirm * 1.4 : 1); if (plan === 'jump') v *= c.wall < .8 ? 1.8 : 1
       if (id === 'dA' || id === 'dB') v *= 1.35 - habit.crouch * .7; if (id === 'C' && me.who === 'mako') v *= .5 + habit.crouch * 1.3
       if (plan === 'back' && c.wall < 1) v *= .1; if (c.gap > 1.8 && (plan === 'shoot' || plan === 'hover' || plan === 'back' || plan === 'wait')) v *= Math.max(.1, 1 - habit.shoot * 1.3 * Z.learn);          // no use staying away from somebody who shoots
-      if (plan === 'wait' && c.gap < 2) v *= 1 + c.wild * 14; if (c.gap < 1.9 && (slower ? plan === 'strike' || plan === 'throw' || plan === 'dash' : plan === 'strike' && frameData(me.who, id).start > 7)) v *= Math.max(slower ? .08 : .15, 1 - c.wild * (slower ? 2.6 : 2)); if (plan === 'wait' || plan === 'hover') v *= 1.25 - Z.confirm * .4
+      if (plan === 'wait' && c.gap < 2) v *= 1 + c.wild * 14; if (c.gap < 1.9 && (slower ? plan === 'strike' || plan === 'throw' || plan === 'dash' : plan === 'strike' && data(me, id).start > 7)) v *= Math.max(slower ? .08 : .15, 1 - c.wild * (slower ? 2.6 : 2)); if (plan === 'wait' || plan === 'hover') v *= 1.25 - Z.confirm * .4
       list.push([sum += v, plan, id])
     }
     const k = r() * sum, [, p, id] = list.find((x) => x[0] >= k) || [0, 'walk']

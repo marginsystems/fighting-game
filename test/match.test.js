@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match, IN, EDGE } from '../src/sim/match.js'
-import { FIGHTERS, FINISHERS } from '../src/sim/moves.js'
+import { FIGHTERS, FINISHERS, FREE_RULES } from '../src/sim/moves.js'
 import { keysOf, frameData, moveList, STRINGS } from '../src/sim/frames.js'
 import { search } from './search.js'
 import { chance } from '../src/math.js'
@@ -15,6 +15,8 @@ import * as S from '../src/anim/sable.js'
 
 const { L, R, U, D, A, B, C, T, G } = IN, SP = IN.S
 const KEYS = [0, 0, L, R, U, D, A, B, C, SP, T, G, R | SP, L | SP, D | SP, D | C, D | B, D | A, U | R, U | L, R | T, L | T, D | T, R | G, L | G, D | L, D | R]
+// the numbers of the recorded fighters and those of the free bodies: the rules hold with both
+const TABLES = { recorded: {}, free: FREE_RULES }
 const other = (k) => (k & ~3) | (k & L ? R : 0) | (k & R ? L : 0)
 const setup = (a = 'sable', b = 'mako', gap = 1, options = {}) => { const heard = [], m = new Match(a, b, { send: (n, d) => heard.push([n, d]) }, options); m.start(1); m.fight(); m.f[0].x = m.f[0].prevX = -gap / 2; m.f[1].x = m.f[1].prevX = gap / 2; m.heard = (n) => heard.filter((e) => e[0] === n).map((e) => e[1]); return m }
 // holds the keys for n steps
@@ -33,10 +35,10 @@ function play(seed, { a = 'sable', b = 'mako', watch = () => {}, limit = 60 * 70
 }
 const digest = () => { let sum = 7; return { add(m) { for (const f of m.f) sum = (Math.imul(sum, 31) + Math.round(f.x * 1e5) + Math.round(f.y * 1e5) * 7 + f.hp * 13 + Math.round(f.meter * 1e4)) | 0 }, get value() { return sum } } }
 
-test('whole matches with random input stay inside the rules and always end', () => {
+for (const [name, options] of Object.entries(TABLES)) test(`whole matches with random input stay inside the rules and always end (${name})`, () => {
   for (let s = 1; s <= 120; s++) {
     const still = [0, 0], pair = [['sable', 'mako'], ['mako', 'sable'], ['mako', 'mako'], ['sable', 'sable']][s % 4]
-    const { stuck, m } = play(s, { a: pair[0], b: pair[1], watch(m) {
+    const { stuck, m } = play(s, { a: pair[0], b: pair[1], options, watch(m) {
       for (const f of m.f) {
         assert.ok(Number.isFinite(f.x) && Number.isFinite(f.y) && Math.abs(f.x) <= EDGE + 1e-9 && f.y >= 0, `inside the arena, seed ${s}`)
         assert.ok(f.hp >= 0 && f.hp <= f.max && f.meter >= 0 && f.meter <= 3, 'health and meter have limits')
@@ -48,10 +50,10 @@ test('whole matches with random input stay inside the rules and always end', () 
     assert.ok(!stuck, `match ${s} never ended: ${m.phase} ${m.f.map((f) => f.state)}`); assert.equal(m.f[m.winner].wins, 2)
   }
 })
-test('the same input gives the same fight', () => { const run = () => { const d = digest(); play(9, { watch: (m) => d.add(m) }); return d.value }; assert.equal(run(), run()) })
-test('no side has an advantage: mirrored input gives the mirrored fight', () => {
+test('the same input gives the same fight', () => { const run = (options) => { const d = digest(); play(9, { options, watch: (m) => d.add(m) }); return d.value }; for (const options of Object.values(TABLES)) assert.equal(run(options), run(options)) })
+for (const [name, options] of Object.entries(TABLES)) test(`no side has an advantage: mirrored input gives the mirrored fight (${name})`, () => {
   for (let s = 1; s <= 30; s++) {
-    const r = chance(s), m = setup('sable', 'mako', 2.5), n = setup('mako', 'sable', 2.5); let a = 0, b = 0
+    const r = chance(s), m = setup('sable', 'mako', 2.5, options), n = setup('mako', 'sable', 2.5, options); let a = 0, b = 0
     for (let i = 0; i < 4000 && m.phase === 'fight'; i++) {
       if (i % 5 === 0) a = KEYS[Math.floor(r() * KEYS.length)]; if (i % 7 === 0) b = KEYS[Math.floor(r() * KEYS.length)]
       m.step(a, b); n.step(other(b), other(a))
@@ -88,9 +90,9 @@ test('one button gives a first combo', () => {
     assert.deepEqual(seen.slice(0, want.length), want); assert.ok(Math.max(...m.heard('hit').map((h) => h.combo)) >= want.length)
   }
 })
-test('no endless combos, and no combo without the super takes more than half the health', () => {
+for (const [name, rules] of Object.entries(TABLES)) test(`no endless combos, and no combo without the super takes more than half the health (${name})`, () => {
   for (const who of ['sable', 'mako']) for (const meter of [0, 3]) for (const x of [0, 3.4]) {
-    const { best, most, open } = search(who, { x, meter, wide: 70, supers: false }), hp = FIGHTERS[who === 'mako' ? 'sable' : 'mako'].hp
+    const { best, most, open } = search(who, { x, meter, wide: 70, supers: false, rules }), hp = (rules.fighters || FIGHTERS)[who === 'mako' ? 'sable' : 'mako'].hp
     assert.equal(open, 0, `${who} can go on: ${most.route.join(' ')}`); assert.ok(most.hits <= 16, `${most.hits} hits: ${most.route.join(' ')}`); assert.ok(best.damage < hp * .5, `${best.damage}: ${best.route.join(' ')}`); assert.ok(best.damage > hp * .22, 'and combos are worth learning')
   }
 })
