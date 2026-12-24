@@ -284,7 +284,7 @@ class Hair:
             q = (i + rng.uniform(-.3, .3)) / 38; t0 = rng.uniform(.011, .022) / L[at(q)] if rng.random() < .5 else rng.uniform(.10, .4); self.card(m, q, rng.uniform(.0085, .0135), t0, 1.2, pick('mid'), off=.78, extra=.0017, cols=3, sway=.4, tilt=.0002, arch=rng.uniform(.0010, .0019), few=few(q), lift=self.high, lean=.12, rise=True)
         for i in range(34):                                                      # thin strands that left the comb
             q = rng.random(); t0 = rng.uniform(.008, .018) / L[at(q)] if rng.random() < .4 else rng.uniform(.08, .6); self.card(m, q, rng.uniform(.0040, .0075), t0, 1.2, pick('thin'), off=.78, extra=rng.uniform(.0016, .0030), sway=1.4, tilt=.0004, few=few(q), lift=self.top, lean=.12, rise=True)
-        self.baby(m); self.loose(m); return m
+        self.baby(m); return m
 
     def skin(self, d): d = unit(d); return self.k.c + d * self.k.radius(d)[..., None]
 
@@ -308,16 +308,6 @@ class Hair:
             c = d + go * (x * l / .098)[:, None] + side * bend * (x ** 2 * l / .098)[:, None]; u = unit(c); self.wire(m, self.k.c + u * (self.k.radius(u) + .0003 + rng.uniform(.0008, .0035) * np.sin(np.pi * x ** .8 * rng.uniform(.55, .95)))[:, None], u, rng.uniform(.00008, .00013))
         for i in range(12):                                                      # in front of the ear: too short to be combed back
             a = np.array([7.3, rng.uniform(3.3, 4.6), rng.uniform(2.0, 3.8)]); l = rng.uniform(.8, 2.2); b = a + [0, -l, -.25 * l + rng.normal(0, .25)]; mid = (a + b) / 2 + [0, 0, rng.uniform(.1, .4)]; x = np.linspace(0, 1, 5)[:, None]; u = self.k.dir(a * (1 - x) ** 2 + mid * 2 * x * (1 - x) + b * x ** 2); self.wire(m, self.k.c + u * (self.k.radius(u)[:, None] + .0004 + .0010 * np.sin(np.pi * x * .8)), u, rng.uniform(.00008, .00012))
-
-    def loose(self, m):
-        """one thin lock that fell out in the fight: from the temple in a soft wave past the front of the right ear, forward along the jaw. Its hairs part toward the end"""
-        rng = np.random.default_rng(41); way = np.array([(6.6, 7.3, 6.2), (7.1, 6.3, 6.3), (7.55, 4.4, 5.3), (7.7, 2.3, 4.7), (7.6, .4, 5.0), (7.3, -1.4, 5.5), (7.0, -2.9, 5.4)])
-        def line(n, spread, length):
-            x = np.linspace(0, length, n); p = CubicSpline(np.linspace(0, 1, len(way)), way)(x); p += (rng.normal(0, 1, 3) * [.5, .2, 1.])[None] * (spread * x ** 1.4)[:, None]; p[:, 2] += rng.uniform(.05, .22) * x * np.sin(x * rng.uniform(5, 9) + rng.uniform(0, 6)); c = self.k.at(p); o = unit(c - self.k.c); return x, c - o * (.0065 * smooth(.16, .02, x))[:, None]
-        for j in range(9): x, c = line(18, .34, rng.uniform(.66, 1)); self.wire(m, c, unit(c - self.k.c), rng.uniform(.00012, .00019), rng=rng)
-        for j in range(3):
-            x, c = line(21, .16, 1.); n = len(x); tan = unit(np.gradient(c, axis=0)); o = unit(c - self.k.c - tan * ((c - self.k.c) * tan).sum(-1, keepdims=True)); a = rng.uniform(0, 3.1) + x * rng.uniform(-1.6, 1.6); s = np.cross(tan, o) * np.cos(a)[:, None] + o * np.sin(a)[:, None]
-            h = (rng.uniform(.0011, .0017) * (1 - .55 * x) * (.6 + .4 * smooth(0, .15, x)))[:, None]; e, b = STRIPS['thin'][rng.integers(2)]; m.strip(np.stack([c - s * h, c + s * h], 1), np.repeat(unit(o + .3 * np.array([0, 1, 0]))[:, None], 2, 1), np.stack([np.stack([np.full(n, e / A), .05 + .95 * x], -1), np.stack([np.full(n, b / A), .05 + .95 * x], -1)], 1))
 
     def wire(self, m, c, o, width, w=None, thin=1., far=False, rng=None):
         """one single hair as a real thin strip. thin: share of the width at its root. far: it stands off and shows its width from the side, where it is seen against the background"""

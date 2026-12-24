@@ -112,14 +112,24 @@ def _gap(b):
     g = np.array(g); g[np.abs(zs) > .0225] = 0; return zs, np.convolve(np.pad(g, 1, mode='edge'), [.25, .5, .25], 'valid') * .42
 
 
+# how she looks when she feels nothing: awake, calm and hard. The upper lids stand open, the lower ones are tight, the inner brows low, the lips firm
+REST = {'eyeWide_L': .20, 'eyeWide_R': .26, 'eyeSquint_L': .58, 'eyeSquint_R': .52, 'browDown_L': .70, 'browDown_R': .56, 'browInnerUp_L': -.30, 'browInnerUp_R': -.30, 'browOuterUp_L': .10, 'browOuterUp_R': .22, 'mouthPress_L': .46, 'mouthPress_R': .36, 'mouthDimple_L': .02, 'mouthDimple_R': .06, 'mouthSmile_R': .06, 'noseSneer_L': .04, 'noseSneer_R': .09, 'jawForward': .10}
+
+
+def stare(v):
+    """brings the brows down over the eyes, most at the nose, and lets them rise to the outside: a stare, no sad look"""
+    x, y, z = v.T; a = np.abs(z); out = np.zeros_like(v); g = lambda c, w, r, up, down: np.exp(-((a - c) / w) ** 2) * np.exp(-((y - r) / np.where(y > r, up, down)) ** 2)
+    out[:, 1] = (-.0050 * g(.010, .013, 1.6450, .020, .0090) - .0050 * g(.027, .012, 1.6470, .020, .0090) - .0036 * g(.041, .012, 1.6460, .020, .0085)) * smooth(.080, .094, x); return out
+
+
 def sculpt(H):
-    """from the mixed face to Sable: harder cheekbones and jaw, hollow cheeks, straight brow, tired lids, a nose that was hit once, lips closed"""
+    """from the mixed face to Sable: harder cheekbones and jaw, hollow cheeks, low straight brows, a nose that was hit once, lips closed"""
     v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .24 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1]) * smooth(1.668, 1.652, v[:NH, 1])          # ears lie closer to the head
-    v += e['eyeBlink_R'] * .21 + e['eyeBlink_L'] * .27 + (e['eyeSquint_L'] + e['eyeSquint_R']) * .32 + (e['browDown_L'] * .60 + e['browDown_R'] * .46) + e['mouthPress_L'] * .25 + e['mouthPress_R'] * .15
+    v += sum(e[k] * a for k, a in REST.items()); v += stare(v)
     d = push(v, (.090, 1.604, .061), .016, (.0019, .0011, .0035), .92)          # cheekbone
     d += push(v, (.090, 1.571, .049), .019, (-.0016, .0, -.0026), 1.05)        # hollow under it
-    d += push(v, (.052, 1.553, .060), .018, (-.0002, -.0006, .0004), .9)       # angle of the jaw
-    d += push(v, (.082, 1.533, .042), .016, (.0, -.0006, .0012), 1.)           # edge of the jaw
+    d += push(v, (.052, 1.553, .060), .021, (.0002, -.0012, .0030), .92)       # angle of the jaw
+    d += push(v, (.082, 1.533, .042), .017, (.0004, -.0008, .0024), 1.) + push(v, (.107, 1.524, .0165), .010, (.0004, -.0003, .0016), 1.)           # edge of the jaw, corners of the chin
     d += push(v, (.114, 1.521, .010), .010, (.0010, -.0002, .0001), 1.1) + push(v, (.1175, 1.5265, .0), .0145, (.0035, .0, .0))       # firm chin, well forward, no deep fold above it
     d += push(v, (.083, 1.655, .064), .016, (-.0004, .0, -.0016), 1.)          # temple
     d += push(v, (.1285, 1.6135, .0), .0075, (.0002, .0, .0004))               # bridge of the nose, broken once and set well
@@ -129,8 +139,8 @@ def sculpt(H):
     d += push(v, (.122, 1.5835, .0125), .008, (.0, .0, -.0015), .85)           # slimmer wings of the nose
     d += push(v, (.107, 1.562, .036), .009, (.0008, .0, .0008), 1.)            # skin beside the fold stands out a little
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
-    d += push(v, (.1255, 1.5645, .009), .008, (.0009, .0005, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0011, -.0003, .0), 1.)      # fuller lips
-    d += push(v, (.1290, 1.5672, .007), .0062, (.0005, .0008, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0007, -.0008, .0), 1.)
+    d += push(v, (.1255, 1.5645, .009), .008, (.0006, .0003, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0006, -.0002, .0), 1.)      # fuller lips
+    d += push(v, (.1290, 1.5672, .007), .0062, (.0004, .0005, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0004, -.0004, .0), 1.)
     face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
 
 
@@ -240,12 +250,12 @@ def layout(H, J):
 def shapes(H):
     """the ten face shapes, from the model's finer ones"""
     e = H.ex; both = lambda k: e[k + '_L'] + e[k + '_R']; out = np.zeros((len(MK), len(H.v), 3))
-    out[0], out[1] = e['eyeBlink_L'] * .84 + e['eyeSquint_L'] * .3, e['eyeBlink_R'] * .90 + e['eyeSquint_R'] * .3
+    for i, k in ((0, '_L'), (1, '_R')): out[i] = e['eyeBlink' + k] * 1.11 - e['eyeWide' + k] * REST['eyeWide' + k] + e['eyeSquint' + k] * (.62 - REST['eyeSquint' + k])
     out[2] = e['jawOpen']
     out[3] = both('mouthSmile') * .85 + both('cheekSquint') * .6 + both('mouthDimple') * .2
-    out[4] = both('noseSneer') + both('mouthUpperUp') * .75 + both('browDown') * .35 + both('cheekSquint') * .4
+    out[4] = both('noseSneer') + both('mouthUpperUp') * .75 + both('browDown') * .15 + both('cheekSquint') * .4
     out[5] = both('browInnerUp') + both('browOuterUp') * .8
-    out[6] = both('browDown') + both('noseSneer') * .15
+    out[6] = both('browDown') * .52 + both('browInnerUp') * -.15 + both('noseSneer') * .22
     out[7] = both('cheekPuff')
     out[8] = both('mouthStretch') + both('mouthLowerDown') * .7
     out[9] = both('mouthPress') + e['mouthRollLower'] * .35 + e['mouthRollUpper'] * .3
@@ -324,7 +334,7 @@ def mouth(H, md):
             what = np.zeros(len(v)); what[f.reshape(-1)] = np.repeat(name[who], 3); group = ((v2[f2][:, :, 0].min(1) > .0935) & (name[who] == 1)) * (1 + (v2[f2][:, :, 1].mean(1) > 1.5595))          # 1 the lower front, 2 the upper front
             for k in (1, 2): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
             keep |= ((cKDTree(crown).query(v)[0] < .0018) & (v[:, 1] > 1.5595) & ((nn * unit(np.stack([v[:, 0] - .068, 0 * v[:, 0], v[:, 2]], 1))).sum(1) > -.2))[src]          # the gum line of the upper front teeth stays as it is
-            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 520, 4.), (1, 420, 4.), (0, 680, 1.5))]); v2[:, 0] -= .0008
+            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 520, 4.), (1, 420, 4.), (0, 680, 1.5))]); q = (np.exp(-(cKDTree(crown).query(v)[0] / .0030) ** 2) * (v[:, 1] > 1.5595) * smooth(.080, .092, v[:, 0]))[:, None]; v2 += (q * unit(np.stack([v[:, 0] - .068, 0 * v[:, 0], v[:, 2]], 1)) * .0014 - np.array([0, .0010, 0]) * q)[src]; v2[:, 0] -= .0008          # flesh stands between the necks of the upper teeth, nearly as far out as they do
         else: g = lighter(v2, f2, keep, 340, nn[src], error=.5); tip = np.zeros(len(v)); what = np.full(len(v), 4.)
         on = np.unique(g); g = np.searchsorted(on, g); w = src[on]
         for box, x in zip(out, (v2[on], g + off, uv[on], nn[w], md[:, use[w]], what[w], tip[w])): box.append(x)
@@ -338,30 +348,6 @@ def onto(v, f, p, axis):
     from trimesh.ray.ray_pyembree import RayMeshIntersector
     M = trimesh.Trimesh(v, f, process=False); d = unit(axis - p); tri, ray, loc = RayMeshIntersector(M).intersects_id(p - d * .03, d, multiple_hits=False, return_locations=True); o = np.argsort(ray); assert len(o) == len(p)
     tri, loc = tri[o], loc[o]; bar = trimesh.triangles.points_to_barycentric(M.triangles[tri], loc); return loc, unit((normals(v.astype(F32), f)[f[tri]] * bar[..., None]).sum(1))
-
-
-class Follow:
-    """hairs that stand on moving skin: every hair moves with the skin at its root and turns with the patch around it"""
-    def __init__(self, H, md, k=14):
-        from scipy.spatial import cKDTree
-        self.v, self.md, self.k, self.tree = H.v[:NF], md[:, :NF], k, cKDTree(H.v[:NF])
-    def __call__(self, root, p):
-        """root (h, 3), p (h, s, 3) -> (morphs, h, s, 3) moves"""
-        far, ix = self.tree.query(root, self.k); a = self.v[ix]; ca = a.mean(1, keepdims=True); out = []; w = 1 / (far[:, :4] ** 2 + 1e-7); w /= w.sum(1, keepdims=True)
-        for d in self.md:
-            b = a + d[ix]; cb = b.mean(1, keepdims=True); u, _, vt = np.linalg.svd(np.einsum('hki,hkj->hij', a - ca, b - cb)); s = np.sign(np.linalg.det(np.einsum('hij,hjk->hik', u, vt)))
-            u[:, :, 2] *= s[:, None]; R = np.einsum('hij,hjk->hik', u, vt); out.append(np.einsum('hsi,hij->hsj', p - root[:, None], R) + root[:, None] + np.einsum('hk,hkc->hc', w, d[ix[:, :4]])[:, None] - p)
-        return np.stack(out)
-
-
-def strips(line, width, side):
-    """flat tapered hairs. line (h, s, 3), width (h,), side (h, 3): direction of the width. Returns v (h, 2s-1, 3), faces, uv"""
-    h, s = line.shape[:2]; t = np.linspace(0, 1, s); w = width[:, None] * (1 - t[:-1] ** 1.6 * .75)[None]; along = unit(np.gradient(line, axis=1)); sd = unit(side[:, None] - along * (side[:, None] * along).sum(-1, keepdims=True))
-    a, b = line[:, :-1] - sd[:, :-1] * w[..., None] / 2, line[:, :-1] + sd[:, :-1] * w[..., None] / 2
-    v = np.concatenate([np.stack([a, b], 2).reshape(h, -1, 3), line[:, -1:]], 1); n = 2 * (s - 1); f = []
-    for i in range(s - 2): k = 2 * i; f += [[k, k + 1, k + 2], [k + 1, k + 3, k + 2]]
-    f.append([n - 2, n - 1, n]); f = np.array(f)[None] + np.arange(h)[:, None, None] * (n + 1); u = np.concatenate([np.stack([np.tile([0, 1], s - 1), np.repeat(t[:-1], 2)], 1), [[.5, 1]]]); nn = np.cross(sd, along); nv = np.concatenate([np.repeat(nn[:, :-1], 2, 1), nn[:, -1:]], 1)
-    return v, f.reshape(-1, 3), np.tile(u, (h, 1)), nv
 
 
 def eye_rings(H):
@@ -389,19 +375,6 @@ def lid_edges(H):
             c = p[ix]; q = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; arcs.append(np.stack([np.interp(np.linspace(0, q[-1], 60), q, c[:, k]) for k in range(3)], 1))
         out += sorted(arcs, key=lambda c: -c[:, 1].mean())
     return out
-
-
-def lashes(H, rng):
-    """curved lashes, short at the nose, up to 8 mm at the outer corner, in loose bundles; fine short ones below"""
-    lines, widths, sides, roots = [], [], [], []
-    for i, curve in enumerate(lid_edges(H)):
-        side, up = (1 if i < 2 else -1), (1 if i % 2 == 0 else -1); cen = EYE * (1, 1, side); n = 118 if up > 0 else 52; u = np.linspace(0, 1, 60); at_ = lambda t: np.stack([np.interp(np.clip(t, 0, 1), u, curve[:, k]) for k in range(3)], 1)
-        t = (np.arange(n) + rng.uniform(-.45, .45, n)) / n * (.93 if up > 0 else .80) + (.06 if up > 0 else .17); b = np.floor(t * 34 + .35 * np.sin(t * 47)); mid = np.array([t[b == c].mean() for c in b]); lean = np.array([np.sin(c * 12.9) for c in b]) * .10; t = np.clip(t + (mid - t) * .40, .05, .995); at = at_(t); tan = unit(at_(t + .02) - at_(t - .02)); out = unit(at - cen)
-        fan = (t - .40) * (1.05 if up > 0 else .8); s = np.linspace(0, 1, 4 if up > 0 else 3)[None, :, None]
-        if up > 0: L = (.0042 + .0044 * smooth(.02, .80, t) * (1 - .18 * smooth(.92, 1., t))) * rng.uniform(.70, 1.0, n); d0 = unit(out + np.array([.25, -.22, 0]) + tan * (fan + lean)[:, None]); d1 = unit(out * .50 + np.array([.10, 1.10, 0]) + tan * (fan * 1.3 + lean * 1.5)[:, None])
-        else: L = (.0014 + .0017 * smooth(.2, .8, t)) * rng.uniform(.35, 1.1, n); d0 = unit(out + np.array([.25, -.35, 0]) + tan * (fan + lean)[:, None]); d1 = unit(out * .55 + np.array([.10, -.95, 0]) + tan * (fan * 1.25 + lean * .8)[:, None])
-        at = at - out * .0002; lines.append((at[:, None] + (d0[:, None] * (s - s ** 2 * .5) + d1[:, None] * s ** 2 * .55) * L[:, None, None], up)); widths.append(rng.uniform(.00013, .00022, n) * (1 if up > 0 else .42)); a = rng.uniform(-.9, .9, n)[:, None]; sides.append(tan * np.cos(a) + out * np.sin(a)); roots.append(at)
-    return lines, widths, sides, roots
 
 
 BROW_UP, BROW_H = (-.0016, -.0017, -.0014, -.0007, -.0004), (.0023, .0033, .0032, .0023, .0008)      # against the bone under it, and half its height
@@ -432,21 +405,22 @@ def brows(H, rng, n=210, rise=1.):
     return lines, widths, sides, roots, up_
 
 
-def fall(line, move, cen):
-    """the upper lashes on a closed eye: from the lowered lid forward and down, the tips a little up again"""
-    root = line[:, 0] + move[:, 0]; way = line[:, -1] - line[:, 0]; L = np.linalg.norm(way, axis=1); o = unit((root - cen) * (1, 0, 1)); tan = np.stack([-o[:, 2], 0 * L, o[:, 0]], 1); lean = ((way * tan).sum(1) / L)[:, None] * tan; s = np.linspace(0, 1, line.shape[1])[None, :, None]
-    a, b = unit(o * .82 + (0, -.58, 0) + lean * .8), unit(o * .80 + (0, -.10, 0) + lean * 1.2); return root[:, None] + (a[:, None] * (s - s ** 2 * .5) + b[:, None] * s ** 2 * .55) * L[:, None, None]
-
-
-def hairs(H, md):
-    rng = np.random.default_rng(11); fo = Follow(H, md); V, F, U, N, D, off = [], [], [], [], [], 0
-    a, b = lashes(H, rng), brows(H, rng); groups = [(l, w, s, r, None) for (l, _), w, s, r in zip(*a)] + list(zip(*b))
-    for g, (line, w, sd, root, skin) in enumerate(groups):
-        v, f, u, n = strips(line, w, sd); n = n if skin is None else unit(np.repeat(skin[:, None], n.shape[1], 1) + n * np.sign((n * skin[:, None]).sum(-1, keepdims=True)) * .25); m = fo(root, line); s = line.shape[1]
-        if g in (0, 2): m[1 if g == 0 else 0] = fall(line, m[1 if g == 0 else 0], EYE * (1, 1, 1 - g)) - line
-        mv = np.concatenate([np.repeat(m[:, :, :-1], 2, 2), m[:, :, -1:]], 2)
-        V.append(v.reshape(-1, 3)); F.append(f + off); U.append(u); N.append(n.reshape(-1, 3)); D.append(mv.reshape(len(MK), -1, 3)); off += len(V[-1])
-    return np.concatenate(V).astype(F32), np.concatenate(F).astype(np.int32), np.concatenate(U).astype(F32), np.concatenate(N).astype(F32), np.concatenate(D, 1).astype(F32)
+def stencils(H):
+    """where the game grows her brows and lashes (src/fighter/shared/hair.js): one patch a brow and one strip an eye, a hair's breadth over the skin. They are never drawn themselves,
+    and the hairs follow the face shapes of the skin under them. Returns two lists of (places, faces, directions)"""
+    from scipy.interpolate import PchipInterpolator
+    f, _ = H.tri(np.arange(QF)); skin = H.v[:NF]; hair, lash = [], []; rows = np.linspace(1, -1, 5); u = np.linspace(0, 1, 5)
+    for side in (1, -1):
+        c, hh = brow_line(H, side); C, HH = PchipInterpolator(u, c), PchipInterpolator(u, hh); parts = [(0, 1)] if side > 0 else [(0, SCAR[0] - SCAR[1] * .16), (SCAR[0] + SCAR[1] * .16, 1)]; V, F, N, ends = [], [], [], []
+        for a, b in parts:
+            t = np.linspace(a, b, max(3, round((b - a) * 26))); T, R = np.meshgrid(t, rows, indexing='ij'); lean = np.where(side < 0, R * .045 * np.exp(-((T - SCAR[0]) / .1) ** 2), 0); at = C(np.clip(T - lean, 0, 1).ravel()); at[:, 1] += (R * (HH(T) * .84 + .0005) * smooth(-.05, .17, T)).ravel(); at, nn = onto(skin, f, at, at * (0, 1, 1) + (.02, 0, 0)); g = grid_faces(len(t), len(rows)); w = at + nn * .0012
+            flip = (np.cross(w[g[:, 1]] - w[g[:, 0]], w[g[:, 2]] - w[g[:, 0]]) * nn[g[:, 0]]).sum(1) < 0; g[flip] = g[flip][:, ::-1]; o = sum(map(len, V)); V.append(w); N.append(nn); F.append(g + o); ends.append((o + np.arange(2), o + (len(t) - 1) * len(rows) + np.arange(2)))
+        if len(parts) > 1:                                                               # the scar parts it for the eye only: under the skin a thread keeps it one piece, and its hairs one direction
+            deep = np.concatenate(V)[[ends[0][1][0], ends[1][0][0]]].mean(0) - N[0][-1] * .0062; k = sum(map(len, V)); V.append(deep[None]); N.append(N[0][-1:]); al = np.concatenate(V); g = np.array([(*ends[0][1], k), (*ends[1][0], k)]); out = (np.cross(al[g[:, 1]] - al[g[:, 0]], al[g[:, 2]] - al[g[:, 0]]) * N[0][-1]).sum(1) > 0; g[out] = g[out][:, ::-1]; F.append(g)
+        hair.append((np.concatenate(V), np.concatenate(F), np.concatenate(N)))
+    for i, curve in list(enumerate(lid_edges(H)))[::2]:                                 # the upper lid only: every strip grows the lashes of both
+        cen = EYE * (1, 1, 1 if i < 2 else -1); p = curve[4:-3:3]; out = unit(p - cen); up = 1 if i % 2 == 0 else -1; w = np.stack([p + out * .0004, p + out * .0010 + (0, up * .0022, 0)], 1).reshape(-1, 3); g = grid_faces(len(p), 2); nn = np.repeat(out, 2, 0); flip = (np.cross(w[g[:, 1]] - w[g[:, 0]], w[g[:, 2]] - w[g[:, 0]]) * nn[g[:, 0]]).sum(1) < 0; g[flip] = g[flip][:, ::-1]; lash.append((w, g, nn))
+    return hair, lash
 
 
 def unfold(v, f, n, least=.4e-6):
@@ -485,6 +459,7 @@ if __name__ == '__main__':
     f = lighter(v, unfold(v, f, pn[src]), fixed[src], 16900, pn[src], J['md'][2][src] * 30, J['md'][3][src] * 30, J['md'][5][src] * 30); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); v, uv, src = v[on], uv[on], src[on]
     save('head', v=v, f=f, n=pn[src].astype(F32), uv=uv, mat='skin_head', jn=[N.names[k] for k in use], w=w[src].astype(F32), mk=K, md=spin(J['md'][:, src]))
     ev, ef, eu, en = eyes(); save('eyes', v=place(ev).astype(F32), f=ef, n=body.turn(en).astype(F32), uv=eu, mat='eyes', **head_only(len(ev)))
-    hv, hf, hu, hn, hd = hairs(H, md); save('brows', v=place(hv).astype(F32), f=hf, n=body.turn(hn).astype(F32), uv=hu, mat='hair_brows', **head_only(len(hv)), mk=K, md=spin(hd))
+    for name, mat, parts in zip(('brows', 'lashes'), ('hair_brow', 'hair_lash'), stencils(H)):
+        o = np.cumsum([0] + [len(p[0]) for p in parts]); hv, hf, hn = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + k for p, k in zip(parts, o)]), np.concatenate([p[2] for p in parts]); save(name, v=place(hv).astype(F32), f=hf.astype(np.int32), n=body.turn(unit(hn)).astype(F32), uv=(hv[:, [2, 1]] * (6, -6) + (.5, 10.35)).clip(0, 1).astype(F32), mat=mat, **head_only(len(hv))); print(name, len(hf), 'triangles')
     tv, tf, tu, tn, tm, what, tip = mouth(H, md); save('teeth', v=place(tv).astype(F32), f=tf, n=body.turn(tn).astype(F32), uv=tu, mat='teeth', **head_only(len(tv)), mk=K, md=spin(tm))
-    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H)), what=what, tip=tip); print('small pieces together', len(ef) + len(hf) + len(tf), 'triangles')
+    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H)), what=what, tip=tip); print('eyes and mouth', len(ef) + len(tf), 'triangles')

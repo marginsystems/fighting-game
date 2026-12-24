@@ -8,10 +8,10 @@ from common import *
 import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
-ORDER = ['head', 'skin', 'eyes', 'teeth', 'brows', 'hair_cap', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
+ORDER = ['head', 'skin', 'eyes', 'teeth', 'hair_cap', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
 # material: [longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal]
-SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'hair_brows': (1024, 1024, 1024, 0, 84, 82), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
-MASKED, TWO = {'hair_cards'}, {'hair_cards', 'hair_brows', 'hair_cap'}
+SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
+MASKED, TWO, SAME = {'hair_cards'}, {'hair_cards', 'hair_cap'}, {'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # SAME: stencils that only show the game where to grow hairs, they share the pictures of another material
 
 
 class Glb:
@@ -67,21 +67,16 @@ def rig(pieces):
     return names, parent, world
 
 
-def strand(mat):
-    """a round hair across the picture, for brows and lashes: normal and occlusion-roughness-metal"""
-    u = (np.arange(1024) + .5) / 512 - 1; x = np.repeat(np.sin(u * 1.35)[None], 1024, 0); r = noise(np.stack(np.meshgrid(np.arange(1024) / 1024, np.arange(1024) / 1024 * .15, [.5], indexing='ij'), -1)[:, :, 0].astype(F32), .02, 5, 2).T
-    write(os.path.join(TEX, f'{mat}_normal.png'), np.stack([x * .5 + .5, np.full_like(x, .5), np.sqrt(1 - x * x) * .5 + .5], -1)); write(os.path.join(TEX, f'{mat}_orm.png'), np.stack([np.ones_like(r), np.clip(.46 + .08 * r, 0, 1), np.zeros_like(r)], -1))
-
-
 def material(g, mat):
-    c, nn, o, k, qc, qn = SIZES.get(mat, (2048, 2048, 1024, 0, 78, 72)); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; T = lambda s: os.path.join(TEX, f'{mat}_{s}.png'); sizes = []
-    if mat == 'hair_brows' and not os.path.exists(T('normal')): strand(mat)
+    of = SAME.get(mat, mat); twin = next((q for q in g.j['materials'] if SAME.get(q['name'], q['name']) == of), None)          # its pictures are in the file already
+    if twin: g.j['materials'].append({**twin, 'name': mat}); return len(g.j['materials']) - 1
+    c, nn, o, k, qc, qn = SIZES.get(of, (2048, 2048, 1024, 0, 78, 72)); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; T = lambda s: os.path.join(TEX, f'{of}_{s}.png'); sizes = []
     t, b = picture(g, T('color'), c, qc, Image.open(T('color')).mode == 'RGBA'); pbr['baseColorTexture'] = {'index': t}; sizes.append(b)
     t, b = picture(g, T('normal'), nn, qn); m['normalTexture'] = {'index': t}; sizes.append(b)
     t, b = picture(g, T('orm'), o, 80); pbr['metallicRoughnessTexture'] = {'index': t}; m['occlusionTexture'] = {'index': t}; sizes.append(b)
     if k and os.path.exists(T('mask')): t, b = picture(g, T('mask'), k, 80); m['extras'] = {'mask': t}; sizes.append(b)
-    if mat in MASKED: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .4
-    if mat in TWO or mat.startswith('cloth'): m['doubleSided'] = True
+    if of in MASKED: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .4
+    if of in TWO or mat.startswith('cloth'): m['doubleSided'] = True
     g.j['materials'].append(m); print(f'  {mat}: textures {[round(x / 1e6, 2) for x in sizes]} MB'); return len(g.j['materials']) - 1
 
 
