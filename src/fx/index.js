@@ -205,8 +205,9 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(truth, camera); rain.update(dt, real, camera); warp.update(now, truth)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush(); for (const [m, d] of thin) d.visible = m.visible
     },
-    // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before
-    async warm(gl, scene, camera) { await files; if (!awake) wake(camera) },
+    // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before.
+    // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
+    async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
     clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = -9; spit[0].left = spit[1].left = 0 },
     dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
