@@ -80,6 +80,17 @@ def covered(b):
     return off
 
 
+def tuck(v, n, f, deep=.004):
+    """skin under the top goes up to `deep` metres inward, so that it cannot come through when both bend. The first row of points under a hem stays, so that the edge looks as painted.
+    Wraps, gloves and leggings need no room"""
+    import trimesh
+    from scipy.spatial import cKDTree
+    from trimesh.ray.ray_pyembree import RayMeshIntersector
+    g = load('top'); M = RayMeshIntersector(trimesh.Trimesh(g['v'], g['f'], process=False)); at, ray, _ = M.intersects_location(v - n * .002, n, multiple_hits=False); under = np.zeros(len(v), bool); under[ray[np.linalg.norm(at - v[ray], axis=1) < .014]] = True
+    same = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].reshape(-1); seen = np.zeros(same.max() + 1, bool); seen[same[~under]] = True; q = same[f]; stay = np.zeros(len(seen), bool); stay[q[seen[q].any(1)]] = True; stay = stay[same]
+    d = np.zeros(len(v)); d[~stay] = cKDTree(v[stay]).query(v[~stay])[0]; t = np.clip(d / .008, 0, 1); print('skin under the top:', int(under.sum()), 'of', len(v), 'points, tucked in', int((~stay).sum())); return v - n * (deep * t * t * (3 - 2 * t))[:, None]
+
+
 def shown(b):
     """quads of fine(1) that belong to this piece"""
     v, q, w, names = b['v'], b['quads'], b['w'], b['names']; ring = neck_ring(b); mid = v[q].mean(1); legs = w[q].mean(1)[:, [names.index(k + s) for k in ('thigh_', 'calf_', 'foot_', 'ball_') for s in 'lr']].sum(1) > .5
@@ -255,7 +266,7 @@ if __name__ == '__main__':
         b3 = fine(3); v3 = b3['v'] + b3['n'] * relief(b3['v'])[:, None]; f3 = b3['tri']; c = np.array([.42, .28, .2]); m = v3[f3].mean(1)
         def shot(name, center, zoom, views, size): p = np.linalg.norm(m - np.array(center), axis=1) < zoom * 2.6; view([(v3, f3[p], c)], name, views=views, size=size, zoom=zoom, center=np.array(center))
         shot('sk_arm.png', (-.33, 1.41, -.05), .20, ((0, 0), (0, 89), (180, 0), (0, -89)), (900, 460)); shot('sk_belly.png', (0, 1.17, 0), .19, ((0, 0), (50, 0), (180, 0)), (700, 700)); shot('sk_back.png', (0, 1.38, 0), .21, ((0, 10), (180, 0), (140, 15)), (800, 640))
-    t, tu = tris(b['quads'][keep], move(b['uv'][keep], np.nonzero(keep)[0])); v, f, u, src, (n, w) = split(v1, t, tu, (n1, b['w'])); print('skin', len(f), 'triangles'); save('skin', v=v.astype(F32), f=f, n=n, uv=u, mat='skin_body', jn=np.array(b['names']), w=w)
+    t, tu = tris(b['quads'][keep], move(b['uv'][keep], np.nonzero(keep)[0])); v, f, u, src, (n, w) = split(v1, t, tu, (n1, b['w'])); print('skin', len(f), 'triangles'); vt = tuck(v, n, f).astype(F32); nt = normals(vt, f); ring = np.isin(src, r['index']); nt[ring] = n[ring]; save('skin', v=vt, f=f, n=nt, uv=u, mat='skin_body', jn=np.array(b['names']), w=w)
     if '--mesh' not in sys.argv: paint(b, keep, move, rim, (v, f, u, n))
     M = {'color': read(os.path.join(TEX, 'skin_body_color.png'))[..., :3], 'normal': read(os.path.join(TEX, 'skin_body_normal.png'))[..., :3]}; mid = v[f].mean(1)
     def shot(name, center, zoom, views, size): p = np.linalg.norm(mid - np.array(center), axis=1) < zoom * 2.6; view([(v, f[p], None, u, M)], name, views=views, size=size, zoom=zoom, center=np.array(center))
