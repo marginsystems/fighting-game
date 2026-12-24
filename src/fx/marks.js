@@ -16,7 +16,7 @@ const FRAG = HEAD + SHARED.split('\n')[1] + HEAT + NOISE + LIT + /* glsl */`
 in vec2 vAt; in vec4 vHow; in vec3 vPos; in float vAge; out vec4 o;
 float blot(vec2 p, float s) {                                                            // a drop that burst: round body, thrown fingers toward +x, a few loose beads
   float r = length(p); vec2 d = p / max(r, 1e-3); float f = .36 + .16 * noise(d * 2.1 + s) + .20 * pow(noise(d * 6.5 + s * 1.7), 2.) * (.6 + .8 * smoothstep(-.4, 1., d.x)), a = f - r;
-  vec2 g = p * 4.5 + s, i = floor(g); float b = hash(i + 3.), k = b > .72 ? .20 * b - length(fract(g) - .5 + (vec2(hash(i), hash(i + 9.)) - .5) * .4) : -1.; return max(a, k * .22 * step(r, .92));
+  vec2 g = p * 4.5 + s, i = floor(g); float b = hash(i + 3.), k = b > .72 ? .20 * b - length(fract(g) - .5 + (vec2(hash(i), hash(i + 9.)) - .5) * .4) : -1.; return r < .92 ? max(a, k * .22) : a;
 }
 void main() {
   float kind = vHow.x, s = vHow.y * 61.; vec3 eye = normalize(cameraPosition - vPos); vec4 c = vec4(0.);
