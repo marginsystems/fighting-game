@@ -25,7 +25,7 @@ export const scenes = () => Object.keys(SCENES)
 
 // a value from a list of [frame, value] keys, straight between them. 'cut' as third entry jumps
 const read = (keys, t, mix = lerp) => { let i = 0; while (i < keys.length - 1 && keys[i + 1][0] <= t) i++; const a = keys[i], b = keys[i + 1]; return !b || b[2] === 'cut' || t <= a[0] ? a[1] : mix(a[1], b[1], (t - a[0]) / (b[0] - a[0])) }
-const GRADE = { sat: 'uSat', con: 'uCon', vig: 'uVig', glow: 'uGlow', zoom: 'uZoom', fringe: 'uFringe', flash: 'uFlash', fade: 'uFade', lines: 'uLines' }
+const GRADE = { exp: 'uExp', sat: 'uSat', con: 'uCon', vig: 'uVig', glow: 'uGlow', zoom: 'uZoom', fringe: 'uFringe', flash: 'uFlash', fade: 'uFade', lines: 'uLines' }
 
 // the effects of a scene that nobody sees, because it is skipped or drawn before the first fight: whatever it asks for does nothing. Only the rain listens, its mood stays
 export const quietFx = (fx) => new Proxy({}, { get: (_, name) => (name === 'rain' ? (...a) => fx.rain?.(...a) : () => {}) })

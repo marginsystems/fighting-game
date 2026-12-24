@@ -141,7 +141,8 @@ function furnace(s) {
       [276, ({ u, r }) => go(cam([.50, .95, 3.9], [.42, 1.16, .3], 38, 2), cam([.58, 1.0, 3.6], [.42, 1.18, .3], 37, 0), ease(u) + r * .01), 'both'],
       [346, ({ u, r }) => high(s, go(cam([.5, .85, 4.2], [.4, 1.08, 0], 36, 0), cam([.45, .98, 4.7], [.4, 1.05, 0], 34, 0), out(u) + r * .01), cam([.52, .95, 5.9 + r * .02], [.46, .42, 0], 44))],
     ],
-    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [POUR, { sat: 1.02, con: 1.0, vig: .34 }], [BACK, { sat: 1, con: 1.02, vig: .36 }]],
+    // An arm's length from the stream it is many times brighter than in the ring. The lens closes there, or the steel goes white and the hall behind it milky
+    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [POUR, { exp: .65, sat: 1.06, con: 1.10, vig: .34 }, 'cut'], [150, { exp: .60, sat: 1.06, con: 1.10, vig: .34 }, 'cut'], [BACK, { sat: 1, con: 1.02, vig: .36 }, 'cut']],
     cues: [[50, (q) => { q.cue('hook'); q.feel('b', 'fear') }], [84, (q) => q.world.stage.crowd?.('gasp', 1)], [112, (q) => { q.cue('blaze'); q.world.director.quake(.4) }], [BACK, (q) => q.cue('silence')], [KNOCK, (q) => { q.cue('bell', .9); q.kick(.35) }], [BURST, (q) => { q.cue('burst'); q.world.director.quake(1.1); q.kick(1); const p = q.p('b', 'chest'); q.world.fx.hit?.({ x: q.w(p)[0], y: p[1], z: p[2], dir: q.face, kind: 'solid', power: .9, who: q.foe, what: 'steel', scene: 'furnace' }) }], [356, (q) => q.world.stage.crowd?.('cheer', 1)]],
   }
 }
