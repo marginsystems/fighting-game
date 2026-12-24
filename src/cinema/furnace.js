@@ -158,9 +158,10 @@ export function furnace(s) {
       [228, ({ r }) => go(cam(free(.74, .52, 3.05), at(.26, 1.40, .2), 50, 3), cam(free(.66, .46, 2.85), at(.22, 1.44, .2), 49, 0), out(r / .8))],
       [GLASS, ({ u }) => go(cam(at(.42, 1.50, 1.95), at(-.16, 1.45, .35), 33, 1), cam(at(.24, 1.48, 1.40), at(-.10, 1.46, .35), 32, -1), ease(u))],
       // up out of the sand
-      [CAST, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [.05, .05, 0]), 7); return go(cam([.02, .62, .62], [HOOK[0], Math.max(.62, h[1]), HOOK[2]], 44, 4, h), cam([.14, .92, .70], [HOOK[0], h[1] - .10, HOOK[2]], 38, -2, h), ease(k.u)) }],
+      // the lens goes up with the face and the hands
+      [CAST, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [.05, .05, 0]), 14); return go(cam([.02, .62, .62], [HOOK[0], Math.max(.62, h[1]), HOOK[2]], 44, 4, h), cam([.24, Math.max(.60, h[1] - .02), .50], [HOOK[0], Math.max(.62, h[1] + .16), HOOK[2]], 36, -2, h), ease(k.u * 1.5)) }],
       [COLD, ({ u }) => go(cam([1.55, .42, 2.95], [.24, 1.26, -.15], 44, -3), cam([1.00, .60, 3.10], [-.10, 1.24, .20], 40, 0), ease(u))],
-      [460, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.05, .02, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .45); return go(cam(add(m, [-.12, -.06, 1.50]), add(m, [0, -.12, 0]), 36, 0, m), cam(add(m, [.04, .02, 1.16]), add(m, [.02, -.08, 0]), 35, -2, m), ease(k.u)) }],
+      [460, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.05, .02, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .45); return go(cam(add(m, [-.12, .06, 1.50]), add(m, [0, .06, 0]), 36, 0, m), cam(add(m, [.04, .12, 1.16]), add(m, [.02, .07, 0]), 35, -2, m), ease(k.u)) }],
       [506, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.06, .04, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .52); return go(cam(add(m, [.34, .16, .84]), add(m, [0, .01, 0]), 34, 2, m), cam(add(m, [.26, .12, .70]), add(m, [.01, .01, 0]), 31, 0, m), ease(k.u)) }],
       [FLICK + 4, ({ r }) => go(cam([-1.15, .70, 3.10], [.02, 1.14, .25], 44, -4), cam([-1.00, .52, 3.35], [-.04, 1.00, .30], 44, 0), out(r / 4))],
       [562, (k) => { const n = wide(k.s); return go(cam([.04, .62, 3.20], [-.02 - .54 * n, 1.18, .30], 42, 0), cam([.20, .98, 2.60], [-.02 - .60 * n, 1.40, .30], 40, 1), ease(k.r / 3.5)) }],

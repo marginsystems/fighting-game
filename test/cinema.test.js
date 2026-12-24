@@ -1,11 +1,12 @@
 // Every scene played from start to end without a picture: real numbers only, no limb that jumps, planted feet that stay, hands that reach what they hold.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { createEvents } from '../src/events.js'
 import { createCinema } from '../src/cinema/index.js'
 import { Touch } from '../src/cinema/touch.js'
-import { piecesOf } from '../src/cinema/pieces.js'
+import { piecesOf, worn } from '../src/cinema/pieces.js'
 import { Director } from '../src/view/camera.js'
 import { choose } from '../src/view/driver.js'
 import { Animator } from '../src/anim/animator.js'
@@ -93,6 +94,19 @@ test('furnace: his soles are on the plate while the door is open', () => {
 
 test('furnace: at the glass nothing of him below the chest is in the picture', () => {
   for (const side of [0, 1]) { const g = stage('furnace', side, -.6); for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (s && s.t > 251 && s.t < 325) for (const b of ['root', 'shinR', 'shinL', 'footR', 'footL']) { const [, v] = g.director.toScreen(...s.w(s.A.at(b))); assert.ok(v < 0, `side ${side}, ${b} at ${v.toFixed(2)}, frame ${s.t.toFixed(0)}`) } } }
+})
+
+// the figure of steel is dressed: its clothes are dark and rough, its skin is bright. The names come out of the real files
+test('furnace: the casting keeps its clothes, and the lens keeps to the face and the hands', () => {
+  for (const who of ['sable', 'mako']) {
+    const b = readFileSync(new URL(`../public/fighters/${who}/${who}.glb`, import.meta.url)), { materials } = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), names = materials.map((m) => m.name)
+    assert.deepEqual(names.filter(worn), names.filter((n) => /^(cloth|leather)_/.test(n)), who); assert.ok(names.filter(worn).length > 4, who)
+    // the colour each material is given in steel, read from the program
+    const bones = [new THREE.Bone()], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); const P = piecesOf(stage('furnace', who === 'mako' ? 1 : 0, -.6).cast[1]), iron = (name) => { const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ name })); m.bind(new THREE.Skeleton(bones)); const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <color_fragment>\n#include <roughnessmap_fragment>' }; P.dress(m).material.onBeforeCompile(sh); return [+sh.fragmentShader.match(/diffuseColor\.rgb, vec3\(([.\d]+)/)[1], +sh.fragmentShader.match(/mix\(roughnessFactor, ([.\d]+)/)[1]] }
+    const skin = names.filter((n) => /^skin/.test(n)).map(iron); for (const n of names.filter(worn)) { const [c, r] = iron(n); for (const [sc, sr] of skin) assert.ok(c < sc * .3 && r > sr + .2, `${who} ${n}: ${c} ${r}, skin ${sc} ${sr}`) }
+  }
+  // the head stays in the picture in both shots. From 506 on the shot is about his face and his finger, so the head of steel may stand lower
+  for (const side of [0, 1]) { const g = stage('furnace', side, -.6); let n = 0; for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (!s || !(s.t > 362 && s.t < 387 || s.t > 462 && s.t < 525)) continue; n++; const at = (b) => g.director.toScreen(...s.w(s.B.at(b))), [, hv] = at('head'), [, rv] = at('root'); assert.ok(hv > (s.t > 505 ? .1 : .3) && hv < 1 && rv < 0, `side ${side}, frame ${s.t.toFixed(0)}: head at ${hv.toFixed(2)}, hips at ${rv.toFixed(2)}`) } assert.ok(n > 40, `${n} pictures`) }
 })
 
 // the rails of the ring stand at 5.0 to 5.5: a lens in there shows a black post
