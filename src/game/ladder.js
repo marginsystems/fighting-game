@@ -11,6 +11,7 @@ export const RUNGS = [
   { level: 4, style: 'rush', hp: 1, name: 'Double shift' },
   { level: 5, style: 'even', hp: 1, name: 'The foreman' },
 ]
+const EASE = .08, TRIES = 3          // a lost fight takes so much off the health this opponent starts with for the next try, so many times at most
 const HABITS = ['even', 'rush', 'far', 'grab', 'wall', 'air']
 
 // the opponent of rung n (from 0). Past the last one it goes on for ever: level 5, changing habits, a little tougher each time
@@ -23,9 +24,10 @@ export function rung(n, seed = 7) {
 // one run: from the first fight until the first defeat. Afterwards one may try the same opponent again, but the streak starts over
 export function createRun({ memory, from = 0, score = () => {} }) {
   const run = {
-    rung: from, streak: 0, over: false, best: memory.data.best, news: false,
-    get foe() { return rung(run.rung) },
-    won() { run.streak++; run.rung++; run.news = run.streak > memory.data.best; memory.data.rung = Math.max(memory.data.rung, run.rung); if (run.news) memory.data.best = run.best = run.streak; memory.save() },
+    rung: from, streak: 0, falls: 0, over: false, best: memory.data.best, news: false,
+    get foe() { const foe = rung(run.rung); if (!foe.endless) foe.hp -= EASE * Math.min(TRIES, run.falls); return foe },
+    won() { run.streak++; run.rung++; run.falls = 0; run.news = run.streak > memory.data.best; memory.data.rung = Math.max(memory.data.rung, run.rung); if (run.news) memory.data.best = run.best = run.streak; memory.save() },
+    lost() { run.falls++; run.end() },
     // the run ends: by defeat, or because the player goes back to the title
     end() { if (run.over) return; run.over = true; if (run.streak > 0) score(run.streak) },
     again() { run.streak = 0; run.over = false; run.news = false },
