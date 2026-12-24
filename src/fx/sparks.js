@@ -71,10 +71,13 @@ export class Sparks {
   add(x, y, z, vx, vy, vz, life, width, drag, tail, heat, cold = 0, wait = 0, fall = FALL, held = HANG) {
     const t = this.now + wait, i = this.pool.take(t + life); this.put(i, x, y, z, t, vx, vy, vz, t + life, width, drag, fall, tail, heat, cold, t, this.lag, 0, held)
   }
-  // a spark of steel ends in a small star. n: how many arms
+  // a spark of steel ends in a twig: n fine arms leave it one after the other on the last piece of its way, mostly forward. All from one point they would stand there like a sign
   fork(x, y, z, vx, vy, vz, life, drag, n, heat, cold) {
-    const e = (1 - Math.exp(-drag * life)) / drag, k = Math.exp(-drag * life), px = x + vx * e, py = y + vy * e - FALL * (life - e) / drag, pz = z + vz * e, r = this.r; if (py < .02) return
-    for (let i = 0; i < n; i++) { const s = 1.4 + r() * 2.6, a = r() * 6.283, b = r() * 2 - 1, c = Math.sqrt(1 - b * b); this.add(px, py, pz, vx * k * .55 + Math.cos(a) * c * s, vy * k * .55 + Math.sin(a) * c * s, vz * k * .55 + b * s, .05 + r() * .10, .0028, 6, .03, heat, cold, life * .93) }
+    const r = this.r; for (let i = 0; i < n; i++) {
+      const t = life * (.72 + r() * .25), k = Math.exp(-drag * t), e = (1 - k) / drag, py = y + vy * e - FALL * (t - e) / drag; if (py < .02) return
+      const s = .4 + r() * r() * 2.4, a = r() * 6.283, b = r() * 2 - 1, c = Math.sqrt(1 - b * b), on = .45 + r() * .45
+      this.add(x + vx * e, py, z + vz * e, vx * k * on + Math.cos(a) * c * s, (vy * k - FALL * e) * on + Math.sin(a) * c * s, vz * k * on + b * s, Math.min(.03 + r() * .07, life * 1.02 - t + .02), .0013 + r() * .0011, 6, .03, heat * (.72 + r() * .28), cold, t)
+    }
   }
   drop(x, y, z, vx, vy, vz, life, width, heat = 1.05, wait = 0, bounces = 3) {
     const k = this.slag; this.slag = (k + 1) % SLAG; const t = this.now + wait; this.pool.mark(k); if (t + life > this.pool.until) this.pool.until = t + life; if (t + life > this.slagEnd) this.slagEnd = t + life

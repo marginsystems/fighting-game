@@ -24,7 +24,7 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
         way(dx, dy, back ? Math.PI - a : a, q); wz += tilt
         const slow = a > 1 && spread < 1.5 ? .30 + r() * .35 : 1, s = b.speed * slow * (big ? .28 + r() ** 1.3 * 1.20 : .14 + .98 * r() ** 1.35), drag = big ? 8 + r() * 3 : 6 + r() * 6, life = (big ? .16 + r() * .34 : .12 + r() ** 2 * .80) * b.life, thick = big ? .0022 + r() ** 3 * .0062 : .0011 + r() * r() * r() * .0032, wait = r() * r() * .045 - .013, o = big ? .05 + r() * r() * .45 * slow : .02 + r() * .10
         sparks.add(x + wx * o, y + wy * o, z + wz * o + tilt * .12, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, thick, drag, big ? .026 + r() * .040 : .011 + r() * .018, big ? .88 + r() * .24 : .66 + r() * .42, cold, wait)
-        if (!big && life > .22 && r() < fork) sparks.fork(x, y, z, wx * s, wy * s, wz * s, life, drag, 3 + Math.floor(r() * 3), .95, cold)
+        if (!big && life > .22 && r() < fork) sparks.fork(x, y, z, wx * s, wy * s, wz * s, life, drag, 4 + Math.floor(r() * 4), .95, cold)
       }
     },
     // steel turned aside: a hard fan in the plane of the picture, eight fingers of different length with gaps between them, and loose sparks everywhere
@@ -41,7 +41,7 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
       for (let i = 0; i < (n + long) * few; i++) {
         const big = i < long * few, k = r() * 6 | 0, j = k * 3, wide = r() < .28 ? .75 : .13, a = SHEAF[j] + bell() * wide, b = SHEAF[j + 1] + bell() * wide, d = SHEAF[j + 2] + bell() * wide, l = Math.hypot(a, b, d) || 1, v = speed * finger[k] * (big ? .45 + r() * .75 : .10 + .95 * r() ** 1.35) / l, dx = (a * c - b * q) * s * v, dy = (b * c + a * q) * v, dz = d * v, o = big ? .008 + r() * .012 : r() * .004
         const life = big ? .18 + r() * .34 : .12 + r() ** 2 * .80, drag = big ? 7 + r() * 3 : 6 + r() * 6, px = x + dx * o, py = y + bell() * .03 + dy * o, pz = bell() * .34 + dz * o; sparks.add(px, py, pz, dx, dy, dz, life, big ? .0022 + r() ** 3 * .0055 : .0011 + r() ** 3 * .0032, drag, big ? .024 + r() * .034 : .011 + r() * .018, big ? .88 + r() * .24 : .68 + r() * .40, r() < .25 ? .35 : 0, r() * r() * .04 - .013 + late)
-        if (!big && !late && life > .22 && r() < .3) sparks.fork(px, py, pz, dx, dy, dz, life, drag, 3 + Math.floor(r() * 3), .95, 0)
+        if (!big && !late && life > .22 && r() < .3) sparks.fork(px, py, pz, dx, dy, dz, life, drag, 4 + Math.floor(r() * 4), .95, 0)
       }
       // and what is only shaken loose, along two metres of it: heavier, it flies in slow arcs, rains down in front of the barrier and jumps on the floor
       for (let i = 0; i < loose * few; i++) { const v = 1.2 + r() ** 1.6 * 5.6, a = .30 + r() * 1.5, b = bell() * .8, k = Math.cos(b) * v; sparks.add(x - s * .03, y + bell() * .03, bell() * .9, -s * Math.cos(a) * k, Math.sin(a) * k, Math.sin(b) * v, .5 + r() * .9, .0014 + r() ** 3 * .0034, 1.1 + r() * 1.3, .014 + r() * .022, .94 + r() * .2, 0, late + r() ** 2 * .12, undefined, .2) }

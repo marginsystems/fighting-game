@@ -22,7 +22,7 @@ export const picture = (url, tries = 3) => new THREE.TextureLoader().loadAsync(u
 
 // The same things once more, but only how far away they are. The lens melts the hall, and the grade greys it: without this, whatever flies in front of the hall is taken for a part of it, and a clear drop becomes a blurred star. Only their firm middle counts, and it comes after everything else, so it hides nothing
 export function firm(mesh) {
-  const { vertexShader, fragmentShader, uniforms } = mesh.material, d = new THREE.Mesh(mesh.geometry, layer({ vertexShader, fragmentShader, uniforms, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending }))
+  const { vertexShader, fragmentShader, uniforms } = mesh.material, m = layer({ vertexShader, fragmentShader, uniforms, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending }), d = mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, m, 0) : new THREE.Mesh(mesh.geometry, m); if (mesh.isInstancedMesh) d.instanceMatrix = mesh.instanceMatrix
   d.frustumCulled = false; d.matrixAutoUpdate = false; d.renderOrder = 70; d.layers.set(3); d.name = mesh.name + ' depth'; d.visible = false; return d
 }
 
