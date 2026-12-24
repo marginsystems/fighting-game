@@ -9,6 +9,9 @@ export const BURST = { first: 0, last: 23, pace: .571 }, FLAME = { first: 0, las
 // iA: place, start   iB: speed, life   iC: size at the start, at the end, turn, turn speed   iD: first picture, how fast it bursts out, pace, how solid   iE: drag, lift, near, flags (1 true time, 2 lies on the floor, 4 mirrored)   iF: tint, heat   iG: how far true time was ahead when it was born, how much longer than high
 const VERT = HEAD + SHARED + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC, iD, iE, iF, iG; out vec4 vCell, vMix, vAt, vUse; out vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; out vec2 vHot;
+#ifdef FAR
+flat out vec2 vLens;
+#endif
 vec3 mid;
 uniform float uFar; const float STALE = 3.4;
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }          // a strong lamp must not turn smoke into coloured fog
@@ -37,25 +40,28 @@ void main() {
   vMix = vec4(f - n, foot > 0. ? -foot : w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)), low + min(u + min(ahead, .14) * STALE * big, .99) * .5);
   vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; vHot = vec2(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.04, .60, u)) * exp(-ahead * 3.)); vHot.y *= iD.z > 1.2 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
 #ifdef FAR
-  if (big < .5) { gl_Position = GONE; return; } vec4 h = projectionMatrix * vec4(0., 0., -uFar, 1.); gl_Position.z = h.z / h.w * gl_Position.w;
+  if (big < .5) { gl_Position = GONE; return; } vec4 h = projectionMatrix * vec4(0., 0., -uFar, 1.); gl_Position.z = h.z / h.w * gl_Position.w; vLens = vec2(projectionMatrix[2].z, projectionMatrix[3].z);
 #endif
 }`
 const FRAG = HEAD + /* glsl */`
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }
 uniform sampler2D tSolid, tLitA, tLitB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; in vec2 vHot; out vec4 o;
+#ifdef FAR
+uniform float uFar; flat in vec2 vLens;
+#endif
 void main() {
   float low = step(.5, vMix.w), age = (vMix.w - low) * 2., big = vUse.w; vec4 n = texture(tN, vAt.xy * .55 + vAt.zw), m = texture(tN, vAt.xy * 1.7 + vAt.wz), g = texture(tN, vAt.xy * 5.3 + vAt.zw * 3.);          // broad and fine unevenness, and the grain of the powder
-  vec2 from = vec2(vUse.z, .5 - .5 * low), q = vAt.xy + (n.xy - .5) * vec2(.10, .10 - low * .03) * mix(1., .45, big) + (m.xy - .5) * mix(.035, .012, big), size = mix(vec2(.0625, .125), vec2(.125, .25), big) * vec2(1., 1. - low * .5);
+  vec2 from = vec2(vUse.z, .5 - .5 * low), q = vAt.xy + (n.xy - .5) * vec2(.10, .10 - low * .03) * mix(1., .45, big) + (m.xy - .5) * mix(.035, .024, big) + (g.xy - .5) * .011 * big, size = mix(vec2(.0625, .125), vec2(.125, .25), big) * vec2(1., 1. - low * .5);
   vec2 q0 = vCell.xy + clamp(from + (q - from) / vUse.x, .012, .988) * size, q1 = vCell.zw + clamp(from + (q - from) / vUse.y, .012, .988) * size;
   vec2 a = mix(texture(tSolid, q0).rg, texture(tSolid, q1).rg, vMix.x); a *= a;          // how solid, heat
   float thin = 1. - (1. - low) * smoothstep(.0, .50, -vMix.y);          // what spreads on the floor thins out, its fire too
   float tear = age * mix(1.05, 1.75, big) - .10 + (n.z - .5) * .9, k = vMix.z * smoothstep(tear, tear + mix(.55, .30, big), sqrt(a.r) + (m.z - .5) * .45 + (g.x - .5) * .34 * big) * mix(1., smoothstep(-.005, .02, vMix.y) * smoothstep(.98, .52, vAt.y + (n.z - .5) * .55 + (m.x - .5) * .16), low) * thin, hot = a.g * vHot.x * thin; if (a.r * k < .003 && hot < .003) discard;
-  float raw = a.r; a.r = mix(a.r, smoothstep(.07, .46, a.r), big);          // powder is thick: solid billows with gaps between them, no veil that the machines behind shine through
+  float raw = a.r; a.r = mix(a.r, smoothstep(.11, .56, a.r * (1. + (m.y - .5) * .9 + (g.y - .5) * .7)), big);          // powder is thick: solid billows with gaps between them, no veil that the machines behind shine through
   // it burns near the blow and goes out from the edge, and what is left breaks into veins that shrink
   float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
   float body = max(a.r, min(smoothstep(.0, .22, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well
 #ifdef FAR
-  if (body < .5 || vMix.y < .35) discard; o = vec4(0.); return;          // not near the floor, or a dark seam would show where the plane meets it
+  if (body < .02) discard; float away = uFar + mix(.6, 4.7, .5 - sin(asin(clamp(body * smoothstep(.15, .75, vMix.y), 0., 1.) * 2. - 1.) / 3.)); gl_FragDepth = .5 - .5 * vLens.x + .5 * vLens.y / away; o = vec4(0.); return;          // the last step darkens what stands far behind the bodies, along a smoothstep over metres. This is the same curve backwards: smoke that hides half of the wall takes away half of the dark. So there is no edge where the smoke itself has none. Near the floor it is as far as the floor
 #endif
   vec3 la = mix(texture(tLitA, q0).rgb, texture(tLitA, q1).rgb, vMix.x), lb = mix(texture(tLitB, q0).rgb, texture(tLitB, q1).rgb, vMix.x); la *= la; lb *= lb;          // light from right, left, top | front, back, below
   vec3 c = (vR * la.r + vL * la.g + vT * la.b + vB * lb.b + vK * lb.g) * .25 + vF * lb.r * .10, in4 = vec3(0.);
@@ -88,7 +94,7 @@ export class Smoke {
     const target = (w, format) => { const t = new THREE.WebGLRenderTarget(w, w / 2, { depthBuffer: false, format, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 2; return t }
     this.book = [target(wide, THREE.RGFormat), target(wide / 2, THREE.RGBAFormat), target(wide / 2, THREE.RGBAFormat)]; this.alive = true
     this.pool = new Pool({ count, rows: 7, base: grid(8), order: 20, name: 'fx smoke', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u = { ...shared, uFar: { value: 9 }, tSolid: { value: this.book[0].texture }, tLitA: { value: this.book[1].texture }, tLitB: { value: this.book[2].texture }, tN: { value: this.grain = grain(rnd) } } }) })
-    // where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it
+    // where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it. Where it thins out, that distance slides back to the wall as far as the wall is seen through it
     const far = this.far = new THREE.Mesh(this.pool.geometry, layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending })); far.frustumCulled = false; far.renderOrder = 21; far.name = 'fx smoke depth'; far.visible = false; far.matrixAutoUpdate = false
     this.meshes = [this.pool.mesh, far]; this.keys = new Float32Array(count); this.order = new Uint16Array(count); this.rows = new Float32Array(this.pool.data.length); this.full = false
     this.ready = Promise.all(['', '-light'].map((n) => new THREE.TextureLoader().loadAsync(`${base}${low ? 'small' : 'smoke'}${n}.webp`))).then((t) => { if (this.alive) { this.pack(renderer, t); this.full = true } for (const x of t) x.dispose() })

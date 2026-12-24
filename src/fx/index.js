@@ -95,9 +95,9 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // turned aside in the last moment: one hard fan of sparks, and the picture bends for a moment
     parry(e) {
-      const x = e.x, y = e.y, z = (e.z ?? .1) + .1, k = e.tech ? .7 : 1, dir = e.side === 0 ? 1 : -1, a = .55 + r() * .3, dx = dir * Math.cos(a), dy = Math.sin(a)
-      flash.add(CORE, x, y, z, dx, dy, 0, .06, .16, .26 * k, 1.2, .85, .93, 1, .6); flash.add(FAN, x, y, z + .1, dx, dy, 0, .11, .9 * k, 1.3 * k, 1.5, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dx, -dy, 0, .08, .5 * k, .8 * k, 1.0, .82, .92, 1, .6)
-      out.shower(x, y, z, dx, dy, { fine: 150 * k, long: 26 * k, speed: 27, life: .8 }, { cold: .7, spread: .55, fork: .6 }); out.shower(x, y, z, -dx, -dy, { fine: 60 * k, long: 12 * k, speed: 20, life: .6 }, { cold: .7, spread: .6, fork: .4 }); out.shower(x, y, z, -dy, dx, { fine: 30 * k, long: 0, speed: 10, life: .5 }, { cold: .6, spread: 1.6, fork: 0 })
+      const x = e.x, y = e.y, z = (e.z ?? .1) + .1, k = e.tech ? .7 : 1, me = heads[e.side] ?? heads[0], you = heads[1 - e.side] ?? heads[1], dir = me[1] > -1 && you[1] > -1 && me[0] !== you[0] ? Math.sign(you[0] - me[0]) : e.side === 0 ? 1 : -1, a = .32 + r() * .3, dx = dir * Math.cos(a), dy = Math.sin(a)          // back at the one who struck, wherever that is
+      flash.add(CORE, x, y, z, dx, dy, 0, .06, .16, .26 * k, 1.2, .85, .93, 1, .6); flash.add(FAN, x, y, z + .1, dx, dy, 0, .09, .60 * k, .95 * k, 1.3, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dy * dir, dx * dir, 0, .06, .24 * k, .40 * k, .9, .82, .92, 1, .6)
+      out.fan(x, y, z, dx, dy, 210 * k, 26 * k, 27); out.shower(x, y, z, -dx, -dy * .3, { fine: 34 * k, long: 3 * k, speed: 13, life: .55 }, { cold: .6, spread: 1.2, fork: .4 })
       out.slag(x, y, z, dx, dy, .8, 6); out.rags(x, y, z, dx, dy, 5, .8, .5, GREY); light(x - dx * .1, y, z + .6, [.92, .95, 1], 1.6 * k, 6, 12); light(x + dx * .3, y, z - .9, [1, .90, .76], 4 * k, 7, 14); warp.add(SHOCK, x, y, z, dx, dy, 0, .20, .10, 1.5 * k, 1); warp.add(SHOCK, x, y, z, -dx, -dy, 0, .14, .08, .8 * k, .7)
     },
     // feet and bodies on the floor. kind: land, dash, step, fall

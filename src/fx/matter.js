@@ -6,7 +6,7 @@ import { clamp } from '../math.js'
 export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170]
 
 export function createMatter({ sparks, smoke, liquid, r, few }) {
-  let gore = 'full', wx = 0, wy = 0, wz = 0
+  let gore = 'full', wx = 0, wy = 0, wz = 0; const finger = new Float32Array(16)
   // a way that leaves the blow: a is the angle to its direction, b goes round it. The result is left in wx, wy, wz
   const way = (dx, dy, a, b) => { const c = Math.cos(a), s = Math.sin(a), u = Math.cos(b) * s, w = Math.sin(b) * s; wx = dx * c - dy * u; wy = dy * c + dx * u; wz = w * .75 }
   const bell = () => (r() + r() + r() - 1.5) / 1.5, round = () => r() * 6.283
@@ -16,14 +16,22 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
     bell, set gore(v) { gore = v }, get gore() { return gore },
     // hot sparks of a blow: most go on with it in two or three bundles, some leave across it like sparks from a hammer, few come back
     shower(x, y, z, dx, dy, b, { n = 1, cold = 0, back = false, fork = .22, spread = 1 } = {}) {
-      const fine = Math.round(b.fine * n * few), long = Math.round(b.long * n), t1 = bell() * .5, t2 = bell() * .8, r1 = round(), r2 = round()
+      const fine = Math.round(b.fine * n * few), long = Math.round(b.long * n), tilt = clamp(.55 - (b.power ?? 1.1) * .5, 0, .4), t1 = bell() * .5, t2 = bell() * .8, r1 = round(), r2 = round()
       for (let i = 0; i < fine + long; i++) {
         const big = i >= fine, k = r(); let a, q
         if (k < .28) { a = Math.abs(t1 + bell() * .22) * spread; q = r1 + bell() * .6 } else if (k < .50) { a = Math.abs(t2 + bell() * .18) * spread; q = r2 + bell() * .6 } else if (k < (big ? .90 : .76)) { a = Math.abs(bell()) * (big ? .85 : 1.15) * spread; q = round() } else if (k < (big ? .98 : .93)) { a = 1.15 + bell() * .7; q = round() } else { a = 1.6 + r() * 1.3; q = round() }
-        way(dx, dy, back ? Math.PI - a : a, q)
+        way(dx, dy, back ? Math.PI - a : a, q); wz += tilt
         const slow = a > 1 && spread < 1.5 ? .30 + r() * .35 : 1, s = b.speed * slow * (big ? .55 + r() * .85 : .14 + .98 * r() ** 1.35), drag = big ? 8 + r() * 3 : 6 + r() * 6, life = (big ? .16 + r() * .34 : .12 + r() ** 2 * .80) * b.life, w = big ? .0026 + r() * r() * .0036 : .0011 + r() * r() * r() * .0032, wait = r() * r() * .045 - .013, o = big ? .05 + r() * r() * .45 * slow : .02 + r() * .10
-        sparks.add(x + wx * o, y + wy * o, z + wz * o, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, w, drag, big ? .032 + r() * .034 : .011 + r() * .018, big ? .88 + r() * .24 : .66 + r() * .42, cold, wait)
+        sparks.add(x + wx * o, y + wy * o, z + wz * o + tilt * .12, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, w, drag, big ? .032 + r() * .034 : .011 + r() * .018, big ? .88 + r() * .24 : .66 + r() * .42, cold, wait)
         if (!big && life > .22 && r() < fork) sparks.fork(x, y, z, wx * s, wy * s, wz * s, life, drag, 3 + Math.floor(r() * 3), .95, cold)
+      }
+    },
+    // steel turned aside: a hard fan in the plane of the picture, eight fingers of different length with gaps between them, and loose sparks everywhere
+    fan(x, y, z, dx, dy, n, long, speed) {
+      const a0 = Math.atan2(dy, dx); for (let i = 0; i < 8; i++) { finger[i * 2] = a0 + (i - 3.5) / 3.5 * .95 + bell() * .16; finger[i * 2 + 1] = .30 + r() * .70 }
+      for (let i = 0; i < (n + long) * few; i++) {
+        const big = i < long * few, k = (r() * 8 | 0) * 2, loose = r() < .26, a = loose ? a0 + (r() * 2 - 1) * 1.45 : finger[k] + bell() * .08, t = bell() * .45, v = speed * (loose ? .25 + r() * .5 : finger[k + 1]) * (big ? .75 + r() * .5 : .12 + .95 * r() ** 1.3), o = .03 + r() * (big ? .12 : .05), c = Math.cos(a), s = Math.sin(a)
+        sparks.add(x + c * o, y + s * o, z + t * o, c * v, s * v, t * v, big ? .14 + r() * .20 : .08 + r() ** 2 * .60, big ? .0022 + r() * r() * .0030 : .0010 + r() ** 3 * .0028, big ? 8 : 7 + r() * 5, big ? .020 + r() * .022 : .008 + r() * .015, .80 + r() * .30, r() < .3 ? .15 : .55 + r() * .45, r() * .014)
       }
     },
     // tiny glowing scale that hangs in the warm air of the blow and goes out one by one
