@@ -192,6 +192,7 @@ def paint(lum, hgt, nx, sl, alpha, rng, clump=3.0, mode='nearest', warm=0., fine
     """colour (linear), occlusion, roughness, normal of a strip"""
     b = gaussian_filter(np.where(alpha > .02, hgt, 0), (6, 3.0), mode=mode); wide = gaussian_filter(np.where(alpha > .02, hgt, 0), (40, 13), mode=mode)
     ao = np.clip(1 - np.maximum(b - hgt, 0) * 1.7 - np.maximum(wide - hgt, 0) * .9, .16, 1) * (.55 + .45 * smooth(0, .75, hgt))
+    ao = ao * np.clip(.26 + .66 * lum, .22, 1) * (.60 + .40 * np.sqrt(np.maximum(1 - nx * nx, 0)))        # every strand lies at its own depth: that breaks the shine into fine lines, or a whole lock shines like one stroke of paint
     tone = gaussian_filter(rng.normal(0, 1, lum.shape), (160, 5), mode='wrap'); tone = tone / tone.std() * .5; k = np.clip(lum * (1 + .22 * tone), 0, 3)
     c = DARK * np.clip(k, .25, 2.2)[..., None] * .9 + (WARM - DARK) * np.clip(k - .85, 0, 1.2)[..., None] ** 1.3 * .55 + (WARM - DARK) * (warm * smooth(.55, 1., np.linspace(0, 1, len(lum))))[:, None, None]; c = c * (.45 + .55 * ao[..., None])
     gx = np.gradient(gaussian_filter(np.where(alpha > .02, hgt, 0), (14, 4.5), mode=mode), axis=1) * clump * 4
@@ -261,10 +262,10 @@ class Hair:
         c = np.concatenate([np.zeros((Q, 1)), np.cumsum((c[:, 1:] + c[:, :-1]) / 2, 1)], 1); c /= c[:, -1:]; return np.stack([np.append(np.interp(np.linspace(0, 1, n), c[q], np.linspace(0, 1, T)), 1.2) for q in range(Q)])
 
     def card(self, m, q, half, t0, t1, strip, off=1., extra=0., cols=2, sway=0., tilt=.0006, few=False, vmax=1., lift=None, arch=0., lean=0., rise=False):
-        """one strand card along the flow. half: half width in units of q. tilt: one long edge lies higher, so that cards overlap like shingles. arch: height of the middle over both edges. lean: how far its shine moves along the strand. rise: it begins right on top of the coat, whose upper cards lie at 2.3 mm (from below them it would come out along a straight cut), and leaves it slowly"""
+        """one strand card along the flow. half: half width in units of q. tilt: one long edge lies higher, so that cards overlap like shingles. arch: height of the middle over both edges. lean: how far its shine moves along the strand. rise: it begins right on top of the coat, whose upper cards lie at 2.3 mm (from below them it would come out along a straight cut), and leaves it slowly, with the light of the coat, or its pointed start shows as a pale tooth"""
         t = self.rows[int(q % 1 * Q) % Q]; t = t[:-1][::2] if few else t; t = np.concatenate([[t0], t[(t > t0 + .012) & (t < t1 - .02)], [t1]]); x = (t - t0) / (t1 - t0); rows = len(t); e = np.linspace(-1, 1, cols); rng = self.rng; L = self.fl.len[int(q % 1 * Q) % Q]; s = np.where(t < 1, t * L, L + (t - 1) * .04); s = s - s[0]; g = min(.030, .62 * s[-1]); v = np.interp(s, [0, g, s[-1]], [0, g / .24, 1]) if vmax == 1 else x; f1, f2, p1, p2 = rng.uniform(1.5, 4.5), rng.uniform(2, 5), *rng.uniform(0, 6.28, 2)
         qq = (q + sway * half * np.sin(x * f1 + p1))[:, None] + e[None] * half * (1 + .15 * np.sin(x * f2 + p2))[:, None]; tt = np.repeat(t[:, None], cols, 1); low = ((self.fl.sample(self.calm, qq, tt) - self.fl.sample(lift, qq, tt)) * off + max(.0027 - extra, 0)) * (1 - smooth(0, .35, x))[:, None] if rise else 0.; P, N = self.point(qq, tt, off, low + np.full((rows, 1), extra) + tilt * (e[None] * .5 + .5) + arch * (1 - e[None] ** 2) * np.minimum(.4 + x * 4, 1)[:, None], lift)
-        side = unit(P[:, -1:] - P[:, :1]); N = unit(N + unit(np.gradient(P, axis=0)) * (rng.normal(0, 1) * lean) + side * e[None, :, None] * (.10 + arch * 160)); a, b = strip; f = rng.random() < .5; wide = np.linalg.norm(P[:, -1] - P[:, 0], axis=1); uu = (a + b) / 2 + e[None] * (wide / wide.max())[:, None] * (b - a) / 2 * (1 if f else -1); m.strip(P, N, np.stack([uu / A, np.repeat(v[:, None] * vmax, cols, 1)], -1), self.hold(qq, tt) if t1 > .8 else None)
+        side = unit(P[:, -1:] - P[:, :1]); own = smooth(.02, .30, x)[:, None, None] if rise else 1.; N = unit(N + own * (unit(np.gradient(P, axis=0)) * (rng.normal(0, 1) * lean) + side * e[None, :, None] * (.10 + arch * 160))); a, b = strip; f = rng.random() < .5; wide = np.linalg.norm(P[:, -1] - P[:, 0], axis=1); uu = (a + b) / 2 + e[None] * (wide / wide.max())[:, None] * (b - a) / 2 * (1 if f else -1); m.strip(P, N, np.stack([uu / A, np.repeat(v[:, None] * vmax, cols, 1)], -1), self.hold(qq, tt) if t1 > .8 else None)
 
     def cap(self):
         """opaque ground: no skin shows between the cards"""
@@ -315,13 +316,11 @@ class Hair:
         m.strip(np.stack([c - s, c + s], 1), np.repeat(o[:, None], 2, 1), np.stack([np.stack([np.full(n, (a + .5) / A), v], -1), np.stack([np.full(n, (b - .5) / A), v], -1)], 1), None if w is None else np.repeat(w, 2, 0))
 
     def flyaways(self, m):
-        """a few hairs that do not lie down, and three arcs above the outline"""
-        rng = self.rng
-        for i in range(24):
-            edge = i % 3 == 0; q = rng.random() if not edge else rng.choice(np.nonzero((self.fl.where > 27) & (self.fl.where < 38))[0]) / Q; t0 = rng.uniform(.02, .75) if not edge else rng.uniform(0, .04); l = self.fl.len[int(q * Q) % Q]; n = 7; x = np.linspace(0, 1, n); t = t0 + x * min(rng.uniform(.030, .075) / l, 1.0); P, N = self.point(q + rng.normal(0, .010) * x ** 1.5, t, 1., .001); h = rng.uniform(.0015, .0065) * np.sin(np.pi * x * rng.uniform(.6, 1.05)); self.wire(m, P + N * h[:, None], N, rng.uniform(.00020, .00027), far=True)
-        W = self.fl.where
-        for w, t0, run, high in ((1.2, .10, .085, .0085), (3.4, .22, .075, .0070), (36.2, .05, .095, .0100)):
-            for j in range(2): q = np.abs(W - w).argmin() / Q + rng.normal(0, .004); l = self.fl.len[int(q * Q) % Q]; x = np.linspace(0, 1, 9); P, N = self.point(q + rng.normal(0, .006) * x, t0 + x * run * rng.uniform(.8, 1.1) / l, 1., .0005); self.wire(m, P + N * (high * rng.uniform(.75, 1.1) * np.sin(np.pi * x) ** 1.2 - .0012)[:, None], N, rng.uniform(.00023, .00028), far=True)
+        """a few fine hairs that do not lie down: they leave the comb at a low angle, bend with it and end in a free tip"""
+        rng, W = self.rng, self.fl.where
+        for i in range(30):
+            edge = i % 3 == 0; q = rng.random() if not edge else rng.choice(np.nonzero((W > 27) & (W < 38))[0]) / Q; t0 = rng.uniform(.02, .75) if not edge else rng.uniform(.01, .30); l = self.fl.len[int(q * Q) % Q]; n = 9; x = np.linspace(0, 1, n); t = t0 + x * min(rng.uniform(.022, .060) / l, 1.0)
+            P, N = self.point(q + rng.normal(0, .012) * x ** 1.6, t, 1., .0004); h = rng.uniform(.0012, .0060) * x ** rng.uniform(1.0, 1.6) * (1 - rng.uniform(.0, .45) * x ** 2); self.wire(m, P + N * (h - .0006 * (1 - x) ** 3)[:, None], N, rng.uniform(.00009, .00014), far=True)
 
     # ---- the braid
     PERIOD = .083
@@ -362,7 +361,7 @@ class Hair:
             k = rng.integers(3); s0 = rng.uniform(.03, E - .07); n = 6; x = np.linspace(0, 1, n); s = s0 + x * rng.uniform(.035, .065); b0 = rng.uniform(-.08, 1.08) * np.pi; P, N, _ = self.lobes(s, k, np.full(n, b0), .0006); lift = rng.uniform(.0006, .0030) * np.sin(np.pi * x * .85) + rng.uniform(.001, .011) * x ** 2.2; c = P + N * lift[:, None]; side = unit(np.cross(np.gradient(c, axis=0), N)) * (rng.uniform(.0022, .0046) * (1 - .4 * x))[:, None]; a, b = STRIPS['thin'][rng.integers(2)]
             m.strip(np.stack([c - side, c + side], 1), np.repeat(N[:, None], 2, 1), np.stack([np.stack([np.full(n, a / A), .05 + .95 * x], -1), np.stack([np.full(n, b / A), .05 + .95 * x], -1)], 1), np.repeat(self.r.weights(s), 2, 0))
         for i in range(36):
-            s0 = rng.uniform(.026, E - .02); n = 6; x = np.linspace(0, 1, n); s = s0 + x * rng.uniform(.03, .08) * rng.choice([1, 1, -.4]); a, out, z = self.r.frame(s); th = rng.uniform(0, 6.28) + x * rng.normal(0, .5); d = out * np.cos(th)[:, None] * .72 + z * np.sin(th)[:, None]; r = (.0262 * self.size(np.clip(s, 0, E)) + rng.uniform(.003, .013) * np.sin(np.pi * x * rng.uniform(.5, .95)) - .002); self.wire(m, self.r.at(s) + d * r[:, None], unit(d), rng.uniform(.00022, .00029), self.r.weights(s), thin=.5, far=True)
+            s0 = rng.uniform(.026, E - .02); n = 6; x = np.linspace(0, 1, n); s = s0 + x * rng.uniform(.03, .08) * rng.choice([1, 1, -.4]); a, out, z = self.r.frame(s); th = rng.uniform(0, 6.28) + x * rng.normal(0, .5); d = out * np.cos(th)[:, None] * .72 + z * np.sin(th)[:, None]; r = (.0262 * self.size(np.clip(s, 0, E)) + rng.uniform(.002, .011) * x ** rng.uniform(1.0, 1.7) * (1 - rng.uniform(0, .4) * x ** 2) - .002); self.wire(m, self.r.at(s) + d * r[:, None], unit(d), rng.uniform(.00010, .00015), self.r.weights(s), thin=.5, far=True)
         for i in range(34):                                                      # the brush at the end: hairs of uneven length that spread
             deep = i % 4 == 0; n = 6; x = np.linspace(0, 1, n); long = rng.uniform(.048, .078) if i % 5 else .083; s = E - .008 + x * long; th = i * 2.39996 + x * rng.normal(0, .35); a, out, z = self.r.frame(s); d = out * np.cos(th)[:, None] + z * np.sin(th)[:, None]
             r = (.0050 if deep else .0080) + (.0052 * np.sin(np.pi * np.clip(x * .8, 0, 1)) ** .8 + rng.uniform(-.0050, .0065) * x ** 1.8) * (.6 if deep else 1); c = self.r.at(s) + d * np.maximum(r, .0006)[:, None] + z * (rng.normal(0, .0025) * x ** 2)[:, None]; side = np.cross(a, d) * (rng.uniform(.0036, .0054) * (1 - .25 * x))[:, None]; e, b = STRIPS['mid' if i % 3 else 'thin'][rng.integers(2)]
