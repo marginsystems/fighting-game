@@ -52,7 +52,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   pour.position.set(L.pour.lip[0], 2.5, L.pour.lip[2]); pour.target.position.set(0, .7, 0)
   door.position.set(7.5, 2.6, -9); for (const l of [key, pour, door, moon]) group.add(l, l.target)
 
-  const stream = molten.createPour?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, simple })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
+  const stream = molten.createPour?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, env, simple })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
   for (const p of [stream, air, flood, crowd, crane, fire]) if (p?.group) group.add(p.group)
   air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror. The flames are drawn there on purpose, the wet floor catches their orange: 16 cards, .12 million points at 1080p
 

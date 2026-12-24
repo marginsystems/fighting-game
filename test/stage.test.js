@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { createLight, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
+import { place, dress, clear, chance, WIDE as ROW } from '../src/stage/workers.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
@@ -55,7 +56,27 @@ test('stage: the works outside stand where they were painted', () => {
 test('stage: the finer workers at the rails are the same five bodies', () => {
   const read = (n) => { const b = readFileSync(at(n)), k = b.readUInt32LE(0); return [JSON.parse(b.subarray(4, 4 + k)), b.subarray(4 + k)] }, [all, data] = read('crowd.bin'), [near, fine] = read('crowd_near.bin'), box = (b, t) => [0, 1, 2].flatMap((k) => { let low = 9, high = -9; for (let i = 0; i < t.points; i++) { const v = b.readFloatLE(t.place + i * 12 + k * 4); low = Math.min(low, v); high = Math.max(high, v) } return [low, high] })
   assert.deepEqual(near.types.map((t) => t.name), all.types.map((t) => t.name))
-  near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5100, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
+  near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5200, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
+})
+
+test('stage: a scarf or a collar, never both, and no hand goes through a visor or a hood', () => {
+  const b = readFileSync(at('crowd.bin')), k = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + k)), data = b.subarray(4 + k), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), rand = chance(20261224), B = H.bones.length, head = H.bones.indexOf('Head')
+  const wears = H.types.map((t) => Object.fromEntries(H.parts.map((n, i) => [n, data.subarray(t.part, t.part + t.points).includes(i)]))), people = place(L, H.types, rand), look = dress(people, { types: H.types, parts: H.parts, wears, layout: L, rand })
+  people.forEach((m, i) => {
+    const has = wears[m.type], on = (n) => has[n] && look[(i * ROW + H.parts.indexOf(n)) * 4 + 3] > 0, neck = ['scarf', 'collar', 'hood'].filter(on); assert.equal(neck.length, has.collar ? 1 : 0, `worker ${i}, ${H.types[m.type].name}, wears ${neck.join(' and ') || 'nothing'} at the neck`)          // only the man in the T-shirt wears none
+    assert.equal(m.covered, on('mask') || on('hood'), `worker ${i}`); assert.ok(!(m.covered && m.flare)); if (on('hood')) assert.ok(!['head', 'hair', 'helmet', 'mask', 'lamp', 'goggles', 'vest'].some(on), `worker ${i} wears something over the hood`)
+  })
+  // how close the bones of a hand come to the middle of the face, in every second picture of a move
+  const seen = {}, near = (type, move) => seen[type + move] ??= (() => {
+    const J = H.types[type].joints.map((v) => new THREE.Vector3(...v)), m = H.moves.find((m) => m.name === move); let best = 9
+    for (let f = 0; f <= m.frames; f += 2) {
+      const Q = [], P = []; for (let i = 0; i < B; i++) { const q = new THREE.Quaternion(...[0, 2, 4, 6].map((c) => data.readInt16LE(m.turn + (f * B + i) * 8 + c))).normalize(), u = H.up[i]; Q[i] = u < 0 ? q : Q[u].clone().multiply(q); P[i] = u < 0 ? new THREE.Vector3(...[0, 4, 8].map((c) => data.readFloatLE(m.place[type] + f * 16 + c))) : J[i].clone().sub(J[u]).applyQuaternion(Q[u]).add(P[u]) }
+      const face = new THREE.Vector3(0, .10, .06).applyQuaternion(Q[head]).add(P[head]); H.bones.forEach((n, i) => { if (/hand|(thumb|index|middle|ring|pinky)_/.test(n)) best = Math.min(best, P[i].distanceTo(face)) })
+    }
+    return best
+  })()
+  const covered = people.filter((m) => m.covered); assert.ok(covered.length >= 5, `${covered.length} wear a visor or a hood`); assert.ok(near(0, 'mouth') < .1, 'the measure sees a hand at the mouth')
+  for (const m of covered) for (const { name } of H.moves) if (!/^(torch|lantern|flare)$/.test(name)) assert.ok(near(m.type, clear(m, name)) > .24, `${H.types[m.type].name}: in "${name}" a hand comes to ${near(m.type, clear(m, name)).toFixed(2)} m`)
 })
 
 test('stage: the flames are few, burn in the furnace and on the moulds, and leave the middle free for the finisher', () => {

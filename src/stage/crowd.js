@@ -4,22 +4,18 @@
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT, FLOOD } from './shade.js'
-import { loadPicture, again } from './steel.js'
+import { loadPicture, again, REFLECT, envDefines } from './steel.js'
+import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE } from './workers.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
-const chance = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-// a colour as linear numbers, k: how much of its colour is left (washed out work clothes)
-const hex = (h, k = 1) => { const c = new THREE.Color(h), l = c.r * .25 + c.g * .65 + c.b * .1; return [l + (c.r - l) * k, l + (c.g - l) * k, l + (c.b - l) * k] }
-const SKIN = { big: ['#b98a70', '#a87860', '#74503a'], shirt: ['#a97e62', '#8d6449', '#b98d72'], old: ['#c0937a', '#b58268', '#a9775e'], woman: ['#b88a70', '#a3755a', '#7c5640'], thin: ['#6b4632', '#b98d72', '#7c563e', '#c29478'] }, HAIR = ['#3a2e27', '#4a3a2e', '#5d4a38', '#7d766e', '#97928a']
-const JACKET = ['#4d5963', '#3c4655', '#624d3c', '#705844', '#565858', '#6b6f73', '#6d4c3c', '#76583e', '#42504a', '#5e574d', '#805840', '#45413e'], SHIRT = ['#8c8b86', '#7d6752', '#64727d', '#80695e', '#70755f', '#515864'], TROUSERS = ['#3a4049', '#46403a', '#4d4b48', '#343d4a', '#544a3d', '#3a3836', '#5a5246'], HELMET = ['#a8872f', '#b08a2a', '#9a5230', '#a19c90', '#8f8b82', '#43607c', '#7d3528', '#6a6e70', '#aba79c'], GLOVE = ['#8a6b4c', '#9c7e56', '#4a4440', '#74603f', '#a88f64'], SCARF = ['#7d3a2e', '#565c63', '#7a7062', '#4a5a50', '#8f7044'], VEST = ['#bd6a1c', '#b8621a', '#7f8a2c'], WOOL = ['#3e4243', '#4a453c', '#33393f'], GREY = ['#59626a', '#474f52', '#6a6b66', '#3d4753', '#545c52'], warm = (h) => parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5), 16) > 30          // WOOL: dark and thick, for those who stand right at the pour. GREY: instead of a second brown jacket beside a brown one
 const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], LEAN = ['rail', 'call', 'stand', 'rail', 'fold', 'call', 'talk', 'no'], LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both', 'shout'], JOIN = { cheer: ['jump', 'both', 'fist', 'both', 'clapup', 'jump', 'fist', 'both', 'clap'], chant: ['chant', 'chant', 'pair'], gasp: ['helm', 'gasp', 'ward', 'mouth', 'helm', 'ward', 'gasp'] }
 
 const VERT = /* glsl */`
 precision highp sampler2D;
 uniform sampler2D uBones, uLook; uniform float uRows; in vec4 bones, weights; in float part, rim; in float who; in vec4 torch;
-out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow; flat out float vGain; out float vRim; flat out vec3 vSkin;
+out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow; out float vRim; flat out vec4 vSkin, vTwo;
 void main() {
-  int w = int(who); vRim = rim; vSkin = texelFetch(uLook, ivec2(0, w), 0).rgb * .56; vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(14, w), 0); vGain = texelFetch(uLook, ivec2(15, w), 0).x; vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  int w = int(who); vRim = rim; vSkin = vec4(texelFetch(uLook, ivec2(0, w), 0).rgb * .56, texelFetch(uLook, ivec2(${GAIN}, w), 0).x); vTwo = texelFetch(uLook, ivec2(${TWO}, w), 0); vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(${MORE}, w), 0); vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   for (int i = 0; i < 4; i++) { float k = weights[i]; if (k > 0.) { int x = int(bones[i]) * 3; a += k * texelFetch(uBones, ivec2(x, w), 0); b += k * texelFetch(uBones, ivec2(x + 1, w), 0); c += k * texelFetch(uBones, ivec2(x + 2, w), 0); } }
   vec4 p = vec4(position, 1.); vec3 at = vec3(dot(a, p), dot(b, p), dot(c, p)); vX = vec3(a.x, b.x, c.x); vY = vec3(a.y, b.y, c.y); vZ = vec3(a.z, b.z, c.z);
   vAt = at; vUv = uv; vTint = tint; vVest = texelFetch(uLook, ivec2(13, w), 0); vKind = vec3(part, more.x, more.y); vHigh = at.y - more.z; vTorch = torch; vRow = int(min(more.w, uRows - 1.) + .5);
@@ -29,28 +25,34 @@ const FRAG = /* glsl */`
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach, uTeeth; uniform vec3 uTorchCol;
-in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; in float vRim; flat in vec3 vSkin; out vec4 o;
-${AIR}${LIT}${FLOOD}
+in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; in float vRim; flat in vec4 vSkin, vTwo; out vec4 o;
+${AIR}${LIT}${FLOOD}${REFLECT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
 vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; if (n.y > 0.) s.y *= over; return ((side(x) * s.x + side(y) * s.y + side(z) * s.z) * uCool + (side(x + 6) * s.x + side(y + 6) * s.y + side(z + 6) * s.z) * uHot) * uReach; }
+// crumpled foil: flat pieces of two centimetres, each tilted its own way, soft where they meet
+vec3 toss(vec2 q) { vec3 a = fract(q.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yxz + 33.33); return fract((a.xxy + a.yzz) * a.zyx); }
+vec3 foil(vec2 u) { vec2 c = floor(u), f = u - c; float s = 0.; vec3 t = vec3(0.); for (int j = 0; j < 9; j++) { vec2 g = vec2(j % 3 - 1, j / 3 - 1); vec3 h = toss(c + g); vec2 d = g + h.xy - f; float w = exp(-14. * dot(d, d)); s += w; t += w * (toss(c + g + 57.) - .5); } return t / s; }
 void main() {
-  vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt);
+  vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt); float close = smoothstep(.0065, .0015, length(fwidth(vAt)));          // 1: near enough to see the cloth itself
   bool inner = gl_FrontFacing == (dot(cross(vX, vY), vZ) < 0.);          // the inside of a collar or a sleeve. Half the people are mirrored, their faces turn the other way round
   vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); if (inner) n = -n; float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
-  int part = int(vKind.x + .5); if (part == 1 && vRim < .05 + .60 * clamp((col.g - .15) * 2.5, 0., 1.)) discard;          // a beard ends in hairs, not in a cut edge
+  int part = int(vKind.x + .5); bool gone = part == 1 && vRim < .05 + .60 * clamp((col.g - .15) * 2.5, 0., 1.);          // a beard ends in hairs, not in a cut edge
   if (part == 2) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands without the hard patches. The picture is plain grey here (mean .34 to .40 on the five bodies), the colour of glove or skin comes from the tint below
   float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .34 + .32 * (1. - smoothstep(.28, .46, col.g)) : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
-  vec3 tint = vTint.rgb, glow = vec3(0.); if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
-  vec3 c = col.rgb * mix(vec3(1.), tint * 2., col.a);
-  if (part == 1) c = mix(vSkin, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
+  vec3 tint = vTint.rgb, glow = vec3(0.); float dyed = col.a; if (part == 3) { tint = mix(vTwo.rgb, tint, dyed); dyed = 1.; }          // a jacket is dyed everywhere: its alpha says which of the two colours
+  if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
+  vec3 c = col.rgb * mix(vec3(1.), tint * 2., dyed), shine = vec3(0.);
+  if ((part == 7 || part == 15) && m.b > .5) { shine = vec3(.90, .55, .17); rough = .16; c *= .10; }          // the gold on a heat visor
+  else if (vTwo.a > .5 && (part == 3 || part == 4 || part == 15)) { shine = vec3(.41, .42, .43) * mix(.70 + .60 * col.g, .45 + 1.1 * col.g, close); rough = sqrt(mix(.36, .115, close) + clamp(1. / max(length(q), .5) - 1., 0., .3)); c = vec3(.06) * (.4 + 1.2 * col.g); n = normalize(n + foil(vUv * 150.) * mix(.12, .55, close)); if (dot(n, v) < .03) n = normalize(n + v * (.03 - dot(n, v))); }          // the silver cloth of a heat suit
+  if (part == 1) c = mix(vSkin.rgb, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
   if (part == 0 && mouth > .1) {                                   // open mouth: dark red inside, a row of teeth under the upper lip
     float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = texture(tMask, vUv + vec2(0., uTeeth), uSoft).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
-    c = mix(c, mix(vec3(.060, .014, .011), vec3(.36, .32, .27), teeth), open * .92); }
+    c = mix(c, mix(vec3(.050, .012, .010), vec3(.17, .145, .115), teeth), open * .92); }
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
-  float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
-  vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vGain, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);
+  float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 || shine.r > 0. ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
+  vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vSkin.a, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);
   // the lamps themselves only give highlights and the thin light round the edge: their light on the cloth is in the measured points
   lamp(uPourAt, uPourCol * uHot, .3, vAt, n, v, a, no, sB); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vAt, n, v, a, no, sB); vec3 back = uPourAt - vAt; float far = dot(back, back) + .3, past = mix(.2, 1., smoothstep(.75, 1.45, vHigh)) * mix(.45, 1., ao);
   dif += uPourCol * uHot / far * fuzz * .5 * smoothstep(-.5, .6, dot(n, back) / sqrt(far)) * past; spe += sB * past;
@@ -61,17 +63,17 @@ void main() {
   vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   if (inner) { dif *= .22; spe *= .1; }
-  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.);
+  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * around(vAt, reflect(-v, n), rough) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture
+  o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.); if (gone) discard;
 }`
 // halos of the flares and helmet lamps: a card that faces the eye, added on top
 const HOLD = 1.75                                                                                      // seconds after the jump back until they walk to the barrier again
-const faded = (c, k, least) => { const add = Math.max(0, least - k * (.2126 * c[0] + .7152 * c[1] + .0722 * c[2])); return c.map((v) => v * k + add) }                  // old dark cloth is grey with dust and washing, never black
 const HALO = { v: /* glsl */`in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xy += position.xy * at.w; p.z += .06; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`, f: /* glsl */`precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .22 + 1.6 * exp(-r * r * 95.)), vAt), 0.); }` }
 const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.x * at.w, at.y + .012, at.z - position.y * at.w, 1.); }`, f: /* glsl */`precision highp float; in vec2 vUv; out vec4 o; void main() { float r = length(vUv * vec2(1., 1.25)); o = vec4(0., 0., 0., .72 * smoothstep(1., .15, r)); }` }
 
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
 
-export async function createCrowd({ renderer, quality = 'high', simple = quality === 'low', layout = L, light, U: shared = U } = {}) {
+export async function createCrowd({ renderer, quality = 'high', simple = quality === 'low', layout = L, light, env, U: shared = U } = {}) {
   const get = (n) => again(() => fetch(`${BASE}stage/${n}`).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer() })), open = (f) => {
     const size = new Uint32Array(f, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(f, 4, size))), at = 4 + size
     if (H.types.some((t) => at + Math.max(t.index + t.triangles * 6, (t.rim || 0) + t.points) > f.byteLength)) throw new Error('the file is cut short'); return [H, (A, o, n) => new A(f, at + o, n)]
@@ -81,39 +83,15 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   const loaded = await Promise.all([get('crowd.bin'), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4 })), closer]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
   if (!loaded) { const no = () => {}; return { group: new THREE.Group(), people: [], clips: [], mood: no, crowd: no, jolt: no, wall: no, slam: no, update: no, reset: no, dispose: no } }
   const [file, tColour, tNormal, tMask, near] = loaded, [H, read] = open(file), [fine, readFine] = near || []
-  const B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), FPS = H.fps, WIDE = 16
+  const B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), FPS = H.fps
   const low = quality === 'low', rand = chance(20261224), pick = (a) => a[Math.floor(rand() * a.length) % a.length], group = new THREE.Group(); group.name = 'crowd'
+  const people = place(layout, H.types, rand, { low, fine: !!fine })
 
-  // who stands where. face: square to the barrier in front of them, reach: how far its top bar is, bar: how high above their ground
-  const people = []; let last = -1, first = 0
-  for (const row of layout.crowd) {
-    const kind = row.name.split(' ')[0], n = low ? Math.ceil(row.n * .62) : row.n, wall = kind === 'left' || kind === 'right', rail = !/2$/.test(row.name), face = kind === 'left' ? Math.PI / 2 : kind === 'right' ? -Math.PI / 2 : kind === 'gallery' ? Math.PI : 0, [reach, bar] = row.bar || (wall ? [.68, 1.10] : kind === 'front' ? [.765, 1.43] : kind === 'gallery' ? [.75, 1.05] : [.32, 1.05])
-    for (let i = 0; i < n; i++) {
-      const u = n > 1 ? i / (n - 1) : .5, p = row.from.map((v, k) => v + (row.to[k] - v) * u), step = Math.hypot(row.to[0] - row.from[0], row.to[2] - row.from[2]) / Math.max(1, n - 1); let type; do type = Math.floor(rand() * H.types.length); while (type === last || (H.types[type].name === 'woman' && rand() < .35)); last = type
-      const off = (rand() - .5) * step * .42, deep = (rand() - .5) * (rail ? .10 : .26); if (wall) { p[2] += off; p[0] += deep } else { p[0] += off; p[2] += deep }
-      people.push({ row: row.name, near: !!fine && wall && rail, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (H.types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
-    }
-    first += row.n
-  }
   const N = people.length, clips = H.types.map((t, k) => Object.fromEntries(H.moves.map((m) => [m.name, { name: m.name, frames: m.frames, time: m.time, once: m.once, rail: m.name === 'rail' || m.name === 'call', arm: m.arm?.[k] || 0, turn: read(Int16Array, m.turn, (m.frames + 1) * B * 4), place: read(Float32Array, m.place[k], (m.frames + 1) * 4) }])))
-  const bone = new Float32Array(B * 3 * N * 4), tBones = new THREE.DataTexture(bone, B * 3, N, THREE.RGBAFormat, THREE.FloatType), look = new Float32Array(WIDE * N * 4), tLook = new THREE.DataTexture(look, WIDE, N, THREE.RGBAFormat, THREE.FloatType); for (const t of [tBones, tLook]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false }
+  const bone = new Float32Array(B * 3 * N * 4), tBones = new THREE.DataTexture(bone, B * 3, N, THREE.RGBAFormat, THREE.FloatType), look = dress(people, { types: H.types, parts: H.parts, wears: H.types.map((t) => { const p = read(Uint8Array, t.part, t.points); return Object.fromEntries(H.parts.map((n, i) => [n, p.includes(i)])) }), layout, rand, light }), tLook = new THREE.DataTexture(look, WIDE, N, THREE.RGBAFormat, THREE.FloatType); for (const t of [tBones, tLook]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false }
 
-  // what they wear. A negative last number hides a piece
-  const wears = H.types.map((t) => { const p = read(Uint8Array, t.part, t.points), s = {}; H.parts.forEach((n, i) => { s[n] = p.includes(i) }); return s }); let flares = 0, lights = 0
-  let brown = ''          // the row whose last man wears brown: the next one does not
-  people.forEach((m, i) => {
-    const k = H.types[m.type].name, has = wears[m.type], put = (part, c, on = true, v = 1) => look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4), v = () => .8 + rand() * .4, seen = /front|walk|gallery/.test(m.row)
-    m.flare = has.stick && rand() < .36 && flares < 8 && m.r2 > .25; if (m.flare) flares++; const shield = has.mask && !m.flare && rand() < .34; m.light = has.lamp && rand() < .5 && lights < 14 && seen; if (m.light) lights++
-    const skin = hex(pick(SKIN[k] || SKIN.old)), bright = 1 + rand() * .22; put('head', skin, true, bright); put('skin', skin, true, bright * .9); put('hair', hex(k === 'old' ? pick(HAIR.slice(2)) : pick(HAIR.slice(0, 4))), k !== 'woman' && rand() < .62); if (rand() < .3) put('hand', skin, true, bright * .8); else put('hand', hex(pick(GLOVE), .7), true, v() * .85); let worn = pick(k === 'shirt' ? SHIRT : JACKET); if (warm(worn) && brown === m.row) worn = GREY[i % GREY.length]; brown = warm(worn) ? m.row : ''; const near = Math.hypot(m.x - layout.pour.lip[0], m.z - layout.pour.lip[2]) < 4.5; put('top', faded(hex(near ? WOOL[i % WOOL.length] : worn, .48), v() * .95, .085)); put('legs', faded(hex(pick(TROUSERS), .7), v(), .06)); put('boot', hex('#463b34'), true, v()); put('helmet', hex(pick(HELMET), .66), true, .75 + rand() * .3)
-    put('mask', [1, 1, 1], shield); put('stick', hex('#8a2a1c'), m.flare); put('scarf', hex(pick(SCARF), .75), rand() < .42, v()); put('lamp', [1, 1, 1], m.light); put('goggles', [1, 1, 1], !shield && !m.light && rand() < .45); put('vest', hex(pick(VEST), .72), rand() < (k === 'shirt' ? .4 : .16), .75 + rand() * .3)
-    // who stands in the dark gets a little more of it, who stands under a lamp a little less, so that all of them can be seen; the sides, close to the camera at both ends, as much as the front
-    const px = light?.people?.image.data, o = Math.min(m.point, (light?.rows || 1) - 1) * 48, from = m.side ? [[m.side < 0 ? 0 : 1, 1.2], [4, .8], [2, .3]] : [[4, 1.2], [0, .35], [1, .35], [2, .3]]; let sum = 0, all = 0
-    if (px) for (const [s, w] of from) { all += w; for (const c of [0, 6]) for (const [j, k] of [[0, .25], [1, .65], [2, .1]]) sum += w * k * (px[o + (s + c) * 4 + j] / 255) ** 2.5 * light.reach }
-    look.set([px ? clamp(m.side ? (2.4 / (sum / all + .05)) ** .8 : (1.5 / (sum / all + .05)) ** .6, near ? .42 : .7, 4.5) : 1, 0, 0, 0], (i * WIDE + 15) * 4)
-    look.set([0, rand() < .22 ? .55 + rand() * .45 : 0, m.y, m.point], (i * WIDE + 14) * 4)
-  })
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
-  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .006 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloths = [uniforms, { ...uniforms, uSoft: { value: 0 } }].map((u) => glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide })), order = []
+  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .0036 }, envMap: { value: env }, uEnv: { value: env ? 1 : 0 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloths = [uniforms, { ...uniforms, uSoft: { value: 0 } }].map((u) => glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide, defines: envDefines(env || {}) })), order = []
 
   // the border of the beards: 0 on it, 1 inside. The shader frays it along the hairs
   // a beard gets thin towards the ear, over its upper four centimetres
@@ -142,7 +120,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }; let time = 0, eye = 0      // sang: how many go on chanting after a short fright
   const start = (m, name, after = 0, fade = .32) => { m.next = { name, after, fade } }
   const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'                      // nothing else takes the jump back from them, not even while it is still to come
-  const go = (m, name, fade) => { const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
+  const go = (m, name, fade) => { name = clear(m, name); const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
     if (m.from && name !== 'back') { const was = m.feet; m.fade = m.over; pose(m, people.indexOf(m)); m.fade = 0; const way = (m.feet - was) * m.size; if (Math.abs(way) > .06) { m.step = way; m.over = Math.max(fade, LEAN.includes(name) || CALM.includes(name) ? .9 : JOIN.gasp.includes(name) ? .45 : .6) } m.pose.set(m.from) } }
   const calm = (m) => (m.flare ? (rand() < .5 ? 'torch' : 'lantern') : pick(m.rail ? LEAN : CALM)), loud = (m) => (m.flare ? 'torch' : pick(LOUD))
   for (const m of people) { m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw)); m.pose = new Float32Array(quat); m.seed = rand() * 100; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 }
@@ -215,7 +193,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
         else if (!m.mob && !m.next && (m.wait -= dt) <= 0) { const was = LOUD.includes(m.now) || m.now === 'torch'; const louder = !was && rand() < .55; m.wait = louder ? 2.6 + rand() * 3.4 : 3 + rand() * 6; start(m, louder ? loud(m) : calm(m), 0, .45) }
         // eyes on the fight: the head takes what the shoulders do not
         m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean; let want = Math.atan2(eye - m.x, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - m.x, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); pose(m, i)
-        look[(i * WIDE + 14) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], .52 * m.size)
+        look[(i * WIDE + MORE) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], .52 * m.size)
       })
       for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.6, .92, .42, f) }
       for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, .75, .9, 1.1, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
