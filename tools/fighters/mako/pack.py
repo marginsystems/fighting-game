@@ -10,8 +10,8 @@ from body import read, TURN
 TEX = os.path.join(CACHE, 'tex')
 BONES, IX = joints()
 # picture quality (WebP) and largest size, by material and kind
-QUALITY = {'colour': 84, 'normal': 86, 'orm': 80, 'mask': 74}
-SIZE = {'skin_orm': 2048, 'skin_mask': 1024, 'skin_head_orm': 2048, 'skin_head_mask': 1024}
+QUALITY = {'colour': 84, 'normal': 86, 'orm': 80, 'mask': 74, 'skin_colour': 88, 'skin_normal': 87, 'skin_head_colour': 88, 'skin_head_normal': 87}
+SIZE = {'skin_orm': 2048, 'skin_mask': 1024, 'skin_head_orm': 2048, 'skin_head_mask': 1024, 'leather_boots_orm': 1024, 'cloth_trousers_orm': 1024}          # 1024 is the least that check_glb.py takes; the game makes the small ones smaller still, see src/fighter/mako/index.js
 SHINE = {'skin': dict(roughness=1, metal=0), 'eyes': dict(roughness=1, metal=0), 'teeth': dict(roughness=1, metal=0)}
 CUTOUT = ('hair_',)          # materials whose colour picture carries an outline
 
@@ -35,6 +35,23 @@ class Glb:
         assert b.shape[1] >= n; s.access.append(d); return len(s.access) - 1
 
 
+def close(at):
+    """Head and body meet at the neck. Both sides get the same places, directions and weights to the last digit, or the loader rounds them in two ways and a slit opens. Stops when the ring does not fit."""
+    if not ('head' in at and 'torso' in at): return
+    from scipy.spatial import cKDTree
+    a, b = at['head'], at['torso']; ring = []
+    for d in (a, b):          # the open edges of each mesh around the neck
+        one, inv = np.unique(np.round(d['v'] * 1e5).astype(int), axis=0, return_inverse=True); t = inv.reshape(-1)[d['tri']]; e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); e = e[e[:, 0] != e[:, 1]]; e, n = np.unique(e, axis=0, return_counts=True)
+        open_ = np.zeros(len(one), bool); open_[e[n == 1].ravel()] = True; ring.append(np.nonzero(open_[inv.reshape(-1)] & (d['v'][:, 1] > 1.55) & (np.abs(d['v'][:, 2]) < .16))[0])
+    i, j = ring; i = i[cKDTree(b['v'][j]).query(a['v'][i])[0] < .03]          # the head has open edges at the lips as well, they are no part of the ring
+    to_body, to_head, places = cKDTree(b['v'][j]), cKDTree(a['v'][i]), [len(np.unique(np.round(d['v'][x] * 1e5).astype(int), axis=0)) for d, x in ((a, i), (b, j))]
+    far, k = to_head.query(b['v'][j]); worst = max(far.max(), to_body.query(a['v'][i])[0].max())          # every point of either side needs its own partner on the other
+    if worst > 1e-4 or places[0] != places[1]: raise SystemExit(f'the neck is open: {places[0]} places on the head, {places[1]} on the body, {worst * 1000:.1f} mm apart. After head.py both skin.py skin and skin.py skin_head have to run')
+    for name in ('v', 'n', 'w'):
+        if name in a and name in b: b[name] = np.array(b[name]); b[name][j] = a[name][i[k]]
+    say('neck closed,', len(j), 'points, moved by', round(far.max() * 1e6), 'thousandths of a millimetre at most')
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--only', default=''); ap.add_argument('--out', default=os.environ.get('MAKO_OUT') or os.path.join(REPO, 'public/fighters/mako/mako.glb')); ap.add_argument('--half', type=int, default=0); o = ap.parse_args()
     names = o.only.split(',') if o.only else sorted(os.path.basename(p)[5:-4] for p in glob.glob(os.path.join(CACHE, 'part_*.npz')))
@@ -47,6 +64,7 @@ def main():
         if n == 'torso' and hides:
             from scipy.spatial import cKDTree
             under = np.any(hides, 0)[cKDTree(load('body')['v']).query(p['v'], k=4)[1]].all(1); t = p['tri'][~under[p['tri']].all(1)]; used, inv = np.unique(t, return_inverse=True); say('skin under cloth left out:', len(p['tri']) - len(t), 'triangles'); parts[i] = (n, {k: (inv.reshape(-1, 3) if k == 'tri' else x[used] if k in ('v', 'uv', 'n', 'w') else x) for k, x in p.items()})
+    close(dict(parts))
     body = load('body'); g = Glb(); size = float(body['size']); home = lambda x: np.asarray(x) @ TURN; rest = [m for m in body['rest']]; bones = [dict(b) for b in BONES]; extra = {}
     for n, p in parts:                      # pieces that swing bring their own joints: names, parents, places in the bind pose
         if 'bone_name' in p:
@@ -62,14 +80,14 @@ def main():
         nodes.append(d)
     inv = np.concatenate([get(pack['skins'][0]['inverseBindMatrices']).reshape(-1, 16), np.array([np.linalg.inv(m).T.ravel() for m in rest[65:]], F).reshape(-1, 16)]).astype(F)
     skin = {'joints': list(range(len(bones))), 'skeleton': 0, 'inverseBindMatrices': g.add(inv, 'MAT4', target=None)}
-    images, textures, materials, mats, meshes, sizes = [], [], [], {}, [], {}
+    images, textures, materials, mats, meshes, sizes, card = [], [], [], {}, [], {}, []
     def picture(key):
         path = os.path.join(TEX, key + '.png')
         if not os.path.exists(path): return None
         im = Image.open(path); kind = key.rsplit('_', 1)[1]; big = SIZE.get(key, 9999) >> o.half if o.half else SIZE.get(key, 9999)
         if o.half: big = min(big, im.width >> o.half)
         if im.width > big: im = im.resize((big, big * im.height // im.width), Image.LANCZOS)
-        f = io.BytesIO(); im = im.convert('RGBA' if im.mode in ('RGBA', 'LA') else 'RGB'); im.save(f, 'WEBP', quality=QUALITY[kind], method=4, exact=False); sizes[key] = len(f.getvalue())
+        f = io.BytesIO(); im = im.convert('RGBA' if im.mode in ('RGBA', 'LA') else 'RGB'); im.save(f, 'WEBP', quality=QUALITY.get(key) or QUALITY[kind], method=4, exact=False); card.append(im.width * im.height * 16 / 3); sizes[key] = len(f.getvalue())
         images.append({'bufferView': g.view(f.getvalue()), 'mimeType': 'image/webp', 'name': key}); textures.append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(images) - 1}}}); return len(textures) - 1
     def material(m):
         if m in mats: return mats[m]
@@ -106,7 +124,7 @@ def main():
     j['buffers'] = [{'byteLength': len(g.bin)}]; t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
     os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
     with open(o.out, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(t) + len(g.bin)) + struct.pack('<II', len(t), 0x4E4F534A) + t + struct.pack('<II', len(g.bin), 0x004E4942) + g.bin)
-    say('triangles', count, 'size', round(os.path.getsize(o.out) / 1e6, 2), 'MB; pictures', {k: round(x / 1e6, 2) for k, x in sorted(sizes.items(), key=lambda x: -x[1])[:14]})
+    say('triangles', count, 'size', round(os.path.getsize(o.out) / 1e6, 2), 'MB;', round(sum(card) / 1e6), 'MB on the graphics card; pictures', {k: round(x / 1e6, 2) for k, x in sorted(sizes.items(), key=lambda x: -x[1])[:14]})
 
 
 main()

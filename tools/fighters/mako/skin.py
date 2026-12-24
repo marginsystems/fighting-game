@@ -87,7 +87,7 @@ def veins(him, seed=3):
         run([L('fore', .86, 140), L('fore', .5, 120), L('fore', .22, 60)], (.0017, .0020), 1.1, 3 + s_); run([L('fore', .95, -60), L('fore', .55, -50), L('fore', .12, -28), L('arm', .75, -60), L('arm', .4, -80)], (.0016, .0022), 1.1, 5 + s_)
         run([L('fore', .30, 36), L('fore', .16, -10), L('fore', .10, -30)], (.0019, .0019), .8, 7 + s_); run([L('fore', .62, 52), L('fore', .50, 88), L('fore', .40, 118)], (.0015, .0012), 1.2, 9 + s_); run([L('fore', .74, -52), L('fore', .60, -10), L('fore', .44, 30)], (.0014, .0014), 1.2, 11 + s_); run([L('arm', .5, 40), L('arm', .42, 8), L('arm', .25, -8)], (.0016, .0011), 1.2, 13 + s_); run([L('arm', .55, 38), L('arm', .3, 72), L('arm', .12, 84)], (.0014, .0010), 1.2, 15 + s_)
         for k_, (a0, a1) in enumerate(((60, 88), (84, 95), (104, 104), (122, 112))): run([L('hand', .92, a0), L('hand', .5, (a0 + a1) / 2 + rng.uniform(-9, 9)), L('hand', .12, a1)], (.0013, .0016), 1.3, 17 + k_)
-        z = 1 if S == 'R' else -1; run([him.lay(.25 - z * .172, .088), him.lay(.25 - z * .160, .070), him.lay(.25 - z * .162, .048)], (.0019, .0012), 1.5, 23 + s_)
+        z = 1 if S == 'R' else -1; run([him.lay(.25 - z * .172, .088), him.lay(.25 - z * .160, .070), him.lay(.25 - z * .162, .048)], (.0024, .0020), 1.5, 23 + s_)
         run([him.on('front', z * .040, 1.612), him.lay(.25 - z * .135, .41), him.lay(.25 - z * .155, .345)], (.0026, .0018), .5, 27 + s_)
         run([him.on('front', z * .135, 1.120), him.on('front', z * .122, 1.170), him.on('front', z * .140, 1.235)], (.0019, .0011), 1.2, 31 + s_); run([him.on('front', z * .070, 1.110), him.on('front', z * .080, 1.165)], (.0015, .0009), 1.2, 33 + s_)
     return out
@@ -232,7 +232,8 @@ def sculpt(him, P, uv, w, vein, N, coarse=False):
     much = smooth(-.25, .45, noise(P, .032, 3, seed=24)); web = M['web'] = np.clip(ropes * (.35 + .65 * much) + .45 * thin * much, 0, 1); fine += burn * (.0008 * ropes * (.3 + .7 * much) + .00035 * thin * much + .0004 * noise(P, .009, 3, seed=6)); big += -.0010 * burn + .0009 * np.exp(-((burn - .45) / .25) ** 2) * (zone > .02) * smooth(-.05, .40, noise(P, .026, 2, seed=26))
     M['zone'] = zone
     # ---- veins stand out where the skin is thin
-    d, t = vein.near(P, .012); ends = smooth(0., .10, t) * smooth(1., .84, t); show = (.75 + .5 * noise(P, .05, 2, seed=31)).clip(.3, 1.2) * ends; v = np.exp(-d ** 2 * 1.1); lift = (.0004 - .00022 * H) * (1 - hand - fore - arm).clip(0, 1) + .0009 * hand + .0013 * fore + .00080 * arm; fine += v * lift * show; M['vein'] = v * show          # relief, colour and mask fade together
+    d, t = vein.near(P, .012); ends = smooth(0., .10, t) * smooth(1., .84, t); show = (.75 + .5 * noise(P, .05, 2, seed=31)).clip(.3, 1.2) * ends * (1 - .60 * smooth(1.72, 1.78, P[:, 1]));          # hardly there above the jaw: at the temple a dark line looks like a loose hair
+    v = np.exp(-d ** 2 * 1.1); lift = (.0004 - .00022 * H) * (1 - hand - fore - arm).clip(0, 1) + .0009 * hand + .0013 * fore + .00080 * arm; fine += v * lift * show; M['vein'] = v * show          # relief, colour and mask fade together
     # ---- the grain of the skin
     M['pore'] = np.zeros(n, F); f = H > .01
     if f.any():
@@ -291,9 +292,25 @@ def even(S, him, flat, x, reach=20):
     add = np.zeros(len(x), F); add[near] = (.5 * np.concatenate([step, -step]))[mark[y[near], z[near]]] * (1 - smooth(0, reach * k, d[near])); say('cuts evened, worst step', np.abs(step).max().round(3), 'mean', np.abs(step).mean().round(3)); return x + add
 
 
+PIT = np.array([[-.032, 1.495, .229], [-.073, 1.437, .230], [-.163, 1.458, .224]])          # the fold of the armpit in the bind pose
+
+def pit(P, wide, tight):
+    """1 in the fold of the armpit, 0 further away than `wide`."""
+    q = np.stack([P[:, 0], P[:, 1], np.abs(P[:, 2])], 1); far = np.full(len(q), 9., F)
+    for a, b in zip(PIT[:-1], PIT[1:]): t = ((q - a) @ (b - a) / ((b - a) ** 2).sum()).clip(0, 1); far = np.minimum(far, np.linalg.norm(q - a - t[:, None] * (b - a), axis=1))
+    return smooth(wide, tight, far)
+
+
+def hold(want, S, fine, P):
+    """The fold of the armpit belongs to the bind pose, a raised arm has another one: there the skin follows the smooth mesh and keeps only its grain. Nowhere does the relief lean over by more than about 42 degrees."""
+    m = pit(P, .072, .030)[:, None]; want = unit(want * (1 - m) + S.bend(fine * .6) * m) if m.any() else want
+    c = (want * S.N).sum(1).clip(-1, 1); lean = np.arccos(c); top = np.radians(32); less = np.where(lean > top, top + np.tanh((lean - top) / .30) * .17, lean); side = unit(want - S.N * c[:, None])
+    return np.where((lean > top)[:, None], S.N * np.cos(less)[:, None] + side * np.sin(less)[:, None], want).astype(F)
+
+
 def bake(him, name, t, flat, tall, V, Nn, shade, vein, neck):
     S0, S1 = Sheet(him.v, t, flat, him.n, SIZE_, tall), Sheet(V, t, flat, Nn, SIZE_, tall); uv = S0.read(him.uv); use = [i for i in range(len(BONES)) if him.w[t.ravel(), i].max() > .02]; w = np.zeros((len(uv), len(BONES)), F); w[:, use] = S0.read(him.w[:, use].astype(F))
-    b, f, M = sculpt(him, S0.P, uv, w, vein, S0.N); h = b + f; texture(name + '_normal', S1.normal(S0.bend(h))); say(name, 'covers', S0.mask.mean().round(3), 'sculpted')
+    b, f, M = sculpt(him, S0.P, uv, w, vein, S0.N); h = b + f; texture(name + '_normal', S1.normal(hold(S0.bend(h), S1, f, S0.P))); say(name, 'covers', S0.mask.mean().round(3), 'sculpted')
     # shade: closed corners of the body, then the creases of the relief itself, from pores to the furrows between muscles
     mean, near = S0.read(neck).T; ao = S0.read(shade)[:, 0]; full = S0.full(h.astype(F)); m = S0.mask.astype(F); k = SIZE_ / 4096; cav, rim = np.zeros(len(h), F), np.zeros(len(h), F); small = S0.full(f.astype(F))
     for r, a in ((3 * k, 1200.), (11 * k, 420.)) if name == 'skin_head' else ((2 * k, 900.), (6 * k, 420.)): g = gaussian_filter(full, r) / np.maximum(gaussian_filter(m, r), .05); cav += np.clip((full - g)[S0.mask] * a, -.5, .3); g = gaussian_filter(small, r) / np.maximum(gaussian_filter(m, r), .05); rim += np.clip((small - g)[S0.mask] * a, -.5, .3)

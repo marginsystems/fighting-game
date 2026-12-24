@@ -12,9 +12,9 @@ def cut(p):
     return (p[:, :3] - [-.046, 1.640, 0]) @ unit(np.array([.33, 1., 0])) - 9. * np.maximum(around(p)[1] - .066, 0) ** 2
 
 PICK = sys.argv[1:]          # head.py teeth: only this part, everything else stays as it is
-REST = {'eyeBlink_L': .02, 'eyeBlink_R': .06, 'eyeSquint_L': .32, 'eyeSquint_R': .40, 'browDown_L': .60, 'browDown_R': .68, 'browOuterUp_L': .16, 'browOuterUp_R': .20, 'mouthFrown_L': .30, 'mouthFrown_R': .24, 'mouthPress_L': .26, 'mouthPress_R': .26, 'noseSneer_L': .08, 'noseSneer_R': .14, 'jawForward': .25}      # how he looks when he feels nothing: hard
+REST = {'eyeBlink_R': .03, 'eyeWide_L': .26, 'eyeWide_R': .22, 'eyeSquint_L': .32, 'eyeSquint_R': .40, 'browDown_L': .60, 'browDown_R': .68, 'browOuterUp_L': .16, 'browOuterUp_R': .20, 'mouthFrown_L': .14, 'mouthFrown_R': .10, 'mouthPress_L': .32, 'mouthPress_R': .32, 'noseSneer_L': .14, 'noseSneer_R': .20, 'jawForward': .25}      # how he looks when he feels nothing: hard
 SHAPES = {   # the face shapes of the plan, mixed from the scanned ones
-    'blinkL': {'eyeBlink_L': .90}, 'blinkR': {'eyeBlink_R': .87}, 'jaw': {'jawOpen': 1.0, 'mouthLowerDown_L': .12, 'mouthLowerDown_R': .12},
+    'blinkL': {'eyeBlink_L': .92, 'eyeWide_L': -.26}, 'blinkR': {'eyeBlink_R': .90, 'eyeWide_R': -.22}, 'jaw': {'jawOpen': 1.0, 'mouthLowerDown_L': .12, 'mouthLowerDown_R': .12},
     'smile': {'mouthSmile_L': 1, 'mouthSmile_R': .85, 'cheekSquint_L': .35, 'cheekSquint_R': .3}, 'snarl': {'noseSneer_L': 1, 'noseSneer_R': 1, 'mouthUpperUp_L': .8, 'mouthUpperUp_R': .9, 'cheekRaiser_L': .3, 'cheekRaiser_R': .3},
     'brow_up': {'browInnerUp_L': .8, 'browInnerUp_R': .8, 'browOuterUp_L': .8, 'browOuterUp_R': .8}, 'brow_down': {'browDown_L': .90, 'browDown_R': .90, 'eyeSquint_L': .22, 'eyeSquint_R': .22},
     'cheek_puff': {'cheekPuff_L': 1, 'cheekPuff_R': 1}, 'mouth_wide': {'mouthStretch_L': 1, 'mouthStretch_R': 1, 'mouthLowerDown_L': .5, 'mouthLowerDown_R': .5, 'mouthFrown_L': .3, 'mouthFrown_R': .3}, 'lips_tight': {'mouthPress_L': .9, 'mouthPress_R': .9, 'mouthRollLower': .45, 'mouthRollUpper': .45, 'mouthFrown_L': .25, 'mouthFrown_R': .25},
