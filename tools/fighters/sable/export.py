@@ -9,7 +9,7 @@ from common import *
 import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
-ORDER = ['head', 'skin', 'nails', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
+ORDER = ['head', 'skin', 'nails', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'soles', 'guards', 'guards_metal']
 # material: (longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal). Body and eyes are twice as wide as tall, the braid twice as tall as wide. As large as somebody can see it on her: src/fighter/sable/index.js makes the smallest ones smaller still, but under 1024 check_glb.py complains
 SIZES = {
     'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (2048, 4096, 2048, 1024, 92, 90), 'skin_nails': (1024, 1024, 1024, 0, 86, 84), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82),
@@ -18,7 +18,7 @@ SIZES = {
     'leather_boots': (2048, 2048, 1024, 0, 88, 86), 'leather_guards': (2048, 2048, 1024, 0, 84, 88), 'metal_guards': (1024, 1024, 1024, 0, 90, 90), 'metal_blades': (1024, 1024, 1024, 0, 86, 84),
 }
 MASKED, TWO = {'hair_cards': .4, 'hair_shaved': .5}, {'hair_cards', 'hair_cap', 'hair_brow', 'hair_lash'}
-SAME = {'hair_shaved': 'hair_cap', 'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # stencils: they only show the game where to grow hairs. A picture they do not have themselves is the one of the cap
+SAME = {'hair_shaved': 'hair_cap', 'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap', 'leather_soles': 'leather_boots'}          # whose pictures a material uses when it has none of its own. The first three are stencils: they only show the game where to grow hairs. The soles lie in the pictures of the boots
 
 
 class Glb:
@@ -105,7 +105,7 @@ def wanted(P):
     """every picture of the pieces P once, with everything squeeze() needs. The stencils of the hair and the hair itself are used up to the edge and stay as they are"""
     W = {}
     for mat in dict.fromkeys(str(d['mat']) for d in P.values()):
-        c, nn, o, k, qc, qn = SIZES.get(mat, SIZES.get(SAME.get(mat))); laid = None if mat.startswith('hair') else [(d['uv'].astype(float), d['f']) for d in P.values() if str(d['mat']) == mat]
+        c, nn, o, k, qc, qn = SIZES.get(mat, SIZES.get(SAME.get(mat))); laid = None if mat.startswith('hair') else [(d['uv'].astype(float), d['f']) for d in P.values() if SAME.get(str(d['mat']), str(d['mat'])) == SAME.get(mat, mat)]
         for s, size, q in (('color', c, qc), ('normal', nn, qn), ('orm', o, 80), ('mask', k, 80)):
             if size and source(mat, s): W.setdefault(source(mat, s), (source(mat, s), size, q, s == 'color' and Image.open(source(mat, s)).mode == 'RGBA', laid))
     return W

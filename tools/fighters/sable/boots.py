@@ -1,5 +1,5 @@
 """Sable's boots: light fight boots, a wrestling boot crossed with a soft combat boot. Black and petrol leather over a thin rubber sole, laced in front.
-Makes the piece `boots` (material leather_boots, both feet) and cover_boots.npy, the faces of the body the boots hide.
+Makes the pieces `boots` (material leather_boots, both feet) and `soles` (material leather_soles: rubber, which has no grain of leather. It lies in the pictures of the boots) and cover_boots.npy, the faces of the body the boots hide.
 The first half of the file (shapes, flat patterns, painting, occlusion) is used by guards.py too."""
 
 import hashlib, inspect, os, sys
@@ -7,7 +7,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, distance_transform_edt, map_coordinates
 from scipy.spatial import cKDTree
 import common as C
-from common import F32, smooth, noise, hexa, linear
+from common import F32, smooth, noise, cells, hexa, linear
 from pack import fine
 
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-20)
@@ -816,6 +816,92 @@ def leather(k, scan, seed, scale=1.0):
     return np.clip(a[..., 0], 0.4, 1.8), a[..., 1:3], a[..., 3], big
 
 
+def tread(k, seed=3):
+    """The rubber under her feet. She turns on the ball and lands on the outer edge of the heel: there the pattern is ground down and smooth. Dust and grease sit in the grooves, turning marks and cuts run over it, chips of steel and small stones are stuck in it.
+    The arch never touches the ground and carries her sign and the size. Returns where the soles are, and there the height in metres, colour, roughness, metal and shade"""
+    m = k.kind == 3
+    p = k.P[m]
+    z = p[:, 2]
+    left = k.foot[m] == 1
+    rim = distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1][m] / k.px  # how far from the edge of the sole
+    u = p[:, 0] - np.where(left, 0.1155, -0.1155)  # as somebody reads it who looks at the sole
+    x = np.where(left, -u, u)  # toward the other foot
+    big, mid, small, tiny = noise(p, 0.045, seed + 31, 3), noise(p, 0.016, seed + 32, 3), noise(p, 0.0045, seed + 33, 3), noise(p, 0.0011, seed + 34, 2)
+    spot = lambda x0, z0, a, b: np.exp(-(((x - x0) / a) ** 2) - ((z - z0) / b) ** 2)
+    wave = lambda a: np.abs(a % 1 - 0.5) * 2
+    groove = lambda d, w: smooth(w * 0.5, w * 0.5 + 0.0006, np.abs(d))
+    # ground down: ball, big toe, outer edge of the heel. She stands with the right foot behind and turns on it
+    ball = spot(0.004, 0.054, 0.038, 0.034)
+    worn = np.max([ball, 0.90 * spot(0.012, 0.110, 0.028, 0.020), 0.95 * spot(-0.024, -0.108, 0.028, 0.026), 0.55 * spot(-0.040, 0.050, 0.014, 0.050)], 0)
+    worn = np.clip(worn * np.where(left, 1.10, 1.35) + mid * 0.24 + small * 0.12 - 0.14, 0, 1)
+    # the pattern: zigzag, a turning circle under the ball, a smooth rim, two lines where the sole bends, ribs in the arch. 1 is rubber, 0 is groove
+    r = np.hypot(x, z - 0.052)
+    lines = np.where(r < 0.0245, wave(r / 0.0050), wave((z + 0.0076 * wave(x / 0.0180)) / 0.0066))
+    sharp, soft = smooth(0.30, 0.52, lines), 0.55 + 0.45 * smooth(0.0, 0.75, lines)
+    tr = mix(sharp, soft, worn)
+    bend = lambda z0: z - z0 + 2.6 * x * x
+    tr = tr * groove(r - 0.0250, 0.0014) * groove(bend(0.0915), 0.0016) * groove(bend(0.0140), 0.0016)
+    arch = smooth(-0.0585, -0.0580, z) * smooth(0.0065, 0.0060, bend(0.0))
+    tr = mix(tr, 0.62 * smooth(0.25, 0.60, wave(x / 0.0046)), arch) * groove(z + 0.0590, 0.0016)
+    tr = mix(np.where(rim < 0.0062, 1.0, tr), 0, 1 - groove(rim - 0.0066, 0.0014))
+    # a plate in the arch: her sign and the size
+    pu, pv = u - np.where(left, 0.0125, -0.0125), z + 0.0265
+    q = np.stack([np.abs(pu) - 0.0125, np.abs(pv) - 0.0165], 1)
+    plate = 0.0055 - np.hypot(*np.maximum(q, 0).T) - np.minimum(q.max(1), 0)
+    ink = lambda d: np.clip(d * k.px + 0.5, 0, 1)
+
+    def stroke(a, b, w):
+        a, b = np.array(a), np.array(b)
+        s = np.stack([pu, pv], 1) - a
+        t = np.clip(s @ (b - a) / ((b - a) ** 2).sum(), 0, 1)[:, None]
+        return ink(w / 2 - np.linalg.norm(s - t * (b - a), axis=1))
+
+    at = lambda a, b: (-0.0066 + a * 0.0074, -0.0172 + b * 0.0082)
+    four = np.max([stroke(at(0.50, 1), at(0, 0.32), 0.0013), stroke(at(0, 0.32), at(0.78, 0.32), 0.0013), stroke(at(0.56, 0.62), at(0.56, 0), 0.0013)], 0)
+    zero = ink(0.00065 - np.abs(np.hypot((pu - 0.0040) / 0.76, pv + 0.0131) - 0.0035) * 0.86)
+    sign = np.zeros(len(p))
+    for a, long in ((-0.42, 0.0165), (0, 0.0205), (0.42, 0.0165)):  # three slim blades, spread out from one point above
+        along, across = pu * np.sin(a) + (0.0172 - pv) * np.cos(a), np.abs(pu * np.cos(a) - (0.0172 - pv) * np.sin(a))
+        t = (along - 0.0046) / (long - 0.0046)
+        sign = np.maximum(sign, ink(0.0019 * np.minimum(t / 0.30, (1 - t) / 0.70) - across))
+    raised = np.max([sign, four, zero, ink(0.0006 - np.abs(plate - 0.0008))], 0)
+    on = ink(plate)
+    tr = mix(tr, 0.10 + 0.42 * raised, on)
+    # marks: turning marks round the ball, straight scratches, cuts, bites out of the rubber
+    turn = np.abs(np.arctan2(x, z - 0.052))
+    arcs = smooth(0.20, 0.62, noise(np.stack([r, turn * 0.0010, 0 * r + left], 1), 0.0007, seed + 41, 2)) * np.clip(ball * 1.5 + spot(0.012, 0.110, 0.028, 0.020), 0, 1)
+    where = np.zeros(m.shape, F32)
+    where[m] = (0.04 + worn) * (1 - on) * (1 - 0.9 * arch)
+    thin = scratches(k, seed + 42, where, 900, (0.003, 0.016))[m]
+    cut = scratches(k, seed + 43, where, 26, (0.006, 0.018), 2)[m]
+    bite = smooth(0.50, 0.66, noise(p, 0.0042, seed + 44, 2) + 0.10 * worn) * (1 - arch) * smooth(0.004, 0.008, rim)
+    H = 0.0021 * tr * (1 - 0.55 * worn * (1 - arch)) - bite * tr * 0.0007 - cut * 0.0006 - thin * 0.00009 - arcs * 0.00007 + tiny * 0.00004 * (1 - 0.6 * worn) + small * 0.00005
+    # colour: black rubber, grey where it is ground down, a film of dust, and in the grooves dry dust or black grease
+    grease = smooth(-0.35, 0.25, noise(p, 0.026, seed + 45, 3))
+    col = lin('212122') * (1 + mid * 0.22 + small * 0.16)[:, None]
+    col = mix(col, lin('8f8b82'), sign * on * np.clip(0.70 + small * 0.6, 0, 0.9))
+    col = mix(col, lin('6f6b64'), worn * smooth(0.45, 0.8, tr) * np.clip(0.70 + small * 0.6 + tiny * 0.3, 0, 1))
+    film = np.clip(0.26 + big * 0.55 + mid * 0.40 + small * 0.25, 0, 1) * (1 - 0.65 * worn)
+    col = mix(col, lin('756c60'), film * 0.38)
+    pack = np.clip((1 - tr) * (0.95 + mid * 0.5) - 0.12, 0, 1)
+    col = mix(col, mix(lin('82776a') * np.ones((len(p), 1)), lin('0d0c0b'), grease), pack * 0.85 * (1 - 0.5 * on))
+    col = mix(col, lin('5d3b26'), smooth(0.10, 0.55, noise(p, 0.026, seed + 46, 3)) * (0.18 + 0.30 * pack))
+    col = mix(col, lin('8a857b'), np.clip(arcs * 0.40 + thin * 0.24, 0, 0.6))
+    col = mix(col, lin('121212'), np.clip(bite * tr * 0.75 + cut * 0.8, 0, 0.9))
+    oil = smooth(0.30, 0.48, noise(p, 0.036, seed + 47, 2)) * (1 - 0.7 * on)
+    col = col * (1 - 0.50 * oil)[:, None]
+    rough = 0.70 + film * 0.20 + pack * 0.16 * (1 - grease) - pack * grease * 0.22 - worn * 0.20 + arcs * 0.08 + small * 0.05 - oil * 0.26
+    # what got stuck in the grooves: chips of steel, small stones
+    g = cells(p, 0.0115, seed + 48)
+    grain = smooth(1.0, 0.72, g[:, 0] * 0.0115 / (0.0006 + 0.0010 * (g[:, 2] * 7.3 % 1))) * (g[:, 2] < 0.62) * smooth(0.55, 0.25, tr) * (1 - on)
+    steel = grain * (g[:, 2] < 0.24)
+    H = H + grain * 0.0007
+    col = mix(col, np.where((g[:, 2] < 0.24)[:, None], lin('b4b0a8'), lin('8f8778') * (0.7 + 0.6 * (g[:, 2] * 3.1 % 1))[:, None]), grain * 0.92)
+    rough = mix(rough, np.where(g[:, 2] < 0.24, 0.32, 0.80), grain)
+    shade = (0.40 + 0.60 * np.clip(tr * 1.15, 0, 1)) * (1 - 0.35 * cut)
+    return m, H, col, rough, steel, mix(shade, 1, grain * 0.6)
+
+
 def paint(k, up, scan, seed=3):
     """height (metres), colour (linear), roughness, metal and a mask of dark corners"""
     P, t, c, L, run, S = k.P, k.t, k.c, k.L, k.run, k.size
@@ -948,24 +1034,10 @@ def paint(k, up, scan, seed=3):
     rubber = mix(rubber, lin('1d1a17'), np.clip((1 - cav) * 1.3 - 0.25, 0, 1) * 0.5)
     col = np.where(rub_[..., None], rubber, col)
     rough = np.where(rub_, 0.82 + scuff * 0.08, rough)
-    # tread: a turning circle under the ball, herringbone round it and under the heel
-    sole = k.kind == 3
-    x0 = P[..., 0] - np.where(P[..., 0] < 0, -0.1155, 0.1155)
-    x0 = x0 * np.where(P[..., 0] < 0, 1, -1)
-    rad = np.hypot(x0, z - 0.052)
-    rings = smooth(0.25, 0.6, np.abs((rad / 0.0068) % 1 - 0.5) * 2)
-    zig = smooth(0.22, 0.5, np.abs(((z + 0.55 * np.abs(((x0 / 0.026) % 1) - 0.5) * 0.026 * 2) / 0.0092) % 1 - 0.5) * 2)
-    arch = smooth(-0.058, -0.050, z) * smooth(0.012, 0.004, z)
-    tr = np.where(rad < 0.0255, rings, zig) * (1 - arch) + arch * 0.55 * smooth(0.2, 0.5, np.abs((x0 / 0.011) % 1 - 0.5) * 2)
-    tr = tr * smooth(0.0245, 0.0262, rad) + np.where(rad < 0.0255, rings, 0) * smooth(0.0262, 0.0245, rad)
-    edge_ = smooth(0, 0.10, k.X[..., 2])
-    tr = mix(np.ones_like(tr), tr, edge_)
-    worn = smooth(-0.2, 0.5, mid) * 0.35
-    H = np.where(sole, tr * 0.0024 * (1 - worn * 0.4) + grit * 0.00008, H)
-    cav = np.where(sole, 0.45 + 0.55 * tr, cav)
-    under = mix(lin('262625') * (1 + fine_ * 0.2)[..., None], lin('565047'), np.clip((1 - tr) * 0.75 + mid * 0.35 + 0.15, 0, 1) * 0.8)
-    col = np.where(sole[..., None], under, col)
-    rough = np.where(sole, 0.74 + (1 - tr) * 0.18, rough)
+    # the sole
+    sole, *q = tread(k, seed)
+    for a, b in zip((H, col, rough, cav), (q[0], q[1], q[2], q[4])):
+        a[sole] = b
     # laces: flat braid
     lace = k.kind == 4
     l, b = k.X[..., 0], k.X[..., 1]
@@ -995,6 +1067,7 @@ def paint(k, up, scan, seed=3):
     col = np.where(eyelet[..., None], steel, col)
     rough = np.where(eyelet, np.clip(0.36 + n2 * 0.2, 0.2, 0.7), rough)
     metal = np.where(eyelet, 1.0 - smooth(0.0021, 0.0015, rr) * 0.8, 0.0)
+    metal[sole] = q[3]
     cav = np.where(eyelet, smooth(0.0010, 0.0024, rr) * 0.8 + 0.2, cav)
     return (
         H.astype(F32),
@@ -1006,8 +1079,9 @@ def paint(k, up, scan, seed=3):
     )
 
 
-def bake(name, mat, parts, size, painter, around, jn, w, rays=40, far=0.10):
-    """flat patterns to one picture, painting, occlusion, and everything saved. painter(look) gives what paint() gives. around: (v, f) of what else throws shade. w: function(part) -> weights"""
+def bake(name, mat, parts, size, painter, around, jn, w, rays=40, far=0.10, apart=None):
+    """flat patterns to one picture, painting, occlusion, and everything saved. painter(look) gives what paint() gives. around: (v, f) of what else throws shade. w: function(part) -> weights
+    apart: (piece, material, kinds) for patterns that lie in the same picture but become a piece of their own"""
     import time
 
     T = time.time()
@@ -1034,18 +1108,21 @@ def bake(name, mat, parts, size, painter, around, jn, w, rays=40, far=0.10):
     C.write(mat + '_color.png', C.srgb(pad(col)))
     C.write(mat + '_normal.png', nm * 0.5 + 0.5)
     C.write(mat + '_orm.png', np.stack([pad(ao), pad(rough), pad(metal)], -1))
-    C.save(
-        name,
-        v=v.astype(F32),
-        f=f.astype(np.int32),
-        n=n.astype(F32),
-        uv=uv.astype(F32),
-        mat=mat,
-        jn=np.array(jn),
-        w=np.concatenate([w(p) for p in parts]).astype(F32),
-        part=np.concatenate([np.full(len(p['v']), i) for i, p in enumerate(parts)]),
-        parts=np.array([p['name'] for p in parts]),
-    )
+    own = apart[2] if apart else ()
+    for piece, stuff, q in ((name, mat, [p for p in parts if p['kind'] not in own]), *([(apart[0], apart[1], [p for p in parts if p['kind'] in own])] if apart else [])):
+        off = np.cumsum([0] + [len(p['v']) for p in q])
+        C.save(
+            piece,
+            v=np.concatenate([p['v'] for p in q]).astype(F32),
+            f=np.concatenate([p['f'] + o for p, o in zip(q, off)]).astype(np.int32),
+            n=np.concatenate([p['n'] for p in q]).astype(F32),
+            uv=np.concatenate([p['uv'] for p in q]).astype(F32),
+            mat=stuff,
+            jn=np.array(jn),
+            w=np.concatenate([w(p) for p in q]).astype(F32),
+            part=np.concatenate([np.full(len(p['v']), i) for i, p in enumerate(q)]),
+            parts=np.array([p['name'] for p in q]),
+        )
     print(name, 'triangles', len(f), 'seconds', round(time.time() - T, 1))
     return k
 
@@ -1088,7 +1165,7 @@ def main(size=2048):
         if os.path.exists(os.path.join(C.PIECES, g + '.npz')):
             d = C.load(g)
             around.append((d['v'].astype(float), d['f']))
-    k = bake('boots', 'leather_boots', parts, size, lambda k: paint(k, up, Scan('brown_leather')), around, JOINTS, weights)
+    k = bake('boots', 'leather_boots', parts, size, lambda k: paint(k, up, Scan('brown_leather')), around, JOINTS, weights, apart=('soles', 'leather_soles', (2, 3)))
     q = b['v'][b['quads']]
     ids = np.nonzero((q[..., 1] < 0.170).all(1))[0]
     np.save(os.path.join(C.CACHE, 'cover_boots.npy'), ids)
