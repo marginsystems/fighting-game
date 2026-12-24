@@ -6,9 +6,10 @@ import { Pool, grid, layer } from './pool.js'
 
 // book: first and last picture, how time runs through it. A flame stays in the first, hot pictures of the blast for longer. Burst and roll start at the left of their picture and run to the right
 export const BURST = { first: 0, last: 23, pace: .571 }, FLAME = { first: 0, last: 23, pace: 1.7 }, ROLL = { first: 24, last: 39, pace: .667 }, WISP = { first: 40, last: 55, pace: 1 }
+const HOT = 1.6          // a blast that burns stays longer in its first pages, the ones with fire in them, so it burns as long as the blow holds everything still
 // iA: place, start   iB: speed, life   iC: size at the start, at the end, turn, turn speed   iD: first picture, how fast it bursts out, pace, how solid   iE: drag, lift, near, flags (1 true time, 2 lies on the floor, 4 mirrored)   iF: tint, heat   iG: how far true time was ahead when it was born, how much longer than high
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD, iE, iF, iG; out vec4 vCell, vMix, vAt, vUse; out vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; out vec2 vHot;
+in vec2 at; in vec4 iA, iB, iC, iD, iE, iF, iG; out vec4 vCell, vMix, vAt, vUse; out vec3 vR, vL, vT, vB, vF, vK, vPos, vTint, vHot;
 #ifdef FAR
 flat out vec2 vLens;
 #endif
@@ -27,7 +28,7 @@ vec2 cell(float n) { return n < 23.5 ? vec2(mod(n, 8.) / 8., .75 - floor(n / 8.)
 float window(float n) { return .30 + .62 * pow(clamp(n / 23., 0., 1.), .68); }
 void main() {
   float flags = iE.w, real = mod(flags, 2.), low = mod(floor(flags / 2.), 2.), flip = mod(floor(flags / 4.), 2.) * -2. + 1., big = step(iD.x, 23.5);
-  float t = mix(uClock.x, uClock.y, real) - iA.w, u = t / max(iB.w, 1e-4); vCell = vMix = vAt = vUse = vec4(0.); vHot = vec2(0.); vR = vL = vT = vB = vF = vK = vPos = vTint = vec3(0.);
+  float t = mix(uClock.x, uClock.y, real) - iA.w, u = t / max(iB.w, 1e-4); vCell = vMix = vAt = vUse = vec4(0.); vHot = vec3(0.); vR = vL = vT = vB = vF = vK = vPos = vTint = vec3(0.);
   if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
   float e = (1. - exp(-iE.x * t)) / iE.x, s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), iD.y)); vec3 p = iA.xyz + iB.xyz * e + vec3(0., iE.y * t * t / (1. + t), 0.);
   vec3 eye = normalize(cameraPosition - p), right = normalize(cross(vec3(0., 1., 0.), eye) + vec3(1e-5, 0., 0.)), up = cross(eye, right); if (low > .5) up = vec3(0., 1., 0.);
@@ -38,14 +39,14 @@ void main() {
   vec4 mv = viewMatrix * vec4(w, 1.); vPos = w; vTint = iF.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.z);
   vAt = vec4(q, fract(vec2(iA.w * 7.31 + iC.x * 31.7, iA.x * 5.17 + iC.y * 19.3))); vUse = vec4(w0, w1, from.x, big); vCell = vec4(cell(iD.x + n), cell(iD.x + n + 1.)); float ahead = max(uClock.y - uClock.x - iG.x, 0.) * (1. - real);          // it goes on ageing for a while when a blow holds everything still, so that the hall is seen again soon after
   vMix = vec4(f - n, foot > 0. ? -foot : w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)), low + min(u + min(ahead, .14) * STALE * big, .99) * .5);
-  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; vHot = vec2(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.04, .60, u)) * exp(-ahead * 3.)); vHot.y *= iD.z > 1.2 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
+  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; float held = step(1.2, iD.z) * step(iD.z, 1.65); vHot = vec3(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.18, .80, u)) * exp(-ahead * 3.4), 1. + held * .07 * (iD.x + f)); vHot.y *= iD.z > 1.65 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
 #ifdef FAR
   if (big < .5) { gl_Position = GONE; return; } vec4 h = projectionMatrix * vec4(0., 0., -uFar, 1.); gl_Position.z = h.z / h.w * gl_Position.w; vLens = vec2(projectionMatrix[2].z, projectionMatrix[3].z);
 #endif
 }`
 const FRAG = HEAD + /* glsl */`
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }
-uniform sampler2D tSolid, tLitA, tLitB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; in vec2 vHot; out vec4 o;
+uniform sampler2D tSolid, tLitA, tLitB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint, vHot; out vec4 o;
 #ifdef FAR
 uniform float uFar; flat in vec2 vLens;
 #endif
@@ -53,13 +54,13 @@ void main() {
   float low = step(.5, vMix.w), age = (vMix.w - low) * 2., big = vUse.w; vec4 n = texture(tN, vAt.xy * .55 + vAt.zw), m = texture(tN, vAt.xy * 1.7 + vAt.wz), g = texture(tN, vAt.xy * 5.3 + vAt.zw * 3.);          // broad and fine unevenness, and the grain of the powder
   vec2 from = vec2(vUse.z, .5 - .5 * low), q = vAt.xy + (n.xy - .5) * vec2(.10, .10 - low * .03) * mix(1., .45, big) + (m.xy - .5) * mix(.035, .024, big) + (g.xy - .5) * .011 * big, size = mix(vec2(.0625, .125), vec2(.125, .25), big) * vec2(1., 1. - low * .5);
   vec2 q0 = vCell.xy + clamp(from + (q - from) / vUse.x, .012, .988) * size, q1 = vCell.zw + clamp(from + (q - from) / vUse.y, .012, .988) * size;
-  vec2 a = mix(texture(tSolid, q0).rg, texture(tSolid, q1).rg, vMix.x); a *= a;          // how solid, heat
+  vec2 a = mix(texture(tSolid, q0).rg, texture(tSolid, q1).rg, vMix.x); a *= a; a.g = min(a.g * vHot.z, 1.);          // how solid, heat. The pictures lose half of their heat on the way: what burns through a stop gets it back
   float thin = 1. - (1. - low) * smoothstep(.0, .50, -vMix.y);          // what spreads on the floor thins out, its fire too
   float tear = age * mix(1.05, 1.75, big) - .10 + (n.z - .5) * .9, k = vMix.z * smoothstep(tear, tear + mix(.55, .30, big), sqrt(a.r) + (m.z - .5) * .45 + (g.x - .5) * .34 * big) * mix(1., smoothstep(-.005, .02, vMix.y) * smoothstep(.98, .52, vAt.y + (n.z - .5) * .55 + (m.x - .5) * .16), low) * thin, hot = a.g * vHot.x * thin; if (a.r * k < .003 && hot < .003) discard;
   float raw = a.r; a.r = mix(a.r, smoothstep(.11, .56, a.r * (1. + (m.y - .5) * .9 + (g.y - .5) * .7)), big);          // powder is thick: solid billows with gaps between them, no veil that the machines behind shine through
-  // it burns near the blow and goes out from the edge, and what is left breaks into veins that shrink
-  float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
-  float body = max(a.r, min(smoothstep(.0, .22, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well
+  // it burns hottest where the blow struck and goes out from the edge, and what is left breaks into veins that shrink
+  float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big) + big * .13 * smoothstep(.22, .0, far + (m.y - .5) * .20) * smoothstep(.50, .10, age) * smoothstep(.35, .70, m.x) * 2. * step(.001, vHot.x), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
+  float body = max(a.r, min(smoothstep(.05, .30, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well, its faint edge does not
 #ifdef FAR
   if (body < .02) discard; float away = uFar + mix(.6, 4.7, .5 - sin(asin(clamp(body * smoothstep(.15, .75, vMix.y), 0., 1.) * 2. - 1.) / 3.)); gl_FragDepth = .5 - .5 * vLens.x + .5 * vLens.y / away; o = vec4(0.); return;          // the last step darkens what stands far behind the bodies, along a smoothstep over metres. This is the same curve backwards: smoke that hides half of the wall takes away half of the dark. So there is no edge where the smoke itself has none. Near the floor it is as far as the floor
 #endif
@@ -68,7 +69,7 @@ void main() {
   for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += soft(uFlashCol[i], .9) * pow(vec3(n), uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.55, 2.5) : vec3(1.2, 1.05, .95)); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red
   float deep = clamp((la.r + la.g + la.b) / max(lb.r * 2.6, .02), 0., 1.); float full = dot(c, vec3(.3, .5, .2)) / max(dot(vTint, vec3(.333)), .01); c *= mix(mix(.12, 1.30, deep * deep), .66 * mix(.90, mix(.12, 2.0, smoothstep(.08, .55, full)), smoothstep(.02, .30, raw)) * (.80 + .40 * g.y), big); c += vTint * .075 * big;          // the side a lamp shines on is clear, the side turned away falls into the dark but never to black, light wanders inside smoke; thin edges let it through
   in4 *= (lb.r * .25 + lb.g * .75) * mix(9. * dot(vTint, vec3(.333)), .42, big); c += in4 / (1. + max(in4.r, in4.b) * 1.5);
-  vec3 fire = mix(vec3(1., .26, .036), mix(vec3(1., .37, .075), vec3(1., .70, .32), smoothstep(.42, .95, h)), smoothstep(.06, .42, h)) * h * h * smoothstep(.05, .36, h) * vHot.x * 3.8;          // what gets cold goes out in dark smoke, it does not turn red
+  vec3 fire = mix(vec3(1., .26, .036), mix(vec3(1., .37, .075), vec3(1., .70, .32), smoothstep(.42, .95, h)), smoothstep(.06, .42, h)) * h * h * smoothstep(.09, .38, h) * vHot.x * 3.9;          // what gets cold goes out in dark smoke, it does not turn red
   o = vec4(c * body + fire, body);
 }`
 // the files hold grey pictures next to each other, so that packing cannot mix them; the card puts them into the channels of its textures once. uIn: how many lie side by side and on top of each other, uRow: which row
@@ -105,10 +106,10 @@ export class Smoke {
     this.book.forEach((t, i) => { m.uniforms.tSrc.value = files[Math.min(i, 1)]; m.uniforms.uIn.value.set(i ? 3 : 1, 2); m.uniforms.uRow.value = Math.max(0, i - 1); gl.setRenderTarget(t); gl.render(s, c) }); gl.setRenderTarget(was); gl.toneMapping = tone; q.geometry.dispose(); m.dispose()
   }
   // kind: BURST, ROLL or WISP. solid 0..1, tint: the colour of the smoke itself, heat: how bright its hot gas burns. grow: 2 swells evenly, 20 bursts out and then hangs. from: how many pictures of its book it leaves out
-  add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0, long = 1 } = {}) {
+  add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0, long = 1, hold = true } = {}) {
     if (!heat) { solid *= .62; life *= .8; s1 *= .85 } else { solid *= .86; life *= .58; s1 *= .92 }          // cold dust stays thin and burnt gas is gone soon: the fighters are what one looks at
     const t = (real ? this.real : this.now) + wait, i = this.pool.take(this.now + wait + life + (real ? 1 : 0)), d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = life
-    d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = turn; d[i + 11] = spin; d[i + 12] = Math.min(kind.first + from, kind.last - 1); d[i + 13] = grow; d[i + 14] = kind.pace; d[i + 15] = solid
+    d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = turn; d[i + 11] = spin; d[i + 12] = Math.min(kind.first + from, kind.last - 1); d[i + 13] = grow; d[i + 14] = heat && hold && !real && kind === BURST ? HOT : kind.pace; d[i + 15] = solid
     d[i + 16] = drag; d[i + 17] = lift; d[i + 18] = near; d[i + 19] = (real ? 1 : 0) + (low ? 2 : 0) + (flip ? 4 : 0); d[i + 20] = tr; d[i + 21] = tg; d[i + 22] = tb; d[i + 23] = heat; d[i + 24] = this.real - this.now; d[i + 25] = long
   }
   update(now, real) { this.now = now; this.real = real }

@@ -12,15 +12,15 @@ import { Trails } from './trails.js'
 import { Steel } from './steel.js'
 import { Rain } from './rain.js'
 import { Warp, SHOCK, PUNCH } from './warp.js'
-import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY } from './matter.js'
+import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY, PALE } from './matter.js'
 
 // core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 const BLOW = {
-  light: { core: .18, fan: .62, fine: 38, long: 8, slag: 1, embers: 4, speed: 15, life: .45, sweat: 26, blood: 0, jet: .36, heat: 1.8, rags: 0, dust: 0, bend: .42, lamp: .48, fade: 20, power: .35 },
-  solid: { core: .25, fan: .95, fine: 90, long: 15, slag: 6, embers: 20, speed: 20, life: .74, sweat: 50, blood: 3, jet: .78, heat: 2.4, rags: 4, dust: 2, bend: .68, lamp: .55, fade: 14, power: .6 },
-  heavy: { core: .34, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 90, speed: 32, life: 1.1, sweat: 130, blood: 8, jet: 1.35, heat: 3.6, rags: 9, dust: 5, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
-  crush: { core: .44, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 120, speed: 34, life: 1.2, sweat: 140, blood: 10, jet: 1.65, heat: 4.2, rags: 11, dust: 6, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
-  lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: 1.4, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
+  light: { core: .20, fan: .62, fine: 38, long: 8, slag: 1, embers: 8, speed: 15, life: .45, sweat: 26, blood: 0, jet: .30, heat: .9, rags: 0, dust: 0, bend: .42, lamp: .48, fade: 20, power: .35 },
+  solid: { core: .38, fan: .95, fine: 130, long: 24, slag: 8, embers: 44, speed: 20, life: .74, sweat: 50, blood: 3, jet: .74, heat: 1.5, rags: 5, dust: 4, bend: .68, lamp: .55, fade: 14, power: .6 },
+  heavy: { core: .52, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 150, speed: 32, life: 1.1, sweat: 130, blood: 8, jet: 1.35, heat: 3.6, rags: 9, dust: 9, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
+  crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 10, jet: 1.65, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
+  lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: .7, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
 // many blows in one scene: the smoke of each stays small, or the next one is not seen
 const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * .55, rags: Math.round(b.rags * .35), dust: 0, embers: Math.round(b.embers * .6) }]))
@@ -44,6 +44,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const out = createMatter({ sparks, smoke, liquid, r, few }), bell = out.bell
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done
   smoke.ready.then(() => { loaded = true })
+  // how large a dot is in the picture that is drawn right now: the mirror, and the picture of a slow machine, have fewer dots than the canvas, and a spark must never get thinner than one
+  const dots = (gl, _, camera) => { shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (gl.getRenderTarget()?.height || gl.drawn || gl.domElement.height)) }; for (const m of [...sparks.meshes, ...liquid.meshes, ...rain.meshes]) m.onBeforeRender = dots
 
   sparks.onland = (x, z, heat, hit, width) => { if (heat > .35) marks.add(BURN, x, z, r() * 6.3, .018 + width * 2.2, 1, 14, .9, heat * .9) }
   liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .003 ? .12 : .6 : .2)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
@@ -74,10 +76,10 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (head) { if (p > .5) mouth(head, dx, p, false) }          // a blow to the body bleeds nowhere, but it drives spit out of the mouth
     else if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 4 + p * 6)
-    if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .30 + p * .22)
-    light(x - dx * .10, y + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); light(x - dx * .06, y + .06, z + .55, [1, .86, .68], b.lamp * 2.2, 3, 26);          // the core itself, for two or three pictures: it lights both bodies from between them
+    if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .36 + p * .34, PALE)
+    light(x - dx * .10, y + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); light(x - dx * .06, y + .06, z + .55, [1, .84, .62], b.lamp * 1.6, 3, 26);          // the core itself, for two or three pictures: it lights both bodies from between them
     if (b.jet > .8) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .1, z - .80, FIRE, b.lamp * 7, 7, 7.5)          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges
-    warp.add(SHOCK, x, y, z, dx, dy, 0, .09 + p * .08, b.bend * .15, b.bend, .22 + p * .34); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .5 * p)
+    warp.add(SHOCK, x, y, z, dx, dy, 0, .09 + p * .08, b.bend * .15, b.bend, .22 + p * .34); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .40 * p)
   }
 
   const fx = {
@@ -193,11 +195,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     update(dt, camera, real = dt) {
       if (awake === 2) { awake = 3; rain.clear(); this.clear(true) } else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
       const stopped = real > 0 && dt < 1e-6; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
-      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (renderer?.drawn || renderer?.domElement.height || 1080)); camera.updateMatrixWorld()
+      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); camera.updateMatrixWorld()
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
-      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(now, camera); rain.update(dt, real, camera); warp.update(now, truth)
+      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(truth, camera); rain.update(dt, real, camera); warp.update(now, truth)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush()
     },
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before

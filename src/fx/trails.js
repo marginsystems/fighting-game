@@ -10,8 +10,8 @@ in vec3 at; in vec4 way, look; out vec4 vWay; out vec4 vLook; void main() { vWay
 const FRAG = HEAD + NOISE + /* glsl */`
 in vec4 vWay; in vec4 vLook; out vec4 o;
 void main() {
-  float y = vWay.x, a = vWay.z, n = noise(vec2(y * 3.1 + 40., vWay.y * 1.7)), m = noise(vec2(y * 11. + 11., vWay.y * 2.6 + 5.)), edge = pow(max(1. - y * y, 0.), mix(1.2, .5, vLook.w));
-  float lines = mix(n * .80 + m * m * m * .55, exp(-y * y * 26.) * 1.6 + pow(m, 4.), vLook.w), tear = smoothstep(a * .95 - .10, a * .95 + .30, n * .6 + m * .4 + .12);
+  float y = vWay.x, a = vWay.z, n = noise(vec2(y * 3.1 + 40., vWay.y * 1.7)), m = noise(vec2(y * 11. + 11., vWay.y * 2.6 + 5.)), edge = pow(max(1. - y * y, 0.), mix(1.5, .5, vLook.w));
+  float lines = mix(pow(n, 2.6) * 1.25 + pow(m, 4.) * 1.1, exp(-y * y * 26.) * 1.6 + pow(m, 4.), vLook.w), tear = smoothstep(a * .95 - .10, a * .95 + .30, n * .6 + m * .4 + .12);
   float k = edge * lines * tear * pow(max(1. - a, 0.), 2.5) * vWay.w; o = vec4(vLook.rgb * k, k * .05 * (1. - vLook.w));
 }`
 
@@ -30,6 +30,7 @@ export class Trails {
     if (!w) { w = this.list[0]; for (const q of this.list) if (q.last < w.last) w = q; w.key = key; w.n = 0 }
     if (this.now - w.last > .12) w.n = 0
     const p = w.p; if (w.n && Math.hypot(p[0] - x, p[1] - y, p[2] - z) < .012) { w.last = this.now; w.t[0] = this.now; return }
+    if (w.n > 1) { const ax = x - p[0], ay = y - p[1], az = z - p[2], bx = p[0] - p[3], by = p[1] - p[4], bz = p[2] - p[5]; if (ax * bx + ay * by + az * bz < .30 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) w.n = 1 }          // a sharp turn begins a new way: a sheet that folds looks like paper
     for (let i = KEEP - 1; i > 0; i--) { p[i * 3] = p[i * 3 - 3]; p[i * 3 + 1] = p[i * 3 - 2]; p[i * 3 + 2] = p[i * 3 - 1]; w.t[i] = w.t[i - 1]; w.s[i] = w.s[i - 1]; w.d[i] = w.d[i - 1] }
     w.d[0] = w.n ? w.d[1] + Math.hypot(p[3] - x, p[4] - y, p[5] - z) : 0; p[0] = x; p[1] = y; p[2] = z; w.t[0] = this.now; w.s[0] = strong; w.n = Math.min(KEEP, w.n + 1); w.wide = wide; w.life = life; w.hard = hard; w.r = r; w.g = g; w.b = b; w.last = this.now
   }
@@ -44,7 +45,7 @@ export class Trails {
         const x = p[a] * c0 + p[b] * c1 + p[e] * c2 + p[d] * c3, y = p[a + 1] * c0 + p[b + 1] * c1 + p[e + 1] * c2 + p[d + 1] * c3, z = p[a + 2] * c0 + p[b + 2] * c1 + p[e + 2] * c2 + p[d + 2] * c3
         const tx = p[a] * g0 + p[b] * g1 + p[e] * g2 + p[d] * g3, ty = p[a + 1] * g0 + p[b + 1] * g1 + p[e + 1] * g2 + p[d + 1] * g3, tz = p[a + 2] * g0 + p[b + 2] * g1 + p[e + 2] * g2 + p[d + 2] * g3
         const ex = c.x - x, ey = c.y - y, ez = c.z - z; let sx = ty * ez - tz * ey, sy = tz * ex - tx * ez, sz = tx * ey - ty * ex; const l = Math.hypot(sx, sy, sz) || 1, age = Math.min(1, (now - (w.t[j] + (w.t[j + 1] - w.t[j]) * f)) / w.life), h = w.wide * (1 - age * .35) / l; sx *= h; sy *= h; sz *= h
-        const s = (w.s[j] + (w.s[j + 1] - w.s[j]) * f) * Math.min(1, u * 1.5 + .25), m = w.d[j] + (w.d[j + 1] - w.d[j]) * f
+        const s = (w.s[j] + (w.s[j + 1] - w.s[j]) * f) * Math.min(1, u * 1.1) * Math.min(1, (w.n - 1 - u) / Math.min(2.5, w.n - 1)), m = w.d[j] + (w.d[j + 1] - w.d[j]) * f
         for (let v = 0; v < 2; v++) { const g = v ? 1 : -1, o = q + v; this.at[o * 3] = x + sx * g; this.at[o * 3 + 1] = y + sy * g; this.at[o * 3 + 2] = z + sz * g; this.way[o * 4] = g; this.way[o * 4 + 1] = m; this.way[o * 4 + 2] = age; this.way[o * 4 + 3] = s; this.look[o * 4] = w.r; this.look[o * 4 + 1] = w.g; this.look[o * 4 + 2] = w.b; this.look[o * 4 + 3] = w.hard }
       }
     }

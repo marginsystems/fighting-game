@@ -26,8 +26,9 @@ void main() {
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
   p += side * at.y * ww + dir * x * max(w0 * drop, px * .75); mv = viewMatrix * vec4(p, 1.);
   vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), mix(.44, .70, clamp(l / w0 * .012, 0., 1.)) * (1. - exp(-1.9 * iD.z * max(t - .03, 0.))));          // a strand breaks into beads, the longer the more, but it never disappears
+  float near = smoothstep(.65, 1.55, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHow.z *= near;          // right before the lens a drop is only a blur nobody sees, not a bean of glass
   gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
-  float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = vec2(step(iD.x, .5) * turn * turn * vHow.z, clamp(w / .0062, .10, 1.));          // y: how thick it is. a drop wobbles, now and then it throws the lamp behind it straight into the lens
+  float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = vec2(step(iD.x, .5) * turn * turn * vHow.z, clamp(w / .0042, .10, 1.));          // y: how thick it is. a drop wobbles, now and then it throws the lamp behind it straight into the lens
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
 in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; in vec2 vStar; out vec4 o;

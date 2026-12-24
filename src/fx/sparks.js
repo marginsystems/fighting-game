@@ -19,18 +19,19 @@ in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; out vec4 vHot;
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = at; vHot = vec4(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
   float s = t - iC.w * uShut * (1. - at.x); if (iA.w <= iD.w + 1e-4) s = max(s, 0.);                 // no tail before it was born, but one across a bounce
-  vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, s), d = speed(iB.xyz, iC.y, iC.z, s); if (p.y < 0.) { float h = -p.y, k = fract(iD.y * 57.3), up = .06 + .50 * k * k; vec2 off = (vec2(fract(iD.y * 131.7), fract(iD.y * 311.1)) - .5) * 2.2; p = vec3(p.x + off.x * h, h * up, p.z + off.y * h); d = vec3(d.x - off.x * d.y, -d.y * up, d.z - off.y * d.y); }          // it hits the floor: most of its height is lost and it jumps off to any side
+  vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, t), d = speed(iB.xyz, iC.y, iC.z, t); float hit = step(p.y, 0.); if (hit > .5) s = max(s, t - p.y / min(d.y, -.05) + 1e-4);          // once it has hit the floor, the streak begins there: no line with a sharp bend in it
+  p = path(iA.xyz, iB.xyz, iC.y, iC.z, s); d = speed(iB.xyz, iC.y, iC.z, s); if (hit > .5) { float fell = -min(d.y, -.05), ago = max(-p.y, 0.) / fell, k = fract(iD.y * 57.3); vec2 off = vec2(fract(iD.y * 131.7), fract(iD.y * 311.1)) * 2. - 1.; p -= d * ago; d = vec3(d.x * .45 + off.x * fell * .55, fell * (.05 + .42 * k * k), d.z * .45 + off.y * fell * .55); p += d * ago; p.y = max(p.y - 4.9 * ago * ago, 0.) + .006; }          // it jumps off to any side and has lost most of its speed
   vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.));
-  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w = iC.x * mix(.20, 1., sqrt(at.x)) * (1. - .45 * u), px = uPix * -mv.z, ww = max(w, px * 1.25);
+  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w = iC.x * mix(.12, 1., at.x) * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, ww = max(w, px * 1.25);
   mv.xyz += side * at.y * ww + dv * (at.x * 2. - 1.) * ww;
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
-  vHot = vec4(hot.x, min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, 0.);
+  vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, 0.);
   gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
 }`
 const FRAG = HEAD + HEAT + /* glsl */`
 in vec2 vAt; in vec4 vHot; out vec4 o;
 void main() {
-  float a = exp(-vAt.y * vAt.y * 3.4) - .034, l = smoothstep(0., .30, vAt.x) * smoothstep(1., .90, vAt.x) * mix(.42, 1., vAt.x), h = vHot.x * (.80 + .20 * vAt.x);
+  float a = exp(-vAt.y * vAt.y * 3.4) - .034, l = smoothstep(0., .35, vAt.x) * smoothstep(1., .92, vAt.x) * mix(.30, 1., vAt.x * vAt.x), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
   vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h);
   o = vec4(max(mix(hot, cold, vHot.z), 0.) * max(a, 0.) * l * vHot.y, 0.);
 }`
