@@ -138,6 +138,7 @@ def sculpt(H):
     d += push(v, (.111, 1.585, .031), .010, (-.0014, .0, -.0008), .9)          # fold from nose to mouth
     d += push(v, (.122, 1.5835, .0125), .008, (.0, .0, -.0015), .85)           # slimmer wings of the nose
     d += push(v, (.107, 1.562, .036), .009, (.0008, .0, .0008), 1.)            # skin beside the fold stands out a little
+    d += push(v, (.114, 1.5555, .030), .006, (-.0012, .0, .0), 1.)             # no rim outside the corners of the mouth: in light from the side its inner slope was a dark smudge
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
     d += push(v, (.1255, 1.5645, .009), .008, (.0006, .0003, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0006, -.0002, .0), 1.)      # fuller lips
     d += push(v, (.1290, 1.5672, .007), .0062, (.0004, .0005, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0004, -.0004, .0), 1.)
@@ -175,6 +176,8 @@ def hug(H, v):
         c = EYE * (1, 1, side)
         for k, w in enumerate((1., .96, .85, .62, .36, .18, .08)):
             r = v[R[k]] - c; d = np.linalg.norm(r, axis=1); want = ball(np.arccos(np.clip(r[:, 0] / d, -1, 1))) + (-.0004, .00005, .00035, .00075, .00125, .0014, .0014)[k]; v[R[k]] += r / d[:, None] * ((want - d) * w * np.where(d > want, 1, 1 / w))[:, None]
+        for k, far, up in ((0, .21, .0), (1, .12, .00035), (2, .05, .0003)):           # the pink flesh in the inner corner: there the lining of the lids runs down to the ball in a soft slope, two millimetres and a half long
+            r = v[R[k]] - c; a = np.arctan2(r[:, 2] * side, r[:, 0]); w = smooth(-.50, -.72, a); q = np.hypot(r[:, 0], r[:, 2]); t = a + far * w; v[R[k]] = c + np.stack([q * np.cos(t), r[:, 1], q * np.sin(t) * side], 1) * (1 + up * w / np.linalg.norm(r, axis=1))[:, None]
     return v
 
 
@@ -292,14 +295,10 @@ def eyes():
         w = p.reshape(-1, 3); g = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]]); ok = np.linalg.norm(g, axis=1) > 1e-13; f, g = f[ok], g[ok]
         flip = (g * w[f].mean(1)).sum(1) < 0; f[flip] = f[flip][:, ::-1]
         F.append(f + sum(map(len, V))); V.append((p + EYE * (1, 1, side)).reshape(-1, 3)); N.append(n.reshape(-1, 3)); U.append(eye_uv(a, phi, side).reshape(-1, 2))
-    for side in (1, -1):                                                              # the pink flesh in the inner corner, its colour sits in a corner of the picture
-        a, phi = np.meshgrid(np.linspace(0, np.pi / 2, 4), np.arange(9) / 8 * 2 * np.pi, indexing='ij'); c = CORNER * (1, 1, side); r = np.array([.0030, .0021, .0030])
-        q = np.stack([np.cos(a), np.sin(a) * np.sin(phi), -np.sin(a) * np.cos(phi)], -1); p = c + q * r; p[..., 0] -= np.maximum(p[..., 2] * side - c[2] * side, 0) * .45; f = grid_faces(4, 9); w = p.reshape(-1, 3); g = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]]); ok = np.linalg.norm(g, axis=1) > 1e-13; f, g = f[ok], g[ok]
-        flip = (g * (w[f].mean(1) - c)).sum(1) < 0; f[flip] = f[flip][:, ::-1]; F.append(f + sum(map(len, V))); V.append(w); N.append(unit(q / r).reshape(-1, 3)); s = a / (np.pi / 2) * .034; U.append(np.stack([(.02 if side > 0 else .98) + s * np.cos(phi) * .5, .04 - s * np.sin(phi)], -1).reshape(-1, 2))
+    for side in (1, -1):                                                              # its back, one far point behind each ball: the loader takes the middle of the box around a ball for its middle and looks for the lids from there. The last millimetre: the net it shoots its rays into skips boxes that a ray only clips, from here none is lost and the wet edge of her lids has no gap
+        o = sum(map(len, V)); ring = (0 if side > 0 else len(V[0])) + (len(rings) - 1) * (seg + 1) + np.arange(seg + 1); f = np.stack([ring[:-1], ring[1:], np.full(seg, o)], 1); V.append((EYE * (1, 1, side) - (APEX + .0010, 0, 0))[None]); N.append(np.array([[-1., 0, 0]])); U.append(np.array([[.5, .999]]))
+        w = np.concatenate(V); g = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]]); flip = (g * (w[f].mean(1) - EYE * (1, 1, side))).sum(1) < 0; f[flip] = f[flip][:, ::-1]; F.append(f)
     return [np.concatenate(x).astype(t) for x, t in ((V, F32), (F, np.int32), (U, F32), (N, F32))]
-
-
-CORNER = np.array([.1010, 1.6194, .0187])
 
 
 def mouth(H, md):
@@ -448,7 +447,8 @@ def lighter(v, f, keep, goal, *more, error=.02):
 if __name__ == '__main__':
     H = Head(); H.v = sculpt(H); md = shapes(H); K = np.array(MK); spin = lambda m: body.turn(m * SIZE).astype(F32); J = join(H, md); N = J['N']; head_only = lambda n: dict(jn=['Head'], w=np.ones((n, 1), F32))
     ut, us = layout(H, J); f = np.concatenate([J['f'], J['strip']]); nn = normals(J['v'].astype(F32), f)
-    for c in H.v[LM][[48, 54]]: q = .7 * np.exp(-(np.linalg.norm(J['v'] - c, axis=1) / .0038) ** 2)[:, None]; nn = unit(nn * (1 - q) + q * np.array([1., 0, 0])).astype(F32)          # the corners of the mouth look forward, or they turn black when it opens
+    for c in H.v[LM][[48, 54]]:                                                       # the corners of the mouth look the way the skin 5 to 13 mm outside of them does, or they turn black when it opens
+        r = J['v'] - c; d = np.linalg.norm(r, axis=1); q = .7 * np.exp(-(d / .0038) ** 2)[:, None]; nn = unit(nn * (1 - q) + q * unit(nn[(d < .013) & (r[:, 2] * np.sign(c[2]) > .005)].mean(0))).astype(F32)
     pv = place(J['v']); pn = body.turn(nn); near = (1 - smooth(.001, .017, J['d']))[:, None]; pn = unit(pn * (1 - near) + near * unit(np.stack([N.at(J['a'], N.pn[J['order'], k]) for k in range(3)], 1))).astype(F32); pv[J['ring']], pn[J['ring']] = N.pv[J['order']], N.pn[J['order']]          # the ring exactly as the body has it
     use = [N.names.index(k) for k in ('Head', 'neck_01', 'spine_03')] + [k for k in np.nonzero(N.pw.max(0) > 0)[0] if N.names[k] not in ('Head', 'neck_01', 'spine_03')]; w = N.weights(J['a'], J['d'], use); w[J['ring']] = N.pw[J['order']][:, use]
     v, f, uv, src, _ = split(pv.astype(F32), f, np.concatenate([ut, us])); full = np.minimum(src, NH - 1); H.v[:NH] = J['v'][:NH]

@@ -113,9 +113,13 @@ def head(size):
     shade, dots, cover, crop_ = crop(K, hair, N1, N2, N3); grey = (crop_ * .72)[:, None]; col = col * (1 - grey) + (col @ np.array([.30, .56, .14], F32))[:, None] * np.array([1.06, 1.0, .97], F32) * grey          # hairs that end in the skin make it grey
     col = linear(srgb(np.clip(col, 0, 1)) * (1 - shade[:, None]) + srgb(HAIR) * shade[:, None]).astype(F32)
     br = np.maximum(brow_shade(K, lm, N3) * .46, brow_paint(K, full) * .95) * (1 - .85 * smooth(.20, .65, scar)); col = col * (1 - br[:, None] * (.92 + .08 * N4[:, None]) * np.array([.85, .895, .915], F32))
-    lids = full['lids']; lash = np.maximum.reduce([K.line(lids[i][2:-1:3], .00078, False) * k for i, k in ((0, 1.), (1, .34), (2, 1.), (3, .34))]); halo = np.maximum(K.line(lids[0][2:-1:3], .0021, False), K.line(lids[2][2:-1:3], .0021, False)); col *= 1 - np.maximum(lash * .93, halo * .15)[:, None] * np.array([.92, .97, .985], F32)
+    lids = full['lids']; lash = np.maximum.reduce([K.line(lids[i][2:-1:3], .00078, False) * k for i, k in ((0, 1.), (1, .34), (2, 1.), (3, .34))]); halo = np.maximum(K.line(lids[0][2:-1:3], .0021, False), K.line(lids[2][2:-1:3], .0021, False)); tip = smooth(.0015, .0075, np.min([np.linalg.norm(p - lids[i][0], axis=1) for i in (0, 2)], 0)); lash, halo = lash * tip, halo * tip          # none in the inner corner
+    col *= 1 - np.maximum(lash * .93, halo * .15)[:, None] * np.array([.92, .97, .985], F32)
     hollow = np.maximum(G((.1035, 1.6120, .0205), .0070), G((.1040, 1.6250, .0190), .0060) * .6); col *= 1 - (hollow * .08 * (1 + .3 * N3))[:, None] * np.array([.85, 1.05, .95], F32)          # tired: dark beside the nose, under the inner corner
     col *= (1 + (N4 * .035 + N3 * .03) * own)[:, None]
+    flesh, pale = np.zeros(len(p), F32), np.zeros(len(p), F32)                         # the flesh in the inner corner of the eyes, where the lining of the lids runs down to the ball: red at the edge of the lids, paler toward the ball
+    for s_ in (1, -1): o_ = p - EYE * (1, 1, s_); d_ = np.linalg.norm(o_, axis=1); k_ = smooth(.0170, .0163, d_) * smooth(-.50, -.60, np.arctan2(o_[:, 2] * s_, o_[:, 0])); flesh = np.maximum(flesh, k_); pale = np.maximum(pale, k_ * smooth(.0163, .0152, d_))
+    col += ((np.array([.47, .195, .155], F32) + np.array([.0, .070, .065], F32) * pale[:, None]) * (1 + .12 * N3 + .06 * N4)[:, None] - col) * flesh[:, None]; print('flesh in the corners', int((flesh > .5).sum()), 'pixels')
     col *= 1 - (groove * .40)[:, None] * np.array([.80, 1.08, 1.12], F32)
     end = smooth(.72, .98, inside) * smooth(.0165, .0200, a); col *= 1 - .42 * end[:, None] * np.array([.62, 1., 1.], F32)                              # the corners of the mouth, dark red when it opens
     wall = G((.1364, 1.5880, .0041), .0034) * smooth(.22, .52, np.abs(K.n[:, 2])); col *= 1 - .38 * wall[:, None] * np.array([.62, 1., 1.], F32)          # the wall between the nostrils: lamps from behind shine on it through the wing
@@ -145,8 +149,8 @@ def head(size):
     mix(h, 'h'); N = bump(K.P2, K.N2, K.full(h / 1.0112), K.mask); nm = normal_map(v, f, uv, n, N, K.mask)
     # ---- roughness, occlusion, masks
     oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .545 - .165 * oil + .035 * N2 + .045 * N3 + .03 * N4 - .10 * lip - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
-    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += hole * .5 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(hole, ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * tear * .85;          # the lower lid is wet at its edge
-    thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1))
+    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += hole * .5 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(hole, ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * np.maximum(tear * .85, flesh);          # the lower lid is wet at its edge, the flesh in the corner everywhere
+    thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid + .4 * flesh, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1))
     sweat = np.clip(brow_h * .9 + G((.080, 1.660, .062), .022) * .9 + G((.1235, 1.5745, 0), .012) * .9 + nose * .7 + cheek * .45 + neck * .6 + bag * .5 + chin * .5 + .15, 0, 1) * (1 - np.clip(shade * 1.5, 0, 1)); veinmap = np.clip(vein + .25 * smooth(.6, 1., r) * neck, 0, 1)
     write('skin_head_color.png', bleed(K.full(srgb(np.clip(col, 0, 1))), K.mask)); write('skin_head_normal.png', nm)
     for q, k in ((thin, .16), (sweat, np.clip(.45 + .35 * noise(P, .03, 71, 2) + .3 * smooth(.02, 0, np.abs(P[:, 0])), 0, 1)), (veinmap, 0)): q[low] = q[low] * own[low] + k * (1 - own[low])          # as skin.py has them
@@ -195,7 +199,7 @@ def long_hair(K):
 def crop(K, hair, N1, N2, N3):
     """hair cut to two or three millimetres on her left, and the dark ground under the long hair.
     Returns how far the skin turns into hair colour (0..1, as the eye sees it), the single hairs, and the part under the long hair"""
-    p, z = K.p, K.z; edge = hair + N3 * .0022 + N2 * .0026 + N1 * .0024; t = np.clip((edge + .0045) / fade(K.x, z), 0, 1); soft = (t * (1.6 - .6 * t)).astype(F32); deep, lie = long_hair(K); left = smooth(-.0005, .0015, border(K.x) - z) * (1 - smooth(.0, .003, deep))
+    p, z = K.p, K.z; edge = hair + N3 * .0016 + N2 * .0012 + N1 * .0012; t = np.clip((edge + .0045) / fade(K.x, z), 0, 1); soft = (t * (1.6 - .6 * t)).astype(F32); deep, lie = long_hair(K); left = smooth(-.0005, .0015, border(K.x) - z) * (1 - smooth(.0, .003, deep))
     under = np.interp(deep + N3 * .0007 + N2 * .0006, [-.0070, -.0030, .0, .008, .015], [.0, .08, .34, .74, .96]).astype(F32) * (1 - left); cover = smooth(.002, .014, deep)
     # the hairs leave a whorl at the crown, run down and a little back on the side; before the long hair they lie the way it does
     crown = np.array([-.045, 1.722, -.012], F32); d = p - crown; far = np.linalg.norm(d, axis=1); flat = lambda q: unit(q - K.n * (q * K.n).sum(1, keepdims=True)); ray = flat(d); ring = np.cross(K.n, ray); near = smooth(.050, .012, far)[:, None]; ray = ray * (1 - .55 * near) + ring * .75 * near; side = smooth(.035, .085, far)[:, None]
@@ -268,7 +272,7 @@ def mouth_edge(v, src):
 
 # ---- eyes: two pictures side by side, seen from the front
 def eye_pictures(size=1024):
-    """iris, white, vessels, shade under the lids, and the pink corner"""
+    """iris, white, vessels and the shade under the lids"""
     W, Hh = size * 2, size; ys, xs = np.mgrid[0:Hh, 0:W].astype(F32); cols, nrm, orm, mask = [], [], [], []; E, D = ({**q, 'v': back(q['v']).astype(F32), 'n': unspin(q['n']).astype(F32)} for q in (load('eyes'), load('head'))); rng = np.random.default_rng(3)
     ao = occlusion([(D['v'], D['f'])], E['v'], E['n'], 200, .020); aoi, ok = raster(E['uv'], E['f'], np.concatenate([ao[:, None], E['n']], 1), W, Hh, 2.); aoi = bleed(aoi, ok)
     out = np.zeros((Hh, W, 3), F32); want = np.zeros((Hh, W, 3), F32); rough = np.zeros((Hh, W), F32); wet = np.zeros((Hh, W), F32)
@@ -291,7 +295,6 @@ def eye_pictures(size=1024):
         vs = cv2.GaussianBlur(vs, (0, 0), .7 * size / 1024); sc = sc * (1 - vs[..., None] * np.array([.10, .62, .62]))
         edge = smooth(.930, 1.13, u + wob * .5); c = iris * (1 - edge[..., None]) + sc * edge[..., None]; o = aoi[:, s, 0]; c = c * (np.clip(o * 1.15, 0, 1) ** 1.25)[..., None] ** np.array([.85, 1.05, 1.1]); lidsh = 1 - .30 * smooth(.02, .20, Y - .02) * smooth(3, .6, u); out[:, s] = c * lidsh[..., None]
         an_ = np.minimum(ang, 1.5); nn = np.stack([np.cos(an_), np.sin(an_) * su, -np.sin(an_) * cu], -1); tilt = np.where(u < 1.05, .19 * smooth(.32, .75, u), 0) * (1 - edge); radial = np.stack([0 * X, su, -cu], -1); flat = np.stack([1 - tilt, 0 * X, 0 * X], -1) - radial * tilt[..., None]; flat += (np.stack([0 * X, -cu * 0 - su * 0, 0 * X], -1) + np.stack([0 * X, cu, su], -1) * (fib * .22 + fib2 * .12)[..., None]) * ((1 - edge) * smooth(pr - .01, pr + .10, u))[..., None]
-        cx, cy = (.02, .04) if i == 0 else (.98, .04); near = np.hypot((xs[:, :size] + .5) / size - (cx * 2 if i == 0 else cx * 2 - 1), ((ys[:, :size] + .5) / size - cy) * 1.) < .10; flesh = np.array([.43, .155, .120], F32) * (1 + .25 * noise(np.stack([X, Y, 0 * X + 9], -1), .018, 21, 2))[..., None]; out[:, s] = np.where(near[..., None], flesh, out[:, s])
         want[:, s] = unit(unit(flat) * (1 - edge[..., None]) + unit(nn + np.stack([0 * X, noise(np.stack([X, Y, 0 * X], -1), .035, 12, 2), noise(np.stack([X, Y, 0 * X + 3], -1), .035, 13, 2)], -1) * .035) * edge[..., None]); rough[:, s] = (.38 + .6 * smooth(pr + .03, pr - .02, u)) * (1 - edge) + .17 * edge; wet[:, s] = 1
     nm = normal_map(E['v'], E['f'], E['uv'], E['n'], want); o = np.clip(aoi[..., 0] * 1.1, 0, 1); write('eyes_color.png', srgb(np.clip(out, 0, 1))); write('eyes_normal.png', nm); write('eyes_orm.png', half(np.stack([o, rough, 0 * o], -1))); write('eyes_mask.png', half(np.stack([0 * o + .3, wet, 0 * o], -1)))
 
