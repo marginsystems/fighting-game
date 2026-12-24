@@ -153,9 +153,10 @@ def rows(b, keep, v, n, most=.25):
                         for e in long: cut.setdefault(e, len(b['v']) + len(cut))
     a, c = np.array(list(cut)).T; d = v[c] - v[a]; bow = lambda i: n[i] * (d * n[i]).sum(1, keepdims=True) / 8; N = n[a] + n[c]; Q, U, own = [], [], []
     for i in np.nonzero(keep)[0]:
-        m = [cut.get(tuple(sorted(e))) for e in way(q[i])]; k = next((k for k in (0, 1) if m[k] is not None), None)
-        if k is None: Q.append(q[i]); U.append(u[i]); own.append(i); continue
-        c4, u4 = np.roll(q[i], -k), np.roll(u[i], -k, axis=0); g, h = (u4[0] + u4[1]) / 2, (u4[2] + u4[3]) / 2; Q += [[c4[0], m[k], m[k + 2], c4[3]], [m[k], c4[1], c4[2], m[k + 2]]]; U += [[u4[0], g, h, u4[3]], [g, u4[1], u4[2], h]]; own += [i, i]
+        m = [cut.get(tuple(sorted(e))) for e in way(q[i])]; on = [k for k in range(4) if m[k] is not None]
+        if not on: Q.append(q[i]); U.append(u[i]); own.append(i); continue
+        if on not in ([0, 2], [1, 3]): sys.exit(f'rows: face {i} would be cut on other than two facing edges, that leaves a crack')
+        k = on[0]; c4, u4 = np.roll(q[i], -k), np.roll(u[i], -k, axis=0); g, h = (u4[0] + u4[1]) / 2, (u4[2] + u4[3]) / 2; Q += [[c4[0], m[k], m[k + 2], c4[3]], [m[k], c4[1], c4[2], m[k + 2]]]; U += [[u4[0], g, h, u4[3]], [g, u4[1], u4[2], h]]; own += [i, i]
     print('rows in the fingers:', len(cut) // 16, 'cut in two'); return np.concatenate([v, (v[a] + v[c]) / 2 - bow(a) + bow(c)]), np.concatenate([n, N / np.linalg.norm(N, axis=1, keepdims=True)]), np.concatenate([w, (w[a] + w[c]) / 2]), np.array(Q), np.array(U), np.array(own)
 
 

@@ -99,11 +99,12 @@ def whole(f):
 
 
 def export(only=None):
-    known = set(body.joints()[0]); P = {}
+    known = set(body.joints()[0]); P = {}; gone = [f for f in ORDER if (not only or f in only) and not os.path.exists(os.path.join(PIECES, f + '.npz'))]
+    if gone: sys.exit('not built yet: ' + ', '.join(gone))
     for f in ORDER:
-        if (only and f not in only) or not os.path.exists(os.path.join(PIECES, f + '.npz')): continue
+        if only and f not in only: continue
         d = whole(f); own = set(d['bn'].tolist()) if 'bn' in d else set()
-        if not set(d['jn'].tolist()) <= known | own: print(f'  {f}: hangs on other bones than the pack has, left out'); continue
+        if not set(d['jn'].tolist()) <= known | own: sys.exit(f'{f} hangs on other bones than the pack has')
         P[f] = d
     names, parent, world = rig(P); ix = {n: i for i, n in enumerate(names)}; g = Glb(); g.j['samplers'] = [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}]; nodes = []
     for n in names: m = np.linalg.inv(world[parent[n]]) @ world[n] if parent[n] else world[n]; nodes.append({'name': n, 'translation': m[:3, 3].tolist(), 'rotation': quat(m[:3, :3])})
