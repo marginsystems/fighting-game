@@ -302,6 +302,7 @@ uniform vec4 uSkin; uniform vec3 uTone;               // pores, veins, redness, 
 float dots(vec3 p, float many, float share, float size) { p *= many; vec3 c = floor(p), f = p - c - .5; float h = hash1(c + 3.7); vec3 o = (vec3(hash1(c), hash1(c + 7.3), hash1(c + 13.1)) - .5) * (1. - 2. * size); return h > share ? 0. : smoothstep(1., .35, length(f - o) / (size * (.45 + .55 * hash1(c + 21.)))) * (.4 + .6 * hash1(c + 31.)); }
 //TOP
 void main() {
+  vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
@@ -340,7 +341,7 @@ void main() {
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, 1.1);
   //END
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`,
 
@@ -349,6 +350,7 @@ void main() {
 uniform vec4 uFine;                                   // layer, size of a tile in metres, depth, how much it colours
 //TOP
 void main() {
+  vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
@@ -382,7 +384,7 @@ void main() {
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, mix(1.1, 2.6, S.metal));
   //END
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth;'),
 
@@ -391,6 +393,7 @@ void main() {
 uniform vec3 uHair;                                   // strands across the picture, softness of the edge, 0
 //TOP
 void main() {
+  vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
@@ -407,7 +410,7 @@ void main() {
   lightD += amb * S.ao; lightS += sky * .10 * S.ao * sqrt(max(0., 1. - pow(dot(S.T, reflect(-S.V, S.N)), 2.)));
   vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
   //END
-  gl_FragColor = vec4(c, a);
+  gl_FragColor = vec4(c, a * diffuseColor.a);
   #include <fog_fragment>
 }`,
 
@@ -421,6 +424,7 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
 }
 //TOP
 void main() {
+  vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
@@ -443,7 +447,7 @@ void main() {
   c += getIBLRadiance(S.V, S.Nw, .05) * (.025 + .6 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.ao * S.ao;
   #endif
   //END
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`,
 }
