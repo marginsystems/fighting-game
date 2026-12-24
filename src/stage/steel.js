@@ -109,7 +109,7 @@ void main() {
   #ifdef MAPPED
   vec3 c = texture2D(tCool, vL).rgb, h = texture2D(tHot, vL).rgb; c = c * c * sqrt(c) * uRange.x; h = h * h * sqrt(h) * uRange.y;
   #else
-  vec3 c = vCool * uRange.x, h = vHot * uRange.y;
+  vec3 c = clamp(vCool, 0., 1.) * uRange.x, h = clamp(vHot, 0., 1.) * uRange.y;          // at an edge the card goes on past the corners, below zero too
   #endif
   // the light map knows how much light arrives, the lamps know from where: that is enough for the relief to answer
   vec3 lp = normalize(uPourAt - vP); float rh = clamp((max(dot(n, lp), 0.) + .22) / (max(dot(n0, lp), 0.) + .22), .25, 2.6), rc = clamp((max(dot(n, uSkyDir), 0.) + .35) / (max(dot(n0, uSkyDir), 0.) + .35), .35, 1.9);

@@ -17,7 +17,12 @@ void main() {
   #endif
   vNow = projectionMatrix * modelViewMatrix * now; vOld = uWasView * uWasModel * old; gl_Position = vNow;
 }`, fragmentShader: /* glsl */`
-varying vec4 vNow, vOld; void main() { gl_FragColor = vec4((vNow.xy / vNow.w - vOld.xy / max(vOld.w, .01)) * .5, vNow.w, 1.); }` }
+uniform highp sampler2D tDepth; uniform vec2 uNear; varying vec4 vNow, vOld;
+void main() {
+  // what flies in front of a body does not get the movement of the body: a spark stays a spark
+  float z = texture2D(tDepth, vNow.xy / vNow.w * .5 + .5).x; if (uNear.x * uNear.y / mix(uNear.y, uNear.x, z) < vNow.w - .05) discard;
+  gl_FragColor = vec4((vNow.xy / vNow.w - vOld.xy / max(vOld.w, .01)) * .5, vNow.w, 1.);
+}` }
 const FULL = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
 const ROOM = /* glsl */`
 precision highp float; in vec2 vUv; out vec4 o; uniform highp sampler2D tDepth; uniform mat4 uBack, uWasView; uniform vec2 uNear;
@@ -36,6 +41,7 @@ export class Motion {
     this.skin = new THREE.ShaderMaterial({ ...SKIN, side: THREE.DoubleSide, uniforms: { uWasView: { value: this.was }, uWasModel: { value: new THREE.Matrix4() }, tWas: { value: null } } })
     const mat = (f, u) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false })
     this.room = mat(ROOM, { tDepth: { value: null }, uBack: { value: new THREE.Matrix4() }, uWasView: { value: this.was }, uNear: { value: new THREE.Vector2() } })
+    this.skin.uniforms.tDepth = this.room.uniforms.tDepth; this.skin.uniforms.uNear = this.room.uniforms.uNear
     this.tile = mat(TILE, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() }, uN: { value: 16 } }); this.around = mat(AROUND, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() } })
     const o = { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }; this.map = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true }); this.tiles = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false }))
     this.stand = new THREE.Scene(); this.stand.overrideMaterial = this.skin; this.stand.matrixWorldAutoUpdate = false

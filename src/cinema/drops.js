@@ -6,10 +6,11 @@ const hash = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x
 
 export class Drops {
   constructor(count = 640) {
-    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: .05, metalness: 0, transparent: true, depthWrite: false }); this.red = { value: 0 }
+    // they write how far away they are: the lens has to know it, or it melts them into soft stars. They come after every other effect (the rain is 34), so they hide nothing
+    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: .05, metalness: 0, transparent: true, depthWrite: true }); this.red = { value: 0 }
     m.onBeforeCompile = (s) => { s.uniforms.uRed = this.red; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRed;').replace('#include <opaque_fragment>', `vec3 nv = normalize(normal), vv = normalize(vViewPosition); float face = clamp(dot(nv, vv), 0., 1.), rim = pow(1. - face, 2.4), key = smoothstep(.945, .985, dot(nv, normalize(vec3(-.36, .62, .70)))), low = smoothstep(.30, .98, dot(nv, normalize(vec3(.22, -.80, .42)))) * (1. - rim), back = smoothstep(.55, 1., rim) * smoothstep(-.2, .8, nv.y);
       vec3 water = vec3(1.55, 1.48, 1.36) * key + vec3(.62, .56, .48) * low + vec3(.30, .32, .33) * back + vec3(.012); outgoingLight = mix(water, vec3(.50, .016, .010) * (.25 + low + back) + vec3(1.2, .8, .7) * key, uRed); diffuseColor.a = clamp(.07 + key + low * .72 + rim * .52 + uRed * .7, 0., .96) * smoothstep(.28, .62, vViewPosition.z);\n#include <opaque_fragment>`) }; m.customProgramCacheKey = () => 'drops'
-    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, count); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.layers.set(3); this.mesh.renderOrder = 30; this.n = count; this.p = []; this.M = new THREE.Matrix4(); this.on = false
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), m, count); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.layers.set(3); this.mesh.renderOrder = 40; this.n = count; this.p = []; this.M = new THREE.Matrix4(); this.on = false
   }
   // boxes: [[x0, x1], [y0, y1], [z0, z1], how many] in the world, where they hang when they stop
   start(scene, boxes) {
