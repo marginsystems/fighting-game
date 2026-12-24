@@ -47,12 +47,12 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
       if (gore === 'off') { for (let i = 0; i < n * 3; i++) { way(dx, dy, Math.abs(bell()) * .8, round()); const s = speed * (.4 + r()); sparks.add(x, y, z, wx * s, wy * s + r(), wz * s, .15 + r() * .35, .0024, 4, .022, .9) } smoke.add(WISP, x, y, z + .1, dx * 1.6, dy * 1.6, .1, .6, .08, .34, round(), r() - .5, .30, ...SOOT); return }
       if (gore === 'low') n = Math.ceil(n * .4)
       const big = clamp(n / 10, .2, 1.3)
-      for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .30 + r() * .25, .05, .16 + r() * .22, round(), bell() * 2, .26, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
-      for (let i = 0; i < n / 4; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .03 + big * (.03 + r() * r() * .08); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .20 + r() * .22, l * .30, l, .30 + r() * .7, bell() * .9) }
+      for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .30 + r() * .25, .05, .16 + r() * .22, round(), bell() * 2, .15, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
+      for (let i = 0; i < n / 3; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .05 + big * (.05 + r() * r() * .13); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .26 + r() * .30, l * .30, l, .30 + r() * .7, bell() * .9) }
       for (let i = 0; i < n; i++) {
         way(dx, dy, Math.abs(bell()) * .75, round()); const s = speed * (.45 + r() * .7), k = .76 + r() * .18, u = (r() - .5) * 1.1, q = (r() - .5) * 1.1
-        liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0020 + r() * r() * .0042, .9, 7 + r() * 6, r() * .02, true, 1.3 + r() * 1.0)
-        for (let j = 0; j < 16; j++) { way(dx, dy, Math.abs(bell()) * .95, round()); const t = speed * (.20 + r() * 1.25), e = .955 + r() * .04, l = r() * 1.6; liquid.add(BLOOD, x, y, z + (r() - .4) * .12, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0012 + r() ** 5 * .0072, 1.4, 1.5, r() * .04, true, 1) }
+        liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0028 + r() * r() * .0064, .9, 7 + r() * 6, r() * .02, true, 1.3 + r() * 1.0)
+        for (let j = 0; j < 16; j++) { way(dx, dy, Math.abs(bell()) * .95, round()); const t = speed * (.20 + r() * 1.25), e = .955 + r() * .04, l = r() * 1.6; liquid.add(BLOOD, x, y, z + (r() - .4) * .12, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0016 + r() ** 4 * .0088, 1.4, 1.5, r() * .04, true, 1) }
       }
     },
     // smoke torn along the blow: one breath behind the bodies that burns at first, a thinner one in front

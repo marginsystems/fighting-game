@@ -34,7 +34,7 @@ void main() {
   float under = .015 - w.y, foot = 0.; if (under > 0.) { foot = low > .5 ? 0. : clamp(under / (s * .30 + .05), 0., 1.); w.y = .015 + under * .03; w += normalize(vec3(eye.x, 0., eye.z) + 1e-4) * under * .85; }          // what would go through the floor spreads along it and thins out
   vec4 mv = viewMatrix * vec4(w, 1.); vPos = w; vTint = iF.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.z);
   vAt = vec4(q, fract(vec2(iA.w * 7.31 + iC.x * 31.7, iA.x * 5.17 + iC.y * 19.3))); vUse = vec4(w0, w1, from.x, big); vCell = vec4(cell(iD.x + n), cell(iD.x + n + 1.)); vMix = vec4(f - n, foot > 0. ? -foot : w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)), low + min(u, .99) * .5);
-  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; float ahead = max(uClock.y - uClock.x - iG.x, 0.) * (1. - real); vHot = vec2(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.04, .60, u)) * exp(-ahead * 3.));          // it goes on cooling while a blow holds everything still
+  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; float ahead = max(uClock.y - uClock.x - iG.x, 0.) * (1. - real); vHot = vec2(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.04, .60, u)) * exp(-ahead * 3.)); vHot.y *= iD.z > 1.2 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
 #ifdef FAR
   if (big < .5) { gl_Position = GONE; return; } vec4 h = projectionMatrix * vec4(0., 0., -uFar, 1.); gl_Position.z = h.z / h.w * gl_Position.w;
 #endif
@@ -52,7 +52,7 @@ void main() {
   a.r = mix(a.r, smoothstep(.07, .46, a.r), big);          // powder is thick: solid billows with gaps between them, no veil that the machines behind shine through
   // it burns near the blow and goes out from the edge, and what is left breaks into veins that shrink
   float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
-  float body = min(max(a.r, smoothstep(.0, .22, h) * vHot.x) * k, 1.);          // fire hides what is behind it as well
+  float body = max(a.r, min(smoothstep(.0, .22, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well
 #ifdef FAR
   if (body < .5 || vMix.y < .35) discard; o = vec4(0.); return;          // not near the floor, or a dark seam would show where the plane meets it
 #endif

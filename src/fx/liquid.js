@@ -16,22 +16,24 @@ vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
 `
 // iA: place, start   iB: speed of the head, end   iC: speed of the tail, half width   iD: what, seed, tear, curl
 const VERT = HEAD + SHARED + NOISE + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD; out vec3 vAt, vPos, vSide, vEye, vDir; out vec4 vHow;
+in vec2 at; in vec4 iA, iB, iC, iD; out vec3 vAt, vPos, vSide, vEye, vDir; out vec4 vHow; out float vStar;
 vec3 lane(float x) { vec3 d = iB.xyz - iC.xyz; float l = length(d), s = iD.y * 57.; vec3 e = vec3(noise(vec2(x * 1.9 + s, 1.5)), noise(vec2(x * 1.9 + s, 11.5)), noise(vec2(x * 1.9 + s, 23.5))) - .5; return mix(iC.xyz, iB.xyz, x) + e * l * iD.w; }
 void main() {
-  float now = uClock.x, t = now - iA.w; vAt = vPos = vSide = vEye = vDir = vec3(0.); vHow = vec4(0.); if (t < 0. || now > iB.w || iC.w <= 0.) { gl_Position = GONE; return; }
+  float now = uClock.x, t = now - iA.w; vAt = vPos = vSide = vEye = vDir = vec3(0.); vHow = vec4(0.); vStar = 0.; if (t < 0. || now > iB.w || iC.w <= 0.) { gl_Position = GONE; return; }
   float s = max(t - uShut * .0045 * (1. - at.x), 0.), s1 = max(t - uShut * .0045 * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 2.6, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 2.6, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 2.6, 9.8, max(s - .0004, 0.)), d = b - a;
   float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .27), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1.; w *= mix(1., .16 + 1.6 * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * x * x, 0.));
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
   p += side * at.y * ww + dir * x * ww * step(.9, abs(x)); mv = viewMatrix * vec4(p, 1.);
   vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), clamp((t - .03) * iD.z, 0., 1.)); gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
+  float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = step(iD.x, .5) * turn * turn * sqrt(vHow.z);          // a drop wobbles, now and then it throws the lamp behind it straight into the lens
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
-in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; out vec4 o;
+in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; in float vStar; out vec4 o;
 void main() {
   float r = abs(vAt.y), torn = noise(vec2(vAt.x * (4. + vAt.z * .22) + vHow.y * 77., vHow.y * 13.)), e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * (x * x * x * .8 + bend));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - r * r) * clamp(1.4 - vAt.z * .012, .35, 1.), a) * vHow.z;
+  if (vStar > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar * a * (1. - r * r) * 3.8; }
 }`
 // iA: place, start   iB: speed, life   iC: size at the start, at the end, slimness, turn   iD: what, seed, near, free
 const SKIN_V = HEAD + SHARED + NOISE + /* glsl */`

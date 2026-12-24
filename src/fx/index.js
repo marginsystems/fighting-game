@@ -151,7 +151,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     follow(side, where, dt) {
       for (const b of FAST) { const p = where(b); if (!p) continue; const q = last[side][b]; if (q) { const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (dt > 1e-6 && d < .9) this.limb(side, b, q, p, d / dt); q[0] = p[0]; q[1] = p[1]; q[2] = p[2] } else last[side][b] = [p[0], p[1], p[2]] }
     },
-    blood({ at, dir = 1, power = 1 }) { const d = aim(dir); out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(2 + power * 8), 3 + power * 7) },
+    blood({ at, dir = 1, power = 1 }) { const d = aim(dir); out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6) },
     sweat({ at, dir = 1, power = 1 }) { const d = aim(dir); out.sweat(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(12 + power * 60), 4 + power * 9) },
 
     // ---- for the cut scenes
@@ -209,11 +209,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     j.left -= t; const rate = j.what === 'sparks' ? 420 * few : j.what === 'fire' ? 26 : 22; j.owed += t * rate * (j.what === 'sparks' ? j.amount : 1)
     while (j.owed >= 1) {
       j.owed--; const a = r() * 6.283, b = Math.abs(bell()) * .34, s = 5 + r() * 9
-      if (j.what === 'sparks') { const cx = j.dx + bell() * .22, cy = j.dy + bell() * .22, cz = j.dz + bell() * .22, l = .16 + r() * .6; sparks.add(j.x, j.y, j.z, cx * s, cy * s, cz * s, l, .0018 + r() * .003, 2.2, .024, .9 + r() * .25); if (r() < .16) sparks.fork(j.x, j.y, j.z, cx * s, cy * s, cz * s, l, 2.2, 4, .95, 0); if (r() < .02) sparks.drop(j.x, j.y, j.z, cx * s * .5, cy * s * .5 + 1, cz * s * .5, 1.4, .009) }
-      else if (j.what === 'fire') { smoke.add(FLAME, j.x + bell() * .20 * j.size, j.y + (.12 + r() * .16) * j.size, j.z + bell() * .14 * j.size, bell() * .25, (.5 + r() * .8) * j.size, 0, .75 + r() * .5, .30 * j.size, (.62 + r() * .28) * j.size, 1.5 + bell() * .4, bell() * .5, .24 * j.amount, ...SOOT, 6.0 * j.amount, { flip: a > 3.14, drag: 1.1, lift: 1.7 * j.size, long: 1.35 }); if (r() < .7) sparks.add(j.x + bell() * .2 * j.size, j.y + r() * .3, j.z, bell() * .8, 1.2 + r() * 2.4, bell() * .5, .5 + r() * .8, .0022, 1.2, .02, .85, 0, 0, -1.2) }
-      else smoke.add(WISP, j.x, j.y, j.z, (j.dx + Math.cos(a) * b) * 3.4 * j.size, (j.dy + Math.sin(a) * b) * 3.4 * j.size, (j.dz + bell() * .2) * 3 * j.size, .8 + r() * .6, .06 * j.size, .62 * j.size, a, bell() * 2, .34 * j.amount, ...STEAM, 0, { drag: 2.4, lift: .5 })
+      if (j.what === 'sparks') { const cx = j.dx + bell() * .22, cy = j.dy + bell() * .22, cz = j.dz + bell() * .22, l = .16 + r() * .6; sparks.add(j.x + bell() * .025, j.y + bell() * .025, j.z + bell() * .025, cx * s, cy * s, cz * s, l, .0018 + r() * .003, 2.2, .024, .9 + r() * .25, 0, r() * t); if (r() < .16) sparks.fork(j.x, j.y, j.z, cx * s, cy * s, cz * s, l, 2.2, 4, .95, 0); if (r() < .02) sparks.drop(j.x, j.y, j.z, cx * s * .5, cy * s * .5 + 1, cz * s * .5, 1.4, .009) }
+      else if (j.what === 'fire') { smoke.add(FLAME, j.x + bell() * .20 * j.size, j.y + (.12 + r() * .16) * j.size, j.z + bell() * .14 * j.size, bell() * .25, (.5 + r() * .8) * j.size, 0, .75 + r() * .5, .30 * j.size, (.62 + r() * .28) * j.size, 1.5 + bell() * .4, bell() * .5, Math.min(.16 * j.amount, .3), ...SOOT, 3.3 * Math.min(j.amount, 1.2), { flip: a > 3.14, drag: 1.1, lift: 1.7 * j.size, long: 1.35 }); if (r() < .7) sparks.add(j.x + bell() * .2 * j.size, j.y + r() * .3, j.z, bell() * .8, 1.2 + r() * 2.4, bell() * .5, .5 + r() * .8, .0022, 1.2, .02, .85, 0, 0, -1.2) }
+      else { const v = (1.6 + r() * 3.0) * j.size, k = r() * .16 * j.size; smoke.add(WISP, j.x + j.dx * k + bell() * .03, j.y + j.dy * k, j.z + bell() * .06, (j.dx + Math.cos(a) * b) * v, (j.dy + Math.sin(a) * b) * v, (j.dz + bell() * .25) * v, .7 + r() * 1.0, (.05 + r() * .05) * j.size, (.42 + r() * .62) * j.size, a, bell() * 2, (.06 + r() * .12) * j.amount, ...STEAM, 0, { flip: r() < .5, drag: 2.6, lift: .8, grow: 1.8, from: r() * 4 | 0 }) }
     }
-    if (j.what === 'sparks') light(j.x + j.dx * .2, j.y + j.dy * .2, j.z + .3, HOT, (.6 + r() * .6) * j.amount, 4, 9, { key: 500 + jobs.indexOf(j) }); else if (j.what === 'fire') light(j.x, j.y + .4 * j.size, j.z + .2, [1, .50, .16], (1.0 + .4 * Math.sin(truth * 31) + r() * .4) * j.amount * j.size, 6, 5, { key: 500 + jobs.indexOf(j) })
+    if (j.what === 'sparks') light(j.x + j.dx * .3, j.y + j.dy * .3, j.z + .65, HOT, Math.min((.5 + r() * .5) * j.amount, .9), 4, 9, { key: 500 + jobs.indexOf(j) }); else if (j.what === 'fire') light(j.x, j.y + .4 * j.size, j.z + .4, [1, .50, .16], (1.0 + .4 * Math.sin(truth * 31) + r() * .4) * j.amount * j.size, 6, 5, { key: 500 + jobs.indexOf(j) })
   }
   // sparks spring off the links while the chain runs out
   function whip(t) {

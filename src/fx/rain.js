@@ -7,14 +7,14 @@ const VERT = HEAD + SHARED + NOISE + /* glsl */`
 uniform vec4 uRain; uniform vec3 uMid; in vec2 at; in float n; out vec2 vAt; out vec4 vHow; out vec3 vEye;
 void main() {
   float a = hash(n + .5), b = hash(n + 211.3), c = hash(n + 733.7), v = mix(7., 9.5, c), H = 5.2; vAt = vec2(at.x * 2. - 1., at.y); if (n > uRain.y) { gl_Position = GONE; vHow = vec4(0.); vEye = vec3(0.); return; }
-  float y = mod(a * H * 7. - uRain.x * v, H); vec3 p = uMid + vec3((b - .5) * 11., y, (hash(n + 97.1) - .5) * 7.); vec4 mv = viewMatrix * vec4(p, 1.); float px = uPix * -mv.z, r = mix(.0022, .0046, c * c), w = max(r, px * .62), l = max(w, v * .013 * (1. - uRain.z));
-  vHow = vec4(min(r / w, 1.) * mix(.55, 1., uRain.z) * smoothstep(.4, 1.2, -mv.z), w / l, uRain.z, c); vEye = normalize(cameraPosition - p); mv.xy += vec2(at.y * w, (at.x * 2. - 1.) * l); gl_Position = projectionMatrix * mv;
+  float y = mod(a * H * 7. - uRain.x * v, H); vec3 p = uMid + vec3((b - .5) * 11., y, (hash(n + 97.1) - .5) * 7.); vec4 mv = viewMatrix * vec4(p, 1.); float px = uPix * -mv.z, r = mix(.0022, .0046, c * c) * mix(1., 2.3, uRain.z), w = max(r, px * .62), l = max(w, v * .013 * (1. - uRain.z));
+  vHow = vec4(min(r / w, 1.) * mix(.55, 1., uRain.z) * smoothstep(.4, 1.2, -mv.z), w / l, uRain.z, c); vEye = normalize(cameraPosition - p); mv.xy += vec2(at.y * w * mix(1., .74 + .5 * a, uRain.z), (at.x * 2. - 1.) * l) * mix(1., .9 + .2 * b, uRain.z); gl_Position = projectionMatrix * mv;
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + /* glsl */`
 in vec2 vAt; in vec4 vHow; in vec3 vEye; out vec4 o; uniform vec4 uRain; uniform vec3 uTint;
 void main() {
   float r = length(vec2(vAt.y, mix(vAt.x * vAt.x * vAt.x, vAt.x, vHow.z))); if (r > 1.) discard; vec3 thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-vEye, uLampDir[i]) * .5 + .5, 0.), 2.5);
-  float rim = pow(r, 5.), spot = exp(-dot(vAt - vec2(.45, .3), vAt - vec2(.45, .3)) * 22.), low = smoothstep(.2, 1., -vAt.x) * (1. - r); vec3 drop = thru * (rim * .55 + spot * 1.9 + low * .5) + uSky * .25 * rim, line = thru * .20 * (1. - r) + uSky * .05; vec3 c = mix(line, drop, vHow.z) * uTint; o = vec4(c, .10 * vHow.z) * vHow.x * uRain.w;
+  float rim = pow(r, 5.), spot = exp(-dot(vAt - vec2(.45, .3), vAt - vec2(.45, .3)) * mix(22., 60., vHow.w)), low = smoothstep(.2, 1., -vAt.x) * (1. - r); vec3 drop = thru * (rim * .60 + spot * 3.6 + low * .55) + uSky * .5 * rim, line = thru * .20 * (1. - r) + uSky * .05; vec3 c = mix(line, drop, vHow.z) * uTint; o = vec4(c, .10 * vHow.z) * vHow.x * uRain.w;
 }`
 
 export class Rain {
