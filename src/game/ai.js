@@ -11,8 +11,8 @@ import { chance } from '../math.js'
 export const LEVELS = [null,
   { delay: 27, pause: [24, 60], guard: .30, tech: .05, air: .08, punish: .10, drop: .45, confirm: 0, fire: .1, learn: .15, route: 1 },
   { delay: 22, pause: [14, 40], guard: .50, tech: .15, air: .22, punish: .35, drop: .26, confirm: .35, fire: .3, learn: .35, route: 2 },
-  { delay: 18, pause: [8, 26], guard: .72, tech: .30, air: .42, punish: .62, drop: .13, confirm: .65, fire: .6, learn: .9, route: 3 },
-  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .8, route: 4 },
+  { delay: 19, pause: [14, 36], guard: .80, tech: .22, air: .30, punish: .50, drop: .24, confirm: .40, fire: .3, learn: .9, route: 2 },          // the one that defends: it blocks more often than level 4, which attacks, but it waits, lets go and seldom hits back hard
+  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .93, route: 4 },
   { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, route: 5 },
 ]
 
@@ -43,7 +43,7 @@ export const STYLES = {
 }
 
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
-export const LEAN = { sable: [0, 0, 0, .14, .18, .52], mako: [0, .77, .46, 0, 0, 0] }
+export const LEAN = { sable: [0, 0, 0, .07, .22, .52], mako: [0, .77, .46, 0, 0, 0] }
 const skill = (level, who) => { const z = LEVELS[level], k = LEAN[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
