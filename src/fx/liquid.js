@@ -33,7 +33,7 @@ void main() {
   float r = abs(vAt.y), torn = noise(vec2(vAt.x * (4. + vAt.z * .22) + vHow.y * 77., vHow.y * 13.)), e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * (x * x * x * .8 + bend));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - r * r) * clamp(1.4 - vAt.z * .012, .35, 1.), a) * vHow.z;
-  if (vStar > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar * a * (1. - r * r) * 3.8; }
+  if (vStar > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar * a * (1. - r * r) * 1.3; }
 }`
 // iA: place, start   iB: speed, life   iC: size at the start, at the end, slimness, turn   iD: what, seed, near, free
 const SKIN_V = HEAD + SHARED + NOISE + /* glsl */`

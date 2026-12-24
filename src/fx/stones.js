@@ -16,7 +16,8 @@ void main() {
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + LIT + /* glsl */`
 in vec3 vN, vPos; in vec4 vCol; out vec4 o;
-void main() { vec3 n = normalize(vN), eye = normalize(cameraPosition - vPos); o = vec4(vCol.rgb * lit(vPos, n, .1) * .32 + shine(vPos, n, eye, 24.) * vCol.a * .10, 1.); }`
+void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos), dFdy(vPos)); f *= inversesqrt(max(dot(f, f), 1e-20)); if (dot(f, eye) < 0.) f = -f; vec3 n = normalize(normalize(vN) + f * 2.);          // broken faces, not a pebble
+  o = vec4(vCol.rgb * lit(vPos, n, .1) * .46 + shine(vPos, n, eye, 24.) * vCol.a * .10, 1.); }`
 
 export class Stones {
   constructor(shared, rnd, count = 72) {
