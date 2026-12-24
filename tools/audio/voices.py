@@ -85,6 +85,14 @@ def lead_in(x, most=.11, at=2500):
     lo = follow(lp(x, 900), .004, .03); v = int(np.argmax(lo > .22 * peak(lo))); a = max(0, v - n_of(most)); return fade(x[a:], .012 if a else .002, 0)
 
 
+def pause(x, most=.3, thr=-36.):
+    """shortens every silence inside a line to `most` seconds"""
+    e = follow(x, .003, .02); quiet = np.r_[False, e < gain(thr) * peak(e), False].astype(int); a, b = np.flatnonzero(np.diff(quiet) == 1), np.flatnonzero(np.diff(quiet) == -1)
+    for s, z in zip(a[::-1], b[::-1]):
+        if s > 0 and z < len(x) and z - s > n_of(most): x = np.concatenate([fade(x[:s + n_of(most / 2)], 0, .02), fade(x[z - n_of(most / 2):], .02, 0)])
+    return x
+
+
 def gate(x, thr=-42., deep=-30., rel=.06):
     """quiets the room between the sounds"""
     e = follow(x, .002, rel); t = gain(thr) * peak(e); g = np.clip((e / max(t, 1e-9)) ** 2, gain(deep), 1); return x * signal.filtfilt([.02], [1, -.98], g)
@@ -138,9 +146,9 @@ def hall_on(y, wet, tail, seed=31, dark=3600, size=1.7):
     r = room(hp(y, 200), hall(2.6, seed, dark, .9, size), 0).mean(axis=1); r = np.r_[np.zeros(n_of(.028)), r]; out = pad(y, tail); m = min(len(out), len(r)); out[:m] += r[:m] * gain(wet) * np.sqrt(np.mean(y ** 2) / np.mean(r[:len(y)] ** 2)); return out
 
 
-def announce(x, aim=92., low=.93, deep=-6., drive=4., wet=-13., tail=1.2, slow=1., begin=.075):
+def announce(x, aim=92., low=.93, deep=-6., drive=4., wet=-13., tail=1.2, slow=1., begin=.075, gap=None):
     """one line: brought down to the same deep pitch (throat a little bigger, the rest of the way with the vowels kept), a second voice an octave below where there is room for one, warm overload, the common tone, a little hall"""
-    x = lead_in(de_ess(hp(tight(x, -38, .003), 45)), begin); y = speed(x, low); f = tone_of(y); down = float(np.clip(aim / f, .72, 1.)) if f else 1.
+    x = lead_in(de_ess(hp(tight(x, -38, .003), 45)), begin); y = speed(pause(x, gap) if gap else x, low); f = tone_of(y); down = float(np.clip(aim / f, .72, 1.)) if f else 1.
     if down < .97 or slow != 1: y = lower(y, down, slow)
     if f * down > 105:
         u = world(y, .5, 1.05); n = min(len(y), len(u)); u = hp(lp(u[:n], 2400, 2), 62, 3); y = y[:n] + u * np.sqrt(np.mean(y[:n] ** 2) / np.mean(u ** 2)) * gain(deep)
@@ -154,15 +162,19 @@ def whisper(x, low=.93, voice=-3., tail=2.2):
 
 
 HARD = dict(aim=108, begin=.035, deep=-7, wet=-14)
-CALLS = {  # line: (take, how)
-    'round1': (1, {}), 'round2': (1, {}), 'round3': (1, {}), 'fight': (10, dict(HARD, slow=1.2)), 'ko': (11, HARD), 'perfect': (1, {}), 'time': (11, dict(HARD, slow=1.15)), 'rites': (9, dict(aim=84, wet=-11, tail=1.8, slow=1.12)),
-    'cuts': (3, {}), 'gears': (2, {}), 'furnace': (3, {}), 'breaker': (1, {}), 'lastlight': (2, {}), 'steelmill': (2, dict(begin=.24)), 'mako': (2, {}), 'sable': (1, dict(begin=.13)), 'makowins': (3, {}), 'sablewins': (1, dict(begin=.13)), 'draw': (3, {}), 'counter': (6, HARD), 'ready': (2, {}),
-    'untouched': (7, dict(begin=.03)), 'double': (7, HARD), 'extra': (2, {}),
+CALLS = {  # name: its readings, each one (take, how) or (take, how, another line of voices_engine.py)
+    # the round is called in 1.1 s, because the fight begins 1.2 s after it
+    'round1': [(3, dict(begin=.04, slow=.88), 'quick_1'), (5, dict(begin=.04), 'quick_1')], 'round2': [(1, dict(begin=.04), 'quick_2'), (2, dict(begin=.04), 'quick_2')], 'round3': [(4, dict(begin=.04, slow=.9), 'quick_3'), (1, dict(begin=.04), 'quick_3')],
+    'fight': [(10, dict(HARD, slow=1.2)), (15, dict(HARD, slow=1.2))], 'ko': [(11, HARD), (13, HARD)],
+    'rites': [(9, dict(aim=84, wet=-11, tail=1.8, slow=1.12)), (8, dict(aim=84, wet=-11, tail=1.8, slow=1.12))], 'perfect': [(1, {})], 'time': [(11, dict(HARD, slow=1.15))], 'ready': [(2, {})], 'draw': [(3, {})], 'counter': [(6, HARD)],
+    'cuts': [(3, {})], 'gears': [(2, {})], 'furnace': [(3, {})], 'breaker': [(1, {})], 'lastlight': [(2, {})], 'steelmill': [(2, dict(begin=.24))], 'untouched': [(7, dict(begin=.03))], 'double': [(7, HARD)], 'extra': [(2, {})],
+    'mako': [(2, {}), (4, {}, 'mayko')], 'sable': [(1, dict(begin=.13)), (2, dict(begin=.13))], 'sablewins': [(1, dict(begin=.13)), (2, dict(begin=.13))], 'makowins': [(4, dict(gap=.26), 'maykowins2'), (2, dict(gap=.26), 'maykowins')],
 }
 
 
 def call():
-    for k, (n, how) in CALLS.items(): put(f'call_{k}', 1, even(announce(take('call', k, n), **how)))
+    for k, readings in CALLS.items():
+        for i, (n, how, *line) in enumerate(readings, 1): put(f'call_{k}', i, even(announce(take('call', *line or [k], n), **how)))
     put('call_title', 1, even(whisper(take('call', 'title', 2))))
 
 
@@ -189,6 +201,17 @@ def body(x, a, b, to=1., want=None, much=.8, most=11., beast=None, rough=None, s
     y = gate(y, floor); y = press(y / peak(y), -16, 2.5, .004, .09, 4); y = sat(y, drive, .5); y = tight(hp(y, 60, 3), -34, .003); return ends(y, .002, end)
 
 
+def heal(x, a, b, f=.004):
+    """a tick inside a breath: the stretch from a to b is replaced by the breath right before it"""
+    a, b, f = n_of(a), n_of(b), n_of(f); n = b - a; w = np.ones(n); w[:f] = np.linspace(0, 1, f); w[-f:] = np.linspace(1, 0, f); y = x.copy(); y[a:b] = x[a:b] * np.sqrt(1 - w) + x[a - n:a] * np.sqrt(w); return y
+
+
+def winded(y, at, air, db=-3., soft=.025, end=.05):
+    """a sound from the throat and, `at` seconds later, the air that is knocked out behind it"""
+    a = n_of(at); z = np.zeros(max(len(y), a + len(air))); z[:len(y)] = y / peak(y); z[a:a + len(air)] += fade(air, soft, 0) / peak(air) * gain(db)
+    return ends(tight(sat(z / peak(z), 2, .5), -34, .003), .002, end)
+
+
 LEVEL = dict(effort_light=-19, effort_heavy=-15, shout=-15, pain_light=-19, pain_heavy=-15, ko=-15, breath=-26, jump=-19, land_hurt=-19, win=-17)
 
 
@@ -199,12 +222,13 @@ def fighter(name, sounds):
 
 def mako():
     a, b, c = clip('218894'), clip('218895'), clip('218893'); m = lambda x, s, e, to=1., **k: body(x, s, e, to, **{'want': MAKO, 'rough': -15, **k})
+    r = lambda x, s, e, to: m(x, s, e, to, much=.45, rough=None); huff = lambda s, e, to=.8: r(clip('85536'), s, e, to)  # real hits, and his breath pressed out
     fighter('mako', {
-        'effort_light': [m(a, 9.2, 9.52), m(a, 12.8, 13.08, .82), m(b, 11.15, 11.46, .78), m(clip('401340'), 9.24, 9.5, rough=None), m(clip('401340'), .48, .7, .84, rough=None), m(clip('188057'), 6.55, 6.84, rough=None)],
+        'effort_light': [m(a, 9.2, 9.52), huff(8.24, 8.6, .88), winded(r(clip('401340'), 7.7, 8.2, .8), .09, huff(6.7, 7.05), -4), m(clip('401340'), 9.24, 9.5, rough=None), m(clip('401340'), .48, .7, .84, rough=None), m(clip('188057'), 6.55, 6.84, rough=None)],
         'effort_heavy': [m(a, 0, .58, .84), m(a, 4.05, 4.54, .9), m(a, 6.1, 6.78), m(clip('80438'), 1.8, 2.3, .9, rough=None), m(c, 5.94, 6.6, 1.1), m(clip('256603'), 3.64, 4.25, .9, rough=None)],
         'shout': [m(clip('249807'), .46, 1.88, .82, beast=-9, rough=None, end=.12), m(clip('416538'), .06, .56, .8, beast=-9, rough=None, end=.1), m(clip('416537'), .08, 1.04, .74, beast=-9, rough=None, end=.12), m(clip('381943'), .02, 1.03, .82, beast=-9, rough=None, end=.12)],
-        'pain_light': [m(a, 2.31, 2.68, .78), m(b, 0, .52, 1.2), m(b, 1.2, 1.66, 1.12), m(b, 2.62, 3.0, 1.08), m(b, 9.74, 10.1, 1.1), m(clip('401340'), 5.76, 6.1, .8, rough=None)],
-        'pain_heavy': [m(a, 10.54, 11.26, .72), m(c, .05, .64, 1.1), m(c, 7.7, 8.58, 1.1), m(clip('80438'), 5.66, 6.5, .9, rough=None), m(clip('45605'), 0, .46, .8, rough=None), m(clip('209164'), .01, .5, .76, rough=None)],
+        'pain_light': [r(clip('404327'), .16, .52, .88), m(clip('128227'), 10.45, 10.76, .8, rough=None), m(b, 1.2, 1.66, 1.12), m(b, 2.62, 3.0, 1.08), m(b, 9.74, 10.1, 1.1), m(clip('401340'), 5.76, 6.1, .8, rough=None)],
+        'pain_heavy': [m(a, 10.54, 11.26, .72), m(c, .05, .64, 1.1), m(c, 7.7, 8.58, 1.1), m(clip('80438'), 5.66, 6.5, .9, rough=None), winded(r(clip('401340'), 1.1, 1.55, .8), .09, huff(8.24, 8.6), -4), winded(m(clip('404327'), .66, 1.12, .8, rough=None), .09, huff(6.7, 7.05), -4)],
         'ko': [m(clip('84353'), .09, 1.7, .72, beast=-10, rough=None, end=.25), m(clip('178410'), 2.1, 3.54, .78, beast=-10, rough=None, end=.25), m(clip('396799'), 0, 1.96, .74, beast=-10, rough=None, end=.25)],
         'breath': [m(clip('345459'), 2.2, 3.2, .8, rough=None, much=.5, end=.12, floor=-60), m(clip('345459'), 8.2, 9.15, .8, rough=None, much=.5, end=.12, floor=-60), m(clip('345459'), 4.8, 6.75, .85, rough=None, much=.5, end=.12, floor=-60), m(clip('401340'), 3.8, 4.5, .85, rough=None, end=.1)],
         'jump': [m(b, 4.17, 4.6), m(b, 6.93, 7.34, .9), m(clip('344415'), .1, .64, .9, rough=None)],
@@ -215,16 +239,18 @@ def mako():
 
 def sable():
     a, b, o = clip('345049'), clip('345045'), clip('234039'); s = lambda x, f, e, to=1., **k: body(x, f, e, to, **{'want': SABLE, 'drive': 3, **k})
+    lungs = heal(clip('151215'), 1.228, 1.244); huff = lambda f, e, to=.92, **k: s(lungs, f, e, to, **{'much': .5, **k})  # her breath, pressed out
+    t = lambda k, n, to=.9: s(take('sable', k, n), 0, 9, to, rough=-13)
     fighter('sable', {
-        'effort_light': [s(clip('337632'), 9.64, 9.98, .74), s(clip('337632'), 6.55, 7.0, .74), s(clip('337632'), 8.51, 8.84, 1.1), s(clip('242622'), .07, .46, .95), s(b, 20.02, 20.34, .8), s(a, 21.33, 21.67, .72)],
-        'effort_heavy': [s(o, 1.37, 1.9, .76), s(o, 3.69, 4.2, .82), s(clip('337632'), 7.48, 8.02, 1.05), s(clip('277562'), .22, .76, .72), s(clip('242623'), 0, .6, .88), s(o, .05, .5, .78)],
+        'effort_light': [huff(2.6, 2.98, .96), s(clip('337632'), 6.55, 7.0, .74), winded(t('blow_1', 4), .08, huff(.13, .52)), s(clip('242622'), .07, .46, .95), s(b, 20.02, 20.34, .8), winded(s(take('sable', 'blow_1', 3), 0, 9, .9), .08, huff(.97, 1.33))],
+        'effort_heavy': [s(o, 1.37, 1.9, .76), s(o, 3.69, 4.2, .82), winded(t('blow_2', 3), .08, huff(2.6, 2.98)), s(clip('277562'), .22, .76, .72), s(clip('242623'), 0, .6, .88), s(o, .05, .5, .78)],
         'shout': [s(clip('343930'), .14, .66, .72, end=.14), s(clip('344056'), .05, .6, .74, end=.1), s(clip('344028'), .05, .98, .66, end=.12), s(take('sable', 'yell_2', 1), .08, .7, .95, end=.1)],
-        'pain_light': [s(a, 3.8, 4.21, .88), s(a, 3.04, 3.5, .82), s(a, 10.24, 10.53, .8), s(a, 6.87, 7.4, .84), s(a, 18.62, 19.06, .84), s(o, 4.7, 5.08, .9)],
-        'pain_heavy': [s(a, 14.35, 14.97, .82), s(a, 15.17, 16.1, .82), s(a, 22.6, 23.23, .82), s(b, 15.17, 15.95, .9), s(b, 4.65, 5.68, .85), s(o, 2.4, 3.1, .82)],
-        'ko': [s(clip('343955'), .05, 1.5, .92, fall=.62, end=.3), s(take('sable', 'fall_2', 3), 0, 1.8, .95, end=.2), s(clip('344000'), 5.2, 6.5, .82, fall=.6, end=.3)],
-        'breath': [s(clip('252221'), .03, 1.42, .82, much=.5, end=.12, floor=-60), s(clip('242907'), .07, 1.38, .82, much=.5, end=.12, floor=-60), s(clip('151215'), .12, 1.7, .88, much=.5, end=.12, floor=-60), s(clip('337632'), .48, 1.45, .95, much=.5, end=.12, floor=-60)],
+        'pain_light': [s(a, 3.8, 4.21, .88), s(clip('425782'), .95, 1.28, .92, much=.45, end=.12), winded(s(clip('241546'), .45, .8, .94), .08, huff(2.6, 2.98)), winded(t('blow_1', 1, .88), .08, huff(.13, .52)), s(a, 18.62, 19.06, .84), s(o, 4.7, 5.08, .9)],
+        'pain_heavy': [winded(t('hit_4', 4, .86), .1, huff(3.44, 3.95)), winded(s(clip('232472'), 2.31, 2.78, .88), .08, huff(1.82, 2.09)), s(a, 22.6, 23.23, .82), s(b, 15.17, 15.95, .9), s(b, 4.65, 5.68, .85), s(o, 2.4, 3.1, .82)],
+        'ko': [winded(s(clip('343948'), 0, .62, .76, fall=.5, end=.3, rough=-13), .52, s(clip('351160'), .95, 1.75, .8, much=.5, end=.25), -5, end=.2), s(take('sable', 'fall_2', 3), 0, 1.8, .95, end=.2), s(clip('344000'), 5.2, 6.5, .82, fall=.6, end=.3)],
+        'breath': [s(lungs, 1.78, 3.3, .88, much=.5, end=.12, floor=-60), s(clip('242907'), .07, 1.38, .82, much=.5, end=.12, floor=-60), s(lungs, .12, 1.7, .88, much=.5, end=.12, floor=-60), s(clip('337632'), .48, 1.45, .95, much=.5, end=.12, floor=-60)],
         'jump': [s(a, 11.45, 11.8, .7), s(clip('232472'), 4.58, 5.0, .9), s(b, 20.4, 20.7, .8)],
-        'land_hurt': [s(a, 9.23, 9.73, .74), s(clip('252236'), .02, .5, .8), s(a, 23.92, 24.36, .78)],
+        'land_hurt': [s(a, 9.23, 9.73, .74), s(clip('252236'), .02, .5, .8), huff(3.44, 3.95, .86, much=.8)],
         'win': [s(take('sable', k, n), 0, 9, .95, much=.5, end=.1) for k, n in (('slow', 1), ('done', 1), ('hm', 1))],
     })
 

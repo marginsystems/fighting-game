@@ -4,6 +4,8 @@ Engine: Qwen3-TTS (pip install qwen-tts), model Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDe
 from the words below, nobody was cloned. The takes stay in work/takes/<voice>/<line>_<seed>.wav; voices.py picks and works on them.
 The random seed is set once per batch (seed * 1000 + place of the batch), so a take comes back bit by bit only in the same batch.
 In the crowd, takes 1 and 2 of the name were spoken as "Mako!"; from 3 on it is spelled "Mayko!", which gives the right vowel.
+The announcer says it right from "Mako." alone, but swallows the second syllable before "wins": there it is "Mayko... wins.", with a pause.
+A line that ends in _ (blow_) speaks all lines that begin like that.
   python voices_engine.py <model folder> [voice] [line] [seeds, like 1-6]"""
 import os, sys, time
 import numpy as np
@@ -19,12 +21,16 @@ VOICES = {
 LINES = {  # what is said, and how
     'call': {
         'round1': ('Round one.', 'Ominous and slow, the first bell of a ceremony.'), 'round2': ('Round two.', 'Ominous and slow, darker than before.'), 'round3': ('Final round.', 'Very slow, heavy with threat, now it is life or death.'),
+        'quick_1': ('Round one!', 'Dark and hard, in the deepest bass, a short command, both words quick and close together, no pause.'), 'quick_2': ('Round two!', 'Dark and hard, in the deepest bass, a short command, both words quick and close together, no pause.'),
+        'quick_3': ('Final round!', 'Dark and hard, in the deepest bass, a short command, both words quick and close together, no pause.'),
         'fight': ('Fight.', 'He does not shout. One slow, heavy, dark command in the deepest bass, the vowel drawn out, full of threat.'), 'ko': ('Knock-out.', 'He does not shout. Slow, heavy and dark, in the deepest bass, a cold verdict with great power.'), 'perfect': ('Perfect.', 'Slow, cold admiration.'), 'time': ('Time.', 'He does not shout. One slow, heavy, dark word in the deepest bass, the vowel drawn out, final.'),
         'rites': ('Last rites.', 'A death sentence. Very slow and very deep, a dark rumble in the chest, both words drawn out and clearly pronounced.'), 'title': ('Last rites.', 'A deep whisper, very close to the ear, slow and full of breath.'),
         'cuts': ('Thousand cuts.', 'A death sentence, slow and deep.'), 'gears': ('Into the gears.', 'A death sentence, slow and deep.'), 'furnace': ('Furnace.', 'A death sentence, slow and deep.'), 'breaker': ('Bonebreaker.', 'A death sentence, slow and deep.'),
         'lastlight': ('Last light.', 'Slow, deep and final.'), 'steelmill': ('Steel mill.', 'Slow, deep and crushing.'), 'mako': ('Mako.', 'He names a feared champion, slow and deep.'), 'sable': ('Sable.', 'He names a feared champion, slow and deep.'),
         'makowins': ('Mako wins.', 'He proclaims the winner, slow, deep, triumphant.'), 'sablewins': ('Sable wins.', 'He proclaims the winner, slow, deep, triumphant.'), 'draw': ('Draw.', 'Slow, deep and grim.'), 'counter': ('Counter.', 'One short, hard, dark command, low, from deep in the chest.'), 'ready': ('Ready.', 'Low and tense, the calm before the blow.'),
         'untouched': ('Untouched.', 'Slow, cold admiration, in the deepest bass, every syllable heavy.'), 'double': ('Both down.', 'He does not shout. Slow, heavy and dark, in the deepest bass, a cold verdict with great power.'), 'extra': ('Ten more seconds.', 'Urgent but calm, low and tense, every word clear, a command that allows no answer.'),
+        'mayko': ('Mayko.', 'He names a feared champion, slow and deep, two clear syllables, MAY and KOH, the KOH full and held.'), 'maykowins': ('Mayko... wins.', 'He proclaims the winner, slow, deep, triumphant. The name in two clear syllables, MAY and KOH, the KOH full and held, then a short silence, then the word wins.'),
+        'maykowins2': ('Mayko! Wins!', 'He proclaims the winner, slow, deep and heavy, not high. The name stands alone, MAY and KOH, the KOH full and held. A short silence. Then the word wins.'),
     },
     'mako': {
         'laugh': ('Heh, heh, heh, heh.', 'A slow, low, cruel laugh deep in the chest.'), 'down': ('Stay down.', 'Quiet, cold and threatening, almost a growl, out of breath after a fight.'), 'next': ('Next.', 'One word, bored and threatening, almost a growl.'), 'scrap': ('Scrap metal.', 'Full of contempt, low, slow, almost a growl.'),
@@ -35,6 +41,8 @@ LINES = {  # what is said, and how
         'slow': ('Too slow.', 'Quiet, cold and precise, slightly out of breath after a fight.'), 'done': ("We're done here.", 'Quiet, cold and final, slightly out of breath after a fight.'), 'hm': ('Hm. Pathetic.', 'Cold contempt, quiet.'), 'stay': ('Stay down.', 'Quiet, cold and precise.'),
         'cry1': ('Hyaaaaaah!', 'She speaks no word: one fierce, sharp battle cry at full power.'), 'cry2': ('Haaaaaaah!', 'She speaks no word: one fierce, sharp battle cry at full power.'), 'cry3': ('Yaaaaaah!', 'She speaks no word: one fierce, sharp battle cry at full power.'),
         'dying': ('Aaaaaaah...', 'She speaks no word: a long hoarse scream of a beaten woman that falls in pitch and dies away.'),
+        'hit_4': ('Oof!', 'She speaks no word: the air is knocked out of her lungs, short, dull and breathy.'),
+        'blow_1': ('Hah!', 'She speaks no word: one very short, hard burst of breath and voice on a quick strike.'), 'blow_2': ('Hyah!', 'She speaks no word: one short, throaty grunt of effort on a strike, hard and rough.'),
         'yell_1': ('Hah!', 'She speaks no word: one short, hard, hoarse battle cry from the belly, low and rough, full of breath.'), 'yell_2': ('Raaah!', 'She speaks no word: one short, hoarse, furious battle cry from the chest, low, throaty and rough.'),
         'yell_3': ('Hraagh!', 'She speaks no word: one short, throaty growl that breaks out into a hoarse shout, low and rough.'), 'yell_4': ('Uaaah!', 'She speaks no word: one hoarse shout of effort from the chest, low and rough, full of breath.'),
         'fall_1': ('Aaargh... uuhh...', 'She speaks no word: a hoarse cry of pain from the chest that breaks, falls in pitch and dies away in breath.'), 'fall_2': ('Uaaagh... aah...', 'She speaks no word: a low, rough cry of a beaten fighter that breaks, falls and ends in a last breath.'),

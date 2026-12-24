@@ -39,13 +39,15 @@ export function createAudio(events, { muted = false } = {}) {
     // once per picture: the match, for steps, music and crowd. stage may offer floor(x, z): steel, puddle, grate
     update(match, real, stage) { fed = performance.now(); if (show && ctx.state === 'running') safe(() => show.update(match, ctx.currentTime, stage)) },
   }
-  events?.on('*', (data, name) => { if (show && ctx.state === 'running') safe(() => show.hear(name, data, ctx.currentTime)) })
+  // behind the loading picture the game plays its scenes once to itself. Nobody hears that: the flow asks for its first piece when it is ready
+  const early = () => wish.song === undefined && !!window.game?.flow
+  events?.on('*', (data, name) => { if (show && ctx.state === 'running' && !early()) safe(() => show.hear(name, data, ctx.currentTime)) })
   // a finger wakes the sound only when it lifts, so listen for that here too
   for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => { if (!M || ctx.state !== 'running') A.wake() }, { passive: true, capture: true })
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!muted) ctx.resume()?.catch?.(() => {}) }); addEventListener('pagehide', () => ctx?.suspend())
   const menus = createMenus(globalThis.document?.getElementById('ui'), (what, d) => { if (show && ctx.state === 'running') safe(() => show.menu(what, d, ctx.currentTime)) })
   // until the game hands over the match itself, follow the running one
-  const follow = () => { requestAnimationFrame(follow); safe(() => menus.update()); if (show && ctx.state === 'running') safe(() => { show.music.idle(window.game?.match, ctx.currentTime); if (window.game) A.pause(window.game.paused) }); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
+  const follow = () => { requestAnimationFrame(follow); safe(() => menus.update()); if (early()) return; if (show && ctx.state === 'running') safe(() => { show.music.idle(window.game?.match, ctx.currentTime); if (window.game) A.pause(window.game.paused) }); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(follow)
   return A
 }

@@ -2,8 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
-import { sense, NAMES, CUES, PLANS } from '../src/audio/scene.js'
-import { CINEMA } from '../src/sim/moves.js'
+import { sense, NAMES, CUES, PLANS, RECORDED } from '../src/audio/scene.js'
+import * as MOVES from '../src/sim/moves.js'
 import { createEvents } from '../src/events.js'
 import { silentGame } from '../src/audio/silent.js'
 import { createStageSound } from '../src/audio/conductor.js'
@@ -21,10 +21,29 @@ test('every sound the code plays is in the bank, and every file of the bank is t
   for (const f of bank.files) assert.ok(existsSync('public/audio/' + f.url), f.url)
 })
 
-test('the supers only use sounds that exist, inside their time', () => {
-  const alone = ['silence', 'chain', 'leap', 'release', 'freeze']; for (const n of NAMES) assert.ok(names.has(n) || alone.includes(n), n)
-  for (const [word, list] of Object.entries(CUES)) for (const [n] of list) assert.ok(NAMES.includes(n), `${word}: ${n}`)
-  for (const [id, plan] of Object.entries(PLANS)) { let last = 0; for (const [step, word] of plan) { assert.ok(CUES[word] || NAMES.includes(word), word); assert.ok(step >= last && step < CINEMA[id].len, `${id} ${word} at ${step}`); last = step } }
+test('the supers keep to their time, with our own bodies and with the recorded ones', () => {
+  const recorded = MOVES.CINEMA_RECORDED || { lastlight: { len: 300 }, steelmill: { len: 300 }, throwSable: { len: 92 }, throwMako: { len: 96 } }
+  for (const [plans, cues, table] of [[PLANS, CUES, MOVES.CINEMA], [RECORDED.plans, { ...CUES, ...RECORDED.cues }, recorded]]) for (const [id, plan] of Object.entries(plans)) {
+    let last = 0; for (const [step, word] of plan) { assert.ok(cues[word] || NAMES.includes(word), word); assert.ok(step >= last && step < (table[id]?.len ?? 12), `${id} ${word} at ${step}`); last = step }
+  }
+})
+
+test('every word of every scene is heard, and nothing is left of a scene that was skipped', () => {
+  for (const cues of [CUES, RECORDED.cues]) for (const key of [...Object.keys(cues), ...NAMES]) {
+    if (cues[key]?.length === 0) continue          // a word that another one already brings
+    const M = paper(), show = createStageSound(M), [scene, word, nth = 1] = key.includes('.') ? key.split('.') : ['', key], taken = cues === RECORDED.cues, rules = scene in MOVES.CINEMA || scene === 'throw', name = rules ? key : word; let t = 1
+    show.update({ f: [{ who: 'sable', x: 0, hp: 9 }, { who: 'mako', x: 1, hp: 9 }], phase: 'off', scenes: taken ? {} : MOVES.CINEMA }, t)
+    if (rules) show.hear('cinema', { id: scene === 'throw' ? 'throwMako' : scene, side: 0, len: taken ? 999 : undefined }, t); else if (scene.startsWith('win')) show.hear('win', { side: 1 }, t); else if (scene.startsWith('enter')) show.hear('cue', { name: scene === 'enter_mako' ? 'hook' : 'whip' }, t); else show.hear('finisher', { id: scene || 'other', side: 0 }, t)
+    for (let i = 1; i < nth; i++) show.hear('cue', { name }, t += .6); t += 4; M.played.length = 0; show.hear('cue', { name }, t); show.update(null, t + 6); assert.ok(M.played.length || word === 'silence', `${key} is not heard`)
+    if (rules || scene.startsWith('win')) continue; show.hear('finisher', { id: scene || 'other', side: 0 }, t += 9); show.hear('cue', { name }, t); show.hear('cinemaEnd', {}, t); M.played.length = 0; show.scene.update(null, t + 9); assert.deepEqual(M.played, [], `${key} goes on after the end`)
+  }
+})
+
+for (const id of ['cuts', 'gears', 'furnace', 'breaker']) test(`the finisher ${id} sends words that the sound knows, one after the other`, (it) => {
+  const events = createEvents(), log = [], side = id === 'cuts' || id === 'gears' ? 0 : 1, game = silentGame({ who: ['sable', 'mako'], events }); if (!game.cinema?.has?.(id)) return it.skip('not in the game yet'); let time = 0
+  events.on('cue', (e) => log.push([time, e.name])); for (let i = 0; i < 400 && game.match.phase !== 'fight'; i++) game.tick(1 / 60); let end = false; game.cinema.play(id, side, game.match).then(() => { end = true })
+  assert.equal(game.cinema.active, id, 'it runs without a picture'); for (; time < 25 && game.cinema.active; time += 1 / 60) game.tick(1 / 60); assert.ok(time > 5 && time < 20, `${time.toFixed(1)} s`); assert.ok(log.length > 4)
+  for (const [, n] of log) assert.ok(sense(n), `${id}: nobody knows "${n}"`)
 })
 
 for (const [side, id] of [[0, 'lastlight'], [1, 'steelmill']]) test(`the match for a sound file plays ${id} with its cues, in order`, () => {

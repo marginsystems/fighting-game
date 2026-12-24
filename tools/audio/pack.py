@@ -24,6 +24,11 @@ def tidy(x, floor):
     e = np.abs(x).max(axis=1) if x.ndim > 1 else np.abs(x); on = np.nonzero(e > e.max() * gain(floor))[0]; x = x[:min(len(x), on[-1] + n_of(.03))].copy(); n = min(len(x), n_of(.03)); w = np.linspace(1, 0, n) ** 2; x[-n:] *= w[:, None] if x.ndim > 1 else w; return x
 
 
+def spoken(x):
+    """when the words of a line are over and only the hall still rings"""
+    e = np.abs(hp(x.mean(axis=1), 200)); k = n_of(.03); e = np.sqrt(np.convolve(e ** 2, np.ones(k) / k, 'same')); return float(np.nonzero(e > e.max() * gain(-13))[0][-1] / SR)
+
+
 def pack(name, dirs, one, two, floor):
     ps = sorted((p for d in dirs for p in glob.glob(f'{HOME}/out/{d}' + ('' if d.endswith('.wav') else '/*.wav')) if os.path.basename(p) not in SKIP), key=order); files, sounds = [], {}
     for ch, rate in ((1, one), (2, two)):
@@ -35,7 +40,7 @@ def pack(name, dirs, one, two, floor):
             stem = os.path.basename(p)[:-4]; loop_ = stem in LOOPS; got += 1
             if loop_: r = n_of(ROLL); body = np.concatenate([x[-r:], x, x[:r]]); start, length = at + r, len(x)
             else: body = tidy(x, floor); start, length = at, len(body)
-            sounds.setdefault(name_of(os.path.basename(p)), []).append([f'{name}{ch}', round(start / SR, 6), round(length / SR, 6)] + ([1] if loop_ else [])); parts += [body, np.zeros((n_of(GAP), ch), np.float32)]; at += len(body) + n_of(GAP)
+            sounds.setdefault(name_of(os.path.basename(p)), []).append([f'{name}{ch}', round(start / SR, 6), round(length / SR, 6)] + ([1] if loop_ else [0, round(spoken(x), 3)] if stem.startswith('call_') else [])); parts += [body, np.zeros((n_of(GAP), ch), np.float32)]; at += len(body) + n_of(GAP)
         if not got: continue
         x = np.concatenate(parts); wav, out = f'{HOME}/{name}{ch}.wav', os.path.join(OUT, f'{name}{ch}.webm'); sf.write(wav, x, SR, subtype='FLOAT')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libopus', '-b:a', f'{rate}k', '-vbr', 'on', '-compression_level', '10', '-application', 'audio', '-frame_duration', '20', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', out], check=True); os.remove(wav)

@@ -11,14 +11,11 @@ from bodies import BOOT, THUD, PLATE
 from place import NEAR, bed, wrap
 
 BEAT = 40000 / SR                                                   # half-time beat of the fight music, 144 a minute
-OOH = [101309, 101312, 101313, 101314, 237684, 237683, 237675]      # fsd a stadium just misses
-SHOCK = [150960, 150961, 150963, 264376, 101312, 196320]            # fsd shocked crowds
-CHEER = [397434, 130568, 426761, 112254, 267247, 35037, 412162, 332300, 346684, 101319, 223745]    # fsd cheering
-WILD = [264377, 223745, 130568, 112254, 57587, 426761, 361551]      # fsd people who go wild
 ANGRY = [150954, 316640, 25270, 333392]                             # fsd angry people
-HANDS = [361551, 57587, 354037, 112254, 324186]                     # fsd clapping
-ARENA = [189822, 191916, 99162, 99166, 197281, 267248, 340965]      # fsd cheering in arenas and streets
-MEN = [274510, 332318, 332316, 332310, 57204, 416507]               # fsd a few men close by who cheer
+HANDS = [361551, 57587, 354037, 112254, 324186, 346684]             # fsd clapping
+NEARBY = [(332306, 0.), (332304, 8.4), (332305, 4.9), (332300, 1.4), (332306, .7), (332305, 1.4), (332300, .7), (332304, 9.1)]           # fsd seven people who are happy, from which second on
+MISS = [(237683, 3.5), (237683, 5.), (237682, 5.), (237682, 5.5), (237675, 2.5), (237675, 4.), (101314, 1.5), (237683, 4.), (237675, 3.)]           # fsd the best moments of a stadium that says ooh
+LARGE = [(346689, 14.), (223745, 2.1), (397434, 2.1), (169944, .7), (267247, 3.5), (169233, 1.4), (257813, 0.), (99966, .7), (346689, 14.7), (169944, 0.)]    # fsd many of them
 BREATH = [344415, 344407, 344417, 333402, 333396, 401333, 414213]   # fsd one person gasps
 TALK = [60688, 354057, 22519, 60689, 267250, 338964]                # fsd people who wait and talk
 
@@ -38,16 +35,38 @@ def people(r, ids, sec, groups=5, shape_=((0, 0), (.08, 1), (.5, .8), (1, 0)), k
 
 
 def out_(x, loud, sec): return to_loud(press(fade(x[:n_of(sec)], .008, min(.6, sec * .3)), -20, 2.2, .02, .2), loud, .4, -3)
-def ooh(r): return out_(people(r, OOH, 1.9, 6, ((0, 0), (.14, .75), (.3, 1), (.62, .5), (1, 0))), -21, 2.4)
+def ohs(r, sec, arc, many=2, k=(.94, 1.04), wet=-11):
+    """a stadium that just misses: two real ones, left and right"""
+    out = np.zeros((n_of(sec), 2)); W = [MISS[i] for i in r.permutation(len(MISS))[:many]]
+    for i, w in enumerate(W):
+        x = seg(w, sec, k[0] + (k[1] - k[0]) * r.random()) * gain(-2.5 * i); a = ((.55 - 1.1 * (i % 2)) * (1 if r.random() < .5 else -1) + 1) * np.pi / 4; d = int(SR * (.008 + .012 * r.random())); y = np.r_[np.zeros(d), x][:len(x)] * .4
+        out += np.stack([x * np.cos(a) + y * np.sin(a), x * np.sin(a) + y * np.cos(a)], axis=1)
+    return room(out * curve([(t * sec, v) for t, v in arc], sec)[:len(out), None], NEAR, wet, 0, True)
+
+
+def ooh(r): return out_(ohs(r, 2., ((0, 0), (.08, 1), (.5, .8), (1, 0))), -21, 2.5)
 def gasp(r):
     """thirty people pull in their breath, then some of them find a sound for it"""
     s = 2.; out = np.zeros((n_of(s), 2))
     for i in range(30):
         x = tight(clip(BREATH[int(r.integers(len(BREATH)))]), -28, .01, .5); x = speed(x, .76 + .3 * r.random())[:n_of(.9)]; x = lp(hp(x, 220), 5200 + 3000 * r.random(), 1); x = x / (np.max(follow(x, .01, .05)) + 1e-6) * .1 * gain(-9 * r.random()); at = n_of(min(.4, .02 + abs(.07 * r.normal()))); a = 1.8 * r.random() * np.pi / 4; m = min(len(x), len(out) - at); out[at:at + m, 0] += x[:m] * np.cos(a); out[at:at + m, 1] += x[:m] * np.sin(a)
-    x = room(out, NEAR, -6, 0, True); y = people(r, OOH + SHOCK, 1.5, 5, ((0, 0), (.3, 0), (.5, 1), (1, 0)), (.86, 1.02)); x[:len(y)] += y[:len(x)] / np.std(y) * np.std(x[:n_of(.8)]) * gain(-5); return out_(x, -21, 2.)
-def cheer(r): return out_(people(r, ARENA, 2.6, 3, ((0, 0), (.1, 1), (.45, .8), (1, 0)), (.9, 1.04)) + people(r, MEN, 2.6, 5, ((0, 0), (.08, 1), (.4, .7), (1, 0)), (.86, 1.02), -7) * gain(-1) + people(r, CHEER, 2.6, 3, ((0, 0), (.1, 1), (.45, .8), (1, 0)), (.88, 1.02)) * gain(-3), -20, 3.2)
-def roar(r):
-    x = people(r, ARENA + WILD, 5.6, 9, ((0, 0), (.05, 1), (.3, .95), (.65, .6), (1, 0)), (.82, 1), -8, .3); y = people(r, MEN, 2.6, 7, ((0, 0), (.05, 1), (.5, .8), (1, 0)), (.8, 1), -7, .3); x[:len(y)] += y[:len(x)]; return out_(x, -16.5, 6.4)
+    x = room(out, NEAR, -6, 0, True); y = ohs(r, 1.7, ((0, 0), (.09, .5), (.2, 1), (.5, .6), (1, 0)), 2, (.98, 1.08), -9); m = min(len(x), len(y)); x[:m] += y[:m] / np.std(y) * np.std(x[:n_of(.8)]) * gain(1); return out_(x, -21, 2.2)
+def seg(where, sec, rate):
+    n, a = where; x = speed(clip(n)[n_of(a):][:n_of(sec * rate + .05)], rate)[:n_of(sec)]; x = hp(pad(x, max(0, sec - len(x) / SR)), 140, 2); return x / np.std(x) * .1
+
+
+def glad(r, sec, near_, large, wet, claps, arc):
+    """people who are glad: a few close by, a larger crowd behind them, hands. Two or three groups are enough, many blur into booing, and slowed down they would sound angry"""
+    N = [NEARBY[i] for i in r.permutation(len(NEARBY))[:near_]]; L = [LARGE[i] for i in r.permutation(len(LARGE))[:large]]; out = np.zeros((n_of(sec), 2)); m = near_ + large
+    for i, (w, g) in enumerate([(w, 0) for w in N] + [(w, -2) for w in L]):
+        x = seg(w, sec, .98 + .07 * r.random()) * gain(g - 2 * r.random()); a = (((i + .5) / m * 2 - 1) * .8 + 1) * np.pi / 4; d = int(SR * (.007 + .012 * r.random())); y = np.r_[np.zeros(d), x][:len(x)] * .35      # the other side hears it a moment later
+        out += np.stack([x * np.cos(a) + y * np.sin(a), x * np.sin(a) + y * np.cos(a)], axis=1)
+    y = people(r, HANDS, sec, 4, ((0, 0), (.16, .5), (.45, 1), (.8, .7), (1, 0)), (.95, 1.08), -10); k = min(len(out), len(y)); out[:k] += y[:k] / np.std(y) * np.std(out) * gain(claps)
+    return room(out * curve([(t * sec, v) for t, v in arc], sec)[:len(out), None], NEAR, wet, 0, True)
+
+
+def cheer(r): return out_(glad(r, 2.8, 1, 1, -11, -13, ((0, 0), (.05, 1), (.6, .85), (1, 0))), -21, 3.3)
+def roar(r): return out_(glad(r, 5.6, 2, 2, -10, -11, ((0, 0), (.04, 1), (.5, .9), (.75, .55), (1, 0))), -16.5, 6.4)
 def boo(r): return out_(people(r, ANGRY, 2.6, 5, ((0, 0), (.15, 1), (.5, .8), (1, 0)), (.78, .94)), -22, 3.2)
 def clap(r): return out_(people(r, HANDS, 4.6, 5, ((0, 0), (.06, 1), (.5, .75), (1, 0)), (.88, 1.02), -11), -23, 5.2)
 
@@ -87,12 +106,14 @@ def chant_mako(r): return singing(r, 'mako')
 def chant_sable(r): return singing(r, 'sable')
 
 
+# many were made. These are the ones that a model which knows sounds by name takes for joy, awe and shock, not for anger
+PICK = dict(cheer=(10, 17, 7, 14, 6, 13), roar=(7, 3, 8), ooh=(11, 5, 8, 7, 10, 15, 6), gasp=(5, 7, 3, 10, 8, 2))
 LOOPS = dict(murmur=-33, chant=-24, chant_mako=-24, chant_sable=-24)
 MAKE = dict(murmur=1, chant=1, chant_mako=1, chant_sable=1, ooh=7, gasp=6, cheer=6, roar=3, boo=2, clap=2)
 
 
 def one(job):
-    name, k = job; r = rng([seed(name), k, 5]); x = globals()[name](r)
+    name, k = job; r = rng([seed(name), PICK[name][k] if name in PICK else k, 5]); x = globals()[name](r)
     if name in LOOPS: x = x * gain(LOOPS[name] - lufs(x))
     save(f'{HOME}/out/crowd/{name}' + ('' if name in LOOPS else f'_{k + 1}') + '.wav', x); return name, k + 1, dict(report(x), lufs=round(lufs(x), 1))
 

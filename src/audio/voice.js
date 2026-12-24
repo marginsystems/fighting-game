@@ -10,23 +10,23 @@ export function createVoice(M, fight) {
     const h = M.play(name, { at, group: 'voice', db, low, rate: .97 + M.r() * .06, pan: fight.at(side) }); if (!h) return null
     now[side] = { h, rank, until: h.end }; rest[side] = h.end + still; breath[side] = h.end + 1.5; return h
   }
-  function announce(name, t, { wait = 0, db = 0, room = [] } = {}) {
-    const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name); if (!M.has(id)) return null; const at = Math.max(t + wait, desk ? Math.min(desk.until + .1, t + wait + 1.2) : 0)
-    const h = M.play(id, { at, group: 'call', db }); if (!h) return null; if (desk && desk.until > at) M.stop(desk.h, at - .06, .06)      // a line that would talk over the next one ends first
-    desk = { h, until: h.end }; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, h.end - at - .5), room[1] ?? .7); return h
+  function announce(name, t, { wait = 0, db = 0, gap = .1, room = [] } = {}) {
+    const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name); if (!M.has(id)) return null; const at = Math.max(t + wait, desk ? Math.min(desk.until + gap, t + wait + 1.2) : 0)
+    const h = M.play(id, { at, group: 'call', db }); if (!h) return null; if (desk && desk.until > at) M.stop(desk.h, at - .06, .06)      // a line that would talk over the next one ends first, its hall may ring on
+    desk = { h, until: h.word ?? h.end }; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, (h.word ?? h.end) - at + .1), room[1] ?? .7); return h
   }
   const hush = (side, t) => { const o = now[side]; if (o && t < o.until) M.stop(o.h, t, .05); now[side] = null; rest[side] = 0 }
   return {
     cry, call: announce,
     // no announcer while a menu lies over the fight
     mute(on) { mute = on },
-    // both names before a match, one after the other
-    names(list, t) { list.forEach((n, i) => { const id = 'call_' + n; if (!M.has(id)) return; const h = M.play(id, { at: t + i * .98, group: 'call' }); if (h) desk = { h, until: h.end } }); M.duck('music', -6, t, 1.7, .8) },
+    // both names before a match, one after the other: the second begins when the word before it is over, only the hall of that one still rings
+    names(list, t) { let at = t; for (const n of list) { const id = 'call_' + n, h = M.has(id) && M.play(id, { at, group: 'call' }); if (h) { desk = { h, until: h.word ?? h.end }; at = desk.until + .06 } } M.duck('music', -6, t, 1.7, .8) },
     hear(name, e, t) {
       const call = (...a) => (mute ? null : announce(...a))
       switch (name) {
-        case 'round': done = false; hush(0, t); hush(1, t); call(e.final ? 'final' : e.n > 1 ? 'round2' : 'round1', t, { wait: .12 }); break
-        case 'fight': call('fight', t, { room: [.28, .3] }); break         // the music has to be back at once
+        case 'round': done = false; hush(0, t); hush(1, t); call(e.final ? 'final' : e.n > 1 ? 'round2' : 'round1', t, { wait: .04 }); break
+        case 'fight': call('fight', t, { gap: .01, room: [.28, .3] }); break         // the music has to be back at once
         case 'swing': if (e.special) cry(e.side, e.move === 'T' ? 'shout' : 'effort_heavy', t, { rank: 2, odds: .95, wait: .03 }); else if (e.level === 'heavy' || e.level === 'crush') cry(e.side, 'effort_heavy', t, { rank: 2, odds: .85, wait: .05 }); else cry(e.side, 'effort_light', t, { odds: e.level === 'light' ? .32 : .55, db: -2, wait: .02 }); break
         case 'hit': {
           const s = e.side, big = e.kind === 'heavy' || e.kind === 'crush'; if (now[s] && now[s].rank < 3) hush(s, t)

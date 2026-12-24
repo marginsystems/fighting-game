@@ -18,8 +18,9 @@ export function createMusic(M) {
     if (song !== 'fight' || over) return; const k = wanted(t); if (k === heat) return
     const at = heat < 0 ? began : k > heat ? nextBar(t) : nextBar(t, 4); heat = k; layers.forEach((h, i) => M.level(h, i <= k ? 1 : 0, at, i <= k ? (i ? .12 : .02) : 1.6))
   }
-  const sting = (name, t, db = 0) => M.play(name, { at: t, group: 'cue', db })
+  const sting = (name, t, db = 0, from = 0) => M.play(name, { at: t, group: 'cue', db, from }), RISE = 1.6          // seconds the piece for a finisher climbs before it strikes
   return {
+    first: RISE,          // seconds until the first blow of the finisher that begins
     // the game asks for a piece by name. Until it does, the rounds start the fight piece
     // the two walk in over the tension, the fight piece itself waits for the word "fight"
     ask(name, t) { asked = true; if (name === 'fight') { if (song !== 'fight') begin('tension', t) } else begin(name, t) },
@@ -36,7 +37,7 @@ export function createMusic(M) {
       else if (name === 'ko' || name === 'timeup') { if (song !== 'fight') return; over = true; layers.forEach((h) => M.level(h, 0, t + .1, name === 'ko' ? 1.6 : 2.4)); if (name === 'ko') sting('hit_ko', t, 0) }
       else if (name === 'extra') { extra = true; sting('hit_round', t, -3) }
       else if (name === 'finish') { drop(solo, t, .3); solo = [M.play('tension', { at: t + .3, group: 'music', loop: true, rise: .6 })] }
-      else if (name === 'finisher') { sting('hit_finisher', t); for (const h of solo) M.level(h, .4, t, 1) }
+      else if (name === 'finisher') { sting('hit_finisher', t, 0, Math.max(0, RISE - this.first)); for (const h of solo) M.level(h, .4, t, 1) }
       else if (name === 'win') { song = null; begin('victory', t) }
     },
     update(m, t) { if (song === 'victory' && t > began + M.length('victory') + .8) begin('menu', t); if (song === 'tension' && m?.phase === 'fight') { going = true; begin('fight', t) } if (m) health = Math.min(...m.f.map((f) => f.hp / (f.max || 1))); if (t - clock > .1 || t < clock) { clock = t; settle(t) } },

@@ -48,7 +48,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       node.connect(amp)
       if (pan || to !== null) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), at); if (to !== null) p.pan.linearRampToValueAtTime(clamp(to, -1, 1), at + (last || s.length)); amp.connect(p); p.connect(g.into) } else amp.connect(g.into)
       if (rise || from) { amp.gain.setValueAtTime(0, at); amp.gain.linearRampToValueAtTime(v, at + (rise || .004)) } else amp.gain.value = v
-      const bend = bends[g.bend], h = { src, amp, v, name, group, at, loop, end: loop ? Infinity : at + (s.length - from) / rate }
+      const bend = bends[g.bend], h = { src, amp, v, name, group, at, loop, word: at + ((s.word ?? s.length) - from) / rate, end: loop ? Infinity : at + (s.length - from) / rate }
       if (bend) { if (src.detune) bend.connect(src.detune); else h.old = rate }
       if (loop) { src.loop = true; src.loopStart = s.start; src.loopEnd = s.start + s.length; src.start(at, s.start + (from % s.length)) } else src.start(at, s.start + from, Math.max(.01, (last && last < s.length - from ? last : s.length - from)))
       if (last && !loop && last < s.length - from) { amp.gain.setValueAtTime(v, at + Math.max(0, last / rate - fall)); amp.gain.linearRampToValueAtTime(0, at + last / rate) }

@@ -2,7 +2,7 @@
 
   time      swell (rises, ends on the blow), boom, whip (a limb crosses the camera), freeze (the world stops), release (it goes on), heart (loop), ring
   blades    draw, slide and sheathe (the guard closes), line (a thin cut), cut (the last quiet one), open (all cuts at once), gore, drops (hanging rain she walks through)
-  machines  gears (loop), jam, grind, sparks, crane, rise, latch, press (the drop hammer lands)
+  machines  gears (loop), jam, grind, sparks, crane, rise, latch, finger (she snaps her fingers in the silence), press (the drop hammer lands)
   furnace   hook, drag, door, blaze, fists (from inside), bell (knuckles on the casting), burst
   bodies    snap (bones, seen from inside), stomp (one step in the silence), grab (a hand closes on leather), wrap (the chain runs round a body and bites)"""
 import sys
@@ -22,6 +22,7 @@ COG = [315753, 336328]                             # fsd gears that run
 GONG = 411574                                      # fsd a gong struck with steel
 DRAW = [(394338, 0, .57), (245204, 5.78, 6.35)]     # fsd a sword, a machete leaves its sheath
 EDGE = [(245204, .17, .5), (245204, 2.69, 3.1), (245204, 4.48, 4.9), (211190, .14, .4), (211190, 1.7, 2.), (211190, 3.1, 3.4)]      # fsd steel along steel, short
+FINGER = [361761, 361764, 361747]                   # fsd fingers that snap
 GRIND = [386097, 386136]                           # fsd steel on a grinder
 LOAD = [429130]                                    # fsd steel under load
 K = 0                                              # which variation is being made
@@ -153,9 +154,13 @@ def jam(r):
 
 
 def grind(r):
-    s = 2.6; bites = []
-    for at in (0, .42, .8, 1.13, 1.42, 1.67, 1.9): bites += [(layer(r, CRUNCH, .4, .5 + .2 * r.random(), .05, cut=130, half=.08, drive=6), at, 0, 0), (layer(r, BONE, .3, .55 + .3 * r.random(), .05, cut=250, half=.05, drive=5), at + .02, -1, 0), (layer(r, WET, .3, .6, .1, cut=200, half=.08), at + .04, -3, 0), (layer(r, THUD + STEEL, .5, .5, .06, cut=60, top=3000, half=.08, drive=4), at, -1, 0), (thump(r, 120, 48, .3, .05, .03, 8), at, -2, 0)]
-    return done(mono(glue(mix(bites, s), 5, -13, 3)), -10.5)
+    """the machine wins: a motor that takes the load again after every tooth, steel that howls, and seven bites"""
+    s = 2.7; at = (0, .42, .8, 1.13, 1.42, 1.67, 1.9); t = np.arange(n_of(s)) / SR; load = sum(np.exp(-np.maximum(0, t - a) * 7) * (t >= a) for a in at); f = 62 - 17 * np.clip(load, 0, 1); bites = []
+    for a in at: bites += [(layer(r, CRUNCH, .4, .5 + .2 * r.random(), .05, cut=130, half=.08, drive=6), a, 1, 0), (layer(r, BONE, .3, .55 + .3 * r.random(), .05, cut=250, half=.05, drive=5), a + .02, -2, 0), (layer(r, STEEL + THUD, .4, .5 + .2 * r.random(), .05, cut=80, top=4500, half=.07, drive=5), a, 0, .5 * r.random() - .25)]
+    phase = 2 * np.pi * np.cumsum(f) / SR; motor = sat(np.sin(phase) + .6 * np.sin(2 * phase + 1) + .3 * np.sin(5 * phase), 14) * (.8 + .2 * np.sin(2 * np.pi * 13 * t)); long = lambda x: np.tile(x, int(np.ceil(n_of(s) / len(x))) + 1)[:n_of(s)]
+    cogs = hp(long(speed(clip(COG[0]), .5)[n_of(.2):n_of(2.9)]), 120); howl = hp(speed(part(HOWL[1], .12, 1.9), .52), 150)[:n_of(s)]; low = hp(speed(part(LOAD[0], .5, 1.95), .5), 90)[:n_of(s)]
+    x = mix(bites + [(even(motor), 0, -5, 0), (even(cogs), 0, -3, .25), (even(howl), .02, -8, -.35), (even(low), 0, -5, .1)], s); e = curve([(0, 1), (1.9, .9), (2.2, .5), (s, 0)], s)[:len(x), None]
+    return done(mono(tail(glue(x * e, 6, -14, 3.4), -15, 1.)), -8.5)
 
 
 def sparks(r):
@@ -176,6 +181,12 @@ def rise(r):
 
 
 def latch(r): return done(mono(glue(mix([(layer(r, STEEL, .4, .62, cut=160, half=.045), 0, 0, 0), (layer(r, THUD, .3, 1.1, cut=80, top=2500, half=.04), 0, -1, 0), (layer(r, BOOT, .2, .8, cut=70, half=.04), 0, -1, 0), (layer(r, CLASH, .3, .6, cut=900, half=.04), .07, -7, 0), (thump(r, 130, 62, .25, .04, .03, 6), 0, -5, 0)]), 4)), -12)
+
+
+def finger(r):
+    """she snaps her fingers in the silence: close and dry, and then the whole hall answers"""
+    x = speed(tight(clip(FINGER[K]), -40, .002), .9); x = fade(x[:n_of(.16)], .0005, .1); x = mix([(x / peak(x) * .8, 0, 0, 0), (layer(r, FIST, .1, 1.5, cut=250, half=.012), 0, -11, 0)], 2.2)
+    return done(room(hp(sat(x, 2), 160), FAR, -9, 0, False), -17)
 
 
 def press_(r):
@@ -223,7 +234,7 @@ def snap(r):
 def stomp(r): return done(mono(tail(glue(mix([(layer(r, BOOT, .3, .62, cut=45, half=.06), 0, 0, 0), (layer(r, PLATE, .5, .55, cut=55, half=.09), 0, -1, 0), (thump(r, 100, 44, .45, .07, .035, 7), 0, -3, 0), (layer(r, STEEL, .4, .42, cut=200, top=3500, half=.06), .003, -9, 0), (layer(r, CHAIN, .3, .9, cut=1500, half=.06), .06, -17, 0)]), 4), -10, .7)), -15)
 
 
-MAKE = dict(draw=1, slide=1, grab=4, wrap=2, swell=3, boom=3, whip=4, freeze=1, release=1, heart=1, ring=1, line=6, cut=2, open=1, gore=3, sheathe=2, drops=4, gears=1, jam=1, grind=1, sparks=2, crane=1, rise=1, latch=2, press=1, hook=2, drag=1, door=2, blaze=2, fists=4, bell=2, burst=1, snap=5, stomp=2)
+MAKE = dict(draw=1, slide=1, grab=4, wrap=2, swell=3, boom=3, whip=4, freeze=1, release=1, heart=1, ring=1, line=6, cut=2, open=1, gore=3, sheathe=2, drops=4, gears=1, jam=1, grind=1, sparks=2, crane=1, rise=1, latch=2, finger=2, press=1, hook=2, drag=1, door=2, blaze=2, fists=4, bell=2, burst=1, snap=5, stomp=2)
 LOOPS = ('heart', 'gears')
 
 

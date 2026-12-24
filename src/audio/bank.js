@@ -18,7 +18,7 @@ export async function loadBank({ base, rate = 48000, small = false, onProgress =
     const run = (data) => new Promise((ok, no) => { const p = decoder(r).decodeAudioData(data, ok, no); if (p?.then) p.then(ok, no) })
     try { return await run(raw.slice(0)) } catch { return run(toCaf(raw)) }      // older Safari reads the same packets only in Apple's own box
   }
-  for (const [name, takes] of Object.entries(list.sounds)) sounds[name] = takes.map(([file, start, length, loop]) => ({ file, start, length, loop: !!loop }))
+  for (const [name, takes] of Object.entries(list.sounds)) sounds[name] = takes.map(([file, start, length, loop, word = length]) => ({ file, start, length, loop: !!loop, word }))      // word: when a spoken line is over and only the hall still rings
   await Promise.all(list.files.map(async (f) => {
     const raw = await get(`${base}${f.url}?v=${f.v}`, 'arrayBuffer'), buffer = await decode(raw, small && /^(place|crowd|music|score|voice)/.test(f.name) ? 24000 : rate)
     // the tick at the head tells how far this browser's decoder shifted everything

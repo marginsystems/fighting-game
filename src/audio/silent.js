@@ -12,17 +12,17 @@ const hammer = import.meta.env ? (await import('../stage/hammer.js')).createHamm
 
 // takes every call and every value, and does nothing. over: what is real all the same
 export const quiet = (over = {}) => new Proxy(function () {}, { get: (_, k) => (k in over ? over[k] : k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : quiet()), apply: () => quiet(), set: (_, k, v) => { over[k] = v; return true } })
-const bones = (m) => Object.values(m).find((x) => x?.bones && x?.index), body = (who) => ({ who, anim: new Animator(bones(who === 'sable' ? SK : MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: quiet() })
+const bones = (m) => Object.values(m).find((x) => x?.bones && x?.index), body = (who) => ({ who, anim: new Animator(bones(who === 'sable' ? SK : MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: quiet({ group: new THREE.Group(), bones: null, meshes: [] }) })          // no bones to cut: a finisher then takes its own numbers
 
 // a world that nobody looks at
 export function silentWorld(who) {
   const h = hammer?.({}, {}), stage = quiet({ layout, props: { hammer: h?.api } }); return quiet({ cast: who.map(body), scene: new THREE.Scene(), post: null, mocap: false, stage, update: (m, a, df, dt = 0) => h?.update(dt), reset: () => h?.reset() })
 }
 
-// read(side, match): the buttons that side holds now. tape: a fight that was played before (src/game/replay.js), it brings its own. Comes back started
-export function silentGame({ who, events, read = () => 0, tape = null }) {
+// read(side, match): the buttons that side holds now. tape: a fight that was played before (src/game/replay.js), it brings its own. audio: who wants to hear how the game bends time. Comes back started
+export function silentGame({ who, events, read = () => 0, tape = null, audio = {} }) {
   const world = silentWorld(who), replay = globalThis.window?.replay
-  const game = createGame({ world, ui: quiet({ open: null }), audio: quiet(), events, input: quiet({ read: (i) => read(i, game.match) }), players: 2, page: null })
+  const game = createGame({ world, ui: quiet({ open: null }), audio: quiet(audio), events, input: quiet({ read: (i) => read(i, game.match) }), players: 2, page: null })
   if (replay) window.replay = replay          // the game somebody plays on this page keeps its own
   if (tape && !game.flow) throw new Error('a tape can only be played with the flow of the game, src/game/flow.js')
   // with the flow the game first plays by itself and is then given this match. Without it start() already runs this match, from "round one" on
