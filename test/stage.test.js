@@ -74,6 +74,15 @@ test('stage: the book of flames has all its pictures', () => {
   let y = 0; for (const [top, wide, high] of boxes) { assert.equal(top, y); assert.ok(wide <= B.size[0]); y += high } assert.equal(y, B.size[1])
 })
 
+test('stage: the book of dust and steam has all its pictures', () => {
+  const B = JSON.parse(readFileSync(new URL('../src/stage/dust.json', import.meta.url))), b = readFileSync(at('tex/dust.webp')); assert.deepEqual([26, 28].map((k) => b.readUInt16LE(k) & 0x3fff), B.size); assert.ok(b.length < 7e5, `${b.length} bytes`); assert.ok(Math.max(...B.size) <= 4096, 'every graphics card can hold it')
+  let y = 0; for (const o of [B.fall, B.steam]) {
+    const [wide, high, move, n] = o.view; assert.ok(Math.abs(wide / high - o.pic[0] / o.pic[1]) < .01, 'pictures are not squeezed'); assert.ok(move > 0 && move < .5)
+    for (const [[w, h, top, cols], many] of [[o.pic, n], [o.light, n * 2], [o.move, n * 2]]) { assert.equal(top, y); assert.ok(w * cols <= B.size[0]); assert.ok(many === n || cols % 2 === 0, 'both pictures of a moment stand in one row'); y += Math.ceil(many / cols) * h }
+  }
+  assert.equal(y, B.size[1])
+})
+
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0; for (const m of json.meshes) for (const p of m.primitives) tris += json.accessors[p.indices].count / 3
   assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)

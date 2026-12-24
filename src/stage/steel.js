@@ -183,8 +183,10 @@ export function lighter(t, name = '') {
   let done = false; half.material.uniforms.t.value = whole; try { card.setRenderTarget(rt); card.render(half, new THREE.Camera()); card.readRenderTargetPixels(rt, 0, 0, W, H, data); done = !card.getContext().isContextLost() } catch (e) { console.warn('stage: full size', name, e.message) } finally { card.setRenderTarget(was); whole.dispose(); rt.dispose() }
   return done ? Object.assign(new THREE.DataTexture(data, W, H), { magFilter: THREE.LinearFilter, needsUpdate: true }) : t
 }
-export function loadPicture(name, { srgb = false, wrap = true, aniso = 8, flip = false } = {}) {
-  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).then((t) => lighter(t, name)).catch((e) => plain(name, e)).then((t) => { t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
+// a picture that holds only one number per point takes one byte there instead of four
+const one = (t) => { const { data: d, width, height } = t.image; if (d) { const a = new Uint8Array(width * height); for (let i = 0; i < a.length; i++) a[i] = d[i * 4]; t.image = { data: a, width, height } } t.format = THREE.RedFormat; return t }
+export function loadPicture(name, { srgb = false, wrap = true, aniso = 8, flip = false, single = false } = {}) {
+  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).then((t) => lighter(t, name)).catch((e) => plain(name, e)).then((t) => { if (single) one(t); t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
 }
 
 // the numbers three.js needs to read a prefiltered panorama

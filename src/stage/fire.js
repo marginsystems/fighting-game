@@ -36,7 +36,7 @@ void main() {
 }`
 
 export async function createFire() {
-  const book = await loadPicture('tex/fire.webp', { wrap: false, aniso: 1 }), group = new THREE.Group(), all = flames(L), g = new THREE.InstancedBufferGeometry(), card = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); group.name = 'fire'
+  const book = await loadPicture('tex/fire.webp', { wrap: false, aniso: 1, single: true }), group = new THREE.Group(), all = flames(L), g = new THREE.InstancedBufferGeometry(), card = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); group.name = 'fire'
   const put = (n, of) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap(of)), 4)), of = (how) => ['wide', 'tongue'].map((n) => how(B[n])); g.index = card.index; g.setAttribute('position', card.attributes.position); g.instanceCount = all.length
   put('aFoot', (q) => [...q.at, q.kind]); put('aForm', (q) => [q.calm, q.roar, q.pace, q.tall]); put('aWhen', (q, i) => [q.door, q.open, q.shut, i % 2 ? -1 : 1])
   const own = {
