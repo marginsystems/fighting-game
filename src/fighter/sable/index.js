@@ -3,6 +3,9 @@ import * as THREE from 'three'
 import { skeleton } from './skeleton.js'
 import { createFighter } from '../create.js'
 import { refine } from '../shared/refine.js'
+import { dress } from '../shared/materials.js'
+import { caster } from '../shared/lamps.js'
+import { chance, add, sub, mad, dot, cross, unit, len } from '../../math.js'
 
 const HAIR = { colour: 0x1d1714, strands: 7, rough: .15, shades: .8 }              // near black. strands: with 1 a strand of the shared picture would be a millimetre wide on her, and her hair would shine in broad strokes of paint
 const LOOK = {
@@ -70,10 +73,49 @@ function finer(material, keep) {
   material.onBeforeRender = Object.assign(soft(own), { whole: soft(own.whole) })          // whole: every hair, for a cut body
 }
 
+// Fine hairs that have come loose from the braid. The game's own program for single hairs draws them: ribbons that face the camera, never thinner than a pixel, and what is too much fades. From the distance of a fight nothing is left of them, so nothing shimmers
+const STEPS = 7
+function loose(fighter, quality) {
+  const braid = fighter.parts.find((p) => p.name === 'hair_braid'), like = fighter.meshes.find((m) => m.name === 'hair_braid'); if (!braid) return          // no braid in the file, no loose hairs
+  const { position: { array: P }, normal: { array: N }, uv: { array: U }, skinIndex: { array: J }, skinWeight: { array: W }, flesh: { array: F }, muscle: { array: M } } = braid.geometry.attributes, ix = braid.geometry.index.array, rand = chance(77), count = quality === 'low' ? 150 : 460
+  const at = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], sum = [0]; for (let t = 0; t < ix.length; t += 3) sum.push(sum.at(-1) + len(cross(sub(at(P, ix[t + 1]), at(P, ix[t])), sub(at(P, ix[t + 2]), at(P, ix[t])))))
+  const n = count * STEPS * 2, a = { position: [new Float32Array(n * 3), 3], normal: [new Int8Array(n * 4), 4, true], uv: [new Uint16Array(n * 2), 2, true], along: [new Int8Array(n * 4), 4, true], hair: [new Uint16Array(n * 4), 4, true], skinIndex: [new Uint16Array(n * 4), 4], skinWeight: [new Float32Array(n * 4), 4], flesh: [new Float32Array(n * 4), 4], muscle: [new Float32Array(n * 4), 4] }, index = []
+  for (let h = 0, v = 0; h < count;) {
+    // somewhere on the braid, large triangles more often
+    const x = rand() * sum.at(-1); let lo = 0, hi = sum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (sum[m] > x) hi = m; else lo = m }
+    const [i, j, k] = ix.subarray(lo * 3, lo * 3 + 3), r = Math.sqrt(rand()), s = rand(), w = [1 - r, r * (1 - s), r * s], mix = (q) => [0, 1, 2].map((c) => q[i * 3 + c] * w[0] + q[j * 3 + c] * w[1] + q[k * 3 + c] * w[2]), root = [i, j, k][w.indexOf(Math.max(...w))]
+    // the way of the strands there: where the picture runs upward
+    const e = sub(at(P, j), at(P, i)), f = sub(at(P, k), at(P, i)), du = U[j * 2] - U[i * 2], dv = U[j * 2 + 1] - U[i * 2 + 1], eu = U[k * 2] - U[i * 2], ev = U[k * 2 + 1] - U[i * 2 + 1], det = du * ev - eu * dv; if (Math.abs(det) < 1e-9) continue
+    const out = unit(mix(N)); let way = [0, 1, 2].map((c) => (f[c] * du - e[c] * eu) / det); way = unit(mad(way, out, -dot(way, out))); const side = cross(out, way)
+    // half of them short and broken off, half lie close, a few are long and stand off. Each bends its own way and a little downward
+    const wild = rand() ** 3, short = rand() < .45, long = short ? .006 + .010 * rand() : .012 + .022 * rand() + .034 * wild, off = short ? .15 + .65 * rand() : .06 + .80 * wild + .20 * rand(), bend = rand.range(-22, 22) * (.4 + wild), curl = rand.range(-34, 10) * (.3 + wild), id = rand(), wide = .000050 + .000028 * rand(), step = long / (STEPS - 1)
+    let p = mad(mix(P), out, -.0006), d = unit(mad(mad(way, out, off), side, rand.range(-.35, .35) * (.4 + wild + off)))
+    for (let q = 0; q < STEPS; q++) {
+      const t = q / (STEPS - 1), w_ = wide * Math.min(1, .6 + t * 3) * (1 - .8 * t ** 3)
+      for (const edge of [-1, 1]) {
+        a.position[0].set(p, v * 3); a.uv[0].set([id * 65535, t * 65535], v * 2); a.hair[0].set([w_ / .0005 * 65535, 65535, id * 65535, Math.min(1, long / .02) * 65535], v * 4); a.normal[0].set([out[0] * 127, out[1] * 127, out[2] * 127], v * 4); a.along[0].set([d[0] * 127, d[1] * 127, d[2] * 127, edge * 127], v * 4)
+        for (const [to, from] of [[a.skinIndex, J], [a.skinWeight, W], [a.flesh, F], [a.muscle, M]]) for (let c = 0; c < 4; c++) to[0][v * 4 + c] = from[root * 4 + c]
+        v++
+      }
+      if (q) index.push(v - 4, v - 3, v - 2, v - 3, v - 1, v - 2)
+      p = mad(p, d, step); d = unit(add(mad(mad(d, side, bend * step), out, curl * step), [0, -9 * step, 0]))
+    }
+    h++
+  }
+  const g = new THREE.BufferGeometry(); for (const name in a) g.setAttribute(name, new THREE.BufferAttribute(...a[name])); g.setIndex(index)
+  const part = { name: 'hair_loose', kind: 'hair', style: 'loose', geometry: g, src: { color: new THREE.Color(0xffffff) }, grown: { coat: 0, per: (STEPS - 1) * 6, count } }, material = dress(part, fighter, fighter.kit, quality, LOOK)
+  // Always every hair and never wider, as for a cut body: from afar they fade. And no mark in the depth: the film keeps one depth for each pixel, a line this fine gets it only here and there, and the blur of the lens would turn the hair into dashes
+  const { whole } = material.onBeforeRender; material.onBeforeRender = Object.assign((...x) => whole(...x), { whole }); material.depthWrite = false
+  const m = new THREE.SkinnedMesh(g, material); m.name = part.name; m.bindMode = 'detached'; m.bind(fighter.plainBones, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 2; m.userData.casts = false; m.customDepthMaterial = caster(material.userData.u, part.kind, true, fighter.chapters)
+  m.onBeforeRender = () => { if (material.envMap !== like.material.envMap) { material.envMap = like.material.envMap; material.envMapIntensity = like.material.envMapIntensity; material.needsUpdate = true } }
+  fighter.parts.push(part); fighter.meshes.push(m); fighter.group.add(m)          // both lists in the same order: cuts, fire and the look into the body go through them
+}
+
 export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
   await shrink(fighter.parts, quality === 'low')
   if (quality !== 'low') round(fighter)
+  loose(fighter, quality)
   // The hairs of a brow are finer than a pixel and therefore nearly clear, but each one hid all the hairs under it that were drawn later: from a few steps away the brow broke up into grains. Without a mark in the depth they add up
   for (const m of fighter.meshes) if (m.name === 'hair_brow') m.material.depthWrite = false
   for (const m of fighter.meshes) if (m.name in FAR && m.material.onBeforeRender.whole) finer(m.material, quality === 'low' ? .5 : FAR[m.name])          // low quality grows fewer hairs, there a quarter of it is too pale
