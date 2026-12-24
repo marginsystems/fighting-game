@@ -121,8 +121,8 @@ def outline(teeth, fl, start=0.):
     return np.array(pts), own
 
 
-def ring(teeth, fl, depth, rin, start=0., bevel=.012, strips=2, back=False):
-    """The toothed ring around z: black oil in the roots, bright flanks, bevelled ends. fl: result of flanks(). strips: 2 or 3 bands along the tooth."""
+def ring(teeth, fl, depth, rin, start=0., bevel=.012, strips=2, back=False, oil=.7):
+    """The toothed ring around z: black oil in the roots, bright flanks, bevelled ends. fl: result of flanks(). strips: 2 or 3 bands along the tooth. oil: how black the face is around the roots."""
     rs, _ = fl; P, N, UV, E, CO, F = [], [], [], [], [], []; h = depth / 2; q, own = outline(teeth, fl, start); m = len(rs); low = (rs - rs[0]) / (rs[-1] - rs[0])
     k = len(q); e = np.roll(q, -1, 0) - q; ln = np.linalg.norm(e, axis=1); nr = np.stack([e[:, 1], -e[:, 0]], 1) / ln[:, None]; pn = np.roll(nr, 1, 0); d = nr + pn; d /= np.maximum((d * nr).sum(1), .5)[:, None]; inn = q - d * bevel
     chip = rng.random(teeth); s = np.concatenate([[0], np.cumsum(ln)]); half = rs * fl[1] - bevel
@@ -141,25 +141,25 @@ def ring(teeth, fl, depth, rin, start=0., bevel=.012, strips=2, back=False):
             a, b = rows[0][v], rows[1][v]; g = [put((inn[t][0], inn[t][1], sg * h), (0, 0, sg), UV[w], E[w], CO[w]) for t, w in ((i, a), (j, b))]; tri(a, b, g[1]); tri(a, g[1], g[0])
     for sg in (1, -1)[:2 if back else 1]:                             # the flat ends: each tooth, then the ring below
         ids = {}
-        for i in range(k): t, j, side = own[i]; ids[own[i]] = put((inn[i][0], inn[i][1], sg * h), (0, 0, sg), (inn[i][0] * sg, inn[i][1]), (side * half[j], 9 - (rs[-1] - rs[j]), max(half[j], .001), 9) if side else (0, 0, 9, 9), (.95 if j < 2 else .5 if j < 4 else .3, chip[t], 0, .9 if j < 2 else .3))
+        for i in range(k): t, j, side = own[i]; ids[own[i]] = put((inn[i][0], inn[i][1], sg * h), (0, 0, sg), (inn[i][0] * sg, inn[i][1]), (side * half[j], 9 - (rs[-1] - rs[j]), max(half[j], .001), 9) if side else (0, 0, 9, 9), (.95 * oil if j < 2 else .5 if j < 4 else .3, chip[t], 0, .9 * oil if j < 2 else .3))
         for t in range(teeth):
             for j in range(m - 1): a, b, c, e_ = ids[(t, j, -1)], ids[(t, j, 1)], ids[(t, j + 1, 1)], ids[(t, j + 1, -1)]; tri(a, b, c); tri(a, c, e_)
             loop = [ids[(t, 0, -1)], ids[(t, 0, 1)], ids[(t, 0, 0)], ids[((t + 1) % teeth, 0, -1)]]; base = []
-            for w in loop: x, y, _ = P[w]; r = math.hypot(x, y); base.append(put((x / r * rin, y / r * rin, sg * h), (0, 0, sg), (x / r * rin * sg, y / r * rin), (0, 0, 9, 9), (.55, .5, 0, .4)))
+            for w in loop: x, y, _ = P[w]; r = math.hypot(x, y); base.append(put((x / r * rin, y / r * rin, sg * h), (0, 0, sg), (x / r * rin * sg, y / r * rin), (0, 0, 9, 9), (.55 * oil, .5, 0, .4)))
             for w in range(3): tri(loop[w], loop[w + 1], base[w + 1]); tri(loop[w], base[w + 1], base[w])
     return K.Mesh(P, N, F, UV, E, CO).shift()
 
 
-def grease(teeth, fl, depth, start, share=1., fat=1., n=5):
-    """Black grease pressed out at the ends of the teeth: an uneven bead on the face along each root, some of it hanging down. It stays inside the tooth line, so the other wheel never cuts it."""
+def grease(teeth, fl, depth, start, share=1., fat=1., n=5, thick=.5):
+    """thick: how much there is of it, without a change of the random numbers that follow. Black grease pressed out at the ends of the teeth: an uneven bead on the face along each root, some of it hanging down. It stays inside the tooth line, so the other wheel never cuts it."""
     rs, th = fl; out = []; p = 2 * math.pi / teeth; m = 4; z = depth / 2 - .007
     for i in range(teeth):
         if rng.random() > share: continue
-        a = start + i * p; at = lambda r, t: (r * math.cos(t), r * math.sin(t)); hi = rng.integers(1, m, 2); k = hi[0] + hi[1] + 3; u = np.linspace(-1, 1, k); r = (.007 + .013 * np.sqrt(np.maximum(0, 1 - u * u)) * (.35 + 1.15 * rng.random(k))) * fat; q = []
+        a = start + i * p; at = lambda r, t: (r * math.cos(t), r * math.sin(t)); hi = rng.integers(1, m, 2); k = hi[0] + hi[1] + 3; u = np.linspace(-1, 1, k); r = (.007 + .013 * np.sqrt(np.maximum(0, 1 - u * u)) * (.35 + 1.15 * rng.random(k))) * fat * thick; q = []
         for w, j in zip(r + .001, list(range(hi[0], -1, -1)) + [-1] + list(range(0, hi[1] + 1))):       # up one flank, over the root, up the next flank, always its own thickness inside the edge
             s = 1 if len(q) <= hi[0] else -1; low = w if j <= 0 else 0; q.append(at(rs[0] - w, a + p / 2) if j < 0 else at(rs[j] - low, a + (th[j] - w / rs[j] if s > 0 else p - th[j] + w / rs[j])))
         out.append(tube([(x, y, z) for x, y in q], r, n).wet(1))
-        if rng.random() < .3 * fat: b = a + p / 2 + rng.normal() * .02; out.append(lump((*at(rs[0] - .040, b), z + .004), (.022, .034, .012), rot(z=math.degrees(b) + 90 + rng.normal() * 15), 6, 3, .2))
+        if rng.random() < .3 * fat: b = a + p / 2 + rng.normal() * .02; out.append(lump((*at(rs[0] - .040, b), z + .004), np.array((.026, .040, .014)) * thick, rot(z=math.degrees(b) + 90 + rng.normal() * 15), 6, 3, .2))
     return join(out)
 
 
@@ -211,8 +211,8 @@ def big_gear(S):
 
 def pinion(S, start):
     g = LIST['gear_b']; z, dp = g['teeth'], g['depth']; fl = profile('gear_b'); S.node('gear_b', B); add = lambda m, *p: S.add(m, *p, node='gear_b'); rf = fl[0][0]
-    add('steel', ring(z, fl, dp, rf - .035, start, .014, 3)); add('black', grease(z, fl, dp, start, 1, 1.25, 5))
-    add('steel', around([(rf - .030, .247), (rf - .075, .247), (rf - .09, .235), (rf - .10, .19), (.245, .185), (.235, .20), (.235, .315), (.222, .33), (.12, .33)], 40).tint(.55).grime(.35).wet(.6))
+    add('steel', ring(z, fl, dp, rf - .035, start, .014, 3, oil=.45)); add('black', grease(z, fl, dp, start, 1, 1.25, 5, .44))
+    add('steel', around([(rf - .030, .247), (rf - .075, .247), (rf - .09, .235), (rf - .10, .19), (.245, .185), (.235, .20), (.235, .315), (.222, .33), (.12, .33)], 40).tint(.9).grime(.12).wet(.5))
     add('steel', nuts([(.30 * math.cos(a), .30 * math.sin(a), .187) for a in np.arange(8) * math.pi / 4], (0, 0, 1), .027)); add('steel', box(.06, .075, .30, .005, (.118, 0, .20), skip='z').grime(.15))
     # lock plate and the big nut that holds the pinion on its shaft
     add('steel', lathe([(.17, .33), (.17, .355), (0, .355)], 24, turn=FACE).grime(.4), lathe([(.135, .355), (.135, .455), (.118, .475), (0, .475)], 6, turn=FACE, smooth=20).tint(.8).grime(.15), shaft(.075, .47, .56, 20)); add('steel', extrude([(-.03, .12), (.03, .12), (.035, .215), (-.035, .215)], .02, .004, (0, 0, .366)))
@@ -309,21 +309,40 @@ def sheet(P, t=.008):
     e = np.stack([9 - w.ravel(), np.zeros(a * b), np.full(a * b, 9.), np.full(a * b, 9.)], 1); return [K.Mesh(q, n, f, q[:, :2], e, None, np.zeros(a * b), l), K.Mesh(q - n * t, -n, f[:, ::-1], q[:, :2] + .4, e)]
 
 
-def petals(base, inward, t=.007, seed=3, long=(.10, .24), curl=(35, 120), wide=(.07, .17)):
-    """Torn sheet metal: ragged tongues along a line, bent to the camera. base: places of the tear line, inward: direction of the hole for each. Returns the sheet and its bright torn edge."""
-    r = np.random.default_rng(seed); base, inward = np.asarray(base, float), np.asarray(inward, float); out, edge = [], []; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base, axis=0), axis=1))]); at = lambda u: np.array([np.interp(u, s, base[:, k]) for k in range(3)]); way = lambda u: (lambda v: v / np.linalg.norm(v))(np.array([np.interp(u, s, inward[:, k]) for k in (0, 1)])); size = lambda u: np.interp(u / s[-1], np.linspace(0, 1, len(long)), long); u = 0.
-    while u < s[-1] - .02:
-        w = min(r.uniform(*wide), s[-1] - u); l = size(u + w / 2) * r.uniform(.6, 1.25); bend = math.radians(r.uniform(*curl)); lean = r.normal() * .5; nu, nv = 3, 5; P = np.zeros((nv + 1, nu + 1, 3)); tip = r.uniform(.15, .85); jag = r.uniform(-1, 1, (nv + 1, 2)) * .012
-        for j in range(nv + 1):
-            v = j / nv; a = bend * v; run = l * (math.sin(a) / bend); rise = l * ((1 - math.cos(a)) / bend); half = (1 - v) ** .72
-            for i in range(nu + 1): k = i / nu; f = np.clip(u + w * (tip + (k - tip) * (half * .85 + .15)) + lean * w * v * v + (jag[j, 0] if i == 0 else jag[j, 1] if i == nu else 0) * (0 < v), 0, s[-1]); p = at(f); d = way(f); P[j, i] = (p[0] + d[0] * run, p[1] + d[1] * run, p[2] + rise + .012 * math.sin(k * 3.1) * v)
-        N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9; N = N if N[0, 0, 2] > 0 else -N; pa, pb = (P + N * t / 2).reshape(-1, 3), (P - N * t / 2).reshape(-1, 3); f = np.array([q for j in range(nv) for i in range(nu) for q in ((j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1), (j * (nu + 1) + i, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i))]); n = N.reshape(-1, 3)
-        c = np.cross(pa[f[0, 1]] - pa[f[0, 0]], pa[f[0, 2]] - pa[f[0, 0]]); f = f if c @ n[f[0, 0]] > 0 else f[:, ::-1]; uv = np.stack([np.tile(np.linspace(0, w, nu + 1), nv + 1), np.repeat(np.linspace(0, l, nv + 1), nu + 1)], 1); e = np.stack([np.tile(np.linspace(-1, 1, nu + 1), nv + 1) * w / 2, 9 - np.repeat(np.linspace(l, 0, nv + 1), nu + 1), np.full(len(pa), w / 2), np.full(len(pa), 9.)], 1)
-        out += [K.Mesh(pa, n, f, uv, e), K.Mesh(pb, -n, f[:, ::-1], uv + .3, e)]; rim = [(j, 0) for j in range(nv + 1)] + [(nv, i) for i in range(1, nu)] + [(j, nu) for j in range(nv, -1, -1)]; I = [j * (nu + 1) + i for j, i in rim]; mid = P.mean((0, 1)); q, qn, qf = [], [], []
-        for a, b in zip(I[:-1], I[1:]):
-            m = len(q); dr = (pa[a] + pa[b]) / 2 - mid; nn = np.cross(pa[b] - pa[a], n[a]); nn = nn if nn @ dr > 0 else -nn; nn /= np.linalg.norm(nn) + 1e-9; q += [pa[a], pa[b], pb[b], pb[a]]; qn += [nn] * 4; c = np.cross(q[m + 1] - q[m], q[m + 2] - q[m]); qf += [f for f in ([(m, m + 1, m + 2), (m, m + 2, m + 3)] if c @ nn > 0 else [(m, m + 2, m + 1), (m, m + 3, m + 2)]) if np.cross(q[f[1]] - q[f[0]], q[f[2]] - q[f[0]]) @ nn > 0]
-        edge.append(K.Mesh(q, qn, qf, np.array(q)[:, :2])); u += w
-    return join(out).tint(.6).grime(.15), join(edge).tint(.9)
+# tongues of burst plate along the tear line of the hood: from and to (m along the line, from the top left over the right side to the bottom left), how long (m), how far bent out (degrees),
+# where the tip lies (0..1), how much further the end of the tongue is bent than its beginning (degrees)
+BURST = [(0, .30, .055, 14, .6, 0), (.30, .56, .115, 48, .35, 10), (.56, .72, .05, 20, .5, 0), (.72, 1.16, .27, 84, .62, 22), (1.16, 1.27, .10, 30, .4, 0), (1.27, 1.66, .23, 58, .30, -26), (1.66, 1.80, .06, 16, .6, 0), (1.80, 2.26, .36, 104, .58, 18),
+         (2.26, 2.38, .13, 42, .5, 0), (2.38, 2.92, .43, 122, .42, -20), (2.92, 3.02, .07, 22, .5, 0), (3.02, 3.50, .34, 88, .66, 26), (3.50, 3.90, .17, 40, .3, 12)]
+
+
+def burst(base, inward, tongues, seed=5, t=.008):
+    """Plate that burst open. Plate is stiff: it tears into a few large tongues, each folds out along one crease and stays nearly flat beyond it. Thin sheet would curl like leaves. base: places of the
+    tear line, inward: direction of the hole for each. Returns the painted side, the bare inner side and the bright broken edge."""
+    r = np.random.default_rng(seed); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base, axis=0), axis=1))]); at = lambda u: np.stack([np.interp(u, s, base[:, k]) for k in range(3)], -1); out, inner, rim = [], [], []; bow = .034
+    for u0, u1, long, bend, tip, twist in tongues:
+        n = 5 if u1 - u0 > .2 else 3; foot = at(np.linspace(u0, min(u1, s[-1]), n + 1)); c = (foot[-1] - foot[0])[:2]; wide = np.linalg.norm(c); c /= wide; d = np.array([-c[1], c[0]]); d *= np.sign(d @ np.array([np.interp((u0 + u1) / 2, s, inward[:, k]) for k in (0, 1)])); X, Y = (foot[:, :2] - foot[0, :2]) @ c, (foot[:, :2] - foot[0, :2]) @ d
+        # the plate lies flat up to the straight crease, then come three narrow rows for the fold and wide ones up to the tip
+        y0 = max(Y.max(), 0) + .008; long = max(long, y0 + bow + .02); rows = np.concatenate([[0, y0, y0 + bow / 3, y0 + bow * 2 / 3], np.linspace(y0 + bow, long, 6 if long > .15 else 3)]); v = np.clip(rows / long, 0, 1); m = len(rows); end, blunt = X[0] + wide * tip, r.uniform(.010, .022) + wide * .03
+        rag = r.uniform(-1, 1, (m, 2)) * np.clip(rows / .10, .15, 1)[:, None] * np.minimum(.016, .06 * wide); rag[0] = 0; left, right = [a + (b - a) * v ** r.uniform(.85, 1.3) + rag[:, k] for k, (a, b) in enumerate(((X[0], end - blunt), (X[-1], end + blunt)))]; x = left[:, None] + (right - left)[:, None] * np.linspace(0, 1, n + 1); x[0] = X
+        y = np.repeat(rows[:, None], n + 1, 1); y[0] = Y; y[-1] += r.uniform(-1, 1, n + 1) * .012; y[1:] += (r.uniform(-.02, .02) * np.linspace(-1, 1, n + 1)) * (1 - v[1:, None]); past = np.maximum(rows - y0, 0)[:, None] * np.ones(n + 1); past[-1] += y[-1] - rows[-1]; turn = np.radians(bend + twist * (x / wide - .5)); more = math.radians(r.uniform(4, 22))
+        q = past[..., None] * np.linspace(0, 1, 25); a = turn[..., None] * np.clip(q / bow, 0, 1) ** 2 * (3 - 2 * np.clip(q / bow, 0, 1)) + more * np.maximum(q - bow, 0) / long; run, rise = np.cos(a).mean(-1) * past, np.sin(a).mean(-1) * past; P = np.zeros((m, n + 1, 3)); P[..., :2] = foot[0, :2] + x[..., None] * c + (y - past + run)[..., None] * d; P[..., 2] = np.interp(x, X, foot[:, 2]) + rise + r.normal(size=x.shape) * .0025 * (v[:, None] > .3)
+        N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9; N = N if N[0, :, 2].sum() > 0 else -N; g = np.arange(m * (n + 1)).reshape(m, n + 1); f = np.concatenate([np.stack([g[:-1, :-1], g[:-1, 1:], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[1:, :-1]], -1).reshape(-1, 3)]); p, no = P.reshape(-1, 3), N.reshape(-1, 3)
+        w = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]); f = np.where(((w * no[f].sum(1)).sum(1) > 0)[:, None], f, f[:, ::-1])
+        # paint is gone along the broken edge and along the fold
+        near = np.minimum(np.minimum(x - left[:, None], right[:, None] - x), rows[-1] - rows[:, None]).clip(0); near[0] = np.minimum(X - X[0], X[-1] - X); near = np.minimum(near, abs(past - bow / 2) * .8 + .004 + .05 * (rows[:, None] < y0)); e = np.stack([.5 - near.ravel(), np.zeros(near.size), np.full(near.size, .5), np.full(near.size, 9.)], 1); uv = np.stack([x.ravel(), y.ravel()], 1) + r.random(2) * 5
+        out.append(K.Mesh(p + no * t / 2, no, f, uv, e)); inner.append(K.Mesh(p - no * t / 2, -no, f[:, ::-1], uv + .3, e)); line = np.concatenate([g[:, 0], g[-1, 1:-1], g[::-1, -1]]); mid = p[g[m // 2]].mean(0); a, b = line[:-1], line[1:]; nn = np.cross(p[b] - p[a], no[a] + no[b]); nn *= np.sign((nn * ((p[a] + p[b]) / 2 - mid)).sum(1))[:, None]; nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
+        q = np.stack([p[a] + no[a] * t / 2, p[b] + no[b] * t / 2, p[b] - no[b] * t / 2, p[a] - no[a] * t / 2], 1).reshape(-1, 3); k = np.arange(len(a))[:, None] * 4; f = np.concatenate([k + (0, 1, 2), k + (0, 2, 3)]); w = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]]); nq = np.repeat(nn, 4, 0); f = np.where(((w * nq[f[:, 0]]).sum(1) > 0)[:, None], f, f[:, ::-1]); rim.append(K.Mesh(q, nq, f, q[:, :2]))
+    return join(out), join(inner), join(rim)
+
+
+def cracks(G3, base, seed=4):
+    """Where two tongues part, the crack runs on into the plate as a dark thin line."""
+    r = np.random.default_rng(seed); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base, axis=0), axis=1))]); k, n = G3.shape[:2]; out = []
+    def on(a, b): i, j = min(int(a), k - 2), min(int(b), n - 2); a, b = a - i, b - j; return (G3[i, j] * (1 - a) + G3[i + 1, j] * a) * (1 - b) + (G3[i, j + 1] * (1 - a) + G3[i + 1, j + 1] * a) * b
+    for u, far in zip([BURST[i][0] for i in (3, 5, 7, 8, 9, 11, 12)], (.7, .5, .45, 1.5, .8, 1.9, .9)):
+        row = np.interp(u, s, np.arange(k)); w = np.cumsum(r.normal(size=7)) * .06 + r.uniform(-1, 1, 7) * .09; p = np.array([on(np.clip(row + w[i] - w[0], 0, k - 1), n - 1 - far * i / 6) for i in range(7)]); d = np.gradient(p[:, :2], axis=0); d = np.stack([-d[:, 1], d[:, 0]], 1) / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9); h = np.linspace(.0055, .0005, 7)[:, None]
+        q = np.concatenate([np.c_[p[:, :2] + d * h, p[:, 2] + .007], np.c_[p[:, :2] - d * h, p[:, 2] + .007]]); i = np.arange(6)[:, None]; f = np.concatenate([i + (0, 1, 8), i + (0, 8, 7)]); w = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])[:, 2]; out.append(K.Mesh(q, np.tile([0, 0, 1.], (14, 1)), np.where(w[:, None] > 0, f, f[:, ::-1]), q[:, :2]))
+    return join(out)
 
 
 def guard(S):
@@ -332,7 +351,7 @@ def guard(S):
     arc = [P(ro, a) for a in np.linspace(116, 0, 14)]; side = [(x1, y) for y in np.linspace(c[1], y0, 9)[1:]]; foot = [(x, y0) for x in np.linspace(x1, x0, 9)[1:]]; out = np.array(arc + side + foot); k = len(out); u = np.linspace(0, 1, k)
     hole = np.array([P(.84, 116), P(.80, 96), P(.70, 74), P(.63, 50), P(.56, 28), P(.52, 6), P(.53, -14), P(.60, -34), P(.70, -52), P(.82, -68), P(.94, -84), (-2.62, 1.68), (-2.95, 1.60), (-3.22, 1.66), (x0, 1.86)]); inn = np.stack([np.interp(u, np.linspace(0, 1, len(hole)), hole[:, i]) for i in (0, 1)], 1); r = np.random.default_rng(8); bulge = np.interp(u, [0, .15, .35, .5, .62, .8, 1], [.02, .05, .03, .09, .16, .12, .05]) + r.normal(size=k) * .010
     v = np.linspace(0, 1, 5); G3 = np.zeros((k, 5, 3)); G3[..., :2] = out[:, None] * (1 - v[None, :, None]) + inn[:, None] * v[None, :, None]; G3[..., 2] = zf + bulge[:, None] * v[None] ** 2.2 + r.normal(size=(k, 5)) * .004 * (v > .1); a, b = sheet(G3); a.tint(.9).grime(.10); a.c[:, 0] += np.clip(np.tile(v, k) - .55, 0, 1) * .8; add('green', soil(a, y0, .30, .7), density=1.6)
-    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, ed = petals(base, way, seed=12, long=(.07, .10, .14, .16, .16, .20, .34, .38, .30, .22), curl=(40, 135), wide=(.07, .20)); add('green', sh.tint(1).grime(.05)); add('steel', ed)
+    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, back, ed = burst(base, way, BURST); add('green', sh.tint(.9).grime(.10), back.tint(.2).grime(.55)); add('steel', ed.tint(.9)); add('black', cracks(G3, base).tint(.2))
     wall = arc + side; add('green', strip([(x - (.006 if i > 12 else 0), y) for i, (x, y) in enumerate(wall)], zf - zb - .01).move((0, 0, (zf + zb) / 2 - .006)).tint(.45).grime(.3)); lip = [P(ro + .06, a) for a in np.linspace(116, 0, 14)] + [(x1 + .06, y) for y in np.linspace(c[1], y0, 5)[1:]]; inr = [P(ro - .004, a) for a in np.linspace(116, 0, 14)] + [(x1 - .004, y) for y in np.linspace(c[1], y0, 5)[1:]]
     add('green', extrude(lip[::-1] + inr, .014, 0, (0, 0, zf - .013), smooth=40, back=False).tint(.45).grime(.2)); add('steel', nuts([(*P(ro + .032, a), zf - .006) for a in np.arange(108, -1, -18)] + [(x1 + .032, y, zf - .006) for y in np.arange(c[1] - .29, y0, -.29)] + [(x, y0 + .06, zf + .008) for x in np.arange(x0 + .1, x1, .4)], (0, 0, 1), .017, False, False))
     # what a yard adds in forty years: a warning sign, a riveted patch, a lifting handle, pressed air slots. Each sits on the bulged sheet where it really is
