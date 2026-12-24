@@ -4,9 +4,11 @@ import { createFighter } from '../create.js'
 
 // Dark brown hair. High quality grows single hairs that take the colour as it is, low quality keeps the painted cards, which come out darker. Wide dull highlights, no wet glitter
 const hair = (top, beard, brow) => ({ hair: { colour: top, rough: .20 }, hair_beard: { colour: beard, rough: .20 }, hair_brow: { colour: brow, rough: .20 }, hair_lash: { colour: 0x1c1410 } })
+// Clipped by a barber: longest on the crown, it stands up there and gets shorter and thinner toward the shaved sides. All of one length it looks like a cap
+const scalp = { length: .0115, lift: 1.25, soft: .017, fade: [.045, .125, .22], density: 84, coat: .86 }
 const LOOK = {
-  high: { eyes: { iris: 0x5f7887, iris2: 0x5a5843, white: 0x968c84 }, ...hair(0x4a3425, 0x42301f, 0x503a2a) },          // steel eyes, dark enough to stand out from the white under the heavy brow
-  low: { eyes: { iris: 0x5c6d78, iris2: 0x4a493d, white: 0x6e665f }, ...hair(0x75563f, 0x6b4e39, 0x75563f) },          // no soft shade around the eyes there: they have to be darker by themselves
+  high: { eyes: { iris: 0x5f7887, iris2: 0x5a5843, white: 0x968c84 }, ...hair(0x4a3425, 0x42301f, 0x503a2a), scalp },          // steel eyes, dark enough to stand out from the white under the heavy brow
+  low: { eyes: { iris: 0x3c4a54, iris2: 0x33322a, white: 0x6e665f }, ...hair(0x75563f, 0x6b4e39, 0x75563f) },          // no soft shade around the eyes there: they have to be darker by themselves
 }
 
 export async function createMako({ renderer, quality } = {}) {
