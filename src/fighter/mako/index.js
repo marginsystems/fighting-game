@@ -1,4 +1,5 @@
-// Mako. The plain pack body until the finished one lands.
+// Mako, the heavyweight. His body, face, clothes and pictures come out of tools/fighters/mako, the shared loader moves and draws him.
 import { skeleton } from './skeleton.js'
-import { createBody } from '../body.js'
-export const createMako = () => createBody('mako', skeleton)
+import { createFighter } from '../create.js'
+
+export const createMako = ({ renderer, quality } = {}) => createFighter({ who: 'mako', url: 'fighters/mako/mako.glb', skeleton, renderer, quality })
