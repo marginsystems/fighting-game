@@ -9,6 +9,7 @@ import { touch } from '../anim/contact.js'
 import { Apart, gap } from '../anim/mocap/apart.js'
 import { EDGE } from '../sim/match.js'
 import { Feel } from './feel.js'
+import { Ahead } from './ahead.js'
 import { lerp, clamp, RAD } from '../math.js'
 
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held|down|rise)$/
@@ -38,7 +39,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   }
 
   const world = {
-    gl, scene, stage, fx, post, director, cast, apart, mocap,
+    gl, scene, stage, fx, post, director, cast, apart, mocap, ahead: new Ahead(gl),
     size(w, h, ratio = 1) { gl.setPixelRatio(ratio); gl.setSize(w, h, false); post.size(gl.domElement.width, gl.domElement.height); director.cam.aspect = w / h },
     where(side, bone) { return cast[side].body.where(bone) },
     reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); apart.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); post.motion?.cut() },

@@ -72,9 +72,9 @@ float comb(vec2 q) {
     vec2 f = textureLod(tMask, p, 0.).rg * 2. - 1.; float a = .5 * atan(f.y, f.x); vec2 d = vec2(cos(a), sin(a)); if (i == 0) d *= side == 0 ? 1. : -1.; else if (dot(d, was) < 0.) d = -d; was = d;
     float w = 1. - float(i) / 30.; sum += (shot(floor(p * n)) * .6 + shot(floor(p * n / 3.) + 9.) * .4) * w; all += w; p += d / n; } } return clamp((sum / all - .5) * 5.5 + .5, 0., 1.); }
 void main() {
-  vec4 z = texture(tZone, at), lift = vec4(0.); float keep = 1., soft = 0., brawn = 0., deep = 0.;
+  vec4 z = texture(tZone, at), lift = vec4(0.); float keep = 1., soft = 0., brawn = 0., deep = 0., flat_ = 0.;
   ${relief}
-  vec2 s = mix(slope(0.), slope(3.), soft) * keep + rim(lift, 1.) + rim(lift, 3.) * deep; float crease = 0.;
+  vec2 s = mix(slope(0.), slope(3.), soft) * keep + rim(lift, 1.) + rim(lift, 3.) * deep - slope(4.) * flat_ * keep; float crease = 0.;
   if (uFlat < .5) { vec2 h = muscles(vP, normalize(vN)); vec3 px = dFdx(vP), py = dFdy(vP); s += vec2(-dFdx(h.x) / max(length(px), 1e-6), dFdy(h.x) / max(length(py), 1e-6)) * brawn; crease = h.y * min(brawn, 1.); }
   if (texture(tMask, at).a < .75) { float e = 1. / float(textureSize(tMask, 0).x), h = comb(at); s = s * .8 + vec2(h - comb(at + vec2(e, 0.)), comb(at + vec2(0., e)) - h) * .55; crease = h; }
   o = vec4(normalize(vec3(s, 1.)).xy * .5 + .5 + (vec2(shot(at), shot(at + 3.7)) - .5) / 255., crease, open());

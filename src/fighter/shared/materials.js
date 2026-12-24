@@ -15,6 +15,9 @@ const PLAIN = {
 const pick = (name) => (/knit|jersey|top|shirt|rib/.test(name) ? 'cloth_knit' : /wrap|band|cotton|plain|bind|bandage/.test(name) ? 'cloth_plain' : 'cloth_canvas')
 const lin = (c) => new THREE.Color(c)
 
+// where the eyes lie in the resting face and how far around them the eye light reaches, for bodies with two, one or no eyes. eyes: [{ mid, r }]
+export const socketsOf = (eyes = []) => [0, 1].map((i) => { const e = eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) })
+
 export function dress(mesh, body, kit, quality, look = {}) {
   const { kind, name } = mesh, plain = { ...PLAIN[kind], ...(look[name] || look[kind] || {}) }, u = {}, g = mesh.geometry, low = quality === 'low'
   const fit = (t) => { if (t) t.anisotropy = low ? 2 : 8; return t }
@@ -25,7 +28,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
     tDetail: { value: kit.detail }, tScatter: { value: kit.scatter },
   })
   for (const e of body.extras) Object.assign(u, e.own?.(mesh))
-  if (kind === 'skin') Object.assign(u, { uSkin: { value: new THREE.Vector4(plain.pores ?? .85, plain.veins ?? .0011, plain.red ?? 1, plain.spots ?? 1) }, uTone: { value: new THREE.Vector3(...(plain.tone || [1, .955, 1.13])) }, uSock: { value: body.sockets } })
+  if (kind === 'skin') Object.assign(u, { uSkin: { value: new THREE.Vector4(plain.pores ?? .85, plain.veins ?? .0011, plain.red ?? 1, plain.spots ?? 1) }, uTone: { value: new THREE.Vector3(...(plain.tone || [1, .955, 1.13])) }, uSock: { value: (body.sockets ||= socketsOf(body.eyes)) } })
   if (CHAPTER[kind] === 'solid') {
     const fine = plain.fine && kind === 'cloth' && !look[name]?.fine ? pick(name) : plain.fine, orm = [...(plain.orm || [1, .6, 0])]; if (mesh.src.roughness !== undefined && !mesh.orm && mesh.src.roughness < 1) orm[1] = mesh.src.roughness
     Object.assign(u, { uFine: { value: new THREE.Vector4(LAYERS.indexOf(fine), TILE[fine] || 1, fine ? plain.depth ?? .7 : 0, plain.tint ?? 0) }, uPlainOrm: { value: new THREE.Vector3(...orm) }, uFuzz: { value: new THREE.Vector3(...(plain.fuzz || [0, 0, 0])) }, uFuzzR: { value: plain.fuzzR ?? .5 }, uMouth: body.mouth })

@@ -10,18 +10,24 @@ export class Optics {
     this.samples = samples && can(samples) ? samples : 0; this.scale = samples && !this.samples ? 2 : 1      // no 4x on this card: draw twice as large instead
     const o = { type: THREE.HalfFloatType, samples: this.samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.mirror = new THREE.WebGLRenderTarget(4, 4, o); this.mirror.resolveDepthBuffer = false
-    this.eye = new THREE.PerspectiveCamera(); this.dir = new THREE.Vector3(); this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), .002); this.none = []
+    this.eye = new THREE.PerspectiveCamera(); this.dir = new THREE.Vector3(); this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), .002); this.cut = new THREE.Plane(); this.edge = new THREE.Vector4(); this.far = new THREE.Vector4()
   }
   size(w, h) { this.main.setSize(w * this.scale, h * this.scale); this.mirror.setSize(w * this.scale, h * this.scale) }
   // ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   draw(scene, cam, ground) {
     const gl = this.gl; cam.layers.enable(NO_MIRROR)
     if (ground) {
-      const e = this.eye, seen = ground.visible, clips = gl.clippingPlanes, auto = gl.shadowMap.autoUpdate; e.copy(cam, false); e.layers.set(0); cam.getWorldPosition(e.position); e.position.y *= -1
-      cam.getWorldDirection(this.dir); this.dir.y *= -1; e.up.setFromMatrixColumn(cam.matrixWorld, 1); e.up.x *= -1; e.up.z *= -1; e.lookAt(this.dir.add(e.position))
-      ground.visible = false; gl.clippingPlanes = [this.floor]; gl.setRenderTarget(this.mirror); gl.clear(); gl.render(scene, e); ground.visible = seen; gl.clippingPlanes = clips; gl.shadowMap.autoUpdate = false      // one set of shadows serves both pictures
+      const e = this.eye, seen = ground.visible, auto = gl.shadowMap.autoUpdate; e.copy(cam, false); e.layers.set(0); cam.getWorldPosition(e.position); e.position.y *= -1
+      cam.getWorldDirection(this.dir); this.dir.y *= -1; e.up.setFromMatrixColumn(cam.matrixWorld, 1); e.up.x *= -1; e.up.z *= -1; e.lookAt(this.dir.add(e.position)); this.lean(e)
+      ground.visible = false; gl.setRenderTarget(this.mirror); gl.clear(); gl.render(scene, e); ground.visible = seen; gl.shadowMap.autoUpdate = false      // one set of shadows serves both pictures
       gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam); gl.shadowMap.autoUpdate = auto
     } else { gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam) }
+  }
+  // The near end of the camera lies in the floor, so nothing from below it gets into the mirror (Lengyel, "Oblique View Frustum Depth Projection and Clipping").
+  // A clipping plane would do the same, but then three.js needs a second program for every surface there is
+  lean(e) {
+    e.updateMatrixWorld(); const { cut, edge, far } = this, m = e.projectionMatrix, k = m.elements; cut.copy(this.floor).applyMatrix4(e.matrixWorldInverse); edge.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant)
+    far.set((Math.sign(edge.x) + k[8]) / k[0], (Math.sign(edge.y) + k[9]) / k[5], -1, (1 + k[10]) / k[14]); edge.multiplyScalar(2 / edge.dot(far)); k[2] = edge.x; k[6] = edge.y; k[10] = edge.z + 1; k[14] = edge.w; e.projectionMatrixInverse.copy(m).invert()
   }
   dispose() { this.main.depthTexture.dispose(); this.main.dispose(); this.mirror.dispose() }
 }

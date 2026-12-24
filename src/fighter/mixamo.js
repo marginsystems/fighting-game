@@ -7,6 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { readTakes, clean } from '../anim/mocap/takes.js'
 import { jointOf } from '../anim/mocap/joints.js'
 import { nameBones } from './actor/names.js'
+import { growStrands } from './actor/strands.js'
+import { Ground } from './actor/ground.js'
 import { splitActor, ball } from './actor/parts.js'
 import { paintActor } from './actor/paint.js'
 import { bakeActor } from './actor/bake.js'
@@ -17,9 +19,10 @@ import { Face } from './shared/face.js'
 import { Hurt } from './shared/hurt.js'
 import { Burn } from './shared/burn.js'
 import { Xray } from './shared/xray.js'
+import { lidsOf, skinOf } from './shared/hair.js'
 import { Lamps, caster } from './shared/lamps.js'
 import { dress } from './shared/materials.js'
-import { add, sub, rot, qmul, qinv, qx, Q0, clamp, unit } from '../math.js'
+import { add, sub, rot, qmul, qinv, qx, Q0, clamp, smooth, unit } from '../math.js'
 import LAYOUT from '../stage/layout.json'
 
 export async function loadActor(url, { tall = 1.8, takes: bin = null } = {}) {
@@ -45,10 +48,11 @@ export class MocapBody {
   constructor(who, actor, player, style) {
     const { kit, renderer, quality, look } = style; Object.assign(this, { who, actor, player, renderer, quality, kit, fill: look.fill ?? 1 }); actor.who = who
     this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ' ' + who; this.count = actor.bones.length
-    Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); this.painted = this.paint(actor, look); const all = splitActor(actor, look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
+    Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); this.painted = this.paint(actor, look); const all = splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
     this.relief = bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); this.painted.normal.dispose()
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
-    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
+    this.loosen(look)
+    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
     const home = this.hanging(); this.joints = new Joints(this.bones, this.index); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
     this.tPose = new THREE.DataTexture(this.pose, n, 4, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
     this.flesh = new Flesh(this.ours, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
@@ -56,7 +60,7 @@ export class MocapBody {
       uPose: { value: this.tPose }, uDqs: { value: .82 }, uSwell: { value: this.flesh.swell }, uWork: { value: new Float32Array(24) }, uWaveAt: { value: four() }, uWaveGo: { value: four() }, uWaveDir: { value: four() }, uTime: { value: 0 }, uWet: { value: 0 }, uSweat: { value: 0 },
       uField: { value: new THREE.Vector4(0, 1, 1, 1) }, streetDirection: { value: null }, streetColor: { value: null }, gridOrigin: { value: new THREE.Vector3() }, gridSpacing: { value: new THREE.Vector3(1, 1, 1) }, gridCounts: { value: new THREE.Vector3(1, 1, 1) }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
       uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: (look.rim || [[1.15, 1.45, 1.9], [2.3, 1.25, .62]]).map((c) => new THREE.Vector3(...c)) },
-      tZone: { value: this.painted.zone }, tGlow: { value: this.painted.glow || kit.black }, uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) }, uBlush: { value: this.blush() }, uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) }, uBrim: { value: new THREE.Vector3(...(look.edge || [.1, .2, 3])) },
+      tZone: { value: this.painted.zone }, tGlow: { value: this.painted.glow || kit.black }, uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) }, uBlush: { value: this.blush() }, uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) }, uBrim: { value: new THREE.Vector3(...(look.edge || [.1, .2, 3])) }, uFront: { value: new THREE.Vector4(...(look.front || [.75, .5, .7, 1.6])) }, uMid: { value: new THREE.Vector3(0, 1.3, 0) },
     }
     this.flesh.u = this.u; this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.inside = new Xray(insideOf(this, home), kit, renderer, quality); this.extras = [{ glsl: style.glsl }, this.wounds, { glsl: style.after }, this.fire, this.inside]; for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
@@ -70,11 +74,17 @@ export class MocapBody {
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); return m
     })
-    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.lamps.add(this); this.reset()
+    this.ground = new Ground(this)
+    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.act.has = this.lids.some(Boolean); this.lamps.add(this); this.reset()
   }
   // one number of the light instead of the picture, for the test pages
   peek(expression) { this.debug = expression; this.key = ' ' + this.who + (expression || ''); for (const m of this.meshes) m.material.needsUpdate = true }
 
+  // loose locks and strands on the smooth shell of the hair
+  loosen({ strands }) {
+    const part = this.parts.find((p) => p.kind === 'hair'); if (!part || !strands || this.quality === 'low') return
+    const { target } = this.painted, size = target.width, data = new Uint8Array(size * size * 4), joint = this.index.get('Head'); this.renderer.readRenderTargetPixels(target, 0, 0, size, size, data, undefined, 2); this.loose = growStrands(part, { data, size }, this.bones[joint].p, { ...strands, joint })
+  }
   // small changes of the head: shape gets a point (counted from the joint of the head), its normal and its place in the picture, and gives the new place
   reshape(actor, shape) {
     const i = this.index.get('Head'), h = this.bones[i].p; actor.shaped = true
@@ -115,6 +125,12 @@ export class MocapBody {
     return out
   }
 
+  // where the lids (or the slits of a mask) end around every eye
+  findLids() {
+    if (!this.eyes.length) return []; const m = this.eyes.map((e) => e.mid), lo = [0, 1, 2].map((c) => Math.min(...m.map((x) => x[c])) - .05), hi = [0, 1, 2].map((c) => Math.max(...m.map((x) => x[c])) + .05)
+    const face = skinOf(this.parts.filter((p) => p.kind !== 'eyes' && p.kind !== 'hair').map((p) => ({ kind: 'skin', geometry: p.geometry })), lo, hi); return this.eyes.map((e) => lidsOf(face, e))
+  }
+
   // the pose of the player, with everything that hangs on it
   follow() {
     const { P, D, bones: B } = this; for (let i = 0; i < this.count; i++) { P[i] = this.player.P[i]; D[i] = this.player.D[i] }
@@ -128,7 +144,7 @@ export class MocapBody {
       if (T[o + 3] > .5) { M.fill(0, m, m + 16); M[m + 12] = this.P[i][0]; M[m + 13] = this.P[i][1]; M[m + 14] = this.P[i][2]; M[m + 15] = 1; continue }
       M[m] = 1 - 2 * (y * y + z * z); M[m + 1] = 2 * (x * y + z * w); M[m + 2] = 2 * (x * z - y * w); M[m + 3] = 0; M[m + 4] = 2 * (x * y - z * w); M[m + 5] = 1 - 2 * (x * x + z * z); M[m + 6] = 2 * (y * z + x * w); M[m + 7] = 0; M[m + 8] = 2 * (x * z + y * w); M[m + 9] = 2 * (y * z - x * w); M[m + 10] = 1 - 2 * (x * x + y * y); M[m + 11] = 0; M[m + 12] = t[0]; M[m + 13] = t[1]; M[m + 14] = t[2]; M[m + 15] = 1
     }
-    this.tPose.needsUpdate = true; this.skeleton.boneTexture.needsUpdate = true
+    this.tPose.needsUpdate = true; this.skeleton.boneTexture.needsUpdate = true; this.ground?.update()
   }
   setPose(_, facing, dt = 0) {
     this.facing = facing; this.group.scale.x = facing; this.follow(); this.own.forEach((i, k) => { this.view.q[k] = qmul(this.D[i], this.back[k]) })
@@ -143,21 +159,22 @@ export class MocapBody {
   watch(at) { this.target = at }
   aim() {
     if (!this.target) return [0, 0]; const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(this.target[0] - g.x) * this.facing - eye[0], this.target[1] - g.y - eye[1], this.target[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
-    return [Math.atan2(d[2], d[0]), Math.asin(clamp(d[1] / l, -1, 1))]
+    // the whites never take over: a soft limit, and far to the side the eyes give up and look ahead
+    const turn = Math.atan2(d[2], d[0]), lift = Math.asin(clamp(d[1] / l, -1, 1)), k = 1 - smooth(.55, 1.15, Math.abs(turn)); return [.30 * Math.tanh(turn / .30) * k, .10 * Math.tanh(lift / .10) * k]
   }
   // a blow at a place in the world, dir = the way it pushes along x
-  hurt(e = {}) { const { power = .5 } = e; this.act.react('pain', clamp(.45 + power * .6), .25 + power * .45); this.act.shut = 0; const m = this.wounds.blow(e); this.sweat(this.u.uSweat.value + power * .02); if (m) this.flesh.wave(m.at, rot(qinv(this.D[m.b]), [(e.dir || 1) * this.facing, 0, 0]), power) }
+  hurt(e = {}) { const { power = .5 } = e; this.act.react('pain', clamp(.45 + power * .6), .25 + power * .45); this.act.flinch(clamp(power)); const m = this.wounds.blow(e); this.sweat(this.u.uSweat.value + power * .02); if (m) this.flesh.wave(m.at, rot(qinv(this.D[m.b]), [(e.dir || 1) * this.facing, 0, 0]), power) }
   face(name, amount = 1) { this.act.set(name, amount) }
   // field: the baked probes of the stage, flashes: up to four short lights { at, colour, power, radius }
   light({ field, flashes } = {}) {
-    const u = this.u; if (field !== undefined && field !== this.field) { this.field = field; for (const [k, v] of Object.entries(field?.uniforms || {})) if (u[k]) u[k].value = v.value; u.uField.value.set(field ? 1 : 0, field ? .72 : 1, field ? (this.ownRoom ? 0 : .72) : 1, this.fill) }
+    const u = this.u; u.uMid.value.set(...this.where('chest')); if (field !== undefined && field !== this.field) { this.field = field; for (const [k, v] of Object.entries(field?.uniforms || {})) if (u[k]) u[k].value = v.value; u.uField.value.set(field ? 1 : 0, field ? .72 : 1, field ? (this.ownRoom ? 0 : .72) : 1, this.fill) }
     // the effects put lamps of their own into the scene: a flash that already shines there is left out here
     if (flashes) flashes = flashes.filter((f) => !this.lamps.points.some((p) => p.intensity > 0 && Math.hypot(p.position.x - f.at[0], p.position.y - f.at[1], p.position.z - f.at[2]) < 1e-3))
     if (flashes) for (let i = 0; i < 4; i++) { const f = flashes[i], a = u.uFlashAt.value[i]; if (!f || !(f.power > 0)) { a.w = 0; continue } a.set(f.at[0], f.at[1], f.at[2], f.radius || 3); const c = f.colour ?? f.color ?? [1, .8, .55], k = c.isColor ? c : typeof c === 'number' ? new THREE.Color(c) : { r: c[0], g: c[1], b: c[2] }; u.uFlashCol.value[i].set(k.r, k.g, k.b).multiplyScalar(f.power) }
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.lid.value = this.act.lid || 0; this.follow(); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
+    this.act.update(real, this.aim(), hard); this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
     const s = this.u.uSweat; if (dt > 0) s.value = Math.min(1, s.value + dt * (.0035 + .011 * this.flesh.heat)); this.lamps.ready(this)
   }
@@ -171,5 +188,5 @@ export class MocapBody {
   burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
   reset({ keep = false } = {}) { this.act.reset(); this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); this.follow(); this.send(); for (const e of this.extras) e.reset?.(keep) }
-  dispose() { for (const e of this.extras) e.dispose?.(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); this.painted.target.dispose(); this.relief.dispose(); this.painted.glow?.dispose(); this.tPose.dispose(); this.skeleton.dispose() }
+  dispose() { for (const e of this.extras) e.dispose?.(); this.ground.dispose(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); this.painted.target.dispose(); this.relief.dispose(); this.painted.glow?.dispose(); this.tPose.dispose(); this.skeleton.dispose() }
 }

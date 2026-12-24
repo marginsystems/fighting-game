@@ -267,10 +267,11 @@ void main() {
 // what the normal programs get: out of the region nothing changes, inside they draw nothing the first time and a film the second time
 const FILM = { skin: [.045, .40], cloth: [.030, .26], leather: [.040, .30], metal: [.10, .46], hair: [0, .10], eyes: [.42, .62], teeth: [.30, .50] }
 const CHAPTERS = {
-  top: `#ifndef CASTER\n${REGION}\n#endif`,
-  cut: /* glsl */`
+  top: (kind) => `#ifndef CASTER\n${REGION}${kind === 'hair' ? '\nuniform float uXhair;' : ''}\n#endif`,
+  // a look into the head takes all of the hair along, or a bun would hang in the air alone
+  cut: (kind) => /* glsl */`
   #ifndef CASTER
-  float xv = -1.; if (uXk.x > .5) { xv = xrayAt(vWorldAt, vRest); if (uXpass < .5 ? xv > .02 : xv <= 0.) discard; if (uXpass > 1.5) { gl_FragColor = vec4(0.); return; } }
+  float xv = -1.; if (uXk.x > .5) { xv = xrayAt(${kind === 'hair' ? 'uXa.xyz + (vWorldAt - uXa.xyz) * uXhair' : 'vWorldAt'}, vRest); if (uXpass < .5 ? xv > .02 : xv <= 0.) discard; if (uXpass > 1.5) { gl_FragColor = vec4(0.); return; } }
   #endif`,
   end: (kind) => /* glsl */`
   #ifndef CASTER
@@ -298,7 +299,7 @@ const HITS = { head: [[.105, .085, .038], .024, .021], jaw: [[.055, -.055, .042]
 export class Xray {
   constructor(body, kit, renderer, quality) {
     Object.assign(this, { body, low: quality === 'low' }); this.amount = 0; this.target = null; this.pulse = 0; this.clock = 0; this.cracks = new Map(); this.pool = new Map(); this.waiting = []
-    this.u = { uXa: { value: new THREE.Vector4(0, 0, 0, 0) }, uXb: { value: new THREE.Vector4(0, 0, 0, 0) }, uXk: { value: new THREE.Vector4(0, 0, 0, 0) }, uXl: { value: new THREE.Vector4(0, 0, 0, 0) }, uXpass: { value: 0 } }; this.glsl = CHAPTERS
+    this.u = { uXa: { value: new THREE.Vector4(0, 0, 0, 0) }, uXb: { value: new THREE.Vector4(0, 0, 0, 0) }, uXk: { value: new THREE.Vector4(0, 0, 0, 0) }, uXl: { value: new THREE.Vector4(0, 0, 0, 0) }, uXpass: { value: 0 }, uXhair: { value: 1 } }; this.glsl = CHAPTERS
   }
   // loads the skeleton and fits it, so that the first look costs no waiting
   // a file that did not come is asked for again after a while, not with every picture
@@ -360,7 +361,7 @@ export class Xray {
     for (let i = 0; i < n; i++) write(i, rig.q[i], sub(rig.p[i], rot(rig.q[i], f.rest[i])), body.pose[(many + this.joint[i]) * 4 + 3])
     const q = qmul(rig.q[head], qz(-.33 * clamp(body.act?.x.jaw || 0))), hinge = add(rig.p[head], rot(rig.q[head], sub(f.hinge, f.rest[head]))); write(f.jaw, q, sub(hinge, rot(q, f.hinge)), body.pose[(many + this.joint[head]) * 4 + 3]); this.tBones.needsUpdate = true
     const g = body.group.position, world = (p) => [p[0] * body.facing + g.x, p[1] + g.y, p[2] + g.z], t = this.target, size = f.tall, on = (i, o) => world(add(rig.p[i], rot(rig.q[i], o)))
-    this.headAt.value.set(...on(head, [.03, .10, 0])); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1)
+    this.headAt.value.set(...on(head, [.03, .10, 0])); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1); u.uXhair.value = t && t.a === head && t.b === head ? .5 : 1
     const last = this.last?.mesh.visible ? this.last : null, c = last ? this.placeOf(last) : [0, 1, 2].map((i) => (a[i] + b[i]) / 2); u.uXl.value.set(...c, smooth(0, .3, this.amount) * (.56 + .42 * this.pulse))
   }
   // the joint of the skeleton that carries a bone: the jaw hangs on the head

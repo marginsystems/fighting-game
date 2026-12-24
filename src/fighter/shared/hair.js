@@ -55,7 +55,7 @@ export function lookAt(texture) {
 }
 
 // the skin around the hair as one net, with a way back to the marks of every point
-function skinOf(parts, lo, hi) {
+export function skinOf(parts, lo, hi) {
   const P = [], N = [], from = [], T = []
   for (const part of parts) {
     if (part.kind !== 'skin') continue

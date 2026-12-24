@@ -33,7 +33,7 @@ function standing({ bones }) { const p = []; for (const b of bones) p.push(b.up 
 class Fighter {
   constructor({ who, skeleton, renderer, quality, look, kit, body }) {
     Object.assign(this, { who, skeleton, renderer, quality, kit, parts: body.meshes, bones: body.bones, index: body.index }); this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ''
-    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .36 }; this.lid = { value: 0 }
+    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.mouth = { value: .35 }; this.pupil = { value: .36 }; this.lid = { value: 0 }
     this.shapes = bodyShapes(this.parts, this.bones, this.index); this.sim = new Sim(this.bones, skeleton, this.shapes, look.sim)
     this.fit = body.fit; this.back = this.bones.map((b) => qinv(b.q)); this.joints = new Joints(this.bones, this.index)
     // P: where every joint is, D: how far it is turned away from the resting body

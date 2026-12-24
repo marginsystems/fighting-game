@@ -1,5 +1,6 @@
 // What each recorded fighter is made of. plan: which pieces are left out and which are special, recipe: how the painted pictures become surfaces (paint.js), look: numbers for shared/materials.js,
 // glsl: what the drawing programs do on top. Boxes are in 1400 steps over the picture of the body.
+import { STRAND } from './strands.js'
 import { smooth } from '../../math.js'
 
 const SKIN = /* glsl */`
@@ -14,22 +15,23 @@ const shape = (name, P) => `float ${name}(vec2 g) { const vec2 P[${P.length}] = 
 // the guard over nose and mouth of mako, one half: steps from the middle line, height in the picture
 const GUARD = [[-9, 1184], [9, 1184], [21, 1199], [38, 1213], [57, 1225], [75, 1234], [80, 1246], [70, 1262], [50, 1275], [26, 1283], [-9, 1285]]
 export const LOOKS = {
-  // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps,
+  // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps, front: the lamp beside the camera,
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
   sable: {
-    green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2],
+    green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
     relief: 'brawn = z.r * .5; lift = vec4(0., .45, .7, 1.1);',
     plan: {
+      round: { turn: 10, least: .006, most: 3.2 },
       joints: ['Bow1', 'Bow2', 'Bow3', 'Bow4', 'Bow5', 'Bow6', 'Bow7', 'Bow8'],
       // sash tails, their rings, the bow on the back, coins, the painted string bow, ribbons in the hair, the loose end of the scarf
       off: [[712, 705, 1022, 890], [820, 326, 866, 480], [612, 1216, 1134, 1390], [440, 1112, 540, 1208], [718, 612, 800, 712], [1178, 858, 1312, 966], [212, 306, 370, 380], [255, 358, 312, 414], [0, 640, 76, 925]],
-      eyes: [[0, 118, 66, 192]], hair: [HAIR, [74, 750, 192, 930]], loose: [[790, 473, 1397, 727], [0, 636, 320, 1062], [1022, 724, 1290, 862]],
+      eyes: [[0, 118, 66, 192]], hair: [HAIR, [74, 760, 192, 930]], loose: [[790, 473, 1397, 727], [0, 636, 320, 1062], [1022, 724, 1290, 862]],
     },
     tools: `float skinness(vec3 p) { vec3 s = eye(p); return smoothstep(.05, .12, s.g - s.b) * smoothstep(.14, .26, s.r - s.b) * (1. - smoothstep(.21, .27, s.g - s.b)); }\n${SKIN}${outline('inHair', HAIR)}`,
     recipe: /* glsl */`
   vec3 p = colour, s = eye(p); float spec = lum(eye(textureLod(tSpec, at, 0.).rgb)), shine = lum(eye(textureLod(tSpec, at, 4.5).rgb));
   float can = max(max(max(box(0., 0., 512., 322.), box(0., 318., 116., 486.)), max(box(455., 484., 793., 882.), box(850., 0., 1392., 482.))), max(box(912., 930., 1108., 1100.), box(370., 0., 888., 174.)));
-  float skin = can * smoothstep(.35, .65, skinness(mix(p, mapAt(1.5), .5))), head = box(0., 0., 512., 322., 6.), front = box(178., 82., 332., 204., 10.);
+  float skin = can * smoothstep(.35, .65, skinness(mix(p, mapAt(1.5), .5))), head = box(0., 0., 512., 322., 6.) * (1. - box(366., -9., 640., 150.)), front = box(178., 82., 332., 204., 10.);
   if (head > .5 || box(0., 318., 116., 486.) > .5 || max(box(445., 480., 713., 882.), box(700., 480., 793., 609.)) > .5) skin = 1.;
   float metal = max(max(box(498., 150., 632., 512.), box(455., 884., 600., 1112.)), box(772., 84., 842., 150.)) * smoothstep(.16, .26, shine), gold = box(866., 308., 1130., 352.) * smoothstep(.18, .26, s.g - s.b) * smoothstep(.3, .45, s.r);
   metal = max(metal, gold); skin *= 1. - metal;
@@ -38,24 +40,29 @@ export const LOOKS = {
   // ---- skin: the painted light goes, one living tone stays, with everything small that was painted
   if (skin > .001) {
     vec3 tone = lin(180., 130., 102.), wide = skinAround(150.), near_ = skinAround(26.); vec3 even = tone * mix(vec3(1.), clamp(p / max(wide, .02), .5, 1.35), .42) * mix(vec3(1.), clamp(p / max(near_, .02), .4, 1.25), .5);
-    vec3 painted = p * tone / lin(203., 148., 120.); vec3 c = mix(even, painted, max(front, head * .45)); 
-    colour = mix(colour, c, skin); orm.r = mix(orm.r, clamp(lum(p) / max(lum(near_), .02) * 1.1, .35, 1.), skin * .7); orm.g = mix(orm.g, .47 - .07 * front, skin);
+    // weak differences in the painting are only flat patches of an old bake: they melt into their surroundings, brows, lashes, lips and folds stay
+    vec3 rel = p / max(near_, .02); float drawn = smoothstep(.10, .30, abs(log(clamp(lum(rel), .05, 9.)))); vec3 painted = near_ * mix(vec3(1.), rel, drawn) * tone / lin(203., 148., 120.); even = mix(even, tone * mix(vec3(1.), clamp(near_ / max(wide, .02), .5, 1.35), .42), 1. - drawn); vec3 c = mix(even, painted, max(front, head * .45)); 
+    colour = mix(colour, c, skin); orm.r = mix(orm.r, clamp(mix(1., lum(rel), drawn) * 1.1, .35, 1.), skin * .7); orm.g = mix(orm.g, .47 - .07 * front, skin);
     mask.r = max(max(box(6., 6., 146., 92., 3.) * .42, disc(253., 150., 16., 8.) * .45), box(370., 0., 888., 70., 6.) * .45); mask.g = clamp(.45 + .5 * head + .25 * box(455., 484., 793., 882.), 0., 1.); mask.b = 0.;
   }
   // ---- cloth
-  if (zone.g > .001) { float red = smoothstep(.22, .4, s.r - s.g); vec3 c = mix(p, p * vec3(.92, .80, .80), red); c = mix(c, c * 1.5 + .004, 1. - smoothstep(.10, .2, lum(s))); colour = mix(colour, c, zone.g); orm.g = mix(orm.g, mix(.86, .74, red), zone.g); orm.r = mix(orm.r, clamp(.35 + lum(s) / max(lum(eye(mapAt(4.))), .05) * .65, .4, 1.), zone.g * .6); }
+  if (zone.g > .001) { float red = smoothstep(.22, .4, s.r - s.g); vec3 c = mix(p, p * vec3(.92, .80, .80), red); c = mix(c, c * 1.5 + .004, 1. - smoothstep(.10, .2, lum(s))); colour = mix(colour, c, zone.g); orm.g = mix(orm.g, mix(.86, .74, red), zone.g); orm.r = mix(orm.r, clamp(.35 + lum(s) / max(lum(eye(mapAt(4.))), .05) * .65, .4, 1.), zone.g * .6);
+    // the wraps of hand, arm and chest: old bandage, dull, grey with sweat and dust, dark in the folds
+    float wrap = zone.g * smoothstep(.44, .60, lum(s)) * (1. - smoothstep(.12, .20, s.r - s.b)) * smoothstep(.44, .60, lum(eye(mapAt(3.)))); if (wrap > .001) {
+      float fold = clamp(lum(s) / max(lum(eye(mapAt(4.5))), .05), .4, 1.15), dirt = smoothstep(.40, .70, fbm(at * 24. + 3.)) * .65 + smoothstep(.48, .75, fbm(at * 95. + 8.)) * .35; c = lin(162., 153., 138.) * pow(fold, 3.4); c = mix(c, c * vec3(.56, .46, .37), dirt * .85);
+      colour = mix(colour, c, wrap); orm.g = mix(orm.g, .93, wrap); orm.r = mix(orm.r, clamp(pow(fold, 3.), .25, 1.), wrap); } }
   // ---- leather
   if (leather > .001) { vec3 c = mix(p, vec3(lum(p)), .3) * 1.15 + .002; float worn = smoothstep(.25, 1.1, bulge(3.)) * smoothstep(.35, .7, fbm(at * 90.)); c = mix(c, lin(104., 92., 82.), worn * .55); colour = mix(colour, c, leather); orm.g = mix(orm.g, mix(.50, .66, worn) - .08 * smoothstep(.4, .7, fbm(at * 40. + 4.)), leather); orm.r = mix(orm.r, clamp(.4 + lum(s) / max(lum(eye(mapAt(4.))), .05) * .6, .4, 1.), leather * .6); }
   // ---- metal: scratches and rubbed edges are bare and bright, the rest is dull with age
   if (metal > .001) { float bare = clamp(smoothstep(.25, .75, spec) + smoothstep(.3, 1.2, bulge(3.)) * .6, 0., 1.), dirt = smoothstep(.45, .75, fbm(at * 60. + 11.)) * (1. - bare); vec3 c = mix(lin(66., 67., 69.), lin(142., 140., 136.), bare); c = mix(c, lin(46., 38., 32.), dirt * .7); c = mix(c, lin(206., 158., 74.) * (.55 + .7 * lum(s)), gold); colour = mix(colour, c, metal); orm.g = mix(orm.g, mix(.60, .40, bare) + dirt * .2 + .10 * (fbm(at * 30. + 2.) - .5), metal); orm.b = metal * (1. - dirt * .5); }
-  if (inHair() + box(74., 750., 192., 930.) > .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.02, .16, lum(s)), .5); float red = smoothstep(.14, .3, s.r - s.g); colour = mix(mix(lin(26., 18., 15.), lin(74., 52., 39.), smoothstep(.12, .75, lum(s))), p, red); orm.g = .46; orm.r = clamp(.3 + lum(s) / max(lum(eye(mapAt(4.))), .04) * .6, .3, 1.); }
+  if (inHair() + box(74., 760., 192., 930.) > .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.02, .16, lum(s)), .5); float red = smoothstep(.14, .3, s.r - s.g); colour = mix(mix(lin(26., 18., 15.), lin(74., 52., 39.), smoothstep(.12, .75, lum(s))), p, red); orm.g = .46; orm.r = clamp(.3 + lum(s) / max(lum(eye(mapAt(4.))), .04) * .6, .3, 1.); }
   if (box(0., 118., 66., 192.) > .5) zone = vec4(0.);
 `,
     look: { skin: { pores: .9, oil: 1 }, eyes: { iris: 0x3a2413, iris2: 0x6b4423 }, cloth: { fine: 'cloth_canvas', depth: .7, tint: .4, fuzz: [.034, .026, .024], fuzzR: .5 }, leather: { fine: 'leather', depth: .8, tint: .3 }, metal: { fine: 'metal', depth: .45, tint: .1 } },
   },
   mako: {
-    green: -1, rim: [[1.5, 1.9, 2.5], [3.1, 1.65, .8]], fill: 1.3, glow: .45, edge: [.20, .46, 2.6],
-    relief: 'vec2 g = at * 1400.; float cap = max(step(min(length(g - vec2(502., 1152.)), length(g - vec2(716., 1152.))), 88.), step(abs(g.x - 610.), 134.) * step(abs(g.y - 1195.), 136.)); keep = mix(1., .22, cap); soft = max(z.r * .5, cap * .9); brawn = 1.15 * (1. - .55 * max(z.b, z.a)); lift = vec4(0., 0., .9, .35); deep = 1.1;',
+    green: -1, rim: [[1.5, 1.9, 2.5], [3.1, 1.65, .8]], fill: 1.3, glow: .45, edge: [.20, .46, 2.6], front: [.75, .5, .7, 1.9],
+    relief: 'vec2 g = at * 1400.; float cap = max(step(min(length(g - vec2(502., 1152.)), length(g - vec2(716., 1152.))), 88.), step(abs(g.x - 610.), 134.) * step(abs(g.y - 1195.), 136.)); keep = mix(1., .22, cap); soft = max(z.r * .5, cap * .9); brawn = 1.15 * (1. - .55 * max(z.b, z.a)); lift = vec4(0., 0., .9, .35); deep = 1.1; if (uFlat < .5) flat_ = smoothstep(-.1, -.5, vN.x) * smoothstep(.11, .05, abs(vP.z)) * smoothstep(.95, 1.05, vP.y) * .85;',
     // the brows come down toward the nose and stand out over the eyes, the guard gets a little more room. Places are metres from the joint of the head
     shape(p, n, u, v) {
       if (u > 420 && u < 606 && v > 696 && v < 850) return p      // skin around the eyes and the eyes themselves
@@ -90,13 +97,13 @@ ${shape('guardOf', GUARD)}
   if (box(420., 696., 606., 802.) > .5) { zone = vec4(1., 0., 0., 0.); vec3 k = mix(p, vec3(lum(p)), .25); colour = k * vec3(.62, .52, .52); orm = vec4(clamp(l / .55, .3, 1.), .44, 0., 1.); mask = vec4(.25, .3, 0., 1.); }
   if (max(box(600., 814., 666., 846.), max(box(600., 855., 664., 893.), box(726., 1016., 913., 1050.))) > .5) { colour = mix(lin(70., 72., 76.), lin(150., 150., 150.), smoothstep(.45, .7, fine)); orm = vec4(1., .38, 1., 1.); }
 `,
-    look: { skin: { pores: 1.1, red: 1 }, eyes: { iris: 0x9ec2cc, iris2: 0x5d7f8c }, cloth: { fine: 'cloth_canvas', depth: .75, tint: .35, fuzz: [.045, .058, .070], fuzzR: .5 }, metal: { fine: 'metal', depth: .4, tint: .1 } },
+    look: { skin: { pores: 1.1, red: 1 }, eyes: { iris: 0x9ec2cc, iris2: 0x5d7f8c, white: 0xd6d2cc, veins: 1.1 }, cloth: { fine: 'cloth_canvas', depth: .75, tint: .35, fuzz: [.014, .019, .024], fuzzR: .42 }, metal: { fine: 'metal', depth: .4, tint: .1 } },
   },
 }
 
 // ---- what the drawing programs do on top: textures for every part, and text for the slots of shared/glsl.js. The relief picture (bake.js) also holds creases (b) and how open a place is (a)
 const TOP = /* glsl */`
-uniform sampler2D tZone, tGlow; uniform vec4 uOwn2; uniform vec3 uPour, uBrim; vec4 baked = vec4(.5, .5, 0., 1.);
+uniform sampler2D tZone, tGlow; uniform vec4 uOwn2, uFront; uniform vec3 uPour, uBrim, uMid; varying float vNear; vec4 baked = vec4(.5, .5, 0., 1.);
 // which way a height in metres rises on the surface
 vec3 rise(float h, vec3 N) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, N), b = cross(N, px); float d = dot(px, a); d = abs(d) < 1e-14 ? 1e-14 : d; return (a * dFdx(h) + b * dFdy(h)) / d; }
 `
@@ -108,26 +115,41 @@ const edge = (N, tint) => /* glsl */`
   c += (spotLights[0].color * uBrim.x * saturate(.30 + x) + directionalLights[2].color * uBrim.y * saturate(.30 - x)) * e * ${tint}; }
 #endif`
 const EDGE = edge('S.N', '(.30 + .70 * S.col)'), HAIR_EDGE = edge('S.N0', '(.05 + 1.6 * S.col)')
+// a soft lamp beside the camera, always on the other side than the molten steel. It keeps both of them readable in front of the bright hall, and faces never sink into the dark.
+// uFront: x sideways, y up, z toward the camera, w strength
+const FRONT = (kind) => /* glsl */`
+{ vec3 d = (viewMatrix * vec4(uPour, 1.)).xyz - (viewMatrix * vec4(uMid, 1.)).xyz, l = normalize(vec3(-clamp(d.x / max(length(d), 1e-3) * 7., -1., 1.) * uFront.x, uFront.y, uFront.z)); float k = uFront.w * mix(.78, 1., smoothstep(.6, 1.8, vNear));
+  lightD = vec3(0.); lightS = vec3(0.); shine(S, l, vec3(1., .93, .85) * k * mix(.45, 1., S.ao), 1., vec3(1., 1., 9.)); c += S.col * RECIPROCAL_PI * lightD * ${kind === 'eyes' ? 'S.ao' : '1.'} + soften(lightS, 1.1) * ${kind === 'eyes' ? 'smoothstep(.1, .6, S.ao)' : '1.'}; }`
+// how large a metre is in the picture: 1 when two metres fill its height
+const NEAR = { vtop: (kind) => '#ifndef CASTER\nvarying float vNear;\n#endif\n' + (kind === 'hair' ? STRAND.vtop : ''), vertex: (kind) => '#ifndef CASTER\nvNear = projectionMatrix[1][1] / max(length((modelViewMatrix * vec4(transformed, 1.)).xyz), .1);\n#endif\n' + (kind === 'hair' ? STRAND.vertex : '') }
+// These heads have no lids that move, so a closing lid is drawn on the ball: skin with a fold above and a dark line of lashes at the edge that comes down
+const LID = (skin) => /* glsl */`
+{ float shut = saturate(uLid), gap = (mix(e.y + .10, e.x - .06, shut) - tall) * uEye.x, over = shut < .02 ? 0. : smoothstep(.10, -.10, gap); if (over > 0. && !rim) {
+  float fold = smoothstep(0., 3.4, (e.y + .06 - tall) * uEye.x), lash = smoothstep(-1.1, -.15, gap); vec3 lid_ = ${skin} * (.84 + .32 * noise3(vRest * 1100.));
+  S.col = mix(S.col, mix(lid_, lid_ * .10, lash), over); S.ao = mix(S.ao, mix(.42, .92, fold), over); S.N = S.Nw = normalize(mix(S.Nw, S.N0, over)); S.cav = mix(S.cav, .20, over); tear = mix(tear, .8, over); eyeIn *= 1. - over; inside *= 1. - over; if (over > .5) rim = true; } }`
 const SHARE = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
 export const CHAPTER = {
   sable: {
-    top: () => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10];\n#endif`,
+    ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10];\n#endif\n${kind === 'hair' ? STRAND.top : ''}`,
     cut: (kind) => (SHARE[kind] ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif` : ''),
-    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : SHADE) + (kind === 'skin' ? /* glsl */`{
+    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' + LID('vec3(.35, .19, .135)') : SHADE) + (kind === 'skin' ? /* glsl */`{
   float b = 0.; for (int i = 0; i < 10; i++) { vec3 d = vRest - uBlush[i].xyz; b = max(b, exp(-dot(d, d) * uBlush[i].w)); }
   S.col *= mix(vec3(1.), vec3(1.05, .80, .76), b * (.55 + .5 * spot)) * mix(vec3(1.), vec3(.86, .72, .68), baked.b * .6); }`
       : kind === 'hair' ? /* glsl */`{
-  vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b; vec3 t = gu * cos(a) + gv * sin(a); S.T = normalize(t - S.N * dot(t, S.N)); strand = one;
-  S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.08, .62, one * one) * mix(.5, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; S.thin = .3; S.k1 = 210.; S.k2 = 70.; }` : ''),
-    end: (kind) => (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : EDGE),
+  if (vStrand.w > .001) S.N0 = S.N = S.Nw = normalize(vNormal);
+  vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b; vec3 t = gu * cos(a) + gv * sin(a); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : normalize(t - S.N * dot(t, S.N)); strand = one;
+  S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }` : ''),
+    end: (kind) => FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : EDGE),
   },
   mako: {
-    top: () => `#ifndef CASTER\n${TOP}\n#endif`,
-    hurt: (kind) => (kind === 'eyes' ? '' : SHADE) + (kind === 'cloth' ? /* glsl */`{
+    ...NEAR, top: () => `#ifndef CASTER\n${TOP}\n#endif`,
+    // the maker painted wide shade into his colours (spine, arm pits, belly). It is taken out again and counted once, as openness
+    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .45);' + LID('vec3(.052, .036, .030)') : SHADE.replace('.9)', kind === 'cloth' ? '.35)' : '.9)')) + (kind === 'cloth' ? /* glsl */`{
   vec4 z = texture2D(tZone, vMap); vec2 m = vMap * uMetre; vec3 plainN = S.N0; { vec2 s = slopeOf(baked.xy) * uBump; plainN = normalize(S.N0 + gu * s.x - gv * s.y); }
-  float hard = max(z.b, z.a); S.N = normalize(mix(S.N, plainN, hard)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard); S.col *= 1. - .38 * baked.b * (1. - hard);
-  // scales like the skin of a shark, pressed into the stretch cloth
+  float hard = max(z.b, z.a); S.N = normalize(mix(S.N, plainN, hard)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard); S.col *= 1. - .38 * baked.b * (1. - hard); S.col *= min(pow(max(baked.a, .25), -1.7), 3.2);
+  // scales like the skin of a shark, pressed into the stretch cloth: deep blue, tight and a little wet, darker toward the inside of the limbs
   if (z.r > .02) {
+    float deep = max(luminance(S.col), .004); S.col = mix(S.col, mix(vec3(deep), S.col, .72) * clamp(pow(deep / .060, -.62), .45, 1.7) * vec3(.44, .52, .60), z.r); S.rough = mix(S.rough, clamp(S.rough * .74, .26, .6), z.r);
     vec2 p = m / vec2(.0064, .0050); float w = max(fwidth(p.x), fwidth(p.y)), k = z.r * (1. - smoothstep(.22, .6, w)), h = 0., one = .5; if (k > .001) {
       for (int j = 0; j < 2; j++) { float r = floor(p.y) + float(j) - 0.; vec2 q = vec2(p.x + .5 * mod(r, 2.), p.y - r); float c = floor(q.x); vec2 f = vec2(fract(q.x) - .5, q.y); float d = length(vec2(f.x * 1.15, max(f.y * .78 + .02, 0.))), lie = smoothstep(.60, .50, d); float up = lie * (.35 + .65 * (1. - smoothstep(0., .5, abs(f.x))) + f.y * .5); if (up > h) { h = up; one = hash1(vec3(c, r, 3.)); } }
       S.N = normalize(S.N - rise(h * .00055 * k, S.N0)); S.col *= 1. + k * ((one - .5) * .34 + (h - .5) * .30); S.rough = mix(S.rough, S.rough * mix(1.12, .72, h), k); S.ao *= 1. - k * .35 * (1. - smoothstep(0., .5, h)); }
@@ -138,7 +160,7 @@ export const CHAPTER = {
   if (z.b > .02) { vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }` : ''),
-    end: (kind) => (kind === 'cloth' || kind === 'metal' ? 'c += texture2D(tGlow, vMap).rgb * uOwn2.x;' : '') + (kind === 'eyes' ? '' : EDGE),
+    end: (kind) => FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? 'c += texture2D(tGlow, vMap).rgb * uOwn2.x;' : '') + (kind === 'eyes' ? '' : EDGE),
   },
 }
 

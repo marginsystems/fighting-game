@@ -1,6 +1,7 @@
 // Takes the meshes of a recorded fighter apart: one part per material, without anything that dangles. Which triangle belongs where is read from the picture of shares (see paint.js).
 import * as THREE from 'three'
 import { weld } from '../shared/load.js'
+import { refine } from '../shared/refine.js'
 
 const KIND = ['skin', 'cloth', 'leather', 'metal'], GRID = [[.333, .333], [.05, .05], [.9, .05], [.05, .9], [.48, .48], [.48, .04], [.04, .48], [.2, .6], [.6, .2], [.2, .2]]
 // a box [left, top, right, bottom] or an outline [[x, y], [x, y], ...]
@@ -8,17 +9,22 @@ const within = (P, u, v) => { let c = false; for (let i = 0, j = P.length - 1; i
 const inside = (boxes, u, v) => boxes?.some((b) => (Array.isArray(b[0]) ? within(b, u, v) : u >= b[0] && v >= b[1] && u <= b[2] && v <= b[3]))
 
 /* actor: from loadActor, plan: from looks.js { off: boxes in the picture that are left out, joints: names whose pieces are left out, eyes, hair: boxes }
-   zone: { data, size } the shares as bytes: skin, cloth, leather, metal. All boxes are in 1400 steps over the picture
+   round: how a coarse body is rounded (shared/refine.js), zone: { data, size } the shares as bytes: skin, cloth, leather, metal. All boxes are in 1400 steps over the picture
    One part more, 'under': the outer surface in one piece without anything loose (plan.loose), for the look into the body */
 export function splitActor(actor, plan, zone) {
   const drop = new Set((plan.joints || []).map((n) => actor.index.get(n)).filter((i) => i !== undefined)), bags = new Map(), D = zone.data, N = zone.size
   const share = (u, v) => { const x = Math.min(N - 1, Math.max(0, Math.floor(u * N))), y = Math.min(N - 1, Math.max(0, Math.floor(v * N))); return (y * N + x) * 4 }
-  actor.parts.forEach((part, k) => {
-    const g = part.geometry, uv = g.attributes.uv, ix = g.index.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight
+  const { gone } = holes(actor, (part, tri, mu, mv) => { const { skinIndex: si, skinWeight: sw } = part.geometry.attributes; return inside(plan.off, mu, mv) || (drop.size > 0 && tri.some((i) => [0, 1, 2, 3].some((j) => sw.getComponent(i, j) > .2 && drop.has(si.array[i * 4 + j])))) })
+  // what stays, still in one piece. A coarse body is rounded here, before the materials take it apart: so both sides of every border keep the same shape
+  const solid = actor.parts.map((part, k) => {
+    const g = new THREE.BufferGeometry(), ix = part.geometry.index.array, keep = []; for (let t = 0; t < ix.length; t += 3) if (!gone.has(k + ':' + t)) keep.push(ix[t], ix[t + 1], ix[t + 2])
+    for (const n of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) g.setAttribute(n, plain(part.geometry.attributes[n])); g.setIndex(keep)
+    return plan.round ? refine({ geometry: g, twin: weld(g.attributes.position.array) }, plan.round) : { geometry: g }
+  })
+  solid.forEach((part, k) => {
+    const g = part.geometry, uv = g.attributes.uv, ix = g.index.array
     for (let t = 0; t < ix.length; t += 3) {
       const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]], u = [uv.getX(a), uv.getX(b), uv.getX(c)], v = [uv.getY(a), uv.getY(b), uv.getY(c)], mu = (u[0] + u[1] + u[2]) / 3 * 1400, mv = (v[0] + v[1] + v[2]) / 3 * 1400
-      if (inside(plan.off, mu, mv)) continue
-      if (drop.size && [a, b, c].some((i) => [0, 1, 2, 3].some((j) => sw.getComponent(i, j) > .2 && drop.has(si[i * 4 + j])))) continue
       let kinds = null; if (inside(plan.eyes, mu, mv)) kinds = ['eyes']; else if (inside(plan.hair, mu, mv)) kinds = ['hair']; else for (const [kind, boxes] of Object.entries(plan.only || {})) if (inside(boxes, mu, mv)) kinds = [kind]
       if (!kinds) { const seen = new Set(); for (const [p, q] of GRID) { const o = share(u[0] + (u[1] - u[0]) * p + (u[2] - u[0]) * q, v[0] + (v[1] - v[0]) * p + (v[2] - v[0]) * q); let best = 0; for (let j = 1; j < 4; j++) if (D[o + j] > D[o + best]) best = j; seen.add(KIND[best]) } kinds = [...seen] }
       if (kinds[0] !== 'eyes' && kinds[0] !== 'hair' && !inside(plan.loose, mu, mv)) kinds.push('under')
@@ -28,6 +34,26 @@ export function splitActor(actor, plan, zone) {
   // pieces of one kind become one part
   const kinds = new Map(); for (const b of bags.values()) { if (!kinds.has(b.kind)) kinds.set(b.kind, []); kinds.get(b.kind).push(b) }
   return [...kinds].map(([kind, list]) => { const geometry = gather(list), twin = weld(geometry.attributes.position.array); return { name: kind + '_' + actor.who, kind, geometry, twin, shapes: null, dict: null, extras: {}, src: { map: true, color: null, roughness: 1 } } })
+}
+
+// numbers as they are meant, however the file has packed them
+function plain(a) { const w = a.itemSize, whole = a.array instanceof Uint16Array && !a.normalized, out = new (whole ? Uint16Array : Float32Array)(a.count * w); for (let i = 0; i < a.count; i++) for (let c = 0; c < w; c++) out[i * w + c] = a.getComponent(i, c); return new THREE.BufferAttribute(out, w) }
+
+// The triangles that are left out. A few of them that touch nothing but the body around them would only tear a hole into it: those stay
+function holes(actor, off) {
+  const gone = new Set(), kept = new Set(), all = [], of = new Map(); actor.parts.forEach((part, k) => {
+    const p = part.geometry.attributes.position.array, uv = part.geometry.attributes.uv, ix = part.geometry.index.array, name = (i) => [0, 1, 2].map((c) => Math.round(p[i * 3 + c] * 20000)).join()
+    for (let t = 0; t < ix.length; t += 3) {
+      const tri = [ix[t], ix[t + 1], ix[t + 2]], n = tri.map(name), edges = [[0, 1], [1, 2], [2, 0]].map(([a, b]) => (n[a] < n[b] ? n[a] + '|' + n[b] : n[b] + '|' + n[a]))
+      if (!off(part, tri, (uv.getX(tri[0]) + uv.getX(tri[1]) + uv.getX(tri[2])) / 3 * 1400, (uv.getY(tri[0]) + uv.getY(tri[1]) + uv.getY(tri[2])) / 3 * 1400)) { for (const e of edges) kept.add(e); continue }
+      const one = { id: k + ':' + t, edges }; gone.add(one.id); all.push(one); for (const e of edges) { if (!of.has(e)) of.set(e, []); of.get(e).push(one) }
+    }
+  })
+  const seen = new Set(); for (const first of all) {
+    if (seen.has(first)) continue; const group = [first]; seen.add(first); for (let i = 0; i < group.length; i++) for (const e of group[i].edges) if (!kept.has(e)) for (const o of of.get(e)) if (!seen.has(o)) { seen.add(o); group.push(o) }
+    if (group.length <= 6 && group.every((o) => o.edges.every((e) => kept.has(e) || of.get(e).length > 1))) for (const o of group) gone.delete(o.id)
+  }
+  return { gone }
 }
 
 function gather(list) {
