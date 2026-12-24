@@ -22,7 +22,7 @@ void main() {
   float kind = vHow.x, s = vHow.y * 61.; vec3 eye = normalize(cameraPosition - vPos); vec4 c = vec4(0.);
   if (kind < .5 || kind > 2.5 && kind < 3.5) {
     float a = blot(vAt, s), e = max(fwidth(a), .004), k = smoothstep(-e, e, a), h = clamp(a * 7., 0., 1.); vec2 w = vec2(noise(vAt * 5. + s) - .5, noise(vAt * 5. + s + 40.) - .5) * .35 + vAt * (1. - h) * .5; vec3 n = normalize(vec3(w.x, 1., w.y));
-    if (kind < .5) { vec3 l = lit(vPos, n, .1); c = vec4(mix(vec3(.080, .0032, .0026), vec3(.020, .0009, .0009), h) * l * .34 + shine(vPos, n, eye, 60.) * .040, 1.) * k * .94; }
+    if (kind < .5) { float ring = mix(.10, 1., smoothstep(-6.4, -4.2, vPos.z)); vec3 l = lit(vPos, n, .1) * mix(ring, 1., .4); c = vec4(mix(vec3(.080, .0032, .0026), vec3(.020, .0009, .0009), h) * l * .34 + shine(vPos, n, eye, 60.) * .040 * ring, 1.) * k * .94; }          // the lamps hang over the ring: back at the wheels blood is dark and hardly shines
     else { float dry = exp(-vAge * .35); c = vec4(shine(vPos, n, eye, 90.) * .05 * dry, .42 * dry) * k; }
   } else if (kind < 1.5) {
     float r = length(vAt), k = smoothstep(1., .1, r + (noise(vAt * 4. + s) - .5) * .5), h = vHow.w * exp(-vAge * 1.9) * smoothstep(.55, .0, r + (noise(vAt * 7. + s) - .5) * .3); c = vec4(glow(h) * (1. + 6. * h * h), .62 * k * k);

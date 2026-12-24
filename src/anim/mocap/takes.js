@@ -1,10 +1,20 @@
 // Reads recorded takes out of a file: every bone, 30 pictures a second, hips in metres in the axes of a fighter (+x forward, +y up, +z own right).
 import * as THREE from 'three'
+import { qinv, qmul } from '../../math.js'
 
 // the same take with smaller steps: every picture goes part of the way back to the first one
 export function narrow(take, k) {
   const { n } = take, w = take.q.length / n, q = new Float32Array(take.q.length), p = new Float32Array(take.p.length); for (let i = 0; i < p.length; i++) p[i] = take.p[i % 3] + (take.p[i] - take.p[i % 3]) * k
   for (let i = 0; i < n; i++) for (let j = 0; j < w; j += 4) { let d = 0, l = 0; const a = i * w + j; for (let c = 0; c < 4; c++) d += take.q[j + c] * take.q[a + c]; const s = d < 0 ? -k : k; for (let c = 0; c < 4; c++) { q[a + c] = take.q[j + c] * (1 - k) + take.q[a + c] * s; l += q[a + c] ** 2 } l = 1 / Math.sqrt(l); for (let c = 0; c < 4; c++) q[a + c] *= l }
+  return { ...take, q, p }
+}
+// the same take in a mirror that stands along the way ahead: the left side does what the right one did. A throw can turn its other side to the camera, and it is still what was recorded
+export function mirrored({ n: B, bones, home, rest, pair }, take) {
+  const { n } = take, q = new Float32Array(take.q.length), p = take.p.slice(), R = [], W = []; for (let i = 0; i < n; i++) p[i * 3 + 2] *= -1
+  for (let i = 0; i < n; i++) {
+    const at = (b) => (i * B + b) * 4; for (let b = 0; b < B; b++) { const k = at(b), l = [take.q[k], take.q[k + 1], take.q[k + 2], take.q[k + 3]], up = bones[b].up; R[b] = up < 0 ? l : qmul(R[up], l) }
+    for (let b = 0; b < B; b++) { const o = pair[b], d = qmul(R[o], home[o]), up = bones[b].up; W[b] = qmul([-d[0], -d[1], d[2], d[3]], rest[b]); const l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]), k = at(b), a = k - B * 4, s = i && l[0] * q[a] + l[1] * q[a + 1] + l[2] * q[a + 2] + l[3] * q[a + 3] < 0 ? -1 : 1; for (let c = 0; c < 4; c++) q[k + c] = l[c] * s }
+  }
   return { ...take, q, p }
 }
 export const clean = (name) => name.replace(/^mixamorig\d*:?/, '')

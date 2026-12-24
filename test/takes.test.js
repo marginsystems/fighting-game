@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Player } from '../src/anim/mocap/player.js'
 import { choose } from '../src/anim/mocap/choose.js'
-import { narrow } from '../src/anim/mocap/takes.js'
+import { mirrored, narrow } from '../src/anim/mocap/takes.js'
 import { Aim } from '../src/anim/mocap/aim.js'
 import { Apart, split } from '../src/anim/mocap/apart.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
@@ -45,6 +45,14 @@ test('a walk has no seam: the hips flow on where the recording starts again', ()
 })
 test('smaller steps cover less ground and start from the same stance', () => {
   const t = walk(29, .9), s = narrow(t, .7); assert.ok(Math.abs((s.p[28 * 3] - s.p[0]) - .63) < 1e-5); for (let i = 0; i < body.length * 4; i++) assert.ok(Math.abs(s.q[i] - t.q[i]) < 1e-6)
+})
+test('a take in the mirror: the right leg does what the left one did, and twice in the mirror it is the take again', () => {
+  const t = danced(24, 1.02, (i) => 1.1 * Math.sin(i / 23 * Math.PI)); for (let i = 0; i < 24; i++) { t.p[i * 3] = .2 * i / 23; t.p[i * 3 + 2] = .3 * i / 23 }
+  const m = new Player(body, { t }, { idle: { take: 't', loop: true }, one: { take: 't' }, other: { take: 't~' } }), way = m.take('t~'), back = mirrored(m, way), at = (name, n) => m.P[m.index.get(n)].slice(); assert.equal(m.take('t~'), way)
+  for (let i = 0; i < 24; i++) { assert.equal(way.p[i * 3], t.p[i * 3]); assert.ok(Math.abs(way.p[i * 3 + 2] + t.p[i * 3 + 2]) < 1e-6) }
+  for (let i = 0; i < t.q.length; i += 4) assert.ok(Math.abs(Math.abs(back.q[i] * t.q[i] + back.q[i + 1] * t.q[i + 1] + back.q[i + 2] * t.q[i + 2] + back.q[i + 3] * t.q[i + 3]) - 1) < 1e-5, 'not the same turn')
+  const seen = (name) => { m.cut(); m.play({ name, t: 22, key: name, blend: 0 }); return Object.fromEntries(['LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Head'].map((n) => [n, at(name, n)])) }, a = seen('one'), b = seen('other'); assert.ok(a.LeftFoot[1] > a.RightFoot[1] + .1, 'the left leg is not up')
+  for (const [l, r] of [['LeftLeg', 'RightLeg'], ['RightLeg', 'LeftLeg'], ['LeftFoot', 'RightFoot'], ['RightFoot', 'LeftFoot'], ['Head', 'Head']]) assert.ok(Math.hypot(a[l][0] - b[r][0], a[l][1] - b[r][1], a[l][2] + b[r][2]) < .012, `${l} is not where ${r} is in the mirror: ${a[l].map((v) => v.toFixed(3))} / ${b[r].map((v) => v.toFixed(3))}`)
 })
 test('the crouch: the head as low as asked, both feet where they stood', () => {
   const t = danced(12, 1), m = new Player(body, { t }, { idle: { take: 't', loop: true }, stand: { take: 't' }, crouch: { take: 't', low: { top: 1.05, tilt: 20, bow: 10 } } }), at = (n) => m.P[m.index.get(n)].slice()

@@ -12,14 +12,14 @@ export const FLASH = () => ({
 
 // ducks under her arm, whips her over by the wrist and drives her into the floor
 function throwMako(s) {
-  const DOWN = 79, SLIDE = .18, P = pair(s.A.h.anim, s.B.h.anim, 'slammer', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [66, 169.2], [DOWN, 178.5], [96, 186]]
+  const DOWN = 79, SLIDE = .18, P = pair(s.A.h.anim, s.B.h.anim, 'slammer~', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [66, 169.2], [DOWN, 178.5], [96, 186]]
   return {
     level: P.level(12, 66, 186, 1, SLIDE), a: [[0, P.A(K, { melt: 9 })]], b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t) => [SLIDE * smooth(62, DOWN, t), 0] })]], pace: [[0, 1.1], [22, 1], [40, .7], [58, .5], [64, .5], [72, 1.1], [DOWN - 1, 1.2], [DOWN + 1, .45], [96, 1]], holds: [[DOWN, .2]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
     fix(q, t) {          // both his hands stay on her wrist until she has gone over
       const k = smooth(2, 8, t) * (1 - smooth(65, 71, t)); if (k <= 0) return
-      q.B.hand('L', mix3(mix3(q.A.at('handL'), q.A.at('handR'), .5), q.B.at('handL'), .15 + .5 * smooth(44, 62, t)), { k, off: [0, 0, 0] }); const w = q.B.at('handL'), up = unit(sub(q.B.at('foreL'), w)); q.A.hand('L', mad(w, up, .02), { k }); q.A.hand('R', mad(w, up, .12), { k })
+      q.B.hand('R', mix3(mix3(q.A.at('handL'), q.A.at('handR'), .5), q.B.at('handR'), .15 + .5 * smooth(44, 62, t)), { k, off: [0, 0, 0] }); const w = q.B.at('handR'), up = unit(sub(q.B.at('foreR'), w)); q.A.hand('R', mad(w, up, .02), { k }); q.A.hand('L', mad(w, up, .12), { k })
     },
-    shots: [[0, ({ t }) => flow([[0, cam([.5, 1.2, 4.2], [.5, 1.05, 0], 32)], [34, orbit([.45, 1.12, 0], 56, -4, 3.2, 40, 3)], [60, orbit([.55, .90, 0], 62, -5, 3.0, 40, -2)], [DOWN, orbit([.6, .55, 0], 40, 2, 2.9, 41, -4)], [96, cam([.6, 1.2, 4.9], [.6, 1.0, 0], 33, 0)]], t)]],
+    shots: [[0, ({ t }) => flow([[0, cam([.5, 1.2, 4.2], [.5, 1.05, 0], 32)], [34, orbit([.45, 1.12, 0], 42, -4, 3.0, 40, 3)], [60, orbit([.55, .93, 0], 34, -5, 3.0, 40, -2)], [DOWN, orbit([.6, .74, 0], 20, 1, 3.2, 41, -4)], [96, cam([.6, 1.2, 4.9], [.6, 1.0, 0], 33, 0)]], t)]],
     cues: [[2, (q) => q.cue('throw.grab')], [30, (q) => q.feel('b', 'fear')], [DOWN, (q) => { q.cue('throw.break', .8); q.slam(q.p('b', 'chest'), 1.3); q.kick(1.1); q.dust(q.p('b', 'root'), 1.2); q.feel('b', 'pain') }]], enter: .16, leave: .3,
   }
 }

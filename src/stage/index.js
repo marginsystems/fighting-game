@@ -74,7 +74,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else flashCol[i].set(0, 0, 0) }
       lamps.forEach((l, i) => { if (!l.node) return; const h = Math.min(dt, .033); l.va -= (l.a * l.w * l.w + l.va * .35) * h; l.vb -= (l.b * l.w * l.w + l.vb * .35) * h; l.a += l.va * h; l.b += l.vb * h; const a = l.a + .006 * Math.sin(time * .9 + i * 2), b = l.b + .005 * Math.sin(time * .7 + i); l.node.rotation.set(b, 0, a); U.uLampAt.value[i].set(l.x + Math.sin(a) * l.cord, l.y - Math.cos(a) * Math.cos(b) * l.cord, l.z - Math.sin(b) * l.cord) })
       for (const s of [-1, 1]) { const w = walls[s]; if (!w.node) continue; const n = Math.max(1, Math.ceil(dt / .006)); for (let i = 0; i < n; i++) { w.v += (-w.x * 900 - w.v * 13) * dt / n; w.x += w.v * dt / n } w.node.rotation.x = -w.x; w.node.position.x = w.home + s * Math.abs(w.x) * .10 }
-      shake = damp(shake, 0, 3, dt); gears?.update(dt, real); flood?.update(); hammer?.update(dt, real); furnace?.update(dt, real); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
+      shake = damp(shake, 0, 3, dt); gears?.update(dt, real); flood?.update(real); hammer?.update(dt, real); furnace?.update(dt, real); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
     },
     // a body hits the ground: dust falls, lamps swing, the water jumps
     slam({ x = 0, z = 0, power = 1 } = {}) { const p = Math.min(power, 1.6); floor.ripple(x, z, p); air?.slam?.(x, p); crane?.shake?.(p * .6); lamps.forEach((l) => { const d = l.x - x, k = p * .34 / (1 + Math.abs(d) * .16); l.va += Math.sign(d || 1) * k; l.vb += k * .5 }); shake = Math.max(shake, p); crowd?.slam?.({ power: p }) },
@@ -84,8 +84,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     crowd(name, amount = 1) { crowd?.mood?.(name, amount) },
     // fight, super (colour and light leave the place), finish (dark and red hot)
     mood(name = 'fight', amount = 1) { const t = MOODS[name] || MOODS.fight; want = {}; for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount; speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6 },
-    props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api },
-    reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); hammer?.reset(); furnace?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
+    props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api, flood: flood?.api },
+    reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); flood?.reset(); hammer?.reset(); furnace?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
     dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
   }
   if (hammer) hammer.onHit = (p) => { lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam?.(L.hammer.at[0], .25 * p) }

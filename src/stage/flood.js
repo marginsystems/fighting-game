@@ -60,6 +60,12 @@ export function createFlood(nodes, { quality = 'high' } = {}) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]); g.setAttribute('aLayer', new THREE.InstancedBufferAttribute(new Float32Array(layers.flat()), 4)); g.instanceCount = layers.length
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, tNoise: { value: noiseTexture() }, uDust: { value: new THREE.Vector2(.0115, .0064) } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }))
   m.name = 'flood_dust'; m.frustumCulled = false; m.renderOrder = 29; group.add(m)
-  const home = node.rotation.z
-  return { group, mesh: m, texture: t, update() { const a = node.rotation.z - home; U.uWheelTurn.value.set(Math.cos(a), Math.sin(a)) }, dispose() { t.dispose(); g.dispose(); m.material.dispose() } }
+  const home = node.rotation.z, dust = m.material.uniforms.uDust.value, full = dust.clone(); let now = 1, want = 1
+  return {
+    group, mesh: m, texture: t,
+    // how much dust hangs in the light, 0..1. From the ring it draws the rays, but a camera right at the wheel looks through all of it, and whoever is in there fades. at once: for a cut
+    api: { dust(k = 1, atOnce = false) { want = k; if (atOnce) now = k } },
+    update(real = 0) { const a = node.rotation.z - home; U.uWheelTurn.value.set(Math.cos(a), Math.sin(a)); now += (want - now) * (1 - Math.exp(-3 * real)); dust.set(full.x * now, full.y * (.5 + .5 * now)) },
+    reset() { now = want = 1 }, dispose() { t.dispose(); g.dispose(); m.material.dispose() },
+  }
 }

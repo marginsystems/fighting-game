@@ -4,7 +4,7 @@ import { add, sub, mad, mix3, dot, cross, len, unit, qaxis, clamp, lerp, qmul, q
 import { curve, wayOf } from './way.js'
 import { MocapRig } from './rig.js'
 import { Feet } from './feet.js'
-import { narrow } from './takes.js'
+import { mirrored, narrow } from './takes.js'
 import { low } from './low.js'
 
 const HALF = [0, 1, 0, 0]
@@ -31,9 +31,10 @@ export class Player {
     this.fingers = ['Left', 'Right'].map((s) => bones.map((b, i) => (new RegExp(`^${s}Hand(Thumb|Index|Middle|Ring|Pinky)[123]$`).test(b.name) ? i : -1)).filter((i) => i >= 0)); this.fist = [0, 0]
     for (const [name, d] of Object.entries(score)) (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => { this.clips[id] = this.prepare(id, x, this.take(x.take)) })
   }
+  // a name that ends with ~ is that take in a mirror, made once.
   // a pack that lacks a take keeps the game going: the fighter stands in his stance for so long, and the console says which take to add
   take(name) {
-    const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
+    if (name.endsWith('~')) return (this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))); const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
   prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }

@@ -61,7 +61,7 @@ export function gears(s) {
     holds: [[HIT + .4, .12], [CATCH + .4, .08], [JAM + .4, .06]],
     grade: [[0, {}], [RUN, { con: 1.06, vig: .36 }], [JAM, { con: 1.09, vig: .44 }], [HER, { con: 1.07, vig: .40 }], [600, { con: 1.06, vig: .40 }]],
     start: (q) => { P.off(); api?.spin(-1); q.feel('a', 'neutral'); q.feel('b', 'pain', .5); q.body('b').look?.preload?.(); wheel = q.world.stage.group?.getObjectByName?.('gear_a') || null; if (!Number.isFinite(wheel?.rotation?.z)) wheel = null; q.cue('gears', -2) },
-    stop: () => { back(); P.off(); api?.spin(1) },
+    stop: () => { back(); P.off(); api?.spin(1); s.world.stage.props?.flood?.dust(1) },
     cues: [
       [RUN, (q) => { q.cue('whip', 0); q.feel('a', 'effort', .8); back = clearing(q.world, [-6.4, .6], [-7, -5]) }], [88, (q) => q.cue('whip', 0)],
       [HIT, (q) => { const p = q.p('b', 'chest', [.11, .02, 0]); q.cue('boom', 0); q.hit(p, 'solid', 1); q.sweat(p, [0, .6, 1], 1.4); q.inkFor(.07); q.kick(1.2); q.feel('b', 'pain', 1); if (gore) q.blood(q.p('b', 'head', [.09, 0, 0]), [0, .3, 1], .7); q.world.stage.crowd?.('gasp', 1) }], [HIT + 6, (q) => { q.cue('swell', 0, { time: .7 }); q.feel('b', 'fear', 1); api?.spin(-1.3) }],
@@ -72,6 +72,7 @@ export function gears(s) {
       [HOME, (q) => { gone = true; P.edge(null); P.split(); P.hide(P.parts.map((q) => q.name)) }], [BOOT, (q) => { q.cue('stomp', .8); q.kick(.35); q.dust([lane + .62 * f, 0, -.75], .5) }],
     ],
     each(q, t) {
+      q.world.stage.props?.flood?.dust(t < HIT ? 1 : (t >= HER && t < WIN) || t >= HOME ? .45 : .15, t >= CATCH)          // while they fly the air gets clear: in the lit dust at the wheels they would fade
       if (t >= CATCH && t < JAM) pull = Math.min(.58 * big, pull + q.dt * (api ? clamp(-api.feed, .2, 1) : .5) * .75)
       const spray = t >= CATCH + 6 && t < JAM ? .5 : t >= JAM && t < HER ? .22 : t >= WIN && t < BITES[3] + 12 ? 1.2 : t >= HOME && t < HOME + 34 ? .6 : 0; q.next = (q.next || 0) - q.dt; if (spray && q.next <= 0) { q.next = t < WIN ? .10 : .05; shower(q, spray) }
       if (t > HIT - 4 && t < HIT + 22) q.xray('b', smooth(HIT - 3, HIT, t) * smooth(HIT + 20, HIT + 9, t), 'chest')

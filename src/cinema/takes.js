@@ -11,9 +11,10 @@ const turned = (a, b, h) => { const c = Math.cos(h * RAD), s = Math.sin(h * RAD)
 export function travel(player, take, f0, f1, heading = 0) { const a = hips(player, take, f0), b = hips(player, take, f1); return turned(b[0] - a[0], b[2] - a[2], heading) }
 
 /* Two takes recorded together. fit: [x, z, heading], how the second one stood seen from the first in picture 0 (found with dev/lab.html).
+   A name that ends with ~ plays both takes in a mirror: who turned the back to the camera now shows the front, and all ways over the floor stay as long as they were.
    from: the picture the scene enters with, at: [x, z] where the hips of the first one are then, aim: the picture in which both stand in one line with the camera plane, turn: more turn */
 export function pair(A, V, name, fit, { from = 0, at = [0, 0], aim = from, turn = 0 } = {}) {
-  const a = 'a_' + name, v = 'v_' + name, a0 = hips(A, a, 0), v0 = hips(V, v, 0), A_ = (f) => { const p = hips(A, a, f); return [p[0] - a0[0], p[2] - a0[2]] }, V_ = (f) => { const p = hips(V, v, f), r = turned(p[0] - v0[0], p[2] - v0[2], fit[2]); return [fit[0] + r[0], fit[1] + r[1]] }
+  if (name.endsWith('~')) fit = [fit[0], -fit[1], -fit[2]]; const a = 'a_' + name, v = 'v_' + name, a0 = hips(A, a, 0), v0 = hips(V, v, 0), A_ = (f) => { const p = hips(A, a, f); return [p[0] - a0[0], p[2] - a0[2]] }, V_ = (f) => { const p = hips(V, v, f), r = turned(p[0] - v0[0], p[2] - v0[2], fit[2]); return [fit[0] + r[0], fit[1] + r[1]] }
   const pa = A_(aim), pv = V_(aim), h = -Math.atan2(pv[1] - pa[1], pv[0] - pa[0]) / RAD + turn, o = A_(from), place = (p) => { const r = turned(p[0] - o[0], p[1] - o[1], h); return [at[0] + r[0], at[1] + r[1]] }
   /* the fight goes on in one line: between two frames the pair turns as a whole, so that in picture `last` both are at z 0. side -1: the other one ends up behind, more: how much further away the scene carries that one.
      Gives what the scene needs (level) and where both end (own, gap: write them into the table of the rules) */
