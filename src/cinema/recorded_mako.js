@@ -1,7 +1,7 @@
 // Mako's scenes with recorded takes. Frames are steps of the rules, pictures belong to the take (30 a second).
 import { cam, go, orbit, ease, out, flow } from './shots.js'
 import { pair } from './takes.js'
-import { smooth, add, mix3 } from '../math.js'
+import { smooth, add, clamp } from '../math.js'
 
 export const FIT = { slammer: [-.35, 1.894, -4.5], takedown: [1.672, .075, 180.4], shackle: [-1.256, -.291, 30], brutal: [1.9, .266, 179.6], uppercut: [1.4, 1.8, 300] }
 
@@ -20,21 +20,31 @@ function throwMako(s) {
   }
 }
 
+// hook, hook to the body, knee: she folds over it, and the uppercut lifts her off her feet. The last hit is the floor
 function steelmill(s) {
-  const X = .98, P = pair(s.A.h.anim, s.B.h.anim, 'brutal', FIT.brutal, { from: 24, at: [-.45, 0], aim: 40 }), K = [[100, 24], [126, 39], [150, 54], [186, 74], [196, 82], [230, 104], [300, 132]]
+  const X = .98, KNEE = 84, CUT = 98, UP = 116, LAND = 168, P = pair(s.A.h.anim, s.B.h.anim, 'brutal', FIT.brutal, { from: 27.5, at: [.08, .43], aim: 39 }), v = P.v(45.5), u0 = pair(s.A.h.anim, s.B.h.anim, 'uppercut', FIT.uppercut, { from: 25, at: [0, 0], aim: 33.6 }).v(25)
+  const U = pair(s.A.h.anim, s.B.h.anim, 'uppercut', FIT.uppercut, { from: 25, at: [v[0] - u0[0], v[1] - u0[1]], aim: 33.6 }), FAR = 1.5, NEAR = .20, za = U.a(96)[1], zb = U.v(96)[1]          // she stands NEAR metres closer than in the recording, so that his arm stays bent, and is carried FAR metres further. Both end in the line of the fight
   return {
-    level: P.level(104, 180, 132),
-    a: [[0, { take: 'right_hook', keys: [[0, 6], [6, 9], [24, 20]], at: [0, 0, 0], melt: 4 }], [24, { take: 'hook_body', keys: [[24, 18], [44, 30], [60, 40]], at: [.1, 0, 0], melt: 8 }], [60, { take: 'uppercut', keys: [[60, 4], [80, 14], [86, 18], [100, 26]], at: [.18, 0, 0], melt: 8 }], [100, P.A(K, { melt: 9 })]],
-    b: [[0, { take: 'hit_head_s1', keys: [[0, 5], [8, 10], [30, 24]], at: [X, 0, 180], melt: 3 }], [44, { take: 'hit_rib', keys: [[44, 8], [52, 15], [78, 34]], at: [X + .05, 0, 180], melt: 3 }], [84, { take: 'hit_upper', keys: [[84, 6], [92, 12], [100, 16]], at: [X + .08, 0, 180], melt: 3 }], [100, P.V(K, { melt: 9 })]],
-    pace: [[0, 1.1], [40, 1], [48, .8], [60, 1.1], [80, .9], [90, .6], [100, 1.2], [122, .9], [130, .8], [146, 1.4], [176, 1.2], [185, .5], [192, 1], [206, .8], [230, 1.4], [300, 1.5]], holds: [[14, .06], [44, .10], [84, .14], [126, .14], [190, .36]],
-    blows: [{ at: (q) => q.p('b', 'head', [.05, .05, 0]) }, { at: (q) => q.p('a', 'handR') }, { at: (q) => q.p('b', 'head', [.08, 0, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'spine', [.1, 0, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'chest'), kind: 'crush' }],
+    a: [[0, { take: 'right_hook', keys: [[0, 6], [6, 9], [24, 20]], at: [0, 0, 0], melt: 4 }], [24, { take: 'hook_body', keys: [[24, 18], [44, 30], [60, 40]], at: [.1, 0, 0], melt: 8 }], [60, P.A([[60, 27.5], [KNEE, 39], [CUT, 45.5]], { melt: 8 })], [CUT, U.A([[CUT, 25], [UP, 33.6], [UP + 6, 36.5], [138, 43], [LAND, 57], [212, 76], [260, 96]], { melt: 0, way: (t) => [0, -za * smooth(LAND, 250, t)] })]],
+    b: [[0, { take: 'hit_head_s1', keys: [[0, 5], [8, 10], [30, 24]], at: [X, 0, 180], melt: 3 }], [44, { take: 'hit_rib', keys: [[44, 8], [52, 15], [78, 30]], at: [X + .05, 0, 180], melt: 3 }], [77, P.V([[77, 35.6], [KNEE, 39], [CUT, 45.5]], { melt: 5 })], [CUT, U.V([[CUT, 25], [UP, 33.6], [UP + 6, 36.5], [138, 43], [LAND, 57], [192, 70], [216, 82], [260, 96]], { melt: 0, way: (t) => { const u = clamp((t - UP) / (LAND - UP)), w = u + .06 * smooth(LAND, LAND + 26, t); return [(FAR + NEAR) * w / 1.06 - NEAR, -zb * w / 1.06] } })]],
+    pace: [[0, 1.1], [40, 1], [48, .8], [60, 1.1], [80, .8], [92, .6], [CUT, .7], [UP - 5, .5], [UP, .12], [UP + 7, .22], [UP + 14, .6], [146, .75], [LAND - 4, 1.1], [LAND, .4], [LAND + 10, .9], [260, 1.35]], holds: [[14, .06], [44, .10], [KNEE, .14], [UP, .26], [LAND, .10]],
+    blows: [{ at: (q) => q.p('b', 'head', [.05, .05, 0]) }, { at: (q) => q.p('a', 'handR') }, { at: (q) => q.p('b', 'spine', [.1, 0, 0]), kind: 'heavy' }, { at: (q) => q.p('a', 'handR') }, { at: (q) => q.p('b', 'chest'), kind: 'solid' }],
+    fix(q, t) {
+      if (t < CUT) return; const bent = 1 - smooth(UP - 5, UP + .5, t), k = smooth(UP - 7, UP - .5, t) * (1 - smooth(UP + 2, UP + 9, t))
+      if (bent > 0) { q.B.bend('waist', [0, 0, 1], -.70 * bent); q.B.bend('neck', [0, 0, 1], -.25 * bent) } if (k > 0) q.A.hand('R', add(q.B.at('head'), [-.05, -.10, .03]), { k })          // still folded from the knee when the fist comes up under the chin
+    },
     shots: [
       // the angles come from the camera that looks for the blow (best_view.js), see recorded_sable.js
-      [0, ({ t }) => go(cam([.2, 1.2, 3.8], [.5, 1.15, 0], 34, 0), orbit([.55, 1.2, 0], -18, 13, 3.1, 39, -4), smooth(0, 26, t))], [30, ({ u, r }) => go(orbit([.55, 1.1, 0], 36, 25, 2.7, 43, 5), orbit([.55, 1.15, 0], 14, 17, 2.4, 40, 2), ease(u) + r * .03)], [66, ({ u, r }) => go(orbit([.52, 1.2, 0], -54, -17, 2.7, 46, -7), orbit([.58, 1.35, 0], -34, -14, 2.4, 43, -3), ease(u) + r * .03)],
-      [102, ({ t, s: q }) => { const m = mix3(q.p('a', 'chest'), q.p('b', 'chest'), .5); return flow([[102, cam([m[0] - .6, 1.0, 3.4], [m[0], 1.1, m[2]], 40, 2)], [150, cam([m[0] + .2, .6, 2.7], m, 42, -3)], [190, cam([m[0] + .5, .5, 2.4], [m[0] + .1, .8, 0], 42, -5)], [300, cam([m[0], 1.2, 4.9], [m[0], 1.0, 0], 33, 0)]], t) }],
+      [0, ({ t }) => go(cam([.2, 1.2, 3.8], [.5, 1.15, 0], 34, 0), orbit([.55, 1.2, 0], -18, 13, 3.1, 39, -4), smooth(0, 26, t))], [30, ({ u, r }) => go(orbit([.55, 1.1, 0], 36, 25, 2.7, 43, 5), orbit([.55, 1.15, 0], 14, 17, 2.4, 40, 2), ease(u) + r * .03)],
+      [66, ({ t, r }) => go(orbit([.62, 1.0, 0], 24, -9, 3.0, 40, 5), orbit([.72, 1.0, 0], 8, -6, 2.5, 38, 2), smooth(66, KNEE + 4, t) + r * .02)],
+      [CUT, ({ t, r }) => go(orbit([.45, 1.05, 0], -30, -14, 3.1, 40, -6), orbit([.62, 1.35, 0], -20, -20, 2.6, 40, -3), smooth(CUT, UP + 6, t) + r * .02)],
+      // she goes up and away over the wet floor
+      [UP + 9, ({ t, r }) => go(orbit([.80, 1.32, 0], -20, 2, 3.3, 42, 3), orbit([1.35, 1.22, 0], -40, 3, 3.4, 42, -2), smooth(UP + 9, LAND - 8, t) + r * .01)],
+      // from beside his leg: head and shoulders meet the floor, then back to the view of the fight
+      [LAND - 10, ({ t, r }) => flow([[LAND - 10, orbit([1.95, .78, 0], -72, -7, 3.0, 40, 4)], [LAND + 18, orbit([2.05, .50, 0], -62, -2, 2.8, 38, 1)], [260, cam([1.1, 1.2, 4.9], [1.05, 1.0, 0], 34, 0)]], t + r * 2)],
     ],
-    grade: [[0, { sat: .86, con: 1.05, vig: .33 }], [180, { sat: .7, con: 1.1, vig: .4 }], [240, { sat: 1, con: 1.05, vig: .32 }]],
-    cues: [[2, (q) => q.cue('steelmill.chain')], [84, (q) => q.cue('steelmill.upper')], [190, (q) => { q.inkFor(.08); q.cue('steelmill.slam'); q.slam(q.p('b', 'chest'), 1.4); q.kick(1.2); q.feel('b', 'ko') }]], mood: 'super', leave: .45,
+    grade: [[0, { sat: .86, con: 1.05, vig: .33 }], [UP - 8, { sat: .7, con: 1.1, vig: .4 }], [LAND + 20, { sat: 1, con: 1.05, vig: .32 }]],
+    cues: [[2, (q) => q.cue('steelmill.chain')], [UP, (q) => { q.inkFor(.08); q.cue('steelmill.upper'); q.kick(1.2); q.feel('b', 'pain'); q.blood(q.p('b', 'head'), [.4, 1, .2], .8) }], [LAND, (q) => { q.cue('steelmill.slam'); q.slam(q.p('b', 'chest'), 1.4); q.dust(q.p('b', 'chest'), 1.2); q.feel('b', 'ko') }]], mood: 'super', leave: .45,
   }
 }
 

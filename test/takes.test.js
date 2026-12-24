@@ -84,3 +84,9 @@ test('the hand that strikes is closed, the other one stays as it was recorded', 
   for (let i = 0; i < 9; i++) body.play({ name: 'A', t: i, key: 'A', df: 1 }); assert.ok(bent('LeftHandIndex2') > 98 && bent('LeftHandMiddle1') > 76, 'the fist is closed to the end when it lands'); assert.ok(bent('RightHandIndex2') < 60, 'the other hand is left alone'); assert.ok(body.P.flat().every(Number.isFinite))
   for (let i = 0; i < 30; i++) body.play({ name: 'idle', t: i, key: 'idle2', df: 1 }); assert.ok(bent('LeftHandIndex2') < 20, 'and it opens again')
 })
+
+test('out of a scene the winner stands, only a jump ends in a landing', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.mako.idle].flat()[0].take, player = new Player(bones, { [idle]: take(40) }, SCORE.mako), f = { who: 'mako', d: FIGHTERS.mako, count: 1, f: 3, pf: 2, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, vy0: 4, top: 1, face: 1, lag: 6 }
+  const next = (h, ...states) => { let o; for (const state of states) { f.state = state; f.count++; o = choose(h, f, 1, 1, f) } return o.name }, one = () => ({ who: 'mako', anim: player, clock: 0, cycle: 0 })
+  assert.equal(next(one(), 'cinema', 'land'), 'idle'); assert.equal(next(one(), 'jump', 'land'), 'land'); assert.equal(next(one(), 'cinema', 'land', 'idle', 'jump', 'land'), 'land')
+})

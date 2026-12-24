@@ -1,4 +1,5 @@
 // Sable's scenes with recorded takes. Frames are steps of the rules, pictures belong to the take (30 a second).
+import { blade, inHand } from './props.js'
 import { cam, go, orbit, ease, out, flow } from './shots.js'
 import { pair } from './takes.js'
 import { smooth, add, mix3 } from '../math.js'
@@ -23,7 +24,7 @@ function throwSable(s) {
 
 // kicks from every side, then she is on his back
 function lastlight(s) {
-  const X = 1.02, P = pair(s.A.h.anim, s.B.h.anim, 'stealth', FIT.stealth, { from: 44, at: [-1.1, 0], aim: 44 })
+  const X = 1.02, P = pair(s.A.h.anim, s.B.h.anim, 'stealth', FIT.stealth, { from: 44, at: [-1.1, 0], aim: 44 }), knife = (s.kit.knife ||= blade(.27, .03))
   return {
     level: P.level(160, 230, 166, 1),
     a: [
@@ -37,16 +38,17 @@ function lastlight(s) {
       [156, P.V([[156, 40], [230, 98], [300, 166]], { melt: 0 })],
     ],
     pace: [[0, 1.15], [40, 1.2], [88, .95], [94, .6], [102, 1.1], [128, .8], [134, .5], [146, 1.1], [156, 1.5], [200, 1.4], [218, .8], [226, .55], [240, .8], [256, 1.4], [300, 1.5]], holds: [[20, .05], [44, .06], [58, .08], [92, .12], [132, .14], [230, .34]],
-    blows: [{ at: (q) => q.p('b', 'spine', [.12, 0, 0]) }, { at: (q) => q.p('a', 'footL', [.1, 0, 0]) }, { at: (q) => q.p('a', 'footL', [.1, 0, 0]) }, { at: (q) => q.p('a', 'footR', [.1, 0, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'head', [.08, .06, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'neck', [.06, 0, 0]), kind: 'crush' }],
+    blows: [{ at: (q) => q.p('b', 'spine', [.12, 0, 0]) }, { at: (q) => q.p('a', 'footL', [.1, 0, 0]) }, { at: (q) => q.p('a', 'footL', [.1, 0, 0]) }, { at: (q) => q.p('a', 'footR', [.1, 0, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'head', [.08, .06, 0]), kind: 'heavy' }, { at: (q) => q.p('b', 'neck', [.06, 0, 0]), kind: 'solid' }],
+    each(q, t) { if (t >= 160 && t < 266) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false }, stop() { knife.visible = false },
     shots: [
       // the angles come from the camera that looks for the blow (best_view.js): each one shows where it lands, and each looks from somewhere else than the one before
       [0, ({ t }) => go(cam([.3, 1.1, 3.6], [.55, 1.1, 0], 34, 0), orbit([.55, 1.1, 0], -16, 15, 3.0, 38, 4), smooth(0, 24, t))], [28, ({ u, r }) => go(orbit([.6, 1.1, 0], -42, -6, 2.5, 44, -6), orbit([.6, 1.2, 0], -14, -3, 2.3, 42, -2), ease(u) + r * .03)],
       [74, ({ u, r }) => go(orbit([.55, 1.2, 0], -82, 32, 2.9, 42, 5), orbit([.60, 1.3, 0], -66, 25, 2.5, 39, 2), ease(u) + r * .03)], [114, ({ u, r }) => go(orbit([.50, 1.22, 0], 4, -17, 2.5, 46, 7), orbit([.56, 1.28, 0], -20, -11, 2.25, 43, 2), ease(u) + r * .03)],
-      [156, ({ t, s: q }) => { const m = mix3(q.p('a', 'chest'), q.p('b', 'chest'), .6); return flow([[156, orbit([m[0], 1.15, m[2]], 28, 3, 3.3, 38, 0)], [206, orbit(m, 64, 1, 2.6, 40, -5)], [232, orbit(m, 84, 3, 2.15, 38, -3)], [252, orbit(m, 88, 3, 2.0, 37, -2)]], t) }],
+      [156, ({ t, s: q }) => { const m = mix3(q.p('a', 'chest'), q.p('b', 'chest'), .6); return { ...flow([[156, orbit([m[0], 1.15, m[2]], 34, 3, 3.3, 38, 0)], [200, orbit(m, 96, 2, 2.6, 40, -5)], [226, orbit(m, 140, 2, 2.0, 38, -3)], [252, orbit(m, 150, 0, 1.8, 37, -1)]], t), lamp: 1.25 } }],          // the lens goes round them until his face, hers behind his shoulder and the blade are seen
       [252, ({ t, s: q }) => { const m = mix3(q.p('a', 'chest'), q.p('b', 'chest'), .6); return go(cam([m[0] - .5, .75, 3.7], [m[0], .85, 0], 36, 2), cam([m[0], 1.15, 4.8], [m[0], 1.0, 0], 33, 0), smooth(252, 300, t)) }],
     ],
     grade: [[0, { sat: .86, con: 1.05, vig: .33 }], [130, { sat: .7, con: 1.08, vig: .38 }], [230, { sat: .55, con: 1.12, vig: .42 }], [270, { sat: 1, con: 1.05, vig: .32 }]],
-    cues: [[2, (q) => { q.cue('lastlight.in'); q.feel('a', 'rage', .85) }], [156, (q) => { q.cue('lastlight.quiet'); q.feel('a', 'neutral') }], [230, (q) => { q.inkFor(.09); q.cue('lastlight.cut'); q.blood(q.p('b', 'neck'), [.8, .5, .4], 1.2); q.feel('b', 'ko') }], [262, (q) => q.dust(q.p('b', 'root'), .8)]],
+    cues: [[2, (q) => { q.cue('lastlight.in'); q.feel('a', 'rage', .85) }], [156, (q) => { q.cue('lastlight.quiet'); q.feel('a', 'neutral') }], [230, (q) => { q.inkFor(.09); q.cue('lastlight.cut'); const n = q.p('b', 'neck'); q.blood(n, [.5, .5, -.9], 1.4); q.blood(n, [.2, .9, -.5], 1); q.kick(.8); q.feel('b', 'ko') }], [262, (q) => q.dust(q.p('b', 'root'), .8)]],
     mood: 'super', leave: .45,
   }
 }

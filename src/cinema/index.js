@@ -79,7 +79,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   }
   function finish(s, blendOut) {
     if (run !== s) return; s.d.stop?.(s); run = null; const i = 1 - s.side; if (!s.own && table[s.id].end.lie && s.t >= s.len - 3) lie = { i, over: { name: 'scene', t: s.len, key: s.key, blend: 0, y: 0, face: s.face }, x: s.x, at: null }; ink(false); inkLeft = 0; tail = 2; dark = 1; last = s.d.grade ? read(s.d.grade, s.t, blend) : {}; cinema.active = null; cinema.own = false; cinema.pace = 1; cinema.over = []; director.stop(blendOut ?? s.d.leave ?? .5); if (s.d.mood) mood('fight', 1); s.done?.()
-    for (const h of cast) { h.body.xray?.(0); h.body.face?.('neutral', 1) }
+    for (const h of cast) { h.body.xray?.(0); h.body.face?.('neutral', 1); h.was = 'cinema' }          // was: what choose.js takes for the state before
   }
   function cancel(quiet) { if (run) finish(run, 0); if (flash) { flash = null; director.stop(0) } ink(false); if (!quiet) { dark = 0; tail = 0; if (rest) { grade({}, 0); rest = null } mood('fight', 1) } }
 
