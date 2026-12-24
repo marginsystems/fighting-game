@@ -8,6 +8,8 @@ import { createCinema, quietFx } from '../src/cinema/index.js'
 import { Touch } from '../src/cinema/touch.js'
 import { upright } from '../src/cinema/shots.js'
 import { piecesOf, worn } from '../src/cinema/pieces.js'
+import { Drops } from '../src/cinema/drops.js'
+import { quiet } from '../src/fighter/shared/quiet.js'
 import { Director } from '../src/view/camera.js'
 import { choose } from '../src/view/driver.js'
 import { Animator } from '../src/anim/animator.js'
@@ -181,4 +183,17 @@ test('effects of a scene nobody sees: every name can be called, only the rain is
 test('a scene keeps its two fighters when the players change sides', () => {
   const g = stage('breaker', 0, -.6), s = g.cinema.now(), a = s.body('a'), b = s.body('b'); assert.notEqual(a, b)
   g.cast.reverse(); assert.equal(s.body('a'), a); assert.equal(s.body('b'), b)
+})
+
+test('hanging drops tell the lens how far away they are, falling ones do not, and those in front of the lens fade', () => {
+  const d = new Drops(4), scene = new THREE.Scene(), box = [[[0, 1], [1, 2], [0, 1], 4]]; d.start(scene, box); d.update(1 / 60, 1); assert.equal(d.mat.depthWrite, true); assert.equal(d.near.value, 0)
+  d.drop(); assert.equal(d.mat.depthWrite, false); let was = 0; for (let i = 0; i < 12; i++) { d.update(1 / 60, 0); assert.ok(d.near.value - was < .2, 'slowly, nothing pops'); was = d.near.value } assert.equal(was, 1)
+  d.start(scene, box); assert.equal(d.mat.depthWrite, true); assert.equal(d.near.value, 0)
+})
+
+test('quiet: left out where movement is measured. In the black and white picture only what asks for it stays', () => {
+  for (const [ink, drawn] of [[true, 0], [false, 9]]) {
+    let own = 0; const g = { drawRange: { count: 9 } }, o = quiet({ onBeforeRender() { own++ }, onAfterRender() {} }, ink), draw = (m) => { o.onBeforeRender(0, 0, 0, g, m); const n = g.drawRange.count; o.onAfterRender(0, 0, 0, g, m); assert.equal(g.drawRange.count, 9); return n }
+    assert.equal(draw({ uniforms: { tWas: {} } }), 0); assert.equal(own, 0); assert.equal(draw({ name: 'ink' }), drawn); assert.equal(draw({ name: 'skin' }), 9); assert.equal(own, ink ? 1 : 2)
+  }
 })

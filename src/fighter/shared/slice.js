@@ -12,6 +12,7 @@
 import * as THREE from 'three'
 import { MOVE, VERTEX, FRAGMENT, bind } from './glsl.js'
 import { caster } from './lamps.js'
+import { quiet } from './quiet.js'
 import { add, sub, mad, dot, cross, unit, len, rot, qmul, qinv, qunit, nlerp, mix3, clamp, smooth, chance, Q0 } from '../../math.js'
 
 const MOST = 8, PIECES = 16, STEP = 1 / 240, G = 9.81, BONES = 32, CALM = [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
@@ -212,7 +213,7 @@ export class Slice {
       const m = new THREE.SkinnedMesh(set.geo, material); m.bindMode = 'detached'; m.bind(this.body.plainBones, new THREE.Matrix4()); m.frustumCulled = false; m.userData.piece = true; m.boundingSphere = set.geo.boundingSphere; const range = () => set.geo.setDrawRange(...(set.ranges[k] || [0, 0]))
       if (set.mesh) { m.morphTargetInfluences = set.mesh.morphTargetInfluences; m.morphTargetDictionary = set.mesh.morphTargetDictionary; m.renderOrder = set.mesh.renderOrder }
       m.onBeforeShadow = range; m.onBeforeRender = shade ? range : (r, scene) => { range(); if (!scene.environment && !material.envMap) { material.envMap = this.kit.env(); material.envMapIntensity = .8; material.needsUpdate = true } else if (scene.environment && material.envMap === this.kit.studio) { material.envMap = null; material.needsUpdate = true } }
-      return m
+      return shade ? m : quiet(m, false)          // made in the middle of a scene: the pass that measures how things moved does not know their old bones and smeared them, and the hall with them
     }
     const m = set.near[k] = make(set.mat, false); m.castShadow = set.casts && this.body.quality === 'low'; m.receiveShadow = true; m.customDepthMaterial = set.packed; this.root.add(m); if (set.casts) this.dark.add(set.far[k] = make(set.dark, true)); return set
   }

@@ -304,12 +304,13 @@ vec4 sides(vec3 p, float k, vec3 w, vec3 dx, vec3 dy) { p *= k; return pick(p.xz
 void main() {
   heat = uHeat;
   #ifdef VERTEX_HEAT
-  vec3 own = (vP - FOOT) * mat3(OX, OY, OZ); heat *= vHeat * (1. - .50 * smoothstep(.96, 1.10, own.x) * smoothstep(1.95, 1.75, own.x) * smoothstep(1.0, .7, abs(own.z)) * smoothstep(1.9, 2.2, own.y));      // crust on the iron lip is cold and dark
+  float fire = clamp(vHeat, 0., 1.2);                                  // at the edge of a thin triangle the value runs on past its corners
+  vec3 own = (vP - FOOT) * mat3(OX, OY, OZ); heat *= fire * (1. - .50 * smoothstep(.96, 1.10, own.x) * smoothstep(1.95, 1.75, own.x) * smoothstep(1.0, .7, abs(own.z)) * smoothstep(1.9, 2.2, own.y));      // crust on the iron lip is cold and dark
   #endif
   vec3 dx = dFdx(vP), dy = dFdy(vP), n = vN / max(length(vN), 1e-4), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; vec3 w = abs(n) + 1e-4; w *= w * w * w; w /= w.x + w.y + w.z; vec4 s = vec4(0.);
   #ifdef VERTEX_HEAT
   if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. One even heat right through, colder only at its edges and corners. Small flakes of scale lie on it, dull red and lit by the room, with a brighter seam where one is about to spring off. No slag swims on it
-    vec4 a = sides(vP, 2.3, w, dx, dy), b = sides(vP + (a.rgb - .5) * .06, 6.7, w, dx, dy), c = sides(vP + (b.gbr - .5) * .02, 19., w, dx, dy); float cold = smoothstep(.88, .42, vHeat), s = a.g * .34 + b.r * .36 + c.g * .30 + .12 * cold;
+    vec4 a = sides(vP, 2.3, w, dx, dy), b = sides(vP + (a.rgb - .5) * .06, 6.7, w, dx, dy), c = sides(vP + (b.gbr - .5) * .02, 19., w, dx, dy); float cold = smoothstep(.88, .42, fire), s = a.g * .34 + b.r * .36 + c.g * .30 + .12 * cold;
     float flake = smoothstep(.660, .684, s), film = smoothstep(.50, .66, s), seam = smoothstep(.636, .657, s) * (1. - flake), t = mix(.85, .67, cold) * (1. + .08 * (b.g - .5) - .09 * film + .07 * seam);
     gl_FragColor = vec4(air(hotColour(uHeat * t * (1. - .46 * flake)) * uHot * lens(vP) + lit(vP, bent(n, dx, dy, c), v, vec3(.060, .055, .052), .70, .15, 1.) * flake, vP), 1.); return;
   }

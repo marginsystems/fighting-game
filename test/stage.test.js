@@ -88,3 +88,11 @@ test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)
   const size = (dir) => readdirSync(at(dir), { withFileTypes: true }).reduce((a, f) => a + (f.isDirectory() ? size(`${dir}${f.name}/`) : statSync(at(dir + f.name)).size), 0); assert.ok(size('./') < 24e6)
 })
+
+test('light: what a corner tells a triangle stays between its corners, one dot at an edge must not outshine the hall', () => {
+  // in a card with 4x anti-aliasing a value may run on past the corners of a thin triangle. Heat to the tenth power made a dot of 10000 out of it, and a flash on the wet floor
+  const code = (f) => readFileSync(new URL(`../src/stage/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''), steel = code('steel.js'), glow = steel.slice(steel.indexOf('const GLOW'), steel.indexOf('export const again')), molten = code('molten.js'), hot = molten.slice(molten.indexOf('export function moltenMaterial')).split('fragmentShader:')[1]
+  assert.deepEqual(glow.match(/\bvC\b[^;]*/g), ['vC', 'vC, 0., 1.)'], 'lamps and windows'); assert.match(glow, /vec4 tone = clamp\(vC, 0\., 1\.\)/)
+  assert.match(steel, /hot = clamp\(vC\.b, 0\., 1\.\), ember = max\(hot \*/); assert.match(steel, /col \*= min\(1\., 16\. \/ max/); assert.ok(!/ember = [^;]*vC/.test(steel))
+  assert.equal(hot.match(/\bvHeat\b/g).length, 2, 'glowing metal: told once, limited once'); assert.match(hot, /clamp\(vHeat, 0\., 1\.2\)/)
+})

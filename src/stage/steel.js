@@ -136,9 +136,11 @@ void main() {
   vec3 arrive = here(n, eh * hs / 3.14159, ec * cs / 3.14159) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
   col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA * shut + alb * metal * arrive * .35;
 #endif
-  // what glows by itself: in the colours of real heat (the same as hotColour in molten.js). The joints between hot bricks stay darker, and drown where it is hottest. What is only dull red has black flakes of scale
-  vec3 fire = vP - uFireAt; float ember = max(vC.b * mix(.62 + .38 * m.r, 1., smoothstep(.70, 1., vC.b)) - smoothstep(.02, .12, vC.b) * (1. - smoothstep(.40, .85, vC.b)) * (.30 * smoothstep(.30, .62, d2.r * .6 + d.g * .4) - .04), 0.) * (.90 + .06 * step(dot(fire, fire), 9.) * min(uFireCol.r * .05, 1.5));
+  // what glows by itself: in the colours of real heat (the same as hotColour in molten.js). The joints between hot bricks stay darker, and drown where it is hottest. What is only dull red has black flakes of scale.
+  // At the edge of a thin triangle the value runs on past its corners: to the tenth power that was one dot of 10000 in the mirrored picture, and a splat of light on the wet floor
+  vec3 fire = vP - uFireAt; float hot = clamp(vC.b, 0., 1.), ember = max(hot * mix(.62 + .38 * m.r, 1., smoothstep(.70, 1., hot)) - smoothstep(.02, .12, hot) * (1. - smoothstep(.40, .85, hot)) * (.30 * smoothstep(.30, .62, d2.r * .6 + d.g * .4) - .04), 0.) * (.90 + .06 * step(dot(fire, fire), 9.) * min(uFireCol.r * .05, 1.5));
   col += vec3(4.6 * pow(ember, 2.4), 2.2 * pow(ember, 3.6) + 1.35 * pow(ember, 9.), .3 * pow(ember, 5.) + 1.75 * pow(ember, 10.)) * uHot;
+  col *= min(1., 16. / max(max(col.r, col.g), max(col.b, 1e-3)));          // the glint of a lamp on the edge of one triangle can be a thousand times brighter than all around it: in the glow and on the wet floor that was a flash
   gl_FragColor = vec4(air(col, vP), 1.);
 #ifdef CUT
   gl_FragColor.a = cover;
@@ -157,12 +159,12 @@ centroid varying vec3 vCool, vHot;
 varying float vA;
 #endif
 void main() {
-  vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
-  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), vC.b), vec3(1.02, 1.14, 1.2), vC.a) * vC.b * 5.5 * (.35 + .65 * nv) * uCool;          // vC.a: the cold floodlight behind the great wheel
+  vec4 tone = clamp(vC, 0., 1.); vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
+  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * (.35 + .65 * nv) * uCool;          // tone.a: the cold floodlight behind the great wheel
   else {                                                               // old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
-    vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(vC.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
-    if (vP.z < -18. && fract(vC.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
-    vec3 wave = vec3(vC.g - .5, vC.b - .6, 0.) * .010 + vec3(sin(q.y * 9. + vC.g * 40.), sin(q.x * 7. + vC.b * 40.), 0.) * .0011; dirt *= .8; c = outside(normalize(d + wave), 1.) * (1. - dirt) * (.65 + .5 * vC.b) + (outside(d, 90.) * .55 + vec3(.012, .013, .015)) * dirt * (.6 + .8 * s); c *= uCool;
+    vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(tone.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
+    if (vP.z < -18. && fract(tone.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
+    vec3 wave = vec3(tone.g - .5, tone.b - .6, 0.) * .010 + vec3(sin(q.y * 9. + tone.g * 40.), sin(q.x * 7. + tone.b * 40.), 0.) * .0011; dirt *= .8; c = outside(normalize(d + wave), 1.) * (1. - dirt) * (.65 + .5 * tone.b) + (outside(d, 90.) * .55 + vec3(.012, .013, .015)) * dirt * (.6 + .8 * s); c *= uCool;
     vec3 r = reflect(d, dot(n, d) > 0. ? -n : n); c += around(vP, r, .12 + .3 * dirt) * (.04 + .5 * pow(1. - nv, 5.)) * mix(uCool, uHot, .6);
   }
   gl_FragColor = vec4(air(c, vP), 1.);
