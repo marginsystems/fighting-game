@@ -32,8 +32,8 @@ export function createTouch({ root, act, config }) {
     calm(on = true) { m.stop.to({ o: on ? 0 : 1 }, SNAP) },
     // how many bars are full, or true for all of them
     ready(bars = 3) { bars = bars === true ? 3 : Math.floor(bars) || 0; if (bars === ready) return; const more = bars > ready && bars >= 3; ready = bars; const t = pads[4]; if (!t.held) t.hot.to({ o: glow() }, SOFT); if (more) t.m.kick({ s: 2.2 }, { f: 4, z: .4 }) },
-    size(w, h) { W = w; H = h; size = clamp(Math.min(w, h) * .165, 42, 82); R = size * .92; box.style.setProperty('--pad', size.toFixed(1) + 'px'); const st = stick.getBoundingClientRect(), b = box.getBoundingClientRect(); home = [st.left - b.left + st.width / 2 - m.stick.at('x'), st.top - b.top + st.height / 2 - m.stick.at('y')]; for (const p of pads) { p.x = p.e.offsetLeft + p.e.offsetWidth / 2; p.y = p.e.offsetTop + p.e.offsetHeight / 2 } upright() },
+    size(w, h) { W = w; H = h; size = 2 * Math.round(clamp(Math.min(w, h) * .165, 42, 82) / 2); R = size * .92; for (const e of [box, turn]) e.style.setProperty('--pad', size + 'px'); const st = stick.getBoundingClientRect(), b = box.getBoundingClientRect(); home = [st.left - b.left + st.width / 2 - m.stick.at('x'), st.top - b.top + st.height / 2 - m.stick.at('y')]; for (const p of pads) { p.x = p.e.offsetLeft + p.e.offsetWidth / 2; p.y = p.e.offsetTop + p.e.offsetHeight / 2 } upright() },
     dispose() { removeEventListener('pointermove', slide); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('blur', drop); removeEventListener('touchend', none); removeEventListener('touchcancel', none); document.removeEventListener('visibilitychange', away) },
   }
-  PLACES.forEach(([k, , x, y], i) => { pads[i].e.style.right = `calc(var(--pad) * ${x} + var(--safe-r) + 10px)`; pads[i].e.style.bottom = `calc(var(--pad) * ${y} + var(--safe-b) + 8px)`; void k }); return me
+  PLACES.forEach(([k, , x, y], i) => { pads[i].e.style.right = `round(calc(var(--pad) * ${x} + var(--safe-r) + 10px), 1px)`; pads[i].e.style.bottom = `round(calc(var(--pad) * ${y} + var(--safe-b) + 8px), 1px)`; void k }); return me
 }

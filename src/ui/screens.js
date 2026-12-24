@@ -93,14 +93,16 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   /* ---- settings ---- */
   const tell = (name) => (value) => { config[name] = value; if (name === 'sound') speaker.set(value); act('set', { name, value }) }
   const paged = (name, label, items) => { const s = sheet(name, { label }), h = el('h2.big', label), roll = el('div.scroll'), bar = scrollbar(roll); s.box.append(el('div.col', h, el('div.rolls', roll, bar.box))); s.put(h); s.list = list({ label, nav, items, onBack: () => back(name) }); roll.append(s.list.box); s.came = () => bar.look(); s.fit = () => bar.look(); return s }
+  // only glass and no keyboard was ever touched: then there are no keys to choose
+  const glass = () => !nav.typed && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
   const settings = () => {
     const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => first(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
     const s = paged('settings', 'Settings', [
       { kind: 'switch', text: 'Sound', name: 'sound', value: c.sound, change: tell('sound') }, ...[['master', 'Volume'], ['music', 'Music'], ['effects', 'Hits and place'], ['voices', 'Voices']].map(([n, text]) => ({ kind: 'slide', text, name: n, value: c[n], change: tell(n) })),
       { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full']], change: tell('quality') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') }, { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
-      { kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key),
+      ...(glass() ? [] : [{ kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key)]),
     ])
-    s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'rumble']) s.list.value(n, config[n]); s.list.rows.find((r) => r.name === 'quality').say(config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
+    s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'rumble']) s.list.value(n, config[n]); s.list.rows.find((r) => r.name === 'quality').say(config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
     return s
   }
   // what the dummy does and what training shows
@@ -180,6 +182,8 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   }
 
   const make = { title, pause, settings, options, moves, result }; for (const n in make) screens[n] = () => (all[n] ||= make[n]())
+  // a keyboard has come since: with its keys
+  screens.settings = () => { const s = all.settings; if (s && s !== now && s.glass !== glass()) { s.box.remove(); delete all.settings } return (all.settings ||= settings()) }
   return {
     layer, front, sheet, open, back, close, speaker, panel, finish, labels, screens, get now() { return now },
     size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },

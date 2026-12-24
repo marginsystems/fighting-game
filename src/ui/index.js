@@ -69,7 +69,8 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
     training(d) { if (d === false) { kit.panel.on = false; kit.panel.show(false); return } if (!kit.panel.on) { kit.panel.on = true; kit.panel.show(config.numbers) } if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { time, face: -1 when the winner looks to the left, player: whose keys }), finishers.step(id, n, done), finishers() hides them
-    finishers: Object.assign((items, o) => { touch.calm(!!items?.length); return kit.finish.show(items, o) }, { step: kit.finish.step }),
+    // the fight display makes room for them; the next round or hud.show(true) brings it back
+    finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); return kit.finish.show(items, o) }, { step: kit.finish.step }),
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
     dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })

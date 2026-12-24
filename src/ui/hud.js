@@ -44,7 +44,7 @@ function createSide(i) {
 // the count of a combo, on the side of the one who lands it
 function createCombo(i) {
   const num = el('span.num'), word = el('span.word', 'hits'), top = el('div.top', num, word), dmgNum = el('span.dnum'), dmg = el('span.dmg', 'damage'), sub = el('div.sub', dmgNum, dmg), body = el('div.body', top, sub), hot = el('span.hotnum'), box = el('div.combo.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, body)
-  const align = i ? 'right' : 'left', n = wheels(num, 2, { align }), h = wheels(hot, 2, { align }), d = wheels(dmgNum, 4, { how: { f: 3.4, z: .9 }, align }), out = i ? 90 : -90, m = { box: move(box, { x: out, o: 0 }), num: move(num, { s: 1 }), hot: move(hot, { o: 0 }), word: move(word, { x: 0 }), dmg: move(dmg, { x: 0 }) }
+  const align = i ? 'right' : 'left', n = wheels(num, 2, { align, air: .045 }), h = wheels(hot, 2, { align, air: .045 }), d = wheels(dmgNum, 4, { how: { f: 3.4, z: .9 }, align, air: .045 }), out = i ? 90 : -90, m = { box: move(box, { x: out, o: 0 }), num: move(num, { s: 1 }), hot: move(hot, { o: 0 }), word: move(word, { x: 0 }), dmg: move(dmg, { x: 0 }) }
   num.append(hot); let on = false, turn = 0, begun = false
   return {
     box, size() { n.size(); h.size(); d.size() },

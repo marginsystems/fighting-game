@@ -12,6 +12,9 @@ export function words(className, first = '') {
   return { box, get text() { return was }, set(text) { if (text === was) return; was = text; m[on].to({ y: -8, o: 0 }, SNAP); on = 1 - on; (on ? b : a).textContent = text; m[on].set({ y: 9 }).to({ y: 0, o: 1 }, SNAP) } }
 }
 
+// a mouse that only lies there chooses nothing, whatever moves in under it
+let mouse = ''; const spot = (e) => e.screenX + ',' + e.screenY; addEventListener('pointermove', (e) => { mouse = spot(e) }, { passive: true })
+
 const kinds = {
   act(o) { const box = el('div.row.act', { role: o.role || 'menuitem', tabindex: '-1' }, el('span.label', o.text), o.note && el('span.note', o.note)); return { box, ok: () => o.go?.() } },
   switch(o) {
@@ -57,7 +60,7 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
     const s = box.parentNode; if ((by === 'nav' || by === 'now') && s?.classList.contains('scroll')) { const y = r.box.offsetTop, h = r.box.offsetHeight, top = s.scrollTop, room = s.clientHeight, pad = Math.min(40, room * .2), want = y - pad < top ? y - pad : y + h + pad > top + room ? y + h + pad - room : top; if (Math.abs(want - top) > 1) { scroll.set({ y: top }); scroll.to({ y: clamp(want, 0, s.scrollHeight - room) }, SOFT) } }
   }
   const press = (r) => { plate.flash(); r?.ok?.() }
-  go.forEach((r, i) => { r.box.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && at !== i && open) pick(i, 'mouse') }); r.box.addEventListener('focusin', () => { if (at !== i && open) pick(i, 'focus') }); r.box.addEventListener('click', () => { if (!open) return; if (at !== i) pick(i, 'mouse'); press(r) }) })
+  go.forEach((r, i) => { r.box.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && at !== i && open && mouse && mouse !== spot(e)) pick(i, 'mouse') }); r.box.addEventListener('focusin', () => { if (at !== i && open) pick(i, 'focus') }); r.box.addEventListener('click', () => { if (!open) return; if (at !== i) pick(i, 'mouse'); press(r) }) })
   return Object.assign(me, {
     box, rows, plate, get at() { return at }, pick,
     on(cmd, { repeat } = {}) {

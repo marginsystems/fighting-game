@@ -83,16 +83,16 @@ export function flow(box, change, how = SOFT) {
 
 // A number on wheels: every digit rolls to its place. `places` cells, empty ones fade away.
 // align 'left' or 'right': the digits also close up to their real widths (call size() once the typeface is there), without it they keep fixed places
-export function wheels(box, places, { how = { f: 5, z: .72 }, lead = false, align = '' } = {}) {
+export function wheels(box, places, { how = { f: 5, z: .72 }, lead = false, align = '', air = 0 } = {}) {
   const cells = Array.from({ length: places }, () => {
     const c = document.createElement('span'), strip = document.createElement('i'); c.className = 'wheel'; for (let d = 0; d <= 10; d++) { const g = document.createElement('b'); g.textContent = d % 10; strip.append(g) } c.append(strip); box.append(c)
     return { c, light: move(c, { o: 0, x: 0 }), roll: springs({ p: 0 }, ({ p }) => { strip.style.transform = `translateY(${(-(((p % 10) + 10) % 10) / 11 * 100).toFixed(3)}%)` }), at: 0 }
   })
-  let was = null, W = 0, wide = null, pen = null
+  let was = null, W = 0, wide = null
   const me = {
     cells,
-    // measures the digits
-    size() { if (!align) return; const s = getComputedStyle(cells[0].c), air = parseFloat(s.fontSize) * .045; W = cells[0].c.offsetWidth; pen ||= document.createElement('canvas').getContext('2d'); pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; wide = Array.from({ length: 10 }, (_, d) => pen.measureText(String(d)).width + air); if (was != null) { const n = was; was = null; me.set(n, true) } },
+    // measures the digits the way they are set. air: room between them, in sizes of the type
+    size() { if (!align) return; const c = cells[0].c, more = parseFloat(getComputedStyle(c).fontSize) * air, r = document.createRange(); W = c.offsetWidth; const k = c.getBoundingClientRect().width / W || 1; wide = Array.from(c.firstChild.children).slice(0, 10).map((b) => { r.selectNodeContents(b); return r.getBoundingClientRect().width / k + more }); if (was != null) { const n = was; was = null; me.set(n, true) } },
     // returns how much narrower the number is than its cells, in px
     set(n, now = false) {
       if (n === was) return me.slack || 0; const text = String(Math.max(0, Math.round(n))).padStart(lead ? places : 1, '0').slice(-places), skip = places - text.length, how2 = now ? 'set' : 'to'; was = n
