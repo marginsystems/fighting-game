@@ -3,40 +3,57 @@ import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.js'
 import { Pool, quad, layer } from './pool.js'
 
-export const BLOT = 0, BURN = 1, CRACK = 2, WET = 3, DUST = 4
+export const BLOT = 0, BURN = 1, CRACK = 2, WET = 3, DUST = 4, SPLAT = 5
 // iA: x, z, angle, start   iB: size, stretch, what, seed   iC: end, how strong, heat, height
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC; out vec2 vAt; out vec4 vHow; out vec3 vPos; out float vAge;
+in vec2 at; in vec4 iA, iB, iC; out vec2 vAt; out vec4 vHow; out vec3 vPos; out float vAge; flat out vec4 vWay;
 void main() {
-  float now = uClock.x, t = now - iA.w; vAt = at; vHow = vec4(0.); vPos = vec3(0.); vAge = t; if (t < 0. || now > iC.x || iB.x <= 0.) { gl_Position = GONE; return; }
+  float now = uClock.x, t = now - iA.w; vAt = at; vHow = vec4(0.); vPos = vec3(0.); vAge = t; vWay = vec4(1., 0., 1., 1.); if (t < 0. || now > iC.x || iB.x <= 0.) { gl_Position = GONE; return; }
   float c = cos(iA.z), s = sin(iA.z), g = iB.z < .5 || iB.z > 2.5 ? mix(.55, 1., 1. - exp(-t * 26.)) : 1.; vec2 q = at * iB.x * vec2(iB.y, 1.) * g; vec3 p = vec3(iA.x + q.x * c - q.y * s, .004, iA.y + q.x * s + q.y * c);
-  vHow = vec4(iB.z, iB.w, iC.y * smoothstep(0., 1.5, iC.x - now), iC.z); vPos = p; vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = closer(projectionMatrix * mv, mv.xyz, .03);
+  vHow = vec4(iB.z, iB.w, iC.y * smoothstep(0., 1.5, iC.x - now), iC.z); vWay = vec4(c, s, iB.y, iB.x); vPos = p; vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = closer(projectionMatrix * mv, mv.xyz, .03);
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + HEAT + NOISE + LIT + /* glsl */`
-in vec2 vAt; in vec4 vHow; in vec3 vPos; in float vAge; out vec4 o;
-float blot(vec2 p, float s) {                                                            // a drop that burst: round body, thrown fingers toward +x, a few loose beads
-  float r = length(p); vec2 d = p / max(r, 1e-3); float f = .36 + .16 * noise(d * 2.1 + s) + .20 * pow(noise(d * 6.5 + s * 1.7), 2.) * (.6 + .8 * smoothstep(-.4, 1., d.x)), a = f - r;
-  vec2 g = p * 4.5 + s, i = floor(g); float b = hash(i + 3.), k = b > .72 ? .20 * b - length(fract(g) - .5 + (vec2(hash(i), hash(i + 9.)) - .5) * .4) : -1.; return r < .92 ? max(a, k * .22) : a;
+uniform sampler2D tBook; in vec2 vAt; in vec4 vHow; in vec3 vPos; in float vAge; flat in vec4 vWay; out vec4 o;
+// a drop that burst on the floor, 0 at its edge. len: 1 straight from above, a round body with thrown points, 2 and more for one that came in flat, whose blood ran on into a thin tail with a bead before it
+float blot(vec2 p, float s, float len) {
+  float u = clamp((len - 1.) * .9, 0., 1.); p.y += (noise(vec2(p.x * 2.3 + s, s * .7)) - .5) * .20 * smoothstep(-.5, .9, p.x);
+  vec2 q = p + vec2(.34 * u, 0.); float r = length(q); vec2 d = q / max(r, 1e-3); float a = .34 + .17 * noise(d * 1.3 + s) + .055 * noise(d * 7.1 + s * 1.7) + (.42 - .30 * u) * pow(noise(d * 3.7 + s * 2.3), 9.) - r;
+  float x = p.x + .05, end = .55 + .35 * hash(s + 1.), w = .20 * u * pow(clamp(1. - x / end, 0., 1.), 1.5) * (.7 + .6 * noise(vec2(x * 7. + s, s))) + .010 * step(x, end), t = x < 0. ? -1. : w - abs(p.y), h = max(.12 - abs(a - t), 0.) / .12; a = max(a, t) + h * h * .03;
+  a = max(a, .035 + .05 * hash(s + 5.) - length((p - vec2(end + .09, (hash(s + 7.) - .5) * .10)) * vec2(.7 * len, 1.)) - .2 * step(u, .15));
+  vec2 g = p * vec2(len, 1.) * 4.2 + s, i = floor(g); float b = hash(i + 3.), k = b > .84 ? .17 * b - length(fract(g) - .5 + (vec2(hash(i), hash(i + 9.)) - .5) * .5) : -1.; return max(a, max(abs(p.x), abs(p.y)) < .80 ? k * .24 : -1.);
 }
+// blood on the floor. deep: how thick it lies, g: its slope. While it is wet the lamps stand in it as small points, then it goes dull and darker. The lamps hang over the ring: back at the wheels it is dark and hardly shines
+vec4 stain(vec2 g, vec3 eye, float deep, float a) {
+  float wet = exp(-vAge * .035), ring = mix(.10, 1., smoothstep(-6.4, -4.2, vPos.z)); vec3 n = normalize(vec3(-g.x * vWay.x + g.y * vWay.y, 1., -g.x * vWay.y - g.y * vWay.x)), sh = shine(vPos, n, eye, 420.); sh = mix(vec3(sh.r + sh.g + sh.b) / 3., sh, .45); sh /= 1. + .08 * (sh.r + sh.g + sh.b); float f = 1. - max(dot(n, eye), 0.); f *= f; f *= f * f;
+  return vec4(mix(vec3(.088, .0015, .0013), vec3(.030, .0007, .0007), deep) * mix(.62, 1., wet) * mix(ring, 1., .4) * lit(vPos, n, .1) * .42 + (sh * .030 + uSky * f * .10) * ring * wet * smoothstep(.05, .5, deep), 1.) * a * mix(.72, .97, deep);
+}
+float book(vec2 q, float n) { return textureGrad(tBook, (vec2(mod(n, 8.), 7. - floor(n / 8.)) + clamp(q, .004, .996)) / 8., dFdx(q) / 8., dFdy(q) / 8.).r; }
 void main() {
   float kind = vHow.x, s = vHow.y * 61.; vec3 eye = normalize(cameraPosition - vPos); vec4 c = vec4(0.);
   if (kind < .5 || kind > 2.5 && kind < 3.5) {
-    float a = blot(vAt, s), e = max(fwidth(a), .004), k = smoothstep(-e, e, a), h = clamp(a * 7., 0., 1.); vec2 w = vec2(noise(vAt * 5. + s) - .5, noise(vAt * 5. + s + 40.) - .5) * .35 + vAt * (1. - h) * .5; vec3 n = normalize(vec3(w.x, 1., w.y));
-    if (kind < .5) { float ring = mix(.10, 1., smoothstep(-6.4, -4.2, vPos.z)); vec3 l = lit(vPos, n, .1) * mix(ring, 1., .4); c = vec4(mix(vec3(.080, .0032, .0026), vec3(.020, .0009, .0009), h) * l * .34 + shine(vPos, n, eye, 60.) * .040 * ring, 1.) * k * .94; }          // the lamps hang over the ring: back at the wheels blood is dark and hardly shines
-    else { float dry = exp(-vAge * .35); c = vec4(shine(vPos, n, eye, 90.) * .05 * dry, .42 * dry) * k; }
+    float a = blot(vAt, s, vWay.z), e = max(fwidth(a), .004), k = smoothstep(-e, e, a), h = clamp(a * 6., 0., 1.); vec2 g = (vec2(noise(vAt * 4. + s), noise(vAt * 4. + s + 40.)) - .5) * .9 + vAt * (1. - h) * .8;
+    if (kind < .5) c = stain(g, eye, .25 + .75 * h, k); else { float dry = exp(-vAge * .35); c = vec4(shine(vPos, normalize(vec3(g.x, 1., g.y)), eye, 90.) * .05 * dry, .42 * dry) * k; }
+  } else if (kind > 4.5) {                                                               // what a torn sheet leaves: the same picture, late in its life, with gaps where the floor did not take it
+    float n = floor(vHow.y * 3.999) * 12. + 6. + floor(hash(s) * 4.); vec2 q = vAt * .5 + .5, w = q + (vec2(noise(q * 5. + s), noise(q * 5. + s + 31.)) - .5) * .09; float v = book(w, n), e = max(fwidth(v), .03), cut = .46 + .34 * smoothstep(.45, .75, noise(q * 7. + s + 9.)) + .30 * smoothstep(.75, 1., length(vAt)) + .45 * smoothstep(.12, .0, q.x - .08 - .16 * noise(q * 9. + s)), k = smoothstep(cut - e, cut + e, v), d = max(1.2 / 256., max(fwidth(q.x), fwidth(q.y)));
+    c = stain((vec2(book(w + vec2(d, 0.), n), book(w + vec2(0., d), n)) - v) / (d * 40.) + (vec2(noise(q * 23. + s), noise(q * 23. + s + 40.)) - .5) * .4, eye, .22 + .78 * smoothstep(.0, .30, v - cut), k);
   } else if (kind < 1.5) {
     float r = length(vAt), k = smoothstep(1., .1, r + (noise(vAt * 4. + s) - .5) * .5), h = vHow.w * exp(-vAge * 1.9) * smoothstep(.55, .0, r + (noise(vAt * 7. + s) - .5) * .3); c = vec4(glow(h) * (1. + 6. * h * h), .62 * k * k);
-  } else if (kind < 2.5) {                                                               // plates that gave way: a dent, and a few cracks that run out unevenly from beside its middle. Never a star
-    vec2 q0 = vAt + (vec2(hash(s), hash(s + 4.)) - .5) * .30; float r = length(q0), a = atan(q0.y, q0.x), k = 0.;
-    for (int i = 0; i < 2; i++) { float m = i == 0 ? 5. : 9., j = float(i), q = a * m / 6.2831 + s + j * .37 + (noise(vec2(r * 5. + s, j * 9.)) - .5) * 1.3 + (noise(vec2(r * 19. + s, j * 5. + 2.)) - .5) * .35, id = mod(floor(q), m), l = hash(id * 1.7 + s + j * 3.) < .35 ? 1e-3 : (i == 0 ? .25 + .60 * hash(id * 3.1 + s) : .12 + .42 * hash(id * 2.3 + s)), w = .013 * (1. - r / l) * (.4 + noise(vec2(r * 22., id * 7.))); k = max(k, smoothstep(w, w * .3, abs(fract(q) - .5) * r * 6.2831 / m) * step(r, l)); }
-    float open = smoothstep(r, r + .12, vAge * 9.), dent = smoothstep(.40, 0., r + (noise(q0 * 5. + s) - .5) * .22) * .34, h = vHow.w * exp(-vAge * 2.6) * (1. - r) * k; c = vec4(glow(h) * (1. + 3. * h * h), max(k * .86, dent)) * open;
+  } else if (kind < 2.5) {                                                               // a floor that gave way. Never a star: its pieces are small in the middle and long further out, not every border between two of them is open, and each lies a little deeper or higher than the next
+    vec2 dx = dFdx(vAt) * vec2(vWay.z, 1.) * vWay.w, dy = dFdy(vAt) * vec2(vWay.z, 1.) * vWay.w; float r = length(vAt), reach = smoothstep(1., .10, r + (noise(vAt * 2.7 + s) - .5) * .50), d = 9., near = 9.; if (reach < .01) discard;
+    vec2 p = vAt * vec2(vWay.z, 1.) * vWay.w; p += (vec2(noise(p * 31. + s), noise(p * 31. + s + 40.)) - .5) * .020 + (vec2(noise(p * 97. + s), noise(p * 97. + s + 40.)) - .5) * .009 * reach; vec2 off = (vec2(hash(s), hash(s + 4.)) - .5) * .22 * vWay.w; float wide = .085 + .17 * length(p - off);
+    vec2 q = (p - off) / wide + s, i = floor(q), f = fract(q), to = vec2(0.), at = to, side = to; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), v = g + vec2(hash(i + g), hash(i + g + 17.)) * .84 + .08 - f; float l = dot(v, v); if (l < near) { near = l; to = v; at = g; } }
+    vec2 me = i + at; float pair = 0.; for (int y = -2; y < 3; y++) for (int x = -2; x < 3; x++) { if (abs(x) + abs(y) > 3) continue; vec2 g = at + vec2(x, y), v = g + vec2(hash(i + g), hash(i + g + 17.)) * .84 + .08 - f, w = v - to; float l = dot(w, w); if (l > 1e-5) { w /= sqrt(l); l = dot(.5 * (to + v), w); if (l < d) { d = l; side = w; pair = hash(me + i + g + s); } } }          // how far it is to the next border, and which border that is
+    float open = smoothstep(r, r + .12, vAge * 9.), some = smoothstep(.0, .22, reach * 1.25 - pair * .80), w = (.0016 + .0085 * reach * reach) * (.55 + .9 * noise(p * 14. + s)) * some; d *= wide; float e = max(abs(dot(side, dx)) + abs(dot(side, dy)), 1e-4), k = smoothstep(w + e, max(w - e, 0.), d) * min(1., w * 2.2 / e + .15) * smoothstep(.0003, .0016, w);
+    vec2 up = vec2(vWay.x * side.x - vWay.y * side.y, vWay.y * side.x + vWay.x * side.y); float lip = smoothstep(w + .007 + e, w, d) * (1. - k) * max(dot(up, vec2(.55, -.83)), 0.) * some, sunk = (hash(me + s + 5.) - .4) * reach * some, h = vHow.w * exp(-vAge * 3.6) * k * reach;
+    c = vec4(vec3(.30, .29, .275) * lit(vPos, vec3(0., 1., 0.), .1) * .20 * (lip * .52 + max(-sunk, 0.) * .30), max(k * .93, max(max(sunk, 0.) * .60, lip * .5))) * open + vec4(vec3(1., .40, .09) * h * h * 5., 0.) * open;
   } else { float r = length(vAt), k = smoothstep(1., .2, r) * fbm(vAt * 3.5 + s); c = vec4(vec3(.16, .125, .09) * lit(vPos, vec3(0., 1., 0.), 0.) * .3, 1.) * k * .5; }
   if (c.a + c.r < .004) discard; o = c * vHow.z;
 }`
 
 export class Marks {
-  constructor(shared, rnd, count = 480) {
-    this.r = rnd; this.now = 0; this.pool = new Pool({ count, rows: 3, base: quad(), order: 2, name: 'fx marks', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }); this.meshes = [this.pool.mesh]
+  // book: the pictures of torn sheets, see splash.js
+  constructor(shared, rnd, book, count = 480) {
+    this.r = rnd; this.now = 0; this.pool = new Pool({ count, rows: 3, base: quad(), order: 2, name: 'fx marks', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...shared, tBook: book }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }); this.meshes = [this.pool.mesh]
   }
   add(kind, x, z, angle, size, stretch, life, strong = 1, heat = 0, wait = 0) {
     const t = this.now + wait, i = this.pool.take(t + life), d = this.pool.data; d[i] = x; d[i + 1] = z; d[i + 2] = angle; d[i + 3] = t; d[i + 4] = size; d[i + 5] = stretch; d[i + 6] = kind; d[i + 7] = this.r(); d[i + 8] = t + life; d[i + 9] = strong; d[i + 10] = heat; d[i + 11] = 0

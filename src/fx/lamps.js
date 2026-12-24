@@ -30,6 +30,7 @@ export class Lamps {
   }
   // source `key` shines from now on. power is in candela, like a three.js point light. fade: how fast it dies, per second
   cast(x, y, z, r, g, b, power, radius, fade, { real = true, key = 0 } = {}) {
+    if (!Number.isFinite(x + y + z + power)) return          // a lamp without a place would turn everything it is asked about white
     let s = null; if (key) for (const q of this.src) if (q.key === key) s = q
     if (!s) { s = this.src[0]; for (const q of this.src) if (q.power < s.power) s = q }
     s.at[0] = x; s.at[1] = y; s.at[2] = z; s.colour[0] = r; s.colour[1] = g; s.colour[2] = b; s.power = power; s.radius = radius; s.fade = fade; s.real = real; s.key = key

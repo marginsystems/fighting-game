@@ -31,14 +31,15 @@ void main() {
 const FRAG = HEAD + HEAT + NOISE + /* glsl */`
 in vec3 vAt; in vec4 vHot; out vec4 o;
 void main() {
-  float n = vHot.w + 2., s = clamp(vHot.w * .22, 0., 1.), big = smoothstep(.42, .12, fwidth(vAt.y)); vec2 q = vec2(max(1. - (1. - vAt.x) * n, 0.) - max(1. - vAt.x * n, 0.), vAt.y + big * s * (noise(vec2(vAt.x * n * .42, vAt.z * 71.)) - .5) * .8); float r = dot(q, q) * mix(.70 + 1.1 * noise(q * 1.7 + vAt.z * 53.), 1., s);          // both ends are round
+  // dot_: how much of its width one dot of the picture takes. Asked before any condition, or some cards do not know it
+  float dot_ = fwidth(vAt.y), n = vHot.w + 2., s = clamp(vHot.w * .22, 0., 1.), big = smoothstep(.42, .12, dot_); vec2 q = vec2(max(1. - (1. - vAt.x) * n, 0.) - max(1. - vAt.x * n, 0.), vAt.y + big * s * (noise(vec2(vAt.x * n * .42, vAt.z * 71.)) - .5) * .8); float r = dot(q, q) * mix(.70 + 1.1 * noise(q * 1.7 + vAt.z * 53.), 1., s);          // both ends are round
   float a = exp(-r * 3.4) - .034, l = mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
   a = mix(a, exp(-r * 26.) + .13 * a, big); l *= mix(1., .25 + 1.5 * noise(vec2(vAt.x * n * .9 + 9., vAt.z * 37.)), big * s);          // near the lens one sees what a spark is: a thin burning thread in a faint glow, uneven and a little crooked
-  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h);
-  o = vec4(max(mix(hot, cold, vHot.z), 0.) * max(a, 0.) * l * vHot.y, 0.);
+  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h), c = max(mix(hot, cold, vHot.z), 0.) * vHot.y;
 #ifdef FAR
-  if (max(o.r, o.b) < .30) discard;
+  float core = max(c.r, c.b) * mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s); if (core < .30 || core * exp(-r * 3.4) < .15 && abs(vAt.y) > dot_) discard; o = vec4(0.); return;          // the lens cuts the picture along this shape: it is closed and as wide as two dots at least, or the streak gets a hole wherever its middle runs between two dots
 #endif
+  o = vec4(c * max(a, 0.) * l, 0.);
 }`
 // the pool of light under a drop of slag: it lights the floor that is already in the picture, so scratches and wet places show in it
 const FLOOR_V = HEAD + SHARED + HEAT + WARMTH + /* glsl */`

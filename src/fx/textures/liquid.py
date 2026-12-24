@@ -17,7 +17,8 @@ G = CELL * FINE
 X0, SPAN = -.12, 1.16                                   # the piece of all speeds that a picture shows, 1 is the fastest
 Y0, S = -SPAN / 2, G / SPAN
 # how far the tongues spread, how many, how much skin there is between them, how many drops fly by themselves
-KINDS = [(.42, 20, .44, 1500), (.34, 17, .50, 1300), (.52, 24, .36, 1700), (.38, 26, .20, 1900), (.13, 13, .40, 1100)]
+HOLES, GAP = 48, .074                                  # weak spots of one skin, and how far they stand apart
+KINDS = [(.42, 11, .62, 700), (.34, 9, .70, 600), (.52, 13, .55, 800), (.38, 15, .42, 900), (.13, 8, .60, 500)]
 
 
 @njit(fastmath=True, cache=True)
@@ -37,6 +38,26 @@ def climb(P, C, top):
         if a < 2 or b < 2 or a > G - 4 or b > G - 4: continue
         u, v = x - a, y - b; gx = (C[b, a + 1] - C[b, a]) * (1 - v) + (C[b + 1, a + 1] - C[b + 1, a]) * v; gy = (C[b + 1, a] - C[b, a]) * (1 - u) + (C[b + 1, a + 1] - C[b, a + 1]) * u
         m = min(1., top / (np.sqrt(gx * gx + gy * gy) + 1e-9)); P[i, 0] += gx * m; P[i, 1] += gy * m
+
+
+@njit(fastmath=True, cache=True)
+def tear(P, H, R):
+    # holes open in the skin and push what was there into their rims. H: middle, how long, which way, three numbers that make it uneven. Where two of them meet, the wall between them runs to its ends and makes a knot
+    for i in range(P.shape[0]):
+        x, y = P[i, 0], P[i, 1]
+        for again in range(3):
+            still = True
+            for k in range(H.shape[0]):
+                r = R[k]
+                if r <= 0: continue
+                dx, dy = x - H[k, 0], y - H[k, 1]
+                if abs(dx) > r * 2.2 or abs(dy) > r * 2.2: continue
+                u, v = (dx * H[k, 3] + dy * H[k, 4]) / H[k, 2], (dy * H[k, 3] - dx * H[k, 4]) * H[k, 2] ** .5; d = np.sqrt(u * u + v * v) + 1e-6
+                if d > r * 1.5: continue
+                a = np.arctan2(v, u); q = r * (1 + .22 * np.sin(2 * a + H[k, 5]) + .16 * np.sin(3 * a + H[k, 6]) + .09 * np.sin(5 * a + H[k, 7]))
+                if d < q: m = q / d - 1; x += dx * m; y += dy * m; still = False
+            if still: break
+        P[i, 0], P[i, 1] = x, y
 
 
 @njit(fastmath=True, cache=True)
@@ -74,24 +95,30 @@ def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2
 
 def throw(rng, spread, tongues, skin):
     # how much liquid leaves with which speed: tongues of uneven length, a thin skin with weak spots between them
-    K = tongues; big = rng.random(K) < .16; ang = np.sort(rng.normal(0, spread * .72, K)) + np.linspace(-spread, spread, K); far = (.28 + .72 * rng.random(K) ** 1.4) * np.exp(-(ang / 1.0) ** 2); far *= .95 / far.max(); wide = np.where(big, .030 + .040 * rng.random(K), .007 + .018 * rng.random(K) ** 1.5) * (.45 + spread * 1.3); rich = np.where(big, 1.0 + .5 * rng.random(K), .5 + .6 * rng.random(K))
-    x = (np.arange(G) + .5) / S + X0; X, Y = np.meshgrid(x, x - X0 + Y0); r = np.hypot(X, Y) + 1e-6; a = np.arctan2(Y, X); a = a + ((noise(rng, r + 7, a + 9, 3, 2) - .5) * .24 + (noise(rng, r + 3, a + 5, 9, 5) - .5) * .10) * np.clip(r * 3, .2, 1); T = np.zeros_like(X)
+    K = tongues; big = rng.random(K) < .16; ang = np.sort(rng.normal(0, spread * .72, K)) + np.linspace(-spread, spread, K); far = (.28 + .72 * rng.random(K) ** 1.4) * np.exp(-(ang / 1.0) ** 2); far *= .95 / far.max(); wide = np.where(big, .020 + .026 * rng.random(K), .007 + .018 * rng.random(K) ** 1.5) * (.45 + spread * 1.3); rich = np.where(big, .75 + .35 * rng.random(K), .5 + .5 * rng.random(K))
+    x = (np.arange(G) + .5) / S + X0; X, Y = np.meshgrid(x, x - X0 + Y0); r = np.hypot(X, Y) + 1e-6; a = np.arctan2(Y, X); a = a + ((noise(rng, r + 7, a + 9, 3, 2) - .5) * .42 + (noise(rng, r + 3, a + 5, 8, 4) - .5) * .18) * np.clip(r * 3, .2, 1); T = np.zeros_like(X)
     for k in range(K):
         s = np.minimum(r / far[k], 3.); w = wide[k] * (1.15 - .80 * np.clip(s, 0, 1) ** .8) + .008 / r; tip = 1 + .9 * np.exp(-((s - .96) / .030) ** 2); T = np.maximum(T, np.exp(-((a - ang[k]) / w) ** 2) / (1 + np.exp((s - 1) * 90)) * tip * rich[k])
     T *= np.clip(-.05 + 1.9 * noise(rng, r + 11, a + 13, 17, 7), .10, 1.5)
-    ends = skin + .30 * (noise(rng, a + 20, r, 3.5, 1) - .5) * 2; weak = noise(rng, a + 30, r + 2, 7, 4.0) * .55 + noise(rng, a + 40, r + 4, 17, 9) * .45; film = .42 * smooth(1.04, .92, r / np.maximum(ends, .05)) * smooth(spread * 2.4, spread * 1.7, np.abs(a)) * smooth(.43, .49, weak) * (.45 + 1.1 * noise(rng, a + 50, r + 8, 36, 3))
-    return (np.maximum(T, film) * smooth(.012, .05, r)).astype(np.float32), ang, far
+    ends = skin + .30 * (noise(rng, a + 20, r, 3.5, 1) - .5) * 2 + .34 * (noise(rng, a + 60, r, 15, 1) - .5) * noise(rng, a + 70, r, 5, 1); weak = noise(rng, a + 30, r + 2, 7, 4.0) * .55 + noise(rng, a + 40, r + 4, 17, 9) * .45; film = .42 * smooth(1.04, .92, r / np.maximum(ends, .05)) * smooth(spread * 2.4, spread * 1.7, np.abs(a)) * (.20 + .35 * weak + 1.6 * smooth(.25, .85, noise(rng, a + 50, r + 8, 5, 4.5))) * (.62 + .76 * noise(rng, a + 80, r + 6, 43, 27))          # the last factor: even skin would break along tidy lines
+    # weak spots: none close to another, the outer ones open first, where the skin is thinnest
+    H = []; thin = film * (T < .5); py, px = np.nonzero(thin > .08)
+    for i in rng.permutation(len(px))[:6000]:
+        cx, cy = px[i] + .5, py[i] + .5; q = r[py[i], px[i]]
+        if all((cx - h[0]) ** 2 + (cy - h[1]) ** 2 > (GAP * S * (.55 + .9 * rng.random())) ** 2 for h in H): b = np.arctan2(Y[py[i], px[i]], X[py[i], px[i]]); H.append([cx, cy, 1 + .7 * rng.random(), np.cos(b), np.sin(b), *(rng.random(3) * 6.28), .75 + 2.6 * rng.random() ** 1.4 * (1.25 - q), (.034 + .125 * rng.random() ** 1.8) * S])
+        if len(H) >= HOLES: break
+    return (np.maximum(T, film) * smooth(.012, .05, r)).astype(np.float32), ang, far, np.array(H)
 
 
 def book(kind):
-    spread, tongues, skin, m = KINDS[kind]; rng = np.random.default_rng(1 + kind); D, ang, far = throw(rng, spread, tongues, skin); y, x = np.nonzero(D > .02); P = np.stack([x + .5, y + .5], 1).astype(np.float64); W = D[y, x]; pics = []; grow = np.geomspace(1, 6, PAGES)
-    k = rng.integers(0, len(ang), m); near = rng.random(m) < .75; a = np.where(near, ang[k] + rng.normal(0, .07, m), rng.normal(0, .25 + spread * .7, m)); s = np.where(near, far[k] * (.35 + .75 * rng.random(m)), .2 + .85 * rng.random(m)); C = (np.stack([np.cos(a) * s, np.sin(a) * s], 1) - [X0, Y0]) * S; size = (.0021 + .0105 * rng.random(m) ** 8) * S
+    spread, tongues, skin, m = KINDS[kind]; rng = np.random.default_rng(1 + kind); D, ang, far, H = throw(rng, spread, tongues, skin); y, x = np.nonzero(D > .02); P = np.stack([x + .5, y + .5], 1).astype(np.float64); W = D[y, x]; pics = []; grow = np.geomspace(1, 6, PAGES)
+    k = rng.integers(0, len(ang), m); near = rng.random(m) < .75; a = np.where(near, ang[k] + rng.normal(0, .07, m), rng.normal(0, .25 + spread * .7, m)); s = np.where(near, far[k] * (.35 + .75 * rng.random(m)), .2 + .85 * rng.random(m)); C = (np.stack([np.cos(a) * s, np.sin(a) * s], 1) - [X0, Y0]) * S; size = (.0017 + .0135 * rng.random(m) ** 6) * S
     for n in range(PAGES):
-        cap = grow[n]          # a picture gets larger, so the same drop takes less of it: that much more liquid lies on one dot
+        cap = grow[n]; round_ = smooth(1.5, 7.5, n)          # round_: a skin is flat, a bit of it pulls itself together into a round drop. a picture gets larger, so the same drop takes less of it: that much more liquid lies on one dot
         for _ in range(STEPS if n else 3):
-            F = lay(P, W); near, wide, far_ = (ndimage.gaussian_filter(F, q, truncate=3) for q in (1.3, 2.6, 4.5))
+            tear(P, H, H[:, 9] * np.clip(1 - H[:, 8] / (grow[max(n - 1, 0)] + (grow[n] - grow[max(n - 1, 0)]) * (_ + 1) / STEPS), 0, 1)); F = lay(P, W); near, wide, far_ = (ndimage.gaussian_filter(F, q, truncate=3) for q in (1.3, 2.6, 4.5))
             climb(P, (smooth(0, .16, wide) * 3.2 + smooth(0, .30 * cap, far_) * 5 - np.maximum(near / cap - 1, 0) * 6).astype(np.float32), .8)          # the edges pull back and get thick, long threads gather in beads, and nothing gets thicker than liquid can
-        F = ndimage.gaussian_filter(lay(P, W), 1.2); sheet = F > .10 * cap ** .6; d = drops(C, np.maximum(size * cap ** -.35, .8), sheet); mask = sheet | d; high = 2 * np.sqrt(dome(mask, 160)) / FINE; high = 5.5 * np.tanh(high / 5.5) * np.where(d, 1, .10 + .90 * np.clip(F / cap, 0, 1.4))
+        F = lay(P, W); thick = ndimage.gaussian_filter(F, 6); F = ndimage.gaussian_filter(F, 1.2); sheet = F > (.10 + .07 * smooth(2, 7, n)) * cap ** .6; d = drops(C, np.maximum(size * cap ** -.35, .8), sheet); mask = sheet | d; high = 2 * np.sqrt(dome(mask, 160)) / FINE; high = 5.5 * np.tanh(high / 5.5) * np.where(d, 1, .10 + .90 * np.clip((np.minimum(F, .6 * cap) * .5 + thick * .72) / cap, 0, 1.4) * (1 - round_) + .90 * round_)
         v = np.where(mask, .5 + .5 * np.sqrt(high / (high + 6)), .5 - np.clip(ndimage.distance_transform_edt(~mask) / FINE / 7, 0, .5)); pics.append(v.reshape(CELL, FINE, CELL, FINE).mean((1, 3))[::-1].astype(np.float32))
     return pics
 

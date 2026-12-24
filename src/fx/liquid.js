@@ -7,22 +7,24 @@ const FALL = 9.8, DRAG = 2.6
 // how water and blood look once their thickness and their slope are known
 export const WET = /* glsl */`
 vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
-  vec3 nx = dFdx(n), ny = dFdy(n), thru = vec3(0.); float turn = dot(nx, nx) + dot(ny, ny), fine = 1. / (1. + 40. * (turn < 1. ? turn : 1.)); vec3 sh = shine(at, n, eye, 70. * fine) * mix(.22, 1., fine);          // fine: a highlight smaller than a dot of the picture is spread over the dot, or drops turn into pink sugar
+  vec3 nx = dFdx(n), ny = dFdy(n), thru = vec3(0.); float turn = dot(nx, nx) + dot(ny, ny), fine = 1. / (1. + 40. * (turn < 1. ? turn : 1.)); vec3 sh = shine(at, n, eye, (kind < .5 ? 70. : 120.) * fine) * mix(.22, 1., fine);          // fine: a highlight smaller than a dot of the picture is spread over the dot, or drops turn into pink sugar
   for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.066, .0016, .0014), vec3(.021, .0006, .0005), thick), c = skin * (lit(at, n, .35) * .50 + thru * .50 * (1. - thick)) * (1. - .62 * edge) + sh * mix(.07, .16, thick) * mix(.30, 1., fine); float k = a * mix(.80, .985, thick);          // thin blood lets the light through and is bright red, only a thick drop is dark
+  vec3 skin = mix(vec3(.112, .0016, .0014), vec3(.050, .0009, .0008), smoothstep(.10, .90, thick)), c = skin * (lit(at, n, .35) * .50 + thru * .50 * (1. - thick)) * (1. - .62 * edge) + sh / (1. + .05 * (sh.r + sh.g + sh.b)) * mix(.040, .075, thick) * mix(.30, 1., fine); float k = a * mix(.60, .985, thick);          // thin blood lets the light through, a thick drop is darker, but both are a strong red. Its edge is no line: one sees the hall through it
   return vec4(c * k, k);
 }
 `
 // iA: place, start   iB: speed of the head, end   iC: speed of the tail, half width   iD: what, seed, tear, curl
 const VERT = HEAD + SHARED + NOISE + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC, iD; out vec3 vAt, vPos, vSide, vEye, vDir; out vec4 vHow; out vec2 vStar;
-vec3 lane(float x) { vec3 d = iB.xyz - iC.xyz; float l = length(d), s = iD.y * 57.; vec3 e = vec3(noise(vec2(x * 1.9 + s, 1.5)), noise(vec2(x * 1.9 + s, 11.5)), noise(vec2(x * 1.9 + s, 23.5))) - .5; return mix(iC.xyz, iB.xyz, x) + e * l * iD.w; }
+float hold = 1.;          // a loose drop is pulled together by its own skin: most are round, few are drawn out
+vec3 lane(float x) { x = 1. - (1. - x) * hold; vec3 d = iB.xyz - iC.xyz; float l = length(d) * hold, s = iD.y * 57.; vec3 e = vec3(noise(vec2(x * 1.9 + s, 1.5)), noise(vec2(x * 1.9 + s, 11.5)), noise(vec2(x * 1.9 + s, 23.5))) - .5; return mix(iC.xyz, iB.xyz, x) + e * l * iD.w; }
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = vPos = vSide = vEye = vDir = vec3(0.); vHow = vec4(0.); vStar = vec2(0.); if (t < 0. || now > iB.w || iC.w <= 0.) { gl_Position = GONE; return; }
+  float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w; if (iD.z <= 0. && iD.x > .5) { hold = min(1., (.5 + 7. * iD.y * iD.y * iD.y) * w0 / l); l *= hold; }
   float open = uShut * uShut * .0045, s = max(t - open * (1. - at.x), 0.), s1 = max(t - open * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 2.6, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 2.6, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 2.6, 9.8, max(s - .0004, 0.)), d = b - a;
-  float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .20), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1., drop = 1. / (1. + l / w0 * .5); w *= mix(1., .24 + 2.6 * n * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * mix(x * x, 1., drop), 0.));          // drop: 1 for a round one, 0 for a thread with beads
+  float w = w0 * pow(5. * w0 / (5. * w0 + l), .20), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1., drop = 1. / (1. + l / w0 * .5); w *= mix(1., .24 + 2.6 * n * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * mix(x * x, 1., drop), 0.));          // drop: 1 for a round one, 0 for a thread with beads
  
   float fast = length(iB.xyz) * exp(-2.6 * t) * open; fast /= 2. * w0 + l + fast; w *= mix(1., .25 + .75 * at.x, fast);          // what flies past while the shutter is open is spread over its way: a fast drop is a faint streak with a head, not a long bean
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
@@ -39,12 +41,17 @@ void main() {
   float r = abs(vAt.y), uneven = noise(vec2(vAt.x * 3.1 + vHow.y * 41., vHow.y * 29.)) - .5, q = (vAt.x + uneven * .34) * (4. + vAt.z * .22) + vHow.y * 77.; q += 2.4 * noise(vec2(q * .43, vHow.y * 19.)) + 1.1 * noise(vec2(q * 1.31, vHow.y * 7.));          // beads that stand in a row at the same distance look like a dotted line
   float torn = noise(vec2(q, vHow.y * 13.)) + uneven * .55 + (noise(vec2(q * .27, vHow.y * 51.)) - .5) * .50 - r * r * .30 + .07, e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
 #ifdef FAR
-  if (a * vHow.z < .4) discard; o = vec4(0.); return;
+  if (a * vHow.z < .6 || r > 1. - e || e > .7) discard; o = vec4(0.); return;          // a dot inside its edge, see splash.js. What is hardly wider than a dot goes soft together with the hall behind it
 #endif
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * mix(x * x * x * .8 + bend, x, 1. / (1. + vAt.z * .5)));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - .72 * r * r) * vStar.y, a) * vHow.z;
-  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar.x * a * (1. - r * r) * 1.3; }
+  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * 1.3; }          // the lamp in it is a point, however large the drop is in the picture
 }`
+const height = (y, vy, t) => { const e = (1 - Math.exp(-DRAG * t)) / DRAG; return y + vy * e - FALL * (t - e) / DRAG }
+// how many seconds until something that starts y metres above the floor with the speed vy lies on it, and how far it has flown by then for each metre a second
+export function land(y, vy) { let a = 0, b = .02; while (height(y, vy, b) > .003 && b < 4) { a = b; b += .06 } for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (height(y, vy, m) > .003) a = m; else b = m } return b }
+export const flown = (t) => (1 - Math.exp(-DRAG * t)) / DRAG
+
 export class Liquid {
   constructor(shared, rnd, { count = 1100 } = {}) {
     this.r = rnd; this.now = 0; this.pool = new Pool({ count, rows: 4, base: strip(9), order: 24, name: 'fx liquid', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: shared }) })
@@ -54,12 +61,10 @@ export class Liquid {
   }
   // head and tail speed, half width, seconds. tear: how fast it breaks into beads, 0 for a drop, curl: how much it bends
   add(kind, x, y, z, hx, hy, hz, tx, ty, tz, width, life, tear = 3, wait = 0, mark = false, curl = .5) {
-    const t = this.now + wait, r = this.r; let end = t + life; const j = this.pool.at, fall = this.land(y, hy)
-    this.when[j] = Infinity; if (fall < life) { end = t + this.land(y, Math.min(hy, ty)) + .05; if (mark) { this.when[j] = t + fall; if (t + fall > this.last) this.last = t + fall } }
+    const t = this.now + wait, r = this.r; let end = t + life; const j = this.pool.at, fall = land(y, hy)
+    this.when[j] = Infinity; if (fall < life) { end = t + land(y, Math.min(hy, ty)) + .05; if (mark) { this.when[j] = t + fall; if (t + fall > this.last) this.last = t + fall } }
     const i = this.pool.take(end), d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = hx; d[i + 5] = hy; d[i + 6] = hz; d[i + 7] = end; d[i + 8] = tx; d[i + 9] = ty; d[i + 10] = tz; d[i + 11] = width; d[i + 12] = kind; d[i + 13] = r(); d[i + 14] = tear; d[i + 15] = curl
   }
-  height(y, vy, t) { const e = (1 - Math.exp(-DRAG * t)) / DRAG; return y + vy * e - FALL * (t - e) / DRAG }
-  land(y, vy) { let a = 0, b = .02; while (this.height(y, vy, b) > .003 && b < 4) { a = b; b += .06 } for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (this.height(y, vy, m) > .003) a = m; else b = m } return b }
   update(now) {
     this.now = now; if (this.last < 0 || !this.onland) return; const d = this.pool.data          // last: when the last one that is still in the air lands, -1 when nothing is
     for (let k = 0; k < this.pool.count; k++) {

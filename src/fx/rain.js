@@ -14,12 +14,12 @@ void main() {
 const FRAG = HEAD + SHARED.split('\n')[1] + /* glsl */`
 in vec2 vAt; in vec4 vHow; in vec3 vEye; in vec2 vBig; out vec4 o; uniform vec4 uRain; uniform vec3 uTint;
 void main() {
-  float r = length(vec2(vAt.y, mix(vAt.x * vAt.x * vAt.x, vAt.x, vHow.z))); if (r > 1.) discard;
+  float r = length(vec2(vAt.y, mix(vAt.x * vAt.x * vAt.x, vAt.x, vHow.z))), dot_ = fwidth(r); if (r > 1.) discard;
 #ifdef FAR
-  if (vHow.x * uRain.w * vHow.z < .10) discard; o = vec4(0.); return;
+  if (vHow.x * uRain.w * vHow.z < .10 || r > 1. - min(dot_, .6)) discard; o = vec4(0.); return;
 #endif
   vec3 thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-vEye, uLampDir[i]) * .5 + .5, 0.), 2.5);
-  float rim = pow(r, 5.), spot = exp(-dot(vAt - vec2(.45, .3), vAt - vec2(.45, .3)) * mix(22., 60., vHow.w)), low = smoothstep(.2, 1., -vAt.x) * (1. - r); vec3 drop = mix(thru * (1. - r * r) * .50, thru * (rim * .30 + spot * 3.2 + low * .55) + uSky * .5 * rim, vBig.x) * vBig.y, line = thru * .20 * (1. - r) + uSky * .05; vec3 c = mix(line, drop, vHow.z) * uTint; o = vec4(c, .10 * vHow.z) * vHow.x * uRain.w;
+  float rim = pow(r, 5.), spot = exp(-dot(vAt - vec2(.45, .3), vAt - vec2(.45, .3)) * mix(22., 60., vHow.w)), low = smoothstep(.2, 1., -vAt.x) * (1. - r); vec3 drop = mix(thru * (1. - r * r) * .50, thru * (rim * .30 + spot * 3.2 + low * .55) + uSky * .5 * rim, vBig.x) * vBig.y, line = thru * .20 * (1. - r) + uSky * .05; vec3 c = mix(line, drop, vHow.z) * uTint; float red = 1. - uTint.y; o = vec4(c * mix(1., .40, red), mix(.10 * vHow.z, .55 * (1. - r * r), red)) * vHow.x * uRain.w;          // blood is no glass: it hides what is behind it
 }`
 
 export class Rain {
