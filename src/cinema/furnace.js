@@ -93,7 +93,8 @@ export function furnace(s) {
     ] },
     pace: [[0, 1], [15, .8], [24, .9], [31, .6], [36, 1], [DRAG, .95], [FIRE - 1, 1], [FIRE, .7], [165, .62], [180, 1], [LETGO, .7], [OUT - 1, .55], [OUT, .9], [BOOT - 2, 1], [BOOT + 1, .5], [228, 1], [GLASS, .95], [CAST - 1, .85], [CAST, 1], [COLD, 1], [RING, .9], [RING2 - 6, .9], [RING2 + 3, .7], [516, .75], [FLICK, .8], [FLICK + 3, .32], [550, .40], [568, 1]],
     holds: [[32.4, .06], [BOOT + .4, .12], [RING + .3, .05], [RING2 + .3, .08]],
-    grade: [[0, {}], [DRAG, { con: 1.08, vig: .42 }], [FIRE - 1, { con: 1.08, vig: .42 }], [FIRE, { con: 1.08, vig: .36, sat: 1.12 }], [GLASS, { con: 1.12, vig: .46 }], [CAST, { con: 1.06, vig: .36 }], [600, { con: 1.06, vig: .38 }]],
+    // in both shots with the open oven, from inside (FIRE) and from the door (OUT), the lens is closed, or the bricks glare and the hall has no dark left. At 228 the door comes down and it opens in two steps, the second at GLASS
+    grade: [[0, {}], [DRAG, { con: 1.08, vig: .42 }], [FIRE - 1, { con: 1.08, vig: .42 }], [FIRE, { exp: .64, con: 1.10, vig: .36, sat: 1.10 }, 'cut'], [228, { exp: .88, con: 1.09, vig: .40, sat: 1.10 }, 'cut'], [GLASS, { con: 1.12, vig: .46 }, 'cut'], [CAST, { con: 1.06, vig: .36 }], [600, { con: 1.06, vig: .38 }]],
     start: (q) => { P.off(); q.feel('a', 'effort', .3); q.feel('b', 'pain', .6); oven?.door(.8, 2.4); oven?.heat(.8) },
     stop: (q) => { back(); P.off(); chain.hide(); q.body('a').chain?.(true); port.group.removeFromParent(); port.group.visible = false; q.body('b').group.visible = true; q.body('b').burn?.(0); room?.off(); room = null; oven?.door(.35, 2); oven?.heat(0); crane?.park?.(3) },
     cues: [
