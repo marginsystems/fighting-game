@@ -1,0 +1,11 @@
+{
+  "about": "Dimension sheet of the crane in front: metres. The bridge runs along z on its own rails, the trolley along x on the bridge, the hook hangs from the trolley. Read by crane.js, tools/stage/crane.py and tools/stage/clearance_furnace_crane.py. Change numbers here only.",
+  "runway": { "x": 8.52, "y": 7.42 },
+  "bridge": { "z": 0.95, "low": 6.72, "high": 7.38, "end": 8.2 },
+  "trolley": { "y": 7.49, "half": [1.0, 1.02], "top": 0.68, "sheave": -0.35 },
+  "rope": { "r": 0.0125, "top": [[-0.125, -0.35, 0.2145], [0.125, -0.35, 0.2145], [-0.125, -0.35, -0.2145], [0.125, -0.35, -0.2145]], "block": [[-0.125, 0.8, 0.212], [0.125, 0.8, 0.212], [-0.125, 0.8, -0.212], [0.125, 0.8, -0.212]] },
+  "hook": { "high": 1.062, "low": -0.165, "half": [0.29, 0.262] },
+  "range": { "x": [-4.6, 4.6], "y": [0.2, 5.3], "z": [-3.1, 2.6] },
+  "reach": { "x": [-4.7, 4.7], "z": [-3.7, 3.0] },
+  "swing": { "most": 0.5, "part": 0.3, "lag": 0.15, "calm": 0.55 }
+}

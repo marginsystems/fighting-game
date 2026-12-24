@@ -1,0 +1,68 @@
+// Test page for molten steel and air: plain dark stand-ins for the foundry, the same camera and the same last step as the game.
+// ?live runs by itself, ?only=pour or ?only=air shows one part. In the console: film(n), look(name), slow(k)
+import * as THREE from 'three'
+import { Post } from '../src/view/post.js'
+import { U, AIR, LIT } from '../src/stage/shade.js'
+import L from '../src/stage/layout.json'
+import { createPour, moltenMaterial, hotColour } from '../src/stage/molten.js'
+import * as Air from '../src/stage/air.js'
+
+const ask = new URLSearchParams(location.search), only = ask.get('only'), quality = ask.get('q') || 'high', canvas = document.getElementById('view')
+const gl = new THREE.WebGLRenderer({ canvas, antialias: false }); gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.setPixelRatio(1); gl.info.autoReset = false
+const post = new Post(gl), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 16 / 9, .1, 400); scene.background = new THREE.Color(0, 0, 0)
+
+// stand-ins
+const plain = (colour, rough = .6, metal = 0) => new THREE.ShaderMaterial({ uniforms: { ...U, uC: { value: new THREE.Color().setRGB(...colour) }, uR: { value: new THREE.Vector2(rough, metal) } }, side: THREE.DoubleSide,
+  vertexShader: 'varying vec3 vP, vN; void main() { vec4 p = modelMatrix * vec4(position, 1.); vP = p.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: `${AIR} ${LIT} uniform vec3 uC; uniform vec2 uR; varying vec3 vP, vN; void main() { vec3 n = normalize(vN), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; gl_FragColor = vec4(air(lit(vP, n, v, uC, uR.x, uR.y, 1.), vP), 1.); }` })
+const put = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); scene.add(o); return o }, steel = plain([.09, .085, .08], .5, .7), dark = plain([.05, .045, .04], .8), wall = plain([.10, .085, .07], .9)
+const ground = [put(new THREE.BoxGeometry(24, .45, 8), plain([.07, .066, .062], .35, .6), 0, -.225, -.6), put(new THREE.PlaneGeometry(40, 20).rotateX(-Math.PI / 2), dark, 0, L.low, -10)]; put(new THREE.PlaneGeometry(40, 16), wall, 0, 6, L.hall.back)
+for (let i = -3; i < 4; i++) { put(new THREE.BoxGeometry(.5, 11, .5), steel, i * 4.6, 5, -14.2); put(new THREE.BoxGeometry(.25, 11, .25), dark, i * 3.1 + 1, 5, -17.6) }
+put(new THREE.BoxGeometry(28, .18, L.walk.deep), steel, 0, L.walk.y, L.walk.z); put(new THREE.BoxGeometry(28, .5, .3), steel, 0, 5.6, -4.8); put(new THREE.BoxGeometry(28, .5, .3), steel, 0, 6, -8.8)
+const wet = L.moulds.x.map((x, i) => { put(new THREE.BoxGeometry(1.4, L.moulds.y - L.low + .04, 1.4), steel, x, (L.moulds.y + L.low) / 2 - .02, L.moulds.z); return put(new THREE.PlaneGeometry(...L.moulds.size).rotateX(-Math.PI / 2), moltenMaterial({ heat: L.moulds.heat[i] }), x, L.moulds.y + .005, L.moulds.z) })
+put(new THREE.BoxGeometry(6, .02, .34), moltenMaterial({ heat: .82, flow: [.35, 0, 0], crust: .4 }), 4.9, L.moulds.y - .3, -9.3)
+{ const g = new THREE.CylinderGeometry(L.ladle.radius, L.ladle.radius * .86, L.ladle.height, 40, 1, true), o = put(g, steel, ...L.ladle.at); o.rotation.z = -L.ladle.tilt * Math.PI / 180; const face = 27 * Math.PI / 180, dip = (L.ladle.tilt + 6) * Math.PI / 180 - Math.atan2(.33, .63), spout = new THREE.Group(); spout.position.set(...L.pour.lip); spout.rotation.y = -face; const floor_ = new THREE.Group(); floor_.rotation.z = -dip; spout.add(floor_); scene.add(spout)
+  for (const [w, h, x, y, z] of [[.8, .10, -.50, -.10, 0], [.8, .24, -.50, .02, .24], [.8, .24, -.50, .02, -.24]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, z ? .09 : .56), steel); m.position.set(x, y, z); floor_.add(m) } }
+{ const d = L.furnace, o = put(new THREE.PlaneGeometry(...d.door), moltenMaterial({ heat: .72, crust: .3, scale: .7 }), ...d.at); o.rotation.y = d.yaw * Math.PI / 180; const f = put(new THREE.BoxGeometry(4.4, 4.4, 1.6), dark, d.at[0], d.at[1], d.at[2] - 1); f.rotation.y = o.rotation.y }
+for (const g of L.gears.list) { const r = g.teeth * g.module / 2, o = put(new THREE.CylinderGeometry(r, r, g.depth, g.teeth), steel, ...g.at); o.rotation.x = Math.PI / 2 }
+L.lamps.forEach((l) => { const o = put(new THREE.ConeGeometry(.28, .26, 24, 1, true), steel, l.at[0], l.at[1] + .1, l.at[2]), b = put(new THREE.SphereGeometry(.07, 12, 8), new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }', fragmentShader: `${AIR} uniform vec3 uLampCol; varying vec3 vP; void main() { gl_FragColor = vec4(air(uLampCol * .8 * uCool, vP), 1.); }` }), ...l.at); o.renderOrder = b.renderOrder = 0 })
+for (const c of L.crowd.slice(0, 4)) for (let i = 0; i < c.n; i++) { const k = i / (c.n - 1); put(new THREE.CapsuleGeometry(.22, 1.3, 4, 10), dark, c.from[0] + (c.to[0] - c.from[0]) * k, c.from[1] + .87, c.from[2]) }
+const men = new THREE.Group(), skin = plain([.30, .20, .14], .45); scene.add(men); for (const x of [-1.05, 1.05]) { const a = new THREE.Mesh(new THREE.CapsuleGeometry(.26, .75, 6, 20), skin), b = new THREE.Mesh(new THREE.SphereGeometry(.13, 20, 14), skin), c = new THREE.Mesh(new THREE.CapsuleGeometry(.11, .85, 4, 12), dark), d = c.clone(); a.position.set(x, 1.2, 0); b.position.set(x, 1.85, 0); c.position.set(x - .16, .5, 0); d.position.set(x + .18, .5, .1); men.add(a, b, c, d) }
+
+{ // the heat scale from 0 to 1.2, written into the points of the mesh as the stage file does it
+  const g = new THREE.PlaneGeometry(6, .8, 48, 1), c = new Uint8Array(g.attributes.position.count * 4); for (let i = 0; i < c.length / 4; i++) c[i * 4 + 2] = Math.round((g.attributes.position.getX(i) / 6 + .5) * 255); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); put(g, moltenMaterial({ vertexHeat: true }), 0, 9.2, -3)
+}
+const pour = only === 'air' ? null : createPour({ quality }), air = only === 'pour' || !Air.createAir ? null : Air.createAir({ quality }); if (pour) scene.add(pour.group); if (air) scene.add(air.group)
+let speed = 1
+function size() { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); post.size(w, h); cam.aspect = w / h; cam.updateProjectionMatrix() }
+function step(real) { const dt = real * speed; U.uTime.value += dt; pour?.update(dt, real); if (pour) U.uHot.value = pour.flicker; air?.update(dt, real, { camera: cam }); post.u.uTime.value += real }
+function draw() { gl.info.reset(); post.render(scene, cam); window.calls = gl.info.render.calls; window.triangles = gl.info.render.triangles }
+const from = (p, at, fov) => { cam.fov = fov; cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...at); cam.updateProjectionMatrix(); cam.updateMatrixWorld() }, [hx, hy, hz] = L.pour.hit
+if (ask.has('warm')) { U.uPourCol.value.set(30, 12, 3.4); U.uFogHot.value.set(.30, .095, .022) }
+const VIEW = {
+  fight: () => from([0, 1.38, 7.39], [0, 1.1, 0], 24), pour: () => from([1.0, 2.0, hz + 3.6], [hx, 2.0, hz], 46), stream: () => from([.7, 1.9, hz + 1.9], [hx, 1.95, hz], 24), lip: () => from([.9, 3.1, hz + 2.4], [hx - .1, 3.1, hz], 24),
+  splash: () => from([.75, 1.25, hz + 1.75], [hx, .78, hz], 40), wide: () => from([0, 2.2, -2.2], [0, 1.6, hz], 40), shafts: () => from([-1, 1.7, 6], [-.6, 3.3, -6], 42), steam: () => from([-1.6, 1.0, -3.6], [-2.2, .7, -8.4], 44), furnace: () => from([2.6, 1.7, -4.2], [5.2, 1.4, -9.6], 40), low: () => from([.4, .35, 5.5], [0, .75, -4], 34), top: () => from([1.5, 7, 3], [0, .5, -7], 40), pools: () => from([1.7, 1.9, hz + 1.7], [2.3, .62, hz], 40),
+  slag: () => from([-1.1, 1.75, hz + 1.25], [-1.44, .62, hz], 40), cold: () => from([3.0, 1.75, hz + 1.25], [3.24, .62, hz], 40), white: () => from([.75, 1.9, hz + 1.15], [.35, .62, hz + .2], 40),
+  scale: () => from([0, 9.2, 1.5], [0, 9.2, -3], 38), close: () => from([.35, 1.0, hz + 1.15], [hx, .80, hz], 34),
+}
+window.film = async (n = 1) => { for (let i = 0; i < n; i++) step(1 / 60); draw() }
+window.look = async (name, n = 1) => { if (VIEW[name]) VIEW[name](); await window.film(n) }
+window.slow = (k) => { speed = k }
+window.men = (on) => { men.visible = on }
+window.stage = { gl, scene, cam, post, pour, air, U, wet, hotColour, THREE, from, draw }
+// how many full screens of pixels each soft thing costs in this view (with the solid things in front of it taken off)
+window.fill = async (name) => {
+  VIEW[name]?.(); step(1 / 60); const w = 480, h = 270, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px = new Float32Array(w * h * 4), all = [...(pour?.group.children || []), ...(air?.group.children || [])], out = {}; let sum = 0
+  for (const m of all) m.visible = false
+  for (const m of all) {
+    const real = m.material, flat = new THREE.ShaderMaterial({ uniforms: real.uniforms, vertexShader: real.vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4(1.); }', side: real.side, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })
+    gl.setRenderTarget(rt); gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(rt, 0, 0, w, h, px); let a = 0; for (let i = 3; i < px.length; i += 4) a += px[i]
+    m.visible = true; m.material = flat; gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(rt, 0, 0, w, h, px); let b = 0; for (let i = 3; i < px.length; i += 4) b += px[i]; m.visible = false; m.material = real; flat.dispose(); out[m.name] = +((b - a) / (w * h)).toFixed(3); sum += (b - a) / (w * h)
+  }
+  for (const m of all) m.visible = true; rt.dispose(); draw(); return { ...out, sum: +sum.toFixed(2), calls: window.calls }
+}
+// the scene as the wet floor sees it: a camera under the floor
+window.mirror = async (name) => { VIEW[name](); step(1 / 60); for (const g of ground) g.visible = false; const v = cam.clone(); v.layers.set(0); v.position.y *= -1; const at = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(cam.position); at.y *= -1; v.up.set(0, -1, 0); v.lookAt(at); v.updateMatrixWorld(); gl.setRenderTarget(post.main); gl.clear(); gl.render(scene, v); post.finish(v, null, 1 / 60, null); for (const g of ground) g.visible = true }
+addEventListener('resize', size); size(); VIEW.fight()
+window.ready = (async () => { for (let i = 0; i < 90; i++) step(1 / 60); draw() })()
+if (ask.has('live')) { let t = performance.now(); const go = (now) => { const real = Math.min((now - t) / 1000, .05); t = now; step(real); draw(); requestAnimationFrame(go) }; requestAnimationFrame(go) }

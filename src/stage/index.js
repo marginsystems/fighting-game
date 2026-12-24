@@ -1,8 +1,87 @@
-// The arena. A bare floor with a key light until the real one lands.
+// The stage: a steel foundry at night. Loads the built place and its baked light, sets the few real lamps, and lets everything move and react.
 import * as THREE from 'three'
-export async function createStage() {
-  const group = new THREE.Group(), floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4643, roughness: .7 })), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 24).translate(0, 8, -9), new THREE.MeshStandardMaterial({ color: 0x35302c, roughness: 1 }))
-  floor.receiveShadow = true; const key = new THREE.DirectionalLight(0xffe2c4, 3.2), rim = new THREE.DirectionalLight(0xffa866, 2.4), sky = new THREE.HemisphereLight(0xb9c0c8, 0x3a2f28, 1)
-  key.position.set(-4, 7, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -7, right: 7, top: 5, bottom: -3, near: 1, far: 24 }); rim.position.set(5, 4, -7); group.add(floor, back, key, rim, sky)
-  return { group, env: null, update() {}, slam() {}, wall() { return 0 }, gust() {}, mood() {}, reset() {}, dispose() { group.removeFromParent() } }
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import L from './layout.json'
+import { U } from './shade.js'
+import { createSteel, loadPicture, again } from './steel.js'
+import { createFloor } from './floor.js'
+import { createSky } from './sky.js'
+import { createLight } from './light.js'
+
+const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molten.js', './air.js', './crowd.js', './gears.js', './hammer.js', './furnace.js', './crane.js']), use = (n) => (part[`./${n}.js`] ? part[`./${n}.js`]().catch((e) => (console.warn('stage: without', n, e.message), {})) : Promise.resolve({}))
+const get = (n, how) => again(() => fetch(`${BASE}stage/${n}`)).then((r) => (r.ok ? r[how]() : null)).catch(() => null), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp
+
+const blurred = (renderer, make) => { const gen = new THREE.PMREMGenerator(renderer), env = make(gen); gen.dispose(); return env }
+// the baked panorama becomes blurred reflections for steel, skin and leather
+function reflections(renderer, pic, bake) {
+  const w = 1024, h = 512, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), was = renderer.getRenderTarget()
+  const m = new THREE.ShaderMaterial({ uniforms: { t: { value: pic }, k: { value: bake?.range?.env || 1 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float k; void main() { vec3 c = texture2D(t, vec2(v.x, 1. - v.y)).rgb; gl_FragColor = vec4(c * c * sqrt(c) * k, 1.); }', depthTest: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(); q.frustumCulled = false; s.add(q)
+  renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); rt.texture.mapping = THREE.EquirectangularReflectionMapping; const env = blurred(renderer, (gen) => gen.fromEquirectangular(rt.texture)); rt.dispose(); m.dispose(); q.geometry.dispose(); renderer.setRenderTarget(was); return env
+}
+
+export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
+  const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
+  const [gltf, dots, grid, reduced, raw, picture, night, molten, air_, crowd_, gears_, hammer_, furnace_, crane_] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('probes.bin', 'arrayBuffer'), get('layers.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1 }), use('molten'), use('air'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane')])
+  const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
+  const light = createLight({ grid, reduced, raw, bake }), sky = createSky(night), steel = await createSteel({ bake, env, sky: sky.uniforms, light, quality }), floor = await createFloor({ steel, bake, reflection }), nodes = {}, drop = []
+
+  // the built place: every mesh is named <node>__<material>[__dots]
+  const place = gltf?.scene || new THREE.Group(); group.add(place, sky.dome); const meshes = []; place.traverse((o) => { const n = o.userData.name || o.name; if (o.isMesh) meshes.push([o, n]); else if (n && n !== 'Scene') nodes[n] = o })
+  for (const [o, n] of meshes) {
+    const [node, mat, tag] = n.split('__'), g = o.geometry, fixed = node === 'static', at = bake?.dots?.[n], count = g.attributes.position.count, ok = at && dots && at[1] === count
+    if (tag && fixed) { const a = new Uint8Array(count * 4).fill(ok ? 0 : 90), b = new Uint8Array(count * 4).fill(ok ? 0 : 60); if (ok) { const s = new Uint8Array(dots, at[0], count * 6); for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) { a[i * 4 + k] = s[i * 6 + k]; b[i * 4 + k] = s[i * 6 + 3 + k] } } g.setAttribute('cool', new THREE.BufferAttribute(a, 4, true)); g.setAttribute('hot', new THREE.BufferAttribute(b, 4, true)) }
+    if (!fixed) g.setAttribute('ao', new THREE.BufferAttribute(ok ? new Uint8Array(dots, at[0], count).slice() : new Uint8Array(count).fill(200), 1, true))
+    if (mat === 'floor') floor.lay(o)
+    else if (mat === 'molten' && molten.moltenMaterial) { o.material = drop[0] || (drop[0] = molten.moltenMaterial({ heat: 1, crust: .45, vertexHeat: true })) } else o.material = fixed ? steel.of(mat, tag ? 'dots' : 'mapped') : steel.of(mat, 'moving', node)
+    o.name = n; if (fixed) { o.updateMatrix(); o.matrixAutoUpdate = false } else if (o.material.uniforms?.uRest) { o.updateWorldMatrix(true, false); o.material.uniforms.uRest.value.copy(o.matrixWorld) }
+  }
+
+  if (!floor.meshes.length) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 9.2).rotateX(-Math.PI / 2), steel.of('steel', 'moving', '')); o.name = 'static__floor'; place.add(o); floor.lay(o) }        // without the built place there is still a floor to stand on
+
+  // the real lamps. They light the fighters; the place itself keeps its baked light
+  const key = new THREE.DirectionalLight(0xfff5e9, 3.4), pour = new THREE.SpotLight(0xffffff, 5.2, 0, .54, .5, 0), door = new THREE.DirectionalLight(0xffffff, 1.5), moon = new THREE.DirectionalLight(0xe2edff, 2.2)
+  pour.color.setRGB(...L.pour.colour); door.color.setRGB(...L.furnace.colour)
+  key.castShadow = true; key.shadow.mapSize.setScalar(low ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -4.4, right: 4.4, top: 3.6, bottom: -2.4, near: 2, far: 22 }); key.shadow.bias = -.0006; key.shadow.normalBias = .012; key.shadow.radius = 2.2
+  pour.position.set(L.pour.lip[0], 2.5, L.pour.lip[2]); pour.target.position.set(0, .7, 0); pour.castShadow = !low; pour.shadow.mapSize.setScalar(1024); Object.assign(pour.shadow.camera, { near: 4, far: 18 }); pour.shadow.bias = -.0012; pour.shadow.normalBias = .02; pour.shadow.radius = 5
+  door.position.set(7.5, 2.6, -9); moon.position.set(-6.5, 8.5, -8); for (const l of [key, pour, door, moon]) group.add(l, l.target)
+
+  const stream = molten.createPour?.({ quality }), air = air_.createAir?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
+  for (const p of [stream, air, crowd, crane]) if (p?.group) group.add(p.group)
+  air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror
+
+  // lamps on their cords: small pendulums, each with its own length and light
+  const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
+  const walls = { [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x }, 1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x } }
+  const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .10, gain: .42, cool: .8, hot: .55, key: 1, rim: 1.25, red: 0 }, finish: { sat: .92, gain: .78, cool: .16, hot: 1.45, key: .42, rim: 1.5, red: 1 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
+  const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone()
+
+  const stage = {
+    group, env, field: light.field, ground: floor.meshes[0] || null, light, steel, floor, nodes, layout: L, lights: { key, pour, door, moon },
+    // real: true seconds, dt: slowed seconds. flashes: the lights of the hit effects { at, colour, power, radius }
+    update(dt = 0, real = dt, { camera, fighters = [], flashes = [] } = {}) {
+      time += dt; U.uTime.value = time; for (const k in now) now[k] = damp(now[k], want[k], speed, real)
+      stream?.update(dt, real); const f = stream ? stream.flicker : 1 + .05 * Math.sin(time * 9.7) + .04 * Math.sin(time * 23.1 + 1) + .03 * Math.sin(time * 4.3); flash = damp(flash, f, 20, Math.max(dt, .001))
+      U.uHot.value = now.hot * flash; U.uCool.value = now.cool; U.uSat.value = now.sat; U.uGain.value = now.gain; U.uFogHot.value.copy(home).multiplyScalar(1 - .1 * now.red); U.uFogHot.value.x *= 1 + .25 * now.red
+      light.mix(now.cool * now.gain, now.hot * flash * now.gain); floor.update(dt, fighters); key.intensity = 3.4 * now.key; key.color.copy(cold).lerp(hot, now.red * .7); pour.intensity = 5.2 * now.rim * flash; door.intensity = 1.5 * now.rim * (.5 + U.uDoor.value) * (.9 + .1 * flash); moon.intensity = 2.2 * (.4 + .6 * now.cool)
+      let x = 0; for (const s of fighters) x += s.x / fighters.length; const kx = clamp(x, -3.6, 3.6); key.target.position.set(kx, .6, 0); key.position.set(kx - 4.6, 7.4, 6.4)
+      for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else flashCol[i].set(0, 0, 0) }
+      lamps.forEach((l, i) => { if (!l.node) return; const h = Math.min(dt, .033); l.va -= (l.a * l.w * l.w + l.va * .35) * h; l.vb -= (l.b * l.w * l.w + l.vb * .35) * h; l.a += l.va * h; l.b += l.vb * h; const a = l.a + .006 * Math.sin(time * .9 + i * 2), b = l.b + .005 * Math.sin(time * .7 + i); l.node.rotation.set(b, 0, a); U.uLampAt.value[i].set(l.x + Math.sin(a) * l.cord, l.y - Math.cos(a) * Math.cos(b) * l.cord, l.z - Math.sin(b) * l.cord) })
+      for (const s of [-1, 1]) { const w = walls[s]; if (!w.node) continue; const n = Math.max(1, Math.ceil(dt / .006)); for (let i = 0; i < n; i++) { w.v += (-w.x * 900 - w.v * 13) * dt / n; w.x += w.v * dt / n } w.node.rotation.x = -w.x; w.node.position.x = w.home + s * Math.abs(w.x) * .10 }
+      shake = damp(shake, 0, 3, dt); gears?.update(dt, real); hammer?.update(dt, real); furnace?.update(dt, real); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
+    },
+    // a body hits the ground: dust falls, lamps swing, the water jumps
+    slam({ x = 0, z = 0, power = 1 } = {}) { const p = Math.min(power, 1.6); floor.ripple(x, z, p); air?.slam?.(x, p); crane?.shake?.(p * .6); lamps.forEach((l) => { const d = l.x - x, k = p * .34 / (1 + Math.abs(d) * .16); l.va += Math.sign(d || 1) * k; l.vb += k * .5 }); shake = Math.max(shake, p); crowd?.mood?.('gasp', .35 * p) },
+    // a body hits the side barrier. side -1 or 1
+    wall({ side = 1, y = 1, power = 1 } = {}) { const s = side < 0 ? -1 : 1, p = Math.min(power, 3) / 3, w = walls[s]; w.v += 5.2 * p; crowd?.jolt?.(s, p); lamps.forEach((l) => { l.va += s * .10 * p }); floor.ripple(s * 5, 0, p * .6); return 0 },
+    gust({ x = 0, dir = 1, power = 1 } = {}) { air?.gust?.(x, dir, power) },
+    crowd(name, amount = 1) { crowd?.mood?.(name, amount) },
+    // fight, super (colour and light leave the place), finish (dark and red hot)
+    mood(name = 'fight', amount = 1) { const t = MOODS[name] || MOODS.fight; want = {}; for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount; speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6 },
+    props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api },
+    reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); hammer?.reset(); furnace?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
+    dispose() { group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); crowd?.dispose?.(); crane?.dispose?.(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
+  }
+  if (hammer) hammer.onHit = (p) => { lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam?.(L.hammer.at[0], .25 * p) }
+  stage.update(0, 0); return stage
 }

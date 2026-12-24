@@ -1,0 +1,11 @@
+{
+  "about": "Dimensions of the gear train in metres. Axes, tooth counts and tooth size of the three gears stand in layout.json (gears.list), the rest is here. Read by tools/stage/gears.py, tools/stage/clearance_gears_hammer.py and src/stage/gears.js, so change it here only.",
+  "tooth": { "shift": 0.32, "pressure": 20, "slack": 0.05, "head": 0.95, "foot": 1.2 },
+  "shaft": { "gear_a": 0.17, "gear_b": 0.12, "gear_c": 0.135, "front": 0.13, "play": 0.012 },
+  "wheel": { "shaft": "gear_c", "z": -9.95, "radius": 2.06, "belt": 0.25 },
+  "pulley": { "at": [-4.06, 4.16, -9.95], "radius": 0.21 },
+  "frame": { "z": -9.45, "front": -8.16, "columns": [-9.15, -6.12, -3.42], "beams": [1.5, 3.39, 6.2] },
+  "guard": { "z": -8.5, "back": -9.17, "radius": 0.93 },
+  "gap": { "flank": 0.002, "turning": 0.008 },
+  "run": { "turn": 0.34, "rattle": 0.003 }
+}

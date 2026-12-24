@@ -1,0 +1,171 @@
+// Every solid surface of the foundry. One shader in three kinds: with a light map, with light per vertex, and for parts that move (lit by lamps).
+// Paint wears off at the edges, dirt sits in the corners, both from numbers that the builder stored per vertex.
+import * as THREE from 'three'
+import { U, AIR, LIT } from './shade.js'
+import { SKY } from './sky.js'
+
+const BASE = import.meta.env?.BASE_URL || './', pic = new THREE.TextureLoader()
+// metres per repeat, how strongly the edges are worn, the bare metal below, colour multiplier, how rough at least, bump, how much of the colour stays (greys must be grey)
+const LOOK = {
+  steel: { tile: 1.2, wear: .6, bare: [.44, .44, .44], tint: [.74, .75, .77], rough: [.28, .82], metal: .85, bump: 1, sat: .5 },
+  plate: { tile: 2.5, wear: .5, bare: [.42, .42, .42], tint: [.86, .87, .90], rough: [.32, .9], metal: .8, bump: 1, sat: .35, pic: 'floor' },
+  rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
+  paint: { tile: 1.8, wear: .75, bare: [.34, .32, .31], tint: [.92, .93, .95], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
+  yellow: { tile: 1.8, wear: .85, bare: [.34, .33, .32], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
+  green: { tile: 2.0, wear: .85, bare: [.36, .36, .35], tint: [.95, 1.0, .97], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
+  brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
+  concrete: { tile: 3.0, wear: .2, bare: [.24, .24, .23], tint: [.92, .92, .92], rough: [.40, 1], metal: 0, bump: 1.2, sat: .45 },
+  sheet: { tile: 2.4, wear: .3, bare: [.28, .27, .26], tint: [.95, .96, .98], rough: [.42, 1], metal: .5, bump: 1, sat: .35 },
+  tread: { tile: 1.0, wear: .5, bare: [.44, .44, .44], tint: [.96, .97, 1.0], rough: [.28, .9], metal: .7, bump: 1.2, sat: .4 },
+  mesh: { tile: .6, wear: 0, bare: [.3, .3, .3], tint: [.95, .95, .95], rough: [.45, 1], metal: .6, bump: 1, sat: .4, cut: true },
+  props: { tile: 1.0, wear: 0, bare: [.3, .3, .3], tint: [.98, .97, .96], rough: [.25, 1], metal: .8, bump: 1, sat: .8 },
+  signs: { tile: 1.0, wear: 0, bare: [.3, .3, .3], tint: [.30, .29, .27], rough: [.45, .8], metal: .1, bump: 0, sat: 1, plain: true },
+  black: { tile: 1.0, wear: 0, bare: [.1, .1, .1], tint: [.026, .026, .027], rough: [.45, .75], metal: 0, bump: 0, sat: 1, plain: true },
+}
+
+const VERT = /* glsl */`
+attribute vec4 _edge, color; varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
+#if defined(MAPPED)
+attribute vec2 uv1; varying vec2 vL;
+#elif defined(DOTS)
+attribute vec4 cool, hot; varying vec3 vCool, vHot;
+#else
+attribute float ao; varying float vA; varying vec3 vR, vRn; uniform mat4 uRest;
+#endif
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.); if (cameraPosition.y < 0.) w.y = max(w.y, .001);          // the floor's mirror looks from below: nothing under the floor may hide it
+  vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vE = _edge * 10.9223; vC = color;
+#if defined(MAPPED)
+  vL = uv1;
+#elif defined(DOTS)
+  vCool = cool.rgb * cool.rgb * sqrt(cool.rgb); vHot = hot.rgb * hot.rgb * sqrt(hot.rgb);
+#else
+  vA = ao; vR = (uRest * vec4(position, 1.)).xyz; vRn = mat3(uRest) * normal;                 // where the part is at rest: dirt turns with it
+#endif
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`
+
+// shared by the floor too
+export const REFLECT = /* glsl */`
+uniform sampler2D envMap; uniform float uEnv;
+#define ENVMAP_TYPE_CUBE_UV
+#include <common>
+#include <cube_uv_reflection_fragment>
+vec3 around(vec3 p, vec3 r, float rough) {                             // the hall is a box, so reflections sit at the right place
+  vec3 a = (vec3(15., 11., 15.) - p) / r, b = (vec3(-15., -.45, -18.5) - p) / r, m = max(a, b); float t = min(m.x, min(m.y, m.z)); vec3 q = p + r * t - vec3(0., 1.25, 0.);
+  return textureCubeUV(envMap, q, rough).rgb * uEnv;
+}
+vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 k = vec2(-1.04, 1.04) * a + r.zw; return f0 * k.x + k.y; }
+`
+
+const FRAG = /* glsl */`
+${AIR}${LIT}${REFLECT}
+varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
+uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
+#if defined(MAPPED)
+uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
+#elif defined(DOTS)
+uniform vec2 uRange; varying vec3 vCool, vHot;
+#else
+varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12];
+vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return (uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) * uCool + (uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z) * uHot; }
+#endif
+vec3 bump(vec3 n, vec2 uv, vec3 t) {
+  vec3 px = dFdx(vP), py = dFdy(vP); vec2 a = dFdx(uv), b = dFdy(uv); vec3 q = cross(py, n), r = cross(n, px), T = q * a.x + r * b.x, B = q * a.y + r * b.y; float d = max(dot(T, T), dot(B, B)); return d < 1e-20 ? n : normalize((T * t.x + B * t.y) * inversesqrt(d) + n * max(t.z, .001));
+}
+void main() {
+  vec3 n0 = normalize(vN), v = normalize(cameraPosition - vP), alb, m = vec3(1., .6, 0.); vec2 uv = vUv / uTile;
+#ifdef PLAIN
+  alb = uTint; vec3 n = n0;
+#else
+  #ifdef CUT
+  m = texture2D(tM, uv).rgb; if (m.r < .4) discard;
+  #else
+  m = texture2D(tM, uv).rgb;
+  #endif
+  alb = texture2D(tC, uv).rgb; alb = mix(vec3(dot(alb, vec3(.2126, .7152, .0722))), alb, uGrey) * uTint; vec3 t = texture2D(tN, uv).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); vec3 n = bump(n0, uv, t);
+#endif
+  // dirt and wear. The pattern lies in the world, so repeats do not show
+  
+#ifdef MOVING
+  vec3 an = abs(normalize(vRn)), at = vR;
+#else
+  vec3 an = abs(n0), at = vP;
+#endif
+  vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
+  float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
+  alb *= (.70 + .60 * cloud) * (.80 + .40 * vC.g); float grime = smoothstep(.70 - vC.r * .9, 1.45 - vC.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
+  float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), wear = uWear.a * smoothstep(.030, .002, edge + (d2.r - .42) * .05) * (1. - grime * .6) + uWear.a * .35 * smoothstep(.35, .9, d2.b) * smoothstep(.35, .7, d.r);
+  alb = mix(alb, uWear.rgb * (.7 + .6 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .38, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r)); float a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
+  vec3 f0 = mix(vec3(.04), alb, metal), col;
+#if defined(MAPPED) || defined(DOTS)
+  #ifdef MAPPED
+  vec3 c = texture2D(tCool, vL).rgb, h = texture2D(tHot, vL).rgb; c = c * c * sqrt(c) * uRange.x; h = h * h * sqrt(h) * uRange.y;
+  #else
+  vec3 c = vCool * uRange.x, h = vHot * uRange.y;
+  #endif
+  // the light map knows how much light arrives, the lamps know from where: that is enough for the relief to answer
+  vec3 lp = normalize(uPourAt - vP); float rh = clamp((max(dot(n, lp), 0.) + .22) / (max(dot(n0, lp), 0.) + .22), .25, 2.6), rc = clamp((max(dot(n, uSkyDir), 0.) + .35) / (max(dot(n0, uSkyDir), 0.) + .35), .35, 1.9);
+  c *= uCool; h *= uHot; vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
+  vec3 e = vec3(0.), s = vec3(0.); lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, s); float seen = clamp(dot(h, vec3(1.)) * 3.14159 / max(dot(e, vec3(1.)), 1e-3), 0., 1.); spe += s * seen; e = s = vec3(0.); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, s); spe += s * seen * .7;
+  dif = flashes(vP, n, v, a, spe); vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
+  col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror + alb * metal * arrive * .35;
+#else
+  float shade = vA * m.r; vec3 e = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe); float nl = max(dot(n, l), 0.);
+  lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, spe); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, spe); for (int i = 0; i < 4; i++) { vec3 w = uLampAt[i] - vP; lamp(uLampAt[i], uLampCol * uCool * smoothstep(.35, .75, w.y / length(w)), .02, vP, n, v, a, e, spe); } spe += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, l, a), 30.);
+  vec3 arrive = cube(n) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
+  col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA + alb * metal * arrive * .35;
+#endif
+  col += vec3(1., .20, .035) * vC.b * vC.b * 2.4 * uHot * (.35 + .9 * d2.r) + vec3(1., .66, .32) * max(vC.b - .55, 0.) * max(vC.b - .55, 0.) * 8. * uHot;
+  gl_FragColor = vec4(air(col, vP), 1.);
+}`
+
+// light that comes out of things: lamps, and the night behind dirty glass
+const GLOW = /* glsl */`
+${AIR}${REFLECT}${SKY}
+varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC; uniform sampler2D tDirt; uniform float uKind;
+#if defined(MAPPED)
+varying vec2 vL;
+#elif defined(DOTS)
+varying vec3 vCool, vHot;
+#else
+varying float vA;
+#endif
+void main() {
+  vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
+  if (uKind < .5) c = mix(vec3(1., .88, .70), vec3(1., .95, .87), vC.b) * vC.b * 5.5 * (.35 + .65 * nv) * uCool;
+  else {                                                               // every pane is a little crooked, so the clouds break from pane to pane
+    vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(vC.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
+    c = sky(normalize(d + vec3(vC.g - .5, vC.b - .6, 0.) * .22)) * (1. - dirt) * (.65 + .5 * vC.b) + vec3(.080, .088, .098) * dirt * (.6 + .8 * s) * (.6 + .6 * vC.b); c *= uCool;
+    vec3 r = reflect(d, dot(n, d) > 0. ? -n : n); c += around(vP, r, .12 + .3 * dirt) * (.04 + .5 * pow(1. - nv, 5.)) * mix(uCool, uHot, .6);
+  }
+  gl_FragColor = vec4(air(c, vP), 1.);
+}`
+
+// one lost connection costs a second, a missing file costs one surface: plain grey, or flat where the picture holds the relief
+export const again = (load, times = 2) => load().catch((e) => { if (!times) throw e; return new Promise((r) => setTimeout(r, 300)).then(() => again(load, times - 1)) })
+const plain = (name, e) => { console.warn('stage: without', name, e?.message || ''); return new THREE.DataTexture(new Uint8Array(/_n\.webp/.test(name) ? [128, 128, 255, 255] : new Array(4).fill(/mask|dirt/.test(name) ? 0 : /hot|sky/.test(name) ? 40 : /cool/.test(name) ? 85 : 110)), 1, 1) }
+export function loadPicture(name, { srgb = false, wrap = true, aniso = 8, flip = false } = {}) {
+  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).catch((e) => plain(name, e)).then((t) => { t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
+}
+
+// the numbers three.js needs to read a prefiltered panorama
+export function envDefines(env) { const h = env.image?.height || 256, m = Math.log2(h) - 2; return { CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** m, 112))).toFixed(8), CUBEUV_TEXEL_HEIGHT: (1 / h).toFixed(8), CUBEUV_MAX_MIP: m.toFixed(1) } }
+
+// all materials share the pictures; ask for (name, kind): kind is 'mapped', 'dots' or 'moving'
+export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }) {
+  const aniso = quality === 'low' ? 2 : 8, names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'], tex = {}, blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true
+  const jobs = names.flatMap((n) => ['c', 'n', 'm'].map((k) => loadPicture(`tex/${n}_${k}.webp`, { srgb: k === 'c', aniso }).then((t) => { tex[n + k] = t })))
+  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank); let cool, hot, dirt
+  await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t))])
+  const all = new Map(), shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
+  // node: for moving parts, each has its own measuring point of baked light
+  const of = (name, kind, node = '') => {
+    const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
+    if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
+    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}) },
+      uniforms: { ...shared, ...(kind === 'moving' ? { uCube: { value: probes.cube(node) }, uRest: { value: new THREE.Matrix4() } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
+    m.name = `stage ${key}`; all.set(key, m); return m
+  }
+  return { of, tex, shared, cool, hot, dirt, blank, defs, dispose() { for (const m of all.values()) m.dispose(); for (const t of [...Object.values(tex), cool, hot, dirt, blank]) t.dispose() } }
+}
