@@ -8,7 +8,8 @@
 Writes into public/stage:
   light_cool.webp, light_hot.webp   light maps of the static parts. cool: moon, lamps and the bounce of the key light. hot: pour, moulds, furnace, grates
   floor_cool.webp, floor_hot.webp   the same for the casting floor, seen from above. Key and pour shine live there, so only their bounce is in it
-  dots.bin                          the two layers per vertex for small static things, and occlusion for the parts that move
+  dots.bin                          the two layers per vertex for small static things, and occlusion for the parts that move. The light is measured on the faces and the
+                                    vertices are worked out from it, because the vertices of a post or a rail often sit hidden inside the next part
   field.bin                         the light field: what arrives from six sides (+x -x +y -y +z -z), red green blue, cool then hot = 36 bytes per point. First the fine volume over
                                     the fight, then the wide one of the hall (layout.json: probes, hall_probes). Key, pour and furnace shine live on the fighters, so only their
                                     bounce is in it. Then one such entry for every moving machine part and for every worker of the crowd (here with all direct light but the key)
@@ -175,16 +176,39 @@ def corners(objs):
     return np.concatenate(p), np.concatenate(n)
 
 
+def faces(objs, step=.11, most=14):
+    """Places on the faces, more of them on long ones: vertices of each place, its share of them, how much face it stands for, where it is and where it looks."""
+    p, n = corners(objs); t, at = [], 0
+    for o in objs:
+        q = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get('vertex_index', q); assert len(q) == len(o.data.polygons) * 3, o.name; t.append(q.reshape(-1, 3) + at); at += len(o.data.vertices)
+    t = np.concatenate(t); a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]; area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; long = np.maximum(np.linalg.norm(b - a, axis=1), np.maximum(np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)))
+    k = np.clip(np.ceil(long / step), 1, most).astype(int); f = np.repeat(np.arange(len(t)), k); i = np.arange(len(f)) - np.repeat(np.cumsum(k) - k, k); u = (i + .5) / k[f]; v = (.5 + i * .754877666 + f * .569840291) % 1; v = np.where(k[f] == 1, .5, v); r = np.where(k[f] == 1, 2 / 3, np.sqrt(u)); w = np.stack([1 - r, r * (1 - v), r * v], 1)
+    # the row of places runs from a corner to the side across from it: start at the corner with the longest way
+    far = np.argmin(np.stack([np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1), np.linalg.norm(b - a, axis=1)], 1), 1)[f]; w = np.take_along_axis(w, (np.arange(3)[None] - far[:, None]) % 3, 1); t = t[f]
+    d = (n[t] * w[..., None]).sum(1); return t, w, area[f] / k[f] + 1e-9, (p[t] * w[..., None]).sum(1), d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9), len(p)
+
+
+def fit(y, t, w, share, n, seen):
+    """The light at the vertices that comes closest to what was measured on the faces (least squares, a little stiff, so that noise does not swing). Places nobody can see do not count:
+    a vertex inside another part takes the light its faces have where they come out."""
+    from scipy.sparse import coo_matrix, diags; from scipy.sparse.linalg import splu
+    g = share * seen; m = len(t); B = coo_matrix((w.ravel(), (np.repeat(np.arange(m), 3), t.ravel())), (m, n)).tocsr(); d = np.asarray(B.T @ g).ravel(); e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0); part = np.zeros(n); np.add.at(part, t.ravel(), np.repeat(share, 3) / 3)
+    s = .06 * np.minimum(part[e[:, 0]], part[e[:, 1]]) / 3 + 1e-12; E = coo_matrix((np.concatenate([-s, -s]), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), (n, n)).tocsr(); E = E - diags(np.asarray(E.sum(1)).ravel()); N = (B.T @ diags(g) @ B + E + diags(np.full(n, 1e-14))).tocsc(); x = splu(N).solve(B.T @ (y * g[:, None]))
+    on = seen > 0; lo, hi = np.full((n, y.shape[1]), np.inf), np.full((n, y.shape[1]), -np.inf)          # never brighter or darker than what lies around the vertex
+    for i in range(3): np.minimum.at(lo, t[on, i], y[on]); np.maximum.at(hi, t[on, i], y[on])
+    has = np.isfinite(lo[:, 0]); x[has] = np.clip(x[has], lo[has] * .8, hi[has] * 1.25); return np.maximum(x, 0), int((~has).sum())
+
+
 def dots(meta):
     """Light per vertex: cool and hot (3 bytes each) for the small static things, occlusion (1 byte) for the moving parts."""
-    labels = json.loads(bpy.context.scene['labels']); small = [bpy.data.objects[n] for n in labels if n.startswith('static__') and n.endswith('__dots')]; move = [bpy.data.objects[n] for n in labels if not n.startswith('static__')]; n = max(SPP, 16); blob, where = bytearray(), {}; p, d = corners(small)
-    cool, key, hot = measure(p, d, [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (HEAT, ('DIRECT', 'INDIRECT'))], gap=.003, samples=n); both, at = np.concatenate([code(cool + key, 'cool'), code(hot, 'hot')], 1), 0
+    labels = json.loads(bpy.context.scene['labels']); small = [bpy.data.objects[n] for n in labels if n.startswith('static__') and n.endswith('__dots')]; move = [bpy.data.objects[n] for n in labels if not n.startswith('static__')]; n = max(SPP, 16); blob, where = bytearray(), {}; t, w, share, p, d, many = faces(small)
+    cool, key, hot = measure(p, d, [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (HEAT, ('DIRECT', 'INDIRECT'))], gap=.003, samples=n); y = np.concatenate([cool + key, hot], 1); x, lost = fit(y, t, w, share, many, (y.sum(1) > 1e-5).astype(float)); say('light on', len(t), 'places for', many, 'vertices,', lost, 'of them out of sight'); both, at = np.concatenate([code(x[:, :3], 'cool'), code(x[:, 3:], 'hot')], 1), 0
     for o in small: k = len(o.data.vertices); where[o.name] = [len(blob), k, 6]; blob += both[at:at + k].tobytes(); at += k
     # occlusion: a white sky of its own, with all parts in place
-    still(False); w = bpy.context.scene.world; mine = bpy.data.worlds.new('white'); mine.use_nodes = True; mine.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); near = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('static__')]
+    still(False); night = bpy.context.scene.world; mine = bpy.data.worlds.new('white'); mine.use_nodes = True; mine.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); near = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('static__')]
     for o in near: o.hide_render = True
-    bpy.context.scene.world = mine; p, d = corners(move); q = bpy.context.scene.cycles.max_bounces; c = bpy.context.scene.cycles; c.max_bounces = c.diffuse_bounces = 1
-    ao, at = measure(p, d, [([], ('DIRECT', 'INDIRECT'))], gap=.003, samples=max(n, 32))[0][:, 1], 0; c.max_bounces = c.diffuse_bounces = q; bpy.context.scene.world = w
+    bpy.context.scene.world = mine; t, w, share, p, d, many = faces(move); q = bpy.context.scene.cycles.max_bounces; c = bpy.context.scene.cycles; c.max_bounces = c.diffuse_bounces = 1
+    ao, at = measure(p, d, [([], ('DIRECT', 'INDIRECT'))], gap=.003, samples=max(n, 32))[0][:, 1:2], 0; ao, lost = fit(ao, t, w, share, many, (ao[:, 0] > 2e-3).astype(float)); ao = ao[:, 0]; c.max_bounces = c.diffuse_bounces = q; bpy.context.scene.world = night
     for o in near: o.hide_render = False
     for o in move: k = len(o.data.vertices); where[o.name] = [len(blob), k, 1]; blob += np.round(np.clip(ao[at:at + k] * 1.05, 0, 1) * 255).astype(np.uint8).tobytes(); at += k
     still(True); open(f'{OUT}/dots.bin', 'wb').write(blob); meta['dots'] = where; say('dots.bin %d kB, occlusion middle %.2f' % (len(blob) // 1000, ao.mean()))
