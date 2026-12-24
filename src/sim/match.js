@@ -14,6 +14,7 @@ const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trai
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
 const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
+const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
 export class Fighter {
@@ -378,7 +379,7 @@ export class Match {
     }
     const swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
     if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
-    const cost = h.j ?? COST[h.kind], dmg = Math.round(h.dmg * scale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? .8 : 1)); f.dealt = n + 1; f.worn += cost; if (!shot) f.landed = 'hit'
+    const cost = h.j ?? COST[h.kind], dmg = Math.round(h.dmg * scale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? EASY : 1)); f.dealt = n + 1; f.worn += cost; if (!shot) f.landed = 'hit'
     const wasAir = o.y > 0 || o.state === 'float' || o.state === 'wall', high = y - o.y
     o.hitDir = from; o.level = high > o.d.tall * .72 ? 'high' : high < o.d.tall * .34 ? 'low' : 'mid'; o.heavy = h.dmg >= 90 || h.kind === 'heavy' || h.kind === 'crush' ? 2 : h.dmg >= 50 ? 1 : 0
     o.crouched = o.state === 'crouch' || !!guardedBy?.low || ((o.state === 'hit' || o.state === 'guard') && o.crouched); o.spun = !!h.spin; o.kick = false

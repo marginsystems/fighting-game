@@ -11,7 +11,7 @@ import { chance } from '../math.js'
 export const LEVELS = [null,
   { delay: 27, pause: [24, 60], guard: .30, tech: .05, air: .08, punish: .10, drop: .45, confirm: 0, fire: .1, learn: .15, route: 1 },
   { delay: 22, pause: [14, 40], guard: .50, tech: .15, air: .22, punish: .35, drop: .26, confirm: .35, fire: .3, learn: .35, route: 2 },
-  { delay: 18, pause: [8, 26], guard: .66, tech: .30, air: .42, punish: .62, drop: .13, confirm: .65, fire: .6, learn: .6, route: 3 },
+  { delay: 18, pause: [8, 26], guard: .72, tech: .30, air: .42, punish: .62, drop: .13, confirm: .65, fire: .6, learn: .9, route: 3 },
   { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .8, route: 4 },
   { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, route: 5 },
 ]

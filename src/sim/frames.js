@@ -55,8 +55,8 @@ export function moveList(who) {
   const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => { const d = FIGHTERS[who].moves[id]; return { id, title: d.name || TITLE[id], hot: d.hot, special: !!(d.special || d.super), keys: words(id), ...frameData(who, id) } })
   return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[who], strings: STRINGS[who] }
 }
-// combos worth learning, from easy to hard. ^ : jump after them
+// combos worth learning, from easy to hard. ^ : jump after them. Every one is played by test/first.test.js, press by press
 export const STRINGS = {
-  sable: [['A', 'B', 'C', 'fS'], ['dA', 'dB'], ['dC', '^', 'jA', 'jB', 'jC'], ['jB', 'A', 'B', 'dC', '^', 'jB', 'jC'], ['A', 'B', 'dC', 'fS+', 'dS']],
-  mako: [['A', 'B', 'C'], ['dA', 'dB'], ['dC', '^', 'jA', 'jC'], ['A', 'B', 'fS'], ['S+', 'dC', '^', 'jB', 'jC']],
+  sable: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'C', 'fS', 'dS+'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],
+  mako: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['dC', 'A', 'B', 'C', 'fS'], ['S+', 'dC', '^', 'jB', 'jC']],
 }

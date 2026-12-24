@@ -11,13 +11,17 @@ import { createCinema } from '../cinema/index.js'
 
 const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('game', e) } }
+// a mistake somewhere must not stop the game: it is written down once, what broke is left out of this picture, and the next one comes anyway
+const told = new Set(), keep = (fn) => { try { fn(); return true } catch (e) { const what = String(e?.stack || e).split('\n', 2).join(); if (!told.has(what)) { told.add(what); console.error('game', e) } return false } }
 // without scenes every move is played by the rules alone
 const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
 export function createGame({ world, ui, audio, events, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0]
-  let m = null, hands = [null, null], left = 0, heard = 1, idle = 0, dirty = true, drawn = false
+  let m = null, hands = [null, null], left = 0, heard = 1, idle = 0, dirty = true, drawn = false, stuck = false
+  // the rules never hear when somebody who listens to them breaks
+  const wire = { send(name, data) { keep(() => events.send(name, data)) } }
 
   // ---- the inner picture gets smaller only when a machine cannot hold 60, and never without a word
   const size = world.size?.bind(world) || (() => {}); let want = null
@@ -31,30 +35,35 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
     begin(o) {
       if (world.cast[0].who !== o.who[0]) world.cast.reverse()
-      m = new Match(world.cast[0].who, world.cast[1].who, events, o.rules); hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); safe(() => ui.hud.fresh?.()); input.clear?.()
+      m = new Match(world.cast[0].who, world.cast[1].who, wire, o.rules); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },
     act: (name, data) => flow.act(name, data),
     // one picture. real: seconds since the last one
     tick(real) {
-      const blind = !still && quality.looking; input.update?.(); if (still) safe(() => ui.update?.(real)); else quality.tick(real); flow.clock(real)          // picture by picture the interface has no clock of its own
-      if (this.paused) { flow.update(real); if (dirty || ++idle % 12 === 0) { dirty = false; world.update(m, left / DT, 0, 0, 0); world.render() } return }
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real)          // picture by picture the interface has no clock of its own
+      if (this.paused) { keep(() => flow.update(real)); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0)); keep(() => world.render()) } return }
+      keep(() => flow.clock(real))
       // held: a blow stops both. A scene with its own clock does not wait for that
       const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
-      while (left >= DT) {
-        left -= DT; if (cinema.own) continue          // a scene with its own clock: the rules wait
-        const player = flow.player; let a = 0, b = 0
-        if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
-          const read = (i) => (hands[i] ? hands[i].read(m.f[i], m.f[1 - i], m) : input.read(i)) | tapped[i]; a = read(0); b = read(1); tapped.fill(0); flow.step(m, a, b); flow.record(a, b)
-        }
-        m.step(a, b); flow.after(m)
-      }
+      // when the rules themselves cannot go on, the fight ends and the title comes. When that happens behind the title, the picture stands still there and the menu still works
+      if (!stuck && !keep(steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
       if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
       const dt = m.stop > 0 && !cinema.own ? 0 : real * k, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9) })
-      flow.update(real); cinema.update(dt, real, m, left / DT); world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots)
-      ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, p1: side(m.f[0]), p2: side(m.f[1]) }); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; world.render() } boxes.draw(m)
+      keep(() => flow.update(real)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
+      keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
+  }
+  function steps() {
+    while (left >= DT) {
+      left -= DT; if (cinema.own) continue          // a scene with its own clock: the rules wait
+      const player = flow.player; let a = 0, b = 0
+      if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
+        const read = (i) => (hands[i] ? hands[i].read(m.f[i], m.f[1 - i], m) : input.read(i)) | tapped[i]; a = read(0); b = read(1); tapped.fill(0); flow.step(m, a, b); flow.record(a, b)
+      }
+      m.step(a, b); flow.after(m)
+    }
   }
   const boxes = createBoxes((x, y) => world.director.toScreen(x, y)), shots = createShots(world.director)
   const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema }); game.flow = flow; if (ui) ui.onAction = flow.act

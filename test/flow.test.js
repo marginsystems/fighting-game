@@ -110,3 +110,16 @@ test('a finisher scene has all the time it needs: the rules wait, then comes the
 test('from the last blow to the choice of the finisher it takes about a second and a half, and a pause does not eat its time', async () => {
   const t = table(), { g, ui, run, until } = t; await t.enter(); await twice(t); const wait = until(() => g.match.phase === 'daze', 5); assert.ok(wait > .8 && wait < 2.1, `${wait.toFixed(2)} seconds`); run(1); g.act('pause'); assert.equal(ui.offer, null); run(9); g.act('resume'); assert.ok(ui.offer.time > 4.2 && ui.offer.time < 4.8, `${ui.offer.time}`); g.act('finisher', { id: 'cuts' }); run(.1); assert.equal(g.match.finisher, 'cuts')
 })
+test('a mistake in one part is written down once and the game goes on', async () => {
+  const wrong = [], old = console.error; console.error = (...a) => wrong.push(a.map(String).join(' ')); try {
+    const t = table(), { g, run, until, world, events } = t; await t.enter(); until(() => g.match.phase === 'fight', 9); let drawn = 0; world.render = () => { drawn++ }
+    const update = world.update; world.update = () => { throw new Error('a body fell apart') }; events.on('hit', () => { throw new Error('no such sound') }); const at = g.match.tick; run(2); assert.ok(g.match.tick >= at + 100, 'the fight goes on'); assert.ok(drawn > 100, 'and is drawn')
+    await beat(t); assert.equal(wrong.filter((x) => /fell apart/.test(x)).length, 1); assert.equal(wrong.filter((x) => /no such sound/.test(x)).length, 1); world.update = update
+    // the rules themselves cannot go on: the title comes, and from there everything works again
+    until(() => g.match.phase === 'fight', 9); g.match.step = () => { throw new Error('lost count') }; run(1); assert.equal(g.flow.place, 'title'); assert.equal(t.ui.open, 'title'); run(1); assert.equal(g.match.phase, 'fight'); assert.equal(g.flow.kind, 'demo')
+    // the very next fight breaks as well, at once: the title comes again
+    g.act('play', { mode: 'versus' }); g.act('pick', { p1: 'sable', p2: 'mako' }); await t.soon(); run(.5); assert.equal(g.flow.kind, 'versus'); g.match.step = () => { throw new Error('lost count again') }; t.ui.open = ''; run(.2); assert.equal(g.flow.place, 'title'); assert.equal(t.ui.open, 'title')
+    // even when the fight behind the title breaks, the screens still work
+    g.match.step = () => { throw new Error('again') }; run(1); assert.equal(t.ui.open, 'title'); g.act('play', { mode: 'versus' }); g.act('pick', { p1: 'mako', p2: 'sable' }); await t.soon(); until(() => g.match.phase === 'fight', 9); assert.equal(g.flow.kind, 'versus')
+  } finally { console.error = old }
+})
