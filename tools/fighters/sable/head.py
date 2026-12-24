@@ -159,13 +159,28 @@ def sculpt(H):
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
     d += push(v, (.1255, 1.5645, .009), .008, (.0006, .0003, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0006, -.0002, .0), 1.)      # fuller lips
     d += push(v, (.1290, 1.5672, .007), .0062, (.0004, .0005, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0004, -.0004, .0), 1.)
-    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
+    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NF] += nostrils(H, v[:NF], H.tri(np.arange(QF))[0]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
 
 
 def slim(v):
     """narrow tip and wings of the nose, a straight bridge, a chin and jaw that run together more"""
     x, y, z = v.T; out = np.zeros_like(v); mid = .0008; nose = smooth(.112, .124, x) * smooth(1.576, 1.583, y) * (1 - smooth(1.606, 1.620, y)) * smooth(.025, .018, np.abs(z)); out[:, 2] -= (z - mid) * nose * (.065 + .085 * smooth(.126, .139, x))
     out[:, 0] += np.interp(y, [1.590, 1.5945, 1.598, 1.601, 1.604, 1.608, 1.613], [0, .0003, -.0003, -.0010, -.0009, -.0004, 0]) * np.exp(-(z / .0068) ** 2) * smooth(.118, .128, x); out[:, 2] -= z * .055 * smooth(1.558, 1.534, y) * smooth(.055, .085, x); return out
+
+
+def nostrils(H, v, f):
+    """the scans breathe through wide round holes. Wings that are thicker on the inside and a fuller wall in the middle leave openings of six millimetres that come to a point at the tip. Keeps in mind where their rim runs and what lies out of sight behind it"""
+    import trimesh
+    from trimesh.ray.ray_pyembree import RayMeshIntersector
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    x, y, z = v.T; z = z - .0008; s = np.sign(z); n = normals(v, f); near = np.where((x > .102) & (x < .140) & (y > 1.576) & (y < 1.604) & (np.abs(z) < .017))[0]; out = np.zeros_like(v)
+    k = np.arange(96) + .5; a = k * 2.39996; h = 1 - k / 48; ways = np.stack([np.sqrt(1 - h * h) * np.cos(a), h, np.sqrt(1 - h * h) * np.sin(a)], 1); free = n[near] @ ways.T > .15; i, w = np.nonzero(free)
+    ends = RayMeshIntersector(trimesh.Trimesh(v, f, process=False)).intersects_any(v[near][i] + n[near][i] * 1e-4, ways[w]); hit = np.zeros(len(v)); hit[near] = np.bincount(i, ends, len(near)) / free.sum(1) > .60          # inside is where most ways out end at the nose again
+    e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0); many = np.bincount(e.ravel(), minlength=len(v)); q = e[(hit[e] > 0).all(1)]; _, c = connected_components(coo_matrix((np.ones(len(q)), q.T), (len(v),) * 2), False); hit *= np.bincount(c)[c] > 60          # the crease between wing and cheek is no inside
+    toward = -n[:, 2] * s; wing = hit * smooth(.10, .70, toward) * np.interp(x, [.108, .114, .122, .133], [.0010, .0017, .0020, .0028]); wall = hit * smooth(.10, .70, -toward) * .0010; move = wall - wing
+    for _ in range(14): move = move * .5 + .5 * (np.bincount(e[:, 0], move[e[:, 1]], len(v)) + np.bincount(e[:, 1], move[e[:, 0]], len(v))) / np.maximum(many, 1)
+    out[:, 2] = s * move; H.rim = v[e[hit[e[:, 0]] != hit[e[:, 1]]]].mean(1); print('nostrils', int(hit.sum()), 'places inside, rim', len(H.rim)); H.deep = (hit > 0) & (np.linalg.norm(v[:, None] - H.rim, axis=2).min(1) > .0068); return out
 
 
 def under_lip(v):
@@ -273,11 +288,11 @@ def shapes(H):
     for i, k in ((0, '_L'), (1, '_R')): out[i] = e['eyeBlink' + k] * 1.11 - e['eyeWide' + k] * REST['eyeWide' + k] + e['eyeSquint' + k] * (.62 - REST['eyeSquint' + k])
     out[2] = e['jawOpen'] * .84
     out[3] = e['mouthSmile_R'] * .58 + e['mouthSmile_L'] * .55 + both('cheekSquint') * .45 + both('mouthPress') * -.10          # small and calm, one corner a hair higher
-    out[4] = both('noseSneer') + both('mouthUpperUp') * .60 + both('browDown') * .15 + both('cheekSquint') * .4
+    out[4] = both('noseSneer') * (1 - .55 * smooth(1.578, 1.562, H.v[:, 1:2])) + both('mouthUpperUp') * .35 + both('mouthLowerDown') * .90 + both('browDown') * .15 + both('cheekSquint') * .4          # a sneer pulls at the nose, less at the lip: both rows of teeth, not a hand's breadth of gum
     out[5] = both('browInnerUp') + both('browOuterUp') * .8
     out[6] = both('browDown') * .52 + both('browInnerUp') * -.15 + both('noseSneer') * .22
     out[7] = both('cheekPuff')
-    out[8] = both('mouthStretch') + both('mouthLowerDown') * .7
+    out[8] = both('mouthStretch') + both('mouthLowerDown') * 1.4          # bares the lower row
     out[9] = both('mouthPress') + e['mouthRollLower'] * .35 + e['mouthRollUpper'] * .3
     # a closing lid keeps its thickness and slides over the eyeball
     for k, side in ((0, -1), (1, 1)):
@@ -319,43 +334,45 @@ def eyes():
 
 
 def mouth(H, md):
-    """teeth, gums, palate, tongue, throat and the inside of cheeks and lips, one closed bag that starts exactly at the rim of the lips.
-    Returns v, f, uv, normals, moves, and per place what it is: kind (0 tooth, 1 gum, 2 tongue, 3 throat, 4 cheek) and how near to the tip of its tooth (0 at the gum, 1 at the tip)"""
+    """teeth, gums, palate, tongue, throat and the inside of cheeks and lips, one closed bag that starts exactly at the rim of the lips. The teeth are my own (teeth.py), the rest is the scan's.
+    Returns v, f, uv, normals, moves, and per place what it is: kind (0 tooth, 1 gum, 2 tongue, 3 throat, 4 cheek), number of the tooth, how far across it and how high (0 its edge, 1 the gum)"""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    from scipy.spatial import cKDTree
-    import trimesh
-    from trimesh.ray.ray_pyembree import RayMeshIntersector
+    import teeth
     def parts(k, n): return connected_components(coo_matrix((np.ones(len(k) * 2), (np.r_[k[:, 0], k[:, 1]], np.r_[k[:, 1], k[:, 2]])), (n, n)), False)[1]
-    out = [[] for _ in range(7)]; off = 0; U = H.D['uv']; rim = self_border(H.v0)
-    for kind, (a, b), (tile, lo, size) in (('teeth', (17006, 21496), ((3, 0), (0, 0), (1, 1))), ('gums', (14034, 17006), ((2, 0), (0, 0), (1, 1))), ('socket', (11144, 13226), ((1, 0), (.016, .704), (.229, .279)))):
-        f, t = H.tri(np.arange(a, b)); use, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3).astype(np.int32); v = H.v[use].copy(); nn = normals(v.astype(F32), f); q = (U[t] - tile - lo) / size; q = np.stack([q[..., 0], 1 - q[..., 1]], -1).clip(.002, .998) * .496 + .002 + np.array({'teeth': (0, 0), 'gums': (.5, 0), 'socket': (0, .5)}[kind])
-        isle = parts(np.unique(t, return_inverse=True)[1].reshape(-1, 3), len(np.unique(t))); who = isle[np.searchsorted(np.unique(t), t[:, 0])]; lab = parts(f, len(v)); v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim)
-        if kind == 'teeth':
-            deg = np.abs(np.degrees(np.arctan2(v[:, 2], v[:, 0] - .068))); at = np.array([deg[lab == k].mean() for k in range(lab.max() + 1)])[lab][src]; zone = np.digitize(at[f2[:, 0]], [48, 72])
-            lo_, hi_ = (np.array([fn(v[lab == k, 1]) for k in range(lab.max() + 1)]) for fn in (np.min, np.max)); up = (lo_ + hi_) / 2 > 1.5595; h = (v[:, 1] - lo_[lab]) / (hi_ - lo_)[lab]; tip = np.where(up[lab], 1 - h, h); what = np.zeros(len(v)); ahead = unit(np.stack([v[:, 0] - .068, 0 * h, v[:, 2]], 1))
-            # long roots hide under the gums: they are cut away. low: where the visible part of a tooth begins in its middle, 0 at the end of the root, 1 at the tip
-            _, ray, loc = RayMeshIntersector(trimesh.Trimesh(H.v, H.tri(np.arange(14034, 17006))[0], process=False)).intersects_id(v + ahead * 2e-5, ahead, multiple_hits=False, return_locations=True); under = np.zeros(len(v), bool); under[ray] = np.linalg.norm(loc - v[ray], axis=1) < .012
-            mid = np.array([v[lab == k].mean(0) for k in range(lab.max() + 1)])[lab]; across = unit(np.stack([-mid[:, 2], 0 * h, mid[:, 0] - .068], 1)); s = np.abs(((v - mid) * across).sum(1)); s /= np.array([s[lab == k].max() for k in range(lab.max() + 1)])[lab]; facing = (nn * ahead).sum(1)
-            low = np.array([np.max(tip[under & (facing > .3) & (s < .45) & (lab == k)], initial=0) for k in range(lab.max() + 1)])[lab]; shown = tip > low - .06; f2, zone = (q[shown[src][f2].any(1)] for q in (f2, zone)); q = v[f[(up[lab] & (deg < 46) & (tip > low - .02))[f].any(1)]]; crown = np.concatenate([q.reshape(-1, 3), q.mean(1), (q + np.roll(q, 1, 1)).reshape(-1, 3) / 2])
-            keep |= (up[lab] & (deg < 44) & shown & (tip < low + .15) & (facing > -.1))[src]; zone[(zone == 0) & ~up[lab][src][f2[:, 0]]] = 3; g = np.concatenate([lighter(v2, f2[zone == k], keep, c, nn[src], error=.5) for k, c in enumerate((620, 380, 100, 480))]);
-            wide = ((v - mid) * across).sum(1, keepdims=True) * across * .085; v2 += (wide - ahead * (.0003 * (tip < low - .01))[:, None])[src]; v2[:, 0] -= .0008                      # behind the lips, and what is left of the roots behind the gums
-            q = (.65 * smooth(42, 54, deg))[:, None]; mid = np.array([v[shown & (lab == k)].mean(0) for k in range(lab.max() + 1)])[lab]; nn = unit(nn * (1 - q) + q * unit(v - mid)).astype(F32); tip = np.clip((tip - low) / (1 - low), 0, 1)          # back teeth are lit like round stones, few triangles would glitter
-        elif kind == 'gums':
-            tip = np.zeros(len(v)); name = np.full(who.max() + 1, 1.)
+    out = [[] for _ in range(9)]; off = 0; U = H.D['uv']; rim = self_border(H.v0); T = teeth.crowns(); jaw = lambda k: np.linalg.norm(md[2][k], axis=1)
+    def add(v, f, uv, n, m, what, *own):
+        nonlocal off; on = np.unique(f); own = own or [np.full(len(v), -1.), np.zeros(len(v)), np.zeros(len(v))]
+        for box, x in zip(out, (v[on], np.searchsorted(on, f) + off, uv[on], n[on], m[:, on], what[on], *(x[on] for x in own))): box.append(x)
+        off += len(on)
+    low = np.arange(17006, 21496); low = low[jaw(low) > .004]; turn = np.linalg.lstsq(np.c_[H.v[low], np.ones(len(low))], md[:, low].transpose(1, 0, 2).reshape(len(low), -1), rcond=None)[0]          # the jaw carries its teeth as one stiff piece
+    for i, t in enumerate(T):
+        goal = {0: 130, 1: 130, 2: 70 if t['name'] == 'two' else 40}[t['kind']] if t['up'] else {0: 90, 1: 90, 2: 90 if t['name'] == 'lowtwo' else 100}[t['kind']]; f = lighter(t['v'], t['f'], np.zeros(len(t['v'])), goal, t['n'] * 2, error=.5)
+        move = np.zeros((len(md), len(t['v']), 3)) if t['up'] else (np.c_[t['v'], np.ones(len(t['v']))] @ turn).reshape(len(t['v']), len(md), 3).transpose(1, 0, 2); add(t['v'], f, t['uv'], t['n'], move, np.zeros(len(t['v'])), np.full(len(t['v']), float(i)), t['across'], t['high'])
+    for kind, (a, b), (tile, lo, size) in (('gums', (14034, 17006), ((2, 0), (0, 0), (1, 1))), ('socket', (11144, 13226), ((1, 0), (.016, .704), (.229, .279)))):
+        f, t = H.tri(np.arange(a, b)); use, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3).astype(np.int32); v = H.v[use].copy(); nn = normals(v.astype(F32), f); q = (U[t] - tile - lo) / size; q = np.stack([q[..., 0], 1 - q[..., 1]], -1).clip(.002, .998) * .496 + .002 + np.array({'gums': (.5, 0), 'socket': (0, .5)}[kind])
+        isle = parts(np.unique(t, return_inverse=True)[1].reshape(-1, 3), len(np.unique(t))); who = isle[np.searchsorted(np.unique(t), t[:, 0])]
+        if kind == 'gums':
+            name = np.full(who.max() + 1, 1.)
             for k in range(who.max() + 1):
                 p = v[f[who == k]].reshape(-1, 3)
-                if len(p) and np.abs(p[:, 2]).max() < .022 and p[:, 1].max() < 1.565 and p[:, 0].max() > .1: name[k] = 2.
-                elif len(p) and p[:, 0].min() < .0505: name[k] = 3.
-            what = np.zeros(len(v)); what[f.reshape(-1)] = np.repeat(name[who], 3); group = ((v2[f2][:, :, 0].min(1) > .0935) & (name[who] == 1)) * (1 + (v2[f2][:, :, 1].mean(1) > 1.5595))          # 1 the lower front, 2 the upper front
-            for k in (1, 2): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
-            keep |= ((cKDTree(crown).query(v)[0] < .0018) & (v[:, 1] > 1.5595) & ((nn * unit(np.stack([v[:, 0] - .068, 0 * v[:, 0], v[:, 2]], 1))).sum(1) > -.2))[src]          # the gum line of the upper front teeth stays as it is
-            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 520, 4.), (1, 420, 4.), (0, 680, 1.5))]); q = (np.exp(-(cKDTree(crown).query(v)[0] / .0030) ** 2) * (v[:, 1] > 1.5595) * smooth(.080, .092, v[:, 0]))[:, None]; v2 += (q * unit(np.stack([v[:, 0] - .068, 0 * v[:, 0], v[:, 2]], 1)) * .0014 - np.array([0, .0010, 0]) * q)[src]; v2[:, 0] -= .0008          # flesh stands between the necks of the upper teeth, nearly as far out as they do
-        else: g = lighter(v2, f2, keep, 340, nn[src], error=.5); tip = np.zeros(len(v)); what = np.full(len(v), 4.)
-        on = np.unique(g); g = np.searchsorted(on, g); w = src[on]
-        for box, x in zip(out, (v2[on], g + off, uv[on], nn[w], md[:, use[w]], what[w], tip[w])): box.append(x)
-        off += len(on)
-    v, f, uv, n, m, what, tip = (np.concatenate(x, 1 if i == 4 else 0) for i, x in enumerate(out)); return v.astype(F32), f.astype(np.int32), uv.astype(F32), n.astype(F32), m.astype(F32), what.astype(F32), tip.astype(F32)
+                if np.abs(p[:, 2]).max() < .022 and p[:, 1].max() < 1.565 and p[:, 0].max() > .1: name[k] = 2.
+                elif p[:, 0].min() < .0505: name[k] = 3.
+            what = np.zeros(len(v)); what[f.reshape(-1)] = np.repeat(name[who], 3); j = jaw(use); v[:, 1] += (teeth.SEAT[0] * smooth(.006, 0, j) + teeth.SEAT[1] * smooth(.006, .014, j)) / 1000; v[:, 0] -= teeth.BACK / 1000; gum, w0 = (what == 1) & (j < .002), v.copy()          # the flesh moves with its row
+            frames = [(t_, *teeth.skin_of(t_, w0)) for t_ in T if t_['up']]; whose = np.argmin([np.abs((w0 - t_['at']) @ t_['out']) * 2000 / t_['w'] + 9 * (np.abs(z) > .010) for t_, _, _, z, _, _ in frames], 0)
+            for i, (t_, p, h, z, far, n) in enumerate(frames):                        # the flesh goes under the crowns and comes out again above their necks, where they are painted as gum. Between two teeth it bridges the gap and ends in a point
+                m = gum & (whose == i) & (h > -.2) & (np.abs(z) < .008) & (nn @ t_['go'] > .1); on = smooth(1.06, .96, np.abs(p)); flat = -.00030 - .0009 * smooth(1.0, .55, h) + .0005 * smooth(1.0, 1.3, h) + .0009 * smooth(1.3, 2.2, h); under = (far - z) - .0006; hid = on * smooth(1.20, 1.02, h); wish = under * hid + flat * (1 - hid); k = 1 - smooth(2.0, 2.8, h)
+                v[m] += (np.where((h > 1.4) | (hid > .5), np.minimum(wish - far, 0), wish - far) * k)[m, None] * t_['go']
+            calm = gum & (w0[:, 0] > .085); soft = normals(v.astype(F32), f); nn[calm] = unit(nn[calm] * .35 + soft[calm] * .65)
+            tongue = what == 2; z = v[:, 2] + .00045; v[tongue, 1] += (.0022 * np.clip(1 - (z / .017) ** 2, 0, 1) * smooth(.050, .070, v[:, 0]) * (v[:, 1] > 1.549))[tongue]; nn[tongue] = normals(v.astype(F32), f)[tongue]          # a tongue is a thick round muscle, no board
+            v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); kinds = name[who]; group = np.where(kinds == 2, 3, ((v2[f2][:, :, 0].min(1) > .0935) & (kinds == 1)) * (1 + (v2[f2][:, :, 1].mean(1) > 1.5595)))          # 1 the lower front, 2 the upper front, 3 the tongue
+            for k in (1, 2, 3): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
+            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 460, 3.), (1, 240, 2.), (3, 340, 3.), (0, 520, 1.5))])
+        else: v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); g = lighter(v2, f2, keep, 340, nn[src], error=.5); what = np.full(len(v), 4.); on = np.unique(g); deep = on[np.argmin(v2[on, 1])]; v2[deep, 1] = 2 * (np.mean([t['at'][1] for t in T[:2]]) - .0004) - max(v2[on, 1].max(), out[0][-1][:, 1].max())          # the loader paints the glassy edge of teeth at half the height of this whole piece: its deepest point, inside the chin, puts that where her upper front teeth end
+        move = md[:, use[src]].copy()
+        if kind == 'gums': move[2, :, 1] -= (np.interp(w0[src, 0], (.046, .056, .066, .078, .092, .108), (0, .0125, .0150, .0085, .0042, .0062)) + .0035 * np.clip(np.abs(w0[src, 2] + .00045) / .018, 0, 1) ** 2.5) * (what[src] == 2)          # with the jaw down the tongue lies low and round, and the throat opens behind it
+        add(v2, g, uv, nn[src], move, what[src])
+    v, f, uv, n, m, what, num, across, high = (np.concatenate(x, 1 if i == 4 else 0) for i, x in enumerate(out)); return v.astype(F32), f.astype(np.int32), uv.astype(F32), n.astype(F32), m.astype(F32), dict(what=what.astype(F32), num=num.astype(F32), across=across.astype(F32), high=high.astype(F32), kind=np.array([t['kind'] for t in T]), up=np.array([t['up'] for t in T]), tall=np.array([t['tall'] for t in T]))
 
 
 def onto(v, f, p, axis):
@@ -453,6 +470,17 @@ def unfold(v, f, n, least=.4e-6):
     return f
 
 
+def finer(v, f, n, long, *more):
+    """cuts edges longer than long (metres, one value a place) in the middle. The new place lies where a round surface with these normals would have it. more: other values of the places, averaged. The last one are numbers of places: a new one takes that of its first neighbour"""
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); one, to = np.unique(e, axis=0, return_inverse=True); a, b = one.T; way = v[b] - v[a]; size = np.linalg.norm(way, axis=1); cut = np.where((size > long[a]) & (size > long[b]))[0]; a, b, way = a[cut], b[cut], way[cut]; dot = lambda p, q: (p * q).sum(1, keepdims=True)
+    mid = (v[a] + v[b]) / 2 + (dot(way, n[b]) * n[b] - dot(way, n[a]) * n[a]) / 8; s = n[a] + n[b]; nn = unit(s + 2 * unit(s - 2 * dot(way, s) / np.maximum(dot(way, way), 1e-12) * way)); num = np.full(len(one), -1); num[cut] = len(v) + np.arange(len(cut)); m = num[to.reshape(-1)].reshape(3, -1).T; out = [f[(m < 0).all(1)]]
+    for k in range(3):                                                                 # one edge cut makes two triangles, two make three, three make four
+        i, x = np.roll(f, -k, 1), np.roll(m, -k, 1); q = (x[:, 0] >= 0) & (x[:, 1] < 0) & (x[:, 2] < 0); out += [np.stack([i[q, 0], x[q, 0], i[q, 2]], 1), np.stack([x[q, 0], i[q, 1], i[q, 2]], 1)]
+        q = (x[:, 0] >= 0) & (x[:, 1] >= 0) & (x[:, 2] < 0); out += [np.stack([x[q, 0], i[q, 1], x[q, 1]], 1), np.stack([i[q, 0], x[q, 0], x[q, 1]], 1), np.stack([i[q, 0], x[q, 1], i[q, 2]], 1)]
+    q = (m >= 0).all(1); i, x = f[q], m[q]; out += [np.stack([i[:, 0], x[:, 0], x[:, 2]], 1), np.stack([x[:, 0], i[:, 1], x[:, 1]], 1), np.stack([x[:, 2], x[:, 1], i[:, 2]], 1), x]
+    return np.concatenate([v, mid]).astype(F32), np.concatenate(out).astype(np.int32), np.concatenate([n, nn]).astype(F32), *(np.concatenate([q, (q[a] + q[b]) / 2]).astype(q.dtype) for q in more[:-1]), np.concatenate([more[-1], more[-1][a]])
+
+
 def lighter(v, f, keep, goal, *more, error=.02):
     """fewer triangles, using only places that are already there. keep: places that stay"""
     import ctypes as C
@@ -473,10 +501,12 @@ if __name__ == '__main__':
     for R in eye_rings(H):
         for r in R[:7]: fixed[r] = True
     p = J['v']; fixed |= (J['d'] < .02) & (p[:, 1] < 1.53); fixed[:NH] |= np.linalg.norm(p[:NH] - (.120, 1.557, 0), axis=1) < .017
-    f = lighter(v, unfold(v, f, pn[src]), fixed[src], 16900, pn[src], J['md'][2][src] * 30, J['md'][3][src] * 30, J['md'][5][src] * 30); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); v, uv, src = v[on], uv[on], src[on]
-    save('head', v=v, f=f, n=pn[src].astype(F32), uv=uv, mat='skin_head', jn=[N.names[k] for k in use], w=w[src].astype(F32), mk=K, md=spin(J['md'][:, src]))
+    f = unfold(v, f, pn[src]); deep = np.zeros(len(J['v']), bool); deep[:NF] = H.deep; deep = deep[src][f].all(1); far = np.linalg.norm(p[:, None] - H.rim, axis=2).min(1)[src]; far[np.unique(f[deep])] = 1; more = pn[src], *(J['md'][k][src] * 30 for k in (2, 3, 5)); inner = lighter(v, f[deep], np.isin(np.arange(len(v)), f[~deep]), 90, *more)          # nobody sees the depth of the nose: its triangles go to the rim of the nostrils
+    edge = np.where(far < .0021, .0011, 1.); goal = 16900 - len(inner) - 674; f = lighter(v, f[~deep], fixed[src] | (far < .0036) | np.isin(np.arange(len(v)), inner), goal, *more); f = np.concatenate([f, inner]); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); src = src[on]
+    v, f, n, uv, w, dm, src = finer(v[on], f, pn[src].astype(F32), edge[on], uv[on], w[src], J['md'][:, src].transpose(1, 0, 2), src); print('head', len(f), 'triangles, the depth of the nose', len(inner))
+    save('head', v=v, f=f, n=n, uv=uv, mat='skin_head', jn=[N.names[k] for k in use], w=w.astype(F32), mk=K, md=spin(dm.transpose(1, 0, 2)))
     ev, ef, eu, en = eyes(); save('eyes', v=place(ev).astype(F32), f=ef, n=body.turn(en).astype(F32), uv=eu, mat='eyes', **head_only(len(ev)))
     for name, mat, parts in zip(('brows', 'lashes'), ('hair_brow', 'hair_lash'), stencils(H)):
         o = np.cumsum([0] + [len(p[0]) for p in parts]); hv, hf, hn = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + k for p, k in zip(parts, o)]), np.concatenate([p[2] for p in parts]); save(name, v=place(hv).astype(F32), f=hf.astype(np.int32), n=body.turn(unit(hn)).astype(F32), uv=(hv[:, [2, 1]] * (6, -6) + (.5, 10.35)).clip(0, 1).astype(F32), mat=mat, **head_only(len(hv))); print(name, len(hf), 'triangles')
-    tv, tf, tu, tn, tm, what, tip = mouth(H, md); save('teeth', v=place(tv).astype(F32), f=tf, n=body.turn(tn).astype(F32), uv=tu, mat='teeth', **head_only(len(tv)), mk=K, md=spin(tm))
-    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H)), what=what, tip=tip); print('eyes and mouth', len(ef) + len(tf), 'triangles')
+    tv, tf, tu, tn, tm, inside = mouth(H, md); save('teeth', v=place(tv).astype(F32), f=tf, n=body.turn(tn).astype(F32), uv=tu, mat='teeth', **head_only(len(tv)), mk=K, md=spin(tm))
+    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H)), **inside); print('eyes and mouth', len(ef) + len(tf), 'triangles')

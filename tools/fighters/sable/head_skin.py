@@ -124,7 +124,7 @@ def head(size):
     end = smooth(.72, .98, inside) * smooth(.0165, .0200, a); col *= 1 - .42 * end[:, None] * np.array([.62, 1., 1.], F32)                              # the corners of the mouth, dark red when it opens
     wall = G((.1364, 1.5880, .0041), .0034) * smooth(.22, .52, np.abs(K.n[:, 2])); col *= 1 - .38 * wall[:, None] * np.array([.62, 1., 1.], F32)          # the wall between the nostrils: lamps from behind shine on it through the wing
     notch = G((.0235, 1.5868, -.0708), .0078, 0, 4.) * smooth(-.1, .4, K.n[:, 1]); cave = np.maximum(ear * smooth(.45, .25, AO), notch); col *= 1 - cave[:, None] * np.array([.72, .82, .85], F32)          # the ear is too thin for the game's shadows
-    hole = own * smooth(.60, .36, AO) * smooth(.100, .108, x) * (y < 1.600) * (y > 1.572); col *= 1 - hole[:, None] * np.array([.92, .97, .975], F32)
+    way = K.of(inward(v, f, (ao < .52) & (v[:, 0] > .100) & (v[:, 1] < 1.600) & (v[:, 1] > 1.572))); hole, lining = own * smooth(.0002, .0080, way), own * smooth(0, .0018, way); col *= 1 - lining[:, None] * np.array([.38, .62, .65], F32); col *= 1 - hole[:, None] * np.array([.86, .92, .925], F32)          # nostrils: their first millimetres are dull red skin, the dark only begins deeper inside
     # ---- height, metres
     pz = {'nose': (nose, .00066, .000058), 'cheek': (np.clip(cheek * 1.2 + G((.110, 1.578, .026), .014), 0, 1), .00088, .000050), 'fore': (brow_h, .00062, .000030), 'chin': (chin, .00080, .000046)}; h = np.zeros(len(p), F32); tot = np.zeros(len(p), F32)
     for i, (w, s, dep) in enumerate(pz.values()):
@@ -149,8 +149,8 @@ def head(size):
     mix(h, 'h'); N = bump(K.P2, K.N2, K.full(h / 1.0112), K.mask); nm = normal_map(v, f, uv, n, N, K.mask)
     # ---- roughness, occlusion, masks
     oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .545 - .165 * oil + .035 * N2 + .045 * N3 + .03 * N4 - .10 * lip - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
-    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += hole * .5 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(hole, ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * np.maximum(tear * .85, flesh);          # the lower lid is wet at its edge, the flesh in the corner everywhere
-    thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid + .4 * flesh, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1))
+    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += lining * .35 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(np.maximum(hole, lining * .5), ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * np.maximum(tear * .85, flesh);          # the lower lid is wet at its edge, the flesh in the corner everywhere
+    thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid + .4 * flesh, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1)) * (1 - lining)
     sweat = np.clip(brow_h * .9 + G((.080, 1.660, .062), .022) * .9 + G((.1235, 1.5745, 0), .012) * .9 + nose * .7 + cheek * .45 + neck * .6 + bag * .5 + chin * .5 + .15, 0, 1) * (1 - np.clip(shade * 1.5, 0, 1)); veinmap = np.clip(vein + .25 * smooth(.6, 1., r) * neck, 0, 1)
     write('skin_head_color.png', bleed(K.full(srgb(np.clip(col, 0, 1))), K.mask)); write('skin_head_normal.png', nm)
     for q, k in ((thin, .16), (sweat, np.clip(.45 + .35 * noise(P, .03, 71, 2) + .3 * smooth(.02, 0, np.abs(P[:, 0])), 0, 1)), (veinmap, 0)): q[low] = q[low] * own[low] + k * (1 - own[low])          # as skin.py has them
@@ -159,6 +159,14 @@ def head(size):
 
 # old thin cuts, healed pale: places seen from the front (height, side), width, strength
 CUTS = [(((1.6030, -.0480), (1.5975, -.0520), (1.5900, -.0540), (1.5840, -.0545)), .00062, .9), (((1.5745, .0085), (1.5705, .0100), (1.5665, .0108)), .00055, .8), (((1.5300, -.0150), (1.5265, -.0125), (1.5240, -.0090)), .00060, .7)]
+
+
+def inward(v, f, inside):
+    """how far the places inside a hollow lie from its rim, along the skin, metres. 0 outside"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    one, to = np.unique(np.round(v * 1e6).astype(int), axis=0, return_inverse=True); to = to.reshape(-1); e = to[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])]; e = np.unique(np.sort(e[e[:, 0] != e[:, 1]], 1), axis=0); out = np.ones(len(one), bool); out[to[inside]] = False; near = (~out[e]).any(1); e = e[near]
+    d = dijkstra(coo_matrix((np.linalg.norm(one[e[:, 0]] - one[e[:, 1]], axis=1) / 1e6, (e[:, 0], e[:, 1])), (len(one),) * 2).tocsr(), False, np.unique(e[out[e]]), min_only=True); return np.where(out | ~np.isfinite(d), 0, d)[to].astype(F32)
 
 
 def stretched(D, v, f):
@@ -300,16 +308,34 @@ def eye_pictures(size=1024):
 
 
 def teeth_pictures(S=1024):
-    """teeth, gums, tongue, throat and the inside of the cheeks, painted by place like the skin: it gets dark toward the throat"""
-    D, A = load('teeth'), load('head'); full = dict(np.load(os.path.join(CACHE, 'head_full.npz')).items()); f, uv = D['f'], D['uv']; v, n = back(D['v']).astype(F32), unspin(D['n']).astype(F32); K = Paint(v, f, uv, n, S); p = K.p; k = D['mk'].tolist().index('jaw')
-    pose = lambda q: back(q['v'] + q['md'][k] * .6).astype(F32); a, b = pose(A), pose(D); ao = np.clip(K.of(occlusion([(a, A['f']), (b, f)], b, normals(b, f), 160, .030)), 0, 1); what, tip = np.round(K.of(full['what'])), K.of(full['tip']); n1, n2, n3 = noise(p, .006, 1, 3), noise(p, .0016, 2, 2), noise(p, .0005, 3, 1)
-    deep = np.maximum(.103 - K.x, 0); dark = np.exp(-deep / .034); col, ro, h = np.zeros((len(p), 3), F32), np.full(len(p), .4, F32), np.zeros(len(p), F32); rgb = lambda *c: np.array(c, F32)
-    m = what == 0; t = tip[m]; e = rgb(.86, .815, .715) * (1 + .04 * n1[m] + .03 * n2[m])[:, None]; e *= 1 - smooth(.50, .10, t)[:, None] * rgb(.08, .17, .28); glass = (smooth(.84, .98, t) * smooth(.092, .104, K.x[m]) * .45)[:, None]; e = e * (1 - glass) + rgb(.42, .44, .45) * glass; e *= (.36 + .64 * np.exp(-np.maximum(deep[m] - .006, 0) / .026))[:, None]; e *= (np.clip(ao[m] * 2.6 + .25, 0, 1) ** .35)[:, None] ** rgb(.8, 1., 1.15); col[m] = e; ro[m] = .27 + .45 * np.clip(deep[m] / .026, 0, 1); h[m] = n2[m] * .000012
-    m = what == 1; e = rgb(.66, .285, .245) * (1 + .13 * n1[m] + .08 * n2[m])[:, None]; col[m] = e * (dark[m] ** .75 * (.80 + .20 * np.clip(ao[m] * 1.6, 0, 1)))[:, None] * (1 - smooth(.006, .022, deep[m])[:, None] * rgb(.74, .87, .89)); ro[m] = .36 + .24 * smooth(.006, .022, deep[m]); h[m] = n2[m] * .00004 + n1[m] * .00006
-    m = what == 2; c = cells(p[m], .00095, 5); bud = smooth(.42, .12, c[:, 0]); line = np.exp(-((K.z[m] + n1[m] * .0006) / .0011) ** 2) * smooth(-.2, .5, K.n[m][:, 1]); e = rgb(.66, .285, .250) * (1 + .10 * n1[m] + .16 * (bud - .4))[:, None] * (1 - .35 * line)[:, None]; col[m] = e * (dark[m] ** .75 * (.72 + .28 * np.clip(ao[m] * 1.6, 0, 1)))[:, None]; ro[m] = .50; h[m] = bud * .00010 - line * .00045 + n1[m] * .00010
+    """teeth, gums, tongue, throat and the inside of the cheeks, painted by place like the skin. The loader darkens them toward the throat and paints the glassy edge of the upper front teeth, so there is little of both in here"""
+    from scipy.spatial import cKDTree
+    import teeth
+    D, A = load('teeth'), load('head'); full = dict(np.load(os.path.join(CACHE, 'head_full.npz')).items()); f, uv = D['f'], D['uv']; v, n = back(D['v']).astype(F32), unspin(D['n']).astype(F32); K = Paint(v, f, uv, n, S); p = K.p; k = D['mk'].tolist().index('jaw'); rgb = lambda *c: np.array(c, F32); mix3 = lambda q, c, w: q + (c - q) * w[:, None]
+    pose = lambda q: back(q['v'] + q['md'][k] * .6).astype(F32); a, b = pose(A), pose(D); ao = np.clip(K.of(occlusion([(a, A['f']), (b, f)], b, normals(b, f), 160, .030)), 0, 1); what = np.round(K.of(full['what'])); n1, n2 = noise(p, .006, 1, 3), noise(p, .0016, 2, 2)
+    deep = np.maximum(.103 - K.x, 0); dark = np.exp(-deep / .034); col, ro, h = np.zeros((len(p), 3), F32), np.full(len(p), .4, F32), np.zeros(len(p), F32); T = teeth.crowns(); q = [t['v'][t['high'] < teeth.gum_line(t['kind'], t['across'])] for t in T]; near, own = cKDTree(np.concatenate(q)), np.repeat(np.arange(len(T)), [len(x) for x in q])
+    def flesh(m, d):
+        """gums at the places m, d metres from the teeth: a pale firm band with the dimples of an orange, beyond it red and wet with fine vessels. Returns colour, height"""
+        q, a, b = p[m], n1[m], n2[m]; band = smooth(.0070, .0036, d + a * .0008); pit = smooth(.40, .10, cells(q, .00075, 9)[:, 0]) * band * smooth(.0008, .002, d); vein = smooth(.93, .995, 1 - np.abs(noise(q * rgb(1, .40, 1), .0042, 21, 2)) * 2.0) * smooth(.0060, .0095, d + a * .001)
+        e = mix3(rgb(.56, .190, .185) * np.ones((len(q), 1), F32), rgb(.68, .345, .335), band) * (1 + .11 * a + .06 * b)[:, None] * (1 - vein[:, None] * rgb(.10, .30, .28)) * (1 - (pit * .06)[:, None]); e = mix3(e, rgb(.62, .24, .225), smooth(.0011, .0001, d) * .25); return e, b * .00003 + a * .00008 - pit * .000045 + vein * .00004
+    # teeth. s: -1 to 1 across a tooth, t: 0 at its edge, 1 at the gum. Every one has a tone of its own, the canines are the yellowest. Cooler than ivory: the lamps of the hall, lips and gums make them warm
+    m = what == 0; j = np.round(K.of(full['num'])[m]).astype(int); s, t = K.of(full['across'])[m], K.of(full['high'])[m]; kind, up, tall = full['kind'][j], full['up'][j], full['tall'][j] / 1000; rng = np.random.default_rng(8); front = (kind < 2) * 1.; y = p[m]
+    e = np.array([(.92, .925, .945), (.90, .885, .860), (.87, .895, .925)], F32)[kind] * (1 + .030 * rng.normal(0, 1, len(T)))[j][:, None] * (1 + rng.normal(0, .010, (len(T), 3)))[j] * (1 + .03 * n1[m] + .025 * n2[m])[:, None]
+    e = e * (1 - smooth(.42, 1.0, t)[:, None] * rgb(.05, .11, .21)) * (1 - (smooth(.60, 1.0, np.abs(s)) * .15)[:, None])        # the root shines yellow through the neck, the sides let light through
+    glass = smooth(.30, .04, t) * (kind == 0) * (1 - .5 * (.5 + .5 * np.cos(s * 9.4 + rng.uniform(-.5, .5, len(T))[j]))) * np.where(up, .15, .55); e = mix3(e, rgb(.50, .54, .57), glass); e = mix3(e, rgb(.88, .87, .83), smooth(.040, .012, t) * front * .5)        # the edge of a front tooth is glass over dark, with a pale line at the very end
+    crack = np.abs(((s * 2.1 + rng.random(len(T))[j] * 7 + n1[m] * .10) % 1) - .5); e *= (1 - .09 * smooth(.030, .006, crack) * smooth(.95, .5, t) * front)[:, None]
+    dent = np.zeros(len(y))
+    for i in range(len(T)): w = j == i; dent[w] = teeth.grooves(T[i], y[w])
+    e *= 1 - dent[:, None] * rgb(.50, .60, .70); far, ii = near.query(y, 40); far = np.where((own[ii] == j[:, None]) | (full['up'][own[ii]] != up[:, None]), 9, far).min(1); touch = np.exp(-(far / .0008) ** 2); e *= 1 - touch[:, None] * rgb(.40, .48, .52)        # brown in the grooves, shadow where two teeth meet
+    line = teeth.gum_line(kind, s) + n1[m] * .008; over = (t - line) * tall; e *= 1 - np.exp(-(np.minimum(over, 0) / .00030) ** 2)[:, None] * rgb(.24, .42, .46); e2, h2 = flesh(m, np.maximum(over, 0) * .85); e2 = e2 * (.84 + .16 * np.clip(ao[m] * 1.6, 0, 1))[:, None] * (1 - smooth(.008, .026, deep[m])[:, None] * rgb(.60, .74, .76)); g = smooth(-.00010, .00010, over)
+    e *= ((.45 + .55 * np.exp(-np.maximum(deep[m] - .008, 0) / .022)) * np.clip(ao[m] * 2.4 + .25, 0, 1) ** (.20 + .40 * smooth(.010, .028, deep[m])))[:, None]; col[m] = e * (1 - g[:, None]) + e2 * g[:, None]
+    ro[m] = (.24 + .36 * np.clip(deep[m] / .026, 0, 1) + .10 * dent) * (1 - g) + .32 * g; h[m] = ((np.cos(s * 9.4) * .000028 * smooth(.95, .65, t) * smooth(1., .6, np.abs(s)) + n1[m] * .000020) * front + n2[m] * .000010 - dent * .00020) * (1 - g) + (h2 + .00024 * smooth(-.00005, .00040, over)) * g        # the flesh stands on the tooth like a small rounded step
+    m = what == 1; e, z = flesh(m, near.query(p[m])[0]); col[m] = e * (dark[m] ** .5 * (.84 + .16 * np.clip(ao[m] * 1.6, 0, 1)))[:, None] * (1 - smooth(.008, .026, deep[m])[:, None] * rgb(.60, .74, .76)); ro[m] = .30 + .26 * smooth(.006, .022, deep[m]); h[m] = z + .00024
+    # tongue: a pale rough coat on top, red sides, single red knobs between fine buds, a soft furrow in the middle
+    m = what == 2; bud = smooth(.46, .10, cells(p[m], .00080, 5)[:, 0]); knob = smooth(.13, .05, cells(p[m], .0042, 6)[:, 0]); z = K.z[m] + .00045 + n1[m] * .0008; upward = K.n[m][:, 1]; line = np.exp(-(z / .0020) ** 2) * smooth(-.2, .5, upward); coat = smooth(.0160, .0050, np.abs(z)) * smooth(.0, .6, upward)
+    e = mix3(rgb(.82, .355, .340) * np.ones((int(m.sum()), 1), F32), rgb(.92, .670, .650), coat * .60) * (1 + .09 * n1[m] + .15 * (bud - .35))[:, None] * (1 - .14 * line)[:, None]; e = mix3(e, rgb(.82, .27, .25), knob * .35); col[m] = e * (dark[m] ** .5 * (.70 + .30 * np.clip(ao[m] * 1.6, 0, 1)))[:, None]; ro[m] = .36; h[m] = bud * .00006 + knob * .00007 - line * .00040 + n1[m] * .00018
     m = what >= 3; e = np.where((what[m] == 3)[:, None], rgb(.22, .040, .033), rgb(.125, .022, .019)) * (1 + .16 * n1[m] + .06 * n2[m])[:, None]; col[m] = e * (dark[m] ** 1.35 * (.60 + .40 * np.clip(ao[m] * 1.5, 0, 1)))[:, None]; ro[m] = np.where(what[m] == 3, .44, .64); h[m] = n1[m] * .00016 + n2[m] * .00003
     nm = normal_map(v, f, uv, n, bump(K.P2, K.N2, K.full(h), K.mask), K.mask); ao = (.25 + .75 * np.clip(ao * 1.7, 0, 1)) * (.22 + .78 * dark ** .8); ao = np.where(what == 0, np.maximum(ao, 1 - .40 * np.clip(deep / .045, 0, 1)), np.where(what < 3, np.maximum(ao, .92 - .55 * np.clip(deep / .040, 0, 1)), ao)); write('teeth_color.png', bleed(K.full(srgb(np.clip(col + .0012, 0, 1))), K.mask)); write('teeth_normal.png', nm); write('teeth_orm.png', half(bleed(K.full(np.stack([ao, ro, 0 * ro], 1)), K.mask))); write('teeth_mask.png', half(np.stack([0 * K.mask + .4, 0 * K.mask + 1., 0. * K.mask], -1).astype(F32)))
-
 
 if __name__ == '__main__':
     S = int(sys.argv[sys.argv.index('--size') + 1]) if '--size' in sys.argv else 4096
