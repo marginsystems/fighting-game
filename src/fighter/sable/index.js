@@ -13,14 +13,27 @@ const LOOK = {
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in
 }
 
-// Seen from the side the mirrored room covers her iris and the eye turns white, and in a fight everybody sees her from the side. The shared program lets the room shine one and a half times as bright on the iris, on her a third is plenty. Once it does that itself, its line is not found here and nothing changes.
-// Only the body built here comes this way: a recorded one from public/local keeps the shared program until its line itself changes
-const calm = (m) => { const build = m.onBeforeCompile, key = m.customProgramCacheKey; m.onBeforeCompile = (s, r) => { build(s, r); s.fragmentShader = s.fragmentShader.replace('mix(.55, 1.5, eyeIn)', 'mix(.55, .35, eyeIn)') }; m.customProgramCacheKey = () => key() + ' calm' }
+// Every picture lies unpacked on the graphics card, four bytes a dot and a third more for its smaller copies: 934 MB as large as they are in the file. Small parts and soft pictures get less room there.
+// Longest side of colour, relief and roughness. Low quality, for phones, gets half of that, and only skin more than 1024. The mask is never touched: the drawing code measures the raised veins in dots of its size. The loader draws the eyes by itself and never looks at their pictures
+const ROOM = {
+  skin_head: [4096, 4096, 2048], skin_body: [2048, 4096, 1024], skin_nails: [512, 512, 256], eyes: [32, 32, 32], teeth: [1024, 1024, 512],
+  hair_cards: [2048, 1024, 1024], hair_braid: [1024, 1024, 512], hair_cap: [1024, 512, 512], metal_ring: [256, 256, 256],
+  cloth_top: [2048, 2048, 512], cloth_leggings: [2048, 2048, 512], cloth_wraps: [1024, 2048, 512], leather_gloves: [2048, 2048, 1024], leather_boots: [2048, 2048, 1024], leather_guards: [2048, 2048, 1024],
+  leather_strap: [1024, 1024, 512], metal_guards: [2048, 1024, 1024], metal_blades: [512, 512, 512],
+}
+async function shrink(parts, low) {
+  const done = new Set(), work = []
+  for (const { name, kind, map, normalMap, orm } of parts) for (const [i, t] of [map, normalMap, orm].entries()) {
+    if (!t?.image?.width || done.has(t)) continue; done.add(t)
+    const full = (ROOM[name] || ROOM.hair_cap)[i], most = low ? Math.min(full / 2, kind === 'skin' ? 2048 : 1024) : full, { image } = t, k = most / image.width; if (k >= 1) continue
+    work.push(createImageBitmap(image, { resizeWidth: most, resizeHeight: Math.round(image.height * k), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((small) => { t.dispose(); t.image = small; t.needsUpdate = true; image.close?.() }))
+  }
+  await Promise.all(work)
+}
 
 export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
-  fighter.group.traverse((o) => { if (o.material?.defines && 'EYES' in o.material.defines) calm(o.material) })
-  const { cutter } = fighter, paint = cutter.paint; cutter.paint = function (...a) { const made = paint.apply(this, a); if ('EYES' in made.mat.defines) calm(made.mat); return made }          // the pieces of a cut body get programs of their own, made when the first cut needs them
+  await shrink(fighter.parts, quality === 'low')
   // Eyes turned all the way to the side show nothing but white: past seventeen degrees the head has to do the rest. She looks at a taller man from under her brows
   const aim = fighter.aim; fighter.aim = function () { const [side, up] = aim.call(this); return [Math.max(-.30, Math.min(.30, side)), Math.min(up, .16)] }
   return fighter
