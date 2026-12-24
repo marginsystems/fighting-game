@@ -9,8 +9,8 @@ BONES, IX = joints()
 
 LONG, WIRE, WIDE = .0445, .0073, .0270      # outside length, thickness of the steel, outside width of a link
 PITCH = LONG - 2 * WIRE - .0006
-TURNS, TOP, LOW = 3.6, .462, .026           # how often around, from which share of the forearm (above half of it a bent arm would press on the links) down to how far above the wrist
-BEND, SIDE = 5, 6                            # steps in each round end of a link, sides of the wire
+TURNS, TOP, LOW, START = 3.1, .410, .026, .15          # how often around, from which share of the forearm down to how far above the wrist, and at which side it starts: the first turn is lowest where a bent arm folds
+BEND, SIDE = 6, 6                            # steps in each round end of a link, sides of the wire
 
 
 def link(bend=BEND, side=SIDE):
@@ -48,15 +48,15 @@ class Around:
 def path():
     """The line the chain follows and the direction away from the arm, in hand space."""
     v, q, w, d, H = skin(('fore', 'hand'), 2); f = tris(q); e = H(d['P'][IX['foreR']]); W = np.load(os.path.join(CACHE, 'wrap_right.npz')); wv, wt = W['V0'], W['T0']; L = np.linalg.norm(e)
-    arm = Around(np.concatenate([v, wv]), np.concatenate([f, wt + len(v)]), np.zeros(3), e, np.array([1., 0, 0])); t = np.linspace(0, 1, 3000); go = TURNS * 2 * np.pi * t; step = (L * TOP - LOW) / TURNS
-    h = L * TOP - (L * TOP - LOW) * t + .0022 * np.sin(t * 37) + .0016 * np.sin(t * 61 + 1) - step * (1 - smooth(0, .85, go)); p, n = arm.at(h, 2.6 + go); n = unit(gaussian_filter1d(n, 10, axis=0, mode='nearest'))
+    arm = Around(np.concatenate([v, wv]), np.concatenate([f, wt + len(v)]), np.zeros(3), e, np.array([1., 0, 0])); t = np.linspace(0, 1.05, 3150); go = TURNS * 2 * np.pi * t; step = (L * TOP - LOW) / TURNS
+    h = L * TOP - (L * TOP - LOW) * t + .0022 * np.sin(t * 37) + .0016 * np.sin(t * 61 + 1) - step * (1 - smooth(0, .85, go)); p, n = arm.at(h, START + go); n = unit(gaussian_filter1d(n, 10, axis=0, mode='nearest'))
     over = .0050 * np.exp(-((go - 2 * np.pi - .1) / .30) ** 2)                      # here the second turn runs over the end of the first
     return gaussian_filter1d(p + n * (.0088 + over)[:, None], 12, axis=0, mode='nearest'), n, d, H, wv, wt
 
 
 def rings(p, n, lv, ln):
     """Links along the path, neighbours turned against each other so that they hang in one another."""
-    l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); count = int((l[-1] - .012) / PITCH); rng = np.random.default_rng(4); V, N, C = [], [], []
+    l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); count = int((l[-1] / 1.05 - .012) / PITCH); rng = np.random.default_rng(4); V, N, C = [], [], []
     ends = np.arange(count + 1) * PITCH; pt = np.stack([np.interp(ends, l, p[:, k]) for k in range(3)], 1); nn = unit(np.stack([np.interp(ends, l, n[:, k]) for k in range(3)], 1))
     for i in range(count):
         c, x = (pt[i] + pt[i + 1]) / 2, unit(pt[i + 1] - pt[i]); up = unit(nn[i] + nn[i + 1]); up = unit(up - x * (up @ x)); side = np.cross(up, x); a = np.radians((46 if i % 2 else -46) + rng.normal(0, 5)); y = side * np.cos(a) + up * np.sin(a); z = np.cross(x, y); M = np.stack([x, y, z], 1); V.append(lv @ M.T + c); N.append(ln @ M.T); C.append(np.tile(c, (len(lv), 1)))
@@ -75,10 +75,12 @@ def build():
         k = np.interp(l, (np.arange(count) + .5) * PITCH, np.maximum(deep, np.maximum(np.append(deep[1:], 0), np.insert(deep[:-1], 0, 0)) * .7)); p = p + n * gaussian_filter1d(k, .010 / (l[-1] / len(l)), mode='nearest')[:, None]
     V, N, C, count, l, pt, nn = rings(p, n, lv, ln); say('chain', l[-1].round(2), 'm,', count, 'links'); T = [lt + len(lv) * i for i in range(count)]; U = [lu * [.985, .47] + [.0075, .015 + .5 * (i % 2)] for i in range(count)]
     b = len(lv) * count
-    # the hook at the end: a bent bar, its point goes through the cloth
+    # the hook at the end: a bent bar that follows the arm, its point goes through the cloth
     from boots import tube
-    x, up = unit(pt[-1] - pt[-2]), nn[-1]; up = unit(up - x * (up @ x)); side = np.cross(up, x); o = pt[-1]; k = lambda a, h, b_=0: o + x * a + side * b_ + up * h
-    hk = [k(-.0045, .0005), k(.004, .0012), k(.013, .0022, .001), k(.022, .0020, .002), k(.029, -.0010, .002), k(.0315, -.0065, .001), k(.0290, -.0120)]; Vh, Nh, L, Q = tube(hk, .0046, 8, 1., side); w = np.linspace(1.1, .60, len(hk)).repeat(9)[:, None]; ce = np.array(hk).repeat(9, 0); Vh = ce + (Vh - ce) * w
+    x, up = unit(pt[-1] - pt[-2]), nn[-1]; up = unit(up - x * (up @ x)); side = np.cross(up, x)
+    a, h = np.array([-.0045, .0035, .0110, .0185, .0255, .0315, .0355, .0375]), np.array([-.0003, -.0010, -.0026, -.0036, -.0042, -.0062, -.0104, -.0154])          # how far along the arm and how high over the line of the chain
+    hk = np.stack([np.interp(count * PITCH + a, l, p[:, k]) for k in range(3)], 1) + unit(np.stack([np.interp(count * PITCH + a, l, n[:, k]) for k in range(3)], 1)) * h[:, None]
+    Vh, Nh, L, Q = tube(hk, .0046, 8, 1., side); w = np.linspace(1.1, .60, len(hk)).repeat(9)[:, None]; ce = hk.repeat(9, 0); Vh = ce + (Vh - ce) * w
     V.append(Vh); N.append(Nh); U.append(np.stack([.0075 + .985 * L[:, 0] / L[:, 0].max(), .015 + .47 * L[:, 1]], 1)); T.append(tris(Q) if Q.shape[1] == 4 else Q + b); C.append(np.tile(ce.mean(0), (len(Vh), 1))); V, N, U, T, C = (np.concatenate(z) for z in (V, N, U, T, C))
     # every link moves with the bone it lies on
     ids = [IX['foreR'], IX['handR']]; v = H(d['v']); m = d['w'][:, ids].sum(1) > .6; k_, i = cKDTree(v[m]).query(C, k=6); g = 1 / np.maximum(k_, 1e-3); w2 = (d['w'][m][:, ids][i] * g[..., None]).sum(1); w2 /= w2.sum(1, keepdims=True); w = np.zeros((len(V), len(BONES)), F); w[:, ids[0]], w[:, ids[1]] = w2.T

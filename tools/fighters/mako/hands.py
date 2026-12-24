@@ -9,7 +9,7 @@ BONES, IX = joints()
 LIFT = .0032                    # how far the cloth lies over the skin
 CUFF = -.31                     # how far up the forearm it goes (share of the bone)
 KNOB = ['index', 'middle', 'ring', 'pinky']
-THREADS = 84                     # loose threads at the end on the forearm, one hand
+THREADS, FRAY = 24, 28           # loose threads at the end on the forearm and around the fingers, one hand
 
 
 def base():
@@ -34,16 +34,28 @@ def skin(names=('hand', 'fore', 'thumb1', 'thumb2', 'index1', 'middle1', 'ring1'
     """The right hand and forearm as a finer mesh in hand space: points, quads, weights."""
     d, H = base(); q, w, v = d['q'], d['w'], H(d['v']); keep = np.isin(w.argmax(1), [IX[n + 'R'] for n in names]); q = q[keep[q].all(1)]; used, inv = np.unique(q, return_inverse=True); v, q, w = v[used], inv.reshape(-1, 4), w[used].astype(float)
     for _ in range(times): v, q, w = finer(v, q, w)
-    return v, q, w, d, H
+    return fuller(v, q, w, H), q, w, d, H
+
+
+def fuller(v, q, w, H):
+    """Hand and forearm moved out to the finished skin (part_torso, if it is there already): its muscles are fuller than those of the plain body, and everything here must lie on top of them."""
+    if not os.path.exists(os.path.join(CACHE, 'part_torso.npz')): return v
+    import trimesh
+    s = load('part_torso'); p, t = H(s['v']), tris(q); near = (p.min(0) * 0 + (p > v.min(0) - .03) * (p < v.max(0) + .03)).all(1); mesh = trimesh.Trimesh(p, s['tri'][near[s['tri']].all(1)], process=False); n = normals(v, t); at, far, _ = trimesh.proximity.closest_point(mesh, v)
+    arm = np.clip(1.4 * w[:, [IX['foreR'], IX['handR'], IX['armR']]].sum(1) - .2, 0, 1); out = np.where(far < .014, ((at - v) * n).sum(1), 0).clip(0, .0026 + .0074 * arm); say('finished skin over the plain body, mm: fingers', (out[arm < .1].mean() * 1000).round(2) if (arm < .1).any() else '-', 'arm', (out[arm > .9].mean() * 1000).round(2)); e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); deg = np.maximum(np.bincount(e[:, 0], minlength=len(v)), 1)
+    for _ in range(6): out = np.maximum(.5 * out + .5 * np.bincount(e[:, 0], out[e[:, 1]], len(v)) / deg, out - .0004)
+    return v + n * out[:, None]
 
 
 def reach(v, d, H):
     """How far each point may be covered: > 0 inside the wraps. Ends on the forearm, past the knuckles and at the thumb."""
     e = H(d['P'][IX['foreR']]); up = unit(e); arm = v @ up / np.linalg.norm(e); lim = (.317 - arm) * np.linalg.norm(e); out = lim                       # metres left on the forearm side
-    best, end = np.full(len(v), 9.), np.full(len(v), 9.)
-    for f in KNOB:                                                                               # one clean line past the knuckles, also in the webs between the fingers
-        a, b = H(d['P'][IX[f + '1R']]), H(d['P'][IX[f + '2R']]); k = unit(b - a); t = (v - a) @ k; off = np.linalg.norm(v - a - k * np.maximum(t, 0)[:, None], axis=1); m = off < best; best[m] = off[m]; end[m] = .0125 - t[m]
-    b, c = H(d['P'][IX['thumb2R']]), H(d['P'][IX['thumb3R']]); k = unit(c - b); t = (v - b) @ k; thumb = np.linalg.norm(v - b - k * np.clip(t, -.03, .06)[:, None], axis=1); out = np.where(thumb < best + .004, np.where(t > -.02, np.minimum(out, .010 - t), out), np.minimum(out, end)); return out
+    best, next_, end, torn = np.full(len(v), 9.), np.full(len(v), 9.), np.full(len(v), 9.), np.zeros(len(v))
+    def ragged(k, p, s): i = unit(np.cross(k, [0, 0, 1.])); a = np.arctan2(p @ np.cross(i, k), p @ i); return .0009 * np.sin(3 * a + s * 2.1) + .0011 * np.sin(5 * a + s * 4.7) + .0007 * np.sin(8 * a + s)          # torn by hand, not cut
+    for j, f in enumerate(KNOB):                                                                 # one line past the knuckles, also in the webs between the fingers
+        a, b = H(d['P'][IX[f + '1R']]), H(d['P'][IX[f + '2R']]); k = unit(b - a); t = (v - a) @ k; off = np.linalg.norm(v - a - k * np.maximum(t, 0)[:, None], axis=1); m = off < best; next_ = np.where(m, best, np.minimum(next_, off)); best[m] = off[m]; end[m] = .0125 - t[m]; torn[m] = ragged(k, (v - a)[m], j + 1)
+    end += torn * smooth(.0, .004, next_ - best)
+    b, c = H(d['P'][IX['thumb2R']]), H(d['P'][IX['thumb3R']]); k = unit(c - b); t = (v - b) @ k; thumb = np.linalg.norm(v - b - k * np.clip(t, -.03, .06)[:, None], axis=1); out = np.where(thumb < best + .004, np.where(t > -.02, np.minimum(out, .010 - t + ragged(k, v - b, 6)), out), np.minimum(out, end)); return out
 
 
 def clip(v, tri, w, val):
@@ -91,6 +103,12 @@ def bent(d, H, v, w, M):
     B = np.einsum('ij,jkl->ikl', w, M[:, :3], optimize=True); R = d['hand'][1]; return H(np.einsum('ikl,il->ik', B, np.c_[back(d, v), np.ones(len(v))])), R.T @ B[:, :, :3] @ R
 
 
+def seen(d, H):
+    """The finished skin (part_torso, if it is there already) where it stays under the border of the wraps after the packer has left out what the mask hides: points, directions, weights."""
+    if not os.path.exists(os.path.join(CACHE, 'part_torso.npz')): return None
+    s = load('part_torso'); p, w = H(s['v']), s['w']; near = np.isin(w.argmax(1), [IX[n + 'R'] for n in ('hand', 'fore', 'thumb1', 'thumb2', 'index1', 'middle1', 'ring1', 'pinky1', 'index2', 'middle2', 'ring2', 'pinky2')]); near[near] = (reach(p[near], d, H) > .0004); i = np.where(near)[0]; i = i[~hidden(d, H)[cKDTree(H(d['v'])).query(p[i], k=4)[1]].all(1)]; return p[i], unit(s['n'][i] @ d['hand'][1]), w[i]
+
+
 def clear(V, T, P, Q):
     """Shoot out of the skin (points P, directions Q): how far each cloth point must go out so that its triangles stay over the skin."""
     a, e1, e2 = V[T[:, 0]], V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]; fn = np.cross(e1, e2); det = Q @ -fn.T; ap = P[:, None] - a[None]; tt = (ap * fn).sum(-1) / np.where(np.abs(det) < 1e-12, 1e-12, det); hit = P[:, None] + Q[:, None] * tt[..., None] - a[None]; c = np.cross(hit, Q[:, None]); dd = (np.cross(e1, e2)[None] * Q[:, None]).sum(-1); dd = np.where(np.abs(dd) < 1e-12, 1e-12, dd)
@@ -103,7 +121,7 @@ def low():
     import bpy
     s, t, w, sv, st, sw, d, H = cloth(); say('cloth', len(s), len(t))
     bpy.ops.wm.read_factory_settings(use_empty=True); me = bpy.data.meshes.new('w'); me.from_pydata(s.tolist(), [], t.tolist()); ob = bpy.data.objects.new('w', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
-    if len(t) > 1290: m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = 1290 / len(t); bpy.ops.object.modifier_apply(modifier='d')
+    if len(t) > 1160: m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = 1160 / len(t); bpy.ops.object.modifier_apply(modifier='d')
     me = ob.data; me.calc_loop_triangles(); V = np.array([x.co for x in me.vertices]); T = np.array([x.vertices for x in me.loop_triangles])
     # the simplified cloth must stay over the skin: shoot out of the skin, push the triangle that lies too deep
     cage, q = H(d['v']), d['q']; use = np.unique(q); cn = normals(cage, tris(q)); P, Q = np.concatenate([sv, cage[use]]), np.concatenate([normals(sv, st), cn[use]]); m = reach(P, d, H) > .004; P, Q = P[m], Q[m]; near = cKDTree(V).query(P)[0] < .03; P, Q = P[near], Q[near]
@@ -113,11 +131,25 @@ def low():
     # The push is shared with the neighbours, so that the cloth swells and never shows single points
     deep, sn = reach(sv, d, H), normals(sv, st); kx = [H(d['P'][IX[f + '1R']])[0] for f in KNOB]; side = np.abs(sn[:, 0]) > .55; outer = (sv[:, 0] > kx[0]) & (sn[:, 0] > 0) | (sv[:, 0] < kx[3]) & (sn[:, 0] < 0); soft = (sw[:, [IX['handR'], IX['foreR']]].sum(1) < .97) & (deep > .0006) & (deep < .012) & (~side | outer | (sv[:, 1] > -.10)); left = [int(k)]
     e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); deg = np.maximum(np.bincount(e[:, 0], minlength=len(V)), 1)
+    best = (1e9, V)
     for r in range(6):
+        was, now = V, 0
         for M in fists(d)[1:3]:
             p, _ = bent(d, H, sv, sw, M); c, B = bent(d, H, V, W, M); push, k = clear(c, T, p[soft], normals(p, st)[soft]); push = np.minimum(push, .0025)
             for _ in range(2): push = np.maximum(push, .75 * np.bincount(e[:, 0], push[e[:, 1]], len(V)) / deg)
-            N = normals(V, T); go = np.linalg.solve(B, (normals(c, T) * push[:, None])[..., None])[..., 0]; V = V + N * np.clip((go * N).sum(1), 0, .0025)[:, None]; left.append(int(k))
+            N = normals(V, T); go = np.linalg.solve(B, (normals(c, T) * push[:, None])[..., None])[..., 0]; V = V + N * np.clip((go * N).sum(1), 0, .0025)[:, None]; left.append(int(k)); now += int(k)
+        best = min(best, (now, was), key=lambda a: a[0])
+    V = best[1]                  # the calmest round: more pushing makes the cloth swell into itself
+    real, rest, best = seen(d, H), [], (1e9, V)
+    for r in range(7 if real else 0):
+        was, now = V, []
+        for M in fists(d):
+            p, C = bent(d, H, real[0], real[2], M); c, B = bent(d, H, V, W, M); push, k = clear(c, T, p, unit(np.einsum('ikl,il->ik', C, real[1]))); push = np.minimum(push, .0020)
+            for _ in range(2): push = np.maximum(push, .7 * np.bincount(e[:, 0], push[e[:, 1]], len(V)) / deg)
+            N = normals(V, T); go = np.linalg.solve(B, (normals(c, T) * push[:, None])[..., None])[..., 0]; V = V + N * np.clip((go * N).sum(1), 0, .0020)[:, None]; now.append(int(k))
+        rest.append(now); best = min(best, (sum(now), was), key=lambda a: a[0])
+    if real: V = best[1]
+    say('finished skin under the border:', len(real[0]) if real else 'not there yet', 'points, close or through per round (rest, fist, open)', rest)
     say('skin under the cloth, points still close at rest and in the poses', left); N = normals(V, T); V0 = V; at, mid, e_, f_ = seat(V, T, W, d, H); a, b = (V - mid) @ e_, (V - mid) @ f_; q = np.stack([np.abs(a) - HALF, np.abs(b) - DEEP], 1); gap = np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0)
     V = V + N * (.0021 * np.exp(-((gap - .0035) / .0045) ** 2) * (N[:, 2] > .25) - .0008 * smooth(-.002, -.006, gap) * (N[:, 2] > .25))[:, None]; N = normals(V, T)
     # thick edge: the border turns in to the skin
@@ -126,34 +158,42 @@ def low():
     T2 = np.concatenate([T, np.array(side)]); W2 = np.concatenate([W, W[b]]); import xatlas
     vm, idx, uv = xatlas.parametrize(V2.astype(F), T2.astype(np.uint32), np.concatenate([N, N[b]]).astype(F)); uv = np.array(uv) * [.985, .965] + .0075; say('low', len(idx), 'charts ok'); V, T, N, W = V2[vm], idx.astype(int), np.concatenate([N, N[b]])[vm], W2[vm]
     # loose threads around the end on the forearm: thin blades that lie on the arm. They share the lowest strip of the picture
-    up = unit(H(d['P'][IX['foreR']])); r = r[(V2[r] @ up).min(1) > .05]; mid_ = V2[r].mean(1); along = unit(V2[r[:, 1]] - V2[r[:, 0]]); size = np.linalg.norm(V2[r[:, 1]] - V2[r[:, 0]], axis=1); rng = np.random.default_rng(3); pick_ = rng.choice(len(r), THREADS, p=size / size.sum()); tv, tn, tu, tw = [], [], [], []; tree = cKDTree(sv); n0 = normals(sv, st)
-    for k, i in enumerate(pick_):
-        n = N0[r[i]].mean(0); o = V2[r[i, 0]] + (V2[r[i, 1]] - V2[r[i, 0]]) * rng.random(); go = unit(up + along[i] * rng.normal(0, .55)); long, wide = rng.uniform(.004, .013), rng.uniform(.0005, .0010); tip = o + go * long; m = tree.query(tip)[1]; tip = tip + n0[m] * (rng.uniform(.0008, .0032) - (tip - sv[m]) @ n0[m])
-        tv += [o + along[i] * wide - n * .0008 - go * .002, o - along[i] * wide - n * .0008 - go * .002, tip]; tn += [n, n, unit(n + n0[m])]; u = (k + .15) / THREADS; tu += [(u, .9835), (u + .7 / THREADS, .9835), (u + .35 / THREADS, .998)]; tw += [W2[r[i, 0]]] * 3
-    q = np.arange(3 * THREADS).reshape(-1, 3); tv, tn = np.array(tv), np.array(tn); q = facing(tv, tn, q); return np.concatenate([V, tv]), np.concatenate([T, q + len(V)]), np.concatenate([uv, tu]), np.concatenate([W, tw]), np.concatenate([N, tn]), sv, st, d, H, V0, T0, W0, (at, mid, e_, f_)
+    up = unit(H(d['P'][IX['foreR']])); every, rng, tree, n0, slot = r, np.random.default_rng(3), cKDTree(sv), normals(sv, st), THREADS + FRAY; tv, tn, tu, tw, tq = [], [], [], [], []
+    def seam(r): along = V2[r[:, 1]] - V2[r[:, 0]]; size = np.linalg.norm(along, axis=1); return unit(along), size
+    def lay(p, h): m = tree.query(p)[1]; return p + n0[m] * (h - (p - sv[m]) @ n0[m]), m                  # h metres over the skin
+    def loose(r, way, at_, long, wide, turn_, first):
+        i = r[at_]; along = unit(V2[i[1]] - V2[i[0]]); n = unit(N0[i].mean(0)); o = V2[i[0]] + (V2[i[1]] - V2[i[0]]) * rng.uniform(.1, .9); go = unit(way + along * rng.normal(0, .45)); far = unit(go + along * rng.normal(0, turn_)); mid_, a = lay(o + go * long * .5, rng.uniform(.0024, .0036)); tip, b = lay(mid_ + far * long * .5, rng.uniform(.0007, .0034)); w_ = unit(np.cross(n, go)) * wide; j = len(tv); u = (first + .15) / slot
+        tq.append([(j, j + 1, j + 3), (j, j + 3, j + 2), (j + 2, j + 3, j + 4)]); tv.extend([o + w_ - n * .0006 - go * .0015, o - w_ - n * .0006 - go * .0015, mid_ + w_ * .85, mid_ - w_ * .85, tip]); tn.extend([n, n, unit(n + n0[a]), unit(n + n0[a]), unit(n + n0[b])]); tu.extend([(u, .9835), (u + .7 / slot, .9835), (u + .05 / slot, .9905), (u + .65 / slot, .9905), (u + .35 / slot, .998)]); tw.extend([W2[i[0]], W2[i[0]], sw[a], sw[a], sw[b]])
+    r = every[(V2[every] @ up).min(1) > .05]; along, size = seam(r)
+    for k, i in enumerate(rng.choice(len(r), THREADS, False, size / size.sum())): loose(r, up, i, rng.uniform(.005, .012), rng.uniform(.00026, .00042), 1., k)
+    # and around the fingers: 3 to 6 mm, mostly where a fist shows them. They move with the skin they lie on
+    r = every[(V2[every] @ up).max(1) < 0]; along, size = seam(r); m = N0[r].mean(1); shown = np.where((m[:, 2] > -.35) | (m[:, 0] > .6) & (V2[r[:, 0], 0] > .02) | (m[:, 0] < -.6) & (V2[r[:, 0], 0] < -.03), 1, .10) * size
+    for k, i in enumerate(rng.choice(len(r), FRAY, False, shown / shown.sum())): loose(r, np.cross(along[i], unit(m[i])), i, rng.uniform(.0040, .0068), rng.uniform(.00026, .00042), .9, THREADS + k)
+    q, tv, tn = np.array([x for y in tq for x in y]), np.array(tv), np.array(tn); q = facing(tv, tn, q); return np.concatenate([V, tv]), np.concatenate([T, q + len(V)]), np.concatenate([uv, tu]), np.concatenate([W, tw]), np.concatenate([N, tn]), sv, st, d, H, V0, T0, W0, (at, mid, e_, f_)
 
 
 def paint(V, T, U, N, sv, st, d, H, more, size=1024):
     S = Sheet(V, T, U, N, size); P = S.P; n = lambda s, o, seed, k=(1, 1, 1): noise(P * np.array(k, F), s, o, .55, seed); kn = np.array([H(d['P'][IX[f + '1R']]) for f in KNOB]); el = H(d['P'][IX['foreR']]); up = unit(el)
     # strips, one winding over the other. Each: along (how far across the strip direction), around (along the strip), where it lies
     x, y, z = P.T; aw = P @ up; ang = np.arctan2(z + .004, x - .002); wob = .0020 * n(.05, 2, 1)
-    layers = [(y + .01125 * (ang / np.pi) + wob + .10 * x, ang * .040, .0225, np.ones(len(P))),                                                    # around the palm
-              (y * .80 + x * .60 + .0060 * (ang / np.pi) + wob, ang * .042, .0260, (z > -.004) * smooth(-.115, -.105, y) * smooth(-.012, -.022, y)),          # over the back of the hand, one way
-              (y * .82 - x * .57 - .0060 * (ang / np.pi) + wob + .004, ang * .042, .0290, (z > .000) * smooth(-.098, -.090, y) * smooth(-.004, -.016, y) * (x > -.040)),    # and the other
-              (aw - .01075 * (ang / np.pi) + wob, ang * .034, .0215, smooth(-.030, -.024, aw + .3 * wob))]                                          # around the wrist
+    layers = [(y + .01125 * (ang / np.pi) + wob + .10 * x, ang * .040, .0225, np.ones(len(P)), -.0800 * np.pi),                                                    # around the palm
+              (y * .80 + x * .60 + .0060 * (ang / np.pi) + wob, ang * .042, .0260, smooth(-.0055, -.0025, z) * smooth(-.115, -.105, y) * smooth(-.012, -.022, y), .37),          # over the back of the hand, one way
+              (y * .82 - x * .57 - .0060 * (ang / np.pi) + wob + .004, ang * .042, .0290, smooth(-.0015, .0015, z) * smooth(-.098, -.090, y) * smooth(-.004, -.016, y) * smooth(-.042, -.038, x), .37),    # and the other
+              (aw - .01075 * (ang / np.pi) + wob, ang * .034, .0215, smooth(-.030, -.024, aw + .3 * wob), .0680 * np.pi)]                                          # around the wrist
     hgt, edge, thr, who, rnd, under = np.zeros(len(P), F), np.full(len(P), 9., F), np.zeros(len(P), F), np.zeros(len(P), F), np.zeros(len(P), F), np.full(len(P), 9., F)
-    for k, (a, s, wide, m) in enumerate(layers):
-        f = a / wide + .37 * k; turn = np.floor(f); f = f - turn; m = m > .5; rag = .0016 * noise(np.stack([s, turn * .05 + k, 0 * s], 1), .030, 2, .5, 7 + k) + .0002 * noise(np.stack([s, turn * .05 + k, 0 * s], 1), .0045, 2, .6, 9 + k); e = f * wide + rag; e = np.where(e < 0, e + wide, e); hi = .0003 + (.0021 * (1 - f) ** 1.5 + .0005 * np.exp(-((e - .0022) / .0012) ** 2)) * smooth(0, .0011, e)      # each strip lies on the one before, its folded edge stands up a little
-        hgt = np.where(m, hi + .0007 * k, hgt); edge = np.where(m, np.minimum(e, wide - e), edge); who = np.where(m, k + turn * .13, who); thr = np.where(m, e, thr); rnd = np.where(m, s, rnd); under = np.where(m, wide - e, under)
-    pull = noise(np.stack([rnd * .13 + thr * .10, thr, who * .31], 1), .0062, 2, .5, 31); folds = n(.022, 3, 32) * .0009 + .0011 * pull * np.clip(n(.026, 2, 33) + .35, 0, 1) * smooth(0, .004, np.clip(edge, 0, 1))
-    fray = np.exp(-np.clip(edge, 0, 1) / .0011) * np.clip(n(.0022, 2, 35) * 2.2, 0, 1); height = hgt + folds + fray * .0006; NN = S.bend(height)
-    thread = S.read(U)[:, 1] > .982; ao = sky(P, S.N, np.concatenate([V, sv, more[0]]), np.concatenate([T, st + len(V), more[1] + len(V) + len(sv)]), 110, 700, .05, .0016); crev = np.clip(np.exp(-np.clip(under, 0, 1) / .0011) + .55 * np.exp(-np.clip(under, 0, 1) / .0042), 0, 1) * ~thread      # deep shadow right under each edge, soft further out
+    for k, (a, s, wide, m, lap) in enumerate(layers):
+        f = a / wide + .37 * k; turn = np.floor(f); f = f - turn; soft = smooth(.25, .75, m); m = m > .5; s = s + turn * lap; rag = .0016 * noise(np.stack([s, 0 * s + k, 0 * s], 1), .030, 2, .5, 7 + k) + .0002 * noise(np.stack([s, 0 * s + k, 0 * s], 1), .0045, 2, .6, 9 + k); e = f * wide + rag; e = np.where(e < 0, e + wide, e); hi = .0003 + (.0021 * (1 - f) ** 1.5 + .0005 * np.exp(-((e - .0022) / .0012) ** 2)) * smooth(0, .0011, e)      # each strip lies on the one before, its folded edge stands up a little
+        hgt = hgt * (1 - soft) + (hi + .0007 * k) * soft; edge = np.where(m, np.minimum(e, wide - e), edge); who = np.where(m, k * 1.7 + s * 7.3, who); thr = np.where(m, e, thr); rnd = np.where(m, s, rnd); under = np.where(m, wide - e, under)
+    pull = noise(np.stack([rnd * .13 + thr * .10, thr, rnd * .02], 1), .0062, 2, .5, 31); folds = n(.022, 3, 32) * .0009 + .0011 * pull * np.clip(n(.026, 2, 33) + .35, 0, 1) * smooth(0, .004, np.clip(edge, 0, 1))
+    fray = np.exp(-np.clip(edge, 0, 1) / .0011) * np.clip(n(.0022, 2, 35) * 2.2, 0, 1); left = reach(P, d, H) + .0011 * n(.0060, 2, 36); cut = smooth(.0040, .0008, left) * (aw < 0); hole = cut * smooth(.46, .60, .5 + .9 * n(.0013, 2, 37, (1, .16, 1))) * (.35 + .65 * smooth(.0030, .0006, left)); thread = S.read(U)[:, 1] > .982; height = np.where(thread, 0, hgt + folds + fray * .0006 - hole * .0008); NN = S.bend(height)
+    ao = sky(P, S.N, np.concatenate([V, sv, more[0]]), np.concatenate([T, st + len(V), more[1] + len(V) + len(sv)]), 110, 700, .05, .0016); crev = np.clip(np.exp(-np.clip(under, 0, 1) / .0011) + .55 * np.exp(-np.clip(under, 0, 1) / .0042), 0, 1) * ~thread      # deep shadow right under each edge, soft further out
     C = lambda *c: np.array(c, F); mix = lambda a, b, t: a + (b - a) * np.clip(np.asarray(t, F), 0, 1)[:, None]
-    tone = (np.sin(who * 91.7) * .5 + .5); col = mix(np.tile(C(.440, .372, .272), (len(P), 1)), C(.330, .275, .194), tone * .8); col *= (1 + .18 * n(.030, 4, 41))[:, None]
+    tone = np.sin(who * 2.1) * .5 + .5; col = mix(np.tile(C(.440, .372, .272), (len(P), 1)), C(.330, .275, .194), tone * .8); col *= (1 + .18 * n(.030, 4, 41))[:, None]
     grime = np.clip(.30 + .95 * n(.045, 5, 42) + .35 * n(.012, 3, 43) + .40 * crev - .16 * pull, 0, 1); col = mix(col, C(.082, .064, .048), grime * .80); palm = smooth(-.002, -.014, z) * smooth(.02, -.02, aw); col = mix(col, C(.050, .040, .033), palm * np.clip(.55 + n(.02, 4, 44), 0, 1) * .75)
     rust = np.clip(n(.05, 4, 45) * 2.4 - .7, 0, 1); col = mix(col, C(.150, .078, .036), rust * .40); soot = np.clip(n(.028, 5, 46) * 2.6 - .65 + .25 * smooth(-.075, -.115, y), 0, 1); col = mix(col, C(.040, .035, .031), soot * .55)
     k = np.min(np.linalg.norm(P[:, None] - (kn + [0, .004, .012])[None], axis=2) * [1, .95, 1.05, 1.15], 1); blood = smooth(.030, .010, k + .016 * n(.016, 5, 51) + .006 * n(.004, 3, 52)); drip = smooth(.10, .35, n(.012, 4, 53, (1, .35, 1))) * smooth(.050, .020, k) * .7; blood = np.clip(np.maximum(blood, drip), 0, 1); col = mix(col, C(.132, .052, .028) * (1 + .7 * n(.006, 3, 54) + .5 * n(.018, 3, 55))[:, None], blood * .80); col = mix(col, C(.075, .024, .013), blood * (1 - blood) * 1.5)      # old blood: brown, darker rim
-    col *= (1 - .66 * crev)[:, None]; col = mix(col, C(.42, .365, .28), np.maximum(fray * .5, .42 * np.exp(-((thr - .0014) / .0009) ** 2)) * (1 - blood) * (1 - grime * .6)); col = np.where(thread[:, None], mix(np.tile(C(.30, .25, .175), (len(P), 1)), C(.10, .080, .058), n(.006, 2, 47) + .4), col); rough = np.clip(.93 - .30 * blood * smooth(.3, .9, blood) - .06 * grime, .4, 1); occ = np.clip(ao ** .9 * (1 - .62 * crev), 0, 1)
+    col *= (1 - .66 * crev)[:, None]; col = mix(col, C(.42, .365, .28), np.maximum(fray * .5, .42 * np.exp(-((thr - .0014) / .0009) ** 2)) * (1 - blood) * (1 - grime * .6)); col = np.where(thread[:, None], mix(np.tile(C(.37, .32, .24), (len(P), 1)), C(.16, .13, .095), .5 * n(.010, 2, 47) + .3), col); rough = np.clip(.93 - .30 * blood * smooth(.3, .9, blood) - .06 * grime, .4, 1); occ = np.clip(ao ** .9 * (1 - .62 * crev), 0, 1)
+    col = mix(col, C(.36, .305, .225) * (1 - .55 * grime)[:, None], (cut - hole) * .45 * ~thread); col = mix(col, C(.050, .030, .021), hole * .85 * ~thread)          # the cut edge: the weave comes apart, dark between the threads
     texture('cloth_wraps_colour', S.colour(col)); texture('cloth_wraps_normal', S.normal(NN)); texture('cloth_wraps_orm', S.colour(np.stack([occ, rough, 0 * occ], 1), False))
 
 
@@ -165,7 +205,7 @@ def both(v, n, w, d):
 def hidden(d, H):
     """Points of body.npz that lie well under the wraps, on both hands."""
     a = d['w'].argmax(1); got = np.zeros(len(d['v']), bool)
-    for s in 'RL': got |= np.isin(a, [IX[n + s] for n in ('hand', 'fore', 'thumb1', 'thumb2', 'index1', 'middle1', 'ring1', 'pinky1')]) & (reach(H(d['v'] * [1, 1, 1 if s == 'R' else -1]), d, H) > .005)
+    for s in 'RL': got |= np.isin(a, [IX[n + s] for n in ('hand', 'fore', 'thumb1', 'thumb2', 'index1', 'middle1', 'ring1', 'pinky1')]) & (reach(H(d['v'] * [1, 1, 1 if s == 'R' else -1]), d, H) > .0015)
     return got
 
 
@@ -279,12 +319,12 @@ def forge(V, T, U, N, riv, cv, ct, size=1024):
     def line(seed, k, much):
         q = n(.15, 1, seed, k) * 52; k_ = np.round(q); one = np.sin(k_ * 12.9898 + seed) * 43758.5453 % 1; return smooth(.075, 0, np.abs(q - k_)) * (one < much) * (.35 + .65 * one / much) * smooth(.02 + .5 * one, .22 + .5 * one, n(.020, 2, seed + 1) + .14)
 
-    scr = np.clip(line(11, (.6, 1.8, 1), .42) + line(21, (1.6, .8, 1), .34) + line(33, (1.1, 1.3, 1), .22), 0, 1) * (top | head); nick = smooth(.62, .80, n(.0032, 2, 61) + .5) * smooth(.0030, .0008, edge) * top
-    rr = np.min(np.linalg.norm(P[:, None] - riv[None], axis=2), 1); foot = smooth(.0072, .0044, rr) * top; H_ = .00050 * dent + .00012 * n(.010, 3, 3) - .00014 * scr - .0005 * nick - .0003 * foot
+    scr = np.clip(line(11, (.6, 1.8, 1), .60) + line(21, (1.6, .8, 1), .50) + line(33, (1.1, 1.3, 1), .40), 0, 1) * (top | head); nick = smooth(.62, .80, n(.0032, 2, 61) + .5) * smooth(.0030, .0008, edge) * top
+    rr = np.min(np.linalg.norm(P[:, None] - riv[None], axis=2), 1); foot = smooth(.0072, .0044, rr) * top; H_ = .00080 * dent + .00012 * n(.010, 3, 3) - .00014 * scr - .0005 * nick - .0003 * foot
     dirt = np.clip(.95 * corner + .8 * foot + .9 * n(.013, 4, 43) - .25 + .25 * (1 - dent), 0, 1) * smooth(.0004, .0025, edge + .004 * head + .0012 * n(.004, 3, 48)); dirt = np.where(top, dirt, np.where(head, .25 + .5 * smooth(.6, 1.05, np.hypot(uv[:, 0] - .88, uv[:, 1] - .88) / .060), .35 + .6 * n(.012, 3, 49))); dirt = np.clip(dirt, 0, 1) * (1 - .8 * scr)
     rust = np.clip(corner * 1.3 + foot * .5 - .75 + 1.5 * n(.0075, 5, 46), 0, 1) * (top | ~head) * (1 - scr) * (.0 + corner)
-    col = np.tile(C(.335, .315, .285), (len(P), 1)) * (1 + .22 * n(.012, 4, 41) + .16 * n(.003, 3, 47))[:, None] * (.80 + .32 * dent)[:, None]; shiny = np.clip(scr + nick + .75 * smooth(.0022, .0004, edge) * ~head * (.6 + n(.008, 3, 31)) + .55 * head * smooth(.75, .2, np.hypot(uv[:, 0] - .88, uv[:, 1] - .88) / .060) + .22 * np.clip(dent - .80, 0, 1), 0, 1); col = mix(col, C(.66, .64, .61), shiny * .85); col = mix(col, C(.052, .041, .031), dirt * .78); col = mix(col, C(.210, .082, .030), rust * .80)
-    rough = np.clip(.50 + .10 * n(.009, 4, 44) - .20 * shiny + .32 * dirt + .35 * rust, .22, 1); met = np.clip((.46 + .54 * shiny) * (1 - .9 * dirt) - rust, 0, 1); ao = sky(P, S.N, np.concatenate([V, cv]), np.concatenate([T, ct + len(V)]), 90, 600, .03, .0012); occ = np.clip(ao * (1 - .35 * foot), 0, 1)
+    col = np.tile(C(.300, .283, .258), (len(P), 1)) * (1 + .30 * n(.012, 4, 41) + .16 * n(.003, 3, 47))[:, None] * (.62 + .55 * dent)[:, None]; shiny = np.clip(scr + nick + .75 * smooth(.0022, .0004, edge) * ~head * (.6 + n(.008, 3, 31)) + .55 * head * smooth(.75, .2, np.hypot(uv[:, 0] - .88, uv[:, 1] - .88) / .060) + .22 * np.clip(dent - .80, 0, 1), 0, 1); col = mix(col, C(.66, .64, .61), shiny * .85); col = mix(col, C(.052, .041, .031), dirt * .78); col = mix(col, C(.210, .082, .030), rust * .80)
+    rough = np.clip(.44 + .12 * n(.009, 4, 44) - .18 * shiny + .32 * dirt + .35 * rust, .22, 1); met = np.clip((.66 + .34 * shiny) * (1 - .9 * dirt) - rust, 0, 1); ao = sky(P, S.N, np.concatenate([V, cv]), np.concatenate([T, ct + len(V)]), 90, 600, .03, .0012); occ = np.clip(ao * (1 - .35 * foot), 0, 1)
     texture('metal_plate_colour', S.colour(col)); texture('metal_plate_normal', S.normal(S.bend(H_))); texture('metal_plate_orm', S.colour(np.stack([occ, rough, met], 1), False))
 
 

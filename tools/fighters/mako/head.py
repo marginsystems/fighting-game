@@ -11,11 +11,11 @@ def cut(p):
     """How far a point lies above the line where head and body meet: a plane through the neck, lower at the front, that turns up like a bowl over the big neck muscles."""
     return (p[:, :3] - [-.046, 1.640, 0]) @ unit(np.array([.33, 1., 0])) - 9. * np.maximum(around(p)[1] - .066, 0) ** 2
 
-REST = {'eyeBlink_L': .10, 'eyeBlink_R': .14, 'eyeSquint_L': .45, 'eyeSquint_R': .52, 'browDown_L': .46, 'browDown_R': .54, 'mouthFrown_L': .30, 'mouthFrown_R': .24, 'mouthPress_L': .26, 'mouthPress_R': .26, 'noseSneer_L': .08, 'noseSneer_R': .14, 'jawForward': .25}      # how he looks when he feels nothing: hard
+REST = {'eyeBlink_L': .02, 'eyeBlink_R': .06, 'eyeSquint_L': .30, 'eyeSquint_R': .37, 'browDown_L': .32, 'browDown_R': .40, 'mouthFrown_L': .30, 'mouthFrown_R': .24, 'mouthPress_L': .26, 'mouthPress_R': .26, 'noseSneer_L': .08, 'noseSneer_R': .14, 'jawForward': .25}      # how he looks when he feels nothing: hard
 SHAPES = {   # the face shapes of the plan, mixed from the scanned ones
     'blinkL': {'eyeBlink_L': .90}, 'blinkR': {'eyeBlink_R': .87}, 'jaw': {'jawOpen': 1.0, 'mouthLowerDown_L': .12, 'mouthLowerDown_R': .12},
     'smile': {'mouthSmile_L': 1, 'mouthSmile_R': .85, 'cheekSquint_L': .35, 'cheekSquint_R': .3}, 'snarl': {'noseSneer_L': 1, 'noseSneer_R': 1, 'mouthUpperUp_L': .8, 'mouthUpperUp_R': .9, 'cheekRaiser_L': .3, 'cheekRaiser_R': .3},
-    'brow_up': {'browInnerUp_L': .8, 'browInnerUp_R': .8, 'browOuterUp_L': .8, 'browOuterUp_R': .8}, 'brow_down': {'browDown_L': 1.1, 'browDown_R': 1.1, 'eyeSquint_L': .35, 'eyeSquint_R': .35},
+    'brow_up': {'browInnerUp_L': .8, 'browInnerUp_R': .8, 'browOuterUp_L': .8, 'browOuterUp_R': .8}, 'brow_down': {'browDown_L': .90, 'browDown_R': .90, 'eyeSquint_L': .22, 'eyeSquint_R': .22},
     'cheek_puff': {'cheekPuff_L': 1, 'cheekPuff_R': 1}, 'mouth_wide': {'mouthStretch_L': 1, 'mouthStretch_R': 1, 'mouthLowerDown_L': .5, 'mouthLowerDown_R': .5, 'mouthFrown_L': .3, 'mouthFrown_R': .3}, 'lips_tight': {'mouthPress_L': .9, 'mouthPress_R': .9, 'mouthRollLower': .45, 'mouthRollUpper': .45, 'mouthFrown_L': .25, 'mouthFrown_R': .25},
 }
 
@@ -31,7 +31,8 @@ def face(k):
     for s in (1, -1): v[:, 2] += s * (.0026 * bump(lo + [-.010, -.001, .013 * s], [.014, .010, .008]) + .0016 * bump(hi * .55 + lo * .45 + [-.006, 0, .009 * s], [.014, .016, .007]))
     for s in (1, -1):                                                                                                # heavy brow, wide jaw, thick chewing muscles, deep-set eyes
         eye = m[36:42].mean(0) if m[36, 2] * s > 0 else m[42:48].mean(0); brow = m[17:22].mean(0) if m[17, 2] * s > 0 else m[22:27].mean(0)
-        v[:, 0] += .0060 * bump(brow + [0, -.001, -.006 * s], [.03, .010, .020]) + .0012 * bump(brow + [0, .012, 0], [.03, .02, .03]); v[:, 1] -= .0022 * bump(brow, [.03, .010, .024])
+        v[:, 0] += .0040 * bump(brow + [0, .002, -.006 * s], [.03, .010, .020]) + .0014 * bump(brow + [0, .014, 0], [.03, .02, .03]); v[:, 1] -= .0004 * bump(brow, [.03, .010, .024])
+        out = np.exp(-(((v - eye) / [.030, .013, .024]) ** 2).sum(1)); out[11248:] = (np.abs(v[11248:, 2] - eye[2]) < .024) & (np.abs(v[11248:, 1] - eye[1]) < .024) & (v[11248:, 0] > eye[0] - .034); v[:, 0] += .0024 * out          # eyes a little further out, so that light from above reaches them under this brow
         jaw = np.array([.012, m[4, 1] + .012, .066 * s]); n = unit(np.array([.15, -.25, s])); v += .0082 * bump(jaw, [.030, .024, .03])[:, None] * n; v += .0044 * bump([.035, -.045, .058 * s], [.022, .03, .02])[:, None] * n
         v[:, 2] += s * .0034 * bump([.068, -.012, .056 * s], [.02, .012, .02])                                         # cheek bones
     v[:, 0] += .0048 * bump(m[8] + [0, .008, 0], [.03, .016, .024]); v[:, 1] -= .0018 * bump(m[8], [.03, .014, .024])
@@ -172,14 +173,14 @@ def main():
         a = np.zeros_like(H); c = np.zeros(len(H)); np.add.at(a, e[:, 0], H[e[:, 1]]); np.add.at(a, e[:, 1], H[e[:, 0]]); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1); H = H + (a / np.maximum(c, 1)[:, None] - H) * soft
     s = cut(H); near = np.nonzero(neck & (s > -.045) & (s < .034))[0]; H[near] += (onto(H[near], v2, tris(q2)) - H[near]) * (1 - smooth(.005, .034, s[near]))[:, None]
     moved = {n: sum(k['express'][facekit.SHAPES.index(p)] * a for p, a in mix.items()).astype(float) * SCALE for n, mix in SHAPES.items()}
-    # lids and the skin around them always lie outside of the eyeballs, at rest and with every shape
+    # lids and the skin around them always lie outside of the eyeballs, at rest, with every shape, and when the eyes turn (.30 radians) under them
     lids = np.arange(len(H)) < 11248; balls = [sphere(H[lo:hi]) for lo, hi in ((21451, 22221), (23021, 23791))]
     def clear(x, gap):
         x = x.copy()
         for o, r in balls:
-            d = x - o; l = np.linalg.norm(d, axis=1); front = lids & (d[:, 0] > r * .10) & (l < r + gap) & (l > r * .55); bulge = .0009 * (1 - (np.arccos(np.clip(d[:, 0] / np.maximum(l, 1e-9), -1, 1)) / np.radians(31)) ** 2).clip(0) ** .8; want = r * .995 + bulge + gap; x[front] = o + d[front] / l[front, None] * np.maximum(l, want)[front, None]
+            d = x - o; l = np.linalg.norm(d, axis=1); front = lids & (d[:, 0] > r * .10) & (l < r + gap) & (l > r * .55); bulge = .0009 * (1 - (np.maximum(np.arccos(np.clip(d[:, 0] / np.maximum(l, 1e-9), -1, 1)) - .30, 0) / np.radians(31)) ** 2).clip(0) ** .8; want = r * .995 + bulge + gap; x[front] = o + d[front] / l[front, None] * np.maximum(l, want)[front, None]
         return x
-    H0 = clear(H, .00045); moved = {n: clear(H + d, .00045) - H0 for n, d in moved.items()}; say('pushed off the eyes', (np.linalg.norm(H0 - H, axis=1) > 1e-6).sum()); H = H0
+    H0 = clear(H, .00070); moved = {n: clear(H + d, .00070) - H0 for n, d in moved.items()}; say('pushed off the eyes', (np.linalg.norm(H0 - H, axis=1) > 1e-6).sum()); H = H0
     moved = {n: d * np.where(neck, smooth(.003, .036, cut(H)), 1)[:, None] for n, d in moved.items()}          # nothing moves at the join, or it would open
     # ---- weights: the skull is stiff, the throat follows the body's own weights
     near, i = cKDTree(v[np.unique(q)]).query(H, k=6); i = np.unique(q)[i]; g = 1 / (near + .004) ** 2; g /= g.sum(1, keepdims=True); wn = (w[i] * g[..., None]).sum(1); hold = smooth(.012, .075, s)[:, None] ; only = np.zeros_like(wn); only[:, IX['head']] = 1; wh = wn * (1 - hold) + only * hold
@@ -202,6 +203,7 @@ def main():
     N_ = normals(v2, tris(q2))[cKDTree(v2).query(U)[1]]
     for _ in range(24): a = np.stack([np.bincount(e[:, 0], U[e[:, 1], j], len(U)) + np.bincount(e[:, 1], U[e[:, 0], j], len(U)) for j in range(3)], 1); U += N_ * (((a / np.maximum(c, 1)[:, None] - U) * N_).sum(1) * near[:, 0])[:, None]          # only in and out: sideways it would pull the picture
     V = U[inv]; used, k_ = np.unique(T, return_inverse=True); T = k_.reshape(-1, 3); isA = used < len(A); V, UV, W, M = V[used], UV[used], W[used], M[:, used]; _, one, inv = np.unique(inv[used], return_index=True, return_inverse=True); inv = inv.reshape(-1)
+    from rounder import rounder; V, T, UV, W, M, isA, inv = rounder(V, T, UV, W, M, isA, inv); one = np.unique(inv, return_index=True)[1]
     say('skin', len(V), 'points', len(T), 'triangles; head', len(ta), 'body', len(tb), 'open edges', edges(inv[T]))
     save('skin', v=V, tri=T, uv=UV, w=W, morph=M, morph_name=names, head=isA, same=inv, mark=H[MARK]); save('scan', H=H, moved=np.stack([moved[n] for n in names]), wh=wh, raw=raw)
     nn = normals(V[one], inv[T])[inv]; at = [-.03, 1.68, 0]; ims = [clay(V, T, yaw=y, pitch=p, at=at, tall=.62, size=(640, 640), normal=nn) for y, p in ((0, 0), (50, 0), (90, 0), (180, 0))] + [clay(V + M[names.index(x)], T, yaw=25, at=[.0, 1.74, 0], tall=.40, size=(640, 640)) for x in ('jaw', 'snarl', 'blinkL', 'brow_down')]
@@ -223,13 +225,13 @@ def inner(k, H, moved, names):
     q, t = k['q'], k['t']; drop = [(17006, 17398), (18858, 19250), (19250, 19616), (21130, 21496)]; keep = np.ones(len(q), bool)
     for a, b in drop: keep[a:b] = False
     out = []; count = 0
-    for (a, b), ratio, box, lo in (((11144, 13226), .22, (0, .5, .5, .5), (1.018, .706, .226, .276)), ((14034, 17006), .26, (.5, 0, .5, .5), (2, 0, 1, 1)), ((17006, 21496), .42, (0, 0, .5, .5), (3, 0, 1, 1))):
+    for (a, b), ratio, box, lo in (((11144, 13226), .16, (0, .5, .5, .5), (1.018, .706, .226, .276)), ((14034, 17006), .18, (.5, 0, .5, .5), (2, 0, 1, 1)), ((17006, 21496), .30, (0, 0, .5, .5), (3, 0, 1, 1))):
         i = np.arange(a, b); i = i[keep[i]]; tri, v, u, src = thin(q[i], t[i], ratio); u = (u - lo[:2]) / lo[2:]; u[:, 1] = 1 - u[:, 1]; out.append((v, tri + count, u * box[2:] + box[:2], M[:, src])); count += len(v)
     v, tri, uv = np.concatenate([o[0] for o in out]), np.concatenate([o[1] for o in out]), np.concatenate([o[2] for o in out]); part(v, tri, uv, np.concatenate([o[3] for o in out], 1), names, np.repeat(only, len(v), 0), 'teeth')
     # eyeballs: a disc layout, the iris in the middle
     V, T, UV = [], [], []; count = 0
     for lo, hi in ((21451, 22221), (23021, 23791)):
-        o, r = sphere(H[lo:hi]); say('eyeball', np.round(o, 4), 'radius', round(r, 4)); rings, seg = 16, 28          # closed at the back: the loader takes the middle of the ball from its outline
+        o, r = sphere(H[lo:hi]); say('eyeball', np.round(o, 4), 'radius', round(r, 4)); rings, seg = 13, 24          # closed at the back: the loader takes the middle of the ball from its outline
         for i in range(rings + 1):
             a = np.pi * (i / rings) ** 1.35; bulge = .0009 * max(0, 1 - (a / np.radians(31)) ** 2) ** .8
             for j in range(seg + 1): b = 2 * np.pi * j / seg; V.append(o + np.array([np.cos(a), np.sin(a) * np.sin(b), np.sin(a) * np.cos(b)]) * (r * .995 + bulge)); UV.append([.5 + np.cos(b) * min(a / np.radians(118), 1) * .49, .5 - np.sin(b) * min(a / np.radians(118), 1) * .49])

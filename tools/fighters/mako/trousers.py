@@ -309,6 +309,7 @@ def drawn(rows, cols, X):
     return h * .001
 
 
+ROLL = .60      # how high the drawn folds behind the knee stand
 SHARP = [   # creases that the grid is too coarse for, drawn into the pictures: way, height and half width in mm
     (((.015, 41), (.10, 33), (.22, 24), (.36, 17)), 2.8, 6), (((.02, 45), (.12, 40), (.25, 33), (.42, 25)), 3.4, 6), (((.02, 49), (.13, 48), (.27, 44), (.40, 37)), 3.4, 6.5), (((.03, 54), (.14, 57), (.26, 56), (.36, 51)), 3.0, 6), (((.03, 60), (.12, 67), (.20, 70), (.27, 70)), 2.6, 6), (((.04, 67), (.09, 75), (.14, 82), (.18, 87)), 2.0, 6), (((.10, 27), (.24, 22), (.36, 23), (.47, 30)), 2.6, 7),      # from the crotch to the hip
     (((.985, 45), (.90, 50), (.78, 52), (.64, 46)), 3.4, 6), (((.98, 51), (.89, 58), (.77, 61), (.66, 57)), 3.0, 6), (((.97, 58), (.91, 64), (.84, 69), (.78, 72)), 2.4, 6), (((.60, 24), (.68, 28), (.76, 31), (.84, 31)), 2.0, 7), (((.50, 22), (.48, 30), (.46, 39), (.44, 48)), 2.0, 7),      # under the seat and down the side
@@ -356,12 +357,25 @@ def gusset(W, rows, cols):
 def back(n, W, M): return unit(np.linalg.solve(np.einsum('nb,bij->nij', W, M[0]), n[..., None])[..., 0])      # a direction in the stance, turned back into the bind pose
 
 
+def flatten(p, x, I):
+    """The settled cloth x as a height over the bare surface p. So it cannot lie double anywhere, and every seam stays where it was cut."""
+    q = quads(I); f = tris(q); n = normals(p, f); a = I[0][100]; s = np.sign((n[a[80]] * (p[a[80]] - p[a].mean(0))).sum()); n = n * s; m = normals(x, f) * s
+    spots = np.concatenate([x, x[q].mean(1)]); way = np.concatenate([m, unit(m[q].mean(1))]); tree = cKDTree(spots); h = np.full(len(p), .016)
+    for k in range(9): j = tree.query(p + n * h[:, None])[1]; c = np.einsum('ij,ij->i', n, way[j]); go = np.einsum('ij,ij->i', spots[j] - p, way[j]) / np.where(c > .25, c, 1e9); h = np.clip(np.where(c > .25, go, h * .7), -.012, .022)
+    H = h[I]; g = p[I]; N = n[I]; bend = np.zeros_like(H); step = np.linalg.norm(g[:, 2:] - g[:, :-2], axis=-1) / 2; bend[:, 1:-1] = np.einsum('krci,krci->krc', g[:, 2:] + g[:, :-2] - 2 * g[:, 1:-1], N[:, 1:-1]) / np.maximum(step, 1e-4) ** 2
+    room = np.clip(.20 / np.maximum(ndimage.gaussian_filter(ndimage.maximum_filter(bend, (1, 9, 7)), (0, 1.5, 1.5)), 1.), .0005, .03)                    # in a tight hollow there is little room
+    H = np.minimum(H, room)
+    for k in (0, 1): w = np.concatenate([H[k][:, -9:-1], H[k], H[k][:, 1:9]], 1); H[k, RISE:] = ndimage.gaussian_filter(ndimage.median_filter(w, 3), (.8, .8), mode='nearest')[RISE:, 8:-8]
+    out = p.copy(); out[I.ravel()] = (g + N * H[..., None]).reshape(-1, 3); free = np.ones(len(p)); free[I.ravel()] = np.clip(room / .012, 0, 1).ravel(); return out, free
+
+
 def finish(d, W, M):
     """What the solver leaves behind: the cloth between the thighs is made smooth again, and the drawn creases become a little deeper."""
     I, x, rows, cols = d['I'], d['x'], d['rows'], d['cols']; q = quads(I); e = np.concatenate([q[:, [0, 1]], q[:, [1, 2]], q[:, [2, 3]], q[:, [3, 0]]]); e = np.concatenate([e, e[:, ::-1]]); n = len(x); L = sparse.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)); L = sparse.diags(1 / np.maximum(np.asarray(L.sum(1)).ravel(), 1)) @ L
-    inner = np.minimum(cols, COLS - cols); m = smooth(26, 10, inner) * smooth(RISE - 12, RISE - 3, rows) * smooth(RISE + 30, RISE + 10, rows); on = m > 0; y = x.copy()
+    inner = np.minimum(cols, COLS - cols); m = smooth(26, 10, inner) * smooth(RISE - 12, RISE - 3, rows) * smooth(RISE + 30, RISE + 10, rows); on = m > 0; y, free = flatten(skin(d['X'], W, M), x, I)
     for _ in range(90): y[on] += ((L @ y - y) * (m * .85)[:, None])[on]
-    nn = normals(y, tris(q)); a = I[0][100]; nn *= np.sign((nn[a[80]] * (y[a[80]] - y[a].mean(0))).sum()); y = y + nn * (drawn(rows, cols, d['X']) * .35 * (1 - .8 * d['knee']) * (1 - m) * smooth(12, 20, rows) * smooth(BOOT + 3, BOOT - 3, rows))[:, None]
+    c = cols / COLS; pit = np.exp(-(np.maximum(np.abs(rows - KNEE) - 8, 0) / 9.) ** 2) * np.clip(smooth(.46, .58, c) + smooth(.12, .02, c), 0, 1) * smooth(1.06, .97, c)
+    nn = normals(y, tris(q)); a = I[0][100]; nn *= np.sign((nn[a[80]] * (y[a[80]] - y[a].mean(0))).sum()); y = y + nn * (free * drawn(rows, cols, d['X']) * (.35 + ROLL * pit + .45 * np.exp(-((rows - BOOT + 12) / 10.) ** 2)) * (1 - .8 * d['knee']) * (1 - m) * smooth(12, 20, rows) * smooth(BOOT + 3, BOOT - 3, rows))[:, None]
     return y, d['bind'] + unskin(y, W, M) - unskin(x, W, M)
 
 
@@ -379,20 +393,23 @@ def stitch(along, across, period=.0042, wide=.0011):
 def seam(across, half, high): return high * smooth(half + .001, half - .0022, np.abs(across))
 
 
+LINES = np.r_[np.arange(0, RISE + 1, 4), 49:92:6, 97:110:3, 111:124:2, 126, 129, 133, 137, 142, 147, 152:177:3, 182, ROWS]      # the rows of the fine grid that the game gets: close together where the cloth is stacked
+
+
 def build():
     d = load('trousers_sim'); I, bind, x, X = (d[k] for k in ('I', 'bind', 'x', 'X')); man = Man(); W = cloth_weights(X[I], index()[1], man); M = stance(); x, bind = finish(d, W, M); x = skin(bind, W, M); W = d['W'] = gusset(W, d['rows'], d['cols']); bind = unskin(x, W, M); d['x'], d['bind'] = x, bind; f = tris(quads(I)); nb_, ns = normals(bind, f), normals(x, f)
     out = np.sign((nb_[I[0][100, 80]] * (bind[I[0][100, 80]] - bind[I[0][100]].mean(0))).sum()); f = f if out > 0 else f[:, ::-1]; nb_, ns = nb_ * out, ns * out; nb_ = back(ns, W, M)      # light and folds as they are in the stance, not in the T-pose
     say('open sky'); ao = sky(x, ns, np.concatenate([x, skin(man.v, man.w, M)]), np.concatenate([f, man.f + len(x)]), reach=.16, rays=110, size=800); ao = np.clip(ao * 1.08, 0, 1)
     Gb, Gn, Ga, Gx = bind[I], nb_[I], ao[I], x[I]
     soft = np.stack([ndimage.gaussian_filter(Gx[k], (5, 5, 0), mode='nearest') for k in (0, 1)]); ridge = ((Gx - soft) * ns[I]).sum(-1)                 # + on folds, - in creases
-    low = np.stack([ndimage.gaussian_filter(Gb[k], (.9, .9, 0), mode='nearest') for k in (0, 1)]); low[:, :, [0, -1]] = Gb[:, :, [0, -1]]; low = low[:, ::STEP, ::STEP]
-    Il, ul = index(STEP); nl_, R_, C = Il.max() + 1, ROWS // STEP, COLS // STEP; vl = np.zeros((nl_, 3)); vl[Il.ravel()] = low.reshape(-1, 3); wl = np.zeros((nl_, NB)); wl[Il.ravel()] = W[I][:, ::STEP, ::STEP].reshape(-1, NB)
+    low = np.stack([ndimage.gaussian_filter(Gb[k], (.9, .9, 0), mode='nearest') for k in (0, 1)]); low[:, :, [0, -1]] = Gb[:, :, [0, -1]]; low = low[:, LINES][:, :, ::STEP]
+    Il = np.unique(I[:, LINES][:, :, ::STEP], return_inverse=True)[1].reshape(2, len(LINES), -1); nl_, R_, C = Il.max() + 1, len(LINES) - 1, COLS // STEP; vl = np.zeros((nl_, 3)); vl[Il.ravel()] = low.reshape(-1, 3); wl = np.zeros((nl_, NB)); wl[Il.ravel()] = W[I][:, LINES][:, :, ::STEP].reshape(-1, NB)
     fl = tris(quads(Il)); fl = fl if out > 0 else fl[:, ::-1]; nl = back(normals(skin(vl, wl, M), fl), wl, M)
     # every panel keeps its own corners, because it has its own place in the picture
     V, N, U, WW, T = [], [], [], [], []; rows_v = lambda r: .004 + r / ROWS * .992
     for k in (0, 1):
         p, n, w_ = vl[Il[k]], nl[Il[k]], wl[Il[k]]
-        cu = np.arange(C + 1) / C; u = .004 + cu * .490 if k == 0 else .996 - cu * .490; vv = rows_v(np.arange(R_ + 1) * STEP)
+        cu = np.arange(C + 1) / C; u = .004 + cu * .490 if k == 0 else .996 - cu * .490; vv = rows_v(LINES)
         J = np.arange((R_ + 1) * (C + 1)).reshape(R_ + 1, C + 1) + sum(len(a) for a in V); qd = np.stack([J[:-1, :-1], J[1:, :-1], J[1:, 1:], J[:-1, 1:]], -1).reshape(-1, 4)
         V.append(p.reshape(-1, 3)); N.append(n.reshape(-1, 3)); U.append(np.stack(np.broadcast_arrays(u[None], vv[:, None]), -1).reshape(-1, 2)); WW.append(w_.reshape(-1, NB)); T.append(tris(qd[:, ::(1 if k == 0 else -1) * int(out)]))
     V, N, U, WW, T = (np.concatenate(a) for a in (V, N, U, WW, T)); say('trousers', len(T), 'triangles'); save('part_trousers', v=V, tri=T, uv=U, n=N, w=WW, material='cloth_trousers')
@@ -435,7 +452,7 @@ def knees(d, out, Gb, Gn, Ga, vl, nl, Il):
     cut = np.maximum(0, np.abs(a) ** 3 + np.abs(b) ** 3 - 1.25) * .16; aa, bb = a * (1 - cut), b * (1 - cut) * (1 - .10 * np.maximum(a, 0)); V, N, U, WW, T, base = [], [], [], [], [], 0; W = d['W'][d['I']]
     for k in (0, 1):
         r, c = (r0 + r1) / 2 + aa * (r1 - r0) / 2, mid + bb * half; read = lambda G: np.stack([ndimage.map_coordinates(G[k][..., i], [r, c], order=1) for i in range(G.shape[-1])], -1)
-        soft = np.stack([ndimage.gaussian_filter(Gb[k], (3, 3, 0), mode='nearest')] * 2); n = unit(ndimage.gaussian_filter(read(Gn), (1.2, 1.2, 0), mode='nearest')); p = read(soft); L = vl[Il[k]]; floor = np.stack([ndimage.map_coordinates(L[..., i], [r / STEP, c / STEP], order=1) for i in range(3)], -1)
+        soft = np.stack([ndimage.gaussian_filter(Gb[k], (3, 3, 0), mode='nearest')] * 2); n = unit(ndimage.gaussian_filter(read(Gn), (1.2, 1.2, 0), mode='nearest')); p = read(soft); L = vl[Il[k]]; floor = np.stack([ndimage.map_coordinates(L[..., i], [np.interp(r, LINES, np.arange(len(LINES))), c / STEP], order=1) for i in range(3)], -1)
         lift = np.maximum(((floor - p) * n).sum(-1), 0); lift = np.maximum(ndimage.maximum_filter(lift, 3), 0); p = p + n * (lift + .0042)[..., None]; w_ = read(W); w_ /= w_.sum(-1, keepdims=True)
         J = np.arange((A + 1) * (C + 1)).reshape(A + 1, C + 1) + base; qd = np.stack([J[:-1, :-1], J[1:, :-1], J[1:, 1:], J[:-1, 1:]], -1).reshape(-1, 4)[:, ::(1 if k == 0 else -1) * int(out)]; t = tris(qd); m = normals(p.reshape(-1, 3), t - base)
         u = np.stack([(.5 + b * .46) * .5 + .5 * k if k == 0 else 1 - (.5 + b * .46) * .5, .5 + a * .47], -1)
