@@ -10,6 +10,7 @@ import { choose } from '../view/driver.js'
 import { CINEMA, CINEMA_RECORDED } from '../sim/moves.js'
 import { EDGE } from '../sim/match.js'
 import { clamp, lerp, smooth } from '../math.js'
+import { wide, upright } from './shots.js'
 import { lastlight, flashSable } from './lastlight.js'
 import { steelmill, flashMako } from './steelmill.js'
 import { throwSable, throwMako } from './throws.js'
@@ -89,7 +90,8 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     const hard = i !== s.shot; if (hard) { if (s.shot >= 0 || !(s.d.enter ?? .16)) cutBlur(); s.shot = i; s.r = 0; s.mem = {} } else s.r += real
     const a = shots[i][0], b = shots[i + 1]?.[0] ?? s.len, c = shots[i][1]({ t: s.t, u: clamp((s.t - a) / Math.max(1, b - a), 0, 1), r: s.r, s, mem: s.mem, real }), e = s.w(c.eye)
     // no room beside them: the lens goes round them toward the front and keeps its distance
-    if (!s.d.wide && Math.abs(e[0]) > EDGE + .3) { const p = s.w(c.at), x = Math.sign(e[0]) * (EDGE + .3), far = Math.hypot(e[0] - p[0], e[2] - p[2]); e[0] = x; e[2] = p[2] + (e[2] < p[2] ? -1 : 1) * Math.sqrt(Math.max(.4, far * far - (x - p[0]) ** 2)) } e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; lens(real, view); film(s, view, c.lamp ?? s.d.lamp ?? 1); return view
+    if (!s.d.wide && Math.abs(e[0]) > EDGE + .3) { const p = s.w(c.at), x = Math.sign(e[0]) * (EDGE + .3), far = Math.hypot(e[0] - p[0], e[2] - p[2]); e[0] = x; e[2] = p[2] + (e[2] < p[2] ? -1 : 1) * Math.sqrt(Math.max(.4, far * far - (x - p[0]) ** 2)) } e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; // in entrances, win poses and finishers only the shots marked 'both' make room for two on an upright screen: a near picture stays near
+    s.tall = wide(s) < 1 && (!s.d.stay || shots[i][2] === 'both') ? upright(view, cast.flatMap((h) => ['head', 'chest', 'root', 'shinL', 'shinR'].map((b) => h.body.where(b))), director.cam.aspect, { room: s.d.wide ? 9 : EDGE + .3, was: hard ? null : s.tall, real }) : null; lens(real, view); film(s, view, c.lamp ?? s.d.lamp ?? 1); return view
   }
 
   // the light of a film: a lamp beside and above the camera, always as strong on what the shot looks at

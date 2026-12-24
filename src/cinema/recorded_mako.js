@@ -41,7 +41,7 @@ function steelmill(s) {
     shots: [
       // the angles come from the camera that looks for the blow (best_view.js), see recorded_sable.js
       [0, ({ t, r }) => flow([[0, orbit([.45, 1.2, 0], 2, 3, 3.6, 36, 2)], [18, orbit([.55, 1.12, 0], 12, 5, 3.0, 39, 4)], [40, orbit([.60, 1.05, 0], 17, 3, 2.7, 39, 3)]], t + r * 2)],
-      [38, ({ t, r }) => go(orbit([.62, 1.0, 0], -24, -9, 3.0, 40, -5), orbit([.72, 1.0, 0], -10, -6, 2.5, 38, -2), smooth(38, KNEE + 4, t) + r * .02)],
+      [38, ({ t, r }) => go(orbit([.60, 1.10, 0], -24, -8, 3.2, 41, -4), orbit([.66, 1.13, 0], -10, -6, 2.85, 40, -2), smooth(38, KNEE + 4, t) + r * .02)],
       [CUT, ({ t, r }) => go(orbit([.45, 1.05, 0], -30, -14, 3.1, 40, -6), orbit([.62, 1.35, 0], -20, -20, 2.6, 40, -3), smooth(CUT, UP + 6, t) + r * .02)],
       // she goes up and away over the wet floor
       [UP + 9, ({ t, r }) => go(orbit([.80, 1.32, 0], -20, 2, 3.3, 42, 3), orbit([1.35, 1.22, 0], -40, 3, 3.4, 42, -2), smooth(UP + 9, LAND - 8, t) + r * .01)],

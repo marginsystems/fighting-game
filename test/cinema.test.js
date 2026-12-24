@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { createEvents } from '../src/events.js'
 import { createCinema, quietFx } from '../src/cinema/index.js'
 import { Touch } from '../src/cinema/touch.js'
+import { upright } from '../src/cinema/shots.js'
 import { piecesOf, worn } from '../src/cinema/pieces.js'
 import { Director } from '../src/view/camera.js'
 import { choose } from '../src/view/driver.js'
@@ -114,6 +115,15 @@ test('in the corner the lens stays out of the rails', () => {
   for (const id of [...Object.keys(RULES), ...Object.keys(OWN)]) for (const side of [0, 1]) for (const x of [EDGE - 1.3, 2.6, -EDGE]) {
     const g = stage(id, side, x); for (let i = 0; i < 2000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (!s || s.real < .5) continue; const [px, py, pz] = g.director.cam.position.toArray(); assert.ok(!(Math.abs(Math.abs(px) - 5.25) < .3 && pz > -2.6 && pz < 2.7 && py < 1.25), `${id}, side ${side}, from ${x.toFixed(1)}: lens at ${px.toFixed(2)} ${py.toFixed(2)} ${pz.toFixed(2)}, frame ${s.t.toFixed(0)}`) }
   }
+})
+
+test('on an upright screen both fighters are in the picture, on a wide one nothing changes', () => {
+  // how far from the middle a place stands: 1 is the edge of the picture
+  const off = (v, p, aspect) => { const c = new THREE.PerspectiveCamera(v.fov, aspect, .1, 100); c.position.set(...v.eye); c.lookAt(...v.at); c.updateMatrixWorld(); return new THREE.Vector3(...p).project(c).x }, view = () => ({ eye: [.4, 1.1, 3.2], at: [.2, 1, 0], fov: 40 }), two = [[-.9, 1.6, 0], [-.8, .4, .1], [1.3, 1.7, 0], [1.2, .5, -.1]]
+  const w = view(); assert.equal(upright(w, two, 16 / 9), null); assert.deepEqual(w, view(), 'the wide picture stays as it was')
+  for (const aspect of [.46, .56, .75]) { const before = view(), v = view(); assert.ok(two.some((p) => Math.abs(off(before, p, aspect)) > 1), 'somebody is cut off without it'); assert.ok(upright(v, two, aspect)); for (const p of two) assert.ok(Math.abs(off(v, p, aspect)) < 1, `${p} at ${off(v, p, aspect).toFixed(2)}, screen ${aspect}`); assert.ok(v.eye[2] <= 5.81, 'behind the front edge'); assert.ok(v.eye[1] >= .09, 'above the floor') }
+  const low = { eye: [.4, .3, 2.6], at: [.2, 1.3, 0], fov: 40 }; upright(low, two, .46); assert.ok(low.eye[1] >= .09, `not under the floor: ${low.eye[1].toFixed(2)}`)
+  const near = view(), alone = view(); upright(near, [...two, [4, 1.6, 0]], .46); upright(alone, two, .46); assert.deepEqual(near, alone, 'who is not in the wide picture does not count')
 })
 
 // every bone lies in the piece that carries its name: the left boot does not fly off with the left arm
