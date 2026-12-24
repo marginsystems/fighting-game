@@ -51,6 +51,12 @@ test('stage: the works outside stand where they were painted', () => {
   assert.ok(text('src/stage/sky.js').includes(`WORKS = { wide: ${half * 2}, low: ${low}, high: ${high}, light: ${light} }`)); assert.ok(Math.abs(size[0] / size[1] - half * 2 / (high - low)) < .01, `${size}`)
 })
 
+test('stage: the finer workers at the rails are the same five bodies', () => {
+  const read = (n) => { const b = readFileSync(at(n)), k = b.readUInt32LE(0); return [JSON.parse(b.subarray(4, 4 + k)), b.subarray(4 + k)] }, [all, data] = read('crowd.bin'), [near, fine] = read('crowd_near.bin'), box = (b, t) => [0, 1, 2].flatMap((k) => { let low = 9, high = -9; for (let i = 0; i < t.points; i++) { const v = b.readFloatLE(t.place + i * 12 + k * 4); low = Math.min(low, v); high = Math.max(high, v) } return [low, high] })
+  assert.deepEqual(near.types.map((t) => t.name), all.types.map((t) => t.name))
+  near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5100, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
+})
+
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0; for (const m of json.meshes) for (const p of m.primitives) tris += json.accessors[p.indices].count / 3
   assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)

@@ -21,7 +21,7 @@ function reflections(renderer, pic, bake, into) {
 }
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
-  pictures(renderer, quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
+  const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
   const [gltf, dots, grid, raw, picture, night, works, molten, air_, flood_, crowd_, gears_, hammer_, furnace_, crane_] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1 }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air'), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane')])
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
   // the graphics card forgets what was drawn on it when the browser takes it away: the reflections are the only drawn picture of the stage that has to last
@@ -52,7 +52,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   pour.position.set(L.pour.lip[0], 2.5, L.pour.lip[2]); pour.target.position.set(0, .7, 0)
   door.position.set(7.5, 2.6, -9); for (const l of [key, pour, door, moon]) group.add(l, l.target)
 
-  const stream = molten.createPour?.({ quality }), air = air_.createAir?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
+  const stream = molten.createPour?.({ quality }), air = air_.createAir?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, simple })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
   for (const p of [stream, air, flood, crowd, crane]) if (p?.group) group.add(p.group)
   air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror
 

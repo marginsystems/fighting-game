@@ -3,6 +3,8 @@
    python3 tools/stage/crowd.py            everything (about 3 minutes on 4 cores), writes public/stage/crowd.bin and crowd_*.webp
    python3 tools/stage/crowd.py paint      only the last step (colours, movements, files) from the kept working files (folder: CROWD_TMP)
    python3 tools/stage/crowd.py moves      only the movements (10 seconds): bodies and pictures stay as they are in public/stage
+   python3 tools/stage/crowd.py colours    only the three pictures, from the kept working files
+   python3 tools/stage/crowd.py near       only the finer bodies of the side rows, from the kept working files
    python3 tools/stage/crowd.py check      counts triangles, measures sliding feet
 Needs bpy, numpy, scipy, Pillow. Metres, y up, people look along +z with their left hand at +x, arms out to the sides (rest pose of the packs)."""
 import json, os, struct, subprocess, sys, tempfile, time
@@ -396,6 +398,62 @@ def shape(kind):
     np.savez(os.path.join(TMP, f'low_{kind}.npz'), V=V, T=T, uv=uv, part=part, bones=keep4, weights=kw, J=np.array([at[b] for b in BONES]), xs=xs, ys=ys, tp=tp, pos=pos, N=N, R=R, AO=AO, TOP=TOP, TAG=TAG, COL=COL, SRC=SRC, hem=hem, face=json.dumps({k: np.asarray(x).tolist() for k, x in face.items()})); log(kind, 'baked')
 
 
+# ---- step 2b: finer bodies for those who stand close to the camera -----------------------------------------------------------------------------
+
+CARE = dict(head=1.9, helmet=4.2, hand=2.4, skin=1.3, scarf=1.2, legs=.42, boot=.35, hair=.5, mask=.8, stick=.8, lamp=.5, goggles=.8)         # what the eye looks at gets more
+
+
+def finer(kind, goal=5000):
+    """The light body again, split where it strays most from the fine one and where it bends most (knuckles, elbows). Every new point lies on the fine surface, on the ray that also took its colour, and keeps its place in the pictures."""
+    import bpy, heapq
+    from mathutils.bvhtree import BVHTree
+    from scipy.spatial import cKDTree
+    d = np.load(os.path.join(TMP, f'low_{kind}.npz')); P = parts(kind)[0]; V = [v for v in d['V'].astype(float)]; T = d['T']; part = d['part']; own = np.zeros(len(V), int); own[T.ravel()] = np.repeat(part, 3); N = [n for n in normals(d['V'].astype(float), T)]; tree, src = {}, {}
+    for name in dict.fromkeys(p['part'] for p in P): mine = [p for p in P if p['part'] == name]; off = np.cumsum([0] + [len(p['v']) for p in mine[:-1]]); pv = np.concatenate([p['v'] for p in mine]); pt = np.concatenate([p['t'] + o for p, o in zip(mine, off)]); pt = pt[np.linalg.norm(np.cross(pv[pt[:, 1]] - pv[pt[:, 0]], pv[pt[:, 2]] - pv[pt[:, 0]]), axis=1) > 1e-10]; tree[IP[name]] = BVHTree.FromPolygons(pv.tolist(), pt.tolist()); src[IP[name]] = (cKDTree(pv), np.concatenate([p['w'] for p in mine]))
+    def settle(p, n, k, most):
+        for far in ((.03,) if PARTS[k] in ('top', 'legs') else (.006, .012) if PARTS[k] == 'hand' else (.02,)):          # fingers lie side by side: a long ray would end on the wrong one
+            h = tree[k].ray_cast((p + n * far).tolist(), (-n).tolist(), far * 2)
+            if h[0] is not None and np.dot(h[1], n) > .1 and np.linalg.norm(np.array(h[0]) - p) < most: return np.array(h[0])
+        h = tree[k].find_nearest(p.tolist(), most) if PARTS[k] == 'hand' else (None, None); return np.array(h[0]) if h[0] is not None and np.dot(h[1], n) > .1 else p
+    rim = np.full(len(V), 255.); hair = T[part == IP['hair']]
+    if len(hair): e, c = np.unique(np.sort(np.concatenate([hair[:, [0, 1]], hair[:, [1, 2]], hair[:, [2, 0]]]), 1), axis=0, return_counts=True); rim[np.unique(e[c == 1])] = 0
+    rim = list(rim); bent = np.zeros((len(V), len(BONES))); np.put_along_axis(bent, d['bones'], d['weights'], 1); bent = [w for w in bent]; V = [settle(p, n, k, .008) for p, n, k in zip(V, N, own)]; own = list(own); tris = [list(t) for t in T]; uvs = [u for u in d['uv'].astype(float)]; kind_of = list(part); at = {}; heap = []; count = 0
+    for i, t in enumerate(tris):
+        for a in range(3): at.setdefault(tuple(sorted((t[a], t[a - 2]))), set()).add(i)
+    def middle(e): a, b = e; n = N[a] + N[b]; n = n / max(np.linalg.norm(n), 1e-9); m = (V[a] + V[b]) / 2; l = np.linalg.norm(V[a] - V[b]); return m, settle(m, n, own[a], l * .45), n, l
+    def ask(e): m, q, n, l = middle(e); turn = np.abs(bent[e[0]] - bent[e[1]]).sum() / 2; heapq.heappush(heap, (-(np.linalg.norm(q - m) + (.012 + .20 * turn) * l) * CARE.get(PARTS[own[e[0]]], 1.) * (l > .008), e))
+    longest = lambda t: max((np.linalg.norm(V[t[a]] - V[t[a - 2]]), tuple(sorted((t[a], t[a - 2])))) for a in range(3))
+    for e in list(at): ask(e)
+    start = len(tris)
+    while len(tris) < goal and heap:
+        e = heapq.heappop(heap)[1]
+        if e not in at or not at[e]: continue
+        while True:                                                                    # never cut a short side while a much longer one is there: no slivers
+            l = np.linalg.norm(V[e[0]] - V[e[1]]); other = max(longest(tris[i]) for i in at[e])
+            if l > .7 * other[0]: break
+            e = other[1]
+        m, q, n, _ = middle(e); k = len(V); V.append(q); N.append(n); bent.append((bent[e[0]] + bent[e[1]]) / 2); own.append(own[e[0]]); rim.append((rim[e[0]] + rim[e[1]]) / 2)
+        for i in list(at.pop(e)):
+            t, u = tris[i], uvs[i]; a = next(j for j in range(3) if t[j] not in e); b, c = (a + 1) % 3, (a + 2) % 3; mid = (u[b] + u[c]) / 2; j = len(tris)
+            tris.append([t[a], k, t[c]]); uvs.append(np.stack([u[a], mid, u[c]])); kind_of.append(kind_of[i]); s = tuple(sorted((t[a], t[c]))); at[s].discard(i); at[s].add(j); at.setdefault(tuple(sorted((k, t[c]))), set()).add(j)
+            tris[i] = [t[a], t[b], k]; uvs[i] = np.stack([u[a], u[b], mid]); at.setdefault(tuple(sorted((k, t[b]))), set()).add(i); at.setdefault((min(t[a], k), max(t[a], k)), set()).update((i, j))
+            for x in (t[a], t[b], t[c]): ask(tuple(sorted((x, k))))
+            for x in ((t[a], t[c]), (t[a], t[b])): ask(tuple(sorted(x)))
+    V, T, own = np.array(V), np.array(tris), np.array(own); W = np.zeros((len(V), len(BONES)))
+    for k in np.unique(own): m = own == k; dd, j = src[k][0].query(V[m], k=3); iw = 1 / (dd + 1e-5); W[m] = (src[k][1][j] * iw[..., None]).sum(1) / iw.sum(1)[:, None]
+    keep4 = np.argsort(-W, 1)[:, :4]; kw = np.take_along_axis(W, keep4, 1); kw /= kw.sum(1, keepdims=True); left = [-h[0] for h in heap if h[1] in at]; log(kind, 'finer', start, '->', len(T), 'triangles, strays at most', round(max(left) * 1000, 1), 'mm'); return dict(V=V, T=T, uv=np.array(uvs), part=np.array(kind_of), bones=keep4, weights=kw, J=d['J'], rim=np.array(rim))
+
+
+def near():
+    """Writes crowd_near.bin: the finer bodies. The game does without them when they are missing."""
+    blob, info = [], []
+    def store(x): at = sum(map(len, blob)); b = np.ascontiguousarray(x).tobytes(); blob.append(b + b'\0' * (-len(b) % 4)); return at
+    for i, k in enumerate(TYPES): d = finer(k); info.append(dict(name=k, **body(store, d, i), rim=store(np.round(d['rim'][d['order']]).astype(np.uint8))))
+    head = json.dumps(dict(types=info), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
+    with open(os.path.join(OUT, 'crowd_near.bin'), 'wb') as f: f.write(struct.pack('<I', len(head)) + head + b''.join(blob))
+    log('crowd_near.bin', os.path.getsize(os.path.join(OUT, 'crowd_near.bin')), 'bytes', {t['name']: t['triangles'] for t in info})
+
+
 # ---- step 3: movements, all of them put together from the pack's library ----------------------------------------------------------------------
 
 FPS = 30
@@ -505,6 +563,23 @@ def rim(u, v, cu, cv, w, h, t=.0022): return np.clip(patch(u, v, cu, cv, w, h) -
 def stitch(d, along, w=.0011): return line(d, w) * step(-.2, .3, np.sin(along * 2 * np.pi / .0075))
 
 
+def drops(p, count, small, large, seed, share=.5):
+    """Oil drops and the burn marks of sparks: round, small, in loose groups."""
+    from scipy.spatial import cKDTree
+    g = np.random.default_rng(seed); first = p[g.integers(0, len(p), max(int(count * share), 1))]; c = np.concatenate([first, first[g.integers(0, len(first), count - len(first))] + g.normal(0, .035, (count - len(first), 3))]); size = small + (large - small) * g.random(len(c)) ** 3; d, i = cKDTree(c).query(p, k=2); return np.max(step(size[i] * 1.25 + .0012, size[i] * .6, d) * (.55 + .45 * g.random(len(c)))[i], axis=1)
+
+
+def crests(N, P, near=(2, 5), far=.02):
+    """How much the surface bends outward (+) or inward (-) at every texel, from the turn of the normals between neighbours. Pictures of one atlas cell; P is nan where nothing is."""
+    out = 0
+    for r_ in near:
+        k = np.zeros(P.shape[:2]); cnt = np.zeros(P.shape[:2])
+        for ax in (0, 1):
+            dp = np.roll(P, -r_, ax) - np.roll(P, r_, ax); dn = np.roll(N, -r_, ax) - np.roll(N, r_, ax); l = np.linalg.norm(dp, axis=-1); ok = np.nan_to_num(l, nan=9.) < far * r_; ok &= np.nan_to_num(l) > 1e-5; k[ok] += ((dn * dp).sum(-1)[ok] / l[ok]); cnt += ok
+        out = out + k / np.maximum(cnt, 1) / len(near)
+    return out
+
+
 def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, jacket):
     """Colour (linear; where tinted: half the multiple of the tint), how much the tint counts, mark, area of the vest, and the height of seams, pockets and wrinkles as a function of place."""
     x, y, z = r.T; ax = np.abs(x); k = len(r); c = np.full((k, 3), .5); t = np.ones(k); mark = np.zeros(k); vest = np.zeros(k); high = None; q = r + seed * .37; grey = lambda v: np.repeat(np.asarray(v, float)[:, None], 3, 1); up = np.clip(n[:, 1], 0, 1)
@@ -527,17 +602,17 @@ def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, jacke
             if not jacket: return h
             h += np.where(b & fr, .0022 * box(X, -.026, .030, .0015) * (Y < nk - .02) + .0022 * patch(A, Y, .098, chest + .035, .108, .125) + .0020 * patch(A, Y, .098, chest + .080, .114, .040) + .0020 * patch(A, Y, .110, hem + .125, .120, .150), 0); h -= np.where(b, .0022 * line(Y - chest - .125, .0022) * (A < ua[0] - .01) + .0020 * line(A - .165, .002) * (Y < ua[1] - .10), 0); h += np.where(b, .0028 * box(Y, hem - .1, hem + .045, .002), 0) - .0026 * line(A - ua[0] - .012, .0026) * (Y > ua[1] - .16)
             return h + np.where(b, 0, .0024 * box(a, 1.74, 2.2, .01) + .0020 * patch(a, Y, 1.02, la[1], .46, .13, .012) * (Z < la[2]) - .0018 * line(Y - ua[1] + .055, .002)) + .0025 * (Y > nk - .025) * b
-        weave = 1 + .05 * np.sin(x * 2900) * np.sin(y * 2900); v = weave * (1 + .15 * worn + .13 * fbm(q * 40, 3) + .08 * fbm(q * [160, 60, 160], 2)); dirt = np.clip(spots(q * [1, .7, 1], .17, .42) * .40 + spots(q, .035, .16) * .34 + step(hem + .16, hem, y) * body * .35 + step(1.45, 1.95, al) * sl * .45 + .30 * np.exp(-((y - hem - .22) / .10) ** 2) * body * zf, 0, 1)
+        v = 1 + .10 * worn + .05 * fbm(q * 40, 3) + .10 * fbm(q * [420, 150, 420], 2); rub = .62 + .38 * step(-.35, .45, fbm(q * [9, 7, 9] + 5, 4)); dirt = np.clip((step(-.1, .75, fbm(q * [6, 4.5, 6] + 9, 5)) * .34 + step(hem + .20, hem, y) * body * .30 + step(1.35, 1.95, al) * sl * .42 + .34 * np.exp(-((y - hem - .20) / .12) ** 2) * body * zf) * rub + spots(q * [1, .8, 1], .055, .055) * .55 + drops(r, 46, .0022, .011, seed) * .85, 0, 1)
         if jacket:
             seams = np.where(body & zf, rim(ax, y, .098, chest + .035, .108, .125) + rim(ax, y, .098, chest + .080, .114, .040) + rim(ax, y, .110, hem + .125, .120, .150) + line(x - .030, .0018) + line(x + .026, .0018), 0) + np.where(body, line(y - chest - .125, .002) + line(y - hem - .045, .002), 0) + line(ax - ua[0] - .012, .0022) + np.where(sl, line(al - 1.74, .009), 0); v = v * (1 - .45 * np.clip(seams, 0, 1)) * (1 + .16 * np.exp(-((ax - .098) / .05) ** 2 - ((y - chest - .06) / .012) ** 2) * zf * body); nails = np.where(body & zf, sum(np.exp(-((x - .006) ** 2 + (y - yy) ** 2) / .0052 ** 2) for yy in np.arange(hem + .02, nk - .03, .098)) + np.exp(-((ax - .098) ** 2 + (y - chest - .066) ** 2) / .0045 ** 2), 0); v = v * (1 - .5 * np.clip(nails, 0, 1))
         c = grey(.5 * v) * (1 - dirt[:, None] * np.array([.52, .55, .60])); dust = up * .10 * step(-.2, .5, fbm(q * 9, 3)); c = c * (1 - dust[:, None]) + dust[:, None] * [.20, .18, .16]
         if jacket: b1 = body & (np.abs(y - chest + .070) < .026); b2 = sl & (np.abs(al - .60) < .095); m = np.where(b1, box(y, chest - .096, chest - .044, .0015), np.where(b2, box(al, .505, .695, .006), 0)); mark = m * (.85 + .3 * worn) * (1 - .55 * dirt)
         gap = np.where(zf, np.clip((y - chest - .02) * .50, -.02, .078), .078 * step(nk - .045, nk - .02, y)) - ax; vest = np.where(ax < ua[0] - .008, 1., 0.) * step(.003, -.003, gap) * step(.004, -.004, y - nk - .005 - .14 * step(.078, .098, ax)) * step(hem + .02, hem + .026, y) * (1 - .9 * line(x - .002, .0035) * zf); edge = np.clip(line(ax - ua[0] + .014, .004) + line(gap + .008, .004) + line(y - hem - .032, .004), 0, 1) * vest; c = c * (1 - .5 * edge[:, None])
     elif part == 'legs':
-        g = lin(col) @ [.3, .6, .1]; base = np.clip(g / max(np.median(g), 1e-5), .45, 1.7) ** .7; kn = at['calf_l'][1]; lx = at['thigh_l'][0]; dirt = np.clip(spots(q, .09, .42) * .55 + .55 * step(.62, .28, y) + .45 * np.exp(-((y - kn - .02) / .07) ** 2) * step(-.02, .05, z), 0, 1); v = base * (1 + .22 * fbm(q * 9, 4) + .08 * fbm(q * 60, 2)); side = line(z - at['calf_l'][2] + .005, .003) * (ax > lx); v *= 1 - .4 * side; v *= 1 + .22 * np.exp(-((y - kn - .02) / .06) ** 2) * step(0, .06, z); c = grey(.5 * v) * (1 - dirt[:, None] * np.array([.42, .47, .54])); high = lambda r: .0016 * fbm(r * [26, 40, 26] + seed, 3) - .0018 * line(r[:, 2] - at['calf_l'][2] + .005, .002) * (np.abs(r[:, 0]) > lx)
+        g = lin(col) @ [.3, .6, .1]; base = np.clip(g / max(np.median(g), 1e-5), .7, 1.35) ** .5; kn = at['calf_l'][1]; lx = at['thigh_l'][0]; dirt = np.clip((step(-.1, .75, fbm(q * [7, 5, 7] + 9, 5)) * .34 + .55 * step(.62, .28, y) + .45 * np.exp(-((y - kn - .02) / .07) ** 2) * step(-.02, .05, z)) * (.62 + .38 * step(-.35, .45, fbm(q * 10 + 5, 4))) + spots(q, .05, .06) * .5 + drops(r, 30, .0025, .012, seed + 1) * .8, 0, 1); v = base * (1 + .08 * fbm(q * 9, 4) + .05 * fbm(q * 60, 2) + .10 * fbm(q * [420, 150, 420], 2)); side = line(z - at['calf_l'][2] + .005, .003) * (ax > lx); v *= 1 - .4 * side; v *= 1 + .22 * np.exp(-((y - kn - .02) / .06) ** 2) * step(0, .06, z); c = grey(.5 * v) * (1 - dirt[:, None] * np.array([.42, .47, .54])); high = lambda r: .0016 * fbm(r * [26, 40, 26] + seed, 3) - .0018 * line(r[:, 2] - at['calf_l'][2] + .005, .002) * (np.abs(r[:, 0]) > lx)
     elif part == 'boot': g = lin(col) @ [.3, .6, .1]; base = np.clip(g / max(np.median(g), 1e-5), .4, 2.2) ** .8; d = np.clip(.65 * step(.10, .0, y) + .5 * up + .4 * spots(q, .03, .4), 0, 1) * .55; c = grey(.5 * base * (1 + .3 * fbm(q * 40, 3))) * (1 - d[:, None]) + d[:, None] * np.array([.055, .046, .038]); t = 1 - d * .7
     elif part == 'helmet':
-        s = np.clip(sum(line(fbm(q * [30, 55, 30] * f + f * 9, 2) - .05, .012) for f in (1., 1.9)), 0, 1) * step(-.1, .3, fbm(q * 16, 2)); d = np.clip(.75 * step(.60, .32, tag) + .75 * spots(q, .045, .5) + .4 * spots(q, .012, .35), 0, 1); c = grey(.5 * (1 + .10 * fbm(q * 14, 3))) * (1 - d[:, None] * np.array([.52, .55, .58])); c = c * (1 - .30 * s[:, None]) + .10 * s[:, None]; under = step(.115, .095, tag); c = c * (1 - under[:, None]) + under[:, None] * .02; t = 1 - under; high = lambda r: .0003 * fbm(r * 60, 2)
+        s = np.clip(sum(line(fbm(q * [30, 55, 30] * f + f * 9, 2) - .05, .010) for f in (1., 1.9)), 0, 1) * step(.0, .35, fbm(q * 13, 2)); d = np.clip(.50 * step(.58, .30, tag) * (.55 + .45 * step(-.4, .5, fbm(q * 22, 4))) + .16 * step(-.1, .6, fbm(q * [14, 9, 14], 4)) + .45 * spots(q * [1, .6, 1], .030, .05) + .7 * drops(r, 26, .0016, .006, seed + 2), 0, 1); c = grey(.5 * (1 + .035 * fbm(q * 14, 3) + .02 * fbm(q * 300, 2))) * (1 - d[:, None] * np.array([.55, .58, .61])); dust = up[:, None] * .16 * step(-.5, .5, fbm(q * 11, 3))[:, None]; c = c * (1 - dust) + dust * np.array([.30, .28, .25]); c = c * (1 - .35 * s[:, None]) + .13 * s[:, None]; under = step(.115, .095, tag); c = c * (1 - under[:, None]) + under[:, None] * .02; t = 1 - under; high = lambda r: .0003 * fbm(r * 60, 2)
     elif part == 'mask': y0 = face['brow'] + .012 * face['scale']; w = turnx(r, 82, (0, y0 + .020, face['zc'])); v = (y0 + .052 - w[:, 1]) / .195; win = patch(w[:, 0], v, 0, .40, .098, .20, .003); fr = patch(w[:, 0], v, 0, .40, .118, .29, .003) - win; s = fbm(q * 40, 3); c = grey(.055 * (1 + .5 * s)); c = c * (1 - win[:, None]) + win[:, None] * [.006, .014, .010] + np.clip(fr, 0, 1)[:, None] * .16; t[:] = 0
     elif part == 'lamp': c = grey(np.where(tag < .16, .55, .035)); mark = step(.17, .14, tag); t[:] = 0
     elif part == 'goggles': y0 = face['brow'] + .012 * face['scale']; w = turnx(r, 6, (0, y0, face['zc'])); g = np.exp(-(((np.abs(w[:, 0]) - .034) / .020) ** 4) - ((w[:, 1] - y0 - .030) / .017) ** 4) * (w[:, 2] > face['zc'] + .04); c = grey(.030 * (1 + .4 * fbm(q * 60, 2))) * (1 - g[:, None]) + g[:, None] * [.012, .010, .006]; t[:] = 0
@@ -563,7 +638,54 @@ def only_moves():
     save(H['types'], acts(store, low), blob)
 
 
-def files():
+def tuck(d):
+    """The skin below the collar lies deeper than it was: it came through the jacket when somebody bent over the rail and looked up."""
+    V = d['V'].astype(float).copy(); y = d['J'][IB['neck_01']][1]; m = np.unique(d['T'][d['part'] == IP['head']]); V[m] -= normals(V, d['T'])[m] * (.032 * step(y + .050, y - .010, V[m][:, 1]))[:, None]; return V
+
+
+def drape(d):
+    """The scarf lies on the jacket, all round, and moves with it: as a plain ring it went into the chest and came out again."""
+    import bpy
+    from mathutils.bvhtree import BVHTree
+    T, part = d['T'], d['part']; mine, top = np.unique(T[part == IP['scarf']]), T[part == IP['top']]
+    if not len(mine): return
+    V = d['V'].astype(float).copy(); W = np.zeros((len(V), len(BONES))); np.put_along_axis(W, d['bones'], d['weights'], 1); tree = BVHTree.FromPolygons(V.tolist(), top.tolist()); n = normals(V, T); jacket = normals(V, top); high = V[top][:, :, 1].max()
+    for i in mine:
+        at, _, f, _ = tree.find_nearest(V[i].tolist()); at = np.array(at); m = jacket[top[f]].mean(0); m /= max(np.linalg.norm(m), 1e-9); over = (V[i] - at) @ m; want = .007 + .017 * step(-.6, .8, n[i] @ m); near = step(high + .012, high - .012, V[i][1])
+        if over < want: V[i] += ((at + m * want) - V[i]) * near
+        k = near * step(.06, .01, abs(over - want)); W[i] = W[i] * (1 - k) + W[top[f]].mean(0) * k
+    b = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, b, 1); d['V'], d['bones'], d['weights'] = V, b, w / w.sum(1, keepdims=True)
+
+
+def body(store, d, i, S=2048):
+    """One body as tables. d['order'] tells afterwards which point of the mesh each entry is."""
+    d['V'] = tuck(d); drape(d)
+    x0, y0 = i % 3 * CELL[0], i // 3 * CELL[1]; T, uv, part = d['T'], d['uv'], d['part']; u = np.round(np.stack([(x0 + uv[..., 0] * CELL[0]) / S, (y0 + (1 - uv[..., 1]) * CELL[1]) / S], -1) * 65535).astype(int); key = np.concatenate([T.reshape(-1, 1), u.reshape(-1, 2), np.repeat(part, 3)[:, None]], 1); un, inv = np.unique(key, axis=0, return_inverse=True); w = np.round(d['weights'][un[:, 0]] * 255).astype(int); w[:, 0] += 255 - w.sum(1); d['order'] = un[:, 0]
+    return dict(points=len(un), triangles=len(T), place=store(d['V'][un[:, 0]].astype(F)), uv=store(un[:, 1:3].astype(np.uint16)), bones=store(d['bones'][un[:, 0]].astype(np.uint8)), weights=store(w.astype(np.uint8)), part=store(un[:, 3].astype(np.uint8)), index=store(inv.reshape(-1).astype(np.uint16)))
+
+
+DEEP = dict(top=.0034, legs=.0034, scarf=.003, head=.0016, hand=.002)          # how far a crease lies under the smoothed surface when it is fully dark
+
+
+def calm(kind, d):
+    """The light at every texel without the grain of its few rays: the wide shade is made smooth inside each piece of the pattern, the sharp shade of the folds is taken off before and put back after."""
+    from scipy.ndimage import gaussian_filter, label, find_objects
+    from scipy.spatial import cKDTree
+    fold = np.ones(len(d['tp']))
+    for name, deep in DEEP.items():
+        m = d['tp'] == IP[name]; mine = [p for p in parts(kind)[0] if p['part'] == name] if m.any() else []; at, val = [], []
+        for p in mine: jv, jt, ji = join(p['v'], p['t']); low = ((smooth(jv, jt, 8)[ji] - p['v']) * p['n']).sum(1) / deep; at.append(p['v']); val.append(1 - .55 * step(0, 1.2, low) + .12 * step(0, 1.2, -low))
+        if mine: dd, j = cKDTree(np.concatenate(at)).query(d['pos'][m], k=3); iw = 1 / (dd + 1e-4); fold[m] = (np.concatenate(val)[j] * iw).sum(1) / iw.sum(1)
+    w, h = CELL; grid_ = np.zeros((2, h, w)); full = np.zeros((h, w), bool); ys, xs = d['ys'], d['xs']; grid_[:, ys, xs] = d['AO'] / np.maximum(fold, .3), d['TOP']; full[ys, xs] = True; whose = np.zeros((h, w), int); whose[ys, xs] = d['tp']; isl, n = label(full); done = np.zeros_like(grid_)
+    for i, box_ in enumerate(find_objects(isl)):
+        m = (isl[box_] == i + 1).astype(float); k = 1. if PARTS[np.bincount(whose[box_][m > 0]).argmax()] in ('top', 'legs', 'scarf', 'helmet') else .28          # small pieces and faces keep their finer shade
+        for a, wide in ((0, 5. * k), (1, 8. * k)): q = gaussian_filter(m, wide); done[a][box_] += np.where(m > 0, gaussian_filter(grid_[a][box_] * m, wide) / np.maximum(q, 1e-6), 0)
+    ao, top = done[0][ys, xs] * fold, done[1][ys, xs]; m = d['tp'] == IP['scarf']          # the scarf was measured half inside the jacket: its shade follows from where it faces
+    if m.any(): p, n = d['pos'][m], d['N'][m]; way = p - d['J'][IB['neck_01']] - [0, 0, .012]; way[:, 1] = 0; way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9); out = step(-.7, .5, (n * way).sum(1) + .5 * n[:, 1]); ao[m] = (.30 + .70 * out) * fold[m]; top[m] = step(-.3, .7, n[:, 1]) * .8
+    return np.clip(ao, 0, 1), np.clip(top, 0, 1)
+
+
+def files(only=False):
     from PIL import Image
     from scipy.ndimage import distance_transform_edt
     types = [k for k in TYPES if os.path.exists(os.path.join(TMP, f'low_{k}.npz'))]; S = 2048; C, M, NM = np.zeros((S, S, 4), F), np.zeros((S, S, 4), F), np.full((S, S, 3), .5, F); NM[..., 2] = 1; full = np.zeros((S, S), bool); blob, info = [], []; pos_ = 0
@@ -571,14 +693,15 @@ def files():
         nonlocal pos_
         b = np.ascontiguousarray(x).tobytes(); at = pos_; blob.append(b + b'\0' * (-len(b) % 4)); pos_ += len(blob[-1]); return at
     for i, k in enumerate(types):
-        d = np.load(os.path.join(TMP, f'low_{k}.npz')); at = dict(zip(BONES, d['J'])); face = json.loads(str(d['face'])); hem = float(d['hem']); tp = d['tp']; x0, y0 = i % 3 * CELL[0], i // 3 * CELL[1]; row, col = y0 + CELL[1] - 1 - d['ys'], x0 + d['xs']
+        d = dict(np.load(os.path.join(TMP, f'low_{k}.npz'))); d['AO'], d['TOP'] = calm(k, d); at = dict(zip(BONES, d['J'])); face = json.loads(str(d['face'])); hem = float(d['hem']); tp = d['tp']; x0, y0 = i % 3 * CELL[0], i // 3 * CELL[1]; row, col = y0 + CELL[1] - 1 - d['ys'], x0 + d['xs']
         for j, name in enumerate(PARTS):
             m = tp == j
             if not m.any(): continue
             c, t, mk, vs, n = paint(name, d['R'][m], d['pos'][m], d['TAG'][m], d['COL'][m], d['SRC'][m], d['AO'][m], d['TOP'][m], d['N'][m], at, face, hem, TYPES[k]['seed'], TYPES[k]['sex'], 'jacket' in TYPES[k]); C[row[m], col[m], :3] = srgb(c); C[row[m], col[m], 3] = t; M[row[m], col[m]] = np.stack([d['AO'][m], d['TOP'][m], mk, vs], 1); NM[row[m], col[m]] = n * .5 + .5
-        full[row, col] = True; T, uv, part = d['T'], d['uv'], d['part']; u = np.round(np.stack([(x0 + uv[..., 0] * CELL[0]) / S, (y0 + (1 - uv[..., 1]) * CELL[1]) / S], -1) * 65535).astype(int); key = np.concatenate([T.reshape(-1, 1), u.reshape(-1, 2), np.repeat(part, 3)[:, None]], 1); un, inv = np.unique(key, axis=0, return_inverse=True); w = np.round(d['weights'][un[:, 0]] * 255).astype(int); w[:, 0] += 255 - w.sum(1)
-        info.append(dict(name=k, size=TYPES[k]['size'], points=len(un), triangles=len(T), place=store(d['V'][un[:, 0]].astype(F)), uv=store(un[:, 1:3].astype(np.uint16)), bones=store(d['bones'][un[:, 0]].astype(np.uint8)), weights=store(w.astype(np.uint8)), part=store(un[:, 3].astype(np.uint8)), index=store(inv.reshape(-1).astype(np.uint16)), joints=np.round(d['J'], 5).tolist())); log(k, 'painted', len(un), 'points')
-    near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=80, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=84, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=74, alpha_quality=60, method=4, exact=True)
+        cell = (slice(y0, y0 + CELL[1]), slice(x0, x0 + CELL[0])); at3 = np.full((CELL[1], CELL[0], 3), np.nan); at3[row - y0, col - x0] = d['pos']; bend = crests(NM[cell] * 2 - 1, at3)[row - y0, col - x0]; hard = np.isin(tp, [IP[p] for p in ('top', 'legs', 'hand', 'scarf', 'boot', 'helmet')]); k_ = np.where(hard, bend, 0) * np.where(tp == IP['helmet'], .4, 1); light_ = 1 + .55 * np.clip(k_, 0, .55) - .60 * np.clip(-k_, 0, .60); C[row, col, :3] = srgb(lin(C[row, col, :3]) * light_[:, None])
+        full[row, col] = True; info.append(dict(name=k, size=TYPES[k]['size'], **body(store, dict(d), i), joints=np.round(d['J'], 5).tolist())); log(k, 'painted')
+    near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=88, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=90, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=88, alpha_quality=70, method=4, exact=True)
+    if only: log('pictures', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}); return
     low = {}
     for k in types: d = np.load(os.path.join(TMP, f'low_{k}.npz')); m = (d['part'] == IP['boot']); ix = np.unique(d['T'][m]); ix = ix[d['V'][ix][:, 1] < .05]; W = np.zeros((len(ix), len(BONES))); np.put_along_axis(W, d['bones'][ix], d['weights'][ix], 1); low[k] = (d['J'], d['V'][ix], W)
     mv = acts(store, low); save(info, mv, blob); log('files', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd.bin', 'crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}, 'moves', len(mv), 'pictures', sum(m['frames'] for m in mv))
@@ -612,5 +735,7 @@ if __name__ == '__main__':
     elif a[0] in ('sew', 'shape'): dict(sew=sew, shape=shape)[a[0]](a[1])
     elif a[0] == 'paint': files(); check()
     elif a[0] == 'moves': only_moves(); check()
+    elif a[0] == 'near': near()
+    elif a[0] == 'colours': files(True)
     elif a[0] == 'check': check()
     else: sys.exit(__doc__)

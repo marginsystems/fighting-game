@@ -36,10 +36,11 @@ vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.
 vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; if (n.y > 0.) s.y *= over; return ((side(x) * s.x + side(y) * s.y + side(z) * s.z) * uCool + (side(x + 6) * s.x + side(y + 6) * s.y + side(z + 6) * s.z) * uHot) * uReach; }
 void main() {
   vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt);
-  vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
+  bool inner = gl_FrontFacing == (dot(cross(vX, vY), vZ) < 0.);          // the inside of a collar or a sleeve. Half the people are mirrored, their faces turn the other way round
+  vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); if (inner) n = -n; float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
   int part = int(vKind.x + .5); if (part == 1 && vRim < .05 + .60 * clamp((col.g - .15) * 2.5, 0., 1.)) discard;          // a beard ends in hairs, not in a cut edge
   if (part == 2) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands without the hard patches. The picture is plain grey here (mean .34 to .40 on the five bodies), the colour of glove or skin comes from the tint below
-  float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .5 : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
+  float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .34 + .32 * (1. - smoothstep(.28, .46, col.g)) : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
   vec3 tint = vTint.rgb, glow = vec3(0.); if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., col.a);
   if (part == 1) c = mix(vSkin, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
@@ -59,6 +60,7 @@ void main() {
   float nl = max(dot(n, uSkyDir), 0.); sT += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, uSkyDir, a), 30.); dif += uSkyCol * uCool * fuzz * .5 * smoothstep(-.3, .6, dot(n, uSkyDir)) * 3.14159 * top; spe += sT * over * low;
   vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
+  if (inner) { dif *= .22; spe *= .1; }
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.);
 }`
 // halos of the flares and helmet lamps: a card that faces the eye, added on top
@@ -69,11 +71,17 @@ const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 
 
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
 
-export async function createCrowd({ renderer, quality = 'high', layout = L, light, U: shared = U } = {}) {
-  const loaded = await Promise.all([again(() => fetch(`${BASE}stage/crowd.bin`).then((r) => { if (!r.ok) throw new Error(`crowd.bin ${r.status}`); return r.arrayBuffer() })), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4 }))]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
+export async function createCrowd({ renderer, quality = 'high', simple = quality === 'low', layout = L, light, U: shared = U } = {}) {
+  const get = (n) => again(() => fetch(`${BASE}stage/${n}`).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer() })), open = (f) => {
+    const size = new Uint32Array(f, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(f, 4, size))), at = 4 + size
+    if (H.types.some((t) => at + Math.max(t.index + t.triangles * 6, (t.rim || 0) + t.points) > f.byteLength)) throw new Error('the file is cut short'); return [H, (A, o, n) => new A(f, at + o, n)]
+  }
+  // the finer bodies: whatever is wrong with this file costs only them
+  const closer = simple ? null : get('crowd_near.bin').then(open).catch((e) => { console.warn('stage: without the finer workers', e.message || e) })
+  const loaded = await Promise.all([get('crowd.bin'), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4 })), closer]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
   if (!loaded) { const no = () => {}; return { group: new THREE.Group(), people: [], clips: [], mood: no, crowd: no, jolt: no, wall: no, slam: no, update: no, reset: no, dispose: no } }
-  const [file, tColour, tNormal, tMask] = loaded
-  const size = new Uint32Array(file, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))), at0 = 4 + size, B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), read = (A, o, n) => new A(file, at0 + o, n), FPS = H.fps, WIDE = 16
+  const [file, tColour, tNormal, tMask, near] = loaded, [H, read] = open(file), [fine, readFine] = near || []
+  const B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), FPS = H.fps, WIDE = 16
   const low = quality === 'low', rand = chance(20261224), pick = (a) => a[Math.floor(rand() * a.length) % a.length], group = new THREE.Group(); group.name = 'crowd'
 
   // who stands where. face: square to the barrier in front of them, reach: how far its top bar is, bar: how high above their ground
@@ -83,7 +91,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? i / (n - 1) : .5, p = row.from.map((v, k) => v + (row.to[k] - v) * u), step = Math.hypot(row.to[0] - row.from[0], row.to[2] - row.from[2]) / Math.max(1, n - 1); let type; do type = Math.floor(rand() * H.types.length); while (type === last || (H.types[type].name === 'woman' && rand() < .35)); last = type
       const off = (rand() - .5) * step * .42, deep = (rand() - .5) * (rail ? .10 : .26); if (wall) { p[2] += off; p[0] += deep } else { p[0] += off; p[2] += deep }
-      people.push({ row: row.name, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (H.types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
+      people.push({ row: row.name, near: !!fine && wall && rail, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (H.types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
     }
     first += row.n
   }
@@ -105,9 +113,11 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     look.set([0, rand() < .22 ? .55 + rand() * .45 : 0, m.y, m.point], (i * WIDE + 14) * 4)
   })
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
-  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .006 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloth = glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide }), order = [], owner = []
+  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .006 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloths = [uniforms, { ...uniforms, uSoft: { value: 0 } }].map((u) => glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide })), order = []
 
   // the border of the beards: 0 on it, 1 inside. The shader frays it along the hairs
+  // a beard gets thin towards the ear, over its upper four centimetres
+  const thin = (rim, place, part) => { let top = 0; part.forEach((p, i) => { if (p === 1) top = Math.max(top, place[i * 3 + 1]) }); part.forEach((p, i) => { if (p === 1) rim[i] *= Math.min(1, (top - place[i * 3 + 1]) / .042) }); return rim }
   const rims = (t) => {
     const p = read(Float32Array, t.place, t.points * 3), part = read(Uint8Array, t.part, t.points), ix = read(Uint16Array, t.index, t.triangles * 3), out = new Uint8Array(t.points).fill(255), key = (i) => [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 2000)).join(), sides = new Map(), rim = new Set()
     for (let i = 0; i < ix.length; i += 3) if (part[ix[i]] === PART.hair) for (let j = 0; j < 3; j++) { const e = [key(ix[i + j]), key(ix[i + (j + 1) % 3])].sort().join('|'); sides.set(e, (sides.get(e) || 0) + 1) }
@@ -116,17 +126,19 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     return out
   }
 
-  // one draw call for each body
-  H.types.forEach((t, k) => {
-    const mine = people.map((m, i) => i).filter((i) => people[i].type === k); if (!mine.length) return
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, t.place, t.points * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(read(Uint16Array, t.uv, t.points * 2), 2, true)); g.setAttribute('bones', new THREE.BufferAttribute(read(Uint8Array, t.bones, t.points * 4), 4)); g.setAttribute('weights', new THREE.BufferAttribute(read(Uint8Array, t.weights, t.points * 4), 4, true)); g.setAttribute('part', new THREE.BufferAttribute(read(Uint8Array, t.part, t.points), 1)); g.setAttribute('rim', new THREE.BufferAttribute(rims(t), 1, true)); g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(mine), 1)); g.setAttribute('torch', a); g.instanceCount = mine.length; order.push(mine); owner.push(a)
-    const mesh = new THREE.Mesh(g, cloth); mesh.frustumCulled = false; mesh.name = `crowd ${t.name}`; group.add(mesh)
-  })
+  // one draw call for each body, and one more for its finer version: those who lean on the side barriers come closest to the camera
+  const draw = (t, k, read, near) => {
+    const mine = people.map((m, i) => i).filter((i) => people[i].type === k && people[i].near === near); if (!mine.length) return
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, t.place, t.points * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(read(Uint16Array, t.uv, t.points * 2), 2, true)); g.setAttribute('bones', new THREE.BufferAttribute(read(Uint8Array, t.bones, t.points * 4), 4)); g.setAttribute('weights', new THREE.BufferAttribute(read(Uint8Array, t.weights, t.points * 4), 4, true)); g.setAttribute('part', new THREE.BufferAttribute(read(Uint8Array, t.part, t.points), 1)); g.setAttribute('rim', new THREE.BufferAttribute(thin(near ? new Uint8Array(read(Uint8Array, t.rim, t.points)) : rims(t), read(Float32Array, t.place, t.points * 3), read(Uint8Array, t.part, t.points)), 1, true)); g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
+    const torch = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 4), 4).setUsage(THREE.DynamicDrawUsage), who = new THREE.InstancedBufferAttribute(new Float32Array(mine), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('who', who); g.setAttribute('torch', torch); g.instanceCount = mine.length; order.push({ mine, who, torch, g })
+    const mesh = new THREE.Mesh(g, cloths[+near]); mesh.frustumCulled = false; mesh.name = `crowd ${t.name}${near ? ' near' : ''}`; group.add(mesh)
+  }
+  H.types.forEach((t, k) => { draw(t, k, read, false); if (fine) draw(fine.types[k], k, readFine, true) })
   const cards = (n, src, o, w) => { const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(w, w); g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.setIndex(q.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage), b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('at', a); g.setAttribute('tone', b); g.instanceCount = n; const m = new THREE.Mesh(g, glsl({ vertexShader: src.v, fragmentShader: src.f, transparent: true, depthWrite: false, ...o })); m.frustumCulled = false; group.add(m); return { a, b, m } }
   const shadow = cards(N, FOOT, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 2), holders = people.map((m, i) => i).filter((i) => people[i].flare), lamps = people.map((m, i) => i).filter((i) => people[i].light), halo = cards(holders.length + lamps.length, HALO, { uniforms: { ...shared }, blending: THREE.AdditiveBlending }, 2); shadow.m.renderOrder = 3; halo.m.renderOrder = 6
 
   // ---- acting: everybody plays one move at a time; a new one starts from wherever the body is
+  const right = new THREE.Vector3(), ahead = new THREE.Vector3(); let half = 1
   const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }; let time = 0, eye = 0      // sang: how many go on chanting after a short fright
   const start = (m, name, after = 0, fade = .32) => { m.next = { name, after, fade } }
   const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'                      // nothing else takes the jump back from them, not even while it is still to come
@@ -192,7 +204,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     wall(side = 1, power = 1) { const o = typeof side === 'object' ? side : { side, power }; crowd.jolt(o.side < 0 ? -1 : 1, Math.min(o.power ?? 1, 3) / 3) },
     // a body hits the floor: a short fright. A cheer that is bigger goes on, and a chant starts again when the fright is over
     slam({ power = 1 } = {}) { const a = .35 * Math.min(power, 1.6), sang = state.name === 'chant' ? state.amount : state.sang; if (state.left < Infinity && state.amount > a) return; crowd.mood('gasp', a); state.sang = sang },
-    update(dt, real = dt, { x = 0 } = {}) {
+    update(dt, real = dt, { x = 0, camera } = {}) {
       dt = Math.min(dt, .1); time += dt; state.beat += dt; eye += (x - eye) * (1 - Math.exp(-dt * 2.2))
       if (state.left < Infinity && (state.left -= dt) <= 0) { if (state.sang) crowd.mood('chant', state.sang); else { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && (!m.clip.once || m.now === 'back') && !jumps(m)) { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } } }
       let h = 0
@@ -207,11 +219,18 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
       })
       for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.6, .92, .42, f) }
       for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, .75, .9, 1.1, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
-      order.forEach((mine, k) => mine.forEach((i, n) => { const m = people[i], p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) owner[k].setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else owner[k].setXYZW(n, 0, -9, 0, 0) }))
-      for (const a of owner) a.needsUpdate = true; halo.a.needsUpdate = halo.b.needsUpdate = shadow.a.needsUpdate = true; tBones.needsUpdate = true; tLook.needsUpdate = true
+      // only those who stand in the picture are drawn, or in its mirror on the floor. Up and down do not count
+      if (camera) { right.set(1, 0, 0).applyQuaternion(camera.quaternion); ahead.set(0, 0, -1).applyQuaternion(camera.quaternion); half = Math.tan(camera.fov * Math.PI / 360) * camera.aspect }
+      const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.x - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })
+      for (const { mine, who, torch, g } of order) {
+        let n = 0
+        for (const i of mine) { const m = people[i]; if (!inside(m)) continue; const p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) torch.setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else torch.setXYZW(n, 0, -9, 0, 0); who.setX(n++, i) }
+        g.instanceCount = n; who.needsUpdate = torch.needsUpdate = true
+      }
+      halo.a.needsUpdate = halo.b.needsUpdate = shadow.a.needsUpdate = true; tBones.needsUpdate = true; tLook.needsUpdate = true
     },
     reset() { state.name = 'idle'; state.left = Infinity; state.sang = 0; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
-    dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [cloth, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own]) x?.dispose?.() },
+    dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [...cloths, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own]) x?.dispose?.() },
   }
   for (const m of people) m.kick = 0
   group.userData.crowd = crowd
