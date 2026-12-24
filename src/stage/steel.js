@@ -27,13 +27,13 @@ const LOOK = {
 }
 
 const VERT = /* glsl */`
-attribute vec4 _edge, color; varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
+attribute vec4 _edge, color; varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
 #if defined(MAPPED)
 attribute vec2 uv1; varying vec2 vL;
 #elif defined(DOTS)
 attribute vec4 cool, hot; centroid varying vec3 vCool, vHot;
 #else
-attribute float ao; varying float vA; varying vec3 vR, vRn; uniform mat4 uRest;
+attribute float ao; centroid varying float vA; varying vec3 vR, vRn; uniform mat4 uRest;
 #endif
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.); if (cameraPosition.y < 0.) w.y = max(w.y, .001);          // the floor's mirror looks from below: nothing under the floor may hide it
@@ -63,7 +63,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
-varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
+varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
 #ifdef SHEET
 uniform sampler2D tWords;
 #endif
@@ -73,7 +73,7 @@ uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
 uniform vec2 uRange; centroid varying vec3 vCool, vHot;
 #else
-${FLOOD} varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12], uLeft[12], uSeen[4], uBlockAt, uBlockCol;
+${FLOOD} centroid varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12], uLeft[12], uSeen[4], uBlockAt, uBlockCol;
 vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return nightCool(uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) + nightHot(uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z); }
 // the same with the lamps where they are: h and c is their light at this pixel without anything in the way
 vec3 here(vec3 n, vec3 h, vec3 c) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return nightCool(uLeft[x] * s.x + uLeft[y] * s.y + uLeft[z] * s.z + c) + nightHot(uLeft[x + 6] * s.x + uLeft[y + 6] * s.y + uLeft[z + 6] * s.z + h); }
@@ -82,7 +82,7 @@ vec3 bump(vec3 n, vec2 uv, vec3 t) {
   vec3 px = dFdx(vP), py = dFdy(vP); vec2 a = dFdx(uv), b = dFdy(uv); vec3 q = cross(py, n), r = cross(n, px), T = q * a.x + r * b.x, B = q * a.y + r * b.y; float d = max(dot(T, T), dot(B, B)); return d < 1e-20 ? n : normalize((T * t.x + B * t.y) * inversesqrt(d) + n * max(t.z, .001));
 }
 void main() {
-  vec3 n0 = normalize(vN), v = normalize(cameraPosition - vP), alb, m = vec3(1., .6, 0.); vec2 uv = vUv / uTile;
+  vec3 n0 = normalize(vN), v = normalize(cameraPosition - vP), alb, m = vec3(1., .6, 0.); vec2 uv = vUv / uTile; vec4 tone = clamp(vC, 0., 1.);          // what a corner knows must stay between the corners: below zero it was a black dot
 #ifdef PLAIN
   alb = uTint; vec3 n = n0;
 #else
@@ -103,7 +103,14 @@ void main() {
 #endif
   vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
-  alb *= (.70 + .60 * cloud) * (.80 + .40 * vC.g); float grime = smoothstep(.70 - vC.r * .9, 1.45 - vC.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
+  alb *= (.70 + .60 * cloud) * (.80 + .40 * tone.g); float grime = smoothstep(.70 - tone.r * .9, 1.45 - tone.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
+#ifdef RUNS
+  // upright old steel: from a bolt or a seam rust runs down, wavers, grows thin and ends. No two runs alike
+  { float up = 1. - smoothstep(.25, .60, an.y), sway = (texture2D(tDirt, q * vec2(.37, .9)).r - .5), run = 0.; for (int i = 0; i < 2; i++) { vec2 size = i == 0 ? vec2(.150, 1.70) : vec2(.062, .74), c = q / size + vec2(sway * .5, 0.); c.y += fract(sin(floor(c.x) * 12.9898 + float(i) * 4.1) * 437.585) * 9.; vec3 h = fract(vec3(floor(c), float(i) + 1.).xyx * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
+  vec2 f = fract(c); float long_ = mix(.22, .95, h.y * h.y), t = (mix(long_, 1., h.x) - f.y) / long_, wide = mix(.20, .05, t) * (.6 + .8 * h.z), soft = max(fwidth(q.x) / size.x, .05); run = max(run, step(0., t) * step(t, 1.) * step(h.z, .62) * smoothstep(0., .04, t) * (1. - t) * smoothstep(wide + soft, max(wide - soft, 0.), abs(f.x - .5 + (h.x - .5) * .4)) * min(1., (wide * 2.) / soft)); }
+  float rust = clamp(run * (1.1 + .9 * (cloud - .5)), 0., 1.) * .8 * up, old = smoothstep(.36, .62, texture2D(tDirt, q * vec2(.9, .22) + .13).r * .6 + d2.r * .4) * up;
+  alb *= mix(.80, 1.10, old); alb = mix(alb, vec3(.100, .052, .030) * (.6 + .7 * d2.b), rust); rough = mix(rough, .88, rust); metal *= 1. - rust; }
+#endif
 #ifdef SHEET
   // the four walls (flat, at the edge of the hall: the round duct before them is none): sheets of 2.6 x .92 metres in rows, no two of the same age, some rusty all over. Rust runs down from their laps, and the smoke
   // over the pour has blackened the middle of the back wall
@@ -122,12 +129,12 @@ void main() {
   alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r));
   // oil and rubbing (color.a). Where dirt lies it is black grease that shines, where metal runs on metal it is bare and bright, with fine marks
 #ifdef PLAIN
-  float fat = vC.a, bare = 0.; rough = mix(rough, .45, fat);
+  float fat = tone.a, bare = 0.; rough = mix(rough, .45, fat);
 #else
-  float mark = vC.r + .34 * (cloud - .5), fat = vC.a * smoothstep(.30, .62, mark), bare = vC.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
+  float mark = tone.r + .34 * (cloud - .5), fat = tone.a * smoothstep(.30, .62, mark), bare = tone.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
   alb = mix(alb, uWear.rgb * (.25 + .25 * d2.b) + alb * .8, bare * .9); rough = mix(rough, .22 + .22 * d.g + .10 * m.g, bare * .9); metal = mix(metal, 1., bare); alb = mix(alb, vec3(.014, .013, .012), min(1.1 * fat, 1.)); rough = mix(rough, .28 + .40 * d2.r, fat); metal *= 1. - fat;
 #endif
-  float scale = smoothstep(.06, .40, vC.b); alb *= 1. - .55 * scale; rough = mix(rough, .85, scale * .7);          // what glows has a dark skin
+  float scale = smoothstep(.06, .40, tone.b); alb *= 1. - .82 * scale; rough = mix(rough, .85, scale * .7);          // what glows has a dark skin
   float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
 #if defined(MAPPED) || defined(DOTS)
@@ -146,17 +153,17 @@ void main() {
   vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
   col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror * shut + alb * metal * arrive * .35;
 #else
-  float shade = vA * m.r; vec3 eh = vec3(0.), ec = vec3(0.), sh = vec3(0.), sc = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe), up = step(0., n); float nl = max(dot(n, l), 0.), hs = dot(n * n, mix(uSeen[1], uSeen[0], up)), cs = dot(n * n, mix(uSeen[3], uSeen[2], up));
+  float own = clamp(vA, 0., 1.), shade = own * m.r; vec3 eh = vec3(0.), ec = vec3(0.), sh = vec3(0.), sc = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe), up = step(0., n); float nl = max(dot(n, l), 0.), hs = dot(n * n, mix(uSeen[1], uSeen[0], up)), cs = dot(n * n, mix(uSeen[3], uSeen[2], up));
   lamp(uPourAt, uPourCol, .3, vP, n, v, a, eh, sh); lamp(uDoorAt, uDoorCol * uDoor, .5, vP, n, v, a, eh, sh); for (int i = 0; i < 4; i++) { vec3 w = uLampAt[i] - vP; lamp(uLampAt[i], uLampCol * smoothstep(.35, .75, w.y / length(w)), .02, vP, n, v, a, ec, sc); } spe += sh * hs * uHot + sc * cs * uCool; spe += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, l, a), 30.);
   vec3 near = vec3(0.); sh = vec3(0.); lamp(uBlockAt, uBlockCol * uHot, .12, vP, n, v, max(a, .2), near, sh); dif += min(near, vec3(6.)); spe += min(sh, vec3(4.)); sh = vec3(0.); lamp(uFloodAt, uFloodCol * uCool * through(vP), .05, vP, n, v, max(a, .2), dif, sh); spe += min(sh, vec3(5.));          // soft and capped: a sharp glint on a thin edge would flicker
   vec3 arrive = here(n, eh * hs / 3.14159, ec * cs / 3.14159) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
-  col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA * shut + alb * metal * arrive * .35;
+  col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * own * own * shut + alb * metal * arrive * .35;
 #endif
   // what glows by itself: in the colours of real heat (the same as hotColour in molten.js). The joints between hot bricks stay darker, and drown where it is hottest. What is only dull red has black flakes of scale.
   // At the edge of a thin triangle the value runs on past its corners: to the tenth power that was one dot of 10000 in the mirrored picture, and a splat of light on the wet floor
   vec3 fire = vP - uFireAt; float hot = clamp(vC.b, 0., 1.), ember = max(hot * mix(.62 + .38 * m.r, 1., smoothstep(.70, 1., hot)) - smoothstep(.02, .12, hot) * (1. - smoothstep(.40, .85, hot)) * (.30 * smoothstep(.30, .62, d2.r * .6 + d.g * .4) - .04), 0.) * (.90 + .06 * step(dot(fire, fire), 9.) * min(uFireCol.r * .05, 1.5));
   col += vec3(4.6 * pow(ember, 2.4), 2.2 * pow(ember, 3.6) + 1.35 * pow(ember, 9.), .3 * pow(ember, 5.) + 1.75 * pow(ember, 10.)) * uHot;
-  col *= min(1., 16. / max(max(col.r, col.g), max(col.b, 1e-3)));          // the glint of a lamp on the edge of one triangle can be a thousand times brighter than all around it: in the glow and on the wet floor that was a flash
+  col = max(vec3(0.), col); col *= min(1., 16. / max(max(col.r, col.g), max(col.b, 1e-3)));          // the glint of a lamp on the edge of one triangle can be a thousand times brighter than all around it: in the glow and on the wet floor that was a flash
   gl_FragColor = vec4(air(col, vP), 1.);
 #ifdef CUT
   gl_FragColor.a = cover;
@@ -166,7 +173,7 @@ void main() {
 // light that comes out of things: lamps, and the night behind dirty glass
 const GLOW = /* glsl */`
 ${AIR}${REFLECT}${SKY}
-varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC; uniform sampler2D tDirt; uniform float uKind; uniform vec2 uRange;
+varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC; uniform sampler2D tDirt; uniform float uKind; uniform vec2 uRange;
 #if defined(MAPPED)
 varying vec2 vL;
 #elif defined(DOTS)
@@ -176,7 +183,7 @@ varying float vA;
 #endif
 void main() {
   vec4 tone = clamp(vC, 0., 1.); vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
-  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * (.35 + .65 * nv) * uCool;          // tone.a: the cold floodlight behind the great wheel
+  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * mix(.14, 1., smoothstep(.10, .85, nv)) * uCool;          // tone.a: the cold floodlight behind the great wheel
   else {                                                               // old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
     vec2 q = abs(vN.y) > .4 ? vP.xz : abs(vN.x) > .7 ? vP.zy : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(tone.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
     if (vP.z < -18. && fract(tone.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
@@ -206,7 +213,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
-    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}) },
+    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}), ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}) },
       uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), ...(name === 'sheet' ? { tWords: { value: words } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
     if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m

@@ -72,8 +72,9 @@ test('stage: nobody leans on a side barrier right behind the line of the fight',
   const b = readFileSync(at('crowd.bin')), H = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url)))
   for (const low of [false, true]) {
     const all = place(L, H.types, chance(20261224), { low }), gone = all.filter((m) => m.gone)
-    assert.deepEqual(gone.map((m) => m.row), ['left', 'right'], `one on each side${low ? ', with fewer people' : ''}`)
+    assert.deepEqual(gone.map((m) => m.row), ['left', 'right', 'walkway right'], `one on each side and one behind the hammer${low ? ', with fewer people' : ''}`)
     for (const m of all) if (m.side && m.rail && !m.gone) assert.ok(Math.abs(m.z) > .5, `${m.row} at ${m.z.toFixed(2)}`)
+    for (const m of all) if (m.row === 'walkway right' && !m.gone) assert.ok(m.x < 3.5 || m.x > 5.3, `the die of the hammer hides the head at ${m.x.toFixed(2)}`)
   }
 })
 
@@ -172,4 +173,6 @@ test('light: what a corner tells a triangle stays between its corners, one dot a
   assert.deepEqual(glow.match(/\bvC\b[^;]*/g), ['vC', 'vC, 0., 1.)'], 'lamps and windows'); assert.match(glow, /vec4 tone = clamp\(vC, 0\., 1\.\)/)
   assert.match(steel, /hot = clamp\(vC\.b, 0\., 1\.\), ember = max\(hot \*/); assert.match(steel, /col \*= min\(1\., 16\. \/ max/); assert.ok(!/ember = [^;]*vC/.test(steel))
   assert.equal(hot.match(/\bvHeat\b/g).length, 2, 'glowing metal: told once, limited once'); assert.match(hot, /clamp\(vHeat, 0\., 1\.2\)/)
+  // steel the same: a corner value below zero was a black dot, and a dark splat in the picture of the wet floor
+  const frag = steel.slice(steel.indexOf('const FRAG'), steel.indexOf('const GLOW')); for (const v of ['vC', 'vA']) { const n = frag.match(new RegExp(`\\b${v}\\b`, 'g')).length, held = frag.match(new RegExp(`clamp\\(${v}(\\.b)?, 0\\., 1\\.\\)`, 'g')).length; assert.equal(n, held + 1, `${v}: told once, then only within its limits`); assert.match(steel, new RegExp(`centroid varying \\w+ ${v}\\b`)) }
 })
