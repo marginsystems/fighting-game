@@ -18,9 +18,9 @@ const SIGNS = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: 
 const copy = (keys) => keys.map((k) => Object.fromEntries(ACTIONS.map((a) => [a, [...(k[a] || [])]])))
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable
 
-// target: where keys are heard. store: something like localStorage. pads: gives the list of gamepads
-export function createInput(target = globalThis.window, { store = safe(() => globalThis.localStorage), pads = () => safe(() => globalThis.navigator?.getGamepads?.()) || [], page = globalThis.document } = {}) {
-  let keys = copy(DEFAULT_KEYS), rumbles = true, active = true, away = false, together = true, wish = null, layout = null, device = 'keys'
+// target: where keys are heard. store: something like localStorage. pads: gives the list of gamepads. touch: the main pointer is a finger, so the first hint shows thumbs, not keys
+export function createInput(target = globalThis.window, { store = safe(() => globalThis.localStorage), pads = () => safe(() => globalThis.navigator?.getGamepads?.()) || [], page = globalThis.document, touch = !!safe(() => globalThis.matchMedia('(pointer: coarse)').matches) } = {}) {
+  let keys = copy(DEFAULT_KEYS), rumbles = true, active = true, away = false, together = true, wish = null, layout = null, device = touch ? 'touch' : 'keys'
   const seat = () => ({ by: new Map(), due: {}, last: 0 }), seats = [seat(), seat()], down = new Map(), pad = new Map(), fingers = { raw: 0, wait: 0, bits: 0 }, hears = { pause: new Set(), device: new Set(), pad: new Set() }
   const tell = (name, data) => { for (const fn of hears[name]) fn(data) }, use = (name) => { if (device !== name) { device = name; tell('device', name) } }
 

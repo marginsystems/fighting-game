@@ -17,6 +17,11 @@ test('both halves of the keyboard: apart for two players, together for one', () 
   const d = desk(); d.input.together = false; d.down('KeyD'); d.down('KeyJ'); d.down('ArrowLeft'); d.down('Numpad3'); assert.equal(d.input.read(0), R | A); assert.equal(d.input.read(1), L | C)
   const o = desk(); o.down('ArrowRight'); o.down('KeyJ'); assert.equal(o.input.read(0), R | A); assert.equal(o.input.read(1), 0)
 })
+test('where a finger is the main pointer the thumbs are named first, until a key is used', () => {
+  const d = desk({ touch: true }), told = []; d.input.on('device', (n) => told.push(n)); assert.equal(d.input.device, 'touch'); assert.equal(d.input.label(0, 'L'), '←'); d.down('KeyD'); assert.equal(d.input.device, 'keys'); assert.equal(d.input.label(0, 'L'), 'A'); assert.deepEqual(told, ['keys'])
+  const was = globalThis.matchMedia; try { for (const matches of [true, false]) { globalThis.matchMedia = (q) => ({ matches: matches && q === '(pointer: coarse)' }); assert.equal(desk().input.device, matches ? 'touch' : 'keys') } } finally { if (was) globalThis.matchMedia = was; else delete globalThis.matchMedia }
+  assert.equal(desk().input.device, 'keys', 'nobody to ask')
+})
 test('a press between two steps is never lost, and two quick ones are two', () => {
   const d = desk(); d.down('KeyJ'); d.up('KeyJ'); assert.equal(d.input.read(0), A); assert.equal(d.input.read(0), 0)
   d.down('KeyJ'); assert.equal(d.input.read(0), A); d.up('KeyJ'); d.down('KeyJ'); assert.equal(d.input.read(0), 0, 'let go for one step'); assert.equal(d.input.read(0), A, 'and pressed again'); assert.equal(d.input.read(0), A); d.up('KeyJ'); assert.equal(d.input.read(0), 0)

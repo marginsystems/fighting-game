@@ -8,8 +8,8 @@ import { Director } from '../src/view/camera.js'
 
 const nothing = () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true } })
 // screens: false is an interface that only knows its first calls and has no screens yet. ui.open is the screen that lies over the game, as in src/ui/index.js
-// camera: the real one, otherwise nothing moves
-export function table({ screens = true, camera = false, kept = {}, ...more } = {}) {
+// camera: the real one, otherwise nothing moves. touch: a phone
+export function table({ screens = true, camera = false, kept = {}, touch = false, ...more } = {}) {
   const on = {}, target = { addEventListener: (n, f) => { on[n] = f }, removeEventListener() {} }, page = { hidden: false, listeners: {}, addEventListener(n, f) { (this.listeners[n] ||= []).push(f) }, removeEventListener() {} }
   const store = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v } }, events = createEvents(), seen = [], said = [], sent = {}, shot = []
   const ui = { open: null, text: '', knows: {}, hud: { show(v) { ui.bars = v }, set(d) { ui.last = d }, combo() {} }, call(name) { said.push(name); return Promise.resolve() }, prompt(text) { ui.text = text }, letterbox(v) { ui.wide = v }, toast(t) { ui.toasted = t }, set(v) { Object.assign(ui.knows, v) }, training(d) { ui.numbers = d } }
@@ -17,7 +17,7 @@ export function table({ screens = true, camera = false, kept = {}, ...more } = {
   if (screens) { for (const n of ['title', 'select', 'pause', 'result']) ui[n] = (d) => { ui.open = n; seen.push(n); sent[n] = d }; ui.versus = (...d) => { ui.open = null; seen.push('versus'); sent.versus = d; return Promise.resolve(true) }; ui.close = () => { ui.open = null; return Promise.resolve() } }
   const world = { cast: ['sable', 'mako'].map((who) => ({ who, body: { hurt() {} } })), resets: 0, size(w, h, r) { world.sized = [w, h, r] }, reset() { world.resets++ }, update() {}, render() {}, fx: nothing(), stage: nothing(), director: { calm: 1, play(keys, base) { shot.push(base); return { t: 0 } }, stop() {}, blow() {}, quake() {}, toScreen: () => [0, 0] } }
   if (camera) { const d = world.director = new Director(16 / 9); world.reset = (m) => { world.resets++; d.reset(...m.f) }; world.update = (m, a, df, dt, real) => d.update(real, ...m.f) }
-  const audio = { songs: [], music(n) { audio.songs.push(n) }, slow(k) { audio.k = k }, volume(kind, v) { audio.loud[kind] = v }, setMuted(v) { audio.muted = v }, muted: false, loud: {} }, memory = createMemory(store), input = createInput(target, { store, pads: () => [], page })
+  const audio = { songs: [], music(n) { audio.songs.push(n) }, slow(k) { audio.k = k }, volume(kind, v) { audio.loud[kind] = v }, setMuted(v) { audio.muted = v }, muted: false, loud: {} }, memory = createMemory(store), input = createInput(target, { store, pads: () => [], page, touch })
   const g = createGame({ world, ui, audio, events, input, memory, page, cinema: null, ...more }), key = (code, down = true) => on[down ? 'keydown' : 'keyup']?.({ code, key: code, repeat: false, preventDefault() {} })
   const run = (seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) g.tick(1 / 60) }, until = (fn, most = 60) => { for (let i = 0; i < most * 60; i++) { if (fn()) return i / 60; g.tick(1 / 60) } assert.fail('it never happened: ' + fn) }
   const soon = () => new Promise((r) => setImmediate(r)), win = (side = 0) => { until(() => g.match.phase === 'fight'); g.match.f[1 - side].hp = 1; g.match.f[1 - side].x = g.match.f[side].x + g.match.f[side].face * .7; g.match.f[1 - side].safe = 0 }

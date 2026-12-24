@@ -78,7 +78,9 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     }
   }
   const boxes = createBoxes((x, y) => world.director.toScreen(x, y)), shots = createShots(world.director), hall = createHall({ events, crowd: (name, amount) => safe(() => world.stage.crowd?.(name, amount)) })
-  const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema }); game.flow = flow; if (ui) ui.onAction = flow.act
+  // where a face stands in the picture, 0 left to 1 right. Nothing when it is not in it
+  const face = (side) => { const p = world.where?.(side, 'head'); if (!p) return; const [x, y] = world.director.toScreen(p[0], p[1] + .08, p[2]); if (x > 0 && x < 1 && y > 0 && y < 1) return x }
+  const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face }); game.flow = flow; if (ui) ui.onAction = flow.act
 
   // ---- the settings take effect where they belong. The interface knows five names for sound, the sound itself has more groups
   const LOUD = { master: ['master'], music: ['music'], effects: ['hits', 'place', 'crowd'], voices: ['voices'] }, apply = (key) => {

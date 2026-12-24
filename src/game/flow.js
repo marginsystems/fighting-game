@@ -18,7 +18,7 @@ const PEOPLE = { ladder: [true, false], training: [true, false], versus: [true, 
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) } }
 const other = (who) => (who === 'sable' ? 'mako' : 'sable'), name = (who) => FIGHTERS[who].name[0] + FIGHTERS[who].name.slice(1).toLowerCase()
 
-export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, score = arcade }) {
+export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face, score = arcade }) {
   const { settings, data } = memory, partner = createPartner(), training = { dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
   // place: what the player sees (title, select, names, fight, pause, result). kind: what runs (demo, ladder, versus, training, show). mode: what was chosen on the title
   let place = 'off', kind = null, mode = 'ladder', run = null, pair = [data.who, other(data.who)], sets = [0, 0], tape = null, last = null, player = null, scene = null, first = true, sums = [], over = false, seed = 11, turn = 0, seen = -1, lit = '', held = 0
@@ -129,7 +129,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   function result(side) {
     const m = game.match, won = side === 0, [a, b] = sums, d = { who: m.f[side].who, names: m.f.map((f) => name(f.who)), rounds: m.f.map((f) => f.wins), rows: [['Damage', a.damage, b.damage], ['Best combo', a.combo, b.combo], ['Hits landed', a.hits, b.hits], ['Parries', a.parries, b.parries]] }
-    place = 'result'; input.active = false; bars(false)
+    place = 'result'; input.active = false; bars(false); const at = safe(() => face?.(side)); if (at != null) d.at = at          // the column stands on the other side of the winner's face
     if (kind === 'versus') { sets[side]++; d.next = 'Rematch'; if (sets[0] + sets[1] > 1) d.line = `Matches ${sets.join(' to ')}` }
     else if (won) { const top = run.foe.last; run.won(); Object.assign(d, { next: 'Next fight', streak: run.streak, best: data.best }); if (top) d.line = 'The whole ladder. From here it never ends'; else if (run.news && run.streak > 1) d.line = `${run.streak} in a row, your best run` }
     else { d.next = 'Try again'; if (run.streak) d.line = `The run ends at ${run.streak}, best ${data.best}`; run.lost() }
@@ -166,7 +166,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       case 'back': if (d.from === 'select' && place === 'select') title(); break
       case 'finisher': if (m.phase === 'daze' && human(m.winner)) game.tap(m.winner, FINISHERS[m.f[m.winner].who].findIndex((f) => f.id === d.id) === 1 ? IN.Y : IN.X); break
       case 'touch': input.touch(d.held); break
-      case 'set': memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
+      case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
       case 'train': if (d.name in training) { training[d.name] = d.value; help() } break
       case 'bind': input.change(d.player, d.button, d.code); tell(); break
       case 'hint': hints.close(); break

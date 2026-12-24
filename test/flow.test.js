@@ -99,6 +99,17 @@ test('a page that opens straight in a fight has something to show behind the nam
 test('leaving the page pauses a fight, the title goes on', async () => {
   const t = table(), { g, ui, page } = t; g.start(); const hide = () => { page.hidden = true; for (const f of page.listeners.visibilitychange) f(); page.hidden = false }; hide(); assert.equal(g.paused, false); await t.enter(); t.run(1); hide(); hide(); assert.equal(g.paused, true); assert.equal(ui.open, 'pause')
 })
+test('the first hint on a phone shows thumbs, and hints that are switched on again start from the first one', async () => {
+  const t = table({ touch: true }), { g, ui, run, until } = t; await t.enter(); until(() => g.match.phase === 'fight' && ui.text, 12); assert.match(ui.text, /^\[←\] \[→\] Walk/); g.act('hint'); run(3); assert.match(ui.text, /Strike/)
+  const more = table({ kept: t.kept }); await more.enter(); more.until(() => more.g.match.phase === 'fight' && more.ui.text, 12); assert.match(more.ui.text, /Strike/, 'a new start of the page goes on where it was')
+  g.act('pause'); g.act('set', { name: 'hints', value: false }); g.act('resume'); run(3); assert.equal(ui.text, ''); g.act('pause'); g.act('set', { name: 'hints', value: true }); g.act('resume'); run(3); assert.match(ui.text, /Walk/)
+})
+test("the result knows where the winner's face stands, so its column can leave it free", async () => {
+  for (const [side, x, at] of [[0, -1, '0.30'], [1, 1.2, '0.74'], [1, 9, undefined], [0, null, undefined]]) {
+    const t = table(); t.world.where = (s, bone) => (s === side && bone === 'head' && x !== null ? [x, 1.5, 0] : null); t.world.director.toScreen = (a, b) => [.5 + a * .2, b * .4]
+    await t.enter(); if (side) lose(t); else { await twice(t); t.until(() => t.ui.open === 'result', 20) } assert.equal(t.sent.result.at?.toFixed(2), at)
+  }
+})
 // the tape leaves out the entrance, so its last step is not the last tick of the match it was taken from
 test('a tape plays the same fight again, to the last point', async () => {
   const t = table(), { g, run, tap } = t; await t.enter(); let n = 0; const log = []; t.events.on('hit', (e) => log.push([e.side, e.dmg, +e.x.toFixed(6)]))
