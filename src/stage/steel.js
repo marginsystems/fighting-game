@@ -4,9 +4,9 @@ import * as THREE from 'three'
 import { U, AIR, LIT, FLOOD } from './shade.js'
 import { SKY } from './sky.js'
 import { split } from './light.js'
+import { loadPicture } from './pictures.js'
 import D from './furnace.json'
 
-const BASE = import.meta.env?.BASE_URL || './', pic = new THREE.TextureLoader()
 // metres per repeat, how strongly the edges are worn, the bare metal below, colour multiplier, how rough at least, bump, how much of the colour stays (greys must be grey)
 const LOOK = {
   steel: { tile: 1.2, wear: .6, bare: [.36, .36, .36], tint: [.60, .61, .625], rough: [.26, .80], metal: .85, bump: 1, sat: .4 },
@@ -39,7 +39,7 @@ void main() {
   vec4 w = modelMatrix * vec4(position, 1.); if (cameraPosition.y < 0.) w.y = max(w.y, .001);          // the floor's mirror looks from below: nothing under the floor may hide it
   vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vE = _edge * 10.9223; vC = color;
 #if defined(MAPPED)
-  vL = uv1;
+  vL = vec2(uv1.x, 1. - uv1.y);
 #elif defined(DOTS)
   vCool = cool.rgb * cool.rgb * sqrt(cool.rgb); vHot = hot.rgb * hot.rgb * sqrt(hot.rgb);
 #else
@@ -170,27 +170,6 @@ void main() {
   gl_FragColor = vec4(air(c, vP), 1.);
 }`
 
-// one lost connection costs a second, a missing file costs one surface: plain grey, or flat where the picture holds the relief
-export const again = (load, times = 2) => load().catch((e) => { if (!times) throw e; return new Promise((r) => setTimeout(r, 300)).then(() => again(load, times - 1)) })
-const plain = (name, e) => { console.warn('stage: without', name, e?.message || ''); return new THREE.DataTexture(new Uint8Array(/_n(ormal)?\.webp/.test(name) ? [128, 128, 255, 255] : new Array(4).fill(/mask|dirt/.test(name) ? 0 : /hot|sky/.test(name) ? 40 : /cool/.test(name) ? 85 : 110)), 1, 1) }
-// Touch devices get pictures of half the width and height, a quarter of the memory; computers always get the full picture. Light maps stay 2048 wide, their charts lie close together.
-// The graphics card shrinks them, because a canvas spoils the pictures that hold numbers in their fourth channel. The result comes back as plain numbers, so it survives a lost context
-let card = null, half = null
-export const pictures = (renderer, small) => { card = small ? renderer : null; half?.material.dispose(); half?.geometry.dispose(); half = null }
-export function lighter(t, name = '') {
-  const w = t.image?.width || 1, h = t.image?.height || 1, k = /^env/.test(name) ? 1 : /^light_/.test(name) ? 2048 / Math.max(w, 2048) : Math.max(.5, 512 / Math.max(w, h)); if (!card || !(k < 1)) return t
-  half ||= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main() { gl_FragColor = texture2D(t, v); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending })); half.frustumCulled = false
-  const W = Math.round(w * k), H = Math.round(h * k), flat = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, rt = new THREE.WebGLRenderTarget(W, H, { ...flat, depthBuffer: false }), whole = Object.assign(new THREE.Texture(t.image), flat, { flipY: false, needsUpdate: true }), was = card.getRenderTarget(), data = new Uint8Array(W * H * 4)
-  // whatever goes wrong here (the graphics context can go away while a phone loads): the full picture stays, and the renderer draws where it drew before
-  let done = false; half.material.uniforms.t.value = whole; try { card.setRenderTarget(rt); card.render(half, new THREE.Camera()); card.readRenderTargetPixels(rt, 0, 0, W, H, data); done = !card.getContext().isContextLost() } catch (e) { console.warn('stage: full size', name, e.message) } finally { card.setRenderTarget(was); whole.dispose(); rt.dispose() }
-  return done ? Object.assign(new THREE.DataTexture(data, W, H), { magFilter: THREE.LinearFilter, needsUpdate: true }) : t
-}
-// a picture that holds only one number per point takes one byte there instead of four
-const one = (t) => { const { data: d, width, height } = t.image; if (d) { const a = new Uint8Array(width * height); for (let i = 0; i < a.length; i++) a[i] = d[i * 4]; t.image = { data: a, width, height } } t.format = THREE.RedFormat; return t }
-export function loadPicture(name, { srgb = false, wrap = true, aniso = 8, flip = false, single = false } = {}) {
-  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).then((t) => lighter(t, name)).catch((e) => plain(name, e)).then((t) => { if (single) one(t); t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
-}
-
 // the numbers three.js needs to read a prefiltered panorama
 export function envDefines(env) { const h = env.image?.height || 256, m = Math.log2(h) - 2; return { CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** m, 112))).toFixed(8), CUBEUV_TEXEL_HEIGHT: (1 / h).toFixed(8), CUBEUV_MAX_MIP: m.toFixed(1) } }
 
@@ -198,7 +177,7 @@ export function envDefines(env) { const h = env.image?.height || 256, m = Math.l
 export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }) {
   const aniso = quality === 'low' ? 2 : 8, names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'], tex = {}, blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true
   const jobs = names.flatMap((n) => ['c', 'n', 'm'].map((k) => loadPicture(`tex/${n}_${k}.webp`, { srgb: k === 'c', aniso }).then((t) => { tex[n + k] = t })))
-  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2, flip: true }) : blank); let cool, hot, dirt
+  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank); let cool, hot, dirt
   await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t))])
   const all = new Map(), shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
   // node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door less open than it hangs in the fight

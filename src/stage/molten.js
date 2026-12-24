@@ -261,7 +261,7 @@ function grid(a, b) { const g = new THREE.BufferGeometry(), p = [], ix = []; for
 
 export function createPour({ quality = 'high' } = {}) {
   const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(), N = low ? { sparks: 1080, drops: 90, scale: 110, strands: 30, smoke: 7 } : { sparks: 2250, drops: 200, scale: 300, strands: 64, smoke: 15 }; group.name = 'pour'
-  const own = { uT: { value: 40 }, uShut: { value: .028 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffTexture() }, uSparks: { value: N.sparks }, uDrops: { value: N.drops }, uBlow: { value: new THREE.Vector3(99, 0, 0) }, uCrust: { value: .60 }, uScale: { value: 1.1 } }, uniforms = { ...U, ...own }
+  const own = { uT: { value: 40 }, uShut: { value: .028 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: null }, uSparks: { value: N.sparks }, uDrops: { value: N.drops }, uBlow: { value: new THREE.Vector3(99, 0, 0) }, uCrust: { value: .60 }, uScale: { value: 1.1 } }, uniforms = { ...U, ...own }; puffTexture().then((t) => { own.tPuff.value = t })
   const add = (name, geometry, vertexShader, fragmentShader, order, more) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, ...OVER, ...more })); m.name = name; m.frustumCulled = false; m.renderOrder = order; m.onBeforeRender = (gl) => { gl.getCurrentViewport(port); own.uRes.value.set(port.z, port.w) }; group.add(m); return m }
   const many = (g, n) => { g.instanceCount = n; return g }
   add('pour_bath', grid(low ? 32 : 48, low ? 14 : 22), BATH_V, BATH_F, 0, { depthWrite: true })

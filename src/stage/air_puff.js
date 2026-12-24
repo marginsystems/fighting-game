@@ -1,6 +1,7 @@
-// Small noise and cloud pictures made at start-up, shared by molten steel, smoke, steam and dust.
+// Small pictures of noise and clouds, shared by molten steel, smoke, steam and dust.
 import * as THREE from 'three'
 import { chance } from '../math.js'
+import { loadPicture } from './pictures.js'
 
 const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10)
 let tiles = null, clouds = null
@@ -37,42 +38,10 @@ export function noiseTexture() {
   return tiles
 }
 
-/* Six real little clouds, each worked out as a block of steam with light falling through it, on one picture of 3 x 2.
-   red: light from the right, green: from the left, blue: from above, alpha: how thick */
+// Six real little clouds on one picture of 3 x 2, each worked out as a block of steam with light falling through it (tools/stage/puffs.py)
+// red: light from the right, green: from the left, blue: from above, alpha: how thick. The lowest row comes first
 export const PUFFS = [3, 2]
-export function puffTexture() {
-  if (clouds) return clouds
-  const S = 96, D = 34, [C, R] = PUFFS, W = S * C, H = S * R, out = new Uint8Array(W * H * 4), dice = chance(97), B = 32, box = new Float32Array(B * B * B)
-  for (let i = 0; i < box.length; i++) box[i] = dice()
-  const at = (x, y, z) => {
-    const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), u = fade(x - X), v = fade(y - Y), w = fade(z - Z), a = X & 31, b = X + 1 & 31, c = (Y & 31) << 5, d = (Y + 1 & 31) << 5, e = (Z & 31) << 10, f = (Z + 1 & 31) << 10
-    const p = box[a + c + e] + (box[b + c + e] - box[a + c + e]) * u, q = box[a + d + e] + (box[b + d + e] - box[a + d + e]) * u, s = box[a + c + f] + (box[b + c + f] - box[a + c + f]) * u, t = box[a + d + f] + (box[b + d + f] - box[a + d + f]) * u
-    const m = p + (q - p) * v; return m + (s + (t - s) * v - m) * w
-  }
-  const den = new Float32Array(S * S * D), lx = new Float32Array(S * S * D), rx = new Float32Array(S * S * D), up = new Float32Array(S * S * D), ext = 9 / S
-  for (let k = 0; k < C * R; k++) {
-    const ox = k * 5.3, oy = k * 9.1, sx = .92 + .16 * dice(), sy = .92 + .22 * dice(), lean = (dice() - .5) * .5
-    for (let z = 0; z < D; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const i = (z * S + y) * S + x, X = (x + .5) / S * 2 - 1, Y = (y + .5) / S * 2 - 1, Z = ((z + .5) / D * 2 - 1) * .8, r = Math.hypot((X - lean * Y) * sx, Y * sy, Z * 1.15); den[i] = 0; if (r > 1) continue
-      const wx = at(X * 1.7 + ox, Y * 1.7 + oy, Z * 1.7) - .5, wy = at(X * 1.7 + ox + 11, Y * 1.7 + oy, Z * 1.7 + 7) - .5, px = X + wx * .75 + ox, py = Y + wy * .75 + oy
-      const n = at(px * 2.3, py * 2.3, Z * 2.3 + 3) * .52 + at(px * 4.9, py * 4.9, Z * 4.9 + 8) * .27 + at(px * 10.3, py * 10.3, Z * 10.3) * .14 + at(px * 20.6, py * 20.6, Z * 20.6) * .07
-      const v = (1 - r) * 1.15 + (n - .5) * 2.7 - .27, edge = Math.min(1, (1 - r) * 5); den[i] = v > 0 ? Math.min(1, v * 1.6) * edge : 0
-    }
-    for (let z = 0; z < D; z++) {
-      for (let y = 0; y < S; y++) { let t = 1; for (let x = S - 1; x >= 0; x--) { const i = (z * S + y) * S + x; rx[i] = t; t *= Math.exp(-den[i] * ext) } t = 1; for (let x = 0; x < S; x++) { const i = (z * S + y) * S + x; lx[i] = t; t *= Math.exp(-den[i] * ext) } }
-      for (let x = 0; x < S; x++) { let t = 1; for (let y = S - 1; y >= 0; y--) { const i = (z * S + y) * S + x; up[i] = t; t *= Math.exp(-den[i] * ext) } }
-    }
-    const X0 = (k % C) * S, Y0 = Math.floor(k / C) * S, see = 7 / D
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      let t = 1, a = 0, b = 0, c = 0; for (let z = D - 1; z >= 0; z--) { const i = (z * S + y) * S + x, w = t * (1 - Math.exp(-den[i] * see)); a += rx[i] * w; b += lx[i] * w; c += up[i] * w; t -= w }
-      const o = ((Y0 + y) * W + X0 + x) * 4, A = 1 - t, q = A > .002 ? 255 / A : 0; out[o] = a * q; out[o + 1] = b * q; out[o + 2] = c * q; out[o + 3] = A * 255
-    }
-  }
-  // spread the light a little past the edge, so that soft edges do not turn dark
-  for (let pass = 0; pass < 6; pass++) { const src = out.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const o = (y * W + x) * 4; if (src[o] + src[o + 1] + src[o + 2] > 0) continue; let r = 0, g = 0, b = 0, n = 0; for (const q of [o - 4, o + 4, o - W * 4, o + W * 4]) if (src[q] + src[q + 1] + src[q + 2] > 0) { r += src[q]; g += src[q + 1]; b += src[q + 2]; n++ } if (n) { out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n } } }
-  clouds = new THREE.DataTexture(out, W, H, THREE.RGBAFormat); clouds.magFilter = THREE.LinearFilter; clouds.minFilter = THREE.LinearMipmapLinearFilter; clouds.generateMipmaps = true; clouds.needsUpdate = true
-  return clouds
-}
+export const puffTexture = () => (clouds ||= loadPicture('tex/puffs.webp', { wrap: false, aniso: 1, four: true }))
 
 // hash numbers for the graphics card: four random numbers from two whole numbers
 export const DICE = /* glsl */`

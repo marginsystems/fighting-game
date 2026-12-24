@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import L from './layout.json'
 import B from './dust.json'
 import { U, AIR } from './shade.js'
-import { loadPicture } from './steel.js'
+import { loadPicture } from './pictures.js'
 import { HOTCOLOUR } from './molten.js'
 import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.js'
 
@@ -152,11 +152,11 @@ const card = (low) => shape([-1, low, 0, 1, low, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2
 const strip = () => shape([-1, -1, 0, 1, -1, 0, -1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4])          // three rows. The lowest row of a film lies on the floor in front of it
 
 export async function createAir({ quality = 'high' } = {}) {
-  const book = await loadPicture('tex/dust.webp', { wrap: false, aniso: 1, single: true }), there = book.image.width > 1            // without its pictures there is neither dust nor steam
+  const [book, puffs] = await Promise.all([loadPicture('tex/dust.webp', { wrap: false, aniso: 1, single: true }), puffTexture()]), there = book.image.width > 1            // without its pictures there is neither dust nor steam
   const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(); group.name = 'air'
   const embers = low ? 130 : 280, motes = low ? 60 : 130, rain = low ? 0 : 230, flakes = low ? 60 : 135, mist = low ? 3 : 5, dust = low ? 3 : 5
   const own = {
-    uT: { value: 60 }, uShut: { value: .022 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffTexture() }, tBook: { value: book }, uPic: { value: FILMS.map((n) => new THREE.Vector4(...B[n].pic)) }, uLit: { value: FILMS.map((n) => new THREE.Vector4(...B[n].light)) }, uMov: { value: FILMS.map((n) => new THREE.Vector4(...B[n].move)) }, uView: { value: FILMS.map((n) => new THREE.Vector4(...B[n].view)) }, uMany: { value: new THREE.Vector4(embers, embers + motes, embers + motes + rain, 0) },
+    uT: { value: 60 }, uShut: { value: .022 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffs }, tBook: { value: book }, uPic: { value: FILMS.map((n) => new THREE.Vector4(...B[n].pic)) }, uLit: { value: FILMS.map((n) => new THREE.Vector4(...B[n].light)) }, uMov: { value: FILMS.map((n) => new THREE.Vector4(...B[n].move)) }, uView: { value: FILMS.map((n) => new THREE.Vector4(...B[n].view)) }, uMany: { value: new THREE.Vector4(embers, embers + motes, embers + motes + rain, 0) },
     uGust: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 99, 0)) }, uSlam: { value: Array.from({ length: SLAMS }, () => new THREE.Vector4(0, 0, 99, 0)) }, uFar: { value: new Array(SLAMS).fill(0) },
   }, uniforms = { ...U, ...own }
   const add = (name, geometry, n, vertexShader, fragmentShader, order) => { geometry.instanceCount = n; const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...OVER })); m.name = name; m.frustumCulled = false; m.renderOrder = order; m.layers.set(3); m.onBeforeRender = (gl) => { gl.getCurrentViewport(port); own.uRes.value.set(port.z, port.w) }; group.add(m); return m }

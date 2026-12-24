@@ -4,7 +4,8 @@
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT, FLOOD } from './shade.js'
-import { loadPicture, again, REFLECT, envDefines } from './steel.js'
+import { REFLECT, envDefines } from './steel.js'
+import { loadPicture, again } from './pictures.js'
 import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE, gain } from './workers.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
@@ -81,7 +82,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   }
   // the finer bodies: whatever is wrong with this file costs only them
   const closer = simple ? null : get('crowd_near.bin').then(open).catch((e) => { console.warn('stage: without the finer workers', e.message || e) })
-  const loaded = await Promise.all([get('crowd.bin'), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4 })), closer]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
+  const loaded = await Promise.all([get('crowd.bin'), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4, four: n !== 'normal' })), closer]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
   if (!loaded) { const no = () => {}; return { group: new THREE.Group(), people: [], clips: [], mood: no, crowd: no, jolt: no, wall: no, slam: no, update: no, reset: no, dispose: no } }
   const [file, tColour, tNormal, tMask, near] = loaded, [H, read] = open(file), [fine, readFine] = near || []
   const B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), FPS = H.fps

@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { createLight, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
 import { place, dress, clear, chance, WIDE as ROW } from '../src/stage/workers.js'
+import { loadPicture, pictures } from '../src/stage/pictures.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
@@ -143,9 +144,31 @@ test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   const size = (dir) => readdirSync(at(dir), { withFileTypes: true }).reduce((a, f) => a + (f.isDirectory() ? size(`${dir}${f.name}/`) : statSync(at(dir + f.name)).size), 0); assert.ok(size('./') < 24e6)
 })
 
+test('stage: pictures are unpacked beside the main thread, laid on the card at once and only there, and come back when the card was away', async () => {
+  const was = [globalThis.fetch, globalThis.createImageBitmap, globalThis.ImageData, console.warn], bits = [], laid = [], said = [], asked = {}; let open = 0, most = 0
+  const card = { domElement: new EventTarget(), initTexture(t) { assert.ok(!t.image.shut, 'an empty picture'); laid.push([t, t.image.width, t.source.dataReady, t.flipY]) } }, rest = (ms) => new Promise((go) => setTimeout(go, ms))
+  Object.assign(globalThis, {
+    ImageData: class {}, fetch: async (url) => { const n = asked[url] = (asked[url] || 0) + 1; if (/shaky/.test(url) && n < 3) throw new Error('no connection'); return { ok: !/gone/.test(url), status: 404, blob: async () => ({ url }) } },
+    async createImageBitmap(from, wish) { const { premultiplyAlpha, colorSpaceConversion } = wish; if (!from.url) return { close() {} }; assert.deepEqual([premultiplyAlpha, colorSpaceConversion], ['none', 'none'], 'numbers as they are'); most = Math.max(most, ++open); await rest(1); const b = { width: 64, height: 32, close() { assert.ok(!b.shut); b.shut = true; open-- } }; bits.push(b); return b },
+  }); console.warn = (...a) => said.push(a.join(' '))
+  try {
+    pictures(card); const names = [...Array.from({ length: 20 }, (_, i) => `p${i}.webp`), 'shaky.webp', 'gone_n.webp'], all = await Promise.all(names.map((n) => loadPicture(n, { srgb: n === 'p3.webp' })))
+    assert.equal(laid.length, 21); assert.ok(laid.every(([, w, ready, flip]) => w === 64 && ready && !flip)); assert.ok(most <= 6, `${most} unpacked pictures at the same time`); assert.ok(bits.every((b) => b.shut) && open === 0, 'nothing unpacked stays behind')
+    assert.ok(all.slice(0, 21).every((t) => t.image.width === 64 && t.image.height === 32 && !t.source.dataReady && t.version === 1)); assert.equal(all[3].colorSpace, THREE.SRGBColorSpace)
+    assert.deepEqual([...all[21].image.data], [128, 128, 255, 255], 'a missing relief is flat'); assert.equal(said.length, 1)
+    all[0].dispose(); laid.length = 0; card.domElement.dispatchEvent(new Event('webglcontextrestored')); await rest(60); assert.equal(laid.length, 20); assert.ok(!laid.some(([t]) => t === all[0])); assert.equal(open, 0); assert.ok(Object.values(asked).every((n, i) => n === (/shaky|gone/.test(Object.keys(asked)[i]) ? 3 : 1)), 'no file is asked for again')
+    pictures(null); laid.length = 0; card.domElement.dispatchEvent(new Event('webglcontextrestored')); await rest(20); assert.equal(laid.length, 0, 'over is over')
+  } finally { [globalThis.fetch, globalThis.createImageBitmap, globalThis.ImageData, console.warn] = was; pictures(null) }
+})
+
+test('stage: a picture with numbers in its fourth channel is loaded the way that keeps them in every browser', () => {
+  const four = readdirSync(at('./'), { recursive: true }).filter((f) => { if (!f.endsWith('.webp')) return false; const b = readFileSync(at(f)), k = b.toString('latin1', 12, 16); return k === 'VP8X' ? b[20] & 16 : k === 'VP8L' ? b[24] & 16 : false }).map((f) => f.replaceAll('\\', '/')).sort(), code = (f) => readFileSync(new URL(`../src/stage/${f}`, import.meta.url), 'utf8')
+  assert.deepEqual(four, ['crowd_color.webp', 'crowd_mask.webp', 'tex/puffs.webp']); assert.match(code('crowd.js'), /loadPicture\(`crowd_\$\{n\}\.webp`, \{[^}]*four: n !== 'normal'/); assert.match(code('air_puff.js'), /loadPicture\('tex\/puffs\.webp', \{[^}]*four: true/)
+})
+
 test('light: what a corner tells a triangle stays between its corners, one dot at an edge must not outshine the hall', () => {
   // in a card with 4x anti-aliasing a value may run on past the corners of a thin triangle. Heat to the tenth power made a dot of 10000 out of it, and a flash on the wet floor
-  const code = (f) => readFileSync(new URL(`../src/stage/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''), steel = code('steel.js'), glow = steel.slice(steel.indexOf('const GLOW'), steel.indexOf('export const again')), molten = code('molten.js'), hot = molten.slice(molten.indexOf('export function moltenMaterial')).split('fragmentShader:')[1]
+  const code = (f) => readFileSync(new URL(`../src/stage/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''), steel = code('steel.js'), glow = steel.slice(steel.indexOf('const GLOW'), steel.indexOf('export function envDefines')), molten = code('molten.js'), hot = molten.slice(molten.indexOf('export function moltenMaterial')).split('fragmentShader:')[1]
   assert.deepEqual(glow.match(/\bvC\b[^;]*/g), ['vC', 'vC, 0., 1.)'], 'lamps and windows'); assert.match(glow, /vec4 tone = clamp\(vC, 0\., 1\.\)/)
   assert.match(steel, /hot = clamp\(vC\.b, 0\., 1\.\), ember = max\(hot \*/); assert.match(steel, /col \*= min\(1\., 16\. \/ max/); assert.ok(!/ember = [^;]*vC/.test(steel))
   assert.equal(hot.match(/\bvHeat\b/g).length, 2, 'glowing metal: told once, limited once'); assert.match(hot, /clamp\(vHeat, 0\., 1\.2\)/)

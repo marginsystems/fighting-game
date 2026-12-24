@@ -20,7 +20,6 @@ vec3 outside(vec3 d, float blur) {
 `
 
 export function createSky(picture, works) {
-  picture.wrapS = THREE.RepeatWrapping; picture.generateMipmaps = false; picture.minFilter = THREE.LinearFilter; picture.colorSpace = THREE.NoColorSpace; picture.flipY = false; picture.needsUpdate = true
   const uniforms = { ...U, tSky: { value: picture }, uSky: { value: L.sky.gain * .95 }, tWorks: { value: works }, uWorks: { value: works?.image?.width > 1 ? WORKS.light : 0 } }
   const material = new THREE.ShaderMaterial({ name: 'stage sky', uniforms, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `${AIR}${SKY} varying vec3 vD; void main() { vec3 d = normalize(vD); gl_FragColor = vec4(air(outside(d, 1.) * uCool, cameraPosition + d * 26.), 1.); }` })

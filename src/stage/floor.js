@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT } from './shade.js'
-import { loadPicture } from './steel.js'
+import { loadPicture } from './pictures.js'
 import { wetGround } from './kit/road.js'
 import { OWN } from '../fighter/shared/glsl.js'
 import { Lamps } from '../fighter/shared/lamps.js'
@@ -42,7 +42,7 @@ const SWAP = [
   ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * min(1., metalPic.g + (own.y - .5) * .16 + (1. - calm) * .9);'],
   // two layers of light, stored with more steps in the dark
   ['vec3 baked=texture2D(atlas,clamp(atlasUV,0.,1.)).rgb*atlasRange;', `
-   vec2 floorUv = clamp(atlasUV, 0., 1.); vec3 coolL = texture2D(atlas, floorUv).rgb, hotL = texture2D(atlasHot, floorUv).rgb; coolL = nightCool(coolL * coolL * sqrt(coolL) * uRange.x); hotL = nightHot(hotL * hotL * sqrt(hotL) * uRange.y);
+   vec2 floorUv = clamp(vec2(atlasUV.x, 1. - atlasUV.y), 0., 1.); vec3 coolL = texture2D(atlas, floorUv).rgb, hotL = texture2D(atlasHot, floorUv).rgb; coolL = nightCool(coolL * coolL * sqrt(coolL) * uRange.x); hotL = nightHot(hotL * hotL * sqrt(hotL) * uRange.y);
    vec3 baked = (coolL + hotL) * PI; for (int i = 0; i < 2; i++) { vec2 e = pt - uStand[i].xz; baked *= 1. - .55 * exp(-dot(e, e) * 7.) * exp(-uStand[i].y * 3.5); }`],
   // the edge of a pool follows the dents of the plates
   ['edge+=.042*sin(pt.x*61.+sin(pt.y*48.))+.064*cos(pt.y*39.+sin(pt.x*50.));', 'vec4 d1 = texture2D(tDirt, pt * .23), d2 = texture2D(tDirt, pt * vec2(1.4, 1.1) + .3); edge += (texture2D(tDirt, pt * .47).r - .5) * 1.5 + (d2.r - .5) * .35;'],
@@ -78,7 +78,7 @@ const SWAP = [
 
 // reflection: target with the mirrored picture. It may be smaller than the main picture (src/view/optics.js): the floor looks into it with shares of the main picture, 0 to 1
 export async function createFloor({ steel, bake, reflection, renderer, quality }) {
-  const on = !!bake?.floor, light = (n) => (on ? loadPicture(`floor_${n}.webp`, { wrap: false, aniso: 4, flip: true }) : steel.blank), [mask, cool, hot] = await Promise.all([loadPicture('tex/floor_mask.webp', { wrap: false, aniso: 8 }), light('cool'), light('hot')])
+  const on = !!bake?.floor, light = (n) => (on ? loadPicture(`floor_${n}.webp`, { wrap: false, aniso: 4 }) : steel.blank), [mask, cool, hot] = await Promise.all([loadPicture('tex/floor_mask.webp', { wrap: false, aniso: 8 }), light('cool'), light('hot')])
   const target = reflection || new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), main = new THREE.Vector2(64, 64), mirrorHigh = { value: 64 }
   target.texture.generateMipmaps = true; target.texture.minFilter = THREE.LinearMipmapLinearFilter       // smaller copies of the mirrored picture for the blurred streaks
   const base = new THREE.MeshStandardMaterial({ map: steel.tex.floorc, normalMap: steel.tex.floorn, roughnessMap: steel.tex.floorm, metalnessMap: steel.tex.floorm, roughness: 1, metalness: 1 }); base.normalScale.set(1, -1)

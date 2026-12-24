@@ -6,7 +6,7 @@ import D from './furnace.json'
 import B from './fire.json'
 import { U, AIR } from './shade.js'
 import { HOTCOLOUR } from './molten.js'
-import { loadPicture } from './steel.js'
+import { loadPicture } from './pictures.js'
 import { flames } from './flames.js'
 
 const f1 = (x) => x.toFixed(4), N = f1(B.frames)
