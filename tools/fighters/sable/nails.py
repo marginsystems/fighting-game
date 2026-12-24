@@ -3,7 +3,7 @@ sinks into the fold at the sides and the root and ends in a short free edge. Sho
 import sys
 from skin import *
 
-ACROSS, ALONG, SIZE = [-1, -.9, -.7, -.36, 0, .36, .7, .9, 1], [0, .07, .18, .34, .5, .66, .82, .93, 1], 1024                    # closer together at the rim, where the nail dives under the skin
+ACROSS, ALONG, SIZE = [-1, -.86, -.48, 0, .48, .86, 1], [0, .10, .32, .58, .84, 1], 1024                    # closer together at the rim, where the nail dives under the skin
 CELL = (.25, 1 / 3)                                     # every nail has its own field in the picture
 
 

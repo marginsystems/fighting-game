@@ -2,6 +2,7 @@
 Writes the pieces head, eyes, teeth and brows with their face shapes. Run `python head.py`, then `python head_skin.py` for the textures.
 The work is done in a workshop space (she looks along +x, her right is +z). place() brings it to the pack's space, back() returns."""
 import glob
+import neck
 import pack as body
 from common import *
 from fetch import FACE
@@ -203,10 +204,8 @@ def orbit(v):
 
 
 def cords(v):
-    """the two long muscles from behind the ears to the breastbone, the hollow beside them, and a hint of the throat"""
-    x = v[:, 0] - (.0085 + (v[:, 1] - 1.503) * .30); y, z = v[:, 1], v[:, 2]; r = np.hypot(x, z); a = np.arctan2(np.abs(z), x); mid = np.interp(y, [1.495, 1.520, 1.548, 1.582], [.40, .72, 1.18, 1.78]); s = (a - mid) * r; end = smooth(1.499, 1.516, y) * smooth(1.592, 1.566, y) * smooth(-.010, .004, x + (y - 1.50) * .25)
-    up = np.exp(-(s / .0078) ** 2) * .0020 - np.exp(-((s + .0145) / .0070) ** 2) * .0014 - np.exp(-((s - .0150) / .0090) ** 2) * .0010; up = up * end * np.where(z > 0, 1., .88); throat = np.exp(-(z / .0085) ** 2) * np.exp(-((y - 1.513) / .009) ** 2) * (x > 0) * .0011
-    out = np.stack([x, 0 * x, z], 1) / np.maximum(r, 1e-6)[:, None]; return out * (up + throat)[:, None]
+    """the long muscles of the neck, the same that the body has (neck.py)"""
+    x = v[:, 0] - (.0085 + (v[:, 1] - 1.503) * .30); out = np.stack([x, 0 * x, v[:, 2]], 1); return out * (neck.rise(place(v)) / SIZE / np.maximum(np.linalg.norm(out, axis=1), 1e-6))[:, None]
 
 
 def hug(H, v):
@@ -224,14 +223,14 @@ class Neck:
     """the pack's neck ring, seen from the workshop, and how the head grows out of it"""
     CUT = .0115                                                                         # from here on the head's own mesh begins
     def __init__(self, H):
-        r = body.neck_ring(); self.names = body.body()['names']; self.pv, self.pn, self.pw = r['v'], r['n'], r['w']; self.v, self.n = back(r['v']), unspin(r['n']); self.mid = self.v.mean(0)
+        r = neck.ring(); self.names = body.body()['names']; self.pv, self.pn, self.pw = r['v'], r['n'], r['w']; self.v, self.n = back(r['v']), unspin(r['n']); self.mid = self.v.mean(0)
         import trimesh
         from trimesh.ray.ray_pyembree import RayMeshIntersector
         self.f, _ = H.tri(np.arange(QH)); self.skin = H.v[:NH].copy(); self.R = RayMeshIntersector(trimesh.Trimesh(self.skin, self.f, process=False)); self.bar = trimesh.triangles.points_to_barycentric
         a, r_, _ = self.polar(self.v); self.order = np.argsort(a); self.a = a[self.order]; self.r = r_[self.order]; self.y = self.v[self.order, 1]; 
         r0, r1 = (self.hit(self.a, self.y + h)[0] for h in (.001, .007)); soft = lambda q: np.convolve(np.r_[q[-4:], q, q[:4]], np.hanning(11)[1:-1] / np.hanning(11).sum(), 'valid')
         self.r0 = soft(r0 - (r1 - r0) / 6); self.lean0 = soft((r1 - r0) / .006)
-        B = body.fine(1); own, self.R = self.R, RayMeshIntersector(trimesh.Trimesh(back(B['v']), B['tri'], process=False)); self.lean = soft((self.r - self.hit(self.a, self.y - .005)[0]) / .005); self.R = own
+        B = body.fine(1); own, self.R = self.R, RayMeshIntersector(trimesh.Trimesh(back(B['v'] + B['n'] * neck.rise(B['v'])[:, None]), B['tri'], process=False)); self.lean = soft((self.r - self.hit(self.a, self.y - .005)[0]) / .005); self.R = own
     def axis(self, y): return self.mid[0] + (y - self.mid[1]) * .30
     def polar(self, p): x = p[:, 0] - self.axis(p[:, 1]); return np.arctan2(p[:, 2], x), np.hypot(x, p[:, 2]), p[:, 1]
     def at(self, a, q): return np.interp(a, np.r_[self.a[-6:] - 2 * np.pi, self.a, self.a[:6] + 2 * np.pi], np.r_[q[-6:], q, q[:6]])

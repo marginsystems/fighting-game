@@ -128,7 +128,7 @@ def top():
         col = mix(col, PETROL * 1.25, ink * .92); col = mix(col, WORN, (wear * .18 + shine * .10 + top_ * .16) * (1 - ink) + s_(.0032, 0, e) * .25); col = col * (1 - .22 * dark - .30 * low_)[:, None]; col = mix(col, DUST, dust * .035); col = mix(col, YARN, thread * .62); col = mix(col, BONE, sign * .92)
         w3 = np.where((pet > .5) | (yk > .5), 1., 0)[:, None]; slope = (k[:, 1:3] * .42 * (1 - w3) + g[:, 1:3] * .5 * w3) * (1 - ub[:, None] * .6) * (1 - .7 * np.maximum(ink, sign))[:, None]; rough = .60 + pet * .16 + yk * .20 + ub * .12 - bind * .06; rough = rough + (.44 - rough) * np.maximum(ink, sign) * .9
         return dict(color=col, rough=np.clip(rough + k[:, 3] * .3 - shine * .08 - dark * .06 + dust * .06 + wear * .08, .3, .97), height=h, slope=slope, cavity=1 - np.clip(-q.curve(h, 2.5), 0, 1) * .30)
-    return finish(s, paint, around(s), body(), goal=5500, keep_hems=True)
+    return finish(s, paint, around(s), body(), goal=5250, keep_hems=True)
 
 
 # ---- leggings
