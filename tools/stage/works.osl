@@ -1,0 +1,17 @@
+// Steam and flames of the works (works.py). A cloud rises from a place, leans with the wind and grows; its body is noise that folds back on itself, so it billows. Blender's axes: z is up.
+float folds(point q, int n) { float s = 0, a = .5; point p = q; for (int i = 0; i < n; i++) { s += a * (1 - abs(noise("snoise", p))); p = p * 2.07 + vector(3.1, 7.7, 1.3); a *= .5; } return s; }
+float cloudy(point q, int n) { float s = 0, a = .5; point p = q; for (int i = 0; i < n; i++) { s += a * noise("snoise", p); p = p * 2.03 + vector(5.3, 1.9, 8.1); a *= .5; } return s; }
+
+shader works(int Flame = 0, point From = point(0), float Width = 3, float Grow = .3, float Lean = 6, float High = 100, float Thick = .1, float Size = 12, float Seed = 0, output float Density = 0, output color Glow = 0) {
+  point p = P; float h = p[2] - From[2]; Density = 0; Glow = 0;
+  if (h > 0 && h < High) {
+    float x = pow(h / Lean, 1.5), w = Width + Grow * h, up = h / High; vector o = vector(p[0] - From[0] - x, p[1] - From[1] + x * .25, 0);
+    if (Flame) {
+      point q = point((p[0] - x) / 1.6, p[1] / 1.6, h / 4.2 - Seed); float sway = cloudy(q * .6 + Seed, 3) * up * Width * 2.4, r = length(o + vector(sway, sway * .4, 0)) / (Width * sin(M_PI * pow(up, .55)) + .02);
+      float f = 1 - smoothstep(.35, 1.05, r + (folds(q, 4) - .62) * 1.3 * up); Density = f * .02; Glow = f * mix(color(1, .52, .16), color(1, .24, .035), clamp(up * 1.2 + r * .35, 0, 1)) * (1 - .55 * up);
+    } else {
+      point q = point(p[0] - x, p[1], h) / Size + Seed * vector(1.7, .3, 2.9); q += .55 * vector(cloudy(q * .7, 2), cloudy(q * .7 + 9, 2), cloudy(q * .7 + 17, 2));
+      float r = length(o) / w, body = folds(q, 6) - .56 - .62 * r * r * r + .10 * (1 - up); Density = Thick * smoothstep(0, .22, body) * smoothstep(0, .06, up) * (1 - smoothstep(.55, 1, up)) * (1 - smoothstep(1.0, 1.35, r)) * mix(1, .35, up);
+    }
+  }
+}

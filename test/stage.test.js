@@ -33,6 +33,12 @@ test('stage: machines and workers have measured light of their own', () => {
   assert.equal(light.rows, F.people); assert.equal(light.people.image.data.length, light.rows * 48)
 })
 
+test('stage: the works outside stand where they were painted', () => {
+  const text = (n) => readFileSync(new URL(`../${n}`, import.meta.url), 'utf8'), b = readFileSync(at('works.webp')), tool = text('tools/stage/works.py'), size = [26, 28].map((k) => b.readUInt16LE(k) & 0x3fff); assert.equal(b.toString('latin1', 8, 16), 'WEBPVP8 ')
+  const [, half, low, high] = /SPAN, LOW, HIGH = ([\d.-]+), ([\d.-]+), ([\d.-]+);/.exec(tool).map(Number), light = +/ROOM = [\d.]+, [\d.]+, ([\d.]+)/.exec(tool)[1]
+  assert.ok(text('src/stage/sky.js').includes(`WORKS = { wide: ${half * 2}, low: ${low}, high: ${high}, light: ${light} }`)); assert.ok(Math.abs(size[0] / size[1] - half * 2 / (high - low)) < .01, `${size}`)
+})
+
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0; for (const m of json.meshes) for (const p of m.primitives) tris += json.accessors[p.indices].count / 3
   assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)

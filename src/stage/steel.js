@@ -140,9 +140,10 @@ varying float vA;
 void main() {
   vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
   if (uKind < .5) c = mix(vec3(1., .88, .70), vec3(1., .95, .87), vC.b) * vC.b * 5.5 * (.35 + .65 * nv) * uCool;
-  else {                                                               // every pane is a little crooked, so the clouds break from pane to pane
+  else {                                                               // old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
     vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(vC.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
-    c = sky(normalize(d + vec3(vC.g - .5, vC.b - .6, 0.) * .22)) * (1. - dirt) * (.65 + .5 * vC.b) + vec3(.036, .041, .048) * dirt * (.6 + .8 * s) * (.6 + .6 * vC.b); c *= uCool;
+    if (vP.z < -18. && fract(vC.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
+    vec3 wave = vec3(vC.g - .5, vC.b - .6, 0.) * .010 + vec3(sin(q.y * 9. + vC.g * 40.), sin(q.x * 7. + vC.b * 40.), 0.) * .0011; dirt *= .8; c = outside(normalize(d + wave), 1.) * (1. - dirt) * (.65 + .5 * vC.b) + (outside(d, 90.) * .55 + vec3(.012, .013, .015)) * dirt * (.6 + .8 * s); c *= uCool;
     vec3 r = reflect(d, dot(n, d) > 0. ? -n : n); c += around(vP, r, .12 + .3 * dirt) * (.04 + .5 * pow(1. - nv, 5.)) * mix(uCool, uHot, .6);
   }
   gl_FragColor = vec4(air(c, vP), 1.);
