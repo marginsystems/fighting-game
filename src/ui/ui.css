@@ -1,5 +1,5 @@
 /* The look of the interface: thin dark steel, pale text, heat for everything that just changed. Movement comes from spring.js, never from here. */
-.ui { --bone: #f1f0ed; --dim: rgba(241, 240, 237, .70); --hot: #ffb968; --ember: #e2601d; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+.ui { --d: 1; --bone: #f1f0ed; --dim: rgba(241, 240, 237, .70); --hot: #ffb968; --ember: #e2601d; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box }
 .ui i, .ui b { font-style: normal; font-weight: inherit }
@@ -13,13 +13,13 @@
 
 /* ---- fight display ---- */
 .hud { position: absolute; inset: 0; font-size: calc(10px * var(--u, 1)) }
-.shade { position: absolute; left: 0; right: 0; top: 0; height: 15em; background: linear-gradient(180deg, rgba(8, 8, 8, .70), rgba(8, 8, 8, .42) 36%, rgba(8, 8, 8, .13) 72%, transparent) }
+.shade { position: absolute; left: 0; right: 0; top: 0; height: 17em; background: linear-gradient(180deg, rgba(7, 7, 7, .88), rgba(7, 7, 7, .72) 26%, rgba(7, 7, 7, .40) 52%, rgba(7, 7, 7, .12) 80%, transparent) }
 .side { position: absolute; top: calc(2.6em + var(--safe-t)); width: calc(50% - 4.6em - 3.4em); will-change: transform, opacity }
 .side.p1 { left: calc(3.4em + var(--safe-l)); width: calc(50% - 8em - var(--safe-l)) }
 .side.p2 { right: calc(3.4em + var(--safe-r)); width: calc(50% - 8em - var(--safe-r)) }
 .side.p2 .flip { transform: scaleX(-1) }
 .flip { position: relative }
-.bar { position: relative; height: 1.75em; overflow: hidden; clip-path: polygon(0 56%, 100% 0, calc(100% - .62em) 100%, .16em 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .86), rgba(22, 22, 22, .74)) }
+.bar { position: relative; height: 2.3em; overflow: hidden; clip-path: polygon(0 48%, 100% 0, calc(100% - .8em) 100%, .2em 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .86), rgba(22, 22, 22, .74)) }
 .bar > i { position: absolute; inset: 0 }
 .loss { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #e8541a, #b3300b 55%, #741a06) }
 .loss .white, .life .white { position: absolute; inset: 0; background: linear-gradient(180deg, #fff, #ffe7bd) }
@@ -27,31 +27,33 @@
 .life .low { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe0b0 0, #ffad55 50%, #f08226 58%, #ffb869 100%) }
 .ticks { background: linear-gradient(90deg, transparent calc(25% - 1px), rgba(10, 10, 10, .5) calc(25% - 1px) 25%, transparent 25% calc(50% - 1px), rgba(10, 10, 10, .5) calc(50% - 1px) 50%, transparent 50% calc(75% - 1px), rgba(10, 10, 10, .5) calc(75% - 1px) 75%, transparent 75%) }
 .bar .tip { inset: 0 auto; left: -3em; width: 6em; background: linear-gradient(90deg, transparent, rgba(255, 206, 140, .9) 42%, #fff 50%, rgba(255, 206, 140, .55) 58%, transparent) }
-.under { position: absolute; top: 2.25em; left: 0; display: flex; align-items: center; gap: 1.3em; white-space: nowrap }
+.under { position: absolute; top: 2.8em; left: 0; display: flex; align-items: center; gap: 1.3em; white-space: nowrap }
 .p2 .under { left: auto; right: 0; flex-direction: row-reverse }
-.name { font: 720 2.2em/1 "LR Display", sans-serif; letter-spacing: .035em; text-shadow: 0 .04em .1em rgba(0, 0, 0, .6), 0 0 .5em rgba(0, 0, 0, .4) }
+.name { font: 720 2.5em/1 "LR Display", sans-serif; letter-spacing: .035em; text-shadow: 0 .04em .1em rgba(0, 0, 0, .6), 0 0 .5em rgba(0, 0, 0, .4) }
 .meter { display: flex; gap: .45em } .p2 .meter { transform: scaleX(-1) }
-.cell { position: relative; display: block; width: 6.6em; height: .46em; overflow: hidden; clip-path: polygon(.22em 0, 100% 0, calc(100% - .22em) 100%, 0 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .84), rgba(24, 24, 24, .7)) }
+.cell { position: relative; display: block; width: 6.6em; height: .7em; overflow: hidden; clip-path: polygon(.3em 0, 100% 0, calc(100% - .3em) 100%, 0 100%); background: linear-gradient(180deg, rgba(7, 7, 7, .88), rgba(24, 24, 24, .76)) }
 .fill { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe2b4, #ff9b3e 55%, #e06018) }
 .fill .white { position: absolute; inset: 0; background: #fff }
-.ready { font: 640 1.5em/1 "LR Display", sans-serif; letter-spacing: .06em; color: var(--hot); text-shadow: 0 .05em .1em rgba(0, 0, 0, .7) }
-.wins { position: absolute; top: 2.5em; right: .9em; display: flex; flex-direction: row-reverse; gap: .55em } .p2 .wins { right: auto; left: .9em; flex-direction: row }
-.mark { position: relative; display: block; width: .42em; height: 1.5em; transform: skewX(-16deg); background: rgba(8, 8, 8, .72) } .p2 .mark { transform: skewX(16deg) }
+.ready { font: 700 1.9em/1 "LR Display", sans-serif; letter-spacing: .05em; color: #ffc685; text-shadow: 0 .05em .1em rgba(0, 0, 0, .8), 0 0 .5em rgba(0, 0, 0, .6) }
+.wins { position: absolute; top: 3em; right: .9em; display: flex; flex-direction: row-reverse; gap: .55em } .p2 .wins { right: auto; left: .9em; flex-direction: row }
+.mark { position: relative; display: block; width: .5em; height: 1.6em; transform: skewX(-16deg); background: rgba(8, 8, 8, .72) } .p2 .mark { transform: skewX(16deg) }
 .mark .on { position: absolute; inset: 0; background: linear-gradient(180deg, #fff2d8, #ffb15a 60%, #ee7a26) }
 .clock { position: absolute; left: 50%; top: calc(1.35em + var(--safe-t)); width: 8em; margin-left: -4em; height: 5.4em }
 .digits { position: absolute; inset: 0; display: flex; justify-content: center; font: 620 5.4em/1 "LR Display", sans-serif; text-shadow: 0 .02em .06em rgba(0, 0, 0, .5) } .late { color: #ff9a45 }
 
 /* ---- combo ---- */
 .combo { position: absolute; top: 25%; white-space: nowrap; text-shadow: 0 .02em .05em rgba(0, 0, 0, .62), 0 0 .4em rgba(0, 0, 0, .4) } .combo.p1 { left: calc(34px * var(--u, 1) + var(--safe-l)) } .combo.p2 { right: calc(34px * var(--u, 1) + var(--safe-r)) }
-.combo .body { position: relative } .combo .top { display: flex; align-items: flex-end } .combo.p2 .top, .combo.p2 .sub { justify-content: flex-end } .combo .word, .combo .dmg { display: block }
+.combo::before { content: ''; position: absolute; z-index: -1; inset: -3.4em -9em -3em; background: radial-gradient(closest-side, rgba(6, 6, 6, .66), rgba(6, 6, 6, .44) 46%, rgba(6, 6, 6, .13) 78%, transparent) } .combo .body { position: relative } .combo .top { display: flex; align-items: flex-end } .combo.p2 .top, .combo.p2 .sub { justify-content: flex-end } .combo .word, .combo .dmg { display: block }
 .num { display: flex; font: 860 10em/1 "LR Display", sans-serif; transform-origin: 30% 60% } .p2 .num { transform-origin: 70% 60% } .num .wheel { width: .52em } .num { position: relative } .num .hotnum { position: absolute; inset: 0; display: flex; color: #ff9c40; text-shadow: none }
 .word { font: 640 2.7em/1 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .03em; padding: 0 0 .52em .32em }
-.sub { display: flex; align-items: baseline; margin-top: -.6em } .dnum { display: flex; font: 620 2.3em/1 "LR Display", sans-serif } .dmg { font-size: 1.3em; color: var(--dim); padding-left: .45em }
+.sub { display: flex; align-items: baseline; margin-top: -.6em } .dnum { display: flex; font: 660 2.5em/1 "LR Display", sans-serif } .dmg { font-size: 1.6em; font-weight: 560; color: rgba(241, 240, 237, .92); padding-left: .4em }
 
 /* low, narrow and very small pictures: less strip, smaller count */
 .ui[data-shape=mini] .ready, .ui[data-shape=tall] .ready { display: none } .ui[data-shape=mini] .cell, .ui[data-shape=tall] .cell { width: 3.5em } .ui[data-shape=mini] .under { gap: 1em }
 .ui[data-shape=mini] .combo { font-size: .56em; top: 27% } .ui[data-shape=mini] .word { font-size: 3.6em } .ui[data-shape=mini] .dnum { font-size: 14px } .ui[data-shape=mini] .dmg { font-size: 10px } .ui[data-shape=mini] .sub { margin-top: -.2em }
 .ui[data-shape=low] .combo { font-size: .86em; top: 24% } .ui[data-shape=low] .dnum, .ui[data-shape=tall] .dnum { font-size: 15px } .ui[data-shape=low] .dmg, .ui[data-shape=tall] .dmg { font-size: 11px } .ui[data-shape=low] .ready { font-size: 1.8em }
+
+[data-thumbs][data-shape=tall] .prompt { bottom: auto; top: 31% } [data-thumbs][data-shape=mini] .prompt { bottom: auto; top: calc(50px + var(--safe-t)); left: calc(10px + var(--safe-l)); justify-content: flex-start; font-size: 12.5px } [data-thumbs][data-shape=mini] .shut { width: 22px; margin-left: 0 }
 
 /* ---- short calls ---- */
 .tags { position: absolute; top: 45% } .tags.p1 { left: calc(34px * var(--u, 1) + var(--safe-l)) } .tags.p2 { right: calc(34px * var(--u, 1) + var(--safe-r)) }
@@ -65,6 +67,8 @@
 .film i { position: absolute; left: 0; right: 0; height: 11.5%; background: #000 } .film i:first-child { top: 0 } .film i:last-child { bottom: 0 }
 
 /* ---- one line of help, one line of news ---- */
+.prompt::before { content: ''; position: absolute; z-index: -1; left: 50%; width: 32em; margin-left: -16em; top: -2.6em; bottom: -2.6em; background: radial-gradient(closest-side, rgba(6, 6, 6, .80), rgba(6, 6, 6, .58) 46%, rgba(6, 6, 6, .16) 80%, transparent) } .prompt .say { position: relative; white-space: nowrap }
+.shut { position: absolute; left: 100%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 4px; display: flex; align-items: center; justify-content: center; color: #f1f0ed; pointer-events: auto; cursor: pointer; outline: none } .shut .icon { width: 14px; height: 14px }
 .prompt { position: absolute; left: 0; right: 0; bottom: calc(7.5% + var(--safe-b)); display: flex; justify-content: center; font-size: calc(18px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
 .toast { position: absolute; left: 0; right: 0; top: calc(13% + var(--safe-t)); display: flex; justify-content: center; font-size: calc(16px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
 .key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; height: 1.65em; margin: 0 .3em; padding: 0 .45em; border-radius: 3px; background: linear-gradient(180deg, rgba(241, 240, 237, .20), rgba(241, 240, 237, .11)); font-size: .92em; font-weight: 640; line-height: 1; text-shadow: none }
@@ -72,12 +76,13 @@
 /* ---- screens ---- */
 .screens { position: absolute; inset: 0; font-size: calc(14px * var(--s, 1)) }
 .screen { position: absolute; inset: 0 } .screen[hidden], .versus[hidden] { display: none }
-.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 8, 8, .93), rgba(8, 8, 8, .84) 20%, rgba(8, 8, 8, .50) 40%, rgba(8, 8, 8, .14) 58%, transparent 72%) }
-.scrim.wide { background: linear-gradient(90deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .89) 34%, rgba(8, 8, 8, .60) 47%, rgba(8, 8, 8, .18) 62%, transparent 76%) }
+/* the dark side is measured in type sizes like the column on it, so it always reaches as far as the text does */
+.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 8, 8, .93), rgba(8, 8, 8, .87) 20em, rgba(8, 8, 8, .74) 35em, rgba(8, 8, 8, .40) 46em, rgba(8, 8, 8, .12) 58em, transparent 70em) }
+.scrim.wide { background: linear-gradient(90deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .90) 34em, rgba(8, 8, 8, .80) 49em, rgba(8, 8, 8, .42) 60em, rgba(8, 8, 8, .12) 71em, transparent 82em) }
 .scrim.both { background: linear-gradient(90deg, rgba(8, 8, 8, .90), rgba(8, 8, 8, .60) 19%, transparent 38%, transparent 62%, rgba(8, 8, 8, .60) 81%, rgba(8, 8, 8, .90)), linear-gradient(0deg, rgba(8, 8, 8, .84), rgba(8, 8, 8, .30) 16%, transparent 30%) }
-.col, .lock { position: absolute; left: calc(6.4em + var(--safe-l)); top: calc(3em + var(--safe-t)); bottom: calc(3em + var(--safe-b)); display: flex; flex-direction: column; justify-content: center }
+.col, .lock { position: absolute; left: calc(6.4em * var(--d) + var(--safe-l)); top: calc(3em * var(--d) + var(--safe-t)); bottom: calc(3em * var(--d) + var(--safe-b)); display: flex; flex-direction: column; justify-content: center }
 .col { width: 28em } .col.wide { width: 43em }
-.big { flex: none; margin: 0 0 .26em -.035em; font: 780 5.4em/.95 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .005em; text-shadow: 0 .02em .05em rgba(0, 0, 0, .5) }
+.big { flex: none; margin: 0 0 .26em -.035em; font: 780 calc(5.4em * var(--d))/.95 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .005em; text-shadow: 0 .02em .05em rgba(0, 0, 0, .5) }
 .words { position: relative; display: inline-block; white-space: nowrap } .words .w { display: block } .words .w:empty::after { content: '\200b' } .words .w + .w { position: absolute; left: 0; top: 0 }
 .rt .words .w + .w, .p2 .words .w + .w { left: auto; right: 0 }
 
@@ -109,7 +114,7 @@
 .bar_ { position: absolute; right: -.7em; top: .6em; bottom: .6em; width: 2px; background: rgba(241, 240, 237, .12); opacity: 0 } .bar_ i { display: block; width: 2px; height: 100px; transform-origin: 0 0; background: rgba(241, 240, 237, .62) }
 
 /* ---- title ---- */
-.lock { width: 40em } .logo { width: 40em; height: 36.4em; margin: 0 0 1.5em; flex: none } .menu, .pause .body, .result .body { width: 15em }
+.lock { width: 40em } .logo { width: calc(40em * var(--d)); height: calc(36.4em * var(--d)); margin: 0 0 calc(1.5em * var(--d)); flex: none } .menu, .pause .body, .result .body { width: 15em }
 .speaker { position: absolute; z-index: 3; right: calc(2em + var(--safe-r)); bottom: calc(1.7em + var(--safe-b)); display: flex; align-items: center; gap: .55em; height: 2.3em; padding: 0 .6em; cursor: pointer; pointer-events: auto; font-stretch: 88%; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) }
 .speaker .ic { position: relative; width: 1.45em; height: 1.45em } .speaker .icon { position: absolute; inset: 0; width: 100%; height: 100% } .speaker .say { text-align: right } .speaker .say .w + .w { left: auto; right: 0 }
 
@@ -122,29 +127,36 @@
 .mv.run { grid-template-columns: 11.5em 1fr } .mv.run .in { flex-wrap: wrap; gap: .3em .72em; padding: .22em 0 } .hit_ { display: flex; align-items: center; gap: .22em } .mv.say { grid-template-columns: 11.5em minmax(5.4em, 1fr) 20.2em } .mv .tx { line-height: round(1.25em, 2px) } .moves .scroll { display: grid } .page { grid-area: 1 / 1 }
 
 /* ---- result ---- */
-.cast { margin: 0; width: 100%; height: 8em; flex: none } .result .col { width: 31em } .result .cast { height: 8.6em; width: 46em } .lead { height: 1.4em; margin: 1.3em 0 1.1em; font-size: 1.15em; line-height: 1.4; color: var(--bone) }
+.cast { margin: 0; width: 100%; height: 8em; flex: none } .result .col { width: 31em } .result .cast { height: calc(8.6em * var(--d)); width: calc(46em * var(--d)) } .lead { height: 1.4em; margin: 1.3em 0 1.1em; font-size: 1.15em; line-height: 1.4; color: var(--bone) }
 .table { margin: 0 0 1.6em; font-variant-numeric: tabular-nums } .tr { display: grid; grid-template-columns: 1fr 6.5em 6.5em; align-items: center; height: round(var(--h, 2em), 2px); line-height: round(1.4em, 2px) } .tr .n { display: flex; justify-content: flex-end; font-weight: 600 } .tr .wheel { width: .6em; height: round(1.3em, 2px) } .tr .wheel b { height: round(1.3em, 2px); line-height: round(1.3em, 2px) }
 .tr span:first-child { color: var(--dim) } .tr.th .n { font: 660 1.5em "LR Display", sans-serif; line-height: round(1em, 2px); letter-spacing: .02em }
 
 /* ---- fighter select ---- */
-.pick { position: absolute; bottom: calc(7.6em + var(--safe-b)); width: 27em } .pick.p1 { left: calc(6.4em + var(--safe-l)) } .pick.p2 { right: calc(6.4em + var(--safe-r)); text-align: right } .pick .cast { height: 10.4em; margin: 1.5em 0 1.6em }
+.pick { position: absolute; bottom: calc(7.6em * var(--d) + var(--safe-b)); width: calc(25.5em * var(--d)) } .pick.p1 { left: calc(5em * var(--d) + var(--safe-l)) } .pick.p2 { right: calc(5em * var(--d) + var(--safe-r)); text-align: right } .pick .cast { height: calc(9.8em * var(--d)); margin: calc(1.5em * var(--d)) 0 calc(1.6em * var(--d)) }
+[data-tight] .line_ { height: 2.7em } [data-tight] .line_ .w { white-space: normal; width: calc(25.5em * var(--d) / 1.15) } [data-tight] .p2 .line_ .w { margin-left: auto } [data-tight] .stat { height: 1.6em }
 .tag_ { font-size: 1.15em; font-weight: 600 } .line_ { font-size: 1.15em; margin-bottom: 1.1em }
 .stat { display: flex; align-items: center; height: 1.85em; gap: 1em } .stat span:first-child { width: 3.6em; color: var(--dim) } .p2 .stat { flex-direction: row-reverse } .gauge { position: relative; flex: 1; height: 4px; border-radius: 1px; background: rgba(241, 240, 237, .20); overflow: hidden } .gauge i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ebe9e5 } .p2 .gauge i { transform-origin: 100% 50% }
-.roster { position: absolute; left: 0; right: 0; bottom: calc(2.6em + var(--safe-b)); display: flex; justify-content: center; align-items: center; gap: .9em } .names { position: relative; display: flex; gap: .4em; pointer-events: auto } .name_ { padding: 0 .47em; font: 700 1.9em/1.34 "LR Display", sans-serif; letter-spacing: .02em; text-transform: uppercase; cursor: pointer; outline: none } .name_ span { display: block; line-height: 1.34 }
+.roster { position: absolute; left: 0; right: 0; bottom: calc(2.6em * var(--d) + var(--safe-b)); display: flex; justify-content: center; align-items: center; gap: .9em } .names { position: relative; display: flex; gap: .4em; pointer-events: auto } .name_ { padding: 0 .47em; font: 700 1.9em/1.34 "LR Display", sans-serif; letter-spacing: .02em; text-transform: uppercase; cursor: pointer; outline: none } .name_ span { display: block; line-height: 1.34 }
 .nudge { display: flex; align-items: center; justify-content: center; width: 2.4em; height: 2.4em; cursor: pointer; pointer-events: auto }
 
 /* ---- versus: the names stand low on a dark side that rises along a slanted cut; faces and hands above it stay free ---- */
 .versus { position: absolute; inset: 0 } .slash { position: absolute; left: -20%; right: -20%; top: -30%; bottom: -30%; transform: rotate(6deg) } .half { position: absolute; left: 0; right: 0 } .half.a { top: 0; height: 40%; background: linear-gradient(0deg, transparent, rgba(7, 7, 7, .40) 26%, rgba(7, 7, 7, .84) 56%) } .half.b { bottom: 0; height: 52%; background: linear-gradient(180deg, transparent, rgba(7, 7, 7, .58) 22%, rgba(7, 7, 7, .90) 50%) }
-.one, .two { position: absolute; width: 60% } .one { left: calc(6.4em + var(--safe-l)); bottom: calc(12.4em + var(--safe-b)) } .two { right: calc(6.4em + var(--safe-r)); bottom: calc(4.4em + var(--safe-b)); text-align: right } .versus .cast { height: 16.5em } .versus .lead { display: block; margin: .65em 0 0; font-size: 1.8em }
+.one, .two { position: absolute; width: 60% } .one { left: calc(6.4em * var(--d) + var(--safe-l)); bottom: calc(12.4em * var(--d) + var(--safe-b)) } .two { right: calc(6.4em * var(--d) + var(--safe-r)); bottom: calc(4.4em * var(--d) + var(--safe-b)); text-align: right } .versus .cast { height: calc(16.5em * var(--d)) } .versus .lead { display: block; margin: .65em 0 0; font-size: max(calc(1.8em * var(--d)), 1.3em) }
 
 /* ---- finisher prompt ---- */
+.finish::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: -9em; bottom: calc(-6.4em - 40px - var(--safe-b)); background: linear-gradient(0deg, rgba(7, 7, 7, .92), rgba(7, 7, 7, .84) 42%, rgba(7, 7, 7, .56) 66%, rgba(7, 7, 7, .16) 88%, transparent) }
 .finish { position: absolute; left: 0; right: 0; bottom: calc(6.4em + var(--safe-b)); display: flex; flex-direction: column; align-items: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 14px rgba(0, 0, 0, .7) } .pair { display: flex; gap: 3.2em }
 .card { display: flex; flex-direction: column; align-items: center; gap: .7em; padding: .4em .6em; pointer-events: auto; cursor: pointer } .card .nm { font: 740 2.6em/1 "LR Display", sans-serif; letter-spacing: .015em } .card .in { display: flex; gap: .3em; font-size: 1.15em } .card .key { position: relative; margin: 0; min-width: 1.85em; height: 1.85em; background: rgba(14, 14, 14, .72) }
 .card .hot { position: absolute; inset: 0; border-radius: 3px; background: #ff9a3d; z-index: 0 } .card .key .icon, .card .key b { position: relative; z-index: 1 } .finish .time { width: 24em; height: 3px; margin-top: 1.1em; border-radius: 1px; background: rgba(8, 8, 8, .6) } .left { display: block; height: 100%; border-radius: 1px; background: #ebe9e5 }
 
+/* with thumbs on the glass the shade stays between them: nobody looks for a key in the dark */
+[data-thumbs][data-shape=low] .finish::before { left: 16%; right: 20%; background: radial-gradient(50% 62% at 50% 60%, rgba(7, 7, 7, .84), rgba(7, 7, 7, .60) 48%, rgba(7, 7, 7, .20) 80%, transparent) }
+
 /* ---- training numbers ---- */
+[data-thumbs][data-shape=low] .numbers { left: calc(166px + var(--safe-l)); right: calc(232px + var(--safe-r)); gap: .5em } [data-thumbs][data-shape=low] .numbers .nm { display: none }
+.numbers::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: -3.4em; bottom: calc(-2em - var(--safe-b)); background: linear-gradient(0deg, rgba(7, 7, 7, .84), rgba(7, 7, 7, .62) 50%, transparent) }
 .numbers { position: absolute; left: 0; right: 0; bottom: calc(2em + var(--safe-b)); display: flex; justify-content: center; align-items: flex-end; gap: 1.7em; text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 10px rgba(0, 0, 0, .6) } .numbers .nm { font: 700 1.7em/1 "LR Display", sans-serif; min-width: 6em; text-align: right } .numbers .nm .w + .w { left: auto; right: 0 }
-.c { display: flex; flex-direction: column; align-items: center; min-width: 3.4em } .c .v { font-size: 1.2em; font-weight: 640; line-height: 1.2; font-variant-numeric: tabular-nums } .c .v .w { text-align: center } .c .v .w + .w { left: 0; right: 0 } .c .t { font-size: .92em; line-height: 1.2; color: var(--dim) }
+.c { display: flex; flex-direction: column; align-items: center; min-width: 3.4em } .c .v { font-size: 1.2em; font-weight: 640; line-height: 1.2; font-variant-numeric: tabular-nums } .c .v .w { text-align: center } .c .v .w + .w { left: 0; right: 0 } .c .t { font-size: .92em; line-height: 1.2; color: rgba(241, 240, 237, .84) }
 
 /* ---- thumbs ---- */
 /* thumb keys: eight slanted faces around a flat one, each as bright as it turns to the light above */
@@ -155,7 +167,7 @@
 .pad { position: absolute; width: var(--pad); height: var(--pad); display: flex; align-items: center; justify-content: center; background: var(--key); font: 700 round(calc(var(--pad) * .42), 2px)/1 "LR Display", sans-serif } .pad span { position: relative; top: .015em } .pad .icon { width: calc(var(--pad) * .44); height: calc(var(--pad) * .44) }
 .pad .hot { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 184, 104, .94), rgba(232, 104, 30, .84)) }
 .hold_ { position: absolute; top: calc(7.2em * var(--u, 1) * 1.1 + 12px + var(--safe-t)); left: 50%; width: 34px; height: 34px; margin-left: -17px; display: flex; align-items: center; justify-content: center } .hold_::before { content: ''; position: absolute; inset: 0; background: var(--key) } .hold_ .icon { position: relative; width: 16px; height: 16px } .hold_::after { content: ''; position: absolute; inset: -8px } [data-shape=mini] .hold_ { top: calc(46px + var(--safe-t)); width: 28px; height: 28px; margin-left: -14px }
-.turnit { position: absolute; left: 0; right: 0; bottom: calc(var(--pad, 62px) * 3.3 + 10px + var(--safe-b)); display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) } .phone { display: block; width: 22px; height: 38px; border-radius: 4px; background: linear-gradient(180deg, rgba(241, 240, 237, .92), rgba(186, 185, 182, .85)) }
+.turnit { position: absolute; left: 0; right: 0; top: calc(20% + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) } .phone { display: block; width: 22px; height: 38px; border-radius: 4px; background: linear-gradient(180deg, rgba(241, 240, 237, .92), rgba(186, 185, 182, .85)) }
 
 /* ---- a phone held sideways ---- */
 :is([data-shape=low], [data-shape=mini]) .row { --h: 2.5em }
@@ -174,12 +186,13 @@
 [data-shape=mini] .pick { width: 10.6em; bottom: calc(2.8em + var(--safe-b)) } [data-shape=mini] .pick.p1 { left: calc(1.4em + var(--safe-l)) } [data-shape=mini] .pick.p2 { right: calc(1.4em + var(--safe-r)) } [data-shape=mini] .pick .cast { height: 3.1em; margin: .4em 0 .7em } [data-shape=mini] .line_ { display: none } [data-shape=mini] .stat { height: 1.35em; gap: .7em } [data-shape=mini] .roster { bottom: calc(.4em + var(--safe-b)); gap: .3em } [data-shape=mini] .name_ { font-size: 1.5em }
 [data-shape=mini] .one { left: calc(1.4em + var(--safe-l)); bottom: calc(3em + var(--safe-b)) } [data-shape=mini] .two { right: calc(1.4em + var(--safe-r)); bottom: calc(.8em + var(--safe-b)) } [data-shape=mini] .versus .cast { height: 5em } [data-shape=mini] .versus .lead { font-size: 1.15em; margin-top: .45em }
 [data-shape=mini] .result .cast { height: 2.6em; width: 100% } [data-shape=mini] .result .lead { margin: .5em 0 .3em } [data-shape=mini] .result .table { position: absolute; right: 0; bottom: 1.2em; width: 15em; margin: 0 } [data-shape=mini] .result .body { width: 13em } [data-shape=mini] .tr { --h: 1.7em; grid-template-columns: 1fr 4.2em 4.2em } [data-shape=mini] .tr.th .n { font-size: 1.2em }
-[data-shape=mini] .finish { bottom: auto; top: calc(2.4% + var(--safe-t)) } [data-shape=mini] .pair { gap: .6em } [data-shape=mini] .card { gap: .4em } [data-shape=mini] .card .nm { font-size: 1.6em } [data-shape=mini] .finish .time { width: 14em; margin-top: .5em } [data-shape=mini] .numbers { bottom: auto; top: 28%; gap: .5em } [data-shape=mini] .numbers .nm { display: none }
+:is([data-shape=mini], [data-shape=tall]) .finish::before { top: calc(-4em - 40px - var(--safe-t)); bottom: -5em; background: linear-gradient(180deg, rgba(7, 7, 7, .92), rgba(7, 7, 7, .74) 48%, rgba(7, 7, 7, .30) 78%, transparent) } [data-shape=mini] .finish { bottom: auto; top: calc(2.4% + var(--safe-t)) } [data-shape=mini] .pair { gap: .6em } [data-shape=mini] .card { gap: .4em } [data-shape=mini] .card .nm { font-size: 1.6em } [data-shape=mini] .finish .time { width: 14em; margin-top: .5em } [data-shape=mini] .numbers { bottom: calc(.5em + var(--safe-b)); gap: .5em } [data-shape=mini] .numbers .nm { display: none }
+[data-shape=mini][data-thumbs] .numbers { left: auto; right: calc(13px + var(--safe-r)); bottom: auto; top: calc(50px + var(--safe-t)); gap: .2em } [data-shape=mini][data-thumbs] .numbers::before { inset: -8px -20px -10px; background: radial-gradient(closest-side, rgba(6, 6, 6, .7), rgba(6, 6, 6, .42) 56%, transparent) } [data-shape=mini][data-thumbs] :is(.c-active, .c-recover, .c-hit) { display: none }
 
 /* ---- a phone held upright ---- */
 [data-shape=tall] .row { --h: 2.75em } [data-shape=tall] .spot_ { width: 6em } [data-shape=tall] .col, [data-shape=tall] .lock { left: calc(1.8em + var(--safe-l)); right: calc(1.8em + var(--safe-r)); width: auto } [data-shape=tall] .lock { top: calc(1.6em + var(--safe-t)); bottom: calc(3.4em + var(--safe-b)); justify-content: flex-end } [data-shape=tall] .logo { width: 22em; height: 20em } [data-shape=tall] .speaker .say { display: none } [data-shape=tall] .bar_ { right: -.2em } [data-shape=tall] .big { font-size: 4em } [data-shape=tall] .track { width: 9em }
 [data-shape=tall] .scrim { background: linear-gradient(180deg, rgba(8, 8, 8, .34), rgba(8, 8, 8, .60) 30%, rgba(8, 8, 8, .84) 60%, rgba(8, 8, 8, .92)) } [data-shape=tall] .scrim.both { background: linear-gradient(0deg, rgba(8, 8, 8, .92), rgba(8, 8, 8, .70) 24%, transparent 48%) }
 [data-shape=tall] .pick { width: 11.6em; bottom: calc(7em + var(--safe-b)) } [data-shape=tall] .pick.p1 { left: calc(1.6em + var(--safe-l)) } [data-shape=tall] .pick.p2 { right: calc(1.6em + var(--safe-r)) } [data-shape=tall] .pick .cast { height: 4.2em; margin: .7em 0 1em } [data-shape=tall] .line_ { font-size: .95em; font-stretch: 80%; height: 2.7em; margin-bottom: .8em } [data-shape=tall] .line_ .w { white-space: normal; width: 12.2em } [data-shape=tall] .p2 .line_ .w { margin-left: auto }
 [data-shape=tall] .versus .lead { font-size: 1.3em; margin-top: .5em } [data-shape=tall] .one { left: calc(1.8em + var(--safe-l)); bottom: 28.5%; width: 82% } [data-shape=tall] .two { right: calc(1.8em + var(--safe-r)); bottom: 7%; width: 82% } [data-shape=tall] .versus .cast { height: 8em }
-[data-shape=tall] .result .cast { height: 4.6em; width: 100% } [data-shape=tall] .finish { bottom: 30% } [data-shape=tall] .pair { gap: .8em } [data-shape=tall] .card .nm { font-size: 1.8em } [data-shape=tall] .finish .time { width: 16em } [data-shape=tall] .numbers { bottom: 32%; gap: .7em } [data-shape=tall] .numbers .nm { display: none }
+[data-shape=tall] .result .cast { height: 4.6em; width: 100% } [data-shape=tall] .finish { bottom: auto; top: calc(2.6em + var(--safe-t)) } [data-shape=tall] .pair { gap: .8em } [data-shape=tall] .card .nm { font-size: 1.8em } [data-shape=tall] .finish .time { width: 16em } [data-shape=tall] .numbers::before { top: -2.6em; bottom: -2.6em; background: radial-gradient(50% 50%, rgba(6, 6, 6, .74), rgba(6, 6, 6, .46) 56%, transparent) } [data-shape=tall] .numbers { bottom: auto; top: 35%; gap: .7em } [data-shape=tall] .numbers .nm { display: none }
 :is([data-shape=tall], [data-shape=mini]) .mv { grid-template-columns: 9.4em 1fr 4.6em } :is([data-shape=tall], [data-shape=mini]) .mv .more { display: none } :is([data-shape=tall], [data-shape=mini]) .mv.say { grid-template-columns: 9.4em 6.3em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run { grid-template-columns: 5.4em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run .in { gap: .3em .48em } :is([data-shape=tall], [data-shape=mini]) .mv .tx { padding: .5em 0 }

@@ -27,7 +27,7 @@ export function createTouch({ root, act, config }) {
   const upright = () => { const show = on && H > W * 1.05; if (show === !!lift) return; lift = show ? 1 : 0; m.turn.to({ y: show ? 0 : 16, o: show ? 1 : 0 }, SOFT); m.phone.to({ r: show ? -90 : 0 }, { f: .9, z: .8 }, show ? .35 : 0) }
   const me = {
     get usable() { return usable() }, get on() { return on }, read: () => bits,
-    show(want = true, force = !!box.dataset.force) { const v = !!want && (force || usable()); if (force) box.dataset.force = '1'; if (v === on) return; on = v; if (!v) drop(); box.style.pointerEvents = v ? 'auto' : 'none'; m.box.to({ o: v ? 1 : 0 }, SNAP); pads.forEach((p, i) => { if (v) p.m.set({ y: 40 }).to({ y: 0 }, { f: 3, z: .8 }, i * .03) }); upright() },
+    show(want = true, force = !!box.dataset.force) { const v = !!want && (force || usable()); if (force) box.dataset.force = '1'; if (v === on) return; on = v; if (!v) drop(); box.style.pointerEvents = v ? 'auto' : 'none'; root.toggleAttribute('data-thumbs', v); m.box.to({ o: v ? 1 : 0 }, SNAP); pads.forEach((p, i) => { if (v) p.m.set({ y: 40 }).to({ y: 0 }, { f: 3, z: .8 }, i * .03) }); upright() },
     // while a finisher is chosen the pause button makes room for it
     calm(on = true) { m.stop.to({ o: on ? 0 : 1 }, SNAP) },
     // how many bars are full, or true for all of them

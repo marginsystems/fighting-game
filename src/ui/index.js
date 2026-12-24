@@ -6,6 +6,7 @@
 //   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
 //   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
+//   hint {}                  the cross at the hint that prompt(text) shows was pressed
 import './ui.css'
 import { move, drive, later, picture, still, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
@@ -18,12 +19,13 @@ import { createScreens, defaults } from './screens.js'
 import { createSelect, createVersus } from './select.js'
 import { createTouch } from './touch.js'
 import { moveList, WHO } from './facts.js'
+import { icon, cap, SHUT, FLAME } from './glyphs.js'
 
-// 'Press [Enter]' becomes words and a key
-export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => (t[0] === '[' && t.length > 2 ? el('span.key', t.slice(1, -1)) : t))
+// 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
+export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })
 
 export function createUI(root, { onAction = () => {} } = {}) {
-  const config = defaults(), canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), help = el('div.prompt', { role: 'status' }), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
+  const config = defaults(), canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
   const ui = {}, act = (name, data = {}) => ui.onAction(name, data), nav = createNav(); root.replaceChildren(box)
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
@@ -33,16 +35,23 @@ export function createUI(root, { onAction = () => {} } = {}) {
   }
   // title, choice and result lie over a fight that nobody plays: what it wants to say is not shown
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
-  const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news, help); ui.speaker = kit.speaker
-  const touch = createTouch({ root: box, act, config }); box.append(kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), toast = move(news, { y: -10, o: 0 })
+  const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news); ui.speaker = kit.speaker
+  // the hint lies above the thumbs, so its cross can be reached
+  const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
   let wide = null, turn = 0, driven = false, warm = null, casts = 0
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
+    // reading text never gets smaller than 12 px. In a smaller window the logo, the names and the room around them go on with the window: --d
+    const d = tall || low ? 1 : clamp(k / .86, .58, 1); box.style.setProperty('--d', d.toFixed(4)); box.toggleAttribute('data-tight', d < .94)
     box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(w / 388, .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
   }
   // casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
   const cast = async () => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list) }
   const fit = () => { size(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
+  // the cross: mouse, finger, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
+  const lit = (on) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : .74 }, SNAP), leave = () => { ui.prompt(''); act('hint') }
+  for (const [name, on] of [['focus', true], ['pointerenter', true], ['blur', false], ['pointerleave', false]]) shut.addEventListener(name, () => lit(on))
+  shut.addEventListener('click', leave); shut.addEventListener('keydown', (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave() })
   Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
   Object.assign(ui, {
     box, ready, onAction, config,
@@ -57,7 +66,8 @@ export function createUI(root, { onAction = () => {} } = {}) {
     call(name, data) { if (away()) return quiet(); if (/^(round|final|fight)/i.test(name)) hud.show(true); return calls.call(name, data) },
     // black bars for a scene; the fight display and the thumbs step aside and come back
     letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
-    prompt(text) { if (!text) return hint.to({ y: 14, o: 0 }, SNAP); help.replaceChildren(el('span', keyed(text))); return hint.to({ y: 0, o: 1 }, SNAP) },
+    // stays until prompt('') or its cross takes it away
+    prompt(text) { shut.style.pointerEvents = text ? 'auto' : 'none'; if (!text) { shut.blur(); lit(false); return hint.to({ y: 14, o: 0 }, SNAP) } tip.replaceChildren(...keyed(text)); return hint.to({ y: 0, o: 1 }, SNAP) },
     toast(text, seconds = 1.8) { const mine = ++turn; news.replaceChildren(el('span', keyed(text))); toast.set({ y: -10 }); toast.to({ y: 0, o: 1 }, SNAP); return new Promise((go) => later(seconds, () => { if (mine === turn) toast.to({ y: -8, o: 0 }, SNAP); go() })) },
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
     title(d) { clean(); kit.show('title', d) },

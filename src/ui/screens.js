@@ -107,7 +107,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   }
   // what the dummy does and what training shows
   const options = () => {
-    const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['fight', 'Fight']], change: train('dummy') }, { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
+    const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') }, { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
     s.fill = () => { for (const n of ['dummy', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
   }
   const train = (name) => (value) => { config[name] = value; if (name === 'numbers') panel.show(value && panel.on); act('train', { name, value }) }
@@ -164,7 +164,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
 
   /* ---- numbers of the last move, in training ---- */
   const panel = (() => {
-    const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c', v.box, el('span.t', text)) } }), name = words('nm', 'Last move'), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
+    const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) } }), name = words('nm', 'Last move'), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
     const p = { on: false, show(on) { m.to({ y: on ? 0 : 20, o: on ? 1 : 0 }, on ? SOFT : SNAP) }, set(o) { const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')) } }; return p
   })()
 
