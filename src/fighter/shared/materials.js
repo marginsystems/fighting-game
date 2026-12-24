@@ -8,7 +8,7 @@ import { lookAt, LIDS } from './hair.js'
 const CHAPTER = { skin: 'skin', eyes: 'eyes', hair: 'hair', cloth: 'solid', leather: 'solid', metal: 'solid', teeth: 'solid' }
 // what a material looks like when its maker says nothing: colour, [occlusion, roughness, metal], fine tile, its depth, how much it colours, soft edge light
 const PLAIN = {
-  skin: { colour: 0xb98468 }, eyes: {}, teeth: { colour: 0xc6b698, orm: [1, .36, 0] }, hair: { colour: 0x2b231d, orm: [1, .4, 0] },
+  skin: { colour: 0xb98468 }, eyes: {}, teeth: { colour: 0xd9cfba, orm: [1, .36, 0] }, hair: { colour: 0x2b231d, orm: [1, .4, 0] },
   cloth: { colour: 0x2a2b2e, orm: [1, .82, 0], fine: 'cloth_canvas', depth: .8, tint: .55, fuzz: [.050, .048, .046], fuzzR: .52 },
   leather: { colour: 0x2b1a12, orm: [1, .48, 0], fine: 'leather', depth: .7, tint: .35 }, metal: { colour: 0x8b8d90, orm: [1, .34, 1], fine: 'metal', depth: .4, tint: .12 },
 }

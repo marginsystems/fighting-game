@@ -79,18 +79,18 @@ uniform sampler2D tHurt; uniform vec2 uHurt; uniform vec4 uRedAt[4]; uniform flo
     vec4 e = textureGrad(tHurt, vWear + vec2(uHurt.x, 0.), wx, wy) - w, f = textureGrad(tHurt, vWear + vec2(0., uHurt.x), wx, wy) - w; float k = 1. / uHurt.y, n1 = noise3(vRest * 760.), n2 = noise3(vRest * 230.), n3 = noise3(vRest * 70.); vec3 up = vec3(0.);
     #ifdef SKIN
     float br = saturate(w.r * (.72 + .6 * n3)); S.col = mix(S.col, S.col * vec3(.84, .46, .52), smoothstep(0., .5, br)); S.col = mix(S.col, S.col * vec3(.46, .42, .62), smoothstep(.42, 1.05, br));
-    float cut = w.g + (n1 - .5) * .14, deep = smoothstep(.46, .66, cut), lip = smoothstep(.10, .42, cut) * (1. - deep); S.col = mix(S.col, vec3(.36, .075, .055), lip * .75); S.col = mix(S.col, vec3(.10, .006, .005), deep); up += (gu * e.g + gv * f.g) * mix(.00035, .0011, smoothstep(.35, .6, w.g)) * k; S.ao *= 1. - .55 * deep;
+    float cut = w.g + (n1 - .5) * .14, deep = smoothstep(.46, .66, cut), lip = smoothstep(.10, .42, cut) * (1. - deep); S.col = mix(S.col, vec3(.36, .075, .055), lip * .75); S.col = mix(S.col, vec3(.30, .0140, .0110), deep); up += (gu * e.g + gv * f.g) * mix(.00035, .0008, smoothstep(.35, .6, w.g)) * k; S.ao *= 1. - .25 * deep;
     #else
     float cut = smoothstep(.30, .55, w.g + (n1 - .5) * .3); S.col *= 1. - .5 * cut; up += (gu * e.g + gv * f.g) * .0006 * k;
     #endif
     float bl = w.b + ((n2 - .5) * .16 + (n1 - .5) * .10) * step(.02, w.b), film = smoothstep(.17, .33, bl), thick = film * (.22 + .78 * smoothstep(.30, .95, bl)), wet = film * smoothstep(.0, .45, w.a);
     #ifdef SKIN
-    vec3 fresh = mix(S.col * exp(-thick * vec3(.95, 6.2, 7.2)), vec3(.080, .0032, .0030), smoothstep(.25, .9, thick) * .85), dry = mix(S.col, vec3(.085, .016, .010), .60 + .35 * thick); S.col = mix(S.col, mix(dry, fresh, saturate(wet + .15)), film);
+    vec3 fresh = mix(S.col * exp(-thick * vec3(.95, 6.2, 7.2)), vec3(.235, .0082, .0066), smoothstep(.25, .9, thick) * .85), dry = mix(S.col, vec3(.130, .0200, .0125), .60 + .35 * thick); S.col = mix(S.col, mix(dry, fresh, saturate(wet + .15)), film);
     up -= (gu * e.b + gv * f.b) * .00045 * k * film; S.rough = mix(S.rough, mix(.52, .24, wet), film); S.cav = mix(S.cav, 1., film * .7);
     // sweat that runs: a clear line that stands up a little
     float run = smoothstep(.10, .26, w.a) * (1. - film); S.Nw = normalize(mix(S.Nw, S.N0, max(run, wet) * .8) - (gu * e.a + gv * f.a) * .00035 * k * run - (gu * e.b + gv * f.b) * .0007 * k * film); S.film = max(S.film * (1. - film * (1. - wet)), max(run * .95, wet)); S.rough = mix(S.rough, S.rough * .8, run);
     #else
-    S.col = mix(S.col, mix(vec3(.050, .010, .007), vec3(.060, .0035, .003), wet), film * .92); S.rough = mix(S.rough, mix(S.rough, .34, wet), film); S.film = max(S.film, wet * .35);
+    S.col = mix(S.col, mix(vec3(.085, .0150, .0100), vec3(.150, .0062, .0050), wet), film * .92); S.rough = mix(S.rough, mix(S.rough, .34, wet), film); S.film = max(S.film, wet * .35);
     #endif
     S.N = normalize(S.N + up);
   }

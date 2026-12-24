@@ -229,6 +229,9 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   solid: /* glsl */`
 uniform vec3 uFuzz; uniform float uFuzzR;
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
+  #ifdef TEETH
+  own.x = mix(own.x, 1., .5 * S.thin);
+  #endif
   float nl = dot(S.N, L), n0 = dot(S.N0, L), lit = own.x * far; if (max(nl, n0) <= -.2) return;
   vec3 H = normalize(L + S.V); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), a = S.rough * S.rough, nls = saturate(nl) * smoothstep(-.02, .10, n0), micro = saturate(nl + 2. * S.ao * S.ao - .7);
   #ifdef CLOTH
@@ -288,7 +291,7 @@ const TAIL = /* glsl */`
   amb *= uField.y;
   #endif
   #ifdef SKIN
-  amb += around(wn, vec3(.24, .09, .05));
+  amb += around(wn, vec3(.17, .09, .06));
   #else
   amb += around(wn, vec3(0.));
   #endif
@@ -334,7 +337,12 @@ void main() {
     vec3 p = vRest + (noise3(vRest * 160.) - .5) * .003; float spots = max(dots(p, 230., .34, .42), dots(p + .31, 120., .22, .30)) * smoothstep(.38, .75, noise3(vRest * 17. + 4.)), red = smoothstep(.60, .85, noise3(vRest * 150. + 9.)) * smoothstep(.45, .75, noise3(vRest * 17.)), mole = dots(p + .77, 13., .16, .035);
     col *= 1. - close * uSkin.w * (1. - .45 * head) * (vec3(.09, .16, .20) * spots + vec3(.0, .07, .06) * red + vec3(.45, .58, .64) * mole);
   }
-  float ao = orm.r; ao *= mix(1., .80, work * (1. - ao)); 
+  #ifdef LOW
+  float ao = orm.r;
+  #else
+  float ao = mix(1., orm.r, .62);                      // the picture darkens creases once more by itself
+  #endif
+  ao *= mix(1., .80, work * (1. - ao));
   S.wet = saturate(uWet); S.film = 0.; float sweat = saturate(uSweat * (.35 + 1.1 * mask.g) + uWet);
   vec3 N = normalize(S.N0 + slope); S.Nw = N; S.rough = clamp(mix(orm.g, orm.g * .55 + .08, sweat * .8), .16, .9); S.rough = mix(S.rough, S.rough * 1.12, 1. - cav);
   if (sweat > .02 && near < 9.) {                     // beads and runs on top of a thin film
@@ -346,7 +354,7 @@ void main() {
   S.rough = calm(S.N, S.rough); S.drop = calm(S.Nw, .17); S.drop *= S.drop; S.k1 = clamp(S.rough * .62, .12, 1.); S.k2 = clamp(S.rough * 1.18, .2, 1.);
   ${EACH_LAMP}
   ${TAIL}
-  float nv = saturate(dot(S.N, S.V)); vec3 dark = max(vec3(S.ao), ((S.ao * (2.0404 * S.col - .3324) + (-4.7951 * S.col + .6417)) * S.ao + (2.7552 * S.col + .6903)) * S.ao); dark = pow(clamp(dark, 0., 1.), vec3(.85, .98, 1.04)); vec2 eb = envBrdf(S.rough, nv);
+  float nv = saturate(dot(S.N, S.V)); vec3 dark = max(vec3(S.ao), ((S.ao * (2.0404 * S.col - .3324) + (-4.7951 * S.col + .6417)) * S.ao + (2.7552 * S.col + .6903)) * S.ao); dark = pow(clamp(dark, 0., 1.), vec3(.92, .98, 1.)); vec2 eb = envBrdf(S.rough, nv);
   float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao); lightD += amb * dark; lightS += sky * (.028 * eb.x + eb.y) * so * S.cav;
   #ifdef USE_ENVMAP
   if (S.film > .01) lightS += getIBLRadiance(S.V, S.Nw, .16) * (.022 + .5 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.film * so;
@@ -383,7 +391,7 @@ void main() {
   #endif
   #ifdef TEETH
   // ivory, a little see-through at the biting edge and where they turn away, darker toward the back of the mouth, wet but no mirror
-  { float back = smoothstep(.004, .034, uTooth.x - vRest.x), away = 1. - saturate(dot(S.N0, S.V)), tip = 1. - smoothstep(0., .0022, abs(vRest.y - uTooth.y)); S.ao *= uMouth * mix(1., .18, back); col *= mix(vec3(1.), vec3(.80, .66, .52), back); col = mix(col, vec3(dot(col, vec3(.3, .6, .1))) * vec3(.74, .77, .80), saturate(tip * .55 + away * away * .35)); S.rough = clamp(orm.g, .30, .6); S.film = .5 * (1. - back); }
+  { float back = smoothstep(.004, .034, uTooth.x - vRest.x), away = 1. - saturate(dot(S.N0, S.V)), tip = 1. - smoothstep(0., .0022, abs(vRest.y - uTooth.y)); S.ao *= uMouth * mix(1., .30, back); col *= mix(vec3(1.), vec3(.86, .72, .60), back); col = mix(col, vec3(dot(col, vec3(.3, .6, .1))) * vec3(.74, .77, .80), saturate(tip * .55 + away * away * .35)); S.rough = clamp(orm.g, .30, .6); S.film = .5 * (1. - back); S.thin = uMouth * (1. - .75 * back); }
   #endif
   S.N = normalize(S.N0 + slope); S.Nw = normalize(S.N0 + slope * .35); S.col = col; S.f0 = mix(vec3(.04), col, S.metal);
   //HURT
@@ -395,6 +403,12 @@ void main() {
   ${TAIL}
   float nv = saturate(dot(S.N, S.V)); vec2 eb = envBrdf(S.rough, nv); float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao);
   lightD += amb * S.ao * (1. - S.metal); lightS += sky * (S.f0 * eb.x + eb.y) * so * S.cav;
+  #ifdef TEETH
+  lightD += amb * vec3(1., .88, .82) * S.thin * 1.4;    // lips and gums throw light on them
+  #ifndef LOW
+  { float lift = mix(3.2, 1.25, smoothstep(.55, 1., uMouth)); lightD *= lift / (1. + (lift - 1.) * saturate(luminance(lightD) / 2.2)); }   // the picture's own dark creases would swallow them behind narrow lips; in the full light of a lamp they get nothing on top
+  #endif
+  #endif
   #ifdef CLOTH
   lightS += amb * uFuzz * .22 * pow(1. - nv, 3.) * S.ao * (1. - S.wet);
   #endif

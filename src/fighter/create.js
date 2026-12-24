@@ -132,7 +132,7 @@ class Fighter {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.mouth.value = .25 + this.act.x.jaw * .75; this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil
+    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil
     this.follow(); if (!this.sim.empty) { this.sim.update(this.P, this.D, dt, real); this.sim.write(this.P, this.D) } this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send()
     for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
