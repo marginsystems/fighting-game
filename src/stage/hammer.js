@@ -8,7 +8,7 @@ const DROP = L.hammer.drop, STEP = 1 / 240, STEAM = D.run.steam, FAST = Math.sqr
 export function createHammer(nodes, U) {
   const ram = nodes.hammer_ram, base = ram ? [ram.position.x, ram.position.y, ram.position.z] : [L.hammer.at[0], L.hammer.at[1] + D.die + D.billet, L.hammer.at[2]]
   const start = () => ({ y: DROP * .92, v: 0, on: 'hang', wait: 2.2, top: DROP * .92, big: false, hold: false, seed: 5, ring: 0, t: 0 })
-  let s = start(), rest = 0, heat = .7
+  let s = start(), rest = 0, heat = .7; U.uBlockAt.value.set(base[0], base[1] - D.billet * .4, base[2]); const glow = () => U.uBlockCol.value.set(1, .36, .10).multiplyScalar(1.5 * heat)
   const dice = (q) => { q.seed = (q.seed * 16807) % 2147483647; return q.seed / 2147483647 }
 
   // one step of 1/240 s. Returns the speed of a blow, or 0
@@ -49,10 +49,10 @@ export function createHammer(nodes, U) {
       rest += dt; let n = 0
       while (rest >= STEP && n++ < 120) { rest -= STEP; const hit = advance(s); if (hit > FAST * .3) { heat = Math.min(1, heat + .5 * hit / FAST); out.onHit?.(Math.min(1, (hit / FAST) ** 2) * (s.big ? 1 : .6)) } }
       if (n >= 120) rest = 0
-      heat += (.7 - heat) * (1 - Math.exp(-dt * 1.4))
+      heat += (.7 - heat) * (1 - Math.exp(-dt * 1.4)); glow()
       if (ram) { const w = s.t * 6.2832; ram.position.y = base[1] + Math.max(0, s.y + (s.on === 'rest' || s.on === 'fall' ? .004 : .0025) * s.ring * Math.abs(Math.sin(w * 13)) + (s.on === 'hang' ? .0015 * Math.sin(w * 3.1) * Math.sin(w * .7) - .0015 : 0)) }
     },
-    reset() { s = start(); rest = 0; heat = .7; if (ram) ram.position.y = base[1] + s.y },
+    reset() { s = start(); rest = 0; heat = .7; glow(); if (ram) ram.position.y = base[1] + s.y },
   }
   out.reset(); return out
 }

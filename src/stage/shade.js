@@ -28,6 +28,8 @@ export const U = {
   uFloodAt: { value: v3(L.flood.at) },                             // the work light behind the great wheel (flood.js) ..
   uFloodCol: { value: col(L.flood.colour, 140) },                   // .. its light at 1 m, times uCool
   uFloodSize: { value: L.flood.size },
+  uBlockAt: { value: new THREE.Vector3(0, -50, 0) },               // the hot block under the hammer (hammer.js) ..
+  uBlockCol: { value: new THREE.Vector3() },                       // .. and what it throws at the falling die, at 1 m, times uHot
   tWheel: { value: null },                                         // red: what comes through the wheel, green: the lamp alone
   uWheel: { value: new THREE.Vector4(0, 0, 0, 1) },                // the axis of the wheel, one over the half width of that picture
   uWheelTurn: { value: new THREE.Vector2(1, 0) },

@@ -141,11 +141,11 @@ def ring(teeth, fl, depth, rin, start=0., bevel=.012, strips=2, back=False, oil=
             a, b = rows[0][v], rows[1][v]; g = [put((inn[t][0], inn[t][1], sg * h), (0, 0, sg), UV[w], E[w], CO[w]) for t, w in ((i, a), (j, b))]; tri(a, b, g[1]); tri(a, g[1], g[0])
     for sg in (1, -1)[:2 if back else 1]:                             # the flat ends: each tooth, then the ring below
         ids = {}
-        for i in range(k): t, j, side = own[i]; ids[own[i]] = put((inn[i][0], inn[i][1], sg * h), (0, 0, sg), (inn[i][0] * sg, inn[i][1]), (side * half[j], 9 - (rs[-1] - rs[j]), max(half[j], .001), 9) if side else (0, 0, 9, 9), (.95 * oil if j < 2 else .5 if j < 4 else .3, chip[t], 0, .9 * oil if j < 2 else .3))
+        for i in range(k): t, j, side = own[i]; ids[own[i]] = put((inn[i][0], inn[i][1], sg * h), (0, 0, sg), (inn[i][0] * sg, inn[i][1]), (side * half[j], 9 - (rs[-1] - rs[j]), max(half[j], .001), 9) if side else (0, 0, 9, 9), (max(.95 * oil, .66) if j < 2 else .5 if j < 4 else .34, chip[t], 0, .35 + .5 * oil if j < 2 else .4 if j < 4 else .2))
         for t in range(teeth):
             for j in range(m - 1): a, b, c, e_ = ids[(t, j, -1)], ids[(t, j, 1)], ids[(t, j + 1, 1)], ids[(t, j + 1, -1)]; tri(a, b, c); tri(a, c, e_)
             loop = [ids[(t, 0, -1)], ids[(t, 0, 1)], ids[(t, 0, 0)], ids[((t + 1) % teeth, 0, -1)]]; base = []
-            for w in loop: x, y, _ = P[w]; r = math.hypot(x, y); base.append(put((x / r * rin, y / r * rin, sg * h), (0, 0, sg), (x / r * rin * sg, y / r * rin), (0, 0, 9, 9), (.55 * oil, .5, 0, .4)))
+            for w in loop: x, y, _ = P[w]; r = math.hypot(x, y); base.append(put((x / r * rin, y / r * rin, sg * h), (0, 0, sg), (x / r * rin * sg, y / r * rin), (0, 0, 9, 9), (max(.55 * oil, .42), .5, 0, .4)))
             for w in range(3): tri(loop[w], loop[w + 1], base[w + 1]); tri(loop[w], base[w + 1], base[w])
     return K.Mesh(P, N, F, UV, E, CO).shift()
 
@@ -155,7 +155,7 @@ def grease(teeth, fl, depth, start, share=1., fat=1., n=5, thick=.5):
     rs, th = fl; out = []; p = 2 * math.pi / teeth; m = 4; z = depth / 2 - .007
     for i in range(teeth):
         if rng.random() > share: continue
-        a = start + i * p; at = lambda r, t: (r * math.cos(t), r * math.sin(t)); hi = rng.integers(1, m, 2); k = hi[0] + hi[1] + 3; u = np.linspace(-1, 1, k); r = (.007 + .013 * np.sqrt(np.maximum(0, 1 - u * u)) * (.35 + 1.15 * rng.random(k))) * fat * thick; q = []
+        a = start + i * p; at = lambda r, t: (r * math.cos(t), r * math.sin(t)); hi = rng.integers(1, m, 2); k = hi[0] + hi[1] + 3; u = np.linspace(-1, 1, k); r = (.0035 + .0230 * np.sqrt(np.maximum(0, 1 - u * u)) * rng.random(k) ** 2.4) * fat * thick; q = []
         for w, j in zip(r + .001, list(range(hi[0], -1, -1)) + [-1] + list(range(0, hi[1] + 1))):       # up one flank, over the root, up the next flank, always its own thickness inside the edge
             s = 1 if len(q) <= hi[0] else -1; low = w if j <= 0 else 0; q.append(at(rs[0] - w, a + p / 2) if j < 0 else at(rs[j] - low, a + (th[j] - w / rs[j] if s > 0 else p - th[j] + w / rs[j])))
         out.append(tube([(x, y, z) for x, y in q], r, n).wet(1))
@@ -181,7 +181,7 @@ def shaft(r, z0, z1, n=28, steps=()):
     """A turned shaft with shoulders, chamfered end and centre hole."""
     pr = [(0, z0), (r, z0)]
     for z, r2 in steps: pr += [(pr[-1][0], z), (r2, z)]
-    e = pr[-1][0]; pr += [(e, z1 - .012), (e - .012, z1), (.032, z1), (.016, z1 - .03), (0, z1 - .03)]; return around(pr, n).tint(.7).grime(.18).wet(.4)
+    e = pr[-1][0]; pr += [(e, z1 - .012), (e - .012, z1), (.032, z1), (.016, z1 - .03), (0, z1 - .03)]; return around(pr, n, turned=True).tint(.4).grime(.33).wet(.45)
 
 
 def big_gear(S):
@@ -198,7 +198,7 @@ def big_gear(S):
     for a, t in ((60, '34-118'), (240, 'No 4')): add('steel', marks(t, .13).move((1.10, 0, .0495 + (.003 if a == 60 else 0))).move(turn=rot(z=a)).grime(.05))
     # hub: cast body, two shrink rings, the bolted clamp of the split gear, keys and nuts
     add('steel', around([(.40, -.32), (.43, -.29), (.43, -.13), (.50, -.10), (.50, .10), (.43, .13), (.43, .31), (.40, .34), (.20, .34)], 48).tint(dark).grime(.35))
-    add('steel', around([(.42, .185), (.478, .187), (.482, .275), (.42, .285)], 48).tint(.85).grime(.08), around([(.285, .34), (.285, .372), (.275, .382), (.17, .382)], 40).tint(.8).grime(.12).wet(.5))
+    add('steel', around([(.42, .185), (.478, .187), (.482, .275), (.42, .285)], 48).tint(.85).grime(.08), around([(.285, .34), (.285, .372), (.275, .382), (.17, .382)], 40).tint(.6).grime(.28).wet(.4))
     add('steel', nuts([(.345 * math.cos(a), .345 * math.sin(a), .34) for a in np.arange(8) * math.pi / 4 + .2], (0, 0, 1), .034, False)); add('steel', *[box(.075, .07, .5, .005, (.185 * math.cos(a), .185 * math.sin(a), .16), rot(z=math.degrees(a)), skip='z').tint(.8).grime(.2) for a in (.4, .4 + math.pi * .5)])
     for a in (30, 210):                                               # the split: bolted lugs at the rim and at the hub
         T = rot(z=a); r = ri - .30
@@ -212,7 +212,7 @@ def big_gear(S):
 def pinion(S, start):
     g = LIST['gear_b']; z, dp = g['teeth'], g['depth']; fl = profile('gear_b'); S.node('gear_b', B); add = lambda m, *p: S.add(m, *p, node='gear_b'); rf = fl[0][0]
     add('steel', ring(z, fl, dp, rf - .035, start, .014, 3, oil=.45)); add('black', grease(z, fl, dp, start, 1, 1.25, 5, .44))
-    add('steel', around([(rf - .030, .247), (rf - .075, .247), (rf - .09, .235), (rf - .10, .19), (.245, .185), (.235, .20), (.235, .315), (.222, .33), (.12, .33)], 40).tint(.9).grime(.12).wet(.5))
+    add('steel', around([(rf - .030, .247), (rf - .075, .247), (rf - .09, .235), (rf - .10, .19), (.245, .185), (.235, .20), (.235, .315), (.222, .33), (.12, .33)], 40).tint(.5).grime(.42).wet(.4))
     add('steel', nuts([(.30 * math.cos(a), .30 * math.sin(a), .187) for a in np.arange(8) * math.pi / 4], (0, 0, 1), .027)); add('steel', box(.06, .075, .30, .005, (.118, 0, .20), skip='z').grime(.15))
     # lock plate and the big nut that holds the pinion on its shaft
     add('steel', lathe([(.17, .33), (.17, .355), (0, .355)], 24, turn=FACE).grime(.4), lathe([(.135, .355), (.135, .455), (.118, .475), (0, .475)], 6, turn=FACE, smooth=20).tint(.8).grime(.15), shaft(.075, .47, .56, 20)); add('steel', extrude([(-.03, .12), (.03, .12), (.035, .215), (-.035, .215)], .02, .004, (0, 0, .366)))
@@ -295,7 +295,7 @@ def strip(q, w, t=.012):
 
 def motor(at, r=.40, long=.85):
     """An electric motor seen from its end: cooling ribs all around, bolted end shield, feet, terminal box."""
-    at = np.asarray(at, float); g = []; z0 = -long; g.append(('green', around([(r - .02, z0 + .06), (r - .02, -.05), (r - .06, -.02), (r * .55, .012), (r * .50, .05), (.10, .055)], 32).tint(.35).grime(.2)))
+    at = np.asarray(at, float); g = []; z0 = -long; g.append(('green', around([(r - .02, z0 + .06), (r - .02, -.05), (r - .06, -.02), (r * .55, .012), (r * .50, .05), (.10, .055)], 32).tint(.35).grime(.38).wet(.3)))
     ribs = [box(.075, .016, long - .16, 0, ((r + .012) * math.cos(a), (r + .012) * math.sin(a), z0 / 2 - .02), rot(z=math.degrees(a)), skip='xz') for a in np.arange(28) * 2 * math.pi / 28 if not -2.2 < a - 2 * math.pi * (a > math.pi) < -.94]; g.append(('green', join(ribs).tint(.45).grime(.25)))
     g.append(('rust', nuts([((r - .055) * math.cos(a), (r - .055) * math.sin(a), -.012) for a in np.arange(8) * math.pi / 4 + .39], (0, 0, 1), .020, False, False)))
     for s in (1, -1): g.append(('green', box(.16, .07, long * .8, .01, (s * r * .78, -r - .02, z0 / 2)))); g.append(('green', box(.03, .20, long * .7, .006, (s * r * .70, -r * .82, z0 / 2))))
@@ -350,9 +350,9 @@ def guard(S):
     add = S.add; c = B[:2]; zf, zb, ro = GU['z'], GU['back'], GU['radius']; x1 = c[0] + ro; x0, y0 = -3.44, .55; P = lambda r, a: (c[0] + r * math.cos(math.radians(a)), c[1] + r * math.sin(math.radians(a)))
     arc = [P(ro, a) for a in np.linspace(116, 0, 14)]; side = [(x1, y) for y in np.linspace(c[1], y0, 9)[1:]]; foot = [(x, y0) for x in np.linspace(x1, x0, 9)[1:]]; out = np.array(arc + side + foot); k = len(out); u = np.linspace(0, 1, k)
     hole = np.array([P(.84, 116), P(.80, 96), P(.70, 74), P(.63, 50), P(.56, 28), P(.52, 6), P(.53, -14), P(.60, -34), P(.70, -52), P(.82, -68), P(.94, -84), (-2.62, 1.68), (-2.95, 1.60), (-3.22, 1.66), (x0, 1.86)]); inn = np.stack([np.interp(u, np.linspace(0, 1, len(hole)), hole[:, i]) for i in (0, 1)], 1); r = np.random.default_rng(8); bulge = np.interp(u, [0, .15, .35, .5, .62, .8, 1], [.02, .05, .03, .09, .16, .12, .05]) + r.normal(size=k) * .010
-    v = np.linspace(0, 1, 5); G3 = np.zeros((k, 5, 3)); G3[..., :2] = out[:, None] * (1 - v[None, :, None]) + inn[:, None] * v[None, :, None]; G3[..., 2] = zf + bulge[:, None] * v[None] ** 2.2 + r.normal(size=(k, 5)) * .004 * (v > .1); a, b = sheet(G3); a.tint(.9).grime(.10); a.c[:, 0] += np.clip(np.tile(v, k) - .55, 0, 1) * .8; add('green', soil(a, y0, .30, .7), density=1.6)
-    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, back, ed = burst(base, way, BURST); add('green', sh.tint(.9).grime(.10), back.tint(.2).grime(.55)); add('steel', ed.tint(.9)); add('black', cracks(G3, base).tint(.2))
-    wall = arc + side; add('green', strip([(x - (.006 if i > 12 else 0), y) for i, (x, y) in enumerate(wall)], zf - zb - .01).move((0, 0, (zf + zb) / 2 - .006)).tint(.45).grime(.3)); lip = [P(ro + .06, a) for a in np.linspace(116, 0, 14)] + [(x1 + .06, y) for y in np.linspace(c[1], y0, 5)[1:]]; inr = [P(ro - .004, a) for a in np.linspace(116, 0, 14)] + [(x1 - .004, y) for y in np.linspace(c[1], y0, 5)[1:]]
+    v = np.linspace(0, 1, 5); G3 = np.zeros((k, 5, 3)); G3[..., :2] = out[:, None] * (1 - v[None, :, None]) + inn[:, None] * v[None, :, None]; G3[..., 2] = zf + bulge[:, None] * v[None] ** 2.2 + r.normal(size=(k, 5)) * .004 * (v > .1); a, b = sheet(G3); a.tint(.9).grime(.10); a.c[:, 0] += np.clip(np.tile(v, k) - .55, 0, 1) * 1.1; a.c[:, 3] = np.clip(np.tile(v, k) - .40, 0, 1) * 1.2; add('green', soil(a, y0, .30, .7), density=1.6)
+    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, back, ed = burst(base, way, BURST); add('green', sh.tint(.9).grime(.34).wet(.5), back.tint(.1).grime(.66).wet(.8)); add('steel', ed.tint(.9)); add('black', cracks(G3, base).tint(.2))
+    wall = arc + side; hoop = strip([(x - (.006 if i > 12 else 0), y) for i, (x, y) in enumerate(wall)], zf - zb - .01).move((0, 0, (zf + zb) / 2 - .006)).tint(.45).grime(.3); n = 2 * len(wall); hoop.c[n:2 * n] = (.80, .1, 0, .85); add('green', hoop); lip = [P(ro + .06, a) for a in np.linspace(116, 0, 14)] + [(x1 + .06, y) for y in np.linspace(c[1], y0, 5)[1:]]; inr = [P(ro - .004, a) for a in np.linspace(116, 0, 14)] + [(x1 - .004, y) for y in np.linspace(c[1], y0, 5)[1:]]
     add('green', extrude(lip[::-1] + inr, .014, 0, (0, 0, zf - .013), smooth=40, back=False).tint(.45).grime(.2)); add('steel', nuts([(*P(ro + .032, a), zf - .006) for a in np.arange(108, -1, -18)] + [(x1 + .032, y, zf - .006) for y in np.arange(c[1] - .29, y0, -.29)] + [(x, y0 + .06, zf + .008) for x in np.arange(x0 + .1, x1, .4)], (0, 0, 1), .017, False, False))
     # what a yard adds in forty years: a warning sign, a riveted patch, a lifting handle, pressed air slots. Each sits on the bulged sheet where it really is
     top = lambda x, y, r=.24: max(zf, G3[..., 2][np.hypot(G3[..., 0] - x, G3[..., 1] - y) < r].max(initial=zf)) + .006

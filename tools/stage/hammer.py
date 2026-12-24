@@ -61,11 +61,22 @@ def columns(put):
         y = 3.90; put('steel', box(.40, .25, .016, .004, (s * .885, y, .4325), skip='z', lit=False).tint(.75).grime(.08), marks('HM4-%d' % (2 + s), .082).move((s * .885, y, .4395)).tint(1)); put('rust', rivets([(s * .885 + i * .175, y + j * .10, .4405) for i in (1, -1) for j in (1, -1)], (0, 0, 1), .013))
 
 
+def oily(m, y0, y1, much=.55, wet=.9):
+    """Oil that ran down a part: none at the height y1, thick at y0."""
+    k = np.clip((y1 - m.p[:, 1]) / (y1 - y0), 0, 1); m.c[:, 0] = np.clip(m.c[:, 0] + much * k, 0, 1); m.c[:, 3] = np.maximum(m.c[:, 3], wet * k); return m
+
+
 def lubricator(put):
     """Oil box on the right column: pump housing with a crank wheel, glasses, one thin pipe to every place on the guide. A ladder to the cylinder on the left column."""
-    x, y, z = .90, 2.93, .4245; put('steel', box(.34, .44, .014, .003, (x, y, z + .007), skip='z').tint(.7).grime(.15)); put('green', box(.25, .24, .15, .014, (x, y - .05, z + .085)).tint(.7).grime(.05), box(.27, .03, .17, .006, (x, y + .085, z + .085)).tint(.8), cyl(.032, .04, 10, .005, (x - .06, y + .115, z + .085)).tint(.5))
+    x, y, z = .90, 2.93, .4245; put('steel', oily(box(.34, .44, .014, .003, (x, y, z + .007), skip='z').tint(.7).grime(.30), y - .2, y)); put('green', oily(box(.25, .24, .15, .014, (x, y - .05, z + .085)).tint(.7).grime(.16), y - .17, y + .03), box(.27, .03, .17, .006, (x, y + .085, z + .085)).tint(.8).grime(.3), cyl(.032, .04, 10, .005, (x - .06, y + .115, z + .085)).tint(.5))
     put('steel', lathe([(.052, 0), (.052, .018), (.044, .024), (.016, .024), (.016, .06), (0, .062)], 14, (x + .055, y - .07, z + .16), rot(x=90)).tint(.9)); put('steel', *[cyl(.016, .07, 8, .003, (x - .085 + .042 * i, y + .02, z + .172)).tint(1).wet(.6) for i in range(2)])
     for i in range(4): u = x - .10 + .034 * i; put('steel', tube([(u, y + .10, z + .06), (u, 3.24 + .035 * i, z + .03), (.735, 3.26 + .035 * i, z + .022), (.665, 3.40 + .30 * i, z + .018)], .011, 6, round_=.03, seg=2).tint(.8))
+    # what makes it a machine: maker's plate, screws, hinge, a crank on the wheel, brass caps on the glasses, drip nozzles
+    with K.own(12):
+        f = z + .161; screw = lambda px, py, a, r=.0085: K.bolt(r, .005, (px, py, f), aim((0, 0, 1)) @ rot(y=a)); put('rust', *[screw(x + sx * .108, y - .05 + sy * .103, 17 + 31 * sx + 12 * sy) for sx in (1, -1) for sy in (1, -1)], *[screw(x - .052 + sx * .047, y - .130, 40 * sx, .004) for sx in (1, -1)])
+        put('steel', box(.108, .040, .004, .001, (x - .052, y - .130, f), skip='z', lit=False).tint(1).grime(.12), marks('No 4', .024, .0025).move((x - .052, y - .130, f + .002)).tint(1), *[cyl(.0065, .046, 8, .001, (x + sx * .085, y + .072, f + .012), rot(z=90)).tint(.6).grime(.3) for sx in (1, -1)])
+        c, s = math.cos(.9), math.sin(.9); put('steel', box(.020, .088, .010, .003, (x + .055 + .038 * c, y - .07 + .038 * s, z + .226), rot(z=math.degrees(.9) - 90), lit=False).tint(1).wet(.5), cyl(.010, .044, 10, .003, (x + .055 + .076 * c, y - .07 + .076 * s, z + .250), rot(x=90)).tint(1).wet(.8))
+        put('steel', *[cyl(.0195, .010, 10, .002, (x - .085 + .042 * i, y + .02 + d, z + .172)).tint(.9) for i in range(2) for d in (.036, -.036)], *[tube([(x - .085 + .042 * i, y - .018, z + .172), (x - .085 + .042 * i, y - .044, z + .172)], [.007, .0035], 6).tint(.8).wet(.9) for i in range(2)])
     for sx in (-1.93, -1.59): put('paint', K.beam((sx, .02, -.20), (sx, TOP + .85, -.20), .05, .03, .008, bevel=0, lit=False).tint(.8).grime(.1))
     put('steel', *[tube([(-1.92, yy, -.20), (-1.60, yy, -.20)], .014, 6).tint(.8) for yy in np.arange(.40, TOP + .70, .29)]); put('paint', *[box(1.60 - side(yy), .05, .05, .006, (-(1.60 + side(yy)) / 2, yy, -.20), lit=False).tint(.6) for yy in (2.0, 3.7, 5.0)])
 
@@ -147,11 +158,25 @@ def controls(put):
     put('steel', tube([(1.115, 2.12, .41), (1.115, 2.12, .50), (1.115, 2.17, .515)], .011, 6), tube([(1.09, 2.13, .478), (1.10, 1.74, .47), (1.135, 1.57, .463), (1.105, 1.40, .463)], .012, 6, round_=.06, seg=2), tube([(1.14, 2.13, .492), (1.13, 1.74, .485), (1.095, 1.57, .489), (1.135, 1.40, .489)], .012, 6, round_=.06, seg=2), cyl(.02, .05, 8, .003, (1.115, 1.65, .477), rot(x=90)))
 
 
+def striker(w=.36, d=.31, n=(35, 29)):
+    """The striking face of the upper die, seen from below: hollowed and polished in the middle by forty years of blows, burnt black scale around it, dents, and pieces broken out of the rim. Sides that rise .06 into the block."""
+    r = np.random.default_rng(6); line = lambda a, k: np.concatenate([[-a, -a, -a + .009], np.linspace(-a + .022, a - .022, k - 6), [a - .009, a, a]]); lift = lambda k: np.concatenate([[.060, .017, .0045], np.zeros(k - 6), [.0045, .017, .060]])
+    X, Z = np.meshgrid(line(w, n[0]), line(d, n[1]), indexing='ij'); Y = np.maximum(*np.meshgrid(lift(n[0]), lift(n[1]), indexing='ij')); wave = lambda s: sum(math.sin(a) * np.sin(X * p + Z * q + a) for a, p, q in r.uniform((0, -s, -s), (6.28, s, s), (9, 3))) / 3
+    u, v = X / w, Z / d; flat = Y < .01; Y = Y + flat * (.007 * np.exp(-3.2 * (u * u + v * v)) + .0022 * wave(55) + .0010 * wave(140))          # hollow, waves
+    for _ in range(16): x, z, s = r.uniform(-.8, .8) * w, r.uniform(-.8, .8) * d, r.uniform(.018, .042); Y = Y + flat * r.uniform(.002, .006) * np.exp(-((X - x) ** 2 + (Z - z) ** 2) / s ** 2)          # dents
+    for _ in range(11):                                               # bites out of the rim
+        a = r.integers(4); t = r.uniform(-.92, .92); x, z = ((w, t * d), (-w, t * d), (t * w, d), (t * w, -d))[a]; s = r.uniform(.022, .060); k = np.exp(-(((X - x) ** 2 + (Z - z) ** 2) / s ** 2) ** 1.5); Y = np.minimum(np.maximum(Y, Y * (1 - k) + k * r.uniform(.018, .040)), .060)
+    P = np.stack([X, Y, Z], -1); N = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)); N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9; N = N if N[n[0] // 2, n[1] // 2, 1] < 0 else -N; g = np.arange(n[0] * n[1]).reshape(n); q = P.reshape(-1, 3); m = N.reshape(-1, 3)
+    f = np.concatenate([np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[:-1, 1:]], -1).reshape(-1, 3)]); c = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]]); f = np.where(((c * m[f].sum(1)).sum(1) > 0)[:, None], f, f[:, ::-1])
+    o = np.sqrt((X / .35) ** 2 + (Z / .30) ** 2) + .07 * wave(24) + .05 * wave(60); rub = np.clip(1.12 - o, 0, 1) ** .8 * flat; col = np.stack([.78 - .68 * rub, .2 + .4 * rub, 0 * rub, .62 + .18 * rub], -1).reshape(-1, 4); e = np.stack([X, Z, np.full(X.shape, w - .006), np.full(X.shape, d - .006)], -1).reshape(-1, 4)
+    return K.Mesh(q, m, f, q[:, ::2] * 1.9, e, np.clip(col, 0, 1))
+
+
 def ram(S):
     """Everything that falls: rod, block with dovetail and keys, worn upper die. The danger colour sits on its front."""
     S.node('hammer_ram', AT + TURN @ np.array((0, LOW, 0)), TURN); add = lambda m, *p: S.add(m, *p, node='hammer_ram')
     y0, y1, w, g = RAM['low'], RAM['high'], RAM['wide'], RAM['core']   # w: half width in front of the guide, g: half width between the guides
-    add('steel', extrude([(-.36, .02), (-.345, .004), (-.18, 0), (.18, 0), (.345, .004), (.36, .02), (.36, .17), (.30, .24), (-.30, .24), (-.36, .17)], .62, .016, smooth=25).tint(.3).grime(.72))          # the upper die: black with burnt scale
+    add('steel', striker(), extrude([(-.359, .052), (.359, .052), (.359, .17), (.30, .24), (-.30, .24), (-.359, .17)], .618, .004, smooth=25).tint(.2).grime(.70).wet(.55))          # the upper die: worn bright where it strikes, black with burnt scale above
     add('steel', extrude([(-.30, .242), (.30, .242), (.27, .30), (.34, y0 + .02), (-.34, y0 + .02), (-.27, .30)], .70, .008).tint(.4).grime(.45)); add('steel', *[box(.045, .05, 1.02, .006, (s * .325, .292, .03 * s), rot(z=s * -28)).tint(.85).grime(.1) for s in (1, -1)])
     add('steel', extrude([(-g, y0), (g, y0), (g, y1), (-g, y1)], .56, .016, (0, 0, -.06)).tint(.25).grime(.28)); m = (y0 + y1) / 2
     out = [(-w, y0 - .003), (w, y0 - .003), (w, y1 - .10), (w - .10, y1 + .003), (-w + .10, y1 + .003), (-w, y1 - .10)]; inn = [(-.41, y0 + .135), (.41, y0 + .135), (.41, y1 - .17), (.36, y1 - .12), (-.36, y1 - .12), (-.41, y1 - .17)]

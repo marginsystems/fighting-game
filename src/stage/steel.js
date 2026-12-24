@@ -1,5 +1,5 @@
 // Every solid surface of the foundry. One shader in three kinds: with a light map, with light per vertex, and for parts that move (lit by lamps).
-// Paint wears off at the edges, dirt sits in the corners, both from numbers that the builder stored per vertex.
+// Paint wears off at the edges, dirt sits in the corners, oil shines and rubbed metal is bare, all from numbers that the builder stored per vertex.
 import * as THREE from 'three'
 import { U, AIR, LIT, FLOOD } from './shade.js'
 import { SKY } from './sky.js'
@@ -15,7 +15,7 @@ const LOOK = {
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
   paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
   yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
-  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.76, .82, .79], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
+  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.76, .82, .79], rough: [.30, .9], metal: .5, bump: 1, sat: 1 },
   brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
   concrete: { tile: 3.0, wear: .2, bare: [.24, .24, .23], tint: [.92, .92, .92], rough: [.40, 1], metal: 0, bump: 1.2, sat: .45 },
   sheet: { tile: 2.4, wear: .3, bare: [.28, .27, .26], tint: [.95, .96, .98], rough: [.42, 1], metal: .5, bump: 1, sat: .35 },
@@ -70,7 +70,7 @@ uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
 uniform vec2 uRange; centroid varying vec3 vCool, vHot;
 #else
-${FLOOD} varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12], uLeft[12], uSeen[4];
+${FLOOD} varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12], uLeft[12], uSeen[4], uBlockAt, uBlockCol;
 vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return nightCool(uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) + nightHot(uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z); }
 // the same with the lamps where they are: h and c is their light at this pixel without anything in the way
 vec3 here(vec3 n, vec3 h, vec3 c) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return nightCool(uLeft[x] * s.x + uLeft[y] * s.y + uLeft[z] * s.z + c) + nightHot(uLeft[x + 6] * s.x + uLeft[y + 6] * s.y + uLeft[z + 6] * s.z + h); }
@@ -103,7 +103,15 @@ void main() {
   alb *= (.70 + .60 * cloud) * (.80 + .40 * vC.g); float grime = smoothstep(.70 - vC.r * .9, 1.45 - vC.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
   // worn edges are thin, broken, and only where things were knocked: never a line around a whole part
   float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), knock = smoothstep(.42, .72, d.r * .55 + d2.r * .45), wear = uWear.a * smoothstep(.013, .001, edge + (d2.r - .30) * .022) * (.12 + .88 * knock) * (1. - grime * .6) + uWear.a * .30 * smoothstep(.35, .9, d2.b) * smoothstep(.40, .75, d.r);
-  alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r)); float a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
+  alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r));
+  // oil and rubbing (color.a). Where dirt lies it is black grease that shines, where metal runs on metal it is bare and bright, with fine marks
+#ifdef PLAIN
+  float fat = vC.a, bare = 0.; rough = mix(rough, .45, fat);
+#else
+  float mark = vC.r + .34 * (cloud - .5), fat = vC.a * smoothstep(.30, .62, mark), bare = vC.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
+  alb = mix(alb, uWear.rgb * (.25 + .25 * d2.b) + alb * .8, bare * .9); rough = mix(rough, .22 + .22 * d.g + .10 * m.g, bare * .9); metal = mix(metal, 1., bare); alb = mix(alb, vec3(.014, .013, .012), min(1.1 * fat, 1.)); rough = mix(rough, .28 + .40 * d2.r, fat); metal *= 1. - fat;
+#endif
+  float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
 #if defined(MAPPED) || defined(DOTS)
   #ifdef MAPPED
@@ -116,13 +124,13 @@ void main() {
   c = nightCool(c); h = nightHot(h); vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
   vec3 e = vec3(0.), s = vec3(0.); lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, s); float seen = clamp(dot(h, vec3(1.)) * 3.14159 / max(dot(e, vec3(1.)), 1e-3), 0., 1.); spe += s * seen; e = s = vec3(0.); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, s); spe += s * seen * .7;
   dif = flashes(vP, n, v, a, spe); vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
-  col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror + alb * metal * arrive * .35;
+  col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror * shut + alb * metal * arrive * .35;
 #else
   float shade = vA * m.r; vec3 eh = vec3(0.), ec = vec3(0.), sh = vec3(0.), sc = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe), up = step(0., n); float nl = max(dot(n, l), 0.), hs = dot(n * n, mix(uSeen[1], uSeen[0], up)), cs = dot(n * n, mix(uSeen[3], uSeen[2], up));
   lamp(uPourAt, uPourCol, .3, vP, n, v, a, eh, sh); lamp(uDoorAt, uDoorCol * uDoor, .5, vP, n, v, a, eh, sh); for (int i = 0; i < 4; i++) { vec3 w = uLampAt[i] - vP; lamp(uLampAt[i], uLampCol * smoothstep(.35, .75, w.y / length(w)), .02, vP, n, v, a, ec, sc); } spe += sh * hs * uHot + sc * cs * uCool; spe += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, l, a), 30.);
-  sh = vec3(0.); lamp(uFloodAt, uFloodCol * uCool * through(vP), .05, vP, n, v, max(a, .2), dif, sh); spe += min(sh, vec3(5.));          // soft and capped: a sharp glint on a thin edge would flicker
+  vec3 near = vec3(0.); sh = vec3(0.); lamp(uBlockAt, uBlockCol * uHot, .12, vP, n, v, max(a, .2), near, sh); dif += min(near, vec3(6.)); spe += min(sh, vec3(4.)); sh = vec3(0.); lamp(uFloodAt, uFloodCol * uCool * through(vP), .05, vP, n, v, max(a, .2), dif, sh); spe += min(sh, vec3(5.));          // soft and capped: a sharp glint on a thin edge would flicker
   vec3 arrive = here(n, eh * hs / 3.14159, ec * cs / 3.14159) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
-  col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA + alb * metal * arrive * .35;
+  col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA * shut + alb * metal * arrive * .35;
 #endif
   // what glows by itself: the joints between hot bricks stay darker, and drown where it is hottest. The walls of the furnace flare up when it roars
   vec3 fire = vP - uDoorAt; float ember = vC.b * mix(.60 + .40 * m.r, 1., smoothstep(.62, 1., vC.b)), white = max(ember - .55, 0.);

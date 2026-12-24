@@ -22,20 +22,38 @@ def save(a, path, q=86, size=None):
     im = a if isinstance(a, Image.Image) else Image.fromarray(np.clip(a * 255 + .5, 0, 255).astype(np.uint8)); im = im.resize(size, Image.LANCZOS) if size and im.size != size else im; im.save(path, quality=q, method=5); return os.path.getsize(path)
 
 
+def channels(n, sz, raw):
+    """(occlusion, roughness, metal) of a scan, from one picture or from three."""
+    if os.path.exists(f'{K.CACHE}/tex/{n}_arm.jpg'): return raw(n, 'arm').convert('RGB').resize(sz, Image.LANCZOS)
+    g = lambda k, d: raw(n, k).convert('L').resize(sz, Image.LANCZOS) if os.path.exists(f'{K.CACHE}/tex/{n}_{k}.jpg') else Image.new('L', sz, d)
+    return Image.merge('RGB', (g('alpha' if n == 'mesh' else 'ao', 255), g('rough', 150), g('metal', 0)))
+
+
 def surface(n, out, raw):
-    px = SIZE // 2 if n in ('mesh', 'sheet') else SIZE; sz = (px, px); c = raw(n, 'colour').convert('RGB').resize(sz, Image.LANCZOS)
-    if os.path.exists(f'{K.CACHE}/tex/{n}_arm.jpg'): m = raw(n, 'arm').convert('RGB').resize(sz, Image.LANCZOS)
-    else:
-        g = lambda k, d: raw(n, k).convert('L').resize(sz, Image.LANCZOS) if os.path.exists(f'{K.CACHE}/tex/{n}_{k}.jpg') else Image.new('L', sz, d)
-        m = Image.merge('RGB', (g('alpha' if n == 'mesh' else 'ao', 255), g('rough', 150), g('metal', 0)))
+    px = SIZE // 2 if n in ('mesh', 'sheet') else SIZE; sz = (px, px); c, m = raw(n, 'colour').convert('RGB').resize(sz, Image.LANCZOS), channels(n, sz, raw)
     return save(c, f'{out}/{n}_c.webp', 82) + save(raw(n, 'normal').convert('RGB'), f'{out}/{n}_n.webp', 84, sz) + save(m, f'{out}/{n}_m.webp', 76)
+
+
+def enamel(raw):
+    """Green machine paint after forty years: the scan of the green sheet, with the rust, the chips and the runs of the yellow one knocked into it, in patches, as tools and bolts do it. Returns colour, normal, (occlusion, roughness, metal)."""
+    n = SIZE; f = lambda s, k: np.asarray(channels(s, (n, n), raw) if k == 'arm' else raw(s, k).convert('RGB').resize((n, n), Image.LANCZOS), np.float32) / 255.; g, y, st, gn, yn, gm, ym = f('green', 'colour') ** 2.2, f('yellow', 'colour') ** 2.2, f('steel', 'colour') ** 2.2, f('green', 'normal'), f('yellow', 'normal'), f('green', 'arm'), f('yellow', 'arm')
+    soft = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); blur = lambda x, s: nd.gaussian_filter(x, s, mode='wrap'); light = lambda c: c @ np.array([.2126, .7152, .0722], np.float32)
+    ratio = y[..., 1] / np.maximum(y[..., 0], .004); rust = soft(-ratio, -.36, -.20); where, stain, fine = noise(n, 4, 41, 4), noise(n, 3, 43, 5, (1, .5)), noise(n, 90, 42, 3)       # yellow paint holds twice the green of its rust
+    chip = soft(rust - .62 * soft(-where, -.62, -.40) + .20 * (fine - .5), .38, .52); sl = light(st); bare = chip * soft(blur(chip, 3.5) + .9 * (fine - .5) + .5 * (stain - .5), .80, .98)            # paint gone; here and there in a chip the steel itself
+    rim = np.clip(blur(chip, 1.6) * 2 - .1, 0, 1) * (1 - chip); run = np.zeros((n, n), np.float32); v = blur(chip, .8) * (fine > .42)
+    for i in range(1, 80): run = np.maximum(run, np.roll(v, i, 0) * (1 - i / 80) ** 1.4)                                         # rust that ran down from it
+    run = blur(run, .7) * (1 - chip); drip = np.clip(noise(n, 26, 44, 4, (.07, 1)) * 1.5 - .62, 0, 1); l = light(g); base = (g * .55 + l[..., None] * .45) * ((1 + 1.5 * (l / np.median(l) - 1)).clip(.4, 2.2) * (.74 + .52 * stain) * (1 - .42 * drip))[..., None]
+    old = y * .46 + light(y)[..., None] * .20; steel = np.array([.105, .104, .100], np.float32) * (sl / np.median(sl)).clip(.3, 2.2)[..., None]; mix = lambda a, b, k: a + (b - a) * k[..., None]
+    col = mix(base * (1 + .5 * rim[..., None]), np.array([.070, .038, .020], np.float32), .55 * run); col = mix(mix(col, old, chip), steel, .75 * bare); dy, dx = np.gradient(blur(-chip * .0011, .8)); k = chip[..., None]
+    nor = (gn * 2 - 1) * np.array([1.6, 1.6, 1], np.float32) * (1 - k) + (yn * 2 - 1) * np.array([1.5, 1.5, 1], np.float32) * k + np.stack([-dx * n / 2., dy * n / 2., np.zeros((n, n))], -1); nor /= np.linalg.norm(nor, axis=2, keepdims=True)
+    rough = (gm[..., 1] + .16 * (stain - .5) - .22 * drip + .15 * run) * (1 - chip) + np.clip(ym[..., 1] + .08 - .22 * bare, 0, 1) * chip; return np.clip(col, 0, 1) ** (1 / 2.2), nor * .5 + .5, np.clip(np.stack([gm[..., 0] * (1 - .25 * chip), rough, np.maximum(gm[..., 2] * (1 - chip), .8 * bare)], -1), 0, 1)
 
 
 def textures():
     """All pictures. A missing source costs its own surface: the others are written, and the build ends with an error that names it."""
     out = f'{K.OUT}/tex'; os.makedirs(out, exist_ok=True); total = 0; lost = []; raw = lambda n, k: Image.open(f'{K.CACHE}/tex/{n}_{k}.jpg')
     for n in ('steel', 'rust', 'paint', 'yellow', 'green', 'brick', 'concrete', 'sheet', 'tread', 'mesh', 'floor'):
-        try: total += plates(out) if n == 'floor' else surface(n, out, raw)
+        try: total += plates(out) if n == 'floor' else sum(save(a, f'{out}/green_{k}.webp', q) for a, k, q in zip(enamel(raw), 'cnm', (82, 84, 76))) if n == 'green' else surface(n, out, raw)
         except OSError as e: lost.append(n); print('WITHOUT', n, repr(e)[:200])
     try:
         for k, o, q in (('colour', 'c', 82), ('normal', 'n', 84), ('arm', 'm', 76)): total += save(Image.open(f'{K.CACHE}/tex/props_{k}.png'), f'{out}/props_{o}.webp', q)

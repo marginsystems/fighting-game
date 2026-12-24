@@ -42,6 +42,14 @@ def aim(d, up=(0, 1, 0)):
     x = np.cross(y, u); x /= np.linalg.norm(x); return np.stack([x, y, np.cross(x, y)], 1)
 
 
+class own:
+    """with own(5): parts built in here draw their random numbers from a box of their own, so everything that is built later keeps its numbers, and with them its light map."""
+    def __init__(self, seed): self.box = np.random.default_rng(seed)
+    def __enter__(self): self.turn()
+    def __exit__(self, *a): self.turn()
+    def turn(self): global rng; rng, self.box = self.box, rng
+
+
 class Mesh:
     KEYS = ('p', 'n', 'uv', 'e', 'c', 'k', 'l')
 
@@ -105,8 +113,8 @@ def box(sx, sy, sz, bevel=.008, at=(0, 0, 0), turn=None, skip='', lit=True):
     m = Mesh(P, N, FA, UV, E, None, K, L); m = m.shift().tint(); m = m if lit else m.dots(); return m.move(at, turn)
 
 
-def lathe(profile, n=24, at=(0, 0, 0), turn=None, arc=360, smooth=38, lit=False, start=0):
-    """Turns a line of (radius, height) points around y. Corners sharper than `smooth` degrees stay hard and get an edge mark."""
+def lathe(profile, n=24, at=(0, 0, 0), turn=None, arc=360, smooth=38, lit=False, start=0, turned=False):
+    """Turns a line of (radius, height) points around y. Corners sharper than `smooth` degrees stay hard and get an edge mark. The surface picture is wound around it, but lies flat on faces that run across the axis: wound around a middle it would be a star. turned: fresh from the lathe, the picture is drawn out into the rings that the tool left, on the end faces too: it changes along the radius and hardly around the axis."""
     q = np.asarray(profile, F); d = np.diff(q, axis=0); ln = np.hypot(d[:, 0], d[:, 1]) + 1e-9; nr = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]
     P, N, UV, E, K, L, FA = [], [], [], [], [], [], []; an = np.radians(start + np.linspace(0, arc, n + 1)); cs, sn = np.cos(an), np.sin(an); rm = max(q[:, 0].max(), 1e-3); along = np.concatenate([[0], np.cumsum(ln)]); ch = 0; run = 0
     hard = [True] + [nr[i - 1] @ nr[i] < math.cos(math.radians(smooth)) for i in range(1, len(d))] + [True]
@@ -115,7 +123,7 @@ def lathe(profile, n=24, at=(0, 0, 0), turn=None, arc=360, smooth=38, lit=False,
         end = next(j for j in range(i + 1, len(q)) if hard[j]); a, b = along[run], along[end]; mid, hf = (a + b) / 2, (b - a) / 2
         n0 = nr[i] if hard[i] else nr[i - 1] + nr[i]; n1 = nr[i] if hard[i + 1] else nr[i] + nr[i + 1]; n0, n1 = n0 / np.linalg.norm(n0), n1 / np.linalg.norm(n1); base = len(P)
         for (r, y), nn, s in ((q[i], n0, along[i]), (q[i + 1], n1, along[i + 1])):
-            for c, w, t in zip(cs, sn, an): P.append((r * c, y, r * w)); N.append((nn[0] * c, nn[1], nn[0] * w)); UV.append((t * rm, s)); E.append((0, s - mid, FAR, hf)); K.append(ch); L.append((t * rm, s - along[i]))
+            for c, w, t in zip(cs, sn, an): P.append((r * c, y, r * w)); N.append((nn[0] * c, nn[1], nn[0] * w)); UV.append((s, min(.06, r) * c) if turned else (r * c, r * w) if abs(d[i, 1]) < .4 * abs(d[i, 0]) else (t * rm, s)); E.append((0, s - mid, FAR, hf)); K.append(ch); L.append((t * rm, s - along[i]))
         for j in range(n):
             a0, a1, b0, b1 = base + j, base + j + 1, base + n + 1 + j, base + n + 2 + j
             if q[i][0] > 1e-6: FA.append((a0, b1, a1))
