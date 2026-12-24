@@ -1,42 +1,90 @@
-// The flow of a match: time, rounds, slow motion, and who hears about what.
-import { Match, DT } from '../sim/match.js'
+// The loop of the game: steps of the rules, pace of time, and what the picture, the sound and the interface get each time. What happens when is decided in flow.js.
+import { Match, DT, IN } from '../sim/match.js'
 import { createInput } from './input.js'
-import { createAI } from './ai.js'
+import { createMemory } from './settings.js'
+import { createPace } from './pace.js'
+import { createQuality } from './quality.js'
+import { createShots } from './shots.js'
+import { createBoxes } from './training.js'
+import { createFlow } from './flow.js'
 import { createCinema } from '../cinema/index.js'
 
 const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
+const safe = (fn) => { try { return fn() } catch (e) { console.warn('game', e) } }
+// without scenes every move is played by the rules alone
+const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
-export function createGame({ world, ui, audio, events, input = createInput(), players = 1, cinema = createCinema({ world, events }) }) {
-  const m = new Match(world.cast[0].who, world.cast[1].who, events), brains = [createAI(11), createAI(5)], slow = { k: 1, to: 1, hold: 0, back: 4 }
-  // cinema hears supers and throws by itself; finishers, entrances and win poses: cinema.play(id, side, m)
-  let left = 0, wait = 0; input.together = players < 2
-  events.on('finisher', (e) => { if (cinema.has(e.id)) cinema.play(e.id, e.side, m).then(() => m.phase === 'finisher' && m.finished()) })
-  const slowTo = (k, hold, back) => { slow.k = slow.to = k; slow.hold = hold; slow.back = back }
-  events.on('hit', (e) => { const p = POWER[e.kind] || .5; world.fx.hit({ ...e, z: .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p) })
-  events.on('block', (e) => world.fx.block({ ...e, who: m.f[e.side].who })); events.on('parry', (e) => world.fx.parry(e))
-  events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })
-  events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e))
-  events.on('combo', (e) => ui.hud.combo(e.side ? 'p2' : 'p1', e.hits, e.dmg)); events.on('slow', ({ why }) => (why === 'ko' ? slowTo(.12, .9, 1.6) : why === 'counter' ? slowTo(.35, .12, 6) : null))
+export function createGame({ world, ui, audio, events, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
+  cinema ||= NONE
+  const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0]
+  let m = null, hands = [null, null], left = 0, heard = 1, idle = 0, dirty = true, drawn = false
+
+  // ---- the inner picture gets smaller only when a machine cannot hold 60, and never without a word
+  const size = world.size?.bind(world) || (() => {}); let want = null
+  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2] * k); dirty = true; safe(() => ui.set?.({ size: k })) }, { told: () => safe(() => ui.toast?.('Smaller picture to hold 60 a second. You can change that in the settings', 5)) })
+  world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio * quality.k); dirty = true }
+
   const game = {
-    match: m, cinema, players, paused: false, demo: false,
-    start() { for (const f of m.f) f.wins = 0; m.start(1); world.reset(m); wait = 70 },
+    get match() { return m }, cinema, paused: false, demo: false, intro: 0, input, memory, get size() { return quality.k }, get pace() { return pace.k },
+    // called once by main.js
+    start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title') },
+    // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
+    begin(o) {
+      if (world.cast[0].who !== o.who[0]) world.cast.reverse()
+      m = new Match(world.cast[0].who, world.cast[1].who, events, o.rules); hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); safe(() => ui.hud.fresh?.()); input.clear?.()
+    },
+    // a finger on a name instead of keys
+    tap(side, bit) { tapped[side] |= bit },
+    act: (name, data) => flow.act(name, data),
     // one picture. real: seconds since the last one
     tick(real) {
-      input.update?.(); if (this.paused) return
-      if (slow.hold > 0) slow.hold -= real; else slow.k = Math.min(1, slow.k + real * slow.back * (slow.k + .1))
-      const held = m.stop > 0 && !cinema.own, pace = held ? 1 : cinema.own ? cinema.pace : slow.k * cinema.pace; left = Math.min(left + real * pace, DT * 5); let steps = 0
+      const blind = !still && quality.looking; input.update?.(); if (still) safe(() => ui.update?.(real)); else quality.tick(real); flow.clock(real)          // picture by picture the interface has no clock of its own
+      if (this.paused) { flow.update(real); if (dirty || ++idle % 12 === 0) { dirty = false; world.update(m, left / DT, 0, 0, 0); world.render() } return }
+      // held: a blow stops both. A scene with its own clock does not wait for that
+      const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
       while (left >= DT) {
-        left -= DT; if (cinema.own) continue                                 // a scene with its own clock: the rules wait
-        steps++
-        const read = (i) => (this.demo || i >= this.players ? brains[i].read(m.f[i], m.f[1 - i], m) : input.read(i)); m.step(read(0), read(1))
-        if (m.phase === 'ready' && m.p > wait) m.fight()
-        if (m.phase === 'finisher' && m.p > 60) m.finished()          // only without its scene, which ends it by itself
-        if (m.phase === 'ending' && m.p > 150 && (!m.match || m.done)) { if (m.match) for (const f of m.f) { f.wins = 0; f.meter = 0 } m.start(m.match ? 1 : m.round + 1); world.reset(m) }
+        left -= DT; if (cinema.own) continue          // a scene with its own clock: the rules wait
+        const player = flow.player; let a = 0, b = 0
+        if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
+          const read = (i) => (hands[i] ? hands[i].read(m.f[i], m.f[1 - i], m) : input.read(i)) | tapped[i]; a = read(0); b = read(1); tapped.fill(0); flow.step(m, a, b); flow.record(a, b)
+        }
+        m.step(a, b); flow.after(m)
       }
-      const df = steps ? steps : 0, a = left / DT, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: f.wins })
-      const dt = held ? 0 : real * pace; cinema.update(dt, real, m, a); world.update(m, a, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots); void df
-      ui.hud.set({ time: m.time / 60, round: m.round, p1: side(m.f[0]), p2: side(m.f[1]) }); world.render()
+      if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
+      const dt = m.stop > 0 && !cinema.own ? 0 : real * k, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9) })
+      flow.update(real); cinema.update(dt, real, m, left / DT); world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots)
+      ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, p1: side(m.f[0]), p2: side(m.f[1]) }); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; world.render() } boxes.draw(m)
     },
   }
+  const boxes = createBoxes((x, y) => world.director.toScreen(x, y)), shots = createShots(world.director)
+  const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema }); game.flow = flow; if (ui) ui.onAction = flow.act
+
+  // ---- the settings take effect where they belong. The interface knows five names for sound, the sound itself has more groups
+  const LOUD = { master: ['master'], music: ['music'], effects: ['hits', 'place', 'crowd'], voices: ['voices'] }, apply = (key) => {
+    if (LOUD[key]) for (const group of LOUD[key]) safe(() => audio.volume?.(group, settings[key]))
+    else if (key === 'camera') world.director.calm = settings.camera; else if (key === 'quality') quality.choose(settings.quality); else if (key === 'rumble') input.rumble = settings.rumble; else if (key === 'hints') flow.hints.on = settings.hints && flow.kind === 'ladder'
+    else if (key === 'blood') { world.blood = settings.blood; if (world.fx) world.fx.gore = settings.blood }
+  }
+  if (!settings.sound) safe(() => audio.setMuted?.(true)); for (const k of [...Object.keys(LOUD), 'camera', 'quality', 'blood']) apply(k); memory.on(apply)
+
+  // ---- who hears about what
+  const power = (e) => POWER[e.kind] || .5
+  events.on('hit', (e) => { const p = power(e); world.fx.hit({ ...e, z: .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p); input.shake?.(e.side, p * .8, p, 60 + p * 110); if (p > .5) input.shake?.(e.by, p * .3, p * .5, 50) })
+  events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].who }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry(e))
+  events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })
+  events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e))
+  // the camera leans into a counter or a crushing blow, and swings once around a falling body. The scenes do this themselves
+  if (!cinema.scenes) {
+    events.on('hit', (e) => { if ((e.counter || e.kind === 'crush') && e.dmg && !e.last) world.director.lean?.({ x: e.x, y: e.y, power: e.counter ? 1 : .7, time: .28, dir: e.dir || 0 }) })
+    events.on('ko', (e) => { if (e.double) return; if (e.match && m.finishers) world.director.lean?.({ x: e.x, y: e.y, power: 1.5, time: 1.1, dir: 0 }); else world.director.knock?.({ body: () => { const f = m.f[e.side]; return [f.x, f.y + .8] }, dir: m.f[e.side].hitDir || 1, time: 2.6 }) })
+  }
+  events.on('combo', (e) => ui.hud.combo(e.side ? 'p2' : 'p1', e.hits, e.dmg)); events.on('slow', ({ why }) => pace.bend(why))
+
+  // ---- the pause key, and a page that is left: the fight waits and is quiet
+  const on = (target, what, fn) => target?.addEventListener?.(what, fn), win = globalThis.window, lost = () => flow.pause()
+  input.on?.('pause', () => (cinema.own ? cinema.skip() : game.paused ? flow.resume() : flow.pause())); on(win, 'keydown', (e) => { if (e.code === 'Backspace') flow.hints.close() })
+  on(page, 'visibilitychange', () => { if (page.hidden) flow.pause() }); on(win, 'pagehide', lost); if (!still) on(win, 'blur', lost); on(world.gl?.domElement, 'webglcontextlost', lost)
+  if (globalThis.window) window.replay = (tape) => flow.watch(tape ?? flow.tape)
   return game
 }
+export { IN }

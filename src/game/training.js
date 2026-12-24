@@ -1,0 +1,41 @@
+// The training partner, and the boxes that show where a blow reaches.
+import { IN } from '../sim/match.js'
+import { createAI } from './ai.js'
+
+// stand, crouch, jump, block everything, block after the first hit (shows what is a real combo), fight back
+export const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
+
+export function createPartner(seed = 3) {
+  let does = 'stand', hurt = -99, t = 0; const fighter = createAI({ seed, level: 3 })
+  return {
+    level: 0, get does() { return does }, set does(v) { if (PARTNER.includes(v)) does = v },
+    read(me, foe, m) {
+      t++; if (me.state === 'hit' || me.state === 'float' || me.state === 'down' || me.state === 'rise') hurt = t
+      if (does === 'fight') return fighter.read(me, foe, m)
+      if (does === 'crouch') return IN.D
+      if (does === 'jump') return me.free && me.f > 24 ? IN.U : 0
+      if (does === 'block' || (does === 'after' && t - hurt < 45 && hurt > 0)) return (me.face > 0 ? IN.L : IN.R) | (low(foe, m, me) ? IN.D : 0)
+      return 0
+    },
+  }
+}
+// must the next blow be blocked low
+function low(foe, m, me) {
+  const d = foe.def, h = d?.hits.find((e) => e.to >= foe.f); if (h) return h.level === 'low'
+  return m.shots.some((s) => s.side !== me.side && s.level === 'low')
+}
+
+// thin boxes over the picture: where a fighter can be hit, where a blow reaches, where a grab holds
+const LOOK = { hurt: ['rgba(214,226,232,.10)', 'rgba(224,234,240,.55)'], hits: ['rgba(255,86,24,.26)', 'rgba(255,146,82,.95)'], grab: ['rgba(255,255,255,.16)', 'rgba(255,255,255,.9)'] }
+export function createBoxes(toScreen, doc = globalThis.document) {
+  let c = null, g = null, on = false
+  return {
+    get on() { return on }, set on(v) { on = !!v; if (on && !c && doc) { c = doc.createElement('canvas'); c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1'; doc.body.append(c); g = c.getContext('2d') } if (c) c.style.display = on ? 'block' : 'none' },
+    draw(m) {
+      if (!on || !g) return; const w = globalThis.innerWidth, h = globalThis.innerHeight, r = Math.min(globalThis.devicePixelRatio || 1, 2); if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r) }
+      g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); g.lineWidth = 1
+      const box = (b, [fill, line]) => { if (!b) return; const [x0, y0] = toScreen(b[0], b[1]), [x1, y1] = toScreen(b[2], b[3]); g.fillStyle = fill; g.strokeStyle = line; g.beginPath(); g.rect(Math.min(x0, x1) * w, (1 - Math.max(y0, y1)) * h, Math.abs(x1 - x0) * w, Math.abs(y1 - y0) * h); g.fill(); g.stroke() }
+      for (const i of [0, 1]) { const b = m.boxes(i); box(b.hurt, LOOK.hurt); b.hits.forEach((x) => box(x, LOOK.hits)); b.shots.forEach((x) => box(x, LOOK.hits)); box(b.grab, LOOK.grab) }
+    },
+  }
+}

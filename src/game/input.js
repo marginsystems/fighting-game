@@ -11,6 +11,8 @@ export const DEFAULT_KEYS = [
 // standard gamepad: the four face buttons are the four blows, shoulders are fire and throw
 const PAD = { 2: IN.A, 3: IN.B, 1: IN.C, 0: IN.S, 7: IN.T, 5: IN.T, 6: IN.G, 4: IN.G, 12: IN.U, 13: IN.D, 14: IN.L, 15: IN.R }, START = 9, DEAD = .42, BITS = Object.values(IN), WAYS = IN.L | IN.R | IN.U | IN.D
 export const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: 'Left', R: 'Right', U: 'Up', D: 'Down' }
+// the thumbs of the interface: the throw is light and medium together
+export const TOUCH_NAMES = { A: 'L', B: 'M', C: 'H', S: 'S', T: 'Fire', G: 'L] [M', L: '←', R: '→', U: '↑', D: '↓' }
 const SIGNS = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`', Space: 'Space', ShiftRight: 'Shift', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt', Enter: 'Enter', Tab: 'Tab', CapsLock: 'Caps' }
 
 const copy = (keys) => keys.map((k) => Object.fromEntries(ACTIONS.map((a) => [a, [...(k[a] || [])]])))
@@ -119,7 +121,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     },
     reset() { keys = copy(DEFAULT_KEYS); clear(); save() },
     // how a key is called on this keyboard, for hints and the settings
-    label(i, action, on = device) { if (on === 'pad') return PAD_NAMES[action]; const code = keys[i][action]?.[0] || ''; return name(code, layout) },
+    label(i, action, on = device) { if (on === 'pad') return PAD_NAMES[action]; if (on === 'touch') return TOUCH_NAMES[action]; const code = keys[i][action]?.[0] || ''; return name(code, layout) },
     name: (code) => name(code, layout),
     // ---- shaking
     get rumble() { return rumbles }, set rumble(on) { rumbles = !!on; save() },

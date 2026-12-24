@@ -1,0 +1,36 @@
+// The way up for one player: opponents who get better and have habits of their own, and after the last one a run without an end.
+import { chance } from '../math.js'
+
+export const RUNGS = [
+  { level: 1, style: 'even', hp: .85, name: 'First shift' },
+  { level: 2, style: 'wall', hp: 1, name: 'The wall' },
+  { level: 2, style: 'rush', hp: 1, name: 'No patience' },
+  { level: 3, style: 'far', hp: 1, name: 'Long arms' },
+  { level: 3, style: 'grab', hp: 1, name: 'Iron hands' },
+  { level: 4, style: 'air', hp: 1, name: 'From above' },
+  { level: 4, style: 'rush', hp: 1, name: 'Double shift' },
+  { level: 5, style: 'even', hp: 1, name: 'The foreman' },
+]
+const HABITS = ['even', 'rush', 'far', 'grab', 'wall', 'air']
+
+// the opponent of rung n (from 0). Past the last one it goes on for ever: level 5, changing habits, a little tougher each time
+export function rung(n, seed = 7) {
+  if (n < RUNGS.length) return { n, last: n === RUNGS.length - 1, endless: false, ...RUNGS[n] }
+  const more = n - RUNGS.length + 1, r = chance(seed + n * 13)
+  return { n, last: false, endless: true, level: 5, style: HABITS[Math.floor(r() * HABITS.length)], hp: Math.min(1.5, 1 + more * .03), name: `Night ${more}` }
+}
+
+// one run: from the first fight until the first defeat. Afterwards one may try the same opponent again, but the streak starts over
+export function createRun({ memory, from = 0, score = () => {} }) {
+  const run = {
+    rung: from, streak: 0, over: false, best: memory.data.best, news: false,
+    get foe() { return rung(run.rung) },
+    won() { run.streak++; run.rung++; run.news = run.streak > memory.data.best; memory.data.rung = Math.max(memory.data.rung, run.rung); if (run.news) memory.data.best = run.best = run.streak; memory.save() },
+    // the run ends: by defeat, or because the player goes back to the title
+    end() { if (run.over) return; run.over = true; if (run.streak > 0) score(run.streak) },
+    again() { run.streak = 0; run.over = false; run.news = false },
+  }
+  return run
+}
+// the arcade site keeps the best win streak
+export const arcade = (value) => { try { globalThis.window?.OWA?.score?.(value, { unit: 'wins', board: 'streak' }) } catch { /* the site is not there */ } }

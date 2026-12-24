@@ -1,0 +1,112 @@
+// The way through the game: every screen can be reached and left, rounds go over into each other, one press is a rematch, a tape plays the same fight again.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { table } from './table.js'
+import { FINISHERS } from '../src/sim/moves.js'
+import { frameData } from '../src/sim/frames.js'
+
+// goes on striking until the round is over
+async function beat(t, side = 0) { const { g, until, tap } = t; until(() => g.match.phase === 'fight', 9); let n = 0; while (g.match.phase === 'fight' && n++ < 400) { t.win(side); if (side === 0) tap('KeyJ'); else { const f = g.match.f[0]; f.hp = 1; t.run(.2) } } assert.notEqual(g.match.phase, 'fight', 'the round ended') }
+const twice = async (t) => { await beat(t); t.until(() => t.g.match.phase === 'fight' && t.g.match.round === 2, 9); await beat(t) }
+const lose = (t) => { for (let i = 0; i < 2; i++) { t.until(() => t.g.match.phase === 'fight' && t.g.match.round === i + 1, 9); t.g.match.time = 1; t.g.match.f[0].hp = 100; t.run(.1); assert.equal(t.g.match.phase, 'ending') } t.until(() => t.g.flow.place === 'result', 9) }
+
+test('from the title to the fight, through the result to the next one', async () => {
+  const t = table(), { g, ui, seen, run, until, soon, sent } = t; g.start(); assert.equal(ui.open, 'title'); assert.equal(sent.title.best, 0); run(3); assert.equal(g.match.phase, 'fight', 'a fight runs behind the title'); assert.equal(ui.text, ''); assert.deepEqual(t.said, [])
+  g.act('play', { mode: 'ladder' }); assert.equal(ui.open, 'select'); assert.deepEqual([sent.select.mode, sent.select.p1, sent.select.p2], ['ladder', 'sable', 'mako']); run(1); assert.equal(g.match.phase, 'off', 'both stand still behind the choice')
+  g.act('hover', { p1: 'mako', p2: 'sable', side: 0 }); run(1); assert.deepEqual(g.match.f.map((f) => f.who), ['mako', 'sable'], 'the picture shows what the names say'); g.act('pick', { p1: 'mako', p2: 'sable', mode: 'ladder' }); await soon()
+  assert.ok(seen.includes('versus')); assert.equal(sent.versus[0], 'mako'); assert.equal(sent.versus[1].who, 'sable'); assert.equal(ui.open, null); assert.equal(g.match.f[0].who, 'mako'); assert.equal(t.world.cast[0].who, 'mako'); assert.equal(t.memory.data.who, 'mako')
+  until(() => g.match.phase === 'ready', 5); until(() => g.match.phase === 'fight', 3); assert.ok(t.said.includes('round') && t.said.includes('fight')); await twice(t)
+  until(() => ui.offer, 6); assert.deepEqual(ui.offer.list, FINISHERS.mako); assert.equal(ui.offer.face, g.match.f[0].face); assert.ok(ui.offer.time > 4); g.act('finisher', { id: 'breaker' }); run(.1); assert.equal(g.match.finisher, 'breaker'); assert.deepEqual(ui.typed, ['breaker', 9, true])
+  until(() => ui.open === 'result', 12); assert.equal(ui.offer, null); const r = sent.result; assert.equal(r.who, 'mako'); assert.equal(r.streak, 1); assert.deepEqual(r.names, ['Mako', 'Sable']); assert.deepEqual(r.rounds, [2, 0]); assert.equal(r.next, 'Next fight'); assert.ok(r.rows[0][1] > 0); assert.equal(t.memory.data.best, 1)
+  g.act('rematch'); await soon(); assert.equal(ui.open, null); assert.equal(g.flow.run.rung, 1); until(() => g.match.phase === 'fight', 8)
+})
+test('the loser is seen lying before the result comes, and one press is a rematch', async () => {
+  const scores = [], t = table(), { g, ui, until, soon } = t; globalThis.window = { OWA: { score: (...a) => scores.push(a) }, addEventListener() {} }
+  try {
+    await t.enter(); await twice(t); until(() => ui.open === 'result', 20); const loser = g.match.f[1]; assert.equal(loser.state, 'down'); assert.ok(loser.f > 60, 'lies for a second'); assert.equal(ui.offer, null, 'nobody chose, the names are gone')
+    g.act('rematch'); await soon(); lose(t); assert.equal(ui.open, 'result'); assert.equal(t.sent.result.who, 'mako'); assert.match(t.sent.result.line, /ends at 1/); assert.deepEqual(scores, [[1, { unit: 'wins', board: 'streak' }]])
+    const rung = g.flow.run.rung, seen = t.seen.length; g.act('rematch'); assert.equal(ui.open, null); assert.equal(t.seen.length, seen, 'no screen between'); assert.equal(g.flow.run.rung, rung); assert.equal(g.flow.run.streak, 0); until(() => g.match.phase === 'fight', 3)
+  } finally { delete globalThis.window }
+})
+test('a pause after the last blow holds the result back, and the result never lies over the pause', async () => {
+  const t = table(), { g, ui, until, run } = t; await t.enter(); await twice(t); let held = 0, late = 0
+  until(() => { if (g.match.done && ui.open !== 'result' && g.match.p % 9 === 0) { g.act('pause'); if (ui.open === 'pause') { held++; run(3); assert.equal(ui.open, 'pause'); g.act('resume'); assert.equal(g.paused, false) } else late++ } return ui.open === 'result' }, 20)
+  assert.ok(held > 2 && late > 2, `${held} ${late}`); assert.equal(g.paused, false); assert.equal(g.flow.place, 'result')
+})
+test('giving a fight up ends the run: its wins are sent once, the same opponent waits in a new run', async () => {
+  const scores = [], t = table(), { g, ui, until, soon, run } = t; globalThis.window = { OWA: { score: (...a) => scores.push(a) }, addEventListener() {} }
+  try {
+    await t.enter(); await twice(t); until(() => ui.open === 'result', 20); g.act('rematch'); await soon(); until(() => g.match.phase === 'fight', 9); const rung = g.flow.run.rung; assert.equal(g.flow.run.streak, 1); assert.equal(scores.length, 0, 'the run goes on')
+    g.act('pause'); g.act('restart'); assert.match(ui.toasted, /1 win$/, 'never without a word'); assert.deepEqual(scores, [[1, { unit: 'wins', board: 'streak' }]]); assert.equal(g.flow.run.streak, 0); assert.equal(g.flow.run.rung, rung); run(.5)
+    until(() => g.match.phase === 'fight', 9); g.act('pause'); g.act('restart'); run(.5); lose(t); g.act('title'); assert.equal(scores.length, 1, 'nothing won since, nothing sent')
+  } finally { delete globalThis.window }
+})
+test('nobody jumps through the picture from the first step to the last', async () => {
+  const t = table(), { g, until } = t; await t.enter(); let worst = 0, was = null, m = g.match; const tick = g.tick.bind(g); g.tick = (r) => { tick(r); const now = g.match.f.map((f) => f.x); if (was) worst = Math.max(worst, ...now.map((x, i) => Math.abs(x - was[i]))); was = now }
+  const slow = () => { until(() => m.phase === 'fight', 9); m.time = 1; m.f[1].hp = 100; until(() => m.phase === 'ending') }; slow(); until(() => m.round === 2, 9); assert.equal(m.f[0].hp, m.f[0].max); slow(); until(() => t.ui.open === 'result', 9); assert.ok(worst < .25, `${worst} metres in one picture`); assert.equal(g.match, m)
+})
+test('every screen can be left again', async () => {
+  const t = table(), { g, ui, soon, run } = t; g.start(); for (const mode of ['ladder', 'versus', 'training']) { g.act('play', { mode }); assert.equal(ui.open, 'select'); g.act('back', { from: 'select' }); assert.equal(ui.open, 'title'); run(.5); assert.equal(g.flow.kind, 'demo') }
+  g.act('play', { mode: 'versus' }); g.act('pick', { p1: 'mako', p2: 'sable' }); await soon(); assert.equal(g.input.together, false); run(1); g.act('pause'); assert.equal(ui.open, 'pause'); assert.equal(g.input.active, false); const tick = g.match.tick; run(1); assert.equal(g.match.tick, tick, 'the fight stands still')
+  for (const from of ['settings', 'moves', 'options']) { g.act(from); g.act('back', { from }); assert.equal(g.flow.place, 'pause') } g.act('resume'); assert.equal(ui.open, null); assert.equal(g.input.active, true); run(1); assert.ok(g.match.tick > tick)
+  const old = g.match; g.act('pause'); g.act('restart'); assert.equal(ui.open, null); run(.5); assert.notEqual(g.match, old); assert.equal(g.match.f[0].who, 'mako'); g.act('pause'); g.act('select'); assert.equal(ui.open, 'select'); assert.equal(t.sent.select.p1, 'mako'); g.act('back', { from: 'select' }); assert.equal(ui.open, 'title')
+  g.act('play', { mode: 'versus' }); g.act('pick', { p1: 'sable', p2: 'mako' }); await soon(); run(1); g.act('pause'); g.act('title'); assert.equal(ui.open, 'title'); run(3); assert.equal(g.match.phase, 'fight')
+})
+test('two players: both can win, the matches are counted, the winner on the right chooses the finisher with their own keys', async () => {
+  const t = table(), { g, ui, until, tap, run } = t; await t.enter('versus'); for (let r = 1; r < 3; r++) { until(() => g.match.phase === 'fight' && g.match.round === r, 9); let n = 0; while (g.match.phase === 'fight' && n++ < 400) { t.win(1); tap('Numpad1') } }
+  until(() => ui.offer, 6); assert.equal(ui.offer.player, 1); const f = g.match.f[1], way = { down: 'ArrowDown', up: 'ArrowUp', fwd: f.face > 0 ? 'ArrowRight' : 'ArrowLeft', back: f.face > 0 ? 'ArrowLeft' : 'ArrowRight', A: 'Numpad1', B: 'Numpad2', C: 'Numpad3', S: 'Numpad4' }, { id, keys } = FINISHERS.mako[1]
+  keys.forEach((k, i) => { assert.ok(way[k], k); tap(way[k]); if (i < keys.length - 1) assert.deepEqual(ui.typed, [id, i + 1, false], 'the interface sees how far it is') }); run(.05); assert.equal(g.match.finisher, id); until(() => ui.open === 'result', 12); assert.equal(t.sent.result.who, 'mako'); assert.equal(t.sent.result.next, 'Rematch')
+  g.act('rematch'); lose(t); assert.match(t.sent.result.line, /0 to 2/)
+})
+test('training: the partner, the boxes and the numbers can be changed from the pause', async () => {
+  const t = table(), { g, ui, run, tap } = t; await t.enter('training'); run(1); const m = g.match, [p, q] = m.f; assert.equal(m.phase, 'fight'); assert.equal(m.training, true); assert.equal(p.meter, 3); assert.equal(ui.numbers, true)
+  tap('KeyJ'); run(.6); assert.deepEqual(ui.numbers, { who: 'sable', ...frameData('sable', 'A') }); q.hp = 200; run(2); assert.equal(q.hp, q.max)
+  g.act('pause'); assert.equal(t.sent.pause.training, true); g.act('train', { name: 'dummy', value: 'crouch' }); g.act('train', { name: 'refill', value: false }); g.act('train', { name: 'boxes', value: true }); g.act('resume'); run(.5); assert.equal(g.match, m, 'the same training goes on'); assert.equal(q.state, 'crouch'); q.hp = 200; run(2); assert.equal(q.hp, 200); assert.equal(g.flow.values().boxes, true)
+  g.act('pause'); g.act('restart'); run(1); assert.notEqual(g.match, m); assert.equal(g.match.f[1].state, 'crouch', 'the choice stays')
+})
+test('what is set in the interface takes effect and comes back to it', async () => {
+  const t = table(), { g, ui, audio, world, input } = t; g.start(); assert.equal(ui.knows.master, .9); assert.equal(ui.knows.size, 1); assert.deepEqual(ui.knows.keys[0].A, ['KeyJ'])
+  for (const [name, value] of [['effects', .4], ['camera', .2], ['rumble', false], ['blood', false]]) g.act('set', { name, value }); assert.deepEqual([audio.loud.hits, audio.loud.place, world.director.calm, input.rumble, world.blood], [.4, .4, .2, false, false]); g.act('set', { name: 'sound', value: false }); assert.equal(audio.muted, true); g.act('set', { name: 'sound', value: true }); assert.equal(audio.muted, false)
+  g.act('bind', { player: 0, button: 'A', code: 'KeyP' }); assert.deepEqual(input.keys(0).A, ['KeyP']); assert.deepEqual(ui.knows.keys[0].A, ['KeyP']); g.act('nobody knows this', {}); g.act('set', { name: 'constructor', value: 1 }); g.act('train', { name: 'toString', value: 1 })
+})
+test('an interface without screens goes from fight to fight, and the pause key pauses and goes on', async () => {
+  const t = table({ screens: false }), { g, soon, tap, run, until } = t; g.start(); await soon(); assert.equal(g.flow.place, 'fight'); until(() => g.match.phase === 'fight', 8); tap('Escape'); assert.equal(g.paused, true); run(1); assert.equal(g.paused, true); tap('Escape'); assert.equal(g.paused, false); const m = g.match; lose(t); run(3); await soon(); run(.5); assert.notEqual(g.match, m); assert.equal(g.flow.place, 'fight')
+})
+test('the camera whips away and back, and the match changes while nobody can see it', async () => {
+  const t = table({ camera: true }), { g, world, run, until, soon, ui } = t, d = world.director, ray = () => { const { eye, at } = d.now; return Math.atan2(at[0] - eye[0], eye[2] - at[2]) * 57.3 }, sees = () => { const [a, b] = [0, 1].map((i) => d.toScreen(g.match.f[i].x, 1)[0]); return Math.max(a, b) > -.1 && Math.min(a, b) < 1.1 }
+  g.start(); run(1); let old = g.match; g.act('play', { mode: 'ladder' }); assert.equal(g.match, old, 'not at once'); let seen = true, before = ray(), most = 0; for (let i = 0; i < 60; i++) { const was = sees(), m = g.match; g.tick(1 / 60); if (g.match !== m) seen = was; const now = ray(); most = Math.max(most, Math.abs(now - before)); assert.ok(d.now.eye.every(Number.isFinite)); before = now } assert.notEqual(g.match, old); assert.equal(seen, false, 'both were out of the picture'); assert.ok(most > 15); assert.ok(sees())
+  old = g.match; g.act('hover', { p1: 'mako', p2: 'sable' }); g.act('hover', { p1: 'sable', p2: 'mako' }); g.act('hover', { p1: 'mako', p2: 'sable' }); run(1); assert.deepEqual(g.match.f.map((f) => f.who), ['mako', 'sable']); assert.ok(sees())
+  g.act('hover', { p1: 'sable', p2: 'mako' }); g.act('pick', { p1: 'sable', p2: 'mako' }); await soon(); until(() => g.match.phase === 'fight', 9); assert.equal(g.flow.kind, 'ladder'); assert.equal(g.match.f[0].who, 'sable'); lose(t); g.act('rematch'); run(.05); assert.equal(ui.open, null); until(() => g.match.phase === 'fight' && g.flow.kind === 'ladder', 4); run(.5); assert.ok(Math.abs(ray()) < 6 && sees(), 'the fight camera has it again')
+})
+test('in the pause the camera stands still, also in the middle of an entrance or of the last picture', async () => {
+  const t = table({ camera: true }), { g, run, until, world } = t, d = world.director, eye = () => d.now.eye.map((x) => +x.toFixed(6)); await t.enter()
+  const still = () => { g.act('pause'); assert.equal(g.paused, true); run(.3); const was = eye(); run(1.5); assert.deepEqual(eye(), was); g.act('resume'); run(.3); return was }
+  run(.5); assert.equal(g.match.phase, 'off'); assert.notDeepEqual(still(), eye(), 'the entrance goes on afterwards'); await twice(t); until(() => g.match.done, 20); still()
+})
+test('a page that opens straight in a fight has something to show behind the names', async () => {
+  const t = table(); let start = null; t.ui.versus = () => new Promise((r) => { start = r }); t.g.flow.go('fight'); t.run(3); assert.deepEqual(t.g.match.f.map((f) => f.who), ['sable', 'mako']); assert.equal(t.g.flow.place, 'names'); assert.equal(t.g.match.phase, 'off', 'they wait for the names'); start(); await t.soon(); t.until(() => t.g.match.phase === 'fight', 9)
+})
+test('leaving the page pauses a fight, the title goes on', async () => {
+  const t = table(), { g, ui, page } = t; g.start(); const hide = () => { page.hidden = true; for (const f of page.listeners.visibilitychange) f(); page.hidden = false }; hide(); assert.equal(g.paused, false); await t.enter(); t.run(1); hide(); hide(); assert.equal(g.paused, true); assert.equal(ui.open, 'pause')
+})
+test('a tape plays the same fight again, to the last point', async () => {
+  const t = table(), { g, run, tap } = t; await t.enter(); let n = 0; const log = []; t.events.on('hit', (e) => log.push([e.side, e.dmg, +e.x.toFixed(6)]))
+  while (g.match.phase !== 'finisher' && !g.match.done && n++ < 900) { tap(['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'][n * 7 % 6]); if (n % 5 === 0) { t.key('KeyD'); run(.25); t.key('KeyD', false) } if (n % 11 === 0) tap('KeyW') } run(1.5)
+  const tape = JSON.parse(JSON.stringify(g.flow.tape)), end = g.match.f.map((f) => [f.hp, f.x, f.y, f.wins]), at = g.match.tick, first = log.splice(0); assert.ok(first.length > 10, `${first.length} blows`)
+  const o = table(), hits = []; o.events.on('hit', (e) => hits.push([e.side, e.dmg, +e.x.toFixed(6)])); o.g.start(); o.run(1); hits.length = 0; assert.equal(o.g.flow.watch(tape), true)
+  const m = o.g.match, one = m.step.bind(m); let then = null; m.step = (a, b) => { one(a, b); if (m.tick === at) then = m.f.map((f) => [f.hp, f.x, f.y, f.wins]) }; for (let i = 0; i < at * 2 && m.tick < at; i++) o.g.tick(1 / 60 * (1 + (m.tick % 3) * .4)); assert.ok(m.tick >= at, `the tape stops at ${m.tick} of ${at}`); assert.equal(o.g.match, m)
+  assert.deepEqual(then, end, 'the same health, places and rounds on the last step of the tape')
+  assert.deepEqual(hits.slice(0, first.length), first); o.run(9); assert.ok(o.g.flow.place === 'title' || o.g.flow.kind === 'show' && o.g.match.phase === 'ending', 'the tape is over, the title comes')
+})
+// a stand-in for the scenes: one that runs on its own clock for so many seconds
+const film = (seconds) => { let left = 0, c = null; return c = { active: null, own: false, pace: 1, over: [], plays: [], stops: 0, skips: 0, has: (id) => ['cuts', 'gears', 'furnace', 'breaker'].includes(id), now: () => (c.active ? c : null), play(id, side) { c.plays.push([id, side]); c.active = id; c.own = true; left = seconds; return Promise.resolve() }, update(dt, real) { if (c.own && (left -= real) <= 0) { c.own = false; c.active = null } }, skip() { left = 0; c.skips++ }, stop() { c.stops++ } } }
+test('a finisher scene has all the time it needs: the rules wait, then comes the result', async () => {
+  for (const skip of [false, true]) {
+    const cinema = film(4), t = table({ cinema }), { g, run, key, until, ui } = t; await t.enter(); await twice(t)
+    until(() => g.match.phase === 'daze', 8); g.act('finisher', { id: 'gears' }); run(.1); assert.deepEqual(cinema.plays, [['gears', 0]]); assert.equal(ui.wide, true); const was = g.match.tick; run(1.5); assert.equal(g.match.tick, was, 'the rules wait'); assert.equal(g.flow.place, 'fight')
+    if (skip) { key('Escape'); run(.1); assert.equal(cinema.skips, 1); assert.equal(g.paused, false, 'it skips the scene instead of pausing') } const took = until(() => ui.open === 'result', 12); assert.ok(skip ? took < 5 : took > 2, `${took}`); assert.equal(g.match.winner, 0); assert.equal(ui.wide, false)
+  }
+})
+test('from the last blow to the choice of the finisher it takes about a second and a half, and a pause does not eat its time', async () => {
+  const t = table(), { g, ui, run, until } = t; await t.enter(); await twice(t); const wait = until(() => g.match.phase === 'daze', 5); assert.ok(wait > .8 && wait < 2.1, `${wait.toFixed(2)} seconds`); run(1); g.act('pause'); assert.equal(ui.offer, null); run(9); g.act('resume'); assert.ok(ui.offer.time > 4.2 && ui.offer.time < 4.8, `${ui.offer.time}`); g.act('finisher', { id: 'cuts' }); run(.1); assert.equal(g.match.finisher, 'cuts')
+})

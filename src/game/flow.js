@@ -1,0 +1,172 @@
+// What happens when: title, fighter select, ladder, two players, training, pause, finisher, result, rematch. It opens the screens of the interface and hears
+// its wishes through act(name, data); both are listed on top of src/ui/index.js. It never cuts to black: rounds go over into each other, a new match comes
+// behind the two names or with a whip of the camera. An interface that has no screens yet goes straight from fight to fight.
+import { FIGHTERS, FINISHERS } from '../sim/moves.js'
+import { IN, CHOOSE } from '../sim/match.js'
+import { frameData } from '../sim/frames.js'
+import { createAI } from './ai.js'
+import { createRun, arcade } from './ladder.js'
+import { createPartner } from './training.js'
+import { createHints } from './hints.js'
+import { createTape, readTape } from './replay.js'
+
+// steps: until the fight is called, until the next round, one shot of an entrance, how long the end of a match is looked at
+const BUTTONS = IN.A | IN.B | IN.C | IN.S | IN.T | IN.G, READY = 72, NEXT = 128, SHOT = 76, END = 100
+// who sits in front of the screen: [left, right]
+const PEOPLE = { ladder: [true, false], training: [true, false], versus: [true, true] }
+const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) } }
+const other = (who) => (who === 'sable' ? 'mako' : 'sable'), name = (who) => FIGHTERS[who].name[0] + FIGHTERS[who].name.slice(1).toLowerCase()
+
+export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, score = arcade }) {
+  const { settings, data } = memory, partner = createPartner(), training = { dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
+  // place: what the player sees (title, select, names, fight, pause, result). kind: what runs (demo, ladder, versus, training, show). mode: what was chosen on the title
+  let place = 'off', kind = null, mode = 'ladder', run = null, pair = [data.who, other(data.who)], sets = [0, 0], tape = null, last = null, player = null, scene = null, first = true, sums = [], over = false, seed = 11, turn = 0, seen = -1, lit = '', held = 0
+  const human = (side) => !!PEOPLE[kind]?.[side], playing = () => place === 'fight' && !over && human(0)
+  const say = (what, d) => { if (kind !== 'demo') safe(() => ui.call?.(what, d)) }, song = (what) => safe(() => audio.music?.(what)), shut = () => { if (ui.open) safe(() => ui.close?.()) }
+  const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory })
+  // black film bars while a scene runs; the fight display steps aside by itself and comes back
+  let wide = false; const bars = (on) => { if (on !== wide) { wide = on; safe(() => ui.letterbox?.(on)) } }
+
+  // ---- a match starts
+  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = 0, foe } = {}) {
+    kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
+    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules }); tape = createTape({ who: people, rules, name: foe }); game.intro = intro; game.paused = false
+    const on = human(0); if (on) shut(); hints.on = what === 'ladder'; input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
+    safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(what === 'demo' ? 'menu' : 'fight')
+    if (intro) { bars(true); shots.play(people[0], game.match.f[0]) }
+  }
+  // another picture: the camera whips away from this one and comes back to that one
+  function swap(change) { kind = 'demo'; game.paused = false; input.active = false; hints.on = false; bars(false); shots.whip(change, () => game.match.f) }
+  const mind = (level, style, n = 0) => createAI({ seed: (seed = (seed * 31 + 7 + n) % 9973), level, style })
+  // the very first opponents of a new player come close but let them strike first
+  const gentle = (ai) => { let touched = false; return { read(me, foe, m) { const keys = ai.read(me, foe, m); touched ||= me.hp < me.max || m.round > 1 || (m.phase === 'fight' && m.p > 420); return touched ? keys : keys & 15 } } }
+  const rival = (foe) => { const ai = mind(foe.level, foe.style, data.fights); return foe.n === 0 && data.fights < 4 ? gentle(ai) : ai }
+  const FIGHT = {
+    ladder(intro) { const foe = run.foe; data.fights++; memory.save(); begin('ladder', { hands: [null, rival(foe)], rules: { hp: [1, foe.hp] }, intro, foe }) },
+    versus(intro) { begin('versus', { intro }) },
+    training() { begin('training', { hands: [null, partner], rules: { training: true, rounds: 1e9, finishers: false } }); help() },
+  }
+  const demo = () => { begin('demo', { people: ['sable', 'mako'], hands: [createAI({ seed: 11, level: 4 }), createAI({ seed: 5, level: 4 })], rules: { rounds: 1e9, finishers: false } }); place = 'title' }
+  // the whole game plays by itself: for pictures and the trailer
+  const show = () => begin('show', { people: ['sable', 'mako'], hands: [createAI({ seed: 11 }), createAI({ seed: 5 })] })
+  function watch(what = last) {
+    if (!what) return false; const t = readTape(what); if (t.old) console.warn('this tape was made with other rules, the fight may differ')
+    shut(); begin('show', { people: t.data.who, rules: t.data.match }); player = t; tape = null; return true
+  }
+
+  // ---- the way there
+  const quit = () => { if (run) { run.end(); run = null } }          // the streak counts until here
+  function title() {
+    quit(); sets = [0, 0]; if (place === 'off') demo(); else swap(demo); place = 'title'
+    safe(() => ui.title?.({ best: data.best })); if (!ui.open) go('ladder')
+  }
+  // both stand face to face behind the choice, close enough to be seen between the names
+  const stand = () => { const now = place; begin('demo'); place = now; game.match.f.forEach((f, i) => { f.x = f.prevX = i ? .95 : -.95 }); shots.play('select', { x: 0, face: 1 }) }
+  function select(what) { quit(); mode = PEOPLE[what] ? what : 'ladder'; place = 'select'; swap(stand); safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1] })) }
+  // the names of both, then the fight
+  function names() {
+    const mine = ++turn, foe = mode === 'ladder' ? { who: pair[1], line: run.foe.name } : pair[1]; place = 'names'; hints.on = false; input.active = false
+    Promise.resolve(safe(() => ui.versus?.(pair[0], foe))).then(() => { if (mine === turn && place === 'names') FIGHT[mode](SHOT * 2) })
+  }
+  function go(what) {
+    if (what === 'fight') what = 'ladder'; if (!PEOPLE[what]) return what === 'show' ? show() : title()
+    quit(); mode = what; sets = [0, 0]; if (what === 'ladder') run = createRun({ memory, score }); if (what === 'training') return again(); if (place === 'off') stand(); names()
+  }
+  const again = () => { const now = place === 'off', start = () => FIGHT[mode](0); shut(); turn++; place = 'names'; if (now) start(); else swap(start) }
+
+  // ---- the match itself. Everything that changes it goes through here, so a tape can do the same again
+  function change(what) {
+    const m = game.match; tape?.mark(what)
+    if (what === 'start') { m.start(1); if (game.intro) shots.stop(.7); bars(false) } else if (what === 'fight') m.fight(); else if (what === 'again') m.again(); else if (what === 'finished') m.finished()
+    else if (what === 'fall') { const w = m.f[m.winner], o = m.f[1 - m.winner]; m.fall(o, w.face, 2.4) }
+  }
+  // before every step of the rules. a, b: what both hold
+  function step(m, a, b) {
+    if (player) { for (const what of player.marks()) change(what); return }
+    const p = m.p, pressed = kind !== 'demo' && ((a | b) & BUTTONS)
+    if (m.phase === 'off') { if (place === 'select' || place === 'names') return; if (game.intro && pressed && p > 12) game.intro = Math.min(game.intro, p); if (game.intro > SHOT && p === SHOT) shots.play(m.f[1].who, m.f[1]); if (p >= game.intro) change('start') }
+    else if (m.phase === 'ready' && p > (kind === 'training' ? 10 : READY)) change('fight')
+    else if (m.phase === 'finisher') { if (scene ? !scene.active : p > 24) { change(scene ? 'finished' : 'fall'); scene = null } }
+    else if (m.phase === 'ending' && !m.match && p > NEXT) change('again')
+  }
+  // after every step: the numbers of a new move in training, the keys of a finisher that are right so far
+  function after(m) {
+    const p = m.f[0]; if (kind === 'training' && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.who, ...frameData(p.who, p.id) })) }
+    if (m.phase === 'daze' && human(m.winner)) { const n = m.typed(), best = n[1] > n[0] ? 1 : 0, now = best + ' ' + n[best]; if (now !== lit) { lit = now; safe(() => ui.finishers?.step?.(FINISHERS[m.f[m.winner].who][best].id, n[best])) } }
+    else if (lit && m.phase === 'ending') { lit = ''; offer(m) }          // nobody chose: the names go
+  }
+  // after every picture. real: true seconds
+  function update(real) {
+    if (!game.paused) shots.update(real); const m = game.match; hints.update(real, m, place !== 'fight' || game.paused); if (place !== 'fight' || over || game.paused) return
+    if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
+    const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
+    if (m.phase === 'ending' && m.match && m.done && lying && m.p > (m.late ? 60 : END)) finish(m)
+  }
+  // two ways to end it, with the time that is left. Without an answer the loser falls by themselves
+  const offer = (m) => { const w = m.f[m.winner], time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0; if (human(w.side)) safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: w.side })) }
+
+  function finish(m) {
+    over = true; const side = m.winner, w = m.f[side], perfect = w.hp >= w.max; events.send('win', { side, perfect }); if (perfect) say('untouched'); last = tape?.data || last; hints.on = false
+    if (kind === 'show') { shots.play('win', w, 1.1); return later(3.2, player ? () => { place = 'off'; title() } : show) }
+    song('victory'); if (cinema.now()) return later(.9, () => result(side))          // the last picture of a finisher stays
+    shots.play('win', w, 1.1); later(1.5, () => result(side))
+  }
+  function result(side) {
+    const m = game.match, won = side === 0, [a, b] = sums, d = { who: m.f[side].who, names: m.f.map((f) => name(f.who)), rounds: m.f.map((f) => f.wins), rows: [['Damage', a.damage, b.damage], ['Best combo', a.combo, b.combo], ['Hits landed', a.hits, b.hits], ['Parries', a.parries, b.parries]] }
+    place = 'result'; input.active = false; bars(false)
+    if (kind === 'versus') { sets[side]++; d.next = 'Rematch'; if (sets[0] + sets[1] > 1) d.line = `Matches ${sets.join(' to ')}` }
+    else if (won) { const top = run.foe.last; run.won(); Object.assign(d, { next: 'Next fight', streak: run.streak, best: data.best }); if (top) d.line = 'The whole ladder. From here it never ends'; else if (run.news && run.streak > 1) d.line = `${run.streak} in a row, your best run` }
+    else { d.next = 'Try again'; if (run.streak) d.line = `The run ends at ${run.streak}, best ${data.best}`; run.end() }
+    safe(() => ui.result?.(d)); if (!ui.open) later(2.5, () => act('rematch'))
+  }
+  // time of the flow itself, not of the fight. It waits in the pause
+  const timers = []; const later = (seconds, fn) => { const m = game.match; timers.push({ t: seconds, fn: () => { if (game.match === m) fn() } }) }
+  function clock(real) { if (game.paused) return; for (const t of [...timers]) if ((t.t -= real) <= 0) { timers.splice(timers.indexOf(t), 1); t.fn() } }
+
+  // ---- pause. An interface without screens leaves the keys on, then the same key goes on
+  function pause() {
+    if (!playing() || game.paused) return false; const m = game.match; game.paused = true; place = 'pause'; safe(() => audio.volume?.('music', settings.music * .3)); if (m.phase === 'daze') safe(() => ui.finishers?.([]))
+    safe(() => ui.pause?.({ who: m.f[0].who, training: kind === 'training' })); input.active = !ui.open; return true
+  }
+  function resume() { if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true; safe(() => audio.volume?.('music', settings.music)); if (game.match.phase === 'daze') offer(game.match) }
+
+  // ---- what the interface shows, and what it wishes
+  const values = () => ({ ...settings, ...training, sound: !audio.muted, size: game.size, keys: [input.keys(0), input.keys(1)] }), tell = () => safe(() => ui.set?.(values()))
+  function help() { partner.does = training.dummy; boxes.on = kind === 'training' && training.boxes; const m = game.match; if (kind === 'training') { m.heals = training.refill; m.full = training.meter } }
+  function act(what, d) {
+    d ||= {}; const m = game.match
+    switch (what) {
+      case 'play': if (place === 'title') select(d.mode); break
+      // there is one body of each fighter, so the other side is always the other one
+      case 'hover': if (place === 'select' && FIGHTERS[d.p1] && d.p1 !== pair[0]) { pair = [d.p1, other(d.p1)]; swap(stand) } break
+      case 'pick': if (place === 'select' && FIGHTERS[d.p1]) { pair = [d.p1, other(d.p1)]; data.who = pair[0]; memory.save(); go(mode) } break
+      case 'pause': pause(); break
+      case 'resume': resume(); break
+      // giving a fight up ends the run like a defeat does, else nobody would ever lose one. Its wins are sent once, the next run starts at 0
+      case 'restart': if (place === 'pause') { if (kind === 'ladder') { if (run.streak) safe(() => ui.toast?.(`Run over: ${run.streak} ${run.streak === 1 ? 'win' : 'wins'}`)); run.end(); run.again() } again() } break
+      case 'rematch': if (place === 'result') { if (kind !== 'ladder') again(); else if (run.over) { run.again(); again() } else names() } break
+      case 'select': if (place === 'pause' || place === 'result') select(mode); break
+      case 'title': if (place !== 'title') title(); break
+      case 'back': if (d.from === 'select' && place === 'select') title(); break
+      case 'finisher': if (m.phase === 'daze' && human(m.winner)) game.tap(m.winner, FINISHERS[m.f[m.winner].who].findIndex((f) => f.id === d.id) === 1 ? IN.Y : IN.X); break
+      case 'touch': input.touch(d.held); break
+      case 'set': memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
+      case 'train': if (d.name in training) { training[d.name] = d.value; help() } break
+      case 'bind': input.change(d.player, d.button, d.code); tell(); break
+      case 'hint': hints.close(); break
+    }
+  }
+
+  // ---- what the match tells
+  events.on('round', ({ n, final }) => { first = true; if (kind !== 'training') say(final ? 'final' : 'round', { n }) }); events.on('fight', () => { if (kind !== 'training') say('fight') })
+  events.on('timeup', () => say('time')); events.on('extra', () => say('extra')); events.on('ko', (e) => { if (e.double) say('double'); else if (!e.match || !game.match.finishers) say('ko') })
+  events.on('hit', (e) => {
+    if (e.armor) return say('armour', { side: e.side }); const s = sums[e.by]; if (s) { s.hits++; s.damage += e.dmg; s.combo = Math.max(s.combo, e.combo || 1) }
+    if (e.counter) say('counter', { side: e.by }); else if (e.punish) say('punish', { side: e.by }); else if (first && e.dmg && !e.last && kind !== 'training') say('first', { side: e.by }); if (e.dmg) first = false; hints.hear('hit', e)
+  })
+  events.on('parry', (e) => { if (!e.tech && sums[e.side]) sums[e.side].parries++; say(e.tech ? 'tech' : 'parry', { side: e.side }) }); events.on('wall', (e) => say('wall', { side: 1 - e.side })); events.on('block', (e) => hints.hear('block', e)); events.on('throw', (e) => hints.hear('throw', e))
+  events.on('finish', () => { say('finish'); offer(game.match) })
+  events.on('finisher', ({ id, side }) => { if (human(side)) { safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { cinema.play(id, side, game.match); scene = cinema; bars(true) } })
+
+  return { title, show, watch, go, act, step, after, update, clock, pause, resume, hints, tell, values, record: (a, b) => tape?.step(a, b), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }
+}

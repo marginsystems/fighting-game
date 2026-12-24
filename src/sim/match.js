@@ -9,8 +9,11 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sign = (x) => (x < 0 ? -
 // what a blow costs: how much it wears a combo out and how much of the juggle budget it takes
 const COST = { light: 1.2, solid: 1.6, lash: .4, heavy: 1.8, crush: 2.2 }, SCALE = [1, .95, .87, .78, .69, .61, .53, .46, .4, .35, .31, .28]
 const scale = (n) => { const i = Math.min(SCALE.length - 1, Math.floor(n)), j = Math.min(SCALE.length - 1, i + 1); return SCALE[i] + (SCALE[j] - SCALE[i]) * (n - Math.floor(n)) }
+// are these the keys that were pressed last, all within 50 steps, whatever came between them
+const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trail.length - 1; j >= 0 && i >= 0; j--) { if (now - trail[j][1] > 50) break; if (trail[j][0] === keys[i]) i--; else if (j === trail.length - 1) break } return i < 0 }
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
-const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6, CHOOSE = 330
+const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
+export const CHOOSE = 330
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
 export class Fighter {
@@ -34,15 +37,28 @@ export class Fighter {
 export class Match {
   // finishers: the loser of the match stands up once more and the winner may choose how it ends
   constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true } = {}) {
-    this.f = [new Fighter(a, 0), new Fighter(b, 1)]; this.ev = events; this.need = rounds; this.limit = time; this.training = training; this.hpScale = hp; this.finishers = finishers
+    this.f = [new Fighter(a, 0), new Fighter(b, 1)]; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers
     this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
   send(name, data) { this.ev.send(name, data) }
-  start(n = 1) {
+  // stay: everybody keeps their place, for the next round of a match
+  start(n = 1, stay = false) {
     Object.assign(this, { round: n, stop: 0, shots: [], fallen: [], cinema: null, phase: 'ready', p: 0, time: this.limit * 60, sudden: false, late: false, winner: -1, match: false, done: false, finisher: null })
-    this.f.forEach((f, i) => { f.reset(); f.max = f.hp = f.ghost = Math.round(f.d.hp * this.hpScale[i]) })
+    this.f.forEach((f, i) => { const { x, face, count } = f; f.reset(); if (stay) Object.assign(f, { x, prevX: x, face, count }); f.max = f.hp = f.ghost = Math.round(f.d.hp * this.hpScale[i]) })
     this.send('round', { n, final: this.need > 1 && this.f.every((f) => f.wins === this.need - 1) })
   }
+  // the next round without a cut: the beaten one gets up, both walk to their places, the wounds close
+  again() {
+    const [p, q] = this.f, mid = clamp((p.x + q.x) * .2, -1.6, 1.6), s = p.x <= q.x ? 1.25 : -1.25; p.home = mid - s; q.home = mid + s
+    for (const f of this.f) { f.dead = f.beaten = false; f.buf.length = f.trail.length = 0 }
+    this.phase = 'between'; this.p = 0; this.shots = []
+  }
+  closing() {
+    let ready = this.p > 40; for (const f of this.f) { f.hp = f.ghost = Math.min(f.max, f.hp + Math.ceil(f.max / 80)); if (f.state !== 'idle' || f.hp < f.max || Math.abs(f.home - f.x) > .2) ready = false }
+    if (ready || this.p > 480) this.start(this.round + 1, true)
+  }
+  // which way to walk to one's place, 0 when it is time to brake
+  homeward(f) { if (this.phase !== 'between') return 0; const d = f.home - f.x, v = f.state === 'walk' ? f.speed : 0; return Math.abs(d) < .05 + v * v / (120 * f.d.walk / f.d.start) ? 0 : sign(d) * f.face }
   fight() { this.phase = 'fight'; this.p = 0; for (const f of this.f) if (!f.free) f.go('idle'); this.send('fight', {}) }
 
   // one step of 1/60 s. a, b: bit fields of held buttons
@@ -57,6 +73,7 @@ export class Match {
     if (this.phase === 'fight' && !this.training) this.clock()
     if (this.phase === 'ending' && this.match && !this.done) this.wake()
     if (this.phase === 'daze') this.choose()
+    if (this.phase === 'between') this.closing()
     this.act(p, q); this.act(q, p); if (this.phase === 'fight') this.hands(p, q)
     this.move(p); this.move(q)
     this.push(p, q)
@@ -67,7 +84,10 @@ export class Match {
       f.f += f.stall > 0 ? 0 : this.pace(f); if (f.invincible > 0) f.invincible--; if (f.safe > 0) f.safe--
       if (f.ghost > f.hp && f.state !== 'hit' && f.state !== 'float') f.ghost = Math.max(f.hp, f.ghost - 7)
     }
-    if (this.training) for (const f of this.f) if (f.free && f.f > 50 && f.hp < f.max) { f.hp = f.ghost = f.max; this.send('heal', { side: f.side }) }
+    if (this.training) for (const f of this.f) {
+      if (this.heals && f.free && f.f > 50 && f.hp < f.max) { f.hp = f.ghost = f.max; this.send('heal', { side: f.side }) }
+      if (this.full && f.free) f.meter = BARS
+    }
   }
   pace(f) { const d = f.def; if (d?.pace) for (const [a, b, v] of d.pace) if (f.f >= a && f.f <= b) return v; return 1 }
 
@@ -123,13 +143,14 @@ export class Match {
       case 'idle': case 'walk': case 'crouch': {
         if (sign(o.x - f.x) !== f.face && Math.abs(o.x - f.x) > .05) f.face = sign(o.x - f.x)
         f.vx = 0
-        if (!live) { if (f.state !== 'idle') f.go('idle'); break }
-        const id = this.ground(f); if (id) { this.begin(f, id); break }
-        if (f.tap && this.beat - f.tapT < 8) { const t = f.tap; f.tap = 0; f.go(t === f.face ? 'dash' : 'backdash'); this.send('dash', { side: f.side, x: f.x, dir: t }); break }
-        if (f.input & IN.U) { f.go('squat'); f.jumpX = this.holds(f, 'fwd') ? 1 : this.holds(f, 'back') ? -1 : 0; break }
-        if (f.input & IN.D) { if (f.state !== 'crouch') f.go('crouch'); break }
+        if (live) {
+          const id = this.ground(f); if (id) { this.begin(f, id); break }
+          if (f.tap && this.beat - f.tapT < 8) { const t = f.tap; f.tap = 0; f.go(t === f.face ? 'dash' : 'backdash'); this.send('dash', { side: f.side, x: f.x, dir: t }); break }
+          if (f.input & IN.U) { f.go('squat'); f.jumpX = this.holds(f, 'fwd') ? 1 : this.holds(f, 'back') ? -1 : 0; break }
+          if (f.input & IN.D) { if (f.state !== 'crouch') f.go('crouch'); break }
+        }
         // steps start and stop with weight: he gathers speed, and brakes before he turns or stands
-        const w = this.holds(f, 'fwd') ? 1 : this.holds(f, 'back') ? -1 : 0, want = w > 0 ? f.d.walk : w < 0 ? -f.d.back : 0, now = f.state === 'walk' ? f.speed : 0, grip = f.d.walk / f.d.start * (want * now <= 0 && now ? 1.7 : 1)
+        const w = !live ? this.homeward(f) : this.holds(f, 'fwd') ? 1 : this.holds(f, 'back') ? -1 : 0, want = w > 0 ? f.d.walk : w < 0 ? -f.d.back : 0, now = f.state === 'walk' ? f.speed : 0, grip = f.d.walk / f.d.start * (want * now <= 0 && now ? 1.7 : 1)
         f.speed = now + clamp(want - now, -grip, grip)
         if (Math.abs(f.speed) > .02) { const dir = sign(f.speed); if (f.state !== 'walk' || f.walkDir !== dir) f.go('walk', { walkDir: dir }); f.vx = f.face * f.speed } else if (f.state !== 'idle') f.go('idle')
         break
@@ -404,11 +425,11 @@ export class Match {
     const last = !both && f.wins + 1 >= this.need
     for (const e of all) {
       const b = e.o, stay = last && this.finishers; b.dead = !stay; b.beaten = stay
-      if (b.state === 'hit' && stay) { b.stun = b.stunAll = 56; b.heavy = 2 }          // the last blow of the match: stays on the feet
+      if (b.state === 'hit' && stay) { b.stun = b.stunAll = 40; b.heavy = 2 }          // the last blow of the match: stays on the feet
       else if (b.state === 'hit' || b.state === 'attack') { b.go('float'); b.vx = e.dir * 2.6; b.vy = b.vy0 = 4.2; b.y = b.top = .02 }
     }
     if (both) return this.draw({ x, y })
-    this.over(f); this.send('slow', { why: 'ko' }); this.send('ko', { side: o.side, by: f.side, fallen: [o.side], x, y, match: this.match, double: false })
+    this.over(f); this.send('slow', { why: this.match && this.finishers ? 'last' : 'ko' }); this.send('ko', { side: o.side, by: f.side, fallen: [o.side], x, y, match: this.match, double: false })
   }
   over(w) { this.phase = 'ending'; this.p = 0; this.winner = w ? w.side : -1; if (w) w.wins++; this.match = !!w && w.wins >= this.need }
   // nobody was better: both get the round, but nobody can win the match like this
@@ -429,14 +450,16 @@ export class Match {
   choose() {
     const w = this.f[this.winner], now = this.beat, list = FINISHERS[w.who], pressed = w.trail.at(-1)
     let pick = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
-    if (!pick && pressed && pressed[1] === now) pick = list.find(({ keys }) => { let i = keys.length - 1; for (let j = w.trail.length - 1; j >= 0 && i >= 0; j--) { if (now - w.trail[j][1] > 50) break; if (w.trail[j][0] === keys[i]) i--; else if (j === w.trail.length - 1) break } return i < 0 })
+    if (!pick && pressed && pressed[1] === now) pick = list.find(({ keys }) => typed(w.trail, keys, now))
     if (pick) { this.phase = 'finisher'; this.p = 0; this.finisher = pick.id; if (w.y <= 0) w.go('idle'); w.buf.length = 0; this.send('finisher', { id: pick.id, side: w.side, name: pick.name }) }
     else if (this.p >= CHOOSE) this.fall(this.f[1 - this.winner], w.face)
   }
+  // how many keys of each finisher are right so far, for the interface
+  typed() { const w = this.f[this.winner]; return FINISHERS[w.who].map(({ keys }) => { for (let n = keys.length; n > 0; n--) if (typed(w.trail, keys.slice(0, n), this.beat)) return n; return 0 }) }
   // no finisher: the loser goes down by one more blow or by nothing at all
   fall(o, dir, hard = 1) { if (o.state !== 'float') { o.go('float'); o.vx = dir * 1.1 * hard; o.vy = o.vy0 = 1.7 * hard; o.y = o.top = .02; o.kick = false } o.dead = true; o.beaten = false; this.phase = 'ending'; this.p = 0; this.done = true }
-  // the scene of the finisher is over
-  finished() { this.phase = 'ending'; this.p = 0; this.done = true; this.f[1 - this.winner].dead = true }
+  // the scene of the finisher is over: the loser lies where they stood
+  finished() { const o = this.f[1 - this.winner]; this.phase = 'ending'; this.p = 0; this.done = true; o.dead = true; o.beaten = false; o.go('down'); o.y = o.vx = o.vy = 0 }
   // for pages that only need the last picture of a match: stand both up right now
   daze(x0, x1) { if (this.winner < 0) this.winner = 0; const w = this.f[this.winner], o = this.f[1 - this.winner]; this.phase = 'daze'; this.p = 0; this.match = true; o.dead = false; o.beaten = true; o.go('daze'); o.y = 0; o.vx = o.vy = 0; w.go('idle'); w.y = 0; if (x0 != null) { w.x = w.prevX = x0; o.x = o.prevX = x1 } w.face = sign(o.x - w.x); o.face = -w.face; this.shots = [] }
 
