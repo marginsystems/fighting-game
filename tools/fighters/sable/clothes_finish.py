@@ -1,0 +1,131 @@
+"""The last step for every garment: lays its patches into one texture, bakes folds, seams and wear, and saves mesh, weights and pictures. Works on any mesh whose patches have cloth coordinates."""
+import numpy as np
+from numba import njit
+from scipy.spatial import cKDTree
+from scipy.ndimage import gaussian_filter
+import common as C
+from common import F32
+from clothes_base import unit, occlusion, rims, clip, TAU
+
+
+def welded(v, f):
+    """normals that ignore uv borders"""
+    k, inv = np.unique(np.round(v, 5), axis=0, return_inverse=True); inv = inv.reshape(-1); return C.normals(k, inv[f])[inv].astype(float)
+
+
+def edge(v, f, n, uvm, free, t=.0024, round_=.0011, sink=.0012, w=None, x=None):
+    """Gives a sheet a thick rounded lip on its open edges, turned down into the skin. free(middle) says which border is open, the others are seams. Returns everything longer than before and the number of outer faces"""
+    k = len(v); cent = v[f].mean(1); inward = np.zeros_like(v); iu = np.zeros_like(uvm); cu = uvm[f].mean(1)
+    for c in range(3): np.add.at(inward, f[:, c], cent - v[f[:, c]]); np.add.at(iu, f[:, c], cu - uvm[f[:, c]])
+    V, N, U, F, src, o = [v], [n], [uvm], [f], [np.arange(k)], k; pts = []
+    for l in rims(f):
+        ok = free(v[l]) if callable(free) else free[l]; m = len(l); p, nn = v[l], n[l]; tan = np.zeros_like(p); d = np.diff(p, axis=0); shut = l[0] == l[-1]; tan[:-1] += d; tan[1:] += d
+        if shut: tan[0] += d[-1]; tan[-1] += d[0]
+        side = unit(np.cross(tan, nn)); s = np.sign((side * -inward[l]).sum(1).mean()); out = side * s; q = iu[l]; ud = np.zeros_like(q); du = np.diff(uvm[l], axis=0); ud[:-1] += du; ud[1:] += du; ud = np.stack([ud[:, 1], -ud[:, 0]], 1); ud /= np.maximum(np.linalg.norm(ud, axis=1, keepdims=True), 1e-12); ud *= np.sign((ud * -q).sum(1).mean()); ring = [l]
+        for a, h, uu, nb in ((round_, -t * .42, .0014, .55), (round_ * .75, -t * .95, .0028, -.25), (-.0016, -t - sink, .0046, -.9)): V.append(p + out * a + nn * h); N.append(unit(nn * max(nb, -.2) + out * (1 - abs(nb) * .5))); U.append(uvm[l] + ud * uu); src.append(l); ring.append(np.arange(m) + o); o += m
+        for a, b in zip(ring[:-1], ring[1:]):
+            i = np.nonzero(ok[:-1] & ok[1:])[0]; F.append(np.concatenate([np.stack([a[i + 1], a[i], b[i]], 1), np.stack([a[i + 1], b[i], b[i + 1]], 1)]))
+        if ok.any(): pts.append(p[ok])
+    F = np.concatenate(F); used, inv = np.unique(F, return_inverse=True); inv = inv.reshape(-1, 3); V, N, U, src = (np.concatenate(q)[used] for q in (V, N, U, src)); return dict(v=V, f=inv, n=N, uvm=U, fr=len(f), src=src, w=None if w is None else w[src], x=None if x is None else x[src]), (np.concatenate(pts) if pts else np.zeros((0, 3)))
+
+
+def trace(v, f, s, step=.001):
+    """the line s = 0 on a mesh as dense points with the distance run along it"""
+    v2, s2 = v, s; a, g, (z,) = clip(v2, f, s2, [s2[:, None]]); P, L, o = [], [], 0.
+    for l in rims(g):
+        on = np.abs(z[l, 0]) < 1e-6; cut = np.nonzero(~on)[0]; runs = np.split(l, cut) if len(cut) else [l]
+        for r in runs:
+            r = r[np.abs(z[r, 0]) < 1e-6]
+            if len(r) < 2: continue
+            p = a[r]; d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; m = max(int(d[-1] / step), 2); q = np.linspace(0, d[-1], m); P.append(np.stack([np.interp(q, d, p[:, k]) for k in range(3)], 1)); L.append(q + o); o += d[-1] + .01
+    return (np.concatenate(P), np.concatenate(L)) if P else (np.zeros((0, 3)), np.zeros(0))
+
+
+class Look:
+    """What a painter sees, one row per covered texture point: P place, N normal, T and B texture directions, M cloth metres, id patch, x values carried by the mesh, edge distance to the open edge, along place on it, ao"""
+    def noise(q, scale, seed=0, octaves=1, gain=.5, squash=None): return C.noise(q.P if squash is None else q.P * np.array(squash), scale, seed, octaves, gain)
+    def weave(q, scale, seed=0, octaves=1, sq=(1, 1)): return C.noise(np.stack([q.M[:, 0] * sq[0], q.M[:, 1] * sq[1], q.id * .731], 1), scale, seed, octaves)
+    def image(q, a, empty=0.): o = np.full((q.size, q.size) + a.shape[1:], empty, F32); o[q.mask] = a; return o
+    def soft(q, h, s):
+        w = gaussian_filter(q.mask.astype(F32), s); return (gaussian_filter(q.image(h), s) / np.maximum(w, 1e-3))[q.mask]
+    def curve(q, h, s=3.): d = h - q.soft(h, s); return np.clip(d / (np.percentile(np.abs(d), 96) + 1e-9), -1.5, 1.5)
+    def near(q, line, far=.04):
+        """distance to a line and place along it"""
+        p, l = line
+        if len(p) == 0: return np.full(len(q.P), 9.), np.zeros(len(q.P))
+        d, i = cKDTree(p).query(q.P, distance_upper_bound=far, workers=2); ok = d < far; return np.where(ok, d, 9.), np.where(ok, l[np.where(ok, i, 0)], 0)
+
+
+def finish(sheet, paint, around, body, name=None, rays=40, far=.10, ao_step=5, save=True, goal=None):
+    S = sheet.size; q = Look(); q.size, q.px = S, sheet.px; ids = np.full((S, S), -1, np.int16); kx = max([0] + [p['x'].shape[1] for p in sheet.p if p.get('x') is not None]); A = np.zeros((S, S, 12 + kx), F32); V, F, U, NN, W, off = [], [], [], [], [], 0; q.names = [p['name'] for p in sheet.p]
+    for i, p in enumerate(sheet.p):
+        v, f, uv = p['v'], p['f'], p['uv']; n = p.get('n'); n = welded(v, f) if n is None else n; V.append(v); F.append(f + off); U.append(uv); NN.append(n); off += len(v); W.append(p['w'] if p.get('w') is not None else body.weights(v, only=p.get('only'), ban=p.get('ban')))
+        t, s = C.tangents(v, f, uv, n); x = np.zeros((len(v), kx)); 
+        if p.get('x') is not None: x[:, :p['x'].shape[1]] = p['x']
+        a, m = C.raster(uv, f, np.concatenate([v, n, t, s[:, None], p['uvm'], x], 1).astype(F32), S, S, 1.6); new = m & (ids < 0); ids[new] = i; A[new, :12 + kx] = a[new]
+    q.mask = ids >= 0; a = A[q.mask]; del A; q.id = ids[q.mask]; q.P = a[:, :3].astype(float); q.N = unit(a[:, 3:6]); q.T = unit(a[:, 6:9] - q.N * (a[:, 6:9] * q.N).sum(1, keepdims=True)); q.B = np.cross(q.N, q.T) * np.sign(a[:, 9:10]); q.M = a[:, 10:12].astype(float); q.x = a[:, 12:]
+    V, F, U, NN, W = np.concatenate(V), np.concatenate(F), np.concatenate(U), np.concatenate(NN), np.concatenate(W); q.edge, q.along = q.near(sheet.edge) if getattr(sheet, 'edge', None) is not None else (np.full(len(q.P), 9.), np.zeros(len(q.P)))
+    pi, ni = q.image(q.P.astype(F32)), q.image(q.N.astype(F32)); q.ao = occlusion(pi, ni, q.mask, around, ao_step, rays, far)[q.mask] if around is not None else np.ones(len(q.P)); out = paint(q); m = q.mask; h = q.image(out['height']); N = C.bump(pi, ni, h, m); sl = out.get('slope')
+    if sl is not None: N = unit(N - q.image((q.T * sl[:, :1] + q.B * sl[:, 1:2]).astype(F32)))
+    W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); part = np.concatenate([np.full(len(p['v']), i) for i, p in enumerate(sheet.p)]); before = len(F); keep, F, err = slim(V, F, NN, U, W, goal, S / sheet.px); V, U, NN, W, part = (z[keep] for z in (V, U, NN, W, part))
+    nm = C.normal_map(V, F, U, NN, N.astype(F32), m); mat = sheet.mat; full = lambda x: np.broadcast_to(np.asarray(x, F32), len(q.P)); pad = lambda x: C.bleed(q.image(x), m, 24); ao = q.ao * np.clip(full(out.get('cavity', 1.)), 0, 1)
+    C.write(mat + '_color.png', C.srgb(pad(out['color'].astype(F32)))); C.write(mat + '_normal.png', nm); C.write(mat + '_orm.png', np.stack([pad(ao.astype(F32)), np.clip(pad(full(out['rough'])), .03, 1), pad(full(out.get('metal', 0.)))], -1))
+    if save: C.save(name or mat.split('_', 1)[1], v=V.astype(F32), f=F.astype(np.int32), n=NN.astype(F32), uv=U.astype(F32), mat=mat, jn=np.array(body.jn), w=W.astype(F32), part=part, parts=np.array(q.names)); print(mat, 'triangles', before, 'reduced to', len(F), f'error {err * 1000:.2f} mm')
+    return q
+
+
+def stitches(q, d, along, at, step=.0045, wide=.0007, high=.0006):
+    """a row of thread at the distance `at` from a line: height and mask"""
+    x = np.abs(d - at) / wide; y = np.abs((along / step) % 1 - .5) * 2; m = np.clip(1 - x, 0, 1) * np.clip((.82 - y) * 6, 0, 1); hole = np.clip(1 - x * .7, 0, 1) * np.clip((y - .84) * 8, 0, 1); return m ** .6 * high - hole * high * 1.1 - np.exp(-(x / 2.2) ** 2) * high * .5, m
+
+
+def flatlock(q, d, along, wide=.0034, step=.0022):
+    """Flat seam as on sports cloth: a low ridge with fine threads across and three needle lines along it. Height and thread mask"""
+    x = d / wide; c = .5 + .5 * np.cos(TAU * along / step); cross = c ** 1.4 * C.smooth(1.06, .94, x); rail = (np.exp(-((d - wide * .94) / .00048) ** 2) + np.exp(-(d / .00048) ** 2) * .8) * (.55 + .45 * c); m = np.clip(cross * .55 + rail * .8, 0, 1); return np.clip(1 - x ** 2, 0, 1) * .00045 + cross * .00012 + rail * .00020 - np.exp(-((d - wide - .0010) / .0008) ** 2) * .00045, m
+
+
+def vents(m, pitch=.0040):
+    """small knitted holes in staggered rows: distance to the nearest middle, in pitches"""
+    a = m / pitch; o = np.full(len(a), 9.)
+    for r in (0, 1): y = (np.round((a[:, 1] / .866 - r) / 2) * 2 + r) * .866; x = np.round(a[:, 0] - r * .5) + r * .5; o = np.minimum(o, np.hypot(a[:, 0] - x, a[:, 1] - y))
+    return o
+
+
+def slim(v, f, n, uv, w, goal, size, limit=.004):
+    """Fewer triangles, only by leaving points out, so every point that stays keeps its place, texture place, normal and weights. Seams stay closed. Returns the kept points, the new faces and the error in metres"""
+    if not goal or len(f) <= goal: return np.arange(len(v)), f, 0.
+    import ctypes as ct, meshoptimizer as mo; Z = ct.c_size_t
+    p = np.ascontiguousarray(np.round(v, 5), np.float32); big = float(np.ptp(p, axis=0).max()); k = np.argsort(-w.var(0))[:26]; a = np.ascontiguousarray(np.concatenate([n, uv * size, w[:, k]], 1), np.float32); aw = np.r_[[.0040 / big] * 3, [.5 / big] * 2, [.25 / big] * len(k)].astype(np.float32); out = np.zeros(f.size, np.uint32); e = np.zeros(1, np.float32)
+    c = mo.simplify_with_attributes(out, np.ascontiguousarray(f, np.uint32).reshape(-1), p, a, aw, Z(f.size), Z(len(p)), Z(12), Z(a.shape[1] * 4), Z(len(aw)), None, Z(goal * 3), ct.c_float(limit / big), ct.c_uint(0), e); keep, g = np.unique(out[:c], return_inverse=True); return keep, g.reshape(-1, 3), float(e[0]) * big
+
+
+@njit(cache=True)
+def _folds(U, V, P, lo, hi, wide, high, lean, out):
+    K, m = P.shape[0], P.shape[1]
+    for i in range(len(U)):
+        u, v = U[i], V[i]; acc = 0.
+        for k in range(K):
+            if u < lo[k, 0] or u > hi[k, 0] or v < lo[k, 1] or v > hi[k, 1]: continue
+            best = 1e9; t = 0.; sg = 1.
+            for j in range(m - 1):
+                ax, ay = P[k, j, 0], P[k, j, 1]; dx, dy = P[k, j + 1, 0] - ax, P[k, j + 1, 1] - ay; l = dx * dx + dy * dy + 1e-18; s = ((u - ax) * dx + (v - ay) * dy) / l; s = min(max(s, 0.), 1.); x, y = u - ax - dx * s, v - ay - dy * s; d = x * x + y * y
+                if d < best: best = d; t = (j + s) / (m - 1); sg = 1. if dx * y - dy * x > 0 else -1.
+            e = np.sin(np.pi * min(max(t, 0.), 1.)) ** .65; w = wide[k] * (.5 + .5 * e); x = best ** .5 * sg * lean[k] / w
+            if abs(x) < 4.5: acc += high[k] * e * (np.exp(-x * x * (1.8 if x > 0 else .8)) - .55 * np.exp(-(x - 1.55) ** 2 * 1.6) - .20 * np.exp(-(x + 2.3) ** 2 * .7))
+        out[i] = acc
+
+
+def folds(u, v, lines, seed=0, jitter=1.):
+    """Folds laid by hand: lines = [(u0, v0, u1, v1, u2, v2, width, height)], bent lines in metres that swell in the middle and run out at both ends, steep on one side with a valley next to it. Height for every point"""
+    r = np.random.default_rng(seed); L = np.array(lines, float); k = len(L); t = np.linspace(0, 1, 13)[None, :, None]; A, B, D = (L[:, None, i:i + 2] + r.normal(0, .0022 * jitter, (k, 1, 2)) for i in (0, 2, 4)); P = A * (1 - t) ** 2 + B * 2 * t * (1 - t) + D * t ** 2; w = r.normal(0, 1, (k, 5)); P[..., 1] += np.stack([np.interp(t[0, :, 0], np.linspace(0, 1, 5), q) for q in w]) * L[:, 6:7] * .35 * jitter
+    wide, high = L[:, 6] * r.uniform(.85, 1.2, k), L[:, 7] * r.uniform(.75, 1.2, k); pad = wide[:, None] * 4.5; out = np.zeros(len(u)); _folds(np.asarray(u, float), np.asarray(v, float), P, P.min(1) - pad, P.max(1) + pad, wide, high, r.choice([-1., 1.], k, p=[.3, .7]), out); return out
+
+
+def pucker(q, d, along, wide=.0065, gap=.0065, seed=0):
+    """cloth gathered a little by the thread of a seam: short waves square to the seam. About -1..1"""
+    return C.noise(np.stack([along, along * 0 + seed * .37, np.minimum(d, .05) * .25], 1), gap, 700 + seed, 2) * np.exp(-(d / wide) ** 2)
+
+
+def creases(a, b, gap, seed, long=.16):
+    """pulled folds: narrow ridges that run along a, spaced along b (metres), broken and uneven. 0..1"""
+    p = np.stack([a * long, b, a * 0 + seed * 1.37], 1); p[:, 1] += C.noise(p * [2.2, .4, 1], gap * 2.2, seed + 5, 2) * gap * .8; n = C.noise(p, gap, seed, 2); return np.clip(n * 1.5 + .12, 0, 1) ** 1.35

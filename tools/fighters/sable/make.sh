@@ -1,0 +1,13 @@
+#!/bin/bash
+# Builds public/fighters/sable/sable.glb from free sources, about ten minutes on four cores. Needs Python 3.11 or newer with
+#   pip install numpy scipy numba opencv-python-headless pillow bpy trimesh embreex xatlas meshoptimizer
+# Every script saves its piece in .cache/sable, so one alone can run again: python3 hair.py && python3 export.py
+set -e
+bash "$(dirname "$0")/../shared/fetch.sh"
+cd "$(dirname "$0")"
+python3 fetch.py
+python3 head.py && python3 head_skin.py
+python3 hair.py
+python3 clothes.py && python3 boots.py && python3 guards.py
+python3 skin.py
+python3 export.py
