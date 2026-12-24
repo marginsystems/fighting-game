@@ -24,7 +24,7 @@ const FRAG = HEAD + HEAT + /* glsl */`
 in vec2 vAt; in vec4 vHot; out vec4 o;
 void main() {
   float a = exp(-vAt.y * vAt.y * 3.4) - .034, l = smoothstep(0., .30, vAt.x) * smoothstep(1., .90, vAt.x) * mix(.42, 1., vAt.x), h = vHot.x * (.80 + .20 * vAt.x);
-  vec3 hot = glow(h) * (1.3 + 8.5 * h * h), cold = mix(vec3(.10, .26, .8), vec3(.85, .95, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h);
+  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.10, .26, .8), vec3(.85, .95, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h);
   o = vec4(max(mix(hot, cold, vHot.z), 0.) * max(a, 0.) * l * vHot.y, 0.);
 }`
 // the pool of light under a drop of slag: it lights the floor that is already in the picture, so scratches and wet places show in it

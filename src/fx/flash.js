@@ -21,7 +21,8 @@ void main() {
     vec2 q = p - vec2(.12, 0.); float s = length(q); vec2 e = q / max(s, 1e-4); float n = noise(e * 2.1 + seed), m = noise(e * 5.7 + seed * 1.7 + u * 3.), rim = (.16 + .46 * n * n + .30 * m * m * m) * mix(.75, 1.25, smoothstep(-.6, 1., e.x)) * mix(1., .5, u), h = 1.12 * smoothstep(rim * 1.3, rim * .12, s) * (1. - u * u * .75);
     c = glow(h) * (1. + 5. * h * h) * vCol;
   } else if (kind < 1.5) {                                                             // needles: long ones along the blow, a few across it, none like the next
-    float a = noise(d * 27. + seed * 2.3), b = noise(d * 71. + seed * .7), f = noise(d * 163. + seed * 1.9), n = clamp(pow(a, 6.) * .9 + pow(b, 6.) * 1.5 + pow(f, 7.) * 1.8, 0., 1.4), way = smoothstep(-.35, .95, d.x), l = min((.10 + .90 * n) * mix(.20, 1., way), 1.);
+    float q = length(fwidth(p)) / max(r, 1e-3), a = noise(d * 23. + seed * 2.3), b = noise(d * 53. + seed * .7), f = noise(d * 97. + seed * 1.9), n = clamp(pow(a, 6.) * .9 + pow(b, 6.) * 1.5 * smoothstep(.8, .3, q * 53.) + pow(f, 7.) * 1.8 * smoothstep(.8, .3, q * 97.), 0., 1.4),          // needles thinner than a pixel are left out
+      way = smoothstep(-.35, .95, d.x), l = min((.10 + .90 * n) * mix(.20, 1., way), 1.);
     float gap = smoothstep(.18, .62, noise(vec2(a * 21. + b * 33. + seed, r * 6.5 - u * 2.5))), k = smoothstep(l, 0., r) * n * mix(.25, 1., way) * (1. - u) * mix(1., gap, smoothstep(.12, .45, r)) / (.25 + r * 1.6); c = vCol * k * k * 3.6;
   } else if (kind < 2.5) {                                                             // the glint on steel: one long hair of light, one short
     vec2 q = abs(p); float k = exp(-q.y * 95.) * pow(max(0., 1. - q.x), 3.) + .4 * exp(-q.x * 130.) * pow(max(0., 1. - q.y * 2.4), 3.) + .9 * exp(-r * r * 160.); c = vCol * k * pow(max(1. - u, 0.), 1.4);

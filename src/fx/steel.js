@@ -41,13 +41,15 @@ export class Steel {
   }
   // the chain from the fist to its tip: thrown out as a wave that runs to the end and cracks there
   lash(on, a, b, dt) {
-    this.out = on ? Math.min(1, this.out + dt * 9) : Math.max(0, this.out - dt * 7); this.time += dt; this.chain.visible = this.out > .02 && !!a && !!b; if (!this.chain.visible) { this.fresh = true; return }
+    if (on && this.fresh) this.out = Math.max(this.out, .45); this.out = on ? Math.min(1, this.out + dt * 24) : Math.max(0, this.out - dt * 7); this.time += dt; this.chain.visible = this.out > .02 && !!a && !!b; if (!this.chain.visible) { this.fresh = true; return }
     const L = this.line, n = LINKS, first = this.fresh; this.fresh = false; const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = this.time, o = this.out; this.old.set(L)
     for (let i = 0; i <= n; i++) { const u = i / n, w = Math.sin(u * 7.5 - t * 34) * .13 * u * (1.15 - u * .75) * o, s = Math.sin(u * 5.1 - t * 27 + 1.3) * .11 * u, sag = -.16 * Math.sin(Math.PI * u) * (1.2 - o); L[i * 3] = a[0] + dx * u * o; L[i * 3 + 1] = Math.max(.03, a[1] + dy * u * o + w + sag); L[i * 3 + 2] = a[2] + dz * u * o + s }
     if (first) this.old.set(L)
     for (let i = 0; i < n; i++) { X.set(L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2]); const l = X.length() || 1; X.divideScalar(l); Z.crossVectors(X, V).normalize(); Y.crossVectors(Z, X); if (i % 2) { P.copy(Y); Y.copy(Z); Z.copy(P).negate() } M.makeBasis(X, Y, Z); M.scale(S.set(Math.max(.75, l / .040), 1.35, 1.35)); M.setPosition((L[i * 3] + L[i * 3 + 3]) / 2, (L[i * 3 + 1] + L[i * 3 + 4]) / 2, (L[i * 3 + 2] + L[i * 3 + 5]) / 2); this.chain.setMatrixAt(i, M) }
     this.chain.instanceMatrix.needsUpdate = true
   }
+  // it has struck: it is out to its end
+  strike() { if (!this.fresh || this.out > 0) this.out = 1; else this.out = .97 }
   flush() { this.blades.visible = this.n > 0; if (this.n) { this.blades.count = this.n; this.blades.instanceMatrix.needsUpdate = true; this.blades.fade.needsUpdate = true } }
   clear() { this.n = 0; this.out = 0; this.fresh = true; this.blades.visible = this.chain.visible = false }
   dispose() { for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.dispose(); m.removeFromParent() } }

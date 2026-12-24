@@ -10,9 +10,9 @@ in vec3 at; in vec4 way, look; out vec4 vWay; out vec4 vLook; void main() { vWay
 const FRAG = HEAD + NOISE + /* glsl */`
 in vec4 vWay; in vec4 vLook; out vec4 o;
 void main() {
-  float y = vWay.x, a = vWay.z, n = noise(vec2(y * 9. + 40., vWay.y * 1.3)), m = noise(vec2(y * 26. + 11., vWay.y * 2.1 + 5.)), edge = pow(max(1. - y * y, 0.), mix(1.2, .5, vLook.w));
-  float lines = mix(n * .55 + pow(m, 3.) * 1.3, exp(-y * y * 26.) * 1.6 + pow(m, 4.), vLook.w), tear = smoothstep(a * .95 - .10, a * .95 + .30, n * .6 + m * .4 + .12);
-  float k = edge * lines * tear * pow(max(1. - a, 0.), 1.7) * vWay.w; o = vec4(vLook.rgb * k, k * .05 * (1. - vLook.w));
+  float y = vWay.x, a = vWay.z, n = noise(vec2(y * 3.1 + 40., vWay.y * 1.7)), m = noise(vec2(y * 11. + 11., vWay.y * 2.6 + 5.)), edge = pow(max(1. - y * y, 0.), mix(1.2, .5, vLook.w));
+  float lines = mix(n * .80 + m * m * m * .55, exp(-y * y * 26.) * 1.6 + pow(m, 4.), vLook.w), tear = smoothstep(a * .95 - .10, a * .95 + .30, n * .6 + m * .4 + .12);
+  float k = edge * lines * tear * pow(max(1. - a, 0.), 2.5) * vWay.w; o = vec4(vLook.rgb * k, k * .05 * (1. - vLook.w));
 }`
 
 export class Trails {

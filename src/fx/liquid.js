@@ -4,14 +4,14 @@ import { HEAD, SHARED, NOISE, LIT } from './glsl.js'
 import { Pool, strip, quad, layer } from './pool.js'
 
 export const SWEAT = 0, BLOOD = 1
-const FALL = 9.8, DRAG = 1.3
+const FALL = 9.8, DRAG = 2.6
 // how water and blood look once their thickness and their slope are known
 const WET = /* glsl */`
 vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   vec3 sh = shine(at, n, eye, 70.), thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
-  if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.60, .22, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .015 + .60 * rim * rim * rim) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.40, .012, .008), vec3(.085, .002, .002), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * .13; float k = a * mix(.72, .97, thick); return vec4(c * k, k);
+  if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.60, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
+  vec3 skin = mix(vec3(.27, .010, .008), vec3(.052, .0016, .0016), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * .17; float k = a * mix(.60, .97, thick); return vec4(c * k, k);
 }
 `
 // iA: place, start   iB: speed of the head, end   iC: speed of the tail, half width   iD: what, seed, tear, curl
@@ -20,8 +20,8 @@ in vec2 at; in vec4 iA, iB, iC, iD; out vec3 vAt, vPos, vSide, vEye, vDir; out v
 vec3 lane(float x) { vec3 d = iB.xyz - iC.xyz; float l = length(d), s = iD.y * 57.; vec3 e = vec3(noise(vec2(x * 1.9 + s, 1.5)), noise(vec2(x * 1.9 + s, 11.5)), noise(vec2(x * 1.9 + s, 23.5))) - .5; return mix(iC.xyz, iB.xyz, x) + e * l * iD.w; }
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = vPos = vSide = vEye = vDir = vec3(0.); vHow = vec4(0.); if (t < 0. || now > iB.w || iC.w <= 0.) { gl_Position = GONE; return; }
-  float s = max(t - uShut * .0045 * (1. - at.x), 0.), s1 = max(t - uShut * .0045 * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 1.3, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 1.3, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 1.3, 9.8, max(s - .0004, 0.)), d = b - a;
-  float l = length(iB.xyz - iC.xyz) * (1. - exp(-1.3 * t)) / 1.3 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .27), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1.; w *= mix(1., .16 + 1.6 * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * x * x, 0.));
+  float s = max(t - uShut * .0045 * (1. - at.x), 0.), s1 = max(t - uShut * .0045 * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 2.6, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 2.6, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 2.6, 9.8, max(s - .0004, 0.)), d = b - a;
+  float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .27), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1.; w *= mix(1., .16 + 1.6 * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * x * x, 0.));
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
   p += side * at.y * ww + dir * x * ww * step(.9, abs(x)); mv = viewMatrix * vec4(p, 1.);
   vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), clamp((t - .12) * iD.z, 0., 1.)); gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
@@ -38,7 +38,7 @@ const SKIN_V = HEAD + SHARED + NOISE + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC, iD; out vec2 vAt; out vec3 vPos, vX, vY, vEye; out vec4 vHow;
 void main() {
   float t = uClock.x - iA.w, u = t / max(iB.w, 1e-4); vAt = at; vPos = vX = vY = vEye = vec3(0.); vHow = vec4(0.); if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
-  float s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), 2.2)); vec3 v = speed(iB.xyz, 2.4, 9.8, t), p = path(iA.xyz, iB.xyz, 2.4, 9.8, t), eye = normalize(cameraPosition - p), d = normalize(v + iB.xyz * .8 + vec3(1e-4, 0., 0.)), y = normalize(cross(eye, d) + vec3(0., 1e-5, 0.)), x = normalize(d - eye * dot(d, eye) * .7);
+  float s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), 7.)); vec3 v = speed(iB.xyz, 3.4, 9.8, t), p = path(iA.xyz, iB.xyz, 3.4, 9.8, t), eye = normalize(cameraPosition - p), d = normalize(v + iB.xyz * .8 + vec3(1e-4, 0., 0.)), y = normalize(cross(eye, d) + vec3(0., 1e-5, 0.)), x = normalize(d - eye * dot(d, eye) * .7);
   float c = cos(iC.w), q = sin(iC.w); vec3 xx = x * c + y * q, yy = y * c - x * q; p += (xx * (at.x + .55) + yy * at.y * iC.z) * s; vPos = p; vX = xx; vY = yy; vEye = eye; vHow = vec4(u, iD.x, iD.y, s); vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = closer(projectionMatrix * mv, mv.xyz, iD.z);
 }`
 const SKIN_F = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`

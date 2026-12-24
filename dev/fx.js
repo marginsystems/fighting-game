@@ -48,6 +48,12 @@ const alone = (on = true) => { world.cast.forEach((h) => { h.body.group.visible 
 // a camera of our own for a close look. look() gives it back to the game
 const look = (at, d = 3, yaw = 0, pitch = 2) => { const c = world.director; if (at) c.play([[0, { at, d, yaw, pitch }]]); else c.stop(0) }
 
+// how much of the picture the effects cover right now, 0..1: the same picture with and without them, compared on a grid of 192 x 108
+const cover = () => {
+  const c = cover.c ??= Object.assign(document.createElement('canvas'), { width: 192, height: 108 }), k = c.getContext('2d', { willReadFrequently: true }), see = (on) => { world.fx.group.traverse((o) => { if (o.isMesh) { if (on) o.layers.mask = o.userData.see; else { o.userData.see = o.layers.mask; o.layers.set(31) } } if (o.isPointLight) { if (on) o.intensity = o.userData.was; else { o.userData.was = o.intensity; o.intensity = 0 } } }); world.render(); k.drawImage(canvas, 0, 0, 192, 108); return k.getImageData(0, 0, 192, 108).data }
+  const a = see(false), b = see(true); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 18) n++; return +(n / (192 * 108)).toFixed(3)
+}
+
 const POINT = { x: .3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' }, KEYS = {
   1: ['light', () => strike('sable', 'A')], 2: ['solid', () => strike('mako', 'A')], 3: ['heavy', () => strike('mako', 'B')], 4: ['crush', () => strike('mako', 'C')], 5: ['chain', () => strike('mako', 'S', { gap: 1.7 })], 6: ['kick', () => strike('sable', 'C')], 7: ['launch', () => strike('mako', 'dC')], 8: ['wall', () => strike('mako', 'fS', { at: 3.6, until: ['wall'] })], 9: ['slam', () => strike('mako', 'jC')], 0: ['knock-out', () => strike('mako', 'B', { dead: true })],
   b: ['block', () => strike('mako', 'B', { guard: 'back' })], p: ['parry', () => strike('mako', 'B', { guard: 'parry' })], c: ['counter', () => strike('sable', 'C', { counter: true })], a: ['armour', () => world.fx.hit({ ...POINT, kind: 'heavy', armor: true })], k: ['blades', () => strike('sable', 'S', { until: ['shot'] })], w: ['floor wave', () => strike('mako', 'dS', { gap: 2.6, until: ['shot'] })], u: ['burst', () => world.fx.burst({ x: 0, y: 1.2 })],
@@ -60,7 +66,7 @@ window.ready = (async () => {
   // trails of fast limbs, until the game itself tells them
   const update = world.update.bind(world); world.update = (m, a, df, dt, real, over) => { const v = update(m, a, df, dt, real, over); if (!ask.has('nolimb')) world.cast.forEach((h, i) => world.fx.follow(i, (b) => h.body.where(b), dt)); for (const f of m.f) if (f.def?.lash) world.fx.lash(f.f >= f.def.lash[0] && f.f <= f.def.lash[1], world.where(f.side, 'handR'), [f.x + f.face * 2.0, f.y + 1.15 + Math.sin(f.f * .5) * .25, .1]); return v }
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5)); fit(); addEventListener('resize', fit); place(0, 0, 1.3)
-  Object.assign(window, { THREE, game, world, events, strike, film, place, alone, look, fx: world.fx, info: () => { const n = world.gl.info; let calls = 0; world.fx.group.traverse((o) => { if (o.isMesh && o.visible) calls++ }); return { calls, all: n.render.calls, programs: n.programs.length } } })
+  Object.assign(window, { THREE, game, world, events, strike, film, place, alone, look, cover, call: (k) => KEYS[k][1](), fx: world.fx, info: () => { const n = world.gl.info; let calls = 0; world.fx.group.traverse((o) => { if (o.isMesh && o.visible) calls++ }); return { calls, all: n.render.calls, programs: n.programs.length } } })
   if (ask.has('still')) { film(2); return true }
   document.getElementById('keys').innerHTML = Object.entries(KEYS).map(([k, v]) => `<b>${k}</b> ${v[0]}`).join(' &nbsp; ') + ' &nbsp; <b>Space</b> slower'
   addEventListener('keydown', (e) => { if (e.repeat) return; if (e.key === ' ') { slowest = slowest > .2 ? slowest / 2 : 1; return } KEYS[e.key.toLowerCase()]?.[1]() })

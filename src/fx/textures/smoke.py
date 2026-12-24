@@ -12,6 +12,8 @@ from PIL import Image
 arg = dict(a.split('=') for a in sys.argv[1:])
 N, OUT, ONLY = int(arg.get('cells', 176)), arg.get('out', 'public/fx'), arg.get('only', 'burst,roll,wisp').split(',')
 PIC = 256
+BLOW, ROLL, GROW = float(arg.get('blow', 86)), float(arg.get('push', 60)), float(arg.get('grow', 8))
+CRISP, EDGE = float(arg.get('crisp', 2.2)), float(arg.get('edge', 1.6))
 
 
 @njit(parallel=True, fastmath=True, cache=True)
@@ -98,41 +100,59 @@ def fit(a, w, h): return np.asarray(Image.fromarray(a.astype(np.float32), 'F').r
 def grid(shape): return np.meshgrid(*[(np.arange(n) + .5) / N - n / N / 2 for n in shape], indexing='ij', sparse=True)
 
 
+def fingers(f, x, y, z, ways, rim):
+    # gas that has just burst out: many thin cones of powder from one place, each with its own way, reach and thickness
+    rho, reach = np.zeros(f.shape, np.float32), np.zeros(f.shape, np.float32); x, y, z = [np.broadcast_to(a, f.shape).astype(np.float32) for a in (x, y, z)]; r2 = x * x + y * y + z * z
+    for d, l, w, k in ways:
+        along = x * d[0] + y * d[1] + z * d[2]; u = along / l; near = np.sqrt(np.maximum(r2 - along * along, 0)); wide = w * (.35 + .9 * np.clip(u, 0, 1) ** .7); g = np.exp(-(near / wide) ** 2) * np.clip(u * 9, 0, 1) * np.clip((1.05 - u) / rim, 0, 1)
+        rho = np.maximum(rho, k * g); reach = np.maximum(reach, g)
+    return rho, reach
+
+
+def streaks(x, y, z, fine, seed):
+    # powder flies apart in threads: unevenness that depends on the way out from the blow and hardly on how far it is
+    from scipy.ndimage import map_coordinates
+    r = np.sqrt(x * x + y * y + z * z) + 1e-4; g = np.random.default_rng(seed); out = np.zeros(r.shape, np.float32)
+    for k, a in ((1, .55), (2.1, .30), (4.3, .15)): out += a * map_coordinates(g.random((48, 48, 48)).astype(np.float32), [(q / r * fine * k + r * 5 * k + 24) for q in (x, y, z)], order=1, mode='grid-wrap')
+    return np.clip((out - .28) / .44, 0, 1)
+
+
 def burst(count=32):
-    f = Flow((N, N, N), 7); x, y, z = grid(f.shape); x = x + .17; F = f.F
-    r = np.sqrt((x * .8) ** 2 + y ** 2 + z ** 2); a, b, c = f.noise(N * .06); d, e, g = f.noise(N * .025, .6); q, u, w0 = f.noise(N * .035); lump = 1 + .26 * a + .20 * d
-    ball = np.clip((.070 * lump - r) / .018, 0, 1); F[..., 3] = ball * 1.35; F[..., 4] = ball * 1.35
-    inv = 1 / np.maximum(r, .01); push = np.exp(-(r / .085) ** 2) * N
-    F[..., 0] = (x * inv * 1.2 + 4.2 + 1.5 * a + .8 * d) * push; F[..., 1] = (y * inv * 2.0 + 1.7 * b + .9 * e) * push; F[..., 2] = (z * inv * 1.6 + 1.7 * c + .9 * g) * push
-    lobe = np.clip(1 + .75 * q, .1, 3); out, t = [], 0.; when = [.98 * (i / (count - 1)) ** 1.75 for i in range(count)]
+    f = Flow((N, N, N), 7); x, y, z = grid(f.shape); x = x + .23; F = f.F; g = f.rng; ways = []
+    for i in range(230):
+        a = abs(g.normal()) * .95 if g.random() < .84 else g.random() * 2.7; b = g.random() * 6.283; p = np.cos(a * .5) ** 2; ways.append(((np.cos(a), np.sin(a) * np.cos(b), np.sin(a) * np.sin(b)), (.05 + .23 * g.random() ** 1.7) * (.54 + .46 * p), .0045 + .010 * g.random() ** 3, .55 + .9 * g.random()))
+    a, b, c = [p + q * CRISP for p, q in zip(f.noise(N * .030), f.noise(N * .015))]; d, e, w0 = f.noise(N * .055); rho, reach = fingers(f, x, y, z, ways, .7); r = np.sqrt(x ** 2 + y ** 2 + z ** 2); thread = streaks(*[np.broadcast_to(q, f.shape) for q in (x, y, z)], 9, 5)
+    F[..., 3] = rho * np.clip(1 + .5 * a, .1, 2) * 1.5; F[..., 4] = np.clip(rho * 1.5 * np.exp(-(r / .13) ** 2), 0, 1.4); push = np.clip(reach, 0, 1) * N * BLOW
+    F[..., 0] = (x + .02) * push * (1 + .2 * d); F[..., 1] = y * push * (1 + .2 * e); F[..., 2] = z * push; lobe = np.clip(1 + .6 * e, .1, 3); out, t = [], 0.; when = [.95 * (i / (count - 1)) ** 1.7 for i in range(count)]
     for i, w in enumerate(when):
         while t < w - 1e-6:
             top = float(np.abs(F[..., :3]).max()); h = min(3.6 / max(top, 1e-3), .02, w - t)
-            grow = (np.clip(F[..., 3], 0, 1) * lobe * 140 * np.exp(-t / .030)).astype(np.float32) if t < .14 else None
-            if t < .20:                      # the gas is torn by its own whirls while it is fast
-                k = h * 26 * N * np.exp(-t / .07) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * d; F[..., 1] += k * e; F[..., 2] += k * g
-            f.step(h, swirl=.55 * N / 128, lift=.42 * N, drag=1.5, grow=grow); t += h
-            F[..., 3] *= np.exp(-h * 1.1); F[..., 3] = np.maximum(0, F[..., 3] - h * (.08 + 1.15 * max(0, t - .16))); F[..., 4] *= np.exp(-h * (11 + 24 * (1 - np.clip(F[..., 4], 0, 1))))
-        far = np.sqrt((x - .17) ** 2 + y ** 2); fade = np.clip((.49 - far) / .07, 0, 1); out.append(draw(F[..., 3] * fade, F[..., 4] * fade, 40)); print('burst', i, round(t, 3), 'max', round(float(F[..., 3].max()), 2), flush=True)
+            grow = (np.clip(F[..., 3], 0, 1) * lobe * GROW * np.exp(-t / .040)).astype(np.float32) if t < .2 else None
+            if t < .24: k = h * 15 * N * np.exp(-t / .08) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * a; F[..., 1] += k * b; F[..., 2] += k * c
+            f.step(h, swirl=.45 * N / 128, lift=.25 * N, drag=1.6, grow=grow); t += h
+            F[..., 3] *= np.exp(-h * 1.0); F[..., 3] = np.maximum(0, F[..., 3] - h * (.05 + 1.0 * max(0, t - .22))); F[..., 4] *= np.exp(-h * (4.5 + 9 * (1 - np.clip(F[..., 4], 0, 1))))
+        far = np.sqrt((x - .23) ** 2 + y ** 2); fade = np.clip((.49 - far) / .07, 0, 1) * np.clip(1.25 - (EDGE * (1 - .45 * i / count)) * thread, 0, 1.2); out.append(draw(F[..., 3] * fade, F[..., 4] * fade, 46)); print('burst', i, round(t, 3), 'max', round(float(F[..., 3].max()), 2), flush=True)
     return out
 
 
 def roll(count=16):
-    f = Flow((N, N, N // 2), 21); x, y, z = grid(f.shape); x = x + .24; F = f.F; a, b, c = f.noise(N * .055); d, e, g = f.noise(N * .025, .6)
-    r = np.sqrt((x * .62) ** 2 + (y * 1.5) ** 2 + (z * .66) ** 2); ball = np.clip((.105 * (1 + .30 * a + .24 * d) - r) / .025, 0, 1)
-    F[..., 3] = ball * 1.2; push = np.exp(-(r / .115) ** 2) * N; up = np.sign(y) * np.clip(np.abs(y) / .04, 0, 1)
-    F[..., 0] = (4.6 + 1.6 * a + .9 * d) * push; F[..., 1] = (up * (2.0 + 1.3 * b + .9 * e)) * push; F[..., 2] = (1.7 * c + .9 * g + z * 7) * push
+    f = Flow((N, N, N // 2), 21); x, y, z = grid(f.shape); x = x + .30; F = f.F; g = f.rng; ways = []
+    for i in range(120):
+        a = abs(g.normal()) * .70; b = g.random() * 6.283; s = np.sin(b) * .6; ways.append(((np.cos(a), abs(np.sin(a) * np.cos(b)) + .10 + .25 * g.random(), np.sin(a) * s), .05 + .20 * g.random() ** 1.7, .0055 + .012 * g.random() ** 3, .5 + .9 * g.random()))
+    a, b, c = [p + q * CRISP * .6 for p, q in zip(f.noise(N * .035), f.noise(N * .017))]; d, e, w0 = f.noise(N * .06); rho, reach = fingers(f, x, np.abs(y), z, ways, .6); thread = streaks(*[np.broadcast_to(q, f.shape) for q in (x, np.abs(y), z)], 7, 9); up = np.sign(y) * np.clip(np.abs(y) / .03, 0, 1)
+    F[..., 3] = rho * np.clip(1 + .5 * a, .1, 2) * 1.5; push = np.clip(reach, 0, 1) * N * ROLL
+    F[..., 0] = (x + .03) * push * (1 + .25 * d); F[..., 1] = y * push * (1 + .2 * e); F[..., 2] = z * push
     def even():                              # the lower half is the mirror of the upper: that is a floor
         for q in (0, 2, 3): F[..., q] = .5 * (F[..., q] + F[:, ::-1, :, q])
         F[..., 1] = .5 * (F[..., 1] - F[:, ::-1, :, 1])
-    even(); d, g = .5 * (d + d[:, ::-1]), .5 * (g + g[:, ::-1]); e = np.abs(e) * up; lobe = np.clip(1 + .7 * .5 * (b + b[:, ::-1]), .1, 3); out, t = [], 0.
+    even(); a, c = .5 * (a + a[:, ::-1]), .5 * (c + c[:, ::-1]); b = np.abs(b) * up; lobe = np.clip(1 + .4 * (e + e[:, ::-1]), .1, 3); out, t = [], 0.
     for i, w in enumerate([.80 * ((i + .5) / count) ** 1.5 for i in range(count)]):
         while t < w - 1e-6:
             top = float(np.abs(F[..., :3]).max()); h = min(3.6 / max(top, 1e-3), .02, w - t)
-            grow = (np.clip(F[..., 3], 0, 1) * lobe * 52 * np.exp(-t / .045)).astype(np.float32) if t < .2 else None
-            if t < .26: k = h * 24 * N * np.exp(-t / .10) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * d; F[..., 1] += k * e; F[..., 2] += k * g
-            f.step(h, swirl=.50 * N / 128, drag=1.8, grow=grow); even(); t += h; F[..., 3] *= np.exp(-h * .9); F[..., 3] = np.maximum(0, F[..., 3] - h * (.06 + .8 * max(0, t - .28)))
-        fade = np.clip((.49 - np.abs(x - .24)) / .06, 0, 1) * np.clip((.49 - np.abs(y)) / .08, 0, 1); out.append(draw(F[..., 3] * fade, F[..., 4] * 0, 38, mirror=True)); print('roll', i, round(t, 3), 'max', round(float(F[..., 3].max()), 2), flush=True)
+            grow = (np.clip(F[..., 3], 0, 1) * lobe * GROW * 3 * np.exp(-t / .045)).astype(np.float32) if t < .2 else None
+            if t < .26: k = h * 15 * N * np.exp(-t / .10) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * a; F[..., 1] += k * b; F[..., 2] += k * c
+            f.step(h, swirl=.45 * N / 128, drag=1.8, grow=grow); even(); t += h; F[..., 3] *= np.exp(-h * .9); F[..., 3] = np.maximum(0, F[..., 3] - h * (.05 + .8 * max(0, t - .28)))
+        fade = np.clip((.49 - np.abs(x - .30)) / .06, 0, 1) * np.clip((.49 - np.abs(y)) / .08, 0, 1) * np.clip(1.25 - (EDGE * .8 * (1 - .45 * i / count)) * thread, 0, 1.2); out.append(draw(F[..., 3] * fade, F[..., 4] * 0, 42, mirror=True)); print('roll', i, round(t, 3), 'max', round(float(F[..., 3].max()), 2), flush=True)
     return out
 
 

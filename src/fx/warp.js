@@ -16,7 +16,7 @@ const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + /* glsl */`
 in vec2 vAt; in vec4 vHow; in vec2 vDir; out vec4 o;
 void main() {
   float r = length(vAt), u = vHow.x, a = 0.; vec2 d = vAt / max(r, 1e-3), f = vec2(0.); if (r > 1.) discard;
-  if (vHow.z < .5) { float n = noise(d * 1.9 + vHow.w * 53.), R = .42 + .44 * n, w = mix(.30, .16, u) * (.6 + .8 * noise(d * 3.7 + vHow.w * 31.)), k = (r - R) / w, way = smoothstep(-.8, .9, dot(d, normalize(vDir + vec2(1e-4, 0.)))); a = exp(-k * k) * smoothstep(1., .86, r) * mix(.12, 1., way) * (.35 + n); f = -d * k * exp(-k * k * .6) * 1.6; }       // a torn wall of pressed air, strongest where the blow goes
+  if (vHow.z < .5) { float n = noise(d * 1.3 + vHow.w * 53.), R = .46 + .36 * n, w = mix(.42, .26, u) * (.7 + .6 * noise(d * 1.7 + vHow.w * 31.)), k = (r - R) / w, way = smoothstep(-.8, .9, dot(d, normalize(vDir + vec2(1e-4, 0.)))); a = exp(-k * k) * smoothstep(1., .86, r) * mix(.12, 1., way) * (.35 + n); f = -d * k * exp(-k * k * .6) * 1.6; }       // a torn wall of pressed air, strongest where the blow goes
   else if (vHow.z < 1.5) { a = pow(max(1. - r, 0.), 1.2) * (.5 + noise(vAt * 3. + vHow.w * 40.)); f = -normalize(vDir + 1e-4) * .9 + d * .5; }                                                    // pushed along the blow
   else if (vHow.z < 2.5) { float y = uClock.x * 1.7; f = vec2(noise(vAt * 7. + vec2(vHow.w * 9., -y * 3.)) - .5, noise(vAt * 7. + vec2(31., -y * 3.4)) - .5) * 1.4; a = pow(max(1. - r, 0.), 1.1) * smoothstep(0., .15, u); }   // hot air
   else { a = exp(-vAt.y * vAt.y * 9.) * (1. - r); f = normalize(vDir + 1e-4); }
