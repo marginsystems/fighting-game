@@ -16,7 +16,7 @@ import { skeleton as SABLE_BONES } from './sable/skeleton.js'
 import { dressActor } from './outfit.js'
 
 // Sable's file goes through the same loader as Mako's: skin, sweat, wounds that stay, eyes, single hairs, looks inside, fire and cuts work on both free bodies
-const createSable = ({ renderer, quality }) => createFighter({ who: 'sable', url: 'fighters/sable/sable.glb', skeleton: SABLE_BONES, renderer, quality, look: { hair: { colour: 0x1d1714 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a } } })
+const createSable = ({ renderer, quality }) => createFighter({ who: 'sable', url: 'fighters/sable/sable.glb', skeleton: SABLE_BONES, renderer, quality, look: { hair: { colour: 0x1d1714 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a }, leather_gloves: { calm: .035 } } })
 const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
 let list = null
 const local = () => (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))

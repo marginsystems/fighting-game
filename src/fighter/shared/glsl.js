@@ -400,7 +400,11 @@ void main() {
   if (vFlesh.w > .5) discard;
   //CUT
   float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal + 1e-6) * side; frames(S.N0);
-  vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); if (tex.a < .4) discard; vec3 col = tex.rgb * (uHas.x > .5 ? uColour : vec3(1.)), orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : uPlainOrm; vec3 slope = vec3(0.); float near = length(vViewPosition), close = smoothstep(7., 1.5, near), h = .5;
+  vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); if (tex.a < .4) discard; vec3 col = tex.rgb * (uHas.x > .5 ? uColour : vec3(1.)), orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : uPlainOrm;
+  #ifdef CALM      // pale scuffs of a picture that is stretched over the fingers would look like fur: grey is held down, dyed parts keep their colour
+  { float top = max(col.r, max(col.g, col.b)), grey = 1. - smoothstep(.25, .55, (top - min(col.r, min(col.g, col.b))) / max(top, 1e-4)); col *= mix(1., CALM * (1. + .35 * top / (top + CALM)) / max(top, CALM), grey * smoothstep(CALM * .6, CALM * 1.4, top)); }
+  #endif
+  vec3 slope = vec3(0.); float near = length(vViewPosition), close = smoothstep(7., 1.5, near), h = .5;
   if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
   if (uFine.z > 0.) { vec2 u = vMap * uMetre / uFine.y; vec3 t = texture(tDetail, vec3(u, uFine.x)).rgb; vec2 s = slopeOf(t.rg) * uFine.z * close; slope += gu * s.x + gv * s.y; h = mix(.6, t.b, close); }
   S.wet = saturate(uWet); S.ao = orm.r; S.metal = orm.b; S.rough = orm.g; S.thin = 0.; S.curve = 0.; S.film = 0.; S.k1 = S.k2 = 0.; S.T = vec3(0.);

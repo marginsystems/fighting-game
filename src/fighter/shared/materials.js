@@ -48,6 +48,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
   if (kind === 'hair') { m.alphaToCoverage = !low && !mesh.grown; m.forceSinglePass = true }
   if (mesh.grown) { m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeRender = thin(mesh, body, u) }        // three.js calls this hook of the material for every mesh right before it is drawn, after the one of the mesh
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''; if (mesh.grown) m.defines.GROWN = ''; if (body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
+  if (plain.calm && CHAPTER[kind] === 'solid') m.defines.CALM = plain.calm.toFixed(4)        // how bright grey may get in the picture of this part
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
   m.customProgramCacheKey = () => 'fighter ' + kind + body.key; m.userData.u = u
   return m
