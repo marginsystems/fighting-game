@@ -177,6 +177,9 @@ test('a way out of blocking costs one bar', () => {
 
 test('frame data and the move list tell what the rules do', () => {
   for (const who of ['sable', 'mako']) for (const id of Object.keys(FIGHTERS[who].moves)) assert.ok(frameData(who, id).damage > 0, `${who} ${id} does damage`)
+  // a slow blow is measured against somebody who still stands there when it comes
+  for (const who of ['sable', 'mako']) for (const [id, m] of Object.entries(FIGHTERS[who].moves)) if (!m.grab && (!m.air || m.special)) assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
+  assert.ok(-frameData('mako', 'dC').block > frameData('sable', 'A').start, 'a blocked launcher can be punished')
   const d = frameData('sable', 'A'); assert.equal(d.damage, 34); assert.equal(d.start, 5); assert.equal(d.hit, 5); assert.equal(d.block, 0)
   for (const who of ['sable', 'mako']) { const list = moveList(who); assert.ok(list.moves.length >= 18); for (const m of list.moves) assert.ok(m.start > 0 && m.damage >= 0 && m.keys.length, `${who} ${m.id}`); for (const s of STRINGS[who]) for (const id of s) assert.ok(id === '^' || FIGHTERS[who].moves[id], id) }
 })

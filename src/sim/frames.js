@@ -13,8 +13,8 @@ export function keysOf(id, face = 1) {
 }
 
 const none = { send() {} }, cache = new Map()
-// runs one move against a standing or blocking opponent. gap: metres between the two
-function trial(who, foe, id, { block = false, gap }) {
+// runs one move against a standing or blocking opponent. gap: metres between the two   block: from which step on the other one holds the guard. Not from the start, or a slow blow would meet nobody, because holding back also walks back
+function trial(who, foe, id, { block = 0, gap }) {
   const m = new Match(who, foe, none, { training: true }), [p, q] = m.f, d = p.d.moves[id]; m.start(1); m.fight()
   p.x = p.prevX = -gap / 2; q.x = q.prevX = gap / 2; p.meter = 3
   const low = [...d.hits, ...d.shots].some((h) => h.level === 'low'), hold = block ? (q.face > 0 ? IN.L : IN.R) | (low ? IN.D : 0) : 0
@@ -22,7 +22,7 @@ function trial(who, foe, id, { block = false, gap }) {
   m.begin(p, id); q.backAt = -99
   let own = 0, pf = 0, qf = 0, first = 0, hits = 0, down = false, damage = 0, hp = q.hp          // the training partner heals, so losses are added up as they come
   for (let t = 1; t < 500; t++) {
-    const was = q.count, frozen = m.stop > 0 || m.cinema; m.step(0, hold); q.backAt = -99; damage += Math.max(0, hp - q.hp); hp = q.hp
+    const was = q.count, frozen = m.stop > 0 || m.cinema; m.step(0, t >= block ? hold : 0); q.backAt = -99; damage += Math.max(0, hp - q.hp); hp = q.hp
     if (frozen) continue
     own++; if (q.count !== was && ['hit', 'guard', 'float', 'held', 'wall'].includes(q.state)) { hits++; if (!first) first = own }
     if (q.state === 'down' || q.state === 'held') down = true
@@ -42,7 +42,7 @@ export function frameData(who, id) {
   let steps = 0, f = 0, start = 0, active = 0, total = 0
   const pace = (x) => { for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v; return 1 }
   while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)); if (on) { if (!start) start = steps; active++ } total = steps }
-  const hit = trial(who, foe, id, { gap }), blocked = d.grab ? null : trial(who, foe, id, { gap, block: true }), late = d.air && !d.special          // in the air it depends on the height
+  const hit = trial(who, foe, id, { gap }), blocked = d.grab ? null : trial(who, foe, id, { gap, block: Math.max(1, hit.first - 4) }), late = d.air && !d.special          // in the air it depends on the height
   const out = { id, name: d.name || null, clip: d.clip, start, active: d.dive || d.quake ? null : active, total: d.air ? null : total, hit: hit.down || late ? null : hit.adv, block: blocked && !late ? blocked.adv : null, damage: hit.damage, hits: hit.hits, down: hit.down, level: d.grab ? 'grab' : [...d.hits, ...d.shots][0]?.level || 'mid', cost: d.cost || 0, armor: !!d.armor, invulnerable: !!d.invulnerable }
   cache.set(key, out); return out
 }

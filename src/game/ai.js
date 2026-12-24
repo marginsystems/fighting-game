@@ -7,13 +7,13 @@ import { keysOf, frameData } from '../sim/frames.js'
 import { chance } from '../math.js'
 
 /* delay: steps until it understands what it sees   pause: steps between two plans   guard, tech, air, punish: how often it blocks, escapes a throw,
-   answers a jump, uses a mistake   drop: how often a combo falls apart   confirm: how often it goes on only when the blow landed   fire: use of meter   learn: how fast it adapts */
+   answers a jump, uses a mistake   drop: how often a combo falls apart   confirm: how often it goes on only when the blow landed   fire: use of meter   learn: how fast it adapts   calm: steps after a grab before it grabs again, being thrown over and over is no fun */
 export const LEVELS = [null,
-  { delay: 27, pause: [24, 60], guard: .30, tech: .05, air: .08, punish: .10, drop: .45, confirm: 0, fire: .1, learn: .15, route: 1 },
-  { delay: 22, pause: [14, 40], guard: .50, tech: .15, air: .22, punish: .35, drop: .26, confirm: .35, fire: .3, learn: .35, route: 2 },
-  { delay: 19, pause: [14, 36], guard: .80, tech: .22, air: .30, punish: .50, drop: .24, confirm: .40, fire: .3, learn: .9, route: 2 },          // the one that defends: it blocks more often than level 4, which attacks, but it waits, lets go and seldom hits back hard
-  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .93, route: 4 },
-  { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, route: 5 },
+  { delay: 27, pause: [24, 60], guard: .30, tech: .05, air: .08, punish: .10, drop: .45, confirm: 0, fire: .1, learn: .15, calm: 600, route: 1 },
+  { delay: 22, pause: [14, 40], guard: .50, tech: .15, air: .22, punish: .35, drop: .26, confirm: .35, fire: .3, learn: .35, calm: 480, route: 2 },
+  { delay: 19, pause: [14, 36], guard: .80, tech: .22, air: .30, punish: .50, drop: .24, confirm: .40, fire: .3, learn: .9, calm: 360, route: 2 },          // the one that defends: it blocks more often than level 4, which attacks, but it waits, lets go and seldom hits back hard
+  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .93, calm: 0, route: 4 },
+  { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, calm: 0, route: 5 },
 ]
 
 // where a blow can start a combo, from easy to hard: [level, bars, route]. ^ jumps after them
@@ -43,7 +43,7 @@ export const STYLES = {
 }
 
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
-export const LEAN = { sable: [0, 0, 0, .07, .22, .52], mako: [0, .77, .46, 0, 0, 0] }
+export const LEAN = { sable: [0, 0, 0, .07, .22, .52], mako: [0, .82, .46, 0, 0, 0] }
 const skill = (level, who) => { const z = LEVELS[level], k = LEAN[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
@@ -55,7 +55,7 @@ export function createAI(options = {}) {
   const ring = Array.from({ length: 48 }, () => ({ state: 'idle', id: null, f: 0, count: 0, x: 0, y: 0, vx: 0, vy: 0, low: false, lag: 0 }))
   const c = { me: null, foe: null, m: null, last: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0 }
   const works = {}, habit = { jump: .1, low: .3, throw: .1, block: .3, crouch: .5, shoot: .1, on: .4, press: .3 }, met = {}
-  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99
+  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0
   const keys = (id) => keysOf(id, c.me.face), move = (f, id) => FIGHTERS[f.who].moves[id], between = (a, b) => Math.floor(a + (b - a + 1) * r())
   // how far a move reaches, counted from middle to middle
   const range = (f, o, id) => { const k = f.who + id; if (reach[k]) return reach[k]; const d = move(f, id); let far = d.grab ? d.reach || f.d.throwReach : 0; for (const h of d.hits) { let x = h.box[2] + (d.step || 0); for (const [a, b, v] of d.drive || []) x += Math.max(0, Math.min(b, h.to) - a) * v / 60; far = Math.max(far, x + o.d.wide * 1.15) } if (d.shots.length) far = Math.max(far, d.shots[0].x + d.shots[0].v * d.shots[0].life); return (reach[k] = far) }
@@ -131,7 +131,7 @@ export function createAI(options = {}) {
     if (!d.special && k > .9 && me.who === 'mako') { if (yield* press('S')) yield* lands('S'); return }
   }
   const hands = () => (c.me.who === 'mako' && r() < Z.confirm * .55 ? 'fG' : 'G')
-  function* grab(id) { yield* walkTo(range(c.me, c.foe, id) - .1, 34); if (yield* press(id)) while (c.me.state === 'attack') yield 0 }
+  function* grab(id) { if (now < again) return yield* strike(r() < .5 ? 'A' : 'dA'); yield* walkTo(range(c.me, c.foe, id) - .1, 34); if (yield* press(id)) { again = now + Z.calm / (S.throw ?? 1); while (c.me.state === 'attack') yield 0 } }
   function* dash() { const { me } = c; yield c.fwd; yield 0; yield c.fwd; let n = 0; while (me.state === 'dash' && n++ < me.d.dashF - 5) yield 0; const k = r(); yield* c.gap < 1.5 && k < .35 ? grab(hands()) : c.gap < 1.9 && k < .8 ? strike(k < .55 ? 'A' : habit.crouch < .4 ? 'dA' : 'B') : rest(5, c.back) }
   function* jump(dir = c.fwd) {
     const { me, foe } = c; for (let i = 0; i < 8 && me.y <= 0; i++) yield IN.U | dir; if (me.y <= 0) return
@@ -225,7 +225,7 @@ export function createAI(options = {}) {
     for (const [plan, w, a, b, id] of PLAY[me.who]) {
       if (c.gap < a || c.gap > b) continue
       let v = w * (S[plan] ?? 1) * (works[plan + (id || '')] ?? 1)
-      if (plan === 'throw') v *= (.5 + habit.block * 1.6) * (id === 'fG' ? Z.confirm * 1.4 : 1); if (plan === 'jump') v *= c.wall < .8 ? 1.8 : 1
+      if (plan === 'throw') v *= now < again ? 0 : (.5 + habit.block * 1.6) * (id === 'fG' ? Z.confirm * 1.4 : 1); if (plan === 'jump') v *= c.wall < .8 ? 1.8 : 1
       if (id === 'dA' || id === 'dB') v *= 1.35 - habit.crouch * .7; if (id === 'C' && me.who === 'mako') v *= .5 + habit.crouch * 1.3
       if (plan === 'back' && c.wall < 1) v *= .1; if (c.gap > 1.8 && (plan === 'shoot' || plan === 'hover' || plan === 'back' || plan === 'wait')) v *= Math.max(.1, 1 - habit.shoot * 1.3 * Z.learn);          // no use staying away from somebody who shoots
       if (plan === 'wait' && c.gap < 2) v *= 1 + c.wild * 14; if (c.gap < 1.9 && (slower ? plan === 'strike' || plan === 'throw' || plan === 'dash' : plan === 'strike' && frameData(me.who, id).start > 7)) v *= Math.max(slower ? .08 : .15, 1 - c.wild * (slower ? 2.6 : 2)); if (plan === 'wait' || plan === 'hover') v *= 1.25 - Z.confirm * .4

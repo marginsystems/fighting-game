@@ -36,6 +36,11 @@ test('it understands what it sees only after a human reaction time', () => {
   }
   assert.ok(seen > 280, `only ${seen} of 480 end by seeing, the others by being struck`)
 })
+test('below level 4 nobody is thrown over and over: after a grab it does something else for some seconds', () => {
+  let all = 0
+  for (const level of [1, 2, 3]) for (const who of ['sable', 'mako']) for (const style of Object.keys(STYLES)) for (let seed = 1; seed <= 2; seed++) { const at = [], calm = LEVELS[level].calm / (STYLES[style].throw ?? 1); let count = -1; duel({ who: foe(who), play: () => 0 }, { who, level, style, seed }, { watch(m) { const f = m.f[1]; if (f.count !== count) { count = f.count; if (f.def?.grab) at.push(m.tick) } } }); all += at.length; for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= calm, `level ${level}, ${who}, ${style}: again after ${at[i] - at[i - 1]} steps`) }
+  assert.ok(all > 30, `only ${all} grabs`)
+})
 test('an old friend is not known before it was seen', () => {
   // the other one walks to and fro, so that every step looks different, then starts a move on the spot: in one world the one they have shown ten times, in the other a grab.
   // Both look the same until the move itself was seen. A blade that hits is felt at once
