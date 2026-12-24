@@ -3,26 +3,32 @@ import { cam, go, ease, out, follow } from './shots.js'
 import { lerp, smooth, add, sub, len, clamp, mix3, unit, cross } from '../math.js'
 import { blade, inHand } from './props.js'
 import { walk, curve } from './track.js'
-import { piecesOf } from './pieces.js'
 import { Drops } from './drops.js'
 
 const X = 1.35, STILL = 62, FROM = 100, TO = 430, CLICK = 474, APART = 492
 const path = curve([[0, 0], [.50, .46], [1.20, .90], [1.95, .72], [2.26, 0], [1.88, -.58], [1.32, -.66], [.88, -.52], [.10, -.12], [-1.15, .30]])
-/* her strokes: frames, hand, from one place on him to another, how far the hand stays away, and the cuts that appear. way: from which side the line grows */
-const STROKES = [
-  [150, 168, 'L', ['chest', [.10, .02, .14]], ['waist', [.04, .02, .15]], ['ribs', 'belly']],
-  [176, 190, 'L', ['armR', [.02, .03, .05]], ['armR', [0, -.20, .05]], ['shoulderR', 'armR']],
-  [197, 212, 'L', ['foreR', [0, -.02, .03]], ['handR', [0, 0, .03]], ['foreR3', 'foreR', 'foreR2']],
-  [222, 250, 'L', ['chest', [-.13, .16, .14]], ['waist', [-.13, .09, -.14]], ['back', 'back2', 'waist'], 1],
-  [290, 302, 'L', ['thighL', [-.07, -.12, -.09]], ['thighL', [.04, -.16, -.09]], ['legR', 'thighR2', 'legL', 'thighL2'], 1],
-  [305, 315, 'L', ['armL', [-.02, -.05, -.05]], ['handL', [0, -.02, -.02]], ['armL', 'armL2', 'foreL2', 'handL']],
-  [318, 324, 'L', ['chest', [.08, .02, -.12]], ['chest', [.10, .10, -.04]], ['chest'], -1],
-  [327, 338, 'L', ['neck', [.05, .05, -.06]], ['neck', [.08, .06, -.03]], ['cheek', 'neck'], -1],
+/* The planes of the cuts, all told on the frozen body: a joint and a place on it, and the way the plane looks. up: how much along the world, along: how much along the joint itself, side: toward the camera, x: to the right */
+const PLANES = [
+  ['chest', [.02, -.10, 0], { up: .72, side: -.66, x: .18 }], ['armR', [0, -.17, 0], { along: .92, up: .12, x: .30 }], ['foreR', [0, -.13, 0], { along: .96, x: -.22 }],
+  ['waist', [0, .05, 0], { up: .93, side: .30, x: -.20 }], ['thighL', [0, -.22, 0], { up: .90, side: .34, x: .24 }], ['armL', [0, -.24, 0], { along: .95, up: -.10, side: .2 }],
+  ['shinR', [0, -.16, 0], { up: .94, side: -.22, x: -.24 }], ['neck', [0, .055, 0], { up: .95, x: -.20, side: .18 }],
 ]
-const LOW = ['shinR', 'shinL', 'calfR']
+/* her strokes: frames, hand, from one place on him to another, and which planes open there */
+const STROKES = [
+  [150, 168, 'L', ['chest', [.10, .02, .14]], ['waist', [.04, .02, .15]], [0]],
+  [176, 190, 'L', ['armR', [.02, .03, .05]], ['armR', [0, -.20, .05]], [1]],
+  [197, 212, 'L', ['foreR', [0, -.02, .03]], ['handR', [0, 0, .03]], [2]],
+  [222, 250, 'L', ['chest', [-.13, .16, .14]], ['waist', [-.13, .09, -.14]], [3]],
+  [290, 302, 'L', ['thighL', [-.07, -.12, -.09]], ['thighL', [.04, -.16, -.09]], [4]],
+  [305, 315, 'L', ['armL', [-.02, -.05, -.05]], ['handL', [0, -.02, -.02]], [5]],
+  [318, 324, 'L', ['chest', [.08, .02, -.12]], ['chest', [.10, .10, -.04]], [6]],
+  [327, 338, 'L', ['neck', [.05, .05, -.06]], ['neck', [.08, .06, -.03]], [7]],
+]
 
 export function cuts(s) {
-  const kit = s.kit, knives = kit.knives ||= [blade(), blade()], rain = kit.drops ||= new Drops(), P = piecesOf(s.B.h), gore = s.gore, big = s.foe === 'mako' ? 1.12 : 1; let ran = false
+  const kit = s.kit, knives = kit.knives ||= [blade(), blade()], rain = kit.drops ||= new Drops(), body = s.body('b'), gore = s.gore, big = s.foe === 'mako' ? 1.12 : 1; let lines = null
+  // the planes in the world, at the pose he is frozen in
+  const planes = () => PLANES.map(([bone, off, w]) => { const at = s.B.at(bone, off.map((n) => n * big)), k = w.along ? unit(sub(at, s.B.at(bone, [off[0], off[1] - .1, off[2]]))) : [0, 0, 0]; return { at: s.w(at), normal: unit(s.way([k[0] * (w.along || 0) + (w.x || 0), k[1] * (w.along || 0) + (w.up || 0), k[2] * (w.along || 0) + (w.side || 0)])) } })
   const stride = (p, foot, k) => { const o = foot === 'R' ? 1 : -1, w = Math.cos(p * Math.PI), dip = smooth(.50, .57, k) * (1 - smooth(.62, .69, k)); return { root: [.05 * dip, -.03 - .022 * Math.cos(p * Math.PI * 2) - .25 * dip, 0], turn: [-7 * o * w, 2 + 20 * dip, 0], waist: [4 * o * w, 0, 0], chest: [9 * o * w, -2, 0], neck: [0, 2, 0], head: [-5 * o * w, 4, 0], aR: [.93, -76 + 7 * o * w, 62, 24], hR: ['fist', 30, 0, 0], aL: [.93, -76 - 7 * o * w, 62, 24], hL: ['fist', 30, 0, 0] } }
   const seen = () => s.p('b', 'head', [.02, .08, 0])
   return {
@@ -45,21 +51,22 @@ export function cuts(s) {
     ] },
     pace: [[0, 1], [320, 1], [327, .42], [339, .42], [352, 1], [CLICK, 1], [CLICK + 3, .50], [APART, .34], [506, .30], [530, .32], [542, .8], [552, 1]],
     grade: [[0, {}], [40, { sat: .96, con: 1.06, vig: .36 }], [STILL, { sat: .74, con: 1.09, vig: .44 }], [CLICK, { sat: .74, con: 1.09, vig: .44 }], [CLICK + 5, { sat: 1.08, con: 1.08, vig: .40 }], [700, { sat: 1.08, con: 1.08, vig: .42 }]],
-    start: (q) => { P.off(); q.world.fx.rain?.(0, { amount: 1 }); q.feel('a', 'neutral'); q.feel('b', 'pain', .5); const h = q.w([.10, 1.5, .1]), c = q.w([X, 1.4, .2]); rain.start(q.world.scene, [[[c[0] - 3.2, c[0] + 3.2], [.06, 3.0], [-2.2, 2.7], 420], [[h[0] - .6, h[0] + 1.0], [1.15, 1.9], [-.5, .75], 60], [[c[0] - 1.2, c[0] + 1.2], [.7, 2.6], [-1.2, 1.3], 160]]) },
-    stop: (q) => { P.off(); rain.off(); q.world.fx.rain?.(false); for (const k of knives) k.visible = false },
+    start: (q) => { body.slice?.([]); q.world.fx.rain?.(0, { amount: 1 }); q.feel('a', 'neutral'); q.feel('b', 'pain', .5); const h = q.w([.10, 1.5, .1]), c = q.w([X, 1.4, .2]); rain.start(q.world.scene, [[[c[0] - 3.2, c[0] + 3.2], [.06, 3.0], [-2.2, 2.7], 420], [[h[0] - .6, h[0] + 1.0], [1.15, 1.9], [-.5, .75], 60], [[c[0] - 1.2, c[0] + 1.2], [.7, 2.6], [-1.2, 1.3], 160]]) },
+    stop: (q) => { body.slice?.([]); rain.off(); q.world.fx.rain?.(false); for (const k of knives) k.visible = false },
     cues: [
       [44, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze', .6) }], [FROM + 6, (q) => q.cue('drops', 0)], [268, (q) => q.cue('drops', 1.4)], [364, (q) => q.cue('heart', 1.2)], ...STROKES.map(([a]) => [a + 2, (q) => q.cue('line', 1.2)]), [446, (q) => q.cue('whip', -1)],
       [CLICK, (q) => { q.cue('sheathe', -1); q.cue('release', 1); rain.drop(); q.world.fx.rain?.(0, { amount: 1, red: gore ? .25 : 0 }) }], [CLICK + 4, (q) => { q.cue('open', 1.3); q.feel('b', 'ko') }],
-      [APART, (q) => { const v = { head: [-.10, .5, .05], chestR: [.05, .15, .55], chestL: [-.05, .1, -.45], armR: [.1, .3, 1.0], foreR: [-.35, .5, 1.2], armL: [.1, .3, -.9], handL: [-.4, .6, -1.1], hips: [.05, 0, 0], legR: [.12, 0, .35], shinR: [-.05, 0, .1], legL: [-.1, 0, -.3], shinL: [.06, 0, -.1] }; P.split((n) => q.way(v[n] || [0, 0, 0]), 1.1); ran = true; P.look({ meat: gore ? 1 : 0 }); q.world.fx.rain?.(0, { amount: 1, red: gore }); burst(q, 1) }],
+      [FROM + 2, () => { lines = body.slice?.(planes(), { line: 0 }) || null }],
+      [APART, (q) => { lines?.open(.55); q.world.fx.rain?.(0, { amount: 1, red: gore }); burst(q, 1); if (lines) lines.land = (at, speed) => { if (speed > 1.6) { q.world.fx.dust?.({ x: at[0], z: at[2], power: .25, kind: 'land' }); q.cue('gore', X, { db: -8 }) } } }],
       [APART + 8, (q) => burst(q, .8)], [APART + 20, (q) => burst(q, .6)], [524, (q) => { q.dust([X, 0, 0], .5); q.cue('gore', X) }],
     ],
     each: (q, t, real) => {
       const f = smooth(44, STILL, t), still = t < CLICK; if (rain.on) { const at = (b, o) => q.w(q.p('a', b, o)); rain.update(still ? real : q.dt, still ? f : 0, still && t > 40 ? [[at('head', [0, .08, 0]), .19], [at('chest', [0, .05, 0]), .27], [at('waist'), .24], [at('handL'), .10], [at('handR'), .10], [at('shinL'), .12], [at('shinR'), .12]] : [], q.real) }
-      if (!P.open) { for (const [a, b, , , , names, way] of STROKES) names.forEach((n, i) => { const u = names.length > 1 ? smooth(a + (b - a) * i / names.length, a + (b - a) * (i + .8) / names.length, t) : smooth(a, b, t), k = t < a ? 0 : way ? 1 : u; P.cut(n, k, gape(t) * (.6 + .4 * ((i * 7) % 3) / 2), way ? [way, lerp(-.26, .26, u)] : null) }); for (const [i, n] of LOW.entries()) P.cut(n, smooth(372 + i * 3, 380 + i * 3, t), gape(t)) }
-      if (ran) P.step(q.dt, {})
+      // a line comes up behind the blade, thin and pale at first; the click opens them all
+      if (lines && t < APART) for (const [a, b, , , , which] of STROKES) for (const i of which) lines.line(smooth(a + 1, b + 6, t) * lerp(.42, 1, gape(t)), i)
     },
     fix: (q, t) => {
-      const { A } = q; P.still()
+      const { A } = q
       if (t > 104 && t < 380) A.look(seen(), smooth(104, 126, t) * smooth(380, 360, t), 62)
       for (const [a, b, h, from, to] of STROKES) { const k = smooth(a - 9, a, t) * smooth(b + 10, b, t); if (k <= 0) continue; const u = smooth(a, b, t), p = mix3(q.p('b', from[0], from[1].map((n) => n * big)), q.p('b', to[0], to[1].map((n) => n * big)), u), own = A.at('arm' + h), n = unit([own[0] - p[0], (own[1] - p[1]) * .5, own[2] - p[2]]), i = [-n[0], -n[1], -n[2]], d = unit(cross(i, [0, -1, 0])), far = clamp(len(sub(own, p)) - .42, .225, .276);      // the point just touches where the arm is short
         A.hand(h, add(p, [n[0] * far, n[1] * far + .012, n[2] * far]), { k, lean: 28, dir: h === 'L' ? d : [-d[0], -d[1], -d[2]], palm: [0, -1, 0] }) }

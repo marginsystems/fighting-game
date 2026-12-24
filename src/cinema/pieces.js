@@ -8,7 +8,7 @@ const f3 = (n) => (Number.isInteger(n) ? n + '.' : n.toFixed(4))
 // where the joints of a body are when it rests: read from the body itself. The numbers stand in for a body that is not drawn, as in a test
 const REST = { thigh_r: [-.04, .97, .11], calf_r: [-.04, .54, .11], spine_01: [0, 1.07, 0], spine_03: [0, 1.31, 0], neck_01: [-.04, 1.52, 0], upperarm_r: [-.06, 1.45, .21], lowerarm_r: [-.07, 1.45, .46], hand_r: [-.06, 1.45, .70] }
 function landmarks(body) {
-  const m = []; body.group.traverse((o) => { if (o.isSkinnedMesh && !o.userData.piece) m.push(o) }); const at = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4()
+  const m = body.meshes?.slice() || []; if (!m.length) body.group.traverse((o) => { if (o.isSkinnedMesh && !o.userData.piece) m.push(o) }); const at = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4()
   if (body.bones?.[0]?.p) for (const b of body.bones) at.set(b.name, b.p); else if (!m.length) for (const [n, p] of Object.entries(REST)) at.set(n, p); else m[0].skeleton.bones.forEach((b, i) => { M.copy(m[0].skeleton.boneInverses[i]).invert(); v.setFromMatrixPosition(M); at.set(b.name, v.toArray()) })
   return { meshes: m, at: (n) => at.get(n) }
 }
@@ -88,6 +88,7 @@ export class Pieces {
   // the program the fighter is drawn with, cut into our cells: same skin, wounds, clothes and light
   fighter(m, g, own, meat) {
     const base = m.material, u = this.u, mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }), kind = base.defines.SKIN !== undefined ? 'skin' : base.defines.HAIR !== undefined ? 'hair' : 'cloth'; mat.name = base.name; mat.defines = { ...base.defines }; mat.alphaToCoverage = base.alphaToCoverage; mat.forceSinglePass = true
+    if (base.onBeforeRender.whole) { mat.transparent = true; mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2; mat.onBeforeRender = base.onBeforeRender.whole }      // single hairs look the same on the body and on its pieces
     const vert = (t) => t.replace('void main() {', `uniform mat4 uM[${N}]; uniform float uSplit; varying vec3 vOwn; flat varying int vCell;\nvoid main() {`).replace(/move\(transformed, objectNormal\);/, (x) => `${x} vCell = gl_InstanceID; if (uSplit > .5) { transformed = (uM[gl_InstanceID] * vec4(transformed, 1.)).xyz; objectNormal = mat3(uM[gl_InstanceID]) * objectNormal; } else if (gl_InstanceID > 0) transformed = vec3(0., -99., 0.); vOwn = transformed;`)
     const frag = (t, end) => { const i = t.lastIndexOf('void main() {'), head = `uniform float uSplit, uSteel, uHeat, uMeat, uSoot; uniform vec4 uEdge; varying vec3 vOwn; flat varying int vCell;${NOISE}${shader(this.plan)}\nvoid main() { if (uSplit > .5 && cell(vRest) != vCell) discard; if (dot(vOwn, uEdge.xyz) > uEdge.w + (n3(vOwn * 40.) - .5) * .03) discard;`, j = t.lastIndexOf('}'); return t.slice(0, i) + head + t.slice(i + 13, j) + end + t.slice(j) }
     mat.onBeforeCompile = (sh, gl) => { base.onBeforeCompile(sh, gl); Object.assign(sh.uniforms, u); sh.vertexShader = vert(sh.vertexShader); sh.fragmentShader = frag(sh.fragmentShader, `\n{ float big = n3(vRest * 16.); gl_FragColor.rgb *= 1. - uSoot * (.55 + .45 * big); } ${meat}\n`) }; mat.customProgramCacheKey = () => base.customProgramCacheKey() + ' pieces'

@@ -23,7 +23,9 @@ const OWN = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' }
 
 // the same loop as src/game/game.js and src/view/world.js, without drawing
 function stage(id, side, x, fps = 60) {
-  const events = createEvents(), make = (who) => ({ who, anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: { group: new THREE.Group(), where: () => [0, 1, 0] } })
+  // stands in for the cutter of the fighters: it only remembers what was asked of it
+  const cutter = () => { const body = { group: new THREE.Group(), where: () => [0, 1, 0], cuts: null, slice(planes) { return (body.cuts = planes?.length ? { planes, opened: false, line() { return this }, open() { this.opened = true; return this }, heal() { body.cuts = null } } : null) } }; return body }
+  const events = createEvents(), make = (who) => ({ who, anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO), clock: 0, cycle: 0, face: 0, body: cutter() })
   const [who, move, gap] = RULES[id] || [OWN[id], null, 1.6], first = who || 'sable', cast = side ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)] : [make(first), make(first === 'sable' ? 'mako' : 'sable')], director = new Director(), scene = new THREE.Scene()
   const world = { cast, director, scene, stage: any(), fx: any(), post: null }, m = new Match(cast[0].who, cast[1].who, events), cinema = createCinema({ world, events }); m.start(1); m.fight()
   const f = m.f[side], o = m.f[1 - side], face = side ? -1 : 1; f.x = f.prevX = x * face; o.x = o.prevX = Math.min(x + gap, EDGE) * face; f.face = face; o.face = -face; f.meter = 3; let left = 0
@@ -57,13 +59,15 @@ for (const id of [...Object.keys(RULES), ...Object.keys(OWN)]) for (const [side,
   for (const q of g.m.f) assert.ok(Math.abs(q.x) <= EDGE + .001)
 })
 
+// in pieces: THOUSAND CUTS by the fighter's own cutter, the others by the one of the scenes
+const apart = (id, h) => (id === 'cuts' ? !!h.body.cuts?.opened : piecesOf(h).open)
 // a button at any moment: everything that should have happened has happened, and the last picture is the one of the whole scene
 for (const id of Object.keys(OWN)) test(`${id}, skipped, ends like the whole scene`, () => {
   const run = (side, skip) => { const g = stage(id, side, -.6); for (let i = 0; i < 3000 && g.cinema.active; i++) { if (i === skip) g.cinema.skip(); g.tick(1 / 60); if (i === skip) assert.equal(g.cinema.active, null, 'over at once') } return g }
   for (const side of [0, 1]) {
-    const whole = run(side, -1), a = whole.cinema.now(), parts = piecesOf(whole.cast[1 - side]).open; assert.equal(parts, true, 'the loser of the whole scene is in pieces')
+    const whole = run(side, -1), a = whole.cinema.now(), parts = apart(id, whole.cast[1 - side]); assert.equal(parts, true, 'the loser of the whole scene is in pieces')
     for (const skip of [3, 70, 200, 330]) {
-      const g = run(side, skip), b = g.cinema.now(), where = `skipped at ${skip}, side ${side}`; assert.equal(b.cued, a.cued, `all cues, ${where}`); assert.ok(Math.abs(a.x - b.x) < .001, `same place, ${where}`); assert.equal(piecesOf(g.cast[1 - side]).open, parts, `the loser, ${where}`)
+      const g = run(side, skip), b = g.cinema.now(), where = `skipped at ${skip}, side ${side}`; assert.equal(b.cued, a.cued, `all cues, ${where}`); assert.ok(Math.abs(a.x - b.x) < .001, `same place, ${where}`); assert.equal(apart(id, g.cast[1 - side]), parts, `the loser, ${where}`)
       const far = Math.max(...whole.cast[side].anim.rig.p.map((p, j) => Math.hypot(...p.map((v, c) => v - g.cast[side].anim.rig.p[j][c])))); assert.ok(far < .08, `the winner stands elsewhere by ${far.toFixed(2)}, ${where}`)
     }
   }
