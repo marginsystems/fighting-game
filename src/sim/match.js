@@ -339,7 +339,9 @@ export class Match {
     const b = this.hurtBox(o); if (!b) return null
     const a = this.blowBox(f, h); if (a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]) return null
     if (h.level === 'high' && b[3] < f.y + h.box[1] + .05) return null
-    return { h, x: clamp(f.x + f.face * (h.box[2] - .12), b[0] + .02, b[2] - .02), y: clamp((Math.max(a[1], b[1]) + Math.min(a[3], b[3])) / 2, b[1], b[3]) }
+    // where they meet: on the side of the body that faces the blow, as high as the fist or the foot is in the picture
+    const tip = f.x + f.face * (h.box[2] - .12), front = o.x - f.face * o.d.wide * .75, x = f.face > 0 ? clamp(tip, front, Math.max(front, o.x)) : clamp(tip, Math.min(front, o.x), front)
+    return { h, x, y: h.meet ? clamp(f.y + h.meet, b[1] + .05, b[3] - .1) : clamp((Math.max(a[1], b[1]) + Math.min(a[3], b[3])) / 2, b[1], b[3]) }
   }
   // both are looked at before anybody is hurt, so neither side has the first word
   strike(p, q) {

@@ -84,5 +84,11 @@ export const FINISHERS = {
   sable: [{ id: 'cuts', name: 'THOUSAND CUTS', keys: ['down', 'down', 'S'] }, { id: 'gears', name: 'INTO THE GEARS', keys: ['back', 'fwd', 'C'] }],
   mako: [{ id: 'furnace', name: 'FURNACE', keys: ['down', 'down', 'S'] }, { id: 'breaker', name: 'BONEBREAKER', keys: ['back', 'fwd', 'C'] }],
 }
+// how high over the feet the fist or the foot is when it meets the other body, one number for every blow of a move. Measured on the recorded takes.
+// There the sparks fly, and it decides whether the head, the belly or the legs give way
+const MEET = {
+  sable: { A: [1.32], B: [1.14], C: [1.5], dA: [.46], dB: [.2], dC: [1.36], jA: [.92], jB: [1.0], jC: [.7], fS: [.95, .95, 1.0], dS: [.9, .85, 1.25], jS: [.6] },
+  mako: { A: [1.4], B: [1.44], C: [1.46], dA: [.46], dB: [.24], dC: [1.36], jA: [.92], jB: [1.12], jC: [1.0], S: [1.42, 1.46, 1.42, 1.46], fS: [1.12], dS: [.35], jS: [1.0] },
+}
 // every move has a list of blows, a list of shots, the name of its clip and its own name
-for (const f of Object.values(FIGHTERS)) for (const [id, m] of Object.entries(f.moves)) { m.id = id; m.clip ||= id; m.hits ||= []; m.shots ||= []; m.hot = id.endsWith('+') }
+for (const f of Object.values(FIGHTERS)) for (const [id, m] of Object.entries(f.moves)) { m.id = id; m.clip ||= id; m.hits ||= []; m.shots ||= []; m.hot = id.endsWith('+'); m.hits.forEach((h, i) => { h.meet = MEET[f.name.toLowerCase()][m.clip]?.[i] }) }

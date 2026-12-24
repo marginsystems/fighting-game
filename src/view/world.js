@@ -61,7 +61,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       over.fix?.(cast, spots)
       if (mocap) stand(m, spots, df, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
       cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); fx.follow?.(i, h.bone, dt) })
-      const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
+      const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }) },
     dispose() { for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },

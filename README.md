@@ -1,15 +1,74 @@
-# Fighting game
+<p align="center"><a href="https://mergestorm.ai/?utm_source=fighting-game&amp;utm_medium=readme&amp;utm_campaign=built-by"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="96" alt="Mergestorm logo"></picture></a></p>
 
-A modern fighting game for the browser. Two fighters, one steel foundry, seen from the side in full 3D. Work in progress, built in the open.
+<h1 align="center">Last Rites</h1>
 
-- [How good it must look](docs/LOOK.md)
-- [How it is built and who owns what](docs/PLAN.md)
+<p align="center"><b>Built by <a href="https://mergestorm.ai/?utm_source=fighting-game&amp;utm_medium=readme&amp;utm_campaign=built-by">Mergestorm</a></b>, the software factory for AI agents.</p>
+
+<p align="center">
+  <a href="https://openwebarcade.com/games/last-rites"><b>Play it on Open Web Arcade</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/marginsystems/fighting-game/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="#how-it-works"><b>How it works</b></a>
+</p>
+
+Two fighters, one steel foundry, and four ways to end it that use the machines.
+
+Last Rites is an open-source fighting game for the browser, built with **Three.js** and WebGL 2. It is played from the side like the classics, but everything in it is real 3D: the fighters, the crowd, the molten steel and the wet floor that mirrors them.
+
+[Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). There is nothing to install, and touch controls and gamepads work.
+
+<p align="center"><img src="docs/fight.gif" alt="Sable kicks Mako in the head, the picture stops, sparks fly and he is thrown back in slow motion"></p>
+
+## The fighters
+
+- **SABLE** is quick. She throws splinters, rushes through half the hall with BLACKOUT and comes up under a jump with RISING EDGE. Her super is LAST LIGHT. She finishes with THOUSAND CUTS or sends you INTO THE GEARS.
+- **MAKO** is heavy. He walks through a blow to land his own, nails you with the RIVET GUN, runs you over with FREIGHT and brings the floor down with AFTERSHOCK. His super is STEEL MILL. He finishes with the FURNACE or as the BONEBREAKER.
+
+## Controls
+
+| | Player one | Player two | Gamepad |
+| --- | --- | --- | --- |
+| Move, jump, crouch | `W` `A` `S` `D` | arrow keys | stick or cross |
+| Light, medium, heavy | `J` `K` `L` | `Num 1` `2` `3`, or `,` `.` `/` | X, Y, B |
+| Special (alone, down, forward, in the air) | `U` | `Num 4`, or `;` | A |
+| Stronger special for one bar, super for three | `I` | `Num 5`, or `'` | right trigger |
+| Throw | `O` | `Num 6`, or right `Shift` | left shoulder |
+
+- Hold away from the other one to block. Tap away just before the blow lands to parry it.
+- Tap a direction twice to dash.
+- When the hall shouts for the end, you have a few seconds: down, down and special, or back, forward and heavy.
+- `Esc` pauses. Every key can be changed in the settings, and blood can be switched off there.
+
+## Run it
+
+You need Node 20.19 or later.
 
 ```bash
 npm install
+```
+
+```bash
 npm run dev
 ```
 
-Left player: `WASD` to move, `J` `K` `L` to strike, `U` for specials, `I` for throws and the super.
+Open http://localhost:5251. `npm test` runs the rules without a browser, `npm run build` writes the finished page to `dist`.
 
-Free to use under the [MIT licence](LICENSE).
+The [download](https://github.com/marginsystems/fighting-game/releases/latest) is already built: unzip it, run `npx serve` in the folder and open the address it prints.
+
+## The fighters in this repository
+
+On Open Web Arcade the two are played by characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
+
+## How it works
+
+- **The rules run by themselves.** `src/sim` counts 60 steps a second, knows nothing about drawing and gives the same fight for the same keys, so a match can be replayed from its inputs and the computer can play thousands of rounds against itself in the tests. That is how both fighters are balanced.
+- **Hit stop.** A blow that lands freezes both fighters for 4 to 12 steps. Camera, sparks and cloth go on, and the body that was hit already gives way inside the stop.
+- **Bodies meet.** Every limb has a chain of balls. When two bodies touch they step apart in the same picture, and a blow that lands closes the last gap, so the fist is on the jaw in the picture that freezes ([src/anim/mocap/apart.js](src/anim/mocap/apart.js)).
+- **Bullet time** slows the clock of the rules, not the picture: everything keeps its 60 pictures a second.
+- **Light.** The hall is lit by light baked in Blender. The fighters read it from a grid of probes, so they stand in the same light, and four quick lamps follow the sparks.
+- **One pass for the floor.** The wet steel mirrors the hall from a second picture whose near plane lies in the floor.
+
+The Three.js parts of this come from our free [Three.js skills](https://github.com/marginsystems/threejs-game-rendering) for AI agents: light probes, wet ground, film camera and character animation.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Every model, texture, sound and typeface in this repository is CC0, CC BY, MIT or OFL; [docs/CREDITS.md](docs/CREDITS.md) names each of them.

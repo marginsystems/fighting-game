@@ -47,7 +47,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       await dry(draw); said(.04); await breath(); await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.() || h.body.warm?.()))); await dry(marks); await dry(effects); await dry(() => cinema.warm?.(m, async () => { draw(); if (++n % 6 === 0) await breath() })); said(.12)
       await safe(() => ahead?.ready((k) => said(.12 + .5 * k)))
       // then for real, because a graphics card also has to see each of them once
-      draw(); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },

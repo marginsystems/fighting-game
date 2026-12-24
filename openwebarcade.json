@@ -1,0 +1,17 @@
+{
+  "title": "Last Rites",
+  "summary": "Two fighters, one steel foundry. Motion-captured blows, hit stops, bullet time and four finishers that put the machines to work.",
+  "description": "Last Rites is a side-view fighting game that runs in your browser, with real 3D fighters, a roaring crowd and a camera that goes where the blow lands.\n\nSABLE is quick: blades, spinning kicks and a kick rush through half the hall. MAKO is heavy: he walks through your blows, throws you, and brings the floor down.\n\n- Every step, blow, fall and throw is motion capture\n- Hit stops, bullet time, counters, parries, launchers and wall bounces\n- A super move for each fighter and four finishers: THOUSAND CUTS, INTO THE GEARS, FURNACE and BONEBREAKER\n- Eight opponents with habits of their own, then a night without an end. Or fight a friend on one keyboard or two gamepads, or practise in training with frame data\n- Keyboard, gamepad and touch\n\nBlood can be switched off in the settings. Free and open source, built with Three.js.",
+  "engine": "three-js",
+  "genre": "action",
+  "license": "mit",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "source_url": "https://github.com/marginsystems/fighting-game",
+  "license_url": "https://github.com/marginsystems/fighting-game/blob/main/LICENSE",
+  "contact_email": "contact@mergestorm.ai",
+  "cover": "cover.jpg",
+  "controls": "WASD move, jump and crouch, hold back to block, tap twice to dash. J K L light, medium and heavy, U special (add down or forward), I stronger special and at three bars the super, O throw. Second player: arrow keys and the number pad. Esc pauses. Gamepad and touch work too.",
+  "rights_confirmed": true,
+  "policy_confirmed": true
+}
