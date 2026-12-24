@@ -29,7 +29,7 @@ const SWAP = [
   ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * min(1., metalPic.g + (own.y - .5) * .16 + (1. - calm) * .9);'],
   // two layers of light, stored with more steps in the dark
   ['vec3 baked=texture2D(atlas,clamp(atlasUV,0.,1.)).rgb*atlasRange;', `
-   vec2 floorUv = clamp(atlasUV, 0., 1.); vec3 coolL = texture2D(atlas, floorUv).rgb, hotL = texture2D(atlasHot, floorUv).rgb; coolL = coolL * coolL * sqrt(coolL) * uRange.x * uCool; hotL = hotL * hotL * sqrt(hotL) * uRange.y * uHot;
+   vec2 floorUv = clamp(atlasUV, 0., 1.); vec3 coolL = texture2D(atlas, floorUv).rgb, hotL = texture2D(atlasHot, floorUv).rgb; coolL = nightCool(coolL * coolL * sqrt(coolL) * uRange.x); hotL = nightHot(hotL * hotL * sqrt(hotL) * uRange.y);
    vec3 baked = (coolL + hotL) * PI; for (int i = 0; i < 2; i++) { vec2 e = pt - uStand[i].xz; baked *= 1. - .55 * exp(-dot(e, e) * 7.) * exp(-uStand[i].y * 3.5); }`],
   // the edge of a pool follows the dents of the plates
   ['edge+=.042*sin(pt.x*61.+sin(pt.y*48.))+.064*cos(pt.y*39.+sin(pt.x*50.));', 'vec4 d1 = texture2D(tDirt, pt * .23), d2 = texture2D(tDirt, pt * vec2(1.4, 1.1) + .3); edge += (texture2D(tDirt, pt * .47).r - .5) * 1.5 + (d2.r - .5) * .35;'],

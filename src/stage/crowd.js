@@ -47,11 +47,12 @@ void main() {
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
   float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
-  vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vGain, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.);
+  vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vGain, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);
   // the lamps themselves only give highlights and the thin light round the edge: their light on the cloth is in the measured points
   lamp(uPourAt, uPourCol * uHot, .3, vAt, n, v, a, no, sB); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vAt, n, v, a, no, sB); vec3 back = uPourAt - vAt; float far = dot(back, back) + .3, past = mix(.2, 1., smoothstep(.75, 1.45, vHigh)) * mix(.45, 1., ao);
   dif += uPourCol * uHot / far * fuzz * .5 * smoothstep(-.5, .6, dot(n, back) / sqrt(far)) * past; spe += sB * past;
-  for (int i = 0; i < 4; i++) { vec3 l = uLampAt[i] - vAt; float cone = smoothstep(.35, .75, l.y / length(l)); lamp(uLampAt[i], uLampCol * uCool * cone, .02, vAt, n, v, a, no, sT); }
+  for (int i = 0; i < 4; i++) { vec3 l = uLampAt[i] - vAt; float cone = smoothstep(.35, .75, l.y / length(l)); lamp(uLampAt[i], uLampCol * uCool * cone, .02, vAt, n, v, a, pool, sT); }
+  dif += pool * shade * .30;                                       // a pool of light under each lamp, on caps and shoulders
   float nl = max(dot(n, uSkyDir), 0.); sT += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, uSkyDir, a), 30.); dif += uSkyCol * uCool * fuzz * .5 * smoothstep(-.3, .6, dot(n, uSkyDir)) * 3.14159 * top; spe += sT * over * low;
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.);

@@ -7,15 +7,16 @@ import { HOTCOLOUR } from './molten.js'
 import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.js'
 
 const f = (x) => Number(x).toFixed(4), vec = (a) => `vec3(${a.map(f)})`, list = (type, name, all) => `const ${type} ${name}[${all.length}] = ${type}[${all.length}](${all.join(', ')});`
-const S = L.shafts, NS = S.length, SLAMS = 3
+// the last one falls through the tall window behind the pour: only its dust shines, the bake knows the other four
+const S = [...L.shafts, { top: [3.9, 7.9, -14.2], foot: [-1.5, -.4, -11.0], wide: 1.8, end: .35 }], NS = S.length, SLAMS = 3
 
 // shared by all parts: clock, gusts, slams, the shafts
 const BASE = /* glsl */`
 uniform float uT, uShut; uniform vec2 uRes; uniform sampler2D tNoise; uniform vec4 uGust[2], uSlam[${SLAMS}];      // gust: x, push, age. slam: x, power, age, number
-${list('vec3', 'STOP', S.map((s) => vec(s.top)))} ${list('vec3', 'SFOOT', S.map((s) => vec(s.foot)))} ${list('float', 'SWIDE', S.map((s) => f(s.wide)))} ${list('float', 'CROWD', S.map((s) => f(s.foot[2] > -6.5 ? 1 : .4)))}      // CROWD: people stand behind this shaft
+${list('vec3', 'STOP', S.map((s) => vec(s.top)))} ${list('vec3', 'SFOOT', S.map((s) => vec(s.foot)))} ${list('float', 'SWIDE', S.map((s) => f(s.wide)))} ${list('float', 'CROWD', S.map((s) => f(s.end ?? (s.foot[2] > -6.5 ? 1 : .7))))}      // CROWD: how much of this shaft ends above the heads. 1: people stand behind it
 const float EDGE = ${f(L.fight.z[0])}, LOW = ${f(L.low)};
 float ground(float z) { return z > EDGE ? 0. : LOW; }
-float clear(int i, float y) { return mix(1., smoothstep(2.65, 5.4, y), CROWD[i]); }                            // so the light ends above their heads
+float clear(int i, float y) { return mix(1., smoothstep(2.1, 4.3, y), CROWD[i]); }                            // so the light ends above their heads
 vec3 push(vec3 p) { vec3 o = vec3(0.); for (int i = 0; i < 2; i++) { float a = uGust[i].z, x = (p.x - uGust[i].x - uGust[i].y * a * 1.5) * .42, k = uGust[i].y * exp(-x * x) * 2.6 * a * exp(-1.5 * a); o += vec3(k, abs(k) * .32, -abs(k) * .30); } return o; }
 `
 
@@ -27,7 +28,7 @@ void main() {
   vP = c + s * position.x * SWIDE[i] * .66 * (1. + .28 * position.y) + n * SWIDE[i] * .6; vI = i; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`
 const SHAFT_F = /* glsl */`
-${AIR} ${BASE} ${TINT} uniform vec3 uSkyCol; varying vec3 vP; flat varying int vI;
+${AIR} ${BASE} ${TINT} uniform vec3 uSkyCol; uniform float uShaft; varying vec3 vP; flat varying int vI;
 void main() {
   vec3 top = STOP[vI], w = SFOOT[vI] - top, o = cameraPosition, d = normalize(vP - o); float len = length(w), wide = SWIDE[vI]; w /= len; vec3 u = normalize(vec3(1., 0., 0.) - w * w.x), v = cross(w, u), n = cross(d, w);
   float sn = max(length(n), .05), b = dot(d, w), den = sn * sn, far = 1e3, near = 0.;
@@ -41,7 +42,7 @@ void main() {
   if (sum < .0015) discard; float sc = where_ / sum; vec3 p = o + d * (mid / sum), q = p - top; float side = dot(q, u), back = dot(q, v), drift = uT * .010 + .09 * sin(uT * .17 + float(vI));
   float dust = texture2D(tNoise, vec2(side * .20 + drift, sc * .085 - drift * 1.2)).r * 1.05 + texture2D(tNoise, vec2(side * .47 - drift * 1.6 + back * .3, sc * .17 + drift)).g * .45, line = texture2D(tNoise, vec2(side * .42 + float(vI) * .37, sc * .010)).r;
   vec3 eye = o - top; float off = length(eye - w * dot(eye, w)), inside = smoothstep(wide * .35, wide * 1.1, off);
-  gl_FragColor = vec4(airAdd(cool(uSkyCol) * uCool * sum * (.42 + .74 * dust) * (.80 + .36 * line) * inside * smoothstep(.08, .38, sn) * clear(vI, p.y) * .30, p), 0.);
+  gl_FragColor = vec4(airAdd(cool(uSkyCol) * uCool * sum * (.42 + .74 * dust) * (.80 + .36 * line) * inside * smoothstep(.08, .38, sn) * clear(vI, p.y) * uShaft, p), 0.);
 }`
 
 // ---- clouds: steam from the vents, mist that creeps along the pit, dust that falls from the beams after a slam

@@ -11,11 +11,13 @@ export const U = {
   uTime: { value: 0 },
   uCool: { value: 1 },                                             // cold light: moon and lamps. 0 = off
   uHot: { value: 1 },                                              // warm light: pour, furnace, grates. Flickers around 1
+  uNight: { value: new THREE.Vector4(.57, .625, .70, 1.38) },      // how much of the baked light the built place keeps: cold red, green, blue, and warm. The people and the fighters keep theirs
+  uShaft: { value: 1.1 },                                          // moonlight in the dust under the broken roof
   uDoor: { value: .35 },                                           // how far the furnace door is open, 0..1
   uSat: { value: 1 },                                              // colour left in the stage
   uGain: { value: 1 },                                             // brightness of the whole stage
-  uFog: { value: new THREE.Vector4(.050, .16, 7.5, 1) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
-  uFogCool: { value: new THREE.Vector3(.088, .094, .101) },
+  uFog: { value: new THREE.Vector4(.062, .16, 7.5, 1) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
+  uFogCool: { value: new THREE.Vector3(.060, .068, .078) },
   uFogHot: { value: new THREE.Vector3(.25, .195, .135) },
   uPourAt: { value: new THREE.Vector3((P.lip[0] + P.hit[0]) / 2, P.lip[1] * .55 + P.hit[1] * .45, P.lip[2]) },
   uPourCol: { value: col(P.colour, 30) },                          // light at 1 m, times uHot
@@ -34,8 +36,11 @@ export const U = {
 // air(colour, place): haze and glow between the eye and the place, then the mood of the stage. Every stage shader ends with it.
 // airAdd(colour, place): the same for light that is added on top (sparks, shafts, halos).
 export const AIR = /* glsl */`
-uniform float uTime, uCool, uHot, uDoor, uSat, uGain;
+uniform float uTime, uCool, uHot, uDoor, uSat, uGain; uniform vec4 uNight;
 uniform vec4 uFog; uniform vec3 uFogCool, uFogHot, uPourAt, uPourCol, uDoorAt, uDoorCol;
+// the baked light of the built place at night: less of the cold, more of the warm, but what lies right beside the pour does not burn out
+vec3 nightCool(vec3 c) { return c * uCool * uNight.rgb; }
+vec3 nightHot(vec3 h) { return h * uHot * uNight.a / (1. + .30 * uNight.a * h.r); }
 vec3 mood(vec3 c) { return mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uSat) * uGain; }
 float haze(vec3 p) { float l = max(distance(p, cameraPosition) - uFog.z, 0.), h = max(.5 * (p.y + cameraPosition.y), 0.); return exp(-uFog.x * l * (.55 + .9 * exp(-uFog.y * 6. * h * .5))); }
 float glowRay(vec3 at, vec3 d, float l) { vec3 q = at - cameraPosition; float t = dot(q, d), h = sqrt(max(dot(q, q) - t * t, .06)); return (atan((l - t) / h) + atan(t / h)) / h; }

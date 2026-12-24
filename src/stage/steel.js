@@ -13,7 +13,7 @@ const LOOK = {
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
   paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
   yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
-  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.95, 1.0, .97], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
+  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.60, .635, .62], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
   brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
   concrete: { tile: 3.0, wear: .2, bare: [.24, .24, .23], tint: [.92, .92, .92], rough: [.40, 1], metal: 0, bump: 1.2, sat: .45 },
   sheet: { tile: 2.4, wear: .3, bare: [.28, .27, .26], tint: [.95, .96, .98], rough: [.42, 1], metal: .5, bump: 1, sat: .35 },
@@ -69,7 +69,7 @@ uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 uniform vec2 uRange; centroid varying vec3 vCool, vHot;
 #else
 varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12];
-vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return (uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) * uCool + (uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z) * uHot; }
+vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return nightCool(uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) + nightHot(uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z); }
 #endif
 vec3 bump(vec3 n, vec2 uv, vec3 t) {
   vec3 px = dFdx(vP), py = dFdy(vP); vec2 a = dFdx(uv), b = dFdy(uv); vec3 q = cross(py, n), r = cross(n, px), T = q * a.x + r * b.x, B = q * a.y + r * b.y; float d = max(dot(T, T), dot(B, B)); return d < 1e-20 ? n : normalize((T * t.x + B * t.y) * inversesqrt(d) + n * max(t.z, .001));
@@ -109,7 +109,7 @@ void main() {
   #endif
   // the light map knows how much light arrives, the lamps know from where: that is enough for the relief to answer
   vec3 lp = normalize(uPourAt - vP); float rh = clamp((max(dot(n, lp), 0.) + .22) / (max(dot(n0, lp), 0.) + .22), .25, 2.6), rc = clamp((max(dot(n, uSkyDir), 0.) + .35) / (max(dot(n0, uSkyDir), 0.) + .35), .35, 1.9);
-  c *= uCool; h *= uHot; vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
+  c = nightCool(c); h = nightHot(h); vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
   vec3 e = vec3(0.), s = vec3(0.); lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, s); float seen = clamp(dot(h, vec3(1.)) * 3.14159 / max(dot(e, vec3(1.)), 1e-3), 0., 1.); spe += s * seen; e = s = vec3(0.); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, s); spe += s * seen * .7;
   dif = flashes(vP, n, v, a, spe); vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
   col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror + alb * metal * arrive * .35;
@@ -142,7 +142,7 @@ void main() {
   if (uKind < .5) c = mix(vec3(1., .88, .70), vec3(1., .95, .87), vC.b) * vC.b * 5.5 * (.35 + .65 * nv) * uCool;
   else {                                                               // every pane is a little crooked, so the clouds break from pane to pane
     vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(vC.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
-    c = sky(normalize(d + vec3(vC.g - .5, vC.b - .6, 0.) * .22)) * (1. - dirt) * (.65 + .5 * vC.b) + vec3(.080, .088, .098) * dirt * (.6 + .8 * s) * (.6 + .6 * vC.b); c *= uCool;
+    c = sky(normalize(d + vec3(vC.g - .5, vC.b - .6, 0.) * .22)) * (1. - dirt) * (.65 + .5 * vC.b) + vec3(.036, .041, .048) * dirt * (.6 + .8 * s) * (.6 + .6 * vC.b); c *= uCool;
     vec3 r = reflect(d, dot(n, d) > 0. ? -n : n); c += around(vP, r, .12 + .3 * dirt) * (.04 + .5 * pow(1. - nv, 5.)) * mix(uCool, uHot, .6);
   }
   gl_FragColor = vec4(air(c, vP), 1.);
