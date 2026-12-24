@@ -7,17 +7,18 @@ import { U, AIR, LIT } from './shade.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
 const chance = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-const hex = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b] }
-const SKIN = { big: ['#b98a70', '#a87860', '#5d3d2c'], shirt: ['#a97e62', '#8d6449', '#b98d72'], old: ['#c0937a', '#b58268', '#a9775e'], woman: ['#b88a70', '#a3755a', '#6e4a36'], thin: ['#4a2f22', '#b98d72', '#7c563e', '#c29478'] }, HAIR = ['#1b1512', '#2c211a', '#4a3a2c', '#6b655e', '#8a857d']
-const JACKET = ['#4d5963', '#384864', '#624d3c', '#705844', '#565858', '#6b6f73', '#7d4d35', '#8a5932', '#42504a', '#5e574d', '#9a5528', '#45413e'], SHIRT = ['#8c8b86', '#7d6752', '#64727d', '#92695a', '#70755f', '#515864'], TROUSERS = ['#3a4049', '#46403a', '#4d4b48', '#343d4a', '#544a3d', '#3a3836', '#5a5246'], HELMET = ['#a8872f', '#b08a2a', '#9a5230', '#a19c90', '#8f8b82', '#43607c', '#7d3528', '#6a6e70', '#aba79c'], GLOVE = ['#8a6b4c', '#9c7e56', '#4a4440', '#74603f', '#a88f64'], SCARF = ['#7d3a2e', '#565c63', '#7a7062', '#4a5a50', '#8f7044'], VEST = ['#9a4a20', '#a8501e', '#7d8030', '#8a3a1c']
-const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], LEAN = ['rail', 'rail', 'call', 'stand', 'fold', 'rail', 'talk'], LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both'], JOIN = { cheer: ['jump', 'both', 'clap', 'fist', 'clapup', 'jump', 'wave', 'both'], chant: ['chant', 'chant', 'pair'], gasp: ['gasp'] }
+// a colour as linear numbers, k: how much of its colour is left (washed out work clothes)
+const hex = (h, k = 1) => { const c = new THREE.Color(h), l = c.r * .25 + c.g * .65 + c.b * .1; return [l + (c.r - l) * k, l + (c.g - l) * k, l + (c.b - l) * k] }
+const SKIN = { big: ['#b98a70', '#a87860', '#74503a'], shirt: ['#a97e62', '#8d6449', '#b98d72'], old: ['#c0937a', '#b58268', '#a9775e'], woman: ['#b88a70', '#a3755a', '#7c5640'], thin: ['#6b4632', '#b98d72', '#7c563e', '#c29478'] }, HAIR = ['#3a2e27', '#4a3a2e', '#5d4a38', '#7d766e', '#97928a']
+const JACKET = ['#4d5963', '#3c4655', '#624d3c', '#705844', '#565858', '#6b6f73', '#7d4d35', '#8a5932', '#42504a', '#5e574d', '#9a5528', '#45413e'], SHIRT = ['#8c8b86', '#7d6752', '#64727d', '#92695a', '#70755f', '#515864'], TROUSERS = ['#3a4049', '#46403a', '#4d4b48', '#343d4a', '#544a3d', '#3a3836', '#5a5246'], HELMET = ['#a8872f', '#b08a2a', '#9a5230', '#a19c90', '#8f8b82', '#43607c', '#7d3528', '#6a6e70', '#aba79c'], GLOVE = ['#8a6b4c', '#9c7e56', '#4a4440', '#74603f', '#a88f64'], SCARF = ['#7d3a2e', '#565c63', '#7a7062', '#4a5a50', '#8f7044'], VEST = ['#bd6a1c', '#b8621a', '#7f8a2c']
+const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], LEAN = ['rail', 'call', 'stand', 'rail', 'fold', 'call', 'talk', 'no'], LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both', 'shout'], JOIN = { cheer: ['jump', 'both', 'fist', 'both', 'clapup', 'jump', 'fist', 'both', 'clap'], chant: ['chant', 'chant', 'pair'], gasp: ['gasp'] }
 
 const VERT = /* glsl */`
 precision highp sampler2D;
 uniform sampler2D uBones, uLook; uniform float uRows; in vec4 bones, weights; in float part; in float who; in vec4 torch;
-out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow;
+out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow; flat out float vGain;
 void main() {
-  int w = int(who); vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(14, w), 0); vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  int w = int(who); vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(14, w), 0); vGain = texelFetch(uLook, ivec2(15, w), 0).x; vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   for (int i = 0; i < 4; i++) { float k = weights[i]; if (k > 0.) { int x = int(bones[i]) * 3; a += k * texelFetch(uBones, ivec2(x, w), 0); b += k * texelFetch(uBones, ivec2(x + 1, w), 0); c += k * texelFetch(uBones, ivec2(x + 2, w), 0); } }
   vec4 p = vec4(position, 1.); vec3 at = vec3(dot(a, p), dot(b, p), dot(c, p)); vX = vec3(a.x, b.x, c.x); vY = vec3(a.y, b.y, c.y); vZ = vec3(a.z, b.z, c.z);
   vAt = at; vUv = uv; vTint = tint; vVest = texelFetch(uLook, ivec2(13, w), 0); vKind = vec3(part, more.x, more.y); vHigh = at.y - more.z; vTorch = torch; vRow = int(min(more.w, uRows - 1.) + .5);
@@ -27,7 +28,7 @@ const FRAG = /* glsl */`
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach; uniform vec3 uTorchCol;
-in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; out vec4 o;
+in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; out vec4 o;
 ${AIR}${LIT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
@@ -35,14 +36,14 @@ vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = 
 void main() {
   vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt);
   vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
-  int part = int(vKind.x + .5); float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .42 : part == 0 || part == 10 ? .52 : part == 2 || part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
+  int part = int(vKind.x + .5); float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .5 : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
   vec3 tint = vTint.rgb, glow = vec3(0.); if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., col.a);
   if (part == 0) c = mix(c, vec3(.018, .007, .005), m.b * smoothstep(.15, .6, mouth));                    // open mouth
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
   float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low;
-  vec3 dif = arrive(n, over) * shade * 3.14159 * .52, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.);
+  vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vGain, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.);
   // the lamps themselves only give highlights and the thin light round the edge: their light on the cloth is in the measured points
   lamp(uPourAt, uPourCol * uHot, .3, vAt, n, v, a, no, sB); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vAt, n, v, a, no, sB); vec3 back = uPourAt - vAt; float far = dot(back, back) + .3, past = mix(.2, 1., smoothstep(.75, 1.45, vHigh)) * mix(.45, 1., ao);
   dif += uPourCol * uHot / far * fuzz * .5 * smoothstep(-.5, .6, dot(n, back) / sqrt(far)) * past; spe += sB * past;
@@ -52,6 +53,8 @@ void main() {
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.);
 }`
 // halos of the flares and helmet lamps: a card that faces the eye, added on top
+const HOLD = 1.75                                                                                      // seconds after the jump back until they walk to the barrier again
+const faded = (c, k, least) => { const add = Math.max(0, least - k * (.2126 * c[0] + .7152 * c[1] + .0722 * c[2])); return c.map((v) => v * k + add) }                  // old dark cloth is grey with dust and washing, never black
 const HALO = { v: /* glsl */`in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xy += position.xy * at.w; p.z += .06; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`, f: /* glsl */`precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .22 + 1.6 * exp(-r * r * 95.)), vAt), 0.); }` }
 const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.x * at.w, at.y + .012, at.z - position.y * at.w, 1.); }`, f: /* glsl */`precision highp float; in vec2 vUv; out vec4 o; void main() { float r = length(vUv * vec2(1., 1.25)); o = vec4(0., 0., 0., .72 * smoothstep(1., .15, r)); }` }
 
@@ -61,8 +64,10 @@ async function picture(name, srgb, renderer) {
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
 
 export async function createCrowd({ renderer, quality = 'high', layout = L, light, U: shared = U } = {}) {
-  const [file, tColour, tNormal, tMask] = await Promise.all([fetch(`${BASE}stage/crowd.bin`).then((r) => { if (!r.ok) throw new Error(`crowd.bin ${r.status}`); return r.arrayBuffer() }), picture('crowd_color.webp', true, renderer), picture('crowd_normal.webp', false, renderer), picture('crowd_mask.webp', false, renderer)])
-  const size = new Uint32Array(file, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))), at0 = 4 + size, B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), read = (A, o, n) => new A(file, at0 + o, n), FPS = H.fps, WIDE = 15
+  const loaded = await Promise.all([fetch(`${BASE}stage/crowd.bin`).then((r) => { if (!r.ok) throw new Error(`crowd.bin ${r.status}`); return r.arrayBuffer() }), picture('crowd_color.webp', true, renderer), picture('crowd_normal.webp', false, renderer), picture('crowd_mask.webp', false, renderer)]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
+  if (!loaded) { const no = () => {}; return { group: new THREE.Group(), people: [], clips: [], mood: no, crowd: no, jolt: no, wall: no, slam: no, update: no, reset: no, dispose: no } }
+  const [file, tColour, tNormal, tMask] = loaded
+  const size = new Uint32Array(file, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))), at0 = 4 + size, B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), read = (A, o, n) => new A(file, at0 + o, n), FPS = H.fps, WIDE = 16
   const low = quality === 'low', rand = chance(20261224), pick = (a) => a[Math.floor(rand() * a.length) % a.length], group = new THREE.Group(); group.name = 'crowd'
 
   // who stands where. face: square to the barrier in front of them, reach: how far its top bar is, bar: how high above their ground
@@ -72,7 +77,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? i / (n - 1) : .5, p = row.from.map((v, k) => v + (row.to[k] - v) * u), step = Math.hypot(row.to[0] - row.from[0], row.to[2] - row.from[2]) / Math.max(1, n - 1); let type; do type = Math.floor(rand() * H.types.length); while (type === last || (H.types[type].name === 'woman' && rand() < .35)); last = type
       const off = (rand() - .5) * step * .42, deep = (rand() - .5) * (rail ? .10 : .26); if (wall) { p[2] += off; p[0] += deep } else { p[0] += off; p[2] += deep }
-      people.push({ row: row.name, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (H.types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
+      people.push({ row: row.name, side: kind === 'left' ? -1 : kind === 'right' ? 1 : 0, rail, type, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(row.look[0] * .6 + p[0] * .12 - p[0], row.look[2] - p[2]) + (rand() - .5) * .34, face, reach, bar, lean: 0, keen: .62 + rand() * .2, r: rand(), r2: rand(), point: first + Math.round(u * (row.n - 1)), size: (H.types[type].size || 1) * (.965 + rand() * .07), flip: rand() < .5 ? -1 : 1, pace: .88 + rand() * .26, bent: [(rand() - .3) * .16, (rand() - .5) * .22, (rand() - .5) * .13], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.95 + rand() * .10, .95 + rand() * .09, .96 + rand() * .08] })
     }
     first += row.n
   }
@@ -80,12 +85,16 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
   const bone = new Float32Array(B * 3 * N * 4), tBones = new THREE.DataTexture(bone, B * 3, N, THREE.RGBAFormat, THREE.FloatType), look = new Float32Array(WIDE * N * 4), tLook = new THREE.DataTexture(look, WIDE, N, THREE.RGBAFormat, THREE.FloatType); for (const t of [tBones, tLook]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false }
 
   // what they wear. A negative last number hides a piece
-  let flares = 0, lights = 0
+  const wears = H.types.map((t) => { const p = read(Uint8Array, t.part, t.points), s = {}; H.parts.forEach((n, i) => { s[n] = p.includes(i) }); return s }); let flares = 0, lights = 0
   people.forEach((m, i) => {
-    const k = H.types[m.type].name, put = (part, c, on = true, v = 1) => look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4), v = () => .8 + rand() * .4, seen = /front|walk|gallery/.test(m.row)
-    m.flare = rand() < .13 && flares < 9 && m.r2 > .3; if (m.flare) flares++; const shield = !m.flare && rand() < .17; m.light = !shield && rand() < .24 && lights < 14 && seen; if (m.light) lights++
-    const skin = hex(pick(SKIN[k] || SKIN.old)), bright = .85 + rand() * .2; put('head', skin, true, bright); put('skin', skin, true, bright * .9); put('hair', hex(k === 'old' ? pick(HAIR.slice(2)) : pick(HAIR.slice(0, 4))), k !== 'woman' && rand() < .5); put('hand', hex(pick(GLOVE)), true, v()); put('top', hex(pick(k === 'shirt' ? SHIRT : JACKET)), true, v() * .95); put('legs', hex(pick(TROUSERS)), true, v()); put('boot', hex('#463b34'), true, v()); put('helmet', hex(pick(HELMET)), true, .8 + rand() * .25)
-    put('mask', [1, 1, 1], shield); put('stick', hex('#8a2a1c'), m.flare); put('scarf', hex(pick(SCARF)), rand() < .34, v()); put('lamp', [1, 1, 1], m.light); put('goggles', [1, 1, 1], !shield && !m.light && rand() < .3); put('vest', hex(pick(VEST)), rand() < (k === 'shirt' ? .4 : .16), .75 + rand() * .3)
+    const k = H.types[m.type].name, has = wears[m.type], put = (part, c, on = true, v = 1) => look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4), v = () => .8 + rand() * .4, seen = /front|walk|gallery/.test(m.row)
+    m.flare = has.stick && rand() < .36 && flares < 8 && m.r2 > .25; if (m.flare) flares++; const shield = has.mask && !m.flare && rand() < .34; m.light = has.lamp && rand() < .5 && lights < 14 && seen; if (m.light) lights++
+    const skin = hex(pick(SKIN[k] || SKIN.old)), bright = .85 + rand() * .2; put('head', skin, true, bright); put('skin', skin, true, bright * .9); put('hair', hex(k === 'old' ? pick(HAIR.slice(2)) : pick(HAIR.slice(0, 4))), k !== 'woman' && rand() < .62); if (rand() < .3) put('hand', skin, true, bright * .8); else put('hand', hex(pick(GLOVE), .7), true, v() * .85); put('top', faded(hex(pick(k === 'shirt' ? SHIRT : JACKET), .6), v() * .95, .085)); put('legs', faded(hex(pick(TROUSERS), .7), v(), .06)); put('boot', hex('#463b34'), true, v()); put('helmet', hex(pick(HELMET), .8), true, .75 + rand() * .3)
+    put('mask', [1, 1, 1], shield); put('stick', hex('#8a2a1c'), m.flare); put('scarf', hex(pick(SCARF), .75), rand() < .42, v()); put('lamp', [1, 1, 1], m.light); put('goggles', [1, 1, 1], !shield && !m.light && rand() < .45); put('vest', hex(pick(VEST)), rand() < (k === 'shirt' ? .4 : .16), .75 + rand() * .3)
+    // who stands in the dark gets a little more of it, who stands under a lamp a little less, so that all of them can be seen; the sides, close to the camera at both ends, as much as the front
+    const px = light?.people?.image.data, o = Math.min(m.point, (light?.rows || 1) - 1) * 48, from = m.side ? [[m.side < 0 ? 0 : 1, 1.2], [4, .8], [2, .3]] : [[4, 1.2], [0, .35], [1, .35], [2, .3]]; let sum = 0, all = 0
+    if (px) for (const [s, w] of from) { all += w; for (const c of [0, 6]) for (const [j, k] of [[0, .25], [1, .65], [2, .1]]) sum += w * k * (px[o + (s + c) * 4 + j] / 255) ** 2.5 * light.reach }
+    look.set([px ? clamp(m.side ? (2.4 / (sum / all + .05)) ** .8 : (1.5 / (sum / all + .05)) ** .6, .7, 4.5) : 1, 0, 0, 0], (i * WIDE + 15) * 4)
     look.set([0, rand() < .22 ? .55 + rand() * .45 : 0, m.y, m.point], (i * WIDE + 14) * 4)
   })
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
@@ -104,13 +113,16 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
   // ---- acting: everybody plays one move at a time; a new one starts from wherever the body is
   const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0 }; let time = 0, eye = 0
   const start = (m, name, after = 0, fade = .32) => { m.next = { name, after, fade } }
-  const go = (m, name, fade) => { const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time }
+  const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'                      // nothing else takes the jump back from them, not even while it is still to come
+  const go = (m, name, fade) => { const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
+    if (m.from && name !== 'back') { const was = m.feet; m.fade = m.over; pose(m, people.indexOf(m)); m.fade = 0; const way = (m.feet - was) * m.size; if (Math.abs(way) > .06) { m.step = way; m.over = Math.max(fade, LEAN.includes(name) || CALM.includes(name) ? .9 : name === 'gasp' ? .45 : .6) } m.pose.set(m.from) } }
   const calm = (m) => (m.flare ? (rand() < .5 ? 'torch' : 'lantern') : pick(m.rail ? LEAN : CALM)), loud = (m) => (m.flare ? 'torch' : pick(LOUD))
-  for (const m of people) { m.pose = new Float32Array(quat); m.seed = rand() * 100; go(m, rand() < .22 ? loud(m) : calm(m), 0); m.wait = 1 + rand() * 9 }
+  for (const m of people) { m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw)); m.pose = new Float32Array(quat); m.seed = rand() * 100; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 }
 
   const Q = new Float32Array(B * 4), P = new Float32Array(B * 3), rest = H.types.map((t) => t.joints), ups = H.up, tip = H.types.map((t, k) => { const n = t.points, p = read(Float32Array, t.place, n * 3), w = read(Uint8Array, t.part, n), J = rest[k], find = (part) => { const s = [0, 0, 0]; let c = 0; for (let i = 0; i < n; i++) if (w[i] === part) { s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; c++ } return s.map((v) => v / c) }, far = (part, from) => { let best = from, d = -1; for (let i = 0; i < n; i++) if (w[i] === part) { const q = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], e = Math.hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]); if (e > d) { d = e; best = q } } return best }; return { flare: far(PART.stick, J[IX.hand_r]), lamp: find(PART.lamp) } })
   const where = (i, b, v) => { const o = (i * B + b) * 12; return [bone[o] * v[0] + bone[o + 1] * v[1] + bone[o + 2] * v[2] + bone[o + 3], bone[o + 4] * v[0] + bone[o + 5] * v[1] + bone[o + 6] * v[2] + bone[o + 7], bone[o + 8] * v[0] + bone[o + 9] * v[1] + bone[o + 10] * v[2] + bone[o + 11]] }
 
+  const steps = (p, way) => p > 0 && p < 1 && way ? [0, 1].map((k) => { const h = clamp(p * 2 - k, 0, 1); return [way * (ease(h) - ease(p)), Math.sin(h * Math.PI) * Math.min(1, Math.abs(way) / .25)] }) : null
   function pose(m, i) {
     const c = m.clip, d = c.turn, f = clamp((c.once ? Math.min(m.t, c.time) : m.t % c.time) * FPS, 0, c.frames - 1e-4), i0 = Math.floor(f), k = f - i0, a = i0 * B * 4, b = a + B * 4, out = m.pose, w = m.from && m.fade < m.over ? 1 - ease(m.fade / m.over) : 0
     for (let q = 0; q < B * 4; q += 4) {
@@ -120,10 +132,13 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     }
     for (let q = 0; q < 4; q++) { let v = c.place[i0 * 4 + q] * (1 - k) + c.place[i0 * 4 + 4 + q] * k; if (c.rail) v += q === 2 ? m.reach / m.size : q === 1 ? m.bar / m.size + .04 - c.arm : 0; out[B * 4 + q] = w > 0 ? v * (1 - w) + m.from[B * 4 + q] * w : v }
     // bones on top of each other, with the head turned to the fight
-    const J = rest[m.type], turn = m.look * m.flip, nod = m.tilt
+    const J = rest[m.type], q1 = time * .83 * m.pace + m.seed, q2 = time * .47 * m.pace + m.seed * 1.7, q3 = time * .31 + m.seed * 2.3, turn = (m.look + .16 * Math.sin(q2) * Math.sin(q3 * 1.9)) * m.flip, nod = m.tilt + .07 * Math.sin(q1 * .9) * Math.sin(q3), own = c.rail ? .35 : 1, leanX = m.bent[0] * .5 * own + .020 * Math.sin(q1) + .014 * Math.sin(q3 * 2.7), leanY = m.bent[1] * .5 * own + .040 * Math.sin(q2) + .02 * Math.sin(q1 * 1.3), leanZ = m.bent[2] * .5 * own + .030 * Math.sin(q3 * 2.1) + .016 * Math.sin(q2 * 2.2)
+    // whoever changes place (from standing to leaning, or back to the barrier after the jump) does it in two steps: each foot stays where it stands while the other one swings
+    const A = steps((m.pushed - HOLD) / 1.1, m.kick * .34), C = steps(m.fade / m.over, m.step), walk = A || C, legs = walk && [0, 1].map((k) => { const s = .38 * Math.max(A ? A[k][1] : 0, C ? C[k][1] : 0); return [-Math.asin(clamp(((A ? A[k][0] : 0) + (C ? C[k][0] : 0)) / (.84 * m.size), -.6, .6)) - s, 2 * s] })
     for (let n = 0; n < B; n++) {
       const o = n * 4, u = ups[n]; let x = out[o], y = out[o + 1], z = out[o + 2], s = out[o + 3]
-      if (n === IX.spine_03) { const ay = turn * .12, l = 1 / Math.sqrt(1 + ay * ay), qy = ay * l, x2 = l * x + qy * z, y2 = l * y + qy * s, z2 = l * z - qy * x, s2 = l * s - qy * y; x = x2; y = y2; z = z2; s = s2 }
+      if (n === IX.spine_03 || n === IX.spine_01) { const ax = leanX, ay = n === IX.spine_03 ? turn * .12 + leanY : leanY * .5, az = leanZ, l = 1 / Math.sqrt(1 + ax * ax + ay * ay + az * az), qx = ax * l, qy = ay * l, qz = az * l, x2 = l * x + qx * s + qy * z - qz * y, y2 = l * y - qx * z + qy * s + qz * x, z2 = l * z + qx * y - qy * x + qz * s, s2 = l * s - qx * x - qy * y - qz * z; x = x2; y = y2; z = z2; s = s2 }
+      if (walk) { const k = n === IX.thigh_l || n === IX.calf_l || n === IX.foot_l ? 0 : n === IX.thigh_r || n === IX.calf_r || n === IX.foot_r ? 1 : -1; if (k >= 0) { const [a1, a2] = legs[k], w = (n === IX.thigh_l || n === IX.thigh_r ? a1 : n === IX.calf_l || n === IX.calf_r ? a2 : -a1 - a2) / 2, ax = Math.sin(w), l = Math.cos(w), x2 = l * x + ax * s, y2 = l * y - ax * z, z2 = l * z + ax * y, s2 = l * s - ax * x; x = x2; y = y2; z = z2; s = s2 } }
       if (u < 0) { Q[0] = x; Q[1] = y; Q[2] = z; Q[3] = s; P[0] = out[B * 4]; P[1] = out[B * 4 + 1]; P[2] = out[B * 4 + 2] }
       else {
         const v = u * 4, a0 = Q[v], a1 = Q[v + 1], a2 = Q[v + 2], a3 = Q[v + 3]; Q[o] = a3 * x + a0 * s + a1 * z - a2 * y; Q[o + 1] = a3 * y - a0 * z + a1 * s + a2 * x; Q[o + 2] = a3 * z + a0 * y - a1 * x + a2 * s; Q[o + 3] = a3 * s - a0 * x - a1 * y - a2 * z
@@ -131,6 +146,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
         const r0 = J[n][0] - J[u][0], r1 = J[n][1] - J[u][1], r2 = J[n][2] - J[u][2], t0 = 2 * (a1 * r2 - a2 * r1), t1 = 2 * (a2 * r0 - a0 * r2), t2 = 2 * (a0 * r1 - a1 * r0); P[n * 3] = P[u * 3] + r0 + a3 * t0 + a1 * t2 - a2 * t1; P[n * 3 + 1] = P[u * 3 + 1] + r1 + a3 * t1 + a2 * t0 - a0 * t2; P[n * 3 + 2] = P[u * 3 + 2] + r2 + a3 * t2 + a0 * t1 - a1 * t0
       }
     }
+    m.feet = (P[IX.foot_l * 3 + 2] + P[IX.foot_r * 3 + 2]) / 2
     const yaw = m.yaw + (m.face - m.yaw) * m.lean, k0 = m.size, cy = Math.cos(yaw) * k0, sy = Math.sin(yaw) * k0, mx = m.flip, wx = m.x - Math.sin(m.face) * m.push * .34, wz = m.z - Math.cos(m.face) * m.push * .34, hop = Math.sin(clamp(m.pushed / .3, 0, 1) * Math.PI) * m.kick * .07
     for (let n = 0; n < B; n++) {
       const o = n * 4, x = Q[o], y = Q[o + 1], z = Q[o + 2], s = Q[o + 3], r = (i * B + n) * 12, j = J[n], big = n === IX.Head ? m.skull : null, ex = big ? big[0] : 1, ey = big ? big[1] : 1, ez = big ? big[2] : 1, m00 = (1 - 2 * (y * y + z * z)) * ex, m01 = 2 * (x * y - z * s) * ey, m02 = 2 * (x * z + y * s) * ez, m10 = 2 * (x * y + z * s) * ex, m11 = (1 - 2 * (x * x + z * z)) * ey, m12 = 2 * (y * z - x * s) * ez, m20 = 2 * (x * z - y * s) * ex, m21 = 2 * (y * z + x * s) * ey, m22 = (1 - 2 * (x * x + y * y)) * ez
@@ -147,11 +163,11 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     mood(name, amount = 1) {
       state.name = name; state.amount = amount; state.left = name === 'cheer' ? 2.2 + amount * 1.2 : name === 'gasp' ? 2.4 : Infinity
       for (const m of people) {
-        if (m.now === 'back' && m.t < 1.4) continue
+        if (jumps(m)) continue
         if (name === 'idle') { if (m.mob) { m.mob = false; start(m, calm(m), rand() * .9, .5) } continue }
         if (m.r > .12 + amount * (name === 'gasp' ? .95 : .9)) continue
         m.mob = true; m.wait = 6 + rand() * 8; const late = rand() ** 1.5 * (name === 'gasp' ? .32 : .4) + Math.min(.25, Math.hypot(m.x - eye, m.z) * .012)
-        start(m, m.flare && name !== 'gasp' ? 'torch' : name === 'cheer' ? (rand() < amount * .75 ? pick(JOIN.cheer) : pick(['clap', 'fist'])) : pick(JOIN[name] || CALM), late, name === 'gasp' ? .16 : .28)
+        start(m, m.flare && name !== 'gasp' ? 'torch' : name === 'cheer' ? (rand() < amount * .75 ? pick(JOIN.cheer) : pick(['fist', 'both', 'clap'])) : pick(JOIN[name] || CALM), late, name === 'gasp' ? .16 : .28)
       }
     },
     crowd(name, amount) { crowd.mood(name, amount) },
@@ -161,13 +177,13 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     slam({ power = 1 } = {}) { crowd.mood('gasp', .35 * Math.min(power, 1.6)) },
     update(dt, real = dt, { x = 0 } = {}) {
       dt = Math.min(dt, .1); time += dt; state.beat += dt; eye += (x - eye) * (1 - Math.exp(-dt * 2.2))
-      if (state.left < Infinity && (state.left -= dt) <= 0) { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && m.now !== 'gasp') { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } }
+      if (state.left < Infinity && (state.left -= dt) <= 0) { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && m.now !== 'gasp' && !jumps(m)) { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } }
       let h = 0
       people.forEach((m, i) => {
         if (m.next && (m.next.after -= dt) <= 0) { const n = m.next; m.next = null; if (n.name === 'back') m.pushed = 1e-4; go(m, n.name, n.fade) }
-        m.t += dt * (JOIN.chant.includes(m.now) ? 1 : m.pace); m.fade += dt; if (m.pushed > 0) { m.pushed += dt; const u = m.pushed; m.push = m.kick * ease(clamp(u / .28, 0, 1)) * (1 - ease(clamp((u - .8) / 1.1, 0, 1))); if (u > 1.95) m.pushed = m.push = 0 }
+        m.t += dt * (JOIN.chant.includes(m.now) ? 1 : m.pace); m.fade += dt; if (m.pushed > 0) { m.pushed += dt; const u = m.pushed; m.push = m.kick * ease(clamp(u / .28, 0, 1)) * (1 - ease(clamp((u - HOLD) / 1.1, 0, 1))); if (u > HOLD + 1.15) m.pushed = m.push = 0 }
         if (m.clip.once && m.t > m.clip.time) { m.mob = false; go(m, state.name === 'chant' && m.r < state.amount ? 'chant' : rand() < .25 ? loud(m) : calm(m), .4) }
-        else if (!m.mob && !m.next && (m.wait -= dt) <= 0) { const was = LOUD.includes(m.now) || m.now === 'torch'; m.wait = was ? 5 + rand() * 9 : rand() < .34 ? 2.6 + rand() * 2.5 : 5 + rand() * 8; start(m, was ? calm(m) : m.wait < 5.1 ? loud(m) : calm(m), 0, .45) }
+        else if (!m.mob && !m.next && (m.wait -= dt) <= 0) { const was = LOUD.includes(m.now) || m.now === 'torch'; const louder = !was && rand() < .55; m.wait = louder ? 2.6 + rand() * 3.4 : 3 + rand() * 6; start(m, louder ? loud(m) : calm(m), 0, .45) }
         // eyes on the fight: the head takes what the shoulders do not
         m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean; let want = Math.atan2(eye - m.x, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - m.x, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); pose(m, i)
         look[(i * WIDE + 14) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], .52 * m.size)
@@ -177,7 +193,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
       order.forEach((mine, k) => mine.forEach((i, n) => { const m = people[i], p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) owner[k].setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else owner[k].setXYZW(n, 0, -9, 0, 0) }))
       for (const a of owner) a.needsUpdate = true; halo.a.needsUpdate = halo.b.needsUpdate = shadow.a.needsUpdate = true; tBones.needsUpdate = true; tLook.needsUpdate = true
     },
-    reset() { state.name = 'idle'; state.left = Infinity; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .22 ? loud(m) : calm(m), 0); m.wait = 1 + rand() * 9 } },
+    reset() { state.name = 'idle'; state.left = Infinity; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
     dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [cloth, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own]) x?.dispose?.() },
   }
   for (const m of people) m.kick = 0

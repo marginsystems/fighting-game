@@ -23,19 +23,19 @@ def save(a, path, q=86, size=None):
 
 
 def surface(n, out, raw):
-    s = 'plate' if n == 'floor' else n; px = SIZE * 2 if n == 'floor' else SIZE // 2 if n in ('mesh', 'sheet') else SIZE; sz = (px, px); c = raw(s, 'colour').convert('RGB').resize(sz, Image.LANCZOS)
-    if os.path.exists(f'{K.CACHE}/tex/{s}_arm.jpg'): m = raw(s, 'arm').convert('RGB').resize(sz, Image.LANCZOS)
+    px = SIZE // 2 if n in ('mesh', 'sheet') else SIZE; sz = (px, px); c = raw(n, 'colour').convert('RGB').resize(sz, Image.LANCZOS)
+    if os.path.exists(f'{K.CACHE}/tex/{n}_arm.jpg'): m = raw(n, 'arm').convert('RGB').resize(sz, Image.LANCZOS)
     else:
-        g = lambda k, d: raw(s, k).convert('L').resize(sz, Image.LANCZOS) if os.path.exists(f'{K.CACHE}/tex/{s}_{k}.jpg') else Image.new('L', sz, d)
+        g = lambda k, d: raw(n, k).convert('L').resize(sz, Image.LANCZOS) if os.path.exists(f'{K.CACHE}/tex/{n}_{k}.jpg') else Image.new('L', sz, d)
         m = Image.merge('RGB', (g('alpha' if n == 'mesh' else 'ao', 255), g('rough', 150), g('metal', 0)))
-    return save(c, f'{out}/{n}_c.webp', 82) + save(raw(s, 'normal').convert('RGB'), f'{out}/{n}_n.webp', 84, sz) + save(m, f'{out}/{n}_m.webp', 76)
+    return save(c, f'{out}/{n}_c.webp', 82) + save(raw(n, 'normal').convert('RGB'), f'{out}/{n}_n.webp', 84, sz) + save(m, f'{out}/{n}_m.webp', 76)
 
 
 def textures():
     """All pictures. A missing source costs its own surface: the others are written, and the build ends with an error that names it."""
     out = f'{K.OUT}/tex'; os.makedirs(out, exist_ok=True); total = 0; lost = []; raw = lambda n, k: Image.open(f'{K.CACHE}/tex/{n}_{k}.jpg')
-    for n in ('floor', 'steel', 'rust', 'paint', 'yellow', 'green', 'brick', 'concrete', 'sheet', 'tread', 'mesh'):
-        try: total += surface(n, out, raw)
+    for n in ('steel', 'rust', 'paint', 'yellow', 'green', 'brick', 'concrete', 'sheet', 'tread', 'mesh', 'floor'):
+        try: total += plates(out) if n == 'floor' else surface(n, out, raw)
         except OSError as e: lost.append(n); print('WITHOUT', n, repr(e)[:200])
     try:
         for k, o, q in (('colour', 'c', 82), ('normal', 'n', 84), ('arm', 'm', 76)): total += save(Image.open(f'{K.CACHE}/tex/props_{k}.png'), f'{out}/props_{o}.webp', q)
@@ -51,6 +51,30 @@ def textures():
     try: total += night(f'{K.OUT}/sky.webp')
     except (OSError, RuntimeError) as e: lost.append('sky'); print('WITHOUT', 'sky', repr(e)[:200])       # Blender says RuntimeError when the file is not there
     print('textures: %.2f MB' % (total / 1e6)); return lost
+
+
+def plates(out):
+    """The casting floor, 5 x 2.5 m: four steel plates of 2.5 x 1.25 m, one of them tread plate. Scanned steel, cut to plates: open joints along, weld beads across, countersunk screws.
+    floor.js shifts, tilts and tones every plate by its own number, so the pattern never repeats on the whole floor."""
+    w, h = SIZE * 4, SIZE * 2; px = w / 5.; r = np.random.default_rng(21); f32 = np.float32; raw = lambda n, k, m: np.asarray(Image.open(f'{K.CACHE}/tex/{n}_{k}.jpg').convert(m).resize((big[n], big[n]), Image.LANCZOS), f32) / 255.; big = dict(steel=int(round(1.2 * px)), tread=int(round(1.0 * px)))
+    grey = lambda a: (a ** 2.2) @ np.array([.2126, .7152, .0722], f32); src = {}
+    for n in big:
+        c = raw(n, 'colour', 'RGB'); arm = raw(n, 'arm', 'RGB') if os.path.exists(f'{K.CACHE}/tex/{n}_arm.jpg') else np.stack([np.ones(c.shape[:2], f32), raw(n, 'rough', 'L'), raw(n, 'metal', 'L')], -1); y = grey(c); rust = np.clip((c[..., 0] - c[..., 2] - (.06 if n == 'steel' else .10)) * 5, 0, 1); src[n] = dict(y=np.clip(y / np.median(y), .3, 2.2) ** .8, rust=rust * (1 if n == 'steel' else .3), n=raw(n, 'normal', 'RGB') * 2 - 1, rough=arm[..., 1], ao=arm[..., 0])
+    Y, X = np.mgrid[0:h, 0:w].astype(f32) / px; col = np.zeros((h, w, 3), f32); nor = np.zeros((h, w, 2), f32); arm = np.zeros((h, w, 3), f32); H = np.zeros((h, w), f32)       # H: height in metres
+    slow = np.tile(noise(SIZE * 2, 3, 31, 5), (1, 2)).astype(f32); fine = np.tile(noise(SIZE * 2, 40, 32, 4), (1, 2)).astype(f32); LX, LZ = 2.5, 1.25
+    for row, x0, kind, tone in ((0, 0., 'steel', 1.0), (0, 2.5, 'steel', .86), (1, 1.25, 'steel', 1.08), (1, 3.75, 'tread', .92)):
+        a = src[kind]; x = (X - x0) % 5.; z = Y - row * LZ; m = (x < LX) & (z >= 0) & (z < LZ); iy, ix = np.nonzero(m); n = big[kind]; u = ((x[m] * px + r.integers(n)).astype(int)) % n; v = ((z[m] * px + r.integers(n)).astype(int)) % n; flip = r.random() < .5 and kind == 'steel'; u = n - 1 - u if flip else u
+        y = a['y'][v, u] * tone; rust = a['rust'][v, u] * .55; col[iy, ix] = y[:, None] * (np.array([.205, .207, .212], f32) * (1 - rust[:, None]) + np.array([.20, .125, .080], f32) * rust[:, None]); q = a['n'][v, u, :2] * (1.0 if kind == 'steel' else 1.15); q[:, 0] *= -1 if flip else 1; nor[iy, ix] = q; ro = a['rough'][v, u]; ro = (ro - ro.mean()) / max(ro.std(), .01); arm[iy, ix] = np.stack([a['ao'][v, u], np.clip((.43 if kind == 'steel' else .47) + .07 * ro + .30 * rust, .2, .95), 1 - .85 * rust], -1)
+        dx = np.minimum(x, LX - x); dz = np.minimum(z, LZ - z); long_, short = np.where(m, dz, 9), np.where(m, dx, 9); wob = (fine - .5) * .004
+        H += np.where(m, -.0035 * np.clip(1 - (long_ - .0025 + wob * .3) / .0030, 0, 1) ** .7, 0)                                     # open joint, its edge rounded by feet and wheels
+        bead = np.clip(1 - (short / (.0105 + wob)) ** 2, 0, 1); H += np.where(m, .0016 * np.sqrt(bead) * (1 + .22 * np.sin(z * 2 * math.pi / .0075 + 9 * bead)), 0)          # weld bead with its ripples
+        col *= (1 - .42 * np.where(m, np.exp(-(short / .030) ** 2) * (1 - bead * .5), 0))[..., None]; col *= (1 - .75 * np.where(m, np.clip(1 - long_ / .0045, 0, 1), 0) - .22 * np.where(m, np.exp(-(long_ / .035) ** 2) * slow, 0))[..., None]; arm[..., 0] *= 1 - .8 * np.where(m, np.clip(1 - long_ / .005, 0, 1), 0); arm[..., 1] += np.where(m, .12 * bead + .20 * np.exp(-(long_ / .02) ** 2), 0)
+        for sx, sz in [(i, j) for i in (.10, .56, 1.02, 1.48, 1.94, 2.40) for j in (.085, LZ - .085)]:                     # countersunk screws with a slot, some full of dirt
+            cx, cz = (x0 + sx) % 5., row * LZ + sz; i0, j0 = int(cx * px), int(cz * px); k = int(.03 * px); yy, xx = np.mgrid[-k:k + 1, -k:k + 1].astype(f32) / px; d = np.hypot(xx, yy); t = r.random() * math.pi; slot = np.abs(xx * math.cos(t) + yy * math.sin(t)); full = r.random(); sl = (np.s_[(np.arange(-k, k + 1) + j0) % h][:, None], np.s_[(np.arange(-k, k + 1) + i0) % w][None])
+            H[sl] += -.0012 * np.exp(-((d - .0145) / .0014) ** 2) - .0014 * (1 - .8 * full) * np.clip((.0016 - slot) / .0008 + .5, 0, 1) * (d < .0125) + .0003 * (d < .0135); g = 1 - .55 * np.exp(-((d - .0145) / .0022) ** 2) - .45 * full * np.exp(-(slot / .002) ** 2) * (d < .0125); col[sl] *= g[..., None] * np.where(d < .0135, 1.18, 1)[..., None]; arm[sl[0], sl[1], 1] += np.where(d < .0135, -.06, 0)
+    gy, gx = np.gradient(nd.gaussian_filter(H, .7, mode='wrap')); nx, ny = nor[..., 0] - gx * px, nor[..., 1] + gy * px; k = 1 / np.sqrt(1 + nx ** 2 + ny ** 2); nrm = np.stack([nx * k, ny * k, k], -1) * .5 + .5
+    col *= (.90 + .20 * slow)[..., None]; col = np.clip(col, 0, 1) ** (1 / 2.2); arm = np.clip(arm, 0, 1)
+    return save(col, f'{out}/floor_c.webp', 82) + save(nrm, f'{out}/floor_n.webp', 86) + save(arm, f'{out}/floor_m.webp', 78)
 
 
 def night(path):

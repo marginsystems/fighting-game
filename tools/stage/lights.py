@@ -17,7 +17,7 @@ def build(S):
     S.lamp('windows', 'area', (0, 5.2, L['hall']['back'] + .5), (.88, .94, 1.0), 1500, 'cool', aim_=(0, 3.0, 0), wide=(26, 5))
     # high bay lamps out of sight above the machines: the reason why the background can be read
     for i, (x, z, w) in enumerate(((-5.2, -7.0, 720), (.2, -8.4, 520), (4.6, -6.6, 720), (-9.5, -10.5, 760), (9.8, -10.5, 760), (0, -14.5, 900))): S.lamp(f'bay_{i}', 'spot', (x, 7.9, z), (1, .97, .92), w, 'cool', size=.22, aim_=(x * .96, 0, z - .8), angle=108, blend=.7)
-    # film light on the machines: large soft windows high in the side walls, stronger on the left, so that round things stay round. The beams pass behind the fight
-    for i, (x, y, z, w, to, sp) in enumerate(((-12.6, 6.6, -2.6, 1150, (-2.0, 1.8, -8.2), 62), (12.6, 7.0, -2.2, 800, (3.0, 1.8, -8.2), 62), (-1.5, 8.6, 1.5, 380, (0, 2.0, -9.5), 50))): S.lamp(f'side_{i}', 'area', (x, y, z), (.97, .985, 1.0), w, 'cool', aim_=to, wide=(6, 3.2), angle=sp)
+    # film light on the machines: large soft windows high in the side walls, stronger on the left, so that round things stay round. The third is wide and soft and reaches into every corner behind the fight, above the heads of the fighters
+    for i, (x, y, z, w, to, sp) in enumerate(((-12.6, 6.6, -2.6, 1000, (-2.0, 1.8, -8.2), 62), (12.6, 7.0, -2.2, 700, (3.0, 1.8, -8.2), 62), (0, 8.7, 1.8, 620, (0, 1.2, -8.6), 74))): S.lamp(f'side_{i}', 'area', (x, y, z), (.97, .985, 1.0), w, 'cool', aim_=to, wide=(12, 2.6) if i == 2 else (6, 3.2), angle=sp)
     S.lamp('fill', 'area', (-1.0, 5.2, 10.5), (.98, .99, 1.0), 420, 'cool', aim_=(0, 1, 0), wide=(9, 3.5))          # soft front light, so that no shadow side of a fighter goes black
     S.lamp('key', 'area', (-4.6, 7.2, 6.2), (1.0, .97, .93), 1100, 'key', aim_=(0, .8, -.6), wide=(.8, .8))

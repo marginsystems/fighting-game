@@ -6,8 +6,8 @@ import bpy
 import kit as K
 LOW = K.LAYOUT['low']; CELL, COLS, ROWS = 512, 5, 5
 # model: triangles to keep, height to scale to (metres, None = as is)
-SET = dict(Barrel_01=(560, None), barrel_stove=(2000, None), portable_welding_cart=(3600, None), utility_box_01=(800, None), utility_box_02=(1000, None), metal_tool_chest=(1500, None), tool_cart=(2200, None), old_military_compressor=(3200, None),
-           small_lpg_tank=(900, None), drill_press_01=(2600, None), worn_metal_rack=(1000, None), old_tyre=(560, None), wooden_crate_01=(500, None), crowbar_01=(300, None), sledgehammer_01=(700, None), oil_tin=(600, None), rusted_wheel_rim_01=(800, None), metal_jerrycan=(1100, None), concrete_road_barrier=(700, None), hand_truck=(1500, None), bench_vice_01=(1100, None), metal_stool_01=(1300, None), industrial_wall_lamp=(900, None), power_box_01=(1400, None))
+SET = dict(Barrel_01=(560, None), barrel_stove=(1500, None), portable_welding_cart=(2600, None), utility_box_01=(800, None), utility_box_02=(1000, None), metal_tool_chest=(1500, None), tool_cart=(1700, None), old_military_compressor=(2200, None),
+           small_lpg_tank=(900, None), drill_press_01=(1800, None), worn_metal_rack=(1000, None), old_tyre=(560, None), wooden_crate_01=(500, None), crowbar_01=(300, None), sledgehammer_01=(700, None), oil_tin=(600, None), rusted_wheel_rim_01=(800, None), metal_jerrycan=(1100, None), concrete_road_barrier=(700, None), hand_truck=(1500, None), bench_vice_01=(1100, None), metal_stool_01=(1300, None), industrial_wall_lamp=(900, None), power_box_01=(1400, None))
 # name, x, z, turn, ground, scale
 PLACE = [
     ('barrel_stove', -2.12, -6.55, 20, LOW), ('Barrel_01', 2.35, -6.9, 40, LOW), ('Barrel_01', 2.95, -7.0, 200, LOW), ('Barrel_01', 2.7, -7.55, 310, LOW), ('portable_welding_cart', -2.75, -7.15, 25, LOW), ('small_lpg_tank', -3.3, -7.0, 0, LOW), ('small_lpg_tank', -3.55, -7.35, 80, LOW), ('small_lpg_tank', 6.6, -7.3, 30, LOW),
@@ -15,7 +15,7 @@ PLACE = [
     ('metal_tool_chest', 4.75, -4.2, -25, 0), ('sledgehammer_01', -4.95, -4.28, 0, 0), ('oil_tin', 4.2, -4.3, 30, 0), ('metal_jerrycan', -4.4, -4.25, 100, 0), ('oil_tin', -3.95, -4.3, 60, 0), ('rusted_wheel_rim_01', 5.0, 3.9, 0, 0), ('Barrel_01', -5.0, 3.95, 0, 0), ('crowbar_01', 4.45, -4.1, 70, 0), ('hand_truck', -6.0, -7.0, 160, LOW),
     ('old_tyre', 9.0, -5.9, 0, LOW), ('old_tyre', 9.05, -5.85, 40, LOW + .21), ('old_tyre', 9.0, -5.92, 90, LOW + .42), ('wooden_crate_01', -9.9, -6.4, 15, LOW), ('wooden_crate_01', -9.85, -6.5, 40, LOW + .36), ('wooden_crate_01', 10.2, -6.6, -10, LOW), ('Barrel_01', -10.6, -7.3, 0, LOW), ('Barrel_01', -10.9, -6.7, 90, LOW), ('Barrel_01', 10.9, -7.6, 60, LOW),
     ('concrete_road_barrier', -4.6, -16.6, 5, LOW), ('concrete_road_barrier', 1.6, -17.0, -4, LOW), ('concrete_road_barrier', 4.9, -16.5, 8, LOW), ('metal_stool_01', 3.3, -7.2, 0, LOW), ('Barrel_01', -6.6, -15.2, 0, LOW), ('Barrel_01', -6.0, -15.4, 70, LOW), ('Barrel_01', 6.4, -15.6, 200, LOW),
-    ('Barrel_01', -7.9, 3.3, 0, 0), ('Barrel_01', 7.9, 3.4, 90, 0), ('utility_box_02', -12.6, 6, 90, LOW), ('wooden_crate_01', 9, 9.5, 20, LOW), ('wooden_crate_01', 8.2, 9.9, 70, LOW), ('Barrel_01', 10, 8.7, 0, LOW), ('portable_welding_cart', -9.8, 9.6, 150, LOW), ('tool_cart', -8.0, 10.6, 190, LOW),
+    ('Barrel_01', -7.9, 3.3, 0, 0), ('Barrel_01', 7.9, 3.4, 90, 0), ('utility_box_02', -12.6, 6, 90, LOW), ('wooden_crate_01', 9, 9.5, 20, LOW), ('wooden_crate_01', 8.2, 9.9, 70, LOW), ('Barrel_01', 10, 8.7, 0, LOW), ('utility_box_01', -9.8, 9.6, 150, LOW), ('utility_box_02', -8.4, 10.6, 190, LOW),
 ]
 
 

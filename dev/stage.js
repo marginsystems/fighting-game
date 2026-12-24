@@ -8,7 +8,7 @@ const ask = new URLSearchParams(location.search), canvas = document.getElementBy
 gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
 const scene = new THREE.Scene(), post = new Post(gl, { quality: ask.get('quality') || 'high' }), director = new Director(), VIEWS = {
   fight: { a: -1.3, b: 1.3 }, left: { a: -4.4, b: -2.6 }, right: { a: 2.6, b: 4.4 }, wide: { a: -3.6, b: 3.6 }, high: { a: -1.2, b: 1.2, ya: 1.4 },
-  floor: [[1.6, .32, 3.4], [-.6, .55, -4], 38], pour: [[1.4, 1.7, -4.4], [0, 2.1, -10.2], 34], ladle: [[2.6, 2.6, -5.2], [-.8, 3.6, -10.3], 40], gears: [[-3.4, 1.9, -5.0], [-4.0, 2.4, -8.9], 46], nip: [[-2.4, 2.3, -6.9], [-2.95, 2.5, -8.8], 36], hammer: [[1.9, 1.5, -4.3], [3.15, 1.6, -7.5], 46], furnace: [[3.2, 1.9, -5.6], [5.5, 1.75, -9.6], 40], crane: [[.7, 2.6, -.4], [1.75, 3.15, -3.1], 38],
+  floor: [[1.6, .32, 3.4], [-.6, .55, -4], 38], pour: [[1.4, 1.7, -4.4], [0, 2.1, -10.2], 34], ladle: [[2.6, 2.6, -5.2], [-.8, 3.6, -10.3], 40], gears: [[-3.4, 1.9, -5.0], [-4.0, 2.4, -8.9], 46], nip: [[-2.4, 2.3, -6.9], [-2.95, 2.5, -8.8], 36], hammer: [[1.9, 1.5, -4.3], [3.15, 1.6, -7.5], 46], furnace: [[5.65, 1.6, -7.0], [5.4, 1.35, -9.6], 58], crane: [[.7, 2.6, -.4], [1.75, 3.15, -3.1], 38],
   crowdl: [[-1.6, 1.3, -1.8], [-4.2, .9, -5.6], 34], crowdr: [[1.9, 1.3, -1.6], [5.0, .9, -5.4], 34], side: [[-3.8, 1.5, 2.6], [5.4, 1.0, -1.2], 40], back: [[0, 1.4, -3.6], [0, 1.6, 10], 50], top: [[-5, 7.2, 8.5], [.5, .8, -4], 48], roof: [[0, 1.2, 1.5], [0, 7.4, -10], 52] }
 let time = 0, view = 'fight', stage, dolls = []
 const size = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); post.size(w, h); director.cam.aspect = w / h; director.cam.updateProjectionMatrix() }
@@ -23,6 +23,10 @@ function doll(h, face) {                                                 // a ro
   put(.085, .36, .16, .28, .14, 0, .12); put(.10, .34, .10, .72, .12, 0, -.18); put(.085, .36, -.22, .28, -.12, 0, -.15); put(.10, .34, -.12, .72, -.1, 0, .2); put(.17, .22, -.02, 1.02); put(.21, .24, 0, 1.30, 0, 0, -.1); put(.06, .26, .22, 1.28, .22, 0, 1.0); put(.05, .22, .40, 1.40, .18, 0, -2.6); put(.06, .26, .18, 1.26, -.22, 0, .9); put(.05, .22, .34, 1.42, -.16, 0, -2.5); put(.10, .06, .06, 1.66); g.scale.x = face; return g
 }
 window.look = async (name, steps = 1) => { view = name; draw(0); for (let i = 0; i < steps; i++) draw(1 / 60); return view }
+// the fight view a little to the side, time stands still: whatever changes between two of these pictures comes from the camera alone
+window.pan = (x) => { VIEWS.pan = { a: x - 1.3, b: x + 1.3 }; view = 'pan'; draw(0); return x }
+// time goes on without pictures, then one picture is drawn: await go(1.5)
+window.go = (sec) => { for (let i = Math.round(sec * 60); i > 1; i--) { time += 1 / 60; stage.update(1 / 60, 1 / 60, { camera: director.cam, fighters: spots() }) } draw(1 / 60); return time }
 window.film = (n = 1) => { for (let i = 0; i < n; i++) draw(1 / 60) }
 window.ready = (async () => {
   if (ask.has('fast')) post.optics.main.samples = post.optics.mirror.samples = 0

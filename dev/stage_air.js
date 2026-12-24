@@ -40,7 +40,7 @@ function draw() { gl.info.reset(); post.render(scene, cam); window.calls = gl.in
 const from = (p, at, fov) => { cam.fov = fov; cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...at); cam.updateProjectionMatrix(); cam.updateMatrixWorld() }, [hx, hy, hz] = L.pour.hit
 if (ask.has('warm')) { U.uPourCol.value.set(30, 12, 3.4); U.uFogHot.value.set(.30, .095, .022) }
 const VIEW = {
-  fight: () => from([0, 1.38, 7.39], [0, 1.1, 0], 24), pour: () => from([1.0, 2.0, hz + 3.6], [hx, 2.0, hz], 46), stream: () => from([.7, 1.9, hz + 1.9], [hx, 1.95, hz], 24), lip: () => from([.9, 3.1, hz + 2.4], [hx - .1, 3.1, hz], 24),
+  fight: () => from([0, 1.4, 4.95], [0, 1.09, 0], 32), pour: () => from([1.0, 2.0, hz + 3.6], [hx, 2.0, hz], 46), stream: () => from([.7, 1.9, hz + 1.9], [hx, 1.95, hz], 24), lip: () => from([.9, 3.1, hz + 2.4], [hx - .1, 3.1, hz], 24),
   splash: () => from([.75, 1.25, hz + 1.75], [hx, .78, hz], 40), wide: () => from([0, 2.2, -2.2], [0, 1.6, hz], 40), shafts: () => from([-1, 1.7, 6], [-.6, 3.3, -6], 42), steam: () => from([-1.6, 1.0, -3.6], [-2.2, .7, -8.4], 44), furnace: () => from([2.6, 1.7, -4.2], [5.2, 1.4, -9.6], 40), low: () => from([.4, .35, 5.5], [0, .75, -4], 34), top: () => from([1.5, 7, 3], [0, .5, -7], 40), pools: () => from([1.7, 1.9, hz + 1.7], [2.3, .62, hz], 40),
   slag: () => from([-1.1, 1.75, hz + 1.25], [-1.44, .62, hz], 40), cold: () => from([3.0, 1.75, hz + 1.25], [3.24, .62, hz], 40), white: () => from([.75, 1.9, hz + 1.15], [.35, .62, hz + .2], 40),
   scale: () => from([0, 9.2, 1.5], [0, 9.2, -3], 38), close: () => from([.35, 1.0, hz + 1.15], [hx, .80, hz], 34),

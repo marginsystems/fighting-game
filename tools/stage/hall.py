@@ -71,26 +71,29 @@ def barriers(S):
 
 
 def column(S, x, z, h, w=.5, d=.34, lattice=True, y=LOW):
-    """Two channels held together by riveted flat bars."""
+    """Two channels held together by crossed, riveted flat bars."""
     for s in (-1, 1): S.add('paint', beam((x + s * w / 2, y, z), (x + s * w / 2, y + h, z), .16, d, .02, up=(0, 0, 1)))
     if lattice:
         st = w * 1.05; n = int(h / st)
         for f in ((-1, 1) if z > -10 else (1,)):
-            S.add('paint', join([box(math.hypot(w, st) + .06, .07, .012, 0, (x, y + (i + .5) * st, z + f * (d / 2 + .006)), rot(z=math.degrees(math.atan2(st, w)) * (1 if i % 2 else -1)), lit=False) for i in range(n)])); S.add('steel', bolts([(x + s * w / 2, y + i * st, z + f * (d / 2 + .013)) for i in range(n + 1) for s in (-1, 1)], (0, 0, f), .02, .012, far=True) if f > 0 else None)
+            S.add('paint', join([box(math.hypot(w, st) + .06, .065, .012, 0, (x, y + (i + .5) * st, z + f * (d / 2 + .006 + .012 * k)), rot(z=math.degrees(math.atan2(st, w)) * (1 if k else -1)), lit=False) for i in range(n) for k in (0, 1)]).grime(.5)); S.add('steel', bolts([(x + s * w / 2, y + i * st, z + f * (d / 2 + .013)) for i in range(n + 1) for s in (-1, 1)], (0, 0, f), .02, .012, far=True) if f > 0 else None)
     S.add('concrete', box(w + .7, .5, d + .7, .04, (x, y + .1, z))); S.add('steel', box(w + .4, .03, d + .4, .006, (x, y + .365, z)), bolts([(x + a * (w / 2 + .13), y + .38, z + b * (d / 2 + .12)) for a in (-1, 1) for b in (-1, 1)], (0, 1, 0), .034, .03))
 
 
 def walkway(S):
     w = L['walk']; y, zf, zb = w['y'], w['z'] + w['deep'] / 2, w['z'] - w['deep'] / 2; x0, x1 = w['x']
-    S.add('tread', box(x1 - x0, .02, w['deep'], .003, (0, y - .01, w['z']), skip='xX')); S.add('paint', beam((x0, y - .15, zf - .05), (x1, y - .15, zf - .05), .12, .26, .014), beam((x0, y - .15, zb + .05), (x1, y - .15, zb + .05), .12, .26, .014)); S.add('yellow', rail((x0, y, zf - .03), (x1, y, zf - .03), 1.05, 1.62)); S.add('paint', rail((x0, y, zb + .03), (x1, y, zb + .03), 1.05, 1.9))
-    S.add('steel', bolts([(x, y - .15 + k, zf + .012) for x in np.arange(x0 + .3, x1, .54) for k in (-.06, .06)], (0, 0, 1), .014, .010, far=True)); S.add('rust', *[beam((x, y - .15, zb), (x, y - .15, zf), .08, .16, .01, lit=False, bevel=0) for x in np.arange(x0 + .4, x1, 1.08)])
+    ga, gb = w['gap']; zm = zf - .62                                          # the ladle swings here: between ga and gb the front of the deck stands back
+    S.add('tread', box(x1 - x0, .02, zm - zb, .003, (0, y - .01, (zm + zb) / 2), skip='xX'), *[box(b - a, .02, zf - zm, .003, ((a + b) / 2, y - .01, (zf + zm) / 2), skip='z') for a, b in ((x0, ga), (gb, x1))])
+    S.add('paint', *[beam((a, y - .15, z - .05), (b, y - .15, z - .05), .12, .26, .014) for a, b, z in ((x0, ga, zf), (gb, x1, zf), (ga, gb, zm))], *[beam((x + s * .06, y - .15, zm - .05), (x + s * .06, y - .15, zf), .12, .26, .014) for x, s in ((ga, -1), (gb, 1))], beam((x0, y - .15, zb + .05), (x1, y - .15, zb + .05), .12, .26, .014))
+    S.add('yellow', *[rail(a, b, 1.05, 1.62) for a, b in (((x0, y, zf - .03), (ga, y, zf - .03)), ((ga - .02, y, zf - .03), (ga - .02, y, zm - .03)), ((ga, y, zm - .03), (gb, y, zm - .03)), ((gb + .02, y, zm - .03), (gb + .02, y, zf - .03)), ((gb, y, zf - .03), (x1, y, zf - .03)))]); S.add('paint', rail((x0, y, zb + .03), (x1, y, zb + .03), 1.05, 1.9))
+    S.add('steel', bolts([(x, y - .15 + k, zf + .012) for x in np.arange(x0 + .3, x1, .54) if not ga - .1 < x < gb + .1 for k in (-.06, .06)], (0, 0, 1), .014, .010, far=True)); S.add('rust', *[beam((x, y - .15, zb), (x, y - .15, zm if ga - .1 < x < gb + .1 else zf), .08, .16, .01, lit=False, bevel=0) for x in np.arange(x0 + .4, x1, 1.08)])
     for x in (-9.6, -6.35, -3.15, 3.15, 6.6, 9.8):
         for z in (zf - .12, zb + .12): S.add('paint', beam((x, LOW, z), (x, y - .28, z), .14, .16, .014, up=(0, 0, 1))); S.add('steel', box(.32, .02, .32, .004, (x, LOW + .012, z), lit=False))
         for s in (-1, 1): S.add('paint', beam((x, y - 1.0, zf - .12), (x + s * .62, y - .3, zf - .12), .07, .08, .008, up=(0, 0, 1), lit=False))
         S.add('paint', beam((x, LOW + .2, zf - .15), (x, y - .4, zb + .15), .05, .06, .008, up=(1, 0, 0), lit=False))
     S.add('yellow', ladder((-8.2, LOW, zf + .10), y - LOW + 1.0)); S.add('yellow', ladder((8.3, LOW, zf + .10), y - LOW + 1.0))
-    for z, h in ((zf - .35, y - .42), (zf - .60, y - .40)): S.add('rust', pipe([(x0, h, z), (x1, h, z)], .075 if z > -12.3 else .05, 12, every=2.6))
-    S.add('black', *[cables([(a, y - .34, zf - .16), (a + 3.2, y - .34, zf - .16)], 5, .013, .03, sag=.12 + .06 * rng.random()) for a in np.arange(x0, x1 - 3, 3.2)])
+    for z, h, r in ((zf - .90, y - .42, .075), (zf - 1.15, y - .40, .05)): S.add('rust', pipe([(x0, h, z), (x1, h, z)], r, 12, every=2.6))
+    S.add('black', *[cables([(a, y - .34, zf - .16), (a + 3.2, y - .34, zf - .16)], 5, .013, .03, sag=.12 + .06 * rng.random()) for a in np.arange(x0, x1 - 3, 3.2) if a + 3.2 < ga or a > gb])
     # gallery behind the fight camera, seen in turned shots
     S.add('tread', box(20, .02, 2.0, .003, (0, 2.19, 13.4), skip='xXY')); S.add('paint', beam((-10, 2.04, 12.45), (10, 2.04, 12.45), .12, .26, .014)); S.add('yellow', rail((-10, 2.2, 12.45), (10, 2.2, 12.45), 1.05, 2.0))
     for x in (-9, -4.5, 0, 4.5, 9): S.add('paint', beam((x, LOW, 12.5), (x, 1.9, 12.5), .14, .16, .014, up=(0, 0, 1)))
@@ -153,13 +156,13 @@ def roof(S):
 
 
 def pipes(S):
-    zb = H['back']; P = lambda *a, r=.08, m='rust', **k: S.add(m, pipe(list(a), r, 12, **k))
+    zb = H['back']; P = lambda *a, r=.08, m='rust', **k: S.add(m, pipe(list(a), r, 12 if max(q[2] for q in a) > -9 else 8, **k))       # the far wall needs fewer sides
     P((-14, 1.6, zb + .5), (-7.2, 1.6, zb + .5), (-7.2, .4, zb + .5), (14, .4, zb + .5), r=.13); P((-14, 1.95, zb + .45), (3.2, 1.95, zb + .45), (3.2, 5.4, zb + .5), (14, 5.4, zb + .5), r=.09, m='green'); P((14, 1.35, zb + .5), (6.3, 1.35, zb + .5), (6.3, 7.9, zb + .5), r=.10)
-    P((-9.75, LOW, -7.7), (-9.75, 6.6, -7.7), (-9.75, 6.6, -14), r=.11); P((9.6, LOW, -7.6), (9.6, 7.0, -7.6), (3.0, 7.0, -7.6), r=.12, m='green'); P((9.85, LOW, -7.6), (9.85, 7.4, -7.6), r=.05); P((-6.9, LOW, -11.2), (-6.9, 5.7, -11.2), (6.9, 5.7, -11.2), (6.9, LOW, -11.2), r=.07, m='rust')
+    P((-9.75, LOW, -7.7), (-9.75, 6.6, -7.7), (-9.75, 6.6, -14), r=.11); P((9.6, LOW, -7.6), (9.6, 7.0, -7.6), (3.0, 7.0, -7.6), r=.12, m='green'); P((9.85, LOW, -7.6), (9.85, 7.4, -7.6), r=.05); P((-7.6, LOW, -13.9), (-7.6, 5.7, -13.9), (8.3, 5.7, -13.9), (8.3, LOW, -13.9), r=.07, m='rust')
     for s in (-1, 1): column(S, s * 9.2, -8.1, 9.4); column(S, s * 9.2, -14.6, 9.4); column(S, s * 9.2, -1.3, 9.4); column(S, s * 9.2, 5.6, 9.4); column(S, s * 9.2, 11.6, 9.4, lattice=False)
     for s in (-1, 1): S.add('paint', beam((s * 9.2, 7.05, H['back']), (s * 9.2, 7.05, H['front']), .28, .5, .026, up=(0, 1, 0))); S.add('steel', beam((s * 9.2, 7.36, H['back']), (s * 9.2, 7.36, H['front']), .10, .12, .02, lit=False))
     # cables that hang between the columns and across the hall
-    for a, b, g, n in (((-9.2, 6.4, -8), (-2, 6.9, -11), .8, 6), ((-9.2, 5.4, -8.3), (-6.9, 5.6, -11.2), .35, 5), ((9.2, 6.2, -8), (2.2, 6.8, -11), .7, 6), ((9.2, 5.1, -8.3), (6.9, 5.5, -11.2), .3, 5), ((-9.2, 5.6, -1.4), (-9.2, 5.6, -8), .5, 7), ((9.2, 5.6, -1.4), (9.2, 5.6, -8), .5, 7), ((-9.2, 6.9, -8), (9.2, 6.9, -8), 1.1, 4)): S.add('black', cables([a, b], n, .015, .07, sag=g))
+    for a, b, g, n in (((-9.2, 6.4, -8), (-2, 6.9, -11), .8, 6), ((-9.2, 5.4, -8.3), (-7.6, 5.6, -13.8), .35, 5), ((9.2, 6.2, -8), (2.2, 6.8, -11), .1, 6), ((9.2, 5.1, -8.3), (8.3, 5.5, -13.8), .3, 5), ((-9.2, 5.6, -1.4), (-9.2, 5.6, -8), .5, 7), ((9.2, 5.6, -1.4), (9.2, 5.6, -8), .5, 7), ((-9.2, 6.9, -8), (9.2, 6.9, -8), 1.1, 4)): S.add('black', cables([a, b], n, .015, .07, sag=g))
     for x, z, h, y in ((-5.9, -6.9, 1.6, 6.8), (4.4, -6.7, 2.0, 7.2), (-2.6, -7.2, 2.5, 7.2), (7.3, -5.9, 2.2, 7.0), (-7.9, -6.2, 1.8, 7.0)): S.add('steel', chain((x, y, z), (x, y - h - rng.random(), z), .14, .018))
 
 
@@ -172,6 +175,17 @@ def small_lamps(S):
         S.add('steel', cyl(.10, .05, 14, .008, (x, yy, z), rot(x=90)), tube([(x, yy + .13, z + .06 * s), (x, yy + .02, z + .15 * s), (x, yy - .12, z + .06 * s)], .006, 5)); S.add('lamp', lathe([(0, -.09), (.06, -.05), (.07, 0), (.06, .05), (0, .09)][::-1] and [(.001, -.08), (.055, -.045), (.065, .0), (.055, .045), (.001, .08)], 10, (x, yy, z + .075 * s), smooth=80).glow(.5)); S.lamp(f'bulk_{i}', 'point', (x, yy, z + .24 * s), (1, .90, .74), 60, 'cool', size=.06)
 
 
+def side_lamps(S):
+    """Two enamel lamps on bent pipes over each side stand: they light the people there and the outer side of the barrier. They hang from a beam between the columns."""
+    for s in (-1, 1):
+        S.add('paint', beam((s * 9.14, 4.27, -8.1), (s * 9.14, 4.27, 5.6), .12, .20, .014, up=(0, 1, 0)), *[box(.14, .34, .34, .006, (s * 9.14, 4.27, z), lit=False) for z in (-7.86, -1.52, -1.08, 5.36)]); S.add('black', cables([(s * 9.02, 4.05, -7.9), (s * 9.02, 4.05, 5.4)], 4, .013, .04))
+        for i, z in enumerate((-2.9, .9)):
+            x = s * 7.35; y = 3.55; X = s * 9.05
+            S.add('green', lathe([(.235, .0), (.22, .03), (.135, .13), (.06, .17), (.045, .25), (.001, .255)], 24, (x, y, z), smooth=50)); S.add('lamp', lathe([(.001, .118), (.05, .14), (.13, .124), (.215, .026), (.228, .002)], 24, (x, y, z), smooth=70).glow(.13), lathe([(.001, -.045), (.036, -.03), (.05, .01), (.04, .055), (.018, .10)], 12, (x, y + .02, z), smooth=80).glow(1.0))
+            S.add('steel', tube([(x, y + .24, z), (x, y + .52, z), (x + s * .35, y + .72, z), (X, y + .72, z)], .019, 8, round_=.18, seg=5), cyl(.055, .06, 14, .006, (x, y + .25, z)), box(.012, .26, .26, .003, (X + s * .02, y + .72, z)), bolts([(X, y + .72 + a, z + b) for a in (-.09, .09) for b in (-.09, .09)], (-s, 0, 0), .012, .012))
+            S.lamp(f'stand_{s}_{i}', 'spot', (x, y - .06, z), L['lampColour'], 620, 'cool', size=.08, aim_=(x - s * .55, 0, z), angle=128, blend=.6)
+
+
 def hanging_lamps(S):
     for i, l in enumerate(L['lamps']):
         c = l['cord']; n = f'lamp_{i}'; x, y, z = l['at']; S.node(n, (x, y + c, z)); S.add('green', lathe([(.265, .0), (.25, .035), (.155, .15), (.07, .20), (.055, .30), (.03, .33), (.001, .335)], 28, (0, -c, 0), smooth=50), node=n)
@@ -180,4 +194,4 @@ def hanging_lamps(S):
 
 
 def build(S):
-    floor(S); ground(S); barriers(S); walkway(S); walls(S); roof(S); pipes(S); small_lamps(S); hanging_lamps(S)
+    floor(S); ground(S); barriers(S); walkway(S); walls(S); roof(S); pipes(S); small_lamps(S); side_lamps(S); hanging_lamps(S)

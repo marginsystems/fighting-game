@@ -7,16 +7,16 @@ import { SKY } from './sky.js'
 const BASE = import.meta.env?.BASE_URL || './', pic = new THREE.TextureLoader()
 // metres per repeat, how strongly the edges are worn, the bare metal below, colour multiplier, how rough at least, bump, how much of the colour stays (greys must be grey)
 const LOOK = {
-  steel: { tile: 1.2, wear: .6, bare: [.44, .44, .44], tint: [.74, .75, .77], rough: [.28, .82], metal: .85, bump: 1, sat: .5 },
-  plate: { tile: 2.5, wear: .5, bare: [.42, .42, .42], tint: [.86, .87, .90], rough: [.32, .9], metal: .8, bump: 1, sat: .35, pic: 'floor' },
+  steel: { tile: 1.2, wear: .6, bare: [.36, .36, .36], tint: [.60, .61, .625], rough: [.26, .80], metal: .85, bump: 1, sat: .4 },
+  plate: { tile: 1.35, wear: .5, bare: [.34, .34, .34], tint: [.36, .355, .35], rough: [.42, .95], metal: .6, bump: 1.2, sat: .5, pic: 'steel' },
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
-  paint: { tile: 1.8, wear: .75, bare: [.34, .32, .31], tint: [.92, .93, .95], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
-  yellow: { tile: 1.8, wear: .85, bare: [.34, .33, .32], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
-  green: { tile: 2.0, wear: .85, bare: [.36, .36, .35], tint: [.95, 1.0, .97], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
+  paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
+  yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
+  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.95, 1.0, .97], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
   brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
   concrete: { tile: 3.0, wear: .2, bare: [.24, .24, .23], tint: [.92, .92, .92], rough: [.40, 1], metal: 0, bump: 1.2, sat: .45 },
   sheet: { tile: 2.4, wear: .3, bare: [.28, .27, .26], tint: [.95, .96, .98], rough: [.42, 1], metal: .5, bump: 1, sat: .35 },
-  tread: { tile: 1.0, wear: .5, bare: [.44, .44, .44], tint: [.96, .97, 1.0], rough: [.28, .9], metal: .7, bump: 1.2, sat: .4 },
+  tread: { tile: 1.0, wear: .5, bare: [.44, .44, .44], tint: [2.3, 2.32, 2.36], rough: [.28, .9], metal: .7, bump: 1.2, sat: .25 },
   mesh: { tile: .6, wear: 0, bare: [.3, .3, .3], tint: [.95, .95, .95], rough: [.45, 1], metal: .6, bump: 1, sat: .4, cut: true },
   props: { tile: 1.0, wear: 0, bare: [.3, .3, .3], tint: [.98, .97, .96], rough: [.25, 1], metal: .8, bump: 1, sat: .8 },
   signs: { tile: 1.0, wear: 0, bare: [.3, .3, .3], tint: [.30, .29, .27], rough: [.45, .8], metal: .1, bump: 0, sat: 1, plain: true },
@@ -55,7 +55,7 @@ vec3 around(vec3 p, vec3 r, float rough) {                             // the ha
   vec3 a = (vec3(15., 11., 15.) - p) / r, b = (vec3(-15., -.45, -18.5) - p) / r, m = max(a, b); float t = min(m.x, min(m.y, m.z)); vec3 q = p + r * t - vec3(0., 1.25, 0.);
   return textureCubeUV(envMap, q, rough).rgb * uEnv;
 }
-vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 k = vec2(-1.04, 1.04) * a + r.zw; return f0 * k.x + k.y; }
+vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 k = vec2(-1.04, 1.04) * a + r.zw; return max(f0 * k.x + k.y, 0.); }
 `
 
 const FRAG = /* glsl */`
@@ -95,8 +95,9 @@ void main() {
   vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
   alb *= (.70 + .60 * cloud) * (.80 + .40 * vC.g); float grime = smoothstep(.70 - vC.r * .9, 1.45 - vC.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
-  float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), wear = uWear.a * smoothstep(.030, .002, edge + (d2.r - .42) * .05) * (1. - grime * .6) + uWear.a * .35 * smoothstep(.35, .9, d2.b) * smoothstep(.35, .7, d.r);
-  alb = mix(alb, uWear.rgb * (.7 + .6 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .38, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r)); float a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
+  // worn edges are thin, broken, and only where things were knocked: never a line around a whole part
+  float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), knock = smoothstep(.42, .72, d.r * .55 + d2.r * .45), wear = uWear.a * smoothstep(.013, .001, edge + (d2.r - .30) * .022) * (.12 + .88 * knock) * (1. - grime * .6) + uWear.a * .30 * smoothstep(.35, .9, d2.b) * smoothstep(.40, .75, d.r);
+  alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r)); float a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
 #if defined(MAPPED) || defined(DOTS)
   #ifdef MAPPED
@@ -156,7 +157,7 @@ export function envDefines(env) { const h = env.image?.height || 256, m = Math.l
 export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }) {
   const aniso = quality === 'low' ? 2 : 8, names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'], tex = {}, blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true
   const jobs = names.flatMap((n) => ['c', 'n', 'm'].map((k) => loadPicture(`tex/${n}_${k}.webp`, { srgb: k === 'c', aniso }).then((t) => { tex[n + k] = t })))
-  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank); let cool, hot, dirt
+  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2, flip: true }) : blank); let cool, hot, dirt
   await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t))])
   const all = new Map(), shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
   // node: for moving parts, each has its own measuring point of baked light

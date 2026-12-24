@@ -25,6 +25,6 @@ test('stage: machines and workers have measured light of their own', () => {
 
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
   const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0; for (const m of json.meshes) for (const p of m.primitives) tris += json.accessors[p.indices].count / 3
-  assert.ok(tris < 370000, `${tris} triangles without the crowd`)
+  assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)
   const size = (dir) => readdirSync(at(dir), { withFileTypes: true }).reduce((a, f) => a + (f.isDirectory() ? size(`${dir}${f.name}/`) : statSync(at(dir + f.name)).size), 0); assert.ok(size('./') < 24e6)
 })
