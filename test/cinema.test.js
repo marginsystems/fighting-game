@@ -125,3 +125,11 @@ test('warm: each finisher shows its pieces once and puts them away', async () =>
   assert.deepEqual([...open].sort(), Object.keys(ENDS).sort()); assert.ok(n > 60, `${n} pictures`); assert.equal(g.cinema.now(), null); assert.equal(g.cinema.active, null)
   for (const h of g.cast) { assert.equal(h.body.group.visible, true, h.who); assert.equal(piecesOf(h).open, false, h.who); assert.equal(piecesOf(h).shown, false, h.who); assert.ok(!h.body.cuts, h.who) }
 })
+
+// after a finisher the result stands beside the winner: on a wide screen clearly on one side, on an upright one in the middle, and it stays so
+for (const id of Object.keys(ENDS)) test(`${id}: the last picture leaves room for the result`, () => {
+  for (const side of [0, 1]) for (const [aspect, ok, say] of [[16 / 9, (u) => u > .12 && u < .38 || u > .6 && u < .88, 'on one side'], [.5, (u) => u > .3 && u < .7, 'in the middle']]) {
+    const g = stage(id, side, -.6); g.director.cam.aspect = aspect; g.director.cam.updateProjectionMatrix(); for (let i = 0; i < 3000 && g.cinema.active; i++) g.tick(1 / 60)
+    for (let i = 0; i < 300; i++) { g.tick(1 / 60); if (i < 30 || i % 30) continue; const h = g.cast[side], p = h.anim.rig.p[h.anim.rig.ix.get('head')], u = g.director.toScreen(p[0] * h.face, p[1] + .08, p[2])[0], v = g.director.toScreen(p[0] * h.face, p[1] + .2, p[2])[1]; assert.ok(ok(u) && v > .3 && v < .97, `side ${side}, aspect ${aspect.toFixed(2)}: head at ${u.toFixed(2)} ${v.toFixed(2)}, wanted ${say}`) }
+  }
+})

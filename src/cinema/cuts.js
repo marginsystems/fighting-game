@@ -1,5 +1,5 @@
 // Sable's finisher THOUSAND CUTS. The rain stops in the air. She walks through the hanging drops round him, and where her blade passes a hair-thin line stays. She sheathes it; the click lets time go on, and every cut opens at once.
-import { cam, go, ease, out, follow } from './shots.js'
+import { cam, go, ease, out, follow, wide } from './shots.js'
 import { lerp, smooth, add, sub, len, clamp, mix3, unit, cross } from '../math.js'
 import { blade, inHand } from './props.js'
 import { walk, curve } from './track.js'
@@ -90,7 +90,7 @@ export function cuts(s) {
       [448, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [.05, .05, 0]); return go(cam(add(h, [-.72, .02, .50]), add(h, [.10, -.09, -.06]), 32, 1, h), cam(add(h, [-.60, .04, .36]), add(h, [.10, -.05, -.05]), 30, 0, h), ease(k.u)) }],
       [CLICK + 3, ({ r }) => go(cam([.12, 1.16, 2.35], [1.33, 1.08, 0], 39, 0), cam([.40, .96, 1.90], [1.33, .98, 0], 40, 3), out(r / 1.6))],
       // she does not look back
-      [506, (k) => { const h = k.mem.h ||= k.s.p('a', 'chest', [0, .05, 0]); return go(cam([-2.84, .44, 1.30], add(h, [.92, -.02, -.16]), 39, 0, h), cam([-3.10, .38, 1.52], add(h, [1.02, -.02, -.16]), 38, 0, h), out(k.r / 5)) }],
+      [506, (k) => { const h = k.mem.h ||= k.s.p('a', 'chest', [0, .05, 0]); return go(cam([-2.84, .44, 1.30], add(h, [.30 + 1.20 * wide(k.s), -.02, -.16]), 39, 0, h), cam([-3.10, .38, 1.52], add(h, [.34 + 1.40 * wide(k.s), -.02, -.16]), 38, 0, h), out(k.r / 5)) }],
     ],
   }
   function gape(t) { return smooth(CLICK + 1, APART, t) }

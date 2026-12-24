@@ -1,6 +1,6 @@
 // Sable's finisher INTO THE GEARS. She looks at the loser, looks at the wheels behind them, and has an idea. One kick carries them over the rail and across the hall, onto the place where the two wheels meet.
 // The teeth take a leg, pull, slow down and jam. For a moment there is hope. Then she snaps her fingers, and the machine wins, one tooth at a time. She does not turn round for the boot.
-import { cam, go, ease, out, follow } from './shots.js'
+import { cam, go, ease, out, follow, wide } from './shots.js'
 import { lerp, smooth, add, sub, mad, mix3, len, unit, clamp } from '../math.js'
 import { clearing } from './machines.js'
 import { piecesOf } from './pieces.js'
@@ -110,7 +110,7 @@ export function gears(s) {
       [HER, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [.05, .02, 0]); return go(cam(add(h, [.34 * f, -.26, 1.40]), add(h, [-.04 * f, -.04, 0]), 39, 0, h), cam(add(h, [.26 * f, -.24, 1.12]), add(h, [-.04 * f, -.02, 0]), 38, 0, h), ease(k.u)) }],
       [WIN, ({ r }) => go(cam(W(-1.92, 2.20, -6.35), W(-2.82, 3.50, -8.9), 44, -4), cam(W(-2.10, 2.30, -6.65), W(-2.84, 3.42, -8.9), 41, 2), out(r / 1.4))],
       // she comes to us, the camera gives way, and there is room beside her for what still falls out
-      [HOME, (k) => { const h = follow(k, 'h', k.s.p('a', 'chest', [0, .06, 0]), 6), w = smooth(HOME + 6, BOOT - 4, k.t); return go(cam([lane + .62 * f, .42, .62], add(h, [-.12 * f, .06, 0]), 40, 0, h), cam([lane + .56 * f, .40, 1.86], add(h, [.22 * f, -.38, 0]), 41, 0, h), w) }],
+      [HOME, (k) => { const h = follow(k, 'h', k.s.p('a', 'chest', [0, .06, 0]), 6), w = smooth(HOME + 6, BOOT - 4, k.t), n = wide(k.s); return go(cam([lane + .62 * f, .42, .62], add(h, [-.12 * f, .06, 0]), 40, 0, h), cam([lane + (.30 + .26 * n) * f, .40, 1.86 + .3 * (1 - n)], add(h, [(.20 - .72 * n) * f, -.38, 0]), 41, 0, h), w) }],
     ],
   }
   // what the teeth throw: sparks, and what they get out of the loser

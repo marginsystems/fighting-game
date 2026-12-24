@@ -1,6 +1,6 @@
 // Mako's finisher FURNACE. The chain bites round an ankle and he walks to the fire without looking back. In they go; one hand comes out again, then his boot, then a ton of iron door.
 // Somebody beats on the glass. Then the crane draws what is left out of the sand: a steel casting. He rings it like a bell, flicks it with one finger, and it bursts.
-import { cam, go, ease, out, into, follow } from './shots.js'
+import { cam, go, ease, out, into, follow, wide } from './shots.js'
 import { lerp, smooth, add, sub, mix3, len, clamp, RAD } from '../math.js'
 import { Chain } from './props.js'
 import { Porthole, Crane, stand, clearing } from './machines.js'
@@ -163,7 +163,7 @@ export function furnace(s) {
       [460, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.05, .02, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .45); return go(cam(add(m, [-.12, -.06, 1.50]), add(m, [0, -.12, 0]), 36, 0, m), cam(add(m, [.04, .02, 1.16]), add(m, [.02, -.08, 0]), 35, -2, m), ease(k.u)) }],
       [506, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.06, .04, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .52); return go(cam(add(m, [.34, .16, .84]), add(m, [0, .01, 0]), 34, 2, m), cam(add(m, [.26, .12, .70]), add(m, [.01, .01, 0]), 31, 0, m), ease(k.u)) }],
       [FLICK + 4, ({ r }) => go(cam([-1.15, .70, 3.10], [.02, 1.14, .25], 44, -4), cam([-1.00, .52, 3.35], [-.04, 1.00, .30], 44, 0), out(r / 4))],
-      [562, (k) => go(cam([.04, .62, 3.20], [-.08, 1.18, .30], 42, 0), cam([.20, .98, 2.60], [-.16, 1.40, .30], 40, 1), ease(k.r / 3.5))],
+      [562, (k) => { const n = wide(k.s); return go(cam([.04, .62, 3.20], [-.02 - .54 * n, 1.18, .30], 42, 0), cam([.20, .98, 2.60], [-.02 - .60 * n, 1.40, .30], 40, 1), ease(k.r / 3.5)) }],
     ],
   }
   function slam(q) { if (shut) return; shut = true; const p = at(0, .72, .35); q.cue('door', 0); q.kick(1.5); q.slam([p[0], 0, p[2]], 1); for (const u of [-.9, -.3, .3, .9]) { q.sparks(at(u, .74, .36), [n + u * .3, .4, c], .8, .25); q.world.fx.steam?.(q.w(at(u, .75, .36)), [n, .25, c], { amount: .5, seconds: .6, size: .6 }) } }

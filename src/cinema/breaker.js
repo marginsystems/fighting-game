@@ -1,6 +1,6 @@
 // Mako's finisher BONEBREAKER. He throws the loser up like a sack, plucks them out of the air and breaks them over his knee: spine, ribs, arm, each in near standstill with a look inside.
 // Then he hurls them across the hall onto the hot block of the drop hammer, and puts his boot on the release.
-import { cam, go, ease, out, into, follow } from './shots.js'
+import { cam, go, ease, out, into, follow, wide } from './shots.js'
 import { lerp, smooth, add, sub, mix3, clamp } from '../math.js'
 import { Hammer, Pedal, stand, clearing } from './machines.js'
 import { piecesOf } from './pieces.js'
@@ -139,7 +139,7 @@ export function breaker(s) {
       // up at the steel
       [279, ({ u, t }) => go(cam([.34, 1.78, -5.98], [0, 2.52, -7.45], 58, -8), cam([.28, 1.76, -6.08], [0, 2.26, -7.45], 60, 4), smooth(279, 305, t))],
       [301, ({ r }) => go(cam([.94, 1.24, -2.55], [-.06, 1.60, -7.5], 33, 3), cam([.86, 1.14, -2.30], [-.10, 1.54, -7.5], 35, 0), out(r / 1.6))],
-      [338, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [0, 0, 0]); return go(cam([.42, 1.30, -1.42], add(h, [.26, -.10, -.4]), 40, 0, h), cam([.30, 1.34, -1.62], add(h, [.24, -.06, -.4]), 39, -1, h), out(k.r / 4)) }],
+      [338, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [0, 0, 0]), n = wide(k.s); return go(cam([.42, 1.30, -1.42 + .9 * (1 - n)], add(h, [.26 * n, -.10, -.4]), 40, 0, h), cam([.30, 1.34, -1.62 + .9 * (1 - n)], add(h, [.24 * n, -.06, -.4]), 39, -1, h), out(k.r / 4)) }],
     ],
   }
   // what gives way: the look inside is there just before, the crack comes with the blow
