@@ -33,11 +33,11 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const pose = (what, f, blend = 0) => { const id = `${what}_${f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   let acts = [], wait = 0; const enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
-  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe } = {}) {
+  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
     cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules }); tape = createTape({ who: people, rules, name: foe }); game.intro = intro; game.paused = false
     const on = human(0); if (on) shut(); hints.on = what === 'ladder'; input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
-    safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(what === 'demo' ? 'menu' : 'fight')
+    safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
     acts = intro ? [...game.match.f] : []; wait = 0; goes = null; if (intro) { bars(true); enter(game.match) }
   }
   // another picture: the camera whips away from this one and comes back to that one
@@ -66,8 +66,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     safe(() => ui.title?.({ best: data.best })); if (!ui.open) go('ladder')
   }
   // both stand face to face behind the choice, close enough to be seen between the names
-  const stand = () => { const now = place; begin('demo'); place = now; game.match.f.forEach((f, i) => { f.x = f.prevX = i ? .95 : -.95 }); shots.play('select', { x: 0, face: 1 }) }
-  function select(what) { quit(); mode = PEOPLE[what] ? what : 'ladder'; place = 'select'; swap(stand); safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1] })) }
+  const stand = (tune) => { const now = place; begin('demo', { tune }); place = now; game.match.f.forEach((f, i) => { f.x = f.prevX = i ? .95 : -.95 }); shots.play('select', { x: 0, face: 1 }) }
+  function select(what) { quit(); mode = PEOPLE[what] ? what : 'ladder'; place = 'select'; swap(() => stand()); safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1] })) }
   // the names of both, then the fight
   function names() {
     const mine = ++turn, foe = mode === 'ladder' ? { who: pair[1], line: run.foe.name } : pair[1]; place = 'names'; hints.on = false; input.active = false
@@ -116,7 +116,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     else if (scene && cinema.own && since > .8) { if (asks > 0) leave(); else { asks = 2.5; safe(() => ui.toast?.('Once more to skip', asks)) } }
   }
   // straight to what comes next. The win pose goes on behind the result
-  function leave() { if (goes) return goes(); acts.length = wait = 0; if (cinema.own) cinema.skip() }
+  function leave() { if (goes) return goes(); acts.length = wait = 0; if (asks > 0) { asks = 0; safe(() => ui.toast?.('', 0)) } if (cinema.own) cinema.skip() }
   const then = (seconds, side) => { const go = goes = () => { if (goes === go) { goes = null; result(side) } }; later(seconds, go) }
   // two ways to end it, with the time that is left. Without an answer the loser falls by themselves
   const offer = (m) => { const w = m.f[m.winner], time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0; if (human(w.side)) safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: w.side })) }
@@ -154,13 +154,13 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     switch (what) {
       case 'play': if (place === 'title') select(d.mode); break
       // there is one body of each fighter, so the other side is always the other one
-      case 'hover': if (place === 'select' && FIGHTERS[d.p1] && d.p1 !== pair[0]) { pair = [d.p1, other(d.p1)]; swap(stand) } break
+      case 'hover': if (place === 'select' && FIGHTERS[d.p1] && d.p1 !== pair[0]) { pair = [d.p1, other(d.p1)]; swap(() => stand()) } break
       case 'pick': if (place === 'select' && FIGHTERS[d.p1]) { pair = [d.p1, other(d.p1)]; data.who = pair[0]; memory.save(); go(mode) } break
       case 'pause': pause(); break
       case 'resume': resume(); break
       // giving a fight up ends the run like a defeat does, else nobody would ever lose one. Its wins are sent once, the next run starts at 0
       case 'restart': if (place === 'pause') { if (kind === 'ladder') { if (run.streak) safe(() => ui.toast?.(`Run over: ${run.streak} ${run.streak === 1 ? 'win' : 'wins'}`)); run.end(); run.again() } again() } break
-      case 'rematch': if (place === 'result') { if (kind !== 'ladder') again(); else if (run.over) { run.again(); again() } else names() } break
+      case 'rematch': if (place === 'result') { if (kind !== 'ladder') again(); else if (run.over) { run.again(); again() } else { swap(() => stand('fight')); names() } } break          // from the winner to both of them, behind the names
       case 'select': if (place === 'pause' || place === 'result') select(mode); break
       case 'title': if (place !== 'title') title(); break
       case 'back': if (d.from === 'select' && place === 'select') title(); break

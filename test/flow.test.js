@@ -25,6 +25,11 @@ test('from the title to the fight, through the result to the next one', async ()
   until(() => ui.open === 'result', 12); assert.equal(ui.offer, null); const r = sent.result; assert.equal(r.who, 'mako'); assert.equal(r.streak, 1); assert.deepEqual(r.names, ['Mako', 'Sable']); assert.deepEqual(r.rounds, [2, 0]); assert.equal(r.next, 'Next fight'); assert.ok(r.rows[0][1] > 0); assert.equal(t.memory.data.best, 1)
   g.act('rematch'); await soon(); assert.equal(ui.open, null); assert.equal(g.flow.run.rung, 1); until(() => g.match.phase === 'fight', 8)
 })
+test('before the next fight both stand behind their names, whole, to the music of the fight', async () => {
+  const t = table({ camera: true }), { g, ui, until, soon, run } = t; await t.enter(); await twice(t); until(() => ui.open === 'result', 20); let go = null; ui.versus = () => { ui.open = null; return new Promise((r) => { go = r }) }; t.audio.songs.length = 0; const old = g.match
+  g.act('rematch'); assert.equal(g.match, old, 'first the camera turns away'); run(.7); const [a, b] = g.match.f; assert.equal(g.flow.place, 'names'); assert.equal(g.match.phase, 'off'); for (const f of [a, b]) assert.ok(f.hp === f.max && f.state === 'idle', `${f.who} ${f.state}`)
+  assert.ok(b.x - a.x > 1 && a.face === 1 && b.face === -1); assert.deepEqual([...new Set(t.audio.songs)], ['fight']); go(true); await soon(); assert.equal(g.flow.kind, 'ladder'); assert.equal(g.flow.run.rung, 1); until(() => g.match.phase === 'fight', 8); assert.ok(g.match.f.every((f) => f.hp === f.max))
+})
 test('the loser is seen lying before the result comes, and one press is a rematch', async () => {
   const scores = [], t = table(), { g, ui, until, soon } = t; globalThis.window = { OWA: { score: (...a) => scores.push(a) }, addEventListener() {} }
   try {
@@ -115,7 +120,7 @@ test('a finisher scene has all the time it needs: the rules wait, then comes the
 })
 test('one press asks, a second one leaves the finisher; a held button, an early press and the other player\'s computer do nothing', async () => {
   const cinema = film(6), t = table({ cinema }), { g, run, key, tap, until, ui } = t; await t.enter(); await twice(t); until(() => g.match.phase === 'daze', 8); key('KeyJ'); g.act('finisher', { id: 'gears' }); run(1.2); assert.equal(ui.toasted, undefined, 'it was held before')
-  key('KeyJ', false); run(.1); tap('KeyJ'); assert.equal(ui.toasted, 'Once more to skip'); assert.equal(cinema.skips, 0); run(2.7); tap('KeyJ'); assert.equal(cinema.skips, 0, 'the question is over, it asks again'); run(.3); tap('KeyK'); assert.equal(cinema.skips, 1); until(() => ui.open === 'result', 4)
+  key('KeyJ', false); run(.1); tap('KeyJ'); assert.equal(ui.toasted, 'Once more to skip'); assert.equal(cinema.skips, 0); run(2.7); tap('KeyJ'); assert.equal(cinema.skips, 0, 'the question is over, it asks again'); run(.3); assert.equal(ui.toasted, 'Once more to skip'); tap('KeyK'); assert.equal(cinema.skips, 1); assert.equal(ui.toasted, '', 'the question goes with the scene'); until(() => ui.open === 'result', 4)
   const c = film(6), o = table({ cinema: c }); await o.enter(); await twice(o); o.until(() => o.g.match.phase === 'daze', 8); o.g.act('finisher', { id: 'cuts' }); o.run(.1); o.tap('KeyJ'); o.tap('KeyJ'); assert.equal(c.skips, 0, 'still hammering'); assert.equal(o.ui.toasted, undefined)
 })
 // entrances and win poses that are scenes too, as the recorded fighters have them
