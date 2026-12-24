@@ -44,18 +44,37 @@ def people():
     return out
 
 
-HERS = {'10': .47, '30': .30, '12': .36, '04': .14, '35': .07}  # who she is made of
+HERS = {'10': .47, '30': .30, '12': .36, '04': .14, '35': .07}  # who she is made of, and what is then changed about the mix, in millimetres
+LEAD = {'jaw': -5., 'jaw low': -4., 'chin wide': -2.5, 'eye long': 2., 'eye open': 1., 'eyes apart': -2., 'eye tilt': 1., 'nose wide': -1., 'upper lip': .6, 'corners up': .8}
 turn = lambda v: np.stack([v[..., 2], v[..., 1], -v[..., 0]], -1)   # ICT looks along +z with her left at +x
+
+
+def measures(p):
+    """what LEAD can change, and behind it what stays: eyes over the eyeballs, height, nose, profile. p: the 68 face points in millimetres"""
+    d = lambda a, b: np.linalg.norm(p[a] - p[b]); y = p[:, 1]; lips = (y[62] + y[66]) / 2; r, l = p[36:42].mean(0), p[42:48].mean(0)
+    return {'jaw': d(4, 12), 'jaw low': d(5, 11), 'chin wide': d(6, 10), 'eye long': (d(36, 39) + d(42, 45)) / 2, 'eye open': (y[[37, 38, 43, 44]].sum() - y[[40, 41, 46, 47]].sum()) / 4, 'eyes apart': d(39, 42), 'eye tilt': (y[36] - y[39] + y[45] - y[42]) / 2, 'nose wide': d(31, 35),
+            'upper lip': y[51] - lips, 'corners up': (y[48] + y[54]) / 2 - lips, 'x': r[0] + l[0], 'y': r[1] + l[1], 'z': r[2] - l[2], 'level': r[1] - l[1], 'root': y[27], 'chin': y[8], 'nose': y[33], 'cheeks': d(1, 15), 'chin out': p[8, 0] - p[57, 0], 'nose out': p[30, 0] - p[33, 0], 'mouth': y[48] + y[54]}
+
+
+def lead(D, w):
+    """the smallest step from the mix w to a face with the measures of LEAD: it stays a face that could have been scanned"""
+    v, i = turn(D['V'].astype(float))[LM], turn(D['ids'].astype(float))[:, LM]; mm = 10 * SIZE; at = lambda w: np.array(list(measures((v + np.tensordot(w, i, 1)) * mm).values())); names = list(measures(v)); goal = at(w) + [LEAD.get(k, 0) for k in names]
+    for _ in range(6): a = at(w); J = np.stack([(at(w + e) - a) / .02 for e in np.eye(100) * .02], 1); w = w + J.T @ np.linalg.solve(J @ J.T + np.eye(len(a)) * .02, goal - a)
+    return w
+
+
+def mirrored(D):
+    """the partner of every place of the head on its other side. No face is even, but the mix had the tip of the nose and the mouth two millimetres apart: 0.28 takes a good half of that away"""
+    from scipy.spatial import cKDTree
+    v = turn(D['V'][:NH].astype(float)); return cKDTree(v).query(v * (1, 1, -1))[1]
 
 
 class Head:
     def __init__(self):
-        D = self.D = ict(); P = people(); w = sum(P[k] * a for k, a in HERS.items()); self.fq, self.ft, self.mat = D['fq'], D['ft'], D['mat']
-        v = D['V'] + np.tensordot(w, D['ids'], 1); self.ex = dict(zip(D['ek'], D['ed']))
-        v = turn(v); chin = self.chin_y(v); top = v[:NH, 1].max(); s = self.s = (TOP - CHIN) / (top - chin)
-        v = v * s; v[:, 1] += TOP - top * s
-        ring = v[:NH][np.abs(v[:NH, 1] - 1.49) < .008]; ring = ring[np.abs(ring[:, 2]) < .062]; self.neck = (ring[:, 0].min() + ring[:, 0].max()) / 2
-        v[:, 0] += .004 - self.neck; self.v0 = v.astype(np.float64); self.v = self.v0.copy(); self.ex = {k: turn(e) * s for k, e in self.ex.items()}
+        D = self.D = ict(); P = people(); w = sum(P[k] * a for k, a in HERS.items()); self.fq, self.ft, self.mat = D['fq'], D['ft'], D['mat']; self.ex = dict(zip(D['ek'], D['ed']))
+        v, led = (turn(D['V'] + np.tensordot(q, D['ids'], 1)) for q in (w, lead(D, w))); chin = self.chin_y(v); top = v[:NH, 1].max(); s = self.s = (TOP - CHIN) / (top - chin)          # the mix gives size and place, or the eyes would leave their balls
+        v, led = v * s, led * s; up = TOP - top * s; v[:, 1] += up; led[:, 1] += up; ring = v[:NH][np.abs(v[:NH, 1] - 1.49) < .008]; ring = ring[np.abs(ring[:, 2]) < .062]; self.neck = (ring[:, 0].min() + ring[:, 0].max()) / 2
+        led[:, 0] += .004 - self.neck; led[:NH] += (led[mirrored(D)] * (1, 1, -1) - led[:NH]) * .28; self.v0 = led.astype(np.float64); self.v = self.v0.copy(); self.ex = {k: turn(e) * s for k, e in self.ex.items()}
 
     def chin_y(self, v):
         """lowest point of the chin: on the middle line, in front, where the face turns under"""
@@ -112,32 +131,30 @@ def _gap(b):
     g = np.array(g); g[np.abs(zs) > .0225] = 0; return zs, np.convolve(np.pad(g, 1, mode='edge'), [.25, .5, .25], 'valid') * .42
 
 
-# how she looks when she feels nothing: awake, calm and hard. The upper lids stand open, the lower ones are tight, the inner brows low, the lips firm
-REST = {'eyeWide_L': .20, 'eyeWide_R': .26, 'eyeSquint_L': .58, 'eyeSquint_R': .52, 'browDown_L': .70, 'browDown_R': .56, 'browInnerUp_L': -.30, 'browInnerUp_R': -.30, 'browOuterUp_L': .10, 'browOuterUp_R': .22, 'mouthPress_L': .46, 'mouthPress_R': .36, 'mouthDimple_L': .02, 'mouthDimple_R': .06, 'mouthSmile_R': .06, 'noseSneer_L': .04, 'noseSneer_R': .09, 'jawForward': .10}
+# how she looks when she feels nothing: awake and calm, the inner brows a little low, the lips closed. The frown of a fight is no part of it: the game's mood `focus` lies on top while a match runs
+REST = {'eyeWide_L': .14, 'eyeWide_R': .18, 'eyeSquint_L': .24, 'eyeSquint_R': .20, 'browDown_L': .26, 'browDown_R': .18, 'browInnerUp_L': -.14, 'browInnerUp_R': -.14, 'browOuterUp_L': .14, 'browOuterUp_R': .20, 'mouthPress_L': .12, 'mouthPress_R': .10, 'mouthDimple_L': .04, 'mouthDimple_R': .07, 'mouthSmile_L': .05, 'mouthSmile_R': .09, 'noseSneer_R': .03, 'jawForward': .06}
 
 
 def stare(v):
     """brings the brows down over the eyes, most at the nose, and lets them rise to the outside: a stare, no sad look"""
     x, y, z = v.T; a = np.abs(z); out = np.zeros_like(v); g = lambda c, w, r, up, down: np.exp(-((a - c) / w) ** 2) * np.exp(-((y - r) / np.where(y > r, up, down)) ** 2)
-    out[:, 1] = (-.0050 * g(.010, .013, 1.6450, .020, .0090) - .0050 * g(.027, .012, 1.6470, .020, .0090) - .0036 * g(.041, .012, 1.6460, .020, .0085)) * smooth(.080, .094, x); return out
+    out[:, 1] = (-.0036 * g(.010, .013, 1.6450, .020, .0090) - .0030 * g(.027, .012, 1.6470, .020, .0090) - .0014 * g(.041, .012, 1.6460, .020, .0085)) * smooth(.080, .094, x); return out
 
 
 def sculpt(H):
-    """from the mixed face to Sable: harder cheekbones and jaw, hollow cheeks, low straight brows, a nose that was hit once, lips closed"""
-    v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .24 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1]) * smooth(1.668, 1.652, v[:NH, 1])          # ears lie closer to the head
+    """from the mixed face to Sable: high cheekbones, low brows, a nose that was hit once, lips closed"""
+    v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .40 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1]) * smooth(1.668, 1.652, v[:NH, 1])          # ears lie closer to the head
     v += sum(e[k] * a for k, a in REST.items()); v += stare(v)
-    d = push(v, (.090, 1.604, .061), .016, (.0019, .0011, .0035), .92)          # cheekbone
-    d += push(v, (.090, 1.571, .049), .019, (-.0016, .0, -.0026), 1.05)        # hollow under it
-    d += push(v, (.052, 1.553, .060), .021, (.0002, -.0012, .0030), .92)       # angle of the jaw
-    d += push(v, (.082, 1.533, .042), .017, (.0004, -.0008, .0024), 1.) + push(v, (.107, 1.524, .0165), .010, (.0004, -.0003, .0016), 1.)           # edge of the jaw, corners of the chin
-    d += push(v, (.114, 1.521, .010), .010, (.0010, -.0002, .0001), 1.1) + push(v, (.1175, 1.5265, .0), .0145, (.0035, .0, .0))       # firm chin, well forward, no deep fold above it
+    d = push(v, (.090, 1.604, .061), .016, (.0016, .0012, .0024), .94)          # cheekbone
+    d += push(v, (.090, 1.571, .049), .019, (-.0008, .0, -.0011), 1.05)        # hollow under it
+    d += push(v, (.114, 1.521, .010), .010, (.0006, -.0002, .0), 1.1) + push(v, (.1175, 1.5265, .0), .0145, (.0018, .0, .0))       # firm chin, no deep fold above it
     d += push(v, (.083, 1.655, .064), .016, (-.0004, .0, -.0016), 1.)          # temple
     d += push(v, (.1285, 1.6135, .0), .0075, (.0002, .0, .0004))               # bridge of the nose, broken once and set well
     d += push(v, (.139, 1.598, .0), .012, (.0, .0002, .0009))                  # its tip went to her right
-    d += push(v, (.100, 1.6085, .034), .009, (.0009, -.0002, .0), .9)          # bags
-    d += push(v, (.111, 1.585, .031), .010, (-.0014, .0, -.0008), .9)          # fold from nose to mouth
+    d += push(v, (.100, 1.6085, .034), .009, (.0004, -.0001, .0), .9)          # bags
+    d += push(v, (.111, 1.585, .031), .010, (-.0006, .0, -.0003), .9)          # fold from nose to mouth
     d += push(v, (.122, 1.5835, .0125), .008, (.0, .0, -.0015), .85)           # slimmer wings of the nose
-    d += push(v, (.107, 1.562, .036), .009, (.0008, .0, .0008), 1.)            # skin beside the fold stands out a little
+    d += push(v, (.107, 1.562, .036), .009, (.0003, .0, .0003), 1.)            # skin beside the fold stands out a little
     d += push(v, (.114, 1.5555, .030), .006, (-.0012, .0, .0), 1.)             # no rim outside the corners of the mouth: in light from the side its inner slope was a dark smudge
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
     d += push(v, (.1255, 1.5645, .009), .008, (.0006, .0003, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0006, -.0002, .0), 1.)      # fuller lips
@@ -254,9 +271,9 @@ def shapes(H):
     """the ten face shapes, from the model's finer ones"""
     e = H.ex; both = lambda k: e[k + '_L'] + e[k + '_R']; out = np.zeros((len(MK), len(H.v), 3))
     for i, k in ((0, '_L'), (1, '_R')): out[i] = e['eyeBlink' + k] * 1.11 - e['eyeWide' + k] * REST['eyeWide' + k] + e['eyeSquint' + k] * (.62 - REST['eyeSquint' + k])
-    out[2] = e['jawOpen']
-    out[3] = both('mouthSmile') * .85 + both('cheekSquint') * .6 + both('mouthDimple') * .2
-    out[4] = both('noseSneer') + both('mouthUpperUp') * .75 + both('browDown') * .15 + both('cheekSquint') * .4
+    out[2] = e['jawOpen'] * .84
+    out[3] = e['mouthSmile_R'] * .58 + e['mouthSmile_L'] * .55 + both('cheekSquint') * .45 + both('mouthPress') * -.10          # small and calm, one corner a hair higher
+    out[4] = both('noseSneer') + both('mouthUpperUp') * .60 + both('browDown') * .15 + both('cheekSquint') * .4
     out[5] = both('browInnerUp') + both('browOuterUp') * .8
     out[6] = both('browDown') * .52 + both('browInnerUp') * -.15 + both('noseSneer') * .22
     out[7] = both('cheekPuff')

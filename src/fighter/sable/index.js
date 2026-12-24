@@ -5,6 +5,7 @@ import { createFighter } from '../create.js'
 const LOOK = {
   hair: { colour: 0x1d1714 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a },       // near black, brown eyes. Brows and lashes grow from the stencils in her file
   hair_shaved: { density: 120, coat: 0, width: .000075, length: .0042, soft: .0045, shades: .5, grey: 0, lift: .45 },       // cut with clippers: single dark hairs, no soft undercoat, the stubble in her skin picture gives the tone
+  hair_brow: { coat: .20, density: 190, width: .000050, length: .0072, lift: .2 },       // single fine hairs over the painted ones: a dense undercoat turns brows into black bars from afar
   hair_lash: { width: .000045, count: 150, length: .0078 },                      // fine lashes without paint
   skin_head: { pores: .25 }, skin_body: { pores: .5 },                          // her own pictures carry pores already: the full relief on top turns skin into orange peel
   leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0 },    // a nail is smooth

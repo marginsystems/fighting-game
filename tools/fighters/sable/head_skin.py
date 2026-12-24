@@ -38,8 +38,8 @@ class Paint:
         return out
 
 
-# where the hair ends, as angle round the head (0 in front, 90 at the ear, 180 behind) and height: over the forehead, a step back at the temple, the sideburn, tight round the ear and down behind it to the nape
-EDGE = [(0, 1.7005), (18, 1.7000), (29, 1.6955), (36, 1.6860), (41, 1.6720), (44.5, 1.6590), (48.5, 1.6500), (53, 1.6445), (56, 1.6385), (58.5, 1.6285), (60.5, 1.6140), (63, 1.6035), (67, 1.6000), (70, 1.6055), (73, 1.6215), (77, 1.6285), (85, 1.6310), (93, 1.6305), (98.5, 1.6255), (101.5, 1.6130), (104, 1.5985), (107, 1.5870), (112, 1.5775), (120, 1.5690), (131, 1.5605), (143, 1.5525), (160, 1.5460), (180, 1.5430)]
+# where the hair ends, as angle round the head (0 in front, 90 at the ear, 180 behind) and height: a round arch over the forehead down to the temple, the sideburn, tight round the ear and down behind it to the nape
+EDGE = [(0, 1.6975), (9, 1.6970), (19, 1.6945), (28, 1.6888), (35.5, 1.6805), (42, 1.6702), (48, 1.6590), (52.5, 1.6495), (55.5, 1.6410), (58, 1.6300), (60.5, 1.6150), (63, 1.6035), (67, 1.6000), (70, 1.6055), (73, 1.6215), (77, 1.6285), (85, 1.6310), (93, 1.6305), (98.5, 1.6255), (101.5, 1.6130), (104, 1.5985), (107, 1.5870), (112, 1.5775), (120, 1.5690), (131, 1.5605), (143, 1.5525), (160, 1.5460), (180, 1.5430)]
 
 
 def hair_area(x, y, z):
