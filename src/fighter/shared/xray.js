@@ -361,7 +361,7 @@ export class Xray {
     for (let i = 0; i < n; i++) write(i, rig.q[i], sub(rig.p[i], rot(rig.q[i], f.rest[i])), body.pose[(many + this.joint[i]) * 4 + 3])
     const q = qmul(rig.q[head], qz(-.33 * clamp(body.act?.x.jaw || 0))), hinge = add(rig.p[head], rot(rig.q[head], sub(f.hinge, f.rest[head]))); write(f.jaw, q, sub(hinge, rot(q, f.hinge)), body.pose[(many + this.joint[head]) * 4 + 3]); this.tBones.needsUpdate = true
     const g = body.group.position, world = (p) => [p[0] * body.facing + g.x, p[1] + g.y, p[2] + g.z], t = this.target, size = f.tall, on = (i, o) => world(add(rig.p[i], rot(rig.q[i], o)))
-    this.headAt.value.set(...on(head, [.03, .10, 0])); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1); u.uXhair.value = t && t.a === head && t.b === head ? .5 : 1
+    this.headAt.value.set(...on(head, [.03, .10, 0])); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1); u.uXhair.value = t && t.a === head && t.b === head ? 1 / (.1 + 1.9 * smooth(.3, .7, this.amount)) : 1      // at the head all the hair opens, and it is back before the skin has closed
     const last = this.last?.mesh.visible ? this.last : null, c = last ? this.placeOf(last) : [0, 1, 2].map((i) => (a[i] + b[i]) / 2); u.uXl.value.set(...c, smooth(0, .3, this.amount) * (.56 + .42 * this.pulse))
   }
   // the joint of the skeleton that carries a bone: the jaw hangs on the head

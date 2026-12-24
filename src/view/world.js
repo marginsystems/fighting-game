@@ -12,7 +12,7 @@ import { Feel } from './feel.js'
 import { Ahead } from './ahead.js'
 import { lerp, clamp, RAD } from '../math.js'
 
-const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held|down|rise)$/
+const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held|down|rise)$/, GIVE = 2.7      // steps of its reaction a body is ahead at the end of a long hit stop
 
 export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -51,9 +51,11 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       const spots = cast.map((h, i) => {
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         let x = lerp(f.prevX, f.x, still); const y = lerp(f.prevY, f.y, still); if (m.stop > 0 && (f.state === 'hit' || f.state === 'float')) x += (m.stop % 2 ? 1 : -1) * .012 * Math.min(1, m.stop / 6)
+        // a blow stops the rules and the one who strikes. The one who takes it gives way at once, or he would stand there unhurt for a fifth of a second
+        let step = df; if (mocap && m.stop > 0 && !over[i] && (f.state === 'hit' || f.state === 'float')) { step = real * 36; h.give = GIVE + ((h.give || 0) - GIVE) * Math.exp(-real * 24) }
         const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i])) }, me = eyes[i], you = eyes[1 - i], look = !over[i] && !BUSY.test(f.state) && me && you ? clamp(Math.atan2(you[1] - me[1], Math.max(.55, Math.abs(you[0] - me[0]))) / RAD, -34, 40) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
-        h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df, dt, x: p.x * h.face }); h.seen = true; if (you) h.body.watch?.(you)
+        h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: step, dt, x: p.x * h.face }); h.seen = true; if (you) h.body.watch?.(you)
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)

@@ -69,10 +69,10 @@ window.pairs = async (list, { n = 9, d = 5.2, pick = 0, up = .15 } = {}) => {
   }); await duo(rows, { n }); return JSON.stringify(out)
 }
 
-// a whole scene in full pictures of the real game: await show({ by: 0, move: 'G', gap: .9, from: 0, every: 8 }, { n: 20, cols: 5 }). real: every counts true pictures
+// a whole scene in full pictures of the real game: await show({ by: 0, move: 'G', gap: .9, from: 0, every: 8 }, { n: 20, cols: 5 }). jump: 20 starts the move in the air, that many pictures after the jump began
 window.show = async (r, { n = 20, cols = 5 } = {}) => {
   const W = innerWidth, H = innerHeight, w = W / cols, h = w * 9 / 16; sheet.width = W; sheet.height = H; pen.fillStyle = '#101214'; pen.fillRect(0, 0, W, H); document.querySelectorAll('b').forEach((b) => b.remove()); world.size(W, H, 1); log.length = 0
-  set({ gap: r.gap || 1, x: r.x ?? -.2, hp: r.hp }); const f = m.f[r.by || 0], o = m.f[1 - (r.by || 0)]; if (r.move) m.begin(f, r.move); if (r.scene) { m.winner = r.by || 0; m.daze(m.f[0].x, m.f[1].x); m.phase = 'finisher'; for (let k = 0; k < 20; k++) game.tick(1 / 60); game.cinema.stop(0); game.cinema.play(r.scene, r.by || 0, m) } let t = 0; const deepest = [], where = []
+  set({ gap: r.gap || 1, x: r.x ?? -.2, hp: r.hp }); const f = m.f[r.by || 0], o = m.f[1 - (r.by || 0)]; if (r.jump) { f.jumpX = r.ahead ?? 1; f.go('squat'); for (let k = 0; k < r.jump; k++) game.tick(1 / 60) } if (r.move) m.begin(f, r.move); if (r.scene) { m.winner = r.by || 0; m.daze(m.f[0].x, m.f[1].x); m.phase = 'finisher'; for (let k = 0; k < 20; k++) game.tick(1 / 60); game.cinema.stop(0); game.cinema.play(r.scene, r.by || 0, m) } let t = 0; const deepest = [], where = []
   for (let i = 0; i < n; i++) {
     const at = (r.from || 0) + i * (r.every || 6); while (t < at) { t++; game.tick(1 / 60) } pen.drawImage(canvas, 0, 0, W, H, (i % cols) * w, Math.floor(i / cols) * h, w - 1, h - 1); const s = game.cinema.now?.(), b = document.createElement('b'); b.textContent = `${at} ${s ? s.id[0] + Math.round(s.t) : f.state + '/' + o.state}`; b.style.left = (i % cols) * w + 3 + 'px'; b.style.top = Math.floor(i / cols) * h + 2 + 'px'; document.body.append(b)
     const P = world.cast.map((c) => { const q = c.body.where('waist'); return [+(q[0]).toFixed(2), +q[2].toFixed(2)] }); where.push(`${at}:${P.join(' ')}|${m.f.map((x) => x.x.toFixed(2)).join(' ')}`); void deepest

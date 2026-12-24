@@ -38,7 +38,7 @@ export class Feel {
     const u = this.w.post.u, off = (x, t) => { const y = x * Math.exp(-real / t); return y < .004 ? 0 : y }
     if (this.screen) u.uAt.value.set(...this.screen)
     u.uZoom.value = this.zoom; u.uFringe.value = this.split; u.uLines.value = this.lines; u.uFlash.value = this.flash * .5; u.uInk.value = this.ink > 0 ? 1 : 0; u.uWhite.value = this.white
-    this.zoom = off(this.zoom, .055); this.split = off(this.split, .085); this.lines = off(this.lines, .13); this.flash = off(this.flash, .07); if (this.ink > 0) { this.ink -= real * 60; if (this.ink > 0 && this.ink < 2.5) this.white = 1 }
+    this.zoom = off(this.zoom, .055); this.split = off(this.split, .085); this.lines = off(this.lines, .07); this.flash = off(this.flash, .07); if (this.ink > 0) { this.ink -= real * 60; if (this.ink > 0 && this.ink < 2.5) this.white = 1 }
   }
 }
 

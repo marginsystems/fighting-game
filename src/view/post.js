@@ -77,11 +77,12 @@ vec3 blur(vec2 uv) {                     // fast limbs smear along their way, st
 vec3 scene(vec2 uv) {
   vec3 c;
   if (uZoom > .001 || dot(uPan, uPan) > 1e-7) {                                        // a short streak toward the blow or along the pan
-    c = vec3(0.); float w = 0., j = hash(gl_FragCoord.xy + uTime);
-    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, uAt, t * uZoom * .22 * smoothstep(.04, .5, distance(uv, uAt))) + uPan * (t - .5); float k = 1. - t * .55; c += texture(tScene, q).rgb * k; w += k; }
-    c /= w;
-  } else c = blur(uv);
-  if (uFringe > .0005) { vec2 d = (uv - .5) * uFringe * .05; c.r = mix(c.r, texture(tScene, uv + d).r, .9); c.b = mix(c.b, texture(tScene, uv - d).b, .9); }
+    c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(uFringe * 3., .7);
+    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, uAt, t * uZoom * .22 * smoothstep(.04, .5, distance(uv, uAt))) + uPan * (t - .5); vec3 k = (1. - t * .55) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += texture(tScene, q).rgb * k; w += k; }
+    return c / w;                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
+  }
+  c = blur(uv);
+  if (uFringe > .0005) { vec2 d = (uv - .5) * uFringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
   return c;
 }
 void main() {
@@ -96,12 +97,12 @@ void main() {
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
   c += texture(tGlow, uv).rgb * uGlow;
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
-  if (uLines > .001) {                                                                  // thin streaks that run to the blow
-    vec2 p = (vUv - uAt) * vec2(asp, 1.); float a = atan(p.y, p.x) * 19., r = length(p), f = floor(uTime * 24.);
-    float q = hash(vec2(floor(a), f)), w = abs(fract(a) - .5), l = smoothstep(.5 * q, .5 * q - .16, w) * step(.52, q) * smoothstep(.30 + .30 * hash(vec2(floor(a), f + 7.)), .95, r / max(uLines, .3));
-    c = mix(c, vec3(1.25, 1.1, .86), l * min(uLines, 1.) * .85);
+  if (uLines > .001) {                                                                  // fine scratches of light at the border of the picture, all running to the blow. They never reach the fighters
+    vec2 p = (vUv - uAt) * vec2(asp, 1.); float a = atan(p.y, p.x) * 52., r = length(p), f = floor(uTime * 30.), id = floor(a);
+    float thin = .5 * (.08 + .30 * hash(vec2(id, f + 3.))), l = (1. - smoothstep(thin * .2, thin, abs(fract(a) - .5))) * step(.72, hash(vec2(id, f))) * smoothstep(.55 + .5 * hash(vec2(id, f + 7.)), 1.4, r);
+    c += (c * 1.2 + vec3(.16, .13, .09)) * l * min(uLines, 1.);
   }
-  c = film(max(c, 0.) * uExp / .6); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat), 0.); c = max((c - .36) * uCon + .36, 0.); c *= mix(uLow, uHigh, smoothstep(.0, .55, g));
+  c = film(max(c, 0.) * uExp / .6); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat), 0.); c = .36 * pow(c / .36, vec3(1. + (uCon - 1.) * 3.2)); c *= mix(uLow, uHigh, smoothstep(.0, .55, g));
   c = mix(c, uFlashCol, uFlash); c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
   if (uInk > .001) {                                                                    // one or two frames in pure black and white
     float k = dot(c, vec3(.3, .6, .1)); k = smoothstep(.40, .47, k + (hash(floor(gl_FragCoord.xy / 2.)) - .5) * .05); c = mix(c, vec3(uWhite > .5 ? 1. - k : k) * .95 + .02, uInk);

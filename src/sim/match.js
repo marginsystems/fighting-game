@@ -325,7 +325,7 @@ export class Match {
     const w = f.d.wide, t = f.d.tall
     if (f.state === 'down' || f.state === 'rise' || f.state === 'held' || f.state === 'cinema' || f.dead || (f.beaten && this.phase !== 'daze')) return null
     if (f.state === 'float' || f.state === 'wall') return f.juggle >= JUGGLE ? null : [f.x - w * 1.5, f.y + .05, f.x + w * 1.5, f.y + t * .82]
-    if (f.y > 0) return [f.x - w * 1.15, f.y + t * (shot && !f.move ? .36 : .20), f.x + w * 1.15, f.y + t]
+    if (f.y > 0) return [f.x - w * 1.15, f.y + t * (shot && !f.move ? .42 : .20), f.x + w * 1.15, f.y + t]
     const low = f.state === 'crouch' || (f.def?.low && !(f.def.leap && f.f > f.def.hits[0].from)) || ((f.state === 'guard' || f.state === 'hit') && f.crouched)
     return [f.x - w * 1.15, 0, f.x + w * 1.15, low ? f.d.low : t]
   }
@@ -384,7 +384,7 @@ export class Match {
     if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
     const cost = h.j ?? COST[h.kind], dmg = Math.round(h.dmg * scale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? EASY : 1)); f.dealt = n + 1; f.worn += cost; if (!shot) f.landed = 'hit'
     const wasAir = o.y > 0 || o.state === 'float' || o.state === 'wall', high = y - o.y
-    o.hitDir = from; o.level = high > o.d.tall * .72 ? 'high' : high < o.d.tall * .34 ? 'low' : 'mid'; o.heavy = h.dmg >= 90 || h.kind === 'heavy' || h.kind === 'crush' ? 2 : h.dmg >= 50 ? 1 : 0
+    o.hitDir = from; o.level = high > o.d.chin ? 'high' : high < o.d.tall * .34 ? 'low' : 'mid'; o.heavy = h.dmg >= 90 || h.kind === 'heavy' || h.kind === 'crush' ? 2 : h.dmg >= 50 ? 1 : 0
     o.crouched = o.state === 'crouch' || !!guardedBy?.low || ((o.state === 'hit' || o.state === 'guard') && o.crouched); o.spun = !!h.spin; o.kick = false
     // hits in a long string hold for less time and push further, a body in the air takes only so much: every combo ends
     const light = 1 / Math.sqrt(o.d.weight), tired = Math.max(0, n - 3) * 2.5, k = Math.max(.5, 1 - o.juggle * .06)

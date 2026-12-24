@@ -136,7 +136,8 @@ export function createAI(options = {}) {
   function* jump(dir = c.fwd) {
     const { me, foe } = c; for (let i = 0; i < 8 && me.y <= 0; i++) yield IN.U | dir; if (me.y <= 0) return
     const id = me.who === 'mako' ? (r() < .5 ? 'jB' : 'jC') : r() < .45 ? 'jB' : r() < .6 ? 'jC' : r() < .5 ? 'jA' : 'jS'
-    while (me.y > 0 && !(me.vy < 1.2 && c.gap < 1.45 && me.y < foe.d.tall)) yield 0
+    const h = me.d.moves[id].hits[0], wait = (h.from + 1) / 60, there = () => me.y + me.vy * wait - me.d.gravity * wait * wait / 2 + h.box[1]                // how high the foot will be when the blow comes out
+    while (me.y > 0 && !(me.vy < 1.2 && c.gap < 1.45 && there() < (foe.state === 'crouch' ? foe.d.low : foe.d.tall) - .06)) yield 0
     if (me.y > 0 && me.state === 'jump' && dir === c.fwd) { if (yield* press(id)) { const got = yield* lands(id); if (got === 'hit' && r() < .6 && ROUTES[me.who][id].length) yield* combo(id); while (me.y > 0 || me.state === 'land') yield 0; if (got === 'hit' && foe.state !== 'float') yield* strike(me.who === 'mako' ? 'A' : 'B'); else if (got === 'block') yield* pressure('jA') } }
     else { while (me.y > 0 || me.state === 'land') yield 0; yield* grab('G') }
   }

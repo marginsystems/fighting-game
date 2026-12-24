@@ -94,6 +94,7 @@ test('a page that opens straight in a fight has something to show behind the nam
 test('leaving the page pauses a fight, the title goes on', async () => {
   const t = table(), { g, ui, page } = t; g.start(); const hide = () => { page.hidden = true; for (const f of page.listeners.visibilitychange) f(); page.hidden = false }; hide(); assert.equal(g.paused, false); await t.enter(); t.run(1); hide(); hide(); assert.equal(g.paused, true); assert.equal(ui.open, 'pause')
 })
+// the tape leaves out the entrance, so its last step is not the last tick of the match it was taken from
 test('a tape plays the same fight again, to the last point', async () => {
   const t = table(), { g, run, tap } = t; await t.enter(); let n = 0; const log = []; t.events.on('hit', (e) => log.push([e.side, e.dmg, +e.x.toFixed(6)]))
   while (g.match.phase !== 'finisher' && !g.match.done && n++ < 900) { tap(['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'][n * 7 % 6]); if (n % 5 === 0) { t.key('KeyD'); run(.25); t.key('KeyD', false) } if (n % 11 === 0) tap('KeyW') } run(1.5)
