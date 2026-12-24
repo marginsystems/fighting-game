@@ -1,5 +1,5 @@
 """Builds the foundry: python3 tools/stage/fetch.py once, then python3 tools/stage/build.py
-Writes public/stage/stage.glb, the texture sheets in public/stage/tex and tools/stage/.cache/stage.blend (for bake.py). --size 1024 sets the texture size, --no-tex skips the pictures."""
+Writes public/stage/stage.glb, the texture sheets in public/stage/tex and tools/stage/.cache/stage.blend (for bake.py). --size 1024 sets the texture size, --no-tex skips the pictures, --words paints only the words on the walls."""
 import importlib, json, math, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -66,8 +66,9 @@ def textures():
             for oy in (-n * 2, 0, n * 2): d.line([(x + ox, y + oy), (x + ox + math.cos(a) * l, y + oy + math.sin(a) * l)], fill=int(r.uniform(60, 255)), width=1 if r.random() < .85 else 2)
     scr = np.asarray(im.resize((n, n), Image.LANCZOS)) / 255.; total += save(np.stack([cloud, drips, np.clip(scr * 1.6, 0, 1)], -1), f'{out}/dirt.webp', 90)
     total += floor_mask(out)
-    try: total += night(f'{K.OUT}/sky.webp')
-    except (OSError, RuntimeError) as e: lost.append('sky'); print('WITHOUT', 'sky', repr(e)[:200])       # Blender says RuntimeError when the file is not there
+    for name, paint in ('words', lambda: words(out)), ('sky', lambda: night(f'{K.OUT}/sky.webp')):
+        try: total += paint()
+        except Exception as e: lost.append(name); print('WITHOUT', name, repr(e)[:200])       # whatever goes wrong with one of them, the others are painted, and main() stops at the end and names it
     print('textures: %.2f MB' % (total / 1e6)); return lost
 
 
@@ -126,7 +127,15 @@ def floor_mask(out):
     return save(np.stack([wet, paint, chalk], -1), f'{out}/floor_mask.webp', 88)
 
 
+def words(out):
+    """Old words on the long walls, white on black: a row for each wall, 10 x 1.25 m, a word for each of its two bays."""
+    k = 4; im = Image.new('L', (1024 * k, 256 * k), 0); d = ImageDraw.Draw(im); f = ImageFont.truetype(f'{K.OUT}/../fonts/big-shoulders-display.woff2', 128 * k); f.set_variation_by_axes([800])
+    for i, word in enumerate(('SAFETY', 'FIRST', 'CASTING', 'BAY 4')): d.text(((256 + 512 * (i % 2)) * k, (64 + 128 * (i // 2)) * k), word, fill=255, font=f, anchor='mm')
+    return save(im.resize((1024, 256), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.8)), f'{out}/words_mask.webp', 80)
+
+
 def main():
+    if '--words' in sys.argv: os.makedirs(f'{K.OUT}/tex', exist_ok=True); return print('words', words(f'{K.OUT}/tex'))
     S = K.Scene(); S.node('static'); B.clean(); used = []
     for n in PARTS:
         if os.path.exists(f'{K.HERE}/{n}.py'):

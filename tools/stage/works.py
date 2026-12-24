@@ -252,6 +252,8 @@ def finish(a, far_, sky):
     # a bulb is a few points wide: hard and much brighter than white it would twinkle, and on the screen it would be a little square. So it is held near white, melts into a round soft light and shines into the mist
     # around it. Whatever is wider than seven points (windows, gates, slag) stays as it is
     out = out * BRIGHT; top = lum(out); n = 2 * round(3 * k) + 1; wide = np.maximum(nd.grey_opening(top, (n, n, 1)), .8); over = np.maximum(top - wide, 0); bulb = out * over / np.maximum(top, 1e-6); soft = bulb * 1.6 * (1 - np.exp(-over / 1.6)) / np.maximum(over, 1e-6); out = out - bulb + blur(soft, 1.8) * .9 + blur(soft, 4.5) * .9 + blur(soft, 13) * 1.1
+    # near the end of its scale one step of the picture is a great step of light: the flame got green spots there. So the brightest is held below it and keeps its colour, and the flame has a soft edge
+    peak = out.max(2, keepdims=True); out = out + (blur(out, 1.3) - out) * np.clip(blur(peak, 1.3) - 1.8, 0, 1); peak = np.maximum(out.max(2, keepdims=True), 1e-6); out = out * np.where(peak > 1.5, (1.5 + 1.9 * (1 - np.exp(-(peak - 1.5) / 1.9))) / peak, 1)
     return out * (1 - edge) + sky * edge
 
 

@@ -135,11 +135,11 @@ def walls(S):
     S.add('brick', quad((-X, LOW, zb), (X, LOW, zb), (X, sill, zb), (-X, sill, zb)), quad((-X, top, zb), (X, top, zb), (X, e + .6, zb), (-X, e + .6, zb)), density=.6); S.add('concrete', box(2 * X, .16, .5, .02, (0, sill + .02, zb + .12), skip='yxX'))
     for i in range(H['bays'] + 1): x = -X + i * bay; S.add('brick', box(1.15, top - sill, .55, .02, (x, (top + sill) / 2, zb + .08), skip='yYz'), density=.7); S.add('paint', beam((x, LOW, zb + .52), (x, e, zb + .52), .22, .26, .018, up=(0, 0, 1)))
     for i in range(H['bays']): window(S, -X + (i + .5) * bay, sill + .1, zb + .05, bay - 1.2, top - sill - .15, 8, 9)
-    # long sides: sheet above brick, high windows
+    # long sides: sheet above brick, high windows from pillar to pillar
     for s in (-1, 1):
         f = (lambda a, b, c, d: quad(a, b, c, d)) if s < 0 else (lambda a, b, c, d: quad(b, a, d, c))
         S.add('brick', f((s * X, LOW, zf), (s * X, LOW, zb), (s * X, 3.0, zb), (s * X, 3.0, zf)), density=.45); S.add('sheet', f((s * X, 3.0, zf), (s * X, 3.0, zb), (s * X, 4.6, zb), (s * X, 4.6, zf)), f((s * X, 7.4, zf), (s * X, 7.4, zb), (s * X, e + .2, zb), (s * X, e + .2, zf)), density=.35)
-        for z in np.arange(zb + 2.6, zf - 1, 5.0): window(S, s * X, 4.65, z, 4.2, 2.7, 7, 4, -90 * s, .2, .7); S.add('paint', beam((s * (X - .2), LOW, z + 2.5), (s * (X - .2), e, z + 2.5), .24, .3, .02))
+        for z in np.arange(zb + 2.6, zf - 1, 5.0): window(S, s * X, 4.6, z, 4.76, 2.8, 7, 4, -90 * s, .2, .7); S.add('paint', beam((s * (X - .2), LOW, z + 2.5), (s * (X - .2), e, z + 2.5), .24, .3, .02))
     # wall behind the camera: sheet with a great sliding door
     S.add('sheet', quad((X, LOW, zf), (-X, LOW, zf), (-X, e + 3.2, zf), (X, e + 3.2, zf)), density=.3); S.add('paint', box(6.4, 5.4, .14, .02, (-3.2, 2.3, zf - .2), skip='Z')); S.add('yellow', beam((-9, 5.2, zf - .35), (5, 5.2, zf - .35), .16, .22, .016))
     for x in (-11.2, -5.6, 0, 5.6, 11.2): window(S, x, 5.7, zf - .06, 4.4, 2.1, 6, 3, 180, .15, .8)

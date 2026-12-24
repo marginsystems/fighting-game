@@ -5,7 +5,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | Source | Licence | Used for |
 | --- | --- | --- |
 | [three.js](https://threejs.org) | MIT | drawing |
-| [Big Shoulders](https://github.com/xotypeco/big_shoulders) by Patric King, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | strong typeface of the interface, `public/fonts/big-shoulders-display.woff2` |
+| [Big Shoulders](https://github.com/xotypeco/big_shoulders) by Patric King, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | strong typeface of the interface, `public/fonts/big-shoulders-display.woff2`. The words on the long walls of the foundry are painted with it (`public/stage/tex/words_mask.webp`) |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | quiet typeface of the interface, `public/fonts/archivo.woff2` |
 | [threejs-skills](https://github.com/marginsystems/threejs-game-rendering) | MIT | light probes, wet floor, lens, bake |
 | [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters and the crowd |

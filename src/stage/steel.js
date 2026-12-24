@@ -64,6 +64,9 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
+#ifdef SHEET
+uniform sampler2D tWords;
+#endif
 uniform vec3 uFireAt, uFireCol; uniform vec4 uFireOut; uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #if defined(MAPPED)
 uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
@@ -107,6 +110,9 @@ void main() {
   { const vec2 SIZE = vec2(2.6, .92); float wall = max(step(15. - abs(vP.x), .2) * step(.7, an.x), step(min(15. - vP.z, vP.z + 18.5), .2) * step(.7, an.z)); vec2 s = q / SIZE, px = fwidth(q); s.x += .5 * mod(floor(s.y), 2.); vec2 w = fract(s); vec3 h = fract(floor(s.xyx) * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   float down = (1. - w.y) * SIZE.y, side = min(w.x, 1. - w.x) * SIZE.x, run = texture2D(tDirt, vec2(q.x * 1.9 + h.x, q.y * .05 + h.y)).r * .55 + texture2D(tDirt, vec2(q.x * 5.3 + h.y, q.y * .13)).r * .45; run = smoothstep(.46, .62, run + .08 * h.z) * (.25 + .75 * exp(-down * 2.6)) * .9 * wall;
   alb *= mix(1., mix(.45, 1.05, .5 * (h.x + h.y)), wall); alb = mix(alb, mix(vec3(.045, .031, .025), vec3(.092, .056, .036), smoothstep(.25, .75, cloud * .7 + d2.b * .4)), smoothstep(.72, .82, h.z) * smoothstep(.22, .50, cloud + .25 * d2.g) * .9 * wall);
+  // old words in white paint on the long sides, one in each bay: SAFETY FIRST on the left, CASTING BAY 4 on the right (tools/stage/build.py)
+  vec2 on = vec2(sign(vP.x) * (vP.z + 3.4) * .1 + .5, (4.52 - vP.y) / 1.25), in_ = step(abs(on - .5), vec2(.5)); float ink = texture2D(tWords, vec2(on.x, (clamp(on.y, 0., 1.) + step(0., vP.x)) * .5)).r, soft = clamp(fwidth(ink) * .7, .04, .5), old = smoothstep(.62, .40, cloud * .75 + .35 * d2.r - .12 * h.x);
+  ink = smoothstep(.5 - soft, .5 + soft, ink) * wall * step(.7, an.x) * in_.x * in_.y * mix(.25, .95, old); alb = mix(alb, vec3(.40, .385, .35) * (.6 + .5 * d2.r), ink); rough = mix(rough, .75, ink); metal *= 1. - ink;
   alb = mix(alb, vec3(.085, .043, .024) * (.7 + .6 * d2.b), run); rough = mix(rough, .9, run); metal *= 1. - run;
   alb *= 1. - .55 * wall * smoothstep(3.4, .4, abs(vP.x - .4)) * smoothstep(4.4, 6.6, vP.y) * step(vP.z, -17.) * smoothstep(.2, .7, cloud + .25);
   alb *= 1. - .65 * wall * max(max(smoothstep(.030 + px.y, 0., down), smoothstep(px.y * 1.5, 0., SIZE.y - down)) * min(1., .030 / max(px.y, .001)), smoothstep(.012 + px.x, 0., side) * min(1., .012 / max(px.x, .001))); }
@@ -160,7 +166,7 @@ void main() {
 // light that comes out of things: lamps, and the night behind dirty glass
 const GLOW = /* glsl */`
 ${AIR}${REFLECT}${SKY}
-varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC; uniform sampler2D tDirt; uniform float uKind;
+varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC; uniform sampler2D tDirt; uniform float uKind; uniform vec2 uRange;
 #if defined(MAPPED)
 varying vec2 vL;
 #elif defined(DOTS)
@@ -172,10 +178,14 @@ void main() {
   vec4 tone = clamp(vC, 0., 1.); vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
   if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * (.35 + .65 * nv) * uCool;          // tone.a: the cold floodlight behind the great wheel
   else {                                                               // old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
-    vec2 q = abs(vN.y) > .4 ? vP.xz : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(tone.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
+    vec2 q = abs(vN.y) > .4 ? vP.xz : abs(vN.x) > .7 ? vP.zy : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(tone.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
     if (vP.z < -18. && fract(tone.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
     vec3 wave = vec3(tone.g - .5, tone.b - .6, 0.) * .010 + vec3(sin(q.y * 9. + tone.g * 40.), sin(q.x * 7. + tone.b * 40.), 0.) * .0011; dirt *= .8; c = outside(normalize(d + wave), 1.) * (1. - dirt) * (.65 + .5 * tone.b) + (outside(d, 90.) * .55 + vec3(.012, .013, .015)) * dirt * (.6 + .8 * s); c *= uCool;
     vec3 r = reflect(d, dot(n, d) > 0. ? -n : n); c += around(vP, r, .12 + .3 * dirt) * (.04 + .5 * pow(1. - nv, 5.)) * mix(uCool, uHot, .6);
+#ifdef DOTS
+    // long sides: one pane in nine was closed with a board or a piece of sheet, in the light that was baked for it
+    float shut = step(14.8, abs(vP.x)) * step(fract(tone.g * 91.7), .11); if (shut > 0.) { float wood = step(.5, fract(tone.g * 53.3)), grain = texture2D(tDirt, wood > .5 ? vec2(q.x * .31, q.y * 3.7) : q * .9).r; c = mix(vec3(.060, .058, .055), vec3(.105, .074, .046), wood) * (.45 + 1.1 * grain) * (1. - .4 * a) * (clamp(vCool, 0., 1.) * uRange.x * uCool * uNight.rgb + clamp(vHot, 0., 1.) * uRange.y * uHot * uNight.a); }
+#endif
   }
   gl_FragColor = vec4(air(c, vP), 1.);
 }`
@@ -187,8 +197,8 @@ export function envDefines(env) { const h = env.image?.height || 256, m = Math.l
 export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }) {
   const aniso = quality === 'low' ? 2 : 8, names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'], tex = {}, blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true
   const jobs = names.flatMap((n) => ['c', 'n', 'm'].map((k) => loadPicture(`tex/${n}_${k}.webp`, { srgb: k === 'c', aniso }).then((t) => { tex[n + k] = t })))
-  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank); let cool, hot, dirt
-  await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t))])
+  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank); let cool, hot, dirt, words
+  await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t)), loadPicture('tex/words_mask.webp', { wrap: false, aniso }).then((t) => (words = t))])
   const all = new Map(), shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
   // node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door less open than it hangs in the fight
   const places = {}, lamps = [[{ at: U.uPourAt.value, colour: U.uPourCol.value, size: .3 }, { at: U.uDoorAt.value, colour: U.uDoorCol.value.clone().multiplyScalar(D.motion.seams + (1 - D.motion.seams) * D.motion.baked), size: .5 }], U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: .02, cone: true }))]
@@ -197,9 +207,9 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
     else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}) },
-      uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
+      uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), ...(name === 'sheet' ? { tWords: { value: words } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
     if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m
   }
-  return { of, places, tex, shared, cool, hot, dirt, blank, defs, dispose() { for (const m of all.values()) m.dispose(); for (const t of [...Object.values(tex), cool, hot, dirt, blank]) t.dispose() } }
+  return { of, places, tex, shared, cool, hot, dirt, blank, defs, dispose() { for (const m of all.values()) m.dispose(); for (const t of [...Object.values(tex), cool, hot, dirt, words, blank]) t.dispose() } }
 }
