@@ -49,7 +49,7 @@ const kinds = {
 }
 
 export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx = -22 }) {
-  const me = { nav }, rows = items.filter(Boolean).map((o) => Object.assign(kinds[o.kind || 'act'](o, me), { name: o.name })), box = el('div.list', { role, 'aria-label': label }, rows.map((r) => r.box)), go = rows.filter((r) => !r.dead); let at = Math.min(focus, go.length - 1), open = false, turn = 0
+  const me = { nav, side: 1 }, rows = items.filter(Boolean).map((o) => Object.assign(kinds[o.kind || 'act'](o, me), { name: o.name })), box = el('div.list', { role, 'aria-label': label }, rows.map((r) => r.box)), go = rows.filter((r) => !r.dead); let at = Math.min(focus, go.length - 1), open = false, turn = 0
   rows.forEach((r) => { r.m = move(r.box, { x: dx, o: 0 }); if (r.dead) return; r.l = r.box.querySelector('.label'); r.q = r.box.querySelector('.rt'); if (r.q) r.dim = move(r.q, { o: .84 }) })
   const plate = marker(box, go.map((r) => r.l)), scroll = springs({ y: 0 }, ({ y }) => { if (box.parentNode?.classList.contains('scroll') && open) box.parentNode.scrollTop = y })
   const pick = (i, by = 'nav') => {
@@ -68,8 +68,8 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       if (cmd === 'back') { onBack?.(); return true } if (cmd === 'ok') { press(r); return true } r?.[cmd]?.(); return true
     },
     size() { for (const r of rows) r.size?.(); plate.size() },
-    enter(wait = 0) { const mine = ++turn; open = true; me.size(); rows.forEach((r, i) => { r.m.set({ x: dx }); r.m.to({ x: 0, o: 1 }, SOFT, wait + Math.min(i, 14) * .022) }); plate.show(false); later(wait + .10, () => { if (mine === turn && open) { pick(at, 'now'); plate.show(true) } }) },
-    leave() { turn++; open = false; plate.show(false); rows.forEach((r, i) => r.m.to({ x: dx * .6, o: 0 }, { f: 9, z: 1 }, Math.min(i, 8) * .005)) },
+    enter(wait = 0) { const mine = ++turn; open = true; me.size(); rows.forEach((r, i) => { r.m.set({ x: dx * me.side }); r.m.to({ x: 0, o: 1 }, SOFT, wait + Math.min(i, 14) * .022) }); plate.show(false); later(wait + .10, () => { if (mine === turn && open) { pick(at, 'now'); plate.show(true) } }) },
+    leave() { turn++; open = false; plate.show(false); rows.forEach((r, i) => r.m.to({ x: dx * .6 * me.side, o: 0 }, { f: 9, z: 1 }, Math.min(i, 8) * .005)) },
     value(name, v) { rows.find((r) => r.name === name)?.set?.(v) },
   })
 }

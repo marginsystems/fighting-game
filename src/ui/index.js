@@ -40,7 +40,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
   const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
   const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
-  let wide = null, turn = 0, driven = false, warm = null, casts = 0
+  let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
     // reading text never gets smaller than 12 px. In a smaller window the logo, the names and the room around them go on with the window: --d
@@ -49,9 +49,14 @@ export function createUI(root, { onAction = () => {} } = {}) {
   }
   // casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
   const cast = async () => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list) }
-  const fit = () => { size(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
-  // the cross: mouse, finger, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
+  const fit = () => { size(); if (told) hinting(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
+  // the cross: mouse, finger, the View button of a gamepad, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
   const lit = (on) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : .74 }, SNAP), leave = () => { ui.prompt(''); act('hint') }
+  // the hint stands as long as it is wanted. Only where a note needs its place it steps aside and comes back
+  // the places are those of the layout, where both come to rest, not where a spring holds them right now
+  const spot = (e) => { let l = 0, t = 0; for (let n = e; n && n !== box; n = n.offsetParent) { l += n.offsetLeft; t += n.offsetTop } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight } }
+  const meet = (a, b, air = 8) => a.l < b.r + air && b.l < a.r + air && a.t < b.b + air && b.t < a.b + air
+  const hinting = () => { const on = !!told && !(noted && [help.firstChild, shut].some((e) => meet(spot(news.firstChild), spot(e)))); shut.style.pointerEvents = on ? 'auto' : 'none'; nav.aside(on ? leave : null); if (!on) { shut.blur(); lit(false) } return hint.to(on ? { y: 0, o: 1 } : { y: 14, o: 0 }, SNAP) }
   for (const [name, on] of [['focus', true], ['pointerenter', true], ['blur', false], ['pointerleave', false]]) shut.addEventListener(name, () => lit(on))
   shut.addEventListener('click', leave); shut.addEventListener('keydown', (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave() })
   Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
@@ -69,8 +74,12 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // black bars for a scene; the fight display and the thumbs step aside and come back
     letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
     // stays until prompt('') or its cross takes it away
-    prompt(text) { shut.style.pointerEvents = text ? 'auto' : 'none'; if (!text) { shut.blur(); lit(false); return hint.to({ y: 14, o: 0 }, SNAP) } tip.replaceChildren(...keyed(text)); return hint.to({ y: 0, o: 1 }, SNAP) },
-    toast(text, seconds = 1.8) { const mine = ++turn; news.replaceChildren(el('span', keyed(text))); toast.set({ y: -10 }); toast.to({ y: 0, o: 1 }, SNAP); return new Promise((go) => later(seconds, () => { if (mine === turn) toast.to({ y: -8, o: 0 }, SNAP); go() })) },
+    prompt(text) { told = text || ''; if (told) tip.replaceChildren(...keyed(told)); return hinting() },
+    // a note goes by itself. In a scene it stands in the lower black bar, never on the picture
+    toast(text, seconds = 1.8) {
+      const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; if (told) hinting(); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)
+      return new Promise((go) => later(seconds, () => { if (mine === turn) { noted = false; toast.to({ y: from * 8, o: 0 }, SNAP); if (told) hinting() } go() }))
+    },
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
     title(d) { clean(); kit.show('title', d) },
     select(d) { clean(); choose.fill(d || {}); if (kit.now !== choose) kit.open(choose); else choose.came() },

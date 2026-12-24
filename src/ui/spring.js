@@ -75,12 +75,6 @@ export function move(el, at = {}) {
   }), { el })
 }
 
-// Lists and layout: do a change, then let everything travel from where it was
-export function flow(box, change, how = SOFT) {
-  const kids = [...box.children], was = new Map(kids.map((k) => [k, k.getBoundingClientRect()])); change()
-  for (const k of box.children) { const a = was.get(k); if (!a) continue; const b = k.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < .5) continue; const m = k.flow ||= move(k, { x: 0, y: 0 }); m.set({ x: m.at('x') + dx, y: m.at('y') + dy }); m.to({ x: 0, y: 0 }, how) }
-}
-
 // A number on wheels: every digit rolls to its place. `places` cells, empty ones fade away.
 // align 'left' or 'right': the digits also close up to their real widths (call size() once the typeface is there), without it they keep fixed places
 export function wheels(box, places, { how = { f: 5, z: .72 }, lead = false, align = '', air = 0 } = {}) {
