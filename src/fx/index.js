@@ -148,9 +148,9 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // thrown against the barrier. Its two tubes ring: sparks leave them in sheaves, and what sat on them jumps off along the whole length: rust, water, dust. The fire stands behind the back that hit them
     wall(e) {
       const s = Math.sign(e.dir || e.x || 1), x = s * Math.min(Math.abs(e.x) + .44, 5.24), p = e.power ?? 1, high = e.y > 2.1, y = high ? e.y - .4 : 1.06          // the upper tube. Somebody who flies over it hits what stands behind
-      out.rail(x, y, s, 270, 46, 25, { loose: 150 }); if (!high) out.rail(x, .69, s, 110, 14, 15, { late: .035, loose: 50 }); out.slag(x - s * .05, y, .05, -s * .5, .8, 1.2, 28); out.embers(x, y, 0, -s * .6, .8, 80, .9); out.shed(x, y, s, high ? .5 : 1); out.plates(x, y, s, 8); out.floor(x - s * .15, 0, -s, 6, .32, 2.8, .40)
+      out.rail(x, y, s, high ? .7 : 1); out.slag(x - s * .05, y, .05, -s * .5, .8, 1.1, 20); out.embers(x, y, 0, -s * .3, .9, 40, .8); out.shed(x, y, s, high ? .5 : 1); out.plates(x, y, s, 1); out.floor(x - s * .15, 0, -s, 6, .32, 2.8, .40)
       out.sweat(x - s * .25, e.y + .35, .10, s * .5, .8, 60, 7)          // it is knocked out of the one who hit it
-      flash.add(CORE, x, y, .02, -s * .4, .9, 0, .08, .46, .70, 1.25, 1, .93, .82, .5); flash.add(FAN, x, y, .02, -s * .45, .89, 0, .10, .95, 1.75, 1, 1, .84, .62, .45, bell() * .3); flash.add(FAN, x, y, .02, -s * .6, -.8, 0, .07, .55, 1.05, .8, 1, .84, .62, .45, bell() * .3)
+      flash.add(CORE, x, y, .02, s * .35, .94, 0, .07, .34, .52, 1.2, 1, .93, .82, .5); flash.add(FAN, x, y, .02, s * .45, .89, 0, .09, .62, 1.25, 1, 1, .84, .62, .45, bell() * .5)
       light(x - s * .02, y + .10, .40, [1, .86, .68], 1.7 * p, 4.5, 14); light(x + s * .10, y + .30, -.55, HOT, 8 * p, 7, 8); warp.add(SHOCK, x, y, 0, -s, .2, 0, .20, .2, 1.8 * p, 1)          // close to the steel, so one side of the body is bright and the other stays dark
     },
     // a flying thing meets another, or its end
@@ -222,7 +222,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
-      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
+      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now * .67 + truth * .33, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
     },
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before.
@@ -234,10 +234,10 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   }
   // what has stopped a shot: 1 a body, -1 steel. It is written on the shot that flew there, for this one picture. by: who threw it. A burst names nobody: there two shots have met, or one has struck the barrier
   function stop(e, went, by = e.by) { for (const s of shots.values()) if ((by ?? s.side) === s.side && Math.abs(s.x - e.x) < 1 && Math.abs(s.y - e.y) < 1) s.went = went }
-  // three blades have come to the end of their flight. Steel sends them back: a guard, armour, another blade, the barrier. A body lets them go on behind it. If nothing stopped them, the round is over, and they fly on and fall. Always past the fighters. They turn over, jump on the floor and lie there until they are cold
+  // three blades have come to the end of their flight. Steel sends them back, hard: a guard, armour, another blade, the barrier. A body lets them go on, and they come out behind it. If nothing stopped them, the round is over, and they fly on and fall. Always past the fighters and never before a face. They turn over, jump on the floor and lie there until they are cold
   function spill(q) {
-    const went = q.went, on = q.dir * (went < 0 ? -1 : 1), slow = went < 0 ? .5 : went ? 1.6 : 5, more = went < 0 ? 1.6 : 2.6, up = went ? 1.9 : .2, high = went ? 2.4 : .8
-    for (let i = -1; i < 2; i++) steel.drop(q.x - q.dir * Math.abs(i) * .10, q.y + i * .085, .16 + i * .06, on * (slow + r() * more), up + r() * high, (i < 1 ? 1 : -1) * (1.3 + r() * 1.4), -q.dir * (q.spin + i * 1.9), -on * (15 + r() * 20), .5 + i * .35, i ? 1.9 : 2.5, i ? .50 : .62)
+    const [on, more, up, high] = q.went < 0 ? [-3.6, -3.4, 2.2, 3.2] : q.went ? [2.6, 3, 1.2, 2.6] : [6, 2.6, .2, .8], far = q.went > 0 ? .34 : 0
+    for (let i = -1; i < 2; i++) { const v = q.dir * (on + r() * more); steel.drop(q.x + q.dir * (far - Math.abs(i) * .10), q.y + i * .085, far ? -.26 - r() * .10 : .16 + i * .06, v, up + r() * high, far ? -.3 - r() * 1.4 : (i < 1 ? 1 : -1) * (1.6 + r() * 1.6), -q.dir * (q.spin + i * 1.9), -Math.sign(v) * (18 + r() * 20), .5 + i * .35, i ? 1.9 : 2.5, i ? .50 : .62) }
   }
   function ring(x, y, z, hard) { for (let i = 0; i < 3 + hard; i++) sparks.add(x, y + .01, z, bell() * 1.6, .4 + r() * hard * .5, bell() * 1.4, .10 + r() * .22, .0018 + r() * .0012, 4, .02, .9) }
   function level(v) { out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v }

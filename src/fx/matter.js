@@ -3,8 +3,8 @@ import { WISP, BURST, ROLL } from './smoke.js'
 import { SWEAT, BLOOD } from './liquid.js'
 import { clamp, lerp } from '../math.js'
 
-export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170], RUST = [.176, .152, .126]
-const SHEAF = [-.26, .95, .18, -.72, .55, .42, -.93, .02, .36, -.36, -.90, .20, .10, .44, .88, .06, .40, -.90]          // ways in which a struck tube throws sparks: into the hall, up, toward us
+export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170], RUST = [.205, .158, .114]
+const JET = [.35, 1, 1, .95, .28, .8, .45, -.85, .75, -.8, .62, .6]          // where the air goes that a body squeezes out against a barrier: along the blow, up, how strong
 
 export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) {
   let gore = 'full', wx = 0, wy = 0, wz = 0; const finger = new Float32Array(16)
@@ -35,22 +35,28 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
         sparks.add(x + c * o, y + s * o, z + t * o, c * v, s * v, t * v, big ? .16 + r() * .26 : .10 + r() ** 1.7 * .75, big ? .0022 + r() * r() * .0034 : .0010 + r() ** 3 * .0030, big ? 8 : 7 + r() * 5, big ? .026 + r() * .030 : .010 + r() * .018, .82 + r() * .30, r() < .3 ? .15 : .55 + r() * .45, r() ** 2 * .035 - .022)
       }
     },
-    // a tube of steel that runs away from us and is struck: sparks leave it in sheaves, up over the back that hit it, into the hall, down through the mesh and along the tube, each with its own strength, and they start along its length. s: the side it stands on
-    rail(x, y, s, n, long, speed, { loose = 0, late = 0 } = {}) {
-      const turn = bell() * .30, c = Math.cos(turn), q = Math.sin(turn); for (let i = 0; i < 6; i++) finger[i] = .55 + r() * .45
-      for (let i = 0; i < (n + long) * few; i++) {
-        const big = i < long * few, k = r() * 6 | 0, j = k * 3, wide = r() < .28 ? .75 : .13, a = SHEAF[j] + bell() * wide, b = SHEAF[j + 1] + bell() * wide, d = SHEAF[j + 2] + bell() * wide, l = Math.hypot(a, b, d) || 1, v = speed * finger[k] * (big ? .45 + r() * .75 : .10 + .95 * r() ** 1.35) / l, dx = (a * c - b * q) * s * v, dy = (b * c + a * q) * v, dz = d * v, o = big ? .008 + r() * .012 : r() * .004
-        const life = big ? .18 + r() * .34 : .12 + r() ** 2 * .80, drag = big ? 7 + r() * 3 : 6 + r() * 6, px = x + dx * o, py = y + bell() * .03 + dy * o, pz = bell() * .34 + dz * o; sparks.add(px, py, pz, dx, dy, dz, life, big ? .0022 + r() ** 3 * .0055 : .0011 + r() ** 3 * .0032, drag, big ? .024 + r() * .034 : .011 + r() * .018, big ? .88 + r() * .24 : .68 + r() * .40, r() < .25 ? .35 : 0, r() * r() * .04 - .013 + late)
-        if (!big && !late && life > .22 && r() < .3) sparks.fork(px, py, pz, dx, dy, dz, life, drag, 4 + Math.floor(r() * 4), .95, 0)
+    // a barrier of steel that runs away from us and is struck. The place itself throws a torn fan over the tube and on with the blow: how many sparks go a way and how far they get has holes and peaks, so no star stands there. Then the blow runs along the tubes: posts and links of the chain knock one after the other, and what was hot rains down
+    rail(x, y, s, p) {
+      for (let i = 0; i < 16; i++) finger[i] = i < 8 ? r() ** 1.5 : .22 + r() ** 1.3 * .78; const at = (o, t) => { t = clamp(t, 0, 6.99); const i = t | 0, f = t - i; return lerp(finger[o + i], finger[o + i + 1], f * f * (3 - 2 * f)) }, n = 210 * p * few, long = 34 * few
+      for (let i = 0; i < n + long; i++) {
+        const big = i < long; let a = 0, t = 0; for (let k = 0; k < 4; k++) { a = .30 + bell() * (r() < .3 ? 2.2 : 1.25); t = (a + 1.9) / 4.4 * 7; if (r() < at(0, t) + .06) break }
+        const v = 29 * at(8, t) * (big ? .50 + r() * .65 : .10 + .95 * r() ** 1.6), dz = bell() * .85 + .12, l = Math.hypot(1, dz), dx = s * Math.sin(a) * v / l, dy = Math.cos(a) * v / l, vz = dz * v / l, o = r() * .006, pz = bell() * .26, py = y - r() ** 3 * .16
+        const life = big ? .16 + r() * .34 : .14 + r() ** 2 * .72, drag = big ? 5 + r() * 3 : 3.5 + r() * 5; sparks.add(x + dx * o, py + dy * o, pz + vz * o, dx, dy, vz, life, big ? .0020 + r() ** 3 * .0050 : .0011 + r() ** 3 * .0032, drag, big ? .022 + r() * .030 : .010 + r() * .018, big ? .88 + r() * .22 : .68 + r() * .38, r() < .15 ? .3 : 0, r() * r() * .05 - .012)
+        if (!big && life > .24 && r() < .3) sparks.fork(x + dx * o, py + dy * o, pz + vz * o, dx, dy, vz, life, drag, 3 + Math.floor(r() * 4), .95, 0)
       }
-      // and what is only shaken loose, along two metres of it: heavier, it flies in slow arcs, rains down in front of the barrier and jumps on the floor
-      for (let i = 0; i < loose * few; i++) { const v = 1.2 + r() ** 1.6 * 5.6, a = .30 + r() * 1.5, b = bell() * .8, k = Math.cos(b) * v; sparks.add(x - s * .03, y + bell() * .03, bell() * .9, -s * Math.cos(a) * k, Math.sin(a) * k, Math.sin(b) * v, .5 + r() * .9, .0014 + r() ** 3 * .0034, 1.1 + r() * 1.3, .014 + r() * .022, .94 + r() * .2, 0, late + r() ** 2 * .12, undefined, .2) }
+      for (let i = 0; i < 7; i++) {
+        const post = i < 2, z = i === 0 ? -.75 : i === 1 ? .92 : bell() * 1.7, oy = post ? y : y * (i % 2 ? .88 : .65), wait = .012 + Math.abs(z) * .055 + r() * .03, lean = bell() * .9, m = (post ? 26 : 5 + r() * 9) * p * few
+        for (let k = 0; k < m; k++) { const a = lean + bell() * (r() < .35 ? 1.9 : .55), v = (post ? 13 : 10) * (.08 + r() ** 1.7), dz = bell() * .9; sparks.add(x - s * .02, oy + bell() * .05, z + bell() * (post ? .22 : .13), -s * Math.sin(a) * v, Math.cos(a) * v, dz * v, .10 + r() ** 2 * .60, .0009 + r() ** 3 * .0030, 3 + r() * 5, .010 + r() * .020, .70 + r() * .40, r() < .3 ? .5 : 0, wait + r() * .035) }          // the links knock along a hand's width, or a tuft stands there like a shuttlecock
+      }
+      for (let i = 0; i < 80 * p * few; i++) { const v = .8 + r() ** 1.8 * 4.6, a = .30 + r() * 1.5, b = bell() * .8, k = Math.cos(b) * v, z = bell() * 1.7; sparks.add(x - s * .03, i % 3 ? y + bell() * .03 : y * .65, z, -s * Math.cos(a) * k, Math.sin(a) * k, Math.sin(b) * v, .40 + r() * .8, .0013 + r() ** 3 * .0034, 1.1 + r() * 1.3, .014 + r() * .022, .90 + r() * .2, 0, Math.abs(z) * .05 + r() ** 2 * .10, undefined, .2) }
     },
-    // what sat on a barrier jumps off along its whole length when somebody hits it: drops of water, flakes of rust, thin dust that runs down from the tubes
-    shed(x, y, s, k) {
-      for (let i = 0; i < 90 * k * few; i++) { const u = r(), vx = -s * (.2 + u * u * 2.6), vy = .4 + r() * 2.2, vz = bell() * .5; liquid.add(SWEAT, x - s * .03, y + .03, bell() * 2.0, vx, vy, vz, vx * .98, vy * .98, vz * .98, .0009 + r() ** 3 * .0028, .9 + r() * .6, 0, r() * .03, r() < .3, .2) }
-      for (let i = 0; i < 50 * k; i++) { const big = r() ** 3.5, u = r(), z = bell() * 1.5; stones.add(x - s * r() * .08, i % 3 ? y : y * .65, z, -s * (.3 + u * u * 4.4 * (1 - big * .5)), .2 + r() * 2.7, bell() * 1.2 + z * .5, .0035 + big * .019, 2.4 + r(), { flat: .10 + r() * .22, rust: r() < .75, steel: 1, wait: r() ** 3 * .25 }) }
-      for (let i = 0; i < 9 * k; i++) smoke.add(WISP, x - s * r() * .12, y - r() * .2, bell() * 1.5, -s * r() * .8, -.5 - r() * 1.4, 0, .5 + r() * .5, .08, .30 + r() * .36, 1.571 + bell() * .4, bell() * .4, .22, ...RUST, 0, { drag: 1.6, lift: -.8, grow: 4, wait: r() * .12, long: 1.7, flip: r() < .5 })
+    // what sat on a barrier jumps off along its whole length when somebody hits it, first where the blow lands and then on and on to both sides: rust and soot that slide down from the tubes as a curtain with holes, flakes, drops of water
+    shed(x, y, s, p) {
+      for (let i = 0; i < 80 * p * few; i++) { const u = r(), z = bell() * 2.0, vx = -s * (.2 + u * u * 2.6), vy = .4 + r() * 2.2, vz = bell() * .5; liquid.add(SWEAT, x - s * .03, y + .03, z, vx, vy, vz, vx * .98, vy * .98, vz * .98, .0009 + r() ** 3 * .0028, .9 + r() * .6, 0, Math.abs(z) * .04 + r() * .03, r() < .3, .2) }
+      for (let i = 0; i < 60 * p; i++) { const big = r() ** 2.6, u = r(), z = bell() * 1.5, body = Math.abs(z) < .75, out = (body ? .5 - u * 2.4 : .3 + u * u * 4.4) * (1 - big * .5); stones.add(x - s * r() * .08, i % 3 ? y : y * .65, z, -s * out, (.2 + r() * 2.7) * (body ? .8 : 1), bell() * 1.2 + z * .5, .0032 + big * .0095, 2.4 + r(), { flat: .10 + r() * .22, rust: r() < .75, steel: 1, wait: Math.abs(z) * .05 + r() ** 3 * .16 }) }          // beside the body they leave with the blow: dark flakes before skin look like holes in it
+      for (let i = 0; i < 17 * p; i++) {
+        const z = (i / 17 - .5) * 3.4 + bell() * .30, near = 1 - Math.min(Math.abs(z) / 2.3, 1), low = i % 3 === 2, k = .5 + r() * .9; smoke.add(i % 4 ? WISP : ROLL, x - s * (.02 + r() * .10), (low ? y * .65 : y) + .02, z, -s * (.1 + r() * .9), (low ? -.2 : .1) - r() * 1.0, bell() * .4, .85 + r() * .75, .10 + near * .08, (.34 + .34 * near) * k, 1.571 + bell() * .5, bell() * .5, (.50 + .50 * near) * (.6 + r() * .6), ...RUST, 0, { drag: 2.2, lift: -.9, grow: 4.5, wait: Math.abs(z) * .05 + r() * .03, long: 1.5 + r() * .5, flip: r() < .5, from: r() * 3 | 0 })
+      }
     },
     // tiny glowing scale that hangs in the warm air of the blow and goes out one by one
     embers(x, y, z, dx, dy, n, size, cold = 0) {
@@ -108,11 +114,13 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
         const puff = i % 3 > 0; smoke.add(puff ? BURST : WISP, x + wx * .08, y + wy * .08, z + wz * .10 + (front ? .25 : -.25), wx * s, wy * s, wz * s, .38 + r() * .55, .10 * size * big, (.30 + r() * .32) * size * big, puff || r() < .5 ? facing(wx, wy) + bell() * .8 : round(), bell() * (puff ? .8 : 2.4), solid * (.5 + r() * .6) * (front ? .28 : 1), ...tint, puff && i % 2 && !front && n > 6 ? .7 : 0, { drag: 5.5 + r() * 3, lift: .10 + r() * .18, flip: wx < 0, wait: r() * .02, grow: 6, from: puff ? 5 + r() * 5 | 0 : r() * 5 | 0 })
       }
     },
-    // a body against a barrier on side s: a breath of dust is squeezed out up, down and into the hall, thin and torn, and soon gone
-    plates(x, y, s, n, tint = RUST) {
-      for (let i = 0; i < n; i++) {
-        const up = i % 5 === 4 ? 0 : i % 2 ? -1 : 1, dx = up ? -s * (.15 + r() * .60) : -s, dy = up || .2 + bell() * .7, v = up ? 2.8 + r() * 3.6 : 3.2 + r() * 2.2, front = i % 4 === 3, puff = i % 3 === 0
-        smoke.add(puff ? BURST : WISP, x - s * r() * .06, y + up * r() * .25, front ? .35 + r() * .2 : -.25 - r() * .50, dx * v, dy * v, 0, .28 + r() * .34, .16, (up ? .52 : .40) + r() * .52, facing(dx, dy) + bell() * .5, bell() * .5, front ? .16 : .42, ...tint, 0, { flip: dx < 0, drag: 5, grow: 12, from: puff ? 6 + (r() * 6 | 0) : r() * 4 | 0, wait: r() * .03, long: 1.1 + r() * .4 })
+    // a body against a barrier on side s: the air between back and steel is squeezed out in four jets that carry rust and dust with them, over the tube, under it, on into the crowd and a little back into the hall. None is as long or as thick as the next, and in half a second they are gone
+    plates(x, y, s, p, tint = RUST) {
+      for (let j = 0; j < 4; j++) {
+        const a = JET[j * 3] + bell() * .22, b = JET[j * 3 + 1] + bell() * .22, l = Math.hypot(a, b), k = JET[j * 3 + 2] * (.75 + r() * .5) * p, dx = s * a / l, dy = b / l, n = j < 2 ? 4 : 3
+        for (let i = 0; i < n; i++) {
+          const far = (i + .4 + r() * .5) / n, lean = bell() * .35, vx = (dx - dy * lean) * k * (1.5 + far * 8.5), vy = (dy + dx * lean) * k * (1.5 + far * 8.5), puff = i % 3 !== 1; smoke.add(puff ? BURST : WISP, x + dx * .05, y + dy * .06, i % 2 ? .10 + r() * .16 : -.10 - r() * .30, vx, vy, bell() * .7, .34 + r() * .34, .10, (.34 + far * .52) * (.7 + k * .4) * (.8 + r() * .4), facing(vx, vy) + bell() * .4, bell() * .8, (.95 - far * .35) * (i % 2 ? .62 : 1), ...tint, 0, { flip: vx < 0, drag: 6 + r() * 2, lift: .1, grow: 11, from: puff ? 2 + r() * 5 | 0 : r() * 4 | 0, wait: far * .012, long: 1.15 + r() * .5 })
+        }
       }
     },
     // steam of sweat

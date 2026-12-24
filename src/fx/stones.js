@@ -17,7 +17,7 @@ void main() {
 const FRAG = HEAD + SHARED.split('\n')[1] + LIT + /* glsl */`
 in vec3 vN, vPos; in vec4 vCol; out vec4 o;
 void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos), dFdy(vPos)); f *= inversesqrt(max(dot(f, f), 1e-20)); if (dot(f, eye) < 0.) f = -f; vec3 n = normalize(normalize(vN) + f * 2.);          // broken faces, not a pebble
-  o = vec4(vCol.rgb * lit(vPos, n, .1) * .46 + shine(vPos, n, eye, 24.) * vCol.a * .10, 1.); }`
+  vec3 c = vCol.rgb * lit(vPos, n, .1) * .46 + shine(vPos, n, eye, 24.) * vCol.a * .10; o = vec4(c / (1. + 1.6 * max(c.r, max(c.g, c.b))), 1.); }`          // beside a flash a flake is bright, but no snowflake
 
 export class Stones {
   constructor(shared, rnd, count = 96) {

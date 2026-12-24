@@ -7,20 +7,22 @@ import { WET, land, flown } from './liquid.js'
 const PAGES = 12
 // iA: place, start   iB: speed of what flies along the blow, end   iC: speed of what flies across it, how fast it breaks   iD: what, first page, bend, how thick
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD; out vec2 vAt; out vec3 vCut, vPos, vX, vY, vEye; out vec4 vHow; flat out vec2 vOne;
+in vec2 at; in vec4 iA, iB, iC, iD; out vec2 vAt; out vec3 vCut, vPos, vX, vY, vEye; out vec4 vHow; flat out vec4 vOne;
 void main() {
-  float t = uClock.x - iA.w; vAt = at * .5 + .5; vPos = vX = vY = vEye = vec3(0.); vHow = vec4(0.); vCut = vec3(0.); vOne = vec2(0.); if (t < 0. || uClock.x > iB.w || iB.w <= 0.) { gl_Position = GONE; return; }
+  float t = uClock.x - iA.w; vAt = at * .5 + .5; vPos = vX = vY = vEye = vec3(0.); vHow = vec4(0.); vCut = vec3(0.); vOne = vec4(0.); if (t < 0. || uClock.x > iB.w || iB.w <= 0.) { gl_Position = GONE; return; }
   float x = -.12 + 1.16 * vAt.x, y = 1.16 * (vAt.y - .5), s = length(iB.xyz) * iD.z; vec3 n = normalize(cross(iB.xyz, iC.xyz) + 1e-5), v = iB.xyz * x + iC.xyz * y + n * s * (y * y * 2.4 + x * (x - .5) * .7);
   vec3 p = path(iA.xyz, v, 2.6, 9.8, t); vX = normalize(iB.xyz + n * s * (1.4 * x - .35)); vY = normalize(iC.xyz + n * s * 4.8 * y); vPos = p; vEye = cameraPosition - p; vec4 mv = viewMatrix * vec4(p, 1.);
-  float e = (1. - exp(-2.6 * t)) / 2.6, on = max(e * iC.w / .168, 1.), h = 1.3 * sqrt(1. - 1. / (on * on)); vCut = vec3(.5 * sqrt(h / (h + 6.)) + .36 * smoothstep(.35, 1., t / max(iB.w - iA.w, 1e-3)), length(iB.xyz) * e * 1.16 / 256., min(exp(-2.6 * t) * uShut * .008 / max(e, 1e-3), .30));          // from the last page on the drops keep their size while they fly apart, so they get smaller in the picture. y: metres to a dot, z: how much of its way a bit flies while the shutter is open
-  float page = clamp(log(max(e, 1e-4) * iC.w / .028) / 1.792, 0., 1.) * ${(PAGES - 1).toFixed(1)}, at0 = min(floor(page), ${(PAGES - 2).toFixed(1)}); vHow = vec4(iD.y + at0, page - at0, iD.x, iD.w * smoothstep(.65, 1.55, -mv.z)); vOne = vec2(page / ${(PAGES - 1).toFixed(1)}, fract(iD.z * 37.7 + iA.w * 5.3) * 60.);          // how far it has broken up, and a number of its own
+  float e = (1. - exp(-2.6 * t)) / 2.6, on = max(e * iC.w / .168, 1.), h = 1.3 * sqrt(1. - 1. / (on * on)); vCut = vec3(.38 * sqrt(h / (h + 6.)), length(iB.xyz) * e * 1.16 / 256., min(exp(-2.6 * t) * uShut * .008 / max(e, 1e-3), .30));          // from the last page on the drops keep their size while they fly apart, so they get smaller in the picture. y: metres to a dot, z: how much of its way a bit flies while the shutter is open
+  float page = clamp(log(max(e, 1e-4) * iC.w / .028) / 1.792, 0., 1.) * ${(PAGES - 1).toFixed(1)}, at0 = min(floor(page), ${(PAGES - 2).toFixed(1)}); vHow = vec4(iD.y + at0, page - at0, iD.x, iD.w * smoothstep(.65, 1.55, -mv.z)); vOne = vec4(page / ${(PAGES - 1).toFixed(1)}, fract(iD.z * 37.7 + iA.w * 5.3) * 60., log2(max(length(iB.xyz) * e * 1.16, .05) / .034), smoothstep(.40, 1., t / max(iB.w - iA.w, 1e-3)));          // how far it has broken up, a number of its own, how often it is wider than the largest drop, how much of its life is over
   gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
-uniform sampler2D tBook; in vec2 vAt; in vec3 vCut, vPos, vX, vY, vEye; in vec4 vHow; flat in vec2 vOne; out vec4 o; const float TENSION = 5.;          // millimetres
+uniform sampler2D tBook; in vec2 vAt; in vec3 vCut, vPos, vX, vY, vEye; in vec4 vHow; flat in vec4 vOne; out vec4 o; const float TENSION = 5.;          // millimetres
 float page(vec2 q, float n, vec2 gx, vec2 gy) { return textureGrad(tBook, (vec2(mod(n, 8.), 7. - floor(n / 8.)) + clamp(q, .004, .996)) / 8., gx, gy).r; }
 float both(vec2 q, vec2 gx, vec2 gy) { float n = floor(vHow.x + .5); return mix(page(q, n, gx, gy), page(q, n + 1., gx, gy), vHow.y); }
 float high(float v) { float t = max(v - .5, 0.) * 2.; t = min(t * t, .9); return 6. * t / (1. - t); }          // in dots of the picture
+// no piece of liquid stays large in the air: what is wider than a few centimetres opens at its thin spots until only drops are left. The spots have their size in metres, so the faster a sheet flies apart the more of them there are
+float tear(vec2 q, float share) { if (share <= 0.) return 0.; float me = vOne.y, k = exp2(floor(vOne.z)), n = mix(noise(q * k + me), noise(q * k * 2. + me + 5.), smoothstep(.25, .75, fract(vOne.z))) * .7 + noise(q * k * 3.1 + me + 9.) * .3; return share * smoothstep(.58, .76, n + .25 * smoothstep(.45, .95, vOne.x)); }
 void main() {
   // the slopes come first: once a dot is thrown away, some cards no longer know them
   vec2 dx = dFdx(vAt), dy = dFdy(vAt), gx = dx / 8., gy = dy / 8., q = vAt - vec2(.103, .5), go = q * vCut.z;
@@ -28,18 +30,19 @@ void main() {
   float old = vOne.x, me = vOne.y, r = length(q), b = atan(q.y, q.x + 1e-4), free = smoothstep(.10, .75, old) * (.06 + .80 * pow(noise(vec2(b * 4.1 + me, me)), 1.6)); vec2 at = vAt + (vec2(noise(vAt * 5.5 + me), noise(vAt * 5.5 + me + 31.)) - .5) * .055 * old;
   // the skin of a liquid pulls together what is finer than a few millimetres: just torn off it is one closed smooth sheet, and the threads come out as it grows. Sweat leaves the skin as spray from the start
   float mm = vCut.y * 1000., wide = vHow.z < .5 ? 0. : min(TENSION / max(mm, .02), 20.); if (wide > 2048. * max(length(gx), length(gy))) { gx = vec2(wide / 2048., 0.); gy = gx.yx; }
-  float v = both(at, gx, gy), e = max(fwidth(v), .02), cut = .5 - .10 * smoothstep(2., 9., wide) + vCut.x * (.55 + .9 * noise(at * 17. + me)) + .46 * smoothstep(free * 1.1 + .002, free * .55, r) + .14 * old * smoothstep(.42, .70, noise(vAt * 8. + me + 9.)), a = clamp((v - cut) / e + .5, 0., 1.);
-  if (dot(go, go) * 65536. > 1.) { for (int i = 1; i < 5; i++) a += clamp((both(at - go * float(i) * .2, gx, gy) - cut) / e + .5, 0., 1.); a *= .2; }          // every bit flies straight away from where it was torn off, so its picture is drawn out along that way
+  float share = smoothstep(.45, .95, old) * .55; if (share > 0.) share *= smoothstep(.30, .52, page(at, floor(vHow.x + .5 + vHow.y), vec2(7. / 2048., 0.), vec2(0., 7. / 2048.)));          // only what is large tears
+  float gap = tear(at, share), v = both(at, gx, gy) - gap, e = max(fwidth(v), .02), cut = .6 * smoothstep(-.10, .10, vOne.w * 1.25 - .12 - noise(at * 26. + me + 7.)) + .5 - .10 * smoothstep(2., 9., wide) + vCut.x * (.55 + .9 * noise(at * 17. + me)) + .46 * smoothstep(free * 1.1 + .002, free * .55, r) + .14 * old * smoothstep(.42, .70, noise(vAt * 8. + me + 9.)), a = clamp((v - cut) / e + .5, 0., 1.);
+  if (dot(go, go) * 65536. > 1.) { for (int i = 1; i < 5; i++) { vec2 p = at - go * float(i) * .2; a += clamp((both(p, gx, gy) - tear(p, share) - cut) / e + .5, 0., 1.); } a *= .2; }          // every bit flies straight away from where it was torn off, so its picture is drawn out along that way
   if (vPos.y < .002) discard;
 #ifdef FAR
   if (a * vHow.w < .5 || v - cut < e * .9) discard; o = vec4(0.); return;          // a dot inside its edge: the lens keeps what lies beside something sharp sharp too, and round every drop would stand a dark line
 #endif
   float fog = max(page(at, floor(vHow.x + .5 + vHow.y), vec2(12. / 2048., 0.), vec2(0., 12. / 2048.)) * 1.2 - .10, 0.); fog *= fog * step(.5, vHow.z) * (1. - smoothstep(.0, .22, vCut.x)); fog *= smoothstep(9., 3., wide); if (fog > .001) fog *= (.35 + 1.1 * fbm(vAt * 11. + me)) * .26;          // the finest of it: a red breath in the shape of the splash
   if ((a + fog) * vHow.w < .01) discard;
-  float d = max(max(1.1, wide * .4) / 256., (length(dx) + length(dy)) * .5), h = high(v); vec2 g = (vec2(high(both(at + vec2(d, 0.), gx, gy)), high(both(at + vec2(0., d), gx, gy))) - h) / (d * 256.);
+  float d = max(max(1.1, wide * .4) / 256., (length(dx) + length(dy)) * .5), h = high(v); vec2 px = at + vec2(d, 0.), py = at + vec2(0., d), g = (vec2(high(both(px, gx, gy) - tear(px, share)), high(both(py, gx, gy) - tear(py, share))) - h) / (d * 256.);
   g += 1.3 * (mix(vec2(noise(vAt * 9. + me), noise(vAt.yx * 8. + me)), vec2(noise(vAt * 27. + me), noise(vAt.yx * 25. + me)), smoothstep(.4, 1., mm)) - .5) * min(h * .5, 1.) + (vec2(noise(vAt * 71. + me), noise(vAt.yx * 67. + me)) - .5) * min(h, 1.) * smoothstep(.40, .12, (length(dx) + length(dy)) * 35.) * smoothstep(.8, 1.8, mm); g /= 1. + .25 * length(g);          // small waves: a smooth sheet would throw one grey patch of light. Waves finer than the dots of the picture would only sparkle. And no side of a small bit is so steep that all of it shines white
   vec3 eye = normalize(vEye), f = normalize(cross(vX, vY)); if (dot(f, eye) < 0.) f = -f; vec3 n = normalize(f - vX * g.x - vY * g.y);
-  float deep = vHow.z < .5 ? 2. : 1. - exp(-(max(high(both(at, vec2(max(length(gx), 3. / 2048.), 0.), vec2(0., max(length(gy), 3. / 2048.)))), h) + .15) * vCut.y * 1200.); if (vHow.z > .5) deep = mix(deep, max(deep, .66), max(smoothstep(.22, .60, old), smoothstep(1.6, 6., wide)));          // how much blood the light goes through, taken a little wider: a drop has no bright rim. Just torn off, all of it is still in one place. Then the skin is thin and bright, and what is left of it is round and dark again
+  float deep = vHow.z < .5 ? 2. : 1. - exp(-(max(high(both(at, vec2(max(length(gx), 3. / 2048.), 0.), vec2(0., max(length(gy), 3. / 2048.))) - gap), h) + .15) * vCut.y * 1200.); if (vHow.z > .5) deep = mix(deep, max(deep, .66), max(smoothstep(.22, .60, old), smoothstep(1.6, 6., wide)));          // how much blood the light goes through, taken a little wider: a drop has no bright rim. Just torn off, all of it is still in one place. Then the skin is thin and bright, and what is left of it is round and dark again
   o = wet(vHow.z, vPos, n, eye, deep, a);
   fog = min(fog, .5) * (1. - o.a); o.rgb += vec3(.070, .0019, .0016) * lit(vPos, f, .9) * .5 * fog; o.a += fog; o *= min(vHow.w, 1.);
 }`

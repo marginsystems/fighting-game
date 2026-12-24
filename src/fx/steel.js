@@ -19,10 +19,11 @@ void main() {
 #endif
   vec3 n = normalize(vN), eye = normalize(cameraPosition - vPos); if (dot(n, eye) < 0.) n = -n;
   float worn = fbm(vAt.xy * 60. + vAt.z * 31.), dirt = smoothstep(.35, .75, worn) * uRust; vec3 r = reflect(-eye, n), base = mix(vec3(.50, .52, .55), vec3(.14, .075, .045), dirt), room = mix(uGround, uSky, r.y * .5 + .5) * .5 + uLampCol[1] * .30 * pow(max(dot(r, uLampDir[1]), 0.), 3.) + uLampCol[2] * .4 * pow(max(dot(r, uLampDir[2]), 0.), 4.) + uLampCol[0] * .10 * pow(max(dot(r, uLampDir[0]), 0.), 3.);
-  vec3 c = base * (room + lit(vPos, n, 0.) * .06), gleam = shine(vPos, n, eye, mix(130., 26., dirt)) * base * mix(.60, .22, dirt); float heat = vFade.y, a = vFade.x;
+  vec3 near = lit(vPos, n, 0.) * .06, c = base * (room + near / (1. + 2.5 * max(near.x, max(near.y, near.z)))), gleam = shine(vPos, n, eye, mix(130., 26., dirt)) * base * mix(.60, .22, dirt); gleam /= 1. + .7 * max(gleam.x, max(gleam.y, gleam.z)); float heat = vFade.y, a = vFade.x;
 #ifdef BLADE
   float thick = min(abs(vAt.z) / .0032, 1.), smear = vFade.z; gleam *= 1. - .85 * smear; a *= 1. - .5 * smear * step(vAt.x, -.050); heat *= smoothstep(-.035, .045, vAt.x) * mix(mix(1.5, .30, thick * (2. - thick)), .95, smear); a *= mix(1., smoothstep(0., .8, thick), smear);          // thin steel is hottest: the edge and the tip. Ridge, neck and ring stay dark. A place in the smear is soft towards its edge, or one would count them
 #endif
+  // near: right beside the flash of a blow steel stays steel, or a blade looks like a leaf of gilded paper
   float h = heat * (.72 + .5 * worn); c = (c + gleam) * (1. - .6 * min(heat, 1.)) + glow(h) * h * (1.2 + 7. * h * h * h); o = vec4(c * a, a);          // hot links glow, dark scale lies on them
 }`
 const mat = (shared, rust, more) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...shared, uRust: { value: rust } }, side: THREE.DoubleSide, ...more })
@@ -59,7 +60,7 @@ export class Steel {
   loose(dt, shut, ring) {
     this.n = this.thrown
     for (const q of this.spent) {
-      if (q.left <= 0) continue; q.left -= dt; q.vy -= 13 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.angle += q.turn * dt; q.tilt += q.roll * dt; q.heat *= Math.exp(-dt * .8); q.size += (1.6 - q.size) * (1 - Math.exp(-dt * 5))
+      if (q.left <= 0) continue; const slow = Math.exp(-dt * 1.7); q.left -= dt; q.vx *= slow; q.vz *= slow; q.vy -= 13 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.angle += q.turn * dt; q.tilt += q.roll * dt; q.heat *= Math.exp(-dt * .8); q.size += (1.6 - q.size) * (1 - Math.exp(-dt * 5))
       const low = .008 * q.size, flat = FLAT + Math.PI * Math.round((q.tilt - FLAT) / Math.PI)
       if (q.y < low) {
         q.y = low
