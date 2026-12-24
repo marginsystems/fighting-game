@@ -115,7 +115,7 @@ void main() {
     p -= t * side * uCut.y + n * side * uCut.z; uv = p / vec2(asp, 1.) + uAt;
   }
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
-  c += texture(tGlow, uv).rgb * uGlow;
+  vec3 gl = texture(tGlow, uv).rgb * uGlow; c += gl / (1. + 2.4 * max(max(gl.r, max(gl.g, gl.b)) - .15, 0.));          // soft glow stays as it is, but forty bright sparks side by side never lay a veil over what is behind them
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
   float lines = uLines + uBlow.z;
   if (lines > .001) {                                                                   // fine scratches of light at the border of the picture, all running to the blow. They never reach the fighters
