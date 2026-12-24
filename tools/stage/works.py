@@ -89,7 +89,11 @@ def blast_furnace(s, lamps=1.):
     half = lambda y: 9.4 - y * .045; levels = [10, 16.5, 22, 27.5, 33, 38.5, 44]; s.add('steel', *[bar((i * half(0), 0, j * half(0)), (i * half(48), 48, j * half(48)), .95) for i in (-1, 1) for j in (-1, 1)])
     for y0, y1 in zip([0] + levels[:-1], levels):
         for i, j, u, v in ((-1, 1, 1, 1), (1, 1, 1, -1), (1, -1, -1, -1), (-1, -1, -1, 1)): s.add('steel', bar((i * half(y0), y0, j * half(y0)), (u * half(y1), y1, v * half(y1)), .32), bar((u * half(y0), y0, v * half(y0)), (i * half(y1), y1, j * half(y1)), .32), bar((i * half(y1), y1, j * half(y1)), (u * half(y1), y1, v * half(y1)), .6))
-    for n, y in enumerate(levels): w = 2 * half(y) + 3.2; deck(s, 0, y, 0, w, w, 2 * r_at(y) + 1.2, 5, 620 * lamps); stairs(s, half(y) + 1.0, half(y) - 2.5, y, (levels + [50])[n + 1], 5, 90 if n % 2 else 0)
+    for n, y in enumerate(levels):
+        w = 2 * half(y) + 3.2; deck(s, 0, y, 0, w, w, 2 * r_at(y) + 1.2, 0)
+        # lamps hang close to the shell: it shines and the bars stand dark before it. Out on the railing they would sit where the bars cross and draw stars
+        for t in np.arange(5) * 1.257 + .35 + n * .8: q = r_at(y + 3) + 1.5; s.lamp((q * math.cos(t), y + 3.4 + .5 * rng.random(), q * math.sin(t)), 620 * lamps * (.7 + .6 * rng.random()), WARM if rng.random() < .8 else WHITE, .13)
+        stairs(s, half(y) + 1.0, half(y) - 2.5, y, (levels + [50])[n + 1], 5, 90 if n % 2 else 0)
     # the top: working platform, hoist frame, gas pipes
     deck(s, 0, 50, 0, 13, 13, 6.4, 6, 700 * lamps); s.add('steel', *[bar((i * 5.5, 50, j * 5.5), (i * 1.5, 63, j * 1.5), .5) for i in (-1, 1) for j in (-1, 1)], bar((-7, 63, 0), (7, 63, 0), .9), box(3.4, 2.2, 3.4, .1, (0, 64, 0))); s.lamp((0, 66.2, 0), 260, RED, .22)
     for i in (-1, 1): s.add('light', *[tube([(i * 2.2, 45, j * 2.2), (i * 4.4, 50, j * 3.2), (i * 4.4, 58, j * 2.0), (i * 3.4, 62, 0)], .92, 14, round_=2.5, seg=5) for j in (-1, 1)], tube([(i * 3.4, 61, 0), (i * 3.4, 69, 0)], .62, 12), cyl(1.0, .9, 12, .05, (i * 3.4, 69.2, 0))); s.lamp((i * 4.6, 63.6, 1.2), 420 * lamps)
@@ -244,7 +248,10 @@ def finish(a, far_, sky):
     edge = np.clip((el - 13) / 8.5, 0, 1); edge = np.maximum(edge * edge * (3 - 2 * edge), np.clip((abs(az) - 35) / 9, 0, 1)); sky = lum(sky) * .4 + sky * .6; night = sky * (NIGHT + (1 - NIGHT) * edge)          # the same grey as in sky.js
     cover = a[..., 3:]; c = a[..., :3]; metres = np.where(cover > .01, far_[..., :1] / np.maximum(far_[..., 3:], .02), 2000); spill = blur(np.minimum(c, 6), 120) * .55 + blur(np.minimum(c, 6), 300) * .75
     mist = .030 * np.array([1.0, .93, .84]) * np.exp(-np.maximum(el, 0) / 6) + spill; thin = lambda m: np.exp(-m * .0021 * np.exp(-np.maximum(el, 0) / 9)); t = thin(metres); out = c * t + mist * (1 - t) * cover + (1 - cover) * (night * thin(900) + mist * (1 - thin(900)))
-    hot = np.maximum(np.minimum(c, 24) - .9, 0) * t; out = out + blur(hot, 2.2) * .10 + blur(hot, 7) * .11 + blur(hot, 22) * .10 + blur(hot, 64) * .07; edge = np.clip(np.maximum((el - 14) / 8, (abs(az) - 38) / 6.5), 0, 1); edge = edge * edge * (3 - 2 * edge); return out * BRIGHT * (1 - edge) + sky * edge
+    hot = np.maximum(np.minimum(c, 24) - .9, 0) * t; out = out + blur(hot, 2.2) * .10 + blur(hot, 7) * .11 + blur(hot, 22) * .10 + blur(hot, 64) * .07; edge = np.clip(np.maximum((el - 14) / 8, (abs(az) - 38) / 6.5), 0, 1); edge = edge * edge * (3 - 2 * edge)
+    # a bulb is one or two points wide: hard and much brighter than white it would twinkle as a little cross. It is held near white and spread. Whatever is wider than seven points (windows, gates, slag) stays as it is
+    out = out * BRIGHT; top = lum(out); n = 2 * round(3 * k) + 1; wide = np.maximum(nd.grey_opening(top, (n, n, 1)), .8); over = np.maximum(top - wide, 0); bulb = out * over / np.maximum(top, 1e-6); out = out - bulb + blur(bulb * 1.6 * (1 - np.exp(-over / 1.6)) / np.maximum(over, 1e-6), 1.1) * 1.5
+    return out * (1 - edge) + sky * edge
 
 
 def save(c, path):
