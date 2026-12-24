@@ -6,6 +6,8 @@ const steamAt = (s, x, z, k = 1) => s.world.fx.steam?.(s.w([x, .1, z]), [0, 1, .
 
 // in an entrance the other one is not there yet
 const alone = (q) => { q.body('b').group.visible = false }, together = (q) => { q.body('b').group.visible = true }
+// after a finisher nothing of the loser is left that could lie on the floor in one piece
+const gone = (q) => { if (q.m?.finisher) alone(q) }
 
 /* Sable drops from the crane rail, lands low, rises and looks up */
 const enter_sable = (s) => ({
@@ -38,6 +40,7 @@ const win_sable = (s) => ({
     [0, ({ u, r }) => go(cam([.75, .55, 3.0], [.12, 1.02, 0], 38, 4), cam([.60, .75, 2.6], [.10, 1.12, 0], 36, 1), ease(u) + r * .01)],
     [96, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT * s.face; return go(cam(add(h, [.55 - d * .4, -.10, 1.30]), add(h, [.10 - d * .4, -.10, 0]), 33, -3), cam(add(h, [.80 - d, -.02, 1.60]), add(h, [.12 - d, -.12, 0]), 34, 0), out(u) + r * .01) }],
   ],
+  each: gone, stop: together,
   cues: [[2, (q) => q.world.stage.crowd?.('cheer', 1)], [60, (q) => q.cue('sheathe')]],
 })
 
@@ -49,6 +52,7 @@ const win_mako = (s) => ({
     [0, ({ u, r }) => go(cam([.60, .40, 2.7], [.08, 1.20, 0], 44, -4), cam([.50, .55, 3.1], [.08, 1.35, 0], 44, 0), ease(u) + r * .01)],
     [110, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT * 1.25 * s.face; return go(cam(add(h, [.70 - d * .4, -.38, 1.45]), add(h, [.05 - d * .4, .02, 0]), 40, 4), cam(add(h, [.95 - d, -.30, 1.80]), add(h, [.05 - d, .0, 0]), 41, 0), out(u) + r * .01) }],
   ],
+  each: gone, stop: together,
   cues: [[20, (q) => q.cue('stomp')], [40, (q) => { q.world.stage.crowd?.('cheer', 1); q.world.director.quake(.3) }], [150, (q) => q.world.stage.crowd?.('chant', 1)]],
 })
 void smooth

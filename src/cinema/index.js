@@ -25,6 +25,9 @@ export const scenes = () => Object.keys(SCENES)
 const read = (keys, t, mix = lerp) => { let i = 0; while (i < keys.length - 1 && keys[i + 1][0] <= t) i++; const a = keys[i], b = keys[i + 1]; return !b || b[2] === 'cut' || t <= a[0] ? a[1] : mix(a[1], b[1], (t - a[0]) / (b[0] - a[0])) }
 const GRADE = { sat: 'uSat', con: 'uCon', vig: 'uVig', glow: 'uGlow', zoom: 'uZoom', fringe: 'uFringe', flash: 'uFlash', fade: 'uFade', lines: 'uLines' }
 
+// the effects of a scene that nobody sees, because it is skipped or drawn before the first fight: whatever it asks for does nothing. Only the rain listens, its mood stays
+export const quietFx = (fx) => new Proxy({}, { get: (_, name) => (name === 'rain' ? (...a) => fx.rain?.(...a) : () => {}) })
+
 // list, flashes: the scenes this director knows, by name
 export function createCinema({ world, events, list = world.mocap ? RECORDED.SCENES : SCENES, flashes = world.mocap ? RECORDED.FLASH : FLASH, table = world.mocap ? CINEMA_RECORDED : CINEMA }) {
   const { cast, director } = world, u = world.post?.u, black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), paper = new THREE.Color(1, 1, 1)
@@ -112,7 +115,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   function leap(s, m) { const loud = hush(s); s.leap = false; while (s.t < s.len) jump(s, m, Math.min(s.len, s.t + 2)); Object.assign(s, loud, { world }) }
   function hush(s) {
     const loud = {}; for (const n of ['cue', 'sweat', 'blood', 'sparks', 'hit', 'dust', 'slam', 'kick', 'inkFor']) { loud[n] = s[n]; s[n] = () => {} }
-    s.hold = 0; s.held = 1e9; s.world = Object.create(world, { fx: { value: { rain: (...a) => world.fx.rain?.(...a) } } }); return loud
+    s.hold = 0; s.held = 1e9; s.world = Object.create(world, { fx: { value: quietFx(world.fx) } }); return loud
   }
   function jump(s, m, t) { const df = t - s.t; s.t = t; move(s, df / 60, df / 60); const o = overs(s); cast.forEach((h, i) => { if (o[i]) h.anim.play({ df, dt: df / 60, ...o[i], x: s.x * (m?.f[i].face || h.face || 1) }) }); o.fix(cast, [{}, {}]) }
 

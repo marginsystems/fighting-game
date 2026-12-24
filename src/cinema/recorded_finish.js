@@ -18,7 +18,7 @@ const wet = (s) => s.world.blood !== false, rnd = (k = 1) => (Math.random() - .5
 /* THOUSAND CUTS. The rain stops in the air. She is everywhere at once, a line stays wherever she passed. She puts the blade away, and time goes on */
 function cuts(s) {
   s.x = clamp(s.x, -ROOM, ROOM); const X = 1.2, h = s.B.h, K = s.kit, P = (K.pieces ||= new Pieces(s.world, h, { count: 7 })), knife = (K.knife ||= blade(.27, .03)), OPEN = 208
-  const DASH = [[48, 60, 196, 'stab_double', 35, 47, 1], [70, 80, 18, 'stab_double', 72, 84, 0], [89, 97, 128, 'crescent', 32, 44, 2], [105, 111, 318, 'stab_double', 35, 47, 4], [118, 123, 232, 'armada', 33, 44, 3], [129, 133, 60, 'stab_double', 74, 84, 1]]
+  const DASH = [[48, 60, 196, 'stab_double', 35, 47, 1], [70, 80, 18, 'stab_double', 72, 84, 0], [89, 97, 102, 'stab_double', 35, 47, 2], [105, 111, 318, 'stab_double', 35, 47, 4], [118, 123, 232, 'armada', 33, 44, 3], [129, 133, 60, 'stab_double', 74, 84, 1]]
   const dash = DASH.map(([t0, t1, a, take, f0, f1]) => { const d = way(a), r = [-d[1], d[0]], c = [X - r[0] * .5, -r[1] * .5], v = 4.8 / (t1 - t0); return [t0, { take, keys: [[t0, f0], [t1, f1], [t1 + 20, f1 + 4]], at: [c[0] - d[0] * 2.4, c[1] - d[1] * 2.4, a], melt: 0, way: (t) => [d[0] * v * (t - t0), d[1] * v * (t - t0)] }] })
   return {
     len: 330, stay: true, wide: true, enter: 0, mood: 'finish', deep: .35, melt: 0,

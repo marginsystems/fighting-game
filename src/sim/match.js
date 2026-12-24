@@ -14,6 +14,7 @@ const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trai
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
 const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
+const LIES = .95            // metres of floor a lying body needs on the side of its legs
 export const RISE = 32     // steps from the floor to the feet. Who attacks into it counts with it, see ai.js
 const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 const JUGGLE = 8      // so much a falling body can take before blows go through it
@@ -317,7 +318,16 @@ export class Match {
         for (const [a, b] of [[p, q], [q, p]]) if (Math.abs(a.x) > EDGE) { const t = sign(a.x), e = Math.abs(a.x) - EDGE; a.x -= t * e; b.x -= t * e }
       }
     }
+    for (const [a, b] of [[p, q], [q, p]]) this.clear(a, b)
     const gap = Math.abs(p.x - q.x); if (gap > FAR) { const s = sign(q.x - p.x), e = (gap - FAR) / 2; p.x += s * e; q.x -= s * e }
+  }
+
+  // a: lies or gets up, with the legs toward the other one, and needs that much floor. b: cannot walk into them, a jump goes over
+  clear(a, b) {
+    if ((a.state !== 'down' && a.state !== 'rise') || b.state === 'down' || b.state === 'rise' || b.y > .5) return
+    const d = b.x - a.x, t = d === 0 ? -a.face : sign(d), need = (a.state === 'down' ? LIES : LIES - .3 * clamp((a.f - 14) / 14, 0, 1)) + b.d.wide * .5, lack = need - Math.abs(d); if (lack <= 0) return
+    const come = Math.max(0, (b.prevX - b.x) * t); b.x += t * Math.min(lack, .03 + come)
+    const out = Math.abs(b.x) - EDGE; if (out > 0) { b.x -= sign(b.x) * out; if (a.y <= 0) a.x = clamp(a.x - t * Math.min(out, .03), -EDGE, EDGE) }
   }
 
   // shot: legs drawn up in a jump clear a blade that would still catch them in a brawl

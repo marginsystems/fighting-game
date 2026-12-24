@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { createEvents } from '../src/events.js'
-import { createCinema } from '../src/cinema/index.js'
+import { createCinema, quietFx } from '../src/cinema/index.js'
 import { Touch } from '../src/cinema/touch.js'
 import { piecesOf, worn } from '../src/cinema/pieces.js'
 import { Director } from '../src/view/camera.js'
@@ -157,4 +157,12 @@ for (const id of Object.keys(ENDS)) test(`${id}: the last picture leaves room fo
     const g = stage(id, side, -.6); g.director.cam.aspect = aspect; g.director.cam.updateProjectionMatrix(); for (let i = 0; i < 3000 && g.cinema.active; i++) g.tick(1 / 60)
     for (let i = 0; i < 300; i++) { g.tick(1 / 60); if (i < 30 || i % 30) continue; const h = g.cast[side], p = h.anim.rig.p[h.anim.rig.ix.get('head')], u = g.director.toScreen(p[0] * h.face, p[1] + .08, p[2])[0], v = g.director.toScreen(p[0] * h.face, p[1] + .2, p[2])[1]; assert.ok(ok(u) && v > .3 && v < .97, `side ${side}, aspect ${aspect.toFixed(2)}: head at ${u.toFixed(2)} ${v.toFixed(2)}, wanted ${say}`) }
   }
+})
+
+// the scenes of the recorded fighters call dust, steam and beams without asking whether they are there. They run unseen before the first fight, and one missing name stopped the whole start
+test('effects of a scene nobody sees: every name can be called, only the rain is passed on', () => {
+  const rain = [], fx = quietFx({ rain: (...a) => rain.push(a), dust: () => assert.fail('nobody sees this') }), text = readFileSync(new URL('../src/cinema/recorded_finish.js', import.meta.url), 'utf8')
+  const names = new Set([...text.matchAll(/world\.fx\.(\w+)/g)].map((m) => m[1])); assert.ok(names.size > 3)
+  for (const n of names) assert.doesNotThrow(() => fx[n](1, { amount: 1 }), n)
+  assert.deepEqual(rain, [[1, { amount: 1 }]])
 })
