@@ -14,7 +14,7 @@ export const U = {
   uDoor: { value: .35 },                                           // how far the furnace door is open, 0..1
   uSat: { value: 1 },                                              // colour left in the stage
   uGain: { value: 1 },                                             // brightness of the whole stage
-  uFog: { value: new THREE.Vector4(.028, .16, 7.5, 1) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
+  uFog: { value: new THREE.Vector4(.050, .16, 7.5, 1) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
   uFogCool: { value: new THREE.Vector3(.088, .094, .101) },
   uFogHot: { value: new THREE.Vector3(.25, .195, .135) },
   uPourAt: { value: new THREE.Vector3((P.lip[0] + P.hit[0]) / 2, P.lip[1] * .55 + P.hit[1] * .45, P.lip[2]) },

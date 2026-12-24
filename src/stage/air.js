@@ -51,9 +51,9 @@ varying vec2 vOwn, vPlace; varying vec4 vVeil, vBits; varying vec3 vL1, vL2, vL3
 void main() {
   uint id = uint(aKind.y); vec4 s = dice(id, 71u), q, r; float life, k, age, n, ro, a, c; vec3 p; vec2 size; vSoft = 0.; vVeil = vec4(0.);
   if (aKind.x < .5) {                                                                       // steam: a short puff from a grate that shoots up, slows down, opens and is gone
-    life = .70 + .48 * s.x; float per = life * (1.25 + 1.9 * s.y); c = uT / per + s.z; n = floor(c); age = (c - n) * per; k = min(age / life, 1.); q = dice(id, uint(n) + 5u); r = dice(id + 900u, uint(n) + 5u);
-    p = vec3(aKind.z + (q.x - .5) * (aKind.w > EDGE ? 2.9 : .7), ground(aKind.w) + .02 + (.20 + .12 * q.z) * (1. - exp(-age * 2.7)), aKind.w + (q.y - .5) * .08); p.x += (r.z - .42) * .34 * age * age;
-    size = vec2(mix(.10, .27, k) * sign(r.y - .5), mix(.17, .36, sqrt(k))) * (.7 + .35 * r.x); ro = (r.w - .5) * .5 * k; a = smoothstep(0., .14, k) * smoothstep(1., .25, k) * (.55 + .45 * q.w); vVeil.w = -1.;
+    life = .95 + .75 * s.x; float per = life * (1.25 + 1.9 * s.y); c = uT / per + s.z; n = floor(c); age = (c - n) * per; k = min(age / life, 1.); q = dice(id, uint(n) + 5u); r = dice(id + 900u, uint(n) + 5u);
+    p = vec3(aKind.z + (q.x - .5) * (aKind.w > EDGE ? 2.9 : .7), ground(aKind.w) + .02 + (.34 + .20 * q.z) * (1. - exp(-age * 2.7)), aKind.w + (q.y - .5) * .08); p.x += (r.z - .42) * .34 * age * age;
+    size = vec2(mix(.16, .46, k) * sign(r.y - .5), mix(.26, .62, sqrt(k))) * (.6 + .5 * r.x); ro = (r.w - .5) * .5 * k; a = smoothstep(0., .18, k) * smoothstep(1., .20, k) * (.16 + .26 * q.w); vVeil.w = -1.;
   } else if (aKind.x < 1.5) {                                                               // mist: drifts in slow pushes
     life = 16. + 9. * s.x; c = uT / life + s.y; n = floor(c); k = c - n; age = k * life; q = dice(id, uint(n) + 5u); r = dice(id + 900u, uint(n) + 5u);
     p = vec3(mix(-8., 8., fract(s.z + q.x * .25)) + (q.y - .4) * (age * .16 + .5 * sin(age * .55 + q.w * 6.)), LOW + .20 + .12 * q.z, mix(-9.4, -7.2, s.w)); size = vec2(1.5 + .8 * r.x, .30 + .12 * r.y); ro = (r.z - .5) * .16; a = smoothstep(0., .25, k) * smoothstep(1., .7, k) * .17; vSoft = 1.8;
@@ -84,10 +84,10 @@ void main() {
     vec4 fine = texture2D(tNoise, vec2(X * 1.9, Y * .19 + vVeil.x * .62)), roll = texture2D(tNoise, vec2(X * .75 + .3, Y * .46 + vVeil.x * .85)); float grain = texture2D(tNoise, vec2(X * 6.3, Y * 3.1 + vVeil.x * 9.)).g; float thread = mix(smoothstep(.30, .74, fine.g * .75 + fine.a * .25), smoothstep(.30, .70, roll.g * .65 + fine.r * .35), .12 + .68 * deep) * (.62 + .76 * grain);
     float x = vOwn.x * 2. - 1., a = body * min(thread, 1.) * mix(.95, .52, sqrt(deep)) * min(vA, 1.) * max(1. - x * x, 0.) * smoothstep(3.1, 1.5, vVeil.x) * smoothstep(-.02, .3, vY); gl_FragColor = vec4(mood(vC1 * .5 + vC3 * (.50 + .55 * roll.r) + vAmb) * a, a); return;
   }
-  if (vVeil.w < -.5) {                                                                      // a wisp: one thin thread that sways, opens and tears
+  if (vVeil.w < -.5) {                                                                      // a wisp: a soft breath that sways, opens and tears
     vec2 o = vOwn * 2. - 1.; float X = vPlace.x + vBits.z, Y = vPlace.y, sway = ((texture2D(tNoise, vec2(vBits.z * .37, Y * .9 - uT * .55)).g - .5) * 2.3 + (texture2D(tNoise, vec2(vBits.z * .73, Y * 2.3 - uT * .95)).r - .5) * 1.0) * vOwn.y, x = o.x - sway;
-    float thread = 1. - abs(texture2D(tNoise, vec2(X * 2.3, Y * .85 - uT * .60)).g * .68 + texture2D(tNoise, vec2(X * 5.9, Y * 2.1 - uT * 1.2)).r * .32 - .5) * mix(3.6, 6.5, vAge);
-    float a = smoothstep(.0, 1., thread) * exp(-x * x * mix(7., 2.6, vAge)) * smoothstep(1., .6, abs(o.x)) * smoothstep(-1., -.6, o.y) * smoothstep(1., -.1, o.y) * vA * smoothstep(-.01, .05, vY); if (a < .003) discard;
+    float thread = 1. - abs(texture2D(tNoise, vec2(X * 1.05, Y * .55 - uT * .34)).g * .80 + texture2D(tNoise, vec2(X * 2.6, Y * 1.3 - uT * .70)).r * .20 - .5) * mix(1.7, 3.2, vAge);
+    float a = smoothstep(.05, 1.15, thread) * exp(-x * x * mix(5.5, 2.4, vAge)) * smoothstep(1., .35, abs(o.x)) * smoothstep(-1., -.6, o.y) * smoothstep(1., -.1, o.y) * vA * smoothstep(-.01, .05, vY); if (a < .003) discard;
     gl_FragColor = vec4(mood(vC1 * exp(-max(vY, 0.) * 9.) + vC3 * .6 + vAmb + vec3(.30, .295, .29) * uHot * (.5 + .5 * thread)) * a, a); return;
   }
   // the inside of the cloud turns against its edge and is torn by drifting noise, so that it rolls
