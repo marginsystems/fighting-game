@@ -828,7 +828,7 @@ def paint(k, up, scan, seed=3):
     H, cav = np.zeros((S, S), F32), np.ones((S, S), F32)
     fine_, mid = noise(P, 0.0045, seed + 1, 3), noise(P, 0.016, seed + 2, 3)
     side = smooth(0.010, -0.010, c)
-    black, petrol, raw, pale, dust = lin('1d1d1e'), lin('182d35'), lin('4f463d'), lin('786d60'), lin('5e554a')
+    black, petrol, raw, pale, dust = lin('19191b'), lin('0a343b'), lin('40382f'), lin('6b6054'), lin('4c453c')
     col = np.ones((S, S, 3), F32) * black
     wear = np.zeros((S, S), F32)
     sewn = np.zeros((S, S), F32)
@@ -906,7 +906,7 @@ def paint(k, up, scan, seed=3):
     col = col * np.clip(1 + (tone - 1) * 0.62 + big * 0.16 + mid * 0.10, 0.35, 2.2)[..., None]
     col = mix(col, raw * np.clip(tone, 0.6, 1.5)[..., None], wear * 0.62)
     col = mix(col, pale * np.clip(tone, 0.6, 1.5)[..., None], np.clip(wear * 1.6 - 0.95, 0, 1) * 0.55)
-    col = mix(col, np.where((pet > 0)[..., None] & (eye < 0)[..., None] & (heel < 0)[..., None], lin('5d7a7b'), lin('5a5a58')), sewn * 0.8)
+    col = mix(col, np.where((pet > 0)[..., None] & (eye < 0)[..., None] & (heel < 0)[..., None], lin('2c6a72'), lin('4a4a49')), sewn * 0.8)
     rough = np.clip(
         0.60
         + dull * 0.32
@@ -920,7 +920,7 @@ def paint(k, up, scan, seed=3):
     dirt = (
         np.clip(smooth(0.045, 0.002, y) * 0.80 + (1 - cav) * 0.60 + smooth(0, 0.003, pet) * 0.30, 0, 1) * smooth(-0.9, 0.8, mid * 0.5 + big * 0.8 + fine_ * 0.35) * hide
     )
-    col = mix(col, dust, dirt * 0.62)
+    col = mix(col, dust, dirt * 0.34)
     rough = mix(rough, 0.92, dirt * 0.8)
     hit = shell * (toe * 2.5 + smooth(0.08, 0.02, y) * 0.8 + 0.12)
     nick = np.maximum(scratches(k, seed + 21, hit, 260, (0.003, 0.011), 1, (0, 38)), scratches(k, seed + 22, hit, 46, (0.006, 0.018), 1, (0, 30), (24, 0.0060)) * 0.9)

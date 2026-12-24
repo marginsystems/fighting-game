@@ -8,6 +8,7 @@ const LOOK = {
   hair_brow: { coat: .20, density: 190, width: .000050, length: .0072, lift: .2 },       // single fine hairs over the painted ones: a dense undercoat turns brows into black bars from afar
   hair_lash: { width: .000045, count: 150, length: .0078 },                      // fine lashes without paint
   skin_head: { pores: .25 }, skin_body: { pores: .5 },                          // her own pictures carry pores already: the full relief on top turns skin into orange peel
+  cloth_top: { fuzz: [.018, .021, .024] }, cloth_leggings: { fuzz: [.018, .021, .024] },       // smooth sports cloth has little fluff: with more of it black turns grey under the lamps
   leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0 },    // a nail is smooth
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in
 }

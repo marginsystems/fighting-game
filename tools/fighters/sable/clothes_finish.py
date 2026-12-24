@@ -146,6 +146,20 @@ def folds(u, v, lines, seed=0, jitter=1.):
     wide, high = L[:, 6] * r.uniform(.85, 1.2, k), L[:, 7] * r.uniform(.75, 1.2, k); pad = wide[:, None] * 4.5; out = np.zeros(len(u)); _folds(np.asarray(u, float), np.asarray(v, float), P, P.min(1) - pad, P.max(1) + pad, wide, high, r.choice([-1., 1.], k, p=[.3, .7]), out); return out
 
 
+def kites(u, v, much, px, wide=.0104, high=.0190):
+    """a print of small blades, points down, in staggered rows. much (0 to 1) is their size, so they can grow out of nothing. px = size of a texture point in metres. Mask with clean edges"""
+    o = np.zeros(len(u)); much = np.clip(much, 0, 1); L, W = .54 * high * much ** .5 + 1e-6, .30 * wide * much
+    for r in (0, .5): x, y = u / wide - r, v / high - r; x, y = (x - np.round(x)) * wide, (y - np.round(y)) * high; t = (y + L) / (2 * L); o = np.maximum(o, np.clip((W * np.minimum(t / .32, (1 - t) / .68) - np.abs(x)) / px + .5, 0, 1) * (much > .02))
+    return o
+
+
+def claw(u, v, size, px):
+    """her sign: three slim blades spread out from one point above, each split down the middle. (u, v) = metres from its middle, v down. Mask with clean edges"""
+    o = np.zeros(len(u)); v = v + size * .62
+    for a, far in ((-.36, .96), (0, 1.16), (.36, .96)): along, across = u * np.sin(a) + v * np.cos(a), np.abs(u * np.cos(a) - v * np.sin(a)); t = (along / size - .20) / (far - .20); d = np.minimum(size * .064 * np.minimum(t / .30, (1 - t) / .70) - across, np.where(t < .90, across - size * .009, 1)); o = np.maximum(o, np.clip(d / px + .5, 0, 1))
+    return o
+
+
 def pucker(q, d, along, wide=.0065, gap=.0065, seed=0):
     """cloth gathered a little by the thread of a seam: short waves square to the seam. About -1..1"""
     return C.noise(np.stack([along, along * 0 + seed * .37, np.minimum(d, .05) * .25], 1), gap, 700 + seed, 2) * np.exp(-(d / wide) ** 2)

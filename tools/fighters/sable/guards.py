@@ -347,7 +347,7 @@ def paint_leather(k, L, scan, seed=31):
     fine_, mid = noise(P, 0.0045, seed + 1, 3), noise(P, 0.016, seed + 2, 3)
     H, cav, sewn = np.zeros((n, n), F32), np.ones((n, n), F32), np.zeros((n, n), F32)
     arc = np.abs(U) * 0.1125
-    deep, brown, worn, rubbed, pale, dust, yarn, binding = (lin(c) for c in ('261c16', '35281e', '4a3527', '6b523e', '917e66', '6f6456', '94825f', '1e1814'))
+    deep, brown, worn, rubbed, pale, dust, yarn, binding = (lin(c) for c in ('1c1511', '2a1f17', '3a291d', '58412f', '7d6a54', '5a5145', '84734f', '171310'))
     # the bound edge, a row of thread behind it
     bound = shell_ * smooth(0.0092, 0.0084, D)
     groove = shell_ * np.exp(-(((D - 0.0092) / 0.0009) ** 2))
@@ -418,7 +418,7 @@ def paint_leather(k, L, scan, seed=31):
     H -= mark * 0.00012
     col = mix(col, yarn * (1 + fine_ * 0.3)[..., None], sewn * 0.72)
     dirt = np.clip((1 - cav) * 0.55 + smooth(0.25, 0.19, Y) * 0.40 * shell_ + mid * 0.15, 0, 1) * smooth(-0.4, 0.5, mid + big + fine_ * 0.3)
-    col = mix(col, dust, dirt * 0.30)
+    col = mix(col, dust, dirt * 0.22)
     rough = np.clip(0.60 + dull * 0.40 + rub * 0.16 - (1 - rub) * 0.08 * smooth(0, 0.5, big) + fine_ * 0.05 + mark * 0.2, 0.26, 0.95)
     rough = mix(rough, 0.9, dirt * 0.6)
     col = np.where(lining[..., None], lin('2a2420') * (1 + mid * 0.3)[..., None], col)
@@ -434,7 +434,7 @@ def paint_leather(k, L, scan, seed=31):
 
 
 def paint_steel(k, L, seed=57):
-    """old plate: dull grey, bright where it is rubbed and scratched, dark grime in every recess, dents of blocked kicks"""
+    """old plate: blackened steel, bright where it is rubbed and scratched, dark grime in every recess, dents of blocked kicks"""
     P, n = k.P, k.size
     plates, studs, bars = (k.kind == i for i in (2, 3, 4))
     S, Q, D, Y = (k.X[..., i] for i in range(4))
@@ -479,9 +479,9 @@ def paint_steel(k, L, seed=57):
     shut = np.clip(rim * smooth(-0.9, 0.1, mid + fine_) * 1.1 + crest * smooth(-0.7, 0.2, mid + fine_ * 0.5) + ground * 0.35, 0, 1)
     mark = np.clip(fine_s * 0.6 + deep_s + scuff * 0.9, 0, 1)
     col = (
-        mix(lin('b2b6b9'), lin('c9ccce'), smooth(-0.45, 0.45, big + mid * 0.5)) * np.clip(1 + grain * 0.20 + mid * 0.07 + fine_ * 0.07 - pit * 1.3, 0.35, 1.8)[..., None]
+        mix(lin('5c6167'), lin('747a80'), smooth(-0.45, 0.45, big + mid * 0.5)) * np.clip(1 + grain * 0.20 + mid * 0.07 + fine_ * 0.07 - pit * 1.3, 0.35, 1.8)[..., None]
     )
-    col = mix(col, lin('eceeee'), np.clip(shut * 0.80 + mark * 0.75, 0, 1))
+    col = mix(col, lin('c4c9cc'), np.clip(shut * 0.72 + mark * 0.70, 0, 1))
     rough = np.clip(0.43 - 0.15 * np.clip(big * 1.4 + mid * 0.6, -1, 1) + grain * 0.09 + pit * 0.5 + fine_ * 0.05 - shut * 0.10 - mark * 0.08, 0.27, 0.64)
     metal = np.clip(0.90 + shut * 0.08 + mark * 0.10 - smooth(0.1, -0.5, big + mid * 0.4) * 0.10, 0.5, 1)
     col = np.where(bars[..., None], col * (0.50 + 0.30 * smooth(-0.3, 0.5, mid + fine_))[..., None], col)
