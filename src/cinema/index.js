@@ -2,9 +2,11 @@
 // bends time, and gives the picture back. It reads the match and never changes it.
 import * as THREE from 'three'
 import { Track } from './track.js'
+import { TakeTrack } from './takes.js'
+import * as RECORDED from './recorded.js'
 import { Touch } from './touch.js'
 import { choose } from '../view/driver.js'
-import { CINEMA } from '../sim/moves.js'
+import { CINEMA, CINEMA_RECORDED } from '../sim/moves.js'
 import { EDGE } from '../sim/match.js'
 import { clamp, lerp, smooth } from '../math.js'
 import { lastlight, flashSable } from './lastlight.js'
@@ -23,9 +25,9 @@ const read = (keys, t, mix = lerp) => { let i = 0; while (i < keys.length - 1 &&
 const GRADE = { sat: 'uSat', con: 'uCon', vig: 'uVig', glow: 'uGlow', zoom: 'uZoom', fringe: 'uFringe', flash: 'uFlash', fade: 'uFade', lines: 'uLines' }
 
 // list, flashes: the scenes this director knows, by name
-export function createCinema({ world, events, list = SCENES, flashes = FLASH }) {
+export function createCinema({ world, events, list = world.mocap ? RECORDED.SCENES : SCENES, flashes = world.mocap ? RECORDED.FLASH : FLASH, table = world.mocap ? CINEMA_RECORDED : CINEMA }) {
   const { cast, director } = world, u = world.post?.u, black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), paper = new THREE.Color(1, 1, 1)
-  let run = null, flash = null, tail = 0, rest = null, serial = 0, last = null, inkLeft = 0, before = null, dark = 0, armed = 0, match = null, sharp = null
+  let lie = null, run = null, flash = null, tail = 0, rest = null, serial = 0, last = null, inkLeft = 0, before = null, dark = 0, armed = 0, match = null, sharp = null
   const mood = (name, k) => world.stage.mood?.(name, k), kits = {}, post = world.post, cutBlur = () => post?.motion?.cut?.()
 
   // ---- the look of the picture. What the last step had before is kept and comes back
@@ -52,7 +54,7 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
   // ---- start and end
   function begin(id, side, m, { own = false, face, x } = {}) {
     const make = list[id]; if (!make) return null; cancel(true)              // a name nobody knows leaves the running scene alone
-    const f = m.f[side], o = m.f[1 - side], F = face ?? (Math.sign(o.x - f.x) || f.face), X = x ?? f.x, A = new Touch(cast[side], X, F, 1), B = new Touch(cast[1 - side], X, F, -1)
+    const f = m.f[side], o = m.f[1 - side], F = face ?? (Math.sign(o.x - f.x) || f.face), X = x ?? f.x, A = new Touch(cast[side], world.mocap ? 0 : X, F, 1), B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1)
     const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: world.blood === false ? 0 : cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
     const w = (p) => [s.x + s.face * p[0], p[1], p[2]], way = (d) => [s.face * d[0], d[1], d[2]]
     Object.assign(s, { w, way,
@@ -62,15 +64,16 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
       hit: (p, kind = 'solid', power = .6, dir = 1) => world.fx.hit({ x: w(p)[0], y: p[1], z: p[2], dir: s.face * dir, kind, power, who: s.foe, scene: id }), dust: (p, power = .6, dir = 0) => world.fx.dust({ x: w(p)[0], z: p[2] || 0, dir: s.face * dir, power, kind: 'land' }), slam: (p, power = 1) => { world.fx.slam({ x: w(p)[0], y: 0, power }); world.stage.slam?.({ x: w(p)[0], y: 0, power }); director.quake(power) },
       kick: (power, dir = 1) => director.blow(s.face * dir, power), feel: (q, name, k = 1) => s.body(q).face?.(name, k), xray: (q, k, bone) => s.body(q).xray?.(k, bone),
     })
-    const d = make(s); s.d = d; s.len = own ? d.len : CINEMA[id].len; const [ta, tb] = [[d.a, 1, A, side], [d.b, -1, B, 1 - side]].map(([k, sign, body, i]) => (k ? new Track(body.h.anim.poses, Array.isArray(k) ? k : k.keys, { m: sign, ...(Array.isArray(k) ? {} : k) }) : null))
-    if (ta) cast[side].anim.clips.scene = ta; if (tb) cast[1 - side].anim.clips.scene = tb; s.tracks = side ? [tb, ta] : [ta, tb]
-    if (!own) { const e = CINEMA[id].end, need = s.x + s.face * e.gap; s.push = Math.max(0, Math.abs(need) - EDGE) * Math.sign(need); s.moveAt = d.move ?? d.shots[1]?.[0] ?? 0; s.from = s.x }        // the rules end a scene inside the walls: the whole scene moves over at its first cut, or glides while nobody stands
-    // a scene of its own starts from any distance; at its first cut both stand where the scene wants them, with room for everything it needs
-    if (own) { if (d.near !== undefined) s.off = s.gap - d.near; s.moveAt = d.shots[1]?.[0] ?? 0; s.room = d.room; s.go = d.moveAt ?? 1e9 }
-    keep(); run = s; flash = null; armed = 0; tail = 0; cinema.active = id; cinema.own = own; director.film((real) => look(s, real), d.enter ?? .16); if (d.mood) mood(d.mood, 1); d.start?.(s); return s
+    const d = make(s); s.d = d; s.len = own ? d.len ?? table[id].len : table[id].len; const [ta, tb] = [[d.a, 1, A, side], [d.b, -1, B, 1 - side]].map(([k, sign, body, i]) => (k && world.mocap ? new TakeTrack(body.h.anim, k, d.level) : k ? new Track(body.h.anim.poses, Array.isArray(k) ? k : k.keys, { m: sign, ...(Array.isArray(k) ? {} : k) }) : null))
+    if (ta) (world.mocap ? cast[side].anim.tracks : cast[side].anim.clips).scene = ta; if (tb) (world.mocap ? cast[1 - side].anim.tracks : cast[1 - side].anim.clips).scene = tb; s.tracks = side ? [tb, ta] : [ta, tb]
+    if (!own && d.level && (Math.abs(d.level.own - table[id].end.own) > .06 || Math.abs(d.level.gap - table[id].end.gap) > .06)) console.warn(id, 'ends at', d.level.own.toFixed(2), d.level.gap.toFixed(2))
+    if (!own) { const e = table[id].end, need = s.x + s.face * (Math.abs(e.gap) > Math.abs(e.own || 0) ? e.gap : e.own); s.push = Math.max(0, Math.abs(need) - EDGE) * Math.sign(need); s.moveAt = d.move ?? d.shots[1]?.[0] ?? 0; s.from = s.x }        // the rules end a scene inside the walls: the whole scene moves over at its first cut, or glides while nobody stands
+    // a scene of its own starts from any distance; at its first cut both stand where the scene wants them, with room for everything it needs. Recorded scenes know both places from the start
+    if (own && !world.mocap) { if (d.near !== undefined) s.off = s.gap - d.near; s.moveAt = d.shots[1]?.[0] ?? 0; s.room = d.room; s.go = d.moveAt ?? 1e9 }
+    keep(); run = s; flash = null; armed = 0; tail = 0; cinema.active = id; cinema.own = own; director.film((real) => look(s, real), d.enter ?? .16); if (d.mood) mood(d.mood, d.deep ?? (world.mocap ? .5 : 1)); d.start?.(s); return s
   }
   function finish(s, blendOut) {
-    if (run !== s) return; s.d.stop?.(s); run = null; ink(false); inkLeft = 0; tail = 2; dark = 1; last = s.d.grade ? read(s.d.grade, s.t, blend) : {}; cinema.active = null; cinema.own = false; cinema.pace = 1; cinema.over = []; director.stop(blendOut ?? s.d.leave ?? .5); if (s.d.mood) mood('fight', 1); s.done?.()
+    if (run !== s) return; s.d.stop?.(s); run = null; const i = 1 - s.side; if (!s.own && table[s.id].end.lie && s.t >= s.len - 3) lie = { i, over: { name: 'scene', t: s.len, key: s.key, blend: 0, y: 0, face: s.face }, x: s.x, at: null }; ink(false); inkLeft = 0; tail = 2; dark = 1; last = s.d.grade ? read(s.d.grade, s.t, blend) : {}; cinema.active = null; cinema.own = false; cinema.pace = 1; cinema.over = []; director.stop(blendOut ?? s.d.leave ?? .5); if (s.d.mood) mood('fight', 1); s.done?.()
     for (const h of cast) { h.body.xray?.(0); h.body.face?.('neutral', 1) }
   }
   function cancel(quiet) { if (run) finish(run, 0); if (flash) { flash = null; director.stop(0) } ink(false); if (!quiet) { dark = 0; tail = 0; if (rest) { grade({}, 0); rest = null } mood('fight', 1) } }
@@ -80,13 +83,19 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
     const shots = s.d.shots; let i = 0; while (i < shots.length - 1 && shots[i + 1][0] <= s.t) i++
     const hard = i !== s.shot; if (hard) { if (s.shot >= 0 || !(s.d.enter ?? .16)) cutBlur(); s.shot = i; s.r = 0; s.mem = {} } else s.r += real
     const a = shots[i][0], b = shots[i + 1]?.[0] ?? s.len, c = shots[i][1]({ t: s.t, u: clamp((s.t - a) / Math.max(1, b - a), 0, 1), r: s.r, s, mem: s.mem, real }), e = s.w(c.eye)
-    if (!s.d.wide) e[0] = clamp(e[0], -EDGE - .5, EDGE + .5); e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; lens(real, view); return view
+    if (!s.d.wide) e[0] = clamp(e[0], -EDGE - .5, EDGE + .5); e[1] = Math.max(.09, e[1]); const view = { eye: e, at: s.w(c.at), fov: c.fov ?? 32, roll: (c.roll || 0) * s.face, focus: c.focus && { at: s.w(c.focus) }, open: c.open, hard }; lens(real, view); film(s, view, c.lamp ?? s.d.lamp ?? 1); return view
+  }
+
+  // the light of a film: a lamp beside and above the camera, always as strong on what the shot looks at
+  function film(s, { eye, at }, k) {
+    if (!world.mocap || !(k > 0) || !world.fx.lamp) return; const x = eye[0] - at[0], z = eye[2] - at[2], l = Math.hypot(x, eye[1] - at[1], z), a = -.85 * s.face, c = Math.cos(a), q = Math.sin(a)
+    world.fx.lamp([at[0] + (x * c - z * q) * .85, at[1] + .35 * l + .2, at[2] + (x * q + z * c) * .85], [1, .94, .86], k * .75 * l * l, l * 2.6)
   }
 
   const d0 = (s) => s.d.stay && s.over
   function overs(s) {
-    const o = [0, 1].map((i) => (s.tracks[i] ? { name: 'scene', t: s.t, key: s.key, blend: s.d.melt ?? 7, x: s.x, y: 0, slide: true } : undefined))
-    o.fix = (_, spots) => { for (const b of [s.A, s.B]) b.o = s.face * s.x; if (s.off) s.B.shift([s.off, 0, 0]); s.d.fix?.(s, s.t); for (const [b, i] of [[s.A, s.side], [s.B, 1 - s.side]]) if (s.tracks[i]) { const p = b.at('root'); spots[i].x = s.w(p)[0]; spots[i].y = Math.max(0, p[1] - b.rig.stand) } }
+    const o = [0, 1].map((i) => (s.tracks[i] ? { name: 'scene', t: s.t, key: s.key, blend: s.d.melt ?? 7, x: s.x, y: 0, slide: true, ...(world.mocap ? { face: s.face } : {}) } : undefined))
+    o.fix = (_, spots) => { for (const b of [s.A, s.B]) { b.o = world.mocap ? 0 : s.face * s.x; b.rig.open?.() } if (s.off) s.B.shift([s.off, 0, 0]); s.d.fix?.(s, s.t); for (const b of [s.A, s.B]) b.rig.close?.(); for (const [b, i] of [[s.A, s.side], [s.B, 1 - s.side]]) if (s.tracks[i]) { const p = b.at('root'); spots[i].x = s.w(p)[0]; spots[i].y = Math.max(0, p[1] - b.rig.stand) } }
     return o
   }
 
@@ -110,12 +119,22 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
     active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => id in list, now: () => run,
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
+    // every scene once, a few of its pictures, drawn small and unseen. draw(share) draws one of them
+    async warm(m, draw) {
+      match = m; const all = Object.keys(list).filter((id) => !/^(enter|win)_/.test(id)), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
+      for (const id of all) {
+        const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true }); if (!s) continue; s.cued = s.held = 1e9
+        for (const k of AT) { s.t = k * s.len; s.dt = 1 / 60; if (s.d.grade) grade(read(s.d.grade, s.t, blend), 1); s.d.each?.(s, s.t, 1 / 60); this.over = overs(s); await draw((n += 1) / all.length / AT.length) } finish(s, 0)
+      }
+      ink(true); await draw(1); ink(false); cancel(); world.reset?.(m); this.over = []; tail = 0; lie = null
+    },
     skip() { const s = run; if (!s) return; if (!s.own) s.rush = true; else if (!s.over) s.leap = true },
     stop(blendOut) { if (run) finish(run, blendOut) },
     // dt: slowed seconds, real: true seconds, m: the match, a: how far between two of its steps
     update(dt, real, m = match, a = 1) {
       match = m
-      if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...choose(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
+      if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
+      if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, x: lie.x + f.x - lie.at } } }
       if (dark > 0 && !run && !flash) { dark = Math.max(0, dark - real / .4); if (rest) { grade(last || {}, smooth(0, 1, dark)); if (!dark) rest = null } }
       if (inkLeft > 0) { inkLeft -= real; ink(true) } else ink(false)
       if (armed > 0 && !run) { armed -= dt; if (armed <= 0) { mood('fight', 1); dark = 1 } }
@@ -143,9 +162,9 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
     if (e.counter) director.lean({ x: e.x, y: e.y, power: 1.5, time: .42, dir: e.dir }); else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead) director.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? .8 : .5, time: .16, dir: 0 })
   })
   events.on('super', (e) => {
-    const make = flashes[e.who]; if (!make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
-    h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', 1)
-    director.film(() => { const f = flash || { t: d.len }, c = d.look(f.t / d.len, s); const view = { eye: s.w(c.eye), at: s.w(c.at), fov: c.fov, roll: (c.roll || 0) * face, open: c.open }; lens(1 / 60, view); return view }, .09)
+    const make = flashes[e.who]; if (!make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, world.mocap ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
+    if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)
+    director.film(() => { body.rig.open?.(); const f = flash || { t: d.len }, c = d.look(f.t / d.len, s); const view = { eye: s.w(c.eye), at: s.w(c.at), fov: c.fov, roll: (c.roll || 0) * face, open: c.open }; lens(1 / 60, view); return view }, .09)
   })
   events.on('ko', (e) => { const h = cast[e.side]; if (h.body.where) director.knock({ body: () => h.body.where('waist'), dir: e.x < 0 ? 1 : -1 }) })
   events.on('round', () => cancel())

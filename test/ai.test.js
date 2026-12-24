@@ -18,16 +18,16 @@ test('the same seed plays the same fight, another seed another one', () => {
 })
 test('it understands what it sees only after a human reaction time', () => {
   // two worlds are the same until something happens in one of them: the computer must go on alike for its whole reaction time.
-  // special: the other one uses S (Sable's flying blade, Mako's chain). grab: they reach out with G. blade: a blade is simply in the air, with nothing to see before it.
+  // special: the other one uses a move from afar (Sable's flying blade, Mako's blow into the floor); a run would be seen by the place alone. grab: they reach out with G. blade: a blade is simply in the air, with nothing to see before it.
   // often: S again, after it has met it ten times
-  const PRESS = { special: S, grab: G, blade: 0, often: S }
+  const PRESS = { special: S, grab: G, blade: 0, often: S }, press = (sight, who) => PRESS[sight] | (PRESS[sight] === S && foe(who) === 'mako' ? IN.D : 0)
   let seen = 0; for (const sight of Object.keys(PRESS)) for (const who of ['sable', 'mako']) for (let level = 1; level <= 5; level++) for (let seed = 1; seed <= 12; seed++) {
     const world = () => { const m = new Match(foe(who), who, { send() {} }, { training: true }); m.start(1); m.fight(); m.f[0].x = m.f[0].prevX = -2; m.f[1].x = m.f[1].prevX = 2; return { m, ai: createAI({ seed, level }) } }, a = world(), b = world(), at = 2 + seed, sudden = sight === 'blade'; let same = 0, felt = false
-    if (sight === 'often') for (let i = 0; i < 900; i++) { const k = i % 90 === 0 ? S : 0; for (const w of [a, b]) w.m.step(k, w.ai.read(w.m.f[1], w.m.f[0], w.m)) } for (const w of [a, b]) { w.m.f[0].x = w.m.f[0].prevX = -2; w.m.f[1].x = w.m.f[1].prevX = 2 }
+    if (sight === 'often') for (let i = 0; i < 900; i++) { const k = i % 90 === 0 ? press('often', who) : 0; for (const w of [a, b]) w.m.step(k, w.ai.read(w.m.f[1], w.m.f[0], w.m)) } for (const w of [a, b]) { w.m.f[0].x = w.m.f[0].prevX = -2; w.m.f[1].x = w.m.f[1].prevX = 2 }
     for (let i = 0; i < at + 60; i++) {
       const ka = a.ai.read(a.m.f[1], a.m.f[0], a.m), kb = b.ai.read(b.m.f[1], b.m.f[0], b.m); if (ka !== kb) { felt = ['hit', 'guard', 'float'].includes(b.m.f[1].state); break }
       if (i === at && sudden) b.m.shots.push({ side: 0, who: foe(who), look: 'blade', x: -1.4, prevX: -1.4, y: 1.2, dir: 1, v: 5, r: .2, t: 0, life: 3, dmg: 60, stop: 6, stun: 20, guard: 15, push: 2, kind: 'solid', level: 'mid', id: 900 })
-      if (i > at) same++; a.m.step(0, ka); b.m.step(i === at ? PRESS[sight] : 0, kb)
+      if (i > at) same++; a.m.step(0, ka); b.m.step(i === at ? press(sight, who) : 0, kb)
     }
     // two steps less at most: nobody reacts equally fast every time. A blow that lands is felt at once, that is no matter of seeing
     if (!felt) seen++; assert.ok(felt || same >= Math.max(9, LEVELS[level].delay - 2), `${sight}: ${who} level ${level} seed ${seed} knew it after ${same} steps`)

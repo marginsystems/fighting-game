@@ -101,11 +101,11 @@ export class Rig {
       const sgn = s === 'R' ? 1 : -1
       // ---- arm
       const c = S.child('collar' + s), i = S.ix.get('arm' + s), chestQ = S.q[c], out = rot(chestQ, S.bones[i].at), tall = rot(chestQ, [0, 1, 0])
-      const r = clamp(g('ar' + s), .06, 1), d = rot(frame, dir(g('ap' + s), g('ay' + s)))
+      const r = clamp(g('ar' + s), .06, 1.09), long = Math.max(1, r), d = rot(frame, dir(g('ap' + s), g('ay' + s)))
       // the shoulder rises with the arm and follows a long reach, and the collar bone turns with it
       S.p[i] = mad(mad(add(S.p[c], out), d, .030 * S.stand * smooth(.72, 1, r)), tall, .046 * S.stand * smooth(-.15, 1, dot(d, tall)))
       S.q[c] = qmul(qbetween(unit(out), unit(sub(S.p[i], S.p[c]))), chestQ)
-      const { arm: A, fore: B } = S.len, L = r * (A + B) * .9985
+      const A = S.len.arm * long, B = S.len.fore * long, L = r / long * (A + B) * .9985        // more than 1: the arm is drawn a little longer for a moment, the eye reads it as speed
       let pole = rot(frame, [-.42, -1, 0]); pole = perp(pole, d); pole = rot(qaxis(d[0], d[1], d[2], -g('as' + s) * RAD * sgn), pole)
       const ca = clamp((A * A + L * L - B * B) / (2 * A * L), -1, 1), sa = Math.sqrt(1 - ca * ca)
       const el = add(S.p[i], add([d[0] * A * ca, d[1] * A * ca, d[2] * A * ca], [pole[0] * A * sa, pole[1] * A * sa, pole[2] * A * sa])), wr = mad(S.p[i], d, L)

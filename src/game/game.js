@@ -8,6 +8,7 @@ import { createShots } from './shots.js'
 import { createBoxes } from './training.js'
 import { createFlow } from './flow.js'
 import { createCinema } from '../cinema/index.js'
+import { CINEMA, CINEMA_RECORDED } from '../sim/moves.js'
 
 const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('game', e) } }
@@ -35,7 +36,13 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
     begin(o) {
       if (world.cast[0].who !== o.who[0]) world.cast.reverse()
-      m = new Match(world.cast[0].who, world.cast[1].who, wire, o.rules); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); safe(() => ui.hud.fresh?.()); input.clear?.()
+      m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); safe(() => ui.hud.fresh?.()); input.clear?.()
+    },
+    // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is
+    async warm(said = () => {}) {
+      const breath = () => new Promise((go) => setTimeout(go)), draw = () => { world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over); world.render() }; this.begin({ who: world.cast.map((c) => c.who) }); m.start(1); draw(); await breath()
+      await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.() || h.body.warm?.()))); said(.2); await safe(() => world.fx.warm?.(world.gl, world.scene, world.director.cam)); said(.35); await breath()
+      await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.35 + .5 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },
@@ -57,7 +64,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
   }
   function steps() {
     while (left >= DT) {
-      left -= DT; if (cinema.own) continue          // a scene with its own clock: the rules wait
+      left -= DT; if (cinema.own && m.phase !== 'off') continue          // a scene with its own clock: the rules wait. Before the first round they only count, so the entrances follow each other and a button skips them
       const player = flow.player; let a = 0, b = 0
       if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
         const read = (i) => (hands[i] ? hands[i].read(m.f[i], m.f[1 - i], m) : input.read(i)) | tapped[i]; a = read(0); b = read(1); tapped.fill(0); flow.step(m, a, b); flow.record(a, b)

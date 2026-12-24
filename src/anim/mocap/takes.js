@@ -1,0 +1,24 @@
+// Reads recorded takes out of a file: every bone, 30 pictures a second, hips in metres in the axes of a fighter (+x forward, +y up, +z own right).
+import * as THREE from 'three'
+
+export const clean = (name) => name.replace(/^mixamorig\d*:?/, '')
+
+// clips: animations of the file. holder: the matrix the hips hang under. index: bone name -> number, rest: local turns of the resting body
+export function readTakes(clips, holder, index, rest) {
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), v = new THREE.Vector3(), r = new THREE.Quaternion(), out = {}, B = rest.length; holder.decompose(at, turn, size)
+  for (const c of clips) {
+    const n = Math.round(c.duration * 30) + 1, q = new Float32Array(n * B * 4), p = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) for (let b = 0; b < B; b++) q.set(rest[b], (i * B + b) * 4)
+    for (const t of c.tracks) {
+      const dot = t.name.lastIndexOf('.'), b = index.get(clean(t.name.slice(0, dot))), kind = t.name.slice(dot + 1); if (b === undefined || (kind === 'position' && b !== 0) || kind === 'scale') continue
+      const get = t.createInterpolant ? t.createInterpolant() : null, wide = t.getValueSize()
+      for (let i = 0; i < n; i++) {
+        const x = get.evaluate(Math.min(i / 30, c.duration))
+        if (kind === 'position') { v.set(x[0], x[1], x[2]).applyMatrix4(holder); p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z } else if (wide === 4) { r.set(x[0], x[1], x[2], x[3]); if (b === 0) r.premultiply(turn); q.set([r.x, r.y, r.z, r.w], (i * B + b) * 4) }
+      }
+    }
+    for (let i = 1; i < n; i++) for (let b = 0; b < B; b++) { const a = ((i - 1) * B + b) * 4, d = (i * B + b) * 4; if (q[a] * q[d] + q[a + 1] * q[d + 1] + q[a + 2] * q[d + 2] + q[a + 3] * q[d + 3] < 0) for (let k = 0; k < 4; k++) q[d + k] *= -1 }
+    out[c.name] = { name: c.name, n, q, p }
+  }
+  return out
+}

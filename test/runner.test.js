@@ -46,7 +46,7 @@ function play(list) {
 
 test('a scene with its own clock does not wait for the stop of a blow, and the rules wait for the scene', async () => {
   const { game, m, cinema } = play({ short: scene(30) }); game.tick(1 / 60); m.stop = 34; const time = m.time; let over = false; cinema.play('short', 0, m).then(() => { over = true }); let n = 0
-  for (; n < 200 && cinema.own; n++) game.tick(1 / 60); await null; assert.ok(over, 'the scene ends'); assert.ok(n >= 29 && n <= 32, `after ${n} pictures`); assert.equal(m.time, time); for (let i = 0; i < 60; i++) game.tick(1 / 60); assert.equal(m.stop, 0); assert.ok(m.time < time, 'the fight goes on')
+  for (; n < 200 && cinema.own; n++) game.tick(1 / 60); await null; assert.ok(over, 'the scene ends'); assert.ok(n >= 29 && n <= 32, `after ${n} pictures`); assert.equal(m.time, time); let steps = 0; while (m.stop > 0 && steps < 60) { game.tick(1 / 60); steps++ } assert.ok(steps >= 30 && steps <= 36, `the stop of 34 steps ends after ${steps}`); for (let i = 0; i < 24; i++) game.tick(1 / 60); assert.ok(m.time < time, 'the fight goes on')
 })
 
 test('a finisher plays its scene and then ends the match', async () => {

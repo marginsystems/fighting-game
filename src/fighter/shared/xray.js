@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MOVE } from './glsl.js'
 import { BASE } from './kit.js'
 import { jointName } from '../pack.js'
+import { quiet } from './quiet.js'
 import { add, sub, mad, rot, dot, cross, unit, len, qmul, qinv, qaxis, qz, qbasis, qbetween, clamp, smooth, lerp, chance, Q0 } from '../../math.js'
 
 // ---- the skeleton file: where its bones rest and how long they are (metres)
@@ -42,14 +43,15 @@ function read(gltf) {
 }
 
 // ---- fitting the skeleton into one body. Gives every point its place in our standing pose and the bones that carry it
+// the surface that hides the bones. A body whose surface is sorted by material brings it in one piece
+const hides = (body) => (body.under ? [body.under] : body.parts.filter((p) => p.kind === 'skin'))
 function fit(src, body) {
   const S = body.skeleton, at = (n) => S.bones[S.index.get(n)].at, no = (n) => S.index.get(n), rest = []; for (const b of S.bones) rest.push(b.up < 0 ? b.at.slice() : add(rest[b.up], b.at))
   const R = (n) => rest[no(n)], jaw = S.bones.length, shift = sub(R('root'), body.bones[body.index.get('pelvis')].p)
   // how much room there is: back, front and half width of the skin at every height
   const room = (names, y0, y1) => {
     const ids = new Set(names.map((x) => body.index.get(x))), n = Math.ceil((y1 - y0) / .02) + 1, rows = Array.from({ length: n }, () => [9, -9, 0])
-    for (const part of body.parts) {
-      if (part.kind !== 'skin') continue
+    for (const part of hides(body)) {
       const g = part.geometry.attributes, p = g.position.array, si = g.skinIndex, sw = g.skinWeight
       for (let i = 0; i < g.position.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (ids.has(si.getComponent(i, k))) w += sw.getComponent(i, k); if (w < .6) continue; const r = rows[Math.round((p[i * 3 + 1] + shift[1] - y0) / .02)]; if (!r) continue; const x = p[i * 3] + shift[0]; r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); r[2] = Math.max(r[2], Math.abs(p[i * 3 + 2])) }
     }
@@ -66,7 +68,7 @@ function fit(src, body) {
   const torso = (w) => { const k = [0, 0, 0]; for (let i = -2; i <= 2; i++) { const v = knot(w[1] + i * .018); for (let c = 0; c < 3; c++) k[c] += v[c] / 5 } return [k[2] + w[0] * k[0], rise(w[1]), w[2] * k[1]] }
   // the skull: eyes, top and chin where the head has them
   const H = R('head'), eyes = body.eyes[0] ? add(body.eyes[0].mid, shift) : add(H, [.09, .107, .037]), ey = eyes[1], crown = room(['Head'], H[1] - .1, H[1] + .3); let top = -9, chin = 9
-  for (const part of body.parts) { if (part.kind !== 'skin') continue; const g = part.geometry.attributes, p = g.position.array, h = body.index.get('Head'); for (let i = 0; i < g.position.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (g.skinIndex.getComponent(i, k) === h) w += g.skinWeight.getComponent(i, k); if (w < .6) continue; const y = p[i * 3 + 1] + shift[1]; top = Math.max(top, y); if (Math.abs(p[i * 3 + 2]) < .02 && p[i * 3] + shift[0] > eyes[0] - .035) chin = Math.min(chin, y) } }
+  for (const part of hides(body)) { const g = part.geometry.attributes, p = g.position.array, h = body.index.get('Head'); for (let i = 0; i < g.position.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (g.skinIndex.getComponent(i, k) === h) w += g.skinWeight.getComponent(i, k); if (w < .6) continue; const y = p[i * 3 + 1] + shift[1]; top = Math.max(top, y); if (Math.abs(p[i * 3 + 2]) < .02 && p[i * 3] + shift[0] > eyes[0] - .035) chin = Math.min(chin, y) } }
   const brow = crown(ey + .045), hx = (brow[1] - .006 - brow[0] - .007) / (SKULL.front - SKULL.back), hx0 = brow[0] + .007 - SKULL.back * hx, hz = (crown(ey + .055)[2] - .005) / SKULL.side, over = (top - .008 - ey) / (SKULL.top - EYE[1]), under = (ey - chin - .008) / (EYE[1] - SKULL.chin)
   const skull = (v) => { const face = smooth(.015, .085, v[0]) * (1 - smooth(.05, .10, v[1])), d = v[1] - EYE[1], stretch = lerp(1, under, smooth(-.01, .07, v[0])); return [hx0 + v[0] * hx, ey + (d > 0 ? d * over : d * stretch), v[2] * hz * (1 + face * clamp(eyes[2] / (EYE[2] * hz) - 1, 0, .16))] }
   const shoulder = add(R('collarR'), at('armR')), off = sub(shoulder, torso([-.008, 1.545, .225])), chain = ['root', 'waist', 'spine', 'chest', 'neck', 'head'].map(no)
@@ -114,8 +116,7 @@ function tuck(src, p, body, rest, tall, mouth) {
   const B = body.bones, P = B.map((b) => b.p.slice()), D = B.map(() => Q0); body.solve({ p: rest, q: rest.map(() => Q0) }, P, D); body.joints.solve(P, D)
   // which skin belongs to an arm or a leg: a rib must not look at the arm that hangs beside it
   const kin = B.map((b) => { const s = /_l(_|$)/.test(b.name) ? 'l' : 'r'; const f = /^(thumb|index|middle|ring|pinky|hand)_/.exec(b.name); return f ? f[1] + s : /thigh|calf|foot|ball/.test(b.name) ? 'leg' + s : /upperarm|lowerarm/.test(b.name) ? 'arm' + s : 'trunk' }), S = [], N = [], K = []
-  for (const part of body.parts) {
-    if (part.kind !== 'skin') continue
+  for (const part of hides(body)) {
     const g = part.geometry.attributes
     for (let i = 0; i < g.position.count; i++) {
       const v = [g.position.getX(i), g.position.getY(i), g.position.getZ(i)], m = [g.normal.getX(i), g.normal.getY(i), g.normal.getZ(i)], a = [0, 0, 0], b = [0, 0, 0]; let top = 0, k = 'trunk'
@@ -310,22 +311,24 @@ export class Xray {
     this.tBones = table(n, 2); this.tCrack = table(25, src.nodes.length); this.uClock = { value: 0 }
     const u = { ...this.u, tBones: { value: this.tBones }, tCrack: { value: this.tCrack }, uSkull: { value: src.by.get('head') }, uClock: this.uClock }, make = (more, o) => new THREE.ShaderMaterial({ uniforms: { ...u, ...more }, vertexShader: BONE.vertex, fragmentShader: BONE.fragment, ...o })
     this.whole = make({ uPieces: { value: 0 } }, {}); this.broken = make({ uPieces: { value: 1 } }, { side: THREE.DoubleSide }); this.chips = make({ uPieces: { value: 0 } }, { defines: { SPLINTER: '' } })
-    const put = (m, order = 0) => { m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = order; m.visible = false; m.userData.piece = true; body.group.add(m); return m }     // piece: no part of the body itself, whoever copies the body leaves it out
+    const put = (m, order = 0) => { if (!m.isSkinnedMesh && !m.userData.quiet) { m.userData.quiet = true; quiet(m) } m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = order; m.visible = false; m.userData.piece = true; body.group.add(m); return m }     // piece: no part of the body itself, whoever copies the body leaves it out
     this.headAt = { value: new THREE.Vector3() }; const middle = new THREE.Vector3(...add(body.bones[body.index.get('Head')].p, [.01, .09, 0]))
     this.parts = []; this.skeleton = put(new THREE.Mesh(g, this.whole)); this.parts.push(this.skeleton); this.splinters(put)
+    const of = (m) => body.parts.find((p) => p.geometry === m.geometry), owner = body.meshes.find((m) => of(m).kind === 'skin') || body.meshes[0]          // one whole surface under the clothes belongs to the skin
     for (const m of body.meshes) {
-      const part = body.parts.find((p) => p.geometry === m.geometry), base = m.material, like = (o) => { o.morphTargetInfluences = m.morphTargetInfluences; o.morphTargetDictionary = m.morphTargetDictionary; return o }
-      if (part.kind !== 'hair' && part.kind !== 'eyes' && part.kind !== 'teeth') {
-        fibres(part, body); const flesh = (uDeep, uWall, o) => new THREE.ShaderMaterial({ uniforms: { ...base.userData.u, uDeep: { value: uDeep }, uWall: { value: uWall }, uSkullAt: { value: middle }, uHeadAt: this.headAt }, vertexShader: FLESH.vertex, fragmentShader: FLESH.fragment, ...o })
-        this.parts.push(put(like(new THREE.Mesh(m.geometry, flesh(.25, 1, { side: THREE.BackSide })))))
-        if (part.kind === 'skin') this.parts.push(put(like(new THREE.Mesh(m.geometry, flesh(1, 0, { transparent: true, premultipliedAlpha: true, depthWrite: false }))), -4))
+      const part = of(m), base = m.material, like = (o) => { o.morphTargetInfluences = m.morphTargetInfluences; o.morphTargetDictionary = m.morphTargetDictionary; return o }
+      const inner = body.under ? (m === owner ? body.under : null) : part.kind !== 'hair' && part.kind !== 'eyes' && part.kind !== 'teeth' ? part : null
+      if (inner) {
+        fibres(inner, body); const flesh = (uDeep, uWall, o) => new THREE.ShaderMaterial({ uniforms: { ...base.userData.u, uDeep: { value: uDeep }, uWall: { value: uWall }, uSkullAt: { value: middle }, uHeadAt: this.headAt }, vertexShader: FLESH.vertex, fragmentShader: FLESH.fragment, ...o })
+        this.parts.push(put(like(new THREE.Mesh(inner.geometry, flesh(.25, 1, { side: THREE.BackSide })))))
+        if (body.under || part.kind === 'skin') this.parts.push(put(like(new THREE.Mesh(inner.geometry, flesh(1, 0, { transparent: true, premultipliedAlpha: true, depthWrite: false }))), -4))
       }
       // the same program again: once only for the depth of the nearest layer, once as a film
       for (const pass of [2, 1]) {
         const c = new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, premultipliedAlpha: true, depthWrite: pass === 2, colorWrite: pass === 1 }); c.name = base.name + (pass === 2 ? ' lid' : ' film'); c.defines = { ...base.defines }; c.forceSinglePass = true
         c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey(); if (part.kind === 'hair' && pass === 2) continue
         const o = like(new THREE.SkinnedMesh(m.geometry, c)); o.bindMode = 'detached'; o.bind(body.plainBones, new THREE.Matrix4()); put(o, pass === 2 ? -3 : part.kind === 'hair' ? -1 : -2); o.receiveShadow = true; this.parts.push(o)
-        o.onBeforeRender = () => { if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }
+        o.onBeforeRender = (...x) => { if (x[4] !== c) return m.onBeforeRender(...x); if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }
       }
     }
     this.put = put; for (const w of this.waiting.splice(0)) this.crack(...w); this.set(this.amount, this.late || this.target); this.follow()

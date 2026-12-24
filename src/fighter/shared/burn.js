@@ -211,7 +211,7 @@ export class Burn {
     N.forEach((n, k) => at[k].set(n.p[0], n.p[1], n.p[2], d[k]))
     // the first and the last piece of the body to burn, from a few hundred points
     this.spots = []; let near = 99, far = 0
-    for (const part of this.body.parts) { const p = part.geometry.attributes.position.array, n = p.length / 3, jump = Math.max(1, Math.floor(n / 260)); for (let i = 0; i < n; i += jump) { const s = this.way(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); near = Math.min(near, s); far = Math.max(far, s); if (part.kind === 'skin') this.spots.push({ part, i, s }) } }
+    for (const part of this.body.parts) { const p = part.geometry.attributes.position.array, n = p.length / 3, jump = Math.max(1, Math.floor(n / 260)); for (let i = 0; i < n; i += jump) { const s = this.way(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); near = Math.min(near, s); far = Math.max(far, s); if (part.kind === 'skin' || (this.body.under && part.kind === 'cloth')) this.spots.push({ part, i, s }) } }
     this.near = near - .42; this.far = far + TAIL
   }
   way(x, y, z) { let d = 99; for (const a of this.u.uFireAt.value) d = Math.min(d, a.w + Math.hypot(x - a.x, y - a.y, z - a.z)); return d }

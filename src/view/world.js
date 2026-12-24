@@ -4,41 +4,61 @@ import { createStage } from '../stage/index.js'
 import { createFx } from '../fx/index.js'
 import { Post } from './post.js'
 import { Director } from './camera.js'
-import { choose } from './driver.js'
-import { Animator } from '../anim/animator.js'
-import * as MAKO from '../anim/mako.js'
-import * as SABLE from '../anim/sable.js'
-import { createMako } from '../fighter/mako/index.js'
-import { createSable } from '../fighter/sable/index.js'
-import { lerp } from '../math.js'
+import { createFighterOf } from '../fighter/cast.js'
+import { touch } from '../anim/contact.js'
+import { Apart, gap } from '../anim/mocap/apart.js'
+import { EDGE } from '../sim/match.js'
+import { Feel } from './feel.js'
+import { lerp, clamp, RAD } from '../math.js'
 
-const MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
+const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held|down|rise)$/
 
 export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
-  const cast = await Promise.all(pair.map(async (who) => { const f = await MAKE[who]({ renderer: gl, quality }); scene.add(f.group); return { who, body: f, anim: new Animator(f.skeleton, CLIPS[who]), clock: 0, cycle: 0, face: 0 } }))
-  for (const h of cast) post.motion?.add(h.body.group)
-  let time = 0, last = 1 / 60
+  const cast = await Promise.all(pair.map((who) => createFighterOf(who, { renderer: gl, quality }))), mocap = cast.every((h) => h.mocap), apart = new Apart()
+  for (const h of cast) { scene.add(h.body.group); post.motion?.add(h.body.group) }
+  let time = 0, last = 1 / 60, feel = null, landed = null
+  const eye = (h) => { if (!h.seen) return null; if (h.mocap) { const p = h.anim.P[h.anim.eyes[0]]; return [p[0] * h.face, p[1] + .08, p[2]] } const p = h.anim.rig.at('head', [.06, .06, 0]); return [p[0] * h.face, p[1], p[2]] }
+
+  // both stand where the rules have them, but never inside each other
+  function stand(m, spots, df, scene) {
+    const [p, q] = m.f, on = (f) => f.state === 'attack'
+    if (scene) { apart.clear(); cast.forEach((h) => h.body.put(h.place)); return }
+    if (FREE.test(p.state) || FREE.test(q.state)) apart.fade(df); else apart.solve([spots[0].x, spots[1].x], cast.map((h) => h.face), cast.map((h) => h.balls), on(p) === on(q) ? [.5, .5] : on(p) ? [.35, .65] : [.65, .35], df, EDGE + .1)
+    cast.forEach((h, i) => { spots[i].x += apart.off[i] + apart.reach[i] })
+    // a blow that has just landed touches: the last bit is closed while both stand still
+    if (landed) {
+      const { by, side } = landed, h = cast[by], o = cast[side], limbs = h.anim.clips[h.clip]?.strikes || [], dir = Math.sign(spots[side].x - spots[by].x) || 1; landed = null
+      if (limbs.length) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs); if (g.gap > .004 && g.gap < .5) { apart.reach[by] += g.gap * dir; spots[by].x += g.gap * dir } world.contact = g.at }
+    }
+    cast.forEach((h, i) => h.body.put(spots[i].x))
+  }
+
   const world = {
-    gl, scene, stage, fx, post, director, cast,
+    gl, scene, stage, fx, post, director, cast, apart, mocap,
     size(w, h, ratio = 1) { gl.setPixelRatio(ratio); gl.setSize(w, h, false); post.size(gl.domElement.width, gl.domElement.height); director.cam.aspect = w / h },
     where(side, bone) { return cast[side].body.where(bone) },
-    reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0 }); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); post.motion?.cut() },
+    reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); apart.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); post.motion?.cut() },
+    listen(events) { feel = world.feel = new Feel(world); feel.listen(events); events.on('hit', (e) => { if (mocap && e.move !== 'shot' && !e.scene) landed = { by: e.by, side: e.side } }) },
     // m: the match, a: how far between two steps (0..1), df: steps since the last picture, dt: slowed seconds, real: true seconds
     // over: what a scene puts in place of the fight, [{ name, t, key, x, y, ... }, ...]. over.fix(cast, spots) may move the solved bodies so that they touch
     update(m, a, df, dt, real, over = []) {
-      time += real; last = real; const still = m.stop > 0 ? 1 : a, spots = []
-      cast.forEach((h, i) => {
-        const f = m.f[i]; if (f.face !== h.face) { if (h.face) h.anim.flip(); h.face = f.face }
+      time += real; last = real; const still = m.stop > 0 ? 1 : a, eyes = cast.map(eye)
+      const spots = cast.map((h, i) => {
+        const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         let x = lerp(f.prevX, f.x, still); const y = lerp(f.prevY, f.y, still); if (m.stop > 0 && (f.state === 'hit' || f.state === 'float')) x += (m.stop % 2 ? 1 : -1) * .012 * Math.min(1, m.stop / 6)
-        const p = { x, y, df, dt, ...(over[i] || choose(h, f, still, df)) }; h.anim.play({ ...p, x: p.x * f.face }); spots.push({ x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face })
+        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i])) }, me = eyes[i], you = eyes[1 - i], look = !over[i] && !BUSY.test(f.state) && me && you ? clamp(Math.atan2(you[1] - me[1], Math.max(.55, Math.abs(you[0] - me[0]))) / RAD, -34, 40) : 0
+        if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
+        h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df, dt, x: p.x * h.face }); h.seen = true; if (you) h.body.watch?.(you)
+        return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
-      cast.forEach((h, i) => { h.body.setPose(h.anim.rig, m.f[i].face, dt); h.body.update(dt, real) })
-      const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; return view
+      if (mocap) stand(m, spots, df, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
+      cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); fx.follow?.(i, h.bone, dt) })
+      const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }) },
     dispose() { for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },

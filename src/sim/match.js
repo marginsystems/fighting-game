@@ -14,6 +14,7 @@ const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trai
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
 const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
+export const RISE = 32     // steps from the floor to the feet. Who attacks into it counts with it, see ai.js
 const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
@@ -37,8 +38,8 @@ export class Fighter {
 
 export class Match {
   // finishers: the loser of the match stands up once more and the winner may choose how it ends
-  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true } = {}) {
-    this.f = [new Fighter(a, 0), new Fighter(b, 1)]; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers
+  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, scenes = CINEMA } = {}) {
+    this.f = [new Fighter(a, 0), new Fighter(b, 1)]; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
     this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
   send(name, data) { this.ev.send(name, data) }
@@ -187,9 +188,9 @@ export class Match {
         f.vx *= .8; if (f.dead) break
         // any button gets up early, holding down stays a little longer
         const base = f.kick ? 28 : 22, need = f.beaten ? 44 : f.input & (IN.U | IN.A | IN.B | IN.C | IN.S) ? 14 : f.input & IN.D ? base + 14 : base
-        if (f.f >= need) { f.go('rise'); f.invincible = 30; this.dropped(o) } break
+        if (f.f >= need) { f.go('rise'); f.invincible = RISE + 6; this.dropped(o) } break
       }
-      case 'rise': f.vx = 0; f.invincible = 3; if (f.f >= 24) { f.go(f.beaten ? 'daze' : 'idle'); f.safe = SAFE + 2 } break
+      case 'rise': f.vx = 0; f.invincible = 3; if (f.f >= RISE) { f.go(f.beaten ? 'daze' : 'idle'); f.safe = SAFE + 2 } break
       case 'daze': f.vx = 0; break
     }
   }
@@ -207,7 +208,7 @@ export class Match {
     if (!d.air && !d.rise) f.vx = 0
     if (f.carry) { f.vx += f.carry; f.carry *= .86; if (Math.abs(f.carry) < .1) f.carry = 0 }
     if (d.step && first && t >= 2 && t <= first.from) f.vx += f.face * d.step * 60 / (first.from - 1)
-    for (const [a, b, v] of d.drive || []) if (t >= a && t <= b && !(f.landed && !d.hits.at(-1).hold && f.hitDone >= d.hits.length)) f.vx = f.face * v
+    for (const [a, b, v] of d.drive || []) if (t >= a && t <= b && !(f.landed && !d.hits.at(-1).hold && f.hitDone >= d.hits.length) && !(d.near && o.y < 1 && (o.x - f.x) * f.face > 0 && (o.x - f.x) * f.face < d.near)) f.vx = f.face * v
     if (d.rise && at(d.rise[0])) { f.vy = d.rise[1]; f.vx = f.face * d.rise[2]; f.y = Math.max(f.y, .01) }
     if (d.dive) { if (at(d.dive[0])) { f.vx = f.face * d.dive[1]; f.vy = d.dive[2] } else if (t < d.dive[0]) { f.vx *= .8; f.vy = Math.max(f.vy, 0) * .8 } }
     for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot }) }
@@ -255,12 +256,12 @@ export class Match {
     this.stop = 10; this.send('parry', { x: (f.x + o.x) / 2, y: 1.2, side: o.side, tech: true })
   }
   play(id, f, o, dmg, firm) {
-    const c = CINEMA[id]; o.go('held'); f.go('cinema'); o.y = 0; f.y = 0; f.vx = f.vy = o.vx = o.vy = 0; f.carry = o.carry = 0; o.face = -f.face
+    const c = this.scenes[id]; o.go('held'); f.go('cinema'); o.y = 0; f.y = 0; f.vx = f.vy = o.vx = o.vy = 0; f.carry = o.carry = 0; o.face = -f.face
     this.cinema = { id, t: 0, len: c.len, by: f.side, dmg, firm, x: f.x, face: f.face, gap: Math.abs(o.x - f.x), k: 0, scale: scale(f.worn) }
     this.send('cinema', { id, side: f.side, x: f.x, face: f.face, len: c.len })
   }
   scene() {
-    const s = this.cinema, c = CINEMA[s.id], f = this.f[s.by], o = this.f[1 - s.by]; s.t++
+    const s = this.cinema, c = this.scenes[s.id], f = this.f[s.by], o = this.f[1 - s.by]; s.t++
     if (!s.firm && s.t <= (c.tech || 0) && o.buf.some((b) => b[0] === 'G')) return this.tear(f, o)
     while (s.k < c.hits.length && s.t >= c.hits[s.k][0]) {
       const [, share] = c.hits[s.k++], dmg = Math.round(s.dmg * share * Math.max(.5, s.scale)), last = s.k === c.hits.length
@@ -268,8 +269,10 @@ export class Match {
     }
     if (s.t < s.len) return
     const e = c.end; this.cinema = null
-    const need = s.x + s.face * e.gap, over = Math.max(0, Math.abs(need) - EDGE) * sign(need); f.x = clamp(s.x - over, -EDGE, EDGE); o.x = clamp(need, -EDGE, EDGE); f.prevX = f.x; o.prevX = o.x
-    f.go('land'); f.lag = 6; f.hard = false; o.go('float'); o.y = e.y; o.prevY = o.y; o.vx = f.face * e.fall[0]; o.vy = o.vy0 = e.fall[1]; o.top = o.y; o.hitDir = f.face; o.juggle = 9; o.kick = true
+    const own = s.x + s.face * (e.own || 0), need = s.x + s.face * e.gap, far = Math.abs(need) > Math.abs(own) ? need : own, over = Math.max(0, Math.abs(far) - EDGE) * sign(far); f.x = clamp(own - over, -EDGE, EDGE); o.x = clamp(need - over * (e.own === undefined ? 0 : 1), -EDGE, EDGE); f.prevX = f.x; o.prevX = o.x
+    f.go('land'); f.lag = 6; f.hard = false; if (e.gap < (e.own || 0)) { f.face = -s.face; o.face = s.face }
+    // lie: the scene leaves the other one on the floor, else they fly on
+    if (e.lie) { o.go('down', { kick: true }); o.y = o.prevY = 0; o.vx = o.vy = 0 } else { o.go('float'); o.y = e.y; o.prevY = o.y; o.vx = f.face * e.fall[0]; o.vy = o.vy0 = e.fall[1]; o.top = o.y; o.hitDir = f.face; o.juggle = 9; o.kick = true }
     this.send('cinemaEnd', { id: s.id, side: f.side }); if (o.hp <= 0) { this.fallen.push({ f, o, x: o.x, y: 1, dir: f.face }); this.settle() }
   }
 

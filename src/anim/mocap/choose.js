@@ -1,0 +1,34 @@
+// From the state of the rules to a take and a picture of it. a: how far between two steps, df: steps since the last picture
+import { clamp, lerp, smooth } from '../../math.js'
+import { RISE } from '../../sim/match.js'
+
+const MELT = { idle: 9, walk: 7, crouch: 8, squat: 3, jump: 4, land: 2, dash: 4, backdash: 4, guard: 2.5, hit: 1.2, float: 1.5, wall: 2, down: 3, rise: 5, daze: 14, attack: 3 }
+const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
+
+export function choose(h, f, a, df, foe) {
+  const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
+  if (h.stateKey !== s + f.count) { h.stateKey = s + f.count; h.from = f.prevX; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
+  switch (s) {
+    case 'walk': { const c = C[f.walkDir > 0 ? 'walkF' : 'walkB'], n = c.take.n - 1; h.cycle += Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long)) * n; out.name = c.name; out.key = c.name; out.pic = h.cycle % n; break }
+    case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
+    case 'squat': out.name = 'squat'; break
+    case 'jump': out.name = f.jumpX > 0 ? 'jumpF' : f.jumpX < 0 ? 'jumpB' : 'jumpN'; out.t = arc(f, y); break
+    case 'land': out.name = f.hard || f.lag > 8 ? 'landHard' : 'land'; if (h.last === 'fS' || h.last === 'dS') out.blend = 5; break
+    case 'dash': case 'backdash': { out.name = s; const c = C[s], all = f.d[s === 'dash' ? 'dashF' : 'backF']; out.t = t / all * c.end; break }
+    case 'attack': out.name = f.move; out.key = f.move + f.count; if (h.was === 'attack') out.blend = 4; break
+    case 'guard': out.name = f.crouched ? 'guardLow' : 'guard'; out.key = 'guard' + f.count; break
+    case 'hit': {
+      const kind = f.crouched ? 'hitCrouch' : f.level === 'low' ? 'hitLow' : f.level === 'high' ? (f.rising ? 'hitUp' : f.heavy > 1 ? 'hitHigh2' : 'hitHigh') : f.heavy > 1 ? 'hitMid2' : 'hitMid', all = Math.max(8, f.stunAll || 20)
+      out.name = kind + ':' + pickOne(h.anim.score[kind], f.count); out.key = 'hit' + f.count; const [from, peak, end] = C[out.name].hit; out.pic = t < 4 ? lerp(from, peak, smooth(-1.5, 4, t)) : peak + (t - 4) * clamp((end - peak) / (all - 4), .28, .95); break
+    }
+    case 'float': { out.name = h.fell; out.key = 'float' + f.count; out.t = f.vy > 0 ? 50 * (1 - f.vy / Math.max(f.vy0, .5)) : 50 + 50 * (1 - y / Math.max(f.top, .05)); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 5 } out.t = clamp(out.t, 0, 100); break }
+    case 'wall': out.name = 'wall'; break
+    case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : 'down'; break
+    case 'rise': out.name = 'rise'; out.t = t / RISE * C.rise.end; break
+    case 'daze': out.name = 'daze'; out.t = h.clock; break
+    case 'held': case 'cinema': out.name = s; out.t = h.clock; break
+    default: out.key = 'idle'; out.t = h.clock
+  }
+  const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; if (s === 'attack') h.last = f.move; void foe; return out
+}
+const arc = (f, y) => clamp(f.vy > 0 ? 50 * (1 - f.vy / f.d.jump) : 50 + 50 * (1 - y / Math.max(f.top, .3)), 0, 100)

@@ -8,3 +8,5 @@ shots
 __pycache__
 .env*
 tools/fighters/shared/packs/
+public/local
+raw

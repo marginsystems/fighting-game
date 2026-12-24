@@ -6,9 +6,11 @@
 // A name that ends in + is the hot version: it costs one bar (`cost`) and uses the clip of the plain move (`clip`).
 //   next: what the same button does when it is pressed again after the blow landed   chain: what other buttons may follow
 //   armor: [from, to, blows, 'light']: shrugs blows off, 'light' only small ones   lag: steps on the floor after an air move
+//   drive: [[from, to, speed], ...] runs forward   near: a run stops this close in front of the other one
 //   pace: [[from, to, speed], ...] plays part of the clip slower or faster, so a move can wind up longer without a new clip
 const H = (from, to, box, o) => ({ from, to, box, level: 'mid', kind: 'solid', push: 1.6, ...o })
-const LASH = (reach, end) => [18, 23, 28, 33].map((f, i) => H(f, f + 3, [.35, .75, reach, 1.85], i < 3 ? { dmg: 20, stop: 4, stun: 24, guard: 14, push: 1.1, kind: 'lash' } : end))
+// four blows in one run
+const RUSH = (reach, end) => [18, 23, 28, 33].map((f, i) => H(f, f + 3, [.05, .75, reach, 1.85], i < 3 ? { dmg: 20, stop: 5, stun: 24, guard: 14, push: 1.1, kind: 'light', j: .4 } : { kind: 'heavy', j: .4, ...end }))
 
 export const FIGHTERS = {
   sable: {
@@ -47,8 +49,8 @@ export const FIGHTERS = {
       jA: { total: 34, air: true, chain: ['jB', 'jC'], next: 'jB', hits: [H(7, 13, [-.1, .5, .95, 1.2], { dmg: 44, stop: 6, stun: 20, guard: 13, level: 'over', hop: 1.8 })] },
       jB: { total: 38, air: true, chain: ['jC'], next: 'jC', hits: [H(10, 16, [-.1, .3, 1.1, 1.3], { dmg: 74, stop: 10, stun: 23, guard: 15, level: 'over', kind: 'heavy', hop: 1.6 })] },
       jC: { total: 60, air: true, chain: [], quake: true, lag: 18, hits: [H(13, 60, [-.45, -.05, .7, .8], { dmg: 104, stop: 12, stun: 28, guard: 19, level: 'over', kind: 'crush', slam: [1.2, -9] })] },
-      S: { name: 'CHAIN LASH', total: 58, special: true, lash: [18, 40], hits: LASH(1.95, { dmg: 34, stop: 9, stun: 24, guard: 14, push: 4, kind: 'lash', trip: [2.6, 3.4] }) },
-      'S+': { clip: 'S', cost: 1, name: 'CHAIN LASH', total: 58, special: true, lash: [18, 40], pace: [[1, 17, 1.35], [36, 58, 1.6]], hits: LASH(2.5, { dmg: 58, stop: 10, stun: 30, guard: 20, push: -2.6, kind: 'lash', trip: [-4.2, 4.6], pull: true }) },
+      S: { name: 'RIVET GUN', total: 58, special: true, near: 1.02, drive: [[6, 17, 5.2], [18, 33, 1.6]], hits: RUSH(1.24, { dmg: 40, stop: 10, stun: 24, guard: 21, push: 4, trip: [2.6, 3.4] }) },
+      'S+': { clip: 'S', cost: 1, name: 'RIVET GUN', total: 58, special: true, near: 1.02, armor: [4, 17, 1], pace: [[1, 17, 1.35], [36, 58, 1.6]], drive: [[4, 17, 6.8], [18, 33, 1.8]], hits: RUSH(1.3, { dmg: 58, stop: 12, stun: 30, guard: 24, push: .2, trip: [-.5, 6.2] }) },
       fS: { name: 'FREIGHT', total: 50, special: true, armor: [5, 26, 1], drive: [[9, 27, 6.0], [28, 38, 1.2]], hits: [H(12, 27, [-.1, .5, .95, 1.75], { dmg: 106, stop: 12, stun: 30, guard: 20, push: 5.6, kind: 'heavy', wall: true, trip: [5.2, 3.6] })] },
       'fS+': { clip: 'fS', cost: 1, name: 'FREIGHT', total: 50, special: true, armor: [1, 27, 3], drive: [[7, 27, 7.4], [28, 38, 1.2]], hits: [H(12, 27, [-.1, .5, 1.0, 1.8], { dmg: 146, stop: 12, stun: 32, guard: 24, push: 6.2, kind: 'crush', wall: true, trip: [6.4, 4.2] })] },
       dS: { name: 'AFTERSHOCK', total: 52, special: true, quakeAt: 19, hits: [H(19, 21, [-.9, 0, 1.15, .7], { dmg: 58, stop: 11, stun: 30, guard: 17, level: 'low', kind: 'crush', launch: [.7, 5.4] })], shots: [{ at: 20, x: .9, y: .1, v: 5.2, r: .34, life: .62, dmg: 44, stop: 9, stun: 26, guard: 16, push: 2.6, kind: 'crush', look: 'wave', level: 'low', trip: [1.2, 4.4] }] },
@@ -69,6 +71,13 @@ export const CINEMA = {
   steelmill: { len: 236, hits: [[34, .12], [72, .16], [110, .16], [150, .16], [196, .40]], end: { gap: 1.7, fall: [2.2, 4.2], y: .3 } },
   throwSable: { len: 74, hits: [[14, .2], [38, .8]], end: { gap: 1.75, fall: [2.0, 2.6], y: .35 }, tech: 9 },
   throwMako: { len: 86, hits: [[52, 1]], end: { gap: 1.35, fall: [1.4, 3.0], y: .1 }, tech: 9 },
+}
+// the same scenes played by the recorded fighters. own, gap: where both are at the end, lie: the other one stays on the floor
+export const CINEMA_RECORDED = {
+  lastlight: { len: 300, hits: [[20, .1], [44, .1], [58, .1], [92, .1], [132, .1], [230, .5]], end: { own: -.73, gap: .38, lie: true } },
+  steelmill: { len: 300, hits: [[14, .1], [44, .15], [84, .15], [126, .2], [190, .4]], end: { own: .01, gap: 1.01, lie: true } },
+  throwSable: { len: 92, hits: [[62, 1]], end: { own: .60, gap: -1.38, lie: true }, tech: 9 },
+  throwMako: { len: 96, hits: [[70, 1]], end: { own: .03, gap: 1.45, lie: true }, tech: 9 },
 }
 // keys: what the winner presses: down, fwd (toward the loser), back (away from them), then a button
 export const FINISHERS = {

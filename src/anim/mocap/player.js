@@ -1,0 +1,113 @@
+// Plays recorded takes exactly as they were performed: any take at any time, one melting into the next with the speed it had.
+// The place in the ring belongs to the rules: a take gives its way over the floor to them (see way.js) and keeps only the sway around it.
+import { clamp, lerp, qmul, qinv, rot, RAD } from '../../math.js'
+import { curve, wayOf } from './way.js'
+import { MocapRig } from './rig.js'
+
+const HALF = [0, 1, 0, 0]
+// springs on top of the pose: what a blow does to both. part: [bones that share it, stiffness, damping] per step of the rules
+const SPRINGS = { root: [[], .30, .5], turn: [['Hips'], .29, .36], waist: [['Spine'], .34, .32], chest: [['Spine1', 'Spine2'], .40, .28], neck: [['Neck'], .46, .28], head: [['Head'], .52, .26] }
+
+export class Player {
+  // bones: [{ name, up, p, q }] of the resting body (places and turns in the world), takes: from takes.js, score: clip name -> how to play it
+  constructor(bones, takes, score) {
+    const n = this.n = bones.length; this.bones = bones; this.takes = takes; this.index = new Map(bones.map((b, i) => [b.name, i])); this.clips = {}
+    this.t = bones.map((b) => (b.up < 0 ? [0, 0, 0] : rot(qinv(bones[b.up].q), [0, 1, 2].map((k) => b.p[k] - bones[b.up].p[k])))); this.home = bones.map((b) => qinv(b.q)); this.rest = bones.map((b) => b.q); this.tall = bones[0].p[1]
+    this.pair = bones.map((b) => { const m = b.name.startsWith('Left') ? 'Right' + b.name.slice(4) : b.name.startsWith('Right') ? 'Left' + b.name.slice(5) : b.name; return this.index.get(m) ?? this.index.get(b.name) })
+    this.q = new Float32Array(n * 4); this.raw = new Float32Array(n * 4); this.next = new Float32Array(n * 4); this.off = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.spin = new Float32Array(n * 3)
+    this.hip = [0, 1, 0]; this.rawHip = [0, 0, 0]; this.nextHip = [0, 0, 0]; this.hipOff = [0, 0, 0]; this.hipVel = [0, 0, 0]; this.hipSpin = [0, 0, 0]
+    this.P = bones.map((b) => b.p.slice()); this.R = bones.map((b) => b.q.slice()); this.D = bones.map(() => [0, 0, 0, 1]); this.key = null; this.age = 1; this.blend = 1; this.look = 0
+    this.push = {}; this.fast = {}; for (const k in SPRINGS) { this.push[k] = [0, 0, 0]; this.fast[k] = [0, 0, 0] }
+    this.extra = new Map(); for (const [k, [list]] of Object.entries(SPRINGS)) for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
+    this.score = score; this.tracks = {}; this.eyes = [this.index.get('Head'), this.index.get('Neck')]
+    for (const [name, d] of Object.entries(score)) (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => { this.clips[id] = this.prepare(id, x, this.take(x.take)) })
+  }
+  // a pack that lacks a take keeps the game going: the fighter stands in his stance for so long, and the console says which take to add
+  take(name) {
+    const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
+    const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
+  }
+  prepare(name, d, take) { const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0] }; c.way = wayOf(take, c); return c }
+
+  get rig() { return (this.view ||= new MocapRig(this)) }
+  cut() { this.key = null; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
+  // a knock in degrees: [turn, lean back or forward, tilt], root in metres. The springs bring it back
+  kick(parts) { for (const [k, list] of Object.entries(parts)) { const s = SPRINGS[k]; if (s) list.forEach((a, i) => { if (a) this.fast[k][i] += a * s[1] * Math.exp(s[2] * 1.3) }) } }
+  swing(df) { for (let left = df; left > 1e-4; left -= .5) { const h = Math.min(.5, left); for (const k in SPRINGS) { const [, s, z] = SPRINGS[k], a = this.push[k], v = this.fast[k]; for (let i = 0; i < 3; i++) { v[i] += (-s * s * a[i] - 2 * z * s * v[i]) * h; a[i] += v[i] * h } } } }
+
+  // one picture of a take. Four neighbours, so that slow motion stays round. loop: the last picture is the first one again
+  sample(take, f, q, hip, loop) {
+    const N = take.n, B = this.n, Q = take.q, P = take.p, last = N - 1; let i, a, b, c, d
+    if (loop) { f = ((f % last) + last) % last; i = Math.floor(f); a = (i - 1 + last) % last; b = i; c = (i + 1) % last; d = (i + 2) % last } else { f = clamp(f, 0, last); i = Math.min(last - 1, Math.floor(f)); a = Math.max(0, i - 1); b = i; c = i + 1; d = Math.min(last, i + 2) }
+    const u = f - i, u2 = u * u, u3 = u2 * u, wa = -.5 * u3 + u2 - .5 * u, wb = 1.5 * u3 - 2.5 * u2 + 1, wc = -1.5 * u3 + 2 * u2 + .5 * u, wd = .5 * u3 - .5 * u2; a *= B * 4; b *= B * 4; c *= B * 4; d *= B * 4
+    for (let k = 0; k < B * 4; k += 4) {
+      const s = (x) => (Q[b + k] * Q[x + k] + Q[b + k + 1] * Q[x + k + 1] + Q[b + k + 2] * Q[x + k + 2] + Q[b + k + 3] * Q[x + k + 3] < 0 ? -1 : 1), sa = wa * s(a), sc = wc * s(c), sd = wd * s(d)
+      const x = Q[a + k] * sa + Q[b + k] * wb + Q[c + k] * sc + Q[d + k] * sd, y = Q[a + k + 1] * sa + Q[b + k + 1] * wb + Q[c + k + 1] * sc + Q[d + k + 1] * sd, z = Q[a + k + 2] * sa + Q[b + k + 2] * wb + Q[c + k + 2] * sc + Q[d + k + 2] * sd, w = Q[a + k + 3] * sa + Q[b + k + 3] * wb + Q[c + k + 3] * sc + Q[d + k + 3] * sd, l = 1 / Math.hypot(x, y, z, w)
+      q[k] = x * l; q[k + 1] = y * l; q[k + 2] = z * l; q[k + 3] = w * l
+    }
+    a = a / B / 4 * 3; b = b / B / 4 * 3; c = c / B / 4 * 3; d = d / B / 4 * 3; for (let k = 0; k < 3; k++) hip[k] = P[a + k] * wa + P[b + k] * wb + P[c + k] * wc + P[d + k] * wd
+  }
+  // the picture of a clip at rule time t
+  picture(c, t) { return c.loop ? t * (c.rate ?? .5) : c.swing ? lerp(c.swing[0], c.swing[1], .5 - .5 * Math.cos(t * 6.2832 / c.swing[2])) : c.map(clamp(t, 0, c.end)) }
+  // the pose of a clip, without the way over the floor
+  read(c, f, q, hip) { this.sample(c.take, f, q, hip, c.loop); const w = c.way.at(f); hip[0] -= w[0]; hip[2] -= w[1] }
+
+  // a pose goes to its place in a scene (see cinema/takes.js)
+  stand(q, hip, [x, z, h, ox, oz]) {
+    const c = Math.cos(h * RAD), s = Math.sin(h * RAD), a = hip[0] - ox, b = hip[2] - oz; hip[0] = x + a * c - b * s; hip[2] = z + a * s + b * c; if (!h) return
+    const o = [0, 0, 0, 1]; mulTo([0, Math.sin(-h * RAD / 2), 0, Math.cos(h * RAD / 2)], q, o); q[0] = o[0]; q[1] = o[1]; q[2] = o[2]; q[3] = o[3]
+  }
+
+  /* name: clip, t: steps of the rules since it began, key: a new value starts something new, blend: steps to melt out of the old pose, df: steps since the last picture
+     y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
+  play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0 }) {
+    const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
+    if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tilt || 0; this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go)
+    if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0); this.how = how; this.y = y
+    if (key !== this.key) {
+      if (this.key !== null && blend > 0) {
+        this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); if (how === 'air') this.nextHip[1] = this.rawHip[1]
+        for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; log(q, raw, k, off, j); log(next, raw, k, vel, j); let m = 0; for (let i = 0; i < 3; i++) { vel[j + i] = spin[j + i] - vel[j + i] * 2; m += vel[j + i] * vel[j + i] } m = Math.sqrt(m) * blend * .148; if (m > .5) for (let i = 0; i < 3; i++) vel[j + i] *= .5 / m }
+        for (let i = 0; i < 3; i++) { this.hipOff[i] = this.hip[i] - this.rawHip[i]; this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -.05, .05) } this.age = 0; this.blend = blend
+      } else { off.fill(0); vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.age = 1; this.blend = 1 }
+      this.key = key
+    } else this.age += df
+    const u = Math.min(1, this.age / this.blend), h0 = (2 * u - 3) * u * u + 1, h1 = ((u - 2) * u + 1) * u * this.blend, old = this.old ||= new Float32Array(n * 4); old.set(q)
+    for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; exp(off[j] * h0 + vel[j] * h1, off[j + 1] * h0 + vel[j + 1] * h1, off[j + 2] * h0 + vel[j + 2] * h1, raw, q, k) }
+    const was = this.hip.slice(); for (let i = 0; i < 3; i++) this.hip[i] = this.rawHip[i] + this.hipOff[i] * h0 + this.hipVel[i] * h1
+    if (df > .01) { for (let b = 0; b < n; b++) { log(q, old, b * 4, spin, b * 3); for (let i = 0; i < 3; i++) spin[b * 3 + i] /= df } for (let i = 0; i < 3; i++) this.hipSpin[i] = (this.hip[i] - was[i]) / df }
+    this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean = (this.lean || 0) + (this.tilt - (this.lean || 0)) * (1 - Math.exp(-.4 * df)); this.swing(df); this.solve(); return this
+  }
+
+  // places and turns of all bones. The springs and the eyes come on top here, so the next clip does not start from them
+  solve() {
+    const { n, q, P, R, D, bones, t, home, extra, push } = this, w = push.root
+    for (let b = 0; b < n; b++) {
+      const up = bones[b].up, k = b * 4, o = R[b], l = [q[k], q[k + 1], q[k + 2], q[k + 3]]
+      if (up < 0) { P[b][0] = this.hip[0] + w[0]; P[b][1] = this.hip[1] + w[1]; P[b][2] = this.hip[2]; if (this.lean) { const h = -this.lean * RAD / 2; mulTo([0, 0, Math.sin(h), Math.cos(h)], l, o) } else { o[0] = l[0]; o[1] = l[1]; o[2] = l[2]; o[3] = l[3] } } else { mulTo(R[up], l, o); const v = rot(R[up], t[b]); P[b][0] = P[up][0] + v[0]; P[b][1] = P[up][1] + v[1]; P[b][2] = P[up][2] + v[2] }
+      const e = extra.get(b); if (e) { const a = push[e[0]], s = e[1] * RAD, eye = b === this.eyes[0] ? .5 : b === this.eyes[1] ? .3 : 0, x = a[2] * s, y = a[0] * s, z = -a[1] * s + this.look * eye * RAD, m = Math.hypot(x, y, z); if (m > 1e-5) { const h = Math.sin(m / 2) / m, r = qmul([x * h, y * h, z * h, Math.cos(m / 2)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] } }
+      mulTo(o, home[b], D[b])
+    }
+    let low = Infinity; for (const [b, r] of this.soles ||= this.points()) low = Math.min(low, P[b][1] - r)
+    const lift = this.how === 'low' ? this.y - low : this.how === 'air' ? 0 : Math.max(0, -.012 - low); if (lift) { for (let b = 0; b < n; b++) P[b][1] += lift } this.lifted = lift
+  }
+  points() { const r = { Hips: .13, Spine2: .13, Head: .06, HeadTop_End: .03, Toe_End: .02, ToeBase: .025, Foot: .09, Hand: .03, HandMiddle3: .02, ForeArm: .045, Leg: .055, Arm: .07 }, out = []; for (const [n, x] of Object.entries(r)) for (const s of ['', 'Left', 'Right']) { const i = this.index.get(s + n); if (i !== undefined) out.push([i, x]) } return out }
+
+  // the fighter turned round: the same pose told from the other side, so that the turn itself can be seen
+  flip() {
+    const { n, D, bones, rest, pair } = this, W = []; for (let b = 0; b < n; b++) { const d = D[pair[b]]; W[b] = qmul(qmul([d[0], -d[1], -d[2], d[3]], HALF), rest[b]) }
+    for (let b = 0; b < n; b++) { const up = bones[b].up, l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]); this.q.set(l, b * 4) } this.hip[0] *= -1; this.spin.fill(0); this.hipSpin.fill(0); for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } this.key = 'flip'
+  }
+}
+
+function mulTo(a, b, o) { const x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]; o[0] = x; o[1] = y; o[2] = z; o[3] = w }
+// the turn from b to a as one arrow, written into o
+function log(A, B, k, o, j) {
+  const ax = A[k], ay = A[k + 1], az = A[k + 2], aw = A[k + 3], bx = -B[k], by = -B[k + 1], bz = -B[k + 2], bw = B[k + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz
+  if (w < 0) { x = -x; y = -y; z = -z; w = -w } const s = Math.hypot(x, y, z), m = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; o[j] = x * m; o[j + 1] = y * m; o[j + 2] = z * m
+}
+// the turn of an arrow on top of B, written into o
+function exp(x, y, z, B, o, k) {
+  const a = Math.hypot(x, y, z), s = a < 1e-6 ? .5 : Math.sin(a / 2) / a, w = Math.cos(a / 2); x *= s; y *= s; z *= s; const bx = B[k], by = B[k + 1], bz = B[k + 2], bw = B[k + 3]
+  const X = w * bx + x * bw + y * bz - z * by, Y = w * by - x * bz + y * bw + z * bx, Z = w * bz + x * by - y * bx + z * bw, W = w * bw - x * bx - y * by - z * bz, l = 1 / Math.hypot(X, Y, Z, W); o[k] = X * l; o[k + 1] = Y * l; o[k + 2] = Z * l; o[k + 3] = W * l
+}

@@ -10,7 +10,8 @@ export function createTape({ who, rules, name = {} }) {
   return {
     data,
     step(a, b) { const n = k.length; if (n && k[n - 3] === a && k[n - 2] === b) k[n - 1]++; else k.push(a, b, 1); data.steps++ },
-    mark(what) { data.marks.push([data.steps, what]) },
+    // the entrances are not part of the fight: of the time before the first round only the last step stays, for buttons that are already held
+    mark(what) { if (what === 'start' && !data.marks.length && data.steps > 1) { const now = k.slice(-3, -1); k.length = 0; k.push(...now, 1); data.steps = 1 } data.marks.push([data.steps, what]) },
   }
 }
 

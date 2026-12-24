@@ -22,6 +22,8 @@ const BLOW = {
   crush: { core: .44, fan: 1.70, fine: 230, long: 32, slag: 24, embers: 120, speed: 34, life: 1.2, sweat: 140, blood: 10, jet: 2.40, heat: 4, rags: 20, dust: 12, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
   lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: 1.4, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
+// many blows in one scene: the smoke of each stays small, or the next one is not seen
+const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * .55, rags: Math.round(b.rags * .35), dust: 0, embers: Math.round(b.embers * .6) }]))
 // what flies depends on what was struck: how much of each, how cold its sparks are, the colour of its dust
 const STUFF = {
   skin: { sparks: .75, slag: .8, sweat: 1, blood: 1, cold: 0, tint: DUSTY }, leather: { sparks: .85, slag: 1, sweat: .35, blood: .3, cold: 0, tint: HIDE }, steel: { sparks: 1.35, slag: 1.3, sweat: .3, blood: 0, cold: .55, tint: GREY },
@@ -63,7 +65,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     group, warp: warp.group, lamps: lamps.group, flashes: lamps.flashes, ready: smoke.ready,
     // somebody is hit. kind says how, dir where to, power 0..1.2 how hard, who takes it. what: skin, leather or steel, if it is known better than from the level
     hit(e) {
-      const kind = BLOW[e.kind] ? e.kind : 'solid', b = BLOW[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10, l = Math.hypot(1, up), dx = dir / l, dy = up / l, x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
+      const kind = BLOW[e.kind] ? e.kind : 'solid', b = (e.scene ? THIN : BLOW)[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10, l = Math.hypot(1, up), dx = dir / l, dy = up / l, x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
       if (e.armor) { out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .6, .6); return }
       if (e.kind === 'lash') steel.strike()
       const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', final = e.dead || e.last && e.kind === 'crush'; blow(x, y, z, dx, dy, b, what)
@@ -152,6 +154,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // ---- for the cut scenes
     // a white-hot line from one place to another
     beam(from, to, { power = 1, colour = [1, .78, .5], seconds = .35, wide = .10, matter = false } = {}) { flash.add(BEAM, from[0], from[1], from[2], to[0] - from[0], to[1] - from[1], to[2] - from[2], seconds, wide * .6, wide, 3 * power, ...colour, .1, 0, matter ? 1 : 0); light((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 + .3, colour, 1.6 * power, 5, 3 / Math.max(seconds, .05)) },
+    // a lamp that shines as long as it is asked for in every picture. key: which one
+    lamp(at, colour = [1, .93, .84], power = 1, radius = 5, key = 901) { light(at[0], at[1], at[2], colour, power, radius, 14, { key }) },
     fire(at, { size = 1, seconds = 1, power = 1 } = {}) { return job('fire', at, [0, 1, 0], power, seconds, size) },
     steam(at, dir = [0, 1, 0], { amount = 1, seconds = 1, size = 1 } = {}) { return job('steam', at, dir, amount, seconds, size) },
     // like a grinder: a stream of sparks. seconds 0 stops a stream that was started at the same place

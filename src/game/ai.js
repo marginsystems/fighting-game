@@ -1,7 +1,7 @@
 // The computer opponent. It plays like a person: it sees things late, follows a plan, makes mistakes and remembers what you like to do.
 // It knows only what a player can see. An action of the other fighter reaches it after a reaction time, the buttons never do.
 // The same seed gives the same choices.
-import { IN, EDGE } from '../sim/match.js'
+import { IN, EDGE, RISE } from '../sim/match.js'
 import { FIGHTERS } from '../sim/moves.js'
 import { keysOf, frameData } from '../sim/frames.js'
 import { chance } from '../math.js'
@@ -51,7 +51,7 @@ const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
 // options may also be a plain number: the seed
 export function createAI(options = {}) {
   const { seed = 5, level = 3, style = 'even' } = typeof options === 'number' ? { seed: options } : options
-  const r = chance(seed), step = Math.max(1, Math.min(5, Math.round(level))), S = STYLES[style] || STYLES.even; let Z = LEVELS[step]
+  const r = chance(seed), own = chance(seed + 77), step = Math.max(1, Math.min(5, Math.round(level))), S = STYLES[style] || STYLES.even; let Z = LEVELS[step]
   const ring = Array.from({ length: 48 }, () => ({ state: 'idle', id: null, f: 0, count: 0, x: 0, y: 0, vx: 0, vy: 0, low: false, lag: 0 }))
   const c = { me: null, foe: null, m: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0 }
   const works = {}, habit = { jump: .1, low: .3, throw: .1, block: .3, crouch: .5, shoot: .1, on: .4, press: .3 }, met = {}
@@ -69,7 +69,7 @@ export function createAI(options = {}) {
     c.gap = Math.abs(foe.x - me.x); c.fwd = foe.x > me.x ? IN.R : IN.L; c.back = foe.x > me.x ? IN.L : IN.R; c.wall = EDGE - me.x * (foe.x > me.x ? -1 : 1); c.foeWall = EDGE - foe.x * (foe.x > me.x ? 1 : -1)
     const s = c.seen
     if (s.count !== wasCount) {
-      wasCount = s.count; noise = between(-2, 3); const p = .12 + .1 * Z.learn, note = (k, on) => { habit[k] += ((on ? 1 : 0) - habit[k]) * p }
+      wasCount = s.count; noise = Math.floor(own() * 6) - 2; const p = .12 + .1 * Z.learn, note = (k, on) => { habit[k] += ((on ? 1 : 0) - habit[k]) * p }
       if (s.state === 'attack') { met[s.id] = Math.min(8, (met[s.id] || 0) + 1); note('low', move(foe, s.id).hits[0]?.level === 'low'); note('throw', !!move(foe, s.id).grab); note('jump', false); note('shoot', !!move(foe, s.id).shots.length) }
       if (s.state === 'jump') { note('jump', true); note('shoot', false) } if (s.state === 'guard') { note('block', true); note('crouch', s.low) } if (s.state === 'hit') note('block', false)
     }
@@ -231,7 +231,7 @@ export function createAI(options = {}) {
     return [p + (id || ''), p === 'walk' ? walkIn() : p === 'dash' ? dash() : p === 'shoot' ? shoot(id) : p === 'jump' ? jump() : p === 'strike' ? strike(id, true) : p === 'throw' ? grab(id) : p === 'back' ? back() : p === 'hover' ? hover() : wait()]
   }
   function* walkIn() { yield* walkTo(1.55 + r() * .5, between(16, 60)) }
-  function* meaty() { yield* walkTo(1.25, 60); while (c.seen.state === 'down') yield 0; const k = r(); yield* rest(between(4, 14), c.back); yield* k < .3 ? grab(hands()) : k < .55 ? strike('dA') : k < .8 ? strike('B') : wait() }
+  function* meaty() { yield* walkTo(1.25, 60); while (c.seen.state === 'down') yield 0; const k = r(); yield* rest(between(RISE - 20, RISE - 10), c.back); yield* k < .3 ? grab(hands()) : k < .55 ? strike('dA') : k < .8 ? strike('B') : wait() }
 
   // ---- what worked is done more, what was punished is done less
   function judge() { if (!start) return; const { me, foe } = c, won = start.foe - foe.hp - (start.me - me.hp), k = name; works[k] = Math.max(.3, Math.min(2.2, (works[k] ?? 1) * (won > 25 ? 1 + .22 * Z.learn : won < -25 ? 1 - .35 * Z.learn : 1))); for (const q in works) works[q] += (1 - works[q]) * .015; start = null }
@@ -248,7 +248,7 @@ export function createAI(options = {}) {
     if (me.state === 'hit') { plan = null; guards = r() < Z.guard + .1; return guards ? c.back | (habit.low > .3 || me.crouched ? IN.D : 0) : 0 }
     if (me.state === 'float' || me.state === 'wall' || me.state === 'cinema') { plan = null; return 0 }
     if (me.state === 'down') { up ??= r() < .4 ? IN.U : r() < .3 ? IN.D : 0; plan = null; return up }
-    if (me.state === 'rise') { up = null; if (me.f < 15) return c.back; if (!plan) take('rise', getUp()) }
+    if (me.state === 'rise') { up = null; if (me.f < RISE - 9) return c.back; if (!plan) take('rise', getUp()) }
     else if (me.free || me.state === 'guard') {
       const d = c.danger
       if (d && d.key !== judged) {

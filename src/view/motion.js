@@ -46,6 +46,8 @@ export class Motion {
     const list = []; group.traverse((m) => { if (!m.isSkinnedMesh || m.userData.noBlur) return; const a = { m, model: new THREE.Matrix4(), old: null, bones: null }, before = m.onBeforeRender; list.push(a)
       m.onBeforeRender = (...x) => { if (x[4] === this.skin) { this.skin.uniforms.uWasModel.value = a.model; this.skin.uniforms.tWas.value = a.old; this.skin.uniformsNeedUpdate = true } else before.apply(m, x) } }); this.actors.push({ group, list })
   }
+  // a body that is taken away again
+  drop(group) { this.actors = this.actors.filter((a) => a.group !== group || a.list.forEach((x) => x.old?.dispose())) }
   // the next picture has nothing to do with the last one
   cut() { this.fresh = true }
   draw(cam, depth, full) {

@@ -1,0 +1,158 @@
+// The four finishers with recorded takes. They use the machines that stand in the hall: C(x, y, z) is a true place in the world, everything else is seen from the one who acts.
+// Each starts with a hard cut to a face; the last picture stays until the result is over.
+import { cam, go, orbit, ease, out, flow } from './shots.js'
+import { pair, travel } from './takes.js'
+import { Pieces, clearing } from './recorded_pieces.js'
+import { blade, inHand } from './props.js'
+import { lerp, smooth, clamp, add, sub, mix3 } from '../math.js'
+import { FIT as HIS } from './recorded_mako.js'
+
+const ROOM = 2.4, RAD = Math.PI / 180, FLOOR = -.45          // the hall lies lower than the ring
+const way = (h) => [Math.cos(h * RAD), Math.sin(h * RAD)]
+const face = (s, a, b, fov = 33, roll = 0) => ({ u }) => { const h = s.p('a', 'head', [.04, .07, 0]); return go(cam(add(h, a), add(h, [.02, -.05, 0]), fov, roll, h), cam(add(h, b), add(h, [.02, -.02, 0]), fov - 4, roll * .4, h), out(u)) }
+// where to cut a standing body: neck, across the chest, the belt, between the legs, both thighs
+const CUTS = (h) => { const P = (n) => h.body.where(n), up = (p, y) => [p[0], p[1] + y, p[2]], f = h.face; return [[up(P('neck'), .03), [.22 * f, 1, .12]], [P('chest'), [-.62 * f, .80, .16]], [up(P('spine'), -.02), [.42 * f, .9, -.14]], [P('root'), [.12, 0, 1]], [up(P('shinR'), .16), [-.3 * f, 1, .2]]] }
+const PARTS = [[[0, 1]], [[0, -1], [1, 1]], [[1, -1], [2, 1]], [[2, -1], [3, 1], [4, 1]], [[2, -1], [3, -1], [4, 1]], [[4, -1], [3, 1]], [[4, -1], [3, -1]]]
+const wet = (s) => s.world.blood !== false, rnd = (k = 1) => (Math.random() - .5) * 2 * k
+
+/* THOUSAND CUTS. The rain stops in the air. She is everywhere at once, a line stays wherever she passed. She puts the blade away, and time goes on */
+function cuts(s) {
+  s.x = clamp(s.x, -ROOM, ROOM); const X = 1.2, h = s.B.h, K = s.kit, P = (K.pieces ||= new Pieces(s.world, h, { count: 7 })), knife = (K.knife ||= blade(.27, .03)), OPEN = 208
+  const DASH = [[48, 60, 196, 'stab_double', 35, 47, 1], [70, 80, 18, 'stab_double', 72, 84, 0], [89, 97, 128, 'crescent', 32, 44, 2], [105, 111, 318, 'stab_double', 35, 47, 4], [118, 123, 232, 'armada', 33, 44, 3], [129, 133, 60, 'stab_double', 74, 84, 1]]
+  const dash = DASH.map(([t0, t1, a, take, f0, f1]) => { const d = way(a), r = [-d[1], d[0]], c = [X - r[0] * .5, -r[1] * .5], v = 4.8 / (t1 - t0); return [t0, { take, keys: [[t0, f0], [t1, f1], [t1 + 20, f1 + 4]], at: [c[0] - d[0] * 2.4, c[1] - d[1] * 2.4, a], melt: 0, way: (t) => [d[0] * v * (t - t0), d[1] * v * (t - t0)] }] })
+  return {
+    len: 330, stay: true, wide: true, enter: 0, mood: 'finish', deep: .35, melt: 0,
+    a: [[0, { take: 'taunt_wrist', keys: [[0, 20], [36, 46], [47, 52]], at: [0, 0, 0], melt: 0 }], ...dash, [138, { take: 'jump_land', keys: [[138, 34], [152, 42], [184, 56], [330, 70]], at: [X - .95, .85, 62], melt: 0 }]],
+    b: [[0, { take: 'stunned', keys: [[0, 18], [36, 24], [47, 24.4], [48, 24.5], [330, 24.5]], at: [X, 0, 180], melt: 0 }]],
+    pace: [[0, 1], [34, .9], [140, .8], [196, .9], [206, .5], [212, .18], [230, .24], [250, .55], [330, 1]], holds: [[OPEN, .22]],
+    fix(q, t) { if (t >= 36 && t < 196) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false },
+    each(q, t) {
+      const E = P.u.uEdge.value; if (t >= 47 && !P.on) P.cut(CUTS(h), PARTS)
+      if (P.on && !P.free) { const seen = [0, 0, 0, 0, 0]; for (const [a, b, , , , , k] of DASH) seen[k] = Math.max(seen[k], smooth((a + b) / 2, b, t)); P.lines(seen); E.set(1, .0036, 0, .35 + .7 * Math.max(...DASH.map(([a, b]) => (t > a ? Math.exp(-(t - (a + b) / 2) * .16) : 0))) + 1.4 * smooth(196, OPEN, t)) }
+      if (P.free) E.x = 1 - smooth(OPEN + 2, OPEN + 16, t)
+      if (t >= OPEN && P.on && !P.free) { const f = q.face; P.push((i) => { const k = [[-.5, 1.0, .5], [.9, .5, -.2], [-.7, .15, .35], [.35, .1, .8], [-.2, .1, -.7], [.5, .5, .9], [-.4, .4, -.9]][i]; return [[k[0] * f, k[1], k[2]], [k[2] * 1.6, k[0] * .8, -k[0] * f * 2.4]] }) }
+      const hits = P.update(q.dt, 0); if (wet(q)) for (const [x, z, v] of hits.slice(0, 2)) q.world.fx.blood?.({ at: [x, .06, z], dir: [0, 1, 0], power: Math.min(.5, v * .12) })
+    },
+    stop(q) { P.hide(); knife.visible = false; q.world.fx.rain?.(null) },
+    shots: [
+      [0, face(s, [.92, -.16, .86], [.70, -.04, .70], 34, -5)], [36, ({ r }) => orbit([X, 1.10, 0], -58 + r * 30, -6 + r * 2.2, 3.55 - r * .16, 38, 5 - r * 1.8)],
+      [138, ({ u, r }) => go(cam([X + .15, .42, 3.65], [X - .35, 1.02, .3], 36, -4), cam([X + .25, .60, 3.35], [X - .35, 1.10, .3], 33, -1.5), ease(u * .9) + r * .02)], [OPEN - 6, ({ u }) => go(cam([X + .75, .62, 2.9], [X - .1, 1.08, 0], 42, 6), cam([X + .55, .45, 2.75], [X - .1, .86, 0], 42, 3), out(u))],
+      [250, ({ u, r }) => go(cam([X - .3, .72, 3.8], [X - .45, .95, 0], 34, 0), cam([X - .3, .90, 4.3], [X - .45, .98, 0], 33, 0), out(u) + r * .01)],
+    ],
+    grade: [[0, { sat: .95, con: 1.02, vig: .36 }], [36, { sat: .72, con: 1.03, vig: .38 }], [196, { sat: .66, con: 1.04, vig: .38 }], [OPEN + 6, { sat: 1.05, con: 1.03, vig: .36 }]],
+    cues: [
+      [1, (q) => { q.world.fx.rain?.(0, { amount: 1 }); q.cue('drops') }], [33, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze') }], ...DASH.map(([a, b, h0]) => [(a + b) / 2, (q) => { const d = way(h0), c = q.p('b', 'spine'); q.cue('line'); q.world.fx.beam?.(q.w([c[0] - d[0] * .75, c[1] - .25, c[2] - d[1] * .75]), q.w([c[0] + d[0] * .75, c[1] + .3, c[2] + d[1] * .75]), { power: .5, colour: [1, .86, .7], seconds: .2, wide: .022 }) }]),
+      [190, (q) => q.cue('sheathe')], [OPEN, (q) => { q.world.fx.rain?.(0, { amount: 1, red: wet(q) ? 1 : 0 }); q.cue('open'); q.cue('gore'); q.world.stage.crowd?.('gasp', 1); q.kick(.8); for (const [n, d] of [['neck', [-.3, 1, .4]], ['chest', [.8, .5, .5]], ['spine', [-.7, .4, .6]], ['thighR', [.4, .3, .9]], ['shinL', [-.4, .3, -.6]]]) q.blood(q.p('b', n), d, 1.3) }],
+      [290, (q) => q.world.stage.crowd?.('cheer', 1)],
+    ],
+  }
+}
+
+/* INTO THE GEARS. A kick carries him over the heads of the workers into the turning wheels. They jam, strain, and win */
+function gears(s) {
+  s.x = clamp(s.x, -ROOM, ROOM); const g = s.world.stage.props?.gears, at = g?.at || [-2.98, 2.52, -8.75], L = (x) => (x - s.x) * s.face, C = (x, y, z) => [L(x), y, z], N = C(...at), H = Math.atan2(N[2], N[0] - .4) / RAD, d = way(H), her = s.A.h.anim, K = s.kit, P = (K.pieces ||= new Pieces(s.world, s.B.h, { count: 2 }))
+  const HIT = 62, IN = 108, GO = 226, OFF = 296, tr = travel(her, 'spin_back', 44, 56, H), A = [0, .5], a = [A[0] + tr[0], A[1] + tr[1]], B = [a[0] + d[0] * 1.02, a[1] + d[1] * 1.02], home = clearing(s.world, [at[0] - 2.2, at[0] + 2.4], [-7.2, -5]), S = [L(at[0] + 1.25), -3.1]; let from = null
+  const hang = (t) => { const j = g?.strain ?? .5, k = t < GO ? .02 + .03 * j : .05, rise = .16 * smooth(IN, GO, t) + .84 * smooth(GO, OFF, t) ** 1.2; return [N[0] + .10 + k * Math.sin(t * 2.1), N[1] - .28 + rise + k * .6 * Math.sin(t * 3.3), N[2] + .34 - .30 * smooth(GO, GO + 14, t)] }
+  return {
+    len: 380, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
+    a: [[0, { take: 'bow', keys: [[0, 52], [34, 72]], at: [0, 0, 0], melt: 0 }], [34, { take: 'spin_back', keys: [[34, 44], [50, 51], [HIT, 56], [84, 68], [120, 84]], at: [A[0], A[1], H], melt: 0 }], [190, { take: 'taunt_wrist', keys: [[190, 14], [222, 34], [GO, 38], [318, 66]], at: [S[0], S[1], 82], melt: 0 }], [326, { take: 'bow', keys: [[326, 4], [380, 46]], at: [S[0], S[1], 78], melt: 0 }]],
+    b: [[0, { take: 'stunned', keys: [[0, 18], [34, 30], [HIT - 1, 40]], at: [B[0], B[1], H + 180], melt: 0 }], [HIT, { take: 'fall_fly', keys: [[HIT, 11], [IN - 20, 18], [IN, 24]], at: [B[0], B[1], H + 180], melt: 3 }], [IN, { take: 'v_strangle', keys: [[IN, 246], [150, 262], [190, 286], [GO, 304], [OFF, 330]], at: [N[0], N[2] + .3, 90], melt: 7 }]],
+    pace: [[0, 1], [34, .95], [56, .7], [HIT, .10], [68, .35], [84, .7], [IN - 8, .7], [IN, .5], [120, .9], [GO - 4, .9], [GO + 8, .8], [262, .6], [300, .7], [380, 1]], holds: [[HIT, .26], [IN, .14]],
+    fix(q, t) { if (t < HIT) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - HIT) / (IN - HIT)), to = hang(IN); if (t < IN) q.B.hang('spine', [lerp(from[0], to[0], u), lerp(from[1], to[1], u) + 3.3 * u * (1 - u), lerp(from[2], to[2], u)]); else q.B.hang('spine', hang(Math.min(t, OFF))) },
+    each(q, t, real) {
+      if (g && t >= IN && t < GO && !g.jammed) g.jam(); if (g && t >= GO && g.jammed) g.spin(2.1)
+      const line = [at[0], N[1] + .10, at[2]]; if (t >= GO && t < 330 && !P.on) { P.cut([[line, [0, 1, 0]], [q.B.h.body.where('root'), [1, 0, 0]]], [[[0, -1], [1, 1]], [[0, -1], [1, -1]]]); P.u.uEdge.value.set(0, .004, 0, 1); P.lines([1, 0]) }
+      if (P.on && !P.free) { P.follow(); P.slide(1, q.B.h.body.where('root')) }
+      if (t >= OFF && P.on && !P.free) { P.list.forEach((x, i) => { x.points = ['shin', 'foot', 'toe'].map((n) => x.at.clone().set(...q.B.h.body.where(n + ((i === 0) === (q.face > 0) ? 'L' : 'R')))); x.mid.set(0, 0, 0); for (const p of x.points) x.mid.addScaledVector(p, 1 / 3); x.at.copy(x.mid) }); P.push((i) => [[i ? -.5 : .45, 1.1, 2.9], [3.0 + i, .5, i ? 2.4 : -2]]) }
+      for (const [x, z, v] of P.update(q.dt, FLOOR).slice(0, 2)) if (wet(q)) q.world.fx.blood?.({ at: [x, FLOOR + .08, z], dir: [0, 1, 0], power: Math.min(.6, v * .1) })
+      K.t = (K.t || 0) - real; if (t > IN + 2 && t < 312 && K.t <= 0) { K.t = .08; const p = q.w([N[0], N[1] + .02, N[2] + .28]), hard = t >= GO; q.world.fx.sparks?.(p, [rnd(.7), hard ? 1 : .5, .9], hard ? 1.1 : .7, .1); if (hard && wet(q)) q.world.fx.blood?.({ at: p, dir: [rnd(.6), .8, 1], power: 1.1 }) }
+    },
+    stop() { P.hide(); g?.spin(1); home() },
+    shots: [
+      [0, face(s, [.95, -.10, .80], [.72, .02, .62], 33, 4)],
+      [34, ({ u, r }) => { const c = [(a[0] + B[0]) / 2, 0, (a[1] + B[1]) / 2], k = ease(u); return go(cam(add(c, [2.7, .95, 3.0]), add(c, [0, 1.02, 0]), 38, 5), cam(add(c, [2.1, .70, 2.35]), add(c, [.05, 1.10, 0]), 38, 1), k * .85 + r * .06) }],
+      [72, ({ t, s: q }) => { const p = q.p('b', 'spine'); return go(cam([p[0] + 1.9, p[1] + .25, p[2] + 2.0], add(p, [-.1, .05, -.5]), 42, -8), cam([p[0] + 1.6, p[1] - .35, p[2] + 2.5], add(p, [0, .1, -.4]), 44, 4), smooth(72, IN, t)) }],
+      [IN, ({ u, r }) => go(cam(C(-2.3, 1.75, -5.0), add(N, [-.05, -.25, 0]), 42, 4), cam(C(-2.5, 2.1, -6.0), add(N, [0, -.12, 0]), 38, 1), ease(u) + r * .02)],
+      [152, ({ r }) => cam(add(N, [-1.15 + r * .10, 1.25, 1.25]), add(N, [.05, -.15, .15]), 46, -12 + r * 3)],
+      [190, ({ u, r }) => { const k = ease(u) + r * .02, p = s.p('a', 'chest'); return go(cam([S[0] + .55 * s.face * 0 + .30, 1.28, S[1] + 1.75], [p[0] - .45 * s.face * 1, 1.42, S[1] - 1], 40, 2, p), cam([S[0] + .22, 1.36, S[1] + 1.55], [p[0] - .42 * s.face, 1.50, S[1] - 1], 38, 0, p), k) }],
+      [GO + 6, ({ u, r }) => go(cam(C(-2.5, 1.35, -5.6), add(N, [0, -.35, 0]), 42, -4), cam(C(-2.75, 1.55, -5.9), add(N, [0, -.45, 0]), 42, 2), ease(u) + r * .03)],
+      [OFF - 6, ({ u, r }) => go(cam(C(-2.7, 1.75, -5.5), add(N, [0, -.55, 0]), 44, 4), cam(C(-2.55, 1.35, -5.3), add(N, [0, -1.25, .3]), 46, 1), out(u) + r * .02)],
+      [326, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01) }],
+    ],
+    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [380, { sat: 1.04, con: 1.03, vig: .38 }]],
+    cues: [[HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [340, (q) => q.world.stage.crowd?.('cheer', 1)]],
+  }
+}
+
+/* FURNACE. He lifts her by the throat into the falling steel. What he sets down is a casting; he knocks on it once */
+function furnace(s) {
+  s.x = clamp(s.x, -ROOM, ROOM); const L = (x) => (x - s.x) * s.face, C = (x, y, z) => [L(x), y, z], X = L(.12), Z = -10.2, h = s.B.h, K = s.kit, P = (K.skin ||= new Pieces(s.world, h, { count: 1 })), F = (K.steel ||= new Pieces(s.world, h, { count: 7, steel: true })), UP = 36, POUR = 100, BACK = 196, KNOCK = 250, BURST = 322, home = clearing(s.world, [-2.6, 2.8], [-7.5, -5]), E = 1.02
+  return {
+    len: 390, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
+    a: [[0, { take: 'taunt_chest', keys: [[0, 34], [UP, 50]], at: [0, 0, 40], melt: 0 }], [UP, { take: 'a_choke', keys: [[UP, 30], [52, 42], [80, 74], [POUR, 84]], at: [0, 0, 0], melt: 0 }], [POUR, { take: 'a_choke', keys: [[POUR, 84], [150, 100], [BACK, 112]], at: [X, Z + .92, 270], y: FLOOR, melt: 0 }], [BACK, { take: 'jab', keys: [[BACK, 4], [236, 10], [KNOCK, 17], [264, 24]], at: [.12, 0, 0], melt: 0 }], [276, { take: 'roar', keys: [[276, 2], [BURST, 14], [390, 34]], at: [-.18, .95, 96], melt: 0 }]],
+    b: [[0, { take: 'stunned', keys: [[0, 18], [UP, 34]], at: [1.1, 0, 180], melt: 0 }], [UP, { take: 'v_strangle', keys: [[UP, 226], [58, 238], [POUR, 268]], at: [.85, 0, 180], melt: 0 }], [POUR, { take: 'v_strangle', keys: [[POUR, 268], [124, 290], [150, 300], [390, 300]], at: [X, Z, 90], melt: 0 }], [BACK, { take: 'v_strangle', keys: [[BACK, 300], [390, 300]], at: [E, 0, 180], melt: 0 }]],
+    pace: [[0, 1], [UP, .9], [56, .8], [84, .8], [POUR, .8], [122, .55], [150, .5], [172, .7], [BACK, .8], [KNOCK - 6, .6], [KNOCK + 4, .7], [276, .9], [BURST - 4, .7], [BURST + 2, .18], [336, .35], [390, 1]], holds: [[KNOCK, .20], [BURST, .16]],
+    fix(q, t) {
+      if (t >= 50 && t < BACK) { const palm = q.A.at('handR', [.02, -.09, 0]), k = smooth(50, 60, t); q.B.hang('neck', add(palm, [t < POUR ? .05 : 0, .015, t < POUR ? 0 : -.05]), [.03, .02, 0], t < POUR ? k : 1); if (t < 128) { const w = q.A.at('foreR', [0, -.20, 0]); q.B.hand('R', add(w, [0, 0, .04]), { k: k * .95 }); q.B.hand('L', add(w, [0, .02, -.05]), { k: k * .95 }) } }
+      if (t >= BACK) { const low = Math.min(q.B.at('footR')[1], q.B.at('footL')[1]); q.B.shift([0, .085 - low, 0]); const k = smooth(KNOCK - 10, KNOCK, t) * (1 - smooth(KNOCK + 5, KNOCK + 16, t)); if (k > 0) q.A.hand('L', add(q.B.at('head'), [-.15, .06, .02]), { k }) }
+    },
+    each(q, t, real) {
+      const U = F.u, hot = (a, b = 0) => U.uHeat.value.set(a, b, 9, F.scale), W = (n) => q.B.h.body.where(n), top = W('head')[1] + .22, low = Math.min(W('footR')[1], W('footL')[1]) - .12, front = lerp(top, low, smooth(112, 170, t))
+      if (t >= 111 && t < BACK) { const c = [[W('root')[0], front, Z], [0, 1, 0]]; if (!F.on) { P.cut([c], [[[0, -1]]]); F.cut([c], [[[0, 1]]]) } P.follow(); F.follow(); P.slide(0, c[0]); F.slide(0, c[0]); P.u.uEdge.value.set(1, .035, 0, .5); U.uEdge.value.set(0, .01, 0, 1); hot(lerp(.62, .44, smooth(150, BACK, t))) }
+      if (t >= BACK && t < BURST && K.whole !== q.key) { K.whole = q.key; P.hide(); K.wait = 2 } if (t >= BACK && K.wait > 0 && --K.wait === 0) { F.cut(CUTS(h), PARTS); F.lines([0, 0, 0, 0, 0]) }
+      if (t >= BACK) { hot(lerp(.26, .07, smooth(BACK, KNOCK, t))); const c = smooth(KNOCK, KNOCK + 24, t); F.lines([c, c, c, c, c]); U.uEdge.value.set(c * (1 - smooth(BURST + 14, BURST + 50, t)), .0045, 1, .35 + .9 * smooth(286, BURST, t)) }
+      if (t >= BURST && !F.free) { if (!F.on) F.cut(CUTS(h), PARTS); const m0 = W('spine'); F.push((i, m) => { const v = sub(m, m0), l = Math.hypot(...v) || 1; return [[v[0] / l * 2.6 + .4 * q.face, 1.6 + v[1] * 2.2, v[2] / l * 2.4 + (i % 2 ? .7 : -.5)], [(i - 3) * 1.7, i % 2 ? 2 : -2, (3 - i) * 1.3]] }) }
+      for (const [x, z, v] of F.update(q.dt, 0, .06).slice(0, 2)) q.world.fx.sparks?.([x, .05, z], [0, 1, 0], Math.min(1, v * .2), .08)
+      K.t = (K.t || 0) - real; if (t > 108 && t < BACK && K.t <= 0) { K.t = .1; q.world.fx.sparks?.([.12, Math.min(top, front + .15), Z + .06], [rnd(.8), .9, .8], .8, .1) } if (t >= BACK && t < BURST && K.t <= 0) { K.t = .5; const p = W('chest'); q.world.fx.steam?.([p[0], p[1] + .3, p[2]], [0, 1, 0], { amount: .22, seconds: .3, size: .5 }) }
+    },
+    start(q) { K.whole = null; K.wait = 0; q.world.stage.props?.furnace?.heat?.(1) }, stop(q) { P.hide(); F.hide(); home(); q.world.stage.props?.furnace?.heat?.(0) },
+    shots: [
+      [0, face(s, [.95, -.30, .95], [.74, -.16, .76], 34, -5)], [UP, ({ t }) => flow([[UP, cam([.35, 1.15, 3.1], [.45, 1.20, 0], 38, 0)], [84, cam([.85, .55, 2.8], [.50, 1.45, 0], 44, -5)], [POUR, cam([.95, .5, 2.7], [.50, 1.50, 0], 44, -6)]], t)],
+      [POUR, ({ u, r }) => ({ ...go(cam(C(1.15, .45, -7.7), C(.12, 1.25, -9.9), 46, 4 * s.face), cam(C(.95, .85, -7.9), C(.12, 1.45, -10), 42, 0), ease(u) + r * .015), lamp: .35 })],
+      [150, ({ u, r }) => { const p = s.p('b', 'head', [0, .05, 0]); return { ...go(cam(add(p, [L(.12 + .75) - X, -.05, 1.35]), add(p, [0, -.16, 0]), 40, -5), cam(add(p, [L(.12 + .55) - X, .06, 1.15]), add(p, [0, -.10, 0]), 36, -1), ease(u) + r * .02), lamp: .2 } }],
+      [BACK, ({ u, r }) => go(cam([.50, 1.30, 3.2], [.60, 1.10, 0], 36, 0), cam([.60, 1.42, 2.4], [.62, 1.30, 0], 32, 0), ease(u) + r * .02)],
+      [276, ({ u, r }) => go(cam([.50, .95, 3.9], [.42, 1.16, .3], 38, 2), cam([.58, 1.0, 3.6], [.42, 1.18, .3], 37, 0), ease(u) + r * .01)],
+      [346, ({ u, r }) => go(cam([.5, .85, 4.2], [.4, 1.08, 0], 36, 0), cam([.45, .98, 4.7], [.4, 1.05, 0], 34, 0), out(u) + r * .01)],
+    ],
+    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [POUR, { sat: 1.02, con: 1.0, vig: .34 }], [BACK, { sat: 1, con: 1.02, vig: .36 }]],
+    cues: [[50, (q) => { q.cue('hook'); q.feel('b', 'fear') }], [84, (q) => q.world.stage.crowd?.('gasp', 1)], [112, (q) => { q.cue('blaze'); q.world.director.quake(.4) }], [BACK, (q) => q.cue('silence')], [KNOCK, (q) => { q.cue('bell', .9); q.kick(.35) }], [BURST, (q) => { q.cue('burst'); q.world.director.quake(1.1); q.kick(1); const p = q.p('b', 'chest'); q.world.fx.hit?.({ x: q.w(p)[0], y: p[1], z: p[2], dir: q.face, kind: 'solid', power: .9, who: q.foe, what: 'steel', scene: 'furnace' }) }], [356, (q) => q.world.stage.crowd?.('cheer', 1)]],
+  }
+}
+
+/* BONEBREAKER. Two blows with a look inside, then the drop hammer: his boot shakes the latch loose */
+function breaker(s) {
+  s.x = clamp(s.x, -ROOM, ROOM); const ram = s.world.stage.props?.hammer, L = (x) => (x - s.x) * s.face, C = (x, y, z) => [L(x), y, z], top = ram?.at || [3.15, 1.66, -7.5], T = [L(top[0]), top[1] + .16, top[2] + .02], home = clearing(s.world, [top[0] - 2.4, top[0] + 2.2], [-7.4, -5]), K = s.kit, ONE = 54, TWO = 128, LIFT = 156, FLY = 196, LAND = 232, STAMP = 268, BLOW = STAMP + 39, SX = top[0] - 1.2
+  const Q = pair(s.A.h.anim, s.B.h.anim, 'brutal', HIS.brutal, { from: 26, at: [-.55, 0], aim: 40 }), S = pair(s.A.h.anim, s.B.h.anim, 'slammer', HIS.slammer, { from: 136, at: [0, 0], aim: 150 }); let from = null
+  return {
+    len: 400, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
+    a: [[0, { take: 'roar', keys: [[0, 132], [28, 146]], at: [0, 0, 40], melt: 0 }], [28, Q.A([[28, 26], [ONE, 39], [86, 52]], { melt: 0 })], [86, { take: 'uppercut', keys: [[86, 3], [118, 10], [TWO, 17], [140, 22], [LIFT, 30]], at: [0, 0, 0], melt: 0 }], [LIFT, S.A([[LIFT, 136], [184, 154], [FLY, 162], [214, 172], [LAND, 186]], { melt: 0 })], [LAND + 8, { take: 'stomp', keys: [[LAND + 8, 6], [STAMP - 12, 18], [STAMP, 28], [300, 36], [400, 54]], at: [L(SX), -3.4, 90], melt: 0 }], [BLOW + 24, { take: 'win_box', keys: [[BLOW + 24, 8], [400, 62]], at: [L(SX + .1), -3.3, 84], melt: 0 }]],
+    b: [[0, { take: 'stunned', keys: [[0, 18], [28, 30]], at: [1.2, 0, 180], melt: 0 }], [28, Q.V([[28, 26], [ONE, 39], [86, 52]], { melt: 0 })], [86, { take: 'stunned', keys: [[86, 20], [TWO - 1, 36]], at: [.86, 0, 180], melt: 0 }], [TWO, { take: 'hit_upper_big', keys: [[TWO, 2], [140, 9], [LIFT, 20]], at: [.86, 0, 180], melt: 2 }], [LIFT, S.V([[LIFT, 136], [184, 154], [FLY, 162]], { melt: 0 })], [FLY, { take: 'fall_fly', keys: [[FLY, 14], [LAND - 4, 27], [LAND + 6, 44], [400, 60]], at: [T[0], T[2], 90], melt: 6 }]],
+    pace: [[0, 1], [28, .95], [48, .5], [ONE, .10], [62, .22], [74, .9], [110, .9], [122, .5], [TWO, .10], [138, .22], [148, .9], [LIFT, .9], [184, .7], [FLY, .4], [206, .7], [LAND, .7], [250, .9], [STAMP, .8], [BLOW - 14, .8], [BLOW - 4, .45], [BLOW, .8], [BLOW + 24, .7], [400, 1]], holds: [[ONE, .24], [TWO, .26], [LAND, .08], [STAMP, .08], [BLOW, .22]],
+    fix(q, t) { if (t >= 86 && t < LIFT) { const k = smooth(TWO - 9, TWO - 1, t) * (1 - smooth(TWO + 3, TWO + 14, t)); if (k > 0) q.A.hand('L', add(q.B.at('head'), [-.10, -.10, .02]), { k }) } if (t < FLY) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - FLY) / (LAND - FLY)); q.B.hang('spine', t < LAND ? [lerp(from[0], T[0], u), lerp(from[1], T[1], u) + 3.6 * u * (1 - u), lerp(from[2], T[2], u)] : T) },
+    each(q, t) {
+      const b = q.body('b'), one = smooth(ONE - 4, ONE + 1, t) * (1 - smooth(70, 80, t)), two = smooth(TWO - 4, TWO + 1, t) * (1 - smooth(144, 152, t)), x = Math.max(one, two); if (x > 0 || K.x > 0) b.xray?.(x, t < 104 ? 'chest' : 'head'); K.x = x
+      if (t >= ONE && !K.one) { K.one = true; b.crack?.('chest', 1) } if (t >= TWO && !K.two) { K.two = true; b.crack?.('head', .45) }
+      if (ram && t >= 28 && !K.up) { K.up = true; ram.lift() } if (ram && t >= STAMP && K.up !== 'gone') { K.up = 'gone'; ram.drop() } b.group.visible = t < BLOW
+    },
+    start() { K.up = K.one = K.two = false; K.x = 0 }, stop(q) { q.body('b').group.visible = true; q.body('b').xray?.(0); home(); if (ram && K.up === true) ram.drop() },
+    shots: [
+      [0, face(s, [.95, -.34, .95], [.74, -.20, .76], 34, 5)], [28, ({ t, s: q, r }) => { const c = q.p('b', 'chest'); return go(cam([c[0] - .6, 1.05, 3.2], [c[0] - .25, 1.10, 0], 38, 2), cam([c[0] - .15, 1.05, 2.15], add(c, [-.12, -.02, 0]), 36, -4), smooth(30, ONE, t) + r * .01) }],
+      [ONE + 1, ({ u, s: q, r }) => { const c = q.p('b', 'chest'); return { ...go(cam(add(c, [.30, .06, 1.15]), add(c, [-.02, -.04, 0]), 34, 7), cam(add(c, [.10, .0, .95]), add(c, [0, -.05, 0]), 32, 2), ease(u) + r * .01), lamp: .8 } }],
+      [86, ({ t, r }) => go(cam([.95, .70, 2.7], [.45, 1.15, 0], 40, -6), cam([.85, .95, 2.0], [.55, 1.35, 0], 38, 3), smooth(90, TWO, t) + r * .01)],
+      [TWO + 1, ({ u, s: q, r }) => { const c = q.p('b', 'head', [.02, .05, 0]); return { ...go(cam(add(c, [.10, -.10, 1.0]), add(c, [-.05, -.02, 0]), 34, -8), cam(add(c, [-.05, -.04, .85]), add(c, [-.03, -.02, 0]), 32, -3), ease(u) + r * .01), lamp: .8 } }],
+      [LIFT, ({ u, s: q, r }) => { const c = q.p('b', 'spine'); return go(cam([-.3, .55, 3.4], [.2, 1.15, 0], 42, 5), cam([-.8, .50, 3.3], mix3([.2, 1.4, 0], c, .5), 44, 0), ease(u) + r * .02) }],
+      [FLY + 4, ({ t, s: q }) => { const p = q.p('b', 'spine'), u = smooth(FLY, LAND - 4, t); return go(cam([p[0] - 1.6, p[1] + .1, p[2] + 2.6], add(p, [.2, .1, -.6]), 44, 6), cam(C(2.45, 1.30, -4.5), add(T, [0, .35, 0]), 44, -2), smooth(FLY + 4, FLY + 14, t)) }],
+      [LAND + 14, ({ u, r }) => { const f = C(SX, .1, -3.4); return { ...go(cam([f[0] + .75, .20, f[2] + 1.6], [f[0], .42, f[2] + .1], 40, -4), cam([f[0] + .60, .14, f[2] + 1.35], [f[0], .30, f[2] + .1], 40, 0), ease(u) + r * .02), lamp: .12 } }],
+      [STAMP + 8, ({ u, r }) => go(cam(C(2.45, 2.05, -5.0), add(T, [0, .55, 0]), 46, 3), cam(C(2.6, 1.95, -5.3), add(T, [0, .25, 0]), 44, 0), ease(u) + r * .02)],
+      [BLOW + 24, ({ u, r }) => { const f = C(SX + .1, 1.2, -3.3); return go(cam([f[0] + .3, .85, f[2] + 2.6], [f[0] + .40 * s.face, 1.45, f[2] - 1], 44, 1, f), cam([f[0] + .35, .95, f[2] + 3.2], [f[0] + .40 * s.face, 1.58, f[2] - 1], 42, 0, f), out(u) + r * .01) }],
+    ],
+    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [ONE, { sat: .72, con: 1.04, vig: .42 }], [80, { sat: 1, con: 1.02, vig: .36 }], [TWO, { sat: .72, con: 1.04, vig: .42 }], [LIFT, { sat: 1, con: 1.02, vig: .36 }], [BLOW, { sat: 1.05, con: 1.03, vig: .38 }]],
+    cues: [
+      [ONE, (q) => { q.hit(q.p('b', 'spine', [.1, .05, 0]), 'heavy', .9); q.cue('snap'); q.kick(1); q.feel('b', 'pain') }], [TWO, (q) => { q.hit(q.p('b', 'head', [.06, -.06, 0]), 'heavy', .9); q.cue('snap'); q.kick(1); q.feel('b', 'pain') }], [FLY, (q) => { q.cue('whip'); q.world.stage.crowd?.('gasp', 1) }],
+      [LAND, (q) => { q.cue('press', 2); q.world.director.quake(.9); q.world.fx.sparks?.(q.w(add(T, [0, -.1, .3])), [0, .8, 1], 1, .1) }], [STAMP, (q) => { const p = q.p('a', 'footR'); q.cue('stomp'); q.cue('latch'); q.world.director.quake(1); q.world.fx.dust({ x: q.w(p)[0], z: p[2], dir: 0, power: .7, kind: 'land' }) }],
+      [BLOW - 1, (q) => q.inkFor(.07)], [BLOW, (q) => { q.cue('boom'); q.cue('gore'); q.world.director.quake(1.6); const w = q.w(T); for (let i = 0; i < 7; i++) if (wet(q)) q.world.fx.blood?.({ at: [w[0] + (i - 3) * .12, w[1] - .08, w[2] + .3], dir: [(i - 3) * .4, .5, 1], power: 1.4 }); q.world.fx.sparks?.([w[0], w[1], w[2] + .3], [0, .5, 1], 1.4, .2) }], [BLOW + 44, (q) => q.world.stage.crowd?.('cheer', 1)],
+    ],
+  }
+}
+
+export const FINISH = { cuts, gears, furnace, breaker }

@@ -22,3 +22,5 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Poly Haven](https://polyhaven.com) scans and models: Barrel 01, Barrel Stove, Portable Welding Cart, Utility Box 01 and 02, Metal Tool Chest, Tool Cart, Old Military Compressor, Sledgehammer 01, Small LPG Tank, Drill Press 01, Worn Metal Rack, Old Tyre, Wooden Crate 01, Concrete Road Barrier, Industrial Wall Lamp, Crowbar 01, Power Box 01, Oil Tin, Bench Vice 01, Rusted Wheel Rim 01, Metal Stool 01, Hand Truck, Metal Jerrycan | CC0 1.0 | things that stand around on the stage |
 | [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky) by Greg Zaal and Jarod Guest, Poly Haven | CC0 1.0 | night sky behind the windows of the stage, and its light |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
+
+The game as we publish it also shows two characters and their motion capture from [Mixamo](https://www.mixamo.com) by Adobe. Their files are not part of this repository, see [MOCAP.md](MOCAP.md).

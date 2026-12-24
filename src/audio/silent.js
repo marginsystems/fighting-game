@@ -16,7 +16,7 @@ const bones = (m) => Object.values(m).find((x) => x?.bones && x?.index), body = 
 
 // a world that nobody looks at
 export function silentWorld(who) {
-  const h = hammer?.({}, {}), stage = quiet({ layout, props: { hammer: h?.api } }); return quiet({ cast: who.map(body), scene: new THREE.Scene(), post: null, stage, update: (m, a, df, dt = 0) => h?.update(dt), reset: () => h?.reset() })
+  const h = hammer?.({}, {}), stage = quiet({ layout, props: { hammer: h?.api } }); return quiet({ cast: who.map(body), scene: new THREE.Scene(), post: null, mocap: false, stage, update: (m, a, df, dt = 0) => h?.update(dt), reset: () => h?.reset() })
 }
 
 // read(side, match): the buttons that side holds now. tape: a fight that was played before (src/game/replay.js), it brings its own. Comes back started

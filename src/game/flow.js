@@ -11,7 +11,7 @@ import { createHints } from './hints.js'
 import { createTape, readTape } from './replay.js'
 
 // steps: until the fight is called, until the next round, one shot of an entrance, how long the end of a match is looked at
-const BUTTONS = IN.A | IN.B | IN.C | IN.S | IN.T | IN.G, READY = 72, NEXT = 128, SHOT = 76, END = 100
+const BUTTONS = IN.A | IN.B | IN.C | IN.S | IN.T | IN.G, READY = 72, NEXT = 128, END = 100
 // who sits in front of the screen: [left, right]
 const PEOPLE = { ladder: [true, false], training: [true, false], versus: [true, true] }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) } }
@@ -28,12 +28,14 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   let wide = false; const bars = (on) => { if (on !== wide) { wide = on; safe(() => ui.letterbox?.(on)) } }
 
   // ---- a match starts
+  // entrance or win pose: a scene of its own where there is one, otherwise a plain shot
+  const SHOT = cinema.has?.('enter_sable') ? 160 : 76, pose = (what, f, blend = 0) => { const id = `${what}_${f.who}`; if (cinema.has?.(id)) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend) }
   function begin(what, { people = pair, hands = [null, null], rules = {}, intro = 0, foe } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
     cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules }); tape = createTape({ who: people, rules, name: foe }); game.intro = intro; game.paused = false
     const on = human(0); if (on) shut(); hints.on = what === 'ladder'; input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
     safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(what === 'demo' ? 'menu' : 'fight')
-    if (intro) { bars(true); shots.play(people[0], game.match.f[0]) }
+    if (intro) { bars(true); pose('enter', game.match.f[0]) }
   }
   // another picture: the camera whips away from this one and comes back to that one
   function swap(change) { kind = 'demo'; game.paused = false; input.active = false; hints.on = false; bars(false); shots.whip(change, () => game.match.f) }
@@ -77,14 +79,14 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // ---- the match itself. Everything that changes it goes through here, so a tape can do the same again
   function change(what) {
     const m = game.match; tape?.mark(what)
-    if (what === 'start') { m.start(1); if (game.intro) shots.stop(.7); bars(false) } else if (what === 'fight') m.fight(); else if (what === 'again') m.again(); else if (what === 'finished') m.finished()
+    if (what === 'start') { m.start(1); if (game.intro) { cinema.stop(.7); shots.stop(.7) } bars(false) } else if (what === 'fight') m.fight(); else if (what === 'again') m.again(); else if (what === 'finished') m.finished()
     else if (what === 'fall') { const w = m.f[m.winner], o = m.f[1 - m.winner]; m.fall(o, w.face, 2.4) }
   }
   // before every step of the rules. a, b: what both hold
   function step(m, a, b) {
     if (player) { for (const what of player.marks()) change(what); return }
     const p = m.p, pressed = kind !== 'demo' && ((a | b) & BUTTONS)
-    if (m.phase === 'off') { if (place === 'select' || place === 'names') return; if (game.intro && pressed && p > 12) game.intro = Math.min(game.intro, p); if (game.intro > SHOT && p === SHOT) shots.play(m.f[1].who, m.f[1]); if (p >= game.intro) change('start') }
+    if (m.phase === 'off') { if (place === 'select' || place === 'names') return; if (game.intro && pressed && p > 12) game.intro = Math.min(game.intro, p); if (game.intro > SHOT && p === SHOT) pose('enter', m.f[1]); if (p >= game.intro) change('start') }
     else if (m.phase === 'ready' && p > (kind === 'training' ? 10 : READY)) change('fight')
     else if (m.phase === 'finisher') { if (scene ? !scene.active : p > 24) { change(scene ? 'finished' : 'fall'); scene = null } }
     else if (m.phase === 'ending' && !m.match && p > NEXT) change('again')
@@ -107,9 +109,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   function finish(m) {
     over = true; const side = m.winner, w = m.f[side], perfect = w.hp >= w.max; events.send('win', { side, perfect }); if (perfect) say('untouched'); last = tape?.data || last; hints.on = false
-    if (kind === 'show') { shots.play('win', w, 1.1); return later(3.2, player ? () => { place = 'off'; title() } : show) }
+    if (kind === 'show') { pose('win', w, 1.1); return later(3.2, player ? () => { place = 'off'; title() } : show) }
     song('victory'); if (cinema.now()) return later(.9, () => result(side))          // the last picture of a finisher stays
-    shots.play('win', w, 1.1); later(1.5, () => result(side))
+    pose('win', w, 1.1); later(cinema.now() ? 3.4 : 1.5, () => result(side))
   }
   function result(side) {
     const m = game.match, won = side === 0, [a, b] = sums, d = { who: m.f[side].who, names: m.f.map((f) => name(f.who)), rounds: m.f.map((f) => f.wins), rows: [['Damage', a.damage, b.damage], ['Best combo', a.combo, b.combo], ['Hits landed', a.hits, b.hits], ['Parries', a.parries, b.parries]] }

@@ -58,5 +58,5 @@ export function moveList(who) {
 // combos worth learning, from easy to hard. ^ : jump after them. Every one is played by test/first.test.js, press by press
 export const STRINGS = {
   sable: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'C', 'fS', 'dS+'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],
-  mako: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['dC', 'A', 'B', 'C', 'fS'], ['S+', 'dC', '^', 'jB', 'jC']],
+  mako: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['dC', 'A', 'B', 'C', 'fS'], ['S+', 'A', 'B', 'C', 'fS']],
 }

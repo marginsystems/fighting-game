@@ -1,6 +1,6 @@
 # How this game is built
 
-One browser game, nine parts, one owner per folder. Read [WORKING.md](WORKING.md) first (the owner's skills come before any code), then [LOOK.md](LOOK.md) and [CHECKLIST.md](CHECKLIST.md).
+One browser game, nine parts, one owner per folder. The fighters on screen are recorded ones, see [MOCAP.md](MOCAP.md); the bodies described below are the free cast every clone can run. Read [WORKING.md](WORKING.md) first (the owner's skills come before any code), then [LOOK.md](LOOK.md) and [CHECKLIST.md](CHECKLIST.md).
 
 ## Who owns what
 
