@@ -7,7 +7,7 @@
 .ui .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* a digit that rolls */
-.wheel { display: block; flex: none; width: .48em; height: 1em; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(transparent, #000 7%, #000 93%, transparent) }
+.wheel { display: block; flex: none; width: .48em; height: 1em; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent) }
 .wheel i { display: block; will-change: transform }
 .wheel b { display: block; height: 1em; line-height: 1em; text-align: center }
 

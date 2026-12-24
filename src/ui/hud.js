@@ -45,12 +45,13 @@ function createSide(i) {
 function createCombo(i) {
   const num = el('span.num'), word = el('span.word', 'hits'), top = el('div.top', num, word), dmgNum = el('span.dnum'), dmg = el('span.dmg', 'damage'), sub = el('div.sub', dmgNum, dmg), body = el('div.body', top, sub), hot = el('span.hotnum'), box = el('div.combo.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, body)
   const align = i ? 'right' : 'left', n = wheels(num, 2, { align, air: .045 }), h = wheels(hot, 2, { align, air: .045 }), d = wheels(dmgNum, 4, { how: { f: 3.4, z: .9 }, align, air: .045 }), out = i ? 90 : -90, m = { box: move(box, { x: out, o: 0 }), num: move(num, { s: 1 }), hot: move(hot, { o: 0 }), word: move(word, { x: 0 }), dmg: move(dmg, { x: 0 }) }
-  num.append(hot); let on = false, turn = 0, begun = false
+  num.append(hot); let on = false, turn = 0, begun = false, last = 0
   return {
     box, size() { n.size(); h.size(); d.size() },
     set(count, damage) {
-      if (count < 2) { if (on) { on = false; const mine = ++turn; later(.85, () => { if (mine === turn) m.box.to({ x: out, o: 0 }, SNAP) }) } return }
-      if (!on) { on = true; if (m.box.at('o') < .05) { m.box.set({ x: out }); begun = false } } turn++; const a = n.set(count, !begun); h.set(count, !begun); const b = d.set(damage, !begun); m.box.to({ x: 0, o: 1 }, SNAP)
+      // a short string is read at a glance and makes room for the next exchange, a long one stays a little
+      if (count < 2) { if (on) { on = false; const mine = ++turn; later(Math.min(.85, .28 + last * .09), () => { if (mine === turn) m.box.to({ x: out, o: 0 }, SNAP) }) } return }
+      last = count; if (!on) { on = true; if (m.box.at('o') < .05) { m.box.set({ x: out }); begun = false } } turn++; const a = n.set(count, !begun); h.set(count, !begun); const b = d.set(damage, !begun); m.box.to({ x: 0, o: 1 }, SNAP)
       // on the left the words follow the end of the number
       if (!i) { m.word[begun ? 'to' : 'set']({ x: -a }, SNAP); m.dmg[begun ? 'to' : 'set']({ x: -b }, SNAP) } begun = true
       m.num.kick({ s: 2.6 }, HIT); m.hot.set({ o: 1 }).to({ o: 0 }, QUICKCOOL)
@@ -94,7 +95,8 @@ export function createHud() {
     show(on = true) { if (busy) wish = on; else if (on !== shown) look(on) },
     // the first values of a fight bring it
     set(s) { if (hud.shown === null) hud.show(true); put(s) },
-    combo(s, hits, damage) { combos[side(s)].set(hits, damage) },
+    // who lands a string of their own ends the one of the other
+    combo(s, hits, damage) { const i = side(s); combos[i].set(hits, damage); if (hits > 1 && !busy) combos[1 - i].clear() },
     tag(s, word) { tags[side(s)].say(word) },
     fresh() { sides.forEach((s) => s.fresh()); combos.forEach((c) => c.clear()) },
     size() { for (const p of [...sides, ...combos, ...tags]) p.size() },

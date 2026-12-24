@@ -15,9 +15,9 @@ export function travel(player, take, f0, f1, heading = 0) { const a = hips(playe
 export function pair(A, V, name, fit, { from = 0, at = [0, 0], aim = from, turn = 0 } = {}) {
   const a = 'a_' + name, v = 'v_' + name, a0 = hips(A, a, 0), v0 = hips(V, v, 0), A_ = (f) => { const p = hips(A, a, f); return [p[0] - a0[0], p[2] - a0[2]] }, V_ = (f) => { const p = hips(V, v, f), r = turned(p[0] - v0[0], p[2] - v0[2], fit[2]); return [fit[0] + r[0], fit[1] + r[1]] }
   const pa = A_(aim), pv = V_(aim), h = -Math.atan2(pv[1] - pa[1], pv[0] - pa[0]) / RAD + turn, o = A_(from), place = (p) => { const r = turned(p[0] - o[0], p[1] - o[1], h); return [at[0] + r[0], at[1] + r[1]] }
-  /* the fight goes on in one line: between two frames the pair turns as a whole, so that in picture `last` both are at z 0. side -1: the other one ends up behind.
+  /* the fight goes on in one line: between two frames the pair turns as a whole, so that in picture `last` both are at z 0. side -1: the other one ends up behind, more: how much further away the scene carries that one.
      Gives what the scene needs (level) and where both end (own, gap: write them into the table of the rules) */
-  const level = (t0, t1, last, side = 1) => { const p = place(A_(last)), q = place(V_(last)), dx = q[0] - p[0], dz = q[1] - p[1], r = Math.hypot(dx, dz); let w = (side > 0 ? 0 : 180) - Math.atan2(dz, dx) / RAD; w = ((w + 540) % 360) - 180; return { at: p, turn: curve([[t0, 0], [t1, w]]), z: curve([[t0, 0], [t1, -p[1]]]), own: p[0], gap: p[0] + side * r } }
+  const level = (t0, t1, last, side = 1, more = 0) => { const p = place(A_(last)), q = place(V_(last)), dx = q[0] - p[0], dz = q[1] - p[1], r = Math.hypot(dx, dz); let w = (side > 0 ? 0 : 180) - Math.atan2(dz, dx) / RAD; w = ((w + 540) % 360) - 180; return { at: p, turn: curve([[t0, 0], [t1, w]]), z: curve([[t0, 0], [t1, -p[1]]]), own: p[0], gap: p[0] + side * (r + more) } }
   return { level, a: (f) => [...place(A_(f)), h], v: (f) => [...place(V_(f)), h + fit[2]], A: (keys, more) => ({ take: a, keys, at: [...place(A_(keys[0][1])), h], ...more }), V: (keys, more) => ({ take: v, keys, at: [...place(V_(keys[0][1])), h + fit[2]], ...more }) }
 }
 

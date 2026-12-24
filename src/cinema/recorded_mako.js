@@ -12,9 +12,9 @@ export const FLASH = () => ({
 
 // ducks under her arm, whips her over by the wrist and drives her into the floor
 function throwMako(s) {
-  const DOWN = 79, P = pair(s.A.h.anim, s.B.h.anim, 'slammer', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [66, 169.2], [DOWN, 178.5], [96, 186]]
+  const DOWN = 79, SLIDE = .18, P = pair(s.A.h.anim, s.B.h.anim, 'slammer', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [66, 169.2], [DOWN, 178.5], [96, 186]]
   return {
-    level: P.level(12, 66, 186), a: [[0, P.A(K, { melt: 9 })]], b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t) => [.18 * smooth(62, DOWN, t), 0] })]], pace: [[0, 1.1], [22, 1], [40, .7], [58, .5], [64, .5], [72, 1.1], [DOWN - 1, 1.2], [DOWN + 1, .45], [96, 1]], holds: [[DOWN, .2]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
+    level: P.level(12, 66, 186, 1, SLIDE), a: [[0, P.A(K, { melt: 9 })]], b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t) => [SLIDE * smooth(62, DOWN, t), 0] })]], pace: [[0, 1.1], [22, 1], [40, .7], [58, .5], [64, .5], [72, 1.1], [DOWN - 1, 1.2], [DOWN + 1, .45], [96, 1]], holds: [[DOWN, .2]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
     fix(q, t) {          // both his hands stay on her wrist until she has gone over
       const k = smooth(2, 8, t) * (1 - smooth(65, 71, t)); if (k <= 0) return
       q.B.hand('L', mix3(mix3(q.A.at('handL'), q.A.at('handR'), .5), q.B.at('handL'), .15 + .5 * smooth(44, 62, t)), { k, off: [0, 0, 0] }); const w = q.B.at('handL'), up = unit(sub(q.B.at('foreL'), w)); q.A.hand('L', mad(w, up, .02), { k }); q.A.hand('R', mad(w, up, .12), { k })
