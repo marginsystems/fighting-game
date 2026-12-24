@@ -11,14 +11,18 @@ export const FLASH = () => ({
   look: (u, s) => { const h = s.p('head', [.04, .07, 0]); return go(cam([h[0] + .95, h[1] - .30, .95], add(h, [.02, -.08, 0]), 34, -6, h), cam([h[0] + .66, h[1] - .10, .74], add(h, [.02, -.03, 0]), 29, -3, h), out(u)) },
 })
 
-// over the shoulder and down on his back
+// under him, over the shoulder and down on his back
 function throwSable(s) {
-  const P = pair(s.A.h.anim, s.B.h.anim, 'shoulder', FIT.shoulder, { from: 56, at: [.26, 0], aim: 58 })
+  const DOWN = 67, P = pair(s.A.h.anim, s.B.h.anim, 'shoulder', FIT.shoulder, { from: 56, at: [.26, 0], aim: 58 }), K = [[0, 56], [10, 62], [34, 80], [56, 96], [DOWN, 104], [92, 116]]
   return {
-    level: P.level(12, 58, 116, -1), a: [[0, P.A([[0, 56], [10, 62], [34, 80], [62, 100], [92, 116]], { melt: 9 })]], b: [[0, P.V([[0, 56], [10, 62], [34, 80], [62, 100], [92, 116]], { melt: 9 })]],
-    pace: [[0, 1], [22, .95], [32, .5], [50, .55], [60, 1], [64, .6], [92, 1]], holds: [[62, .16]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
-    shots: [[0, ({ t }) => flow([[0, cam([.4, 1.2, 4.2], [.4, 1.05, 0], 32)], [26, orbit([.2, .98, 0], 33, 1, 3.5, 36, 2)], [52, orbit([-.1, 1.0, 0], 42, -4, 3.4, 40, -3)], [66, orbit([-.45, .62, 0], 32, 3, 3.3, 40, -4)], [92, cam([-.4, 1.2, 4.9], [-.4, 1.0, 0], 33, 0)]], t)]],
-    cues: [[2, (q) => q.cue('throw.grab')], [30, (q) => q.feel('b', 'fear')], [62, (q) => { q.cue('throw.break', -.8); q.slam(q.p('b', 'chest'), 1); q.kick(1, -1); q.dust(q.p('b', 'root'), 1); q.feel('b', 'pain'); q.sweat(q.p('b', 'chest'), [0, 1, .3], 1) }]], enter: .16, leave: .3,
+    level: P.level(12, 58, 116, -1), a: [[0, P.A(K, { melt: 9 })], [79, { take: 'idle_bounce', keys: [[79, 0], [109, 15]], at: [.60, 0, 128], melt: 12, free: true }]], b: [[0, P.V([...K, [122, 134]], { melt: 9 })]],          // she turns to him again before the fight goes on
+    pace: [[0, 1.1], [20, .95], [32, .5], [50, .5], [58, .9], [DOWN - 1, 1.2], [DOWN + 1, .45], [92, 1]], holds: [[DOWN, .18]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
+    shots: [
+      [0, ({ t }) => flow([[0, cam([.4, 1.2, 4.2], [.4, 1.05, 0], 32)], [26, orbit([.2, .98, 0], 33, 1, 3.5, 36, 2)], [56, orbit([-.15, 1.05, 0], 44, -5, 3.4, 40, -3)]], t)],
+      // he comes down right in front of the lens, she stands over him
+      [56, ({ t, r }) => flow([[56, orbit([-.50, .82, 0], -40, 1, 3.3, 40, 4)], [DOWN + 8, orbit([-.50, .60, 0], -32, 3, 3.0, 40, 1)], [92, cam([-.4, 1.2, 4.9], [-.4, 1.0, 0], 33, 0)]], t + r)],
+    ],
+    cues: [[2, (q) => q.cue('throw.grab')], [30, (q) => q.feel('b', 'fear')], [DOWN, (q) => { q.cue('throw.break', -.8); q.slam(q.p('b', 'chest'), 1); q.kick(1, -1); q.dust(q.p('b', 'root'), 1); q.feel('b', 'pain'); q.sweat(q.p('b', 'chest'), [0, 1, .3], 1) }]], enter: .16, leave: .3,
   }
 }
 

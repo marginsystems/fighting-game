@@ -77,8 +77,8 @@ export const CINEMA = {
 export const CINEMA_RECORDED = {
   lastlight: { len: 300, hits: [[20, .1], [44, .1], [58, .1], [92, .1], [132, .1], [230, .5]], end: { own: -.73, gap: .38, lie: true } },
   steelmill: { len: 260, hits: [[14, .1], [44, .15], [84, .15], [116, .4], [168, .2]], end: { own: -.27, gap: 2.39, lie: true } },
-  throwSable: { len: 92, hits: [[62, 1]], end: { own: .60, gap: -1.38, lie: true }, tech: 9 },
-  throwMako: { len: 96, hits: [[70, 1]], end: { own: .03, gap: 1.45, lie: true }, tech: 9 },
+  throwSable: { len: 92, hits: [[67, 1]], end: { own: .60, gap: -1.38, lie: true }, tech: 9 },
+  throwMako: { len: 96, hits: [[79, 1]], end: { own: .03, gap: 1.63, lie: true }, tech: 9 },
 }
 // keys: what the winner presses: down, fwd (toward the loser), back (away from them), then a button
 export const FINISHERS = {

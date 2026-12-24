@@ -142,7 +142,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
       match = m; if (!run && !flash && m && again.ready(m, dt, real)) again.start()
       if (again.on) { again.update(dt); if (again.on) { this.own = true; this.pace = again.pace; this.over = again.over; return } } if (again.fresh) { again.fresh = false; this.own = false; this.pace = 1; this.over = []; dark = 1; last = { sat: .92, con: 1.12, vig: .42 }; director.fight(m.f[0], m.f[1], 1, true) }
       if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
-      if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, x: lie.x + f.x - lie.at } } }
+      if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, t: lie.over.t + Math.max(0, f.pf + (f.f - f.pf) * a - 1), x: lie.x + f.x - lie.at } } }          // a take with keys behind the end of the scene comes to rest on the floor
       if (dark > 0 && !run && !flash) { dark = Math.max(0, dark - real / .4); if (rest) { grade(last || {}, smooth(0, 1, dark)); if (!dark) rest = null } }
       if (inkLeft > 0) { inkLeft -= real; ink(true) } else ink(false)
       if (armed > 0 && !run) { armed -= dt; if (armed <= 0) { mood('fight', 1); dark = 1 } }

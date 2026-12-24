@@ -1,7 +1,7 @@
 // Mako's scenes with recorded takes. Frames are steps of the rules, pictures belong to the take (30 a second).
 import { cam, go, orbit, ease, out, flow } from './shots.js'
 import { pair } from './takes.js'
-import { smooth, add, clamp } from '../math.js'
+import { smooth, add, clamp, mix3, sub, unit, mad } from '../math.js'
 
 export const FIT = { slammer: [-.35, 1.894, -4.5], takedown: [1.672, .075, 180.4], shackle: [-1.256, -.291, 30], brutal: [1.9, .266, 179.6], uppercut: [1.4, 1.8, 300] }
 
@@ -10,13 +10,17 @@ export const FLASH = () => ({
   look: (u, s) => { const h = s.p('head', [.04, .07, 0]); return go(cam([h[0] + 1.0, h[1] - .55, 1.0], add(h, [.02, -.12, 0]), 36, 6, h), cam([h[0] + .74, h[1] - .30, .80], add(h, [.02, -.05, 0]), 30, 3, h), out(u)) },
 })
 
-// lifts her off the ground and drives her into the floor
+// ducks under her arm, whips her over by the wrist and drives her into the floor
 function throwMako(s) {
-  const P = pair(s.A.h.anim, s.B.h.anim, 'slammer', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [70, 171], [96, 186]]
+  const DOWN = 79, P = pair(s.A.h.anim, s.B.h.anim, 'slammer', FIT.slammer, { from: 134, at: [.35, 0], aim: 150 }), K = [[0, 134], [16, 146], [44, 158], [66, 169.2], [DOWN, 178.5], [96, 186]]
   return {
-    level: P.level(12, 66, 186), a: [[0, P.A(K, { melt: 9 })]], b: [[0, P.V(K, { melt: 9 })]], pace: [[0, 1], [26, .8], [40, .45], [56, .7], [68, 1.1], [73, .6], [96, 1]], holds: [[70, .2]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
-    shots: [[0, ({ t }) => flow([[0, cam([.5, 1.2, 4.2], [.5, 1.05, 0], 32)], [38, orbit([.45, 1.12, 0], 42, -4, 3.3, 40, 3)], [70, orbit([.6, .66, 0], 34, 2, 3.0, 42, -4)], [96, cam([.6, 1.2, 4.9], [.6, 1.0, 0], 33, 0)]], t)]],
-    cues: [[2, (q) => q.cue('throw.grab')], [30, (q) => q.feel('b', 'fear')], [70, (q) => { q.cue('throw.break', .8); q.slam(q.p('b', 'chest'), 1.3); q.kick(1.1); q.dust(q.p('b', 'root'), 1.2); q.feel('b', 'pain') }]], enter: .16, leave: .3,
+    level: P.level(12, 66, 186), a: [[0, P.A(K, { melt: 9 })]], b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t) => [.18 * smooth(62, DOWN, t), 0] })]], pace: [[0, 1.1], [22, 1], [40, .7], [58, .5], [64, .5], [72, 1.1], [DOWN - 1, 1.2], [DOWN + 1, .45], [96, 1]], holds: [[DOWN, .2]], blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
+    fix(q, t) {          // both his hands stay on her wrist until she has gone over
+      const k = smooth(2, 8, t) * (1 - smooth(65, 71, t)); if (k <= 0) return
+      q.B.hand('L', mix3(mix3(q.A.at('handL'), q.A.at('handR'), .5), q.B.at('handL'), .15 + .5 * smooth(44, 62, t)), { k, off: [0, 0, 0] }); const w = q.B.at('handL'), up = unit(sub(q.B.at('foreL'), w)); q.A.hand('L', mad(w, up, .02), { k }); q.A.hand('R', mad(w, up, .12), { k })
+    },
+    shots: [[0, ({ t }) => flow([[0, cam([.5, 1.2, 4.2], [.5, 1.05, 0], 32)], [34, orbit([.45, 1.12, 0], 56, -4, 3.2, 40, 3)], [60, orbit([.55, .90, 0], 62, -5, 3.0, 40, -2)], [DOWN, orbit([.6, .55, 0], 40, 2, 2.9, 41, -4)], [96, cam([.6, 1.2, 4.9], [.6, 1.0, 0], 33, 0)]], t)]],
+    cues: [[2, (q) => q.cue('throw.grab')], [30, (q) => q.feel('b', 'fear')], [DOWN, (q) => { q.cue('throw.break', .8); q.slam(q.p('b', 'chest'), 1.3); q.kick(1.1); q.dust(q.p('b', 'root'), 1.2); q.feel('b', 'pain') }]], enter: .16, leave: .3,
   }
 }
 
