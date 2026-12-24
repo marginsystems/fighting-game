@@ -17,7 +17,8 @@ export class Ground {
       vertexShader: 'varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       // a ball of radius r at height h hides r * r * h / distance^3 of the sky from a place on the floor
       fragmentShader: `uniform vec4 uBall[${this.list.length}]; uniform float uDark; uniform vec2 uMid; varying vec3 at;
-void main() { float open = 1.; for (int i = 0; i < ${this.list.length}; i++) { vec4 b = uBall[i]; float h = max(b.y, b.w); vec2 d = at.xz + uMid - b.xz; float q = dot(d, d) + h * h; open *= 1. - .96 * clamp(b.w * b.w * h / (q * sqrt(q)), 0., 1.); } vec2 e = abs(at.xz) / vec2(1.5, 1.); open = mix(1., open, 1. - smoothstep(.7, 1., max(e.x, e.y))); gl_FragColor = vec4(vec3(mix(1., open, uDark)), 1.); }`,
+void main() { float open = 1.; for (int i = 0; i < ${this.list.length}; i++) { vec4 b = uBall[i]; float h = max(b.y, b.w); vec2 d = at.xz + uMid - b.xz; float q = dot(d, d) + h * h; open *= 1. - .96 * clamp(b.w * b.w * h / (q * sqrt(q)), 0., 1.); } vec2 e = abs(at.xz) / vec2(1.5, 1.); open = mix(1., open * open, 1. - smoothstep(.7, 1., max(e.x, e.y)));          // squared: the light that comes back from the body is missing too, and a foot stands heavier
+  gl_FragColor = vec4(vec3(mix(1., open, uDark)), 1.); }`,
     }); this.u.uMid = { value: new THREE.Vector2() }
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(3, 2).rotateX(-Math.PI / 2), m); this.mesh.name = 'ground'; this.mesh.frustumCulled = false; this.mesh.layers.set(3); this.mesh.renderOrder = -1; quiet(this.mesh); body.group.add(this.mesh)
   }

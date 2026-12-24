@@ -94,9 +94,9 @@ ${shape('guardOf', GUARD)}
   c = mix(c, mix(lin(118., 132., 138.), lin(150., 150., 148.), plate), worn * mix(.12, .5, plate) * (1. - line)); c = mix(c, lin(58., 13., 9.) * (.6 + l * 2.), blood * .72);
   float gloss = texture(tGloss, at).g; colour = c; orm.g = .66; orm.g = mix(orm.g, .54, rib); orm.g = mix(orm.g, .40 + .20 * (1. - smoothstep(.35, .65, age)), plate); orm.g = mix(orm.g, .36, line); orm.g = mix(orm.g, .55, max(hands, max(feet, soles)) * (1. - line)); orm.g = clamp(orm.g - (gloss - .53) * .7, .2, .95); orm.g = mix(orm.g, .48, worn * plate); orm.g = mix(orm.g, .42, blood * .6);
   orm.b = worn * plate * .75; orm.r = clamp(.55 + .5 * l / max(L, .04), .55, 1.) * (1. - .25 * line); mask = vec4(worn, blood, plate, 1.);
-  // the torn skin around his eyes
-  if (box(420., 696., 606., 802.) > .5) { zone = vec4(1., 0., 0., 0.); vec3 k = mix(p, vec3(lum(p)), .25); colour = k * vec3(.62, .52, .52); orm = vec4(clamp(l / .55, .3, 1.), .44, 0., 1.); mask = vec4(.25, .3, 0., 1.); }
-  if (max(box(600., 814., 666., 846.), max(box(600., 855., 664., 893.), box(726., 1016., 913., 1050.))) > .5) { colour = mix(lin(70., 72., 76.), lin(150., 150., 150.), smoothstep(.45, .7, fine)); orm = vec4(1., .38, 1., 1.); }
+  // around his eyes: black paint, smeared on by hand, a little skin shows where it is thin
+  if (max(box(420., 696., 606., 802.), box(726., 1016., 913., 1050.)) > .5) { float thin = smoothstep(.56, .80, fbm(at * vec2(90., 34.) + 3.)) * smoothstep(.10, .34, l); zone = vec4(1., 0., 0., 1.); colour = mix(lin(24., 23., 24.) * (.8 + .4 * fine), mix(p, vec3(lum(p)), .3) * vec3(.50, .40, .37), thin * .45); orm = vec4(clamp(l / .5, .45, 1.), .74 - .10 * thin, 0., 1.); mask = vec4(0., 0., 0., 1.); }
+  if (max(box(600., 814., 666., 846.), box(600., 855., 664., 893.)) > .5) { zone = vec4(1., 0., 0., 1.); colour = lin(40., 19., 9.); orm = vec4(1., .15, 0., 1.); }          // the glass of the lamps
 `,
     look: { skin: { pores: 1.1, red: 1 }, eyes: { iris: 0x9ec2cc, iris2: 0x5d7f8c, white: 0xd6d2cc, veins: 1.1 }, cloth: { fine: 'cloth_canvas', depth: .75, tint: .35, fuzz: [.014, .019, .024], fuzzR: .42 }, metal: { fine: 'metal', depth: .4, tint: .1 } },
   },
@@ -104,7 +104,7 @@ ${shape('guardOf', GUARD)}
 
 // ---- what the drawing programs do on top: textures for every part, and text for the slots of shared/glsl.js. The relief picture (bake.js) also holds creases (b) and how open a place is (a)
 const TOP = /* glsl */`
-uniform sampler2D tZone, tGlow; uniform vec4 uOwn2, uFront; uniform float uCalm; uniform vec3 uPour, uBrim, uMid; varying float vNear; vec4 baked = vec4(.5, .5, 0., 1.);
+uniform sampler2D tZone, tGlow; float gLamp = 0.; float lampOf(vec2 at) { vec2 p = at * vec2(textureSize(tGlow, 0)), x = dFdx(p), y = dFdy(p); vec3 g = textureLod(tGlow, at, max(3., .5 * log2(max(max(dot(x, x), dot(y, y)), 1e-6)))).rgb; return max(g.r, max(g.g, g.b)); } uniform vec4 uOwn2, uFront; uniform float uCalm; uniform vec3 uPour, uBrim, uMid; varying float vNear; vec4 baked = vec4(.5, .5, 0., 1.);
 // which way a height in metres rises on the surface
 vec3 rise(float h, vec3 N) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, N), b = cross(N, px); float d = dot(px, a); d = abs(d) < 1e-14 ? 1e-14 : d; return (a * dFdx(h) + b * dFdy(h)) / d; }
 `
@@ -170,7 +170,9 @@ export const CHAPTER = {
     // the maker painted wide shade into his colours (spine, arm pits, belly). It is taken out again and counted once, as openness
     hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .45);' + LID('vec3(.052, .036, .030)') : SHADE.replace('.9)', kind === 'cloth' ? '.35)' : '.9)')) + (kind === 'cloth' ? /* glsl */`{
   vec4 z = texture2D(tZone, vMap); vec2 m = vMap * uMetre; vec3 plainN = S.N0; { vec2 s = slopeOf(baked.xy) * uBump; plainN = normalize(S.N0 + gu * s.x - gv * s.y); }
-  float hard = max(z.b, z.a); S.N = normalize(mix(S.N, plainN, hard)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard); S.col *= 1. - .38 * baked.b * (1. - hard); S.col *= min(pow(max(baked.a, .25), -1.7), 3.2);
+  // red and alpha together: smooth, without the relief of the painting (war paint, glass)
+  float even = smoothstep(.55, .9, min(z.r, z.a)), paint = even * step(.5, S.rough); z.r *= 1. - even;
+  float hard = max(z.b, z.a); S.N = normalize(mix(mix(S.N, plainN, hard), S.N0, even)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard) * (1. - paint); S.col *= 1. - .38 * baked.b * (1. - hard); S.col *= min(pow(max(baked.a, .25), -1.7), 3.2);
   // scales like the skin of a shark, pressed into the stretch cloth: deep blue, tight and a little wet, darker toward the inside of the limbs
   if (z.r > .02) {
     float deep = max(luminance(S.col), .004); S.col = mix(S.col, mix(vec3(deep), S.col, .84) * clamp(pow(deep / .060, -.62), .45, 1.7) * vec3(.25, .355, .47), z.r); S.rough = mix(S.rough, clamp(S.rough * .74, .26, .6), z.r);
@@ -182,9 +184,11 @@ export const CHAPTER = {
   if (z.g > .02) { float f = m.y / .0068, w = fwidth(f), k = z.g * (1. - smoothstep(.2, .55, w)), a = f * 6.2832; S.N = normalize(S.N - gv * cos(a) * .55 * k); S.ao *= 1. - k * .45 * (.5 - .5 * sin(a)); S.col *= 1. + k * .25 * sin(a); S.rough = mix(S.rough, .60, z.g); S.col = mix(S.col, min(vec3(luminance(S.col)) * vec3(.96, 1., 1.05) * .5, vec3(.019)), z.g * .94); }
   // fine twill pressed into the plates
   if (z.b > .02) { S.col *= mix(vec3(1.), vec3(.25, .262, .285), z.b); vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
+  // the lamps in the suit: smooth amber glass, dark while they are off
+  gLamp = lampOf(vMap) * (1. - paint); { float glass = smoothstep(.06, .20, gLamp); S.col = mix(S.col, vec3(.040, .0125, .0035), glass); S.rough = mix(S.rough, .13, glass); S.metal *= 1. - glass; S.N = normalize(mix(S.N, S.N0, glass)); S.wet = max(S.wet, glass); S.ao = mix(S.ao, 1., glass * .6); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }` : ''),
-    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? '{ vec2 gp = vMap * vec2(textureSize(tGlow, 0)), gx = dFdx(gp), gy = dFdy(gp); vec3 g = textureLod(tGlow, vMap, max(3., .5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-6)))).rgb; float hot = uOwn2.y * uOwn2.y; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * smoothstep(.08, .34, max(g.r, max(g.g, g.b))) * uOwn2.x * (.7 + 7. * hot * (.86 + .14 * sin(uTime * 7.))); }' : '') + (kind === 'eyes' ? '' : EDGE),
+    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? `{ float hot = uOwn2.y * uOwn2.y, lamp = ${kind === 'metal' ? 'lampOf(vMap)' : 'gLamp'}; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * smoothstep(.08, .34, lamp) * uOwn2.x * 7.7 * hot * (.86 + .14 * sin(uTime * 7.)); }` : '') + (kind === 'eyes' ? '' : EDGE),
   },
 }
 

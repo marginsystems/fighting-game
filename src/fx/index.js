@@ -193,7 +193,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     update(dt, camera, real = dt) {
       if (awake === 2) { awake = 3; rain.clear(); this.clear(true) } else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
       const stopped = real > 0 && dt < 1e-6; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
-      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (renderer?.domElement.height || 1080)); camera.updateMatrixWorld()
+      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (renderer?.drawn || renderer?.domElement.height || 1080)); camera.updateMatrixWorld()
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
