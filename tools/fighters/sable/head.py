@@ -371,13 +371,15 @@ def mouth(H, md):
                 v[m] += (np.where((h > 1.4) | (hid > .5), np.minimum(wish - far, 0), wish - far) * k)[m, None] * t_['go']
             calm = gum & (w0[:, 0] > .085); soft = normals(v.astype(F32), f); nn[calm] = unit(nn[calm] * .35 + soft[calm] * .65)
             tongue = what == 2; z = v[:, 2] + .00045; v[tongue, 1] += (.0022 * np.clip(1 - (z / .017) ** 2, 0, 1) * smooth(.050, .070, v[:, 0]) * (v[:, 1] > 1.549))[tongue]; nn[tongue] = normals(v.astype(F32), f)[tongue]          # a tongue is a thick round muscle, no board
-            v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); kinds = name[who]; group = np.where(kinds == 2, 3, ((v2[f2][:, :, 0].min(1) > .0935) & (kinds == 1)) * (1 + (v2[f2][:, :, 1].mean(1) > 1.5595)))          # 1 the lower front, 2 the upper front, 3 the tongue
-            for k in (1, 2, 3): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
-            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 460, 3.), (1, 240, 2.), (3, 340, 3.), (0, 520, 1.5))])
-        else: v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); g = lighter(v2, f2, keep, 340, nn[src], error=.5); what = np.full(len(v), 4.); on = np.unique(g); deep = on[np.argmin(v2[on, 1])]; v2[deep, 1] = 2 * (np.mean([t['at'][1] for t in T[:2]]) - .0004) - max(v2[on, 1].max(), out[0][-1][:, 1].max())          # the loader paints the glassy edge of teeth at half the height of this whole piece: its deepest point, inside the chin, puts that where her upper front teeth end
+            v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); kinds = name[who]; mine = np.zeros(len(v2)); mine[f2] = kinds[:, None]; at = v2[f2].mean(1); group = np.where(kinds == 2, 4 - ((at[:, 1] > 1.5495) | (at[:, 0] < .056)), ((v2[f2][:, :, 0].min(1) > .0935) & (kinds == 1)) * (1 + (at[:, 1] > 1.5595)))          # 1 the lower front, 2 the upper front, 3 the tongue, 4 what lies under it, which nobody sees
+            for k in (1, 2, 3, 4): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
+            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 460, 3.), (1, 240, 2.), (3, 290, 3.), (4, 50, 1.), (0, 520, 1.5))])
+        else: v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim); g = lighter(v2, f2, keep, 340, nn[src], error=.5); mine = np.full(len(v2), 4.)
         move = md[:, use[src]].copy()
-        if kind == 'gums': move[2, :, 1] -= (np.interp(w0[src, 0], (.046, .056, .066, .078, .092, .108), (0, .0125, .0150, .0085, .0042, .0062)) + .0035 * np.clip(np.abs(w0[src, 2] + .00045) / .018, 0, 1) ** 2.5) * (what[src] == 2)          # with the jaw down the tongue lies low and round, and the throat opens behind it
-        add(v2, g, uv, nn[src], move, what[src])
+        if kind == 'gums':
+            move[2, :, 1] -= (np.interp(w0[src, 0], (.046, .0577, .0676, .0776, .0878, .0982, .108), (.0160, .0150, .0120, .0093, .0076, .0065, .0062)) + .0035 * np.clip(np.abs(w0[src, 2] + .00045) / .018, 0, 1) ** 2.5) * (what[src] == 2)          # with the jaw down the tongue lies behind the lower teeth as one low hill, and the throat opens behind it
+            v2[:, 1] -= .022 * smooth(1.5475, 1.5390, v2[:, 1]) * smooth(.034, .029, v2[:, 0]) * (what[src] == 3)          # the back of the throat goes on downward, or one could look over the tongue into the hollow head. move holds differences, so this place goes along into every face shape
+        add(v2, g, uv, nn[src], move, mine)
     v, f, uv, n, m, what, num, across, high = (np.concatenate(x, 1 if i == 4 else 0) for i, x in enumerate(out)); return v.astype(F32), f.astype(np.int32), uv.astype(F32), n.astype(F32), m.astype(F32), dict(what=what.astype(F32), num=num.astype(F32), across=across.astype(F32), high=high.astype(F32), kind=np.array([t['kind'] for t in T]), up=np.array([t['up'] for t in T]), tall=np.array([t['tall'] for t in T]))
 
 

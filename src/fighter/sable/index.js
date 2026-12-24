@@ -117,6 +117,8 @@ export async function createSable({ renderer, quality, url = 'fighters/sable/sab
   await shrink(fighter.parts, quality === 'low')
   if (quality !== 'low') round(fighter)
   loose(fighter, quality)
+  // Teeth get darker toward the throat. The loader takes the size of the part for the place where that begins, but the size counts the wide open mouth too, and her front teeth passed for back teeth. So it is told, in metres in front of the middle of her head. The second number is the height of a line of glass along the edge of the teeth. That is in her picture already: 0 puts it out of sight
+  for (const m of fighter.meshes) if (m.name === 'teeth') m.material.userData.u.uTooth.value.set(.085, 0)
   // The hairs of a brow are finer than a pixel and therefore nearly clear, but each one hid all the hairs under it that were drawn later: from a few steps away the brow broke up into grains. Without a mark in the depth they add up
   for (const m of fighter.meshes) if (m.name === 'hair_brow') m.material.depthWrite = false
   for (const m of fighter.meshes) if (m.name in FAR && m.material.onBeforeRender.whole) finer(m.material, quality === 'low' ? .5 : FAR[m.name])          // low quality grows fewer hairs, there a quarter of it is too pale
