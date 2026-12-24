@@ -7,6 +7,10 @@ const EYES = { iris: 0x8ba3b2, iris2: 0x6b6a58 }          // pale steel, readabl
 export async function createMako({ renderer, quality } = {}) {
   const fighter = await createFighter({ who: 'mako', url: 'fighters/mako/mako.glb', skeleton, renderer, quality, look: { eyes: EYES } })
   heal(fighter.parts.filter((p) => p.kind === 'skin'))
+  // body.chain(false) takes the chain off his forearm while a scene or a move swings it, body.chain(true) or a reset puts it back
+  const links = fighter.parts.filter((p) => /chain/.test(p.name)).map((p) => p.geometry), worn = [...fighter.meshes, ...fighter.shade.children].filter((m) => links.includes(m.geometry)), reset = fighter.reset
+  fighter.chain = (on) => { for (const m of worn) m.visible = on }
+  fighter.reset = function (...how) { this.chain(true); return reset.apply(this, how) }
   return fighter
 }
 

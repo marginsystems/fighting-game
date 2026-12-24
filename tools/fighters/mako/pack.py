@@ -36,7 +36,7 @@ class Glb:
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--only', default=''); ap.add_argument('--out', default=os.path.join(REPO, 'public/fighters/mako/mako.glb')); ap.add_argument('--half', type=int, default=0); o = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--only', default=''); ap.add_argument('--out', default=os.environ.get('MAKO_OUT') or os.path.join(REPO, 'public/fighters/mako/mako.glb')); ap.add_argument('--half', type=int, default=0); o = ap.parse_args()
     names = o.only.split(',') if o.only else sorted(os.path.basename(p)[5:-4] for p in glob.glob(os.path.join(CACHE, 'part_*.npz')))
     parts = []
     for n in names:
