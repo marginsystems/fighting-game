@@ -62,6 +62,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const light = (x, y, z, c, power, radius, fade, more) => lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more)
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
+  // whoever is struck swings no more: the leg that falls out of its kick would draw a white sickle on the floor
+  const calm = [-9, -9], struck = (side) => { if (side !== 0 && side !== 1) return; calm[side] = now + .25; trails.drop(100 + side * 10, 109 + side * 10) }
   // the head of the one who is struck, if the blow did not land in the face
   const below = (x, y, side) => { const h = heads[side]; return h && h[1] > -1 && Math.hypot(x - h[0], y - h[1]) > .21 ? h : null }
   const mouth = (head, dx, p, last) => { const q = spit[heads.indexOf(head)]; q.left = q.long = last ? .085 : .035; q.at = now; q.f = -Math.sign(dx); q.p = p; q.last = last; q.y = -9 }
@@ -99,7 +101,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     hit(e) {
       const kind = BLOW[e.kind] ? e.kind : 'solid', b = (e.scene || e.again ? THIN : BLOW)[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10, l = Math.hypot(1, up), dx = dir / l, dy = up / l, x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
       if (e.armor) { stop(e, -1); out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .7, .8); return }
-      if (e.kind === 'lash') steel.strike(); if (e.move === 'shot') stop(e, 1)
+      if (e.kind === 'lash') steel.strike(); if (e.move === 'shot') stop(e, 1); struck(e.side)
       const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', final = e.dead || e.last && e.kind === 'crush'; const head = below(x, y, e.side); blow(x, y, z, dx, dy, b, what, head)
       if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .16, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .5, spread: 1.4 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat) }
       if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head)
@@ -182,14 +184,14 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       const k = smooth(10, 30, speed); if (k <= 0) return; const id = keys[side][bone] ??= 100 + side * 100 + Object.keys(keys[side]).length, w = WIDE[bone.replace(/[RL]$/, '')] ?? .06
       trails.add(id, to[0], to[1], to[2], k, w, .16, 0, AIR, AIR, AIR)
     },
-    // the same for a whole fighter: where(bone) gives a place in the world. Once per picture
-    follow(side, where, dt) {
+    // the same for a whole fighter: where(bone) gives a place in the world. Once per picture. swings: this one strikes. Who gets up, falls or is thrown moves as fast and leaves no way behind
+    follow(side, where, dt, swings = true) {
       const took = dt > 1e-6 ? dt : 1 / 60          // in the picture in which a blow lands time stands still already, but the fist has just made the last and fastest piece of its way
       const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
       let kick = 0; for (let i = 0; i < 4; i++) {
         const [end, joint, more, fine, thick] = LIMBS[i], a = where(joint), b = where(end), q = last[side][end] ??= { on: false, a: [0, 0, 0], b: [0, 0, 0] }; if (!a || !b) continue
         const c = typeof more === 'string' ? where(more) : b, l = c === b ? 1 + more / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1) : 1; for (let k = 0; k < 3; k++) W[k] = a[k] + (c[k] - a[k]) * l
-        const out = Math.hypot(W[0] - q.b[0], W[1] - q.b[1], W[2] - q.b[2]), up = Math.hypot(a[0] - q.a[0], a[1] - q.a[1], a[2] - q.a[2]), k = q.on && out < Math.min(2.4, took * 130) ? i < 2 ? smooth(10, 30, out / took) : smooth(14, 34, out / took) * (1 - .95 * kick) : 0; if (i < 2) kick = Math.max(kick, k)          // further than that nobody swings: the pose was changed
+        const out = Math.hypot(W[0] - q.b[0], W[1] - q.b[1], W[2] - q.b[2]), up = Math.hypot(a[0] - q.a[0], a[1] - q.a[1], a[2] - q.a[2]), k = swings && q.on && now > calm[side] && out < Math.min(2.4, took * 130) ? i < 2 ? smooth(10, 30, out / took) : smooth(14, 34, out / took) * (1 - .95 * kick) : 0; if (i < 2) kick = Math.max(kick, k)          // further than that nobody swings: the pose was changed
         if (k > 0) trails.add(100 + side * 10 + i, W[0], W[1], W[2], k, thick, .17, 0, AIR, AIR, AIR, a, clamp(up / Math.max(out, 1e-3), .15, 1), fine); q.on = true; for (let k = 0; k < 3; k++) { q.a[k] = a[k]; q.b[k] = W[k] }
       }
     },
@@ -218,14 +220,14 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
-      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now, camera); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
+      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
     },
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before.
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
     async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
-    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = -9; spit[0].left = spit[1].left = 0 },
+    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = 0 },
     dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
   }
   // what has stopped a shot: 1 a body, -1 steel. It is written on the shot that flew there, for this one picture. by: who threw it. A burst names nobody: there two shots have met, or one has struck the barrier

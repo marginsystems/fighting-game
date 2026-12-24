@@ -21,3 +21,13 @@ test('a slam throws everything up where it lands: the same slam in the back of t
   ring.forEach(([name, a], k) => { const b = back[k][1]; a.forEach((v, i) => { if (v === b[i]) return; assert.ok(Math.abs(b[i] - v + 4) < 1e-4, `${name}: ${v} became ${b[i]}`); seen.set(name, (seen.get(name) || 0) + 1) }) })
   for (const [name, least] of [['fx sparks', 50], ['fx stones', 10], ['fx smoke', 10], ['fx marks', 2]]) assert.ok(seen.get(name) >= least, `${name}: ${seen.get(name)}`)
 })
+
+test('only the one who strikes leaves a smear: not who gets up or falls, and whoever is struck loses it at once', () => {
+  const trail = (swings, hit) => {
+    const fx = createFx({ base: '' }), cam = new THREE.PerspectiveCamera(); cam.position.set(0, 1, 5); let x = 0; const at = { head: [0, 1.6, 0], shinR: [0, .5, 0], footR: [0, .1, 0], toeR: [.1, .1, 0] }, where = (n) => at[n], seen = []; let mesh; fx.group.traverse((m) => { if (m.name === 'fx trails') mesh = m })
+    const strong = () => { const w = mesh.geometry.attributes.way.array; let k = 0; for (let i = 3; i < w.length; i += 4) k = Math.max(k, w[i]); return mesh.visible ? k : 0 }
+    for (let i = 0; i < 14; i++) { if (i === 8 && hit) fx.hit({ x: 0, y: 1, side: 0, by: 1, kind: 'solid', dir: 1, level: 'mid' }); x += .35; at.shinR[0] = x * .4; at.footR[0] = x; at.toeR[0] = x + .1; fx.follow(0, where, 1 / 60, swings); fx.update(1 / 60, cam, 1 / 60); seen.push(strong()) } fx.dispose(); return seen
+  }
+  const kick = trail(true), rise = trail(false), struck = trail(true, true)
+  assert.ok(Math.max(...kick) > .3 && kick.at(-1) > .3, 'a kick shows its way'); assert.equal(Math.max(...rise), 0, 'getting up shows none'); assert.ok(struck[7] > .3, 'the kick was seen until the blow'); assert.equal(struck.at(-1), 0, 'and is gone five pictures later')
+})

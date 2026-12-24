@@ -69,7 +69,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       })
       over.fix?.(cast, spots)
       if (mocap) stand(m, spots, df, real, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
-      moods.update(m, over, real); cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt) })
+      moods.update(m, over, real); cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, !!over[i] || m.f[i].state === 'attack') })
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },

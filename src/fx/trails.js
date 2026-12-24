@@ -38,7 +38,7 @@ export class Trails {
     const n = WAYS * ROWS * 2, g = this.geometry = new THREE.BufferGeometry(), index = []; this.data = {}; for (const [k, s] of [['at', 3], ['way', 4], ['look', 4], ['thread', 2]]) g.setAttribute(k, new THREE.BufferAttribute(this.data[k] = new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage))
     for (let w = 0; w < WAYS; w++) for (let i = 0; i < ROWS - 1; i++) { const q = (w * ROWS + i) * 2; index.push(q, q + 1, q + 2, q + 2, q + 1, q + 3) }
     this.all = Object.values(g.attributes); g.setIndex(index); this.mesh = new THREE.Mesh(g, layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: shared })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 26; this.mesh.name = 'fx trails'; this.mesh.visible = false; this.meshes = [this.mesh]
-    this.list = Array.from({ length: WAYS }, () => ({ key: '', n: 0, p: new Float32Array(KEEP * 3), q: new Float32Array(KEEP * 3), t: new Float64Array(KEEP), s: new Float32Array(KEEP), e: new Float32Array(KEEP), d: new Float32Array(KEEP), wide: .06, life: .16, hard: 0, fine: 5, seed: 0, r: 1, g: 1, b: 1, last: -9 })); this.now = 0; this.count = 0; this.cam = new THREE.Vector3()
+    this.list = Array.from({ length: WAYS }, () => ({ key: '', n: 0, p: new Float32Array(KEEP * 3), q: new Float32Array(KEEP * 3), t: new Float64Array(KEEP), s: new Float32Array(KEEP), e: new Float32Array(KEEP), d: new Float32Array(KEEP), wide: .06, life: .16, gone: 1, hard: 0, fine: 5, seed: 0, r: 1, g: 1, b: 1, last: -9 })); this.now = 0; this.count = 0; this.cam = new THREE.Vector3()
     this.T = new Float32Array(KEEP * 3); this.N = new Float32Array(KEEP * 3); this.R = new Float32Array(KEEP); this.C = new Float32Array(KEEP)          // of one way, at every kept place: its direction, the side to which the strip opens, how far, and how far round it has gone since its young end
   }
   // one more place on the way `key`. strong 0..1, wide: half the width in metres of a thing that is only a point, hard: 0 air, 1 blade. inner: the other end of the limb, slow: how fast that end is beside this one, fine: how many threads
@@ -46,12 +46,14 @@ export class Trails {
     let w = null, from = null; for (const q of this.list) if (q.key === key) w = q
     if (w && w.n && this.now - w.last > .12) { w.key = ''; w = null }          // it stood still for a while: the old way may fade, a new one begins
     if (w && w.n > 1) { const p = w.p, k = w.t[0] - w.t[1] < PAUSE && w.n > 2 ? 3 : 0, ax = x - p[k], ay = y - p[k + 1], az = z - p[k + 2], bx = p[k] - p[k + 3], by = p[k + 1] - p[k + 4], bz = p[k + 2] - p[k + 5]; if (ax * bx + ay * by + az * bz < .50 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) { from = w; w.key = ''; w = null } }          // a sharp turn begins a new way: a sheet that folds looks like paper
-    if (!w) { w = this.list[0]; for (const q of this.list) if (q !== from && q.last < w.last) w = q; w.key = key; w.n = 0; w.seed = this.count = (this.count + 23) % 97; if (from) { for (let i = 0; i < 3; i++) { w.p[i] = from.p[i]; w.q[i] = from.q[i] } w.t[0] = from.t[0]; w.s[0] = strong * .3; w.e[0] = strong * .3 * slow; w.d[0] = 0; w.n = 1 } }
+    if (!w) { w = this.list[0]; for (const q of this.list) if (q !== from && q.last < w.last) w = q; w.key = key; w.n = 0; w.gone = 1; w.seed = this.count = (this.count + 23) % 97; if (from) { for (let i = 0; i < 3; i++) { w.p[i] = from.p[i]; w.q[i] = from.q[i] } w.t[0] = from.t[0]; w.s[0] = strong * .3; w.e[0] = strong * .3 * slow; w.d[0] = 0; w.n = 1 } }
     const p = w.p, q = w.q; w.wide = wide; w.life = life; w.hard = hard; w.fine = fine; w.r = r; w.g = g; w.b = b; w.last = this.now
     if (w.n && Math.hypot(p[0] - x, p[1] - y, p[2] - z) < .012) { w.t[0] = this.now; return }
     if (w.n < 2 || w.t[0] - w.t[1] >= PAUSE) { for (let i = KEEP - 1; i > 0; i--) { const a = i * 3; p[a] = p[a - 3]; p[a + 1] = p[a - 2]; p[a + 2] = p[a - 1]; q[a] = q[a - 3]; q[a + 1] = q[a - 2]; q[a + 2] = q[a - 1]; w.t[i] = w.t[i - 1]; w.s[i] = w.s[i - 1]; w.e[i] = w.e[i - 1]; w.d[i] = w.d[i - 1] } w.n = Math.min(KEEP, w.n + 1) }
     p[0] = x; p[1] = y; p[2] = z; q[0] = inner ? inner[0] : x; q[1] = inner ? inner[1] : y; q[2] = inner ? inner[2] : z; w.d[0] = w.n > 1 ? w.d[1] + Math.hypot(p[3] - x, p[4] - y, p[5] - z) : 0; w.t[0] = this.now; w.s[0] = strong; w.e[0] = strong * slow
   }
+  // whoever is struck swings no more: the ways of these limbs fade at once, in true time. Otherwise they would hang there as long as the blow holds, while the leg stands on the floor again
+  drop(first, last) { for (const w of this.list) if (w.n && w.key >= first && w.key <= last) { w.key = ''; w.gone = Math.min(w.gone, .8) } }
   // Asked once for every kept place and then smoothed: a strip that asks anew at every little piece jumps and looks like lightning
   shape(w) {
     const { T, N, R, C } = this, p = w.p, o = w.q, d = w.d, end = w.n - 1, c = this.cam; let most = 0, turn = 1
@@ -70,10 +72,10 @@ export class Trails {
     return turn
   }
   // now: the clock of matter, so that the way hangs in the air as long as a blow holds
-  update(now, camera) {
+  update(now, camera, real = 0) {
     this.now = now; camera.getWorldPosition(this.cam); const c = this.cam, { T, N, R, C } = this, { at, way, look, thread } = this.data; let live = false
     for (let k = 0; k < WAYS; k++) {
-      const w = this.list[k], on = w.n > 1 && now - w.t[0] < w.life, p = w.p, end = w.n - 1; if (on) live = true; else if (w.key === '') w.n = 0; const turn = on ? this.shape(w) : 1
+      const w = this.list[k]; if (w.gone < 1) w.gone -= real / .06; const on = w.n > 1 && now - w.t[0] < w.life && w.gone > 0, p = w.p, end = w.n - 1; if (on) live = true; else if (w.key === '') w.n = 0; const turn = on ? this.shape(w) : 1
       for (let i = 0; i < ROWS; i++) {
         const v = (k * ROWS + i) * 2; if (!on) { way[v * 4 + 3] = way[v * 4 + 7] = 0; at.fill(0, v * 3, v * 3 + 6); continue }
         const u = Math.min(i / FINE, end), j = Math.min(Math.floor(u), end - 1), f = u - j, b = j * 3, e = b + 3, L = Math.max(w.d[j] - w.d[j + 1], 1e-3), f2 = f * f, f3 = f2 * f, h0 = 2 * f3 - 3 * f2 + 1, h1 = (f3 - 2 * f2 + f) * L, h2 = 3 * f2 - 2 * f3, h3 = (f3 - f2) * L, g0 = (6 * f2 - 6 * f) / L, g1 = 3 * f2 - 4 * f + 1, g3 = 3 * f2 - 2 * f
@@ -84,7 +86,7 @@ export class Trails {
         // back: the first hand's width behind the limb stays clear and the next half metre comes slowly, or the smear would lie on the sole of the foot and on the face it hits. Where the way runs toward the lens (open) or has gone round too far it ends: a spin would draw a ring around the body
         const m = w.d[j] + (w.d[j + 1] - w.d[j]) * f, back = Math.min(1, Math.max(0, (w.d[0] - m - .10) / .45)), ends = w.hard ? Math.min(1, u * 1.1) * Math.min(1, (end - u) / Math.min(2.5, end)) : back * back * (3 - 2 * back) * Math.min(1, (end - u) / Math.min(1.2, end * .6)) * (1 - smooth(1.4, 2.5, C[j] + (C[j + 1] - C[j]) * f)) * smooth(.15, .55, open)
         for (let i = 0; i < 2; i++) {
-          const q = v + i, r = (i ? -h : reach + h) * turn; at[q * 3] = x + sx * r; at[q * 3 + 1] = y + sy * r; at[q * 3 + 2] = z + sz * r; way[q * 4] = i; way[q * 4 + 1] = m; way[q * 4 + 2] = age; way[q * 4 + 3] = (i ? w.s[j] + (w.s[j + 1] - w.s[j]) * f : w.e[j] + (w.e[j + 1] - w.e[j]) * f) * ends
+          const q = v + i, r = (i ? -h : reach + h) * turn; at[q * 3] = x + sx * r; at[q * 3 + 1] = y + sy * r; at[q * 3 + 2] = z + sz * r; way[q * 4] = i; way[q * 4 + 1] = m; way[q * 4 + 2] = age; way[q * 4 + 3] = (i ? w.s[j] + (w.s[j + 1] - w.s[j]) * f : w.e[j] + (w.e[j + 1] - w.e[j]) * f) * ends * w.gone
           look[q * 4] = w.r; look[q * 4 + 1] = w.g; look[q * 4 + 2] = w.b; look[q * 4 + 3] = w.hard; thread[q * 2] = i ? w.fine + 1 : -1; thread[q * 2 + 1] = w.fine + 64 * w.seed
         }
       }
