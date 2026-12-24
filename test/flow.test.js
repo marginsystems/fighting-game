@@ -92,7 +92,7 @@ test('leaving the page pauses a fight, the title goes on', async () => {
 test('a tape plays the same fight again, to the last point', async () => {
   const t = table(), { g, run, tap } = t; await t.enter(); let n = 0; const log = []; t.events.on('hit', (e) => log.push([e.side, e.dmg, +e.x.toFixed(6)]))
   while (g.match.phase !== 'finisher' && !g.match.done && n++ < 900) { tap(['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'][n * 7 % 6]); if (n % 5 === 0) { t.key('KeyD'); run(.25); t.key('KeyD', false) } if (n % 11 === 0) tap('KeyW') } run(1.5)
-  const tape = JSON.parse(JSON.stringify(g.flow.tape)), end = g.match.f.map((f) => [f.hp, f.x, f.y, f.wins]), at = g.match.tick, first = log.splice(0); assert.ok(first.length > 10, `${first.length} blows`)
+  const tape = JSON.parse(JSON.stringify(g.flow.tape)), end = g.match.f.map((f) => [f.hp, f.x, f.y, f.wins]), at = tape.steps, first = log.splice(0); assert.ok(first.length > 10, `${first.length} blows`)
   const o = table(), hits = []; o.events.on('hit', (e) => hits.push([e.side, e.dmg, +e.x.toFixed(6)])); o.g.start(); o.run(1); hits.length = 0; assert.equal(o.g.flow.watch(tape), true)
   const m = o.g.match, one = m.step.bind(m); let then = null; m.step = (a, b) => { one(a, b); if (m.tick === at) then = m.f.map((f) => [f.hp, f.x, f.y, f.wins]) }; for (let i = 0; i < at * 2 && m.tick < at; i++) o.g.tick(1 / 60 * (1 + (m.tick % 3) * .4)); assert.ok(m.tick >= at, `the tape stops at ${m.tick} of ${at}`); assert.equal(o.g.match, m)
   assert.deepEqual(then, end, 'the same health, places and rounds on the last step of the tape')

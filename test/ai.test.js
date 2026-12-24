@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 import { Match, IN } from '../src/sim/match.js'
 import { createAI, STYLES, LEVELS } from '../src/game/ai.js'
 import { duel } from './duel.js'
+import { apart } from './threads.js'
 
 const { L, R, U, D, A, B, C, G, S } = IN, foe = (who) => (who === 'sable' ? 'mako' : 'sable')
-const wins = (n, a, b) => { let w = 0; for (let i = 0; i < n; i++) if (duel({ ...a, seed: i * 2 + 1 }, { ...b, seed: i * 7 + 3 }).winner === 0) w++; return w / n }
+// each level against the one below it, 160 fights each: two that are 70 to 30 scatter by 3.6 percent
+const STEPS = ['sable', 'mako'].flatMap((who) => [2, 3, 4, 5].map((level) => ({ who, level, n: 160 }))), climbs = STEPS.map((x) => apart('wins', x))
 
 test('a plain number is a seed, and it plays without being told about the match', () => {
   const keys = (...o) => { const m = new Match('sable', 'mako', { send() {} }), ai = createAI(...o), out = []; m.start(1); m.fight(); for (let i = 0; i < 1500 && m.phase === 'fight'; i++) { const k = o[1] ? ai.read(m.f[0], m.f[1]) : ai.read(m.f[0], m.f[1], m); out.push(k); m.step(k, i % 5 < 2 ? A : i % 160 < 40 ? L : 0) } return out }          // the other one walks in and never stops pressing
@@ -34,8 +36,18 @@ test('it understands what it sees only after a human reaction time', () => {
   }
   assert.ok(seen > 280, `only ${seen} of 480 end by seeing, the others by being struck`)
 })
-test('a higher level wins, with either fighter', () => {
-  for (const who of ['sable', 'mako']) for (let level = 2; level <= 5; level++) { const w = wins(40, { who, level }, { who: foe(who), level: level - 1 }); assert.ok(w >= .6, `${who} level ${level} wins only ${Math.round(w * 100)}% against level ${level - 1}`) }
+test('an old friend is not known before it was seen', () => {
+  // the other one walks to and fro, so that every step looks different, then starts a move on the spot: in one world the one they have shown ten times, in the other a grab.
+  // Both look the same until the move itself was seen. A blade that hits is felt at once
+  for (const who of ['sable', 'mako']) for (const level of [2, 3, 4, 5]) for (let seed = 1; seed <= 16; seed++) {
+    const world = () => { const m = new Match(foe(who), who, { send() {} }, { training: true }); m.start(1); m.fight(); return { m, ai: createAI({ seed, level }) } }, a = world(), b = world(), walk = (i) => (i % 26 < 13 ? R : L), id = foe(who) === 'mako' ? IN.D | S : S, at = 6 + seed
+    for (let i = 0; i < 900; i++) for (const w of [a, b]) w.m.step(i % 90 === 0 ? id : walk(i), w.ai.read(w.m.f[1], w.m.f[0], w.m)); for (const w of [a, b]) { w.m.shots.length = 0; w.m.f.forEach((f, i) => { f.x = f.prevX = i ? 2.2 : -2.2; f.y = 0; f.go('idle') }) }
+    let same = 0; for (let i = 0; i < at + 60; i++) { const ka = a.ai.read(a.m.f[1], a.m.f[0], a.m), kb = b.ai.read(b.m.f[1], b.m.f[0], b.m); if (ka !== kb) { if (['hit', 'guard', 'float'].includes(b.m.f[1].state)) same = 99; break } if (i > at) same++; a.m.step(i < at ? walk(i) : i === at ? G : 0, ka); b.m.step(i < at ? walk(i) : i === at ? id : 0, kb) }
+    assert.ok(same >= LEVELS[level].delay - 2, `${who} level ${level} seed ${seed} knew it after ${same} steps`)
+  }
+})
+test('a higher level wins, with either fighter', async () => {
+  for (const [i, { who, level }] of STEPS.entries()) { const w = await climbs[i]; assert.ok(w >= .6, `${who} level ${level} wins only ${Math.round(w * 100)}% against level ${level - 1}`) }
 })
 test('every way to play ends its matches', () => {
   for (const style of Object.keys(STYLES)) for (const who of ['sable', 'mako']) for (let seed = 1; seed <= 4; seed++) { const m = duel({ who, level: 3, style, seed }, { who: foe(who), level: 3, seed: seed + 50 }); assert.ok(m.match, `${who} ${style}`) }

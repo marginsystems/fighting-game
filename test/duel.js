@@ -12,6 +12,8 @@ export function duel(a, b, { watch, most = 60 * 500, rules = {} } = {}) {
   }
   return m
 }
+// share of n matches that this level wins against the one below it
+export function wins({ who, level, n }) { let w = 0; for (let i = 0; i < n; i++) if (duel({ who, level, seed: i * 2 + 1 }, { who: who === 'sable' ? 'mako' : 'sable', level: level - 1, seed: i * 7 + 3 }).winner === 0) w++; return w / n }
 // share of n matches that Mako wins, half of them on each side
 export function share(level, n, { style = 'even', from = 0 } = {}) {
   let wins = 0
