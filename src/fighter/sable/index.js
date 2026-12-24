@@ -61,12 +61,22 @@ function strands(geometry) {
   }
 }
 
+// From afar the game draws brows and lashes up to 2.8 times as wide, so that they do not drown in light skin. Hers are dark, and turned into scribbles and eyeliner: only so much of it stays
+const FAR = { hair_brow: .25, hair_lash: .4 }
+function finer(material, keep) {
+  const width = material.userData.u.uPix.value, own = material.onBeforeRender
+  // own.whole sets nothing but the widening. own also makes every hair wider because fewer are drawn from afar: that part stays
+  const soft = (set) => (...x) => { own.whole(...x); const wide = width.y; set(...x); width.y *= (1 + (wide - 1) * keep) / wide }
+  material.onBeforeRender = Object.assign(soft(own), { whole: soft(own.whole) })          // whole: every hair, for a cut body
+}
+
 export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
   await shrink(fighter.parts, quality === 'low')
   if (quality !== 'low') round(fighter)
   // The hairs of a brow are finer than a pixel and therefore nearly clear, but each one hid all the hairs under it that were drawn later: from a few steps away the brow broke up into grains. Without a mark in the depth they add up
   for (const m of fighter.meshes) if (m.name === 'hair_brow') m.material.depthWrite = false
+  for (const m of fighter.meshes) if (m.name in FAR && m.material.onBeforeRender.whole) finer(m.material, quality === 'low' ? .5 : FAR[m.name])          // low quality grows fewer hairs, there a quarter of it is too pale
   // Eyes turned all the way to the side show nothing but white: past seventeen degrees the head has to do the rest. She looks at a taller man from under her brows
   const aim = fighter.aim; fighter.aim = function () { const [side, up] = aim.call(this); return [Math.max(-.30, Math.min(.30, side)), Math.min(up, .16)] }
   return fighter
