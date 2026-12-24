@@ -1,7 +1,7 @@
 // Casts words in steel: white-hot when they arrive, cooling from the edges in, cut in two when they leave, with sparks.
 // One small WebGL canvas for the announcements and the logo. It draws only while a word is there.
 import { DISPLAY } from './fonts.js'
-import { springs, loop } from './spring.js'
+import { springs, loop, picture } from './spring.js'
 
 const QUAD = `#version 300 es
 precision highp float; uniform vec2 uRes, uMid, uHalf; uniform float uScale; out vec2 vP;
@@ -151,14 +151,14 @@ export function createFoundry(canvas) {
       const s = { o, word: cast(o), v: springs({ ...rest, ...start }, () => {}), t: 0, x, y, cut, dark, seed: (seed = (seed * 7 + 5) % 97), bursts: [], done: false, spark(n, power = 1, dir = 0, { x = 0, y = 0, box } = {}) { s.bursts.push({ at: s.t, n, power, dir, x, y, box, seed: (bursts = (bursts + 13) % 997) }) }, recast(more = {}) { const old = s.word; s.o = o = { ...o, ...more }; s.word = cast(o); if (old !== s.word) drop(old) }, free() { s.done = true } }
       slots.push(s); canvas.style.visibility = 'visible'; stop ||= loop(draw); return s
     },
-    keep(list) {
-      const todo = list.map((o) => [name(o), o]), want = new Set(todo.map(([k]) => k)), mine = ++keeping
-      return new Promise((go) => loop(() => {
-        const j = mine === keeping ? todo.shift() : null; if (j) { let w = kept.get(j[0]); if (!w) kept.set(j[0], w = forge.cast(j[1].text, j[1])); if (!slots.length) { forge.word(w, { heat: 1, crust: .5, fade: 0 }); forge.sparks(w, { t: .1, n: 4, fade: 0 }) } return }
-        // the words of an older size go, unless one is on screen right now
-        if (mine === keeping) for (const [k, w] of [...kept]) if (!want.has(k)) { kept.delete(k); if (!slots.some((s) => s.word === w)) w.free() }
-        go(); return false
-      }))
+    async keep(list) {
+      const todo = new Map(list.map((o) => [name(o), o])), mine = ++keeping
+      for (const [k, o] of todo) {
+        if (kept.has(k)) continue; const w = forge.cast(o.text, o); kept.set(k, w)
+        if (!slots.length) { forge.word(w, { heat: 1, crust: .5, fade: 0 }); forge.sparks(w, { t: .1, n: 4, fade: 0 }) } await picture(); if (mine !== keeping) return
+      }
+      // the words of an older size go, unless one is on screen right now
+      for (const [k, w] of [...kept]) if (!todo.has(k)) { kept.delete(k); if (!slots.some((s) => s.word === w)) w.free() }
     },
   }
 }

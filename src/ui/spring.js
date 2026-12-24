@@ -17,6 +17,8 @@ export const loop = (step) => { const a = { step }; live.add(a); wake(); return 
 // later: do something after so many seconds of this clock. after: the same as a promise
 export const later = (seconds, go) => { waits.add({ t: seconds, go }); wake() }
 export const after = (seconds) => new Promise((go) => later(seconds, go))
+// the next picture; a page that nobody looks at goes on without pictures
+export const picture = () => new Promise((go) => (still || document.hidden ? setTimeout(go) : requestAnimationFrame(() => go())))
 
 // how things move: f = swings a second, z = damping (1 = no overshoot)
 export const SNAP = { f: 6.5, z: .82 }, SOFT = { f: 3.2, z: .95 }, SLOW = { f: 1.5, z: 1 }, HIT = { f: 9, z: .55 }, COOL = { f: .75, z: 1 }
@@ -29,6 +31,7 @@ export function advance(s, t) {
 }
 
 // A set of named numbers that move together. `write(now)` gets them whenever they changed.
+let order = 0
 const FINE = { x: .04, y: .04, xp: .01, yp: .01, r: .01, k: .01 }
 export function springs(at, write) {
   const s = {}; let on = false, held = []
@@ -44,12 +47,12 @@ export function springs(at, write) {
   const start = () => { if (!on) { on = true; live.add(me); wake() } }
   const api = {
     now, at: (n) => s[n].x, goal: (n) => s[n].to,
-    set(v) { for (const n in v) { (s[n] ||= { ...SNAP }).x = s[n].to = v[n]; s[n].v = 0 } write(now()); return api },
-    // resolves when everything stands still
+    set(v) { for (const n in v) { const a = s[n] ||= { ...SNAP }; a.x = a.to = v[n]; a.v = 0; a.n = ++order } write(now()); return api },
+    // resolves when everything stands still. wait: it begins so many seconds later, unless something newer was said about the same names by then
     to(v, how = SNAP, wait = 0) {
-      if (wait > 0) return new Promise((go) => later(wait, () => api.to(v, how).then(go)))
-      for (const n in v) { const a = s[n] ||= { x: v[n], v: 0 }; a.to = v[n]; a.f = how.f; a.z = how.z }
-      start(); return new Promise((go) => held.push(go))
+      const mine = ++order; for (const n in v) (s[n] ||= { x: v[n], to: v[n], v: 0, ...SNAP }).n = mine
+      const begin = (go) => { let any = false; for (const n in v) { const a = s[n]; if (a.n !== mine) continue; a.to = v[n]; a.f = how.f; a.z = how.z; any = true } if (!any) return go(); held.push(go); start() }
+      return new Promise((go) => (wait > 0 ? later(wait, () => begin(go)) : begin(go)))
     },
     kick(v, how) { for (const n in v) { s[n].v += v[n]; if (how) { s[n].f = how.f; s[n].z = how.z } } start(); return api },
     stop() { live.delete(me); on = false },

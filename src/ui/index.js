@@ -7,7 +7,7 @@
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
 //   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
 import './ui.css'
-import { move, drive, later, still, SNAP, SOFT } from './spring.js'
+import { move, drive, later, picture, still, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { fonts } from './fonts.js'
 import { createFoundry } from './forge.js'
@@ -17,6 +17,7 @@ import { createNav } from './nav.js'
 import { createScreens, defaults } from './screens.js'
 import { createSelect, createVersus } from './select.js'
 import { createTouch } from './touch.js'
+import { moveList, WHO } from './facts.js'
 
 // 'Press [Enter]' becomes words and a key
 export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => (t[0] === '[' && t.length > 2 ? el('span.key', t.slice(1, -1)) : t))
@@ -34,17 +35,19 @@ export function createUI(root, { onAction = () => {} } = {}) {
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news, help); ui.speaker = kit.speaker
   const touch = createTouch({ root: box, act, config }); box.append(kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), toast = move(news, { y: -10, o: 0 })
-  let wide = null, turn = 0, driven = false
+  let wide = null, turn = 0, driven = false, warm = null, casts = 0
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
     box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(w / 388, .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
   }
-  addEventListener('resize', size); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
+  // casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
+  const cast = async () => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list) }
+  const fit = () => { size(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
   Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
   Object.assign(ui, {
     box, ready, onAction, config,
-    // casts every announcement ahead of time, one a picture; call it behind the loading picture
-    warm: () => calls.warm(),
+    // builds and draws every screen once and casts every word, in small pieces, one a picture, about a second in all. Start it behind the loading picture and wait for it before the first screen
+    warm: () => (warm ||= (async () => { await ready; for (const w of WHO) { moveList(w); await picture() } await hud.rehearse(picture); await kit.rehearse(picture, [choose]); await cast() })()),
     hud: {
       show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
       set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.p1; if (p) touch.ready(p.meter) },
@@ -68,7 +71,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // finishers(FINISHERS[who], { time, face: -1 when the winner looks to the left, player: whose keys }), finishers.step(id, n, done), finishers() hides them
     finishers: Object.assign((items, o) => { touch.calm(!!items?.length); return kit.finish.show(items, o) }, { step: kit.finish.step }),
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
-    dispose() { removeEventListener('resize', size); nav.dispose(); touch.dispose(); root.replaceChildren() },
+    dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })
   return ui
 }

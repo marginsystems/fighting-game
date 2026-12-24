@@ -15,14 +15,20 @@ export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
 
+// measures something that is not shown: it gets its place in the layout for a moment, but no picture is made of it
+export function unseen(box, look) { const was = box.hidden; box.hidden = false; box.style.visibility = 'hidden'; try { return look() } finally { box.style.visibility = ''; box.hidden = was } }
+
 // a word cast in steel that stands where an element of the page stands
 export function casting(foundry, place, text, { align = 'mid', px, ...o }, start, set) {
   let slot = null, was = null
   const box = () => { const u = place.closest('.ui'), w = place.offsetWidth, h = place.offsetHeight; let x = 0, y = 0; for (let e = place; e && e !== u; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop } x -= u.clientWidth / 2; return { l: x, r: x + w, y: u.clientHeight / 2 - y - h / 2, w, h } }
   const stand = (p) => { const [half, up] = slot.word.inner.map((n) => n / foundry.forge.ratio); slot.x = align === 'left' ? p.l + half : align === 'right' ? p.r - half : (p.l + p.r) / 2; slot.y = px === 'high' ? p.y : p.y + p.h / 2 - up }
+  const form = (p, text) => ({ text, dark: .35, ...o, wide: p.w, px: px === 'high' ? p.h / .8 : p.w })
   const me = {
     get slot() { return slot }, text,
-    show(from = start, then = set) { if (slot || !foundry) return slot; const p = was = box(); slot = foundry.put({ text: me.text, dark: .35, ...o, wide: p.w, px: px === 'high' ? p.h / .8 : p.w }, from); stand(p); then?.(slot); return slot },
+    // what the foundry will be asked for, so it can be cast ahead of time
+    spec: (text = me.text) => form(box(), text),
+    show(from = start, then = set) { if (slot || !foundry) return slot; const p = was = box(); slot = foundry.put(form(p, me.text), from); stand(p); then?.(slot); return slot },
     size() { if (!slot) return; const p = box(); if (Math.abs(p.w - was.w) + Math.abs(p.h - was.h) > 1) { was = p; slot.recast({ wide: p.w, px: px === 'high' ? p.h / .8 : p.w }) } stand(p) },
     // leaves cut in two, or slides away (x)
     hide({ f = 3, x = 0 } = {}) { const s = slot; if (!s) return; slot = null; s.v.to({ fade: 0 }, { f, z: 1 }); if (x) s.v.to({ x }, { f: 2, z: 1 }); else s.v.to({ slide: 26, open: 4 }, { f: 2.4, z: 1 }); later(.6, s.free) },
@@ -40,11 +46,21 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   // the frame every screen shares: a dark side that keeps text readable, a heading, a body
   function sheet(name, { label, scrim = '' } = {}) {
     const dark = el('i.scrim' + (scrim && '.' + scrim)), box = el('section.screen.' + name, { role: 'region', 'aria-label': label, hidden: true }, dark), d = move(dark, { o: 0 }); layer.append(box); let turn = 0
-    const s = { name, box, dark: d, parts: [], put(e, o = {}) { const m = move(e, { x: o.x ?? -26, y: o.y ?? 0, o: 0 }); s.parts.push({ m, x: o.x ?? -26, y: o.y ?? 0, wait: o.wait || 0 }); return m }, come(p, after = 0) { p.m.set({ x: p.x, y: p.y }); p.m.to({ x: 0, y: 0, o: 1 }, SOFT, p.wait + after) }, enter(after = 0) { turn++; box.hidden = false; d.to({ o: 1 }, { f: 1.8, z: 1 }); for (const p of s.parts) s.come(p, after); s.list?.enter((s.wait || .06) + after); s.came?.() }, leave() { const mine = ++turn; d.to({ o: 0 }, { f: 2.2, z: 1 }); for (const p of s.parts) p.m.to({ x: p.x * .6, y: p.y * .6, o: 0 }, AWAY); s.list?.leave(); s.went?.(); return new Promise((go) => later(.42, () => { if (mine === turn) box.hidden = true; go() })) }, on(cmd, info) { return s.list ? s.list.on(cmd, info) : true }, size() { s.list?.size(); s.fit?.() } }
+    const s = {
+      name, box, dark: d, parts: [], words: () => [],
+      put(e, o = {}) { const m = move(e, { x: o.x ?? -26, y: o.y ?? 0, o: 0 }); s.parts.push({ m, x: o.x ?? -26, y: o.y ?? 0, wait: o.wait || 0 }); return m },
+      come(p, after = 0) { p.m.set({ x: p.x, y: p.y }); p.m.to({ x: 0, y: 0, o: 1 }, SOFT, p.wait + after) },
+      enter(after = 0) { turn++; box.hidden = false; d.to({ o: 1 }, { f: 1.8, z: 1 }); for (const p of s.parts) s.come(p, after); s.list?.enter((s.wait || .06) + after); s.came?.() },
+      leave() { const mine = ++turn; d.to({ o: 0 }, { f: 2.2, z: 1 }); for (const p of s.parts) p.m.to({ x: p.x * .6, y: p.y * .6, o: 0 }, AWAY); s.list?.leave(); s.went?.(); return new Promise((go) => later(.42, () => { if (mine === turn) box.hidden = true; go() })) },
+      // away at once, as if it had never been there
+      cut() { s.leave(); turn++; box.hidden = true; d.set({ o: 0 }); for (const p of s.parts) p.m.set({ x: p.x, y: p.y, o: 0 }) },
+      on(cmd, info) { return s.list ? s.list.on(cmd, info) : true }, size() { s.list?.size(); s.fit?.() },
+    }
     return s
   }
-  const open = (s, keep = false) => { const old = now; if (keep && old) before.push(old); else before.length = 0; now = s; old?.leave(); s.enter(old ? .10 : 0); nav.set(s); changed(s.name) }
-  const back = (from) => { const s = before.pop(); if (!s) { act('back', { from }); return } now.leave(); now = s; s.enter(.10); nav.set(s); changed(s.name); act('back', { from }) }
+  const seen = (s) => { s.box.style.opacity = ''; s.box.inert = false }          // it may be asked for in the middle of its rehearsal
+  const open = (s, keep = false) => { const old = now; if (keep && old) before.push(old); else before.length = 0; now = s; old?.leave(); seen(s); s.enter(old ? .10 : 0); nav.set(s); changed(s.name) }
+  const back = (from) => { const s = before.pop(); if (!s) { act('back', { from }); return } now.leave(); now = s; seen(s); s.enter(.10); nav.set(s); changed(s.name); act('back', { from }) }
   const close = () => { before.length = 0; if (!now) return Promise.resolve(); const p = now.leave(); now = null; nav.set(null); changed(null); return p }
 
   /* ---- title ---- */
@@ -59,7 +75,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     })
     const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
-    s.came = () => fonts().then(() => now === s && cast.show()); s.went = () => cast.hide(); s.fit = () => cast.size(); s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
+    s.came = () => fonts().then(() => now === s && cast.show()); s.went = () => cast.hide(); s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
     return s
   }
@@ -125,6 +141,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
       if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
     }
     s.came = () => fonts().then(() => { if (now !== s) return; cast ||= casting(foundry, name, s.text, { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
+    s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, t.toUpperCase(), { px: 'high' }).spec())
     s.went = () => { cast?.hide(); cast = null }; s.fit = () => cast?.size(); return s
   }
 
@@ -167,6 +184,14 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     layer, front, sheet, open, back, close, speaker, panel, finish, labels, screens, get now() { return now },
     size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },
     show(name, data, keep) { const s = screens[name](); s.fill?.(data || {}); if (now !== s) open(s, keep) },
+    // for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone
+    words: (more = []) => [...Object.values(all), ...more].map((s) => () => unseen(s.box, s.words)),
+    async rehearse(picture, more = []) {
+      for (const get of [...Object.keys(make).map((n) => screens[n]), ...more.map((s) => () => s)]) {
+        const s = get(); await picture(); if (s === now || before.includes(s)) continue
+        s.box.style.opacity = '.004'; s.box.inert = true; s.fill?.(s.name === 'result' ? { who: WHO[0], streak: 0, rows: [['Damage', 0, 0]] } : {}); s.enter(); s.size(); await picture(); await picture(); if (s !== now) s.cut(); seen(s)
+      }
+    },
     refresh() { for (const n of ['settings', 'options']) all[n]?.fill(); speaker.set(config.sound) },
   }
 }

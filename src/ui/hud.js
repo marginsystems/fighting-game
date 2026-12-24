@@ -37,7 +37,7 @@ function createSide(i) {
       if (w !== winsAt) { m.marks.forEach((k, n) => { const on = n < w; if (on && n >= winsAt) k.set({ s: 2.4, o: 0 }); k.to({ s: 1, o: on ? 1 : 0 }, on ? HIT : SOFT) }); winsAt = w }
     },
     fresh() { hp = 1; wait = 0; m.life.to({ xp: 0 }, SOFT); m.loss.to({ xp: 0 }, SOFT); m.low.to({ o: 0 }, SOFT); place(SOFT) },
-    show(on) { m.box.to({ x: on ? 0 : i ? 60 : -60, o: on ? 1 : 0 }, on ? SOFT : SNAP) },
+    show(on, now) { m.box[now ? 'set' : 'to']({ x: on ? 0 : i ? 60 : -60, o: on ? 1 : 0 }, on ? SOFT : SNAP) },
   }
 }
 
@@ -55,7 +55,7 @@ function createCombo(i) {
       if (!i) { m.word[begun ? 'to' : 'set']({ x: -a }, SNAP); m.dmg[begun ? 'to' : 'set']({ x: -b }, SNAP) } begun = true
       m.num.kick({ s: 2.6 }, HIT); m.hot.set({ o: 1 }).to({ o: 0 }, QUICKCOOL)
     },
-    clear() { on = false; turn++; m.box.to({ x: out, o: 0 }, SNAP) },
+    clear(now) { on = false; turn++; m.box[now ? 'set' : 'to']({ x: out, o: 0 }, SNAP) },
   }
 }
 
@@ -65,6 +65,7 @@ function createTags(i) {
   let next = 0, high = 30
   return {
     box, size() { high = pool[0].e.offsetHeight || 30 },
+    clear() { for (const t of pool) { t.turn++; t.live = false; t.m.set({ o: 0 }); t.h.set({ o: 0 }) } },
     say(word) {
       const t = pool[next++ % pool.length], mine = ++t.turn; for (const o of pool) if (o !== t && o.live) o.m.to({ y: o.m.goal('y') + high }, SNAP)
       t.text.textContent = t.hot.textContent = word; t.live = true; t.m.set({ x: i ? 70 : -70, y: 0, o: 0 }).to({ x: 0, o: 1 }, { f: 6, z: .7 }); t.h.set({ o: 1 }).to({ o: 0 }, { f: 1, z: 1 })
@@ -76,27 +77,33 @@ function createTags(i) {
 export function createHud() {
   const sides = [createSide(0), createSide(1)], combos = [createCombo(0), createCombo(1)], tags = [createTags(0), createTags(1)], clock = el('div.clock', { 'aria-hidden': 'true' }), digits = el('div.digits'), late = el('div.digits.late'); clock.append(digits, late)
   const shade = el('i.shade'), box = el('div.hud', shade, sides.map((s) => s.box), clock, combos.map((c) => c.box), tags.map((t) => t.box)), a = wheels(digits, 2, { lead: true }), b = wheels(late, 2, { lead: true }), m = { clock: move(clock, { y: -30, o: 0, s: 1 }), late: move(late, { o: 0 }), dark: move(shade, { o: 0 }), digits: move(digits, { o: 1 }) }
-  let shown = null, seconds = null, hot = false
+  let shown = null, seconds = null, hot = false, busy = false, wish = null
   const side = (s) => (s === 'p2' || s === 1 ? 1 : 0)
+  const look = (on, now) => { const go = now ? 'set' : 'to'; shown = on; sides.forEach((s) => s.show(on, now)); m.clock[go]({ y: on ? 0 : -30, o: on ? 1 : 0 }, on ? SOFT : SNAP); m.dark[go]({ o: on ? 1 : 0 }, SOFT); if (!on) combos.forEach((c) => c.clear(now)) }
+  const put = ({ time, p1, p2 }) => {
+    sides[0].set(p1); sides[1].set(p2)
+    const t = time == null || time > 99.5 ? null : Math.max(0, Math.ceil(time)); if (t === seconds) return
+    if ((t == null) !== (seconds == null)) { m.digits.to({ o: t == null ? 0 : 1 }) }
+    if (t != null) { a.set(t); b.set(t); if (t <= 10 && t > 0 && seconds != null) m.clock.kick({ s: 1.5 }, HIT) }
+    const h = t != null && t <= 10; if (h !== hot) { hot = h; m.late.to({ o: h ? 1 : 0 }, SOFT) } seconds = t
+  }
   const hud = {
     box, m,
     // null: nobody has shown or hidden it yet
-    get shown() { return shown },
-    show(on = true) { if (on === shown) return; shown = on; sides.forEach((s) => s.show(on)); m.clock.to({ y: on ? 0 : -30, o: on ? 1 : 0 }, on ? SOFT : SNAP); m.dark.to({ o: on ? 1 : 0 }, SOFT); if (!on) combos.forEach((c) => c.clear()) },
-    set({ time, p1, p2 }) {
-      if (shown === null) hud.show(true)
-      sides[0].set(p1); sides[1].set(p2)
-      const t = time == null || time > 99.5 ? null : Math.max(0, Math.ceil(time))
-      if (t !== seconds) {
-        if ((t == null) !== (seconds == null)) { m.digits.to({ o: t == null ? 0 : 1 }) }
-        if (t != null) { a.set(t); b.set(t); if (t <= 10 && t > 0 && seconds != null) m.clock.kick({ s: 1.5 }, HIT) }
-        const h = t != null && t <= 10; if (h !== hot) { hot = h; m.late.to({ o: h ? 1 : 0 }, SOFT) } seconds = t
-      }
-    },
+    get shown() { return busy ? wish : shown },
+    show(on = true) { if (busy) wish = on; else if (on !== shown) look(on) },
+    // the first values of a fight bring it
+    set(s) { if (hud.shown === null) hud.show(true); put(s) },
     combo(s, hits, damage) { combos[side(s)].set(hits, damage) },
     tag(s, word) { tags[side(s)].say(word) },
     fresh() { sides.forEach((s) => s.fresh()); combos.forEach((c) => c.clear()) },
     size() { for (const p of [...sides, ...combos, ...tags]) p.size() },
+    // everything of a fight drawn once, too faint to be seen; afterwards it is as if nobody had touched it. What was asked for in the meantime comes right after
+    async rehearse(picture) {
+      if (shown !== null) return; busy = true; const side = (who, hp, meter, wins) => ({ who, name: who.toUpperCase(), hp, meter, wins }), [a, b] = Object.keys(FIGHTERS); box.style.opacity = '.004'; look(true)
+      put({ time: 88, p1: side(a, .2, 3, 1), p2: side(b, .6, 1.5, 0) }); for (const i of [0, 1]) { hud.combo(i, 12, 345); hud.tag(i, 'Counter') } for (let i = 0; i < 4; i++) await picture()
+      if (wish === null) put({ time: 9, p1: side(a, 1, 0, 0), p2: side(b, 1, 0, 0) }); hud.fresh(); tags.forEach((t) => t.clear()); await picture(); look(false, true); shown = null; busy = false; box.style.opacity = ''; if (wish !== null) hud.show(wish); wish = null
+    },
   }
   return hud
 }

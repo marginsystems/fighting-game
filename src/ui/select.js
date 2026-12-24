@@ -3,13 +3,13 @@ import { move, later, SNAP, SOFT, HIT } from './spring.js'
 import { el } from './dom.js'
 import { words } from './controls.js'
 import { arrow } from './glyphs.js'
-import { casting } from './screens.js'
+import { casting, unseen } from './screens.js'
 import { LINES, NAME, WHO, strengths } from './facts.js'
 import { marker } from './mark.js'
 import { fonts } from './fonts.js'
 
 export function createSelect({ kit, foundry, nav, act }) {
-  const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' }); let mode = 'ladder', mirror = false, at = [0, 1], done = [false, false], ended = false, shown = false
+  const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' }); let mode = 'ladder', mirror = false, at = [0, 1], done = [false, false], ended = false, shown = false, last = 0
   const facts = WHO.map(strengths)
   const sides = [0, 1].map((i) => {
     const tag = words('tag_', ''), name = el('h2.cast', { 'aria-live': 'polite' }), line = words('line_', ''), stats = facts[0].map(([label]) => { const b = el('i'), m = move(b, { sx: .1 }); return { label, m, e: el('div.stat', el('span', label), el('span.gauge', b)) } }), box = el('section.pick.' + (i ? 'p2' : 'p1'), tag.box, name, line.box, el('div.stats', stats.map((q) => q.e)))
@@ -26,13 +26,16 @@ export function createSelect({ kit, foundry, nav, act }) {
     if (d.cast.text === NAME(w).toUpperCase() && d.cast.slot) return
     d.cast.hide({ f: 4, x: i ? 120 : -120 }); d.cast.text = NAME(w).toUpperCase(); if (shown) d.cast.show({ heat: 1.15, pour: 0 }, (c) => { c.v.to({ pour: 1 }, { f: 1.9, z: 1 }); c.v.to({ heat: 0 }, { f: 1.1, z: 1 }, .12); c.v.to({ sweep: 1.8 }, { f: .7, z: 1 }, .3) })
   }
+  // the focus goes with the plate of the one who is choosing
+  const aim = () => { const f = names[at[now()]]; for (const e of names) e.tabIndex = e === f ? 0 : -1; f.focus({ preventScroll: true }) }
   const turn = (i, by) => {
-    if (done[i] || ended || !by) return; const n = WHO.length; if (mirror) at[i] = (at[i] + by + n) % n; else at = [(at[0] + by + n) % n, (at[1] + by + n) % n].map((v, k) => (n === 2 ? v : k === i ? v : at[k])); show(0); show(1); mark(); act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
+    if (done[i] || ended || !by) return; const n = WHO.length; if (!mirror && n === 2 && done[1 - i]) return marks[i].nudge(Math.sign(by))          // the other one is taken
+    if (mirror) at[i] = (at[i] + by + n) % n; else at = [(at[0] + by + n) % n, (at[1] + by + n) % n].map((v, k) => (n === 2 ? v : k === i ? v : at[k])); show(0); show(1); mark(); aim(); act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
   }
   const lock = (i) => {
     if (done[i] || ended) return; done[i] = true; marks[i].flash(); const c = sides[i].cast.slot; if (c) { c.v.set({ heat: 1.3 }).to({ heat: 0 }, { f: .62, z: 1 }); c.v.kick({ scale: .9 }, HIT); c.v.to({ scale: 1 }, HIT); c.spark(70, .8) } tags()
     if (mode !== 'versus' && !(mirror && mode === 'training')) done[1] = true
-    if (done[0] && done[1]) { ended = true; tags(); later(.6, () => { if (ended) act('pick', { p1: WHO[at[0]], p2: WHO[at[1]], mode }) }) }
+    if (done[0] && done[1]) { ended = true; tags(); const mine = ++last; later(.6, () => { if (ended && mine === last) act('pick', { p1: WHO[at[0]], p2: WHO[at[1]], mode }) }) }
   }
   s.on = (cmd, { player = 0, device } = {}) => {
     // alone, both halves of the keyboard belong to you; with two players each has their own
@@ -42,8 +45,9 @@ export function createSelect({ kit, foundry, nav, act }) {
     return true
   }
   s.fill = (d = {}) => { mode = d.mode || 'ladder'; mirror = !!d.mirror; const a = WHO.indexOf(d.p1), b = WHO.indexOf(d.p2); at = [a < 0 ? 0 : a, b < 0 ? (a === 1 ? 0 : 1) : b]; if (!mirror && at[0] === at[1]) at[1] = (at[0] + 1) % WHO.length; done = [false, false]; ended = false; tags() }
-  s.came = () => { marks.forEach((m) => m.size()); mark(true); fonts().then(() => { if (kit.now !== s) return; shown = true; sides.forEach((q) => { q.cast.text = '' }); later(.12, () => { if (kit.now !== s) return; show(0, true); show(1, true) }) }); const f = names[at[0]]; f.tabIndex = 0; f.focus({ preventScroll: true }) }
+  s.came = () => { marks.forEach((m) => m.size()); mark(true); fonts().then(() => { if (kit.now !== s) return; shown = true; sides.forEach((q) => { q.cast.text = '' }); later(.12, () => { if (kit.now !== s) return; show(0, true); show(1, true) }) }); later(.2, () => { if (kit.now === s) aim() }) }
   s.went = () => { shown = false; ended = false; sides.forEach((q, i) => { q.cast.hide({ x: i ? 90 : -90 }); q.stats.forEach((t) => t.m.to({ sx: .1 }, SNAP)) }) }
+  s.words = () => WHO.flatMap((w) => sides.map((d) => d.cast.spec(NAME(w).toUpperCase())))
   s.fit = () => { marks.forEach((m) => m.size()); mark(true); sides.forEach((q) => q.cast.size()) }
   return s
 }
@@ -59,6 +63,7 @@ export function createVersus({ layer, foundry }) {
   }
   return {
     size() { for (const c of casts) c.size() },
+    words: () => unseen(box, () => WHO.flatMap((w) => [one, two].map((p) => casting(foundry, p.firstChild, NAME(w).toUpperCase(), { px: 'high', weight: 900 }).spec()))),
     // away with it at once, when something else is shown
     clear() { if (done) leave() },
     show(a, b, { hold = 1.7 } = {}) {

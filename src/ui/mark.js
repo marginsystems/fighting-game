@@ -26,6 +26,8 @@ export function marker(host, items, { tone = '' } = {}) {
       for (const [a, b] of [['l', 'r'], ['t', 'b']]) { const on = goal[a] + goal[b] >= m.goal(a) + m.goal(b); m.to({ [a]: goal[a] }, on ? BACK : FRONT); m.to({ [b]: goal[b] }, on ? FRONT : BACK) } m.to({ o: 1 }, SNAP)
     },
     show(on) { m.to({ o: on ? 1 : 0 }, SNAP) },
+    // it cannot go there: a short push against the wall
+    nudge(way) { m.kick({ l: 260 * way, r: 260 * way }, { f: 7, z: .5 }) },
     // just pressed: hot for a moment
     flash() { heat.set({ o: 1 }).to({ o: 0 }, { f: 1.5, z: 1 }) },
   }
