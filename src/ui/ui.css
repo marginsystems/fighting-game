@@ -122,6 +122,11 @@
 
 /* ---- title ---- */
 .lock { width: 40em } .logo { width: calc(40em * var(--d)); height: calc(36.4em * var(--d)); margin: 0 0 calc(1.5em * var(--d)); flex: none } .menu, .pause .body, .result .body { width: 15em }
+/* who built it: in the corner under the menu, on the line of the sound switch */
+.maker { position: absolute; font-size: max(12px, calc(1em * var(--t))); left: calc(6.4em * var(--d) / var(--t) + var(--safe-l)); bottom: calc(1.7em / var(--t) + var(--safe-b)); display: flex; align-items: center; height: 2.3em; color: var(--dim); text-decoration: none; white-space: nowrap; font-stretch: 88%; pointer-events: auto; cursor: pointer; outline: none; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) }
+.maker:is(:hover, :focus-visible) { color: var(--bone); text-decoration: underline; text-underline-offset: .25em }
+[data-shape=low] .maker { left: max(2.4em, calc(var(--safe-l) + 14px)); bottom: calc(1.1em + var(--safe-b)); height: 1.5em } [data-shape=mini] .maker { left: max(1.4em / var(--t), calc(var(--safe-l) + 1em / var(--t))); bottom: calc(.3em + var(--safe-b)) }
+[data-shape=tall] .maker { left: calc(1.8em + var(--safe-l)); bottom: calc(1.05em + var(--safe-b)); height: 1.5em } :is([data-shape=low], [data-shape=tall]) .maker::after { content: ''; position: absolute; inset: -6px -10px -10px }
 .speaker { position: absolute; z-index: 3; font-size: calc(1em * var(--t)); right: calc(2em / var(--t) + var(--safe-r)); bottom: calc(1.7em / var(--t) + var(--safe-b)); display: flex; align-items: center; gap: .55em; height: 2.3em; padding: 0 .6em; cursor: pointer; pointer-events: auto; font-stretch: 88%; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) }
 .speaker .ic { position: relative; width: 1.45em; height: 1.45em } .speaker .icon { position: absolute; inset: 0; width: 100%; height: 100% } .speaker .say { text-align: right } .speaker .say .w + .w { left: auto; right: 0 }
 

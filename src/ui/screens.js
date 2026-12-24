@@ -6,6 +6,7 @@ import { cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
 import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO } from './facts.js'
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
+import { createMaker } from './maker.js'
 import { marker } from './mark.js'
 
 // the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
@@ -66,7 +67,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
 
   /* ---- title ---- */
   const title = () => {
-    const s = sheet('title', { label: 'Last Rites' }), logo = el('h1.logo', { 'aria-label': 'Last Rites' }), menu = el('div.menu'); s.box.append(el('div.lock', logo, menu)); let best = null
+    const s = sheet('title', { label: 'Last Rites' }), logo = el('h1.logo', { 'aria-label': 'Last Rites' }), menu = el('div.menu'), maker = createMaker(); s.box.append(el('div.lock', logo, menu), maker); s.put(maker, { wait: .34 }); let best = null
     // it comes out of the fire white-hot, cools down, and only the blade stays in the heat
     const cast = casting(foundry, logo, LOGO.text, { ...LOGO, dark: .7 }, { fade: 0, scale: 1.16, heat: 1.5, keep: 1.1 }, (w) => {
       const v = w.v, foot = () => { const [x, half, , low] = w.word.foot.map((n) => n / foundry.forge.ratio); return { x, y: low + half * 5, box: [w.word.foot[1], w.word.foot[1] * 4] } }
@@ -76,7 +77,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     })
     const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
-    s.came = () => fonts().then(() => now === s && cast.show()); s.went = () => cast.hide(); s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
+    s.came = () => { maker.inert = false; fonts().then(() => now === s && cast.show()) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
     return s
   }

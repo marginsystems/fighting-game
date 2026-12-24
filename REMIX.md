@@ -205,4 +205,4 @@ node ../openwebarcade.mjs check dist
 
 ## Credit
 
-`LICENSE` (MIT) and every copyright line stay as they are. `docs/CREDITS.md` stays, and so do the files that go into the build: `public/audio/CREDITS.md`, `public/fighters/mako/LICENSE-ICT-FaceKit.txt`, `public/fonts/archivo-OFL.txt`, `public/fonts/big-shoulders-display-OFL.txt` and `src/stage/kit/LICENSE`. "Built by Mergestorm" at the top of `README.md` stays too. Add your own name next to them, not in their place.
+`LICENSE` (MIT) and every copyright line stay as they are. `docs/CREDITS.md` stays, and so do the files that go into the build: `public/audio/CREDITS.md`, `public/fighters/mako/LICENSE-ICT-FaceKit.txt`, `public/fonts/archivo-OFL.txt`, `public/fonts/big-shoulders-display-OFL.txt` and `src/stage/kit/LICENSE`. "Built by Mergestorm" at the top of `README.md` stays too. Add your own name next to them, not in their place. The title screen says it as well, in the element `#maker` (`src/ui/maker.js`): please keep that line and add your own name beside it.
