@@ -108,7 +108,7 @@ export class Smoke {
     const p = this.pool, d = p.data, n = p.count, s = p.stride, k = this.keys, o = this.order, e = camera.matrixWorldInverse.elements
     if (this.full && now <= p.until) {
       let live = 0, back = 0; for (let i = 0; i < n; i++) { const j = i * s, t = (d[j + 19] % 2 ? this.real : now) - d[j + 3]; if (d[j + 7] > 0 && t < d[j + 7]) { const q = (1 - Math.exp(-d[j + 16] * Math.max(t, 0))) / d[j + 16]; k[i] = e[2] * (d[j] + d[j + 4] * q) + e[6] * (d[j + 1] + d[j + 5] * q) + e[10] * (d[j + 2] + d[j + 6] * q) + e[14] + d[j + 18]; if (d[j + 12] < 23.5 && -k[i] > back) back = -k[i]; let m = live++; while (m > 0 && k[o[m - 1]] > k[i]) { o[m] = o[m - 1]; m-- } o[m] = i } }
-      for (let m = 0; m < live; m++) this.rows.set(d.subarray(o[m] * s, o[m] * s + s), m * s)
+      const to = this.rows; for (let m = 0; m < live; m++) for (let a = o[m] * s, b = m * s, end = b + s; b < end;) to[b++] = d[a++]          // number by number: a view of each cloud would be a new object in every picture
       p.buffer.array = this.rows; p.geometry.instanceCount = Math.max(live, 1); p.lo = 0; p.hi = Math.max(live, 1) - 1; if (!live) this.rows.fill(0, 0, s); p.flush(now); p.mesh.visible = live > 0; this.far.visible = back > 0; this.u.uFar.value = back + .25
     } else p.mesh.visible = this.far.visible = false
   }

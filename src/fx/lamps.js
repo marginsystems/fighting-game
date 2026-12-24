@@ -14,7 +14,7 @@ export class Lamps {
     this.flashes = []; this.group = new THREE.Group(); this.group.name = 'fx lamps'
     this.points = Array.from({ length: 4 }, () => { const p = new THREE.PointLight(0xffffff, 0, 5, 2); p.userData.fx = true; p.castShadow = false; this.group.add(p); return p })
   }
-  // a place that has room for four short lights of its own (uFlashAt, uFlashCol). The stage takes the same list in its update, but only gets it there from who calls it, so it is also written here. The same numbers twice change nothing
+  // a place that has room for four short lights of its own (uFlashAt, uFlashCol). The stage takes the same list in its own update, but that runs before the effects and so shows the lamps of the picture before. Written here as well, the hall is lit in the same picture as the blow
   room(u) { const a = u?.uFlashAt, c = u?.uFlashCol; if (a && c && a !== this.u.uFlashAt && a.value?.length === 4 && a.value[0]?.isVector4 && c.value?.length === 4 && c.value[0]?.isVector3 && !this.rooms.some((q) => q.c === c.value)) this.rooms.push({ a: a.value, c: c.value }) }
   read(scene) {
     this.found.length = 0; this.sky.length = 0; this.rooms.length = 0; scene?.traverseVisible(this.look); this.age = 0
