@@ -144,7 +144,7 @@ def stare(v):
 
 def sculpt(H):
     """from the mixed face to Sable: high cheekbones, low brows, a nose that was hit once, lips closed"""
-    v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .40 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1]) * smooth(1.668, 1.652, v[:NH, 1])          # ears lie closer to the head
+    v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .40 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1])          # a narrower skull, the ears lie closer to it. All the way up: where this stopped above the ears, a ledge ran round the head
     v += sum(e[k] * a for k, a in REST.items()); v += stare(v)
     d = push(v, (.090, 1.604, .061), .016, (.0016, .0012, .0024), .94)          # cheekbone
     d += push(v, (.090, 1.571, .049), .019, (-.0008, .0, -.0011), 1.05)        # hollow under it
