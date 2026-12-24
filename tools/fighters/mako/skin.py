@@ -253,7 +253,7 @@ def kept(name, him, make, *also):
 
 def main():
     him = Him(); say('mesh', len(him.tri)); import inspect; vein = kept('veins', him, lambda: veins(him), np.frombuffer(inspect.getsource(veins).encode(), np.uint8)); say('veins', len(vein.start) - 1); one = lambda x: np.stack([np.bincount(him.same, x[:, j]) for j in range(x.shape[1])], 1)[him.same] / np.bincount(him.same)[him.same][:, None]
-    big, _, _ = sculpt(him, him.v.astype(F), him.uv, him.w, vein, him.n, True); V = one(him.v + him.n * big[:, None]); Nn = normals(V[him.one], him.same[him.tri])[him.same]; say('mesh pressed'); bare = '--shape' in sys.argv; only = [x for x in sys.argv[1:] if x[0] != '-']          # --shape: new mesh, same pictures
+    big, _, _ = sculpt(him, him.v.astype(F), him.uv, him.w, vein, him.n, True); V = unfold(him, one(him.v + him.n * big[:, None])); Nn = normals(V[him.one], him.same[him.tri])[him.same]; say('mesh pressed'); bare = '--shape' in sys.argv; only = [x for x in sys.argv[1:] if x[0] != '-']          # --shape: new mesh, same pictures
     hd = him.d['head']; shade = None if bare else kept('shade', him, lambda: sky(V, Nn, V, him.tri, 150, 1000, .22)[:, None], V); say('shade')
     for name, part, sel, tall, flat in (('skin_head', 'head', hd, SIZE_ // 2, him.uv * [1, 2]), ('skin', 'torso', ~hd, SIZE_, him.uv - [0, 1])):
         if only and name not in only: continue
@@ -301,6 +301,13 @@ def pit(P, wide, tight):
     return smooth(wide, tight, far)
 
 
+def unfold(him, V):
+    """Pressed inwards from both sides the armpit lies over itself, and a raised arm shows that as a torn edge: the fold is rounded until no two triangles close on each other. Joints and weights stay."""
+    T = him.same[him.tri]; e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); e = e[e[:, 0] != e[:, 1]]; U = V[him.one].astype(float); m = pit(U, .062, .034)[:, None] * .5; e = e[(m[e] > 0).any(1)[:, 0]]; c = np.maximum(np.bincount(e.ravel(), minlength=len(U)), 1)[:, None]
+    for _ in range(36): a = np.zeros_like(U); np.add.at(a, e[:, 0], U[e[:, 1]]); np.add.at(a, e[:, 1], U[e[:, 0]]); U += (a / c - U) * m
+    say('armpit rounded, moved by', round(np.linalg.norm(U - V[him.one], axis=1).max() * 1000, 1), 'mm at most'); return U[him.same].astype(V.dtype)
+
+
 def hold(want, S, fine, P):
     """The fold of the armpit belongs to the bind pose, a raised arm has another one: there the skin follows the smooth mesh and keeps only its grain. Nowhere does the relief lean over by more than about 42 degrees."""
     m = pit(P, .072, .030)[:, None]; want = unit(want * (1 - m) + S.bend(fine * .6) * m) if m.any() else want
@@ -332,7 +339,8 @@ def strands(S0, him, flat, chance, flow, count, long, seed, curl=.35):
 
 
 def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
-    P, N, n = S0.P, S0.N, len(uv); face, scalp, body, H = M['face'], M['scalp'], M['body'], M['H']; mix = lambda a, b, t: a + (np.asarray(b, F) - a) * np.clip(t, 0, 1)[:, None]; rgb = lambda *c: np.array(c, F) / 255; hand, fore, arm, trunk = M['hand'], M['fore'], M['arm'], M['trunk']
+    P, N, n = S0.P, S0.N, len(uv); up = pit(P, .125, .045); ao = ao + (1 - ao) * .75 * up; cav = cav * (1 - .75 * up)          # the shade under the arm belongs to the bind pose, a raised arm shows it as a grey patch
+    face, scalp, body, H = M['face'], M['scalp'], M['body'], M['H']; mix = lambda a, b, t: a + (np.asarray(b, F) - a) * np.clip(t, 0, 1)[:, None]; rgb = lambda *c: np.array(c, F) / 255; hand, fore, arm, trunk = M['hand'], M['fore'], M['arm'], M['trunk']
     c = np.tile(rgb(184, 144, 121), (n, 1)); lo, mid, hi = noise(P, .16, 4, seed=40), noise(P, .035, 4, seed=41), noise(P, .009, 3, seed=42)
     # ---- blood and sun: tanned to the sleeves of a work shirt, paler on the trunk and inside of the arms
     red, tan = rgb(178, 97, 81), rgb(146, 102, 78); outer = smooth(-.55, .65, N[:, 1]); away = np.abs(P[:, 2]); sleeve = smooth(.33, .40, away + .012 * mid) * (arm + fore + hand) ; tanned = sleeve * (.24 + .40 * outer) + .30 * smooth(1.57, 1.63, P[:, 1]) * (1 - H) * (1 - sleeve) + .20 * smooth(1.50, 1.58, P[:, 1]) * smooth(.12, .02, away) * trunk + .16 * outer * (trunk + arm)
@@ -345,10 +353,11 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
     c = mix(c, red, .55 * M['elbow']); c *= (1 + .055 * mid + .035 * hi)[:, None]
     u, v = uv[:, 0], uv[:, 1]; s = np.abs(u - .25); edge = join(P); g = lambda x0, y0, rx, ry: np.exp(-((s - x0) / rx) ** 2 - ((v - y0) / ry) ** 2) * face * edge
     c = mix(c, rgb(196, 138, 108), .5 * H)
+    if face.any(): ao = np.maximum(ao, .84 * smooth(.12, .55, g(.066, .131, .036, .017)))          # the upper lid hides in its fold while the eye is open, a closed lid shows that shade as dark spots
     if face.any():
-        blood = .85 * g(0, .205, .032, .030) + .62 * g(.085, .205, .042, .034) + .42 * g(0, .365, .05, .03) + .30 * g(.06, .07, .09, .04) + .35 * g(.10, .150, .03, .02) + .62 * g(.215, .185, .05, .07); c = mix(c, rgb(178, 80, 62), blood * (.62 + .45 * mid)); c = mix(c, rgb(205, 156, 116), .30 * g(0, .045, .11, .035))
-        thread = np.abs(noise(P, .0065, 3, seed=50)); c = mix(c, rgb(158, 48, 42), (1 - smooth(.0, .055, thread)) * (.38 * g(.075, .200, .040, .028) + .45 * g(.018, .205, .022, .022)))      # burst little vessels
-        c = mix(c, rgb(126, 74, 70), .55 * g(.066, .158, .030, .012) + .35 * g(.066, .128, .036, .010)); c = mix(c, rgb(150, 66, 58), .75 * g(.066, .1425, .036, .0055)); c = mix(c, rgb(168, 60, 50), .8 * g(.043, .1435, .006, .006)); c = mix(c, rgb(96, 36, 30), 1.1 * g(.020, .2275, .012, .0045))
+        blood = .44 * g(0, .205, .032, .030) + .42 * g(.085, .205, .042, .034) + .34 * g(0, .365, .05, .03) + .26 * g(.06, .07, .09, .04) + .28 * g(.10, .150, .03, .02) + .54 * g(.215, .185, .05, .07); c = mix(c, rgb(178, 80, 62), blood * (.62 + .45 * mid)); c = mix(c, rgb(205, 156, 116), .30 * g(0, .045, .11, .035))
+        thread = np.abs(noise(P, .0065, 3, seed=50)); c = mix(c, rgb(158, 48, 42), (1 - smooth(.0, .055, thread)) * (.30 * g(.075, .200, .040, .028) + .26 * g(.018, .205, .022, .022)))      # burst little vessels
+        c = mix(c, rgb(126, 74, 70), .55 * g(.066, .158, .030, .012) + .35 * g(.066, .128, .036, .010)); c = mix(c, rgb(150, 66, 58), .75 * g(.066, .1425, .036, .0055)); c = mix(c, rgb(164, 74, 62), .5 * g(.043, .1435, .0045, .0045)); c = mix(c, rgb(96, 36, 30), 1.1 * g(.020, .2275, .012, .0045))
         lips = M['lips']; c = mix(c, rgb(150, 82, 72) * (1 + .10 * hi[:, None]), lips * .80); c = mix(c, rgb(92, 42, 38), lips * np.exp(-((v - .285) / .014) ** 2) * .9); M['slit'] = lips * np.exp(-((v - .285) / .0165) ** 2)
     c = mix(c, rgb(158, 88, 70), .36 * M['joint']); scab = M['scab'] = M['joint'] * smooth(.30, .48, noise(P, .0060, 3, seed=97)) * (cells(P, .021, 98)[:, 2] > .50); c = mix(c, rgb(96, 42, 34), .62 * scab)
     # ---- veins shine through blue green, freckles, moles, sun spots, little burns from flying sparks. No veins in the middle of the face; where the head picture ends they are as strong as in the body picture, so that a vein crosses the join
@@ -381,7 +390,7 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
         c = mix(c, rgb(104, 84, 76), .30 * bd + .26 * sh); c = mix(c, rgb(38, 27, 21), hairy)
     except ImportError: say('no hair map yet'); M['stub'] = np.zeros(n, F)
     # ---- dirt of the foundry: soot in the creases, smears, oil
-    soot = smooth(.12, .62, noise(P, .085, 5, seed=80) + .30 * noise(P, .012, 3, seed=81)) * (.50 + .30 * fore + .62 * hand + .02 * H); c = mix(c, rgb(62, 50, 44), .46 * soot); c = mix(c, rgb(70, 48, 40), np.clip(-cav, 0, 1) * (.42 + .25 * H - .16 * hand) * (1 - .6 * M['burn'])); c *= (1 - .17 * M['pore'])[:, None]; c *= (1 + .16 * cav.clip(0, .5))[:, None]; c *= (.72 + .28 * smooth(.1, .75, ao))[:, None]
+    soot = smooth(.12, .62, noise(P, .085, 5, seed=80) + .30 * noise(P, .012, 3, seed=81)) * (.50 + .30 * fore + .62 * hand + .02 * H) * (1 - .8 * up); c = mix(c, rgb(62, 50, 44), .46 * soot); c = mix(c, rgb(70, 48, 40), np.clip(-cav, 0, 1) * (.42 + .25 * H - .16 * hand) * (1 - .6 * M['burn'])); c *= (1 - .17 * M['pore'])[:, None]; c *= (1 + .16 * cav.clip(0, .5))[:, None]; c *= (.72 + .28 * smooth(.1, .75, ao))[:, None]
     c *= np.array([.975, 1.03, .985], F)          # weathered, not pink: the light under the skin adds red of its own
     texture(name + '_colour', S0.colour(c.clip(.02, 1), linear=False))
     # ---- shine: oily forehead, nose, shoulders; dull soot; matt burn
