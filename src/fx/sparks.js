@@ -25,7 +25,7 @@ void main() {
   vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(iC.w * uShut, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x), ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak
   mv.xyz += side * at.y * ww + along * (at.x * 2. - 1.) * ww;          // the round ends lie in the picture, also when it flies straight into the lens
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
-  vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, far);
+  vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z * exp(min(iD.w + iE.x - uClock.y, 0.) * 16.), far);          // white steel turns gold within a few pictures, in true time
   float near = smoothstep(.45, 1.25, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHot.y *= near; gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
 }`
 const FRAG = HEAD + HEAT + NOISE + /* glsl */`
@@ -35,7 +35,7 @@ void main() {
   float dot_ = fwidth(vAt.y), n = vHot.w + 2., s = clamp(vHot.w * .22, 0., 1.), big = smoothstep(.42, .12, dot_); vec2 q = vec2(max(1. - (1. - vAt.x) * n, 0.) - max(1. - vAt.x * n, 0.), vAt.y + big * s * (noise(vec2(vAt.x * n * .42, vAt.z * 71.)) - .5) * .8); float r = dot(q, q) * mix(.70 + 1.1 * noise(q * 1.7 + vAt.z * 53.), 1., s);          // both ends are round
   float a = exp(-r * 3.4) - .034, l = mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
   a = mix(a, exp(-r * 26.) + .13 * a, big); l *= mix(1., .25 + 1.5 * noise(vec2(vAt.x * n * .9 + 9., vAt.z * 37.)), big * s);          // near the lens one sees what a spark is: a thin burning thread in a faint glow, uneven and a little crooked
-  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h), c = max(mix(hot, cold, vHot.z), 0.) * vHot.y;
+  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h), c = max(mix(hot, cold, vHot.z * smoothstep(.62, .96, h)), 0.) * vHot.y;          // steel burns blue-white at the head. Its tail is gold and goes out red like everything that glows: a pale one would hang there as a grey wire
 #ifdef FAR
   float core = max(c.r, c.b) * mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s); if (core < .30 || core * exp(-r * 3.4) < .15 && abs(vAt.y) > dot_) discard; o = vec4(0.); return;          // the lens cuts the picture along this shape: it is closed and as wide as two dots at least, or the streak gets a hole wherever its middle runs between two dots
 #endif

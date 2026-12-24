@@ -60,7 +60,7 @@ export class Splash {
     let sx = ey * dz - ez * dy, sy = ez * dx - ex * dz, sz = ex * dy - ey * dx; l = Math.hypot(sx, sy, sz); if (l < 1e-3) { sx = 0; sy = 1; sz = 0; l = 1 } sx /= l; sy /= l; sz /= l; const m = Math.hypot(dx, dy, dz) || 1; dx /= m; dy /= m; dz /= m
     const a = (r() - .5) * 1.3, c = Math.cos(a) * (r() < .5 ? -1 : 1), s = Math.sin(a), nx = dy * sz - dz * sy, ny = dz * sx - dx * sz, nz = dx * sy - dy * sx, w = speed * wide, t = this.now + wait          // turned a little about its way, no two lie in one plane
     const i = this.pool.take(t + life), d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = dx * speed; d[i + 5] = dy * speed; d[i + 6] = dz * speed; d[i + 7] = t + life
-    d[i + 8] = (sx * c + nx * s) * w; d[i + 9] = (sy * c + ny * s) * w; d[i + 10] = (sz * c + nz * s) * w; d[i + 11] = pace; d[i + 12] = kind; d[i + 13] = (which < 0 ? r() * 4 | 0 : which) * PAGES; d[i + 14] = bend ?? (r() - .5) * 1.1; d[i + 15] = thick
+    d[i + 8] = (sx * c + nx * s) * w; d[i + 9] = (sy * c + ny * s) * w; d[i + 10] = (sz * c + nz * s) * w; d[i + 11] = pace; d[i + 12] = kind; d[i + 13] = (which < 0 ? r() * 4 | 0 : which) * PAGES; d[i + 14] = (c < 0 ? -1 : 1) * (bend ?? .08 + r() * .47); d[i + 15] = thick          // its sides always bend towards the viewer: a sheet that goes back into the body is cut off by it, and what is left of it looks like a slit in the skin
     if (stain && this.onland) { const v = speed * (.20 + r() * .24), fall = land(y, dy * v), o = v * flown(fall); this.onland(x + dx * o, z + dz * o, dx, dz, stain, wait + fall) }
   }
   update(now, camera) { this.now = now; camera.getWorldPosition(this.eye) }

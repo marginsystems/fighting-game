@@ -14,7 +14,7 @@ in vec2 at; in vec4 iA, iB, iC, iD, iE, iF, iG; out vec4 vCell, vMix, vAt, vUse;
 flat out vec2 vLens;
 #endif
 vec3 mid;
-uniform float uFar; const float STALE = 3.4;
+uniform float uFar; const float STALE = 2.3;
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }          // a strong lamp must not turn smoke into coloured fog
 vec3 side(vec3 n) {
   vec3 c = mix(uGround, uSky, n.y * .5 + .5) * .7;
@@ -39,7 +39,7 @@ void main() {
   vec4 mv = viewMatrix * vec4(w, 1.); vPos = w; vTint = iF.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.z);
   vAt = vec4(q, fract(vec2(iA.w * 7.31 + iC.x * 31.7, iA.x * 5.17 + iC.y * 19.3))); vUse = vec4(w0, w1, from.x, big); vCell = vec4(cell(iD.x + n), cell(iD.x + n + 1.)); float ahead = max(uClock.y - uClock.x - iG.x, 0.) * (1. - real);          // it goes on ageing for a while when a blow holds everything still, so that the hall is seen again soon after
   vMix = vec4(f - n, foot > 0. ? -foot : w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)) * (1. - .45 * low * u), low + min(u + min(ahead, .14) * STALE * big, .99) * .5);
-  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; float held = step(1.2, iD.z) * step(iD.z, 1.65); vHot = vec3(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.18, .80, u)) * exp(-ahead * 3.4), 1. + held * .07 * (iD.x + f)); vHot.y *= iD.z > 1.65 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
+  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * .8; float held = step(1.2, iD.z) * step(iD.z, 1.65); vHot = vec3(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.18, .80, u)) * exp(-ahead * STALE), 1. + held * .07 * (iD.x + f)); vHot.y *= iD.z > 1.65 ? .25 : 1.;          // it goes on cooling while a blow holds everything still. A flame hardly breaks up, it is fed from below
 #ifdef FAR
   if (big < .5) { gl_Position = GONE; return; } vec4 h = projectionMatrix * vec4(0., 0., -uFar, 1.); gl_Position.z = h.z / h.w * gl_Position.w; vLens = vec2(projectionMatrix[2].z, projectionMatrix[3].z);
 #endif
@@ -56,11 +56,13 @@ void main() {
   vec2 q0 = vCell.xy + clamp(from + (q - from) / vUse.x, .012, .988) * size, q1 = vCell.zw + clamp(from + (q - from) / vUse.y, .012, .988) * size;
   vec2 a = mix(texture(tSolid, q0).rg, texture(tSolid, q1).rg, vMix.x); a *= a; a.g = min(a.g * vHot.z, 1.);          // how solid, heat. The pictures lose half of their heat on the way: what burns through a stop gets it back
   float thin = 1. - (1. - low) * smoothstep(.0, .50, -vMix.y);          // what spreads on the floor thins out, its fire too
+  thin *= 1. - smoothstep(.38, .20, vPos.y) * smoothstep(2.9, 2.6, vPos.z) * smoothstep(.42, .04, abs(abs(vPos.x) - 5.3) + (n.x - .5) * .20);          // the barrier stands on a steel kerb: a card that runs through it would end there in a straight line
   // dust stands on the floor with an uneven foot: a card would end in a straight line
   float tear = age * mix(1.05, 1.75, big) - .10 + (n.z - .5) * .9, k = vMix.z * smoothstep(tear, tear + mix(mix(.55, .48, low), .30, big), sqrt(a.r) + (m.z - .5) * .45 + (g.x - .5) * max(.34 * big, .16 * low)) * mix(1., smoothstep(-.005, .02, vMix.y) * smoothstep(.0, .05 + .12 * n.x, vAt.y - .14 * smoothstep(.40, .66, m.x * .6 + n.y * .4)) * smoothstep(.98, .52, vAt.y + (n.z - .5) * .55 + (m.x - .5) * .16), low) * thin, hot = a.g * vHot.x * thin; if (a.r * k < .003 && hot < .003) discard;
   float raw = a.r; a.r = mix(a.r, smoothstep(.11, .56, a.r * (1. + (m.y - .5) * .9 + (g.y - .5) * .7)), big);          // powder is thick: solid billows with gaps between them, no veil that the machines behind shine through
   // it burns hottest where the blow struck and goes out from the edge, and what is left breaks into veins that shrink
   float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big) + big * .13 * smoothstep(.22, .0, far + (m.y - .5) * .20) * smoothstep(.50, .10, age) * smoothstep(.35, .70, m.x) * 2. * step(.001, vHot.x), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
+  float fold = texture(tN, q * vec2(1.2, 3.7) + vAt.wz * 5.).x; fold = 1. - min(abs(fold - .5) * 3.2, 1.); h *= mix(1., .68 + .75 * fold * fold, big * smoothstep(.04, .24, age));          // a flame is thin sheets of light: they shine where they are folded, in long lines along its way. Without them a torn-off piece would be smooth like a leaf
   float top = mix(1.6, .70, smoothstep(.03, .28, age)), h4 = h / top; h4 *= h4; h /= sqrt(sqrt(1. + h4 * h4));          // only the first instant is white-hot. A rag that has flown away from the blow glows yellow, then orange: else its heart hangs in the air as a white pill
   float body = max(a.r, min(smoothstep(.05, .30, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well, its faint edge does not
 #ifdef FAR

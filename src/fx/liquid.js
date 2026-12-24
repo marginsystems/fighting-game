@@ -11,7 +11,7 @@ vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.112, .0016, .0014), vec3(.050, .0009, .0008), smoothstep(.10, .90, thick)), c = skin * (lit(at, n, .35) * .50 + thru * .50 * (1. - thick)) * (1. - .62 * edge) + sh / (1. + .05 * (sh.r + sh.g + sh.b)) * mix(.040, .075, thick) * mix(.30, 1., fine); float k = a * mix(.60, .985, thick);          // thin blood lets the light through, a thick drop is darker, but both are a strong red. Its edge is no line: one sees the hall through it
+  vec3 skin = mix(vec3(.112, .0016, .0014), vec3(.074, .0011, .0010), smoothstep(.10, .90, thick)), c = skin * (lit(at, n, .45) * .50 + thru * .50 * (1. - thick)) * (1. - .30 * edge) + edge * edge * mix(uGround, uSky, n.y * .5 + .5) * vec3(.10, .045, .045) + sh / (1. + .05 * (sh.r + sh.g + sh.b)) * mix(.040, .075, thick) * mix(.30, 1., fine); float k = a * mix(.60, .985, thick);          // thin blood lets the light through, a thick drop is darker, but both are a strong red, also where one looks along the surface: it mirrors the hall there. A black piece before skin would look like a hole in the body. Its edge is no line: one sees the hall through it
   return vec4(c * k, k);
 }
 `

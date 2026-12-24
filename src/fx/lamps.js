@@ -10,7 +10,7 @@ export class Lamps {
     this.u = shared; this.found = []; this.best = [null, null, null]; this.sky = []; this.age = 1e9; this.rooms = []; this.hall = null          // hall: the numbers of a stage with molten steel (uPourAt, uDoorAt, uHot, uDoor)
     this.look = (o) => { this.room(o.material?.uniforms); if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
     // what the effects cast. Each source fades by itself, the four strongest are shown
-    this.src = Array.from({ length: 12 }, () => ({ at: [0, 1, 0], colour: [1, 1, 1], power: 0, radius: 4, fade: 10, real: true, now: 0, key: 0 }))
+    this.src = Array.from({ length: 12 }, () => ({ at: [0, 1, 0], colour: [1, 1, 1], power: 0, radius: 4, fade: 10, real: true, key: 0, flick: 0 }))
     this.flashes = []; this.group = new THREE.Group(); this.group.name = 'fx lamps'
     this.points = Array.from({ length: 4 }, () => { const p = new THREE.PointLight(0xffffff, 0, 5, 2); p.userData.fx = true; p.castShadow = false; this.group.add(p); return p })
   }
@@ -28,12 +28,12 @@ export class Lamps {
     if (l.isSpotLight) { l.target.getWorldPosition(w); l.getWorldPosition(c0); w.sub(c0).normalize(); const a = -w.dot(v), out = Math.cos(l.angle), inn = Math.cos(l.angle * (1 - l.penumbra)); p *= THREE.MathUtils.smoothstep(a, out, Math.max(inn, out + 1e-3)) }
     return p
   }
-  // source `key` shines from now on. power is in candela, like a three.js point light. fade: how fast it dies, per second
-  cast(x, y, z, r, g, b, power, radius, fade, { real = true, key = 0 } = {}) {
+  // source `key` shines from now on. power is in candela, like a three.js point light. fade: how fast it dies, per second. flick: how much it flickers, 0 to 1
+  cast(x, y, z, r, g, b, power, radius, fade, { real = true, key = 0, flick = 0 } = {}) {
     if (!Number.isFinite(x + y + z + power)) return          // a lamp without a place would turn everything it is asked about white
     let s = null; if (key) for (const q of this.src) if (q.key === key) s = q
     if (!s) { s = this.src[0]; for (const q of this.src) if (q.power < s.power) s = q }
-    s.at[0] = x; s.at[1] = y; s.at[2] = z; s.colour[0] = r; s.colour[1] = g; s.colour[2] = b; s.power = power; s.radius = radius; s.fade = fade; s.real = real; s.key = key
+    s.at[0] = x; s.at[1] = y; s.at[2] = z; s.colour[0] = r; s.colour[1] = g; s.colour[2] = b; s.power = power; s.radius = radius; s.fade = fade; s.real = real; s.key = key; s.flick = flick
   }
   update(scene, dt, real) {
     this.age += real; if (this.age > 2) this.read(scene)
@@ -42,14 +42,14 @@ export class Lamps {
       const l = this.best[i], d = u.uLampDir.value[i], k = u.uLampCol.value[i]
       if (l) { const p = Math.min(this.power(l), 6); d.copy(v); c.copy(l.color); k.set(c.r, c.g, c.b).multiplyScalar(p) } else { d.fromArray(SPARE[i][0]).normalize(); k.fromArray(SPARE[i][1]) }
     }
-    const s = u.uSky.value.set(.10, .12, .16), g = u.uGround.value.set(.08, .06, .045)
+    this.time = (this.time ?? 0) + real; const s = u.uSky.value.set(.10, .12, .16), g = u.uGround.value.set(.08, .06, .045)
     for (const l of this.sky) { c.copy(l.color); s.x += c.r * l.intensity; s.y += c.g * l.intensity; s.z += c.b * l.intensity; if (l.groundColor) c.copy(l.groundColor); g.x += c.r * l.intensity; g.y += c.g * l.intensity; g.z += c.b * l.intensity }
     this.flashes.length = 0
     for (const q of this.src) { if (q.power > 0) { q.power *= Math.exp(-q.fade * (q.real ? real : dt)); if (q.power < .02) { q.power = 0; q.key = 0 } } q.taken = false }
     for (let i = 0; i < 4; i++) {
       let b = null; for (const q of this.src) if (!q.taken && q.power > 0 && (!b || q.power > b.power)) b = q
       const p = this.points[i], at = u.uFlashAt.value[i], k = u.uFlashCol.value[i]
-      if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); p.intensity = b.power; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(b.power) } else { p.intensity = 0; k.set(0, 0, 0) }
+      if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); const f = b.power * (1 + b.flick * (Math.sin(this.time * 83 + b.at[0] * 31) * .55 + Math.sin(this.time * 131 + b.at[1] * 17) * .45)); p.intensity = f; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(f) } else { p.intensity = 0; k.set(0, 0, 0) }
       for (const q of this.rooms) { q.a[i].copy(at); q.c[i].copy(k) }
     }
   }

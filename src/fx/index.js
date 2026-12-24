@@ -18,14 +18,14 @@ import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY, PALE } from './matte
 
 // core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 const BLOW = {
-  light: { core: .20, fan: .62, fine: 38, long: 8, slag: 1, embers: 8, speed: 15, life: .45, sweat: 26, blood: 0, jet: .30, heat: .9, rags: 0, dust: 0, bend: .42, lamp: .48, fade: 20, power: .35 },
-  solid: { core: .38, fan: .95, fine: 130, long: 24, slag: 8, embers: 44, speed: 20, life: .74, sweat: 50, blood: 4, jet: .74, heat: 1.5, rags: 5, dust: 4, bend: .68, lamp: .55, fade: 14, power: .6 },
-  heavy: { core: .52, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 150, speed: 32, life: 1.1, sweat: 130, blood: 13, jet: 1.35, heat: 3.6, rags: 9, dust: 9, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
-  crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 17, jet: 1.65, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
+  light: { core: .25, fan: .80, fine: 46, long: 9, slag: 2, embers: 14, speed: 15, life: .45, sweat: 34, blood: 0, jet: .36, heat: 2.4, lick: .26, rags: 0, dust: 0, bend: .42, lamp: .48, fade: 20, power: .35 },
+  solid: { core: .40, fan: 1.05, fine: 130, long: 24, slag: 10, embers: 80, speed: 20, life: .74, sweat: 70, blood: 4, jet: .82, heat: 3.0, lick: .42, rags: 5, dust: 4, bend: .68, lamp: .55, fade: 14, power: .6 },
+  heavy: { core: .52, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 150, speed: 32, life: 1.1, sweat: 130, blood: 13, jet: 1.50, heat: 3.6, rags: 9, dust: 9, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
+  crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 17, jet: 1.80, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
   lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: .7, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
 // many blows in one scene: the smoke of each stays small, or the next one is not seen
-const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * .55, rags: Math.round(b.rags * .35), dust: 0, embers: Math.round(b.embers * .6) }]))
+const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * .55, rags: Math.round(b.rags * .35), dust: 0, lick: 0, embers: Math.round(b.embers * .6) }]))
 // what flies depends on what was struck: how much of each, how cold its sparks are, the colour of its dust
 const STUFF = {
   skin: { sparks: .75, slag: .8, sweat: 1, blood: 1, cold: 0, tint: DUSTY }, leather: { sparks: .85, slag: 1, sweat: .35, blood: .3, cold: 0, tint: HIDE }, steel: { sparks: 1.35, slag: 1.3, sweat: .3, blood: 0, cold: .55, tint: GREY },
@@ -33,8 +33,8 @@ const STUFF = {
 const WEARS = { mako: { high: 'skin', mid: 'skin', low: 'leather' }, sable: { high: 'skin', mid: 'skin', low: 'steel' } }
 const HOT = [1, .66, .34], FIRE = [1, .44, .13], WHITE = [.80, .90, 1], AIR = 1          // AIR: how bright torn dust shows in the light that falls on it
 const WIDE = { hand: .070, fore: .055, foot: .085, toe: .06, shin: .075, head: .10 }
-// what sweeps the air: its end, the joint before it, and the tip behind its end (a bone, or metres), how many threads of dust it tears along, how thick it is. Legs first: while a leg strikes, the arms only keep the balance
-const LIMBS = [['footR', 'shinR', 'toeR', 15, .08], ['footL', 'shinL', 'toeL', 15, .08], ['handR', 'foreR', .10, 9, .06], ['handL', 'foreL', .10, 9, .06]]
+// what sweeps the air: its end, the joint before it, and the tip behind its end (a bone, or metres), how many metres it usually sweeps, how thick it is. Legs first: while a leg strikes, the arms only keep the balance
+const LIMBS = [['footR', 'shinR', 'toeR', .45, .08], ['footL', 'shinL', 'toeL', .45, .08], ['handR', 'foreR', .10, .27, .06], ['handL', 'foreL', .10, .27, .06]]
 
 export function createFx({ renderer, quality = 'high', base } = {}) {
   if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'          // touch devices load smaller pictures and throw half as many sparks and drops
@@ -84,7 +84,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   function blow(x, y, z, dx, dy, b, what, head) {
     const s = STUFF[what], p = b.power
     flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core, b.core * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .045 + p * .03, b.fan * .55, b.fan, .8, 1, .80, .55, .45, bell() * .3)
-    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint)
+    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint); if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
+    if (p > .9 && b.dust) out.grind(x + dx * .04, y + dy * .04, z + .06, dx, dy, 130 * p * s.sparks, .15 * p, 24, s.cold)          // while the two stand still, the place goes on throwing sparks
     out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (head) { if (p > .5) mouth(head, dx, p, false) }          // a blow to the body bleeds nowhere, but it drives spit out of the mouth
     else if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 3 + p * p * 10, 0, 1 + p * .65)
@@ -118,8 +119,9 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     block(e) {
       if (e.move === 'shot') stop(e, -1)
       const dir = Math.sign(e.dir || 1), hard = BLOW[e.kind]?.power ?? .6, x = e.x, y = e.y, z = (e.z ?? .1) + .08, up = .25 + bell() * .5, l = Math.hypot(1, up)
-      out.shower(x, y, z, -dir / l, up / l, { fine: 26 + 90 * hard, long: 2 + 9 * hard, speed: 9 + 11 * hard, life: .45 + hard * .2 }, { cold: .55, spread: 1.15, fork: .3 }); out.shower(x, y, z, dir * .3, .95, { fine: 8 + 22 * hard, long: 0, speed: 8, life: .4 }, { cold: .45, spread: 1.5, fork: .1 })
-      flash.add(FAN, x, y, z + .1, -dir, .2, 0, .06 + hard * .03, .16 + hard * .24, .26 + hard * .34, 1.0, 1, .90, .74, .5, bell() * .6); flash.add(CORE, x, y, z, -dir, .2, 0, .05 + hard * .02, .08 + hard * .08, .12 + hard * .10, 1, 1, .94, .84, .5)
+      out.shower(x, y, z, -dir / l, up / l, { fine: 26 + 90 * hard, long: 2 + 9 * hard, speed: 9 + 11 * hard, life: .45 + hard * .2 }, { cold: .55, spread: 1.15, fork: .3 }); out.shower(x, y, z, -dir * .5, .87, { fine: 30 + 80 * hard, long: 0, speed: 7 + hard * 4, life: .42 }, { cold: .35, spread: 1.7, fork: .1 })
+      flash.add(FAN, x, y, z + .1, -dir, .2, 0, .06 + hard * .03, .22 + hard * .26, .38 + hard * .38, 1.1, .96, .95, .92, .5, bell() * .6); flash.add(CORE, x, y, z, -dir, .25, 0, .055 + hard * .03, .16 + hard * .14, .24 + hard * .18, 1.05, .92, .95, 1, .5, bell() * .5)
+      if (hard > .5) { const secs = .04 + hard * .10; out.grind(x, y, z, -dir / l, up / l, 110 * hard, secs, 11 + hard * 6); for (let i = 1; i < 3; i++) flash.add(CORE, x + bell() * .02, y + bell() * .02, z, -dir, .25, 0, secs * .45, (.10 + hard * .08) * (1.1 - i * .15), (.18 + hard * .16) * (1.1 - i * .15), 1, 1, .92, .80, .5, bell() * .9, 0, secs * i * .32) }          // steel grinds on steel until the stop is over
       smoke.add(BURST, x, y, z - .25, -dir * .8, .4, 0, .16 + hard * .08, .12, .22 + hard * .26, dir * (.4 + bell() * .5), 0, .5, ...GREY, .5 + hard, { flip: dir > 0, drag: 5, grow: 9, from: 2 }); if (hard > .5) out.slag(x, y, z, -dir, .4, .5, Math.round(hard * 4)); if (hard > .9) out.floor(x + dir * .35, 0, dir, 3, .26, 1.4, .34)
       light(x - dir * .15, y, z + .4, [1, .86, .66], .4 + hard * .9, 3.4, 18); warp.add(SHOCK, x, y, z, -dir, 0, 0, .10, .06, .30 + hard * .34, .5 + hard * .4)
     },
@@ -127,9 +129,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     parry(e) {
       stop(e, -1, 1 - e.side)
       const x = e.x, y = e.y, z = (e.z ?? .1) + .1, k = e.tech ? .7 : 1, me = heads[e.side] ?? heads[0], you = heads[1 - e.side] ?? heads[1], dir = me[1] > -1 && you[1] > -1 && me[0] !== you[0] ? Math.sign(you[0] - me[0]) : e.side === 0 ? 1 : -1, a = .32 + r() * .3, dx = dir * Math.cos(a), dy = Math.sin(a)          // back at the one who struck, wherever that is
-      flash.add(CORE, x, y, z, dx, dy, 0, .06, .16, .26 * k, 1.2, .85, .93, 1, .6); flash.add(FAN, x, y, z + .1, dx, dy, 0, .09, .60 * k, .95 * k, 1.3, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dy * dir, dx * dir, 0, .06, .24 * k, .40 * k, .9, .82, .92, 1, .6)
+      flash.add(CORE, x, y, z, dx, dy, 0, .085, .26 * k, .44 * k, 1.15, .88, .94, 1, .6, bell() * .4); flash.add(FAN, x, y, z + .1, dx, dy, 0, .09, .60 * k, .95 * k, 1.3, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dy * dir, dx * dir, 0, .06, .24 * k, .40 * k, .9, .82, .92, 1, .6)
       out.fan(x, y, z, dx, dy, 290 * k, 38 * k, 31); out.shower(x, y, z, -dx, -dy * .3, { fine: 34 * k, long: 3 * k, speed: 13, life: .55 }, { cold: .6, spread: 1.2, fork: .4 })
-      out.slag(x, y, z, dx, dy, .8, 6); out.rags(x, y, z, dx, dy, 5, .8, .5, GREY); light(x - dx * .1, y, z + .6, [.92, .95, 1], 1.6 * k, 6, 12); light(x + dx * .3, y, z - .9, [1, .90, .76], 4 * k, 7, 14); warp.add(SHOCK, x, y, z, dx, dy, 0, .20, .15, 1.7 * k, 1.25); warp.add(SHOCK, x, y, z, -dx, -dy, 0, .14, .10, .9 * k, .8)
+      // and the two stand there for a quarter of a second: the steel goes on grinding at the place, with small white-hot cores one after the other and a lamp that flickers with them
+      const secs = .23 * (e.tech ? .72 : 1); out.grind(x, y, z, dx, dy, 320 * k, secs, 21); for (let i = 1; i < 5; i++) flash.add(CORE, x + bell() * .03, y + bell() * .03, z, dx, dy, 0, secs * .36, .22 * k * (1.12 - i * .12), .42 * k * (1.12 - i * .12), 1, 1, .92 - i * .03, .80 - i * .08, .6, bell() * .9, 0, secs * (i * .20 - .04))
+      light(x + dx * .05, y + .05, z + .45, [1, .84, .60], 1.1 * k, 4, 7, { flick: .45 }); out.slag(x, y, z, dx, dy, .8, 6); out.rags(x, y, z, dx, dy, 5, .8, .5, GREY); light(x - dx * .1, y, z + .6, [.92, .95, 1], 1.6 * k, 6, 12); light(x + dx * .3, y, z - .9, [1, .90, .76], 4 * k, 7, 14); warp.add(SHOCK, x, y, z, dx, dy, 0, .20, .15, 1.7 * k, 1.25); warp.add(SHOCK, x, y, z, -dx, -dy, 0, .14, .10, .9 * k, .8)
     },
     // feet and bodies on the floor. kind: land, dash, step, fall
     dust({ x, z = 0, dir = 0, power = .5, kind = 'land' }) {
@@ -191,10 +195,10 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       // a flash step in a scene carries the whole body along faster than anybody runs. Every smear would be a bar of light across the hall, so there is none
       const hip = eyeOf(where, 'root'), was = last[side].hip ??= [0, 0, 0]; let calmly = 1; if (hip) { calmly = 1 - smooth(9, 18, Math.hypot(hip[0] - was[0], hip[1] - was[1], hip[2] - was[2]) / took); for (let k = 0; k < 3; k++) was[k] = hip[k] }
       let kick = 0; for (let i = 0; i < 4; i++) {
-        const [end, joint, more, fine, thick] = LIMBS[i], a = where(joint), b = where(end), q = last[side][end] ??= { on: false, a: [0, 0, 0], b: [0, 0, 0] }; if (!a || !b) continue
+        const [end, joint, more, broad, thick] = LIMBS[i], a = where(joint), b = where(end), q = last[side][end] ??= { on: false, a: [0, 0, 0], b: [0, 0, 0] }; if (!a || !b) continue
         const c = typeof more === 'string' ? where(more) : b, l = c === b ? 1 + more / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1) : 1; for (let k = 0; k < 3; k++) W[k] = a[k] + (c[k] - a[k]) * l
         const out = Math.hypot(W[0] - q.b[0], W[1] - q.b[1], W[2] - q.b[2]), up = Math.hypot(a[0] - q.a[0], a[1] - q.a[1], a[2] - q.a[2]), k = swings && q.on && now > calm[side] && out < Math.min(2.4, took * 130) ? (i < 2 ? smooth(10, 30, out / took) : smooth(14, 34, out / took) * (1 - .95 * kick)) * calmly : 0; if (i < 2) kick = Math.max(kick, k)          // further than that nobody swings: the pose was changed
-        if (k > 0) trails.add(100 + side * 10 + i, W[0], W[1], W[2], k, thick, .17, 0, AIR, AIR, AIR, a, clamp(up / Math.max(out, 1e-3), .15, 1), fine); q.on = true; for (let k = 0; k < 3; k++) { q.a[k] = a[k]; q.b[k] = W[k] }
+        if (k > 0) trails.add(100 + side * 10 + i, W[0], W[1], W[2], k, thick, .17, 0, AIR, AIR, AIR, a, clamp(up / Math.max(out, 1e-3), .15, 1), broad); q.on = true; for (let k = 0; k < 3; k++) { q.a[k] = a[k]; q.b[k] = W[k] }
       }
     },
     blood({ at, dir = 1, power = 1 }) { const d = aim(dir), l = Array.isArray(dir) ? Math.hypot(dir[0], dir[1]) || 1 : 1; out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6, (dir[2] || 0) / l) },          // the third part in the measure of the other two. It only turns the sheets: Splash.add() brings the whole way to length one before it gets its speed

@@ -1,7 +1,7 @@
 // How matter leaves a blow: sparks, slag, sweat, blood, torn smoke, dust. Every helper throws a handful along a direction, never evenly and never in a circle.
-import { WISP, BURST, ROLL } from './smoke.js'
+import { WISP, BURST, ROLL, FLAME } from './smoke.js'
 import { SWEAT, BLOOD } from './liquid.js'
-import { clamp, lerp } from '../math.js'
+import { clamp, lerp, smooth } from '../math.js'
 
 export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170], RUST = [.205, .158, .114]
 const JET = [.35, 1, 1, .95, .28, .8, .45, -.85, .75, -.8, .62, .6]          // where the air goes that a body squeezes out against a barrier: along the blow, up, how strong
@@ -12,6 +12,9 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
   const way = (dx, dy, a, b) => { const c = Math.cos(a), s = Math.sin(a), u = Math.cos(b) * s, w = Math.sin(b) * s; wx = dx * c - dy * u; wy = dy * c + dx * u; wz = w * .75 }
   const bell = () => (r() + r() + r() - 1.5) / 1.5, round = () => r() * 6.283
   const facing = (dx, dy) => { const f = dx < 0 ? -1 : 1; return Math.atan2(dy * f, dx * f) }
+
+  // matter in a hit stop: how fast it goes t seconds after the blow, and how far its clock has come by then. The same numbers as in update()
+  const held = (t) => lerp(1, .26, smooth(.045, .12, t)), passed = (t) => { let s = Math.min(t, .045); for (let a = .045; a < t; a += .01) s += held(a + .005) * Math.min(.01, t - a); return s }
 
   const m = {
     bell, set gore(v) { gore = v }, get gore() { return gore },
@@ -32,7 +35,16 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
       const a0 = Math.atan2(dy, dx); for (let i = 0; i < 8; i++) { finger[i * 2] = a0 + (i - 3.5) / 3.5 * .95 + bell() * .16; finger[i * 2 + 1] = .30 + r() * .70 }
       for (let i = 0; i < (n + long) * few; i++) {
         const big = i < long * few, k = (r() * 8 | 0) * 2, loose = r() < .26, a = loose ? a0 + (r() * 2 - 1) * 1.45 : finger[k] + bell() * .08, t = bell() * .45, v = speed * (loose ? .25 + r() * .5 : finger[k + 1]) * (big ? .75 + r() * .5 : .12 + .95 * r() ** 1.3), o = .03 + r() * (big ? .12 : .05), c = Math.cos(a), s = Math.sin(a)
-        sparks.add(x + c * o, y + s * o, z + t * o, c * v, s * v, t * v, big ? .16 + r() * .26 : .10 + r() ** 1.7 * .75, big ? .0022 + r() * r() * .0034 : .0010 + r() ** 3 * .0030, big ? 8 : 7 + r() * 5, big ? .026 + r() * .030 : .010 + r() * .018, .82 + r() * .30, r() < .3 ? .15 : .55 + r() * .45, r() ** 2 * .035 - .022)
+        sparks.add(x + c * o, y + s * o, z + t * o, c * v, s * v, t * v, big ? .16 + r() * .26 : .10 + r() ** 1.7 * .75, big ? .0026 + r() * r() * .0042 : .0013 + r() ** 3 * .0038, big ? 8 : 7 + r() * 5, big ? .026 + r() * .030 : .010 + r() * .018, .82 + r() * .30, r() < .3 ? .15 : .55 + r() * .45, r() ** 2 * .035 - .022, undefined, .14)          // they keep their heat for as long as the two stand there
+      }
+    },
+    // steel grinds on steel for as long as the two stand still: sparks go on leaving the place in tongues that wander, many at first, then fewer and fewer. They are born and fly in true time while all other matter creeps, so each is given the pace of the moment it is born in. secs: how long
+    grind(x, y, z, dx, dy, n, secs, speed, cold = .8) {
+      const a0 = Math.atan2(dy, dx); for (let i = 0; i < 4; i++) { finger[i * 2] = a0 + (i - 1.5) * .52 + bell() * .22; finger[i * 2 + 1] = bell() * .55 }
+      for (let i = 0; i < n * few; i++) {
+        const u = r() ** 1.35, t = u * secs, k = (r() * 4 | 0) * 2, loose = r() < .30, a = loose ? a0 + bell() * 1.7 : finger[k] + finger[k + 1] * u + bell() * .10, f = held(t), tilt = bell() * .5, big = r() < .16
+        const v = speed * (loose ? .10 + r() * .45 : .25 + r() ** 1.4 * .85) * (1 - u * .30) / f, life = (.07 + r() ** 1.5 * .22) * f, o = .015 + r() * .05
+        sparks.add(x + Math.cos(a) * o, y + Math.sin(a) * o, z + .03 + tilt * o, Math.cos(a) * v, Math.sin(a) * v, tilt * v, life, big ? .0036 + r() * .0030 : .0018 + r() ** 2 * .0030, (7 + r() * 4) / f, .030 * f / Math.min(f * 2.4, 1), .80 + r() * .34 - u * .10, r() < .5 * (1 - u) ? cold : 0, passed(t), 9.8 / f, 0)
       }
     },
     // a barrier of steel that runs away from us and is struck. The place itself throws a torn fan over the tube and on with the blow: how many sparks go a way and how far they get has holes and peaks, so no star stands there. Then the blow runs along the tubes: posts and links of the chain knock one after the other, and what was hot rains down
@@ -102,11 +114,18 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     jet(x, y, z, dx, dy, size, heat, solid, tint = DUSTY) {
       const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .20 + size * .15; if (tint === DUSTY) tint = ASH; if (small) solid *= .6
       smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15, hold: heat > 2 })
-      // more of it further out, one after the other: most with the blow, two across it
-      if (size > .5) for (let i = 0; i < 7; i++) { const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1; way(dx, dy, s * (k ? .80 + r() * .35 : .08 + i * .15 + r() * .16), 0); const o = size * (k ? .24 : .10 + r() * .34); smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * (3.6 - k), wy * (3.6 - k), 0, life * (.70 + r() * .40), size * (.50 - k * .12), size * (.90 - k * .24 + r() * .34), facing(wx, wy) + bell() * .5, 0, solid * .85, ...tint, heat * (k ? .30 : .65 + r() * .35), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: r() * 3 | 0, wait: o * .022, long: 1.10 + r() * .25, hold: heat > 2 }) }
+      // more of it further out, one after the other: most with the blow, two across it. The further one leaves the way of the blow, the smaller, longer and cooler it is: tongues that hang on the one fire, never a second blast beside it
+      if (size > .5) for (let i = 0; i < 7; i++) {
+        const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1, off = k ? .95 : i / 4; way(dx, dy, s * (k ? .75 + r() * .35 : .08 + i * .13 + r() * .14), 0); const o = size * (k ? .16 : .10 + r() * .30), v = 3.6 - off * 1.4
+        smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * v, wy * v, 0, life * (.70 + r() * .40), size * (.50 - off * .20), size * (.92 - off * .42 + r() * .30), facing(wx, wy) + bell() * .35, 0, solid * .85, ...tint, heat * (k ? .30 : 1 - off * .40 - r() * .15), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: (r() * 3 | 0) + (off > .6 ? 2 : 0), wait: o * .022, long: 1.10 + off * .70 + r() * .25, hold: heat > 2 })
+      }
       if (size > .4) smoke.add(WISP, x + dx * size * .2, y + dy * size * .2, z + .28, dx * 2.4, dy * 2.4 + .2, 0, .26 + size * .12, size * .10, size * .46, round(), bell(), solid * .22, ...tint, 0, { flip: f, drag: 5, lift: .25, grow: 9 })
     },
     // rags of smoke that roll away from the blow: many with it, a few across, gaps between them, no two alike
+    // the place itself burns on in front of the bodies while they stand still: a few short tongues that lick along the blow, in true time, and never two of them alike
+    lick(x, y, z, dx, dy, size, life, heat) {
+      for (let i = 0; i < 3; i++) { way(dx, dy, i ? (i % 2 ? -1 : 1) * (.45 + r() * .55) : r() * .2, 0); const k = size * (i ? .50 + r() * .25 : 1); smoke.add(FLAME, x + wx * .04, y + wy * .04, z + .20 + i * .03, wx * 1.7, wy * 1.7 + .15, 0, life * (i ? .75 + r() * .35 : 1.15), k * .42, k, facing(wx, wy) + bell() * .3, 0, .42, ...ASH, heat * (i ? .85 : 1), { flip: wx < 0, drag: 7, lift: .35, grow: 12, from: i ? 2 : 1, real: true, near: .25, long: 1.35 }) }
+    },
     rags(x, y, z, dx, dy, n, size, solid, tint = ASH) {
       if (tint === DUSTY) tint = ASH
       for (let i = 0; i < n; i++) {
