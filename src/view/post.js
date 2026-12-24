@@ -54,7 +54,7 @@ void main() {
   float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
   // single hairs are thinner than a dot of the depth picture: whatever touches something sharp in front of it stays sharp too
   if (uOpen > .3) { vec4 b = texture(tSoft, vUv); float a = b.a; for (int i = 0; i < 4; i++) { float n = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); if (n < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n)))); } c = mix(c, b.rgb, a); }
-  o = vec4(min(c, vec3(60.)), 1.);
+  o = vec4(min(c, vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, d));          // how far a dot belongs to the hall: a streak goes through the hall and leaves the fighters sharp
 }`
 
 // ---- glow
@@ -98,8 +98,8 @@ vec3 scene(vec2 uv) {
   float zoom = uZoom + uBlow.x, fringe = uFringe + uBlow.y; vec2 to = uBlow.x > uZoom ? uBlowAt : uAt;
   if (zoom > .001 || dot(uPan, uPan) > 1e-7) {                                         // a short streak toward the blow or along the pan
     c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(fringe * 3., .7);
-    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec3 k = (1. - t * .55) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += texture(tScene, q).rgb * k; w += k; }
-    return c / w;                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
+    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec4 s = texture(tScene, q); vec3 k = (1. - t * .55) * mix(.03, 1., s.a) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += s.rgb * k; w += k; }
+    return mix(blur(uv), c / w, texture(tScene, uv).a);                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
   }
   c = blur(uv);
   if (fringe > .0005) { vec2 d = (uv - .5) * fringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }

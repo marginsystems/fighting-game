@@ -109,11 +109,14 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // a press where nothing is fought goes on: entrances and win poses end at once. A finisher asks first, because at the end of a fight people still hammer the buttons.
   // since: seconds the picture has been there, asks: so long the question stands, before: what was held already, goes: what comes after the win pose
-  let since = 0, asks = 0, before = -1, goes = null; const fresh = () => { since = asks = 0; before = -1 }
+  // rerun: the last blow is shown once more, still: seconds without a press
+  let since = 0, asks = 0, before = -1, goes = null, still = 0, rerun = false; const fresh = () => { since = asks = 0; before = -1 }
   function hurry(keys, real) {
-    const press = keys & ~before & BUTTONS; before = keys; since += real; asks -= real; if (!press || !human(0) || place !== 'fight') return
+    const more = !scene && !goes && cinema.own && game.match.phase === 'ending'; if (more && !rerun) { fresh(); still = 0 } rerun = more
+    const press = keys & ~before & BUTTONS, calm = still > .5; before = keys; since += real; asks -= real; still = press ? 0 : still + real; if (!press || !human(0) || place !== 'fight') return
     if (game.match.phase === 'off') { if (since > .2) leave() } else if (goes) { if (since > .8) leave() }
     else if (scene && cinema.own && since > .8) { if (asks > 0) leave(); else { asks = 2.5; safe(() => ui.toast?.('Once more to skip', asks)) } }
+    else if (rerun && calm) cinema.skip()          // a press of its own ends the replay, hammering on after the last blow does not
   }
   // straight to what comes next. The win pose goes on behind the result
   function leave() { if (goes) return goes(); acts.length = wait = 0; if (asks > 0) { asks = 0; safe(() => ui.toast?.('', 0)) } if (cinema.own) cinema.skip() }

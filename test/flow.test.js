@@ -192,3 +192,8 @@ test('a mistake in one part is written down once and the game goes on', async ()
     g.match.step = () => { throw new Error('again') }; run(1); assert.equal(t.ui.open, 'title'); g.act('play', { mode: 'versus' }); g.act('pick', { p1: 'mako', p2: 'sable' }); await t.soon(); until(() => g.match.phase === 'fight', 9); assert.equal(g.flow.kind, 'versus')
   } finally { console.error = old }
 })
+test('the last blow, shown once more, ends with a press of its own, not with hammering', async () => {
+  const t = table(), { g } = t; await t.enter(); await beat(t); assert.equal(g.match.phase, 'ending'); const C = g.cinema, was = C.skip; let ended = 0; C.own = true; C.skip = () => { ended++ }
+  const go = (n, every) => { for (let i = 0; i < n; i++) g.flow.hurry(every && i % every < 2 ? 16 : 0, 1 / 60) }
+  go(90, 12); assert.equal(ended, 0, 'whoever still hammers the buttons never sees it'); go(40); g.flow.hurry(16, 1 / 60); assert.equal(ended, 1, 'a press does not end it'); C.own = false; C.skip = was
+})
