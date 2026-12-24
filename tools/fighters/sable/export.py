@@ -2,15 +2,21 @@
 and the joints of the braid (sim_braid_<row>_0) under the head. A material's mask picture (red: thin flesh, green: sweat, blue: veins) hangs on `extras.mask` as a texture number.
 Tangents of the hair pieces run along the strands. The game works out the normals of the face shapes by itself."""
 import io, json, os, struct, sys, time
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from common import *
 import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
 ORDER = ['head', 'skin', 'nails', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
-# material: [longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal]
-SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'skin_nails': (1024, 1024, 1024, 0, 86, 84), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 2048, 2048, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
+# material: (longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal). Body and eyes are twice as wide as tall, the braid twice as tall as wide. As large as somebody can see it on her: src/fighter/sable/index.js makes the smallest ones smaller still, but under 1024 check_glb.py complains
+SIZES = {
+    'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (2048, 4096, 2048, 1024, 92, 90), 'skin_nails': (1024, 1024, 1024, 0, 86, 84), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82),
+    'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 80, 78), 'metal_ring': (1024, 1024, 1024, 0, 84, 82),
+    'cloth_top': (2048, 2048, 1024, 0, 90, 91), 'cloth_leggings': (3072, 3072, 1024, 0, 88, 88), 'cloth_wraps': (1024, 2048, 1024, 0, 88, 80), 'leather_gloves': (2048, 2048, 1024, 0, 88, 86), 'leather_strap': (1024, 1024, 1024, 0, 90, 90),
+    'leather_boots': (2048, 2048, 1024, 0, 88, 86), 'leather_guards': (2048, 2048, 1024, 0, 84, 88), 'metal_guards': (1024, 1024, 1024, 0, 90, 90), 'metal_blades': (1024, 1024, 1024, 0, 86, 84),
+}
 MASKED, TWO = {'hair_cards': .4, 'hair_shaved': .5}, {'hair_cards', 'hair_cap', 'hair_brow', 'hair_lash'}
 SAME = {'hair_shaved': 'hair_cap', 'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # stencils: they only show the game where to grow hairs. A picture they do not have themselves is the one of the cap
 
@@ -50,12 +56,36 @@ def quat(R):
     return (q / np.linalg.norm(q)).tolist()
 
 
-def picture(g, path, size, quality, alpha=False):
+def covered(laid, w, h):
+    """the dots of a picture that lie under a triangle. laid: [(uv, triangles)]"""
+    from scipy.ndimage import binary_dilation
+    im = Image.new('L', (w, h)); d = ImageDraw.Draw(im)
+    for uv, tri in laid:
+        for a, b, c in uv[tri] * (w, h) - .5: d.polygon([tuple(a), tuple(b), tuple(c)], fill=255, outline=255)
+    return binary_dilation(np.asarray(im) > 0)
+
+
+def wash(a, inside, near=4):
+    """Outside of the covered dots nobody looks. Right beside them their nearest neighbour goes on, further out follows a soft wash: hard stripes there would cost as much room in the file as the cloth itself, and shine through from far away"""
+    from scipy.ndimage import distance_transform_edt
+    dist, (iy, ix) = distance_transform_edt(~inside, return_indices=True); close = dist <= near; out = a[iy, ix].astype(F32) * close[..., None]; steps = [(out, close.astype(F32))]
+    while min(steps[-1][1].shape) > 1: c, m = steps[-1]; H, W = m.shape[0] // 2 * 2, m.shape[1] // 2 * 2; s = lambda x: (x[:H:2, :W:2] + x[1:H:2, :W:2] + x[:H:2, 1:W:2] + x[1:H:2, 1:W:2]) / 4; steps.append((s(c), s(m)))
+    c, m = steps[-1]; low = c / np.maximum(m, 1e-9)[..., None]
+    for c, m in steps[-2::-1]: up = np.stack([np.asarray(Image.fromarray(low[..., k]).resize(m.shape[::-1], Image.BILINEAR)) for k in range(low.shape[2])], -1); k = np.minimum(m * 4, 1)[..., None]; low = up * (1 - k) + c / np.maximum(m, 1e-9)[..., None] * k
+    return np.where(close[..., None], out, low)
+
+
+def squeeze(path, size, quality, alpha, laid):
+    """a picture as WebP, as large as asked for"""
     im = Image.open(path); im = im.convert('RGBA' if alpha and im.mode == 'RGBA' else 'RGB')
     if max(im.size) > size: im = im.resize((im.width * size // max(im.size), im.height * size // max(im.size)), Image.LANCZOS)
     if min(im.size) < 1024: im = im.resize((max(1024, im.width), max(1024, im.height)), Image.BICUBIC)
-    b = io.BytesIO(); im.save(b, 'WEBP', quality=quality, method=4, exact=alpha); g.j.setdefault('images', []).append({'mimeType': 'image/webp', 'bufferView': g.view(b.getvalue()), 'name': os.path.basename(path)[:-4]})
-    g.j.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g.j['images']) - 1}}}); return len(g.j['textures']) - 1, b.tell()
+    if laid and im.mode == 'RGB': im = Image.fromarray(np.clip(wash(np.asarray(im), covered(laid, *im.size)) + .5, 0, 255).astype(np.uint8))
+    b = io.BytesIO(); im.save(b, 'WEBP', quality=quality, method=6, exact=alpha); return b.getvalue()
+
+
+def picture(g, path, data):
+    g.j.setdefault('images', []).append({'mimeType': 'image/webp', 'bufferView': g.view(data), 'name': os.path.basename(path)[:-4]}); g.j.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g.j['images']) - 1}}}); return len(g.j['textures']) - 1
 
 
 def rig(pieces):
@@ -68,15 +98,28 @@ def rig(pieces):
     return names, parent, world
 
 
-def material(g, mat):
-    c, nn, o, k, qc, qn = SIZES.get(mat, SIZES.get(SAME.get(mat), (2048, 2048, 1024, 0, 78, 72))); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; sizes = []; T = lambda s: next((q for q in (os.path.join(TEX, f'{x}_{s}.png') for x in (mat, SAME.get(mat, mat))) if os.path.exists(q)), '')
-    def add(s, *how):
-        q = T(s)
-        if q not in g.made: g.made[q], b = picture(g, q, *how); sizes.append(b)
+def source(mat, s): return next((q for q in (os.path.join(TEX, f'{x}_{s}.png') for x in (mat, SAME.get(mat, mat))) if os.path.exists(q)), '')
+
+
+def wanted(P):
+    """every picture of the pieces P once, with everything squeeze() needs. The stencils of the hair and the hair itself are used up to the edge and stay as they are"""
+    W = {}
+    for mat in dict.fromkeys(str(d['mat']) for d in P.values()):
+        c, nn, o, k, qc, qn = SIZES.get(mat, SIZES.get(SAME.get(mat))); laid = None if mat.startswith('hair') else [(d['uv'].astype(float), d['f']) for d in P.values() if str(d['mat']) == mat]
+        for s, size, q in (('color', c, qc), ('normal', nn, qn), ('orm', o, 80), ('mask', k, 80)):
+            if size and source(mat, s): W.setdefault(source(mat, s), (source(mat, s), size, q, s == 'color' and Image.open(source(mat, s)).mode == 'RGBA', laid))
+    return W
+
+
+def material(g, mat, data):
+    pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; sizes = []
+    def add(s):
+        q = source(mat, s)
+        if q not in g.made: g.made[q] = picture(g, q, data[q]); sizes.append(len(data[q]))
         return g.made[q]
-    pbr['baseColorTexture'] = {'index': add('color', c, qc, Image.open(T('color')).mode == 'RGBA')}; m['normalTexture'] = {'index': add('normal', nn, qn)}
-    t = add('orm', o, 80); pbr['metallicRoughnessTexture'] = {'index': t}; m['occlusionTexture'] = {'index': t}
-    if k and T('mask'): m['extras'] = {'mask': add('mask', k, 80)}
+    pbr['baseColorTexture'] = {'index': add('color')}; m['normalTexture'] = {'index': add('normal')}
+    t = add('orm'); pbr['metallicRoughnessTexture'] = {'index': t}; m['occlusionTexture'] = {'index': t}
+    if source(mat, 'mask') in data: m['extras'] = {'mask': add('mask')}
     if mat in MASKED: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = MASKED[mat]
     if mat in TWO or mat.startswith('cloth'): m['doubleSided'] = True
     g.j['materials'].append(m); print(f'  {mat}: textures {[round(x / 1e6, 2) for x in sizes]} MB'); return len(g.j['materials']) - 1
@@ -111,10 +154,11 @@ def export(only=None):
     for n in names:
         if parent[n]: nodes[ix[parent[n]]].setdefault('children', []).append(ix[n])
     roots = [i for i, n in enumerate(names) if not parent[n]]; ibm = np.stack([np.linalg.inv(world[n]).T for n in names]).astype(F32); g.j['skins'] = [{'joints': list(range(len(names))), 'skeleton': roots[0], 'inverseBindMatrices': g.acc(ibm, 'MAT4', target=None)}]
-    mats = {}; g.j['materials'], g.j['meshes'] = [], []; total = 0
+    mats = {}; g.j['materials'], g.j['meshes'] = [], []; total = 0; W = wanted(P)
+    with ProcessPoolExecutor(3) as pool: data = dict(zip(W, pool.map(squeeze, *zip(*W.values()))))
     for f, d in P.items():
         mat = str(d['mat']); v, n, uv, tri = d['v'].astype(F32), d['n'], d['uv'], d['f']
-        if mat not in mats: mats[mat] = material(g, mat)
+        if mat not in mats: mats[mat] = material(g, mat, data)
         jt, ww = four(d['w'], d['jn'].tolist(), ix); short = lambda a: np.round(np.clip(a, -1, 1) * 32767).astype(np.int16)
         a = {'POSITION': g.acc(v, 'VEC3', bounds=True), 'NORMAL': g.acc(short(n), 'VEC3', True), 'TEXCOORD_0': g.acc(np.round(uv * 65535).astype(np.uint16), 'VEC2', True) if uv.min() >= 0 and uv.max() <= 1 else g.acc(uv.astype(F32), 'VEC2'), 'JOINTS_0': g.acc(jt, 'VEC4'), 'WEIGHTS_0': g.acc(ww, 'VEC4', True)}
         if 'tan' in d: a['TANGENT'] = g.acc(short(d['tan']), 'VEC4', True)

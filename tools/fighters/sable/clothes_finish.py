@@ -52,7 +52,7 @@ def trace(v, f, s, step=.001):
 
 
 class Look:
-    """What a painter sees, one row per covered texture point: P place, N normal, T and B texture directions, M cloth metres, id patch, x values carried by the mesh, edge distance to the open edge, along place on it, ao"""
+    """What a painter sees, one row per covered texture point: P place, N normal, T and B directions of the cloth, M cloth metres, id patch, x values carried by the mesh, edge distance to the open edge, along place on it, ao"""
     def noise(q, scale, seed=0, octaves=1, gain=.5, squash=None): return C.noise(q.P if squash is None else q.P * np.array(squash), scale, seed, octaves, gain)
     def image(q, a, empty=0.): o = np.full((q.size, q.size) + a.shape[1:], empty, F32); o[q.mask] = a; return o
     def soft(q, h, s):
@@ -69,7 +69,7 @@ def finish(sheet, paint, around, body, name=None, rays=40, far=.10, ao_step=5, s
     S = sheet.size; q = Look(); q.size, q.px = S, sheet.px; ids = np.full((S, S), -1, np.int16); kx = max([0] + [p['x'].shape[1] for p in sheet.p if p.get('x') is not None]); A = np.zeros((S, S, 12 + kx), F32); V, F, U, NN, W, off = [], [], [], [], [], 0; q.names = [p['name'] for p in sheet.p]
     for i, p in enumerate(sheet.p):
         v, f, uv = p['v'], p['f'], p['uv']; n = p.get('n'); n = welded(v, f) if n is None else n; V.append(v); F.append(f + off); U.append(uv); NN.append(n); off += len(v); W.append(p['w'] if p.get('w') is not None else body.weights(v, only=p.get('only'), ban=p.get('ban')))
-        t, s = C.tangents(v, f, uv, n); x = np.zeros((len(v), kx)); 
+        t, s = C.tangents(v, f, p['uvm'], n); x = np.zeros((len(v), kx))          # along the threads, also where the patch lies upside down
         if p.get('x') is not None: x[:, :p['x'].shape[1]] = p['x']
         a, m = C.raster(uv, f, np.concatenate([v, n, t, s[:, None], p['uvm'], x], 1).astype(F32), S, S, 1.6); new = m & (ids < 0); ids[new] = i; A[new, :12 + kx] = a[new]
     q.mask = ids >= 0; a = A[q.mask]; del A; q.id = ids[q.mask]; q.P = a[:, :3].astype(float); q.N = unit(a[:, 3:6]); q.T = unit(a[:, 6:9] - q.N * (a[:, 6:9] * q.N).sum(1, keepdims=True)); q.B = np.cross(q.N, q.T) * np.sign(a[:, 9:10]); q.M = a[:, 10:12].astype(float); q.x = a[:, 12:]

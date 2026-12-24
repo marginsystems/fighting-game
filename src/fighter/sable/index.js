@@ -13,13 +13,13 @@ const LOOK = {
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in
 }
 
-// Every picture lies unpacked on the graphics card, four bytes a dot and a third more for its smaller copies: 934 MB as large as they are in the file. Small parts and soft pictures get less room there.
+// Every picture lies unpacked on the graphics card, four bytes a dot and a third more for its smaller copies: 839 MB as large as they are in the file. Small parts and soft pictures get less room there, that leaves 727, and 176 in low quality.
 // Longest side of colour, relief and roughness. Low quality, for phones, gets half of that, and only skin more than 1024. The mask is never touched: the drawing code measures the raised veins in dots of its size. The loader draws the eyes by itself and never looks at their pictures
 const ROOM = {
   skin_head: [4096, 4096, 2048], skin_body: [2048, 4096, 1024], skin_nails: [512, 512, 256], eyes: [32, 32, 32], teeth: [1024, 1024, 512],
   hair_cards: [2048, 1024, 1024], hair_braid: [1024, 1024, 512], hair_cap: [1024, 512, 512], metal_ring: [256, 256, 256],
-  cloth_top: [2048, 2048, 512], cloth_leggings: [2048, 2048, 512], cloth_wraps: [1024, 2048, 512], leather_gloves: [2048, 2048, 1024], leather_boots: [2048, 2048, 1024], leather_guards: [2048, 2048, 1024],
-  leather_strap: [1024, 1024, 512], metal_guards: [2048, 1024, 1024], metal_blades: [512, 512, 512],
+  cloth_top: [2048, 2048, 512], cloth_leggings: [3072, 3072, 1024], cloth_wraps: [1024, 2048, 512], leather_gloves: [2048, 2048, 1024], leather_boots: [2048, 2048, 1024], leather_guards: [2048, 2048, 1024],
+  leather_strap: [1024, 1024, 512], metal_guards: [1024, 1024, 1024], metal_blades: [512, 512, 512],
 }
 async function shrink(parts, low) {
   const done = new Set(), work = []

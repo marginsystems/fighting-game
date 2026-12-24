@@ -249,6 +249,41 @@ class Sheet:
         print(self.mat, 'texel', round(1000 / self.px, 2), 'mm'); return self
 
 
+    def nest(self, cells=320, tries=1500, seed=1):
+        """Finds a larger scale than pack() for patches that are no boxes: they lie by their true outline, upright or upside down, so that every thread keeps its direction. Tries many orders and goes on from the best one"""
+        from PIL import Image, ImageDraw
+        from scipy.fft import rfft2, irfft2, next_fast_len
+        from scipy.ndimage import binary_dilation
+        rng = np.random.default_rng(seed); Q = [(p['uvm'] - p['uvm'].min(0)) * p['zoom'] for p in self.p]; B = [q.max(0) for q in Q]; n, cell = len(Q), self.size / cells; size = np.array([b.prod() for b in B]); turned = lambda i, k: B[i] - Q[i] if k else Q[i]; fast = next_fast_len(cells * 2)
+        def shape(i, k, px):
+            q = turned(i, k) * px / cell; w, h = np.ceil(q.max(0)).astype(int) + 1; im = Image.new('L', (int(w) * 4, int(h) * 4)); d = ImageDraw.Draw(im)
+            for a, b, c in q[self.p[i]['f']] * 4: d.polygon([tuple(a), tuple(b), tuple(c)], fill=1, outline=1)
+            m = np.pad(np.asarray(im).reshape(h, 4, w, 4).max((1, 3)), 1).astype(np.float32); return m, binary_dilation(m > 0, np.ones((3, 3)))
+        def lay(M, order, turn, lean):
+            """every patch goes where it lies closest to the corner without touching what lies there already. Between two patches one cell stays empty"""
+            full = np.zeros((cells, cells), np.float32); at = {}
+            for i in order:
+                m, wide = M[i][turn[i]]; h, w = m.shape
+                if h > cells or w > cells: return None
+                y, x = np.nonzero(irfft2(rfft2(full, (fast, fast)) * np.conj(rfft2(m, (fast, fast))), (fast, fast))[:cells - h + 1, :cells - w + 1] < .5)
+                if not len(y): return None
+                k = np.argmin((y + h) * lean[0] + (x + w) * lean[1] + np.maximum(y + h, x + w) * lean[2]); y, x = y[k], x[k]; full[y:y + h, x:x + w] += wide; at[i] = (turn[i], x + 1, y + 1)
+            return at
+        self.pack(); px, good, at, M, big = self.px * .98, None, None, None, min(n, 10)
+        for _ in range(tries):
+            if M is None: M = [[shape(i, k, px * 1.01) for k in (0, 1)] for i in range(n)]
+            if good and rng.random() < .6:
+                o, turn, lean = list(good[0]), good[1].copy(), np.maximum(good[2] + rng.normal(0, .1, 3), .001); i, j = rng.integers(0, big, 2); o[i], o[j] = o[j], o[i]
+                if rng.random() < .5: turn[o[rng.integers(0, big)]] ^= 1
+            else: o = np.argsort(-size * np.exp(rng.normal(0, .5, n))).tolist(); turn = rng.integers(0, 2, n); lean = rng.random(3) ** 2 + .001
+            r = lay(M, o, turn, lean)
+            if r: px, at, good, M = px * 1.01, r, (o, turn, lean), None
+        if at and px > self.px:
+            self.px = px
+            for i, p in enumerate(self.p): k, x, y = at[i]; p['uv'] = (turned(i, k) * px + np.array([x, y]) * cell) / self.size
+        print(self.mat, 'texel', round(1000 / self.px, 2), 'mm, by outline'); return self
+
+
 def smooth_mesh(v, f, times=10, amount=.5, keep=None):
     n = len(v); e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.unique(np.sort(e, 1), axis=0); A = sp.csr_matrix((np.ones(2 * len(e)), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), (n, n)); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1); A = sp.diags(1 / d) @ A; v = v.copy(); q = amount if keep is None else amount * (1 - np.asarray(keep, float))[:, None]
     for _ in range(times): v = v + (A @ v - v) * q
