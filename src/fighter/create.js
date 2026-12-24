@@ -18,6 +18,8 @@ import { dress } from './shared/materials.js'
 import { Burn } from './shared/burn.js'
 import { kitOf, BASE } from './shared/kit.js'
 import { growHair } from './shared/hair.js'
+import { Ground } from './actor/ground.js'
+import { jointOf } from '../anim/mocap/joints.js'
 import { Xray } from './shared/xray.js'
 import { add, sub, rot, qmul, qinv, Q0, clamp, unit } from '../math.js'
 
@@ -26,6 +28,10 @@ export async function createFighter({ who, url, skeleton, renderer, quality = 'h
   if (quality !== 'low') roundBody(body.meshes)
   const f = new Fighter({ who, skeleton, renderer, quality, look, kit, body }); await f.look.preload(); return f   // the skeleton inside has to be there before the first super
 }
+
+// The soft shade under feet, hands and a back on the floor asks for the joints of a recorded body: here it gets ours in their place
+const OURS = new Map(['root', 'chest', 'neck', 'head', ...['R', 'L'].flatMap((s) => ['foot', 'toe', 'shin', 'thigh', 'fore', 'hand'].map((n) => n + s))].map((n) => [jointOf(n), n]))
+const shadeOf = (f) => new Ground({ group: f.group, get P() { return f.P }, actor: { index: { get: (j) => f.index.get(jointName(OURS.get(j))) } } })
 
 // our bones in their rest pose: arms hanging
 function standing({ bones }) { const p = []; for (const b of bones) p.push(b.up < 0 ? b.at.slice() : add(p[b.up], b.at)); return { p, q: bones.map(() => Q0) } }
@@ -63,7 +69,7 @@ class Fighter {
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); part.weights = m.morphTargetInfluences; return m
     })
-    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.act.fit(this.lids || []); this.rig = null; this.lamps.add(this); this.reset()
+    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.act.fit(this.lids || []); this.ground = shadeOf(this); this.rig = null; this.lamps.add(this); this.reset()
   }
   // for the test page: show one number of the light instead of the picture
   peek(expression) { this.debug = expression; this.key = expression || ''; for (const m of this.meshes) m.material.needsUpdate = true }
@@ -106,6 +112,7 @@ class Fighter {
       const q = this.D[i], t = sub(this.P[i], rot(q, B[i].p)); T[i * 4] = q[0]; T[i * 4 + 1] = q[1]; T[i * 4 + 2] = q[2]; T[i * 4 + 3] = q[3]; const o = (n + i) * 4; T[o] = t[0]; T[o + 1] = t[1]; T[o + 2] = t[2]
       if (M) { const [x, y, z, w] = q, m = i * 16; M[m] = 1 - 2 * (y * y + z * z); M[m + 1] = 2 * (x * y + z * w); M[m + 2] = 2 * (x * z - y * w); M[m + 3] = 0; M[m + 4] = 2 * (x * y - z * w); M[m + 5] = 1 - 2 * (x * x + z * z); M[m + 6] = 2 * (y * z + x * w); M[m + 7] = 0; M[m + 8] = 2 * (x * z + y * w); M[m + 9] = 2 * (y * z - x * w); M[m + 10] = 1 - 2 * (x * x + y * y); M[m + 11] = 0; M[m + 12] = t[0]; M[m + 13] = t[1]; M[m + 14] = t[2]; M[m + 15] = 1 }
     }
+    if (this.ground) { this.ground.update(); if (!this.meshes.some((m) => m.visible)) this.ground.mesh.visible = false }      // a scene that takes the body apart hides it: no shade without a body
     this.tPose.needsUpdate = true; if (this.plainBones?.boneTexture) this.plainBones.boneTexture.needsUpdate = true
   }
   // some points of the body in the world, for the shadow box
@@ -164,5 +171,5 @@ class Fighter {
   burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
   reset({ keep = false } = {}) { this.act.reset(); this.sim.ready = false; this.was = 0; this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); for (const e of this.extras) e.reset?.(keep) }
-  dispose() { this.gone = true; for (const e of this.extras) e.dispose?.(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose(); this.tPose.dispose(); this.plainBones.dispose() }
+  dispose() { this.gone = true; for (const e of this.extras) e.dispose?.(); this.ground.dispose(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose(); this.tPose.dispose(); this.plainBones.dispose() }
 }
