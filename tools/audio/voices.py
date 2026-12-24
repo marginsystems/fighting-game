@@ -226,15 +226,15 @@ def mako():
     a, b, c = clip('218894'), clip('218895'), clip('218893'); m = lambda x, s, e, to=1., **k: body(x, s, e, to, **{'want': MAKO, 'rough': -15, **k})
     r = lambda x, s, e, to: m(x, s, e, to, much=.45, rough=None); g = lambda x, s, e, to: m(x, s, e, to, beast=-12, rough=None, end=.08); huff = lambda s, e, to=.8: r(clip('85536'), s, e, to)  # real hits, and his breath pressed out
     fighter('mako', {
-        'effort_light': [m(a, 9.2, 9.52), huff(8.24, 8.6, .88), winded(r(clip('401340'), 7.7, 8.2, .8), .09, huff(6.7, 7.05), -4), m(clip('401340'), 9.24, 9.5, rough=None), m(clip('401340'), .48, .7, .84, rough=None), g(a, 12.82, 13.07, .88)],
-        'effort_heavy': [m(a, 0, .58, .84), m(a, 4.05, 4.54, .9), m(a, 6.1, 6.78), m(clip('80438'), 1.8, 2.3, .9, rough=None), m(c, 5.94, 6.6, 1.1), m(clip('256603'), 3.64, 4.25, .9, rough=None)],
+        'effort_light': [m(a, 9.2, 9.52), huff(8.24, 8.6, .88), g(clip('128227'), 4.14, 4.46, .88), g(clip('80438'), .06, .4, .76), m(clip('401340'), .48, .7, .84, rough=None), g(a, 12.82, 13.07, .88)],
+        'effort_heavy': [m(a, 0, .58, .84), g(a, 4.05, 4.54, .76), m(a, 6.1, 6.78), m(clip('80438'), 1.8, 2.3, .9, rough=None), m(c, 5.94, 6.6, 1.1), m(clip('256603'), 3.64, 4.25, .9, rough=None)],
         'shout': [m(clip('249807'), .46, 1.88, .82, beast=-9, rough=None, end=.12), m(clip('416538'), .06, .56, .8, beast=-9, rough=None, end=.1), m(clip('381943'), .02, 1.03, .82, beast=-9, rough=None, end=.12)],
         'pain_light': [r(clip('404327'), .16, .52, .88), m(clip('128227'), 10.45, 10.76, .8, rough=None), g(clip('404327'), 2.77, 3.2, .88), g(clip('178410'), 1.07, 1.6, .88), m(b, 9.74, 10.1, 1.1), m(clip('401340'), 5.76, 6.1, .8, rough=None)],
-        'pain_heavy': [m(a, 10.54, 11.26, .72), g(clip('256603'), .29, .97, .8), g(clip('80438'), 3.66, 4.29, .76), m(clip('80438'), 5.66, 6.5, .9, rough=None), winded(r(clip('401340'), 1.1, 1.55, .8), .09, huff(8.24, 8.6), -4), winded(m(clip('404327'), .66, 1.12, .8, rough=None), .09, huff(6.7, 7.05), -4)],
+        'pain_heavy': [m(a, 10.54, 11.26, .72), g(clip('256603'), .29, .97, .8), g(clip('80438'), 3.66, 4.29, .76), g(clip('80438'), 5.66, 6.5, .76), winded(r(clip('401340'), 1.1, 1.55, .8), .09, huff(8.24, 8.6), -4), winded(m(clip('404327'), .66, 1.12, .8, rough=None), .09, huff(6.7, 7.05), -4)],
         'ko': [m(clip('84353'), .09, 1.7, .72, beast=-10, rough=None, end=.25), m(clip('178410'), 2.1, 3.54, .78, beast=-10, rough=None, end=.25), m(clip('396799'), 0, 1.96, .74, beast=-10, rough=None, end=.25)],
         'breath': [m(clip('345459'), 2.2, 3.2, .8, rough=None, much=.5, end=.12, floor=-60), m(clip('345459'), 8.2, 9.15, .8, rough=None, much=.5, end=.12, floor=-60), m(clip('345459'), 4.8, 6.75, .85, rough=None, much=.5, end=.12, floor=-60), m(clip('401340'), 3.8, 4.5, .85, rough=None, end=.1)],
-        'jump': [m(b, 4.17, 4.6), m(b, 6.93, 7.34, .9), m(clip('344415'), .1, .64, .9, rough=None)],
-        'land_hurt': [m(c, 15.5, 16.0, .95), g(clip('128227'), 2.2, 2.51, .88), m(clip('427972'), 8.12, 8.5, .8, rough=None)],
+        'jump': [g(b, 4.17, 4.58, .76), m(b, 6.93, 7.34, .9), m(clip('344415'), .1, .64, .9, rough=None)],
+        'land_hurt': [g(clip('404327'), 1.53, 1.93, .88), g(clip('128227'), 2.2, 2.51, .88), m(clip('427972'), 8.12, 8.5, .8, rough=None)],
         'win': [m(clip('239575'), .55, 2.75, .7, much=.6, end=.2), m(take('mako', 'scrap', 3), .3, 9, .92, rough=None, much=.6, end=.1), m(take('mako', 'down', 1), 1.3, 9, .92, rough=None, much=.6, end=.1)],
     })
 

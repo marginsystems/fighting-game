@@ -102,6 +102,7 @@ export function createScene(M, fight, voice, crowd) {
   function cue(word, e, t) {
     if (word === last[0] && Math.abs(t - last[1]) < .02) return; last = [word, t, e]          // twice in one picture is one sound
     if (!id && !pose) { pose = ENTERS[word] || ''; taken = recorded() }
+    if (!id && !taken && pose.startsWith('win_') && !Object.keys(count).length) voice.posed(t)
     if (own && !cued) { cued = true; M.duck('cue', -9, t, 30, .8) }      // from here on the picture has the say, not the music
     for (const [name, more] of entry(word)) if (name) { const all = { ...more, ...e, db: (more?.db || 0) + (e.db || 0), x: more?.x ?? e.x }; if (more?.wait > .02) later(t + more.wait, name, all); else sound(name, all, t) }
   }
@@ -165,7 +166,7 @@ export function createScene(M, fight, voice, crowd) {
     },
     // a super follows the clock of the rules, so slow motion moves its sounds too. Without a match the event may bring one: seconds in, steps out. A finisher has a clock of its own
     update(m, t) {
-      match = m; fight.free = !recorded(); while (queue.length && queue[0].at <= t + .02) { const { at, name, e } = queue.shift(); sound(name, e, Math.max(at, t)) }
+      match = m; while (queue.length && queue[0].at <= t + .02) { const { at, name, e } = queue.shift(); sound(name, e, Math.max(at, t)) }
       const now = own ? t - began : m ? (m.cinema?.id === id ? m.cinema.t : -1) : clock ? clock(t - began) : (t - began) * 60; while (plan && next < plan.length && now >= plan[next][0]) { const [, name, e] = plan[next++]; cue(name, e || {}, t) }
     },
   }

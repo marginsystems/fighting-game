@@ -83,6 +83,13 @@ test('the next match begins without a word about the last one', () => {
   cut.length = 0; hear('win', 30, { side: 0 }); show.menu('versus', { names: ['sable', 'mako'] }, 30.4); assert.ok(cut.includes('call_sablewins')); cut.length = 0; hear('round', 32.3, { n: 1 }); assert.ok(!cut.some((n) => n.startsWith('call_')), 'the names may end')
 })
 
+test('the last word of a winner waits for his pose, and after a finisher it does not', () => {
+  const M = paper(), show = createStageSound(M), said = {}, play = M.play, hear = (n, t, e = {}) => show.hear(n, e, t), near = (n, t) => assert.ok(Math.abs(said[n] - t) < .01, `${n} at ${said[n]}, not ${t}`); show.start(0); show.fight.cast.splice(0, 2, 'sable', 'mako'); M.play = (n, o) => { const h = play(n, o); said[n] = h.at; return h }
+  hear('win', 10, { side: 1 }); near('call_makowins', 10.3); near('mako_win', 12.1); hear('cue', 10.93, { name: 'rise', x: 0 }); near('mako_win', 14.1); near('call_makowins', 10.3); hear('round', 20, { n: 1 })
+  hear('win', 30, { side: 1, perfect: true }); near('call_makowins', 31.8); hear('cue', 30.93, { name: 'rise', x: 0 }); near('call_makowins', 33.3); near('mako_win', 35.1); hear('round', 40, { n: 1 })
+  hear('win', 50, { side: 0 }); hear('cue', 50.4, { name: 'draw', x: 0 }); near('sable_win', 53.2); hear('round', 60, { n: 1 }); hear('win', 70, { side: 0 }); near('sable_win', 72.1)
+})
+
 test('words of a scene', () => {
   const want = { rain_stop: 'freeze', time_stop: 'freeze', rain_start: 'release', time_start: 'release', hanging_drops: 'drops', hammer_drop: 'press', hammer_rise: 'rise', hammer_release: 'latch', furnace_door: 'door', furnace_roar: 'blaze', bone_crack: 'snap', heartbeat: 'heart', silence: 'silence', last_cut: 'cut', slash: 'line', all_cuts_open: 'open', sheathe: 'sheathe', impact_big: 'boom', chain_hook: 'hook', gears_jam: 'jam', crane: 'crane', bell: 'bell', shatter: 'burst', lever: 'latch', footstep: 'stomp', camera_whoosh: 'whip', chain: 'chain', 'cuts.walk': 'stomp', 'furnace.door': 'door', 'gears.jam': 'jam', throat: 'grab', draw_blade: 'draw' }
   for (const [word, name] of Object.entries(want)) assert.equal(sense(word), name, word); assert.equal(sense('zzz'), undefined)
