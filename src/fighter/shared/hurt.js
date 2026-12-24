@@ -94,9 +94,15 @@ uniform sampler2D tHurt; uniform vec2 uHurt; uniform vec4 uRedAt[4]; uniform flo
     #endif
     S.N = normalize(S.N + up);
   }
-  if (vDust > .004) {                                 // dust and grit of the floor, thick on what lay below
-    float g = noise3(vRest * 52.) * .55 + noise3(vRest * 190.) * .45, d = smoothstep(.62 - vDust * .75, .98 - vDust * .55, g + .18 * S.cav) * smoothstep(0., .12, vDust);
-    S.col = mix(S.col, vec3(.175, .160, .148) * (.7 + .6 * g), d * .72); S.rough = mix(S.rough, .82, d * .8); S.film *= 1. - .75 * d;
+  if (vDust > .004) {                                 // dust of the floor on what lay below: soft clouds of powder, fine grit, and scuffs where cloth was dragged
+    float k = min(vDust, 1.), px = length(fwidth(vRest)), cloud = noise3(vRest * 17.) * .5 + noise3(vRest * 51. + 5.) * .5, grit = mix(noise3(vRest * 460.), .5, smoothstep(.0007, .0022, px)), g = noise3(vRest * 150.);
+    float d = k * smoothstep(.16, .92, cloud + .24 * k) * mix(.55, 1.15, grit) * mix(.80, 1.15, g);
+    #ifdef SKIN
+    vec3 powder = mix(vec3(.315, .285, .258), S.col, .30); d = min(d * .60, .46);
+    #else
+    d += k * k * .28 * smoothstep(.54, .82, noise3(vRest * vec3(170., 24., 170.))) * cloud; vec3 powder = vec3(.155, .144, .134) * (.8 + .4 * grit); d = min(d * (.62 + .30 * S.cav), .56);
+    #endif
+    S.col = mix(S.col, powder, d); S.rough = mix(S.rough, .82, d * .9); S.film *= 1. - .85 * d;
   }
 }` : ''),
 }
@@ -234,7 +240,7 @@ export class Hurt {
     const { P, D, bones, pose } = this.body, row = bones.length * 12
     for (let i = 0; i < bones.length; i++) {
       const r = LIES[(bones[i].helper ? bones[bones[i].up] : bones[i]).name.replace(/_[rl]$/, '')]; if (!r || P[i][1] > r) continue
-      const w = rot(qinv(D[i]), [0, -1, 0]), o = row + i * 4, k = pose[o + 3] > 0 ? Math.min(1, time * 6) : 1; for (let c = 0; c < 3; c++) pose[o + c] += (w[c] - pose[o + c]) * k; pose[o + 3] = Math.min(1, pose[o + 3] + time * 3.5)
+      const w = rot(qinv(D[i]), [0, -1, 0]), o = row + i * 4, k = pose[o + 3] > 0 ? Math.min(1, time * 6) : 1; for (let c = 0; c < 3; c++) pose[o + c] += (w[c] - pose[o + c]) * k; pose[o + 3] = Math.max(pose[o + 3], Math.min(bones[i].name === 'Head' ? .4 : .8, pose[o + 3] + time * .9))
     }
   }
   update(dt, real) {
