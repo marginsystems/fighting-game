@@ -29,7 +29,7 @@ attribute vec4 _edge, color; varying vec3 vP, vN; varying vec2 vUv; varying vec4
 #if defined(MAPPED)
 attribute vec2 uv1; varying vec2 vL;
 #elif defined(DOTS)
-attribute vec4 cool, hot; varying vec3 vCool, vHot;
+attribute vec4 cool, hot; centroid varying vec3 vCool, vHot;
 #else
 attribute float ao; varying float vA; varying vec3 vR, vRn; uniform mat4 uRest;
 #endif
@@ -66,7 +66,7 @@ uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform
 #if defined(MAPPED)
 uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
-uniform vec2 uRange; varying vec3 vCool, vHot;
+uniform vec2 uRange; centroid varying vec3 vCool, vHot;
 #else
 varying float vA; varying vec3 vR, vRn; uniform vec3 uCube[12];
 vec3 cube(vec3 n) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; return (uCube[x] * s.x + uCube[y] * s.y + uCube[z] * s.z) * uCool + (uCube[x + 6] * s.x + uCube[y + 6] * s.y + uCube[z + 6] * s.z) * uHot; }
@@ -133,7 +133,7 @@ varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC; uniform sampler2D tD
 #if defined(MAPPED)
 varying vec2 vL;
 #elif defined(DOTS)
-varying vec3 vCool, vHot;
+centroid varying vec3 vCool, vHot;
 #else
 varying float vA;
 #endif
