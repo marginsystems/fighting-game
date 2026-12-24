@@ -9,7 +9,8 @@ import { marker } from './mark.js'
 // words that change: the old one leaves upward while the new one arrives
 export function words(className, first = '') {
   const a = el('span.w', first), b = el('span.w'), box = el('span.words.' + className, a, b), m = [move(a, { y: 0, o: 1 }), move(b, { y: 8, o: 0 })]; let on = 0, was = first
-  return { box, get text() { return was }, set(text) { if (text === was) return; was = text; m[on].to({ y: -8, o: 0 }, SNAP); on = 1 - on; (on ? b : a).textContent = text; m[on].set({ y: 9 }).to({ y: 0, o: 1 }, SNAP) } }
+  // now: the one of the two that is to be read
+  return { box, get text() { return was }, get now() { return on ? b : a }, set(text) { if (text === was) return; was = text; m[on].to({ y: -8, o: 0 }, SNAP); on = 1 - on; (on ? b : a).textContent = text; m[on].set({ y: 9 }).to({ y: 0, o: 1 }, SNAP) } }
 }
 
 // a mouse that only lies there chooses nothing, whatever moves in under it

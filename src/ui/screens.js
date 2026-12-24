@@ -147,9 +147,11 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
       if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
     }
-    s.came = () => fonts().then(() => { if (now !== s) return; cast ||= casting(foundry, name, s.text.split(' '), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
+    // a line that is longer than the column takes two rows, and everything under it makes room
+    const room = () => { const h = sub.now.offsetHeight; if (h) sub.box.style.height = h + 'px' }
+    s.came = () => fonts().then(() => { if (now !== s) return; room(); cast ||= casting(foundry, name, s.text.split(' '), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
     s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, t.toUpperCase().split(' '), { px: 'high' }).spec())
-    s.went = () => { cast?.hide(); cast = null }; s.fit = () => cast?.size(); return s
+    s.went = () => { cast?.hide(); cast = null }; s.fit = () => { room(); cast?.size() }; return s
   }
 
   /* ---- finisher prompt: two ways to end it, with their keys and the time that is left ---- */

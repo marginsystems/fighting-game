@@ -77,8 +77,8 @@ export function createUI(root, { onAction = () => {} } = {}) {
     prompt(text) { told = text || ''; if (told) tip.replaceChildren(...keyed(told)); return hinting() },
     // a note goes by itself. In a scene it stands in the lower black bar, never on the picture
     toast(text, seconds = 1.8) {
-      const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; if (told) hinting(); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)
-      return new Promise((go) => later(seconds, () => { if (mine === turn) { noted = false; toast.to({ y: from * 8, o: 0 }, SNAP); if (told) hinting() } go() }))
+      const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; touch.note(true); if (told) hinting(); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)
+      return new Promise((go) => later(seconds, () => { if (mine === turn) { noted = false; touch.note(false); toast.to({ y: from * 8, o: 0 }, SNAP); if (told) hinting() } go() }))
     },
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
     title(d) { clean(); kit.show('title', d) },
