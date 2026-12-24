@@ -100,7 +100,7 @@ export class Smoke {
   }
   // kind: BURST, ROLL or WISP. solid 0..1, tint: the colour of the smoke itself, heat: how bright its hot gas burns. grow: 2 swells evenly, 20 bursts out and then hangs. from: how many pictures of its book it leaves out
   add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0, long = 1 } = {}) {
-    if (!heat) { solid *= .62; life *= .8; s1 *= .85 }             // cold dust stays thin: the fighters are what one looks at
+    if (!heat) { solid *= .62; life *= .8; s1 *= .85 } else { solid *= .86; life *= .58; s1 *= .92 }          // cold dust stays thin and burnt gas is gone soon: the fighters are what one looks at
     const t = (real ? this.real : this.now) + wait, i = this.pool.take(this.now + wait + life + (real ? 1 : 0)), d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = life
     d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = turn; d[i + 11] = spin; d[i + 12] = Math.min(kind.first + from, kind.last - 1); d[i + 13] = grow; d[i + 14] = kind.pace; d[i + 15] = solid
     d[i + 16] = drag; d[i + 17] = lift; d[i + 18] = near; d[i + 19] = (real ? 1 : 0) + (low ? 2 : 0) + (flip ? 4 : 0); d[i + 20] = tr; d[i + 21] = tg; d[i + 22] = tb; d[i + 23] = heat; d[i + 24] = this.real - this.now; d[i + 25] = long

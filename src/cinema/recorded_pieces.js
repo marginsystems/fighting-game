@@ -10,13 +10,25 @@ void main() {`
 const TAIL = (kind) => /* glsl */`
   vec3 cutAt = (inverse(viewMatrix) * vec4(-vViewPosition, 1.)).xyz;
   ${kind === 'steel' ? `{ vec3 q = vOwnAt * uHeat.w; float n = cutNoise(q * 13.) * .5 + cutNoise(q * 31.) * .3 + cutNoise(q * 77.) * .2, h = uHeat.x, edge = mix(.24, .74, h), open = 1. - smoothstep(edge - .06, edge + .05, n), rough = cutNoise(q * 160.);
-    gl_FragColor.rgb = gl_FragColor.rgb * mix(.45, 1.05, n) * mix(.8, 1.1, rough) + glow(clamp(h * .75 + .22, 0., .92)) * open * smoothstep(.015, .06, h) + vec3(.9, .13, .02) * h * h * (1. - open); }` : ''}
+    gl_FragColor.rgb = gl_FragColor.rgb * mix(.45, 1.05, n) * mix(.8, 1.1, rough) + glow(clamp(h * .75 + .22, 0., .92)) * open * smoothstep(.015, .06, h) + vec3(.9, .13, .02) * h * h * h * h * (1. - open); }` : ''}
   #if NUM_CLIPPING_PLANES > 0
   { float near = 9.; for (int i = 0; i < ${MOST}; i++) near = min(near, clippingPlanes[i].w - dot(vClipPosition, clippingPlanes[i].xyz) + (1. - uShow[i]) * 9.);
     float thin = uEdge.y * mix(.5, 1.4, cutNoise(cutAt * 41.)), line = 1. - smoothstep(thin * .3, thin, near); gl_FragColor.rgb = mix(gl_FragColor.rgb, uLine * uEdge.w, line * uEdge.x);
     ${kind === 'cloth' || kind === 'hair' ? '' : 'if (!gl_FrontFacing) { float n = cutNoise(cutAt * 60.); gl_FragColor.rgb = uInside * (.55 + .9 * n) + uLine * uEdge.z * smoothstep(.5, .9, n); }'} }
   #endif
   #include <fog_fragment>`
+
+// raw cast steel: a black skin that flakes off, bare grey metal below it, sand and pits of the mould. It ran down over the body and set there, so it is thicker than skin and hangs in ridges
+const CAST = {
+  '#include <map_fragment>': `vec3 oreAt = vOwnAt * uHeat.w; float oreBig = cutNoise(oreAt * 11.) * .5 + cutNoise(oreAt * 27.) * .32 + cutNoise(oreAt * 71.) * .18, crust = smoothstep(.40, .47, oreBig), sand = cutNoise(oreAt * 330.), pit = smoothstep(.70, .82, cutNoise(oreAt * 120.));
+  diffuseColor.rgb = mix(vec3(.34, .325, .305), vec3(.040, .043, .050) * (.75 + .6 * cutNoise(oreAt * 45.)), crust) * (.82 + .3 * sand) * (1. - .55 * pit); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .045, .028), .30 * smoothstep(.55, .75, cutNoise(oreAt * 19. + 7.)) * crust);`,
+  '#include <roughnessmap_fragment>': 'float roughnessFactor = clamp(mix(.40, .80, crust) + (sand - .5) * .22 + pit * .2, .2, 1.);',
+  '#include <metalnessmap_fragment>': 'float metalnessFactor = mix(1., .45, crust);',
+  '#include <normal_fragment_maps>': `{ float tall = crust * .0011 + cutNoise(oreAt * 60.) * .0012 + sand * .00022 - pit * .0010 + cutNoise(oreAt * vec3(34., 7., 34.)) * .0040; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(tall) * r1 + dFdy(tall) * r2)); }`,
+}
+const THICK = `#include <begin_vertex>
+  { vec3 q = position * uHeat.w; float run = sin(q.x * 61. + sin(q.y * 7.) * 1.6) * sin(q.z * 57. + sin(q.y * 9. + 2.) * 1.4), lump = sin(q.x * 23. + 1.) * sin(q.y * 19.) * sin(q.z * 27. + 2.); transformed += normalize(objectNormal) * (.0052 + .0030 * run + .0026 * lump) / uHeat.w; }`
 
 export class Pieces {
   // h: one of world.cast. steel: a casting instead of the real surfaces
@@ -32,9 +44,9 @@ export class Pieces {
     for (const m of body.meshes) {
       const kind = body.parts?.find((p) => p.geometry === m.geometry)?.kind || 'skin', base = m.material, c = this.steel ? new THREE.MeshStandardMaterial({ color: 0x8f9296, metalness: 1, roughness: .34 }) : new THREE.MeshPhysicalMaterial({ transparent: base.transparent, depthWrite: base.depthWrite }), type = this.steel ? 'steel' : kind
       if (!this.steel) c.defines = { ...base.defines }; c.side = THREE.DoubleSide; c.shadowSide = THREE.FrontSide; c.forceSinglePass = true; c.clippingPlanes = planes; c.clipShadows = true; c.alphaToCoverage = false
-      c.onBeforeCompile = (s, r) => { if (!this.steel) base.onBeforeCompile(s, r); Object.assign(s.uniforms, this.u, { uShow: show }); if (this.steel) s.vertexShader = s.vertexShader.replace('void main() {', () => 'varying vec3 vOwnAt;\nvoid main() { vOwnAt = position;'); s.fragmentShader = s.fragmentShader.replace('void main() {', () => HEAD(type)).replace('#include <fog_fragment>', () => TAIL(type)) }
+      c.onBeforeCompile = (s, r) => { if (!this.steel) base.onBeforeCompile(s, r); Object.assign(s.uniforms, this.u, { uShow: show }); if (this.steel) { s.vertexShader = s.vertexShader.replace('void main() {', () => 'varying vec3 vOwnAt; uniform vec4 uHeat;\nvoid main() { vOwnAt = position;').replace('#include <begin_vertex>', () => THICK); for (const [a, b] of Object.entries(CAST)) s.fragmentShader = s.fragmentShader.replace(a, () => b) } s.fragmentShader = s.fragmentShader.replace('void main() {', () => HEAD(type)).replace('#include <fog_fragment>', () => TAIL(type)) }
       c.customProgramCacheKey = () => (this.steel ? 'casting' : base.customProgramCacheKey() + ' piece')
-      const o = new THREE.SkinnedMesh(m.geometry, c); o.bindMode = 'detached'; o.bind(body.skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = kind !== 'eyes'; o.receiveShadow = true; o.layers.set(3); o.matrixAutoUpdate = false
+      const o = new THREE.SkinnedMesh(m.geometry, c); if (m.morphTargetInfluences) { o.morphTargetInfluences = m.morphTargetInfluences; o.morphTargetDictionary = m.morphTargetDictionary } o.bindMode = 'detached'; o.bind(body.skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = kind !== 'eyes'; o.receiveShadow = true; o.layers.set(3); o.matrixAutoUpdate = false
       if (!this.steel) o.onBeforeRender = () => { if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }
       root.add(o)
     }

@@ -93,8 +93,8 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
   if (!settings.sound) safe(() => audio.setMuted?.(true)); for (const k of [...Object.keys(LOUD), 'camera', 'quality', 'blood']) apply(k); memory.on(apply)
 
   // ---- who hears about what
-  const power = (e) => POWER[e.kind] || .5
-  events.on('hit', (e) => { const p = power(e); world.fx.hit({ ...e, z: .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p); input.shake?.(e.side, p * .8, p, 60 + p * 110); if (p > .5) input.shake?.(e.by, p * .3, p * .5, 50) })
+  const power = (e) => POWER[e.kind] || .5; world.listen?.(events)          // bodies that snap, faces, and the jolt of the picture: view/feel.js, view/moods.js
+  events.on('hit', (e) => { const p = power(e); world.fx.hit({ ...e, z: e.z ?? .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p); input.shake?.(e.side, p * .8, p, 60 + p * 110); if (p > .5) input.shake?.(e.by, p * .3, p * .5, 50) })
   events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].who }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry(e))
   events.on('hit', (e) => { if (!e.scene && !e.last) world.director.combo?.(e.combo || 0, e.dir || 1) })
   events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })

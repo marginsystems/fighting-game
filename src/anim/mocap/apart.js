@@ -27,11 +27,11 @@ export function need(a, b, dir, { only = null, far = .6, core = false } = {}) {
   return { most, at }
 }
 // the space between the striking bones of a and the front of b, seen along dir. Infinity when they pass each other
-export function gap(a, b, dir, only) {
+export function gap(a, b, dir, only, deep = .75) {          // deep: how much it counts that they pass beside each other
   const A = a.xyz, B = b.xyz; let best = Infinity, at = null
   for (let i = 0; i < A.length; i += 4) {
     if (!only.includes(a.list[i / 4][4])) continue
-    for (let j = 0; j < B.length; j += 4) { const r = A[i + 3] + B[j + 3] * 1.0, y = A[i + 1] - B[j + 1], z = (A[i + 2] - B[j + 2]) * .75, h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g < best) { best = g; at = [B[j] - dir * B[j + 3], A[i + 1], A[i + 2]] } }
+    for (let j = 0; j < B.length; j += 4) { const r = A[i + 3] + B[j + 3] * 1.0, y = A[i + 1] - B[j + 1], z = (A[i + 2] - B[j + 2]) * deep, h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g < best) { best = g; at = [B[j] - dir * B[j + 3], A[i + 1], A[i + 2]] } }
   }
   return { gap: best, at }
 }

@@ -408,7 +408,7 @@ export class Match {
       o.go('guard'); o.stun = h.guard; o.crouched = low; o.vx = from * h.push * .8; if (!shot && h.push > 0 && Math.abs(o.x) > EDGE - .1) f.carry = -from * h.push * .7
       this.close(f, o, h, shot); if (shot || def?.special || def?.super) o.hp = Math.max(Math.min(o.hp, 1), o.hp - Math.round(h.dmg * .1))          // specials cost a little even when blocked, but never the round
       this.gain(o, .05); this.gain(f, .05); if (!shot) f.landed = 'block'; this.freeze(h.stop * .7)
-      this.send('block', { x, y, side: o.side, by: f.side, kind: h.kind, dir: from }); return 'block'
+      this.send('block', { x, y, side: o.side, by: f.side, kind: h.kind, dir: from, move: shot ? 'shot' : move }); return 'block'
     }
     // armour shrugs blows off
     const arm = guardedBy?.armor

@@ -1,0 +1,61 @@
+// A blow reaches its mark. While the limb is on its way, the pose it will have at contact is known, and with it the space that will be left to the other body.
+// The one who strikes glides over that space during the wind-up: nothing jumps at contact and no fist stops in the air. Only looks, the rules have already decided who is hit.
+import { Balls, gap } from './apart.js'
+import { clamp, qmul, rot, RAD } from '../../math.js'
+import { EDGE, DT } from '../../sim/match.js'
+
+const LEAD = 12, FAR = .62, FAST = .085          // steps before contact in which the way is made, the longest way in metres, the longest way in one step
+
+export class Aim {
+  // cast: both fighters with anim (player.js) and balls (apart.js)
+  constructor(cast) { this.cast = cast; this.known = cast.map(() => new Map()); this.clear() }
+  clear() { this.at = [null, null] }
+
+  // the striking body at rule time t of a clip, seen from the place where the rules have it. Read once
+  ghost(i, id, t) {
+    const key = id + ':' + t, known = this.known[i]; if (known.has(key)) return known.get(key)
+    const M = this.cast[i].anim, c = M.clips[id], q = new Float32Array(M.n * 4), hip = [0, 0, 0], P = [], R = []; M.read(c, M.picture(c, t), q, hip); if (c.how === 'air') hip[1] = M.tall * .985 + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0)
+    for (let b = 0; b < M.n; b++) {
+      const up = M.bones[b].up, k = b * 4, l = [q[k], q[k + 1], q[k + 2], q[k + 3]], h = -(c.tilt || 0) * RAD / 2
+      if (up < 0) { P[b] = hip; R[b] = h ? qmul([0, 0, Math.sin(h), Math.cos(h)], l) : l } else { R[b] = qmul(R[up], l); const v = rot(R[up], M.t[b]); P[b] = [P[up][0] + v[0], P[up][1] + v[1], P[up][2] + v[2]] }
+    }
+    const g = new Balls({ index: M.index, P }); known.set(key, g); return g
+  }
+
+  // the next steps of f as the rules will move them (match.js: attack, move): place, height and the count of the move in each
+  path(f) {
+    const d = f.state === 'attack' ? f.def : null, first = d?.hits[0], out = []; let { x, y, vx, vy, carry = 0 } = f, was = f.seen ?? 0, t = f.f
+    for (let k = 0; k < LEAD; k++) {
+      if (d) {
+        const old = was, at = (e) => old < e && t >= e; was = t; if (!d.air && !d.rise) vx = 0; vx += carry; carry *= .86
+        if (d.step && first && t >= 2 && t <= first.from) vx += f.face * d.step * 60 / (first.from - 1); for (const [a, b, v] of d.drive || []) if (t >= a && t <= b) vx = f.face * v
+        if (d.rise && at(d.rise[0])) { vy = d.rise[1]; vx = f.face * d.rise[2]; y = Math.max(y, .01) }
+        if (d.dive) { if (at(d.dive[0])) { vx = f.face * d.dive[1]; vy = d.dive[2] } else if (t < d.dive[0]) { vx *= .8; vy = Math.max(vy, 0) * .8 } }
+      }
+      if (y > 0 || vy > 0) { if (!(d?.dive && t >= d.dive[0])) vy -= f.d.gravity * DT * (f.state === 'float' ? .92 + Math.min(.6, f.juggle * .06) : 1); y += vy * DT; if (y <= 0) y = vy = vx = 0 }
+      x = clamp(x + vx * DT, -EDGE, EDGE); out.push([x, y, t]); t++
+    }
+    return out
+  }
+
+  // apart: how far both already stand beside the place of the rules (apart.js), df: steps since the last picture. Returns nothing, moves apart.reach
+  update(m, apart, df) {
+    for (let i = 0; i < 2; i++) {
+      const f = m.f[i], o = m.f[1 - i], h = this.cast[i], e = this.cast[1 - i], c = h.anim.clips[h.clip], b = f.state === 'attack' && f.def.hits[f.hitDone]; this.at[i] = null; if (h.clip !== f.move || f.state !== 'attack' || (f.hitDone && f.f > (f.def.hits[f.hitDone - 1]?.to ?? 0) + 5)) h.anim.stoop(0); if (!b || b.from - f.f > LEAD || !c?.strikes?.length || h.clip !== f.move || (o.x - f.x) * f.face <= 0) continue
+      // the first step on which the rules will let them meet
+      const mine = this.path(f), his = this.path(o), was = [f.x, f.y, o.x, o.y]; let n = 0
+      for (let k = 0; k < LEAD && !n; k++) { const t = mine[k][2]; if (t < b.from) continue; if (t > b.to) break; [f.x, f.y] = mine[k]; [o.x, o.y] = his[k]; const box = m.hurtBox(o), a = m.blowBox(f, b); if (box && a[2] >= box[0] && a[0] <= box[2] && a[3] >= box[1] && a[1] <= box[3] && !(b.level === 'high' && box[3] < f.y + b.box[1] + .05)) n = k + 1 }
+      [f.x, f.y, o.x, o.y] = was; if (!n) { if (!f.hitDone) h.anim.stoop(0); continue }          // out of reach after all: nobody stays bent over
+      const [ax, ay, t] = mine[n - 1], [bx, by] = his[n - 1], side = (k) => apart.off[k] + apart.reach[k], up = (g, y) => { if (y) for (let k = 1; k < g.xyz.length; k += 4) g.xyz[k] += y }
+      const g = this.ghost(i, h.clip, t).put(ax + side(i), h.face); up(g, ay); e.balls.put(bx + side(1 - i), e.face); up(e.balls, by - o.y)
+      let { gap: left, at } = gap(g, e.balls, f.face, c.strikes)
+      if (!(left < FAR)) {          // it would pass over the head of somebody who crouches: the striker goes down with the blow, just as far as it takes
+        const A = g.xyz, B = e.balls.xyz; let tip = -1, top = 0; for (let k = 0; k < A.length; k += 4) if (c.strikes.includes(g.list[k / 4][4]) && (tip < 0 || (A[k] - A[tip]) * f.face > 0)) tip = k; for (let k = 0; k < B.length; k += 4) top = Math.max(top, B[k + 1] + B[k + 3])
+        if (A[tip + 1] < .5) continue          // a slam on the floor: the shock does the rest
+        const deep = clamp(A[tip + 1] - top + .13, 0, .38); h.anim.stoop(deep, c.strikes, n); for (let k = 0; k < A.length; k += 4) if (c.strikes.includes(g.list[k / 4][4])) A[k + 1] -= deep
+        const again = gap(g, e.balls, f.face, c.strikes, .3); left = again.gap; at = again.at; if (!(left < FAR)) continue
+      }
+      this.at[i] = at; if (left > .004) apart.reach[i] += Math.min(left * Math.min(1, df / n), FAST * df) * f.face
+    }
+  }
+}

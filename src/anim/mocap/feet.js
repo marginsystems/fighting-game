@@ -60,9 +60,9 @@ export class Feet {
       return clamp((high - (t > 1 ? to : t < -1 ? 0 : (t + 1) * (t + 1) * .0015)) * k, -.16, .16)
     }), both = off[0] > 0 && off[1] > 0 ? Math.min(...off) : off[0] < 0 && off[1] < 0 ? Math.max(...off) : 0
     // what both feet have in common the whole body does. A leg that is too short for its place pulls the hips down a little
-    let down = both; this.legs.forEach((l, s) => { const A = P[l.hip], F = P[l.foot], reach = (dist(A, P[l.knee]) + dist(P[l.knee], F)) * REACH, y = A[1] - down - (F[1] - off[s]), flat = Math.hypot(A[0] - F[0], A[2] - F[2]), most = Math.sqrt(Math.max(0, reach * reach - flat * flat)); if (y > most) down += Math.min(y - most, .05) })
+    const sink = this.player.low.sink * k; let down = both + sink; this.legs.forEach((l, s) => { const A = P[l.hip], F = P[l.foot], reach = (dist(A, P[l.knee]) + dist(P[l.knee], F)) * REACH, y = A[1] - down - (F[1] - off[s]), flat = Math.hypot(A[0] - F[0], A[2] - F[2]), most = Math.sqrt(Math.max(0, reach * reach - flat * flat)); if (y > most) down += Math.min(y - most, .05) })
     if (down) for (const p of P) p[1] -= down
-    this.legs.forEach((l, s) => { const d = off[s] - down; if (Math.abs(d) > 2e-4) this.bend(l, d) })
+    this.legs.forEach((l, s) => { const d = off[s] - down + sink * (1 - foot[2 + s]); if (Math.abs(d) > 2e-4) this.bend(l, d) })
   }
   // the ankle goes down by d metres, the knee keeps its direction and the foot keeps its turn
   bend(l, d) {

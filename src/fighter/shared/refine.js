@@ -28,14 +28,14 @@ function clothes(parts) {
   return (x, y, z) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) if (full.has(cellOf(x + i * CELL, y + j * CELL, z + k * CELL))) return true; return false }
 }
 
-// turn: how many degrees the surface may turn along one edge, least: edges shorter than this stay (metres), most: the mesh stops growing at this many times its size, still(x, y, z): new points stay on the straight edge here
-export function refine(part, { turn = 9, least = .006, rounds = 2, most = 3, still = null } = {}) {
+// turn: how many degrees the surface may turn along one edge, least: edges shorter than this stay (metres), most: the mesh stops growing at this many times its size, still(x, y, z): new points stay on the straight edge here, only(x, y, z): nothing changes elsewhere
+export function refine(part, { turn = 9, least = .006, rounds = 2, most = 3, still = null, only = null } = {}) {
   const limit = part.geometry.index.count * most
-  for (let r = 0; r < rounds; r++) if (part.geometry.index.count >= limit || !split(part, Math.cos(turn * deg), least * least, still)) break
+  for (let r = 0; r < rounds; r++) if (part.geometry.index.count >= limit || !split(part, Math.cos(turn * deg), least * least, still, only)) break
   return part
 }
 
-function split(part, flat, short, still) {
+function split(part, flat, short, still, only) {
   const g = part.geometry, at = g.attributes, p = at.position.array, nr = at.normal.array, ix = g.index.array, { id, count } = part.twin, n = p.length / 3
   // one place and one way out for all points that lie together
   const W = new Float32Array(count * 3), first = new Int32Array(count).fill(-1)
@@ -48,7 +48,7 @@ function split(part, flat, short, still) {
     const key = i * span + j; let e = edges.get(key); if (e !== undefined) return e
     const u = i * 3, v = j * 3, x = first[i] * 3, y = first[j] * 3, dx = p[y] - p[x], dy = p[y + 1] - p[x + 1], dz = p[y + 2] - p[x + 2], far = dx * dx + dy * dy + dz * dz
     e = -1
-    if (far > short && W[u] * W[v] + W[u + 1] * W[v + 1] + W[u + 2] * W[v + 2] < flat) {
+    if (far > short && (!only || only((p[x] + p[y]) / 2, (p[x + 1] + p[y + 1]) / 2, (p[x + 2] + p[y + 2]) / 2)) && W[u] * W[v] + W[u + 1] * W[v + 1] + W[u + 2] * W[v + 2] < flat) {
       let a1 = (dx * W[u] + dy * W[u + 1] + dz * W[u + 2]) / 8, a2 = -(dx * W[v] + dy * W[v + 1] + dz * W[v + 2]) / 8; const top = Math.sqrt(far) * .10; a1 = Math.max(-top, Math.min(top, a1)); a2 = Math.max(-top, Math.min(top, a2)); if (still?.((p[x] + p[y]) / 2, (p[x + 1] + p[y + 1]) / 2, (p[x + 2] + p[y + 2]) / 2)) a1 = a2 = 0
       e = place.length; for (let k = 0; k < 3; k++) place.push((p[x + k] + p[y + k]) / 2 - a1 * W[u + k] - a2 * W[v + k])
     }

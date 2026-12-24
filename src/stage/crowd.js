@@ -28,7 +28,7 @@ void main() {
 const FRAG = /* glsl */`
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach; uniform vec3 uTorchCol;
+uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach, uTeeth; uniform vec3 uTorchCol;
 in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; in float vRim; flat in vec3 vSkin; out vec4 o;
 ${AIR}${LIT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
@@ -43,7 +43,9 @@ void main() {
   vec3 tint = vTint.rgb, glow = vec3(0.); if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., col.a);
   if (part == 1) c = mix(vSkin, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
-  if (part == 0) c = mix(c, vec3(.018, .007, .005), m.b * smoothstep(.15, .6, mouth));                    // open mouth
+  if (part == 0 && mouth > .1) {                                   // open mouth: dark red inside, a row of teeth under the upper lip
+    float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = texture(tMask, vUv + vec2(0., uTeeth), uSoft).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
+    c = mix(c, mix(vec3(.060, .014, .011), vec3(.36, .32, .27), teeth), open * .92); }
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
   float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
@@ -100,7 +102,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     look.set([0, rand() < .22 ? .55 + rand() * .45 : 0, m.y, m.point], (i * WIDE + 14) * 4)
   })
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
-  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloth = glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide }), order = [], owner = []
+  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .006 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloth = glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide }), order = [], owner = []
 
   // the border of the beards: 0 on it, 1 inside. The shader frays it along the hairs
   const rims = (t) => {

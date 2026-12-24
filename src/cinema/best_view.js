@@ -31,6 +31,11 @@ export function fit(way, points, tv, th, safe = .82) {
 // az: degrees from the front toward the one who strikes, el: degrees above. dir: +1 or -1, the way the blow drives the other one
 export const wayTo = (az, el, dir) => [-dir * Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD)]
 
+// what a lens at E sees of these moments, 0 to 10. right: the direction that is right in its picture
+export function judge(E, right, look, hit) {
+  let s = 0; for (const { a, b } of look) { const both = [a, b]; s += (3 * open(E, hit, both, .26) + 2 * open(E, b.head, both, .16) + 1.3 * open(E, a.head, both, .16) + 1.7 * smooth(-.45, .55, dot(b.face, unit(sub(E, b.head)))) + .7 * smooth(-.5, .5, dot(a.face, unit(sub(E, a.head)))) + 1.3 * smooth(.10, .55, Math.abs(dot(sub(a.chest, b.chest), right)))) / look.length }
+  return s
+}
 /* moments: [{ t, a, b }], the bodies of the striking and of the struck one, t in steps from the blow. hit: where it lands. cut: { fov, az: [], el: [], want: [az, el] }
    not: a direction the shot before used: this one has to look from somewhere else. Gives { eye(u), at(u), way, score }, u from 0 to 1 over the shot */
 export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
@@ -38,8 +43,7 @@ export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
   const points = (list) => list.flatMap(({ a, b, t }) => [[...a.head, .17], [...b.head, .17], [...a.chest, .16], [...b.chest, .16], [...b.hips, .1], ...(Math.abs(t) < 9 ? [[...hit, .16]] : []), ...(cut.whole ? [...a.feet, ...b.feet].map((p) => [...p, .06]) : [])])
   for (const az of cut.az) for (const el of cut.el) {
     const way = wayTo(az, el, dir), one = fit(way, points(moments.slice(0, Math.ceil(half + .5))), tv, th), two = fit(way, points(moments.slice(Math.floor(half))), tv, th), eye = (f) => { const e = add(f.at, scale(way, f.far)); return [clamp(e[0], -edge - .7, edge + .7), Math.max(.16, e[1]), e[2]] }, E = eye(one)
-    let s = 0; for (const { a, b } of look) { const both = [a, b], w = unit(sub(E, b.head)); s += (3 * open(E, hit, both, .26) + 2 * open(E, b.head, both, .16) + 1.3 * open(E, a.head, both, .16) + 1.7 * smooth(-.45, .55, dot(b.face, w)) + .7 * smooth(-.5, .5, dot(a.face, unit(sub(E, a.head)))) + 1.3 * smooth(.10, .55, Math.abs(dot(sub(a.chest, b.chest), one.right)))) / look.length }
-    const moved = Math.hypot(...sub(E, add(one.at, scale(way, one.far)))); s -= .30 * Math.max(0, one.far - 3.4) + 1.6 * moved + .010 * Math.abs(az - cut.want[0]) + .016 * Math.abs(el - cut.want[1]); if (not) s -= 2.5 * smooth(.86, .96, dot(way, not))
+    let s = judge(E, one.right, look, hit); const moved = Math.hypot(...sub(E, add(one.at, scale(way, one.far)))); s -= .30 * Math.max(0, one.far - 3.4) + 1.6 * moved + .010 * Math.abs(az - cut.want[0]) + .016 * Math.abs(el - cut.want[1]); if (not) s -= 2.5 * smooth(.86, .96, dot(way, not))
     if (!best || s > best.score) best = { score: s, way, az, el, one, two }
   }
   const { one, two, way } = best, side = one.right, w = (u) => smooth(.25, .95, u)

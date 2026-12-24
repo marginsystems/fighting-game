@@ -24,25 +24,36 @@ void main() {
 const SMOOTH = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uStep;
 void main() { vec2 c = texture(tSrc, vUv).rg; float s = c.r, w = 1.; for (int i = 1; i < 5; i++) for (float k = -1.; k < 2.; k += 2.) { vec2 q = texture(tSrc, vUv + uStep * float(i) * k).rg; float g = exp(-float(i * i) * .09) * max(0., 1. - abs(q.g - c.g) * 14. / (1. + c.g * .3)); s += q.r * g; w += g; } o = vec4(s / w, c.g, 0., 1.); }`
 
-// ---- lens: what is not in focus melts into soft discs
-const SOFT = /* glsl */`${HEAD}${DIST}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uFocus, uOpen;
-float ring(vec2 uv, out float d) { d = dist(uv); return clamp((d - uFocus) / d * uOpen, -26., 26.); }
+// ---- lens: what is not in focus melts into soft discs. uKeep: that many metres before and behind the focus stay as sharp as they are drawn, so that a whole head or body is crisp and only the hall melts
+const COC = /* glsl */`uniform float uFocus, uOpen, uKeep;
+float coc(float d) { float x = d - uFocus; return clamp(sign(x) * max(abs(x) - uKeep, 0.) / d * uOpen, -26., 26.); }
+`
+const SOFT = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc; uniform vec2 uTexel;
+float ring(vec2 uv, out float d) { d = dist(uv); return coc(d); }
 void main() {
-  float d0, c0 = ring(vUv, d0), a0 = abs(c0); vec3 sum = min(texture(tSrc, vUv).rgb, vec3(12.)); float w = 1., near = 0., ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, R = max(a0, min(uOpen, 26.) * .8);
+  float d0, c0 = ring(vUv, d0), a0 = abs(c0); vec3 sum = min(texture(tSrc, vUv).rgb, vec3(8.)); float w = 1., near = 0., ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, R = max(a0, min(uOpen, 26.) * .8);
   for (int i = 0; i < 40; i++) {
     float r = sqrt((float(i) + .5) / 40.) * R, a = float(i) * 2.39996323 + ign, d; vec2 q = vUv + vec2(cos(a), sin(a)) * r * uTexel; float c = ring(q, d), k = d > d0 ? min(abs(c), a0) : abs(c), g = smoothstep(r - 1.5, r + .5, k); if (c < -1. && d < d0 - .2) near += g;
-    sum += min(texture(tSrc, q).rgb, vec3(12.)) * g; w += g;
+    sum += min(texture(tSrc, q).rgb, vec3(8.)) * g; w += g;
   }
   o = vec4(sum / w, max(smoothstep(.6, 2.6, a0), clamp(near / 14., 0., 1.)));
 }`
-const JOIN = /* glsl */`${HEAD}${DIST}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uOpen, uDark; uniform vec3 uBehind;
+// a small lamp out of focus is a ring of dots after that: neighbours fill the gaps between them, and nothing sharp is mixed in
+const FILL = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc; uniform vec2 uTexel;
+void main() {
+  vec4 m = texture(tSrc, vUv); float most = min(uOpen, 26.), r = max(abs(coc(dist(vUv))), m.a * most * .5) * .26, w = max(m.a, .02); vec3 sum = m.rgb * w;
+  for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, k = sqrt((float(i) + .5) / 12.) * r; vec4 q = texture(tSrc, vUv + vec2(cos(a), sin(a)) * k * uTexel); sum += q.rgb * q.a; w += q.a; }
+  o = vec4(sum / w, m.a);
+}`
+const JOIN = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uDark; uniform vec3 uBehind;
 void main() {
   vec3 c = texture(tSrc, vUv).rgb; float d = dist(vUv), s = 0., w = 0.; vec2 h = uTexel * 2.;
   for (int i = 0; i < 4; i++) { vec2 q = texture(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
   float k = mix(1., s / w, uDark); float l = max(c.r, max(c.g, c.b)); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));      // light that bounces inside a crease is warm
   // what stands well behind the fighters steps back a little, so that they are read at once. What glows there keeps its light
   float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
-  if (uOpen > .3) { vec4 b = texture(tSoft, vUv); c = mix(c, b.rgb, b.a); }
+  // single hairs are thinner than a dot of the depth picture: whatever touches something sharp in front of it stays sharp too
+  if (uOpen > .3) { vec4 b = texture(tSoft, vUv); float a = b.a; for (int i = 0; i < 4; i++) { float n = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); if (n < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n)))); } c = mix(c, b.rgb, a); }
   o = vec4(min(c, vec3(60.)), 1.);
 }`
 
@@ -59,6 +70,7 @@ const LAST = /* glsl */`${HEAD}
 uniform sampler2D tScene, tGlow, tMove, tAround, tWarp; uniform vec2 uRes, uAt, uPan; uniform vec3 uTint, uFlashCol, uLow, uHigh; uniform vec4 uToe;
 uniform float uGlow, uZoom, uFringe, uVig, uSat, uCon, uFlash, uFade, uInk, uLines, uTime, uWhite, uExp, uShutter, uWarpOn, uGrain;
 uniform vec4 uCut;                      // angle, how far the halves slide, width of the gap, light of the edge
+uniform vec4 uBlow; uniform vec2 uBlowAt;                     // the jolt of a blow on top of what a scene asks for: streak, split colours, scratches, flash, and where it landed
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // the film curve: a firm dark end, a straight middle, a soft shoulder (the form of Uchimura's curve for Gran Turismo). uToe: end of the dark part, length of the straight part, how firm the dark is
 vec3 curve(vec3 x) {
@@ -83,13 +95,14 @@ vec3 blur(vec2 uv) {                     // fast limbs smear along their way, st
 }
 vec3 scene(vec2 uv) {
   vec3 c;
-  if (uZoom > .001 || dot(uPan, uPan) > 1e-7) {                                        // a short streak toward the blow or along the pan
-    c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(uFringe * 3., .7);
-    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, uAt, t * uZoom * .22 * smoothstep(.04, .5, distance(uv, uAt))) + uPan * (t - .5); vec3 k = (1. - t * .55) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += texture(tScene, q).rgb * k; w += k; }
+  float zoom = uZoom + uBlow.x, fringe = uFringe + uBlow.y; vec2 to = uBlow.x > uZoom ? uBlowAt : uAt;
+  if (zoom > .001 || dot(uPan, uPan) > 1e-7) {                                         // a short streak toward the blow or along the pan
+    c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(fringe * 3., .7);
+    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec3 k = (1. - t * .55) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += texture(tScene, q).rgb * k; w += k; }
     return c / w;                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
   }
   c = blur(uv);
-  if (uFringe > .0005) { vec2 d = (uv - .5) * uFringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
+  if (fringe > .0005) { vec2 d = (uv - .5) * fringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
   return c;
 }
 void main() {
@@ -104,13 +117,14 @@ void main() {
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
   c += texture(tGlow, uv).rgb * uGlow;
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
-  if (uLines > .001) {                                                                  // fine scratches of light at the border of the picture, all running to the blow. They never reach the fighters
-    vec2 p = (vUv - uAt) * vec2(asp, 1.); float a = atan(p.y, p.x) * 52., r = length(p), f = floor(uTime * 30.), id = floor(a);
+  float lines = uLines + uBlow.z;
+  if (lines > .001) {                                                                   // fine scratches of light at the border of the picture, all running to the blow. They never reach the fighters
+    vec2 p = (vUv - (uBlow.z > uLines ? uBlowAt : uAt)) * vec2(asp, 1.); float a = atan(p.y, p.x) * 52., r = length(p), f = floor(uTime * 30.), id = floor(a);
     float thin = .5 * (.08 + .30 * hash(vec2(id, f + 3.))), l = (1. - smoothstep(thin * .2, thin, abs(fract(a) - .5))) * step(.72, hash(vec2(id, f))) * smoothstep(.55 + .5 * hash(vec2(id, f + 7.)), 1.4, r);
-    c += (c * 1.2 + vec3(.16, .13, .09)) * l * min(uLines, 1.);
+    c += (c * 1.2 + vec3(.16, .13, .09)) * l * min(lines, 1.);
   }
   c = film(c * uExp); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat * .98), 0.); c = .36 * pow(c / .36, vec3(1. + (uCon - 1.05) * 3.2)); c *= mix(uLow, uHigh, smoothstep(.02, .5, g));
-  c = mix(c, uFlashCol, uFlash); c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
+  c = mix(c, uFlashCol, min(uFlash + uBlow.w, 1.)); c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
   if (uInk > .001) {                                                                    // one or two frames in pure black and white
     float k = dot(c, vec3(.3, .6, .1)); k = smoothstep(.40, .47, k + (hash(floor(gl_FragCoord.xy / 2.)) - .5) * .05); c = mix(c, vec3(uWhite > .5 ? 1. - k : k) * .95 + .02, uInk);
   }
@@ -137,11 +151,12 @@ export class Post {
     const mat = (f, u, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: QUAD, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, ...o })
     this.near = near.value; this.crease = mat(CREASE, { tDepth: depth, uNear: near, uTexel: v2(), uLens: v2(), uHalf: n(1) }); this.smooth = mat(SMOOTH, { tSrc: tex(), uStep: v2() })
     this.lens = { focus: 7, open: 0 }; this.dark = .8        // focus: metres, open: radius of a far point in pixels at 1080p
-    this.soft = mat(SOFT, { tDepth: depth, uNear: near, tSrc: tex(), uTexel: v2(), uFocus: n(7), uOpen: n(0) }); this.join = mat(JOIN, { tDepth: depth, uNear: near, tSrc: tex(), tCrease: tex(), tSoft: tex(), uTexel: v2(), uOpen: n(0), uDark: n(.9), uBehind: { value: this.behind = new THREE.Vector3(7, .26, .14) } })      // metres to the fighters, how much darker and how much greyer the hall behind them is
+    const keep = n(.30)
+    this.soft = mat(SOFT, { tDepth: depth, uNear: near, tSrc: tex(), uTexel: v2(), uFocus: n(7), uOpen: n(0), uKeep: keep }); this.fill = mat(FILL, this.soft.uniforms); this.join = mat(JOIN, { tDepth: depth, uNear: near, tSrc: tex(), tCrease: tex(), tSoft: tex(), uTexel: v2(), uOpen: n(0), uFocus: n(7), uKeep: keep, uDark: n(.9), uBehind: { value: this.behind = new THREE.Vector3(7, .26, .14) } })      // metres to the fighters, how much darker and how much greyer the hall behind them is
     this.down = mat(DOWN, { tSrc: tex(), uTexel: v2(), uFirst: n(0) }); this.up = mat(UP, { tSrc: tex(), uTexel: v2(), uK: n(1) }, { blending: THREE.AdditiveBlending, transparent: true })
     const u = this.u = {
       tScene: tex(), tGlow: tex(), tMove: tex(), tAround: tex(), tWarp: tex(), uRes: v2(1, 1), uAt: v2(.5, .5), uPan: v2(), uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlashCol: { value: new THREE.Vector3(1, .95, .86) }, uLow: { value: new THREE.Vector3(.95, 1, 1.055) }, uHigh: { value: new THREE.Vector3(1.025, 1, .96) }, uToe: { value: new THREE.Vector4(.20, .36, 1.38, .5) },
-      uGlow: n(.55), uZoom: n(0), uFringe: n(0), uVig: n(.34), uSat: n(1.1), uCon: n(1.05), uFlash: n(0), uFade: n(0), uInk: n(0), uWhite: n(0), uLines: n(0), uTime: n(0), uExp: n(1.05), uShutter: n(0), uWarpOn: n(0), uGrain: n(.012), uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGlow: n(.55), uZoom: n(0), uFringe: n(0), uVig: n(.34), uSat: n(1.1), uCon: n(1.05), uFlash: n(0), uFade: n(0), uInk: n(0), uWhite: n(0), uLines: n(0), uTime: n(0), uExp: n(1.05), uShutter: n(0), uWarpOn: n(0), uGrain: n(.012), uCut: { value: new THREE.Vector4(0, 0, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 0, 0, 0) }, uBlowAt: v2(.5, .5),
     }
     this.last = mat(LAST, u); this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? .55 : .3) }); this.levels = []; this.warp = new THREE.Scene(); this.grey = new THREE.Color(.5, .5, 0); this.keep = new THREE.Color(); this.shutter = high ? .55 : 0
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }, t = (x = {}) => new THREE.WebGLRenderTarget(4, 4, { ...o, ...x })
@@ -163,14 +178,14 @@ export class Post {
     if (this.high) {
       this.crease.uniforms.uTexel.value.set(1 / this.a.width, 1 / this.a.height); this.crease.uniforms.uLens.value.set(1 / e[0], 1 / e[5]); set(this.crease, 'uHalf', this.a.height / 2); full(this.crease, this.a)
       set(this.smooth, 'tSrc', this.a.texture); this.smooth.uniforms.uStep.value.set(1 / this.a.width, 0); full(this.smooth, this.b); set(this.smooth, 'tSrc', this.b.texture); this.smooth.uniforms.uStep.value.set(0, 1 / this.a.height); full(this.smooth, this.a)
-      if (open > .3) { set(this.soft, 'tSrc', this.main.texture); this.soft.uniforms.uTexel.value.set(1 / w, 1 / h); set(this.soft, 'uFocus', this.lens.focus); set(this.soft, 'uOpen', open); full(this.soft, this.half) }
+      if (open > .3) { set(this.soft, 'tSrc', this.main.texture); this.soft.uniforms.uTexel.value.set(1 / w, 1 / h); set(this.soft, 'uFocus', this.lens.focus); set(this.soft, 'uOpen', open); full(this.soft, this.half); set(this.fill, 'tSrc', this.half.texture); full(this.fill, this.b) }
     }
-    set(this.join, 'tSrc', this.main.texture); set(this.join, 'tCrease', this.a.texture); set(this.join, 'tSoft', this.half.texture); set(this.join, 'uOpen', open); set(this.join, 'uDark', this.high ? this.dark : 0); this.join.uniforms.uTexel.value.set(1 / w, 1 / h); full(this.join, this.mid)
+    set(this.join, 'tSrc', this.main.texture); set(this.join, 'tCrease', this.a.texture); set(this.join, 'tSoft', this.b.texture); set(this.join, 'uOpen', open); set(this.join, 'uFocus', this.lens.focus); set(this.join, 'uDark', this.high ? this.dark : 0); this.join.uniforms.uTexel.value.set(1 / w, 1 / h); full(this.join, this.mid)
     if (this.motion) { this.motion.draw(cam, this.main.depthTexture, full); this.u.tMove.value = this.motion.map.texture; this.u.tAround.value = this.motion.tiles[1].texture; this.u.uShutter.value = this.shutter / 60 / Math.max(real, 1 / 240) }      // the shutter stays open equally long at every frame rate
     this.u.uWarpOn.value = 0; if (warp?.visible && warp.children.some((c) => c.visible)) { r.getClearColor(this.keep); const k = r.getClearAlpha(), up = warp.parent; this.warp.children = [warp]; r.setClearColor(this.grey, 1); r.setRenderTarget(this.bend); r.clear(); r.render(this.warp, cam); this.warp.children = []; warp.parent = up; r.setClearColor(this.keep, k); this.u.tWarp.value = this.bend.texture; this.u.uWarpOn.value = 1 }
     let src = this.mid.texture, a = w, b = h; L.forEach((l, i) => { set(this.down, 'tSrc', src); this.down.uniforms.uTexel.value.set(1 / a, 1 / b); set(this.down, 'uFirst', i ? 0 : 1); full(this.down, l); src = l.texture; a = l.width; b = l.height })
     for (let i = L.length - 1; i > 0; i--) { set(this.up, 'tSrc', L[i].texture); this.up.uniforms.uTexel.value.set(1 / L[i].width, 1 / L[i].height); set(this.up, 'uK', i > 3 ? .85 : .95); full(this.up, L[i - 1]) }
     this.u.tScene.value = this.mid.texture; this.u.tGlow.value = L[0].texture; full(this.last, this.ldr); set(this.edge, 'tSrc', this.ldr.texture); full(this.edge, target); r.autoClear = auto; r.shadowMap.autoUpdate = shadow
   }
-  dispose() { this.optics.dispose(); this.motion?.dispose(); for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr]) l.dispose(); for (const m of [this.crease, this.smooth, this.soft, this.join, this.down, this.up, this.last, this.edge]) m.dispose(); this.quad.geometry.dispose() }
+  dispose() { this.optics.dispose(); this.motion?.dispose(); for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr]) l.dispose(); for (const m of [this.crease, this.smooth, this.soft, this.fill, this.join, this.down, this.up, this.last, this.edge]) m.dispose(); this.quad.geometry.dispose() }
 }

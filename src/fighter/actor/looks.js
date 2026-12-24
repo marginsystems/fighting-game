@@ -76,7 +76,8 @@ ${shape('guardOf', GUARD)}
 `,
     recipe: /* glsl */`
   vec3 p = colour, s = eye(p), q = eye(mapAt(4.)); float l = lum(s), L = lum(eye(mapAt(3.))), blood = smoothstep(.05, .16, s.r - max(s.g, s.b)), line = 1. - smoothstep(.028, .075, lum(eye(textureLod(tMap, at, 1.).rgb)));
-  float stretch = smoothstep(.175, .215, q.g) * (1. - line), scratch = smoothstep(.05, .20, l - L) * (1. - blood);
+  float ring = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; ring += smoothstep(.175, .215, eye(textureLod(tMap, at + vec2(cos(a), sin(a)) * 24. / 1400., 4.).rgb).g); }          // a lone bright spot in the painting is no blue cloth
+  float stretch = smoothstep(.175, .215, q.g) * smoothstep(1.6, 3., ring) * (1. - line), scratch = smoothstep(.05, .20, l - L) * (1. - blood);
   float hands = max(box(690., 716., 994., 896.), box(470., 883., 764., 1064.)), soles = max(box(30., 500., 136., 716.), box(774., 528., 875., 744.)), feet = max(box(100., 640., 420., 792.), box(500., 640., 790., 792.)) * (1. - soles) * smoothstep(655., 690., at.y * 1400.);
   float skull = max(disc(502., 1152., 84., 3.), disc(716., 1152., 84., 3.)) * (1. - line);
   // the guard over nose and mouth: a hard shell with a rubber hem and slits to breathe through
@@ -114,7 +115,7 @@ const edge = (N, tint) => /* glsl */`
 { vec3 l = (viewMatrix * vec4(uPour, 1.)).xyz - S.P; float t = smoothstep(-.09, .09, l.x / max(length(l), 1e-3)) * 2. - 1., x = ${N}.x / max(length(${N}.xy), .25) * t, e = pow(1. - saturate(dot(${N}, S.V)) + 1e-4, uBrim.z) * S.ao;
   c += (spotLights[0].color * uBrim.x * saturate(.30 + x) + directionalLights[2].color * uBrim.y * saturate(.30 - x)) * e * ${tint}; }
 #endif`
-const EDGE = edge('S.N', '(.30 + .70 * S.col)'), HAIR_EDGE = edge('S.N0', '(.05 + 1.6 * S.col)')
+const EDGE = edge('S.N', '(.30 + .70 * S.col)'), CLOTH_EDGE = edge('S.N', '(.07 + 1.3 * S.col)'), HAIR_EDGE = edge('S.N0', '(.05 + 1.6 * S.col)')
 // a soft lamp beside the camera, always on the other side than the molten steel. It keeps both of them readable in front of the bright hall, and faces never sink into the dark.
 // uFront: x sideways, y up, z toward the camera, w strength
 const FRONT = (kind) => /* glsl */`
@@ -124,7 +125,9 @@ const FRONT = (kind) => /* glsl */`
 const CALM = 'float room = luminance(amb); if (room > uCalm) c *= (uCalm + (room - uCalm) * .25) / room;'
 // how large a metre is in the picture: 1 when two metres fill its height
 const NEAR = { vtop: (kind) => '#ifndef CASTER\nvarying float vNear;\n#endif\n' + (kind === 'hair' ? STRAND.vtop : ''), vertex: (kind) => '#ifndef CASTER\nvNear = projectionMatrix[1][1] / max(length((modelViewMatrix * vec4(transformed, 1.)).xyz), .1);\n#endif\n' + (kind === 'hair' ? STRAND.vertex : '') }
-// These heads have no lids that move, so a closing lid is drawn on the ball: skin with a fold above and a dark line of lashes at the edge that comes down
+// gums, tongue and the skin of the mouth are soft and dull, only the teeth shine
+const MOUTH = 'if (vMap.y > .5) { S.rough = .58; S.film = .12; S.cav = .22; S.ao = max(S.ao, .30 * uMouth); S.thin = .5; S.col *= vec3(1.5, 1.15, 1.1); }'
+// A head without lids that move: a closing lid is drawn on the ball: skin with a fold above and a dark line of lashes at the edge that comes down
 const LID = (skin) => /* glsl */`
 { float shut = saturate(uLid), gap = (mix(e.y + .10, e.x - .06, shut) - tall) * uEye.x, over = shut < .02 ? 0. : smoothstep(.10, -.10, gap); if (over > 0. && !rim) {
   float fold = smoothstep(0., 3.4, (e.y + .06 - tall) * uEye.x), lash = smoothstep(-1.1, -.15, gap); vec3 lid_ = ${skin} * (.84 + .32 * noise3(vRest * 1100.));
@@ -132,16 +135,32 @@ const LID = (skin) => /* glsl */`
 const SHARE = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
 export const CHAPTER = {
   sable: {
-    ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10];\n#endif\n${kind === 'hair' ? STRAND.top : ''}`,
+    ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : ''}`,
     cut: (kind) => (SHARE[kind] ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif` : ''),
-    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' + LID('vec3(.35, .19, .135)') : SHADE) + (kind === 'skin' ? /* glsl */`{
+    hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) + (kind === 'skin' ? /* glsl */`{
   float b = 0.; for (int i = 0; i < 10; i++) { vec3 d = vRest - uBlush[i].xyz; b = max(b, exp(-dot(d, d) * uBlush[i].w)); }
-  S.col *= mix(vec3(1.), vec3(1.05, .80, .76), b * (.55 + .5 * spot)) * mix(vec3(1.), vec3(.86, .72, .68), baked.b * .6); }`
+  S.col *= mix(vec3(1.), vec3(1.05, .80, .76), b * (.55 + .5 * spot)) * mix(vec3(1.), vec3(.86, .72, .68), baked.b * .6);
+  // folds that come and go with the mood: two between the brows, some across the root of the nose, one from the wing of the nose to the corner of the mouth. a: aside, v: above the eyes, in half distances between them
+  if (uFaceAt.w * head > .01 && vRest.x > 0.) {
+    float a = abs(vRest.z - uFaceAt.y) / uFaceAt.z, v = (vRest.y - uFaceAt.x) / uFaceAt.z, t = clamp((-.92 - v) / 1.15, 0., 1.), d = a - .60 - .47 * pow(t + 1e-4, .62) + .12 * t * t, k1 = uFace.x * smoothstep(.08, .40, v) * smoothstep(1.30, .75, v), k2 = uFace.y * smoothstep(.52, .20, a) * smoothstep(-.50, -.25, v) * smoothstep(.36, .12, v), k3 = uFace.y * smoothstep(-.78, -.98, v) * smoothstep(-2.40, -1.90, v);
+    float f1 = k1 * exp(-pow((a - .17 - .12 * (v - .3)) / .052, 2.)), f2 = k2 * pow(.5 + .5 * cos(v * 36.), 4.), f3 = k3 * exp(-d * d / .0135), h = .0004 * k1 * exp(-a * a / .012) - .0008 * f1 - .0004 * f2 - .0013 * f3 + .0007 * k3 * exp(-(d - .24) * (d - .24) / .030), deep = saturate(f1 * .8 + f2 * .5 + f3 * f3 * .55);
+    vec3 g = rise(h, S.N0); S.N = normalize(S.N - g); S.Nw = normalize(S.Nw - g); S.col *= mix(vec3(1.), vec3(.72, .56, .50), deep * .8); S.ao *= 1. - .4 * deep; S.cav *= 1. - .6 * deep;
+  }
+  // soot and dust of the mill: wiped over arms, shoulders and legs in the direction of the limb, thin on the face. Where it lies the skin is dull, and sweat opens it again
+  vec3 q = vRest * vec3(1., .42, 1.); float big = noise3(q * 11. + 3.) * .60 + noise3(q * 29. + 11.) * .28 + noise3(vRest * 85.) * .12, grit = noise3(vRest * 340.) * .6 + noise3(vRest * 760.) * .4;
+  float soot = smoothstep(.45, .66, big) * mix(1., .22, head), dust = smoothstep(.38, .66, noise3(q * 17. + 21.) * .7 + noise3(vRest * 60. + 5.) * .3) * (1. - .7 * head); soot *= (.35 + 1.25 * grit) * (1. - .45 * S.film);
+  S.col = mix(S.col * mix(vec3(1.), vec3(.84, .80, .76), dust * .8), vec3(.050, .045, .042) + S.col * .16, clamp(soot, 0., 1.) * .70); S.rough = mix(S.rough, .74, clamp(soot * .85 + dust * .35, 0., .9)); S.cav *= 1. - .45 * clamp(soot, 0., 1.);
+  // the shine of skin is never even: patches of it, broken by the grain
+  S.rough *= mix(1., .82 + .42 * (noise3(vRest * 48. + 2.) * .6 + grit * .4), close); }`
+      : kind === 'cloth' ? 'if (side < 0.) { S.col *= .42; S.ao *= .45; S.cav *= .25; S.rough = max(S.rough, .92); }'          // the inside of a sleeve and of the skirt lies in its own shade
       : kind === 'hair' ? /* glsl */`{
   if (vStrand.w > .001) S.N0 = S.N = S.Nw = normalize(vNormal);
-  vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b; vec3 t = gu * cos(a) + gv * sin(a); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : normalize(t - S.N * dot(t, S.N)); strand = one;
+  vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b, fat = length(fwidth(vMap)) * 2048.;
+  // very near, one dot of the picture is larger than a dot of the screen: smeared along the strand, the dots become hairs
+  if (fat < 1.6 && vStrand.w <= .001) { vec2 go = vec2(cos(a), sin(a)) / 2048.; float sum = one, low = f.z; for (int i = 1; i < 6; i++) { vec2 o = go * float(i) * 1.15; sum += texture2D(tNormal, vMap + o).b + texture2D(tNormal, vMap - o).b; low += texture2D(tMask, vMap + o).z + texture2D(tMask, vMap - o).z; } float k = smoothstep(1.6, .8, fat); one = mix(one, saturate((sum / 11. - .5) * 1.7 + .5), k); f.z = mix(f.z, low / 11., k); }
+  vec3 t = gu * cos(a) + gv * sin(a); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : normalize(t - S.N * dot(t, S.N)); strand = one;
   S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }` : ''),
-    end: (kind) => CALM + FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : EDGE),
+    end: (kind) => CALM + FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' ? CLOTH_EDGE : EDGE),
   },
   mako: {
     ...NEAR, top: () => `#ifndef CASTER\n${TOP}\n#endif`,
@@ -151,15 +170,15 @@ export const CHAPTER = {
   float hard = max(z.b, z.a); S.N = normalize(mix(S.N, plainN, hard)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard); S.col *= 1. - .38 * baked.b * (1. - hard); S.col *= min(pow(max(baked.a, .25), -1.7), 3.2);
   // scales like the skin of a shark, pressed into the stretch cloth: deep blue, tight and a little wet, darker toward the inside of the limbs
   if (z.r > .02) {
-    float deep = max(luminance(S.col), .004); S.col = mix(S.col, mix(vec3(deep), S.col, .62) * clamp(pow(deep / .060, -.62), .45, 1.7) * vec3(.34, .40, .455), z.r); S.rough = mix(S.rough, clamp(S.rough * .74, .26, .6), z.r);
+    float deep = max(luminance(S.col), .004); S.col = mix(S.col, mix(vec3(deep), S.col, .84) * clamp(pow(deep / .060, -.62), .45, 1.7) * vec3(.25, .355, .47), z.r); S.rough = mix(S.rough, clamp(S.rough * .74, .26, .6), z.r);
     vec2 p = m / vec2(.0064, .0050); float w = max(fwidth(p.x), fwidth(p.y)), k = z.r * (1. - smoothstep(.22, .6, w)), h = 0., one = .5; if (k > .001) {
       for (int j = 0; j < 2; j++) { float r = floor(p.y) + float(j) - 0.; vec2 q = vec2(p.x + .5 * mod(r, 2.), p.y - r); float c = floor(q.x); vec2 f = vec2(fract(q.x) - .5, q.y); float d = length(vec2(f.x * 1.15, max(f.y * .78 + .02, 0.))), lie = smoothstep(.60, .50, d); float up = lie * (.35 + .65 * (1. - smoothstep(0., .5, abs(f.x))) + f.y * .5); if (up > h) { h = up; one = hash1(vec3(c, r, 3.)); } }
       S.N = normalize(S.N - rise(h * .00055 * k, S.N0)); S.col *= 1. + k * ((one - .5) * .34 + (h - .5) * .30); S.rough = mix(S.rough, S.rough * mix(1.12, .72, h), k); S.ao *= 1. - k * .35 * (1. - smoothstep(0., .5, h)); }
   }
   // ribs in the dark stretch zones
-  if (z.g > .02) { float f = m.y / .0068, w = fwidth(f), k = z.g * (1. - smoothstep(.2, .55, w)), a = f * 6.2832; S.N = normalize(S.N - gv * cos(a) * .55 * k); S.ao *= 1. - k * .45 * (.5 - .5 * sin(a)); S.col *= 1. + k * .25 * sin(a); S.rough = mix(S.rough, .5, z.g); S.col = mix(S.col, min(vec3(luminance(S.col)) * vec3(.94, 1., 1.07), vec3(.050)), z.g * .85); }
+  if (z.g > .02) { float f = m.y / .0068, w = fwidth(f), k = z.g * (1. - smoothstep(.2, .55, w)), a = f * 6.2832; S.N = normalize(S.N - gv * cos(a) * .55 * k); S.ao *= 1. - k * .45 * (.5 - .5 * sin(a)); S.col *= 1. + k * .25 * sin(a); S.rough = mix(S.rough, .60, z.g); S.col = mix(S.col, min(vec3(luminance(S.col)) * vec3(.96, 1., 1.05) * .5, vec3(.019)), z.g * .94); }
   // fine twill pressed into the plates
-  if (z.b > .02) { S.col *= mix(vec3(1.), vec3(.54, .565, .61), z.b); vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
+  if (z.b > .02) { S.col *= mix(vec3(1.), vec3(.25, .262, .285), z.b); vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }` : ''),
     end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? '{ vec3 g = texture2D(tGlow, vMap).rgb; float hot = uOwn2.y * uOwn2.y; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * max(g.r, max(g.g, g.b)) * uOwn2.x * (.7 + 7. * hot * (.86 + .14 * sin(uTime * 7.))); }' : '') + (kind === 'eyes' ? '' : EDGE),

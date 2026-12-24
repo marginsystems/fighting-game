@@ -56,7 +56,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   // lamps on their cords: small pendulums, each with its own length and light
   const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
   const walls = { [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x }, 1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x } }
-  const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .10, gain: .52, cool: .95, hot: .60, key: 1, rim: 1.25, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.6, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
+  const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .66, gain: .46, cool: .95, hot: .60, key: 1, rim: 1.25, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.6, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
   const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone()
 
   const stage = {

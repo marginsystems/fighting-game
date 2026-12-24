@@ -43,9 +43,9 @@ function cuts(s) {
     ],
     grade: [[0, { sat: .95, con: 1.02, vig: .36 }], [36, { sat: .72, con: 1.03, vig: .38 }], [196, { sat: .66, con: 1.04, vig: .38 }], [OPEN + 6, { sat: 1.05, con: 1.03, vig: .36 }]],
     cues: [
-      [1, (q) => { q.world.fx.rain?.(0, { amount: 1 }); q.cue('drops') }], [33, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze') }], ...DASH.map(([a, b, h0]) => [(a + b) / 2, (q) => { const d = way(h0), c = q.p('b', 'spine'); q.cue('line'); q.world.fx.beam?.(q.w([c[0] - d[0] * .75, c[1] - .25, c[2] - d[1] * .75]), q.w([c[0] + d[0] * .75, c[1] + .3, c[2] + d[1] * .75]), { power: .5, colour: [1, .86, .7], seconds: .2, wide: .022 }) }]),
-      [190, (q) => q.cue('sheathe')], [OPEN, (q) => { q.world.fx.rain?.(0, { amount: 1, red: wet(q) ? 1 : 0 }); q.cue('open'); q.cue('gore'); q.world.stage.crowd?.('gasp', 1); q.kick(.8); for (const [n, d] of [['neck', [-.3, 1, .4]], ['chest', [.8, .5, .5]], ['spine', [-.7, .4, .6]], ['thighR', [.4, .3, .9]], ['shinL', [-.4, .3, -.6]]]) q.blood(q.p('b', n), d, 1.3) }],
-      [290, (q) => q.world.stage.crowd?.('cheer', 1)],
+      [1, (q) => { q.world.fx.rain?.(0, { amount: 1 }); q.cue('drops'); q.feel('a', 'rage', .85) }], [33, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze') }], ...DASH.map(([a, b, h0]) => [(a + b) / 2, (q) => { const d = way(h0), c = q.p('b', 'spine'); q.cue('line'); q.world.fx.beam?.(q.w([c[0] - d[0] * .75, c[1] - .25, c[2] - d[1] * .75]), q.w([c[0] + d[0] * .75, c[1] + .3, c[2] + d[1] * .75]), { power: .5, colour: [1, .86, .7], seconds: .2, wide: .022 }) }]),
+      [190, (q) => { q.cue('sheathe'); q.feel('a', 'shut', .92) }], [OPEN, (q) => { q.world.fx.rain?.(0, { amount: 1, red: wet(q) ? 1 : 0 }); q.cue('open'); q.cue('gore'); q.world.stage.crowd?.('gasp', 1); q.kick(.8); for (const [n, d] of [['neck', [-.3, 1, .4]], ['chest', [.8, .5, .5]], ['spine', [-.7, .4, .6]], ['thighR', [.4, .3, .9]], ['shinL', [-.4, .3, -.6]]]) q.blood(q.p('b', n), d, 1.3) }],
+      [290, (q) => { q.feel('a', 'neutral'); q.world.stage.crowd?.('cheer', 1) }],
     ],
   }
 }
@@ -82,7 +82,7 @@ function gears(s) {
       [326, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return high(s, go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01), cam([p[0] + .20, 1.10, p[2] + 2.5 + r * .02], [p[0], 1.04, p[2]], 40, 0, p)) }],
     ],
     grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [380, { sat: 1.04, con: 1.03, vig: .38 }]],
-    cues: [[HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [340, (q) => q.world.stage.crowd?.('cheer', 1)]],
+    cues: [[2, (q) => q.feel('a', 'rage', .8)], [HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.feel('a', 'neutral'); q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [340, (q) => q.world.stage.crowd?.('cheer', 1)]],
   }
 }
 

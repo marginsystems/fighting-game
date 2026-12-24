@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Player } from '../src/anim/mocap/player.js'
 import { choose } from '../src/anim/mocap/choose.js'
+import { narrow } from '../src/anim/mocap/takes.js'
+import { Aim } from '../src/anim/mocap/aim.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
 import { FIGHTERS } from '../src/sim/moves.js'
@@ -31,4 +33,31 @@ test('feet stand on the floor, and a kick stays as it was kicked', (t) => {
   Object.assign(f, { state: 'attack', move: 'C', id: 'C', def: FIGHTERS.sable.moves.C, f: 0 }); f.count++; let top = 0, old = now, jump = 0
   for (let i = 0; i < 40; i++) { now = step(); top = Math.max(top, now[0]); jump = Math.max(jump, Math.abs(now[1] - old[1])); old = now; assert.ok(Math.min(...now) > -.006, `a foot sinks ${now}`); assert.ok(Math.abs(now[1]) < .015, `the standing foot leaves the floor at ${i}: ${now[1]}`) }
   assert.ok(top > .35, `the kick lost its height: ${top}`); assert.ok(jump < .008, `the standing foot jumps by ${jump}`)
+})
+
+// ---- walking, crouching, and blows that find their mark
+const walk = (n, way, high = 1) => { const t = danced(n, high); for (let i = 0; i < n; i++) t.p[i * 3] = way * i / (n - 1) + .02 * Math.sin(i / (n - 1) * 2 * Math.PI); return t }
+test('a walk has no seam: the hips flow on where the recording starts again', () => {
+  const t = walk(29, .9), m = new Player(body, { t }, { idle: { take: 't', loop: true }, walkF: { take: 't', loop: true, go: true } }), c = m.clips.walkF, q = new Float32Array(m.n * 4), hip = [0, 0, 0], x = []
+  for (let f = 0; f < 60; f += .25) { m.read(c, f, q, hip); x.push(hip[0]) }
+  for (let i = 1; i < x.length; i++) assert.ok(Math.abs(x[i] - x[i - 1]) < .01, `the hips jump by ${Math.abs(x[i] - x[i - 1]).toFixed(3)} m at picture ${i / 4}`)
+})
+test('smaller steps cover less ground and start from the same stance', () => {
+  const t = walk(29, .9), s = narrow(t, .7); assert.ok(Math.abs((s.p[28 * 3] - s.p[0]) - .63) < 1e-5); for (let i = 0; i < body.length * 4; i++) assert.ok(Math.abs(s.q[i] - t.q[i]) < 1e-6)
+})
+test('the crouch: the head as low as asked, both feet where they stood', () => {
+  const t = danced(12, 1), m = new Player(body, { t }, { idle: { take: 't', loop: true }, stand: { take: 't' }, crouch: { take: 't', low: { top: 1.05, tilt: 20, bow: 10 } } }), at = (n) => m.P[m.index.get(n)].slice()
+  m.play({ name: 'stand', t: 3, key: 'a', blend: 0 }); const balls = ['LeftToeBase', 'RightToeBase'], feet = balls.map(at), high = at('Head')[1]; m.cut(); m.play({ name: 'crouch', t: 3, key: 'b', blend: 0 })
+  assert.ok(Math.abs(at('Head')[1] - 1.05) < .03 && high > 1.5, `the head is at ${at('Head')[1].toFixed(2)}`); balls.forEach((n, i) => { const p = at(n); assert.ok(Math.hypot(p[0] - feet[i][0], p[2] - feet[i][2]) < .03, `${n} slid by ${Math.hypot(p[0] - feet[i][0], p[2] - feet[i][2]).toFixed(3)} m`) })
+  for (const s of ['Left', 'Right']) assert.ok(at(s + 'Leg')[0] > at(s + 'Foot')[0] - .02, 'the knees bend forward')
+})
+test('a blow that would pass over the head goes down, and the body comes up again afterwards', () => {
+  const t = danced(12, 1), m = new Player(body, { t }, { idle: { take: 't', loop: true } }), head = () => m.P[m.index.get('Head')][1]; m.play({ name: 'idle', t: 0, key: 'a', blend: 0 }); for (let i = 0; i < 30; i++) m.play({ name: 'idle', t: i, key: 'a' }); const high = head()
+  m.stoop(.3, ['RightHand'], 8); for (let i = 0; i < 9; i++) m.play({ name: 'idle', t: i, key: 'a' }); assert.ok(high - head() > .12, `only ${(high - head()).toFixed(2)} m lower`); const foot = m.P[m.index.get('LeftFoot')][1]; assert.ok(Math.abs(foot - body[m.index.get('LeftFoot')].p[1]) < .03, `the foot is at ${foot.toFixed(2)}`)
+  m.stoop(0); for (let i = 0; i < 60; i++) m.play({ name: 'idle', t: i, key: 'a' }); assert.ok(Math.abs(high - head()) < .01)
+})
+test('a blow that rises or dives is aimed along the way the body will really fly', () => {
+  const aim = new Aim([{ who: 'sable' }, { who: 'mako' }]), f = (def, y = 0) => ({ who: 'sable', d: FIGHTERS.sable, state: 'attack', def, f: 1, seen: 0, x: 0, y, vx: 0, vy: 0, face: 1 }), hits = [{ from: 9, to: 12 }]
+  const rise = aim.path(f({ hits, rise: [4, 7, 1.5] })); assert.ok(Math.max(...rise.map((p) => p[1])) > .25, 'it never leaves the floor'); assert.ok(rise.at(-1)[0] > .05, 'it does not go forward')
+  const dive = aim.path(f({ hits, air: true, dive: [4, 6, -6] }, 1.5)); assert.ok(dive.at(-1)[1] < 1.2 && dive.at(-1)[0] > .2, `the dive hangs in the air at ${dive.at(-1)}`)
 })

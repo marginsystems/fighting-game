@@ -1,6 +1,12 @@
 // Reads recorded takes out of a file: every bone, 30 pictures a second, hips in metres in the axes of a fighter (+x forward, +y up, +z own right).
 import * as THREE from 'three'
 
+// the same take with smaller steps: every picture goes part of the way back to the first one
+export function narrow(take, k) {
+  const { n } = take, w = take.q.length / n, q = new Float32Array(take.q.length), p = new Float32Array(take.p.length); for (let i = 0; i < p.length; i++) p[i] = take.p[i % 3] + (take.p[i] - take.p[i % 3]) * k
+  for (let i = 0; i < n; i++) for (let j = 0; j < w; j += 4) { let d = 0, l = 0; const a = i * w + j; for (let c = 0; c < 4; c++) d += take.q[j + c] * take.q[a + c]; const s = d < 0 ? -k : k; for (let c = 0; c < 4; c++) { q[a + c] = take.q[j + c] * (1 - k) + take.q[a + c] * s; l += q[a + c] ** 2 } l = 1 / Math.sqrt(l); for (let c = 0; c < 4; c++) q[a + c] *= l }
+  return { ...take, q, p }
+}
 export const clean = (name) => name.replace(/^mixamorig\d*:?/, '')
 
 // clips: animations of the file. holder: the matrix the hips hang under. index: bone name -> number, rest: local turns of the resting body

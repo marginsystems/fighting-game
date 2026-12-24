@@ -13,6 +13,7 @@ import { splitActor, ball } from './actor/parts.js'
 import { paintActor } from './actor/paint.js'
 import { bakeActor } from './actor/bake.js'
 import { insideOf } from './actor/inside.js'
+import { faceOf } from './actor/faces.js'
 import { Flesh } from './shared/flesh.js'
 import { Joints, turnTo } from './shared/joints.js'
 import { Face } from './shared/face.js'
@@ -52,7 +53,7 @@ export class MocapBody {
     this.relief = bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); this.painted.normal.dispose()
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
     this.loosen(look)
-    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
+    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); const mouth = faceOf(this.parts, this.eyes, this.lids, this.index.get('Head'), who); if (mouth) this.parts.push(mouth); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
     const home = this.hanging(); this.joints = new Joints(this.bones, this.index); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
     this.tPose = new THREE.DataTexture(this.pose, n, 4, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
     this.flesh = new Flesh(this.ours, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
@@ -60,7 +61,7 @@ export class MocapBody {
       uPose: { value: this.tPose }, uDqs: { value: .82 }, uSwell: { value: this.flesh.swell }, uWork: { value: new Float32Array(24) }, uWaveAt: { value: four() }, uWaveGo: { value: four() }, uWaveDir: { value: four() }, uTime: { value: 0 }, uWet: { value: 0 }, uSweat: { value: 0 },
       uField: { value: new THREE.Vector4(0, 1, 1, 1) }, ...noField(), uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
       uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: (look.rim || [[1.15, 1.45, 1.9], [2.3, 1.25, .62]]).map((c) => new THREE.Vector3(...c)) },
-      tZone: { value: this.painted.zone }, tGlow: { value: this.painted.glow || kit.black }, uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) }, uBlush: { value: this.blush() }, uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) }, uBrim: { value: new THREE.Vector3(...(look.edge || [.1, .2, 3])) }, uFront: { value: new THREE.Vector4(...(look.front || [.75, .5, .7, 1.6])) }, uMid: { value: new THREE.Vector3(0, 1.3, 0) }, uCalm: { value: 1 },
+      tZone: { value: this.painted.zone }, tGlow: { value: this.painted.glow || kit.black }, uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) }, uBlush: { value: this.blush() }, uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) }, uBrim: { value: new THREE.Vector3(...(look.edge || [.1, .2, 3])) }, uFront: { value: new THREE.Vector4(...(look.front || [.75, .5, .7, 1.6])) }, uFace: { value: new THREE.Vector4() }, uFaceAt: { value: mouth ? new THREE.Vector4(this.eyes[0].mid[1], (this.eyes[0].mid[2] + this.eyes[1].mid[2]) / 2, Math.abs(this.eyes[0].mid[2] - this.eyes[1].mid[2]) / 2, 1) : new THREE.Vector4(0, 0, 1, 0) }, uMid: { value: new THREE.Vector3(0, 1.3, 0) }, uCalm: { value: 1 },
     }
     this.flesh.u = this.u; this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.inside = new Xray(insideOf(this, home), kit, renderer, quality); this.extras = [{ glsl: style.glsl }, this.wounds, { glsl: style.after }, this.fire, this.inside]; for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
@@ -70,7 +71,8 @@ export class MocapBody {
     this.meshes = this.parts.map((part) => {
       this.flesh.mark(part); this.joints.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
       const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look.look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.material.alphaToCoverage = false; if (part.kind === 'cloth') m.material.side = THREE.DoubleSide
-      m.userData.casts = part.kind !== 'eyes'; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; this.shade.add(c) }
+      part.weights = m.morphTargetInfluences; if (part.tooth) m.material.userData.u.uTooth.value.set(...part.tooth)
+      m.userData.casts = part.kind !== 'eyes' && part.kind !== 'teeth'; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); return m
     })
@@ -176,7 +178,7 @@ export class MocapBody {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
+    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); { const x = this.act.x; this.u.uFace.value.set(x.brow_down, Math.max(x.snarl, x.mouth_wide * .8, x.smile * .8), x.brow_up, x.jaw) } this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
     const s = this.u.uSweat; if (dt > 0) s.value = Math.min(1, s.value + dt * (.0035 + .011 * this.flesh.heat)); this.lamps.ready(this)
   }
@@ -190,5 +192,5 @@ export class MocapBody {
   burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
   reset({ keep = false } = {}) { this.act.reset(); this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); this.follow(); this.send(); for (const e of this.extras) e.reset?.(keep) }
-  dispose() { for (const e of this.extras) e.dispose?.(); this.ground.dispose(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); this.painted.target.dispose(); this.relief.dispose(); this.painted.glow?.dispose(); this.tPose.dispose(); this.skeleton.dispose() }
+  dispose() { for (const e of this.extras) e.dispose?.(); this.ground.dispose(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); this.painted.target.dispose(); this.relief.dispose(); this.painted.glow?.dispose(); for (const p of this.parts) if (p.tooth) p.map.dispose(); this.tPose.dispose(); this.skeleton.dispose() }
 }
