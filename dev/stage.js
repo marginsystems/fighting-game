@@ -15,10 +15,10 @@ const scene = new THREE.Scene(), post = new Post(gl, { quality: ask.get('quality
 let time = 0, view = 'fight', stage, dolls = []
 const size = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); post.size(w, h); director.cam.aspect = w / h; director.cam.updateProjectionMatrix() }
 const spots = () => { const v = VIEWS[view]; return Array.isArray(v) ? [{ x: -1.2, y: 0 }, { x: 1.2, y: 0 }] : [{ x: v.a, y: v.ya || 0 }, { x: v.b, y: 0 }] }
-function draw(dt = 0) {
+function draw(dt = 0, real = dt) {
   const v = VIEWS[view], s = spots(), c = director.cam; time += dt
   if (Array.isArray(v)) { c.fov = v[2]; c.position.set(...v[0]); c.up.set(0, 1, 0); c.lookAt(...v[1]); c.updateProjectionMatrix(); c.updateMatrixWorld() } else { if (!dt) director.reset(s[0], s[1]); director.update(dt, s[0], s[1]) }
-  dolls.forEach((d, i) => { d.position.set(s[i].x, s[i].y, 0) }); stage.update(dt, dt, { camera: c, fighters: s, flashes: window.sparks || [] }); post.u.uTime.value = time; post.render(scene, c, { ground: stage.ground, real: dt || 1 / 60 })
+  dolls.forEach((d, i) => { d.position.set(s[i].x, s[i].y, 0) }); stage.update(dt, real, { camera: c, fighters: s, flashes: window.sparks || [] }); post.u.uTime.value = time; post.render(scene, c, { ground: stage.ground, real: real || 1 / 60 })
 }
 function doll(h, face) {                                                 // a rough grey figure, only to see scale, shadows and rims
   const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x8a6f5e, roughness: .55 }), k = h / 1.8, put = (r, l, x, y, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r * k, l * k, 6, 16), m); o.position.set(x * k, y * k, z * k); o.rotation.set(rx, 0, rz); o.castShadow = o.receiveShadow = true; g.add(o) }
@@ -31,6 +31,8 @@ window.look = async (name, steps = 1) => { view = name; draw(0); for (let i = 0;
 window.pan = (x) => { VIEWS.pan = { a: x - 1.3, b: x + 1.3 }; view = 'pan'; draw(0); return x }
 // time goes on without pictures, then one picture is drawn: await go(1.5)
 window.go = (sec) => { for (let i = Math.round(sec * 60); i > 1; i--) { time += 1 / 60; stage.update(1 / 60, 1 / 60, { camera: director.cam, fighters: spots() }) } draw(1 / 60); return time }
+// slow motion: sec seconds of real time at a part of the speed: await slow(1, .15)
+window.slow = (sec, rate = .15) => { for (let i = Math.round(sec * 60); i > 1; i--) { time += rate / 60; stage.update(rate / 60, 1 / 60, { camera: director.cam, fighters: spots() }) } draw(rate / 60, 1 / 60); return time }
 window.film = (n = 1) => { for (let i = 0; i < n; i++) draw(1 / 60) }
 window.ready = (async () => {
   if (ask.has('fast')) post.optics.main.samples = post.optics.mirror.samples = 0

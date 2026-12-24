@@ -45,36 +45,36 @@ vec3 skin(float u, float d) {
   float born = uT - fallTime(d), k = smoothstep(.0, 1.5, d), an = u * 6.28318, i = float(gl_InstanceID); vec3 c = path(d, born), t = unit(path(d + .012, born) - c), b = unit(cross(t, ACROSS));
   float n = textureLod(tNoise, vec2(u + i * .31, born * 1.05 + i * .43), 0.).r - .5, m = textureLod(tNoise, vec2(u * 2. + .3 + i * .17, born * 2.3), 0.).g - .5, w = textureLod(tNoise, vec2(.17 + i * .29, born * 1.15), 0.).r - .5;
   if (i < .5) {
-    float wide = mix(mix(.150, .127, smoothstep(-.45, .05, d)), girth(d) * mix(1., .95, k), smoothstep(-.02, .45, d)), deep = mix(mix(.066, .090, smoothstep(-.12, .03, d)), girth(d) * mix(1., .80, k), smoothstep(-.02, .16, d));
-    float s = 1.02 + n * mix(.10, 1.30, k) + m * mix(.06, 1.0, k * k) + w * 1.3 * k; s *= sqrt(smoothstep(-BACK - .002, -BACK + .10, d)); return c + (b * sin(an) * deep + ACROSS * cos(an) * wide) * max(s, .28 * step(-BACK + .02, d));
+    float wide = mix(mix(.150, .127, smoothstep(-.45, .05, d)), girth(d) * mix(1., .86, k), smoothstep(-.02, .45, d)), deep = mix(mix(.066, .090, smoothstep(-.12, .03, d)), girth(d) * mix(1., .76, k), smoothstep(-.02, .16, d));
+    float s = 1.02 + n * mix(.10, .80, k) + m * mix(.06, .45, k * k) + w * .9 * k; s *= sqrt(smoothstep(-BACK - .002, -BACK + .10, d)); return c + (b * sin(an) * deep + ACROSS * cos(an) * wide) * max(s, .28 * step(-BACK + .02, d));
   }
-  float go = smoothstep(.08, 1.25, d), turn = i * 2.7 + born * 1.3 + 4.2 * (textureLod(tNoise, vec2(.61, born * .55 + i * .37), 0.).g - .5), off = go * (.055 + .120 * textureLod(tNoise, vec2(i * .23, born * 1.15), 0.).r);
-  float q = (i < 1.5 ? .054 : .042) * max(1. + 2.0 * w + n * 1.2 + m * 1.2, .16) * smoothstep(.03, .32, d); return c + ACROSS * (cos(turn) * off + cos(an) * q) + b * (sin(turn) * off + sin(an) * q);
+  float go = smoothstep(.35, 2.1, d), turn = i * 2.7 + born * 1.3 + 4.2 * (textureLod(tNoise, vec2(.61, born * .55 + i * .37), 0.).g - .5), off = go * (.050 + .085 * textureLod(tNoise, vec2(i * .23, born * 1.15), 0.).r);
+  float q = (i < 1.5 ? .054 : .042) * max(1.1 + 1.3 * w + n * .8 + m * .5, .3) * smoothstep(.10, .60, d); return c + ACROSS * (cos(turn) * off + cos(an) * q) + b * (sin(turn) * off + sin(an) * q);
 }
 void main() {
   float d = -BACK + pow(position.y, 1.15) * (H + BACK), u = position.x; vP = skin(u, d); vQ = vec2(u, d); vRope = float(gl_InstanceID); vAxis = -(viewMatrix * vec4(path(d, uT - fallTime(d)), 1.)).z;
   vN = unit(cross(skin(u, d + .02) - skin(u, max(d - .02, -BACK)), skin(u + .012, d) - skin(u - .012, d))); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`
 const BODY_F = /* glsl */`
-${AIR} ${HOTCOLOUR} uniform float uT; uniform sampler2D tNoise; varying vec3 vP, vN; varying vec2 vQ; varying float vRope, vAxis;
-// the skin of the stream falls with the steel. The faster it falls, the longer every fold would be drawn, like hair: so finer folds take over, octave by octave, and they keep their shape
+${AIR} ${HOTCOLOUR} uniform float uT, uShut; uniform sampler2D tNoise; varying vec3 vP, vN; varying vec2 vQ; varying float vRope, vAxis;
+// the skin of the stream falls with the steel. The faster it falls, the longer every fold would be drawn, like hair: so finer folds take over, octave by octave, and they keep their shape.
+// The shutter of the camera is open for uShut seconds: so far the pattern runs down in one picture, that is how long it blurs. In slow motion it is sharp
 float born, octave, fade; vec4 skin(float u, float du, float k) {
-  k *= exp2(octave); vec2 x = vec2(dFdx(u) * du, dFdx(born) * k), y = vec2(dFdy(u) * du, dFdy(born) * k), p = vec2(u * du, born * k), two = vec2(1., 2.);
+  k *= exp2(octave); vec2 x = vec2(dFdx(u) * du, dFdx(born) * k), y = vec2(dFdy(u) * du, dFdy(born) * k), p = vec2(u * du, born * k), two = vec2(1., 2.); y.y = (y.y < 0. ? -1. : 1.) * (abs(y.y) + uShut * k);
   return mix(textureGrad(tNoise, p + octave * .37, x, y), textureGrad(tNoise, p * two + (octave + 1.) * .37, x * two, y * two), fade);
 }
 void main() {
-  vec3 v = normalize(cameraPosition - vP), n = vN / max(length(vN), 1e-4); float d = vQ.y, i = floor(vRope + .5), u = vQ.x + i * .31, k = smoothstep(.0, 1.6, d), o = d < 0. ? 0. : .5 * log2(1. + ${f(2 * G / V0 / V0)} * d); octave = floor(o); fade = smoothstep(.2, .8, o - octave);
+  vec3 v = normalize(cameraPosition - vP), n = vN / max(length(vN), 1e-4); float d = vQ.y, i = floor(vRope + .5), u = vQ.x + i * .31, k = smoothstep(.1, 2.2, d), o = d < 0. ? 0. : .5 * log2(1. + ${f(2 * G / V0 / V0)} * d); octave = floor(o); fade = smoothstep(.2, .8, o - octave);
   born = uT - (d < 0. ? d / ${f(V0)} : (sqrt(${f(V0 * V0)} + ${f(2 * G)} * max(d, 0.)) - ${f(V0)}) / ${f(G)}) + i * .43;
-  vec4 a = skin(u, 2., .62), b = skin(u + .07, 3., 1.15), c = skin(u + .23, 3., .50), g = skin(u + .11, 1., .50);
-  float nv = abs(dot(n, v)), core = i < .5 ? smoothstep(.30, .75, nv) * mix(1., .72, smoothstep(1.2, 2.6, d)) : 0., relief = (a.r - .5) * .55 + (b.g - .5) * .26; nv = clamp(nv + relief * mix(.35, .80, k), 0., 1.);
-  float vein = smoothstep(.45, .95, a.a) * .5 + smoothstep(.5, 1., b.a) * .35, scum = smoothstep(.56, .80, c.r * .62 + b.r * .42) * mix(.55, 1., k);
-  float fold = smoothstep(.10, .55, a.r) * .5 + smoothstep(.2, .7, b.g) * .5, t = max(1.18 - .46 * pow(1. - nv, 1.8) - .21 * scum * (1. - .45 * nv) + .05 * vein - .13 * (1. - fold) - .05 * smoothstep(.35, .0, d) - .05 * min(i, 1.), .68 + .12 * a.g);
-  float gap = (i < .5 ? .55 : 1.) * smoothstep(.60, .34, g.r + (b.r - .5) * .22) * smoothstep(i < .5 ? 1.3 : .45, i < .5 ? 2.7 : 1.7, d), rip = smoothstep(.20, 1.3, d) * smoothstep(.42, .70, g.g * .72 + b.r * .28) * (i < .5 ? .66 : .80);
-  float tear = mix(.02, .46, k) * (b.r * .55 + a.g * .45) + max(gap * (i < .5 ? .55 : 1.25), rip), alpha = max(smoothstep(tear, tear + .20, nv), core); if (alpha < .12) discard;       // core: through a tear in the middle one sees more steel, not the hall
-  t = max(t - .29 * k * (1. - smoothstep(tear, tear + .55, nv)), .71 + .10 * a.g);                 // thin steel along a tear is colder: amber
-  // body and strands write one smooth depth, that of the middle of the stream: the picture chain darkens every step in it as a crease. The strands lie a hair in front
+  vec4 a = skin(u, 2., .62), b = skin(u + .07, 3., 1.15), c = skin(u + .23, 3., .50);
+  float nv = clamp(abs(dot(n, v)) + (a.r - .5) * .30 + (b.g - .5) * .16, 0., 1.);
+  float fold = smoothstep(.15, .65, a.r) * .6 + smoothstep(.2, .75, b.g) * .4, scum = smoothstep(.50, .74, c.r * .60 + b.r * .40), rim = pow(1. - nv, 2.), free = i < .5 ? 1. : smoothstep(.8, 2.2, d);          // free: a rope that still lies on the body has no rim of its own
+  float t = 1.15 - .36 * rim * free - .24 * scum * (1. - .4 * nv) - .15 * (1. - fold) + .07 * smoothstep(.55, .95, a.a) - .03 * smoothstep(.35, .0, d) - .06 * min(i, 1.) * free;
+  float soft = mix(.90, mix(.10, .62, k * clamp(uShut / .028, 0., 1.)), free), alpha = smoothstep(.0, soft, nv + (b.r - .5) * .22 * k); if (alpha < .02) discard;       // what flies fast has a soft edge
+  t = max(t - .16 * k * (1. - alpha) * free, .74);
+  // body and ropes write one smooth depth, that of the middle of the stream: the picture chain darkens every step in it as a crease. The ropes lie a hair in front
   gl_FragDepth = clamp(1. - (1. - gl_FragCoord.z) / (gl_FragCoord.w * max(vAxis * (1. - .0007 * i), .05)), 0., 1.);
-  gl_FragColor = vec4(air(hotColour(t) * uHot * SHINE * lens(vP), vP) * alpha, alpha * smoothstep(.0, .6, alpha));
+  gl_FragColor = vec4(air(hotColour(t) * uHot * SHINE * lens(vP), vP) * alpha, alpha);
 }`
 
 // strands that leave the stream, get longer as they fall and break into beads
@@ -87,7 +87,7 @@ vec3 strand(float t, vec4 a, vec4 b, float off) {
 }
 void main() {
   uint id = uint(gl_InstanceID); vec4 s = dice(id, 1u); float len = mix(.012, .052, s.x * s.x), all = fallTime(H) + len, per = all * (1.02 + .25 * s.y), c = uT / per + s.z, n = floor(c), age = (c - n) * per;
-  vec4 a = dice(id, uint(n) + 17u), b = dice(id + 5000u, uint(n) + 17u); float off = mix(.24, .60, a.z), y = position.y, t = clamp(age - len * (1. - y), .02, fallTime(H)), out_ = max(t - off, 0.);
+  vec4 a = dice(id, uint(n) + 17u), b = dice(id + 5000u, uint(n) + 17u); float off = mix(.32, .60, a.z), y = position.y, t = clamp(age - len * (1. - y), .02, fallTime(H)), out_ = max(t - off, 0.);
   vec3 p = strand(t, a, b, off), q = strand(t + .006, a, b, off), e = unit(cross(q - p, cameraPosition - p));
   float wave = textureLod(tNoise, vec2(y * (.45 + .8 * a.x) + a.w, s.w), 0.).r, bead = mix(1., .35 + 1.15 * smoothstep(.25, .80, wave), smoothstep(.04, .28, out_)), w = mix(.0036, .0125, b.y * b.y) * bead * sqrt(smoothstep(0., .22, y) * smoothstep(1., .90, y)) * smoothstep(off - .03, off + .05, t) * step(age, all);
   float px = pixel(-(viewMatrix * vec4(p, 1.)).z), ww = max(w, px * step(.0004, w)); vThin = w / max(ww, 1e-5); p += e * position.x * ww;
@@ -188,7 +188,7 @@ void main() {
 }`
 
 // slag that swims on steel: plates with relief, glowing cracks, liquid between them. Set heat (0..1.2) before you call steel()
-const SLAG = /* glsl */`uniform sampler2D tNoise; uniform float uCrust, uScale; float heat;
+const SLAG = /* glsl */`uniform sampler2D tNoise; uniform float uCrust, uScale; float heat, thin = 0.;          // thin 0..1: how far the skin gets thin toward its edge and lets the glow through, instead of ending in a line
 // runs that hang down a side: the pattern is drawn out by the fall
 const vec2 LONG = vec2(1.25, .55);
 vec4 pick(vec2 p, float k, vec2 dx, vec2 dy) { return textureGrad(tNoise, p, dx * k, dy * k); }
@@ -203,9 +203,9 @@ vec4 steel(vec2 p, vec2 run, vec2 dx, vec2 dy, float steep) {
   float t = uTime; p = (p - run * t) * uScale * 1.65; dx *= uScale * 1.65; dy *= uScale * 1.65; vec2 w = pick(p * .09 + vec2(t * .0050, -t * .0036), .09, dx, dy).rg - .5, w2 = pick(p * .37 - vec2(t * .009, t * .006), .37, dx, dy).gr - .5, q = p + w * .95 + w2 * .10;
   vec4 a = pick(q * .17, .17, dx, dy), b = pick(q * .52 + .31, .52, dx, dy), c = pick(q * 1.9 + vec2(t * .013, 0.), 1.9, dx, dy), e = pick(q * 6.1, 6.1, dx, dy);
   float cold = clamp(1.05 - heat, 0., 1.) * .85 + uCrust * .42 - .24 + .09 * steep * smoothstep(1.02, .80, heat), isle = mix(a.r * .56 + b.g * .26 + c.r * .12 + e.r * .06, a.r * .16 + b.g * .32 + c.r * .36 + e.r * .16, steep);       // cold: how much of it is skin, a thin run on a side has more
-  float soft = min((length(dx) + length(dy)) * 1.6, .25), cover = smoothstep(.80 - cold - soft, .845 - cold + soft, isle), plate = min(a.b * 1.3, b.b * 1.35 + .30 * (1. - smoothstep(0., .35, isle - .80 + cold))), seam = smoothstep(.03 - soft * .6, .15 + soft, plate + (c.r - .5) * .10), dark = cover * seam;
+  float soft = min((length(dx) + length(dy)) * 1.6, .25), cover = smoothstep(.80 - cold - soft - .05 * thin, .845 - cold + soft + .15 * thin, isle), plate = min(a.b * 1.3, b.b * 1.35 + .30 * (1. - smoothstep(0., .35, isle - .80 + cold))), seam = smoothstep(.03 - soft * .6 - .06 * thin, .15 + soft + .16 * thin, plate + (c.r - .5) * .10), dark = cover * seam;
   float broad = a.g * .6 + b.r * .4, film = smoothstep(.40, .66, b.r * .55 + c.g * .45) * (1.25 - heat), liquid = heat * (.93 + mix(.60, .24, smoothstep(.75, 1., heat)) * (broad - .5) - .20 * film + .10 * smoothstep(.35, .0, abs(broad - .5) * 5.) * (c.a - .3) + .05 * smoothstep(.55, .72, isle + cold - .08));                      // smooth, a little brighter where it wells up
-  float shell = heat * mix(.62, mix(.24, .46, smoothstep(.45, 1., heat)), smoothstep(.0, .20, isle - .80 + cold) * smoothstep(.02, .5, plate)) * (.84 + .32 * c.r), lip = cover * (1. - seam) * .05; vec3 h = vec3(0.);
+  float shell = heat * mix(mix(.62, .80, thin), mix(mix(.24, .46, smoothstep(.45, 1., heat)), .56, thin), smoothstep(.0, mix(.20, .34, thin), isle - .80 + cold) * smoothstep(.02, .5, plate)) * (.84 + .32 * c.r), lip = cover * (1. - seam) * .05; vec3 h = vec3(0.);
   if (isle - .80 + cold > -.08) { float far = max(1., .006 / max(length(dx), 1e-6)), h0 = swell(q, cold, steep, dx, dy); h = vec3(h0, (swell(q + dx * far, cold, steep, dx, dy) - h0) / far, (swell(q + dy * far, cold, steep, dx, dy) - h0) / far); }
   return vec4(mix(liquid, shell, dark) + lip * heat, h);
 }
@@ -237,11 +237,13 @@ void main() {
   // the river to the lip is white, it wanders, comes from the far side and gets wide and dull toward the back
   vec2 way = texture2D(tNoise, vec2(vQ.x * .21 + t * .006, vQ.y * .16 - t * .004)).rg - .5; float wide = mix(.15, .46, smoothstep(.0, .75, back)), off = (vQ.y + .42 * smoothstep(.04, .55, back) + way.x * .8 * smoothstep(.04, .4, back)) / wide, hot = exp(-off * off);
   // rafts of slag drift with the steel, break up and melt before the lip. The skin on the wall stays where it is and is cold near the rim
-  vec2 run = vec2(.060, .012), ease = run * .6 * sin(t * .7), at = vQ - run * t - ease; float raft = texture2D(tNoise, at * vec2(.34, .47) + way * .10 + .13).g * .62 + texture2D(tNoise, at * vec2(.9, 1.3) + .57).r * .38; raft = smoothstep(.52, .62, raft + .13 * (1. - hot) - .30 * smoothstep(.36, .04, back));
-  float bath = mix(.82, 1.17, hot) - .16 * smoothstep(.35, .95, back + way.y * .6) - .50 * raft, foot = vUp + way.y * .30 + (texture2D(tNoise, vQ * .62 + .3).g - .43) * .75, wall = mix(.90, .40, smoothstep(-.02, .30, foot)) - .06 * back - .16 * smoothstep(1.00, 1.16, length(vQ) - max(vUp, 0.)); heat = mix(wall, bath, wet);
+  vec2 run = vec2(.060, .012), ease = run * .6 * sin(t * .7), at = vQ - run * t - ease; float raft = texture2D(tNoise, at * vec2(.34, .47) + way * .10 + .13).g * .62 + texture2D(tNoise, at * vec2(.9, 1.3) + .57).r * .38; raft = smoothstep(.47, .68, raft + .13 * (1. - hot) - .30 * smoothstep(.36, .04, back));
+  float bath = mix(.86, 1.17, hot) - .10 * smoothstep(.35, .95, back + way.y * .6) - .42 * raft, foot = vUp + way.y * .10 + (texture2D(tNoise, vQ * .62 + .3).g - .43) * .20, wall = mix(.92, .36, smoothstep(-.03, .26, foot)) - .06 * back - .16 * smoothstep(1.00, 1.16, length(vQ) - max(vUp, 0.)); heat = mix(wall, bath, wet);
+  // a hand above the melt the slag on the wall ends, there one sees the glowing bricks. The melt itself and the first 4 cm of the wall stay closed. The lamps and the pour hang outside: what lights the wall is the bath below it
+  float edge = smoothstep(.19, .13, min(foot, vUp * 3.));
   // between both the moving skin fades into the still one. One speed that changes from place to place would tear the pattern apart with time
-  vec4 s = vec4(0.); vec2 dx = dFdx(vQ), dy = dFdy(vQ); if (wet > 0.) s += wet * steel(vQ - ease, run, dx, dy, 0.); if (wet < 1.) s += (1. - wet) * steel(vQ, vec2(0.), dx, dy, 0.);
-  vec3 c = hotColour(s.x) * uHot * SHINE * lens(vP) + (lit(vP, bent(n, dFdx(vP), dFdy(vP), s), v, vec3(.056, .053, .050), .78, .10, 1.) + vec3(.030, .013, .005) * s.y * uHot) * min(s.y * 1.6, 1.); gl_FragColor = vec4(air(c, vP), 1.);
+  vec4 s = vec4(0.); vec2 dx = dFdx(vQ), dy = dFdy(vQ); thin = 1.; if (wet > 0.) s += wet * steel(vQ - ease, run, dx, dy, 0.); thin = .35; if (wet < 1.) s += (1. - wet) * steel(vQ, vec2(0.), dx, dy, 0.); s.zw *= .5;
+  vec3 c = hotColour(s.x) * uHot * SHINE * lens(vP) + (lit(vP, bent(n, dFdx(vP), dFdy(vP), s), v, vec3(.056, .053, .050), .78, .10, 1.) * mix(.14, 1., wet) + mix(vec3(.105, .034, .009) * exp(-max(vUp, 0.) * 2.4), vec3(.030, .013, .005), wet) * s.y * uHot) * min(s.y * 1.6, 1.); if (edge < .02) discard; gl_FragColor = vec4(air(c, vP) * edge, edge);
 }`
 
 const OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }
@@ -251,11 +253,11 @@ function strip(n) { const g = new THREE.InstancedBufferGeometry(), p = [], ix = 
 function grid(a, b) { const g = new THREE.BufferGeometry(), p = [], ix = []; for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) { p.push(i / a, j / b, 0); if (i < a && j < b) { const o = j * (a + 1) + i; ix.push(o, o + 1, o + a + 1, o + 1, o + a + 2, o + a + 1) } } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g }
 
 export function createPour({ quality = 'high' } = {}) {
-  const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(), N = low ? { sparks: 1080, drops: 90, strands: 50, smoke: 7 } : { sparks: 2250, drops: 200, strands: 110, smoke: 15 }; group.name = 'pour'
+  const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(), N = low ? { sparks: 1080, drops: 90, strands: 30, smoke: 7 } : { sparks: 2250, drops: 200, strands: 64, smoke: 15 }; group.name = 'pour'
   const own = { uT: { value: 40 }, uShut: { value: .028 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffTexture() }, uSparks: { value: N.sparks }, uDrops: { value: N.drops }, uCrust: { value: .60 }, uScale: { value: 1.1 } }, uniforms = { ...U, ...own }
   const add = (name, geometry, vertexShader, fragmentShader, order, more) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, ...OVER, ...more })); m.name = name; m.frustumCulled = false; m.renderOrder = order; m.onBeforeRender = (gl) => { gl.getCurrentViewport(port); own.uRes.value.set(port.z, port.w) }; group.add(m); return m }
   const many = (g, n) => { g.instanceCount = n; return g }
-  add('pour_bath', grid(low ? 32 : 48, low ? 14 : 22), BATH_V, BATH_F, 0, { transparent: false, depthWrite: true, blending: THREE.NoBlending })
+  add('pour_bath', grid(low ? 32 : 48, low ? 14 : 22), BATH_V, BATH_F, 0, { depthWrite: true })
   add('pour_smoke', many(new THREE.InstancedBufferGeometry().copy(new THREE.CircleGeometry(1.06, 8)), N.smoke), SMOKE_V, SMOKE_F, 19).layers.set(3)
   add('pour_splash', grid(54, 20), SPLASH_V, SPLASH_F, 20, { depthWrite: true })
   add('pour_steel', many(new THREE.InstancedBufferGeometry().copy(grid(low ? 14 : 18, low ? 56 : 72)), 3), BODY_V, BODY_F, 21, { depthWrite: true, side: THREE.FrontSide })
