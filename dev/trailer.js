@@ -62,9 +62,9 @@ export const PIECES = {
   steelmill: { len: 2 * BAR, see: 'none', cuts: [[0, 66], [130, 180], [267, 351]], start() { place(-.7, .7); quiet(20); game.match.begin(game.match.f[1], 'T') } },
   // his counter, the front kick that ends the round after exactly one bar, and the same kick once more from the other side
   ko: { len: 3 * BAR, see: 'hud', cuts: [[14, 234], [237, 317]], start: () => replay(858, [5, 5], 1722) },
-  gears: { len: 2.5 * BAR, see: 'none', cuts: [[60, 133], [191, 252], [296, 412]], start: () => finisher(0, 1) },
+  gears: { len: 3 * BAR, see: 'none', cuts: [[35, 232], [296, 340], [341, 400]], start: () => finisher(0, 1) },
   cuts: { len: 2.5 * BAR, see: 'none', cuts: [[104, 130], [138, 158], [290, 420], [424, 498]], start: () => finisher(0, 0) },
-  breaker: { len: 3 * BAR, see: 'none', cuts: [[62, 133], [226, 296], [356, 424], [484, 575]], start: () => finisher(1, 1) },
+  breaker: { len: 2.5 * BAR, see: 'none', cuts: [[66, 126], [232, 290], [360, 418], [477, 551]], start: () => finisher(1, 1) },
   furnace: { len: 3 * BAR, see: 'none', cuts: [[90, 246], [440, 584]], start: () => finisher(1, 0) },
   end: { len: 3 * BAR, see: 'title', start: () => titled(), each: (i) => lines(i) },
 }

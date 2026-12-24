@@ -5,7 +5,7 @@ import { pair, travel } from './takes.js'
 import { Pieces, clearing } from './recorded_pieces.js'
 import { blade, inHand } from './props.js'
 import { lerp, smooth, clamp, add, sub, mad, unit, dot, cross, mix3 } from '../math.js'
-import { FIT as HIS } from './recorded_mako.js'
+import { FIT as HIS, knee } from './recorded_mako.js'
 
 const ROOM = 2.4, RAD = Math.PI / 180, FLOOR = -.45          // the hall lies lower than the ring
 const way = (h) => [Math.cos(h * RAD), Math.sin(h * RAD)]
@@ -73,13 +73,14 @@ function cuts(s) {
 /* INTO THE GEARS. A kick carries him over the heads of the workers into the turning wheels. They jam, strain, and win */
 function gears(s) {
   s.x = clamp(s.x, -ROOM, ROOM); const g = s.world.stage.props?.gears, at = g?.at || [-2.98, 2.52, -8.75], L = (x) => (x - s.x) * s.face, C = (x, y, z) => [L(x), y, z], N = C(...at), H = Math.atan2(N[2], N[0] - .4) / RAD, d = way(H), her = s.A.h.anim, K = s.kit, P = (K.pieces ||= new Pieces(s.world, s.B.h, { count: 2 }))
-  const HIT = 62, IN = 108, GO = 226, OFF = 286, HER = 350, tr = travel(her, 'spin_back', 44, 56, H), A = [0, .5], a = [A[0] + tr[0], A[1] + tr[1]], B = [a[0] + d[0] * 1.02, a[1] + d[1] * 1.02], home = clearing(s.world, [at[0] - 2.2, at[0] + 2.4], [-7.2, -5]), S = [L(at[0] + 1.25), -3.1]; let from = null
+  const HIT = 62, IN = 108, GO = 226, OFF = 286, HER = 350, tr = travel(her, 'spin_back', 48.4, 56, H), A = [0, .5], a = [A[0] + tr[0], A[1] + tr[1]], B = [a[0] + d[0] * 1.02, a[1] + d[1] * 1.02], home = clearing(s.world, [at[0] - 2.2, at[0] + 2.4], [-7.2, -5]), S = [L(at[0] + 1.25), -3.1]; let from = null
+  const back = (turn, far, y) => { const w = way(H + 180 + turn); return [w[0] * far, y, w[1] * far] }          // a place behind her as she kicks, turned toward the side of her face
   // the teeth have his arm, and he hangs from it. They pull him up by it, first in jerks, then for good
   const lift = (t) => .05 * smooth(IN + 14, IN + 18, t) + .05 * smooth(IN + 44, IN + 47, t) + .06 * smooth(IN + 72, IN + 75, t) + 1.40 * smooth(GO, OFF, t) ** 1.2, bite = (t) => [N[0] + .03, N[1] + .06 + (t > GO ? lift(t) - lift(GO) : 0), N[2] + .06]
   const hang = (t) => { const j = g?.strain ?? .5, k = t < GO ? .008 + .014 * j : .03; return [N[0] - .13 + k * Math.sin(t * 2.1), N[1] - .84 + lift(t) + k * .6 * Math.sin(t * 3.3), N[2] + .36 - .28 * smooth(GO, GO + 18, t)] }
   return {
     len: 404, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
-    a: [[0, { take: 'bow', keys: [[0, 52], [34, 72]], at: [0, 0, 0], melt: 0 }], [34, { take: 'spin_back', keys: [[34, 44], [50, 51], [HIT, 56], [84, 68], [120, 84]], at: [A[0], A[1], H], melt: 0 }], [190, { take: 'taunt_wrist', keys: [[190, 14], [222, 34], [GO, 38], [318, 66]], at: [S[0], S[1], 82], melt: 0 }], [HER, { take: 'bow', keys: [[HER, 4], [404, 46]], at: [S[0], S[1], 78], melt: 0 }]],
+    a: [[0, { take: 'bow', keys: [[0, 52], [34, 72]], at: [0, 0, 0], melt: 0 }], [34, { take: 'spin_back', keys: [[34, 48.4], [42, 49.2], [48, 50.5], [HIT, 56], [84, 68], [120, 84]], at: [A[0], A[1], H], melt: 0 }], [190, { take: 'taunt_wrist', keys: [[190, 14], [222, 34], [GO, 38], [318, 66]], at: [S[0], S[1], 82], melt: 0 }], [HER, { take: 'bow', keys: [[HER, 4], [404, 46]], at: [S[0], S[1], 78], melt: 0 }]],
     b: [[0, { take: 'stunned', keys: [[0, 18], [34, 30], [HIT - 1, 40]], at: [B[0], B[1], H + 180], melt: 0 }], [HIT, { take: 'hit_stomach', keys: [[HIT, 8], [HIT + 4, 14], [IN, 19]], at: [B[0], B[1], H + 180], melt: 2, how: 'air' }], [IN, { take: 'v_strangle', keys: [[IN, 246], [150, 262], [190, 286], [GO, 304], [OFF, 330]], at: [N[0], N[2] + .3, 90], melt: 7 }]],
     pace: [[0, 1], [34, .95], [56, .7], [HIT, .10], [68, .35], [84, .7], [IN - 8, .7], [IN, .5], [120, .9], [GO - 4, .9], [GO + 8, .8], [262, .6], [OFF, .7], [OFF + 12, .95], [404, 1]], holds: [[HIT, .26], [IN, .14]],
     fix(q, t) { if (t < HIT) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - HIT - 3) / (IN - HIT - 3)), to = hang(IN), fold = smooth(HIT + 1, HIT + 14, t) * (1 - smooth(IN - 9, IN + 3, t))
@@ -102,8 +103,9 @@ function gears(s) {
     stop() { P.hide(); g?.spin(1); home(); s.world.stage.props?.flood?.dust(1) },
     shots: [
       [0, face(s, [.95, -.10, .80], [.72, .02, .62], 33, 4)],
-      [34, ({ u, r }) => { const c = [(a[0] + B[0]) / 2, 0, (a[1] + B[1]) / 2], k = ease(u); return go(cam(add(c, [2.7, .95, 3.0]), add(c, [0, 1.02, 0]), 38, 5), cam(add(c, [2.1, .70, 2.35]), add(c, [.05, 1.10, 0]), 38, 1), k * .85 + r * .06) }, 'both'],
-      [72, ({ t, s: q }) => { const p = q.p('b', 'spine'); return { ...go(cam([p[0] + 1.9, p[1] + .25, p[2] + 2.0], add(p, [-.1, .05, -.5]), 42, -8), cam([p[0] + 1.6, p[1] - .35, p[2] + 2.5], add(p, [0, .1, -.4]), 44, 4), smooth(72, IN, t)), lamp: 1.7 } }],
+      // from the side she turns her face to, so that the leg is seen from the hip to the foot, and round toward her back until the wheels come into the picture
+      [34, ({ u, r }) => { const c = [(a[0] + B[0]) / 2, 0, (a[1] + B[1]) / 2], k = ease(u) * .85 + r * .06; return cam(add(c, back(lerp(66, 46, k), lerp(2.5, 3.1, smooth(0, .7, k)), lerp(1.50, 1.02, k))), add(c, [d[0] * lerp(-.35, .1, k), lerp(1.36, 1.06, smooth(0, .7, k)), d[1] * lerp(-.35, .1, k)]), 40, 4 - 4 * k) }, 'both'],
+      [72, ({ t, s: q }) => { const p = q.p('b', 'spine'), w = smooth(72, IN, t); return { ...go(cam(add(p, back(30, 2.7, .30)), add(p, [d[0] * .5, .05, d[1] * .5]), 42, 7), cam(add(p, back(16, 2.9, -.35)), add(p, [d[0] * .4, .1, d[1] * .4]), 44, -3), w), lamp: 1.7 } }],
       [IN, ({ u, r }) => ({ ...go(cam(C(-2.3, 1.45, -5.0), add(N, [-.05, -.58, 0]), 42, 4), cam(C(-2.5, 1.70, -5.9), add(N, [-.02, -.42, 0]), 40, 1), ease(u) + r * .02), lamp: 1.7 })],
       [152, ({ r }) => ({ ...cam(add(N, [-.95 + r * .10, .95, 1.30]), add(N, [-.02, -.22, .16]), 44, -10 + r * 3), lamp: 1.5 })],
       [190, ({ u, r }) => { const k = ease(u) + r * .02, p = s.p('a', 'chest'); return go(cam([S[0] + .55 * s.face * 0 + .30, 1.28, S[1] + 1.75], [p[0] - .45 * s.face * 1, 1.42, S[1] - 1], 40, 2, p), cam([S[0] + .22, 1.36, S[1] + 1.55], [p[0] - .42 * s.face, 1.50, S[1] - 1], 38, 0, p), k) }],
@@ -163,9 +165,10 @@ function breaker(s) {
   return {
     len: 420, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
     a: [[0, { take: 'roar', keys: [[0, 132], [28, 146]], at: [0, 0, 40], melt: 0 }], [28, Q.A([[28, 26], [ONE, 39], [86, 56]], { melt: 0 })], [86, U.A([[86, 16], [110, 29], [TWO, 33.6], [FLY, 36.5], [156, 42], [LAND, 58]], { melt: 0 })], [LAND + 8, { take: 'stomp', keys: [[LAND + 8, 6], [STAMP - 12, 18], [STAMP, 28], [STAMP + 32, 36], [420, 54]], at: [L(SX), -3.4, 90], melt: 0 }], [LAST, { take: 'win_box', keys: [[LAST, 8], [420, 62]], at: [L(SX + .1), -3.3, 84], melt: 0 }]],
-    b: [[0, { take: 'stunned', keys: [[0, 18], [28, 30]], at: [1.2, 0, 180], melt: 0 }], [28, Q.V([[28, 26], [ONE, 39], [86, 56]], { melt: 0 })], [86, U.V([[86, 16], [110, 29], [TWO, 33.6], [FLY, 36.5], [160, 45], [LAND - 2, 57], [LAND + 12, 70], [LAND + 30, 84], [420, 96]], { melt: 0 })]],
+    b: [[0, { take: 'stunned', keys: [[0, 18], [28, 30]], at: [1.2, 0, 180], melt: 0 }], [28, Q.V([[28, 26], [ONE, 39], [86, 56]], { melt: 0, way: (t) => [.05 + .10 * smooth(ONE - 3, ONE + 1, t), 0] })], [86, U.V([[86, 16], [110, 29], [TWO, 33.6], [FLY, 36.5], [160, 45], [LAND - 2, 57], [LAND + 12, 70], [LAND + 30, 84], [420, 96]], { melt: 0 })]],
     pace: [[0, 1], [28, .95], [48, .5], [ONE, .10], [62, .22], [74, .9], [112, .9], [118, .5], [TWO, .10], [131, .20], [FLY, .5], [146, .75], [LAND - 8, .75], [LAND, .4], [LAND + 10, .9], [STAMP, .8], [BLOW - 14, .8], [BLOW - 4, .45], [BLOW, .35], [BLOW + 8, .7], [LAST, .8], [420, 1]], holds: [[ONE, .24], [TWO, .26], [LAND, .12], [STAMP, .08], [BLOW, .24]],
     fix(q, t) {
+      if (t < 86) knee(q, smooth(43, 51, t) * (1 - smooth(60, 74, t)))
       if (t >= 86 && t < FLY) { const k = smooth(TWO - 7, TWO - .5, t) * (1 - smooth(TWO + 2, TWO + 9, t)); if (k > 0) q.A.hand('R', add(q.B.at('head'), [-.05, -.10, .03]), { k }) }
       if (t < FLY) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - FLY) / (LAND - FLY)), down = smooth(LAND - 2, LAND + 16, t)
       const at = u < 1 ? [lerp(from[0], T[0], u), lerp(from[1], T[1], u) + 3.9 * u * (1 - u), lerp(from[2], T[2], u)] : T; q.B.hang('spine', at); q.B.swing([0, 1, 0], Math.PI * ease(clamp(u * 1.15)), at)          // she turns in the air and comes down on her back, head and arms toward us

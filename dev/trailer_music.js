@@ -27,7 +27,7 @@ export async function score() {
   // the two supers begin on the strongest bar
   song(at('lastlight'), at('ko', 100), 8, [1, 1, 1, 1, 1], .3)
   // the finishers: the quiet part of the piece, it grows back and breaks out with the last one
-  hit('hit_finisher', at('gears', 12), -2, { from: 1.6 }); hit('boom', at('gears', 12), -2)
+  hit('hit_finisher', at('gears', 37), -2, { from: 1.6 }); hit('boom', at('gears', 37), -2)
   song(at('gears'), at('furnace'), 16, [1, 1, 1, .9, .9])
   hit('rise', at('furnace') - 2.3, -3)
   hit('boom', at('furnace'), -1); song(at('furnace'), at('end'), 24, [1, 1, 1, 1, 1])
@@ -41,7 +41,7 @@ export async function score() {
   // people and machines under everything
   M.play('murmur', { at: 0, group: 'crowd', loop: true, db: -8, rise: .6 }); M.play('works', { at: 0, group: 'place', loop: true, db: -6, rise: .6 })
   room('gasp', at('hook', 124), -3, 1.6); room('cheer', at('title', 4), -5, 2.6); room('roar', at('rush', 14), -7, 5); room('cheer', at('heavy', 24), -6, 3); room('ooh', at('parry', 20), -6, 1.6); room('cheer', at('parry', 52), -7, 2.6); room('ooh', at('toss', 74), -6, 1.6); room('ooh', at('drop', 78), -5, 2); room('roar', at('lastlight', 160), -6, 4); room('roar', at('steelmill', 150), -6, 3)
-  room('roar', at('ko', 102), -3, 5.5); room('gasp', at('gears', 82), -4, 2.2); room('gasp', at('cuts', 76), -4, 2.2); room('ooh', at('breaker', 14), -5, 2); room('ooh', at('breaker', 84), -5, 2); room('gasp', at('breaker', 256), -3, 2.2); room('roar', at('furnace', 190), -4, 6); room('chant', at('end', 20), -9, 4)
+  room('roar', at('ko', 102), -3, 5.5); room('gasp', at('gears', 165), -4, 2.2); room('gasp', at('cuts', 76), -4, 2.2); room('ooh', at('breaker', 14), -5, 2); room('ooh', at('breaker', 67), -5, 2); room('gasp', at('breaker', 230), -3, 2.2); room('roar', at('furnace', 190), -4, 6); room('chant', at('end', 20), -9, 4)
   f.t = LENGTH; const wav = await f.done(), bytes = new Uint8Array(await new Response(wav).arrayBuffer()); let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768))
   return btoa(s)
 }
