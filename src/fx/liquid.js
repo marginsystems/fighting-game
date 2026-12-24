@@ -5,12 +5,13 @@ import { Pool, strip, layer } from './pool.js'
 export const SWEAT = 0, BLOOD = 1
 const FALL = 9.8, DRAG = 2.6
 // how water and blood look once their thickness and their slope are known
-const WET = /* glsl */`
+export const WET = /* glsl */`
 vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
-  vec3 sh = shine(at, n, eye, 70.), thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
+  vec3 nx = dFdx(n), ny = dFdy(n), thru = vec3(0.); float turn = dot(nx, nx) + dot(ny, ny), fine = 1. / (1. + 40. * (turn < 1. ? turn : 1.)); vec3 sh = shine(at, n, eye, 70. * fine) * mix(.22, 1., fine);          // fine: a highlight smaller than a dot of the picture is spread over the dot, or drops turn into pink sugar
+  for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.30, .0070, .0055), vec3(.040, .0011, .0010), thick), c = skin * (lit(at, n, .45) * .55 + thru * .75 * (1. - thick * .8)) + sh * mix(.05, .12, thick); float k = a * mix(.62, .97, thick);          // thin blood lets the light through and is bright red, only a thick drop is dark
+  vec3 skin = mix(vec3(.105, .0020, .0017), vec3(.026, .0007, .0006), thick), c = skin * (lit(at, n, .35) * .50 + thru * .55 * (1. - thick)) * (1. - .62 * edge) + sh * mix(.05, .13, thick) * mix(.30, 1., fine); float k = a * mix(.72, .98, thick);          // thin blood lets the light through and is bright red, only a thick drop is dark
   return vec4(c * k, k);
 }
 `
@@ -23,17 +24,22 @@ void main() {
   float open = uShut * uShut * .0045, s = max(t - open * (1. - at.x), 0.), s1 = max(t - open * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 2.6, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 2.6, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 2.6, 9.8, max(s - .0004, 0.)), d = b - a;
   float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .20), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1., drop = 1. / (1. + l / w0 * .5); w *= mix(1., .24 + 2.6 * n * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * mix(x * x, 1., drop), 0.));          // drop: 1 for a round one, 0 for a thread with beads
  
+  float fast = length(iB.xyz) * exp(-2.6 * t) * open; fast /= 2. * w0 + l + fast; w *= mix(1., .25 + .75 * at.x, fast);          // what flies past while the shutter is open is spread over its way: a fast drop is a faint streak with a head, not a long bean
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
-  p += side * at.y * ww + dir * x * max(w0 * drop, px * .75); mv = viewMatrix * vec4(p, 1.);
+  p += side * at.y * ww + cross(eye, side) * x * max(w0 * drop, px * .75); mv = viewMatrix * vec4(p, 1.);
   vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), mix(.44, .70, clamp(l / w0 * .012, 0., 1.)) * (1. - exp(-1.9 * iD.z * max(t - .03, 0.))));          // a strand breaks into beads, the longer the more, but it never disappears
+  vHow.z *= pow(1. - fast, .38) * mix(1., .06 + 1.1 * at.x * at.x, fast);
   float near = smoothstep(.65, 1.55, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHow.z *= near;          // right before the lens a drop is only a blur nobody sees, not a bean of glass
   gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
-  float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = vec2(step(iD.x, .5) * turn * turn * vHow.z, clamp(w / .0042, .10, 1.));          // y: how thick it is. a drop wobbles, now and then it throws the lamp behind it straight into the lens
+  float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = vec2(step(iD.x, .5) * turn * turn * vHow.z, clamp(w / .0030, .12, 1.));          // y: how thick it is. a drop wobbles, now and then it throws the lamp behind it straight into the lens
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
 in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; in vec2 vStar; out vec4 o;
 void main() {
-  float r = abs(vAt.y), uneven = noise(vec2(vAt.x * 3.1 + vHow.y * 41., vHow.y * 29.)) - .5, torn = noise(vec2((vAt.x + uneven * .34) * (4. + vAt.z * .22) + vHow.y * 77., vHow.y * 13.)) + uneven * .55, e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
+  float r = abs(vAt.y), uneven = noise(vec2(vAt.x * 3.1 + vHow.y * 41., vHow.y * 29.)) - .5, torn = noise(vec2((vAt.x + uneven * .34) * (4. + vAt.z * .22) + vHow.y * 77., vHow.y * 13.)) + uneven * .55 - r * r * .30 + .07, e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
+#ifdef FAR
+  if (a * vHow.z < .4) discard; o = vec4(0.); return;
+#endif
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * mix(x * x * x * .8 + bend, x, 1. / (1. + vAt.z * .5)));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - r * r) * vStar.y, a) * vHow.z;
   if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar.x * a * (1. - r * r) * 1.3; }

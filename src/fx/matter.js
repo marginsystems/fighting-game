@@ -5,7 +5,7 @@ import { clamp, lerp } from '../math.js'
 
 export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170]
 
-export function createMatter({ sparks, smoke, liquid, r, few }) {
+export function createMatter({ sparks, smoke, liquid, splash, r, few }) {
   let gore = 'full', wx = 0, wy = 0, wz = 0; const finger = new Float32Array(16)
   // a way that leaves the blow: a is the angle to its direction, b goes round it. The result is left in wx, wy, wz
   const way = (dx, dy, a, b) => { const c = Math.cos(a), s = Math.sin(a), u = Math.cos(b) * s, w = Math.sin(b) * s; wx = dx * c - dy * u; wy = dy * c + dx * u; wz = w * .75 }
@@ -49,19 +49,19 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
         const fling = (t, k) => { const g = a0 + turn * t, h = b0 + (b1 - b0) * t, c = Math.cos(g), s = Math.sin(g), v = speed * k * lerp(v0, v1, t) * (1 + .13 * Math.sin(t * 7 + wave)); wx = (dx * c - dy * s) * Math.cos(h) * v; wy = (dy * c + dx * s) * Math.cos(h) * v + up; wz = Math.sin(h) * .75 * v }
         for (let i = 0; i < m; i++) {
           const long = i < cord, t = long ? (i + r() * .4) / cord : r(), k = 1 + bell() * (long ? .015 : .07), o = .02 + r() * .03; fling(t, k); const tx = wx, ty = wy, tz = wz; if (long) fling(t + (.6 + r()) / cord, k)
-          const f = long ? 1 : .985; liquid.add(kind, x + dx * o + bell() * (long ? .008 : .02), y + dy * o + bell() * (long ? .010 : .03), z + bell() * (long ? .015 : .05), wx, wy, wz, tx * f, ty * f, tz * f, size * (long ? (.0014 + r() * r() * .0018) * (1.3 - t * .6) : .0009 + r() ** 3 * .0026), .6 + r() * .9, long ? (red ? 4 : 7) + r() * 6 : 0, late + r() * .006, red || r() < .3, long ? .35 : .2)
+          const f = long ? 1 : .985; liquid.add(kind, x + dx * o + bell() * (long ? .008 : .02), y + dy * o + bell() * (long ? .010 : .03), z + bell() * (long ? .015 : .05), wx, wy, wz, tx * f, ty * f, tz * f, size * (long ? (red ? .0008 + r() ** 2 * .0020 : .0014 + r() * r() * .0018) * (1.3 - t * .6) : red ? .0010 + r() ** 3 * .0042 : .0009 + r() ** 3 * .0026), .6 + r() * .9, long ? (red ? 4 : 7) + r() * 6 : 0, late + r() * .006, red || r() < .3, long ? .35 : .2)
         }
       }
-      for (let i = 0; i < n * loose; i++) { way(dx, dy, Math.abs(bell()) * 1.05 * wide, round()); const s = speed * (.10 + r() ** 1.5 * 1.0), o = r() * .06; liquid.add(kind, x + wx * o, y + wy * o + bell() * .04, z + bell() * .06, wx * s, wy * s + up, wz * s, wx * s * .985, wy * s * .985 + up, wz * s * .985, size * (.0008 + r() ** 4 * .0024), .5 + r() * .8, 0, r() * .03, red || r() < .3, .2) }
+      for (let i = 0; i < n * loose; i++) { way(dx, dy, Math.abs(bell()) * 1.05 * wide, round()); const k = r(), s = speed * (.10 + k ** 1.5 * 1.0), o = r() * .06; liquid.add(kind, x + wx * o, y + wy * o + bell() * .04, z + bell() * .06, wx * s, wy * s + up, wz * s, wx * s * .985, wy * s * .985 + up, wz * s * .985, size * (red ? .0009 + (r() * .7 + k * .3) ** 4 * .0060 : .0008 + r() ** 4 * .0024), .5 + r() * .8, 0, r() * .03, red || r() < .3, .2) }
     },
     // sweat torn off the skin
     sweat(x, y, z, dx, dy, n, speed) { this.whip(SWEAT, x, y, z, dx, dy, n, speed, { arcs: 2 + (n / 45 | 0), size: 1.4, loose: .5, up: .9 }) },
     // blood. With blood off, sparks and dark dust take its place
-    blood(x, y, z, dx, dy, n, speed) {
+    blood(x, y, z, dx, dy, n, speed, dz = 0) {
       if (gore === 'off') { for (let i = 0; i < n * 3; i++) { way(dx, dy, Math.abs(bell()) * .8, round()); const s = speed * (.4 + r()); sparks.add(x, y, z, wx * s, wy * s + r(), wz * s, .15 + r() * .35, .0024, 4, .022, .9) } smoke.add(WISP, x, y, z + .1, dx * 1.6, dy * 1.6, .1, .6, .08, .34, round(), r() - .5, .30, ...SOOT); return }
       if (gore === 'low') n = Math.ceil(n * .4)
-      for (let i = 0; i < n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .22 + r() * .20, .05, .14 + r() * .18, round(), bell() * 2, .08, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
-      this.whip(BLOOD, x, y, z, dx, dy, n * 14, speed * 1.3, { arcs: 1 + Math.round(Math.min(n, 12) / 5), size: 2.0, loose: .22 })
+      const sheets = n > 11 ? 3 : n > 5 ? 2 : 1; for (let i = 0; i < sheets; i++) { way(dx, dy, i ? .25 + r() * .45 : r() * .2, round()); splash.add(BLOOD, x + dx * .02, y + dy * .02, z + .04, wx, wy, wz + dz, (2.2 + Math.min(speed, 12) * .30) * (i ? .60 + r() * .30 : .90 + r() * .25), { wide: .75 + r() * .35, which: i ? -1 : r() < .3 ? 4 : -1, wait: i * .012, life: .45 + r() * .25, pace: 1.1 }) }          // torn sheets that become threads and drops
+      this.whip(BLOOD, x, y, z, dx, dy, n * 18, speed * 1.0, { arcs: 1 + Math.round(Math.min(n, 12) / 5), size: 1.5, loose: .6 })
     },
     // what stays in the air near the bodies while time crawls: slow drops that shine, and scale that glows on
     hang(x, y, z, dx, dy, wet) { this.whip(SWEAT, x, y, z, dx, dy + .25, 190 * wet, 4.6, { arcs: 6, size: 1.5, wide: 1.4, loose: .4, up: .7 }); this.embers(x, y, z, dx, dy, 70, .42) },

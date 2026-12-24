@@ -1,11 +1,13 @@
 // Hit effects: what a blow looks like. Every layer lives in its own fixed pool on the graphics card; this file says which layers make which blow, how big they are and when they come.
 import * as THREE from 'three'
 import { chance, clamp, lerp, smooth } from '../math.js'
+import { firm } from './pool.js'
 import { Lamps } from './lamps.js'
 import { Sparks } from './sparks.js'
 import { Smoke, BURST, FLAME, ROLL, WISP } from './smoke.js'
 import { Flash, CORE, FAN, GLINT, BEAM } from './flash.js'
 import { Liquid, SWEAT, BLOOD } from './liquid.js'
+import { Splash } from './splash.js'
 import { Marks, BLOT, BURN, CRACK, WET, DUST } from './marks.js'
 import { Stones } from './stones.js'
 import { Trails } from './trails.js'
@@ -36,16 +38,17 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'          // touch devices load smaller pictures and throw half as many sparks and drops
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
   const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
-  const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 700 : 1400 }), marks = new Marks(shared, r), stones = new Stones(shared, r), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
-  const parts = [sparks, smoke, flash, liquid, marks, stones, trails, steel, rain]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
+  const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 700 : 1400 }), marks = new Marks(shared, r), stones = new Stones(shared, r), splash = new Splash(shared, r, { count: quality === 'low' ? 24 : 48, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
+  const parts = [sparks, smoke, flash, liquid, splash, marks, stones, trails, steel, rain]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
+  const thin = [sparks.pool.mesh, liquid.pool.mesh, splash.pool.mesh, rain.mesh].map((m) => [m, firm(m)]); for (const [, d] of thin) group.add(d)
   group.add(lamps.group)
-  for (const m of [...smoke.meshes, ...liquid.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
+  for (const m of [...smoke.meshes, ...liquid.meshes, ...splash.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
   const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth
-  const out = createMatter({ sparks, smoke, liquid, r, few }), bell = out.bell
+  const out = createMatter({ sparks, smoke, liquid, splash, r, few }), bell = out.bell
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done
-  smoke.ready.then(() => { loaded = true })
+  const files = Promise.all([smoke.ready, splash.ready]); files.then(() => { loaded = true })
   // how large a dot is in the picture that is drawn right now: the mirror, and the picture of a slow machine, have fewer dots than the canvas, and a spark must never get thinner than one
-  const dots = (gl, _, camera) => { shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (gl.getRenderTarget()?.height || gl.drawn || gl.domElement.height)) }; for (const m of [...sparks.meshes, ...liquid.meshes, ...rain.meshes]) m.onBeforeRender = dots
+  const dots = (gl, _, camera) => { shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (gl.getRenderTarget()?.height || gl.drawn || gl.domElement.height)) }; for (const m of [...sparks.meshes, ...liquid.meshes, ...rain.meshes, ...thin.map(([, d]) => d)]) m.onBeforeRender = dots
 
   sparks.onland = (x, z, heat, hit, width) => { if (heat > .35) marks.add(BURN, x, z, r() * 6.3, .018 + width * 2.2, 1, 14, .9, heat * .9) }
   liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .003 ? .12 : .6 : .2)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
@@ -83,7 +86,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   }
 
   const fx = {
-    group, warp: warp.group, lamps: lamps.group, flashes: lamps.flashes, ready: smoke.ready,
+    group, warp: warp.group, lamps: lamps.group, flashes: lamps.flashes, ready: files,
     // somebody is hit. kind says how, dir where to, power 0..1.2 how hard, who takes it. what: skin, leather or steel, if it is known better than from the level
     hit(e) {
       const kind = BLOW[e.kind] ? e.kind : 'solid', b = (e.scene || e.again ? THIN : BLOW)[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10, l = Math.hypot(1, up), dx = dir / l, dy = up / l, x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
@@ -174,7 +177,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
       for (const b of FAST) { const p = where(b); if (!p) continue; const q = last[side][b]; if (q) { const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (dt > 1e-6 && d < .9) this.limb(side, b, q, p, d / dt); q[0] = p[0]; q[1] = p[1]; q[2] = p[2] } else last[side][b] = [p[0], p[1], p[2]] }
     },
-    blood({ at, dir = 1, power = 1 }) { const d = aim(dir); out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6) },
+    blood({ at, dir = 1, power = 1 }) { const d = aim(dir), l = Array.isArray(dir) ? Math.hypot(dir[0], dir[1]) || 1 : 1; out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6, (dir[2] || 0) / l) },          // the third part in the measure of the other two. It only turns the sheets: Splash.add() brings the whole way to length one before it gets its speed
     sweat({ at, dir = 1, power = 1 }) { const d = aim(dir); out.sweat(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(12 + power * 60), 4 + power * 9) },
 
     // ---- for the cut scenes
@@ -199,14 +202,14 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
-      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(truth, camera); rain.update(dt, real, camera); warp.update(now, truth)
-      sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush()
+      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(truth, camera); rain.update(dt, real, camera); warp.update(now, truth)
+      sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush(); for (const [m, d] of thin) d.visible = m.visible
     },
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before
-    async warm(gl, scene, camera) { await smoke.ready; if (!awake) wake(camera) },
+    async warm(gl, scene, camera) { await files; if (!awake) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
-    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = -9; spit[0].left = spit[1].left = 0 },
-    dispose() { for (const p of parts) p.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
+    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = -9; spit[0].left = spit[1].left = 0 },
+    dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
   }
   function level(v) { out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v }
   level(true)

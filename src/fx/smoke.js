@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { lerp, smooth } from '../math.js'
 import { HEAD, SHARED } from './glsl.js'
-import { Pool, grid, layer } from './pool.js'
+import { Pool, grid, layer, picture } from './pool.js'
 
 // book: first and last picture, how time runs through it. A flame stays in the first, hot pictures of the blast for longer. Burst and roll start at the left of their picture and run to the right
 export const BURST = { first: 0, last: 23, pace: .571 }, FLAME = { first: 0, last: 23, pace: 1.7 }, ROLL = { first: 24, last: 39, pace: .667 }, WISP = { first: 40, last: 55, pace: 1 }
@@ -98,7 +98,7 @@ export class Smoke {
     // where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it. Where it thins out, that distance slides back to the wall as far as the wall is seen through it
     const far = this.far = new THREE.Mesh(this.pool.geometry, layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending })); far.frustumCulled = false; far.renderOrder = 21; far.name = 'fx smoke depth'; far.visible = false; far.matrixAutoUpdate = false
     this.meshes = [this.pool.mesh, far]; this.keys = new Float32Array(count); this.order = new Uint16Array(count); this.rows = new Float32Array(this.pool.data.length); this.full = false
-    this.ready = Promise.all(['', '-light'].map((n) => new THREE.TextureLoader().loadAsync(`${base}${low ? 'small' : 'smoke'}${n}.webp`))).then((t) => { if (this.alive) { this.pack(renderer, t); this.full = true } for (const x of t) x.dispose() })
+    this.ready = Promise.all(['', '-light'].map((n) => picture(`${base}${low ? 'small' : 'smoke'}${n}.webp`))).then((t) => { if (this.alive && t.every(Boolean)) { this.pack(renderer, t); this.full = true } for (const x of t) x?.dispose() })
   }
   pack(gl, files) {
     const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: PACK, uniforms: { tSrc: { value: null }, uIn: { value: new THREE.Vector2(1, 2) }, uRow: { value: 0 } }, depthTest: false, depthWrite: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), was = gl.getRenderTarget(), tone = gl.toneMapping; q.frustumCulled = false; s.add(q); gl.toneMapping = THREE.NoToneMapping

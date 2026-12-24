@@ -15,25 +15,30 @@ vec2 warmth(vec4 B, vec4 D, vec4 E) {
   return vec2(D.x * (1. - pow(u, 1.25) * .82) * exp(-ahead * 3.4) * mix(.36, 1., exp(-(now - D.w) * E.y)), u);
 }`
 const VERT = HEAD + SHARED + NOISE + WARMTH + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; out vec4 vHot;
+in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec3 vAt; out vec4 vHot;
 void main() {
-  float now = uClock.x, t = now - iA.w; vAt = at; vHot = vec4(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
+  float now = uClock.x, t = now - iA.w; vAt = vec3(at, iD.y); vHot = vec4(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
   float s = t - iC.w * uShut * (1. - at.x); if (iA.w <= iD.w + 1e-4) s = max(s, 0.);                 // no tail before it was born, but one across a bounce
   vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, t), d = speed(iB.xyz, iC.y, iC.z, t); float hit = step(p.y, 0.); if (hit > .5) s = max(s, t - p.y / min(d.y, -.05) + 1e-4);          // once it has hit the floor, the streak begins there: no line with a sharp bend in it
   p = path(iA.xyz, iB.xyz, iC.y, iC.z, s); d = speed(iB.xyz, iC.y, iC.z, s); if (hit > .5) { float fell = -min(d.y, -.05), ago = max(-p.y, 0.) / fell, k = fract(iD.y * 57.3); vec2 off = vec2(fract(iD.y * 131.7), fract(iD.y * 311.1)) * 2. - 1.; p -= d * ago; d = vec3(d.x * .45 + off.x * fell * .55, fell * (.05 + .42 * k * k), d.z * .45 + off.y * fell * .55); p += d * ago; p.y = max(p.y - 4.9 * ago * ago, 0.) + .006; }          // it jumps off to any side and has lost most of its speed
-  vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.));
-  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w = iC.x * mix(.12, 1., at.x) * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, ww = max(w, px * 1.25);
-  mv.xyz += side * at.y * ww + dv * (at.x * 2. - 1.) * ww;
+  vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.)), along = cross(eye, side);
+  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(iC.w * uShut, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x), ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak
+  mv.xyz += side * at.y * ww + along * (at.x * 2. - 1.) * ww;          // the round ends lie in the picture, also when it flies straight into the lens
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
-  vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, 0.);
-  gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
+  vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z, far);
+  float near = smoothstep(.45, 1.25, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHot.y *= near; gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
 }`
-const FRAG = HEAD + HEAT + /* glsl */`
-in vec2 vAt; in vec4 vHot; out vec4 o;
+const FRAG = HEAD + HEAT + NOISE + /* glsl */`
+in vec3 vAt; in vec4 vHot; out vec4 o;
 void main() {
-  float a = exp(-vAt.y * vAt.y * 3.4) - .034, l = smoothstep(0., .35, vAt.x) * smoothstep(1., .92, vAt.x) * mix(.30, 1., vAt.x * vAt.x), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
+  float n = vHot.w + 2., s = clamp(vHot.w * .22, 0., 1.), big = smoothstep(.42, .12, fwidth(vAt.y)); vec2 q = vec2(max(1. - (1. - vAt.x) * n, 0.) - max(1. - vAt.x * n, 0.), vAt.y + big * s * (noise(vec2(vAt.x * n * .42, vAt.z * 71.)) - .5) * .8); float r = dot(q, q) * mix(.70 + 1.1 * noise(q * 1.7 + vAt.z * 53.), 1., s);          // both ends are round
+  float a = exp(-r * 3.4) - .034, l = mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
+  a = mix(a, exp(-r * 26.) + .13 * a, big); l *= mix(1., .25 + 1.5 * noise(vec2(vAt.x * n * .9 + 9., vAt.z * 37.)), big * s);          // near the lens one sees what a spark is: a thin burning thread in a faint glow, uneven and a little crooked
   vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h);
   o = vec4(max(mix(hot, cold, vHot.z), 0.) * max(a, 0.) * l * vHot.y, 0.);
+#ifdef FAR
+  if (max(o.r, o.b) < .30) discard;
+#endif
 }`
 // the pool of light under a drop of slag: it lights the floor that is already in the picture, so scratches and wet places show in it
 const FLOOR_V = HEAD + SHARED + HEAT + WARMTH + /* glsl */`

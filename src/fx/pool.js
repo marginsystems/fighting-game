@@ -17,6 +17,15 @@ export function grid(n) {
 // additive and covering things can share one draw call: colour is multiplied by its cover already
 export const layer = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, ...o })
 
+// A picture of the effects. A net that stumbles gets two more tries. Without the picture (null) one effect stays away, and the game goes on
+export const picture = (url, tries = 3) => new THREE.TextureLoader().loadAsync(url).catch(() => { if (tries > 1) return new Promise((r) => setTimeout(r, 300)).then(() => picture(url, tries - 1)); console.warn(`effects: ${url} did not load`); return null })
+
+// The same things once more, but only how far away they are. The lens melts the hall, and the grade greys it: without this, whatever flies in front of the hall is taken for a part of it, and a clear drop becomes a blurred star. Only their firm middle counts, and it comes after everything else, so it hides nothing
+export function firm(mesh) {
+  const { vertexShader, fragmentShader, uniforms } = mesh.material, d = new THREE.Mesh(mesh.geometry, layer({ vertexShader, fragmentShader, uniforms, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending }))
+  d.frustumCulled = false; d.matrixAutoUpdate = false; d.renderOrder = 70; d.layers.set(3); d.name = mesh.name + ' depth'; d.visible = false; return d
+}
+
 export class Pool {
   constructor({ count, rows, base, material, order = 0, name = '' }) {
     this.count = count; this.stride = rows * 4; this.data = new Float32Array(count * this.stride); this.at = 0; this.from = 0; this.until = -1; this.lo = count; this.hi = -1; this.range = { start: 0, count: 0 }
