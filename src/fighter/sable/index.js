@@ -112,11 +112,25 @@ function loose(fighter, quality) {
   fighter.parts.push(part); fighter.meshes.push(m); fighter.group.add(m)          // both lists in the same order: cuts, fire and the look into the body go through them
 }
 
+// Real skin mirrors only a part of what a smooth film of oil would. Seen from the side a film mirrors most of all, and with three warm lamps behind her the side of her nose and her temple looked like gold leaf.
+// So where skin turns away from the camera its shine gets weaker and wider. What is smoother than dry skin keeps all of it: blood, water
+const TURNED = { hurt: 'float turned = smoothstep(.10, .52, 1. - saturate(dot(S.N0, S.V))) * smoothstep(.34, .54, S.rough); S.cav *= mix(1., .45, turned); S.rough = mix(S.rough, max(S.rough, .90), turned);' }
+function matte(fighter) {
+  for (const [i, { name, kind }] of fighter.parts.entries()) {
+    if (kind !== 'skin' || name === 'skin_nails') continue
+    // Her skin gets a program of its own, or the other fighter would get this too. The line goes last, after wounds and burns: they look at these numbers. It is in the list only while this program is written: a body that is cut in two reads the same list
+    const { material } = fighter.meshes[i], build = material.onBeforeCompile, key = material.customProgramCacheKey
+    material.onBeforeCompile = (...x) => { const all = fighter.chapters; fighter.chapters = [...all, TURNED]; try { build(...x) } finally { fighter.chapters = all } }
+    material.customProgramCacheKey = () => key() + ' sable'
+  }
+}
+
 export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
   await shrink(fighter.parts, quality === 'low')
   if (quality !== 'low') round(fighter)
   loose(fighter, quality)
+  matte(fighter)
   // Teeth get darker toward the throat. The loader takes the size of the part for the place where that begins, but the size counts the wide open mouth too, and her front teeth passed for back teeth. So it is told, in metres in front of the middle of her head. The second number is the height of a line of glass along the edge of the teeth. That is in her picture already: 0 puts it out of sight
   for (const m of fighter.meshes) if (m.name === 'teeth') m.material.userData.u.uTooth.value.set(.085, 0)
   // The hairs of a brow are finer than a pixel and therefore nearly clear, but each one hid all the hairs under it that were drawn later: from a few steps away the brow broke up into grains. Without a mark in the depth they add up
