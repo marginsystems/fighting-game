@@ -284,11 +284,11 @@ export function moltenMaterial({ heat = 1, flow = 0, crust = .5, scale = 1, vert
     uniforms: { ...U, tNoise: { value: noiseTexture() }, uHeat, uFlow: { value: Array.isArray(flow) ? v3(flow) : new THREE.Vector3(flow, 0, 0) }, uCrust: { value: crust }, uScale: { value: scale } }, defines: vertexHeat ? { VERTEX_HEAT: 1 } : {}, side: THREE.DoubleSide,
     vertexShader: /* glsl */`varying vec3 vP, vN;
       #ifdef VERTEX_HEAT
-      attribute vec4 color; varying float vHeat, vSolid;
+      attribute vec4 color; varying float vHeat, vSolid, vSoot;
       #endif
       void main() { vec4 p = vec4(position, 1.); vec3 n = normal;
       #ifdef VERTEX_HEAT
-      vHeat = color.b * 1.2; vSolid = color.a;
+      vHeat = color.b * 1.2; vSolid = color.a; vSoot = color.r;
       #endif
       #ifdef USE_INSTANCING
       p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
@@ -297,11 +297,18 @@ export function moltenMaterial({ heat = 1, flow = 0, crust = .5, scale = 1, vert
     fragmentShader: /* glsl */`
 ${AIR} ${LIT} ${HOTCOLOUR} uniform float uHeat; uniform vec3 uFlow; varying vec3 vP, vN;
 #ifdef VERTEX_HEAT
-varying float vHeat, vSolid; ${VESSEL}
+varying float vHeat, vSolid, vSoot; uniform vec3 uFireAt; ${VESSEL}
 #endif
 ${SLAG}
 #ifdef VERTEX_HEAT
 vec4 sides(vec3 p, float k, vec3 w, vec3 dx, vec3 dy) { p *= k; return pick(p.xz, k, dx.xz, dy.xz) * w.y + pick(p.zy + .37, k, dx.zy, dy.zy) * w.x + pick(p.xy + .71, k, dx.xy, dy.xy) * w.z; }
+// frozen slag is rock that swelled up: round lumps that press against each other. p: place, counted in lumps. xyz: the way uphill, w: height 0..1, gap: how far it is to the crease between two lumps
+vec3 toss(vec3 q) { q = fract(q * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yxx) * q.zyx); }
+vec4 lumps(vec3 p, out float gap) {
+  vec3 i = floor(p), f = p - i, near = vec3(0.); float a = 9., b = 9.;
+  for (int k = 0; k < 27; k++) { vec3 o = vec3(k % 3, k / 3 % 3, k / 9) - 1., r = o + .5 + .8 * (toss(i + o) - .5) - f; float d = dot(r, r); if (d < a) { b = a; a = d; near = r; } else b = min(b, d); }
+  gap = sqrt(b) - sqrt(a); return vec4(2. * near, 1. - a);
+}
 #endif
 void main() {
   heat = uHeat;
@@ -317,11 +324,27 @@ void main() {
     gl_FragColor = vec4(air(hotColour(uHeat * t * (1. - .46 * flake)) * uHot * lens(vP) + lit(vP, bent(n, dx, dy, c), v, vec3(.060, .055, .052), .70, .15, 1.) * flake, vP), 1.); return;
   }
   #endif
+  float stone = 0.; vec3 cr = vec3(0.);
+  #ifdef VERTEX_HEAT
+  stone = smoothstep(.95, .80, heat);
+  if (stone > 0.) {
+    vec4 a = sides(vP, .9, w, dx, dy), c = sides(vP, 2.3, w, dx, dy), d = sides(vP, 7.1, w, dx, dy); vec3 q = vP + (a.rga - .5) * .08 + (c.rga - .5) * .025; float g1, g2, g3 = 1., px = max(length(dx), length(dy));
+    vec4 l1 = lumps(q * 5.2, g1), l2 = lumps(q * 14. + 7., g2), l3 = vec4(0.); float near = smoothstep(.0060, .0028, px); if (near > 0.) l3 = lumps(q * 41. + 3., g3) * near;
+    vec3 up = l1.xyz * .80 + l2.xyz * .62 + l3.xyz * .45; vec3 nn = normalize(n - (up - n * dot(up, n))); if (dot(nn, v) < .02) nn = normalize(nn + v * (.02 - dot(nn, v)));
+    float grain = d.r * .6 + c.g * .4, deep = mix(.25, 1., smoothstep(.0, .32, g1)) * mix(.62, 1., smoothstep(.0, .26, g2)) * (1. - .45 * clamp(vSoot, 0., 1.)), dust = smoothstep(.0, .9, nn.y) * smoothstep(.1, .4, g1);
+    // the glow lies in the creases: wide and bright where the slag is hot, a dull red thread where it is nearly cold, none in the cold lumps. Inside the furnace nothing is cold: there the lumps glow all through, a little less on their tops
+    float open = smoothstep(.10, .80, heat), torn = .35 + 1.3 * c.r, vein = 1. - smoothstep(.0, mix(.07, .50, open) * torn, g1 + (grain - .5) * .20), small = (1. - smoothstep(.0, mix(.03, .34, open) * torn, g2 + (grain - .5) * .20)) * smoothstep(.25, .75, heat), live = mix(smoothstep(.42, .66, a.g), 1., smoothstep(.22, .55, heat));
+    float oven = smoothstep(2.35, 1.70, distance(vP, uFireAt)), t = heat * mix(max(max(vein * (.80 + .60 * a.g), small * (.46 + .56 * a.r)) * mix(.45, 1., live), .22 + .22 * open), .80 + (.36 * (1. - l1.w) + .17 * (1. - l2.w)) * (.3 + 1.3 * c.r) + .12 * (grain - .5), oven);
+    vec3 alb = mix(vec3(.066, .061, .057), vec3(.112, .104, .096), grain); alb = mix(alb, vec3(.105, .068, .045), .5 * smoothstep(.60, .85, a.r)); alb = mix(alb, vec3(.185, .173, .158), .60 * dust * (.55 + .45 * grain));
+    cr = hotColour(t) * uHot * .85 * lens(vP) + lit(vP, nn, v, alb, .92, .0, deep) * mix(.55, 1., deep);
+  }
+  if (stone >= 1.) { gl_FragColor = vec4(air(cr, vP), 1.); return; }
+  #endif
   if (w.y > .04) { vec4 h = steel(vP.xz, uFlow.xz, dx.xz, dy.xz, 0.); s += h * w.y; }
   if (w.x > .04) { vec4 h = steel(vP.zy * LONG + 3.7, uFlow.zy * LONG, dx.zy * LONG, dy.zy * LONG, 1.); s += h * w.x; }
   if (w.z > .04) { vec4 h = steel(vP.xy * LONG + 7.9, uFlow.xy * LONG, dx.xy * LONG, dy.xy * LONG, 1.); s += h * w.z; }
   float nv = clamp(dot(n, v), 0., 1.), rim = (1. - nv) * mix(1. - nv, .25, w.y); vec3 c = hotColour(s.x * (1. - mix(.52, .10, w.y) * rim)) * uHot * .85 * lens(vP) + lit(vP, bent(n, dx, dy, s), v, vec3(.056, .053, .050), .78, .10, 1.) * min(s.y * 1.6, 1.);
-  gl_FragColor = vec4(air(c, vP), 1.);
+  gl_FragColor = vec4(air(mix(c, cr, stone), vP), 1.);
 }` })
   Object.defineProperty(m, 'heat', { get: () => uHeat.value, set: (x) => { uHeat.value = x } })
   return m

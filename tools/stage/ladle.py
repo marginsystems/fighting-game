@@ -63,9 +63,9 @@ def lump(at, s, seed=0., nu=9, nv=6, rough=.35, f=1.6, turn=None):
     return sheet(d * h[..., None] * np.asarray(s, float), wrap=True).move(at, turn).grime(.4).tint()
 
 
-def heap(at, rx, h, rz, seed=0., nu=16, nv=5, rough=.3):
-    """A flat heap that ends on the ground."""
-    a, b = np.meshgrid(np.linspace(0, 2 * math.pi, nu + 1), np.linspace(1, 0, nv)); e = 1 + .28 * np.sin(a * 2 + seed) + .16 * np.sin(a * 5 + seed * 2.3); x, z = np.cos(a) * b * e, -np.sin(a) * b * e; q = np.stack([x.ravel() * 2 + seed, z.ravel() * 2, np.full(x.size, seed)], 1)
+def heap(at, rx, h, rz, seed=0., nu=16, nv=5, rough=.3, points=.16):
+    """A flat heap that ends on the ground. points: how far its outline runs out into tips."""
+    a, b = np.meshgrid(np.linspace(0, 2 * math.pi, nu + 1), np.linspace(1, 0, nv)); e = 1 + .28 * np.sin(a * 2 + seed) + points * np.sin(a * 5 + seed * 2.3); x, z = np.cos(a) * b * e, -np.sin(a) * b * e; q = np.stack([x.ravel() * 2 + seed, z.ravel() * 2, np.full(x.size, seed)], 1)
     y = (1 - b ** 1.7) * (1 + rough * 1.6 * noise(q, 1.7, 3).reshape(x.shape)) - .04 * (b > .99); y[-1] = y[-1].mean(); y[:, -1] = y[:, 0]; return sheet(np.stack([x * rx, y * h, z * rz], -1), wrap=True).move(at).grime(.35).tint()
 
 
@@ -182,13 +182,13 @@ def mouth(S):
         if d < 13 or K.rng.random() < .08: continue
         w = 2 * math.pi * (IN + .12) / k - .012; h = .16 + K.rng.uniform(-.045, .02); b = box(.235 + K.rng.uniform(-.03, .01), h, w, .014, (IN + .125, H - .04 + h / 2 - .08, 0), rot(z=K.rng.uniform(-2, 2)), skip='y', lit=False).move(turn=rot(y=-a)); g = np.clip(.46 * math.exp(-(d / 80) ** 2) + .24, 0, 1); b.c[:, 2] = g * np.clip(1.35 - (np.hypot(b.p[:, 0], b.p[:, 2]) - IN) / .28, .15, 1); br.append(b.grime(.35))
     S.add('brick', put(join(br)))
-    # crust: runs of slag that flowed over the rim and froze, thick and torn at the lip, thin at the sides
-    c = np.array([(IN - .02, -.24), (IN - .035, -.10), (IN + .02, .02), (IN + .11, .05), (R + .01, .045), (R + .11, .03), (R + .18, -.01), (R + .195, -.08), (R + .185, -.17), (R + .175, -.26), (R + .10, -.34), (R + .05, -.44), (R + .045, -.60)]); k = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))]); an = np.concatenate([np.arange(-150, -66, 6.), np.arange(-66, 66.1, 1.5), np.arange(72, 151, 6.)])[::-1]; m_ = 15; sp = np.linspace(0, 1, m_) ** .92; P, G, GR = [], [], []
+    # crust: slag that flowed over the rim and froze, thick lobes with sharp creases between them at the lip, thin at the sides. There the glowing head course looks out of it
+    c = np.array([(IN - .02, -.24), (IN - .035, -.10), (IN + .02, .02), (IN + .11, .05), (R + .01, .045), (R + .11, .03), (R + .18, -.01), (R + .195, -.08), (R + .185, -.17), (R + .175, -.26), (R + .10, -.34), (R + .05, -.44), (R + .045, -.60)]); k = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))]); an = np.concatenate([np.arange(-150, -66, 6.), np.arange(-66, 66.1, 1.5), np.arange(72, 151, 6.)])[::-1]; m_ = 14; sp = np.linspace(0, 1, m_) ** .92; P, G, GR = [], [], []
     for a in an:
-        w = math.exp(-(a / 58) ** 2); run = noise(np.array([[a * .13, 1.7, .3], [a * .31, 6.1, .3]]), 1., 2); end = .64 + w * (.34 + .42 * run[0] + .14 * run[1]) - .06 * (1 - w); q = np.minimum(sp * end, k[-1]); x, y = np.interp(q, k, c[:, 0]), np.interp(q, k, c[:, 1]); dx, dy = np.interp(q + .03, k, c[:, 0]) - np.interp(q - .03, k, c[:, 0]), np.interp(q + .03, k, c[:, 1]) - np.interp(q - .03, k, c[:, 1]); ln = np.hypot(dx, dy) + 1e-9; nx, ny = -dy / ln, dx / ln
-        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a)); o = np.stack([ca * x, y, sa * x], 1); lane = noise(np.stack([np.full(m_, a * .16), q * 1.1, np.full(m_, 2.)], 1), 1., 3); knob = noise(o + 3, 4.6, 2); fine = noise(o + 7, 11., 2)
-        t = .004 + .050 * w + (.030 + .055 * w) * (1 - np.abs(lane) * 1.7) + (.018 + .030 * w) * knob + .012 * fine; t = np.where(sp > .8, t * np.sqrt(np.clip((1 - sp) / .2, 0, 1)) - .05 * np.clip((sp - .8) / .2, 0, 1) ** 2, t) - .05 * np.clip((.12 - sp) / .12, 0, 1)
-        P.append(np.stack([ca * (x + nx * t), H + y + ny * t, sa * (x + nx * t)], 1)); hot = math.exp(-(a / 26) ** 2); G.append(np.clip(.06 + .30 * w * (1 - .6 * sp) + .34 * hot * (1 - .75 * sp) - .9 * (t - .05 - .05 * w) + .05 * knob, .02, .78)); GR.append(np.clip(.45 - 5 * (t - .03 - .05 * w), 0, 1))
+        w = math.exp(-(a / 58) ** 2); run = noise(np.array([[a * .13, 1.7, .3], [a * .31, 6.1, .3]]), 1., 2); end = .64 + w * (.34 + .42 * run[0] + .14 * run[1]) - .06 * (1 - w); q0 = np.clip((1 - w) * (.19 + .13 * run[1]), 0, .30); q = np.minimum(q0 + sp * (end - q0), k[-1]); x, y = np.interp(q, k, c[:, 0]), np.interp(q, k, c[:, 1]); dx, dy = np.interp(q + .03, k, c[:, 0]) - np.interp(q - .03, k, c[:, 0]), np.interp(q + .03, k, c[:, 1]) - np.interp(q - .03, k, c[:, 1]); ln = np.hypot(dx, dy) + 1e-9; nx, ny = -dy / ln, dx / ln
+        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a)); o = np.stack([ca * x, y, sa * x], 1); lane = noise(np.stack([np.full(m_, a * .105), q * 2.9, np.full(m_, 2.)], 1), 1., 2); lobe = 1 - np.clip(1 - np.abs(lane) * 1.9, 0, 1) ** 2; knob = noise(o + 3, 4.6, 2); fine = noise(o + 7, 11., 2)
+        t = .004 + .050 * w + (.030 + .070 * w) * lobe + (.018 + .030 * w) * knob + .012 * fine; t = np.where(sp > .8, t * np.sqrt(np.clip((1 - sp) / .2, 0, 1)) - .05 * np.clip((sp - .8) / .2, 0, 1) ** 2, t) - .05 * np.clip((.12 - sp) / .12, 0, 1)
+        P.append(np.stack([ca * (x + nx * t), H + y + ny * t, sa * (x + nx * t)], 1)); hot = math.exp(-(a / 26) ** 2); G.append(np.clip(.06 + .28 * w * (1 - .6 * sp) + .32 * hot * (1 - .75 * sp) + (.16 + .26 * w) * np.exp(-(sp / .12) ** 2) - .9 * (t - .05 - .06 * w) + .05 * knob, .02, .80)); GR.append(np.clip(.45 - 5 * (t - .03 - .05 * w), 0, 1))
     m = sheet(np.transpose(np.array(P), (1, 0, 2))); m = m if (m.n * (m.p - [0, H - .1, 0]))[:, 1].sum() > 0 else m.flip(); m.c[:, 2] = np.array(G).T.ravel(); m.c[:, 0] = np.array(GR).T.ravel(); S.add('molten', put(m.tint()))
     # the spout: steel trough, thick refractory in it, crust on its edges, steel over it
     A, E = np.array([IN - .06, H - .27]), END[:2]; ax = E - A; ln = np.linalg.norm(ax); ax /= ln; up = np.array([-ax[1], ax[0]])
@@ -204,7 +204,7 @@ def mouth(S):
     S.add('steel', put(join([box(.03, .30, .02, .003, (R + .12, H - .20, s * .31), rot(z=-20), lit=False) for s in (-1, 1)] + [box(.30, .02, .025, .003, (R + .16, H - .17, s * z), rot(z=28), lit=False) for s in (-1, 1) for z in (.10, .20)]).glow(.35).grime(.6)))
     # steel: the level pool inside, a little lower than the stream that src/stage/molten.js draws from the root of the spout on
     y0 = world((A[0], A[1], 0))[1] + .045; top = lambda x: (y0 - ZERO[1] - T[1, 0] * x) / T[1, 1]; rows = []
-    for x in np.linspace(IN - .03, -IN + .03, 13): hw = math.sqrt(max((IN - .02) ** 2 - x * x, 1e-4)); rows.append([(x, max(min(top(x), H - .02), .32), z) for z in np.linspace(hw, -hw, 9)])
+    for x in np.linspace(IN - .03, -IN + .03, 7): hw = math.sqrt(max((IN - .02) ** 2 - x * x, 1e-4)); rows.append([(x, max(min(top(x), H - .02), .32), z) for z in np.linspace(hw, -hw, 5)])
     S.add('molten', put(sheet(rows)).glow(1.0))
     # frozen drops, straight down in the world
     d = []
@@ -294,8 +294,8 @@ def moulds(S):
         q = np.linspace(-1, 1, 9); X, Z = np.meshgrid(q, q[::-1]); r = np.maximum(np.abs(X), np.abs(Z)); q = np.stack([X * (w + .004), np.zeros_like(X), Z * (w + .004)], -1); e = noise(q.reshape(-1, 3) + i * 5, 4, 3).reshape(X.shape); q[..., 1] = M['y'] + (.02 * e - .018 * r ** 4) * (1.2 if h < .9 else .5); m = sheet(q); m = m if m.n[:, 1].mean() > 0 else m.flip(); m.c[:, 2] = np.clip(h + .10 * e.ravel() - .10 * (r.ravel() > .95), 0, 1.1); S.add('molten', A(m))
         # overflow: tongues that ran over the rim, crust on the rim
         for k in range(3 if h > .3 else 1):
-            q0 = (k - 1) * .29 + g.uniform(-.09, .09); wd = g.uniform(.035, .11); l = g.uniform(.05, .36) * (.6 + h * .7); prof = np.array([(w - .05, -.03), (w + .03, .012), (o - .02, .016), (o + .060, .004), (o + .075, -.05), (o + .072, -.12), (o + .02, -.17 - l * .5), (o + .012, -.15 - l)]); th = np.linspace(-1, 1, 5); rows = []
-            for j, (a, b) in enumerate(prof): ww = wd * (1 - .45 * j / 7) * (1 if j < 7 else .35); rows.append([(q0 + ww * v + .02 * math.sin(j + k), y1 + b + (.022 if j < 4 else 0) * (1 - v * v) - (.02 * v * v), a + (.030 if j > 3 else .0) * (1 - v * v) - .012 * v * v) for v in th])
+            q0 = (k - 1) * .29 + g.uniform(-.09, .09); wd = g.uniform(.035, .11); l = g.uniform(.05, .36) * (.6 + h * .7); prof = np.array([(w - .05, -.03), (w + .03, .012), (o - .02, .016), (o + .055, .006), (o + .066, -.05), (o + .058, -.10 - l * .32), (o + .024, -.13 - l * .93), (o + .012, -.15 - l)]); th = np.linspace(-1, 1, 5); rows = []; fat = .020 + .34 * wd
+            for j, (a, b) in enumerate(prof): ww = wd * (1., 1., .96, .90, .80, .70, .76, .34)[j]; up = (.5, .9, 1., .8, .3, 0, 0, -.3)[j] * fat; out_ = (0, 0, 0, .55, .95, 1., 1.15, .45)[j] * fat; rows.append([(q0 + ww * v + .02 * math.sin(j + k), y1 + b + up * math.sqrt(1 - v * v) - .02 * v * v, a + out_ * math.sqrt(1 - v * v) - .012 * v * v) for v in th])
             m = sheet(rows); m = m if m.n[:15, 1].mean() > 0 else m.flip(); m = warp(m, .012, 7, 2); m.c[:, 2] = np.repeat(np.linspace(1, .30, 8), 5) * min(.80, .18 + h * .58); S.add('molten', A(m))
         for k in range(5): q0 = g.uniform(-.5, .5); r = g.uniform(.03, .075); S.add('molten', A(lump((q0, y1 + .008, (1 if k < 4 else -1) * (w + g.uniform(.04, .14))), (r * 1.5, r * .55, r), i * 7 + k, 7, 4)).glow(.05 + .30 * (h - .25)))
         if i in (0, 4):                                                          # a cover plate with its ring, on one mould half pulled away
@@ -316,11 +316,11 @@ def ground(S):
     """Slag, splash plates, spilled steel, launder, control stand, tongs and rods around the pit."""
     r = K.rng; M = L['moulds']; z = M['z']
     def slag(at, rx, h, rz, seed, nu, nv, rough, g):                            # a heap of broken slag, hot only in its cracks
-        m = heap(at, rx, h, rz, seed, nu, nv, rough); m = warp(m, .035, 5.5, 2, seed=seed); m.c[:, 2] = np.clip(g + .28 * noise(m.p, 3.5, 2), 0, .9); return m
+        m = heap(at, rx, h, rz, seed, nu, nv, rough, .05); m = warp(m, .035, 5.5, 2, seed=seed); m.c[:, 2] = np.clip(g + .28 * noise(m.p, 3.5, 2), 0, .9); return m
     for x, dz, sx, h, sz, g in ((-2.22, -.24, .20, .10, .46, .12), (-.66, -.10, .17, .13, .50, .42), (.90, 0, .17, .11, .5, .55), (2.46, .1, .2, .12, .5, .10)): S.add('molten', slag((x, .072, z + dz), sx, h, sz, x, 12, 4, .3, g))      # what fell between the moulds
     for x, zz, s, h in ((-1.9, -9.05, .55, .24), (.75, -8.95, .7, .20), (2.7, -9.0, .6, .30), (-.3, -11.5, .8, .3), (3.6, -11.6, .7, .3)): S.add('molten', slag((x, LOW, zz), s, h, s * .7, x * 3, 16, 5, .6, .02))
     for x, zz, s, g in ((-.35, -9.12, .52, .5), (1.25, -9.2, .40, .42)): S.add('molten', slag((x, LOW + .002, zz), s, .055, s * .62, x + 2, 16, 4, .2, g))
-    for i in range(13): x = r.uniform(-3.4, 3.6); s = r.uniform(.045, .12); S.add('molten', lump((x, LOW + s * .4, z + r.choice([1.05, 1.2, 1.4]) + r.uniform(-.15, .2)), (s * 1.3, s * .8, s), i, 6, 4, .5).glow(.02))
+    for i in range(13): x = r.uniform(-3.4, 3.6); s = r.uniform(.045, .12); S.add('molten', lump((x, LOW + s * .4, z + r.choice([1.05, 1.2, 1.4]) + r.uniform(-.15, .2)), (s * 1.3, s * .8, s), i, 7, 5, .5).glow(.02))
     for x, k, a, t in ((-.62, 1, 17, 3.5), (.98, -1, 21, -6)):                   # splash plates cut from scrap that lean against the car, and what hit them
         e = [(-.37, -.31), (.35, -.31), (.38, .12), (.29, .20), (.25, .31), (.06, .27), (-.05, .33), (-.24, .30), (-.36, .34)]; e = e if k > 0 else [(-x_ * .86, y_ * .9) for x_, y_ in e][::-1]; R_ = rot(z=t) @ rot(x=-a); c = np.array([x, .08, -9.27]); Q = lambda m: m.move(c, R_); m = extrude(e, .028, .005, smooth=10); S.add('plate', Q(m).grime(.35)); S.add('steel', Q(bolts([(k * .27, .14, .014), (k * .27, -.18, .014), (-k * .28, -.2, .014)], (0, 0, 1), .018, .014))); S.add('molten', Q(join([lump((r.uniform(-.28, .28), r.uniform(-.25, .2), .016), np.array([1, r.uniform(1, 2), .35]) * r.uniform(.016, .04), i, 6, 4) for i in range(6)])).glow(.10))
     # launder on trestles that leads from the furnace to the moulds, with a hot rest in it
