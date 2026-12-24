@@ -84,15 +84,15 @@ def anvil(S, put):
 
 
 def billet():
-    """White-hot in the middle, dull red with dark scale at the corners."""
+    """Yellow-hot in the middle, dark orange at the edges, red where it lies on the cold die. Channel 4 (wet) tells the shader that this is a solid piece, not a bath."""
     n = 26; m = 9; P, C, F = [], [], []; w, d, h = .245, .17, GAP - .010; r = np.random.default_rng(4)
     for j in range(m + 1):
         v = j / m; y = h * v; bulge = 1 + .10 * math.sin(math.pi * v) - .16 * max(0, abs(v - .5) * 2 - .72) / .28
         for i in range(n):
-            a = 2 * math.pi * i / n; c, s = math.cos(a), math.sin(a); k = 1 / (abs(c) ** 5 + abs(s) ** 5) ** .2; u = k * bulge * (1 + .012 * math.sin(3 * a + 5 * v) + .010 * math.sin(7 * a - 9 * v)); P.append((c * w * u, y, s * d * u)); corner = (k - 1) / .149; C.append((0, .5, .74 - .30 * corner - .34 * max(0, .25 - v) / .25 - .10 * max(0, v - .8) / .2 + .06 * r.normal(), 0))
+            a = 2 * math.pi * i / n; c, s = math.cos(a), math.sin(a); k = 1 / (abs(c) ** 5 + abs(s) ** 5) ** .2; u = k * bulge * (1 + .012 * math.sin(3 * a + 5 * v) + .010 * math.sin(7 * a - 9 * v)); P.append((c * w * u, y, s * d * u)); corner = (k - 1) / .149; C.append((0, .5, .69 - .25 * corner ** .7 - .20 * (max(0, .45 - v) / .45) ** 1.3 - .12 * (max(0, v - .65) / .35) ** 1.5 + .010 * r.normal(), 1))
     for j in range(m):
         for i in range(n): a, b = j * n + i, j * n + (i + 1) % n; F += [(a, a + n, b + n), (a, b + n, b)]
-    t = len(P); P.append((0, h + .004, 0)); C.append((0, .5, .68, 0)); F += [(t, m * n + (i + 1) % n, m * n + i) for i in range(n)]
+    t = len(P); P.append((0, h + .004, 0)); C.append((0, .5, .58, 1)); F += [(t, m * n + (i + 1) % n, m * n + i) for i in range(n)]
     P, F = np.array(P), np.array(F); N = np.zeros_like(P); c = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     for k in range(3): np.add.at(N, F[:, k], c)
     N /= np.linalg.norm(N, axis=1, keepdims=True); M = K.Mesh(P, N, F, np.stack([P[:, 0] + P[:, 2], P[:, 1] + P[:, 2] * .3], 1), None, np.clip(C, 0, 1)); return M.move((0, DIE + .004, 0), rot(y=8))
@@ -151,7 +151,7 @@ def ram(S):
     """Everything that falls: rod, block with dovetail and keys, worn upper die. The danger colour sits on its front."""
     S.node('hammer_ram', AT + TURN @ np.array((0, LOW, 0)), TURN); add = lambda m, *p: S.add(m, *p, node='hammer_ram')
     y0, y1, w, g = RAM['low'], RAM['high'], RAM['wide'], RAM['core']   # w: half width in front of the guide, g: half width between the guides
-    add('steel', extrude([(-.36, .02), (-.345, .004), (-.18, 0), (.18, 0), (.345, .004), (.36, .02), (.36, .17), (.30, .24), (-.30, .24), (-.36, .17)], .62, .016, smooth=25).tint(.8).grime(.10))
+    add('steel', extrude([(-.36, .02), (-.345, .004), (-.18, 0), (.18, 0), (.345, .004), (.36, .02), (.36, .17), (.30, .24), (-.30, .24), (-.36, .17)], .62, .016, smooth=25).tint(.3).grime(.72))          # the upper die: black with burnt scale
     add('steel', extrude([(-.30, .242), (.30, .242), (.27, .30), (.34, y0 + .02), (-.34, y0 + .02), (-.27, .30)], .70, .008).tint(.4).grime(.45)); add('steel', *[box(.045, .05, 1.02, .006, (s * .325, .292, .03 * s), rot(z=s * -28)).tint(.85).grime(.1) for s in (1, -1)])
     add('steel', extrude([(-g, y0), (g, y0), (g, y1), (-g, y1)], .56, .016, (0, 0, -.06)).tint(.25).grime(.28)); m = (y0 + y1) / 2
     out = [(-w, y0 - .003), (w, y0 - .003), (w, y1 - .10), (w - .10, y1 + .003), (-w + .10, y1 + .003), (-w, y1 - .10)]; inn = [(-.41, y0 + .135), (.41, y0 + .135), (.41, y1 - .17), (.36, y1 - .12), (-.36, y1 - .12), (-.41, y1 - .17)]

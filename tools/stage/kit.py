@@ -78,18 +78,18 @@ def join(parts):
 
 def box(sx, sy, sz, bevel=.008, at=(0, 0, 0), turn=None, skip='', lit=True):
     """A box around its middle with real bevels that catch light. skip: faces that nobody sees, letters of xXyYzZ (small = minus side)."""
-    h = np.array([sx, sy, sz], F) / 2; b = min(bevel, h.min() * .45); P, N, UV, E, K, L, FA = [], [], [], [], [], [], []; at_ = {}; ch = 0
+    h = np.array([sx, sy, sz], F) / 2; b = min(bevel, h.min() * .45); P, N, UV, E, K, L, FA, AX = [], [], [], [], [], [], [], []; at_ = {}; ch = 0
     faces = [(a, s) for a in range(3) for s in (-1, 1) if 'xyz'[a] not in skip or s == 1]
     faces = [(a, s) for a in range(3) for s in (-1, 1) if ('xyz'[a] if s < 0 else 'XYZ'[a]) not in skip]
     for a, s in faces:
-        u, v = [(2, 1), (0, 2), (0, 1)][a]; w, t = h[u] - b, h[v] - b; base = len(P)
+        u, v = [(2, 1), (0, 2), (0, 1)][a]; w, t = h[u] - b, h[v] - b; base = len(P); side = 1 if a != 2 or s > 0 else -1; AX += [(u, v, side)] * 4
         for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
             p = np.zeros(3); p[a] = s * h[a]; p[u] = su * w; p[v] = sv * t; nn = np.zeros(3); nn[a] = s; at_[(a, s, tuple(np.sign(p) if False else (su if i == u else sv if i == v else s for i in range(3))))] = len(P)
-            P.append(p); N.append(nn); UV.append((p[u] * (1 if a != 2 or s > 0 else -1), p[v])); E.append((su * h[u], sv * h[v], h[u], h[v])); K.append(ch); L.append((p[u] + h[u], p[v] + h[v]))
+            P.append(p); N.append(nn); UV.append((p[u] * side, p[v])); E.append((su * h[u], sv * h[v], h[u], h[v])); K.append(ch); L.append((p[u] + h[u], p[v] + h[v]))
         q = [base, base + 1, base + 2, base + 3]; c = np.cross(P[q[1]] - P[q[0]], P[q[2]] - P[q[0]]); q = q if c[a] * s > 0 else q[::-1]; FA += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]; ch += 1
     if b > 1e-5:
-        def dup(i, j):                                                # vertex of face i that keeps the light map place of face j (they share the bevel)
-            P.append(P[i]); N.append(N[i]); UV.append(UV[i]); E.append(E[i]); K.append(K[j]); L.append(L[j]); return len(P) - 1
+        def dup(i, j):                                                # vertex of face i that belongs to the bevel of face j: the texture runs on from there, the light map place is the same
+            u, v, side = AX[j]; AX.append(AX[j]); P.append(P[i]); N.append(N[i]); UV.append((P[i][u] * side, P[i][v])); E.append(E[i]); K.append(K[j]); L.append(L[j]); return len(P) - 1
         def tri(i, j, k):
             c = np.cross(P[j] - P[i], P[k] - P[i]); FA.append((i, j, k) if c @ (N[i] + N[j] + N[k]) > 0 else (i, k, j))
         for a in range(3):
@@ -184,9 +184,10 @@ def extrude(poly, depth, bevel=.008, at=(0, 0, 0), turn=None, back=True, lit=Tru
             for (pt, nn, u, su) in ((o[i], n0, s, -1), (o[j], n1, s + ln[i], 1)):
                 for zz in (-1, 1): q.append(put((pt[0], pt[1], zz * (z - b)), (nn[0], nn[1], 0), (u, zz * z), (su * ln[i] / 2 if hw < FAR else 0, zz * z, hw, z), c, (u - s, zz * z + z)))
             tri(q[0], q[1], q[3]); tri(q[0], q[3], q[2])
+            along = (o[j] - o[i]) / ln[i]                             # a bevel is mitred at its ends: the texture has to know, or it runs askew
             for zz, a, e in ((1, q[1], q[3]), (-1, q[0], q[2])):    # bevel to the flat side
                 if zz < 0 and not back: continue
-                g = [put((inn[t][0], inn[t][1], zz * z), (0, 0, zz), UV[v], (0, 0, FAR, 0), K[v], L[v]) for t, v in ((i, a), (j, e))]; tri(a, e, g[1]); tri(a, g[1], g[0])
+                g = [put((inn[t][0], inn[t][1], zz * z), (0, 0, zz), (UV[v][0] + (inn[t] - o[t]) @ along, UV[v][1] + zz * b), (0, 0, FAR, 0), K[v], L[v]) for t, v in ((i, a), (j, e))]; tri(a, e, g[1]); tri(a, g[1], g[0])
             s += ln[i]
         caps[w] = inn
     for zz in (1, -1):

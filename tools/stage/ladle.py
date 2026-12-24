@@ -280,9 +280,11 @@ def rounded(a, b, r, n=3):
 def moulds(S):
     M = L['moulds']; z, y1 = M['z'], M['y'] + .10; y0 = .07; hs = M['size'][0] / 2 - .06; g = K.rng                                  # y0: deck of the car, y1: rim
     for i, (x, h) in enumerate(zip(M['x'], M['heat'])):
-        def hot(m, k=.58): t = np.clip((m.p[:, 1] - y0 - .10) / (y1 - y0 - .10), 0, 1); n = noise(m.p, 3, 2); m.c[:, 2] = np.clip(k * (h - .25) * 1.55 * t ** 2.2 * (1 + .5 * n), 0, .78); m.c[:, 0] = np.clip(m.c[:, 0] + .30 + .34 * noise(m.p, 1.6, 3) + .25 * (1 - t) ** 3, 0, 1); return m
         # the two on the left stand farther back, behind the feet of the gear frame
-        at = np.array([x + (.10, .03, .0, .055, -.03)[i], 0, z + (-.265, -.25, .0, .02, -.02)[i]]); t = rot(y=(.4, -1.0, -.6, -2.4, 3.4)[i]); A = lambda m: m.move(at, t); w = hs; o = hs + .13; Y = lambda f: y0 + f * (y1 - y0)
+        at = np.array([x + (.10, .03, .0, .055, -.03)[i], 0, z + (-.265, -.25, .0, .02, -.02)[i]]); t = rot(y=(.4, -1.0, -.6, -2.4, 3.4)[i]); A = lambda m: m.move(at, t); w = hs; o = hs + .13;
+        # old cast iron, nearly black with scale. Only the inner edge of the rim glows, in patches
+        def hot(m, k=.58): q = (m.p - at) @ np.asarray(t); near = np.clip(1 - (np.maximum(np.abs(q[:, 0]), np.abs(q[:, 2])) - w) / .13, 0, 1); up = np.clip((m.p[:, 1] - y0 - .10) / (y1 - y0 - .10), 0, 1); m.c[:, 2] = np.clip(k * (h - .25) * (.95 * near ** 2 + .18) * up ** 9 * (1 + 1.1 * noise(m.p, 5, 3)), 0, .55); m.c[:, 0] = np.clip(m.c[:, 0] + .86 + .30 * noise(m.p, 1.6, 3), 0, 1); return m
+        Y = lambda f: y0 + f * (y1 - y0)
         prof = [(o + .10, y0), (o + .10, y0 + .065), (o + .08, y0 + .085), (o + .012, y0 + .095), (o, y0 + .12), (o, y1 - .155), (o + .05, y1 - .125), (o + .062, y1 - .11), (o + .062, y1 - .022), (o + .042, y1), (w + .022, y1), (w, y1 - .022), (w - .004, y1 - .26)]
         S.add('plate', hot(A(warp(squared(prof, .13), .007, 2.6, 2, outward))), density=1.2)
         # deep upright ribs as on a real mould, a heavy band with its cast number, short pins at both sides for the crane

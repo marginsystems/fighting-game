@@ -57,12 +57,18 @@ void main() {
 }`
 const BODY_F = /* glsl */`
 ${AIR} ${HOTCOLOUR} uniform float uT; uniform sampler2D tNoise; varying vec3 vP, vN; varying vec2 vQ; varying float vRope, vAxis;
+// the skin of the stream falls with the steel. The faster it falls, the longer every fold would be drawn, like hair: so finer folds take over, octave by octave, and they keep their shape
+float born, octave, fade; vec4 skin(float u, float du, float k) {
+  k *= exp2(octave); vec2 x = vec2(dFdx(u) * du, dFdx(born) * k), y = vec2(dFdy(u) * du, dFdy(born) * k), p = vec2(u * du, born * k), two = vec2(1., 2.);
+  return mix(textureGrad(tNoise, p + octave * .37, x, y), textureGrad(tNoise, p * two + (octave + 1.) * .37, x * two, y * two), fade);
+}
 void main() {
-  vec3 v = normalize(cameraPosition - vP), n = vN / max(length(vN), 1e-4); float d = vQ.y, i = floor(vRope + .5), u = vQ.x + i * .31, born = uT - (d < 0. ? d / ${f(V0)} : (sqrt(${f(V0 * V0)} + ${f(2 * G)} * max(d, 0.)) - ${f(V0)}) / ${f(G)}) + i * .43, k = smoothstep(.0, 1.6, d);
-  vec4 a = texture2D(tNoise, vec2(u * 2., born * 1.45)), b = texture2D(tNoise, vec2(u * 5. + .37, born * 2.6 + .2)), c = texture2D(tNoise, vec2(u * 3. + .7, born * .8)), g = texture2D(tNoise, vec2(u + .11, born * 1.9 + .6));
-  float nv = abs(dot(n, v)), core = i < .5 ? smoothstep(.30, .75, nv) * mix(1., .72, smoothstep(1.2, 2.6, d)) : 0., relief = (a.r - .5) * .5 + (b.g - .5) * .35; nv = clamp(nv + relief * mix(.35, .80, k), 0., 1.);
+  vec3 v = normalize(cameraPosition - vP), n = vN / max(length(vN), 1e-4); float d = vQ.y, i = floor(vRope + .5), u = vQ.x + i * .31, k = smoothstep(.0, 1.6, d), o = d < 0. ? 0. : .5 * log2(1. + ${f(2 * G / V0 / V0)} * d); octave = floor(o); fade = smoothstep(.2, .8, o - octave);
+  born = uT - (d < 0. ? d / ${f(V0)} : (sqrt(${f(V0 * V0)} + ${f(2 * G)} * max(d, 0.)) - ${f(V0)}) / ${f(G)}) + i * .43;
+  vec4 a = skin(u, 2., .62), b = skin(u + .07, 3., 1.15), c = skin(u + .23, 3., .50), g = skin(u + .11, 1., .50);
+  float nv = abs(dot(n, v)), core = i < .5 ? smoothstep(.30, .75, nv) * mix(1., .72, smoothstep(1.2, 2.6, d)) : 0., relief = (a.r - .5) * .55 + (b.g - .5) * .26; nv = clamp(nv + relief * mix(.35, .80, k), 0., 1.);
   float vein = smoothstep(.45, .95, a.a) * .5 + smoothstep(.5, 1., b.a) * .35, scum = smoothstep(.56, .80, c.r * .62 + b.r * .42) * mix(.55, 1., k);
-  float fold = smoothstep(.10, .55, a.r) * .5 + smoothstep(.2, .7, b.g) * .5, t = max(1.18 - .46 * pow(1. - nv, 1.8) - .30 * scum * (1. - .45 * nv) + .06 * vein - .16 * (1. - fold) - .05 * smoothstep(.35, .0, d) - .05 * min(i, 1.), .68 + .12 * a.g);
+  float fold = smoothstep(.10, .55, a.r) * .5 + smoothstep(.2, .7, b.g) * .5, t = max(1.18 - .46 * pow(1. - nv, 1.8) - .21 * scum * (1. - .45 * nv) + .05 * vein - .13 * (1. - fold) - .05 * smoothstep(.35, .0, d) - .05 * min(i, 1.), .68 + .12 * a.g);
   float gap = (i < .5 ? .55 : 1.) * smoothstep(.60, .34, g.r + (b.r - .5) * .22) * smoothstep(i < .5 ? 1.3 : .45, i < .5 ? 2.7 : 1.7, d), rip = smoothstep(.20, 1.3, d) * smoothstep(.42, .70, g.g * .72 + b.r * .28) * (i < .5 ? .66 : .80);
   float tear = mix(.02, .46, k) * (b.r * .55 + a.g * .45) + max(gap * (i < .5 ? .55 : 1.25), rip), alpha = max(smoothstep(tear, tear + .20, nv), core); if (alpha < .12) discard;       // core: through a tear in the middle one sees more steel, not the hall
   t = max(t - .29 * k * (1. - smoothstep(tear, tear + .55, nv)), .71 + .10 * a.g);                 // thin steel along a tear is colder: amber
@@ -80,10 +86,10 @@ vec3 strand(float t, vec4 a, vec4 b, float off) {
   return c + vec3(cos(an), 0., sin(an)) * r;
 }
 void main() {
-  uint id = uint(gl_InstanceID); vec4 s = dice(id, 1u); float len = mix(.035, .15, s.x * s.x), all = fallTime(H) + len, per = all * (1.02 + .25 * s.y), c = uT / per + s.z, n = floor(c), age = (c - n) * per;
-  vec4 a = dice(id, uint(n) + 17u), b = dice(id + 5000u, uint(n) + 17u); float off = mix(.10, .40, a.z), y = position.y, t = clamp(age - len * (1. - y), .02, fallTime(H)), out_ = max(t - off, 0.);
+  uint id = uint(gl_InstanceID); vec4 s = dice(id, 1u); float len = mix(.012, .052, s.x * s.x), all = fallTime(H) + len, per = all * (1.02 + .25 * s.y), c = uT / per + s.z, n = floor(c), age = (c - n) * per;
+  vec4 a = dice(id, uint(n) + 17u), b = dice(id + 5000u, uint(n) + 17u); float off = mix(.24, .60, a.z), y = position.y, t = clamp(age - len * (1. - y), .02, fallTime(H)), out_ = max(t - off, 0.);
   vec3 p = strand(t, a, b, off), q = strand(t + .006, a, b, off), e = unit(cross(q - p, cameraPosition - p));
-  float wave = textureLod(tNoise, vec2(y * (.45 + .8 * a.x) + a.w, s.w), 0.).r, bead = mix(1., .35 + 1.15 * smoothstep(.25, .80, wave), smoothstep(.04, .28, out_)), w = mix(.0026, .0105, b.y * b.y) * bead * sqrt(smoothstep(0., .22, y) * smoothstep(1., .90, y)) * smoothstep(off - .03, off + .05, t) * step(age, all);
+  float wave = textureLod(tNoise, vec2(y * (.45 + .8 * a.x) + a.w, s.w), 0.).r, bead = mix(1., .35 + 1.15 * smoothstep(.25, .80, wave), smoothstep(.04, .28, out_)), w = mix(.0036, .0125, b.y * b.y) * bead * sqrt(smoothstep(0., .22, y) * smoothstep(1., .90, y)) * smoothstep(off - .03, off + .05, t) * step(age, all);
   float px = pixel(-(viewMatrix * vec4(p, 1.)).z), ww = max(w, px * step(.0004, w)); vThin = w / max(ww, 1e-5); p += e * position.x * ww;
   vUv = vec2(position.x, y); vP = p; vHeat = mix(1.02, .70, clamp(out_ * 2.6, 0., 1.)) + (b.z - .5) * .16; vSeed = a.x; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`
@@ -270,17 +276,17 @@ export function createPour({ quality = 'high' } = {}) {
 
 /* Liquid steel for any surface: pools, runners, mould tops, the inside of the furnace. It needs no UVs, the pattern hangs in the world.
    heat 0..1.2, flow: metres a second as [x, y, z] (runners) or 0 (a pool that only turns over slowly), crust 0..1: how much dark skin. Change it later with material.heat
-   vertexHeat: the mesh carries its own heat in color.b (0..1 stands for 0..1.2), heat then turns all of it up and down */
+   vertexHeat: the mesh carries its own heat in color.b (0..1 stands for 0..1.2), heat then turns all of it up and down. Where color.a is 1 it is a solid piece without slag */
 export function moltenMaterial({ heat = 1, flow = 0, crust = .5, scale = 1, vertexHeat = false } = {}) {
   const uHeat = { value: heat }, m = new THREE.ShaderMaterial({
     uniforms: { ...U, tNoise: { value: noiseTexture() }, uHeat, uFlow: { value: Array.isArray(flow) ? v3(flow) : new THREE.Vector3(flow, 0, 0) }, uCrust: { value: crust }, uScale: { value: scale } }, defines: vertexHeat ? { VERTEX_HEAT: 1 } : {}, side: THREE.DoubleSide,
     vertexShader: /* glsl */`varying vec3 vP, vN;
       #ifdef VERTEX_HEAT
-      attribute vec4 color; varying float vHeat;
+      attribute vec4 color; varying float vHeat, vSolid;
       #endif
       void main() { vec4 p = vec4(position, 1.); vec3 n = normal;
       #ifdef VERTEX_HEAT
-      vHeat = color.b * 1.2;
+      vHeat = color.b * 1.2; vSolid = color.a;
       #endif
       #ifdef USE_INSTANCING
       p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
@@ -289,15 +295,25 @@ export function moltenMaterial({ heat = 1, flow = 0, crust = .5, scale = 1, vert
     fragmentShader: /* glsl */`
 ${AIR} ${LIT} ${HOTCOLOUR} uniform float uHeat; uniform vec3 uFlow; varying vec3 vP, vN;
 #ifdef VERTEX_HEAT
-varying float vHeat; ${VESSEL}
+varying float vHeat, vSolid; ${VESSEL}
 #endif
 ${SLAG}
+#ifdef VERTEX_HEAT
+vec4 sides(vec3 p, float k, vec3 w, vec3 dx, vec3 dy) { p *= k; return pick(p.xz, k, dx.xz, dy.xz) * w.y + pick(p.zy + .37, k, dx.zy, dy.zy) * w.x + pick(p.xy + .71, k, dx.xy, dy.xy) * w.z; }
+#endif
 void main() {
   heat = uHeat;
   #ifdef VERTEX_HEAT
   vec3 own = (vP - FOOT) * mat3(OX, OY, OZ); heat *= vHeat * (1. - .50 * smoothstep(.96, 1.10, own.x) * smoothstep(1.95, 1.75, own.x) * smoothstep(1.0, .7, abs(own.z)) * smoothstep(1.9, 2.2, own.y));      // crust on the iron lip is cold and dark
   #endif
   vec3 dx = dFdx(vP), dy = dFdy(vP), n = vN / max(length(vN), 1e-4), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; vec3 w = abs(n) + 1e-4; w *= w * w * w; w /= w.x + w.y + w.z; vec4 s = vec4(0.);
+  #ifdef VERTEX_HEAT
+  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. Smooth and bright, colder where the mesh says so, scale lies on it, thin here and thick there, more toward the cold edges, and the heat shines through its cracks. No slag swims on it
+    vec4 a = sides(vP, 1.1, w, dx, dy), b = sides(vP + (a.rgb - .5) * .10, 3.1, w, dx, dy), c = sides(vP + (b.gbr - .5) * .03, 9.3, w, dx, dy); float cold = smoothstep(.74, .40, vHeat), s = a.g * .42 + b.r * .36 + c.g * .22 + .13 * cold;
+    float thin = smoothstep(.50, .60, s), thick = smoothstep(.585, .635, s) * (.75 + .5 * c.r), crack = smoothstep(.45, .85, b.a) * thick, torn = smoothstep(.55, .59, s) * smoothstep(.64, .60, s);
+    gl_FragColor = vec4(air(hotColour(uHeat * vHeat * (1. + .12 * (b.g - .5) - .09 * thin - .30 * thick + .20 * crack + .05 * torn)) * uHot * lens(vP), vP), 1.); return;
+  }
+  #endif
   if (w.y > .04) { vec4 h = steel(vP.xz, uFlow.xz, dx.xz, dy.xz, 0.); s += h * w.y; }
   if (w.x > .04) { vec4 h = steel(vP.zy * LONG + 3.7, uFlow.zy * LONG, dx.zy * LONG, dy.zy * LONG, 1.); s += h * w.x; }
   if (w.z > .04) { vec4 h = steel(vP.xy * LONG + 7.9, uFlow.xy * LONG, dx.xy * LONG, dy.xy * LONG, 1.); s += h * w.z; }
