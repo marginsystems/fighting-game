@@ -22,6 +22,7 @@
   "probes": { "origin": [-6, 0.03, -2], "spacing": [0.2, 0.2, 0.2], "counts": [61, 18, 21] },
   "hall_probes": { "origin": [-9, 0.1, -11], "spacing": [0.75, 0.7, 0.75], "counts": [25, 8, 20] },
   "sky": { "file": "kloppenheim_07_puresky", "turn": 0.276, "gain": 0.36 },
+  "flood": { "at": [-5.05, 2.75, -11.6], "size": 0.17, "colour": [0.85, 0.95, 1.0] },
   "walk": { "y": 2.45, "z": -12.6, "deep": 1.5, "x": [-13, 13], "gap": [-3.0, -0.4] },
   "hall": { "x": 15, "back": -18.5, "front": 15, "eaves": 8.6, "ridge": 12.2, "bays": 6 },
   "shafts": [

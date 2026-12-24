@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
-import { createLight } from '../src/stage/light.js'
+import { createLight, split } from '../src/stage/light.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
@@ -31,6 +31,18 @@ test('stage: the fine and the wide volume tell the same where one goes over into
 test('stage: machines and workers have measured light of their own', () => {
   const light = load(); for (const n of F.parts) { const c = light.cube(n); assert.equal(c.length, 12); assert.ok(c.every((v) => [v.x, v.y, v.z].every((k) => Number.isFinite(k) && k >= 0)) && c.some((v) => v.length() > .01), n) }
   assert.equal(light.rows, F.people); assert.equal(light.people.image.data.length, light.rows * 48)
+})
+
+test('stage: the light of the lamps comes out of the baked value of a machine and goes back in without a rest', () => {
+  const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), v = (a) => new THREE.Vector3(...a), at = v(L.gears.list[0].at).setZ(-8.45), all = load().cube('gear_a')
+  const lamps = [[{ at: v(L.pour.hit).setY(1.9), colour: v(L.pour.colour).multiplyScalar(30), size: .3 }], L.lamps.map((l) => ({ at: v(l.at), colour: v(L.lampColour).multiplyScalar(5), size: .02, cone: true }))], { left, seen } = split(at, all, lamps)
+  const back = (k, g) => { const a = k >> 1, s = k & 1 ? -1 : 1, out = left[(g ? 0 : 6) + k].clone(); for (const o of lamps[g]) { const l = o.at.clone().sub(at), r = l.length(), d2 = r * r + o.size; out.addScaledVector(o.colour, seen[g * 2 + (k & 1)].getComponent(a) * Math.max(l.getComponent(a) * s, 0) / Math.sqrt(d2) / d2 / Math.PI * (o.cone ? THREE.MathUtils.smoothstep(l.y / r, .35, .75) : 1)) } return out }
+  for (const g of [0, 1]) for (let k = 0; k < 6; k++) { assert.ok(back(k, g).distanceTo(all[(g ? 0 : 6) + k]) < 1e-6, `${g} ${k}`); assert.ok(Math.min(...left[(g ? 0 : 6) + k].toArray()) > -1e-9) }
+  assert.ok(seen[0].x > .05 && seen[1].x === 0, 'the pour stands on the right of the wheel'); assert.ok(split(undefined, all, lamps).left.every((c, i) => c.equals(all[i])))
+})
+
+test('stage: the floodlight hangs between the walkway and the great wheel', () => {
+  const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), g = L.gears.list[0], [x, y, z] = L.flood.at; assert.ok(z > L.walk.z + L.walk.deep / 2 + .1 && z < g.at[2] - g.depth - 1); assert.ok(y > L.walk.y); assert.ok(Math.hypot(x - g.at[0], y - g.at[1]) < 1)
 })
 
 test('stage: the works outside stand where they were painted', () => {

@@ -25,6 +25,12 @@ export const U = {
   uDoorCol: { value: col(D.colour, 22) },                          // light at 1 m, times uHot * uDoor
   uLampAt: { value: L.lamps.map((l) => v3(l.at)) },                // the hanging lamps, they swing
   uLampCol: { value: col(L.lampColour, 5) },
+  uFloodAt: { value: v3(L.flood.at) },                             // the work light behind the great wheel (flood.js) ..
+  uFloodCol: { value: col(L.flood.colour, 140) },                   // .. its light at 1 m, times uCool
+  uFloodSize: { value: L.flood.size },
+  tWheel: { value: null },                                         // red: what comes through the wheel, green: the lamp alone
+  uWheel: { value: new THREE.Vector4(0, 0, 0, 1) },                // the axis of the wheel, one over the half width of that picture
+  uWheelTurn: { value: new THREE.Vector2(1, 0) },
   uSkyDir: { value: v3([-.46, .70, -.55]).normalize() },           // from the ground to the broken roof, cold
   uSkyCol: { value: new THREE.Vector3(.26, .29, .33) },
   uAmbUp: { value: new THREE.Vector3(.085, .090, .098) },          // soft light on faces that look up ..
@@ -50,6 +56,14 @@ vec3 airLight(vec3 p, float t) {
 }
 vec3 air(vec3 c, vec3 p) { float t = haze(p); return mood(c * t + airLight(p, t)); }
 vec3 airAdd(vec3 c, vec3 p) { return mood(c * haze(p)); }
+`
+
+// the work light behind the wheel. through(place): how much of it arrives there, the spokes take the rest
+export const FLOOD = /* glsl */`
+uniform sampler2D tWheel; uniform vec3 uFloodAt, uFloodCol; uniform float uFloodSize; uniform vec4 uWheel; uniform vec2 uWheelTurn;
+vec2 turned(vec2 q) { return vec2(q.x * uWheelTurn.x + q.y * uWheelTurn.y, q.y * uWheelTurn.x - q.x * uWheelTurn.y); }
+vec2 onWheel(vec2 q) { return turned(q - uWheel.xy) * uWheel.w * .5 + .5; }
+float through(vec3 p) { vec3 d = p - uFloodAt; if (d.z < .1) return 0.; float a = uWheel.z - uFloodAt.z, s = max(d.z - a, 0.); vec4 t = textureLod(tWheel, onWheel(uFloodAt.xy + d.xy * a / d.z), log2(max((.02 + uFloodSize * s / d.z) * uWheel.w * 256., 1.))); return s > .24 ? t.r : t.g; }
 `
 
 // light for things that move (machines, people): analytic lamps, no light map.

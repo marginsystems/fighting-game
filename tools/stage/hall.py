@@ -195,6 +195,18 @@ def small_lamps(S):
         S.add('steel', cyl(.10, .05, 14, .008, (x, yy, z), rot(x=90)), tube([(x, yy + .13, z + .06 * s), (x, yy + .02, z + .15 * s), (x, yy - .12, z + .06 * s)], .006, 5)); S.add('lamp', lathe([(0, -.09), (.06, -.05), (.07, 0), (.06, .05), (0, .09)][::-1] and [(.001, -.08), (.055, -.045), (.065, .0), (.055, .045), (.001, .08)], 10, (x, yy, z + .075 * s), smooth=80).glow(.5)); S.lamp(f'bulk_{i}', 'point', (x, yy, z + .24 * s), (1, .90, .74), 60, 'cool', size=.06)
 
 
+def work_light(S):
+    """The floodlight on the walkway, behind the great wheel. Only the lamp itself: its light goes through turning spokes, so the page makes it (src/stage/flood.js) and not the bake."""
+    dice = rng.bit_generator.state                                             # everything built after it keeps its random numbers, and with them its light map
+    at = np.array(L['flood']['at'], float); d = np.array(L['gears']['list'][0]['at']) - at; d /= np.linalg.norm(d); T = np.stack([np.cross(-d, (0, 0, 1)), -d, (0, 0, 0)], 1); T[:, 0] /= np.linalg.norm(T[:, 0]); T[:, 2] = np.cross(T[:, 0], T[:, 1])
+    x, y, z = at; front = L['walk']['z'] + L['walk']['deep'] / 2; side = .262
+    S.add('green', lathe([(.236, -.012), (.236, .03), (.196, .14), (.112, .218), (.112, .345), (.075, .365)], 18, at, T, smooth=50))
+    S.add('lamp', lathe([(.001, .036), (.224, .006)], 18, at, T, smooth=70).glow(1.).wet(1.))
+    S.add('steel', *[lathe([(.10, k), (.134, k + .004), (.10, k + .010)], 12, at, T) for k in (.250, .285, .320)], *[box(.006, y - 2.40, .045, 0, (x + s * side, (y + 2.40) / 2 + .02, z - .05), lit=False) for s in (-1, 1)], box(side * 2 + .006, .006, .045, 0, (x, 2.417, z - .05), lit=False), box(.06, .06, z + .02 - front, 0, (x, 2.385, (z + .02 + front) / 2), lit=False), *[cyl(.024, .026, 8, 0, (x + s * (side + .014), y, z - .05), rot(z=90)) for s in (-1, 1)])
+    S.add('steel', *[tube([tuple(at + T[:, 0] * a - T[:, 1] * .018 + T[:, 2] * math.sqrt(max(.238 ** 2 - a * a, 0)) * s) for s in (-1, 1)], .004, 3) for a in (-.08, .08)])
+    S.add('black', cables([tuple(at + T[:, 1] * .37), (x + .10, y - .30, front - .02), (x + .85, 2.30, front + .02)], 1, .010, 0, sag=.05)); rng.bit_generator.state = dice
+
+
 def side_lamps(S):
     """Two enamel lamps on bent pipes over each side stand: they light the people there and the outer side of the barrier. They hang from a beam between the columns."""
     for s in (-1, 1):
@@ -214,4 +226,4 @@ def hanging_lamps(S):
 
 
 def build(S):
-    floor(S); ground(S); barriers(S); walkway(S); walls(S); roof(S); pipes(S); small_lamps(S); side_lamps(S); hanging_lamps(S)
+    floor(S); ground(S); barriers(S); walkway(S); walls(S); roof(S); pipes(S); small_lamps(S); work_light(S); side_lamps(S); hanging_lamps(S)

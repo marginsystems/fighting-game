@@ -6,6 +6,19 @@ import * as THREE from 'three'
 
 const PLAIN = { origin: [-6, 0, -2], spacing: [12, 3.6, 5], counts: [2, 2, 2] }, STEPS = 200, many = (v) => v.counts[0] * v.counts[1] * v.counts[2]
 
+// A big wheel is not equally bright all over: the side of the pour gets more. So the light of the lamps comes out of the baked value again and the shader puts it back pixel by pixel.
+// at: the measuring point, all: the 12 colours of cube(), lamps: [hot ones, cold ones], each { at, colour, size, cone }. Gives left: what remains (sky, bounced light), seen: the share of the
+// lamps' light that arrives, for +x +y +z and -x -y -z, hot then cold. At the measuring point left + seen * lamps is the baked value again
+export function split(at, all, lamps) {
+  const left = all.map((c) => c.clone()), seen = [0, 1, 2, 3].map(() => new THREE.Vector3()), l = new THREE.Vector3()
+  if (at) lamps.forEach((group, g) => { for (let k = 0; k < 6; k++) {
+    const a = k >> 1, s = k & 1 ? -1 : 1, c = left[(g ? 0 : 6) + k], sum = new THREE.Vector3()
+    for (const o of group) { l.copy(o.at).sub(at); const r = l.length(), d2 = r * r + o.size, n = Math.max(l.getComponent(a) * s, 0) / Math.sqrt(d2); sum.addScaledVector(o.colour, n / d2 / Math.PI * (o.cone ? THREE.MathUtils.smoothstep(l.y / r, .35, .75) : 1)) }
+    let share = 0; if (sum.x + sum.y + sum.z > 1e-5) share = Math.min(1, .85 * (c.x + c.y + c.z) / (sum.x + sum.y + sum.z), c.x / sum.x, c.y / sum.y, c.z / sum.z); seen[g * 2 + (k & 1)].setComponent(a, share); c.addScaledVector(sum, -share)
+  } })
+  return { left, seen }
+}
+
 // raw: field.bin, one byte per colour (see tight() in tools/stage/bake.py), 36 bytes per point: six sides cold, six sides hot. bake: bake.json
 export function createLight({ raw, bake } = {}) {
   let meta = bake?.field; const parts = meta?.parts || [], people = meta?.people || 0; if (!meta || raw?.byteLength !== (meta.volumes.reduce((n, v) => n + many(v), 0) + parts.length + people) * 36) meta = null

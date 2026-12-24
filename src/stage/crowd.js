@@ -3,7 +3,7 @@
 // Bodies, clothes and movements come from tools/stage/crowd.py (free Quaternius packs).
 import * as THREE from 'three'
 import L from './layout.json'
-import { U, AIR, LIT } from './shade.js'
+import { U, AIR, LIT, FLOOD } from './shade.js'
 import { loadPicture, again } from './steel.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
@@ -30,7 +30,7 @@ precision highp float;
 precision highp sampler2D;
 uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach, uTeeth; uniform vec3 uTorchCol;
 in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; in float vRim; flat in vec3 vSkin; out vec4 o;
-${AIR}${LIT}
+${AIR}${LIT}${FLOOD}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
 vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; if (n.y > 0.) s.y *= over; return ((side(x) * s.x + side(y) * s.y + side(z) * s.z) * uCool + (side(x + 6) * s.x + side(y + 6) * s.y + side(z + 6) * s.z) * uHot) * uReach; }
@@ -56,6 +56,7 @@ void main() {
   for (int i = 0; i < 4; i++) { vec3 l = uLampAt[i] - vAt; float cone = smoothstep(.35, .75, l.y / length(l)); lamp(uLampAt[i], uLampCol * uCool * cone, .02, vAt, n, v, a, pool, sT); }
   dif += pool * shade * .30;                                       // a pool of light under each lamp, on caps and shoulders
   float nl = max(dot(n, uSkyDir), 0.); sT += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, uSkyDir, a), 30.); dif += uSkyCol * uCool * fuzz * .5 * smoothstep(-.3, .6, dot(n, uSkyDir)) * 3.14159 * top; spe += sT * over * low;
+  vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.);
 }`

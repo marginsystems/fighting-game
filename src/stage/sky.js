@@ -24,6 +24,7 @@ export function createSky(picture, works) {
   const uniforms = { ...U, tSky: { value: picture }, uSky: { value: L.sky.gain * .95 }, tWorks: { value: works }, uWorks: { value: works?.image?.width > 1 ? WORKS.light : 0 } }
   const material = new THREE.ShaderMaterial({ name: 'stage sky', uniforms, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `${AIR}${SKY} varying vec3 vD; void main() { vec3 d = normalize(vD); gl_FragColor = vec4(air(outside(d, 1.) * uCool, cameraPosition + d * 26.), 1.); }` })
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), material); dome.name = 'sky'; dome.frustumCulled = false; dome.renderOrder = 1; dome.matrixAutoUpdate = false
+  const dome = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), material);          // the direction is exact at every pixel, so 12 triangles are enough
+  dome.name = 'sky'; dome.frustumCulled = false; dome.renderOrder = 1; dome.matrixAutoUpdate = false
   return { dome, uniforms: { tSky: uniforms.tSky, uSky: uniforms.uSky, tWorks: uniforms.tWorks, uWorks: uniforms.uWorks }, dispose() { picture.dispose(); works?.dispose(); material.dispose(); dome.geometry.dispose() } }
 }
