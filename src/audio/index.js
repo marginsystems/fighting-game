@@ -10,6 +10,9 @@ const held = {}
 // one decoded copy for everybody who asks, and a new try after a failure
 export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), small, onProgress }).catch((e) => { delete held[small]; throw e }))
 
+// on the page of the game the sounds come while the world is still being built, not after it
+if (globalThis.document?.getElementById('first') && !new URLSearchParams(location.search).has('muted')) load().catch(() => {})
+
 export function createAudio(events, { muted = false } = {}) {
   const volumes = {}, wish = { song: undefined }; let ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, still = false, off = 0, film = null
   const fetchAll = () => (bank ||= load().catch((e) => { bank = null; console.warn('sound could not be loaded', e); throw e }))

@@ -18,7 +18,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 | Aegersum | [Fire -massive no cracking.wav](https://freesound.org/s/387924/) | CC0 |
 | Agaxly | [Crackle #3.wav](https://freesound.org/s/348940/) | CC0 |
 | Alexbuk | [METAL SFX & FOLEY, Metal scrapes on sand paper .](https://freesound.org/s/391752/) | CC0 |
-| AlineAudio | [Male_Scream_11.wav](https://freesound.org/s/416537/), [Male_Scream_10.wav](https://freesound.org/s/416538/) | CC0 |
+| AlineAudio | [Male_Scream_10.wav](https://freesound.org/s/416538/) | CC0 |
 | anaphy | [Female vocal pack 1](https://freesound.org/s/337632/) | CC BY 3.0 |
 | animationIsaac | [whip.mp3](https://freesound.org/s/149897/) | CC0 |
 | Artmasterrich | [Male_Slow_Breathing_01](https://freesound.org/s/345459/) | CC0 |
@@ -106,13 +106,13 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 | pfranzen | [Male grunts and groans](https://freesound.org/s/404327/) | CC BY 3.0 |
 | Pinball_Wiz | [Multiple Whooshes](https://freesound.org/s/377134/), [Sword Swipes](https://freesound.org/s/380488/) | CC0 |
 | qubodup | [swosh-35.flac](https://freesound.org/s/60022/), [Dull Decompression Punch Impact Explodes 96kHz](https://freesound.org/s/71274/) | CC0 |
-| qubodup | [Applause Small Crowd 1](https://freesound.org/s/169944/), [OuchPain.flac](https://freesound.org/s/188057/) | CC BY 3.0 |
+| qubodup | [Applause Small Crowd 1](https://freesound.org/s/169944/) | CC BY 3.0 |
 | Quistard | [Football Crowd - 3 Near miss 2- Southampton Vs H](https://freesound.org/s/237675/), [Football Crowd - Near miss Ooh 3 - Southampton V](https://freesound.org/s/237682/), [Football Crowd - Near Miss ooh - Southampton Vs ](https://freesound.org/s/237683/) | CC BY 3.0 |
 | Qwirkie | [Thunder indoor 2.wav](https://freesound.org/s/341947/) | CC0 |
 | Ravetracer | [rain_thunder_04.wav](https://freesound.org/s/432101/) | CC0 |
 | rcroller | [BIG THUNDER recorded in stereo with rain fall an](https://freesound.org/s/424136/) | CC0 |
 | ReadeOnly | [cannon_boom7.wav](https://freesound.org/s/186951/) | CC0 |
-| Reitanna | [surprised gasps.wav](https://freesound.org/s/232472/), [laugh what the f.wav](https://freesound.org/s/241546/), [grunt2.wav](https://freesound.org/s/242622/), [grunt.wav](https://freesound.org/s/242623/), [long sigh.wav](https://freesound.org/s/242907/), [no air.wav](https://freesound.org/s/252236/), [yet another scream again.wav](https://freesound.org/s/343930/), [OHVD!!.wav](https://freesound.org/s/343948/), [cracky ah.wav](https://freesound.org/s/344028/), [yell inhale.wav](https://freesound.org/s/344056/), [deep sigh and exhale.wav](https://freesound.org/s/351160/) | CC0 |
+| Reitanna | [surprised gasps.wav](https://freesound.org/s/232472/), [laugh what the f.wav](https://freesound.org/s/241546/), [grunt2.wav](https://freesound.org/s/242622/), [grunt.wav](https://freesound.org/s/242623/), [long sigh.wav](https://freesound.org/s/242907/), [no air.wav](https://freesound.org/s/252236/), [yet another scream again.wav](https://freesound.org/s/343930/), [OHVD!!.wav](https://freesound.org/s/343948/), [yell inhale.wav](https://freesound.org/s/344056/), [deep sigh and exhale.wav](https://freesound.org/s/351160/) | CC0 |
 | richmanos | [Chapa.wav](https://freesound.org/s/430686/) | CC0 |
 | ryanconway | [Mischievous Laugh 1](https://freesound.org/s/239575/) | CC BY 3.0 |
 | Ryding | [Ambience_Walla_Vasaloppsrestaurangen.wav](https://freesound.org/s/338964/) | CC BY 3.0 |

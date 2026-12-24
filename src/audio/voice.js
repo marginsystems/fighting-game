@@ -44,7 +44,8 @@ export function createVoice(M, fight) {
         case 'timeup': done = true; call('time', t, { wait: .1 }); break
         case 'finish': call('rites', t, { wait: .5 }); break
         case 'finisher': call(e.id, t, { wait: .2 }); break
-        case 'win': { const at = e.perfect ? 1.5 : 0; if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: .2 }); call(`${fight.cast[e.side]}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: 2.1 + at, rank: 2 }); break }
+// the name, then the last word of the winner: after what the free bodies show (he slams his fist, the hammer falls, he roars; her blade falls into her hand)
+        case 'win': { const who = fight.cast[e.side], at = !e.perfect ? 0 : fight.free && who === 'mako' ? 3 : 1.5; if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: .2 }); call(`${who}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: Math.max(2.1 + at, fight.free && { sable: 3.2, mako: 4.1 }[who] || 0), rank: 2 }); break }
       }
     },
     // breath between two exchanges, heavier the more they have taken

@@ -25,7 +25,7 @@ export const CUES = {
   'steelmill.choke': [['grab', { db: 3 }]], 'steelmill.ribs': [['snap']], 'steelmill.lift': [['grab', { db: -3 }], ['swell', { time: .85 }]], 'steelmill.leap': [['leap']], 'steelmill.slam': [['press', { crowd: 'roar' }], ['sparks', { db: -4, wait: .14 }]],
   'throw.grab': [['grab']], 'throw.break': [['snap', { db: -3, crowd: 'ooh' }]],
   // THOUSAND CUTS: she walks round him through the rain that hangs, fourteen steps. The click, and half a second later he comes apart
-  'cuts.freeze': [['freeze'], ['draw', { wait: .3, db: -3 }]], 'cuts.drops.1': [['tour', { steps: 14, every: .393 }], ['strokes', { at: [.77, 1.2, 1.55, 1.97, 3.1, 3.35, 3.57, 3.82] }]], 'cuts.line': [],      // the eight thin cuts belong to her walk, however the picture sends them
+  'cuts.freeze': [['freeze'], ['draw', { wait: .3, db: -3 }]], 'cuts.drops.1': [['tour', { steps: 14, every: .393 }], ['strokes', { at: [.77, 1.2, 1.55, 1.97, 3.1, 3.35, 3.57, 3.82] }], ['swell', { wait: .4, time: 4.1, db: -8 }]], 'cuts.line': [],      // the eight thin cuts belong to her walk, however the picture sends them
   'cuts.whip': [['twirl']], 'cuts.open': [['gore', { db: -4, cry: 'pain_heavy', crowd: 'gasp', odds: 1 }], ['open', { wait: .56, db: 2, crowd: '' }], ['boom', { wait: .56, db: -7 }], ['gore', { wait: .85, crowd: '' }], ['gore', { wait: 1.3, db: -4 }], ['fall', { wait: 1.95 }]], 'cuts.gore': [['gore'], ['spill', { wait: .35 }]],
   // BONEBREAKER: up in the air, over the knee, three bones, across the hall onto the block, and the ram
   'breaker.whip.1': [['effort'], ['whip']], 'breaker.whip.2': [['whip', { db: -3 }], ['grab', { wait: .02 }]], 'breaker.whip.3': [['effort', { kind: 'shout' }], ['whip'], ['swell', { time: .85, db: -3 }]],
@@ -38,8 +38,11 @@ export const CUES = {
   // INTO THE GEARS: three steps, one kick, across the hall. The wheels take a leg, pull, jam. A snap of her fingers, four teeth. She does not turn round for the boot
   'gears.whip.1': [['scuff'], ['effort', { wait: .3 }]], 'gears.whip.2': [['huge']], 'gears.boom.1': [['blow', { kind: 'crush', cry: 'pain_heavy', crowd: 'gasp' }], ['boom', { db: -5 }]], 'gears.boom.2': [['floor', { cry: 'pain_heavy' }], ['snap', { cry: '', crowd: '' }]], 'gears.grind.1': [['gears', { db: 3 }], ['strain', { db: -7 }]],
   'gears.sparks': [['sparks', { db: -3 }]], 'gears.latch': [['finger', { db: 4 }]], 'gears.grind.2': [['grind'], ['boom', { db: -5 }], ['gears', { db: 4 }]], 'gears.gore.1': [['gore', { crowd: '' }]], 'gears.snap.1': [['bite', { crowd: '' }], ['gore', { wait: .05, crowd: '' }]], 'gears.gore.2': [['gore', { db: 2, crowd: '' }], ['bite', { wait: .05 }]], 'gears.snap.2': [['bite', { db: 3 }], ['gore', { db: 3, wait: .06, crowd: 'roar' }], ['spill', { wait: .5 }]], 'gears.stomp': [['boot']],
-  // the way into the ring and the last pose: she drops from the crane rail, he beats his chest in the steam
-  'enter_sable.whip': [['huge', { db: -3 }]], 'enter_sable.stomp': [['alight'], ['boom', { db: -13 }], ['cheer', { wait: .8 }]], 'enter_mako.hook': [['hiss', { db: -2 }], ['chain']], 'enter_mako.stomp': [['chest'], ['chest', { wait: .28 }], ['effort', { kind: 'shout', wait: .1 }], ['cheer', { wait: .3 }]], 'win_mako.stomp': [['stomp', { db: -5 }], ['chain', { wait: .05 }]],
+  // the way into the ring. Her blade falls out of the light, turning; she catches it, a boot stops before the lens. He walks at the lens through the wet, steel on steel, a roar, steam left and right
+  'enter_sable.swell': [['swell', { db: 2 }], ['twirl', { wait: .1, db: 7 }], ['twirl', { wait: .48, db: 9 }]], 'enter_sable.draw': [['grab', { db: 6 }], ['draw', { db: 5 }]], 'enter_sable.whip.2': [['effort'], ['huge']], 'enter_sable.boom': [['chest', { db: 9 }], ['boom', { db: 4 }], ['cheer', { wait: .6 }]], 'enter_sable.whip.3': [['air', { db: 3 }]], 'enter_sable.stomp': [['tread', { db: 7 }], ['stomp', { db: -4 }]],
+  'enter_mako.chain': [['chain'], ['hiss', { db: -4 }]], 'enter_mako.stomp': [['heavy', { db: 4 }], ['stomp', { db: -3 }], ['puddle', { wait: .03 }]], 'enter_mako.whip': [['sweep', { db: 2 }]], 'enter_mako.bell': [['steel', { db: 12 }], ['chest', { db: 8 }], ['bell', { db: 5 }], ['boom', { db: -2 }]], 'enter_mako.boom': [['effort', { kind: 'shout' }], ['boom', { db: 2 }], ['hiss', { wait: .02, db: 6, x: -9 }], ['hiss', { wait: .09, db: 6, x: 9 }], ['cheer', { wait: .25 }]],
+  // and the last pose. She throws the blade into the roof and walks, it falls into her hand. He slams his fist into his palm and behind him the forging hammer falls
+  'win_sable.whip.1': [['whip'], ['twirl', { wait: .05, db: 1 }], ['walk', { wait: .64, steps: 4, every: .355 }]], 'win_sable.whip.2': [['twirl', { db: 5 }]], 'win_sable.grab': [['grab', { db: 3 }], ['cheer', { wait: .4 }]], 'win_mako.whip.1': [['sweep']], 'win_mako.press': [['chest', { db: 3 }], ['press'], ['hiss', { wait: .25 }]], 'win_mako.whip.2': [['sweep', { db: 1 }], ['effort', { kind: 'shout', wait: .12 }]],
 }
 // the supers by their own clock, in steps of 1/60 s. Words with a dot are only needed while no picture sends them, the others are the air between the blows
 export const PLANS = {
@@ -51,6 +54,7 @@ export const PLANS = {
 // plans of the supers in steps, of the finishers in seconds since they began. first: when the first blow of a finisher comes
 export const RECORDED = {
   cues: {
+    'enter_sable.whip': [['huge', { db: -3 }]], 'enter_sable.stomp': [['alight'], ['boom', { db: -13 }], ['cheer', { wait: .8 }]], 'enter_mako.hook': [['hiss', { db: -2 }], ['chain']], 'enter_mako.stomp': [['chest'], ['chest', { wait: .28 }], ['effort', { kind: 'shout', wait: .1 }], ['cheer', { wait: .3 }]], 'win_mako.stomp': [['stomp', { db: -5 }], ['chain', { wait: .05 }]],
     'lastlight.in': [['whip', { db: -3 }]], 'lastlight.quiet': [['freeze', { rate: 1.7, db: -3 }], ['heart']], 'lastlight.cut': [['cut'], ['gore', { wait: .06, cry: 'pain_heavy', crowd: 'gasp' }], ['silence', { time: .55 }]],
     'steelmill.chain': [['chain']], 'steelmill.upper': [['boom', { db: -8 }]], 'throw.break': [['snap', { db: -5, crowd: 'ooh' }], ['floor', { db: -2 }]],
     'cuts.drops': [['draw', { wait: .1 }]], 'cuts.freeze': [['freeze', { rate: 1.3 }], ['heart', { wait: .3 }]], 'cuts.line': [['whip', { db: 1 }], ['line', { wait: .05, db: 2 }]], 'cuts.line.6': [['whip', { db: 1 }], ['line', { wait: .05, db: 2 }], ['alight', { wait: .43 }]], 'cuts.sheathe': [['sheathe'], ['silence', { time: .4 }]],
@@ -74,6 +78,9 @@ const PEOPLE = {
   open: { crowd: 'gasp' }, press: { crowd: 'roar' }, burst: { crowd: 'roar' }, gore: { crowd: 'ooh', odds: .6 },
 }
 
+// an entrance is known by its first word
+const ENTERS = { swell: 'enter_sable', whip: 'enter_sable', chain: 'enter_mako', hook: 'enter_mako' }
+
 export const NAMES = ['whip', 'swell', 'boom', 'freeze', 'release', 'silence', 'heart', 'drops', 'line', 'cut', 'open', 'gore', 'sheathe', 'hook', 'drag', 'door', 'blaze', 'fists', 'crane', 'bell', 'burst', 'gears', 'jam', 'grind', 'sparks', 'rise', 'latch', 'press', 'snap', 'stomp', 'chain', 'draw', 'slide', 'grab', 'wrap', 'leap', 'air', 'sweep', 'huge', 'blow', 'floor', 'fall', 'alight', 'scuff', 'twirl', 'hiss', 'chest', 'ticks', 'spill', 'effort', 'cheer', 'gasp', 'finger']
 // which of the names a word means. 'cuts.walk' is the word walk in the scene cuts
 export const sense = (word) => { const text = String(word).toLowerCase().split('.').pop(); return NAMES.includes(text) ? text : WORDS.find(([k]) => k.test(text))?.[1] }
@@ -83,6 +90,7 @@ export function createScene(M, fight, voice, crowd) {
   const AROUND = ['music', 'crowd', 'place', 'body', 'cue'], back = (t, db, hold, home) => { for (const g of AROUND) M.duck(g, db, t, hold, home) }
   const calm = (t, fall = .25) => { M.stop(beat, t, fall); beat = null }
   const wake = (t, home = .5) => { if (!stopped) return; stopped = false; for (const g of AROUND) M.free(g, t, home) }
+  const recorded = () => !!match?.scenes && match.scenes !== CINEMA
   // what waits is played by update(), so nothing is left of a scene that somebody skips
   const later = (at, name, e) => { queue.push({ at, name, e }); queue.sort((a, b) => a.at - b.at) }
   // the most exact entry that fits: this time in this scene, this word in this scene, the word itself
@@ -93,9 +101,9 @@ export function createScene(M, fight, voice, crowd) {
   }
   function cue(word, e, t) {
     if (word === last[0] && Math.abs(t - last[1]) < .02) return; last = [word, t, e]          // twice in one picture is one sound
-    if (!id && (word === 'whip' || word === 'hook')) pose = word === 'whip' ? 'enter_sable' : 'enter_mako'
+    if (!id && !pose) { pose = ENTERS[word] || ''; taken = recorded() }
     if (own && !cued) { cued = true; M.duck('cue', -9, t, 30, .8) }      // from here on the picture has the say, not the music
-    for (const [name, more] of entry(word)) if (name) { const all = { ...more, ...e }; if (more?.wait > .02) later(t + more.wait, name, all); else sound(name, all, t) }
+    for (const [name, more] of entry(word)) if (name) { const all = { ...more, ...e, db: (more?.db || 0) + (e.db || 0), x: more?.x ?? e.x }; if (more?.wait > .02) later(t + more.wait, name, all); else sound(name, all, t) }
   }
   function sound(name, e, t) {
     const pan = fight.pan(e.x ?? fight.centre), o = { at: t, group: 'scene', db: e.db || 0, rate: .97 + M.r() * .06, pan }; if (e.last) o.last = e.last; if (e.from) o.from = e.from
@@ -124,11 +132,12 @@ export function createScene(M, fight, voice, crowd) {
     floor(o) { M.play('slam', { ...o, pan: o.pan * .6 }); later(o.at + .34, 'debris', { db: -2 }); later(o.at + .75, 'debris', { db: -8 }) }, fall(o) { M.play('fall', { ...o, db: o.db - 2 }) }, alight(o) { M.play('land_light', o); M.play('scuff', { ...o, at: o.at + .06, db: o.db - 5 }) },
     // while the rain hangs her steps are all there is, and the drops she touches
     tour(o, e) { for (let i = 0; i < e.steps; i++) later(o.at + .02 + i * e.every, 'tread', { x: e.x, db: i % 2 ? -1 : -2 }) }, tread(o) { M.play('step_sable', o); M.play('drops', { ...o, at: o.at + .05 + M.r() * .2, db: o.db + 1, pan: (M.r() - .5) * 1.2 }) },
-    strokes(o, e) { for (const s of e.at) { later(o.at + s - .06, 'air', { x: e.x, db: -4 }); later(o.at + s, 'line', { x: e.x, db: 5 }) } },
+    strokes(o, e) { for (const s of e.at) { later(o.at + s - .06, 'air', { x: e.x, db: 1 }); later(o.at + s, 'line', { x: e.x, db: 10 }) } },
     twirl(o) { M.play('throw_blade', { ...o, db: o.db - 2 }); M.play('blade_air', { ...o, at: o.at + .06, db: o.db - 6 }) }, hiss(o) { M.play('steam', { ...o, db: o.db - 2, rise: .03, last: 1.7, fall: .9 }) },
     chest(o) { M.play('blow_light', { ...o, rate: .7, db: o.db - 3 }); M.play('skin', { ...o, rate: .78, db: o.db - 4 }) }, spill(o) { M.play('gore', { ...o, rate: 1.2, db: o.db - 8 }); M.play('splash', { ...o, at: o.at + .05, db: o.db - 5 }) },
     // heavy boots on their way to the fire, every step as long as the one before
-    march(o, e) { for (let i = 0; i < e.steps; i++) later(o.at + .02 + i * e.every, 'heavy', { x: e.x, db: i % 2 ? 1 : 0 }) }, heavy(o) { M.play(`step_${fight.cast[1 - loser] || 'mako'}`, { ...o, db: o.db + 2 }) },
+    march(o, e) { for (let i = 0; i < e.steps; i++) later(o.at + .02 + i * e.every, 'heavy', { x: e.x, db: i % 2 ? 1 : 0 }) }, heavy(o) { M.play(`step_${fight.cast[1 - loser] || 'mako'}`, { ...o, db: o.db + 2 }) }, puddle(o) { M.play('splash', o) },
+    walk(o, e) { for (let i = 0; i < e.steps; i++) later(o.at + i * e.every, 'boots', { x: e.x, db: o.db + 4 - i % 2 }) }, boots(o) { M.play(`step_${pose.split('_')[1] || 'sable'}`, o) }, steel(o) { M.play('steel', o) },
     // the wheels strain, a tooth goes through, a boot falls out of the dark and rolls over, one finger against the casting
     strain(o) { M.play('grind', { ...o, last: 1.15, fall: .5, low: 1800 }) }, bite(o) { M.play('snap', { ...o, db: o.db + 1.5, pan: o.pan * .4 }); M.play('boom', { ...o, rate: 1.5, db: o.db - 5, pan: 0 }) },
     boot(o) { M.play('step_mako', { ...o, db: o.db + 5 }); M.play('scuff', { ...o, at: o.at + .13, db: o.db - 3 }); M.play('step_mako', { ...o, at: o.at + .3, db: o.db - 5, rate: 1.12 }) }, flick(o) { M.play('latch', { ...o, rate: 2, db: o.db - 3 }); M.play('bell', { ...o, rate: 1.5, db: o.db - 9 }) },
@@ -142,21 +151,21 @@ export function createScene(M, fight, voice, crowd) {
   return {
     cue, names: NAMES,
     // a super or a finisher runs: the machines of the stage belong to it now. A throw leaves them alone
-    get on() { return !!id && !id.startsWith('throw') }, get runs() { return !!id },
+    get on() { return !!id && !id.startsWith('throw') }, get runs() { return !!id || !!pose },
     // seconds from the start of a finisher to its first blow, for the music
     get first() { return (taken && RECORDED.first[id]) || 1.6 },
     // true: this blow belongs to the scene and has its own sound
     hear(name, e, t) {
       if (name === 'cue') { if (rules && plan && !told) { plan = plan.slice(next).filter(([, w]) => !w.includes('.')); next = 0 } told = true; cue(String(e.name).toLowerCase(), e, t) }
       else if (name === 'cinema') { over(t); id = e.id; rules = true; taken = !!e.len && !!CINEMA[id] && e.len !== CINEMA[id].len; plan = (taken ? RECORDED.plans : PLANS)[id] || null; began = t; clock = e.clock; loser = 1 - e.side; M.duck('cue', -9, t, Math.max(.3, (e.len || 80) / 60 - .5), .6) }
-      else if (name === 'finisher') { const early = last; over(t); id = e.id; own = true; taken = e.recorded ?? (!!match?.scenes && match.scenes !== CINEMA); plan = taken ? RECORDED.plans[id] || null : null; began = t; loser = 1 - e.side; if (t - early[1] < .02) { last = ['', -1]; cue(early[0], early[2], t) } }      // a word in the same picture as the start belongs to the scene
-      else if (name === 'cinemaEnd' || name === 'win' || name === 'round') { over(t); loser = -1; if (name === 'win') pose = `win_${fight.cast[e.side]}` }
+      else if (name === 'finisher') { const early = last; over(t); id = e.id; own = true; taken = e.recorded ?? recorded(); plan = taken ? RECORDED.plans[id] || null : null; began = t; loser = 1 - e.side; if (t - early[1] < .02) { last = ['', -1]; cue(early[0], early[2], t) } }      // a word in the same picture as the start belongs to the scene
+      else if (name === 'cinemaEnd' || name === 'win' || name === 'round') { over(t); loser = -1; if (name === 'win') { pose = `win_${fight.cast[e.side]}`; taken = recorded() } }
       else if (name === 'hit' && e.scene && e.last && id === 'lastlight') return true
       return false
     },
     // a super follows the clock of the rules, so slow motion moves its sounds too. Without a match the event may bring one: seconds in, steps out. A finisher has a clock of its own
     update(m, t) {
-      match = m; while (queue.length && queue[0].at <= t + .02) { const { at, name, e } = queue.shift(); sound(name, e, Math.max(at, t)) }
+      match = m; fight.free = !recorded(); while (queue.length && queue[0].at <= t + .02) { const { at, name, e } = queue.shift(); sound(name, e, Math.max(at, t)) }
       const now = own ? t - began : m ? (m.cinema?.id === id ? m.cinema.t : -1) : clock ? clock(t - began) : (t - began) * 60; while (plan && next < plan.length && now >= plan[next][0]) { const [, name, e] = plan[next++]; cue(name, e || {}, t) }
     },
   }

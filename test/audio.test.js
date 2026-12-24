@@ -39,10 +39,10 @@ test('every word of every scene is heard, and nothing is left of a scene that wa
   }
 })
 
-for (const id of ['cuts', 'gears', 'furnace', 'breaker']) test(`the finisher ${id} sends words that the sound knows, one after the other`, (it) => {
-  const events = createEvents(), log = [], side = id === 'cuts' || id === 'gears' ? 0 : 1, game = silentGame({ who: ['sable', 'mako'], events }); if (!game.cinema?.has?.(id)) return it.skip('not in the game yet'); let time = 0
+for (const id of ['cuts', 'gears', 'furnace', 'breaker', 'enter_sable', 'enter_mako', 'win_sable', 'win_mako']) test(`the scene ${id} sends words that the sound knows, one after the other`, (it) => {
+  const events = createEvents(), log = [], side = id === 'cuts' || id === 'gears' || id.endsWith('sable') ? 0 : 1, long = !id.includes('_'), game = silentGame({ who: ['sable', 'mako'], events }); if (!game.cinema?.has?.(id)) return it.skip('not in the game yet'); let time = 0
   events.on('cue', (e) => log.push([time, e.name])); for (let i = 0; i < 400 && game.match.phase !== 'fight'; i++) game.tick(1 / 60); let end = false; game.cinema.play(id, side, game.match).then(() => { end = true })
-  assert.equal(game.cinema.active, id, 'it runs without a picture'); for (; time < 25 && game.cinema.active; time += 1 / 60) game.tick(1 / 60); assert.ok(time > 5 && time < 20, `${time.toFixed(1)} s`); assert.ok(log.length > 4)
+  assert.equal(game.cinema.active, id, 'it runs without a picture'); for (; time < 25 && game.cinema.active; time += 1 / 60) game.tick(1 / 60); assert.ok(time > (long ? 5 : 2) && time < 20, `${time.toFixed(1)} s`); assert.ok(log.length > (long ? 4 : 2))
   for (const [, n] of log) assert.ok(sense(n), `${id}: nobody knows "${n}"`)
 })
 
