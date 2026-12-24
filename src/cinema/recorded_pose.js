@@ -9,12 +9,12 @@ const alone = (q) => { q.body('b').group.visible = false }, together = (q) => { 
 // after a finisher nothing of the loser is left that could lie on the floor in one piece
 const gone = (q) => { if (q.m?.finisher) alone(q) }
 
-/* Sable drops from the crane rail, lands low, rises and looks up */
+/* Sable drops from the crane rail, lands low, rises and looks up. Seen from the side and from chest height, never from the floor */
 const enter_sable = (s) => ({
   len: 160, stay: true, enter: 0, leave: .7,
-  a: [[0, { take: 'jump_land', keys: [[0, 28], [16, 36], [34, 46], [92, 66], [112, 70]], at: [-.10, 0, 20], y: (t) => (t < 16 ? 3.4 * (1 - (t / 16) ** 2) : 0), melt: 0 }], [104, { take: 'idle_box', keys: [[104, 0], [160, 28]], at: [0, 0, 8], melt: 14 }]],
+  a: [[0, { take: 'jump_land', keys: [[0, 28], [16, 36], [34, 46], [92, 66], [112, 70]], at: [-.10, 0, -14], y: (t) => (t < 16 ? 3.4 * (1 - (t / 16) ** 2) : 0), melt: 0 }], [104, { take: 'idle_box', keys: [[104, 0], [160, 28]], at: [0, 0, 8], melt: 14 }]],
   pace: [[0, 1], [15, 1], [17, .35], [30, .6], [50, .9], [160, 1]], holds: [[16, .08]],
-  shots: [[0, ({ t, r }) => flow([[0, cam([1.5, .28, 2.5], [-.05, 1.25, 0], 44, 6)], [16, cam([1.4, .24, 2.3], [-.05, .62, 0], 42, 4)], [60, cam([1.15, .55, 1.9], [0, .85, 0], 38, 0)], [120, cam([.95, 1.38, 1.25], [.02, 1.42, 0], 33, -2)], [160, cam([.90, 1.42, 1.15 - r * .02], [.02, 1.46, 0], 32, -2)]], t)]],
+  shots: [[0, ({ t, r }) => flow([[0, cam([.70, 1.75, 3.1], [-.05, 1.70, 0], 46, 6)], [16, cam([.80, 1.30, 2.7], [-.02, .84, 0], 42, 4)], [60, cam([.98, 1.30, 2.1], [0, 1.10, 0], 38, 0)], [120, cam([.95, 1.38, 1.25], [.02, 1.42, 0], 33, -2)], [160, cam([.90, 1.42, 1.15 - r * .02], [.02, 1.46, 0], 32, -2)]], t)]],
   each: alone, stop: together,
   cues: [[1, (q) => q.cue('whip')], [16, (q) => { q.dust([0, 0, 0], .9); q.world.director.quake(.5); q.cue('stomp') }], [40, (q) => q.world.stage.crowd?.('cheer', .8)], [96, (q) => q.cue('sheathe')]],
 })
@@ -33,12 +33,12 @@ const enter_mako = (s) => ({
 // On an upright screen they stand below, so the winner stands in the middle, with the head in the upper half
 const RIGHT = (s) => .36 * wide(s) * s.face, UP = (s) => .27 * (1 - wide(s))
 
-/* She stands still and lowers her head to the one on the floor */
+/* She lowers her head to the one on the floor. The near picture begins when she looks up again */
 const win_sable = (s) => ({
   len: 240, stay: true, enter: 0, leave: 0,
-  a: [[0, { take: 'bow', keys: [[0, 0], [70, 14], [130, 34], [200, 58], [240, 70]], at: [0, 0, 62], melt: 0 }]],
+  a: [[0, { take: 'bow', keys: [[0, 0], [52, 24], [96, 46], [140, 60], [240, 72]], at: [0, 0, 62], melt: 0 }]],
   shots: [
-    [0, ({ u, r }) => go(cam([.75, .55, 3.0], [.12, 1.02, 0], 38, 4), cam([.60, .75, 2.6], [.10, 1.12, 0], 36, 1), ease(u) + r * .01)],
+    [0, ({ u, r }) => go(cam([.75, .95, 3.0], [.12, 1.02, 0], 38, 4), cam([.60, 1.02, 2.6], [.10, 1.12, 0], 36, 1), ease(u) + r * .01)],
     [96, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT(s), l = UP(s); return go(cam(add(h, [.55 - d * .4, -.10, 1.30]), add(h, [.10 - d * .4, -.10, 0]), 33, -3), cam(add(h, [.80 - d, -.02 - l, 1.60 + l]), add(h, [.12 - d - l * .4, -.12 - l, 0]), 34, 0), out(u) + r * .01) }],
   ],
   each: gone, stop: together,

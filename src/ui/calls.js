@@ -8,7 +8,7 @@ import { el } from './dom.js'
 import { fonts } from './fonts.js'
 import { FIGHTERS } from '../sim/moves.js'
 
-const SMALL = { counter: 'Counter', punish: 'Punish', parry: 'Parry', armor: 'Armour', armour: 'Armour', tech: 'Broken', reversal: 'Reversal', wall: 'Wall', first: 'First blood' }
+const SMALL = { counter: 'Counter', punish: 'Punish', parry: 'Parry', armor: 'Armour', armour: 'Armour', tech: 'Broken', reversal: 'Reversal', wall: 'Railing', first: 'First blood' }
 // how: pour = molten steel runs into the letters, slam = it lands. size: share of the picture height
 const BIG = {
   round: { how: 'pour', size: .17, hold: .62, gap: .02 }, final: { text: 'FINAL ROUND', how: 'pour', size: .17, hold: .72, gap: .02 }, fight: { text: 'FIGHT', how: 'slam', size: .25, hold: .46, sparks: 80 },
