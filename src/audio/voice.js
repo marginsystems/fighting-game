@@ -1,0 +1,47 @@
+// Voices of the two fighters and the announcer. Nobody talks over themselves, a blow cuts an effort short, and everything makes room for the announcer.
+const CALLS = { round1: 'call_round1', round2: 'call_round2', final: 'call_round3', fight: 'call_fight', ko: 'call_ko', perfect: 'call_perfect', time: 'call_time', rites: 'call_rites', cuts: 'call_cuts', gears: 'call_gears', furnace: 'call_furnace', breaker: 'call_breaker', lastlight: 'call_lastlight', steelmill: 'call_steelmill' }
+
+export function createVoice(M, fight) {
+  const now = [null, null], rest = [0, 0], breath = [0, 0]; let desk = null, done = false
+  // rank: a stronger cry replaces a weaker one
+  function cry(side, kind, t, { db = 0, odds = 1, rank = 1, wait = 0, still = .12 } = {}) {
+    if (M.r() > odds) return null; const name = `${fight.cast[side]}_${kind}`; if (!M.has(name)) return null
+    const old = now[side], at = t + wait; if (old && at < old.until) { if (rank <= old.rank) return null; M.stop(old.h, at, .05) } else if (at < rest[side]) return null
+    const h = M.play(name, { at, group: 'voice', db, rate: .97 + M.r() * .06, pan: fight.at(side) }); if (!h) return null
+    now[side] = { h, rank, until: h.end }; rest[side] = h.end + still; breath[side] = h.end + 1.5; return h
+  }
+  function call(name, t, { wait = 0, db = 0 } = {}) {
+    const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name); if (!M.has(id)) return null; const at = Math.max(t + wait, desk ? Math.min(desk.until + .1, t + wait + 1.2) : 0)
+    const h = M.play(id, { at, group: 'call', db }); if (!h) return null; if (desk && desk.until > at) M.stop(desk.h, at - .06, .06)      // a line that would talk over the next one ends first
+    desk = { h, until: h.end }; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, Math.max(.2, h.end - at - .5), .7); return h
+  }
+  const hush = (side, t) => { const o = now[side]; if (o && t < o.until) M.stop(o.h, t, .05); now[side] = null; rest[side] = 0 }
+  return {
+    cry, call,
+    hear(name, e, t) {
+      switch (name) {
+        case 'round': done = false; hush(0, t); hush(1, t); call(e.final ? 'final' : e.n > 1 ? 'round2' : 'round1', t, { wait: .12 }); break
+        case 'fight': call('fight', t); break
+        case 'swing': if (e.special) cry(e.side, e.move === 'T' ? 'shout' : 'effort_heavy', t, { rank: 2, odds: .95, wait: .03 }); else if (e.level === 'heavy' || e.level === 'crush') cry(e.side, 'effort_heavy', t, { rank: 2, odds: .85, wait: .05 }); else cry(e.side, 'effort_light', t, { odds: e.level === 'light' ? .32 : .55, db: -2, wait: .02 }); break
+        case 'hit': {
+          const s = e.side, big = e.kind === 'heavy' || e.kind === 'crush'; if (now[s] && now[s].rank < 3) hush(s, t)
+          if (e.dead && !e.scene) cry(s, 'ko', t, { rank: 6, wait: .05 }); else if (e.scene) cry(s, e.last ? 'pain_heavy' : 'pain_light', t, { rank: e.last ? 4 : 3, odds: e.last ? 1 : .5, wait: .04 })
+          else cry(s, big ? 'pain_heavy' : 'pain_light', t, { rank: big ? 4 : 3, odds: { light: .4, lash: .35, solid: .62, heavy: .92, crush: 1 }[e.kind] ?? .6, wait: .045, db: big ? 0 : -2 }); break
+        }
+        case 'block': if (e.kind === 'heavy' || e.kind === 'crush') cry(e.side, 'effort_light', t, { odds: .45, db: -5, wait: .05 }); break
+        case 'jump': cry(e.side, 'jump', t, { odds: .35, db: -4 }); break
+        case 'land': if (e.fall) cry(e.side, 'land_hurt', t, { rank: 3, odds: done ? .5 : .85, db: -2, wait: .04 }); break
+        case 'throw': cry(e.side, 'effort_heavy', t, { rank: 3, wait: .1 }); break
+        case 'super': cry(e.side, 'shout', t, { rank: 5, wait: .08 }); break
+        case 'cinemaEnd': break
+        case 'ko': done = true; if (e.side !== undefined && !now[e.side]) cry(e.side, 'ko', t, { rank: 6, wait: .05 }); call('ko', t, { wait: .95 }); break
+        case 'timeup': done = true; call('time', t, { wait: .1 }); break
+        case 'finish': call('rites', t, { wait: .5 }); break
+        case 'finisher': call(e.id, t, { wait: .2 }); break
+        case 'win': { const at = e.perfect ? 1.5 : 0; if (e.perfect) call('perfect', t, { wait: .2 }); call(`${fight.cast[e.side]}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: 2.1 + at, rank: 2 }); break }
+      }
+    },
+    // breath between two exchanges, heavier the more they have taken
+    update(m, t) { if (!m || m.phase !== 'fight') return; m.f.forEach((f, i) => { const left = f.hp / (f.max || 1); if (left < .55 && f.free && t > breath[i]) { cry(i, 'breath', t, { rank: 0, db: -9 + (1 - left) * 6 }); breath[i] = t + 2.6 + M.r() * 2.4 + left * 3 } }) },
+  }
+}

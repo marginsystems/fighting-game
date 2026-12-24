@@ -80,12 +80,17 @@ def thunder(r):
     x = clip(STORM[K % 3], False); e = follow(x, .1, .4); i = int(np.argmax(e)); a = max(0, i - n_of(.7)); x = lp(x[a:a + n_of(6)], 900, 2); return done(fade(room(hp(x, 30), FAR, -8, -2), .1, 2.5), -19)
 
 
+def hall_(r):
+    """how the building answers. The game sends every loud sound through it"""
+    x = hall(1.9, 11, 4200, .9); return fade(x / np.max(np.abs(x)) * gain(-1), 0, .3)
+
+
 LOOPS = dict(furnace=-27, rain=-33, works=-30)     # loudness each one runs at
-MAKE = dict(furnace=1, rain=1, works=1, hammer=5, clang=6, hoist=3, steam=4, groan=3, pour=2, thunder=3)
+MAKE = dict(hall=1, furnace=1, rain=1, works=1, hammer=5, clang=6, hoist=3, steam=4, groan=3, pour=2, thunder=3)
 
 
 def one(job):
-    global K; name, K = job; k = K; r = rng([sum(map(ord, name)), k, 3]); x = globals()[name](r)
+    global K; name, K = job; k = K; r = rng([sum(map(ord, name)), k, 3]); x = (globals().get(name + '_') or globals()[name])(r)
     if name in LOOPS: x = x * gain(LOOPS[name] - lufs(x))
     save(f'{HOME}/out/place/{name}' + ('' if name in LOOPS else f'_{k + 1}') + '.wav', x); return name, k + 1, dict(report(x), lufs=round(lufs(x), 1))
 

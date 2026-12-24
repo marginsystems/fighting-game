@@ -9,7 +9,7 @@ const WEAR = {
 }
 const HARD = { light: 0, lash: 1, solid: 1, heavy: 2, crush: 3 }
 // how far each group steps back for a blow, and for how long (seconds of hold, seconds to come back)
-const DUCK = { light: [-2, .05, .12], lash: [-3, .05, .14], solid: [-4.5, .1, .2], heavy: [-9, .2, .34], crush: [-15, .32, .55] }
+const DUCK = { light: [-2, .05, .12], lash: [-3, .05, .14], solid: [-6, .1, .22], heavy: [-11, .22, .38], crush: [-17, .34, .6] }
 
 export function createFight(M) {
   const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null]; let centre = 0, health = [1, 1]
@@ -62,11 +62,11 @@ export function createFight(M) {
     },
     parry(e, t) { back('heavy', t, ['body']); M.play(e.tech ? 'tech' : 'parry', { at: t, db: e.tech ? 1 : 0, rate: near(.03), pan: pan(e.x) }); M.play('scuff', { at: t + .06, db: -3, rate: near(.1), pan: pan(e.x), group: 'body' }) },
     dash(e, t) { const w = WEAR[cast[e.side]], p = pan(e.x); M.play('scuff', { at: t, db: 2, rate: w.deep * near(.08), pan: p, group: 'body' }); M.play(w.foot, { at: t + .015, db: 1, rate: near(.05), pan: p, group: 'body' }); M.play('move', { at: t + .02, db: 0, rate: w.deep * near(.08), pan: p, group: 'body' }); M.play('whoosh_light', { at: t + .02, db: -5, rate: .8 * w.deep * near(.06), pan: p, to: p + e.dir * .2 }); M.play(w.foot, { at: t + .23, db: -1, rate: near(.05), pan: p + e.dir * .15, group: 'body' }) },
-    jump(e, t) { const w = WEAR[cast[e.side]]; M.play(w.jump, { at: t, rate: near(.05), pan: pan(e.x), group: 'body' }); M.play('whoosh_light', { at: t + .03, db: -8, rate: .74 * w.deep, pan: pan(e.x) }) },
+    jump(e, t) { const w = WEAR[cast[e.side]]; M.play(w.jump, { at: t, db: -8, rate: near(.05), pan: pan(e.x), group: 'body' }); M.play('whoosh_light', { at: t + .03, db: -11, rate: .74 * w.deep, pan: pan(e.x) }) },
     land(e, t) {
       const w = WEAR[cast[e.side]], p = pan(e.x)
-      if (e.fall) { M.play('fall', { at: t, db: cast[e.side] === 'mako' ? 0 : -2, rate: w.deep * near(.05), pan: p, group: 'body' }); return }
-      M.play(e.heavy ? 'land_heavy' : w.land, { at: t, db: e.heavy ? 0 : w.landDb, rate: near(.05) * (e.heavy ? w.deep : 1), pan: p, group: 'body' }); if (w.tool === 'steel') M.play('chain', { at: t + .03, db: -10, rate: near(.08), pan: p, group: 'body' })
+      if (e.fall) { M.play('fall', { at: t, db: (cast[e.side] === 'mako' ? -3 : -5) + (health[e.side] <= 0 ? 4 : 0), rate: w.deep * near(.05), pan: p, group: 'body' }); return }
+      M.play(e.heavy ? 'land_heavy' : w.land, { at: t, db: e.heavy ? -2 : w.landDb, rate: near(.05) * (e.heavy ? w.deep : 1), pan: p, group: 'body' }); if (w.tool === 'steel') M.play('chain', { at: t + .03, db: -10, rate: near(.08), pan: p, group: 'body' })
     },
     slam(e, t) { const p = pan(e.x) * .7, db = Math.min(1, (e.power - 1) * 4); back('crush', t, ['body']); M.play('slam', { at: t, db, rate: near(.04), pan: p }); M.play('debris', { at: t + .32 + M.r() * .2, db: 0, rate: near(.08), pan: p - .2, group: 'body' }); M.play('debris', { at: t + .6 + M.r() * .35, db: -6, rate: near(.08), pan: p + .25, group: 'body' }) },
     wall(e, t) { const p = pan(e.x) * .9; back('crush', t, ['body']); M.play('wall', { at: t, rate: near(.04), pan: p }); M.play('blow_solid', { at: t, db: -4, rate: .85 * near(.04), pan: p }); M.play('debris', { at: t + .3 + M.r() * .2, db: -3, rate: near(.08), pan: p, group: 'body' }) },
@@ -98,5 +98,5 @@ export function createFight(M) {
       s.x = f.x; s.state = f.state
     })
   }
-  return { on, steps, cast, pan, health, get centre() { return centre }, grip }
+  return { on, steps, cast, pan, health, at: (side) => pan(feet[side].x ?? (side ? 1 : -1)), get centre() { return centre }, grip }
 }

@@ -13,6 +13,6 @@ for p in waves:
     if os.path.exists(j):
         ev = json.load(open(j)); kinds = {}
         for e in ev:
-            k = e['name'] + (':' + e['data'].get('kind', '') if e['name'] in ('hit', 'block') else ''); a = n_of(e['t']); w = x[a:a + n_of(.15)]
-            if len(w) > 4800: kinds.setdefault(k, []).append((20 * np.log10(np.max(np.abs(w)) + 1e-9), loudest(w), loudest(small[a:a + n_of(.15)])))
-        for k, v in sorted(kinds.items()): q = np.array(v); print(f'   {k:14} {len(v):4} times  peak {q[:, 0].mean():6.1f}  loudest 100 ms {q[:, 1].mean():6.1f}  from {q[:, 1].min():6.1f} to {q[:, 1].max():6.1f}, small speaker {q[:, 2].mean():6.1f}')
+            k = e['name'] + (':' + e['data'].get('kind', '') if e['name'] in ('hit', 'block') else ''); a = n_of(e['t']); w = x[a:a + n_of(.15)]; before = x[max(0, a - n_of(.8)):a]
+            if len(w) > 4800: kinds.setdefault(k, []).append((20 * np.log10(np.max(np.abs(w)) + 1e-9), loudest(w), loudest(small[a:a + n_of(.15)]), loudest(w) - 10 * np.log10(np.mean(before ** 2) + 1e-9) if len(before) > 9600 else np.nan))
+        for k, v in sorted(kinds.items()): q = np.array(v); print(f'   {k:14} {len(v):4} times  peak {q[:, 0].mean():6.1f}  loudest 100 ms {q[:, 1].mean():6.1f}  from {q[:, 1].min():6.1f} to {q[:, 1].max():6.1f}, small speaker {q[:, 2].mean():6.1f}, above what went before {np.nanmedian(q[:, 3]):5.1f} dB')

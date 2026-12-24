@@ -5,6 +5,7 @@ Everything one hears is written by the scripts in this folder, from free recordi
 ```
 pip install numpy scipy soundfile pyloudnorm matplotlib
 python hits.py && python bodies.py && python place.py && python ui.py      finished sounds as wav files in work/out/
+python crowd.py                                                            the workers on the walkways
 python check.py hits --like --sheet work/hits.png                          numbers, how much takes differ, pictures
 python pack.py                                                             public/audio/*.webm and bank.json
 python sources.py > ../../public/audio/CREDITS.md                          who recorded what

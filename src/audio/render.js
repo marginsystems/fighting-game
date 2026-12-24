@@ -35,7 +35,7 @@ export async function renderMatch(seed = 1, { seconds = 60, cast = ['sable', 'ma
     const events = createEvents(), world = quiet(), brains = [createAI((replay ? 1 : seed) * 2 + 1), createAI((replay ? 1 : seed) * 2 + 2)]; let t = 0, k = 0
     const input = { read: (i) => { const m = game.match; if (replay) { const row = replay.input[Math.min(k, replay.input.length - 1)] || [0, 0]; if (i) k++; return row[i] || 0 } return brains[i].read(m.f[i], m.f[1 - i]) } }
     const game = createGame({ world: new Proxy({}, { get: (_, n) => (n === 'cast' ? who.map((w) => ({ who: w, body: quiet() })) : world) }), ui: quiet(), audio: quiet(), events, input, players: 2 })
-    events.on('*', (e, name) => { log?.push({ t, name, data: { ...e } }); show.hear(name, e, t) }); if (beds) show.start(0); show.music('fight', 0); game.start()
+    events.on('*', (e, name) => { log?.push({ t, name, data: { ...e } }); show.hear(name, e, t) }); if (beds) show.start(0); game.start()
     while (t < seconds) { t += 1 / 60; game.tick(1 / 60); show.update(game.match, t) }
   }, { seed: replay ? 7 : seed, ...opt })
   return wav ? toWav(buffer) : buffer

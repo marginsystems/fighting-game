@@ -3,8 +3,8 @@ import { cut } from './bank.js'
 
 const gain = (db) => 10 ** (db / 20), clamp = (x, a, b) => (x < a ? a : x > b ? b : x)
 //             level in dB, bends in slow motion, share that goes to the hall
-const GROUPS = { hits: [0, 1, .16], body: [0, 1, .22], voice: [0, 1, .2], call: [0, 0, .1], crowd: [0, 1, .1], place: [0, 1, 0], music: [0, 2, 0], scene: [0, 0, .12], ui: [0, 0, 0] }
-const USER = { hits: ['hits', 'body', 'scene', 'ui'], voices: ['voice', 'call'], crowd: ['crowd'], place: ['place'], music: ['music'] }
+const GROUPS = { hits: [0, 1, .16], body: [0, 1, .22], voice: [2.5, 1, .2], call: [1, 0, .1], crowd: [-2.5, 1, .1], place: [-1, 1, 0], music: [-6.5, 2, 0], scene: [0, 0, .12], cue: [-2, 0, 0], ui: [0, 0, 0] }
+const USER = { hits: ['hits', 'body', 'scene', 'ui'], voices: ['voice', 'call'], crowd: ['crowd'], place: ['place'], music: ['music', 'cue'] }
 
 // numbers that look random and are the same in every render
 export function dice(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
