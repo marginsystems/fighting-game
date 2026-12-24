@@ -26,3 +26,7 @@ test('it finds a place where the blow, both heads and the face of the struck one
     const w = bestView({ moments, hit, dir, cut: { ...cut, az: [-66, -38, -10, 28], want: [-36, 2] }, aspect: ASPECT, edge: 4.55, not: v.way }); assert.ok(dot(w.way, v.way) < .97, 'the second shot looks from somewhere else')
   }
 })
+test('the view of the fall is judged at the moment the body meets the floor, however late that is', () => {
+  const fall = (at) => [-19, -15, -11, -7, -3, 1, 5, 9, 13].map((t) => ({ t: t + at, a: body(-1.4, 1), b: body(.4 + Math.max(0, t + 19) * .03, -1, Math.min(1.2, (t + 19) * .05)) })), cut = { fall: true, fov: 30, az: [-70, -46, -22, 10, 38], el: [1, 4, 8], want: [-46, 2] }, look = (at, mark) => bestView({ moments: fall(at), hit: [1, .3, 0], dir: 1, cut: { ...cut, mark }, aspect: ASPECT, edge: 4.55 })
+  const now = look(0, 0), late = look(70, 70), lost = look(70); assert.deepEqual([late.az, late.el, late.score], [now.az, now.el, now.score]); assert.notEqual(lost.score, now.score)
+})

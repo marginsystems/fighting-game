@@ -71,6 +71,8 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // only for pages that make their pictures one by one (?still): moves everything on by so many seconds
     update(real) { driven = true; drive(real) },
     call(name, data) { if (away()) return quiet(); if (/^(round|final|fight)/i.test(name)) hud.show(true); return calls.call(name, data) },
+    // the big words go away at once
+    hush() { calls.clear() },
     // black bars for a scene; the fight display and the thumbs step aside and come back
     letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
     // stays until prompt('') or its cross takes it away

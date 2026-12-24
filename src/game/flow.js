@@ -184,7 +184,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (e.counter) say('counter', { side: e.by }); else if (e.punish) say('punish', { side: e.by }); else if (first && e.dmg && !e.last && kind !== 'training') say('first', { side: e.by }); if (e.dmg) first = false; hints.hear('hit', e)
   })
   events.on('parry', (e) => { if (!e.tech && sums[e.side]) sums[e.side].parries++; say(e.tech ? 'tech' : 'parry', { side: e.side }) }); events.on('wall', (e) => say('wall', { side: 1 - e.side })); events.on('block', (e) => hints.hear('block', e)); events.on('throw', (e) => hints.hear('throw', e))
-  events.on('finish', () => { say('finish'); offer(game.match) })
+  events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
   events.on('finisher', ({ id, side }) => { if (human(side)) { safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
   return { title, show, watch, go, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => tape?.step(a, b), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }

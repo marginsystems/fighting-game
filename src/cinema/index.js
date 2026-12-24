@@ -139,7 +139,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     stop(blendOut) { if (run) finish(run, blendOut) },
     // dt: slowed seconds, real: true seconds, m: the match, a: how far between two of its steps
     update(dt, real, m = match, a = 1) {
-      match = m; if (!run && !flash && m && again.ready(m, dt)) again.start()
+      match = m; if (!run && !flash && m && again.ready(m, dt, real)) again.start()
       if (again.on) { again.update(dt); if (again.on) { this.own = true; this.pace = again.pace; this.over = again.over; return } } if (again.fresh) { again.fresh = false; this.own = false; this.pace = 1; this.over = []; dark = 1; last = { sat: .92, con: 1.12, vig: .42 }; director.fight(m.f[0], m.f[1], 1, true) }
       if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
       if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, x: lie.x + f.x - lie.at } } }
