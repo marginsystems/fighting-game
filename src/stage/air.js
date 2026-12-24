@@ -71,7 +71,7 @@ void main() {
       vFilm = 1; vec4 v = uView[1]; big = (aKind.w > EDGE ? .92 : .50) * (.9 + .2 * s.y); n = uT * ${f(B.steam.fps)} * (.92 + .16 * s.z) + s.w * v.w; age = floor(n); vPage = vec3(mod(age, v.w), mod(age + 1., v.w), n - age); a = .72; p = vec3(aKind.z, ground(aKind.w) + .01, aKind.w);
     } else {                                                                                // after a slam: the first card falls above the place, the others beside it and a little later. A light blow brings down less
       vec4 m = uSlam[int(aKind.z)], v = uView[0]; uint no = uint(max(m.w, 0.)); q = dice(id, no); r = dice(id + 900u, no); vFilm = 0; flip = q.x > .5 ? 1. : -1.; big = .86 + .26 * q.y; float side = (mod(aNth, 2.) * 2. - 1.) * (r.w > .5 ? 1. : -1.) * ceil(aNth * .5);
-      n = (m.z - (aNth < .5 ? .04 : .06 + .34 * q.z)) * ${f(B.fall.fps)} / sqrt(big); age = floor(n); vPage = vec3(clamp(age, 0., v.w - 1.), clamp(age + 1., 0., v.w - 1.), n - age); k = n / v.w; a = clamp(m.y * 1.9 - aNth * .42, 0., 1.) * (.72 + .28 * r.x) * step(0., n) * smoothstep(.96, .46, k);
+      n = (m.z - (aNth < .5 ? .04 : .06 + .34 * q.z)) * ${f(B.fall.fps)} / sqrt(big); age = floor(n); vPage = vec3(clamp(age, 0., v.w - 1.), clamp(age + 1., 0., v.w - 1.), n - age); k = n / v.w; a = clamp(m.y * 1.45 - aNth * .42, 0., 1.) * (.72 + .28 * r.x) * step(0., n) * smoothstep(.80, .30, k);
       float z = aKind.w - uFar[int(aKind.z)]; p = vec3(m.x + side * .92 + (q.w - .5) * .6, ground(z), z);
     }
     size = uView[vFilm].xy * vec2(.5, 1.) * big;

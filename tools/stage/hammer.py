@@ -95,18 +95,22 @@ def anvil(S, put):
 
 
 def billet():
-    """Yellow-hot in the middle, dark orange at the edges, red where it lies on the cold die. Channel 4 (wet) tells the shader that this is a solid piece, not a bath."""
-    n = 26; m = 9; P, C, F = [], [], []; w, d, h = .245, .17, GAP - .010; r = np.random.default_rng(4)
-    for j in range(m + 1):
-        v = j / m; y = h * v; bulge = 1 + .10 * math.sin(math.pi * v) - .16 * max(0, abs(v - .5) * 2 - .72) / .28
-        for i in range(n):
-            a = 2 * math.pi * i / n; c, s = math.cos(a), math.sin(a); k = 1 / (abs(c) ** 5 + abs(s) ** 5) ** .2; u = k * bulge * (1 + .012 * math.sin(3 * a + 5 * v) + .010 * math.sin(7 * a - 9 * v)); P.append((c * w * u, y, s * d * u)); corner = (k - 1) / .149; C.append((0, .5, .69 - .25 * corner ** .7 - .20 * (max(0, .45 - v) / .45) ** 1.3 - .12 * (max(0, v - .65) / .35) ** 1.5 + .010 * r.normal(), 1))
-    for j in range(m):
-        for i in range(n): a, b = j * n + i, j * n + (i + 1) % n; F += [(a, a + n, b + n), (a, b + n, b)]
-    t = len(P); P.append((0, h + .004, 0)); C.append((0, .5, .58, 1)); F += [(t, m * n + (i + 1) % n, m * n + i) for i in range(n)]
-    P, F = np.array(P), np.array(F); N = np.zeros_like(P); c = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    """A forged bar with eight sides that lies askew on the die, its left end toward the hall. White-yellow in the middle, orange at its ends, dull where it lies on the cold die: channel 3 is this
+    heat (0..1 for 0..1.2). Channel 1 is how near an edge lies, edges get cold first. Channel 4 (wet) tells the shader that it is a solid piece, not a bath."""
+    h = (GAP - .010) / 2; long_ = DIM['bar']['half']; r = np.random.default_rng(4); P, C, F = [], [], []; turns = [45 * k + s for k in range(8) for s in (-19, 0, 19)]; n = len(turns); along = (-1, -.90, -.66, -.36, 0, .36, .66, .90, 1); m = len(along)
+    step, own = r.uniform(-1, 1, (m, 8)), r.uniform(-1, 1, 8)                              # every blow left a face of its own
+    cool = (0, .07, .12, .05, 0, .06, .18, .10)                                             # the faces: toward the hall, up to the hall, up (the upper die was here), up and back, back, down and back, down on the die, down to the hall
+    heat = lambda u, k: .82 - .19 * max(0, -u) ** 2 - .12 * max(0, u) ** 2.4 - cool[k] + .012 * own[k]
+    for i, u in enumerate(along):
+        for j, a in enumerate(turns):
+            k = j // 3; flat = 0 if k in (2, 6) and abs(u) < .7 else step[i, k]; R = h * (1 + .022 * flat - .02 * (abs(u) == 1)) / math.cos(math.radians(a - 45 * k)); a = math.radians(a); P.append((u * long_, max(-h, min(h, R * math.sin(a))), R * math.cos(a))); C.append((1 if j % 3 != 1 or abs(u) == 1 else 0, .5, heat(u, k), 1))
+    for i in range(m - 1):
+        for j in range(n): a, b = i * n + j, i * n + (j + 1) % n; F += [(a, a + n, b + n), (a, b + n, b)]
+    for i, s in ((0, -1), (m - 1, 1)):                                                      # the ends: cut off square, redder than the sides, their middle is the last thing that gets cold
+        q = len(P); P += [(s * long_, *P[i * n + j][1:]) for j in range(n) if j % 3 != 1]; C += [(1, .5, .53, 1)] * 16; P.append((s * long_, 0, 0)); C.append((0, .5, .66, 1)); F += [(q + j, q + (j + 1) % 16, q + 16) for j in range(16)]
+    P, F = np.array(P), np.array(F); N = np.zeros_like(P); c = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); turn = (c * P[F].mean(1)).sum(1) < 0; F[turn] = F[turn][:, ::-1]; c[turn] *= -1
     for k in range(3): np.add.at(N, F[:, k], c)
-    N /= np.linalg.norm(N, axis=1, keepdims=True); M = K.Mesh(P, N, F, np.stack([P[:, 0] + P[:, 2], P[:, 1] + P[:, 2] * .3], 1), None, np.clip(C, 0, 1)); return M.move((0, DIE + .004, 0), rot(y=8))
+    N /= np.linalg.norm(N, axis=1, keepdims=True); M = K.Mesh(P, N, F, np.stack([P[:, 0] + P[:, 2], P[:, 1] + P[:, 2] * .3], 1), None, np.clip(C, 0, 1)); return M.move((0, DIE + .004 + h, 0), rot(y=DIM['bar']['turn']))
 
 
 def scale(i):

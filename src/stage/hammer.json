@@ -1,6 +1,6 @@
 {
   "about": "Dimensions of the steam hammer in metres, in its own space: zero on the hall floor in the middle of the anvil, y up, z to its front. Place, yaw and travel stand in layout.json (hammer), the rest is here. The ram turns on nothing and slides along y; its zero is the striking face, resting on the billet at die + billet. Read by tools/stage/hammer.py, tools/stage/clearance_gears_hammer.py and src/stage/hammer.js, so change it here only.",
-  "die": 1.84, "billet": 0.27, "head": 5.26, "top": 5.96,
+  "die": 1.84, "billet": 0.27, "bar": { "half": 0.42, "turn": 32 }, "head": 5.26, "top": 5.96,
   "guide": { "face": 0.515, "deep": 0.15, "from": 1.92, "to": 5.2 },
   "ram": { "core": 0.505, "wide": 0.545, "low": 0.34, "high": 1.34, "rod": 0.112, "length": 3.42 },
   "gland": 0.12,

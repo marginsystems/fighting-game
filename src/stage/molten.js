@@ -1,12 +1,15 @@
 // Molten steel: the stream from the ladle with its torn strands, splash, sparks and smoke, and a material for pools, runners and the furnace inside.
 import * as THREE from 'three'
 import L from './layout.json'
+import D from './hammer.json'
 import { U, AIR, LIT } from './shade.js'
 import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.js'
 
 const P = L.pour, M = L.moulds, V0 = 1.05, G = 9.81, RAD = Math.PI / 180
 // the spout of the ladle as tools/stage/ladle.py builds it: it looks a little toward the camera (FACE) and slopes down to the lip (DIP). The steel runs in it for BACK metres, bends over the lip and falls H metres
 const FACE = (L.ladle.face ?? 27) * RAD, DIP = (L.ladle.tilt + 6) * RAD - Math.atan2(.33, .63), BACK = .52, RISE = .022, H = P.lip[1] + RISE - P.hit[1] + .02
+// the hot bar under the hammer: its middle, and the way along it (tools/stage/hammer.py)
+const BAR = [L.hammer.at[0], L.hammer.at[1] + D.die + D.billet / 2, L.hammer.at[2]], LIE = (L.hammer.yaw + D.bar.turn) * RAD
 const f = (x) => Number(x).toFixed(4), v3 = (a) => new THREE.Vector3(...a)
 
 // colour of glowing steel, linear, far brighter than white when hot. 0 cold, .25 dark red, .5 orange, .75 yellow, 1 yellow-white, 1.2 white
@@ -99,8 +102,8 @@ void main() { float x = max(1. - vUv.x * vUv.x, 0.); gl_FragColor = vec4(airAdd(
 
 // sparks and drops: every one flies on its own arc, jumps on the mould or the floor and cools from white to dark red
 const SPARK_V = /* glsl */`
-${PATH} ${DICE} ${AIR} ${HOTCOLOUR} uniform float uSparks, uDrops; varying vec2 vUv; varying vec3 vCol; varying float vRound, vCap, vThick;
-const float TOP = ${f(M.y + .03)}, DECK = .085, LOW = ${f(L.low + .02)};
+${PATH} ${DICE} ${AIR} ${HOTCOLOUR} uniform float uSparks, uDrops; uniform vec3 uBlow; varying vec2 vUv; varying vec3 vCol; varying float vRound, vCap, vThick;
+const float TOP = ${f(M.y + .03)}, DECK = .085, LOW = ${f(L.low + .02)}; const vec3 BAR = vec3(${BAR.map(f)}), ALONG = vec3(${[Math.cos(LIE), 0, -Math.sin(LIE)].map(f)}), BESIDE = vec3(${[Math.sin(LIE), 0, Math.cos(LIE)].map(f)});
 // what a spark falls on: a mould, the deck of one of the two cars (tools/stage/ladle.py), or the floor of the pit
 bool mould(vec3 p) { float x = 9.; ${M.x.map((x) => `x = min(x, abs(p.x - ${f(x)}));`).join(' ')} return x < ${f(M.size[0] / 2 + .05)} && abs(p.z - ${f(M.z)}) < ${f(M.size[1] / 2 + .05)}; }
 bool car(vec3 p) { float z = p.z - ${f(M.z)}; return p.x > -.62 ? p.x < 3.91 && abs(z) < .75 : p.x > -3.61 && p.x < -.70 && z < .435 && z > -.97; }
@@ -119,7 +122,7 @@ vec3 arc(vec3 p, vec3 v, float k, float t, vec4 r, out vec3 w, out float late) {
   float whole = 1.9 * v.y / G; t = min(t - h, whole); late = t / whole; p = q + vec3(0., .004, 0.); fly(p, v, k, t, q, w); return q;
 }
 void main() {
-  uint id = uint(gl_InstanceID); float fi = float(gl_InstanceID), y = position.y; vec3 p, w; float late, l2, heat, wide, age, life, open, show = 1.; vRound = 0.;       // y: 0 the end of the trail, 1 its head. open: how long the trail is, in seconds
+  uint id = uint(gl_InstanceID); float fi = float(gl_InstanceID), y = position.y; vec3 p, w; float late, l2, heat, wide, age, life, open, show = 1., dim = 1.; vRound = 0.;       // y: 0 the end of the trail, 1 its head. open: how long the trail is, in seconds
   if (fi < uSparks) {
     uint fam = id / 6u, piece = id - fam * 6u; bool split = dice(fam, 3u).w < .42; uint key = split ? fam + 90000u : id;
     vec4 s = dice(key, 1u); life = mix(.35, 1.75, s.x * s.x); float per = life + .06 + .2 * s.y, c = uT / per + s.z, n = floor(c); age = (c - n) * per;
@@ -128,11 +131,15 @@ void main() {
     vec3 p0 = HIT + vec3(cos(an) * .13 * b.y, .05, sin(an) * .13 * b.y), v0 = vec3(cos(an) * cos(el), sin(el), sin(an) * cos(el)) * sp;
     if (b.w < .07) { float t0 = .5 * b.z; p0 = path(fallWay(t0), uT - age) + vec3(cos(an), 0., sin(an)) * .09; v0 = vec3(cos(an) * (.5 + 1.6 * a.z), -(V0 + G * t0) * .75 + 1.2 * a.y, sin(an) * (.5 + 1.6 * a.z)); }
     float cut = split ? life * (.35 + .3 * b.z) : 9.; open = min(uShut * mix(.8, 5.2, m.x * m.x), uShut * 11. / (sp + .6));                 // slow ones leave a longer trail, so that one sees its bow
-    if (split && piece > 0u) {                                                              // the spark bursts into five
-      vec3 pc, wc; pc = arc(p0, v0, k, cut, r, wc, l2); show *= step(l2, .99); vec4 q = dice(id, uint(n) + 55u); vec3 v1 = wc * .45 + (q.xyz - .5) * vec3(5., 4., 5.) + vec3(0., .5, 0.);
-      float own = .10 + .24 * q.w, t = age - cut; show *= step(0., t) * step(t, own); open = min(open, uShut * 2.2); p = arc(pc, v1, 2.5, max(t - open * (1. - y), 0.), m, w, late); heat = mix(1.15, .42, clamp(t / own, 0., 1.)); wide = .0009 + .0007 * m.z * m.z;
-    } else { if (age > cut) show = 0.; p = arc(p0, v0, k, max(age - open * (1. - y), 0.), r, w, late); heat = mix(1.20, .27, pow(clamp(age / life, 0., 1.), .85)); wide = mix(.0009, .0040, m.y * m.y * m.y * m.y); }
+    if (split && piece > 0u) {                                                              // it bursts: two to five thin pieces, one after the other, every one with its own way, speed, length and brightness. Alike they would look like an arrow
+      vec3 pc, wc; pc = arc(p0, v0, k, cut, r, wc, l2); vec4 q = dice(id, uint(n) + 55u), z = dice(id, uint(n) + 77u); vec3 v1 = wc * (.35 + .4 * z.x) + unit(q.xyz - .5 + vec3(0., .12, 0.)) * mix(.5, 5.2, z.y * z.y);
+      float own = mix(.05, .30, q.w * q.w), t = age - cut - .05 * z.z; show *= step(l2, .99) * step(0., t) * step(t, own) * step(z.w, .72); open = uShut * mix(.5, 2.4, m.x); p = arc(pc, v1, 3.5, max(t - open * (1. - y), 0.), m, w, late); heat = mix(1.04, .40, clamp(t / own, 0., 1.)); wide = .0006; dim = mix(.18, 1., m.z * m.z);
+    } else { show *= step(age, cut + open); p = arc(p0, v0, k, clamp(age - open * (1. - y), 0., cut), r, w, late); heat = mix(1.20, .27, pow(clamp(age / life, 0., 1.), .85)); wide = mix(.0009, .0040, m.y * m.y * m.y * m.y); }
     heat *= .93 + .14 * dice(id, uint(age * 60.) + uint(n) * 100u).x;
+  } else if (fi >= uSparks + uDrops) {                                                      // scale that the hammer knocks off the hot bar: a flat fan of burning flakes to both sides, the air soon stops them. uBlow: seconds since the blow, its strength, its number
+    uint no = uint(uBlow.z) + 21u; vec4 a = dice(id, no), b = dice(id + 300000u, no), r = dice(id + 600000u, no); life = mix(.22, 1.30, b.w * b.w); age = uBlow.x - .06 * r.x * r.x; show = step(0., age) * step(age, life) * step(a.w, uBlow.y);
+    float s = a.x * 2. - 1., side = b.x < .75 ? 1. : -1., sp = mix(.8, 8.5, pow(a.z, 1.4)); vec3 p0 = BAR + ALONG * s * ${f(D.bar.half)} + BESIDE * side * .10 + vec3(0., b.y < .6 ? .11 : -.11, 0.), v0 = unit(BESIDE * side + ALONG * (s * .9 + .8 * (b.z - .5)) + vec3(0., mix(-.10, .55, a.y * a.y), 0.)) * sp;
+    open = uShut * mix(.7, 1.9, r.z); p = arc(p0, v0, mix(.7, 3.2, b.z * b.z), max(age - open * (1. - y), 0.), r, w, late); heat = mix(1.14, .40, max(age, 0.) / life); wide = mix(.0014, .0052, r.y * r.y * r.y * r.y);
   } else {                                                                                  // heavy drops: thrown up by the splash, or shed by the stream
     bool shed = fi - uSparks < uDrops * .5; vec4 s = dice(id, 1u); life = shed ? .7 : mix(.25, .75, s.x); float per = life * (1.05 + .5 * s.y), c = uT / per + s.z, n = floor(c); age = (c - n) * per; vec4 a = dice(id, uint(n) + 21u), b = dice(id + 300000u, uint(n) + 21u), r = dice(id + 600000u, uint(n) + 21u); float an = a.x * 6.28318;
     vec3 p0, v0; if (shed) { float t0 = .08 + .42 * a.y; p0 = path(fallWay(t0), uT - age) + vec3(cos(an), 0., sin(an)) * girth(fallWay(t0)) * .9; float o = .10 + .75 * a.z * a.z * a.z; v0 = vec3(cos(an) * o, -(V0 + G * t0) * (.9 + .1 * b.x), sin(an) * o); }
@@ -143,7 +150,7 @@ void main() {
   heat *= 1. - .22 * late; vec3 A = (viewMatrix * vec4(p, 1.)).xyz, d = mat3(viewMatrix) * w; float l = length(d); d = l > 1e-4 ? d / l : vec3(0., 1., 0.); l *= open;
   float px = pixel(-A.z), ww = max(wide * 1.25, px); vThick = clamp(wide * 1.25 / px - 1., 0., 1.); vec3 e = normalize(cross(d, A) + vec3(1e-6, 0., 0.)), q = A + d * ww * (y * 2. - 1.) + e * position.x * ww;
   if (show < .5) q = vec3(0., 0., 1e3); vUv = vec2(position.x, y); vCap = 1. + l / (2. * ww); vRound *= ww * 2. / (l + 2. * ww);
-  vCol = airAdd(hotColour(heat) * uHot * sqrt(lens(p)) * (.34 + .66 * min(wide * 1.5 / px, 1.)) * mix(1.35, 1., vRound) * smoothstep(1., .72, late) * smoothstep(.25, 1.2, -A.z), p); gl_Position = projectionMatrix * vec4(q, 1.);
+  vCol = airAdd(hotColour(heat) * dim * uHot * sqrt(lens(p)) * (.34 + .66 * min(wide * 1.5 / px, 1.)) * mix(1.35, 1., vRound) * smoothstep(1., .72, late) * smoothstep(.25, 1.2, -A.z), p); gl_Position = projectionMatrix * vec4(q, 1.);
 }`
 const SPARK_F = /* glsl */`
 varying vec2 vUv; varying vec3 vCol; varying float vRound, vCap, vThick;
@@ -253,8 +260,8 @@ function strip(n) { const g = new THREE.InstancedBufferGeometry(), p = [], ix = 
 function grid(a, b) { const g = new THREE.BufferGeometry(), p = [], ix = []; for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) { p.push(i / a, j / b, 0); if (i < a && j < b) { const o = j * (a + 1) + i; ix.push(o, o + 1, o + a + 1, o + 1, o + a + 2, o + a + 1) } } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g }
 
 export function createPour({ quality = 'high' } = {}) {
-  const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(), N = low ? { sparks: 1080, drops: 90, strands: 30, smoke: 7 } : { sparks: 2250, drops: 200, strands: 64, smoke: 15 }; group.name = 'pour'
-  const own = { uT: { value: 40 }, uShut: { value: .028 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffTexture() }, uSparks: { value: N.sparks }, uDrops: { value: N.drops }, uCrust: { value: .60 }, uScale: { value: 1.1 } }, uniforms = { ...U, ...own }
+  const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(), N = low ? { sparks: 1080, drops: 90, scale: 110, strands: 30, smoke: 7 } : { sparks: 2250, drops: 200, scale: 300, strands: 64, smoke: 15 }; group.name = 'pour'
+  const own = { uT: { value: 40 }, uShut: { value: .028 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffTexture() }, uSparks: { value: N.sparks }, uDrops: { value: N.drops }, uBlow: { value: new THREE.Vector3(99, 0, 0) }, uCrust: { value: .60 }, uScale: { value: 1.1 } }, uniforms = { ...U, ...own }
   const add = (name, geometry, vertexShader, fragmentShader, order, more) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, ...OVER, ...more })); m.name = name; m.frustumCulled = false; m.renderOrder = order; m.onBeforeRender = (gl) => { gl.getCurrentViewport(port); own.uRes.value.set(port.z, port.w) }; group.add(m); return m }
   const many = (g, n) => { g.instanceCount = n; return g }
   add('pour_bath', grid(low ? 32 : 48, low ? 14 : 22), BATH_V, BATH_F, 0, { depthWrite: true })
@@ -262,12 +269,14 @@ export function createPour({ quality = 'high' } = {}) {
   add('pour_splash', grid(54, 20), SPLASH_V, SPLASH_F, 20, { depthWrite: true })
   add('pour_steel', many(new THREE.InstancedBufferGeometry().copy(grid(low ? 14 : 18, low ? 56 : 72)), 3), BODY_V, BODY_F, 21, { depthWrite: true, side: THREE.FrontSide })
   add('pour_strands', many(strip(16), N.strands), STRAND_V, STRAND_F, 22)
-  add('pour_sparks', many(strip(2), N.sparks + N.drops), SPARK_V, SPARK_F, 25)
-  let speed = 1
+  add('pour_sparks', many(strip(2), N.sparks + N.drops + N.scale), SPARK_V, SPARK_F, 25)
+  let speed = 1; const blow = own.uBlow.value
   const out = {
     group, flicker: 1,
+    // the hammer comes down on the hot bar
+    strike(power = 1) { blow.set(0, power, (blow.z + 1) % 4096) },
     update(dt, real = dt) {
-      own.uT.value += dt; const t = own.uT.value, now = real > 0 ? Math.min(dt / real, 1) : 1; speed += (now - speed) * (1 - Math.exp(-real * 5)); own.uShut.value = .028 * (.15 + .85 * speed)
+      own.uT.value += dt; blow.x = Math.min(blow.x + dt, 99); const t = own.uT.value, now = real > 0 ? Math.min(dt / real, 1) : 1; speed += (now - speed) * (1 - Math.exp(-real * 5)); own.uShut.value = .028 * (.15 + .85 * speed)
       const slow = Math.sin(t * 1.9) * .5 + Math.sin(t * 3.3 + 1.2) * .3, fast = Math.sin(t * 11.3 + Math.sin(t * 3.1) * 2) * .5 + Math.sin(t * 17.9 + 2) * .3 + Math.sin(t * 29.3) * .2
       out.flicker = Math.min(1.15, Math.max(.85, 1 + (burst(t) - .63) * .20 + slow * .035 + fast * .028))
     },
@@ -297,7 +306,7 @@ export function moltenMaterial({ heat = 1, flow = 0, crust = .5, scale = 1, vert
     fragmentShader: /* glsl */`
 ${AIR} ${LIT} ${HOTCOLOUR} uniform float uHeat; uniform vec3 uFlow; varying vec3 vP, vN;
 #ifdef VERTEX_HEAT
-varying float vHeat, vSolid, vSoot; uniform vec3 uFireAt; ${VESSEL}
+varying float vHeat, vSolid, vSoot; uniform vec3 uFireAt, uBlockCol; ${VESSEL}
 #endif
 ${SLAG}
 #ifdef VERTEX_HEAT
@@ -318,10 +327,12 @@ void main() {
   #endif
   vec3 dx = dFdx(vP), dy = dFdy(vP), n = vN / max(length(vN), 1e-4), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; vec3 w = abs(n) + 1e-4; w *= w * w * w; w /= w.x + w.y + w.z; vec4 s = vec4(0.);
   #ifdef VERTEX_HEAT
-  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. One even heat right through, colder only at its edges and corners. Small flakes of scale lie on it, dull red and lit by the room, with a brighter seam where one is about to spring off. No slag swims on it
-    vec4 a = sides(vP, 2.3, w, dx, dy), b = sides(vP + (a.rgb - .5) * .06, 6.7, w, dx, dy), c = sides(vP + (b.gbr - .5) * .02, 19., w, dx, dy); float cold = smoothstep(.88, .42, fire), s = a.g * .34 + b.r * .36 + c.g * .30 + .12 * cold;
-    float flake = smoothstep(.660, .684, s), film = smoothstep(.50, .66, s), seam = smoothstep(.636, .657, s) * (1. - flake), t = mix(.85, .67, cold) * (1. + .08 * (b.g - .5) - .09 * film + .07 * seam);
-    gl_FragColor = vec4(air(hotColour(uHeat * t * (1. - .46 * flake)) * uHot * lens(vP) + lit(vP, bent(n, dx, dy, c), v, vec3(.060, .055, .052), .70, .15, 1.) * flake, vP), 1.); return;
+  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. It glows right through, less at its edges, its ends and on the cold die. Scale grows on it: grey plates with glowing cracks. Every blow of the hammer breaks some off (uBlockCol: 1.5 right after it, about 1 at rest)
+    const float SIZE = 19.; float px = max(length(dx), length(dy)), gap, bare = smoothstep(1.12, 1.45, uBlockCol.r); vec4 a = sides(vP, 1.7, w, dx, dy), b = sides(vP + (a.rgb - .5) * .05, 6.3, w, dx, dy), c = sides(vP, 23., w, dx, dy);
+    vec3 q = vP + (b.rga - .5) * .034 + (c.rga - .5) * .008; vec4 one = lumps(q * SIZE, gap); vec3 mid = q + one.xyz * .5 / SIZE, tilt = toss(floor(mid * 160.)) - .5; vec4 m = sides(mid, 1.9, w, dx, dy), k = sides(mid + .31, 5.3, w, dx, dy);
+    float edge = clamp(vSoot, 0., 1.), cold = smoothstep(.95, .55, fire), much = m.g * .45 + k.r * .40 + .30 * tilt.x + .15 * cold + .07 * edge - .17 * bare, wide = max(.10, px * SIZE * 1.3), plate = smoothstep(.525, .57, much) * smoothstep(0., wide, gap - .06 * c.r), film = smoothstep(.42, .72, b.r * .55 + c.g * .45);
+    float t = fire * uHeat * (1. - .13 * edge * edge * edge * edge + .10 * (b.g - .5) - .09 * film + .05 * bare), low = t * mix(.34, .60, smoothstep(wide + .26, .0, gap) + .25 * (c.r - .5));
+    gl_FragColor = vec4(air(hotColour(mix(t, low, plate)) * uHot * lens(vP) + lit(vP, normalize(bent(n, dx, dy, c) + tilt * .5 - one.xyz * .22), v, vec3(.082, .076, .071) * (.7 + .6 * c.r), .62, .15, 1.) * plate, vP), 1.); return;
   }
   #endif
   float stone = 0.; vec3 cr = vec3(0.);

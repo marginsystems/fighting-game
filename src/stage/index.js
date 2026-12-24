@@ -88,6 +88,6 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); flood?.reset(); hammer?.reset(); furnace?.reset(); fire?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
     dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); fire?.dispose(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
   }
-  if (hammer) hammer.onHit = (p) => { lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam(L.hammer.at[0], .4 * p, L.hammer.at[2]) }
+  if (hammer) hammer.onHit = (p) => { stream?.strike?.(p); lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam(L.hammer.at[0], .4 * p, L.hammer.at[2]) }
   stage.update(0, 0); return stage
 }

@@ -3,7 +3,7 @@
   python3 tools/stage/bake.py                                                              quick, on the processor
   python3 tools/stage/bake.py --size 4096 --floor 4096 --samples 128 --probes 256 --env 256 --device METAL --resume   the final light on a Mac graphics card
 
---resume keeps every finished pass of the two light maps, which take most of the time. The light field and the dots run in one go after them (about 8 minutes at 256 samples).
+--resume keeps every finished pass of the two light maps, which take most of the time. The light field and the dots run in one go after them (the dots alone: an hour at 128 samples on four cores of a processor).
 
 Writes into public/stage:
   light_cool.webp, light_hot.webp   light maps of the static parts. cool: moon, lamps and the bounce of the key light. hot: pour, moulds, furnace, grates
@@ -199,10 +199,16 @@ def fit(y, t, w, share, n, seen):
     has = np.isfinite(lo[:, 0]); x[has] = np.clip(x[has], lo[has] * .8, hi[has] * 1.25); return np.maximum(x, 0), int((~has).sum())
 
 
+def shared(y, p, d, seen, reach=.09, k=14):
+    """Bounced light is faint and full of noise, but it changes slowly: places close together that look the same way take the mean of what all of them measured. Places inside other parts are left out."""
+    from scipy.spatial import cKDTree; f = np.concatenate([p / reach, d * 3], 1); r, i = cKDTree(f).query(f, k, workers=-1); w = np.exp(-r * r) * seen[i]; return (y[i] * w[..., None]).sum(1) / np.maximum(w.sum(1, keepdims=True), 1e-9)
+
+
 def dots(meta):
     """Light per vertex: cool and hot (3 bytes each) for the small static things, occlusion (1 byte) for the moving parts."""
     labels = json.loads(bpy.context.scene['labels']); small = [bpy.data.objects[n] for n in labels if n.startswith('static__') and n.endswith('__dots')]; move = [bpy.data.objects[n] for n in labels if not n.startswith('static__')]; n = max(SPP, 16); blob, where = bytearray(), {}; t, w, share, p, d, many = faces(small)
-    cool, key, hot = measure(p, d, [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (HEAT, ('DIRECT', 'INDIRECT'))], gap=.003, samples=n); y = np.concatenate([cool + key, hot], 1); x, lost = fit(y, t, w, share, many, (y.sum(1) > 1e-5).astype(float)); say('light on', len(t), 'places for', many, 'vertices,', lost, 'of them out of sight'); both, at = np.concatenate([code(x[:, :3], 'cool'), code(x[:, 3:], 'hot')], 1), 0
+    # a sample looks at one lamp only, so direct light needs many of them (128 left 13 per cent of noise, 1024 leave 3), and what bounces even more (128 left 45)
+    cool, soft, key, hot, back = measure(p, d, [(['cool'], ('DIRECT',), n * 8), (['cool'], ('INDIRECT',), n * 8), (['key'], ('INDIRECT',), n * 2), (HEAT, ('DIRECT',), n * 4), (HEAT, ('INDIRECT',), n * 8)], gap=.003); seen = ((cool + soft + key + hot + back).sum(1) > 1e-5).astype(float); y = np.concatenate([cool + shared(soft + key, p, d, seen), hot + shared(back, p, d, seen)], 1); x, lost = fit(y, t, w, share, many, seen); say('light on', len(t), 'places for', many, 'vertices,', lost, 'of them out of sight'); both, at = np.concatenate([code(x[:, :3], 'cool'), code(x[:, 3:], 'hot')], 1), 0
     for o in small: k = len(o.data.vertices); where[o.name] = [len(blob), k, 6]; blob += both[at:at + k].tobytes(); at += k
     # occlusion: a white sky of its own, with all parts in place
     still(False); night = bpy.context.scene.world; mine = bpy.data.worlds.new('white'); mine.use_nodes = True; mine.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); near = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('static__')]
@@ -215,13 +221,13 @@ def dots(meta):
 
 
 def measure(places, ways, runs, tile=1, gap=.001, samples=None):
-    """Light that arrives on tiny white faces (2 mm) in front of the given places, turned the given ways (game axes), one run per set of lamps. tile: pixels across per face.
+    """Light that arrives on tiny white faces (2 mm) in front of the given places, turned the given ways (game axes), one run per set of lamps: (lamps, passes) or (lamps, passes, samples). tile: pixels across per face.
     The receivers follow blender/probes.py of threejs-skills, MIT License, (c) 2026 Margin Systems."""
     c, n = np.asarray(places, float) @ B.TURN.T, np.asarray(ways, float) @ B.TURN.T; n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); u = np.where(np.abs(n[:, 2:]) < .9, np.array([[0, 0, 1.]]), np.array([[1., 0, 0]])); a = np.cross(u, n); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(n, a); cor = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)
     v = (c[:, None] + n[:, None] * gap + (a[:, None] * (2 * cor[None, :, :1] - 1) + b[:, None] * (2 * cor[None, :, 1:] - 1)) * .001).reshape(-1, 3); m = len(c); cols = min(512, m); rows = -(-m // cols); k = np.arange(m); uv = (np.stack([k % cols, k // cols], 1)[:, None] + cor[None]) / (cols, rows)
     me = bpy.data.meshes.new('receivers'); me.vertices.add(m * 4); me.vertices.foreach_set('co', v.astype(np.float32).ravel()); me.loops.add(m * 4); me.loops.foreach_set('vertex_index', np.arange(m * 4, dtype=np.int32)); me.polygons.add(m); me.polygons.foreach_set('loop_start', np.arange(0, m * 4, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(m, 4, np.int32)); me.update(calc_edges=True); me.uv_layers.new(name='uv').data.foreach_set('uv', uv.astype(np.float32).ravel())
     o = bpy.data.objects.new('receivers', me); bpy.context.scene.collection.objects.link(o); o.visible_camera = o.visible_diffuse = o.visible_glossy = o.visible_transmission = o.visible_shadow = False; mt = white('receiver'); me.materials.append(mt); im = bpy.data.images.new('receivers', cols * tile, rows * tile, float_buffer=True, is_data=True); t = mt.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; mt.node_tree.nodes.active = t; out = []
-    for lamps, passes in runs: burn(*lamps); bake([o], passes=passes, samples=samples or PSPP); q = np.empty(cols * rows * tile * tile * 4, np.float32); im.pixels.foreach_get(q); out.append(np.nan_to_num(q.reshape(rows, tile, cols, tile, 4).mean((1, 3)).reshape(-1, 4)[:m, :3])); say(m, 'faces', *lamps, *passes)
+    for lamps, passes, *own in runs: burn(*lamps); bake([o], passes=passes, samples=own[0] if own else samples or PSPP); q = np.empty(cols * rows * tile * tile * 4, np.float32); im.pixels.foreach_get(q); out.append(np.nan_to_num(q.reshape(rows, tile, cols, tile, 4).mean((1, 3)).reshape(-1, 4)[:m, :3])); say(m, 'faces', *lamps, *passes)
     bpy.data.objects.remove(o, do_unlink=True); bpy.data.images.remove(im); return out
 
 

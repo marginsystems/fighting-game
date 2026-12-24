@@ -35,6 +35,14 @@ test('stage: machines and workers have measured light of their own', () => {
   assert.equal(light.rows, F.people); assert.equal(light.people.image.data.length, light.rows * 48)
 })
 
+test('stage: every loose or moving part has the light that was measured for its points', () => {
+  // a part with another number of points than the bake knows would quietly get a flat grey light
+  const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), points = Object.fromEntries(json.meshes.map((m) => [m.name, json.accessors[m.primitives[0].attributes.POSITION].count])); let end = 0
+  for (const [name, n] of Object.entries(points)) if (name.endsWith('__dots') || !name.startsWith('static__')) assert.equal(bake.dots[name]?.[1], n, `${name}: build.py ran after bake.py --only dots`)
+  for (const [name, [from, n, bytes]] of Object.entries(bake.dots)) { assert.ok(points[name], name); assert.equal(from, end); end += n * bytes }
+  assert.equal(raw('dots.bin').byteLength, end)
+})
+
 test('stage: the light of the lamps comes out of the baked value of a machine and goes back in without a rest', () => {
   const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), v = (a) => new THREE.Vector3(...a), at = v(L.gears.list[0].at).setZ(-8.45), all = load().cube('gear_a')
   const lamps = [[{ at: v(L.pour.hit).setY(1.9), colour: v(L.pour.colour).multiplyScalar(30), size: .3 }], L.lamps.map((l) => ({ at: v(l.at), colour: v(L.lampColour).multiplyScalar(5), size: .02, cone: true }))], { left, seen } = split(at, all, lamps)

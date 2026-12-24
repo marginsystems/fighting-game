@@ -48,12 +48,19 @@ def ground(S):
         n = 9; h = r * rng.uniform(.25, .5); p = [(0, h)] + [(r * (.45 if i % 2 else .8) * rng.uniform(.85, 1.15), h * (.55 if i % 2 else .25)) for i in range(2)] + [(r * 1.15, 0)]; S.add('concrete', lathe(p[::-1], n, (x, LOW + .003, z), rot(y=rng.uniform(0, 360)), smooth=80, lit=False).grime(.55))
 
 
+def bowed(q, y, e):
+    """A pipe of steel along the places q, four pieces from post to post. It runs straight; in every third field or so something heavy has hit it, there it hangs in one soft bow. e: two dice for every place."""
+    p = np.stack([q, np.full(len(q), y), np.full(len(q), .075)], 1)
+    for f in range(0, len(q) - 1, 4): a, b = e[f + 1]; deep = .013 + .010 * min(abs(b), 1.2) if a > .55 else .0015 * abs(b); way = np.array((.55, 1, .8) if e[f + 2][0] > 0 else (.8, 1, .55)) * deep; p[f + 1:f + 4, 1] -= way; p[f + 1:f + 4, 2] -= way * .5
+    return p
+
+
 def barrier(length, h=1.0, mesh_=True):
-    """A heavy guard barrier along x from the middle: posts, three dented tubes, kick plate, mesh. Returns {material: part}."""
-    n = max(1, round(length / 1.75)); out = {'steel': [], 'mesh': [], 'paint': []}; d = lambda: rng.normal(0, .012)
+    """A heavy guard barrier along x from the middle: posts, two pipes, kick plate, mesh. Returns {material: part}."""
+    n = max(1, round(length / 1.75)); out = {'steel': [], 'mesh': [], 'paint': []}
     for i in range(n + 1):
         x = -length / 2 + i * length / n; out['paint'] += [beam((x, 0, 0), (x, h + .02, 0), .10, .12, .012, up=(0, 0, 1), lit=False), box(.22, .014, .24, .003, (x, .007, 0), lit=False), box(.13, .012, .14, .003, (x, h + .026, 0), lit=False)]; out['steel'].append(bolts([(x + a, .014, b) for a in (-.085, .085) for b in (-.09, .09)], (0, 1, 0), .013, .011))
-    for y, r in ((h - .06, .038), (h * .62, .030)): q = np.linspace(-length / 2, length / 2, n * 4 + 1); out['steel'].append(tube([(x, y + d(), .075 + d()) for x in q], r, 10).tint())
+    for y, r in ((h - .06, .038), (h * .62, .030)): q = np.linspace(-length / 2, length / 2, n * 4 + 1); out['steel'].append(tube(bowed(q, y, rng.normal(size=(len(q), 2))), r, 10).tint())
     out['paint'].append(box(length, .20, .008, .002, (0, .13, .068), lit=False))
     if mesh_: out['mesh'].append(quad((-length / 2, .24, .062), (length / 2, .24, .062), (length / 2, h * .60, .062), (-length / 2, h * .60, .062), lit=False))
     return {k: join(v).tint() for k, v in out.items() if v}
