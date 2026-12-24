@@ -22,6 +22,6 @@
  ],
  "range": 4.0,
  "height": 0,
- "samples": 24,
+ "samples": 64,
  "clippedColorChannels": 0
 }

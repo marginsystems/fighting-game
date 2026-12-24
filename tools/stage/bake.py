@@ -131,12 +131,12 @@ def white(name):
 
 
 def receiver(objs, lift=.0015):
-    """A white copy just in front of the surfaces. It takes light and no ray sees it: so metal, colour and relief of the surface itself never get into the light, and the bounced light still comes from the real materials."""
+    """A white copy just in front of the surfaces. It takes light and no ray sees it (only rays in fog could, and there is none: Blender 4.4 leaves out what nothing can see): so metal, colour and relief of the surface itself never get into the light, and the bounced light still comes from the real materials."""
     copies = []
     for o in objs: c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); c.parent = None; c.matrix_world = o.matrix_world; copies.append(c)
     pick(copies); bpy.ops.object.join() if len(copies) > 1 else None; one = bpy.context.view_layer.objects.active; me = one.data; n = len(me.vertices); p = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', p); q = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', q); i = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', i)
     d = np.zeros((n, 3), np.float32); np.add.at(d, i, q.reshape(-1, 3)); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9); me.vertices.foreach_set('co', (p.reshape(-1, 3) + d * lift).ravel()); me.materials.clear(); me.materials.append(white('paper')); me.polygons.foreach_set('material_index', np.zeros(len(me.polygons), np.int32)); me.update()
-    one.visible_camera = one.visible_diffuse = one.visible_glossy = one.visible_transmission = one.visible_shadow = one.visible_volume_scatter = False; return one
+    one.visible_camera = one.visible_diffuse = one.visible_glossy = one.visible_transmission = one.visible_shadow = False; return one
 
 
 def light(meta):
@@ -188,7 +188,7 @@ def measure(places, ways, runs, tile=1, gap=.001, samples=None):
     c, n = np.asarray(places, float) @ B.TURN.T, np.asarray(ways, float) @ B.TURN.T; n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); u = np.where(np.abs(n[:, 2:]) < .9, np.array([[0, 0, 1.]]), np.array([[1., 0, 0]])); a = np.cross(u, n); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(n, a); cor = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)
     v = (c[:, None] + n[:, None] * gap + (a[:, None] * (2 * cor[None, :, :1] - 1) + b[:, None] * (2 * cor[None, :, 1:] - 1)) * .001).reshape(-1, 3); m = len(c); cols = min(512, m); rows = -(-m // cols); k = np.arange(m); uv = (np.stack([k % cols, k // cols], 1)[:, None] + cor[None]) / (cols, rows)
     me = bpy.data.meshes.new('receivers'); me.vertices.add(m * 4); me.vertices.foreach_set('co', v.astype(np.float32).ravel()); me.loops.add(m * 4); me.loops.foreach_set('vertex_index', np.arange(m * 4, dtype=np.int32)); me.polygons.add(m); me.polygons.foreach_set('loop_start', np.arange(0, m * 4, 4, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(m, 4, np.int32)); me.update(calc_edges=True); me.uv_layers.new(name='uv').data.foreach_set('uv', uv.astype(np.float32).ravel())
-    o = bpy.data.objects.new('receivers', me); bpy.context.scene.collection.objects.link(o); o.visible_camera = o.visible_diffuse = o.visible_glossy = o.visible_transmission = o.visible_shadow = o.visible_volume_scatter = False; mt = white('receiver'); me.materials.append(mt); im = bpy.data.images.new('receivers', cols * tile, rows * tile, float_buffer=True, is_data=True); t = mt.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; mt.node_tree.nodes.active = t; out = []
+    o = bpy.data.objects.new('receivers', me); bpy.context.scene.collection.objects.link(o); o.visible_camera = o.visible_diffuse = o.visible_glossy = o.visible_transmission = o.visible_shadow = False; mt = white('receiver'); me.materials.append(mt); im = bpy.data.images.new('receivers', cols * tile, rows * tile, float_buffer=True, is_data=True); t = mt.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; mt.node_tree.nodes.active = t; out = []
     for lamps, passes in runs: burn(*lamps); bake([o], passes=passes, samples=samples or PSPP); q = np.empty(cols * rows * tile * tile * 4, np.float32); im.pixels.foreach_get(q); out.append(np.nan_to_num(q.reshape(rows, tile, cols, tile, 4).mean((1, 3)).reshape(-1, 4)[:m, :3])); say(m, 'faces', *lamps, *passes)
     bpy.data.objects.remove(o, do_unlink=True); bpy.data.images.remove(im); return out
 
