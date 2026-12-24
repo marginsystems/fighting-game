@@ -124,7 +124,9 @@ void main() {
   vec3 arrive = here(n, eh * hs / 3.14159, ec * cs / 3.14159) * shade, r = reflect(-v, n); float lum = dot(cube(r), vec3(.33));
   col = alb * (1. - metal * .6) * (arrive + dif * shade / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe * shade + fres(f0, rough, nv) * around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 7., .1, 1.4) * vA * vA + alb * metal * arrive * .35;
 #endif
-  col += vec3(1., .20, .035) * vC.b * vC.b * 2.4 * uHot * (.35 + .9 * d2.r) + vec3(1., .66, .32) * max(vC.b - .55, 0.) * max(vC.b - .55, 0.) * 8. * uHot;
+  // what glows by itself: the joints between hot bricks stay darker, and drown where it is hottest. The walls of the furnace flare up when it roars
+  vec3 fire = vP - uDoorAt; float ember = vC.b * mix(.60 + .40 * m.r, 1., smoothstep(.62, 1., vC.b)), white = max(ember - .55, 0.);
+  col += (vec3(1., .20, .035) * ember * ember * 2.4 * (.55 + .5 * d2.r) + vec3(1., .62, .19) * white * white * 8.) * uHot * (1. + step(dot(fire, fire), 13.) * max(uDoor - .9, 0.));
   gl_FragColor = vec4(air(col, vP), 1.);
 #ifdef CUT
   gl_FragColor.a = cover;
@@ -183,8 +185,8 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2, flip: true }) : blank); let cool, hot, dirt
   await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t))])
   const all = new Map(), shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
-  // node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door as it hangs in the fight
-  const places = {}, lamps = [[{ at: U.uPourAt.value, colour: U.uPourCol.value, size: .3 }, { at: U.uDoorAt.value, colour: U.uDoorCol.value.clone().multiplyScalar(D.motion.seams + (1 - D.motion.seams) * D.motion.fight), size: .5 }], U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: .02, cone: true }))]
+  // node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door less open than it hangs in the fight
+  const places = {}, lamps = [[{ at: U.uPourAt.value, colour: U.uPourCol.value, size: .3 }, { at: U.uDoorAt.value, colour: U.uDoorCol.value.clone().multiplyScalar(D.motion.seams + (1 - D.motion.seams) * D.motion.baked), size: .5 }], U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: .02, cone: true }))]
   const measured = (node) => { const c = probes.cube(node), { left, seen } = split(places[node], c, lamps); return { uCube: { value: c }, uLeft: { value: left }, uSeen: { value: seen }, uRest: { value: new THREE.Matrix4() } } }
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m

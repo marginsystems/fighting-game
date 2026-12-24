@@ -59,14 +59,16 @@ export function createFurnace(nodes, U) {
     show()
   }
 
+  const winch = (open, seconds) => { want = clamp(+open || 0); limit = seconds > 0 ? clamp(1.25 / seconds, .1, 6) : SPEED; force = Math.max(PULL, limit * limit * 4) }
+
   reset()
   return {
     api: {
       at,
       // 0 closed .. 1 open. seconds: how long the whole way takes (usual 1.4)
-      door(open, seconds) { want = clamp(+open || 0); limit = seconds > 0 ? clamp(1.25 / seconds, .1, 6) : SPEED; force = Math.max(PULL, limit * limit * 4) },
-      // 0 as in the fight .. 1 roaring
-      heat(amount) { wantHot = clamp(+amount || 0) },
+      door: winch,
+      // 0 as in the fight .. 1 roaring. When the fire calms down after a finisher, the door goes back to where it hangs in the fight
+      heat(amount) { wantHot = clamp(+amount || 0); if (!wantHot) winch(FIGHT, 2) },
       get open() { return y }
     },
     update, reset

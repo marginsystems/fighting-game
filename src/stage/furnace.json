@@ -7,5 +7,5 @@
   "wheel": { "pitch": 0.205, "tip": 0.24, "guard": 0.3 },
   "chain": { "pitch": 0.145, "wire": 0.0145, "half": 0.036, "top": 3.73, "doorEnd": 1.07, "weightEnd": 0.3 },
   "weight": { "x": 2.12, "y": 2.3, "z": 0.645, "half": [0.215, 0.115], "pin": 2.52, "guide": 0.262 },
-  "motion": { "fight": 0.35, "seams": 0.12, "speed": 0.95, "pull": 3.4 }
+  "motion": { "fight": 0.72, "baked": 0.35, "seams": 0.12, "speed": 0.95, "pull": 3.4 }
 }
