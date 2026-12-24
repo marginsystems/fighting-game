@@ -47,14 +47,27 @@ void main() {
 }`
 const JOIN = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uDark; uniform vec3 uBehind;
 void main() {
-  vec3 c = texture(tSrc, vUv).rgb; float d = dist(vUv), s = 0., w = 0.; vec2 h = uTexel * 2.;
+  vec3 c = texture(tSrc, vUv).rgb, soft = vec3(0.), rest = soft; float d = dist(vUv), s = 0., w = 0., a = 0., deep = d; vec2 h = uTexel * 2.;
+  if (uOpen > .3) {
+    // single hairs are thinner than a dot of the depth picture: whatever touches something sharp in front of it stays sharp too
+    vec4 b = texture(tSoft, vUv); a = b.a; soft = b.rgb; float n[4], lo = d, hi = d; for (int i = 0; i < 4; i++) { n[i] = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); lo = min(lo, n[i]); hi = max(hi, n[i]); if (n[i] < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n[i])))); }
+    // At the outline of something sharp a dot holds a part of the body and a part of the hall. The body keeps its part, the rest comes from the melted hall: with the sharp hall in it, a line of dark or bright dots runs around everybody
+    float crisp = hi > lo + .12 ? (1. - smoothstep(.6, 2.6, abs(coc(lo)))) * smoothstep(.6, 2.6, abs(coc(hi))) : 0.; vec2 to = vec2(0.);
+    if (crisp > 0.) for (int i = 0; i < 4; i++) to += (vec2(i & 1, i >> 1) * 2. - 1.) * (n[i] < lo + .12 ? 1. : -1.);
+    if (dot(to, to) > .5) {
+      to = normalize(to) * 2. * uTexel;
+      if (dist(vUv + to) < lo + .12 && dist(vUv - to) > lo + .12) {
+        vec3 body = texture(tSrc, vUv + to).rgb, hall = texture(tSrc, vUv - to).rgb, x = body - hall; float own = clamp((dot(c - hall, x) + 5e-6) / (dot(x, x) + 1e-5), 0., 1.);
+        c = mix(c, max(own * (body + c - mix(hall, body, own)), 0.), crisp); rest = texture(tSoft, vUv - to).rgb * (1. - own) * crisp; d = mix(d, lo, crisp); deep = mix(deep, mix(hi, lo, own), crisp);
+      }
+    }
+  }
   for (int i = 0; i < 4; i++) { vec2 q = texture(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
   float k = mix(1., s / w, uDark); float l = max(c.r, max(c.g, c.b)); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));      // light that bounces inside a crease is warm
   // what stands well behind the fighters steps back a little, so that they are read at once. What glows there keeps its light
   float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
-  // single hairs are thinner than a dot of the depth picture: whatever touches something sharp in front of it stays sharp too
-  if (uOpen > .3) { vec4 b = texture(tSoft, vUv); float a = b.a; for (int i = 0; i < 4; i++) { float n = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); if (n < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n)))); } c = mix(c, b.rgb, a); }
-  o = vec4(min(c, vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, d));          // how far a dot belongs to the hall: a streak goes through the hall and leaves the fighters sharp
+  c = mix(c + rest, soft, a);
+  o = vec4(min(c, vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, deep));          // how far a dot belongs to the hall: a streak goes through the hall and leaves the fighters sharp
 }`
 
 // ---- glow
