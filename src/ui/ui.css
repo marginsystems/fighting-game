@@ -84,7 +84,7 @@
 .scrim.wide { background: linear-gradient(90deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .90) 34em, rgba(8, 8, 8, .80) 49em, rgba(8, 8, 8, .42) 60em, rgba(8, 8, 8, .12) 71em, transparent 82em) }
 .scrim.both { background: linear-gradient(90deg, rgba(8, 8, 8, .90), rgba(8, 8, 8, .60) 19%, transparent 38%, transparent 62%, rgba(8, 8, 8, .60) 81%, rgba(8, 8, 8, .90)), linear-gradient(0deg, rgba(8, 8, 8, .84), rgba(8, 8, 8, .30) 16%, transparent 30%) }
 .col, .lock { position: absolute; left: calc(6.4em * var(--d) + var(--safe-l)); top: calc(3em * var(--d) + var(--safe-t)); bottom: calc(3em * var(--d) + var(--safe-b)); display: flex; flex-direction: column; justify-content: center }
-.col { width: 28em } .col.wide { width: 43em }
+.col { width: 28em } .col.wide { width: 43em } .options .col { width: 34em }
 .big { flex: none; margin: 0 0 .26em -.035em; font: 780 calc(5.4em * var(--d))/.95 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .005em; text-shadow: 0 .02em .05em rgba(0, 0, 0, .5) }
 .words { position: relative; display: inline-block; white-space: nowrap } .words .w { display: block } .words .w:empty::after { content: '\200b' } .words .w + .w { position: absolute; left: 0; top: 0 }
 .rt .words .w + .w, .p2 .words .w + .w { left: auto; right: 0 }
@@ -198,6 +198,8 @@
 [data-shape=mini][data-thumbs] .numbers { left: auto; right: calc(13px + var(--safe-r)); bottom: auto; top: calc(50px + var(--safe-t)); gap: .2em } [data-shape=mini][data-thumbs] .numbers::before { inset: -8px -20px -10px; background: radial-gradient(closest-side, rgba(6, 6, 6, .7), rgba(6, 6, 6, .42) 56%, transparent) } [data-shape=mini][data-thumbs] :is(.c-active, .c-recover, .c-hit) { display: none }
 
 /* ---- a phone held upright ---- */
+/* a choice with many answers takes two lines where one is too short */
+[data-shape=tall] .row.many { height: auto; padding-top: .5em; padding-bottom: .5em; align-items: flex-start } [data-shape=tall] .many .opts { flex-wrap: wrap; justify-content: flex-end } [data-shape=tall] .many .label { line-height: round(1.75em, 2px) } [data-shape=tall] .many .plate { height: round(1.75em, 2px) }
 [data-shape=tall] .row { --h: 2.75em } [data-shape=tall] .spot_ { width: 6em } [data-shape=tall] .col, [data-shape=tall] .lock { left: calc(1.8em + var(--safe-l)); right: calc(1.8em + var(--safe-r)); width: auto } [data-shape=tall] .lock { top: calc(1.6em + var(--safe-t)); bottom: calc(3.4em + var(--safe-b)); justify-content: flex-end } [data-shape=tall] .logo { width: 22em; height: 20em } [data-shape=tall] .speaker .say { display: none } [data-shape=tall] .bar_ { right: -.2em } [data-shape=tall] .big { font-size: 4em } [data-shape=tall] .track { width: 9em }
 [data-shape=tall] .scrim { background: linear-gradient(180deg, rgba(8, 8, 8, .34), rgba(8, 8, 8, .60) 30%, rgba(8, 8, 8, .84) 60%, rgba(8, 8, 8, .92)) } [data-shape=tall] .scrim.both { background: linear-gradient(0deg, rgba(8, 8, 8, .92), rgba(8, 8, 8, .74) 24%, rgba(8, 8, 8, .56) 38%, transparent 52%) }
 [data-shape=tall] .pick { width: 11.6em; bottom: calc(7em + var(--safe-b)) } [data-shape=tall] .pick.p1 { left: calc(1.6em + var(--safe-l)) } [data-shape=tall] .pick.p2 { right: calc(1.6em + var(--safe-r)) } [data-shape=tall] .pick .cast { height: 4.2em; margin: .7em 0 1em } [data-shape=tall] .line_ { font-size: .95em; font-stretch: 80%; height: 2.7em; margin-bottom: .8em } [data-shape=tall] .line_ .w { white-space: normal; text-wrap: balance; width: 12.2em } [data-shape=tall] .p2 .line_ .w { margin-left: auto }

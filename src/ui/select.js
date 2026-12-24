@@ -9,7 +9,7 @@ import { marker } from './mark.js'
 import { fonts } from './fonts.js'
 
 export function createSelect({ kit, foundry, nav, act }) {
-  const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' }); let mode = 'ladder', mirror = false, at = [0, 1], done = [false, false], ended = false, shown = false, last = 0
+  const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' }); let mode = 'ladder', mirror = false, with_ = ['', ''], at = [0, 1], done = [false, false], ended = false, shown = false, last = 0
   const facts = WHO.map(strengths)
   const sides = [0, 1].map((i) => {
     const tag = words('tag_', ''), name = el('h2.cast', { 'aria-live': 'polite' }), line = words('line_', ''), stats = facts[0].map(([label]) => { const b = el('i'), m = move(b, { sx: .1 }); return { label, m, e: el('div.stat', el('span', label), el('span.gauge', b)) } }), box = el('section.pick.' + (i ? 'p2' : 'p1'), tag.box, name, line.box, el('div.stats', stats.map((q) => q.e)))
@@ -19,7 +19,9 @@ export function createSelect({ kit, foundry, nav, act }) {
   const names = WHO.map((w, k) => el('div.name_', { role: 'button', tabindex: '-1', 'aria-label': NAME(w), onclick: () => { const i = now(); if (at[i] === k) lock(i); else turn(i, k - at[i]) } }, el('span', NAME(w)))), row = el('div.names', names), marks = ['', 'warm'].map((tone) => marker(row, names.map((e) => e.firstChild), { tone }))
   const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster', side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
 
-  const tags = () => sides.forEach((d, i) => d.tag.set(done[i] ? 'Ready' : mode === 'versus' ? `Player ${i + 1}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'))
+  // which key confirms: a gamepad has its own button once its player has touched it here, a finger taps the name
+  const press = (i) => { return nav.device === 'touch' ? '' : `, press ${with_[i] === 'pad' ? 'A' : i ? 'Enter' : 'J'}` }
+  const tags = () => sides.forEach((d, i) => d.tag.set(done[i] ? 'Ready' : mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'))
   const mark = (now) => marks.forEach((m, i) => { m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1]); m.show(true) })
   // a line that would need a third row is set in narrower letters instead
   const narrow = (box) => { for (const w of box.children) { w.style.fontStretch = ''; for (const n of [84, 78, 72, 66, 62]) { if (!w.textContent || w.scrollHeight <= box.clientHeight + 1) break; w.style.fontStretch = n + '%' } } }
@@ -39,10 +41,11 @@ export function createSelect({ kit, foundry, nav, act }) {
     if (mode !== 'versus' && !(mirror && mode === 'training')) done[1] = true
     if (done[0] && done[1]) { ended = true; tags(); const mine = ++last; later(.6, () => { if (ended && mine === last) act('pick', { p1: WHO[at[0]], p2: WHO[at[1]], mode }) }) }
   }
+  nav.watch(() => { if (kit.now === s) tags() })          // a finger after a key, or the other way round
   s.on = (cmd, { player = 0, device } = {}) => {
     // alone, both halves of the keyboard belong to you; with two players each has their own
-    const i = mode === 'versus' ? (player < 0 ? 0 : player > 1 ? 1 : player) : done[0] ? 1 : 0; void device
-    if (cmd === 'left' || cmd === 'right') turn(i, cmd === 'left' ? -1 : 1); else if (cmd === 'up' || cmd === 'down') turn(i, 1); else if (cmd === 'ok') lock(i)
+    const i = mode === 'versus' ? (player < 0 ? 0 : player > 1 ? 1 : player) : done[0] ? 1 : 0; if (device && device !== with_[i]) { with_[i] = device; tags() }
+    if (cmd === 'left' || cmd === 'right') turn(i, cmd === 'left' ? -1 : 1); else if (cmd === 'up' || cmd === 'down') turn(i, 1); else if (cmd === 'ok') lock(mode === 'versus' && done[i] && !mirror ? 1 - i : i)          // whoever is ready may also start for the other one, who has only one fighter left
     else if (cmd === 'back') { const k = mode === 'versus' ? i : done[0] ? 0 : i; ended = false; if (done[k]) { done[k] = false; if (mode !== 'versus') done[1] = false; tags() } else act('back', { from: 'select' }) }
     return true
   }
