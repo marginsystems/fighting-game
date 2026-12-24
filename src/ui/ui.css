@@ -3,6 +3,7 @@
   position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box }
 .ui i, .ui b { font-style: normal; font-weight: inherit }
+:where(.ui h1, .ui h2, .ui h3) { margin: 0; font-size: 1em; font-weight: inherit }
 .ui .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* a digit that rolls */
@@ -64,6 +65,118 @@
 .film i { position: absolute; left: 0; right: 0; height: 11.5%; background: #000 } .film i:first-child { top: 0 } .film i:last-child { bottom: 0 }
 
 /* ---- one line of help, one line of news ---- */
-.prompt { position: absolute; left: 0; right: 0; bottom: calc(7.5% + var(--safe-b)); display: flex; justify-content: center; font-size: calc(15px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
-.toast { position: absolute; left: 0; right: 0; top: calc(13% + var(--safe-t)); display: flex; justify-content: center; font-size: calc(14px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
+.prompt { position: absolute; left: 0; right: 0; bottom: calc(7.5% + var(--safe-b)); display: flex; justify-content: center; font-size: calc(18px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
+.toast { position: absolute; left: 0; right: 0; top: calc(13% + var(--safe-t)); display: flex; justify-content: center; font-size: calc(16px * max(.86, var(--u, 1))); font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
 .key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; height: 1.65em; margin: 0 .3em; padding: 0 .45em; border-radius: 3px; background: linear-gradient(180deg, rgba(241, 240, 237, .20), rgba(241, 240, 237, .11)); font-size: .92em; font-weight: 640; line-height: 1; text-shadow: none }
+
+/* ---- screens ---- */
+.screens { position: absolute; inset: 0; font-size: calc(14px * var(--s, 1)) }
+.screen { position: absolute; inset: 0 } .screen[hidden], .versus[hidden] { display: none }
+.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 8, 8, .93), rgba(8, 8, 8, .84) 20%, rgba(8, 8, 8, .50) 40%, rgba(8, 8, 8, .14) 58%, transparent 72%) }
+.scrim.wide { background: linear-gradient(90deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .89) 34%, rgba(8, 8, 8, .60) 47%, rgba(8, 8, 8, .18) 62%, transparent 76%) }
+.scrim.both { background: linear-gradient(90deg, rgba(8, 8, 8, .90), rgba(8, 8, 8, .60) 19%, transparent 38%, transparent 62%, rgba(8, 8, 8, .60) 81%, rgba(8, 8, 8, .90)), linear-gradient(0deg, rgba(8, 8, 8, .84), rgba(8, 8, 8, .30) 16%, transparent 30%) }
+.col, .lock { position: absolute; left: calc(6.4em + var(--safe-l)); top: calc(3em + var(--safe-t)); bottom: calc(3em + var(--safe-b)); display: flex; flex-direction: column; justify-content: center }
+.col { width: 28em } .col.wide { width: 43em }
+.big { flex: none; margin: 0 0 .26em -.035em; font: 780 5.4em/.95 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .005em; text-shadow: 0 .02em .05em rgba(0, 0, 0, .5) }
+.words { position: relative; display: inline-block; white-space: nowrap } .words .w { display: block } .words .w:empty::after { content: '\200b' } .words .w + .w { position: absolute; left: 0; top: 0 }
+.rt .words .w + .w, .p2 .words .w + .w { left: auto; right: 0 }
+
+/* ---- the plate that lies on what is chosen ---- */
+.lay { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; opacity: 0; background: #ebe9e5; color: #0d0d0c; text-shadow: none } .lay.warm { background: #ffa64f }
+.lay .hot { position: absolute; inset: 0; background: #ff9a3d } .copy { position: absolute; left: 0; top: 0; display: block; white-space: nowrap }
+
+/* ---- lists and controls ---- */
+.list { position: relative; margin: 0 -.8em; pointer-events: auto; font-stretch: 88% } .row.act { height: 2.25em }
+.row { position: relative; display: flex; align-items: center; justify-content: space-between; height: 2.15em; padding: 0 .8em; cursor: pointer; white-space: nowrap }
+.row, .opt, .spot_, .tab, .plate, .speaker, .scroll { outline: none }
+@media (pointer: coarse) { .pause .note { display: none } } .label { display: block; line-height: 1 } .act .label { font: 660 1.75em/1 "LR Display", sans-serif; letter-spacing: .02em } .note { color: var(--dim); line-height: 1 }
+.head { display: flex; justify-content: space-between; align-items: flex-end; margin: 0; padding: 1.35em .8em .5em; font-weight: 640; line-height: 1; color: var(--bone) } .list > .head:first-child, .page > .head:first-child { padding-top: .2em } .head .spot_ { font-weight: 500; color: var(--dim) }
+.rt { display: flex; align-items: center; gap: .9em } .spot_ { width: 7em; text-align: right; line-height: 2.15em; cursor: pointer } .head .spot_ { line-height: 1 } .row .spot_ { font-weight: 600 }
+.rail { position: relative; display: block; overflow: hidden; height: 4px; border-radius: 1px; background: rgba(241, 240, 237, .20) }
+.track { position: relative; display: flex; align-items: center; width: 11em; height: 2.2em; cursor: pointer; touch-action: none } .track .rail { width: 100% }
+.sfill { position: absolute; inset: 0; background: #ebe9e5 } .grip { position: absolute; left: -2.5px; top: 50%; width: 5px; height: 1.2em; margin-top: -.6em; border-radius: 1px; background: #fbfaf8 }
+.value { display: flex; font-variant-numeric: tabular-nums; font-weight: 600 } .value .wheel { width: .62em; height: round(1.2em, 1px) } .value .wheel b { height: round(1.2em, 1px); line-height: round(1.2em, 1px) }
+.flick { position: relative; display: block; width: 2.5em; height: 1.2em } .flick .rail { position: absolute; inset: 0; height: auto; border-radius: 2px } .flick .hot { position: absolute; inset: 0; background: #ff9a3d }
+.knob { position: absolute; left: 2px; top: 2px; bottom: 2px; width: 1em; border-radius: 1px; background: #fbfaf8 } .state { min-width: 1.7em; text-align: right }
+.opts { position: relative; display: flex; margin-right: -.62em } .opt { position: relative; height: 1.75em; padding: 0 .62em; line-height: 1.75em; font-weight: 600; cursor: pointer }
+.plate { position: absolute; left: 0; top: 0; width: 100px; height: 100%; transform-origin: 0 0; background: rgba(241, 240, 237, .20); border-radius: 2px }
+.icon { display: block; width: 1.25em; height: 1.25em } .key.way { padding: 0; min-width: 1.65em } .key.way .icon { width: 1em; height: 1em }
+
+/* one scroller per screen, with our own thin mark */
+.rolls { position: relative; min-height: 0; margin: 0 -.8em; display: flex } .scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto } .scroll::-webkit-scrollbar { display: none } .scroll > .list { margin: 0 }
+.scroll.more { padding: .5em 0 1.4em; -webkit-mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%); mask-image: linear-gradient(transparent 0, #000 1em, #000 calc(100% - 2em), transparent 100%) }
+.bar_ { position: absolute; right: -.7em; top: .6em; bottom: .6em; width: 2px; background: rgba(241, 240, 237, .12); opacity: 0 } .bar_ i { display: block; width: 2px; height: 100px; transform-origin: 0 0; background: rgba(241, 240, 237, .62) }
+
+/* ---- title ---- */
+.lock { width: 40em } .logo { width: 40em; height: 36.4em; margin: 0 0 1.5em; flex: none } .menu, .pause .body, .result .body { width: 15em }
+.speaker { position: absolute; z-index: 3; right: calc(2em + var(--safe-r)); bottom: calc(1.7em + var(--safe-b)); display: flex; align-items: center; gap: .55em; height: 2.3em; padding: 0 .6em; cursor: pointer; pointer-events: auto; font-stretch: 88%; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) }
+.speaker .ic { position: relative; width: 1.45em; height: 1.45em } .speaker .icon { position: absolute; inset: 0; width: 100%; height: 100% } .speaker .say { text-align: right } .speaker .say .w + .w { left: auto; right: 0 }
+
+/* ---- move list ---- */
+.line { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: .7em } .line .big { margin-bottom: 0 }
+.tabs { position: relative; display: flex; gap: .4em; pointer-events: auto; margin: 0 -.8em .15em 0 } .tab { padding: 0 .47em; font: 660 1.75em/1.34 "LR Display", sans-serif; letter-spacing: .02em; cursor: pointer } .tab span { display: block; line-height: 1.34 }
+.mv { display: grid; grid-template-columns: 11.5em minmax(5.4em, 1fr) 5.4em 4.4em 5.8em 4.6em; align-items: center; min-height: 2em; padding: 0 .8em } .moves .head { padding-top: 1.1em } .mv .nm { font: 640 1.5em/1 "LR Display", sans-serif; letter-spacing: .02em }
+.mv .in { display: flex; align-items: center; gap: .22em } .mv .in .key { margin: 0 } .mv .n, .mv .g { text-align: right; font-variant-numeric: tabular-nums; font-weight: 560 } .mv .g { color: var(--dim); font-weight: 500 }
+.mv.top { margin: 0 -.8em } .mv.top span { font: inherit; font-weight: 500; letter-spacing: 0; color: var(--dim) } .mv .minus { color: rgba(241, 240, 237, .78) } .mv .none { color: rgba(241, 240, 237, .35) } .mv .in .plus { color: var(--dim); padding: 0 .1em }
+.mv.run { grid-template-columns: 11.5em 1fr } .mv.run .in { flex-wrap: wrap; gap: .3em .72em; padding: .22em 0 } .hit_ { display: flex; align-items: center; gap: .22em } .mv.say { grid-template-columns: 11.5em minmax(5.4em, 1fr) 20.2em } .mv .tx { line-height: 1.25 } .moves .scroll { display: grid } .page { grid-area: 1 / 1 }
+
+/* ---- result ---- */
+.cast { margin: 0; width: 100%; height: 8em; flex: none } .result .col { width: 31em } .result .cast { height: 8.6em; width: 46em } .lead { height: 1.4em; margin: 1.3em 0 1.1em; font-size: 1.15em; line-height: 1.4; color: var(--bone) }
+.table { margin: 0 0 1.6em; font-variant-numeric: tabular-nums } .tr { display: grid; grid-template-columns: 1fr 6.5em 6.5em; align-items: center; height: 2em } .tr .n { display: flex; justify-content: flex-end; font-weight: 600 } .tr .wheel { width: .6em; height: round(1.3em, 1px) } .tr .wheel b { height: round(1.3em, 1px); line-height: round(1.3em, 1px) }
+.tr span:first-child { color: var(--dim) } .tr.th .n { font: 660 1.5em/1 "LR Display", sans-serif; letter-spacing: .02em }
+
+/* ---- fighter select ---- */
+.pick { position: absolute; bottom: calc(7.6em + var(--safe-b)); width: 27em } .pick.p1 { left: calc(6.4em + var(--safe-l)) } .pick.p2 { right: calc(6.4em + var(--safe-r)); text-align: right } .pick .cast { height: 10.4em; margin: 1.5em 0 1.6em }
+.tag_ { font-size: 1.15em; font-weight: 600 } .line_ { font-size: 1.15em; margin-bottom: 1.1em }
+.stat { display: flex; align-items: center; height: 1.85em; gap: 1em } .stat span:first-child { width: 3.6em; color: var(--dim) } .p2 .stat { flex-direction: row-reverse } .gauge { position: relative; flex: 1; height: 4px; border-radius: 1px; background: rgba(241, 240, 237, .20); overflow: hidden } .gauge i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ebe9e5 } .p2 .gauge i { transform-origin: 100% 50% }
+.roster { position: absolute; left: 0; right: 0; bottom: calc(2.6em + var(--safe-b)); display: flex; justify-content: center; align-items: center; gap: .9em } .names { position: relative; display: flex; gap: .4em; pointer-events: auto } .name_ { padding: 0 .47em; font: 700 1.9em/1.34 "LR Display", sans-serif; letter-spacing: .02em; text-transform: uppercase; cursor: pointer; outline: none } .name_ span { display: block; line-height: 1.34 }
+.nudge { display: flex; align-items: center; justify-content: center; width: 2.4em; height: 2.4em; cursor: pointer; pointer-events: auto }
+
+/* ---- versus: two dark halves slide in along one slanted cut and leave the middle to the fighters ---- */
+.versus { position: absolute; inset: 0 } .slash { position: absolute; left: -20%; right: -20%; top: -60%; bottom: -60%; transform: rotate(-11deg) } .half { position: absolute; left: 0; right: 0; height: 50% } .half.a { top: 0; background: linear-gradient(0deg, transparent 6%, rgba(7, 7, 7, .62) 24%, rgba(7, 7, 7, .92) 46%) } .half.b { bottom: 0; background: linear-gradient(180deg, transparent 6%, rgba(7, 7, 7, .62) 24%, rgba(7, 7, 7, .92) 46%) }
+.one, .two { position: absolute; width: 60% } .one { left: calc(6.4em + var(--safe-l)); top: calc(6em + var(--safe-t)) } .two { right: calc(6.4em + var(--safe-r)); bottom: calc(6em + var(--safe-b)); text-align: right } .versus .cast { height: 16.5em } .versus .lead { display: block; margin: .75em 0 0; font-size: 1.5em }
+
+/* ---- finisher prompt ---- */
+.finish { position: absolute; left: 0; right: 0; bottom: calc(6.4em + var(--safe-b)); display: flex; flex-direction: column; align-items: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 14px rgba(0, 0, 0, .7) } .pair { display: flex; gap: 3.2em }
+.card { display: flex; flex-direction: column; align-items: center; gap: .7em; padding: .4em .6em; pointer-events: auto; cursor: pointer } .card .nm { font: 740 2.6em/1 "LR Display", sans-serif; letter-spacing: .015em } .card .in { display: flex; gap: .3em; font-size: 1.15em } .card .key { position: relative; margin: 0; min-width: 1.85em; height: 1.85em; background: rgba(14, 14, 14, .72) }
+.card .hot { position: absolute; inset: 0; border-radius: 3px; background: #ff9a3d; z-index: 0 } .card .key .icon, .card .key b { position: relative; z-index: 1 } .finish .time { width: 24em; height: 3px; margin-top: 1.1em; border-radius: 1px; background: rgba(8, 8, 8, .6) } .left { display: block; height: 100%; border-radius: 1px; background: #ebe9e5 }
+
+/* ---- training numbers ---- */
+.numbers { position: absolute; left: 0; right: 0; bottom: calc(2em + var(--safe-b)); display: flex; justify-content: center; align-items: flex-end; gap: 1.7em; text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 10px rgba(0, 0, 0, .6) } .numbers .nm { font: 700 1.7em/1 "LR Display", sans-serif; min-width: 6em; text-align: right } .numbers .nm .w + .w { left: auto; right: 0 }
+.c { display: flex; flex-direction: column; align-items: center; min-width: 3.4em } .c .v { font-size: 1.2em; font-weight: 640; line-height: 1.2; font-variant-numeric: tabular-nums } .c .v .w { text-align: center } .c .v .w + .w { left: 0; right: 0 } .c .t { font-size: .92em; line-height: 1.2; color: var(--dim) }
+
+/* ---- thumbs ---- */
+.touch { position: absolute; inset: 0; --pad: 62px; touch-action: none } .stick { position: absolute; left: calc(var(--pad) * .5 + var(--safe-l)); bottom: calc(var(--pad) * .45 + var(--safe-b)); width: calc(var(--pad) * 1.84); height: calc(var(--pad) * 1.84) }
+.base, .pad, .hold_::before, .knob_ { clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%) } .base { position: absolute; inset: 0; background: radial-gradient(closest-side, rgba(22, 22, 22, .30) 60%, rgba(22, 22, 22, .46) 82%, rgba(150, 149, 146, .36) 100%) }
+.knob_ { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; background: linear-gradient(180deg, rgba(246, 245, 242, .62), rgba(172, 171, 168, .50)) }
+.pad { position: absolute; width: var(--pad); height: var(--pad); display: flex; align-items: center; justify-content: center; background: radial-gradient(closest-side, rgba(22, 22, 22, .46) 72%, rgba(150, 149, 146, .40) 100%); font: 700 calc(var(--pad) * .42)/1 "LR Display", sans-serif } .pad span { position: relative } .pad .icon { width: calc(var(--pad) * .44); height: calc(var(--pad) * .44) }
+.pad .hot { position: absolute; inset: 0; background: radial-gradient(circle, rgba(255, 172, 92, .92), rgba(240, 116, 36, .78)) }
+.hold_ { position: absolute; top: calc(7.2em * var(--u, 1) * 1.1 + 12px + var(--safe-t)); left: 50%; width: 34px; height: 34px; margin-left: -17px; display: flex; align-items: center; justify-content: center } .hold_::before { content: ''; position: absolute; inset: 0; background: rgba(18, 18, 18, .46) } .hold_ .icon { position: relative; width: 17px; height: 17px } .hold_::after { content: ''; position: absolute; inset: -8px } [data-shape=mini] .hold_ { top: calc(46px + var(--safe-t)); width: 28px; height: 28px; margin-left: -14px }
+.turnit { position: absolute; left: 0; right: 0; bottom: 17%; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) } .phone { display: block; width: 22px; height: 38px; border-radius: 4px; background: linear-gradient(180deg, rgba(241, 240, 237, .92), rgba(186, 185, 182, .85)) }
+
+/* ---- a phone held sideways ---- */
+:is([data-shape=low], [data-shape=mini]) .row { height: 2.5em } :is([data-shape=low], [data-shape=mini]) .spot_ { line-height: 2.5em } :is([data-shape=low], [data-shape=mini]) .head .spot_ { line-height: 1 }
+:is([data-shape=low], [data-shape=mini]) .lock { flex-direction: row; align-items: center; justify-content: flex-start; width: auto; left: calc(2.4em + var(--safe-l)) } :is([data-shape=low], [data-shape=mini]) .logo { margin: 0 }
+[data-shape=low] .title .scrim { background: linear-gradient(90deg, rgba(8, 8, 8, .92), rgba(8, 8, 8, .82) 44%, rgba(8, 8, 8, .60) 60%, rgba(8, 8, 8, .14) 80%, transparent 92%) } [data-shape=low] .moves .scrim { background: linear-gradient(90deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .88) 60%, rgba(8, 8, 8, .72) 80%, rgba(8, 8, 8, .40)) } [data-shape=low] .lock { gap: 3em } [data-shape=low] .logo { width: 26em; height: 23.7em } [data-shape=low] .menu { width: 13em }
+[data-shape=low] .col { left: calc(3.4em + var(--safe-l)); top: calc(1.5em + var(--safe-t)); bottom: calc(1em + var(--safe-b)) } [data-shape=low] .big { font-size: 3.7em }
+[data-shape=low] .pick { width: 16em; bottom: calc(4em + var(--safe-b)) } [data-shape=low] .pick.p1 { left: calc(3em + var(--safe-l)) } [data-shape=low] .pick.p2 { right: calc(3em + var(--safe-r)) } [data-shape=low] .pick .cast { height: 5.4em; margin: .7em 0 .9em } [data-shape=low] .line_ { height: 2.7em; margin-bottom: .5em } [data-shape=low] .line_ .w { white-space: normal; width: 13.9em } [data-shape=low] .stat { height: 1.5em } [data-shape=low] .roster { bottom: calc(1.1em + var(--safe-b)) }
+[data-shape=low] .one { left: calc(3em + var(--safe-l)); top: calc(2em + var(--safe-t)) } [data-shape=low] .two { right: calc(3em + var(--safe-r)); bottom: calc(2em + var(--safe-b)) } [data-shape=low] .versus .cast { height: 8em }
+[data-shape=low] .result .cast { height: 4.4em; width: 30em } [data-shape=low] .lead { margin: .8em 0 .6em } [data-shape=low] .table { margin-bottom: .7em } [data-shape=low] .tr { height: 1.7em }
+[data-shape=low] .finish { bottom: calc(1.6em + var(--safe-b)) } [data-shape=low] .pair { gap: 1.6em } [data-shape=low] .card .nm { font-size: 1.9em } [data-shape=low] .finish .time { width: 17em; margin-top: .8em } [data-shape=low] .numbers { bottom: calc(1em + var(--safe-b)); gap: .9em } [data-shape=low] .speaker { right: calc(1em + var(--safe-r)); bottom: calc(.7em + var(--safe-b)) }
+
+/* ---- the small box phones get on the arcade page ---- */
+[data-shape=mini] .lock { gap: 1.4em; left: calc(1.4em + var(--safe-l)) } [data-shape=mini] .logo { width: 15.4em; height: 14em } [data-shape=mini] .menu { width: 11.4em } [data-shape=mini] .note { display: none } [data-shape=mini] .act .label { font-size: 1.5em }
+[data-shape=mini] .col { left: calc(1.6em + var(--safe-l)); right: calc(2em + var(--safe-r)); top: calc(.8em + var(--safe-t)); bottom: calc(.8em + var(--safe-b)); width: auto } [data-shape=mini] .big { font-size: 2.1em; margin-bottom: .2em } [data-shape=mini] .scrim { background: linear-gradient(90deg, rgba(8, 8, 8, .92), rgba(8, 8, 8, .80) 40%, rgba(8, 8, 8, .50) 80%, rgba(8, 8, 8, .40)) } [data-shape=mini] .scrim.both { background: linear-gradient(90deg, rgba(8, 8, 8, .88), rgba(8, 8, 8, .50) 26%, transparent 42%, transparent 58%, rgba(8, 8, 8, .50) 74%, rgba(8, 8, 8, .88)), linear-gradient(0deg, rgba(8, 8, 8, .84), transparent 34%) }
+[data-shape=mini] .track { width: 7.4em } [data-shape=mini] .row .spot_ { width: 6em } [data-shape=mini] .head .spot_ { width: 6em } [data-shape=mini] .speaker { right: calc(.6em + var(--safe-r)); bottom: calc(.3em + var(--safe-b)) } [data-shape=mini] .speaker .say { display: none }
+[data-shape=mini] .pick { width: 10.6em; bottom: calc(2.8em + var(--safe-b)) } [data-shape=mini] .pick.p1 { left: calc(1.4em + var(--safe-l)) } [data-shape=mini] .pick.p2 { right: calc(1.4em + var(--safe-r)) } [data-shape=mini] .pick .cast { height: 3.1em; margin: .4em 0 .7em } [data-shape=mini] .line_ { display: none } [data-shape=mini] .stat { height: 1.35em; gap: .7em } [data-shape=mini] .roster { bottom: calc(.4em + var(--safe-b)); gap: .3em } [data-shape=mini] .name_ { font-size: 1.5em }
+[data-shape=mini] .one { left: calc(1.6em + var(--safe-l)); top: calc(1em + var(--safe-t)) } [data-shape=mini] .two { right: calc(1.6em + var(--safe-r)); bottom: calc(1em + var(--safe-b)) } [data-shape=mini] .versus .cast { height: 5em } [data-shape=mini] .versus .lead { font-size: 1.15em }
+[data-shape=mini] .result .cast { height: 2.6em; width: 100% } [data-shape=mini] .result .lead { margin: .5em 0 .3em } [data-shape=mini] .result .table { position: absolute; right: 0; bottom: 1.2em; width: 15em; margin: 0 } [data-shape=mini] .result .body { width: 13em } [data-shape=mini] .tr { height: 1.7em; grid-template-columns: 1fr 4.2em 4.2em } [data-shape=mini] .tr.th .n { font-size: 1.2em }
+[data-shape=mini] .finish { bottom: auto; top: 20% } [data-shape=mini] .pair { gap: .6em } [data-shape=mini] .card { gap: .4em } [data-shape=mini] .card .nm { font-size: 1.6em } [data-shape=mini] .finish .time { width: 14em; margin-top: .5em } [data-shape=mini] .numbers { bottom: auto; top: 28%; gap: .5em } [data-shape=mini] .numbers .nm { display: none }
+
+/* ---- a phone held upright ---- */
+[data-shape=tall] .row { height: 2.75em } [data-shape=tall] .spot_ { line-height: 2.75em; width: 6em } [data-shape=tall] .head .spot_ { line-height: 1 } [data-shape=tall] .col, [data-shape=tall] .lock { left: calc(1.8em + var(--safe-l)); right: calc(1.8em + var(--safe-r)); width: auto } [data-shape=tall] .lock { top: calc(1.6em + var(--safe-t)); bottom: calc(3.4em + var(--safe-b)); justify-content: flex-end } [data-shape=tall] .logo { width: 22em; height: 20em } [data-shape=tall] .speaker .say { display: none } [data-shape=tall] .bar_ { right: -.2em } [data-shape=tall] .big { font-size: 4em } [data-shape=tall] .track { width: 9em }
+[data-shape=tall] .scrim { background: linear-gradient(180deg, rgba(8, 8, 8, .34), rgba(8, 8, 8, .60) 30%, rgba(8, 8, 8, .84) 60%, rgba(8, 8, 8, .92)) } [data-shape=tall] .scrim.both { background: linear-gradient(0deg, rgba(8, 8, 8, .92), rgba(8, 8, 8, .70) 24%, transparent 48%) }
+[data-shape=tall] .pick { width: 11.6em; bottom: calc(7em + var(--safe-b)) } [data-shape=tall] .pick.p1 { left: calc(1.6em + var(--safe-l)) } [data-shape=tall] .pick.p2 { right: calc(1.6em + var(--safe-r)) } [data-shape=tall] .pick .cast { height: 4.2em; margin: .7em 0 1em } [data-shape=tall] .line_ { font-size: .95em; font-stretch: 80%; height: 2.7em; margin-bottom: .8em } [data-shape=tall] .line_ .w { white-space: normal; width: 12.2em } [data-shape=tall] .p2 .line_ .w { margin-left: auto }
+[data-shape=tall] .one { left: calc(1.8em + var(--safe-l)); top: 16%; width: 82% } [data-shape=tall] .two { right: calc(1.8em + var(--safe-r)); bottom: 16%; width: 82% } [data-shape=tall] .versus .cast { height: 8em }
+[data-shape=tall] .result .cast { height: 4.6em; width: 100% } [data-shape=tall] .finish { bottom: 30% } [data-shape=tall] .pair { gap: .8em } [data-shape=tall] .card .nm { font-size: 1.8em } [data-shape=tall] .finish .time { width: 16em } [data-shape=tall] .numbers { bottom: 32%; gap: .7em } [data-shape=tall] .numbers .nm { display: none }
+:is([data-shape=tall], [data-shape=mini]) .mv { grid-template-columns: 9.4em 1fr 4.6em } :is([data-shape=tall], [data-shape=mini]) .mv .more { display: none } :is([data-shape=tall], [data-shape=mini]) .mv.say { grid-template-columns: 9.4em 6.3em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run { grid-template-columns: 5.4em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run .in { gap: .3em .48em } :is([data-shape=tall], [data-shape=mini]) .mv .tx { padding: .5em 0 }

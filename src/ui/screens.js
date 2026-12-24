@@ -1,0 +1,172 @@
+// Title, pause, move list, settings, training, finisher prompt and result. Each screen knows how to come and how to leave; the flow of the game decides when.
+import { move, springs, wheels, later, loop, SNAP, SOFT, HIT } from './spring.js'
+import { el, clamp } from './dom.js'
+import { list, words } from './controls.js'
+import { cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
+import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO } from './facts.js'
+import { fonts } from './fonts.js'
+import { LOGO } from './logo.js'
+import { marker } from './mark.js'
+
+// the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
+const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, rumble: true, dummy: 'stand', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+// what leaves is gone before the next thing stands there
+const AWAY = { f: 9, z: 1 }
+const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
+
+// a word cast in steel that stands where an element of the page stands
+export function casting(foundry, place, text, { align = 'mid', px, ...o }, start, set) {
+  let slot = null, was = null
+  const box = () => { const u = place.closest('.ui'), w = place.offsetWidth, h = place.offsetHeight; let x = 0, y = 0; for (let e = place; e && e !== u; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop } x -= u.clientWidth / 2; return { l: x, r: x + w, y: u.clientHeight / 2 - y - h / 2, w, h } }
+  const stand = (p) => { const [half, up] = slot.word.inner.map((n) => n / foundry.forge.ratio); slot.x = align === 'left' ? p.l + half : align === 'right' ? p.r - half : (p.l + p.r) / 2; slot.y = px === 'high' ? p.y : p.y + p.h / 2 - up }
+  const me = {
+    get slot() { return slot }, text,
+    show(from = start, then = set) { if (slot || !foundry) return slot; const p = was = box(); slot = foundry.put({ text: me.text, dark: .35, ...o, wide: p.w, px: px === 'high' ? p.h / .8 : p.w }, from); stand(p); then?.(slot); return slot },
+    size() { if (!slot) return; const p = box(); if (Math.abs(p.w - was.w) + Math.abs(p.h - was.h) > 1) { was = p; slot.recast({ wide: p.w, px: px === 'high' ? p.h / .8 : p.w }) } stand(p) },
+    // leaves cut in two, or slides away (x)
+    hide({ f = 3, x = 0 } = {}) { const s = slot; if (!s) return; slot = null; s.v.to({ fade: 0 }, { f, z: 1 }); if (x) s.v.to({ x }, { f: 2, z: 1 }); else s.v.to({ slide: 26, open: 4 }, { f: 2.4, z: 1 }); later(.6, s.free) },
+  }
+  return me
+}
+
+export function createScreens({ root, foundry, nav, act, config, changed }) {
+  // front lies over the thumbs, so a finger can choose a finisher by its name
+  const layer = el('div.screens'), front = el('div.screens.front'); root.append(layer); let now = null; const before = [], all = {}, screens = { all }
+  // what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together
+  const labels = (player = 0) => (nav.device === 'pad' ? config.pad : nav.device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(first(config.keys[player === 1 ? 1 : 0][k]))])))
+  const signs = (steps, L, face = 1) => steps.flatMap((k) => (k === 'G' && !L.G ? ['A', '+', 'B'] : [k === 'fwd' || k === 'back' ? ((k === 'fwd') === (face > 0) ? 'right' : 'left') : k])).map((k) => (k === '+' ? el('span.plus', '+') : cap(k, L)))
+
+  // the frame every screen shares: a dark side that keeps text readable, a heading, a body
+  function sheet(name, { label, scrim = '' } = {}) {
+    const dark = el('i.scrim' + (scrim && '.' + scrim)), box = el('section.screen.' + name, { role: 'region', 'aria-label': label, hidden: true }, dark), d = move(dark, { o: 0 }); layer.append(box); let turn = 0
+    const s = { name, box, dark: d, parts: [], put(e, o = {}) { const m = move(e, { x: o.x ?? -26, y: o.y ?? 0, o: 0 }); s.parts.push({ m, x: o.x ?? -26, y: o.y ?? 0, wait: o.wait || 0 }); return m }, come(p, after = 0) { p.m.set({ x: p.x, y: p.y }); p.m.to({ x: 0, y: 0, o: 1 }, SOFT, p.wait + after) }, enter(after = 0) { turn++; box.hidden = false; d.to({ o: 1 }, { f: 1.8, z: 1 }); for (const p of s.parts) s.come(p, after); s.list?.enter((s.wait || .06) + after); s.came?.() }, leave() { const mine = ++turn; d.to({ o: 0 }, { f: 2.2, z: 1 }); for (const p of s.parts) p.m.to({ x: p.x * .6, y: p.y * .6, o: 0 }, AWAY); s.list?.leave(); s.went?.(); return new Promise((go) => later(.42, () => { if (mine === turn) box.hidden = true; go() })) }, on(cmd, info) { return s.list ? s.list.on(cmd, info) : true }, size() { s.list?.size(); s.fit?.() } }
+    return s
+  }
+  const open = (s, keep = false) => { const old = now; if (keep && old) before.push(old); else before.length = 0; now = s; old?.leave(); s.enter(old ? .10 : 0); nav.set(s); changed(s.name) }
+  const back = (from) => { const s = before.pop(); if (!s) { act('back', { from }); return } now.leave(); now = s; s.enter(.10); nav.set(s); changed(s.name); act('back', { from }) }
+  const close = () => { before.length = 0; if (!now) return Promise.resolve(); const p = now.leave(); now = null; nav.set(null); changed(null); return p }
+
+  /* ---- title ---- */
+  const title = () => {
+    const s = sheet('title', { label: 'Last Rites' }), logo = el('h1.logo', { 'aria-label': 'Last Rites' }), menu = el('div.menu'); s.box.append(el('div.lock', logo, menu)); let best = null
+    // it comes out of the fire white-hot, cools down, and only the blade stays in the heat
+    const cast = casting(foundry, logo, LOGO.text, { ...LOGO, dark: .7 }, { fade: 0, scale: 1.16, heat: 1.5, keep: 1.1 }, (w) => {
+      const v = w.v, foot = () => { const [x, half, , low] = w.word.foot.map((n) => n / foundry.forge.ratio); return { x, y: low + half * 5, box: [w.word.foot[1], w.word.foot[1] * 4] } }
+      v.to({ fade: 1 }, { f: 5, z: 1 }); v.to({ scale: 1 }, { f: 2.6, z: .9 }); v.to({ heat: 0 }, { f: .42, z: 1 }, .18); v.to({ sweep: 1.8 }, { f: .42, z: 1 }, 1); v.to({ keep: .86 }, { f: .3, z: 1 }, .4); later(.12, () => w.spark(110, 1))
+      // the blade breathes, now and then sparks fall from it and light runs over the steel
+      let next = 2.4, sweep = 6; w.each = (_, dt) => { if (w.done) return; if (w.t > 3) v.set({ keep: .86 + .05 * Math.sin(w.t * 1.3) + .03 * Math.sin(w.t * 5.1) }); if ((next -= dt) < 0) { next = 1.4 + (w.t * 7919 % 1) * 2.8; w.spark(9 + (w.t * 997 % 9 | 0), .26, 0, foot()) } if ((sweep -= dt) < 0) { sweep = 8; v.set({ sweep: -1.9 }); v.to({ sweep: 1.9 }, { f: .34, z: 1 }) } }
+    })
+    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
+    s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
+    s.came = () => fonts().then(() => now === s && cast.show()); s.went = () => cast.hide(); s.fit = () => cast.size(); s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
+    s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
+    return s
+  }
+
+  /* ---- pause ---- */
+  const pause = () => {
+    const s = sheet('pause', { label: 'Paused' }), h = el('h2.big', 'Paused'), body = el('div.body'); s.box.append(el('div.col', h, body)); s.put(h)
+    s.fill = (d = {}) => {
+      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => open(screens.options(), true) }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, { text: 'Restart', go: () => act('restart') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave the fight', go: () => act('title') }]
+      if (s.list && s.for === !!d.training) return; s.for = !!d.training; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+    }
+    s.fill(); return s
+  }
+
+  /* ---- settings ---- */
+  const tell = (name) => (value) => { config[name] = value; if (name === 'sound') speaker.set(value); act('set', { name, value }) }
+  const paged = (name, label, items) => { const s = sheet(name, { label }), h = el('h2.big', label), roll = el('div.scroll'), bar = scrollbar(roll); s.box.append(el('div.col', h, el('div.rolls', roll, bar.box))); s.put(h); s.list = list({ label, nav, items, onBack: () => back(name) }); roll.append(s.list.box); s.came = () => bar.look(); s.fit = () => bar.look(); return s }
+  const settings = () => {
+    const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => first(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
+    const s = paged('settings', 'Settings', [
+      { kind: 'switch', text: 'Sound', name: 'sound', value: c.sound, change: tell('sound') }, ...[['master', 'Volume'], ['music', 'Music'], ['effects', 'Hits and place'], ['voices', 'Voices']].map(([n, text]) => ({ kind: 'slide', text, name: n, value: c[n], change: tell(n) })),
+      { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full']], change: tell('quality') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') }, { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
+      { kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key),
+    ])
+    s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'rumble']) s.list.value(n, config[n]); s.list.rows.find((r) => r.name === 'quality').say(config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
+    return s
+  }
+  // what the dummy does and what training shows
+  const options = () => {
+    const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['fight', 'Fight']], change: train('dummy') }, { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
+    s.fill = () => { for (const n of ['dummy', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
+  }
+  const train = (name) => (value) => { config[name] = value; if (name === 'numbers') panel.show(value && panel.on); act('train', { name, value }) }
+
+  /* ---- move list ---- */
+  const moves = () => {
+    const s = sheet('moves', { label: 'Moves', scrim: 'wide' }), h = words('big', 'Moves'), tabs = el('div.tabs', { role: 'tablist' }), roll = el('div.scroll', { tabindex: '-1' }), bar = scrollbar(roll), head = el('div.mv.top', el('span.nm', 'Move'), el('span.in', 'Input'), el('span.n', 'Damage'), el('span.n.more', 'Start'), el('span.n.more', 'On block'), el('span.g.more', 'Block'))
+    s.box.append(el('div.col.wide', el('div.line', h.box, tabs), head, el('div.rolls', roll, bar.box))); s.put(h.box); s.put(tabs, { wait: .03 }); s.put(head, { wait: .05 }); let who = WHO[0], at = 0
+    const tab = WHO.map((w) => { const e = el('span.tab', { role: 'tab', tabindex: '-1', 'aria-selected': 'false', onclick: () => turn(w) }, el('span', NAME(w))); return e }); tabs.append(...tab); const plate = marker(tabs, tab.map((e) => e.firstChild))
+    const pages = WHO.map((w) => { const page = el('div.page', { role: 'table', 'aria-label': NAME(w) }); page.m = move(page, { x: 0, o: 0 }); roll.append(page); return page })
+    const cell = (kind, text) => el('span.' + kind, { role: 'cell' }, text), row = (kind, name, ...more) => el('div.mv' + kind, { role: 'row' }, el('span.nm', { role: 'rowheader' }, name), ...more), keys = (steps, L) => el('span.in', { role: 'cell' }, signs(steps, L))
+    const write = () => {
+      const L = labels(); pages.forEach((page, i) => page.replaceChildren(...moveList(WHO[i]).flatMap(([group, rows]) => [el('h3.head', group), ...rows.map((r) => row('', r.name, keys(r.steps, L), cell('n', String(r.damage)), cell('n.more', String(r.start)), cell('n.more.' + (r.even[0] === '+' ? 'plus' : r.even ? 'minus' : 'none'), r.even || '·'), cell('g.more', r.guard)))]),
+        el('h3.head', 'Combos'), ...combos(WHO[i]).map((c, n) => row('.run', `Combo ${n + 1}`, el('span.in', { role: 'cell' }, c.map((steps) => el('span.hit_', signs(steps, L)))))),
+        el('h3.head', 'Last rites'), ...endings(WHO[i]).map((f, n) => row('.say', f.name, keys(f.steps, L), cell('tx', n ? '' : 'When your rival sways at the end.'))),
+        el('h3.head', 'Basics'), ...BASICS.map(([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text)))))
+    }
+    const turn = (w, now) => { const i = WHO.indexOf(w), d = i > WHO.indexOf(who) ? 1 : -1, same = w === who; who = w; tab.forEach((e, k) => { e.setAttribute('aria-selected', String(k === i)); e.tabIndex = k === i ? 0 : -1 }); plate.to(i, now); pages.forEach((p, k) => { if (k === i) { if (!same) p.m.set({ x: 40 * d }); p.m.to({ x: 0, o: 1 }, SOFT) } else p.m.to({ x: -40 * d, o: 0 }, SNAP); p.setAttribute('aria-hidden', String(k !== i)) }) }
+    const glide = springs({ y: 0 }, ({ y }) => { if (now === s) roll.scrollTop = y })
+    s.on = (cmd) => { if (cmd === 'back') back('moves'); else if (cmd === 'left' || cmd === 'right') turn(WHO[(WHO.indexOf(who) + (cmd === 'left' ? WHO.length - 1 : 1)) % WHO.length]); else if (cmd === 'up' || cmd === 'down') { at = clamp((Math.abs(roll.scrollTop - glide.at('y')) > 2 ? roll.scrollTop : glide.goal('y')) + (cmd === 'up' ? -90 : 90), 0, Math.max(0, roll.scrollHeight - roll.clientHeight)); if (Math.abs(roll.scrollTop - glide.at('y')) > 2) glide.set({ y: roll.scrollTop }); glide.to({ y: at }, SOFT) } return true }
+    s.fill = (d = {}) => { if (!WHO.includes(d.who)) return; if (now === s) turn(d.who); else who = d.who }; s.came = () => { write(); plate.size(); turn(who, true); plate.show(true); roll.scrollTop = 0; glide.set({ y: 0 }); bar.look(); later(.16, () => now === s && tab[WHO.indexOf(who)].focus({ preventScroll: true })) }; s.fit = () => { plate.size(); bar.look() }; nav.watch(() => now === s && write()); return s
+  }
+
+  /* ---- result ---- */
+  const result = () => {
+    const s = sheet('result', { label: 'Result' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
+    s.list = list({ label: 'Next', role: 'menu', nav, items: [{ text: 'Rematch', go: () => act('rematch') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.append(s.list.box); s.wait = .5
+    s.fill = (d = {}) => {
+      const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak != null ? `${d.streak} in a row` + (d.best ? `, best ${d.best}` : '') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
+      const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n', { role: 'columnheader' }, names[0]), el('span.n', { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v) => { const e = el('span.n', { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a), cell(b)) }))
+      s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { wait: .32 + i * .03 }))
+      if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
+      if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
+    }
+    s.came = () => fonts().then(() => { if (now !== s) return; cast ||= casting(foundry, name, s.text, { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
+    s.went = () => { cast?.hide(); cast = null }; s.fit = () => cast?.size(); return s
+  }
+
+  /* ---- finisher prompt: two ways to end it, with their keys and the time that is left ---- */
+  const finish = (() => {
+    const row = el('div.fin.pair'), line = el('i.left'), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = [], stop = null, left = 0, all = 1
+    return {
+      // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1
+      show(items, { time = 4, face = 1, player = 0 } = {}) {
+        if (!items?.length) { stop?.(); stop = null; m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
+        cards = items.map((f, i) => { const steps = signs(f.keys || f.input || [], labels(player), face), lit = steps.map((e) => { const hot = el('i.hot'); e.append(hot); return move(hot, { o: 0 }) }), e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 }); cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05); return { id: f.id, e, lit, cm } })
+        row.replaceChildren(...cards.map((c) => c.e)); m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT); left = all = time; stop?.(); t.set({ sx: 1 }); stop = time ? loop((dt) => { left = Math.max(0, left - dt); t.set({ sx: left / all }); if (!left) { stop = null; return false } }) : null; return Promise.resolve()
+      },
+      // how many keys of which finisher are already right; done = this one happens
+      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: 0 }, SNAP) } },
+    }
+  })()
+
+  /* ---- numbers of the last move, in training ---- */
+  const panel = (() => {
+    const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c', v.box, el('span.t', text)) } }), name = words('nm', 'Last move'), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
+    const p = { on: false, show(on) { m.to({ y: on ? 0 : 20, o: on ? 1 : 0 }, on ? SOFT : SNAP) }, set(o) { const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')) } }; return p
+  })()
+
+  /* ---- sound on or off, always one click away outside of a fight ---- */
+  const speaker = (() => {
+    const waves = el('span.wv', icon(WAVES)), cross = el('span.wv', icon(CROSS)), say = words('say', 'Sound off'), box = el('div.speaker', { role: 'switch', tabindex: '0', 'aria-checked': 'false', 'aria-label': 'Sound', onclick: () => flip() }, say.box, el('span.ic', icon(SPEAKER), waves, cross)), m = move(box, { y: 14, o: 0 }), w = move(waves, { o: 0 }), x = move(cross, { o: 1 }); let on = false
+    const flip = () => { p.set(!on); config.sound = on; screens.all.settings?.list.value('sound', on); act('set', { name: 'sound', value: on }) }, p = { box, flip, get on() { return on }, set(v) { v = !!v; if (v === on) return; on = v; box.setAttribute('aria-checked', String(v)); w.to({ o: v ? 1 : 0 }); x.to({ o: v ? 0 : 1 }); say.set(v ? 'Sound on' : 'Sound off'); box.classList.toggle('on', v) }, show(v) { m.to({ y: v ? 0 : 14, o: v ? 1 : 0 }, v ? SOFT : SNAP) } }
+    layer.append(box); box.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') { flip(); e.stopPropagation(); e.preventDefault() } }); return p
+  })()
+
+  // a thin line that shows how far a list is scrolled; the browser's own bar is hidden
+  function scrollbar(roll) {
+    const grip = el('i'), box = el('span.bar_', grip), g = springs({ y: 0, h: 100, o: 0 }, ({ y, h, o }) => { grip.style.transform = `translate3d(0,${y.toFixed(1)}px,0) scaleY(${(h / 100).toFixed(4)})`; box.style.opacity = o.toFixed(3) })
+    const look = () => { const a = roll.scrollHeight, b = roll.clientHeight, more = a > b + 2; g.to({ y: more ? roll.scrollTop / a * b : 0, h: more ? b * b / a : b, o: more ? 1 : 0 }, { f: 7, z: 1 }); roll.classList.toggle('more', more) }; roll.addEventListener('scroll', look, { passive: true }); return { box, look }
+  }
+
+  const make = { title, pause, settings, options, moves, result }; for (const n in make) screens[n] = () => (all[n] ||= make[n]())
+  return {
+    layer, front, sheet, open, back, close, speaker, panel, finish, labels, screens, get now() { return now },
+    size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },
+    show(name, data, keep) { const s = screens[name](); s.fill?.(data || {}); if (now !== s) open(s, keep) },
+    refresh() { for (const n of ['settings', 'options']) all[n]?.fill(); speaker.set(config.sound) },
+  }
+}

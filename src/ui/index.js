@@ -1,39 +1,74 @@
-// The interface: fight display, announcements and, soon, every screen. It shows what it is told and sends wishes through onAction(name, data). No rules of the game in here.
+// The interface: fight display, announcements and every screen. It shows what it is told and sends wishes through onAction(name, data). No rules of the game in here.
+//
+// onAction gets
+//   play { mode: 'ladder' | 'versus' | 'training' }      chosen on the title            hover { p1, p2, side }   the fighters looked at in the choice
+//   pick { p1, p2, mode }    both fighters are chosen     resume, restart, select, title, rematch                 from pause and result, no data
+//   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
+//   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
+//   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
 import './ui.css'
-import { move, drive, after, still, SNAP, SOFT } from './spring.js'
+import { move, drive, later, still, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { fonts } from './fonts.js'
 import { createFoundry } from './forge.js'
 import { createHud } from './hud.js'
 import { createCalls } from './calls.js'
+import { createNav } from './nav.js'
+import { createScreens, defaults } from './screens.js'
+import { createSelect, createVersus } from './select.js'
+import { createTouch } from './touch.js'
 
 // 'Press [Enter]' becomes words and a key
 export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => (t[0] === '[' && t.length > 2 ? el('span.key', t.slice(1, -1)) : t))
 
 export function createUI(root, { onAction = () => {} } = {}) {
-  const canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), help = el('div.prompt', { role: 'status' }), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box, canvas, news, help)
-  root.replaceChildren(box); const bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), toast = move(news, { y: -10, o: 0 })
-  let wide = false, hudWas = false, turn = 0, driven = false
-  const size = () => { const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'; box.style.setProperty('--u', clamp(Math.min(w / 1720, h / 968), .62, 2.4).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h) }
+  const config = defaults(), canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), help = el('div.prompt', { role: 'status' }), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
+  const ui = {}, act = (name, data = {}) => ui.onAction(name, data), nav = createNav(); root.replaceChildren(box)
+  // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
+  const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
+  const changed = (name) => {
+    ui.speaker.show(!!name); if (!name) { if (lent?.hud) hud.show(true); if (lent?.touch) touch.show(true); lent = null; return }
+    lent = OVER.includes(name) ? lent || { hud: hud.shown, touch: touch.on } : null; hud.show(false); touch.show(false)
+  }
+  // title, choice and result lie over a fight that nobody plays: what it wants to say is not shown
+  const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
+  const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news, help); ui.speaker = kit.speaker
+  const touch = createTouch({ root: box, act, config }); box.append(kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), toast = move(news, { y: -10, o: 0 })
+  let wide = null, turn = 0, driven = false
+  const size = () => {
+    const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
+    box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(w / 388, .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
+  }
   addEventListener('resize', size); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
-  const ui = {
-    box, ready, onAction, open: null,
+  Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
+  Object.assign(ui, {
+    box, ready, onAction, config,
+    // casts every announcement ahead of time, one a picture; call it behind the loading picture
+    warm: () => calls.warm(),
     hud: {
-      show: (on = true) => hud.show(on), tag: hud.tag, combo: hud.combo, fresh: hud.fresh,
-      set(s) { if (still && !driven) drive(1 / 60); hud.set(s) },
+      show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
+      set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.p1; if (p) touch.ready(p.meter) },
     },
     // only for pages that make their pictures one by one (?still): moves everything on by so many seconds
     update(real) { driven = true; drive(real) },
-    call: (name, data) => calls.call(name, data),
-    // casts every word of a fight ahead of time; call it behind the loading picture and wait for it
-    warm: () => calls.warm(),
-    // black bars for a scene; the fight display steps aside and comes back
-    letterbox(on = true) { if (on === wide) return quiet(); wide = on; if (on) { hudWas = hud.shown !== false; hud.show(false) } else if (hudWas) hud.show(true); bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
+    call(name, data) { if (away()) return quiet(); if (/^(round|final|fight)/i.test(name)) hud.show(true); return calls.call(name, data) },
+    // black bars for a scene; the fight display and the thumbs step aside and come back
+    letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
     prompt(text) { if (!text) return hint.to({ y: 14, o: 0 }, SNAP); help.replaceChildren(el('span', keyed(text))); return hint.to({ y: 0, o: 1 }, SNAP) },
-    toast(text, seconds = 1.8) { const mine = ++turn; news.replaceChildren(el('span', keyed(text))); toast.set({ y: -10 }); toast.to({ y: 0, o: 1 }, SNAP); return after(seconds).then(() => (mine === turn ? toast.to({ y: -8, o: 0 }, SNAP) : null)) },
-    // these screens arrive with the next pull request
-    versus: quiet, title() {}, select() {}, pause() {}, moves() {}, result() {}, finishers() {}, close: quiet, touch: { show() {}, ready() {} }, sound() {},
-    dispose() { removeEventListener('resize', size); root.replaceChildren() },
-  }
+    toast(text, seconds = 1.8) { const mine = ++turn; news.replaceChildren(el('span', keyed(text))); toast.set({ y: -10 }); toast.to({ y: 0, o: 1 }, SNAP); return new Promise((go) => later(seconds, () => { if (mine === turn) toast.to({ y: -8, o: 0 }, SNAP); go() })) },
+    // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
+    title(d) { clean(); kit.show('title', d) },
+    select(d) { clean(); choose.fill(d || {}); if (kit.now !== choose) kit.open(choose); else choose.came() },
+    versus(a, b, o) { clean(); kit.close(); hud.show(false); touch.show(false); return versus.show(a, b, o) },
+    pause(d) { kit.show('pause', d) }, moves(who) { kit.show('moves', { who }, !!kit.now) }, settings(values) { if (values) ui.set(values); kit.show('settings', {}, !!kit.now) }, options(values) { if (values) ui.set(values); kit.show('options', {}, !!kit.now) }, result(d) { clean(); kit.show('result', d) },
+    // the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.js gives them
+    set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
+    // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
+    training(d) { if (d === false) { kit.panel.on = false; kit.panel.show(false); return } if (!kit.panel.on) { kit.panel.on = true; kit.panel.show(config.numbers) } if (d && d !== true) kit.panel.set(d) },
+    // finishers(FINISHERS[who], { time, face: -1 when the winner looks to the left, player: whose keys }), finishers.step(id, n, done), finishers() hides them
+    finishers: Object.assign((items, o) => { touch.calm(!!items?.length); return kit.finish.show(items, o) }, { step: kit.finish.step }),
+    close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
+    dispose() { removeEventListener('resize', size); nav.dispose(); touch.dispose(); root.replaceChildren() },
+  })
   return ui
 }

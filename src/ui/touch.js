@@ -1,0 +1,39 @@
+// Thumbs: a stick that comes to the left thumb, five buttons for the right one, several fingers at once. read() gives the same bits as the keys.
+import { move, springs, SNAP, SOFT } from './spring.js'
+import { el, clamp } from './dom.js'
+import { icon, FLAME } from './glyphs.js'
+import { IN } from '../sim/match.js'
+
+const PLACES = [['A', 'Light', 2.45, .28], ['B', 'Medium', 1.28, .60], ['C', 'Heavy', .16, 1.03], ['S', 'Special', 1.97, 1.51], ['T', 'Fire', .82, 1.94]]        // right and bottom of the corner, in button sizes
+export function createTouch({ root, act, config }) {
+  const base = el('i.base'), knob = el('i.knob_'), stick = el('div.stick', base, knob), pads = PLACES.map(([k, name]) => { const hot = el('i.hot'), e = el('div.pad.' + k, { role: 'button', 'aria-label': name }, hot, el('span', k === 'T' ? icon(FLAME) : config.touch[k])); return { k, e, m: move(e, { x: 0, y: 0, s: 1 }), hot: move(hot, { o: 0 }), held: 0, x: 0, y: 0 } }), stop = el('div.hold_', { role: 'button', 'aria-label': 'Pause' }, icon('M7 5h3.4v14H7ZM13.6 5H17v14h-3.4Z')), phone = el('i.phone'), turn = el('div.turnit', el('span.ph', phone), el('span', 'Turn your phone')), box = el('div.touch', stick, pads.map((p) => p.e), stop)
+  root.append(box, turn); const m = { box: move(box, { o: 0 }), knob: move(knob, { x: 0, y: 0 }), stick: move(stick, { x: 0, y: 0, o: .8 }), turn: move(turn, { y: 16, o: 0 }), stop: move(stop, { o: 1 }), phone: springs({ r: 0 }, ({ r }) => { phone.style.transform = `rotate(${r.toFixed(1)}deg)` }) }
+  let on = false, W = 844, H = 390, R = 52, size = 62, home = [0, 0], center = [0, 0], thumb = null, bits = 0, ready = 0, lift = 0; const fingers = new Map(), usable = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
+  // the fire button glows a little with one bar of the meter and strongly with all three
+  const glow = () => (ready >= 3 ? .62 : ready >= 1 ? .26 : 0)
+  const tell = () => { let b = 0; if (thumb) b |= thumb.bits; for (const p of pads) if (p.held) b |= IN[p.k]; if (b === bits) return; bits = b; act('touch', { held: b }) }
+  const aim = (x, y) => { let dx = (x - center[0]) / R, dy = (y - center[1]) / R; const l = Math.hypot(dx, dy); if (l > 1.35) { center = [x - dx / l * 1.35 * R, y - dy / l * 1.35 * R]; m.stick.to({ x: center[0] - home[0], y: center[1] - home[1] }, { f: 12, z: 1 }); dx *= 1.35 / l; dy *= 1.35 / l } const k = Math.min(1, 1 / (l || 1)); m.knob.to({ x: dx * k * R * .72, y: dy * k * R * .72 }, { f: 16, z: 1 }); thumb.bits = l < .30 ? 0 : (dx > .36 ? IN.R : dx < -.36 ? IN.L : 0) | (dy < -.44 ? IN.U : dy > .40 ? IN.D : 0) }
+  // the buttons under a thumb: the nearest one, or light and medium together when it lies between them (that is the throw)
+  const under = (x, y) => { const near = pads.map((p) => [Math.hypot(x - p.x, y - p.y) / size, p]).filter(([d]) => d < .74).sort((a, b) => a[0] - b[0]); if (!near.length) return null; const [a, b] = near; return b && 'AB'.includes(a[1].k) && 'AB'.includes(b[1].k) && b[0] - a[0] < .16 ? [a[1], b[1]] : [a[1]] }
+  const same = (a, b) => a.length === b.length && a.every((p) => b.includes(p))
+  const press = (p, by) => { p.held += by; if (p.held === 1 && by > 0) { p.m.to({ s: .90 }, { f: 9, z: .7 }); p.hot.to({ o: 1 }, { f: 12, z: 1 }); navigator.vibrate?.(8) } else if (!p.held) { p.m.to({ s: 1 }, { f: 5, z: .5 }); p.hot.to({ o: p.k === 'T' ? glow() : 0 }, { f: 3, z: 1 }) } }
+  const down = (e) => { if (!on || (e.pointerType === 'mouse' && !box.dataset.force)) return; const x = e.clientX, y = e.clientY; if (e.target.closest?.('.hold_')) return act('pause'); const p = under(x, y); if (p) { fingers.set(e.pointerId, p); for (const q of p) press(q, 1) } else if (x < W * .46 && y > H * .2 && !thumb) { thumb = { id: e.pointerId, bits: 0 }; center = [clamp(x, R * 1.1, W * .45), clamp(y, R * 1.3, H - R * .9)]; m.stick.to({ x: center[0] - home[0], y: center[1] - home[1], o: 1 }, { f: 11, z: 1 }); aim(x, y) } else return; e.preventDefault(); tell() }
+  const slide = (e) => { if (thumb?.id === e.pointerId) { aim(e.clientX, e.clientY); tell(); return } if (!fingers.has(e.pointerId)) return; const was = fingers.get(e.pointerId), p = under(e.clientX, e.clientY); if (p && !same(p, was)) { for (const q of p) press(q, 1); for (const q of was) press(q, -1); fingers.set(e.pointerId, p); tell() } }
+  const up = (e) => { if (thumb?.id === e.pointerId) { thumb = null; m.knob.to({ x: 0, y: 0 }, { f: 5, z: .55 }); m.stick.to({ x: 0, y: 0, o: .8 }, SOFT) } const p = fingers.get(e.pointerId); if (fingers.delete(e.pointerId) && p) for (const q of p) press(q, -1); tell() }
+  box.addEventListener('pointerdown', down); addEventListener('pointermove', slide, { passive: true }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, up)
+  const drop = () => { if (thumb) { m.knob.to({ x: 0, y: 0 }, { f: 5, z: .55 }); m.stick.to({ x: 0, y: 0, o: .8 }, SOFT) } thumb = null; fingers.clear(); for (const p of pads) if (p.held) { p.held = 1; press(p, -1) } tell() }; addEventListener('blur', drop)
+  // no finger on the glass any more, or the page is away: nothing may stay pressed, whatever the browser forgot to tell
+  const none = (e) => { if (!e.touches.length && (thumb || fingers.size)) drop() }, away = () => document.hidden && drop(); addEventListener('touchend', none, { passive: true }); addEventListener('touchcancel', none, { passive: true }); document.addEventListener('visibilitychange', away)
+  const upright = () => { const show = on && H > W * 1.05; if (show === !!lift) return; lift = show ? 1 : 0; m.turn.to({ y: show ? 0 : 16, o: show ? 1 : 0 }, SOFT); m.phone.to({ r: show ? -90 : 0 }, { f: .9, z: .8 }, show ? .35 : 0) }
+  const me = {
+    get usable() { return usable() }, get on() { return on }, read: () => bits,
+    show(want = true, force = !!box.dataset.force) { const v = !!want && (force || usable()); if (force) box.dataset.force = '1'; if (v === on) return; on = v; if (!v) drop(); box.style.pointerEvents = v ? 'auto' : 'none'; m.box.to({ o: v ? 1 : 0 }, SNAP); pads.forEach((p, i) => { if (v) p.m.set({ y: 40 }).to({ y: 0 }, { f: 3, z: .8 }, i * .03) }); upright() },
+    // while a finisher is chosen the pause button makes room for it
+    calm(on = true) { m.stop.to({ o: on ? 0 : 1 }, SNAP) },
+    // how many bars are full, or true for all of them
+    ready(bars = 3) { bars = bars === true ? 3 : Math.floor(bars) || 0; if (bars === ready) return; const more = bars > ready && bars >= 3; ready = bars; const t = pads[4]; if (!t.held) t.hot.to({ o: glow() }, SOFT); if (more) t.m.kick({ s: 2.2 }, { f: 4, z: .4 }) },
+    size(w, h) { W = w; H = h; size = clamp(Math.min(w, h) * .165, 42, 82); R = size * .92; box.style.setProperty('--pad', size.toFixed(1) + 'px'); const st = stick.getBoundingClientRect(), b = box.getBoundingClientRect(); home = [st.left - b.left + st.width / 2 - m.stick.at('x'), st.top - b.top + st.height / 2 - m.stick.at('y')]; for (const p of pads) { p.x = p.e.offsetLeft + p.e.offsetWidth / 2; p.y = p.e.offsetTop + p.e.offsetHeight / 2 } upright() },
+    dispose() { removeEventListener('pointermove', slide); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('blur', drop); removeEventListener('touchend', none); removeEventListener('touchcancel', none); document.removeEventListener('visibilitychange', away) },
+  }
+  PLACES.forEach(([k, , x, y], i) => { pads[i].e.style.right = `calc(var(--pad) * ${x} + var(--safe-r) + 10px)`; pads[i].e.style.bottom = `calc(var(--pad) * ${y} + var(--safe-b) + 8px)`; void k }); return me
+}
