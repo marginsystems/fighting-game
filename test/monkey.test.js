@@ -25,7 +25,10 @@ for (let seed = 1; seed <= 12; seed++) test(`a monkey cannot get the game stuck,
     }
     for (const c of held) t.key(c, false); g.act('touch', { held: 0 }); page(false); let there = false
     for (let i = 0; i < 160 && !there; i++) { const p = g.flow.place; if (p === 'title') g.act('play', { mode: 'ladder' }); else if (p === 'select') g.act('pick', { p1: 'sable' }); else if (p === 'pause') g.act('resume'); else if (p === 'result') g.act('rematch'); await t.soon(); t.run(.25); there = g.flow.place === 'fight' && !g.paused && g.match.phase === 'fight' && !['demo', 'show'].includes(g.flow.kind) }
-    assert.ok(there, `stuck in ${g.flow.place}, ${g.flow.kind}, ${g.match?.phase}`); const f = g.match.f[0]; t.until(() => f.free || g.match.phase !== 'fight', 6); if (g.match.phase === 'fight') { const x = f.x; t.key('KeyD'); t.run(.3); t.key('KeyD', false); assert.ok(f.x !== x || !f.free, 'the keys do nothing') }
+    assert.ok(there, `stuck in ${g.flow.place}, ${g.flow.kind}, ${g.match?.phase}`); const f = g.match.f[0]; for (const x of g.match.f) x.hp = x.max
+    // the walk shows that a key arrives, also against the wall of a corner. A blow of the other one may come in between, so there are some tries. Both are whole again, so the round hardly ever ends meanwhile, and then nothing is asked
+    let hears = false; for (let i = 0; i < 8 && !hears; i++) { const key = i % 2 ? 'KeyA' : 'KeyD'; t.until(() => f.free || g.match.phase !== 'fight', 6); if (g.match.phase !== 'fight') break; t.key(key); for (let n = 0; n < 18 && !hears; n++) { t.run(1 / 60); hears = f.state === 'walk' } t.key(key, false) }
+    assert.ok(hears || g.match.phase !== 'fight', 'the keys do nothing')
   } finally { console.error = error; console.warn = warn }
   assert.deepEqual(wrong.slice(0, 3), [], 'nothing was reported')
 })
