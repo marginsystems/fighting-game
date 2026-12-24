@@ -89,7 +89,7 @@ export function breaker(s) {
     start: (q) => { P.off(); q.body('b').look?.preload?.(); ham.lift(); q.feel('a', 'effort', .4); q.feel('b', 'pain', .6) },
     stop: (q) => { back(); P.off(); pedal.group.visible = false; room?.off(); room = null; q.body('b').group.visible = true; if (ham.own) ham.own.group.visible = false; q.xray('b', 0) },
     cues: [
-      [22, (q) => { q.cue('whip', .8); q.feel('a', 'effort', 1) }], [30, (q) => { q.kick(.7); q.dust([.4, 0, .1], .5) }], [46, (q) => q.cue('silence', .7)], [80, (q) => q.cue('whip', .6)],
+      [22, (q) => { q.cue('whip', .8); q.feel('a', 'effort', 1) }], [30, (q) => { q.kick(.7); q.dust([.4, 0, .1], .5) }], [46, (q) => q.cue('silence', 0, { time: .7 })], [80, (q) => q.cue('whip', .6)],
       [ON[0], (q) => bone(q, 0, 'spine', 'waist', [K, .62, .05])], [ON[1], (q) => bone(q, 1, 'chest', 'chest', [K + .28, .72, .05])], [ON[2], (q) => bone(q, 2, 'foreR', 'foreR', q.p('b', 'foreR', [0, -.10, 0]))],
       [CUT, (q) => { back = clearing(q.world, [ham.at[0] - 1.35, ham.at[0] + 1.3], [-7, -5]); room = stand(q, [pedal, ...(ham.own ? [ham.own] : [])]); pedal.group.position.set(PLATE[0], 0, PLATE[1]); pedal.group.rotation.y = Math.PI; pedal.press(0); if (ham.own) ham.own.group.position.set(0, 0, ham.at[2]); q.feel('a', 'effort', 1) }],
       [200, (q) => q.cue('whip', 0)], [LAND, (q) => { const p = hot(q); q.cue('boom', 0); q.hit([0, UP + .1, p[2] + .5], 'solid', .8); q.sparks(p, [0, .8, 1], 1.6, .5); q.sparks(p, [.9, .5, .3], 1, .4); q.sparks(p, [-.9, .5, .3], 1, .4); q.world.fx.steam?.(q.w(p), [0, 1, .2], { amount: 1, seconds: 1.6, size: 1 }); q.kick(.9); q.feel('b', 'pain', 1) }],

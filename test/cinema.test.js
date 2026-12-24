@@ -19,7 +19,7 @@ import * as MK from '../src/fighter/mako/skeleton.js'
 const art = (m) => Object.values(m).find((x) => x?.bones && x?.index), any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
 const RULES = { lastlight: ['sable', 'T', 1.2], steelmill: ['mako', 'T', 1.2], throwSable: ['sable', 'G', .85], throwMako: ['mako', 'G', 1] }
 // finishers, entrances and win poses run on their own clock, the rules wait. Who does it
-const OWN = { cuts: 'sable', breaker: 'mako' }
+const OWN = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' }
 
 // the same loop as src/game/game.js and src/view/world.js, without drawing
 function stage(id, side, x, fps = 60) {

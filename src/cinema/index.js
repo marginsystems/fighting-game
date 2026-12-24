@@ -12,8 +12,10 @@ import { steelmill, flashMako } from './steelmill.js'
 import { throwSable, throwMako } from './throws.js'
 import { cuts } from './cuts.js'
 import { breaker } from './breaker.js'
+import { furnace } from './furnace.js'
+import { gears } from './gears.js'
 
-const SCENES = { lastlight, steelmill, throwSable, throwMako, cuts, breaker }, FLASH = { sable: flashSable, mako: flashMako }
+const SCENES = { lastlight, steelmill, throwSable, throwMako, cuts, breaker, furnace, gears }, FLASH = { sable: flashSable, mako: flashMako }
 export const scenes = () => Object.keys(SCENES)
 
 // a value from a list of [frame, value] keys, straight between them. 'cut' as third entry jumps
@@ -51,11 +53,11 @@ export function createCinema({ world, events, list = SCENES, flashes = FLASH }) 
   function begin(id, side, m, { own = false, face, x } = {}) {
     const make = list[id]; if (!make) return null; cancel(true)              // a name nobody knows leaves the running scene alone
     const f = m.f[side], o = m.f[1 - side], F = face ?? (Math.sign(o.x - f.x) || f.face), X = x ?? f.x, A = new Touch(cast[side], X, F, 1), B = new Touch(cast[1 - side], X, F, -1)
-    const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
+    const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: world.blood === false ? 0 : cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
     const w = (p) => [s.x + s.face * p[0], p[1], p[2]], way = (d) => [s.face * d[0], d[1], d[2]]
     Object.assign(s, { w, way,
       p: (q, bone, off) => (q === 'a' ? A : B).at(bone, off), body: (q) => (q === 'a' ? cast[side] : cast[1 - side]).body,
-      cue: (name, x = .6) => events.send('cue', { name, x: s.x + s.face * x }), mood,
+      cue: (name, x = .6, more) => events.send('cue', { name, x: s.x + s.face * x, ...more }), mood,
       sweat: (p, d, power = 1) => world.fx.sweat?.({ at: w(p), dir: way(d), power }), blood: (p, d, power = 1) => world.fx.blood?.({ at: w(p), dir: way(d), power }), sparks: (p, d, amount = 1, sec = .3) => world.fx.sparks?.(w(p), way(d), amount, sec),
       hit: (p, kind = 'solid', power = .6, dir = 1) => world.fx.hit({ x: w(p)[0], y: p[1], z: p[2], dir: s.face * dir, kind, power, who: s.foe, scene: id }), dust: (p, power = .6, dir = 0) => world.fx.dust({ x: w(p)[0], z: p[2] || 0, dir: s.face * dir, power, kind: 'land' }), slam: (p, power = 1) => { world.fx.slam({ x: w(p)[0], y: 0, power }); world.stage.slam?.({ x: w(p)[0], y: 0, power }); director.quake(power) },
       kick: (power, dir = 1) => director.blow(s.face * dir, power), feel: (q, name, k = 1) => s.body(q).face?.(name, k), xray: (q, k, bone) => s.body(q).xray?.(k, bone),
