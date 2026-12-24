@@ -2,7 +2,7 @@
 const CALLS = { round1: 'call_round1', round2: 'call_round2', final: 'call_round3', fight: 'call_fight', ko: 'call_ko', perfect: 'call_perfect', time: 'call_time', rites: 'call_rites', cuts: 'call_cuts', gears: 'call_gears', furnace: 'call_furnace', breaker: 'call_breaker', lastlight: 'call_lastlight', steelmill: 'call_steelmill', untouched: 'call_untouched', double: 'call_double', extra: 'call_extra' }
 
 export function createVoice(M, fight) {
-  const now = [null, null], rest = [0, 0], breath = [0, 0]; let desk = null, done = false, mute = false, crown = false
+  const now = [null, null], rest = [0, 0], breath = [0, 0]; let desk = null, said = [], done = false, mute = false, crown = false
   // rank: a stronger cry replaces a weaker one
   function cry(side, kind, t, { db = 0, odds = 1, rank = 1, wait = 0, still = .12, low = 0 } = {}) {
     if (M.r() > odds) return null; const name = `${fight.cast[side]}_${kind}`; if (!M.has(name)) return null
@@ -13,19 +13,21 @@ export function createVoice(M, fight) {
   function announce(name, t, { wait = 0, db = 0, gap = .1, room = [] } = {}) {
     const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name); if (!M.has(id)) return null; const at = Math.max(t + wait, desk ? Math.min(desk.until + gap, t + wait + 1.2) : 0)
     const h = M.play(id, { at, group: 'call', db }); if (!h) return null; if (desk && desk.until > at) M.stop(desk.h, at - .06, .06)      // a line that would talk over the next one ends first, its hall may ring on
-    desk = { h, until: h.word ?? h.end }; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, (h.word ?? h.end) - at + .1), room[1] ?? .7); return h
+    desk = { h, until: h.word ?? h.end }; said = [...said.filter((l) => l.until > t), desk]; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, (h.word ?? h.end) - at + .1), room[1] ?? .7); return h
   }
   const hush = (side, t) => { const o = now[side]; if (o && t < o.until) M.stop(o.h, t, .05); now[side] = null; rest[side] = 0 }
+  // nothing more is said about the last match, a word that is on its way breaks off. Only the names of the next one may end
+  const drop = (t) => { hush(0, t); hush(1, t); for (const l of said) if (t < l.until) M.stop(l.h, t, .05); if (said.includes(desk)) desk = null; said = [] }
   return {
     cry, call: announce,
     // no announcer while a menu lies over the fight
     mute(on) { mute = on },
     // both names before a match, one after the other: the second begins when the word before it is over, only the hall of that one still rings
-    names(list, t) { let at = t; for (const n of list) { const id = 'call_' + n, h = M.has(id) && M.play(id, { at, group: 'call' }); if (h) { desk = { h, until: h.word ?? h.end }; at = desk.until + .06 } } M.duck('music', -6, t, 1.7, .8) },
+    names(list, t) { drop(t); let at = t; for (const n of list) { const id = 'call_' + n, h = M.has(id) && M.play(id, { at, group: 'call' }); if (h) { desk = { h, until: h.word ?? h.end }; at = desk.until + .06 } } M.duck('music', -6, t, 1.7, .8) },
     hear(name, e, t) {
       const call = (...a) => (mute ? null : announce(...a))
       switch (name) {
-        case 'round': done = false; hush(0, t); hush(1, t); call(e.final ? 'final' : e.n > 1 ? 'round2' : 'round1', t, { wait: .04 }); break
+        case 'round': done = false; drop(t); call(e.final ? 'final' : e.n > 1 ? 'round2' : 'round1', t, { wait: .04 }); break
         case 'fight': call('fight', t, { gap: .01, room: [.28, .3] }); break         // the music has to be back at once
         case 'swing': if (e.special) cry(e.side, e.move === 'T' ? 'shout' : 'effort_heavy', t, { rank: 2, odds: .95, wait: .03 }); else if (e.level === 'heavy' || e.level === 'crush') cry(e.side, 'effort_heavy', t, { rank: 2, odds: .85, wait: .05 }); else cry(e.side, 'effort_light', t, { odds: e.level === 'light' ? .32 : .55, db: -2, wait: .02 }); break
         case 'hit': {
@@ -44,7 +46,7 @@ export function createVoice(M, fight) {
         case 'timeup': done = true; call('time', t, { wait: .1 }); break
         case 'finish': call('rites', t, { wait: .5 }); break
         case 'finisher': call(e.id, t, { wait: .2 }); break
-// the name, then the last word of the winner: after what the free bodies show (he slams his fist, the hammer falls, he roars; her blade falls into her hand)
+        // the name, then the last word of the winner: after what the free bodies show (he slams his fist, the hammer falls, he roars; her blade falls into her hand)
         case 'win': { const who = fight.cast[e.side], at = !e.perfect ? 0 : fight.free && who === 'mako' ? 3 : 1.5; if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: .2 }); call(`${who}wins`, t, { wait: .3 + at }); cry(e.side, 'win', t, { wait: Math.max(2.1 + at, fight.free && { sable: 3.2, mako: 4.1 }[who] || 0), rank: 2 }); break }
       }
     },

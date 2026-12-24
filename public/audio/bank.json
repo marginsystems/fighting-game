@@ -8,7 +8,7 @@
     {"name": "crowd2", "url": "crowd2.webm", "v": "286e61d3", "ch": 2, "sec": 124.672, "bytes": 814712},
     {"name": "scene1", "url": "scene1.webm", "v": "889d90de", "ch": 1, "sec": 48.214, "bytes": 331115},
     {"name": "scene2", "url": "scene2.webm", "v": "fd326067", "ch": 2, "sec": 47.329, "bytes": 479474},
-    {"name": "music2", "url": "music2.webm", "v": "b6c74e82", "ch": 2, "sec": 281.95, "bytes": 2016851},
+    {"name": "music2", "url": "music2.webm", "v": "eb23e70b", "ch": 2, "sec": 281.95, "bytes": 2013760},
     {"name": "score2", "url": "score2.webm", "v": "419986d2", "ch": 2, "sec": 82.318, "bytes": 725735}
   ],
   "sounds": {

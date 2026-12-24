@@ -77,6 +77,12 @@ test('from the title to the rematch: the right piece at the right moment, and no
   t = 70; show.song('fight', t); hear('round', { n: 1 }); assert.deepEqual(heard().filter((n) => /^(tension|hit_round|victory|menu)$/.test(n)), ['tension', 'hit_round'])
 })
 
+test('the next match begins without a word about the last one', () => {
+  const M = paper(), show = createStageSound(M), cut = [], hear = (n, t, e = {}) => show.hear(n, e, t); show.start(0); show.fight.cast.splice(0, 2, 'sable', 'mako'); M.stop = (h) => { if (h) cut.push(h.name) }
+  hear('win', 10, { side: 1, perfect: true }); hear('round', 10.5, { n: 1 }); for (const n of ['call_untouched', 'call_makowins', 'mako_win']) assert.ok(cut.includes(n), `${n} is still heard`)      // one is on its way, two wait
+  cut.length = 0; hear('win', 30, { side: 0 }); show.menu('versus', { names: ['sable', 'mako'] }, 30.4); assert.ok(cut.includes('call_sablewins')); cut.length = 0; hear('round', 32.3, { n: 1 }); assert.ok(!cut.some((n) => n.startsWith('call_')), 'the names may end')
+})
+
 test('words of a scene', () => {
   const want = { rain_stop: 'freeze', time_stop: 'freeze', rain_start: 'release', time_start: 'release', hanging_drops: 'drops', hammer_drop: 'press', hammer_rise: 'rise', hammer_release: 'latch', furnace_door: 'door', furnace_roar: 'blaze', bone_crack: 'snap', heartbeat: 'heart', silence: 'silence', last_cut: 'cut', slash: 'line', all_cuts_open: 'open', sheathe: 'sheathe', impact_big: 'boom', chain_hook: 'hook', gears_jam: 'jam', crane: 'crane', bell: 'bell', shatter: 'burst', lever: 'latch', footstep: 'stomp', camera_whoosh: 'whip', chain: 'chain', 'cuts.walk': 'stomp', 'furnace.door': 'door', 'gears.jam': 'jam', throat: 'grab', draw_blade: 'draw' }
   for (const [word, name] of Object.entries(want)) assert.equal(sense(word), name, word); assert.equal(sense('zzz'), undefined)

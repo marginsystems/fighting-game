@@ -1035,13 +1035,13 @@ def tension():
             f = 88 if at == 0 else 104
             s = tone(.5, f, 46, .03) * decay(.5, .055, .004) + .5 * tone(.5, 2.6 * f, 128, .02) * decay(.5, .035, .003)
             heart.add(sat(s, 12), b * 2 * q + at, g - 9)
-            heart.add(soft()[(b + at) % 5], b * 2 * q + at, g - 8); heart.add(lp(mid()[(b + at) % 7], 900), b * 2 * q + at, g - 9)
+            heart.add(soft()[(b + at) % 5], b * 2 * q + at, g - 8); heart.add(lp(mid()[(b + at) % 7], 1700), b * 2 * q + at, g - 5)
         if b % 4 == 0: heart.add(boom()[1], b * 2 * q, -14)
     w = np.zeros((n, 2))
     for i, (m, c, p) in enumerate(((29, 0, 0), (29, 5, .3), (36, -4, .6), (41, 3, .1), (42, -3, .8))):
         f = round(hz(m) * 2 ** (c / 1200) * n / SR) * SR / n; x = saw(np.full(n, f), p)
         w[:, i % 2] += x * (.7 if i < 2 else .2); w[:, 1 - i % 2] += x * (.4 if i < 2 else .1)
-    bed.x = w; bed.run(lambda z: lp(z, 430, 2)); bed.x *= (.6 + .4 * np.sin(2 * np.pi * k / n * 2 - 1.2))[:, None]
+    bed.x = w; bed.run(lambda z: lp(z, 430, 2) + .55 * bp(z, 430, 1500, 2)); bed.x *= (.6 + .4 * np.sin(2 * np.pi * k / n * 2 - 1.2))[:, None]
     # breath
     air = Tape(n); air.x = loop(pink(n / SR + 2.5, 92, True), n / SR, 2.); air.run(lambda z: bp(z, 280, 900))
     air.x *= (np.sin(np.pi * (k / (4 * q) + .65)) ** 2 * (.5 + .5 * np.sin(2 * np.pi * k / n)) + .08)[:, None]
@@ -1052,11 +1052,14 @@ def tension():
     x = ready(lib(P1 + 'varMetal/Gong/gong_scrape_1.wav', False), end=5.); bed2 = Tape(n)
     bed2.add(fade(lp(speed(x, .7), 2500), .4, 2.), int(5.5 * q), 0, .5); x = note('violin_trem', 78, 1, 6.5)
     bed2.add(shape(x, np.sin(np.pi * np.arange(len(x)) / len(x)) ** 1.5), int(12.5 * q), -8, -.5)
+    # strings that tremble close by: what is left of the piece on a phone
+    for at, m, g, pan in ((2, 65, -7, .5), (6.5, 66, -6, -.4), (9, 65, -8, .3), (14, 77, -9, .1)):
+        x = note('violin_trem', m, 1, 6.); bed2.add(shape(x, np.sin(np.pi * np.arange(len(x)) / len(x)) ** 1.5), int(at * q), g, pan)
     # a bell, two streets away: the first note and the one that hovers over it
     for b, m in ((4, 53), (12, 54)):
         bed2.add(toll(m), b * q, -7, (-.3, .3)[m - 53])
     heart.echo(HALL, -16, 60); bed2.run(lambda z: lp(z, 3000)); bed2.echo(hall(4., 26, 3600, 1.2, 1.6), 0)
-    x = dressed(desk((heart, -22), (bed, -25), (air, -31), (high_, -46), (bed2, -31)), 0).x
+    x = dressed(desk((heart, -22), (bed, -25), (air, -31), (high_, -46), (bed2, -26)), 0).x
     deliver(tension=limit(x * gain(-20 - lufs(x)), -3))
 
 

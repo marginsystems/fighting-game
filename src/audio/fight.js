@@ -84,6 +84,8 @@ export function createFight(M) {
       const p = pan(e.x), dir = WEAR[cast[e.side]] && e.x < centre ? 1 : -1
       if (e.look === 'wave') { back('heavy', t, ['body']); M.play('quake', { at: t, rate: near(.04), pan: p, to: p + dir * .5 }) } else { M.play('throw_blade', { at: t, db: 2, rate: near(.05), pan: p, to: p + dir * .6 }) }
     },
+    // the cranes shake, scale and grit come down through the slow motion
+    ko(e, t) { for (const [s, db] of [[.42, -2], [.8, -6], [1.3, -9]]) M.play('debris', { at: t + s + M.r() * .15, db, rate: .9 * near(.1), pan: (M.r() - .5) * 1.1, group: 'body' }) },
     burst(e, t) { M.play(e.look === 'wave' ? 'debris' : 'blade_stop', { at: t, db: e.small ? 0 : 3, rate: near(.06), pan: pan(e.x) }) },
     ui(e, t) { const n = { move: 'ui_move', pick: 'ui_ok', ok: 'ui_ok', yes: 'ui_ok', back: 'ui_back', no: 'ui_no', start: 'ui_start' }[e.name] || (M.has('ui_' + e.name) ? 'ui_' + e.name : 'ui_move'); M.play(n, { at: t, group: 'ui', rate: near(.03) }) },
   }
