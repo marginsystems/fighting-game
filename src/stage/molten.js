@@ -308,10 +308,10 @@ void main() {
   #endif
   vec3 dx = dFdx(vP), dy = dFdy(vP), n = vN / max(length(vN), 1e-4), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; vec3 w = abs(n) + 1e-4; w *= w * w * w; w /= w.x + w.y + w.z; vec4 s = vec4(0.);
   #ifdef VERTEX_HEAT
-  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. Smooth and bright, colder where the mesh says so, scale lies on it, thin here and thick there, more toward the cold edges, and the heat shines through its cracks. No slag swims on it
-    vec4 a = sides(vP, 1.1, w, dx, dy), b = sides(vP + (a.rgb - .5) * .10, 3.1, w, dx, dy), c = sides(vP + (b.gbr - .5) * .03, 9.3, w, dx, dy); float cold = smoothstep(.74, .40, vHeat), s = a.g * .42 + b.r * .36 + c.g * .22 + .13 * cold;
-    float thin = smoothstep(.50, .60, s), thick = smoothstep(.585, .635, s) * (.75 + .5 * c.r), crack = smoothstep(.45, .85, b.a) * thick, torn = smoothstep(.55, .59, s) * smoothstep(.64, .60, s);
-    gl_FragColor = vec4(air(hotColour(uHeat * vHeat * (1. + .12 * (b.g - .5) - .09 * thin - .30 * thick + .20 * crack + .05 * torn)) * uHot * lens(vP), vP), 1.); return;
+  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. One even heat right through, colder only at its edges and corners. Small flakes of scale lie on it, dull red and lit by the room, with a brighter seam where one is about to spring off. No slag swims on it
+    vec4 a = sides(vP, 2.3, w, dx, dy), b = sides(vP + (a.rgb - .5) * .06, 6.7, w, dx, dy), c = sides(vP + (b.gbr - .5) * .02, 19., w, dx, dy); float cold = smoothstep(.88, .42, vHeat), s = a.g * .34 + b.r * .36 + c.g * .30 + .12 * cold;
+    float flake = smoothstep(.660, .684, s), film = smoothstep(.50, .66, s), seam = smoothstep(.636, .657, s) * (1. - flake), t = mix(.85, .67, cold) * (1. + .08 * (b.g - .5) - .09 * film + .07 * seam);
+    gl_FragColor = vec4(air(hotColour(uHeat * t * (1. - .46 * flake)) * uHot * lens(vP) + lit(vP, bent(n, dx, dy, c), v, vec3(.060, .055, .052), .70, .15, 1.) * flake, vP), 1.); return;
   }
   #endif
   if (w.y > .04) { vec4 h = steel(vP.xz, uFlow.xz, dx.xz, dy.xz, 0.); s += h * w.y; }
