@@ -12,7 +12,7 @@ import { Trails } from './trails.js'
 import { Steel } from './steel.js'
 import { Rain } from './rain.js'
 import { Warp, SHOCK, PUNCH } from './warp.js'
-import { createMatter, DUSTY, SOOT, STEAM, HIDE, GREY } from './matter.js'
+import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY } from './matter.js'
 
 // core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 const BLOW = {
@@ -27,7 +27,7 @@ const STUFF = {
   skin: { sparks: .75, slag: .8, sweat: 1, blood: 1, cold: 0, tint: DUSTY }, leather: { sparks: .85, slag: 1, sweat: .35, blood: .3, cold: 0, tint: HIDE }, steel: { sparks: 1.35, slag: 1.3, sweat: .3, blood: 0, cold: .55, tint: GREY },
 }
 const WEARS = { mako: { high: 'skin', mid: 'skin', low: 'leather' }, sable: { high: 'skin', mid: 'skin', low: 'steel' } }
-const HOT = [1, .66, .34], WHITE = [.80, .90, 1]
+const HOT = [1, .66, .34], FIRE = [1, .44, .13], WHITE = [.80, .90, 1]
 const FAST = ['handR', 'handL', 'footR', 'footL', 'shinR', 'shinL'], WIDE = { hand: .070, fore: .055, foot: .085, toe: .06, shin: .075, head: .10 }
 
 export function createFx({ renderer, quality = 'high', base } = {}) {
@@ -35,11 +35,13 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
   const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
   const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 550 : 1100 }), marks = new Marks(shared, r), stones = new Stones(shared, r), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
-  const parts = [sparks, smoke, flash, liquid, marks, stones, trails, steel, rain]; for (const p of parts) group.add(...p.meshes); group.add(lamps.group)
+  const parts = [sparks, smoke, flash, liquid, marks, stones, trails, steel, rain]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 32
+  group.add(lamps.group)
   for (const m of [...smoke.meshes, ...liquid.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
   const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), last = [{}, {}], W = [0, 0, 0]
   const out = createMatter({ sparks, smoke, liquid, r, few }), bell = out.bell
-  let now = 0, truth = 0, hold = 0, lash = null, turn = 0
+  let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done
+  smoke.ready.then(() => { loaded = true })
 
   sparks.onland = (x, z, heat, hit, width) => { if (heat > .35) marks.add(BURN, x, z, r() * 6.3, .018 + width * 2.2, 1, 14, .9, heat * .9) }
   liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .0022 ? .4 : 1 : .35)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
@@ -49,11 +51,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   function blow(x, y, z, dx, dy, b, what) {
     const s = STUFF[what], p = b.power
     flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core, b.core * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .05 + p * .05, b.fan * .55, b.fan, .8, 1, .80, .55, .45, bell() * .3)
-    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .42 + p * .36, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint)
+    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint)
     out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 4 + p * 6)
     if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .30 + p * .22)
-    light(x - dx * .10, y + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); if (b.slag > 8) light(x + dx * .7, .7, z + .3, [1, .50, .18], b.lamp * .22, 3.4, 2.4, { real: false })
+    light(x - dx * .10, y + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); if (b.jet > 1) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .1, z - .80, FIRE, b.lamp * 7, 7, 7.5)          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges
     warp.add(SHOCK, x, y, z, dx, dy, 0, .09 + p * .08, b.bend * .15, b.bend, .22 + p * .34); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .5 * p)
   }
 
@@ -75,18 +77,18 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // steel on steel: hard, small, cold, and it comes back at the one who struck
     block(e) {
-      const dir = Math.sign(e.dir || 1), hard = BLOW[e.kind]?.power ?? .6, x = e.x, y = e.y, z = (e.z ?? .1) + .08, n = Math.round((18 + 44 * hard) * few), t = bell() * .9
-      for (let i = 0; i < n; i++) { out.spray(-dir, .12, i % 3 ? Math.abs(t + bell() * .35) : .3 + Math.abs(bell()) * 1.5, r() * 6.283, W); const s = (3 + 12 * r() ** 1.6) * (.6 + hard * .5); sparks.add(x, y, z, W[0] * s, W[1] * s, W[2] * s, .05 + r() * r() * .28, .0014 + r() * r() * .0030, 6 + r() * 3, .012 + r() * .014, .85 + r() * .3, 1, r() * r() * .02, 6) }
-      flash.add(FAN, x, y, z + .1, -dir, .2, 0, .06 + hard * .03, .16 + hard * .24, .26 + hard * .34, 1.0, .74, .87, 1, .5, bell() * .6); flash.add(CORE, x, y, z, -dir, .2, 0, .05, .06 + hard * .06, .10 + hard * .07, .9, .70, .85, 1, .5)
-      smoke.add(WISP, x, y, z + .12, -dir * .6, .2, 0, .30, .06, .20 + hard * .10, r() * 6, 0, .16, ...STEAM); if (hard > .5) out.slag(x, y, z, -dir, .4, .5, Math.round(hard * 4)); if (hard > .9) out.floor(x + dir * .35, 0, dir, 3, .26, 1.4, .34)
-      light(x - dir * .15, y, z + .4, [.62, .80, 1], .35 + hard * .75, 3, 20); warp.add(SHOCK, x, y, z, -dir, 0, 0, .09, .05, .24 + hard * .26, .35 + hard * .3)
+      const dir = Math.sign(e.dir || 1), hard = BLOW[e.kind]?.power ?? .6, x = e.x, y = e.y, z = (e.z ?? .1) + .08, up = .25 + bell() * .5, l = Math.hypot(1, up)
+      out.shower(x, y, z, -dir / l, up / l, { fine: 26 + 90 * hard, long: 2 + 9 * hard, speed: 9 + 11 * hard, life: .45 + hard * .2 }, { cold: .55, spread: 1.15, fork: .3 }); out.shower(x, y, z, dir * .3, .95, { fine: 8 + 22 * hard, long: 0, speed: 8, life: .4 }, { cold: .45, spread: 1.5, fork: .1 })
+      flash.add(FAN, x, y, z + .1, -dir, .2, 0, .06 + hard * .03, .16 + hard * .24, .26 + hard * .34, 1.0, 1, .90, .74, .5, bell() * .6); flash.add(CORE, x, y, z, -dir, .2, 0, .05 + hard * .02, .08 + hard * .08, .12 + hard * .10, 1, 1, .94, .84, .5)
+      smoke.add(BURST, x, y, z - .25, -dir * .8, .4, 0, .16 + hard * .08, .12, .22 + hard * .26, dir * (.4 + bell() * .5), 0, .5, ...GREY, .5 + hard, { flip: dir > 0, drag: 5, grow: 9, from: 2 }); if (hard > .5) out.slag(x, y, z, -dir, .4, .5, Math.round(hard * 4)); if (hard > .9) out.floor(x + dir * .35, 0, dir, 3, .26, 1.4, .34)
+      light(x - dir * .15, y, z + .4, [1, .86, .66], .4 + hard * .9, 3.4, 18); warp.add(SHOCK, x, y, z, -dir, 0, 0, .09, .05, .24 + hard * .26, .35 + hard * .3)
     },
     // turned aside in the last moment: one hard fan of sparks, and the picture bends for a moment
     parry(e) {
       const x = e.x, y = e.y, z = (e.z ?? .1) + .1, k = e.tech ? .7 : 1, dir = e.side === 0 ? 1 : -1, a = .55 + r() * .3, dx = dir * Math.cos(a), dy = Math.sin(a)
       flash.add(CORE, x, y, z, dx, dy, 0, .06, .16, .26 * k, 1.2, .85, .93, 1, .6); flash.add(FAN, x, y, z + .1, dx, dy, 0, .11, .9 * k, 1.3 * k, 1.5, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dx, -dy, 0, .08, .5 * k, .8 * k, 1.0, .82, .92, 1, .6)
-      for (let i = 0; i < 90 * few; i++) { const back = i % 5 === 0 ? -1 : 1, w = .07 + .55 * r() * r(); out.spray(dx * back, dy * back, w, r() * 6.283, W); const s = 5 + 13 * r() ** 1.3; sparks.add(x, y, z, W[0] * s, W[1] * s, W[2] * s, .08 + r() * r() * .42, .0015 + r() * r() * .0036, 5.5 + r() * 2, .016 + r() * .022, .85 + r() * .3, .9, r() < .25 ? .04 + r() * .05 : r() * .01, 5); if (r() < .18) sparks.fork(x, y, z, W[0] * s, W[1] * s, W[2] * s, .22, 6, 4, 1, .8) }
-      out.slag(x, y, z, dx, dy, .8, 6); out.rags(x, y, z, dx, dy, 3, .5, .25, GREY); light(x - dx * .1, y, z + .6, [.78, .90, 1], 1.3 * k, 5, 13); warp.add(SHOCK, x, y, z, dx, dy, 0, .20, .10, 1.5 * k, 1); warp.add(SHOCK, x, y, z, -dx, -dy, 0, .14, .08, .8 * k, .7)
+      out.shower(x, y, z, dx, dy, { fine: 150 * k, long: 26 * k, speed: 27, life: .8 }, { cold: .7, spread: .55, fork: .6 }); out.shower(x, y, z, -dx, -dy, { fine: 60 * k, long: 12 * k, speed: 20, life: .6 }, { cold: .7, spread: .6, fork: .4 }); out.shower(x, y, z, -dy, dx, { fine: 30 * k, long: 0, speed: 10, life: .5 }, { cold: .6, spread: 1.6, fork: 0 })
+      out.slag(x, y, z, dx, dy, .8, 6); out.rags(x, y, z, dx, dy, 5, .8, .5, GREY); light(x - dx * .1, y, z + .6, [.92, .95, 1], 1.6 * k, 6, 12); light(x + dx * .3, y, z - .9, [1, .90, .76], 4 * k, 7, 14); warp.add(SHOCK, x, y, z, dx, dy, 0, .20, .10, 1.5 * k, 1); warp.add(SHOCK, x, y, z, -dx, -dy, 0, .14, .08, .8 * k, .7)
     },
     // feet and bodies on the floor. kind: land, dash, step, fall
     dust({ x, z = 0, dir = 0, power = .5, kind = 'land' }) {
@@ -113,7 +115,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // a flying thing meets another, or its end
     burst(e) {
-      if (e.look === 'wave') { out.floor(e.x, 0, 0, 5, .34, 1.4, .44); for (let i = 0; i < 6; i++) stones.add(e.x, .03, bell() * .3, bell() * 1.6, 1 + r() * 1.8, bell(), .006 + r() * .012, 2); return }
+      if (e.look === 'wave') { out.floor(e.x, 0, 0, 5, .34, 1.4, .44); for (let i = 0; i < 3; i++) smoke.add(BURST, e.x + bell() * .12, .04, -.2 - i * .06, bell() * .8, 1.8 + r(), 0, .5, .3, .75 + r() * .4, 1.57 + bell() * .5, 0, .85, ...ASH, 2.6, { flip: r() < .5, drag: 5, grow: 12, from: 1, long: 1.2, wait: i * .02 }); for (let i = 0; i < 12; i++) stones.add(e.x, .03, bell() * .3, bell() * 2.2, 1.4 + r() * 2.8, bell(), .006 + r() * .014, 2); light(e.x, .6, -.5, FIRE, 3.5, 6, 8); return }
       const k = e.small ? .6 : 1, a = r() * 6.283, dx = Math.cos(a), dy = Math.abs(Math.sin(a)); for (let i = 0; i < 40 * k * few; i++) { out.spray(dx, dy, i % 3 ? Math.abs(bell()) * .7 : r() * 3, r() * 6.283, W); const s = 2 + r() ** 1.4 * 11; sparks.add(e.x, e.y, .1, W[0] * s, W[1] * s, W[2] * s, .06 + r() * r() * .26, .0014 + r() * .0016, 6 + r() * 2, .012 + r() * .014, 1, .8, 0, 5) }
       flash.add(FAN, e.x, e.y, .3, dx, dy, 0, .07, .24 * k, .4 * k, 1.1, .8, .9, 1, .5); light(e.x, e.y, .5, [.75, .87, 1], .7 * k, 3, 18); warp.add(SHOCK, e.x, e.y, .1, dx, dy, 0, .10, .05, .4 * k, .5)
     },
@@ -156,10 +158,12 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     sparks(at, dir = [0, 1, 0], amount = 1, seconds = .5) { return job('sparks', at, dir, amount, seconds, 1) },
     // freeze 0: it falls, 1: every drop hangs in the air. amount 0 ends it, red 0..1 is how much blood is in it
     rain(freeze = 0, { amount = 1, red = 0 } = {}) { const off = freeze === false || freeze == null; rain.set(off ? 0 : +freeze, off ? 0 : amount, red) },
-    gore(level) { out.gore = level },
+    // how much blood: 'full', 'low' or 'off', which throws sparks and dark dust instead. The settings of the game know only true and false. fx.gore('off') and fx.gore = false do the same, fx.gore.level tells it
+    get gore() { return level }, set gore(v) { level(v) },
 
     /* dt: slowed seconds, real: true seconds. During a hit stop dt is 0: the bodies stand still, but matter shoots out and then creeps, so that the blow hangs in the air until time runs on */
     update(dt, camera, real = dt) {
+      if (awake === 2) { awake = 3; rain.clear(); this.clear(true) } else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
       const stopped = real > 0 && dt < 1e-6; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
       now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 1.6, .10, 1); shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (renderer?.domElement.height || 1080)); camera.updateMatrixWorld()
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
@@ -168,21 +172,26 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(now, camera); rain.update(dt, real, camera); warp.update(now, truth)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush()
     },
-    // draws every effect once, small and unseen, behind the loading picture: shaders are ready and pictures are on the card before the first blow
-    async warm(gl, scene, camera) {
-      await smoke.ready; const x = camera.position.x, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
-      this.hit(e); this.block(e); this.slam({ x, power: 1 }); this.wall({ x, y: 1.1, dir: 1 }); this.beam([x - 1, 1, 0], [x + 1, 1, 0]); this.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); this.rain(.5); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1)
-      for (let i = 0; i < 3; i++) { this.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); this.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }]); this.update(1 / 60, camera, 1 / 60) }
-      const was = gl.getRenderTarget(), t = new THREE.WebGLRenderTarget(64, 36, { type: THREE.HalfFloatType, samples: 4 }), alone = new THREE.Scene(), home = warp.group.parent, seen = camera.layers.mask; camera.layers.enable(3); gl.setRenderTarget(t); gl.render(scene, camera); alone.add(warp.group); gl.render(alone, camera); if (home) home.add(warp.group); else alone.remove(warp.group)
-      gl.setRenderTarget(was); camera.layers.mask = seen; t.dispose(); rain.clear(); this.clear(true); for (const s of last) for (const k in s) delete s[k]
-    },
+    // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before
+    async warm(gl, scene, camera) { await smoke.ready; if (!awake) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
     clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); warp.clear(); lamps.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k] },
     dispose() { for (const p of parts) p.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
   }
+  function level(v) { out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v }
+  level(true)
+  // every effect once, a kilometre away. It has to be a real picture of the game: the mirror, the shadows and the lamps of the scene each need their own shader
+  function wake(camera) {
+    awake = 1; const x = 1000, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
+    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: .08 }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1)
+    for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }]); fx.update(1 / 60, camera, 1 / 60) }
+  }
+  flash.meshes[0].onAfterRender = () => { if (awake === 1) awake = 2 }
   function wave(x, dir, id) {
-    smoke.add(ROLL, x, 0, (r() < .5 ? .28 : -.28) + bell() * .1, dir * 1.4, 0, bell() * .4, .5 + r() * .5, .16, .36 + r() * .3, 0, 0, .5, ...DUSTY, 0, { low: true, flip: dir < 0 }); smoke.add(BURST, x, .02, -.2, bell() * .3, .8 + r() * .9, 0, .55, .12, .28 + r() * .26, 1.5 + bell() * .5, 0, .42, ...DUSTY, .8, { flip: r() < .5 }); marks.add(CRACK, x, bell() * .08, dir > 0 ? 0 : 3.14, .24, 1.5, 600, .9, 1.1)
-    for (let i = 0; i < 5; i++) { stones.add(x, .03, bell() * .15, dir * (.6 + r() * 1.6), 1.4 + r() * 2.2, bell(), .006 + r() * .014, 2); sparks.add(x, .03, bell() * .1, dir * (1 + r() * 4), 1 + r() * 3.6, bell() * 1.4, .15 + r() * .3, .0026, 3, .026, 1) } light(x, .6, .45, [1, .5, .18], .35, 3, 7, { key: 900 + id % 90 })
+    // the plates break open: a tongue of fire and dark smoke out of every crack, dust to both sides, stones, sparks, and a lamp that runs with it
+    const tall = .55 + r() * r() * .75; smoke.add(BURST, x, .03, -.16 - r() * .12, dir * (1.4 + r()), 1.6 + r() * 1.6, 0, .34 + r() * .22, .26 * tall, tall, dir * (1.15 + bell() * .35), 0, .9, ...ASH, 3.4, { flip: dir < 0, drag: 5, lift: .4, grow: 11, from: 1, long: 1.25 }); if (r() < .6) smoke.add(BURST, x - dir * .10, .05, -.34, dir * .5, 1.0 + r(), 0, .6 + r() * .4, .20, .55 + r() * .45, dir * (1.4 + bell() * .5), 0, .7, ...ASH, 0, { flip: dir < 0, drag: 4, lift: .3, grow: 7, from: 6 })
+    if (r() < .7) smoke.add(ROLL, x, 0, (r() < .4 ? .30 : -.34) + bell() * .1, dir * 1.8, 0, bell() * .5, .45 + r() * .4, .20, .50 + r() * .35, 0, 0, .5, ...DUSTY, 0, { low: true, flip: dir < 0 }); marks.add(CRACK, x, bell() * .08, dir > 0 ? 0 : 3.14, .30, 1.5, 600, .9, 1.15); if (r() < .5) flash.add(FAN, x, .10, .05, dir * .5, .87, 0, .06, .22, .42, .7, 1, .62, .30, .3, bell() * .4)
+    for (let i = 0; i < 4; i++) stones.add(x, .03, bell() * .15, dir * (.6 + r() * 2.0), 1.6 + r() * 2.8, bell(), .006 + r() * .016, 2); for (let i = 0; i < 14 * few; i++) sparks.add(x, .03, bell() * .1, dir * (.5 + r() * 5), 1 + r() ** 1.5 * 7, bell() * 1.6, .12 + r() * r() * .5, .0014 + r() * .0018, 4.5, .012 + r() * .012, .8 + r() * .3); light(x, .55, .30, FIRE, 2.4, 5, 8, { key: 900 + id % 90 })
   }
   function job(what, at, dir, amount, seconds, size) {
     let j = null; for (const q of jobs) if (q.left > 0 && q.what === what && Math.hypot(q.x - at[0], q.y - at[1], q.z - at[2]) < .25) j = q; if (!j) for (const q of jobs) if (q.left <= 0) { j = q; break } if (!j) return null
@@ -201,8 +210,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   }
   // sparks spring off the links while the chain runs out
   function whip(t) {
-    turn += t * 150 * few; const L = steel.line; while (turn > 1) { turn--; const k = Math.floor(r() ** .6 * 46) * 3, a = r() * 6.283, s = 1 + r() * 4; sparks.add(L[k], L[k + 1], L[k + 2], (L[k] - steel.old[k]) / t * .12 + Math.cos(a) * s, (L[k + 1] - steel.old[k + 1]) / t * .12 + Math.sin(a) * s, bell() * 1.5, .08 + r() * .25, .0022, 4, .024, .95) }
-    const e = 46 * 3; trails.add(3000, L[e], L[e + 1], L[e + 2], .9, .05, .10, .6, .75, .62, .5); trails.add(3001, L[90], L[91], L[92], .6, .04, .09, .4, .5, .42, .35)
+    turn += t * 320 * few; const L = steel.line; while (turn > 1) { turn--; const k = Math.floor(r() ** .6 * 46) * 3, a = r() * 6.283, s = 1 + r() * 4; sparks.add(L[k], L[k + 1], L[k + 2], (L[k] - steel.old[k]) / t * .12 + Math.cos(a) * s, (L[k + 1] - steel.old[k + 1]) / t * .12 + Math.sin(a) * s, bell() * 1.5, .08 + r() * .25, .0022, 4, .024, .95) }
+    const e = 46 * 3; trails.add(3000, L[e], L[e + 1], L[e + 2], .9, .05, .10, .6, 1.5, .62, .16); trails.add(3001, L[90], L[91], L[92], .6, .04, .09, .4, .8, .34, .12); light(L[e], L[e + 1] + .1, L[e + 2] + .25, FIRE, 1.0, 4, 10, { key: 3000 })
   }
   return fx
 }

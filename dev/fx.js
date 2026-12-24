@@ -28,19 +28,21 @@ function hall() {
 
 // a fresh match with both at a distance that suits the move
 function place(a, b, gap = 1.1, at = 0) {
-  const m = game.match; m.start(1); m.fight(); m.training = false; held[0] = held[1] = 0; world.reset(m); world.fx.clear(true)
+  game.begin({ who: pair }); const m = game.match; m.start(1); m.fight(); held[0] = held[1] = 0
   m.f.forEach((f, i) => { f.x = f.prevX = at + (i ? 1 : -1) * gap / 2; f.face = i ? -1 : 1; f.hp = f.ghost = f.max }); world.cast.forEach((h, i) => { h.face = m.f[i].face }); world.director.reset(m.f[0], m.f[1]); return m
 }
-const film = (n = 1) => { for (let i = 0; i < n; i++) game.tick(1 / 60); return game.match.f.map((f) => [f.state, f.move, Math.round(f.hp)]) }
+// n pictures further. Only the last two are drawn (the blur of fast limbs needs the one before), so a long row does not wait for pictures that nobody looks at. One dot is read back, so that the answer comes when the picture is really there
+const dot = new Uint8Array(4), film = (n = 1, show = 2) => { const render = world.render, g = world.gl.getContext(); for (let i = 0; i < n; i++) { world.render = i < n - show ? () => {} : render; game.tick(1 / 60) } world.render = render; if (show && ask.has('still')) g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, dot); return game.match.f.map((f) => [f.state, f.move, Math.round(f.hp)]) }
 
 /* One side (0 left, 1 right) does a move, time runs until something happens to the other (or `until` comes), and stops at the first picture of it.
    gap: metres between them, at: where on the floor, guard: 'back' to block, 'parry' to turn it aside, dead: the blow ends the round, counter: the other was striking too, air: the other hangs in the air */
-async function strike(who, move, { gap, at = 0, guard, dead, counter, air, until = ['hit', 'block', 'parry'], ahead = 0, max = 90 } = {}) {
+async function strike(who, move, how = {}) { const n = act(who, move, how, 0); return act(who, move, how, n) }                       // once unseen, to learn when it lands, then with its last two pictures drawn
+function act(who, move, { gap, at = 0, guard, dead, counter, air, until = ['hit', 'block', 'parry'], ahead = 0, max = 90 }, known) {
   const side = pair.indexOf(who), d = game.match.f[side].d.moves[move], box = d.hits?.[0]?.box; gap ??= box ? Math.max(.75, box[2] * .82) : 2.4; const m = place(0, 0, gap, at), f = m.f[side], o = m.f[1 - side]
   if (dead) o.hp = 1; if (d.air) { f.go('jump'); f.y = f.prevY = .55; f.vy = 1.2; f.top = .8 } if (air) { o.go('float'); o.y = o.prevY = .9; o.vy = o.vy0 = 1.5; o.top = 1 }
-  let done = false; const off = until.map((n) => events.on(n, () => { done = true })); m.begin(f, move); film(1); if (counter) { m.begin(o, 'C'); o.f = 0 }
+  let done = false; const off = until.map((n) => events.on(n, () => { done = true })); m.begin(f, move); film(1, 0); if (counter) { m.begin(o, 'C'); o.f = 0 }
   const from = d.hits?.[0]?.from ?? 14, back = o.face > 0 ? IN.L : IN.R
-  for (let i = 0; i < max && !done; i++) { if (guard === 'back' || guard === 'parry' && f.f >= from - 3) held[1 - side] = back | (d.hits?.[0]?.level === 'low' ? IN.D : 0); film(1) } for (const x of off) x(); held[1 - side] = 0; if (ahead) film(ahead)
+  let i = 0; for (; i < max && !done; i++) { if (guard === 'back' || guard === 'parry' && f.f >= from - 3) held[1 - side] = back | (d.hits?.[0]?.level === 'low' ? IN.D : 0); film(1, known && i >= known - 2 ? 1 : 0) } for (const x of off) x(); held[1 - side] = 0; if (!known) return Math.max(i, 1); if (ahead) film(ahead)
   return done ? m.f.map((x) => [x.state, x.move, Math.round(x.hp)]) : 'nothing happened'
 }
 // no fighters in the way: only the effect, for a close look
@@ -63,9 +65,10 @@ const POINT = { x: .3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' }, KEYS = 
 }
 window.ready = (async () => {
   world = await createWorld({ canvas, quality: ask.get('quality') || 'high', pair }); await world.fx.ready; if (!ask.has('stage')) { world.stage.group.visible = false; world.scene.add(hall()) }
-  game = createGame({ world, ui: quiet, audio: quiet, events, input: { read: (i) => held[i] }, players: 2 }); game.start()
+  game = createGame({ world, ui: quiet, audio: quiet, events, input: { read: (i) => held[i], keys: () => ({}), label: () => '' } }); game.begin({ who: pair })
   // trails of fast limbs, until the game itself tells them
   const update = world.update.bind(world); world.update = (m, a, df, dt, real, over) => { const v = update(m, a, df, dt, real, over); if (!ask.has('nolimb')) world.cast.forEach((h, i) => world.fx.follow(i, (b) => h.body.where(b), dt)); for (const f of m.f) if (f.def?.lash) world.fx.lash(f.f >= f.def.lash[0] && f.f <= f.def.lash[1], world.where(f.side, 'handR'), [f.x + f.face * 2.0, f.y + 1.15 + Math.sin(f.f * .5) * .25, .1]); return v }
+  const lit = world.stage.update.bind(world.stage); world.stage.update = (dt, real, how) => lit(dt, real, { ...how, flashes: world.fx.flashes })          // the place is lit by a blow, until world.js tells it
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5)); fit(); addEventListener('resize', fit); place(0, 0, 1.3)
   Object.assign(window, { THREE, game, world, events, strike, film, place, alone, look, cover, call: (k) => KEYS[k][1](), fx: world.fx, info: () => { const n = world.gl.info; let calls = 0; world.fx.group.traverse((o) => { if (o.isMesh && o.visible) calls++ }); return { calls, all: n.render.calls, programs: n.programs.length } } })
   if (ask.has('still')) { film(2); return true }

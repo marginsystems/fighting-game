@@ -11,7 +11,7 @@ vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   vec3 sh = shine(at, n, eye, 70.), thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.165, .0055, .0045), vec3(.034, .0010, .0010), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * .17; float k = a * mix(.60, .97, thick); return vec4(c * k, k);
+  vec3 skin = mix(vec3(.165, .0055, .0045), vec3(.034, .0010, .0010), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * mix(.03, .10, thick); float k = a * mix(.42, .97, thick); return vec4(c * k, k);
 }
 `
 // iA: place, start   iB: speed of the head, end   iC: speed of the tail, half width   iD: what, seed, tear, curl
@@ -50,8 +50,8 @@ float skin(vec2 p) {
   return (body * .75 + fold * .55) * edge * tip - mix(.24, .66, pow(clamp(u, 0., 1.), .75));
 }
 void main() {
-  float a = skin(vAt), e = max(fwidth(a), .004), k = smoothstep(-e, e, a); if (k < .01 || vPos.y < .002) discard; vec2 h = vec2(.012, 0.); float b = sqrt(max(a, 0.) + .004), bx = sqrt(max(skin(vAt + h.xy), 0.) + .004) - b, by = sqrt(max(skin(vAt + h.yx), 0.) + .004) - b;
-  vec3 eye = normalize(vEye), n = normalize(eye - (vX * bx + vY * by) * 26.); o = wet(vHow.y, vPos, n, eye, clamp(a * 4.2 + .25, 0., 1.), k) * smoothstep(1., .82, vHow.x);
+  float a = skin(vAt), e = max(fwidth(a), .004), k = smoothstep(-e, max(e, .05), a); if (k < .01 || vPos.y < .002) discard; vec2 h = vec2(.012, 0.); float b = sqrt(max(a, 0.) + .004), bx = sqrt(max(skin(vAt + h.xy), 0.) + .004) - b, by = sqrt(max(skin(vAt + h.yx), 0.) + .004) - b;
+  vec3 eye = normalize(vEye), n = normalize(eye - (vX * bx + vY * by) * 15.); o = wet(vHow.y, vPos, n, eye, clamp(a * 4.2 + .25, 0., 1.), k) * smoothstep(1., .82, vHow.x);
 }`
 
 export class Liquid {

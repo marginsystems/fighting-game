@@ -1,17 +1,17 @@
-// Steel that flies: Sable's throwing blades and the links of Mako's chain. Real little shapes, lit by the lamps of the stage.
+// Steel that flies: Sable's throwing blades and the links of Mako's chain. Real little shapes, lit by the lamps of the stage. The last links of the chain are red-hot from the fire they lay in.
 import * as THREE from 'three'
-import { HEAD, SHARED, NOISE, LIT } from './glsl.js'
+import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.js'
 
 const LINKS = 46, GHOSTS = 5, BLADES = 6
 const VERT = HEAD + SHARED + /* glsl */`
-in vec4 iFade; out vec3 vN, vPos, vAt; out float vFade;
-void main() { vec4 p = modelMatrix * instanceMatrix * vec4(position, 1.); vN = mat3(modelMatrix * instanceMatrix) * normal; vPos = p.xyz; vAt = position; vFade = iFade.x; gl_Position = projectionMatrix * viewMatrix * p; }`
-const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + /* glsl */`
-uniform float uRust; in vec3 vN, vPos, vAt; in float vFade; out vec4 o;
+in vec4 iFade; out vec3 vN, vPos, vAt; out vec2 vFade;
+void main() { vec4 p = modelMatrix * instanceMatrix * vec4(position, 1.); vN = mat3(modelMatrix * instanceMatrix) * normal; vPos = p.xyz; vAt = position; vFade = iFade.xy; gl_Position = projectionMatrix * viewMatrix * p; }`
+const FRAG = HEAD + SHARED.split('\n')[1] + HEAT + NOISE + LIT + /* glsl */`
+uniform float uRust; in vec3 vN, vPos, vAt; in vec2 vFade; out vec4 o;
 void main() {
   vec3 n = normalize(vN), eye = normalize(cameraPosition - vPos); if (dot(n, eye) < 0.) n = -n;
   float worn = fbm(vAt.xy * 60. + vAt.z * 31.), dirt = smoothstep(.35, .75, worn) * uRust; vec3 r = reflect(-eye, n), base = mix(vec3(.50, .52, .55), vec3(.14, .075, .045), dirt), room = mix(uGround, uSky, r.y * .5 + .5) * .5 + uLampCol[1] * .30 * pow(max(dot(r, uLampDir[1]), 0.), 3.) + uLampCol[2] * .4 * pow(max(dot(r, uLampDir[2]), 0.), 4.) + uLampCol[0] * .10 * pow(max(dot(r, uLampDir[0]), 0.), 3.);
-  vec3 c = base * (room + lit(vPos, n, 0.) * .06) + shine(vPos, n, eye, mix(130., 26., dirt)) * base * .22; float a = vFade; o = vec4(c * a, a);
+  vec3 c = base * (room + lit(vPos, n, 0.) * .06) + shine(vPos, n, eye, mix(130., 26., dirt)) * base * mix(.60, .22, dirt); float h = vFade.y * (.72 + .5 * worn); c = c * (1. - .6 * vFade.y) + glow(h) * h * (1.2 + 7. * h * h * h); float a = vFade.x; o = vec4(c * a, a);          // hot links glow, dark scale lies on them
 }`
 const mat = (shared, rust, more) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...shared, uRust: { value: rust } }, side: THREE.DoubleSide, ...more })
 
@@ -27,7 +27,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3
 
 export class Steel {
   constructor(shared) {
-    const make = (g, n, m, name) => { const i = new THREE.InstancedMesh(g, m, n); i.frustumCulled = false; i.name = name; i.visible = false; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iFade', f); i.fade = f; return i }
+    const make = (g, n, m, name) => { const i = new THREE.InstancedMesh(g, m, n); i.frustumCulled = false; i.name = name; i.visible = false; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 ? 0 : 1)), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iFade', f); i.fade = f; return i }
     this.blades = make(blade(), BLADES * GHOSTS, mat(shared, .15, { transparent: true, premultipliedAlpha: true }), 'fx blades'); this.blades.renderOrder = 8
     this.chain = make(new THREE.TubeGeometry(new Oval(), 18, .0052, 6, true), LINKS, mat(shared, 1.1), 'fx chain'); this.chain.castShadow = true; this.meshes = [this.blades, this.chain]; this.n = 0
     this.line = new Float32Array(LINKS * 3 + 3); this.old = new Float32Array(LINKS * 3 + 3); this.out = 0; this.time = 0; this.fresh = true          // fresh: just thrown, so there is no place yet where a link was before
@@ -45,8 +45,8 @@ export class Steel {
     const L = this.line, n = LINKS, first = this.fresh; this.fresh = false; const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = this.time, o = this.out; this.old.set(L)
     for (let i = 0; i <= n; i++) { const u = i / n, w = Math.sin(u * 7.5 - t * 34) * .13 * u * (1.15 - u * .75) * o, s = Math.sin(u * 5.1 - t * 27 + 1.3) * .11 * u, sag = -.16 * Math.sin(Math.PI * u) * (1.2 - o); L[i * 3] = a[0] + dx * u * o; L[i * 3 + 1] = Math.max(.03, a[1] + dy * u * o + w + sag); L[i * 3 + 2] = a[2] + dz * u * o + s }
     if (first) this.old.set(L)
-    for (let i = 0; i < n; i++) { X.set(L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2]); const l = X.length() || 1; X.divideScalar(l); Z.crossVectors(X, V).normalize(); Y.crossVectors(Z, X); if (i % 2) { P.copy(Y); Y.copy(Z); Z.copy(P).negate() } M.makeBasis(X, Y, Z); M.scale(S.set(Math.max(.75, l / .040), 1.35, 1.35)); M.setPosition((L[i * 3] + L[i * 3 + 3]) / 2, (L[i * 3 + 1] + L[i * 3 + 4]) / 2, (L[i * 3 + 2] + L[i * 3 + 5]) / 2); this.chain.setMatrixAt(i, M) }
-    this.chain.instanceMatrix.needsUpdate = true
+    for (let i = 0; i < n; i++) { X.set(L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2]); const l = X.length() || 1; X.divideScalar(l); Z.crossVectors(X, V).normalize(); Y.crossVectors(Z, X); if (i % 2) { P.copy(Y); Y.copy(Z); Z.copy(P).negate() } M.makeBasis(X, Y, Z); M.scale(S.set(Math.max(.75, l / .040), 1.75, 1.75)); M.setPosition((L[i * 3] + L[i * 3 + 3]) / 2, (L[i * 3 + 1] + L[i * 3 + 4]) / 2, (L[i * 3 + 2] + L[i * 3 + 5]) / 2); this.chain.setMatrixAt(i, M); this.chain.fade.setY(i, Math.max(0, i / n - .42) / .58 * (.62 + .36 * o)) }
+    this.chain.instanceMatrix.needsUpdate = true; this.chain.fade.needsUpdate = true
   }
   // it has struck: it is out to its end
   strike() { if (!this.fresh || this.out > 0) this.out = 1; else this.out = .97 }

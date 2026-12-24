@@ -3,7 +3,7 @@ import { WISP, BURST, ROLL } from './smoke.js'
 import { SWEAT, BLOOD } from './liquid.js'
 import { clamp } from '../math.js'
 
-export const DUSTY = [.22, .195, .166], SOOT = [.16, .145, .135], ASH = [.17, .155, .138], STEAM = [.80, .84, .90], SWEATY = [.40, .37, .33], HIDE = [.22, .17, .125], GREY = [.25, .25, .255]
+export const DUSTY = [.135, .122, .108], SOOT = [.11, .10, .094], ASH = [.092, .083, .074], STEAM = [.80, .84, .90], SWEATY = [.26, .245, .225], HIDE = [.14, .11, .082], GREY = [.16, .16, .163]
 
 export function createMatter({ sparks, smoke, liquid, r, few }) {
   let gore = 'full', wx = 0, wy = 0, wz = 0
@@ -49,7 +49,7 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
       if (gore === 'low') n = Math.ceil(n * .4)
       const big = clamp(n / 10, .2, 1.3)
       for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .30 + r() * .25, .05, .16 + r() * .22, round(), bell() * 2, .26, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
-      for (let i = 0; i < n / 5; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .04 + big * (.04 + r() * r() * .10); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .20 + r() * .22, l * .30, l, .30 + r() * .7, bell() * .9) }
+      for (let i = 0; i < n / 4; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .03 + big * (.03 + r() * r() * .08); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .20 + r() * .22, l * .30, l, .30 + r() * .7, bell() * .9) }
       for (let i = 0; i < n; i++) {
         way(dx, dy, Math.abs(bell()) * .75, round()); const s = speed * (.45 + r() * .7), k = .76 + r() * .18, u = (r() - .5) * 1.1, q = (r() - .5) * 1.1
         liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0020 + r() * r() * .0042, .9, 7 + r() * 6, r() * .02, true, 1.3 + r() * 1.0)
