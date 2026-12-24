@@ -1,7 +1,7 @@
 // How matter leaves a blow: sparks, slag, sweat, blood, torn smoke, dust. Every helper throws a handful along a direction, never evenly and never in a circle.
 import { WISP, BURST, ROLL } from './smoke.js'
 import { SWEAT, BLOOD } from './liquid.js'
-import { clamp } from '../math.js'
+import { clamp, lerp } from '../math.js'
 
 export const DUSTY = [.151, .141, .126], SOOT = [.081, .076, .069], ASH = [.102, .0965, .089], STEAM = [.80, .84, .90], SWEATY = [.22, .213, .20], HIDE = [.133, .117, .097], GREY = [.180, .182, .187], PALE = [.195, .186, .170]
 
@@ -42,26 +42,36 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
     slag(x, y, z, dx, dy, power, n) {
       for (let i = 0; i < n; i++) { way(dx, dy, r() < .7 ? Math.abs(bell()) * 1.0 : 1.3 + bell() * .5, round()); const s = (1.4 + r() ** 1.4 * 5.0) * (.6 + power * .45); sparks.drop(x + wx * .05, y + wy * .05, z + wz * .05, wx * s, wy * s + 1.0 + r() * 2.0, wz * s, .85 + r() * 1.6, .0036 + r() * r() * .0080, 1.0 + r() * .14, r() * .03) }
     },
-    // sweat torn off the skin: a cloud of fine drops, a few short threads between them
-    sweat(x, y, z, dx, dy, n, speed) {
-      const t = bell() * .6, q0 = round()
-      for (let i = 0; i < n * few; i++) {
-        const k0 = r(), a = k0 < .45 ? Math.abs(t + bell() * .22) : k0 < .85 ? Math.abs(bell()) * .85 : 1.0 + r() * 1.0; way(dx, dy, a, k0 < .45 ? q0 + bell() * .6 : round())
-        const s = speed * (.22 + r() ** 1.4 * 1.05), k = r() < .05 ? .80 + r() * .12 : .968 + r() * .03, p = round(), o = .02 + r() * .11; liquid.add(SWEAT, x + Math.cos(p) * o * .6, y + Math.sin(p) * o, z + (r() - .4) * .16, wx * s, wy * s + .9, wz * s, wx * s * k, wy * s * k + .9, wz * s * k, .0015 + r() ** 4 * .0038, .50 + r() * .6, 3.5, r() * r() * .05, r() < .3, .22)
+    // liquid that is flung off, as from a head that is thrown round: a few arcs, each a torn cord of threads with fine drops along it, and loose drops between them. In slow motion one sees every one of them hang there
+    whip(kind, x, y, z, dx, dy, n, speed, { arcs = 4, wide = 1, size = 1, loose = .35, up = .5 } = {}) {
+      n *= few; const red = kind === BLOOD; for (let a = 0; a < arcs; a++) {
+        const a0 = bell() * .75 * wide, turn = (.35 + r() * .75) * (r() < .5 ? -1 : 1) * wide, b0 = bell() * .9, b1 = b0 + bell() * .9, v0 = .25 + r() * .35, v1 = .50 + r() * .55, wave = round(), m = n * (1 - loose) / arcs * (.6 + r() * .8), cord = Math.max(2, Math.round(m * .24)), late = r() * .015
+        const fling = (t, k) => { const g = a0 + turn * t, h = b0 + (b1 - b0) * t, c = Math.cos(g), s = Math.sin(g), v = speed * k * lerp(v0, v1, t) * (1 + .13 * Math.sin(t * 7 + wave)); wx = (dx * c - dy * s) * Math.cos(h) * v; wy = (dy * c + dx * s) * Math.cos(h) * v + up; wz = Math.sin(h) * .75 * v }
+        for (let i = 0; i < m; i++) {
+          const long = i < cord, t = long ? (i + r() * .4) / cord : r(), k = 1 + bell() * (long ? .015 : .07), o = .02 + r() * .03; fling(t, k); const tx = wx, ty = wy, tz = wz; if (long) fling(t + (.6 + r()) / cord, k)
+          const f = long ? 1 : .985; liquid.add(kind, x + dx * o + bell() * (long ? .008 : .02), y + dy * o + bell() * (long ? .010 : .03), z + bell() * (long ? .015 : .05), wx, wy, wz, tx * f, ty * f, tz * f, size * (long ? (.0014 + r() * r() * .0018) * (1.3 - t * .6) : .0009 + r() ** 3 * .0026), .6 + r() * .9, long ? (red ? 4 : 7) + r() * 6 : 0, late + r() * .006, red || r() < .3, long ? .35 : .2)
+        }
       }
+      for (let i = 0; i < n * loose; i++) { way(dx, dy, Math.abs(bell()) * 1.05 * wide, round()); const s = speed * (.10 + r() ** 1.5 * 1.0), o = r() * .06; liquid.add(kind, x + wx * o, y + wy * o + bell() * .04, z + bell() * .06, wx * s, wy * s + up, wz * s, wx * s * .985, wy * s * .985 + up, wz * s * .985, size * (.0008 + r() ** 4 * .0024), .5 + r() * .8, 0, r() * .03, red || r() < .3, .2) }
     },
-    // blood: a sheet and strings first, then the drops they throw. With blood off, sparks and dark dust take its place
-    blood(x, y, z, dx, dy, n, speed, drops = false) {
+    // sweat torn off the skin
+    sweat(x, y, z, dx, dy, n, speed) { this.whip(SWEAT, x, y, z, dx, dy, n, speed, { arcs: 2 + (n / 45 | 0), size: 1.4, loose: .5, up: .9 }) },
+    // blood. With blood off, sparks and dark dust take its place
+    blood(x, y, z, dx, dy, n, speed) {
       if (gore === 'off') { for (let i = 0; i < n * 3; i++) { way(dx, dy, Math.abs(bell()) * .8, round()); const s = speed * (.4 + r()); sparks.add(x, y, z, wx * s, wy * s + r(), wz * s, .15 + r() * .35, .0024, 4, .022, .9) } smoke.add(WISP, x, y, z + .1, dx * 1.6, dy * 1.6, .1, .6, .08, .34, round(), r() - .5, .30, ...SOOT); return }
       if (gore === 'low') n = Math.ceil(n * .4)
-      if (drops) { for (let i = 0; i < n * 12; i++) { way(dx, dy, Math.abs(bell()) * .8, round()); const t = speed * (.30 + r() * 1.1), e = .95 + r() * .045, l = r() * 1.4; liquid.add(BLOOD, x, y, z + (r() - .4) * .10, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0015 + r() ** 4 * .0050, 1.4, 1.5, r() * .03, true, 1) } return }
-      const big = clamp(n / 10, .2, 1.3)
-      for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .22 + r() * .20, .05, .14 + r() * .18, round(), bell() * 2, .08, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
-      for (let i = 0; i < n / 3; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .05 + big * (.05 + r() * r() * .13); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .26 + r() * .30, l * .30, l, .30 + r() * .7, bell() * .9) }
-      for (let i = 0; i < n; i++) {
-        way(dx, dy, Math.abs(bell()) * .75, round()); const s = speed * (.45 + r() * .7), k = .76 + r() * .18, u = (r() - .5) * 1.1, q = (r() - .5) * 1.1
-        liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0028 + r() * r() * .0064, .9, 7 + r() * 6, r() * .02, true, 1.3 + r() * 1.0)
-        for (let j = 0; j < 16; j++) { way(dx, dy, Math.abs(bell()) * .95, round()); const t = speed * (.20 + r() * 1.25), e = .955 + r() * .04, l = r() * 1.6; liquid.add(BLOOD, x, y, z + (r() - .4) * .12, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0016 + r() ** 4 * .0088, 1.4, 1.5, r() * .04, true, 1) }
+      for (let i = 0; i < n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .22 + r() * .20, .05, .14 + r() * .18, round(), bell() * 2, .08, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
+      this.whip(BLOOD, x, y, z, dx, dy, n * 14, speed * 1.3, { arcs: 1 + Math.round(Math.min(n, 12) / 5), size: 2.0, loose: .22 })
+    },
+    // what stays in the air near the bodies while time crawls: slow drops that shine, and scale that glows on
+    hang(x, y, z, dx, dy, wet) { this.whip(SWEAT, x, y, z, dx, dy + .25, 190 * wet, 4.6, { arcs: 6, size: 1.5, wide: 1.4, loose: .4, up: .7 }); this.embers(x, y, z, dx, dy, 70, .42) },
+    // out of a mouth on its way from a to b, along f, with the speed v of the head: mostly fine drops, some short threads, few heavy ones. red: how much of it is blood
+    spit(ax, ay, az, bx, by, bz, fx, fy, fz, vx, vy, n, speed, red, step) {
+      if (gore === 'off') red = 0; else if (gore === 'low') red *= .4; const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const w = Math.hypot(fx, fz) || 1, sx = -fz / w, sz = fx / w, tx = -sz * fy, ty = sz * fx - sx * fz, tz = sx * fy
+      for (n = Math.floor(n * few + r()); n > 0; n--) {
+        const k = r(), long = r() < .22, kind = r() < red ? BLOOD : SWEAT, a = Math.abs(bell()) * (long ? .42 : .70), q = round(), c = Math.cos(a), p = Math.sin(a) * Math.cos(q), t = Math.sin(a) * Math.sin(q) * .8, s = speed * (1 - a * .45) * (.16 + r() ** 1.5 * 1.0), e = long ? .74 + r() * .18 : .975 + r() * .024
+        const dx = (fx * c + sx * p + tx * t) * s, dy = (fy * c + ty * t) * s, dz = (fz * c + sz * p + tz * t) * s, u = (r() - .5) * .8
+        liquid.add(kind, ax + (bx - ax) * k + bell() * .012, ay + (by - ay) * k + bell() * .008, az + (bz - az) * k + bell() * .012, dx + vx, dy + vy + .2, dz, dx * e + vx, dy * e + vy + .2 + (long ? u : 0), dz * e, (kind === BLOOD ? 2 : 1.3) * (long ? .0012 + r() * r() * .0016 : .0009 + r() ** 3 * .0026), .5 + r() * .8, long ? 4 + r() * 6 : 0, k * step, kind === BLOOD, long ? .6 + r() * .6 : .5)
       }
     },
     // smoke torn along the blow: one breath behind the bodies that burns at first, a thinner one in front

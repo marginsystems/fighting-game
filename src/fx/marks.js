@@ -36,7 +36,7 @@ void main() {
 }`
 
 export class Marks {
-  constructor(shared, rnd, count = 220) {
+  constructor(shared, rnd, count = 480) {
     this.r = rnd; this.now = 0; this.pool = new Pool({ count, rows: 3, base: quad(), order: 2, name: 'fx marks', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }); this.meshes = [this.pool.mesh]
   }
   add(kind, x, z, angle, size, stretch, life, strong = 1, heat = 0, wait = 0) {

@@ -36,23 +36,37 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'          // touch devices load smaller pictures and throw half as many sparks and drops
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
   const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
-  const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 550 : 1100 }), marks = new Marks(shared, r), stones = new Stones(shared, r), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
+  const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 700 : 1400 }), marks = new Marks(shared, r), stones = new Stones(shared, r), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
   const parts = [sparks, smoke, flash, liquid, marks, stones, trails, steel, rain]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
   group.add(lamps.group)
   for (const m of [...smoke.meshes, ...liquid.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
-  const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], spit = [{ left: 0, f: 1, p: 0, last: false }, { left: 0, f: 1, p: 0, last: false }], W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth
+  const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth
   const out = createMatter({ sparks, smoke, liquid, r, few }), bell = out.bell
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done
   smoke.ready.then(() => { loaded = true })
 
   sparks.onland = (x, z, heat, hit, width) => { if (heat > .35) marks.add(BURN, x, z, r() * 6.3, .018 + width * 2.2, 1, 14, .9, heat * .9) }
-  liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .0022 ? .4 : 1 : .35)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
+  liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .003 ? .12 : .6 : .2)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
   const light = (x, y, z, c, power, radius, fade, more) => lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more)
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
   // the head of the one who is struck, if the blow did not land in the face
   const below = (x, y, side) => { const h = heads[side]; return h && h[1] > -1 && Math.hypot(x - h[0], y - h[1]) > .21 ? h : null }
-  const mouth = (head, dx, p, last) => { const q = spit[heads.indexOf(head)]; q.left = 2; q.f = -Math.sign(dx); q.p = p; q.last = last }
+  const mouth = (head, dx, p, last) => { const q = spit[heads.indexOf(head)]; q.left = q.long = last ? .085 : .035; q.at = now; q.f = -Math.sign(dx); q.p = p; q.last = last; q.y = -9 }
+  // It pours over some pictures, strong at first, from wherever the head is by then: a head that is thrown round draws an arc. The mouth lies under the eyes, and the face looks across the line from the skull to them.
+  // f: which way the body faces, because the bodies are mirrored. A body without eyes (a mask) looks across its neck
+  const eyeOf = (where, name) => { try { return where(name) } catch { return null } }
+  function pour(q, h, where) {
+    const R = q.blind ? null : eyeOf(where, 'eyeR'), L = R && eyeOf(where, 'eyeL'); q.blind = !L; let fx, fy, fz = 0, ux, uy, uz = 0, x, y, z
+    if (L) {
+      let a = R[0] - L[0], b = R[1] - L[1], c = R[2] - L[2], l = Math.hypot(a, b, c) || 1; a /= l; b /= l; c /= l; const ex = (R[0] + L[0]) / 2, ey = (R[1] + L[1]) / 2, ez = (R[2] + L[2]) / 2
+      let vx = ex - h[0], vy = ey - h[1], vz = ez - h[2]; const d = vx * a + vy * b + vz * c; vx -= a * d; vy -= b * d; vz -= c * d; l = Math.hypot(vx, vy, vz) || 1; vx /= l; vy /= l; vz /= l; const px = (b * vz - c * vy) * q.f, py = (c * vx - a * vz) * q.f, pz = (a * vy - b * vx) * q.f
+      fx = vx * .643 - px * .766; fy = vy * .643 - py * .766; fz = vz * .643 - pz * .766; ux = vx * .766 + px * .643; uy = vy * .766 + py * .643; uz = vz * .766 + pz * .643; x = ex - ux * .068 + fx * .014; y = ey - uy * .068 + fy * .014; z = ez - uz * .068 + fz * .014
+    } else { const n = where('neck') ?? [h[0], h[1] - .1, h[2]], l = Math.hypot(h[0] - n[0], h[1] - n[1]) || 1; ux = (h[0] - n[0]) / l; uy = (h[1] - n[1]) / l; fx = uy * q.f; fy = -ux * q.f; x = h[0] + fx * .11 + ux * .03; y = h[1] + fy * .11 + uy * .03; z = h[2] }
+    const step = Math.min(now - q.at, q.left); q.at = now
+    if (q.y > -9 && step > 1e-5) { const u = 1 - q.left / q.long, k = .5 / Math.max(step, .004); q.left -= step; if (q.left < 1e-4) q.left = 0; out.spit(q.x, q.y, q.z, x, y, z, fx + ux * .12, fy + uy * .12, fz + uz * .12, clamp((x - q.x) * k, -3, 3), clamp((y - q.y) * k, -3, 3), (q.last ? 210 : 40) * q.p * step / q.long * 2 * (1 - u), (q.last ? 6.4 : 3 + q.p * 2) * (1 - u * .55), q.last ? .88 : .35, step) }
+    q.x = x; q.y = y; q.z = z
+  }
   function blow(x, y, z, dx, dy, b, what, head) {
     const s = STUFF[what], p = b.power
     flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core, b.core * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .045 + p * .03, b.fan * .55, b.fan, .8, 1, .80, .55, .45, bell() * .3)
@@ -74,12 +88,12 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       if (e.armor) { out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .6, .6); return }
       if (e.kind === 'lash') steel.strike()
       const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', final = e.dead || e.last && e.kind === 'crush'; const head = below(x, y, e.side); blow(x, y, z, dx, dy, b, what, head)
-      if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .16, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .5, spread: 1.4 }) }
-      if (final) this.ko(x, y, z, dx, dy, head, e.again)
+      if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .16, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .5, spread: 1.4 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat) }
+      if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head)
     },
     // the blow that ends it: a wall of sparks, sweat, slag and blood that hangs in the air while time nearly stops
-    ko(x, y, z, dx, dy, head, again) {
-      const b = BLOW.crush; out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.5 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90, 13); if (head) mouth(head, dx, 1.2, true); else out.blood(x, y, z + .05, dx, dy + .15, 12, 10)
+    ko(x, y, z, dx, dy, head, again, face) {
+      const b = BLOW.crush; out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.5 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90, 13); out.hang(x, y, z, dx, dy, 1); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 15, 10)
       flash.add(FAN, x, y, z - .5, dx, dy, 0, .24, 1.6, 2.6, .8, 1, .72, .42, 0); flash.add(FAN, x, y, z - .5, -dx, .4, 0, .16, .9, 1.4, .5, 1, .72, .42, 0); out.jet(x, y, z, dx, dy, again ? 1.0 : 1.7, 5, .50); light(x - dx * .2, y + .1, z + .5, HOT, 1.7, 8, 3.2); warp.add(SHOCK, x, y, z, dx, dy, 0, .32, .3, 2.6, 1)
       // what glows keeps its heat through the slow motion: embers hang in the smoke, and scale that the blow shook loose overhead falls through the whole picture. It is already in the air around the blow, wherever that is, or it would arrive too late
       for (let i = 0; i < 260 * few; i++) { out.spray(dx, dy, r() < .75 ? Math.abs(bell()) * 1.2 : r() * 3, r() * 6.283, W); const v = 1.5 + r() ** 1.3 * 15; sparks.add(x + W[0] * .08, y + W[1] * .08, z + W[2] * .08, W[0] * v, W[1] * v + r() * 1.2, W[2] * v, .30 + r() ** 1.5 * .9, .0024 + r() ** 3 * .0085, 6 + r() * 4, .022, .80 + r() * .30, 0, r() * .02, .8, .06) }
@@ -155,8 +169,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // the same for a whole fighter: where(bone) gives a place in the world. Once per picture
     follow(side, where, dt) {
-      const h = where('head'), q = spit[side]; if (h) for (let i = 0; i < 3; i++) heads[side][i] = h[i]
-      if (h && q.left > 0 && --q.left === 0) { const x = h[0] + q.f * .11, y = h[1] - .05; out.sweat(x, y, h[2], q.f * .86, .5, Math.round(10 + q.p * 22), 2.5 + q.p * 3); if (q.last) out.blood(x, y, h[2] + .04, q.f * .5, .85, 9, 6); else out.blood(x, y, h[2], q.f * .80, .6, 1 + q.p, 2 + q.p * 3, true) }          // a picture later, when the body has given way
+      const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
       for (const b of FAST) { const p = where(b); if (!p) continue; const q = last[side][b]; if (q) { const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (dt > 1e-6 && d < .9) this.limb(side, b, q, p, d / dt); q[0] = p[0]; q[1] = p[1]; q[2] = p[2] } else last[side][b] = [p[0], p[1], p[2]] }
     },
     blood({ at, dir = 1, power = 1 }) { const d = aim(dir); out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6) },
