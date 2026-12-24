@@ -43,7 +43,7 @@ export const STYLES = {
 }
 
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
-export const LEAN = { sable: [0, 0, 0, .07, .22, .52], mako: [0, .82, .46, 0, 0, 0] }
+export const LEAN = { sable: [0, 0, 0, .07, .22, .45], mako: [0, .82, .46, 0, 0, 0] }
 const skill = (level, who) => { const z = LEVELS[level], k = LEAN[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
@@ -135,9 +135,10 @@ export function createAI(options = {}) {
   function* dash() { const { me } = c; yield c.fwd; yield 0; yield c.fwd; let n = 0; while (me.state === 'dash' && n++ < me.d.dashF - 5) yield 0; const k = r(); yield* c.gap < 1.5 && k < .35 ? grab(hands()) : c.gap < 1.9 && k < .8 ? strike(k < .55 ? 'A' : habit.crouch < .4 ? 'dA' : 'B') : rest(5, c.back) }
   function* jump(dir = c.fwd) {
     const { me, foe } = c; for (let i = 0; i < 8 && me.y <= 0; i++) yield IN.U | dir; if (me.y <= 0) return
-    const id = me.who === 'mako' ? (r() < .5 ? 'jB' : 'jC') : r() < .45 ? 'jB' : r() < .6 ? 'jC' : r() < .5 ? 'jA' : 'jS'
+    // it goes by what it saw some steps ago: who ducks at the last moment still gets out of the way of a kick
+    const id = me.who === 'mako' ? (r() < .5 && !c.seen.low ? 'jB' : 'jC') : r() < .45 ? 'jB' : r() < .6 ? 'jC' : r() < .5 ? 'jA' : 'jS'
     const h = me.d.moves[id].hits[0], wait = (h.from + 1) / 60, there = () => me.y + me.vy * wait - me.d.gravity * wait * wait / 2 + h.box[1]                // how high the foot will be when the blow comes out
-    while (me.y > 0 && !(me.vy < 1.2 && c.gap < 1.45 && there() < (foe.state === 'crouch' ? foe.d.low : foe.d.tall) - .06)) yield 0
+    while (me.y > 0 && !(me.vy < 1.2 && c.gap < 1.45 && there() < (c.seen.low ? foe.d.low : foe.d.tall) - .06)) yield 0
     if (me.y > 0 && me.state === 'jump' && dir === c.fwd) { if (yield* press(id)) { const got = yield* lands(id); if (got === 'hit' && r() < .6 && ROUTES[me.who][id].length) yield* combo(id); while (me.y > 0 || me.state === 'land') yield 0; if (got === 'hit' && foe.state !== 'float') yield* strike(me.who === 'mako' ? 'A' : 'B'); else if (got === 'block') yield* pressure('jA') } }
     else { while (me.y > 0 || me.state === 'land') yield 0; yield* grab('G') }
   }

@@ -41,6 +41,15 @@ test('below level 4 nobody is thrown over and over: after a grab it does somethi
   for (const level of [1, 2, 3]) for (const who of ['sable', 'mako']) for (const style of Object.keys(STYLES)) for (let seed = 1; seed <= 2; seed++) { const at = [], calm = LEVELS[level].calm / (STYLES[style].throw ?? 1); let count = -1; duel({ who: foe(who), play: () => 0 }, { who, level, style, seed }, { watch(m) { const f = m.f[1]; if (f.count !== count) { count = f.count; if (f.def?.grab) at.push(m.tick) } } }); all += at.length; for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= calm, `level ${level}, ${who}, ${style}: again after ${at[i] - at[i - 1]} steps`) }
   assert.ok(all > 30, `only ${all} grabs`)
 })
+test('Mako does not kick over somebody who crouches, and the blow that is chosen instead lands', () => {
+  let heavy = 0, landed = 0, over = 0
+  for (const level of [3, 4, 5]) for (let seed = 1; seed <= 20; seed++) { let low = 0, count = -1, open = false
+    duel({ who: 'sable', play: () => IN.D }, { who: 'mako', level, seed }, { watch(m) {
+      const [a, b] = m.f; low = a.state === 'crouch' ? low + 1 : 0; if (b.count !== count) { count = b.count; open = b.y > 0 && b.move === 'jC' && low > 40; if (open) heavy++; if (b.y > 0 && b.move === 'jB' && low > 40) over++ }
+      if (open && b.landed) { open = false; landed++ }
+    } }) }
+  assert.equal(over, 0, 'kicks over the head'); assert.ok(heavy > 9 && landed > heavy * .6, `${landed} of ${heavy} land`)
+})
 test('an old friend is not known before it was seen', () => {
   // the other one walks to and fro, so that every step looks different, then starts a move on the spot: in one world the one they have shown ten times, in the other a grab.
   // Both look the same until the move itself was seen. A blade that hits is felt at once
