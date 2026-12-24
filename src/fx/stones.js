@@ -22,7 +22,7 @@ void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos),
 export class Stones {
   constructor(shared, rnd, count = 96) {
     this.r = rnd; this.now = 0; this.next = new Float64Array(count).fill(Infinity); this.left = new Uint8Array(count); this.last = -1
-    const b = new THREE.IcosahedronGeometry(1, 1); b.deleteAttribute('uv'); b.setIndex([...Array(b.attributes.position.count).keys()])
+    const b = new THREE.IcosahedronGeometry(1, 0); b.deleteAttribute('uv'); b.setIndex([...Array(b.attributes.position.count).keys()])
     this.pool = new Pool({ count, rows: 4, base: b, order: 0, name: 'fx stones', material: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared }) }); this.meshes = [this.pool.mesh]
   }
   add(x, y, z, vx, vy, vz, size, life, { flat = .7, steel = 0, rust = false, wait = 0 } = {}) {

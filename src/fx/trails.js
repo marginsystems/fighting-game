@@ -24,9 +24,9 @@ void main() {
     k = pow(max(1. - y * y, 0.), mix(1.5, .5, vLook.w)) * mix(pow(n, 2.6) * 1.25 + pow(m, 4.) * 1.1, exp(-y * y * 26.) * 1.6 + pow(m, 4.), vLook.w) * smoothstep(age * .95 - .10, age * .95 + .30, n * .6 + m * .4 + .12) * pow(1. - age, 2.5); cover = .05 * (1. - vLook.w);
   } else {                                                                                                   // torn dust in the light, like the stroke of a dry brush: every point of the limb draws its own fine line. Coarse bristles, fine ones and hairs, each with gaps, in a thin veil. It is dense behind the limb and opens with age
     float dice = vDice.y; y += (noise(vec2(y * 6. + dice, s * 1.6)) - .5) * .020;
-    float fine = smoothstep(1., .4, px * 150.), hair = smoothstep(1., .4, px * 380.), a = noise(vec2(y * 46. + dice, s * 1.1 + dice)), b = mix(.5, noise(vec2(y * 150. + dice, s * 1.7 + 7.)), fine), c = mix(.5, noise(vec2(y * 380. + dice, s * 2.6 + 3.)), hair);
+    float fine = smoothstep(1., .4, px * 150.), hair = smoothstep(1., .4, px * 380.), a = noise(vec2(y * 46. + dice, s * 1.1 + dice)), b = mix(.5, noise(vec2(y * 150. + dice, s * 1.7 + 7.)), fine * (1. - .75 * age)), c = mix(.5, noise(vec2(y * 380. + dice, s * 2.6 + 3.)), hair * (1. - age));          // the hairs go first: a last thin line would look like a scratch on the lens
     float env = noise(vec2(y * 8. + dice + 20., s * 1.6)) * .65 + noise(vec2(y * 21. + dice, s * 3.4 + 11.)) * .35, cut = .42 + .34 * age + .30 * (.55 - env);
-    k = (smoothstep(cut, cut + .38, a * .42 + b * .36 + c * .22) * (.20 + 1.35 * env * env) + .16 * smoothstep(.35, .80, env)) * smoothstep(0., .25, e) * smoothstep(0., .10, 1. - e) * pow(1. - age, 1.2) * 1.5; cover = .22;
+    k = (smoothstep(cut, cut + .38 + .22 * age, a * .42 + b * .36 + c * .22) * (.20 + 1.35 * env * env) + .16 * smoothstep(.35, .80, env)) * smoothstep(0., .25, e) * smoothstep(0., .10, 1. - e) * pow(1. - age, 1.2) * 1.5; cover = .22;
   }
   k *= vWay.w; if (vLook.w <= 0.) k = k / (1. + k * .9); o = vec4(vLook.rgb * vLight * k, min(k * cover, 1.));
 }`

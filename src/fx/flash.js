@@ -3,31 +3,36 @@ import { HEAD, SHARED, HEAT, NOISE } from './glsl.js'
 import { Pool, quad, layer } from './pool.js'
 
 export const CORE = 0, FAN = 1, GLINT = 2, BEAM = 3
-// iA: place, start   iB: direction (for a beam: the way to its end), life   iC: size at the start, at the end, power, kind   iD: colour, seed   iE: near, turn, clock, free
+// iA: place, start   iB: direction (for a beam: the way to its end), life   iC: size at the start, at the end, power, kind   iD: colour, seed   iE: near, turn, clock, bare (a core without tongues). vCol.a: bare, for needles half the size of the card in metres
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; out vec4 vHow; out vec3 vCol;
+in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; flat out vec4 vHow, vCol;
 void main() {
-  float t = mix(uClock.y, uClock.x, iE.z) - iA.w, u = t / max(iB.w, 1e-4); vAt = at; vHow = vec4(0.); vCol = vec3(0.); if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
+  float t = mix(uClock.y, uClock.x, iE.z) - iA.w, u = t / max(iB.w, 1e-4); vAt = at; vHow = vec4(0.); vCol = vec4(0.); if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
   float s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), 3.)); vec3 p = iA.xyz, eye = normalize(cameraPosition - p), right = normalize(cross(vec3(0., 1., 0.), eye) + vec3(1e-5, 0., 0.)), up = cross(eye, right), w;
   if (iC.w > 2.5) { vec3 d = iB.xyz, q = normalize(cross(d, eye) + vec3(0., 1e-5, 0.)); w = p + d * (at.x * .5 + .5) + q * at.y * s; }
   else { vec2 d = normalize(vec2(dot(iB.xyz, right), dot(iB.xyz, up)) + vec2(1e-4, 0.)); float c = cos(iE.y), q = sin(iE.y); d = vec2(d.x * c - d.y * q, d.x * q + d.y * c); w = p + ((right * d.x + up * d.y) * at.x + (up * d.x - right * d.y) * at.y) * s; }
-  vec4 mv = viewMatrix * vec4(w, 1.); vHow = vec4(u, iC.z, iC.w, iD.w); vCol = iD.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.x);
+  vec4 mv = viewMatrix * vec4(w, 1.); vHow = vec4(u, iC.z, iC.w, iD.w); vCol = vec4(iD.rgb, iC.w > .5 && iC.w < 1.5 ? s : iE.w); gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.x);
 }`
 const FRAG = HEAD + HEAT + NOISE + /* glsl */`
-in vec2 vAt; in vec4 vHow; in vec3 vCol; out vec4 o;
+in vec2 vAt; flat in vec4 vHow, vCol; out vec4 o;
 void main() {
-  vec2 p = vAt; float u = vHow.x, kind = vHow.z, seed = vHow.w * 37., r = length(p); vec2 d = p / max(r, 1e-4); vec3 c = vec3(0.);
-  if (kind < .5) {                                                                     // core: torn, thrown forward, white inside, orange at the rim
-    vec2 q = p - vec2(.12, 0.); float s = length(q); vec2 e = q / max(s, 1e-4); float n = noise(e * 2.1 + seed), m = noise(e * 5.7 + seed * 1.7 + u * 3.), rim = (.16 + .46 * n * n + .30 * m * m * m) * mix(.75, 1.25, smoothstep(-.6, 1., e.x)) * mix(1., .5, u), h = 1.12 * smoothstep(rim * 1.3, rim * .12, s) * (1. - u * u * .75);
-    float w = noise(e * 7.3 + seed * .9), shard = rim * .55 + pow(w, 4.5) * 1.35 * mix(.30, 1., smoothstep(-.5, .9, e.x)) * mix(1., .62, u); h = max(h, smoothstep(min(shard, .96), shard * .10, s) * (1.02 - u * .35));          // thick shards of light that end in a point
-    h -= smoothstep(.30, 1., u) * (.30 + 1.1 * noise(q * 6.5 + seed)) * smoothstep(-.10, .55, s + u * .30); c = glow(h) * (1. + 5. * h * h) * smoothstep(.16, .52, h) * vCol;          // it bursts from the rim inwards and never lies on a body as a red stain
-  } else if (kind < 1.5) {                                                             // needles: long ones along the blow, a few across it, none like the next
-    float q = length(fwidth(p)) / max(r, 1e-3), a = noise(d * 23. + seed * 2.3), b = noise(d * 53. + seed * .7), f = noise(d * 97. + seed * 1.9), n = clamp(pow(a, 6.) * .9 + pow(b, 6.) * 1.5 * smoothstep(.8, .3, q * 53.) + pow(f, 7.) * 1.8 * smoothstep(.8, .3, q * 97.), 0., 1.4),          // needles thinner than a pixel are left out
-      way = smoothstep(-.35, .95, d.x), l = min((.10 + .90 * n) * mix(.20, 1., way), 1.);
-    float gap = smoothstep(.18, .62, noise(vec2(a * 21. + b * 33. + seed, r * 6.5 - u * 2.5))), old = u * u, k = smoothstep(l, 0., r) * max(n - old * .95, 0.) / (1. - old * .55) * mix(.25, 1., way) * (1. - smoothstep(.50, .95, u)) * mix(1., gap, smoothstep(.12, .45, r)) / (.25 + r * 1.6) * smoothstep(u * .62 - .14, u * .62 + .10, r + .02); c = vCol * mix(vec3(1.), vec3(1., .66, .36), u) * k * k * 3.6;          // they come off the middle and fly out. They get thinner and redder and go out one after the other: paler ones would stand there like scratches on the lens
+  vec2 p = vAt; float dot_ = length(fwidth(p)), u = vHow.x, kind = vHow.z, seed = vHow.w * 37., r = length(p); vec2 d = p / max(r, 1e-4); vec3 c = vec3(0.);
+  if (kind < .5) {                                                                     // core: torn, thrown forward, white inside, orange at the rim. Short at the back, and in some directions nothing burns at all: petals all the way round would make it a sun. Its tongues bend and break off, straight ones make it a star
+    vec2 q = p * vec2(.86, 1.32) - vec2(.12, 0.); float s = length(q), t = (noise(q * 2.7 + seed * 1.3) - .5) * 2.2 * smoothstep(.08, .75, s), ct = cos(t), st = sin(t); vec2 e = q / max(s, 1e-4); e = vec2(e.x * ct - e.y * st, e.x * st + e.y * ct); float n = noise(e * 1.6 + seed), tear = ((noise(q * 3.6 + seed * 1.7 + u * 1.5) - .5) * .50 + (noise(q * 9.3 + seed) - .5) * .22) * smoothstep(.02, .24, s), rim = (.24 + .40 * n * n) * mix(.55, 1.30, smoothstep(-.8, .9, e.x)) * mix(1., mix(.5, .12, vCol.a), u), h = 1.12 * smoothstep(rim * 1.3, rim * .12, max(s + tear, 0.)) * (1. - u * u * .75 * (1. - vCol.a));          // its edge is torn by noise in the plane: noise round the angle makes petals
+    float w = max(noise(e * 3.9 + seed * .9), noise(e * 9.7 + seed * 2.3) * .94), some = smoothstep(.34, .60, noise(e * 1.5 + seed * 3.1)), shard = rim * .55 + pow(w, 5.) * 1.45 * mix(.10, 1.1, smoothstep(-.45, .85, e.x)) * mix(.16, 1., some) * mix(1., .62, u) * (1. - vCol.a); h = max(h, smoothstep(min(shard, .96), shard * .10, s) * (1.02 - u * .35) * (1. - .75 * smoothstep(.35, .75, noise(q * 5.2 + seed * .6 - e * u * 2.)) * smoothstep(.20, .60, s)));
+    h -= smoothstep(.30, 1., u) * (.30 + 1.1 * noise(q * 6.5 + seed)) * smoothstep(-.10, .55, s + u * .30) * (1. - vCol.a); c = glow(h) * (1. + 5. * h * h) * smoothstep(.16, .52, h) * vCol.rgb;          // it bursts from the rim inwards and never lies on a body as a red stain
+  } else if (kind < 1.5) {                                                             // needles: single thin lines of light, long ones along the blow, a few across it, none like the next. Each has one width in metres and a point at both ends: cut out by angle they would grow into boards on their way out
+    float px = max(dot_ * .7, 1e-4), an = atan(p.y, p.x + 1e-5) / 6.28319, k = 0.;
+    for (int i = 0; i < 2; i++) for (int j = -1; j < 2; j++) {
+      float fine = float(i), n = 37. + fine * 52., id = mod(floor(an * n + .5) + float(j) + n, n), key = id * 1.37 + seed + fine * 211., a = (id + (hash(key) - .5) * .9) / n; a = (a - step(.5, a)) * 6.28319;
+      float way = smoothstep(1.8, .12, abs(a)), here = step(hash(key + 17.3), mix(.14, .74, way)), long_ = hash(key + 41.9), len = mix(.20, 1., way) * mix(.30 + .70 * long_, .12 + .50 * long_ * long_, fine), from = len * (u * .80 - .10); vec2 v = vec2(cos(a), sin(a));
+      float s = dot(p, v), t = clamp((s - from) / max(len - from, 1e-3), 0., 1.), thin = hash(key + 71.1), w = mix(.0030 + .0075 * thin * thin, .0021, fine) / max(vCol.a, .05) * smoothstep(0., .30, t) * (1. - t * t) * clamp((1. - u) * 1.7 - hash(key + 93.7) * .7, 0., 1.);
+      k += here * smoothstep(max(w, px) * 1.25, 0., abs(p.x * v.y - p.y * v.x)) * min(w / px, 1.) * (.55 + .75 * long_);
+    }
+    c = vCol.rgb * mix(vec3(1.), vec3(1., .50, .17), u * u) * k * 6.5 / (.30 + r * 2.2);          // they come off the middle, fly out and get thinner and redder. Paler ones would stand there like scratches on the lens
   } else if (kind < 2.5) {                                                             // the glint on steel: one long hair of light, one short
-    vec2 q = abs(p); float k = exp(-q.y * 95.) * pow(max(0., 1. - q.x), 3.) + .4 * exp(-q.x * 130.) * pow(max(0., 1. - q.y * 2.4), 3.) + .9 * exp(-r * r * 160.); c = vCol * k * pow(max(1. - u, 0.), 1.4);
-  } else { float e = smoothstep(0., .06, vAt.x * .5 + .5) * smoothstep(1., .94, vAt.x * .5 + .5), n = .55 + .75 * noise(vec2(vAt.x * 9. + seed, u * 30.)), y = p.y + (noise(vec2(vAt.x * 5. + seed, u * 22.)) - .5) * .35; c = vCol * (exp(-y * y * 70.) * 1.7 + exp(-y * y * 9.) * .12) * e * n * (1. - u * u); }
+    vec2 q = abs(p); float k = exp(-q.y * 95.) * pow(max(0., 1. - q.x), 3.) + .4 * exp(-q.x * 130.) * pow(max(0., 1. - q.y * 2.4), 3.) + .9 * exp(-r * r * 160.); c = vCol.rgb * k * pow(max(1. - u, 0.), 1.4);
+  } else { float e = smoothstep(0., .06, vAt.x * .5 + .5) * smoothstep(1., .94, vAt.x * .5 + .5), n = .55 + .75 * noise(vec2(vAt.x * 9. + seed, u * 30.)), y = p.y + (noise(vec2(vAt.x * 5. + seed, u * 22.)) - .5) * .35; c = vCol.rgb * (exp(-y * y * 70.) * 1.7 + exp(-y * y * 9.) * .12) * e * n * (1. - u * u); }
   o = vec4(max(c, 0.) * vHow.y, 0.);
 }`
 
@@ -35,10 +40,10 @@ export class Flash {
   constructor(shared, rnd, count = 48) {
     this.r = rnd; this.now = 0; this.real = 0; this.end = -1; this.pool = new Pool({ count, rows: 5, base: quad(), order: 32, name: 'fx flash', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: shared }) }); this.meshes = [this.pool.mesh]
   }
-  add(kind, x, y, z, dx, dy, dz, life, s0, s1, power, r, g, b, near = .5, turn = 0, matter = 0, wait = 0) {
+  add(kind, x, y, z, dx, dy, dz, life, s0, s1, power, r, g, b, near = .5, turn = 0, matter = 0, wait = 0, bare = 0) {
     const t = (matter ? this.now : this.real) + wait, i = this.pool.take(matter ? -1 : t + life), d = this.pool.data; if (matter && t + life > this.end) this.end = t + life          // each ends on its own clock
     d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = dx; d[i + 5] = dy; d[i + 6] = dz; d[i + 7] = life
-    d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = power; d[i + 11] = kind; d[i + 12] = r; d[i + 13] = g; d[i + 14] = b; d[i + 15] = this.r(); d[i + 16] = near; d[i + 17] = turn; d[i + 18] = matter; d[i + 19] = 0
+    d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = power; d[i + 11] = kind; d[i + 12] = r; d[i + 13] = g; d[i + 14] = b; d[i + 15] = this.r(); d[i + 16] = near; d[i + 17] = turn; d[i + 18] = matter; d[i + 19] = bare
   }
   update(now, real) { this.now = now; this.real = real }
   flush() { this.pool.flush(this.real); if (this.now <= this.end) this.pool.mesh.visible = true }

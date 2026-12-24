@@ -6,7 +6,7 @@ import { Pool, strip, quad, layer } from './pool.js'
 
 export const SLAG = 96
 const FALL = 9.8
-// iA: place, start   iB: speed, end   iC: half width, drag, fall, tail in seconds   iD: heat, seed, colour (0 hot, 1 white steel), born   iE: how far true time was ahead when it was born, how fast it loses its white heat, how much it cools while the blow holds everything still
+// iA: place, start   iB: speed, end   iC: half width, drag, fall, tail in seconds   iD: heat, seed, colour (0 hot, 1 white steel), born   iE: how far true time was ahead when it was born, how fast it loses its white heat, how much it cools while the blow holds everything still, how many metres it had flown when it bounced last
 const ROW = 20, COOL = 2.6, HELD = .35, HANG = .5                                                    // heavy drops keep their heat longer than thin sparks. While a blow holds everything still, drops cool at HELD and thin sparks at HANG of the usual pace, so that streaks are seen as long as the stop lasts
 // how hot it is now and how far through its life. It cools in true time, so also while the blow holds everything still. Sparks.warmth() is the same in numbers
 const WARMTH = /* glsl */`
@@ -22,7 +22,7 @@ void main() {
   vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, t), d = speed(iB.xyz, iC.y, iC.z, t); float hit = step(p.y, 0.); if (hit > .5) s = max(s, t - p.y / min(d.y, -.05) + 1e-4);          // once it has hit the floor, the streak begins there: no line with a sharp bend in it
   p = path(iA.xyz, iB.xyz, iC.y, iC.z, s); d = speed(iB.xyz, iC.y, iC.z, s); if (hit > .5) { float fell = -min(d.y, -.05), ago = max(-p.y, 0.) / fell, k = fract(iD.y * 57.3); vec2 off = vec2(fract(iD.y * 131.7), fract(iD.y * 311.1)) * 2. - 1.; p -= d * ago; d = vec3(d.x * .45 + off.x * fell * .55, fell * (.05 + .42 * k * k), d.z * .45 + off.y * fell * .55); p += d * ago; p.y = max(p.y - 4.9 * ago * ago, 0.) + .006; }          // it jumps off to any side and has lost most of its speed
   vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.)), along = cross(eye, side);
-  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(iC.w * uShut, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x), ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak
+  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(iC.w * uShut, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x); w *= mix(min(1., mix(1.7, 3.2, fract(iD.y * 23.7)) * px / max(w0, 1e-5)), 1., max(clamp(far * .14, 0., 1.), step(.01, iE.y))); float ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak. A thin spark that flies straight at the lens is a point, however near it is: as wide as its streak it would be a grain of rice. Heavy drops keep their size
   mv.xyz += side * at.y * ww + along * (at.x * 2. - 1.) * ww;          // the round ends lie in the picture, also when it flies straight into the lens
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
   vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z * exp(min(iD.w + iE.x - uClock.y, 0.) * 16.), far);          // white steel turns gold within a few pictures, in true time
@@ -41,13 +41,13 @@ void main() {
 #endif
   o = vec4(c * max(a, 0.) * l, 0.);
 }`
-// the pool of light under a drop of slag: it lights the floor that is already in the picture, so scratches and wet places show in it
+// the pool of light under a drop of slag: it lights the floor that is already in the picture, so scratches and wet places show in it. Thirty drops are born at one place: until they have flown apart each gives only a part of its light, or together they burn a white patch into the floor
 const FLOOR_V = HEAD + SHARED + HEAT + WARMTH + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec3 vAt; out vec3 vCol;
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = vec3(0.); vCol = vec3(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
   vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, t); vec2 hot = warmth(iB, iD, iE); float h = max(p.y, 0.) + .06, u = hot.y, heat = hot.x, r = min(.12 + h * 1.5, .8);
-  vCol = glow(heat) * heat * heat * iC.x * 9. / (h * h * 9. + .016) * smoothstep(1., .8, u) * (1. - iD.z); if (vCol.x < .02) { gl_Position = GONE; return; }
+  vCol = glow(heat) * heat * heat * iC.x * 9. / (h * h * 9. + .016) * smoothstep(1., .8, u) * (1. - iD.z) * clamp(.03 + 2.4 * (iE.w + distance(p, iA.xyz)), 0., 1.); if (vCol.x < .02) { gl_Position = GONE; return; }
   vAt = vec3(at * r, h); gl_Position = projectionMatrix * viewMatrix * vec4(p.x + at.x * r, .006, p.z + at.y * r, 1.);
 }`
 const FLOOR_F = HEAD + /* glsl */`
@@ -64,8 +64,8 @@ export class Sparks {
     this.floor.frustumCulled = false; this.floor.renderOrder = 4; this.floor.name = 'fx slag light'; this.floor.visible = false
     this.slag = 0; this.next = new Float64Array(SLAG).fill(Infinity); this.left = new Uint8Array(SLAG); this.slagEnd = -1; this.meshes = [this.floor, this.pool.mesh]; this.onland = null
   }
-  put(i, x, y, z, t, vx, vy, vz, end, width, drag, fall, tail, heat, cold, born, lag = this.lag, cool = 0, held = 1) {
-    const d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = end; d[i + 8] = width; d[i + 9] = drag; d[i + 10] = fall; d[i + 11] = tail; d[i + 12] = heat; d[i + 13] = this.r(); d[i + 14] = cold; d[i + 15] = born; d[i + 16] = lag; d[i + 17] = cool; d[i + 18] = held
+  put(i, x, y, z, t, vx, vy, vz, end, width, drag, fall, tail, heat, cold, born, lag = this.lag, cool = 0, held = 1, gone = 0) {
+    const d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = end; d[i + 8] = width; d[i + 9] = drag; d[i + 10] = fall; d[i + 11] = tail; d[i + 12] = heat; d[i + 13] = this.r(); d[i + 14] = cold; d[i + 15] = born; d[i + 16] = lag; d[i + 17] = cool; d[i + 18] = held; d[i + 19] = gone
   }
   // one spark. wait: seconds until it starts
   add(x, y, z, vx, vy, vz, life, width, drag, tail, heat, cold = 0, wait = 0, fall = FALL, held = HANG) {
@@ -93,9 +93,9 @@ export class Sparks {
       const i = k * ROW, t0 = this.next[k], t = t0 - d[i + 3], q = d[i + 9], f = Math.exp(-q * t), e = (1 - f) / q; if (t0 > d[i + 7]) { this.next[k] = Infinity; continue }
       const x = d[i] + d[i + 4] * e, z = d[i + 2] + d[i + 6] * e, vx = d[i + 4] * f, vy = d[i + 5] * f - d[i + 10] * e, vz = d[i + 6] * f, hit = Math.min(1, -vy / 4), heat = this.warmth(i, t0)
       if (heat > .42 && hit > .15) { const n = Math.round(3 + 7 * hit); for (let j = 0; j < n; j++) { const a = r() * 6.283, s = .8 + r() * 2.4 * hit; this.add(x, .015, z, vx * .35 + Math.cos(a) * s, .5 + r() * 2.6 * hit, vz * .35 + Math.sin(a) * s, .10 + r() * .26, .0026, 2.4, .028, heat * .96, 0, 0) } }
-      this.onland?.(x, z, heat, hit, d[i + 8]); this.pool.mark(k)
-      if (--this.left[k] > 0 && vy < -.5) { const b = .34 + r() * .22; this.put(i, x, .012, z, t0, vx * (.5 + r() * .3) + (r() - .5) * 1.1, -vy * b, vz * (.5 + r() * .3) + (r() - .5) * 1.1, d[i + 7], d[i + 8], .55, FALL, .013, d[i + 12], 0, d[i + 15], d[i + 16], COOL, HELD); this.next[k] = t0 + this.land(i) }
-      else { this.put(i, x, .010, z, t0, vx * .25, 0, vz * .25, d[i + 7], d[i + 8] * .9, 5, 0, .01, d[i + 12], 0, d[i + 15], d[i + 16], COOL, HELD); this.next[k] = Infinity }          // comes to rest and glows out
+      this.onland?.(x, z, heat, hit, d[i + 8]); this.pool.mark(k); const gone = d[i + 19] + Math.hypot(x - d[i], z - d[i + 2])
+      if (--this.left[k] > 0 && vy < -.5) { const b = .34 + r() * .22; this.put(i, x, .012, z, t0, vx * (.5 + r() * .3) + (r() - .5) * 1.1, -vy * b, vz * (.5 + r() * .3) + (r() - .5) * 1.1, d[i + 7], d[i + 8], .55, FALL, .013, d[i + 12], 0, d[i + 15], d[i + 16], COOL, HELD, gone); this.next[k] = t0 + this.land(i) }
+      else { this.put(i, x, .010, z, t0, vx * .25, 0, vz * .25, d[i + 7], d[i + 8] * .9, 5, 0, .01, d[i + 12], 0, d[i + 15], d[i + 16], COOL, HELD, gone); this.next[k] = Infinity }          // comes to rest and glows out
     }
     if (now > this.slagEnd) this.slagEnd = -1
   }
