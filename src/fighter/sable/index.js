@@ -4,7 +4,7 @@ import { createFighter } from '../create.js'
 
 const LOOK = {
   hair: { colour: 0x1d1714 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a },       // near black, brown eyes. Brows and lashes grow from the stencils in her file
-  leather_gloves: { calm: .035 },
+  leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0 },    // a nail is smooth
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in
 }
 

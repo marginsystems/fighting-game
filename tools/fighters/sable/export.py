@@ -8,9 +8,9 @@ from common import *
 import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
-ORDER = ['head', 'skin', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
+ORDER = ['head', 'skin', 'nails', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
 # material: [longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal]
-SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
+SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'skin_nails': (1024, 1024, 1024, 0, 86, 84), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
 MASKED, TWO = {'hair_cards': .4, 'hair_shaved': .5}, {'hair_cards', 'hair_cap', 'hair_brow', 'hair_lash'}
 SAME = {'hair_shaved': 'hair_cap', 'hair_brow': 'hair_cap', 'hair_lash': 'hair_cap'}          # stencils: they only show the game where to grow hairs. A picture they do not have themselves is the one of the cap
 
