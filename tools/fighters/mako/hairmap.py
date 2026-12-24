@@ -69,7 +69,7 @@ def beard(P, uv):
 
 def _angle(P): return np.degrees(np.arctan2(P[:, 1] - 1.800, P[:, 0] - .045))      # 0 = forehead, 90 = crown, 180 = back of the head
 def _hairline(z):          # how far up the forehead the hair begins, as that angle: a slight peak in the middle, corners drawn back
-    a = np.abs(z); return 32.0 + 8.5 * smooth(.012, .045, a) - 3.0 * smooth(.050, .066, a)
+    a = np.abs(z); return 30.5 + 6.0 * smooth(.012, .045, a) - 3.5 * smooth(.050, .066, a)
 def _ridge(P):             # the height where the clipped sides begin
     return np.interp(P[:, 0], [-.07, -.03, .02, .08, .115, .14], [1.845, 1.854, 1.860, 1.860, 1.858, 1.857])
 

@@ -11,7 +11,8 @@ def cut(p):
     """How far a point lies above the line where head and body meet: a plane through the neck, lower at the front, that turns up like a bowl over the big neck muscles."""
     return (p[:, :3] - [-.046, 1.640, 0]) @ unit(np.array([.33, 1., 0])) - 9. * np.maximum(around(p)[1] - .066, 0) ** 2
 
-REST = {'eyeBlink_L': .02, 'eyeBlink_R': .06, 'eyeSquint_L': .30, 'eyeSquint_R': .37, 'browDown_L': .32, 'browDown_R': .40, 'mouthFrown_L': .30, 'mouthFrown_R': .24, 'mouthPress_L': .26, 'mouthPress_R': .26, 'noseSneer_L': .08, 'noseSneer_R': .14, 'jawForward': .25}      # how he looks when he feels nothing: hard
+PICK = sys.argv[1:]          # head.py teeth: only this part, everything else stays as it is
+REST = {'eyeBlink_L': .02, 'eyeBlink_R': .06, 'eyeSquint_L': .32, 'eyeSquint_R': .40, 'browDown_L': .60, 'browDown_R': .68, 'browOuterUp_L': .16, 'browOuterUp_R': .20, 'mouthFrown_L': .30, 'mouthFrown_R': .24, 'mouthPress_L': .26, 'mouthPress_R': .26, 'noseSneer_L': .08, 'noseSneer_R': .14, 'jawForward': .25}      # how he looks when he feels nothing: hard
 SHAPES = {   # the face shapes of the plan, mixed from the scanned ones
     'blinkL': {'eyeBlink_L': .90}, 'blinkR': {'eyeBlink_R': .87}, 'jaw': {'jawOpen': 1.0, 'mouthLowerDown_L': .12, 'mouthLowerDown_R': .12},
     'smile': {'mouthSmile_L': 1, 'mouthSmile_R': .85, 'cheekSquint_L': .35, 'cheekSquint_R': .3}, 'snarl': {'noseSneer_L': 1, 'noseSneer_R': 1, 'mouthUpperUp_L': .8, 'mouthUpperUp_R': .9, 'cheekRaiser_L': .3, 'cheekRaiser_R': .3},
@@ -33,6 +34,8 @@ def face(k):
         eye = m[36:42].mean(0) if m[36, 2] * s > 0 else m[42:48].mean(0); brow = m[17:22].mean(0) if m[17, 2] * s > 0 else m[22:27].mean(0)
         v[:, 0] += .0040 * bump(brow + [0, .002, -.006 * s], [.03, .010, .020]) + .0014 * bump(brow + [0, .014, 0], [.03, .02, .03]); v[:, 1] -= .0004 * bump(brow, [.03, .010, .024])
         out = np.exp(-(((v - eye) / [.030, .013, .024]) ** 2).sum(1)); out[11248:] = (np.abs(v[11248:, 2] - eye[2]) < .024) & (np.abs(v[11248:, 1] - eye[1]) < .024) & (v[11248:, 0] > eye[0] - .034); v[:, 0] += .0024 * out          # eyes a little further out, so that light from above reaches them under this brow
+        near_, far_, side_ = (m[21], m[17], m[36]) if m[17, 2] * s > 0 else (m[22], m[26], m[45])
+        v[:, 1] += -.0024 * bump(brow, [.03, .011, .026]) - .0034 * bump(near_, [.03, .011, .013]) + .0024 * bump(far_, [.03, .011, .013]) + .0013 * bump(side_, [.02, .006, .008])          # brows low over the eyes, falling to the middle: a stare, not a sad look
         jaw = np.array([.012, m[4, 1] + .012, .066 * s]); n = unit(np.array([.15, -.25, s])); v += .0082 * bump(jaw, [.030, .024, .03])[:, None] * n; v += .0044 * bump([.035, -.045, .058 * s], [.022, .03, .02])[:, None] * n
         v[:, 2] += s * .0034 * bump([.068, -.012, .056 * s], [.02, .012, .02])                                         # cheek bones
     v[:, 0] += .0048 * bump(m[8] + [0, .008, 0], [.03, .016, .024]); v[:, 1] -= .0018 * bump(m[8], [.03, .014, .024])
@@ -205,7 +208,7 @@ def main():
     V = U[inv]; used, k_ = np.unique(T, return_inverse=True); T = k_.reshape(-1, 3); isA = used < len(A); V, UV, W, M = V[used], UV[used], W[used], M[:, used]; _, one, inv = np.unique(inv[used], return_index=True, return_inverse=True); inv = inv.reshape(-1)
     from rounder import rounder; V, T, UV, W, M, isA, inv = rounder(V, T, UV, W, M, isA, inv); one = np.unique(inv, return_index=True)[1]
     say('skin', len(V), 'points', len(T), 'triangles; head', len(ta), 'body', len(tb), 'open edges', edges(inv[T]))
-    save('skin', v=V, tri=T, uv=UV, w=W, morph=M, morph_name=names, head=isA, same=inv, mark=H[MARK]); save('scan', H=H, moved=np.stack([moved[n] for n in names]), wh=wh, raw=raw)
+    if not PICK: save('skin', v=V, tri=T, uv=UV, w=W, morph=M, morph_name=names, head=isA, same=inv, mark=H[MARK]); save('scan', H=H, moved=np.stack([moved[n] for n in names]), wh=wh, raw=raw)
     nn = normals(V[one], inv[T])[inv]; at = [-.03, 1.68, 0]; ims = [clay(V, T, yaw=y, pitch=p, at=at, tall=.62, size=(640, 640), normal=nn) for y, p in ((0, 0), (50, 0), (90, 0), (180, 0))] + [clay(V + M[names.index(x)], T, yaw=25, at=[.0, 1.74, 0], tall=.40, size=(640, 640)) for x in ('jaw', 'snarl', 'blinkL', 'brow_down')]
     ims += [clay(V, T, yaw=y, pitch=p, at=[0, 1.30, 0], tall=1.05, size=(640, 640), normal=nn) for y, p in ((0, 0), (45, 0), (180, 0), (225, 5))]
     sheet(ims, os.path.join(REPO, 'shots/head.jpg')); inner(k, H, moved, names)
@@ -215,18 +218,20 @@ def inner(k, H, moved, names):
     """Mouth, eyes and lashes: thinned pieces of the scan, eyeballs with a real bulge over the iris."""
     import bpy
     M = np.stack([moved[n] for n in names]); only = np.zeros((1, len(BONES))); only[0, IX['head']] = 1
-    def thin(q, t, ratio):
+    def thin(q, t, ratio, whole=False):
         tri, pi, ui = split(q, t); 
         if ratio >= 1: return tri, H[pi], k['vt'][ui], pi
         bpy.ops.wm.read_factory_settings(use_empty=True); m = bpy.data.meshes.new('m'); used, inv = np.unique(tris(q), return_inverse=True); inv = inv.reshape(-1, 3); m.from_pydata(H[used].tolist(), [], inv.tolist()); T2 = np.concatenate([t[:, [0, 1, 2]], t[:, [0, 2, 3]]]); T1 = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); ok = (T1[:, 0] != T1[:, 1]) & (T1[:, 1] != T1[:, 2]) & (T1[:, 0] != T1[:, 2]); layer = m.uv_layers.new(); layer.data.foreach_set('uv', k['vt'][T2[ok]].ravel().astype(F))
         o = bpy.data.objects.new('o', m); bpy.context.scene.collection.objects.link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = ratio; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles()
         v = np.empty(len(e.vertices) * 3, F); e.vertices.foreach_get('co', v); v = v.reshape(-1, 3); lt = np.empty(len(e.loop_triangles) * 3, int); e.loop_triangles.foreach_get('loops', lt); lv = np.empty(len(e.loops), int); e.loops.foreach_get('vertex_index', lv); u = np.empty(len(e.loops) * 2, F); e.uv_layers[0].data.foreach_get('uv', u); u = u.reshape(-1, 2)
-        key, inv = np.unique(np.concatenate([lv[lt][:, None], np.round(u[lt] * 8192)], 1), axis=0, return_inverse=True); from scipy.spatial import cKDTree; pv = v[key[:, 0].astype(int)]; return inv.reshape(-1, 3), pv, key[:, 1:] / 8192, used[cKDTree(H[used]).query(pv)[1]]
+        key, inv = np.unique(np.concatenate([lv[lt][:, None], np.round(u[lt] * 8192)], 1), axis=0, return_inverse=True); from scipy.spatial import cKDTree; pv = v[key[:, 0].astype(int)]; tri = inv.reshape(-1, 3); src = used[cKDTree(H[used]).query(pv)[1]]
+        if whole: src = same_jaw(pv, tri, src, used, H, np.linalg.norm(M[names.index('jaw')], axis=1))
+        return tri, pv, key[:, 1:] / 8192, src
     q, t = k['q'], k['t']; drop = [(17006, 17398), (18858, 19250), (19250, 19616), (21130, 21496)]; keep = np.ones(len(q), bool)
     for a, b in drop: keep[a:b] = False
     out = []; count = 0
     for (a, b), ratio, box, lo in (((11144, 13226), .16, (0, .5, .5, .5), (1.018, .706, .226, .276)), ((14034, 17006), .18, (.5, 0, .5, .5), (2, 0, 1, 1)), ((17006, 21496), .30, (0, 0, .5, .5), (3, 0, 1, 1))):
-        i = np.arange(a, b); i = i[keep[i]]; tri, v, u, src = thin(q[i], t[i], ratio); u = (u - lo[:2]) / lo[2:]; u[:, 1] = 1 - u[:, 1]; out.append((v, tri + count, u * box[2:] + box[:2], M[:, src])); count += len(v)
+        i = np.arange(a, b); i = i[keep[i]]; tri, v, u, src = thin(q[i], t[i], ratio, a > 11144); u = own_place(v, tri, u, lo) if a == 17006 else u; u = (u - lo[:2]) / lo[2:]; u[:, 1] = 1 - u[:, 1]; out.append((v, tri + count, u * box[2:] + box[:2], M[:, src])); count += len(v)
     v, tri, uv = np.concatenate([o[0] for o in out]), np.concatenate([o[1] for o in out]), np.concatenate([o[2] for o in out]); part(v, tri, uv, np.concatenate([o[3] for o in out], 1), names, np.repeat(only, len(v), 0), 'teeth')
     # eyeballs: a disc layout, the iris in the middle
     V, T, UV = [], [], []; count = 0
@@ -243,7 +248,29 @@ def inner(k, H, moved, names):
     i = np.arange(25304, 26384); tri, pi, ui = split(q[i], t[i]); u = k['vt'][ui] - [6.5, 0]; u = np.stack([u[:, 0] * 2, 1 - u[:, 1]], 1); part(H[pi], tri, u, M[:, pi], names, np.repeat(only, len(pi), 0), 'lash', 'hair_lash')
 
 
+def pieces(v, tri):
+    """Which connected piece every point belongs to."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    place = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].reshape(-1); t = place[tri]; n = place.max() + 1; return connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), False)[1][place]
+
+
+def same_jaw(v, tri, src, used, H, moves):
+    """The rows of teeth touch at the bite: every tooth and gum takes its movement from points of its own jaw only, or it is torn into spikes when the mouth opens."""
+    from scipy.spatial import cKDTree
+    low = moves[used] > .25 * moves[used].max(); piece = pieces(v, tri); down = np.zeros(len(v), bool)
+    for i in np.unique(piece): k = piece == i; down[k] = (moves[src[k]] > .25 * moves[used].max()).mean() > .5
+    for row in (True, False): src[down == row] = used[low == row][cKDTree(H[used[low == row]]).query(v[down == row])[1]]
+    return src
+
+
+def own_place(v, tri, u, lo):
+    """Left and right teeth share their places in the layout. One tooth, the upper left canine, moves to the free corner of the picture: it is made of steel."""
+    p = skull(v); piece = pieces(v, tri); u = u.copy(); best = min((i for i in np.unique(piece) if p[piece == i][:, 1].max() > 1.725), key=lambda i: abs(p[piece == i][:, 2].mean() + .0187)); k = piece == best; a, b = u[k].min(0), u[k].max(0)
+    want = np.stack([.62 + .28 * (u[k, 0] - a[0]) / (b[0] - a[0]), .62 + .28 * (1 - (u[k, 1] - a[1]) / (b[1] - a[1]))], 1); want[:, 0], want[:, 1] = want[:, 0] / .5, 1 - want[:, 1] / .5; u[k] = want * lo[2:] + lo[:2]; say('steel tooth', int(k.sum()), 'points'); return u
+
+
 def part(v, tri, uv, morph, names, w, name, material=None):
+    if PICK and name not in PICK: return
     n = normals(v, tri); d = dict(v=v, tri=tri, uv=uv, n=n, w=w, material=material or name)
     if morph is not None: d.update(morph=morph, morph_n=np.stack([normals(v + m, tri) - n for m in morph]), morph_name=names)
     save('part_' + name, **d); say(name, len(tri), 'triangles')

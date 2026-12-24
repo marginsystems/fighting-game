@@ -132,13 +132,14 @@ def sculpt(him, P, uv, w, vein, N, coarse=False):
     def form(lines, depth, reach, lip=.15, ends=.22):
         """A broad dent of the body itself: soft, and fading at both ends."""
         d, t = lines.near(P, reach); return depth * (lip * np.exp(-((d - 1.9) ** 2) * 1.1) - np.exp(-d ** 2 * .9)) * smooth(0, ends, t) * smooth(1, 1 - ends, t)
-    H = M['H'] = np.where(face | scalp, 1, smooth(-.060, -.004, cut(P)) * (P[:, 1] > 1.52)).astype(F)          # 1 on the head, fading out over the lower neck
+    H = M['H'] = (smooth(-.075, .055, cut(P)) * (P[:, 1] > 1.50)).astype(F)          # 1 on the head, 0 on the body, blending over the neck, the same in both pictures
+    calm = np.where(face | scalp, 1, smooth(-.060, -.004, cut(P)) * (P[:, 1] > 1.52)).astype(F)          # the relief comes from the body's own layout, so it ends where the head begins
     def ridge(lines, height, reach=.03): d, _ = lines.near(P, reach); return height * np.exp(-(d ** 2) * 1.3)
     # ---- the muscles of the pack, higher than in the file; softer over the belly, because he is heavy, not dry
     z_, y_ = P[:, 2], P[:, 1]
     if body.any():
         m = np.load(os.path.join(CACHE, 'relief.npy')); m = gaussian_filter(m, 5. if coarse else .8); k = map_coordinates(m, [(uv[body, 1] - 1) * m.shape[0] - .5, uv[body, 0] * m.shape[1] - .5], order=1 if coarse else 3, mode='nearest')
-        belly = smooth(1.42, 1.36, y_) * smooth(.17, .12, np.abs(z_)) * smooth(.0, .05, P[:, 0]) * trunk; ball = smooth(.150, .205, np.abs(z_)) * smooth(.40, .33, np.abs(z_)) * smooth(1.42, 1.48, y_); amp = (1.25 + .25 * fore - .12 * arm - .30 * ball - .78 * belly - .35 * hand) * (1 - H); big[body] += k * amp[body]; M['muscle'] = np.zeros(n, F); M['muscle'][body] = k
+        belly = smooth(1.42, 1.36, y_) * smooth(.17, .12, np.abs(z_)) * smooth(.0, .05, P[:, 0]) * trunk; ball = smooth(.150, .205, np.abs(z_)) * smooth(.40, .33, np.abs(z_)) * smooth(1.42, 1.48, y_); amp = (1.25 + .25 * fore - .12 * arm - .30 * ball - .78 * belly - .35 * hand) * (1 - calm); big[body] += k * amp[body]; M['muscle'] = np.zeros(n, F); M['muscle'][body] = k * (1 - calm[body])
     M.setdefault('muscle', np.zeros(n, F))
     # ---- the face, in the layout: folds a hard life leaves
     if face.any():
@@ -146,7 +147,7 @@ def sculpt(him, P, uv, w, vein, N, coarse=False):
         for k, (v0, a, b) in enumerate(((.026, .165, .335), (.043, .150, .350), (.059, .155, .345), (.073, .170, .325))): x = np.linspace(a, b, 15); L.add(lay(x, v0 + wob(x, k) + .010 * ((x - .25) / .1) ** 2 * (.4 if k < 2 else .8)), .0026)
         fine += groove(L, .00042, .014); L = Lines()
         for z in (-1, 1): L.add(lay(.25 + z * np.array([.0105, .0125, .0115, .010]), [.082, .092, .104, .114]), [.0022, .0034, .0036, .0022])
-        fine += groove(L, .00085, .016); L = Lines()
+        fine += groove(L, .00125, .016); L = Lines()
         for z in (-1, 1):
             for a, b in ((-.026, -.030), (-.034, -.012), (-.036, .006), (-.030, .020)): L.add(lay(.25 + z * (.0985 - np.array([0, .45, 1]) * a), .1405 + np.array([0, .6, 1]) * b), [.0014, .0018, .0010])
         fine += groove(L, .00034, .010); L = Lines()
@@ -174,7 +175,7 @@ def sculpt(him, P, uv, w, vein, N, coarse=False):
     L = Lines(); K = Lines(); J = Lines()
     for z in (-1, 1):
         x = np.array([.020, .058, .100, .145, .185]); y = np.array([1.588, 1.594, 1.602, 1.612, 1.619]); L.add(on('front', z * x, y), [.0060, .0070, .0072, .0072, .0058]); K.add(on('front', z * x[1:], y[1:] - .021), [.010, .014, .015, .011]); J.add(on('front', z * x[1:4], y[1:4] + .020), [.010, .013, .010])
-    big += ridge(L, .0042, .05) + form(K, .0013, .06, .05, .2) + form(J, .0030, .05, .0, .2); d, _ = Lines.near(point_(on('front', np.zeros(1), np.array([1.598]))[0], .019), P, .07); big -= .0030 * np.exp(-d ** 2)
+    big += ridge(L, .0042, .05) + form(K, .0008, .06, .05, .2) + form(J, .0022, .05, .0, .2); d, _ = Lines.near(point_(on('front', np.zeros(1), np.array([1.598]))[0], .019), P, .07); big -= .0018 * np.exp(-d ** 2)
     L = Lines()
     for y, z0, k in ((1.140, .165, .010), (1.160, .150, .004)): x = np.linspace(-z0, z0, 11); L.add(on('front', x, y + k * (x / z0) ** 2 + .0015 * np.sin(x * 60 + y * 90)), .0042)
     for y, z0 in ((1.150, .165), (1.178, .150)):
@@ -241,25 +242,35 @@ def main():
     for name, part, sel, tall, flat in (('skin_head', 'head', hd, SIZE_ // 2, him.uv * [1, 2]), ('skin', 'torso', ~hd, SIZE_, him.uv - [0, 1])):
         if only and name not in only: continue
         t = him.tri[sel[him.tri].all(1)]
-        if not bare: bake(him, name, t, flat, tall, V, Nn, shade, vein)
+        if not bare: bake(him, name, t, flat, tall, V, Nn, shade, vein, around_neck(him, vein))
         used, inv = np.unique(t, return_inverse=True); d = dict(v=V[used], tri=inv.reshape(-1, 3), uv=flat[used], n=Nn[used], w=him.w[used], material=name)
         if part == 'head': mo = him.d['morph']; d.update(morph=mo[:, used], morph_n=np.stack([(normals((V + x)[him.one], him.same[him.tri])[him.same] - Nn)[used] for x in mo]), morph_name=him.d['morph_name'])
         save('part_' + part, **d)
     say('saved')
 
 
-def join(P):
-    """0 where the two pictures meet at the neck, 1 from two centimetres on: whatever only one of them has fades out before the other begins."""
-    return np.where((P[:, 1] > 1.50) & (np.abs(P[:, 2]) < .20), smooth(.0, .020, np.abs(cut(P))), 1).astype(F)
+def join(P, wide=.020):
+    """0 where the two pictures meet at the neck, 1 a little further on: whatever only one of them has fades out before the other begins."""
+    return np.where((P[:, 1] > 1.50) & (np.abs(P[:, 2]) < .20), smooth(.0, wide, np.abs(cut(P))), 1).astype(F)
 
 
-def bake(him, name, t, flat, tall, V, Nn, shade, vein):
+def around_neck(him, vein):
+    """The mean height within a centimetre of every point near the join, taken from both sides of it: the pictures end there, the skin does not. Second: how much it counts."""
+    from scipy.spatial import cKDTree
+    k = smooth(.080, .045, np.abs(cut(him.v))) * (him.v[:, 1] > 1.50) * (np.abs(him.v[:, 2]) < .24); t = him.tri; m = him.v[t].mean(1); t = t[(np.abs(cut(m)) < .11) & (m[:, 1] > 1.48) & (np.abs(m[:, 2]) < .27)]; a, b, c = (him.v[t[:, i]] for i in range(3)); area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    rng = np.random.default_rng(7); n = 26000; i = rng.choice(len(t), n, p=area / area.sum()); s, r = np.sqrt(rng.random(n))[:, None], rng.random(n)[:, None]; mix = lambda x: (x[t[i, 0]] * (1 - s) + x[t[i, 1]] * s * (1 - r) + x[t[i, 2]] * s * r); Q = mix(him.v)
+    big, fine, _ = sculpt(him, Q.astype(F), mix(him.uv), mix(him.w).astype(F), vein, unit(mix(him.n)).astype(F)); on = k > 0; d, j = cKDTree(Q).query(him.v[on], k=60); g = np.exp(-(d / .0075) ** 2); mean = np.zeros(len(him.v)); mean[on] = (g * (big + fine)[j]).sum(1) / g.sum(1); return np.stack([mean, k], 1).astype(F)
+
+
+def bake(him, name, t, flat, tall, V, Nn, shade, vein, neck):
     S0, S1 = Sheet(him.v, t, flat, him.n, SIZE_, tall), Sheet(V, t, flat, Nn, SIZE_, tall); uv = S0.read(him.uv); use = [i for i in range(len(BONES)) if him.w[t.ravel(), i].max() > .02]; w = np.zeros((len(uv), len(BONES)), F); w[:, use] = S0.read(him.w[:, use].astype(F))
     b, f, M = sculpt(him, S0.P, uv, w, vein, S0.N); h = b + f; texture(name + '_normal', S1.normal(S0.bend(h))); say(name, 'covers', S0.mask.mean().round(3), 'sculpted')
     # shade: closed corners of the body, then the creases of the relief itself, from pores to the furrows between muscles
-    ao = S0.read(shade)[:, 0]; full = S0.full(h.astype(F)); m = S0.mask.astype(F); k = SIZE_ / 4096; cav = np.zeros(len(h), F)
-    for r, a in ((3 * k, 1200.), (11 * k, 420.)) if name == 'skin_head' else ((2 * k, 900.), (6 * k, 420.), (36 * k, 70.)): g = gaussian_filter(full, r) / np.maximum(gaussian_filter(m, r), .05); cav += np.clip((full - g)[S0.mask] * a, -.5, .3)
-    cav *= join(S0.P); paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M); say(name, 'painted')
+    mean, near = S0.read(neck).T; ao = S0.read(shade)[:, 0]; full = S0.full(h.astype(F)); m = S0.mask.astype(F); k = SIZE_ / 4096; cav, rim = np.zeros(len(h), F), np.zeros(len(h), F); small = S0.full(f.astype(F))
+    for r, a in ((3 * k, 1200.), (11 * k, 420.)) if name == 'skin_head' else ((2 * k, 900.), (6 * k, 420.)): g = gaussian_filter(full, r) / np.maximum(gaussian_filter(m, r), .05); cav += np.clip((full - g)[S0.mask] * a, -.5, .3); g = gaussian_filter(small, r) / np.maximum(gaussian_filter(m, r), .05); rim += np.clip((small - g)[S0.mask] * a, -.5, .3)
+    cav = rim + (cav - rim) * join(S0.P, .012); g = gaussian_filter(full, 36 * k) / np.maximum(gaussian_filter(m, 36 * k), .05)          # the blur leans to one side where a picture ends: there only the pores count, not the slope of the big forms
+    if name == 'skin': cav += np.clip((full - g)[S0.mask] * 70., -.5, .3) * (1 - near)
+    cav += np.clip((h - mean) * 70., -.5, .3) * near; paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M); say(name, 'painted')
 
 
 def strands(S0, him, flat, chance, flow, count, long, seed, curl=.35):
@@ -280,7 +291,7 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
     # ---- blood and sun: tanned to the sleeves of a work shirt, paler on the trunk and inside of the arms
     red, tan = rgb(178, 97, 81), rgb(146, 102, 78); outer = smooth(-.55, .65, N[:, 1]); away = np.abs(P[:, 2]); sleeve = smooth(.33, .40, away + .012 * mid) * (arm + fore + hand) ; tanned = sleeve * (.24 + .40 * outer) + .30 * smooth(1.57, 1.63, P[:, 1]) * (1 - H) * (1 - sleeve) + .20 * smooth(1.50, 1.58, P[:, 1]) * smooth(.12, .02, away) * trunk + .16 * outer * (trunk + arm)
     c = mix(c, rgb(202, 158, 134), .42 * (1 - H) * (1 - tanned * 2).clip(0, 1) * (1 - outer * .5)); c = mix(c, tan, tanned + .20 * lo * (1 - .4 * H)); c = mix(c, red, .10 + .17 * mid.clip(0) + .10 * lo); c = mix(c, tan, .22 * H)
-    if body.any():                                         # uneven like real skin: warm patches, a faint net of blood, yellow over bone, purple in the furrows
+    if (H < 1).any():                                      # uneven like real skin: warm patches, a faint net of blood, yellow over bone, purple in the furrows
         net = np.abs(noise(P, .026, 3, seed=43)); c = mix(c, rgb(170, 92, 80), .30 * (1 - H) * (1 - smooth(.02, .16, net)) * smooth(-.1, .5, noise(P, .11, 2, seed=44))); c = mix(c, rgb(196, 112, 88), .34 * (1 - H) * smooth(.12, .55, noise(P, .070, 4, seed=45))); c = mix(c, rgb(206, 166, 118), .22 * (1 - H) * smooth(.10, .50, noise(P, .085, 3, seed=46)))
         speck = noise(P, .0042, 2, seed=47); c *= (1 + .035 * speck * (1 - H))[:, None]; c = mix(c, rgb(140, 78, 70), (1 - H) * smooth(.0004, .0040, -M['muscle']) * .30); c = mix(c, rgb(214, 162, 134), (1 - H) * smooth(.0012, .0050, M['muscle']) * .22)
         c = mix(c, rgb(176, 96, 78), .35 * smooth(.60, .95, N[:, 1]) * (trunk + arm) * smooth(.09, .12, away) * (.6 + mid) * (1 - H)); c = mix(c, rgb(190, 122, 102), .62 * M['palm'] * hand); c = mix(c, rgb(214, 172, 132), .30 * M['palm'] * hand * smooth(.0, .5, noise(P, .018, 2, seed=48)))
@@ -289,14 +300,14 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
     u, v = uv[:, 0], uv[:, 1]; s = np.abs(u - .25); edge = join(P); g = lambda x0, y0, rx, ry: np.exp(-((s - x0) / rx) ** 2 - ((v - y0) / ry) ** 2) * face * edge
     c = mix(c, rgb(196, 138, 108), .5 * H)
     if face.any():
-        blood = .85 * g(0, .205, .032, .030) + .62 * g(.085, .205, .042, .034) + .42 * g(0, .365, .05, .03) + .30 * g(.06, .07, .09, .04) + .35 * g(.10, .150, .03, .02) + .75 * g(.215, .185, .05, .07); c = mix(c, rgb(178, 80, 62), blood * (.62 + .45 * mid)); c = mix(c, rgb(205, 156, 116), .30 * g(0, .045, .11, .035))
+        blood = .85 * g(0, .205, .032, .030) + .62 * g(.085, .205, .042, .034) + .42 * g(0, .365, .05, .03) + .30 * g(.06, .07, .09, .04) + .35 * g(.10, .150, .03, .02) + .62 * g(.215, .185, .05, .07); c = mix(c, rgb(178, 80, 62), blood * (.62 + .45 * mid)); c = mix(c, rgb(205, 156, 116), .30 * g(0, .045, .11, .035))
         thread = np.abs(noise(P, .0065, 3, seed=50)); c = mix(c, rgb(158, 48, 42), (1 - smooth(.0, .055, thread)) * (.38 * g(.075, .200, .040, .028) + .45 * g(.018, .205, .022, .022)))      # burst little vessels
         c = mix(c, rgb(126, 74, 70), .55 * g(.066, .158, .030, .012) + .35 * g(.066, .128, .036, .010)); c = mix(c, rgb(150, 66, 58), .75 * g(.066, .1425, .036, .0055)); c = mix(c, rgb(168, 60, 50), .8 * g(.043, .1435, .006, .006)); c = mix(c, rgb(96, 36, 30), 1.1 * g(.020, .2275, .012, .0045))
         lips = M['lips']; c = mix(c, rgb(150, 82, 72) * (1 + .10 * hi[:, None]), lips * .80); c = mix(c, rgb(92, 42, 38), lips * np.exp(-((v - .285) / .014) ** 2) * .9); M['slit'] = lips * np.exp(-((v - .285) / .0165) ** 2)
-    c = mix(c, rgb(164, 80, 66), .52 * M['joint'])
+    c = mix(c, rgb(158, 88, 70), .36 * M['joint']); scab = M['scab'] = M['joint'] * smooth(.30, .48, noise(P, .0060, 3, seed=97)) * (cells(P, .021, 98)[:, 2] > .50); c = mix(c, rgb(96, 42, 34), .62 * scab)
     # ---- veins shine through blue green, freckles, moles, sun spots, little burns from flying sparks. No veins in the middle of the face; where the head picture ends they are as strong as in the body picture, so that a vein crosses the join
     c = mix(c, rgb(118, 110, 104), .36 * M['vein'] * np.where(body | (s > .12), 1, 1 - edge)); fr = cells(P, .0062, 60); on_ = smooth(1.48, 1.58, P[:, 1]) * .8 * trunk + .55 * fore + .4 * hand + .8 * arm + .5 * H; c = mix(c, rgb(128, 78, 52), .42 * (1 - smooth(.07, .19, fr[:, 0])) * (fr[:, 2] > .66) * on_.clip(0, 1) * (.5 + lo).clip(0, 1)); mo = cells(P, .062, 61); c = mix(c, rgb(74, 44, 34), .88 * (1 - smooth(.017, .030, mo[:, 0])) * (mo[:, 2] > .55)); sp = cells(P, .021, 62); c = mix(c, rgb(150, 96, 66), .28 * (1 - smooth(.12, .22, sp[:, 0] + .05 * hi)) * (sp[:, 2] > .72) * on_.clip(0, 1))
-    if body.any(): sk = cells(P, .034, 64); r_ = sk[:, 0] + .03 * hi; there = (sk[:, 2] > .74) * (fore + hand + .6 * arm + .6 * trunk * smooth(1.30, 1.45, P[:, 1])).clip(0, 1) * (1 - H); c = mix(c, rgb(216, 164, 146), .62 * (1 - smooth(.045, .075, r_)) * there); c = mix(c, rgb(132, 70, 54), .50 * np.exp(-((r_ - .088) / .020) ** 2) * there)
+    if (H < 1).any(): sk = cells(P, .034, 64); r_ = sk[:, 0] + .03 * hi; there = (sk[:, 2] > .74) * (fore + hand + .6 * arm + .6 * trunk * smooth(1.30, 1.45, P[:, 1])).clip(0, 1) * (1 - H); c = mix(c, rgb(216, 164, 146), .62 * (1 - smooth(.045, .075, r_)) * there); c = mix(c, rgb(132, 70, 54), .50 * np.exp(-((r_ - .088) / .020) ** 2) * there)
     # ---- scars and burn
     c = mix(c, rgb(214, 158, 138), .80 * M['scar']); b = M['burn']; pale = noise(P, .017, 3, seed=63); patch = noise(P, .040, 3, seed=66); c = mix(c, rgb(188, 118, 100), b * .62); c = mix(c, rgb(222, 178, 158), b * smooth(.05, .50, patch) * .55); c = mix(c, rgb(146, 78, 66), b * smooth(.05, .50, -patch) * .45); c = mix(c, rgb(224, 182, 162), b * M['web'] * .30); c = mix(c, rgb(136, 88, 68), .26 * np.exp(-((b - .4) / .25) ** 2) * (M['zone'] > .02) * smooth(-.2, .5, pale))
     # ---- nails, hair on arms, chest and belly
@@ -307,6 +318,7 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
             z = 1 if S == 'R' else -1; R = him.R[IX['fore' + S]]; hurt = np.zeros(len(t)) + (S == 'L') * smooth(.52, .62, -tc[:, 2]); f_ = share(tw, 'fore' + S); top = smooth(-.75, .35, tn[:, 1])
             fur = np.maximum(fur, strands(S0, him, flat, f_ * (.12 + top) * (1 - .85 * hurt), lambda p, i: np.tile(-R[:, 1] + .45 * np.array([-1, 0, 0]), (len(p), 1)), 9500, .0085, 100 + k_, .22)); fur = np.maximum(fur, .75 * strands(S0, him, flat, share(tw, 'arm' + S) * smooth(.33, .46, np.abs(tc[:, 2])) * (.1 + top), lambda p, i: np.tile(-R[:, 1] + .3 * np.array([-1, 0, 0]), (len(p), 1)), 900, .007, 102 + k_))
             fur = np.maximum(fur, .8 * strands(S0, him, flat, share(tw, 'hand' + S) * smooth(.2, .8, tn[:, 1]) * (tc[:, 0] < -.05), lambda p, i: np.tile(-R[:, 1], (len(p), 1)), 420, .008, 104 + k_))
+        for k_, S in enumerate('RL'): R = him.R[IX['hand' + S]]; fur = np.maximum(fur, .8 * strands(S0, him, flat, share(tw, *[f'{f_}1{S}' for f_ in FINGERS[1:]]) * smooth(.3, .8, tn[:, 1]), lambda p, i: np.tile(-R[:, 1], (len(p), 1)), 520, .0055, 106 + k_, .25))
         front = smooth(.02, .07, tc[:, 0]) * share(tw, 'root', 'waist', 'chest'); y, a = tc[:, 1], np.abs(tc[:, 2]); flow = lambda p, i: np.stack([p[:, 0] * 0, -.55 - .9 * smooth(1.42, 1.38, p[:, 1]), -.8 * np.sign(p[:, 2]) * smooth(.0, .03, np.abs(p[:, 2])) * smooth(1.38, 1.42, p[:, 1])], 1)
         fur = np.maximum(fur, strands(S0, him, flat, front * smooth(1.39, 1.44, y) * smooth(1.585, 1.53, y) * (np.exp(-(a / .055) ** 2) + .28 * np.exp(-((a - .135) / .05) ** 2 - ((y - 1.45) / .05) ** 2)), flow, 9500, .0095, 110, .6)); fur = np.maximum(fur, strands(S0, him, flat, front * smooth(1.42, 1.38, y) * (np.exp(-(a / .012) ** 2) + .55 * np.exp(-(a / .055) ** 2 - ((y - 1.12) / .07) ** 2)), flow, 3000, .0085, 111, .8)); fur = np.maximum(fur, .6 * strands(S0, him, flat, smooth(.0, .06, -tc[:, 0]) * share(tw, 'chest', 'neck') * smooth(1.50, 1.60, y) * np.exp(-((a - .07) / .07) ** 2), lambda p, i: np.tile(np.array([0, -1., 0]), (len(p), 1)), 700, .010, 112))
         c = mix(c, rgb(84, 60, 47), .40 * fur * (1 - .8 * b)); M['fur'] = fur
@@ -322,13 +334,14 @@ def paint(him, name, S0, S1, flat, uv, w, h, cav, ao, M):
         c = mix(c, rgb(104, 84, 76), .30 * bd + .26 * sh); c = mix(c, rgb(38, 27, 21), hairy)
     except ImportError: say('no hair map yet'); M['stub'] = np.zeros(n, F)
     # ---- dirt of the foundry: soot in the creases, smears, oil
-    soot = smooth(.12, .62, noise(P, .085, 5, seed=80) + .30 * noise(P, .012, 3, seed=81)) * (.50 + .30 * fore + .40 * hand + .02 * H); c = mix(c, rgb(62, 50, 44), .46 * soot); c = mix(c, rgb(70, 48, 40), np.clip(-cav, 0, 1) * (.42 + .25 * H - .16 * hand) * (1 - .6 * M['burn'])); c *= (1 - .17 * M['pore'])[:, None]; c *= (1 + .16 * cav.clip(0, .5))[:, None]; c *= (.72 + .28 * smooth(.1, .75, ao))[:, None]
+    soot = smooth(.12, .62, noise(P, .085, 5, seed=80) + .30 * noise(P, .012, 3, seed=81)) * (.50 + .30 * fore + .62 * hand + .02 * H); c = mix(c, rgb(62, 50, 44), .46 * soot); c = mix(c, rgb(70, 48, 40), np.clip(-cav, 0, 1) * (.42 + .25 * H - .16 * hand) * (1 - .6 * M['burn'])); c *= (1 - .17 * M['pore'])[:, None]; c *= (1 + .16 * cav.clip(0, .5))[:, None]; c *= (.72 + .28 * smooth(.1, .75, ao))[:, None]
+    c *= np.array([.975, 1.03, .985], F)          # weathered, not pink: the light under the skin adds red of its own
     texture(name + '_colour', S0.colour(c.clip(.02, 1), linear=False))
     # ---- shine: oily forehead, nose, shoulders; dull soot; matt burn
-    rough = np.full(n, .50, F) + .05 * mid + .05 * hi; oil = g(0, .055, .11, .035) + 1.0 * g(0, .19, .022, .05) + .8 * g(.08, .185, .035, .02) + .5 * g(0, .35, .04, .025) + .6 * (1 - H) * smooth(.2, .9, N[:, 1]) * (1 - hand) + .35 * trunk * smooth(.05, .15, P[:, 0]); rough -= .12 * oil.clip(0, 1.2); rough = rough - .03 * H; rough += .16 * soot - .14 * M['lips'] - .08 * M['scar'] + .05 * b + .22 * M['stub'] + .08 * M['pore'] - .16 * M['nail'] * (1 - M['quick']) + .10 * M['palm'] * hand + .05 * M['joint'] - .05 * M['marks']; rough += .10 * np.clip(-cav, 0, 1) + .35 * M.get('slit', 0)
+    rough = np.full(n, .50, F) + .05 * mid + .05 * hi; oil = .7 * g(0, .055, .11, .035) + 1.0 * g(0, .19, .022, .05) + .8 * g(.08, .185, .035, .02) + .5 * g(0, .35, .04, .025) + .6 * (1 - H) * smooth(.2, .9, N[:, 1]) * (1 - hand) + .35 * trunk * smooth(.05, .15, P[:, 0]); rough -= .12 * oil.clip(0, 1.2); rough = rough - .03 * H; rough += .16 * soot - .14 * M['lips'] - .08 * M['scar'] + .05 * b + .22 * M['stub'] + .08 * M['pore'] - .16 * M['nail'] * (1 - M['quick']) + .10 * M['palm'] * hand + .05 * M['joint'] + .16 * M['scab'] - .05 * M['marks']; rough += .10 * np.clip(-cav, 0, 1) + .35 * M.get('slit', 0)
     occ = np.clip(ao * (1 + cav.clip(-.75, 0)) * (1 - .8 * M.get('slit', 0)) * (1 - .5 * M['navel']) * (1 - .40 * M['stub']), .05, 1); texture(name + '_orm', S0.colour(np.stack([occ, rough.clip(.24, .85), np.zeros(n)], 1), linear=False))
     # ---- mask: thin flesh, where sweat gathers, veins
-    ear = g(.215, .185, .045, .07); tips = sum(np.exp(-(np.linalg.norm(P - him.P[IX[f'{f_}4{S}']], axis=1) / .020) ** 2) for f_ in FINGERS for S in 'RL'); web = sum(np.exp(-(np.linalg.norm(P - him.P[IX[f'{f_}2{S}']], axis=1) / .020) ** 2) for f_ in FINGERS for S in 'RL') * hand; thin = .22 + .75 * ear + .45 * g(.030, .222, .016, .014) + .35 * g(.066, .14, .035, .012) + .30 * M['lips'] + .45 * tips + .22 * web + .10 * hand
+    ear = g(.215, .185, .045, .07); tips = sum(np.exp(-(np.linalg.norm(P - him.P[IX[f'{f_}4{S}']], axis=1) / .020) ** 2) for f_ in FINGERS for S in 'RL'); web = sum(np.exp(-(np.linalg.norm(P - him.P[IX[f'{f_}2{S}']], axis=1) / .020) ** 2) for f_ in FINGERS for S in 'RL') * hand; thin = .22 + .40 * ear + .45 * g(.030, .222, .016, .014) + .35 * g(.066, .14, .035, .012) + .30 * M['lips'] + .45 * tips + .22 * web + .10 * hand
     wet = .22 + .28 * g(0, .06, .13, .04) + .35 * g(.13, .10, .03, .05) + .4 * g(0, .24, .05, .012) + .45 * np.clip(-cav, 0, 1) + .35 * np.exp(-(P[:, 2] / .03) ** 2) * trunk + .25 * smooth(1.55, 1.62, P[:, 1]) * (1 - H)
     texture(name + '_mask', S0.colour(np.stack([thin.clip(0, 1), wet.clip(0, 1), M['vein'].clip(0, 1)], 1), linear=False))
 

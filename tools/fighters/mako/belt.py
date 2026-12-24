@@ -10,27 +10,41 @@ class Waist:
     """The way around the trousers at belt height, with the hollows bridged, because thick leather does not follow them."""
     def __init__(s):
         s.man = Man(); raw = load('body'); on = np.isin(raw['w'].argmax(1), [IX[n] for n in LOW]); f = tris(raw['q']); v, T = np.concatenate([s.man.v, raw['v']]), np.concatenate([s.man.f, f[on[f].all(1)] + len(s.man.v)])      # the rounded and the plain body, whichever reaches further
+        drawn = None
         if os.path.exists(CACHE + '/part_torso.npz'):      # and the skin as it is drawn, with its muscles
-            d = np.load(CACHE + '/part_torso.npz', allow_pickle=True); q = d['tri'].reshape(-1, 3); q = q[(d['v'][q][:, :, 1].min(1) > s.man.belt - .06) & (d['v'][q][:, :, 1].max(1) < s.man.belt + .14)]; v, T = np.concatenate([v, d['v']]), np.concatenate([T, q + len(v)])
+            d = np.load(CACHE + '/part_torso.npz', allow_pickle=True); q = d['tri'].reshape(-1, 3); q = q[~covered(s.man)[cKDTree(raw['v']).query(d['v'], k=4)[1]].all(1)[q].all(1)]; q = q[(d['v'][q][:, :, 1].min(1) > s.man.belt - .06) & (d['v'][q][:, :, 1].max(1) < s.man.belt + .24)]; v, T = np.concatenate([v, d['v']]), np.concatenate([T, q + len(v)]); drawn = T[-len(q):]
         p = v[np.abs(v[:, 1] - s.man.belt) < .02]
-        s.c = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, 0.]); s.a = np.linspace(-np.pi, np.pi, 361); s.y = np.linspace(s.man.belt - .09, s.man.belt + .11, 21); d = np.stack([np.cos(s.a), np.sin(s.a)], 1); R = np.zeros((21, 361))
-        for i, y in enumerate(s.y):
-            p = outline(v, T, y).reshape(-1, 2) - s.c; h = (d @ p.T).max(1)          # how far the body reaches in each direction: its hull
-            for k in range(361): R[i, k] = (h / np.maximum(d @ d[k], 1e-3))[d @ d[k] > .05].min()
-        soft = lambda a, b: ndimage.gaussian_filter(np.concatenate([a[:, :-1]] * 3, 1), b, mode='nearest')[:, 360:721]; s.R = soft(R, (2.0, 6)); s.R += soft(ndimage.maximum_filter(np.maximum(R - s.R, 0), (3, 9)), (1., 4)) + .0074; s.hoop = Hoop(s.man)
-        near = [(v, T)] + ([(load('part_trousers')['v'], load('part_trousers')['tri'].reshape(-1, 3))] if os.path.exists(CACHE + '/part_trousers.npz') else []); s.B = np.zeros((21, 361))      # where skin and cloth really are
-        for i, y in enumerate(s.y):
-            p = np.concatenate([outline(a, b, y) for a, b in near]) - s.c; p = (p[:, :1] + (p[:, 1:] - p[:, :1]) * np.linspace(0, 1, 12)[None, :, None]).reshape(-1, 2); k = np.round((np.arctan2(p[:, 1], p[:, 0]) + np.pi) / (2 * np.pi) * 360).astype(int); np.maximum.at(s.B[i], k, np.hypot(*p.T)); s.B[i, 0] = s.B[i, 360] = max(s.B[i, 0], s.B[i, 360]); on = s.B[i] > 0; s.B[i] = np.interp(s.a, s.a[on], s.B[i, on])
-        p = s.c + d * s.R[9][:, None]; e = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; s.L = e[-1]; s.s = e - np.interp(0, s.a, e)
-    def mid(s, a): return s.man.belt + MID_F + (MID_B - MID_F) * wide(a)
+        s.c = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, 0.]); s.a = np.linspace(-np.pi, np.pi, 361); s.y = np.linspace(s.man.belt - .09, s.man.belt + .16, 26); d = np.stack([np.cos(s.a), np.sin(s.a)], 1); R, S = np.zeros((26, 361)), np.zeros((26, 361)); s.up = s.man.climb(np.stack([s.man.cx + d[:, 0], 0 * s.a, d[:, 1]], -1))
+        def reach(tri, y):       # how far the body reaches in each direction: its hull, and the skin itself
+            p = outline(v, tri, y) - s.c; h = (d @ p.reshape(-1, 2).T).max(1); return np.array([(h / np.maximum(d @ d[k], 1e-3))[d @ d[k] > .05].min() for k in range(361)]), around(p, s.a)
+        for i, y in enumerate(s.y): R[i], S[i] = reach(T, y)
+        behind = smooth(np.radians(70), np.radians(125), np.abs(s.a)); bare = smooth(-.004, .020, s.y[:, None] - s.man.top - s.up) * behind; even_ = lambda x: ndimage.gaussian_filter1d(x, 3, axis=-1, mode='wrap'); R -= .52 * behind * even_(R - S)
+        if drawn is not None:       # above the cloth, in the small of the back, only the drawn skin counts, and the worn leather gives way into the furrow of the spine
+            for i in np.flatnonzero(bare.max(1) > 0): h, k = reach(drawn, s.y[i]); R[i] += (h - .72 * even_(h - k) - R[i]) * bare[i]
+        soft = lambda a, b: ndimage.gaussian_filter(np.concatenate([a[:, :-1]] * 3, 1), b, mode='nearest')[:, 360:721]; s.R = soft(R, (1.0, 5)); s.R += soft(ndimage.maximum_filter(np.maximum(R - s.R, 0), (3, 9)), (1., 4)); s.R += (.0074 - .0044 * bare) * np.sqrt(1 + np.gradient(s.R, s.y, axis=0) ** 2); s.hoop = Hoop(s.man); s.lean = np.sqrt(1 + np.gradient(s.R, s.y, axis=0) ** 2)
+        near = [(v, T if drawn is None else drawn)] + ([(load('part_trousers')['v'], load('part_trousers')['tri'].reshape(-1, 3))] if os.path.exists(CACHE + '/part_trousers.npz') else []); s.B = np.stack([around(np.concatenate([outline(a, b, y) for a, b in near]) - s.c, s.a) for y in s.y])      # where skin and cloth really are
+        m = s.mid(s.a); s.t = np.linspace(-.09, .09, 73); s.Y = np.zeros((73, 361))       # the height at the way t up the leather, measured along it
+        for k in range(361):
+            y = np.linspace(s.y[0], s.y[-1], 251); r = np.interp(y, s.y, s.R[:, k]); w = np.r_[0, np.cumsum(np.hypot(np.diff(y), np.diff(r)))]; s.Y[:, k] = np.interp(s.t + np.interp(m[k], y, w), w, y)
+        s.Y = ndimage.gaussian_filter(np.concatenate([s.Y[:, :-1]] * 3, 1), (0, 11))[:, 360:721]          # the edges run without a corner
+        r = s.look(s.R, m, s.a); p = np.stack([s.c[0] + d[:, 0] * r, m, s.c[1] + d[:, 1] * r], 1); e = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; s.L = e[-1]; s.s = e - np.interp(0, s.a, e)
+    def look(s, table, y, a): return ndimage.map_coordinates(table, [np.clip((y - s.y[0]) / (s.y[1] - s.y[0]), 0, 25), (a + np.pi) / (2 * np.pi) * 360], order=1, mode='nearest')
+    def high(s, a, t): return ndimage.map_coordinates(s.Y, [np.clip((t - s.t[0]) / (s.t[1] - s.t[0]), 0, 72), (a + np.pi) / (2 * np.pi) * 360], order=1, mode='nearest')
+    def mid(s, a): return s.man.belt + MID_F + (MID_B - MID_F) * wide(a) + np.interp(a, s.a, s.up)
     def half(s, a): return HALF_F + (HALF_B - HALF_F) * wide(a)
     def gap(s, q):
         """How far skin or cloth lies inside the ring at (s, t)."""
-        a = np.interp((q[..., 0] + s.L / 2) % s.L - s.L / 2, s.s, s.a); y = s.mid(a) + q[..., 1]; return ndimage.map_coordinates(s.R - s.B, [np.clip((y - s.y[0]) / (s.y[1] - s.y[0]), 0, 20), (a + np.pi) / (2 * np.pi) * 360], order=1, mode='nearest')
+        a = np.interp((q[..., 0] + s.L / 2) % s.L - s.L / 2, s.s, s.a); y = s.high(a, q[..., 1]); return s.look(s.R - s.B, y, a) / s.look(s.lean, y, a)
     def on(s, q):
         """(s, t, o) in metres to a point in space. t is measured from the middle of the belt."""
-        q = np.asarray(q, float); si = (q[..., 0] + s.L / 2) % s.L - s.L / 2; a = np.interp(si, s.s, s.a); y = s.mid(a) + q[..., 1]; g = lambda a_: ndimage.map_coordinates(s.R, [np.clip((y - s.y[0]) / (s.y[1] - s.y[0]), 0, 20), (a_ + np.pi) / (2 * np.pi) * 360], order=1, mode='nearest')
-        r = g(a); da = .02; pt = lambda a_, r_: np.stack([s.c[0] + np.cos(a_) * r_, y, s.c[1] + np.sin(a_) * r_], -1); t = unit(pt(a + da, g(a + da)) - pt(a - da, g(a - da))); n = np.stack([t[..., 2], 0 * a, -t[..., 0]], -1); n *= np.sign((n * np.stack([np.cos(a), 0 * a, np.sin(a)], -1)).sum(-1, keepdims=True)); return pt(a, r) + n * q[..., 2:3]
+        q = np.asarray(q, float); si = (q[..., 0] + s.L / 2) % s.L - s.L / 2; a = np.interp(si, s.s, s.a); y = s.high(a, q[..., 1])
+        def pt(a_, y_): a_ = (a_ + np.pi) % (2 * np.pi) - np.pi; r = s.look(s.R, y_, a_); return np.stack([s.c[0] + np.cos(a_) * r, y_, s.c[1] + np.sin(a_) * r], -1)
+        n = unit(np.cross(pt(a + .02, y) - pt(a - .02, y), pt(a, y + .006) - pt(a, y - .006))); n *= np.sign((n * np.stack([np.cos(a), 0 * a, np.sin(a)], -1)).sum(-1, keepdims=True)); return pt(a, y) + n * q[..., 2:3]
+
+
+def around(p, a):
+    """How far the segments p of a cut reach from the middle in the directions a."""
+    p = (p[:, :1] + (p[:, 1:] - p[:, :1]) * np.linspace(0, 1, 12)[None, :, None]).reshape(-1, 2); k = np.round((np.arctan2(p[:, 1], p[:, 0]) + np.pi) / (2 * np.pi) * 360).astype(int); r = np.zeros(361); np.maximum.at(r, k, np.hypot(*p.T)); r[0] = r[360] = max(r[0], r[360]); on = r > 0; return np.interp(a, a[on], r[on])
 
 
 def outline(v, tri, y):

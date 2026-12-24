@@ -1,4 +1,5 @@
 """Step 4. Pictures for the eyes (grey iris, veined white) and the mouth (gums, tongue, worn teeth, one of steel)."""
+from head import skull          # the numbers below count from the head's first place, as in hairmap.py
 from kit import *
 
 
@@ -17,11 +18,11 @@ def eyes(size=1024):
 
 
 def mouth(size=1024):
-    p = load('part_teeth'); v = p['v']; S = Sheet(v, p['tri'], p['uv'], p['n'], size); P, uv = S.P, S.read(p['uv']); teeth, gums, bag = (uv[:, 0] < .5) & (uv[:, 1] < .5), (uv[:, 0] >= .5) & (uv[:, 1] < .5), uv[:, 1] >= .5; n1, n2 = noise(P, .006, 4, seed=1), noise(P, .0018, 3, seed=2); y = P[:, 1]; bite = 1.7085
+    p = load('part_teeth'); v = p['v']; S = Sheet(v, p['tri'], p['uv'], p['n'], size); P, uv = skull(S.P).astype(F), S.read(p['uv']); steel = (uv[:, 0] >= .5) & (uv[:, 1] >= .5); teeth, gums, bag = steel | ((uv[:, 0] < .5) & (uv[:, 1] < .5)), (uv[:, 0] >= .5) & (uv[:, 1] < .5), (uv[:, 0] < .5) & (uv[:, 1] >= .5); n1, n2 = noise(P, .006, 4, seed=1), noise(P, .0018, 3, seed=2); y = P[:, 1]; bite = 1.7112
     c = np.zeros((len(P), 3), F); up = y > bite; edge = np.abs(y - bite); t = smooth(.0025, .0120, edge); tooth = np.array([.80, .735, .60]) * (1 - .10 * n1[:, None]); tooth = tooth + (np.array([.50, .36, .20]) - tooth) * (t * .55 + .22 * smooth(.1, .5, n1))[:, None]; tooth = tooth * (1 - .45 * smooth(.0085, .0140, edge))[:, None]; tooth += .04 * (1 - smooth(0, .003, edge))[:, None]
-    gum = np.array([.50, .17, .16]) * (1 + .25 * n1[:, None] + .10 * n2[:, None]); c[teeth] = tooth[teeth]; c[gums] = gum[gums]; c[bag] = (np.array([.30, .085, .08]) * (1 + .3 * n1[:, None]))[bag]
-    steel = teeth & up & (P[:, 2] > .0155) & (P[:, 2] < .0235); depth = smooth(.150, .172, P[:, 0]); c[~steel] *= (.16 + .84 * depth[~steel])[:, None]; c[steel] = np.array([.62, .60, .57]) * (.8 + .3 * n1[steel, None])
-    sky_ = S.read(sky(v, p['n'], v, p['tri'], 100, 700, .03)[:, None])[:, 0]; rough = np.where(teeth, .16 + .10 * n1, .22 + .10 * n1); rough = np.where(steel, .28 + .12 * n1, rough); texture('teeth_colour', S.colour(c.clip(0, 1), linear=False)); texture('teeth_orm', S.colour(np.stack([(sky_ * (.15 + .85 * depth)).clip(.04, 1), rough.clip(.08, .6), steel * 1.], 1), linear=False)); texture('teeth_normal', S.normal(S.bend(np.where(gums, .00030 * n1 + .00012 * n2, np.where(teeth, .00008 * n1, .0003 * n1)).astype(F))))
+    gum = np.array([.64, .31, .29]) * (1 + .25 * n1[:, None] + .10 * n2[:, None]); c[teeth] = tooth[teeth]; c[gums] = gum[gums]; c[bag] = (np.array([.50, .19, .18]) * (1 + .3 * n1[:, None]))[bag]
+    depth = smooth(.150, .172, P[:, 0]); c[~steel] *= (.55 + .45 * depth[~steel])[:, None]; c[steel] = np.array([.62, .60, .57]) * (.8 + .3 * n1[steel, None])
+    sky_ = S.read(sky(v, p['n'], v, p['tri'], 100, 700, .03)[:, None])[:, 0]; rough = np.where(teeth, .16 + .10 * n1, .22 + .10 * n1); rough = np.where(steel, .28 + .12 * n1, rough); texture('teeth_colour', S.colour(c.clip(0, 1), linear=False)); texture('teeth_orm', S.colour(np.stack([np.where(teeth, sky_.clip(.75, 1) * (.22 + .78 * depth), np.where(gums, sky_.clip(.45, 1) * (.15 + .75 * depth), sky_ * (.15 + .85 * depth))).clip(.04, 1), rough.clip(.08, .6), steel * 1.], 1), linear=False)); texture('teeth_normal', S.normal(S.bend(np.where(gums, .00030 * n1 + .00012 * n2, np.where(teeth, .00008 * n1, .0003 * n1)).astype(F))))
 
 
 if __name__ == '__main__': eyes(); mouth(); say('eyes and mouth')

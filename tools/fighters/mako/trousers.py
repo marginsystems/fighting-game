@@ -22,6 +22,9 @@ def finer(v, w, f):
     x, y, z = inv.reshape(3, -1) + n; return np.concatenate([nv, mid]), np.concatenate([w, (w[u[:, 0]] + w[u[:, 1]]) / 2]), np.concatenate([np.stack(t, 1) for t in ((f[:, 0], x, z), (f[:, 1], y, x), (f[:, 2], z, y), (x, y, z))])
 
 
+RAISE = .050                                               # how much higher trousers and belt sit over the spine than at the buckle
+
+
 class Man:
     """The body under the clothes and the heights that matter, read off its joints and its surface."""
     def __init__(s):
@@ -30,6 +33,10 @@ class Man:
         u = np.unique(f); k = np.full(len(s.v), -1); k[u] = np.arange(len(u)); s.v, s.w, s.f = s.v[u], s.w[u], k[f]
         hip, knee, ankle = (s.P[IX[n]][1] for n in ('thighR', 'shinR', 'footR')); s.hip, s.knee = hip, knee; s.belt = hip + .158 * (hip - knee); s.top = s.belt + .016; s.boot = ankle + .437 * (knee - ankle); s.end = ankle + .27 * (knee - ankle)
         mid = np.flatnonzero((np.abs(s.v[:, 2]) < 2e-3) & (s.v[:, 1] < hip) & (s.v[:, 1] > knee) & np.isin(s.w.argmax(1), [IX['pelvis']])); c = mid[s.v[mid, 1].argmin()]; s.fork = s.v[c].copy(); s.fork[2] = 0
+        p = s.v[np.abs(s.v[:, 1] - s.belt) < .02, 0]; s.cx = (p.min() + p.max()) / 2
+    def climb(s, p):
+        """The soft slope of the waist: nothing at the buckle, half at the sides, all of it in the small of the back."""
+        return RAISE * smooth(np.radians(15), np.radians(165), np.abs(np.arctan2(p[..., 2], p[..., 0] - s.cx)))
 
 
 def skin(v, w, M): return np.einsum('nij,nj->ni', np.einsum('nb,bij->nij', w, M[0]), v) + w @ M[1]
@@ -79,7 +86,8 @@ def surface(man, side):
     """One leg panel on the body in the bind pose: rows from the waistband down into the boot, columns front seam, outside, back seam."""
     S = Skin(man, side); o = offsets(); G = np.zeros((ROWS + 1, COLS + 1, 3)); flip = np.array([1, 1, side]); at = lambda y: np.stack([np.interp(y, S.ys, S.c[:, k]) for k in (0, 1)], -1)
     # the middle seam, down the belly, under and up the seat
-    q = np.array([man.fork[0], man.top, 0]); th = np.radians(np.linspace(0, -180, 361)); d = np.stack([np.cos(th), np.sin(th), 0 * th], 1); lv = np.interp(np.abs(th + np.pi / 2), [0, .5, np.pi / 2], [.011, .010, .006]); m = q + d * S.out(np.broadcast_to(q, d.shape), d, lv, .34, S.torso)[:, None]; m = np.stack([ndimage.gaussian_filter1d(m[:, k], 2.5, mode='nearest') for k in range(3)], 1)
+    q = np.array([man.fork[0], man.top, 0]); th = np.radians(np.linspace(0, -240, 481)); d = np.stack([np.cos(th), np.sin(th), 0 * th], 1); lv = np.interp(np.abs(th + np.pi / 2), [0, .5, np.pi / 2], [.011, .010, .006]); m = q + d * S.out(np.broadcast_to(q, d.shape), d, lv, .34, S.torso)[:, None]; m = np.stack([ndimage.gaussian_filter1d(m[:, k], 2.5, mode='nearest') for k in range(3)], 1)
+    end = m[:, 1].argmin(); end += int(np.argmax(m[end:, 1] >= man.top + RAISE)); m = m[:end + 1]; m[-1] += (m[-2] - m[-1]) * (m[-1, 1] - man.top - RAISE) / max(m[-1, 1] - m[-2, 1], 1e-6)       # up to the raised waist
     low = np.flatnonzero(m[:, 1] < m[:, 1].min() + .006); i = low[np.abs(m[low, 0] - man.fork[0]).argmin()]; fork = m[i]; walk = lambda c: (lambda e: np.stack([np.interp(np.linspace(0, e[-1], RISE + 1), e, c[:, k]) for k in range(3)], 1))(np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); F, K = walk(m[:i + 1]), walk(m[:i - 1:-1])
     # the leg: level rings
     r = np.arange(RISE, ROWS + 1); y = np.interp(r, [RISE, KNEE, BOOT, ROWS], [fork[1], man.knee, man.boot, man.end]); y = ndimage.gaussian_filter1d(y, 5, mode='nearest'); y[0] = fork[1]; c = at(y); first = np.arctan2(-c[0, 1], fork[0] - c[0, 0]); a0 = -np.pi / 2 + (first + np.pi / 2) * smooth(40, 0, r - RISE)
@@ -88,7 +96,11 @@ def surface(man, side):
         dirs = np.stack([np.cos(ang), 0 * ang, np.sin(ang)], -1); y = y if y.ndim == 2 else y[:, None] * np.ones((1, COLS + 1)); q = at(y); org = np.stack([q[..., 0], y, q[..., 1]], -1); t = S.out(org * flip, dirs * flip, lv); wall = np.where(dirs[..., 2] < -1e-3, (org[..., 2] - .0018) / np.maximum(-dirs[..., 2], 1e-3), 9.); return org + dirs * (np.minimum(t, wall) if lim else t)[..., None]
     p = rings(ang, c, level_, o[RISE:]); ang = even(p, ang, np.pi / 2); p = rings(ang, c, level_, o[RISE:]); p[:, 0] = p[:, -1] = (p[:, 0] + p[:, -1]) / 2; p[0, [0, -1]] = fork; G[RISE:] = p
     # the waistband
-    c = at(np.array([man.top])); a = np.linspace(np.arctan2(-c[0, 1], F[0, 0] - c[0, 0]), 2 * np.pi + np.arctan2(-c[0, 1], K[0, 0] - c[0, 0]), COLS + 1)[None]; p = rings(a, c, np.array([man.top]), o[:1], False); a = even(p, a, np.pi / 2); G[0] = rings(a, c, np.array([man.top]), o[:1], False)[0]; G[0, 0], G[0, -1] = F[0], K[0]
+    c = at(np.array([man.top, man.top + RAISE])); a = np.linspace(np.arctan2(-c[0, 1], F[0, 0] - c[0, 0]), 2 * np.pi + np.arctan2(-c[1, 1], K[0, 0] - c[1, 0]), COLS + 1)[None]; y = np.full((1, COLS + 1), man.top)
+    for i in range(6):
+        p = rings(a, c, y, o[:1], False); y = man.top + man.climb(p)
+        if i == 2: a = even(p, a, np.pi / 2)
+    G[0] = p[0]; G[0, 0], G[0, -1] = F[0], K[0]
     # between waistband, middle seam and leg: evened out while it keeps its distance
     def settle(P, lv, n):
         for _ in range(n):
@@ -236,13 +248,18 @@ def solve(x, pinned, I, X, sdf, lo, cell, gap, far, stiff, frames, sub, thick, g
 class Hoop:
     """Weights of the skin around the waist by direction and height, evened out. Belt, buckle and waistband all read them here, so they move as one and stay on the body."""
     def __init__(s, man):
-        v, w = man.v, man.w; p = v[np.abs(v[:, 1] - man.belt) < .02]; s.c = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, 0]); s.y = np.linspace(man.belt - .10, man.belt + .08, 19); s.a = np.linspace(-np.pi, np.pi, 73); on = (v[:, 1] > s.y[0] - .05) & (v[:, 1] < s.y[-1] + .05); v, w = v[on], w[on]
-        a = np.arctan2(v[:, 2], v[:, 0] - s.c[0]); y, d = np.meshgrid(s.y, s.a, indexing='ij'); t = (d.reshape(-1, 1) - a + np.pi) % (2 * np.pi) - np.pi; K = np.exp(-((y.reshape(-1, 1) - v[:, 1]) / .024) ** 2 - (t * .19 / .05) ** 2); t = K @ w / K.sum(1, keepdims=True); legs = [IX['thigh_r'], IX['thigh_l']]; t[:, IX['pelvis']] += t[:, legs].sum(1) * .20; t[:, legs] *= .80; s.t = t.reshape(19, 73, NB); s.mid = man.belt
+        v, w = man.v, man.w; p = v[np.abs(v[:, 1] - man.belt) < .02]; s.c = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, 0]); s.y = np.linspace(man.belt - .10, man.belt + .16, 27); s.man = man; s.a = np.linspace(-np.pi, np.pi, 73); on = (v[:, 1] > s.y[0] - .05) & (v[:, 1] < s.y[-1] + .05); v, w = v[on], w[on]
+        a = np.arctan2(v[:, 2], v[:, 0] - s.c[0]); y, d = np.meshgrid(s.y, s.a, indexing='ij'); t = (d.reshape(-1, 1) - a + np.pi) % (2 * np.pi) - np.pi; K = np.exp(-((y.reshape(-1, 1) - v[:, 1]) / .024) ** 2 - (t * .19 / .05) ** 2); t = K @ w / K.sum(1, keepdims=True); legs = [IX['thigh_r'], IX['thigh_l']]; t[:, IX['pelvis']] += t[:, legs].sum(1) * .20; t[:, legs] *= .80; s.t = t.reshape(27, 73, NB); s.mid = man.belt
         s.on = np.flatnonzero(s.t.max((0, 1)) > .002)
     def at(s, p):
-        a = np.arctan2(p[..., 2], p[..., 0] - s.c[0]); q = [np.clip((s.mid + (p[..., 1] - s.mid) * .58 - s.y[0]) / (s.y[1] - s.y[0]), 0, 18), (a + np.pi) / (2 * np.pi) * 72]; out = np.zeros(p.shape[:-1] + (NB,))
+        a = np.arctan2(p[..., 2], p[..., 0] - s.c[0]); m = s.mid + s.man.climb(p); q = [np.clip((m + (p[..., 1] - m) * .58 - s.y[0]) / (s.y[1] - s.y[0]), 0, 26), (a + np.pi) / (2 * np.pi) * 72]; out = np.zeros(p.shape[:-1] + (NB,))
         for b in s.on: out[..., b] = ndimage.map_coordinates(s.t[..., b], q, order=1)
         return out / out.sum(-1, keepdims=True)
+
+
+def covered(man):
+    """The points of the body that lie under trousers and belt for good: the packer leaves the skin there out, so it can never come through."""
+    p = np.asarray(load('body')['v'], float); return p[:, 1] < man.belt + .004 + man.climb(p)
 
 
 def four(w):
@@ -412,7 +429,7 @@ def build():
         cu = np.arange(C + 1) / C; u = .004 + cu * .490 if k == 0 else .996 - cu * .490; vv = rows_v(LINES)
         J = np.arange((R_ + 1) * (C + 1)).reshape(R_ + 1, C + 1) + sum(len(a) for a in V); qd = np.stack([J[:-1, :-1], J[1:, :-1], J[1:, 1:], J[:-1, 1:]], -1).reshape(-1, 4)
         V.append(p.reshape(-1, 3)); N.append(n.reshape(-1, 3)); U.append(np.stack(np.broadcast_arrays(u[None], vv[:, None]), -1).reshape(-1, 2)); WW.append(w_.reshape(-1, NB)); T.append(tris(qd[:, ::(1 if k == 0 else -1) * int(out)]))
-    V, N, U, WW, T = (np.concatenate(a) for a in (V, N, U, WW, T)); say('trousers', len(T), 'triangles'); save('part_trousers', v=V, tri=T, uv=U, n=N, w=WW, material='cloth_trousers')
+    V, N, U, WW, T = (np.concatenate(a) for a in (V, N, U, WW, T)); say('trousers', len(T), 'triangles'); save('part_trousers', v=V, tri=T, uv=U, n=N, w=WW, material='cloth_trousers', hides=covered(man))
     S = Sheet(V, T, U, N, 2048); uv = np.stack(np.meshgrid((np.arange(2048) + .5) / 2048, (np.arange(2048) + .5) / 2048), -1)[S.mask]; k = (uv[:, 0] > .5).astype(int); c = np.clip(np.where(k == 0, uv[:, 0] - .004, .996 - uv[:, 0]) / .490, 0, 1); r = np.clip((uv[:, 1] - .004) / .992, 0, 1); row = r * ROWS
     def at(G, order=1): G = G if G.ndim == 4 else G[..., None]; return np.stack([ndimage.map_coordinates(G[..., i], [k, r * ROWS, c * COLS], order=order, mode='nearest') for i in range(G.shape[-1])], -1)
     n_hi = unit(at(Gn)); oc = at(Ga)[:, 0]; rg = at(ridge)[:, 0]; say('height')
