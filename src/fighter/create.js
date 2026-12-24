@@ -5,6 +5,7 @@
 // The file format is written down in tools/fighters/shared/README.md, the calls in docs/PLAN.md.
 import * as THREE from 'three'
 import { loadBody } from './shared/load.js'
+import { roundBody } from './shared/refine.js'
 import { Flesh } from './shared/flesh.js'
 import { Joints } from './shared/joints.js'
 import { jointName } from './pack.js'
@@ -22,6 +23,7 @@ import { add, sub, rot, qmul, qinv, Q0, clamp, unit } from '../math.js'
 
 export async function createFighter({ who, url, skeleton, renderer, quality = 'high', look = {} }) {
   const [kit, body] = await Promise.all([kitOf(renderer, quality), loadBody(/^(https?:|\/|blob:)/.test(url) ? url : BASE + url, skeleton)])
+  if (quality !== 'low') roundBody(body.meshes)
   const f = new Fighter({ who, skeleton, renderer, quality, look, kit, body }); await f.look.preload(); return f   // the skeleton inside has to be there before the first super
 }
 
@@ -31,7 +33,7 @@ function standing({ bones }) { const p = []; for (const b of bones) p.push(b.up 
 class Fighter {
   constructor({ who, skeleton, renderer, quality, look, kit, body }) {
     Object.assign(this, { who, skeleton, renderer, quality, kit, parts: body.meshes, bones: body.bones, index: body.index }); this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ''
-    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.mouth = { value: .35 }; this.pupil = { value: .36 }; this.lid = { value: 0 }
+    this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .36 }; this.lid = { value: 0 }
     this.shapes = bodyShapes(this.parts, this.bones, this.index); this.sim = new Sim(this.bones, skeleton, this.shapes, look.sim)
     this.fit = body.fit; this.back = this.bones.map((b) => qinv(b.q)); this.joints = new Joints(this.bones, this.index)
     // P: where every joint is, D: how far it is turned away from the resting body

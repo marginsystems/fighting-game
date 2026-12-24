@@ -310,7 +310,7 @@ export class Xray {
     this.tBones = table(n, 2); this.tCrack = table(25, src.nodes.length); this.uClock = { value: 0 }
     const u = { ...this.u, tBones: { value: this.tBones }, tCrack: { value: this.tCrack }, uSkull: { value: src.by.get('head') }, uClock: this.uClock }, make = (more, o) => new THREE.ShaderMaterial({ uniforms: { ...u, ...more }, vertexShader: BONE.vertex, fragmentShader: BONE.fragment, ...o })
     this.whole = make({ uPieces: { value: 0 } }, {}); this.broken = make({ uPieces: { value: 1 } }, { side: THREE.DoubleSide }); this.chips = make({ uPieces: { value: 0 } }, { defines: { SPLINTER: '' } })
-    const put = (m, order = 0) => { m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = order; m.visible = false; body.group.add(m); return m }
+    const put = (m, order = 0) => { m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = order; m.visible = false; m.userData.piece = true; body.group.add(m); return m }     // piece: no part of the body itself, whoever copies the body leaves it out
     this.headAt = { value: new THREE.Vector3() }; const middle = new THREE.Vector3(...add(body.bones[body.index.get('Head')].p, [.01, .09, 0]))
     this.parts = []; this.skeleton = put(new THREE.Mesh(g, this.whole)); this.parts.push(this.skeleton); this.splinters(put)
     for (const m of body.meshes) {

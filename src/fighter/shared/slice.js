@@ -209,7 +209,7 @@ export class Slice {
   copy(set, k) {
     if (set.near[k]) return set
     const make = (material, shade) => {
-      const m = new THREE.SkinnedMesh(set.geo, material); m.bindMode = 'detached'; m.bind(this.body.plainBones, new THREE.Matrix4()); m.frustumCulled = false; m.boundingSphere = set.geo.boundingSphere; const range = () => set.geo.setDrawRange(...(set.ranges[k] || [0, 0]))
+      const m = new THREE.SkinnedMesh(set.geo, material); m.bindMode = 'detached'; m.bind(this.body.plainBones, new THREE.Matrix4()); m.frustumCulled = false; m.userData.piece = true; m.boundingSphere = set.geo.boundingSphere; const range = () => set.geo.setDrawRange(...(set.ranges[k] || [0, 0]))
       if (set.mesh) { m.morphTargetInfluences = set.mesh.morphTargetInfluences; m.morphTargetDictionary = set.mesh.morphTargetDictionary; m.renderOrder = set.mesh.renderOrder }
       m.onBeforeShadow = range; m.onBeforeRender = shade ? range : (r, scene) => { range(); if (!scene.environment && !material.envMap) { material.envMap = this.kit.env(); material.envMapIntensity = .8; material.needsUpdate = true } else if (scene.environment && material.envMap === this.kit.studio) { material.envMap = null; material.needsUpdate = true } }
       return m

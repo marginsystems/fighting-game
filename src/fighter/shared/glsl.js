@@ -313,6 +313,7 @@ export const FRAGMENT = {
   // ------------------------------------------------------------------ skin
   skin: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.skin}
 uniform vec4 uSkin; uniform vec3 uTone;               // pores, veins, redness, freckles; a small shift of the colour
+uniform vec4 uSock[2];                                // where the eyes lie in the resting face, and how far around them the eye light reaches
 // round spots of many sizes, one at most in every little box
 float dots(vec3 p, float many, float share, float size) { p *= many; vec3 c = floor(p), f = p - c - .5; float h = hash1(c + 3.7); vec3 o = (vec3(hash1(c), hash1(c + 7.3), hash1(c + 13.1)) - .5) * (1. - 2. * size); return h > share ? 0. : smoothstep(1., .35, length(f - o) / (size * (.45 + .55 * hash1(c + 21.)))) * (.4 + .6 * hash1(c + 31.)); }
 //TOP
@@ -356,6 +357,9 @@ void main() {
   ${TAIL}
   float nv = saturate(dot(S.N, S.V)); vec3 dark = max(vec3(S.ao), ((S.ao * (2.0404 * S.col - .3324) + (-4.7951 * S.col + .6417)) * S.ao + (2.7552 * S.col + .6903)) * S.ao); dark = pow(clamp(dark, 0., 1.), vec3(.92, .98, 1.)); vec2 eb = envBrdf(S.rough, nv);
   float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao); lightD += amb * dark; lightS += sky * (.028 * eb.x + eb.y) * so * S.cav;
+  #ifndef LOW
+  if (head > .5) { vec3 d0 = vRest - uSock[0].xyz, d1 = vRest - uSock[1].xyz; float sock = max(exp(-dot(d0, d0) * uSock[0].w), exp(-dot(d1, d1) * uSock[1].w)); lightD += mix(amb, vec3(luminance(amb)), .4) * sock * (.35 + .65 * nv) * 1.1; }   // the small soft lamp beside the camera that every film close-up has, so that eyes never drown in their sockets
+  #endif
   #ifdef USE_ENVMAP
   if (S.film > .01) lightS += getIBLRadiance(S.V, S.Nw, .16) * (.022 + .5 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.film * so;
   #endif
@@ -503,6 +507,9 @@ void main() {
   ${EACH_LAMP}
   ${TAIL}
   float open = smoothstep(.12, .60, S.ao), edge = .025 + .60 * pow(1. - saturate(dot(S.Nw, S.V)), 5.) * (rim ? .10 : (1. - .85 * tear) * mix(.35, 1., eyeIn) * smoothstep(-.5, 3., outer)); lightD = lightD * mix(S.ao, 1., .25) + mix(amb, vec3(luminance(amb)), .5 * inside) * S.ao * mix(1., .75, inside);
+  #ifndef LOW
+  lightD += vec3(luminance(amb)) * (.25 + .75 * S.ao) * mix(.55, 1.1, inside);        // the eye light, as on the skin around it
+  #endif
   #ifdef USE_ENVMAP
   lightS += getIBLRadiance(S.V, S.Nw, mix(.05, .30, tear)) * edge * mix(.55, 1.5, eyeIn);
   #else
