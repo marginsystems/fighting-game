@@ -140,6 +140,17 @@ test('warm: each finisher shows its pieces once and puts them away', async () =>
   for (const h of g.cast) { assert.equal(h.body.group.visible, true, h.who); assert.equal(piecesOf(h).open, false, h.who); assert.equal(piecesOf(h).shown, false, h.who); assert.ok(!h.body.cuts, h.who) }
 })
 
+// the black bars cover 11 percent at the top and at the bottom until the result comes: the head of the winner stands between them
+for (const id of Object.keys(ENDS)) test(`${id}: no black bar over the head of the winner`, () => {
+  for (const side of [0, 1]) { const g = stage(id, side, -.6), seen = []; g.director.cam.aspect = 16 / 9; g.director.cam.updateProjectionMatrix(); for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const h = g.cast[side], p = h.anim.rig.p[h.anim.rig.ix.get('head')]; seen.push(g.director.toScreen(p[0] * h.face, p[1] + .24, p[2])[1]) } for (const v of seen.slice(-25)) assert.ok(v < .885 && v > .3, `side ${side}: top of the head at ${v.toFixed(2)}`) }
+})
+
+// a hand that hangs down at the end hangs beside the hips (their joints are .11 to the side, the body ends at .18), not in them
+for (const id of Object.keys(ENDS)) test(`${id}: in the last pictures no hand is inside the hips`, () => {
+  for (const side of [0, 1]) { const g = stage(id, side, -.6), seen = []; for (let i = 0; i < 3000 && g.cinema.active; i++) { g.tick(1 / 60); const s = g.cinema.now(); if (!s) continue; const root = s.A.at('root'), l = s.A.at('thighL').map((v, k) => v - s.A.at('thighR')[k]), n = Math.hypot(l[0], l[2]), x = l[0] / n, z = l[2] / n; for (const hand of ['handL', 'handR']) { const p = s.A.at(hand), a = p[0] - root[0], b = p[2] - root[2]; seen.push([hand, a * x + b * z, p[1] - root[1], a * -z + b * x]) } }
+    for (const [hand, beside, up, front] of seen.slice(-120)) assert.ok(up > .15 || Math.abs(beside) > .19 || Math.abs(front) > .22, `side ${side}, ${hand}: ${beside.toFixed(2)} beside, ${up.toFixed(2)} up, ${front.toFixed(2)} in front`) }
+})
+
 // after a finisher the result stands beside the winner: on a wide screen clearly on one side, on an upright one in the middle, and it stays so
 for (const id of Object.keys(ENDS)) test(`${id}: the last picture leaves room for the result`, () => {
   for (const side of [0, 1]) for (const [aspect, ok, say] of [[16 / 9, (u) => u > .12 && u < .38 || u > .6 && u < .88, 'on one side'], [.5, (u) => u > .3 && u < .7, 'in the middle']]) {

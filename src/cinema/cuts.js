@@ -40,7 +40,7 @@ export function cuts(s) {
       // she stands, the blade turns once in her hand and goes home
       [446, { root: [0, -.05, 0], turn: [18, 0, 0], waist: [0, 0, 0], chest: [6, 0, 0], neck: [0, 2, 0], head: [-4, 4, 0], aR: [.86, -74, 90, 30], aL: [.60, -30, 34, 44], hL: ['fist', 40, 0, 0] }, 'io'],
       [462, { turn: [22, 2, 0], head: [-2, 10, 0], aL: [.52, -58, 40, 40], hL: ['fist', 70, 0, 0] }, 'io'], [CLICK, { root: [0, -.055, 0], aL: [.60, -70, 60, 34], hL: ['fist', 80, 10, 0], head: [0, 12, 0] }, 'in'],
-      [492, { aL: [.88, -80, 66, 24], hL: ['relax', 40, 0, 0], head: [0, 6, 0] }, 'io'], [526, { root: [0, -.04, 0], turn: [10, 0, 0], head: [0, 2, 0], aR: [.92, -80, 80, 24], hR: ['relax', 30, 0, 0], aL: [.92, -80, 70, 24] }, 'io'], [566, { head: [16, 8, 0], neck: [6, 4, 0], chest: [4, 0, 0] }, 'io'], [640, { head: [4, 2, 0], neck: [0, 2, 0], chest: [0, 0, 0] }, 'io'],
+      [492, { aL: [.88, -70, -50, 24], hL: ['relax', 40, 0, 0], head: [0, 6, 0] }, 'io'], [526, { root: [0, -.04, 0], turn: [10, 0, 0], head: [0, 2, 0], aR: [.92, -80, 80, 24], hR: ['relax', 30, 0, 0], aL: [.92, -74, -56, 24] }, 'io'], [566, { head: [16, 8, 0], neck: [6, 4, 0], chest: [4, 0, 0] }, 'io'], [640, { head: [4, 2, 0], neck: [0, 2, 0], chest: [0, 0, 0] }, 'io'],
     ] },
     b: { base: 'hurt', loose: 2, keys: [
       [0, { go: [X], root: [-.02, -.14, 0], turn: [56, 10, 3], waist: [0, 6, 0], chest: [0, 12, 2], neck: [0, 4, 0], head: [24, 24, 12], aL: [.93, -80, 20, 24], hL: ['relax', 30, 0, 0], aR: [.93, -84, 70, 24], hR: ['relax', 30, 0, 0] }],
@@ -90,7 +90,7 @@ export function cuts(s) {
       [448, (k) => { const h = k.mem.h ||= k.s.p('a', 'head', [.05, .05, 0]); return go(cam(add(h, [-.72, .02, .50]), add(h, [.10, -.09, -.06]), 32, 1, h), cam(add(h, [-.60, .04, .36]), add(h, [.10, -.05, -.05]), 30, 0, h), ease(k.u)) }],
       [CLICK + 3, ({ r }) => go(cam([.12, 1.16, 2.35], [1.33, 1.08, 0], 39, 0), cam([.40, .96, 1.90], [1.33, .98, 0], 40, 3), out(r / 1.6))],
       // she does not look back
-      [506, (k) => { const h = k.mem.h ||= k.s.p('a', 'chest', [0, .05, 0]); return go(cam([-2.84, .44, 1.30], add(h, [.30 + 1.20 * wide(k.s), -.02, -.16]), 39, 0, h), cam([-3.10, .38, 1.52], add(h, [.34 + 1.40 * wide(k.s), -.02, -.16]), 38, 0, h), out(k.r / 5)) }],
+      [506, (k) => { const h = k.mem.h ||= k.s.p('a', 'chest', [0, .05, 0]); return go(cam([-2.84, .44, 1.30], add(h, [.30 + 1.48 * wide(k.s), -.02, -.16]), 47, 0, h), cam([-3.10, .38, 1.52], add(h, [.34 + 1.72 * wide(k.s), -.02, -.16]), 46, 0, h), out(k.r / 5)) }],
     ],
   }
   function gape(t) { return smooth(CLICK + 1, APART, t) }
