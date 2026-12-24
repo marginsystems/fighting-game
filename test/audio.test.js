@@ -35,13 +35,27 @@ for (const [side, id] of [[0, 'lastlight'], [1, 'steelmill']]) test(`the match f
   const words = log.filter(([n]) => n === 'cue').map(([, e]) => e.name); assert.deepEqual(words, Object.keys(CUES).filter((k) => k.startsWith(id))); assert.ok(time > 6 && time < 12, `${time.toFixed(1)} s`)      // the scene stretches time, so does the file
 })
 
+// a mixer that makes no sound and writes down what it is asked for
+function paper() {
+  const played = [], M = { played, far: false, groups: {}, live: new Set(), ctx: { currentTime: 0 }, r: () => .5, has: (n) => names.has(n), length: () => 1, bent: true, now: 0, away(on) { M.far = on }, stop() {}, level() {}, duck() {}, free() {}, pace() {}, volume() {}, still() {},
+    play(n, o = {}) { assert.ok(names.has(n), `there is no sound "${n}"`); played.push(n); return { name: n, at: o.at ?? 0, end: (o.at ?? 0) + 1, loop: o.loop, amp: {}, src: {} } } }; return M
+}
+
 test('the whole sound hears a match on the real stage without an error', () => {
-  const played = new Set(), handle = (name, o = {}) => ({ name, at: o.at ?? 0, end: (o.at ?? 0) + 1, loop: o.loop, amp: {}, src: {} })
-  const M = { groups: {}, live: new Set(), ctx: { currentTime: 0 }, r: () => .5, has: (n) => names.has(n), length: () => 1, bent: true, now: 0, play(n, o) { assert.ok(names.has(n), `there is no sound "${n}"`); played.add(n); return handle(n, o) }, stop() {}, level() {}, duck() {}, free() {}, pace() {}, volume() {}, still() {} }
-  const show = createStageSound(M), events = createEvents(), brains = [createAI(3), createAI(4)], stage = { layout: LAYOUT, floor: { lay() {}, update() {} }, props: {} }; let t = 0; show.start(0); events.on('*', (e, name) => show.hear(name, e, t))
-  const game = silentGame({ who: ['sable', 'mako'], events, read: (i, m) => brains[i].read(m.f[i], m.f[1 - i], m) }); for (let i = 0; i < 60 * 45; i++) { t += 1 / 60; game.tick(1 / 60); show.update(game.match, t, stage) }
-  for (const n of ['blow_solid', 'step_mako', 'step_sable', 'call_fight', 'fight_1', 'murmur']) assert.ok(played.has(n), `${n} was never heard`)
+  const M = paper(), show = createStageSound(M), events = createEvents(), brains = [createAI(3), createAI(4)], stage = { layout: LAYOUT, floor: { lay() {}, update() {} }, props: { hammer: { height: 1 } } }; let t = 0; show.start(0); events.on('*', (e, name) => show.hear(name, e, t))
+  const game = silentGame({ who: ['sable', 'mako'], events, read: (i, m) => brains[i].read(m.f[i], m.f[1 - i], m) }); for (let i = 0; i < 60 * 45; i++) { t += 1 / 60; game.tick(1 / 60); stage.props.hammer.height = Math.max(0, 1 - (t % 7)); show.update(game.match, t, stage) }
+  for (const n of ['blow_solid', 'step_mako', 'step_sable', 'call_fight', 'fight_1', 'murmur', 'hammer']) assert.ok(M.played.includes(n), `${n} was never heard`)
   assert.equal(water(stage, 0), 0); assert.ok(water(stage, -1.95) > .3)
+})
+
+test('from the title to the rematch: the right piece at the right moment, and nobody announces the fight behind a menu', () => {
+  const M = paper(), show = createStageSound(M), heard = () => M.played.splice(0), hear = (n, e = {}) => show.hear(n, e, t); let t = 0, list; show.start(0); heard()
+  show.song('menu', t); hear('round', { n: 1 }); hear('fight'); hear('ko', { side: 0, by: 1 }); list = heard(); assert.ok(M.far); assert.deepEqual(list.filter((n) => /^(menu|call_|fight_|hit_|tension)/.test(n)), ['menu'])
+  show.menu('versus', { names: ['sable', 'mako'] }, t); assert.deepEqual(heard().filter((n) => n.startsWith('call_')), ['call_sable', 'call_mako'])
+  t = 5; show.song('fight', t); assert.ok(!M.far); assert.deepEqual(heard(), ['tension'])
+  hear('round', { n: 1 }); list = heard(); assert.ok(list.includes('hit_round') && list.includes('call_round1') && !list.includes('fight_1')); t = 8; hear('fight'); list = heard(); assert.ok(list.includes('hit_fight') && list.includes('fight_1') && list.includes('call_fight'))
+  t = 40; hear('ko', { side: 0, by: 1, match: true }); assert.ok(heard().includes('hit_ko')); t = 42; hear('finish', { side: 1 }); assert.ok(heard().includes('tension')); t = 50; hear('win', { side: 1 }); show.song('victory', t); assert.equal(heard().filter((n) => n === 'victory').length, 1)
+  t = 70; show.song('fight', t); hear('round', { n: 1 }); assert.deepEqual(heard().filter((n) => /^(tension|hit_round|victory|menu)$/.test(n)), ['tension', 'hit_round'])
 })
 
 test('words of a scene', () => {

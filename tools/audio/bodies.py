@@ -7,8 +7,8 @@ import sys
 from multiprocessing import Pool
 from dsp import *
 import hits
-from sources import part
-from hits import layer, thump, glue, done, mono, tail, even, BONE, BANG, STEEL, CLASH, CHAIN, SWISH
+from sources import part, clip
+from hits import layer, thump, glue, done, mono, tail, even, BONE, BANG, STEEL, CLASH, CHAIN, SWISH, SWIPE, swing
 
 BOOT = [273409, 273117]                    # fsd running in trekking boots
 SHOE = [273116, 272556, 272557]            # fsd running in light boots
@@ -16,6 +16,7 @@ PLATE = [39473, 421134]                    # fsd steps on steel plate
 THUD = [400866, 414848, 406197]            # fsd big hollow steel
 BUMP = [400832, 396940]                    # fsd a shoulder against a large steel plate
 WATER = [249911, 249930, 236293]           # fsd steps in puddles
+WETSTEP = [204013, 204014, 204017, 204018, 204032, 204033, 204034, 204035]  # fsd one foot in shallow water
 SLIDE = [273384]                           # fsd soles that shuffle
 JACKET = [396429]                          # fsd a leather jacket
 SHEET = [430686, 334683]                   # fsd rattling sheet metal, a shed door
@@ -32,8 +33,9 @@ def step_sable(r):
     x = mix([(layer(r, SHOE, .14, 1.08, .09, cut=160, half=.028), 0, 0, 0), (layer(r, PLATE, .24, 1.02, .07, cut=170, half=.035), 0, -7, 0), (thump(r, 170, 98, .1, .018, .014, 4), 0, -10, 0), (layer(r, JACKET, .12, 1.3, cut=1200, half=.04), .012, -17, 0)]); return done(sat(x, 3, .5), -23)
 
 
-def splash(r): return done(mix([(layer(r, WATER, .34, .95, .12, cut=500, half=.06), 0, 0, 0), (layer(r, WATER, .3, .7, .1, cut=250, half=.05), .015, -5, 0)]), -21)
-def grate(r): return done(mix([(layer(r, PLATE, .3, 1.3, .08, cut=300, half=.05), 0, 0, 0), (layer(r, CLASH, .35, .62, .1, cut=700, half=.04), .002, -6, 0), (layer(r, CHAIN, .3, 1.2, cut=1800, half=.06), .02, -13, 0)]), -21)
+def splash(r):
+    x = tight(clip(WETSTEP[K % 8]), -30, .004, .4); x = fade(speed(hp(x, 300), .8 + .1 * r.random())[:n_of(.4)], .001, .16)
+    return done(mix([(even(x), 0, 0, 0), (layer(r, WATER, .3, .7, .1, cut=250, half=.05), .02, -10, 0)]), -21)
 def scuff(r): return done(mix([(layer(r, SLIDE, .3, 1.05, .15, cut=180, half=.08), 0, 0, 0), (layer(r, JACKET, .24, 1.1, cut=700, half=.06), .02, -8, 0)]), -22)
 def move(r): x = layer(r, JACKET, .32, .95, .18, cut=350, half=.08); return done(fade(x, .02, .12), -26)
 
@@ -81,20 +83,26 @@ def chain(r): return done(mix([(layer(r, CHAIN, .4, .95, .12, cut=700, half=.1),
 
 
 def throw_blade(r):
-    """a blade leaves the hand and turns in the air: every turn cuts the air once, further away each time"""
-    turns = [(even(hits.swing(r, SWISH, .13, 1.5 + .06 * i, 900, 9000, .45)), i * (.066 + .004 * r.random()), 3 - 4.2 * i, 0) for i in range(5)]
-    return done(mono(mix(turns + [(even(hits.swing(r, hits.SWIPE, .3, .95, 350, 4200, .25)), 0, 3, 0), (even(hp(fade(speed(part(394338, .55, .95), 1.12 + .1 * r.random()), .004, .2), 1800)), .012, -9, 0), (layer(r, JACKET, .14, 1.2, cut=700, half=.04), 0, -7, 0)])), -17.5)
+    """a blade leaves the hand and turns in the air: it cuts the air twice in every turn, flies away and gets duller. The steel sings with every turn"""
+    n = n_of(.52); t = np.arange(n) / SR; turn = 2 * np.pi * np.cumsum(13.5 - 5 * t) / SR + r.random(); beat = np.abs(np.cos(turn)) ** 6; far = np.exp(-t / .26)
+    air = np.zeros(n); w = swing(r, SWISH, .5, 1.1 + .1 * r.random(), 500, 9000, .3); air[:min(n, len(w))] = w[:n]; body = even(layer(r, SWIPE, .5, .9, .1, cut=250, top=6000))[:n]; body = np.pad(body, (0, n - len(body)))
+    ring = even(hp(speed(part(394338, .5, 1.6), .92 + .1 * r.random()), 2200))[:n]; ring = np.pad(ring, (0, n - len(ring)))
+    fly = (air * .8 * (.06 + beat) + body * beat * 1.4) * far + ring * beat * far * .3; dull = far ** 1.5; fly = fly * dull + lp(fly, 2600) * (1 - dull)
+    return done(mono(mix([(fade(fly, .004, .14), .03, 0, 0), (even(swing(r, SWIPE, .16, 1.15, 300, 5200, .3)), 0, -5, 0), (layer(r, JACKET, .1, 1.2, cut=700, half=.03), 0, -11, 0)])), -17.5)
 
 
 def blade_stop(r): return done(mono(tail(mix([(layer(r, CLASH, .5, 1.25, cut=1400, half=.05), 0, 0, 0), (layer(r, STEEL, .3, 1.4, cut=900, half=.03), 0, -4, 0), (layer(r, CLASH, .3, 1.6, cut=2500, half=.03), .09 + .06 * r.random(), -10, 0), (layer(r, CLASH, .3, 1.75, cut=2800, half=.02), .19 + .08 * r.random(), -16, 0)]), -20, .3)), -17)
 def debris(r): return done(mix([(layer(r, SHEET + CHAIN + CLASH, .3, .8 + .8 * r.random(), .1, cut=900, half=.04), i * .07 + .05 * r.random(), -i * 2.2, 0) for i in range(7)]), -21)
 
 
-MAKE = dict(step_mako=12, step_sable=12, splash=6, grate=5, scuff=6, move=8, jump_mako=3, jump_sable=3, land_light=5, land_heavy=5, fall=6, slam=5, wall=4, quake=3, chain=6, throw_blade=4, blade_stop=4, debris=4)
+MAKE = dict(step_mako=12, step_sable=12, splash=8, scuff=6, move=8, jump_mako=3, jump_sable=3, land_light=5, land_heavy=5, fall=6, slam=5, wall=4, quake=3, chain=6, throw_blade=4, blade_stop=4, debris=4)
+
+
+K = 0                                              # which variation is being made
 
 
 def one(job):
-    name, k = job; r = rng([sum(map(ord, name)), k, 7]); x = globals()[name](r); save(f'{HOME}/out/bodies/{name}_{k + 1}.wav', x); return name, k + 1, report(x)
+    global K; name, k = job; K = k; r = rng([sum(map(ord, name)), k, 7]); x = globals()[name](r); save(f'{HOME}/out/bodies/{name}_{k + 1}.wav', x); return name, k + 1, report(x)
 
 
 if __name__ == '__main__':

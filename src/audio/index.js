@@ -2,6 +2,7 @@
 import { loadBank } from './bank.js'
 import { createMixer } from './mixer.js'
 import { createStageSound } from './conductor.js'
+import { createMenus } from './menus.js'
 
 const env = import.meta.env || {}, HOME = () => new URL((env.BASE_URL || './') + 'audio/', document.baseURI).href
 const held = {}
@@ -14,7 +15,7 @@ export function createAudio(events, { muted = false } = {}) {
   if (!muted) fetchAll().catch(() => {})
   // sound must never stop the game
   const safe = (fn) => { try { return fn() } catch (e) { if (!told) { told = true; console.warn('sound', e) } } }
-  const build = (b) => { M = createMixer(ctx, b, { seed: (Date.now() & 0xffff) | 1 }); show = createStageSound(M); for (const [k, v] of Object.entries(volumes)) M.volume(k, v); M.out.gain.value = 0; M.mute(muted); show.start(ctx.currentTime + .05); if (wish.song !== undefined) show.song(wish.song, ctx.currentTime + .05) }
+  const build = (b) => { M = createMixer(ctx, b, { seed: (Date.now() & 0xffff) | 1 }); show = createStageSound(M); for (const [k, v] of Object.entries(volumes)) M.volume(k, v); M.out.gain.value = 0; M.mute(muted); show.start(ctx.currentTime + .05); if (wish.song !== undefined) show.song(wish.song, ctx.currentTime + .05); setTimeout(() => { if (menus.open === 'title') A.say('title') }, 600) }
 
   const A = {
     get muted() { return muted }, get ready() { return muted ? Promise.resolve() : fetchAll().then(() => {}, () => {}) }, get context() { return ctx }, get mixer() { return M },
@@ -42,8 +43,9 @@ export function createAudio(events, { muted = false } = {}) {
   // a finger wakes the sound only when it lifts, so listen for that here too
   for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => { if (!M || ctx.state !== 'running') A.wake() }, { passive: true, capture: true })
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!muted) ctx.resume()?.catch?.(() => {}) }); addEventListener('pagehide', () => ctx?.suspend())
+  const menus = createMenus(globalThis.document?.getElementById('ui'), (what, d) => { if (show && ctx.state === 'running') safe(() => show.menu(what, d, ctx.currentTime)) })
   // until the game hands over the match itself, follow the running one
-  const follow = () => { requestAnimationFrame(follow); if (show && ctx.state === 'running') safe(() => { show.music.idle(window.game?.match, ctx.currentTime); if (window.game) A.pause(window.game.paused) }); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
+  const follow = () => { requestAnimationFrame(follow); safe(() => menus.update()); if (show && ctx.state === 'running') safe(() => { show.music.idle(window.game?.match, ctx.currentTime); if (window.game) A.pause(window.game.paused) }); if (show && performance.now() - fed > 400 && ctx.state === 'running') safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage)) }
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(follow)
   return A
 }

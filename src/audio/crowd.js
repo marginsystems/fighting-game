@@ -33,7 +33,7 @@ export function createCrowd(M, music) {
       if (m && open && (m.phase === 'fight' || m.phase === 'daze')) hurt = m.phase === 'daze' ? 0 : Math.min(...m.f.map((f) => f.hp / (f.max || 1)))
       const v = .75 + mood * 1.5; if (murmur && Math.abs(v - bed) > .05) M.level(murmur, bed = v, t, .8)
       // the chant builds: it begins on the beat of the music when somebody is under a third, and grows as they fall
-      const k = open && hurt < .33 ? .35 + .65 * (1 - hurt / .33) : 0
+      const k = open && hurt < .33 && music.song !== 'menu' ? .35 + .65 * (1 - hurt / .33) : 0
       // they call the one who is ahead by name, and "hey" while nobody is
       const share = m?.f?.map((f) => f.hp / (f.max || 1)), ahead = share && Math.abs(share[0] - share[1]) > .08 ? m.f[share[0] > share[1] ? 0 : 1].who : '', call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
       if (k && (!chant || (call !== called && t > turned)) && M.has(call)) { const at = music.song === 'fight' ? music.nextBar(t, 2) : t; if (chant) M.stop(chant, at, .2); chant = M.play(call, { at, group: 'crowd', loop: true, db: -80 }); called = call; turned = t + 5; singing = 0 }

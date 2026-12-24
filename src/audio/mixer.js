@@ -20,7 +20,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
   edge.curve = curve; edge.oversample = '4x'; edge.connect(out)
   const squeeze = (threshold, ratio, attack, release, kneeDb, to) => { const c = ctx.createDynamicsCompressor(); Object.entries({ threshold, ratio, attack, release, knee: kneeDb }).forEach(([k, v]) => { c[k].value = v }); c.connect(to); return c }
   const trim = G(.5 * gain(-.86), edge), wall = squeeze(-1.5, 20, .001, .08, 0, trim), glue = squeeze(-8, 1.5, .02, .15, 6, G(gain(-1.6), wall)), sum = F('highpass', 26, glue), user = G(1, sum), glass = G(1, user), pane = F('lowpass', 20000, glass, .5)
-  const world2 = F('lowpass', 20000, pane, .5), world = F('lowpass', 20000, world2, .6), song = F('lowpass', 20000, pane, .6), hall = ctx.createConvolver(), wet = G(1, world)
+  const far = G(1, pane), haze = F('lowpass', 20000, far, .5), world2 = F('lowpass', 20000, haze, .5), world = F('lowpass', 20000, world2, .6), song = F('lowpass', 20000, pane, .6), hall = ctx.createConvolver(), wet = G(1, world)
   if (bank.sounds.hall) { hall.normalize = true; hall.buffer = cut(ctx, bank.sounds.hall[0]); hall.connect(wet) }
 
   // how far slow motion bends the pitch, in cents: one for the world, one for the music
@@ -75,6 +75,8 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     volume(kind, v, at = ctx.currentTime) { const x = clamp(v, 0, 1) ** 1.6; if (kind === 'master' || kind === 'all') user.gain.setTargetAtTime(x, at, .02); for (const g of USER[kind] || []) groups[g].own.setTargetAtTime(x, at, .02) },
     // while the game is paused everything but the menu lies behind glass: 7 dB down and dull above 420 Hz. Both together measure about 9 dB in the running game
     still(on, at = ctx.currentTime) { for (const [p, v] of [[pane.frequency, on ? 420 : 20000], [glass.gain, on ? .45 : 1]]) { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, on ? .06 : .09) } },
+    // behind the menus the fight is heard through a wall, the music is not
+    away(on, at = ctx.currentTime) { for (const [p, v] of [[haze.frequency, on ? 520 : 20000], [far.gain, on ? .5 : 1]]) { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, on ? .25 : .12) } },
     mute(on, at = ctx.currentTime) { out.gain.cancelScheduledValues(at); out.gain.setTargetAtTime(on ? 0 : 1, at, .015) }, out,
   }
   return M

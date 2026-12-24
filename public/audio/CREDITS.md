@@ -48,7 +48,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 | Denys | [Drawing a sword](https://freesound.org/s/394338/) | CC0 |
 | Diramus | [Wood crack](https://freesound.org/s/351422/) | CC0 |
 | dobroide | [20070516.goal.03.wav](https://freesound.org/s/35037/), [20100711.worldcup.01.oh!.wav](https://freesound.org/s/101309/), [20100711.worldcup.04.oh!.wav](https://freesound.org/s/101312/), [20100711.worldcup.05.oh!.wav](https://freesound.org/s/101313/), [20100711.worldcup.06.oh!.wav](https://freesound.org/s/101314/), [20100711.worldcup.11.celebration.wav](https://freesound.org/s/101319/) | CC BY 3.0 |
-| duckduckpony | [Impacts_Splatter_Pineapple_001.wav](https://freesound.org/s/204026/) | CC BY 3.0 |
+| duckduckpony | [Footsteps_Water_Light_002.wav](https://freesound.org/s/204013/), [Footsteps_Water_Light_001.wav](https://freesound.org/s/204014/), [Footsteps_Water_Light_004.wav](https://freesound.org/s/204017/), [Footsteps_Water_Light_003_9624.wav](https://freesound.org/s/204018/), [Impacts_Splatter_Pineapple_001.wav](https://freesound.org/s/204026/), [Footsteps_Water_Light_005.wav](https://freesound.org/s/204032/), [Footsteps_Water_Light_006.wav](https://freesound.org/s/204033/), [Footsteps_Water_Light_007.wav](https://freesound.org/s/204034/), [Footsteps_Water_Light_008.wav](https://freesound.org/s/204035/) | CC BY 3.0 |
 | eaglechopper | [rain 4](https://freesound.org/s/238016/) | CC0 |
 | eardeer | [metallic thumps.wav](https://freesound.org/s/400866/) | CC0 |
 | edbles | [12secondsclappingcheeringbaseball.mp3](https://freesound.org/s/112254/) | CC BY 3.0 |
@@ -62,7 +62,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 | gprosser | [splat2.ogg](https://freesound.org/s/361030/) | CC0 |
 | Halgrimm | [not quite human grunts 1](https://freesound.org/s/218893/), [human grunts 2](https://freesound.org/s/218894/), [human grunts 3](https://freesound.org/s/218895/) | CC0 |
 | Halleck | [metal screech and scraping.wav](https://freesound.org/s/121677/) | CC BY 3.0 |
-| hello_flowers | [Sword.wav](https://freesound.org/s/37596/), [0129_Walking on Metal 1.wav](https://freesound.org/s/39473/) | CC0 |
+| hello_flowers | [SHIP SOUND REQUEST!.wav](https://freesound.org/s/31006/), [Sword.wav](https://freesound.org/s/37596/), [0129_Walking on Metal 1.wav](https://freesound.org/s/39473/) | CC0 |
 | hintringer | [footsteps in a water puddle](https://freesound.org/s/249911/), [running through a puddle](https://freesound.org/s/249930/) | CC0 |
 | HowardV | [small crowd gasp shock surprise](https://freesound.org/s/264376/), [small crowd cheering](https://freesound.org/s/264377/) | CC0 |
 | iamshort | [Eating a Carrot](https://freesound.org/s/181271/) | CC0 |

@@ -3,7 +3,7 @@ Single sounds, heard now and then from left, right or far away: hammer, clang, h
 import sys
 from multiprocessing import Pool
 from dsp import *
-from sources import clip
+from sources import clip, part
 from hits import layer, thump, even, done, STEEL, CLASH, CHAIN, BANG
 from bodies import THUD, SHEET
 
@@ -12,7 +12,7 @@ ROOF = [415236, 232288, 238016]                    # fsd rain on a roof, near an
 SHOP = [395881, 386277, 386376]                    # fsd fan, motor, the belt of a power hammer
 RATCHET = 171510                                   # fsd the ratchet of a chain lift
 HISS = [90143, 367125, 386359, 386371]             # fsd steam and air
-LOAD = [429130, 395041]                            # fsd steel under load, an old crank
+HULL = 31006                                       # fsd a steel hull that works against the quay
 SPIT = [405755, 45579]                             # fsd water on hot iron
 STORM = [432101, 424136, 341947]                   # fsd thunder
 FAR = hall(3.4, 21, 2600, 1.1, 1.7)      # the whole length of the building
@@ -68,7 +68,8 @@ def steam(r):
 
 def groan(r):
     """steel under load"""
-    x = clip(LOAD[K % 2]); a = int(r.integers(max(1, len(x) - n_of(2.5)))); x = speed(x[a:a + n_of(2.2)], .34 + .1 * r.random())[:n_of(3.4)]; x = bp(x, 60, 2200, 2); return done(room(fade(sat(even(x), 5), .3, 1.2), FAR, -3, -9), -24)
+    a = (.7, 4.6, 7.1)[K % 3]; x = speed(part(HULL, a, a + 2.4), .62 + .08 * r.random()); x = bp(x, 55, 2600, 2)
+    return done(room(fade(sat(even(x), 4), .35, 1.4), FAR, -3, -9), -24)
 
 
 def pour(r):

@@ -11,11 +11,21 @@ const knows = (e) => e?.who && (e.side === 0 || e.side === 1)
 const SLOW = { ko: [.12, .9, 1.1], counter: [.35, .12, .25], super: [.4, .5, .3], finish: [.3, .8, .8] }
 
 export function createStageSound(M) {
-  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1
+  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1, away = false
   const S = {
     fight, place, music, crowd, voice, scene, M,
     start(t) { place.start(t); crowd.start(t) },
-    song(name, t) { music.ask(name, t) },
+    // with the menu piece the fight in the picture is only a backdrop: far away, and nobody announces it
+    song(name, t) { music.ask(name, t); if (away !== (name === 'menu')) { away = !away; M.away(away, t); voice.mute(away) } },
+    // what menus.js heard
+    menu(what, d, t) {
+      const ui = (name, o) => M.play(name, { at: t, group: 'ui', ...o })
+      if (what === 'move') ui('ui_move', { rate: .96 + M.r() * .08 }); else if (what === 'ok') ui('ui_ok'); else if (what === 'back') ui('ui_back')
+      else if (what === 'look') ui(d.who === 'mako' ? 'chain' : 'slide', { db: d.who === 'mako' ? -7 : 2, pan: -.25 })
+      else if (what === 'screen') { if (d.name === 'pause') ui('ui_ok', { db: -3 }); else if (d.name === 'title' || d.name === 'select') ui('whip', { db: -10 }) }
+      // two names fly in from both sides and meet, the announcer reads them
+      else if (what === 'versus') { ui('whoosh_heavy', { pan: -.8, to: -.1 }); ui('whoosh_heavy', { at: t + .09, pan: .8, to: .1 }); ui('ui_start', { at: t + .27 }); voice.names(d.names, t + .34) }
+    },
     say(name, t) { voice.call(name, t) },
     slow(k, t) { steered = true; if (Math.abs(k - pace) < .015 && k !== 1) return; if (k === pace) return; pace = k; M.pace(k, t, k < 1 ? .06 : .12) },
     hear(name, e, t) {
@@ -23,7 +33,7 @@ export function createStageSound(M) {
       if (name === 'slow' && SLOW[e.why] && !(steered && e.why !== 'super')) { const [k, hold, back] = SLOW[e.why], at = t + (e.why === 'super' ? 0 : .05); M.pace(k, at, .08); M.pace(1, at + hold, back) }      // the crack of the blow stays bright
       if (name === 'super') for (const [g, db] of [['place', -14], ['crowd', -10], ['music', -9], ['body', -8]]) M.duck(g, db, t, .55, .5)
     },
-    update(m, t, stage) { place.run(t + .4); if (m) fight.steps(m, t, stage); scene.update(m, t); for (const p of parts) p.update(m, t) },
+    update(m, t, stage) { place.machines(stage, t, fight.centre, scene.on); place.run(t + .4); if (m) fight.steps(m, t, stage); scene.update(m, t); for (const p of parts) p.update(m, t) },
   }
   return S
 }

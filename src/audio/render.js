@@ -34,7 +34,7 @@ export async function renderMatch(seed = 1, { seconds = 60, cast = ['sable', 'ma
     const events = createEvents(), n = played ? 1 : seed, brains = [createAI(n * 2 + 1), createAI(n * 2 + 2)]; let t = 0, k = 0
     const read = (i, m) => { if (!rows) return brains[i].read(m.f[i], m.f[1 - i], m); const row = rows[Math.min(k, rows.length - 1)] || [0, 0]; if (i) k++; return row[i] || 0 }
     events.on('*', (e, name) => { log?.push({ t, name, data: { ...e } }); show.hear(name, e, t) }); if (beds) show.start(0); const game = silentGame({ who, events, read, tape })
-    while (t < seconds) { t += 1 / 60; game.tick(1 / 60); show.update(game.match, t) }
+    while (t < seconds) { t += 1 / 60; game.tick(1 / 60); show.update(game.match, t, game.stage) }
   }, { seed: played ? 7 : seed, ...opt })
   return wav ? toWav(buffer) : buffer
 }

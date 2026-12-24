@@ -11,7 +11,7 @@ from dsp import *
 from sources import clip, part
 from hits import LIGHT, layer, thump, even, glue, done, mono, swing, tail, SWISH, SWIPE, STEEL, CLASH, CHAIN, BANG, BONE, CRUNCH, WET, FIST, SLAP, CLOTH
 from bodies import THUD, BUMP, SHEET, WATER, SLIDE, SCRAPE, BOOT, PLATE, JACKET
-from place import FAR, NEAR, FIRE, LOAD, RATCHET, HISS, bed, spread
+from place import FAR, NEAR, FIRE, RATCHET, HISS, bed, spread
 import dsp
 
 BLAST = [394128, 430977, 186951, 361592]           # fsd explosions
@@ -23,6 +23,7 @@ GONG = 411574                                      # fsd a gong struck with stee
 DRAW = [(394338, 0, .57), (245204, 5.78, 6.35)]     # fsd a sword, a machete leaves its sheath
 EDGE = [(245204, .17, .5), (245204, 2.69, 3.1), (245204, 4.48, 4.9), (211190, .14, .4), (211190, 1.7, 2.), (211190, 3.1, 3.4)]      # fsd steel along steel, short
 GRIND = [386097, 386136]                           # fsd steel on a grinder
+LOAD = [429130]                                    # fsd steel under load
 K = 0                                              # which variation is being made
 
 
@@ -86,7 +87,7 @@ def line(r):
 def cut(r):
     """no force at all, only the edge"""
     k = 1 + .04 * (2 * r.random() - 1); sing = sum(tone(1.4, f * k, phase=i) * decay(1.4, h, .004) * g for i, (f, h, g) in enumerate(((2217, .22, .5), (3322, .3, .9), (4699, .2, .7), (6645, .13, .5), (9397, .06, .3))))
-    x = mix([(even(sing), .012, -5, 0), (layer(r, SCRAPE, .5, 1.3, cut=2500, half=.1), 0, 0, 0), (layer(r, CLASH, .4, 1.4, cut=3500, half=.05), .004, -5, 0), (layer(r, CLOTH, .16, 1.1, cut=900, half=.03), .01, -9, 0), (thump(r, 96, 48, .5, .07, .05, 5), .015, -8, 0)]); return done(tail(x, -10, .9), -14.5)
+    x = mix([(even(sing), .012, -5, 0), (layer(r, SCRAPE, .5, 1.3, cut=2500, half=.1), 0, 0, 0), (layer(r, CLASH, .4, 1.4, cut=3500, half=.05), .004, -5, 0), (layer(r, CLOTH, .16, 1.1, cut=900, half=.03), .01, -9, 0), (thump(r, 96, 48, .5, .07, .05, 5), .015, -7, 0)]); return done(tail(x, -10, .9), -12)
 
 
 def open_(r):

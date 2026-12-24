@@ -72,6 +72,8 @@ export function createScene(M, fight, voice, crowd) {
   const over = (t) => { calm(t); wake(t); if (cued) M.free('cue', t, .4); cued = false; if (wheels) { M.stop(wheels, t, .4); wheels = null } plan = null; id = null; told = rules = false }
   return {
     cue, names: NAMES,
+    // a super or a finisher runs: the machines of the stage belong to it now. A throw leaves them alone
+    get on() { return !!id && !id.startsWith('throw') },
     // true: this blow belongs to the scene and has its own sound
     hear(name, e, t) {
       if (name === 'cue') { if (plan && !told) { plan = plan.slice(next).filter(([, w]) => !w.includes('.')); next = 0 } told = true; cue(String(e.name).toLowerCase(), e, t) } else if (name === 'cinema') { over(t); id = e.id; rules = true; plan = PLANS[e.id] || null; next = 0; began = t; clock = e.clock; loser = 1 - e.side; M.duck('cue', -9, t, Math.max(.3, (e.len || 80) / 60 - .5), .6) }

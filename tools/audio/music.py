@@ -58,8 +58,9 @@ class Tape:
 
 def deliver(**files):
     """a file is replaced only when the new one is complete, and what belongs together is replaced together"""
-    for name, x in files.items(): save(f'{OUT}/part/{name}.wav', x)
-    for name in files: os.replace(f'{OUT}/part/{name}.wav', f'{OUT}/{name}.wav')
+    os.makedirs(OUT, exist_ok=True)
+    for name, x in files.items(): save(f'{OUT}_part/{name}.wav', x)
+    for name in files: os.replace(f'{OUT}_part/{name}.wav', f'{OUT}/{name}.wav')
 
 
 def desk(*groups):
@@ -566,7 +567,8 @@ def fight_1():
     # the four notes, once, as if from the next hall
     for k, (at, l, step) in enumerate(MOTIF * 2):
         x = note('horn_long', 53 + step, 1, l * S16 / SR + .5)
-        far.add(lp(x, 1300), (4 if k < 4 else 20) * BAR + at * S16 - at_beat(x), -21, -.2)
+        at = (4 if k < 4 else 20) * BAR + at * S16 - at_beat(x)
+        far.add(lp(x, 1300), at, -21, -.2); dry.add(hp(lp(x, 1500), 150), at, -21, -.2)
     # and the foundry itself, close by: toms, chains, a scraped plate, the breath of the furnace
     floor = Tape(n)
     play(floor, Set(tom(), 11), fill_bars(['......6...5.....', '..........6..5..', '......6...5.....', '..6...5...6..55.'],
@@ -659,7 +661,7 @@ def fight_3():
     def stab(tape, at, step, v, long=0.):                          # low brass together, short or held
         m = 41 + step
         for i, (who, oct, g, p, sh) in enumerate((('bone', 0, 0, -.45, 0), ('bone', 0, -1, .45, 0), ('tuba', -12 if m < 47 else 0, -2, 0, 0),
-            ('horn', 12, -2, .25, 0), ('bone', 12, -3, -.15, 0), ('bone', 7, -6, .1, 0))):
+            ('horn', 12, 2, .25, 0), ('bone', 12, 0, -.15, 0), ('bone', 7, -9, .1, 0))):
             who = {'bone': 'bone_long', 'tuba': 'tuba_long', 'horn': 'horn_long'}[who] if long else who
             x = note(who, m + oct, 1 + int(r.integers(4)), long + .15 if long else .55, sh)
             e = shape(x, curve([(0, .75), (.06, .8), (max(.1, long * .85), 1.15), (max(.12, long * .95), .9), (long + .4, 0)],
@@ -748,7 +750,7 @@ def fight_4():
     st.run(lambda z: shelf(bell(hp(z, 560, 3), 3400, 5, .7), 7500, 6)); hi.run(lambda z: hp(z, 2500))
     br.run(lambda z: sat(hp(z, 170), 6)); dr.echo(ROOM, -12); st.echo(HALL, -11); hi.echo(HALL, -12)
     br.echo(HALL, -8)
-    st.run(lambda z: shelf(z, 3000, 3)); x = desk((st, -16.5), (be, -19.5), (dr, -27), (hi, -24), (br, -25))
+    st.run(lambda z: shelf(z, 3000, 3)); x = desk((st, -16.5), (be, -19.5), (dr, -27), (hi, -24), (br, -19.5))
     x.x *= pump(kicks() + snares(), n, 4, .12)[:, None] * gaps(n); return x
 
 
@@ -849,7 +851,7 @@ def braam(tape, at, step, sec, v=0., base=41):
     """a wall of low brass over a synth of the same note"""
     m = base + step
     for who, o, g, p, sh in (('bone_long', 0, 0, -.5, 0), ('bone_long', 0, 0, .5, 5), ('tuba_long', -12 if m < 48 else 0, 1, 0, 0),
-        ('horn_long', 12, -5, .3, 0), ('bone_long', 7, -5, -.2, 0)):
+        ('horn_long', 12, -1, .3, 0), ('bone_long', 12, -6, -.3, 0), ('bone_long', 7, -11, -.2, 0)):
         x = note(who, m + o, 1, sec, sh); e = curve([(0, .7), (.05, 1), (sec * .5, .8), (sec, 0)], len(x) / SR)
         tape.add(shape(x, e), at - at_beat(x), g + v - 9, p)
     s = growl(m - 12, sec, 1300, 90, .55, 7, 7, 14); tape.add(shape(fade(s, .004, sec * .3), np.linspace(1, .2, len(s))), at, v - 12)
@@ -1009,6 +1011,12 @@ def hit_round():
     t.echo(HALL, -8); finish(t, 'hit_round', 2.8, 1.5, -10.5)
 
 
+def hit_fight():
+    """the word "fight": one blow under it, and the piece begins in the same instant"""
+    t = flat(1.9); at = n_of(.004); impact(t, at, 0); braam(t, at, F, .7, -3); braam(t, at, F - 12, .9, -3); t.add(fall(1.5, 53, 5, 16), at, -15)
+    t.echo(HALL, -9); finish(t, 'hit_fight', 1.9, .5, -11)
+
+
 def hit_super():
     """a super begins"""
     t = flat(1.45); at = n_of(.42); t.add(riser(.42, 8, 500, 14000, (53, 54), 12), 0, -4)
@@ -1053,7 +1061,7 @@ def tension():
 
 
 def hits():
-    for piece in (hit_ko, hit_finisher, hit_round, hit_super, tension): piece()
+    for piece in (hit_ko, hit_finisher, hit_round, hit_fight, hit_super, tension): piece()
 
 
 HALL, ROOM = hall(2.6, 20, 5200, 1., 1.2), hall(1., 22, 7000, .8, .7)
