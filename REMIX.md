@@ -13,7 +13,7 @@ npm test          # the rules, scenes and sounds, about a minute and a half
 npm run build     # the finished game in dist/, all paths relative
 ```
 
-**A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files, and has no server (the limits are 95 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`. Until that page is live it says the game takes no remixes; everything else here works without it.
+**A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files, and has no server (the limits are 150 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`.
 
 On the arcade the original shows two characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
 
@@ -165,7 +165,7 @@ export function catVoice(sounds, who, rate) {
 
 - **Paths stay relative**, no requests to other servers, no fonts or models from a CDN.
 - **No camera, no multiplayer server.** The game has neither. Two players share one keyboard or two gamepads.
-- **No storage on the arcade**: the code already wraps `localStorage`. Do the same if you use it.
+- **Saves work** on the arcade: it keeps `localStorage` for each game and player. Keep every use inside `try`, as the code does.
 - **Phones**: buttons for the thumbs are in `src/ui/touch.js`. Look at 390 x 844 and 844 x 390. Phones load the same files, so do not let `dist/` grow.
 - **Rules know no pictures**: nothing in `src/sim/` may use `Math.random`, time or Three.js, or tests and replays break.
 - **Looks unused, is needed**: `src/anim/mocap/`, `src/fighter/actor/`, `src/fighter/mixamo.js` and `src/cinema/recorded.js` (code for the recorded fighters, parts of it also run for the free ones), `public/fighters/base/`, `src/stage/layout.json`, the hidden human head in the example.
