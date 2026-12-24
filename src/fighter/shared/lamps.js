@@ -2,6 +2,7 @@
 // picture of all fighters, fitted tightly around them, side by side in one target. Fighters and the floor read it: sharp where things touch, softer with every metre between them.
 import * as THREE from 'three'
 import { MOVE, bind } from './glsl.js'
+import { compares } from './depth.js'
 
 const CAST = {
   vertex: `#include <common>\n#include <morphtarget_pars_vertex>\nvarying vec2 vMap;\nvarying vec3 vRest;\n#define CASTER\n${MOVE}\n//VTOP\nvoid main() { vec3 objectNormal = normal, transformed = position;\n#include <morphtarget_vertex>\nmove(transformed, objectNormal); vMap = uv; vRest = position;\n//VERTEX\n gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`,
@@ -20,7 +21,7 @@ const SOFT = [{ wide: .040, tall: 1 }, { wide: .030, tall: 3.2 }, { wide: .018, 
 export class Lamps {
   static of(renderer, quality) { const of = all.get(renderer) || {}, k = quality === 'low' ? 'low' : 'high'; all.set(renderer, of); return (of[k] ||= new Lamps(renderer, quality)) }
   constructor(renderer, quality) {
-    this.r = renderer; this.bodies = new Set(); this.hooked = new WeakSet(); this.due = false; this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.size = 2048; this.age = 999; this.points = []; this.found = [null, null, null]
+    this.r = renderer; this.bodies = new Set(); this.hooked = new WeakSet(); this.due = false; this.low = quality === 'low'; this.blind = !this.low && !compares(renderer); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.size = 2048; this.age = 999; this.points = []; this.found = [null, null, null]
     this.cams = [new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10), new THREE.PerspectiveCamera(20, 1, 1, 20), new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10)]; const four = (...a) => three(() => new THREE.Vector4(...a))
     // uOwn: from the world into the shadow picture. uOwnK: size of a dot, metres of depth, softness per metre, on. uOwnP: near and far end (0 for parallel light), how tall the lamp is
     this.u = { uKeyDir: { value: -1 }, uKeySpot: { value: -1 }, uBackDir: { value: -1 }, tOwn: { value: null }, tOwnFar: { value: null }, uOwn: { value: three(() => new THREE.Matrix4()) }, uOwnK: { value: four(1 / this.size, 6, .015, 0) }, uOwnP: { value: four(0, 0, 1, 0) } }

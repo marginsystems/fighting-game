@@ -23,7 +23,7 @@ float under(int i, vec3 at) {
   vec2 four = mod(floor(gl_FragCoord.xy), 2.), shape = vec2(1., uOwnP[i].z), q = vec2(0.); float a = (four.x * .25 + four.y * .125) * 6.2832 + .4, z = min(p.z, 1.), e = slack(i, z, .004), here = away(i, p.z), wide = K.z * 1.9, s = 1., soft = 0.; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
   for (int k = 0; k < 16; k++) { float f = float(k) + .5, l = sqrt(f / 16.), w = f * 2.39996323; float d = textureLod(tOwnFar, pick(i, p.xy + r * vec2(cos(w), sin(w)) * l * l * wide * shape), 0.).r; if (d < z - e) q += vec2(away(i, d), 1.) * (1.2 - l); }
   q -= dFdx(q) * (four.x - .5); q -= dFdy(q) * (four.y - .5);      // four neighbouring pixels look together, nothing is random: no grain
-  if (q.y > .05) { float near = clamp((here - q.x / q.y) * K.z, .9 * K.x, wide); s = 0.; soft = smoothstep(3., 8., near / K.x); for (int k = 0; k < 24; k++) { float f = float(k) + .5, l = sqrt(f / 24.), w = f * 2.39996323; s += textureLod(tOwn, vec3(pick(i, p.xy + r * vec2(cos(w), sin(w)) * l * near * shape), z - e), 0.); } s /= 24.; }
+  if (q.y > .05) { float near = clamp((here - q.x / q.y) * K.z, .9 * K.x, wide); s = 0.; soft = smoothstep(3., 8., near / K.x); for (int k = 0; k < 24; k++) { float f = float(k) + .5, l = sqrt(f / 24.), w = f * 2.39996323; s += lit(vec3(pick(i, p.xy + r * vec2(cos(w), sin(w)) * l * near * shape), z - e)); } s /= 24.; }
   float all_ = s; all_ -= dFdx(all_) * (four.x - .5); all_ -= dFdy(all_) * (four.y - .5); return clamp(mix(s, all_, soft), 0., 1.);
 }
 `
@@ -82,7 +82,8 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
   const target = reflection || new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), main = new THREE.Vector2(64, 64), mirrorHigh = { value: 64 }
   target.texture.generateMipmaps = true; target.texture.minFilter = THREE.LinearMipmapLinearFilter       // smaller copies of the mirrored picture for the blurred streaks
   const base = new THREE.MeshStandardMaterial({ map: steel.tex.floorc, normalMap: steel.tex.floorn, roughnessMap: steel.tex.floorm, metalnessMap: steel.tex.floorm, roughness: 1, metalness: 1 }); base.normalScale.set(1, -1)
-  const water = wetGround({ material: base, reflection: target, light: cool, grid: { atlas: L.atlas, range: 1 }, pools: L.pools }), material = water.material, kit = material.onBeforeCompile, stand = [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)], rain = { value: .5 }, own = quality !== 'low' && renderer ? Lamps.of(renderer, quality).u : null
+  const water = wetGround({ material: base, reflection: target, light: cool, grid: { atlas: L.atlas, range: 1 }, pools: L.pools }), material = water.material, kit = material.onBeforeCompile, stand = [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)], rain = { value: .5 }, lamps = quality !== 'low' && renderer ? Lamps.of(renderer, quality) : null, own = lamps?.u
+  if (lamps?.blind) material.defines = { ...material.defines, BLIND: '' }
   material.name = 'stage floor'; material.customProgramCacheKey = () => 'foundry-floor' + (own ? '' : ' low')
   material.onBeforeCompile = (s, r) => {
     kit(s, r); Object.assign(s.uniforms, U, { tDirt: { value: steel.dirt }, tMask: { value: mask }, atlasHot: { value: hot }, uRange: steel.shared.uRange, uMain: { value: main }, uMirror: mirrorHigh, uStand: { value: stand }, uRain: rain }, own || {})

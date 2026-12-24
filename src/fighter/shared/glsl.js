@@ -105,7 +105,12 @@ void main() {
 
 // ---- the fighters' own shadow pictures (lamps.js), for the fighters and for the floor. i: 0 the key light, 1 the molten steel, 2 the light from behind
 export const OWN = /* glsl */`
-uniform highp sampler2DShadow tOwn; uniform highp sampler2D tOwnFar; uniform mat4 uOwn[3]; uniform vec4 uOwnK[3], uOwnP[3];
+uniform highp sampler2D tOwnFar; uniform mat4 uOwn[3]; uniform vec4 uOwnK[3], uOwnP[3];
+#ifdef BLIND                                                                          // a browser that cannot compare with a depth picture (depth.js)
+float lit(vec3 p) { return step(p.z, textureLod(tOwnFar, p.xy, 0.).r); }
+#else
+uniform highp sampler2DShadow tOwn; float lit(vec3 p) { return textureLod(tOwn, p, 0.); }
+#endif
 const vec2 DISK[16] = vec2[16](vec2(.0, .177), vec2(-.226, .207), vec2(.034, -.394), vec2(.285, .371), vec2(-.522, -.092), vec2(.494, -.315), vec2(-.166, .615), vec2(-.316, -.608), vec2(.689, .248), vec2(-.711, .294), vec2(.343, -.733), vec2(.253, .809), vec2(-.762, -.443), vec2(.897, -.197), vec2(-.548, .779), vec2(-.127, -.976));
 float away(int i, float z) { vec4 P = uOwnP[i]; return P.x > 0. ? P.x * P.y / (P.y - z * (P.y - P.x)) : z * uOwnK[i].y; }                  // metres from the lamp's camera
 float slack(int i, float z, float m) { vec4 P = uOwnP[i]; if (P.x <= 0.) return m / uOwnK[i].y; float d = away(i, z); return m * P.x * P.y / ((P.y - P.x) * d * d); }      // m metres in the steps of its depth
@@ -133,7 +138,7 @@ vec3 ownShadow(int i, vec3 at, vec3 n, float nl) {
   q -= dFdx(q) * (four.x - .5); q -= dFdy(q) * (four.y - .5);
   if (on && q.y > .1) {
     gap = max(away(i, p.z) - q.x / q.y, 0.); float near = clamp(gap * K.z, 1.1 * t, 34. * t), z = p.z - slack(i, p.z, .0010), wide = near + .0042 * K.z / .042 * .9; sw = vec2(0.); w = smoothstep(3., 8., near / t);
-    for (int k = 0; k < 16; k++) { vec2 o = r * DISK[k] * shape; sw += vec2(textureLod(tOwn, vec3(pick(i, p.xy + o * near), z), 0.), textureLod(tOwn, vec3(pick(i, p.xy + o * wide), z), 0.)); }
+    for (int k = 0; k < 16; k++) { vec2 o = r * DISK[k] * shape; sw += vec2(lit(vec3(pick(i, p.xy + o * near), z)), lit(vec3(pick(i, p.xy + o * wide), z))); }
     sw /= 16.;
   }
   // in a wide soft edge the four also share what they saw. A hard edge keeps every pixel of its own

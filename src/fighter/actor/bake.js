@@ -1,6 +1,7 @@
 // What the resting body itself tells the light, worked out once on the graphics card: how much of the hall every spot can see, and the shape of the muscles below.
 // The result is one picture: red and green = relief (green up), blue = creases between muscles (hair: single strands), alpha = how open the spot is.
 import * as THREE from 'three'
+import { compares } from '../shared/depth.js'
 
 // muscles as soft hills on limbs: from, to and peak along the limb (0..1), angle around it (0 = front, 90 = up on an arm, outside on a leg), half width in degrees, height in metres
 const MUSCLES = /* glsl */`
@@ -46,10 +47,10 @@ export function bakeActor(renderer, parts, joints, { normal, zone, mask, green =
   const own = parts.filter((p) => p.kind !== 'eyes'), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1.12, 1.12, 1.12, -1.12, .1, 5), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), group = new THREE.Group(); scene.add(group)
   const meshes = own.map((p) => { const m = new THREE.Mesh(p.geometry); m.frustumCulled = false; group.add(m); return m }), wear = (mat) => { for (const m of meshes) m.material = mat }
   // ---- how much of the hall a spot can see: the body looked at from many sides
-  const depth = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter
+  const can = compares(renderer), depth = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType); if (can) depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = can ? THREE.LinearFilter : THREE.NearestFilter
   const far = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: depth }), sum = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
-  const cast = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), gather = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { tDepth: { value: depth }, uTo: { value: new THREE.Matrix4() }, uDir: { value: new THREE.Vector3() }, uShift: { value: new THREE.Vector2() } }, vertexShader: VERT, fragmentShader: /* glsl */`precision highp float; precision highp sampler2DShadow; in vec2 at; in vec3 vP, vN; uniform sampler2DShadow tDepth; uniform mat4 uTo; uniform vec3 uDir; out vec4 o;
-void main() { vec3 n = normalize(vN); float w = max(dot(n, uDir), 0.); if (w <= 0.) discard; vec4 c = uTo * vec4(vP + n * .006 + uDir * .004, 1.); o = vec4(texture(tDepth, c.xyz) * w, w, 0., 1.); }` })
+  const cast = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), gather = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { tDepth: { value: depth }, uTo: { value: new THREE.Matrix4() }, uDir: { value: new THREE.Vector3() }, uShift: { value: new THREE.Vector2() } }, vertexShader: VERT, fragmentShader: /* glsl */`precision highp float; precision highp sampler2DShadow; precision highp sampler2D; in vec2 at; in vec3 vP, vN; uniform ${can ? 'sampler2DShadow' : 'sampler2D'} tDepth; uniform mat4 uTo; uniform vec3 uDir; out vec4 o;
+void main() { vec3 n = normalize(vN); float w = max(dot(n, uDir), 0.); if (w <= 0.) discard; vec4 c = uTo * vec4(vP + n * .006 + uDir * .004, 1.); o = vec4(${can ? 'texture(tDepth, c.xyz)' : 'step(c.z, texture(tDepth, c.xy).r)'} * w, w, 0., 1.); }` })
   renderer.setRenderTarget(sum); renderer.setClearColor(0, 0); renderer.clear(true, false, false); const mid = new THREE.Vector3(0, joints[6][1] * .98, 0)
   for (let i = 0; i < rays; i++) {
     const y = 1 - (i + .5) / rays * 2, a = i * 2.399963, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); cam.position.copy(mid).addScaledVector(d, 2.4); cam.up.set(0, 1, 0); if (Math.abs(y) > .97) cam.up.set(1, 0, 0); cam.lookAt(mid); cam.updateMatrixWorld()
