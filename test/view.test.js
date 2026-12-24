@@ -1,7 +1,8 @@
 // The camera that looks for the best place to see a blow from: everybody is in the picture, and nobody stands in front of it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bestView, fit, gap, open, wayTo } from '../src/cinema/best_view.js'
+import { bestView, fit, gap, open, rude, wayTo } from '../src/cinema/best_view.js'
+import { CUTS, createAgain } from '../src/cinema/again.js'
 import { cross, dot, sub, unit } from '../src/math.js'
 
 const FOV = 36, ASPECT = 16 / 9, tv = Math.tan(FOV / 2 * Math.PI / 180), th = tv * ASPECT
@@ -29,4 +30,39 @@ test('it finds a place where the blow, both heads and the face of the struck one
 test('the view of the fall is judged at the moment the body meets the floor, however late that is', () => {
   const fall = (at) => [-19, -15, -11, -7, -3, 1, 5, 9, 13].map((t) => ({ t: t + at, a: body(-1.4, 1), b: body(.4 + Math.max(0, t + 19) * .03, -1, Math.min(1.2, (t + 19) * .05)) })), cut = { fall: true, fov: 30, az: [-70, -46, -22, 10, 38], el: [1, 4, 8], want: [-46, 2] }, look = (at, mark) => bestView({ moments: fall(at), hit: [1, .3, 0], dir: 1, cut: { ...cut, mark }, aspect: ASPECT, edge: 4.55 })
   const now = look(0, 0), late = look(70, 70), lost = look(70); assert.deepEqual([late.az, late.el, late.score], [now.az, now.el, now.score]); assert.notEqual(lost.score, now.score)
+})
+test('the lens stays inside the barriers at the sides, where the hands of the crowd lie', () => {
+  for (const dir of [1, -1]) for (const az of [[-66], [-10], [42], [80]]) {
+    const moments = [-4, 0, 6, 14, 22, 30].map((t) => ({ t, a: body(dir * 3.2, dir), b: body(dir * Math.min(4.5, 4 + Math.max(0, t) * .03), -dir) })), v = bestView({ moments, hit: [dir * 4, 1.2, 0], dir, cut: { fov: 26, az, el: [0, 18], want: [-36, 2] }, aspect: ASPECT, edge: 4.55 })
+    for (let u = 0; u <= 1; u += .1) assert.ok(Math.abs(v.eye(u)[0]) <= 4.8 + 1e-9, `${az}, dir ${dir}: ${v.eye(u)[0]}`)
+  }
+})
+test('a view from behind or between the legs is worth less', () => {
+  const b = { ...body(0, 1), front: [1, 0, 0], legs: [unit([.2, -1, .1]), unit([-.2, -1, -.1])] }, kick = { ...b, legs: [unit([1, -.1, .3]), unit([.1, -1, 0])] }
+  assert.ok(rude([3, 1.2, 0], b) < .01, 'from the front'); assert.ok(rude([0, 1.2, 3], b) < .01, 'from the side'); assert.ok(rude([-3, 1.2, 0], b) > .99, 'from behind')
+  assert.ok(rude([2, -.9, .4], kick) > .9, 'between the legs of a high kick'); assert.ok(rude([2, -.9, .4], b) < .01, 'legs together'); assert.equal(rude([-3, 1.2, 0], body(0, 1)), 0, 'a body that says nothing about its hips')
+})
+
+// two simple figures and a world that writes down what the replay does
+const BONES = { Hips: [0, .95, 0], Spine2: [0, 1.3, 0], Neck: [0, 1.48, 0], Head: [0, 1.55, 0] }
+for (const [s, z] of [['Left', 1], ['Right', -1]]) for (const [n, x, y, w] of [['Arm', 0, 1.42, .18], ['ForeArm', .2, 1.2, .2], ['Hand', .42, 1.32, .15], ['UpLeg', 0, .9, .1], ['Leg', .1, .5, .12], ['Foot', 0, .08, .12]]) BONES[s + n] = [x + z * .05, y, w * z]
+function stage() {
+  const names = Object.keys(BONES), log = [], sounds = [], fovs = [], on = {}, man = (who, x, face) => ({ who, seen: true, face, anim: { P: names.map((n) => [...BONES[n]]), D: names.map(() => [0, 0, 0, 1]), index: new Map(names.map((n, i) => [n, i])) }, body: { group: { position: { x, y: 0 } } } }), cast = [man('sable', -.5, 1), man('mako', .5, -1)]
+  const world = { mocap: {}, cast, director: { cam: { aspect: ASPECT }, film: (view) => { log.push('shot'); fovs.push(view().fov) }, stop() {}, quake() {} }, fx: { hit: () => log.push('blow'), dust: () => log.push('dust') } }
+  return { cast, log, sounds, fovs, on, again: createAgain({ world, events: { on: (n, f) => { on[n] = f }, send: (n, e) => { if (n === 'cue') sounds.push(e.name) } }, lens() {}, grade() {}, keep() {}, cutBlur() {}, edge: 4.55 }) }
+}
+test('the replay strikes once in every shot of the blow and never in the fall, and each shot has its own sound', () => {
+  const { want } = CUTS[0]
+  // poor: from nowhere could the first shot show anything well. It is left out when two others are there
+  for (const poor of [false, true]) for (const flight of [40, 60, 200]) for (const at of [0, -4, 3.4]) {
+    CUTS[0].want = poor ? [46, 900] : want
+    const { cast, log, sounds, fovs, on, again } = stage(), m = { phase: 'ending', f: [{ state: 'idle' }, { state: 'hurt' }] }, him = cast[1], rest = him.anim.P.map((p) => [...p])
+    cast.forEach((h) => { h.body.group.position.x += at }); for (let i = 0; i < 40; i++) again.record(1, 0); on.hit({ last: true, x: at, y: 1.2, dir: 1, side: 1 }); again.ask(true)
+    // he flies back and turns until he lies there
+    for (let i = 0; i < 230; i++) { const k = Math.min(1, i / flight), c = Math.cos(k * 1.5), s = Math.sin(k * 1.5); him.body.group.position.x = at + .5 + k * 1.4 * (at > 3 ? .3 : 1); him.anim.P.forEach((p, n) => { const [x, y, z] = rest[n]; p[0] = x * c - y * s; p[1] = Math.max(.1, x * s + y * c); p[2] = z }); if (i === flight) m.f[1].state = 'down'; again.record(1, 0); if (again.ready(m, 1 / 60)) break }
+    again.start(); let n = 0; while (again.on && n++ < 900) again.update(1 / 60); assert.ok(!again.on, 'it ends')
+    assert.match(log.join(' '), /^(shot blow ?){1,2}(shot dust)?$/); assert.ok(log.filter((w) => w === 'shot').length >= 2, 'at least two shots'); if (flight > 130) assert.ok(!log.includes('dust'), 'a fall that comes too late is not shown')
+    assert.deepEqual(sounds, fovs.map((f) => CUTS.find((c) => c.fov === f).cue)); assert.equal(fovs[0], CUTS[poor && flight < 130 ? 1 : 0].fov)
+  }
+  CUTS[0].want = want
 })
