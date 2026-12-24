@@ -25,6 +25,14 @@ for (const aspect of [16 / 9, 2.16, .5]) for (const seed of [[3, 8], [5, 11], [2
   assert.ok(worst < 1, 'a fighter reached ' + worst.toFixed(3)); assert.ok(jump < .035, 'the camera jumped ' + (jump * 100).toFixed(1) + ' percent of its distance in one picture')
 })
 
+test('beside the logo of the title the fight takes the rest of the picture, and comes back to the middle', () => {
+  for (const aspect of [16 / 9, 4 / 3, .5]) {
+    const d = new Director(aspect), a = { x: -1, y: 0 }, b = { x: .9, y: 0 }, run = (n) => { for (let i = 0; i < n; i++) d.update(1 / 60, a, b); return [on(d, a.x, 1)[0], on(d, b.x, 1)[0]] }; d.reset(a, b); const [l0, r0] = run(120); d.aside = 1; const [l, r] = run(400)
+    if (aspect < 1) assert.ok(Math.abs(l - l0) < .001 && Math.abs(r - r0) < .001, 'an upright picture has the logo above the fight'); else assert.ok(l > -.28 && r < 1, `they stand at ${l.toFixed(2)} and ${r.toFixed(2)}`)
+    d.aside = 0; const [l1, r1] = run(500); assert.ok(Math.abs(l1 - l0) < .01 && Math.abs(r1 - r0) < .01, 'back in the middle')
+  }
+})
+
 test('the camera stands still when nobody moves', () => {
   const d = new Director(16 / 9), a = { x: -.4, y: 0 }, b = { x: .9, y: 0 }; d.reset(a, b); for (let i = 0; i < 200; i++) d.update(1 / 60, a, b)
   const p = d.cam.position.clone(); for (let i = 0; i < 60; i++) d.update(1 / 60, a, b); assert.ok(p.distanceTo(d.cam.position) < 1e-4)

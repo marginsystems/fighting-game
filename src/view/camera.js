@@ -8,11 +8,13 @@ const S = (x = 0) => ({ x, v: 0 }), put = (s, x) => { s.x = x; s.v = 0 }
 const KEYS = ['yaw', 'pitch', 'd', 'fov', 'roll'], LENS = 32, LENS_TALL = 40, NEAR = 4.95, SIDE = .98, SIDE_TALL = .62
 export const HEAD = 1.86                               // head of a jumper above their feet: up to here everybody stays in the picture
 const EDGES = .44, CORNER = 3.05                      // space kept beside a fighter, how far the camera goes into a corner
+const LOGO = .36                                      // so much of the width belongs to the logo of the title
 
 export class Director {
   constructor(aspect = 16 / 9) {
     this.brow = .06          // so much of the height is covered by the bars, on a phone held sideways more: a head in the air stays below them
     this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0); this.heat = S(0); this.fly = S(0)
+    this.aside = 0; this.beside = S(0)          // aside 1: something large stands at the left of the picture (the title), so the fight takes the rest of it
     this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.arc = null; this.swung = -9; this.aim = 0; this.focus = null; this.chain = { k: 0, dir: 1, left: 0 }; this.least = 0
     this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
@@ -21,9 +23,12 @@ export class Director {
     this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.arc = null; this.swung = this.t - 9; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
   }
 
+  // the shape of the part of the picture that belongs to the fight
+  get free() { return this.cam.aspect * (1 - LOGO * this.beside.x) }
+
   // where the calm camera stands for these two
   fight(a, b, dt, now = false) {
-    const asp = this.cam.aspect, tall = asp < 1, fov = tall ? LENS_TALL : LENS, th = Math.tan(fov * RAD / 2), tw = th * asp, near = tall ? 6 : NEAR, side = tall ? SIDE_TALL : SIDE
+    const asp = this.cam.aspect, tall = asp < 1, fov = tall ? LENS_TALL : LENS, th = Math.tan(fov * RAD / 2), tw = th * this.free, near = tall ? 6 : NEAR, side = tall ? SIDE_TALL : SIDE
     // a jump and a flight are seen coming: where they will be in a moment counts too
     const soon = (f) => f.x + clamp((f.vx || 0) * .22, -.9, .9), rise = (f) => f.y + Math.max(0, f.vy || 0) ** 2 / 34, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x), mid = (lo + hi) / 2
     const wide = Math.max(hi, soon(a), soon(b)) - Math.min(lo, soon(a), soon(b)), high = Math.max(a.y, b.y), peak = Math.max(rise(a), rise(b)) + HEAD
@@ -88,7 +93,7 @@ export class Director {
   /* the nearest frame in which these bodies are whole. want: { x, y, d, yaw, pitch, roll, fov }, who: [{ x, lo, hi, air }]: feet, top of the head, room beside them, in metres.
      Seen at an angle, one of them stands nearer to the lens than the other, so each needs its own distance. A camera that looks up lifts the nearer one and lowers the other, one that leans lifts one side */
   whole({ x, y, d, yaw, pitch, roll, fov }, who) {
-    const th = Math.tan(fov * RAD / 2), tw = th * this.cam.aspect, s = Math.sin(yaw * RAD), c = Math.cos(yaw * RAD), up = Math.sin(pitch * RAD), lean = Math.abs(Math.sin(roll * RAD)) * c, kh = Math.cos(pitch * RAD) + th * up, kf = Math.cos(pitch * RAD) - th * up
+    const th = Math.tan(fov * RAD / 2), tw = th * this.free, s = Math.sin(yaw * RAD), c = Math.cos(yaw * RAD), up = Math.sin(pitch * RAD), lean = Math.abs(Math.sin(roll * RAD)) * c, kh = Math.cos(pitch * RAD) + th * up, kf = Math.cos(pitch * RAD) - th * up
     const [l, r] = who[0].x < who[1].x ? who : [who[1], who[0]], kl = c / tw - s, kr = c / tw + s, mid = (l.x * kl + r.x * kr + (r.air - l.air) / tw) / (kl + kr), at = (d) => clamp(x, r.x - (d - r.air / tw) / kr, Math.max(r.x - (d - r.air / tw) / kr, l.x + (d - l.air / tw) / kl)); d = Math.max(d, (mid - l.x) * kl + l.air / tw)
     for (let k = 0; k < 3; k++) { const m = at(d), z = (p) => (p.x - m) * s, side = (p) => Math.abs(p.x - m) * lean; for (const p of who) for (const q of who) d = Math.max(d, (p.hi - q.lo + .22 + (z(p) * (th - up) + side(p)) / kh + (z(q) * (th + up) + side(q)) / kf) / (th / kh + th / kf)) }
     x = at(d); const z = (p) => (p.x - x) * s, room = (p) => (d - z(p)) * th - Math.abs(p.x - x) * lean, low = Math.max(...who.map((p) => p.hi + .13 - (room(p) + z(p) * up) / kh)), top = Math.min(...who.map((p) => p.lo - .09 + (room(p) - z(p) * up) / kf)); return { x, y: clamp(y, low, Math.max(low, top)), d }
@@ -109,16 +114,16 @@ export class Director {
   }
 
   update(real, a, b) {
-    this.t += real; const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real, a, b), real, a, b), real, a, b)); let p = calm
+    this.t += real; spring(this.beside, this.cam.aspect > 1 ? this.aside : 0, real, 2.6); const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real, a, b), real, a, b), real, a, b)); let p = calm
     if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
     else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
     this.now = p; this.focus = (this.shot && p.focus) || null
     const zoom = spring(this.push, 0, real, 13, .62), kx = spring(this.kickX, 0, real, 17, .5), ky = spring(this.kickY, 0, real, 19, .42), roll = spring(this.tilt, 0, real, 14, .5)
     this.trauma = Math.max(0, this.trauma - real * 2.6); const tr = this.trauma * this.trauma, n = (f, s) => Math.sin(this.t * f + s) * .6 + Math.sin(this.t * f * 1.73 + s * 2.1) * .4
     const c = this.cam, e = p.eye, t = p.at, dx = t[0] - e[0], dy = t[1] - e[1], dz = t[2] - e[2], d = Math.hypot(dx, dy, dz) || 1, flat = Math.hypot(dx, dz) || 1, k = clamp(d / 5, .25, 1.6), z = clamp(zoom, -.1, .16)
-    const sx = (kx * .45 + tr * n(61, 1) * .07) * k, sy = (ky * .4 + tr * n(53, 4) * .07) * k, rx = -dz / flat, rz = dx / flat            // rx, rz: to the right of the lens
-    c.position.set(e[0] + dx * z + rx * sx, Math.max(.07, e[1] + dy * z + sy), e[2] + dz * z + rz * sx)
-    c.up.set(0, 1, 0); c.lookAt(t[0] + rx * sx * .8, t[1] + sy * .8, t[2] + rz * sx * .8); c.rotateZ(((p.roll || 0) + roll * .5 + tr * n(37, 2) * .5) * RAD); c.fov = p.fov; c.updateProjectionMatrix(); c.updateMatrixWorld()
+    const sx = (kx * .45 + tr * n(61, 1) * .07) * k, sy = (ky * .4 + tr * n(53, 4) * .07) * k, rx = -dz / flat, rz = dx / flat, by = -LOGO * this.beside.x * d * Math.tan(p.fov * RAD / 2) * c.aspect            // rx, rz: to the right of the lens. by: the whole picture moves over
+    c.position.set(e[0] + dx * z + rx * (sx + by), Math.max(.07, e[1] + dy * z + sy), e[2] + dz * z + rz * (sx + by))
+    c.up.set(0, 1, 0); c.lookAt(t[0] + rx * (sx * .8 + by), t[1] + sy * .8, t[2] + rz * (sx * .8 + by)); c.rotateZ(((p.roll || 0) + roll * .5 + tr * n(37, 2) * .5) * RAD); c.fov = p.fov; c.updateProjectionMatrix(); c.updateMatrixWorld()
     return p
   }
   // where a place of the world is on the screen, 0..1

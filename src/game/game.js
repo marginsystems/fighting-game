@@ -65,7 +65,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       if (!stuck && !keep(steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
       if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
       const dt = m.stop > 0 && !cinema.own ? 0 : real * k, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9) })
-      keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
+      keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
       keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
