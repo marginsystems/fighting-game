@@ -1,20 +1,23 @@
 """Bakes the light of the foundry with Cycles, from the blend file that build.py wrote. One command does everything.
 
   python3 tools/stage/bake.py                                                              quick, on the processor
-  python3 tools/stage/bake.py --size 4096 --floor 2048 --samples 48 --device METAL          the final light on a Mac graphics card
+  python3 tools/stage/bake.py --size 4096 --floor 4096 --samples 128 --probes 256 --env 256 --device METAL --resume   the final light on a Mac graphics card
+
+--resume keeps every finished pass of the two light maps, which take most of the time. The light field and the dots run in one go after them (about 8 minutes at 256 samples).
 
 Writes into public/stage:
   light_cool.webp, light_hot.webp   light maps of the static parts. cool: moon, lamps and the bounce of the key light. hot: pour, moulds, furnace, grates
   floor_cool.webp, floor_hot.webp   the same for the casting floor, seen from above. Key and pour shine live there, so only their bounce is in it
   dots.bin                          the two layers per vertex for small static things, and occlusion for the parts that move
-  probes.bin, grid.json             the directional probe volume over the fight in the format of the rendering kit (threejs-skills, loadProbes): 8 bytes per point.
-                                    Key, pour and furnace shine live on the fighters, so only their bounce is in it
-  layers.bin                        the same measurement before it is reduced: six directions, red green blue, cool then hot = 36 bytes per point,
-                                    then one such entry for every moving machine part and for every worker of the crowd (here with all direct light but the key)
+  field.bin                         the light field: what arrives from six sides (+x -x +y -y +z -z), red green blue, cool then hot = 36 bytes per point. First the fine volume over
+                                    the fight, then the wide one of the hall (layout.json: probes, hall_probes). Key, pour and furnace shine live on the fighters, so only their
+                                    bounce is in it. Then one such entry for every moving machine part and for every worker of the crowd (here with all direct light but the key)
+  grid.json                         where the floor map lies
   env.webp                          a panorama of the place for reflections
   bake.json                         sizes, ranges and the list of what lies where in the .bin files
 Options: --blend file, --size 1024 (light map), --floor 1024 (floor map), --samples 48, --probes 64 (samples per probe direction), --env 96 (samples),
-  --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,env, --out folder"""
+  --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,env, --out folder,
+  --resume (keeps every finished pass in the cache and goes on from there after a stop)"""
 import json, math, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,8 +29,8 @@ from mathutils import Matrix
 import kit as K, blend as B
 T0 = time.time(); arg = lambda n, d: type(d)(sys.argv[sys.argv.index(n) + 1]) if n in sys.argv else d
 SIZE, FLOOR, SPP, PSPP, ESPP, DEV, THREADS, OUT = arg('--size', 1024), arg('--floor', 1024), arg('--samples', 48), arg('--probes', 64), arg('--env', 96), arg('--device', 'CPU'), arg('--threads', 0), arg('--out', K.OUT)
-os.makedirs(OUT, exist_ok=True); ONLY = arg('--only', 'light,floor,dots,probes,env').split(','); BLEND = arg('--blend', f'{K.CACHE}/stage.blend')
-POWER, RANGE = 2.5, dict(cool=4.0, hot=16.0, env=24.0, probe=2.0)                         # 8 bits per colour: light = (value / 255) ^ POWER * RANGE
+os.makedirs(OUT, exist_ok=True); ONLY = arg('--only', 'light,floor,dots,probes,env').split(','); BLEND, RESUME = arg('--blend', f'{K.CACHE}/stage.blend'), '--resume' in sys.argv
+POWER, RANGE = 2.5, dict(cool=5.0, hot=24.0, env=24.0, probe=24.0)                         # 8 bits per colour: light = (value / 255) ^ POWER * RANGE
 L = K.LAYOUT; HEAT = ('hot', 'pour', 'furnace')
 say = lambda *a: print('[bake %6.1fs]' % (time.time() - T0), *a, flush=True)
 code = lambda a, layer: np.clip(np.round((np.clip(a, 0, RANGE[layer]) / RANGE[layer]) ** (1 / POWER) * 255), 0, 255).astype(np.uint8)
@@ -114,7 +117,12 @@ def paper(one, size, uv):
     """An empty picture for the light, tied to all materials of the object. Returns (bake it, clean up)."""
     u = one.data.uv_layers; u[uv].active = True; u['uv'].active_render = True; im = bpy.data.images.new('light', size, size, float_buffer=True, alpha=True, is_data=True)
     for m in one.data.materials: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = im; n.name = 'BAKE'; m.node_tree.nodes.active = n
-    def run(names, passes=('DIRECT', 'INDIRECT'), samples=None, seed=0): bpy.context.scene.cycles.seed = seed; burn(*names); bake([one], passes=passes, samples=samples); a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); say('baked', *names, *passes); return a.reshape(size, size, 4)[::-1].copy()
+    def run(names, passes=('DIRECT', 'INDIRECT'), samples=None, seed=0):
+        kept = f'{K.CACHE}/pass_{"_".join([uv, str(size), str(samples or SPP), *names, *passes, str(seed), str(int(os.path.getmtime(BLEND)))])}.npy'      # with --resume every finished pass stays, and a bake that was stopped goes on with the next one
+        if RESUME and os.path.exists(kept): say('kept', *names, *passes); return np.load(kept).astype(np.float32)
+        bpy.context.scene.cycles.seed = seed; burn(*names); bake([one], passes=passes, samples=samples); a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); say('baked', *names, *passes); a = a.reshape(size, size, 4)[::-1].copy()
+        if RESUME: np.save(kept + '.part.npy', a.astype(np.float16)); os.replace(kept + '.part.npy', kept)
+        return a
     def done():
         for m in one.data.materials: m.node_tree.nodes.remove(m.node_tree.nodes['BAKE'])
         bpy.data.images.remove(im)
@@ -193,12 +201,6 @@ def measure(places, ways, runs, tile=1, gap=.001, samples=None):
     bpy.data.objects.remove(o, do_unlink=True); bpy.data.images.remove(im); return out
 
 
-def pack(rgb, grid):
-    """Six directions become the main direction with its strength, its colour, and the soft light from all sides: 8 bytes per point."""
-    lum = rgb @ np.array([.2126, .7152, .0722]); way = lum[:, ::2] - lum[:, 1::2]; amp = np.linalg.norm(way, axis=1, keepdims=True); unit = way / np.maximum(amp, 1e-6); soft = np.minimum(rgb[:, ::2], rgb[:, 1::2]).mean(1); colour = ((rgb[:, ::2] - rgb[:, 1::2]) * unit[:, :, None]).sum(1); grid['clippedColorChannels'] = int((colour < 0).sum())
-    a = np.concatenate([np.c_[unit * .5 + .5, amp / 2], np.c_[np.maximum(colour, 0) / 2, soft.mean(1)]]); over = int((a > 1).sum()); say('probe volume: strongest %.2f of 2, softest light up to %.2f of 1, %d values cut' % (amp.max(), soft.max(), over)); return np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)
-
-
 def people():
     """Where the chest of every worker is, in the order of the rows in layout.json."""
     return [[a + (b - a) * (.5 if r['n'] == 1 else i / (r['n'] - 1)) + (1.35 if k == 1 else 0) for k, (a, b) in enumerate(zip(r['from'], r['to']))] for r in L['crowd'] for i in range(r['n'])]
@@ -213,15 +215,25 @@ def machines():
     return {k: [float((a[0] + b[0]) / 2), float((a[1] + b[1]) / 2), float(b[2] + .22)] for k, (a, b) in box.items()}
 
 
+def tight(a):
+    """Light in one byte per colour, every step 3 per cent of the value: byte = 255 * log2(1 + light * 200) / log2(1 + most * 200)."""
+    q = RANGE['probe']; return np.clip(np.round(np.log2(1 + np.clip(a, 0, q) * 200) / np.log2(1 + q * 200) * 255), 0, 255).astype(np.uint8)
+
+
 def probes(meta):
-    g = dict(L['probes']); nx, ny, nz = g['counts']; o, d = np.array(g['origin']), np.array(g['spacing']); z, y, x = np.meshgrid(np.arange(nz), np.arange(ny), np.arange(nx), indexing='ij'); pts = o + np.stack([x, y, z], -1).reshape(-1, 3) * d; n = len(pts); parts, crowd = machines(), people(); every = np.concatenate([pts, np.array(list(parts.values())).reshape(-1, 3), np.array(crowd)])
+    """The light field: what arrives from six sides at every point of two volumes, a fine one over the fight and a wide one for the whole hall."""
+    vols = [dict(L[n]) for n in ('probes', 'hall_probes')]; sets = []
+    for g in vols: nx, ny, nz = g['counts']; z, y, x = np.meshgrid(np.arange(nz), np.arange(ny), np.arange(nx), indexing='ij'); sets.append(np.array(g['origin']) + np.stack([x, y, z], -1).reshape(-1, 3) * np.array(g['spacing']))
+    pts = np.concatenate(sets); n = len(pts); parts, crowd = machines(), people(); every = np.concatenate([pts, np.array(list(parts.values())).reshape(-1, 3), np.array(crowd)])
     six = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); cool, key, hot, sun, back = [a.reshape(-1, 6, 3) for a in measure(np.repeat(every, 6, 0), np.tile(six, (len(every), 1)), [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (['hot'], ('DIRECT', 'INDIRECT')), (['pour', 'furnace'], ('DIRECT',)), (['pour', 'furnace'], ('INDIRECT',))], tile=2)]; cool = cool + key; hot = hot + back; hot[n:] += sun[n:]
-    # a point inside a post or a pipe sees nothing: it takes the light of its neighbours
-    vol = np.concatenate([cool[:n], hot[:n]], 1).reshape(nz, ny, nx, 12, 3); sum_ = vol.sum((3, 4)); near = nd.median_filter(sum_, 3, mode='nearest'); bad = sum_ < near * .25
-    if bad.any(): idx = nd.distance_transform_edt(bad, return_distances=False, return_indices=True); vol = vol[idx[0], idx[1], idx[2]]; say('points inside things:', int(bad.sum()))
-    vol = vol.reshape(n, 12, 3); every = np.concatenate([vol, np.concatenate([cool[n:], hot[n:]], 1)]); q = RANGE['probe']; low = np.concatenate([np.clip(every[:n], 0, q), np.clip(every[n:], 0, q * 4) / 4]); open(f'{OUT}/layers.bin', 'wb').write(np.clip(np.round((low / q) ** (1 / POWER) * 255), 0, 255).astype(np.uint8).tobytes())
-    g.update(atlas=L['atlas'], range=RANGE['cool'], height=0, samples=PSPP); open(f'{OUT}/probes.bin', 'wb').write(pack(vol[:, :6] + vol[:, 6:], g).tobytes()); json.dump(g, open(f'{OUT}/grid.json', 'w'), indent=1); meta['layers'] = dict(points=n, range=q, wide=4, parts=list(parts), people=len(crowd), samples=PSPP)
-    assert os.path.getsize(f'{OUT}/probes.bin') == n * 8 and os.path.getsize(f'{OUT}/layers.bin') == (n + len(parts) + len(crowd)) * 36; mid = vol.reshape(nz, ny, nx, 12, 3)[nz // 2, 3, nx // 2].mean(-1); say('%d points, middle of the fight +x -x +y -y +z -z: cool' % n, mid[:6].round(3), 'hot', mid[6:].round(3), '| parts', len(parts), 'workers', len(crowd))
+    out, at = [], 0
+    for g, p in zip(vols, sets):
+        # a point inside a post or a pipe sees nothing: it takes the light of its neighbours
+        nx, ny, nz = g['counts']; k = len(p); vol = np.concatenate([cool[at:at + k], hot[at:at + k]], 1).reshape(nz, ny, nx, 12, 3); at += k; bright = vol.sum((3, 4)); bad = bright < nd.median_filter(bright, 3, mode='nearest') * .25
+        if bad.any(): idx = nd.distance_transform_edt(bad, return_distances=False, return_indices=True); vol = vol[idx[0], idx[1], idx[2]]; say('points inside things:', int(bad.sum()), 'of', k)
+        out.append(vol.reshape(k, 12, 3)); mid = vol[nz // 2, min(5, ny - 1), nx // 2].mean(-1); say('%d x %d x %d points, brightest %.2f of %.0f, in the middle from +x -x +y -y +z -z: cool' % (nx, ny, nz, vol.max(), RANGE['probe']), mid[:6].round(3), 'hot', mid[6:].round(3))
+    every = np.concatenate([*out, np.concatenate([cool[n:], hot[n:]], 1)]); open(f'{OUT}/field.bin', 'wb').write(tight(every).tobytes()); meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], parts=list(parts), people=len(crowd), samples=PSPP); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1)
+    assert os.path.getsize(f'{OUT}/field.bin') == (n + len(parts) + len(crowd)) * 36; say('field.bin %d kB' % (os.path.getsize(f'{OUT}/field.bin') // 1000), '| parts', len(parts), 'workers', len(crowd))
 
 
 def env(meta):
@@ -229,11 +241,11 @@ def env(meta):
     s = bpy.context.scene; glow(True); p = K.LAYOUT['pour']; q = B.mesh('stream', K.tube([p['lip'], p['hit']], p['radius'], 10), None); m = bpy.data.materials.new('stream'); m.use_nodes = True; e = m.node_tree.nodes['Principled BSDF']; e.inputs['Emission Color'].default_value = (1, .76, .46, 1); e.inputs['Emission Strength'].default_value = 26; q.materials.clear(); q.materials.append(m); st = bpy.data.objects.new('stream', q); s.collection.objects.link(st); st.visible_diffuse = st.visible_shadow = False
     for o in bpy.data.objects:
         if o.type == 'LIGHT': o.hide_render = False
-    s.world.node_tree.nodes['Background'].inputs[1].default_value = L['sky']['gain']; still(False); c = B.camera((0, 1.25, 0), (5, 1.25, 0), 60, (1024, 512)); c.data.type = 'PANO'; c.data.panorama_type = 'EQUIRECTANGULAR'; s.cycles.samples = ESPP; s.cycles.use_denoising = True; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'{K.CACHE}/env.exr'; bpy.ops.render.render(write_still=True)
-    im = bpy.data.images.load(f'{K.CACHE}/env.exr'); a = np.empty(1024 * 512 * 4, np.float32); im.pixels.foreach_get(a); a = np.nan_to_num(a.reshape(512, 1024, 4)[::-1, :, :3]); Image.fromarray(code(a, 'env')).save(f'{OUT}/env.webp', quality=92, method=6); meta['env'] = dict(at=[0, 1.25, 0]); bpy.data.objects.remove(st, do_unlink=True); glow(False); say('env mean %.3f' % a.mean())
+    s.world.node_tree.nodes['Background'].inputs[1].default_value = L['sky']['gain']; still(False); c = B.camera((0, 1.25, 0), (5, 1.25, 0), 60, (2048, 1024)); c.data.type = 'PANO'; c.data.panorama_type = 'EQUIRECTANGULAR'; s.cycles.samples = ESPP; s.cycles.use_denoising = True; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'{K.CACHE}/env.exr'; bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(f'{K.CACHE}/env.exr'); a = np.empty(2048 * 1024 * 4, np.float32); im.pixels.foreach_get(a); a = np.nan_to_num(a.reshape(1024, 2048, 4)[::-1, :, :3]); Image.fromarray(code(a, 'env')).save(f'{OUT}/env.webp', quality=92, method=6); meta['env'] = dict(at=[0, 1.25, 0]); bpy.data.objects.remove(st, do_unlink=True); glow(False); say('env mean %.3f' % a.mean())
 
 
 if __name__ == '__main__':
-    path = f'{OUT}/bake.json'; meta = json.load(open(path)) if os.path.exists(path) else {}; meta.pop('probes', None); ready(); glow(False); still(True)
+    path = f'{OUT}/bake.json'; meta = json.load(open(path)) if os.path.exists(path) else {}; meta.pop('probes', None); meta.pop('layers', None); ready(); glow(False); still(True)
     for n in ONLY: dict(light=light, floor=floor, dots=dots, probes=probes, env=env)[n](meta)
     meta.update(power=POWER, range=RANGE, labels=json.loads(bpy.context.scene['labels'])); json.dump(meta, open(path, 'w'), separators=(',', ':')); say('done')

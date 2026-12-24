@@ -11,13 +11,13 @@ export const U = {
   uTime: { value: 0 },
   uCool: { value: 1 },                                             // cold light: moon and lamps. 0 = off
   uHot: { value: 1 },                                              // warm light: pour, furnace, grates. Flickers around 1
-  uNight: { value: new THREE.Vector4(.57, .625, .70, 1.38) },      // how much of the baked light the built place keeps: cold red, green, blue, and warm. The people and the fighters keep theirs
-  uShaft: { value: 1.1 },                                          // moonlight in the dust under the broken roof
+  uNight: { value: new THREE.Vector4(.76, .82, .90, 1.14) },      // how much of the baked light the built place keeps: cold red, green, blue, and warm. The people and the fighters keep theirs
+  uShaft: { value: .36 },                                          // moonlight in the dust under the broken roof
   uDoor: { value: .35 },                                           // how far the furnace door is open, 0..1
   uSat: { value: 1 },                                              // colour left in the stage
   uGain: { value: 1 },                                             // brightness of the whole stage
-  uFog: { value: new THREE.Vector4(.062, .16, 7.5, 1) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
-  uFogCool: { value: new THREE.Vector3(.060, .068, .078) },
+  uFog: { value: new THREE.Vector4(.013, .16, 7.5, .5) },           // thickness, how fast it thins with height, where it starts (m from the eye), glow around hot things
+  uFogCool: { value: new THREE.Vector3(.088, .094, .101) },
   uFogHot: { value: new THREE.Vector3(.25, .195, .135) },
   uPourAt: { value: new THREE.Vector3((P.lip[0] + P.hit[0]) / 2, P.lip[1] * .55 + P.hit[1] * .45, P.lip[2]) },
   uPourCol: { value: col(P.colour, 30) },                          // light at 1 m, times uHot
@@ -25,7 +25,7 @@ export const U = {
   uDoorCol: { value: col(D.colour, 22) },                          // light at 1 m, times uHot * uDoor
   uLampAt: { value: L.lamps.map((l) => v3(l.at)) },                // the hanging lamps, they swing
   uLampCol: { value: col(L.lampColour, 5) },
-  uSkyDir: { value: v3([.32, .74, -.59]).normalize() },            // from the ground to the broken roof, cold
+  uSkyDir: { value: v3([-.46, .70, -.55]).normalize() },           // from the ground to the broken roof, cold
   uSkyCol: { value: new THREE.Vector3(.26, .29, .33) },
   uAmbUp: { value: new THREE.Vector3(.085, .090, .098) },          // soft light on faces that look up ..
   uAmbDown: { value: new THREE.Vector3(.060, .044, .030) },        // .. and down

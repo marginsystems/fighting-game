@@ -64,10 +64,12 @@ On Open Web Arcade the two are played by characters and motion capture from Adob
 - **Hit stop.** A blow that lands freezes both fighters for 4 to 12 steps. Camera, sparks and cloth go on, and the body that was hit already gives way inside the stop.
 - **Bodies meet.** Every limb has a chain of balls. When two bodies touch they step apart in the same picture, and a blow that lands closes the last gap, so the fist is on the jaw in the picture that freezes ([src/anim/mocap/apart.js](src/anim/mocap/apart.js)).
 - **Bullet time** slows the clock of the rules, not the picture: everything keeps its 60 pictures a second.
-- **Light.** The hall is lit by light baked in Blender. The fighters read it from a grid of probes, so they stand in the same light, and four quick lamps follow the sparks.
+- **Light.** The hall is lit by light baked in Blender, the bounced light of every lamp, the molten steel and the furnace. The fighters read it from a field of light that knows for every 20 cm what arrives from six sides, so a face is lit by the steel that pours beside it and a back by the cold window. Three lamps throw real shadows, sharp at the foot and softer with distance, and four quick lamps follow the sparks.
+- **Feet stand.** Every recorded step is read once to find where a sole stands. In the game the legs bend by the last centimetre, so nobody floats or sinks ([src/anim/mocap/feet.js](src/anim/mocap/feet.js)).
+- **The last blow again.** The poses of the last seconds are kept, so a knock-out can run once more in bullet time from two other places ([src/cinema/again.js](src/cinema/again.js)).
 - **One pass for the floor.** The wet steel mirrors the hall from a second picture whose near plane lies in the floor.
 
-The Three.js parts of this come from our free [Three.js skills](https://github.com/marginsystems/threejs-game-rendering) for AI agents: light probes, wet ground, film camera and character animation.
+The Three.js parts of this come from our free [Three.js skills](https://github.com/marginsystems/threejs-game-rendering) for AI agents: light field, wet ground, film camera and character animation.
 
 ## Licence
 

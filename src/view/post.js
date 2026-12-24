@@ -35,11 +35,13 @@ void main() {
   }
   o = vec4(sum / w, max(smoothstep(.6, 2.6, a0), clamp(near / 14., 0., 1.)));
 }`
-const JOIN = /* glsl */`${HEAD}${DIST}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uOpen, uDark;
+const JOIN = /* glsl */`${HEAD}${DIST}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uOpen, uDark; uniform vec3 uBehind;
 void main() {
   vec3 c = texture(tSrc, vUv).rgb; float d = dist(vUv), s = 0., w = 0.; vec2 h = uTexel * 2.;
   for (int i = 0; i < 4; i++) { vec2 q = texture(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
   float k = mix(1., s / w, uDark); float l = max(c.r, max(c.g, c.b)); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));      // light that bounces inside a crease is warm
+  // what stands well behind the fighters steps back a little, so that they are read at once. What glows there keeps its light
+  float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
   if (uOpen > .3) { vec4 b = texture(tSoft, vUv); c = mix(c, b.rgb, b.a); }
   o = vec4(min(c, vec3(60.)), 1.);
 }`
@@ -54,13 +56,18 @@ void main() { vec3 c = s(-1., 1.) + s(1., 1.) + s(-1., -1.) + s(1., -1.) + 2. * 
 
 // ---- everything together
 const LAST = /* glsl */`${HEAD}
-uniform sampler2D tScene, tGlow, tMove, tAround, tWarp; uniform vec2 uRes, uAt, uPan; uniform vec3 uTint, uFlashCol, uLow, uHigh;
+uniform sampler2D tScene, tGlow, tMove, tAround, tWarp; uniform vec2 uRes, uAt, uPan; uniform vec3 uTint, uFlashCol, uLow, uHigh; uniform vec4 uToe;
 uniform float uGlow, uZoom, uFringe, uVig, uSat, uCon, uFlash, uFade, uInk, uLines, uTime, uWhite, uExp, uShutter, uWarpOn, uGrain;
 uniform vec4 uCut;                      // angle, how far the halves slide, width of the gap, light of the edge
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-vec3 film(vec3 c) {                     // the film curve of the ACES reference (Stephen Hill's fit)
-  c = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * c; vec3 a = c * (c + .0245786) - .000090537, b = c * (.983729 * c + .4329510) + .238081;
-  return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b), 0., 1.);
+// the film curve: a firm dark end, a straight middle, a soft shoulder (the form of Uchimura's curve for Gran Turismo). uToe: end of the dark part, length of the straight part, how firm the dark is
+vec3 curve(vec3 x) {
+  float m = uToe.x, s0 = m + (1. - m) * uToe.y, k = 1. / (1. - s0); vec3 dark = 1. - smoothstep(0., m, x), top = step(vec3(s0), x);
+  return m * pow(x / m, vec3(uToe.z)) * dark + x * max(1. - dark - top, 0.) + (1. - (1. - s0) * exp(-k * (x - s0))) * top;
+}
+// each colour through the curve alone bleaches and turns red to orange; the brightest alone keeps the colour but looks like plastic. Half of both, and what is far too bright goes white
+vec3 film(vec3 c) {
+  c = max(c, vec3(1e-5)); float hi = max(c.r, max(c.g, c.b)), t = curve(vec3(hi)).x; vec3 each = curve(c), whole = c * (t / hi); whole = mix(whole, vec3(t), smoothstep(1.2, 9., hi) * .85); return clamp(mix(each, whole, uToe.w), 0., 1.);
 }
 float cone(float r, float v) { return clamp(1. - r / max(v, .01), 0., 1.); }
 float cyl(float r, float v) { return 1. - smoothstep(.95 * v, 1.05 * v + .01, r); }
@@ -102,7 +109,7 @@ void main() {
     float thin = .5 * (.08 + .30 * hash(vec2(id, f + 3.))), l = (1. - smoothstep(thin * .2, thin, abs(fract(a) - .5))) * step(.72, hash(vec2(id, f))) * smoothstep(.55 + .5 * hash(vec2(id, f + 7.)), 1.4, r);
     c += (c * 1.2 + vec3(.16, .13, .09)) * l * min(uLines, 1.);
   }
-  c = film(max(c, 0.) * uExp / .6); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat), 0.); c = .36 * pow(c / .36, vec3(1. + (uCon - 1.) * 3.2)); c *= mix(uLow, uHigh, smoothstep(.0, .55, g));
+  c = film(c * uExp); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat * .98), 0.); c = .36 * pow(c / .36, vec3(1. + (uCon - 1.05) * 3.2)); c *= mix(uLow, uHigh, smoothstep(.02, .5, g));
   c = mix(c, uFlashCol, uFlash); c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
   if (uInk > .001) {                                                                    // one or two frames in pure black and white
     float k = dot(c, vec3(.3, .6, .1)); k = smoothstep(.40, .47, k + (hash(floor(gl_FragCoord.xy / 2.)) - .5) * .05); c = mix(c, vec3(uWhite > .5 ? 1. - k : k) * .95 + .02, uInk);
@@ -129,12 +136,12 @@ export class Post {
     const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) }), n = (x) => ({ value: x }), tex = () => ({ value: null }), near = v2(), depth = { value: this.optics.main.depthTexture }
     const mat = (f, u, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: QUAD, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, ...o })
     this.near = near.value; this.crease = mat(CREASE, { tDepth: depth, uNear: near, uTexel: v2(), uLens: v2(), uHalf: n(1) }); this.smooth = mat(SMOOTH, { tSrc: tex(), uStep: v2() })
-    this.lens = { focus: 7, open: 0 }; this.dark = .9        // focus: metres, open: radius of a far point in pixels at 1080p
-    this.soft = mat(SOFT, { tDepth: depth, uNear: near, tSrc: tex(), uTexel: v2(), uFocus: n(7), uOpen: n(0) }); this.join = mat(JOIN, { tDepth: depth, uNear: near, tSrc: tex(), tCrease: tex(), tSoft: tex(), uTexel: v2(), uOpen: n(0), uDark: n(.9) })
+    this.lens = { focus: 7, open: 0 }; this.dark = .8        // focus: metres, open: radius of a far point in pixels at 1080p
+    this.soft = mat(SOFT, { tDepth: depth, uNear: near, tSrc: tex(), uTexel: v2(), uFocus: n(7), uOpen: n(0) }); this.join = mat(JOIN, { tDepth: depth, uNear: near, tSrc: tex(), tCrease: tex(), tSoft: tex(), uTexel: v2(), uOpen: n(0), uDark: n(.9), uBehind: { value: this.behind = new THREE.Vector3(7, .26, .14) } })      // metres to the fighters, how much darker and how much greyer the hall behind them is
     this.down = mat(DOWN, { tSrc: tex(), uTexel: v2(), uFirst: n(0) }); this.up = mat(UP, { tSrc: tex(), uTexel: v2(), uK: n(1) }, { blending: THREE.AdditiveBlending, transparent: true })
     const u = this.u = {
-      tScene: tex(), tGlow: tex(), tMove: tex(), tAround: tex(), tWarp: tex(), uRes: v2(1, 1), uAt: v2(.5, .5), uPan: v2(), uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlashCol: { value: new THREE.Vector3(1, .95, .86) }, uLow: { value: new THREE.Vector3(.985, 1, 1.01) }, uHigh: { value: new THREE.Vector3(1.01, 1, .985) },
-      uGlow: n(.55), uZoom: n(0), uFringe: n(0), uVig: n(.34), uSat: n(1.1), uCon: n(1.05), uFlash: n(0), uFade: n(0), uInk: n(0), uWhite: n(0), uLines: n(0), uTime: n(0), uExp: n(1), uShutter: n(0), uWarpOn: n(0), uGrain: n(.012), uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
+      tScene: tex(), tGlow: tex(), tMove: tex(), tAround: tex(), tWarp: tex(), uRes: v2(1, 1), uAt: v2(.5, .5), uPan: v2(), uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlashCol: { value: new THREE.Vector3(1, .95, .86) }, uLow: { value: new THREE.Vector3(.95, 1, 1.055) }, uHigh: { value: new THREE.Vector3(1.025, 1, .96) }, uToe: { value: new THREE.Vector4(.20, .36, 1.38, .5) },
+      uGlow: n(.55), uZoom: n(0), uFringe: n(0), uVig: n(.34), uSat: n(1.1), uCon: n(1.05), uFlash: n(0), uFade: n(0), uInk: n(0), uWhite: n(0), uLines: n(0), uTime: n(0), uExp: n(1.05), uShutter: n(0), uWarpOn: n(0), uGrain: n(.012), uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
     }
     this.last = mat(LAST, u); this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? .55 : .3) }); this.levels = []; this.warp = new THREE.Scene(); this.grey = new THREE.Color(.5, .5, 0); this.keep = new THREE.Color(); this.shutter = high ? .55 : 0
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }, t = (x = {}) => new THREE.WebGLRenderTarget(4, 4, { ...o, ...x })

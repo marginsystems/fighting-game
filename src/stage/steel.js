@@ -13,7 +13,7 @@ const LOOK = {
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
   paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
   yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
-  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.60, .635, .62], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
+  green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.76, .82, .79], rough: [.30, .9], metal: .3, bump: 1, sat: .55 },
   brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
   concrete: { tile: 3.0, wear: .2, bare: [.24, .24, .23], tint: [.92, .92, .92], rough: [.40, 1], metal: 0, bump: 1.2, sat: .45 },
   sheet: { tile: 2.4, wear: .3, bare: [.28, .27, .26], tint: [.95, .96, .98], rough: [.42, 1], metal: .5, bump: 1, sat: .35 },

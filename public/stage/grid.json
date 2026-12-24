@@ -1,27 +1,10 @@
 {
- "origin": [
-  -6,
-  0.02,
-  -2
- ],
- "spacing": [
-  0.4,
-  0.3975,
-  0.4167
- ],
- "counts": [
-  31,
-  10,
-  13
- ],
  "atlas": [
   0,
   -0.1,
   10.8,
   9.2
  ],
- "range": 4.0,
- "height": 0,
- "samples": 64,
- "clippedColorChannels": 0
+ "range": 5.0,
+ "height": 0
 }

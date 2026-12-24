@@ -1,4 +1,5 @@
-// Looks at the lamps of the stage, picks the key light and draws one crisp shadow picture for all fighters from it, fitted tightly around them.
+// Looks at the lamps of the stage and picks three: the key light, the strongest spot (the molten steel) and the light from behind (userData.back). From each it draws a crisp shadow
+// picture of all fighters, fitted tightly around them, side by side in one target. Fighters and the floor read it: sharp where things touch, softer with every metre between them.
 import * as THREE from 'three'
 import { MOVE, bind } from './glsl.js'
 
@@ -9,20 +10,27 @@ const CAST = {
 }
 export const caster = (u, kind, packed, chapters = []) => new THREE.ShaderMaterial({ uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } }, vertexShader: bind(CAST.vertex, chapters, kind), fragmentShader: bind(packed ? CAST.packed : CAST.far, chapters, kind), side: kind === 'skin' || kind === 'metal' ? THREE.FrontSide : THREE.DoubleSide })
 
+// the light field before a stage hands over its own (src/stage/light.js)
+export const noField = () => { const three = () => ({ value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] }); return { tField: { value: null }, tHall: { value: null }, uFieldAt: three(), uFieldStep: three(), uFieldN: three(), uWarm: { value: new THREE.Vector2(1, 1) } } }
+
 const root = (o) => { while (o.parent) o = o.parent; return o }
 const all = new WeakMap(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), bright = (l) => l.intensity * (l.color.r * .2126 + l.color.g * .7152 + l.color.b * .0722)
+// how wide the edge of a shadow gets per metre between the thing and its shadow: the key is a window of .4 m eight metres away, the stream of steel is narrow and tall, the light from the roof is nearly a point
+const SOFT = [{ wide: .040, tall: 1 }, { wide: .030, tall: 3.2 }, { wide: .018, tall: 1 }], three = (f) => [f(), f(), f()]
 export class Lamps {
   static of(renderer, quality) { const of = all.get(renderer) || {}, k = quality === 'low' ? 'low' : 'high'; all.set(renderer, of); return (of[k] ||= new Lamps(renderer, quality)) }
   constructor(renderer, quality) {
-    this.r = renderer; this.bodies = new Set(); this.hooked = new WeakSet(); this.due = false; this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); this.size = this.low ? 1024 : 2048; this.age = 999; this.key = null; this.points = []
-    this.u = { uKeyDir: { value: -1 }, uKeySpot: { value: -1 }, uSkip: { value: [0, 0, 0, 0] }, tOwn: { value: null }, tOwnFar: { value: null }, uOwn: { value: new THREE.Matrix4() }, uOwnK: { value: new THREE.Vector4(1 / this.size, 6, .045, 0) } }
+    this.r = renderer; this.bodies = new Set(); this.hooked = new WeakSet(); this.due = false; this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.size = 2048; this.age = 999; this.points = []; this.found = [null, null, null]
+    this.cams = [new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10), new THREE.PerspectiveCamera(20, 1, 1, 20), new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10)]; const four = (...a) => three(() => new THREE.Vector4(...a))
+    // uOwn: from the world into the shadow picture. uOwnK: size of a dot, metres of depth, softness per metre, on. uOwnP: near and far end (0 for parallel light), how tall the lamp is
+    this.u = { uKeyDir: { value: -1 }, uKeySpot: { value: -1 }, uBackDir: { value: -1 }, tOwn: { value: null }, tOwnFar: { value: null }, uOwn: { value: three(() => new THREE.Matrix4()) }, uOwnK: { value: four(1 / this.size, 6, .015, 0) }, uOwnP: { value: four(0, 0, 1, 0) } }
   }
   make() {
-    const d = new THREE.DepthTexture(this.size, this.size, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter
-    this.map = new THREE.WebGLRenderTarget(this.size, this.size, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: d }); this.u.tOwn.value = d; this.u.tOwnFar.value = this.map.texture
+    this.size = Math.min(this.size, Math.floor(this.r.capabilities.maxTextureSize / 3)); const w = this.size * 3, h = this.size, d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter
+    this.map = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: d }); this.u.tOwn.value = d; this.u.tOwnFar.value = this.map.texture
   }
   add(body) { if (!this.map && !this.low) this.make(); this.bodies.add(body); this.scene.add(body.shade) }
-  remove(body) { this.bodies.delete(body); this.scene.remove(body.shade); if (!this.bodies.size && this.map) { this.map.dispose(); this.map.depthTexture.dispose(); this.map = null; this.u.uOwnK.value.w = 0 } }
+  remove(body) { this.bodies.delete(body); this.scene.remove(body.shade); if (!this.bodies.size && this.map) { this.map.dispose(); this.map.depthTexture.dispose(); this.map = null; for (const k of this.u.uOwnK.value) k.w = 0 } }
   // every body reports when it has a new pose. The shadow is drawn once, right before the next picture of the scene: three.js calls onBeforeRender before it starts on its own work
   ready(body) {
     this.due = true; const scene = root(body.group); if (!scene.isScene || this.hooked.has(scene)) return
@@ -31,30 +39,31 @@ export class Lamps {
 
   look(scene) {
     const dir = [], spot = []; this.points = []; scene.traverseVisible((o) => { if (o.isDirectionalLight) dir.push(o); else if (o.isSpotLight) spot.push(o); else if (o.isPointLight && o.userData.fx) this.points.push(o) })
-    const order = (a, b) => (b.castShadow ? 2 : 0) + (b.map ? 1 : 0) - (a.castShadow ? 2 : 0) - (a.map ? 1 : 0); dir.sort(order); spot.sort(order)
-    let best = null, top = 0
-    dir.forEach((l, i) => { const k = bright(l) * (l.castShadow ? 3 : 1); if (k > top) { top = k; best = { l, dir: i, spot: -1 } } })
-    spot.forEach((l, i) => { const d = l.getWorldPosition(v).distanceTo(new THREE.Vector3(0, 1, 0)), k = bright(l) / Math.max(1, d ** l.decay) * (l.castShadow ? 3 : 1); if (k > top) { top = k; best = { l, dir: -1, spot: i } } })
-    this.key = best; this.u.uKeyDir.value = best ? best.dir : -1; this.u.uKeySpot.value = best ? best.spot : -1; this.scenes = scene
+    // three.js puts lamps with shadows first, and so must the numbers here
+    const order = (a, b) => (b.castShadow ? 2 : 0) + (b.map ? 1 : 0) - (a.castShadow ? 2 : 0) - (a.map ? 1 : 0), best = (list, strong) => { list.sort(order); let i = -1, top = 0; list.forEach((l, n) => { const k = strong(l); if (k > top) { top = k; i = n } }); return i }
+    const d = best(dir, (l) => bright(l) * (l.castShadow ? 3 : 1)), s = best(spot, (l) => bright(l) / Math.max(1, l.getWorldPosition(v).length() ** l.decay)); const b = dir.findIndex((l, n) => l.userData.back && n !== d); this.found = [dir[d] || null, spot[s] || null, dir[b] || null]; this.u.uKeyDir.value = d; this.u.uKeySpot.value = s; this.u.uBackDir.value = b; this.scenes = scene
   }
   draw(scene) {
-    if (++this.age > 40 || this.scenes !== scene) { this.look(scene); this.age = 0 } if (this.low) { this.u.uOwnK.value.w = 0; return }
-    const key = this.key, K = this.u.uOwnK.value; if (!key) { K.w = 0; return }
-    const l = key.l, from = l.getWorldPosition(new THREE.Vector3()), to = l.target.getWorldPosition(new THREE.Vector3()), box = new THREE.Box3(), cam = this.cam
-    // a box around every body that is near the others
+    if (++this.age > 40 || this.scenes !== scene) { this.look(scene); this.age = 0 } const K = this.u.uOwnK.value; for (const k of K) k.w = 0; if (this.low) return
     const spots = []; for (const b of this.bodies) { const here = b.group.visible && root(b.group) === scene; b.shade.visible = here; if (!here) continue; b.shade.matrixAutoUpdate = false; b.group.updateMatrixWorld(true); b.shade.matrix.copy(b.group.matrixWorld); for (const p of b.marks()) spots.push(p) }
-    if (!spots.length) { K.w = 0; return }
-    const mid = new THREE.Vector3(); for (const p of spots) mid.add(v.set(...p)); mid.divideScalar(spots.length)
-    const way = key.dir >= 0 ? to.sub(from).normalize() : mid.clone().sub(from).normalize()
-    cam.position.copy(mid).addScaledVector(way, -6); cam.up.set(0, 1, 0); if (Math.abs(way.y) > .98) cam.up.set(1, 0, 0); cam.lookAt(mid); cam.updateMatrixWorld(); m4.copy(cam.matrixWorld).invert()
-    for (const p of spots) box.expandByPoint(v.set(...p).applyMatrix4(m4)); const pad = .20, w = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) + pad * 2, cell = w / this.size
-    const cx = Math.round((box.max.x + box.min.x) / 2 / cell) * cell, cy = Math.round((box.max.y + box.min.y) / 2 / cell) * cell
-    cam.left = cx - w / 2; cam.right = cx + w / 2; cam.bottom = cy - w / 2; cam.top = cy + w / 2; cam.near = -box.max.z - .6; cam.far = -box.min.z + .6; cam.updateProjectionMatrix()
-    this.u.uOwn.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(m4)
-    K.set(1 / this.size, cam.far - cam.near, .05 / w, 1)
-    const sc = l.shadow?.camera; this.u.uSkip.value[0] = key.dir >= 0 && l.castShadow && sc ? .55 / (sc.far - sc.near) : 0
-    if (key.spot >= 0 && l.castShadow && sc) { const d = Math.max(1, from.distanceTo(mid)); this.u.uSkip.value[1] = .55 * sc.far * sc.near / ((sc.far - sc.near) * d * d) } else this.u.uSkip.value[1] = 0
-    const r = this.r, old = r.getRenderTarget(), auto = r.autoClear, sh = r.shadowMap.autoUpdate, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), xr = r.xr.enabled
-    r.shadowMap.autoUpdate = false; r.xr.enabled = false; r.autoClear = true; r.setClearColor(0xffffff, 1); r.setRenderTarget(this.map); r.render(this.scene, cam); r.setRenderTarget(old); r.setClearColor(cc, ca); r.autoClear = auto; r.shadowMap.autoUpdate = sh; r.xr.enabled = xr
+    if (!spots.length) return; const mid = new THREE.Vector3(); for (const p of spots) mid.add(v.set(...p)); mid.divideScalar(spots.length); const on = this.found.map((l, i) => !!l && this.fit(i, l, spots, mid)); if (!on.includes(true)) return
+    const r = this.r, old = r.getRenderTarget(), auto = r.autoClear, sh = r.shadowMap.autoUpdate, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), xr = r.xr.enabled, n = this.size
+    r.shadowMap.autoUpdate = false; r.xr.enabled = false; r.autoClear = false; r.setClearColor(0xffffff, 1); this.map.scissorTest = false; r.setRenderTarget(this.map); r.clear()
+    this.map.scissorTest = true; on.forEach((yes, i) => { if (!yes) return; this.map.viewport.set(i * n, 0, n, n); this.map.scissor.set(i * n, 0, n, n); r.setRenderTarget(this.map); r.render(this.scene, this.cams[i]); K[i].w = 1 })
+    this.map.scissorTest = false; r.setRenderTarget(old); r.setClearColor(cc, ca); r.autoClear = auto; r.shadowMap.autoUpdate = sh; r.xr.enabled = xr
+  }
+  // points the lamp's camera at everybody and closes the frame around them
+  fit(i, l, spots, mid) {
+    const cam = this.cams[i], near_ = i === 1, from = l.getWorldPosition(new THREE.Vector3()), way = near_ ? mid.clone().sub(from) : l.target.getWorldPosition(new THREE.Vector3()).sub(from), box = new THREE.Box3(), pad = .20; if (near_ && way.length() < 1.5) return false; way.normalize()
+    if (near_) cam.position.copy(from); else cam.position.copy(mid).addScaledVector(way, -6); cam.up.set(0, 1, 0); if (Math.abs(way.y) > .98) cam.up.set(1, 0, 0); cam.lookAt(mid); cam.updateMatrixWorld(); m4.copy(cam.matrixWorld).invert(); const K = this.u.uOwnK.value[i], P = this.u.uOwnP.value[i]
+    if (near_) {
+      // as the lamp sees them: everything is measured one metre in front of it
+      let near = 1e9, far = 0, side = 0; for (const p of spots) { v.set(...p).applyMatrix4(m4); const d = Math.max(.6, -v.z); near = Math.min(near, d); far = Math.max(far, d); side = Math.max(side, (Math.abs(v.x) + pad) / d, (Math.abs(v.y) + pad) / d) }
+      if (side > 1.6) return false; side = Math.ceil(side * 64) / 64; cam.near = Math.max(.3, near - .6); cam.far = far + .6; cam.fov = 2 * Math.atan(side) * 180 / Math.PI; cam.updateProjectionMatrix(); K.set(1 / this.size, 0, SOFT[i].wide / (2 * side * (near + far) / 2), 0); P.set(cam.near, cam.far, SOFT[i].tall, 0)
+    } else {
+      for (const p of spots) box.expandByPoint(v.set(...p).applyMatrix4(m4)); const w = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) + pad * 2, cell = w / this.size, cx = Math.round((box.max.x + box.min.x) / 2 / cell) * cell, cy = Math.round((box.max.y + box.min.y) / 2 / cell) * cell
+      cam.left = cx - w / 2; cam.right = cx + w / 2; cam.bottom = cy - w / 2; cam.top = cy + w / 2; cam.near = -box.max.z - .6; cam.far = -box.min.z + .6; cam.updateProjectionMatrix(); K.set(1 / this.size, cam.far - cam.near, SOFT[i].wide / w, 0); P.set(0, 0, SOFT[i].tall, 0)
+    }
+    this.u.uOwn.value[i].set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(m4); return true
   }
 }

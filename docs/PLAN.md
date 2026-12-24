@@ -41,7 +41,7 @@ The game runs from the first day on plain stand-ins (`src/fighter/body.js`, `src
 - `hurt({ at, dir, power, kind })`: flesh ripples, sweat flies, bruises, cuts and blood stay for the match
 - `face(name, amount)`: `neutral effort pain shout ko rage grin blink`
 - `update(dt, real)`: cloth, hair and muscle follow; `reset()` for a clean round, `dispose()`
-- `light({ field, flashes })`: `field` is the stage's baked probe volume from the kit's `loadProbes` (light from six directions at every point, so head and feet differ); `flashes` is a list of up to 4 moving lights `{ at, colour, power, radius }` from sparks and molten steel
+- `light({ field, flashes })`: `field` is the stage's baked light field, `src/stage/light.js` (light from six sides at every point, so head and feet differ); `flashes` is a list of up to 4 moving lights `{ at, colour, power, radius }` from sparks and molten steel
 - for finishers: `xray(amount, bone)`, `burn(amount)`, `soak(amount)`, `slice(planes)`, `hide(bones)`
 
 ### Fighter asset
@@ -50,7 +50,7 @@ Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `lea
 `bash tools/fighters/shared/fetch.sh` loads the packs once into `tools/fighters/shared/packs/` (CC0: bodies, hair, outfits, both animation libraries). They stay out of git.
 
 ### Stage: `createStage({ renderer, quality, reflection })` (async)
-`reflection` is a render target with the mirrored picture of everything above the floor, always exactly as big as the main picture: hand it to the kit's `wetGround`, which reads it at `gl_FragCoord.xy / size`. `ground` is the mesh that shows it (it is hidden while the mirror picture is taken), `field` the baked probes from the kit's `loadProbes`, handed on to the fighters.
+`reflection` is a render target with the mirrored picture of everything above the floor, always exactly as big as the main picture: hand it to the kit's `wetGround`, which reads it at `gl_FragCoord.xy / size`. `ground` is the mesh that shows it (it is hidden while the mirror picture is taken), `field` the baked light field (`src/stage/light.js`), handed on to the fighters.
 `group`, `env` (PMREM texture), `update(dt, real, { camera, fighters })`, `slam({ x, y, power })`, `wall({ side, y, power })`, `crowd(mood, amount)` (`idle cheer gasp chant`), `mood(name, amount)` (`fight super finish`), `reset()`, `dispose()`, `props` for finishers: `gears { at, spin(speed), jam() }`, `furnace { at, door(open), heat(amount) }`, `hammer { at, drop() }`, `crane { hook, move(x, y) }`.
 
 ### Effects: `createFx({ renderer, quality })`

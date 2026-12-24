@@ -12,7 +12,8 @@ const mark = (name) => performance.mark('start: ' + name)
 export async function start(first) {
   const ask = new URLSearchParams(location.search), canvas = document.getElementById('view'), events = createEvents(); first?.count(DefaultLoadingManager, { files: 60, to: .62 })
   const world = await createWorld({ canvas, quality: ask.get('quality') || 'high' }); mark('world'); const audio = createAudio(events, { muted: ask.has('muted') }), ui = createUI(document.getElementById('ui'), {}), game = createGame({ world, ui, audio, events })
-  const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5)); addEventListener('pointerdown', () => audio.wake()); addEventListener('keydown', () => audio.wake())
+  // every dot of the screen, up to two per point and as many as a 4K screen has. What the machine cannot hold at 60 pictures a second, quality.js takes back
+  const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight)))); addEventListener('pointerdown', () => audio.wake()); addEventListener('keydown', () => audio.wake())
   Object.assign(window, { game, world, events }); game.demo = ask.has('demo')
   // for pictures: ?still runs nothing by itself. film(n) moves the game n pictures of 1/60 s on
   window.film = (n = 1) => { for (let i = 0; i < n; i++) game.tick(1 / 60); return game.match.f.map((f) => [f.state, f.move, f.hp]) }

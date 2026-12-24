@@ -1,5 +1,5 @@
 // The camera operator. In a fight it stands at chest height, follows softly and keeps both in the picture; a blow makes it lean in and settle;
-// a knock-out gets one slow low swing around the falling body; scenes give it exact shots.
+// a long combo draws it closer, lower and around the one who strikes; a body in the air is seen from below; a knock-out gets one slow low swing around the falling body; scenes give it exact shots.
 import * as THREE from 'three'
 import { RAD, clamp, lerp, smooth, mix3 } from '../math.js'
 
@@ -11,12 +11,12 @@ const EDGES = .44, CORNER = 3.05                      // space kept beside a fig
 
 export class Director {
   constructor(aspect = 16 / 9) {
-    this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0)
-    this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.aim = 0; this.focus = null
+    this.cam = new THREE.PerspectiveCamera(LENS, aspect, .06, 400); this.x = S(0); this.y = S(1.09); this.d = S(NEAR); this.push = S(0); this.kickX = S(0); this.kickY = S(0); this.tilt = S(0); this.near = S(0); this.lead = S(0); this.heat = S(0); this.fly = S(0)
+    this.trauma = 0; this.t = 0; this.shot = null; this.out = null; this.mix = 0; this.calm = 1; this.spot = null; this.down = null; this.aim = 0; this.focus = null; this.chain = { k: 0, dir: 1, left: 0 }; this.least = 0
     this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
   reset(a, b) {
-    for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead]) put(s, 0)
+    for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead, this.heat, this.fly]) put(s, 0); this.chain.k = this.chain.left = 0
     this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
   }
 
@@ -32,7 +32,7 @@ export class Director {
       const lead = spring(this.lead, clamp(((a.vx || 0) + (b.vx || 0)) / 2 * .12, -.3, .3), dt, 5)                                       // a run is met, not chased
       spring(this.d, d, dt, d > this.d.x ? 7 : 2.8); spring(this.x, clamp(this.aim + lead, -CORNER, CORNER), dt, 6)
     }
-    const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / (1.88 * th)); if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
+    const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / (1.88 * th)); this.least = least; if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
     const hw = this.d.x * tw, l = hi + EDGES - hw, r = lo - EDGES + hw; this.x.x = l < r ? clamp(this.x.x, l, r) : (l + r) / 2
     const hh = this.d.x * th, far = clamp((this.d.x - near) / 2.2, 0, 1), y = Math.max(hh * (tall ? .56 : lerp(.76, .68, far)), Math.min(peak - hh, hh * .92)); if (now) put(this.y, y); else spring(this.y, y, dt, 8)
     this.y.x = clamp(this.y.x, Math.min(high + HEAD - hh * .94, hh * .95), hh * .95)
@@ -44,6 +44,8 @@ export class Director {
   quake(power) { const p = power * this.calm; this.kickY.v -= 1.9 * p; this.trauma = Math.min(1, this.trauma + .42 * p) }
   // stay close to a place for a moment: a counter, a crushing blow, a super that starts
   lean({ x, y, power = 1, time = .3, dir = 0 }) { if (this.down) return; this.spot = { x, y, power: power * this.calm, left: time, dir } }
+  // one more blow of a combo. n: how many so far, dir: where they drive the other one
+  combo(n, dir = 1) { const c = this.chain; if (n < 2) return; if (c.left <= 0) c.dir = dir; c.k = Math.min(1, (n - 1) / 6) * this.calm; c.left = .75 }
   // the knock-out: a slow low swing around the falling body, then back. body() tells where the body is
   knock({ body, dir = 1, time = 2.5 }) { this.spot = null; const p = body(); this.down = { body, dir, time, t: 0, at: [S(p[0]), S(p[1])] } }
 
@@ -67,6 +69,12 @@ export class Director {
   frame({ at, yaw, pitch, d, fov, roll }) { const y = yaw * RAD, p = pitch * RAD; return { at, eye: [at[0] + Math.sin(y) * Math.cos(p) * d, at[1] + Math.sin(p) * d, at[2] + Math.cos(y) * Math.cos(p) * d], fov, roll } }
   between(a, b, w) { return { eye: mix3(a.eye, b.eye, w), at: mix3(a.at, b.at, w), fov: lerp(a.fov, b.fov, w), roll: lerp(a.roll || 0, b.roll || 0, w), focus: b.focus } }
 
+  // around a combo and under a launched body. The picture always stays wide enough for both
+  rolling(p, real, a, b) {
+    const c = this.chain, tall = this.cam.aspect < 1; if (c.left > 0) c.left -= real; else c.k = 0
+    const h = spring(this.heat, c.k, real, c.k > this.heat.x ? 3.6 : 2.2), f = spring(this.fly, smooth(.55, 2.1, Math.max(a.y, b.y)) * this.calm, real, 5); if (h < .002 && f < .002) return p
+    return { ...p, d: Math.max(p.d * (1 - .13 * h), this.least * 1.02), yaw: p.yaw - c.dir * 11 * h * (tall ? .4 : 1), pitch: p.pitch - 2.6 * h - 4.6 * f, roll: p.roll + c.dir * .9 * h }
+  }
   leaning(p, real) {
     const s = this.spot, on = !!s && s.left > 0; if (on) s.left -= real
     const k = spring(this.near, on ? s.power : 0, real, on ? 17 : 5.5, .9); if (!s) return p
@@ -81,7 +89,7 @@ export class Director {
   }
 
   update(real, a, b) {
-    this.t += real; const calm = this.frame(this.knocked(this.leaning(this.fight(a, b, real), real), real)); let p = calm
+    this.t += real; const calm = this.frame(this.knocked(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real), real)); let p = calm
     if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
     else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
     this.now = p; this.focus = (this.shot && p.focus) || null

@@ -333,22 +333,36 @@ class Scene:
                     ks = m.k; ok = ks >= 0
                     if ok.any():
                         num = ks.max() + 1; hi = np.full((num, 2), -1e9); lo = np.full((num, 2), 1e9); np.maximum.at(hi, ks[ok], m.l[ok]); np.minimum.at(lo, ks[ok], m.l[ok]); de = np.zeros(num); np.maximum.at(de, ks[ok], dn[ok]); m.l[ok] -= lo[ks[ok]]; rects.append(((name, mat), hi - lo, de))
-        scale = 1.0; pad = 4
+        scale = 1.6; pad = 2
         while rects:
             W, H, D, own = [], [], [], []
             for key, sz, de in rects: s = de * base * scale; W.append(np.maximum(1, np.ceil(sz[:, 0] * s))); H.append(np.maximum(1, np.ceil(sz[:, 1] * s))); D.append(s); own.append(np.full(len(s), len(own)))
-            W, H = np.concatenate(W), np.concatenate(H); swap = H > W; w, h = np.where(swap, H, W) + pad, np.where(swap, W, H) + pad; order = np.argsort(-h * 4096 - w); X, Y = np.zeros(len(w)), np.zeros(len(w)); x = y = row = 0; ok = True
-            for i in order:
-                if w[i] > texels: ok = False; break
-                if x + w[i] > texels: y += row; x = row = 0
-                X[i], Y[i] = x, y; x += w[i]; row = max(row, h[i])
-            if ok and y + row <= texels: break
+            W, H = np.concatenate(W), np.concatenate(H); swap = H > W; w, h = np.where(swap, H, W) + pad, np.where(swap, W, H) + pad; use = (w * h).sum() / texels ** 2
+            if use < .97 and w.max() <= texels and (at := skyline(w, h, texels)) is not None: X, Y = at; break
             scale *= .97
         n = 0
         for (key, sz, de) in rects:
             m = res[key]; ks = m.k; ok = ks >= 0; s = (de * base * scale)[ks[ok]]; i = ks[ok] + n; l = m.l[ok] * s[:, None]; l = np.where(swap[i][:, None], l[:, ::-1], l); m.l[ok] = (np.stack([X[i], Y[i]], 1) + pad / 2 + .5 + l * ((np.stack([w[i], h[i]], 1) - pad - 1) / np.maximum(np.stack([w[i], h[i]], 1) - pad, 1))) / texels; n += len(sz)
         self.res = res; self.density = base * scale
-        print('light map: %d charts, %.1f texels per metre at %d' % (n, self.density, texels)); return res
+        print('light map: %d charts, %.1f texels per metre at %d, %.0f%% of the picture used' % (n, self.density, texels, use * 100 if rects else 0)); return res
+
+
+def skyline(w, h, size):
+    """Puts every chart on the lowest free place, tall ones first. None: they do not fit."""
+    X, Y, sky = np.zeros(len(w)), np.zeros(len(w)), [[0, 0, size]]          # the outline from below: from x, height, how wide
+    for i in np.lexsort((-w, -h)):
+        a, b, best = w[i], h[i], None
+        for k, (x, _, _) in enumerate(sky):
+            if x + a > size: break
+            y, left, j = 0, a, k
+            while left > 0: y = max(y, sky[j][1]); left -= sky[j][2]; j += 1
+            if best is None or y < best[0]: best = (y, x, k)
+        if best is None or best[0] + b > size: return None
+        y, x, k = best; X[i], Y[i] = x, y; end = x + a; j = k
+        while j < len(sky) and sky[j][0] + sky[j][2] <= end: j += 1
+        rest = [[end, sky[j][1], sky[j][0] + sky[j][2] - end]] if j < len(sky) and sky[j][0] < end else []; sky[k:j + len(rest)] = [[x, y + b, a]] + rest
+        if k and sky[k - 1][1] == sky[k][1]: sky[k - 1][2] += sky[k][2]; del sky[k]
+    return X, Y
 
 
 def fold(m, tile):

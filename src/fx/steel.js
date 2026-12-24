@@ -33,10 +33,10 @@ export class Steel {
     this.line = new Float32Array(LINKS * 3 + 3); this.old = new Float32Array(LINKS * 3 + 3); this.out = 0; this.time = 0; this.fresh = true          // fresh: just thrown, so there is no place yet where a link was before
   }
   begin() { this.n = 0 }
-  // one flying blade. spin: its angle now, back: how far it turned during the last picture
-  fly(x, y, z, dir, spin, back, tilt, size = 1.5) {
+  // one flying blade. spin: its angle now, back: how far it turned during the last picture, heat: 0..1, how much it glows
+  fly(x, y, z, dir, spin, back, tilt, size = 1.5, heat = 0) {
     for (let g = 0; g < GHOSTS && this.n < BLADES * GHOSTS; g++) {
-      const f = g / GHOSTS; Q.setFromAxisAngle(Z.set(0, 0, 1), -dir * (spin - back * f)); Q.premultiply(q1.setFromAxisAngle(X.set(1, 0, 0), tilt)); M.compose(P.set(x - dir * .02 * g * size, y, z), Q, S.setScalar(size)); this.blades.setMatrixAt(this.n, M); this.blades.fade.setX(this.n, g ? .34 * (1 - f) : .95); this.n++
+      const f = g / GHOSTS; Q.setFromAxisAngle(Z.set(0, 0, 1), -dir * (spin - back * f)); Q.premultiply(q1.setFromAxisAngle(X.set(1, 0, 0), tilt)); M.compose(P.set(x - dir * .02 * g * size, y, z), Q, S.setScalar(size)); this.blades.setMatrixAt(this.n, M); this.blades.fade.setXY(this.n, g ? .34 * (1 - f) : .95, heat); this.n++
     }
   }
   // the chain from the fist to its tip: thrown out as a wave that runs to the end and cracks there

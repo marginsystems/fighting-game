@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 
 export const NO_MIRROR = 3      // meshes on this layer are left out of the mirror picture
+const MIRROR = .72             // the mirrored picture is seen through ripples and at a flat angle, which stretches it: as many dots as the floor can show
 
 export class Optics {
   constructor(gl, { samples = 4 } = {}) {
@@ -12,7 +13,7 @@ export class Optics {
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.mirror = new THREE.WebGLRenderTarget(4, 4, o); this.mirror.resolveDepthBuffer = false
     this.eye = new THREE.PerspectiveCamera(); this.dir = new THREE.Vector3(); this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), .002); this.cut = new THREE.Plane(); this.edge = new THREE.Vector4(); this.far = new THREE.Vector4()
   }
-  size(w, h) { this.main.setSize(w * this.scale, h * this.scale); this.mirror.setSize(w * this.scale, h * this.scale) }
+  size(w, h) { this.main.setSize(w * this.scale, h * this.scale); this.mirror.setSize(Math.ceil(w * this.scale * MIRROR), Math.ceil(h * this.scale * MIRROR)) }
   // ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   draw(scene, cam, ground) {
     const gl = this.gl; cam.layers.enable(NO_MIRROR)

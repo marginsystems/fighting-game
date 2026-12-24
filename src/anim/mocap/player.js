@@ -1,8 +1,9 @@
 // Plays recorded takes exactly as they were performed: any take at any time, one melting into the next with the speed it had.
 // The place in the ring belongs to the rules: a take gives its way over the floor to them (see way.js) and keeps only the sway around it.
-import { clamp, lerp, qmul, qinv, rot, RAD } from '../../math.js'
+import { clamp, lerp, qmul, qinv, rot, smooth, RAD } from '../../math.js'
 import { curve, wayOf } from './way.js'
 import { MocapRig } from './rig.js'
+import { Feet } from './feet.js'
 
 const HALF = [0, 1, 0, 0]
 // springs on top of the pose: what a blow does to both. part: [bones that share it, stiffness, damping] per step of the rules
@@ -19,7 +20,7 @@ export class Player {
     this.P = bones.map((b) => b.p.slice()); this.R = bones.map((b) => b.q.slice()); this.D = bones.map(() => [0, 0, 0, 1]); this.key = null; this.age = 1; this.blend = 1; this.look = 0
     this.push = {}; this.fast = {}; for (const k in SPRINGS) { this.push[k] = [0, 0, 0]; this.fast[k] = [0, 0, 0] }
     this.extra = new Map(); for (const [k, [list]] of Object.entries(SPRINGS)) for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
-    this.score = score; this.tracks = {}; this.eyes = [this.index.get('Head'), this.index.get('Neck')]
+    this.feet = new Feet(this); this.sole = [0, 0, 0, 0]; this.soleOff = [0, 0, 0, 0]; this.footing = 0; this.score = score; this.tracks = {}; this.eyes = [this.index.get('Head'), this.index.get('Neck')]
     for (const [name, d] of Object.entries(score)) (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => { this.clips[id] = this.prepare(id, x, this.take(x.take)) })
   }
   // a pack that lacks a take keeps the game going: the fighter stands in his stance for so long, and the console says which take to add
@@ -27,7 +28,7 @@ export class Player {
     const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
-  prepare(name, d, take) { const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0] }; c.way = wayOf(take, c); return c }
+  prepare(name, d, take) { const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise) }; c.way = wayOf(take, c); return c }
 
   get rig() { return (this.view ||= new MocapRig(this)) }
   cut() { this.key = null; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
@@ -63,7 +64,8 @@ export class Player {
   play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0 }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
     if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tilt || 0; this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go)
-    if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0); this.how = how; this.y = y
+    if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
+    const sole = this.feet.ok ? this.feet.read(c, f, [0, 0, 0, 0]) : [0, 0, 0, 0], firm = how === 'air' || y > .02 ? 0 : 1; if (key !== this.key) { const melt = this.key !== null && blend > 0; for (let i = 0; i < 4; i++) this.soleOff[i] = melt ? this.sole[i] - sole[i] : 0; if (!melt) this.footing = firm }
     if (key !== this.key) {
       if (this.key !== null && blend > 0) {
         this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); if (how === 'air') this.nextHip[1] = this.rawHip[1]
@@ -76,7 +78,15 @@ export class Player {
     for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; exp(off[j] * h0 + vel[j] * h1, off[j + 1] * h0 + vel[j + 1] * h1, off[j + 2] * h0 + vel[j + 2] * h1, raw, q, k) }
     const was = this.hip.slice(); for (let i = 0; i < 3; i++) this.hip[i] = this.rawHip[i] + this.hipOff[i] * h0 + this.hipVel[i] * h1
     if (df > .01) { for (let b = 0; b < n; b++) { log(q, old, b * 4, spin, b * 3); for (let i = 0; i < 3; i++) spin[b * 3 + i] /= df } for (let i = 0; i < 3; i++) this.hipSpin[i] = (this.hip[i] - was[i]) / df }
-    this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean = (this.lean || 0) + (this.tilt - (this.lean || 0)) * (1 - Math.exp(-.4 * df)); this.swing(df); this.solve(); return this
+    for (let i = 0; i < 4; i++) this.sole[i] = sole[i] + this.soleOff[i] * h0; this.footing += (firm - this.footing) * (1 - Math.exp(-(firm ? .5 : .3) * df)); this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean = (this.lean || 0) + (this.tilt - (this.lean || 0)) * (1 - Math.exp(-.4 * df)); this.swing(df); this.solve(); return this
+  }
+
+  // a pose that was kept (src/cinema/again.js): places and turns of all bones between two pictures. The clip that runs here knows nothing of it and goes on afterwards
+  show([a, b, w]) {
+    const { P, D, n } = this; for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) P[i][k] = a.P[i * 3 + k] + (b.P[i * 3 + k] - a.P[i * 3 + k]) * w
+      const j = i * 4, s = a.D[j] * b.D[j] + a.D[j + 1] * b.D[j + 1] + a.D[j + 2] * b.D[j + 2] + a.D[j + 3] * b.D[j + 3] < 0 ? -w : w; let l = 0; for (let k = 0; k < 4; k++) { D[i][k] = a.D[j + k] * (1 - w) + b.D[j + k] * s; l += D[i][k] ** 2 } l = 1 / Math.sqrt(l); for (let k = 0; k < 4; k++) D[i][k] *= l
+    }
   }
 
   // places and turns of all bones. The springs and the eyes come on top here, so the next clip does not start from them
@@ -89,14 +99,15 @@ export class Player {
       mulTo(o, home[b], D[b])
     }
     let low = Infinity; for (const [b, r] of this.soles ||= this.points()) low = Math.min(low, P[b][1] - r)
-    const lift = this.how === 'low' ? this.y - low : this.how === 'air' ? 0 : Math.max(0, -.012 - low); if (lift) { for (let b = 0; b < n; b++) P[b][1] += lift } this.lifted = lift
+    if (this.feet.ok) { const give = this.how === 'low' ? 0 : .06 * this.footing * smooth(.30, .44, P[0][1] / this.tall); for (const l of this.feet.legs) low = Math.min(low, this.feet.sole(l) + give) }      // a foot that sinks a little is lifted by its own leg
+    const lift = this.how === 'low' ? this.y - low : this.how === 'air' ? 0 : Math.max(0, -.012 - low); if (lift) { for (let b = 0; b < n; b++) P[b][1] += lift } this.lifted = lift; this.feet.plant(this.sole, this.footing)
   }
-  points() { const r = { Hips: .13, Spine2: .13, Head: .06, HeadTop_End: .03, Toe_End: .02, ToeBase: .025, Foot: .09, Hand: .03, HandMiddle3: .02, ForeArm: .045, Leg: .055, Arm: .07 }, out = []; for (const [n, x] of Object.entries(r)) for (const s of ['', 'Left', 'Right']) { const i = this.index.get(s + n); if (i !== undefined) out.push([i, x]) } return out }
+  points() { const r = { Hips: .13, Spine2: .13, Head: .06, HeadTop_End: .03, ...(this.feet.ok ? {} : { Toe_End: .02, ToeBase: .025, Foot: .09 }), Hand: .03, HandMiddle3: .02, ForeArm: .045, Leg: .055, Arm: .07 }, out = []; for (const [n, x] of Object.entries(r)) for (const s of ['', 'Left', 'Right']) { const i = this.index.get(s + n); if (i !== undefined) out.push([i, x]) } return out }
 
   // the fighter turned round: the same pose told from the other side, so that the turn itself can be seen
   flip() {
     const { n, D, bones, rest, pair } = this, W = []; for (let b = 0; b < n; b++) { const d = D[pair[b]]; W[b] = qmul(qmul([d[0], -d[1], -d[2], d[3]], HALF), rest[b]) }
-    for (let b = 0; b < n; b++) { const up = bones[b].up, l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]); this.q.set(l, b * 4) } this.hip[0] *= -1; this.spin.fill(0); this.hipSpin.fill(0); for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } this.key = 'flip'
+    for (let b = 0; b < n; b++) { const up = bones[b].up, l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]); this.q.set(l, b * 4) } this.hip[0] *= -1; this.sole = [1, 0, 3, 2].map((i) => this.sole[i]); this.spin.fill(0); this.hipSpin.fill(0); for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } this.key = 'flip'
   }
 }
 

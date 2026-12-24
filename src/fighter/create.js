@@ -12,7 +12,7 @@ import { jointName } from './pack.js'
 import { Face, ballOf } from './shared/face.js'
 import { Sim, bodyShapes } from './shared/sim.js'
 import { Hurt } from './shared/hurt.js'
-import { Lamps, caster } from './shared/lamps.js'
+import { Lamps, caster, noField } from './shared/lamps.js'
 import { Slice } from './shared/slice.js'
 import { dress } from './shared/materials.js'
 import { Burn } from './shared/burn.js'
@@ -48,7 +48,7 @@ class Fighter {
     this.flesh = new Flesh(skeleton, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
     this.u = {
       uPose: { value: this.tPose }, uDqs: { value: .82 }, uSwell: { value: this.flesh.swell }, uWork: { value: new Float32Array(24) }, uWaveAt: { value: four() }, uWaveGo: { value: four() }, uWaveDir: { value: four() }, uTime: { value: 0 }, uWet: { value: 0 }, uSweat: { value: 0 },
-      uField: { value: new THREE.Vector4(0, 1, 1, 1) }, streetDirection: { value: null }, streetColor: { value: null }, gridOrigin: { value: new THREE.Vector3() }, gridSpacing: { value: new THREE.Vector3(1, 1, 1) }, gridCounts: { value: new THREE.Vector3(1, 1, 1) }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+      uField: { value: new THREE.Vector4(0, 1, 1, 1) }, ...noField(), uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
       uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: [new THREE.Vector3(1.65, 2.0, 2.5), new THREE.Vector3(3.0, 1.75, .95)] },
     }
     // the eyeballs in the resting head: the lids lie on them and bulge over the clear front, wherever it looks
@@ -64,8 +64,8 @@ class Fighter {
     for (const part of this.parts) { this.flesh.mark(part); this.joints.share(part) }
     this.hair = growHair(this.parts, this.eyes, look, quality === 'low', this.bones); this.lids = this.hair.lids
     this.meshes = this.parts.map((part) => {
-      const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.plainBones, new THREE.Matrix4()); m.castShadow = !part.grown; m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.renderOrder = part.kind === 'hair' ? 2 : 0
-      if (part.kind === 'eyes' || part.kind === 'teeth' || part.grown) m.castShadow = false; else { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
+      const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.plainBones, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.renderOrder = part.kind === 'hair' ? 2 : 0
+      m.userData.casts = part.kind !== 'eyes' && part.kind !== 'teeth' && !part.grown; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); part.weights = m.morphTargetInfluences; return m
     })

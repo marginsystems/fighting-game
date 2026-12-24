@@ -1,5 +1,6 @@
 // The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot,
 // bends time, and gives the picture back. It reads the match and never changes it.
+import { createAgain } from './again.js'
 import * as THREE from 'three'
 import { Track } from './track.js'
 import { TakeTrack } from './takes.js'
@@ -96,6 +97,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     world.fx.lamp([at[0] + (x * c - z * q) * .85, at[1] + .35 * l + .2, at[2] + (x * q + z * c) * .85], [1, .94, .86], k * .75 * l * l, l * 2.6)
   }
 
+  const again = world.again = createAgain({ world, events, lens, grade, keep, cutBlur, edge: EDGE })
   const d0 = (s) => s.d.stay && s.over
   function overs(s) {
     const o = [0, 1].map((i) => (s.tracks[i] ? { name: 'scene', t: s.t, key: s.key, blend: s.d.melt ?? 7, x: s.x, y: 0, slide: true, ...(world.mocap ? { face: s.face } : {}) } : undefined))
@@ -132,11 +134,12 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
       }
       ink(true); await draw(1); ink(false); cancel(); world.reset?.(m); this.over = []; tail = 0; lie = null
     },
-    skip() { const s = run; if (!s) return; if (!s.own) s.rush = true; else if (!s.over) s.leap = true },
+    skip() { if (again.on) return again.stop(); const s = run; if (!s) return; if (!s.own) s.rush = true; else if (!s.over) s.leap = true },
     stop(blendOut) { if (run) finish(run, blendOut) },
     // dt: slowed seconds, real: true seconds, m: the match, a: how far between two of its steps
     update(dt, real, m = match, a = 1) {
-      match = m
+      match = m; if (!run && !flash && m && again.ready(m, dt)) again.start()
+      if (again.on) { again.update(dt); if (again.on) { this.own = true; this.pace = again.pace; this.over = again.over; return } } if (again.fresh) { again.fresh = false; this.own = false; this.pace = 1; this.over = []; dark = 1; last = { sat: .92, con: 1.12, vig: .42 }; director.fight(m.f[0], m.f[1], 1, true) }
       if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
       if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, x: lie.x + f.x - lie.at } } }
       if (dark > 0 && !run && !flash) { dark = Math.max(0, dark - real / .4); if (rest) { grade(last || {}, smooth(0, 1, dark)); if (!dark) rest = null } }
@@ -170,7 +173,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)
     director.film(() => { body.rig.open?.(); const f = flash || { t: d.len }, c = d.look(f.t / d.len, s); const view = { eye: s.w(c.eye), at: s.w(c.at), fov: c.fov, roll: (c.roll || 0) * face, open: c.open }; lens(1 / 60, view); return view }, .09)
   })
-  events.on('ko', (e) => { const h = cast[e.side]; if (h.body.where) director.knock({ body: () => h.body.where('waist'), dir: e.x < 0 ? 1 : -1 }) })
-  events.on('round', () => cancel())
+  events.on('ko', (e) => { again.ask(!e.double && !(e.match && match?.finishers) && !match?.training); const h = cast[e.side]; if (h.body.where) director.knock({ body: () => h.body.where('waist'), dir: e.x < 0 ? 1 : -1 }) })
+  events.on('round', () => { again.clear(); cancel() })
   return cinema
 }

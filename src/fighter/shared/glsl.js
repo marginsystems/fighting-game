@@ -103,38 +103,56 @@ void main() {
   #include <fog_vertex>
 }`
 
-// ---- the light: every lamp of the stage, crisp own shadows for the key light, the baked light around the chest, up to four flashes
+// ---- the fighters' own shadow pictures (lamps.js), for the fighters and for the floor. i: 0 the key light, 1 the molten steel, 2 the light from behind
+export const OWN = /* glsl */`
+uniform highp sampler2DShadow tOwn; uniform highp sampler2D tOwnFar; uniform mat4 uOwn[3]; uniform vec4 uOwnK[3], uOwnP[3];
+const vec2 DISK[16] = vec2[16](vec2(.0, .177), vec2(-.226, .207), vec2(.034, -.394), vec2(.285, .371), vec2(-.522, -.092), vec2(.494, -.315), vec2(-.166, .615), vec2(-.316, -.608), vec2(.689, .248), vec2(-.711, .294), vec2(.343, -.733), vec2(.253, .809), vec2(-.762, -.443), vec2(.897, -.197), vec2(-.548, .779), vec2(-.127, -.976));
+float away(int i, float z) { vec4 P = uOwnP[i]; return P.x > 0. ? P.x * P.y / (P.y - z * (P.y - P.x)) : z * uOwnK[i].y; }                  // metres from the lamp's camera
+float slack(int i, float z, float m) { vec4 P = uOwnP[i]; if (P.x <= 0.) return m / uOwnK[i].y; float d = away(i, z); return m * P.x * P.y / ((P.y - P.x) * d * d); }      // m metres in the steps of its depth
+vec2 pick(int i, vec2 q) { return vec2((clamp(q.x, .001, .999) + float(i)) / 3., q.y); }
+`
+// ---- the light: every lamp of the stage, crisp own shadows for the key light and the steel, the baked light field, up to four flashes
 const LAMPS = /* glsl */`
-uniform int uKeyDir, uKeySpot; uniform float uSkip[4];
+uniform int uKeyDir, uKeySpot, uBackDir;
 #ifndef LOW
-uniform highp sampler2DShadow tOwn; uniform highp sampler2D tOwnFar; uniform mat4 uOwn; uniform vec4 uOwnK;   // size of a texel, metres of depth, how soft per metre, on
+${OWN}
 #endif
-uniform highp sampler3D streetDirection, streetColor; uniform vec3 gridOrigin, gridSpacing, gridCounts; uniform vec4 uField;   // on, share of the plain sky light, share of the mirrored room, gain
+// the light field of the hall: six sides at every point, cold and hot light one behind the other in depth. A fine volume over the fight, a wide one around it
+uniform highp sampler3D tField, tHall; uniform vec3 uFieldAt[2], uFieldStep[2], uFieldN[2]; uniform vec2 uWarm; uniform vec4 uField;   // strength of cold and hot. on, share of the plain sky light, share of the mirrored room, gain
 uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
 uniform vec4 uRim[2]; uniform vec3 uRimCol[2];
-const vec2 DISK[16] = vec2[16](vec2(.0, .177), vec2(-.226, .207), vec2(.034, -.394), vec2(.285, .371), vec2(-.522, -.092), vec2(.494, -.315), vec2(-.166, .615), vec2(-.316, -.608), vec2(.689, .248), vec2(-.711, .294), vec2(.343, -.733), vec2(.253, .809), vec2(-.762, -.443), vec2(.897, -.197), vec2(-.548, .779), vec2(-.127, -.976));
 // x: sharp, y: wide (for red light that creeps under the skin), z: metres of flesh between the lamp and here
-vec3 ownShadow(vec3 at, vec3 n, float nl) {
+vec3 ownShadow(int i, vec3 at, vec3 n, float nl) {
   #ifdef LOW
   return vec3(1., 1., 9.);
   #else
-  vec4 c = uOwn * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz; bool on = uOwnK.w > .5 && all(greaterThan(p, vec3(0.))) && all(lessThan(p, vec3(1.)));
-  vec2 cell = floor(gl_FragCoord.xy * .5), four = floor(gl_FragCoord.xy) - cell * 2., sw = vec2(1.); float a = (fract(52.9829189 * fract(dot(cell, vec2(.06711056, .00583715)))) + four.x * .25 + four.y * .125) * 6.2832, hit = 0., sum = 0., t = uOwnK.x, gap = 0.; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
-  if (on) for (int i = 0; i < 16; i += 2) { float d = textureLod(tOwnFar, p.xy + r * DISK[i] * t * 34., 0.).r; if (d < p.z - .0006) { sum += d; hit++; } }
-  if (hit > .5) {
-    gap = (p.z - sum / hit) * uOwnK.y; float near = clamp(gap * uOwnK.z, 1.1 * t, 34. * t), z = p.z - .0010 / uOwnK.y; sw = vec2(0.);
-    for (int i = 0; i < 16; i++) { vec2 o = r * DISK[i]; sw += vec2(textureLod(tOwn, vec3(p.xy + o * near, z), 0.), textureLod(tOwn, vec3(p.xy + o * (near + .0042 * uOwnK.x * 2048. * .55), z), 0.)); }
+  vec4 K = uOwnK[i], c = uOwn[i] * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz / c.w; bool on = K.w > .5 && all(greaterThan(p, vec3(0.))) && all(lessThan(p, vec3(1.))); vec2 shape = vec2(1., uOwnP[i].z);
+  vec2 four = mod(floor(gl_FragCoord.xy), 2.), sw = vec2(1.), q = vec2(0.); float a = (four.x * .25 + four.y * .125) * 6.2832 + .4, t = K.x, gap = 0., w = 0.; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
+  // four neighbouring pixels look for what stands in the way together, each in directions of its own. Nothing here is random, so there is no grain
+  if (on) { float e = slack(i, p.z, .0036); for (int k = 0; k < 16; k += 2) { float d = textureLod(tOwnFar, pick(i, p.xy + r * DISK[k] * shape * t * 34.), 0.).r; if (d < p.z - e) q += vec2(away(i, d), 1.); } }
+  q -= dFdx(q) * (four.x - .5); q -= dFdy(q) * (four.y - .5);
+  if (on && q.y > .1) {
+    gap = max(away(i, p.z) - q.x / q.y, 0.); float near = clamp(gap * K.z, 1.1 * t, 34. * t), z = p.z - slack(i, p.z, .0010), wide = near + .0042 * K.z / .042 * .9; sw = vec2(0.); w = smoothstep(3., 8., near / t);
+    for (int k = 0; k < 16; k++) { vec2 o = r * DISK[k] * shape; sw += vec2(textureLod(tOwn, vec3(pick(i, p.xy + o * near), z), 0.), textureLod(tOwn, vec3(pick(i, p.xy + o * wide), z), 0.)); }
     sw /= 16.;
   }
-  sw -= dFdx(sw) * (four.x - .5); sw -= dFdy(sw) * (four.y - .5);      // four neighbouring pixels share what they saw
+  // in a wide soft edge the four also share what they saw. A hard edge keeps every pixel of its own
+  vec2 all_ = sw; all_ -= dFdx(all_) * (four.x - .5); all_ -= dFdy(all_) * (four.y - .5); sw = mix(sw, all_, vec2(w, max(w, .6)));
   return vec3(clamp(sw, 0., 1.), on ? gap : 9.);
   #endif
 }
-// the baked light of the hall at this place (probes of the kit: one main way with its brightness, a colour, and the light from everywhere). soft: how far each colour creeps round the edge
+vec3 sides(highp sampler3D t, vec3 cell, vec3 n, vec3 many) {
+  vec3 w = n * n, q = (clamp(cell, vec3(0.), many - 1.) + .5) / many, s = (vec3(n.x < 0. ? 1. : 0., n.y < 0. ? 3. : 2., n.z < 0. ? 5. : 4.) + q.z) / 12.;
+  return (texture(t, vec3(q.xy, s.x)).rgb * w.x + texture(t, vec3(q.xy, s.y)).rgb * w.y + texture(t, vec3(q.xy, s.z)).rgb * w.z) * uWarm.x + (texture(t, vec3(q.xy, s.x + .5)).rgb * w.x + texture(t, vec3(q.xy, s.y + .5)).rgb * w.y + texture(t, vec3(q.xy, s.z + .5)).rgb * w.z) * uWarm.y;
+}
+// what arrives here on a surface that looks along n
+vec3 arrives(vec3 n) {
+  vec3 a = (vWorldAt - uFieldAt[0]) / uFieldStep[0], q = min(a, uFieldN[0] - 1. - a), c = vec3(0.); float k = clamp(min(q.x, min(q.y, q.z)) + 1., 0., 1.);
+  if (k > 0.) c = sides(tField, a, n, uFieldN[0]) * k; if (k < 1.) c += sides(tHall, (vWorldAt - uFieldAt[1]) / uFieldStep[1], n, uFieldN[1]) * (1. - k); return c * PI * uField.w;
+}
+// soft: how far each colour creeps round the edge
 vec3 around(vec3 wn, vec3 soft) {
-  if (uField.x < .5) return vec3(0.);
-  vec3 uvw = clamp(((vWorldAt - gridOrigin) / gridSpacing + .5) / gridCounts, vec3(0.), vec3(1.)); vec4 way = texture(streetDirection, uvw), e = texture(streetColor, uvw); vec3 lean = max((vec3(dot(wn, way.xyz * 2. - 1.)) + soft) / (1. + soft), vec3(0.));
-  return PI * uField.w * (e.a + .23 * lean * way.w * 2. * e.rgb / max(dot(e.rgb, vec3(.2126, .7152, .0722)), .015));
+  if (uField.x < .5) return vec3(0.); vec3 c = arrives(wn); if (soft.r > 0.) c = mix(c, .5 * (c + arrives(-wn)), soft); return c;
 }
 `
 const EACH_LAMP = /* glsl */`
@@ -148,9 +166,10 @@ const EACH_LAMP = /* glsl */`
   for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
     directionalLight = directionalLights[ i ]; getDirectionalLightInfo( directionalLight, directLight ); far = 1.; own = vec3(1., 1., 9.);
     #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
-    dls = directionalLightShadows[ i ]; far = receiveShadow ? getShadow( directionalShadowMap[ i ], dls.shadowMapSize, dls.shadowIntensity, dls.shadowBias, dls.shadowRadius, vDirectionalShadowCoord[ i ] - ( uKeyDir == UNROLLED_LOOP_INDEX ? vec4( 0., 0., uSkip[ 0 ], 0. ) : vec4( 0. ) ) ) : 1.;
+    dls = directionalLightShadows[ i ]; far = receiveShadow ? getShadow( directionalShadowMap[ i ], dls.shadowMapSize, dls.shadowIntensity, dls.shadowBias, dls.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.;
     #endif
-    if ( uKeyDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); dbg = vec3( own.x, far, own.z ); }
+    if ( uKeyDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( 0, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); dbg = vec3( own.x, far, own.z ); }
+    if ( uBackDir == UNROLLED_LOOP_INDEX ) own = ownShadow( 2, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) );
     shine( S, directLight.direction, directLight.color, far, own );
   }
   #pragma unroll_loop_end
@@ -165,9 +184,9 @@ const EACH_LAMP = /* glsl */`
     spotLight = spotLights[ i ]; getSpotLightInfo( spotLight, S.P, directLight ); far = 1.; own = vec3(1., 1., 9.);
     if ( directLight.visible ) {
       #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
-      sls = spotLightShadows[ i ]; far = receiveShadow ? getShadow( spotShadowMap[ i ], sls.shadowMapSize, sls.shadowIntensity, sls.shadowBias, sls.shadowRadius, vSpotLightCoord[ i ] - ( uKeySpot == UNROLLED_LOOP_INDEX ? vec4( 0., 0., uSkip[ 1 ] * vSpotLightCoord[ i ].w, 0. ) : vec4( 0. ) ) ) : 1.;
+      sls = spotLightShadows[ i ]; far = receiveShadow ? getShadow( spotShadowMap[ i ], sls.shadowMapSize, sls.shadowIntensity, sls.shadowBias, sls.shadowRadius, vSpotLightCoord[ i ] ) : 1.;
       #endif
-      if ( uKeySpot == UNROLLED_LOOP_INDEX ) own = ownShadow( vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) );
+      if ( uKeySpot == UNROLLED_LOOP_INDEX ) own = ownShadow( 1, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) );
       shine( S, directLight.direction, directLight.color, far, own );
     }
   }
@@ -312,12 +331,12 @@ const TAIL = /* glsl */`
   amb *= uField.y;
   #endif
   #ifdef SKIN
-  amb += around(wn, vec3(.17, .09, .06));
+  { vec3 f = around(wn, vec3(.17, .09, .06)); amb += mix(vec3(luminance(f)), f, .58); }      // eyes get used to the warm light of a fire, a lens does not: skin in it would look like orange peel
   #else
   amb += around(wn, vec3(0.));
   #endif
   #ifdef USE_ENVMAP
-  sky = getIBLRadiance(S.V, S.N, S.rough); if (uField.x > .5) sky *= clamp(luminance(amb) / max(luminance(fromEnv), 1e-3), .10, 2.5);      // the room in the shine is as bright as the light at this place
+  sky = getIBLRadiance(S.V, S.N, S.rough); if (uField.x > .5) { vec3 back = reflect(-S.V, S.N); sky *= clamp(luminance(arrives(inverseTransformDirection(back, viewMatrix))) / max(luminance(getIBLIrradiance(back)), 1e-3), .06, 3.); }      // the room in the shine is as bright as the light that comes from there
   #else
   sky = amb * .30;
   #endif

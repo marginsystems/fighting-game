@@ -15,7 +15,7 @@ const shape = (name, P) => `float ${name}(vec2 g) { const vec2 P[${P.length}] = 
 // the guard over nose and mouth of mako, one half: steps from the middle line, height in the picture
 const GUARD = [[-9, 1184], [9, 1184], [21, 1199], [38, 1213], [57, 1225], [75, 1234], [80, 1246], [70, 1262], [50, 1275], [26, 1283], [-9, 1285]]
 export const LOOKS = {
-  // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps, front: the lamp beside the camera,
+  // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps (embers, brighter the fuller the meter), front: the lamp beside the camera,
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
   sable: {
     green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
@@ -58,7 +58,7 @@ export const LOOKS = {
   if (inHair() + box(74., 760., 192., 930.) > .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.02, .16, lum(s)), .5); float red = smoothstep(.14, .3, s.r - s.g); colour = mix(mix(lin(26., 18., 15.), lin(74., 52., 39.), smoothstep(.12, .75, lum(s))), p, red); orm.g = .46; orm.r = clamp(.3 + lum(s) / max(lum(eye(mapAt(4.))), .04) * .6, .3, 1.); }
   if (box(0., 118., 66., 192.) > .5) zone = vec4(0.);
 `,
-    look: { skin: { pores: .9, oil: 1 }, eyes: { iris: 0x3a2413, iris2: 0x6b4423 }, cloth: { fine: 'cloth_canvas', depth: .7, tint: .4, fuzz: [.034, .026, .024], fuzzR: .5 }, leather: { fine: 'leather', depth: .8, tint: .3 }, metal: { fine: 'metal', depth: .45, tint: .1 } },
+    look: { skin: { pores: .9, oil: 1, tone: [.97, .985, 1.17] }, eyes: { iris: 0x3a2413, iris2: 0x6b4423 }, cloth: { fine: 'cloth_canvas', depth: .7, tint: .4, fuzz: [.034, .026, .024], fuzzR: .5 }, leather: { fine: 'leather', depth: .8, tint: .3 }, metal: { fine: 'metal', depth: .45, tint: .1 } },
   },
   mako: {
     green: -1, rim: [[1.5, 1.9, 2.5], [3.1, 1.65, .8]], fill: 1.3, glow: .45, edge: [.16, .34, 2.8], front: [.75, .5, .7, 1.9],
@@ -90,7 +90,7 @@ ${shape('guardOf', GUARD)}
   float age = fbm(at * 34.), fine = fbm(at * 160. + 5.), edge = smoothstep(.30, 1.5, abs(bulge(4.))), worn = clamp(edge * smoothstep(.38, .62, age * .6 + fine * .4) + scratch * .8, 0., 1.);
   vec3 cloth = mix(lin(46., 80., 98.), lin(68., 104., 120.), smoothstep(.2, .32, l)) * (.78 + .44 * age), dark = lin(52., 58., 66.) * (.78 + .44 * age), shell = lin(70., 74., 80.) * (.8 + .4 * age), glove = lin(46., 50., 56.) * (.75 + .5 * age);
   vec3 c = dark; c = mix(c, cloth, stretch); c = mix(c, shell, plate); c = mix(c, glove, max(hands, max(feet, soles)) * (1. - line)); c = mix(c, lin(44., 47., 52.) * (.8 + .4 * age), guard); c = mix(c, lin(22., 24., 26.), line); c = mix(c, lin(5., 5., 6.), slit * guard);
-  c = mix(c, mix(lin(118., 132., 138.), lin(150., 150., 148.), plate), worn * mix(.34, .8, plate) * (1. - line)); c = mix(c, lin(58., 13., 9.) * (.6 + l * 2.), blood * .72);
+  c = mix(c, mix(lin(118., 132., 138.), lin(150., 150., 148.), plate), worn * mix(.12, .5, plate) * (1. - line)); c = mix(c, lin(58., 13., 9.) * (.6 + l * 2.), blood * .72);
   float gloss = texture(tGloss, at).g; colour = c; orm.g = .66; orm.g = mix(orm.g, .54, rib); orm.g = mix(orm.g, .40 + .20 * (1. - smoothstep(.35, .65, age)), plate); orm.g = mix(orm.g, .36, line); orm.g = mix(orm.g, .55, max(hands, max(feet, soles)) * (1. - line)); orm.g = clamp(orm.g - (gloss - .53) * .7, .2, .95); orm.g = mix(orm.g, .48, worn * plate); orm.g = mix(orm.g, .42, blood * .6);
   orm.b = worn * plate * .75; orm.r = clamp(.55 + .5 * l / max(L, .04), .55, 1.) * (1. - .25 * line); mask = vec4(worn, blood, plate, 1.);
   // the torn skin around his eyes
@@ -118,7 +118,7 @@ const EDGE = edge('S.N', '(.30 + .70 * S.col)'), HAIR_EDGE = edge('S.N0', '(.05 
 // a soft lamp beside the camera, always on the other side than the molten steel. It keeps both of them readable in front of the bright hall, and faces never sink into the dark.
 // uFront: x sideways, y up, z toward the camera, w strength
 const FRONT = (kind) => /* glsl */`
-{ vec3 d = (viewMatrix * vec4(uPour, 1.)).xyz - (viewMatrix * vec4(uMid, 1.)).xyz, l = normalize(vec3(-clamp(d.x / max(length(d), 1e-3) * 7., -1., 1.) * uFront.x, uFront.y, uFront.z)); float k = uFront.w * mix(.78, 1., smoothstep(.6, 1.8, vNear));
+{ vec3 d = (viewMatrix * vec4(uPour, 1.)).xyz - (viewMatrix * vec4(uMid, 1.)).xyz, l = normalize(vec3(-clamp(d.x / max(length(d), 1e-3) * 7., -1., 1.) * uFront.x, uFront.y, uFront.z)); float k = uFront.w * mix(.78, 1., smoothstep(.6, 1.8, vNear))${kind === 'skin' || kind === 'eyes' ? ' * (1. + .55 * smoothstep(.4, .9, vFlesh.z))' : ''};
   lightD = vec3(0.); lightS = vec3(0.); shine(S, l, vec3(1., .93, .85) * k * mix(.45, 1., S.ao), 1., vec3(1., 1., 9.)); c += S.col * RECIPROCAL_PI * lightD * ${kind === 'eyes' ? 'S.ao' : '1.'} + soften(lightS, 1.1) * ${kind === 'eyes' ? 'smoothstep(.1, .6, S.ao)' : '1.'}; }`
 // beside lamps and machines the light of the hall can come from everywhere at once and wash every shape away: more than usual counts only a little
 const CALM = 'float room = luminance(amb); if (room > uCalm) c *= (uCalm + (room - uCalm) * .25) / room;'
@@ -162,7 +162,7 @@ export const CHAPTER = {
   if (z.b > .02) { S.col *= mix(vec3(1.), vec3(.54, .565, .61), z.b); vec2 c = m / .0027; float w = max(fwidth(c.x), fwidth(c.y)), k = z.b * (1. - smoothstep(.25, .7, w)); vec2 i = floor(c); float o = mod(i.x + i.y * 1., 4.) < 2. ? 1. : 0.; vec2 e = fract(c) - .5; S.N = normalize(S.N + (o > .5 ? gu * e.x : gv * e.y) * .34 * k); S.rough = mix(S.rough, S.rough * (o > .5 ? .86 : 1.14), k); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }` : ''),
-    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? 'c += texture2D(tGlow, vMap).rgb * uOwn2.x;' : '') + (kind === 'eyes' ? '' : EDGE),
+    end: (kind) => CALM + FRONT(kind) + (kind === 'cloth' || kind === 'metal' ? '{ vec3 g = texture2D(tGlow, vMap).rgb; float hot = uOwn2.y * uOwn2.y; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * max(g.r, max(g.g, g.b)) * uOwn2.x * (.7 + 7. * hot * (.86 + .14 * sin(uTime * 7.))); }' : '') + (kind === 'eyes' ? '' : EDGE),
   },
 }
 

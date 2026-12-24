@@ -1,0 +1,51 @@
+// The last blow of a round once more. While the fight runs, the solved poses of the last seconds are kept. After a knock-out they run again in bullet time, seen from two other places:
+// one from beside the one who strikes, and one from the side of the one who takes it. Which places these are, best_view.js finds out for every blow. The rules wait meanwhile, and any two buttons skip it, like every scene.
+import { clamp, lerp, smooth } from '../math.js'
+import { bestView, bodyOf } from './best_view.js'
+
+const KEEP = 240, WAIT = 14                                    // steps that are kept, steps the beaten one lies on the ground before it starts
+// from and to: steps before and after the blow. pace: how fast time runs [step, pace]. az, el: directions to try, degrees from the front toward the one who strikes and above, want: the one that suits the shot
+export const CUTS = [
+  { from: -20, to: 9, pace: [[-20, .9], [-5, .8], [-1.5, .16], [5, .16], [9, .5]], fov: 36, roll: -3, open: 5, az: [14, 28, 42, 56, 68], el: [-13, -5, 4, 14], want: [46, -9] },
+  { from: -4, to: 30, pace: [[-4, .4], [-1, .15], [7, .17], [18, .8], [30, 1]], fov: 26, roll: 2, open: 6, az: [-66, -52, -38, -24, -10, 4], el: [-9, 0, 9, 18], want: [-36, 2] },
+]
+const along = (k, t) => { let i = 0; while (i < k.length - 2 && k[i + 1][0] <= t) i++; const [a, x] = k[i], [b, y] = k[i + 1]; return lerp(x, y, smooth(0, 1, clamp((t - a) / (b - a)))) }
+
+export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }) {
+  const { cast, director } = world, ring = [], can = !!world.mocap; let head = 0, T = 0, blow = null, wait = 0, run = null, of = ''
+  const slot = (h) => ({ P: new Float32Array(h.anim.P.length * 3), D: new Float32Array(h.anim.P.length * 4), x: 0, y: 0, face: 1 })
+  // the two pictures around a step, and how far between them
+  const find = (t) => { let a = null, b = null; for (const r of ring) { if (r.T <= t && (!a || r.T > a.T)) a = r; if (r.T > t && (!b || r.T < b.T)) b = r } a ||= b; b ||= a; return [a, b, a === b ? 0 : (t - a.T) / (b.T - a.T)] }
+
+  events.on('hit', (e) => { if (e.last && !e.scene && can) blow = { T, x: e.x, y: e.y, dir: e.dir || 1, side: e.side, e: { ...e } } })
+  const again = {
+    get on() { return !!run }, pace: 1, over: [],
+    // after a picture of the fight: what stands there now. df: steps since the last one. While both stand still in a blow, the one who is hit already gives way: a little time passes here too
+    record(df, held) {
+      const who = cast[0].who + cast[1].who; if (who !== of) { of = who; this.clear() }              // the two have changed sides or bodies: other bones
+      if (!can || run || !cast[0].seen) return; T += held > 0 ? held * 20 : df; const last = ring[(head + KEEP - 1) % KEEP]; if (last && T - last.T < .3) return
+      const r = ring[head] ||= { T: 0, two: cast.map(slot) }; head = (head + 1) % KEEP; r.T = T
+      cast.forEach((h, i) => { const o = r.two[i], { P, D } = h.anim; for (let b = 0; b < P.length; b++) { o.P.set(P[b], b * 3); o.D.set(D[b], b * 4) } o.x = h.body.group.position.x; o.y = h.body.group.position.y; o.face = h.face })
+    },
+    // a round is over. m: the match, wanted: false when a finisher or nothing follows
+    ask(wanted = true) { if (!blow || !can) return; if (wanted) wait = WAIT; else blow = null },
+    // is it time? The beaten one has come down and lies there
+    ready(m, dt) { if (!wait || !blow || run) return false; if (m.phase !== 'ending') { wait = 0; blow = null; return false } const f = m.f[blow.side]; if (f.state === 'down') wait -= dt * 60; if (wait > 0) return false; wait = 0; return ring.length > 30 },
+    start() { run = { cut: -1, t: 0, hit: false }; keep(); this.next() },
+    next() {
+      const n = run.cut + 1, c = CUTS[n]; if (!c) return this.stop(); run.cut = n; run.c = c; run.t = c.from; run.hit = false; cutBlur(); const b = blow, moments = []
+      for (let k = 0; k < 9; k++) { const t = c.from + (c.to - c.from) * k / 8, r = find(b.T + t)[0], [a, o] = [1 - b.side, b.side].map((i) => bodyOf(cast[i].anim.index, r.two[i])); moments.push({ t, a, b: o }) }
+      const best = again.view = bestView({ moments, hit: [b.x, b.y, 0], dir: b.dir, cut: { ...c, whole: b.y < .75 }, aspect: Math.max(.6, director.cam.aspect), edge, not: n ? run.way : null }); run.way = best.way
+      director.film(() => { const u = clamp((run.t - c.from) / (c.to - c.from)), view = { eye: best.eye(u), at: best.at(u), fov: c.fov, roll: c.roll * b.dir, open: c.open, hard: run.fresh }; view.focus = { at: [b.x, b.y, 0] }; run.fresh = false; lens(1 / 60, view); return view }, 0); run.fresh = true
+    },
+    update(dt) {
+      run.t += dt * 60; const { c, t } = run; if (t >= c.to) { this.next(); if (!run) return } this.pace = along(run.c.pace, run.t)
+      if (!run.hit && run.t >= 0) { run.hit = true; const { e } = blow; world.fx.hit({ ...e, z: .1, power: 1.1, who: cast[e.side].who, again: true }); director.quake(.45); events.send('cue', { name: run.cut ? 'boom' : 'whip', x: blow.x, again: true }) }
+      grade({ sat: .92, con: 1.12, vig: .42 }, 1)
+      const [a, b, k] = find(blow.T + run.t); this.over = cast.map((h, i) => { const p = a.two[i], q = b.two[i], w = p.face === q.face ? k : 0; return { tape: [p, q, w], x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), face: p.face } })
+    },
+    stop() { if (!run) return; run = null; blow = null; this.over = []; this.pace = 1; cutBlur(); director.stop(0); this.fresh = true },
+    clear() { ring.length = 0; head = 0; blow = null; wait = 0; if (run) this.stop() },
+  }
+  return again
+}

@@ -2,6 +2,7 @@
 //   dev/fighter.html?who=pack|packf|mako|sable&light=film|flat|back|probes&face=1|-1&quality=low
 // pack and packf are the plain bodies in public/fighters/base, any other file: url=...
 // For the picture tool: await shot('face'), await play('heavy', 14), await run(30) ... see the end of this file.
+import { createLight } from '../src/stage/light.js'
 import * as THREE from 'three'
 import { createFighter } from '../src/fighter/create.js'
 import { Animator } from '../src/anim/animator.js'
@@ -22,15 +23,11 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 20).translate(0, 8, -9), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; void main() { float d = length((v - vec2(.5, .22)) * vec2(3., 1.3)); gl_FragColor = vec4(mix(vec3(.052, .046, .040), vec3(.012, .012, .013), smoothstep(0., .55, d)), 1.); }' }))
 scene.add(floor, wall)
 let field = null
-// a made up hall in the format of the kit's probes: orange heat from one side, cool light from above on the other
-function hall() {
-  const [w, h, d] = [16, 4, 6], a = new Uint8Array(w * h * d * 4), b = new Uint8Array(w * h * d * 4), tex = (x) => { const t = new THREE.Data3DTexture(x, w, h, d); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return { value: t } }
-  for (let i = 0; i < w * h * d; i++) { const x = (i % w) / (w - 1), v = new THREE.Vector3(1 - 2 * x, .4 + x, -.5).normalize(); a.set([v.x * 127 + 128, v.y * 127 + 128, v.z * 127 + 128, 150 - 60 * x], i * 4); b.set([255 - 90 * x, 150 + 40 * x, 90 + 130 * x, 22], i * 4) }
-  return { uniforms: { streetDirection: tex(a), streetColor: tex(b), gridOrigin: { value: new THREE.Vector3(-6, .2, -2) }, gridSpacing: { value: new THREE.Vector3(.8, .8, .8) }, gridCounts: { value: new THREE.Vector3(w, h, d) } } }
-}
+// the light field of the real hall, or an even one before anything is baked
+async function hall() { const get = (n, how) => fetch(`stage/${n}`).then((r) => (r.ok ? r[how]() : null)).catch(() => null), [raw, bake] = await Promise.all([get('field.bin', 'arrayBuffer'), get('bake.json', 'json')]); return createLight({ raw, bake }).field }
 const LIGHT = {
   film() { const key = lamp(0xfffaf4, 5.4, [2.4 * facing, 4.4, 4.4], true), back = lamp(0xffc79c, 1.6, [3.6 * facing, 2.2, -4.4]), cold = lamp(0xe4ecf6, 2.6, [-4.2 * facing, 3.6, -3.4]); return [key, back, cold, new THREE.HemisphereLight(0xc4c8ce, 0x6c6863, .75)] },
-  probes() { const key = lamp(0xfffaf4, 4.6, [2.4 * facing, 4.4, 4.4], true); field = hall(); return [key, lamp(0xe4ecf6, 2.2, [-4.2 * facing, 3.6, -3.4])] },
+  probes() { const key = lamp(0xfffaf4, 4.6, [2.4 * facing, 4.4, 4.4], true); field = true; return [key, lamp(0xe4ecf6, 2.2, [-4.2 * facing, 3.6, -3.4])] },
   flat() { return [new THREE.HemisphereLight(0xffffff, 0x888888, 3)] },
   back() { return [lamp(0xfff6ea, 6, [2.6 * facing, 2.2, -3.6], true), new THREE.HemisphereLight(0x8a97a8, 0x4a3324, .25)] },
 }
@@ -48,7 +45,7 @@ let fighter, anim, now = { name: 'idle', t: 0, key: 'idle' }, x = 0, view = 'bod
 window.ready = (async () => {
   const make = { mako: createMako, sable: createSable }[who]
   fighter = make ? await make({ renderer: gl, quality }) : await createFighter({ who, url: ask.get('url') || `fighters/base/${who === 'packf' ? 'sable' : 'mako'}.glb`, skeleton: who === 'packf' ? sableBones : makoBones, renderer: gl, quality, look: own() })
-  scene.add(fighter.group); anim = new Animator(fighter.skeleton, /sable|packf/.test(who) ? SABLE : MAKO); fighter.watch?.([facing * 1.6, 1.6, .25]); if (field) fighter.light({ field }); size(); step(1 / 60); draw()
+  scene.add(fighter.group); anim = new Animator(fighter.skeleton, /sable|packf/.test(who) ? SABLE : MAKO); fighter.watch?.([facing * 1.6, 1.6, .25]); if (field) fighter.light({ field: await hall() }); size(); step(1 / 60); draw()
   Object.assign(window, { fighter, anim, scene, gl, post, cam, THREE }); if (!still) { let last = performance.now(); const loop = (t) => { step(Math.min(.05, (t - last) / 1000)); last = t; now.t += 0; draw(); requestAnimationFrame(loop) }; requestAnimationFrame(loop) }
   return true
 })()

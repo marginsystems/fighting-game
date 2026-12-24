@@ -1,7 +1,7 @@
 // Which recorded take belongs to which move, and which picture of it to which step of the rules.
 // keys: [[step of the rules (60 a second), picture of the take (30 a second)], ...]   loop: goes round   swing: [a, b, steps] breathes between two pictures
 // go: the way over the floor is taken out, the rules do the travelling   how: 'air' the hips fly, 'low' the lowest part of the body lies at the height of the rules
-// strikes: the parts that hit   top: take for everything above the hips   tilt: degrees the whole body leans forward
+// rise: [[step, metres], ...] how much higher than the rules say a flying body is drawn   strikes: the parts that hit   top: take for everything above the hips   tilt: degrees the whole body leans forward
 const BOTH = {
   walkF: { take: 'step_fwd_m', loop: true, go: true }, walkB: { take: 'step_back_m', loop: true, go: true },
   crouchIdle: { take: 'fall_liver', swing: [37, 44, 110] }, guardLow: { take: 'fall_liver', keys: [[0, 30], [6, 40], [60, 43]] },
@@ -21,8 +21,9 @@ export const SCORE = {
     ...BOTH, idle: { take: 'idle_bounce', loop: true },
     A: { take: 'jab', keys: [[0, 6], [5, 12], [8, 13], [16, 21]], strikes: ['LeftHand', 'LeftForeArm'] }, B: { take: 'side_mma', keys: [[0, 7], [8, 18], [11, 20], [28, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, C: { take: 'kick_round', keys: [[0, 6], [14, 22], [17, 24], [41, 44]], strikes: ['RightFoot', 'RightLeg'] },
     dA: { take: 'kick_low', keys: [[0, 9], [5, 17], [8, 19], [17, 26]], strikes: ['RightFoot', 'RightLeg'] }, dB: { take: 'sweep_front', keys: [[0, 14], [9, 24], [12, 27], [31, 42]], go: true, strikes: ['RightFoot', 'RightLeg'] }, dC: { take: 'snap_lead', keys: [[0, 17], [9, 29], [13, 32], [38, 46]], strikes: ['LeftFoot', 'LeftLeg'] },
-    jA: { take: 'bicycle', keys: [[0, 4], [5, 10], [11, 13], [30, 19]], how: 'air', strikes: ['RightFoot', 'RightLeg'] }, jB: { take: 'flying_kick', go: true, keys: [[0, 6], [7, 13], [14, 15], [34, 21]], how: 'air', strikes: ['LeftFoot', 'LeftLeg'] }, jC: { take: 'flip_kick_f', go: true, keys: [[0, 28], [11, 38], [16, 41], [40, 46]], how: 'air', strikes: ['RightFoot', 'RightLeg'] },
-    S: { take: 'throw', keys: [[0, 13], [14, 26], [20, 30], [38, 44]] }, fS: { take: 'hurricane', go: true, keys: [[0, 0], [10, 15], [17, 29], [24, 41], [34, 52], [47, 55]], how: 'air', strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, dS: { take: 'flip_kick', go: true, keys: [[0, 12], [5, 20], [11, 26], [17, 30], [34, 42], [54, 50]], how: 'air', strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
+    // the first five pictures of her flying kick are a knee driven forward: the leg opens only after them. She has no take called flying_knee, that one is his
+    jA: { take: 'flying_kick', go: true, keys: [[0, 0], [5, 4.5], [11, 5.6], [30, 8]], how: 'air', strikes: ['LeftLeg', 'LeftUpLeg'] }, jB: { take: 'flying_kick', go: true, keys: [[0, 6], [7, 13], [14, 15], [34, 21]], how: 'air', strikes: ['LeftFoot', 'LeftLeg'] }, jC: { take: 'flip_kick_f', go: true, keys: [[0, 28], [11, 38], [16, 41], [40, 46]], how: 'air', strikes: ['RightFoot', 'RightLeg'] },
+    S: { take: 'throw', keys: [[0, 13], [14, 26], [20, 30], [38, 44]] }, fS: { take: 'hurricane', go: true, keys: [[0, 0], [10, 15], [17, 29], [24, 41], [34, 52], [47, 55]], how: 'air', rise: [[0, 0], [9, .24], [33, .22], [47, 0]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, dS: { take: 'flip_kick', go: true, keys: [[0, 12], [5, 20], [11, 26], [17, 30], [34, 42], [54, 50]], how: 'air', strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
     jS: { take: 'flying_kick', go: true, keys: [[0, 7], [9, 13], [40, 14]], how: 'air', tilt: 32, strikes: ['LeftFoot', 'LeftLeg'] }, T: { take: 'spin_back', go: true, keys: [[0, 30], [12, 55], [20, 57], [50, 74], [74, 90]], strikes: ['RightFoot', 'RightLeg'] }, G: { take: 'a_shoulder', keys: [[0, 6], [6, 17], [34, 30]], go: true },
   },
   mako: {

@@ -179,7 +179,7 @@ export class Slice {
       for (let v = 0; v < limb.length; v++) { sum.fill(0); for (let k = 0; k < 4; k++) sum[this.limbs[si[v * 4 + k]]] += sw[v * 4 + k]; let b = 0; for (let k = 1; k < 10; k++) if (sum[k] > sum[b]) b = k; limb[v] = b }
       // corners that lie on each other count as one
       const weld = new Int32Array(limb.length), seen = new Map(), at = g.attributes.position.array; for (let v = 0; v < weld.length; v++) { const key = Math.round(at[v * 3] * 2e4) * 4294967296 + Math.round(at[v * 3 + 1] * 2e4) * 65536 + Math.round(at[v * 3 + 2] * 2e4), f = seen.get(key); if (f === undefined) seen.set(key, weld[v] = v); else weld[v] = f }
-      return { kind, mesh, geo, limb, ix, own, weld, up: new Int32Array(limb.length), solid: /skin|cloth|leather/.test(kind), at: new Float32Array(limb.length * 3), code: new Uint8Array(limb.length), casts: mesh.castShadow, ...this.paint(kind, mesh.material, [...body.chapters, SHELL]), ranges: [[0, own.length]], near: [], far: [] }
+      return { kind, mesh, geo, limb, ix, own, weld, up: new Int32Array(limb.length), solid: /skin|cloth|leather/.test(kind), at: new Float32Array(limb.length * 3), code: new Uint8Array(limb.length), casts: mesh.userData.casts ?? mesh.castShadow, ...this.paint(kind, mesh.material, [...body.chapters, SHELL]), ranges: [[0, own.length]], near: [], far: [] }
     })
     // the cut faces: a few flat polygons, room for all of them at once
     const most = PIECES * 8 * 30, cap = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['tile', 4]]) cap.setAttribute(name, new THREE.BufferAttribute(new Float32Array(most * size), size)); cap.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 99)
@@ -214,7 +214,7 @@ export class Slice {
       m.onBeforeShadow = range; m.onBeforeRender = shade ? range : (r, scene) => { range(); if (!scene.environment && !material.envMap) { material.envMap = this.kit.env(); material.envMapIntensity = .8; material.needsUpdate = true } else if (scene.environment && material.envMap === this.kit.studio) { material.envMap = null; material.needsUpdate = true } }
       return m
     }
-    const m = set.near[k] = make(set.mat, false); m.castShadow = set.casts; m.receiveShadow = true; m.customDepthMaterial = set.packed; this.root.add(m); if (set.casts) this.dark.add(set.far[k] = make(set.dark, true)); return set
+    const m = set.near[k] = make(set.mat, false); m.castShadow = set.casts && this.body.quality === 'low'; m.receiveShadow = true; m.customDepthMaterial = set.packed; this.root.add(m); if (set.casts) this.dark.add(set.far[k] = make(set.dark, true)); return set
   }
   // the bones that a cut can meet, on the resting body: from, to, thickness, thickness of the flesh, limb, joint that carries them
   anatomy() {

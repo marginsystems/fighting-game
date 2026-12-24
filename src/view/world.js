@@ -7,7 +7,7 @@ import { Director } from './camera.js'
 import { createFighterOf } from '../fighter/cast.js'
 import { touch } from '../anim/contact.js'
 import { Apart, gap } from '../anim/mocap/apart.js'
-import { EDGE } from '../sim/match.js'
+import { EDGE, BARS } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Ahead } from './ahead.js'
 import { lerp, clamp, RAD } from '../math.js'
@@ -49,6 +49,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     update(m, a, df, dt, real, over = []) {
       time += real; last = real; const still = m.stop > 0 ? 1 : a, eyes = cast.map(eye)
       const spots = cast.map((h, i) => {
+        // the last blow once more: kept poses instead of clips. What the body did before waits and goes on
+        const o = over[i]; if (o?.tape) { h.before ??= h.face; h.face = o.face; h.place = o.x; h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         let x = lerp(f.prevX, f.x, still); const y = lerp(f.prevY, f.y, still); if (m.stop > 0 && (f.state === 'hit' || f.state === 'float')) x += (m.stop % 2 ? 1 : -1) * .012 * Math.min(1, m.stop / 6)
         // a blow stops the rules and the one who strikes. The one who takes it gives way at once, or he would stand there unhurt for a fifth of a second
@@ -60,8 +62,9 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       })
       over.fix?.(cast, spots)
       if (mocap) stand(m, spots, df, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
-      cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); fx.follow?.(i, h.bone, dt) })
-      const view = director.update(real, spots[0], spots[1]); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
+      cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt) })
+      if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
+      const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }) },
     dispose() { for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },

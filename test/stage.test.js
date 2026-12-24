@@ -2,25 +2,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
+import * as THREE from 'three'
 import { createLight } from '../src/stage/light.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
-const bake = JSON.parse(readFileSync(at('bake.json'))), grid = JSON.parse(readFileSync(at('grid.json'))), points = grid.counts[0] * grid.counts[1] * grid.counts[2], load = () => createLight({ grid, reduced: raw('probes.bin'), raw: raw('layers.bin'), bake })
+const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
 
-test('stage: baked files have the size that belongs to the volume, the parts and the workers', () => {
-  assert.equal(raw('probes.bin').byteLength, points * 8); assert.equal(raw('layers.bin').byteLength, (points + bake.layers.parts.length + bake.layers.people) * 36)
-  const { crowd } = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))); assert.equal(bake.layers.people, crowd.reduce((a, r) => a + r.n, 0)); assert.ok(bake.layers.people >= 50)
+test('stage: baked files have the size that belongs to the volumes, the parts and the workers', () => {
+  assert.equal(raw('field.bin').byteLength, (points + F.parts.length + F.people) * 36)
+  const { crowd } = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))); assert.equal(F.people, crowd.reduce((a, r) => a + r.n, 0)); assert.ok(F.people >= 50)
 })
 
-test('stage: light mixed in the browser equals the baked light, and follows a mood', () => {
-  const light = load(), pics = [light.field.uniforms.streetDirection.value.image.data, light.field.uniforms.streetColor.value.image.data], was = pics.map((a) => a.slice()); assert.ok(light.baked)
-  light.mix(.5, .5); assert.notDeepEqual(pics[1], was[1]); light.mix(1, 1)
-  let far = 0, n = 0; pics.forEach((a, k) => { for (let i = 0; i < a.length; i++) { if (k === 0 && i % 4 < 3 && was[0][i - i % 4 + 3] < 24) continue; n++; if (Math.abs(a[i] - was[k][i]) > 12) far++ } }); assert.ok(far / n < .05, `${far} of ${n} values differ`)
+test('stage: the light field on the graphics card is the baked one, side for side, and a mood changes cold and hot light apart', () => {
+  const light = load(), u = light.field.uniforms, bytes = new Uint8Array(raw('field.bin')), most = Math.log2(1 + F.range * 200), value = (b) => (2 ** (b / 255 * most) - 1) / 200, axes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; assert.ok(light.baked)
+  const { data, width, height, depth } = u.tField.value.image, [nx, ny, nz] = F.volumes[0].counts; assert.deepEqual([width, height, depth], [nx, ny, nz * 12])
+  for (let i = 0; i < 400; i++) { const p = (i * 7919) % sizes[0], k = i % 12, c = i % 3, want = value(bytes[p * 36 + k * 3 + c]), got = THREE.DataUtils.fromHalfFloat(data[(k * sizes[0] + p) * 4 + c]); assert.ok(Math.abs(got - want) <= want * .002 + 1e-4, `${got} is not ${want}`) }
+  const { origin, spacing } = F.volumes[0], cell = [30, 5, 10], p = (cell[0] + nx * (cell[1] + ny * cell[2])) * 36, place = origin.map((o, i) => o + spacing[i] * cell[i])
+  for (const [cool, hot] of [[1, 1], [.4, 1.3]]) { light.mix(cool, hot); axes.forEach((n, k) => light.field.at(place, n).forEach((x, c) => assert.ok(Math.abs(x - value(bytes[p + k * 3 + c]) * cool - value(bytes[p + 18 + k * 3 + c]) * hot) < 1e-5))) }
+})
+
+test('stage: the fine and the wide volume tell the same where one goes over into the other', () => {
+  const light = load(), [fine, wide] = F.volumes, { at: ask } = light.field; let far = 0, n = 0
+  const wideOnly = createLight({ raw: raw('field.bin').slice(sizes[0] * 36), bake: { field: { ...F, volumes: [wide, { ...wide, counts: [0, 0, 0] }] } } }).field.at
+  for (const x of [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]) for (const y of [.8, 1.5, 2.2, 2.9]) for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]) { const p = [x, y, fine.origin[2] + .2], a = ask(p, d).reduce((q, r) => q + r), b = wideOnly(p, d).reduce((q, r) => q + r); n++; if (Math.abs(a - b) > .6 * Math.max(a, b) + .02) far++ }
+  assert.ok(far / n < .15, `${far} of ${n} places differ`)
 })
 
 test('stage: machines and workers have measured light of their own', () => {
-  const light = load(); for (const n of bake.layers.parts) { const c = light.cube(n); assert.equal(c.length, 12); assert.ok(c.every((v) => [v.x, v.y, v.z].every((k) => Number.isFinite(k) && k >= 0)) && c.some((v) => v.length() > .01), n) }
-  assert.equal(light.rows, bake.layers.people); assert.equal(light.people.image.data.length, light.rows * 48)
+  const light = load(); for (const n of F.parts) { const c = light.cube(n); assert.equal(c.length, 12); assert.ok(c.every((v) => [v.x, v.y, v.z].every((k) => Number.isFinite(k) && k >= 0)) && c.some((v) => v.length() > .01), n) }
+  assert.equal(light.rows, F.people); assert.equal(light.people.image.data.length, light.rows * 48)
 })
 
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
