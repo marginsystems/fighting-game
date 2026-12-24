@@ -3,7 +3,7 @@
 // onAction gets
 //   play { mode: 'ladder' | 'versus' | 'training' }      chosen on the title            hover { p1, p2, side }   the fighters looked at in the choice
 //   pick { p1, p2, mode }    both fighters are chosen     resume, restart, select, title, rematch                 from pause and result, no data
-//   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
+//   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
 //   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
 //   hint {}                  the cross at the hint that prompt(text) shows was pressed
@@ -77,10 +77,10 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.js gives them
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
-    training(d) { if (d === false) { kit.panel.on = false; kit.panel.show(false); return } if (!kit.panel.on) { kit.panel.on = true; kit.panel.show(config.numbers) } if (d && d !== true) kit.panel.set(d) },
+    training(d) { kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { time, face: -1 when the winner looks to the left, player: whose keys }), finishers.step(id, n, done), finishers() hides them
     // the fight display makes room for them; the next round or hud.show(true) brings it back
-    finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); return kit.finish.show(items, o) }, { step: kit.finish.step }),
+    finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); else calls.clear('finish'); return kit.finish.show(items, o) }, { step(id, n, done) { if (done) calls.clear('finish'); kit.finish.step(id, n, done) } }),
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
     dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })

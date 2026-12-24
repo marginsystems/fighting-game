@@ -10,7 +10,7 @@ import { marker } from './mark.js'
 
 // the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
 const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
-export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, rumble: true, dummy: 'stand', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, rumble: true, hints: true, dummy: 'stand', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
@@ -59,9 +59,9 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     return s
   }
   const seen = (s) => { s.box.style.opacity = ''; s.box.inert = false }          // it may be asked for in the middle of its rehearsal
-  const open = (s, keep = false) => { const old = now; if (keep && old) before.push(old); else before.length = 0; now = s; old?.leave(); seen(s); s.enter(old ? .10 : 0); nav.set(s); changed(s.name) }
+  const open = (s, keep = false) => { const old = now; if (keep && old) before.push(old); else before.length = 0; now = s; old?.leave(); seen(s); s.enter(old ? .10 : 0); nav.set(s); panel.look(); changed(s.name) }
   const back = (from) => { const s = before.pop(); if (!s) { act('back', { from }); return } now.leave(); now = s; seen(s); s.enter(.10); nav.set(s); changed(s.name); act('back', { from }) }
-  const close = () => { before.length = 0; if (!now) return Promise.resolve(); const p = now.leave(); now = null; nav.set(null); changed(null); return p }
+  const close = () => { before.length = 0; if (!now) return Promise.resolve(); const p = now.leave(); now = null; nav.set(null); panel.look(); changed(null); return p }
 
   /* ---- title ---- */
   const title = () => {
@@ -99,10 +99,11 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => first(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
     const s = paged('settings', 'Settings', [
       { kind: 'switch', text: 'Sound', name: 'sound', value: c.sound, change: tell('sound') }, ...[['master', 'Volume'], ['music', 'Music'], ['effects', 'Hits and place'], ['voices', 'Voices']].map(([n, text]) => ({ kind: 'slide', text, name: n, value: c[n], change: tell(n) })),
-      { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full']], change: tell('quality') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') }, { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
+      { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full']], change: tell('quality') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') },
+      { kind: 'head', text: 'Play' }, { kind: 'switch', text: 'Hints', name: 'hints', value: c.hints, change: tell('hints') }, { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
       ...(glass() ? [] : [{ kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key)]),
     ])
-    s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'rumble']) s.list.value(n, config[n]); s.list.rows.find((r) => r.name === 'quality').say(config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
+    s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'hints', 'rumble']) s.list.value(n, config[n]); s.list.rows.find((r) => r.name === 'quality').say(config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
     return s
   }
   // what the dummy does and what training shows
@@ -110,7 +111,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') }, { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
     s.fill = () => { for (const n of ['dummy', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
   }
-  const train = (name) => (value) => { config[name] = value; if (name === 'numbers') panel.show(value && panel.on); act('train', { name, value }) }
+  const train = (name) => (value) => { config[name] = value; panel.look(); act('train', { name, value }) }
 
   /* ---- move list ---- */
   const moves = () => {
@@ -133,11 +134,12 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
 
   /* ---- result ---- */
   const result = () => {
-    const s = sheet('result', { label: 'Result' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
+    const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
     s.list = list({ label: 'Next', role: 'menu', nav, items: [{ text: 'Rematch', go: () => act('rematch') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.append(s.list.box); s.wait = .5
     s.fill = (d = {}) => {
-      const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak != null ? `${d.streak} in a row` + (d.best ? `, best ${d.best}` : '') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
-      const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n', { role: 'columnheader' }, names[0]), el('span.n', { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v) => { const e = el('span.n', { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a), cell(b)) }))
+      const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
+      const best = (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
+      const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n' + won(0), { role: 'columnheader' }, names[0]), el('span.n' + won(1), { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v, i) => { const e = el('span.n' + won(i), { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a, 0), cell(b, 1)) }))
       s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { wait: .32 + i * .03 }))
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
       if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
@@ -154,18 +156,19 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
       // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1
       show(items, { time = 4, face = 1, player = 0 } = {}) {
         if (!items?.length) { stop?.(); stop = null; m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
-        cards = items.map((f, i) => { const steps = signs(f.keys || f.input || [], labels(player), face), lit = steps.map((e) => { const hot = el('i.hot'); e.append(hot); return move(hot, { o: 0 }) }), e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 }); cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05); return { id: f.id, e, lit, cm } })
-        row.replaceChildren(...cards.map((c) => c.e)); m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT); left = all = time; stop?.(); t.set({ sx: 1 }); stop = time ? loop((dt) => { left = Math.max(0, left - dt); t.set({ sx: left / all }); if (!left) { stop = null; return false } }) : null; return Promise.resolve()
+        cards = items.map((f, i) => { const steps = signs(f.keys || f.input || [], labels(player), face), lit = steps.map((e) => { const hot = el('i.hot', [...e.childNodes].map((n) => n.cloneNode(true))); e.append(hot); return move(hot, { o: 0 }) }), e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 }); cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05); return { id: f.id, e, lit, cm } })
+        row.replaceChildren(...cards.map((c) => c.e)); m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT); left = all = time; stop?.(); t.set({ sx: 1, o: 1 }); stop = time ? loop((dt) => { left = Math.max(0, left - dt); t.set({ sx: left / all }); if (!left) { stop = null; return false } }) : null; return Promise.resolve()
       },
-      // how many keys of which finisher are already right; done = this one happens
-      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: 0 }, SNAP) } },
+      // how many keys of which finisher are already right; done = this one happens: it goes to the middle, the other one and the time leave
+      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP) } if (done) { stop?.(); stop = null; t.to({ o: 0 }, SNAP) } },
     }
   })()
 
   /* ---- numbers of the last move, in training ---- */
   const panel = (() => {
-    const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) } }), name = words('nm', 'Last move'), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
-    const p = { on: false, show(on) { m.to({ y: on ? 0 : 20, o: on ? 1 : 0 }, on ? SOFT : SNAP) }, set(o) { const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')) } }; return p
+    const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) } }), name = words('nm', ''), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
+    // it comes with the first move, not empty, and makes room for every screen
+    const p = { on: false, full: false, look() { const v = p.on && p.full && config.numbers && !now; m.to({ y: v ? 0 : 20, o: v ? 1 : 0 }, v ? SOFT : SNAP) }, show(on) { p.on = on; p.full &&= on; p.look() }, set(o) { p.full = true; const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')); p.look() } }; return p
   })()
 
   /* ---- sound on or off, always one click away outside of a fight ---- */

@@ -12,7 +12,7 @@ const SMALL = { counter: 'Counter', punish: 'Punish', parry: 'Parry', armor: 'Ar
 const BIG = {
   round: { how: 'pour', size: .17, hold: .62, gap: .02 }, final: { text: 'FINAL ROUND', how: 'pour', size: .17, hold: .72, gap: .02 }, fight: { text: 'FIGHT', how: 'slam', size: .25, hold: .46, sparks: 80 },
   ko: { text: 'KNOCKOUT', how: 'slam', size: .25, wide: .66, hold: 1.25, sparks: 170, power: 1.25, slow: true }, double: { text: 'BOTH DOWN', how: 'slam', size: .22, hold: 1.25, sparks: 170, slow: true }, time: { text: 'TIME', how: 'slam', size: .22, hold: 1.0, sparks: 40 }, extra: { text: 'TEN MORE SECONDS', how: 'pour', size: .13, hold: .8, gap: .02 },
-  untouched: { text: 'UNTOUCHED', how: 'pour', size: .18, hold: 1.1, sparks: 60, gap: .02 }, finish: { text: 'LAST RITES', how: 'burn', size: .23, wide: .64, hold: 1.7, sparks: 60, slow: true }, win: { how: 'pour', size: .18, hold: 1.5, gap: .02 },
+  untouched: { text: 'UNTOUCHED', how: 'pour', size: .18, hold: 1.1, sparks: 60, gap: .02 }, finish: { text: 'LAST RITES', how: 'burn', size: .23, wide: .64, hold: .82, sparks: 60, slow: true }, win: { how: 'pour', size: .18, hold: 1.5, gap: .02 },
 }
 const SAME = { knockout: 'ko', 'k.o.': 'ko', doubleko: 'double', draw: 'double', bothdown: 'double', timeup: 'time', timeover: 'time', perfect: 'untouched', finisher: 'finish', lastrites: 'finish', finalround: 'final', go: 'fight', wins: 'win' }
 
@@ -32,7 +32,7 @@ export function createCalls({ hud, foundry }) {
   function strike(o, done) {
     for (const s of [...live]) leave(s, true)
     const slam = o.how === 'slam', burn = o.how === 'burn', s = foundry.put({ ...form(o), y: H * .07 }, { heat: 1.35 }), v = s.v
-    live.push(s); const burst = (at) => o.sparks && later(at, () => s.spark(o.sparks, o.power || 1))
+    s.kind = o.kind; live.push(s); const burst = (at) => o.sparks && later(at, () => s.spark(o.sparks, o.power || 1))
     if (slam) { v.set({ scale: 1.7, fade: 0, heat: 1.5 }); v.to({ scale: 1 }, { f: 5.2, z: .84 }); v.to({ fade: 1 }, { f: 9, z: 1 }); burst(.11) } else if (burn) { v.set({ fade: 0, heat: 1.4, scale: 1.12 }); v.to({ fade: 1 }, { f: 3.6, z: 1 }); v.to({ scale: 1 }, { f: .55, z: 1 }); v.to({ crust: 1 }, { f: .8, z: 1 }, .16); burst(.10) } else { v.set({ pour: 0 }); v.to({ pour: 1 }, { f: 1.25, z: 1 }); burst(.06) }
     v.to({ heat: burn ? .92 : 0 }, { f: o.slow ? .46 : slam ? .74 : .9, z: 1 }, slam ? .10 : burn ? .2 : .24); v.to({ sweep: 1.8 }, { f: .62, z: 1 }, burn ? .5 : .3)
     m.band.to({ o: 1, sy: 1 }, { f: 3.4, z: 1 })
@@ -42,14 +42,15 @@ export function createCalls({ hud, foundry }) {
     box, size(w, h) { W = w; H = h },
     // every word of a fight as it will be cast at this size
     words() { const w = (kind, text = BIG[kind].text) => form({ ...BIG[kind], text }); return [w('round', 'ROUND 1'), w('round', 'ROUND 2'), ...['final', 'fight', 'ko', 'double', 'time', 'extra', 'untouched', 'finish'].map((k) => w(k)), ...Object.values(FIGHTERS).map((f) => w('win', `${f.name} WINS`.toUpperCase()))] },
-    clear() { for (const s of [...live]) leave(s, true) },
+    // clear() takes every word away, clear('finish') only that one
+    clear(kind) { for (const s of [...live]) if (!kind || s.kind === kind) leave(s, true) },
     call(name, data = {}) {
       if (data === null || typeof data !== 'object') data = data == null ? {} : { n: data, side: data }
       const key = String(name).toLowerCase().replace(/[\s_-]+/g, ''), round = /^round(\d*)$/.exec(key), small = own(SMALL, key)
       if (small) { hud.tag(data.side ?? 0, data.text || small); return after(.3) }
       if (round) return big({ ...BIG.round, text: 'ROUND ' + (round[1] || data.n || 1), ...data })
       const kind = own(BIG, key) ? key : own(SAME, key); if (kind === 'win') return big({ ...BIG.win, text: `${data.name || data.who || ''} WINS`.trim().toUpperCase(), ...data })
-      return big(kind ? { ...BIG[kind], ...data } : { how: 'pour', size: .18, hold: .9, gap: .02, text: String(name).toUpperCase(), ...data })
+      return big(kind ? { ...BIG[kind], ...data, kind } : { how: 'pour', size: .18, hold: .9, gap: .02, text: String(name).toUpperCase(), ...data })
     },
   }
 }
