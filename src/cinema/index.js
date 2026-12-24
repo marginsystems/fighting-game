@@ -32,7 +32,7 @@ export const quietFx = (fx) => new Proxy({}, { get: (_, name) => (name === 'rain
 
 // list, flashes: the scenes this director knows, by name
 export function createCinema({ world, events, list = world.mocap ? RECORDED.SCENES : SCENES, flashes = world.mocap ? RECORDED.FLASH : FLASH, table = world.mocap ? CINEMA_RECORDED : CINEMA }) {
-  const { cast, director } = world, u = world.post?.u, black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), paper = new THREE.Color(1, 1, 1)
+  const { cast, director } = world, u = world.post?.u, black = new THREE.MeshBasicMaterial({ name: 'ink', color: 0x000000, side: THREE.DoubleSide }), paper = new THREE.Color(1, 1, 1)
   let lie = null, run = null, flash = null, tail = 0, rest = null, serial = 0, last = null, inkLeft = 0, before = null, dark = 0, armed = 0, match = null, sharp = null
   const mood = (name, k) => world.stage.mood?.(name, k), kits = {}, post = world.post, cutBlur = () => post?.motion?.cut?.()
 

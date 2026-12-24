@@ -175,7 +175,7 @@ function breaker(s) {
       if (down > 0) for (const [n, k] of [['L', -1], ['R', 1]]) q.B.hand(n, [T[0] + .30 * k + .03 * Math.sin(t * .09 + k), lerp(T[1] - .02, T[1] - .34, smooth(LAND + 4, LAND + 24, t)), FRONT + .14], { k: down })          // her arms hang over the edge of the anvil
     },
     each(q, t, real) {
-      const b = q.body('b'), one = smooth(ONE - 4, ONE + 1, t) * (1 - smooth(70, 80, t)), two = smooth(TWO - 4, TWO + 1, t) * (1 - smooth(FLY - 4, FLY, t)), x = Math.max(one, two); if (x > 0 || K.x > 0) b.xray?.(x, t < 104 ? 'chest' : 'head'); K.x = x
+      const b = q.body('b'), one = smooth(ONE - 4, ONE + 1, t) * (1 - smooth(70, 80, t)), two = (t < TWO + 1 ? 0 : 1) * (1 - smooth(FLY - 4, FLY, t)), x = Math.max(one, two); if (x > 0 || K.x > 0) b.xray?.(x, t < 104 ? 'chest' : 'head'); K.x = x
       if (t >= ONE && !K.one) { K.one = true; b.crack?.('chest', 1) } if (t >= TWO && !K.two) { K.two = true; b.crack?.('head', .45) }
       if (ram && t >= 28 && !K.up) { K.up = true; ram.lift() } if (ram && t >= STAMP && K.up !== 'gone') { K.up = 'gone'; ram.drop() }
       // what lies under the ram is gone, what hangs over the edge falls to the floor

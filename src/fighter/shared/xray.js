@@ -265,9 +265,11 @@ void main() {
 }
 
 // what the normal programs get: out of the region nothing changes, inside they draw nothing the first time and a film the second time
-const FILM = { skin: [.045, .40], cloth: [.030, .26], leather: [.040, .30], metal: [.10, .46], hair: [0, .10], eyes: [.42, .62], teeth: [.30, .50] }
+const FILM = { skin: [.045, .40], cloth: [.030, .26], leather: [.040, .30], metal: [.10, .46], eyes: [.42, .62], teeth: [.30, .50] }
+// hair, straight on, at its edge, how much the opening glows on it, and where no skull is behind it: many fine layers all but vanish, one closed shell becomes dark glass over the skull and stays hair around it
+const LAYERS = [0, .10, .45, 0], SHELL = [.34, .70, .08, .96]
 const CHAPTERS = {
-  top: (kind) => `#ifndef CASTER\n${REGION}${kind === 'hair' ? '\nuniform float uXhair;' : ''}\n#endif`,
+  top: (kind) => `#ifndef CASTER\n${REGION}${kind === 'hair' ? '\nuniform float uXhair; uniform vec4 uXglass, uXhead;' : ''}\n#endif`,
   // a look into the head takes all of the hair along, or a bun would hang in the air alone
   cut: (kind) => /* glsl */`
   #ifndef CASTER
@@ -279,8 +281,8 @@ const CHAPTERS = {
     vec3 n = normalize(vNormal + 1e-5), v = normalize(vViewPosition); float side = 1. - clamp(abs(dot(n, v)), 0., 1.), blow = uXl.w * exp(-distance(vWorldAt, uXl.xyz) * 4.2), torn = noise3(vRest * 85.) * .6 + noise3(vRest * 230.) * .4;
     vec3 leak = vec3(.95, .27, .07) * blow * exp(min(xv, 0.) * 1.3);          // the blow shines a little way through the flesh around the opening
     if (uXpass > .5) {
-      float open = smoothstep(0., .95, xv + (torn - .5) * .30 * smoothstep(0., .25, xv)) * uXk.w, thin = mix(${FILM[kind][0].toFixed(3)}, ${FILM[kind][1].toFixed(3)}, side * side), a = mix(1., thin, open)${kind === 'hair' ? ' * a' : ''}, ash = open * (1. - open) * 4.;
-      vec3 dry = max(c - lightS, 0.) * (1. + leak * (1. - open)) * mix(1., .60, ash * torn), wet = lightS * mix(1. + leak * (1. - open), vec3(.40), open), warm = vec3(1.0, .40, .13) * (pow(side + 1e-4, 3.) * (.10 + .52 * blow) * open + ash * (.03 + .16 * blow) * torn)${kind === 'skin' ? '' : ' * .45'};
+      float open = smoothstep(0., .95, xv + (torn - .5) * .30 * smoothstep(0., .25, xv)) * uXk.w, thin = ${kind === 'hair' ? 'max(mix(uXglass.x, uXglass.y, side * side), uXglass.w * smoothstep(.085, .115, length(cross(-vViewPosition - (viewMatrix * vec4(uXhead.xyz, 1.)).xyz, v)) / uXhead.w))' : `mix(${FILM[kind].map((x) => x.toFixed(3)).join(', ')}, side * side)`}, a = mix(1., thin, open)${kind === 'hair' ? ' * a' : ''}, ash = open * (1. - open) * 4.;
+      vec3 dry = max(c - lightS, 0.) * (1. + leak * (1. - open)) * mix(1., .60, ash * torn), wet = lightS * mix(1. + leak * (1. - open), vec3(.40), open), warm = vec3(1.0, .40, .13) * (pow(side + 1e-4, 3.) * (.10 + .52 * blow) * open + ash * (.03 + .16 * blow) * torn)${kind === 'skin' ? '' : kind === 'hair' ? ' * uXglass.z' : ' * .45'};
       gl_FragColor = vec4(dry * a + wet * max(a, .55 * open)${kind === 'hair' ? ' * a' : ''} + warm, a); return;
     }
     c += c * leak;
@@ -299,7 +301,7 @@ const HITS = { head: [[.105, .085, .038], .024, .021], jaw: [[.055, -.055, .042]
 export class Xray {
   constructor(body, kit, renderer, quality) {
     Object.assign(this, { body, low: quality === 'low' }); this.amount = 0; this.target = null; this.pulse = 0; this.clock = 0; this.cracks = new Map(); this.pool = new Map(); this.waiting = []
-    this.u = { uXa: { value: new THREE.Vector4(0, 0, 0, 0) }, uXb: { value: new THREE.Vector4(0, 0, 0, 0) }, uXk: { value: new THREE.Vector4(0, 0, 0, 0) }, uXl: { value: new THREE.Vector4(0, 0, 0, 0) }, uXpass: { value: 0 }, uXhair: { value: 1 } }; this.glsl = CHAPTERS
+    this.u = { uXa: { value: new THREE.Vector4(0, 0, 0, 0) }, uXb: { value: new THREE.Vector4(0, 0, 0, 0) }, uXk: { value: new THREE.Vector4(0, 0, 0, 0) }, uXl: { value: new THREE.Vector4(0, 0, 0, 0) }, uXpass: { value: 0 }, uXhair: { value: 1 }, uXglass: { value: new THREE.Vector4(...(body.under ? SHELL : LAYERS)) }, uXhead: { value: new THREE.Vector4(0, 0, 0, 1) } }; this.glsl = CHAPTERS
   }
   // loads the skeleton and fits it, so that the first look costs no waiting
   // a file that did not come is asked for again after a while, not with every picture
@@ -327,7 +329,7 @@ export class Xray {
       // the same program again: once only for the depth of the nearest layer, once as a film
       for (const pass of [2, 1]) {
         const c = new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, premultipliedAlpha: true, depthWrite: pass === 2, colorWrite: pass === 1 }); c.name = base.name + (pass === 2 ? ' lid' : ' film'); c.defines = { ...base.defines }; c.forceSinglePass = true
-        c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey(); if (part.kind === 'hair' && pass === 2) continue
+        c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey(); if (part.kind === 'hair' && pass === 2 && !body.under) continue          // cards have holes: only a closed shell can say how near it is
         const o = like(new THREE.SkinnedMesh(m.geometry, c)); o.bindMode = 'detached'; o.bind(body.plainBones, new THREE.Matrix4()); put(o, pass === 2 ? -3 : part.kind === 'hair' ? -1 : -2); o.receiveShadow = true; this.parts.push(o)
         o.onBeforeRender = (...x) => { if (x[4] !== c) return m.onBeforeRender(...x); if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }
       }
@@ -361,7 +363,7 @@ export class Xray {
     for (let i = 0; i < n; i++) write(i, rig.q[i], sub(rig.p[i], rot(rig.q[i], f.rest[i])), body.pose[(many + this.joint[i]) * 4 + 3])
     const q = qmul(rig.q[head], qz(-.33 * clamp(body.act?.x.jaw || 0))), hinge = add(rig.p[head], rot(rig.q[head], sub(f.hinge, f.rest[head]))); write(f.jaw, q, sub(hinge, rot(q, f.hinge)), body.pose[(many + this.joint[head]) * 4 + 3]); this.tBones.needsUpdate = true
     const g = body.group.position, world = (p) => [p[0] * body.facing + g.x, p[1] + g.y, p[2] + g.z], t = this.target, size = f.tall, on = (i, o) => world(add(rig.p[i], rot(rig.q[i], o)))
-    this.headAt.value.set(...on(head, [.03, .10, 0])); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1); u.uXhair.value = t && t.a === head && t.b === head ? 1 / (.1 + 1.9 * smooth(.3, .7, this.amount)) : 1      // at the head all the hair opens, and it is back before the skin has closed
+    this.headAt.value.set(...on(head, [.03, .10, 0])); u.uXhead.value.set(...on(head, [.012, .098, 0]), size); const a = t ? on(t.a, t.oa) : world(rig.p[body.skeleton.index.get('chest')]), b = t ? on(t.b, t.ob) : a; u.uXa.value.set(...a, t ? t.r * size * (.45 + .55 * this.amount) : 9); u.uXb.value.set(...b, t ? 0 : 1); u.uXhair.value = t && t.a === head && t.b === head ? 1 / (.1 + 1.9 * smooth(.3, .7, this.amount)) : 1      // at the head all the hair opens, and it is back before the skin has closed
     const last = this.last?.mesh.visible ? this.last : null, c = last ? this.placeOf(last) : [0, 1, 2].map((i) => (a[i] + b[i]) / 2); u.uXl.value.set(...c, smooth(0, .3, this.amount) * (.56 + .42 * this.pulse))
   }
   // the joint of the skeleton that carries a bone: the jaw hangs on the head
