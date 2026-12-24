@@ -57,12 +57,31 @@ attribute vec4 along, hair; uniform vec2 uPix; varying vec4 vAlong, vHair; varyi
 #include <shadowmap_pars_vertex>
 #include <clipping_planes_pars_vertex>
 ${MOVE}
+#ifdef BALLS
+uniform vec4 uBall[2], uLook; uniform float uBulge;   // the eyeballs in the resting head; where their clear front looks and how wide it is (squared); how far it stands out
+// lids, lashes and the wet rim lie on the ball and make room for its clear front, however the eyes look and the face moves
+void lidded(inout vec3 p) {
+  for (int i = 0; i < 2; i++) {
+    vec3 d = p - uBall[i].xyz; float l = length(d), on = 1., gap = .00022; if (l > uBall[i].w * 1.35 || l < 1e-4) continue; d /= l;
+    #ifdef SKIN
+    vec3 o = position - uBall[i].xyz; on = smoothstep(-.10, .25, dot(normal, o) / max(length(o), 1e-4));   // the inner side of a lid stays where it is
+    #endif
+    #ifdef EYES
+    if (uv.x > -.5) continue; gap = mix(.00010, .00002, uv.y);
+    #endif
+    float x = uBall[i].w + uBulge * max(0., 1. - (2. - 2. * dot(d, uLook.xyz)) / uLook.w) + gap - l; p += d * on * .5 * (x + sqrt(x * x + 3e-8));
+  }
+}
+#endif
 //VTOP
 void main() {
   #include <color_vertex>
   vec3 objectNormal = normal, transformed = position;
   #include <morphnormal_vertex>
   #include <morphtarget_vertex>
+  #ifdef BALLS
+  lidded(transformed);
+  #endif
   objectNormal = normalize(objectNormal); vRest = position; vRestN = normal; vMap = uv;
   move(transformed, objectNormal);
   //VERTEX
@@ -163,7 +182,7 @@ const EACH_LAMP = /* glsl */`
   }
   #pragma unroll_loop_end
   #endif
-  for (int i = 0; i < 4; i++) if (uFlashAt[i].w > 0.) { vec3 v = (viewMatrix * vec4(uFlashAt[i].xyz, 1.)).xyz - S.P; float d2 = dot(v, v), r = uFlashAt[i].w, k = saturate(1. - d2 * d2 / (r * r * r * r)); if (k > 0.) shine(S, v / sqrt(d2), uFlashCol[i] * k * k / (d2 + .02), 1., vec3(1., 1., 9.)); }
+  for (int i = 0; i < 4; i++) if (uFlashAt[i].w > 0.) { vec3 v = (viewMatrix * vec4(uFlashAt[i].xyz, 1.)).xyz - S.P; float d2 = dot(v, v), r = uFlashAt[i].w, k = saturate(1. - d2 * d2 / (r * r * r * r)); if (k > 0.) shine(S, v / sqrt(max(d2, 1e-6)), uFlashCol[i] * k * k / (d2 + .02), 1., vec3(1., 1., 9.)); }
   #ifndef LOW
   for (int i = 0; i < 2; i++) if (uRim[i].w > 0.) { vec3 l = normalize(uRim[i].xyz); float edge = pow(1. - saturate(dot(S.N0, S.V)), 1.5); shine(S, l, uRimCol[i] * uRim[i].w * edge * (.25 + .75 * S.ao) * smoothstep(-.6, .5, dot(S.N0, l)), 1., vec3(1., 1., 9.)); }
   #endif
@@ -194,12 +213,14 @@ float lay(float layer, vec3 at, float size, vec3 w, inout vec3 slope, float amou
   if (w.z > .02) { vec3 t = textureGrad(tDetail, vec3(at.x, at.y, layer), X.xy, Y.xy).rgb; vec2 s = slopeOf(t.rg) * w.z * amount; slope += grad[0] * s.x + grad[1] * s.y; h += t.b * w.z; }
   return h;
 }
-vec3 sides(vec3 n) { vec3 w = pow(abs(normalize(n)), vec3(5.)); return w / (w.x + w.y + w.z); }
-float ggx(float a, float nh) { float d = nh * nh * (a * a - 1.) + 1.; return a * a / (PI * d * d); }
+vec3 sides(vec3 n) { vec3 w = pow(abs(normalize(n + 1e-5)), vec3(5.)); return w / (w.x + w.y + w.z); }
+float ggx(float a, float nh) { a = max(a, 2e-3); float d = nh * nh * (a * a - 1.) + 1.; return a * a / (PI * d * d); }
 float vis(float a, float nl, float nv) { float k = a * .5; return .25 / max((nl * (1. - k) + k) * (nv * (1. - k) + k), 1e-3); }
 vec3 fres(vec3 f0, float vh) { float f = pow(1. - vh, 5.); return f0 + (1. - f0) * f; }
 vec2 envBrdf(float r, float nv) { vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
 // a highlight may be bright, but it never burns to a white patch
+// one broken number would become a black box in the glow: it ends here (max gives its first value back when the second is no number)
+vec3 safe(vec3 c) { return min(max(vec3(0.), c), vec3(60.)); }
 vec3 soften(vec3 l, float top) { float m = max(l.r, max(l.g, l.b)); return m > .6 ? l * (.6 + top * (1. - exp(-(m - .6) / top))) / m : l; }
 float calm(vec3 n, float r) { vec3 x = dFdx(n), y = dFdy(n); return sqrt(clamp(r * r + min(.6 * (dot(x, x) + dot(y, y)), .20), 0., 1.)); }   // no sparkle from detail smaller than a pixel
 float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -220,7 +241,7 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   // light that comes out of ears, nostrils and fingers from behind
   float flesh = mix(7., .70, S.thin * S.thin), deep = own.z < 8. ? max(own.z * 130., .35) : flesh; vec3 t = passing(min(deep, flesh)) * saturate(.06 - n0) * smoothstep(0., .004, own.z); lightD += C * t * far * mix(.30, 1., S.thin) * 1.7;
   if (n0 <= -.1) return;
-  vec3 H = normalize(L + S.V); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), nls = saturate(nl), a1 = S.k1 * S.k1, a2 = S.k2 * S.k2, f = .028 + .972 * pow(1. - vh, 5.), open = own.x * far * smoothstep(0., .12, n0 + .06);
+  vec3 H = normalize(L + S.V + 1e-5); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), nls = saturate(nl), a1 = S.k1 * S.k1, a2 = S.k2 * S.k2, f = .028 + .972 * pow(1. - vh, 5.), open = own.x * far * smoothstep(0., .12, n0 + .06);
   float oil = (.58 * ggx(a2, nh) * vis(a2, nls, nv) + .42 * ggx(a1, nh) * vis(a1, nls, nv)) * f * S.cav;
   if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); oil = oil * (1. - S.film * .35) + S.film * ggx(S.drop, h) * vis(S.drop, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w / max(nls, .05); }
   lightS += C * min(oil * nls, 40.) * open * S.ao;
@@ -233,7 +254,7 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   own.x = mix(own.x, 1., .5 * S.thin);
   #endif
   float nl = dot(S.N, L), n0 = dot(S.N0, L), lit = own.x * far; if (max(nl, n0) <= -.2) return;
-  vec3 H = normalize(L + S.V); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), a = S.rough * S.rough, nls = saturate(nl) * smoothstep(-.02, .10, n0), micro = saturate(nl + 2. * S.ao * S.ao - .7);
+  vec3 H = normalize(L + S.V + 1e-5); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), a = S.rough * S.rough, nls = saturate(nl) * smoothstep(-.02, .10, n0), micro = saturate(nl + 2. * S.ao * S.ao - .7);
   #ifdef CLOTH
   float wrap = saturate((nl + .18) / 1.18); lightD += C * mix(wrap * wrap * 1.05, nls, .55) * lit * mix(1., micro, .7) * (1. - S.metal);
   float sh = max(1. - nh * nh, .0078), ia = 1. / (uFuzzR * uFuzzR); lightS += C * uFuzz * (2. + ia) * pow(sh, ia * .5) / (2. * PI) * saturate(1. / (4. * (nls + nv - nls * nv))) * nls * lit * S.ao * (1. - S.wet * .8);
@@ -322,7 +343,7 @@ void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
-  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0);
+  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal + 1e-6); frames(S.N0);
   vec3 col = (uHas.x > .5 ? texture2D(tMap, vMap).rgb * uColour : uPlain) * uTone, orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .5, 0.), mask = uHas.w > .5 ? texture2D(tMask, vMap).rgb : vec3(.12, .5, 0.);
   float work = vFlesh.y, head = smoothstep(.35, .8, vFlesh.z), near = length(vViewPosition), close = smoothstep(5.5, 1.2, near); vec3 slope = vec3(0.), w3 = sides(vRestN);
   if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump * (1. + .75 * work); slope += gu * s.x - gv * s.y; }
@@ -365,7 +386,7 @@ void main() {
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, 1.1);
   //END
-  gl_FragColor = vec4(c, diffuseColor.a);
+  c = safe(c); gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`,
 
@@ -378,7 +399,7 @@ void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
-  float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal) * side; frames(S.N0);
+  float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal + 1e-6) * side; frames(S.N0);
   vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); if (tex.a < .4) discard; vec3 col = tex.rgb * (uHas.x > .5 ? uColour : vec3(1.)), orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : uPlainOrm; vec3 slope = vec3(0.); float near = length(vViewPosition), close = smoothstep(7., 1.5, near), h = .5;
   if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
   if (uFine.z > 0.) { vec2 u = vMap * uMetre / uFine.y; vec3 t = texture(tDetail, vec3(u, uFine.x)).rgb; vec2 s = slopeOf(t.rg) * uFine.z * close; slope += gu * s.x + gv * s.y; h = mix(.6, t.b, close); }
@@ -418,7 +439,7 @@ void main() {
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + soften(lightS, mix(1.1, 2.6, S.metal));
   //END
-  gl_FragColor = vec4(c, diffuseColor.a);
+  c = safe(c); gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth; uniform vec2 uTooth;'),
 
@@ -436,7 +457,7 @@ void main() {
   //CUT
   float side = gl_FrontFacing ? 1. : -1., a, t, open, n_ = .5; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.ao = 1.; vec3 col = uPlain, slope = vec3(0.);
   #ifdef GROWN
-  S.N0 = normalize(vNormal); frames(S.N0); t = vHair.w; strand = vHair.z; melt = smoothstep(.00022, .00080, uPix.x * vViewPosition.z); loose = step(.5, vHair.y); vec3 way = vAlong.xyz / max(length(vAlong.xyz), 1e-4);
+  S.N0 = normalize(vNormal + 1e-6); frames(S.N0); t = vHair.w; strand = vHair.z; melt = smoothstep(.00022, .00080, uPix.x * vViewPosition.z); loose = step(.5, vHair.y); vec3 way = vAlong.xyz / max(length(vAlong.xyz), 1e-4);
   if (loose > .5) { a = vHair.x * smoothstep(1.02, .60, t) * smoothstep(-.03, .10, t); open = smoothstep(-.05, .75, t); S.T = way; S.N = normalize(S.N0 + cross(way, S.V) * vAlong.w * .35); }
   else {                                               // the undercoat: hairs too many and too short to draw one by one
     // short strokes along the way the hair lies, in small fields of a few millimetres; they melt into one tone when they get smaller than a pixel
@@ -447,7 +468,7 @@ void main() {
   float grey = mix(step(1. - uHair.z, fract(strand * 13.73)), uHair.z, melt) * loose; col = mix(col * mix(vec3(1.), loose > .5 ? mix(vec3(.45, .43, .42), vec3(1.9, 1.75, 1.6), mix(fract(strand * 7.31), .42, melt * .8)) : vec3(.52 + .30 * n_), uHair.w), vec3(.17, .165, .155), grey); col *= mix(vec3(.75), uTip, t);
   S.cav = mix(.35, 1., open) * uGrey.y; S.ao = mix(.38, 1., open); S.rough = .4;
   #else
-  S.N0 = normalize(vNormal) * side; frames(S.N0); vec2 at = vec2(vMap.x * uHair.x, clamp(vMap.y, .01, .99)); vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(1.); vec3 orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .4, 0.), st = texture(tDetail, vec3(at, STRANDS)).rgb;
+  S.N0 = normalize(vNormal + 1e-6) * side; frames(S.N0); vec2 at = vec2(vMap.x * uHair.x, clamp(vMap.y, .01, .99)); vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(1.); vec3 orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .4, 0.), st = texture(tDetail, vec3(at, STRANDS)).rgb;
   a = tex.a; a = saturate((a - .5) / max(fwidth(a), .02) + .5); if (a < .02) discard; t = vMap.y; strand = st.r; open = mix(.35, 1., st.g);
   col = (uHas.x < .5 ? uPlain : uGrey.x > 0. ? uPlain * clamp(luminance(tex.rgb) / uGrey.x, .3, 1.8) : tex.rgb * uColour) * mix(1., mix(.62, 1.35, st.r), uHair.w); col = mix(col, col * uTip, smoothstep(.55, 1., t) * .5);
   if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope = gu * s.x - gv * s.y; }
@@ -460,7 +481,7 @@ void main() {
   float over = dot(S.T, reflect(-S.V, S.N)); lightD += amb * S.ao; lightS += sky * .045 * S.ao * S.cav * sqrt(max(0., 1. - over * over));
   vec3 c = S.col * RECIPROCAL_PI * lightD * S.ao + lightS;
   //END
-  gl_FragColor = vec4(c, a * diffuseColor.a);
+  c = safe(c); gl_FragColor = vec4(c, a * diffuseColor.a);
   #include <fog_fragment>
 }`,
 
@@ -486,7 +507,7 @@ void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
-  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0); bool rim = vMap.x < -.5;
+  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal + 1e-6); frames(S.N0); bool rim = vMap.x < -.5;
   vec3 b = normalize(vBall), v = normalize(vBallV), h = normalize(vHead); float r = length(b.yz), limb = clamp(6.45 / uEye.x, .36, .50), inside = 1. - smoothstep(limb - .035, limb + .020, r), own_ = vRest.z > 0. ? 1. : -1.;
   // where this point is between the lids, in millimetres
   float turnAt = atan(h.z * own_, max(h.x, 1e-3)), k24 = clamp((turnAt / 1.45 + 1.) * 11.5, 0., 22.999); int i24 = int(k24); vec4 e4 = mix(uLids[i24], uLids[i24 + 1], fract(k24)); vec2 e = own_ > 0. ? e4.xy : e4.zw; float tall = asin(clamp(h.y, -1., 1.)), top = (mix(e.y, e.x + .05, saturate(uLid)) - tall) * uEye.x, low = (tall - e.x) * uEye.x, inner = (turnAt - uEye.y) * uEye.x, outer = (uEye.z - turnAt) * uEye.x;
@@ -519,7 +540,7 @@ void main() {
   { vec3 m = reflect(-normalize(vHeadV), normalize(h + cn - b)); float level = rim ? 0. : min(luminance(amb) * .45 + luminance(lightD) * .30, 2.2); lightS += mix(vec3(1.), amb / max(luminance(amb), 1e-3), .4) * level * (softBox(m, vec3(.80, .36, .40), vec2(.105, .130), .62) * 1.7 + softBox(m, vec3(.66, -.02, -.72), vec2(.15, .20), .9) * .22) * mix(.16, 1., eyeIn); }
   vec3 c = S.col * RECIPROCAL_PI * lightD + lightS * open;
   //END
-  gl_FragColor = vec4(c, diffuseColor.a);
+  c = safe(c); gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
 }`,
 }

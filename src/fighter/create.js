@@ -9,7 +9,7 @@ import { roundBody } from './shared/refine.js'
 import { Flesh } from './shared/flesh.js'
 import { Joints } from './shared/joints.js'
 import { jointName } from './pack.js'
-import { Face } from './shared/face.js'
+import { Face, ballOf } from './shared/face.js'
 import { Sim, bodyShapes } from './shared/sim.js'
 import { Hurt } from './shared/hurt.js'
 import { Lamps, caster } from './shared/lamps.js'
@@ -43,8 +43,10 @@ class Fighter {
     this.u = {
       uPose: { value: this.tPose }, uDqs: { value: .82 }, uSwell: { value: this.flesh.swell }, uWork: { value: new Float32Array(24) }, uWaveAt: { value: four() }, uWaveGo: { value: four() }, uWaveDir: { value: four() }, uTime: { value: 0 }, uWet: { value: 0 }, uSweat: { value: 0 },
       uField: { value: new THREE.Vector4(0, 1, 1, 1) }, streetDirection: { value: null }, streetColor: { value: null }, gridOrigin: { value: new THREE.Vector3() }, gridSpacing: { value: new THREE.Vector3(1, 1, 1) }, gridCounts: { value: new THREE.Vector3(1, 1, 1) }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
-      uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: [new THREE.Vector3(1.15, 1.45, 1.9), new THREE.Vector3(2.3, 1.25, .62)] },
+      uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: [new THREE.Vector3(1.65, 2.0, 2.5), new THREE.Vector3(3.0, 1.75, .95)] },
     }
+    // the eyeballs in the resting head: the lids lie on them and bulge over the clear front, wherever it looks
+    const [e0, e1 = e0] = this.eyes; if (e0) Object.assign(this.u, { uBall: { value: [e0, e1].map((e) => new THREE.Vector4(...e.at, e.ball.r)) }, uLook: { value: new THREE.Vector4(1, 0, 0, Math.max(e0.ball.wide, e1.ball.wide) ** 2) }, uBulge: { value: Math.max(e0.ball.out, e1.ball.out) } })
     this.flesh.u = this.u
     // a plain three.js skeleton as well, so that other passes over the scene still move the body
     // whatever adds to the drawing programs: { u: uniforms, glsl: chapters of glsl.js, update(dt, real), reset(), dispose() }
@@ -61,7 +63,7 @@ class Fighter {
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); part.weights = m.morphTargetInfluences; return m
     })
-    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.rig = null; this.lamps.add(this); this.reset()
+    this.act = new Face(this.parts, who.charCodeAt(0) * 7 + 3); this.act.fit(this.lids || []); this.rig = null; this.lamps.add(this); this.reset()
   }
   // for the test page: show one number of the light instead of the picture
   peek(expression) { this.debug = expression; this.key = expression || ''; for (const m of this.meshes) m.material.needsUpdate = true }
@@ -74,8 +76,8 @@ class Fighter {
       for (const s of [1, -1]) {
         const lo = [9, 9, 9], hi = [-9, -9, -9], own = []; for (let i = 0; i < n; i++) if (p[i * 3 + 2] * s > 0) { own.push(i); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[i * 3 + c]); hi[c] = Math.max(hi[c], p[i * 3 + c]) } }
         if (!own.length) continue
-        const r = Math.max(hi[1] - lo[1], hi[2] - lo[2]) / 2, mid = [hi[0] - lo[0] > r * 1.3 ? (hi[0] + lo[0]) / 2 : hi[0] - r, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2], k = this.bones.length
-        this.bones.push({ name: s > 0 ? 'eyeR' : 'eyeL', up: head, p: mid, q: Q0, eye: true }); this.index.set(s > 0 ? 'eyeR' : 'eyeL', k); out.push({ k, mid, r })
+        const r = Math.max(hi[1] - lo[1], hi[2] - lo[2]) / 2, mid = [hi[0] - lo[0] > r * 1.3 ? (hi[0] + lo[0]) / 2 : hi[0] - r, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2], k = this.bones.length, ball = ballOf(own.map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]), mid, r), at = [mid[0] - ball.back, mid[1], mid[2]]
+        this.bones.push({ name: s > 0 ? 'eyeR' : 'eyeL', up: head, p: at, q: Q0, eye: true }); this.index.set(s > 0 ? 'eyeR' : 'eyeL', k); out.push({ k, mid, r, ball, at })
         for (const i of own) { si.set([k, 0, 0, 0], i * 4); sw.set([1, 0, 0, 0], i * 4); const d = unit(sub([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], mid)); nr.set(d, i * 3) }
       }
     }
@@ -134,7 +136,7 @@ class Fighter {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil
+    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; if (this.u.uLook) { const [x, y, z] = rot(this.act.gaze, [1, 0, 0]), l = this.u.uLook.value; l.set(x, y, z, l.w) }
     this.follow(); if (!this.sim.empty) { this.sim.update(this.P, this.D, dt, real); this.sim.write(this.P, this.D) } this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send()
     for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows

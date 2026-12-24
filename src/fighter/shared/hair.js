@@ -208,6 +208,7 @@ function grow(coat, skin, piece, kind, own, over, rand, eyes) {
     const at = mix(P[t[0]], P[t[1]], P[t[2]], w), nn = unit(mix(N[t[0]], N[t[1]], N[t[2]], w)), x = unit(cross(nn, Math.abs(nn[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), y = cross(nn, x), high = over(at, nn); let hit = high >= 0 ? 2 : 0
     for (const [u, v] of ring) if (over([at[0] + (x[0] * u + y[0] * v) * soft, at[1] + (x[1] * u + y[1] * v) * soft, at[2] + (x[2] * u + y[2] * v) * soft], nn) >= 0) hit++
     if (hit && kind === 'beard' && skin.net.first(mad(at, nn, .0008), nn, .009) > 0) hit = 0   // inside of the lips: no hair
+    if (hit && kind === 'brow' && eye && len(sub(at, eye.mid)) < eye.r * 1.45) hit = 0        // and no brow on a lid
     return [at, nn, smooth(kind === 'brow' ? .34 : .12, kind === 'brow' ? 1 : .92, hit / 8), Math.max(high, 0)]
   }
   // a first look at the corners and the middle of each triangle: inside the hair big steps are enough, along its outline they are fine
