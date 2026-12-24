@@ -188,10 +188,12 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     follow(side, where, dt, swings = true) {
       const took = dt > 1e-6 ? dt : 1 / 60          // in the picture in which a blow lands time stands still already, but the fist has just made the last and fastest piece of its way
       const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
+      // a flash step in a scene carries the whole body along faster than anybody runs. Every smear would be a bar of light across the hall, so there is none
+      const hip = eyeOf(where, 'root'), was = last[side].hip ??= [0, 0, 0]; let calmly = 1; if (hip) { calmly = 1 - smooth(9, 18, Math.hypot(hip[0] - was[0], hip[1] - was[1], hip[2] - was[2]) / took); for (let k = 0; k < 3; k++) was[k] = hip[k] }
       let kick = 0; for (let i = 0; i < 4; i++) {
         const [end, joint, more, fine, thick] = LIMBS[i], a = where(joint), b = where(end), q = last[side][end] ??= { on: false, a: [0, 0, 0], b: [0, 0, 0] }; if (!a || !b) continue
         const c = typeof more === 'string' ? where(more) : b, l = c === b ? 1 + more / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1) : 1; for (let k = 0; k < 3; k++) W[k] = a[k] + (c[k] - a[k]) * l
-        const out = Math.hypot(W[0] - q.b[0], W[1] - q.b[1], W[2] - q.b[2]), up = Math.hypot(a[0] - q.a[0], a[1] - q.a[1], a[2] - q.a[2]), k = swings && q.on && now > calm[side] && out < Math.min(2.4, took * 130) ? i < 2 ? smooth(10, 30, out / took) : smooth(14, 34, out / took) * (1 - .95 * kick) : 0; if (i < 2) kick = Math.max(kick, k)          // further than that nobody swings: the pose was changed
+        const out = Math.hypot(W[0] - q.b[0], W[1] - q.b[1], W[2] - q.b[2]), up = Math.hypot(a[0] - q.a[0], a[1] - q.a[1], a[2] - q.a[2]), k = swings && q.on && now > calm[side] && out < Math.min(2.4, took * 130) ? (i < 2 ? smooth(10, 30, out / took) : smooth(14, 34, out / took) * (1 - .95 * kick)) * calmly : 0; if (i < 2) kick = Math.max(kick, k)          // further than that nobody swings: the pose was changed
         if (k > 0) trails.add(100 + side * 10 + i, W[0], W[1], W[2], k, thick, .17, 0, AIR, AIR, AIR, a, clamp(up / Math.max(out, 1e-3), .15, 1), fine); q.on = true; for (let k = 0; k < 3; k++) { q.a[k] = a[k]; q.b[k] = W[k] }
       }
     },

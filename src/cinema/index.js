@@ -103,7 +103,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   const again = world.again = createAgain({ world, events, lens, grade, keep, cutBlur, edge: EDGE })
   const d0 = (s) => s.d.stay && s.over
   function overs(s) {
-    const o = [0, 1].map((i) => (s.tracks[i] ? { name: 'scene', t: s.t, key: s.key, blend: s.d.melt ?? 7, x: s.x, y: 0, slide: true, ...(world.mocap ? { face: s.face } : {}) } : undefined))
+    const o = [0, 1].map((i) => (s.tracks[i] ? { name: 'scene', t: s.t, key: s.key, blend: s.d.melt ?? 7, x: s.x, y: 0, slide: true, ...(world.mocap ? { face: s.face } : {}) } : undefined)); o.by = s.side          // by: who carries it out
     o.fix = (_, spots) => { for (const b of [s.A, s.B]) { b.o = world.mocap ? 0 : s.face * s.x; b.rig.open?.() } if (s.off) s.B.shift([s.off, 0, 0]); s.d.fix?.(s, s.t); for (const b of [s.A, s.B]) b.rig.close?.(); for (const [b, i] of [[s.A, s.side], [s.B, 1 - s.side]]) if (s.tracks[i]) { const p = b.at('root'); spots[i].x = s.w(p)[0]; spots[i].y = Math.max(0, p[1] - b.rig.stand) } }
     return o
   }
@@ -160,7 +160,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     // the short stop when a super starts: the rules stand still, the fighter draws breath
     flashing(real, m) {
       const f = flash; f.t += real * 60; const h = cast[f.side]; if (f.t >= f.d.len || !(m?.stop > 0) && f.t > 3) { flash = null; armed = .6; director.stop(.2); this.over = []; tail = 0; return }
-      this.over = []; this.over[f.side] = { name: 'flash', t: f.t, key: f.key, blend: 3, slide: true, df: real * 60, dt: real }; grade(f.d.grade, smooth(0, 8, f.t))
+      this.over = []; this.over[f.side] = { name: 'flash', t: f.t, key: f.key, blend: 3, slide: true, df: real * 60, dt: real }; this.over.by = f.side; grade(f.d.grade, smooth(0, 8, f.t))
     },
   }
 

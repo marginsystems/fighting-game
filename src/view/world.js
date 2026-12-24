@@ -52,7 +52,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
     listen(events) { for (const name of ['hit', 'block']) events.on(name, (e) => { if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return; landed = { by: e.by, side: e.side, left: .12 }; const p = aim.at[e.by]; if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 } }); feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events) },          // the spark sits where the limb touches, so this comes before everybody who looks at the place
     // m: the match, a: how far between two steps (0..1), df: steps since the last picture, dt: slowed seconds, real: true seconds
-    // over: what a scene puts in place of the fight, [{ name, t, key, x, y, ... }, ...]. over.fix(cast, spots) may move the solved bodies so that they touch
+    // over: what a scene puts in place of the fight, [{ name, t, key, x, y, ... }, ...]. over.fix(cast, spots) may move the solved bodies so that they touch, over.by is the side that strikes in it (a replay names none: in slow motion the smear of a kick would hang there like paint)
     update(m, a, df, dt, real, over = []) {
       time += real; last = real; const still = m.stop > 0 ? 1 : a, eyes = cast.map(eye)
       const spots = cast.map((h, i) => {
@@ -69,7 +69,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       })
       over.fix?.(cast, spots)
       if (mocap) stand(m, spots, df, real, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
-      moods.update(m, over, real); cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, !!over[i] || m.f[i].state === 'attack') })
+      moods.update(m, over, real); cast.forEach((h, i) => { h.body.setPose(h.anim.rig, h.face, dt); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack') })
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
