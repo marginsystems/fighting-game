@@ -16,7 +16,7 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). There is nothing to install, and touch controls and gamepads work.
 
-<p align="center"><img src="docs/fight.gif" alt="Sable kicks Mako in the head, the picture stops, sparks fly and he is thrown back in slow motion"></p>
+<p align="center"><img src="docs/fight.webp" width="880" alt="Sable kicks Mako in bullet time, sparks fly where her foot lands. Then a counter: the camera swings around the blow, he flies into the rail and she follows him into the air"></p>
 
 ## The fighters
 
