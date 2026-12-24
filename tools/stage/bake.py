@@ -12,12 +12,13 @@ Writes into public/stage:
                                     vertices are worked out from it, because the vertices of a post or a rail often sit hidden inside the next part
   field.bin                         the light field: what arrives from six sides (+x -x +y -y +z -z), red green blue, cool then hot = 36 bytes per point. First the fine volume over
                                     the fight, then the wide one of the hall (layout.json: probes, hall_probes). Key, pour and furnace shine live on the fighters, so only their
-                                    bounce is in it. Then one such entry for every moving machine part and for every worker of the crowd (here with all direct light but the key)
+                                    bounce is in it. Then one such entry for every moving machine part, for every worker of the crowd and for points on the ways of those
+                                    who walk (here with all direct light but the key)
   grid.json                         where the floor map lies
   env.webp                          a panorama of the place for reflections
   bake.json                         sizes, ranges and the list of what lies where in the .bin files
 Options: --blend file, --size 1024 (light map), --floor 1024 (floor map), --samples 48, --probes 64 (samples per probe direction), --env 96 (samples),
-  --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,env, --out folder,
+  --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,people,env (people: what stands behind the volumes in field.bin, a minute), --out folder,
   --resume (keeps every finished pass in the cache and goes on from there after a stop)"""
 import json, math, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -232,8 +233,8 @@ def measure(places, ways, runs, tile=1, gap=.001, samples=None):
 
 
 def people():
-    """Where the chest of every worker is, in the order of the rows in layout.json."""
-    return [[a + (b - a) * (.5 if r['n'] == 1 else i / (r['n'] - 1)) + (1.35 if k == 1 else 0) for k, (a, b) in enumerate(zip(r['from'], r['to']))] for r in L['crowd'] for i in range(r['n'])]
+    """Where the chest of every worker is, in the order of the rows in layout.json; then points along the ways of those who walk."""
+    return [[a + (b - a) * (.5 if n == 1 else i / (n - 1)) + (1.35 if k == 1 else 0) for k, (a, b) in enumerate(zip(r['from'], r['to']))] for r in L['crowd'] + L['patrol'] for n in [r.get('n') or r['lit']] for i in range(n)]
 
 
 def machines():
@@ -250,20 +251,29 @@ def tight(a):
     q = RANGE['probe']; return np.clip(np.round(np.log2(1 + np.clip(a, 0, q) * 200) / np.log2(1 + q * 200) * 255), 0, 255).astype(np.uint8)
 
 
+def arrive(places, samples=None):
+    """What arrives from six sides at places: cold with the bounce of the key light, hot with the bounce of pour and furnace, and the direct light of those two."""
+    six = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); cool, key, hot, sun, back = [a.reshape(-1, 6, 3) for a in measure(np.repeat(places, 6, 0), np.tile(six, (len(places), 1)), [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (['hot'], ('DIRECT', 'INDIRECT')), (['pour', 'furnace'], ('DIRECT',)), (['pour', 'furnace'], ('INDIRECT',))], tile=2, samples=samples)]
+    return cool + key, hot + back, sun
+
+
+def people_only(meta, volumes=None):
+    """What stands behind the volumes in field.bin: one entry for every moving part, every worker and every point on the ways, here with all direct light but the key. Alone (--only people, a minute) it keeps the volumes that are in the file."""
+    f = meta['field']; path = f'{OUT}/field.bin'; n = sum(int(np.prod(v['counts'])) for v in f['volumes']); volumes = volumes or open(path, 'rb').read()[:n * 36]; parts, crowd = machines(), people(); cool, hot, sun = arrive(np.array([*parts.values(), *crowd]), PSPP * 4)
+    open(path, 'wb').write(volumes + tight(np.concatenate([cool, hot + sun], 1)).tobytes()); f.update(parts=list(parts), people=len(crowd)); assert os.path.getsize(path) == (n + len(parts) + len(crowd)) * 36; say('field.bin %d kB' % (os.path.getsize(path) // 1000), '| parts', len(parts), 'workers and points on their ways', len(crowd))
+
+
 def probes(meta):
     """The light field: what arrives from six sides at every point of two volumes, a fine one over the fight and a wide one for the whole hall."""
     vols = [dict(L[n]) for n in ('probes', 'hall_probes')]; sets = []
     for g in vols: nx, ny, nz = g['counts']; z, y, x = np.meshgrid(np.arange(nz), np.arange(ny), np.arange(nx), indexing='ij'); sets.append(np.array(g['origin']) + np.stack([x, y, z], -1).reshape(-1, 3) * np.array(g['spacing']))
-    pts = np.concatenate(sets); n = len(pts); parts, crowd = machines(), people(); every = np.concatenate([pts, np.array(list(parts.values())).reshape(-1, 3), np.array(crowd)])
-    six = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); cool, key, hot, sun, back = [a.reshape(-1, 6, 3) for a in measure(np.repeat(every, 6, 0), np.tile(six, (len(every), 1)), [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (['hot'], ('DIRECT', 'INDIRECT')), (['pour', 'furnace'], ('DIRECT',)), (['pour', 'furnace'], ('INDIRECT',))], tile=2)]; cool = cool + key; hot = hot + back; hot[n:] += sun[n:]
-    out, at = [], 0
+    cool, hot, _ = arrive(np.concatenate(sets)); out, at = [], 0
     for g, p in zip(vols, sets):
         # a point inside a post or a pipe sees nothing: it takes the light of its neighbours
         nx, ny, nz = g['counts']; k = len(p); vol = np.concatenate([cool[at:at + k], hot[at:at + k]], 1).reshape(nz, ny, nx, 12, 3); at += k; bright = vol.sum((3, 4)); bad = bright < nd.median_filter(bright, 3, mode='nearest') * .25
         if bad.any(): idx = nd.distance_transform_edt(bad, return_distances=False, return_indices=True); vol = vol[idx[0], idx[1], idx[2]]; say('points inside things:', int(bad.sum()), 'of', k)
         out.append(vol.reshape(k, 12, 3)); mid = vol[nz // 2, min(5, ny - 1), nx // 2].mean(-1); say('%d x %d x %d points, brightest %.2f of %.0f, in the middle from +x -x +y -y +z -z: cool' % (nx, ny, nz, vol.max(), RANGE['probe']), mid[:6].round(3), 'hot', mid[6:].round(3))
-    every = np.concatenate([*out, np.concatenate([cool[n:], hot[n:]], 1)]); open(f'{OUT}/field.bin', 'wb').write(tight(every).tobytes()); meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], parts=list(parts), people=len(crowd), samples=PSPP); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1)
-    assert os.path.getsize(f'{OUT}/field.bin') == (n + len(parts) + len(crowd)) * 36; say('field.bin %d kB' % (os.path.getsize(f'{OUT}/field.bin') // 1000), '| parts', len(parts), 'workers', len(crowd))
+    meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], samples=PSPP); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1); people_only(meta, tight(np.concatenate(out)).tobytes())
 
 
 def env(meta):
@@ -277,5 +287,5 @@ def env(meta):
 
 if __name__ == '__main__':
     path = f'{OUT}/bake.json'; meta = json.load(open(path)) if os.path.exists(path) else {}; meta.pop('probes', None); meta.pop('layers', None); ready(); glow(False); still(True)
-    for n in ONLY: dict(light=light, floor=floor, dots=dots, probes=probes, env=env)[n](meta)
+    for n in ONLY: dict(light=light, floor=floor, dots=dots, probes=probes, people=people_only, env=env)[n](meta)
     meta.update(power=POWER, range=RANGE, labels=json.loads(bpy.context.scene['labels'])); json.dump(meta, open(path, 'w'), separators=(',', ':')); say('done')

@@ -29,17 +29,31 @@ export function place(layout, types, rand, { low = false, fine = false } = {}) {
     }
     first += row.n
   }
+  // two are on their way: on the walkway beside the pour, behind those who stand there, and down behind the pit. They come last and draw from a row of their own, so that everybody else stays as he was
+  const own = chance(20261226)
+  for (const p of layout.patrol || []) {
+    const type = Math.max(0, types.findIndex((t) => t.name === p.body)), dir = own() < .5 ? -1 : 1, yaw = dir * Math.PI / 2
+    people.push({ row: p.name, path: [p.from[0], p.to[0]], lit: p.lit, dir, near: false, side: 0, rail: false, type, x: p.from[0] + (p.to[0] - p.from[0]) * p.at, y: p.from[1], z: p.from[2], yaw, face: yaw, reach: 0, bar: 0, lean: 0, keen: .5, r: own(), r2: own(), point: first, size: (types[type].size || 1) * (.98 + own() * .05), flip: own() < .5 ? -1 : 1, pace: .94 + own() * .12, bent: [(own() - .3) * .10, 0, (own() - .5) * .08], look: 0, tilt: 0, push: 0, pushed: 0, skull: [.97 + own() * .06, .97 + own() * .06, .97 + own() * .05] })
+    first += p.lit
+  }
   return people
 }
 
+// who stands in the dark gets a little more of it, who stands under a lamp a little less, so that all of them can be seen; the sides, close to the camera at both ends, as much as the front
+export function gain(light, row, side, near) {
+  const px = light?.people?.image.data, o = Math.min(row, (light?.rows || 1) - 1) * 48, from = side ? [[side < 0 ? 0 : 1, 1.2], [4, .8], [2, .3]] : [[4, 1.2], [0, .35], [1, .35], [2, .3]]; if (!px) return 1; let sum = 0, all = 0
+  for (const [s, w] of from) { all += w; for (const c of [0, 6]) for (const [j, k] of [[0, .25], [1, .65], [2, .1]]) sum += w * k * (px[o + (s + c) * 4 + j] / 255) ** 2.5 * light.reach }
+  return clamp(side ? (2.4 / (sum / all + .05)) ** .8 : (1.5 / (sum / all + .05)) ** .6, near ? .42 : .7, 4.5)
+}
+
 // what they wear. wears: which pieces each body has
-export function dress(people, { types, parts, wears, layout, rand, light }) {
-  const PART = Object.fromEntries(parts.map((n, i) => [n, i])), look = new Float32Array(WIDE * people.length * 4), pick = (a) => a[Math.floor(rand() * a.length) % a.length]; let flares = 0, lights = 0
+export function dress(people, { types, parts, wears, layout, rand: dice, light }) {
+  const PART = Object.fromEntries(parts.map((n, i) => [n, i])), look = new Float32Array(WIDE * people.length * 4); let flares = 0, lights = 0
   const later = chance(20261225), choose = (a) => a[Math.floor(later() * a.length) % a.length]          // what came later draws from a row of its own, so that places, bodies and moves stay as they were
   let brown = ''          // the row whose last man wears brown: the next one does not
   people.forEach((m, i) => {
-    const k = types[m.type].name, has = wears[m.type], put = (part, c, on = true, v = 1) => look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4), v = () => .8 + rand() * .4, seen = /front|walk|gallery/.test(m.row)
-    m.flare = has.stick && rand() < .36 && flares < 8 && m.r2 > .25; if (m.flare) flares++; const shield = has.mask && !m.flare && rand() < .34; m.light = has.lamp && rand() < .5 && lights < 14 && seen; if (m.light) lights++
+    const rand = m.path ? later : dice, pick = (a) => a[Math.floor(rand() * a.length) % a.length], k = types[m.type].name, has = wears[m.type], put = (part, c, on = true, v = 1) => look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4), v = () => .8 + rand() * .4, seen = /front|walk|gallery/.test(m.row)
+    m.flare = has.stick && rand() < .36 && flares < 8 && m.r2 > .25 && !m.path; if (m.flare) flares++; const shield = has.mask && !m.flare && rand() < .34 && !m.path; m.light = has.lamp && (m.path ? true : rand() < .5 && lights < 14 && seen); if (m.light) lights++
     const skin = hex(pick(SKIN[k] || SKIN.old)), bright = 1 + rand() * .22; put('head', skin, true, bright); put('skin', skin, true, bright * .9); put('hair', hex(k === 'old' ? pick(HAIR.slice(2)) : pick(HAIR.slice(0, 4))), k !== 'woman' && rand() < .62); if (rand() < .3) put('hand', skin, true, bright * .8); else put('hand', hex(pick(GLOVE), .7), true, v() * .66); let worn = pick(k === 'shirt' ? SHIRT : JACKET); if (warm(worn) && brown === m.row) worn = GREY[i % GREY.length]; brown = warm(worn) ? m.row : ''; const near = Math.hypot(m.x - layout.pour.lip[0], m.z - layout.pour.lip[2]) < 4.5; put('top', faded(hex(near ? WOOL[i % WOOL.length] : worn, .48), v() * .95, .085)); put('legs', faded(hex(pick(TROUSERS), .7), v(), .06)); put('boot', hex('#463b34'), true, v()); put('helmet', hex(pick(HELMET), .66), true, .75 + rand() * .3)
     put('mask', [1, 1, 1], shield); put('stick', hex('#8a2a1c'), m.flare); put('scarf', hex(pick(SCARF), .75), rand() < .42, v()); put('lamp', [1, 1, 1], m.light); put('goggles', [1, 1, 1], !shield && !m.light && rand() < .45); put('vest', hex(pick(VEST), .72), rand() < (k === 'shirt' ? .4 : .16), .75 + rand() * .3)
     // the collar is worn without a scarf. A second colour on the jacket: overalls in the colour of the trousers, a leather apron, darker or lighter shoulders, sleeves or cuffs. Who works right at the pour wears a heat suit
@@ -48,10 +62,7 @@ export function dress(people, { types, parts, wears, layout, rand, light }) {
     m.suit = has.hood && !m.flare && Math.hypot(m.x - layout.pour.lip[0], m.z - layout.pour.lip[2]) < 5.6; m.covered = m.suit || (has.mask && shield)
     put('collar', later() < .3 ? two : top, has.collar && !(has.scarf && on('scarf')) && !m.suit); put('hood', hex(SILVER), m.suit); look.set([...two, +m.suit], (i * WIDE + TWO) * 4)
     if (m.suit) { for (const n of ['head', 'hair', 'helmet', 'mask', 'scarf', 'lamp', 'goggles', 'vest']) look[at(n) + 3] = -1; put('hand', hex('#5c5a55')) }
-    // who stands in the dark gets a little more of it, who stands under a lamp a little less, so that all of them can be seen; the sides, close to the camera at both ends, as much as the front
-    const px = light?.people?.image.data, o = Math.min(m.point, (light?.rows || 1) - 1) * 48, from = m.side ? [[m.side < 0 ? 0 : 1, 1.2], [4, .8], [2, .3]] : [[4, 1.2], [0, .35], [1, .35], [2, .3]]; let sum = 0, all = 0
-    if (px) for (const [s, w] of from) { all += w; for (const c of [0, 6]) for (const [j, k] of [[0, .25], [1, .65], [2, .1]]) sum += w * k * (px[o + (s + c) * 4 + j] / 255) ** 2.5 * light.reach }
-    look.set([px ? clamp(m.side ? (2.4 / (sum / all + .05)) ** .8 : (1.5 / (sum / all + .05)) ** .6, near ? .42 : .7, 4.5) : 1, 0, 0, 0], (i * WIDE + GAIN) * 4)
+    look.set([gain(light, m.point, m.side, near), 0, 0, 0], (i * WIDE + GAIN) * 4)
     const old = rand() < .22 ? .55 + rand() * .45 : 0, stripes = later() < .28 ? .6 + later() * .4 : 0; look.set([0, old || stripes, m.y, m.point], (i * WIDE + MORE) * 4)
   })
   return look

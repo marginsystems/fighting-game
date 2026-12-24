@@ -12,7 +12,7 @@ const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = 
 
 test('stage: baked files have the size that belongs to the volumes, the parts and the workers', () => {
   assert.equal(raw('field.bin').byteLength, (points + F.parts.length + F.people) * 36)
-  const { crowd } = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))); assert.equal(F.people, crowd.reduce((a, r) => a + r.n, 0)); assert.ok(F.people >= 50)
+  const { crowd, patrol } = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), stand = crowd.reduce((a, r) => a + r.n, 0); assert.equal(F.people, stand + patrol.reduce((a, p) => a + p.lit, 0)); assert.ok(stand >= 50)
 })
 
 test('stage: the light field on the graphics card is the baked one, side for side, and a mood changes cold and hot light apart', () => {
@@ -74,6 +74,22 @@ test('stage: nobody leans on a side barrier right behind the line of the fight',
     assert.deepEqual(gone.map((m) => m.row), ['left', 'right'], `one on each side${low ? ', with fewer people' : ''}`)
     for (const m of all) if (m.side && m.rail && !m.gone) assert.ok(Math.abs(m.z) > .5, `${m.row} at ${m.z.toFixed(2)}`)
   }
+})
+
+test('stage: two are on their way through the hall: nobody else changes because of them, their ways are free, and a foot that stands does not slide', () => {
+  const b = readFileSync(at('crowd.bin')), k = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + k)), data = b.subarray(4 + k), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), B = H.bones.length
+  const all = place(L, H.types, chance(20261224)), others = place({ ...L, patrol: [] }, H.types, chance(20261224)); assert.deepEqual(all.slice(0, others.length), others); assert.equal(all.length, others.length + L.patrol.length)
+  for (const m of all.slice(others.length)) for (const p of others) if (Math.abs(p.y - m.y) < .5 && p.x > m.path[0] - .5 && p.x < m.path[1] + .5) assert.ok(Math.abs(p.z - m.z) > .6, `${m.row} leads through the worker at ${p.x.toFixed(2)} ${p.z.toFixed(2)}`)
+  const w = H.moves.find((m) => m.name === 'walk'); assert.ok(w && !w.once)
+  H.types.forEach((t, type) => {
+    const J = t.joints.map((v) => new THREE.Vector3(...v)), steps = Array.from({ length: w.frames + 1 }, (_, f) => { const Q = [], P = []; for (let i = 0; i < B; i++) { const q = new THREE.Quaternion(...[0, 2, 4, 6].map((c) => data.readInt16LE(w.turn + (f * B + i) * 8 + c))).normalize(), u = H.up[i]; Q[i] = u < 0 ? q : Q[u].clone().multiply(q); P[i] = u < 0 ? new THREE.Vector3(...[0, 4, 8].map((c) => data.readFloatLE(w.place[type] + f * 16 + c))) : J[i].clone().sub(J[u]).applyQuaternion(Q[u]).add(P[u]) } return P })
+    assert.ok(w.way[type] > 1.1 && w.way[type] < 1.6); assert.ok(Math.abs(steps[w.frames][0].z - steps[0][0].z - w.way[type]) < .01, `${t.name}: a round ends where the next one begins`)
+    for (const side of ['l', 'r']) {
+      const ball = H.bones.indexOf('ball_' + side), heel = H.bones.indexOf('foot_' + side), low = (i) => Math.min(...steps.map((P) => P[i].y)), a = low(ball), h = low(heel); let flat = 0
+      for (let f = 1; f <= w.frames; f++) if ([f, f - 1].every((g) => steps[g][ball].y < a + .008 && steps[g][heel].y < h + .02)) { flat++; assert.ok(Math.abs(steps[f][ball].z - steps[f - 1][ball].z) < .004, `${t.name}: the foot slides in picture ${f}`) }
+      assert.ok(flat >= 4, `${t.name}: the foot stands for ${flat} pictures`)
+    }
+  })
 })
 
 test('stage: a scarf or a collar, never both, and no hand goes through a visor or a hood', () => {

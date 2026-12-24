@@ -547,14 +547,14 @@ def moves(lib):
     def pair(t): u = (t % 1.5) / 1.5; k = np.interp(u, [0, .1, .3, .5, .6, .8, 1], [1, .96, .46, 1, .96, .46, 1]); p = mix(idle(t * 2.5 / 3.), guard, TRUNK[:3], .4); p = up(p, 'r', k, 20); return up(p, 'l', np.interp((u - .02) % 1, [0, .1, .3, .5, .6, .8, 1], [1, .96, .46, 1, .96, .46, 1]), 20), 0, np.interp((u * 2) % 1, [0, .2, .7, 1], [1, .6, .1, 1])
     lamp_ = lambda name, T, side: (lambda t: (calm(flip(at(name, t % T)) if side else at(name, t % T)), 0, .12 + .2 * wave(t, T)))
     return dict(stand=(2.5, 0, lambda t: (idle(t), 0, .05)), fold=(2.5, 0, lambda t: (calm(at('Idle_FoldArms_Loop', t % 2.5), .88), 0, .0)), talk=(2.933, 0, lambda t: (calm(at('Idle_Talking_Loop', t % 2.933), .7), 0, .15 + .3 * wave(t, .4888) * wave(t, 2.933))), no=(2.5, 0, lambda t: (calm(at('Idle_No_Loop', t % 2.5), .42), 0, .25 * wave(t, 1.25))), rail=(2.5, 0, lambda t: (at('Idle_Rail_Loop', t % 2.5), 0, .05)), call=(2.5, 0, lambda t: (at('Idle_Rail_Call', t % 2.5), 0, .9 * wave(t, 2.5) ** .5)),
-        torch=(2.533, 0, lamp_('Idle_Torch_Loop', 1.2667, 1)), lantern=(2.5, 0, lamp_('Idle_Lantern_Loop', 2.5, 0)), fist=(1.94, 0, fist), both=(2., 0, both), clap=(2., 0, clap), clapup=(2., 0, clapup), jump=(2., 0, jump), box=(1.867, 0, box_), shout=(2., 0, shout), wave=(2.1, 0, wave_), chant=(3., 0, chant), pair=(3., 0, pair), gasp=(2.6, 1, gasp), back=(1.7, 1, back), helm=(2.7, 1, helm), ward=(2.6, 1, ward), mouth=(2.7, 1, mouth), flare=(2.533, 1, flare))
+        torch=(2.533, 0, lamp_('Idle_Torch_Loop', 1.2667, 1)), lantern=(2.5, 0, lamp_('Idle_Lantern_Loop', 2.5, 0)), fist=(1.94, 0, fist), both=(2., 0, both), clap=(2., 0, clap), clapup=(2., 0, clapup), jump=(2., 0, jump), box=(1.867, 0, box_), shout=(2., 0, shout), wave=(2.1, 0, wave_), chant=(3., 0, chant), pair=(3., 0, pair), gasp=(2.6, 1, gasp), back=(1.7, 1, back), helm=(2.7, 1, helm), ward=(2.6, 1, ward), mouth=(2.7, 1, mouth), flare=(2.533, 1, flare), walk=(4 / 3, 0, lambda t: (at('Walk_Loop', t % (4 / 3)), 0, .05)))
 
 
 def movement(lib, low):
     """All movements as tables: turns of all bones, and for every type the place of the hips so that the soles stand on the ground and stay where they are. low: joints, points of the soles and their weights for every type."""
     out = []; anchor = {}
     for name, (T, once, fn) in moves(lib).items():
-        n = int(round(T * FPS)); fr = [fn(min(i / n * T, T - (0 if once else 1e-6)) if i < n or once else 0.) for i in range(n + 1)]; q = np.array([f[0][0] for f in fr]); p = np.array([f[0][1] for f in fr]); air = np.array([f[1] for f in fr], float); mouth = np.array([f[2] for f in fr], float); D = chain(q); place, arms = {}, {}
+        n = int(round(T * FPS)); fr = [fn(min(i / n * T, T - (0 if once else 1e-6)) if i < n or once else 0.) for i in range(n + 1)]; q = np.array([f[0][0] for f in fr]); p = np.array([f[0][1] for f in fr]); air = np.array([f[1] for f in fr], float); mouth = np.array([f[2] for f in fr], float); D = chain(q); place, arms, ways = {}, {}, {}
         for i in range(1, n + 1): s = (q[i] * q[i - 1]).sum(-1, keepdims=True) < 0; q[i] = np.where(s, -q[i], q[i])
         for k, (J, sole, W) in low.items():
             size = (J[IB['thigh_l']][1] - J[IB['foot_l']][1]) / (lib.bindp[IB['thigh_l']][1] - lib.bindp[IB['foot_l']][1]); hip = J[0] + (p - lib.bindp[0]) * size; P = np.zeros((n + 1, len(BONES), 3)); P[:, 0] = hip
@@ -563,9 +563,11 @@ def movement(lib, low):
             for i in np.nonzero(W.sum(0) > 0)[0]: pts += W[None, :, i, None] * (qrot(D[:, None, i], sole[None] - J[i]) + P[:, None, i])
             feet = (P[:, IB['foot_l']] + P[:, IB['foot_r']]) / 2; hip = hip.copy(); hip[:, 1] += air - pts[:, :, 1].min(1) + .002
             if name in ('rail', 'call'): c = (P[0, IB['lowerarm_l'], 2] + P[0, IB['hand_l'], 2]) / 2; hip[:, 2] -= c; arms[k] = float((P[0, IB['lowerarm_l'], 1] + P[0, IB['hand_l'], 1]) / 2 + hip[0, 1] - P[0, 0, 1])                # z = 0 is the rail
+            elif name == 'walk':          # what stands on the ground stays there: the body goes on as fast as the flat sole goes back under it
+                w = np.exp((pts[:, :, 1].min(1, keepdims=True) - pts[:, :, 1]) / .006); w = np.minimum(w[1:], w[:-1]); ways[k] = float(np.median(-((pts[1:, :, 2] - pts[:-1, :, 2]) * w).sum(1) / w.sum(1))) * n; hip[:, 2] += np.linspace(0, ways[k], n + 1); hip[:, [0, 2]] += anchor[k][[0, 2]] - feet[:, [0, 2]].mean(0)
             else: anchor.setdefault(k, feet[0]); hip[:, [0, 2]] += anchor[k][[0, 2]] - feet[:, [0, 2]]
             place[k] = np.concatenate([hip, mouth[:, None]], 1).astype(F)
-        out.append(dict(name=name, frames=n, time=T, once=bool(once), q=q, place=place, arms=arms))
+        out.append(dict(name=name, frames=n, time=T, once=bool(once), q=q, place=place, arms=arms, ways=ways))
     return out
 
 
@@ -661,7 +663,7 @@ def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, kind)
     return np.clip(c, 0, 1), np.clip(t, 0, 1), np.clip(mark, 0, 1), np.clip(vest, 0, 1), n
 
 
-def acts(store, low): return [dict(name=m['name'], frames=m['frames'], time=m['time'], once=m['once'], turn=store(np.round(m['q'] * 32767).astype(np.int16)), place=[store(m['place'][k]) for k in low], **({'arm': [round(m['arms'][k], 4) for k in low]} if m['arms'] else {})) for m in movement(Library(), low)]
+def acts(store, low): return [dict(name=m['name'], frames=m['frames'], time=m['time'], once=m['once'], turn=store(np.round(m['q'] * 32767).astype(np.int16)), place=[store(m['place'][k]) for k in low], **({'arm': [round(m['arms'][k], 4) for k in low]} if m['arms'] else {}), **({'way': [round(m['ways'][k], 4) for k in low]} if m['ways'] else {})) for m in movement(Library(), low)]
 
 
 def save(info, mv, blob):

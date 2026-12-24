@@ -5,10 +5,11 @@ import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT, FLOOD } from './shade.js'
 import { loadPicture, again, REFLECT, envDefines } from './steel.js'
-import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE } from './workers.js'
+import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE, gain } from './workers.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
-const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], LEAN = ['rail', 'call', 'stand', 'rail', 'fold', 'call', 'talk', 'no'], LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both', 'shout'], JOIN = { cheer: ['jump', 'both', 'fist', 'both', 'clapup', 'jump', 'fist', 'both', 'clap'], chant: ['chant', 'chant', 'pair'], gasp: ['helm', 'gasp', 'ward', 'mouth', 'helm', 'ward', 'gasp'] }
+const STRIDE = .275          // the share of one round of steps after which both feet are side by side (and again half a round later)
+const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], WATCH = ['stand', 'fold', 'stand', 'no'], SIGNAL = ['stand', 'wave', 'fold', 'wave'], LEAN = ['rail', 'call', 'stand', 'rail', 'fold', 'call', 'talk', 'no'], LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both', 'shout'], JOIN = { cheer: ['jump', 'both', 'fist', 'both', 'clapup', 'jump', 'fist', 'both', 'clap'], chant: ['chant', 'chant', 'pair'], gasp: ['helm', 'gasp', 'ward', 'mouth', 'helm', 'ward', 'gasp'] }
 
 const VERT = /* glsl */`
 precision highp sampler2D;
@@ -87,11 +88,14 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   const low = quality === 'low', rand = chance(20261224), pick = (a) => a[Math.floor(rand() * a.length) % a.length], group = new THREE.Group(); group.name = 'crowd'
   const people = place(layout, H.types, rand, { low, fine: !!fine })
 
-  const N = people.length, clips = H.types.map((t, k) => Object.fromEntries(H.moves.map((m) => [m.name, { name: m.name, frames: m.frames, time: m.time, once: m.once, rail: m.name === 'rail' || m.name === 'call', arm: m.arm?.[k] || 0, turn: read(Int16Array, m.turn, (m.frames + 1) * B * 4), place: read(Float32Array, m.place[k], (m.frames + 1) * 4) }])))
+  const N = people.length, clips = H.types.map((t, k) => Object.fromEntries(H.moves.map((m) => [m.name, { name: m.name, frames: m.frames, time: m.time, once: m.once, rail: m.name === 'rail' || m.name === 'call', arm: m.arm?.[k] || 0, way: m.way?.[k] || 0, turn: read(Int16Array, m.turn, (m.frames + 1) * B * 4), place: read(Float32Array, m.place[k], (m.frames + 1) * 4) }])))
   const bone = new Float32Array(B * 3 * N * 4), tBones = new THREE.DataTexture(bone, B * 3, N, THREE.RGBAFormat, THREE.FloatType), look = dress(people, { types: H.types, parts: H.parts, wears: H.types.map((t) => { const p = read(Uint8Array, t.part, t.points); return Object.fromEntries(H.parts.map((n, i) => [n, p.includes(i)])) }), layout, rand, light }), tLook = new THREE.DataTexture(look, WIDE, N, THREE.RGBAFormat, THREE.FloatType); for (const t of [tBones, tLook]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false }
 
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
-  const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .0036 }, envMap: { value: env }, uEnv: { value: env ? 1 : 0 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloths = [uniforms, { ...uniforms, uSoft: { value: 0 } }].map((u) => glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide, defines: envDefines(env || {}) })), order = []
+  // whoever walks has a row of his own in the picture of the light, mixed in every frame from the two measured points of the way that he is between
+  const walkers = people.flatMap((m, i) => (m.path ? [i] : [])), base = light.rows || 1, rows = base + walkers.length, px = new Uint8Array(rows * 48), tLight = new THREE.DataTexture(px, 12, rows); px.set(light.people.image.data); tLight.needsUpdate = true
+  const lit = (i, j) => { const m = people[i], u = clamp((m.here - m.path[0]) / (m.path[1] - m.path[0]), 0, 1) * (m.lit - 1), k = Math.min(Math.floor(u), m.lit - 2), f = u - k, [a, b] = [k, k + 1].map((p) => Math.min(m.point + p, base - 1)), o = (base + j) * 48; for (let c = 0; c < 48; c++) px[o + c] = px[a * 48 + c] * (1 - f) + px[b * 48 + c] * f; look[(i * WIDE + GAIN) * 4] = gain(light, a, 0, true) * (1 - f) + gain(light, b, 0, true) * f; look[(i * WIDE + MORE) * 4 + 3] = base + j; tLight.needsUpdate = true }
+  const uniforms = { ...shared, tLight: { value: tLight }, uRows: { value: rows }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTeeth: { value: .0036 }, envMap: { value: env }, uEnv: { value: env ? 1 : 0 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloths = [uniforms, { ...uniforms, uSoft: { value: 0 } }].map((u) => glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide, defines: envDefines(env || {}) })), order = []
 
   // the border of the beards: 0 on it, 1 inside. The shader frays it along the hairs
   // a beard gets thin towards the ear, over its upper four centimetres
@@ -120,10 +124,10 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }; let time = 0, eye = 0      // sang: how many go on chanting after a short fright
   const start = (m, name, after = 0, fade = .32) => { m.next = { name, after, fade } }
   const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'                      // nothing else takes the jump back from them, not even while it is still to come
-  const go = (m, name, fade) => { name = clear(m, name); const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
-    if (m.from && name !== 'back') { const was = m.feet; m.fade = m.over; pose(m, people.indexOf(m)); m.fade = 0; const way = (m.feet - was) * m.size; if (Math.abs(way) > .06) { m.step = way; m.over = Math.max(fade, LEAN.includes(name) || CALM.includes(name) ? .9 : JOIN.gasp.includes(name) ? .45 : .6) } m.pose.set(m.from) } }
-  const calm = (m) => (m.flare ? (rand() < .5 ? 'torch' : 'lantern') : pick(m.rail ? LEAN : CALM)), loud = (m) => (m.flare ? 'torch' : pick(LOUD))
-  for (const m of people) { m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw)); m.pose = new Float32Array(quat); m.seed = rand() * 100; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 }
+  const go = (m, name, fade) => { name = clear(m, name); const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : name === 'walk' ? c.time * STRIDE : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
+    if (m.from && name !== 'back') { const was = m.feet; m.fade = m.over; pose(m, people.indexOf(m)); m.fade = 0; const way = (m.feet - was) * m.size; if (m.path) { m.x -= Math.sin(m.yaw) * way; m.from[B * 4 + 2] += way / m.size } else if (Math.abs(way) > .06) { m.step = way; m.over = Math.max(fade, LEAN.includes(name) || CALM.includes(name) ? .9 : JOIN.gasp.includes(name) ? .45 : .6) } m.pose.set(m.from) } }
+  const calm = (m) => (m.path ? pick(m.suit ? SIGNAL : WATCH) : m.flare ? (rand() < .5 ? 'torch' : 'lantern') : pick(m.rail ? LEAN : CALM)), loud = (m) => (m.flare ? 'torch' : pick(LOUD))
+  for (const m of people) { m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw)); m.pose = new Float32Array(quat); m.here = m.x; m.seed = rand() * 100; go(m, m.path ? 'walk' : rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 }
 
   const Q = new Float32Array(B * 4), P = new Float32Array(B * 3), rest = H.types.map((t) => t.joints), ups = H.up, tip = H.types.map((t, k) => { const n = t.points, p = read(Float32Array, t.place, n * 3), w = read(Uint8Array, t.part, n), J = rest[k], find = (part) => { const s = [0, 0, 0]; let c = 0; for (let i = 0; i < n; i++) if (w[i] === part) { s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; c++ } return s.map((v) => v / c) }, far = (part, from) => { let best = from, d = -1; for (let i = 0; i < n; i++) if (w[i] === part) { const q = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], e = Math.hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]); if (e > d) { d = e; best = q } } return best }; return { flare: far(PART.stick, J[IX.hand_r]), lamp: find(PART.lamp) } })
   const where = (i, b, v) => { const o = (i * B + b) * 12; return [bone[o] * v[0] + bone[o + 1] * v[1] + bone[o + 2] * v[2] + bone[o + 3], bone[o + 4] * v[0] + bone[o + 5] * v[1] + bone[o + 6] * v[2] + bone[o + 7], bone[o + 8] * v[0] + bone[o + 9] * v[1] + bone[o + 10] * v[2] + bone[o + 11]] }
@@ -140,7 +144,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
     // bones on top of each other, with the head turned to the fight
     const J = rest[m.type], q1 = time * .83 * m.pace + m.seed, q2 = time * .47 * m.pace + m.seed * 1.7, q3 = time * .31 + m.seed * 2.3, turn = (m.look + .16 * Math.sin(q2) * Math.sin(q3 * 1.9)) * m.flip, nod = m.tilt + .07 * Math.sin(q1 * .9) * Math.sin(q3), own = c.rail ? .35 : 1, leanX = m.bent[0] * .5 * own + .020 * Math.sin(q1) + .014 * Math.sin(q3 * 2.7), leanY = m.bent[1] * .5 * own + .040 * Math.sin(q2) + .02 * Math.sin(q1 * 1.3), leanZ = m.bent[2] * .5 * own + .030 * Math.sin(q3 * 2.1) + .016 * Math.sin(q2 * 2.2)
     // whoever changes place (from standing to leaning, or back to the barrier after the jump) does it in two steps: each foot stays where it stands while the other one swings
-    const A = steps((m.pushed - HOLD) / 1.1, m.kick * .34), C = steps(m.fade / m.over, m.step), walk = A || C, legs = walk && [0, 1].map((k) => { const s = .38 * Math.max(A ? A[k][1] : 0, C ? C[k][1] : 0); return [-Math.asin(clamp(((A ? A[k][0] : 0) + (C ? C[k][0] : 0)) / (.84 * m.size), -.6, .6)) - s, 2 * s] })
+    const A = steps((m.pushed - HOLD) / 1.1, m.kick * .34), C = steps(m.fade / m.over, m.step), T = m.turn, walk = A || C || T, legs = walk && [0, 1].map((k) => { const s = .38 * Math.max(A ? A[k][1] : 0, C ? C[k][1] : 0, T ? T.lift * Math.sin(clamp(T.k * 2 - k, 0, 1) * Math.PI) : 0); return [-Math.asin(clamp(((A ? A[k][0] : 0) + (C ? C[k][0] : 0)) / (.84 * m.size), -.6, .6)) - s, 2 * s] })
     for (let n = 0; n < B; n++) {
       const o = n * 4, u = ups[n]; let x = out[o], y = out[o + 1], z = out[o + 2], s = out[o + 3]
       if (n === IX.spine_03 || n === IX.spine_01) { const ax = leanX, ay = n === IX.spine_03 ? turn * .12 + leanY : leanY * .5, az = leanZ, l = 1 / Math.sqrt(1 + ax * ax + ay * ay + az * az), qx = ax * l, qy = ay * l, qz = az * l, x2 = l * x + qx * s + qy * z - qz * y, y2 = l * y - qx * z + qy * s + qz * x, z2 = l * z + qx * y - qy * x + qz * s, s2 = l * s - qx * x - qy * y - qz * z; x = x2; y = y2; z = z2; s = s2 }
@@ -153,7 +157,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
       }
     }
     m.feet = (P[IX.foot_l * 3 + 2] + P[IX.foot_r * 3 + 2]) / 2
-    const yaw = m.yaw + (m.face - m.yaw) * m.lean, k0 = m.size, cy = Math.cos(yaw) * k0, sy = Math.sin(yaw) * k0, mx = m.flip, wx = m.x - Math.sin(m.face) * m.push * .34, wz = m.z - Math.cos(m.face) * m.push * .34, hop = Math.sin(clamp(m.pushed / .3, 0, 1) * Math.PI) * m.kick * .07
+    const yaw = m.yaw + (m.face - m.yaw) * m.lean, k0 = m.size, cy = Math.cos(yaw) * k0, sy = Math.sin(yaw) * k0, mx = m.flip, wx = m.x - Math.sin(m.face) * m.push * .34, wz = m.z - Math.cos(m.face) * m.push * .34, hop = Math.sin(clamp(m.pushed / .3, 0, 1) * Math.PI) * m.kick * .07; m.here = wx + (m.path ? sy * out[B * 4 + 2] : 0)          // here: where he really is while the steps carry him away from his place
     for (let n = 0; n < B; n++) {
       const o = n * 4, x = Q[o], y = Q[o + 1], z = Q[o + 2], s = Q[o + 3], r = (i * B + n) * 12, j = J[n], big = n === IX.Head ? m.skull : null, ex = big ? big[0] : 1, ey = big ? big[1] : 1, ez = big ? big[2] : 1, m00 = (1 - 2 * (y * y + z * z)) * ex, m01 = 2 * (x * y - z * s) * ey, m02 = 2 * (x * z + y * s) * ez, m10 = 2 * (x * y + z * s) * ex, m11 = (1 - 2 * (x * x + z * z)) * ey, m12 = 2 * (y * z - x * s) * ez, m20 = 2 * (x * z - y * s) * ex, m21 = 2 * (y * z + x * s) * ey, m22 = (1 - 2 * (x * x + y * y)) * ez
       const p0 = P[n * 3] - m00 * j[0] - m01 * j[1] - m02 * j[2], p1 = P[n * 3 + 1] - m10 * j[0] - m11 * j[1] - m12 * j[2], p2 = P[n * 3 + 2] - m20 * j[0] - m21 * j[1] - m22 * j[2], cm = cy * mx, sm = sy * mx
@@ -161,6 +165,21 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
       bone[r + 4] = k0 * m10; bone[r + 5] = k0 * m11; bone[r + 6] = k0 * m12; bone[r + 7] = k0 * p1 + m.y + hop
       bone[r + 8] = -sm * m00 + cy * m20; bone[r + 9] = -sm * m01 + cy * m21; bone[r + 10] = -sm * m02 + cy * m22; bone[r + 11] = -sm * p0 + cy * p2 + wz
     }
+  }
+
+  // whoever is on his way walks, stops in a gap between those at the rail, turns to the fight, watches, turns away and walks on. At the end of the way he goes back. A cheer or a fright stops him and turns him round
+  const left = (m) => (m.dir > 0 ? m.path[1] - m.here : m.here - m.path[0]), front = (m) => Math.atan2(eye - m.here, -m.z) * .6, face = (m, to) => { m.turn = { k: 0, from: m.yaw, to, lift: Math.min(1, Math.abs(to - m.yaw)) * .6 } }
+  const hidden = (m) => people.some((p) => p.rail && Math.abs(p.x - m.here) < .45 && p.z > m.z && p.z - m.z < 1.2 && Math.abs(p.y - m.y) < .5)
+  const march = (m, dt) => {
+    if (m.mob && m.now !== 'walk' && (m.off || (!m.turn && Math.abs(m.yaw - front(m)) > .6))) { m.off = false; face(m, front(m)) }
+    if (m.turn) { const T = m.turn; T.k += dt / (m.mob ? .7 : 1.1); m.yaw = m.face = T.from + (T.to - T.from) * ease(Math.min(T.k, 1)); if (T.k < 1) return; m.turn = null; if (m.off) { m.off = false; go(m, 'walk', .35); m.wait = 5 + rand() * 9 } return }
+    if (m.now === 'walk') {
+      const c = m.clip; while (m.t >= c.time) { m.t -= c.time; m.x += Math.sin(m.yaw) * c.way * m.size }
+      m.wait -= dt; if (Math.abs(m.t / c.time % .5 - STRIDE) > .04 || (left(m) > c.way * m.size * .54 && (m.wait > 0 || hidden(m)))) return
+      go(m, calm(m), .5); m.wait = 3 + rand() * 6; face(m, front(m)); return
+    }
+    if (m.mob || m.next || (m.wait -= dt) > 0) return; if (rand() < .4) { m.wait = 3 + rand() * 4; return start(m, calm(m), 0, .45) }
+    if (left(m) < 1.3 || rand() < .2) m.dir = -m.dir; m.off = true; face(m, m.dir * Math.PI / 2)
   }
 
   const crowd = {
@@ -190,16 +209,18 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
         if (m.next && (m.next.after -= dt) <= 0) { const n = m.next; m.next = null; if (n.name === 'back') m.pushed = 1e-4; go(m, n.name, n.fade) }
         m.t += dt * (JOIN.chant.includes(m.now) ? 1 : m.pace); m.fade += dt; if (m.pushed > 0) { m.pushed += dt; const u = m.pushed; m.push = m.kick * ease(clamp(u / .28, 0, 1)) * (1 - ease(clamp((u - HOLD) / 1.1, 0, 1))); if (u > HOLD + 1.15) m.pushed = m.push = 0 }
         if (m.clip.once && m.t > m.clip.time) { m.mob = false; go(m, state.name === 'chant' && m.r < state.amount ? 'chant' : rand() < .25 ? loud(m) : calm(m), .4) }
+        else if (m.path) { if (dt) march(m, dt) }
         else if (!m.mob && !m.next && (m.wait -= dt) <= 0) { const was = LOUD.includes(m.now) || m.now === 'torch'; const louder = !was && rand() < .55; m.wait = louder ? 2.6 + rand() * 3.4 : 3 + rand() * 6; start(m, louder ? loud(m) : calm(m), 0, .45) }
         // eyes on the fight: the head takes what the shoulders do not
-        m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean; let want = Math.atan2(eye - m.x, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - m.x, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); pose(m, i)
+        m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean, x0 = m.path ? m.here : m.x; let want = Math.atan2(eye - x0, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - x0, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); pose(m, i)
         look[(i * WIDE + MORE) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], m.gone ? 0 : .52 * m.size)
       })
+      walkers.forEach(lit)
       for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.6, .92, .42, f) }
       for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, .75, .9, 1.1, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
       // only those who stand in the picture are drawn, or in its mirror on the floor. Up and down do not count
       if (camera) { right.set(1, 0, 0).applyQuaternion(camera.quaternion); ahead.set(0, 0, -1).applyQuaternion(camera.quaternion); half = Math.tan(camera.fov * Math.PI / 360) * camera.aspect }
-      const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.x - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })
+      const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.here - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })
       for (const { mine, who, torch, g } of order) {
         let n = 0
         for (const i of mine) { const m = people[i]; if (m.gone || !inside(m)) continue; const p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) torch.setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else torch.setXYZW(n, 0, -9, 0, 0); who.setX(n++, i) }
@@ -207,8 +228,8 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
       }
       halo.a.needsUpdate = halo.b.needsUpdate = shadow.a.needsUpdate = true; tBones.needsUpdate = true; tLook.needsUpdate = true
     },
-    reset() { state.name = 'idle'; state.left = Infinity; state.sang = 0; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
-    dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [...cloths, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own]) x?.dispose?.() },
+    reset() { state.name = 'idle'; state.left = Infinity; state.sang = 0; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; m.turn = null; m.off = false; if (m.path) m.yaw = m.face = m.dir * Math.PI / 2; go(m, m.path ? 'walk' : rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
+    dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [...cloths, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own, tLight]) x?.dispose?.() },
   }
   for (const m of people) m.kick = 0
   group.userData.crowd = crowd
