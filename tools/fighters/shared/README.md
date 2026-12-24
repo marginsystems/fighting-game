@@ -11,8 +11,8 @@ export const createMako = ({ renderer, quality }) => createFighter({ who: 'mako'
 `look` (optional) tunes a material by its name or its kind: `look: { skin: { pores: .85, veins: .0011 }, eyes: { iris: 0x4a6272, iris2: 0x7d6136 }, cloth_top: { fine: 'cloth_knit', depth: .8 }, hair: { tip: [1.2, 1.1, 1] } }`.
 
 ## Body
-- A body of the pack (`Superhero_Male_FullBody`, `Superhero_Female_FullBody`) with its 65 joints as they are: names, parents, places, resting T pose, weights. Metres, y up, in the size of the pack. The loader turns it into the axes of the game and makes Mako 1.96 m and Sable 1.74 m tall (`size` in `createFighter` changes that).
-- `src/fighter/shared/retarget.js` turns every pose of `src/anim` into those joints. The lowest point of all meshes stands on the floor, so thick soles are fine.
+- A body of the pack (`Superhero_Male_FullBody`, `Superhero_Female_FullBody`) with its 65 joints as they are: names, parents, places, resting T pose, weights. Metres, y up, in the size of the pack. The loader turns it into the axes of the game and to the size in `skeleton.js` of the fighter.
+- `src/fighter/pack.js` moves those joints. The bare foot stands `sole` metres above the floor (`skeleton.js`), so a shoe goes down to `-sole / size` in the numbers of the pack.
 - Up to four weights per vertex. A mesh without a skin sticks to the joint it hangs under.
 - The twist of upper arm, forearm and thigh is spread along the limb by the drawing code. Add no twist joints.
 - Extra joints for everything that swings: `sim_<piece>_<row>_<column>`. Row 0 is the fixed end and hangs under a joint of the body, every next row hangs under the row above it. A braid or a chain has one column and 5 to 9 rows. A piece whose name holds `braid`, `hair`, `tail`, `lock` or `beard` moves like hair, `chain` like steel, everything else like a strap.

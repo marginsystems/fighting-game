@@ -1,7 +1,7 @@
 // What the flesh of a body knows about itself: how round the surface is, how soft, which muscles lie below, and how hard every muscle works in a pose.
 import * as THREE from 'three'
-import { add, sub, rot, qinv, len, clamp, smooth, damp, dot, Q0 } from '../../math.js'
-import { PACK } from './retarget.js'
+import { add, sub, rot, qinv, len, unit, clamp, smooth, damp, dot, Q0 } from '../../math.js'
+import { jointName } from '../pack.js'
 
 // name, bone, place (x, part of the bone's length, z), size (x, part, z), how far it swells in metres
 const PAIRED = [
@@ -11,19 +11,24 @@ const PAIRED = [
 ]
 const TRUNK = [['pec', 'chest', [.105, .185, .105], [.090, .085, .110], .0065], ['trap', 'chest', [-.030, .315, .075], [.080, .070, .090], .0070], ['lat', 'chest', [-.080, .080, .150], [.100, .150, .080], .0065]]
 const MIDDLE = [['abs', 'waist', [.120, .080, 0], [.090, .200, .120], .0030], ['neck', 'neck', [.030, .050, 0], [.090, .080, .090], .0030]]
-const SOFT = { root: .85, waist: 1, chest: .60, neck: .45, head: .10, arm: .85, fore: .45, hand: .08, thigh: 1, shin: .35, foot: .03, toe: 0 }
+const SOFT = { root: .85, waist: 1, spine: .9, chest: .60, collar: .5, neck: .45, head: .10, arm: .85, fore: .45, hand: .08, thigh: 1, shin: .35, foot: .03, toe: 0 }
+
+// flesh that comes a little late: part of a joint (rest space, share of the way to the next joint), how much of it swings
+const LATE = { pelvis: .7, spine_01: .9, spine_02: .8, spine_03: .6, neck_01: .25, Head: .6, upperarm_top: .6, upperarm_mid: 1, upperarm: .3, lowerarm_top: .7, lowerarm: .5, lowerarm_end: .15, thigh_top: .8, thigh_mid: 1, thigh: .3, calf: .8 }
+const LATE_AT = { upperarm_top: ['lowerarm', .1], upperarm_mid: ['lowerarm', .46], upperarm: ['lowerarm', .9], lowerarm_top: ['hand', .1], lowerarm: ['hand', .4], lowerarm_end: ['hand', .9], thigh_top: ['calf', .1], thigh_mid: ['calf', .46], thigh: ['calf', .9], calf: ['foot', .3] }
+const FRONT = { pelvis: [-.05, 0, 0], spine_01: [.08, .04, 0], spine_02: [.08, .04, 0], spine_03: [.09, .06, 0], Head: [.05, .05, 0] }
 
 export class Flesh {
-  // home: places of the pack joints when the body stands with hanging arms, as skeleton.js describes it. All muscle places are written for that stance
+  // home: places and turns of the joints when the body stands with hanging arms, the rest pose of skeleton.js. All muscle places are written for that stance
   constructor(skeleton, bones, index, home) {
-    this.s = skeleton; this.bones = bones; this.home = home; const at = (n) => index.get(PACK[n]), far = (a, b) => len(sub(home.P[at(a)], home.P[at(b)])), size = home.P[at('root')][1]
+    this.s = skeleton; this.bones = bones; this.home = home; const at = (n) => index.get(jointName(n)), far = (a, b) => len(sub(home.P[at(a)], home.P[at(b)])), size = home.P[at('root')][1]
     this.length = { arm: far('armR', 'foreR'), fore: far('foreR', 'handR'), thigh: far('thighR', 'shinR'), shin: far('shinR', 'footR') }; this.muscles = []; this.head = at('head')
     for (const [name, bone, c, r, amp] of [...PAIRED, ...TRUNK]) for (const s of ['R', 'L']) {
       const one = PAIRED.some((m) => m[0] === name), L = one ? this.length[bone] : size, g = one ? this.length.arm / .29 : 1
       this.muscles.push({ name: name + s, bone: one ? bone + s : bone, at: home.P[at(one ? bone + s : bone)], c: [c[0] * g, one ? -c[1] * L : c[1] * L, c[2] * g * (s === 'R' ? 1 : -1)], r: [r[0] * g, r[1] * L, r[2] * g], amp: amp * size })
     }
     for (const [name, bone, c, r, amp] of MIDDLE) this.muscles.push({ name, bone, at: home.P[at(bone)], c: [c[0], c[1] * size, 0], r, amp: amp * size })
-    this.index = Object.fromEntries(this.muscles.map((m, i) => [m.name, i])); this.work = new Float32Array(this.muscles.length); this.swell = new Float32Array(24); this.last = null; this.fast = {}; this.effort = 0
+    this.index = Object.fromEntries(this.muscles.map((m, i) => [m.name, i])); this.work = new Float32Array(this.muscles.length); this.swell = new Float32Array(24); this.last = null; this.fast = {}; this.effort = 0; this.heat = 0; this.mass = null; this.side = 0
   }
 
   // two extra attributes: flesh = [roundness 1/m, softness, how much head, 0], muscle = [number, share, number, share]
@@ -71,5 +76,31 @@ export class Flesh {
     want.abs = clamp(bend(up('root'), up('chest')) * 1.2) * .7 + .15; want.neck = .15
     this.effort = damp(this.effort, this.push || 0, 9, dt)
     this.muscles.forEach((m, i) => { const t = clamp((want[m.name] || 0) + this.effort * .45), a = this.work[i]; this.work[i] = dt > 0 ? damp(a, t, t > a ? 22 : 7, dt) : a; this.swell[i] = this.work[i] * m.amp })
+  }
+
+  // ---- what blows and quick moves do to it
+  // a wave runs away from a blow: place and way on the resting body, power 0..1.2. Three at a time
+  wave(at, way, power) {
+    const i = this.slot = ((this.slot ?? -1) + 1) % 3, { uWaveAt, uWaveGo, uWaveDir } = this.u, d = len(way) > 1e-3 ? unit(way) : [0, 0, 0]
+    uWaveAt.value[i].set(...at, .0042 + .0085 * power); uWaveGo.value[i].set(0, 1.35 + .5 * power, .085 + .035 * power, .085 + .10 * power); uWaveDir.value[i].set(...d, 0)
+  }
+  still() { this.mass = null; if (this.u) for (const w of this.u.uWaveAt.value) w.w = 0 }
+  // P, D: places and turns of the joints now. Writes how far the flesh of every joint is behind into the third row of the pose
+  follow(P, D, pose, dt, real, side) {
+    const n = this.bones.length, time = clamp(dt > 0 ? dt : real * .3, 0, .05), { uWaveAt, uWaveGo } = this.u
+    for (let i = 0; i < 3; i++) if (uWaveAt.value[i].w > 0) { uWaveGo.value[i].x += time; if (uWaveGo.value[i].x > 1.1) uWaveAt.value[i].w = 0 }
+    let sum = 0; for (const w of this.work) sum += w; this.heat = sum / this.work.length
+    if (!this.mass || this.side !== side) {
+      this.side = side; const place = this.mass; this.mass = place || this.bones.map((b, i) => {
+        const m = /^(.*?)(_[rl])?(_top|_mid|_end)?$/.exec(b.name), stem = m[1] + (m[3] || ''), k = LATE[stem]; if (!k) return null
+        const to = LATE_AT[stem], src = b.helper ? b.up : i, off = to ? sub(this.bones.find((x) => x.name === to[0] + (m[2] || '')).p, this.bones[src].p).map((x) => x * to[1]) : FRONT[stem] || [0, .05, 0]; return { i, k, off, x: [0, 0, 0], v: [0, 0, 0], t: [0, 0, 0], fresh: true }
+      }).filter(Boolean); for (const m of this.mass) m.fresh = true
+    }
+    const steps = Math.max(1, Math.ceil(time * 300)), h = time / steps, stiff = 2100, slow = 25
+    for (const m of this.mass) {
+      const t = add(P[m.i], rot(D[m.i], m.off)), o = 8 * n + m.i * 4, jump = len(sub(t, m.t)); if (m.fresh || jump > .45) { m.x = t.slice(); m.v = [0, 0, 0]; m.t = t; m.fresh = false; pose[o] = pose[o + 1] = pose[o + 2] = 0; continue }
+      if (time > 0) for (let j = 1; j <= steps; j++) for (let c = 0; c < 3; c++) { const goal = m.t[c] + (t[c] - m.t[c]) * j / steps; m.v[c] += ((goal - m.x[c]) * stiff - (m.v[c] - (t[c] - m.t[c]) / time) * slow) * h; m.x[c] += m.v[c] * h }
+      m.t = t; const g = sub(m.x, t), l = len(g), f = m.k / (1 + l / .017); pose[o] = g[0] * f; pose[o + 1] = g[1] * f; pose[o + 2] = g[2] * f
+    }
   }
 }

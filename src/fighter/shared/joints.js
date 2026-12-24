@@ -1,15 +1,19 @@
 // Helper joints that a real body has and the pack skeleton does not: the twist of a limb is spread along it instead of wringing the shoulder, hip or wrist.
-import { sub, rot, dot, unit, len, qmul, qinv, qaxis, smooth } from '../../math.js'
-import { turnTo } from './retarget.js'
+import { sub, rot, dot, cross, unit, len, qmul, qinv, qunit, qaxis, smooth } from '../../math.js'
+
+// the shortest turn from one direction to another
+export const turnTo = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b); return w < 1e-5 ? [1, 0, 0, 0] : qunit([c[0], c[1], c[2], w]) }
+// a turn r taken apart: first a twist by `a` around the axis, then the bend `s`
+const apart = (r, axis) => { const s = turnTo(axis, rot(r, axis)), t = qmul(qinv(s), r); let a = 2 * Math.atan2(t[0] * axis[0] + t[1] * axis[1] + t[2] * axis[2], t[3]); if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return [s, a] }
 
 export class Joints {
-  constructor(bones, index, retarget) {
-    this.bones = bones; this.list = []; this.of = new Map(); this.limbs = retarget.limbs
+  constructor(bones, index) {
+    this.bones = bones; this.list = []; this.of = new Map()
     const more = (name, i) => { const b = bones[i], k = bones.length; bones.push({ name, up: i, p: b.p, q: b.q, ours: b.ours, helper: true }); index.set(name, k); return k }
-    for (const L of this.limbs) for (const [i, next] of [[L.up, L.low], [L.thigh, L.calf]]) {
-      const way = sub(bones[next].p, bones[i].p), one = { i, up: bones[i].up, axis: unit(way), long: len(way), stops: [.08, .46, .92], to: [more(bones[i].name + '_top', i), more(bones[i].name + '_mid', i), i] }; this.list.push(one); this.of.set(i, one)
+    for (const e of ['_r', '_l']) for (const [name, next, last] of [['upperarm', 'lowerarm'], ['thigh', 'calf'], ['lowerarm', 'hand', 'hand']]) {
+      const i = index.get(name + e), way = sub(bones[index.get(next + e)].p, bones[i].p), top = more(name + e + '_top', i), other = more(name + e + (last ? '_end' : '_mid'), i)
+      const one = { i, up: bones[i].up, end: last && index.get(last + e), axis: unit(way), long: len(way), stops: last ? [.05, .5, .96] : [.08, .46, .92], to: last ? [top, i, other] : [top, other, i] }; this.list.push(one); this.of.set(i, one)
     }
-    for (const L of this.limbs) { const i = L.low, way = sub(bones[L.hand].p, bones[i].p), one = { i, L, axis: unit(way), long: len(way), stops: [.05, .5, .96], to: [more(bones[i].name + '_top', i), i, more(bones[i].name + '_end', i)] }; this.list.push(one); this.of.set(i, one) }
   }
 
   // hand the weights of a limb over to its helpers, by the place along the limb
@@ -33,9 +37,9 @@ export class Joints {
   // places and turns of the helpers for this pose
   solve(P, D) {
     for (const o of this.list) {
-      if (o.L) { const [a, , c] = o.to; /* our own forearm carries half the turn of the hand, so its wrist end has twice as much */ P[a] = P[c] = P[o.i]; D[a] = o.L.plain; D[c] = qmul(qmul(o.L.lo, qmul(o.L.twist, o.L.twist)), o.L.Al); continue }
-      const r = qmul(qinv(D[o.up]), D[o.i]), s = turnTo(o.axis, rot(r, o.axis)), t = qmul(qinv(s), r); let a = 2 * Math.atan2(t[0] * o.axis[0] + t[1] * o.axis[1] + t[2] * o.axis[2], t[3]); if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI
-      const base = qmul(D[o.up], s); P[o.to[0]] = P[o.to[1]] = P[o.i]; D[o.to[0]] = qmul(base, qaxis(...o.axis, a * .12)); D[o.to[1]] = qmul(base, qaxis(...o.axis, a * .56))
+      const [s, a] = apart(qmul(qinv(D[o.up]), D[o.i]), o.axis), base = qmul(D[o.up], s), [x, y, z] = o.axis; P[o.to[0]] = P[o.i]
+      // the forearm: the elbow end keeps still, the wrist end goes all the way with the hand
+      if (o.end) { D[o.to[0]] = base; P[o.to[2]] = P[o.i]; D[o.to[2]] = qmul(D[o.i], qaxis(x, y, z, apart(qmul(qinv(D[o.i]), D[o.end]), o.axis)[1])) } else { D[o.to[0]] = qmul(base, qaxis(x, y, z, a * .12)); P[o.to[1]] = P[o.i]; D[o.to[1]] = qmul(base, qaxis(x, y, z, a * .56)) }
     }
   }
 }

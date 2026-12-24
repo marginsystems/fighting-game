@@ -2,7 +2,7 @@
 
 // ---- moving a vertex: muscles swell, bones turn (dual quaternions keep the volume of twisted limbs), soft flesh lags behind, blows send waves
 export const MOVE = /* glsl */`
-uniform highp sampler2D uPose;                       // row 0: turn, row 1: move + hidden, row 2: lag of the flesh
+uniform highp sampler2D uPose;                       // row 0: turn, row 1: move + hidden, row 2: lag of the flesh, row 3: dust (hurt.js)
 uniform float uDqs, uSwell[24], uWork[24];
 uniform vec4 uWaveAt[3], uWaveGo[3], uWaveDir[3];    // place + strength; age, speed, length, reach; way of the blow
 #ifndef USE_SKINNING
@@ -12,6 +12,7 @@ attribute vec4 flesh, muscle;
 varying vec4 vFlesh;                                 // roundness, work of the muscles, how much head, hidden
 vec3 turn(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void move(inout vec3 p, inout vec3 n) {
+  vec3 still = p;
   ivec4 b = ivec4(skinIndex + .5); vec4 w = skinWeight; ivec2 m = ivec2(muscle.xz + .5);
   float work = max(uWork[m.x] * muscle.y, uWork[m.y] * muscle.w); p += n * (uSwell[m.x] * muscle.y + uSwell[m.y] * muscle.w);
   vec4 q0 = texelFetch(uPose, ivec2(b.x, 0), 0), q1 = texelFetch(uPose, ivec2(b.y, 0), 0), q2 = texelFetch(uPose, ivec2(b.z, 0), 0), q3 = texelFetch(uPose, ivec2(b.w, 0), 0);
@@ -28,10 +29,11 @@ void move(inout vec3 p, inout vec3 n) {
   vec3 bent = vec3(0.);
   for (int i = 0; i < 3; i++) {
     float a = uWaveAt[i].w * flesh.y; if (a < 1e-5) continue;
-    vec3 v = p - uWaveAt[i].xyz; float far = length(v), t = uWaveGo[i].x, x = (far - t * uWaveGo[i].y) / uWaveGo[i].z, fall = a * exp(-far / uWaveGo[i].w) * exp(-t * 4.2), pack = exp(-x * x * .55), ph = 6.2832 * x;
+    vec3 v = still - uWaveAt[i].xyz;                  // measured on the resting body, so that it runs along the skin and never jumps over to an arm
+    float far = length(v), t = uWaveGo[i].x, x = (far - t * uWaveGo[i].y) / uWaveGo[i].z, fall = a * exp(-far / uWaveGo[i].w) * exp(-t * 4.2), pack = exp(-x * x * .55), ph = 6.2832 * x;
     float press = a * 1.6 * exp(-far * far / (.006 + t * .02)) * exp(-t * 16.);
-    p += n * fall * cos(ph) * pack + uWaveDir[i].xyz * press;
-    bent += v / max(far, .01) * fall * pack * (sin(ph) * 6.2832 + cos(ph) * 1.1 * x) / uWaveGo[i].z;
+    p += n * fall * cos(ph) * pack + turn(r, uWaveDir[i].xyz) * press;
+    bent += turn(r, v) / max(far, .01) * fall * pack * (sin(ph) * 6.2832 + cos(ph) * 1.1 * x) / uWaveGo[i].z;
   }
   n = normalize(n + bent - n * dot(n, bent));
   #endif
@@ -52,6 +54,7 @@ varying vec3 vBall, vBallV;
 #include <shadowmap_pars_vertex>
 #include <clipping_planes_pars_vertex>
 ${MOVE}
+//VTOP
 void main() {
   #include <color_vertex>
   vec3 objectNormal = normal, transformed = position;
@@ -59,6 +62,7 @@ void main() {
   #include <morphtarget_vertex>
   objectNormal = normalize(objectNormal); vRest = position; vRestN = normal; vMap = uv;
   move(transformed, objectNormal);
+  //VERTEX
   #ifdef EYES
   { vec4 q = texelFetch(uPose, ivec2(int(skinIndex.x + .5), 0), 0); vBall = normal; vBallV = turn(vec4(-q.xyz, q.w), (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - transformed); }
   #endif
@@ -78,7 +82,8 @@ uniform int uKeyDir, uKeySpot; uniform float uSkip[4];
 #ifndef LOW
 uniform highp sampler2DShadow tOwn; uniform highp sampler2D tOwnFar; uniform mat4 uOwn; uniform vec4 uOwnK;   // size of a texel, metres of depth, how soft per metre, on
 #endif
-uniform vec3 uSH[9]; uniform float uShOn; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
+uniform highp sampler3D streetDirection, streetColor; uniform vec3 gridOrigin, gridSpacing, gridCounts; uniform vec4 uField;   // on, share of the plain sky light, share of the mirrored room, gain
+uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
 uniform vec4 uRim[2]; uniform vec3 uRimCol[2];
 const vec2 DISK[16] = vec2[16](vec2(.0, .177), vec2(-.226, .207), vec2(.034, -.394), vec2(.285, .371), vec2(-.522, -.092), vec2(.494, -.315), vec2(-.166, .615), vec2(-.316, -.608), vec2(.689, .248), vec2(-.711, .294), vec2(.343, -.733), vec2(.253, .809), vec2(-.762, -.443), vec2(.897, -.197), vec2(-.548, .779), vec2(-.127, -.976));
 // x: sharp, y: wide (for red light that creeps under the skin), z: metres of flesh between the lamp and here
@@ -86,17 +91,23 @@ vec3 ownShadow(vec3 at, vec3 n, float nl) {
   #ifdef LOW
   return vec3(1., 1., 9.);
   #else
-  vec4 c = uOwn * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz; if (uOwnK.w < .5 || any(lessThan(p, vec3(0.))) || any(greaterThan(p, vec3(1.)))) return vec3(1., 1., 9.);
-  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a)); float hit = 0., sum = 0., t = uOwnK.x;
-  for (int i = 0; i < 16; i += 2) { float d = texture(tOwnFar, p.xy + r * DISK[i] * t * 34.).r; if (d < p.z - .0006) { sum += d; hit++; } }
-  float gap = hit > 0. ? (p.z - sum / hit) * uOwnK.y : 0., near = clamp(gap * uOwnK.z, 1.1 * t, 34. * t), s = 0., w = 0., bias = .0010 / uOwnK.y;
-  if (hit < .5) return vec3(1., 1., 0.);
-  for (int i = 0; i < 16; i++) { vec2 o = r * DISK[i]; float z = p.z - bias; s += texture(tOwn, vec3(p.xy + o * near, z)); w += texture(tOwn, vec3(p.xy + o * (near + .0042 * uOwnK.x * 2048. * .55), z)); }
-  return vec3(s / 16., w / 16., gap);
+  vec4 c = uOwn * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz; bool on = uOwnK.w > .5 && all(greaterThan(p, vec3(0.))) && all(lessThan(p, vec3(1.)));
+  vec2 cell = floor(gl_FragCoord.xy * .5), four = floor(gl_FragCoord.xy) - cell * 2., sw = vec2(1.); float a = (fract(52.9829189 * fract(dot(cell, vec2(.06711056, .00583715)))) + four.x * .25 + four.y * .125) * 6.2832, hit = 0., sum = 0., t = uOwnK.x, gap = 0.; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
+  if (on) for (int i = 0; i < 16; i += 2) { float d = textureLod(tOwnFar, p.xy + r * DISK[i] * t * 34., 0.).r; if (d < p.z - .0006) { sum += d; hit++; } }
+  if (hit > .5) {
+    gap = (p.z - sum / hit) * uOwnK.y; float near = clamp(gap * uOwnK.z, 1.1 * t, 34. * t), z = p.z - .0010 / uOwnK.y; sw = vec2(0.);
+    for (int i = 0; i < 16; i++) { vec2 o = r * DISK[i]; sw += vec2(textureLod(tOwn, vec3(p.xy + o * near, z), 0.), textureLod(tOwn, vec3(p.xy + o * (near + .0042 * uOwnK.x * 2048. * .55), z), 0.)); }
+    sw /= 16.;
+  }
+  sw -= dFdx(sw) * (four.x - .5); sw -= dFdy(sw) * (four.y - .5);      // four neighbouring pixels share what they saw
+  return vec3(clamp(sw, 0., 1.), on ? gap : 9.);
   #endif
 }
-vec3 around(vec3 wn) {                                // light from everywhere, from 27 baked numbers
-  return max(vec3(0.), uSH[0] * .886227 + uSH[1] * 1.023328 * wn.y + uSH[2] * 1.023328 * wn.z + uSH[3] * 1.023328 * wn.x + uSH[4] * .858086 * wn.x * wn.y + uSH[5] * .858086 * wn.y * wn.z + uSH[6] * (.743125 * wn.z * wn.z - .247708) + uSH[7] * .858086 * wn.x * wn.z + uSH[8] * .429043 * (wn.x * wn.x - wn.y * wn.y));
+// the baked light of the hall at this place (probes of the kit: one main way with its brightness, a colour, and the light from everywhere). soft: how far each colour creeps round the edge
+vec3 around(vec3 wn, vec3 soft) {
+  if (uField.x < .5) return vec3(0.);
+  vec3 uvw = clamp(((vWorldAt - gridOrigin) / gridSpacing + .5) / gridCounts, vec3(0.), vec3(1.)); vec4 way = texture(streetDirection, uvw), e = texture(streetColor, uvw); vec3 lean = max((vec3(dot(wn, way.xyz * 2. - 1.)) + soft) / (1. + soft), vec3(0.));
+  return PI * uField.w * (e.a + .23 * lean * way.w * 2. * e.rgb / max(dot(e.rgb, vec3(.2126, .7152, .0722)), .015));
 }
 `
 const EACH_LAMP = /* glsl */`
@@ -247,7 +258,7 @@ varying vec3 vViewPosition, vRest, vRestN, vWorldAt; varying vec2 vMap; varying 
 #include <normal_pars_fragment>
 #include <shadowmap_pars_fragment>
 #include <clipping_planes_pars_fragment>
-uniform sampler2D tMap, tNormal, tOrm, tMask, tHurt; uniform vec4 uHas; uniform float uMetre, uBump, uTime, uWet, uSweat, uDust, uHurtOn; uniform vec3 uColour, uPlain; uniform vec2 uTexel;
+uniform sampler2D tMap, tNormal, tOrm, tMask; uniform vec4 uHas; uniform float uMetre, uBump, uTime, uWet, uSweat; uniform vec3 uColour, uPlain; uniform vec2 uTexel;
 `
 const TAIL = /* glsl */`
   vec3 wn = inverseTransformDirection(S.N, viewMatrix), amb = vec3(0.), sky = vec3(0.);
@@ -260,24 +271,42 @@ const TAIL = /* glsl */`
   #pragma unroll_loop_end
   #endif
   #ifdef USE_ENVMAP
-  vec3 fromEnv = getIBLIrradiance(S.N); amb += mix(fromEnv, around(wn), uShOn);
-  sky = getIBLRadiance(S.V, S.N, S.rough); if (uShOn > .5) sky *= clamp(luminance(around(wn)) / max(luminance(fromEnv), 1e-3), .15, 3.);
+  vec3 fromEnv = getIBLIrradiance(S.N); amb = amb * uField.y + fromEnv * uField.z;
   #else
-  amb += around(wn) * uShOn; sky = amb * .30;
+  amb *= uField.y;
+  #endif
+  #ifdef SKIN
+  amb += around(wn, vec3(.24, .09, .05));
+  #else
+  amb += around(wn, vec3(0.));
+  #endif
+  #ifdef USE_ENVMAP
+  sky = getIBLRadiance(S.V, S.N, S.rough); if (uField.x > .5) sky *= clamp(luminance(amb) / max(luminance(fromEnv), 1e-3), .10, 2.5);      // the room in the shine is as bright as the light at this place
+  #else
+  sky = amb * .30;
   #endif
 `
+
+// Chapters that other files add to every program, as text: top (declarations), cut (first, may discard), hurt (changes the surface S before the light), end (changes the finished colour c),
+// vtop and vertex the same for moving a vertex (transformed, objectNormal). kind is skin, eyes, teeth, hair, cloth, leather or metal.
+export function bind(glsl, chapters, kind) {
+  const all = (name) => chapters.map((c) => { const t = c[name]; return typeof t === 'function' ? t(kind) : t || '' }).filter(Boolean).join('\n')
+  return glsl.replace('//VTOP', () => all('vtop')).replace('//VERTEX', () => all('vertex')).replace('//TOP', () => all('top')).replace('//CUT', () => all('cut')).replace('//HURT', () => all('hurt')).replace('//END', () => all('end'))
+}
 
 export const FRAGMENT = {
   // ------------------------------------------------------------------ skin
   skin: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.skin}
 uniform vec4 uSkin;                                   // pores, veins, redness, oil
+//TOP
 void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
+  //CUT
   Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0);
   vec3 col = uHas.x > .5 ? texture2D(tMap, vMap).rgb * uColour : uPlain, orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .5, 0.), mask = uHas.w > .5 ? texture2D(tMask, vMap).rgb : vec3(.12, .5, 0.);
   float work = vFlesh.y, head = smoothstep(.35, .8, vFlesh.z), near = length(vViewPosition), close = smoothstep(5.5, 1.2, near); vec3 slope = vec3(0.), w3 = sides(vRestN);
-  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump * (1. + .75 * work); slope += gu * s.x + gv * s.y; }
+  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump * (1. + .75 * work); slope += gu * s.x - gv * s.y; }
   // veins stand out when the muscle works
   if (uHas.w > .5) { vec2 v = vec2(texture2D(tMask, vMap + vec2(uTexel.x, 0.)).b, texture2D(tMask, vMap + vec2(0., uTexel.y)).b) - mask.b; float k = uSkin.y * (.25 + 1.2 * work) / (uMetre * uTexel.x); slope -= (gu * v.x + gv * v.y) * clamp(k, 0., 6.); col = mix(col, col * vec3(.80, .90, 1.02), mask.b * .35 * (.5 + work)); }
   // pores and fine lines
@@ -294,9 +323,7 @@ void main() {
     S.Nw = normalize(mix(N, S.N0, .55 * sweat) + f * 1.1 * on * smoothstep(9., 2., near)); S.film = max(on, smoothstep(.25, 1., sweat) * .55); col *= 1. - .16 * smoothstep(.2, 1., sweat);
   }
   S.N = N; S.ao = ao; S.cav = mix(1., cav, .75); S.thin = mask.r; S.curve = vFlesh.x; S.col = col; S.metal = 0.; S.f0 = vec3(.028); S.T = vec3(0.);
-  #ifdef HURT
-  HURT_HERE
-  #endif
+  //HURT
   S.rough = calm(S.N, S.rough); S.k1 = clamp(S.rough * .62, .12, 1.); S.k2 = clamp(S.rough * 1.18, .2, 1.);
   ${EACH_LAMP}
   ${TAIL}
@@ -306,7 +333,7 @@ void main() {
   if (S.film > .01) lightS += getIBLRadiance(S.V, S.Nw, .16) * (.022 + .5 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.film * so;
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
-  END_HERE
+  //END
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>
 }`,
@@ -314,12 +341,14 @@ void main() {
   // ------------------------------------------------------------------ cloth, leather, metal, teeth
   solid: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.solid}
 uniform vec4 uFine;                                   // layer, size of a tile in metres, depth, how much it colours
+//TOP
 void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
+  //CUT
   float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal) * side; frames(S.N0);
   vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); if (tex.a < .4) discard; vec3 col = tex.rgb * (uHas.x > .5 ? uColour : vec3(1.)), orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : uPlainOrm; vec3 slope = vec3(0.); float near = length(vViewPosition), close = smoothstep(7., 1.5, near), h = .5;
-  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x + gv * s.y; }
+  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
   if (uFine.z > 0.) { vec2 u = vMap * uMetre / uFine.y; vec3 t = texture(tDetail, vec3(u, uFine.x)).rgb; vec2 s = slopeOf(t.rg) * uFine.z * close; slope += gu * s.x + gv * s.y; h = mix(.6, t.b, close); }
   S.wet = saturate(uWet); S.ao = orm.r; S.metal = orm.b; S.rough = orm.g; S.thin = 0.; S.curve = 0.; S.film = 0.; S.k1 = S.k2 = 0.; S.T = vec3(0.);
   col *= mix(1., .55 + .75 * h, uFine.w); S.cav = mix(1., smoothstep(-.1, .7, h), uFine.w * .8);
@@ -336,9 +365,7 @@ void main() {
   S.ao *= uMouth; S.film = .6; 
   #endif
   S.N = normalize(S.N0 + slope); S.Nw = normalize(S.N0 + slope * .35); S.col = col; S.f0 = mix(vec3(.04), col, S.metal);
-  #ifdef HURT
-  HURT_HERE
-  #endif
+  //HURT
   S.rough = calm(S.N, S.rough);
   ${EACH_LAMP}
   ${TAIL}
@@ -348,7 +375,7 @@ void main() {
   lightS += amb * uFuzz * .22 * pow(1. - nv, 3.) * S.ao * (1. - S.wet);
   #endif
   vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
-  END_HERE
+  //END
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>
 }`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth;'),
@@ -356,21 +383,24 @@ void main() {
   // ------------------------------------------------------------------ hair
   hair: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.hair}
 uniform vec3 uHair;                                   // strands across the picture, softness of the edge, 0
+//TOP
 void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
+  //CUT
   float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal) * side; frames(S.N0);
   vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); vec3 orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .4, 0.), st = texture(tDetail, vec3(vMap * vec2(uHair.x, 1.), STRANDS)).rgb;
   float a = tex.a; a = saturate((a - .5) / max(fwidth(a), .02) + .5); if (a < .02) discard;
   strand = st.r; vec3 col = tex.rgb * uColour * mix(.62, 1.30, st.r); col = mix(col, col * uTip, smoothstep(.55, 1., vMap.y) * .5);
-  vec3 slope = gu * slopeOf(st.xy).y * 0.; if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x + gv * s.y; }
+  vec3 slope = gu * slopeOf(st.xy).y * 0.; if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
   S.N = normalize(S.N0 + slope); S.Nw = S.N; S.T = normalize(gv - S.N0 * dot(gv, S.N0)); S.col = col * mix(1., .55, saturate(uWet + uSweat * .5)); S.ao = orm.r * mix(.55, 1., st.g); S.cav = mix(.5, 1., st.g); S.thin = 1. - smoothstep(.0, .9, a) * .4; S.metal = 0.; S.rough = orm.g; S.f0 = vec3(.046); S.film = 0.; S.wet = uWet; S.curve = 0.;
   S.k1 = mix(120., 260., saturate(uWet + uSweat * .4)); S.k2 = 34.;
+  //HURT
   ${EACH_LAMP}
   ${TAIL}
   lightD += amb * S.ao; lightS += sky * .10 * S.ao * sqrt(max(0., 1. - pow(dot(S.T, reflect(-S.V, S.N)), 2.)));
   vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
-  END_HERE
+  //END
   gl_FragColor = vec4(c, a);
   #include <fog_fragment>
 }`,
@@ -383,9 +413,11 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   float n0 = dot(S.N0, L), lit = own.x * far, w = saturate((n0 + .25) / 1.25); lightD += C * mix(vec3(w), vec3(sqrt(w), w, w), .4) * lit * mix(S.k1, 1., .3);
   vec3 H = normalize(L + S.V); float nl = saturate(dot(S.Nw, L)), nh = saturate(dot(S.Nw, H)), vh = saturate(dot(S.V, H)); lightS += C * min(ggx(.0042, nh) * vis(.02, nl, saturate(dot(S.Nw, S.V)) + .02), 260.) * (.025 + .975 * pow(1. - vh, 5.)) * nl * mix(own.y, 1., .15) * far;
 }
+//TOP
 void main() {
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
+  //CUT
   Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0);
   vec3 b = normalize(vBall), v = normalize(vBallV); float r = length(b.yz), limb = .455, inside = 1. - smoothstep(limb - .045, limb + .02, r);
   // the clear bulge bends the look into the eye: the iris lies deeper than the surface
@@ -397,13 +429,14 @@ void main() {
   // lids shade the ball, most from above
   float lid = smoothstep(.98, .30, b.y + .16) * smoothstep(-1.0, -.35, b.y - .05) * smoothstep(1., .45, abs(b.z)), depth = mix(1., .55 + .6 * saturate(dot(normalize(q + 1e-4), -vec2(.7, .1)) * qr + .5), inside);
   S.N = S.N0; vec3 nw = S.N0; { vec3 d = cn - b; nw = normalize(S.N0 + (grad[0] * d.x + grad[1] * d.y + grad[2] * d.z)); } S.Nw = nw; S.k1 = depth; S.k2 = 0.; S.col = col; S.ao = mix(.18, 1., lid) * (1. - uLid * .5); S.cav = 1.; S.thin = 0.; S.rough = .06; S.metal = 0.; S.f0 = vec3(.025); S.film = 0.; S.wet = 1.; S.curve = 60.; S.T = vec3(0.);
+  //HURT
   ${EACH_LAMP}
   ${TAIL}
   lightD = lightD * S.ao + amb * S.ao * depth; vec3 c = S.col * RECIPROCAL_PI * lightD + lightS * smoothstep(.1, .6, S.ao);
   #ifdef USE_ENVMAP
   c += getIBLRadiance(S.V, S.Nw, .05) * (.025 + .6 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.ao * S.ao;
   #endif
-  END_HERE
+  //END
   gl_FragColor = vec4(c, 1.);
   #include <fog_fragment>
 }`,

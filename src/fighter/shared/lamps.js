@@ -1,19 +1,19 @@
 // Looks at the lamps of the stage, picks the key light and draws one crisp shadow picture for all fighters from it, fitted tightly around them.
 import * as THREE from 'three'
-import { MOVE } from './glsl.js'
+import { MOVE, bind } from './glsl.js'
 
 const CAST = {
-  vertex: `#include <common>\n#include <morphtarget_pars_vertex>\nvarying vec2 vMap;\n#define STILL_FLESH\n${MOVE}\nvoid main() { vec3 objectNormal = normal, transformed = position;\n#include <morphtarget_vertex>\nmove(transformed, objectNormal); vMap = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`,
-  far: `varying vec2 vMap; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut; void main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard; gl_FragColor = vec4(gl_FragCoord.z, 0., 0., 1.); }`,
-  packed: `#include <packing>\nvarying vec2 vMap; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut; void main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard; gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`,
+  vertex: `#include <common>\n#include <morphtarget_pars_vertex>\nvarying vec2 vMap;\nvarying vec3 vRest;\n#define STILL_FLESH\n${MOVE}\n//VTOP\nvoid main() { vec3 objectNormal = normal, transformed = position;\n#include <morphtarget_vertex>\nmove(transformed, objectNormal); vMap = uv; vRest = position;\n//VERTEX\n gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`,
+  far: `varying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = vec4(gl_FragCoord.z, 0., 0., 1.); }`,
+  packed: `#include <packing>\nvarying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`,
 }
-export const caster = (u, kind, packed) => new THREE.ShaderMaterial({ uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } }, vertexShader: CAST.vertex, fragmentShader: packed ? CAST.packed : CAST.far, side: kind === 'skin' || kind === 'metal' ? THREE.FrontSide : THREE.DoubleSide })
+export const caster = (u, kind, packed, chapters = []) => new THREE.ShaderMaterial({ uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } }, vertexShader: bind(CAST.vertex, chapters, kind), fragmentShader: bind(packed ? CAST.packed : CAST.far, chapters, kind), side: kind === 'skin' || kind === 'metal' ? THREE.FrontSide : THREE.DoubleSide })
 
 const all = new WeakMap(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), bright = (l) => l.intensity * (l.color.r * .2126 + l.color.g * .7152 + l.color.b * .0722)
 export class Lamps {
   static of(renderer, quality) { const of = all.get(renderer) || {}, k = quality === 'low' ? 'low' : 'high'; all.set(renderer, of); return (of[k] ||= new Lamps(renderer, quality)) }
   constructor(renderer, quality) {
-    this.r = renderer; this.bodies = new Set(); this.seen = new Set(); this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); this.size = this.low ? 1024 : 2048; this.age = 999; this.key = null
+    this.r = renderer; this.bodies = new Set(); this.seen = new Set(); this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); this.size = this.low ? 1024 : 2048; this.age = 999; this.key = null; this.points = []
     this.u = { uKeyDir: { value: -1 }, uKeySpot: { value: -1 }, uSkip: { value: [0, 0, 0, 0] }, tOwn: { value: null }, tOwnFar: { value: null }, uOwn: { value: new THREE.Matrix4() }, uOwnK: { value: new THREE.Vector4(1 / this.size, 6, .045, 0) } }
   }
   make() {
@@ -26,7 +26,7 @@ export class Lamps {
   ready(body) { if (this.seen.has(body)) this.draw(); this.seen.add(body); if (this.seen.size >= this.bodies.size) this.draw() }
 
   look(scene) {
-    const dir = [], spot = []; scene.traverseVisible((o) => { if (o.isDirectionalLight) dir.push(o); else if (o.isSpotLight) spot.push(o) })
+    const dir = [], spot = []; this.points = []; scene.traverseVisible((o) => { if (o.isDirectionalLight) dir.push(o); else if (o.isSpotLight) spot.push(o); else if (o.isPointLight && o.userData.fx) this.points.push(o) })
     const order = (a, b) => (b.castShadow ? 2 : 0) + (b.map ? 1 : 0) - (a.castShadow ? 2 : 0) - (a.map ? 1 : 0); dir.sort(order); spot.sort(order)
     let best = null, top = 0
     dir.forEach((l, i) => { const k = bright(l) * (l.castShadow ? 3 : 1); if (k > top) { top = k; best = { l, dir: i, spot: -1 } } })
@@ -34,9 +34,9 @@ export class Lamps {
     this.key = best; this.u.uKeyDir.value = best ? best.dir : -1; this.u.uKeySpot.value = best ? best.spot : -1; this.scenes = scene
   }
   draw() {
-    const first = [...this.seen][0]; this.seen.clear(); if (this.low || !first) { this.u.uOwnK.value.w = 0; return }
+    const first = [...this.seen][0]; this.seen.clear(); if (!first) { this.u.uOwnK.value.w = 0; return }
     let scene = first.group; while (scene.parent) scene = scene.parent
-    if (++this.age > 40 || this.scenes !== scene) { this.look(scene); this.age = 0 }
+    if (++this.age > 40 || this.scenes !== scene) { this.look(scene); this.age = 0 } if (this.low) { this.u.uOwnK.value.w = 0; return }
     const key = this.key, K = this.u.uOwnK.value; if (!key) { K.w = 0; return }
     const l = key.l, from = l.getWorldPosition(new THREE.Vector3()), to = l.target.getWorldPosition(new THREE.Vector3()), box = new THREE.Box3(), cam = this.cam
     // a box around every body that is near the others

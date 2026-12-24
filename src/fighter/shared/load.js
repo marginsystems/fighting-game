@@ -1,29 +1,27 @@
-// Reads a fighter GLB on the pack skeleton and brings every mesh into one shape: resting body in metres and in our axes (looking along +x, own right hand toward +z), all joints in one list.
+// Reads a fighter GLB on the pack skeleton and brings every mesh into one shape: resting body at the size of the fighter and in our axes (looking along +x, own right hand toward +z), all joints in one list.
 // Extra joints named sim_<piece>_<row>_<col> swing. Forgiving: rigid meshes, other joint orders and missing pictures are fine.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { oursOf, PACK } from './retarget.js'
+import { fitPack, jointName } from '../pack.js'
 
 export const KINDS = ['skin', 'eyes', 'teeth', 'hair', 'cloth', 'leather', 'metal']
 export const kindOf = (name) => { const n = name.toLowerCase(); if (/brow|lash/.test(n)) return 'hair'; return KINDS.find((k) => n.startsWith(k === 'eyes' ? 'eye' : k)) || (/superhero|body|face/.test(n) ? 'skin' : /hair|brow|beard|lash/.test(n) ? 'hair' : /eye/.test(n) ? 'eyes' : 'cloth') }
 
-// size: how much bigger than the pack body this fighter is
-export async function loadBody(url, size = 1) {
+// skeleton: from src/fighter/<who>/skeleton.js, it knows how big the fighter is
+export async function loadBody(url, skeleton) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url), { parser } = gltf, json = parser.json, links = parser.associations, scene = gltf.scene
-  const nameOf = (o) => { const a = links.get(o); return (a && a.nodes !== undefined && json.nodes[a.nodes].name) || o.name || '' }, v = new THREE.Vector3(), place = (o) => v.setFromMatrixPosition(o.matrixWorld).toArray()
-  // turn the file so that its left hip points to -z
-  const hip = {}; scene.updateMatrixWorld(true); scene.traverse((o) => { const n = nameOf(o); if (n === 'thigh_l' || n === 'thigh_r') hip[n] = place(o) })
-  if (hip.thigh_l && hip.thigh_r) { const d = [hip.thigh_l[0] - hip.thigh_r[0], hip.thigh_l[2] - hip.thigh_r[2]]; scene.rotation.y = Math.atan2(d[0], -d[1]) } else console.warn(`${url}: no thigh_l and thigh_r, this is not a pack body`)
-  scene.scale.setScalar(size); scene.updateMatrixWorld(true)
-
-  const bones = [], index = new Map(), known = new Map(), turn = new THREE.Quaternion(), one = new THREE.Vector3()
+  const nameOf = (o) => { const a = links.get(o); return (a && a.nodes !== undefined && json.nodes[a.nodes].name) || o.name || '' }, v = new THREE.Vector3()
+  const joints = [], known = new Map(), turn = new THREE.Quaternion(), one = new THREE.Vector3(), swings = /^sim_(.+)_(\d+)_(\d+)$/; scene.updateMatrixWorld(true)
   scene.traverse((o) => {
-    const name = nameOf(o), sim = /^sim_(.+)_(\d+)_(\d+)$/.exec(name); if (!o.isBone && !sim) return
+    const name = nameOf(o); if (!o.isBone && !swings.test(name)) return
     let u = o.parent; while (u && !known.has(u)) u = u.parent
-    o.matrixWorld.decompose(v, turn, one); const i = bones.length; bones.push({ name, up: u ? known.get(u) : -1, p: place(o), q: turn.toArray(), ours: oursOf(name), sim: sim && { piece: sim[1], row: +sim[2], col: +sim[3] } }); known.set(o, i); index.set(name, i)
+    o.matrixWorld.decompose(v, turn, one); known.set(o, joints.length); joints.push({ name, parent: u ? known.get(u) : -1, p: v.toArray(), q: turn.toArray() })
   })
-  const lost = Object.values(PACK).filter((n) => !index.has(n)); if (lost.length) throw new Error(`${url}: joints of the pack are missing: ${lost.join(', ')}`)
+  // from the numbers of the file to the fighter; every joint knows the bone of ours that moves it
+  const fit = fitPack(skeleton, joints), { index } = fit, own = new Map(skeleton.bones.map((b) => [jointName(b.name), b.name])), bones = fit.rest.map((r) => { const m = swings.exec(r.name); return { name: r.name, up: r.up, p: r.p, q: r.q, ours: null, sim: m && { piece: m[1], row: +m[2], col: +m[3] } } })
+  for (let i = 0; i < bones.length; i++) { let u = i; while (u >= 0 && !own.has(bones[u].name)) u = bones[u].up; bones[i].ours = u >= 0 ? own.get(bones[u].name) : 'root' }
+  scene.rotation.y = Math.PI / 2; scene.scale.setScalar(skeleton.size); scene.position.y = skeleton.sole; scene.updateMatrixWorld(true)
   const number = (o) => { while (o && !known.has(o)) o = o.parent; return o ? known.get(o) : index.get('pelvis') }
 
   const found = []; scene.traverse((o) => { if (o.isMesh) found.push(o) })
@@ -71,8 +69,7 @@ export async function loadBody(url, size = 1) {
     const name = src.name || nameOf(o)
     meshes.push({ name, kind: kindOf(name), geometry: out, twin, shapes, dict: shapes && Object.fromEntries(shapes.map((s, i) => [s, i])), src, map: src.map, normalMap: src.normalMap, orm: src.roughnessMap || src.metalnessMap, ao: src.aoMap, mask: mask && plain(mask), extras: { ...src.userData, ...o.userData } })
   }
-  let ground = 0; for (const m of meshes) { const p = m.geometry.attributes.position.array; for (let i = 1; i < p.length; i += 3) ground = Math.min(ground, p[i]) }
-  return { meshes, bones, index, gltf, ground: -ground, size }
+  return { meshes, bones, index, fit, gltf }
 }
 
 function plain(t) { const c = t.clone(); c.colorSpace = THREE.NoColorSpace; c.needsUpdate = true; return c }

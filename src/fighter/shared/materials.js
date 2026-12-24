@@ -1,6 +1,6 @@
 // Dresses every mesh: picks the program for its material name and hands over pictures and numbers.
 import * as THREE from 'three'
-import { VERTEX, FRAGMENT } from './glsl.js'
+import { VERTEX, FRAGMENT, bind } from './glsl.js'
 import { LAYERS, TILE } from './kit.js'
 
 const CHAPTER = { skin: 'skin', eyes: 'eyes', hair: 'hair', cloth: 'solid', leather: 'solid', metal: 'solid', teeth: 'solid' }
@@ -22,6 +22,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
     uMetre: { value: metresOf(g) }, uTexel: { value: new THREE.Vector2(1 / size, 1 / size) }, uBump: { value: plain.bump ?? 1 }, uColour: { value: mesh.src.color ? mesh.src.color.clone() : lin(0xffffff) }, uPlain: { value: mesh.src.map || !mesh.src.color || mesh.src.color.getHex() === 0xffffff ? lin(plain.colour ?? 0x808080) : mesh.src.color.clone() },
     tDetail: { value: kit.detail }, tScatter: { value: kit.scatter },
   })
+  for (const e of body.extras) Object.assign(u, e.own?.(mesh))
   if (kind === 'skin') u.uSkin = { value: new THREE.Vector4(plain.pores ?? .85, plain.veins ?? .0011, plain.red ?? 1, plain.oil ?? 1) }
   if (CHAPTER[kind] === 'solid') {
     const fine = plain.fine && kind === 'cloth' && !look[name]?.fine ? pick(name) : plain.fine, orm = [...(plain.orm || [1, .6, 0])]; if (mesh.src.roughness !== undefined && !mesh.orm && mesh.src.roughness < 1) orm[1] = mesh.src.roughness
@@ -32,9 +33,8 @@ export function dress(mesh, body, kit, quality, look = {}) {
   const m = new THREE.MeshPhysicalMaterial({ side: kind === 'hair' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.shadowSide = kind === 'skin' ? THREE.FrontSide : THREE.DoubleSide
   if (kind === 'hair') { m.alphaToCoverage = !low; m.forceSinglePass = true }
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''
-  const flags = Object.keys(m.defines).join()
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = VERTEX; s.fragmentShader = body.patch(FRAGMENT[CHAPTER[kind]](), kind) }
-  m.customProgramCacheKey = () => 'fighter ' + CHAPTER[kind] + flags + body.key; m.userData.u = u
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
+  m.customProgramCacheKey = () => 'fighter ' + kind + body.key; m.userData.u = u
   return m
 }
 
