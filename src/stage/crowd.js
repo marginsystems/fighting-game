@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT } from './shade.js'
+import { loadPicture, again } from './steel.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
 const chance = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -58,13 +59,10 @@ const faded = (c, k, least) => { const add = Math.max(0, least - k * (.2126 * c[
 const HALO = { v: /* glsl */`in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xy += position.xy * at.w; p.z += .06; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`, f: /* glsl */`precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .22 + 1.6 * exp(-r * r * 95.)), vAt), 0.); }` }
 const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.x * at.w, at.y + .012, at.z - position.y * at.w, 1.); }`, f: /* glsl */`precision highp float; in vec2 vUv; out vec4 o; void main() { float r = length(vUv * vec2(1., 1.25)); o = vec4(0., 0., 0., .72 * smoothstep(1., .15, r)); }` }
 
-async function picture(name, srgb, renderer) {
-  const t = await new THREE.TextureLoader().loadAsync(`${BASE}stage/${name}`); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = Math.min(4, renderer?.capabilities.getMaxAnisotropy() || 1); t.premultiplyAlpha = false; return t
-}
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
 
 export async function createCrowd({ renderer, quality = 'high', layout = L, light, U: shared = U } = {}) {
-  const loaded = await Promise.all([fetch(`${BASE}stage/crowd.bin`).then((r) => { if (!r.ok) throw new Error(`crowd.bin ${r.status}`); return r.arrayBuffer() }), picture('crowd_color.webp', true, renderer), picture('crowd_normal.webp', false, renderer), picture('crowd_mask.webp', false, renderer)]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
+  const loaded = await Promise.all([again(() => fetch(`${BASE}stage/crowd.bin`).then((r) => { if (!r.ok) throw new Error(`crowd.bin ${r.status}`); return r.arrayBuffer() })), ...['color', 'normal', 'mask'].map((n) => loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4 }))]).catch((e) => { console.warn('stage: no crowd', e.message || e) })
   if (!loaded) { const no = () => {}; return { group: new THREE.Group(), people: [], clips: [], mood: no, crowd: no, jolt: no, wall: no, slam: no, update: no, reset: no, dispose: no } }
   const [file, tColour, tNormal, tMask] = loaded
   const size = new Uint32Array(file, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))), at0 = 4 + size, B = H.bones.length, IX = Object.fromEntries(H.bones.map((n, i) => [n, i])), PART = Object.fromEntries(H.parts.map((n, i) => [n, i])), read = (A, o, n) => new A(file, at0 + o, n), FPS = H.fps, WIDE = 16
@@ -111,7 +109,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
   const shadow = cards(N, FOOT, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 2), holders = people.map((m, i) => i).filter((i) => people[i].flare), lamps = people.map((m, i) => i).filter((i) => people[i].light), halo = cards(holders.length + lamps.length, HALO, { uniforms: { ...shared }, blending: THREE.AdditiveBlending }, 2); shadow.m.renderOrder = 3; halo.m.renderOrder = 6
 
   // ---- acting: everybody plays one move at a time; a new one starts from wherever the body is
-  const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0 }; let time = 0, eye = 0
+  const quat = B * 4 + 4, state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }; let time = 0, eye = 0      // sang: how many go on chanting after a short fright
   const start = (m, name, after = 0, fade = .32) => { m.next = { name, after, fade } }
   const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'                      // nothing else takes the jump back from them, not even while it is still to come
   const go = (m, name, fade) => { const c = clips[m.type][name]; if (m.now) { m.from = m.from || new Float32Array(quat); m.from.set(m.pose); m.fade = 0; m.over = fade } m.now = name; m.clip = c; m.t = c.once ? 0 : JOIN.chant.includes(name) ? state.beat : m.r2 * c.time + time % c.time; m.step = 0
@@ -161,7 +159,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     group, people, clips,
     // idle, cheer, gasp, chant. amount: how many join in and how strongly
     mood(name, amount = 1) {
-      state.name = name; state.amount = amount; state.left = name === 'cheer' ? 2.2 + amount * 1.2 : name === 'gasp' ? 2.4 : Infinity
+      state.name = name; state.amount = amount; state.sang = 0; state.left = name === 'cheer' ? 2.2 + amount * 1.2 : name === 'gasp' ? 2.4 : Infinity
       for (const m of people) {
         if (jumps(m)) continue
         if (name === 'idle') { if (m.mob) { m.mob = false; start(m, calm(m), rand() * .9, .5) } continue }
@@ -174,10 +172,11 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
     // the barrier shakes: those behind it jump back
     jolt(side, power = 1) { for (const m of people) if (m.side === side && m.r < .35 + power) { m.mob = true; m.wait = 3 + rand() * 4; m.shove = rand() * .12 + (/2$/.test(m.row) ? .10 : 0); m.kick = (.5 + .6 * Math.min(power, 1)) * (/2$/.test(m.row) ? .6 : 1); start(m, 'back', m.shove, .10) } },
     wall(side = 1, power = 1) { const o = typeof side === 'object' ? side : { side, power }; crowd.jolt(o.side < 0 ? -1 : 1, Math.min(o.power ?? 1, 3) / 3) },
-    slam({ power = 1 } = {}) { crowd.mood('gasp', .35 * Math.min(power, 1.6)) },
+    // a body hits the floor: a short fright. A cheer that is bigger goes on, and a chant starts again when the fright is over
+    slam({ power = 1 } = {}) { const a = .35 * Math.min(power, 1.6), sang = state.name === 'chant' ? state.amount : state.sang; if (state.left < Infinity && state.amount > a) return; crowd.mood('gasp', a); state.sang = sang },
     update(dt, real = dt, { x = 0 } = {}) {
       dt = Math.min(dt, .1); time += dt; state.beat += dt; eye += (x - eye) * (1 - Math.exp(-dt * 2.2))
-      if (state.left < Infinity && (state.left -= dt) <= 0) { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && m.now !== 'gasp' && !jumps(m)) { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } }
+      if (state.left < Infinity && (state.left -= dt) <= 0) { if (state.sang) crowd.mood('chant', state.sang); else { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && m.now !== 'gasp' && !jumps(m)) { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } } }
       let h = 0
       people.forEach((m, i) => {
         if (m.next && (m.next.after -= dt) <= 0) { const n = m.next; m.next = null; if (n.name === 'back') m.pushed = 1e-4; go(m, n.name, n.fade) }
@@ -193,7 +192,7 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
       order.forEach((mine, k) => mine.forEach((i, n) => { const m = people[i], p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) owner[k].setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else owner[k].setXYZW(n, 0, -9, 0, 0) }))
       for (const a of owner) a.needsUpdate = true; halo.a.needsUpdate = halo.b.needsUpdate = shadow.a.needsUpdate = true; tBones.needsUpdate = true; tLook.needsUpdate = true
     },
-    reset() { state.name = 'idle'; state.left = Infinity; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
+    reset() { state.name = 'idle'; state.left = Infinity; state.sang = 0; for (const m of people) { m.mob = false; m.next = null; m.from = null; m.push = m.pushed = 0; go(m, rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 } },
     dispose() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose() }); for (const x of [cloth, shadow.m.material, halo.m.material, tBones, tLook, tColour, tNormal, tMask, own]) x?.dispose?.() },
   }
   for (const m of people) m.kick = 0

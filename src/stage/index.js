@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import L from './layout.json'
 import { U } from './shade.js'
-import { createSteel, loadPicture, again } from './steel.js'
+import { createSteel, loadPicture, pictures, again } from './steel.js'
 import { createFloor } from './floor.js'
 import { createSky } from './sky.js'
 import { createLight } from './light.js'
@@ -13,17 +13,19 @@ const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molt
 const get = (n, how) => again(() => fetch(`${BASE}stage/${n}`)).then((r) => (r.ok ? r[how]() : null)).catch(() => null), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp
 
 const blurred = (renderer, make) => { const gen = new THREE.PMREMGenerator(renderer), env = make(gen); gen.dispose(); return env }
-// the baked panorama becomes blurred reflections for steel, skin and leather
-function reflections(renderer, pic, bake) {
+// the baked panorama becomes blurred reflections for steel, skin and leather. into: the picture that is already in use, it is drawn once more
+function reflections(renderer, pic, bake, into) {
   const w = 1024, h = 512, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), was = renderer.getRenderTarget()
   const m = new THREE.ShaderMaterial({ uniforms: { t: { value: pic }, k: { value: bake?.range?.env || 1 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float k; void main() { vec3 c = texture2D(t, vec2(v.x, 1. - v.y)).rgb; gl_FragColor = vec4(c * c * sqrt(c) * k, 1.); }', depthTest: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(); q.frustumCulled = false; s.add(q)
-  renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); rt.texture.mapping = THREE.EquirectangularReflectionMapping; const env = blurred(renderer, (gen) => gen.fromEquirectangular(rt.texture)); rt.dispose(); m.dispose(); q.geometry.dispose(); renderer.setRenderTarget(was); return env
+  renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); rt.texture.mapping = THREE.EquirectangularReflectionMapping; const env = blurred(renderer, (gen) => { const fresh = gen.fromEquirectangular(rt.texture); if (!into) return fresh; gen.fromEquirectangular(rt.texture, into); fresh.dispose(); return into }); rt.dispose(); m.dispose(); q.geometry.dispose(); renderer.setRenderTarget(was); return env
 }
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
-  const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
+  pictures(renderer, quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
   const [gltf, dots, grid, reduced, raw, picture, night, molten, air_, crowd_, gears_, hammer_, furnace_, crane_] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('probes.bin', 'arrayBuffer'), get('layers.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1 }), use('molten'), use('air'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane')])
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
+  // the graphics card forgets what was drawn on it when the browser takes it away: the reflections are the only drawn picture of the stage that has to last
+  const redraw = () => { if (picture) { reflections(renderer, picture, bake, pmrem); picture.dispose() } }; renderer.domElement?.addEventListener?.('webglcontextrestored', redraw)
   const light = createLight({ grid, reduced, raw, bake }), sky = createSky(night), steel = await createSteel({ bake, env, sky: sky.uniforms, light, quality }), floor = await createFloor({ steel, bake, reflection }), nodes = {}, drop = []
 
   // the built place: every mesh is named <node>__<material>[__dots]
@@ -34,6 +36,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     if (!fixed) g.setAttribute('ao', new THREE.BufferAttribute(ok ? new Uint8Array(dots, at[0], count).slice() : new Uint8Array(count).fill(200), 1, true))
     if (mat === 'floor') floor.lay(o)
     else if (mat === 'molten' && molten.moltenMaterial) { o.material = drop[0] || (drop[0] = molten.moltenMaterial({ heat: 1, crust: .45, vertexHeat: true })) } else o.material = fixed ? steel.of(mat, tag ? 'dots' : 'mapped') : steel.of(mat, 'moving', node)
+    if (mat === 'mesh') o.renderOrder = 5          // the wire lies over the people behind it, the steam over the wire
     o.name = n; if (fixed) { o.updateMatrix(); o.matrixAutoUpdate = false } else if (o.material.uniforms?.uRest) { o.updateWorldMatrix(true, false); o.material.uniforms.uRest.value.copy(o.matrixWorld) }
   }
 
@@ -71,7 +74,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       shake = damp(shake, 0, 3, dt); gears?.update(dt, real); hammer?.update(dt, real); furnace?.update(dt, real); crane?.update(dt, real); crowd?.update(dt, real, { x, camera }); air?.update(dt, real, { camera, x })
     },
     // a body hits the ground: dust falls, lamps swing, the water jumps
-    slam({ x = 0, z = 0, power = 1 } = {}) { const p = Math.min(power, 1.6); floor.ripple(x, z, p); air?.slam?.(x, p); crane?.shake?.(p * .6); lamps.forEach((l) => { const d = l.x - x, k = p * .34 / (1 + Math.abs(d) * .16); l.va += Math.sign(d || 1) * k; l.vb += k * .5 }); shake = Math.max(shake, p); crowd?.mood?.('gasp', .35 * p) },
+    slam({ x = 0, z = 0, power = 1 } = {}) { const p = Math.min(power, 1.6); floor.ripple(x, z, p); air?.slam?.(x, p); crane?.shake?.(p * .6); lamps.forEach((l) => { const d = l.x - x, k = p * .34 / (1 + Math.abs(d) * .16); l.va += Math.sign(d || 1) * k; l.vb += k * .5 }); shake = Math.max(shake, p); crowd?.slam?.({ power: p }) },
     // a body hits the side barrier. side -1 or 1
     wall({ side = 1, y = 1, power = 1 } = {}) { const s = side < 0 ? -1 : 1, p = Math.min(power, 3) / 3, w = walls[s]; w.v += 5.2 * p; crowd?.jolt?.(s, p); lamps.forEach((l) => { l.va += s * .10 * p }); floor.ripple(s * 5, 0, p * .6); return 0 },
     gust({ x = 0, dir = 1, power = 1 } = {}) { air?.gust?.(x, dir, power) },
@@ -80,7 +83,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     mood(name = 'fight', amount = 1) { const t = MOODS[name] || MOODS.fight; want = {}; for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount; speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6 },
     props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api },
     reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); hammer?.reset(); furnace?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
-    dispose() { group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); crowd?.dispose?.(); crane?.dispose?.(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
+    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); crowd?.dispose?.(); crane?.dispose?.(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
   }
   if (hammer) hammer.onHit = (p) => { lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam?.(L.hammer.at[0], .25 * p) }
   stage.update(0, 0); return stage

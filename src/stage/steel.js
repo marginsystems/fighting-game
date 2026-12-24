@@ -62,7 +62,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE, vC;
-uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey, uSoft;
+uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #if defined(MAPPED)
 uniform sampler2D tCool, tHot; uniform vec2 uRange; varying vec2 vL;
 #elif defined(DOTS)
@@ -80,8 +80,8 @@ void main() {
   alb = uTint; vec3 n = n0;
 #else
   #ifdef CUT
-  // wire: a clean edge close up, and as much cover as it really has where a wire is thinner than a pixel. So it never breaks into dots
-  m = texture2D(tM, uv).rgb; vec2 px = fwidth(uv) * 512.; float cover = mix(clamp((m.r - .4) / max(fwidth(m.r), .001) + .5, 0., 1.), m.r, smoothstep(.5, 1.5, max(px.x, px.y))); if (uSoft > .5 ? cover < .04 : m.r < .4) discard;
+  // wire: a clean edge close up, and as much cover as it really has where a wire is thinner than a pixel, laid over what stands behind it. So it never breaks into dots
+  m = texture2D(tM, uv).rgb; vec2 px = fwidth(uv) * 512.; float cover = mix(clamp((m.r - .4) / max(fwidth(m.r), .001) + .5, 0., 1.), m.r, smoothstep(.5, 1.5, max(px.x, px.y))); if (cover < .02) discard;
   #else
   m = texture2D(tM, uv).rgb;
   #endif
@@ -122,7 +122,7 @@ void main() {
   col += vec3(1., .20, .035) * vC.b * vC.b * 2.4 * uHot * (.35 + .9 * d2.r) + vec3(1., .66, .32) * max(vC.b - .55, 0.) * max(vC.b - .55, 0.) * 8. * uHot;
   gl_FragColor = vec4(air(col, vP), 1.);
 #ifdef CUT
-  if (uSoft > .5) gl_FragColor.a = cover;
+  gl_FragColor.a = cover;
 #endif
 }`
 
@@ -150,9 +150,21 @@ void main() {
 
 // one lost connection costs a second, a missing file costs one surface: plain grey, or flat where the picture holds the relief
 export const again = (load, times = 2) => load().catch((e) => { if (!times) throw e; return new Promise((r) => setTimeout(r, 300)).then(() => again(load, times - 1)) })
-const plain = (name, e) => { console.warn('stage: without', name, e?.message || ''); return new THREE.DataTexture(new Uint8Array(/_n\.webp/.test(name) ? [128, 128, 255, 255] : new Array(4).fill(/mask|dirt/.test(name) ? 0 : /hot|sky/.test(name) ? 40 : /cool/.test(name) ? 85 : 110)), 1, 1) }
+const plain = (name, e) => { console.warn('stage: without', name, e?.message || ''); return new THREE.DataTexture(new Uint8Array(/_n(ormal)?\.webp/.test(name) ? [128, 128, 255, 255] : new Array(4).fill(/mask|dirt/.test(name) ? 0 : /hot|sky/.test(name) ? 40 : /cool/.test(name) ? 85 : 110)), 1, 1) }
+// Touch devices get pictures of half the width and height, a quarter of the memory; computers always get the full picture. Light maps stay 2048 wide, their charts lie close together.
+// The graphics card shrinks them, because a canvas spoils the pictures that hold numbers in their fourth channel. The result comes back as plain numbers, so it survives a lost context
+let card = null, half = null
+export const pictures = (renderer, small) => { card = small ? renderer : null; half?.material.dispose(); half?.geometry.dispose(); half = null }
+export function lighter(t, name = '') {
+  const w = t.image?.width || 1, h = t.image?.height || 1, k = /^env/.test(name) ? 1 : /^light_/.test(name) ? 2048 / Math.max(w, 2048) : Math.max(.5, 512 / Math.max(w, h)); if (!card || !(k < 1)) return t
+  half ||= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main() { gl_FragColor = texture2D(t, v); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending })); half.frustumCulled = false
+  const W = Math.round(w * k), H = Math.round(h * k), flat = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, rt = new THREE.WebGLRenderTarget(W, H, { ...flat, depthBuffer: false }), whole = Object.assign(new THREE.Texture(t.image), flat, { flipY: false, needsUpdate: true }), was = card.getRenderTarget(), data = new Uint8Array(W * H * 4)
+  // whatever goes wrong here (the graphics context can go away while a phone loads): the full picture stays, and the renderer draws where it drew before
+  let done = false; half.material.uniforms.t.value = whole; try { card.setRenderTarget(rt); card.render(half, new THREE.Camera()); card.readRenderTargetPixels(rt, 0, 0, W, H, data); done = !card.getContext().isContextLost() } catch (e) { console.warn('stage: full size', name, e.message) } finally { card.setRenderTarget(was); whole.dispose(); rt.dispose() }
+  return done ? Object.assign(new THREE.DataTexture(data, W, H), { magFilter: THREE.LinearFilter, needsUpdate: true }) : t
+}
 export function loadPicture(name, { srgb = false, wrap = true, aniso = 8, flip = false } = {}) {
-  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).catch((e) => plain(name, e)).then((t) => { t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
+  return again(() => pic.loadAsync(`${BASE}stage/${name}`)).then((t) => lighter(t, name)).catch((e) => plain(name, e)).then((t) => { t.needsUpdate = true; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t })
 }
 
 // the numbers three.js needs to read a prefiltered panorama
@@ -170,9 +182,8 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
     else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}) },
-      uniforms: { ...shared, ...(kind === 'moving' ? { uCube: { value: probes.cube(node) }, uRest: { value: new THREE.Matrix4() } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) }, uSoft: { value: 0 } } })
-    // the smoothing of the edges takes the cover of the wire, wherever there is one
-    if (L.cut && m.uniforms.uSoft) { m.alphaToCoverage = true; m.onBeforeRender = (r) => { m.uniforms.uSoft.value = r.getRenderTarget()?.samples ? 1 : 0; m.uniformsNeedUpdate = true } }
+      uniforms: { ...shared, ...(kind === 'moving' ? { uCube: { value: probes.cube(node) }, uRest: { value: new THREE.Matrix4() } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
+    if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m
   }
   return { of, tex, shared, cool, hot, dirt, blank, defs, dispose() { for (const m of all.values()) m.dispose(); for (const t of [...Object.values(tex), cool, hot, dirt, blank]) t.dispose() } }
