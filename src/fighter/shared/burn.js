@@ -243,7 +243,7 @@ export class Burn {
   // the burning programs are a second set, so a body that does not burn pays nothing
   show(on) {
     if (this.drawn === on || !this.body.meshes) return
-    this.drawn = on; const all = [...this.body.meshes.flatMap((m) => [m.material, m.customDepthMaterial]), ...this.body.shade.children.map((c) => c.material)]
+    this.drawn = on; const all = [...this.body.meshes.flatMap((m) => [m.material, m.customDepthMaterial]), ...this.body.shade.children.filter((c) => c.material).map((c) => c.material), ...(this.body.cutter?.programs || [])]
     for (const m of all) { if (on) m.defines.BURN = ''; else delete m.defines.BURN; m.needsUpdate = true }
   }
   // draws with the burning programs for a picture, so that the first flame never stutters. The body looks the same meanwhile

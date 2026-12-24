@@ -25,6 +25,7 @@ void move(inout vec3 p, inout vec3 n) {
   vec3 dual = turn(r, p) + 2. * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz));
   p = mix(plain, dual, uDqs); n = turn(r, n);
   p += flesh.y * (texelFetch(uPose, ivec2(b.x, 2), 0).xyz * w.x + texelFetch(uPose, ivec2(b.y, 2), 0).xyz * w.y + texelFetch(uPose, ivec2(b.z, 2), 0).xyz * w.z + texelFetch(uPose, ivec2(b.w, 2), 0).xyz * w.w);
+  #ifndef STILL_FLESH                                 // a cut is measured on the body without its waves
   vec3 bent = vec3(0.);
   for (int i = 0; i < 3; i++) {
     float a = uWaveAt[i].w * flesh.y; if (a < 1e-5) continue;
@@ -35,6 +36,7 @@ void move(inout vec3 p, inout vec3 n) {
     bent += turn(r, v) / max(far, .01) * fall * pack * (sin(ph) * 6.2832 + cos(ph) * 1.1 * x) / uWaveGo[i].z;
   }
   n = normalize(n + bent - n * dot(n, bent));
+  #endif
   vFlesh = vec4(flesh.x, work, flesh.z, dot(vec4(t0.w, t1.w, t2.w, t3.w), w));
 }`
 
@@ -42,7 +44,10 @@ export const VERTEX = /* glsl */`
 #define STANDARD
 varying vec3 vViewPosition, vRest, vRestN, vWorldAt; varying vec2 vMap;
 #ifdef EYES
-varying vec3 vBall, vBallV;
+varying vec3 vBall, vBallV, vHead, vHeadV; uniform int uHead;
+#endif
+#ifdef GROWN
+attribute vec4 along, hair; uniform vec2 uPix; varying vec4 vAlong, vHair; varying vec3 vFlow;   // way of the hair + which side of it; half width, hair or undercoat, chance, length
 #endif
 #include <common>
 #include <color_pars_vertex>
@@ -62,11 +67,16 @@ void main() {
   move(transformed, objectNormal);
   //VERTEX
   #ifdef EYES
-  { vec4 q = texelFetch(uPose, ivec2(int(skinIndex.x + .5), 0), 0); vBall = normal; vBallV = turn(vec4(-q.xyz, q.w), (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - transformed); }
+  { vec4 q = texelFetch(uPose, ivec2(int(skinIndex.x + .5), 0), 0), h = texelFetch(uPose, ivec2(uHead, 0), 0); vBall = normal; vec3 to = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - transformed; vHead = turn(vec4(-h.xyz, h.w), turn(q, normal)); vHeadV = turn(vec4(-h.xyz, h.w), to); vBallV = turn(vec4(-q.xyz, q.w), to); }
   #endif
   #include <defaultnormal_vertex>
   #include <normal_vertex>
   #include <project_vertex>
+  #ifdef GROWN
+  // a hair is a ribbon that faces the camera, never thinner than a pixel: what is too much then fades
+  { vec3 way = (modelViewMatrix * vec4(turn(texelFetch(uPose, ivec2(int(skinIndex.x + .5), 0), 0), along.xyz), 0.)).xyz, to = normalize(mvPosition.xyz); way /= max(length(way), 1e-5); vec3 out_ = cross(way, to); float l = length(out_), w = hair.x * .0005 * uPix.y * (1. + .9 * smoothstep(.00022, .00080, uPix.x * -mvPosition.z)), least = max(w, .55 * uPix.x * -mvPosition.z);
+    mvPosition.xyz += out_ / max(l, 1e-3) * along.w * least; gl_Position = projectionMatrix * mvPosition; vAlong = vec4(way, along.w); vFlow = along.xyz; vHair = vec4(w / max(least, 1e-7), hair.y, hair.z, uv.y); }
+  #endif
   #include <clipping_planes_vertex>
   vViewPosition = -mvPosition.xyz;
   vec4 worldPosition = modelMatrix * vec4(transformed, 1.); vWorldAt = worldPosition.xyz;
@@ -231,14 +241,16 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); lightS += C * S.film * ggx(S.drop, h) * vis(S.drop, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w * lit; }
 }`,
   hair: /* glsl */`
-uniform vec3 uTip; float strand = .5;
+uniform vec3 uTip; float strand = .5, loose = 1., melt = 0.;      // chance of this hair, 1 = a single hair, less = many that lie close; melt: hairs are thinner than a pixel, so their glints melt into one soft band and nothing sparkles
+float lobe(float b, float x) { return exp(-.5 * x * x / (b * b)) / (2.5066 * b); }
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
-  // two highlights that slide along the strand: a white one near the root side, a coloured one near the tip side, and light through the hair from behind
-  vec3 H = normalize(L + S.V); float n0 = dot(S.N0, L), lit = mix(own.x, own.y, .5) * far, j = (strand - .5);
-  vec3 t1 = normalize(S.T + S.N * (-.12 + j * .30)), t2 = normalize(S.T + S.N * (.20 + j * .45)); float h1 = dot(t1, H), h2 = dot(t2, H), s1 = sqrt(max(0., 1. - h1 * h1)), s2 = sqrt(max(0., 1. - h2 * h2)), front = smoothstep(-.35, .25, n0);
-  float tl = dot(S.T, L), dif = sqrt(max(0., 1. - tl * tl)); lightD += C * mix(saturate(n0 * .6 + .4), dif * saturate(n0 * .5 + .5), .6) * lit * .85;
-  lightS += C * (pow(s1, S.k1) * .075 + S.col * pow(s2, S.k2) * .55) * front * lit * S.ao * S.cav;
-  float back = pow(saturate(dot(S.V, -L)), 9.) * (1. - .7 * own.z * step(own.z, 1.)); lightS += C * sqrt(S.col + .002) * back * .35 * far * S.thin;
+  // three ways of light: off the surface of a hair (white, shifted to the root), once around inside it (coloured, shifted to the tip), and straight through from behind
+  float sl = clamp(dot(S.T, L), -1., 1.), sv = clamp(dot(S.T, S.V), -1., 1.), n0 = dot(S.N0, L), vl = clamp(dot(S.V, L), -1., 1.), cl = sqrt(max(0., 1. - sl * sl)), cv = sqrt(max(0., 1. - sv * sv));
+  float ct = max(.3, cos(.5 * (asin(sv) - asin(sl)))), cp = clamp((vl - sl * sv) / max(cl * cv, 1e-3), -1., 1.), ch = sqrt(max(0., .5 + .5 * cp)), x = sl + sv + (strand - .5) * .16 * (1. - melt), b = sqrt(S.k1 * S.k1 + melt * .075), lit = mix(own.x, own.y, .5) * far, front = smoothstep(-.40, .30, n0);
+  vec3 k = clamp(S.col, vec3(2e-3), vec3(.95)); float f = .046 + .954 * pow(1. - sqrt(max(0., .5 + .5 * vl)), 5.);
+  lightD += C * saturate((n0 + .40) / 1.40) * mix(.5, 1., cl) * lit;
+  vec3 off = vec3(min(.25 * lobe(b, x + .07) * ch * f, .12)), round_ = pow(k, vec3(.8 / ct)) * lobe(b * 1.9, x - .13) * exp(min(17. * cp - 16.78, .3)) * .16, into = pow(k, vec3(.55 / ct)) * lobe(b * 1.1, x - .035) * exp(-3.65 * cp - 3.98) * .55;
+  vec3 pale = mix(C, vec3(luminance(C)), .5); lightS += ((pale * off + C * round_) * S.cav * min(1., mix(.22, .80, melt) + 1.56 * loose) + C * into * loose) * front * lit * S.ao;
 }`,
 }
 
@@ -370,11 +382,15 @@ void main() {
   col *= mix(1., .62, S.wet * .7); S.rough = mix(clamp(S.rough * mix(1.22, .82, h), .2, 1.), .22, S.wet * .7); S.film = S.wet * .4;
   #endif
   #ifdef TEETH
-  S.ao *= uMouth; S.film = .6; 
+  // ivory, a little see-through at the biting edge and where they turn away, darker toward the back of the mouth, wet but no mirror
+  { float back = smoothstep(.004, .034, uTooth.x - vRest.x), away = 1. - saturate(dot(S.N0, S.V)), tip = 1. - smoothstep(0., .0022, abs(vRest.y - uTooth.y)); S.ao *= uMouth * mix(1., .18, back); col *= mix(vec3(1.), vec3(.80, .66, .52), back); col = mix(col, vec3(dot(col, vec3(.3, .6, .1))) * vec3(.74, .77, .80), saturate(tip * .55 + away * away * .35)); S.rough = clamp(orm.g, .30, .6); S.film = .5 * (1. - back); }
   #endif
   S.N = normalize(S.N0 + slope); S.Nw = normalize(S.N0 + slope * .35); S.col = col; S.f0 = mix(vec3(.04), col, S.metal);
   //HURT
   S.rough = calm(S.N, S.rough); S.drop = calm(S.Nw, .15); S.drop *= S.drop;
+  #ifdef TEETH
+  S.drop = max(S.drop, .11);                           // spit is a soft shine, no mirror
+  #endif
   ${EACH_LAMP}
   ${TAIL}
   float nv = saturate(dot(S.N, S.V)); vec2 eb = envBrdf(S.rough, nv); float so = saturate(pow(nv + S.ao, exp2(-16. * S.rough - 1.)) - 1. + S.ao);
@@ -386,66 +402,101 @@ void main() {
   //END
   gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>
-}`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth;'),
+}`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth; uniform vec2 uTooth;'),
 
-  // ------------------------------------------------------------------ hair
+  // ------------------------------------------------------------------ hair: single hairs over an undercoat (GROWN, made by hair.js), or cards and shells with a picture
   hair: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.hair}
-uniform vec3 uHair;                                   // strands across the picture, softness of the edge, 0
+uniform vec4 uHair; uniform vec2 uGrey;                // strands across the picture, how rough, share of grey hairs, how wild the shades; brightness of a grey picture, how much a single hair shines
+#ifdef GROWN
+varying vec4 vAlong, vHair; varying vec3 vFlow; uniform vec2 uPix;
+#endif
 //TOP
 void main() {
   vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
-  float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal) * side; frames(S.N0);
-  vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); vec3 orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .4, 0.), st = texture(tDetail, vec3(vMap * vec2(uHair.x, 1.), STRANDS)).rgb;
-  float a = tex.a; a = saturate((a - .5) / max(fwidth(a), .02) + .5); if (a < .02) discard;
-  strand = st.r; vec3 col = tex.rgb * uColour * mix(.62, 1.30, st.r); col = mix(col, col * uTip, smoothstep(.55, 1., vMap.y) * .5);
-  vec3 slope = gu * slopeOf(st.xy).y * 0.; if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
-  S.N = normalize(S.N0 + slope); S.Nw = S.N; S.T = normalize(gv - S.N0 * dot(gv, S.N0)); S.col = col * mix(1., .55, saturate(uWet + uSweat * .5)); S.ao = orm.r * mix(.55, 1., st.g); S.cav = mix(.5, 1., st.g); S.thin = 1. - smoothstep(.0, .9, a) * .4; S.metal = 0.; S.rough = orm.g; S.f0 = vec3(.046); S.film = 0.; S.wet = uWet; S.curve = 0.;
-  S.k1 = mix(120., 260., saturate(uWet + uSweat * .4)); S.k2 = 34.;
+  float side = gl_FrontFacing ? 1. : -1., a, t, open, n_ = .5; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.ao = 1.; vec3 col = uPlain, slope = vec3(0.);
+  #ifdef GROWN
+  S.N0 = normalize(vNormal); frames(S.N0); t = vHair.w; strand = vHair.z; melt = smoothstep(.00022, .00080, uPix.x * vViewPosition.z); loose = step(.5, vHair.y); vec3 way = vAlong.xyz / max(length(vAlong.xyz), 1e-4);
+  if (loose > .5) { a = vHair.x * smoothstep(1.02, .60, t) * smoothstep(-.03, .10, t); open = smoothstep(-.05, .75, t); S.T = way; S.N = normalize(S.N0 + cross(way, S.V) * vAlong.w * .35); }
+  else {                                               // the undercoat: hairs too many and too short to draw one by one
+    // short strokes along the way the hair lies, in small fields of a few millimetres; they melt into one tone when they get smaller than a pixel
+    vec3 f = vFlow / max(length(vFlow), 1e-4), g1 = vRest * 210. + noise3(vRest * 300.), c1 = floor(g1), d1 = g1 - c1 - .5, q = (d1 - f * dot(d1, f) * .86) * 15. + hash1(c1) * 31.; float px = length(fwidth(vRest)) * 3000., far_ = saturate(px * .55 - .15), n = mix(noise3(q), .5, far_), m = mix(noise3(vRest * 130.), .5, .3);
+    strand = n; n_ = n; a = saturate(vMap.x * (.80 + .32 * n + .12 * m)); a *= smoothstep(0., .25, vMap.x); open = .30 + .25 * n; S.T = way; S.N = S.N0;
+  }
+  if (a < .006) discard;
+  float grey = mix(step(1. - uHair.z, fract(strand * 13.73)), uHair.z, melt) * loose; col = mix(col * mix(vec3(1.), loose > .5 ? mix(vec3(.45, .43, .42), vec3(1.9, 1.75, 1.6), mix(fract(strand * 7.31), .42, melt * .8)) : vec3(.52 + .30 * n_), uHair.w), vec3(.17, .165, .155), grey); col *= mix(vec3(.75), uTip, t);
+  S.cav = mix(.35, 1., open) * uGrey.y; S.ao = mix(.38, 1., open); S.rough = .4;
+  #else
+  S.N0 = normalize(vNormal) * side; frames(S.N0); vec2 at = vec2(vMap.x * uHair.x, clamp(vMap.y, .01, .99)); vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(1.); vec3 orm = uHas.z > .5 ? texture2D(tOrm, vMap).rgb : vec3(1., .4, 0.), st = texture(tDetail, vec3(at, STRANDS)).rgb;
+  a = tex.a; a = saturate((a - .5) / max(fwidth(a), .02) + .5); if (a < .02) discard; t = vMap.y; strand = st.r; open = mix(.35, 1., st.g);
+  col = (uHas.x < .5 ? uPlain : uGrey.x > 0. ? uPlain * clamp(luminance(tex.rgb) / uGrey.x, .3, 1.8) : tex.rgb * uColour) * mix(1., mix(.62, 1.35, st.r), uHair.w); col = mix(col, col * uTip, smoothstep(.55, 1., t) * .5);
+  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope = gu * s.x - gv * s.y; }
+  S.N = normalize(S.N0 + slope); S.T = gv - S.N * dot(gv, S.N); S.T /= max(length(S.T), 1e-4); loose = 1. - smoothstep(0., .9, a) * .5; S.ao = orm.r * open; S.cav = open; S.rough = orm.g;
+  #endif
+  float wet = saturate(uWet + uSweat * .5); S.Nw = S.N; S.col = col * mix(1., .55, wet); S.thin = 0.; S.metal = 0.; S.f0 = vec3(.046); S.film = 0.; S.wet = uWet; S.curve = 0.; S.k1 = mix(uHair.y, uHair.y * .6, wet); S.k2 = 0.;
   //HURT
   ${EACH_LAMP}
   ${TAIL}
-  lightD += amb * S.ao; lightS += sky * .10 * S.ao * sqrt(max(0., 1. - pow(dot(S.T, reflect(-S.V, S.N)), 2.)));
-  vec3 c = S.col * RECIPROCAL_PI * lightD + lightS;
+  float over = dot(S.T, reflect(-S.V, S.N)); lightD += amb * S.ao; lightS += sky * .045 * S.ao * S.cav * sqrt(max(0., 1. - over * over));
+  vec3 c = S.col * RECIPROCAL_PI * lightD * S.ao + lightS;
   //END
   gl_FragColor = vec4(c, a * diffuseColor.a);
   #include <fog_fragment>
 }`,
 
-  // ------------------------------------------------------------------ eyes: a clear bulge over a deep iris, veined white, wet all over
-  eyes: () => /* glsl */`${HEAD}varying vec3 vBall, vBallV;
+  // ------------------------------------------------------------------ eyes: a clear bulge over a deep iris, a veined warm grey ball, wet all over, and lids that shade it and hold a line of tears
+  eyes: () => /* glsl */`${HEAD}varying vec3 vBall, vBallV, vHead, vHeadV;
 ${LAMPS}${TOOLS}
-uniform vec3 uIris, uIris2; uniform float uPupil, uLid;
+uniform vec3 uIris, uIris2, uWhite; uniform float uPupil, uLid; uniform vec4 uLids[24]; uniform vec4 uEye;   // lid edges (angles) from the inner to the outer corner; radius in mm, inner corner, outer corner, blood
+vec2 eyeQ = vec2(0.); float eyeIn = 0., tear = 0.;
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
-  float n0 = dot(S.N0, L), lit = own.x * far, w = saturate((n0 + .25) / 1.25); lightD += C * mix(vec3(w), vec3(sqrt(w), w, w), .4) * lit * mix(S.k1, 1., .3);
-  vec3 H = normalize(L + S.V); float nl = saturate(dot(S.Nw, L)), nh = saturate(dot(S.Nw, H)), vh = saturate(dot(S.V, H)); lightS += C * min(ggx(.0042, nh) * vis(.02, nl, saturate(dot(S.Nw, S.V)) + .02), 260.) * (.025 + .975 * pow(1. - vh, 5.)) * nl * mix(own.y, 1., .15) * far;
+  float n0 = dot(S.N0, L), lit = mix(own.x, own.y, .5) * far, w = saturate((n0 + .3) / 1.3); vec2 l = vec2(dot(L, grad[1]), dot(L, grad[2]));
+  vec3 pale = mix(C, vec3(luminance(C)), .10 + .35 * eyeIn);   // the colour of an iris must stay readable in tinted light
+  // the ball lets red light creep a little; through the bulge a lamp from one side lights the far side of the iris
+  lightD += pale * mix(mix(vec3(w), vec3(sqrt(w), w, w * .97), .35), vec3(saturate(n0 + .30) * (.50 + 1.15 * saturate(.28 - .85 * dot(eyeQ, l)))), eyeIn) * lit;
+  vec3 H = L + S.V; H /= max(length(H), 1e-3); float nl = saturate(dot(S.Nw, L)), nv = saturate(dot(S.Nw, S.V)) + .02, nh = saturate(dot(S.Nw, H)), vh = saturate(dot(S.V, H)), a = mix(.030, .15, tear), f = .025 + .975 * pow(1. - vh, 5.), seen = mix(own.y, 1., .12) * far;
+  lightS += C * min(ggx(a, nh) * vis(a, nl, nv), 70.) * f * nl * seen * S.cav;
+  vec3 back = normalize(S.N0 * 1.5 - S.Nw * .5 + 1e-5); lightS += C * ggx(.075, saturate(dot(back, H))) * .010 * eyeIn * saturate(n0) * seen;   // the lens inside mirrors the lamp again, dim, and it moves against the first image
 }
+// a soft box of light in the room, seen in the wet of the eye: r = mirrored look, d = where it stands, half its width and height
+float softBox(vec3 r, vec3 d, vec2 k, float soft) { d = normalize(d); vec3 x = normalize(cross(vec3(0., 1., 0.), d)), y = cross(d, x); vec2 q = vec2(dot(r, x), dot(r, y)) / k; q *= q; float e = dot(q * sqrt(q), vec2(1.)), w = max(fwidth(e), soft); return step(0., dot(r, d)) * (1. - smoothstep(1. - w, 1. + w, e)); }
 //TOP
 void main() {
   vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
   #include <clipping_planes_fragment>
   if (vFlesh.w > .5) discard;
   //CUT
-  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0);
-  vec3 b = normalize(vBall), v = normalize(vBallV); float r = length(b.yz), limb = .455, inside = 1. - smoothstep(limb - .045, limb + .02, r);
+  Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal); frames(S.N0); bool rim = vMap.x < -.5;
+  vec3 b = normalize(vBall), v = normalize(vBallV), h = normalize(vHead); float r = length(b.yz), limb = clamp(6.45 / uEye.x, .36, .50), inside = 1. - smoothstep(limb - .035, limb + .020, r), own_ = vRest.z > 0. ? 1. : -1.;
+  // where this point is between the lids, in millimetres
+  float turnAt = atan(h.z * own_, max(h.x, 1e-3)), k24 = clamp((turnAt / 1.45 + 1.) * 11.5, 0., 22.999); int i24 = int(k24); vec4 e4 = mix(uLids[i24], uLids[i24 + 1], fract(k24)); vec2 e = own_ > 0. ? e4.xy : e4.zw; float tall = asin(clamp(h.y, -1., 1.)), top = (mix(e.y, e.x + .05, saturate(uLid)) - tall) * uEye.x, low = (tall - e.x) * uEye.x, inner = (turnAt - uEye.y) * uEye.x, outer = (uEye.z - turnAt) * uEye.x;
   // the clear bulge bends the look into the eye: the iris lies deeper than the surface
-  vec3 cn = normalize(b + vec3(0., b.yz * .55) * (1. - smoothstep(limb - .06, limb + .10, r))), t = refract(-v, cn, 1. / 1.336); vec3 hit = b * vec3(1.04, 1., 1.) + t * max(0., (b.x * 1.04 - .845) / max(-t.x, .2)); vec2 q = mix(b.yz, hit.yz, inside) / limb; float qr = length(q), an = atan(q.y, q.x);
-  float ray = noise3(vec3(cos(an) * 9., sin(an) * 9., qr * 1.6)) * .55 + noise3(vec3(cos(an) * 26., sin(an) * 26., qr * 3.)) * .45, ring = smoothstep(.30, .55, qr) * (1. - smoothstep(.5, .75, qr)), p = uPupil;
-  vec3 iris = mix(uIris2, uIris, smoothstep(.25, .8, qr + (ray - .5) * .35)) * (.45 + 1.1 * ray); iris = mix(iris, iris * 1.45 + uIris2 * .25, ring * .5); iris *= 1. - .85 * smoothstep(.78, 1.02, qr); iris *= smoothstep(p - .03, p + .06, qr);
-  float veins = smoothstep(.62, .80, noise3(vec3(b.yz * 14., 3.) + noise3(b * 22.) * 1.6)) * smoothstep(.5, .95, r), pink = smoothstep(.45, 1., abs(b.z)) * .55 + smoothstep(.5, .95, abs(b.y)) * .35; vec3 white = mix(vec3(.74, .70, .665), vec3(.70, .42, .36), saturate(pink * .55)); white = mix(white, vec3(.52, .12, .09), veins * .45);
-  vec3 col = mix(white, iris, inside * (1. - smoothstep(.96, 1.06, qr)));
-  // lids shade the ball, most from above
-  float lid = smoothstep(.98, .30, b.y + .16) * smoothstep(-1.0, -.35, b.y - .05) * smoothstep(1., .45, abs(b.z)), depth = mix(1., .55 + .6 * saturate(dot(normalize(q + 1e-4), -vec2(.7, .1)) * qr + .5), inside);
-  S.N = S.N0; vec3 nw = S.N0; { vec3 d = cn - b; nw = normalize(S.N0 + (grad[0] * d.x + grad[1] * d.y + grad[2] * d.z)); } S.Nw = nw; S.k1 = depth; S.k2 = 0.; S.col = col; S.ao = mix(.18, 1., lid) * (1. - uLid * .5); S.cav = 1.; S.thin = 0.; S.rough = .06; S.metal = 0.; S.f0 = vec3(.025); S.film = 0.; S.wet = 1.; S.curve = 60.; S.T = vec3(0.);
+  vec3 cn = normalize(b + vec3(0., b.yz * .55) * (1. - smoothstep(limb - .06, limb + .10, r))), t = refract(-v, cn, 1. / 1.336); vec3 hit = b * vec3(1.04, 1., 1.) + t * max(0., (b.x * 1.04 - 1.04 * sqrt(1. - limb * limb) + .094) / max(-t.x, .2)); vec2 q = mix(b.yz, hit.yz, inside) / limb; float qr = max(length(q), 1e-4), an = atan(q.y + 1e-6, q.x + 1e-6), p = uPupil;
+  // iris: rays from the pupil to the rim, a frayed ring around the pupil, a few dark pits, a dark soft rim
+  vec2 go = q / qr; float ray = noise3(vec3(go * 7., qr * 1.4)) * .40 + noise3(vec3(go * 19., qr * 2.4 + 7.)) * .35 + noise3(vec3(go * 46., qr * 3. + 3.)) * .25, frill = p + .17 + (ray - .5) * .30, pit = smoothstep(.70, .86, noise3(vec3(q * 5.5, 5.))), deep = smoothstep(.70, 1.04, qr + (ray - .5) * .10);
+  vec3 iris = mix(uIris2, uIris, smoothstep(frill - .10, frill + .14, qr)) * clamp(1.22 + 1.25 * (ray - .48), .60, 1.7); iris *= mix(1.30, 1., smoothstep(p, frill, qr)); iris *= (1. - .35 * pit) * (1. - .84 * deep); iris *= smoothstep(p - .02, p + .055, qr + (ray - .5) * .03); iris = max(mix(vec3(luminance(iris)), iris, .78) * .72, vec3(.0015));
+  // the ball: warm grey, pink toward the corners and the lids, fine veins that run to the iris
+  float warp = noise3(b * 9. + 3.), line1 = 1. - abs(2. * noise3(vec3(b.yz / max(r, .05) * 5.5 + warp * 1.3, r * 4.5 + own_)) - 1.), line2 = 1. - abs(2. * noise3(vec3(b.yz / max(r, .05) * 11. + warp * 2., r * 9. + 11.)) - 1.), veins = (smoothstep(.90, .995, line1) * .8 + smoothstep(.91, .995, line2) * .5) * smoothstep(limb + .06, .92, r) * uEye.w;
+  float pink = saturate(.95 * smoothstep(5.5, 0., inner) + .55 * smoothstep(3.5, 0., outer) + .40 * smoothstep(2., 0., low) + .35 * smoothstep(2.5, 0., top)); vec3 white = mix(uWhite * mix(.92, 1.04, warp), vec3(.50, .235, .195), pink * .62); white = mix(white, vec3(.38, .085, .065), saturate(veins) * .42); float flesh_ = smoothstep(7.5, .3, inner + (warp - .5) * 2.4); white = mix(white, vec3(.47, .285, .245) * (.8 + .4 * warp), flesh_);
+  vec3 col = mix(white, iris, inside * (1. - smoothstep(.97, 1.07, qr)));
+  // the upper lid and its lashes shade the ball, a dark line where it touches; the lower lid shades little and holds a line of tears
+  float shade_ = mix(.20, 1., smoothstep(-.3, 3.8, top)) * mix(.60, 1., smoothstep(-.1, 1.5, low)) * mix(.45, 1., smoothstep(0., 3., inner)) * mix(.55, 1., smoothstep(0., 2.6, outer)); col *= mix(mix(.22, 1., smoothstep(-.1, 1.0, top)), 1., flesh_); shade_ = mix(shade_, max(shade_, .55), flesh_); tear = (1. - smoothstep(.16, .62, low)) * smoothstep(1., 4., inner) * smoothstep(2., 7., outer);
+  eyeQ = q; eyeIn = inside; vec3 d = cn - b, up = grad[1] / max(length(grad[1]), 1e-3); S.N0 = normalize(mix(S.N0, grad[0] / max(length(grad[0]), 1e-3), flesh_ * .62) + 1e-5); S.N = S.N0; S.Nw = normalize(S.N0 + grad[0] * d.x + grad[1] * d.y + grad[2] * d.z + up * tear * 1.1); S.k1 = 0.; S.k2 = 0.; S.col = col; S.ao = shade_ * (1. - uLid * .4); S.cav = mix(.05, 1., smoothstep(1., 6.5, outer)) * mix(.20, 1., smoothstep(.4, 3.2, inner)); S.thin = 0.; S.rough = .06; S.metal = 0.; S.f0 = vec3(.025); S.film = 0.; S.wet = 1.; S.curve = 60.; S.T = vec3(0.);
+  if (rim) { float lower = step(-1.5, vMap.x); S.Nw = S.N0; S.col = mix(vec3(.34, .155, .120), vec3(.42, .265, .225), vMap.y); S.ao = mix(.14, .62, lower) * mix(1., .70, vMap.y); S.cav = .70 * mix(.05, 1., smoothstep(.8, 5.5, outer)) * mix(.30, 1., smoothstep(0., 3., inner)); eyeIn = 0.; tear = mix(1.6, .10, smoothstep(.35, .90, vMap.y)); }   // the wet rim of the lids
   //HURT
   ${EACH_LAMP}
   ${TAIL}
-  lightD = lightD * S.ao + amb * S.ao * depth; vec3 c = S.col * RECIPROCAL_PI * lightD + lightS * smoothstep(.1, .6, S.ao);
+  float open = smoothstep(.12, .60, S.ao), edge = .025 + .60 * pow(1. - saturate(dot(S.Nw, S.V)), 5.) * (rim ? .10 : (1. - .85 * tear) * mix(.35, 1., eyeIn) * smoothstep(-.5, 3., outer)); lightD = lightD * mix(S.ao, 1., .25) + mix(amb, vec3(luminance(amb)), .5 * inside) * S.ao * mix(1., .75, inside);
   #ifdef USE_ENVMAP
-  c += getIBLRadiance(S.V, S.Nw, .05) * (.025 + .6 * pow(1. - saturate(dot(S.Nw, S.V)), 5.)) * S.ao * S.ao;
+  lightS += getIBLRadiance(S.V, S.Nw, mix(.05, .30, tear)) * edge * mix(.55, 1.5, eyeIn);
+  #else
+  lightS += sky * edge * (1. + 2. * smoothstep(-.1, .5, reflect(-S.V, S.Nw).y));
   #endif
+  // the bright places of the room in front of the face. They stand still in the room, so they slide over the eye when head or camera move, and they are only as bright as the light that reaches the eye
+  { vec3 m = reflect(-normalize(vHeadV), normalize(h + cn - b)); float level = rim ? 0. : min(luminance(amb) * .45 + luminance(lightD) * .30, 2.2); lightS += mix(vec3(1.), amb / max(luminance(amb), 1e-3), .4) * level * (softBox(m, vec3(.80, .36, .40), vec2(.105, .130), .62) * 1.7 + softBox(m, vec3(.66, -.02, -.72), vec2(.15, .20), .9) * .22) * mix(.16, 1., eyeIn); }
+  vec3 c = S.col * RECIPROCAL_PI * lightD + lightS * open;
   //END
   gl_FragColor = vec4(c, diffuseColor.a);
   #include <fog_fragment>

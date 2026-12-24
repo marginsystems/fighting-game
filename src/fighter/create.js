@@ -12,15 +12,17 @@ import { Face } from './shared/face.js'
 import { Sim, bodyShapes } from './shared/sim.js'
 import { Hurt } from './shared/hurt.js'
 import { Lamps, caster } from './shared/lamps.js'
+import { Slice } from './shared/slice.js'
 import { dress } from './shared/materials.js'
 import { Burn } from './shared/burn.js'
 import { kitOf, BASE } from './shared/kit.js'
+import { growHair } from './shared/hair.js'
 import { Xray } from './shared/xray.js'
 import { add, sub, rot, qmul, qinv, Q0, clamp, unit } from '../math.js'
 
 export async function createFighter({ who, url, skeleton, renderer, quality = 'high', look = {} }) {
   const [kit, body] = await Promise.all([kitOf(renderer, quality), loadBody(/^(https?:|\/|blob:)/.test(url) ? url : BASE + url, skeleton)])
-  return new Fighter({ who, skeleton, renderer, quality, look, kit, body })
+  const f = new Fighter({ who, skeleton, renderer, quality, look, kit, body }); await f.look.preload(); return f   // the skeleton inside has to be there before the first super
 }
 
 // our bones in their rest pose: arms hanging
@@ -44,14 +46,16 @@ class Fighter {
     this.flesh.u = this.u
     // a plain three.js skeleton as well, so that other passes over the scene still move the body
     // whatever adds to the drawing programs: { u: uniforms, glsl: chapters of glsl.js, update(dt, real), reset(), dispose() }
-    this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.look = new Xray(this, kit, renderer, quality)
+    this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.cutter = new Slice(this, kit, renderer, quality); this.look = new Xray(this, kit, renderer, quality)
     // the look into the body stays the last one: it takes the finished colour of all the others and turns it into a thin film
-    this.extras = [this.wounds, this.fire, this.look]; for (const e of this.extras) Object.assign(this.u, e.u)
+    this.extras = [this.wounds, this.fire, this.cutter, this.look]; for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.plainBones = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.plainBones.update = () => {}
+    for (const part of this.parts) { this.flesh.mark(part); this.joints.share(part) }
+    this.hair = growHair(this.parts, this.eyes, look, quality === 'low', this.bones); this.lids = this.hair.lids
     this.meshes = this.parts.map((part) => {
-      this.flesh.mark(part); this.joints.share(part); const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.plainBones, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.renderOrder = part.kind === 'hair' ? 2 : 0
-      if (part.kind === 'eyes' || part.kind === 'teeth') m.castShadow = false; else { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
+      const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.plainBones, new THREE.Matrix4()); m.castShadow = !part.grown; m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.renderOrder = part.kind === 'hair' ? 2 : 0
+      if (part.kind === 'eyes' || part.kind === 'teeth' || part.grown) m.castShadow = false; else { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); part.weights = m.morphTargetInfluences; return m
     })
@@ -108,15 +112,16 @@ class Fighter {
     const own = this.skeleton.index.get(bone), i = this.index.get(own === undefined ? bone : jointName(bone)); if (i === undefined) throw new Error(`${this.who} has no bone ${bone}`)
     const v = add(this.P[i], rot(own === undefined || !this.rig ? this.D[i] : this.rig.q[own], off)), g = this.group.position; return [v[0] * this.facing + g.x, v[1] + g.y, v[2] + g.z]
   }
-  // the opponent, so that the eyes can follow: a point in the world. Without it they look straight ahead
+  // the eyes follow the head of the other fighter in the same picture. watch(point in the world) sends them somewhere else, watch(null) back
   watch(at) { this.target = at }
+  other() { for (const b of this.lamps.bodies) if (b !== this && b.rig && b.group.parent && b.group.parent === this.group.parent) return b.where('head', [.08, .07, 0]); return null }
   aim() {
-    if (!this.target || !this.rig) return [0, 0]
-    const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(this.target[0] - g.x) * this.facing - eye[0], this.target[1] - g.y - eye[1], this.target[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
+    const at = this.target || (this.rig && this.other()); if (!at || !this.rig) return [0, 0]
+    const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(at[0] - g.x) * this.facing - eye[0], at[1] - g.y - eye[1], at[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
     return [Math.atan2(d[2], d[0]), Math.asin(clamp(d[1] / l, -1, 1))]
   }
   // a blow at a place in the world, dir = the way it pushes along x
-  hurt(e = {}) { const { power = .5 } = e; this.act.react('pain', clamp(.45 + power * .6), .25 + power * .45); this.act.shut = 0; const m = this.wounds.blow(e); this.sweat(this.u.uSweat.value + power * .02); if (m) this.flesh.wave(m.at, rot(qinv(this.D[m.b]), [(e.dir || 1) * this.facing, 0, 0]), power) }
+  hurt(e = {}) { const { power = .5 } = e; this.act.react('pain', clamp(.45 + power * .6), .25 + power * .45); this.act.flinch(clamp(power)); const m = this.wounds.blow(e); this.sweat(this.u.uSweat.value + power * .02); if (m) this.flesh.wave(m.at, rot(qinv(this.D[m.b]), [(e.dir || 1) * this.facing, 0, 0]), power) }
   face(name, amount = 1) { this.act.set(name, amount) }
   // field: the baked probes of the stage as loadProbes gives them, flashes: up to four short lights { at, colour, power, radius }
   light({ field, flashes } = {}) {
@@ -127,7 +132,7 @@ class Fighter {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.mouth.value = .25 + this.act.x.jaw * .75; this.lid.value = this.act.lid || 0
+    this.act.update(real, this.aim(), hard); this.mouth.value = .25 + this.act.x.jaw * .75; this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil
     this.follow(); if (!this.sim.empty) { this.sim.update(this.P, this.D, dt, real); this.sim.write(this.P, this.D) } this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send()
     for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
@@ -150,7 +155,8 @@ class Fighter {
   // looks into the body around a bone, breaks a bone in there: see shared/xray.js
   xray(...a) { this.look.set(...a) }
   crack(...a) { this.look.crack(...a) }
-  slice() {}
+  // up to 8 planes in the world, gives back the cuts: see shared/slice.js
+  slice(...a) { return this.cutter.set(...a) }
   burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
   reset({ keep = false } = {}) { this.act.reset(); this.sim.ready = false; this.was = 0; this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); for (const e of this.extras) e.reset?.(keep) }

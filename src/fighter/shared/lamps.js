@@ -9,11 +9,12 @@ const CAST = {
 }
 export const caster = (u, kind, packed, chapters = []) => new THREE.ShaderMaterial({ uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } }, vertexShader: bind(CAST.vertex, chapters, kind), fragmentShader: bind(packed ? CAST.packed : CAST.far, chapters, kind), side: kind === 'skin' || kind === 'metal' ? THREE.FrontSide : THREE.DoubleSide })
 
+const root = (o) => { while (o.parent) o = o.parent; return o }
 const all = new WeakMap(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), bright = (l) => l.intensity * (l.color.r * .2126 + l.color.g * .7152 + l.color.b * .0722)
 export class Lamps {
   static of(renderer, quality) { const of = all.get(renderer) || {}, k = quality === 'low' ? 'low' : 'high'; all.set(renderer, of); return (of[k] ||= new Lamps(renderer, quality)) }
   constructor(renderer, quality) {
-    this.r = renderer; this.bodies = new Set(); this.seen = new Set(); this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); this.size = this.low ? 1024 : 2048; this.age = 999; this.key = null; this.points = []
+    this.r = renderer; this.bodies = new Set(); this.hooked = new WeakSet(); this.due = false; this.low = quality === 'low'; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); this.size = this.low ? 1024 : 2048; this.age = 999; this.key = null; this.points = []
     this.u = { uKeyDir: { value: -1 }, uKeySpot: { value: -1 }, uSkip: { value: [0, 0, 0, 0] }, tOwn: { value: null }, tOwnFar: { value: null }, uOwn: { value: new THREE.Matrix4() }, uOwnK: { value: new THREE.Vector4(1 / this.size, 6, .045, 0) } }
   }
   make() {
@@ -21,9 +22,12 @@ export class Lamps {
     this.map = new THREE.WebGLRenderTarget(this.size, this.size, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: d }); this.u.tOwn.value = d; this.u.tOwnFar.value = this.map.texture
   }
   add(body) { if (!this.map && !this.low) this.make(); this.bodies.add(body); this.scene.add(body.shade) }
-  remove(body) { this.bodies.delete(body); this.seen.delete(body); this.scene.remove(body.shade); if (!this.bodies.size && this.map) { this.map.dispose(); this.map.depthTexture.dispose(); this.map = null; this.u.uOwnK.value.w = 0 } }
-  // every body reports when it has its pose; the last one of a picture draws the shadow
-  ready(body) { if (this.seen.has(body)) this.draw(); this.seen.add(body); if (this.seen.size >= this.bodies.size) this.draw() }
+  remove(body) { this.bodies.delete(body); this.scene.remove(body.shade); if (!this.bodies.size && this.map) { this.map.dispose(); this.map.depthTexture.dispose(); this.map = null; this.u.uOwnK.value.w = 0 } }
+  // every body reports when it has a new pose. The shadow is drawn once, right before the next picture of the scene: three.js calls onBeforeRender before it starts on its own work
+  ready(body) {
+    this.due = true; const scene = root(body.group); if (!scene.isScene || this.hooked.has(scene)) return
+    const before = scene.onBeforeRender; this.hooked.add(scene); scene.onBeforeRender = (...a) => { before.apply(scene, a); if (this.due) { this.due = false; this.draw(scene) } }
+  }
 
   look(scene) {
     const dir = [], spot = []; this.points = []; scene.traverseVisible((o) => { if (o.isDirectionalLight) dir.push(o); else if (o.isSpotLight) spot.push(o); else if (o.isPointLight && o.userData.fx) this.points.push(o) })
@@ -33,14 +37,12 @@ export class Lamps {
     spot.forEach((l, i) => { const d = l.getWorldPosition(v).distanceTo(new THREE.Vector3(0, 1, 0)), k = bright(l) / Math.max(1, d ** l.decay) * (l.castShadow ? 3 : 1); if (k > top) { top = k; best = { l, dir: -1, spot: i } } })
     this.key = best; this.u.uKeyDir.value = best ? best.dir : -1; this.u.uKeySpot.value = best ? best.spot : -1; this.scenes = scene
   }
-  draw() {
-    const first = [...this.seen][0]; this.seen.clear(); if (!first) { this.u.uOwnK.value.w = 0; return }
-    let scene = first.group; while (scene.parent) scene = scene.parent
+  draw(scene) {
     if (++this.age > 40 || this.scenes !== scene) { this.look(scene); this.age = 0 } if (this.low) { this.u.uOwnK.value.w = 0; return }
     const key = this.key, K = this.u.uOwnK.value; if (!key) { K.w = 0; return }
     const l = key.l, from = l.getWorldPosition(new THREE.Vector3()), to = l.target.getWorldPosition(new THREE.Vector3()), box = new THREE.Box3(), cam = this.cam
     // a box around every body that is near the others
-    const spots = []; for (const b of this.bodies) { b.shade.matrixAutoUpdate = false; b.group.updateMatrixWorld(true); b.shade.matrix.copy(b.group.matrixWorld); b.shade.visible = b.group.visible; if (!b.group.visible) continue; for (const p of b.marks()) spots.push(p) }
+    const spots = []; for (const b of this.bodies) { const here = b.group.visible && root(b.group) === scene; b.shade.visible = here; if (!here) continue; b.shade.matrixAutoUpdate = false; b.group.updateMatrixWorld(true); b.shade.matrix.copy(b.group.matrixWorld); for (const p of b.marks()) spots.push(p) }
     if (!spots.length) { K.w = 0; return }
     const mid = new THREE.Vector3(); for (const p of spots) mid.add(v.set(...p)); mid.divideScalar(spots.length)
     const way = key.dir >= 0 ? to.sub(from).normalize() : mid.clone().sub(from).normalize()

@@ -1,12 +1,14 @@
 // Dresses every mesh: picks the program for its material name and hands over pictures and numbers.
 import * as THREE from 'three'
+import { clamp } from '../../math.js'
 import { VERTEX, FRAGMENT, bind } from './glsl.js'
 import { LAYERS, TILE } from './kit.js'
+import { lookAt, LIDS } from './hair.js'
 
 const CHAPTER = { skin: 'skin', eyes: 'eyes', hair: 'hair', cloth: 'solid', leather: 'solid', metal: 'solid', teeth: 'solid' }
 // what a material looks like when its maker says nothing: colour, [occlusion, roughness, metal], fine tile, its depth, how much it colours, soft edge light
 const PLAIN = {
-  skin: { colour: 0xb98468 }, eyes: {}, teeth: { colour: 0xd9cdb8, orm: [1, .28, 0] }, hair: { colour: 0x1c1511, orm: [1, .4, 0] },
+  skin: { colour: 0xb98468 }, eyes: {}, teeth: { colour: 0xc6b698, orm: [1, .36, 0] }, hair: { colour: 0x2b231d, orm: [1, .4, 0] },
   cloth: { colour: 0x2a2b2e, orm: [1, .82, 0], fine: 'cloth_canvas', depth: .8, tint: .55, fuzz: [.050, .048, .046], fuzzR: .52 },
   leather: { colour: 0x2b1a12, orm: [1, .48, 0], fine: 'leather', depth: .7, tint: .35 }, metal: { colour: 0x8b8d90, orm: [1, .34, 1], fine: 'metal', depth: .4, tint: .12 },
 }
@@ -28,15 +30,39 @@ export function dress(mesh, body, kit, quality, look = {}) {
     const fine = plain.fine && kind === 'cloth' && !look[name]?.fine ? pick(name) : plain.fine, orm = [...(plain.orm || [1, .6, 0])]; if (mesh.src.roughness !== undefined && !mesh.orm && mesh.src.roughness < 1) orm[1] = mesh.src.roughness
     Object.assign(u, { uFine: { value: new THREE.Vector4(LAYERS.indexOf(fine), TILE[fine] || 1, fine ? plain.depth ?? .7 : 0, plain.tint ?? 0) }, uPlainOrm: { value: new THREE.Vector3(...orm) }, uFuzz: { value: new THREE.Vector3(...(plain.fuzz || [0, 0, 0])) }, uFuzzR: { value: plain.fuzzR ?? .5 }, uMouth: body.mouth })
   }
-  if (kind === 'hair') Object.assign(u, { uHair: { value: new THREE.Vector3(plain.strands ?? 1, 0, 0) }, uTip: { value: new THREE.Vector3(...(plain.tip || [1.25, 1.1, .95])) } })
-  if (kind === 'eyes') Object.assign(u, { uIris: { value: lin(plain.iris ?? 0x4a6272) }, uIris2: { value: lin(plain.iris2 ?? 0x7d6136) }, uPupil: body.pupil, uLid: body.lid })
-  const m = new THREE.MeshPhysicalMaterial({ side: kind === 'hair' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.shadowSide = kind === 'skin' ? THREE.FrontSide : THREE.DoubleSide
-  if (kind === 'hair') { m.alphaToCoverage = !low; m.forceSinglePass = true }
-  m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''
-    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
+  // hair: a grey picture only gives light and dark, the colour is ours. rough = how wide the highlights are, grey = share of grey hairs, shades = how much single hairs differ
+  if (kind === 'hair') {
+    const seen = lookAt(mesh.map), own = look[name]?.colour ?? look.hair?.colour, colour = own !== undefined ? lin(own) : seen && !seen.grey ? new THREE.Color().setRGB(...seen.mean, THREE.SRGBColorSpace).multiply(u.uColour.value) : mesh.src.color && !mesh.src.map && mesh.src.color.getHex() !== 0xffffff ? mesh.src.color.clone() : lin(plain.colour)
+    const brow = mesh.style === 'brow' || mesh.style === 'lash'; if (brow) colour.multiplyScalar(.62)   // brows and lashes are darker and duller than the hair above
+    u.uPlain.value = colour; Object.assign(u, { uHair: { value: new THREE.Vector4(plain.strands ?? 1, plain.rough ?? .13, plain.grey ?? .012, plain.shades ?? 1) }, uGrey: { value: new THREE.Vector2(seen && (seen.grey || own !== undefined) ? lum(seen.mean) : 0, brow ? .40 : 1) }, uTip: { value: new THREE.Vector3(...(plain.tip || [1.30, 1.14, 1])) }, uPix: { value: new THREE.Vector2(.0004, 1) } })
+  }
+  if (kind === 'eyes') {
+    const lids = body.lids || [], line = (l, i) => l?.edges[i] || [-.62, .62], ball = body.eyes?.[0]
+    Object.assign(u, { uIris: { value: lin(plain.iris ?? 0x4a6272) }, uIris2: { value: lin(plain.iris2 ?? plain.iris ?? 0x6a6350) }, uWhite: { value: lin(plain.white ?? 0xa39a91) }, uPupil: body.pupil, uLid: body.lid, uHead: { value: body.index.get('Head') ?? 0 }, uEye: { value: new THREE.Vector4((ball?.r ?? .012) * 1000, lids[0]?.from ?? -.9, lids[0]?.to ?? 1.1, plain.veins ?? .8) }, uLids: { value: Array.from({ length: LIDS }, (_, i) => new THREE.Vector4(...line(lids[0], i), ...line(lids[1], i))) } })
+  }
+  if (kind === 'teeth') { g.computeBoundingBox(); const b = g.boundingBox; u.uTooth = { value: new THREE.Vector2(b.max.x, (b.max.y + b.min.y) / 2) } } else if (CHAPTER[kind] === 'solid') u.uTooth = { value: new THREE.Vector2(0, 0) }
+  const m = new THREE.MeshPhysicalMaterial({ side: kind === 'hair' || kind === 'cloth' || kind === 'eyes' ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.shadowSide = kind === 'skin' ? THREE.FrontSide : THREE.DoubleSide
+  if (kind === 'hair') { m.alphaToCoverage = !low && !mesh.grown; m.forceSinglePass = true }
+  if (mesh.grown) { m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeRender = thin(mesh, body, u) }        // three.js calls this hook of the material for every mesh right before it is drawn, after the one of the mesh
+  m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''; if (mesh.grown) m.defines.GROWN = ''
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
   m.customProgramCacheKey = () => 'fighter ' + kind + body.key; m.userData.u = u
   return m
 }
+
+const lum = (c) => { const k = new THREE.Color().setRGB(...c, THREE.SRGBColorSpace); return k.r * .2126 + k.g * .7152 + k.b * .0722 }
+// grown hair: tells the program how big a pixel is, and far away draws fewer but wider hairs. The change is slow and spread over all of them, nothing pops
+const size = new THREE.Vector2(), eye = new THREE.Vector3()
+function thin(mesh, body, u) {
+  const brow = mesh.style === 'brow' || mesh.style === 'lash'
+  const draw = (whole) => (r, scene, cam, g) => {
+    const t = r.getRenderTarget(), high = t ? t.height : r.getDrawingBufferSize(size).y, at = body.where('head', [0, .1, 0]), d = Math.max(.05, eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(size3.set(...at))), pix = 2 / (cam.projectionMatrix.elements[5] * high), { coat, per, count } = mesh.grown, share = whole ? 1 : clamp(.00045 / (pix * d), .08, 1)
+    u.uPix.value.set(pix, share ** -.9 * (brow ? 1 + 1.8 * clamp((pix * d - .0002) / .0004) : 1))   // brows are thin: from afar the bright skin between the hairs would wash them out
+    if (!whole) g.setDrawRange(0, coat + Math.ceil(count * share) * per)
+  }
+  return Object.assign(draw(false), { whole: draw(true) })   // whole: every hair, for the pieces of a cut body, which choose their own hairs
+}
+const size3 = new THREE.Vector3()
 
 // how many metres one full picture width covers, on average
 function metresOf(g) {
