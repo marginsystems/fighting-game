@@ -8,6 +8,8 @@ import { narrow } from './takes.js'
 import { low } from './low.js'
 
 const HALF = [0, 1, 0, 0]
+// limbs of a body that flies: [bone, the bone it points to, how far it follows the wind, in radians]. Left and right differ, nobody flies like a mirror
+const TRAIL = [['LeftArm', 'LeftForeArm', .62], ['RightArm', 'RightForeArm', .44], ['LeftForeArm', 'LeftHand', .34], ['RightForeArm', 'RightHand', .50], ['LeftUpLeg', 'LeftLeg', .20], ['RightUpLeg', 'RightLeg', .30], ['LeftLeg', 'LeftFoot', .36], ['RightLeg', 'RightFoot', .22], ['Neck', 'Head', .16]]
 // springs on top of the pose: what a blow does to both. part: [bones that share it, stiffness, damping] per step of the rules
 const SPRINGS = { root: [[], .30, .5], turn: [['Hips'], .29, .36], waist: [['Spine'], .34, .32], chest: [['Spine1', 'Spine2'], .40, .28], neck: [['Neck'], .46, .28], head: [['Head'], .52, .26] }
 
@@ -22,6 +24,7 @@ export class Player {
     this.P = bones.map((b) => b.p.slice()); this.R = bones.map((b) => b.q.slice()); this.D = bones.map(() => [0, 0, 0, 1]); this.key = null; this.age = 1; this.blend = 1; this.look = 0; this.low = { to: 0, now: 0, rate: .11, bone: -1, sink: 0, tilt: 0 }
     this.push = {}; this.fast = {}; for (const k in SPRINGS) { this.push[k] = [0, 0, 0]; this.fast[k] = [0, 0, 0] }
     this.extra = new Map(); for (const [k, [list]] of Object.entries(SPRINGS)) for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
+    this.trail = new Map(TRAIL.map(([a, b, k]) => [this.index.get(a), [this.index.get(b), k]]).filter(([a, [b]]) => a !== undefined && b !== undefined)); this.wind = [0, 0]; this.lean = 0
     this.feet = new Feet(this); this.sole = [0, 0, 0, 0]; this.soleOff = [0, 0, 0, 0]; this.footing = 0; this.score = score; this.tracks = {}; this.eyes = [this.index.get('Head'), this.index.get('Neck')]
     for (const [name, d] of Object.entries(score)) (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => { this.clips[id] = this.prepare(id, x, this.take(x.take)) })
   }
@@ -30,10 +33,10 @@ export class Player {
     const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
-  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise) }; c.way = wayOf(take, c); return c }
+  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }
 
   get rig() { return (this.view ||= new MocapRig(this)) }
-  cut() { this.key = null; this.low.to = this.low.now = 0; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
+  cut() { this.key = null; this.lean = 0; this.wind.fill(0); this.low.to = this.low.now = 0; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
   // a knock in degrees: [turn, lean back or forward, tilt], root in metres. The springs bring it back
   kick(parts) { for (const [k, list] of Object.entries(parts)) { const s = SPRINGS[k]; if (s) list.forEach((a, i) => { if (a) this.fast[k][i] += a * s[1] * Math.exp(s[2] * 1.3) }) } }
   swing(df) { for (let left = df; left > 1e-4; left -= .5) { const h = Math.min(.5, left); for (const k in SPRINGS) { const [, s, z] = SPRINGS[k], a = this.push[k], v = this.fast[k]; for (let i = 0; i < 3; i++) { v[i] += (-s * s * a[i] - 2 * z * s * v[i]) * h; a[i] += v[i] * h } } } }
@@ -67,9 +70,9 @@ export class Player {
 
   /* name: clip, t: steps of the rules since it began, key: a new value starts something new, blend: steps to melt out of the old pose, df: steps since the last picture
      y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
-  play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0 }) {
+  play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0, wind = null }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
-    if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tilt || 0; this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go)
+    if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go)
     if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
     const sole = this.feet.ok ? this.feet.read(c, f, [0, 0, 0, 0]) : [0, 0, 0, 0], firm = how === 'air' || y > .02 ? 0 : 1; if (key !== this.key) { const melt = this.key !== null && blend > 0; for (let i = 0; i < 4; i++) this.soleOff[i] = melt ? this.sole[i] - sole[i] : 0; if (!melt) this.footing = firm }
     if (key !== this.key) {
@@ -84,7 +87,7 @@ export class Player {
     for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; exp(off[j] * h0 + vel[j] * h1, off[j + 1] * h0 + vel[j + 1] * h1, off[j + 2] * h0 + vel[j + 2] * h1, raw, q, k) }
     const was = this.hip.slice(); for (let i = 0; i < 3; i++) this.hip[i] = this.rawHip[i] + this.hipOff[i] * h0 + this.hipVel[i] * h1
     if (df > .01) { for (let b = 0; b < n; b++) { log(q, old, b * 4, spin, b * 3); for (let i = 0; i < 3; i++) spin[b * 3 + i] /= df } for (let i = 0; i < 3; i++) this.hipSpin[i] = (this.hip[i] - was[i]) / df }
-    for (let i = 0; i < 4; i++) this.sole[i] = sole[i] + this.soleOff[i] * h0; this.footing += (firm - this.footing) * (1 - Math.exp(-(firm ? .5 : .3) * df)); this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean = (this.lean || 0) + (this.tilt - (this.lean || 0)) * (1 - Math.exp(-.4 * df)); this.swing(df); { const s = this.low; s.now += (s.to - s.now) * (1 - Math.exp(-s.rate * df)); s.sink = Math.min(s.now * .6, .24); s.tilt = Math.asin(clamp((s.now - s.sink) / .75, 0, .45)) } this.solve(); return this
+    for (let i = 0; i < 4; i++) this.sole[i] = sole[i] + this.soleOff[i] * h0; this.footing += (firm - this.footing) * (1 - Math.exp(-(firm ? .5 : .3) * df)); this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean += (this.tilt - this.lean) * (1 - Math.exp(-.4 * df)); { const [vx, vy] = c.drag && wind ? wind : [0, 0], v = Math.hypot(vx, vy), k = v > .01 ? -c.drag * Math.min(1, v / 5) / v : 0, m = 1 - Math.exp(-.16 * df); this.wind[0] += (vx * k - this.wind[0]) * m; this.wind[1] += (vy * k - this.wind[1]) * m } this.swing(df); { const s = this.low; s.now += (s.to - s.now) * (1 - Math.exp(-s.rate * df)); s.sink = Math.min(s.now * .6, .24); s.tilt = Math.asin(clamp((s.now - s.sink) / .75, 0, .45)) } this.solve(); return this
   }
 
   // a pose that was kept (src/cinema/again.js): places and turns of all bones between two pictures. The clip that runs here knows nothing of it and goes on afterwards
@@ -97,11 +100,12 @@ export class Player {
 
   // places and turns of all bones. The springs and the eyes come on top here, so the next clip does not start from them
   solve() {
-    const { n, q, P, R, D, bones, t, home, extra, push } = this, w = push.root
+    const { n, q, P, R, D, bones, t, home, extra, push, wind } = this, w = push.root, blows = Math.abs(wind[0]) + Math.abs(wind[1]) > .01
     for (let b = 0; b < n; b++) {
       const up = bones[b].up, k = b * 4, o = R[b], l = [q[k], q[k + 1], q[k + 2], q[k + 3]]
       if (up < 0) { P[b][0] = this.hip[0] + w[0]; P[b][1] = this.hip[1] + w[1]; P[b][2] = this.hip[2]; if (this.lean) { const h = -this.lean * RAD / 2; mulTo([0, 0, Math.sin(h), Math.cos(h)], l, o) } else { o[0] = l[0]; o[1] = l[1]; o[2] = l[2]; o[3] = l[3] } } else { mulTo(R[up], l, o); const v = rot(R[up], t[b]); P[b][0] = P[up][0] + v[0]; P[b][1] = P[up][1] + v[1]; P[b][2] = P[up][2] + v[2] }
       if (b === this.low.bone && this.low.tilt > 1e-4) { const h = -this.low.tilt / 2, r = qmul([0, 0, Math.sin(h), Math.cos(h)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] }
+      const l2 = blows && this.trail.get(b); if (l2) { const d = rot(o, t[l2[0]]), h = l2[1] * (d[0] * wind[1] - d[1] * wind[0]) / (Math.hypot(...d) || 1) / 2, r = qmul([0, 0, Math.sin(h), Math.cos(h)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] }
       const e = extra.get(b); if (e) { const a = push[e[0]], s = e[1] * RAD, eye = b === this.eyes[0] ? .5 : b === this.eyes[1] ? .3 : 0, x = a[2] * s, y = a[0] * s, z = -a[1] * s + this.look * eye * RAD, m = Math.hypot(x, y, z); if (m > 1e-5) { const h = Math.sin(m / 2) / m, r = qmul([x * h, y * h, z * h, Math.cos(m / 2)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] } }
       mulTo(o, home[b], D[b])
     }

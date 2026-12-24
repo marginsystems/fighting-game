@@ -7,13 +7,13 @@ const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
 export function choose(h, f, a, df, foe) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
-  if (h.stateKey !== s + f.count) { h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
+  if (h.stateKey !== s + f.count) { h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
   const early = (h.give || 0) * (1 - clamp(t / 14))                // what the body already gave way while the blow stood still
   switch (s) {
     case 'walk': { const c = C[f.walkDir > 0 ? 'walkF' : 'walkB'], n = c.take.n - 1; h.cycle += Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long)) * n; out.name = c.name; out.key = c.name; out.pic = h.cycle % n; break }
     case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
     case 'squat': out.name = 'squat'; break
-    case 'jump': out.name = f.jumpX > 0 ? 'jumpF' : f.jumpX < 0 ? 'jumpB' : 'jumpN'; out.t = arc(f, y); break
+    case 'jump': if (h.hop) { out.name = 'hop'; out.key = 'hop' + f.count; out.t = clamp((t - h.hop.t) / h.hop.all * 100, 0, 100); out.blend = 4; break } out.name = f.jumpX > 0 ? 'jumpF' : f.jumpX < 0 ? 'jumpB' : 'jumpN'; out.t = arc(f, y); break
     case 'land': out.name = f.hard || f.lag > 8 ? 'landHard' : 'land'; break
     case 'dash': case 'backdash': { out.name = s; const c = C[s], all = f.d[s === 'dash' ? 'dashF' : 'backF']; out.t = t / all * c.end; break }
     case 'attack': out.name = f.move; out.key = f.move + f.count; out.blend = clamp(first(f.def) * .62, h.was === 'attack' ? 4 : 3.2, 8); break          // a long wind-up has time to flow out of the stance, a jab has not
@@ -23,7 +23,7 @@ export function choose(h, f, a, df, foe) {
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count); out.key = 'hit' + f.count; const [from, full, end] = C[out.name].hit, peak = f.heavy ? full : lerp(from, full, .62); const u = t + early; out.pic = u < 4 ? lerp(from, peak, smooth(-1.5, 4, u)) : f.heavy ? peak + (u - 4) * clamp((end - peak) / (all - 4), .28, .95) : lerp(peak, from, smooth(5, all, u)); break      // a light blow only makes the body give and come back
     }
     case 'float': { out.name = h.fell; out.key = 'float' + f.count; out.t = f.vy > 0 ? 50 * (1 - f.vy / Math.max(f.vy0, .5)) : 50 + 50 * (1 - y / Math.max(f.top, .05)); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 } if (f.bounced) out.key += 'b'          // off the floor again: the pose of the fall goes on from where it is
-      out.t = clamp(out.t + early * 2.4, 0, 100); break }
+      out.t = clamp(out.t + early * 2.4, 0, 100); if (h.again) { out.t = lerp(40, 100, out.t / 100); out.blend = 3 } break }          // struck again in the air they stay on their back, nobody stands up in between
     case 'wall': out.name = 'wall'; break
     case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : 'down'; break
     case 'rise': out.name = 'rise'; out.t = t / RISE * C.rise.end; break
@@ -31,7 +31,7 @@ export function choose(h, f, a, df, foe) {
     case 'held': case 'cinema': out.name = s; out.t = h.clock; break
     default: out.key = 'idle'; out.t = h.clock
   }
-  const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; if (s === 'attack') h.last = f.move; void foe; return out
+  out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; if (s === 'attack') h.last = f.move; void foe; return out
 }
 const first = (d) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6
 const arc = (f, y) => clamp(f.vy > 0 ? 50 * (1 - f.vy / f.d.jump) : 50 + 50 * (1 - y / Math.max(f.top, .3)), 0, 100)
