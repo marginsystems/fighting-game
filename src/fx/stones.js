@@ -20,14 +20,14 @@ void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos),
   o = vec4(vCol.rgb * lit(vPos, n, .1) * .46 + shine(vPos, n, eye, 24.) * vCol.a * .10, 1.); }`
 
 export class Stones {
-  constructor(shared, rnd, count = 72) {
+  constructor(shared, rnd, count = 96) {
     this.r = rnd; this.now = 0; this.next = new Float64Array(count).fill(Infinity); this.left = new Uint8Array(count); this.last = -1
     const b = new THREE.IcosahedronGeometry(1, 1); b.deleteAttribute('uv'); b.setIndex([...Array(b.attributes.position.count).keys()])
     this.pool = new Pool({ count, rows: 4, base: b, order: 0, name: 'fx stones', material: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared }) }); this.meshes = [this.pool.mesh]
   }
-  add(x, y, z, vx, vy, vz, size, life, { flat = .7, steel = 0, wait = 0 } = {}) {
+  add(x, y, z, vx, vy, vz, size, life, { flat = .7, steel = 0, rust = false, wait = 0 } = {}) {
     const k = this.pool.at, t = this.now + wait, i = this.pool.take(t + life), d = this.pool.data, r = this.r, g = .10 + r() * .08; d[i] = x; d[i + 1] = Math.max(y, .02); d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = t + life
-    d[i + 8] = size; d[i + 9] = flat; d[i + 10] = 8 + r() * 26; d[i + 11] = r(); d[i + 12] = g * (steel ? 1 : 1.15); d[i + 13] = g * (steel ? 1.05 : .98); d[i + 14] = g * (steel ? 1.15 : .82); d[i + 15] = steel; this.left[k] = 3; this.next[k] = t + this.land(i); if (t + life > this.last) this.last = t + life
+    d[i + 8] = size; d[i + 9] = flat; d[i + 10] = 8 + r() * 26; d[i + 11] = r(); d[i + 12] = g * (rust ? 1.35 : steel ? 1 : 1.15); d[i + 13] = g * (rust ? .56 : steel ? 1.05 : .98); d[i + 14] = g * (rust ? .27 : steel ? 1.15 : .82); d[i + 15] = rust ? steel * .3 : steel; this.left[k] = 3; this.next[k] = t + this.land(i); if (t + life > this.last) this.last = t + life
   }
   height(i, t) { const d = this.pool.data, e = (1 - Math.exp(-.25 * t)) / .25; return d[i + 1] + d[i + 5] * e - FALL * (t - e) / .25 }
   land(i) { let a = 0, b = .02; while (this.height(i, b) > .012 && b < 4) { a = b; b += .05 } for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (this.height(i, m) > .012) a = m; else b = m } return b }

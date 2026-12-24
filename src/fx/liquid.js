@@ -11,7 +11,7 @@ vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.105, .0020, .0017), vec3(.026, .0007, .0006), thick), c = skin * (lit(at, n, .35) * .50 + thru * .55 * (1. - thick)) * (1. - .62 * edge) + sh * mix(.05, .13, thick) * mix(.30, 1., fine); float k = a * mix(.72, .98, thick);          // thin blood lets the light through and is bright red, only a thick drop is dark
+  vec3 skin = mix(vec3(.066, .0016, .0014), vec3(.021, .0006, .0005), thick), c = skin * (lit(at, n, .35) * .50 + thru * .50 * (1. - thick)) * (1. - .62 * edge) + sh * mix(.07, .16, thick) * mix(.30, 1., fine); float k = a * mix(.80, .985, thick);          // thin blood lets the light through and is bright red, only a thick drop is dark
   return vec4(c * k, k);
 }
 `
@@ -36,12 +36,13 @@ void main() {
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
 in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; in vec2 vStar; out vec4 o;
 void main() {
-  float r = abs(vAt.y), uneven = noise(vec2(vAt.x * 3.1 + vHow.y * 41., vHow.y * 29.)) - .5, torn = noise(vec2((vAt.x + uneven * .34) * (4. + vAt.z * .22) + vHow.y * 77., vHow.y * 13.)) + uneven * .55 - r * r * .30 + .07, e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
+  float r = abs(vAt.y), uneven = noise(vec2(vAt.x * 3.1 + vHow.y * 41., vHow.y * 29.)) - .5, q = (vAt.x + uneven * .34) * (4. + vAt.z * .22) + vHow.y * 77.; q += 2.4 * noise(vec2(q * .43, vHow.y * 19.)) + 1.1 * noise(vec2(q * 1.31, vHow.y * 7.));          // beads that stand in a row at the same distance look like a dotted line
+  float torn = noise(vec2(q, vHow.y * 13.)) + uneven * .55 + (noise(vec2(q * .27, vHow.y * 51.)) - .5) * .50 - r * r * .30 + .07, e = max(fwidth(vAt.y), .02), a = 1. - smoothstep(1. - e * 1.5, 1., r); a *= mix(1., smoothstep(vHow.w - .05, vHow.w + .10, torn), step(.001, vHow.w)); if (a * vHow.z < .01 || vPos.y < .002) discard;
 #ifdef FAR
   if (a * vHow.z < .4) discard; o = vec4(0.); return;
 #endif
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * mix(x * x * x * .8 + bend, x, 1. / (1. + vAt.z * .5)));
-  o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - r * r) * vStar.y, a) * vHow.z;
+  o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - .72 * r * r) * vStar.y, a) * vHow.z;
   if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } o.rgb += c * vStar.x * a * (1. - r * r) * 1.3; }
 }`
 export class Liquid {

@@ -27,7 +27,7 @@ vec2 cell(float n) { return n < 23.5 ? vec2(mod(n, 8.) / 8., .75 - floor(n / 8.)
 // the first pictures of the blast are drawn closer, so that they fill their place as well: how much of the whole each one shows
 float window(float n) { return .30 + .62 * pow(clamp(n / 23., 0., 1.), .68); }
 void main() {
-  float flags = iE.w, real = mod(flags, 2.), low = mod(floor(flags / 2.), 2.), flip = mod(floor(flags / 4.), 2.) * -2. + 1., big = step(iD.x, 23.5);
+  float flags = iE.w, real = mod(flags, 2.), low = mod(floor(flags / 2.), 2.), flip = mod(floor(flags / 4.), 2.) * -2. + 1., big = step(iD.x, 23.5);          // big: 1 for the pages of the explosion and the flames, 0 for the dust that rolls (from 24) and for wisps (from 40)
   float t = mix(uClock.x, uClock.y, real) - iA.w, u = t / max(iB.w, 1e-4); vCell = vMix = vAt = vUse = vec4(0.); vHot = vec3(0.); vR = vL = vT = vB = vF = vK = vPos = vTint = vec3(0.);
   if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
   float e = (1. - exp(-iE.x * t)) / iE.x, s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), iD.y)); vec3 p = iA.xyz + iB.xyz * e + vec3(0., iE.y * t * t / (1. + t), 0.);
@@ -66,7 +66,7 @@ void main() {
 #endif
   vec3 la = mix(texture(tLitA, q0).rgb, texture(tLitA, q1).rgb, vMix.x), lb = mix(texture(tLitB, q0).rgb, texture(tLitB, q1).rgb, vMix.x); la *= la; lb *= lb;          // light from right, left, top | front, back, below
   vec3 c = (vR * la.r + vL * la.g + vT * la.b + vB * lb.b + vK * lb.g) * .25 + vF * lb.r * .10, in4 = vec3(0.);
-  for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += soft(uFlashCol[i], .9) * pow(vec3(n), uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.55, 2.5) : vec3(1.2, 1.05, .95)); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red
+  for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += soft(uFlashCol[i], .9) * pow(vec3(n), mix(uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.55, 2.5) : vec3(1.2, 1.05, .95), vec3(2.), max(1. - big, smoothstep(.15, .50, age)))); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red. Dust and what has burnt out take only what is close to them and stay grey: no brown fog
   float deep = clamp((la.r + la.g + la.b) / max(lb.r * 2.6, .02), 0., 1.); float full = dot(c, vec3(.3, .5, .2)) / max(dot(vTint, vec3(.333)), .01); c *= mix(mix(.12, 1.30, deep * deep), .66 * mix(.90, mix(.12, 2.0, smoothstep(.08, .55, full)), smoothstep(.02, .30, raw)) * (.80 + .40 * g.y), big); c += vTint * .075 * big;          // the side a lamp shines on is clear, the side turned away falls into the dark but never to black, light wanders inside smoke; thin edges let it through
   in4 *= (lb.r * .25 + lb.g * .75) * mix(9. * dot(vTint, vec3(.333)), .42, big); c += in4 / (1. + max(in4.r, in4.b) * 1.5);
   vec3 fire = mix(vec3(1., .26, .036), mix(vec3(1., .37, .075), vec3(1., .70, .32), smoothstep(.42, .95, h)), smoothstep(.06, .42, h)) * h * h * smoothstep(.09, .38, h) * vHot.x * 3.9;          // what gets cold goes out in dark smoke, it does not turn red
