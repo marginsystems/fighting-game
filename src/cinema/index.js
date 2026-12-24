@@ -162,6 +162,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     },
   }
 
+  Object.defineProperty(cinema, 'clock', { get: () => run?.t ?? -1 })          // for tools that look at a scene picture by picture
   let struck = null                                       // the last blow, for a counter that is worth a look
   // ---- what the match tells. A scene knows where a blow really lands, so it corrects the place before effects and sound hear of it
   events.on('cinema', (e) => { if (match && !cinema.own) begin(e.id, e.side, match, { face: e.face, x: e.x }) })

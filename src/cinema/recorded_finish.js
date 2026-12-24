@@ -4,33 +4,47 @@ import { cam, go, orbit, ease, out, flow, wide } from './shots.js'
 import { pair, travel } from './takes.js'
 import { Pieces, clearing } from './recorded_pieces.js'
 import { blade, inHand } from './props.js'
-import { lerp, smooth, clamp, add, sub, mix3 } from '../math.js'
+import { lerp, smooth, clamp, add, sub, mad, unit, dot, cross, mix3 } from '../math.js'
 import { FIT as HIS } from './recorded_mako.js'
 
 const ROOM = 2.4, RAD = Math.PI / 180, FLOOR = -.45          // the hall lies lower than the ring
 const way = (h) => [Math.cos(h * RAD), Math.sin(h * RAD)]
 const face = (s, a, b, fov = 33, roll = 0) => ({ u }) => { const h = s.p('a', 'head', [.04, .07, 0]); return go(cam(add(h, a), add(h, [.02, -.05, 0]), fov, roll, h), cam(add(h, b), add(h, [.02, -.02, 0]), fov - 4, roll * .4, h), out(u)) }
-// where to cut a standing body: neck, across the chest, the belt, between the legs, both thighs
-const CUTS = (h) => { const P = (n) => h.body.where(n), up = (p, y) => [p[0], p[1] + y, p[2]], f = h.face; return [[up(P('neck'), .03), [.22 * f, 1, .12]], [P('chest'), [-.62 * f, .80, .16]], [up(P('spine'), -.02), [.42 * f, .9, -.14]], [P('root'), [.12, 0, 1]], [up(P('shinR'), .16), [-.3 * f, 1, .2]]] }
+// seen from the one who acts, so everything is mirrored when they stand on the other side. Where to cut a standing body: neck, across the chest, the belt, between the legs, both thighs
+const CUT = [['neck', .03, [-.22, 1, .12]], ['chest', 0, [.62, .80, .16]], ['spine', -.02, [-.42, .9, -.14]], ['root', 0, [.12, 0, 1]], ['shinR', .16, [.3, 1, .2]]], CUTS = (h) => CUT.map(([n, y, v]) => { const p = h.body.where(n); return [[p[0], p[1] + y, p[2]], [-v[0] * h.face, v[1], v[2]]] })
 const PARTS = [[[0, 1]], [[0, -1], [1, 1]], [[1, -1], [2, 1]], [[2, -1], [3, 1], [4, 1]], [[2, -1], [3, -1], [4, 1]], [[4, -1], [3, 1]], [[4, -1], [3, -1]]]
 // the last picture stays behind the result. On an upright screen the words stand below, so the camera shows winner and loser in the upper half
 const high = (s, shot, tall) => go(shot, tall, 1 - wide(s))
 const wet = (s) => s.world.blood !== false, rnd = (k = 1) => (Math.random() - .5) * 2 * k
 
-/* THOUSAND CUTS. The rain stops in the air. She is everywhere at once, a line stays wherever she passed. She puts the blade away, and time goes on */
+/* THOUSAND CUTS. The rain stops in the air. She runs past him again and again, the blade in his body each time, and he does not know it yet.
+   She lands, one line after another lights up, she puts the blade away, and time goes on */
 function cuts(s) {
-  s.x = clamp(s.x, -ROOM, ROOM); const X = 1.2, h = s.B.h, K = s.kit, P = (K.pieces ||= new Pieces(s.world, h, { count: 7 })), knife = (K.knife ||= blade(.27, .03)), OPEN = 208
-  const DASH = [[48, 60, 196, 'stab_double', 35, 47, 1], [70, 80, 18, 'stab_double', 72, 84, 0], [89, 97, 102, 'stab_double', 35, 47, 2], [105, 111, 318, 'stab_double', 35, 47, 4], [118, 123, 232, 'armada', 33, 44, 3], [129, 133, 60, 'stab_double', 74, 84, 1]]
-  const dash = DASH.map(([t0, t1, a, take, f0, f1]) => { const d = way(a), r = [-d[1], d[0]], c = [X - r[0] * .5, -r[1] * .5], v = 4.8 / (t1 - t0); return [t0, { take, keys: [[t0, f0], [t1, f1], [t1 + 20, f1 + 4]], at: [c[0] - d[0] * 2.4, c[1] - d[1] * 2.4, a], melt: 0, way: (t) => [d[0] * v * (t - t0), d[1] * v * (t - t0)] }] })
+  s.x = clamp(s.x, -ROOM, ROOM); const X = 1.2, h = s.B.h, K = s.kit, P = (K.pieces ||= new Pieces(s.world, h, { count: 7 })), knife = (K.knife ||= blade(.27, .03)), OPEN = 208, SIDE = .92
+  // from, to, which way she runs, the take, which cut, how long the picture stands still. She runs along the line of sight, so that he stands beside her and not behind her
+  const DASH = [[48, 60, 160, 'stab_double', 35, 47, 1, .15], [70, 80, 280, 'stab_double', 72, 84, 2, .12], [89, 97, 88, 'stab_double', 35, 47, 4, .11], [105, 112, 298, 'stab_double', 72, 84, 3, .11], [120, 129, 102, 'stab_double', 35, 47, 0, .30]]
+  const RUN = DASH.map(([t0, t1, a, , , , k]) => { const d = way(a); return { t0, t1, on: (t0 + t1) / 2, k, d, r: [-d[1], d[0]], v: 4.8 / (t1 - t0) } }), LINE = (i) => 150 + i * 9
+  const dash = DASH.map(([t0, t1, a, take, f0, f1], i) => { const { d, r, v } = RUN[i]; return [t0, { take, keys: [[t0, f0], [t1, f1], [t1 + 20, f1 + 4]], at: [X - r[0] * SIDE - d[0] * 2.4, -r[1] * SIDE - d[1] * 2.4, a], melt: 0, way: (t) => [d[0] * v * (t - t0), d[1] * v * (t - t0)] }] })
+  // where the point of the blade is when she is `m` metres past him. It stays in the cut; the one between the legs comes from below
+  const tip = (g, c, m) => { const [, y, n] = CUT[g.k], l = clamp(m, -.34, .34), deep = g.k ? .05 : .10; return [c[0] + g.d[0] * m + g.r[0] * deep, c[1] + y + (g.k === 3 ? .10 + l * .9 : -(n[0] * g.d[0] + n[2] * g.d[1]) * l / n[1]), c[2] + g.d[1] * m + g.r[1] * deep] }
+  // the hand that points a blade along b while the palm looks to p (the blade leans by half a radian in the fist)
+  const fist = (b, p) => { const z = unit(mad(p, b, -dot(p, b))).map((v) => -v), o = cross(z, b), x = add(b.map((v) => v * Math.cos(.5)), o.map((v) => v * Math.sin(.5))); return { dir: cross(x, z), palm: z.map((v) => -v) } }
   return {
     len: 330, stay: true, wide: true, enter: 0, mood: 'finish', deep: .35, melt: 0,
-    a: [[0, { take: 'taunt_wrist', keys: [[0, 20], [36, 46], [47, 52]], at: [0, 0, 0], melt: 0 }], ...dash, [138, { take: 'jump_land', keys: [[138, 34], [152, 42], [184, 56], [330, 70]], at: [X - .95, .85, 62], melt: 0 }]],
+    a: [[0, { take: 'taunt_wrist', keys: [[0, 20], [36, 46], [47, 52]], at: [0, 0, 0], melt: 0 }], ...dash, [138, { take: 'jump_land', keys: [[138, 34], [152, 42], [184, 56], [240, 63]], at: [X - .95, .85, 62], melt: 0 }], [238, { take: 'win_box', keys: [[238, 2], [282, 22], [330, 40]], at: [X - .95, .85, 62], melt: 18 }]],
     b: [[0, { take: 'stunned', keys: [[0, 18], [36, 24], [47, 24.4], [48, 24.5], [330, 24.5]], at: [X, 0, 180], melt: 0 }]],
-    pace: [[0, 1], [34, .9], [140, .8], [196, .9], [206, .5], [212, .18], [230, .24], [250, .55], [330, 1]], holds: [[OPEN, .22]],
-    fix(q, t) { if (t >= 36 && t < 196) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false },
+    pace: [[0, 1], [34, .9], [140, .8], [196, .9], [206, .5], [212, .16], [221, .24], [230, .72], [240, 1], [330, 1]], holds: [...DASH.map(([a, b, , , , , , rest]) => [(a + b) / 2, rest]), [OPEN, .22]],          // every strike stands still for a moment, then they fall with their weight
+    fix(q, t) {
+      for (const g of RUN) if (t > g.on) { const [bone, a] = [['neck', 13], ['chest', 9], ['waist', 7], ['root', 0], ['root', 3]][g.k], w = a * RAD * (1 - Math.exp(-(t - g.on) / 2.4)); if (w) q.B.bend(bone, [g.d[1], 0, -g.d[0]], w) }          // every cut pushes him a little further, and there he stays
+      const g = RUN.find((g) => t >= g.t0 && t <= g.t1); if (g) {
+        const c = q.B.at(CUT[g.k][0]), m = g.v * (t - g.on), k = smooth(1.25, .55, Math.abs(m)), b = unit([g.r[0] * .88 - g.d[0] * .36, g.k === 3 ? .5 : 0, g.r[1] * .88 - g.d[1] * .36]), p = tip(g, c, m)
+        q.A.hand('R', mad(p, b, -.33), { k, lean: 46, ...fist(b, unit([g.d[0] * .7, .7, g.d[1] * .7])) }); q.A.look(q.B.at('chest'), .7 * k, 60)
+      }
+      if (t >= 36 && t < 196) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false
+    },
     each(q, t) {
-      const E = P.u.uEdge.value; if (t >= 47 && !P.on) { P.cut(CUTS(h), PARTS); P.u.uInside.value.set(wet(q) ? 0x4a0705 : 0x191b1e) }          // blood off: dark steel inside, no flesh
-      if (P.on && !P.free) { const seen = [0, 0, 0, 0, 0]; for (const [a, b, , , , , k] of DASH) seen[k] = Math.max(seen[k], smooth((a + b) / 2, b, t)); P.lines(seen); E.set(1, .0036, 0, .35 + .7 * Math.max(...DASH.map(([a, b]) => (t > a ? Math.exp(-(t - (a + b) / 2) * .16) : 0))) + 1.4 * smooth(196, OPEN, t)) }
+      const E = P.u.uEdge.value; if (t >= 134 && !P.on) P.cut(CUTS(h), PARTS); P.u.uSoak.value.w = P.on && wet(q) ? .02 + .98 * smooth(OPEN - 2, OPEN + 34, t) : 0          // blood off: dark inside, no flesh
+      if (P.on && !P.free) { const seen = [0, 0, 0, 0, 0]; RUN.forEach((g, i) => { seen[g.k] = smooth(LINE(i), LINE(i) + 5, t) }); P.lines(seen); E.set(1, .0036, 0, .35 + .9 * Math.max(...RUN.map((_, i) => (t > LINE(i) ? Math.exp(-(t - LINE(i)) * .16) : 0))) + 1.4 * smooth(196, OPEN, t)) }
       if (P.free) E.x = 1 - smooth(OPEN + 2, OPEN + 16, t)
       if (t >= OPEN && P.on && !P.free) { const f = q.face; P.push((i) => { const k = [[-.5, 1.0, .5], [.9, .5, -.2], [-.7, .15, .35], [.35, .1, .8], [-.2, .1, -.7], [.5, .5, .9], [-.4, .4, -.9]][i]; return [[k[0] * f, k[1], k[2]], [k[2] * 1.6, k[0] * .8, -k[0] * f * 2.4]] }) }
       const hits = P.update(q.dt, 0); if (wet(q)) for (const [x, z, v] of hits.slice(0, 2)) q.world.fx.blood?.({ at: [x, .06, z], dir: [0, 1, 0], power: Math.min(.5, v * .12) })
@@ -39,11 +53,11 @@ function cuts(s) {
     shots: [
       [0, face(s, [.92, -.16, .86], [.70, -.04, .70], 34, -5)], [36, ({ r }) => orbit([X, 1.10, 0], -58 + r * 30, -6 + r * 2.2, 3.55 - r * .16, 38, 5 - r * 1.8)],
       [138, ({ u, r }) => go(cam([X + .15, .42, 3.65], [X - .35, 1.02, .3], 36, -4), cam([X + .25, .60, 3.35], [X - .35, 1.10, .3], 33, -1.5), ease(u * .9) + r * .02)], [OPEN - 6, ({ u }) => go(cam([X + .75, .80, 3.7], [X - .25, 1.06, 0], 43, 5), cam([X + .55, .74, 3.65], [X - .25, 1.00, 0], 43, 3), out(u))],
-      [250, ({ u, r }) => high(s, go(cam([X - .3, .84, 4.15], [X - .45, .97, 0], 34, 0), cam([X - .3, .90, 4.3], [X - .45, .98, 0], 33, 0), out(u) + r * .01), cam([X - .42, .95, 5.9 + r * .02], [X - .46, .42, 0], 44))],
+      [250, ({ u, r }) => high(s, go(cam([X - .3, .84, 4.15], [X - .45, .99, 0], 34, 0), cam([X - .3, .92, 4.4], [X - .45, 1.11, 0], 34.5, 0), out(u) + r * .01), cam([X - .42, .95, 5.9 + r * .02], [X - .46, .42, 0], 44))],
     ],
     grade: [[0, { sat: .95, con: 1.02, vig: .36 }], [36, { sat: .72, con: 1.03, vig: .38 }], [196, { sat: .66, con: 1.04, vig: .38 }], [OPEN + 6, { sat: 1.05, con: 1.03, vig: .36 }]],
     cues: [
-      [1, (q) => { q.world.fx.rain?.(0, { amount: 1 }); q.cue('drops'); q.feel('a', 'rage', .85) }], [33, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze') }], ...DASH.map(([a, b, h0]) => [(a + b) / 2, (q) => { const d = way(h0), c = q.p('b', 'spine'); q.cue('line'); q.world.fx.beam?.(q.w([c[0] - d[0] * .75, c[1] - .25, c[2] - d[1] * .75]), q.w([c[0] + d[0] * .75, c[1] + .3, c[2] + d[1] * .75]), { power: .5, colour: [1, .86, .7], seconds: .2, wide: .022 }) }]),
+      [1, (q) => { q.world.fx.rain?.(0, { amount: 1 }); q.cue('drops'); q.feel('a', 'rage', .85) }], [33, (q) => { q.world.fx.rain?.(1, { amount: 1 }); q.cue('freeze') }], ...RUN.map((g) => [g.on, (q) => { const c = q.p('b', CUT[g.k][0]); q.cue('line'); q.world.fx.beam?.(q.w(tip(g, c, -.62)), q.w(tip(g, c, .30)), { power: .4, colour: [1, .86, .7], seconds: .2, wide: .012 }) }]), ...RUN.map((_, i) => [LINE(i), (q) => q.cue('line')]),
       [190, (q) => { q.cue('sheathe'); q.feel('a', 'shut', .92) }], [OPEN, (q) => { q.world.fx.rain?.(0, { amount: 1, red: wet(q) ? 1 : 0 }); q.cue('open'); q.cue('gore'); q.world.stage.crowd?.('gasp', 1); q.kick(.8); for (const [n, d] of [['neck', [-.3, 1, .4]], ['chest', [.8, .5, .5]], ['spine', [-.7, .4, .6]], ['thighR', [.4, .3, .9]], ['shinL', [-.4, .3, -.6]]]) q.blood(q.p('b', n), d, 1.3) }],
       [290, (q) => { q.feel('a', 'neutral'); q.world.stage.crowd?.('cheer', 1) }],
     ],
@@ -53,36 +67,43 @@ function cuts(s) {
 /* INTO THE GEARS. A kick carries him over the heads of the workers into the turning wheels. They jam, strain, and win */
 function gears(s) {
   s.x = clamp(s.x, -ROOM, ROOM); const g = s.world.stage.props?.gears, at = g?.at || [-2.98, 2.52, -8.75], L = (x) => (x - s.x) * s.face, C = (x, y, z) => [L(x), y, z], N = C(...at), H = Math.atan2(N[2], N[0] - .4) / RAD, d = way(H), her = s.A.h.anim, K = s.kit, P = (K.pieces ||= new Pieces(s.world, s.B.h, { count: 2 }))
-  const HIT = 62, IN = 108, GO = 226, OFF = 296, tr = travel(her, 'spin_back', 44, 56, H), A = [0, .5], a = [A[0] + tr[0], A[1] + tr[1]], B = [a[0] + d[0] * 1.02, a[1] + d[1] * 1.02], home = clearing(s.world, [at[0] - 2.2, at[0] + 2.4], [-7.2, -5]), S = [L(at[0] + 1.25), -3.1]; let from = null
-  const hang = (t) => { const j = g?.strain ?? .5, k = t < GO ? .02 + .03 * j : .05, rise = .16 * smooth(IN, GO, t) + .84 * smooth(GO, OFF, t) ** 1.2; return [N[0] + .10 + k * Math.sin(t * 2.1), N[1] - .28 + rise + k * .6 * Math.sin(t * 3.3), N[2] + .34 - .30 * smooth(GO, GO + 14, t)] }
+  const HIT = 62, IN = 108, GO = 226, OFF = 286, HER = 350, tr = travel(her, 'spin_back', 44, 56, H), A = [0, .5], a = [A[0] + tr[0], A[1] + tr[1]], B = [a[0] + d[0] * 1.02, a[1] + d[1] * 1.02], home = clearing(s.world, [at[0] - 2.2, at[0] + 2.4], [-7.2, -5]), S = [L(at[0] + 1.25), -3.1]; let from = null
+  // the teeth have his arm, and he hangs from it. They pull him up by it, first in jerks, then for good
+  const lift = (t) => .05 * smooth(IN + 14, IN + 18, t) + .05 * smooth(IN + 44, IN + 47, t) + .06 * smooth(IN + 72, IN + 75, t) + 1.40 * smooth(GO, OFF, t) ** 1.2, bite = (t) => [N[0] + .03, N[1] + .06 + (t > GO ? lift(t) - lift(GO) : 0), N[2] + .06]
+  const hang = (t) => { const j = g?.strain ?? .5, k = t < GO ? .008 + .014 * j : .03; return [N[0] - .13 + k * Math.sin(t * 2.1), N[1] - .84 + lift(t) + k * .6 * Math.sin(t * 3.3), N[2] + .36 - .28 * smooth(GO, GO + 18, t)] }
   return {
-    len: 380, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
-    a: [[0, { take: 'bow', keys: [[0, 52], [34, 72]], at: [0, 0, 0], melt: 0 }], [34, { take: 'spin_back', keys: [[34, 44], [50, 51], [HIT, 56], [84, 68], [120, 84]], at: [A[0], A[1], H], melt: 0 }], [190, { take: 'taunt_wrist', keys: [[190, 14], [222, 34], [GO, 38], [318, 66]], at: [S[0], S[1], 82], melt: 0 }], [326, { take: 'bow', keys: [[326, 4], [380, 46]], at: [S[0], S[1], 78], melt: 0 }]],
+    len: 404, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
+    a: [[0, { take: 'bow', keys: [[0, 52], [34, 72]], at: [0, 0, 0], melt: 0 }], [34, { take: 'spin_back', keys: [[34, 44], [50, 51], [HIT, 56], [84, 68], [120, 84]], at: [A[0], A[1], H], melt: 0 }], [190, { take: 'taunt_wrist', keys: [[190, 14], [222, 34], [GO, 38], [318, 66]], at: [S[0], S[1], 82], melt: 0 }], [HER, { take: 'bow', keys: [[HER, 4], [404, 46]], at: [S[0], S[1], 78], melt: 0 }]],
     b: [[0, { take: 'stunned', keys: [[0, 18], [34, 30], [HIT - 1, 40]], at: [B[0], B[1], H + 180], melt: 0 }], [HIT, { take: 'fall_fly', keys: [[HIT, 11], [IN - 20, 18], [IN, 24]], at: [B[0], B[1], H + 180], melt: 3 }], [IN, { take: 'v_strangle', keys: [[IN, 246], [150, 262], [190, 286], [GO, 304], [OFF, 330]], at: [N[0], N[2] + .3, 90], melt: 7 }]],
-    pace: [[0, 1], [34, .95], [56, .7], [HIT, .10], [68, .35], [84, .7], [IN - 8, .7], [IN, .5], [120, .9], [GO - 4, .9], [GO + 8, .8], [262, .6], [300, .7], [380, 1]], holds: [[HIT, .26], [IN, .14]],
-    fix(q, t) { if (t < HIT) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - HIT) / (IN - HIT)), to = hang(IN); if (t < IN) q.B.hang('spine', [lerp(from[0], to[0], u), lerp(from[1], to[1], u) + 3.3 * u * (1 - u), lerp(from[2], to[2], u)]); else q.B.hang('spine', hang(Math.min(t, OFF))) },
+    pace: [[0, 1], [34, .95], [56, .7], [HIT, .10], [68, .35], [84, .7], [IN - 8, .7], [IN, .5], [120, .9], [GO - 4, .9], [GO + 8, .8], [262, .6], [OFF, .7], [OFF + 12, .95], [404, 1]], holds: [[HIT, .26], [IN, .14]],
+    fix(q, t) { if (t < HIT) { from = null; return } from ||= q.B.at('spine'); const u = clamp((t - HIT) / (IN - HIT)), to = hang(IN); if (t < IN) q.B.hang('spine', [lerp(from[0], to[0], u), lerp(from[1], to[1], u) + 3.3 * u * (1 - u), lerp(from[2], to[2], u)]); else q.B.hang('spine', hang(Math.min(t, OFF)))
+      const k = smooth(IN - 7, IN + 1, t); if (k) {          // caught by the left arm, the right hand tears at it, the legs kick
+        const w = 1 - smooth(GO + 6, GO + 40, t), m = bite(Math.min(t, OFF)); q.B.swing([0, 0, 1], k * w * (.09 * Math.sin(t * .17) + .03 * Math.sin(t * .61)), m); for (const [n, f] of [['L', 0], ['R', 2.4]]) { q.B.bend('thigh' + n, [1, 0, 0], -k * w * (.22 + .42 * Math.sin(t * .30 + f))); q.B.bend('shin' + n, [1, 0, 0], k * w * (.38 + .36 * Math.sin(t * .30 + f - 1.1))) }
+        q.B.look(m, .85 * k, 58); q.B.hand('L', m, { k }); q.B.hand('R', q.B.at('foreL', [0, -.10, .03]), { k: k * .92 })
+      }
+    },
     each(q, t, real) {
       if (g && t >= IN && t < GO && !g.jammed) g.jam(); if (g && t >= GO && g.jammed) g.spin(2.1)
-      const line = [at[0], N[1] + .10, at[2]]; if (t >= GO && t < 330 && !P.on) { P.cut([[line, [0, 1, 0]], [q.B.h.body.where('root'), [1, 0, 0]]], [[[0, -1], [1, 1]], [[0, -1], [1, -1]]]); P.u.uEdge.value.set(0, .004, 0, 1); P.lines([1, 0]) }
+      const line = [at[0], N[1] + .10, at[2]]; if (t >= GO && t < 330 && !P.on) { P.cut([[line, [0, 1, 0]], [q.B.h.body.where('root'), [1, 0, 0]]], [[[0, -1], [1, 1]], [[0, -1], [1, -1]]]); P.u.uEdge.value.set(0, .004, 0, 1); P.lines([1, 0]) } P.u.uSoak.value.w = P.on && wet(q) ? 1 : 0
       if (P.on && !P.free) { P.follow(); P.slide(1, q.B.h.body.where('root')) }
-      if (t >= OFF && P.on && !P.free) { P.list.forEach((x, i) => { x.points = ['shin', 'foot', 'toe'].map((n) => x.at.clone().set(...q.B.h.body.where(n + ((i === 0) === (q.face > 0) ? 'L' : 'R')))); x.mid.set(0, 0, 0); for (const p of x.points) x.mid.addScaledVector(p, 1 / 3); x.at.copy(x.mid) }); P.push((i) => [[i ? -.5 : .45, 1.1, 2.9], [3.0 + i, .5, i ? 2.4 : -2]]) }
+      if (t >= OFF && P.on && !P.free) { P.list.forEach((x, i) => { x.points = ['shin', 'foot', 'toe'].map((n) => x.at.clone().set(...q.B.h.body.where(n + ((i === 0) === (q.face > 0) ? 'L' : 'R')))); x.mid.set(0, 0, 0); for (const p of x.points) x.mid.addScaledVector(p, 1 / 3); x.at.copy(x.mid) }); P.push((i) => [[i ? -1.15 : -.50, -1.2, 2.5 - i * .4], [2.2 + i, .5, i ? 1.8 : -1.5]]) }
       for (const [x, z, v] of P.update(q.dt, FLOOR).slice(0, 2)) if (wet(q)) q.world.fx.blood?.({ at: [x, FLOOR + .08, z], dir: [0, 1, 0], power: Math.min(.6, v * .1) })
-      K.t = (K.t || 0) - real; if (t > IN + 2 && t < 312 && K.t <= 0) { K.t = .08; const p = q.w([N[0], N[1] + .02, N[2] + .28]), hard = t >= GO; q.world.fx.sparks?.(p, [rnd(.7), hard ? 1 : .5, .9], hard ? 1.1 : .7, .1); if (hard && wet(q)) q.world.fx.blood?.({ at: p, dir: [rnd(.6), .8, 1], power: 1.1 }) }
+      K.t = (K.t || 0) - real; if (t > IN + 2 && t < OFF + 14 && K.t <= 0) { K.t = .08; const p = q.w([N[0], N[1] + .02, N[2] + .28]), hard = t >= GO; q.world.fx.sparks?.(p, [rnd(.7), hard ? 1 : .5, .9], hard ? 1.1 : .7, .1); if (hard && wet(q)) q.world.fx.blood?.({ at: p, dir: [rnd(.6), .8, 1], power: 1.1 }) }
     },
     stop() { P.hide(); g?.spin(1); home() },
     shots: [
       [0, face(s, [.95, -.10, .80], [.72, .02, .62], 33, 4)],
       [34, ({ u, r }) => { const c = [(a[0] + B[0]) / 2, 0, (a[1] + B[1]) / 2], k = ease(u); return go(cam(add(c, [2.7, .95, 3.0]), add(c, [0, 1.02, 0]), 38, 5), cam(add(c, [2.1, .70, 2.35]), add(c, [.05, 1.10, 0]), 38, 1), k * .85 + r * .06) }],
       [72, ({ t, s: q }) => { const p = q.p('b', 'spine'); return go(cam([p[0] + 1.9, p[1] + .25, p[2] + 2.0], add(p, [-.1, .05, -.5]), 42, -8), cam([p[0] + 1.6, p[1] - .35, p[2] + 2.5], add(p, [0, .1, -.4]), 44, 4), smooth(72, IN, t)) }],
-      [IN, ({ u, r }) => go(cam(C(-2.3, 1.75, -5.0), add(N, [-.05, -.25, 0]), 42, 4), cam(C(-2.5, 2.1, -6.0), add(N, [0, -.12, 0]), 38, 1), ease(u) + r * .02)],
-      [152, ({ r }) => cam(add(N, [-1.15 + r * .10, 1.25, 1.25]), add(N, [.05, -.15, .15]), 46, -12 + r * 3)],
+      [IN, ({ u, r }) => go(cam(C(-2.3, 1.45, -5.0), add(N, [-.05, -.58, 0]), 42, 4), cam(C(-2.5, 1.70, -5.9), add(N, [-.02, -.42, 0]), 40, 1), ease(u) + r * .02)],
+      [152, ({ r }) => cam(add(N, [-.95 + r * .10, .95, 1.30]), add(N, [-.02, -.22, .16]), 44, -10 + r * 3)],
       [190, ({ u, r }) => { const k = ease(u) + r * .02, p = s.p('a', 'chest'); return go(cam([S[0] + .55 * s.face * 0 + .30, 1.28, S[1] + 1.75], [p[0] - .45 * s.face * 1, 1.42, S[1] - 1], 40, 2, p), cam([S[0] + .22, 1.36, S[1] + 1.55], [p[0] - .42 * s.face, 1.50, S[1] - 1], 38, 0, p), k) }],
       [GO + 6, ({ u, r }) => go(cam(C(-2.5, 1.35, -5.6), add(N, [0, -.35, 0]), 42, -4), cam(C(-2.75, 1.55, -5.9), add(N, [0, -.45, 0]), 42, 2), ease(u) + r * .03)],
-      [OFF - 6, ({ u, r }) => go(cam(C(-2.7, 1.75, -5.5), add(N, [0, -.55, 0]), 44, 4), cam(C(-2.55, 1.35, -5.3), add(N, [0, -1.25, .3]), 46, 1), out(u) + r * .02)],
-      [326, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return high(s, go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01), cam([p[0] + .20, 1.10, p[2] + 2.5 + r * .02], [p[0], 1.04, p[2]], 40, 0, p)) }],
+      [OFF - 6, ({ t, r }) => { const f = Math.max(0, t - OFF) / 60, y = Math.max(-.12, N[1] - .55 - 1.1 * f - 4.2 * f * f), k = smooth(OFF, OFF + 40, t); return cam(C(-2.72 - k * .12, 1.55 - k * .20, -5.35 + k * .15 + r * .02), C(at[0] + .02 - k * .50, y, at[2] + .5 + k * 1.05), 44 + 6 * k, 3 - 3 * k) }],          // after the legs, down to the floor
+      [HER, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return high(s, go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01), cam([p[0] + .20, 1.10, p[2] + 2.5 + r * .02], [p[0], 1.04, p[2]], 40, 0, p)) }],
     ],
-    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [380, { sat: 1.04, con: 1.03, vig: .38 }]],
-    cues: [[2, (q) => q.feel('a', 'rage', .8)], [HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.feel('a', 'neutral'); q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [340, (q) => q.world.stage.crowd?.('cheer', 1)]],
+    grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [404, { sat: 1.04, con: 1.03, vig: .38 }]],
+    cues: [[2, (q) => q.feel('a', 'rage', .8)], [HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.feel('a', 'neutral'); q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [HER + 12, (q) => q.world.stage.crowd?.('cheer', 1)]],
   }
 }
 
@@ -93,24 +114,26 @@ function furnace(s) {
     len: 390, stay: true, wide: true, enter: 0, mood: 'finish', deep: .3, melt: 0,
     a: [[0, { take: 'taunt_chest', keys: [[0, 34], [UP, 50]], at: [0, 0, 40], melt: 0 }], [UP, { take: 'a_choke', keys: [[UP, 30], [52, 42], [80, 74], [POUR, 84]], at: [0, 0, 0], melt: 0 }], [POUR, { take: 'a_choke', keys: [[POUR, 84], [150, 100], [BACK, 112]], at: [X, Z + .92, 270], y: FLOOR, melt: 0 }], [BACK, { take: 'jab', keys: [[BACK, 4], [236, 10], [KNOCK, 17], [264, 24]], at: [.12, 0, 0], melt: 0 }], [276, { take: 'roar', keys: [[276, 2], [BURST, 14], [390, 34]], at: [-.18, .95, 96], melt: 0 }]],
     b: [[0, { take: 'stunned', keys: [[0, 18], [UP, 34]], at: [1.1, 0, 180], melt: 0 }], [UP, { take: 'v_strangle', keys: [[UP, 226], [58, 238], [POUR, 268]], at: [.85, 0, 180], melt: 0 }], [POUR, { take: 'v_strangle', keys: [[POUR, 268], [124, 290], [150, 300], [390, 300]], at: [X, Z, 90], melt: 0 }], [BACK, { take: 'v_strangle', keys: [[BACK, 300], [390, 300]], at: [E, 0, 180], melt: 0 }]],
-    pace: [[0, 1], [UP, .9], [56, .8], [84, .8], [POUR, .8], [122, .55], [150, .5], [172, .7], [BACK, .8], [KNOCK - 6, .6], [KNOCK + 4, .7], [276, .9], [BURST - 4, .7], [BURST + 2, .18], [336, .35], [390, 1]], holds: [[KNOCK, .20], [BURST, .16]],
+    pace: [[0, 1], [UP, .9], [56, .8], [84, .8], [POUR, .8], [122, .55], [150, .5], [172, .7], [BACK, .8], [KNOCK - 6, .6], [KNOCK + 4, .7], [276, .9], [BURST - 4, .7], [BURST + 2, .22], [332, .5], [346, .85], [390, 1]], holds: [[KNOCK, .20], [BURST, .16]],
     fix(q, t) {
-      if (t >= 50 && t < BACK) { const palm = q.A.at('handR', [.02, -.09, 0]), k = smooth(50, 60, t); q.B.hang('neck', add(palm, [t < POUR ? .05 : 0, .015, t < POUR ? 0 : -.05]), [.03, .02, 0], t < POUR ? k : 1); if (t < 128) { const w = q.A.at('foreR', [0, -.20, 0]); q.B.hand('R', add(w, [0, 0, .04]), { k: k * .95 }); q.B.hand('L', add(w, [0, .02, -.05]), { k: k * .95 }) } }
+      if (t >= POUR && t < BACK) q.A.hand('R', C(.09, 1.84, -9.97), { k: 1 })          // the arm stretched out, so that she hangs in the stream itself
+      if (t >= 50 && t < BACK) { const palm = q.A.at('handR', [.02, -.09, 0]), k = smooth(50, 60, t); q.B.hang('neck', add(palm, [t < POUR ? .05 : 0, .015, t < POUR ? 0 : -.05]), [.03, .02, 0], t < POUR ? k : 1); if (t < 128) { const w = q.A.at('foreR', [0, -.20, 0]); q.B.hand('R', add(w, [0, 0, .04]), { k: k * .95 }); q.B.hand('L', add(w, [0, .02, -.05]), { k: k * .95 }) } if (t >= POUR) q.A.look(q.B.at('head'), .85, 62) }
       if (t >= BACK) { const low = Math.min(q.B.at('footR')[1], q.B.at('footL')[1]); q.B.shift([0, .085 - low, 0]); const k = smooth(KNOCK - 10, KNOCK, t) * (1 - smooth(KNOCK + 5, KNOCK + 16, t)); if (k > 0) q.A.hand('L', add(q.B.at('head'), [-.15, .06, .02]), { k }) }
     },
     each(q, t, real) {
-      const U = F.u, hot = (a, b = 0) => U.uHeat.value.set(a, b, 9, F.scale), W = (n) => q.B.h.body.where(n), top = W('head')[1] + .22, low = Math.min(W('footR')[1], W('footL')[1]) - .12, front = lerp(top, low, smooth(112, 170, t))
-      if (t >= 111 && t < BACK) { const c = [[W('root')[0], front, Z], [0, 1, 0]]; if (!F.on) { P.cut([c], [[[0, -1]]]); F.cut([c], [[[0, 1]]]) } P.follow(); F.follow(); P.slide(0, c[0]); F.slide(0, c[0]); P.u.uEdge.value.set(1, .035, 0, .5); U.uEdge.value.set(0, .01, 0, 1); hot(lerp(.62, .44, smooth(150, BACK, t))) }
-      if (t >= BACK && t < BURST && K.whole !== q.key) { K.whole = q.key; P.hide(); K.wait = 2 } if (t >= BACK && K.wait > 0 && --K.wait === 0) { F.cut(CUTS(h), PARTS); F.lines([0, 0, 0, 0, 0]) }
-      if (t >= BACK) { hot(lerp(.26, .07, smooth(BACK, KNOCK, t))); const c = smooth(KNOCK, KNOCK + 24, t); F.lines([c, c, c, c, c]); U.uEdge.value.set(c * (1 - smooth(BURST + 14, BURST + 50, t)), .0045, 1, .35 + .9 * smooth(286, BURST, t)) }
-      if (t >= BURST && !F.free) { if (!F.on) F.cut(CUTS(h), PARTS); const m0 = W('spine'); F.push((i, m) => { const v = sub(m, m0), l = Math.hypot(...v) || 1; return [[v[0] / l * 2.6 + .4 * q.face, 1.6 + v[1] * 2.2, v[2] / l * 2.4 + (i % 2 ? .7 : -.5)], [(i - 3) * 1.7, i % 2 ? 2 : -2, (3 - i) * 1.3]] }) }
+      const U = F.u, hot = (a, b = 0, y = -99) => U.uHeat.value.set(a, b, y, F.scale), W = (n) => q.B.h.body.where(n), top = W('head')[1] + .22, low = Math.min(W('footR')[1], W('footL')[1]) - .12, front = lerp(top + .08, low, smooth(112, 170, t)), over = [[W('root')[0], front + .02, Z], [0, 1, 0]]          // tongues of steel run ahead of the front, what is under them still burns
+      if (t >= 111 && t < BACK) { if (!F.on) { P.cut([over], [[[0, -1]]]); F.cut([], [[]]) } P.follow(); F.follow(); P.slide(0, over[0]); P.u.uSoak.value.set(.012, .008, .006, 1); hot(lerp(1.04, .80, smooth(140, BACK, t)), (K.run = (K.run || 0) + q.dt), front) }
+      if (t >= BACK && t < BURST && K.whole !== q.key) { K.whole = q.key; P.hide(); F.cut([], [[]]); K.wait = 2 } if (t >= BACK && K.wait > 0) { F.follow(); if (--K.wait === 0) { F.cut(CUTS(h), PARTS); F.lines([0, 0, 0, 0, 0]) } }          // whole until the new pose stands, then ready to break
+      const warm = t < 111 ? 0 : t < BACK ? smooth(111, 150, t) : .55 * (1 - smooth(BACK, KNOCK - 10, t)); if (warm > .02) { const p = W('chest'); q.world.fx.lamp?.([p[0], p[1] - .05, p[2]], [1, .46, .13], 5.5 * warm, 4.5) }          // what glows like this lights whoever stands next to it
+      if (t >= BACK) { hot(lerp(.66, .13, smooth(BACK, KNOCK - 6, t) ** .7)); const c = smooth(KNOCK, KNOCK + 24, t); F.lines([c, c, c, c, c]); U.uEdge.value.set(c * (1 - .8 * smooth(BURST + 14, BURST + 50, t)), .0045, 1, lerp(.35 + .75 * smooth(286, BURST, t), .62, smooth(BURST + 6, 390, t))) }
+      if (t >= BURST && !F.free) { if (!F.on) F.cut(CUTS(h), PARTS); const m0 = W('spine'); F.push((i, m) => { const v = sub(m, m0), l = Math.hypot(...v) || 1; return [[v[0] / l * 3.3 - .5 * q.face, 1.9 + v[1] * 2.6, v[2] / l * 2.8 + (i % 2 ? .8 : -.6)], [(i - 3) * 1.7, i % 2 ? 2 : -2, (3 - i) * 1.3]] }) }
       for (const [x, z, v] of F.update(q.dt, 0, .06).slice(0, 2)) q.world.fx.sparks?.([x, .05, z], [0, 1, 0], Math.min(1, v * .2), .08)
       K.t = (K.t || 0) - real; if (t > 108 && t < BACK && K.t <= 0) { K.t = .1; q.world.fx.sparks?.([.12, Math.min(top, front + .15), Z + .06], [rnd(.8), .9, .8], .8, .1) } if (t >= BACK && t < BURST && K.t <= 0) { K.t = .5; const p = W('chest'); q.world.fx.steam?.([p[0], p[1] + .3, p[2]], [0, 1, 0], { amount: .22, seconds: .3, size: .5 }) }
     },
-    start(q) { K.whole = null; K.wait = 0; q.world.stage.props?.furnace?.heat?.(1) }, stop(q) { P.hide(); F.hide(); home(); q.world.stage.props?.furnace?.heat?.(0) },
+    start(q) { K.whole = null; K.wait = 0; K.run = 0; q.world.stage.props?.furnace?.heat?.(1) }, stop(q) { P.hide(); F.hide(); home(); q.world.stage.props?.furnace?.heat?.(0) },
     shots: [
       [0, face(s, [.95, -.30, .95], [.74, -.16, .76], 34, -5)], [UP, ({ t }) => flow([[UP, cam([.35, 1.15, 3.1], [.45, 1.20, 0], 38, 0)], [84, cam([.85, .55, 2.8], [.50, 1.45, 0], 44, -5)], [POUR, cam([.95, .5, 2.7], [.50, 1.50, 0], 44, -6)]], t)],
-      [POUR, ({ u, r }) => ({ ...go(cam(C(1.15, .45, -7.7), C(.12, 1.25, -9.9), 46, 4 * s.face), cam(C(.95, .85, -7.9), C(.12, 1.45, -10), 42, 0), ease(u) + r * .015), lamp: .35 })],
+      [POUR, ({ u, r }) => ({ ...go(cam(C(2.35, .85, -8.75), C(-.02, 1.28, -9.72), 47, 4 * s.face), cam(C(2.05, 1.05, -8.9), C(.0, 1.42, -9.78), 43, 0), ease(u) + r * .015), lamp: .3 })],
       [150, ({ u, r }) => { const p = s.p('b', 'head', [0, .05, 0]); return { ...go(cam(add(p, [L(.12 + .75) - X, -.05, 1.35]), add(p, [0, -.16, 0]), 40, -5), cam(add(p, [L(.12 + .55) - X, .06, 1.15]), add(p, [0, -.10, 0]), 36, -1), ease(u) + r * .02), lamp: .2 } }],
       [BACK, ({ u, r }) => go(cam([.50, 1.30, 3.2], [.60, 1.10, 0], 36, 0), cam([.60, 1.42, 2.4], [.62, 1.30, 0], 32, 0), ease(u) + r * .02)],
       [276, ({ u, r }) => go(cam([.50, .95, 3.9], [.42, 1.16, .3], 38, 2), cam([.58, 1.0, 3.6], [.42, 1.18, .3], 37, 0), ease(u) + r * .01)],

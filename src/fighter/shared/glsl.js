@@ -120,7 +120,7 @@ ${OWN}
 // the light field of the hall: six sides at every point, cold and hot light one behind the other in depth. A fine volume over the fight, a wide one around it
 uniform highp sampler3D tField, tHall; uniform vec3 uFieldAt[2], uFieldStep[2], uFieldN[2]; uniform vec2 uWarm; uniform vec4 uField;   // strength of cold and hot. on, share of the plain sky light, share of the mirrored room, gain
 uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
-uniform vec4 uRim[2]; uniform vec3 uRimCol[2];
+uniform vec4 uRim[2]; uniform vec3 uRimCol[2]; vec4 fromBack = vec4(0.), fromPour = vec4(0.); vec3 backCol = vec3(0.), pourCol = vec3(0.);          // where the lamp from behind and the molten steel shine from, w: how much of them gets here past the body, and their colours
 // x: sharp, y: wide (for red light that creeps under the skin), z: metres of flesh between the lamp and here
 vec3 ownShadow(int i, vec3 at, vec3 n, float nl) {
   #ifdef LOW
@@ -169,7 +169,7 @@ const EACH_LAMP = /* glsl */`
     dls = directionalLightShadows[ i ]; far = receiveShadow ? getShadow( directionalShadowMap[ i ], dls.shadowMapSize, dls.shadowIntensity, dls.shadowBias, dls.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.;
     #endif
     if ( uKeyDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( 0, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); dbg = vec3( own.x, far, own.z ); }
-    if ( uBackDir == UNROLLED_LOOP_INDEX ) own = ownShadow( 2, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) );
+    if ( uBackDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( 2, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); fromBack = vec4( directLight.direction, own.x * far ); backCol = directLight.color; }
     shine( S, directLight.direction, directLight.color, far, own );
   }
   #pragma unroll_loop_end
@@ -186,7 +186,7 @@ const EACH_LAMP = /* glsl */`
       #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
       sls = spotLightShadows[ i ]; far = receiveShadow ? getShadow( spotShadowMap[ i ], sls.shadowMapSize, sls.shadowIntensity, sls.shadowBias, sls.shadowRadius, vSpotLightCoord[ i ] ) : 1.;
       #endif
-      if ( uKeySpot == UNROLLED_LOOP_INDEX ) own = ownShadow( 1, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) );
+      if ( uKeySpot == UNROLLED_LOOP_INDEX ) { own = ownShadow( 1, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); fromPour = vec4( directLight.direction, own.x * far ); pourCol = directLight.color; }
       shine( S, directLight.direction, directLight.color, far, own );
     }
   }

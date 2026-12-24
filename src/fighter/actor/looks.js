@@ -61,7 +61,7 @@ export const LOOKS = {
     look: { skin: { pores: .9, oil: 1, tone: [.97, .985, 1.17] }, eyes: { iris: 0x3a2413, iris2: 0x6b4423 }, cloth: { fine: 'cloth_canvas', depth: .7, tint: .4, fuzz: [.034, .026, .024], fuzzR: .5 }, leather: { fine: 'leather', depth: .8, tint: .3 }, metal: { fine: 'metal', depth: .45, tint: .1 } },
   },
   mako: {
-    green: -1, rim: [[1.5, 1.9, 2.5], [3.1, 1.65, .8]], fill: 1.3, glow: .45, edge: [.16, .34, 2.8], front: [.75, .5, .7, 1.9],
+    green: -1, rim: [[.6, .76, 1.0], [1.4, .74, .36]], fill: 1.3, glow: .45, edge: [.16, .34, 2.8], front: [.75, .5, .7, 1.9],
     relief: 'vec2 g = at * 1400.; float cap = max(step(min(length(g - vec2(502., 1152.)), length(g - vec2(716., 1152.))), 88.), step(abs(g.x - 610.), 134.) * step(abs(g.y - 1195.), 136.)); keep = mix(1., .22, cap); soft = max(z.r * .5, cap * .9); brawn = 1.15 * (1. - .55 * max(z.b, z.a)); lift = vec4(0., 0., .9, .35); deep = 1.1; if (uFlat < .5) flat_ = smoothstep(-.1, -.5, vN.x) * smoothstep(.11, .05, abs(vP.z)) * smoothstep(.95, 1.05, vP.y) * .85;',
     // the brows come down toward the nose and stand out over the eyes, the guard gets a little more room. Places are metres from the joint of the head
     shape(p, n, u, v) {
@@ -109,12 +109,10 @@ uniform sampler2D tZone, tGlow; float gLamp = 0.; float lampOf(vec2 at) { vec2 p
 vec3 rise(float h, vec3 N) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, N), b = cross(N, px); float d = dot(px, a); d = abs(d) < 1e-14 ? 1e-14 : d; return (a * dFdx(h) + b * dFdy(h)) / d; }
 `
 const SHADE = 'baked = texture2D(tNormal, vMap); S.ao *= mix(1., baked.a, .9);'
-// light around the edges: warm where the molten steel is, cool on the other side. It gets its strength from the lamps of the stage, so it dims and flickers with them
+// light around the edges: warm from the molten steel, cool from the lamp behind. Only on edges that look toward the lamp and where the body does not stand in its way, so it never becomes an outline. It gets its strength from the lamps of the stage, so it dims and flickers with them
 const edge = (N, tint) => /* glsl */`
-#if NUM_SPOT_LIGHTS > 0 && NUM_DIR_LIGHTS > 2
-{ vec3 l = (viewMatrix * vec4(uPour, 1.)).xyz - S.P; float t = smoothstep(-.09, .09, l.x / max(length(l), 1e-3)) * 2. - 1., x = ${N}.x / max(length(${N}.xy), .25) * t, e = pow(1. - saturate(dot(${N}, S.V)) + 1e-4, uBrim.z) * S.ao;
-  c += (spotLights[0].color * uBrim.x * saturate(.30 + x) + directionalLights[2].color * uBrim.y * saturate(.30 - x)) * e * ${tint}; }
-#endif`
+{ float e = pow(1. - saturate(dot(${N}, S.V)) + 1e-4, uBrim.z) * S.ao;
+  c += (pourCol * uBrim.x * smoothstep(-.05, .65, dot(${N}, fromPour.xyz)) * fromPour.w + backCol * uBrim.y * smoothstep(-.05, .65, dot(${N}, fromBack.xyz)) * fromBack.w) * e * ${tint}; }`
 const EDGE = edge('S.N', '(.30 + .70 * S.col)'), CLOTH_EDGE = edge('S.N', '(.07 + 1.3 * S.col)'), HAIR_EDGE = edge('S.N0', '(.05 + 1.6 * S.col)')
 // a soft lamp beside the camera, always on the other side than the molten steel. It keeps both of them readable in front of the bright hall, and faces never sink into the dark.
 // uFront: x sideways, y up, z toward the camera, w strength
