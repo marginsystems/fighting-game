@@ -10,8 +10,8 @@ const WET = /* glsl */`
 vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   vec3 sh = shine(at, n, eye, 70.), thru = vec3(0.); for (int i = 0; i < 3; i++) thru += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 3.);
   float edge = 1. - max(dot(n, eye), 0.); edge *= edge;
-  if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.60, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
-  vec3 skin = mix(vec3(.27, .010, .008), vec3(.052, .0016, .0016), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * .17; float k = a * mix(.60, .97, thick); return vec4(c * k, k);
+  if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
+  vec3 skin = mix(vec3(.165, .0055, .0045), vec3(.034, .0010, .0010), thick), c = skin * (lit(at, n, .45) * .50 + thru * .60 * (1. - thick * .8)) + sh * .17; float k = a * mix(.60, .97, thick); return vec4(c * k, k);
 }
 `
 // iA: place, start   iB: speed of the head, end   iC: speed of the tail, half width   iD: what, seed, tear, curl
@@ -24,7 +24,7 @@ void main() {
   float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w, w = w0 * pow(5. * w0 / (5. * w0 + l), .27), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1.; w *= mix(1., .16 + 1.6 * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * x * x, 0.));
   vec4 mv = viewMatrix * vec4(p, 1.); float m = length(d); vec3 dir = m > 1e-6 ? d / m : normalize(iB.xyz + 1e-4), eye = normalize(cameraPosition - p), side = normalize(cross(dir, eye) + 1e-5); float px = uPix * -mv.z, ww = max(w, px * .75);
   p += side * at.y * ww + dir * x * ww * step(.9, abs(x)); mv = viewMatrix * vec4(p, 1.);
-  vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), clamp((t - .12) * iD.z, 0., 1.)); gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
+  vAt = vec3(at.x, at.y, l / w0); vPos = p; vSide = side; vEye = eye; vDir = dir; vHow = vec4(iD.x, iD.y, clamp(w / ww, 0., 1.), clamp((t - .03) * iD.z, 0., 1.)); gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
 in vec3 vAt, vPos, vSide, vEye, vDir; in vec4 vHow; out vec4 o;

@@ -18,8 +18,8 @@ import { createMatter, DUSTY, SOOT, STEAM, HIDE, GREY } from './matter.js'
 const BLOW = {
   light: { core: .13, fan: .42, fine: 26, long: 5, slag: 1, embers: 0, speed: 13, life: .42, sweat: 14, blood: 0, jet: .22, heat: 1.2, rags: 0, dust: 0, bend: .38, lamp: .28, fade: 20, power: .35 },
   solid: { core: .22, fan: .80, fine: 70, long: 11, slag: 4, embers: 14, speed: 18, life: .72, sweat: 38, blood: 3, jet: .56, heat: 2.0, rags: 3, dust: 2, bend: .68, lamp: .55, fade: 14, power: .6 },
-  heavy: { core: .34, fan: 1.50, fine: 200, long: 28, slag: 14, embers: 90, speed: 32, life: 1.1, sweat: 130, blood: 8, jet: 1.85, heat: 3.4, rags: 18, dust: 10, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
-  crush: { core: .44, fan: 1.70, fine: 230, long: 32, slag: 24, embers: 120, speed: 34, life: 1.2, sweat: 140, blood: 10, jet: 2.05, heat: 4, rags: 20, dust: 12, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
+  heavy: { core: .34, fan: 1.50, fine: 200, long: 28, slag: 14, embers: 90, speed: 32, life: 1.1, sweat: 130, blood: 8, jet: 1.95, heat: 3.4, rags: 16, dust: 10, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
+  crush: { core: .44, fan: 1.70, fine: 230, long: 32, slag: 24, embers: 120, speed: 34, life: 1.2, sweat: 140, blood: 10, jet: 2.40, heat: 4, rags: 20, dust: 12, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
   lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: 1.4, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
 // what flies depends on what was struck: how much of each, how cold its sparks are, the colour of its dust
@@ -31,6 +31,7 @@ const HOT = [1, .66, .34], WHITE = [.80, .90, 1]
 const FAST = ['handR', 'handL', 'footR', 'footL', 'shinR', 'shinL'], WIDE = { hand: .070, fore: .055, foot: .085, toe: .06, shin: .075, head: .10 }
 
 export function createFx({ renderer, quality = 'high', base } = {}) {
+  if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'          // touch devices load smaller pictures and throw half as many sparks and drops
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
   const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
   const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r), liquid = new Liquid(shared, r, { count: quality === 'low' ? 550 : 1100 }), marks = new Marks(shared, r), stones = new Stones(shared, r), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
@@ -41,7 +42,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0
 
   sparks.onland = (x, z, heat, hit, width) => { if (heat > .35) marks.add(BURN, x, z, r() * 6.3, .018 + width * 2.2, 1, 14, .9, heat * .9) }
-  liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? 1 : .35)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .020 : .010) + width * (kind === BLOOD ? 4.6 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
+  liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .0022 ? .4 : 1 : .35)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
   const light = (x, y, z, c, power, radius, fade, more) => lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more)
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
@@ -49,9 +50,9 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     const s = STUFF[what], p = b.power
     flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core, b.core * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .05 + p * .05, b.fan * .55, b.fan, .8, 1, .80, .55, .45, bell() * .3)
     out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .42 + p * .36, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint)
-    out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .20 + p * .20, .17)
+    out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 4 + p * 6)
-    if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 2.6, .40 + p * .30)
+    if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .30 + p * .22)
     light(x - dx * .10, y + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); if (b.slag > 8) light(x + dx * .7, .7, z + .3, [1, .50, .18], b.lamp * .22, 3.4, 2.4, { real: false })
     warp.add(SHOCK, x, y, z, dx, dy, 0, .09 + p * .08, b.bend * .15, b.bend, .22 + p * .34); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .5 * p)
   }
@@ -164,7 +165,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
-      sparks.update(now); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(now, camera); rain.update(dt, real, camera); warp.update(now, truth)
+      sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); marks.update(now); stones.update(now); trails.update(now, camera); rain.update(dt, real, camera); warp.update(now, truth)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); marks.flush(now); stones.flush(now); steel.flush(); warp.flush()
     },
     // draws every effect once, small and unseen, behind the loading picture: shaders are ready and pictures are on the card before the first blow

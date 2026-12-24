@@ -1,14 +1,14 @@
 // Smoke, dust, steam and hot gas: pictures of a real fluid simulation (textures/smoke.py) that carry their light from six sides, so the lamps of the stage and every flash light them.
 import * as THREE from 'three'
 import { lerp, smooth } from '../math.js'
-import { HEAD, SHARED, HEAT } from './glsl.js'
-import { Pool, quad, layer } from './pool.js'
+import { HEAD, SHARED } from './glsl.js'
+import { Pool, grid, layer } from './pool.js'
 
 // book: first and last picture, how time runs through it. Burst and roll start at the left of their picture and run to the right
-export const BURST = { first: 0, last: 31, pace: .571 }, ROLL = { first: 32, last: 47, pace: .667 }, WISP = { first: 48, last: 63, pace: 1 }
-// iA: place, start   iB: speed, life   iC: size at the start, at the end, turn, turn speed   iD: first picture, how fast it bursts out, pace, how solid   iE: drag, lift, near, flags (1 true time, 2 lies on the floor, 4 mirrored)   iF: tint, heat
+export const BURST = { first: 0, last: 23, pace: .571 }, ROLL = { first: 24, last: 39, pace: .667 }, WISP = { first: 40, last: 55, pace: 1 }
+// iA: place, start   iB: speed, life   iC: size at the start, at the end, turn, turn speed   iD: first picture, how fast it bursts out, pace, how solid   iE: drag, lift, near, flags (1 true time, 2 lies on the floor, 4 mirrored)   iF: tint, heat   iG: how far true time was ahead when it was born, how much longer than high
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD, iE, iF; out vec4 vCell; out vec4 vMix; out vec4 vAt; out vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; out vec2 vHot;
+in vec2 at; in vec4 iA, iB, iC, iD, iE, iF, iG; out vec4 vCell, vMix, vAt, vUse; out vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; out vec2 vHot;
 vec3 mid;
 vec3 side(vec3 n) {
   vec3 c = mix(uGround, uSky, n.y * .5 + .5) * .9;
@@ -16,35 +16,46 @@ vec3 side(vec3 n) {
   for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - mid; float q = dot(l, l), d = max(dot(n, l) / sqrt(q + 1e-4), 0.); c += uFlashCol[i] * d * d * .28 / (q + .30); }
   return c;
 }
-vec2 cell(float n) { return vec2(mod(n, 8.), 7. - floor(n / 8.)) / 8.; }
+// where a picture lies in the book: the blast has 24 large ones in the upper three rows, the others are half as wide
+vec2 cell(float n) { return n < 23.5 ? vec2(mod(n, 8.) / 8., .75 - floor(n / 8.) * .25) : vec2(mod(n - 24., 16.) / 16., .125 - floor((n - 24.) / 16.) * .125); }
+// the first pictures of the blast are drawn closer, so that they fill their place as well: how much of the whole each one shows
+float window(float n) { return .30 + .62 * pow(clamp(n / 23., 0., 1.), .68); }
 void main() {
-  float flags = iE.w, real = mod(flags, 2.), low = mod(floor(flags / 2.), 2.), flip = mod(floor(flags / 4.), 2.) * -2. + 1.;
-  float t = mix(uClock.x, uClock.y, real) - iA.w, u = t / max(iB.w, 1e-4); vCell = vec4(0.); vMix = vec4(0.); vAt = vec4(0.); vHot = vec2(0.); vR = vL = vT = vB = vF = vK = vPos = vTint = vec3(0.);
+  float flags = iE.w, real = mod(flags, 2.), low = mod(floor(flags / 2.), 2.), flip = mod(floor(flags / 4.), 2.) * -2. + 1., big = step(iD.x, 23.5);
+  float t = mix(uClock.x, uClock.y, real) - iA.w, u = t / max(iB.w, 1e-4); vCell = vMix = vAt = vUse = vec4(0.); vHot = vec2(0.); vR = vL = vT = vB = vF = vK = vPos = vTint = vec3(0.);
   if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
   float e = (1. - exp(-iE.x * t)) / iE.x, s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), iD.y)); vec3 p = iA.xyz + iB.xyz * e + vec3(0., iE.y * t * t / (1. + t), 0.);
   vec3 eye = normalize(cameraPosition - p), right = normalize(cross(vec3(0., 1., 0.), eye) + vec3(1e-5, 0., 0.)), up = cross(eye, right); if (low > .5) up = vec3(0., 1., 0.);
   float a = iC.z + iC.w * e; vec3 x = (right * cos(a) + up * sin(a)) * flip, y = up * cos(a) - right * sin(a); mid = p;
-  float mx = iD.x < 31.5 ? .46 : iD.x < 47.5 ? .60 : 0.; vec3 w = p + (x * (at.x + mx) + y * (at.y + low) * mix(1., .5, low)) * s; vec4 mv = viewMatrix * vec4(w, 1.); vPos = w; vTint = iF.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.z);
-  float all = (iD.x < 31.5 ? 31. : iD.x < 47.5 ? 47. : 63.) - iD.x, f = clamp(pow(max(u, 1e-5), iD.z) * all, 0., all - .001), n = floor(f); vec2 q = fract(vec2(iA.w * 7.31 + iC.x * 31.7, iA.x * 5.17 + iC.y * 19.3)); vAt = vec4(at * .5 + .5, q);
-  vCell = vec4(cell(iD.x + n), cell(iD.x + n + 1.)); vMix = vec4(f - n, w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)), low + min(u, .99) * .5);
-  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * 1.5; vHot = vec2(iF.w, iF.w * (1. - smoothstep(.02, .30, u)));
+  float all = (big > .5 ? 23. : iD.x < 39.5 ? 39. : 55.) - iD.x, f = clamp(pow(max(u, 1e-5), iD.z) * all, 0., all - .001), n = floor(f), w0 = mix(1., window(iD.x + n), big), w1 = mix(1., window(iD.x + n + 1.), big);
+  vec2 from = vec2(big > .5 ? .33 : iD.x < 39.5 ? .20 : .5, low > .5 ? 0. : .5), q = from + (at * .5 + .5 - from) * w1; vec3 w = p + (x * (q.x - from.x) * 2. * iG.y + y * (q.y - from.y) * mix(2., 1., low) / sqrt(iG.y)) * s;
+  float under = .015 - w.y; if (under > 0.) { w.y = .015 + under * .03; w += normalize(vec3(eye.x, 0., eye.z) + 1e-4) * under * .85; }          // what would go through the floor spreads along it
+  vec4 mv = viewMatrix * vec4(w, 1.); vPos = w; vTint = iF.rgb; gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.z);
+  vAt = vec4(q, fract(vec2(iA.w * 7.31 + iC.x * 31.7, iA.x * 5.17 + iC.y * 19.3))); vUse = vec4(w0, w1, from.x, big); vCell = vec4(cell(iD.x + n), cell(iD.x + n + 1.)); vMix = vec4(f - n, w.y, iD.w * smoothstep(0., .035, u) * (1. - smoothstep(.70, 1., u)), low + min(u, .99) * .5);
+  vR = side(x) * iF.rgb; vL = side(-x) * iF.rgb; vT = side(y) * iF.rgb; vB = side(-y) * iF.rgb; vF = side(eye) * iF.rgb; vK = side(-eye) * iF.rgb * 1.5; float ahead = max(uClock.y - uClock.x - iG.x, 0.) * (1. - real); vHot = vec2(iF.w * (1. - smoothstep(.50, .72, u)), 1. - (1. - smoothstep(.04, .60, u)) * exp(-ahead * 3.));          // it goes on cooling while a blow holds everything still
 }`
-const FRAG = HEAD + HEAT + /* glsl */`
-uniform sampler2D tA, tB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell; in vec4 vMix; in vec4 vAt; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; in vec2 vHot; out vec4 o;
+const FRAG = HEAD + /* glsl */`
+uniform sampler2D tSolid, tLitA, tLitB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint; in vec2 vHot; out vec4 o;
 void main() {
-  float low = step(.5, vMix.w), age = (vMix.w - low * 1.) * 2.; vec4 n = texture(tN, vAt.xy * .55 + vAt.zw), m = texture(tN, vAt.xy * 1.7 + vAt.wz);          // broad and fine unevenness
-  vec2 q = clamp(vAt.xy + (n.xy - .5) * vec2(.10, .10 - low * .03) + (m.xy - .5) * .035, .012, .988); q.y *= 1. - low * .5; q /= 8.;
-  vec4 a = mix(texture(tA, vCell.xy + q), texture(tA, vCell.zw + q), vMix.x), b = mix(texture(tB, vCell.xy + q), texture(tB, vCell.zw + q), vMix.x); a *= a; b *= b;
-  float tear = age * 1.05 - .10 + (n.z - .5) * .9, k = vMix.z * smoothstep(tear, tear + .55, sqrt(a.a) + (m.z - .5) * .45) * mix(smoothstep(-.01, .16, vMix.y), smoothstep(-.005, .02, vMix.y) * smoothstep(.98, .52, vAt.y + (n.z - .5) * .55 + (m.x - .5) * .16), low); if (a.a * k < .003 && b.a * vHot.x < .003) discard;
-  vec3 c = (vR * a.r + vL * a.g + vT * a.b + vB * b.b + vK * b.g) * .25 + vF * b.r * .10, in4 = vec3(0.);
-  for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += uFlashCol[i] * pow(vec3(n), uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.42, 2.25) : vec3(1.2, 1.05, .95)); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red
-  float deep = clamp((a.r + a.g + a.b) / max(b.r * 2.6, .02), 0., 1.); c *= mix(.12, 1.30, deep * deep); in4 *= vTint * (b.r * .25 + b.g * .75) * 9.; c += in4 / (1. + max(in4.r, in4.b) * 1.5);
-  o = vec4(c * k + glow(pow(max(b.a, 1e-5), .55) * (.52 + .58 * vHot.y / max(vHot.x, 1e-3))) * pow(max(b.a, 1e-5), .8) * smoothstep(.012, .16, b.a) * vHot.x, a.a * k);
+  float low = step(.5, vMix.w), age = (vMix.w - low) * 2., big = vUse.w; vec4 n = texture(tN, vAt.xy * .55 + vAt.zw), m = texture(tN, vAt.xy * 1.7 + vAt.wz);          // broad and fine unevenness
+  vec2 from = vec2(vUse.z, .5 - .5 * low), q = vAt.xy + (n.xy - .5) * vec2(.10, .10 - low * .03) * mix(1., .45, big) + (m.xy - .5) * mix(.035, .012, big), size = mix(vec2(.0625, .125), vec2(.125, .25), big) * vec2(1., 1. - low * .5);
+  vec2 q0 = vCell.xy + clamp(from + (q - from) / vUse.x, .012, .988) * size, q1 = vCell.zw + clamp(from + (q - from) / vUse.y, .012, .988) * size;
+  vec2 a = mix(texture(tSolid, q0).rg, texture(tSolid, q1).rg, vMix.x); a *= a;          // how solid, heat
+  float tear = age * 1.05 - .10 + (n.z - .5) * .9, k = vMix.z * smoothstep(tear, tear + .55, sqrt(a.r) + (m.z - .5) * .45) * mix(1., smoothstep(-.005, .02, vMix.y) * smoothstep(.98, .52, vAt.y + (n.z - .5) * .55 + (m.x - .5) * .16), low), hot = a.g * vHot.x; if (a.r * k < .003 && hot < .003) discard;
+  vec3 la = mix(texture(tLitA, q0).rgb, texture(tLitA, q1).rgb, vMix.x), lb = mix(texture(tLitB, q0).rgb, texture(tLitB, q1).rgb, vMix.x); la *= la; lb *= lb;          // light from right, left, top | front, back, below
+  vec3 c = (vR * la.r + vL * la.g + vT * la.b + vB * lb.b + vK * lb.g) * .25 + vF * lb.r * .10, in4 = vec3(0.);
+  for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += uFlashCol[i] * pow(vec3(n), uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.55, 2.5) : vec3(1.2, 1.05, .95)); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red
+  float deep = clamp((la.r + la.g + la.b) / max(lb.r * 2.6, .02), 0., 1.); c *= mix(mix(.12, 1.30, deep * deep), 1., big); in4 *= vTint * (lb.r * .25 + lb.g * .75) * 9.; c += in4 / (1. + max(in4.r, in4.b) * 1.5);
+  // it burns near the blow and goes out from the edge, and what is left breaks into veins that shrink
+  float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big), cut = vHot.y * (.16 + .22 * n.z) - .01; h = max(h - cut, 0.) / max(1. - cut * 1.6, .2);
+  vec3 fire = mix(vec3(1., .13, .010), mix(vec3(1., .36, .070), vec3(1., .70, .32), smoothstep(.42, .95, h)), smoothstep(.06, .46, h)) * h * h * vHot.x * 3.6;
+  o = vec4(c * a.r * k + fire, a.r * k);
 }`
-// the files hold eight grey pictures; the card packs them into two textures once
+// the files hold grey pictures next to each other, so that packing cannot mix them; the card puts them into the channels of its textures once. uIn: how many lie side by side and on top of each other, uRow: which row
 const PACK = HEAD + /* glsl */`
-uniform sampler2D tSrc; in vec2 vUv; out vec4 o;
-void main() { vec2 q = vUv * .5; o = vec4(texture(tSrc, q + vec2(0., .5)).r, texture(tSrc, q + vec2(.5, .5)).r, texture(tSrc, q).r, texture(tSrc, q + vec2(.5, 0.)).r); }`
+uniform sampler2D tSrc; uniform vec2 uIn; uniform float uRow; in vec2 vUv; out vec4 o;
+float at(float i) { float x = uIn.x > 1.5 ? i : 0., y = uIn.x > 1.5 ? uRow : i; return texture(tSrc, (vec2(x, uIn.y - 1. - y) + vUv) / uIn).r; }
+void main() { o = vec4(at(0.), at(1.), uIn.x > 1.5 ? at(2.) : 0., 1.); }`
 const FULL = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
 
 // soft unevenness that repeats without a seam: three numbers a place, four sizes of waves
@@ -59,22 +70,23 @@ function grain(r, n = 128) {
 
 export class Smoke {
   constructor(shared, rnd, { renderer, quality, count = 128, base }) {
-    this.r = rnd; this.now = 0; this.real = 0; const side = this.side = quality === 'low' ? 1024 : 2048
-    const target = () => { const t = new THREE.WebGLRenderTarget(side, side, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 2; return t }
-    this.book = [target(), target()]; this.alive = true
-    this.pool = new Pool({ count, rows: 6, base: quad(), order: 20, name: 'fx smoke', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...shared, tA: { value: this.book[0].texture }, tB: { value: this.book[1].texture }, tN: { value: this.grain = grain(rnd) } } }) })
+    this.r = rnd; this.now = 0; this.real = 0; const low = quality === 'low', wide = low ? 2048 : 4096
+    const target = (w, format) => { const t = new THREE.WebGLRenderTarget(w, w / 2, { depthBuffer: false, format, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 2; return t }
+    this.book = [target(wide, THREE.RGFormat), target(wide / 2, THREE.RGBAFormat), target(wide / 2, THREE.RGBAFormat)]; this.alive = true
+    this.pool = new Pool({ count, rows: 7, base: grid(8), order: 20, name: 'fx smoke', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...shared, tSolid: { value: this.book[0].texture }, tLitA: { value: this.book[1].texture }, tLitB: { value: this.book[2].texture }, tN: { value: this.grain = grain(rnd) } } }) })
     this.meshes = [this.pool.mesh]; this.keys = new Float32Array(count); this.order = new Uint16Array(count); this.rows = new Float32Array(this.pool.data.length); this.full = false
-    this.ready = Promise.all(['a', 'b'].map((n) => new THREE.TextureLoader().loadAsync(`${base}smoke-${n}.webp`))).then((t) => { if (this.alive) { this.pack(renderer, t); this.full = true } for (const x of t) x.dispose() })
+    this.ready = Promise.all(['', '-light'].map((n) => new THREE.TextureLoader().loadAsync(`${base}${low ? 'small' : 'smoke'}${n}.webp`))).then((t) => { if (this.alive) { this.pack(renderer, t); this.full = true } for (const x of t) x.dispose() })
   }
   pack(gl, files) {
-    const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: PACK, uniforms: { tSrc: { value: null } }, depthTest: false, depthWrite: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), was = gl.getRenderTarget(), tone = gl.toneMapping; q.frustumCulled = false; s.add(q); gl.toneMapping = THREE.NoToneMapping
-    files.forEach((f, i) => { f.colorSpace = THREE.NoColorSpace; f.generateMipmaps = false; f.minFilter = THREE.LinearFilter; m.uniforms.tSrc.value = f; gl.setRenderTarget(this.book[i]); gl.render(s, c) }); gl.setRenderTarget(was); gl.toneMapping = tone; q.geometry.dispose(); m.dispose()
+    const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: PACK, uniforms: { tSrc: { value: null }, uIn: { value: new THREE.Vector2(1, 2) }, uRow: { value: 0 } }, depthTest: false, depthWrite: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), was = gl.getRenderTarget(), tone = gl.toneMapping; q.frustumCulled = false; s.add(q); gl.toneMapping = THREE.NoToneMapping
+    for (const f of files) { f.colorSpace = THREE.NoColorSpace; f.generateMipmaps = false; f.minFilter = THREE.LinearFilter }
+    this.book.forEach((t, i) => { m.uniforms.tSrc.value = files[Math.min(i, 1)]; m.uniforms.uIn.value.set(i ? 3 : 1, 2); m.uniforms.uRow.value = Math.max(0, i - 1); gl.setRenderTarget(t); gl.render(s, c) }); gl.setRenderTarget(was); gl.toneMapping = tone; q.geometry.dispose(); m.dispose()
   }
   // kind: BURST, ROLL or WISP. solid 0..1, tint: the colour of the smoke itself, heat: how bright its hot gas burns. grow: 2 swells evenly, 20 bursts out and then hangs. from: how many pictures of its book it leaves out
-  add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0 } = {}) {
+  add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0, long = 1 } = {}) {
     const t = (real ? this.real : this.now) + wait, i = this.pool.take(this.now + wait + life + (real ? 1 : 0)), d = this.pool.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = life
     d[i + 8] = s0; d[i + 9] = s1; d[i + 10] = turn; d[i + 11] = spin; d[i + 12] = Math.min(kind.first + from, kind.last - 1); d[i + 13] = grow; d[i + 14] = kind.pace; d[i + 15] = solid
-    d[i + 16] = drag; d[i + 17] = lift; d[i + 18] = near; d[i + 19] = (real ? 1 : 0) + (low ? 2 : 0) + (flip ? 4 : 0); d[i + 20] = tr; d[i + 21] = tg; d[i + 22] = tb; d[i + 23] = heat
+    d[i + 16] = drag; d[i + 17] = lift; d[i + 18] = near; d[i + 19] = (real ? 1 : 0) + (low ? 2 : 0) + (flip ? 4 : 0); d[i + 20] = tr; d[i + 21] = tg; d[i + 22] = tb; d[i + 23] = heat; d[i + 24] = this.real - this.now; d[i + 25] = long
   }
   update(now, real) { this.now = now; this.real = real }
   // far ones first. The numbers themselves are put in order, so one draw call shows everything right

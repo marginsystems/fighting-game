@@ -3,7 +3,7 @@ import { WISP, BURST, ROLL } from './smoke.js'
 import { SWEAT, BLOOD } from './liquid.js'
 import { clamp } from '../math.js'
 
-export const DUSTY = [.36, .325, .285], SOOT = [.16, .145, .135], ASH = [.25, .235, .212], STEAM = [.80, .84, .90], HIDE = [.36, .27, .19], GREY = [.42, .42, .43]
+export const DUSTY = [.22, .195, .166], SOOT = [.16, .145, .135], ASH = [.17, .155, .138], STEAM = [.80, .84, .90], SWEATY = [.40, .37, .33], HIDE = [.22, .17, .125], GREY = [.25, .25, .255]
 
 export function createMatter({ sparks, smoke, liquid, r, few }) {
   let gore = 'full', wx = 0, wy = 0, wz = 0
@@ -37,7 +37,7 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
     // sweat torn off the skin: thin skins of water that tear open, and the drops they turn into
     sweat(x, y, z, dx, dy, n, speed) {
       const t = bell() * .6, q0 = round(), big = clamp(n / 80, 0, 1.4)
-      if (n > 20) for (let i = 0; i < .4 + big * .8; i++) { way(dx, dy, Math.abs(bell()) * .6, round()); const s = speed * (.24 + r() * .34), l = .07 + big * (.08 + r() * .12); liquid.sheet(SWEAT, x, y + bell() * .05, z + (r() - .3) * .2, wx * s, wy * s + r() * .9, wz * s, .20 + r() * .16, l * .35, l, .45 + r() * .5, bell() * .5) }
+      if (n > 20) for (let i = 0; i < .4 + big * .8; i++) { way(dx, dy, Math.abs(bell()) * .6, round()); const s = speed * (.24 + r() * .34), l = .05 + big * (.03 + r() * .05); liquid.sheet(SWEAT, x, y + bell() * .05, z + (r() - .3) * .2, wx * s, wy * s + r() * .9, wz * s, .10 + r() * .09, l * .35, l, .45 + r() * .5, bell() * .5) }
       for (let i = 0; i < n * few; i++) {
         const k0 = r(), a = k0 < .45 ? Math.abs(t + bell() * .22) : k0 < .85 ? Math.abs(bell()) * .85 : 1.0 + r() * 1.0; way(dx, dy, a, k0 < .45 ? q0 + bell() * .6 : round())
         const s = speed * (.22 + r() ** 1.4 * 1.05), k = r() < .06 ? .70 + r() * .15 : .955 + r() * .04, p = round(), o = .02 + r() * .11; liquid.add(SWEAT, x + Math.cos(p) * o * .6, y + Math.sin(p) * o, z + (r() - .4) * .16, wx * s, wy * s + .9, wz * s, wx * s * k, wy * s * k + .9, wz * s * k, .0022 + r() * r() * r() * .0068, .50 + r() * .6, 3.5, r() * r() * .05, r() < .3, .8)
@@ -48,32 +48,35 @@ export function createMatter({ sparks, smoke, liquid, r, few }) {
       if (gore === 'off') { for (let i = 0; i < n * 3; i++) { way(dx, dy, Math.abs(bell()) * .8, round()); const s = speed * (.4 + r()); sparks.add(x, y, z, wx * s, wy * s + r(), wz * s, .15 + r() * .35, .0024, 4, .022, .9) } smoke.add(WISP, x, y, z + .1, dx * 1.6, dy * 1.6, .1, .6, .08, .34, round(), r() - .5, .30, ...SOOT); return }
       if (gore === 'low') n = Math.ceil(n * .4)
       const big = clamp(n / 10, .2, 1.3)
-      for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .30 + r() * .25, .05, .16 + r() * .22, round(), bell() * 2, .20, .20, .010, .008, 0, { drag: 5 })          // the finest of it hangs as a red mist
-      for (let i = 0; i < 1 + n / 5; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .05 + big * (.05 + r() * r() * .15); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .20 + r() * .22, l * .30, l, .30 + r() * .7, bell() * .9) }
+      for (let i = 0; i < 1 + n / 4; i++) smoke.add(WISP, x + dx * .06, y + bell() * .05, z + .12, dx * speed * (.3 + r() * .5), dy * speed * .4 + r() * .4, bell() * .4, .30 + r() * .25, .05, .16 + r() * .22, round(), bell() * 2, .26, .13, .006, .005, 0, { drag: 5 })          // the finest of it hangs as a red mist
+      for (let i = 0; i < n / 5; i++) { way(dx, dy, Math.abs(bell()) * .7, round()); const s = speed * (.20 + r() * .42), l = .04 + big * (.04 + r() * r() * .10); liquid.sheet(BLOOD, x, y + bell() * .04, z + r() * .12, wx * s, wy * s + .4 + r() * .7, wz * s, .20 + r() * .22, l * .30, l, .30 + r() * .7, bell() * .9) }
       for (let i = 0; i < n; i++) {
-        way(dx, dy, Math.abs(bell()) * .75, round()); const s = speed * (.45 + r() * .7), k = .62 + r() * .26, u = (r() - .5) * 1.1, q = (r() - .5) * 1.1
-        liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0028 + r() * r() * .0068, .9, 5 + r() * 5, r() * .02, true, 1.3 + r() * 1.0)
-        for (let j = 0; j < 12; j++) { way(dx, dy, Math.abs(bell()) * .95, round()); const t = speed * (.20 + r() * 1.25), e = .955 + r() * .04, l = r() * 1.6; liquid.add(BLOOD, x, y, z + (r() - .4) * .12, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0017 + r() ** 5 * .0095, 1.4, 1.5, r() * .04, true, 1) }
+        way(dx, dy, Math.abs(bell()) * .75, round()); const s = speed * (.45 + r() * .7), k = .76 + r() * .18, u = (r() - .5) * 1.1, q = (r() - .5) * 1.1
+        liquid.add(BLOOD, x, y, z + (r() - .4) * .1, wx * s, wy * s + .8, wz * s, wx * s * k + u, wy * s * k + .6 + q, wz * s * k, .0020 + r() * r() * .0042, .9, 7 + r() * 6, r() * .02, true, 1.3 + r() * 1.0)
+        for (let j = 0; j < 16; j++) { way(dx, dy, Math.abs(bell()) * .95, round()); const t = speed * (.20 + r() * 1.25), e = .955 + r() * .04, l = r() * 1.6; liquid.add(BLOOD, x, y, z + (r() - .4) * .12, wx * t, wy * t + l, wz * t, wx * t * e, wy * t * e + l * .95, wz * t * e, .0012 + r() ** 5 * .0072, 1.4, 1.5, r() * .04, true, 1) }
       }
     },
     // smoke torn along the blow: one breath behind the bodies that burns at first, a thinner one in front
     jet(x, y, z, dx, dy, size, heat, solid, tint = DUSTY) {
-      const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .16 + size * .31; if (tint === DUSTY) tint = ASH; if (small) solid *= .5; smoke.add(BURST, x - dx * size * .22, y - dy * size * .22, z - .45, dx * 1.6, dy * 1.6 + .1, 0, life, size * .70, size * 2.0, a + bell() * .18, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 17, from: 1, real: small })
-      if (size > .5) for (let i = 0; i < 4; i++) { const s = i % 2 ? -1 : 1; way(dx, dy, s * (i < 2 ? .55 + r() * .5 : 1.2 + r() * .7), 0); const g = wx < 0; smoke.add(BURST, x + wx * size * .10, y + wy * size * .10, z - .30 - i * .08, wx * 2.6, wy * 2.6, 0, life * (.7 + r() * .3), size * .45, size * (1.15 + r() * .6), facing(wx, wy) + bell() * .3, 0, solid * .75, ...tint, heat * .6, { flip: g, drag: 5, lift: .3, grow: 13, from: Math.floor(r() * 5), wait: r() * .012 }) }
-      if (size > .4) smoke.add(WISP, x + dx * size * .2, y + dy * size * .2, z + .28, dx * 2.4, dy * 2.4 + .2, 0, .30 + size * .16, size * .10, size * .46, round(), bell(), solid * .30, ...tint, 0, { flip: f, drag: 5, lift: .25, grow: 9 })
+      const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .20 + size * .17; if (tint === DUSTY) tint = ASH; if (small) solid *= .5
+      smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15 })
+      // more of it further out, one after the other: most with the blow, two across it
+      if (size > .5) for (let i = 0; i < 7; i++) { const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1; way(dx, dy, s * (k ? 1.2 + r() * .6 : .08 + i * .15 + r() * .16), 0); const o = size * (k ? .10 : .10 + r() * .34); smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * (3.6 - k), wy * (3.6 - k), 0, life * (.70 + r() * .40), size * (.50 - k * .12), size * (.90 - k * .24 + r() * .34), facing(wx, wy) + bell() * .5, 0, solid * .85, ...tint, heat * (.65 + r() * .35), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: r() * 3 | 0, wait: o * .022, long: 1.10 + r() * .25 }) }
+      if (size > .4) smoke.add(WISP, x + dx * size * .2, y + dy * size * .2, z + .28, dx * 2.4, dy * 2.4 + .2, 0, .26 + size * .12, size * .10, size * .46, round(), bell(), solid * .22, ...tint, 0, { flip: f, drag: 5, lift: .25, grow: 9 })
     },
     // rags of smoke that roll away from the blow: many with it, a few across, gaps between them, no two alike
-    rags(x, y, z, dx, dy, n, size, solid, tint = DUSTY) {
+    rags(x, y, z, dx, dy, n, size, solid, tint = ASH) {
+      if (tint === DUSTY) tint = ASH
       for (let i = 0; i < n; i++) {
         const k = r(), a = k < .55 ? Math.abs(bell()) * .9 : k < .9 ? 1.15 + bell() * .5 : 2.2 + bell() * .5; way(dx, dy, a, round()); const s = size * (1.6 + r() * r() * 8.5), front = wz > .25, big = .5 + r() * 1.0
-        smoke.add(WISP, x + wx * .08, y + wy * .08, z + wz * .10 + (front ? .25 : -.25), wx * s, wy * s, wz * s, .38 + r() * .55, .10 * size * big, (.32 + r() * .34) * size * big, r() < .5 ? facing(wx, wy) : round(), bell() * 2.4, solid * (.5 + r() * .6) * (front ? .28 : 1), ...tint, 0, { drag: 5.5 + r() * 3, lift: .10 + r() * .18, flip: wx < 0, wait: r() * .02, grow: 6, from: r() * 5 | 0 })
+        const puff = i % 3 > 0; smoke.add(puff ? BURST : WISP, x + wx * .08, y + wy * .08, z + wz * .10 + (front ? .25 : -.25), wx * s, wy * s, wz * s, .38 + r() * .55, .10 * size * big, (.30 + r() * .32) * size * big, puff || r() < .5 ? facing(wx, wy) + bell() * .8 : round(), bell() * (puff ? .8 : 2.4), solid * (.5 + r() * .6) * (front ? .28 : 1), ...tint, puff && i % 2 ? .7 : 0, { drag: 5.5 + r() * 3, lift: .10 + r() * .18, flip: wx < 0, wait: r() * .02, grow: 6, from: puff ? 5 + r() * 5 | 0 : r() * 5 | 0 })
       }
     },
     // steam of sweat
-    mist(x, y, z, dx, dy, n, size, solid) { for (let i = 0; i < n; i++) smoke.add(WISP, x + dx * .1, y + bell() * .08, z + (i % 2 ? .30 : -.25), dx * (2 + r() * 6.0), dy * 3 + r() * .7, bell() * .5, .32 + r() * .32, size * .35, size * (.8 + r() * .7), round(), bell() * 2, solid, ...STEAM, 0, { drag: 6, grow: 7 }) },
+    mist(x, y, z, dx, dy, n, size, solid) { for (let i = 0; i < n; i++) smoke.add(WISP, x + dx * .1, y + bell() * .08, z + (i % 2 ? .30 : -.25), dx * (2 + r() * 6.0), dy * 3 + r() * .7, bell() * .5, .32 + r() * .32, size * .35, size * (.8 + r() * .7), round(), bell() * 2, solid, ...SWEATY, 0, { drag: 6, grow: 7 }) },
     // dust that rolls over the floor
     floor(x, z, dir, n, size, speed, solid, tint = DUSTY) {
-      for (let i = 0; i < n; i++) { const d = dir ? (r() < .8 ? dir : -dir) : r() < .5 ? 1 : -1, s = speed * (.4 + r() ** 1.3 * 1.1), k = size * (.7 + r() * r() * 1.1), front = r() < .3, torn = size < .34 || r() < .35; smoke.add(torn ? WISP : ROLL, x + d * r() * size * .6 + bell() * .06, .0, z + (front ? .30 + r() * .25 : -.25 - r() * .45), d * s * 2.2, 0, bell() * .8, .36 + r() * r() * .6, k * .40, k * (torn ? 1.8 : 2.3), 0, 0, solid * (front ? .35 : 1) * (torn ? .9 : 1) * (.55 + r() * .6), ...tint, 0, { low: true, flip: d < 0, drag: 5.5 + r() * 2, wait: r() * .02, grow: 8, from: torn ? 3 : r() * 4 | 0 }) }
+      for (let i = 0; i < n; i++) { const d = dir ? (r() < .8 ? dir : -dir) : r() < .5 ? 1 : -1, s = speed * (.4 + r() ** 1.3 * 1.1), k = size * (.7 + r() * r() * 1.1), front = r() < .3, torn = size < .34 || r() < .35; smoke.add(torn ? WISP : ROLL, x + d * r() * size * 1.1 + bell() * .10, .0, z + (front ? .30 + r() * .25 : -.25 - r() * .45), d * s * 2.2, 0, bell() * .8, .36 + r() * r() * .6, k * .40, k * (torn ? 2.0 : 2.7), 0, 0, solid * (front ? .35 : 1) * (torn ? .9 : 1) * (.55 + r() * .6), ...tint, 0, { low: true, flip: d < 0, drag: 5.5 + r() * 2, wait: r() * .02, grow: 8, from: torn ? 3 : r() * 4 | 0 }) }
     },
     // a direction of its own: leaves it in the list `to`
     spray(dx, dy, a, b, to) { way(dx, dy, a, b); to[0] = wx; to[1] = wy; to[2] = wz; return to },

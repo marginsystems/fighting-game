@@ -8,6 +8,12 @@ export function strip(parts) {
 }
 export function quad() { const g = new THREE.BufferGeometry(); g.setAttribute('at', new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
 
+// a quad of n x n pieces that can bend
+export function grid(n) {
+  const at = [], index = [], w = n + 1; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { at.push(i / n * 2 - 1, j / n * 2 - 1); if (i < n && j < n) { const k = j * w + i; index.push(k, k + 1, k + w + 1, k, k + w + 1, k + w) } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('at', new THREE.Float32BufferAttribute(at, 2)); g.setIndex(index); return g
+}
+
 // additive and covering things can share one draw call: colour is multiplied by its cover already
 export const layer = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, ...o })
 

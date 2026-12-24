@@ -12,7 +12,7 @@ vec3 speed(vec3 v, float drag, float fall, float t) { float e = exp(-drag * t); 
 vec4 closer(vec4 clip, vec3 view, float near) { vec4 q = projectionMatrix * vec4(view * (1. - near / max(length(view), near + .1)), 1.); clip.z = q.z / q.w * clip.w; return clip; }
 `
 export const HEAT = /* glsl */`
-vec3 glow(float h) { h = max(h, 0.); return vec3(h, pow(h, 2.35), pow(h, 4.8)); }   // 1 white-hot, .6 orange, .3 dark red
+vec3 glow(float h) { h = max(h, 0.); return vec3(h, pow(h, 3.0), pow(h, 6.8)); }   // 1 white-hot, .6 orange, .3 dark red
 `
 export const NOISE = /* glsl */`
 float hash(float n) { n = fract(n * .1031); n *= n + 33.33; n *= n + n; return fract(n); }

@@ -1,8 +1,10 @@
-# Makes the smoke of the game: a small fluid simulation, drawn as a flip-book that carries its own light from six sides.
-#   python3 src/fx/textures/smoke.py [cells=176] [out=public/fx] [only=burst,roll,wisp]      needs numpy, scipy, numba, pillow
-# One book has 8 x 8 pictures: 0..31 burst (a hot blast along +x), 32..47 roll (dust running along a floor), 48..63 wisp (thin torn smoke).
-# Channels, each a grey picture so that lossy packing cannot mix them, stored as square roots and already multiplied by how solid the smoke is:
-#   smoke-a.webp: light from the right, left | top, how solid      smoke-b.webp: light from the front, back | bottom, heat
+# Makes the smoke of the game: small fluid simulations, drawn as a flip-book that carries its own light from six sides.
+#   python3 src/fx/textures/smoke.py [out=public/fx] [only=burst,roll,wisp] [keep=raw.npy] [cells=96]      needs numpy, scipy, numba, pillow. Six minutes on four cores; cells=96 is a quick look
+# The book is 4096 x 2048. Upper three rows: burst, 8 x 3 pictures of 512 (a hot blast along +x). Below: 16 pictures of 256 roll (dust running along a floor), 16 of wisp (thin torn smoke).
+# The files hold grey pictures next to each other, so that lossy packing cannot mix them, stored as square roots:
+#   smoke.webp        how solid the smoke is | heat
+#   smoke-light.webp  how much light of each side reaches the eye, as a share of how solid it is, at half size: from the right, left, top | front, back, below
+#   small.webp, small-light.webp  the same at half size for touch devices
 import sys, os, time
 import numpy as np
 from numba import njit, prange
@@ -10,10 +12,10 @@ from scipy import fft, ndimage
 from PIL import Image
 
 arg = dict(a.split('=') for a in sys.argv[1:])
-N, OUT, ONLY = int(arg.get('cells', 176)), arg.get('out', 'public/fx'), arg.get('only', 'burst,roll,wisp').split(',')
-PIC = 256
-BLOW, ROLL, GROW = float(arg.get('blow', 86)), float(arg.get('push', 60)), float(arg.get('grow', 8))
-CRISP, EDGE = float(arg.get('crisp', 2.2)), float(arg.get('edge', 1.6))
+OUT, ONLY = arg.get('out', 'public/fx'), arg.get('only', 'burst,roll,wisp').split(',')
+N = 96                          # cells of the simulation along one side, set for each part below
+BIG, PIC, W, H = 512, 256, 4096, 2048
+ROLL, GROW, CRISP, EDGE = 60, 8, 2.2, 1.6
 
 
 @njit(parallel=True, fastmath=True, cache=True)
@@ -48,6 +50,31 @@ def sharpen(F, one, back, lo, hi):
                     F[i, j, k, q] = min(max(v, lo[i, j, k, q]), hi[i, j, k, q])
 
 
+@njit(parallel=True, fastmath=True, cache=True)
+def curl(F, W):
+    X, Y, Z = W.shape[:3]
+    for i in prange(X):
+        a, b = (i + 1) % X, (i - 1) % X
+        for j in range(Y):
+            c, d = (j + 1) % Y, (j - 1) % Y
+            for k in range(Z):
+                e, f = (k + 1) % Z, (k - 1) % Z
+                x = .5 * ((F[i, c, k, 2] - F[i, d, k, 2]) - (F[i, j, e, 1] - F[i, j, f, 1])); y = .5 * ((F[i, j, e, 0] - F[i, j, f, 0]) - (F[a, j, k, 2] - F[b, j, k, 2])); z = .5 * ((F[a, j, k, 1] - F[b, j, k, 1]) - (F[i, c, k, 0] - F[i, d, k, 0]))
+                W[i, j, k, 0] = x; W[i, j, k, 1] = y; W[i, j, k, 2] = z; W[i, j, k, 3] = np.sqrt(x * x + y * y + z * z)
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def push_whirls(F, W, p):
+    X, Y, Z = W.shape[:3]
+    for i in prange(X):
+        a, b = (i + 1) % X, (i - 1) % X
+        for j in range(Y):
+            c, d = (j + 1) % Y, (j - 1) % Y
+            for k in range(Z):
+                e, f = (k + 1) % Z, (k - 1) % Z; x = .5 * (W[a, j, k, 3] - W[b, j, k, 3]); y = .5 * (W[i, c, k, 3] - W[i, d, k, 3]); z = .5 * (W[i, j, e, 3] - W[i, j, f, 3]); l = 1. / (np.sqrt(x * x + y * y + z * z) + 1e-5); x *= l; y *= l; z *= l
+                F[i, j, k, 0] += p * (y * W[i, j, k, 2] - z * W[i, j, k, 1]); F[i, j, k, 1] += p * (z * W[i, j, k, 0] - x * W[i, j, k, 2]); F[i, j, k, 2] += p * (x * W[i, j, k, 1] - y * W[i, j, k, 0])
+
+
 class Flow:
     def __init__(s, shape, seed):
         s.shape = shape; s.F = np.zeros(shape + (5,), np.float32); s.tmp = [np.zeros_like(s.F) for _ in range(4)]; s.spare = [np.zeros_like(s.F) for _ in range(2)]; s.rng = np.random.default_rng(seed)
@@ -68,10 +95,8 @@ class Flow:
         for i in range(3): s.F[..., i] = fft.irfftn(V[i] - s.k[i] * d, s=s.shape, workers=4)
 
     def swirl(s, power, h):              # give small whirls back what the grid eats
-        F = s.F; d = lambda a, ax: (np.roll(a, -1, ax) - np.roll(a, 1, ax)) * .5
-        w = [d(F[..., 2], 1) - d(F[..., 1], 2), d(F[..., 0], 2) - d(F[..., 2], 0), d(F[..., 1], 0) - d(F[..., 0], 1)]
-        m = np.sqrt(w[0] ** 2 + w[1] ** 2 + w[2] ** 2); n = [d(m, a) for a in range(3)]; l = np.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) + 1e-5; n = [a / l for a in n]
-        F[..., 0] += h * power * (n[1] * w[2] - n[2] * w[1]); F[..., 1] += h * power * (n[2] * w[0] - n[0] * w[2]); F[..., 2] += h * power * (n[0] * w[1] - n[1] * w[0])
+        if not hasattr(s, 'W'): s.W = np.zeros(s.shape + (4,), np.float32)
+        curl(s.F, s.W); push_whirls(s.F, s.W, np.float32(h * power))
 
     def step(s, h, swirl=0., lift=0., drag=0., grow=None):
         F = s.F; s.swirl(swirl, h); F[..., 1] += h * lift * F[..., 4]
@@ -117,21 +142,104 @@ def streaks(x, y, z, fine, seed):
     return np.clip((out - .28) / .44, 0, 1)
 
 
-def burst(count=32):
-    f = Flow((N, N, N), 7); x, y, z = grid(f.shape); x = x + .23; F = f.F; g = f.rng; ways = []
-    for i in range(230):
-        a = abs(g.normal()) * .95 if g.random() < .84 else g.random() * 2.7; b = g.random() * 6.283; p = np.cos(a * .5) ** 2; ways.append(((np.cos(a), np.sin(a) * np.cos(b), np.sin(a) * np.sin(b)), (.05 + .23 * g.random() ** 1.7) * (.54 + .46 * p), .0045 + .010 * g.random() ** 3, .55 + .9 * g.random()))
-    a, b, c = [p + q * CRISP for p, q in zip(f.noise(N * .030), f.noise(N * .015))]; d, e, w0 = f.noise(N * .055); rho, reach = fingers(f, x, y, z, ways, .7); r = np.sqrt(x ** 2 + y ** 2 + z ** 2); thread = streaks(*[np.broadcast_to(q, f.shape) for q in (x, y, z)], 9, 5)
-    F[..., 3] = rho * np.clip(1 + .5 * a, .1, 2) * 1.5; F[..., 4] = np.clip(rho * 1.5 * np.exp(-(r / .13) ** 2), 0, 1.4); push = np.clip(reach, 0, 1) * N * BLOW
-    F[..., 0] = (x + .02) * push * (1 + .2 * d); F[..., 1] = y * push * (1 + .2 * e); F[..., 2] = z * push; lobe = np.clip(1 + .6 * e, .1, 3); out, t = [], 0.; when = [.95 * (i / (count - 1)) ** 1.7 for i in range(count)]
-    for i, w in enumerate(when):
-        while t < w - 1e-6:
-            top = float(np.abs(F[..., :3]).max()); h = min(3.6 / max(top, 1e-3), .02, w - t)
-            grow = (np.clip(F[..., 3], 0, 1) * lobe * GROW * np.exp(-t / .040)).astype(np.float32) if t < .2 else None
-            if t < .24: k = h * 15 * N * np.exp(-t / .08) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * a; F[..., 1] += k * b; F[..., 2] += k * c
-            f.step(h, swirl=.45 * N / 128, lift=.25 * N, drag=1.6, grow=grow); t += h
-            F[..., 3] *= np.exp(-h * 1.0); F[..., 3] = np.maximum(0, F[..., 3] - h * (.05 + 1.0 * max(0, t - .22))); F[..., 4] *= np.exp(-h * (4.5 + 9 * (1 - np.clip(F[..., 4], 0, 1))))
-        far = np.sqrt((x - .23) ** 2 + y ** 2); fade = np.clip((.49 - far) / .07, 0, 1) * np.clip(1.25 - (EDGE * (1 - .45 * i / count)) * thread, 0, 1.2); out.append(draw(F[..., 3] * fade, F[..., 4] * fade, 46)); print('burst', i, round(t, 3), 'max', round(float(F[..., 3].max()), 2), flush=True)
+# ---- the blast: gas on the grid, and powder as millions of grains that the gas carries. The grains go into the picture one by one, so it is finer than the grid
+OX = .17                        # the blow lies this far left of the middle
+COUNT = 24
+THICK, DARK, WHITE = 40, 80, 1.5
+
+
+def window(i): return .30 + .62 * (i / (COUNT - 1)) ** .68      # early pictures are drawn closer, so that they use their whole place. src/fx/smoke.js has the same line
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def fly(P, V, tau, U, h, N):             # each grain follows the gas around it, the heavy ones late
+    for i in prange(P.shape[0]):
+        x, y, z = P[i, 0], P[i, 1], P[i, 2]
+        if x < 1 or y < 1 or z < 1 or x > N - 3 or y > N - 3 or z > N - 3: continue
+        a, b, c = int(x), int(y), int(z); u, v, w = x - a, y - b, z - c; k = 1 - np.exp(-h / tau[i])
+        for q in range(3):
+            g = ((U[a, b, c, q] * (1 - u) + U[a + 1, b, c, q] * u) * (1 - v) + (U[a, b + 1, c, q] * (1 - u) + U[a + 1, b + 1, c, q] * u) * v) * (1 - w) + ((U[a, b, c + 1, q] * (1 - u) + U[a + 1, b, c + 1, q] * u) * (1 - v) + (U[a, b + 1, c + 1, q] * (1 - u) + U[a + 1, b + 1, c + 1, q] * u) * v) * w
+            V[i, q] += (g - V[i, q]) * k; P[i, q] += V[i, q] * h
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def jets(D, N, ox, rim):                 # the gas as it starts: many thin cones from one place, each with its own way, reach and thickness
+    rho = np.zeros((N, N, N), np.float32); reach = np.zeros((N, N, N), np.float32)
+    for i in prange(N):
+        x = (i + .5) / N - .5 + ox
+        for j in range(N):
+            y = (j + .5) / N - .5
+            for k in range(N):
+                z = (k + .5) / N - .5; r2 = x * x + y * y + z * z
+                if r2 > .09: continue
+                for q in range(D.shape[0]):
+                    a = x * D[q, 0] + y * D[q, 1] + z * D[q, 2]; u = a / D[q, 3]
+                    if u <= 0 or u >= 1.05: continue
+                    w = D[q, 4] * (.35 + .9 * min(u, 1.) ** .7); n2 = max(r2 - a * a, 0.) / (w * w)
+                    if n2 > 9: continue
+                    g = np.exp(-n2) * min(u * 9, 1.) * min(max((1.05 - u) / rim, 0.), 1.)
+                    if D[q, 5] * g > rho[i, j, k]: rho[i, j, k] = D[q, 5] * g
+                    if g > reach[i, j, k]: reach[i, j, k] = g
+    return rho, reach
+
+
+@njit(fastmath=True, cache=True)
+def lay(P, M, out, N):                   # the grains on the grid, coarse: only for the shadow they throw
+    for i in range(P.shape[0]):
+        a, b, c = int(P[i, 0] + .5), int(P[i, 1] + .5), int(P[i, 2] + .5)
+        if a >= 0 and b >= 0 and c >= 0 and a < N and b < N and c < N: out[a, b, c] += M[i]
+
+
+@njit(fastmath=True, cache=True)
+def paint(P, M, hot, T, L, out, N, pic, ox, win):      # the grains in the picture, fine: mass, six lights, heat
+    for i in range(P.shape[0]):
+        x = ((P[i, 0] / N - .5 + ox) / win + .5 - ox) * pic - .5; y = ((P[i, 1] / N - .5) / win + .5) * pic - .5
+        if x < 0 or y < 0 or x >= pic - 1 or y >= pic - 1: continue
+        a, b, c = int(P[i, 0]), int(P[i, 1]), int(P[i, 2])
+        if a < 0 or b < 0 or c < 0 or a >= N or b >= N or c >= N: continue
+        m = M[i] * T[a, b, c]; j, k = int(x), int(y); u, v = x - j, y - k
+        for dj in (0, 1):
+            for dk in (0, 1):
+                w = m * (u if dj else 1 - u) * (v if dk else 1 - v); out[0, j + dj, k + dk] += w; out[7, j + dj, k + dk] += w * hot[i]
+                for q in range(6): out[1 + q, j + dj, k + dk] += w * L[q, a, b, c]
+
+
+def draw_blast(gas, heat, P, M, hot, win):
+    gas = np.maximum(gas, 0); s, k = THICK / N, DARK / N; coarse = np.zeros((N, N, N), np.float32); lay(P, M, coarse, N); both = gas + ndimage.uniform_filter(coarse, 3)
+    c = (np.arange(BIG) + .5) / BIG; at = np.meshgrid(((c - .5 + OX) * win + .5 - OX) * N - .5, ((c - .5) * win + .5) * N - .5, indexing='ij'); crop = lambda a: ndimage.map_coordinates(a, at, order=3, mode='nearest', prefilter=True)
+    def shade(ax, flip):
+        r = np.flip(both, ax) if flip else both; d = (np.cumsum(r, ax) - r * .5) * k; d = np.flip(d, ax) if flip else d
+        return (.62 * np.exp(-d * 1.0) + .26 * np.exp(-d * .34) + .12 * np.exp(-d * .09)).astype(np.float32)
+    L = np.stack([shade(0, True), shade(0, False), shade(1, True), shade(2, True), shade(2, False), shade(1, False)]); view = (np.flip(np.cumsum(np.flip(gas, 2), 2), 2) - gas * .5) * s; T = np.exp(-view).astype(np.float32); part = T * (1 - np.exp(-gas * s)); soft = 1 - .45 * np.exp(-ndimage.uniform_filter(gas, 5) * s * 9)
+    solid, lights, fire = crop(part.sum(2)), [crop((part * l * soft).sum(2)) for l in L], crop((part * np.clip(heat, 0, 1.5) ** 1.5).sum(2)) / WHITE      # fire is the light of the surface one sees, so it has the shape of the billows
+    D = np.zeros((8, BIG, BIG), np.float32); paint(P, M, hot, T, L, D, N, BIG, OX, win); a = 1 - np.exp(-D[0] * s * (BIG / N) ** 2 * win ** 2); r = a / np.maximum(D[0], 1e-9)
+    b = np.clip(np.minimum(c, 1 - c) / .07, 0, 1); b = b * b * (3 - 2 * b); b = (b[:, None] * b[None, :]).astype(np.float32); a, r, solid, fire = a * b, r * b, solid * b, fire * b; keep = 1 - .6 * a
+    right, left, top, front, back, low = [np.maximum(g * b, 0) * keep + D[1 + q] * r for q, g in enumerate(lights)]
+    out = (right, left, top, 1 - (1 - np.clip(solid, 0, 1)) * (1 - a), front, back, low, np.maximum(fire, 0) * (1 - .8 * a) + D[7] * r * .35 / WHITE)
+    return [np.clip(q, 0, 1).T[::-1].astype(np.float32) for q in out]
+
+
+def burst():
+    f = Flow((N, N, N), 7); x, y, z = grid(f.shape); x = x + OX; F = f.F; g2, g3, gw = [np.random.default_rng(5 + i) for i in range(3)]; ways = []
+    for i in range(460):
+        v = gw.normal(size=3); v[0] += .75; v /= np.linalg.norm(v); p = .5 + .5 * v[0]; ways.append((*v, (.05 + .16 * gw.random() ** 1.7) * (.54 + .46 * p), (.0060 + .014 * gw.random() ** 3) * .7, .55 + .9 * gw.random()))
+    a, b, c = [p + q * 2.2 for p, q in zip(f.noise(N * .030), f.noise(N * .015))]; d, e, _ = f.noise(N * .055); rho, reach = jets(np.array(ways, np.float32), N, OX, .8); r = np.sqrt(x ** 2 + y ** 2 + z ** 2)
+    F[..., 3] = rho * np.clip(1 + .5 * a, .1, 2); F[..., 4] = np.clip(rho * 1.5 * np.exp(-(r / .13) ** 2), 0, 1.4); push = np.clip(reach, 0, 1) * N * 170.
+    F[..., 0] = (x + .02) * push * (1 + .2 * d); F[..., 1] = y * push * (1 + .2 * e); F[..., 2] = z * push; lobe = np.clip(1 + .6 * e, .1, 3)
+    # powder: threads that leave the blow together, thick and thin, fast and slow
+    n, m, fast = int(600000 * (max(N, BIG / 3) / 96) ** 2), 700, 10.; v = g2.normal(size=(m, 3)); v[:, 0] += 1.; v /= np.linalg.norm(v, axis=1, keepdims=True); A = np.arccos(np.clip(v[:, 0], -1, 1)); B = np.arctan2(v[:, 2], v[:, 1]); pw = g2.random(m) ** 1.6; w = .010 + .05 * g2.random(m) ** 2.5; ks = g2.normal(size=(4, 3)) * 3.2; ph = g2.random(4) * 6.283
+    which = g3.choice(m, n, p=(.25 + pw) / np.sum(.25 + pw)); aa = A[which] + g3.normal(size=n) * w[which]; bb = B[which] + g3.normal(size=n) * w[which] / np.maximum(np.sin(np.abs(aa)), .15); dirs = np.stack([np.cos(aa), np.sin(aa) * np.cos(bb), np.sin(aa) * np.sin(bb)], 1).astype(np.float32)
+    sp = fast * (.30 + .70 * pw[which]) * (.55 + .45 * np.cos(aa * .5) ** 2) * g3.random(n) ** .75; sp = (sp * np.clip(.72 + .75 * sum(np.sin(dirs @ ks[q] + ph[q]) for q in range(4)) / 1.6, .12, 1.6)).astype(np.float32)
+    P = (np.array([N / 2 - OX * N, N / 2, N / 2], np.float32) + dirs * (g3.random(n) ** .6 * .05 * N)[:, None] + g3.normal(size=(n, 3)) * .004 * N).astype(np.float32); V = (dirs * sp[:, None] * N).astype(np.float32); tau = (.012 + .055 * g3.random(n) ** 2.2).astype(np.float32); hot = np.exp(-(sp / fast / .55) ** 2).astype(np.float32); M = np.full(n, 9. * N ** 3 / n * .0016, np.float32) * (.5 + g3.random(n).astype(np.float32))
+    out, t = [], 0.
+    for i, stop in enumerate([.34 * ((i + .35) / (COUNT - .65)) ** 1.75 for i in range(COUNT)]):
+        while t < stop - 1e-6:
+            top = float(np.abs(F[..., :3]).max()); h = min(3.6 / max(top, 1e-3), .02, stop - t); grow = (np.clip(F[..., 3], 0, 1) * lobe * 34. * np.exp(-t / .040)).astype(np.float32) if t < .2 else None
+            if t < .24: k = h * 45. * N * np.exp(-t / .06) * np.clip(F[..., 3], 0, 1); F[..., 0] += k * a; F[..., 1] += k * b; F[..., 2] += k * c
+            f.step(h, swirl=.45 * N / 128, lift=.25 * N, drag=1.6, grow=grow); fly(P, V, tau, F[..., :3], h, N); t += h
+            F[..., 3] *= np.exp(-h * 1.0); F[..., 3] = np.maximum(0, F[..., 3] - h * (.05 + 1.0 * max(0, t - .22))); F[..., 4] *= np.exp(-h * (2. + 6. * (1 - np.clip(F[..., 4], 0, 1))))
+        fade = np.clip(np.minimum(np.minimum(x - OX + .5, .5 - (x - OX)), np.minimum(.5 - y, .5 + y)) / .06, 0, 1); edge = np.clip(np.minimum(np.minimum(P[:, 0] / N, 1 - P[:, 0] / N), np.minimum(P[:, 1] / N, 1 - P[:, 1] / N)) / .09 - .35, 0, 1).astype(np.float32)
+        out.append(draw_blast(F[..., 3] * fade, F[..., 4] * fade, P, M * edge, hot * np.float32(np.exp(-t * 5.)), window(i))); print('burst', i, round(t, 3), flush=True)
     return out
 
 
@@ -168,23 +276,32 @@ def wisp(count=16):
     return out
 
 
-BOOK = {'burst': (burst, 0), 'roll': (roll, 32), 'wisp': (wisp, 48)}
+def share(a, solid, half):               # light as a share of how solid the smoke is. Where there is hardly any smoke the light of its neighbours goes on, so that nothing jumps at an edge
+    num, den, best, have = a * solid, solid * solid, np.zeros_like(a), np.zeros_like(a)
+    for r in (0, 2, 6, 18):
+        n, d = (num, den) if r == 0 else [ndimage.gaussian_filter(q, r / half + .5) for q in (num, den)]; ok = np.clip(d / 3e-4, 0, 1) * (1 - have); best += ok * n / np.maximum(d, 1e-9); have += ok
+    return np.clip(best + (1 - have) * .4, 0, 1)
+
+
+def save(rows, name, quality):
+    path = os.path.join(OUT, name); a = np.concatenate([np.concatenate(r, 1) for r in rows], 0); Image.fromarray((np.sqrt(np.clip(a, 0, 1)) * 255 + .5).astype(np.uint8), 'L').convert('RGB').save(path, quality=quality, method=4); print(path, a.shape[::-1], os.path.getsize(path) // 1024, 'KB')
+
+
+PARTS = {'burst': (burst, 256), 'roll': (roll, 176), 'wisp': (wisp, 176)}
 if __name__ == '__main__':
-    t0 = time.time(); os.makedirs(OUT, exist_ok=True); side = 8 * PIC; keep = os.path.join(OUT, '.smoke.npy')
-    book = np.load(keep) if os.path.exists(keep) and len(ONLY) < 3 else np.zeros((8, side, side), np.float32)
+    t0 = time.time(); os.makedirs(OUT, exist_ok=True); keep = arg.get('keep'); book = np.load(keep).astype(np.float32) if keep and os.path.exists(keep) else np.zeros((8, H, W), np.float32)
     for name in ONLY:
-        make, first = BOOK[name]
+        make, cells = PARTS[name]; N = int(arg.get('cells', cells))
         for i, pic in enumerate(make()):
-            n = first + i; y, x = (n // 8) * PIC, (n % 8) * PIC
             for c, a in enumerate(pic):
+                if name == 'burst': y, x = (i // 8) * BIG, (i % 8) * BIG; book[c, y:y + BIG, x:x + BIG] = a; continue
                 if name == 'roll': p = np.zeros((PIC, PIC), np.float32); p[PIC // 2:] = fit(a, PIC, PIC // 2)
                 else: p = fit(a, PIC, PIC)
                 edge = np.minimum(np.arange(PIC), np.arange(PIC)[::-1]); m = np.clip(edge / 7, 0, 1); my = m.copy()
                 if name == 'roll': my[PIC // 2:] = 1
-                book[c, y:y + PIC, x:x + PIC] = np.clip(p, 0, 1) * m[None, :] * my[:, None]
-    if len(ONLY) < 3 or arg.get('keep'): np.save(keep, book)
-    for name, ch in (('a', (0, 1, 2, 3)), ('b', (4, 5, 6, 7))):
-        pic = np.zeros((side * 2, side * 2), np.uint8)
-        for q, c in enumerate(ch): pic[(q // 2) * side:(q // 2 + 1) * side, (q % 2) * side:(q % 2 + 1) * side] = (np.sqrt(book[c]) * 255 + .5).astype(np.uint8)
-        path = os.path.join(OUT, f'smoke-{name}.webp'); Image.fromarray(pic, 'L').convert('RGB').save(path, quality=82, method=4); print(path, os.path.getsize(path) // 1024, 'KB')
+                y, x = H - 2 * PIC + (PIC if name == 'wisp' else 0), i * PIC; book[c, y:y + PIC, x:x + PIC] = np.clip(p, 0, 1) * m[None, :] * my[:, None]
+    if keep: np.save(keep, book.astype(np.float16))
+    for name, half in (('smoke', 1), ('small', 2)):
+        b = book if half == 1 else book.reshape(8, H // 2, 2, W // 2, 2).mean((2, 4)); save([[b[3]], [b[7]]], name + '.webp', 72)
+        c = b.reshape(8, H // half // 2, 2, W // half // 2, 2).mean((2, 4)); L = [share(c[q], c[3], half) for q in (0, 1, 2, 4, 5, 6)]; save([L[:3], L[3:]], name + '-light.webp', 70)
     print('done in', round(time.time() - t0), 's')
