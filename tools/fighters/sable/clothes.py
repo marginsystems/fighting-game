@@ -1,8 +1,9 @@
 """Builds Sable's fight kit on the pack body: python clothes.py [blades top gloves leggings wraps]
-Every piece is cut out of the body's own surface, lifted by the thickness of the cloth and carries the body's own weights, so nothing can cut through when she moves."""
-import os, sys, time
+Every piece is cut out of the body's own surface, lifted by the thickness of the cloth and carries the body's own weights, so nothing can cut through when she moves. Only the leather over her knuckles bends more evenly than the skin, see follow()."""
+import functools, os, re, sys, time
 import numpy as np
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 import scipy.sparse as sp
 import common as C
 from clothes_base import Body, Sheet, Limb, unit, clip, smooth_mesh, outline, inside, flatten, stretch, band, even, TAU
@@ -33,11 +34,12 @@ def move(X, f, s, hold, amount=.40):
     return X, s
 
 
-def sew(sheet, shape, lift, cuts, start, zoom=None, lip={}, level=1, extra=None, tidy=0, only=None, hem=None):
-    """Cuts a garment out of the body surface. shape(p) > 0 is inside, lift(p, s) is its height over the skin, cuts = [(g(p), name if > 0, name if < 0)] are the seams between panels, start(p, name) is a rough flat layout"""
+def sew(sheet, shape, lift, cuts, start, zoom=None, lip={}, level=1, extra=None, tidy=0, only=None, hem=None, carry=None):
+    """Cuts a garment out of the body surface. shape(p) > 0 is inside, lift(p, s) is its height over the skin, cuts = [(g(p), name if > 0, name if < 0)] are the seams between panels, start(p, name) is a rough flat layout, carry(p, w) other weights than those of the skin"""
     l = body().lv[level]; p, f = l['c'], l['f']; s = shape(p); k = (s[f] > -.05).any(1) if only is None else (s[f] > -.05).any(1) & only(p[f].mean(1)); u, f = np.unique(f[k], return_inverse=True); f = f.reshape(-1, 3); q = over(l, s)[u]; s = s[u]; X = [q, l['cn'][u], l['w'][u]]; X, s = move(X, f, s, np.zeros(len(u), bool)); p, f, (n, w, s) = clip(X[0], f, s, [X[1], X[2], s[:, None]]); s = np.where(np.abs(s[:, 0]) < 1e-6, 0, s[:, 0]); open_ = s == 0
     for g, _, _ in cuts: (p, n, w, q), _ = move([p, n, w, s[:, None]], f, g(p), open_); s = q[:, 0]
     if tidy: p = smooth_mesh(p, f, tidy, .4, open_)
+    if carry: w = carry(p, w)
     n = unit(n); h = lift(p, s); P = p + n * h[:, None]; N = C.normals(P, f).astype(float); parts = [('', p, f, [P, N, w, s[:, None]] + ([extra(p)] if extra else []))]; lines = []
     for g, a, b in cuts:
         new = []
@@ -243,6 +245,7 @@ def thumb_in(p):
     a, v, u = thumb_axes(p); r = .0225 - np.hypot(v, u); a = a + .0045; h = np.clip(.5 + .5 * (r - a) / .008, 0, 1); return a * h + r * (1 - h) - .008 * h * (1 - h)
 
 
+FOUR = ('index', 'middle', 'ring', 'pinky')
 KNUCKLES = np.array([-.0295, -.0548, -.0772])                                        # the gaps between the four fingers
 
 
@@ -254,6 +257,49 @@ def loops(p):
 def pads(p):
     """raised pads on the back of the hand: four knuckle cushions and the hand plate, > 0 inside. Third: distance to the gap between two cushions"""
     d, z = np.abs(p[:, 0]), p[:, 2]; up = hand_side(p); mid = .7125 - np.abs(z + .045) * .10; box = lambda u, v, a, b, r: r - (np.hypot(np.maximum(np.abs(u) - a + r, 0), np.maximum(np.abs(v) - b + r, 0)) + np.minimum(np.maximum(np.abs(u) - a + r, np.abs(v) - b + r), 0)); k = box(d - mid, z + .0485, .0185, .0450, .008); h = box(d - .6660, z + .050, .0205, .034, .009); no = np.minimum(up - .0035, loops(p) - .0010 - d); return np.minimum(k, no), np.minimum(h, no), np.min(np.abs(z[:, None] - KNUCKLES), 1)
+
+
+def knuckle(p):
+    """how far a place goes along when the fingers close: 0 on the back of the hand, 1 on the finger, an even bend over seven centimetres"""
+    a = body().at; J = np.array([a[f + '_01_r'] for f in FOUR[::-1]]); x = (np.abs(p[:, 0]) - np.interp(p[:, 2], J[:, 2], -J[:, 0]) + .006) / .024; S = lambda x: np.where(x < -1, 0, np.where(x > 1, x, (np.minimum(x, 1) + 1) ** 2 / 4)); return S(x + .5) - S(x - .5)
+
+
+@functools.lru_cache(None)
+def loop_hems():
+    """the hems of the four finger loops of her right hand: a tree of their places across the fingers, how far down the arm they lie, and how much the skin there already goes along with the middle joint"""
+    l = body().lv[2]; c, jn = l['c'], body().jn; k = (np.abs(glove_shape(c)) < .0012) & (c[:, 0] < -.725); return cKDTree(c[k, 1:]), -c[k, 0], l['w'][k][:, [jn.index(f'{f}_{j}_r') for f in FOUR for j in ('02', '03')]].sum(1)
+
+
+def follow(p, w):
+    """the weights of the leather. The pack bends a finger within twelve millimetres and leather lies seventeen over the joint, there it would stretch to six times its length. So it bends evenly over the knuckles, takes up the bend of the middle joint on the whole way to the hem of its loop. At the hems and on the palm side, where it is thin, it goes exactly with the skin"""
+    a_, jn = body().at, body().jn; out = w.copy(); J = np.array([a_[f + '_01_r'] for f in FOUR[::-1]]); tree, far_, bent = loop_hems()
+    for S, sg in (('r', -1), ('l', 1)):
+        m = np.nonzero((p[:, 0] * sg > .60) & (glove_shape(p) > 0))[0]; o = w[m]; q = p[m]; d, z = np.abs(q[:, 0]), q[:, 2]; F = np.array([n.endswith('_' + S) and n.split('_')[0] in FOUR for n in jn]); T = np.array([n.startswith('thumb') and n.endswith('_' + S) for n in jn]); H = np.zeros_like(o); H[:, jn.index('hand_' + S)] = 1
+        g = [s_(k - .008, k + .008, z) for k in KNUCKLES]; lane = np.clip(np.stack([g[0], g[1] - g[0], g[2] - g[1], 1 - g[2]], 1), 0, 1); L = np.zeros_like(o); L[:, [jn.index(f'{f}_01_{S}') for f in FOUR]] = lane / lane.sum(1, keepdims=True)          # on the back of the hand the four fingers melt into each other
+        a = o[:, F].sum(1, keepdims=True); far = .02 * s_(.6, .95, a); up = s_(.7160, .7315, d)[:, None]; fing, back = (o * F + .02 * L) / (a + .02) * up + L * (1 - up), (o * ~F + far * H) / np.maximum(1 - a + far, 1e-9)
+        r, i = tree.query(q[:, 1:], k=6); k = 1 / np.maximum(r, 2e-4) ** 2; k = k / k.sum(1, keepdims=True); x = np.interp(z, J[:, 2], -J[:, 0]) - .010; part = (bent[i] * k).sum(1) * np.clip((d - x) / ((far_[i] * k).sum(1) - x), 0, 1.3) ** 1.5
+        for f in FOUR: c = [jn.index(f'{f}_{j}_{S}') for j in ('01', '02', '03')]; all_ = fing[:, c].sum(1); fing[:, c] = np.stack([all_ * (1 - part), all_ * part, 0 * part], 1)
+        k = (knuckle(q) * (1 - s_(.2, .6, o[:, T].sum(1))))[:, None]; out[m] = o + (fing * k + back * (1 - k) - o) * (s_(.0005, .0030, glove_shape(q)) * s_(-.004, .004, hand_side(q)))[:, None]
+    return out
+
+
+@functools.lru_cache(None)
+def fist():
+    """how far the three joints of each finger close in the shape `fist` of src/anim/hands.js, in radians: {finger: (first, second, third)}"""
+    s = open(os.path.join(C.ROOT, 'src', 'anim', 'hands.js')).read(); q = np.array(re.findall(r'-?\d*\.?\d+', re.search(r'\bfist: \[(.+?)\]\]', s).group(1)), float).reshape(15, 4); return {f: 2 * np.arccos(np.abs(q[3 + 3 * i:6 + 3 * i, 3])) for i, f in enumerate(FOUR)}
+
+
+def clench(v, w):
+    """where places with the weights w lie when both hands are fists: the joints of the pack, each closed as far as in the game"""
+    jn, B = body().jn, body().bind; out = v * (1 - w[:, [n.split('_')[0] in FOUR for n in jn]].sum(1, keepdims=True))
+    for S in 'rl':
+        for f in FOUR:
+            chain = [(B[f'{f}_{j}_{S}'], a) for j, a in zip(('01', '02', '03', '04_leaf'), [*fist()[f], 0])]
+            for i in range(4):
+                q = v
+                for M, a in chain[i::-1]: X = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]); q = (q - M[:3, 3]) @ (M[:3, :3] @ X @ M[:3, :3].T).T + M[:3, 3]
+                out = out + q * w[:, [jn.index(f'{f}_{("01", "02", "03", "04_leaf")[i]}_{S}')]]
+    return out
 
 
 FIST = [(.624, -.092, .627, -.05, .623, -.012, .0026, .0012), (.633, -.096, .637, -.06, .634, -.030, .0024, .0010), (.642, -.070, .645, -.045, .641, -.015, .0022, .0008), (.690, -.094, .693, -.070, .689, -.050, .0018, .0006), (.691, -.044, .6935, -.028, .690, -.008, .0018, .0006)]                  # folds on the back: (along the arm, across) three times, width, height
@@ -271,16 +317,16 @@ def gloves():
         return np.stack([p[:, 2] * sg, d], 1)
     for side in (-1, 1):
         mine = lambda p, side=side: np.where(p[:, 0] * side > 0, glove_shape(p), -.2); hand = lambda p, mine=mine: np.minimum.reduce([mine(p), -thumb_in(p), loops(p) - np.abs(p[:, 0])]); fing = lambda p, mine=mine: np.minimum(mine(p), np.abs(p[:, 0]) - loops(p)); thb = lambda p, mine=mine: np.minimum(mine(p), thumb_in(p)); up = lambda p: thumb_axes(p)[2]; own[side] = hand, fing, thb
-        for shape, g, n in ((hand, hand_side, ''), (fing, hand_side, 'finger'), (thb, up, 'thumb')): sew(s, shape, lift, [(g, n + 'back', n + 'palm')], lay, extra=lambda p, g=g: np.stack([*pads(p)[:2], glove_shape(p), g(p)], 1), lip=dict(t=.0022, round_=.0009), level=2, hem=hem)      # the same fine surface for all three, so that both sides of a seam share every point
+        for shape, g, n in ((hand, hand_side, ''), (fing, hand_side, 'finger'), (thb, up, 'thumb')): sew(s, shape, lift, [(g, n + 'back', n + 'palm')], lay, extra=lambda p, g=g: np.stack([*pads(p)[:2], glove_shape(p), g(p)], 1), lip=dict(t=.0022, round_=.0009), level=2, hem=hem, carry=follow)      # the same fine surface for all three, so that both sides of a seam share every point
     names = len(s.p); close_lips(s.p)
     for side, n in ((-1, 'r'), (1, 'l')):                                             # wrist strap that runs back through a small steel buckle
         L = Limb(b, b.at['hand_' + n] - [side * .06, 0, 0], b.at['hand_' + n] + [side * .02, 0, 0], ('lowerarm_' + n, 'hand_' + n), front=(0, 1, 0), rows=40, cols=96, limit=.07, smooth=(4, 3)); only = ['lowerarm_' + n, 'hand_' + n]; prof = lambda w, t, z=0.: [(-w, z - .0022), (-w - .0003, z + t * .5), (-w + .0010, z + t * .95), (0, z + t * 1.05), (w - .0010, z + t * .95), (w + .0003, z + t * .5), (w, z - .0022)]; mid, base = .0365, .0068
         th = np.linspace(0, TAU, 45)[:-1]; ln = L.place(np.full(44, mid), th, base); v, f, m, _ = band(ln, L.out(ln), prof(.0130, .0022), True); s.add('strap' + n, v, f, m, w=b.weights(v, only=only), x=np.zeros((len(v), 4)))
         th = np.linspace(-1.70, .30, 20); ln = L.place(np.full(20, mid), th, base); w_ = .0112 * np.clip(np.minimum((np.arange(20) + .35) / 1.8, 1), 0, 1) ** .5; v, f, m, _ = band(ln, L.out(ln), np.stack([np.array(prof(max(q, .002), .0021, .0021)) for q in w_])); s.add('tongue' + n, v, f, m, w=b.weights(v, only=only), x=np.zeros((len(v), 4)))
         r = outline([(-.0152, -.0105), (-.0152, .0105), (.0152, .0105), (.0152, -.0105)], True, .0034); rad = np.linalg.norm(L.place(mid, .12, base) - L.place(mid, .08, base)) / .04; r = np.sign(r) * np.minimum(np.abs(r * 1.14), [.0152, .0105]); ln = L.place(mid + r[:, 0], .24 + r[:, 1] / rad, base + .0026 + .0019 * s_(.002, -.007, r[:, 1])); v, f, m, _ = band(ln, L.out(ln), [(np.cos(a_) * .0016, np.sin(a_) * .0014) for a_ in np.linspace(-np.pi, np.pi, 7)], True); s.add('buckle' + n, v, f, m, w=b.weights(v, only=only), x=np.ones((len(v), 4)))
-    s.pack(); rim = border(glove_shape, lift); s.edge = rim; b.cover('gloves', glove_shape(b.lv[1]['c']), rim[0], .007); join = lambda ls: (np.concatenate([l[0] for l in ls]), np.concatenate([l[1] for l in ls])); kl, hl = (line(glove_shape, lambda p, i=i: pads(p)[i], lift) for i in (0, 1)); H = [own[i][0] for i in (-1, 1)]; F_ = [own[i][1] for i in (-1, 1)]; T_ = [own[i][2] for i in (-1, 1)]; sl = join([line(q, hand_side, lift) for q in H + F_] + [line(q, lambda p: thumb_axes(p)[2], lift) for q in T_]); tl = join([line(glove_shape, thumb_in, lift)]); fl = line(glove_shape, lambda p: np.abs(p[:, 0]) - loops(p), lift); le, pa = scan('brown_leather'), scan('fabric_leather_02'); hard = np.array([i >= names for i in range(len(s.p))]); steel_ = np.array(['buckle' in p['name'] for p in s.p])
+    s.pack(); rim = border(glove_shape, lift); s.edge = rim; b.cover('gloves', glove_shape(b.lv[1]['c']), rim[0], .007, .009); join = lambda ls: (np.concatenate([l[0] for l in ls]), np.concatenate([l[1] for l in ls])); kl, hl = (line(glove_shape, lambda p, i=i: pads(p)[i], lift) for i in (0, 1)); H = [own[i][0] for i in (-1, 1)]; F_ = [own[i][1] for i in (-1, 1)]; T_ = [own[i][2] for i in (-1, 1)]; sl = join([line(q, hand_side, lift) for q in H + F_] + [line(q, lambda p: thumb_axes(p)[2], lift) for q in T_]); tl = join([line(glove_shape, thumb_in, lift)]); fl = line(glove_shape, lambda p: np.abs(p[:, 0]) - loops(p), lift); le, pa = scan('brown_leather'), scan('fabric_leather_02'); hard = np.array([i >= names for i in range(len(s.p))]); steel_ = np.array(['buckle' in p['name'] for p in s.p])
     def paint(q):
-        hd, st = hard[q.id], steel_[q.id]; k, hp, ins, up = (np.where(hd, -9., a) for a in q.x.T[:4]); d = np.abs(q.P[:, 0]); z = q.P[:, 2]; g = le.at(q.M, 1 / q.px, scale=.40); g2 = pa.at(q.M, 1 / q.px, scale=.40); palm = (up < 0) & ~hd; bk = (up > 0) & ~hd; gap = np.min(np.abs(z[:, None] - KNUCKLES), 1); kp, hh = s_(-.0002, .0003, k) * bk, s_(-.0002, .0003, hp) * bk; ds, as_ = q.near(sl); dt, at_ = q.near(tl); df, af = q.near(fl); dk, ak = q.near(kl); dh, ah = q.near(hl); ds, dt, df, dk, dh = (np.where(hd, 9., a) for a in (ds, dt, df, dk, dh)); e = np.where(hd, 9., q.edge)
+        hd, st = hard[q.id], steel_[q.id]; k, hp, ins, up = (np.where(hd, -9., a) for a in q.x.T[:4]); d = np.abs(q.P[:, 0]); z = q.P[:, 2]; M = q.M + np.stack([0 * d, .014 * knuckle(q.P) * ~hd], 1); g = le.at(M, 1 / q.px, scale=.40); g2 = pa.at(M, 1 / q.px, scale=.40); palm = (up < 0) & ~hd; bk = (up > 0) & ~hd; gap = np.min(np.abs(z[:, None] - KNUCKLES), 1); kp, hh = s_(-.0002, .0003, k) * bk, s_(-.0002, .0003, hp) * bk; ds, as_ = q.near(sl); dt, at_ = q.near(tl); df, af = q.near(fl); dk, ak = q.near(kl); dh, ah = q.near(hl); ds, dt, df, dk, dh = (np.where(hd, 9., a) for a in (ds, dt, df, dk, dh)); e = np.where(hd, 9., q.edge)
         h = q.noise(.010, 2, 3) * .00025; F = np.zeros(len(d)); F[bk] = folds(d[bk], z[bk], FIST, 3); F[palm] = folds(d[palm], z[palm], PALM, 4); F = F * (1 - kp); h = h + F + creases(d, z, .0030, 63, .3) * (bell(d - .632, .010) * .8 + bell(d - .7235, .006) * palm + bell(hp + .003, .004) * .4) * (1 - kp) * .0006
         h = h - kp * bell(gap, .0009) * .0008; th = np.zeros(len(d))
         for dd, aa, at, ok in ((k, ak, .0021, kp > .5), (hp, ah, .0020, hh > .5), (ds, as_, .0024, ~hd), (dt, at_, .0022, ~hd), (df, af, .0019, ~hd), (np.abs(gap), d, .0030, kp > .5)): f1, m1 = stitches(q, np.where(ok, dd, 9.), aa, at, .0027, .00042, .00040); h = h + f1 * .9; th = np.maximum(th, m1)
@@ -290,7 +336,7 @@ def gloves():
         rub = s_(.44, .80, kp * top_ * .70 + hem_ * .46 + hh * (.16 + .30 * bell(np.hypot((d - .674) * 1.3, z + .048), .020)) + fine * .26 + n2 * .22 + n1 * .16 + lines_ * .10 * kp); thru = s_(.80, 1.02, kp * top_ * .70 + fine * .34 + n2 * .26 + n1 * .20); heel = palm * np.clip(bell(d - .655, .020) + bell(d - .717, .011) + bell(d - .738, .010), 0, 1); shiny = heel * np.clip(.75 + q.noise(.02, 72, 3) * .6, 0, 1); grime = np.clip((1 - q.ao) * .7 + bell(ds, .0025) * .4 + bell(dt, .0025) * .4 + bell(dk + (k > 0) * 9, .0025) * .6 + np.clip(-F / .0008, 0, 1) * .4, 0, 1)
         base = np.where(palm[:, None], lin(56, 48, 42), np.where((kp > .5)[:, None], lin(46, 44, 43), np.where((hh > .5)[:, None], PETROL * .72, lin(50, 48, 47)))); tone = np.where(palm, g2[:, 0], g[:, 0]); col = base * (1 + .28 * q.noise(.04, 74, 3)[:, None]) * (.66 + .34 * np.clip(tone, .2, 1.8))[:, None]; col = mix(col, np.where(palm[:, None], lin(84, 72, 61), lin(74, 70, 66)), wr * .35 + shiny * .28); col = mix(col, lin(82, 76, 70), rub * .62); col = mix(col, lin(112, 101, 89), thru * .55); col = col * (1 - .45 * grime)[:, None]; col = mix(col, DUST, np.clip(q.noise(.03, 76, 4) - .05, 0, 1) * (.20 + .14 * hh)); col = col * (1 - .22 * hh * s_(.1, .6, n1))[:, None]; blood = np.clip(q.noise(.012, 77, 4) * 1.8 - .85 + top_ * kp * .35, 0, 1); col = mix(col, lin(52, 20, 16), blood * .45); col = mix(col, lin(96, 98, 98), th * .50); sc, sr = ME.steel(q, up=(1, 0, 0)); col = np.where(st[:, None], sc * .8, col)
         sl_ = np.where(palm[:, None], g2[:, 1:3] * .55, g[:, 1:3] * .40) * (1 - rub * .5)[:, None]; return dict(color=col, rough=np.where(st, sr, np.clip(.60 + g[:, 3] * .3 + n1 * .06 + wr * .12 + rub * .18 - shiny * .22 + grime * .10 + (hh > .5) * .08, .26, .95)), metal=st * 1., height=np.where(st, 0, h), slope=np.where(st[:, None], 0, sl_), cavity=np.where(st, 1, 1 - np.clip(-q.curve(h, 2), 0, 1) * .35))
-    return finish(s, paint, around(s), b, far=.03, ao_step=4, goal=7000)
+    return finish(s, paint, around(s), b, far=.03, ao_step=4, goal=7000, also=clench)
 
 
 # ---- throwing blades on the right thigh

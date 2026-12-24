@@ -78,9 +78,9 @@ class Body:
         if not hasattr(self, 'tri'): q = b['quads']; self.tri = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); self.mid = cKDTree(b['v'][self.tri].mean(1))
         i = self.mid.query(v, k=k, workers=2)[1]; t = self.tri[i]; A, B, D = (b['v'][t[..., j]] for j in range(3)); ab, ad, ap = B - A, D - A, v[:, None] - A; dot = lambda x, y: (x * y).sum(-1); d00, d01, d11, d20, d21 = dot(ab, ab), dot(ab, ad), dot(ad, ad), dot(ap, ab), dot(ap, ad); m = np.maximum(d00 * d11 - d01 * d01, 1e-18); y, z = (d11 * d20 - d01 * d21) / m, (d00 * d21 - d01 * d20) / m; c = np.clip(np.stack([1 - y - z, y, z], -1), 0, None); c /= c.sum(-1, keepdims=True); p = (np.stack([A, B, D], -2) * c[..., None]).sum(-2); j = np.linalg.norm(p - v[:, None], axis=-1).argmin(1); r = np.arange(len(v)); return (b['w'][t[r, j]] * c[r, j][..., None]).sum(1)
 
-    def cover(self, name, s, edge, margin=.015):
-        """writes which skin faces lie completely under a piece. s: > 0 under the piece, for every place of lv[1]; edge: places on its border"""
-        d = cKDTree(edge).query(self.lv[1]['v'])[0]; ok = (s > 0) & (d > margin); q = np.nonzero(ok[self.lv[1]['quads']].all(1))[0]; np.save(os.path.join(C.CACHE, f'cover_{name}.npy'), q); print('cover', name, len(q)); return q
+    def cover(self, name, s, edge, margin=.015, deep=9.):
+        """writes which skin faces lie completely under a piece. s: > 0 under the piece, for every place of lv[1]; edge: places on its border. Skin nearer to it than `margin` stays, unless it lies deeper than `deep` under the piece"""
+        d = cKDTree(edge).query(self.lv[1]['v'])[0]; ok = (s > 0) & ((d > margin) | (s > deep)); q = np.nonzero(ok[self.lv[1]['quads']].all(1))[0]; np.save(os.path.join(C.CACHE, f'cover_{name}.npy'), q); print('cover', name, len(q)); return q
 
 
 def hits(R, o, d, far=True, limit=.5):

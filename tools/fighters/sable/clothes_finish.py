@@ -65,7 +65,7 @@ class Look:
         d, i = cKDTree(p).query(q.P, distance_upper_bound=far, workers=2); ok = d < far; return np.where(ok, d, 9.), np.where(ok, l[np.where(ok, i, 0)], 0)
 
 
-def finish(sheet, paint, around, body, name=None, rays=40, far=.10, ao_step=5, save=True, goal=None, keep_hems=False):
+def finish(sheet, paint, around, body, name=None, rays=40, far=.10, ao_step=5, save=True, goal=None, keep_hems=False, also=None):
     S = sheet.size; q = Look(); q.size, q.px = S, sheet.px; ids = np.full((S, S), -1, np.int16); kx = max([0] + [p['x'].shape[1] for p in sheet.p if p.get('x') is not None]); A = np.zeros((S, S, 12 + kx), F32); V, F, U, NN, W, off = [], [], [], [], [], 0; q.names = [p['name'] for p in sheet.p]
     for i, p in enumerate(sheet.p):
         v, f, uv = p['v'], p['f'], p['uv']; n = p.get('n'); n = welded(v, f) if n is None else n; V.append(v); F.append(f + off); U.append(uv); NN.append(n); off += len(v); W.append(p['w'] if p.get('w') is not None else body.weights(v, only=p.get('only'), ban=p.get('ban')))
@@ -76,7 +76,7 @@ def finish(sheet, paint, around, body, name=None, rays=40, far=.10, ao_step=5, s
     V, F, U, NN, W = np.concatenate(V), np.concatenate(F), np.concatenate(U), np.concatenate(NN), np.concatenate(W); q.edge, q.along = q.near(sheet.edge) if getattr(sheet, 'edge', None) is not None else (np.full(len(q.P), 9.), np.zeros(len(q.P)))
     pi, ni = q.image(q.P.astype(F32)), q.image(q.N.astype(F32)); q.ao = occlusion(pi, ni, q.mask, around, ao_step, rays, far)[q.mask] if around is not None else np.ones(len(q.P)); out = paint(q); m = q.mask; h = q.image(out['height']); N = C.bump(pi, ni, h, m); sl = out.get('slope')
     if sl is not None: N = unit(N - q.image((q.T * sl[:, :1] + q.B * sl[:, 1:2]).astype(F32)))
-    W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); part = np.concatenate([np.full(len(p['v']), i) for i, p in enumerate(sheet.p)]); before = len(F); lock = np.concatenate([p['hem'] if keep_hems and p.get('hem') is not None else np.zeros(len(p['v']), bool) for p in sheet.p]); keep, F, err = slim(V, F, NN, U, W, goal, S / sheet.px, lock=lock, part=part); V, U, NN, W, part = (z[keep] for z in (V, U, NN, W, part))
+    W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); part = np.concatenate([np.full(len(p['v']), i) for i, p in enumerate(sheet.p)]); before = len(F); lock = np.concatenate([p['hem'] if keep_hems and p.get('hem') is not None else np.zeros(len(p['v']), bool) for p in sheet.p]); keep, F, err = slim(V, F, NN, U, W, goal, S / sheet.px, lock=lock, part=part, also=also and also(V, W)); V, U, NN, W, part = (z[keep] for z in (V, U, NN, W, part))
     nm = C.normal_map(V, F, U, NN, N.astype(F32), m); mat = sheet.mat; full = lambda x: np.broadcast_to(np.asarray(x, F32), len(q.P)); pad = lambda x: C.bleed(q.image(x), m, 24); ao = q.ao * np.clip(full(out.get('cavity', 1.)), 0, 1)
     C.write(mat + '_color.png', C.srgb(pad(out['color'].astype(F32)))); C.write(mat + '_normal.png', nm); C.write(mat + '_orm.png', np.stack([pad(ao.astype(F32)), np.clip(pad(full(out['rough'])), .03, 1), pad(full(out.get('metal', 0.)))], -1))
     if save: C.save(name or mat.split('_', 1)[1], v=V.astype(F32), f=F.astype(np.int32), n=NN.astype(F32), uv=U.astype(F32), mat=mat, jn=np.array(body.jn), w=W.astype(F32), part=part, parts=np.array(q.names)); print(mat, 'triangles', before, 'reduced to', len(F), f'error {err * 1000:.2f} mm')
@@ -106,12 +106,12 @@ def faults(v, f, uv, part, most=3.):
     det = np.where(np.abs(s) < 1e-16, 1e-16, s * 2); tu = ((b - a) * e[:, 1:2] - (c - a) * d[:, 1:2]) / det[:, None]; tv = ((c - a) * d[:, 0:1] - (b - a) * e[:, 0:1]) / det[:, None]; g, h, x = (tu * tu).sum(1), (tv * tv).sum(1), (tu * tv).sum(1); long = np.sqrt((g + h) / 2 + np.sqrt(((g - h) / 2) ** 2 + x ** 2)) / np.maximum(k, 1e-12); return np.where((np.sign(s) != side[w]) | (long > most), area, 0)
 
 
-def slim(v, f, n, uv, w, goal, size, limit=.004, lock=None, part=None):
-    """Fewer triangles, only by leaving points out, so every point that stays keeps its place, texture place, normal and weights. Seams stay closed, locked points stay, no face looks away from its normals. Where a face would turn over in the texture, the points around it are kept and it tries again. Returns the kept points, the new faces and the error in metres"""
+def slim(v, f, n, uv, w, goal, size, limit=.004, lock=None, part=None, also=None):
+    """Fewer triangles, only by leaving points out, so every point that stays keeps its place, texture place, normal and weights. Seams stay closed, locked points stay, no face looks away from its normals. Where a face would turn over in the texture, the points around it are kept and it tries again. also: where the points lie in a second pose, whose shape counts as much. Returns the kept points, the new faces and the error in metres"""
     def turn(g): a, b, c = v[g[:, 0]], v[g[:, 1]], v[g[:, 2]]; bad = (np.cross(b - a, c - a) * n[g].sum(1)).sum(1) < 0; g = g.copy(); g[bad] = g[bad][:, ::-1]; return g
     if not goal or len(f) <= goal: return np.arange(len(v)), turn(f), 0.
     import ctypes as ct, meshoptimizer as mo; Z = ct.c_size_t
-    p = np.ascontiguousarray(np.round(v, 5), np.float32); big = float(np.ptp(p, axis=0).max()); k = np.argsort(-w.var(0))[:26]; a = np.ascontiguousarray(np.concatenate([n, uv * size, w[:, k]], 1), np.float32); aw = np.r_[[.0040 / big] * 3, [1. / big] * 2, [.25 / big] * len(k)].astype(np.float32); hold = np.zeros(len(v), bool) if lock is None else lock.copy(); part = np.zeros(len(v), int) if part is None else part; tree = cKDTree(v); before = faults(v, f, uv, part).sum(); best = None; first = None
+    p = np.ascontiguousarray(np.round(v, 5), np.float32); big = float(np.ptp(p, axis=0).max()); too = np.zeros((len(v), 0)) if also is None else also; k = np.argsort(-w.var(0))[:min(26, 27 - too.shape[1])]; a = np.ascontiguousarray(np.concatenate([n, uv * size, too, w[:, k]], 1), np.float32); aw = np.r_[[.0040 / big] * 3, [1. / big] * (2 + too.shape[1]), [.25 / big] * len(k)].astype(np.float32); hold = np.zeros(len(v), bool) if lock is None else lock.copy(); part = np.zeros(len(v), int) if part is None else part; tree = cKDTree(v); before = faults(v, f, uv, part).sum(); best = None; first = None
     for _ in range(10):
         out = np.zeros(f.size, np.uint32); e = np.zeros(1, np.float32); c = mo.simplify_with_attributes(out, np.ascontiguousarray(f, np.uint32).reshape(-1), p, a, aw, Z(f.size), Z(len(p)), Z(12), Z(a.shape[1] * 4), Z(len(aw)), hold.astype(np.uint8), Z(goal * 3), ct.c_float(limit / big), ct.c_uint(0), e); g = out[:c].astype(np.int64).reshape(-1, 3)
         if best is not None and len(g) > goal: break
