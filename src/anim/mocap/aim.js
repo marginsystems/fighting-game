@@ -1,6 +1,6 @@
 // A blow reaches its mark. While the limb is on its way, the pose it will have at contact is known, and with it the space that will be left to the other body.
 // The one who strikes glides over that space during the wind-up: nothing jumps at contact and no fist stops in the air. Only looks, the rules have already decided who is hit.
-import { Balls, gap } from './apart.js'
+import { Balls, gap, need, split } from './apart.js'
 import { clamp, qmul, rot, RAD } from '../../math.js'
 import { EDGE, DT } from '../../sim/match.js'
 
@@ -55,6 +55,8 @@ export class Aim {
         const deep = clamp(A[tip + 1] - top + .13, 0, .38); h.anim.stoop(deep, c.strikes, n); for (let k = 0; k < A.length; k += 4) if (c.strikes.includes(g.list[k / 4][4])) A[k + 1] -= deep
         const again = gap(g, e.balls, f.face, c.strikes, .3); left = again.gap; at = again.at; if (!(left < FAR)) continue
       }
+      // so close that the limb would end inside the other body: both get moved apart until it is out (apart.js), and that is where the spark belongs
+      if (left < -.01) { const push = (g, v) => { for (let k = 0; k < g.xyz.length; k += 4) g.xyz[k] += v }, give = split(o.state === 'attack' ? [.5, .5] : i ? [.65, .35] : [.35, .65], [0, 1].map((k) => (k === i ? ax : bx) + side(k)), i ? -f.face : f.face, EDGE + .1); for (let k = 0; k < 4; k++) { const { most } = need(g, e.balls, f.face); if (most < .01) break; push(g, -f.face * most * give[i]); push(e.balls, f.face * most * give[1 - i]) } at = gap(g, e.balls, f.face, c.strikes).at || at }
       this.at[i] = at; if (left > .004) apart.reach[i] += Math.min(left * Math.min(1, df / n), FAST * df) * f.face
     }
   }

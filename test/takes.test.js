@@ -5,6 +5,7 @@ import { Player } from '../src/anim/mocap/player.js'
 import { choose } from '../src/anim/mocap/choose.js'
 import { narrow } from '../src/anim/mocap/takes.js'
 import { Aim } from '../src/anim/mocap/aim.js'
+import { Apart, split } from '../src/anim/mocap/apart.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
 import { FIGHTERS } from '../src/sim/moves.js'
@@ -60,4 +61,13 @@ test('a blow that rises or dives is aimed along the way the body will really fly
   const aim = new Aim([{ who: 'sable' }, { who: 'mako' }]), f = (def, y = 0) => ({ who: 'sable', d: FIGHTERS.sable, state: 'attack', def, f: 1, seen: 0, x: 0, y, vx: 0, vy: 0, face: 1 }), hits = [{ from: 9, to: 12 }]
   const rise = aim.path(f({ hits, rise: [4, 7, 1.5] })); assert.ok(Math.max(...rise.map((p) => p[1])) > .25, 'it never leaves the floor'); assert.ok(rise.at(-1)[0] > .05, 'it does not go forward')
   const dive = aim.path(f({ hits, air: true, dive: [4, 6, -6] }, 1.5)); assert.ok(dive.at(-1)[1] < 1.2 && dive.at(-1)[0] > .2, `the dive hangs in the air at ${dive.at(-1)}`)
+})
+
+test('from close by the spark sits where the limb ends up, not where it passes through', () => {
+  const body = (at) => ({ list: at.map(([n]) => [0, 0, 0, .05, n]), core: at.length, xyz: new Float32Array(at.length * 4), put(x, face) { at.forEach(([, a, b, r], k) => this.xyz.set([x + face * a, b, 0, r], k * 4)); return this } })
+  const kick = body([['Hips', 0, 1, .15], ['RightLeg', .6, 1.3, .06], ['RightFoot', 1.1, 1.4, .06]]), foe = body([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16], ['LeftHand', .3, 1.4, .05]]), hits = [{ from: 6, to: 8, box: [0, 1, 1, .5], level: 'mid' }]
+  const strikes = ['RightFoot', 'RightLeg'], cast = [{ who: 'sable', clip: 'C', face: 1, balls: kick, anim: { clips: { C: { strikes } }, stoop() {} } }, { who: 'mako', clip: 'idle', face: -1, balls: foe, anim: { clips: {}, stoop() {} } }], aim = new Aim(cast), apart = new Apart(); aim.ghost = () => kick
+  const man = (x, face, more) => ({ x, y: 0, vx: 0, vy: 0, face, f: 5, seen: 5, hitDone: 0, d: FIGHTERS.sable, ...more }), m = { f: [man(0, 1, { state: 'attack', move: 'C', def: { hits } }), man(.6, -1, { state: 'idle' })], hurtBox: () => [.4, 0, .8, 1.8], blowBox: () => [0, 1, 1.2, 1.5] }
+  aim.update(m, apart, 1); const [x, y] = aim.at[0], end = 1.1 - .35 * 1.0; assert.ok(Math.abs(y - 1.4) < .02 || Math.abs(y - 1.3) < .02, `the spark hangs at ${y.toFixed(2)} m`); assert.ok(x > end - .25, `the spark sits at ${x.toFixed(2)} m, the foot ends up near ${end.toFixed(2)} m`)
+  assert.deepEqual([split([.35, .65], [-5, -4.9], 1, 4.9), split([.35, .65], [4.7, 5], 1, 4.9), split([.35, .65], [5, 4.7], -1, 4.9), split([.35, .65], [0, 1], 1, 4.9)], [[0, 1], [1, 0], [0, 1], [.35, .65]], 'somebody is pushed through a wall')
 })

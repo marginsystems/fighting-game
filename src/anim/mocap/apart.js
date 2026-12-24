@@ -36,6 +36,9 @@ export function gap(a, b, dir, only, deep = .75) {          // deep: how much it
   return { gap: best, at }
 }
 
+// how much of the way each one gives: share as asked for, but nobody goes through a wall. at: both places, dir: from the first to the second
+export const split = (share, at, dir, edge) => { const wall = (i) => Math.abs(at[i]) > edge - .02 && Math.sign(at[i]) === (i ? dir : -dir); return wall(1) ? [1, 0] : wall(0) ? [0, 1] : share }
+
 // Two places, softly corrected. off[i]: metres a fighter stands beside the place of the rules
 export class Apart {
   constructor() { this.off = [0, 0]; this.reach = [0, 0] }
@@ -46,7 +49,7 @@ export class Apart {
     const dir = x[1] >= x[0] ? 1 : -1; this.fade(df)
     const at = (i) => x[i] + this.off[i] + this.reach[i]; balls[0].put(at(0), face[0]); balls[1].put(at(1), face[1]); const { most } = need(balls[0], balls[1], dir)
     if (most > .002) {
-      let s = [...share]; const wall = (i) => Math.abs(at(i)) > edge - .02 && Math.sign(at(i)) === (i ? dir : -dir); if (wall(0)) s = [0, 1]; if (wall(1)) s = [1, 0]; const go = Math.min(most, .30); this.off[0] -= dir * go * s[0]; this.off[1] += dir * go * s[1]
+      const s = split(share, [at(0), at(1)], dir, edge), go = Math.min(most, .30); this.off[0] -= dir * go * s[0]; this.off[1] += dir * go * s[1]
     }
     return [at(0), at(1)]
   }
