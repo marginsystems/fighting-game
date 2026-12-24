@@ -71,3 +71,16 @@ test('from close by the spark sits where the limb ends up, not where it passes t
   aim.update(m, apart, 1); const [x, y] = aim.at[0], end = 1.1 - .35 * 1.0; assert.ok(Math.abs(y - 1.4) < .02 || Math.abs(y - 1.3) < .02, `the spark hangs at ${y.toFixed(2)} m`); assert.ok(x > end - .25, `the spark sits at ${x.toFixed(2)} m, the foot ends up near ${end.toFixed(2)} m`)
   assert.deepEqual([split([.35, .65], [-5, -4.9], 1, 4.9), split([.35, .65], [4.7, 5], 1, 4.9), split([.35, .65], [5, 4.7], -1, 4.9), split([.35, .65], [0, 1], 1, 4.9)], [[0, 1], [1, 0], [0, 1], [.35, .65]], 'somebody is pushed through a wall')
 })
+
+test('the hand that strikes is closed, the other one stays as it was recorded', () => {
+  const HANDS = [['Hips', -1, [0, 1, 0]]]; for (const [s, z] of [['Left', -.2], ['Right', .2]]) {
+    const h = HANDS.length; HANDS.push([s + 'Hand', 0, [.4, 1.4, z]]); for (const [f, y] of [['Index', .03], ['Middle', .01], ['Ring', -.01], ['Pinky', -.03], ['Thumb', .05]]) for (let k = 1; k < 5; k++) HANDS.push([s + 'Hand' + f + k, k === 1 ? h : HANDS.length - 1, [.4 + (f === 'Thumb' ? .02 : .08) + k * .025, 1.4 + y, z]])
+  }
+  const own = HANDS.map(([name, up, p]) => ({ name, up, p, q: one })), half = own.map((b) => (/Hand(Index|Middle|Ring|Pinky)[123]$/.test(b.name) ? 55 : /Thumb[23]$/.test(b.name) ? 45 : 0) * Math.PI / 180)
+  const made = (n, k) => { const B = own.length, q = new Float32Array(n * B * 4), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3 + 1] = 1; half.forEach((a, b) => { q[(i * B + b) * 4 + 2] = -Math.sin(a * k / 2); q[(i * B + b) * 4 + 3] = Math.cos(a * k / 2) }) } return { n, q, p } }
+  const body = new Player(own, { stance: made(30, .2), jab: made(30, 1) }, { idle: { take: 'stance', loop: true }, A: { take: 'jab', strikes: ['LeftHand', 'LeftForeArm'] } })
+  const bent = (name) => { const i = own.findIndex((b) => b.name === name), a = body.D[own[i].up], b = body.D[i], d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]); return 2 * Math.acos(Math.min(1, d)) * 180 / Math.PI }
+  for (let i = 0; i < 30; i++) body.play({ name: 'idle', t: i, key: 'idle', df: 1 }); const open = bent('LeftHandIndex2'); assert.ok(open < 20, `open in the stance: ${open}`)
+  for (let i = 0; i < 9; i++) body.play({ name: 'A', t: i, key: 'A', df: 1 }); assert.ok(bent('LeftHandIndex2') > 98 && bent('LeftHandMiddle1') > 76, 'the fist is closed to the end when it lands'); assert.ok(bent('RightHandIndex2') < 60, 'the other hand is left alone'); assert.ok(body.P.flat().every(Number.isFinite))
+  for (let i = 0; i < 30; i++) body.play({ name: 'idle', t: i, key: 'idle2', df: 1 }); assert.ok(bent('LeftHandIndex2') < 20, 'and it opens again')
+})
