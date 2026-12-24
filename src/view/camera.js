@@ -78,28 +78,38 @@ export class Director {
     const h = spring(this.heat, c.k, real, c.k > this.heat.x ? 3.6 : 2.2), f = spring(this.fly, smooth(.55, 2.1, Math.max(a.y, b.y)) * this.calm, real, 5); if (h < .002 && f < .002) return p
     return { ...p, d: Math.max(p.d * (1 - .13 * h), this.least * 1.02), yaw: p.yaw - c.dir * 11 * h * (tall ? .4 : 1), pitch: p.pitch - 2.6 * h - 4.6 * f, roll: p.roll + c.dir * .9 * h }
   }
-  leaning(p, real) {
+  leaning(p, real, a, b) {
     const s = this.spot, on = !!s && s.left > 0 && !this.down; if (on) s.left -= real
     const k = spring(this.near, on ? s.power : 0, real, on ? 17 : 5.5, .9); if (!s) return p
     if (!on && Math.abs(k) < .002) { this.spot = null; return p }
-    return { ...p, at: [lerp(p.at[0], s.x, .30 * k), lerp(p.at[1], s.y, .20 * k), p.at[2]], d: p.d * (1 - .13 * clamp(k, 0, 1.8)), pitch: p.pitch - 2.2 * k, yaw: p.yaw + s.dir * 5 * k, roll: p.roll - s.dir * 1.5 * k }
+    const yaw = p.yaw + s.dir * 5 * k, pitch = p.pitch - 2.2 * k, roll = p.roll - s.dir * 1.5 * k, body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: EDGES }), w = this.whole({ x: lerp(p.at[0], s.x, .30 * k), y: lerp(p.at[1], s.y, .20 * k), d: p.d * (1 - .13 * clamp(k, 0, 1.8)), yaw, pitch, roll, fov: p.fov }, [body(a), body(b)])          // as near as it goes with both in the picture. When the angle needs more room than the fight had, the camera gives it
+    return { ...p, at: [w.x, w.y, p.at[2]], d: w.d, pitch, yaw, roll }
+  }
+  /* the nearest frame in which these bodies are whole. want: { x, y, d, yaw, pitch, roll, fov }, who: [{ x, lo, hi, air }]: feet, top of the head, room beside them, in metres.
+     Seen at an angle, one of them stands nearer to the lens than the other, so each needs its own distance. A camera that looks up lifts the nearer one and lowers the other, one that leans lifts one side */
+  whole({ x, y, d, yaw, pitch, roll, fov }, who) {
+    const th = Math.tan(fov * RAD / 2), tw = th * this.cam.aspect, s = Math.sin(yaw * RAD), c = Math.cos(yaw * RAD), up = Math.sin(pitch * RAD), lean = Math.abs(Math.sin(roll * RAD)) * c, kh = Math.cos(pitch * RAD) + th * up, kf = Math.cos(pitch * RAD) - th * up
+    const [l, r] = who[0].x < who[1].x ? who : [who[1], who[0]], kl = c / tw - s, kr = c / tw + s, mid = (l.x * kl + r.x * kr + (r.air - l.air) / tw) / (kl + kr), at = (d) => clamp(x, r.x - (d - r.air / tw) / kr, Math.max(r.x - (d - r.air / tw) / kr, l.x + (d - l.air / tw) / kl)); d = Math.max(d, (mid - l.x) * kl + l.air / tw)
+    for (let k = 0; k < 3; k++) { const m = at(d), z = (p) => (p.x - m) * s, side = (p) => Math.abs(p.x - m) * lean; for (const p of who) for (const q of who) d = Math.max(d, (p.hi - q.lo + .22 + (z(p) * (th - up) + side(p)) / kh + (z(q) * (th + up) + side(q)) / kf) / (th / kh + th / kf)) }
+    x = at(d); const z = (p) => (p.x - x) * s, room = (p) => (d - z(p)) * th - Math.abs(p.x - x) * lean, low = Math.max(...who.map((p) => p.hi + .13 - (room(p) + z(p) * up) / kh)), top = Math.min(...who.map((p) => p.lo - .09 + (room(p) - z(p) * up) / kf)); return { x, y: clamp(y, low, Math.max(low, top)), d }
   }
   swinging(p, real, a, b) {
     const s = this.arc; if (!s) return p; s.t += real; if (this.down) s.rest = Math.max(0, (s.rest ?? 1) - real / .4); const u = s.t / s.time, rest = s.rest ?? 1; if (u >= 1 || !rest) { this.arc = null; return p }          // a knock-out takes over: it fades, it never cuts
-    const tall = this.cam.aspect < 1, go = smooth(0, .8, u), up = Math.max(a.y, b.y), y = clamp(s.y * .55 + .46, .8, 1.3) + up * .4, whole = (up + HEAD + .3 - y) / Math.tan(p.fov * RAD / 2); s.w = smooth(0, .24, u) * (1 - smooth(.66, 1, u)) * smooth(0, 1, rest)
-    return this.blendPose(p, { at: [s.x + s.dir * .12, y, 0], yaw: -s.dir * lerp(16, 34, go), pitch: lerp(1.5, -3.5, go), d: Math.max(tall ? p.d * .9 : lerp(3.6, 3.05, go), up > .1 ? whole : 0), fov: p.fov, roll: s.dir * 3 * go }, s.w)
+    const tall = this.cam.aspect < 1, go = smooth(0, .8, u), yaw = -s.dir * lerp(16, 34, go), pitch = lerp(1.5, -3.5, go), roll = s.dir * 3 * go, body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: tall ? .3 : .52 }); s.w = smooth(0, .24, u) * (1 - smooth(.66, 1, u)) * smooth(0, 1, rest)
+    const { x, y, d } = this.whole({ x: s.x + s.dir * .12, y: clamp(s.y * .55 + .46, .8, 1.3) + Math.max(a.y, b.y) * .4, d: tall ? p.d * .9 : lerp(3.6, 3.05, go), yaw, pitch, roll, fov: p.fov }, [body(a), body(b)])          // as near as it goes with both from head to foot
+    return this.blendPose(p, { at: [x, y, 0], yaw, pitch, d, fov: p.fov, roll }, s.w)
   }
   knocked(p, real, a, b) {
     const k = this.down; if (!k) return p
     k.t += real; const u = k.t / k.time; if (u >= 1) { this.down = null; return p }
-    const c = k.body(), x = spring(k.at[0], c[0], real, 7), y = spring(k.at[1], c[1], real, 7), w = smooth(0, .20, u) * (1 - smooth(.66, 1, u)), go = smooth(-.1, .8, u)
-    // the last blow fell in the air: both stay whole until they are down
-    const up = Math.max(a.y, b.y), mid = Math.max(.42, y * .8 + .12) + up * .42, whole = up > .05 ? (up + HEAD + .22 - mid) / Math.tan(p.fov * RAD / 2) * Math.min(1, .7 + up * .6) : 0
-    return this.blendPose(p, { at: [x, mid, 0], yaw: k.dir * lerp(8, 38, go), pitch: lerp(1, -4.5, go), d: Math.max(lerp(4.3, 3.3, go), whole), fov: p.fov, roll: -k.dir * 2.5 }, w)
+    const c = k.body(), sx = spring(k.at[0], c[0], real, 7), sy = spring(k.at[1], c[1], real, 7), w = smooth(0, .20, u) * (1 - smooth(.66, 1, u)), go = smooth(-.1, .8, u), yaw = k.dir * lerp(8, 38, go), pitch = lerp(1, -4.5, go), roll = -k.dir * 2.5, tall = this.cam.aspect < 1
+    // the fallen lies long, so they need more room beside them than somebody who stands. Whoever is left standing stays in the picture too, from head to foot
+    const o = Math.abs(a.x - c[0]) > Math.abs(b.x - c[0]) ? a : b, lies = 1 - clamp(c[1] / .9, 0, 1), { x, y, d } = this.whole({ x: sx, y: Math.max(.42, sy * .8 + .12), d: lerp(4.3, 3.3, go), yaw, pitch, roll, fov: p.fov }, [{ x: c[0], lo: Math.max(0, c[1] - .95), hi: c[1] + .95, air: tall ? .4 : lerp(.52, .95, lies) }, { x: o.x, lo: o.y, hi: o.y + HEAD, air: tall ? .3 : .5 }])
+    return this.blendPose(p, { at: [x, y, 0], yaw, pitch, d, fov: p.fov, roll }, w)
   }
 
   update(real, a, b) {
-    this.t += real; const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real), real, a, b), real, a, b)); let p = calm
+    this.t += real; const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real, a, b), real, a, b), real, a, b)); let p = calm
     if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
     else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
     this.now = p; this.focus = (this.shot && p.focus) || null

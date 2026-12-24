@@ -45,3 +45,14 @@ test('a heavy counter swings the picture around the blow once, keeps both in it,
   const k = new Director(16 / 9); k.reset(a, b); for (let i = 0; i < 30; i++) k.update(1 / 60, a, b); k.swing({ x: .2, y: 1.4, dir: 1 }); let was = null, most = 0; for (let i = 0; i < 120; i++) { if (i === 34) k.knock({ body: () => [.6, .8], dir: -1 }); k.update(1 / 60, a, b); if (was) most = Math.max(most, k.cam.position.distanceTo(was)); was = k.cam.position.clone() } assert.ok(most < .24, `a knock-out in the middle of it makes the picture jump by ${most.toFixed(2)} m`)
   const calm = new Director(16 / 9); calm.reset(a, b); calm.calm = .3; assert.equal(calm.swing({ x: 0, y: 1, dir: 1 }), false, 'a calm camera stays calm')
 })
+
+for (const aspect of [16 / 9, 2.16, .5]) test(`around a counter and a knock-out both stay in the picture from head to foot at ${aspect.toFixed(2)}`, () => {
+  let worst = 0; const look = (d, a, b, tall) => { for (const [f, h] of [[a, HEAD], [b, tall]]) for (const y of [0, h]) worst = Math.max(worst, ...on(d, f.x, f.y + y).map(Math.abs)) }
+  for (const far of [.7, 1.5, 2.6, 3.8]) for (const dir of [1, -1]) for (const x0 of [-2.2, 0, 2.2]) {
+    const a = { x: x0 - dir * .4, y: 0 }, b = { x: x0 + dir * .4, y: 0 }, d = new Director(aspect); d.reset(a, b); d.t = 9; assert.ok(d.swing({ x: x0, y: 1.3, dir }))          // thrown back while the picture swings around the blow
+    for (let i = 0; i < 80; i++) { const u = Math.min(1, i / 40); b.x = x0 + dir * (.4 + far * u); b.y = 1.1 * 4 * u * (1 - u); d.update(1 / 60, a, b); look(d, a, b, HEAD) }
+    b.x = x0 + dir * .4; b.y = 0; d.reset(a, b); d.knock({ body: () => [b.x, b.y + (b.y > 0 || b.x === x0 + dir * .4 ? .95 : .18)], dir })
+    for (let i = 0; i < 160; i++) { const u = Math.min(1, i / 60); b.x = x0 + dir * (.4 + far * u); b.y = .8 * 4 * u * (1 - u); d.update(1 / 60, a, b); look(d, a, b, u < 1 ? 1.5 : .5) }
+  }
+  assert.ok(worst < 1, 'somebody reached ' + worst.toFixed(3))
+})
