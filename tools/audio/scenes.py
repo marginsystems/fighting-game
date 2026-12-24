@@ -213,7 +213,7 @@ def blaze(r):
     s = 2.8; f = bed(FIRE[1], s, .3 + K, 60, 9000) + .7 * bed(FIRE[0], s, 2. + K, 50, 3000); e = curve([(0, 0), (.09, 1), (.5, .7), (1.5, .5), (s, 0)], s); g = pink(s, 31 + K, True); x = mix([(layer(r, LIGHT, 1.4, .8, cut=35, half=.28, drive=5), 0, 0, 0), (layer(r, BANG, .4, .6, cut=100, half=.06), .01, -5, 0), (spread(even(f * e[:len(f)])), 0, -1, 0), (bp(g, 400, 5000, 1) / np.std(g) * .06 * e[:len(g), None], 0, -3, 0), (thump(r, 90, 36, 1.2, .2, .08, 7), .02, -4, 0)], s); return done(fade(sat(x, 4), .003, .6), -12.5)
 
 
-def fists(r): x = mix([(lp(layer(r, FIST, .3, .7, cut=60, half=.06, drive=4), 1100), 0, 0, 0), (lp(layer(r, THUD + BUMP, .4, .95, cut=70, half=.05), 1400), 0, -1, 0), (layer(r, SHEET, .25, 1.1, cut=1200, top=4200, half=.04), .004, -13, 0), (thump(r, 125, 70, .2, .035, .02, 6), 0, -4, 0)]); return done(mono(x), -14)
+def fists(r): x = mix([(lp(layer(r, FIST, .3, .7, cut=60, half=.05, drive=4), 1300), 0, -2, 0), (lp(layer(r, BUMP, .5, .85, cut=60, half=.08), 2200), 0, 0, 0), (layer(r, SHEET, .45, .8, cut=350, top=3800, half=.07), .004, -3, 0), (layer(r, STEEL, .3, .5, .08, cut=260, top=2600, half=.035), .012, -9, 0), (thump(r, 115, 66, .2, .035, .02, 6), 0, -7, 0)]); return done(mono(x), -14)
 
 
 def bell(r):

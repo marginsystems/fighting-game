@@ -1,7 +1,7 @@
 """Speaks the raw takes for voices.py with an open speech engine. Runs in its own Python, slow, only needed once.
 
 Engine: Qwen3-TTS (pip install qwen-tts), model Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign, both Apache 2.0. The voices are designed
-from the words below, nobody was cloned. The takes stay in work/takes/<voice>/<line>_<seed>.wav; voices.py picks and works on them.
+from the words below, nobody was cloned. The takes go to work/takes/<voice>/<line>_<seed>.wav; voices.py picks and works on them. The ones that are used are kept in takes/ as Opus files of 72 kbit/s.
 The random seed is set once per batch (seed * 1000 + place of the batch), so a take comes back bit by bit only in the same batch.
 In the crowd, takes 1 and 2 of the name were spoken as "Mako!"; from 3 on it is spelled "Mayko!", which gives the right vowel.
 The announcer says it right from "Mako." alone, but swallows the second syllable before "wins": there it is "Mayko... wins.", with a pause.

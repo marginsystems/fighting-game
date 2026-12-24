@@ -136,7 +136,7 @@ def parry(r):
 
 def tech(r):
     """both pull free: cloth, two hands, boots"""
-    x = mix([(layer(r, SLAP, .14, .9, cut=250, half=.03), 0, -4, 0), (layer(r, FIST, .2, .9, cut=90, half=.04), .035, -4, 0), (layer(r, CLOTH, .3, .9, cut=250, half=.08), .0, -6, 0), (thump(r, 170, 80, .22, .035, .02, 5), .035, -5, 0)]); return done(glue(x, 3), -14)
+    x = mix([(layer(r, SLAP, .16, .72, cut=200, top=5000, half=.03), 0, -5, 0), (layer(r, SLAP, .14, .95, cut=320, top=6000, half=.022), .042, -7, 0), (layer(r, CLOTH, .4, .95, cut=250, half=.11), 0, 0, 0), (layer(r, CLOTH, .3, .8, cut=250, half=.08), .05, -3, 0), (swing(r, SWISH + SWIPE, .24, .8, 300, 3600, .4), .03, -3, 0), (layer(r, FIST, .2, .8, cut=80, half=.04), .042, -5, 0), (thump(r, 150, 78, .2, .03, .02, 3), .042, -8, 0)]); return done(bell(x, 3000, -2, .8), -14)
 
 
 # air

@@ -5,14 +5,10 @@ import { createStageSound } from './conductor.js'
 import { createEvents } from '../events.js'
 import { silentGame } from './silent.js'
 import { createAI } from '../game/ai.js'
+import { toWav } from './wav.js'
 
+export { toWav }
 const RATE = 48000; let bank = null
-
-export function toWav(buffer) {
-  const n = buffer.length, ch = buffer.numberOfChannels, v = new DataView(new ArrayBuffer(44 + n * ch * 2)), s = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0))), d = [...Array(ch).keys()].map((c) => buffer.getChannelData(c))
-  s(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, buffer.sampleRate, true); v.setUint32(28, buffer.sampleRate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * ch * 2, true)
-  let p = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { v.setInt16(p, Math.max(-1, Math.min(1, d[c][i])) * 32767, true); p += 2 } return v.buffer
-}
 
 // runs `play(show, M)` against a silent film of `seconds` and returns the sound as an AudioBuffer
 export async function renderSound(seconds, play, { seed = 7, only = null } = {}) {

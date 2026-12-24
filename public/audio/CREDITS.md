@@ -4,7 +4,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 
 | By | Recordings | Licence |
 | --- | --- | --- |
-| Qwen team | every spoken word, the names the crowd calls and two cries of Sable: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |
+| Qwen team | every spoken word, the names the crowd calls and some cries of Sable: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |
 | Masanori Morise | [WORLD](https://github.com/mmorise/World), takes a voice apart and builds it again | modified BSD |
 | Karoryfer Samples | [karoryfer.big-rusty-drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums), instrument samples | CC0 |
 | Versilian Studios | [VCSL](https://github.com/sgossner/VCSL), instrument samples | CC0 |
@@ -112,7 +112,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 | Ravetracer | [rain_thunder_04.wav](https://freesound.org/s/432101/) | CC0 |
 | rcroller | [BIG THUNDER recorded in stereo with rain fall an](https://freesound.org/s/424136/) | CC0 |
 | ReadeOnly | [cannon_boom7.wav](https://freesound.org/s/186951/) | CC0 |
-| Reitanna | [surprised gasps.wav](https://freesound.org/s/232472/), [laugh what the f.wav](https://freesound.org/s/241546/), [grunt2.wav](https://freesound.org/s/242622/), [grunt.wav](https://freesound.org/s/242623/), [long sigh.wav](https://freesound.org/s/242907/), [no air.wav](https://freesound.org/s/252236/), [yet another scream again.wav](https://freesound.org/s/343930/), [OHVD!!.wav](https://freesound.org/s/343948/), [so frustrated.wav](https://freesound.org/s/344000/), [cracky ah.wav](https://freesound.org/s/344028/), [yell inhale.wav](https://freesound.org/s/344056/), [deep sigh and exhale.wav](https://freesound.org/s/351160/) | CC0 |
+| Reitanna | [surprised gasps.wav](https://freesound.org/s/232472/), [laugh what the f.wav](https://freesound.org/s/241546/), [grunt2.wav](https://freesound.org/s/242622/), [grunt.wav](https://freesound.org/s/242623/), [long sigh.wav](https://freesound.org/s/242907/), [no air.wav](https://freesound.org/s/252236/), [yet another scream again.wav](https://freesound.org/s/343930/), [OHVD!!.wav](https://freesound.org/s/343948/), [cracky ah.wav](https://freesound.org/s/344028/), [yell inhale.wav](https://freesound.org/s/344056/), [deep sigh and exhale.wav](https://freesound.org/s/351160/) | CC0 |
 | richmanos | [Chapa.wav](https://freesound.org/s/430686/) | CC0 |
 | ryanconway | [Mischievous Laugh 1](https://freesound.org/s/239575/) | CC BY 3.0 |
 | Ryding | [Ambience_Walla_Vasaloppsrestaurangen.wav](https://freesound.org/s/338964/) | CC BY 3.0 |

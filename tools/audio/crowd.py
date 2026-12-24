@@ -80,7 +80,7 @@ def murmur(r):
 
 def shout(r, word, near):
     """one of them shouts, as a list of (sound, seconds from the beat): the first vowel lands on the beat, the second half of a name on the half beat, like everybody's"""
-    F = sorted(glob.glob(f'{HOME}/takes/crowd/{word}_*.wav')); x = load(F[int(r.integers(len(F)))]); e = follow(bp(x, 250, 3500, 1), .003, .014); top = e.max(); on = int(np.argmax(e > .3 * top)); k = .88 + .18 * r.random(); a = max(0, on - n_of(.17 if word == 'sable' else .07))
+    F = sorted(glob.glob(f'{HOME}/takes/crowd/{word}_*.wav') or glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'takes', 'crowd', f'{word}_*.opus'))); x = load(F[int(r.integers(len(F)))]); e = follow(bp(x, 250, 3500, 1), .003, .014); top = e.max(); on = int(np.argmax(e > .3 * top)); k = .88 + .18 * r.random(); a = max(0, on - n_of(.17 if word == 'sable' else .07))
     air = 3000 + 1500 * r.random() if not near else 7500; loud = gain(-2 - 3 * r.random() if near else -9 - 8 * r.random()) * .1 / (np.std(x[on:on + n_of(.3)]) + 1e-6); clean = lambda y: bp(fade(speed(y, k), .004, .05), 190, air, 1) * loud
     if word == 'hey': return [(clean(x[a:a + n_of(.6)]), (a - on) / SR / k)]
     dip = on + n_of(.07) + int(np.argmin(e[on + n_of(.07):on + n_of(.32)])); two = dip + int(np.argmax(e[dip:dip + n_of(.2)] > .35 * e[dip:dip + n_of(.25)].max())); return [(clean(x[a:dip]), (a - on) / SR / k), (clean(x[dip:dip + n_of(.55)]), BEAT * .4 + (dip - two) / SR / k)]

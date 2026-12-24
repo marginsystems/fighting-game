@@ -22,7 +22,9 @@ K = 0                                    # which variation is being made
 
 def level(x, sec=2.): e = lp(np.maximum(follow(x, .2, .5), 1e-5), 1 / sec, 1); return x * np.median(e) / np.maximum(e, np.median(e) * .3)   # evens out slow changes, so that a loop has no landmark
 def spread(x, ms=23): d = n_of(ms / 1000); s = hp(x - np.r_[np.zeros(d), x[:-d]] * .7, 160); return np.stack([x + .45 * s, x - .45 * s], axis=1)  # one microphone made wide, low end stays in the middle
-def wrap(x, sec): return loop(x, sec, 1.5)
+def wrap(x, sec, calm=.6):
+    """a loop without a place one would know again: what stands out for half a second is brought back by `calm` (1 = completely), across the seam too"""
+    y = loop(x, sec, 1.5); w = n_of(.6); m = np.mean(y ** 2, axis=1); c = np.cumsum(np.r_[m[-w:], m, m[:w]]); e = np.sqrt((c[2 * w:] - c[:-2 * w])[:len(m)] / (2 * w)); g = np.clip((np.median(e) / e) ** calm, .4, 2.5); return y * g[:, None]
 
 
 def bed(n, sec, start=.3, lo=30, hi=16000):
@@ -39,13 +41,13 @@ def furnace(r):
 
 
 def rain(r):
-    s = 17.6; roof = bed(ROOF[0], s, .2, 180, 9000) + .5 * bed(ROOF[1], s, .3, 500, 12000); far = bed(ROOF[2], s, .3, 300, 7000); a, b = roof, np.roll(roof, n_of(5.3)); x = np.stack([a * .8 + far * .5, b * .8 + np.roll(far, n_of(3.1)) * .5], axis=1) * .1; return wrap(hp(bell(x, 2600, -3, .8), 160), 16.)
+    s = 17.6; roof = bed(ROOF[0], s, .2, 180, 9000) + .5 * bed(ROOF[1], s, .3, 500, 12000); far = bed(ROOF[2], s, .3, 300, 7000); a, b = roof, np.roll(roof, n_of(5.3)); x = np.stack([a * .8 + far * .5, b * .8 + np.roll(far, n_of(3.1)) * .5], axis=1) * .1; return wrap(hp(bell(x, 2600, -3, .8), 160), 16., .95)
 
 
 def works(r):
     """fans, belts, a big motor two halls away"""
     s = 25.6; L = 24.; t = np.arange(n_of(s)) / SR; fan = bed(SHOP[0], s, 1., 40, 2500) * .5 + bed(SHOP[1], s, .2, 30, 260) * .35; hum = sum(np.sin(2 * np.pi * f * t + p) * g for f, p, g in ((50, 0, .5), (100, 1, .8), (150, 2, .25), (200, .5, .3), (300, 1.7, .1))) * (1 + .2 * np.sin(2 * np.pi * t * 2 / L)); belt = bed(SHOP[2], s, .2, 200, 6000) * .18
-    x = room(spread(fan * .1 + hum * .035 + belt * .08), FAR, -3, -5, False); return wrap(hp(x, 38), L)
+    x = room(spread(fan * .1 + hum * .035 + belt * .08), FAR, -3, -5, False); return wrap(hp(x, 38), L, .85)
 
 
 def hammer(r):

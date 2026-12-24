@@ -13,7 +13,7 @@ export function createCrowd(M, music) {
         case 'fight': stir(.2, t); break
         case 'hit': {
           const big = e.kind === 'crush' ? 2 : e.kind === 'heavy' ? 1 : 0; stir([.03, .11, .22][big] + (e.counter ? .12 : 0), t); if (e.dead) return
-          if (e.last || big === 2) say('gasp', t, { db: 0, rest: 2.2, odds: .85, wait: .1 }); else if (big || e.counter) say('ooh', t, { db: e.counter ? 0 : -2.5, rest: 1.8, odds: e.counter ? .9 : .5 }); break
+          if (e.last || big === 2) say('gasp', t, { db: 0, rest: 2.2, odds: .85, wait: .1 }); else if (e.punish) say('cheer', t, { db: -5, rest: 2.6, wait: .1 }); else if (big || e.counter) say('ooh', t, { db: e.counter ? 0 : -2.5, rest: 1.8, odds: e.counter ? .9 : .5 }); break
         }
         case 'combo': if (e.hits) chain = e.hits; else { if (chain >= 5) say('cheer', t, { db: Math.min(0, chain - 9), rest: 3, wait: .1 }); chain = 0 } break
         case 'parry': stir(.15, t); say('ooh', t, { db: -1, odds: .8 }); break

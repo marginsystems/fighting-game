@@ -31,7 +31,9 @@ export function createFight(M) {
       let at = t + (until(move, h.from) - (s.passed || 0)) * F - PEAK[name] - .012, skip = 0; if (at < t) { skip = Math.min(PEAK[name] * .8, t - at); at = t }
       s.list.push(M.play(name, { at, from: skip, db: (i ? -3 : 0) + (move.special ? 1 : 0), rate: WEAR[who].deep * near(.05), pan: pan(s.x), group: 'hits', rise: skip ? .012 : 0 }))
       if (who === 'sable' && (move.special || move.super)) s.list.push(M.play('blade_air', { at: at + .02, db: -3, rate: near(.06), pan: pan(s.x) }))
-      if (who === 'mako' && h.kind !== 'lash' && (big || move.special)) s.list.push(M.play('chain_air', { at, db: -9, rate: near(.06) * .92, pan: pan(s.x) }))
+      // four blows like a riveting hammer: each has a knock of steel in it, whether it meets something or not
+      if (who === 'mako' && s.move === 'S') { const pin = M.play('steel', { at: Math.max(t, t + (until(move, h.from) - (s.passed || 0)) * F - .006), db: -8 + i * .7, rate: (1.1 + i * .05) * near(.03), pan: pan(s.x) }); if (pin) pin.own = true; s.list.push(pin) }
+      else if (who === 'mako' && h.kind !== 'lash' && (big || move.special)) s.list.push(M.play('chain_air', { at, db: -9, rate: near(.06) * .92, pan: pan(s.x) }))
     })
   }
   const quiet = (side, t) => { const s = swings[side]; if (!s) return; for (const h of s.list) if (h && h.at > t - .5) M.stop(h, Math.max(t, h.at > t ? h.at : t), .02); s.list = [] }
@@ -46,10 +48,10 @@ export function createFight(M) {
     hit(e, t) {
       const kind = HARD[e.kind] === undefined ? 'solid' : e.kind, h = HARD[kind], who = cast[e.side], by = cast[e.by], w = WEAR[who], p = pan(e.x), extra = e.counter ? 1.5 : 0
       quiet(e.side, t); const s = swings[e.by]
-      if (s) for (const a of s.list) if (a && a.at <= t) M.stop(a, t + .01, .05)
+      if (s) for (const a of s.list) if (a && a.at <= t && !a.own) M.stop(a, t + .01, .05)
       back(e.dead ? 'crush' : kind, t)
       const size = e.dmg ? Math.max(-2.5, Math.min(1.5, (e.dmg - [30, 58, 96, 120][h]) / 40)) : 0
-      M.play(`blow_${kind}`, { at: t, db: size + extra - (e.armor ? 3 : 0), rate: near(.045) * (who === 'mako' ? .96 : 1.03), pan: p })
+      M.play(`blow_${kind}`, { at: t, db: [-.8, .6, 0, 0][h] + size + extra - (e.armor ? 3 : 0), rate: near(.045) * (who === 'mako' ? .96 : 1.03), pan: p })
       M.play(e.level === 'high' ? w.high : e.level === 'low' ? w.low : w.mid, { at: t, db: [-3, -4, -6, -8][h], rate: near(.07), pan: p })
       if (h >= 2 && by) M.play(WEAR[by].tool, { at: t + .002, db: -10, rate: near(.08) * .9, pan: p })
       if (e.armor) M.play('steel', { at: t, db: -2, rate: .8 * near(.05), pan: p })

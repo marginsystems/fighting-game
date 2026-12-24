@@ -1,6 +1,6 @@
 """Voices: the announcer, Mako and Sable. Writes work/out/voices/<name>_<n>.wav (48 kHz, mono).
 
-Words come from an open speech engine (voices_engine.py, takes in work/takes), grunts, pain and breath from free recordings.
+Words come from an open speech engine (voices_engine.py, the takes that are used lie in takes/), grunts, pain and breath from free recordings.
   python voices.py            everything
   python voices.py call mako  only these"""
 import os, sys
@@ -104,7 +104,9 @@ def falling(x, a=1., b=.7, hold=.25):
     return CubicSpline(np.arange(len(x)), lp(x, 14000, 4))(np.interp(k, at, np.arange(len(x))))
 
 
-def take(voice, line, seed): return load(os.path.join(HOME, 'takes', voice, f'{line}_{seed}.wav'))
+def take(voice, line, seed):
+    """a spoken line as the engine gave it. The ones that are used lie in takes/ as Opus files, so nobody needs the engine to build the voices"""
+    p = os.path.join(HOME, 'takes', voice, f'{line}_{seed}.wav'); return load(p if os.path.exists(p) else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'takes', voice, f'{line}_{seed}.opus'))
 def put(name, n, x): save(os.path.join(OUT, f'{name}_{n}.wav'), x)
 
 
@@ -247,7 +249,7 @@ def sable():
         'shout': [s(clip('343930'), .14, .66, .72, end=.14), s(clip('344056'), .05, .6, .74, end=.1), s(clip('344028'), .05, .98, .66, end=.12), s(take('sable', 'yell_2', 1), .08, .7, .95, end=.1)],
         'pain_light': [s(a, 3.8, 4.21, .88), s(clip('425782'), .95, 1.28, .92, much=.45, end=.12), winded(s(clip('241546'), .45, .8, .94), .08, huff(2.6, 2.98)), winded(t('blow_1', 1, .88), .08, huff(.13, .52)), s(a, 18.62, 19.06, .84), s(o, 4.7, 5.08, .9)],
         'pain_heavy': [winded(t('hit_4', 4, .86), .1, huff(3.44, 3.95)), winded(s(clip('232472'), 2.31, 2.78, .88), .08, huff(1.82, 2.09)), s(a, 22.6, 23.23, .82), s(b, 15.17, 15.95, .9), s(b, 4.65, 5.68, .85), s(o, 2.4, 3.1, .82)],
-        'ko': [winded(s(clip('343948'), 0, .62, .76, fall=.5, end=.3, rough=-13), .52, s(clip('351160'), .95, 1.75, .8, much=.5, end=.25), -5, end=.2), s(take('sable', 'fall_2', 3), 0, 1.8, .95, end=.2), s(clip('344000'), 5.2, 6.5, .82, fall=.6, end=.3)],
+        'ko': [winded(s(clip('343948'), 0, .62, .67, fall=.5, end=.3, rough=-13), .52, s(clip('351160'), .95, 1.75, .72, much=.5, end=.25), -5, end=.2), s(take('sable', 'fall_2', 3), 0, 1.8, .95, end=.2), s(b, 15.17, 16.2, .76, fall=.55, end=.3)],
         'breath': [s(lungs, 1.78, 3.3, .88, much=.5, end=.12, floor=-60), s(clip('242907'), .07, 1.38, .82, much=.5, end=.12, floor=-60), s(lungs, .12, 1.7, .88, much=.5, end=.12, floor=-60), s(clip('337632'), .48, 1.45, .95, much=.5, end=.12, floor=-60)],
         'jump': [s(a, 11.45, 11.8, .7), s(clip('232472'), 4.58, 5.0, .9), s(b, 20.4, 20.7, .8)],
         'land_hurt': [s(a, 9.23, 9.73, .74), s(clip('252236'), .02, .5, .8), huff(3.44, 3.95, .86, much=.8)],

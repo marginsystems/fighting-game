@@ -8,10 +8,11 @@ async function get(url, kind) {
   }
 }
 
-// rate: samples a second the sounds are kept at. small: music, beds and voices take half the memory (phones)
+// rate: samples a second the sounds are kept at. small: for phones, music, beds and voices take half the memory, blows two thirds, and one file is decoded after the other, so there is never room needed for all of them at once
 export async function loadBank({ base, rate = 48000, small = false, onProgress = () => {} }) {
   const list = await get(base + 'bank.json', 'json'), sounds = {}, files = {}, all = list.files.reduce((n, f) => n + f.bytes, 0), decoders = {}
-  let done = 0
+  let done = 0, turn = Promise.resolve()
+  const queue = (fn) => (small ? (turn = turn.then(fn, fn)) : fn())
   // an offline context may decode before the first click, and brings the sound to its own rate
   const decoder = (r) => (decoders[r] ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, r))
   const decode = async (raw, r) => {
@@ -20,7 +21,7 @@ export async function loadBank({ base, rate = 48000, small = false, onProgress =
   }
   for (const [name, takes] of Object.entries(list.sounds)) sounds[name] = takes.map(([file, start, length, loop, word = length]) => ({ file, start, length, loop: !!loop, word }))      // word: when a spoken line is over and only the hall still rings
   await Promise.all(list.files.map(async (f) => {
-    const raw = await get(`${base}${f.url}?v=${f.v}`, 'arrayBuffer'), buffer = await decode(raw, small && /^(place|crowd|music|score|voice)/.test(f.name) ? 24000 : rate)
+    const raw = await get(`${base}${f.url}?v=${f.v}`, 'arrayBuffer'), buffer = await queue(() => decode(raw, !small ? rate : /^(place|crowd|music|score|voice)/.test(f.name) ? 24000 : 32000))
     // the tick at the head tells how far this browser's decoder shifted everything
     const d = buffer.getChannelData(0), n = Math.min(d.length, Math.round(.14 * buffer.sampleRate)); let top = 0, at = 0
     for (let i = 0; i < n; i++) if (Math.abs(d[i]) > top) { top = Math.abs(d[i]); at = i }
