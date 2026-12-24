@@ -16,4 +16,4 @@ def field(P):
     mo = cells(P, .046, 43); mole = np.exp(-(mo[..., 0] / (.018 + .022 * mo[..., 2])) ** 4) * (mo[..., 2] > .62)
     c1 = cells(P, .00105, 3); net = smooth(.0, .16, c1[..., 1] - c1[..., 0]); pore = cells(P, .0034, 11); hole = np.exp(-(pore[..., 0] / .10) ** 2) * (pore[..., 2] > .35)
     return dict(melanin=.50 + .09 * big + .05 * mid + .035 * small + .28 * spot + 1.0 * mole + .08 * hole, blood=.46 + .09 * red + .07 * mid + .06 * small + .2 * mole + .22 * hole, yellow=.3 * smooth(0, 1, big + .3),
-                rough=.50 + .06 * mid + .05 * small + .05 * (1 - net), h=(net - 1) * .000045 - hole * .00007 + noise(P, .0045, 12, 3) * .00006)
+                rough=.60 + .06 * mid + .06 * small + .06 * (1 - net), h=(net - 1) * .000045 - hole * .00007 + noise(P, .0045, 12, 3) * .00006)

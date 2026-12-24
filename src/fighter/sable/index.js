@@ -10,7 +10,7 @@ const LOOK = {
   hair_shaved: { density: 120, coat: 0, width: .000075, length: .0042, soft: .0045, shades: .5, grey: 0, lift: .45 },       // cut with clippers: single dark hairs, no soft undercoat, the stubble in her skin picture gives the tone
   hair_brow: { colour: 0x32241d, coat: .30, density: 140, width: .000028, length: .0070, lift: .2 },         // a little lighter than the hair on her head
   hair_lash: { width: .000027, count: 116, length: .0076 },                      // fine lashes without paint
-  skin_head: { pores: .25 }, skin_body: { pores: .5 },                          // her own pictures carry pores already: the full relief on top turns skin into orange peel
+  skin_head: { pores: .12 }, skin_body: { pores: .25 },                         // her own pictures carry pores already: much more of the shared relief on top turns skin into hammered metal under a lamp from the side
   cloth_top: { fuzz: [.018, .021, .024] }, cloth_leggings: { fuzz: [.018, .021, .024] },       // smooth sports cloth has little fluff: with more of it black turns grey under the lamps
   leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0 },    // a nail is smooth
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in

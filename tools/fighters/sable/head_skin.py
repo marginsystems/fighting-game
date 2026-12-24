@@ -74,13 +74,27 @@ def occlusion(parts, v, n, rays=160, far=.12):
     return (out / rays).astype(F32)
 
 
+def shelter(parts, v, n, rays=96):
+    """how much of the light from above gets to every vertex. Only what hangs close over it counts, 13 mm and less in full, 30 mm not at all: the upper lid, the upper lip, the rim of a nostril.
+    Phones draw without her own fine shadows: there the edge of the lower lid would shine like a white wire under every lamp"""
+    import trimesh
+    from trimesh.ray.ray_pyembree import RayMeshIntersector
+    off, V, F = 0, [], []
+    for a, b in parts: V.append(a); F.append(b + off); off += len(a)
+    R = RayMeshIntersector(trimesh.Trimesh(np.concatenate(V), np.concatenate(F), process=False)); i = np.arange(rays) + .5; ph = np.pi * (1 + 5 ** .5) * i; ct = 1 - i / rays * (1 - np.cos(np.radians(52))); st = np.sqrt(1 - ct ** 2)
+    got, all_ = np.zeros(len(v)), np.zeros(len(v))
+    for d in np.stack([st * np.cos(ph), ct, st * np.sin(ph)], 1):
+        w = n @ d; k = np.where(w > .02)[0]; o = (v + n * 3e-4)[k]; tri, ray, loc = R.intersects_id(o, np.repeat(d[None], len(k), 0), multiple_hits=False, return_locations=True); dist = np.full(len(k), 9.); dist[ray] = np.linalg.norm(loc - o[ray], axis=1); got[k] += w[k] * smooth(.013, .030, dist); all_[k] += w[k]
+    return np.where(all_ > rays * .05, got / np.maximum(all_, 1e-9), 1).astype(F32)
+
+
 MOLES = [((.1115, 1.5700, .0335), .0011, 1.5), ((.0990, 1.5520, -.0390), .0008, 1.2), ((.0830, 1.5890, .0615), .0007, 1.0), ((.1165, 1.6610, -.0190), .0009, 1.1), ((.0700, 1.5450, .0560), .0013, 1.6), ((.0560, 1.5000, .0420), .0012, 1.3), ((.0960, 1.6050, -.0520), .0006, .9)]
 MARKS = [((.1130, 1.5290, .0190), .0022), ((.0890, 1.5560, .0480), .0019), ((.1000, 1.5450, -.0330), .0024), ((.1130, 1.6760, .0240), .0017), ((.0790, 1.5700, -.0590), .0021)]
 
 
 def head(size):
     from time import time; t0 = time(); D = load('head'); full = dict(np.load(os.path.join(CACHE, 'head_full.npz')).items()); f, uv, src, lm = D['f'], D['uv'], full['src'], full['lm']; v, n = back(D['v']).astype(F32), unspin(D['n']).astype(F32)
-    E = load('eyes'); T = load('teeth'); B = body.fine(1); bt = B['tri'][(B['v'][B['tri']][:, :, 1].max(1) < 1.516) & (B['v'][B['tri']][:, :, 1].min(1) > 1.25)]; ao = occlusion([(v, f), (back(E['v']), E['f']), (back(T['v']), T['f']), (back(B['v']), bt)], v, n); K = Paint(v, f, uv, n, size); p, x, y, z, a = K.p, K.x, K.y, K.z, K.a; dist = K.of(full['d'].astype(F32)); own = smooth(.002, .032, dist); low = np.where(own < 1)[0]; P = place(p[low]).astype(F32); plain = tone.field(P); plain['h'] = plain['h'] * .6;          # the body's picture is coarser and shows less of the fine relief
+    E = load('eyes'); T = load('teeth'); B = body.fine(1); bt = B['tri'][(B['v'][B['tri']][:, :, 1].max(1) < 1.516) & (B['v'][B['tri']][:, :, 1].min(1) > 1.25)]; round_ = [(v, f), (back(E['v']), E['f']), (back(T['v']), T['f']), (back(B['v']), bt)]; ao, top = occlusion(round_, v, n), shelter(round_, v, n); K = Paint(v, f, uv, n, size); p, x, y, z, a = K.p, K.x, K.y, K.z, K.a; dist = K.of(full['d'].astype(F32)); own = smooth(.002, .032, dist); low = np.where(own < 1)[0]; P = place(p[low]).astype(F32); plain = tone.field(P); plain['h'] = plain['h'] * .6;          # the body's picture is coarser and shows less of the fine relief
     AO = np.clip(K.of(ao), 0, 1); G = K.spot; print('ready', round(time() - t0, 1), len(p))
     N1, N2, N3, N4 = noise(p, .026, 1, 2), noise(p, .0072, 2, 3), noise(p, .0021, 3, 2), noise(p, .0006, 4, 1); taut = K.of(stretched(D, v, f)); N3, N4 = N3 * (1 - .85 * taut), N4 * (1 - .85 * taut)
     L = lips(p, lm); below = smooth(1.560, 1.553, y); lip = smooth(-.0005 - .0005 * below, .0007 + .0003 * below, L + N3 * .0006 + N4 * .0002); hair = hair_area(x, y, z); front = smooth(.045, .085, x)
@@ -152,8 +166,10 @@ def head(size):
     for at, rad, amt in MOLES: d = np.linalg.norm(p - np.array(at, F32), axis=1); h += smooth(rad * 1.2, 0, d) * rad * .22
     mix(h, 'h'); N = bump(K.P2, K.N2, K.full(h / 1.0112), K.mask); nm = normal_map(v, f, uv, n, N, K.mask)
     # ---- roughness, occlusion, masks
-    oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .545 - .165 * oil + .035 * N2 + .045 * N3 + .03 * N4 - lip * (.10 + .10 * smooth(.0004, .0030, L) - .10 * crease) - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
-    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += lining * .35 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(np.maximum(hole, lining * .5), ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); tear = np.maximum(K.line(lids[1][2:-1:3], .0007, False), K.line(lids[3][2:-1:3], .0007, False)); ro = ro + (.20 - ro) * np.maximum(tear * .85, flesh);          # the lower lid is wet at its edge, the flesh in the corner everywhere
+    oil = np.clip(nose * .9 + G((.118, 1.655, 0), .022) * .7 + brow_h * .5 + chin * .4 + G((.099, 1.606, .050), .012) * .35, 0, 1); ro = .66 - .17 * oil + .045 * N2 + .055 * N3 + .035 * N4 - lip * (.215 + .10 * smooth(.0004, .0030, L) - .10 * crease) - .06 * lid - .12 * corner + .05 * scar; ro = ro + (.90 - ro) * np.clip(shade * 1.45, 0, 1)
+    pits = np.clip(-h / .00005, 0, 1); ro += pits * .07; nook = np.maximum(ear * smooth(.86, .50, AO), notch); ro += lining * .35 + .13 * ear + .12 * nook; mix(ro, 'rough'); ear_hole = ear * smooth(.45, .25, AO); occ = np.maximum(.72, np.clip(.62 + .42 * AO, 0, 1) * (1 - pits * .10)) * (1 - .66 * np.maximum(np.maximum(np.maximum(hole, lining * .5), ear_hole), nook * .8)) * (1 - np.clip(shade * 1.4, 0, 1) * (.42 - .20 * dots)) * (1 - .45 * inside) * (1 - .35 * end) * (1 - .62 * wall); ro = ro + (.72 - ro) * np.maximum(end, wall); ro = ro + (.20 - ro) * flesh          # the flesh in the inner corner is wet. The game draws the wet edge of the lids itself
+    edge = np.maximum(K.line(lids[1][2:-1:3], .0040, False), K.line(lids[3][2:-1:3], .0040, False)); most = .20 + .68 * edge + .22 * lip          # how much of the light it may take: most of it on the edge of the lower lids, less between the lips, because the mouth can open, and little elsewhere
+    occ *= 1 - np.minimum(most, .88) * (1 - np.clip(K.of(top), 0, 1) ** 3) * smooth(.05, .45, K.n[:, 1])
     thin = np.clip(.02 + .85 * ear + .55 * G((.1240, 1.5865, .0160), .0060) + .28 * G((.142, 1.595, 0), .010) + .42 * lip + .5 * lid + .4 * flesh, 0, 1) * (1 - np.clip(shade * 1.2, 0, 1)) * (1 - lining)
     sweat = np.clip(brow_h * .9 + G((.080, 1.660, .062), .022) * .9 + G((.1235, 1.5745, 0), .012) * .9 + nose * .7 + cheek * .45 + neck * .6 + bag * .5 + chin * .5 + .15, 0, 1) * (1 - np.clip(shade * 1.5, 0, 1)); veinmap = np.clip(vein + .25 * smooth(.6, 1., r) * neck, 0, 1)
     write('skin_head_color.png', bleed(K.full(srgb(np.clip(col, 0, 1))), K.mask)); write('skin_head_normal.png', nm)
