@@ -3,7 +3,7 @@
 // How it is drawn: the normal programs leave the region out, then come the far inside wall, the bones, the muscles, and the normal programs once more as a film. Nothing of it is drawn while the amount is 0.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MOVE } from './glsl.js'
+import { MOVE, NOISE } from './glsl.js'
 import { BASE } from './kit.js'
 import { jointName } from '../pack.js'
 import { quiet } from './quiet.js'
@@ -147,9 +147,6 @@ const turned = (r) => qbasis([r[0], r[3], r[6]], [r[1], r[4], r[7]], [r[2], r[5]
 const invert = (a, b, c) => { const d = dot(a, cross(b, c)) || 1e-9; return [cross(b, c), cross(c, a), cross(a, b)].map((v) => v.map((x) => x / d)) }
 
 // ---- the programs
-const NOISE = /* glsl */`
-float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(hash1(i), hash1(i + vec3(1, 0, 0)), f.x), mix(hash1(i + vec3(0, 1, 0)), hash1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash1(i + vec3(0, 0, 1)), hash1(i + vec3(1, 0, 1)), f.x), mix(hash1(i + vec3(0, 1, 1)), hash1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`
 // above 0 = inside the region. uXa: one end and the radius, uXb: the other end and 1 for the whole body, uXk: on, amount, heat, how open; uXl: the light of the blow and its strength
 const REGION = /* glsl */`
 uniform vec4 uXa, uXb, uXk, uXl; uniform float uXpass;
@@ -326,9 +323,9 @@ export class Xray {
         this.parts.push(put(like(new THREE.Mesh(inner.geometry, flesh(.25, 1, { side: THREE.BackSide })))))
         if (body.under || part.kind === 'skin') this.parts.push(put(like(new THREE.Mesh(inner.geometry, flesh(1, 0, { transparent: true, premultipliedAlpha: true, depthWrite: false }))), -4))
       }
-      // the same program again: once only for the depth of the nearest layer, once as a film
+      // the same program again: once only for the depth of the nearest layer (it adds nothing to the colour, and turning the colours off would be one more thing to build), once as a film
       for (const pass of [2, 1]) {
-        const c = new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, premultipliedAlpha: true, depthWrite: pass === 2, colorWrite: pass === 1 }); c.name = base.name + (pass === 2 ? ' lid' : ' film'); c.defines = { ...base.defines }; c.forceSinglePass = true
+        const c = new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, premultipliedAlpha: true, depthWrite: pass === 2 }); c.name = base.name + (pass === 2 ? ' lid' : ' film'); c.defines = { ...base.defines }; c.forceSinglePass = true
         c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey(); if (part.kind === 'hair' && pass === 2 && !body.under) continue          // cards have holes: only a closed shell can say how near it is
         const o = like(new THREE.SkinnedMesh(m.geometry, c)); o.bindMode = 'detached'; o.bind(body.plainBones, new THREE.Matrix4()); put(o, pass === 2 ? -3 : part.kind === 'hair' ? -1 : -2); o.receiveShadow = true; this.parts.push(o)
         o.onBeforeRender = (...x) => { if (x[4] !== c) return m.onBeforeRender(...x); if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }

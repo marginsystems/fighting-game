@@ -65,7 +65,7 @@ function createTags(i) {
   const box = el('div.tags.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }), pool = [0, 1, 2].map(() => { const hot = el('span.hot'), text = el('span.text'), e = el('div.tag', text, hot); box.append(e); return { e, text, hot, m: move(e, { x: i ? 70 : -70, y: 0, o: 0 }), h: move(hot, { o: 0 }), turn: 0, live: false } })
   let next = 0, high = 30
   return {
-    box, size() { high = pool[0].e.offsetHeight || 30 },
+    box, size() { high = pool[0].e.offsetHeight || 30 },          // still without a word at the start: its least height in ui.css is one line
     clear() { for (const t of pool) { t.turn++; t.live = false; t.m.set({ o: 0 }); t.h.set({ o: 0 }) } },
     say(word) {
       const t = pool[next++ % pool.length], mine = ++t.turn; for (const o of pool) if (o !== t && o.live) o.m.to({ y: o.m.goal('y') + high }, SNAP)

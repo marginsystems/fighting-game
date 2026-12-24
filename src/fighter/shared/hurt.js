@@ -1,15 +1,12 @@
 // What a fight leaves on a body. Every blow paints redness, bruises, grazes, cuts and blood into a picture of the body at the place it hit; drops of blood and
 // sweat then run down over the real surface, whatever the pose is. Red = bruise, green = how deep the skin is open, blue = blood, alpha = how wet.
 import * as THREE from 'three'
+import { NOISE } from './glsl.js'
 import { add, sub, rot, qinv, dot, cross, unit, len, clamp, smooth, chance } from '../../math.js'
 
 // a joint this close to the floor (metres) lies on it
 const LIES = { pelvis: .17, spine_01: .17, spine_02: .18, spine_03: .19, neck_01: .13, Head: .15, clavicle: .15, upperarm: .10, lowerarm: .085, hand: .07, thigh: .15, calf: .10 }
 const ARM = /^(hand|fore|thumb|index|middle|ring|pinky)/, HIDE = { skin: 1, cloth: 1, leather: 1 }, BLUR = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
-const NOISE = /* glsl */`
-float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(hash1(i), hash1(i + vec3(1, 0, 0)), f.x), mix(hash1(i + vec3(0, 1, 0)), hash1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash1(i + vec3(0, 0, 1)), hash1(i + vec3(1, 0, 1)), f.x), mix(hash1(i + vec3(0, 1, 1)), hash1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-`
 // ---- the stamps: the body itself is drawn flat into its own picture, and every texel knows where on the resting body it lies
 const STAMP = {
   vertex: /* glsl */`attribute vec2 wear, shift; uniform float uTexel; varying vec3 vP, vN; varying float vOut;

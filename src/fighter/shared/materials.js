@@ -18,6 +18,10 @@ const lin = (c) => new THREE.Color(c)
 // where the eyes lie in the resting face and how far around them the eye light reaches, for bodies with two, one or no eyes. eyes: [{ mid, r }]
 export const socketsOf = (eyes = []) => [0, 1].map((i) => { const e = eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) })
 
+// three.js writes into the text of a program whether something shines through and how its colour is multiplied. A body says there what its thin film in the x-ray says (xray.js), so both are one program,
+// and the driver builds these large shaders once. It is still drawn without mixing: with it every picture would take up to four milliseconds longer
+export const solid = (m) => Object.assign(m, { blending: THREE.NoBlending, premultipliedAlpha: true })
+
 export function dress(mesh, body, kit, quality, look = {}) {
   const { kind, name } = mesh, plain = { ...PLAIN[kind], ...(look[name] || look[kind] || {}) }, u = {}, g = mesh.geometry, low = quality === 'low'
   const fit = (t) => { if (t) t.anisotropy = low ? 2 : 8; return t }
@@ -46,6 +50,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
   if (kind === 'teeth') { g.computeBoundingBox(); const b = g.boundingBox; u.uTooth = { value: new THREE.Vector2(b.max.x, (b.max.y + b.min.y) / 2) } } else if (CHAPTER[kind] === 'solid') u.uTooth = { value: new THREE.Vector2(0, 0) }
   const m = new THREE.MeshPhysicalMaterial({ side: kind === 'hair' || kind === 'cloth' || kind === 'eyes' ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.shadowSide = kind === 'skin' ? THREE.FrontSide : THREE.DoubleSide
   if (kind === 'hair') { m.alphaToCoverage = !low && !mesh.grown; m.forceSinglePass = true }
+  if (kind !== 'hair') solid(m)
   if (mesh.grown) { m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeRender = thin(mesh, body, u) }        // three.js calls this hook of the material for every mesh right before it is drawn, after the one of the mesh
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''; if (body.lamps?.blind) m.defines.BLIND = ''; if (mesh.grown) m.defines.GROWN = ''; if (body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
   if (plain.calm && CHAPTER[kind] === 'solid') m.defines.CALM = plain.calm.toFixed(4)        // how bright grey may get in the picture of this part

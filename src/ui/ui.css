@@ -57,7 +57,7 @@
 
 /* ---- short calls ---- */
 .tags { position: absolute; top: 45% } .tags.p1 { left: calc(34px * var(--u, 1) + var(--safe-l)) } .tags.p2 { right: calc(34px * var(--u, 1) + var(--safe-r)) }
-.tag { position: absolute; top: 0; white-space: nowrap; font: 760 3.7em/1.08 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .015em } .p1 .tag { left: 0 } .p2 .tag { right: 0 } .ui[data-shape=low] .tags { top: 52% } .ui[data-shape=mini] .tags { top: 55%; font-size: .72em }
+.tag { position: absolute; top: 0; min-height: 1.08em; white-space: nowrap; font: 760 3.7em/1.08 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .015em } .p1 .tag { left: 0 } .p2 .tag { right: 0 } .ui[data-shape=low] .tags { top: 52% } .ui[data-shape=mini] .tags { top: 55%; font-size: .72em }
 .tag .text { text-shadow: 0 .03em .06em rgba(0, 0, 0, .62), 0 0 .45em rgba(0, 0, 0, .4) } .tag .hot { position: absolute; inset: 0; color: #ff9c40 }
 
 /* ---- announcements ---- */

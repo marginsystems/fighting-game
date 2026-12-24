@@ -1,5 +1,13 @@
 // The drawing programs of a fighter. One way to move a vertex (used by the picture, by shadows and by the damage painter) and one way to light a pixel, with a chapter per material.
 
+// ---- noise with a chance at every corner of a grid, all eight corners in one go: called one by one they made a third of the work for the compiler on Windows
+export const NOISE = /* glsl */`
+float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise3(vec3 x) {
+  vec3 i = floor(x), f = x - i; f = f * f * (3. - 2. * f); vec2 X = fract(vec2(i.x, i.x + 1.) * .3183099 + .1) * 17., Y = fract(vec2(i.y, i.y + 1.) * .3183099 + .1) * 17., Z = fract(vec2(i.z, i.z + 1.) * .3183099 + .1) * 17.;
+  vec4 a = X.xyxy * Y.xxyy, s = X.xyxy + Y.xxyy, m = mix(fract(a * Z.x * (s + Z.x)), fract(a * Z.y * (s + Z.y)), f.z); vec2 n = mix(m.xy, m.zw, f.y); return mix(n.x, n.y, f.x);
+}`
+
 // ---- moving a vertex: muscles swell, bones turn (dual quaternions keep the volume of twisted limbs), soft flesh lags behind, blows send waves
 export const MOVE = /* glsl */`
 uniform highp sampler2D uPose;                       // row 0: turn, row 1: move + hidden, row 2: lag of the flesh, row 3: dust (hurt.js)
@@ -160,57 +168,54 @@ vec3 around(vec3 wn, vec3 soft) {
   if (uField.x < .5) return vec3(0.); vec3 c = arrives(wn); if (soft.r > 0.) c = mix(c, .5 * (c + arrives(-wn)), soft); return c;
 }
 `
+// Every lamp goes through one loop, so that the own shadow and the answer of the material stand in the program once. With a copy for each lamp the driver needed half as long again to build it.
+// Nothing in the loop may read a picture with a level it finds by itself: neighbouring pixels can see different lamps
 const EACH_LAMP = /* glsl */`
-  { IncidentLight directLight; float far; vec3 own;
-  #if NUM_DIR_LIGHTS > 0
-  DirectionalLight directionalLight;
+  { IncidentLight lamp; vec3 wN = inverseTransformDirection( S.N0, viewMatrix ); vec4 hallDir = vec4( 1. ), hallSpot = vec4( 1. );          // hall: what the big shadow pictures of the stage let through, for the first lamps of a kind
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
   DirectionalLightShadow dls;
-  #endif
   #pragma unroll_loop_start
-  for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
-    directionalLight = directionalLights[ i ]; getDirectionalLightInfo( directionalLight, directLight ); far = 1.; own = vec3(1., 1., 9.);
-    #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
-    dls = directionalLightShadows[ i ]; far = receiveShadow ? getShadow( directionalShadowMap[ i ], dls.shadowMapSize, dls.shadowIntensity, dls.shadowBias, dls.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.;
-    #endif
-    if ( uKeyDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( 0, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); dbg = vec3( own.x, far, own.z ); }
-    if ( uBackDir == UNROLLED_LOOP_INDEX ) { own = ownShadow( 2, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); fromBack = vec4( directLight.direction, own.x * far ); backCol = directLight.color; }
-    shine( S, directLight.direction, directLight.color, far, own );
+  for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+    dls = directionalLightShadows[ i ]; hallDir[ i ] = receiveShadow ? getShadow( directionalShadowMap[ i ], dls.shadowMapSize, dls.shadowIntensity, dls.shadowBias, dls.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.;
   }
   #pragma unroll_loop_end
   #endif
-  #if NUM_SPOT_LIGHTS > 0
-  SpotLight spotLight;
   #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
   SpotLightShadow sls;
-  #endif
   #pragma unroll_loop_start
-  for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
-    spotLight = spotLights[ i ]; getSpotLightInfo( spotLight, S.P, directLight ); far = 1.; own = vec3(1., 1., 9.);
-    if ( directLight.visible ) {
-      #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
-      sls = spotLightShadows[ i ]; far = receiveShadow ? getShadow( spotShadowMap[ i ], sls.shadowMapSize, sls.shadowIntensity, sls.shadowBias, sls.shadowRadius, vSpotLightCoord[ i ] ) : 1.;
-      #endif
-      if ( uKeySpot == UNROLLED_LOOP_INDEX ) { own = ownShadow( 1, vWorldAt, inverseTransformDirection( S.N0, viewMatrix ), saturate( dot( S.N0, directLight.direction ) ) ); fromPour = vec4( directLight.direction, own.x * far ); pourCol = directLight.color; }
-      shine( S, directLight.direction, directLight.color, far, own );
+  for ( int i = 0; i < NUM_SPOT_LIGHT_SHADOWS; i ++ ) {
+    sls = spotLightShadows[ i ]; hallSpot[ i ] = receiveShadow ? getShadow( spotShadowMap[ i ], sls.shadowMapSize, sls.shadowIntensity, sls.shadowBias, sls.shadowRadius, vSpotLightCoord[ i ] ) : 1.;
+  }
+  #pragma unroll_loop_end
+  #endif
+  // the lamps of the stage by kind, then four flashes, then two soft lamps from behind
+  const int SPOTS = NUM_DIR_LIGHTS, POINTS = SPOTS + NUM_SPOT_LIGHTS, FLASHES = POINTS + NUM_POINT_LIGHTS, RIMS = FLASHES + 4;
+  #ifdef LOW
+  const int LAMPS_ = RIMS;
+  #else
+  const int LAMPS_ = RIMS + 2;
+  #endif
+  for ( int i = 0; i < LAMPS_; i ++ ) {
+    float far = 1.; vec3 own = vec3( 1., 1., 9. ); int who = -1; lamp.visible = true;          // who: which of the own shadows belongs to it
+    #if NUM_DIR_LIGHTS > 0
+    if ( i < SPOTS ) { getDirectionalLightInfo( directionalLights[ i ], lamp ); if ( i < NUM_DIR_LIGHT_SHADOWS ) far = hallDir[ min( i, 3 ) ]; who = i == uBackDir ? 2 : i == uKeyDir ? 0 : -1; }
+    #endif
+    #if NUM_SPOT_LIGHTS > 0
+    if ( i >= SPOTS && i < POINTS ) { int k = i - SPOTS; getSpotLightInfo( spotLights[ k ], S.P, lamp ); if ( k < NUM_SPOT_LIGHT_SHADOWS ) far = hallSpot[ min( k, 3 ) ]; if ( k == uKeySpot ) who = 1; }
+    #endif
+    #if NUM_POINT_LIGHTS > 0
+    if ( i >= POINTS && i < FLASHES ) getPointLightInfo( pointLights[ i - POINTS ], S.P, lamp );
+    #endif
+    if ( i >= FLASHES && i < RIMS ) { vec4 F = uFlashAt[ i - FLASHES ]; vec3 v = ( viewMatrix * vec4( F.xyz, 1. ) ).xyz - S.P; float d2 = dot( v, v ), k = saturate( 1. - d2 * d2 / max( F.w * F.w * F.w * F.w, 1e-9 ) ); lamp.visible = F.w > 0. && k > 0.; lamp.direction = v / sqrt( max( d2, 1e-6 ) ); lamp.color = uFlashCol[ i - FLASHES ] * k * k / ( d2 + .02 ); }
+    #ifndef LOW
+    if ( i >= RIMS ) { vec4 R = uRim[ i - RIMS ]; lamp.visible = R.w > 0.; lamp.direction = normalize( R.xyz + 1e-9 ); lamp.color = uRimCol[ i - RIMS ] * R.w * pow( 1. - saturate( dot( S.N0, S.V ) ), 1.5 ) * ( .25 + .75 * S.ao ) * smoothstep( -.6, .5, dot( S.N0, lamp.direction ) ); }
+    #endif
+    if ( who >= 0 ) own = ownShadow( who, vWorldAt, wN, saturate( dot( S.N0, lamp.direction ) ) );
+    if ( lamp.visible ) {
+      if ( who == 0 ) dbg = vec3( own.x, far, own.z ); else if ( who == 1 ) { fromPour = vec4( lamp.direction, own.x * far ); pourCol = lamp.color; } else if ( who == 2 ) { fromBack = vec4( lamp.direction, own.x * far ); backCol = lamp.color; }
+      shine( S, lamp.direction, lamp.color, far, own );
     }
-  }
-  #pragma unroll_loop_end
-  #endif
-  #if NUM_POINT_LIGHTS > 0
-  PointLight pointLight;
-  #pragma unroll_loop_start
-  for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
-    pointLight = pointLights[ i ]; getPointLightInfo( pointLight, S.P, directLight ); far = 1.; own = vec3(1., 1., 9.);
-    if ( directLight.visible ) shine( S, directLight.direction, directLight.color, far, own );
-  }
-  #pragma unroll_loop_end
-  #endif
-  for (int i = 0; i < 4; i++) if (uFlashAt[i].w > 0.) { vec3 v = (viewMatrix * vec4(uFlashAt[i].xyz, 1.)).xyz - S.P; float d2 = dot(v, v), r = uFlashAt[i].w, k = saturate(1. - d2 * d2 / (r * r * r * r)); if (k > 0.) shine(S, v / sqrt(max(d2, 1e-6)), uFlashCol[i] * k * k / (d2 + .02), 1., vec3(1., 1., 9.)); }
-  #ifndef LOW
-  for (int i = 0; i < 2; i++) if (uRim[i].w > 0.) { vec3 l = normalize(uRim[i].xyz); float edge = pow(1. - saturate(dot(S.N0, S.V)), 1.5); shine(S, l, uRimCol[i] * uRim[i].w * edge * (.25 + .75 * S.ao) * smoothstep(-.6, .5, dot(S.N0, l)), 1., vec3(1., 1., 9.)); }
-  #endif
-  }`
+  } }`
 
 const TOOLS = /* glsl */`
 uniform highp sampler2DArray tDetail;
@@ -247,9 +252,7 @@ vec2 envBrdf(float r, float nv) { vec4 q = r * vec4(-1., -.0275, -.572, .022) + 
 vec3 safe(vec3 c) { return min(max(vec3(0.), c), vec3(60.)); }
 vec3 soften(vec3 l, float top) { float m = max(l.r, max(l.g, l.b)); return m > .6 ? l * (.6 + top * (1. - exp(-(m - .6) / top))) / m : l; }
 float calm(vec3 n, float r) { vec3 x = dFdx(n), y = dFdy(n); return sqrt(clamp(r * r + min(.6 * (dot(x, x) + dot(y, y)), .20), 0., 1.)); }   // no sparkle from detail smaller than a pixel
-float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(hash1(i), hash1(i + vec3(1, 0, 0)), f.x), mix(hash1(i + vec3(0, 1, 0)), hash1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash1(i + vec3(0, 0, 1)), hash1(i + vec3(1, 0, 1)), f.x), mix(hash1(i + vec3(0, 1, 1)), hash1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-`
+${NOISE}`
 
 // ---- how each material answers one lamp
 const SHINE = {
@@ -259,7 +262,7 @@ vec3 passing(float d) { float e = -d * d; return vec3(.233, .455, .649) * exp(e 
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   float n0 = dot(S.N0, L), nl = dot(S.N, L), k = clamp(S.curve * .0078, .02, 1.);
   // red light travels furthest under the skin: it sees a softer surface and a softer shadow
-  vec3 n = vec3(mix(n0, nl, .30), mix(n0, nl, .62), mix(n0, nl, .80)) * .5 + .5, d = vec3(texture2D(tScatter, vec2(n.r, k)).r, texture2D(tScatter, vec2(n.g, k)).g, texture2D(tScatter, vec2(n.b, k)).b);
+  vec3 n = vec3(mix(n0, nl, .30), mix(n0, nl, .62), mix(n0, nl, .80)) * .5 + .5, d = vec3(textureLod(tScatter, vec2(n.r, k), 0.).r, textureLod(tScatter, vec2(n.g, k), 0.).g, textureLod(tScatter, vec2(n.b, k), 0.).b);
   vec3 lit = vec3(mix(own.x, own.y, .85), mix(own.x, own.y, .32), own.x) * far, micro = mix(vec3(1.), vec3(saturate(nl + 2. * S.ao * S.ao - .5)), vec3(.24, .44, .50));
   lightD += C * d * lit * micro;
   // light that comes out of ears, nostrils and fingers from behind

@@ -21,7 +21,11 @@ varying float vBare;                                 // metres from this piece o
 float fireB = -9., fireG = -9.;
 vec3 fireHash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 float fireChance(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float fireNoise(vec3 x) { vec3 i = floor(x), f = x - i; f = f * f * (3. - 2. * f); return mix(mix(mix(fireChance(i), fireChance(i + vec3(1, 0, 0)), f.x), mix(fireChance(i + vec3(0, 1, 0)), fireChance(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(fireChance(i + vec3(0, 0, 1)), fireChance(i + vec3(1, 0, 1)), f.x), mix(fireChance(i + vec3(0, 1, 1)), fireChance(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fireNoise(vec3 x) {
+  vec3 i = floor(x), f = x - i; f = f * f * (3. - 2. * f); vec2 X = fract(vec2(i.x, i.x + 1.) * .1031), Y = fract(vec2(i.y, i.y + 1.) * .1031), Z = fract(vec2(i.z, i.z + 1.) * .1031);          // fireChance for all eight corners in one go
+  vec4 x4 = X.xyxy, y4 = Y.xxyy, a = x4 * (Z.x + 31.32) + y4 * (y4 + 31.32) + Z.x * (x4 + 31.32), b = x4 * (Z.y + 31.32) + y4 * (y4 + 31.32) + Z.y * (x4 + 31.32), m = mix(fract((x4 + a + (y4 + a)) * (Z.x + a)), fract((x4 + b + (y4 + b)) * (Z.y + b)), f.z);
+  vec2 n = mix(m.xy, m.zw, f.y); return mix(n.x, n.y, f.x);
+}
 const mat3 FIRETURN = mat3(0., .8, .6, -.8, .36, -.48, -.6, -.48, .64);
 float fireBehind(vec3 p) { vec3 a = FIRETURN * p, b = FIRETURN * a, c = FIRETURN * b; return vHeat + (fireNoise(a * 7.) + fireNoise(b * 7.7 + 40.) - 1.) * .10 + (fireNoise(b * 24. + 7.) + fireNoise(c * 27. + 60.) - 1.) * .034 + (fireNoise(c * 80. + 3.) - .5) * .015 + (fireNoise(a * 240.) - .5) * .0042; }
 // above 0 in a hole, in metres

@@ -22,7 +22,8 @@ import { Burn } from './shared/burn.js'
 import { Xray } from './shared/xray.js'
 import { lidsOf, skinOf } from './shared/hair.js'
 import { Lamps, caster, noField } from './shared/lamps.js'
-import { dress } from './shared/materials.js'
+import { dress, solid } from './shared/materials.js'
+import { CUTS } from './shared/cuts.js'
 import { add, sub, rot, qmul, qinv, qx, Q0, clamp, smooth, unit } from '../math.js'
 import LAYOUT from '../stage/layout.json'
 
@@ -63,14 +64,14 @@ export class MocapBody {
       uRim: { value: [new THREE.Vector4(-.72, .38, -.80, 1), new THREE.Vector4(.80, .22, -.72, 1)] }, uRimCol: { value: (look.rim || [[1.15, 1.45, 1.9], [2.3, 1.25, .62]]).map((c) => new THREE.Vector3(...c)) },
       tZone: { value: this.painted.zone }, tGlow: { value: this.painted.glow || kit.black }, uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) }, uBlush: { value: this.blush() }, uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) }, uBrim: { value: new THREE.Vector3(...(look.edge || [.1, .2, 3])) }, uFront: { value: new THREE.Vector4(...(look.front || [.75, .5, .7, 1.6])) }, uFace: { value: new THREE.Vector4() }, uFaceAt: { value: mouth ? new THREE.Vector4(this.eyes[0].mid[1], (this.eyes[0].mid[2] + this.eyes[1].mid[2]) / 2, Math.abs(this.eyes[0].mid[2] - this.eyes[1].mid[2]) / 2, 1) : new THREE.Vector4(0, 0, 1, 0) }, uMid: { value: new THREE.Vector3(0, 1.3, 0) }, uCalm: { value: 1 },
     }
-    this.flesh.u = this.u; this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.inside = new Xray(insideOf(this, home), kit, renderer, quality); this.extras = [{ glsl: style.glsl }, this.wounds, { glsl: style.after }, this.fire, this.inside]; for (const e of this.extras) Object.assign(this.u, e.u)
+    this.flesh.u = this.u; this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.inside = new Xray(insideOf(this, home), kit, renderer, quality); this.extras = [{ glsl: style.glsl }, this.wounds, { glsl: style.after }, this.fire, this.inside, { glsl: CUTS, u: { uCutOn: { value: 0 } } }]; for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
     // a plain three.js skeleton as well, so that other passes over the scene still move the body
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.skeleton = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.skeleton.update = () => {}; this.skeleton.computeBoneTexture()
     this.flesh.mark(this.under); this.joints.share(this.under)
     this.meshes = this.parts.map((part) => {
       this.flesh.mark(part); this.joints.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
-      const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look.look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.material.alphaToCoverage = false; if (part.kind === 'cloth') m.material.side = THREE.DoubleSide
+      const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look.look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.material.alphaToCoverage = false; solid(m.material); if (part.kind === 'cloth') m.material.side = THREE.DoubleSide
       part.weights = m.morphTargetInfluences; if (part.tooth) m.material.userData.u.uTooth.value.set(...part.tooth)
       m.userData.casts = part.kind !== 'eyes' && part.kind !== 'teeth'; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
       m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
