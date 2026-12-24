@@ -16,10 +16,10 @@ const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'], LEAN = ['rail', '
 
 const VERT = /* glsl */`
 precision highp sampler2D;
-uniform sampler2D uBones, uLook; uniform float uRows; in vec4 bones, weights; in float part; in float who; in vec4 torch;
-out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow; flat out float vGain;
+uniform sampler2D uBones, uLook; uniform float uRows; in vec4 bones, weights; in float part, rim; in float who; in vec4 torch;
+out vec2 vUv; out vec3 vAt, vX, vY, vZ; flat out vec4 vTint, vVest; flat out vec3 vKind; out float vHigh; flat out vec4 vTorch; flat out int vRow; flat out float vGain; out float vRim; flat out vec3 vSkin;
 void main() {
-  int w = int(who); vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(14, w), 0); vGain = texelFetch(uLook, ivec2(15, w), 0).x; vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  int w = int(who); vRim = rim; vSkin = texelFetch(uLook, ivec2(0, w), 0).rgb * .56; vec4 tint = texelFetch(uLook, ivec2(int(part), w), 0), more = texelFetch(uLook, ivec2(14, w), 0); vGain = texelFetch(uLook, ivec2(15, w), 0).x; vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   for (int i = 0; i < 4; i++) { float k = weights[i]; if (k > 0.) { int x = int(bones[i]) * 3; a += k * texelFetch(uBones, ivec2(x, w), 0); b += k * texelFetch(uBones, ivec2(x + 1, w), 0); c += k * texelFetch(uBones, ivec2(x + 2, w), 0); } }
   vec4 p = vec4(position, 1.); vec3 at = vec3(dot(a, p), dot(b, p), dot(c, p)); vX = vec3(a.x, b.x, c.x); vY = vec3(a.y, b.y, c.y); vZ = vec3(a.z, b.z, c.z);
   vAt = at; vUv = uv; vTint = tint; vVest = texelFetch(uLook, ivec2(13, w), 0); vKind = vec3(part, more.x, more.y); vHigh = at.y - more.z; vTorch = torch; vRow = int(min(more.w, uRows - 1.) + .5);
@@ -29,7 +29,7 @@ const FRAG = /* glsl */`
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D tColour, tNormal, tMask, tLight; uniform float uSoft, uReach; uniform vec3 uTorchCol;
-in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; out vec4 o;
+in vec2 vUv; in vec3 vAt, vX, vY, vZ; flat in vec4 vTint, vVest; flat in vec3 vKind; in float vHigh; flat in vec4 vTorch; flat in int vRow; flat in float vGain; in float vRim; flat in vec3 vSkin; out vec4 o;
 ${AIR}${LIT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
@@ -37,9 +37,12 @@ vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = 
 void main() {
   vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt);
   vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
-  int part = int(vKind.x + .5); float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .5 : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
+  int part = int(vKind.x + .5); if (part == 1 && vRim < .05 + .60 * clamp((col.g - .15) * 2.5, 0., 1.)) discard;          // a beard ends in hairs, not in a cut edge
+  if (part == 2) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands without the hard patches. The picture is plain grey here (mean .34 to .40 on the five bodies), the colour of glove or skin comes from the tint below
+  float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .5 : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
   vec3 tint = vTint.rgb, glow = vec3(0.); if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., col.a);
+  if (part == 1) c = mix(vSkin, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
   if (part == 0) c = mix(c, vec3(.018, .007, .005), m.b * smoothstep(.15, .6, mouth));                    // open mouth
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
@@ -98,10 +101,19 @@ export async function createCrowd({ renderer, quality = 'high', layout = L, ligh
   let own = null; if (!light?.people) { own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1); own.needsUpdate = true; light = { people: own, rows: 1, reach: 1 } }
   const uniforms = { ...shared, tLight: { value: light.people }, uRows: { value: light.rows || 1 }, uReach: { value: light.reach || 1 }, uBones: { value: tBones }, uLook: { value: tLook }, tColour: { value: tColour }, tNormal: { value: tNormal }, tMask: { value: tMask }, uSoft: { value: .35 }, uTorchCol: { value: new THREE.Vector3(1, .30, .12) } }, cloth = glsl({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide }), order = [], owner = []
 
+  // the border of the beards: 0 on it, 1 inside. The shader frays it along the hairs
+  const rims = (t) => {
+    const p = read(Float32Array, t.place, t.points * 3), part = read(Uint8Array, t.part, t.points), ix = read(Uint16Array, t.index, t.triangles * 3), out = new Uint8Array(t.points).fill(255), key = (i) => [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 2000)).join(), sides = new Map(), rim = new Set()
+    for (let i = 0; i < ix.length; i += 3) if (part[ix[i]] === PART.hair) for (let j = 0; j < 3; j++) { const e = [key(ix[i + j]), key(ix[i + (j + 1) % 3])].sort().join('|'); sides.set(e, (sides.get(e) || 0) + 1) }
+    for (const [e, n] of sides) if (n === 1) for (const q of e.split('|')) rim.add(q)
+    for (let i = 0; i < t.points; i++) if (part[i] === PART.hair && rim.has(key(i))) out[i] = 0
+    return out
+  }
+
   // one draw call for each body
   H.types.forEach((t, k) => {
     const mine = people.map((m, i) => i).filter((i) => people[i].type === k); if (!mine.length) return
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, t.place, t.points * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(read(Uint16Array, t.uv, t.points * 2), 2, true)); g.setAttribute('bones', new THREE.BufferAttribute(read(Uint8Array, t.bones, t.points * 4), 4)); g.setAttribute('weights', new THREE.BufferAttribute(read(Uint8Array, t.weights, t.points * 4), 4, true)); g.setAttribute('part', new THREE.BufferAttribute(read(Uint8Array, t.part, t.points), 1)); g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, t.place, t.points * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(read(Uint16Array, t.uv, t.points * 2), 2, true)); g.setAttribute('bones', new THREE.BufferAttribute(read(Uint8Array, t.bones, t.points * 4), 4)); g.setAttribute('weights', new THREE.BufferAttribute(read(Uint8Array, t.weights, t.points * 4), 4, true)); g.setAttribute('part', new THREE.BufferAttribute(read(Uint8Array, t.part, t.points), 1)); g.setAttribute('rim', new THREE.BufferAttribute(rims(t), 1, true)); g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
     const a = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(mine), 1)); g.setAttribute('torch', a); g.instanceCount = mine.length; order.push(mine); owner.push(a)
     const mesh = new THREE.Mesh(g, cloth); mesh.frustumCulled = false; mesh.name = `crowd ${t.name}`; group.add(mesh)
   })
