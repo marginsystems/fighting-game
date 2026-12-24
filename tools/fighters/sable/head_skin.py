@@ -209,20 +209,22 @@ def long_hair(K):
 
 
 def crop(K, hair, N1, N2, N3):
-    """hair cut to two or three millimetres on her left, and the dark ground under the long hair.
+    """hair cut to two or three millimetres on her left, the dark ground under the long hair, and the fine long hairs its line begins with.
     Returns how far the skin turns into hair colour (0..1, as the eye sees it), the single hairs, and the part under the long hair"""
-    p, z = K.p, K.z; edge = hair + N3 * .0016 + N2 * .0012 + N1 * .0012; t = np.clip((edge + .0045) / fade(K.x, z), 0, 1); soft = (t * (1.6 - .6 * t)).astype(F32); deep, lie = long_hair(K); left = smooth(-.0005, .0015, border(K.x) - z) * (1 - smooth(.0, .003, deep))
+    p, z = K.p, K.z; edge = hair + N3 * .0016 + N2 * .0012 + N1 * .0012; t = np.clip((edge + .0045) / fade(K.x, z), 0, 1); soft = (t * (1.6 - .6 * t)).astype(F32); deep, lie = long_hair(K)
+    front = smooth(.020, .004, edge); left = smooth(-.0005 - .0075 * front, .0015 + .0035 * front, border(K.x) + .0030 * front + (N2 * .0022 + N3 * .0010) * front - z) * (1 - smooth(.0, .003, deep)); left = np.maximum(left, (1 - front) * smooth(.0010, -.0010, deep) * (z < border(K.x) + .014))          # along the parting it reaches the long hair. Over the forehead it thins out before that, or bare skin would show there as a wedge with a hard edge
     under = np.interp(deep + N3 * .0007 + N2 * .0006, [-.0070, -.0030, .0, .008, .015], [.0, .08, .34, .74, .96]).astype(F32) * (1 - left); cover = smooth(.002, .014, deep)
     # the hairs leave a whorl at the crown, run down and a little back on the side; before the long hair they lie the way it does
     crown = np.array([-.045, 1.722, -.012], F32); d = p - crown; far = np.linalg.norm(d, axis=1); flat = lambda q: unit(q - K.n * (q * K.n).sum(1, keepdims=True)); ray = flat(d); ring = np.cross(K.n, ray); near = smooth(.050, .012, far)[:, None]; ray = ray * (1 - .55 * near) + ring * .75 * near; side = smooth(.035, .085, far)[:, None]
-    way = flat(ray * (1 - side * .75) + np.array([-.42, -1., 0], F32) * side * .75 + np.stack([N2, N1, N3], 1) * .34 + N2[:, None] * ring * .22); way = np.where((left > .5)[:, None], way, flat(lie + np.stack([N2, N1, N3], 1) * .22)).astype(F32)
+    will = np.stack([noise(p, .019, 81 + i, 2) for i in range(3)], 1); way = flat(ray * (1 - side * .75) + np.array([-.42, -1., 0], F32) * side * .75 + will * .34 + will[:, 1:2] * ring * .22); comb = flat(lie + will * .16).astype(F32); way = np.where((left > .5)[:, None], way, comb).astype(F32)          # short hairs are straight: their way changes over two centimetres, not over two millimetres
     hairs = strokes(K, np.maximum(t ** 1.7 * left, (1 - left) * smooth(-.0065, .003, deep) * .42), way)
     seam = np.exp(-(np.maximum(-deep, 0) / .0065) ** 2) * left * smooth(.004, .016, edge); up = smooth(1.600, 1.690, K.y); shade = soft * (.69 + .07 * soft ** 3 + .05 * up + .04 * N1 + .04 * N2 + .10 * seam); shade = (shade + (.94 - shade) * hairs * (.42 + .58 * soft)) * np.maximum(left, smooth(.0, .004, border(K.x) + .016 - z) * np.maximum(smooth(-.001, .001, deep), smooth(-.010, -.035, K.x))); bare = under + (.94 - under) * hairs * (1 - left) * (.55 + .45 * smooth(-.006, .004, deep))
+    fine = strokes(K, smooth(-.0115, -.0005, deep + N2 * .0016) ** 1.6 * smooth(.014, .004, deep) * (1 - left), comb, ((.0080, 2.6e5), (.0130, 2.2e5), (.0190, 1.4e5)), .55, 2.1); bare = bare + (.94 - bare) * fine * .72
     return np.clip(np.maximum(shade, bare), 0, .96), hairs * (1 - cover), cover, soft * left
 
 
-def strokes(K, dense, way):
-    """single short hairs: dots at the roots, drawn out along the way they grow, in the picture itself"""
+def strokes(K, dense, way, sets=((.0018, 4.2e5), (.0024, 5.0e5), (.0030, 4.0e5)), soft=.85, gain=4.1):
+    """single hairs: dots at the roots, drawn out along the way they grow, in the picture itself. sets: length in metres and how many on a square metre where dense is 1. soft and gain: how wide and how dark a hair is"""
     import cv2
     S = K.S; out = np.zeros((S, S), F32); D, W = K.full(dense), K.full(way); rng = np.random.default_rng(71)
     for a, b in ((0, int(S * .69)), (int(S * .69), S)):
@@ -230,8 +232,8 @@ def strokes(K, dense, way):
         if not len(rows): continue
         box = (slice(max(a + rows[0] - 30, a), min(a + rows[-1] + 30, b)), slice(max(cols[0] - 30, 0), min(cols[-1] + 30, S))); P, w, dn = K.P2[box], W[box], D[box]; ok = K.mask[box]; h_, w_ = ok.shape; Pu, Pv = np.zeros_like(P), np.zeros_like(P); Pu[:, 1:-1] = (P[:, 2:] - P[:, :-2]) / 2; Pv[1:-1] = (P[2:] - P[:-2]) / 2
         g11, g12, g22 = (Pu * Pu).sum(-1), (Pu * Pv).sum(-1), (Pv * Pv).sum(-1); det = g11 * g22 - g12 ** 2; r1, r2 = (w * Pu).sum(-1), (w * Pv).sum(-1); good = ok & (det > 1e-20) & (g11 < 2.5e-7) & (g22 < 2.5e-7); det = np.where(good, det, 1); fx, fy = np.where(good, (g22 * r1 - g12 * r2) / det, 0).astype(F32), np.where(good, (g11 * r2 - g12 * r1) / det, 0).astype(F32); area = np.sqrt(np.where(good, det, 0)); acc = np.zeros((h_, w_), F32); xs, ys = np.meshgrid(np.arange(w_, dtype=F32), np.arange(h_, dtype=F32)); px = np.sqrt(np.median(area[good]))
-        for L, n in ((.0018, 4.2e5), (.0024, 5.0e5), (.0030, 4.0e5)):
-            dots = ((rng.random((h_, w_)) < area * n * dn) * rng.uniform(.55, 1., (h_, w_))).astype(F32); dots = np.clip(cv2.GaussianBlur(dots, (0, 0), .85) * 4.1, 0, 1); step = px * .8
+        for L, n in sets:
+            dots = ((rng.random((h_, w_)) < area * n * dn) * rng.uniform(.55, 1., (h_, w_))).astype(F32); dots = np.clip(cv2.GaussianBlur(dots, (0, 0), soft) * gain, 0, 1); step = px * .8
             for t in np.arange(0, L, step).tolist(): acc = np.maximum(acc, cv2.remap(dots, xs - fx * t, ys - fy * t, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT) * (1 - .75 * (t / L) ** 1.6))
         out[box] = np.maximum(out[box], acc * ok)
     return out[K.mask]

@@ -1,5 +1,5 @@
-"""Her short hair: a thin sheet over the skin that shows the game where to grow it (src/fighter/shared/hair.js). It covers the shaved side, and as a narrow band the line where the long hair begins, so that fine short hairs stand
-in front of it. The sheet is never drawn itself, low quality shows the painted hair on the skin. The loader reads two things: hair grows where the picture is solid, and the middle size of the separate pieces gives its length.
+"""Her short hair: a thin sheet over the skin that shows the game where to grow it (src/fighter/shared/hair.js). It covers the shaved side, and as a narrow band the end of the long hair at her neck, where fine short hairs stand
+below it. The sheet is never drawn itself, low quality shows the painted hair on the skin. The loader reads two things: hair grows where the picture is solid, and the middle size of the separate pieces gives its length.
 One sheet alone would get the hair of a whole head, so a few specks lie beside it and bring it down to three to five millimetres. Run after head.py and hair.py."""
 import trimesh
 from numba import njit
@@ -43,7 +43,7 @@ def charts(p, q, f):
 def thickness(K):
     """how thick the short hair stands, 0 to 1"""
     N1, N2, N3 = noise(K.p, .026, 1, 2), noise(K.p, .0072, 2, 3), noise(K.p, .0021, 3, 2); edge = hair_area(K.x, K.y, K.z) + N3 * .0010 + N2 * .0024 + N1 * .0024; deep, _ = long_hair(K); d = deep + N2 * .0014 + N3 * .0008
-    crop = np.clip(edge / fade(K.x, K.z) * .92 + .06, 0, 1) * np.interp(d, [0, .004, .012], [1, .75, 0]) * (K.z < border(K.x) + .010); return np.maximum(crop, np.interp(d, [-.0065, -.002, .002, .007, .012], [0, .42, .66, .48, 0]) * (K.z > PART - .012))
+    crop = np.clip(edge / fade(K.x, K.z) * .92 + .06, 0, 1) * np.interp(d, [0, .004, .012], [1, .75, 0]) * (K.z < border(K.x) + .010); return np.maximum(crop, np.interp(d, [-.0065, -.002, .002, .007, .012], [0, .42, .66, .48, 0]) * (K.z > PART - .012) * smooth(-.030, -.050, K.x))          # and the fine short ones at her neck. In front the game would lay them down over her forehead, across the combed hair
 
 
 def share(thick):
