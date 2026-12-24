@@ -101,6 +101,16 @@ void main() {
   vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
   alb *= (.70 + .60 * cloud) * (.80 + .40 * vC.g); float grime = smoothstep(.70 - vC.r * .9, 1.45 - vC.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
+#ifdef SHEET
+  // the four walls (flat, at the edge of the hall: the round duct before them is none): sheets of 2.6 x .92 metres in rows, no two of the same age, some rusty all over. Rust runs down from their laps, and the smoke
+  // over the pour has blackened the middle of the back wall
+  { const vec2 SIZE = vec2(2.6, .92); float wall = max(step(15. - abs(vP.x), .2) * step(.7, an.x), step(min(15. - vP.z, vP.z + 18.5), .2) * step(.7, an.z)); vec2 s = q / SIZE, px = fwidth(q); s.x += .5 * mod(floor(s.y), 2.); vec2 w = fract(s); vec3 h = fract(floor(s.xyx) * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
+  float down = (1. - w.y) * SIZE.y, side = min(w.x, 1. - w.x) * SIZE.x, run = texture2D(tDirt, vec2(q.x * 1.9 + h.x, q.y * .05 + h.y)).r * .55 + texture2D(tDirt, vec2(q.x * 5.3 + h.y, q.y * .13)).r * .45; run = smoothstep(.46, .62, run + .08 * h.z) * (.25 + .75 * exp(-down * 2.6)) * .9 * wall;
+  alb *= mix(1., mix(.45, 1.05, .5 * (h.x + h.y)), wall); alb = mix(alb, mix(vec3(.045, .031, .025), vec3(.092, .056, .036), smoothstep(.25, .75, cloud * .7 + d2.b * .4)), smoothstep(.72, .82, h.z) * smoothstep(.22, .50, cloud + .25 * d2.g) * .9 * wall);
+  alb = mix(alb, vec3(.085, .043, .024) * (.7 + .6 * d2.b), run); rough = mix(rough, .9, run); metal *= 1. - run;
+  alb *= 1. - .55 * wall * smoothstep(3.4, .4, abs(vP.x - .4)) * smoothstep(4.4, 6.6, vP.y) * step(vP.z, -17.) * smoothstep(.2, .7, cloud + .25);
+  alb *= 1. - .65 * wall * max(max(smoothstep(.030 + px.y, 0., down), smoothstep(px.y * 1.5, 0., SIZE.y - down)) * min(1., .030 / max(px.y, .001)), smoothstep(.012 + px.x, 0., side) * min(1., .012 / max(px.x, .001))); }
+#endif
   // worn edges are thin, broken, and only where things were knocked: never a line around a whole part
   float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), knock = smoothstep(.42, .72, d.r * .55 + d2.r * .45), wear = uWear.a * smoothstep(.013, .001, edge + (d2.r - .30) * .022) * (.12 + .88 * knock) * (1. - grime * .6) + uWear.a * .30 * smoothstep(.35, .9, d2.b) * smoothstep(.40, .75, d.r);
   alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r));
@@ -186,7 +196,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
-    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}) },
+    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}) },
       uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
     if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m

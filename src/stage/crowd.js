@@ -32,9 +32,13 @@ ${AIR}${LIT}${FLOOD}${REFLECT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
 vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; if (n.y > 0.) s.y *= over; return ((side(x) * s.x + side(y) * s.y + side(z) * s.z) * uCool + (side(x + 6) * s.x + side(y + 6) * s.y + side(z + 6) * s.z) * uHot) * uReach; }
-// crumpled foil: flat pieces of two centimetres, each tilted its own way, soft where they meet
+// crumpled foil: pieces that press against each other, each tilted its own way and a little bowed. xy: which way the surface leans, z: how far it is to the crease, counted in pieces
 vec3 toss(vec2 q) { vec3 a = fract(q.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yxz + 33.33); return fract((a.xxy + a.yzz) * a.zyx); }
-vec3 foil(vec2 u) { vec2 c = floor(u), f = u - c; float s = 0.; vec3 t = vec3(0.); for (int j = 0; j < 9; j++) { vec2 g = vec2(j % 3 - 1, j / 3 - 1); vec3 h = toss(c + g); vec2 d = g + h.xy - f; float w = exp(-14. * dot(d, d)); s += w; t += w * (toss(c + g + 57.) - .5); } return t / s; }
+vec3 foil(vec2 u, float tilt, float bow) {
+  vec2 c = floor(u), f = u - c, id = c, own = vec2(0.); float a = 9., b = 9.;
+  for (int j = 0; j < 9; j++) { vec2 g = vec2(j % 3 - 1, j / 3 - 1), d = g + toss(c + g).xy - f; float s = dot(d, d); if (s < a) { b = a; a = s; id = c + g; own = d; } else b = min(b, s); }
+  return vec3((toss(id + 57.).xy - .5) * tilt - own * bow, sqrt(b) - sqrt(a));
+}
 void main() {
   vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt); float close = smoothstep(.0065, .0015, length(fwidth(vAt)));          // 1: near enough to see the cloth itself
   bool inner = gl_FrontFacing == (dot(cross(vX, vY), vZ) < 0.);          // the inside of a collar or a sleeve. Half the people are mirrored, their faces turn the other way round
@@ -45,14 +49,21 @@ void main() {
   vec3 tint = vTint.rgb, glow = vec3(0.); float dyed = col.a; if (part == 3) { tint = mix(vTwo.rgb, tint, dyed); dyed = 1.; }          // a jacket is dyed everywhere: its alpha says which of the two colours
   if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., dyed), shine = vec3(0.);
-  if ((part == 7 || part == 15) && m.b > .5) { shine = vec3(.90, .55, .17); rough = .16; c *= .10; }          // the gold on a heat visor
-  else if (vTwo.a > .5 && (part == 3 || part == 4 || part == 15)) { shine = vec3(.41, .42, .43) * mix(.70 + .60 * col.g, .45 + 1.1 * col.g, close); rough = sqrt(mix(.36, .115, close) + clamp(1. / max(length(q), .5) - 1., 0., .3)); c = vec3(.06) * (.4 + 1.2 * col.g); n = normalize(n + foil(vUv * 150.) * mix(.12, .55, close)); if (dot(n, v) < .03) n = normalize(n + v * (.03 - dot(n, v))); }          // the silver cloth of a heat suit
+  bool gold = (part == 7 || part == 15) && m.b > .5, suit = !gold && vTwo.a > .5 && (part == 3 || part == 4 || part == 15); float px = length(fwidth(vUv)); vec3 wide = n;
+  if (gold) { shine = vec3(.90, .55, .17); rough = .16; c *= .10; }          // the gold on a heat visor
+  else if (suit) {                                                 // aluminium cloth. Countless creases break the mirror, so half of its shine is broad (wide), and pieces of five centimetres glint in the other half. From near the small creases show too
+    vec3 w = textureLod(tNormal, vUv, max(log2(px * 2048.), 0.) + 3.).rgb * 2. - 1.; wide = normalize(mix(n, normalize(vX * w.x + vY * w.y + vZ * w.z), .5)); shine = vec3(.35, .357, .364) * (.8 + .4 * col.g); rough = .3; c = vec3(.1) * (.4 + 1.2 * col.g);
+    vec2 u = vUv * mat2(.8, -.6, .6, .8) + q.xy * .02; float k = smoothstep(.3, .1, px * 170.), edge = max(.12, px * 72.); vec3 big = foil(u * 60., mix(1.2, .6, close), mix(.2, .6, close)), small = vec3(0., 0., 1.); if (k > 0.) { small = foil(u * 170. + 9., .3, .4); small.xy *= k; }
+    vec3 aside = normalize(cross(n, abs(n.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), up = cross(aside, n); n = normalize(n + aside * (big.x + small.x) + up * (big.y + small.y)); if (dot(n, v) < .03) n = normalize(n + v * (.03 - dot(n, v)));
+    shine *= 1. - .35 * (smoothstep(edge, 0., big.z) * .12 / edge + .5 * k * smoothstep(.2, 0., small.z));
+  }
+  vec3 ex = dFdx(n), ey = dFdy(n); if (suit) rough = pow(min(rough * rough * rough * rough + min(.5 * (dot(ex, ex) + dot(ey, ey)), .3), 1.), .25);          // creases smaller than a pixel shine broadly, they do not flicker
   if (part == 1) c = mix(vSkin.rgb, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
   if (part == 0 && mouth > .1) {                                   // open mouth: dark red inside, a row of teeth under the upper lip
     float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = texture(tMask, vUv + vec2(0., uTeeth), uSoft).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
     c = mix(c, mix(vec3(.050, .012, .010), vec3(.17, .145, .115), teeth), open * .92); }
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
-  else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 5.; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
+  else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 2.2; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
   float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 || shine.r > 0. ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
   vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vSkin.a, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);
   // the lamps themselves only give highlights and the thin light round the edge: their light on the cloth is in the measured points
@@ -65,12 +76,12 @@ void main() {
   vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   if (inner) { dif *= .22; spe *= .1; }
-  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * around(vAt, reflect(-v, n), rough) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture
+  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * (suit ? .5 * (around(vAt, reflect(-v, wide), .85) + around(vAt, reflect(-v, n), rough)) : around(vAt, reflect(-v, n), rough)) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture
   o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.); if (gone) discard;
 }`
-// halos of the flares and helmet lamps: a card that faces the eye, added on top
+// halos of the flares and helmet lamps: a card that faces the eye, a hand's breadth nearer to it than the light, added on top
 const HOLD = 1.75                                                                                      // seconds after the jump back until they walk to the barrier again
-const HALO = { v: /* glsl */`in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xy += position.xy * at.w; p.z += .06; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`, f: /* glsl */`precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .22 + 1.6 * exp(-r * r * 95.)), vAt), 0.); }` }
+const HALO = { v: /* glsl */`in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xyz *= 1. - .06 / length(p.xyz); p.xy += position.xy * at.w; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`, f: /* glsl */`precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .08 + .20 * exp(-r * r * 40.)), vAt), 0.); }` }
 const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.x * at.w, at.y + .012, at.z - position.y * at.w, 1.); }`, f: /* glsl */`precision highp float; in vec2 vUv; out vec4 o; void main() { float r = length(vUv * vec2(1., 1.25)); o = vec4(0., 0., 0., .72 * smoothstep(1., .15, r)); }` }
 
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
@@ -118,7 +129,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   }
   H.types.forEach((t, k) => { draw(t, k, read, false); if (fine) draw(fine.types[k], k, readFine, true) })
   const cards = (n, src, o, w) => { const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(w, w); g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.setIndex(q.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage), b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('at', a); g.setAttribute('tone', b); g.instanceCount = n; const m = new THREE.Mesh(g, glsl({ vertexShader: src.v, fragmentShader: src.f, transparent: true, depthWrite: false, ...o })); m.frustumCulled = false; group.add(m); return { a, b, m } }
-  const shadow = cards(N, FOOT, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 2), holders = people.map((m, i) => i).filter((i) => people[i].flare && !people[i].gone), lamps = people.map((m, i) => i).filter((i) => people[i].light && !people[i].gone), halo = cards(holders.length + lamps.length, HALO, { uniforms: { ...shared }, blending: THREE.AdditiveBlending }, 2); shadow.m.renderOrder = 3; halo.m.renderOrder = 6
+  const shadow = cards(N, FOOT, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 2), holders = people.map((m, i) => i).filter((i) => people[i].flare && !people[i].gone), lamps = people.map((m, i) => i).filter((i) => people[i].light && !people[i].gone), halo = cards(holders.length + lamps.length, HALO, { uniforms: { ...shared }, blending: THREE.AdditiveBlending, premultipliedAlpha: true }, 2); shadow.m.renderOrder = 3; halo.m.renderOrder = 6
 
   // ---- acting: everybody plays one move at a time; a new one starts from wherever the body is
   const right = new THREE.Vector3(), ahead = new THREE.Vector3(); let half = 1
@@ -130,7 +141,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
   const calm = (m) => (m.path ? pick(m.suit ? SIGNAL : WATCH) : m.flare ? (rand() < .5 ? 'torch' : 'lantern') : pick(m.rail ? LEAN : CALM)), loud = (m) => (m.flare ? 'torch' : pick(LOUD))
   for (const m of people) { m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw)); m.pose = new Float32Array(quat); m.here = m.x; m.seed = rand() * 100; go(m, m.path ? 'walk' : rand() < .36 ? loud(m) : calm(m), 0); m.wait = .5 + rand() * 6 }
 
-  const Q = new Float32Array(B * 4), P = new Float32Array(B * 3), rest = H.types.map((t) => t.joints), ups = H.up, tip = H.types.map((t, k) => { const n = t.points, p = read(Float32Array, t.place, n * 3), w = read(Uint8Array, t.part, n), J = rest[k], find = (part) => { const s = [0, 0, 0]; let c = 0; for (let i = 0; i < n; i++) if (w[i] === part) { s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; c++ } return s.map((v) => v / c) }, far = (part, from) => { let best = from, d = -1; for (let i = 0; i < n; i++) if (w[i] === part) { const q = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], e = Math.hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]); if (e > d) { d = e; best = q } } return best }; return { flare: far(PART.stick, J[IX.hand_r]), lamp: find(PART.lamp) } })
+  const Q = new Float32Array(B * 4), P = new Float32Array(B * 3), rest = H.types.map((t) => t.joints), ups = H.up, tip = H.types.map((t, k) => { const n = t.points, p = read(Float32Array, t.place, n * 3), w = read(Uint8Array, t.part, n), J = rest[k], find = (part) => { const s = [0, 0, 0]; let c = 0; for (let i = 0; i < n; i++) if (w[i] === part) { s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; c++ } return s.map((v) => v / c) }, far = (part, from) => { let best = from, d = -1; for (let i = 0; i < n; i++) if (w[i] === part) { const q = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], e = Math.hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]); if (e > d) { d = e; best = q } } return best }, mid = find(PART.stick), end = far(PART.stick, J[IX.hand_r]), long = end.map((v, c) => v - mid[c]), axis = long.map((v) => (Math.abs(v) < .03 ? 0 : v)); return { flare: mid.map((v, c) => v + axis[c] * .82), lamp: find(PART.lamp) } })          // the last five centimetres of the stick burn
   const where = (i, b, v) => { const o = (i * B + b) * 12; return [bone[o] * v[0] + bone[o + 1] * v[1] + bone[o + 2] * v[2] + bone[o + 3], bone[o + 4] * v[0] + bone[o + 5] * v[1] + bone[o + 6] * v[2] + bone[o + 7], bone[o + 8] * v[0] + bone[o + 9] * v[1] + bone[o + 10] * v[2] + bone[o + 11]] }
 
   const steps = (p, way) => p > 0 && p < 1 && way ? [0, 1].map((k) => { const h = clamp(p * 2 - k, 0, 1); return [way * (ease(h) - ease(p)), Math.sin(h * Math.PI) * Math.min(1, Math.abs(way) / .25)] }) : null
@@ -217,8 +228,8 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
         look[(i * WIDE + MORE) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], m.gone ? 0 : .52 * m.size)
       })
       walkers.forEach(lit)
-      for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.6, .92, .42, f) }
-      for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, .75, .9, 1.1, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
+      for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.4, .50, .19, f) }
+      for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, 1.5, 1.8, 2.2, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
       // only those who stand in the picture are drawn, or in its mirror on the floor. Up and down do not count
       if (camera) { right.set(1, 0, 0).applyQuaternion(camera.quaternion); ahead.set(0, 0, -1).applyQuaternion(camera.quaternion); half = Math.tan(camera.fov * Math.PI / 360) * camera.aspect }
       const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.here - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })

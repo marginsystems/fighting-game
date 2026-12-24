@@ -327,11 +327,11 @@ void main() {
   #endif
   vec3 dx = dFdx(vP), dy = dFdy(vP), n = vN / max(length(vN), 1e-4), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; vec3 w = abs(n) + 1e-4; w *= w * w * w; w /= w.x + w.y + w.z; vec4 s = vec4(0.);
   #ifdef VERTEX_HEAT
-  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. It glows right through, less at its edges, its ends and on the cold die. Scale grows on it: grey plates with glowing cracks. Every blow of the hammer breaks some off (uBlockCol: 1.5 right after it, about 1 at rest)
-    const float SIZE = 19.; float px = max(length(dx), length(dy)), gap, bare = smoothstep(1.12, 1.45, uBlockCol.r); vec4 a = sides(vP, 1.7, w, dx, dy), b = sides(vP + (a.rgb - .5) * .05, 6.3, w, dx, dy), c = sides(vP, 23., w, dx, dy);
+  if (vSolid > .5) {                                                   // color.a: a solid piece out of the furnace. It glows right through, less at its edges, its ends and on the cold die. Scale grows on it, thickest where it is coldest: there plate lies beside plate with glowing cracks between them, in the hot middle a few thin flakes glow themselves. Every blow of the hammer breaks some off (uBlockCol: 1.5 right after it, about 1 at rest)
+    const float SIZE = 16.; float px = max(length(dx), length(dy)), gap, bare = smoothstep(1.12, 1.45, uBlockCol.r); vec4 a = sides(vP, 1.7, w, dx, dy), b = sides(vP + (a.rgb - .5) * .05, 6.3, w, dx, dy), c = sides(vP, 23., w, dx, dy);
     vec3 q = vP + (b.rga - .5) * .034 + (c.rga - .5) * .008; vec4 one = lumps(q * SIZE, gap); vec3 mid = q + one.xyz * .5 / SIZE, tilt = toss(floor(mid * 160.)) - .5; vec4 m = sides(mid, 1.9, w, dx, dy), k = sides(mid + .31, 5.3, w, dx, dy);
-    float edge = clamp(vSoot, 0., 1.), cold = smoothstep(.95, .55, fire), much = m.g * .45 + k.r * .40 + .30 * tilt.x + .15 * cold + .07 * edge - .17 * bare, wide = max(.10, px * SIZE * 1.3), plate = smoothstep(.525, .57, much) * smoothstep(0., wide, gap - .06 * c.r), film = smoothstep(.42, .72, b.r * .55 + c.g * .45);
-    float t = fire * uHeat * (1. - .13 * edge * edge * edge * edge + .10 * (b.g - .5) - .09 * film + .05 * bare), low = t * mix(.34, .60, smoothstep(wide + .26, .0, gap) + .25 * (c.r - .5));
+    float edge = clamp(vSoot, 0., 1.), cold = smoothstep(.95, .55, fire), much = m.g * .70 + k.r * .34 + .08 * tilt.x + .40 * cold + .10 * edge - .15 * bare - .08, wide = max(.10, px * SIZE * 1.3), plate = smoothstep(.525, .57, much) * smoothstep(0., wide, gap - .06 * c.r), film = smoothstep(.42, .72, b.r * .55 + c.g * .45);
+    float t = fire * uHeat * (1. - .13 * edge * edge * edge * edge + .10 * (b.g - .5) - .09 * film + .05 * bare), rim = smoothstep(wide + .26, .0, gap) + .25 * (c.r - .5), low = t * mix(mix(.50, .78, rim), mix(.34, .60, rim), smoothstep(.98, .72, fire + .10 * (m.r - .5)));
     gl_FragColor = vec4(air(hotColour(mix(t, low, plate)) * uHot * lens(vP) + lit(vP, normalize(bent(n, dx, dy, c) + tilt * .5 - one.xyz * .22), v, vec3(.082, .076, .071) * (.7 + .6 * c.r), .62, .15, 1.) * plate, vP), 1.); return;
   }
   #endif

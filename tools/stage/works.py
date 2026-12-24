@@ -249,8 +249,9 @@ def finish(a, far_, sky):
     cover = a[..., 3:]; c = a[..., :3]; metres = np.where(cover > .01, far_[..., :1] / np.maximum(far_[..., 3:], .02), 2000); spill = blur(np.minimum(c, 6), 120) * .55 + blur(np.minimum(c, 6), 300) * .75
     mist = .030 * np.array([1.0, .93, .84]) * np.exp(-np.maximum(el, 0) / 6) + spill; thin = lambda m: np.exp(-m * .0021 * np.exp(-np.maximum(el, 0) / 9)); t = thin(metres); out = c * t + mist * (1 - t) * cover + (1 - cover) * (night * thin(900) + mist * (1 - thin(900)))
     hot = np.maximum(np.minimum(c, 24) - .9, 0) * t; out = out + blur(hot, 2.2) * .10 + blur(hot, 7) * .11 + blur(hot, 22) * .10 + blur(hot, 64) * .07; edge = np.clip(np.maximum((el - 14) / 8, (abs(az) - 38) / 6.5), 0, 1); edge = edge * edge * (3 - 2 * edge)
-    # a bulb is one or two points wide: hard and much brighter than white it would twinkle as a little cross. It is held near white and spread. Whatever is wider than seven points (windows, gates, slag) stays as it is
-    out = out * BRIGHT; top = lum(out); n = 2 * round(3 * k) + 1; wide = np.maximum(nd.grey_opening(top, (n, n, 1)), .8); over = np.maximum(top - wide, 0); bulb = out * over / np.maximum(top, 1e-6); out = out - bulb + blur(bulb * 1.6 * (1 - np.exp(-over / 1.6)) / np.maximum(over, 1e-6), 1.1) * 1.5
+    # a bulb is a few points wide: hard and much brighter than white it would twinkle, and on the screen it would be a little square. So it is held near white, melts into a round soft light and shines into the mist
+    # around it. Whatever is wider than seven points (windows, gates, slag) stays as it is
+    out = out * BRIGHT; top = lum(out); n = 2 * round(3 * k) + 1; wide = np.maximum(nd.grey_opening(top, (n, n, 1)), .8); over = np.maximum(top - wide, 0); bulb = out * over / np.maximum(top, 1e-6); soft = bulb * 1.6 * (1 - np.exp(-over / 1.6)) / np.maximum(over, 1e-6); out = out - bulb + blur(soft, 1.8) * .9 + blur(soft, 4.5) * .9 + blur(soft, 13) * 1.1
     return out * (1 - edge) + sky * edge
 
 
