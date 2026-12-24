@@ -6,8 +6,7 @@ set -e
 bash "$(dirname "$0")/../shared/fetch.sh"
 cd "$(dirname "$0")"
 python3 fetch.py
-python3 head.py && python3 head_skin.py
-python3 hair.py
-python3 clothes.py && python3 boots.py && python3 guards.py
+python3 head.py && python3 hair.py && python3 head_skin.py       # the skin of the head follows the hairline
+python3 guards.py && python3 boots.py && python3 clothes.py      # the leggings fold round what is strapped over them
 python3 skin.py
 python3 export.py

@@ -10,7 +10,7 @@ import pack as body
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
 ORDER = ['head', 'skin', 'eyes', 'teeth', 'brows', 'hair_cap', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'guards', 'guards_metal']
 # material: [longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal]
-SIZES = {'skin_head': (4096, 4096, 2048, 1024, 95, 95), 'skin_body': (4096, 4096, 2048, 1024, 92, 93), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_braid': (2048, 2048, 2048, 0, 78, 76), 'hair_brows': (1024, 1024, 1024, 0, 84, 82), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
+SIZES = {'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (4096, 4096, 2048, 1024, 92, 90), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82), 'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_braid': (2048, 2048, 2048, 0, 74, 68), 'hair_brows': (1024, 1024, 1024, 0, 84, 82), 'metal_ring': (1024, 1024, 1024, 0, 84, 82)}
 MASKED, TWO = {'hair_cards'}, {'hair_cards', 'hair_brows', 'hair_cap'}
 
 
@@ -74,7 +74,7 @@ def strand(mat):
 
 
 def material(g, mat):
-    c, nn, o, k, qc, qn = SIZES.get(mat, (2048, 2048, 1024, 0, 78, 76)); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; T = lambda s: os.path.join(TEX, f'{mat}_{s}.png'); sizes = []
+    c, nn, o, k, qc, qn = SIZES.get(mat, (2048, 2048, 1024, 0, 78, 72)); pbr = {}; m = {'name': mat, 'pbrMetallicRoughness': pbr}; T = lambda s: os.path.join(TEX, f'{mat}_{s}.png'); sizes = []
     if mat == 'hair_brows' and not os.path.exists(T('normal')): strand(mat)
     t, b = picture(g, T('color'), c, qc, Image.open(T('color')).mode == 'RGBA'); pbr['baseColorTexture'] = {'index': t}; sizes.append(b)
     t, b = picture(g, T('normal'), nn, qn); m['normalTexture'] = {'index': t}; sizes.append(b)

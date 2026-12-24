@@ -6,7 +6,7 @@ from common import *
 def skin(melanin, blood, yellow=0.):
     """linear colour of skin. .5, .5 is her normal tone; more melanin is browner, more blood is redder"""
     m, b, y = (np.asarray(x, F32)[..., None] if np.ndim(x) else x for x in (melanin, blood, yellow))
-    return np.array([.678, .641, .480], F32) * np.exp(-m * np.array([.55, 1.0, 1.55], F32) - b * np.array([.12, .85, .70], F32) - y * np.array([0, .05, .35], F32))
+    return np.array([.720, .712, .590], F32) * np.exp(-m * np.array([.55, 1.0, 1.55], F32) - b * np.array([.12, .85, .70], F32) - y * np.array([0, .05, .35], F32))
 
 
 def field(P):

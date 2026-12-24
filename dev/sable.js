@@ -8,7 +8,7 @@ import { Post } from '../src/view/post.js'
 
 const ask = new URLSearchParams(location.search), canvas = document.getElementById('view'), RAD = Math.PI / 180
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .05, 60), post = new Post(gl, { samples: 4 }); scene.background = new THREE.Color(.030, .031, .033)
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .05, 60), post = new Post(gl, { quality: ask.get('quality') || 'high' }); scene.background = new THREE.Color(.055, .056, .058)
 
 // a dark hall with a glowing gate, a cold window and a low ceiling lamp, only seen as reflections
 function hall() {
@@ -23,10 +23,12 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48).rotateX(-Math.PI / 
 
 const LOOKS = {   // turn round her (0 from the front, 90 from her right side), height of the camera, distance, field of view, what to look at, how high above it
   front: [0, 3, 6.2, 18, 'root', -.10], side: [90, 3, 6.2, 18, 'root', -.10], back: [180, 3, 6.2, 18, 'root', -.10], left: [-90, 3, 6.2, 18, 'root', -.10], three: [42, 4, 6.2, 18, 'root', -.10], threeL: [-42, 4, 6.2, 18, 'root', -.10],
-  face: [14, 0, 1.25, 16, 'head', .015], face3: [48, 1, 1.25, 16, 'head', .015], faceL: [-48, 1, 1.25, 16, 'head', .015], profile: [90, 0, 1.25, 16, 'head', .015], eyes: [10, 0, .62, 14, 'head', .035], scalp: [150, 18, 1.4, 18, 'head', 0],
+  face: [14, 0, 1.25, 16, 'head', .015], face3: [48, 1, 1.25, 16, 'head', .015], faceL: [-48, 1, 1.25, 16, 'head', .015], profile: [90, 0, 1.25, 16, 'head', .015], eyes: [16, 0, .62, 14, 'head', .045], mouth: [24, 0, .55, 14, 'head', -.03], ear: [-88, 2, .7, 16, 'head', .02], scalp: [150, 18, 1.4, 18, 'head', 0],
   bust: [30, 2, 2.4, 17, 'neck', -.08], bustL: [-34, 2, 2.4, 17, 'neck', -.08], bustB: [170, 4, 2.6, 18, 'chest', .1], hands: [60, 2, 1.0, 20, 'handR', -.06], handL: [-20, 2, 1.0, 20, 'handL', -.06], arm: [80, 4, 1.7, 18, 'foreR', .05], hips: [40, 2, 2.2, 20, 'root', -.12], boots: [55, 12, 1.5, 20, 'footR', .06], bootsB: [200, 12, 1.5, 20, 'footR', .06],
   game: [90, 2.2, 7.4, 24, null, 1.0],
 }
+// hands on their own: fists, spread, a grip, held in front of the chest
+const shape = (h, tw = 0) => ({ loop: true, keys: [[0, { from: 'stance', aL: [.62, 2, -16, 30], hL: [h, tw, 0, 0], aR: [.58, 10, 40, 40], hR: [h, tw, 0, 0] }], [40, {}]] }), LIB = { ...SABLE, CLIPS: { ...SABLE.CLIPS, fists: shape('fist', 20), spread: shape('spread', 60), grip: shape('grip', 20), claw: shape('claw', 40) } }
 let her, anim, now = { yaw: 30, pitch: 3, d: 6.2, fov: 18, at: [0, .95, 0] }, time = 0, faceOf = 1
 const at = (clip, t, blend = 0, df = 1, dt = 1 / 60, x = 0, y = 0) => { anim.play({ name: clip, t, key: clip, blend, df, dt, x, y }); her.setPose(anim.rig, faceOf, dt); her.update(dt, dt) }
 function aim(v) {
@@ -35,7 +37,7 @@ function aim(v) {
   const put = (l, side, up, front, far = 4) => { const r = [Math.sin(y), -Math.cos(y)], f = [Math.cos(y), Math.sin(y)]; l.target.position.set(...her.where('chest')); l.position.set(l.target.position.x + (r[0] * side + f[0] * front) * far, l.target.position.y + up * far, l.target.position.z + (r[1] * side + f[1] * front) * far) }
   put(key, -.62, .80, .85); put(rim, .85, .62, -.80); put(back, -.9, .30, -.85)
 }
-function draw() { const w = innerWidth, h = innerHeight; if (gl.domElement.width !== w || gl.domElement.height !== h) { gl.setSize(w, h, false); post.size(w, h) } aim(now); post.u.uTime.value = time; post.motion?.cut(); post.render(scene, cam) }
+function draw() { const w = innerWidth, h = innerHeight; if (gl.domElement.width !== w || gl.domElement.height !== h) { gl.setSize(w, h, false); post.size(w, h) } aim(now); post.u.uTime.value = time; post.motion?.cut(); post.lens = { focus: now.d, open: now.d < 2.6 ? 9 : 0 }; post.render(scene, cam, { real: 1 / 60 }) }
 const view = (name) => { const [yaw, pitch, d, fov, bone, up] = LOOKS[name], c = bone ? her.where(bone) : [0, 0, 0]; now = { yaw, pitch, d, fov, at: [c[0], c[1] + up, c[2]] } }
 
 window.look = (name = 'front', clip = 'idle', t = 0, face = 'neutral', amount = 1) => { her.reset(); anim.cut(); her.face(face, amount); for (let i = 0; i < 40; i++) at(clip, t); view(name); if (LOOKS[name][5] === -.10) now.at[1] = .92; draw(); return name }
@@ -44,9 +46,9 @@ window.pose = (clip, t, name = 'game', from = 0) => { her.reset(); anim.cut(); f
 window.mirror = (on = true) => { faceOf = on ? -1 : 1; return faceOf }
 
 window.ready = (async () => {
-  her = await createSable({ renderer: gl, quality: ask.get('quality') || 'high', url: ask.get('file') || undefined }); scene.add(her.group); anim = new Animator(her.skeleton, SABLE); Object.assign(window, { her, anim, scene, THREE, LOOKS, draw, now: () => now })
+  her = await createSable({ renderer: gl, quality: ask.get('quality') || 'high', url: ask.get('file') || undefined }); scene.add(her.group); anim = new Animator(her.skeleton, LIB); Object.assign(window, { her, anim, scene, THREE, LOOKS, draw, now: () => now })
   look('three'); if (ask.has('still')) return true
   let drag = null, last = performance.now(); addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY] }); addEventListener('pointerup', () => { drag = null }); addEventListener('pointermove', (e) => { if (!drag) return; now.yaw += (e.clientX - drag[0]) * .3; now.pitch = Math.max(-10, Math.min(80, now.pitch + (e.clientY - drag[1]) * .2)); drag = [e.clientX, e.clientY] }); addEventListener('wheel', (e) => { now.d = Math.max(.5, Math.min(12, now.d * Math.exp(e.deltaY * .001))) })
-  const names = Object.keys(anim.clips); let clip = names.includes(ask.get('clip')) ? ask.get('clip') : 'idle', t = 0; addEventListener('keydown', (e) => { const i = names.indexOf(clip); if (e.key === 'ArrowRight') { clip = names[(i + 1) % names.length]; t = 0 } if (e.key === 'ArrowLeft') { clip = names[(i + names.length - 1) % names.length]; t = 0 } })
+  const names = Object.keys(anim.clips); let n = Math.max(0, names.indexOf(ask.get('clip') || 'idle')), clip = names[n], t = 0; addEventListener('keydown', (e) => { const by = { ArrowRight: 1, ArrowLeft: names.length - 1 }[e.key]; if (by) { n = (n + by) % names.length; clip = names[n]; t = 0 } })
   const loop = (ms) => { const dt = Math.min(.05, (ms - last) / 1000); last = ms; time += dt; t += dt * 60; const c = anim.clips[clip]; if (!c.loop && t > c.end + 20) t = 0; at(clip, t, 5, dt * 60, dt); draw(); requestAnimationFrame(loop) }; requestAnimationFrame(loop); return true
 })()

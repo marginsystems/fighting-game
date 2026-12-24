@@ -15,6 +15,7 @@ export class Braid {
   // P, Q: place and turn of all joints in this picture; writes those of the braid
   update(rig, facing, P, Q, first, dt) {
     const hp = P[this.head], hq = Q[this.head], want = this.own.map((b) => add(hp, rot(hq, b.end))), root = add(hp, rot(hq, this.own[0].p))
+    // when she turns round, Animator.flip mirrors her pose in the same moment, so that the body stays where it is in the world. The braid must do the same
     if (facing !== this.face) { for (const l of [this.x, this.o]) for (const v of l) v[0] *= -1; this.face = facing }
     if (this.fresh || len(sub(this.x[0], want[0])) > 1.2) { this.fresh = false; want.forEach((w, i) => { this.x[i] = w.slice(); this.o[i] = w.slice() }) }
     const caps = BODY.map(([a, b, r, s, off]) => { const i = this.index.get(a), j = this.index.get(b), o = rot(rig.q[i], off); return { a: add(rig.p[i], o), ab: sub(rig.p[j], rig.p[i]), r, s } })

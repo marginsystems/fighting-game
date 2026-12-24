@@ -78,14 +78,13 @@ def push(v, at, r, way, both=1.):
     return out
 
 
-def close_mouth(v, over=.0004):
-    """brings the lips together without moving the corners"""
+def close_mouth(v, jaw, over=.0004):
+    """brings the lips together without moving the corners. jaw: the moves of an opening jaw, they tell the lower lip from the upper one"""
     p = v[LM]; up, lo = p[[60, 61, 62, 63, 64]], p[[60, 67, 66, 65, 64]]; o = np.argsort(up[:, 2]); z = v[:, 2]
     yu, yl = np.interp(z, up[o, 2], up[o, 1]), np.interp(z, lo[o, 2], lo[o, 1]); xs = np.interp(z, up[o, 2], (up[o, 0] + lo[o, 0]) / 2)
     b = v[:NF][self_border(v)]; gap = np.interp(z, *_gap(b)); mid = (yu + yl) / 2; y, x = v[:, 1], v[:, 0]
-    reach = smooth(-.034, -.008, x - xs) * (1 - smooth(.022, .032, np.abs(z))); d = y - mid; out = np.zeros_like(v)
-    down, rise = d >= 0, d < 0
-    out[down, 1] = -(gap * .34 + over)[down] * np.exp(-(d[down] / .0075) ** 2); out[rise, 1] = (gap * .66 + over)[rise] * np.exp(-(d[rise] / .0125) ** 2)
+    reach = smooth(-.034, -.008, x - xs) * (1 - smooth(.022, .032, np.abs(z))); d = y - mid; out = np.zeros_like(v); r = self_border(v); fall = -jaw[:, 1]; zs = np.linspace(-.022, .022, 23); lo_, hi_ = (np.array([f(fall[r][np.abs(v[r, 2] - q) < .0030]) for q in zs]) for f in (np.min, np.max)); low = smooth(.25, .75, (fall - np.interp(z, zs, lo_)) / np.maximum(np.interp(z, zs, hi_) - np.interp(z, zs, lo_), 1e-4))
+    out[:, 1] = -(gap * .34 + over) * np.exp(-(d / .0075) ** 2) * (1 - low) + (gap * .66 + over) * np.exp(-(d / .0125) ** 2) * low
     out *= reach[:, None]; out[NH:] = 0; return out
 
 
@@ -116,13 +115,12 @@ def _gap(b):
 def sculpt(H):
     """from the mixed face to Sable: harder cheekbones and jaw, hollow cheeks, straight brow, tired lids, a nose that was hit once, lips closed"""
     v = H.v; e = H.ex; side = np.sign(v[:NH, 2]); far = np.abs(v[:NH, 2]); v[:NH, 2] -= side * np.maximum(far - .071, 0) * .24 * smooth(.050, .040, v[:NH, 0]) * smooth(1.560, 1.575, v[:NH, 1]) * smooth(1.668, 1.652, v[:NH, 1])          # ears lie closer to the head
-    v += e['eyeBlink_R'] * .27 + e['eyeBlink_L'] * .33 + (e['eyeSquint_L'] + e['eyeSquint_R']) * .35 + (e['browDown_L'] * .60 + e['browDown_R'] * .46) + e['mouthPress_L'] * .25 + e['mouthPress_R'] * .15
+    v += e['eyeBlink_R'] * .21 + e['eyeBlink_L'] * .27 + (e['eyeSquint_L'] + e['eyeSquint_R']) * .32 + (e['browDown_L'] * .60 + e['browDown_R'] * .46) + e['mouthPress_L'] * .25 + e['mouthPress_R'] * .15
     d = push(v, (.090, 1.604, .061), .016, (.0019, .0011, .0035), .92)          # cheekbone
-    d += push(v, (.090, 1.571, .049), .019, (-.0022, .0, -.0036), 1.08)        # hollow under it
+    d += push(v, (.090, 1.571, .049), .019, (-.0016, .0, -.0026), 1.05)        # hollow under it
     d += push(v, (.052, 1.553, .060), .018, (-.0002, -.0006, .0004), .9)       # angle of the jaw
     d += push(v, (.082, 1.533, .042), .016, (.0, -.0006, .0012), 1.)           # edge of the jaw
-    d += push(v, (.114, 1.521, .010), .010, (.0010, -.0002, .0001), 1.1) + push(v, (.1175, 1.5265, .0), .0145, (.0026, .0, .0))       # firm chin, well forward
-    d += push(v, (.117, 1.6475, .030), .013, (.0010, -.0004, .0), 1.)          # brow bone
+    d += push(v, (.114, 1.521, .010), .010, (.0010, -.0002, .0001), 1.1) + push(v, (.1175, 1.5265, .0), .0145, (.0035, .0, .0))       # firm chin, well forward, no deep fold above it
     d += push(v, (.083, 1.655, .064), .016, (-.0004, .0, -.0016), 1.)          # temple
     d += push(v, (.1285, 1.6135, .0), .0075, (.0002, .0, .0004))               # bridge of the nose, broken once and set well
     d += push(v, (.139, 1.598, .0), .012, (.0, .0002, .0009))                  # its tip went to her right
@@ -133,13 +131,25 @@ def sculpt(H):
     d += push(v, (.128, 1.565, .0), .012, (.0002, .0, -.0006))                 # the mouth sits a hair off the middle
     d += push(v, (.1255, 1.5645, .009), .008, (.0009, .0005, .0), 1.) + push(v, (.1235, 1.5475, .008), .009, (.0011, -.0003, .0), 1.)      # fuller lips
     d += push(v, (.1290, 1.5672, .007), .0062, (.0005, .0008, .0), 1.) + push(v, (.1260, 1.5462, .008), .0070, (.0007, -.0008, .0), 1.)
-    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]); v[:NH] += cords(v[:NH]); v += close_mouth(v); return hug(H, v)
+    face = smooth(.030, .062, v[:, 0] + (v[:, 1] - 1.60) * .1)[:, None]; v += d * face; v[:NF] += slim(v[:NF]) + orbit(v[:NF]) + under_lip(v[:NF]); v[:NH] += cords(v[:NH]); v += close_mouth(v, e['jawOpen']); return hug(H, v)
 
 
 def slim(v):
     """narrow tip and wings of the nose, a straight bridge, a chin and jaw that run together more"""
     x, y, z = v.T; out = np.zeros_like(v); mid = .0008; nose = smooth(.112, .124, x) * smooth(1.576, 1.583, y) * (1 - smooth(1.606, 1.620, y)) * smooth(.025, .018, np.abs(z)); out[:, 2] -= (z - mid) * nose * (.065 + .085 * smooth(.126, .139, x))
     out[:, 0] += np.interp(y, [1.590, 1.5945, 1.598, 1.601, 1.604, 1.608, 1.613], [0, .0003, -.0003, -.0010, -.0009, -.0004, 0]) * np.exp(-(z / .0068) ** 2) * smooth(.118, .128, x); out[:, 2] -= z * .055 * smooth(1.558, 1.534, y) * smooth(.055, .085, x); return out
+
+
+def under_lip(v):
+    """a shallow fold between lower lip and chin: a deep one throws a shadow that reads as a beard"""
+    x, y, z = v.T; out = np.zeros_like(v); wide = np.exp(-(z / .0175) ** 4); rise = .0036 * np.exp(-((y - 1.5400) / np.where(y > 1.5400, .0040, .0052)) ** 2); out[:, 0] = rise * wide * smooth(.098, .106, x); return out
+
+
+def orbit(v):
+    """the bone over the eyes a little finer and more flesh between brow and lid, so that the sockets are not two dark holes"""
+    x, y, z = v.T; a = np.abs(z); g = lambda c, w, r, h: np.exp(-((a - c) / w) ** 2 - ((y - r) / h) ** 2); out = np.zeros_like(v)
+    fill = .0030 * g(.0310, .0095, 1.6318, .0046) + .0012 * g(.0430, .0060, 1.6310, .0050); nook = .0044 * g(.0150, .0068, 1.6282, .0062) * smooth(1.6205, 1.6265, y) * smooth(.0085, .0125, a); under = .0008 * g(.0350, .0100, 1.6070, .0042)
+    out[:, 0] = (fill * smooth(1.6258, 1.6306, y) + nook + under - .0020 * g(.0270, .0170, 1.6430, .0078)) * smooth(.094, .101, x); return out
 
 
 def cords(v):
@@ -230,7 +240,7 @@ def layout(H, J):
 def shapes(H):
     """the ten face shapes, from the model's finer ones"""
     e = H.ex; both = lambda k: e[k + '_L'] + e[k + '_R']; out = np.zeros((len(MK), len(H.v), 3))
-    out[0], out[1] = e['eyeBlink_L'] * .78 + e['eyeSquint_L'] * .3, e['eyeBlink_R'] * .84 + e['eyeSquint_R'] * .3
+    out[0], out[1] = e['eyeBlink_L'] * .84 + e['eyeSquint_L'] * .3, e['eyeBlink_R'] * .90 + e['eyeSquint_R'] * .3
     out[2] = e['jawOpen']
     out[3] = both('mouthSmile') * .85 + both('cheekSquint') * .6 + both('mouthDimple') * .2
     out[4] = both('noseSneer') + both('mouthUpperUp') * .75 + both('browDown') * .35 + both('cheekSquint') * .4
@@ -283,25 +293,43 @@ CORNER = np.array([.1010, 1.6194, .0187])
 
 
 def mouth(H, md):
-    """teeth, gums, tongue and the skin inside the mouth, made light. Returns v, f, uv, normals, moves"""
+    """teeth, gums, palate, tongue, throat and the inside of cheeks and lips, one closed bag that starts exactly at the rim of the lips.
+    Returns v, f, uv, normals, moves, and per place what it is: kind (0 tooth, 1 gum, 2 tongue, 3 throat, 4 cheek) and how near to the tip of its tooth (0 at the gum, 1 at the tip)"""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    V, F, U, N, M, off = [], [], [], [], [], 0
-    for kind, (a, b), goal in (('teeth', (17006, 21496), (960, 460, 140)), ('gums', (14034, 17006), (620,)), ('socket', (11144, 13226), (280,))):
-        f, _ = H.tri(np.arange(a, b)); use, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3); v = H.v[use].copy(); d = md[:, use]
-        n = len(v); _, lab = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (n, n)), False); keep = f
-        if kind != 'socket': v[:, 0] -= .0008                                            # behind the lips
-        nn = normals(v.astype(F32), f); deg = np.abs(np.degrees(np.arctan2(v[:, 2], v[:, 0] - .068))); at = np.array([deg[lab == t].mean() for t in range(lab.max() + 1)])[lab]; zone = np.zeros(len(f), int) if len(goal) == 1 else np.digitize(at[f[:, 0]], [48, 72]); g = np.concatenate([lighter(v, f[zone == k], np.zeros(n, bool), c, nn, error=.5) for k, c in enumerate(goal)]); on = np.unique(g); g = np.searchsorted(on, g).astype(np.int32); q, nn, mv = v[on], nn[on], d[:, on]
-        low = np.linalg.norm(mv[2], axis=1) > .012; phi = np.arctan2(q[:, 2], q[:, 0] - .068)
+    from scipy.spatial import cKDTree
+    import trimesh
+    from trimesh.ray.ray_pyembree import RayMeshIntersector
+    def parts(k, n): return connected_components(coo_matrix((np.ones(len(k) * 2), (np.r_[k[:, 0], k[:, 1]], np.r_[k[:, 1], k[:, 2]])), (n, n)), False)[1]
+    out = [[] for _ in range(7)]; off = 0; U = H.D['uv']; rim = self_border(H.v0)
+    for kind, (a, b), (tile, lo, size) in (('teeth', (17006, 21496), ((3, 0), (0, 0), (1, 1))), ('gums', (14034, 17006), ((2, 0), (0, 0), (1, 1))), ('socket', (11144, 13226), ((1, 0), (.016, .704), (.229, .279)))):
+        f, t = H.tri(np.arange(a, b)); use, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3).astype(np.int32); v = H.v[use].copy(); nn = normals(v.astype(F32), f); q = (U[t] - tile - lo) / size; q = np.stack([q[..., 0], 1 - q[..., 1]], -1).clip(.002, .998) * .496 + .002 + np.array({'teeth': (0, 0), 'gums': (.5, 0), 'socket': (0, .5)}[kind])
+        isle = parts(np.unique(t, return_inverse=True)[1].reshape(-1, 3), len(np.unique(t))); who = isle[np.searchsorted(np.unique(t), t[:, 0])]; lab = parts(f, len(v)); v2, f2, uv, src, _ = split(v, f, q); keep = np.isin(use[src], rim)
         if kind == 'teeth':
-            l = lab[on]; ids = np.unique(l); uv = np.zeros((len(q), 2)); mid = {t: phi[l == t].mean() for t in ids}; up = [t for t in ids if q[l == t, 1].mean() > 1.561]
-            for row, group in enumerate((sorted(up, key=mid.get), sorted([t for t in ids if t not in up], key=mid.get))):
-                for col, t in enumerate(group):
-                    m = l == t; s = (phi[m] - phi[m].min()) / np.ptp(phi[m]); y = (q[m, 1] - q[m, 1].min()) / np.ptp(q[m, 1]); uv[m] = np.stack([(col + .06 + s * .88) / 16, (row + .04 + (1 - y if row == 0 else y) * .92) * .25], 1)       # tip of the tooth at the lower edge of its field
-        elif kind == 'gums': uv = np.stack([.02 + (phi / np.pi + 1) * .48, .52 + (q[:, 1] - q[:, 1].min()) / np.ptp(q[:, 1]) * .22], 1)
-        else: uv = np.stack([.02 + (np.arctan2(q[:, 1] - 1.558, q[:, 2]) / np.pi + 1) * .48, .77 + (q[:, 0].max() - q[:, 0]) / np.ptp(q[:, 0]) * .21], 1)
-        V.append(q); F.append(g + off); U.append(uv); N.append(nn); M.append(mv); off += len(q)
-    return np.concatenate(V).astype(F32), np.concatenate(F).astype(np.int32), np.concatenate(U).astype(F32), np.concatenate(N).astype(F32), np.concatenate(M, 1).astype(F32)
+            deg = np.abs(np.degrees(np.arctan2(v[:, 2], v[:, 0] - .068))); at = np.array([deg[lab == k].mean() for k in range(lab.max() + 1)])[lab][src]; zone = np.digitize(at[f2[:, 0]], [48, 72])
+            lo_, hi_ = (np.array([fn(v[lab == k, 1]) for k in range(lab.max() + 1)]) for fn in (np.min, np.max)); up = (lo_ + hi_) / 2 > 1.5595; h = (v[:, 1] - lo_[lab]) / (hi_ - lo_)[lab]; tip = np.where(up[lab], 1 - h, h); what = np.zeros(len(v)); ahead = unit(np.stack([v[:, 0] - .068, 0 * h, v[:, 2]], 1))
+            # long roots hide under the gums: they are cut away. low: where the visible part of a tooth begins in its middle, 0 at the end of the root, 1 at the tip
+            _, ray, loc = RayMeshIntersector(trimesh.Trimesh(H.v, H.tri(np.arange(14034, 17006))[0], process=False)).intersects_id(v + ahead * 2e-5, ahead, multiple_hits=False, return_locations=True); under = np.zeros(len(v), bool); under[ray] = np.linalg.norm(loc - v[ray], axis=1) < .012
+            mid = np.array([v[lab == k].mean(0) for k in range(lab.max() + 1)])[lab]; across = unit(np.stack([-mid[:, 2], 0 * h, mid[:, 0] - .068], 1)); s = np.abs(((v - mid) * across).sum(1)); s /= np.array([s[lab == k].max() for k in range(lab.max() + 1)])[lab]; facing = (nn * ahead).sum(1)
+            low = np.array([np.max(tip[under & (facing > .3) & (s < .45) & (lab == k)], initial=0) for k in range(lab.max() + 1)])[lab]; shown = tip > low - .06; f2, zone = (q[shown[src][f2].any(1)] for q in (f2, zone)); q = v[f[(up[lab] & (deg < 46) & (tip > low - .02))[f].any(1)]]; crown = np.concatenate([q.reshape(-1, 3), q.mean(1), (q + np.roll(q, 1, 1)).reshape(-1, 3) / 2])
+            keep |= (up[lab] & (deg < 44) & shown & (tip < low + .15) & (facing > -.1))[src]; zone[(zone == 0) & ~up[lab][src][f2[:, 0]]] = 3; g = np.concatenate([lighter(v2, f2[zone == k], keep, c, nn[src], error=.5) for k, c in enumerate((620, 380, 100, 480))]);
+            wide = ((v - mid) * across).sum(1, keepdims=True) * across * .085; v2 += (wide - ahead * (.0003 * (tip < low - .01))[:, None])[src]; v2[:, 0] -= .0008                      # behind the lips, and what is left of the roots behind the gums
+            q = (.65 * smooth(42, 54, deg))[:, None]; mid = np.array([v[shown & (lab == k)].mean(0) for k in range(lab.max() + 1)])[lab]; nn = unit(nn * (1 - q) + q * unit(v - mid)).astype(F32); tip = np.clip((tip - low) / (1 - low), 0, 1)          # back teeth are lit like round stones, few triangles would glitter
+        elif kind == 'gums':
+            tip = np.zeros(len(v)); name = np.full(who.max() + 1, 1.)
+            for k in range(who.max() + 1):
+                p = v[f[who == k]].reshape(-1, 3)
+                if len(p) and np.abs(p[:, 2]).max() < .022 and p[:, 1].max() < 1.565 and p[:, 0].max() > .1: name[k] = 2.
+                elif len(p) and p[:, 0].min() < .0505: name[k] = 3.
+            what = np.zeros(len(v)); what[f.reshape(-1)] = np.repeat(name[who], 3); group = ((v2[f2][:, :, 0].min(1) > .0935) & (name[who] == 1)) * (1 + (v2[f2][:, :, 1].mean(1) > 1.5595))          # 1 the lower front, 2 the upper front
+            for k in (1, 2): keep[np.intersect1d(f2[group == k], f2[group != k])] = True
+            keep |= ((cKDTree(crown).query(v)[0] < .0018) & (v[:, 1] > 1.5595) & ((nn * unit(np.stack([v[:, 0] - .068, 0 * v[:, 0], v[:, 2]], 1))).sum(1) > -.2))[src]          # the gum line of the upper front teeth stays as it is
+            g = np.concatenate([lighter(v2, f2[group == m], keep, c, nn[src] * k, error=.5) for m, c, k in ((2, 520, 4.), (1, 420, 4.), (0, 680, 1.5))]); v2[:, 0] -= .0008
+        else: g = lighter(v2, f2, keep, 340, nn[src], error=.5); tip = np.zeros(len(v)); what = np.full(len(v), 4.)
+        on = np.unique(g); g = np.searchsorted(on, g); w = src[on]
+        for box, x in zip(out, (v2[on], g + off, uv[on], nn[w], md[:, use[w]], what[w], tip[w])): box.append(x)
+        off += len(on)
+    v, f, uv, n, m, what, tip = (np.concatenate(x, 1 if i == 4 else 0) for i, x in enumerate(out)); return v.astype(F32), f.astype(np.int32), uv.astype(F32), n.astype(F32), m.astype(F32), what.astype(F32), tip.astype(F32)
 
 
 def onto(v, f, p, axis):
@@ -313,16 +341,16 @@ def onto(v, f, p, axis):
 
 
 class Follow:
-    """hairs that stand on moving skin: every hair turns and moves with the patch of skin around its root"""
+    """hairs that stand on moving skin: every hair moves with the skin at its root and turns with the patch around it"""
     def __init__(self, H, md, k=14):
         from scipy.spatial import cKDTree
         self.v, self.md, self.k, self.tree = H.v[:NF], md[:, :NF], k, cKDTree(H.v[:NF])
     def __call__(self, root, p):
         """root (h, 3), p (h, s, 3) -> (morphs, h, s, 3) moves"""
-        _, ix = self.tree.query(root, self.k); a = self.v[ix]; ca = a.mean(1, keepdims=True); out = []
+        far, ix = self.tree.query(root, self.k); a = self.v[ix]; ca = a.mean(1, keepdims=True); out = []; w = 1 / (far[:, :4] ** 2 + 1e-7); w /= w.sum(1, keepdims=True)
         for d in self.md:
             b = a + d[ix]; cb = b.mean(1, keepdims=True); u, _, vt = np.linalg.svd(np.einsum('hki,hkj->hij', a - ca, b - cb)); s = np.sign(np.linalg.det(np.einsum('hij,hjk->hik', u, vt)))
-            u[:, :, 2] *= s[:, None]; R = np.einsum('hij,hjk->hik', u, vt); out.append(np.einsum('hsi,hij->hsj', p - ca, R) + cb - p)
+            u[:, :, 2] *= s[:, None]; R = np.einsum('hij,hjk->hik', u, vt); out.append(np.einsum('hsi,hij->hsj', p - root[:, None], R) + root[:, None] + np.einsum('hk,hkc->hc', w, d[ix[:, :4]])[:, None] - p)
         return np.stack(out)
 
 
@@ -371,8 +399,8 @@ def lashes(H, rng):
         t = (np.arange(n) + rng.uniform(-.45, .45, n)) / n * (.93 if up > 0 else .80) + (.06 if up > 0 else .17); b = np.floor(t * 34 + .35 * np.sin(t * 47)); mid = np.array([t[b == c].mean() for c in b]); lean = np.array([np.sin(c * 12.9) for c in b]) * .10; t = np.clip(t + (mid - t) * .40, .05, .995); at = at_(t); tan = unit(at_(t + .02) - at_(t - .02)); out = unit(at - cen)
         fan = (t - .40) * (1.05 if up > 0 else .8); s = np.linspace(0, 1, 4 if up > 0 else 3)[None, :, None]
         if up > 0: L = (.0042 + .0044 * smooth(.02, .80, t) * (1 - .18 * smooth(.92, 1., t))) * rng.uniform(.70, 1.0, n); d0 = unit(out + np.array([.25, -.22, 0]) + tan * (fan + lean)[:, None]); d1 = unit(out * .50 + np.array([.10, 1.10, 0]) + tan * (fan * 1.3 + lean * 1.5)[:, None])
-        else: L = (.0016 + .0013 * smooth(.2, .8, t)) * rng.uniform(.5, 1.1, n); d0 = unit(out + np.array([.25, -.35, 0]) + tan * (fan + lean)[:, None]); d1 = unit(out * .55 + np.array([.10, -.95, 0]) + tan * (fan * 1.25 + lean * .8)[:, None])
-        at = at - out * .0002; lines.append((at[:, None] + (d0[:, None] * (s - s ** 2 * .5) + d1[:, None] * s ** 2 * .55) * L[:, None, None], up)); widths.append(rng.uniform(.00017, .00024, n) * (1 if up > 0 else .55)); a = rng.uniform(-.9, .9, n)[:, None]; sides.append(tan * np.cos(a) + out * np.sin(a)); roots.append(at)
+        else: L = (.0014 + .0017 * smooth(.2, .8, t)) * rng.uniform(.35, 1.1, n); d0 = unit(out + np.array([.25, -.35, 0]) + tan * (fan + lean)[:, None]); d1 = unit(out * .55 + np.array([.10, -.95, 0]) + tan * (fan * 1.25 + lean * .8)[:, None])
+        at = at - out * .0002; lines.append((at[:, None] + (d0[:, None] * (s - s ** 2 * .5) + d1[:, None] * s ** 2 * .55) * L[:, None, None], up)); widths.append(rng.uniform(.00013, .00022, n) * (1 if up > 0 else .42)); a = rng.uniform(-.9, .9, n)[:, None]; sides.append(tan * np.cos(a) + out * np.sin(a)); roots.append(at)
     return lines, widths, sides, roots
 
 
@@ -404,13 +432,35 @@ def brows(H, rng, n=210, rise=1.):
     return lines, widths, sides, roots, up_
 
 
+def fall(line, move, cen):
+    """the upper lashes on a closed eye: from the lowered lid forward and down, the tips a little up again"""
+    root = line[:, 0] + move[:, 0]; way = line[:, -1] - line[:, 0]; L = np.linalg.norm(way, axis=1); o = unit((root - cen) * (1, 0, 1)); tan = np.stack([-o[:, 2], 0 * L, o[:, 0]], 1); lean = ((way * tan).sum(1) / L)[:, None] * tan; s = np.linspace(0, 1, line.shape[1])[None, :, None]
+    a, b = unit(o * .82 + (0, -.58, 0) + lean * .8), unit(o * .80 + (0, -.10, 0) + lean * 1.2); return root[:, None] + (a[:, None] * (s - s ** 2 * .5) + b[:, None] * s ** 2 * .55) * L[:, None, None]
+
+
 def hairs(H, md):
     rng = np.random.default_rng(11); fo = Follow(H, md); V, F, U, N, D, off = [], [], [], [], [], 0
     a, b = lashes(H, rng), brows(H, rng); groups = [(l, w, s, r, None) for (l, _), w, s, r in zip(*a)] + list(zip(*b))
-    for line, w, sd, root, skin in groups:
-        v, f, u, n = strips(line, w, sd); n = n if skin is None else unit(np.repeat(skin[:, None], n.shape[1], 1) + n * np.sign((n * skin[:, None]).sum(-1, keepdims=True)) * .25); m = fo(root, line); s = line.shape[1]; mv = np.concatenate([np.repeat(m[:, :, :-1], 2, 2), m[:, :, -1:]], 2)
+    for g, (line, w, sd, root, skin) in enumerate(groups):
+        v, f, u, n = strips(line, w, sd); n = n if skin is None else unit(np.repeat(skin[:, None], n.shape[1], 1) + n * np.sign((n * skin[:, None]).sum(-1, keepdims=True)) * .25); m = fo(root, line); s = line.shape[1]
+        if g in (0, 2): m[1 if g == 0 else 0] = fall(line, m[1 if g == 0 else 0], EYE * (1, 1, 1 - g)) - line
+        mv = np.concatenate([np.repeat(m[:, :, :-1], 2, 2), m[:, :, -1:]], 2)
         V.append(v.reshape(-1, 3)); F.append(f + off); U.append(u); N.append(n.reshape(-1, 3)); D.append(mv.reshape(len(MK), -1, 3)); off += len(V[-1])
     return np.concatenate(V).astype(F32), np.concatenate(F).astype(np.int32), np.concatenate(U).astype(F32), np.concatenate(N).astype(F32), np.concatenate(D, 1).astype(F32)
+
+
+def unfold(v, f, n, least=.4e-6):
+    """a triangle that lies the wrong way round gets the other diagonal together with its best neighbour"""
+    f = f.copy(); side = lambda t: (np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) * n[list(t)].sum(0)).sum(); c = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    for k in np.nonzero(((c * n[f].sum(1)).sum(1) < 0) & (np.linalg.norm(c, axis=1) > 2 * least))[0]:
+        best = None
+        for a, b, p in (f[k], np.roll(f[k], -1), np.roll(f[k], -2)):
+            for j in np.nonzero((f == a).any(1) & (f == b).any(1))[0]:
+                if j == k: continue
+                q = f[j][(f[j] != a) & (f[j] != b)][0]; new = (a, q, p), (q, b, p); w = min(side(t) for t in new)
+                if w > 0 and (best is None or w > best[0]): best = w, j, new
+        if best: f[k], f[best[1]] = best[2]
+    return f
 
 
 def lighter(v, f, keep, goal, *more, error=.02):
@@ -423,16 +473,18 @@ def lighter(v, f, keep, goal, *more, error=.02):
 
 if __name__ == '__main__':
     H = Head(); H.v = sculpt(H); md = shapes(H); K = np.array(MK); spin = lambda m: body.turn(m * SIZE).astype(F32); J = join(H, md); N = J['N']; head_only = lambda n: dict(jn=['Head'], w=np.ones((n, 1), F32))
-    ut, us = layout(H, J); f = np.concatenate([J['f'], J['strip']]); nn = normals(J['v'].astype(F32), f); pv = place(J['v']); pn = body.turn(nn); near = (1 - smooth(.001, .017, J['d']))[:, None]; pn = unit(pn * (1 - near) + near * unit(np.stack([N.at(J['a'], N.pn[J['order'], k]) for k in range(3)], 1))).astype(F32); pv[J['ring']], pn[J['ring']] = N.pv[J['order']], N.pn[J['order']]          # the ring exactly as the body has it
+    ut, us = layout(H, J); f = np.concatenate([J['f'], J['strip']]); nn = normals(J['v'].astype(F32), f)
+    for c in H.v[LM][[48, 54]]: q = .7 * np.exp(-(np.linalg.norm(J['v'] - c, axis=1) / .0038) ** 2)[:, None]; nn = unit(nn * (1 - q) + q * np.array([1., 0, 0])).astype(F32)          # the corners of the mouth look forward, or they turn black when it opens
+    pv = place(J['v']); pn = body.turn(nn); near = (1 - smooth(.001, .017, J['d']))[:, None]; pn = unit(pn * (1 - near) + near * unit(np.stack([N.at(J['a'], N.pn[J['order'], k]) for k in range(3)], 1))).astype(F32); pv[J['ring']], pn[J['ring']] = N.pv[J['order']], N.pn[J['order']]          # the ring exactly as the body has it
     use = [N.names.index(k) for k in ('Head', 'neck_01', 'spine_03')] + [k for k in np.nonzero(N.pw.max(0) > 0)[0] if N.names[k] not in ('Head', 'neck_01', 'spine_03')]; w = N.weights(J['a'], J['d'], use); w[J['ring']] = N.pw[J['order']][:, use]
     v, f, uv, src, _ = split(pv.astype(F32), f, np.concatenate([ut, us])); full = np.minimum(src, NH - 1); H.v[:NH] = J['v'][:NH]
     fixed = np.zeros(len(J['v']), bool); fixed[NH:] = True; fixed[self_border(H.v0)] = True
     for R in eye_rings(H):
         for r in R[:7]: fixed[r] = True
     p = J['v']; fixed |= (J['d'] < .02) & (p[:, 1] < 1.53); fixed[:NH] |= np.linalg.norm(p[:NH] - (.120, 1.557, 0), axis=1) < .017
-    f = lighter(v, f, fixed[src], 16900, pn[src], J['md'][2][src] * 30, J['md'][3][src] * 30, J['md'][5][src] * 30); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); v, uv, src = v[on], uv[on], src[on]
+    f = lighter(v, unfold(v, f, pn[src]), fixed[src], 16900, pn[src], J['md'][2][src] * 30, J['md'][3][src] * 30, J['md'][5][src] * 30); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); v, uv, src = v[on], uv[on], src[on]
     save('head', v=v, f=f, n=pn[src].astype(F32), uv=uv, mat='skin_head', jn=[N.names[k] for k in use], w=w[src].astype(F32), mk=K, md=spin(J['md'][:, src]))
     ev, ef, eu, en = eyes(); save('eyes', v=place(ev).astype(F32), f=ef, n=body.turn(en).astype(F32), uv=eu, mat='eyes', **head_only(len(ev)))
     hv, hf, hu, hn, hd = hairs(H, md); save('brows', v=place(hv).astype(F32), f=hf, n=body.turn(hn).astype(F32), uv=hu, mat='hair_brows', **head_only(len(hv)), mk=K, md=spin(hd))
-    tv, tf, tu, tn, tm = mouth(H, md); save('teeth', v=place(tv).astype(F32), f=tf, n=body.turn(tn).astype(F32), uv=tu, mat='teeth', **head_only(len(tv)), mk=K, md=spin(tm))
-    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H))); print('small pieces together', len(ef) + len(hf) + len(tf), 'triangles')
+    tv, tf, tu, tn, tm, what, tip = mouth(H, md); save('teeth', v=place(tv).astype(F32), f=tf, n=body.turn(tn).astype(F32), uv=tu, mat='teeth', **head_only(len(tv)), mk=K, md=spin(tm))
+    np.savez(os.path.join(CACHE, 'head_full.npz'), v=H.v, md=md, src=src, lm=H.v[LM], d=J['d'][src], groove=mouth_line(H.v, H.tri(np.arange(QF))[0]), lids=np.array(lid_edges(H)), what=what, tip=tip); print('small pieces together', len(ef) + len(hf) + len(tf), 'triangles')

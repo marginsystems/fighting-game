@@ -1,19 +1,17 @@
-"""Free material scans for Sable's clothes. All from Poly Haven, all CC0:
-  brown_leather        https://polyhaven.com/a/brown_leather         jacket, boots, belt (creased, worn leather)
-  fabric_leather_02    https://polyhaven.com/a/fabric_leather_02     thigh holder, jacket seams (coarser grain)
-  denim_fabric_06      https://polyhaven.com/a/denim_fabric_06       trousers (heavy worn twill)
-  bi_stretch           https://polyhaven.com/a/bi_stretch            combat top (tight stretch cloth)
-  jersey_melange       https://polyhaven.com/a/jersey_melange        ribbed side panels, collar (knit)
-  rough_linen          https://polyhaven.com/a/rough_linen           waist cloth and sash
-  hessian_380          https://polyhaven.com/a/hessian_380           bandages round forearms and shins (coarse linen)
-  metal_plate          https://polyhaven.com/a/metal_plate           blades, buckle, clasps (scratched steel)
+"""Free material scans for Sable's clothes: how light, how bumpy and how rough real cloth and leather is. All from Poly Haven, all CC0:
+  bi_stretch           https://polyhaven.com/a/bi_stretch            charcoal stretch knit of top and leggings
+  jersey_melange       https://polyhaven.com/a/jersey_melange        ribbed petrol panels
+  denim_fabric_06      https://polyhaven.com/a/denim_fabric_06       padded knees (heavy twill)
+  hessian_380          https://polyhaven.com/a/hessian_380           bandages round the forearms
+  brown_leather        https://polyhaven.com/a/brown_leather         back of the gloves, boots and shin guards
+  fabric_leather_02    https://polyhaven.com/a/fabric_leather_02     palms, blade holder and its straps
 """
 import json, os, urllib.request
 import numpy as np
 from common import CACHE, read, linear
 
 DIR = os.path.join(CACHE, 'src/polyhaven')
-SIZE = dict(brown_leather=.40, fabric_leather_02=.50, denim_fabric_06=.254, bi_stretch=.2645, jersey_melange=(.2906, .2762), rough_linen=.271, hessian_380=.2738, metal_plate=.50)      # metres of one tile
+SIZE = dict(brown_leather=.40, fabric_leather_02=.50, denim_fabric_06=.254, bi_stretch=.2645, jersey_melange=(.2906, .2762), hessian_380=.2738)      # metres of one tile
 
 
 def _get(url):

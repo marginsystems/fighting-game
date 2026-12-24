@@ -3,6 +3,7 @@ import os
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter, map_coordinates
 import common as C
@@ -20,10 +21,11 @@ def cots(v, f):
 
 
 class Body:
-    """The pack body, refined once and twice. lv[1], lv[2] = dict(v, f, n, w, uv per corner, quads, c, cn): v is skin, c is where tight cloth lies"""
+    """The pack body, refined once and twice. lv[1], lv[2] = dict(v, f, n, w, uv per corner, quads, c, cn): v is skin with its muscles, c is where tight cloth lies"""
     def __init__(self):
         self.lv = {}
-        for k in (1, 2): b = pack.fine(k); self.lv[k] = dict(v=b['v'], f=b['tri'].astype(np.int64), fuv=b['tuv'], w=b['w'].astype(float), n=b['n'], quads=b['quads'])
+        from skin import relief                                                     # the muscles that are sculpted onto her skin: cloth lies on them, not in them
+        for k in (1, 2): b = pack.fine(k); self.lv[k] = dict(v=b['v'] + b['n'] * np.maximum(relief(b['v']), 0)[:, None], f=b['tri'].astype(np.int64), fuv=b['tuv'], w=b['w'].astype(float), n=b['n'], quads=b['quads'])
         self.jn, self.parent = list(b['names']), b['up']; self.bind = b['rest']; self.at = {n: m[:3, 3] for n, m in b['rest'].items()}; self.tighten(); self.v, self.f, self.n, self.w = (self.lv[2][k] for k in 'vfnw'); self.top = np.argmax(self.w, 1); self._ray = {}
 
     def tighten(self):
@@ -70,6 +72,12 @@ class Body:
         if bad.any() and not bad.all(): j = cKDTree(v[~bad]).query(v[bad])[1]; w[bad] = w[~bad][j]
         return w
 
+    def skin_weights(self, v, k=16):
+        """the exact weights of the skin right below each place, so that a thin layer keeps its distance even in a sharply bent elbow"""
+        b = self.lv[1]
+        if not hasattr(self, 'tri'): q = b['quads']; self.tri = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); self.mid = cKDTree(b['v'][self.tri].mean(1))
+        i = self.mid.query(v, k=k, workers=2)[1]; t = self.tri[i]; A, B, D = (b['v'][t[..., j]] for j in range(3)); ab, ad, ap = B - A, D - A, v[:, None] - A; dot = lambda x, y: (x * y).sum(-1); d00, d01, d11, d20, d21 = dot(ab, ab), dot(ab, ad), dot(ad, ad), dot(ap, ab), dot(ap, ad); m = np.maximum(d00 * d11 - d01 * d01, 1e-18); y, z = (d11 * d20 - d01 * d21) / m, (d00 * d21 - d01 * d20) / m; c = np.clip(np.stack([1 - y - z, y, z], -1), 0, None); c /= c.sum(-1, keepdims=True); p = (np.stack([A, B, D], -2) * c[..., None]).sum(-2); j = np.linalg.norm(p - v[:, None], axis=-1).argmin(1); r = np.arange(len(v)); return (b['w'][t[r, j]] * c[r, j][..., None]).sum(1)
+
     def cover(self, name, s, edge, margin=.015):
         """writes which skin faces lie completely under a piece. s: > 0 under the piece, for every place of lv[1]; edge: places on its border"""
         d = cKDTree(edge).query(self.lv[1]['v'])[0]; ok = (s > 0) & (d > margin); q = np.nonzero(ok[self.lv[1]['quads']].all(1))[0]; np.save(os.path.join(C.CACHE, f'cover_{name}.npy'), q); print('cover', name, len(q)); return q
@@ -115,9 +123,7 @@ class Limb:
 
     def out(self, p): q = p - self.a; return unit(q - self.d * (q @ self.d)[..., None])
 
-    def coords(self, p):
-        """distance along the limb and angle of any places"""
-        q = p - self.a; return q @ self.d, np.arctan2(q @ self.z, q @ self.x)
+    
 
 
 def clip(v, f, s, attrs=()):
@@ -135,7 +141,14 @@ def clip(v, f, s, attrs=()):
             if s[a] <= 0 and s[b] > 0 and s[c] > 0: p, q = mid(a, b), mid(a, c); out += [(p, b, c), (p, c, q)]; break
     F = np.concatenate(keep + [np.array(out, np.int64).reshape(-1, 3)]); X = [np.asarray(x, float) for x in (v,) + tuple(attrs)]
     if ij: i, j = np.array(ij).T; t = s[i] / (s[i] - s[j]); X = [np.concatenate([x, x[i] + (x[j] - x[i]) * t.reshape((-1,) + (1,) * (x.ndim - 1))]) for x in X]
-    used, inv = np.unique(F, return_inverse=True); return X[0][used], inv.reshape(-1, 3), [x[used] for x in X[1:]]
+    F = fuse(X[0], F); used, inv = np.unique(F, return_inverse=True); return X[0][used], inv.reshape(-1, 3), [x[used] for x in X[1:]]
+
+
+def fuse(v, f, near=2e-5):
+    """Points on hardly any distance along an edge become one, faces without height go away. A cut through a point would leave such splinters"""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = e[np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1) < near]
+    if len(e): _, lab = connected_components(sp.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v),) * 2), False); first = np.full(lab.max() + 1, len(v)); np.minimum.at(first, lab, np.arange(len(v))); f = first[lab][f]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]; a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]; long = np.maximum.reduce([np.linalg.norm(x, axis=1) for x in (b - a, c - b, a - c)]); return f[np.linalg.norm(np.cross(b - a, c - a), axis=1) > long * 5e-6]
 
 
 def rims(f):
@@ -151,11 +164,6 @@ def rims(f):
             a = b; line.append(a)
         out.append(np.array(line))
     return out
-
-
-def snap(v, f, s, amount=.42):
-    """moves points that almost lie on a line onto it, so that the cut leaves no splinters. Returns new places and new s"""
-    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); a, b = e.T; x = (s[a] > 0) != (s[b] > 0); a, b = a[x], b[x]; t = s[a] / (s[a] - s[b]); o = np.argsort(t); a, b, t = a[o], b[o], t[o]; _, k = np.unique(a, return_index=True); a, b, t = a[k], b[k], t[k]; ok = t < amount; v, s = v.copy(), s.copy(); v[a[ok]] += (v[b[ok]] - v[a[ok]]) * t[ok][:, None]; s[a[ok]] = 0; return v, s
 
 
 def outline(points, close=True, step=.004):
@@ -198,7 +206,7 @@ def even(line, step, close):
 
 
 def band(line, out, profile, close=False, start=0.):
-    """Pulls an outline (across, outwards) along a line that lies on a surface with normals `out`. Returns v, f, uv metres, laid out as one strip, and the place of each point across the outline"""
+    """Pulls an outline (across, outwards) along a line that lies on a surface with normals `out`. Returns v, f, uv metres, laid out as one strip, and for each point its place within the outline (0, 1, 2 ...)"""
     L = np.concatenate([line, line[:1]]) if close else line; O = np.concatenate([out, out[:1]]) if close else out; t = unit(np.roll(line, -1, 0) - np.roll(line, 1, 0)) if close else unit(np.gradient(line, axis=0)); t = np.concatenate([t, t[:1]]) if close else t; O = unit(O - t * (O * t).sum(1, keepdims=True)); s = np.cross(O, t); p = np.array(profile, float); P = np.broadcast_to(p, (len(L),) + p.shape[-2:]) if p.ndim == 2 else p; v = L[:, None] + s[:, None] * P[..., :1] + O[:, None] * P[..., 1:]
     l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]) + start; a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[len(P) // 2], axis=0), axis=1))]); k = P.shape[1]; f = C.grid_faces(len(L), k); vv = v.reshape(-1, 3); nn = C.normals(vv, f); mid = np.arange(len(L)) * k + k // 2; flip = (nn[mid] * O).sum(1).mean() < 0; f = f[:, ::-1] if flip else f; return vv, f, np.stack(np.broadcast_arrays(l[:, None], a[None]), -1).reshape(-1, 2), np.tile(np.arange(k), len(L))
 
