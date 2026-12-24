@@ -33,6 +33,11 @@ test('beside the logo of the title the fight takes the rest of the picture, and 
   }
 })
 
+test('another match behind the title stands beside the logo from its first picture', () => {
+  const d = new Director(16 / 9), a = { x: -1, y: 0 }, b = { x: 1, y: 0 }, left = () => on(d, a.x, 1)[0]; d.reset(a, b); d.update(1 / 60, a, b); const middle = left(); d.aside = 1; d.reset(a, b); d.update(1 / 60, a, b); const first = left(); for (let i = 0; i < 400; i++) d.update(1 / 60, a, b)
+  assert.ok(first > middle + .2, `it starts at ${first.toFixed(2)}, in the middle it is ${middle.toFixed(2)}`); assert.ok(Math.abs(left() - first) < .03, `and slides on to ${left().toFixed(2)}`)
+})
+
 test('the camera stands still when nobody moves', () => {
   const d = new Director(16 / 9), a = { x: -.4, y: 0 }, b = { x: .9, y: 0 }; d.reset(a, b); for (let i = 0; i < 200; i++) d.update(1 / 60, a, b)
   const p = d.cam.position.clone(); for (let i = 0; i < 60; i++) d.update(1 / 60, a, b); assert.ok(p.distanceTo(d.cam.position) < 1e-4)

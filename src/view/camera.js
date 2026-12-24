@@ -8,7 +8,7 @@ const S = (x = 0) => ({ x, v: 0 }), put = (s, x) => { s.x = x; s.v = 0 }
 const KEYS = ['yaw', 'pitch', 'd', 'fov', 'roll'], LENS = 32, LENS_TALL = 40, NEAR = 4.95, SIDE = .98, SIDE_TALL = .62
 export const HEAD = 1.86                               // head of a jumper above their feet: up to here everybody stays in the picture
 const EDGES = .44, CORNER = 3.05                      // space kept beside a fighter, how far the camera goes into a corner
-const LOGO = .36                                      // so much of the width belongs to the logo of the title
+const LOGO = .42                                      // so much of the width belongs to the logo of the title: it ends at .375, the rest is air for an arm or a leg
 
 export class Director {
   constructor(aspect = 16 / 9) {
@@ -19,7 +19,7 @@ export class Director {
     this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
   reset(a, b) {
-    for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead, this.heat, this.fly]) put(s, 0); this.chain.k = this.chain.left = 0
+    for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead, this.heat, this.fly]) put(s, 0); this.chain.k = this.chain.left = 0; put(this.beside, this.cam.aspect > 1 ? this.aside : 0)          // another picture stands in its place at once, also beside the logo
     this.trauma = 0; this.shot = null; this.out = null; this.mix = 0; this.spot = null; this.down = null; this.arc = null; this.swung = this.t - 9; this.aim = (a.x + b.x) / 2; this.fight(a, b, 1, true)
   }
 
