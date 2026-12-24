@@ -1,6 +1,6 @@
 // Keeps 60 pictures a second on slow machines: the inner picture gets a little smaller, never the scene poorer (docs/parts/combat.md, "Quality by itself").
 // A machine that holds 60 always keeps the full picture. So does one whose screen is simply slower: how fast the screen is gets measured first, while
-// nothing is drawn. The player is told when the picture got smaller, and "Full" in the settings switches all this off.
+// nothing is drawn. The settings show how large the picture is, and "Full" there switches all this off.
 const SLOW = 1 / 55, FINE = 1 / 58.5, STEP = .9, LEAST = .5, REST = 20, LOOK = 12
 
 // apply(k): k = 1 full, .5 half the width and height. told(k): called once, when a smaller picture was needed and has helped

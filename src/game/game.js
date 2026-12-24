@@ -27,7 +27,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
 
   // ---- the inner picture gets smaller only when a machine cannot hold 60, and never without a word
   const size = world.size?.bind(world) || (() => {}); let want = null
-  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2] * k); dirty = true; safe(() => ui.set?.({ size: k })) }, { told: () => safe(() => ui.toast?.('Smaller picture to hold 60 a second. You can change that in the settings', 5)) })
+  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2] * k); dirty = true; safe(() => ui.set?.({ size: k })) })          // the settings show how large the picture is, nobody is told in the middle of a fight
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio * quality.k); dirty = true }
 
   const game = {

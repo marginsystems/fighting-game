@@ -1,6 +1,6 @@
 // The four finishers with recorded takes. They use the machines that stand in the hall: C(x, y, z) is a true place in the world, everything else is seen from the one who acts.
 // Each starts with a hard cut to a face; the last picture stays until the result is over.
-import { cam, go, orbit, ease, out, flow } from './shots.js'
+import { cam, go, orbit, ease, out, flow, wide } from './shots.js'
 import { pair, travel } from './takes.js'
 import { Pieces, clearing } from './recorded_pieces.js'
 import { blade, inHand } from './props.js'
@@ -13,6 +13,8 @@ const face = (s, a, b, fov = 33, roll = 0) => ({ u }) => { const h = s.p('a', 'h
 // where to cut a standing body: neck, across the chest, the belt, between the legs, both thighs
 const CUTS = (h) => { const P = (n) => h.body.where(n), up = (p, y) => [p[0], p[1] + y, p[2]], f = h.face; return [[up(P('neck'), .03), [.22 * f, 1, .12]], [P('chest'), [-.62 * f, .80, .16]], [up(P('spine'), -.02), [.42 * f, .9, -.14]], [P('root'), [.12, 0, 1]], [up(P('shinR'), .16), [-.3 * f, 1, .2]]] }
 const PARTS = [[[0, 1]], [[0, -1], [1, 1]], [[1, -1], [2, 1]], [[2, -1], [3, 1], [4, 1]], [[2, -1], [3, -1], [4, 1]], [[4, -1], [3, 1]], [[4, -1], [3, -1]]]
+// the last picture stays behind the result. On an upright screen the words stand below, so the camera shows winner and loser in the upper half
+const high = (s, shot, tall) => go(shot, tall, 1 - wide(s))
 const wet = (s) => s.world.blood !== false, rnd = (k = 1) => (Math.random() - .5) * 2 * k
 
 /* THOUSAND CUTS. The rain stops in the air. She is everywhere at once, a line stays wherever she passed. She puts the blade away, and time goes on */
@@ -37,7 +39,7 @@ function cuts(s) {
     shots: [
       [0, face(s, [.92, -.16, .86], [.70, -.04, .70], 34, -5)], [36, ({ r }) => orbit([X, 1.10, 0], -58 + r * 30, -6 + r * 2.2, 3.55 - r * .16, 38, 5 - r * 1.8)],
       [138, ({ u, r }) => go(cam([X + .15, .42, 3.65], [X - .35, 1.02, .3], 36, -4), cam([X + .25, .60, 3.35], [X - .35, 1.10, .3], 33, -1.5), ease(u * .9) + r * .02)], [OPEN - 6, ({ u }) => go(cam([X + .75, .62, 2.9], [X - .1, 1.08, 0], 42, 6), cam([X + .55, .45, 2.75], [X - .1, .86, 0], 42, 3), out(u))],
-      [250, ({ u, r }) => go(cam([X - .3, .72, 3.8], [X - .45, .95, 0], 34, 0), cam([X - .3, .90, 4.3], [X - .45, .98, 0], 33, 0), out(u) + r * .01)],
+      [250, ({ u, r }) => high(s, go(cam([X - .3, .72, 3.8], [X - .45, .95, 0], 34, 0), cam([X - .3, .90, 4.3], [X - .45, .98, 0], 33, 0), out(u) + r * .01), cam([X - .42, .95, 5.9 + r * .02], [X - .46, .42, 0], 44))],
     ],
     grade: [[0, { sat: .95, con: 1.02, vig: .36 }], [36, { sat: .72, con: 1.03, vig: .38 }], [196, { sat: .66, con: 1.04, vig: .38 }], [OPEN + 6, { sat: 1.05, con: 1.03, vig: .36 }]],
     cues: [
@@ -77,7 +79,7 @@ function gears(s) {
       [190, ({ u, r }) => { const k = ease(u) + r * .02, p = s.p('a', 'chest'); return go(cam([S[0] + .55 * s.face * 0 + .30, 1.28, S[1] + 1.75], [p[0] - .45 * s.face * 1, 1.42, S[1] - 1], 40, 2, p), cam([S[0] + .22, 1.36, S[1] + 1.55], [p[0] - .42 * s.face, 1.50, S[1] - 1], 38, 0, p), k) }],
       [GO + 6, ({ u, r }) => go(cam(C(-2.5, 1.35, -5.6), add(N, [0, -.35, 0]), 42, -4), cam(C(-2.75, 1.55, -5.9), add(N, [0, -.45, 0]), 42, 2), ease(u) + r * .03)],
       [OFF - 6, ({ u, r }) => go(cam(C(-2.7, 1.75, -5.5), add(N, [0, -.55, 0]), 44, 4), cam(C(-2.55, 1.35, -5.3), add(N, [0, -1.25, .3]), 46, 1), out(u) + r * .02)],
-      [326, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01) }],
+      [326, ({ u, r }) => { const p = [S[0], 1.2, S[1]]; return high(s, go(cam([p[0] + .30, 1.22, p[2] + 1.75], [p[0] - .42 * s.face, 1.42, p[2] - 1], 40, 0, p), cam([p[0] + .38, 1.26, p[2] + 2.25], [p[0] - .42 * s.face, 1.46, p[2] - 1], 38, 0, p), out(u) + r * .01), cam([p[0] + .20, 1.10, p[2] + 2.5 + r * .02], [p[0], 1.04, p[2]], 40, 0, p)) }],
     ],
     grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [380, { sat: 1.04, con: 1.03, vig: .38 }]],
     cues: [[HIT - 1, (q) => { q.inkFor(.07) }], [HIT, (q) => { q.hit(add(q.p('a', 'footR'), [0, .05, 0]), 'heavy', 1); q.cue('whip'); q.kick(1.2); q.world.stage.crowd?.('gasp', 1) }], [IN, (q) => { q.cue('gears'); q.cue('jam'); q.world.director.quake(1); q.world.fx.sparks?.(q.w(add(N, [0, 0, .3])), [0, .6, 1], 1.4, .16) }], [GO, (q) => { q.cue('grind'); q.world.stage.crowd?.('gasp', 1) }], [262, (q) => { q.cue('gore'); q.world.director.quake(.6) }], [340, (q) => q.world.stage.crowd?.('cheer', 1)]],
@@ -112,7 +114,7 @@ function furnace(s) {
       [150, ({ u, r }) => { const p = s.p('b', 'head', [0, .05, 0]); return { ...go(cam(add(p, [L(.12 + .75) - X, -.05, 1.35]), add(p, [0, -.16, 0]), 40, -5), cam(add(p, [L(.12 + .55) - X, .06, 1.15]), add(p, [0, -.10, 0]), 36, -1), ease(u) + r * .02), lamp: .2 } }],
       [BACK, ({ u, r }) => go(cam([.50, 1.30, 3.2], [.60, 1.10, 0], 36, 0), cam([.60, 1.42, 2.4], [.62, 1.30, 0], 32, 0), ease(u) + r * .02)],
       [276, ({ u, r }) => go(cam([.50, .95, 3.9], [.42, 1.16, .3], 38, 2), cam([.58, 1.0, 3.6], [.42, 1.18, .3], 37, 0), ease(u) + r * .01)],
-      [346, ({ u, r }) => go(cam([.5, .85, 4.2], [.4, 1.08, 0], 36, 0), cam([.45, .98, 4.7], [.4, 1.05, 0], 34, 0), out(u) + r * .01)],
+      [346, ({ u, r }) => high(s, go(cam([.5, .85, 4.2], [.4, 1.08, 0], 36, 0), cam([.45, .98, 4.7], [.4, 1.05, 0], 34, 0), out(u) + r * .01), cam([.52, .95, 5.9 + r * .02], [.46, .42, 0], 44))],
     ],
     grade: [[0, { sat: 1, con: 1.02, vig: .36 }], [POUR, { sat: 1.02, con: 1.0, vig: .34 }], [BACK, { sat: 1, con: 1.02, vig: .36 }]],
     cues: [[50, (q) => { q.cue('hook'); q.feel('b', 'fear') }], [84, (q) => q.world.stage.crowd?.('gasp', 1)], [112, (q) => { q.cue('blaze'); q.world.director.quake(.4) }], [BACK, (q) => q.cue('silence')], [KNOCK, (q) => { q.cue('bell', .9); q.kick(.35) }], [BURST, (q) => { q.cue('burst'); q.world.director.quake(1.1); q.kick(1); const p = q.p('b', 'chest'); q.world.fx.hit?.({ x: q.w(p)[0], y: p[1], z: p[2], dir: q.face, kind: 'solid', power: .9, who: q.foe, what: 'steel', scene: 'furnace' }) }], [356, (q) => q.world.stage.crowd?.('cheer', 1)]],

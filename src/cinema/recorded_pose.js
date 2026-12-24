@@ -1,5 +1,5 @@
 // Entrances and win poses with recorded takes. Only the one who acts moves, the other one stands or lies where the rules have them.
-import { cam, go, ease, out, flow } from './shots.js'
+import { cam, go, ease, out, flow, wide } from './shots.js'
 import { add, smooth } from '../math.js'
 
 const steamAt = (s, x, z, k = 1) => s.world.fx.steam?.(s.w([x, .1, z]), [0, 1, .1], { amount: k, seconds: .5, size: 1.2 })
@@ -29,8 +29,9 @@ const enter_mako = (s) => ({
   cues: [[1, (q) => q.cue('hook')], [46, (q) => { q.cue('stomp'); q.feel('a', 'rage'); q.world.stage.crowd?.('cheer', 1) }], [62, (q) => q.world.director.quake(.25)]],
 })
 
-// the last picture of a win stays behind the result: the names and numbers stand on the left, so the winner stands on the right, whichever way they look (metres)
-const RIGHT = .36
+// the last picture of a win stays behind the result: the names and numbers stand on the left, so the winner stands on the right, whichever way they look (metres).
+// On an upright screen they stand below, so the winner stands in the middle, with the head in the upper half
+const RIGHT = (s) => .36 * wide(s) * s.face, UP = (s) => .27 * (1 - wide(s))
 
 /* She stands still and lowers her head to the one on the floor */
 const win_sable = (s) => ({
@@ -38,7 +39,7 @@ const win_sable = (s) => ({
   a: [[0, { take: 'bow', keys: [[0, 0], [70, 14], [130, 34], [200, 58], [240, 70]], at: [0, 0, 62], melt: 0 }]],
   shots: [
     [0, ({ u, r }) => go(cam([.75, .55, 3.0], [.12, 1.02, 0], 38, 4), cam([.60, .75, 2.6], [.10, 1.12, 0], 36, 1), ease(u) + r * .01)],
-    [96, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT * s.face; return go(cam(add(h, [.55 - d * .4, -.10, 1.30]), add(h, [.10 - d * .4, -.10, 0]), 33, -3), cam(add(h, [.80 - d, -.02, 1.60]), add(h, [.12 - d, -.12, 0]), 34, 0), out(u) + r * .01) }],
+    [96, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT(s), l = UP(s); return go(cam(add(h, [.55 - d * .4, -.10, 1.30]), add(h, [.10 - d * .4, -.10, 0]), 33, -3), cam(add(h, [.80 - d, -.02 - l, 1.60 + l]), add(h, [.12 - d - l * .4, -.12 - l, 0]), 34, 0), out(u) + r * .01) }],
   ],
   each: gone, stop: together,
   cues: [[2, (q) => q.world.stage.crowd?.('cheer', 1)], [60, (q) => q.cue('sheathe')]],
@@ -50,7 +51,7 @@ const win_mako = (s) => ({
   a: [[0, { take: 'win_box', keys: [[0, 2], [40, 20], [80, 40], [240, 88]], at: [0, 0, 66], melt: 0 }]],
   shots: [
     [0, ({ u, r }) => go(cam([.60, .40, 2.7], [.08, 1.20, 0], 44, -4), cam([.50, .55, 3.1], [.08, 1.35, 0], 44, 0), ease(u) + r * .01)],
-    [110, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT * 1.25 * s.face; return go(cam(add(h, [.70 - d * .4, -.38, 1.45]), add(h, [.05 - d * .4, .02, 0]), 40, 4), cam(add(h, [.95 - d, -.30, 1.80]), add(h, [.05 - d, .0, 0]), 41, 0), out(u) + r * .01) }],
+    [110, ({ u, r }) => { const h = s.p('a', 'head', [.02, .02, 0]), d = RIGHT(s) * 1.25, l = UP(s); return go(cam(add(h, [.70 - d * .4, -.38, 1.45]), add(h, [.05 - d * .4, .02, 0]), 40, 4), cam(add(h, [.95 - d, -.30 - l, 1.80 + l]), add(h, [.05 - d - l * .2, -l, 0]), 41, 0), out(u) + r * .01) }],
   ],
   each: gone, stop: together,
   cues: [[20, (q) => q.cue('stomp')], [40, (q) => { q.world.stage.crowd?.('cheer', 1); q.world.director.quake(.3) }], [150, (q) => q.world.stage.crowd?.('chant', 1)]],

@@ -166,3 +166,9 @@ test('effects of a scene nobody sees: every name can be called, only the rain is
   for (const n of names) assert.doesNotThrow(() => fx[n](1, { amount: 1 }), n)
   assert.deepEqual(rain, [[1, { amount: 1 }]])
 })
+
+// the last picture of a finisher stays behind the result, and there the players may change sides. The scene then has to show the one it hid, not the one who stands in that place now
+test('a scene keeps its two fighters when the players change sides', () => {
+  const g = stage('breaker', 0, -.6), s = g.cinema.now(), a = s.body('a'), b = s.body('b'); assert.notEqual(a, b)
+  g.cast.reverse(); assert.equal(s.body('a'), a); assert.equal(s.body('b'), b)
+})

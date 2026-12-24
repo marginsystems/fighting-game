@@ -62,7 +62,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: world.blood === false ? 0 : cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
     const w = (p) => [s.x + s.face * p[0], p[1], p[2]], way = (d) => [s.face * d[0], d[1], d[2]]
     Object.assign(s, { w, way,
-      p: (q, bone, off) => (q === 'a' ? A : B).at(bone, off), body: (q) => (q === 'a' ? cast[side] : cast[1 - side]).body,
+      p: (q, bone, off) => (q === 'a' ? A : B).at(bone, off), body: (q) => (q === 'a' ? A : B).h.body,
       cue: (name, x = .6, more) => events.send('cue', { name, x: s.x + s.face * x, ...more }), mood,
       sweat: (p, d, power = 1) => world.fx.sweat?.({ at: w(p), dir: way(d), power }), blood: (p, d, power = 1) => world.fx.blood?.({ at: w(p), dir: way(d), power }), sparks: (p, d, amount = 1, sec = .3) => world.fx.sparks?.(w(p), way(d), amount, sec),
       hit: (p, kind = 'solid', power = .6, dir = 1) => world.fx.hit({ x: w(p)[0], y: p[1], z: p[2], dir: s.face * dir, kind, power, who: s.foe, scene: id }), dust: (p, power = .6, dir = 0) => world.fx.dust({ x: w(p)[0], z: p[2] || 0, dir: s.face * dir, power, kind: 'land' }), slam: (p, power = 1) => { world.fx.slam({ x: w(p)[0], y: 0, power }); world.stage.slam?.({ x: w(p)[0], y: 0, power }); director.quake(power) },
