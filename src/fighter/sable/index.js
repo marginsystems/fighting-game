@@ -8,14 +8,15 @@ import { caster } from '../shared/lamps.js'
 import { chance, add, sub, mad, dot, cross, unit, len } from '../../math.js'
 
 const HAIR = { colour: 0x1d1714, strands: 7, rough: .15, shades: .8 }              // near black. strands: with 1 a strand of the shared picture would be a millimetre wide on her, and her hair would shine in broad strokes of paint
+const TONE = [1, .935, 1.07]                                                       // a little warmer than the common tone, which makes light skin pink. One value for head, body and nails, or a seam would show at the neck
 const LOOK = {
   hair: HAIR, hair_braid: { ...HAIR, rough: .20 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a },       // the strands of the braid cross, so its shine is broader. Brown eyes
   hair_shaved: { density: 120, coat: 0, width: .000075, length: .0042, soft: .0045, shades: .5, grey: 0, lift: .45 },       // cut with clippers: single dark hairs, no soft undercoat, the stubble in her skin picture gives the tone
   hair_brow: { colour: 0x32241d, coat: .30, density: 140, width: .000028, length: .0070, lift: .2 },         // a little lighter than the hair on her head
   hair_lash: { width: .000027, count: 116, length: .0076 },                      // fine lashes without paint
-  skin_head: { pores: .12 }, skin_body: { pores: .25 },                         // her own pictures carry pores already: much more of the shared relief on top turns skin into hammered metal under a lamp from the side
+  skin_head: { pores: .12, tone: TONE }, skin_body: { pores: .25, tone: TONE },                         // her own pictures carry pores already: much more of the shared relief on top turns skin into hammered metal under a lamp from the side
   cloth_top: { fuzz: [.018, .021, .024] }, cloth_leggings: { fuzz: [.018, .021, .024] },       // smooth sports cloth has little fluff: with more of it black turns grey under the lamps
-  leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0 },    // a nail is smooth
+  leather_gloves: { calm: .035 }, skin_nails: { pores: 0, veins: 0, spots: 0, tone: TONE },    // a nail is smooth
   leather_soles: { fine: 'metal', depth: .3, tint: .15 },                       // rubber: fine scratches instead of the grain of leather
   sim: { braid: { shape: 7, drag: 3.2 } },                                      // a heavy rope of hair: it hangs and swings, it does not keep the shape it was built in
 }

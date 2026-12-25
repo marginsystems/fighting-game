@@ -12,38 +12,48 @@ AXIS = (1.418, -.0575)                                  # height and depth of th
 # muscles of the arm: name, height in mm, places as (distance from the middle of the body, angle around the arm, half width). Angle 0 = front, 90 = up, 180 = back, 270 = down
 ARM = [('deltoid front', 3.2, [(.122, 55, .013), (.165, 30, .024), (.215, 46, .020), (.262, 76, .009)]), ('deltoid middle', 3.5, [(.138, 88, .013), (.180, 84, .025), (.225, 85, .021), (.268, 86, .009)]), ('deltoid back', 3.2, [(.128, 128, .013), (.170, 141, .024), (.215, 124, .020), (.262, 97, .009)]),
        ('biceps', 4.0, [(.200, 14, .012), (.245, 12, .023), (.295, 8, .026), (.345, 4, .020), (.380, 0, .008)]), ('brachialis', 1.9, [(.285, 72, .010), (.325, 64, .014), (.366, 50, .010)]),
-       ('triceps outer', 3.8, [(.200, 142, .012), (.245, 139, .021), (.290, 142, .019), (.332, 155, .009)]), ('triceps long', 3.4, [(.182, 216, .014), (.235, 208, .025), (.290, 204, .022), (.338, 194, .009)]), ('triceps inner', 1.8, [(.300, 252, .010), (.340, 240, .015), (.374, 226, .008)]), ('under the arm', 1.3, [(.190, 300, .012), (.240, 304, .012), (.300, 300, .008)]),
+       ('triceps outer', 3.8, [(.200, 142, .012), (.245, 139, .021), (.290, 142, .019), (.332, 155, .009)]), ('triceps long', 3.4, [(.182, 216, .014), (.235, 208, .025), (.290, 204, .022), (.338, 194, .009)]), ('triceps inner', 1.2, [(.285, 252, .011), (.335, 242, .017), (.378, 226, .010)]), ('under the arm', 1.3, [(.190, 300, .012), (.240, 304, .012), (.300, 300, .008)]),
        ('brachioradialis', 3.2, [(.346, 62, .010), (.395, 55, .020), (.440, 42, .020), (.500, 25, .013), (.560, 12, .007)]), ('wrist extensor', 2.4, [(.376, 88, .009), (.425, 80, .015), (.480, 68, .013), (.550, 55, .007)]), ('finger extensor', 2.2, [(.396, 115, .008), (.445, 108, .014), (.510, 102, .012), (.585, 98, .006)]), ('ulnar extensor', 1.8, [(.402, 146, .008), (.455, 140, .012), (.530, 138, .009), (.600, 135, .005)]),
-       ('ulnar flexor', 2.0, [(.394, 228, .010), (.445, 222, .017), (.520, 220, .012), (.600, 225, .006)]), ('flexors', 2.2, [(.396, 285, .010), (.445, 275, .019), (.510, 280, .014), (.590, 300, .006)]), ('pronator', 1.6, [(.386, 302, .008), (.415, 325, .011), (.455, 350, .008)]),
-       ('elbow', .8, [(.386, 180, .012), (.400, 180, .011)]), ('inner elbow bone', .6, [(.380, 262, .010), (.386, 262, .010)])]
+       ('ulnar flexor', 2.0, [(.394, 228, .010), (.445, 222, .017), (.520, 220, .012), (.600, 225, .006)]), ('flexors', 2.2, [(.396, 285, .010), (.445, 275, .019), (.510, 280, .014), (.590, 300, .006)]), ('pronator', 1.0, [(.372, 298, .010), (.412, 325, .015), (.470, 352, .011)])]
+# bones right under the skin of the arm: mm, distance from the middle, angle, how wide along the arm and around it
+KNOBS = [(1.7, .392, 181, .0125, .0100), (1.0, .383, 262, .0090, .0080), (.7, .381, 92, .0080, .0075), (.9, .6235, 118, .0080, .0070)]
 # the furrows between them: mm, half width, places as (distance from the middle, angle)
 FURROWS = [('shoulder and biceps', 1.9, .0080, [(.140, 2), (.180, 6), (.215, 22), (.245, 46), (.272, 74)]), ('shoulder and triceps', 2.1, .0085, [(.145, 180), (.180, 173), (.215, 155), (.245, 128), (.272, 98)]), ('outside', 1.8, .0078, [(.262, 88), (.290, 104), (.325, 103), (.355, 95), (.382, 84)]),
            ('biceps and brachialis', .8, .0065, [(.275, 50), (.310, 40), (.345, 34), (.375, 30)]), ('triceps', 1.5, .0085, [(.205, 180), (.250, 178), (.290, 176), (.325, 176)]), ('tendon over the elbow', 1.0, .0130, [(.300, 178), (.335, 180), (.372, 182)]), ('inside', 1.4, .0085, [(.165, 322), (.220, 314), (.290, 302), (.350, 292), (.380, 300)]),
            ('shoulder front', .7, .0065, [(.130, 66), (.180, 58), (.225, 63), (.262, 78)]), ('shoulder back', .7, .0065, [(.130, 112), (.180, 116), (.225, 108), (.262, 94)])]
 # muscles of the trunk: name, mm, side (1 seen from the front, -1 from the back), places as (distance from the middle, height, half width)
-TRUNK = [('belly 1', 1.2, 1, [(.026, .985, .020), (.030, 1.050, .025), (.031, 1.094, .026)]), ('belly 2', 1.35, 1, [(.031, 1.129, .026), (.032, 1.150, .027)]), ('belly 3', 1.3, 1, [(.033, 1.178, .026), (.034, 1.197, .027)]), ('belly 4', 1.0, 1, [(.034, 1.224, .026), (.036, 1.240, .026)]),
+TRUNK = [('belly', 1.7, 1, [(.024, .960, .018), (.029, 1.040, .025), (.032, 1.120, .028), (.034, 1.200, .029), (.036, 1.290, .026)]),
          ('oblique', 2.4, 1, [(.104, 1.270, .018), (.096, 1.215, .023), (.090, 1.160, .026), (.084, 1.105, .025), (.076, 1.040, .016)]), ('rib slip 1', .5, 1, [(.108, 1.205, .009), (.090, 1.188, .008)]), ('rib slip 2', .5, 1, [(.112, 1.232, .009), (.095, 1.212, .008)]), ('rib slip 3', .5, 1, [(.106, 1.178, .009), (.088, 1.162, .008)]),
-         ('back column', 3.0, -1, [(.022, .960, .014), (.027, 1.040, .020), (.031, 1.120, .023), (.032, 1.200, .023), (.030, 1.300, .020), (.026, 1.400, .012)]), ('lat', 1.8, -1, [(.118, 1.300, .026), (.100, 1.235, .028), (.074, 1.170, .024), (.052, 1.115, .014)]), ('flank', 1.4, -1, [(.095, 1.150, .020), (.092, 1.095, .022)]),
-         ('infraspinatus', 2.4, -1, [(.066, 1.368, .020), (.105, 1.386, .021), (.140, 1.402, .012)]), ('teres', 2.3, -1, [(.090, 1.325, .014), (.120, 1.352, .017), (.146, 1.378, .011)]), ('trapezius', 1.7, -1, [(.022, 1.500, .014), (.045, 1.458, .020), (.085, 1.440, .017), (.122, 1.436, .010)]), ('trapezius low', 1.3, -1, [(.050, 1.420, .020), (.030, 1.375, .020), (.014, 1.310, .012)])]
-GROOVES = [(.9, 1, [(0, 1.250, .006), (0, 1.130, .005)]), (1.0, -1, [(0, 1.440, .007), (0, 1.050, .007)])]      # middle of belly and back
+         ('back column', 3.0, -1, [(.022, .960, .014), (.027, 1.040, .020), (.031, 1.120, .023), (.032, 1.200, .023), (.030, 1.300, .020), (.026, 1.400, .012)]), ('lat', 1.8, -1, [(.118, 1.300, .026), (.100, 1.235, .028), (.074, 1.170, .024), (.052, 1.115, .014)]), ('flank', 1.1, -1, [(.104, 1.215, .014), (.098, 1.150, .021), (.092, 1.090, .023), (.080, 1.020, .015)]),
+         ('infraspinatus', 1.9, -1, [(.066, 1.368, .020), (.105, 1.386, .021), (.140, 1.402, .012)]), ('teres', 1.7, -1, [(.090, 1.325, .014), (.120, 1.352, .017), (.146, 1.378, .011)]), ('trapezius', 1.7, -1, [(.022, 1.500, .014), (.045, 1.458, .020), (.085, 1.440, .017), (.122, 1.436, .010)]), ('trapezius low', 1.3, -1, [(.050, 1.420, .020), (.030, 1.375, .020), (.014, 1.310, .012)])]
+GROOVES = [(.9, 1, [(0, 1.270, .006), (0, 1.060, .005)]), (1.0, -1, [(0, 1.440, .007), (0, 1.020, .007)]), (.45, 1, [(.003, 1.119, .0050), (.028, 1.124, .0062), (.056, 1.117, .0055)]), (.55, 1, [(.003, 1.178, .0050), (.029, 1.184, .0062), (.058, 1.176, .0055)])]      # middle of belly and back, and the tendons across the belly
 FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb']
 # finger nails in the frame of the last joint of the right hand: half width, length, middle across, end along the finger (metres). nails.py makes the plates, the skin gets the folds around them
 NAIL = {'index': (.0046, .0104, .0010, .0256), 'middle': (.0050, .0115, .0021, .0388), 'ring': (.0048, .0109, .0004, .0361), 'pinky': (.0042, .0091, -.0008, .0323), 'thumb': (.0059, .0121, -.0006, .0338)}
 
 
+@njit(cache=True)
+def _nearest(x, y, z, C, s0, s1):
+    """squared distance to a line of places C[s0:s1], the piece where it is nearest and how far along it"""
+    best, at, way = 1e9, s0, 0.
+    for s in range(s0, s1 - 1):
+        dx, dy, dz = C[s + 1, 0] - C[s, 0], C[s + 1, 1] - C[s, 1], C[s + 1, 2] - C[s, 2]; px, py, pz = x - C[s, 0], y - C[s, 1], z - C[s, 2]
+        t = min(1., max(0., (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz + 1e-14))); d = (px - t * dx) ** 2 + (py - t * dy) ** 2 + (pz - t * dz) ** 2
+        if d < best: best, at, way = d, s, t
+    return best, at, way
+
+
 @njit(parallel=True, cache=True)
-def _tubes(P, a, b, ra, rb, h, g, who, count, k, out):
+def _flesh(P, C, R, H, start, mid, far, count, k, out):
+    """the first `count` lines are muscles that grow together, the others furrows that are cut into them. R: half width, H: height along the line"""
     for i in prange(P.shape[0]):
-        best = np.zeros(count) - 9.
-        for s in range(len(h)):
-            dx, dy, dz = b[s, 0] - a[s, 0], b[s, 1] - a[s, 1], b[s, 2] - a[s, 2]; px, py, pz = P[i, 0] - a[s, 0], P[i, 1] - a[s, 1], P[i, 2] - a[s, 2]
-            t = min(1., max(0., (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz + 1e-12))); r = ra[s] + (rb[s] - ra[s]) * t
-            d = ((px - t * dx) ** 2 + (py - t * dy) ** 2 + (pz - t * dz) ** 2) / (r * r) * .62; q = (h[s] + (g[s] - h[s]) * t) * (1 - d) ** 1.15 if d < 1 else -9.
-            if q > best[who[s]]: best[who[s]] = q
-        e = 1.                                                       # the skin between them is the zero level
-        for m in range(count):
-            if best[m] > 0: e += np.exp(min(best[m] / k, 60.)) - 1
-        out[i] = k * np.log(e)
+        e, cut = 1., 0.                                              # the skin between the muscles is the zero level
+        for m in range(len(start) - 1):
+            if (P[i, 0] - mid[m, 0]) ** 2 + (P[i, 1] - mid[m, 1]) ** 2 + (P[i, 2] - mid[m, 2]) ** 2 > far[m] ** 2: continue
+            d, s, t = _nearest(P[i, 0], P[i, 1], P[i, 2], C, start[m], start[m + 1]); r = R[s] + (R[s + 1] - R[s]) * t; h = H[s] + (H[s + 1] - H[s]) * t; d /= r * r
+            if m >= count: cut += h * np.exp(-d)
+            elif d < 1.9: e += np.exp(min(h * (1 - d / 1.9) ** 1.7 / k, 60.)) - 1          # round on top, and it leaves the skin beside it without an edge
+        out[i] = k * np.log(e) - cut
 
 
 def surface(b):
@@ -52,32 +62,48 @@ def surface(b):
     t = trimesh.Trimesh(b['v'], b['tri'], process=False); return t, RayMeshIntersector(t)
 
 
+def flow(pts, n=130):
+    """a line without corners through a few places (two numbers and the half width): the two numbers, the half width and the way along it, 0..1"""
+    from scipy.interpolate import CubicSpline, PchipInterpolator
+    p = np.array(pts, float); way = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]); way /= way[-1]; t = np.linspace(0, 1, n); return CubicSpline(way, p[:, :2], bc_type='natural')(t), PchipInterpolator(way, p[:, 2])(t), t
+
+
+def round_arm(pts, n):
+    """flow() for places on the arm (distance from the middle, angle, half width), the short way when it passes angle 0"""
+    p = np.array(pts, float); p[:, 1] = np.unwrap(p[:, 1], period=360) * .0007; q, r, t = flow(p, n); return q / [1, .0007], r, t
+
+
 def paths(b):
-    """every muscle as pieces of tube that lie on the skin of the right side (x mirrored to the positive side)"""
-    from scipy.interpolate import CubicSpline
-    _, R = surface(b); seg = []
-    def hit(o, d): _, _, p = R.intersects_id(np.array([o]), np.array([d]), multiple_hits=False, return_locations=True); return p[0]
-    def add(h, pts):
-        way = np.concatenate([[0], np.cumsum([np.linalg.norm(q[0] - p[0]) for p, q in zip(pts, pts[1:])])]); up = [h * .00155 * max(0., np.sin(np.pi * x)) ** .75 if len(pts) > 2 else h * .00155 for x in way / way[-1]]      # swells in the middle, runs out at the ends
-        for (p, r), (q, s), a, b in zip(pts, pts[1:], up, up[1:]): seg.append((p, q, r, s, a, b, add.n))
-        add.n += 1
-    add.n = 0
-    for _, h, pts in ARM: add(h, [(hit([x, AXIS[0] + .16 * np.sin(np.radians(a)), AXIS[1] + .16 * np.cos(np.radians(a))], [0, -np.sin(np.radians(a)), -np.cos(np.radians(a))]), r) for x, a, r in pts])
-    for _, h, side, pts in TRUNK: add(h, [(hit([x, y, .4 * side], [0, 0, -side]), r) for x, y, r in pts])
-    furrows = []
-    for _, h, r, pts in FURROWS:
-        t = np.linspace(0, len(pts) - 1, 90); x, a = CubicSpline(np.arange(len(pts)), np.array(pts, float))(t).T; e = np.radians(a); d = np.stack([0 * x, np.sin(e), np.cos(e)], 1); _, ray, at = R.intersects_id(np.stack([x, AXIS[0] + 0 * x, AXIS[1] + 0 * x], 1) + d * .16, -d, multiple_hits=False, return_locations=True); c = np.zeros((90, 3)); c[ray] = at; furrows.append((h * .001 * np.sin(np.pi * t / t[-1]).clip(0) ** .7, c, r))
-    grooves = [(h * .001, np.array([hit([x, y, .4 * side], [0, 0, -side]) for x, y, _ in pts]), pts[0][2]) for h, side, pts in GROOVES]; return seg, add.n, grooves, furrows
+    """every muscle and every furrow as a line on the skin of the right side (x mirrored to the positive side): places, half widths, heights, where each line starts, how many are muscles"""
+    _, R = surface(b); C, W, H = [], [], []
+    def lie(o, d):
+        """where rays from outside meet the skin, without the corners of its triangles"""
+        _, ray, at = R.intersects_id(o, d, multiple_hits=False, return_locations=True); c = np.full((len(o), 3), np.nan); c[ray] = at; ok = ~np.isnan(c[:, 0]); t = np.arange(len(o)); k = np.hanning(61)[1:-1]
+        return np.stack([np.convolve(np.pad(np.interp(t, t[ok], c[ok, j]), 29, 'reflect', reflect_type='odd'), k / k.sum(), 'valid') for j in range(3)], 1)
+    def arm(pts): q, r, t = round_arm(pts, 130); e = np.radians(q[:, 1]); d = np.stack([0 * e, np.sin(e), np.cos(e)], 1); return lie(np.stack([q[:, 0], AXIS[0] + 0 * e, AXIS[1] + 0 * e], 1) + d * .16, -d), r, t
+    def trunk(pts, side): q, r, t = flow(pts); return lie(np.stack([q[:, 0], q[:, 1], 0 * t + .4 * side], 1), np.tile([0., 0, -side], (len(t), 1))), r, t
+    def add(c, r, h): C.append(c); W.append(r); H.append(h * .001)
+    # a muscle swells in the middle and runs out into its tendons
+    for (c, r, t), h in [(arm(pts), h) for _, h, pts in ARM] + [(trunk(pts, side), h) for _, h, side, pts in TRUNK]: u = np.sin(np.pi * t); add(c, r * (.62 + .38 * u ** .8), h * 1.62 * u ** 1.15)
+    count = len(C)
+    for _, h, r, pts in FURROWS: c, _, t = arm([(*q, 1) for q in pts]); add(c, 0 * t + r, h * np.sin(np.pi * t) ** 1.1)
+    for h, side, pts in GROOVES: c, r, t = trunk(pts, side); add(c, r, h * np.sin(np.pi * t) ** .8)
+    start = np.concatenate([[0], np.cumsum([len(c) for c in C])]); mid = np.array([c.mean(0) for c in C]); far = np.array([np.linalg.norm(c - m, axis=1).max() + 2.8 * r.max() for c, m, r in zip(C, mid, W)]); return np.concatenate(C), np.concatenate(W), np.concatenate(H), start, mid, far, count
+
+
+def bundles(P):
+    """the bones of elbow and wrist, and the coarse fibres of a trained muscle under thin skin, in metres: the shoulder is a fan that closes toward the middle of the upper arm, on the rest of the arm they run along it"""
+    x, y, z = np.abs(P[..., 0]), P[..., 1] - AXIS[0], P[..., 2] - AXIS[1]; e = np.degrees(np.arctan2(y, z)) % 360; fan = (e - 86) / np.interp(x, (.120, .200, .268), (66, 52, 20)); on = smooth(1.05, .75, np.abs(fan)) * smooth(.128, .160, x) * smooth(.262, .225, x)
+    out = .00030 * on * noise(np.stack([x * .16, fan * .030, 0 * x], -1), .0066, 141, 2)
+    for h, at, a, long, wide in KNOBS: a = np.radians(a); r = np.hypot(y, z); out = out + h * .001 * np.exp(-((x - at) / long) ** 2 - (2 * r * np.sin(((np.radians(e) - a + np.pi) % (2 * np.pi) - np.pi) / 2) / wide) ** 2)
+    return out + .00013 * smooth(.170, .260, x) * smooth(.600, .480, x) * (1 - on) * noise(np.stack([x * .22, y, z], -1), .0100, 142, 2)
 
 
 def relief(P, soft=1., b0=None, cache={}):
     """height of the sculpted muscles over the pack's skin at rest places P (..., 3), in metres. soft: they run out where the free skin ends. Neck and collar bones do not, they go on under the top and on the head"""
     if 'p' not in cache: cache['p'] = paths(b0 or fine(1))
-    seg, count, grooves, furrows = cache['p']; q = np.asarray(P, float).reshape(-1, 3).copy(); q[:, 0] = np.abs(q[:, 0]); out = np.zeros(len(q)); a, b, ra, rb, h, g, who = (np.array(x) for x in zip(*seg)); _tubes(q, a, b, ra.astype(float), rb.astype(float), h.astype(float), g.astype(float), who, count, .00075, out)
-    for depth, c, r in furrows: d, i = near(q, c, True); out -= depth[i] * np.exp(-(d / r) ** 2)
-    for depth, line_, r in grooves:
-        for p, s in zip(line_, line_[1:]): d = s - p; t = np.clip((q - p) @ d / (d @ d), 0, 1)[:, None]; out -= depth * np.exp(-((q - p - t * d) ** 2).sum(1) / r ** 2)
-    return out.reshape(np.asarray(P).shape[:-1]) * soft + neck.rise(P)
+    q = np.asarray(P, float).reshape(-1, 3).copy(); q[:, 0] = np.abs(q[:, 0]); out = np.zeros(len(q)); _flesh(q, *cache['p'], .00055, out)
+    return (out.reshape(np.asarray(P).shape[:-1]) + bundles(np.asarray(P))) * soft + neck.rise(P)
 
 
 def slim(P, N, B):
@@ -228,35 +254,29 @@ def near(P, pts, which=False):
 
 
 @njit(parallel=True, cache=True)
-def _close(P, a, b, r, out):
+def _cords(P, C, R, A, start, out):
+    """1 in the middle of the nearest cord. R: half width, A: how strong it is there"""
     for i in prange(P.shape[0]):
-        m = 9.
-        for s in range(len(r)):
-            dx, dy, dz = b[s, 0] - a[s, 0], b[s, 1] - a[s, 1], b[s, 2] - a[s, 2]; px, py, pz = P[i, 0] - a[s, 0], P[i, 1] - a[s, 1], P[i, 2] - a[s, 2]
-            t = min(1., max(0., (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz + 1e-12))); d = ((px - t * dx) ** 2 + (py - t * dy) ** 2 + (pz - t * dz) ** 2) ** .5 / r[s]
-            if d < m: m = d
-        out[i] = m
+        for m in range(len(start) - 1):
+            d, s, t = _nearest(P[i, 0], P[i, 1], P[i, 2], C, start[m], start[m + 1]); r = R[s] + (R[s + 1] - R[s]) * t; out[i] = max(out[i], (A[s] + (A[s + 1] - A[s]) * t) * np.exp(-d / (r * r)))
 
 
-# veins of the right arm: places as (distance from the middle, angle), half width in mm. The left arm gets its own by the wobble
-VEINS = [(1.7, [(.150, 48), (.180, 40), (.215, 36), (.255, 40), (.300, 33), (.345, 30), (.384, 26), (.405, 34), (.440, 30), (.500, 20)]), (1.4, [(.235, 344), (.262, 356), (.295, 6), (.335, 14), (.384, 26)]), (1.5, [(.384, 26), (.392, 5), (.396, 342), (.375, 322), (.330, 318), (.280, 316)]),
-         (1.3, [(.396, 342), (.420, 352), (.455, 345), (.500, 350)]), (1.2, [(.405, 34), (.425, 58), (.450, 74), (.490, 70)]), (1.0, [(.425, 58), (.420, 84), (.440, 104)]), (1.0, [(.300, 33), (.315, 52), (.340, 60)])]
+# veins of the right arm: half width in mm, whether the two ends sink into the flesh (or meet another vein), places as (distance from the middle, angle). The left arm gets its own by the wobble
+VEINS = [(1.7, 1, 0, [(.150, 48), (.180, 40), (.215, 36), (.255, 40), (.300, 33), (.345, 30), (.384, 26), (.405, 34), (.440, 30), (.500, 20)]), (1.4, 1, 0, [(.235, 344), (.262, 356), (.295, 6), (.335, 14), (.384, 26)]), (1.5, 0, 1, [(.384, 26), (.392, 5), (.396, 342), (.375, 322), (.330, 318), (.280, 316)]),
+         (1.3, 0, 1, [(.396, 342), (.420, 352), (.455, 345), (.500, 350)]), (1.2, 0, 1, [(.405, 34), (.425, 58), (.450, 74), (.490, 70)]), (1.0, 0, 1, [(.425, 58), (.420, 84), (.440, 104)]), (1.0, 0, 1, [(.300, 33), (.315, 52), (.340, 60), (.362, 58)])]
 
 
 def veins(P, b):
     """0..1 and 1 in the middle of a vein"""
-    _, R = surface(b); a, e, r = [], [], []; q = P.copy()
+    from scipy.spatial import cKDTree
+    _, R = surface(b); C, W, A = [], [], []; q = P.copy()
     for k in range(3): q[..., k] += .0028 * noise(P, .021, 81 + k) + .0008 * noise(P, .007, 84 + k)      # nothing in a body is straight
     q[..., 0] = np.abs(q[..., 0])
-    for w, pts in VEINS:
-        c = []
-        for x, t in pts: t = np.radians(t); d = np.array([0, -np.sin(t), -np.cos(t)]); c.append(R.intersects_id([[x, AXIS[0] - d[1] * .16, AXIS[1] - d[2] * .16]], [d], multiple_hits=False, return_locations=True)[2][0])
-        for i in range(len(c) - 1): a.append(c[i]); e.append(c[i + 1]); r.append(w * .0015)
-    for x, y, z, x2, y2, z2 in ((.050, 1.525, -.020, .044, 1.490, -.004), (.044, 1.490, -.004, .046, 1.452, .006)): a.append((x, y, z)); e.append((x2, y2, z2)); r.append(.0014)
-    a, e = np.array(a, float), np.array(e, float)
-    from scipy.spatial import cKDTree
-    t = cKDTree(b['v']); m = a[:, 1] > 1.449; m &= np.abs(a[:, 0]) < .06; a[m], e[m] = b['v'][t.query(a[m])[1]], b['v'][t.query(e[m])[1]]
-    out = np.zeros(q.shape[:-1]).ravel(); _close(q.reshape(-1, 3).astype(float), a, e, np.array(r), out); return np.exp(-out.reshape(P.shape[:-1]) ** 2).astype(F32)
+    def add(c, w, one, two): t = np.linspace(0, 1, len(c)); k = (smooth(-.02, .30, t) if one else 1) * (smooth(1.02, .70, t) if two else 1) * np.ones(len(t)); C.append(c); W.append(w * (.6 + .4 * k)); A.append(k)          # an end that sinks in gets thinner and fades
+    for w, one, two, pts in VEINS:
+        c, _, _ = round_arm([(x, a, 1) for x, a in pts], 60); a = np.radians(c[:, 1]); d = np.stack([0 * a, -np.sin(a), -np.cos(a)], 1); _, ray, at = R.intersects_id(np.stack([c[:, 0], AXIS[0] + 0 * a, AXIS[1] + 0 * a], 1) - d * .16, d, multiple_hits=False, return_locations=True); add(at[np.argsort(ray)].astype(float), w * .0015, one, two)
+    t = np.linspace(0, 1, 30); c = np.stack([np.interp(t, (0, .5, 1), k) for k in ((.050, .044, .046), (1.525, 1.490, 1.452), (-.020, -.004, .006))], 1); add(b['v'][cKDTree(b['v']).query(c)[1]].astype(float), .0014, 1, 1)
+    start = np.concatenate([[0], np.cumsum([len(c) for c in C])]); out = np.zeros(q.shape[:-1]).ravel(); _cords(q.reshape(-1, 3).astype(float), np.concatenate(C), np.concatenate(W), np.concatenate(A), start, out); return out.reshape(P.shape[:-1]).astype(F32)
 
 
 def shade(v, f, n, pts, far=.09, rays=48, seed=1):
@@ -282,6 +302,25 @@ def scars(P, right, B):
                 if not len(i): continue
                 s0 = Q[i][np.argmin(np.linalg.norm(Q[i] - p, axis=1))]; t = np.clip(((Q[i] - s0) @ w) / (w @ w), 0, 1); q = Q[i] - s0 - t[:, None] * w + .0012 * np.stack([noise(Q[i], .012, 5 + k) for k in range(3)], -1); e = np.zeros(half.sum(), F32); e[i] = np.exp(-(q ** 2).sum(-1) / rng.uniform(.0005, .0010) ** 2) * smooth(0, .15, t) * smooth(1, .85, t); out[half] = np.maximum(out[half], e)
     return out
+
+
+def life(P, N, fade, elbow, flesh):
+    """what sun, blood and years of fights leave on skin below the neck: more melanin, more blood, what makes it dull or smooth, and a factor for the colour of old bruises.
+    fade: 0 at the neck ring, where the head begins, 1 further down. flesh: 1 on top of a muscle, 0 in the furrow beside it"""
+    warp = np.stack([noise(P, .0055, 101 + k, 2) for k in range(3)], -1) * .0011          # no spot is a circle
+    out = smooth(-.45, .70, N[:, 1] * .80 - N[:, 2] * .30 + .10 * noise(P, .05, 104)); high = smooth(1.28, 1.40, P[:, 1]); sun = out * (.25 + .75 * high)          # the outer side of arms and shoulders and the upper back see the sun, belly and armpits do not
+    cap = np.exp(-(((np.abs(P[:, 0]) - .180) / .060) ** 2)) * smooth(-.1, .7, N[:, 1])          # the round of the shoulder burns first
+    mel = .22 * sun + .03 + .14 * noise(P, .060, 105, 3) + .08 * noise(P, .017, 106, 3); blood = .20 * noise(P, .026, 107, 3) + .13 * noise(P, .0085, 108, 2) + .10 * cap
+    mel += .04 - .06 * flesh; blood += .05 - .08 * flesh          # under thin skin the furrows are darker and redder, the muscles paler
+    clump = np.clip(.25 + .75 * sun + .9 * noise(P, .045, 109, 3) + .35 * cap, 0, 1)          # freckles come in swarms
+    for size, share, r0, r1, dark, seed in ((.0062, .55, .10, .15, .34, 111), (.0125, .38, .09, .12, .38, 112), (.0300, .26, .08, .09, .17, 113)):
+        c = cells(P + warp * (size / .0105) ** .5, size, seed); mel += dark * (.5 + .5 * ((c[..., 2] * 37) % 1)) * smooth(1.25, .55, c[..., 0] / (r0 + r1 * ((c[..., 2] * 91) % 1))) * smooth(1 - share * clump, 1.02 - share * clump, c[..., 2])
+    c = cells(P + warp, .0090, 114); blood += .30 * smooth(1.2, .4, c[..., 0] / .10) * smooth(.80, .84, c[..., 2])          # small red spots of the hairs' roots
+    mel += .15 * elbow; blood += .16 * elbow; tint = np.ones((len(P), 3), F32)
+    for (x, y, z), r, c, seed in (((.262, 1.462, -.075), .020, (.93, .92, .74), 121), ((-.205, 1.470, -.040), .014, (.88, .76, .82), 122), ((-.118, 1.165, .035), .019, (.92, .87, .78), 123)):
+        d = np.sqrt(((P - np.array([x, y, z], F32)) ** 2).sum(1)) / r + .55 * noise(P, .011, seed, 3); a = smooth(1.15, .35, d) * (.75 + .5 * noise(P, .004, seed + 9, 2)); tint *= 1 - np.clip(a, 0, 1)[:, None] * (1 - np.array(c, F32))
+    dull = .14 * elbow - .07 + .10 * noise(P, .021, 115, 3) + .05 * noise(P, .0060, 116, 2) - .04 * cap          # oily here, dry there: an even shine is the shine of plastic
+    return mel * fade, blood * fade, dull * fade, 1 - (1 - tint) * fade[:, None]
 
 
 def wide(t): return .90 + .10 * smooth(0, .35, t) - .06 * smooth(.6, 1, t)
@@ -330,7 +369,7 @@ def paint(b, keep, move, rim, low):
     # the pack's own normal map: hands, back, navel. It runs out at the borders of the UVs, where its two sides differ
     nm = cv2.GaussianBlur(cv2.resize(read(os.path.join(os.path.dirname(FILE), 'T_Superhero_Female_Normal.png'))[..., :3].astype(F32), (4096, 4096), interpolation=cv2.INTER_CUBIC), (0, 0), 1.6); k = nm[(U[:, 1] * 4096).astype(int).clip(0, 4095), (U[:, 0] * 4096).astype(int).clip(0, 4095)] * 2 - 1
     twice = np.bincount(src, minlength=len(b3['v'])) > 1; amount = ((.35 + .65 * hand) * (1 - old) * (1 - .8 * arm) * (1 - neck.zone(P)) * smooth(0, 1, near(P, b3['v'][twice]) / (.028 - .025 * hand)))[:, None]; T = unit(T - N * (T * N).sum(-1, keepdims=True)); Q = np.cross(N, T) * sg; N1 = unit(T * k[:, :1] * amount - Q * k[:, 1:2] * amount + N * np.maximum(k[:, 2:3], .2))
-    base = field(P); vein = veins(P, b) * (1 - hand); h += relief(P, soft).astype(F32) + slim(P, N, B) * soft + vein * .00050 * (.5 + .5 * noise(P, .03, 88)).clip(.2, 1) + base['h'] * (1 - nail) + noise(P, .022, 13, 2) * .00016 * (1 - hand)
+    base = field(P); vein = veins(P, b) * (1 - hand); raised = relief(P, soft).astype(F32); flesh = smooth(.0003, .0030, raised - neck.rise(P).astype(F32)); h += raised + slim(P, N, B) * soft + vein * .00050 * (.5 + .5 * noise(P, .03, 88)).clip(.2, 1) + base['h'] * (1 - nail) + noise(P, .022, 13, 2) * .00016 * (1 - hand)
     long = P * np.array([.22, 1, 1], F32); h += noise(long, .0032, 14, 2) * .00005 * arm; scar = scars(P, right, B); h += scar * .00012; h2 = full(h)
     v1, f1, u1, n1 = low; write('skin_body_normal.png', normal_map(v1, f1, u1, n1, bump(full(P), full(N1), h2, mask), mask))
     # ---- how much light reaches the skin, clothes included
@@ -342,12 +381,14 @@ def paint(b, keep, move, rim, low):
     ao = shade(np.concatenate(bv).astype(float), np.concatenate(bf), n1.astype(float), v1.astype(float), .08, 64); o, _ = raster(u1, f1, ao, W, H, 1.5); o = np.clip(o[mask][:, 0], 0, 1) ** .9; deep = (h2 - cv2.GaussianBlur(h2, (0, 0), 14 * W / 4096))[mask]; o = o * (1 - .45 * np.clip(crease, 0, 1)) * (1 - .35 * smooth(0, .0006, -deep))
     # ---- colour
     sun = smooth(-.3, .9, N[:, 1] * .6 + N[:, 2] * .2 + .25); mel = base['melanin'] + .10 * (sun - .5) * (1 - hand) * soft - .14 * palm - .04 * vein + .06 * red.clip(0, 1) + .10 * tip * (1 - palm) + .16 * np.clip(crease, 0, 1) * tip; blood = base['blood'] + .17 * np.clip(red, 0, 1.4) + .10 * hand - .10 * tip + .08 * palm + .14 * np.clip(crease, 0, 1) - .06 * vein
-    for S in 'rl': q = P - B['lowerarm_' + S][:3, 3].astype(F32); e = np.exp(-(q[:, 0] / .034) ** 2 - (q[:, 1] / .028) ** 2) * smooth(-.006, -.034, q[:, 2]) * (.8 + .4 * noise(P, .008, 97)); mel += e * .13; blood += e * .17                      # rough elbows
-    blood += np.exp(-(((np.abs(P[:, 0]) - .175) / .05) ** 2)) * smooth(.2, .9, N[:, 1]) * .10 - scar * .10; mel -= scar * .22; big = noise(P, .085, 31, 3); col = skin(mel, blood, base['yellow']) * (1 - vein[:, None] * np.array([.12, .045, -.005], F32))
+    elbow = np.zeros(len(P), F32)
+    for S in 'rl': q = P - B['lowerarm_' + S][:3, 3].astype(F32); e = np.exp(-(q[:, 0] / .034) ** 2 - (q[:, 1] / .028) ** 2) * smooth(-.006, -.034, q[:, 2]) * (.8 + .4 * noise(P, .008, 97)); mel += e * .13; blood += e * .17; elbow = np.maximum(elbow, e)                      # rough elbows
+    more, flush, dull, tint = life(P, N, smooth(.004, .060, near(P, neck.ring(b)['v'])) * (1 - hand), elbow, flesh); mel += more; blood += flush
+    blood += np.exp(-(((np.abs(P[:, 0]) - .175) / .05) ** 2)) * smooth(.2, .9, N[:, 1]) * .10 - scar * .10; mel -= scar * .22; big = noise(P, .085, 31, 3); col = skin(mel, blood, base['yellow']) * tint * (1 - vein[:, None] * np.array([.17, .06, -.01], F32))
     down = smooth(.55, .85, noise(P * np.array([.16, 1, 1], F32), .0010, 51)); col *= (1 - .10 * down * (fore + .25 * arm) * (1 - hand))[:, None]                       # fine hair on the forearm
     dirt = smooth(.10, .85, noise(P, .045, 61, 4) + .40 * hand + .5 * np.clip(crease, 0, 1) + .25 * fore - .35); col = col * (1 - .20 * dirt[:, None]) + np.array([.045, .036, .028], F32) * .18 * dirt[:, None]
     col = col * (1 - nail[:, None]) + np.array([.34, .15, .11], F32) * nail[:, None]                       # what shows beside the plate of a nail
-    rough = base['rough'] - .05 * red.clip(0, 1) + .10 * palm + .10 * dirt + .15 * tip; rough = rough - scar * .08; put = lambda name, x: write(name, bleed(full(x.astype(F32)), mask, 40))
+    rough = base['rough'] - .05 * red.clip(0, 1) + .10 * palm + .10 * dirt + .15 * tip; rough = rough - scar * .08 + dull; put = lambda name, x: write(name, bleed(full(x.astype(F32)), mask, 40))
     put('skin_body_color.png', srgb(col)); put('skin_body_orm.png', np.stack([o, np.clip(rough, .2, 1), np.zeros_like(o)], -1))
     put('skin_body_mask.png', np.stack([np.clip(.16 + .10 * tip, 0, 1), np.clip(.45 + .35 * noise(P, .03, 71, 2) + .20 * arm - .2 * hand - .25 * tip + .3 * smooth(.02, 0, np.abs(P[:, 0])), 0, 1), vein], -1))
 
