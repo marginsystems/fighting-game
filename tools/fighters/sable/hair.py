@@ -121,12 +121,12 @@ class Rope:
             else: t = (s[j] - mid[k]) / (mid[k + 1] - mid[k]); t = t * t * (3 - 2 * t); w[j, 1 + k] = 1 - t; w[j, 2 + k] = t
         h = 1 - smooth(-.005, .045, s); w *= (1 - h)[:, None]; w[:, 0] += h; return w
 
-    def bend(self, axis, root, angle):
-        """the braid as far round as the game lets it go: the first link turned by root, every other one by angle against the link above it, one way and the other in turn.
+    def bend(self, root, angle, axis=None, rng=None):
+        """the braid as far round as the game lets it go: the first link turned by root, every other one by angle against the link above it. Round one axis, one way and the other in turn, or with rng each link its own way.
         The bones follow as in the game (Sim.write): each turns with the one above it, then by the shortest way to its own link. What it returns moves places, their normals and their weights there, in the pack's space"""
-        p = self.m[:, :3, 3]; n = len(p); d = unit(np.diff(p, axis=0)); axis = self.m[0, :3, :3] @ np.array(axis, float); T, q, now = [], [p[0]], d[0]
+        p = self.m[:, :3, 3]; n = len(p); d = unit(np.diff(p, axis=0)); axis = None if rng else self.m[0, :3, :3] @ np.array(axis, float); T, q, now = [], [p[0]], d[0]
         for k in range(n):
-            if k < n - 1: side = unit(axis - now * (axis @ now)); now = Rotation.from_rotvec(side * (angle * (-1) ** k if k else root)).apply(now)          # the last bone has no link of its own
+            if k < n - 1: a = rng.normal(0, 1, 3) if rng else axis; side = unit(a - now * (a @ now)); now = Rotation.from_rotvec(side * (angle * (-1) ** k if k else root)).apply(now)          # the last bone has no link of its own
             up = T[-1] if k else np.eye(3); e = up @ d[min(k, n - 2)]; c = np.cross(e, now); T.append(Rotation.from_quat([*c, 1 + e @ now]).as_matrix() @ up)
             if k: q.append(q[-1] + T[k - 1] @ (p[k] - p[k - 1]))
         return lambda v, n_, w: (w[:, :1] * v + sum(w[:, k + 1:k + 2] * (q[k] + (v - p[k]) @ T[k].T) for k in range(n)), unit(w[:, :1] * n_ + sum(w[:, k + 1:k + 2] * (n_ @ T[k].T) for k in range(n))))
@@ -181,7 +181,7 @@ def _draw(W, H, x0, x1, xc, pull, wave, freq, phase, va, vb, hw, lum, dep, tip, 
                 col[y, z] = lum[i]; lay[y, z] = dep[i]; nx[y, z] = (q - x) / max(r, .5); slope[y, z] = sl; cov[y, z] = max(cov[y, z], min(1., (r + .5 - abs(q - x)) / min(max(.4 * r, 1.), 12.)))
 
 
-def strands(W, H, n, rng, SS=4, width=(.7, 1.5), clumps=6, pull=(.0, .55), edge=1.4, wave=5., tips=(.80, 1.02), roots=.05, wrap=False, wander=.0, tip=(.10, .35), root=.02, locks=(), spread=.42):
+def strands(W, H, n, rng, SS=4, width=(.7, 1.5), clumps=6, pull=(.0, .55), edge=1.4, wave=5., tips=(.80, 1.02), roots=.05, wrap=False, wander=.0, tip=(.10, .35), root=.02, locks=(), spread=.42, lean_=.055, often=5):
     """draws one strip. Returns lum, height, nx, slope and alpha, H x W.
     locks: groups of (how many, width in px, where they begin, length of the pointed root, where they end, length of the pointed tip, wave in px, how far aside the root begins in px). They alone make the outline: the game shows what is more than half opaque,
     so the outline is hard, wide enough to survive from afar, and gets thinner by fewer and narrower locks, never by fading"""
@@ -197,9 +197,9 @@ def strands(W, H, n, rng, SS=4, width=(.7, 1.5), clumps=6, pull=(.0, .55), edge=
     a = (lay >= 0).astype(F32); hgt = np.where(lay >= 0, lay + .10 * np.sqrt(np.maximum(1 - nx ** 2, 0)), -.12 if not wrap else -.05)
     if locks:
         many = [g[0] for g in locks]; k = sum(many); of = np.repeat(np.arange(len(locks)), many); get = lambda j: np.concatenate([rng.uniform(*g[j], g[0]) for g in locks]); dep = rng.permutation(k) + 1.; dep = np.argsort(np.argsort(dep + of * k * .35)) + 1.; o = np.argsort(dep); wide = get(1) * SS / 2
-        x0 = np.concatenate([(np.arange(g[0]) + rng.uniform(.1, .9, g[0])) / g[0] for g in locks]); x0 = .5 + (x0 - .5) * (1 - np.minimum(wide * 1.6 / w, .7)); bw = np.concatenate([np.full(g[0], g[6]) for g in locks])[:, None] * SS * rng.normal(0, 1, (k, 3)) * np.array([1., .45, .16]); bf = rng.integers(1, 5, (k, 3)).astype(float) if wrap else rng.random((k, 3)) * np.array([1.2, 3., 7.]) + .2; light = np.exp(rng.normal(0, .22, k)) * mix(.62, 1.12, dep / k)
+        x0 = np.concatenate([(np.arange(g[0]) + rng.uniform(.1, .9, g[0])) / g[0] for g in locks]); x0 = .5 + (x0 - .5) * (1 - np.minimum(wide * 1.6 / w, .7)); bw = np.concatenate([np.full(g[0], g[6]) for g in locks])[:, None] * SS * rng.normal(0, 1, (k, 3)) * np.array([1., .45, .16]); bf = rng.integers(1, often, (k, 3)).astype(float) if wrap else rng.random((k, 3)) * np.array([1.2, 3., 7.]) + .2; light = np.exp(rng.normal(0, .22, k)) * mix(.62, 1.12, dep / k)
         bc, bl, bx, bs, bv = np.zeros((H, w), F32), np.full((H, w), -1, F32), np.zeros((H, w), F32), np.zeros((H, w), F32), np.zeros((H, w), F32); _draw(w, H, (x0 * w)[o], ((x0 + rng.normal(0, .5, k) * wander) * w)[o], (x0 * w)[o], np.zeros(k), bw[o], bf[o], rng.random((k, 3))[o], np.full(k, -1.) if wrap else get(2)[o], np.full(k, 2.) if wrap else get(4)[o], wide[o], light.astype(F32)[o], (dep / k).astype(F32)[o], np.full(k, .1) if wrap else get(5)[o], np.full(k, .1) if wrap else get(3)[o], wrap, bc, bl, bx, bs, bv, .10, (rng.normal(0, 1, k) * np.repeat([g[7] if len(g) > 7 else 0. for g in locks], many) * SS)[o])
-        j = np.clip(np.rint(bl * k).astype(int) - 1, 0, k - 1); v = (np.arange(H) + .5)[:, None] / H; lean = rng.normal(0, .055, k)[j] + .048 * np.sin(6.2832 * (np.rint(rng.uniform(1.5, 4.5, k))[j] * v + rng.random(k)[j]))       # every lock leans its own way, so the shine breaks up
+        j = np.clip(np.rint(bl * k).astype(int) - 1, 0, k - 1); v = (np.arange(H) + .5)[:, None] / H; lean = rng.normal(0, lean_, k)[j] + .048 * np.sin(6.2832 * (np.rint(rng.uniform(1.5, 4.5, k))[j] * v + rng.random(k)[j]))       # every lock leans its own way, so the shine breaks up
         if wrap: bc = np.where(bl >= 0, bc, .50); bl = np.maximum(bl, 0)            # where no lock lies the strands under them show, never a hole
         col = np.where(lay >= 0, col, .40) * bc; hgt = .40 * np.clip(hgt, 0, 1.1) + .62 * bl + .16 * np.sqrt(np.maximum(1 - bx ** 2, 0)); nx = np.clip(nx * .70 + bx * .60, -1, 1); sl = sl + bs * .5 + (lean * SS).astype(F32); a = np.maximum(bv, wrap)
     down = lambda x: x.reshape(H, W, SS).mean(2); A_ = down(a); g = lambda x: down(x * a) / np.maximum(A_, 1e-4)
@@ -239,18 +239,21 @@ def atlas():
     rgba = np.concatenate([srgb(col), al[..., None]], -1); write('hair_cards_color.png', rgba); write('hair_cards_normal.png', nor * .5 + .5); write('hair_cards_orm.png', orm)
 
 
-def tile(name, W, H, n, rng, shade=None, width=(1.2, 2.6), clump=3.0, wave=7., locks=(), spread=.42, calm=0.):
+def tile(name, W, H, n, rng, shade=None, width=(1.2, 2.6), clump=3.0, wave=7., locks=(), spread=.42, calm=0., **more):
     """an opaque picture of dense strands that repeats to both sides. It runs along the whole piece once and is about five times as fine across the strands as along them. calm: how much closer light and dark strands, high and deep ones come to each other"""
-    L, h, nx, sl, aa = strands(W, H, n, rng, wrap=True, width=width, wave=wave, locks=locks, spread=spread); L, h = (x + (x.mean() - x) * calm for x in (L, h)); c, ao, r, n_ = paint(L, h, nx, sl * .2, aa, rng, clump=clump, mode='wrap', fine_=.42); c = np.where(aa[..., None] > .3, c, DARK * .25)
+    L, h, nx, sl, aa = strands(W, H, n, rng, wrap=True, width=width, wave=wave, locks=locks, spread=spread, **more); L, h = (x + (x.mean() - x) * calm for x in (L, h)); c, ao, r, n_ = paint(L, h, nx, sl * .2, aa, rng, clump=clump, mode='wrap', fine_=.42); c = np.where(aa[..., None] > .3, c, DARK * .25)
     if shade is not None: c = c * (.20 + 1.05 * shade[..., None]); ao = ao * (.25 + .75 * shade); r = np.clip(r + .12 * (1 - shade), 0, 1)
     write(name + '_color.png', srgb(c)); write(name + '_normal.png', n_ * .5 + .5); write(name + '_orm.png', np.stack([ao, r, np.zeros_like(ao)], -1))
 
 
-def braid_picture(h, rng, calm=.6):
+def twist(p): return .045 * np.sin(.9 * p) + .025 * np.sin(2.3 * p)          # the strands do not run straight along a lobe: they lie across it a little, now to one side, now to the other. In turns of the picture
+
+
+def braid_picture(h, rng):
     """long calm strands, and the shadow where one lobe dives under the next, turn for turn where the shape has it"""
     W, H = 1024, 2048; v = outside(H)[:, None]; low, high = h.way; one = gaussian_filter(np.tile(h.shade, (3, 3)), .8)[48:97, 32:65]
-    shade = map_coordinates(one, np.broadcast_arrays((low + v / LOBES * (high - low)) / (2 * np.pi) % 1 * 48, np.arange(W)[None] / W * 32), order=1); shade = np.where(v < LOBES + .004, smooth(.04, .80, shade), v > .935)
-    tile('hair_braid', W, H, 1500, rng, shade=shade, width=(1.4, 3.6), clump=1.0, wave=20., spread=.30, calm=calm, locks=[(40, (18, 40), (0, 1), (0, 1), (0, 1), (0, 1), 18.), (200, (4, 11), (0, 1), (0, 1), (0, 1), (0, 1), 22.)])
+    p = low + v / LOBES * (high - low); shade = map_coordinates(one, np.broadcast_arrays(p / (2 * np.pi) % 1 * 48, (np.arange(W)[None] / W - twist(p)) % 1 * 32), order=1); shade = np.where(v < LOBES + .004, smooth(.04, .80, shade), v > .935)
+    al = ((0, 1),) * 4; tile('hair_braid', W, H, 1500, rng, shade=shade, width=(1.4, 3.6), clump=2.2, wave=20., spread=.34, calm=.25, lean_=.8, often=22, locks=[(18, (50, 96), *al, 10.), (64, (14, 32), *al, 12.), (240, (4, 10), *al, 12.)])
 
 
 # ---- the pieces
@@ -347,13 +350,19 @@ class Hair:
     def middle(self, s, k):
         """the middle line of lobe k of the braid at the lengths s, how far it has turned, its size and which way is out"""
         g = np.linspace(-.02, self.r.LONG + .02, 3000); ph = np.concatenate([[0], np.cumsum(2 * np.pi / (self.PERIOD * self.size(g[1:])) * np.diff(g))]); z = self.size(s); o = (.16 + .84 * smooth(.012, .050, s)) * (1 - .80 * smooth(-.062, -.029, s - self.r.LONG)); p = np.interp(s, g, ph) + 2 * np.pi * k / 3; a, out, side = self.r.frame(s)
-        return self.r.at(s) + side * (.0122 * z * o * np.sin(p))[..., None] + out * (.0070 * z * o * np.sin(2 * p))[..., None], p, z, out
+        return self.r.at(s) + side * (.0118 * z * o * (np.sin(p) + .07 * np.sin(3 * p)))[..., None] - out * (.0064 * z * o * np.sin(2 * p))[..., None], p, z, out
 
     def lobes(self, s, k, beta, grow=0.):
         """places on lobe k of the braid at lengths s and angles beta round the lobe"""
         s, beta = np.broadcast_arrays(np.asarray(s, float), np.asarray(beta, float))
-        c, p, z, out = self.middle(s, k); t = unit(self.middle(s + .0012, k)[0] - self.middle(s - .0012, k)[0]); u1 = unit(np.cross(t, out)); u2 = np.cross(u1, t); fat = (.66 + .34 * smooth(.020, .046, s)) * (1 - .42 * smooth(-.058, -.029, s - self.r.LONG)); wob = (1 + .04 * np.sin(3 * beta + 1.7 * p) + .035 * np.sin(5 * beta - .9 * p + k) + .02 * np.sin(8 * beta + 2.3 * p)) * (1 - .19 * np.cos(2 * p)) * (1 + .055 * np.sin(.41 * p + 2.1 * k) + .035 * np.sin(.83 * p + 4 * k))        # fat where it bulges out, thin where it goes under, and no lobe like the other
-        r1, r2 = .0118 * z * fat * wob, .0100 * z * fat * wob; n = unit(u1 * (np.cos(beta) / r1)[..., None] + u2 * (np.sin(beta) / r2)[..., None]); return c + u1 * (r1 * np.cos(beta))[..., None] + u2 * (r2 * np.sin(beta))[..., None] + n * grow, n, p
+        c, p, z, out = self.middle(s, k); t = unit(self.middle(s + .0012, k)[0] - self.middle(s - .0012, k)[0]); u1 = unit(np.cross(t, out)); u2 = np.cross(u1, t); fat = (.66 + .34 * smooth(.020, .046, s)) * (1 - .42 * smooth(-.058, -.029, s - self.r.LONG))
+        wob = (1 + .035 * np.sin(3 * beta + 1.7 * p) + .030 * np.sin(5 * beta - .9 * p + k) + .02 * np.sin(8 * beta + 2.3 * p)) * (1 - .10 * np.cos(2 * p) - .07 * np.cos(4 * p)) * (1 + .070 * np.sin(.41 * p + 2.1 * k) + .045 * np.sin(.83 * p + 4 * k))        # fullest where it lies on top, thin where it goes under, and no lobe like the other
+        r1, r2 = .0132 * z * fat * wob, .0100 * z * fat * wob; cb, sb = np.cos(beta), np.sin(beta); e = (np.abs(cb) ** 2.4 + np.abs(sb) ** 2.4) ** (-1 / 2.4)          # pressed flat a little, as hair is that lies on hair
+        n = unit(u1 * (np.sign(cb) * np.abs(cb * e) ** 1.4 / r1)[..., None] + u2 * (np.sign(sb) * np.abs(sb * e) ** 1.4 / r2)[..., None]); return c + u1 * (r1 * e * cb)[..., None] + u2 * (r2 * e * sb)[..., None] + n * grow, n, p
+
+    def normals(self, s, k, beta, like):
+        """which way the surface of a lobe looks, with every swelling along it"""
+        ds, db = 6e-4, 2e-2; n = unit(np.cross(self.lobes(s + ds, k, beta)[0] - self.lobes(s - ds, k, beta)[0], self.lobes(s, k, beta + db)[0] - self.lobes(s, k, beta - db)[0])); return n * np.sign((n * like).sum(-1, keepdims=True))
 
     def rings(self, k, n):
         """where the rings of lobe k lie: close together where it bends to the side, because the game knows one way of the strands per triangle and the shine jumps where that turns by much. Bends to and from the viewer count less, there the normals make up for it. A few more rings near the head, where close-ups see them"""
@@ -368,7 +377,8 @@ class Hair:
         s2, b2 = np.linspace(-.006, E - .008, 420), np.linspace(0, 2 * np.pi, 25); S2, B2 = np.meshgrid(s2, b2, indexing='ij'); off = 0; FF = grid_faces(420, 25)
         for k in range(3): fine.append(self.lobes(S2, k, B2)[0].reshape(-1, 3))
         fine, FF, FW = np.concatenate(fine), np.concatenate([FF + i * 420 * 25 for i in range(3)]), np.tile(self.r.weights(S2), (3, 1)); ray = RayMeshIntersector(trimesh.Trimesh(fine, FF, process=False)); rng = np.random.default_rng(2); dirs = unit(rng.normal(0, 1, (96, 3)))
-        bent = [(b_, RayMeshIntersector(trimesh.Trimesh(b_(turn(fine), turn(fine), FW)[0], FF, process=False))) for b_ in (self.r.bend(a, r, d) for a in ([1, 0, 0], [0, 0, 1], [.7071, 0, .7071], [.7071, 0, -.7071]) for r in (1.4, -1.4) for d in (.73, -.73))]          # ROPE in the loader lets it turn that far
+        poses = [self.r.bend(r, d, a) for a in ([1, 0, 0], [0, 0, 1], [.7071, 0, .7071], [.7071, 0, -.7071]) for r in (1.4, -1.4) for d in (.73, -.73)] + [self.r.bend(1.4, .73, rng=np.random.default_rng(i)) for i in range(24)]          # ROPE in the loader lets it turn that far
+        bent = [(b_, RayMeshIntersector(trimesh.Trimesh(b_(turn(fine), turn(fine), FW)[0], FF, process=False))) for b_ in poses]
         def shown(P, N, W):
             """does a place see the sky, hanging or bent? Three of 96 ways are enough"""
             best = np.zeros(len(P)); d = np.tile(dirs, (len(P), 1))
@@ -381,7 +391,7 @@ class Hair:
             loc, i, _ = ray.intersects_location(o, d, multiple_hits=False); dist = np.full(len(o), 9.); dist[i] = np.linalg.norm(loc - o[i], axis=1); return ((np.clip(dist / far, 0, 1) ** .7) * c).reshape(-1, 96).sum(1) / c.reshape(-1, 96).sum(1)
         s = [self.rings(k, rows) for k in range(3)]; low, high = self.lobes(s[0][0], 0, 0.)[2], self.lobes(s[2][-1], 2, 0.)[2]; self.way = float(low), float(high)          # the picture runs along the whole braid once
         for k in range(3):
-            S, B = np.meshgrid(s[k], b, indexing='ij'); P, N, p = self.lobes(S, k, B); W = self.r.weights(S); f = grid_faces(rows, sides + 1); f = f[shown(P.reshape(-1, 3), N.reshape(-1, 3), W)[f].any(1) | (S.ravel()[f] < .028).any(1)]; uv = np.stack([B / (2 * np.pi), LOBES * (p - low) / (high - low)], -1); N = unit(N + unit(np.gradient(P, axis=0)) * (.15 * np.sin(1.3 * p + 1.7 * k) + .10 * np.sin(2 * B + .37 * p + k))[..., None]); m.add(P, N, uv, f, W)
+            S, B = np.meshgrid(s[k], b, indexing='ij'); P, N, p = self.lobes(S, k, B); W = self.r.weights(S); f = grid_faces(rows, sides + 1); f = f[shown(P.reshape(-1, 3), N.reshape(-1, 3), W)[f].any(1) | (S.ravel()[f] < .028).any(1)]; uv = np.stack([B / (2 * np.pi) + twist(p), LOBES * (p - low) / (high - low)], -1); N = self.normals(S, k, B, N); m.add(P, N, uv, f, W)
         # light in the creases: the same for every turn of the braid, so one turn does for all
         pp = np.linspace(0, 2 * np.pi, 48, endpoint=False); sg = np.linspace(.15, .40, 3000); ph = self.lobes(sg, 0, 0.)[2]; start = np.ceil(ph[0] / (2 * np.pi)) * 2 * np.pi; ss = np.interp(start + pp, ph, sg); Sx, Bx = np.meshgrid(ss, np.linspace(0, 2 * np.pi, 32, endpoint=False), indexing='ij'); P, N, _ = self.lobes(Sx, 0, Bx); self.shade = open_(P.reshape(-1, 3), N.reshape(-1, 3), .016).reshape(48, 32); print('braid tris', m.tris())
         # a dark core, so that nothing shines through between the lobes, and the loose end

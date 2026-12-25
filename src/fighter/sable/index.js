@@ -10,7 +10,7 @@ import { chance, add, sub, mad, dot, cross, unit, len } from '../../math.js'
 const HAIR = { colour: 0x1d1714, strands: 7, rough: .15, shades: .8 }              // near black. strands: with 1 a strand of the shared picture would be a millimetre wide on her, and her hair would shine in broad strokes of paint
 const TONE = [1, .935, 1.07]                                                       // a little warmer than the common tone, which makes light skin pink. One value for head, body and nails, or a seam would show at the neck
 const LOOK = {
-  hair: HAIR, hair_braid: { ...HAIR, rough: .20 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a },       // the strands of the braid cross, so its shine is broader. Brown eyes
+  hair: HAIR, hair_braid: { ...HAIR, strands: 14, rough: .20 }, eyes: { iris: 0x6b4622, iris2: 0x8a5a2a },       // the strands of the braid cross, so its shine is broader. Brown eyes
   hair_shaved: { density: 120, coat: 0, width: .000075, length: .0042, soft: .0045, shades: .5, grey: 0, lift: .45 },       // cut with clippers: single dark hairs, no soft undercoat, the stubble in her skin picture gives the tone
   hair_brow: { colour: 0x32241d, coat: .30, density: 210, width: .000030, length: .0070, lift: .2 },         // a little lighter than the hair on her head
   hair_lash: { width: .000027, count: 116, length: .0076 },                      // fine lashes without paint
@@ -42,13 +42,34 @@ async function shrink(parts, low) {
 // The game rounds skin, clothes and leather when it loads them. Long hair needs it too, or the lobes of the braid have corners at their outline
 function round(fighter) {
   for (const part of fighter.parts) {
-    if (!/^hair_(cards|braid|cap)$/.test(part.name)) continue
+    if (!LONG.test(part.name)) continue
     const old = part.geometry, bend = part.name === 'hair_braid' && strands(old); refine(part, { turn: .5, least: .001, most: 4, rounds: 1 }); if (bend) bend(part.geometry); fighter.flesh.mark(part)          // the new points need numbers of real muscles, not the middle of two numbers
     for (const m of [...fighter.meshes, ...fighter.shade.children, ...(fighter.look.parts || [])]) if (m.geometry === old) m.geometry = part.geometry          // drawn, in the shadow pictures and in the look into the body
   }
 }
 
-// The game takes the way of the strands from the picture coordinates, one way per triangle, and where it jumps the shine jumps. New points get coordinates halfway between their two ends, on a straight line, and then smaller triangles change nothing.
+// Which way the strands of long hair run at every point: where the picture runs upward. The game works it out once per triangle, and where it jumps from one triangle to the next the shine jumps.
+// ways() gives every point its own, and the lines in COMBED read it smoothly in between. In low quality too, there the triangles are largest
+const LONG = /^hair_(cards|braid|cap)$/
+function ways({ geometry, twin: { id, count } }) {          // id: points that lie on each other have one number, and one way
+  const p = geometry.attributes.position.array, uv = geometry.attributes.uv.array, ix = geometry.index.array, n = p.length / 3, sum = new Float32Array(count * 3), out = new Float32Array(n * 4)
+  for (let t = 0; t < ix.length; t += 3) {
+    const [i, j, k] = ix.subarray(t, t + 3), e = [0, 1, 2].map((c) => p[j * 3 + c] - p[i * 3 + c]), f = [0, 1, 2].map((c) => p[k * 3 + c] - p[i * 3 + c]), du = uv[j * 2] - uv[i * 2], eu = uv[k * 2] - uv[i * 2], turned = Math.sign(du * (uv[k * 2 + 1] - uv[i * 2 + 1]) - eu * (uv[j * 2 + 1] - uv[i * 2 + 1]))
+    const way = unit([0, 1, 2].map((c) => (f[c] * du - e[c] * eu) * turned)), area = len(cross(e, f)); if (turned) for (const v of [i, j, k]) for (let c = 0; c < 3; c++) sum[id[v] * 3 + c] += way[c] * area
+  }
+  for (let v = 0; v < n; v++) out.set(unit([0, 1, 2].map((c) => sum[id[v] * 3 + c])), v * 4)
+  geometry.setAttribute('along', new THREE.BufferAttribute(out, 4))
+}
+const COMBED = {
+  vtop: 'attribute vec4 along; varying vec3 vWay;',
+  vertex: 'vWay = vec3(0.); for (int i = 0; i < 4; i++) vWay += turn(texelFetch(uPose, ivec2(int(skinIndex[i] + .5), 0), 0), along.xyz) * skinWeight[i]; vWay = (modelViewMatrix * vec4(vWay, 0.)).xyz;',
+  top: 'varying vec3 vWay;',
+  hurt: `{ vec3 v_ = vWay - S.N0 * dot(vWay, S.N0); v_ /= max(length(v_), 1e-4); vec3 u_ = cross(S.N0, v_); if (dot(u_, gu) < 0.) u_ = -u_;
+  if (uHas.y > .5) { vec2 s_ = slopeOf(texture2D(tNormal, vMap).xy) * uBump; S.N = S.Nw = normalize(S.N0 + u_ * s_.x - v_ * s_.y); }
+  S.T = v_ - S.N * dot(v_, S.N); S.T /= max(length(S.T), 1e-4); }`,
+}
+
+// The lines that are drawn on the braid have to bend smoothly as well. New points get picture coordinates halfway between their two ends, on a straight line, and then smaller triangles change nothing: the lines keep their kinks.
 // So every point keeps the slope of its coordinates (g) while the triangles are split. Between two ends a curve with those slopes lies (g0 - g1) . (p1 - p0) / 8 beside the middle, and that is half of: mean g . mean p - mean (g . p)
 function strands(geometry) {
   const p = geometry.attributes.position.array, uv = geometry.attributes.uv.array, ix = geometry.index.array, n = p.length / 3, slope = [0, 1].map(() => new Float32Array(n * 4)), all = new Float32Array(n), [a, b, c, d, x, y] = Array.from({ length: 6 }, () => new THREE.Vector3())
@@ -79,16 +100,14 @@ function finer(material, keep) {
 const STEPS = 7
 function loose(fighter, quality) {
   const braid = fighter.parts.find((p) => p.name === 'hair_braid'), like = fighter.meshes.find((m) => m.name === 'hair_braid'); if (!braid) return          // no braid in the file, no loose hairs
-  const { position: { array: P }, normal: { array: N }, uv: { array: U }, skinIndex: { array: J }, skinWeight: { array: W }, flesh: { array: F }, muscle: { array: M } } = braid.geometry.attributes, ix = braid.geometry.index.array, rand = chance(77), count = quality === 'low' ? 150 : 460
+  const { position: { array: P }, normal: { array: N }, skinIndex: { array: J }, skinWeight: { array: W }, flesh: { array: F }, muscle: { array: M }, along: { array: A } } = braid.geometry.attributes, ix = braid.geometry.index.array, rand = chance(77), count = quality === 'low' ? 150 : 1000
   const at = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], sum = [0]; for (let t = 0; t < ix.length; t += 3) sum.push(sum.at(-1) + len(cross(sub(at(P, ix[t + 1]), at(P, ix[t])), sub(at(P, ix[t + 2]), at(P, ix[t])))))
   const n = count * STEPS * 2, a = { position: [new Float32Array(n * 3), 3], normal: [new Int8Array(n * 4), 4, true], uv: [new Uint16Array(n * 2), 2, true], along: [new Int8Array(n * 4), 4, true], hair: [new Uint16Array(n * 4), 4, true], skinIndex: [new Uint16Array(n * 4), 4], skinWeight: [new Float32Array(n * 4), 4], flesh: [new Float32Array(n * 4), 4], muscle: [new Float32Array(n * 4), 4] }, index = []
   for (let h = 0, v = 0; h < count;) {
     // somewhere on the braid, large triangles more often
     const x = rand() * sum.at(-1); let lo = 0, hi = sum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (sum[m] > x) hi = m; else lo = m }
-    const [i, j, k] = ix.subarray(lo * 3, lo * 3 + 3), r = Math.sqrt(rand()), s = rand(), w = [1 - r, r * (1 - s), r * s], mix = (q) => [0, 1, 2].map((c) => q[i * 3 + c] * w[0] + q[j * 3 + c] * w[1] + q[k * 3 + c] * w[2]), root = [i, j, k][w.indexOf(Math.max(...w))]
-    // the way of the strands there: where the picture runs upward
-    const e = sub(at(P, j), at(P, i)), f = sub(at(P, k), at(P, i)), du = U[j * 2] - U[i * 2], dv = U[j * 2 + 1] - U[i * 2 + 1], eu = U[k * 2] - U[i * 2], ev = U[k * 2 + 1] - U[i * 2 + 1], det = du * ev - eu * dv; if (Math.abs(det) < 1e-9) continue
-    const out = unit(mix(N)); let way = [0, 1, 2].map((c) => (f[c] * du - e[c] * eu) / det); way = unit(mad(way, out, -dot(way, out))); const side = cross(out, way)
+    const [i, j, k] = ix.subarray(lo * 3, lo * 3 + 3), r = Math.sqrt(rand()), s = rand(), w = [1 - r, r * (1 - s), r * s], mix = (q, size = 3) => [0, 1, 2].map((c) => q[i * size + c] * w[0] + q[j * size + c] * w[1] + q[k * size + c] * w[2]), root = [i, j, k][w.indexOf(Math.max(...w))]
+    const out = unit(mix(N)); let way = mix(A, 4); way = unit(mad(way, out, -dot(way, out))); const side = cross(out, way)          // out of the braid, along its strands, and across them
     // half of them short and broken off, half lie close, a few are long and stand off. Each bends its own way and a little downward
     const wild = rand() ** 3, short = rand() < .45, long = short ? .006 + .010 * rand() : .012 + .022 * rand() + .034 * wild, off = short ? .15 + .65 * rand() : .06 + .80 * wild + .20 * rand(), bend = rand.range(-22, 22) * (.4 + wild), curl = rand.range(-34, 10) * (.3 + wild), id = rand(), wide = .000050 + .000028 * rand(), step = long / (STEPS - 1)
     let p = mad(mix(P), out, -.0006), d = unit(mad(mad(way, out, off), side, rand.range(-.35, .35) * (.4 + wild + off)))
@@ -159,7 +178,7 @@ function own(fighter) {
   const lines = new Map(), { cutter } = fighter, { paint } = cutter
   // Her skin and eyes get programs of their own, or the other fighter would get this too. The lines go last, after wounds and burns: they look at these numbers. They are in the list only while a program is written
   for (const [i, { name, kind }] of fighter.parts.entries()) {
-    const line = kind === 'eyes' ? MIRRORED : kind === 'skin' && name !== 'skin_nails' ? TURNED : null; if (!line) continue
+    const line = kind === 'eyes' ? MIRRORED : LONG.test(name) ? COMBED : kind === 'skin' && name !== 'skin_nails' ? TURNED : null; if (!line) continue
     const { material } = fighter.meshes[i], build = material.onBeforeCompile, key = material.customProgramCacheKey; lines.set(material, line)
     material.onBeforeCompile = (...x) => { const all = fighter.chapters; fighter.chapters = [...all, line]; try { build(...x) } finally { fighter.chapters = all } }
     material.customProgramCacheKey = () => key() + ' sable'
@@ -175,6 +194,7 @@ function own(fighter) {
 export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
   await shrink(fighter.parts, quality === 'low')
+  for (const part of fighter.parts) if (LONG.test(part.name)) ways(part)
   if (quality !== 'low') round(fighter)
   loose(fighter, quality)
   own(fighter)
