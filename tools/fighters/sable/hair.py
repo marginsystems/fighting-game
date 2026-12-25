@@ -9,6 +9,7 @@ from common import *
 from pack import fine, turn
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter, map_coordinates, minimum_filter
+from scipy.spatial.transform import Rotation
 
 Q, T = 720, 64                       # the flow grid: places along the hairline, steps along a hair
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-20)
@@ -119,6 +120,16 @@ class Rope:
             elif k >= 7: w[j, 8] = 1
             else: t = (s[j] - mid[k]) / (mid[k + 1] - mid[k]); t = t * t * (3 - 2 * t); w[j, 1 + k] = 1 - t; w[j, 2 + k] = t
         h = 1 - smooth(-.005, .045, s); w *= (1 - h)[:, None]; w[:, 0] += h; return w
+
+    def bend(self, axis, root, angle):
+        """the braid as far round as the game lets it go: the first link turned by root, every other one by angle against the link above it, one way and the other in turn.
+        The bones follow as in the game (Sim.write): each turns with the one above it, then by the shortest way to its own link. What it returns moves places, their normals and their weights there, in the pack's space"""
+        p = self.m[:, :3, 3]; n = len(p); d = unit(np.diff(p, axis=0)); axis = self.m[0, :3, :3] @ np.array(axis, float); T, q, now = [], [p[0]], d[0]
+        for k in range(n):
+            if k < n - 1: side = unit(axis - now * (axis @ now)); now = Rotation.from_rotvec(side * (angle * (-1) ** k if k else root)).apply(now)          # the last bone has no link of its own
+            up = T[-1] if k else np.eye(3); e = up @ d[min(k, n - 2)]; c = np.cross(e, now); T.append(Rotation.from_quat([*c, 1 + e @ now]).as_matrix() @ up)
+            if k: q.append(q[-1] + T[k - 1] @ (p[k] - p[k - 1]))
+        return lambda v, n_, w: (w[:, :1] * v + sum(w[:, k + 1:k + 2] * (q[k] + (v - p[k]) @ T[k].T) for k in range(n)), unit(w[:, :1] * n_ + sum(w[:, k + 1:k + 2] * (n_ @ T[k].T) for k in range(n))))
 
 
 # ---- collecting triangles
@@ -350,20 +361,27 @@ class Hair:
         d = np.cumsum(gaussian_filter(aside + .30 * np.abs(up) + 22 / z, 12, mode='nearest') * mix(1.40, .84, smooth(.09, .24, g))); return np.interp(np.linspace(d[0], d[-1], n), d, g)
 
     def braid(self):
-        """three lobes that go over and under each other. Faces that another lobe hides are left out"""
+        """three lobes that go over and under each other. Faces that nobody ever sees are left out: another lobe hides them while the braid hangs, and also while it bends as far as the game lets it, at the root and at every joint. Without the second rule holes opened between the lobes wherever it bent"""
         import trimesh
         from trimesh.ray.ray_pyembree import RayMeshIntersector
-        E = self.r.LONG; rows, sides = 171, 8; b = np.linspace(0, 2 * np.pi, sides + 1); m = Mesh(); fine = []                       # the game rounds the sides when it loads her
+        E = self.r.LONG; rows, sides = 155, 8; b = np.linspace(0, 2 * np.pi, sides + 1); m = Mesh(); fine = []                       # the game rounds the sides when it loads her
         s2, b2 = np.linspace(-.006, E - .008, 420), np.linspace(0, 2 * np.pi, 25); S2, B2 = np.meshgrid(s2, b2, indexing='ij'); off = 0; FF = grid_faces(420, 25)
         for k in range(3): fine.append(self.lobes(S2, k, B2)[0].reshape(-1, 3))
-        ray = RayMeshIntersector(trimesh.Trimesh(np.concatenate(fine), np.concatenate([FF + i * 420 * 25 for i in range(3)]), process=False)); rng = np.random.default_rng(2); dirs = unit(rng.normal(0, 1, (96, 3)))
+        fine, FF, FW = np.concatenate(fine), np.concatenate([FF + i * 420 * 25 for i in range(3)]), np.tile(self.r.weights(S2), (3, 1)); ray = RayMeshIntersector(trimesh.Trimesh(fine, FF, process=False)); rng = np.random.default_rng(2); dirs = unit(rng.normal(0, 1, (96, 3)))
+        bent = [(b_, RayMeshIntersector(trimesh.Trimesh(b_(turn(fine), turn(fine), FW)[0], FF, process=False))) for b_ in (self.r.bend(a, r, d) for a in ([1, 0, 0], [0, 0, 1], [.7071, 0, .7071], [.7071, 0, -.7071]) for r in (1.4, -1.4) for d in (.73, -.73))]          # ROPE in the loader lets it turn that far
+        def shown(P, N, W):
+            """does a place see the sky, hanging or bent? Three of 96 ways are enough"""
+            best = np.zeros(len(P)); d = np.tile(dirs, (len(P), 1))
+            for move, hit in [(None, None)] + bent:
+                p, n = (P, N) if move is None else move(turn(P), turn(N), W); m = np.repeat(n, 96, 0); best = np.maximum(best, (~(hit or ray).intersects_any(np.repeat(p, 96, 0) + m * .0004, np.where((d * m).sum(1, keepdims=True) < 0, -d, d))).reshape(-1, 96).mean(1))
+            return best > .03
         def open_(P, N, far=.022):
             """how much of the sky a place sees"""
             o = np.repeat(P + N * .0004, 96, 0); d = np.tile(dirs, (len(P), 1)); c = (d * np.repeat(N, 96, 0)).sum(1); d = np.where(c[:, None] < 0, -d, d); c = np.abs(c)
-            loc, i, _ = ray.intersects_location(o, d, multiple_hits=False); dist = np.full(len(o), 9.); dist[i] = np.linalg.norm(loc - o[i], axis=1); self.free = (dist > 8).reshape(-1, 96).mean(1); return ((np.clip(dist / far, 0, 1) ** .7) * c).reshape(-1, 96).sum(1) / c.reshape(-1, 96).sum(1)
+            loc, i, _ = ray.intersects_location(o, d, multiple_hits=False); dist = np.full(len(o), 9.); dist[i] = np.linalg.norm(loc - o[i], axis=1); return ((np.clip(dist / far, 0, 1) ** .7) * c).reshape(-1, 96).sum(1) / c.reshape(-1, 96).sum(1)
         s = [self.rings(k, rows) for k in range(3)]; low, high = self.lobes(s[0][0], 0, 0.)[2], self.lobes(s[2][-1], 2, 0.)[2]; self.way = float(low), float(high)          # the picture runs along the whole braid once
         for k in range(3):
-            S, B = np.meshgrid(s[k], b, indexing='ij'); P, N, p = self.lobes(S, k, B); open_(P.reshape(-1, 3), N.reshape(-1, 3)); f = grid_faces(rows, sides + 1); f = f[(self.free[f] > .03).any(1)]; uv = np.stack([B / (2 * np.pi), LOBES * (p - low) / (high - low)], -1); N = unit(N + unit(np.gradient(P, axis=0)) * (.15 * np.sin(1.3 * p + 1.7 * k) + .10 * np.sin(2 * B + .37 * p + k))[..., None]); m.add(P, N, uv, f, self.r.weights(S))
+            S, B = np.meshgrid(s[k], b, indexing='ij'); P, N, p = self.lobes(S, k, B); W = self.r.weights(S); f = grid_faces(rows, sides + 1); f = f[shown(P.reshape(-1, 3), N.reshape(-1, 3), W)[f].any(1) | (S.ravel()[f] < .028).any(1)]; uv = np.stack([B / (2 * np.pi), LOBES * (p - low) / (high - low)], -1); N = unit(N + unit(np.gradient(P, axis=0)) * (.15 * np.sin(1.3 * p + 1.7 * k) + .10 * np.sin(2 * B + .37 * p + k))[..., None]); m.add(P, N, uv, f, W)
         # light in the creases: the same for every turn of the braid, so one turn does for all
         pp = np.linspace(0, 2 * np.pi, 48, endpoint=False); sg = np.linspace(.15, .40, 3000); ph = self.lobes(sg, 0, 0.)[2]; start = np.ceil(ph[0] / (2 * np.pi)) * 2 * np.pi; ss = np.interp(start + pp, ph, sg); Sx, Bx = np.meshgrid(ss, np.linspace(0, 2 * np.pi, 32, endpoint=False), indexing='ij'); P, N, _ = self.lobes(Sx, 0, Bx); self.shade = open_(P.reshape(-1, 3), N.reshape(-1, 3), .016).reshape(48, 32); print('braid tris', m.tris())
         # a dark core, so that nothing shines through between the lobes, and the loose end

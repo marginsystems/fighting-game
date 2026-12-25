@@ -113,6 +113,35 @@ function loose(fighter, quality) {
   fighter.parts.push(part); fighter.meshes.push(m); fighter.group.add(m)          // both lists in the same order: cuts, fire and the look into the body go through them
 }
 
+// Her braid is as thick as a wrist, but whatever swings in the game folds like a thread: it stood up from the back of her head like a snake, bent by up to 180 degrees at one joint, where its lobes came apart, and its end flew at 32 metres per second.
+// So after every step of the game the braid is set right. The first link turns away from the way it was built by no more than root, every other one away from the link above it by no more than bend (radians). hair.py leaves out the faces that nobody sees within these two turns: whoever makes them wider has to build the hair again.
+// Hair rubs on hair (rub, 1/s), and nothing gets faster than top (m/s)
+const ROPE = { root: 1.4, bend: .73, rub: 8, top: 13 }
+function heavy({ sim }) {
+  const { step } = sim, braid = sim.pieces.find((p) => p.name === 'braid'), way = [0, 0, 0]; if (!braid) return
+  // the point at i hangs on the one at a. It is turned back until it is no further than most away from the way
+  const keep = (x, i, a, most) => {
+    let l = 0, m = 0, d = 0; for (let c = 0; c < 3; c++) { const w = x[i + c] - x[a + c]; l += way[c] * way[c]; m += w * w; d += way[c] * w }
+    l = Math.sqrt(l) || 1e-6; m = Math.sqrt(m) || 1e-6; d /= l * m; const cos = Math.cos(most); if (d >= cos) return
+    const s = Math.sin(most) / Math.sqrt(Math.max(1e-6, 1 - d * d)); for (let c = 0; c < 3; c++) x[i + c] = x[a + c] + m * way[c] / l * (cos - d * s) + (x[i + c] - x[a + c]) * s
+  }
+  sim.step = function (p, h, u) {
+    step.call(this, p, h, u); if (p !== braid) return
+    const { x, v, o, to, order, above, down, row } = p, carry = 1 - Math.exp(-ROPE.rub * h)
+    for (let round = 0; round < 6; round++) {
+      for (const k of order) if (row[k] > 1) this.tie(p, above[above[k]], k, down[above[k]] + down[k], .95)          // both ends give way
+      for (const k of order) if (row[k]) { const i = k * 3, a = above[k] * 3, b = row[k] > 1 ? above[above[k]] * 3 : 0; for (let c = 0; c < 3; c++) way[c] = row[k] > 1 ? x[a + c] - x[b + c] : to[i + c] - to[a + c]; keep(x, i, a, row[k] > 1 ? ROPE.bend : ROPE.root) }
+      for (const k of order) if (row[k]) this.tie(p, above[k], k, down[k], .98)
+      this.collide(p)
+    }
+    // the speed that is left: each point is carried along by the one above it
+    for (const k of order) {
+      const i = k * 3, a = above[k] * 3; for (let c = 0; c < 3; c++) { v[i + c] = (x[i + c] - o[i + c]) / h; if (row[k]) v[i + c] += (v[a + c] - v[i + c]) * carry }
+      const fast = Math.hypot(v[i], v[i + 1], v[i + 2]) / ROPE.top; if (row[k] && fast > 1) for (let c = 0; c < 3; c++) v[i + c] /= fast
+    }
+  }
+}
+
 // Real skin mirrors only a part of what a smooth film of oil would. Seen from the side a film mirrors most of all, and with three warm lamps behind her the side of her nose and her temple looked like gold leaf.
 // So where skin turns away from the camera its shine gets weaker and wider. What is smoother than dry skin keeps all of it: blood, water
 const TURNED = { hurt: 'float turned = smoothstep(.10, .52, 1. - saturate(dot(S.N0, S.V))) * smoothstep(.34, .54, S.rough); S.cav *= mix(1., .45, turned); S.rough = mix(S.rough, max(S.rough, .90), turned);' }
@@ -149,6 +178,7 @@ export async function createSable({ renderer, quality, url = 'fighters/sable/sab
   if (quality !== 'low') round(fighter)
   loose(fighter, quality)
   own(fighter)
+  heavy(fighter)
   // Teeth get darker toward the throat. The loader takes the size of the part for the place where that begins, but the size counts the wide open mouth too, and her front teeth passed for back teeth. So it is told, in metres in front of the middle of her head. The second number is the height of a line of glass along the edge of the teeth. That is in her picture already: 0 puts it out of sight
   for (const m of fighter.meshes) if (m.name === 'teeth') m.material.userData.u.uTooth.value.set(.085, 0)
   // The hairs of a brow are finer than a pixel and therefore nearly clear, but each one hid all the hairs under it that were drawn later: from a few steps away the brow broke up into grains. Without a mark in the depth they add up
