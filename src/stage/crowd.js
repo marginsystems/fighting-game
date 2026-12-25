@@ -74,6 +74,7 @@ void main() {
   dif += pool * shade * .30;                                       // a pool of light under each lamp, on caps and shoulders
   float nl = max(dot(n, uSkyDir), 0.); sT += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, uSkyDir, a), 30.); dif += uSkyCol * uCool * fuzz * .5 * smoothstep(-.3, .6, dot(n, uSkyDir)) * 3.14159 * top; spe += sT * over * low;
   vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
+  if (vAt.z > 4.) { vec3 e = vec3(0.), m2 = vec3(0.); pits(vAt, n, v, reflect(-v, n), rough, .35, e, m2); dif += e * past; for (int i = 0; i < 4; i++) { vec3 l = uPitAt[i].xyz - vAt; far = dot(l, l) + .6; glow += uPitCol[i] * uHot * step(vAt.y, 2.2) / far * (.10 + c * 1.2) * smoothstep(.20, .92, 1. - nv) * smoothstep(-.85, .15, dot(n, l) / sqrt(far)) * past; } }
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   if (inner) { dif *= .22; spe *= .1; }
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * (suit ? .5 * (around(vAt, reflect(-v, wide), .85) + around(vAt, reflect(-v, n), rough)) : around(vAt, reflect(-v, n), rough)) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture
@@ -216,6 +217,9 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
     update(dt, real = dt, { x = 0, camera } = {}) {
       dt = Math.min(dt, .1); time += dt; state.beat += dt; eye += (x - eye) * (1 - Math.exp(-dt * 2.2))
       if (state.left < Infinity && (state.left -= dt) <= 0) { if (state.sang) crowd.mood('chant', state.sang); else { state.name = 'idle'; state.left = Infinity; for (const m of people) if (m.mob && (!m.clip.once || m.now === 'back') && !jumps(m)) { m.mob = false; start(m, rand() < .3 ? loud(m) : calm(m), rand() * 1.6, .5) } } }
+      if (camera) { right.set(1, 0, 0).applyQuaternion(camera.quaternion); ahead.set(0, 0, -1).applyQuaternion(camera.quaternion); half = Math.tan(camera.fov * Math.PI / 360) * camera.aspect }
+      // in the picture, or in its mirror on the floor: up and down do not count
+      const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.here - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })
       let h = 0
       people.forEach((m, i) => {
         if (m.next && (m.next.after -= dt) <= 0) { const n = m.next; m.next = null; if (n.name === 'back') m.pushed = 1e-4; go(m, n.name, n.fade) }
@@ -224,15 +228,13 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
         else if (m.path) { if (dt) march(m, dt) }
         else if (!m.mob && !m.next && (m.wait -= dt) <= 0) { const was = LOUD.includes(m.now) || m.now === 'torch'; const louder = !was && rand() < .55; m.wait = louder ? 2.6 + rand() * 3.4 : 3 + rand() * 6; start(m, louder ? loud(m) : calm(m), 0, .45) }
         // eyes on the fight: the head takes what the shoulders do not
-        m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean, x0 = m.path ? m.here : m.x; let want = Math.atan2(eye - x0, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - x0, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); pose(m, i)
+        m.lean += ((m.clip.rail ? 1 : 0) - m.lean) * (1 - Math.exp(-dt * 5)); const yaw = m.yaw + (m.face - m.yaw) * m.lean, x0 = m.path ? m.here : m.x; let want = Math.atan2(eye - x0, -m.z) - yaw; want = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -1.15, 1.15); const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - x0, m.z)); m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5))); m.tilt += (clamp(high, -.2, .45) - m.tilt) * (1 - Math.exp(-dt * 3)); if (m.z < 4 || inside(m)) pose(m, i)          // those behind the fight only move while a camera looks at them
         look[(i * WIDE + MORE) * 4] = clamp(m.pose[B * 4 + 3], 0, 1); const a = where(i, IX.pelvis, rest[m.type][IX.pelvis]); shadow.a.setXYZW(i, a[0], m.y, a[2], m.gone ? 0 : .52 * m.size)
       })
       walkers.forEach(lit)
       for (const i of holders) { const m = people[i], p = where(i, IX.hand_r, tip[m.type].flare), f = .82 + .12 * Math.sin(time * 31 + m.seed) + .10 * Math.sin(time * 47 + m.seed * 3) + .08 * Math.sin(time * 13.7 + m.seed * 7); m.tip = p; m.fire = f; halo.a.setXYZW(h, p[0], p[1], p[2], .52); halo.b.setXYZW(h++, 2.4, .50, .19, f) }
       for (const i of lamps) { const m = people[i], p = where(i, IX.Head, tip[m.type].lamp), o = (i * B + IX.Head) * 12; halo.a.setXYZW(h, p[0], p[1], p[2], .20); halo.b.setXYZW(h++, 1.5, 1.8, 2.2, clamp(bone[o + 10] * 1.3 - .1, .05, 1) * 1.1) }
-      // only those who stand in the picture are drawn, or in its mirror on the floor. Up and down do not count
-      if (camera) { right.set(1, 0, 0).applyQuaternion(camera.quaternion); ahead.set(0, 0, -1).applyQuaternion(camera.quaternion); half = Math.tan(camera.fov * Math.PI / 360) * camera.aspect }
-      const inside = (m) => !camera || [m.y + .9, -m.y - .9].some((y) => { const c = camera.position, dx = m.here - c.x, dy = y - c.y, dz = m.z - c.z, deep = dx * ahead.x + dy * ahead.y + dz * ahead.z; return deep > -1.4 && Math.abs(dx * right.x + dy * right.y + dz * right.z) < Math.max(deep, 0) * half + 1.4 * Math.hypot(1, half) })
+      // only those who stand in the picture are drawn
       for (const { mine, who, torch, g } of order) {
         let n = 0
         for (const i of mine) { const m = people[i]; if (m.gone || !inside(m)) continue; const p = where(i, IX.spine_03, rest[m.type][IX.spine_03]); let best = 0, q = null; for (const j of holders) { const t = people[j].tip, d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2, s = people[j].fire / (d + .3); if (d < 9 && s > best) { best = s; q = people[j] } } if (q) torch.setXYZW(n, q.tip[0], q.tip[1], q.tip[2], q.fire); else torch.setXYZW(n, 0, -9, 0, 0); who.setX(n++, i) }

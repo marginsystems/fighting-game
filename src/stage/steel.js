@@ -117,9 +117,9 @@ void main() {
   { const vec2 SIZE = vec2(2.6, .92); float wall = max(step(15. - abs(vP.x), .2) * step(.7, an.x), step(min(15. - vP.z, vP.z + 18.5), .2) * step(.7, an.z)); vec2 s = q / SIZE, px = fwidth(q); s.x += .5 * mod(floor(s.y), 2.); vec2 w = fract(s); vec3 h = fract(floor(s.xyx) * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   float down = (1. - w.y) * SIZE.y, side = min(w.x, 1. - w.x) * SIZE.x, run = texture2D(tDirt, vec2(q.x * 1.9 + h.x, q.y * .05 + h.y)).r * .55 + texture2D(tDirt, vec2(q.x * 5.3 + h.y, q.y * .13)).r * .45; run = smoothstep(.46, .62, run + .08 * h.z) * (.25 + .75 * exp(-down * 2.6)) * .9 * wall;
   alb *= mix(1., mix(.45, 1.05, .5 * (h.x + h.y)), wall); alb = mix(alb, mix(vec3(.045, .031, .025), vec3(.092, .056, .036), smoothstep(.25, .75, cloud * .7 + d2.b * .4)), smoothstep(.72, .82, h.z) * smoothstep(.22, .50, cloud + .25 * d2.g) * .9 * wall);
-  // old words in white paint on the long sides, one in each bay: SAFETY FIRST on the left, CASTING BAY 4 on the right (tools/stage/build.py)
-  vec2 on = vec2(sign(vP.x) * (vP.z + 3.4) * .1 + .5, (4.52 - vP.y) / 1.25), in_ = step(abs(on - .5), vec2(.5)); float ink = texture2D(tWords, vec2(on.x, (clamp(on.y, 0., 1.) + step(0., vP.x)) * .5)).r, soft = clamp(fwidth(ink) * .7, .04, .5), old = smoothstep(.62, .40, cloud * .75 + .35 * d2.r - .12 * h.x);
-  ink = smoothstep(.5 - soft, .5 + soft, ink) * wall * step(.7, an.x) * in_.x * in_.y * mix(.25, .95, old); alb = mix(alb, vec3(.40, .385, .35) * (.6 + .5 * d2.r), ink); rough = mix(rough, .75, ink); metal *= 1. - ink;
+  // old words in white paint on the long sides, one in each bay: SAFETY FIRST on the left, CASTING BAY 4 on the right, HOT METAL over the gallery behind the camera (tools/stage/build.py)
+  bool end = an.z > .7; vec2 on = end ? vec2(1. - vP.x * .1, (5.24 - vP.y) / 1.25) : vec2(sign(vP.x) * (vP.z + 3.4) * .1 + .5, (4.52 - vP.y) / 1.25), in_ = step(abs(on - .5), vec2(.5)); float ink = texture2D(tWords, vec2(on.x, (clamp(on.y, 0., 1.) + (end ? 2. : step(0., vP.x))) / 3.)).r, soft = clamp(fwidth(ink) * .7, .04, .5), old = smoothstep(.62, .40, cloud * .75 + .35 * d2.r - .12 * h.x);
+  ink = smoothstep(.5 - soft, .5 + soft, ink) * wall * (end ? step(0., vP.z) : step(.7, an.x)) * in_.x * in_.y * mix(.25, .95, old); alb = mix(alb, vec3(.40, .385, .35) * (.6 + .5 * d2.r), ink); rough = mix(rough, .75, ink); metal *= 1. - ink;
   alb = mix(alb, vec3(.085, .043, .024) * (.7 + .6 * d2.b), run); rough = mix(rough, .9, run); metal *= 1. - run;
   alb *= 1. - .55 * wall * smoothstep(3.4, .4, abs(vP.x - .4)) * smoothstep(4.4, 6.6, vP.y) * step(vP.z, -17.) * smoothstep(.2, .7, cloud + .25);
   alb *= 1. - .65 * wall * max(max(smoothstep(.030 + px.y, 0., down), smoothstep(px.y * 1.5, 0., SIZE.y - down)) * min(1., .030 / max(px.y, .001)), smoothstep(.012 + px.x, 0., side) * min(1., .012 / max(px.x, .001))); }
@@ -134,6 +134,10 @@ void main() {
   float mark = tone.r + .34 * (cloud - .5), fat = tone.a * smoothstep(.30, .62, mark), bare = tone.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
   alb = mix(alb, uWear.rgb * (.25 + .25 * d2.b) + alb * .8, bare * .9); rough = mix(rough, .22 + .22 * d.g + .10 * m.g, bare * .9); metal = mix(metal, 1., bare); alb = mix(alb, vec3(.014, .013, .012), min(1.1 * fat, 1.)); rough = mix(rough, .28 + .40 * d2.r, fat); metal *= 1. - fat;
 #endif
+#ifdef WET
+  // the floor behind the fight is wet in its hollows: there it mirrors the furnaces at the end of the hall
+  float low = texture2D(tDirt, q * .083 + .43).r * .5 + texture2D(tDirt, q * .31 + .17).r * .32 + d2.r * .18, water = smoothstep(4.6, 6., vP.z) * step(.9, n0.y) * smoothstep(.50, .58, low), damp = smoothstep(.15, .8, water); alb *= 1. - .55 * damp; rough = mix(rough, .09 + .10 * d2.r, water); n = normalize(mix(n, n0 + vec3(d2.r - .5, 0., d2.b - .5) * .05, water * .95));
+#endif
   float scale = smoothstep(.06, .40, tone.b); alb *= 1. - .82 * scale; rough = mix(rough, .85, scale * .7);          // what glows has a dark skin
   float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
@@ -147,10 +151,10 @@ void main() {
   vec3 lp = normalize(uPourAt - vP); float rh = clamp((max(dot(n, lp), 0.) + .22) / (max(dot(n0, lp), 0.) + .22), .25, 2.6), rc = clamp((max(dot(n, uSkyDir), 0.) + .35) / (max(dot(n0, uSkyDir), 0.) + .35), .35, 1.9);
   c = nightCool(c); h = nightHot(h); vec3 arrive = (c * rc + h * rh) * m.r, dif = vec3(0.), spe = vec3(0.); float lum = dot(c + h, vec3(.33));
   vec3 e = vec3(0.), s = vec3(0.); lamp(uPourAt, uPourCol * uHot, .3, vP, n, v, a, e, s); float seen = clamp(dot(h, vec3(1.)) * 3.14159 / max(dot(e, vec3(1.)), 1e-3), 0., 1.); spe += s * seen; e = s = vec3(0.); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vP, n, v, a, e, s); spe += s * seen * .7;
-  dif = flashes(vP, n, v, a, spe);
+  dif = flashes(vP, n, v, a, spe); vec3 fires = vec3(0.); if (vP.z > 4.) { vec3 e3 = vec3(0.); pits(vP, n, v, reflect(-v, n), rough, .35, e3, fires); dif += min(e3, vec3(9.)) * m.r; }
   // the roaring fire in the furnace: on all bricks inside, and on what it reaches through its mouth
   if (uFireCol.r > .01) { vec3 w = vP - uFireAt; float out_ = dot(w.xz, uFireOut.xy), side = dot(w.xz, vec2(uFireOut.y, -uFireOut.x)); vec2 hole = vec2(side, w.y) * min(uFireOut.z / max(out_, .01), 1.); float free = out_ < uFireOut.z ? 1. : smoothstep(1.35, 1.0, abs(hole.x)) * smoothstep(1.55, 1.2, hole.y) * smoothstep(-.80, -.62, hole.y); vec3 e2 = vec3(0.), s2 = vec3(0.); lamp(uFireAt, uFireCol * uHot, .5, vP, n, v, max(a, .1), e2, s2); dif += e2 * free * m.r; spe += min(s2, vec3(3.)) * free; }
-  vec3 r = reflect(-v, n), mirror = around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) * m.r;
+  vec3 r = reflect(-v, n), mirror = (around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) + fires) * m.r;
   col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror * shut + alb * metal * arrive * .35;
 #else
   float own = clamp(vA, 0., 1.), shade = own * m.r; vec3 eh = vec3(0.), ec = vec3(0.), sh = vec3(0.), sc = vec3(0.), spe = vec3(0.), l = uSkyDir; vec3 dif = flashes(vP, n, v, a, spe), up = step(0., n); float nl = max(dot(n, l), 0.), hs = dot(n * n, mix(uSeen[1], uSeen[0], up)), cs = dot(n * n, mix(uSeen[3], uSeen[2], up));
@@ -213,7 +217,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
-    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}), ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}) },
+    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}), ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}), ...(name === 'concrete' && kind === 'mapped' ? { WET: '' } : {}) },
       uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), ...(name === 'sheet' ? { tWords: { value: words } } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
     if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m

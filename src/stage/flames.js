@@ -21,11 +21,15 @@ const FURNACE = [
 // gas that burns off at the rims of the moulds, high beside the pour, low where the steel already sets: which mould, x and z from its middle, size, pace
 const MOULDS = [[2, -.40, .34, .62, .05], [2, .42, .30, .56, .42], [2, .44, -.30, .70, .71], [2, -.42, -.32, .66, .25], [1, .28, .36, .46, .15], [1, -.34, .10, .38, .60], [3, -.30, .34, .40, .85], [3, .26, -.05, .33, .35]]
 
+// at the mouths of the heating furnaces behind the fight: out of the open ones up their doors, thin ones from the crack under the third. Which furnace, x from its middle, height over the sill, size, pace
+const PITS = [[1, -.50, .52, .66, .08], [1, .08, .56, .80, .52], [1, .56, .52, .58, .81], [3, -.48, .54, .74, .33], [3, .14, .56, .60, .67], [3, .56, .52, .70, .02], [2, -.38, .02, .20, .45], [2, .44, .02, .24, .90]]
+
 // all flames with their foot in the hall (at). L: layout.json
 export function flames(L) {
-  const F = L.furnace, M = L.moulds, a = F.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+  const F = L.furnace, M = L.moulds, G = L.pits, a = F.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
   return [
     ...FURNACE.map((q) => ({ ...q, at: [F.at[0] + q.x * c + q.z * s, F.at[1] + q.y, F.at[2] - q.x * s + q.z * c] })),
     ...MOULDS.map(([i, x, z, size, pace]) => ({ ...f(TONGUE, 0, 0, 0, size, size, pace), at: [M.x[i] + x, M.y + .09, M.z + z] })),
+    ...PITS.map(([i, x, y, size, pace]) => ({ ...f(WIDE, 0, 0, 0, size, size, pace, 1.1), at: [G.x[i] + x, L.low + G.mouth[1] + y, G.z - .16] })),
   ]
 }

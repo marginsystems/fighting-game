@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from scipy import ndimage as nd
 import kit as K, blend as B, lights
 T0 = time.time(); arg = lambda n, d: type(d)(sys.argv[sys.argv.index(n) + 1]) if n in sys.argv else d
-SIZE = arg('--size', 1024); PARTS = ['hall', 'ladle', 'furnace', 'crane', 'gears', 'hammer', 'props']
+SIZE = arg('--size', 1024); PARTS = ['hall', 'ladle', 'furnace', 'crane', 'gears', 'hammer', 'props', 'pits']
 
 
 def noise(n, cells, seed, octaves=5, stretch=(1, 1)):
@@ -128,10 +128,10 @@ def floor_mask(out):
 
 
 def words(out):
-    """Old words on the long walls, white on black: a row for each wall, 10 x 1.25 m, a word for each of its two bays."""
-    k = 4; im = Image.new('L', (1024 * k, 256 * k), 0); d = ImageDraw.Draw(im); f = ImageFont.truetype(f'{K.OUT}/../fonts/big-shoulders-display.woff2', 128 * k); f.set_variation_by_axes([800])
-    for i, word in enumerate(('SAFETY', 'FIRST', 'CASTING', 'BAY 4')): d.text(((256 + 512 * (i % 2)) * k, (64 + 128 * (i // 2)) * k), word, fill=255, font=f, anchor='mm')
-    return save(im.resize((1024, 256), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.8)), f'{out}/words_mask.webp', 80)
+    """Old words on the long walls and over the gallery, white on black: a row for each wall, 10 x 1.25 m, a word for each of its two bays."""
+    k = 4; im = Image.new('L', (1024 * k, 384 * k), 0); d = ImageDraw.Draw(im); f = ImageFont.truetype(f'{K.OUT}/../fonts/big-shoulders-display.woff2', 128 * k); f.set_variation_by_axes([800])
+    for i, word in enumerate(('SAFETY', 'FIRST', 'CASTING', 'BAY 4', 'HOT', 'METAL')): d.text(((256 + 512 * (i % 2)) * k, (64 + 128 * (i // 2)) * k), word, fill=255, font=f, anchor='mm')
+    return save(im.resize((1024, 384), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.8)), f'{out}/words_mask.webp', 80)
 
 
 def main():

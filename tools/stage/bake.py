@@ -19,7 +19,7 @@ Writes into public/stage:
   bake.json                         sizes, ranges and the list of what lies where in the .bin files
 Options: --blend file, --size 1024 (light map), --floor 1024 (floor map), --samples 48, --probes 64 (samples per probe direction), --env 96 (samples),
   --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,people,env (people: what stands behind the volumes in field.bin, a minute), --out folder,
-  --resume (keeps every finished pass in the cache and goes on from there after a stop)"""
+  --resume (keeps every finished pass in the cache and goes on from there after a stop), --only dots --fresh (measures only parts that are new or have another number of points: minutes instead of an hour. A part that was moved keeps its number of points, so name it: --fresh static__rust,static_pits_left__paint)"""
 import json, math, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -62,7 +62,7 @@ def burn(*names):
 def still(on):
     """Machines that move are left out of the light. The side barriers only shake, so they stay."""
     for n in json.loads(bpy.context.scene['labels']):
-        if not n.startswith(('static__', 'barrier')) and n in bpy.data.objects: bpy.data.objects[n].hide_render = on
+        if not n.startswith(('static', 'barrier')) and n in bpy.data.objects: bpy.data.objects[n].hide_render = on
 
 
 def glow(on):
@@ -206,19 +206,35 @@ def shared(y, p, d, seen, reach=.09, k=14):
 
 
 def dots(meta):
-    """Light per vertex: cool and hot (3 bytes each) for the small static things, occlusion (1 byte) for the moving parts."""
-    labels = json.loads(bpy.context.scene['labels']); small = [bpy.data.objects[n] for n in labels if n.startswith('static__') and n.endswith('__dots')]; move = [bpy.data.objects[n] for n in labels if not n.startswith('static__')]; n = max(SPP, 16); blob, where = bytearray(), {}; t, w, share, p, d, many = faces(small)
+    """Light per vertex: cool and hot (3 bytes each) for the small static things, occlusion (1 byte) for the moving parts. With --fresh every part that is already in the file with this number of points keeps its light, unless its name begins with one of the names given after --fresh."""
+    labels = json.loads(bpy.context.scene['labels']); path = f'{OUT}/dots.bin'; done = {}; fixed = [n for n in labels if n.startswith('static') and n.endswith('__dots')]; loose = [n for n in labels if not n.startswith('static')]
+    if '--fresh' in sys.argv and os.path.exists(path): q = (sys.argv + [''])[sys.argv.index('--fresh') + 1]; again = tuple(q.split(',')) if q and q[0] != '-' else (); old = open(path, 'rb').read(); done = {n: old[a:a + k * b] for n, (a, k, b) in meta.get('dots', {}).items() if labels.get(n) == k and not n.startswith(again)}; say('kept:', len(done), 'of', len(fixed + loose), 'parts')
+    small, move = [[bpy.data.objects[n] for n in q if n not in done] for q in (fixed, loose)]; n = max(SPP, 16)
+    if small: arriving(small, n, done)
+    if move: hidden(move, n, done)
+    blob, where = bytearray(), {}
+    for q, b in ((fixed, 6), (loose, 1)):
+        for k in q: where[k] = [len(blob), labels[k], b]; blob += done[k]
+    open(path, 'wb').write(blob); meta['dots'] = where; say('dots.bin %d kB' % (len(blob) // 1000))
+
+
+def arriving(small, n, done):
+    """Cool and hot light on small static things."""
+    t, w, share, p, d, many = faces(small)
     # a sample looks at one lamp only, so direct light needs many of them (128 left 13 per cent of noise, 1024 leave 3), and what bounces even more (128 left 45)
     cool, soft, key, hot, back = measure(p, d, [(['cool'], ('DIRECT',), n * 8), (['cool'], ('INDIRECT',), n * 8), (['key'], ('INDIRECT',), n * 2), (HEAT, ('DIRECT',), n * 4), (HEAT, ('INDIRECT',), n * 8)], gap=.003); seen = ((cool + soft + key + hot + back).sum(1) > 1e-5).astype(float); y = np.concatenate([cool + shared(soft + key, p, d, seen), hot + shared(back, p, d, seen)], 1); x, lost = fit(y, t, w, share, many, seen); say('light on', len(t), 'places for', many, 'vertices,', lost, 'of them out of sight'); both, at = np.concatenate([code(x[:, :3], 'cool'), code(x[:, 3:], 'hot')], 1), 0
-    for o in small: k = len(o.data.vertices); where[o.name] = [len(blob), k, 6]; blob += both[at:at + k].tobytes(); at += k
-    # occlusion: a white sky of its own, with all parts in place
-    still(False); night = bpy.context.scene.world; mine = bpy.data.worlds.new('white'); mine.use_nodes = True; mine.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); near = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('static__')]
+    for o in small: k = len(o.data.vertices); done[o.name] = both[at:at + k].tobytes(); at += k
+
+
+def hidden(move, n, done):
+    """How open the places on moving parts are: a white sky of its own, with all parts in place."""
+    still(False); night = bpy.context.scene.world; mine = bpy.data.worlds.new('white'); mine.use_nodes = True; mine.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); near = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('static')]
     for o in near: o.hide_render = True
     bpy.context.scene.world = mine; t, w, share, p, d, many = faces(move); q = bpy.context.scene.cycles.max_bounces; c = bpy.context.scene.cycles; c.max_bounces = c.diffuse_bounces = 1
     ao, at = measure(p, d, [([], ('DIRECT', 'INDIRECT'))], gap=.003, samples=max(n, 32))[0][:, 1:2], 0; ao, lost = fit(ao, t, w, share, many, (ao[:, 0] > 2e-3).astype(float)); ao = ao[:, 0]; c.max_bounces = c.diffuse_bounces = q; bpy.context.scene.world = night
     for o in near: o.hide_render = False
-    for o in move: k = len(o.data.vertices); where[o.name] = [len(blob), k, 1]; blob += np.round(np.clip(ao[at:at + k] * 1.05, 0, 1) * 255).astype(np.uint8).tobytes(); at += k
-    still(True); open(f'{OUT}/dots.bin', 'wb').write(blob); meta['dots'] = where; say('dots.bin %d kB, occlusion middle %.2f' % (len(blob) // 1000, ao.mean()))
+    for o in move: k = len(o.data.vertices); done[o.name] = np.round(np.clip(ao[at:at + k] * 1.05, 0, 1) * 255).astype(np.uint8).tobytes(); at += k
+    still(True); say('occlusion middle %.2f' % ao.mean())
 
 
 def measure(places, ways, runs, tile=1, gap=.001, samples=None):
@@ -241,7 +257,7 @@ def machines():
     """One point in front of every moving part."""
     box = {}
     for n in json.loads(bpy.context.scene['labels']):
-        if n.startswith('static__'): continue
+        if n.startswith('static'): continue
         o = bpy.data.objects[n]; c = np.array([o.matrix_world @ v.co for v in o.data.vertices]) @ B.TURN; k = n.split('__')[0]; a, b = c.min(0), c.max(0); q = box.get(k); box[k] = (a, b) if q is None else (np.minimum(a, q[0]), np.maximum(b, q[1]))
     return {k: [float((a[0] + b[0]) / 2), float((a[1] + b[1]) / 2), float(b[2] + .22)] for k, (a, b) in box.items()}
 

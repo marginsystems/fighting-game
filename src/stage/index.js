@@ -32,10 +32,10 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   // the built place: every mesh is named <node>__<material>[__dots]
   const place = gltf?.scene || new THREE.Group(); group.add(place, sky.dome); const meshes = []; place.traverse((o) => { const n = o.userData.name || o.name; if (o.isMesh) meshes.push([o, n]); else if (n && n !== 'Scene') nodes[n] = o })
   // the baked light of a moving part was measured in front of its middle (machines() in tools/stage/bake.py)
-  const box = {}; place.updateMatrixWorld(true); for (const [o, n] of meshes) { const k = n.split('__')[0]; if (k !== 'static') (box[k] ||= new THREE.Box3()).expandByObject(o, true) }
+  const box = {}; place.updateMatrixWorld(true); for (const [o, n] of meshes) { const k = n.split('__')[0]; if (!k.startsWith('static')) (box[k] ||= new THREE.Box3()).expandByObject(o, true) }
   for (const k in box) steel.places[k] = box[k].getCenter(new THREE.Vector3()).setZ(box[k].max.z + .22)
   for (const [o, n] of meshes) {
-    const [node, mat, tag] = n.split('__'), g = o.geometry, fixed = node === 'static', at = bake?.dots?.[n], count = g.attributes.position.count, ok = at && dots && at[1] === count
+    const [node, mat, tag] = n.split('__'), g = o.geometry, fixed = node.startsWith('static'), at = bake?.dots?.[n], count = g.attributes.position.count, ok = at && dots && at[1] === count
     if (tag && fixed) { const a = new Uint8Array(count * 4).fill(ok ? 0 : 90), b = new Uint8Array(count * 4).fill(ok ? 0 : 60); if (ok) { const s = new Uint8Array(dots, at[0], count * 6); for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) { a[i * 4 + k] = s[i * 6 + k]; b[i * 4 + k] = s[i * 6 + 3 + k] } } g.setAttribute('cool', new THREE.BufferAttribute(a, 4, true)); g.setAttribute('hot', new THREE.BufferAttribute(b, 4, true)) }
     if (!fixed) g.setAttribute('ao', new THREE.BufferAttribute(ok ? new Uint8Array(dots, at[0], count).slice() : new Uint8Array(count).fill(200), 1, true))
     if (mat === 'floor') floor.lay(o)
@@ -61,7 +61,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
   const walls = { [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x }, 1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x } }
   const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .66, gain: .46, cool: .95, hot: .60, key: 1, rim: 1.25, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.6, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
-  const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone()
+  const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone(), mouths = U.uPitCol.value.map((c) => c.clone())
 
   const stage = {
     group, env, field: light.field, ground: floor.meshes[0] || null, light, steel, floor, nodes, layout: L, lights: { key, pour, door, moon },
@@ -70,6 +70,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       time += dt; U.uTime.value = time; for (const k in now) now[k] = damp(now[k], want[k], speed, real)
       stream?.update(dt, real); const f = stream ? stream.flicker : 1 + .05 * Math.sin(time * 9.7) + .04 * Math.sin(time * 23.1 + 1) + .03 * Math.sin(time * 4.3); flash = damp(flash, f, 20, Math.max(dt, .001))
       U.uHot.value = now.hot * flash; U.uCool.value = now.cool; U.uSat.value = now.sat; U.uGain.value = now.gain; U.uFogHot.value.copy(home).multiplyScalar(1 - .1 * now.red); U.uFogHot.value.x *= 1 + .25 * now.red
+      mouths.forEach((c, i) => U.uPitCol.value[i].copy(c).multiplyScalar(1 + .09 * Math.sin(time * 6.1 + i * 2.4) + .06 * Math.sin(time * 14.7 + i * 4.1)))          // each of the furnaces behind the fight burns at its own pace
       light.mix(now.cool * now.gain, now.hot * flash * now.gain); floor.update(dt, fighters); key.intensity = 5 * now.key; key.color.copy(cold).lerp(hot, now.red * .7); pour.intensity = 5.2 * now.rim * flash; door.intensity = 1.5 * now.rim * (.5 + U.uDoor.value) * (.9 + .1 * flash); moon.intensity = 6 * (.4 + .6 * now.cool)
       let x = 0; for (const s of fighters) x += s.x / fighters.length; const kx = clamp(x, -3.6, 3.6); key.target.position.set(kx, .6, 0); key.position.set(kx - 4.6, 7.4, 6.4); moon.target.position.set(kx, 0, 0); moon.position.set(kx, 0, 0).addScaledVector(U.uSkyDir.value, 12)
       for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else flashCol[i].set(0, 0, 0) }

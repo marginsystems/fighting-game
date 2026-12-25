@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import L from './layout.json'
 
 const v3 = (a) => new THREE.Vector3(...a), col = (a, k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k)
-const P = L.pour, D = L.furnace, yaw = D.yaw * Math.PI / 180
+const P = L.pour, D = L.furnace, yaw = D.yaw * Math.PI / 180, G = L.pits, gap = G.up.map((k) => k * (G.mouth[2] + G.mouth[3] - G.mouth[1]))
 
 // share these objects, never copy them: index.js drives the values every picture
 export const U = {
@@ -40,6 +40,9 @@ export const U = {
   uSkyCol: { value: new THREE.Vector3(.26, .29, .33) },
   uAmbUp: { value: new THREE.Vector3(.085, .090, .098) },          // soft light on faces that look up ..
   uAmbDown: { value: new THREE.Vector3(.060, .044, .030) },        // .. and down
+  uPitAt: { value: [...G.x.map((x, i) => new THREE.Vector4(x, L.low + G.mouth[1] + gap[i] / 2, G.z, 1)), new THREE.Vector4(...G.rack, 0)].slice(1) },          // the heating furnaces behind the fight (tools/stage/pits.py), the first one is shut: the middle of each opening, 1: it only shines out to the fight. Last the rack of hot bars, 0: it shines all round
+  uPitCol: { value: [...gap.map((h) => col(G.colour, 24 * h)), col(G.colour, 4)].slice(1) },          // .. their light at 1 m, times uHot. It is not in the baked light ..
+  uPitHalf: { value: [...gap.map((h) => new THREE.Vector2(G.mouth[0] / 2, h / 2)), new THREE.Vector2(1.03, .07)].slice(1) },          // .. and half their size, for what the wet floor mirrors
   uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -50, 0, 1)) },   // sparks of the hit effects: place, reach
   uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },              // colour times power at 1 m
 }
@@ -74,13 +77,24 @@ float through(vec3 p) { vec3 d = p - uFloodAt; if (d.z < .1) return 0.; float a 
 // light for things that move (machines, people): analytic lamps, no light map.
 // lit(place, normal, to the eye, colour, roughness, metal, occlusion) gives the reflected light before air()
 export const LIT = /* glsl */`
-uniform vec3 uLampAt[4], uLampCol, uSkyDir, uSkyCol, uAmbUp, uAmbDown; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
+uniform vec3 uLampAt[4], uLampCol, uSkyDir, uSkyCol, uAmbUp, uAmbDown; uniform vec4 uFlashAt[4], uPitAt[4]; uniform vec3 uFlashCol[4], uPitCol[4]; uniform vec2 uPitHalf[4];
 float spec(vec3 n, vec3 v, vec3 l, float a) { vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.), nv = max(dot(n, v), .02), nl = max(dot(n, l), 0.), a2 = a * a, q = nh * nh * (a2 - 1.) + 1., k = a * .5; return a2 / (3.14159 * q * q) * .25 / ((nv * (1. - k) + k) * (nl * (1. - k) + k)); }
 void lamp(vec3 at, vec3 c, float size, vec3 p, vec3 n, vec3 v, float a, inout vec3 dif, inout vec3 spe) {
   vec3 l = at - p; float d2 = dot(l, l) + size; l *= inversesqrt(d2); float nl = max(dot(n, l), 0.); if (nl <= 0.) return; vec3 e = c * (nl / d2); dif += e; spe += e * min(spec(n, v, l, a), 40.);
 }
 vec3 flashes(vec3 p, vec3 n, vec3 v, float a, inout vec3 spe) {
   vec3 dif = vec3(0.); for (int i = 0; i < 4; i++) { float r = uFlashAt[i].w, d = distance(uFlashAt[i].xyz, p); if (d < r) { float w = 1. - d / r; lamp(uFlashAt[i].xyz, uFlashCol[i] * w * w, .04, p, n, v, a, dif, spe); } } return dif;
+}
+// what comes out of the furnaces under the gallery. The deck over them, its front edge at z 12.4, keeps it low: a ray gets out only where it passes that edge below 1.9 m, so the wall and the people above get none.
+// mirrored: what a surface sees of the openings themselves along r, as soft as it is rough
+void pits(vec3 p, vec3 n, vec3 v, vec3 r, float rough, float size, inout vec3 dif, inout vec3 mirrored) {
+  vec3 none = vec3(0.); float blur = rough * rough;
+  for (int i = 0; i < 4; i++) {
+    vec3 l = uPitAt[i].xyz - p; float out_ = l.z / length(l), free = smoothstep(2.15, 1.75, p.y + l.y * clamp((12.4 - p.z) / max(l.z, .01), 0., 1.));
+    lamp(uPitAt[i].xyz, uPitCol[i] * uHot * free * mix(1., max(out_, 0.), uPitAt[i].w), size, p, n, v, 1., dif, none);
+    float t = l.z / max(r.z, .01); if (t <= 0. || r.z < .01) continue; vec2 s = uPitHalf[i], w = vec2(.20, .40) + t * blur * vec2(1., 2.), d = abs(r.xy * t - l.xy), k = smoothstep(s + w, max(s - w, -w), d) * min(vec2(1.), s / w);          // drawn out towards the eye, as on every wet floor
+    mirrored += uPitCol[i] / (4. * s.x * s.y) * uHot * free * k.x * k.y * .17;
+  }
 }
 vec3 lit(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal, float ao) {
   float a = max(rough * rough, .02); vec3 dif = mix(uAmbDown * uHot, uAmbUp * uCool, n.y * .5 + .5) * 3.14159 * ao, spe = vec3(0.);

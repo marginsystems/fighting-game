@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { createLight, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
-import { place, dress, clear, chance, WIDE as ROW } from '../src/stage/workers.js'
+import { place, dress, clear, chance, MORE, WIDE as ROW } from '../src/stage/workers.js'
 import { loadPicture, pictures } from '../src/stage/pictures.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
@@ -39,7 +39,7 @@ test('stage: machines and workers have measured light of their own', () => {
 test('stage: every loose or moving part has the light that was measured for its points', () => {
   // a part with another number of points than the bake knows would quietly get a flat grey light
   const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), points = Object.fromEntries(json.meshes.map((m) => [m.name, json.accessors[m.primitives[0].attributes.POSITION].count])); let end = 0
-  for (const [name, n] of Object.entries(points)) if (name.endsWith('__dots') || !name.startsWith('static__')) assert.equal(bake.dots[name]?.[1], n, `${name}: build.py ran after bake.py --only dots`)
+  for (const [name, n] of Object.entries(points)) if (name.endsWith('__dots') || !name.startsWith('static')) { assert.equal(bake.dots[name]?.[1], n, `${name}: build.py ran after bake.py --only dots`); assert.equal(bake.dots[name][2], name.startsWith('static') ? 6 : 1, `${name}: cool and hot light for what stands still, one number for what moves`) }
   for (const [name, [from, n, bytes]] of Object.entries(bake.dots)) { assert.ok(points[name], name); assert.equal(from, end); end += n * bytes }
   assert.equal(raw('dots.bin').byteLength, end)
 })
@@ -78,6 +78,18 @@ test('stage: nobody leans on a side barrier right behind the line of the fight',
   }
 })
 
+test('stage: the workers before the furnaces behind the fight stand free, and nobody else changed because of them', () => {
+  const b = readFileSync(at('crowd.bin')), H = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), G = L.pits, data = b.subarray(4 + b.readUInt32LE(0)), wears = H.types.map((t) => Object.fromEntries(H.parts.map((n, i) => [n, data.subarray(t.part, t.part + t.points).includes(i)])))
+  // everybody with the look of all their parts. Only the walkers, who come last, read their light from another place in the file
+  const ask = (layout) => { const rand = chance(20261224), who = place(layout, H.types, rand), look = dress(who, { types: H.types, parts: H.parts, wears, layout, rand }); return who.map((m, i) => { if (m.path) m.point = look[(i * ROW + MORE) * 4 + 3] = 0; return { ...m, look: [...look.subarray(i * ROW * 4, (i + 1) * ROW * 4)] } }) }
+  const all = ask(L), old = all.filter((m) => !m.dice); assert.ok(old.length < all.length && old.some((m) => m.path)); assert.deepEqual(old, ask({ ...L, crowd: L.crowd.filter((r) => !r.dice) }))
+  for (const m of all.filter((m) => /^pits/.test(m.row))) {
+    for (const x of [-9, -4.5, 0, 4.5, 9]) assert.ok(Math.hypot(m.x - x, m.z - 12.5) > .4, `one stands in the post at ${x}`)
+    assert.ok(m.z < G.rack[2] - .9 || Math.abs(m.x - G.rack[0]) > 1.4, `one stands in the hot bars at ${m.x.toFixed(2)} ${m.z.toFixed(2)}`); assert.ok(m.z < 12.35 || Math.abs(m.x) > 1.05, `one stands in the billets at ${m.x.toFixed(2)}`)
+  }
+  const second = all.filter((m) => m.row === 'gallery 2'), first = all.filter((m) => m.row === 'gallery'); assert.ok(second.length >= 5); for (const m of second) for (const p of first) assert.ok(Math.hypot(m.x - p.x, m.z - p.z) > .5, `two on the gallery share the place at ${m.x.toFixed(2)}`)
+})
+
 test('stage: two are on their way through the hall: nobody else changes because of them, their ways are free, and a foot that stands does not slide', () => {
   const b = readFileSync(at('crowd.bin')), k = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + k)), data = b.subarray(4 + k), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), B = H.bones.length
   const all = place(L, H.types, chance(20261224)), others = place({ ...L, patrol: [] }, H.types, chance(20261224)); assert.deepEqual(all.slice(0, others.length), others); assert.equal(all.length, others.length + L.patrol.length)
@@ -114,14 +126,14 @@ test('stage: a scarf or a collar, never both, and no hand goes through a visor o
   for (const m of covered) for (const { name } of H.moves) if (!/^(torch|lantern|flare)$/.test(name)) assert.ok(near(m.type, clear(m, name)) > .24, `${H.types[m.type].name}: in "${name}" a hand comes to ${near(m.type, clear(m, name)).toFixed(2)} m`)
 })
 
-test('stage: the flames are few, burn in the furnace and on the moulds, and leave the middle free for the finisher', () => {
+test('stage: the flames are few, burn in the furnaces and on the moulds, and leave the middle free for the finisher', () => {
   const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), all = flames(L), F = L.furnace, a = F.yaw * Math.PI / 180; assert.ok(all.length <= 60, `${all.length} flames`)
   // seen from the furnace: x to the right, z out of its mouth
-  for (const q of all) { const [x, , z] = q.at.map((v, i) => v - F.at[i]), fx = x * Math.cos(a) - z * Math.sin(a), fz = x * Math.sin(a) + z * Math.cos(a), home = Math.abs(fx) < 1.4 && fz < .5 && fz > -2.6, mould = L.moulds.x.some((m) => Math.hypot(q.at[0] - m, q.at[2] - L.moulds.z) < L.moulds.size[0] * .75); assert.ok(home || mould, `a flame at ${q.at}`); assert.ok(q.at[2] < -8.5, 'far behind the fighters') }
+  for (const q of all) { const [x, , z] = q.at.map((v, i) => v - F.at[i]), fx = x * Math.cos(a) - z * Math.sin(a), fz = x * Math.sin(a) + z * Math.cos(a), home = Math.abs(fx) < 1.4 && fz < .5 && fz > -2.6, mould = L.moulds.x.some((m) => Math.hypot(q.at[0] - m, q.at[2] - L.moulds.z) < L.moulds.size[0] * .75), G = L.pits, pit = G.x.findIndex((m, i) => G.up[i] > 0 && Math.abs(q.at[0] - m) < G.mouth[0] / 2 && Math.abs(q.at[2] - G.z) < .3 && q.at[1] > L.low + G.mouth[1] && q.at[1] < L.low + G.mouth[1] + G.up[i] * (G.mouth[2] + G.mouth[3] - G.mouth[1])); assert.ok(home || mould || pit >= 0, `a flame at ${q.at}`); assert.ok(q.at[2] < -8.5 || q.at[2] > 12, 'far from the fighters') }
   assert.ok(all.filter((q) => q.calm > 0).length >= 8, 'there is always a fire'); assert.ok(all.every((q) => q.calm === 0 || !(q.open || q.shut || q.door)), 'what depends on the door burns only when it roars')
   const index = readFileSync(new URL('../src/stage/index.js', import.meta.url), 'utf8'); for (const call of ['update(', 'reset(', 'dispose(']) assert.ok(index.includes(`fire?.${call}`), `the stage passes ${call}) on to the fire`)
   // Mako's finisher FURNACE looks from inside out through the middle of the mouth
-  for (const q of all.filter((q) => q.kind === WIDE && q.z > -1.2 && q.z < .3 && Math.abs(q.x) < .8)) assert.ok(q.roar * q.tall < .45, `the flame at ${q.x} stands in front of the fighters`)
+  for (const q of all.filter((q) => q.at[2] < 0 && q.kind === WIDE && q.z > -1.2 && q.z < .3 && Math.abs(q.x) < .8)) assert.ok(q.roar * q.tall < .45, `the flame at ${q.x} stands in front of the fighters`)
 })
 
 test('stage: the book of flames has all its pictures', () => {
@@ -140,8 +152,8 @@ test('stage: the book of dust and steam has all its pictures', () => {
 })
 
 test('stage: inside the budget of 500,000 triangles and 24 MB', () => {
-  const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0; for (const m of json.meshes) for (const p of m.primitives) tris += json.accessors[p.indices].count / 3
-  assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`)
+  const b = readFileSync(at('stage.glb')), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); let tris = 0, behind = 0; for (const m of json.meshes) for (const p of m.primitives) { const n = json.accessors[p.indices].count / 3; if (/^static_pits/.test(m.name)) behind += n; else tris += n }
+  assert.ok(tris < 345000, `${tris} triangles without the crowd (130,000) and the pour (25,000)`); assert.ok(behind > 5000 && behind < 20000, `${behind} triangles behind the fight, which no fight camera draws`)
   const size = (dir) => readdirSync(at(dir), { withFileTypes: true }).reduce((a, f) => a + (f.isDirectory() ? size(`${dir}${f.name}/`) : statSync(at(dir + f.name)).size), 0); assert.ok(size('./') < 24e6)
 })
 
@@ -175,4 +187,13 @@ test('light: what a corner tells a triangle stays between its corners, one dot a
   assert.equal(hot.match(/\bvHeat\b/g).length, 2, 'glowing metal: told once, limited once'); assert.match(hot, /clamp\(vHeat, 0\., 1\.2\)/)
   // steel the same: a corner value below zero was a black dot, and a dark splat in the picture of the wet floor
   const frag = steel.slice(steel.indexOf('const FRAG'), steel.indexOf('const GLOW')); for (const v of ['vC', 'vA']) { const n = frag.match(new RegExp(`\\b${v}\\b`, 'g')).length, held = frag.match(new RegExp(`clamp\\(${v}(\\.b)?, 0\\., 1\\.\\)`, 'g')).length; assert.equal(n, held + 1, `${v}: told once, then only within its limits`); assert.match(steel, new RegExp(`centroid varying \\w+ ${v}\\b`)) }
+})
+
+test('light: the furnaces behind the fight have no edge in their light, and none of it reaches the people above the deck', () => {
+  const G = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))).pits, say = readFileSync(new URL('../src/stage/shade.js', import.meta.url), 'utf8').match(/free = (smoothstep\([^;]+\));/)[1], clamp = (x, a, b) => Math.min(Math.max(x, a), b), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+  const read = new Function('p', 'l', 'smoothstep', 'clamp', 'max', `return ${say}`), free = (m, y, z) => read({ y, z }, { y: m[0] - y, z: m[1] - z }, smooth, clamp, Math.max)
+  for (const m of [[.5, G.z], [.12, G.z], [G.rack[1], G.rack[2]]]) {
+    for (let y = -.45; y < 5; y += .05) for (let z = 4; z < 14; z += .01) { const step = Math.abs(free(m, y, z + .01) - free(m, y, z)); assert.ok(step < .1, `a step of ${step.toFixed(2)} at height ${y.toFixed(2)}, z ${z.toFixed(2)}`) }
+    for (const [y, z] of [[-.2, 11], [.9, 8], [1.6, 12.8]]) assert.equal(free(m, y, z), 1, 'in front of the openings all of it arrives'); for (const [y, z] of [[2.5, 12.6], [3.6, 13], [4, 12.2]]) assert.equal(free(m, y, z), 0, 'above the deck nothing does')
+  }
 })

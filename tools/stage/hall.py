@@ -143,7 +143,7 @@ def walls(S):
     # wall behind the camera: sheet with a great sliding door
     S.add('sheet', quad((X, LOW, zf), (-X, LOW, zf), (-X, e + 3.2, zf), (X, e + 3.2, zf)), density=.3); S.add('paint', box(6.4, 5.4, .14, .02, (-3.2, 2.3, zf - .2), skip='Z')); S.add('yellow', beam((-9, 5.2, zf - .35), (5, 5.2, zf - .35), .16, .22, .016))
     for x in (-11.2, -5.6, 0, 5.6, 11.2): window(S, x, 5.7, zf - .06, 4.4, 2.1, 6, 3, 180, .15, .8)
-    for x, y, r, m in ((0, 5.52, .09, 'green'), (0, .55, .11, 'rust')): S.add(m, pipe([(X - .4, y, zf - .3), (-X + .4, y, zf - .3)], r, 8, every=4.2))
+    for y, z, r, m in ((5.52, zf - .3, .09, 'green'), (2.08, zf - .42, .11, 'rust')): S.add(m, pipe([(X - .4, y, z), (-X + .4, y, z)], r, 8, every=4.2))          # the lower one lies on the furnaces of pits.py, in front of the sliding door
     # work lamps over the gallery and along the long sides: a scene that turns the camera sees lit people and pools of light on the walls, never a black end of the hall
     S.add('paint', beam((-9.1, 5.35, 11.75), (9.1, 5.35, 11.75), .12, .22, .014))                    # they hang in front of the people there and light their faces
     for i, x in enumerate((-7.2, -2.4, 2.4, 7.2)): wall_lamp(S, f'gallery_{i}', (x, 4.62, 11.75), (0, 1, 0), 640)
