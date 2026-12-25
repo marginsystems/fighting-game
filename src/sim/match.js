@@ -403,7 +403,7 @@ export class Match {
       if (this.beat - o.backAt <= JUST) {
         o.go('guard'); o.stun = 5; o.crouched = low; o.vx = 0; o.backAt = -99; this.gain(o, .34); this.freeze(14)
         if (!shot) { f.vx = -from * 2.4; f.stall = 16; f.f = Math.max(f.f, h.to + 1); f.landed = false }
-        this.send('parry', { x, y, side: o.side }); return 'parry'
+        this.send('parry', { x, y, side: o.side, by: f.side, move: shot ? 'shot' : move }); return 'parry'
       }
       o.go('guard'); o.stun = h.guard; o.crouched = low; o.vx = from * h.push * .8; if (!shot && h.push > 0 && Math.abs(o.x) > EDGE - .1) f.carry = -from * h.push * .7
       this.close(f, o, h, shot); if (shot || def?.special || def?.super) o.hp = Math.max(Math.min(o.hp, 1), o.hp - Math.round(h.dmg * .1))          // specials cost a little even when blocked, but never the round
@@ -414,7 +414,7 @@ export class Match {
     const arm = guardedBy?.armor
     if (live && arm && o.f >= arm[0] && o.f <= arm[1] && o.armorLeft > 0 && !h.cinema && (arm[3] !== 'light' || h.kind === 'light')) {
       const dmg = Math.round(h.dmg * .5); o.armorLeft--; o.hp = Math.max(Math.min(o.hp, 1), o.hp - dmg); this.freeze(h.stop); this.close(f, o, h, shot); if (!shot) f.landed = 'hit'
-      this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0 }); return 'armor'
+      this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0, move: shot ? 'shot' : move }); return 'armor'
     }
     const swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
     if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }

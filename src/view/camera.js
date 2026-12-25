@@ -51,7 +51,7 @@ export class Director {
   // stay close to a place for a moment: a counter, a crushing blow, a super that starts
   lean({ x, y, power = 1, time = .3, dir = 0 }) { if (this.down) return; this.spot = { x, y, power: power * this.calm, left: time, dir } }
   // a heavy counter: the picture swings around the blow while time crawls and is back in its place within a second. Rare on purpose: once in five seconds, never for somebody who wants a calm camera
-  swing({ x, y, dir = 1, time = 1.05 }) { if (this.down || this.shot || this.calm < .5 || this.t - this.swung < 5) return false; this.swung = this.t; this.spot = null; this.arc = { x, y, dir: dir || 1, time, t: 0, w: 0 }; return true }
+  swing({ x, y, dir = 1, time = .8 }) { if (this.down || this.shot || this.calm < .5 || this.t - this.swung < 5) return false; this.swung = this.t; this.spot = null; this.arc = { x, y, dir: dir || 1, time, t: 0, w: 0 }; return true }
   // one more blow of a combo. n: how many so far, dir: where they drive the other one
   combo(n, dir = 1) { const c = this.chain; if (n < 2) return; if (c.left <= 0) c.dir = dir; c.k = Math.min(1, (n - 1) / 6) * this.calm; c.left = .75 }
   // the knock-out: a slow low swing around the falling body, then back. body() tells where the body is
@@ -100,7 +100,7 @@ export class Director {
   }
   swinging(p, real, a, b) {
     const s = this.arc; if (!s) return p; s.t += real; if (this.down) s.rest = Math.max(0, (s.rest ?? 1) - real / .4); const u = s.t / s.time, rest = s.rest ?? 1; if (u >= 1 || !rest) { this.arc = null; return p }          // a knock-out takes over: it fades, it never cuts
-    const tall = this.cam.aspect < 1, go = smooth(0, .8, u), yaw = -s.dir * lerp(16, 34, go), pitch = lerp(1.5, -3.5, go), roll = s.dir * 3 * go, body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: tall ? .3 : .52 }); s.w = smooth(0, .24, u) * (1 - smooth(.66, 1, u)) * smooth(0, 1, rest)
+    const tall = this.cam.aspect < 1, go = smooth(0, .8, u), yaw = -s.dir * lerp(14, 27, go), pitch = lerp(1.5, -3.5, go), roll = s.dir * 3 * go, body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: tall ? .3 : .52 }); s.w = smooth(0, .24, u) * (1 - smooth(.66, 1, u)) * smooth(0, 1, rest)
     const { x, y, d } = this.whole({ x: s.x + s.dir * .12, y: clamp(s.y * .55 + .46, .8, 1.3) + Math.max(a.y, b.y) * .4, d: tall ? p.d * .9 : lerp(3.6, 3.05, go), yaw, pitch, roll, fov: p.fov }, [body(a), body(b)])          // as near as it goes with both from head to foot
     return this.blendPose(p, { at: [x, y, 0], yaw, pitch, d, fov: p.fov, roll }, s.w)
   }

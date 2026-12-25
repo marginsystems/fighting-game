@@ -30,6 +30,25 @@ test('two whole taps between two steps are two, also in slow motion when steps a
   const d = desk(), tap = () => { d.down('KeyJ'); d.up('KeyJ') }, reads = (n) => Array.from({ length: n }, () => d.input.read(0) & A ? 1 : 0).join('')
   tap(); tap(); assert.equal(reads(5), '10100'); d.down('KeyJ'); assert.equal(reads(2), '11'); d.up('KeyJ'); tap(); assert.equal(reads(4), '0100'); for (let i = 0; i < 9; i++) tap(); assert.equal(reads(6), '101000', 'hammering does not pile up')
 })
+test('overlapping direction keys keep walking without a false dash', () => {
+  const d = desk(), read = () => d.input.read(0)
+  d.down('KeyD'); assert.equal(read(), R)
+  d.down('ArrowRight'); assert.equal(read(), R)
+  d.up('KeyD'); assert.equal(read(), R)
+  d.up('ArrowRight'); assert.equal(read(), 0)
+  // A real second tap still counts when the first key was released.
+  d.down('KeyD'); d.up('KeyD'); d.down('ArrowRight')
+  assert.deepEqual([read(), read(), read()], [R, 0, R])
+})
+test('an overlapping button keeps a single strike while new buttons still register', () => {
+  const d = desk(), pad = d.plug(0), read = () => d.input.read(0)
+  d.input.touch(A); d.down('KeyJ')
+  assert.deepEqual([read(), read(), read()], [A, A, A])
+  pad.buttons[2].pressed = true; pad.axes[0] = 1; d.input.update()
+  assert.equal(read(), A | R)
+  d.up('KeyJ'); d.input.touch(0); assert.equal(read(), A | R)
+  pad.buttons[2].pressed = false; d.input.update(); assert.equal(read(), R)
+})
 test('letting go of one thing never takes away what another still holds', () => {
   const d = desk(), p = d.plug(0), now = () => { d.input.update(); d.input.read(0); d.input.read(0); return d.input.read(0) }
   p.axes[0] = 1; d.down('KeyD'); assert.equal(now(), R); d.up('KeyD'); assert.equal(now(), R, 'the stick still points right'); d.down('KeyD'); p.axes[0] = 0; assert.equal(now(), R, 'the key is still down'); d.up('KeyD'); assert.equal(now(), 0)
@@ -101,4 +120,14 @@ test('unplugging the only pad restores the solo prompt', () => {
   assert.equal(d.input.deviceFor(0), 'pad')
   pad.connected = false; d.input.update()
   assert.equal(d.input.deviceFor(0), 'keys')
+})
+
+test('player two can change strike keys mid-hold or release and tap the other', () => {
+  const d = desk(), read = () => d.input.read(1)
+  d.input.together = false
+  d.down('Numpad1'); assert.equal(read(), A)
+  d.down('Comma'); assert.deepEqual([read(), read()], [A, A])
+  d.up('Numpad1'); assert.equal(read(), A)
+  d.up('Comma'); d.down('Numpad1'); d.up('Numpad1')
+  assert.deepEqual([read(), read(), read()], [0, A, 0])
 })

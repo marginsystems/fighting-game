@@ -13,7 +13,7 @@ const TRAIL = [['LeftArm', 'LeftForeArm', .62], ['RightArm', 'RightForeArm', .44
 // recordings of blows with the bare hand. Not everybody closed the hand for them, so the player does it
 const PUNCH = { jab: 'LR', cross2: 'LR', right_hook: 'LR', hook_body: 'LR', uppercut: 'LR', a_uppercut: 'LR', a_brutal: 'LR', combo_quad: 'LR', roar: 'LR', win_box: 'LR' }
 // springs on top of the pose: what a blow does to both. part: [bones that share it, stiffness, damping] per step of the rules
-const SPRINGS = { root: [[], .30, .5], turn: [['Hips'], .29, .36], waist: [['Spine'], .34, .32], chest: [['Spine1', 'Spine2'], .40, .28], neck: [['Neck'], .46, .28], head: [['Head'], .52, .26] }
+const SPRINGS = { root: [[], .30, .5], turn: [['Hips'], .29, .36], waist: [['Spine'], .34, .32], chest: [['Spine1', 'Spine2'], .40, .28], neck: [['Neck'], .46, .28], head: [['Head'], .52, .26], lead: [['LeftForeArm'], .48, .52], rear: [['RightForeArm'], .48, .52] }
 
 export class Player {
   // bones: [{ name, up, p, q }] of the resting body (places and turns in the world), takes: from takes.js, score: clip name -> how to play it
@@ -59,6 +59,11 @@ export class Player {
   cut() { this.key = null; this.lean = 0; this.wind.fill(0); this.fist.fill(0); this.low.to = this.low.now = 0; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
   // a knock in degrees: [turn, lean back or forward, tilt], root in metres. The springs bring it back
   kick(parts) { for (const [k, list] of Object.entries(parts)) { const s = SPRINGS[k]; if (s) list.forEach((a, i) => { if (a) this.fast[k][i] += a * s[1] * Math.exp(s[2] * 1.3) }) } }
+  // A block folds both elbows in. A parry sweeps the lead hand across the blow.
+  brace(power, parry) {
+    this.kick(parry ? { lead: [14, 8, 18], rear: [-4, -4, -5] }
+      : { lead: [0, -9 * power, 3 * power], rear: [0, -7 * power, -3 * power] })
+  }
   swing(df) { for (let left = df; left > 1e-4; left -= .5) { const h = Math.min(.5, left); for (const k in SPRINGS) { const [, s, z] = SPRINGS[k], a = this.push[k], v = this.fast[k]; for (let i = 0; i < 3; i++) { v[i] += (-s * s * a[i] - 2 * z * s * v[i]) * h; a[i] += v[i] * h } } } }
 
   // one picture of a take. Four neighbours, so that slow motion stays round. loop: the last picture is the first one again
@@ -90,7 +95,7 @@ export class Player {
 
   /* name: clip, t: steps of the rules since it began, key: a new value starts something new, blend: steps to melt out of the old pose, df: steps since the last picture
      y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
-  play({ name, t, pic, key, blend = 5, df = 1, y = 0, how = 'floor', look = 0, wind = null }) {
+  play({ name, t, pic, key, blend = 5, df = 1, contact = false, y = 0, how = 'floor', look = 0, wind = null }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
     if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go); else this.rawHip[2] += this.lane
     if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
@@ -99,7 +104,7 @@ export class Player {
       if (this.key !== null && blend > 0) {
         this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); else this.nextHip[2] += this.lane; if (how === 'air') this.nextHip[1] = this.rawHip[1]
         for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; log(q, raw, k, off, j); log(next, raw, k, vel, j); let m = 0; for (let i = 0; i < 3; i++) { vel[j + i] = spin[j + i] - vel[j + i] * 2; m += vel[j + i] * vel[j + i] } m = Math.sqrt(m) * blend * .148; if (m > .5) for (let i = 0; i < 3; i++) vel[j + i] *= .5 / m }
-        for (let i = 0; i < 3; i++) { this.hipOff[i] = this.hip[i] - this.rawHip[i]; this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -.05, .05) } this.age = 0; this.blend = blend
+        for (let i = 0; i < 3; i++) { this.hipOff[i] = this.hip[i] - this.rawHip[i]; this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -.05, .05) } this.age = contact ? df : 0; this.blend = blend
       } else { off.fill(0); vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.age = 1; this.blend = 1 }
       this.key = key
     } else this.age += df

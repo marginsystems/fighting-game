@@ -25,8 +25,18 @@ export class Feel {
       const hard = clamp((p - .5) / .85); if (hard > 0) { this.zoom = Math.max(this.zoom, .13 + .36 * hard); this.split = Math.max(this.split, .08 + .14 * hard) }
       if (e.counter || e.punish || e.last || e.hot) { this.lines = Math.max(this.lines, e.last ? 1 : .8); this.zoom = Math.max(this.zoom, .52) }
     })
-    events.on('block', (e) => { const p = POWER[e.kind] || .6, a = cast[e.side], b = cast[e.by], s = back(e, e.side); a?.anim.kick({ chest: [0, -9 * p * s, 0], head: [0, -6 * p * s, 0], root: [-.03 * p * s, -.022 * p], arms: [6 * p, 0, -.07 * p], armsL: [6 * p, 0, -.07 * p] }); b?.anim.kick({ chest: [-8 * p, -5 * p, 0], root: [-.03 * p, 0], arms: [0, 0, -.09 * p], armsL: [0, 0, -.09 * p] }) })
-    events.on('parry', (e) => { this.at = [e.x, e.y, 0]; this.split = Math.max(this.split, .16); this.zoom = Math.max(this.zoom, .3); cast[e.side]?.anim.kick({ chest: [10, 4, 0], root: [.03, -.02], arms: [18, 10], armsL: [18, -10] }); cast[1 - e.side]?.anim.kick({ chest: [-14, -14, 0], head: [0, -10, 0], root: [-.05, 0], arms: [16, 20, -.14], armsL: [16, -20, -.14] }) })
+    events.on('block', (e) => {
+      const p = POWER[e.kind] || .6, a = cast[e.side], b = cast[e.by], s = back(e, e.side)
+      a?.anim.brace?.(p, false)
+      a?.anim.kick({ chest: [0, -9 * p * s, 0], head: [0, -6 * p * s, 0], root: [-.03 * p * s, -.022 * p], arms: [6 * p, 0, -.07 * p], armsL: [6 * p, 0, -.07 * p] })
+      if (e.move !== 'shot') b?.anim.kick({ chest: [-8 * p, -5 * p, 0], root: [-.03 * p, 0], arms: [0, 0, -.09 * p], armsL: [0, 0, -.09 * p] })
+    })
+    events.on('parry', (e) => {
+      this.at = [e.x, e.y, 0]; this.split = Math.max(this.split, .16); this.zoom = Math.max(this.zoom, .3)
+      if (!e.tech) cast[e.side]?.anim.brace?.(1, true)
+      cast[e.side]?.anim.kick({ chest: [10, 4, 0], root: [.03, -.02], arms: [18, 10], armsL: [18, -10] })
+      if (e.move !== 'shot') cast[1 - e.side]?.anim.kick({ chest: [-14, -14, 0], head: [0, -10, 0], root: [-.05, 0], arms: [16, 20, -.14], armsL: [16, -20, -.14] })
+    })
     events.on('land', (e) => { if (e.fall) return; const p = e.heavy ? 1 : .5; cast[e.side]?.anim.kick({ root: [0, -.10 * p], chest: [0, 15 * p, 0], waist: [0, 6 * p], head: [0, 9 * p, 0], arms: [-18 * p, 0], armsL: [-18 * p, 0] }) })
     events.on('super', () => { this.lines = 1 })
   }

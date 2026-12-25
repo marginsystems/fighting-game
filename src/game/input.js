@@ -35,7 +35,13 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
 
   // ---- a seat knows what every source holds (a key, a gamepad, the fingers), so letting go of one never takes away what another still holds.
   // It also counts the presses the rules have not seen yet, two at most
-  const press = (s, who, bits) => { s.by.set(who, (s.by.get(who) || 0) | bits); for (const b of BITS) if (bits & b) s.due[b] = Math.min(2, (s.due[b] || 0) + 1) }
+  const heldBy = (s) => { let held = 0; for (const bits of s.by.values()) held |= bits; return held }
+  const press = (s, who, bits) => {
+    // A second source can take over a held action without a release and another tap.
+    const fresh = bits & ~heldBy(s)
+    s.by.set(who, (s.by.get(who) || 0) | bits)
+    for (const b of BITS) if (fresh & b) s.due[b] = Math.min(2, (s.due[b] || 0) + 1)
+  }
   const release = (s, who, bits) => { const left = (s.by.get(who) || 0) & ~bits; if (left) s.by.set(who, left); else s.by.delete(who) }
   // gamepads and fingers tell everything that is down at once. Nothing counts while a menu is open or the page has lost the focus.
   // Back again, a direction that is really held counts at once, a button only after it was let go
@@ -94,7 +100,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     /* the buttons of player i for the next step. A press that came and went since the last step still counts, and two quick ones are seen as two:
        the rules get a step without the button between them. Left and right together are neither, up and down together are up, on every device */
     read(i) {
-      const s = seats[i]; let held = 0, out = 0; for (const bits of s.by.values()) held |= bits
+      const s = seats[i], held = heldBy(s); let out = 0
       for (const b of BITS) if (!s.due[b]) out |= held & b; else if (!(s.last & b)) { out |= b; s.due[b]-- }
       if ((out & 3) === 3) out &= ~3; if ((out & 12) === 12) out &= ~IN.D
       return s.last = out

@@ -22,7 +22,7 @@ const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, no
 
 export function createGame({ world, ui, audio, events, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
   cinema ||= NONE
-  const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0]
+  const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
   let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, dirty = true, drawn = false, stuck = false
   // the rules never hear when somebody who listens to them breaks
   const wire = { send(name, data) { keep(() => events.send(name, data)) } }
@@ -40,7 +40,7 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
     begin(o) {
       if (world.cast[0].who !== o.who[0]) world.cast.reverse()
-      const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
+      const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is
     async warm(said = () => {}) {
@@ -75,12 +75,25 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
+  // Carry a quick Up press through a confirmed launcher’s freeze to the first
+  // actionable step. Record the held input itself so old tapes and AI stay unchanged.
+  function controls(i) {
+    const f = m.f[i], foe = m.f[1 - i]
+    if (hands[i]) return hands[i].read(f, foe, m) | tapped[i]
+    let keys = input.read(i) | tapped[i]
+    if (m.phase === 'fight' && f.def?.chase && f.landed === 'hit' && foe.state === 'float' && !(keys & IN.D)) {
+      if (m.stop > 0 && (keys & IN.U)) chase[i] = f.count
+      if (chase[i] === f.count) keys |= IN.U
+    } else chase[i] = null
+    if (!m.stop) chase[i] = null
+    return keys
+  }
   function steps() {
     while (left >= DT) {
       left -= DT; if (cinema.own && m.phase !== 'off') continue          // a scene with its own clock: the rules wait. Before the first round they only count, so that a button is heard and goes on
       const player = flow.player; let a = 0, b = 0
       if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
-        const read = (i) => (hands[i] ? hands[i].read(m.f[i], m.f[1 - i], m) : input.read(i)) | tapped[i]; a = read(0); b = read(1); tapped.fill(0); flow.step(m, a | finger, b); finger = 0; flow.record(a, b)
+        a = controls(0); b = controls(1); tapped.fill(0); flow.step(m, a | finger, b); finger = 0; flow.record(a, b)
       }
       m.step(a, b); flow.after(m)
     }

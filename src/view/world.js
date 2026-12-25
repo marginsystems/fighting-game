@@ -14,7 +14,7 @@ import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
 import { lerp, clamp, RAD } from '../math.js'
 
-const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/, GIVE = 2.7      // steps of its reaction a body is ahead at the end of a long hit stop
+const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
 
 export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -52,7 +52,17 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
     where(side, bone) { return cast[side].body.where(bone) },
     reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
-    listen(events) { for (const name of ['hit', 'block']) events.on(name, (e) => { if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return; landed = { by: e.by, side: e.side, left: .12 }; const p = aim.at[e.by]; if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 } }); feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events) },          // the spark sits where the limb touches, so this comes before everybody who looks at the place
+    listen(events) {
+      // Anchor sparks to the approaching limb before effects and camera hear the event.
+      for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
+        if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return
+        // A deflected limb must be free to recoil instead of following the defender.
+        landed = name === 'parry' ? null : { by: e.by, side: e.side, left: .12 }
+        const p = aim.at[e.by]
+        if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
+      })
+      feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events)
+    },
     // m: the match, a: how far between two steps (0..1), df: steps since the last picture, dt: slowed seconds, real: true seconds
     // over: what a scene puts in place of the fight, [{ name, t, key, x, y, ... }, ...]. over.fix(cast, spots) may move the solved bodies so that they touch, over.by is the side that strikes in it (a replay names none: in slow motion the smear of a kick would hang there like paint)
     update(m, a, df, dt, real, over = []) {
@@ -61,12 +71,10 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         // the last blow once more: kept poses instead of clips. What the body did before waits and goes on
         const o = over[i]; if (o?.tape) { h.before ??= h.face; h.face = o.face; h.place = o.x; h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
-        let x = lerp(f.prevX, f.x, still); const y = lerp(f.prevY, f.y, still); if (m.stop > 0 && (f.state === 'hit' || f.state === 'float')) x += (m.stop % 2 ? 1 : -1) * .012 * Math.min(1, m.stop / 6)
-        // a blow stops the rules and the one who strikes. The one who takes it gives way at once, or he would stand there unhurt for a fifth of a second
-        let step = df; if (mocap && m.stop > 0 && !over[i] && (f.state === 'hit' || f.state === 'float')) { step = real * 36; h.give = GIVE + ((h.give || 0) - GIVE) * Math.exp(-real * 24) }
-        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i])) }, me = eyes[i], you = eyes[1 - i]; if (mocap && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) && me && you ? clamp(Math.atan2(you[1] - me[1], Math.max(.55, Math.abs(you[0] - me[0]))) / RAD, -34, 40) : 0
+        const x = lerp(f.prevX, f.x, still), y = lerp(f.prevY, f.y, still)
+        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0)) }, me = eyes[i], you = eyes[1 - i]; if (mocap && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) && me && you ? clamp(Math.atan2(you[1] - me[1], Math.max(.55, Math.abs(you[0] - me[0]))) / RAD, -34, 40) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
-        h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: step, dt, x: p.x * h.face }); h.seen = true; if (you) h.body.watch?.(you)
+        h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face }); h.seen = true; if (you) h.body.watch?.(you)
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)

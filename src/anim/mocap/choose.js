@@ -5,20 +5,46 @@ import { RISE } from '../../sim/match.js'
 const MELT = { idle: 9, walk: 7, crouch: 8, squat: 4, jump: 6, land: 7, dash: 5, backdash: 4, guard: 3.5, hit: 1.2, float: 1.5, wall: 2, down: 5, rise: 6, daze: 14, attack: 3 }
 const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
-export function choose(h, f, a, df, foe) {
+export function choose(h, f, a, df, foe, freeze = 0) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
   if (h.stateKey !== s + f.count) { h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
+  // Reactions run on real seconds during hit stop. Start after the state reset,
+  // then pay the borrowed pose time back gradually so the take never backs up on release.
+  if (freeze > 0 && (s === 'guard' || s === 'hit' || s === 'float')) {
+    const guard = s === 'guard'
+    h.give = lerp(h.give, guard ? 5 : 2.7, 1 - Math.exp(-freeze * (guard ? 30 : 24)))
+    out.reactionStep = freeze * (guard ? 60 : 36)
+    out.contact = true
+    if (guard) out.blend = 2.5
+  }
   const early = (h.give || 0) * (1 - clamp(t / 14))                // what the body already gave way while the blow stood still
   if (s !== 'float' || !f.bounced) h.bounce = 0
   switch (s) {
-    case 'walk': { const c = C[f.walkDir > 0 ? 'walkF' : 'walkB'], n = c.take.n - 1; h.cycle += Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long)) * n; out.name = c.name; out.key = c.name; out.pic = h.cycle % n; break }
+    case 'walk': {
+      const c = C[f.walkDir > 0 ? 'walkF' : 'walkB']
+      // Count strides. The two recordings run 28 and 24 frames, with opposite feet under load.
+      // Reversing the phase with this offset best aligns both ankles on their common 168-frame grid.
+      if (h.was !== 'walk' || h.seen === false) h.cycle = 0
+      else if (h.walkClip !== c.name) h.cycle = 1 + 13 / 168 - h.cycle
+      h.walkClip = c.name
+      h.cycle = (h.cycle + Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long))) % 1
+      out.name = c.name; out.key = c.name; out.pic = h.cycle * (c.take.n - 1); break
+    }
     case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
     case 'squat': out.name = 'squat'; break
     case 'jump': if (h.hop) { out.name = 'hop'; out.key = 'hop' + f.count; out.t = clamp((t - h.hop.t) / h.hop.all * 100, 0, 100); out.blend = 4; break } out.name = f.jumpX > 0 ? 'jumpF' : f.jumpX < 0 ? 'jumpB' : 'jumpN'; out.t = arc(f, y); break
     case 'land': if (h.stood) { out.key = 'idle'; out.t = h.clock; break } out.name = f.hard || f.lag > 8 ? 'landHard' : 'land'; break          // out of a scene nobody lands, the winner already stands
     case 'dash': case 'backdash': { out.name = s; const c = C[s], all = f.d[s === 'dash' ? 'dashF' : 'backF']; out.t = t / all * c.end; break }
-    case 'attack': out.name = f.move; out.key = f.move + f.count; out.blend = clamp(first(f.def) * .62, h.was === 'attack' ? 4 : 3.2, 8); break          // a long wind-up has time to flow out of the stance, a jab has not
-    case 'guard': out.name = f.crouched ? 'guardLow' : 'guard'; out.key = 'guard' + f.count; break
+    case 'attack':
+      // A parry skips the remaining active frames in the rules. Let the limb meet
+      // the guard at the actual contact pose before it turns away into recovery.
+      if (f.stall > 0 && (freeze > 0 || df === 0)) {
+        h.give += freeze
+        out.t = lerp(f.seen, t, smooth(.025, .15, h.give))
+        out.reactionStep = freeze * 30
+      }
+      out.name = f.move; out.key = f.move + f.count; out.blend = clamp(first(f.def) * .62, h.was === 'attack' ? 4 : 3.2, 8); break          // a long wind-up has time to flow out of the stance, a jab has not
+    case 'guard': out.t += early; out.name = f.crouched ? 'guardLow' : 'guard'; out.key = 'guard' + f.count; break
     case 'hit': {
       const kind = f.crouched ? 'hitCrouch' : f.level === 'low' ? 'hitLow' : f.level === 'high' ? (f.rising ? 'hitUp' : f.heavy > 1 ? 'hitHigh2' : 'hitHigh') : f.heavy > 1 ? 'hitMid2' : 'hitMid', all = Math.max(8, f.stunAll || 20)
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count); out.key = 'hit' + f.count; const [from, full, end] = C[out.name].hit, peak = f.heavy ? full : lerp(from, full, .62); const u = t + early; out.pic = u < 4 ? lerp(from, peak, smooth(-1.5, 4, u)) : f.heavy ? peak + (u - 4) * clamp((end - peak) / (all - 4), .28, .95) : lerp(peak, from, smooth(5, all, u)); break      // a light blow only makes the body give and come back
