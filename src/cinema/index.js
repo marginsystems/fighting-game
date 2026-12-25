@@ -151,7 +151,14 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
       if (flash) this.flashing(real, m)
       const s = run; if (!s) { this.pace = 1; const a = director.arc; if (!flash) lens(real, a ? { eye: director.now.eye, at: director.now.at, open: 5.5 * a.w } : null); return }
       s.real += real; if (s.leap) leap(s, m)
-      if (s.own) s.t = d0(s) ? s.t + dt * 60 : Math.min(s.len, s.t + dt * 60); else if (m?.cinema) s.t = clamp(m.cinema.t - 1 + (m.stop > 0 ? 1 : a), s.t, s.len); if (!s.own && !m?.cinema) return finish(s)
+      if (s.own) {
+        // A dash can cross the whole target in one picture. Land on the contact frame
+        // before firing its cues and keep the pose there while the camera moves on.
+        const from = s.t, stop = s.d.holds?.[s.held]?.[0] ?? Infinity
+        if (s.hold <= 0) s.t = Math.min(from + dt * 60, stop, d0(s) ? Infinity : s.len)
+        dt = (s.t - from) / 60
+      } else if (m?.cinema) s.t = clamp(m.cinema.t - 1 + (m.stop > 0 ? 1 : a), s.t, s.len)
+      else return finish(s)
       const d = s.d; move(s, dt, real); while (s.held < (d.holds?.length || 0) && d.holds[s.held][0] <= s.t) s.hold = d.holds[s.held++][1]
       if (s.hold > 0) s.hold -= real; this.pace = s.rush ? 6 : s.hold > 0 ? .012 : d.pace ? read(d.pace, s.t) : 1
       if (d.grade) grade(read(d.grade, s.t, blend), smooth(0, .15, s.real)); this.over = overs(s)

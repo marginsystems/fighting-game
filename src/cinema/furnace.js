@@ -160,7 +160,7 @@ export function furnace(s) {
       [GLASS, ({ u }) => go(cam(at(.42, 1.50, 1.95), at(-.16, 1.45, .35), 33, 1), cam(at(.24, 1.48, 1.40), at(-.10, 1.46, .35), 32, -1), ease(u))],
       // up out of the sand
       // the lens goes up with the face and the hands
-      [CAST, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [.05, .05, 0]), 14); return go(cam([.02, .62, .62], [HOOK[0], Math.max(.62, h[1]), HOOK[2]], 44, 4, h), cam([.24, Math.max(.60, h[1] - .02), .50], [HOOK[0], Math.max(.62, h[1] + .16), HOOK[2]], 36, -2, h), ease(k.u * 1.5)) }],
+      [CAST, (k) => { const h = follow(k, 'h', k.s.p('b', 'head', [.05, .05, 0]), 14); return go(cam([.02, .62, .62], [HOOK[0], Math.max(.62, h[1]), HOOK[2]], 44, 4, h), cam([.24, Math.max(.60, h[1] - .02), .50], [HOOK[0], Math.max(.62, h[1] + .135), HOOK[2]], 36, -2, h), ease(k.u * 1.5)) }],
       [COLD, ({ u }) => go(cam([1.55, .42, 2.95], [.24, 1.26, -.15], 44, -3), cam([1.00, .60, 3.10], [-.10, 1.24, .20], 40, 0), ease(u))],
       [460, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.05, .02, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .45); return go(cam(add(m, [-.12, .06, 1.50]), add(m, [0, .06, 0]), 36, 0, m), cam(add(m, [.04, .12, 1.16]), add(m, [.02, .07, 0]), 35, -2, m), ease(k.u)) }],
       [506, (k) => { const m = mix3(follow(k, 'h', k.s.p('b', 'head', [.06, .04, 0]), 9), follow(k, 'a', k.s.p('a', 'head', [.05, .05, 0]), 5), .52); return go(cam(add(m, [.34, .16, .84]), add(m, [0, .01, 0]), 34, 2, m), cam(add(m, [.26, .12, .70]), add(m, [.01, .01, 0]), 31, 0, m), ease(k.u)) }],

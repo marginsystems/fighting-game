@@ -9,8 +9,18 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sign = (x) => (x < 0 ? -
 // what a blow costs: how much it wears a combo out and how much of the juggle budget it takes
 const COST = { light: 1.2, solid: 1.6, lash: .4, heavy: 1.8, crush: 2.2 }, SCALE = [1, .95, .87, .78, .69, .61, .53, .46, .4, .35, .31, .28]
 const scale = (n) => { const i = Math.min(SCALE.length - 1, Math.floor(n)), j = Math.min(SCALE.length - 1, i + 1); return SCALE[i] + (SCALE[j] - SCALE[i]) * (n - Math.floor(n)) }
-// are these the keys that were pressed last, all within 50 steps, whatever came between them
-const typed = (trail, keys, now) => { let i = keys.length - 1; for (let j = trail.length - 1; j >= 0 && i >= 0; j--) { if (now - trail[j][1] > 50) break; if (trail[j][0] === keys[i]) i--; else if (j === trail.length - 1) break } return i < 0 }
+function typed(trail, keys, now, guided) {
+  // The prompt starts with an empty trail. Each new press must continue the
+  // visible sequence or begin a fresh one, however long the player waited.
+  if (guided) {
+    const start = trail.length - keys.length
+    return start >= 0 && keys.every((key, i) => trail[start + i][0] === key)
+  }
+  // Old tapes allow intervening presses but expire after 50 steps.
+  let i = keys.length - 1
+  for (let j = trail.length - 1; j >= 0 && i >= 0; j--) { if (now - trail[j][1] > 50) break; if (trail[j][0] === keys[i]) i--; else if (j === trail.length - 1) break }
+  return i < 0
+}
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
 const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
@@ -43,7 +53,8 @@ export class Fighter {
 export class Match {
   // finishers: the loser of the match stands up once more and the winner may choose how it ends
   // fighters: the table with the numbers of both   meets: a blow closes the last gap itself, in the stop. The recorded fighters do that in the picture (src/anim/mocap/apart.js)
-  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, scenes = CINEMA, fighters = FIGHTERS, meets = false } = {}) {
+  constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, guidedFinish = false, scenes = CINEMA, fighters = FIGHTERS, meets = false } = {}) {
+    this.guidedFinish = guidedFinish === true
     this.f = [new Fighter(a, 0, fighters), new Fighter(b, 1, fighters)]; this.fighters = fighters; this.meets = meets; this.near = null; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
     this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
@@ -201,7 +212,7 @@ export class Match {
   }
   // the one who was hit is free again: the count of the attacker starts over, and the victim may be launched, walled and bounced anew
   dropped(attacker) {
-    if (attacker.dealt) this.send('combo', { side: attacker.side, hits: 0 }); attacker.dealt = 0; attacker.worn = 0; attacker.comboDamage = 0
+    if (attacker.dealt || attacker.comboDamage) this.send('combo', { side: attacker.side, hits: 0 }); attacker.dealt = 0; attacker.worn = 0; attacker.comboDamage = 0
     const victim = this.f[1 - attacker.side]; victim.juggle = victim.launched = 0; victim.walled = victim.bounced = false; victim.bounceV = 0
   }
 
@@ -270,7 +281,10 @@ export class Match {
     if (!s.firm && s.t <= (c.tech || 0) && o.buf.some((b) => b[0] === 'G')) return this.tear(f, o)
     while (s.k < c.hits.length && s.t >= c.hits[s.k][0]) {
       const [, share] = c.hits[s.k++], dmg = Math.round(s.dmg * share * Math.max(.5, s.scale)), last = s.k === c.hits.length
-      this.hurt(f, o, dmg, { noKill: !last }); this.send('hit', { x: s.x + s.face * 1, y: 1.1, dmg, side: o.side, by: f.side, kind: last ? 'crush' : 'solid', scene: s.id, n: s.k - 1, last, dir: s.face, combo: f.dealt })
+      // A super has an opening strike, a grab has none. Count the scene's blows
+      // for the HUD and results without changing the scaling of later attacks.
+      const combo = f.dealt + s.k
+      this.hurt(f, o, dmg, { noKill: !last }, combo); this.send('hit', { x: s.x + s.face * 1, y: 1.1, dmg, side: o.side, by: f.side, kind: last ? 'crush' : 'solid', scene: s.id, n: s.k - 1, last, dir: s.face, combo })
     }
     if (s.t < s.len) return
     const e = c.end; this.cinema = null
@@ -417,7 +431,7 @@ export class Match {
       this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0, move: shot ? 'shot' : move }); return 'armor'
     }
     const swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
-    if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
+    if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.hurt(f, o, 0, h); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
     const cost = h.j ?? COST[h.kind], dmg = Math.round(h.dmg * scale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? EASY : 1)); f.dealt = n + 1; f.worn += cost; if (!shot) f.landed = 'hit'
     const wasAir = o.y > 0 || o.state === 'float' || o.state === 'wall', high = y - o.y
     o.hitDir = from; o.level = high > o.d.chin ? 'high' : high < o.d.tall * .34 ? 'low' : 'mid'; o.heavy = h.dmg >= 90 || h.kind === 'heavy' || h.kind === 'crush' ? 2 : h.dmg >= 50 ? 1 : 0
@@ -442,10 +456,10 @@ export class Match {
     if (gone) this.fallen.push({ f, o, x, y, dir: from }); else if (this.phase === 'daze') this.fall(o, from, 2)
     return 'hit'
   }
-  hurt(f, o, dmg, h) {
+  hurt(f, o, dmg, h, hits = f.dealt) {
     if (this.phase !== 'fight') return
     f.comboDamage += dmg; o.hp = Math.max(h.noKill || this.training ? Math.min(o.hp, 1) : 0, o.hp - dmg)
-    if (f.dealt > 1 || this.cinema) this.send('combo', { side: f.side, hits: Math.max(f.dealt, 1) + (this.cinema ? this.cinema.k : 0), dmg: f.comboDamage })
+    if (hits > 1) this.send('combo', { side: f.side, hits, dmg: f.comboDamage })
   }
 
   flyShots() {
@@ -491,12 +505,12 @@ export class Match {
   choose() {
     const w = this.f[this.winner], now = this.beat, list = FINISHERS[w.who], pressed = w.trail.at(-1)
     let pick = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
-    if (!pick && pressed && pressed[1] === now) pick = list.find(({ keys }) => typed(w.trail, keys, now))
+    if (!pick && pressed && pressed[1] === now) pick = list.find(({ keys }) => typed(w.trail, keys, now, this.guidedFinish))
     if (pick) { this.phase = 'finisher'; this.p = 0; this.finisher = pick.id; if (w.y <= 0) w.go('idle'); w.buf.length = 0; this.send('finisher', { id: pick.id, side: w.side, name: pick.name }) }
     else if (this.p >= CHOOSE) this.fall(this.f[1 - this.winner], w.face)
   }
   // how many keys of each finisher are right so far, for the interface
-  typed() { const w = this.f[this.winner]; return FINISHERS[w.who].map(({ keys }) => { for (let n = keys.length; n > 0; n--) if (typed(w.trail, keys.slice(0, n), this.beat)) return n; return 0 }) }
+  typed() { const w = this.f[this.winner]; return FINISHERS[w.who].map(({ keys }) => { for (let n = keys.length; n > 0; n--) if (typed(w.trail, keys.slice(0, n), this.beat, this.guidedFinish)) return n; return 0 }) }
   // no finisher: the loser goes down by one more blow or by nothing at all
   fall(o, dir, hard = 1) { if (o.state !== 'float') { o.go('float'); o.vx = dir * 1.1 * hard; o.vy = o.vy0 = 1.7 * hard; o.y = o.top = .02; o.kick = false } o.dead = true; o.beaten = false; this.phase = 'ending'; this.p = 0; this.done = true }
   // the scene of the finisher is over: the loser lies where they stood

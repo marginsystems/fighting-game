@@ -248,3 +248,38 @@
 [data-shape=tall] .versus .lead { font-size: 1.3em; margin-top: .5em } [data-shape=tall] .one { left: calc(1.8em + var(--safe-l)); bottom: 28.5%; width: 82% } [data-shape=tall] .two { right: calc(1.8em + var(--safe-r)); bottom: 7%; width: 82% } [data-shape=tall] .versus .cast { height: 8em }
 [data-shape=tall] .result .col { width: auto } [data-shape=tall] .result .cast { --block: 0; height: 4.6em; width: 100%; aspect-ratio: auto } [data-shape=tall] .result .col { justify-content: flex-end } [data-shape=tall] .result .scrim { background: linear-gradient(0deg, rgba(8, 8, 8, .94), rgba(8, 8, 8, .88) 34%, rgba(8, 8, 8, .66) 47%, rgba(8, 8, 8, .22) 57%, transparent 65%) } [data-shape=tall] .finish { bottom: auto; top: calc(2.6em + var(--safe-t)) } [data-shape=tall] .pair { gap: .8em } [data-shape=tall] .card .nm { font-size: 1.8em } [data-shape=tall] .finish .time { width: 16em } [data-shape=tall] .numbers::before { top: -2.6em; bottom: -2.6em; background: radial-gradient(50% 50%, rgba(6, 6, 6, .74), rgba(6, 6, 6, .46) 56%, transparent) } [data-shape=tall] .numbers { bottom: auto; top: 35%; gap: .7em } [data-shape=tall] .numbers .nm { display: none }
 :is([data-shape=tall], [data-shape=mini]) .mv { grid-template-columns: 9.4em 1fr 4.6em } :is([data-shape=tall], [data-shape=mini]) .mv .more { display: none } :is([data-shape=tall], [data-shape=mini]) .mv.say { grid-template-columns: 9.4em 6.3em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run { grid-template-columns: 5.4em 1fr } :is([data-shape=tall], [data-shape=mini]) .mv.run .in { gap: .3em .48em } :is([data-shape=tall], [data-shape=mini]) .mv .tx { padding: .5em 0 }
+
+/* Training. Linked keys belong to one move. A filled key has connected. */
+.drill:not([hidden]) {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t) + 9.2em);
+  display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  gap: .95em; padding: .4em 1.45em; font-size: clamp(12px, 1.12vw, 19px);
+  background: linear-gradient(90deg, transparent, #100e0de8 8%, #100e0de8 92%, transparent);
+}
+.drill strong { font: 700 1.12em/1 "LR Display", sans-serif; text-transform: uppercase; letter-spacing: .05em }
+.drill .link { position: relative; display: flex; gap: .12em }
+.drill .link + .link::before { content: ''; position: absolute; right: calc(100% + .35em); top: 40%; width: .34em; height: .34em; border: solid #bfafa2; border-width: 1px 1px 0 0; transform: rotate(45deg) }
+.drill .key { margin: 0; font-size: 1em }
+.drill .waiting { color: #c2bbb2 }
+.drill .landed .key { color: #1e1409; background: var(--hot) }
+.drill[data-result=done] strong { color: var(--hot) }
+.drill[data-result=lost] strong { color: #ff9077 }
+.drill .next .key, .finish .key.next { color: #fff4d8; outline: 2px solid var(--hot); outline-offset: 1px; background: #7d360bc9; box-shadow: 0 0 .8em #ff82244a }
+[data-shape=low] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
+[data-shape=mini] .drill { top: calc(18% + var(--safe-t)); font-size: 10px }
+[data-shape=tall] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
+[data-shape=tall][data-thumbs] .drill { top: calc(var(--under) + 14px) }
+@media (max-width: 430px), (max-height: 300px) { .drill[data-result=""] strong { display: none } }
+
+/* Finishers. Keep the alternative readable while a sequence is in progress. */
+.finish .card { position: relative; border-bottom: 2px solid transparent; padding-bottom: .75em }
+.finish .card .in { gap: .55em }
+.finish .card .key { box-shadow: inset 0 0 0 1px #e7ddca66 }
+.finish .card.active, .finish:not(.picked) .card:hover { border-color: var(--hot); color: #ffcc89; background: linear-gradient(transparent, #e47b1c26) }
+.finish .card.other:not(:hover) { color: #d4c9bb }
+.finish .time { position: relative; margin-top: 1em; background: #fff2dc3d }
+.finish .left { background: var(--hot); transform-origin: left; box-shadow: 0 0 .6em #ff921c77 }
+.finish .seconds { position: absolute; top: 50%; left: calc(100% + .7em); transform: translateY(-50%); font: 700 max(12px, 1em)/1 "LR Text", sans-serif; font-variant-numeric: tabular-nums }
+.finish.urgent .left { background: #ff5d38 }
+.finish.urgent .seconds { color: #ff9274 }
+.finish.picked .time { visibility: hidden }

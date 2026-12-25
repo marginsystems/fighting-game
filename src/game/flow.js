@@ -6,6 +6,7 @@ import { IN, CHOOSE } from '../sim/match.js'
 import { frameData } from '../sim/frames.js'
 import { createAI } from './ai.js'
 import { createRun, arcade, RUNGS } from './ladder.js'
+import { createDrill } from './drills.js'
 import { createPartner } from './training.js'
 import { createHints } from './hints.js'
 import { createTape, readTape } from './replay.js'
@@ -19,11 +20,12 @@ const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) }
 const other = (who) => (who === 'sable' ? 'mako' : 'sable'), name = (who) => FIGHTERS[who].name[0] + FIGHTERS[who].name.slice(1).toLowerCase()
 
 export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face, score = arcade }) {
-  const { settings, data } = memory, partner = createPartner(), training = { dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
+  const { settings, data } = memory, partner = createPartner(), training = { drill: 'ground', dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
   // place: what the player sees (title, select, names, fight, pause, result). kind: what runs (demo, ladder, versus, training, show). mode: what was chosen on the title
   let place = 'off', kind = null, mode = 'ladder', run = null, pair = [data.who, other(data.who)], sets = [0, 0], tape = null, last = null, player = null, scene = null, first = true, sums = [], over = false, seed = 11, turn = 0, seen = -1, lit = '', held = 0
   const human = (side) => !!PEOPLE[kind]?.[side], playing = () => place === 'fight' && !over && human(0)
   const say = (what, d) => { if (kind !== 'demo') safe(() => ui.call?.(what, d)) }, song = (what) => safe(() => audio.music?.(what)), shut = () => { if (ui.open) safe(() => ui.close?.()) }
+  const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)))
   const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory })
   // black film bars while a scene runs; the fight display steps aside by itself and comes back
   let wide = false; const bars = (on) => { if (on !== wide) { wide = on; safe(() => ui.letterbox?.(on)) } }
@@ -35,9 +37,12 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   let acts = [], wait = 0; const enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
   function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
+    // Store the command rule on new tapes. Legacy playback keeps its original window.
+    if (what === 'versus' || what === 'ladder') rules = { ...rules, guidedFinish: true }
     cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free }); tape = createTape({ who: people, rules, name: foe, free }); game.intro = intro; game.paused = false
     const on = human(0); if (on) shut(); hints.on = what === 'ladder'; input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
     safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
+    drill.start(game.match.f[0], what === 'training' ? training.drill : 'off', input.deviceFor?.(0))
     acts = intro ? [...game.match.f] : []; wait = 0; goes = null; if (intro) { bars(true); enter(game.match) }
   }
   // another picture: the camera whips away from this one and comes back to that one
@@ -106,6 +111,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // after every picture. real: true seconds
   function update(real) {
     if (!game.paused) shots.update(real); const m = game.match; hints.update(real, m, place !== 'fight' || game.paused); if (place !== 'fight' || over || game.paused) return
+    if (kind === 'training') drill.update(real, m.f[0], input.deviceFor?.(0))
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
     const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
     if (m.phase === 'ending' && m.match && m.done && lying && m.p > (m.late ? 60 : END)) finish(m)
@@ -188,7 +194,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       case 'finisher': if (m.phase === 'daze' && human(m.winner)) game.tap(m.winner, FINISHERS[m.f[m.winner].who].findIndex((f) => f.id === d.id) === 1 ? IN.Y : IN.X); break
       case 'touch': input.touch(d.held); break
       case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
-      case 'train': if (d.name in training) { training[d.name] = d.value; help() } break
+      case 'train': if (d.name in training) { training[d.name] = d.value; help(); if (d.name === 'drill' && kind === 'training') drill.start(m.f[0], d.value, input.deviceFor?.(0)) } break
       case 'bind': input.change(d.player, d.button, d.code); tell(); break
       case 'hint': hints.close(); break
     }
@@ -198,6 +204,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   events.on('round', ({ n, final }) => { first = true; if (kind !== 'training') say(final ? 'final' : 'round', { n }) }); events.on('fight', () => { if (kind !== 'training') say('fight') })
   events.on('timeup', () => say('time')); events.on('extra', () => say('extra')); events.on('ko', (e) => { if (e.double) say('double'); else if (!e.match || !game.match.finishers) say('ko') })
   events.on('hit', (e) => {
+    if (game.match.phase === 'daze') return
     if (e.armor) return say('armour', { side: e.side }); const s = sums[e.by]; if (s) { s.hits++; s.damage += e.dmg; s.combo = Math.max(s.combo, e.combo || 1) }
     if (e.counter) say('counter', { side: e.by }); else if (e.punish) say('punish', { side: e.by }); else if (first && e.dmg && !e.last && kind !== 'training') say('first', { side: e.by }); if (e.dmg) first = false; hints.hear('hit', e)
   })

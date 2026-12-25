@@ -11,7 +11,7 @@ import { marker } from './mark.js'
 
 // the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
 const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
-export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, rumble: true, hints: true, dummy: 'stand', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, rumble: true, hints: true, dummy: 'stand', drill: 'ground', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
@@ -110,8 +110,10 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   }
   // what the dummy does and what training shows
   const options = () => {
-    const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') }, { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
-    s.fill = () => { for (const n of ['dummy', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
+    const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') },
+      { kind: 'pick', text: 'Combo drill', name: 'drill', value: config.drill, options: [['ground', 'Ground chain'], ['sweep', 'Low sweep'], ['air', 'Air chase'], ['off', 'Off']], change: train('drill') },
+      { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
+    s.fill = () => { for (const n of ['dummy', 'drill', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
   }
   const train = (name) => (value) => { config[name] = value; panel.look(); act('train', { name, value }) }
 
@@ -157,33 +159,72 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
 
   /* ---- finisher prompt: two ways to end it, with their keys and the time that is left ---- */
   const finish = (() => {
-    const row = el('div.fin.pair'), line = el('i.left'), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = []
+    const row = el('div.fin.pair'), line = el('i.left'), seconds = el('span.seconds', { 'aria-hidden': 'true' }), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line, seconds)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = [], duration = 0
     return {
       // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1
-      show(items, { face = 1, player = 0, device, restore = false } = {}) {
+      show(items, { face = 1, player = 0, device, time = 0, restore = false } = {}) {
         if (!items?.length) { m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
         // There may be only a few steps left after a pause. Allow a tap at once.
+        box.classList.remove('picked', 'urgent')
+        if (!restore) duration = time
+        seconds.textContent = time.toFixed(1) + 's'
         cards = items.map((f, i) => {
           const steps = signs(f.keys || f.input || [], labels(player, device), face), lit = steps.map((e) => { const hot = el('i.hot', [...e.childNodes].map((n) => n.cloneNode(true))); e.append(hot); return move(hot, { o: 0 }) })
           const e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 })
           if (restore) cm.set({ x: 0, o: 1 }); else cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05)
-          return { id: f.id, e, lit, cm }
+          return { id: f.id, e, steps, lit, cm }
         })
         row.replaceChildren(...cards.map((c) => c.e)); t.set({ sx: 1, o: 1 })
         if (restore) m.set({ y: 0, o: 1 }); else m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT)
         return Promise.resolve()
       },
-      remaining(fraction) { t.set({ sx: clamp(fraction) }) },
+      remaining(fraction) {
+        const left = duration * clamp(fraction)
+        const text = (Math.ceil(left * 10) / 10).toFixed(1) + 's'
+        if (seconds.textContent !== text) seconds.textContent = text
+        box.classList.toggle('urgent', left <= 1.5)
+        t.set({ sx: clamp(fraction) })
+      },
       // how many keys of which finisher are already right; done = this one happens: it goes to the middle, the other one and the time leave
-      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP) } if (done) t.to({ o: 0 }, SNAP) },
+      step(id, n, done) {
+        for (const c of cards) {
+          const mine = c.id === id, active = mine && n > 0
+          c.e.classList.toggle('active', active)
+          c.e.classList.toggle('other', !mine && n > 0)
+          c.lit.forEach((h, i) => {
+            c.steps[i].classList.toggle('next', active && i === n)
+            h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)
+          })
+          if (done) {
+            c.e.style.pointerEvents = 'none'
+            c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP)
+          }
+        }
+        if (done) { box.classList.add('picked'); t.to({ o: 0 }, SNAP) }
+      },
     }
   })()
 
   /* ---- numbers of the last move, in training ---- */
   const panel = (() => {
     const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) } }), name = words('nm', ''), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
+    const cue = el('div.drill', { hidden: true, role: 'status' })
+    layer.append(cue)
+    let progress
+    function drill(d) {
+      progress = d
+      cue.hidden = !progress || !!now
+      if (!d) return
+      const steps = combos(d.who)[d.index], keys = labels(0, d.device)
+      const title = d.note || ['Low sweep', 'Ground chain', 'Air chase'][d.index]
+      cue.dataset.result = d.note === 'Complete' ? 'done' : d.note ? 'lost' : ''
+      cue.replaceChildren(el('strong', title), ...steps.map((step, i) => {
+        const state = i < d.at ? 'landed' : i === d.at ? 'next' : 'waiting'
+        return el('span.link.' + state, signs(step, keys, d.face))
+      }))
+    }
     // it comes with the first move, not empty, and makes room for every screen
-    const p = { on: false, full: false, look() { const v = p.on && p.full && config.numbers && !now; m.to({ y: v ? 0 : 20, o: v ? 1 : 0 }, v ? SOFT : SNAP) }, show(on) { p.on = on; p.full &&= on; p.look() }, set(o) { p.full = true; const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')); p.look() } }; return p
+    const p = { drill, on: false, full: false, look() { cue.hidden = !progress || !!now || !p.on; const v = p.on && p.full && config.numbers && !now; m.to({ y: v ? 0 : 20, o: v ? 1 : 0 }, v ? SOFT : SNAP) }, show(on) { p.on = on; p.full &&= on; p.look() }, set(o) { p.full = true; const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')); p.look() } }; return p
   })()
 
   /* ---- sound on or off, always one click away outside of a fight ---- */

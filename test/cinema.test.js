@@ -43,6 +43,41 @@ function stage(id, side, x, fps = 60, props = null) {
   return { cinema, cast, m, tick, director, face, f, o, slams }
 }
 
+test('a finisher stops on fractional contact frames while cues and the camera keep their own clocks', () => {
+  for (const fps of [30, 60, 120]) {
+    const g = stage('cuts', 0, -.6, fps), s = g.cinema.now(), cues = [], at = 108.5
+    s.d.holds = [[at, .11]]
+    s.d.cues = [[at, (q) => cues.push(q.t)], [at + .01, (q) => cues.push(q.t)]]
+    s.d.pace = [[0, .85]]
+    for (let i = 0; i < 4 * fps && !s.held; i++) g.tick(1 / fps)
+    assert.deepEqual(cues, [at])
+    assert.equal(g.cinema.over[0].t, at)
+    const start = s.real, camera = s.r
+    for (let i = 0; i < fps && s.hold > 0; i++) {
+      g.tick(1 / fps)
+      assert.equal(s.t, at)
+      assert.equal(s.dt, 0)
+      assert.deepEqual(cues, [at])
+    }
+    assert.ok(s.r > camera)
+    g.tick(1 / fps)
+    assert.ok(Math.abs(s.real - start - .11) <= 1 / fps)
+    assert.ok(s.t > at)
+    assert.deepEqual(cues, [at, s.t])
+  }
+})
+
+test('skipping during a finisher hold reaches the last pose without waiting on later hits', () => {
+  const g = stage('breaker', 0, -.6), s = g.cinema.now()
+  for (let i = 0; i < 600 && !s.held; i++) g.tick(1 / 60)
+  assert.ok(s.hold > 0)
+  g.cinema.skip()
+  g.tick(1 / 60)
+  assert.equal(s.t, s.len)
+  assert.equal(s.hold, 0)
+  assert.equal(g.cinema.active, null)
+})
+
 test('a slam is felt where it lands: the door of the furnace shuts in the back of the hall, the first blow falls in the ring', () => {
   const g = stage('furnace', 1, -.6); for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60)
   assert.equal(g.slams[0].z, 0); assert.ok(g.slams.at(-1).z < -3, `the last one at ${JSON.stringify(g.slams.at(-1))}`); assert.ok(g.slams.every((e) => [e.x, e.z, e.power].every(Number.isFinite)))

@@ -90,6 +90,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
     // the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.js gives them
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
+    drill: kit.panel.drill,
     training(d) { kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause })
     // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them
