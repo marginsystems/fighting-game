@@ -32,52 +32,55 @@ ${AIR}${LIT}${FLOOD}${REFLECT}
 // the light that was measured at the chest of this worker, from six sides, cold and hot
 vec3 side(int i) { return pow(texelFetch(tLight, ivec2(i, vRow), 0).rgb, vec3(2.5)); }
 vec3 arrive(vec3 n, float over) { vec3 s = n * n; int x = n.x < 0. ? 1 : 0, y = n.y < 0. ? 3 : 2, z = n.z < 0. ? 5 : 4; if (n.y > 0.) s.y *= over; return ((side(x) * s.x + side(y) * s.y + side(z) * s.z) * uCool + (side(x + 6) * s.x + side(y + 6) * s.y + side(z + 6) * s.z) * uHot) * uReach; }
-// crumpled foil: pieces that press against each other, each tilted its own way and a little bowed. xy: which way the surface leans, z: how far it is to the crease, counted in pieces
+// folded cloth: the slope of a surface that runs on without a break and is bent sharply along lines. soft: how wide a bend is, counted in folds. xy: the slope, z: 1 in a bend
 vec3 toss(vec2 q) { vec3 a = fract(q.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yxz + 33.33); return fract((a.xxy + a.yzz) * a.zyx); }
-vec3 foil(vec2 u, float tilt, float bow) {
-  vec2 c = floor(u), f = u - c, id = c, own = vec2(0.); float a = 9., b = 9.;
-  for (int j = 0; j < 9; j++) { vec2 g = vec2(j % 3 - 1, j / 3 - 1), d = g + toss(c + g).xy - f; float s = dot(d, d); if (s < a) { b = a; a = s; id = c + g; own = d; } else b = min(b, s); }
-  return vec3((toss(id + 57.).xy - .5) * tilt - own * bow, sqrt(b) - sqrt(a));
+vec3 bends(vec2 u, float soft) {
+  vec2 i = floor(u), f = u - i, w = f * f * f * (f * (f * 6. - 15.) + 10.), s = 30. * f * f * (f * (f - 2.) + 1.), a = toss(i).xy * 2. - 1., b = toss(i + vec2(1., 0.)).xy * 2. - 1., c = toss(i + vec2(0., 1.)).xy * 2. - 1., d = toss(i + 1.).xy * 2. - 1.;
+  float o = dot(a, f), p = dot(b, f - vec2(1., 0.)) - o, q = dot(c, f - vec2(0., 1.)) - o, k = dot(d, f - 1.) - o - p - q, h = o + w.x * p + w.y * q + w.x * w.y * k, r = sqrt(h * h + soft * soft);
+  return vec3((a + w.x * (b - a) + w.y * (c - a) + w.x * w.y * (a - b - c + d) + s * (w.yx * k + vec2(p, q))) * h / r, soft / r);
 }
 void main() {
   vec4 col = texture(tColour, vUv, uSoft), mk = texture(tMask, vUv, uSoft); vec3 m = mk.rgb, q = texture(tNormal, vUv, uSoft).rgb * 2. - 1., v = normalize(cameraPosition - vAt); float close = smoothstep(.0065, .0015, length(fwidth(vAt)));          // 1: near enough to see the cloth itself
   bool inner = gl_FrontFacing == (dot(cross(vX, vY), vZ) < 0.);          // the inside of a collar or a sleeve. Half the people are mirrored, their faces turn the other way round
   vec3 n = normalize(vX * q.x + vY * q.y + vZ * q.z); if (inner) n = -n; float nv = dot(n, v); if (nv < .03) n = normalize(n + v * (.03 - nv)); nv = clamp(dot(n, v), .03, 1.);
   int part = int(vKind.x + .5); bool gone = part == 1 && vRim < .05 + .60 * clamp((col.g - .15) * 2.5, 0., 1.);          // a beard ends in hairs, not in a cut edge
-  if (part == 2) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands without the hard patches. The picture is plain grey here (mean .34 to .40 on the five bodies), the colour of glove or skin comes from the tint below
+  if (part == 2 || part == 9) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands and scarves without the hard patches. The picture is plain grey here (mean .35 to .42 on the five bodies), the colour of glove, skin or cloth comes from the tint below
   float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .34 + .32 * (1. - smoothstep(.28, .46, col.g)) : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
   vec3 tint = vTint.rgb, glow = vec3(0.); float dyed = col.a; if (part == 3) { tint = mix(vTwo.rgb, tint, dyed); dyed = 1.; }          // a jacket is dyed everywhere: its alpha says which of the two colours
   if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., dyed), shine = vec3(0.);
-  bool gold = (part == 7 || part == 15) && m.b > .5, suit = !gold && vTwo.a > .5 && (part == 3 || part == 4 || part == 15); float px = length(fwidth(vUv)); vec3 wide = n;
+  bool gold = (part == 7 || part == 15) && m.b > .5, suit = !gold && vTwo.a > .5 && (part == 3 || part == 4 || part == 15); float px = length(fwidth(vUv)), away = smoothstep(12.5, 17.5, distance(cameraPosition, vAt));
+  vec2 gx = dFdx(vUv), gy = dFdy(vUv); vec3 ax = dFdx(vAt), ay = dFdy(vAt), along, across; { vec2 ux = gx * mat2(.8, -.6, .6, .8), uy = gy * mat2(.8, -.6, .6, .8); float way = ux.x * uy.y - ux.y * uy.x < 0. ? -1. : 1.; along = way * (ax * uy.y - ay * ux.y); across = way * (ay * ux.x - ax * uy.x); along /= length(along) + 1e-9; across /= length(across) + 1e-9; }          // which way the cloth runs on the body: the two directions of its picture
+  // the shape of the body without its folds, for all light that comes round from behind: on folds it would break into bright scraps. Where the far picture mixes two sides of the body it is no direction any more
+  vec3 wide = textureLod(tNormal, vUv, max(log2(px * float(textureSize(tNormal, 0).x)), 0.) + 2.5).rgb * 2. - 1.; float sure = .85 * smoothstep(.45, .80, length(wide)); wide = vX * wide.x + vY * wide.y + vZ * wide.z; wide = mix(n, wide / max(length(wide), .001) * (inner ? -1. : 1.), sure); wide /= max(length(wide), .001); float round_ = 1. - clamp(dot(wide, v), .03, 1.);
   if (gold) { shine = vec3(.90, .55, .17); rough = .16; c *= .10; }          // the gold on a heat visor
-  else if (suit) {                                                 // aluminium cloth. Countless creases break the mirror, so half of its shine is broad (wide), and pieces of five centimetres glint in the other half. From near the small creases show too
-    vec3 w = textureLod(tNormal, vUv, max(log2(px * 2048.), 0.) + 3.).rgb * 2. - 1.; wide = normalize(mix(n, normalize(vX * w.x + vY * w.y + vZ * w.z), .5)); shine = vec3(.35, .357, .364) * (.8 + .4 * col.g); rough = .3; c = vec3(.1) * (.4 + 1.2 * col.g);
-    vec2 u = vUv * mat2(.8, -.6, .6, .8) + q.xy * .02; float k = smoothstep(.3, .1, px * 170.), edge = max(.12, px * 72.); vec3 big = foil(u * 60., mix(1.2, .6, close), mix(.2, .6, close)), small = vec3(0., 0., 1.); if (k > 0.) { small = foil(u * 170. + 9., .3, .4); small.xy *= k; }
-    vec3 aside = normalize(cross(n, abs(n.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), up = cross(aside, n); n = normalize(n + aside * (big.x + small.x) + up * (big.y + small.y)); if (dot(n, v) < .03) n = normalize(n + v * (.03 - dot(n, v)));
-    shine *= 1. - .35 * (smoothstep(edge, 0., big.z) * .12 / edge + .5 * k * smoothstep(.2, 0., small.z));
+  else if (suit) {                                                 // aluminium cloth. Folds of 16, 6 and 2 cm run over it, so the hall stands in it in bent streaks. A part of its shine is broad (wide): that comes from the creases too small to see. From far away they run together, and the cloth is brighter and more even: as a clear mirror of a dim hall it looked like glass before the brick wall
+    shine = vec3(.54, .55, .56) * (.8 + .4 * col.g); rough = .22; c = vec3(mix(.03, .05, away)) * (.4 + 1.2 * col.g);
+    vec2 u = vUv * mat2(.8, -.6, .6, .8); float lie = part == 15 ? .95 : .45 + .75 * smoothstep(-.7, .7, sin(u.x * 41. + 2. * sin(u.y * 29.)) + .6 * sin(u.y * 53.)), k = smoothstep(.45, .12, px * 130.);          // here it lies smooth, there it is crumpled
+    vec3 one = bends(u * 19., max(.05, px * 19.)), two = bends(u * 47. + one.xy * .22, max(.06, px * 47.)), few = k > 0. ? bends(u * 130. + two.xy * .3, max(.08, px * 130.)) * k : vec3(0.); vec2 bend = (one.xy * .95 + two.xy * .62 + few.xy * .28) * lie;
+    n = normalize(n - along * bend.x - across * bend.y); if (dot(n, v) < .03) n = normalize(n + v * (.03 - dot(n, v))); shine *= 1. - .30 * max(one.z, two.z * .8) * lie;
   }
   vec3 ex = dFdx(n), ey = dFdy(n); if (suit) rough = pow(min(rough * rough * rough * rough + min(.5 * (dot(ex, ex) + dot(ey, ey)), .3), 1.), .25);          // creases smaller than a pixel shine broadly, they do not flicker
   if (part == 1) c = mix(vSkin.rgb, c + vec3(.012, .009, .006), .22 + .78 * smoothstep(.1, 1., vRim));          // and gets thin on the way there
   if (part == 0 && mouth > .1) {                                   // open mouth: dark red inside, a row of teeth under the upper lip
-    float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = texture(tMask, vUv + vec2(0., uTeeth), uSoft).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
+    float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = textureGrad(tMask, vUv + vec2(0., uTeeth), gx * exp2(uSoft), gy * exp2(uSoft)).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
     c = mix(c, mix(vec3(.050, .012, .010), vec3(.17, .145, .115), teeth), open * .92); }
   else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 2.2; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
-  float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(1. - nv, 3.) * (part == 6 || part == 7 || part == 12 || shine.r > 0. ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
+  float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(round_, 3.) * (part == 6 || part == 7 || part == 12 || shine.r > 0. ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
   vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vSkin.a, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);
   // the lamps themselves only give highlights and the thin light round the edge: their light on the cloth is in the measured points
-  lamp(uPourAt, uPourCol * uHot, .3, vAt, n, v, a, no, sB); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vAt, n, v, a, no, sB); vec3 back = uPourAt - vAt; float far = dot(back, back) + .3, past = mix(.2, 1., smoothstep(.75, 1.45, vHigh)) * mix(.45, 1., ao);
+  lamp(uPourAt, uPourCol * uHot, .3, vAt, n, v, a, no, sB); lamp(uDoorAt, uDoorCol * uHot * uDoor, .5, vAt, n, v, a, no, sB); vec3 back = uPourAt - vAt; float far = dot(back, back) + .3, past = mix(.2, 1., smoothstep(.75, 1.45, vHigh)) * mix(.45, 1., ao) * (part == 9 || part == 14 ? .3 : 1.);          // a scarf or a collar lies in the shadow of head and shoulders
   dif += uPourCol * uHot / far * fuzz * .5 * smoothstep(-.5, .6, dot(n, back) / sqrt(far)) * past; spe += sB * past;
-  vec3 fire = uDoorAt - vAt; far = dot(fire, fire) + .6; glow += uDoorCol * uHot * uDoor / far * (.16 + c * 1.5) * smoothstep(.20, .92, 1. - nv) * smoothstep(-.85, .15, dot(n, fire) / sqrt(far)) * past;          // whoever stands before the open furnace gets a glowing edge, on dark cloth too: the fibres catch it, and the opening is so wide that its light reaches round
+  vec3 fire = uDoorAt - vAt; far = dot(fire, fire) + .6; glow += uDoorCol * uHot * uDoor / far * (.16 + c * 1.5) * smoothstep(.20, .92, round_) * smoothstep(-.85, .15, dot(n, fire) / sqrt(far)) * past;          // whoever stands before the open furnace gets a glowing edge, on dark cloth too: the fibres catch it, and the opening is so wide that its light reaches round
   for (int i = 0; i < 4; i++) { vec3 l = uLampAt[i] - vAt; float cone = smoothstep(.35, .75, l.y / length(l)); lamp(uLampAt[i], uLampCol * uCool * cone, .02, vAt, n, v, a, pool, sT); }
   dif += pool * shade * .30;                                       // a pool of light under each lamp, on caps and shoulders
   float nl = max(dot(n, uSkyDir), 0.); sT += uSkyCol * uCool * nl * 3.14159 * min(spec(n, v, uSkyDir, a), 30.); dif += uSkyCol * uCool * fuzz * .5 * smoothstep(-.3, .6, dot(n, uSkyDir)) * 3.14159 * top; spe += sT * over * low;
-  vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, 1. - nv) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
-  if (vAt.z > 4.) { vec3 e = vec3(0.), m2 = vec3(0.); pits(vAt, n, v, reflect(-v, n), rough, .35, e, m2); dif += e * past; for (int i = 0; i < 4; i++) { vec3 l = uPitAt[i].xyz - vAt; far = dot(l, l) + .6; glow += uPitCol[i] * uHot * step(vAt.y, 2.2) / far * (.10 + c * 1.2) * smoothstep(.20, .92, 1. - nv) * smoothstep(-.85, .15, dot(n, l) / sqrt(far)) * past; } }
+  vec3 fl = uFloodAt - vAt, sF = vec3(0.); far = dot(fl, fl) + .3; vec3 fc = uFloodCol * uCool * through(vAt) * past; lamp(uFloodAt, fc, .05, vAt, n, v, a, dif, sF); spe += sF; dif += fc / far * smoothstep(.12, .95, round_) * 2.6 * smoothstep(-.75, .15, dot(n, fl) / sqrt(far));          // from behind, through the turning wheel
+  if (vAt.z > 4.) { vec3 e = vec3(0.), m2 = vec3(0.); pits(vAt, n, v, reflect(-v, n), rough, .35, e, m2); dif += e * past; for (int i = 0; i < 4; i++) { vec3 l = uPitAt[i].xyz - vAt; far = dot(l, l) + .6; glow += uPitCol[i] * uHot * step(vAt.y, 2.2) / far * (.10 + c * 1.2) * smoothstep(.20, .92, round_) * smoothstep(-.85, .15, dot(n, l) / sqrt(far)) * past; } }
   dif += flashes(vAt, n, v, a, spe); if (vTorch.w > 0.) lamp(vTorch.xyz, uTorchCol * vTorch.w * 1.1, .05, vAt, n, v, a, dif, spe);
   if (inner) { dif *= .22; spe *= .1; }
-  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * (suit ? .5 * (around(vAt, reflect(-v, wide), .85) + around(vAt, reflect(-v, n), rough)) : around(vAt, reflect(-v, n), rough)) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture
+  vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * (suit ? mix(1.05, 1.3, away) * mix(around(vAt, reflect(-v, n), rough), around(vAt, reflect(-v, wide), .85), mix(.33, .62, away)) : around(vAt, reflect(-v, n), rough)) * mix(1., shade, .75) * (inner ? .2 : 1.); }          // metal mirrors the hall, with its lamps and fires already in the picture. A suit throws back 57 % of the light near by, and 70 % from far away, where it has fewer bright streaks: so it is as bright there as before
   o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.); if (gone) discard;
 }`
 // halos of the flares and helmet lamps: a card that faces the eye, a hand's breadth nearer to it than the light, added on top
