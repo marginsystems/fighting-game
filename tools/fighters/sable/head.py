@@ -418,7 +418,7 @@ def lid_edges(H):
     return out
 
 
-BROW_UP, BROW_H = (-.0016, -.0017, -.0014, -.0007, -.0004), (.0023, .0033, .0032, .0023, .0008)      # against the bone under it, and half its height
+BROW_UP, BROW_H = (-.0016, -.0017, -.0014, -.0007, -.0004), (.0028, .0041, .0039, .0028, .0010)      # against the bone under it, and half its height
 
 
 def brow_line(H, side):
@@ -436,7 +436,7 @@ def brows(H, rng, n=210, rise=1.):
     f, _ = H.tri(np.arange(QF)); lines, widths, sides, roots, up_ = [], [], [], [], []
     for side in (1, -1):
         c, hh = brow_line(H, side); u = np.linspace(0, 1, 5); C, HH = PchipInterpolator(u, c), PchipInterpolator(u, hh); t = rng.random(n * 4); e = np.clip(rng.normal(0, .46, n * 4), -1, 1)
-        fade = rng.random(n * 4) < (.10 + .90 * smooth(.0, .22, t)) * (.12 + .88 * smooth(1.0, .68, t)); cut = (side > 0) | (np.abs(t + e * .045 - SCAR[0]) > SCAR[1] * .28) | (rng.random(n * 4) < .04); k = np.where(fade & cut)[0][:n]; t, e = t[k], e[k]; m = len(k); young = smooth(.24, .02, t)          # where a brow begins its hairs are short, fine and lie about like grass, else they stand there like a fence
+        fade = rng.random(n * 4) < (.10 + .90 * smooth(.0, .22, t)) * (.12 + .88 * smooth(1.0, .68, t)); cut = (side > 0) | (np.abs(t + e * .045 - SCAR[0]) > SCAR[1] * .15) | (rng.random(n * 4) < .04); k = np.where(fade & cut)[0][:n]; t, e = t[k], e[k]; m = len(k); young = smooth(.24, .02, t)          # where a brow begins its hairs are short, fine and lie about like grass, else they stand there like a fence
         at = C(t); at[:, 1] += e * HH(t); at[:, 2] += rng.normal(0, .0010, m) * young; at, nn = onto(H.v[:NF], f, at, at * (0, 1, 1) + (.02, 0, 0))
         lat = unit(C(np.clip(t + .03, 0, 1)) - C(np.clip(t - .03, 0, 1))); upw = unit(np.cross(nn, lat)); upw *= np.sign(upw[:, 1:2])
         a = np.interp(t, [0, .10, .3, .62, 1], [1.36, 1.05, .60, .22, -.02]) - e * np.interp(t, [0, .25, 1], [.40, .55, .42]) + rng.normal(0, .13, m) * (1 + 1.5 * young)      # hairs stand at the nose, lie outwards at the end, lower ones rise and upper ones fall
@@ -452,7 +452,7 @@ def stencils(H):
     from scipy.interpolate import PchipInterpolator
     f, _ = H.tri(np.arange(QF)); skin = H.v[:NF]; hair, lash = [], []; rows = np.linspace(1, -1, 5); u = np.linspace(0, 1, 5)
     for side in (1, -1):
-        c, hh = brow_line(H, side); C, HH = PchipInterpolator(u, c), PchipInterpolator(u, hh); parts = [(0, 1)] if side > 0 else [(0, SCAR[0] - SCAR[1] * .16), (SCAR[0] + SCAR[1] * .16, 1)]; V, F, N, ends = [], [], [], []
+        c, hh = brow_line(H, side); C, HH = PchipInterpolator(u, c), PchipInterpolator(u, hh); parts = [(0, 1)] if side > 0 else [(0, SCAR[0] - SCAR[1] * .10), (SCAR[0] + SCAR[1] * .10, 1)]; V, F, N, ends = [], [], [], []
         for a, b in parts:
             t = np.linspace(a, b, max(3, round((b - a) * 26))); T, R = np.meshgrid(t, rows, indexing='ij'); lean = np.where(side < 0, R * .045 * np.exp(-((T - SCAR[0]) / .1) ** 2), 0); at = C(np.clip(T - lean, 0, 1).ravel()); at[:, 1] += (R * (HH(T) * .84 + .0005) * smooth(-.05, .17, T)).ravel(); at, nn = onto(skin, f, at, at * (0, 1, 1) + (.02, 0, 0)); g = grid_faces(len(t), len(rows)); w = at + nn * .0012
             flip = (np.cross(w[g[:, 1]] - w[g[:, 0]], w[g[:, 2]] - w[g[:, 0]]) * nn[g[:, 0]]).sum(1) < 0; g[flip] = g[flip][:, ::-1]; o = sum(map(len, V)); V.append(w); N.append(nn); F.append(g + o); ends.append((o + np.arange(2), o + (len(t) - 1) * len(rows) + np.arange(2)))

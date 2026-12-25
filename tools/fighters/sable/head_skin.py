@@ -120,7 +120,8 @@ def head(size):
     inside = K.of(mouth_edge(v, src)); b = b * (1 - inside) + inside * 2.5; yl *= 1 - inside * .5; groove = K.line(full['groove'][::4], .00060, False); roof = .18 + .82 * smooth(.25, -.15, K.n[:, 1]); groove *= roof * (1 - .8 * smooth(.016, .021, a))
     scar = scar_mask(K, lm); m -= scar * .62; b += scar * .26; yl -= scar * .4
     cut = np.maximum.reduce([K.line([on_face(K, *q) for q in way], w) * k for way, w, k in CUTS]); m -= cut * .50 * (1 - lip); b += cut * .16 * (1 + N3); yl -= cut * .3
-    m, b, yl = amounts(np.maximum(m, .15), np.maximum(b, .1), np.maximum(yl, 0)); mix = lambda q, k: q.__setitem__(low, q[low] * own[low] + plain[k] * (1 - own[low])); mix(m, 'melanin'); mix(b, 'blood'); mix(yl, 'yellow'); col = tone.skin(m, b, yl)
+    m, b, yl = amounts(np.maximum(m, .15), np.maximum(b, .1), np.maximum(yl, 0)); mix = lambda q, k: q.__setitem__(low, q[low] * own[low] + plain[k] * (1 - own[low])); mix(m, 'melanin'); mix(b, 'blood'); mix(yl, 'yellow')
+    tan, warm, _ = tone.weather(place(p).astype(F32), np.stack([-K.n[:, 2], K.n[:, 1], K.n[:, 0]], 1)); m += tan * (1 - .7 * red) * (1 - inside); b += warm * (1 - .5 * red) * (1 - inside); col = tone.skin(m, b, yl)          # sun and blood of the whole body, lips take less of it
     # ---- blue of veins and of thin skin under the eyes
     vein = veins(K); blue = np.clip(vein * .50 + bag * .12 + lid * .07 + G((.1055, 1.6165, .0205), .0055) * .25, 0, 1)[:, None] * own[:, None]; col *= 1 - blue * np.array([.24, .11, .02], F32)
     # ---- the underside of the fold over the eye faces the floor and only got dim blue light, like eye shadow. In life the cheek and the skin beside it send warm light there
@@ -130,7 +131,7 @@ def head(size):
     # ---- shaved side, hairline, brows
     shade, dots, cover, crop_ = crop(K, hair, N1, N2, N3); grey = (crop_ * .72)[:, None]; col = col * (1 - grey) + (col @ np.array([.30, .56, .14], F32))[:, None] * np.array([1.06, 1.0, .97], F32) * grey          # hairs that end in the skin make it grey
     col = linear(srgb(np.clip(col, 0, 1)) * (1 - shade[:, None]) + srgb(HAIR) * shade[:, None]).astype(F32)
-    br = np.maximum(brow_shade(K, lm, N3) * .46, brow_paint(K, full) * .95) * (1 - .85 * smooth(.20, .65, scar)); col = col * (1 - br[:, None] * (.92 + .08 * N4[:, None]) * np.array([.85, .895, .915], F32))
+    br = np.maximum(brow_shade(K, lm, N3) * .76, brow_paint(K, full) * .95) * (1 - .85 * smooth(.20, .65, scar)); col = col * (1 - br[:, None] * (.92 + .08 * N4[:, None]) * np.array([.85, .895, .915], F32))
     lids = full['lids']; lash = np.maximum.reduce([K.line(lids[i][2:-1:3], .00078, False) * k for i, k in ((0, 1.), (1, .34), (2, 1.), (3, .34))]); halo = np.maximum(K.line(lids[0][2:-1:3], .0021, False), K.line(lids[2][2:-1:3], .0021, False)); tip = smooth(.0015, .0075, np.min([np.linalg.norm(p - lids[i][0], axis=1) for i in (0, 2)], 0)); lash, halo = lash * tip, halo * tip          # none in the inner corner
     col *= 1 - np.maximum(lash * .93, halo * .15)[:, None] * np.array([.92, .97, .985], F32)
     hollow = np.maximum(G((.1035, 1.6120, .0205), .0070), G((.1040, 1.6250, .0190), .0060) * .6); col *= 1 - (hollow * .08 * (1 + .3 * N3))[:, None] * np.array([.85, 1.05, .95], F32)          # tired: dark beside the nose, under the inner corner
@@ -275,7 +276,7 @@ def brow_shade(K, lm, N3):
     for side in (1, -1):
         c = (lm[17:22][::-1] if side > 0 else lm[22:27]).copy(); c[:, 1] += np.array(BROW_UP) + (.0006 if side < 0 else 0); c[-1, 1] -= .0012; s = np.linspace(0, 1, 140); q = PchipInterpolator(np.linspace(0, 1, 5), c)(s); hh = np.interp(s, np.linspace(0, 1, 5), BROW_H)
         m = np.where((np.abs(K.p - q.mean(0)) < .036).all(1))[0]; d, i = cKDTree(q).query(K.p[m], workers=2); a = smooth(1.35, .45, d / hh[i] + N3[m] * .3) * smooth(0, .16, s[i]) * smooth(1.0, .93, s[i])
-        if side < 0: a *= 1 - .9 * np.exp(-((s[i] - SCAR[0] - (K.p[m, 1] - q[i, 1]) * 6) / .022) ** 2)
+        if side < 0: a *= 1 - .9 * np.exp(-((s[i] - SCAR[0] - (K.p[m, 1] - q[i, 1]) * 6) / .013) ** 2)
         out[m] = np.maximum(out[m], a)
     return out * .97
 

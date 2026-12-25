@@ -5,7 +5,7 @@ import numpy as np
 from numba import njit, prange
 import neck
 from pack import *
-from tone import skin, field
+from tone import skin, field, weather
 
 W, H = (2048, 1024) if '--fast' in sys.argv else (4096, 2048)
 AXIS = (1.418, -.0575)                                  # height and depth of the middle of the stretched arm
@@ -304,14 +304,12 @@ def scars(P, right, B):
     return out
 
 
-def life(P, N, fade, elbow, flesh):
-    """what sun, blood and years of fights leave on skin below the neck: more melanin, more blood, what makes it dull or smooth, and a factor for the colour of old bruises.
+def life(P, N, fade, elbow, flesh, sun):
+    """what years of fights leave on skin below the neck, on top of weather() from tone.py: more melanin, more blood, what makes it dull or smooth, and a factor for the colour of old bruises.
     fade: 0 at the neck ring, where the head begins, 1 further down. flesh: 1 on top of a muscle, 0 in the furrow beside it"""
     warp = np.stack([noise(P, .0055, 101 + k, 2) for k in range(3)], -1) * .0011          # no spot is a circle
-    out = smooth(-.45, .70, N[:, 1] * .80 - N[:, 2] * .30 + .10 * noise(P, .05, 104)); high = smooth(1.28, 1.40, P[:, 1]); sun = out * (.25 + .75 * high)          # the outer side of arms and shoulders and the upper back see the sun, belly and armpits do not
     cap = np.exp(-(((np.abs(P[:, 0]) - .180) / .060) ** 2)) * smooth(-.1, .7, N[:, 1])          # the round of the shoulder burns first
-    mel = .22 * sun + .03 + .14 * noise(P, .060, 105, 3) + .08 * noise(P, .017, 106, 3); blood = .20 * noise(P, .026, 107, 3) + .13 * noise(P, .0085, 108, 2) + .10 * cap
-    mel += .04 - .06 * flesh; blood += .05 - .08 * flesh          # under thin skin the furrows are darker and redder, the muscles paler
+    mel, blood = .04 - .06 * flesh, .05 - .08 * flesh + .10 * cap          # under thin skin the furrows are darker and redder, the muscles paler
     clump = np.clip(.25 + .75 * sun + .9 * noise(P, .045, 109, 3) + .35 * cap, 0, 1)          # freckles come in swarms
     for size, share, r0, r1, dark, seed in ((.0062, .55, .10, .15, .34, 111), (.0125, .38, .09, .12, .38, 112), (.0300, .26, .08, .09, .17, 113)):
         c = cells(P + warp * (size / .0105) ** .5, size, seed); mel += dark * (.5 + .5 * ((c[..., 2] * 37) % 1)) * smooth(1.25, .55, c[..., 0] / (r0 + r1 * ((c[..., 2] * 91) % 1))) * smooth(1 - share * clump, 1.02 - share * clump, c[..., 2])
@@ -383,7 +381,7 @@ def paint(b, keep, move, rim, low):
     sun = smooth(-.3, .9, N[:, 1] * .6 + N[:, 2] * .2 + .25); mel = base['melanin'] + .10 * (sun - .5) * (1 - hand) * soft - .14 * palm - .04 * vein + .06 * red.clip(0, 1) + .10 * tip * (1 - palm) + .16 * np.clip(crease, 0, 1) * tip; blood = base['blood'] + .17 * np.clip(red, 0, 1.4) + .10 * hand - .10 * tip + .08 * palm + .14 * np.clip(crease, 0, 1) - .06 * vein
     elbow = np.zeros(len(P), F32)
     for S in 'rl': q = P - B['lowerarm_' + S][:3, 3].astype(F32); e = np.exp(-(q[:, 0] / .034) ** 2 - (q[:, 1] / .028) ** 2) * smooth(-.006, -.034, q[:, 2]) * (.8 + .4 * noise(P, .008, 97)); mel += e * .13; blood += e * .17; elbow = np.maximum(elbow, e)                      # rough elbows
-    more, flush, dull, tint = life(P, N, smooth(.004, .060, near(P, neck.ring(b)['v'])) * (1 - hand), elbow, flesh); mel += more; blood += flush
+    tan, warm, lit = weather(P, N); more, flush, dull, tint = life(P, N, smooth(.004, .060, near(P, neck.ring(b)['v'])) * (1 - hand), elbow, flesh, lit); mel += tan * (1 - hand) + more; blood += warm * (1 - hand) + flush
     blood += np.exp(-(((np.abs(P[:, 0]) - .175) / .05) ** 2)) * smooth(.2, .9, N[:, 1]) * .10 - scar * .10; mel -= scar * .22; big = noise(P, .085, 31, 3); col = skin(mel, blood, base['yellow']) * tint * (1 - vein[:, None] * np.array([.17, .06, -.01], F32))
     down = smooth(.55, .85, noise(P * np.array([.16, 1, 1], F32), .0010, 51)); col *= (1 - .10 * down * (fore + .25 * arm) * (1 - hand))[:, None]                       # fine hair on the forearm
     dirt = smooth(.10, .85, noise(P, .045, 61, 4) + .40 * hand + .5 * np.clip(crease, 0, 1) + .25 * fore - .35); col = col * (1 - .20 * dirt[:, None]) + np.array([.045, .036, .028], F32) * .18 * dirt[:, None]
