@@ -5,7 +5,7 @@ import { FIGHTERS, FINISHERS } from '../sim/moves.js'
 import { IN, CHOOSE } from '../sim/match.js'
 import { frameData } from '../sim/frames.js'
 import { createAI } from './ai.js'
-import { createRun, arcade } from './ladder.js'
+import { createRun, arcade, RUNGS } from './ladder.js'
 import { createPartner } from './training.js'
 import { createHints } from './hints.js'
 import { createTape, readTape } from './replay.js'
@@ -70,8 +70,11 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   function select(what) { quit(); mode = PEOPLE[what] ? what : 'ladder'; place = 'select'; swap(() => stand()); safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1] })) }
   // the names of both, then the fight
   function names() {
-    const mine = ++turn, foe = mode === 'ladder' ? { who: pair[1], line: run.foe.name } : pair[1]; place = 'names'; hints.on = false; input.active = false
-    Promise.resolve(safe(() => ui.versus?.(pair[0], foe))).then(() => { if (mine === turn && place === 'names') FIGHT[mode](true) })
+    const mine = ++turn, stage = mode === 'ladder' ? run.foe : null
+    const foe = stage ? { who: pair[1], line: stage.name } : pair[1]
+    const ladder = stage && { fight: stage.n + 1, total: RUNGS.length }
+    place = 'names'; hints.on = false; input.active = false
+    Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine === turn && place === 'names') FIGHT[mode](true) })
   }
   function go(what) {
     if (what === 'fight') what = 'ladder'; if (!PEOPLE[what]) return what === 'show' ? show() : title()
@@ -97,7 +100,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // after every step: the numbers of a new move in training, the keys of a finisher that are right so far
   function after(m) {
     const p = m.f[0]; if (kind === 'training' && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.who, ...frameData(p.who, p.id, m) })) }
-    if (m.phase === 'daze' && human(m.winner)) { const n = m.typed(), best = n[1] > n[0] ? 1 : 0, now = best + ' ' + n[best]; if (now !== lit) { lit = now; safe(() => ui.finishers?.step?.(FINISHERS[m.f[m.winner].who][best].id, n[best])) } }
+    if (m.phase === 'daze' && human(m.winner)) choice(m)
     else if (lit && m.phase === 'ending') { lit = ''; offer(m) }          // nobody chose: the names go
   }
   // after every picture. real: true seconds
@@ -121,8 +124,20 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // straight to what comes next. The win pose goes on behind the result
   function leave() { if (goes) return goes(); acts.length = wait = 0; if (asks > 0) { asks = 0; safe(() => ui.toast?.('', 0)) } if (cinema.own) cinema.skip() }
   const then = (seconds, side) => { const go = goes = () => { if (goes === go) { goes = null; result(side) } }; later(seconds, go) }
+  // The rules own both the clock and the input history, even in slow motion.
+  function choice(m) {
+    safe(() => ui.finishers?.remaining?.((CHOOSE - m.p) / CHOOSE))
+    const n = m.typed(), best = n[1] > n[0] ? 1 : 0, now = best + ' ' + n[best]
+    if (now !== lit) { lit = now; safe(() => ui.finishers?.step?.(FINISHERS[m.f[m.winner].who][best].id, n[best])) }
+  }
   // two ways to end it, with the time that is left. Without an answer the loser falls by themselves
-  const offer = (m) => { const w = m.f[m.winner], time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0; if (human(w.side)) safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: w.side })) }
+  const offer = (m, restore = false) => {
+    const w = m.f[m.winner], time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0
+    if (!human(w.side)) return
+    safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: w.side, device: input.deviceFor?.(w.side), restore }))
+    // A pause rebuilt the cards. Restore the bar and lit keys before the next frame.
+    if (restore && time > 0) { lit = ''; choice(m) }
+  }
 
   function finish(m) {
     over = true; const side = m.winner, w = m.f[side], perfect = w.hp >= w.max; events.send('win', { side, perfect }); if (perfect) say('untouched'); last = tape?.data || last; hints.on = false
@@ -147,7 +162,10 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (!playing() || game.paused) return false; const m = game.match; game.paused = true; place = 'pause'; safe(() => audio.volume?.('music', settings.music * .3)); if (m.phase === 'daze') safe(() => ui.finishers?.([]))
     safe(() => ui.pause?.({ who: m.f[0].who, training: kind === 'training' })); input.active = !ui.open; return true
   }
-  function resume() { if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true; safe(() => audio.volume?.('music', settings.music)); if (game.match.phase === 'daze') offer(game.match) }
+  function resume() {
+    if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true; safe(() => audio.volume?.('music', settings.music))
+    if (game.match.phase === 'daze') offer(game.match, true)
+  }
 
   // ---- what the interface shows, and what it wishes
   const values = () => ({ ...settings, ...training, sound: !audio.muted, size: game.size, keys: [input.keys(0), input.keys(1)] }), tell = () => safe(() => ui.set?.(values()))

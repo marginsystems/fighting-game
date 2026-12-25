@@ -91,9 +91,10 @@ export function createUI(root, { onAction = () => {} } = {}) {
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
     training(d) { kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
-    // finishers(FINISHERS[who], { time, face: -1 when the winner looks to the left, player: whose keys }), finishers.step(id, n, done), finishers() hides them
+    // finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause })
+    // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them
     // the fight display makes room for them; the next round or hud.show(true) brings it back
-    finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); else calls.clear('finish'); return kit.finish.show(items, o) }, { step(id, n, done) { if (done) calls.clear('finish'); kit.finish.step(id, n, done) } }),
+    finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); else calls.clear('finish'); return kit.finish.show(items, o) }, { remaining: kit.finish.remaining, step(id, n, done) { if (done) calls.clear('finish'); kit.finish.step(id, n, done) } }),
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
     dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })

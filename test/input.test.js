@@ -81,3 +81,24 @@ test('keys can be changed, change places when they are taken, are remembered and
   const empty = [0, 1].map((i) => ({ ...desk().input.keys(i), A: [] })); assert.equal(desk({ kept: { 'last-rites-controls': JSON.stringify({ v: 1, keys: empty }) } }).input.keys(0).A[0], 'KeyJ', 'nothing without a key')
 })
 test('keys have names a person knows', () => { const { input } = desk(); assert.equal(input.label(0, 'A', 'keys'), 'J'); assert.equal(input.label(1, 'L', 'keys'), '←'); assert.equal(input.label(1, 'A', 'keys'), 'Num 1'); assert.equal(input.label(0, 'T', 'pad'), 'RT') })
+
+test('a second player on a pad keeps the right super key when the first player moves', () => {
+  const d = desk(), p = d.plug(0)
+  d.input.together = false
+  p.buttons[2].pressed = true; d.input.update()
+  d.down('KeyD')
+  const label = (i) => d.input.label(i, 'T', d.input.deviceFor(i))
+  assert.deepEqual([label(0), label(1)], ['I', 'RT'])
+  p.connected = false; d.input.update()
+  assert.equal(label(1), 'Num 5')
+  d.input.touch(A)
+  assert.equal(label(0), 'Fire')
+})
+
+test('unplugging the only pad restores the solo prompt', () => {
+  const d = desk(), pad = d.plug(0)
+  pad.buttons[3].pressed = true; d.input.update()
+  assert.equal(d.input.deviceFor(0), 'pad')
+  pad.connected = false; d.input.update()
+  assert.equal(d.input.deviceFor(0), 'keys')
+})

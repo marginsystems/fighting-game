@@ -21,7 +21,13 @@ export function createSelect({ kit, foundry, nav, act }) {
 
   // which key confirms: a gamepad has its own button once its player has touched it here, a finger taps the name
   const press = (i) => { return nav.device === 'touch' ? '' : `, press ${with_[i] === 'pad' ? 'A' : i ? 'Enter' : 'J'}` }
-  const tags = () => sides.forEach((d, i) => d.tag.set(done[i] ? 'Ready' : mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'))
+  const tags = () => {
+    const prompt = nav.device === 'touch' ? 'Tap name below' : nav.device === 'mouse' ? 'Click name below' : nav.device === 'pad' ? 'A to lock in' : 'Enter to lock in'
+    sides.forEach((d, i) => {
+      const seat = mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : `You · ${prompt}`
+      d.tag.set(done[i] ? 'Ready' : seat)
+    })
+  }
   const mark = (now) => marks.forEach((m, i) => { m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1]); m.show(true) })
   // a line that would need a third row is set in narrower letters instead
   const narrow = (box) => { for (const w of box.children) { w.style.fontStretch = ''; for (const n of [84, 78, 72, 66, 62]) { if (!w.textContent || w.scrollHeight <= box.clientHeight + 1) break; w.style.fontStretch = n + '%' } } }
@@ -59,11 +65,13 @@ export function createSelect({ kit, foundry, nav, act }) {
 
 // Two names thrown in from both sides, on two dark halves that meet along a slanted cut
 export function createVersus({ layer, foundry }) {
-  const over = el('i.half.a'), under = el('i.half.b'), one = el('div.one', el('h2.cast'), words('lead', '').box), two = el('div.two', el('h2.cast'), words('lead', '').box), box = el('section.versus', { role: 'status', hidden: true }, el('div.slash', over, under), one, two); layer.append(box)
+  const number = el('span'), notches = el('div.rungs', { 'aria-hidden': 'true' }), progress = el('div.ladder', number, notches)
+  const rise = move(progress, { y: -14, o: 0 })
+  const over = el('i.half.a'), under = el('i.half.b'), one = el('div.one', el('h2.cast'), words('lead', '').box), two = el('div.two', el('h2.cast'), words('lead', '').box), box = el('section.versus', { role: 'status', hidden: true }, el('div.slash', over, under), progress, one, two); layer.append(box)
   const m = { over: move(over, { xp: -30, yp: -46, o: 0 }), under: move(under, { xp: 30, yp: 46, o: 0 }), a: move(one.lastChild, { x: -40, o: 0 }), b: move(two.lastChild, { x: 40, o: 0 }) }; let casts = [], turn = 0, done = null
   const info = (p) => { const who = typeof p === 'string' ? p : p?.who; return { name: (p?.name || NAME(who)).toUpperCase(), role: p?.line || LINES[who]?.role || '' } }
   const leave = () => {
-    const mine = turn, go = done, [x, y] = casts; casts = []; done = null; x?.hide({ x: -420 }); y?.hide({ x: 420 }); m.a.to({ x: -60, o: 0 }, SNAP); m.b.to({ x: 60, o: 0 }, SNAP); m.over.to({ yp: -46, o: 0 }, { f: 1.7, z: 1 }); m.under.to({ yp: 46, o: 0 }, { f: 1.7, z: 1 })
+    rise.to({ y: -14, o: 0 }, SNAP); const mine = turn, go = done, [x, y] = casts; casts = []; done = null; x?.hide({ x: -420 }); y?.hide({ x: 420 }); m.a.to({ x: -60, o: 0 }, SNAP); m.b.to({ x: 60, o: 0 }, SNAP); m.over.to({ yp: -46, o: 0 }, { f: 1.7, z: 1 }); m.under.to({ yp: 46, o: 0 }, { f: 1.7, z: 1 })
     later(.7, () => { if (mine === turn) box.hidden = true }); go?.(true)
   }
   return {
@@ -71,8 +79,15 @@ export function createVersus({ layer, foundry }) {
     words: () => unseen(box, () => WHO.flatMap((w) => [one, two].map((p) => casting(foundry, p.firstChild, NAME(w).toUpperCase(), { px: 'high', weight: 900 }).spec()))),
     // away with it at once, when something else is shown
     clear() { if (done) leave() },
-    show(a, b, { hold = 1.7 } = {}) {
+    show(a, b, { hold = 1.7, ladder } = {}) {
       this.clear(); const mine = ++turn, A = info(a), B = info(b); box.hidden = false; box.setAttribute('aria-label', `${A.name} against ${B.name}`); one.lastChild.firstChild.textContent = A.role; two.lastChild.firstChild.textContent = B.role
+      progress.hidden = !ladder
+      if (ladder) {
+        const { fight, total } = ladder, endless = fight > total
+        number.textContent = endless ? 'Endless' : `Fight ${fight} of ${total}`
+        notches.replaceChildren(...Array.from({ length: total }, (_, i) => el('i' + (i + 1 === fight ? '.here' : i < fight ? '.lit' : ''))))
+        rise.set({ y: -14, o: 0 }).to({ y: 0, o: 1 }, SOFT, .16)
+      }
       return fonts().then(() => new Promise((go) => {
         if (mine !== turn) return go(false); done = go; const still = () => mine === turn && done === go
         for (const [w, d] of [[m.over, -1], [m.under, 1]]) { w.set({ xp: 30 * d, yp: 46 * d }); w.to({ xp: 0, yp: 0 }, { f: 2.1, z: .92 }); w.to({ o: 1 }, { f: 4, z: 1 }) }

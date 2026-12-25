@@ -12,6 +12,7 @@ import { createCinema } from '../cinema/index.js'
 import { CINEMA, CINEMA_RECORDED, FREE_RULES } from '../sim/moves.js'
 import { playWith } from '../sim/frames.js'
 
+const ROLES = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
 const POWER = { light: .35, solid: .6, heavy: 1, crush: 1.2, lash: .4 }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('game', e) } }
 // a mistake somewhere must not stop the game: it is written down once, what broke is left out of this picture, and the next one comes anyway
@@ -64,9 +65,14 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       // when the rules themselves cannot go on, the fight ends and the title comes. When that happens behind the title, the picture stands still there and the menu still works
       if (!stuck && !keep(steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
       if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
-      const dt = m.stop > 0 && !cinema.own ? 0 : real * k, side = (f) => ({ who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9) })
+      const dt = m.stop > 0 && !cinema.own ? 0 : real * k
+      const side = (f) => {
+        const role = ROLES[flow.kind]?.[f.side]
+        const key = f.meter >= 3 && role && role !== 'CPU' ? input.label(f.side, 'T', input.deviceFor?.(f.side)) : ''
+        return { who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
+      }
       keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
-      keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
+      keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
   function steps() {

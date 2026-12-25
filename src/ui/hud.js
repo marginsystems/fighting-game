@@ -2,25 +2,32 @@
 // Its sign for "this just changed" is heat: new things are white-hot and cool down to pale steel.
 import { move, wheels, later, loop, SNAP, SOFT, HIT, COOL } from './spring.js'
 import { el, clamp } from './dom.js'
+import { cap, icon, FLAME } from './glyphs.js'
 import { FIGHTERS } from '../sim/moves.js'
 
 const FAST = { f: 7, z: 1 }, DRAIN = { f: .95, z: 1 }, QUICKCOOL = { f: 1.6, z: 1 }
 
 function createSide(i) {
   const loss = el('i.loss', el('i.white')), life = el('i.life', el('i.low'), el('i.white')), tip = el('i.tip'), ticks = el('i.ticks'), cells = [0, 1, 2].map(() => el('i.cell', el('i.fill', el('i.white')))), marks = [0, 1].map(() => el('i.mark', el('i.on')))
-  const name = el('b.name'), ready = el('span.ready'), bar = el('div.bar', loss, life, tip, ticks), hold = el('div.hold', el('div.flip', bar)), meter = el('div.meter', cells), under = el('div.under', name, meter, ready), wins = el('div.wins', marks), box = el('section.side.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, hold, under, wins)
+  const role = el('span.seat'), name = el('b.name'), button = el('span.trigger'), superName = el('span.technique'), ready = el('span.ready', button, superName), bar = el('div.bar', loss, life, tip, ticks), hold = el('div.hold', el('div.flip', bar)), meter = el('div.meter', cells), under = el('div.under', role, name, meter, ready), wins = el('div.wins', marks), box = el('section.side.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }, hold, under, wins)
   const m = {
     box: move(box, { x: i ? 60 : -60, y: 0, o: 0 }), hold: move(hold, { x: 0, y: 0 }), loss: move(loss, { xp: 0 }), life: move(life, { xp: 0 }), lossHot: move(loss.firstChild, { o: 0 }), lifeHot: move(life.lastChild, { o: 0 }), low: move(life.firstChild, { o: 0 }), tip: move(tip, { x: 0, o: 0 }), ready: move(ready, { x: i ? 8 : -8, o: 0 }),
     cells: cells.map((c) => ({ fill: move(c.firstChild, { xp: -101 }), hot: move(c.firstChild.firstChild, { o: 0 }) })), marks: marks.map((k) => move(k.firstChild, { s: 1.6, o: 0 })),
   }
-  let hp = 1, meterAt = 0, winsAt = 0, wait = 0, wide = 1, who = '', idle = null, full = false
+  let hp = 1, meterAt = 0, winsAt = 0, wait = 0, wide = 1, who = '', idle = null, full = false, key = ''
   // the loss stays for a moment, then drains
   const watch = () => { idle ||= loop((dt) => { if ((wait -= dt) > 0) return true; m.loss.to({ xp: (1 - hp) * 100 }, DRAIN); idle = null; return false }) }
   const place = (how) => m.tip.to({ x: (1 - hp) * wide }, how)
   return {
     box, m, size() { wide = bar.clientWidth || 1; m.tip.set({ x: (1 - hp) * wide }) },
     set(p) {
-      if (p.who !== who || p.name !== name.textContent) { who = p.who; name.textContent = p.name; box.dataset.who = who; ready.textContent = FIGHTERS[who]?.moves.T?.name || 'READY' }
+      if (p.who !== who || p.name !== name.textContent) { who = p.who; name.textContent = p.name; box.dataset.who = who; superName.textContent = FIGHTERS[who]?.moves.T?.name || 'READY' }
+      if (role.textContent !== (p.role || '')) role.textContent = p.role || ''
+      if ((p.key || '') !== key) {
+        key = p.key || ''
+        const sign = key === 'Fire' ? cap(FLAME) : /^[←→↑↓]$/.test(key) ? cap(key) : el('span.key', key)
+        button.replaceChildren(...(key ? [sign] : []))
+      }
       const h = clamp(p.hp), g = clamp(p.meter, 0, 3), w = p.wins | 0
       if (h !== hp) {
         const by = hp - h; hp = h; m.life.to({ xp: (1 - h) * 100 }, by > 0 ? FAST : SOFT); place(by > 0 ? FAST : SOFT)
@@ -32,7 +39,7 @@ function createSide(i) {
       }
       if (g !== meterAt) {
         m.cells.forEach((c, k) => { const a = clamp(meterAt - k), b = clamp(g - k); if (a !== b) c.fill.to({ xp: -101 + b * 101 }, b > a ? SNAP : SOFT); if (b >= 1 && a < 1) c.hot.set({ o: 1 }).to({ o: 0 }, COOL) })
-        meterAt = g; const f = g >= 3; if (f !== full) { full = f; m.ready.to({ x: f ? 0 : i ? 8 : -8, o: f ? 1 : 0 }, SNAP) }
+        meterAt = g; const f = g >= 3; if (f !== full) { full = f; meter.classList.toggle('charged', f); m.ready.to({ x: f ? 0 : i ? 8 : -8, o: f ? 1 : 0 }, SNAP) }
       }
       if (w !== winsAt) { m.marks.forEach((k, n) => { const on = n < w; if (on && n >= winsAt) k.set({ s: 2.4, o: 0 }); k.to({ s: 1, o: on ? 1 : 0 }, on ? HIT : SOFT) }); winsAt = w }
     },
@@ -76,12 +83,15 @@ function createTags(i) {
 }
 
 export function createHud() {
-  const sides = [createSide(0), createSide(1)], combos = [createCombo(0), createCombo(1)], tags = [createTags(0), createTags(1)], clock = el('div.clock', { 'aria-hidden': 'true' }), digits = el('div.digits'), late = el('div.digits.late'); clock.append(digits, late)
+  const label = el('span.round'), endless = icon('M12 10.1C9.7 7.4 8.1 6 5.8 6a6 6 0 0 0 0 12c2.3 0 3.9-1.4 6.2-4.1 2.3 2.7 3.9 4.1 6.2 4.1a6 6 0 0 0 0-12c-2.3 0-3.9 1.4-6.2 4.1ZM10.4 12c-2 2.5-3.2 3.6-4.6 3.6a3.6 3.6 0 0 1 0-7.2c1.4 0 2.6 1.1 4.6 3.6Zm3.2 0c2-2.5 3.2-3.6 4.6-3.6a3.6 3.6 0 0 1 0 7.2c-1.4 0-2.6-1.1-4.6-3.6Z', 'endless')
+  const sides = [createSide(0), createSide(1)], combos = [createCombo(0), createCombo(1)], tags = [createTags(0), createTags(1)], clock = el('div.clock', { 'aria-hidden': 'true' }), digits = el('div.digits'), late = el('div.digits.late'); clock.append(digits, late, endless, label)
   const shade = el('i.shade'), box = el('div.hud', shade, sides.map((s) => s.box), clock, combos.map((c) => c.box), tags.map((t) => t.box)), a = wheels(digits, 2, { lead: true }), b = wheels(late, 2, { lead: true }), m = { clock: move(clock, { y: -30, o: 0, s: 1 }), late: move(late, { o: 0 }), dark: move(shade, { o: 0 }), digits: move(digits, { o: 1 }) }
   let shown = null, seconds = null, hot = false, busy = false, wish = null
   const side = (s) => (s === 'p2' || s === 1 ? 1 : 0)
-  const look = (on, now) => { const go = now ? 'set' : 'to'; shown = on; sides.forEach((s) => s.show(on, now)); m.clock[go]({ y: on ? 0 : -30, o: on ? 1 : 0 }, on ? SOFT : SNAP); m.dark[go]({ o: on ? 1 : 0 }, SOFT); if (!on) combos.forEach((c) => c.clear(now)) }
-  const put = ({ time, p1, p2 }) => {
+  const look = (on, now) => { const go = now ? 'set' : 'to'; shown = on; sides.forEach((s) => s.show(on, now)); m.clock[go]({ y: on ? 0 : -30, o: on ? 1 : 0 }, on ? SOFT : SNAP); m.dark[go]({ o: on ? 1 : 0 }, SOFT); if (!on) { combos.forEach((c) => c.clear(now)); tags.forEach((t) => t.clear()) } }
+  const put = ({ time, p1, p2, round = 1, training = false }) => {
+    const caption = training ? 'Training' : 'Round ' + round
+    if (label.textContent !== caption) { label.textContent = caption; box.classList.toggle('practice', training) }
     sides[0].set(p1); sides[1].set(p2)
     const t = time == null || time > 99.5 ? null : Math.max(0, Math.ceil(time)); if (t === seconds) return
     if ((t == null) !== (seconds == null)) { m.digits.to({ o: t == null ? 0 : 1 }) }

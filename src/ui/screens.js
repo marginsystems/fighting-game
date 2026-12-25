@@ -1,5 +1,5 @@
 // Title, pause, move list, settings, training, finisher prompt and result. Each screen knows how to come and how to leave; the flow of the game decides when.
-import { move, springs, wheels, later, loop, SNAP, SOFT, HIT } from './spring.js'
+import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { list, words } from './controls.js'
 import { cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
@@ -42,7 +42,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   // front lies over the thumbs, so a finger can choose a finisher by its name
   const layer = el('div.screens'), front = el('div.screens.front'); root.append(layer); let now = null; const before = [], all = {}, screens = { all }
   // what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together
-  const labels = (player = 0) => (nav.device === 'pad' ? config.pad : nav.device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(first(config.keys[player === 1 ? 1 : 0][k]))])))
+  const labels = (player = 0, device = nav.device) => (device === 'pad' ? config.pad : device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(first(config.keys[player === 1 ? 1 : 0][k]))])))
   const signs = (steps, L, face = 1) => steps.flatMap((k) => (k === 'G' && !L.G ? ['A', '+', 'B'] : [k === 'fwd' || k === 'back' ? ((k === 'fwd') === (face > 0) ? 'right' : 'left') : k])).map((k) => (k === '+' ? el('span.plus', '+') : cap(k, L)))
 
   // the frame every screen shares: a dark side that keeps text readable, a heading, a body
@@ -157,16 +157,25 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
 
   /* ---- finisher prompt: two ways to end it, with their keys and the time that is left ---- */
   const finish = (() => {
-    const row = el('div.fin.pair'), line = el('i.left'), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = [], stop = null, left = 0, all = 1
+    const row = el('div.fin.pair'), line = el('i.left'), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = []
     return {
       // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1
-      show(items, { time = 4, face = 1, player = 0 } = {}) {
-        if (!items?.length) { stop?.(); stop = null; m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
-        cards = items.map((f, i) => { const steps = signs(f.keys || f.input || [], labels(player), face), lit = steps.map((e) => { const hot = el('i.hot', [...e.childNodes].map((n) => n.cloneNode(true))); e.append(hot); return move(hot, { o: 0 }) }), e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 }); cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05); return { id: f.id, e, lit, cm } })
-        row.replaceChildren(...cards.map((c) => c.e)); m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT); left = all = time; stop?.(); t.set({ sx: 1, o: 1 }); stop = time ? loop((dt) => { left = Math.max(0, left - dt); t.set({ sx: left / all }); if (!left) { stop = null; return false } }) : null; return Promise.resolve()
+      show(items, { face = 1, player = 0, device, restore = false } = {}) {
+        if (!items?.length) { m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
+        // There may be only a few steps left after a pause. Allow a tap at once.
+        cards = items.map((f, i) => {
+          const steps = signs(f.keys || f.input || [], labels(player, device), face), lit = steps.map((e) => { const hot = el('i.hot', [...e.childNodes].map((n) => n.cloneNode(true))); e.append(hot); return move(hot, { o: 0 }) })
+          const e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 })
+          if (restore) cm.set({ x: 0, o: 1 }); else cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05)
+          return { id: f.id, e, lit, cm }
+        })
+        row.replaceChildren(...cards.map((c) => c.e)); t.set({ sx: 1, o: 1 })
+        if (restore) m.set({ y: 0, o: 1 }); else m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT)
+        return Promise.resolve()
       },
+      remaining(fraction) { t.set({ sx: clamp(fraction) }) },
       // how many keys of which finisher are already right; done = this one happens: it goes to the middle, the other one and the time leave
-      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP) } if (done) { stop?.(); stop = null; t.to({ o: 0 }, SNAP) } },
+      step(id, n, done) { for (const c of cards) { const mine = c.id === id; c.lit.forEach((h, i) => h.to({ o: mine && i < n ? 1 : 0 }, i < n ? HIT : SNAP)); if (done) c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP) } if (done) t.to({ o: 0 }, SNAP) },
     }
   })()
 

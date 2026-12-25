@@ -25,10 +25,10 @@ const beside = () => (can ??= typeof createImageBitmap === 'function' && Object.
 // a few at a time: more of them hardly come sooner, they only fill the memory
 const turn = async (job) => { if (open < (less ? 2 : 6)) open++; else await new Promise((go) => queue.push(go)); try { return await job() } finally { const next = queue.shift(); if (next) next(); else open-- } }
 
-// Touch devices get pictures of half the width and height, a quarter of the memory; computers always get the full picture. Light maps stay 2048 wide, their charts lie close together.
+// Touch devices get pictures of half the width and height, a quarter of the memory; computers always get the full picture. Light maps stay 2048 wide. Keep the 4K sky and its lighting at source resolution.
 // The graphics card shrinks them, because a canvas spoils the pictures that hold numbers in their fourth channel. The result comes back as plain numbers, so it survives a lost context
 function lighter(image, name) {
-  const w = image?.width || 1, h = image?.height || 1, k = /^env/.test(name) ? 1 : /^light_/.test(name) ? 2048 / Math.max(w, 2048) : Math.max(.5, 512 / Math.max(w, h)); if (!card || !less || !(k < 1)) return null
+  const w = image?.width || 1, h = image?.height || 1, k = name === 'sky.webp' || /^env/.test(name) ? 1 : /^light_/.test(name) ? 2048 / Math.max(w, 2048) : Math.max(.5, 512 / Math.max(w, h)); if (!card || !less || !(k < 1)) return null
   half ||= new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main() { gl_FragColor = texture2D(t, v); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending })); half.frustumCulled = false
   const W = Math.round(w * k), H = Math.round(h * k), flat = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, rt = new THREE.WebGLRenderTarget(W, H, { ...flat, depthBuffer: false }), whole = Object.assign(new THREE.Texture(image), flat, { flipY: false, needsUpdate: true }), was = card.getRenderTarget(), data = new Uint8Array(W * H * 4)
   // whatever goes wrong here (the graphics context can go away while a phone loads): the full picture stays, and the renderer draws where it drew before

@@ -21,7 +21,7 @@ const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') 
 // target: where keys are heard. store: something like localStorage. pads: gives the list of gamepads. touch: the main pointer is a finger, so the first hint shows thumbs, not keys
 export function createInput(target = globalThis.window, { store = safe(() => globalThis.localStorage), pads = () => safe(() => globalThis.navigator?.getGamepads?.()) || [], page = globalThis.document, touch = !!safe(() => globalThis.matchMedia('(pointer: coarse)').matches) } = {}) {
   let keys = copy(DEFAULT_KEYS), rumbles = true, active = true, away = false, together = true, wish = null, layout = null, device = touch ? 'touch' : 'keys'
-  const seat = () => ({ by: new Map(), due: {}, last: 0 }), seats = [seat(), seat()], down = new Map(), pad = new Map(), fingers = { raw: 0, wait: 0, bits: 0 }, hears = { pause: new Set(), device: new Set(), pad: new Set() }
+  const seat = () => ({ device: 'keys', by: new Map(), due: {}, last: 0 }), seats = [seat(), seat()], down = new Map(), pad = new Map(), fingers = { raw: 0, wait: 0, bits: 0 }, hears = { pause: new Set(), device: new Set(), pad: new Set() }
   const tell = (name, data) => { for (const fn of hears[name]) fn(data) }, use = (name) => { if (device !== name) { device = name; tell('device', name) } }
 
   // ---- what is remembered
@@ -57,7 +57,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     if (!active) return
     if (e.code === 'Escape' || e.code === 'Pause') { e.preventDefault(); tell('pause', { by: 'keys' }); return }
     const k = find(e.code); if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
-    e.preventDefault(); use('keys'); const s = whose(k.i); down.set(e.code, { s, bit: k.bit }); press(s, e.code, k.bit)
+    e.preventDefault(); use('keys'); const s = whose(k.i); s.device = 'keys'; down.set(e.code, { s, bit: k.bit }); press(s, e.code, k.bit)
   }
   const onUp = (e) => {
     if (e.key === 'Meta') return clear()
@@ -83,7 +83,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
       let p = pad.get(g.index); if (!p) { p = { bits: 0, raw: 0, wait: 0, seat: -1, start: false, name: g.id }; pad.set(g.index, p); tell('pad', { on: true, name: g.id }) }
       const raw = look(g), start = !!g.buttons[START]?.pressed; p.pad = g
       if ((raw || start) && p.seat < 0) { const taken = [...pad.values()].map((o) => o.seat); p.seat = !together && list.length === 1 ? 1 : !taken.includes(0) ? 0 : 1 }
-      if (raw & ~p.raw) use('pad'); hear(p, owner(p), raw)
+      if (raw & ~p.raw) { use('pad'); owner(p).device = 'pad' } hear(p, owner(p), raw)
       if (start && !p.start && active) tell('pause', { by: 'pad', seat: together ? 0 : p.seat })
       p.start = start
     }
@@ -101,12 +101,18 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     },
     update, clear,
     // the interface calls this with the buttons under all fingers, 0 when the last one is lifted
-    touch(bits = 0) { if (bits & ~fingers.raw) { away = false; use('touch') } hear(fingers, seats[0], bits) },
+    touch(bits = 0) { if (bits & ~fingers.raw) { away = false; use('touch'); seats[0].device = 'touch' } hear(fingers, seats[0], bits) },
     // off while a menu is open: its keys must not reach the fight
     get active() { return active }, set active(on) { if (on !== active) { active = on; clear() } },
     // alone (true): both key sets and every gamepad steer the first player
     get together() { return together }, set together(on) { if (on !== together) { together = on; clear(); for (const p of pad.values()) p.seat = -1 } },
     get device() { return device },
+    // In versus, a controller in the other seat must not change my button prompts.
+    deviceFor(i) {
+      if (together) return device === 'pad' && !pad.size ? (touch ? 'touch' : 'keys') : device
+      const on = seats[i].device
+      return on === 'pad' && ![...pad.values()].some((p) => p.seat === i) ? 'keys' : on
+    },
     // ---- changing keys
     keys: (i) => copy(keys)[i],
     // the next key that is pressed belongs to `action`. null: Escape was pressed

@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.js'
 import { FINISHERS, FIGHTERS, FREE, FREE_RULES } from '../src/sim/moves.js'
+import { CHOOSE } from '../src/sim/match.js'
 import { frameData } from '../src/sim/frames.js'
 import { createEvents } from '../src/events.js'
 import { createHall } from '../src/game/hall.js'
@@ -179,6 +180,27 @@ test('a phone held upright shows both fighters behind the choice, also when it i
 test('from the last blow to the choice of the finisher it takes about a second and a half, and a pause does not eat its time', async () => {
   const t = table(), { g, ui, run, until } = t; await t.enter(); await twice(t); const wait = until(() => g.match.phase === 'daze', 5); assert.ok(wait > .8 && wait < 2.1, `${wait.toFixed(2)} seconds`); run(1); g.act('pause'); assert.equal(ui.offer, null); run(9); g.act('resume'); assert.ok(ui.offer.time > 4.2 && ui.offer.time < 4.8, `${ui.offer.time}`); g.act('finisher', { id: 'cuts' }); run(.1); assert.equal(g.match.finisher, 'cuts')
 })
+test('the finisher clock and keys return exactly where they were paused', async () => {
+  const t = table(), { g, ui, run, until, tap } = t
+  let left = null
+  ui.finishers.remaining = (fraction) => { left = fraction }
+  await t.enter('versus'); await twice(t); until(() => ui.offer, 8)
+  assert.equal(ui.offer.restore, false)
+  assert.equal(left, 1)
+  until(() => g.match.p === CHOOSE / 2)
+  assert.equal(left, .5)
+  tap('KeyS'); run(.05); tap('KeyS')
+  assert.deepEqual(ui.typed, ['cuts', 2, false])
+  const before = left
+  g.act('pause'); run(7); assert.equal(left, before)
+  // The new cards start empty. Check them before the game advances a step.
+  ui.typed = left = null
+  g.act('resume')
+  assert.equal(ui.offer.restore, true)
+  assert.equal(left, before)
+  assert.deepEqual(ui.typed, ['cuts', 2, false])
+  tap('KeyU'); assert.equal(g.match.finisher, 'cuts')
+})
 test('a mistake in one part is written down once and the game goes on', async () => {
   const wrong = [], old = console.error; console.error = (...a) => wrong.push(a.map(String).join(' ')); try {
     const t = table(), { g, run, until, world, events } = t; await t.enter(); until(() => g.match.phase === 'fight', 9); let drawn = 0; world.render = () => { drawn++ }
@@ -196,4 +218,21 @@ test('the last blow, shown once more, ends with a press of its own, not with ham
   const t = table(), { g } = t; await t.enter(); await beat(t); assert.equal(g.match.phase, 'ending'); const C = g.cinema, was = C.skip; let ended = 0; C.own = true; C.skip = () => { ended++ }
   const go = (n, every) => { for (let i = 0; i < n; i++) g.flow.hurry(every && i % every < 2 ? 16 : 0, 1 / 60) }
   go(90, 12); assert.equal(ended, 0, 'whoever still hammers the buttons never sees it'); go(40); g.flow.hurry(16, 1 / 60); assert.equal(ended, 1, 'a press does not end it'); C.own = false; C.skip = was
+})
+
+test('the fight display reflects training, remapped controls and the current ladder opponent', async () => {
+  const t = table(), { g, ui, run, sent } = t
+  await t.enter('training', 'mako'); run(1)
+  assert.equal(ui.last.training, true)
+  assert.equal(ui.last.p1.key, 'I')
+  assert.equal(ui.last.p2.key, '')
+  g.act('bind', { player: 0, button: 'T', code: 'KeyU' })
+  run(.1); assert.equal(ui.last.p1.key, 'U')
+  g.act('pause'); g.act('title')
+  await t.enter('ladder')
+  assert.deepEqual(sent.versus[2].ladder, { fight: 1, total: 8 })
+  run(4)
+  assert.equal(ui.last.training, false)
+  assert.deepEqual([ui.last.p1.role, ui.last.p2.role], ['YOU', 'CPU'])
+  assert.equal(ui.last.p1.key, '')
 })
