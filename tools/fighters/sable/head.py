@@ -489,6 +489,23 @@ def finer(v, f, n, long, *more):
     return np.concatenate([v, mid]).astype(F32), np.concatenate(out).astype(np.int32), np.concatenate([n, nn]).astype(F32), *(np.concatenate([q, (q[a] + q[b]) / 2]).astype(q.dtype) for q in more[:-1]), np.concatenate([more[-1], more[-1][a]])
 
 
+# the folds of an ear seen from the side: a line of places in millimetres (forward from the axis of the head, height over 1.57 m), how high it stands out and how wide it is
+FOLDS = [(((23.0, 16.2), (19.5, 15.4), (15.0, 15.8), (11.2, 18.8), (8.6, 24.0), (7.8, 29.6), (8.8, 34.6)), 1.0, 2.3), (((8.8, 34.6), (10.6, 38.8), (13.0, 42.4), (15.4, 45.0)), .9, 2.2), (((8.8, 34.6), (12.0, 37.2), (15.6, 39.0), (20.0, 39.6)), .9, 1.6),
+         (((12.5, 14.0), (8.9, 17.0), (5.9, 22.2), (4.0, 28.0), (3.4, 33.0), (4.1, 38.2), (6.5, 42.4), (10.0, 45.2)), -1.6, 1.9), (((13.0, 40.0), (16.0, 41.8), (19.4, 42.6)), -1.3, 1.8), (((27.6, 15.6), (27.2, 13.4)), -.8, 1.8)]
+
+
+def ears(v, f, n, uv, w, dm, src):
+    """the scan has the rolled rim of an ear and its bowl, and between them a flat plate. Here the plate gets more places, and then the ridge that forks at the top, the groove behind the rim, the hollow in the fork and a rounder flap in front of the ear hole. v: places in the pack's space"""
+    from scipy.interpolate import PchipInterpolator
+    from scipy.spatial import cKDTree
+    side = lambda p: np.sign(p[:, 2]); flat = lambda p: p[:, :2] * 1000 - (0, 1570); lines = [(cKDTree(PchipInterpolator(np.arange(len(c)), np.array(c, float))(np.linspace(0, len(c) - 1, 80))), high, wide) for c, high, wide in FOLDS]
+    for _ in range(2):
+        p, q = back(v), unspin(n); near = np.min([t.query(flat(p))[0] for t, _, _ in lines], 0); on = (np.abs(p[:, 2]) > .060) & (near < 5) & (q[:, 2] * side(p) > .05); v, f, n, uv, w, dm, src = finer(v, f, n, np.where(on, .0021, 1.), uv, w, dm, src)
+    p, q = back(v), unspin(n); a, s = flat(p), side(p); out = q[:, 2] * s; deep = np.abs(p[:, 2]) * 1000; rise = sum(high * np.exp(-(t.query(a)[0] / wide) ** 2) for t, high, wide in lines) * smooth(58, 62, deep) * (.5 + .5 * smooth(-.15, .25, out)) * np.where(s > 0, 1, .85)
+    flap = np.exp(-((a[:, 1] - 24.0) / 4.2) ** 2 - ((a[:, 0] - 27.5) / 3.4) ** 2) * smooth(66, 70, deep); p += np.stack([-.0024 * flap, 0 * rise, rise * s / 1000], 1); moved = smooth(.02, .15, np.abs(rise) + 2.4 * flap)[:, None]; v = place(p).astype(F32)
+    _, one, weld = np.unique(np.round(v * 1e6).astype(np.int64), axis=0, return_index=True, return_inverse=True); weld = weld.reshape(-1); return v, f, unit(n * (1 - moved) + normals(v[one], weld[f])[weld] * moved).astype(F32), uv, w, dm, src
+
+
 def lighter(v, f, keep, goal, *more, error=.02):
     """fewer triangles, using only places that are already there. keep: places that stay"""
     import ctypes as C
@@ -511,7 +528,7 @@ if __name__ == '__main__':
     p = J['v']; fixed |= (J['d'] < .02) & (p[:, 1] < 1.53); fixed[:NH] |= np.linalg.norm(p[:NH] - (.120, 1.557, 0), axis=1) < .017
     f = unfold(v, f, pn[src]); deep = np.zeros(len(J['v']), bool); deep[:NF] = H.deep; deep = deep[src][f].all(1); far = np.linalg.norm(p[:, None] - H.rim, axis=2).min(1)[src]; far[np.unique(f[deep])] = 1; more = pn[src], *(J['md'][k][src] * 30 for k in (2, 3, 5)); inner = lighter(v, f[deep], np.isin(np.arange(len(v)), f[~deep]), 90, *more)          # nobody sees the depth of the nose: its triangles go to the rim of the nostrils
     edge = np.where(far < .0021, .0011, 1.); goal = 16900 - len(inner) - 674; f = lighter(v, f[~deep], fixed[src] | (far < .0036) | np.isin(np.arange(len(v)), inner), goal, *more); f = np.concatenate([f, inner]); on = np.unique(f); f = np.searchsorted(on, f).astype(np.int32); src = src[on]
-    v, f, n, uv, w, dm, src = finer(v[on], f, pn[src].astype(F32), edge[on], uv[on], w[src], J['md'][:, src].transpose(1, 0, 2), src); print('head', len(f), 'triangles, the depth of the nose', len(inner))
+    v, f, n, uv, w, dm, src = finer(v[on], f, pn[src].astype(F32), edge[on], uv[on], w[src], J['md'][:, src].transpose(1, 0, 2), src); full_ = len(f); v, f, n, uv, w, dm, src = ears(v, f, n, uv, w, dm, src); print('head', len(f), 'triangles, the ears took', len(f) - full_, 'more, the depth of the nose', len(inner))
     save('head', v=v, f=f, n=n, uv=uv, mat='skin_head', jn=[N.names[k] for k in use], w=w.astype(F32), mk=K, md=spin(dm.transpose(1, 0, 2)))
     ev, ef, eu, en = eyes(); save('eyes', v=place(ev).astype(F32), f=ef, n=body.turn(en).astype(F32), uv=eu, mat='eyes', **head_only(len(ev)))
     for name, mat, parts in zip(('brows', 'lashes'), ('hair_brow', 'hair_lash'), stencils(H)):
