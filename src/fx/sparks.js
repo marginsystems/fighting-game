@@ -18,15 +18,19 @@ const VERT = HEAD + SHARED + NOISE + WARMTH + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec3 vAt; out vec4 vHot;
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = vec3(at, iD.y); vHot = vec4(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
-  float s = t - iC.w * uShut * (1. - at.x); if (iA.w <= iD.w + 1e-4) s = max(s, 0.);                 // no tail before it was born, but one across a bounce
+  float tail = iC.w * uShut * mix(.30, 1., slim((viewMatrix * vec4(iA.xyz, 1.)).xyz)), s = t - tail * (1. - at.x); if (iA.w <= iD.w + 1e-4) s = max(s, 0.);                 // no tail before it was born, but one across a bounce
   vec3 p = path(iA.xyz, iB.xyz, iC.y, iC.z, t), d = speed(iB.xyz, iC.y, iC.z, t); float hit = step(p.y, 0.); if (hit > .5) s = max(s, t - p.y / min(d.y, -.05) + 1e-4);          // once it has hit the floor, the streak begins there: no line with a sharp bend in it
   p = path(iA.xyz, iB.xyz, iC.y, iC.z, s); d = speed(iB.xyz, iC.y, iC.z, s); if (hit > .5) { float fell = -min(d.y, -.05), ago = max(-p.y, 0.) / fell, k = fract(iD.y * 57.3); vec2 off = vec2(fract(iD.y * 131.7), fract(iD.y * 311.1)) * 2. - 1.; p -= d * ago; d = vec3(d.x * .45 + off.x * fell * .55, fell * (.05 + .42 * k * k), d.z * .45 + off.y * fell * .55); p += d * ago; p.y = max(p.y - 4.9 * ago * ago, 0.) + .006; }          // it jumps off to any side and has lost most of its speed
   vec4 mv = viewMatrix * vec4(p, 1.); vec3 dv = normalize((viewMatrix * vec4(d, 0.)).xyz + vec3(1e-5, 0., 0.)), eye = normalize(mv.xyz), side = normalize(cross(dv, eye) + vec3(0., 1e-5, 0.)), along = cross(eye, side);
-  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(iC.w * uShut, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x); float line = max(clamp(far * .14, 0., 1.), step(.01, iE.y)), some = fract(iD.y * 23.7); some *= some; w *= mix(min(1., mix(.75, 3.2, some * some) * px / max(w0, 1e-5)), 1., line); hot.x *= mix(mix(.58, 1., some), 1., line); float ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak. A thin spark that flies straight at the lens is a point, however near it is: as wide as its streak it would be a grain of rice. Most of these points are tiny and orange, one in ten is large and white: all alike they are confetti. Heavy drops keep their size
+  vec2 hot = warmth(iB, iD, iE); float u = hot.y, w0 = iC.x * slim(mv.xyz) * (1. - .45 * u) * (1. - .3 * hit), px = uPix * -mv.z, far = length(d) * abs(dot(dv, along)) * min(tail, t) / max(w0, px * 1.25), w = w0 * mix(mix(.95, mix(.12, .70, smoothstep(2., 6., w0 / px)), clamp(far * .22, 0., 1.)), 1., at.x); float line = max(clamp(far * .14, 0., 1.), step(.01, iE.y)), some = fract(iD.y * 23.7); some *= some; w *= mix(min(1., mix(.75, 2.4, some * some) * px / max(w0, 1e-5)), 1., line); hot.x *= mix(mix(.58, 1., some), 1., line); float ww = max(w, px * 1.25);          // far: how many times its own width it flies while the shutter is open. A slow one is a glowing crumb, not a streak. A thin spark that flies straight at the lens is a point, however near it is: as wide as its streak it would be a grain of rice. Most of these points are tiny and orange, one in ten is large and white: all alike they are confetti. Heavy drops keep their size
   mv.xyz += side * at.y * ww + along * (at.x * 2. - 1.) * ww;          // the round ends lie in the picture, also when it flies straight into the lens
   float flick = .65 + .7 * noise(vec2(iD.y * 91., now * 34. + iD.y * 17.));
   vHot = vec4(hot.x * (1. - .22 * hit), min(w / ww, 1.) * flick * smoothstep(1., .86, clamp((now - iD.w) / max(iB.w - iD.w, 1e-3), 0., 1.)), iD.z * exp(min(iD.w + iE.x - uClock.y, 0.) * 16.), far);          // white steel turns gold within a few pictures, in true time
-  float near = smoothstep(.45, 1.25, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHot.y *= near; gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
+  float near = smoothstep(.45, 1.25, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHot.y *= near; vHot.x *= mix(.50, 1., near);          // right before the lens it goes out, and what goes out is red: a white one that only gets transparent is a pale noodle
+  gl_Position = closer(projectionMatrix * mv, mv.xyz, .44);
+#ifdef FAR
+  gl_Position = born(gl_Position, iA.xyz);
+#endif
 }`
 const FRAG = HEAD + HEAT + NOISE + /* glsl */`
 in vec3 vAt; in vec4 vHot; out vec4 o;
@@ -35,7 +39,7 @@ void main() {
   float dot_ = fwidth(vAt.y), n = vHot.w + 2., s = clamp(vHot.w * .22, 0., 1.), big = smoothstep(.42, .12, dot_); vec2 q = vec2(max(1. - (1. - vAt.x) * n, 0.) - max(1. - vAt.x * n, 0.), vAt.y + big * s * (noise(vec2(vAt.x * n * .42, vAt.z * 71.)) - .5) * .8); float r = dot(q, q) * mix(.70 + 1.1 * noise(q * 1.7 + vAt.z * 53.), 1., s);          // both ends are round
   float a = exp(-r * 3.4) - .034, l = mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s), h = vHot.x * (.66 + .34 * vAt.x);          // a white head, a tail that has cooled to orange
   a = mix(a, exp(-r * 26.) + .13 * a, big); l *= mix(1., .25 + 1.5 * noise(vec2(vAt.x * n * .9 + 9., vAt.z * 37.)), big * s);          // near the lens one sees what a spark is: a thin burning thread in a faint glow, uneven and a little crooked
-  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h), c = max(mix(hot, cold, vHot.z * smoothstep(.62, .96, h)), 0.) * vHot.y;          // steel burns blue-white at the head. Its tail is gold and goes out red like everything that glows: a pale one would hang there as a grey wire
+  vec3 hot = glow(h) * (.9 + 8. * h * h * h * h * h) * mix(vec3(1.), vec3(1., .40, .10), (1. - s) * smoothstep(.04, .70, r)), cold = mix(vec3(.30, .42, .60), vec3(.88, .96, 1.), clamp(h * 1.1 - .2, 0., 1.)) * (1. + 6.5 * h * h) * step(.02, h), c = max(mix(hot, cold, vHot.z * smoothstep(.62, .96, h)), 0.) * vHot.y;          // steel burns blue-white at the head. Its tail is gold and goes out red like everything that glows: a pale one would hang there as a grey wire
 #ifdef FAR
   float core = max(c.r, c.b) * mix(1., smoothstep(0., .35, vAt.x) * mix(.30, 1., vAt.x * vAt.x), s); if (core < .30 || core * exp(-r * 3.4) < .15 && abs(vAt.y) > dot_) discard; o = vec4(0.); return;          // the lens cuts the picture along this shape: it is closed and as wide as two dots at least, or the streak gets a hole wherever its middle runs between two dots
 #endif
@@ -83,6 +87,8 @@ export class Sparks {
     const k = this.slag; this.slag = (k + 1) % SLAG; const t = this.now + wait; this.pool.mark(k); if (t + life > this.pool.until) this.pool.until = t + life; if (t + life > this.slagEnd) this.slagEnd = t + life
     this.put(k * ROW, x, Math.max(y, .02), z, t, vx, vy, vz, t + life, width, .55, FALL, .013, heat, 0, t, this.lag, COOL, HELD); this.left[k] = bounces; this.next[k] = t + this.land(k * ROW)
   }
+  // the heavy drops have places of their own at the front of the pool
+  swing(q, from, slag) { this.pool.swing(q, from); this.pool.swing(q, slag, 0, this.slag, 0, SLAG) }
   height(i, t) { const d = this.pool.data, k = d[i + 9], e = (1 - Math.exp(-k * t)) / k; return d[i + 1] + d[i + 5] * e - d[i + 10] * (t - e) / k }
   warmth(i, t) { const d = this.pool.data, a = Math.max(this.lag - d[i + 16], 0) * d[i + 18], u = Math.min(1, Math.max(0, (t - d[i + 15]) / Math.max(d[i + 7] - d[i + 15], 1e-3) + a * 2.6)); return d[i + 12] * (1 - u ** 1.25 * .82) * Math.exp(-a * 3.4) * (.36 + .64 * Math.exp(-d[i + 17] * (t - d[i + 15]))) }
   // seconds until it touches the floor

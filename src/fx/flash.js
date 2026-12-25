@@ -5,16 +5,16 @@ import { Pool, quad, layer } from './pool.js'
 export const CORE = 0, FAN = 1, GLINT = 2, BEAM = 3
 // iA: place, start   iB: direction (for a beam: the way to its end), life   iC: size at the start, at the end, power, kind   iD: colour, seed   iE: near, turn, clock, bare (a core without tongues). vCol.a: bare, for needles half the size of the card in metres
 const VERT = HEAD + SHARED + /* glsl */`
-in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; flat out vec4 vHow, vCol;
+in vec2 at; in vec4 iA, iB, iC, iD, iE; out vec2 vAt; flat out vec4 vHow, vCol; flat out float vSlim;
 void main() {
-  float t = mix(uClock.y, uClock.x, iE.z) - iA.w, u = t / max(iB.w, 1e-4); vAt = at; vHow = vec4(0.); vCol = vec4(0.); if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
+  float t = mix(uClock.y, uClock.x, iE.z) - iA.w, u = t / max(iB.w, 1e-4); vAt = at; vHow = vec4(0.); vCol = vec4(0.); vSlim = 1.; if (t < 0. || u >= 1. || iB.w <= 0.) { gl_Position = GONE; return; }
   float s = mix(iC.x, iC.y, 1. - pow(max(1. - u, 0.), 3.)); vec3 p = iA.xyz, eye = normalize(cameraPosition - p), right = normalize(cross(vec3(0., 1., 0.), eye) + vec3(1e-5, 0., 0.)), up = cross(eye, right), w;
   if (iC.w > 2.5) { vec3 d = iB.xyz, q = normalize(cross(d, eye) + vec3(0., 1e-5, 0.)); w = p + d * (at.x * .5 + .5) + q * at.y * s; }
   else { vec2 d = normalize(vec2(dot(iB.xyz, right), dot(iB.xyz, up)) + vec2(1e-4, 0.)); float c = cos(iE.y), q = sin(iE.y); d = vec2(d.x * c - d.y * q, d.x * q + d.y * c); w = p + ((right * d.x + up * d.y) * at.x + (up * d.x - right * d.y) * at.y) * s; }
-  vec4 mv = viewMatrix * vec4(w, 1.); vHow = vec4(u, iC.z, iC.w, iD.w); vCol = vec4(iD.rgb, iC.w > .5 && iC.w < 1.5 ? s : iE.w); gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.x);
+  vec4 mv = viewMatrix * vec4(w, 1.); vSlim = slim((viewMatrix * vec4(p, 1.)).xyz); vHow = vec4(u, iC.z, iC.w, iD.w); vCol = vec4(iD.rgb, iC.w > .5 && iC.w < 1.5 ? s : iE.w); gl_Position = closer(projectionMatrix * mv, mv.xyz, iE.x);
 }`
 const FRAG = HEAD + HEAT + NOISE + /* glsl */`
-in vec2 vAt; flat in vec4 vHow, vCol; out vec4 o;
+in vec2 vAt; flat in vec4 vHow, vCol; flat in float vSlim; out vec4 o;
 void main() {
   vec2 p = vAt; float dot_ = length(fwidth(p)), u = vHow.x, kind = vHow.z, seed = vHow.w * 37., r = length(p); vec2 d = p / max(r, 1e-4); vec3 c = vec3(0.);
   if (kind < .5) {                                                                     // core: torn, thrown forward, white inside, orange at the rim. Short at the back, and in some directions nothing burns at all: petals all the way round would make it a sun. Its tongues bend and break off, straight ones make it a star
@@ -28,7 +28,7 @@ void main() {
       for (int j = 0; j < 2; j++) {
         float id = mod(floor(an) + float(j) + n, n), key = id * 1.37 + seed + g * 211., a = (id + (hash(key) - .5) * .5) / n; a = (a - step(.5, a)) * 6.28319;
         float way = smoothstep(1.7, .10, abs(a)), here = step(hash(key + 17.3), mix(.04, .86, way * way)), long_ = hash(key + 41.9), len = mix(.16, 1., way) * mix(.30 + .70 * long_, .12 + .50 * long_ * long_, fine), from = len * (u * mix(.55, 1.6, hash(key + 57.1)) - .10); vec2 v = vec2(cos(a), sin(a));
-        float s = dot(q, v), t = clamp((s - from) / max(len - from, 1e-3), 0., 1.), thin = hash(key + 71.1), w = mix(.0030 + .0075 * thin * thin, .0021, fine) / max(vCol.a, .05) * smoothstep(0., .30, t) * (1. - t * t) * clamp((1. - u) * 1.7 - hash(key + 93.7) * .7, 0., 1.) * step(from, len);
+        float s = dot(q, v), t = clamp((s - from) / max(len - from, 1e-3), 0., 1.), thin = hash(key + 71.1), w = mix(.0030 + .0075 * thin * thin, .0021, fine) * vSlim / max(vCol.a, .05) * smoothstep(0., .30, t) * (1. - t * t) * clamp((1. - u) * 1.7 - hash(key + 93.7) * .7, 0., 1.) * step(from, len);
         k += here * smoothstep(max(w, px) * 1.25, 0., abs(q.x * v.y - q.y * v.x)) * min(w / px, 1.) * (.55 + .75 * long_);
       }
     }

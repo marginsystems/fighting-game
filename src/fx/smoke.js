@@ -132,6 +132,8 @@ export class Smoke {
       p.buffer.array = this.rows; p.geometry.instanceCount = Math.max(live, 1); p.lo = 0; p.hi = Math.max(live, 1) - 1; if (!live) this.rows.fill(0, 0, s); p.flush(now); p.mesh.visible = live > 0; this.far.visible = back > 0; this.u.uFar.value = back + .25
     } else p.mesh.visible = this.far.visible = false
   }
+  // seen from behind, right is left: the pictures thrown since `from` are turned over
+  swing(q, from) { const p = this.pool, d = p.data; p.swing(q, from); if (q.back) for (let j = from; j !== p.at; j = j + 1 < p.count ? j + 1 : p.from) { const i = j * p.stride; d[i + 10] = -d[i + 10]; d[i + 11] = -d[i + 11]; d[i + 19] += d[i + 19] & 4 ? -4 : 4 } }
   clear() { this.pool.clear(); this.far.visible = false }
   dispose() { for (const f of this.files) f.dispose(); this.pool.dispose(); this.far.material.dispose(); this.grain.dispose(); for (const b of this.book) b.dispose() }
 }

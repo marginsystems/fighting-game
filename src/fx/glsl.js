@@ -8,8 +8,12 @@ const vec4 GONE = vec4(0., 0., 9., 1.);
 // a thing that flies, is slowed by air and falls
 vec3 path(vec3 p, vec3 v, float drag, float fall, float t) { float e = (1. - exp(-drag * t)) / drag; return p + v * e - vec3(0., fall * (t - e) / drag, 0.); }
 vec3 speed(vec3 v, float drag, float fall, float t) { float e = exp(-drag * t); return v * e - vec3(0., fall * (1. - e) / drag, 0.); }
+// a spark, a needle and a drop are as wide in the picture as in a fight, however close the camera of a scene stands: 1 where one sees 2.4 metres of the hall or more from top to bottom
+float slim(vec3 view) { return clamp(-view.z * .83 / projectionMatrix[1][1], .28, 1.); }
 // the depth of a point that stands 'near' metres closer to the camera, so that an effect is not cut by the body it belongs to
 vec4 closer(vec4 clip, vec3 view, float near) { vec4 q = projectionMatrix * vec4(view * (1. - near / max(length(view), near + .1)), 1.); clip.z = q.z / q.w * clip.w; return clip; }
+// for the pass that only tells how far away things are: nothing is nearer than the place where it was born, because that is what the lens looks at. Whatever flies at the camera would count as near, and the lens would melt it, with all that is behind it, into a smear of foil
+vec4 born(vec4 clip, vec3 at) { vec4 q = projectionMatrix * viewMatrix * vec4(at, 1.); if (q.w > .1) clip.z = max(clip.z / clip.w, q.z / q.w) * clip.w; return clip; }
 `
 export const HEAT = /* glsl */`
 vec3 glow(float h) { h = max(h, 0.); return vec3(h, pow(h, 3.0), pow(h, 6.8)); }   // 1 white-hot, .6 orange, .3 dark red

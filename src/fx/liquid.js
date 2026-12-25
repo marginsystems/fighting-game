@@ -13,7 +13,7 @@ vec4 wet(float kind, vec3 at, vec3 n, vec3 eye, float thick, float a) {
   if (kind < .5) { float rim = thick > 1.5 ? 0. : 1. - thick; vec3 c = sh / (1. + .12 * (sh.r + sh.g + sh.b)) * mix(.34, .20, step(thick, 1.5)) + thru * (thick > 1.5 ? .14 + .85 * edge : .02 + .26 * rim * rim * rim * smoothstep(.1, .8, n.y * .5 + .5 + n.x * .3)) + mix(uGround, uSky, n.y * .5 + .5) * .05; return vec4(c * a, a * .10); }     // clear water: almost only light. A sheet shows at its rims and folds
   for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - at; float d = dot(l, l); thru += uFlashCol[i] * pow(max(dot(-eye, l) / sqrt(d + 1e-4) * .5 + .5, 0.), 3.) / (d + .20); }          // a fire behind it shines through
   float form = smoothstep(.15, .65, fine);          // a drop only a few dots wide has no lit and no dark side, or it gets a black pupil in its middle
-  vec3 skin = mix(vec3(.128, .0026, .0020), vec3(.080, .0014, .0012), smoothstep(.10, .90, thick)), c = skin * (lit(at, n, mix(.75, .22, form)) * .26 + thru * mix(.42, .08, mix(.45, thick, form))) * (1. - .30 * edge); c /= 1. + .9 * c.r;          // a quarter as bright as skin in the same light, or it is red paper; beside a strong lamp it goes up slowly
+  vec3 skin = mix(vec3(.128, .0026, .0020), vec3(.080, .0014, .0012), smoothstep(.10, .90, thick)), c = skin * (lit(at, n, mix(.75, .22, form)) * .26 + thru * mix(.42, .08, mix(.45, thick, form))) * (1. - .30 * edge); c /= 1. + 2.2 * c.r;          // a quarter as bright as skin in the same light, or it is red paper; beside a strong lamp it goes up slowly
   vec3 box = normalize(vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y) * .80 + vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x) * .30 + eye * .55), hall = (uLampCol[0] + uLampCol[1] + uLampCol[2]) * .33; float gleam = dot(reflect(-eye, n), box);          // the row of lamps over the ring, seen in its upper side: without it one sees no form, because the strong lamps stand behind it
   c += hall * (vec3(.018, .004, .004) * smoothstep(.45, .98, gleam) + .060 * smoothstep(.975, .998, gleam)) * smoothstep(.10, .50, fine) * smoothstep(.15, .6, thick);
   c += edge * edge * mix(uGround, uSky, n.y * .5 + .5) * vec3(.10, .045, .045) + sh / (1. + .05 * (sh.r + sh.g + sh.b)) * mix(.040, .075, thick) * mix(.30, 1., fine); float k = a * mix(.60, .985, thick);          // thin blood lets the light through, a thick drop is darker, but both are a strong red, also where one looks along the surface: it mirrors the hall there. A black piece before skin would look like a hole in the body. Its edge is no line: one sees the hall through it
@@ -27,7 +27,7 @@ float hold = 1.;          // a loose drop is pulled together by its own skin: mo
 vec3 lane(float x) { x = 1. - (1. - x) * hold; vec3 d = iB.xyz - iC.xyz; float l = length(d) * hold, s = iD.y * 57.; vec3 e = vec3(noise(vec2(x * 1.9 + s, 1.5)), noise(vec2(x * 1.9 + s, 11.5)), noise(vec2(x * 1.9 + s, 23.5))) - .5; return mix(iC.xyz, iB.xyz, x) + e * l * iD.w; }
 void main() {
   float now = uClock.x, t = now - iA.w; vAt = vPos = vSide = vEye = vDir = vec3(0.); vHow = vec4(0.); vStar = vec2(0.); if (t < 0. || now > iB.w || iC.w <= 0.) { gl_Position = GONE; return; }
-  float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w; if (iD.z <= 0. && iD.x > .5) { hold = min(1., (.5 + 7. * iD.y * iD.y * iD.y) * w0 / l); l *= hold; }
+  float l = length(iB.xyz - iC.xyz) * (1. - exp(-2.6 * t)) / 2.6 + 1e-5, w0 = iC.w * (iD.x < .5 ? slim((viewMatrix * vec4(iA.xyz, 1.)).xyz) : 1.); if (iD.z <= 0. && iD.x > .5) { hold = min(1., (.5 + 7. * iD.y * iD.y * iD.y) * w0 / l); l *= hold; }
   float open = uShut * uShut * .0045, s = max(t - open * (1. - at.x), 0.), s1 = max(t - open * (1. - at.x) + .0004, 0.); vec3 p = path(iA.xyz, lane(at.x), 2.6, 9.8, s), b = path(iA.xyz, lane(min(at.x + .06, 1.)), 2.6, 9.8, s1), a = path(iA.xyz, lane(max(at.x - .06, 0.)), 2.6, 9.8, max(s - .0004, 0.)), d = b - a;
   float w = w0 * pow(5. * w0 / (5. * w0 + l), .20), n = noise(vec2(at.x * (2.5 + l * 11.) + iD.y * 40., iD.y * 9.)), x = at.x * 2. - 1., drop = 1. / (1. + l / w0 * .5); w *= mix(1., .24 + 2.6 * n * n * n, clamp(l / w0 * .07, 0., 1.)) * sqrt(max(1. - x * x * mix(x * x, 1., drop), 0.));          // drop: 1 for a round one, 0 for a thread with beads
  
@@ -38,6 +38,9 @@ void main() {
   vHow.z *= pow(1. - fast, .38) * mix(1., .06 + 1.1 * at.x * at.x, fast);
   float near = smoothstep(.65, 1.55, -mv.z); if (near < .02) { gl_Position = GONE; return; } vHow.z *= near;          // right before the lens a drop is only a blur nobody sees, not a bean of glass
   gl_Position = closer(projectionMatrix * mv, mv.xyz, .30);
+#ifdef FAR
+  gl_Position = born(gl_Position, iA.xyz);
+#endif
   float turn = noise(vec2(t * 16. + iD.y * 91., iD.y * 57.)); turn *= turn; vStar = vec2(step(iD.x, .5) * turn * turn * vHow.z, clamp(w / .0030, .12, 1.));          // y: how thick it is. a drop wobbles, now and then it throws the lamp behind it straight into the lens
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + NOISE + LIT + WET + /* glsl */`
@@ -50,7 +53,7 @@ void main() {
 #endif
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * mix(x * x * x * .8 + bend, x, 1. / (1. + vAt.z * .5)));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - .72 * r * r) * vStar.y, a) * vHow.z;
-  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } c /= 1. + .22 * (c.r + c.g + c.b); float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * 1.3; }          // the lamp in it is a point, however large the drop is in the picture
+  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } c /= 1. + .22 * (c.r + c.g + c.b); float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * mix(.32, 1.3, smoothstep(.15, .80, e)); }          // the lamp in it is a point, however large the drop is in the picture. A larger drop has a weaker one, or the light would burn out to the edge of its card and be a white square
 }`
 const height = (y, vy, t) => { const e = (1 - Math.exp(-DRAG * t)) / DRAG; return y + vy * e - FALL * (t - e) / DRAG }
 // how many seconds until something that starts y metres above the floor with the speed vy lies on it, and how far it has flown by then for each metre a second

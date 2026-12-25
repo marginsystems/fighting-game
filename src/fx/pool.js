@@ -33,6 +33,13 @@ export class Pool {
   }
   // the place in `data` where the next one is written. ends: the moment after which nobody sees it
   take(ends) { const i = this.at; this.at = i + 1 < this.count ? i + 1 : this.from; this.mark(i); if (ends > this.until) this.until = ends; return i * this.stride }
+  // lays what was thrown from place `from` on out anew around q.x, q.z: what went to the side now goes along q.ux, q.uz, what went into the depth along q.vx, q.vz. tail: where the speed of a second end is written
+  swing(q, from, tail = 0, to = this.at, first = this.from, end = this.count) {
+    const d = this.data; for (let j = from; j !== to; j = j + 1 < end ? j + 1 : first) {
+      const i = j * this.stride, a = d[i] - q.x, b = d[i + 2] - q.z; d[i] = q.x + a * q.ux + b * q.vx; d[i + 2] = q.z + a * q.uz + b * q.vz
+      for (let k = i + 4; k; k = tail && k === i + 4 ? i + tail : 0) { const u = d[k], v = d[k + 2]; d[k] = u * q.ux + v * q.vx; d[k + 2] = u * q.uz + v * q.vz }
+    }
+  }
   mark(i) { if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i }
   flush(now) {
     this.mesh.visible = now <= this.until; if (this.hi < 0) return

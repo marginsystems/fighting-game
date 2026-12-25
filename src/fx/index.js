@@ -24,8 +24,8 @@ const BLOW = {
   crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 17, jet: 1.80, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 4.5, power: 1.2 },
   lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: .7, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
-// many blows in one scene: the smoke of each stays small, or the next one is not seen
-const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * .55, rags: Math.round(b.rags * .35), dust: 0, lick: 0, embers: Math.round(b.embers * .6) }]))
+// many blows in one scene: the smoke of each stays small, or the next one is not seen. But a scene holds a hard one up to half a second, three times as long as a fight does: its fire burns longer. The rules call all of them solid but the last one, so solid is hardly thinner there
+const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b, jet: b.jet * (k === 'solid' ? .95 : k === 'crush' ? .85 : .68), rags: Math.round(b.rags * .35), dust: 0, lick: 0, embers: Math.round(b.embers * .6), stay: b.power < .6 ? 1.1 : 1.5 }]))
 // what flies depends on what was struck: how much of each, how cold its sparks are, the colour of its dust
 const STUFF = {
   skin: { sparks: .75, slag: .8, sweat: 1, blood: 1, cold: 0, tint: DUSTY }, leather: { sparks: .85, slag: 1, sweat: .35, blood: .3, cold: 0, tint: HIDE }, steel: { sparks: 1.35, slag: 1.3, sweat: .3, blood: 0, cold: .55, tint: GREY },
@@ -48,7 +48,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   for (const m of [...smoke.meshes, ...liquid.meshes, ...splash.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
   const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], down = [{ x: 0, left: 0 }, { x: 0, left: 0 }], broke = { x: 0, z: 0, t: -9 }, spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth
   const out = createMatter({ sparks, smoke, liquid, splash, stones, r, few }), bell = out.bell
-  let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done
+  let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0, woke = 0, guest = false          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done. woke: how much the warm-up has thrown. guest: a real blow has come in between
   const files = Promise.all([smoke.ready, splash.ready]); files.then(() => { loaded = true })
   // how large a dot is in the picture that is drawn right now: the mirror, and the picture of a slow machine, have fewer dots than the canvas, and a spark must never get thinner than one
   const dots = (gl, _, camera) => { const t = gl.getRenderTarget(); warp.see(t); shared.uPix.value = 2 / (camera.projectionMatrix.elements[5] * (t?.height || gl.drawn || gl.domElement.height)) }; for (const m of [...sparks.meshes, ...liquid.meshes, ...rain.meshes, ...thin.map(([, d]) => d)]) m.onBeforeRender = dots
@@ -60,7 +60,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const crack = (x, z, angle, size, stretch, heat) => { for (let i = 0; i < 36; i += 3) if (Math.hypot(broken[i] - x, broken[i + 1] - z) < Math.max(broken[i + 2], size) * .7) return; broken.set([x, z, size], cracks * 3); cracks = (cracks + 1) % 12; marks.add(CRACK, x, z + bell() * .08, angle, size, stretch, 600, .9, heat) }
   splash.onland = (x, z, dx, dz, size, wait) => marks.add(SPLAT, x, z, Math.atan2(dz, dx), size, 1.4 + r() * .8, 600, 1, 0, wait)
   const steelAt = [{ at: null, size: 1.7, power: 0 }, { at: null, size: 1.7, power: 0 }]          // where the hall is hot: the stream of steel, the mouth of the furnace
-  const light = (x, y, z, c, power, radius, fade, more) => lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more)
+  const view = splash.view = { on: false, x: 0, z: 0, ux: 1, uz: 0, vx: 0, vz: 1, back: false, sparks: 0, slag: 0, smoke: 0, flash: 0, liquid: 0, stones: 0, warp: 0 }
+  const light = (x, y, z, c, power, radius, fade, more) => { if (view.on) { const a = x - view.x, b = z - view.z; x = view.x + a * view.ux + b * view.vx; z = view.z + a * view.uz + b * view.vz } lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more) }
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
   // whoever is struck swings no more: the leg that falls out of its kick would draw a white sickle on the floor
@@ -79,27 +80,35 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       fx = vx * .643 - px * .766; fy = vy * .643 - py * .766; fz = vz * .643 - pz * .766; ux = vx * .766 + px * .643; uy = vy * .766 + py * .643; uz = vz * .766 + pz * .643; x = ex - ux * .068 + fx * .014; y = ey - uy * .068 + fy * .014; z = ez - uz * .068 + fz * .014
     } else { const n = where('neck') ?? [h[0], h[1] - .1, h[2]], l = Math.hypot(h[0] - n[0], h[1] - n[1]) || 1; ux = (h[0] - n[0]) / l; uy = (h[1] - n[1]) / l; fx = uy * q.f; fy = -ux * q.f; x = h[0] + fx * .11 + ux * .03; y = h[1] + fy * .11 + uy * .03; z = h[2] }
     const step = Math.min(now - q.at, q.left); q.at = now
-    if (q.y > -9 && step > 1e-5) { const u = 1 - q.left / q.long, k = .5 / Math.max(step, .004); q.left -= step; if (q.left < 1e-4) q.left = 0; out.spit(q.x, q.y, q.z, x, y, z, fx + ux * .12, fy + uy * .12, fz + uz * .12, clamp((x - q.x) * k, -3, 3), clamp((y - q.y) * k, -3, 3), (q.last ? 210 : 40) * q.p * step / q.long * 2 * (1 - u), (q.last ? 6.4 : 3 + q.p * 2) * (1 - u * .55), q.last ? .88 : .35, step) }
+    if (q.y > -9 && step > 1e-5) { if (q.last && q.left === q.long && out.gore !== 'off') out.spurt(x, y, z, fx, fy, fz, 1.25)          // the last blow of a match, but not in the face: it drives a gush out of the mouth
+      const u = 1 - q.left / q.long, k = .5 / Math.max(step, .004); q.left -= step; if (q.left < 1e-4) q.left = 0; out.spit(q.x, q.y, q.z, x, y, z, fx + ux * .12, fy + uy * .12, fz + uz * .12, clamp((x - q.x) * k, -3, 3), clamp((y - q.y) * k, -3, 3), (q.last ? 210 : 40) * q.p * step / q.long * 2 * (1 - u), (q.last ? 6.4 : 3 + q.p * 2) * (1 - u * .55), q.last ? .88 : .35, step) }
     q.x = x; q.y = y; q.z = z
   }
   // how much of the hall one sees at a place: 1 in a fight, less when the camera stands close. There a core would be a white cloud and every ember a grain
   const eye = { x: 0, y: 0, z: 0, k: 0 }, room = (x, y, z) => eye.k ? clamp(Math.hypot(x - eye.x, y - eye.y, z - eye.z) * eye.k / 2.75, .5, 1) : 1
+  // In a fight the lens sees every blow from the side. In a scene it may look along it: then the body hides the fire, all sparks fly away from the lens or into it, and what is left is a star. Whatever is thrown between aside() and flown() is laid out anew around the place of the blow: it flies across the picture, to the side where it was going anyway, and what belongs behind the bodies lies behind them for this lens too
+  function aside(x, z, dir) {
+    let ax = x - eye.x, az = z - eye.z; const l = Math.hypot(ax, az); if (!eye.k || l < .3) return; ax /= l; az /= l; const along = dir * ax, right = -dir * az, far = Math.abs(along) > .62; view.back = right * dir < 0; if (!far && !view.back) return
+    view.on = true; view.x = x; view.z = z; view.ux = 1; view.uz = 0; view.vx = -ax; view.vz = -az; if (far) { const i = Math.sign(along) * .51, j = right < 0 ? -.86 : .86; view.ux = dir * (ax * i - az * j); view.uz = dir * (az * i + ax * j) }
+    view.sparks = sparks.pool.at; view.slag = sparks.slag; view.smoke = smoke.pool.at; view.flash = flash.pool.at; view.liquid = liquid.pool.at; view.stones = stones.pool.at; view.warp = warp.pool.at
+  }
+  function flown() { if (!view.on) return; view.on = false; sparks.swing(view, view.sparks, view.slag); smoke.swing(view, view.smoke); flash.pool.swing(view, view.flash); liquid.pool.swing(view, view.liquid, 8); stones.pool.swing(view, view.stones); warp.pool.swing(view, view.warp) }
   function blow(x, y, z, dx, dy, b, what, head) {
     const s = STUFF[what], p = b.power, c = room(x, y, z)
     flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core * c, b.core * c * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .045 + p * .03, b.fan * .55 * c, b.fan * c, .8, 1, .80, .55, .45, bell() * .3)
-    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks * c * c), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint); if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
-    if (p > .9 && b.dust) out.grind(x + dx * .04, y + dy * .04, z + .06, dx, dy, 130 * p * s.sparks * c, .15 * p, 24, s.cold, .13)          // while the two stand still, the place goes on throwing sparks
+    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks * c * c), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint, 0, b.stay); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint); if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
+    if (p > .9) out.grind(x + dx * .04, y + dy * .04, z + .06, dx, dy, 130 * p * s.sparks * c, .15 * p, 24, s.cold, .13)          // while the two stand still, the place goes on throwing sparks
     out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat * c), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (head) { if (p > .5) mouth(head, dx, p, false) }          // a blow to the body bleeds nowhere, but it drives spit out of the mouth
-    else if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 3 + p * p * 10, 0, 1 + p * .65)
+    else if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 3 + p * p * 10, 1 + p * .65)
     if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .36 + p * .34, PALE)
     const over = Math.max(y, .60)          // a lamp right above the floor would burn a white patch into it
     light(x + dx * .30 * p, over + .12 + p * .33, z + .50 + p * .12, [1, .66 - .16 * p, .34 - .16 * p], b.lamp * (.9 + p * p * 2.5), 3.5 + p * 2.5, b.fade, { flick: p * .10 });          // the bodies stand in the light of the fire, warm and modelled from the side to which it flies. Otherwise it looks laid on top of them
     light(x - dx * .06, over + .06, z + .55, [1, .84, .62], b.lamp * 1.6, 3, 26);          // the core itself, for two or three pictures: it lights both bodies from between them
-    if (b.jet > .8) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .3, z - .50, FIRE, b.lamp * 18, 9, 3.6, { flick: .16 })          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges, for as long as it burns
+    if (b.jet > .7) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .3, z - .50, FIRE, b.lamp * 18, 9, 3.6, { flick: .16 })          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges, for as long as it burns
     if (p >= 1) light(x + dx * 1.3, Math.max(y + dy + .3, 1.2), z - 2.3, FIRE, b.lamp * 13, 9, 4.2, { flick: .16 })          // a hard one throws its light on those who stand behind the railing
     warp.add(SHOCK, x, y, z, dx, dy, 0, .10 + p * .09, b.bend * .2, b.bend * 1.25, .35 + p * .60); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .7 * p)
-    if (b.jet > .8) warp.add(BREATH, x + dx * b.jet * .55, y + dy * b.jet * .5 + .35, z - .7, 0, 1, 0, 1.1, .4 + b.jet * .2, .8 + b.jet * .35, .8, 1)          // the air stays hot for a while where the fire was
+    if (b.jet > .7) warp.add(BREATH, x + dx * b.jet * .55, y + dy * b.jet * .5 + .35, z - .7, 0, 1, 0, 1.1, .4 + b.jet * .2, .8 + b.jet * .35, .8, 1)          // the air stays hot for a while where the fire was
   }
 
   const fx = {
@@ -111,13 +120,14 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       const l = Math.hypot(1, up), dx = dir / l, dy = up / l
       if (e.armor) { stop(e, -1); out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .7, .8); return }
       if (e.kind === 'lash') steel.strike(); if (e.move === 'shot') stop(e, 1); struck(e.side)
-      const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', head = below(x, y, e.side); blow(x, y, z, dx, dy, b, what, head)
+      const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', head = below(x, y, e.side); if (e.scene || e.again) aside(x, z, dir); blow(x, y, z, dx, dy, b, what, head)
       if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .075, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .7, spread: 1.3 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z)) }
-      if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head)
+      if (e.scene && !final && b.power >= .6) out.hang(x, y, z, dx, dy, .5 * b.power * room(x, y, z))
+      if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head); flown()
     },
     // the blow that ends it: a wall of sparks, sweat, slag and blood that hangs in the air while time nearly stops
     ko(x, y, z, dx, dy, head, again, face) {
-      const b = BLOW.crush, c = room(x, y, z); out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.2 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90 * c, 13); out.hang(x, y, z, dx, dy, c); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 22, 14, 0, 1.9)
+      const b = BLOW.crush, c = room(x, y, z); out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.2 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90 * c, 13); out.hang(x, y, z, dx, dy, c); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 22, 14, 1.9)
       flash.add(FAN, x, y, z - .3, dx, dy, 0, .11, 1.7, 2.7, 1, 1, .78, .50, 0); flash.add(CORE, x, y, z + .12, dx, dy, 0, .10, .70 * c, 1.0 * c, 1, 1, .95, .85, .5, bell() * .3); out.jet(x + dx * .55, y + dy * .55, z - .25, dx, dy, again ? 1.0 : 2.3, 5, .55, undefined, .035); if (!again) out.surge(x + dx * .1, z, .82, .30); light(x - dx * .2, y + .1, z + .5, HOT, 1.7, 8, 3.2); light(x + dx * 1.1, y + .8, z - 1.4, FIRE, 11, 11, 4.5);          // the second wave of fire comes a moment after the first, further out and larger. It lights both bodies from behind
       warp.add(SHOCK, x, y, z, dx, dy, 0, .34, .4, 3.0, 1.35)
       // what glows keeps its heat through the slow motion: embers hang in the smoke, and scale that the blow shook loose overhead falls through the whole picture. It is already in the air around the blow, wherever that is, or it would arrive too late
@@ -229,7 +239,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
         if (k > 0) trails.add(100 + side * 10 + i, W[0], W[1], W[2], k, thick, .17, 0, AIR, AIR, AIR, a, clamp(up / Math.max(out, 1e-3), .15, 1), broad); q.on = true; for (let k = 0; k < 3; k++) { q.a[k] = a[k]; q.b[k] = W[k] }
       }
     },
-    blood({ at, dir = 1, power = 1 }) { const d = aim(dir), l = Array.isArray(dir) ? Math.hypot(dir[0], dir[1]) || 1 : 1; out.blood(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(3 + power * 13), 3 + power * 6, (dir[2] || 0) / l) },          // the third part in the measure of the other two. It only turns the sheets: Splash.add() brings the whole way to length one before it gets its speed
+    blood({ at, dir = 1, power = 1 }) { const d = aim(dir), l = Array.isArray(dir) ? Math.hypot(dir[0], dir[1]) || 1 : 1; out.spurt(at[0], at[1], at[2] ?? .1, d[0], d[1], (dir[2] || 0) / l, power) },          // the third part in the measure of the other two: spurt() brings the whole way to length one before it gets its speed
     sweat({ at, dir = 1, power = 1 }) { const d = aim(dir); out.sweat(at[0], at[1], at[2] ?? .1, d[0], d[1], Math.round(12 + power * 60), 4 + power * 9) },
 
     // ---- for the cut scenes
@@ -248,14 +258,18 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
 
     /* dt: slowed seconds, real: true seconds. During a hit stop dt is 0: the bodies stand still, but matter shoots out and then creeps, so that the blow hangs in the air until time runs on */
     update(dt, camera, real = dt) {
-      if (awake === 2) { awake = 3; rain.clear(); this.clear(true) } else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
-      const stopped = real > 0 && dt < 1e-6; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
-      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); camera.updateMatrixWorld(); { const m = camera.matrixWorld.elements; eye.x = m[12]; eye.y = m[13]; eye.z = m[14]; eye.k = 2 / camera.projectionMatrix.elements[5] }
+      if (awake === 1 || awake === 2) guest ||= thrown() !== woke || jobs.some((j) => j.left > 0 && j.x < 900)          // whatever flies up between two updates was not thrown by the warm-up
+      if (awake === 2) { awake = 3; const wet = rain.want !== MIST; if (!guest && !wet) this.clear(true); else { if (!wet) rain.clear(); if (lash?.a[0] > 900) { lash = null; steel.clear() } } }          // what was only thrown to be drawn once goes away again. Has a real blow come meanwhile, it stays, and the rest dies by itself far away
+      else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
+      const stopped = real > 0 && dt < real * .03; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
+      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1);          // a scene holds a blow with a hundredth of the pace, not with none: what bursts there goes on as it does in a fight, or it would freeze in its first picture. Wanted slow motion is never below a tenth
+      camera.updateMatrixWorld(); { const m = camera.matrixWorld.elements; eye.x = m[12]; eye.y = m[13]; eye.z = m[14]; eye.k = 2 / camera.projectionMatrix.elements[5] }
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now * .67 + truth * .33, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
+      if (awake === 1) woke = thrown()
     },
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before.
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
@@ -275,10 +289,12 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   function level(v) { out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v }
   level(true)
   // every effect once, a kilometre away. It has to be a real picture of the game: the mirror, the shadows and the lamps of the scene each need their own shader
+  const MIST = .08, thrown = () => { let n = 0; for (const p of parts) if (p.pool) n += p.pool.at; return n }
   function wake(camera) {
     awake = 1; const x = 1000, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
-    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: .08 }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1)
+    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1)
     for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }]); fx.update(1 / 60, camera, 1 / 60) }
+    woke = thrown(); guest = false
   }
   flash.meshes[0].onAfterRender = () => { if (awake === 1) awake = 2 }
   function wave(x, dir, id) {
@@ -288,19 +304,23 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     for (let i = 0; i < 4; i++) stones.add(x, .03, bell() * .15, dir * (.6 + r() * 2.0), 1.6 + r() * 2.8, bell(), .006 + r() * .016, 2); for (let i = 0; i < 14 * few; i++) sparks.add(x, .03, bell() * .1, dir * (.5 + r() * 5), 1 + r() ** 1.5 * 7, bell() * 1.6, .12 + r() * r() * .5, .0014 + r() * .0018, 4.5, .012 + r() * .012, .8 + r() * .3); light(x, .55, .30, FIRE, 2.4, 5, 8, { key: 900 + id % 90 })
   }
   function job(what, at, dir, amount, seconds, size) {
-    let j = null; for (const q of jobs) if (q.left > 0 && q.what === what && Math.hypot(q.x - at[0], q.y - at[1], q.z - at[2]) < .25) j = q; if (!j) for (const q of jobs) if (q.left <= 0) { j = q; if (what === 'fire') warp.add(BREATH, at[0], at[1] + size * .85, at[2] - .12, 0, 1, 0, seconds + .7, size * .5, size * .95, .5 * Math.min(amount, 1.5), 1); break } if (!j) return null
-    const l = Math.hypot(dir[0], dir[1], dir[2]) || 1; j.what = what; j.left = seconds; j.x = at[0]; j.y = at[1]; j.z = at[2]; j.dx = dir[0] / l; j.dy = dir[1] / l; j.dz = dir[2] / l; j.amount = amount; j.size = size; return j
+    const l = Math.hypot(dir[0], dir[1], dir[2]) || 1, dx = dir[0] / l, dy = dir[1] / l, dz = dir[2] / l; let j = null; for (const q of jobs) if (q.left > 0 && q.what === what && Math.hypot(q.x - at[0], q.y - at[1], q.z - at[2]) < .25 && q.dx * dx + q.dy * dy + q.dz * dz > .85) j = q; if (!j) for (const q of jobs) if (q.left <= 0) { j = q; if (what === 'fire') warp.add(BREATH, at[0], at[1] + size * .85, at[2] - .12, 0, 1, 0, seconds + .7, size * .5, size * .95, .5 * Math.min(amount, 1.5), 1); break } if (!j) return null
+    j.what = what; j.left = seconds; j.x = at[0]; j.y = at[1]; j.z = at[2]; j.dx = dx; j.dy = dy; j.dz = dz; j.amount = amount; j.size = size; return j
   }
   // what a source gives off during `t` seconds
   function work(j, t) {
-    j.left -= t; const rate = j.what === 'sparks' ? 420 * few : j.what === 'fire' ? 26 : 22; j.owed += t * rate * (j.what === 'sparks' ? j.amount : 1)
+    j.left -= t; if (j.what === 'sparks') {
+      let all = 0; for (const q of jobs) if (q.left > 0 && q.what === 'sparks') all += q.amount; j.owed += t * 760 * few * j.amount / Math.max(1, all / 3.2); const n = Math.floor(j.owed); j.owed -= n          // many jets at once share the pool, or the last one would erase the first
+      out.stream(j.x, j.y, j.z, j.dx, j.dy, j.dz, n, t, truth); if (r() < t * 26) { const s = (.030 + r() * .035) * Math.min(.7 + j.amount * .4, 1.5) * room(j.x, j.y, j.z); flash.add(CORE, j.x + bell() * .02, j.y + bell() * .02, j.z + .04, j.dx, j.dy, 0, .035 + r() * .03, s, s * 1.7, .9, 1, .92, .78, .3, bell() * .9, 0, 0, 1) }
+      light(j.x + j.dx * .3, j.y + j.dy * .3, j.z + .65, HOT, Math.min((.5 + r() * .5) * j.amount, .9), 4, 9, { key: 500 + jobs.indexOf(j) }); return
+    }
+    j.owed += t * (j.what === 'fire' ? 26 : 22)
     while (j.owed >= 1) {
-      j.owed--; const a = r() * 6.283, b = Math.abs(bell()) * .34, s = 5 + r() * 9
-      if (j.what === 'sparks') { const cx = j.dx + bell() * .22, cy = j.dy + bell() * .22, cz = j.dz + bell() * .22, l = .16 + r() * .6; sparks.add(j.x + bell() * .025, j.y + bell() * .025, j.z + bell() * .025, cx * s, cy * s, cz * s, l, .0018 + r() * .003, 2.2, .024, .9 + r() * .25, 0, r() * t); if (r() < .16) sparks.fork(j.x, j.y, j.z, cx * s, cy * s, cz * s, l, 2.2, 4, .95, 0); if (r() < .02) sparks.drop(j.x, j.y, j.z, cx * s * .5, cy * s * .5 + 1, cz * s * .5, 1.4, .009) }
-      else if (j.what === 'fire') { smoke.add(FLAME, j.x + bell() * .20 * j.size, j.y + (.12 + r() * .16) * j.size, j.z + bell() * .14 * j.size, bell() * .25, (.5 + r() * .8) * j.size, 0, .75 + r() * .5, .30 * j.size, (.62 + r() * .28) * j.size, 1.5 + bell() * .4, bell() * .5, Math.min(.16 * j.amount, .3), ...SOOT, 3.3 * Math.min(j.amount, 1.2), { flip: a > 3.14, drag: 1.1, lift: 1.7 * j.size, long: 1.35 }); if (r() < .7) sparks.add(j.x + bell() * .2 * j.size, j.y + r() * .3, j.z, bell() * .8, 1.2 + r() * 2.4, bell() * .5, .5 + r() * .8, .0022, 1.2, .02, .85, 0, 0, -1.2) }
+      j.owed--; const a = r() * 6.283, b = Math.abs(bell()) * .34
+      if (j.what === 'fire') { smoke.add(FLAME, j.x + bell() * .20 * j.size, j.y + (.12 + r() * .16) * j.size, j.z + bell() * .14 * j.size, bell() * .25, (.5 + r() * .8) * j.size, 0, .75 + r() * .5, .30 * j.size, (.62 + r() * .28) * j.size, 1.5 + bell() * .4, bell() * .5, Math.min(.16 * j.amount, .3), ...SOOT, 3.3 * Math.min(j.amount, 1.2), { flip: a > 3.14, drag: 1.1, lift: 1.7 * j.size, long: 1.35 }); if (r() < .7) sparks.add(j.x + bell() * .2 * j.size, j.y + r() * .3, j.z, bell() * .8, 1.2 + r() * 2.4, bell() * .5, .5 + r() * .8, .0022, 1.2, .02, .85, 0, 0, -1.2) }
       else { const v = (1.6 + r() * 3.0) * j.size, k = r() * .16 * j.size; smoke.add(WISP, j.x + j.dx * k + bell() * .03, j.y + j.dy * k, j.z + bell() * .06, (j.dx + Math.cos(a) * b) * v, (j.dy + Math.sin(a) * b) * v, (j.dz + bell() * .25) * v, .7 + r() * 1.0, (.05 + r() * .05) * j.size, (.42 + r() * .62) * j.size, a, bell() * 2, (.06 + r() * .12) * j.amount, ...STEAM, 0, { flip: r() < .5, drag: 2.6, lift: .8, grow: 1.8, from: r() * 4 | 0 }) }
     }
-    if (j.what === 'sparks') light(j.x + j.dx * .3, j.y + j.dy * .3, j.z + .65, HOT, Math.min((.5 + r() * .5) * j.amount, .9), 4, 9, { key: 500 + jobs.indexOf(j) }); else if (j.what === 'fire') light(j.x, j.y + .4 * j.size, j.z + .4, [1, .50, .16], (1.0 + .4 * Math.sin(truth * 31) + r() * .4) * j.amount * j.size, 6, 5, { key: 500 + jobs.indexOf(j) })
+    if (j.what === 'fire') light(j.x, j.y + .4 * j.size, j.z + .4, [1, .50, .16], (1.0 + .4 * Math.sin(truth * 31) + r() * .4) * j.amount * j.size, 6, 5, { key: 500 + jobs.indexOf(j) })
   }
   // sparks spring off the links while the chain runs out
   function whip(t) {
