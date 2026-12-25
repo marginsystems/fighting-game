@@ -24,6 +24,9 @@ const MOULDS = [[2, -.40, .34, .62, .05], [2, .42, .30, .56, .42], [2, .44, -.30
 // at the mouths of the heating furnaces behind the fight: out of the open ones up their doors, thin ones from the crack under the third. Which furnace, x from its middle, height over the sill, size, pace
 const PITS = [[1, -.50, .52, .66, .08], [1, .08, .56, .80, .52], [1, .56, .52, .58, .81], [3, -.48, .54, .74, .33], [3, .14, .56, .60, .67], [3, .56, .52, .70, .02], [2, -.38, .02, .20, .45], [2, .44, .02, .24, .90]]
 
+// in the fire barrel in front of the gears: one wide fire that fills it, two tongues out of its middle, all with their foot under its rim (barrel in layout.json). x and z from its middle, size, pace
+const COALS = [[WIDE, -.02, .03, .36, .17], [TONGUE, .08, -.04, .80, .62], [TONGUE, -.10, -.06, .62, .31]]
+
 // all flames with their foot in the hall (at). L: layout.json
 export function flames(L) {
   const F = L.furnace, M = L.moulds, G = L.pits, a = F.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
@@ -31,5 +34,6 @@ export function flames(L) {
     ...FURNACE.map((q) => ({ ...q, at: [F.at[0] + q.x * c + q.z * s, F.at[1] + q.y, F.at[2] - q.x * s + q.z * c] })),
     ...MOULDS.map(([i, x, z, size, pace]) => ({ ...f(TONGUE, 0, 0, 0, size, size, pace), at: [M.x[i] + x, M.y + .09, M.z + z] })),
     ...PITS.map(([i, x, y, size, pace]) => ({ ...f(WIDE, 0, 0, 0, size, size, pace, 1.1), at: [G.x[i] + x, L.low + G.mouth[1] + y, G.z - .16] })),
+    ...COALS.map(([kind, x, z, size, pace]) => ({ ...f(kind, 0, 0, 0, size, size, pace), at: [L.barrel.at[0] + x, L.low + L.barrel.fire, L.barrel.at[1] + z] })),
   ]
 }

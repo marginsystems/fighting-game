@@ -15,7 +15,7 @@ const LOOK = {
   plate: { tile: 1.35, wear: .5, bare: [.34, .34, .34], tint: [.36, .355, .35], rough: [.42, .95], metal: .6, bump: 1.2, sat: .5, pic: 'steel' },
   scale: { tile: 1.35, wear: .25, bare: [.20, .19, .18], tint: [.15, .142, .134], rough: [.60, 1], metal: .35, bump: 1.4, sat: .5, pic: 'steel' },          // iron that is white hot again and again: dark scale
   rust: { tile: 1.6, wear: .3, bare: [.30, .24, .20], tint: [.70, .64, .60], rough: [.50, 1], metal: .35, bump: 1, sat: .72 },
-  paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42 },
+  paint: { tile: 1.8, wear: .75, bare: [.29, .28, .27], tint: [.86, .87, .89], rough: [.38, .95], metal: .5, bump: 1.1, sat: .42, flakes: true },
   yellow: { tile: 1.8, wear: .85, bare: [.30, .29, .28], tint: [.95, .87, .70], rough: [.36, .95], metal: .3, bump: 1, sat: .62 },
   green: { tile: 2.0, wear: .85, bare: [.30, .30, .29], tint: [.76, .82, .79], rough: [.30, .9], metal: .5, bump: 1, sat: 1 },
   brick: { tile: 2.2, wear: 0, bare: [.2, .16, .14], tint: [.95, .92, .90], rough: [.75, 1], metal: 0, bump: 1.3, sat: .6 },
@@ -108,7 +108,7 @@ void main() {
   #else
   m = PICTURE(tM).rgb;
   #endif
-  alb = PICTURE(tC).rgb; alb = mix(vec3(dot(alb, vec3(.2126, .7152, .0722))), alb, uGrey) * uTint; vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); vec3 n = bump(n0, uv, t);
+  vec3 pic = PICTURE(tC).rgb; float pale = dot(pic, vec3(.2126, .7152, .0722)); alb = mix(vec3(pale), pic, uGrey) * uTint; vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); vec3 n = bump(n0, uv, t);
 #endif
   // dirt and wear. The pattern lies in the world, so repeats do not show
   
@@ -118,6 +118,10 @@ void main() {
   vec3 an = abs(n0), at = vP;
 #endif
   vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
+#ifdef FLAKES
+  // rust under old paint: the rust keeps its colour, and soot lies on the paint, in some places more. White spots between grey ones looked like camouflage
+  alb = mix(mix(vec3(pale), pic, .88) * 1.2, alb * mix(.82, .48, smoothstep(.25, .75, d.r * .7 + d2.b * .3)), smoothstep(.045, .125, pale));
+#endif
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
   alb *= (.70 + .60 * cloud) * (.80 + .40 * tone.g); float grime = smoothstep(.70 - tone.r * .9, 1.45 - tone.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
 #ifdef RUNS
@@ -255,7 +259,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' || kind === 'level' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m
     if (name === 'lamp' || name === 'glass') m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GLOW, uniforms: { ...shared, uKind: { value: name === 'lamp' ? 0 : 1 } }, defines: { ...define, ...defs }, side: THREE.DoubleSide })
-    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}), ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}), ...(name === 'concrete' && kind === 'mapped' ? { WET: '' } : {}), ...(name === 'tread' ? { PLATES: '' } : {}), ...(kind === 'level' ? { LEVEL: '' } : {}) },
+    else m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: L.cut ? THREE.DoubleSide : THREE.FrontSide, defines: { ...define, ...defs, ...(L.plain ? { PLAIN: '' } : {}), ...(L.cut ? { CUT: '' } : {}), ...(L.flakes ? { FLAKES: '' } : {}), ...(name === 'sheet' ? { SHEET: '' } : {}), ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}), ...(name === 'concrete' && kind === 'mapped' ? { WET: '' } : {}), ...(name === 'tread' ? { PLATES: '' } : {}), ...(kind === 'level' ? { LEVEL: '' } : {}) },
       uniforms: { ...shared, ...(kind === 'moving' ? measured(node) : {}), ...(name === 'sheet' ? { tWords: { value: words } } : {}), ...(kind === 'level' ? { ...mirror } : {}), tC: { value: tex[p + 'c'] || blank }, tN: { value: tex[p + 'n'] || blank }, tM: { value: tex[p + 'm'] || blank }, uTile: { value: name === 'props' ? 16384 : L.tile * 800 }, uBump: { value: L.bump }, uMetal: { value: L.metal }, uGrey: { value: L.sat }, uWear: { value: new THREE.Vector4(...L.bare, L.wear) }, uTint: { value: new THREE.Vector3(...L.tint) }, uRough: { value: new THREE.Vector2(...L.rough) } } })
     if (L.cut) { m.transparent = true; m.depthWrite = false }
     m.name = `stage ${key}`; all.set(key, m); return m
