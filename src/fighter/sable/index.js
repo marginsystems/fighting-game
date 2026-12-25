@@ -163,7 +163,20 @@ function heavy({ sim }) {
 
 // Real skin mirrors only a part of what a smooth film of oil would. Seen from the side a film mirrors most of all, and with three warm lamps behind her the side of her nose and her temple looked like gold leaf.
 // So where skin turns away from the camera its shine gets weaker and wider. What is smoother than dry skin keeps all of it: blood, water
-const TURNED = { hurt: 'float turned = smoothstep(.10, .52, 1. - saturate(dot(S.N0, S.V))) * smoothstep(.34, .54, S.rough); S.cav *= mix(1., .45, turned); S.rough = mix(S.rough, max(S.rough, .90), turned);' }
+// And the shadow that she throws on herself is asked a little above her skin, or the skin would shade itself. How high depends on how far around the shadow code looks: 5 mm in a fight, 9 when the two stand six metres apart, and nearly three times as far up and down in the light of the molten steel, which is taller than wide.
+// The shared height does not know that and is 2 to 5 mm too low where a lamp comes in at a slant. Every row of triangles got a dark line there, and the side of her neck looked like a washboard
+const TURNED = {
+  top: `#if !defined(LOW) && !defined(CASTER)
+vec3 above(int i, vec3 at, vec3 n, float nl) {
+  // around: how far the shadow code looks to the side and up, seen from the lamp (soft: SOFT in lamps.js, its softest edge, one dot, and the stream of steel is taller than wide). The filter of the card adds three quarters of a dot
+  float soft = i == 0 ? .040 : i == 1 ? .030 : .018, dot_ = soft * uOwnK[i].x / uOwnK[i].z; vec2 around = (soft * .088 + dot_ * 1.08) * vec2(1., uOwnP[i].z) + dot_ * .72;
+  mat4 M = transpose(uOwn[i]); vec3 right = normalize(M[0].xyz - M[3].xyz * .5), up = normalize(M[1].xyz - M[3].xyz * .5);
+  return ownShadow(i, at + n * max(0., .0004 + length(vec2(dot(n, right), dot(n, up)) * around) - (.0012 + .004 * (1. - nl))), n, nl);
+}
+#define ownShadow above
+#endif`,
+  hurt: 'float turned = smoothstep(.10, .52, 1. - saturate(dot(S.N0, S.V))) * smoothstep(.34, .54, S.rough); S.cav *= mix(1., .45, turned); S.rough = mix(S.rough, max(S.rough, .90), turned);',
+}
 // From a few steps away a lamp and a window mirrored in an eye are smaller than a dot of the picture. The shared window is brighter around itself than in its middle then, and the lamps come and go with every small turn: the eye glitters.
 // Here both are never smaller than a dot, and as much dimmer as they are wider. From close up they stay as they were
 const MIRRORED = {
