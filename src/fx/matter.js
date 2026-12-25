@@ -52,7 +52,7 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     rail(x, y, s, p) {
       for (let i = 0; i < 16; i++) finger[i] = i < 8 ? r() ** 1.5 : .22 + r() ** 1.3 * .78; const at = (o, t) => { t = clamp(t, 0, 6.99); const i = t | 0, f = t - i; return lerp(finger[o + i], finger[o + i + 1], f * f * (3 - 2 * f)) }, n = 210 * p * few, long = 34 * few
       for (let i = 0; i < n + long; i++) {
-        const big = i < long; let a = 0, t = 0; for (let k = 0; k < 4; k++) { a = .30 + bell() * (r() < .3 ? 2.2 : 1.25); t = (a + 1.9) / 4.4 * 7; if (r() < at(0, t) + .06) break }
+        const big = i < long; let a = 0, t = 0; for (let k = 0; k < 4; k++) { a = .62 + bell() * (r() < .3 ? 2.0 : 1.05); t = (a + 1.6) / 4.4 * 7; if (r() < at(0, t) + .06) break }
         const v = 29 * at(8, t) * (big ? .50 + r() * .65 : .10 + .95 * r() ** 1.6), dz = bell() * .85 + .12, l = Math.hypot(1, dz), dx = s * Math.sin(a) * v / l, dy = Math.cos(a) * v / l, vz = dz * v / l, o = r() * .006, pz = bell() * .26, py = y - r() ** 3 * .16
         const life = big ? .16 + r() * .34 : .14 + r() ** 2 * .72, drag = big ? 5 + r() * 3 : 3.5 + r() * 5; sparks.add(x + dx * o, py + dy * o, pz + vz * o, dx, dy, vz, life, big ? .0020 + r() ** 3 * .0050 : .0011 + r() ** 3 * .0032, drag, big ? .022 + r() * .030 : .010 + r() * .018, big ? .88 + r() * .22 : .68 + r() * .38, r() < .15 ? .3 : 0, r() * r() * .05 - .012)
         if (!big && life > .24 && r() < .3) sparks.fork(x + dx * o, py + dy * o, pz + vz * o, dx, dy, vz, life, drag, 3 + Math.floor(r() * 4), .95, 0)
@@ -67,9 +67,9 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     shed(x, y, s, p) {
       for (let i = 0; i < 80 * p * few; i++) { const u = r(), z = bell() * 2.0, vx = -s * (.2 + u * u * 2.6), vy = .4 + r() * 2.2, vz = bell() * .5; liquid.add(SWEAT, x - s * .03, y + .03, z, vx, vy, vz, vx * .98, vy * .98, vz * .98, .0009 + r() ** 3 * .0028, .9 + r() * .6, 0, Math.abs(z) * .04 + r() * .03, r() < .3, .2) }
       for (let i = 0; i < 60 * p; i++) { const big = r() ** 2.6, u = r(), z = bell() * 1.5, body = Math.abs(z) < .75, out = (body ? .5 - u * 2.4 : .3 + u * u * 4.4) * (1 - big * .5); stones.add(x - s * r() * .08, i % 3 ? y : y * .65, z, -s * out, (.2 + r() * 2.7) * (body ? .8 : 1), bell() * 1.2 + z * .5, .0032 + big * .0095, 2.4 + r(), { flat: .10 + r() * .22, rust: r() < .75, steel: 1, wait: Math.abs(z) * .05 + r() ** 3 * .16 }) }          // beside the body they leave with the blow: dark flakes before skin look like holes in it
-      for (let i = 0; i < 17 * p; i++) {
-        const z = (i / 17 - .5) * 3.4 + bell() * .30, near = 1 - Math.min(Math.abs(z) / 2.3, 1), low = i % 3 === 2, k = .5 + r() * .9; smoke.add(i % 4 ? WISP : ROLL, x - s * (.02 + r() * .10), (low ? y * .65 : y) + .02, z, -s * (.1 + r() * .9), (low ? -.2 : .1) - r() * 1.0, bell() * .4, .85 + r() * .75, .10 + near * .08, (.34 + .34 * near) * k, 1.571 + bell() * .5, bell() * .5, (.50 + .50 * near) * (.6 + r() * .6), ...RUST, 0, { drag: 2.2, lift: -.9, grow: 4.5, wait: Math.abs(z) * .05 + r() * .03, long: 1.5 + r() * .5, flip: r() < .5, from: r() * 3 | 0 })
-      }
+      for (let i = 0; i < 12 * p; i++) {
+        const z = (i / 12 - .5) * 3.0 + bell() * .30, near = 1 - Math.min(Math.abs(z) / 2.0, 1), low = i % 3 === 2, k = .5 + r() * .9; smoke.add(i % 4 ? WISP : ROLL, x - s * (.02 + r() * .10), (low ? y * .65 : y) + .02, z, -s * (.1 + r() * .7), (low ? -.3 : -.1) - r() * 1.2, bell() * .4, .55 + r() * .55, .07 + near * .06, (.20 + .22 * near) * k, 1.571 + bell() * .4, bell() * .5, (.60 + .50 * near) * (.6 + r() * .6), ...RUST, 0, { drag: 2.2, lift: -1.2, grow: 4.5, wait: Math.abs(z) * .05 + r() * .03, long: 1.6 + r() * .6, flip: r() < .5, from: r() * 3 | 0 })
+      }          // narrow streaks that fall. A wide veil would hide the tubes, the chain and all who stand behind them
     },
     // tiny glowing scale that hangs in the warm air of the blow and goes out one by one
     embers(x, y, z, dx, dy, n, size, cold = 0) {
@@ -113,7 +113,7 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     },
     // smoke torn along the blow: one breath behind the bodies that burns at first, a thinner one in front
     jet(x, y, z, dx, dy, size, heat, solid, tint = DUSTY, late = 0) {
-      const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .27 + size * .20; if (tint === DUSTY) tint = ASH; if (small) solid *= .6
+      const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .27 + size * .20 + Math.max(size - 1.5, 0) * .35; if (tint === DUSTY) tint = ASH; if (small) solid *= .6
       smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15, hold: heat > 2, wait: late })
       // more of it further out, one after the other: most with the blow, two across it. The further one leaves the way of the blow, the smaller, longer and cooler it is: tongues that hang on the one fire, never a second blast beside it
       if (size > .5) for (let i = 0; i < 7; i++) {
@@ -139,9 +139,14 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
       for (let j = 0; j < 4; j++) {
         const a = JET[j * 3] + bell() * .22, b = JET[j * 3 + 1] + bell() * .22, l = Math.hypot(a, b), k = JET[j * 3 + 2] * (.75 + r() * .5) * p, dx = s * a / l, dy = b / l, n = j < 2 ? 4 : 3
         for (let i = 0; i < n; i++) {
-          const far = (i + .4 + r() * .5) / n, lean = bell() * .35, vx = (dx - dy * lean) * k * (1.5 + far * 8.5), vy = (dy + dx * lean) * k * (1.5 + far * 8.5), puff = i % 3 !== 1; smoke.add(puff ? BURST : WISP, x + dx * .05, y + dy * .06, i % 2 ? .10 + r() * .16 : -.10 - r() * .30, vx, vy, bell() * .7, .34 + r() * .34, .10, (.34 + far * .52) * (.7 + k * .4) * (.8 + r() * .4), facing(vx, vy) + bell() * .4, bell() * .8, (.95 - far * .35) * (i % 2 ? .62 : 1), ...tint, 0, { flip: vx < 0, drag: 6 + r() * 2, lift: .1, grow: 11, from: puff ? 2 + r() * 5 | 0 : r() * 4 | 0, wait: far * .012, long: 1.15 + r() * .5 })
+          const far = (i + .4 + r() * .5) / n, lean = bell() * .35, vx = (dx - dy * lean) * k * (1.5 + far * 8.5), vy = (dy + dx * lean) * k * (1.5 + far * 8.5), puff = i % 3 !== 1; smoke.add(puff ? BURST : WISP, x + dx * .05, y + dy * .06, i % 2 ? .10 + r() * .16 : -.10 - r() * .30, vx, vy, bell() * .7, .24 + r() * .24, .08, (.24 + far * .32) * (.7 + k * .4) * (.8 + r() * .4), facing(vx, vy) + bell() * .4, bell() * .8, (1.05 - far * .45) * (i % 2 ? .62 : 1), ...tint, 0, { flip: vx < 0, drag: 6 + r() * 2, lift: .1, grow: 11, from: puff ? 2 + r() * 5 | 0 : r() * 4 | 0, wait: far * .012, long: 1.25 + r() * .5 })
         }
       }
+    },
+    // a guard holds: the air between it and what struck it is squeezed out as dust, over the arm and under it, back to where the blow came from
+    squeeze(x, y, z, dir, hard) {
+      smoke.add(BURST, x, y, z - .25, -dir * .8, .4, 0, .16 + hard * .08, .12, .22 + hard * .26, facing(-dir, .4) + bell() * .3, 0, .5, ...GREY, .5 + hard, { flip: dir > 0, drag: 5, grow: 9, from: 2 })          // what burns stays at the place itself
+      for (let i = 0; i < 4; i++) { const s = i % 2 ? -1 : 1, vx = -dir * (.5 + r() * 1.3), vy = s * (1.2 + hard * 2.2) * (.7 + r() * .6), back = i < 2; smoke.add(i < 3 ? BURST : WISP, x - dir * .05, y + s * .06, z + (back ? -.20 : .10), vx, vy, bell() * .5, .24 + hard * .22, .08, (.24 + hard * .34) * (back ? 1 : .7) * (.8 + r() * .4), facing(vx, vy) + bell() * .3, 0, back ? .85 : .40, ...GREY, 0, { flip: vx < 0, drag: 5.5, lift: .15, grow: 10, from: 2 + r() * 4 | 0, long: 1.25 + r() * .5 }) }
     },
     // steam of sweat
     mist(x, y, z, dx, dy, n, size, solid) { for (let i = 0; i < n; i++) smoke.add(WISP, x + dx * .1, y + bell() * .08, z + (i % 2 ? .30 : -.25), dx * (2 + r() * 6.0), dy * 3 + r() * .7, bell() * .5, .32 + r() * .32, size * .35, size * (.8 + r() * .7), round(), bell() * 2, solid, ...SWEATY, 0, { drag: 6, grow: 7 }) },
