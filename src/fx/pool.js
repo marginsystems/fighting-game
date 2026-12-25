@@ -17,9 +17,6 @@ export function grid(n) {
 // additive and covering things can share one draw call: colour is multiplied by its cover already
 export const layer = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, ...o })
 
-// A picture of the effects. A net that stumbles gets two more tries. Without the picture (null) one effect stays away, and the game goes on
-export const picture = (url, tries = 3) => new THREE.TextureLoader().loadAsync(url).catch(() => { if (tries > 1) return new Promise((r) => setTimeout(r, 300)).then(() => picture(url, tries - 1)); console.warn(`effects: ${url} did not load`); return null })
-
 // The same things once more, but only how far away they are. The lens melts the hall, and the grade greys it: without this, whatever flies in front of the hall is taken for a part of it, and a clear drop becomes a blurred star. Only their firm middle counts, and it comes after everything else, so it hides nothing
 export function firm(mesh) {
   const { vertexShader, fragmentShader, uniforms } = mesh.material, m = layer({ vertexShader, fragmentShader, uniforms, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending }), d = mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, m, 0) : new THREE.Mesh(mesh.geometry, m); if (mesh.isInstancedMesh) d.instanceMatrix = mesh.instanceMatrix

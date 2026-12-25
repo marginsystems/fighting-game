@@ -1,7 +1,8 @@
 // A sheet of blood or sweat that a blow tears off: it opens at its weak spots, runs together into threads and breaks into drops. The pictures (textures/liquid.py) show speeds instead of places, so every bit of them flies on its own way like a real drop, and the whole is bent like a bowl.
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE, LIT } from './glsl.js'
-import { Pool, grid, layer, picture } from './pool.js'
+import { Pool, grid, layer } from './pool.js'
+import { picture } from './pictures.js'
 import { WET, land, flown } from './liquid.js'
 
 const PAGES = 12
@@ -48,10 +49,10 @@ void main() {
 }`
 
 export class Splash {
-  constructor(shared, rnd, { base, count = 48 } = {}) {
-    this.r = rnd; this.now = 0; this.full = false; this.alive = true; this.eye = new THREE.Vector3(0, 1.4, 6); this.book = this.onland = null
+  constructor(shared, rnd, { renderer, base, count = 48 } = {}) {
+    this.r = rnd; this.now = 0; this.full = false; this.eye = new THREE.Vector3(0, 1.4, 6); this.onland = null
     this.pool = new Pool({ count, rows: 4, base: grid(5), order: 23, name: 'fx splash', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u = { ...shared, tBook: { value: null } } }) }); this.meshes = [this.pool.mesh]
-    this.ready = picture(`${base}liquid.webp`).then((t) => { if (!t) return; if (!this.alive) { t.dispose(); return } t.format = THREE.RedFormat; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 2; this.book = this.u.tBook.value = t; this.full = true })
+    this.file = picture(renderer, `${base}liquid.webp`, (t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 2; renderer.initTexture(t); this.u.tBook.value = t; this.full = true }); this.ready = this.file.ready
   }
   // d: the way of the blow, speed of the fastest bits. wide: how far it opens, which: 0..3 a fan, 4 a jet, pace: how fast it breaks up, stain: how large a splash it leaves on the floor, in metres
   add(kind, x, y, z, dx, dy, dz, speed, { wide = 1, which = -1, bend, wait = 0, life = .9, pace = 1, thick = 1, stain = 0 } = {}) {
@@ -66,5 +67,5 @@ export class Splash {
   update(now, camera) { this.now = now; camera.getWorldPosition(this.eye) }
   flush(now) { this.pool.flush(now); if (!this.full) this.pool.mesh.visible = false }
   clear() { this.pool.clear() }
-  dispose() { this.alive = false; this.pool.dispose(); this.book?.dispose() }
+  dispose() { this.file.dispose(); this.pool.dispose() }
 }

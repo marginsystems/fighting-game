@@ -2,7 +2,8 @@
 import * as THREE from 'three'
 import { lerp, smooth } from '../math.js'
 import { HEAD, SHARED } from './glsl.js'
-import { Pool, grid, layer, picture } from './pool.js'
+import { Pool, grid, layer } from './pool.js'
+import { picture } from './pictures.js'
 
 // book: first and last picture, how time runs through it. A flame stays in the first, hot pictures of the blast for longer. Burst and roll start at the left of their picture and run to the right
 export const BURST = { first: 0, last: 23, pace: .571 }, FLAME = { first: 0, last: 23, pace: 1.7 }, ROLL = { first: 24, last: 39, pace: .667 }, WISP = { first: 40, last: 55, pace: 1 }
@@ -98,17 +99,20 @@ export class Smoke {
   constructor(shared, rnd, { renderer, quality, count = 128, base }) {
     this.r = rnd; this.now = 0; this.real = 0; const low = quality === 'low', wide = low ? 2048 : 4096
     const target = (w, format) => { const t = new THREE.WebGLRenderTarget(w, w / 2, { depthBuffer: false, format, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 2; return t }
-    this.book = [target(wide, THREE.RGFormat), target(wide / 2, THREE.RGBAFormat), target(wide / 2, THREE.RGBAFormat)]; this.alive = true
+    this.book = [target(wide, THREE.RGFormat), target(wide / 2, THREE.RGBAFormat), target(wide / 2, THREE.RGBAFormat)]
     this.pool = new Pool({ count, rows: 7, base: grid(8), order: 20, name: 'fx smoke', material: layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u = { ...shared, uFar: { value: 9 }, tSolid: { value: this.book[0].texture }, tLitA: { value: this.book[1].texture }, tLitB: { value: this.book[2].texture }, tN: { value: this.grain = grain(rnd) } } }) })
     // where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it. Where it thins out, that distance slides back to the wall as far as the wall is seen through it
     const far = this.far = new THREE.Mesh(this.pool.geometry, layer({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, defines: { FAR: 1 }, colorWrite: false, depthWrite: true, blending: THREE.NoBlending })); far.frustumCulled = false; far.renderOrder = 21; far.name = 'fx smoke depth'; far.visible = false; far.matrixAutoUpdate = false
     this.meshes = [this.pool.mesh, far]; this.keys = new Float32Array(count); this.order = new Uint16Array(count); this.rows = new Float32Array(this.pool.data.length); this.full = false
-    this.ready = Promise.all(['', '-light'].map((n) => picture(`${base}${low ? 'small' : 'smoke'}${n}.webp`))).then((t) => { if (this.alive && t.every(Boolean)) { this.pack(renderer, t); this.full = true } for (const x of t) x?.dispose() })
+    // the genuine way to draw. While the game builds its shaders ahead of time everything that is drawn is left out (view/ahead.js), and on a slow line the pictures come just then: the book stayed empty, and the whole game had neither fire nor smoke
+    this.draw = renderer?.renderBufferDirect; this.files = ['', '-light'].map((n, i) => picture(renderer, `${base}${low ? 'small' : 'smoke'}${n}.webp`, (t) => { this.pack(renderer, t, i); t.dispose() }))
+    this.ready = Promise.all(this.files.map((f) => f.ready)).then((there) => { this.full = there.every(Boolean) })
   }
-  pack(gl, files) {
+  // from: 0 how much there is, 1 how it is lit from six sides
+  pack(gl, file, from) {
     const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: PACK, uniforms: { tSrc: { value: null }, uIn: { value: new THREE.Vector2(1, 2) }, uRow: { value: 0 } }, depthTest: false, depthWrite: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), was = gl.getRenderTarget(), tone = gl.toneMapping; q.frustumCulled = false; s.add(q); gl.toneMapping = THREE.NoToneMapping
-    for (const f of files) { f.colorSpace = THREE.NoColorSpace; f.generateMipmaps = false; f.minFilter = THREE.LinearFilter }
-    this.book.forEach((t, i) => { m.uniforms.tSrc.value = files[Math.min(i, 1)]; m.uniforms.uIn.value.set(i ? 3 : 1, 2); m.uniforms.uRow.value = Math.max(0, i - 1); gl.setRenderTarget(t); gl.render(s, c) }); gl.setRenderTarget(was); gl.toneMapping = tone; q.geometry.dispose(); m.dispose()
+    const way = gl.renderBufferDirect; gl.renderBufferDirect = this.draw; m.uniforms.tSrc.value = file; m.uniforms.uIn.value.set(from ? 3 : 1, 2)
+    try { this.book.forEach((t, i) => { if (!!i !== !!from) return; m.uniforms.uRow.value = Math.max(0, i - 1); gl.setRenderTarget(t); gl.render(s, c) }) } finally { gl.renderBufferDirect = way; gl.setRenderTarget(was); gl.toneMapping = tone } q.geometry.dispose(); m.dispose()
   }
   // kind: BURST, ROLL or WISP. solid 0..1, tint: the colour of the smoke itself, heat: how bright its hot gas burns. grow: 2 swells evenly, 20 bursts out and then hangs. from: how many pictures of its book it leaves out
   add(kind, x, y, z, vx, vy, vz, life, s0, s1, turn, spin, solid, tr, tg, tb, heat = 0, { drag = 3.2, lift = 0, near = 0, real = false, low = false, flip = false, wait = 0, grow = 2.6, from = 0, long = 1, hold = true } = {}) {
@@ -128,5 +132,5 @@ export class Smoke {
     } else p.mesh.visible = this.far.visible = false
   }
   clear() { this.pool.clear(); this.far.visible = false }
-  dispose() { this.alive = false; this.pool.dispose(); this.far.material.dispose(); this.grain.dispose(); for (const b of this.book) b.dispose() }
+  dispose() { for (const f of this.files) f.dispose(); this.pool.dispose(); this.far.material.dispose(); this.grain.dispose(); for (const b of this.book) b.dispose() }
 }
