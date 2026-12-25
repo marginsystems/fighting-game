@@ -34,13 +34,13 @@ def move(X, f, s, hold, amount=.40):
     return X, s
 
 
-def sew(sheet, shape, lift, cuts, start, zoom=None, lip={}, level=1, extra=None, tidy=0, only=None, hem=None, carry=None):
-    """Cuts a garment out of the body surface. shape(p) > 0 is inside, lift(p, s) is its height over the skin, cuts = [(g(p), name if > 0, name if < 0)] are the seams between panels, start(p, name) is a rough flat layout, carry(p, w) other weights than those of the skin"""
+def sew(sheet, shape, lift, cuts, start, zoom=None, lip={}, level=1, extra=None, tidy=0, only=None, hem=None, carry=None, soft=False):
+    """Cuts a garment out of the body surface. shape(p) > 0 is inside, lift(p, s) is its height over the skin, cuts = [(g(p), name if > 0, name if < 0)] are the seams between panels, start(p, name) is a rough flat layout, carry(p, w) other weights than those of the skin, soft: smooth what folds over"""
     l = body().lv[level]; p, f = l['c'], l['f']; s = shape(p); k = (s[f] > -.05).any(1) if only is None else (s[f] > -.05).any(1) & only(p[f].mean(1)); u, f = np.unique(f[k], return_inverse=True); f = f.reshape(-1, 3); q = over(l, s)[u]; s = s[u]; X = [q, l['cn'][u], l['w'][u]]; X, s = move(X, f, s, np.zeros(len(u), bool)); p, f, (n, w, s) = clip(X[0], f, s, [X[1], X[2], s[:, None]]); s = np.where(np.abs(s[:, 0]) < 1e-6, 0, s[:, 0]); open_ = s == 0
     for g, _, _ in cuts: (p, n, w, q), _ = move([p, n, w, s[:, None]], f, g(p), open_); s = q[:, 0]
     if tidy: p = smooth_mesh(p, f, tidy, .4, open_)
     if carry: w = carry(p, w)
-    n = unit(n); h = lift(p, s); P = p + n * h[:, None]; N = C.normals(P, f).astype(float); parts = [('', p, f, [P, N, w, s[:, None]] + ([extra(p)] if extra else []))]; lines = []
+    n = unit(n); h = lift(p, s); P = p + n * h[:, None]; P = ease(P, f, n, open_) if soft else P; N = C.normals(P, f).astype(float); parts = [('', p, f, [P, N, w, s[:, None]] + ([extra(p)] if extra else []))]; lines = []
     for g, a, b in cuts:
         new = []
         for name, p_, f_, A in parts:
@@ -59,6 +59,18 @@ def sew(sheet, shape, lift, cuts, start, zoom=None, lip={}, level=1, extra=None,
             if np.linalg.norm(np.cross(q[g[:, 1]] - q[g[:, 0]], q[g[:, 2]] - q[g[:, 0]]), axis=1).sum() < 2e-8: continue      # a splinter under a hundredth of a square millimetre; anything bigger would leave a hole
             P, N, w, s = (a[u] for a in A[:4]); x = A[4][u] if extra else None; nm = name + (str(i) if c > 1 else ''); uv = flatten(P, g, start(q, name)); print(f'  {sheet.mat} {nm}: {len(g)} faces, stretch', *stretch(P, g, uv)); fr = np.abs(s[:, 0]) < 1e-5; fr = fr if hem is None else fr & hem(q); d, e_ = edge(P, g, unit(N), uv, fr, w=w, x=x, **lip); pts.append(e_); sheet.add(nm, d['v'], d['f'], d['uvm'], n=d['n'], w=d['w'], x=d['x'], fr=d['fr'], hem=d['hem'], row=d['row'], root=d['root'], zoom=(zoom(nm) if zoom else 1.))
     close_lips(sheet.p[first:]); e = np.concatenate(pts); sheet.edge = (e, np.zeros(len(e))); return sheet
+
+
+def ease(P, f, n, keep):
+    """padding in a narrow hollow grows into the padding on the other side, and faces come to look at the skin instead of away from it. Such places are smoothed until the last one is turned round.
+    n: the way out of the skin, keep: places that must not move"""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); A = sp.csr_matrix((np.ones(2 * len(e)), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), (len(P),) * 2); A.data[:] = 1; mean = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; P = P.copy(); out = unit(n[f].sum(1)); rounds = 0
+    turned = lambda: (unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])) * out).sum(1) < .20; bad = turned(); was = int(bad.sum())
+    while bad.any() and rounds < 200:
+        m = np.zeros(len(P)); m[f[bad]] = 1
+        for _ in range(3): m = np.maximum(m, (A @ m > 0) * 1.)
+        m = (m > 0) & ~keep; P[m] += .5 * (mean @ P - P)[m]; bad = turned(); rounds += 1
+    print('  faces turned over:', was, 'before,', int(bad.sum()), 'after', rounds, 'rounds'); return P
 
 
 def over(l, s):
@@ -328,7 +340,7 @@ def gloves():
         return np.stack([p[:, 2] * sg, d], 1)
     for side in (-1, 1):
         mine = lambda p, side=side: np.where(p[:, 0] * side > 0, glove_shape(p), -.2); hand = lambda p, mine=mine: np.minimum.reduce([mine(p), -thumb_in(p), loops(p) - np.abs(p[:, 0])]); fing = lambda p, mine=mine: np.minimum(mine(p), np.abs(p[:, 0]) - loops(p)); thb = lambda p, mine=mine: np.minimum(mine(p), thumb_in(p)); up = lambda p: thumb_axes(p)[2]; own[side] = hand, fing, thb
-        for shape, g, n in ((hand, hand_side, ''), (fing, hand_side, 'finger'), (thb, up, 'thumb')): sew(s, shape, lift, [(g, n + 'back', n + 'palm')], lay, extra=lambda p, g=g: np.stack([*pads(p)[:2], glove_shape(p), g(p)], 1), lip=dict(t=.0022, round_=.0009), level=2, hem=hem, carry=follow)      # the same fine surface for all three, so that both sides of a seam share every point
+        for shape, g, n in ((hand, hand_side, ''), (fing, hand_side, 'finger'), (thb, up, 'thumb')): sew(s, shape, lift, [(g, n + 'back', n + 'palm')], lay, extra=lambda p, g=g: np.stack([*pads(p)[:2], glove_shape(p), g(p)], 1), lip=dict(t=.0022, round_=.0009), level=2, hem=hem, carry=follow, soft=True)      # the same fine surface for all three, so that both sides of a seam share every point
     names = len(s.p); close_lips(s.p)
     for side, n in ((-1, 'r'), (1, 'l')):                                             # wrist strap that runs back through a small steel buckle
         L = Limb(b, b.at['hand_' + n] - [side * .06, 0, 0], b.at['hand_' + n] + [side * .02, 0, 0], ('lowerarm_' + n, 'hand_' + n), front=(0, 1, 0), rows=40, cols=96, limit=.07, smooth=(4, 3)); only = ['lowerarm_' + n, 'hand_' + n]; prof = lambda w, t, z=0.: [(-w, z - .0022), (-w - .0003, z + t * .5), (-w + .0010, z + t * .95), (0, z + t * 1.05), (w - .0010, z + t * .95), (w + .0003, z + t * .5), (w, z - .0022)]; mid, base = .0365, .0068
