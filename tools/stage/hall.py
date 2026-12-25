@@ -5,7 +5,7 @@ import kit as K
 from kit import box, beam, bolts, cables, chain, cyl, extrude, flange, grid, join, ladder, lathe, pipe, quad, rail, rot, tube, rng, aim
 L = K.LAYOUT; LOW = L['low']; H = L['hall']; X0 = 5.35; ZB, ZF = -4.6, 4.4
 GRATES = [(-4.55, -1.45, -3.72, -3.2), (1.45, 4.55, -3.72, -3.2)]             # x0 x1 z0 z1, open floor that glows from below
-GAUGE = .72
+GAUGE = L['rails']['x']
 
 
 def floor(S):
@@ -24,10 +24,9 @@ def floor(S):
         S.add('steel', join([box(.007, .036, dz - 2 * t, 0, (a + (i + .5) * dx / n, -.019, (c + d) / 2), skip='zZ', lit=False) for i in range(n)]).grime(.25)); S.add('steel', join([box(dx - 2 * t, .008, .008, 0, ((a + b) / 2, -.006, c + dz * (k + 1) / 6), skip='xX', lit=False) for k in range(5)]))
         deep = -.62; S.add('concrete', quad((a, 0, c), (b, 0, c), (b, deep, c), (a, deep, c)).flip(), quad((b, 0, d), (a, 0, d), (a, deep, d), (b, deep, d)).flip(), quad((a, 0, d), (a, 0, c), (a, deep, c), (a, deep, d)).flip(), quad((b, 0, c), (b, 0, d), (b, deep, d), (b, deep, c)).flip()); S.add('molten', grid((a, deep + .02, d), (dx, 0, 0), (0, 0, c - d), 6, 1).dots().glow(.42))
         S.lamp(f'grate_{a:.0f}', 'area', ((a + b) / 2, deep + .06, (c + d) / 2), (1, .46, .16), 150, 'hot', aim_=((a + b) / 2, 5, (c + d) / 2), wide=(dx * .95, dz * .9))
-    for s in (-1, 1):                                                          # tram rails sunk into the plates, they lead the eye to the pour
-        for x, w in ((GAUGE, .062), (GAUGE - .075, .018)): S.add('steel', box(w, .05, ZF - ZB + 2.9, .004, (s * x, -.0215, (ZF + ZB - 2.9) / 2), skip='zZy', lit=False))
-        S.add('black', quad((s * (GAUGE - .052) - .022, .0012, ZF), (s * (GAUGE - .052) + .022, .0012, ZF), (s * (GAUGE - .052) + .022, .0012, ZB - 2.9), (s * (GAUGE - .052) - .022, .0012, ZB - 2.9), lit=False))
-        S.add('steel', bolts([(s * (GAUGE + .085), .001, z) for z in np.arange(ZB - 2.6, ZF, .62)], (0, 1, 0), .017, .007))
+    # tram rails sunk into the plates, they lead the eye to the pour. The floor and the bridge draw them themselves (src/stage/track.js), only their bolts are built
+    for s in (-1, 1): rng.random(6); S.add('steel', bolts([(s * (GAUGE + .085), .001, z) for z in np.arange(ZB - 2.6, ZF, .62)], (0, 1, 0), .017, .007))          # six numbers for the two bars that lay here once: everything built after them stays as it was
+    S.nodes['static']['parts'].setdefault('black', [])                         # the order of the materials decides who lies where in the light map: black comes before yellow and paint
     # edge of the platform: channel, worn yellow nosing, brackets
     for x0, x1, z, f in ((-X0, -1.62, ZB, -1), (1.62, X0, ZB, -1), (-X0, X0, ZF, 1)):
         c, w = (x0 + x1) / 2, x1 - x0; S.add('yellow', box(w, .055, .10, .006, (c, -.0255, z + f * .05), lit=False)); S.add('paint', box(w, .30, .05, .006, (c, -.21, z + f * .035))); S.add('concrete', quad((x0, LOW, z), (x1, LOW, z), (x1, -.05, z), (x0, -.05, z)) if f > 0 else quad((x1, LOW, z), (x0, LOW, z), (x0, -.05, z), (x1, -.05, z)))

@@ -40,6 +40,8 @@ code = lambda a, layer: np.clip(np.round((np.clip(a, 0, RANGE[layer]) / RANGE[la
 
 def ready():
     bpy.ops.wm.open_mainfile(filepath=BLEND); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; c.use_adaptive_sampling = False; c.max_bounces = 4; c.diffuse_bounces = 4; c.sample_clamp_indirect = 6; c.use_denoising = False; s.render.bake.use_pass_color = False; s.render.use_persistent_data = True
+    lost = [i.name for i in bpy.data.images if i.source == 'FILE' and i.users and not i.packed_file and not os.path.exists(bpy.path.abspath(i.filepath))]          # Blender goes on without them, and every surface sends pink light on
+    if lost: sys.exit('no bake: %s does not find %d of its pictures (%s ...). They are looked for beside it: leave it where build.py wrote it' % (BLEND, len(lost), ', '.join(lost[:3])))
     if THREADS: s.render.threads_mode = 'FIXED'; s.render.threads = THREADS
     if DEV != 'CPU':
         p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = DEV; p.get_devices()

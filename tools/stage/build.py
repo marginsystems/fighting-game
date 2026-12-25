@@ -52,7 +52,7 @@ def enamel(raw):
 def textures():
     """All pictures. A missing source costs its own surface: the others are written, and the build ends with an error that names it."""
     out = f'{K.OUT}/tex'; os.makedirs(out, exist_ok=True); total = 0; lost = []; raw = lambda n, k: Image.open(f'{K.CACHE}/tex/{n}_{k}.jpg')
-    for n in ('steel', 'rust', 'paint', 'yellow', 'green', 'brick', 'concrete', 'sheet', 'tread', 'mesh', 'floor'):
+    for n in ('steel', 'rust', 'paint', 'yellow', 'green', 'brick', 'concrete', 'sheet', 'mesh', 'floor'):          # tread plate comes out of the picture of the floor
         try: total += plates(out) if n == 'floor' else sum(save(a, f'{out}/green_{k}.webp', q) for a, k, q in zip(enamel(raw), 'cnm', (82, 84, 76))) if n == 'green' else surface(n, out, raw)
         except OSError as e: lost.append(n); print('WITHOUT', n, repr(e)[:200])
     try:

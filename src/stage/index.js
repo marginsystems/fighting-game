@@ -40,6 +40,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     if (!fixed) g.setAttribute('ao', new THREE.BufferAttribute(ok ? new Uint8Array(dots, at[0], count).slice() : new Uint8Array(count).fill(200), 1, true))
     if (mat === 'floor') floor.lay(o)
     else if (mat === 'molten' && molten.moltenMaterial) { o.material = drop[0] || (drop[0] = molten.moltenMaterial({ heat: 1, crust: .45, vertexHeat: true })) } else o.material = fixed ? steel.of(mat, tag ? 'dots' : 'mapped') : steel.of(mat, 'moving', node)
+    if (mat === 'tread' && fixed && !tag) floor.level(o, steel.of(mat, 'level'))
     if (mat === 'mesh') o.renderOrder = 5          // the wire lies over the people behind it, the steam over the wire
     o.name = n; if (fixed) { o.updateMatrix(); o.matrixAutoUpdate = false } else if (o.material.uniforms?.uRest) { o.updateWorldMatrix(true, false); o.material.uniforms.uRest.value.copy(o.matrixWorld) }
   }

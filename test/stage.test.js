@@ -7,6 +7,7 @@ import { createLight, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
 import { place, dress, clear, chance, MORE, WIDE as ROW } from '../src/stage/workers.js'
 import { loadPicture, pictures } from '../src/stage/pictures.js'
+import { trackCode, parted } from '../src/stage/track.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const bake = JSON.parse(readFileSync(at('bake.json'))), F = bake.field, sizes = F.volumes.map((v) => v.counts.reduce((a, b) => a * b)), points = sizes[0] + sizes[1], load = () => createLight({ raw: raw('field.bin'), bake })
@@ -196,4 +197,29 @@ test('light: the furnaces behind the fight have no edge in their light, and none
     for (let y = -.45; y < 5; y += .05) for (let z = 4; z < 14; z += .01) { const step = Math.abs(free(m, y, z + .01) - free(m, y, z)); assert.ok(step < .1, `a step of ${step.toFixed(2)} at height ${y.toFixed(2)}, z ${z.toFixed(2)}`) }
     for (const [y, z] of [[-.2, 11], [.9, 8], [1.6, 12.8]]) assert.equal(free(m, y, z), 1, 'in front of the openings all of it arrives'); for (const [y, z] of [[2.5, 12.6], [3.6, 13], [4, 12.2]]) assert.equal(free(m, y, z), 0, 'above the deck nothing does')
   }
+})
+
+test('stage: every surface finds its pictures, and no picture is loaded for nothing', () => {
+  const dir = new URL('../src/stage/', import.meta.url), code = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n'), rows = [...code.matchAll(/^  (\w+): \{ tile: .*\},?.*$/gm)], own = rows.filter((r) => !/plain: true|pic: '/.test(r[0])).map((r) => r[1]), files = readdirSync(at('tex/'))
+  assert.ok(own.length > 8 && own.includes('steel')); const wanted = new Set([...own, 'floor'].flatMap((n) => ['c', 'n', 'm'].map((k) => `${n}_${k}.webp`))); for (const m of code.matchAll(/tex\/(\w+\.webp)/g)) wanted.add(m[1])
+  for (const [, , from] of code.matchAll(/^  (\w+): \{ tile: .*pic: '(\w+)'/gm)) assert.ok(wanted.has(`${from}_c.webp`), from)
+  assert.deepEqual(files.filter((f) => !wanted.has(f)), [], 'nobody asks for these'); assert.deepEqual([...wanted].filter((f) => !files.includes(f)), [], 'these are missing')
+})
+
+test('stage: the tram rails are as wide from far as from near, and their light is read from beside the bars that lay there for the bake', () => {
+  const R = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))).rails, code = trackCode(R), num = (n) => code.match(new RegExp(`${n} = vec3\\(([^)]+)\\)`))[1].split(',').map(Number), clamp = (x, a, b) => Math.min(Math.max(x, a), b)
+  const cover = new Function('x', 'w', 'half_', 'mid', 'clamp', 'abs', 'min', `return ${code.match(/return (clamp\(\(half_[^;]+);/)[1].replace(/vec3\((\d\.)\)/g, '$1').replaceAll('p.x', 'x')}`), wide = [R.head, R.groove, R.lip], half = num('half_'), mid = num('mid')
+  // narrower than a pixel: it counts for as much as it covers. A line that is drawn or not drawn breaks into dots
+  for (const w of [.001, .01, .03, .08, .2]) wide.forEach((want, k) => { let all = 0; for (let x = R.x - .4; x < R.x + .4; x += .0005) all += cover(x, w, half[k], mid[k], clamp, Math.abs, Math.min) * .0005; assert.ok(Math.abs(all / want - 1) < .02, `part ${k}, pixel ${w} m: ${all} of ${want}`) })
+  const aside = new Function('x', 'abs', 'sign', code.match(/float aside\(float x\) \{([^}]+)\}/)[1].replace('float a', 'const a')), beside = (x) => aside(x, Math.abs, Math.sign), from = R.x - R.head / 2 - R.groove - R.lip, to = R.x + R.head / 2
+  for (let x = -2; x < 2; x += .001) { const q = beside(x); assert.ok(Math.abs(q) < from || Math.abs(q) > to, `${x} reads the light at ${q}`); assert.ok(Math.abs(q - x) < .1 && q * x >= 0); if (Math.abs(x) < from - .03 || Math.abs(x) > to + .04) assert.equal(q, x) }
+})
+
+test('stage: only plates at the height of the floor leave the mirrored picture, the walkway and the platform at the furnace stay in it', async () => {
+  const { MeshoptDecoder: D } = await import('three/examples/jsm/libs/meshopt_decoder.module.js'); await D.ready
+  const b = readFileSync(at('stage.glb')), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), node = j.nodes.find((o) => o.name === 'static__tread'), mesh = j.meshes[node.mesh].primitives[0]
+  const read = (i, Type) => { const v = j.bufferViews[j.accessors[i].bufferView].extensions.EXT_meshopt_compression, out = new Uint8Array(v.count * v.byteStride); D.decodeGltfBuffer(out, v.count, v.byteStride, b.subarray(28 + n + (v.byteOffset || 0), 28 + n + (v.byteOffset || 0) + v.byteLength), v.mode, v.filter); return [new Type(out.buffer), v.byteStride / Type.BYTES_PER_ELEMENT] }
+  const [p, step] = read(mesh.attributes.POSITION, Int16Array), [corners] = read(mesh.indices, j.accessors[mesh.indices].componentType === 5123 ? Uint16Array : Uint32Array), y = (i) => p[i * step + 1] / 32767 * node.scale[1] + node.translation[1]
+  const [low, rest] = parted(corners, y), high = rest.map(y); assert.equal(low.length + rest.length, corners.length); assert.ok(low.length >= 18, `${low.length / 3} triangles of bridge and decks`); assert.ok(low.every((i) => Math.abs(y(i)) < .05))
+  assert.ok(high.some((h) => h > 2.1) && high.some((h) => h > .3 && h < 2), `heights ${[...new Set(high.map((h) => h.toFixed(2)))].sort().join(' ')}`)
 })
