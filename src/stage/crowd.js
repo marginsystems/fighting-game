@@ -47,7 +47,8 @@ void main() {
   if (part == 2 || part == 9) col.rgb = mix(col.rgb, vec3(.38), .55);          // hands and scarves without the hard patches. The picture is plain grey here (mean .35 to .42 on the five bodies), the colour of glove, skin or cloth comes from the tint below
   float mouth = vKind.y, stripes = vKind.z, rough = part == 6 ? .34 + .32 * (1. - smoothstep(.28, .46, col.g)) : part == 0 || part == 10 ? .55 : part == 2 ? .8 : part == 5 ? .62 : part == 7 ? .5 : part == 12 ? .3 : .88, ao = m.r, top = m.g;
   vec3 tint = vTint.rgb, glow = vec3(0.); float dyed = col.a; if (part == 3) { tint = mix(vTwo.rgb, tint, dyed); dyed = 1.; }          // a jacket is dyed everywhere: its alpha says which of the two colours
-  if (part == 3 && vVest.a > 0. && mk.a > .5) { tint = vVest.rgb; stripes = 1.; rough = .7; }
+  float line = max(fwidth(mk.a), .04), worn = part == 3 && vVest.a > 0. ? smoothstep(.5 - line, .5 + line, mk.a) : 0.;          // a safety vest over the jacket: mk.a is the distance to its border. Bands: up to .46 only a vest has them, from .54 the jacket too
+  if (part == 3) { m.b = mix(clamp((m.b - .54) / .46, 0., 1.) * stripes, min(m.b / .46, 1.), worn); if (vVest.a > 0.) { ao *= 1. - .45 * smoothstep(.0, .5, mk.a) * (1. - worn); tint = mix(tint, vVest.rgb * (1. - .5 * smoothstep(.92, .78, mk.a)), worn); rough = mix(rough, .7, worn); } }
   vec3 c = col.rgb * mix(vec3(1.), tint * 2., dyed), shine = vec3(0.);
   bool gold = (part == 7 || part == 15) && m.b > .5, suit = !gold && vTwo.a > .5 && (part == 3 || part == 4 || part == 15); float px = length(fwidth(vUv)), away = smoothstep(12.5, 17.5, distance(cameraPosition, vAt));
   vec2 gx = dFdx(vUv), gy = dFdy(vUv); vec3 ax = dFdx(vAt), ay = dFdy(vAt), along, across; { vec2 ux = gx * mat2(.8, -.6, .6, .8), uy = gy * mat2(.8, -.6, .6, .8); float way = ux.x * uy.y - ux.y * uy.x < 0. ? -1. : 1.; along = way * (ax * uy.y - ay * ux.y); across = way * (ay * ux.x - ax * uy.x); along /= length(along) + 1e-9; across /= length(across) + 1e-9; }          // which way the cloth runs on the body: the two directions of its picture
@@ -65,7 +66,7 @@ void main() {
   if (part == 0 && mouth > .1) {                                   // open mouth: dark red inside, a row of teeth under the upper lip
     float open = smoothstep(.30, .75, m.b) * smoothstep(.15, .6, mouth), under = textureGrad(tMask, vUv + vec2(0., uTeeth), gx * exp2(uSoft), gy * exp2(uSoft)).b, teeth = smoothstep(.55, .95, m.b) * (1. - smoothstep(.15, .80, under));
     c = mix(c, mix(vec3(.050, .012, .010), vec3(.17, .145, .115), teeth), open * .92); }
-  else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b * stripes);                       // dull reflecting stripes
+  else if (part == 3) c = mix(c, vec3(.42, .43, .40) * (.5 + col.g), m.b);                       // dull reflecting stripes
   else if (part == 11) glow = vec3(.75, .86, 1.) * m.b * 2.2; else if (part == 8) glow = uTorchCol * m.b * 7. * vTorch.w;
   float low = mix(.24, 1., smoothstep(.05, 1.15, vHigh)), a = max(rough * rough, .02), fuzz = pow(round_, 3.) * (part == 6 || part == 7 || part == 12 || shine.r > 0. ? .35 : 1.), over = mix(.2, 1., top), shade = ao * mix(.55, 1., top) * low; if (part == 0) shade = mix(shade, 1., .30);                          // the collar and the chest throw light back up into the face
   vec3 got = arrive(n, over), dif = mix(vec3(dot(got, vec3(.2126, .7152, .0722))), got, .76) * shade * 3.14159 * .52 * vSkin.a, spe = vec3(0.), no = vec3(0.), sB = vec3(0.), sT = vec3(0.), pool = vec3(0.);

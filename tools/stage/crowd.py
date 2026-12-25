@@ -615,7 +615,7 @@ def second(kind, x, y, z, at, hem):
 
 
 def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, kind):
-    """Colour (linear; where tinted: half the multiple of the tint), how much the tint counts (on the jacket it always counts fully: there 0 is the area of the second colour), mark, area of the vest, and the height of seams, pockets and wrinkles as a function of place."""
+    """Colour (linear; where tinted: half the multiple of the tint), how much the tint counts (on the jacket it always counts fully: there 0 is the area of the second colour), mark, how far inside the border of a safety vest (.5 = on it, 0 and 1 = 12 mm from it), and the height of seams, pockets and wrinkles as a function of place."""
     x, y, z = r.T; ax = np.abs(x); k = len(r); c = np.full((k, 3), .5); t = np.ones(k); mark = np.zeros(k); vest = np.zeros(k); high = None; q = r + seed * .37; grey = lambda v: np.repeat(np.asarray(v, float)[:, None], 3, 1); up = np.clip(n[:, 1], 0, 1)
     if part in ('head', 'skin'):
         L = lin(col); skin = tag < .5; base = np.clip(L / np.maximum(np.median(L[skin], axis=0), 1e-4), .25, 2.2); c = .5 * base ** .9 * grey(1 + .08 * fbm(q * 60, 3) + .035 * fbm(q * 240, 2)); high = lambda r: .00012 * fbm(r * 420, 2)
@@ -642,9 +642,11 @@ def paint(part, r, p, tag, col, src, ao, top, n, at, face, hem, seed, sex, kind)
         else:
             seams = np.where(body & zf, rim(ax, y, .098, chest + .035, .108, .125) + rim(ax, y, .098, chest + .080, .114, .040) + rim(ax, y, .110, hem + .125, .120, .150) + line(x - .030, .0018) + line(x + .026, .0018), 0) + np.where(body, line(y - chest - .125, .002) + line(y - hem - .045, .002), 0) + line(ax - ua[0] - .012, .0022) + np.where(sl, line(al - 1.74, .009), 0); v = v * (1 - .45 * np.clip(seams, 0, 1)) * (1 + .16 * np.exp(-((ax - .098) / .05) ** 2 - ((y - chest - .06) / .012) ** 2) * zf * body); nails = np.where(body & zf, sum(np.exp(-((x - .006) ** 2 + (y - yy) ** 2) / .0052 ** 2) for yy in np.arange(hem + .02, nk - .03, .098)) + np.exp(-((ax - .098) ** 2 + (y - chest - .066) ** 2) / .0045 ** 2), 0); v = v * (1 - .5 * np.clip(nails, 0, 1))
         c = grey(.5 * v) * (1 - dirt[:, None] * np.array([.52, .55, .60])); dust = up * .10 * step(-.2, .5, fbm(q * 9, 3)); c = c * (1 - dust[:, None]) + dust[:, None] * [.20, .18, .16]
+        m = np.zeros(k)
         if kind == 'shirt': c = c * (1 - buckle[:, None]) + buckle[:, None] * .75
         else: b1 = body & (np.abs(y - chest + .070) < .026); b2 = sl & (np.abs(al - .60) < .095); m = np.where(b1, box(y, chest - .096, chest - .044, .0015), np.where(b2, box(al, .505, .695, .006), 0)); mark = m * (.85 + .3 * worn) * (1 - .55 * dirt)
-        gap = np.where(zf, np.clip((y - chest - .02) * .50, -.02, .078), .078 * step(nk - .045, nk - .02, y)) - ax; vest = np.where(ax < ua[0] - .008, 1., 0.) * step(.003, -.003, gap) * step(.004, -.004, y - nk - .005 - .14 * step(.078, .098, ax)) * step(hem + .02, hem + .026, y) * (1 - .9 * line(x - .002, .0035) * zf); edge = np.clip(line(ax - ua[0] + .014, .004) + line(gap + .008, .004) + line(y - hem - .032, .004), 0, 1) * vest; c = c * (1 - .5 * edge[:, None])
+        rim_ = safety(p, at, hem); vest = np.clip(.5 + rim_ / .024, 0, 1); bands = np.where(body, np.maximum(np.maximum(box(y, chest - .096, chest - .044, .0015), box(y, hem + .150, hem + .202, .0015)), box(ax, .104, .146, .0015) * (y > chest - .07)), 0) * step(.002, .006, rim_)
+        mark = np.maximum(.54 * m + .46 * np.minimum(mark, 1), .46 * np.minimum(bands * (.85 + .3 * worn) * (1 - .55 * dirt), 1))          # one picture for people with and without a vest. .54 to 1: bands of the jacket itself. 0 to .46: bands that only a vest has
     elif part == 'legs':
         g = lin(col) @ [.3, .6, .1]; base = np.clip(g / max(np.median(g), 1e-5), .7, 1.35) ** .5; kn = at['calf_l'][1]; lx = at['thigh_l'][0]; dirt = np.clip((step(-.1, .75, fbm(q * [7, 5, 7] + 9, 5)) * .34 + .55 * step(.62, .28, y) + .45 * np.exp(-((y - kn - .02) / .07) ** 2) * step(-.02, .05, z)) * (.62 + .38 * step(-.35, .45, fbm(q * 10 + 5, 4))) + spots(q, .05, .06) * .5 + drops(r, 30, .0025, .012, seed + 1) * .8, 0, 1); v = base * (1 + .08 * fbm(q * 9, 4) + .05 * fbm(q * 60, 2) + .10 * fbm(q * [420, 150, 420], 2)); side = line(z - at['calf_l'][2] + .005, .003) * (ax > lx); v *= 1 - .4 * side; v *= 1 + .22 * np.exp(-((y - kn - .02) / .06) ** 2) * step(0, .06, z); c = grey(.5 * v) * (1 - dirt[:, None] * np.array([.42, .47, .54])); high = lambda r: .0010 * fbm(r * [26, 40, 26] + seed, 3) - .0018 * line(r[:, 2] - at['calf_l'][2] + .005, .002) * (np.abs(r[:, 0]) > lx)
     elif part == 'boot': g = lin(col) @ [.3, .6, .1]; base = np.clip(g / max(np.median(g), 1e-5), .4, 2.2) ** .8; d = np.clip(.65 * step(.10, .0, y) + .5 * up + .4 * spots(q, .03, .4), 0, 1) * .55; c = grey(.5 * base * (1 + .3 * fbm(q * 40, 3))) * (1 - d[:, None]) + d[:, None] * np.array([.055, .046, .038]); t = 1 - d * .7
@@ -726,6 +728,27 @@ def calm(kind, d):
     return np.clip(ao, 0, 1), np.clip(top, 0, 1)
 
 
+def safety(p, at, hem):
+    """How far inside the border of a safety vest a place lies, in metres: a V in front that runs out in the closed front, a round neck at the back, wide holes for the arms, closed at the sides. Measured where the cloth is and not along it, so that its folds do not tear the border."""
+    x, y, z = p.T; ax = np.abs(x); chest, nk, ua, zc = at['spine_03'][1], at['neck_01'][1], at['upperarm_l'], at['spine_03'][2] - .02; w = step(zc - .03, zc + .03, z)
+    front = .894 * (ax - np.clip((y - chest - .02) * .5, -.0045, .078)); back = .05 * (np.hypot(ax / .082, np.minimum(y - nk - .012, 0) / .045) - 1); under = np.clip(ua[1] - .10 - y, 0, .2); arm = (ua[0] - .010 + 1.5 * under - ax) * np.where(under > 0, .555, 1); return np.minimum(np.minimum(front * w + back * (1 - w), arm), y - hem - .023)
+
+
+def brim(d):
+    """The dark underside of a helmet is the underside of the light body itself, its first 26 triangles. Asked for by a ray to the fine helmet it was torn: between its 13 corners the light brim lies inside the round one. What was read on the wrong side takes its light and direction from the nearest place that was read on the right one."""
+    from scipy.spatial import cKDTree
+    m = np.flatnonzero(d['tp'] == IP['helmet']); w, h = CELL; where = np.full((h, w), -1); where[d['ys'][m], d['xs'][m]] = np.arange(len(m)); low = np.zeros(len(m), bool)
+    for a, b, c in d['uv'][np.flatnonzero(d['part'] == IP['helmet'])[:26]] * [w, h]:
+        x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0); x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int); X, Y = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5); det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(det) < 1e-9: continue
+        l1 = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / det; l2 = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / det; i = where[y0:y1, x0:x1][np.minimum(np.minimum(l1, l2), 1 - l1 - l2) > -.0001]; low[i[i >= 0]] = True
+    read = d['TAG'][m] < .105
+    for side in (True, False):
+        ok, bad = m[(low == side) & (read == side)], m[(low == side) & (read != side)]
+        if len(ok) and len(bad): near = cKDTree(d['pos'][ok]).query(d['pos'][bad])[1]; [d[k].__setitem__(bad, d[k][ok][near]) for k in ('N', 'AO', 'TOP')]
+    d['TAG'][m] = np.where(low, 0, np.maximum(d['TAG'][m], .12))
+
+
 def files(only=False):
     from PIL import Image
     from scipy.ndimage import distance_transform_edt
@@ -734,14 +757,14 @@ def files(only=False):
         nonlocal pos_
         b = np.ascontiguousarray(x).tobytes(); at = pos_; blob.append(b + b'\0' * (-len(b) % 4)); pos_ += len(blob[-1]); return at
     for i, k in enumerate(types):
-        d = dict(np.load(os.path.join(TMP, f'low_{k}.npz'))); d['AO'], d['TOP'] = calm(k, d); at = dict(zip(BONES, d['J'])); face = json.loads(str(d['face'])); hem = float(d['hem']); tp = d['tp']; x0, y0 = i % 3 * CELL[0], i // 3 * CELL[1]; row, col = y0 + CELL[1] - 1 - d['ys'], x0 + d['xs']
+        d = dict(np.load(os.path.join(TMP, f'low_{k}.npz'))); brim(d); d['AO'], d['TOP'] = calm(k, d); at = dict(zip(BONES, d['J'])); face = json.loads(str(d['face'])); hem = float(d['hem']); tp = d['tp']; x0, y0 = i % 3 * CELL[0], i // 3 * CELL[1]; row, col = y0 + CELL[1] - 1 - d['ys'], x0 + d['xs']
         for j, name in enumerate(PARTS):
             m = tp == j
             if not m.any(): continue
             c, t, mk, vs, n = paint(name, d['R'][m], d['pos'][m], d['TAG'][m], d['COL'][m], d['SRC'][m], d['AO'][m], d['TOP'][m], d['N'][m], at, face, hem, TYPES[k]['seed'], TYPES[k]['sex'], k); C[row[m], col[m], :3] = srgb(c); C[row[m], col[m], 3] = t; M[row[m], col[m]] = np.stack([d['AO'][m], d['TOP'][m], mk, vs], 1); NM[row[m], col[m]] = n * .5 + .5
         cell = (slice(y0, y0 + CELL[1]), slice(x0, x0 + CELL[0])); at3 = np.full((CELL[1], CELL[0], 3), np.nan); at3[row - y0, col - x0] = d['pos']; bend = crests(NM[cell] * 2 - 1, at3)[row - y0, col - x0]; hard = np.isin(tp, [IP[p] for p in ('top', 'legs', 'hand', 'scarf', 'boot', 'helmet', 'collar', 'hood')]); k_ = np.where(hard, bend, 0) * np.where(tp == IP['helmet'], .4, 1); light_ = 1 + .26 * np.clip(k_, 0, .55) - .38 * np.clip(-k_, 0, .60); C[row, col, :3] = srgb(lin(C[row, col, :3]) * light_[:, None])
         full[row, col] = True; info.append(dict(name=k, size=TYPES[k]['size'], **body(store, dict(d), i), joints=np.round(d['J'], 5).tolist())); log(k, 'painted')
-    near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=88, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=90, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=88, alpha_quality=70, method=4, exact=True)
+    near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=88, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=90, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=88, alpha_quality=90, method=4, exact=True)
     if only: log('pictures', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}); return
     low = {}
     for k in types: d = np.load(os.path.join(TMP, f'low_{k}.npz')); m = (d['part'] == IP['boot']); ix = np.unique(d['T'][m]); ix = ix[d['V'][ix][:, 1] < .05]; W = np.zeros((len(ix), len(BONES))); np.put_along_axis(W, d['bones'][ix], d['weights'][ix], 1); low[k] = (d['J'], d['V'][ix], W)

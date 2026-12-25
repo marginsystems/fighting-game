@@ -69,6 +69,11 @@ test('stage: the finer workers at the rails are the same five bodies', () => {
   near.types.forEach((t, i) => { assert.ok(t.triangles > all.types[i].triangles * 3 && t.triangles <= 5200, `${t.name}: ${t.triangles} triangles`); const a = box(data, all.types[i]); box(fine, t).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < .03, `${t.name}: side ${k} is ${v}, not ${a[k]}`)); for (let k = 0; k < t.triangles * 3; k++) assert.ok(fine.readUInt16LE(t.index + k * 2) < t.points) })
 })
 
+test('stage: the bands of a safety vest are painted and read with the same two numbers, so nobody without a vest wears them', () => {
+  const text = (n) => readFileSync(new URL(`../${n}`, import.meta.url), 'utf8'), [, from, share] = text('tools/stage/crowd.py').match(/mark = np\.maximum\((\.\d+) \* m \+ (\.\d+) \* np\.minimum\(mark, 1\), \2 \* np\.minimum\(bands/)
+  assert.ok(+from + +share <= 1 && +from - +share > .05, 'a gap that the compression of the picture cannot close'); assert.ok(text('src/stage/crowd.js').includes(`clamp((m.b - ${from}) / ${share}, 0., 1.) * stripes, min(m.b / ${share}, 1.)`))
+})
+
 test('stage: nobody leans on a side barrier right behind the line of the fight', () => {
   const b = readFileSync(at('crowd.bin')), H = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url)))
   for (const low of [false, true]) {
