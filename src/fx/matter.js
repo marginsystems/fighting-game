@@ -20,14 +20,15 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     bell, set gore(v) { gore = v }, get gore() { return gore },
     // hot sparks of a blow: most go on with it in two or three bundles, some leave across it like sparks from a hammer, few come back
     shower(x, y, z, dx, dy, b, { n = 1, cold = 0, back = false, fork = .22, spread = 1 } = {}) {
-      const fine = Math.round(b.fine * n * few), long = Math.round(b.long * n), tilt = clamp(.55 - (b.power ?? 1.1) * .5, 0, .4), t1 = bell() * .5, t2 = bell() * .8, r1 = round(), r2 = round()
+      const fine = Math.round(b.fine * n * few), long = Math.round(b.long * n), tilt = clamp(.55 - (b.power ?? 1.1) * .5, 0, .4), t1 = bell() * .5, t2 = bell() * .8, r1 = round(), r2 = round(), hand = .035 + .055 * Math.min(b.power ?? 1.1, 1.5)          // hand: as wide as the fist or the boot that struck. Lines that all meet in one point are a star
       for (let i = 0; i < fine + long; i++) {
         const big = i >= fine, k = r(); let a, q
         const w = big ? 1.8 : 1; if (k < (big ? .20 : .28)) { a = Math.abs(t1 + bell() * .22 * w) * spread; q = r1 + bell() * .6 * w } else if (k < (big ? .36 : .50)) { a = Math.abs(t2 + bell() * .18 * w) * spread; q = r2 + bell() * .6 * w } else if (k < (big ? .90 : .76)) { a = Math.abs(bell()) * (big ? .85 : 1.15) * spread; q = round() } else if (k < (big ? .98 : .93)) { a = 1.15 + bell() * .7; q = round() } else { a = 1.6 + r() * 1.3; q = round() }
         way(dx, dy, back ? Math.PI - a : a, q); wz += tilt
         const slow = a > 1 && spread < 1.5 ? .30 + r() * .35 : 1, s = b.speed * slow * (big ? .28 + r() ** 1.3 * 1.20 : .14 + .98 * r() ** 1.35), drag = big ? 8 + r() * 3 : 6 + r() * 6, life = (big ? .16 + r() * .34 : .12 + r() ** 2 * .80) * b.life, thick = big ? .0022 + r() ** 3 * .0062 : .0011 + r() * r() * r() * .0032, wait = r() * r() * .045 - .013, o = big ? .05 + r() * r() * .45 * slow : .02 + r() * .10
-        sparks.add(x + wx * o, y + wy * o, z + wz * o + tilt * .12, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, thick, drag, big ? .026 + r() * .040 : .011 + r() * .018, big ? .88 + r() * .24 : .66 + r() * .42, cold, wait)
-        if (!big && life > .22 && r() < fork) sparks.fork(x, y, z, wx * s, wy * s, wz * s, life, drag, 4 + Math.floor(r() * 4), .95, cold)
+        const c = round(), h = hand * Math.sqrt(r()), px = x - dy * Math.cos(c) * h, py = y + dx * Math.cos(c) * h, pz = z + Math.sin(c) * h * .7
+        sparks.add(px + wx * o, py + wy * o, pz + wz * o + tilt * .12, wx * s, wy * s + (big ? 0 : r() * .8), wz * s, life, thick, drag, big ? .026 + r() * .040 : .011 + r() * .018, big ? .88 + r() * .24 : .66 + r() * .42, cold, wait)
+        if (!big && life > .22 && r() < fork) sparks.fork(px, py, pz, wx * s, wy * s, wz * s, life, drag, 4 + Math.floor(r() * 4), .95, cold)
       }
     },
     // steel turned aside: a hard fan in the plane of the picture, eight fingers of different length with gaps between them, and loose sparks everywhere
@@ -39,12 +40,12 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
       }
     },
     // steel grinds on steel for as long as the two stand still: sparks go on leaving the place in tongues that wander, many at first, then fewer and fewer. They are born and fly in true time while all other matter creeps, so each is given the pace of the moment it is born in. secs: how long
-    grind(x, y, z, dx, dy, n, secs, speed, cold = .8) {
-      const a0 = Math.atan2(dy, dx); for (let i = 0; i < 4; i++) { finger[i * 2] = a0 + (i - 1.5) * .52 + bell() * .22; finger[i * 2 + 1] = bell() * .55 }
+    grind(x, y, z, dx, dy, n, secs, speed, cold = .8, wide = .05) {
+      const a0 = Math.atan2(dy, dx); for (let i = 0; i < 4; i++) { finger[i * 2] = a0 + (i - 1.5) * .52 + bell() * .22; finger[i * 2 + 1] = bell() * .55; finger[8 + i * 2] = ((i - 1.5) * .7 + bell() * .35) * wide; finger[9 + i * 2] = bell() * 1.6 * wide }          // each tongue has its own root, and the roots wander: from one fixed point it would be a sparkler
       for (let i = 0; i < n * few; i++) {
         const u = r() ** 1.35, t = u * secs, k = (r() * 4 | 0) * 2, loose = r() < .30, a = loose ? a0 + bell() * 1.7 : finger[k] + finger[k + 1] * u + bell() * .10, f = held(t), tilt = bell() * .5, big = r() < .16
-        const v = speed * (loose ? .10 + r() * .45 : .25 + r() ** 1.4 * .85) * (1 - u * .30) / f, life = (.07 + r() ** 1.5 * .22) * f, o = .015 + r() * .05
-        sparks.add(x + Math.cos(a) * o, y + Math.sin(a) * o, z + .03 + tilt * o, Math.cos(a) * v, Math.sin(a) * v, tilt * v, life, big ? .0034 + r() * .0034 : .0010 + r() ** 3 * .0044, (7 + r() * 4) / f, .030 * f / Math.min(f * 2.4, 1), (big ? .90 + r() * .24 : .62 + r() ** 1.5 * .50) - u * .10, r() < .5 * (1 - u) ? cold : 0, passed(t), 9.8 / f, 0)          // many thin orange ones and few white ones: all alike they glitter like confetti when they fly at the lens
+        const v = speed * (loose ? .10 + r() * .45 : .25 + r() ** 1.4 * .85) * (1 - u * .30) / f, life = (.07 + r() ** 1.5 * .22) * f, o = .015 + r() * .05, root = loose ? bell() * wide * 1.3 : finger[8 + k] + finger[9 + k] * u
+        sparks.add(x - dy * root + Math.cos(a) * o, y + dx * root + Math.sin(a) * o, z + .03 + tilt * o, Math.cos(a) * v, Math.sin(a) * v, tilt * v, life, big ? .0034 + r() * .0034 : .0010 + r() ** 3 * .0044, (7 + r() * 4) / f, .030 * f / Math.min(f * 2.4, 1), (big ? .90 + r() * .24 : .62 + r() ** 1.5 * .50) - u * .10, r() < .5 * (1 - u) ? cold : 0, passed(t), 9.8 / f, 0)          // many thin orange ones and few white ones: all alike they glitter like confetti when they fly at the lens
       }
     },
     // a barrier of steel that runs away from us and is struck. The place itself throws a torn fan over the tube and on with the blow: how many sparks go a way and how far they get has holes and peaks, so no star stands there. Then the blow runs along the tubes: posts and links of the chain knock one after the other, and what was hot rains down
@@ -72,7 +73,7 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
     },
     // tiny glowing scale that hangs in the warm air of the blow and goes out one by one
     embers(x, y, z, dx, dy, n, size, cold = 0) {
-      for (let i = 0; i < n * few; i++) { way(dx, dy, r() < .7 ? Math.abs(bell()) * 1.1 : r() * 3, round()); const s = size * (1.5 + r() ** 1.5 * 13); sparks.add(x + wx * .06, y + wy * .06, z + wz * .06, wx * s, wy * s + r() * .8, wz * s, .20 + r() ** 1.8 * 1.1, .0010 + r() ** 4 * .0090, 6.5 + r() * 5, .009, .50 + r() ** 2.2 * .50, cold, r() * .03, 1.0) }          // scale glows orange, only a crumb here and there is white
+      for (let i = 0; i < n * few; i++) { way(dx, dy, r() < .7 ? Math.abs(bell()) * 1.1 : r() * 3, round()); const s = size * (1.5 + r() ** 1.5 * 13); sparks.add(x + wx * .06 + bell() * .09, y + wy * .06 + bell() * .09, z + wz * .06 + bell() * .07, wx * s, wy * s + r() * .8, wz * s, .20 + r() ** 1.8 * 1.1, .0009 + r() ** 4 * .0072, 5.5 + r() * 5, .012 + r() * .012, .50 + r() ** 2.2 * .50, cold, r() * .03, 1.0) }          // scale glows orange, only a crumb here and there is white
     },
     // white-hot drops that bounce
     slag(x, y, z, dx, dy, power, n) {
@@ -111,13 +112,13 @@ export function createMatter({ sparks, smoke, liquid, splash, stones, r, few }) 
       }
     },
     // smoke torn along the blow: one breath behind the bodies that burns at first, a thinner one in front
-    jet(x, y, z, dx, dy, size, heat, solid, tint = DUSTY) {
+    jet(x, y, z, dx, dy, size, heat, solid, tint = DUSTY, late = 0) {
       const f = dx < 0, a = facing(dx, dy), small = size < .4, life = small ? .10 + size * .14 : .27 + size * .20; if (tint === DUSTY) tint = ASH; if (small) solid *= .6
-      smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15, hold: heat > 2 })
+      smoke.add(BURST, x - dx * size * .10, y - dy * size * .10, z - .45, dx * 2.4, dy * 2.4 + .1, 0, life, size * (small ? .70 : 1.10), size * (small ? 2.0 : 1.45), a + bell() * .14, 0, solid, ...tint, heat, { flip: f, drag: 5, lift: .25, grow: small ? 6 : 20, from: 1, real: small, long: 1.15, hold: heat > 2, wait: late })
       // more of it further out, one after the other: most with the blow, two across it. The further one leaves the way of the blow, the smaller, longer and cooler it is: tongues that hang on the one fire, never a second blast beside it
       if (size > .5) for (let i = 0; i < 7; i++) {
         const s = i % 2 ? -1 : 1, k = i < 5 ? 0 : 1, off = k ? .95 : i / 4; way(dx, dy, s * (k ? .75 + r() * .35 : .08 + i * .13 + r() * .14), 0); const o = size * (k ? .16 : .10 + r() * .30), v = 3.6 - off * 1.4
-        smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * v, wy * v, 0, life * (.70 + r() * .40), size * (.50 - off * .20), size * (.92 - off * .42 + r() * .30), facing(wx, wy) + bell() * .35, 0, solid * .85, ...tint, heat * (k ? .30 : 1 - off * .40 - r() * .15), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: (r() * 3 | 0) + (off > .6 ? 2 : 0), wait: o * .022, long: 1.10 + off * .70 + r() * .25, hold: heat > 2 })
+        smoke.add(BURST, x + wx * o, y + wy * o, z - .30 - i * .06, wx * v, wy * v, 0, life * (.70 + r() * .40), size * (.50 - off * .20), size * (.92 - off * .42 + r() * .30), facing(wx, wy) + bell() * .35, 0, solid * .85, ...tint, heat * (k ? .30 : 1 - off * .40 - r() * .15), { flip: wx < 0, drag: 5, lift: .3, grow: 15, from: (r() * 3 | 0) + (off > .6 ? 2 : 0), wait: late + o * .022, long: 1.10 + off * .70 + r() * .25, hold: heat > 2 })
       }
       if (size > .4) smoke.add(WISP, x + dx * size * .2, y + dy * size * .2, z + .28, dx * 2.4, dy * 2.4 + .2, 0, .26 + size * .12, size * .10, size * .46, round(), bell(), solid * .22, ...tint, 0, { flip: f, drag: 5, lift: .25, grow: 9 })
     },

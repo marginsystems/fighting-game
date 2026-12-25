@@ -19,9 +19,9 @@ import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY, PALE } from './matte
 // core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 const BLOW = {
   light: { core: .25, fan: .80, fine: 46, long: 9, slag: 2, embers: 14, speed: 15, life: .45, sweat: 34, blood: 0, jet: .36, heat: 2.4, lick: .26, rags: 0, dust: 0, bend: .42, lamp: .48, fade: 20, power: .35 },
-  solid: { core: .40, fan: 1.05, fine: 130, long: 24, slag: 10, embers: 80, speed: 20, life: .74, sweat: 70, blood: 4, jet: .82, heat: 3.0, lick: .42, rags: 5, dust: 4, bend: .68, lamp: .55, fade: 14, power: .6 },
-  heavy: { core: .52, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 150, speed: 32, life: 1.1, sweat: 130, blood: 13, jet: 1.50, heat: 3.6, rags: 9, dust: 9, bend: 1.25, lamp: 1.05, fade: 9, power: 1 },
-  crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 17, jet: 1.80, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 8.5, power: 1.2 },
+  solid: { core: .40, fan: 1.05, fine: 130, long: 24, slag: 10, embers: 80, speed: 20, life: .74, sweat: 70, blood: 4, jet: .82, heat: 3.0, lick: .42, rags: 5, dust: 4, bend: .68, lamp: .55, fade: 9, power: .6 },
+  heavy: { core: .52, fan: 1.50, fine: 220, long: 44, slag: 24, embers: 150, speed: 32, life: 1.1, sweat: 130, blood: 13, jet: 1.50, heat: 3.6, rags: 9, dust: 9, bend: 1.25, lamp: 1.05, fade: 4.5, power: 1 },
+  crush: { core: .64, fan: 1.70, fine: 250, long: 50, slag: 32, embers: 190, speed: 34, life: 1.2, sweat: 140, blood: 17, jet: 1.80, heat: 4.2, rags: 11, dust: 11, bend: 1.6, lamp: 1.15, fade: 4.5, power: 1.2 },
   lash: { core: .14, fan: .60, fine: 64, long: 10, slag: 4, embers: 8, speed: 18, life: .6, sweat: 16, blood: 3, jet: .32, heat: .7, rags: 1, dust: 0, bend: .42, lamp: .34, fade: 16, power: .4 },
 }
 // many blows in one scene: the smoke of each stays small, or the next one is not seen
@@ -82,18 +82,22 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     if (q.y > -9 && step > 1e-5) { const u = 1 - q.left / q.long, k = .5 / Math.max(step, .004); q.left -= step; if (q.left < 1e-4) q.left = 0; out.spit(q.x, q.y, q.z, x, y, z, fx + ux * .12, fy + uy * .12, fz + uz * .12, clamp((x - q.x) * k, -3, 3), clamp((y - q.y) * k, -3, 3), (q.last ? 210 : 40) * q.p * step / q.long * 2 * (1 - u), (q.last ? 6.4 : 3 + q.p * 2) * (1 - u * .55), q.last ? .88 : .35, step) }
     q.x = x; q.y = y; q.z = z
   }
+  // how much of the hall one sees at a place: 1 in a fight, less when the camera stands close. There a core would be a white cloud and every ember a grain
+  const eye = { x: 0, y: 0, z: 0, k: 0 }, room = (x, y, z) => eye.k ? clamp(Math.hypot(x - eye.x, y - eye.y, z - eye.z) * eye.k / 2.75, .5, 1) : 1
   function blow(x, y, z, dx, dy, b, what, head) {
-    const s = STUFF[what], p = b.power
-    flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core, b.core * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .045 + p * .03, b.fan * .55, b.fan, .8, 1, .80, .55, .45, bell() * .3)
-    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint); if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
-    if (p > .9 && b.dust) out.grind(x + dx * .04, y + dy * .04, z + .06, dx, dy, 130 * p * s.sparks, .15 * p, 24, s.cold)          // while the two stand still, the place goes on throwing sparks
-    out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
+    const s = STUFF[what], p = b.power, c = room(x, y, z)
+    flash.add(CORE, x, y, z + .10, dx, dy, 0, .045 + p * .035, b.core * c, b.core * c * 1.35, 1, 1, .96, .88, .5, bell() * .5); flash.add(FAN, x, y, z + .05, dx, dy, 0, .045 + p * .03, b.fan * .55 * c, b.fan * c, .8, 1, .80, .55, .45, bell() * .3)
+    out.shower(x, y, z, dx, dy, b, { n: s.sparks, cold: s.cold }); out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag)); if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks * c * c), .5 + p * .5, s.cold * .5); out.jet(x, y, z, dx, dy, b.jet, b.heat, .56 + p * .40, s.tint); if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * .95, .50, s.tint); if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
+    if (p > .9 && b.dust) out.grind(x + dx * .04, y + dy * .04, z + .06, dx, dy, 130 * p * s.sparks * c, .15 * p, 24, s.cold, .13)          // while the two stand still, the place goes on throwing sparks
+    out.sweat(x + dx * .06, y, z, dx, dy + .10, Math.round(b.sweat * s.sweat * c), 5 + p * 8); if (s.sweat > .5 && p > .5) out.mist(x, y, z, dx * (.5 + p * .5), dy, Math.round(1 + p * 2), .16 + p * .16, .05)
     if (head) { if (p > .5) mouth(head, dx, p, false) }          // a blow to the body bleeds nowhere, but it drives spit out of the mouth
     else if (b.blood * s.blood >= 1) out.blood(x + dx * .05, y, z + .06, dx, dy + .12, Math.round(b.blood * s.blood), 3 + p * p * 10, 0, 1 + p * .65)
     if (b.dust) out.floor(x + dx * .25, 0, dx, b.dust, .16 + p * .30, 1.0 + p * 3.2, .36 + p * .34, PALE)
     const over = Math.max(y, .60)          // a lamp right above the floor would burn a white patch into it
-    light(x - dx * .10, over + .12, z + .50 + p * .25, HOT, b.lamp * (1.1 + p * .3), 3.5 + p * 2.5, b.fade); light(x - dx * .06, over + .06, z + .55, [1, .84, .62], b.lamp * 1.6, 3, 26);          // the core itself, for two or three pictures: it lights both bodies from between them
-    if (b.jet > .8) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .1, z - .80, FIRE, b.lamp * 7, 7, 7.5)          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges
+    light(x + dx * .30 * p, over + .12 + p * .33, z + .50 + p * .12, [1, .66 - .16 * p, .34 - .16 * p], b.lamp * (.9 + p * p * 2.5), 3.5 + p * 2.5, b.fade, { flick: p * .10 });          // the bodies stand in the light of the fire, warm and modelled from the side to which it flies. Otherwise it looks laid on top of them
+    light(x - dx * .06, over + .06, z + .55, [1, .84, .62], b.lamp * 1.6, 3, 26);          // the core itself, for two or three pictures: it lights both bodies from between them
+    if (b.jet > .8) light(x + dx * b.jet * .40, y + dy * b.jet * .4 + .3, z - .50, FIRE, b.lamp * 18, 9, 3.6, { flick: .16 })          // the fire itself: behind the bodies, so it lights the floor, the machines and their edges, for as long as it burns
+    if (p >= 1) light(x + dx * 1.3, Math.max(y + dy + .3, 1.2), z - 2.3, FIRE, b.lamp * 13, 9, 4.2, { flick: .16 })          // a hard one throws its light on those who stand behind the railing
     warp.add(SHOCK, x, y, z, dx, dy, 0, .10 + p * .09, b.bend * .2, b.bend * 1.25, .35 + p * .60); if (p >= .6) warp.add(PUNCH, x, y, z, dx, dy, 0, .09, b.bend * .35, b.bend * .5, .7 * p)
     if (b.jet > .8) warp.add(BREATH, x + dx * b.jet * .55, y + dy * b.jet * .5 + .35, z - .7, 0, 1, 0, 1.1, .4 + b.jet * .2, .8 + b.jet * .35, .8, 1)          // the air stays hot for a while where the fire was
   }
@@ -102,19 +106,22 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     group, warp: warp.group, lamps: lamps.group, flashes: lamps.flashes, ready: files,
     // somebody is hit. kind says how, dir where to, power 0..1.2 how hard, who takes it. what: skin, leather or steel, if it is known better than from the level
     hit(e) {
-      const kind = BLOW[e.kind] ? e.kind : 'solid', b = (e.scene || e.again ? THIN : BLOW)[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10, l = Math.hypot(1, up), dx = dir / l, dy = up / l, x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
+      const final = !e.armor && (e.dead || e.last && e.kind === 'crush'), kind = final ? 'crush' : BLOW[e.kind] ? e.kind : 'solid', b = (e.scene || e.again ? THIN : BLOW)[kind], dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
+      let up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10; if (final && up > 0) up = Math.max(up, lerp(.75, .20, smooth(.4, 1.4, y)))          // the blow that ends it is a crushing one, whatever move it was, and throws everything up through the picture, also when it was a foot down at the shin
+      const l = Math.hypot(1, up), dx = dir / l, dy = up / l
       if (e.armor) { stop(e, -1); out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .7, .8); return }
       if (e.kind === 'lash') steel.strike(); if (e.move === 'shot') stop(e, 1); struck(e.side)
-      const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', final = e.dead || e.last && e.kind === 'crush'; const head = below(x, y, e.side); blow(x, y, z, dx, dy, b, what, head)
-      if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .16, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .5, spread: 1.4 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat) }
+      const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', head = below(x, y, e.side); blow(x, y, z, dx, dy, b, what, head)
+      if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .075, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .7, spread: 1.3 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z)) }
       if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head)
     },
     // the blow that ends it: a wall of sparks, sweat, slag and blood that hangs in the air while time nearly stops
     ko(x, y, z, dx, dy, head, again, face) {
-      const b = BLOW.crush; out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.5 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90, 13); out.hang(x, y, z, dx, dy, 1); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 22, 14, 0, 1.9)
-      flash.add(FAN, x, y, z - .5, dx, dy, 0, .24, 1.6, 2.6, .8, 1, .72, .42, 0); flash.add(FAN, x, y, z - .5, -dx, .4, 0, .16, .9, 1.4, .5, 1, .72, .42, 0); out.jet(x, y, z, dx, dy, again ? 1.0 : 1.7, 5, .50); light(x - dx * .2, y + .1, z + .5, HOT, 1.7, 8, 3.2); warp.add(SHOCK, x, y, z, dx, dy, 0, .34, .4, 3.0, 1.35)
+      const b = BLOW.crush, c = room(x, y, z); out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.2 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90 * c, 13); out.hang(x, y, z, dx, dy, c); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 22, 14, 0, 1.9)
+      flash.add(FAN, x, y, z - .3, dx, dy, 0, .11, 1.7, 2.7, 1, 1, .78, .50, 0); flash.add(CORE, x, y, z + .12, dx, dy, 0, .10, .70 * c, 1.0 * c, 1, 1, .95, .85, .5, bell() * .3); out.jet(x + dx * .30, y + dy * .30, z - .25, dx, dy, again ? 1.0 : 2.3, 5, .55, undefined, .035); if (!again) out.surge(x + dx * .1, z, .82, .30); light(x - dx * .2, y + .1, z + .5, HOT, 1.7, 8, 3.2); light(x + dx * 1.1, y + .8, z - 1.4, FIRE, 11, 11, 4.5);          // the second wave of fire comes a moment after the first, further out and larger. It lights both bodies from behind
+      warp.add(SHOCK, x, y, z, dx, dy, 0, .34, .4, 3.0, 1.35)
       // what glows keeps its heat through the slow motion: embers hang in the smoke, and scale that the blow shook loose overhead falls through the whole picture. It is already in the air around the blow, wherever that is, or it would arrive too late
-      for (let i = 0; i < 260 * few; i++) { out.spray(dx, dy, r() < .75 ? Math.abs(bell()) * 1.2 : r() * 3, r() * 6.283, W); const v = 1.5 + r() ** 1.3 * 15; sparks.add(x + W[0] * .08, y + W[1] * .08, z + W[2] * .08, W[0] * v, W[1] * v + r() * 1.2, W[2] * v, .30 + r() ** 1.5 * .9, .0024 + r() ** 3 * .0085, 6 + r() * 4, .022, .80 + r() * .30, 0, r() * .02, .8, .06) }
+      for (let i = 0; i < 260 * few; i++) { const a = r() < .8 ? Math.abs(bell()) * 1.1 : .9 + r() * 1.3; out.spray(dx, dy, a, r() * 6.283, W); const v = (1.5 + r() ** 1.3 * 17) * (1 - Math.min(a, 2) * .38), q = r() * 6.283, h = Math.sqrt(r()) * .16; sparks.add(x + W[0] * .08 - dy * Math.cos(q) * h, y + W[1] * .08 + dx * Math.cos(q) * h, z + W[2] * .08 + Math.sin(q) * h, W[0] * v, W[1] * v + r() * 1.2, W[2] * v, .30 + r() ** 1.5 * .9, .0024 + r() ** 3 * .0085, 6 + r() * 4, .022, .80 + r() * .30, 0, r() * .02, .8, .06) }
       for (let i = 0; i < 240 * few; i++) { const px = x + bell() * 4.6, py = 1.5 + r() * 2.4, pz = -1.9 + r() * 2.5, wait = r() * .05; if (i % 7 === 0) sparks.drop(px, py + .6, pz, bell() * .5, -2 - r() * 4, bell() * .4, 1.4 + r(), .0032 + r() * r() * .0062, 1.05, wait, 2); else sparks.add(px, py, pz, dx * .5 + bell() * .9, -1.6 - r() ** 1.5 * 7, bell() * .5, .25 + r() * .7, .0022 + r() ** 3 * .0070, .9, .030 + r() * .030, .82 + r() * .28, 0, wait, 6, .06) }
     },
     // steel on steel: hard, small, cold, and it comes back at the one who struck
@@ -166,7 +173,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       const s = Math.sign(e.dir || e.x || 1), x = s * Math.min(Math.abs(e.x) + .44, 5.24), p = e.power ?? 1, high = e.y > 2.1, y = high ? e.y - .4 : 1.06          // the upper tube. Somebody who flies over it hits what stands behind
       out.rail(x, y, s, high ? .7 : 1); out.slag(x - s * .05, y, .05, -s * .5, .8, 1.1, 20); out.embers(x, y, 0, -s * .3, .9, 40, .8); out.shed(x, y, s, high ? .5 : 1); out.plates(x, y, s, 1); out.floor(x - s * .15, 0, -s, 6, .32, 2.8, .40)
       out.sweat(x - s * .25, e.y + .35, .10, s * .5, .8, 60, 7)          // it is knocked out of the one who hit it
-      flash.add(CORE, x, y, .02, s * .35, .94, 0, .07, .34, .52, 1.2, 1, .93, .82, .5); flash.add(FAN, x, y, .02, s * .45, .89, 0, .09, .62, 1.25, 1, 1, .84, .62, .45, bell() * .5)
+      for (let i = 0; i < 3; i++) {          // a back strikes along the tube, not at one point, and the lower tube a moment later. One flash would stand there like a firework
+        const k = i === 1 ? 1 : .50 + r() * .30, low = i === 2 && !high ? y * .65 : y, z = .02 + (i - 1) * .26 + bell() * .10, a = bell() * .9, late = [.010, 0, .024][i]
+        flash.add(CORE, x, low, z, s * (.35 + a), .94, 0, .05 + r() * .025, .27 * k, .42 * k, 1.2, 1, .93, .82, .5, 0, 0, late); if (i < 2) flash.add(FAN, x, low, z, s * (.45 + a), .89, 0, .06 + r() * .03, .55 * k, 1.15 * k, 1, 1, .84, .62, .45, 0, 0, late)
+      }
+      out.grind(x, y, .05, -s * .30, .95, 110 * p, .11, 15, .35, .30); if (!high) out.grind(x, y * .65, .28, -s * .25, .97, 60 * p, .07, 12, .35, .24)          // steel goes on scraping under his weight
       light(x - s * .02, y + .10, .40, [1, .86, .68], 1.7 * p, 4.5, 14); light(x + s * .10, y + .30, -.55, HOT, 8 * p, 7, 8); warp.add(SHOCK, x, y, 0, -s, .2, 0, .20, .2, 1.8 * p, 1)          // close to the steel, so one side of the body is bright and the other stays dark
     },
     // a flying thing meets another, or its end
@@ -235,7 +246,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     update(dt, camera, real = dt) {
       if (awake === 2) { awake = 3; rain.clear(); this.clear(true) } else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
       const stopped = real > 0 && dt < 1e-6; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
-      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); camera.updateMatrixWorld()
+      now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1); camera.updateMatrixWorld(); { const m = camera.matrixWorld.elements; eye.x = m[12]; eye.y = m[13]; eye.z = m[14]; eye.k = 2 / camera.projectionMatrix.elements[5] }
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)

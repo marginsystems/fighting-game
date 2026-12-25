@@ -45,7 +45,7 @@ void main() {
 #endif
   float x = vAt.x * 2. - 1., bend = (noise(vec2(vAt.x * (6. + vAt.z * .3), vHow.y * 31. + vAt.y)) - .5) * 1.2; vec3 eye = normalize(vEye), n = normalize(vSide * vAt.y + eye * sqrt(max(1. - r * r, .02)) + vDir * mix(x * x * x * .8 + bend, x, 1. / (1. + vAt.z * .5)));
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - .72 * r * r) * vStar.y, a) * vHow.z;
-  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * 1.3; }          // the lamp in it is a point, however large the drop is in the picture
+  if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } c /= 1. + .22 * (c.r + c.g + c.b); float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * 1.3; }          // the lamp in it is a point, however large the drop is in the picture
 }`
 const height = (y, vy, t) => { const e = (1 - Math.exp(-DRAG * t)) / DRAG; return y + vy * e - FALL * (t - e) / DRAG }
 // how many seconds until something that starts y metres above the floor with the speed vy lies on it, and how far it has flown by then for each metre a second
