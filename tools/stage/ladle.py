@@ -191,16 +191,16 @@ def mouth(S):
         P.append(np.stack([ca * (x + nx * t), H + y + ny * t, sa * (x + nx * t)], 1)); hot = math.exp(-(a / 26) ** 2); G.append(np.clip(.06 + .28 * w * (1 - .6 * sp) + .32 * hot * (1 - .75 * sp) + (.16 + .26 * w) * np.exp(-(sp / .12) ** 2) - .9 * (t - .05 - .06 * w) + .05 * knob, .02, .80)); GR.append(np.clip(.45 - 5 * (t - .03 - .05 * w), 0, 1))
     m = sheet(np.transpose(np.array(P), (1, 0, 2))); m = m if (m.n * (m.p - [0, H - .1, 0]))[:, 1].sum() > 0 else m.flip(); m.c[:, 2] = np.array(G).T.ravel(); m.c[:, 0] = np.array(GR).T.ravel(); S.add('molten', put(m.tint()))
     # the spout: steel trough, thick refractory in it, crust on its edges, steel over it
-    A, E = np.array([IN - .06, H - .27]), END[:2]; ax = E - A; ln = np.linalg.norm(ax); ax /= ln; up = np.array([-ax[1], ax[0]])
+    A, E = np.array([IN - .06, H - .27]), END[:2]; ax = E - A; ln = np.linalg.norm(ax); ax /= ln; up = np.array([-ax[1], ax[0]]); low = lambda t: .125 * np.clip((t - .62) / .38, 0, 1) ** 1.5          # low(t): the walls of the spout get lower toward the lip
     def trough(prof, t0, t1, w0=1., w1=.74, n=5):
         rows = []
-        for t in np.linspace(t0, t1, n): k = w0 + (w1 - w0) * t; o = A + ax * ln * t; rows.append([(o[0] + up[0] * h, o[1] + up[1] * h, z * k) for z, h in prof])
+        for t in np.linspace(t0, t1, n): k = w0 + (w1 - w0) * t; o = A + ax * ln * t; rows.append([(o[0] + up[0] * g, o[1] + up[1] * g, z * k) for z, h in prof for g in [h - low(t) * min(max(h, 0) / .2, 1)]])
         return np.array(rows)
     for prof, mat, g in (([(-.30, .20), (-.27, -.03), (-.19, -.115), (.19, -.115), (.27, -.03), (.30, .20)], 'steel', .30), ([(.245, .235), (.20, .05), (.12, .0), (-.12, .0), (-.20, .05), (-.245, .235)], 'brick', .85)):
         q = sheet(trough(prof, 0 if mat == 'brick' else .25, 1)[:, ::-1]); q = warp(q, .012, 5, 2) if mat == 'brick' else q; q.c[:, 2] = g * (.75 + .25 * np.clip((q.p[:, 0] - A[0]) / .4, 0, 1)); S.add(mat, put(q.grime(.4)))
     e = trough([(-.30, .20), (-.27, -.03), (-.19, -.115), (.19, -.115), (.27, -.03), (.30, .20)], 1, 1, n=2)[0]; i_ = trough([(-.245, .235), (-.20, .05), (-.12, 0), (.12, 0), (.20, .05), (.245, .235)], 1, 1, n=2)[0]; q = sheet(np.stack([e, i_])); S.add('brick', put(q.glow(.72).grime(.3)))
-    for s in (-1, 1):                                                         # crust on both edges of the spout
-        pts = [A + ax * ln * t + up * (.225 + .012 * math.sin(9 * t + s)) for t in np.linspace(.05, 1.02, 9)]; r = np.array([.055, .07, .062, .085, .07, .092, .078, .088, .05]) * .95; q = tube([(p_[0], p_[1], s * .272 * (1 - .26 * t)) for p_, t in zip(pts, np.linspace(.05, 1.02, 9))], r, 9); q = warp(q, .022, 6, 2); q.c[:, 2] = .50; S.add('molten', put(q.tint()))
+    for s in (-1, 1):                                                         # crust on both edges of the spout. It ends in a nose that hangs over the corner of the lip
+        ts = np.append(np.linspace(.05, 1., 8), 1.07); pts = [A + ax * ln * t + up * (.225 - low(t) + .012 * math.sin(9 * t + s) - .085 * (t > 1.01)) for t in ts]; r = np.array([.055, .07, .062, .085, .07, .092, .082, .080, .012]) * .95; q = tube([(p_[0], p_[1], s * .272 * (1 - .26 * t)) for p_, t in zip(pts, ts)], r, 9); q = warp(q, .022, 6, 2); q.c[:, 2] = .50; S.add('molten', put(q.tint()))
     S.add('steel', put(join([box(.03, .30, .02, .003, (R + .12, H - .20, s * .31), rot(z=-20), lit=False) for s in (-1, 1)] + [box(.30, .02, .025, .003, (R + .16, H - .17, s * z), rot(z=28), lit=False) for s in (-1, 1) for z in (.10, .20)]).glow(.35).grime(.6)))
     # steel: the level pool inside, a little lower than the stream that src/stage/molten.js draws from the root of the spout on
     y0 = world((A[0], A[1], 0))[1] + .045; top = lambda x: (y0 - ZERO[1] - T[1, 0] * x) / T[1, 1]; rows = []

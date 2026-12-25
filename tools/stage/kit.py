@@ -134,7 +134,7 @@ def lathe(profile, n=24, at=(0, 0, 0), turn=None, arc=360, smooth=38, lit=False,
 
 def cyl(r, h, n=16, bevel=.006, at=(0, 0, 0), turn=None, caps=True, lit=False, r2=None):
     """A round bar around its middle, along y."""
-    r2 = r if r2 is None else r2; b = min(bevel, r * .4, h * .4); y = h / 2
+    r2 = r if r2 is None else r2; b = max(min(bevel, r * .4, h * .4), 1e-4); y = h / 2          # a tenth of a millimetre at least: two points on one place have no direction
     prof = [(r, -y), (r2, y)] if not caps else [(0, -y), (r - b, -y), (r, -y + b), (r2, y - b), (r2 - b, y), (0, y)]
     return lathe(prof, n, at, turn, lit=lit)
 
@@ -419,6 +419,7 @@ def write_glb(path, scene, extra=None):
             if n2 != name: continue
             for tag, q in zip(('', '__dots'), split(m)):
                 if q is None: continue
+                if not (np.linalg.norm(q.n, axis=1) > .5).all(): raise ValueError(f'{name}__{mat}{tag}: a point without a direction, it would be drawn black')
                 lo, hi = q.p.min(0), q.p.max(0); mid, half = (lo + hi) / 2, np.maximum((hi - lo).max() / 2, 1e-4); at = dict()
                 at['POSITION'] = put(np.round((q.p - mid) / half * 32767).astype(np.int16), 5122, 'VEC3', True, bounds=True); acc[-1]['min'] = [float(x) for x in acc[-1]['min']]
                 at['NORMAL'] = put(np.round(np.clip(q.n, -1, 1) * 127).astype(np.int8), 5120, 'VEC3', True); at['TEXCOORD_0'] = put(np.clip(np.round(q.uv * (16384 if mat == 'props' else 800)), -32767, 32767).astype(np.int16), 5122, 'VEC2')    # the shader knows the scale

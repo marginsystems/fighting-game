@@ -29,7 +29,7 @@ const LOOK = {
 }
 
 const VERT = /* glsl */`
-attribute vec4 _edge, color; varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
+attribute vec4 _edge, color; varying vec3 vP, vN; centroid varying vec3 vWay; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
 #if defined(MAPPED)
 attribute vec2 uv1; varying vec2 vL;
 #elif defined(DOTS)
@@ -39,7 +39,7 @@ attribute float ao; centroid varying float vA; varying vec3 vR, vRn; uniform mat
 #endif
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.); if (cameraPosition.y < 0.) w.y = max(w.y, .001);          // the floor's mirror looks from below: nothing under the floor may hide it
-  vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vE = _edge * 10.9223; vC = color;
+  vP = w.xyz; vN = vWay = normalize(mat3(modelMatrix) * normal); vUv = uv; vE = _edge * 10.9223; vC = color;
 #if defined(MAPPED)
   vL = vec2(uv1.x, 1. - uv1.y);
 #elif defined(DOTS)
@@ -65,7 +65,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 
 const FRAG = /* glsl */`
 ${AIR}${LIT}${REFLECT}
-varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
+varying vec3 vP, vN; centroid varying vec3 vWay; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
 #ifdef SHEET
 uniform sampler2D tWords;
 #endif
@@ -88,7 +88,7 @@ vec3 bump(vec3 n, vec2 uv, vec3 t) {
   vec3 px = dFdx(vP), py = dFdy(vP); vec2 a = dFdx(uv), b = dFdy(uv); vec3 q = cross(py, n), r = cross(n, px), T = q * a.x + r * b.x, B = q * a.y + r * b.y; float d = max(dot(T, T), dot(B, B)); return d < 1e-20 ? n : normalize((T * t.x + B * t.y) * inversesqrt(d) + n * max(t.z, .001));
 }
 void main() {
-  vec3 n0 = normalize(vN), v = normalize(cameraPosition - vP), alb, m = vec3(1., .6, 0.); vec2 uv = vUv / uTile; vec4 tone = clamp(vC, 0., 1.);          // what a corner knows must stay between the corners: below zero it was a black dot
+  vec3 n0 = normalize(vWay), v = normalize(cameraPosition - vP), alb, m = vec3(1., .6, 0.); vec2 uv = vUv / uTile; vec4 tone = clamp(vC, 0., 1.);          // what a corner knows must stay between the corners: below zero it was a black dot
 #ifdef PLATES
   // tread plate as on the casting floor and from the same picture: plates of 2.5 x 1.25 metres with open joints. What lies at the height of that floor goes on with its rows
   #ifdef LEVEL
@@ -158,6 +158,8 @@ void main() {
   float low = texture2D(tDirt, q * .083 + .43).r * .5 + texture2D(tDirt, q * .31 + .17).r * .32 + d2.r * .18, water = smoothstep(4.6, 6., vP.z) * step(.9, n0.y) * smoothstep(.50, .58, low), damp = smoothstep(.15, .8, water); alb *= 1. - .55 * damp; rough = mix(rough, .09 + .10 * d2.r, water); n = normalize(mix(n, n0 + vec3(d2.r - .5, 0., d2.b - .5) * .05, water * .95));
 #endif
   float scale = smoothstep(.06, .40, tone.b); alb *= 1. - .82 * scale; rough = mix(rough, .85, scale * .7);          // what glows has a dark skin
+  // a bevel or a wire turns away within one picture point: there the shine is as broad as that turn. A sharp one hits single points only, and an edge became a row of dots
+  vec3 tx = dFdx(vN), ty = dFdy(vN); float twist = min((dot(tx, tx) + dot(ty, ty)) * .35, .5); rough = sqrt(sqrt(min(rough * rough * rough * rough + twist, 1.)));
   float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
   vec3 f0 = mix(vec3(.04), alb, metal), col;
 #if defined(MAPPED) || defined(DOTS)

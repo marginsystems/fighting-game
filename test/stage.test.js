@@ -220,9 +220,14 @@ async function meshOf(name) {
   const { MeshoptDecoder: D } = await import('three/examples/jsm/libs/meshopt_decoder.module.js'); await D.ready
   const b = readFileSync(at('stage.glb')), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), node = j.nodes.find((o) => o.name === name), mesh = j.meshes[node.mesh].primitives[0]
   const read = (i, Type) => { const v = j.bufferViews[j.accessors[i].bufferView].extensions.EXT_meshopt_compression, out = new Uint8Array(v.count * v.byteStride); D.decodeGltfBuffer(out, v.count, v.byteStride, b.subarray(28 + n + (v.byteOffset || 0), 28 + n + (v.byteOffset || 0) + v.byteLength), v.mode, v.filter); return [new Type(out.buffer), v.byteStride / Type.BYTES_PER_ELEMENT] }
-  const [p, step] = read(mesh.attributes.POSITION, Int16Array), [c, wide] = read(mesh.attributes.COLOR_0, Uint8Array), [corners] = read(mesh.indices, j.accessors[mesh.indices].componentType === 5123 ? Uint16Array : Uint32Array)
-  return { corners, count: j.accessors[mesh.attributes.POSITION].count, where: (i) => [0, 1, 2].map((k) => p[i * step + k] / 32767 * node.scale[k] + node.translation[k]), colour: (i) => [0, 1, 2, 3].map((k) => c[i * wide + k] / 255) }
+  const [p, step] = read(mesh.attributes.POSITION, Int16Array), [c, wide] = read(mesh.attributes.COLOR_0, Uint8Array), [d, turn] = read(mesh.attributes.NORMAL, Int8Array), [corners] = read(mesh.indices, j.accessors[mesh.indices].componentType === 5123 ? Uint16Array : Uint32Array)
+  return { corners, count: j.accessors[mesh.attributes.POSITION].count, where: (i) => [0, 1, 2].map((k) => p[i * step + k] / 32767 * node.scale[k] + node.translation[k]), colour: (i) => [0, 1, 2, 3].map((k) => c[i * wide + k] / 255), way: (i) => [0, 1, 2].map((k) => d[i * turn + k] / 127) }
 }
+
+test('stage: every corner of the model knows which way it looks, one without a direction would be a black dot', async () => {
+  const b = readFileSync(at('stage.glb')), names = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.filter((o) => o.mesh !== undefined).map((o) => o.name); assert.ok(names.length > 90)
+  for (const name of names) { const { corners, way } = await meshOf(name); let lost = 0; for (const i of corners) if (Math.hypot(...way(i)) < .5) lost++; assert.equal(lost, 0, `${name}: ${lost} corners without a direction`) }
+})
 
 test('stage: only plates at the height of the floor leave the mirrored picture, the walkway and the platform at the furnace stay in it', async () => {
   const { corners, where } = await meshOf('static__tread'), y = (i) => where(i)[1]

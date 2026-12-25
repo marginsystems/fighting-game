@@ -187,7 +187,7 @@ def shaft(r, z0, z1, n=28, steps=()):
 def big_gear(S):
     g = LIST['gear_a']; z, dp = g['teeth'], g['depth']; fl = profile('gear_a'); S.node('gear_a', A); add = lambda m, *p: S.add(m, *p, node='gear_a'); rf = fl[0][0]; ri = rf - .075; dark = .16
     add('steel', ring(z, fl, dp, ri)); add('black', grease(z, fl, dp, 0, .6, n=4))
-    add('steel', around([(ri + .004, .205), (ri - .115, .205), (ri - .15, .17), (ri - .155, .075), (ri - .20, .05), (ri - .235, .047), (ri - .24, .150), (ri - .25, .158), (ri - .28, .158), (ri - .29, .148), (ri - .29, -.15)], 68).tint(dark).grime(.30))
+    add('steel', around([(ri + .058, .205), (ri - .115, .205), (ri - .15, .17), (ri - .155, .075), (ri - .20, .05), (ri - .235, .047), (ri - .24, .150), (ri - .25, .158), (ri - .28, .158), (ri - .29, .148), (ri - .29, -.15)], 68).tint(dark).grime(.30))
     rb = ri - .058; add('rust', K.bolts([(rb * math.cos(a), rb * math.sin(a), .205) for a in (np.arange(20) + .5) * math.pi / 10], (0, 0, 1), .024, .02).grime(.2))
     r0, r1, w0, w1, f0, f1 = .47, ri - .262, .40, .30, .12, .16
     for i in range(6):
@@ -222,7 +222,7 @@ def pinion(S, start):
 def web_gear(S, start):
     g = LIST['gear_c']; z, dp = g['teeth'], g['depth']; fl = profile('gear_c'); S.node('gear_c', C); add = lambda m, *p: S.add(m, *p, node='gear_c'); rf = fl[0][0]; ri = rf - .06; tone = .32
     add('steel', ring(z, fl, dp, ri, start)); add('black', grease(z, fl, dp, start, .45, n=4))
-    add('steel', around([(ri, .19), (ri - .075, .19), (ri - .10, .165), (ri - .115, .05), (ri - .13, .034)], 66).tint(tone).grime(.28))
+    add('steel', around([(ri + .043, .19), (ri - .075, .19), (ri - .10, .165), (ri - .115, .05), (ri - .13, .034)], 66).tint(tone).grime(.28))
     r0, r1 = .30, ri - .11; n = 5; mid, hr = (r0 + r1) / 2 + .03, .205
     for i in range(n):                                                # one slice of the web with its round hole, then the rib that hides the seam
         a0 = 2 * math.pi / n; arc = np.linspace(-a0 / 2, a0 / 2, 9); out = [(r1 * math.cos(t), r1 * math.sin(t)) for t in arc] + [(r * math.cos(a0 / 2), r * math.sin(a0 / 2)) for r in np.linspace(r1, r0, 5)[1:-1]] + [(r0 * math.cos(t), r0 * math.sin(t)) for t in np.linspace(a0 / 2, -a0 / 2, 5)] + [(r * math.cos(a0 / 2), -r * math.sin(a0 / 2)) for r in np.linspace(r0, r1, 5)[1:-1]]
@@ -236,7 +236,7 @@ def web_gear(S, start):
 def flywheel(S):
     """The belt wheel on the shaft of gear_c: heavy rim, curved cast arms."""
     R = WHEEL['radius']; S.node('wheel', (C[0], C[1], WHEEL['z'])); add = lambda m, *p: S.add(m, *p, node='wheel'); tone = .10
-    add('steel', around([(R - .02, -.17), (R - .003, -.155), (R, 0), (R - .003, .155), (R - .02, .17)][1:4], 84).tint(.8).grime(.12)); add('steel', around([(R - .02, .17), (R - .13, .17), (R - .15, .15), (R - .16, .05), (R - .20, .035), (R - .20, -.05)], 84).tint(tone).grime(.22))
+    add('steel', around([(R - .003, -.155), (R, 0), (R - .010, .17)], 84).tint(.8).grime(.12)); add('steel', around([(R - .010, .17), (R - .13, .17), (R - .15, .15), (R - .16, .05), (R - .20, .035), (R - .20, -.05)], 84).tint(tone).grime(.22))
     for i in range(6):                                                # S shaped arms, thick at the hub
         t = np.linspace(0, 1, 9); r = .24 + (R - .42) * t; a = np.radians(i * 60 + 26 * np.sin(t * math.pi) * (1 - t * .35)); w = .115 - .045 * t; c = np.stack([r * np.cos(a), r * np.sin(a)], 1); d = np.gradient(c, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); nn = np.stack([-d[:, 1], d[:, 0]], 1); q = np.concatenate([c - nn * w[:, None], (c + nn * w[:, None])[::-1]])
         add('steel', extrude([tuple(x) for x in q], .11, .03, smooth=60, back=False).tint(tone + .08).grime(.2))
@@ -351,9 +351,9 @@ def guard(S):
     arc = [P(ro, a) for a in np.linspace(116, 0, 14)]; side = [(x1, y) for y in np.linspace(c[1], y0, 9)[1:]]; foot = [(x, y0) for x in np.linspace(x1, x0, 9)[1:]]; out = np.array(arc + side + foot); k = len(out); u = np.linspace(0, 1, k)
     hole = np.array([P(.84, 116), P(.80, 96), P(.70, 74), P(.63, 50), P(.56, 28), P(.52, 6), P(.53, -14), P(.60, -34), P(.70, -52), P(.82, -68), P(.94, -84), (-2.62, 1.68), (-2.95, 1.60), (-3.22, 1.66), (x0, 1.86)]); inn = np.stack([np.interp(u, np.linspace(0, 1, len(hole)), hole[:, i]) for i in (0, 1)], 1); r = np.random.default_rng(8); bulge = np.interp(u, [0, .15, .35, .5, .62, .8, 1], [.02, .05, .03, .09, .16, .12, .05]) + r.normal(size=k) * .010
     v = np.linspace(0, 1, 5); G3 = np.zeros((k, 5, 3)); G3[..., :2] = out[:, None] * (1 - v[None, :, None]) + inn[:, None] * v[None, :, None]; G3[..., 2] = zf + bulge[:, None] * v[None] ** 2.2 + r.normal(size=(k, 5)) * .004 * (v > .1); a, b = sheet(G3); a.tint(.9).grime(.10); a.c[:, 0] += np.clip(np.tile(v, k) - .55, 0, 1) * 1.1; a.c[:, 3] = np.clip(np.tile(v, k) - .40, 0, 1) * 1.2; add('green', soil(a, y0, .30, .7), density=1.6)
-    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, back, ed = burst(base, way, BURST); add('green', sh.tint(.9).grime(.34).wet(.5), back.tint(.1).grime(.66).wet(.8)); add('steel', ed.tint(.9)); add('black', cracks(G3, base).tint(.2))
+    base = G3[:, -1]; way = np.gradient(base[:, :2], axis=0); way = np.stack([way[:, 1], -way[:, 0]], 1); way *= np.sign((way * (inn - out)).sum(1))[:, None]; way = way / np.linalg.norm(way, axis=1, keepdims=True) + .35 * (np.array((-2.75, 2.35)) - inn); sh, back, ed = burst(base, way, BURST); add('green', sh.tint(.9).grime(.34).wet(.5), back.tint(.1).grime(.66).wet(.8)); add('steel', ed.tint(.45).grime(.35)); add('black', cracks(G3, base).tint(.2))          # the break is thinner than a picture point from the fight: bright it was a row of dots
     wall = arc + side; hoop = strip([(x - (.006 if i > 12 else 0), y) for i, (x, y) in enumerate(wall)], zf - zb - .01).move((0, 0, (zf + zb) / 2 - .006)).tint(.22).grime(.56); n = 2 * len(wall); hoop.c[n:2 * n] = (.80, .1, 0, .85); add('green', hoop); lip = [P(ro + .06, a) for a in np.linspace(116, 0, 14)] + [(x1 + .06, y) for y in np.linspace(c[1], y0, 5)[1:]]; inr = [P(ro - .004, a) for a in np.linspace(116, 0, 14)] + [(x1 - .004, y) for y in np.linspace(c[1], y0, 5)[1:]]
-    add('green', extrude(lip[::-1] + inr, .014, 0, (0, 0, zf - .013), smooth=40, back=False).tint(.45).grime(.2)); add('steel', nuts([(*P(ro + .032, a), zf - .006) for a in np.arange(108, -1, -18)] + [(x1 + .032, y, zf - .006) for y in np.arange(c[1] - .29, y0, -.29)] + [(x, y0 + .06, zf + .008) for x in np.arange(x0 + .1, x1, .4)], (0, 0, 1), .017, False, False))
+    add('green', extrude(lip[::-1] + inr, .014, 0, (0, 0, zf - .008), smooth=40, back=False).tint(.45).grime(.2)); add('steel', nuts([(*P(ro + .032, a), zf - .001) for a in np.arange(108, -1, -18)] + [(x1 + .032, y, zf - .001) for y in np.arange(c[1] - .29, y0, -.29)] + [(x, y0 + .06, zf + .008) for x in np.arange(x0 + .1, x1, .4)], (0, 0, 1), .017, False, False))
     # what a yard adds in forty years: a warning sign, a riveted patch, a lifting handle, pressed air slots. Each sits on the bulged sheet where it really is
     top = lambda x, y, r=.24: max(zf, G3[..., 2][np.hypot(G3[..., 0] - x, G3[..., 1] - y) < r].max(initial=zf)) + .006
     sx, sy = -1.545, 1.60; sz = top(sx, sy); add('steel', box(.32, .34, .08, .003, (sx, sy, sz - .04), rot(z=2.5)).tint(1).grime(.05)); tri = lambda r: [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)) - .022) for a in (-30, 90, 210)]; on = lambda m, h: m.move((sx, sy, sz + h), rot(z=2.5))
