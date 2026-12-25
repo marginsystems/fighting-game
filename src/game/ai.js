@@ -11,14 +11,14 @@ export const LEVELS = [null,
   { delay: 27, pause: [24, 60], guard: .30, tech: .05, air: .08, punish: .10, drop: .45, confirm: 0, fire: .1, learn: .15, calm: 600, route: 1 },
   { delay: 22, pause: [14, 40], guard: .50, tech: .15, air: .22, punish: .35, drop: .26, confirm: .35, fire: .3, learn: .35, calm: 480, route: 2 },
   { delay: 19, pause: [14, 36], guard: .80, tech: .22, air: .30, punish: .50, drop: .24, confirm: .40, fire: .3, learn: .9, calm: 360, route: 2 },          // the one that defends: it blocks more often than level 4, which attacks, but it waits, lets go and seldom hits back hard
-  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .93, calm: 0, route: 4 },
-  { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, calm: 0, route: 5 },
+  { delay: 15, pause: [6, 20], guard: .75, tech: .42, air: .56, punish: .78, drop: .08, confirm: .85, fire: .8, learn: .93, calm: 210, route: 4 },
+  { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, calm: 165, route: 5 },
 ]
 
 // where a blow can start a combo, from easy to hard: [level, bars, route]. ^ jumps after them
 export const ROUTES = {
   sable: {
-    A: [[1, 0, 'B'], [2, 0, 'B C'], [3, 0, 'B C fS'], [4, 0, 'B dC ^ jA jB jC'], [5, 0, 'B dB dC ^ jA jB jC jS'], [4, 1, 'B C S+']], B: [[2, 0, 'C'], [3, 0, 'C fS'], [4, 0, 'dC ^ jA jB jC'], [5, 0, 'dB dC ^ jB jC'], [4, 1, 'C S+']],
+    A: [[1, 0, 'B'], [2, 0, 'B C'], [3, 0, 'B C fS'], [4, 0, 'B dC ^ jA jB jC'], [5, 0, 'B dB dC ^ jA jC jS'], [4, 1, 'B C S+']], B: [[2, 0, 'C'], [3, 0, 'C fS'], [4, 0, 'dC ^ jA jB jC'], [5, 0, 'dB dC ^ jB jC'], [4, 1, 'C S+']],
     C: [[2, 0, 'fS'], [4, 1, 'S+'], [5, 1, 'fS+']], dA: [[1, 0, 'dB'], [3, 0, 'B C fS'], [4, 0, 'B dC ^ jA jB jC'], [5, 0, 'B dB dC ^ jA jB jC']], dB: [[4, 0, 'dC ^ jB jC'], [3, 0, '']], dC: [[2, 0, '^ jA jB'], [3, 0, '^ jA jB jC'], [5, 0, '^ jA jB jC jS'], [5, 1, '^ jA jS+']],
     jA: [[2, 0, 'jB'], [3, 0, 'jB jC']], jB: [[3, 0, 'jC']], jC: [], S: [], fS: [[5, 1, 'S+']], dS: [], jS: [],
   },
@@ -29,7 +29,7 @@ export const ROUTES = {
   },
 }
 // the free bodies of both reach less far in the air than the recorded ones: with them these routes end sooner
-export const SHORTER = { 'B dB dC ^ jA jB jC jS': 'B dB dC ^ jA jC jS', 'dA B dC ^ jA jB jS': 'dA B dC ^ jA jS', 'dC ^ jB jS': 'dC ^ jA jS', '^ jB jS': '^ jA jS', 'jB jS': 'jS' }
+export const SHORTER = { 'dA B dC ^ jA jB jS': 'dA B dC ^ jA jS', 'dC ^ jB jS': 'dC ^ jA jS', '^ jB jS': '^ jA jS', 'jB jS': 'jS' }
 /* what they like to do in the open: [plan, weight, from, to (metres between them), move]. A style shifts the weights */
 const PLAY = {
   sable: [['walk', 3.2, 1.7, 9], ['dash', 1.5, 1.9, 4.2], ['shoot', 1.7, 2.3, 9, 'S'], ['jump', 1.1, 1.5, 2.7], ['strike', .7, 1.9, 2.6, 'fS'], ['strike', 2.2, 1.2, 1.98, 'B'], ['strike', .9, 1.5, 2.3, 'C'], ['strike', 1.0, .6, 1.6, 'dB'], ['strike', 1.6, .6, 1.4, 'dA'], ['strike', 1.7, .6, 1.5, 'A'], ['strike', .5, .6, 1.3, 'dC'],
@@ -45,8 +45,33 @@ export const STYLES = {
 
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
 export const LEAN = { sable: [0, 0, 0, .07, .22, .45], mako: [0, .82, .46, 0, 0, 0] }
-export const LEAN_FREE = { sable: [0, 0, 0, .08, .12, .40], mako: [0, 1.06, .5, 0, 0, 0] }          // with the numbers of the free bodies (FREE in src/sim/moves.js)
-const skill = (level, who, lean) => { const z = LEVELS[level], k = lean[who][level]; return { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k } }
+export const LEAN_FREE = { sable: [0, 0, 0, 0, .02, .27], mako: [0, 1.06, .65, .04, 0, 0] }          // with the numbers of the free bodies (FREE in src/sim/moves.js)
+function skill(level, who, lean, style) {
+  const z = LEVELS[level], k = lean[who][level]
+  const mind = { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k }
+  // No patience closes faster than The wall but still commits on block.
+  if (level === 2 && style === 'rush') {
+    mind.pause = mind.pause.map((n) => n * .68)
+    mind.drop -= .07
+  }
+  // From above introduces slower reactions before Double shift's long strings.
+  if (level === 4 && style === 'air') {
+    mind.route = 3
+    mind.delay += 2
+    mind.punish *= .8
+    mind.drop += .08
+    mind.pause = mind.pause.map((n) => n + 6)
+    mind.fire = .45
+  }
+  return mind
+}
+
+// The clock matters once a rival knows how to defend. Compare the same fractions
+// as the timeout rule. Behind, it presses as the clock runs down; with a lead, it holds back and lets the clock run out.
+function urgency(m, me, foe) {
+  if (m.training || m.sudden || !(m.time > 0 && m.time < 12 * 60)) return 0
+  return Math.sign(foe.hp / foe.max - me.hp / me.max) * (1 - m.time / (12 * 60))
+}
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
 
@@ -57,7 +82,7 @@ export function createAI(options = {}) {
   const ring = Array.from({ length: 48 }, () => ({ state: 'idle', id: null, f: 0, count: 0, x: 0, y: 0, vx: 0, vy: 0, low: false, lag: 0 }))
   const c = { me: null, foe: null, m: null, last: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0 }
   const works = {}, habit = { jump: .1, low: .3, throw: .1, block: .3, crouch: .5, shoot: .1, on: .4, press: .3 }, met = {}
-  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0
+  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0, hurt = -1, cover = 0
   const keys = (id) => keysOf(id, c.me.face), move = (f, id) => f.d.moves[id], data = (f, id) => frameData(f.who, id, c.m), between = (a, b) => Math.floor(a + (b - a + 1) * r())
   // how far a move reaches, counted from middle to middle
   const skin = (f) => (c.m?.meets ? f.d.front + NEAR : f.d.wide * 1.15)          // so far in front of its middle a body can be hit
@@ -65,8 +90,8 @@ export function createAI(options = {}) {
 
   // ---- what it sees
   function look(me, foe, m) {
-    now++; Object.assign(c, { me, foe, m }); if (!reach) { reach = {}; Z = skill(step, me.who, m?.meets ? LEAN_FREE : LEAN) }
-    const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = !!(foe.crouched || foe.state === 'crouch'); e.lag = foe.lag
+    now++; Object.assign(c, { me, foe, m }); if (!reach) { reach = {}; Z = skill(step, me.who, m?.meets ? LEAN_FREE : LEAN, style) }
+    const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = foe.state === 'crouch' || ((foe.state === 'guard' || foe.state === 'hit') && foe.crouched); e.lag = foe.lag
     // nobody is equally quick every time. When the last blow it saw is an old friend it hesitates less, but it never knows more than two steps before its level allows
     const known = met[c.last] || 0; c.late = Z.delay + Math.max(-2, noise - Math.min(4, known * Z.learn)); c.seen = ring[(now - Math.min(now - 1, Math.round(c.late)) + 48) % 48]
     c.gap = Math.abs(foe.x - me.x); c.fwd = foe.x > me.x ? IN.R : IN.L; c.back = foe.x > me.x ? IN.L : IN.R; c.wall = EDGE - me.x * (foe.x > me.x ? -1 : 1); c.foeWall = EDGE - foe.x * (foe.x > me.x ? 1 : -1)
@@ -134,7 +159,15 @@ export function createAI(options = {}) {
     if (!d.special && k > .9 && me.who === 'mako') { if (yield* press('S')) yield* lands('S'); return }
   }
   const hands = () => (c.me.who === 'mako' && r() < Z.confirm * .55 ? 'fG' : 'G')
-  function* grab(id) { if (now < again) return yield* strike(r() < .5 ? 'A' : 'dA'); yield* walkTo(range(c.me, c.foe, id) - .1, 34); if (yield* press(id)) { again = now + Z.calm / (S.throw ?? 1); while (c.me.state === 'attack') yield 0 } }
+  function* grab(id) {
+    if (now < again) return yield* strike(r() < .5 ? 'A' : 'dA')
+    yield* walkTo(range(c.me, c.foe, id) - .1, 34)
+    if (yield* press(id)) {
+      // Leave a playable gap even after a long throw scene by a grab specialist.
+      again = now + Math.max(150, Z.calm / (S.throw ?? 1))
+      while (c.me.state === 'attack') yield 0
+    }
+  }
   function* dash() { const { me } = c; yield c.fwd; yield 0; yield c.fwd; let n = 0; while (me.state === 'dash' && n++ < me.d.dashF - 5) yield 0; const k = r(); yield* c.gap < 1.5 && k < .35 ? grab(hands()) : c.gap < 1.9 && k < .8 ? strike(k < .55 ? 'A' : habit.crouch < .4 ? 'dA' : 'B') : rest(5, c.back) }
   function* jump(dir = c.fwd) {
     const { me, foe } = c; for (let i = 0; i < 8 && me.y <= 0; i++) yield IN.U | dir; if (me.y <= 0) return
@@ -142,8 +175,18 @@ export function createAI(options = {}) {
     const id = me.who === 'mako' ? (r() < .5 && !c.seen.low ? 'jB' : 'jC') : r() < .45 ? 'jB' : r() < .6 ? 'jC' : r() < .5 ? 'jA' : 'jS'
     const h = me.d.moves[id].hits[0], wait = (h.from + 1) / 60, there = () => me.y + me.vy * wait - me.d.gravity * wait * wait / 2 + h.box[1]                // how high the foot will be when the blow comes out
     while (me.y > 0 && !(me.vy < 1.2 && c.gap < 1.45 && there() < (c.seen.low ? foe.d.low : foe.d.tall) - .06)) yield 0
-    if (me.y > 0 && me.state === 'jump' && dir === c.fwd) { if (yield* press(id)) { const got = yield* lands(id); if (got === 'hit' && r() < .6 && ROUTES[me.who][id].length) yield* combo(id); while (me.y > 0 || me.state === 'land') yield 0; if (got === 'hit' && foe.state !== 'float') yield* strike(me.who === 'mako' ? 'A' : 'B'); else if (got === 'block') yield* pressure('jA') } }
-    else { while (me.y > 0 || me.state === 'land') yield 0; yield* grab('G') }
+    const swing = me.y > 0 && me.state === 'jump' && dir === c.fwd
+    let got
+    if (swing) {
+      if (!(yield* press(id))) return
+      got = yield* lands(id)
+      if (got === 'hit' && r() < .6 && ROUTES[me.who][id].length) yield* combo(id)
+    }
+    while (me.y > 0 || me.state === 'land') yield 0
+    if (got === 'hit' && foe.state !== 'float') yield* strike(me.who === 'mako' ? 'A' : 'B')
+    else if (got === 'block') yield* pressure('jA')
+    else if (!got && style === 'air' && step === 4) yield* rest(12)
+    else if (!swing) yield* grab('G')
   }
   // a blade comes flying: jump over it, or run him through it
   function* through() {
@@ -225,6 +268,10 @@ export function createAI(options = {}) {
       const near = (n) => c.gap - Math.abs(s.vx) * data(me, n).start / 60, id = (me.who === 'mako' ? ['B', 'S', 'C'] : ['B', 'C', 'dB']).filter((n) => near(n) < range(me, foe, n) - .06 && c.gap > range(me, foe, n) - .45)[0]
       if (id) return ['stop' + id, strike(id)]
     }
+    // A player who repeatedly stands to block invites a sweep. A low guard
+    // invites an overhead. Use remembered blocks, never their current buttons.
+    const defending = Math.max(0, habit.block - .42) * Z.learn
+    const clock = step >= 3 ? urgency(c.m, me, foe) : 0
     const list = [], slower = data(me, 'A').start > data(foe, 'A').start; let sum = 0          // slower: against somebody who never stops pressing only blocking helps
     for (const [plan, w, a, b, id] of PLAY[me.who]) {
       if (c.gap < a || c.gap > b) continue
@@ -233,6 +280,15 @@ export function createAI(options = {}) {
       if (id === 'dA' || id === 'dB') v *= 1.35 - habit.crouch * .7; if (id === 'C' && me.who === 'mako') v *= .5 + habit.crouch * 1.3
       if (plan === 'back' && c.wall < 1) v *= .1; if (c.gap > 1.8 && (plan === 'shoot' || plan === 'hover' || plan === 'back' || plan === 'wait')) v *= Math.max(.1, 1 - habit.shoot * 1.3 * Z.learn);          // no use staying away from somebody who shoots
       if (plan === 'wait' && c.gap < 2) v *= 1 + c.wild * 14; if (c.gap < 1.9 && (slower ? plan === 'strike' || plan === 'throw' || plan === 'dash' : plan === 'strike' && data(me, id).start > 7)) v *= Math.max(slower ? .08 : .15, 1 - c.wild * (slower ? 2.6 : 2)); if (plan === 'wait' || plan === 'hover') v *= 1.25 - Z.confirm * .4
+      if (defending > 0) {
+        if (id === 'dA' || id === 'dB') v *= 1 + defending * (1 - habit.crouch) * 6
+        if (plan === 'jump' || (id === 'C' && me.who === 'mako')) v *= 1 + defending * habit.crouch * 5
+      }
+      if (clock) {
+        if (plan === 'wait' || plan === 'hover' || plan === 'back') v *= 1 - .94 * clock
+        else if (plan === 'dash' || plan === 'walk' || plan === 'jump') v *= 1 + .85 * clock
+        else if (plan === 'strike') v *= 1 + .5 * clock
+      }
       list.push([sum += v, plan, id])
     }
     const k = r() * sum, [, p, id] = list.find((x) => x[0] >= k) || [0, 'walk']
@@ -253,7 +309,16 @@ export function createAI(options = {}) {
     // held: tear loose, if it saw it coming
     if (me.state === 'held') { loose ??= r() < Z.tech + habit.throw * .3 ? between(2, 8) : 99; plan = null; return loose-- === 0 ? IN.G : 0 }
     loose = null
-    if (me.state === 'hit') { plan = null; guards = r() < Z.guard + .1; return guards ? c.back | (habit.low > .3 || me.crouched ? IN.D : 0) : 0 }
+    if (me.state === 'hit') {
+      // Decide once per impact. Toggling back every frame during hitstop
+      // can buffer an accidental backdash on the very first free step.
+      plan = null
+      if (hurt !== me.count) {
+        hurt = me.count
+        cover = r() < Z.guard + .1 ? c.back | (habit.low > .3 || me.crouched ? IN.D : 0) : 0
+      }
+      return cover
+    }
     if (me.state === 'float' || me.state === 'wall' || me.state === 'cinema') { plan = null; return 0 }
     if (me.state === 'down') { up ??= r() < .4 ? IN.U : r() < .3 ? IN.D : 0; plan = null; return up }
     if (me.state === 'rise') { up = null; if (me.f < RISE - 9) return c.back; if (!plan) take('rise', getUp()) }
@@ -273,7 +338,11 @@ export function createAI(options = {}) {
       if (!plan) { const [n, g] = choose(); take(n, g) }
       const n = plan.next(); if (!n.done) return n.value | 0
       plan = null; judge()
-      const k = between(Z.pause[0], Z.pause[1]); if (name !== 'pause' && k > 1 && me.free) take('pause', ready(k))
+      const k = between(Z.pause[0], Z.pause[1])
+      if (name !== 'pause' && k > 1 && me.free) {
+        const chase = step >= 3 ? Math.max(0, urgency(m, me, foe)) : 0
+        take('pause', ready(Math.ceil(k * (1 - .8 * chase))))
+      }
     }
     return 0
   }

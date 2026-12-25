@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.js'
 import { FINISHERS, FIGHTERS, FREE, FREE_RULES } from '../src/sim/moves.js'
-import { CHOOSE } from '../src/sim/match.js'
+import { CHOOSE, IN } from '../src/sim/match.js'
 import { frameData } from '../src/sim/frames.js'
 import { createEvents } from '../src/events.js'
 import { createHall } from '../src/game/hall.js'
@@ -15,6 +15,45 @@ import { Director } from '../src/view/camera.js'
 async function beat(t, side = 0) { const { g, until, tap } = t; until(() => g.match.phase === 'fight', 9); let n = 0; while (g.match.phase === 'fight' && n++ < 400) { t.win(side); if (side === 0) tap('KeyJ'); else { const f = g.match.f[0]; f.hp = 1; t.run(.2) } } assert.notEqual(g.match.phase, 'fight', 'the round ended') }
 const twice = async (t) => { await beat(t); t.until(() => t.g.match.phase === 'fight' && t.g.match.round === 2, 9); await beat(t) }
 const lose = (t) => { for (let i = 0; i < 2; i++) { t.until(() => t.g.match.phase === 'fight' && t.g.match.round === i + 1, 9); t.g.match.time = 1; t.g.match.f[0].hp = 100; t.run(.1); assert.equal(t.g.match.phase, 'ending') } t.until(() => t.g.flow.place === 'result', 9) }
+
+test('First shift walks into jab range for either beginner, even after repeated losses', async () => {
+  for (const mocap of [true, false]) for (const who of ['sable', 'mako']) {
+    const t = table(); t.world.mocap = mocap; t.memory.data.fights = 9
+    await t.enter('ladder', who)
+    const m = t.g.match, [player, cpu] = m.f
+    t.until(() => m.phase === 'fight', 9)
+    t.until(() => {
+      assert.ok(cpu.input === IN.L || cpu.input === 0)
+      assert.ok(cpu.state === 'walk' || cpu.state === 'idle')
+      return m.p >= 90
+    }, 2)
+    assert.equal(cpu.state, 'idle')
+    assert.ok(cpu.x - player.x > .9 && cpu.x - player.x <= 1.15)
+    t.tap('KeyJ')
+    t.until(() => cpu.hp < cpu.max, .5)
+    assert.equal(player.hp, player.max)
+    t.until(() => cpu.input !== 0, 1.5)
+    assert.ok(m.p < 210, 'a hit releases the opponent early')
+  }
+})
+
+test('after 3.5 seconds First shift starts a fresh plan just like a returning player’s opponent', async () => {
+  const first = table(), returning = table()
+  returning.memory.data.rung = 1
+  for (const t of [first, returning]) { await t.enter(); t.until(() => t.g.match.phase === 'fight', 9) }
+  const m = first.g.match, cpu = m.f[1], normal = returning.g.match.f[1]
+  first.until(() => m.p >= 210, 4)
+  assert.equal(cpu.input, 0)
+  assert.deepEqual(cpu.trail.map(([key]) => key), ['fwd'], 'one continuous approach')
+  normal.x = cpu.x
+  let active = false
+  for (let i = 0; i < 120; i++) {
+    first.run(1 / 60); returning.run(1 / 60)
+    assert.equal(cpu.input, normal.input)
+    active ||= cpu.input !== 0
+  }
+  assert.ok(active)
+})
 
 test('from the title to the fight, through the result to the next one', async () => {
   const t = table(), { g, ui, seen, run, until, soon, sent } = t; g.start(); assert.equal(ui.open, 'title'); assert.equal(sent.title.best, 0); run(3); assert.equal(g.match.phase, 'fight', 'a fight runs behind the title'); assert.equal(ui.text, ''); assert.deepEqual(t.said, [])

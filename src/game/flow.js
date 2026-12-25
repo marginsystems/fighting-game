@@ -48,9 +48,18 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // another picture: the camera whips away from this one and comes back to that one
   function swap(change) { kind = 'demo'; game.paused = false; input.active = false; hints.on = false; bars(false); shots.whip(change, () => game.match.f) }
   const mind = (level, style, n = 0) => createAI({ seed: (seed = (seed * 31 + 7 + n) % 9973), level, style })
-  // the very first opponents of a new player come close but let them strike first
-  const gentle = (ai) => { let touched = false; return { read(me, foe, m) { const keys = ai.read(me, foe, m); touched ||= me.hp < me.max || m.round > 1 || (m.phase === 'fight' && m.p > 420); return touched ? keys : keys & 15 } } }
-  const rival = (foe) => { const ai = mind(foe.level, foe.style, data.fights); return foe.n === 0 && data.fights < 4 ? gentle(ai) : ai }
+  function rival(foe) {
+    const ai = mind(foe.level, foe.style, data.fights)
+    if (foe.n !== 0 || data.rung > 0 || data.best > 0) return ai
+    // First shift walks into jab range once. Don't run a hidden attack plan
+    // while waiting, or the opponent could resume halfway through a combo.
+    let arrived = false
+    return { read(me, player, m) {
+      if (m.phase !== 'fight' || m.round !== 1 || me.hp < me.max || m.p >= 210) return ai.read(me, player, m)
+      arrived ||= Math.abs(me.x - player.x) <= 1.15
+      return arrived ? 0 : player.x < me.x ? IN.L : IN.R
+    } }
+  }
   const FIGHT = {
     ladder(intro) { const foe = run.foe; data.fights++; memory.save(); begin('ladder', { hands: [null, rival(foe)], rules: { hp: [1, foe.hp] }, intro, foe }) },
     versus(intro) { begin('versus', { intro }) },

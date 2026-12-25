@@ -12,10 +12,8 @@ const { L, R, U, D, A, B, C, G, S } = IN, foe = (who) => (who === 'sable' ? 'mak
 // each level against the one below it, 160 fights each: two that are 70 to 30 scatter by 3.6 percent
 const STEPS = ['sable', 'mako'].flatMap((who) => [2, 3, 4, 5].map((level) => ({ who, level, n: 160 }))), climbs = STEPS.map((x) => apart('wins', x))
 
-// with the recorded fighters the last blow of this one route comes too late. It stays as it is here, because the free bodies must not change anything for them
-const MISSES = 'A B dB dC ^ jA jB jC jS'
 for (const [name, rules] of [['recorded', {}], ['free', FREE_RULES]]) test(`it only goes for combos that connect (${name})`, () => {
-  for (const who of ['sable', 'mako']) for (const [from, list] of Object.entries(ROUTES[who])) for (const [, , line] of list) { const way = [from, ...((rules.meets && SHORTER[line]) || line).split(' ')].filter(Boolean); if (way.length > 1 && (rules.meets || way.join(' ') !== MISSES)) assert.ok(rhythm(who, way, { rules }), `${who}: ${way.join(' ')}`) }
+  for (const who of ['sable', 'mako']) for (const [from, list] of Object.entries(ROUTES[who])) for (const [, , line] of list) { const way = [from, ...((rules.meets && SHORTER[line]) || line).split(' ')].filter(Boolean); if (way.length > 1) assert.ok(rhythm(who, way, { rules }), `${who}: ${way.join(' ')}`) }
 })
 test('a plain number is a seed, and it plays without being told about the match', () => {
   const keys = (...o) => { const m = new Match('sable', 'mako', { send() {} }), ai = createAI(...o), out = []; m.start(1); m.fight(); for (let i = 0; i < 1500 && m.phase === 'fight'; i++) { const k = o[1] ? ai.read(m.f[0], m.f[1]) : ai.read(m.f[0], m.f[1], m); out.push(k); m.step(k, i % 5 < 2 ? A : i % 160 < 40 ? L : 0) } return out }          // the other one walks in and never stops pressing
