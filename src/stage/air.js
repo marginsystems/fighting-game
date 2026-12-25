@@ -66,15 +66,16 @@ void main() {
     life = 16. + 9. * s.x; float c = uT / life + s.y; n = floor(c); k = c - n; age = k * life; q = dice(id, uint(n) + 5u); r = dice(id + 900u, uint(n) + 5u);
     p = vec3(mix(-8., 8., fract(s.z + q.x * .25)) + (q.y - .4) * (age * .16 + .5 * sin(age * .55 + q.w * 6.)), LOW + .20 + .12 * q.z, mix(-9.4, -7.2, s.w)); size = vec2(1.5 + .8 * r.x, .30 + .12 * r.y); ro = (r.z - .5) * .16; a = smoothstep(0., .25, k) * smoothstep(1., .7, k) * .17; vSoft = 1.8;
   } else {
-    flip = s.x > .5 ? 1. : -1.; float big;
-    if (aKind.x < .5) {                                                                     // steam: runs in a loop, every card starts somewhere else
-      vFilm = 1; vec4 v = uView[1]; big = (aKind.w > EDGE ? .92 : .50) * (.9 + .2 * s.y); n = uT * ${f(B.steam.fps)} * (.92 + .16 * s.z) + s.w * v.w; age = floor(n); vPage = vec3(mod(age, v.w), mod(age + 1., v.w), n - age); a = .72; p = vec3(aKind.z, ground(aKind.w) + .01, aKind.w);
+    flip = s.x > .5 ? 1. : -1.; float big, tall = 1.;
+    if (aKind.x < .5) {                                                                     // steam: runs in a loop, every card starts somewhere else and is as large as aNth says. The large ones roll slowly. Each breathes in its own time, and a body that slams down near it drives a gust out of the runner
+      float gust = 0.; for (int i = 0; i < ${SLAMS}; i++) { float o = (aKind.z - uSlam[i].x) * .6; gust += uSlam[i].y * exp(-o * o) * smoothstep(.04, .30, uSlam[i].z) * exp(-1.1 * uSlam[i].z); } gust = min(gust, 1.); float slow = .20 + .13 * s.x, breath = .5 + .5 * sin(uT * slow + s.w * 40.) * sin(uT * slow * .61 + s.z * 23.);
+      vFilm = 1; vec4 v = uView[1]; big = aNth * (.86 + .28 * breath) * (1. + .15 * gust); tall = 1. + .6 * gust; n = uT * ${f(B.steam.fps)} * (.92 + .16 * s.z) / sqrt(aNth) + s.w * v.w; age = floor(n); vPage = vec3(mod(age, v.w), mod(age + 1., v.w), n - age); a = min((.30 + .42 * breath) * (1. + .8 * gust), .9); p = vec3(aKind.z, ground(aKind.w) + .01, aKind.w);
     } else {                                                                                // after a slam: the first card falls above the place, the others beside it and a little later. A light blow brings down less
       vec4 m = uSlam[int(aKind.z)], v = uView[0]; uint no = uint(max(m.w, 0.)); q = dice(id, no); r = dice(id + 900u, no); vFilm = 0; flip = q.x > .5 ? 1. : -1.; big = .86 + .26 * q.y; float side = (mod(aNth, 2.) * 2. - 1.) * (r.w > .5 ? 1. : -1.) * ceil(aNth * .5);
       n = (m.z - (aNth < .5 ? .04 : .06 + .34 * q.z)) * ${f(B.fall.fps)} / sqrt(big); age = floor(n); vPage = vec3(clamp(age, 0., v.w - 1.), clamp(age + 1., 0., v.w - 1.), n - age); k = n / v.w; a = clamp(m.y * 1.45 - aNth * .42, 0., 1.) * (.72 + .28 * r.x) * step(0., n) * smoothstep(.80, .30, k);
       float z = aKind.w - uFar[int(aKind.z)]; p = vec3(m.x + side * .92 + (q.w - .5) * .6, ground(z), z);
     }
-    size = uView[vFilm].xy * vec2(.5, 1.) * big;
+    size = uView[vFilm].xy * vec2(.5, tall) * big;
   }
   p += push(p) * (aKind.x > 1.5 ? .35 : aKind.x < .5 ? .5 : 1.); p.z = min(p.z, aKind.x > 1.5 ? -1.2 : -3.6);
   // films stand upright and turn to the eye, the mist faces it. l in the frame of the card: x right, y up, z to the eye
@@ -82,7 +83,7 @@ void main() {
   vec3 N = cross(R, V) * flip, P = p + R * at.x * size.x + V * at.y * size.y; if (vFilm >= 0 && position.y < 0.) P += N * (vFilm == 0 ? .50 : .14); vPlace = vec2(P.x, P.y); vY = P.y - (P.z > EDGE ? 0. : LOW); mat3 turn = transpose(mat3(R, V, N));
   vec3 l = uPourAt - P; l.y = clamp(P.y, .7, 3.2) - P.y; float d = length(l); vL1 = turn * l; vC1 = uPourCol.r * uHot * heatTint(d - .5) * .085 / (d * d + 1.6); l = uDoorAt - P; d = length(l); vL2 = turn * l; vC2 = uDoorCol.r * uHot * uDoor * heatTint(d - .2) * .050 / (d * d + 1.2);
   vL3 = turn * uSkyDir; vC3 = cool(uSkyCol) * uCool * .33; float t = haze(P); vAmb = (cool(uAmbUp) * uCool * .7 + cool(uAmbDown) * uHot * .4) * t + airLight(P, t);
-  if (vFilm == 1) vC1 = vec3(1., .56, .28) * .48 * uHot;                                    // the glow under the grate
+  if (vFilm == 1) vC1 = vec3(1., .50, .15) * 1.10 * uHot * float(aKind.w > EDGE);            // the slag under the grate
   if (vFilm == 0) { vL3 = turn * vec3(-.52, .78, .34); vC3 = vec3(.50, .475, .44) * uCool; vC1 *= .9; } vC1 *= t; vC2 *= t; vC3 *= t;     // dust stands in the light of the lamps and the key light of the fight
   for (int i = 0; i < 4; i++) { float o = distance(uFlashAt[i].xyz, P), w = max(1. - o / max(uFlashAt[i].w, .01), 0.); vAmb += uFlashCol[i] * w * w * .07 / (o * o + .4) * t; }          // blows light up the dust around them
   vec4 at4 = viewMatrix * vec4(P, 1.); vOwn = vec2(at.x * .5 + .5, vFilm < 0 ? at.y * .5 + .5 : position.y < 0. ? -FOOT : at.y); vBits = vec4(mod(floor(s.w * 97.), ${f(PUFFS[0])}), mod(floor(s.w * 31.), ${f(PUFFS[1])}), s.z * 7., (s.x > .5 ? 1. : -1.)); vAge = k; vA = a * smoothstep(.6, 2.2, -(viewMatrix * vec4(p, 1.)).z); gl_Position = vA < .002 ? vec4(0., 0., 9., 1.) : projectionMatrix * at4;
@@ -96,7 +97,7 @@ void main() {
     vec2 way = m * V.xy * (vFilm == 0 ? ${f(B.fall.fps)} : ${f(B.steam.fps)}) * .45; float b = fract(uT / .45), c = fract(b + .5), w = abs(b * 2. - 1.); vec2 q = uv * V.xy * 1.3 + vBits.zz; float grain = mix(texture2D(tNoise, q - way * b).g, texture2D(tNoise, q + .37 - way * c).g, w) * .55 + mix(texture2D(tNoise, (q - way * b) * 3.1).r, texture2D(tNoise, (q + .37 - way * c) * 3.1).r, w) * .45;
     float a = clamp(thick * (vFilm == 0 ? .74 + .92 * grain : .45 + 1.1 * grain), 0., 1.) * vA * smoothstep(0., .17, min(uv.x, 1. - uv.x) * (.35 + 1.3 * grain)) * smoothstep(1., .84, uv.y) * smoothstep(-FOOT, 0., vOwn.y); if (a < .003) discard;
     float side = mix(page(L, i, ua), page(L, j, ub), k) * 2. - 1., up = mix(page(L, i + 1., ua), page(L, j + 1., ub), k), mid = ${f(B.base[0])} + ${f(B.base[1])} * up; vec4 lit = vec4(mid + side * .5, mid - side * .5, up, thick);
-    vec3 col = vFilm == 0 ? DUST * (vC1 * (.10 + .95 * six(lit, vL1)) + vC2 * (.10 + .95 * six(lit, vL2)) + vC3 * (.03 + 1.9 * pow(six(lit, vL3), 1.7)) + vAmb) : vC1 * exp(-max(vY, 0.) * 9.) + vC3 * (.2 + .7 * up) + vC2 * six(lit, vL2) + vAmb + vec3(.30, .295, .29) * uHot * (.35 + .75 * lit.x);
+    vec3 col = vFilm == 0 ? DUST * (vC1 * (.10 + .95 * six(lit, vL1)) + vC2 * (.10 + .95 * six(lit, vL2)) + vC3 * (.03 + 1.9 * pow(six(lit, vL3), 1.7)) + vAmb) : vC1 * exp(-max(vY, 0.) * 7.) * (.45 + .55 * lit.w) + vC3 * (.2 + .7 * up) + vC2 * six(lit, vL2) + vAmb + vec3(.30, .295, .29) * uHot * (.35 + .75 * lit.x);
     gl_FragColor = vec4(mood(col) * a, a); return;
   }
   // the inside of the cloud turns against its edge and is torn by drifting noise, so that it rolls
@@ -145,6 +146,8 @@ void main() {
   gl_FragColor = vec4(vCol.rgb * a, min(vCol.a * a, 1.));
 }`
 
+// steam over one runner: metres from its middle outward, size
+const VENTS = [[-.55, 1.5], [.72, 1.1], [.12, .62], [1.22, .55]]
 const OVER = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }
 function shape(points, index) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); g.setIndex(index); return g }
 // a card: x -1..1, y from low to 1. A round one with cut corners costs a quarter less
@@ -162,7 +165,7 @@ export async function createAir({ quality = 'high' } = {}) {
   const add = (name, geometry, n, vertexShader, fragmentShader, order) => { geometry.instanceCount = n; const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...OVER })); m.name = name; m.frustumCulled = false; m.renderOrder = order; m.layers.set(3); m.onBeforeRender = (gl) => { gl.getCurrentViewport(port); own.uRes.value.set(port.z, port.w) }; group.add(m); return m }
   // clouds from far to near, so that they cover each other correctly
   const all = []; let no = 0; for (let i = 0; i < mist; i++) all.push([1, no++, 0, -9 + 3.4 * i / mist, 0])
-  if (there) { for (const [x, , z] of L.steam) for (const o of z > L.fight.z[0] ? (low ? [-.72, .72] : [-.98, 0, .98]) : [0]) all.push([0, no++, x + o, z, 0]); for (let k = 0; k < SLAMS; k++) for (let i = 0; i < dust; i++) all.push([2, no++, k, [-2.0, -2.8, -1.5, -3.2, -2.4][i], i]) }
+  if (there) { for (const [x, , z] of L.steam) for (const [o, big] of z > L.fight.z[0] ? VENTS.slice(0, low ? 2 : 4).map(([o, big]) => [o * Math.sign(x), big]) : [[0, .5]]) all.push([0, no++, x + o, z, big]); for (let k = 0; k < SLAMS; k++) for (let i = 0; i < dust; i++) all.push([2, no++, k, [-2.0, -2.8, -1.5, -3.2, -2.4][i], i]) }
   all.sort((a, b) => a[3] - b[3]); const cloud = strip(); cloud.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap((c) => c.slice(0, 4))), 4)); cloud.setAttribute('aNth', new THREE.InstancedBufferAttribute(new Float32Array(all.map((c) => c[4])), 1))
   Object.assign(add('air_shafts', card(0), NS, SHAFT_V, SHAFT_F, 30).material, { blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); add('air_clouds', cloud, all.length, CLOUD_V, CLOUD_F, 31); add('air_specks', card(0), embers + motes + rain + flakes, SPECK_V, SPECK_F, 33)
   const G = own.uGust.value, Q = own.uSlam.value; let g = 0, q = 0, count = 1, speed = 1

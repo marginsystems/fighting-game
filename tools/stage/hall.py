@@ -3,8 +3,10 @@ import math
 import numpy as np
 import kit as K
 from kit import box, beam, bolts, cables, chain, cyl, extrude, flange, grid, join, ladder, lathe, pipe, quad, rail, rot, tube, rng, aim
+from ladle import noise
 L = K.LAYOUT; LOW = L['low']; H = L['hall']; X0 = 5.35; ZB, ZF = -4.6, 4.4
 GRATES = [(-4.55, -1.45, -3.72, -3.2), (1.45, 4.55, -3.72, -3.2)]             # x0 x1 z0 z1, open floor that glows from below
+SLAG = -.24                                                                    # so high the slag stands under them
 GAUGE = L['rails']['x']
 
 
@@ -17,13 +19,18 @@ def floor(S):
             if any(a < cx < b and c < cz < d for a, b, c, d in GRATES): continue
             m = quad((xs[i], 0, zs[j + 1]), (xs[i + 1], 0, zs[j + 1]), (xs[i + 1], 0, zs[j]), (xs[i], 0, zs[j])); m.uv = np.stack([m.p[:, 0], -m.p[:, 2]], 1); S.add('floor', m, density=.02)   # the floor has its own light map from above
     for a, b, c, d in GRATES:
-        t, dz, dx = .012, d - c, b - a
-        for z in (c + t / 2, d - t / 2): S.add('steel', box(dx, .05, t, .002, ((a + b) / 2, -.022, z), lit=False))
-        for x in (a + t / 2, b - t / 2): S.add('steel', box(t, .05, dz - 2 * t, .002, (x, -.022, (c + d) / 2), lit=False))
+        t, dz, dx = .012, d - c, b - a; heat = lambda p: noise(np.stack([p[:, 0], 0 * p[:, 0] + SLAG, p[:, 2]], 1) + a, 2.1, 3)      # where the slag of this runner is hot (about 1) or crusted over (-1)
+        for z in (c + t / 2, d - t / 2): S.add('steel', box(dx, .05, t, 0, ((a + b) / 2, -.022, z), skip='xXy', lit=False))
+        for x in (a + t / 2, b - t / 2): S.add('steel', box(t, .05, dz - 2 * t, 0, (x, -.022, (c + d) / 2), skip='yzZ', lit=False))
         n = int(dx / .046)
-        S.add('steel', join([box(.007, .036, dz - 2 * t, 0, (a + (i + .5) * dx / n, -.019, (c + d) / 2), skip='zZ', lit=False) for i in range(n)]).grime(.25)); S.add('steel', join([box(dx - 2 * t, .008, .008, 0, ((a + b) / 2, -.006, c + dz * (k + 1) / 6), skip='xX', lit=False) for k in range(5)]))
-        deep = -.62; S.add('concrete', quad((a, 0, c), (b, 0, c), (b, deep, c), (a, deep, c)).flip(), quad((b, 0, d), (a, 0, d), (a, deep, d), (b, deep, d)).flip(), quad((a, 0, d), (a, 0, c), (a, deep, c), (a, deep, d)).flip(), quad((b, 0, c), (b, 0, d), (b, deep, d), (b, deep, c)).flip()); S.add('molten', grid((a, deep + .02, d), (dx, 0, 0), (0, 0, c - d), 6, 1).dots().glow(.42))
-        S.lamp(f'grate_{a:.0f}', 'area', ((a + b) / 2, deep + .06, (c + d) / 2), (1, .46, .16), 150, 'hot', aim_=((a + b) / 2, 5, (c + d) / 2), wide=(dx * .95, dz * .9))
+        m = join([box(.007, .036, dz - 2 * t, 0, (a + (i + .5) * dx / n, -.019, (c + d) / 2), skip='yzZ', lit=False) for i in range(n)]).grime(.25); q = m.p.copy(); q[:, 2] = (c + d) / 2; m.c[:, 2] = np.where(np.abs(m.n[:, 0]) > .5, np.where(m.p[:, 1] < -.02, 1, .58) * np.clip(.52 + .52 * heat(q), .18, .72), 0); S.add('steel', m)      # the flanks of the bars glow where the slag below them is hot, their worn tops do not
+        S.add('steel', join([box(dx - 2 * t, .008, .008, 0, ((a + b) / 2, -.006, c + dz * (k + 1) / 6), skip='xXy', lit=False) for k in range(5)]))
+        deep = -.62; S.add('concrete', *[q.flip().grime(1) for q in (quad((a, 0, c), (b, 0, c), (b, deep, c), (a, deep, c)), quad((b, 0, d), (a, 0, d), (a, deep, d), (b, deep, d)), quad((a, 0, d), (a, 0, c), (a, deep, c), (a, deep, d)), quad((b, 0, c), (b, 0, d), (b, deep, d), (b, deep, c)))])
+        # a runner full of slag: hot along its middle, crusted over at the sooty walls and here and there right across
+        m = grid((a, SLAG, d), (dx, 0, 0), (0, 0, c - d), 24, 4).dots(); side = np.abs(m.p[:, 2] - (c + d) / 2) / (dz / 2); e = heat(m.p); m.p[:, 1] += .035 * noise(m.p + 7, 5.0, 2) + .03 * side ** 4; m.c[:, 2] = np.clip(.50 - .26 * side ** 3 + .50 * e, .12, .72); S.add('molten', m)
+        # what splashed on the far wall froze there and glows on. From the place of the fight one looks under the bars at just this
+        m = grid((a, SLAG - .02, c + .014), (dx, 0, 0), (0, -SLAG - .03, 0), 24, 3).dots(); h = (m.p[:, 1] - SLAG) / -SLAG; e = noise(m.p + a + 1, 2.6, 3); m.p[:, 2] += .010 * noise(m.p + 3, 9.0, 2) + .035 * (1 - h) ** 2; m.c[:, 2] = np.clip(.70 - .16 * h + .46 * e, .18, .80); S.add('molten', m)
+        S.lamp(f'grate_{a:.0f}', 'area', ((a + b) / 2, SLAG + .05, (c + d) / 2), (1, .46, .16), 150, 'hot', aim_=((a + b) / 2, 5, (c + d) / 2), wide=(dx * .95, dz * .9))
     # tram rails sunk into the plates, they lead the eye to the pour. The floor and the bridge draw them themselves (src/stage/track.js), only their bolts are built
     for s in (-1, 1): rng.random(6); S.add('steel', bolts([(s * (GAUGE + .085), .001, z) for z in np.arange(ZB - 2.6, ZF, .62)], (0, 1, 0), .017, .007))          # six numbers for the two bars that lay here once: everything built after them stays as it was
     S.nodes['static']['parts'].setdefault('black', [])                         # the order of the materials decides who lies where in the light map: black comes before yellow and paint

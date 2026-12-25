@@ -215,11 +215,29 @@ test('stage: the tram rails are as wide from far as from near, and their light i
   for (let x = -2; x < 2; x += .001) { const q = beside(x); assert.ok(Math.abs(q) < from || Math.abs(q) > to, `${x} reads the light at ${q}`); assert.ok(Math.abs(q - x) < .1 && q * x >= 0); if (Math.abs(x) < from - .03 || Math.abs(x) > to + .04) assert.equal(q, x) }
 })
 
-test('stage: only plates at the height of the floor leave the mirrored picture, the walkway and the platform at the furnace stay in it', async () => {
+// a mesh of the packed model: its corners, where each stands and how it is coloured
+async function meshOf(name) {
   const { MeshoptDecoder: D } = await import('three/examples/jsm/libs/meshopt_decoder.module.js'); await D.ready
-  const b = readFileSync(at('stage.glb')), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), node = j.nodes.find((o) => o.name === 'static__tread'), mesh = j.meshes[node.mesh].primitives[0]
+  const b = readFileSync(at('stage.glb')), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), node = j.nodes.find((o) => o.name === name), mesh = j.meshes[node.mesh].primitives[0]
   const read = (i, Type) => { const v = j.bufferViews[j.accessors[i].bufferView].extensions.EXT_meshopt_compression, out = new Uint8Array(v.count * v.byteStride); D.decodeGltfBuffer(out, v.count, v.byteStride, b.subarray(28 + n + (v.byteOffset || 0), 28 + n + (v.byteOffset || 0) + v.byteLength), v.mode, v.filter); return [new Type(out.buffer), v.byteStride / Type.BYTES_PER_ELEMENT] }
-  const [p, step] = read(mesh.attributes.POSITION, Int16Array), [corners] = read(mesh.indices, j.accessors[mesh.indices].componentType === 5123 ? Uint16Array : Uint32Array), y = (i) => p[i * step + 1] / 32767 * node.scale[1] + node.translation[1]
+  const [p, step] = read(mesh.attributes.POSITION, Int16Array), [c, wide] = read(mesh.attributes.COLOR_0, Uint8Array), [corners] = read(mesh.indices, j.accessors[mesh.indices].componentType === 5123 ? Uint16Array : Uint32Array)
+  return { corners, count: j.accessors[mesh.attributes.POSITION].count, where: (i) => [0, 1, 2].map((k) => p[i * step + k] / 32767 * node.scale[k] + node.translation[k]), colour: (i) => [0, 1, 2, 3].map((k) => c[i * wide + k] / 255) }
+}
+
+test('stage: only plates at the height of the floor leave the mirrored picture, the walkway and the platform at the furnace stay in it', async () => {
+  const { corners, where } = await meshOf('static__tread'), y = (i) => where(i)[1]
   const [low, rest] = parted(corners, y), high = rest.map(y); assert.equal(low.length + rest.length, corners.length); assert.ok(low.length >= 18, `${low.length / 3} triangles of bridge and decks`); assert.ok(low.every((i) => Math.abs(y(i)) < .05))
   assert.ok(high.some((h) => h > 2.1) && high.some((h) => h > .3 && h < 2), `heights ${[...new Set(high.map((h) => h.toFixed(2)))].sort().join(' ')}`)
+})
+
+test('stage: slag lies under both grates, hot in some places and crusted in others, clear of the bars, and the steam comes out of the grates', async () => {
+  const L = JSON.parse(readFileSync(new URL('../src/stage/layout.json', import.meta.url))), M = await meshOf('static__molten__dots'), numbers = (file, what) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8').match(what)[1].replaceAll('(', '[').replaceAll(')', ']').replace(/-?\d*\.\d+/g, Number))
+  const vents = numbers('../src/stage/air.js', /const VENTS = (\[\[.+\]\])/), grates = numbers('../tools/stage/hall.py', /GRATES = (\[\(.+?\)\])/); assert.equal(grates.length, 2)
+  for (const [a, b, c, d] of grates) {
+    const slag = Array.from({ length: M.count }, (_, i) => i).filter((i) => { const [x, y, z] = M.where(i); return x > a - .01 && x < b + .01 && z > c - .01 && z < d + .01 && y < .1 }), heat = slag.map((i) => M.colour(i)[2] * 1.2); assert.ok(slag.length > 200, `${slag.length} points`)
+    assert.ok(slag.every((i) => M.where(i)[1] < -.02), 'slag stands in the bars'); assert.ok(Math.max(...heat) < 1.02, `${Math.max(...heat)}: white slag outshines the fighters`)
+    assert.ok(heat.filter((h) => h > .7).length > slag.length * .1 && heat.filter((h) => h < .35).length > slag.length * .1, 'as hot everywhere as a lamp')
+    const steam = L.steam.filter(([x, , z]) => x > a && x < b && z > c - .1 && z < d + .1); assert.equal(steam.length, 1)
+    for (const [o] of vents) { const x = steam[0][0] + o * Math.sign(steam[0][0]); assert.ok(x > a + .1 && x < b - .1, `steam at ${x}, the grate goes from ${a} to ${b}`) }
+  }
 })

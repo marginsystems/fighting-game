@@ -45,14 +45,19 @@ const SWAP = [
   ['vec3 baked=texture2D(atlas,clamp(atlasUV,0.,1.)).rgb*atlasRange;', `
    vec2 floorUv = vec2(atlasUV.x, 1. - atlasUV.y), fx = dFdx(floorUv), fy = dFdy(floorUv); floorUv.x += (aside(pt.x) - pt.x) / atlasRect.z; floorUv = clamp(floorUv, 0., 1.); vec3 coolL = textureGrad(atlas, floorUv, fx, fy).rgb, hotL = textureGrad(atlasHot, floorUv, fx, fy).rgb; coolL = nightCool(coolL * coolL * sqrt(coolL) * uRange.x); hotL = nightHot(hotL * hotL * sqrt(hotL) * uRange.y);
    vec3 baked = (coolL + hotL) * PI; for (int i = 0; i < 2; i++) { vec2 e = pt - uStand[i].xz; baked *= 1. - .55 * exp(-dot(e, e) * 7.) * exp(-uStand[i].y * 3.5); }`],
-  // the edge of a pool follows the dents of the plates. Away from the pools the dents count less: a drop as large as a hand mirrors one red spot and looks like a stain
-  ['edge+=.042*sin(pt.x*61.+sin(pt.y*48.))+.064*cos(pt.y*39.+sin(pt.x*50.));', 'vec4 d1 = texture2D(tDirt, pt * .23), d2 = texture2D(tDirt, pt * vec2(1.4, 1.1) + .3); edge += ((texture2D(tDirt, pt * .47).r - .5) * 1.5 + (d2.r - .5) * .35) * (1. - .55 * smoothstep(1.05, 1.35, edge));'],
+  // the edge of a pool follows the dents of the plates, but water pulls itself together: it reads a smaller copy of the clouds, so there are bays and tongues and no bristles (fine scratches shine through into the clouds of the full picture).
+  // Away from the pools the dents count less: a drop as large as a hand mirrors one red spot and looks like a stain
+  ['edge+=.042*sin(pt.x*61.+sin(pt.y*48.))+.064*cos(pt.y*39.+sin(pt.x*50.));', 'vec4 d1 = texture2D(tDirt, pt * .23), d2 = texture2D(tDirt, pt * vec2(1.4, 1.1) + .3); float bays = (textureLod(tDirt, pt * .47, 3.).r - .5) * 1.5 + (textureLod(tDirt, pt * vec2(1.4, 1.1) + .3, 4.).r - .5) * .35; edge += bays * (1. - .55 * smoothstep(1.05, 1.35, edge));'],
+  // its water ends in a line, not in a haze: never softer than a finger, never thinner than a picture point
+  ['float wet=1.-smoothstep(.94,1.035,edge);', `float line = max(fwidth(edge) * .8, .012), wet = 1. - smoothstep(.985 - line, .985 + line, edge); vec2 climb = inverse(transpose(mat2(dFdx(pt), dFdy(pt)))) * vec2(dFdx(edge), dFdy(edge));
+   // the rim: from near one sees how the skin of the water rounds down to the steel, a finger wide. lip: how far that is at this point, lean: to which side
+   float steep = max(length(climb), .001), lip = wet * exp(-max(.985 - edge, 0.) / max(steep, .3) / .009) * (1. - smoothstep(.004, .012, max(length(dFdx(pt)), length(dFdy(pt))))); vec2 lean = climb / steep;`],
   // plates: grey steel, scratches, worn paint, chalk, damp places around the pools
   ['diffuseColor.rgb*=1.0-.35*wet;', `
    vec3 rail = track(pt); float steel = rail.x + rail.z; wet *= 1. - .96 * steel;          // the rails stand clear of the water, their grooves are full of it
-   vec3 marks = texture2D(tMask, vec2((pt.x + 5.4) / 10.8, (pt.y + 4.7) / 9.2)).rgb; float cloud = d1.r * .6 + d2.r * .4, damp = (1. - smoothstep(.98, 1.22, edge)) * (1. - wet), scratch = d2.b * (1. - wet) * (1. - .6 * damp);
+   vec3 marks = texture2D(tMask, vec2((pt.x + 5.4) / 10.8, (pt.y + 4.7) / 9.2)).rgb; float cloud = d1.r * .6 + d2.r * .4, damp = (1. - smoothstep(.98, 1.24, edge + (cloud - .5) * .22)) * (1. - wet), scratch = d2.b * (1. - wet) * (1. - .6 * damp);
    diffuseColor.rgb *= .60 + .22 * cloud; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .267, .262), scratch * .42);
-   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .30, .075) * (.5 + .8 * cloud), marks.g * .72); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.54, .53, .50), marks.b * .55); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.040, .037, .033) * (.5 + cloud), rail.y); diffuseColor.rgb *= 1. - .30 * damp; diffuseColor.rgb *= 1.0 - .5 * wet;`],
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .30, .075) * (.5 + .8 * cloud), marks.g * .72); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.54, .53, .50), marks.b * .55); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.040, .037, .033) * (.5 + cloud), rail.y); diffuseColor.rgb *= 1. - .32 * damp; diffuseColor.rgb *= 1.0 - .5 * wet;`],
   ['roughnessFactor=mix(max(.31,roughnessFactor),.18,wet);', 'roughnessFactor = clamp(roughnessFactor + (cloud - .5) * .08, .24, .95); roughnessFactor = mix(roughnessFactor, .30, scratch * .5); roughnessFactor = mix(roughnessFactor, .66, max(marks.g * .7, marks.b * .6)); roughnessFactor = mix(roughnessFactor, .22, damp * .62); roughnessFactor = mix(roughnessFactor, .10, wet);'],
   ['#include <metalnessmap_fragment>', 'float metalnessFactor = (metalPic.b * .42 + .30 * scratch) * (1. - marks.g) * (1. - marks.b) * (1. - .6 * wet);'],
   // the kit was made for a street seen from a hand above it. Here a wave is as long as a hand, and a heavy fall reaches every pool
@@ -67,12 +72,15 @@ const SWAP = [
   ['reflectedLight.indirectDiffuse += material.diffuseColor * baked * RECIPROCAL_PI;', `reflectedLight.indirectDiffuse += material.diffuseColor * baked * RECIPROCAL_PI; reflectedLight.directSpecular = min(reflectedLight.directSpecular * .16, vec3(.46)) * (1. - wet);
    vec3 up3 = normalize(vec3(-slope.x, 1., -slope.y)), eye3 = normalize(cameraPosition - streetPos), sparkle = vec3(0.); reflectedLight.directDiffuse += material.diffuseColor * RECIPROCAL_PI * flashes(streetPos, up3, eye3, max(roughnessFactor * roughnessFactor, .05), sparkle); reflectedLight.directSpecular += min(sparkle * .12, vec3(2.));`],
   ['+vec3(.23,.32,.4)*glint', '+vec3(.20,.21,.22)*glint*uCool'],
+  // seen flat a pool is a mirror, seen from above it is clear water: it hardly mirrors and shows the plates it stands on
+  ['float fresnel=pow(1.-normalize(cameraPosition-streetPos).y,3.);', 'float above = clamp(normalize(cameraPosition - streetPos).y, 0., 1.), clear = mix(.24, .66, smoothstep(.2, .95, above)), shine = .08 + .86 * pow(1. - above, 2.3);'],
+  ['outgoingLight*.24+reflected*(.23+.68*fresnel)', 'outgoingLight * clear * (1. - .30 * lip) + reflected * shine + coolL * lip * (.05 + .55 * pow(max(dot(lean, vec2(-.6, -.8)), 0.), 3.))'],
   // steel that is only damp or worn smooth: the mirrored picture in upright streaks
   ['if(wet>.001){\n vec2 distortion', `{ vec3 nw = normal * mat3(viewMatrix); float rr = roughnessFactor, nv = max(dot(normalize(cameraPosition - streetPos), nw), .03), blur = rr * rr + rr * .25, lod = clamp(log2(1. + blur * uMirror * .055) - 1.2, 0., 5.), reach = blur * .105, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
    vec2 at = gl_FragCoord.xy / uMain, q = vec2(at.x, 1. - at.y) + vec2(nw.x - sag.x, sag.y - nw.z) * .035 + vec2(sag.x, -sag.y) * 1.7 + (d2.rg - .5) * .006;
    outgoingLight += streaks(mirrorMap, q, reach, lod, j) * fresnel(mix(vec3(.045), diffuseColor.rgb * 1.5 + .05, metalnessFactor), rr, nv) * (1. - wet); outgoingLight *= 1. - .85 * rail.y * (1. - wet);
    if (steel > .002) outgoingLight = mix(outgoingLight, rails(mirrorMap, pt, gx * vec2(5., -2.5), gy * vec2(5., -2.5), at, baked * RECIPROCAL_PI, normalize(cameraPosition - streetPos), rail, j), steel); }
- vec2 bent = vec2(gl_FragCoord.x / uMain.x, 1. - gl_FragCoord.y / uMain.y) + vec2(slope.x * (.08 + normalize(cameraPosition - streetPos).y), -slope.y) * .31, bendX = dFdx(bent), bendY = dFdy(bent);
+ vec2 bent = vec2(gl_FragCoord.x / uMain.x, 1. - gl_FragCoord.y / uMain.y) + vec2(slope.x * (.08 + normalize(cameraPosition - streetPos).y), -slope.y) * .31 + vec2(-lean.x, lean.y) * lip * .05, bendX = dFdx(bent), bendY = dFdy(bent);
  if(wet>.001){\n vec2 distortion`],
   // a wave seen this flat moves the mirrored picture up and down, hardly sideways. Where it folds the picture together, four looks along the fold take the place of one, so that it melts and does not break into dashes
   [' vec2 distortion=vec2(slope.x,-slope.y)*.31;', ''], [' vec2 uv=gl_FragCoord.xy/res;', ''], ['vec3 reflected=texture2D(mirrorMap,vec2(uv.x,1.-uv.y)+distortion).rgb;', `vec3 reflected = vec3(0.); vec2 size = vec2(textureSize(mirrorMap, 0)); float lx = length(bendX * size), ly = length(bendY * size), wide = max(lx, ly);
