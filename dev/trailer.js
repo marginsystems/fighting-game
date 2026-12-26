@@ -3,8 +3,7 @@
 import { Match, IN } from '../src/sim/match.js'
 import { CINEMA_RECORDED } from '../src/sim/moves.js'
 import { createAI } from '../src/game/ai.js'
-import { createRecord } from '../src/audio/record.js'
-import { loadBank } from '../src/audio/bank.js'
+import { version } from '../package.json'
 
 export const PIC = 1 / 60, BAR = 100          // one bar of the music is exactly 100 pictures
 const view = document.getElementById('view'), ui = document.getElementById('ui'), look = document.head.appendChild(document.createElement('style'))
@@ -23,6 +22,7 @@ function keysOf(seed, levels) {
   return keys
 }
 function replay(seed, levels, from, lead = 80) {
+  if (game.free) throw new Error('Trailer replays need the recorded cast. See docs/MOCAP.md.')
   const keys = keysOf(seed, levels); let i = 0; const hand = (s) => ({ read: () => { const k = keys[i]?.[s] ?? 0; if (s) i++; return k } })
   game.begin({ who: ['sable', 'mako'], hands: [hand(0), hand(1)], rules: { finishers: false } }); const m = game.match; m.start(1); m.fight()
   while (i < from - lead) { m.step(...keys[i]); i++ } world.reset(m); wake(); quiet(lead)
@@ -43,7 +43,7 @@ const BIG = 'font:800 8.6vw/1 "LR Display",sans-serif;letter-spacing:.005em;text
 function tag(name, line, i) { at(text('name', `left:4.4vw;bottom:7.6vw;${BIG}`), name, (i - 3) * PIC, [-5, 0]); at(text('line', `left:4.7vw;bottom:4.8vw;${SMALL};font-size:2vw`), line, (i - 9) * PIC, [-4, 0]) }
 function lines(i) {
   at(text('one', `left:4.6vw;bottom:12.4vw;font:700 4.4vw/1 "LR Display",sans-serif;text-shadow:0 .1vw .5vw #0009`), 'Play it free in your browser', (i - 58) * PIC, [0, 1.6])
-  at(text('two', `left:4.7vw;bottom:8.4vw;${SMALL};font-size:2.5vw`), 'openwebarcade.com', (i - 68) * PIC, [0, 1.6]); at(text('three', `left:4.7vw;bottom:5.2vw;${SMALL};font-size:2.1vw`), 'Open source, made with Three.js', (i - 78) * PIC, [0, 1.6])
+  at(text('two', `left:4.7vw;bottom:8.4vw;${SMALL};font-size:2vw`), 'openwebarcade.com/games/last-rites', (i - 68) * PIC, [0, 1.6]); at(text('three', `left:4.7vw;bottom:5.55vw;${SMALL};font-size:1.35vw;letter-spacing:.08em`), `VERSION ${version}  ·  MADE WITH THREE.JS`, (i - 78) * PIC, [0, 1.6])
 }
 // len: pictures. see: what of the interface. rate(i): speed of time in picture i. cuts: only these pictures of the piece, [from, to]. They begin and end away from the cuts of the scene itself, or a picture flashes up
 export const PIECES = {
@@ -53,15 +53,15 @@ export const PIECES = {
   sable: { len: BAR / 2, see: 'none', rate: () => .74, start: () => finisher(0, 0), each: (i) => tag('SABLE', 'Blades and long kicks', i) },
   mako: { len: BAR / 2, see: 'none', rate: () => .74, start: () => finisher(1, 0), each: (i) => tag('MAKO', 'Fists like hammers', i) },
   // four rounds between two computers: her counter in bullet time and the chase through the air, his, a parry that turns the fight, and both throws
-  rush: { len: 2 * BAR, see: 'hud', start: () => replay(207, [5, 5], 1072) },
-  heavy: { len: 1.5 * BAR, see: 'hud', start: () => replay(816, [5, 5], 764) },
-  parry: { len: 1.5 * BAR, see: 'hud', start: () => replay(864, [5, 5], 230) },
+  rush: { len: 2 * BAR, see: 'hud', start: () => replay(125, [5, 5], 330) },
+  heavy: { len: 1.5 * BAR, see: 'hud', start: () => replay(279, [5, 5], 156) },
+  parry: { len: 1.5 * BAR, see: 'hud', start: () => replay(269, [5, 5], 105) },
   toss: { len: BAR, see: 'none', cuts: [[24, 124]], start() { place(-.4, .4); quiet(20); game.match.begin(game.match.f[0], 'G'); quiet(4) } },
   drop: { len: BAR, see: 'none', cuts: [[30, 130]], start() { place(-.45, .45); quiet(20); game.match.begin(game.match.f[1], 'G'); quiet(4) } },
   lastlight: { len: 2 * BAR, see: 'none', cuts: [[6, 68], [192, 242], [300, 388]], start() { place(-.7, .7); quiet(20); game.match.begin(game.match.f[0], 'T') } },
   steelmill: { len: 2 * BAR, see: 'none', cuts: [[0, 66], [130, 180], [267, 351]], start() { place(-.7, .7); quiet(20); game.match.begin(game.match.f[1], 'T') } },
-  // his counter, the front kick that ends the round after exactly one bar, and the same kick once more from the other side
-  ko: { len: 3 * BAR, see: 'hud', cuts: [[14, 234], [237, 317]], start: () => replay(858, [5, 5], 1722) },
+  // Mako on his last sliver of health, the crushing finish on the next downbeat, then the replay from the other side
+  ko: { len: 3 * BAR, see: 'hud', cuts: [[14, 234], [237, 317]], start: () => replay(439, [5, 5], 1476) },
   gears: { len: 3 * BAR, see: 'none', cuts: [[35, 232], [296, 340], [341, 400]], start: () => finisher(0, 1) },
   cuts: { len: 2.5 * BAR, see: 'none', cuts: [[104, 130], [138, 158], [290, 420], [424, 498]], start: () => finisher(0, 0) },
   breaker: { len: 2.5 * BAR, see: 'none', cuts: [[66, 126], [232, 290], [360, 418], [477, 551]], start: () => finisher(1, 1) },

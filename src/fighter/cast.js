@@ -16,7 +16,7 @@ import { dressActor } from './outfit.js'
 
 const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
 let list = null
-const local = () => (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
+const local = () => import.meta.env?.RECORDED_CAST === false ? null : (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
 
 export async function createFighterOf(who, { renderer, quality }) {
   const own = (await local())?.fighters?.[who], h = { who, clock: 0, cycle: 0, face: 0 }

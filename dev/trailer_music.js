@@ -5,7 +5,7 @@ import { createRecord } from '../src/audio/record.js'
 import { ORDER, PIECES, BAR } from './trailer.js'
 
 // in the game the music steps back behind the blows, in the film it leads (dB)
-const LOUD = 6.5, PIC = 1 / 60, bars = (n) => n * BAR * PIC
+const LOUD = 4.5, PIC = 1 / 60, bars = (n) => n * BAR * PIC
 // where every piece begins, in seconds
 export const STARTS = Object.fromEntries((() => { let t = 0; return ORDER.map((n) => { const at = t; t += PIECES[n].len * PIC; return [n, at] }) })())
 export const LENGTH = ORDER.reduce((t, n) => t + PIECES[n].len * PIC, 0)
