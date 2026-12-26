@@ -174,11 +174,11 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   // ---- pause. An interface without screens leaves the keys on, then the same key goes on
   function pause() {
-    if (!playing() || game.paused) return false; const m = game.match; game.paused = true; place = 'pause'; safe(() => audio.volume?.('music', settings.music * .3)); if (m.phase === 'daze') safe(() => ui.finishers?.([]))
+    if (!playing() || game.paused) return false; const m = game.match; game.paused = true; place = 'pause'; if (m.phase === 'daze') safe(() => ui.finishers?.([]))
     safe(() => ui.pause?.({ who: m.f[0].who, training: kind === 'training' })); input.active = !ui.open; return true
   }
   function resume() {
-    if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true; safe(() => audio.volume?.('music', settings.music))
+    if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true
     if (game.match.phase === 'daze') offer(game.match, true)
   }
 

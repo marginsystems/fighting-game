@@ -99,6 +99,11 @@ export class Match {
     if (this.phase === 'fight' || this.phase === 'daze') this.strike(p, q)
     this.settle()
     for (const f of this.f) {
+      // Only now are both contacts resolved and the length of the freeze known.
+      // A parry also advances the clip and stalls the attacker after the freeze.
+      if (this.stop > 0 && this.phase === 'fight' && f.state === 'attack' && f.def.hits.length > 1 && f.hitDone < f.def.hits.length) {
+        this.send('swingPause', { side: f.side, frame: f.f, next: f.hitDone, wait: this.stop + f.stall })
+      }
       f.f += f.stall > 0 ? 0 : this.pace(f); if (f.invincible > 0) f.invincible--; if (f.safe > 0) f.safe--
       if (f.ghost > f.hp && f.state !== 'hit' && f.state !== 'float') f.ghost = Math.max(f.hp, f.ghost - 7)
     }

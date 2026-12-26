@@ -3,7 +3,7 @@ import { cut } from './bank.js'
 
 const gain = (db) => 10 ** (db / 20), clamp = (x, a, b) => (x < a ? a : x > b ? b : x)
 //             level in dB, bends in slow motion, share that goes to the hall
-const GROUPS = { hits: [0, 1, .16], body: [0, 1, .22], voice: [2.5, 1, .2], call: [1, 0, .1], crowd: [-2.5, 1, .1], place: [-1, 1, 0], music: [-6.5, 2, 0], scene: [0, 0, .12], cue: [-2, 0, 0], ui: [0, 0, 0] }
+const GROUPS = { hits: [0, 1, .16], body: [0, 1, .22], voice: [2.5, 1, .2], call: [1, 0, .1], crowd: [-2.5, 1, .1], place: [-1, 1, 0], music: [-4.5, 0, 0], scene: [0, 0, .12], cue: [-2, 0, 0], ui: [0, 0, 0] }
 const USER = { hits: ['hits', 'body', 'scene', 'ui'], voices: ['voice', 'call'], crowd: ['crowd'], place: ['place'], music: ['music', 'cue'] }
 
 // numbers that look random and are the same in every render
@@ -23,11 +23,14 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
   const far = G(1, pane), haze = F('lowpass', 20000, far, .5), world2 = F('lowpass', 20000, haze, .5), world = F('lowpass', 20000, world2, .6), song = F('lowpass', 20000, pane, .6), hall = ctx.createConvolver(), wet = G(1, world)
   if (bank.sounds.hall) { hall.normalize = true; hall.buffer = cut(ctx, bank.sounds.hall[0]); hall.connect(wet) }
 
-  // how far slow motion bends the pitch, in cents: one for the world, one for the music
-  const bends = [null, ctx.createConstantSource(), ctx.createConstantSource()]; for (const b of bends) if (b) { b.offset.value = 0; b.start() }
+  // Slow the arena down in cents. The score must keep time with the beat grid.
+  const pitch = ctx.createConstantSource(); pitch.offset.value = 0; pitch.start()
+  let backdrop = false
   for (const [name, [db, bend, send]] of Object.entries(GROUPS)) {
-    const own = G(1, bend === 2 ? song : bend ? world : name === 'ui' ? user : pane), step = G(1, own), into = G(gain(db), step)
-    if (send) into.connect(G(send, hall)); groups[name] = { into, step: step.gain, own: own.gain, bend, depth: 1, until: -1 }
+    const own = G(1, name === 'music' ? song : bend ? world : name === 'ui' ? user : pane), step = G(1, own), into = G(gain(db), step)
+    // Send the post-fader signal so volume changes and isolated recordings include the room.
+    if (send) own.connect(G(send, hall))
+    groups[name] = { into, step: step.gain, own: own.gain, bend, depth: 1, until: -1 }
   }
 
   // takes come out of a bag, so the same one never returns before the others were heard
@@ -47,8 +50,8 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       if (high) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = high; f.Q.value = .5; node.connect(f); node = f }
       node.connect(amp)
       if (pan || to !== null) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), at); if (to !== null) p.pan.linearRampToValueAtTime(clamp(to, -1, 1), at + (last || s.length)); amp.connect(p); p.connect(g.into) } else amp.connect(g.into)
-      if (rise || from) { amp.gain.setValueAtTime(0, at); amp.gain.linearRampToValueAtTime(v, at + (rise || .004)) } else amp.gain.value = v
-      const bend = bends[g.bend], h = { src, amp, v, name, group, at, loop, word: at + ((s.word ?? s.length) - from) / rate, end: loop ? Infinity : at + (s.length - from) / rate }
+      if (rise || from) { amp.gain.value = 0; amp.gain.setValueAtTime(0, at); amp.gain.linearRampToValueAtTime(v, at + (rise || .004)) } else amp.gain.value = v
+      const bend = g.bend && pitch, h = { src, amp, v, name, group, at, loop, word: at + ((s.word ?? s.length) - from) / rate, end: loop ? Infinity : at + (s.length - from) / rate }
       if (bend) { if (src.detune) bend.connect(src.detune); else h.old = rate }
       if (loop) { src.loop = true; src.loopStart = s.start; src.loopEnd = s.start + s.length; src.start(at, s.start + (from % s.length)) } else src.start(at, s.start + from, Math.max(.01, (last && last < s.length - from ? last : s.length - from)))
       if (last && !loop && last < s.length - from) { amp.gain.setValueAtTime(v, at + Math.max(0, last / rate - fall)); amp.gain.linearRampToValueAtTime(0, at + last / rate) }
@@ -56,10 +59,16 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       return h
     },
     // ends a sound early, softly
-    stop(h, at = ctx.currentTime, fall = .03) { if (!h || h.over) return; h.over = true; h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(0, at, fall / 3); h.src.stop(at + fall * 2) },
+    stop(h, at = ctx.currentTime, fall = .03) {
+      if (!h || h.over) return
+      h.over = true
+      if (at <= h.at) { h.src.stop(h.at); return }
+      h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(0, at, fall / 3); h.src.stop(at + fall * 2)
+    },
     level(h, v, at = ctx.currentTime, time = .3) { if (!h) return; h.v = v; h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(v, at, time / 3) },
     // a group steps back to `db`, holds, and comes back. A deeper one that still runs is never cut short
-    duck(name, db, at, hold, back) {
+    duck(name, db, at, hold, back, speech = false) {
+      if (backdrop && name === 'music' && !speech) return
       const g = groups[name]; let v = gain(db), until = at + hold; if (at < g.until && g.depth < v) { v = g.depth; until = Math.max(until, g.until) }
       g.depth = v; g.until = until; g.step.cancelScheduledValues(at); g.step.setTargetAtTime(v, at, .005); g.step.setTargetAtTime(1, until, back / 3)
     },
@@ -67,8 +76,11 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     // k: pace of time, 1 = normal. The world sinks and gets dull, the music follows less
     pace(k, at = ctx.currentTime, time = .08) {
       const c = 1200 * Math.log2(Math.max(.28, k)), open = clamp((k - .1) / .9, 0, 1), f = 650 * (20000 / 650) ** (open ** .8), t = time / 3
-      for (const [b, m] of [[bends[1], .92], [bends[2], .5]]) { b.offset.cancelScheduledValues(at); b.offset.setTargetAtTime(c * m, at, t) }
-      for (const [node, m] of [[world, 1], [world2, 1.3], [song, .8]]) { node.frequency.cancelScheduledValues(at); node.frequency.setTargetAtTime(clamp(f * m, 200, 20000), at, t) }
+      pitch.offset.cancelScheduledValues(at); pitch.offset.setTargetAtTime(c * .92, at, t)
+      for (const [node, m] of [[world, 1], [world2, 1.3], [song, 1.4]]) {
+        if (backdrop && node === song) continue
+        node.frequency.cancelScheduledValues(at); node.frequency.setTargetAtTime(clamp(f * m, 200, 20000), at, t)
+      }
       if (!M.bent) for (const h of live) if (h.old) { h.src.playbackRate.cancelScheduledValues(at); h.src.playbackRate.setTargetAtTime(h.old * 2 ** (c * .92 / 1200), at, t) }
     },
     bent: typeof AudioBufferSourceNode !== 'undefined' && 'detune' in AudioBufferSourceNode.prototype,
@@ -76,7 +88,11 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     // while the game is paused everything but the menu lies behind glass: 7 dB down and dull above 420 Hz. Both together measure about 9 dB in the running game
     still(on, at = ctx.currentTime) { for (const [p, v] of [[pane.frequency, on ? 420 : 20000], [glass.gain, on ? .45 : 1]]) { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, on ? .06 : .09) } },
     // behind the menus the fight is heard through a wall, the music is not
-    away(on, at = ctx.currentTime) { for (const [p, v] of [[haze.frequency, on ? 520 : 20000], [far.gain, on ? .5 : 1]]) { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, on ? .25 : .12) } },
+    away(on, at = ctx.currentTime) {
+      backdrop = on
+      if (on) { M.free('music', at, .2); song.frequency.cancelScheduledValues(at); song.frequency.setTargetAtTime(20000, at, .06) }
+      for (const [p, v] of [[haze.frequency, on ? 520 : 20000], [far.gain, on ? .5 : 1]]) { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, on ? .25 : .12) }
+    },
     mute(on, at = ctx.currentTime) { out.gain.cancelScheduledValues(at); out.gain.setTargetAtTime(on ? 0 : 1, at, .015) }, out,
   }
   return M

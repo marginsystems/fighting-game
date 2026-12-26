@@ -13,7 +13,7 @@ export function createVoice(M, fight) {
   function announce(name, t, { wait = 0, db = 0, gap = .1, room = [] } = {}) {
     const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name); if (!M.has(id)) return null; const at = Math.max(t + wait, desk ? Math.min(desk.until + gap, t + wait + 1.2) : 0)
     const h = M.play(id, { at, group: 'call', db }); if (!h) return null; if (desk && desk.until > at) M.stop(desk.h, at - .06, .06)      // a line that would talk over the next one ends first, its hall may ring on
-    desk = { h, until: h.word ?? h.end }; said = [...said.filter((l) => l.until > t), desk]; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, (h.word ?? h.end) - at + .1), room[1] ?? .7); return h
+    desk = { h, until: h.word ?? h.end }; said = [...said.filter((l) => l.until > t), desk]; for (const [g, d] of [['music', -7], ['crowd', -7], ['place', -8], ['voice', -4]]) M.duck(g, d, at, room[0] ?? Math.max(.2, (h.word ?? h.end) - at + .1), room[1] ?? .7, true); return h
   }
   const hush = (side, t) => { const o = now[side]; if (o && t < o.until) M.stop(o.h, t, .05); now[side] = null; rest[side] = 0 }
   // nothing more is said about the last match, a word that is on its way breaks off. Only the names of the next one may end
@@ -23,7 +23,7 @@ export function createVoice(M, fight) {
     // no announcer while a menu lies over the fight
     mute(on) { mute = on },
     // both names before a match, one after the other: the second begins when the word before it is over, only the hall of that one still rings
-    names(list, t) { drop(t); let at = t; for (const n of list) { const id = 'call_' + n, h = M.has(id) && M.play(id, { at, group: 'call' }); if (h) { desk = { h, until: h.word ?? h.end }; at = desk.until + .06 } } M.duck('music', -6, t, 1.7, .8) },
+    names(list, t) { drop(t); let at = t; for (const n of list) { const id = 'call_' + n, h = M.has(id) && M.play(id, { at, group: 'call' }); if (h) { desk = { h, until: h.word ?? h.end }; at = desk.until + .06 } } M.duck('music', -6, t, 1.7, .8, true) },
     // the free bodies show something when they have won: his fist, the hammer and a roar, her blade that falls into her hand. The last word waits for it, and his name does not drown in the hammer
     posed(t) {
       if (!end) return; const { side, who, name, t: began } = end; let at = end.at; end = null; hush(side, t)
