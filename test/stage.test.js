@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { createLight, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
 import { place, dress, clear, chance, MORE, WIDE as ROW } from '../src/stage/workers.js'
-import { loadPicture, pictures } from '../src/stage/pictures.js'
+import { loadPicture, pictures, SAME } from '../src/stage/pictures.js'
 import { trackCode, parted } from '../src/stage/track.js'
 
 const at = (n) => new URL(`../public/stage/${n}`, import.meta.url), raw = (n) => { const b = readFileSync(at(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
@@ -251,4 +251,10 @@ test('stage: slag lies under both grates, hot in some places and crusted in othe
     const steam = L.steam.filter(([x, , z]) => x > a && x < b && z > c - .1 && z < d + .1); assert.equal(steam.length, 1)
     for (const [o] of vents) { const x = steam[0][0] + o * Math.sign(steam[0][0]); assert.ok(x > a + .1 && x < b - .1, `steam at ${x}, the grate goes from ${a} to ${b}`) }
   }
+})
+
+test('phones: every large picture of the stage is there once more, a quarter of its size, and no other one', () => {
+  const wide = (b) => { const k = b.toString('latin1', 12, 16); return k === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : k === 'VP8L' ? [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] }
+  const list = (dir) => readdirSync(at(dir), { recursive: true }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.webp')).sort(), all = list('./'); assert.deepEqual(list('../phone/'), all.filter((f) => !SAME.test(f)))
+  for (const f of all) { const [w, h] = wide(readFileSync(at(f))); if (SAME.test(f)) continue; const [a, b] = wide(readFileSync(at('../phone/' + f))); assert.ok(a <= w / 2 && b <= Math.ceil(h / 2) && Math.max(a, b) <= 2048 && Math.max(a, b) >= 512, `${f}: ${w}x${h}, ${a}x${b}`); assert.ok(Math.abs(a / b - w / h) < .01, f) }
 })

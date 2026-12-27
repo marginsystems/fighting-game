@@ -8,7 +8,7 @@ async function get(url, kind) {
   }
 }
 
-// rate: samples a second the sounds are kept at. small: for phones, music, beds and voices take half the memory, blows two thirds, and one file is decoded after the other, so there is never room needed for all of them at once
+// rate: samples a second the sounds are kept at. small: for phones, music, beds and voices take half the memory, blows two thirds, what surrounds the fight comes from one side only, and one file is decoded after the other, so there is never room needed for all of them at once
 export async function loadBank({ base, rate = 48000, small = false, onProgress = () => {} }) {
   const list = await get(base + 'bank.json', 'json'), sounds = {}, files = {}, all = list.files.reduce((n, f) => n + f.bytes, 0), decoders = {}
   let done = 0, turn = Promise.resolve()
@@ -25,13 +25,22 @@ export async function loadBank({ base, rate = 48000, small = false, onProgress =
     // the tick at the head tells how far this browser's decoder shifted everything
     const d = buffer.getChannelData(0), n = Math.min(d.length, Math.round(.14 * buffer.sampleRate)); let top = 0, at = 0
     for (let i = 0; i < n; i++) if (Math.abs(d[i]) > top) { top = Math.abs(d[i]); at = i }
-    files[f.name] = { buffer, shift: top > .2 ? at / buffer.sampleRate - list.mark - .0005 : 0 }; done += f.bytes; onProgress(done / all)
+    files[f.name] = { buffer: small && /^(place|crowd)/.test(f.name) ? narrow(buffer, decoder(buffer.sampleRate)) : buffer, shift: top > .2 ? at / buffer.sampleRate - list.mark - .0005 : 0 }; done += f.bytes; onProgress(done / all)
   }))
   for (const takes of Object.values(sounds)) for (const s of takes) { const f = files[s.file]; s.buffer = f.buffer; s.start += f.shift }
   return { sounds, files }
 }
-// one sound of the bank as a buffer of its own
+// both sides of a sound in one: half the memory. The context makes the buffer, older Safari has no constructor for one
+export function narrow(b, ctx) {
+  if (b.numberOfChannels < 2) return b
+  const out = ctx.createBuffer(1, b.length, b.sampleRate), to = out.getChannelData(0), l = b.getChannelData(0), r = b.getChannelData(1); for (let i = 0; i < to.length; i++) to[i] = (l[i] + r[i]) / 2; return out
+}
+// one sound of the bank as a buffer of its own, at the rate of the context: a hall (ConvolverNode) refuses any other, and phones keep their sounds at half of it
 export function cut(ctx, s) {
-  const r = s.buffer.sampleRate, a = Math.max(0, Math.round(s.start * r)), n = Math.round(s.length * r), out = ctx.createBuffer(s.buffer.numberOfChannels, n, r)
-  for (let c = 0; c < s.buffer.numberOfChannels; c++) out.getChannelData(c).set(s.buffer.getChannelData(c).subarray(a, a + n)); return out
+  const r = s.buffer.sampleRate, R = ctx.sampleRate || r, k = r / R, a = Math.max(0, Math.round(s.start * r)), n = Math.round(s.length * R), out = ctx.createBuffer(s.buffer.numberOfChannels, n, R)
+  for (let c = 0; c < s.buffer.numberOfChannels; c++) {
+    const from = s.buffer.getChannelData(c), to = out.getChannelData(c); if (k === 1) { to.set(from.subarray(a, a + n)); continue }
+    for (let i = 0; i < n; i++) { const x = a + i * k, j = Math.floor(x), f = x - j; to[i] = (from[j] || 0) * (1 - f) + (from[j + 1] || 0) * f }
+  }
+  return out
 }

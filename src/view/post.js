@@ -172,7 +172,7 @@ void main() {
 
 export class Post {
   constructor(renderer, { quality = 'high' } = {}) {
-    const high = this.high = quality !== 'low'; this.r = renderer; this.optics = new Optics(renderer, { samples: high ? 4 : 2 }); this.motion = high ? new Motion(renderer) : null
+    const high = this.high = quality !== 'low'; this.r = renderer; this.optics = new Optics(renderer, { samples: high ? 4 : 2, light: !high }); this.motion = high ? new Motion(renderer) : null
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad)
     const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) }), n = (x) => ({ value: x }), tex = () => ({ value: null }), near = v2(), depth = { value: this.optics.main.depthTexture }
     const mat = (f, u, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: QUAD, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, ...o })

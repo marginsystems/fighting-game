@@ -43,6 +43,9 @@ export async function loadActor(url, { tall = 1.8, takes: bin = null } = {}) {
   const takes = bin ? bin(bones) : readTakes(gltf.animations, order[0].parent.matrixWorld, index, rest); return { bones, index, parts, takes, tall, size: k }
 }
 
+// a picture of the file that is painted over: off the card, and its unpacked copy, 16 MB for a large one, out of the memory
+const put = (t) => { t.dispose(); t.image?.close?.() }
+
 const BLUSH = [['shinR', [.05, .02, 0], .05], ['shinL', [.05, .02, 0], .05], ['foreR', [-.03, 0, 0], .035], ['foreL', [-.03, 0, 0], .035], ['index1R', [0, .01, 0], .03], ['index1L', [0, .01, 0], .03], ['ring1R', [0, .01, 0], .03], ['ring1L', [0, .01, 0], .03]]
 
 export class MocapBody {
@@ -51,7 +54,7 @@ export class MocapBody {
     const { kit, renderer, quality, look } = style; Object.assign(this, { who, actor, player, renderer, quality, kit, fill: look.fill ?? 1 }); actor.who = who
     this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ' ' + who; this.count = actor.bones.length
     Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); this.painted = this.paint(actor, look); const all = splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
-    this.relief = bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); this.painted.normal.dispose()
+    this.relief = bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); put(this.painted.normal)
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
     this.loosen(look)
     this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); const mouth = faceOf(this.parts, this.eyes, this.lids, this.index.get('Head'), who); if (mouth) this.parts.push(mouth); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
@@ -97,7 +100,7 @@ export class MocapBody {
   }
   paint(actor, look) {
     const best = actor.parts.find((p) => p.src.map && (p.src.transparent || p.src.alphaTest > 0)) || actor.parts[0], s = best.src, out = paintActor(this.renderer, { map: s.map, spec: s.specularColorMap || s.specularIntensityMap, gloss: s.roughnessMap, normal: s.normalMap, glow: s.emissiveMap }, look.recipe, { size: this.quality === 'low' ? 1024 : 2048, green: look.green, tools: look.tools })
-    out.glow = s.emissiveMap; for (const p of actor.parts) for (const t of [p.src.map, p.src.specularColorMap, p.src.specularIntensityMap, p.src.roughnessMap, p.src.metalnessMap, p.src.normalMap]) if (t && t !== out.glow && t !== s.normalMap) t.dispose(); out.normal = s.normalMap; return out
+    out.glow = s.emissiveMap; for (const p of actor.parts) for (const t of [p.src.map, p.src.specularColorMap, p.src.specularIntensityMap, p.src.roughnessMap, p.src.metalnessMap, p.src.normalMap]) if (t && t !== out.glow && t !== s.normalMap) put(t); out.normal = s.normalMap; return out
   }
   // the resting body holds its arms out; muscles are written for hanging arms: places and turns of that stance
   hanging() {

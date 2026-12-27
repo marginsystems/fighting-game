@@ -32,7 +32,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
   const changed = (name) => {
-    ui.speaker.show(!!name); if (!name) { if (lent?.hud) hud.show(true); if (lent?.touch) touch.show(true); lent = null; return }
+    ui.speaker.show(!!name); kit.exit.show(name); if (!name) { if (lent?.hud) hud.show(true); if (lent?.touch) touch.show(true); lent = null; return }
     lent = OVER.includes(name) ? lent || { hud: hud.shown, touch: touch.on } : null; hud.show(false); touch.show(false)
   }
   // title, choice and result lie over a fight that nobody plays: what it wants to say is not shown

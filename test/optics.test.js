@@ -16,3 +16,10 @@ test('the floor mirror follows the main image through resize, with MSAA or super
     optics.dispose()
   }
 })
+
+test('phones: the mirror is half as wide and high, and nothing is drawn larger than the screen', () => {
+  for (const [has, samples] of [[[2, 4], 2], [[4], 4], [[], 0]]) {
+    const optics = new Optics({ getContext: () => ({ RGBA16F: 1, DEPTH_COMPONENT24: 2, getInternalformatParameter: () => has }) }, { samples: 2, light: true }); optics.size(645, 1397)
+    assert.deepEqual([optics.main.width, optics.main.height, optics.main.samples], [645, 1397, samples]); assert.deepEqual([optics.mirror.width, optics.mirror.height], [323, 699]); optics.dispose()
+  }
+})

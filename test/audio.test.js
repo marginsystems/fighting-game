@@ -94,3 +94,16 @@ test('words of a scene', () => {
   const want = { rain_stop: 'freeze', time_stop: 'freeze', rain_start: 'release', time_start: 'release', hanging_drops: 'drops', hammer_drop: 'press', hammer_rise: 'rise', hammer_release: 'latch', furnace_door: 'door', furnace_roar: 'blaze', bone_crack: 'snap', heartbeat: 'heart', silence: 'silence', last_cut: 'cut', slash: 'line', all_cuts_open: 'open', sheathe: 'sheathe', impact_big: 'boom', chain_hook: 'hook', gears_jam: 'jam', crane: 'crane', bell: 'bell', shatter: 'burst', lever: 'latch', footstep: 'stomp', camera_whoosh: 'whip', chain: 'chain', 'cuts.walk': 'stomp', 'furnace.door': 'door', 'gears.jam': 'jam', throat: 'grab', draw_blade: 'draw' }
   for (const [word, name] of Object.entries(want)) assert.equal(sense(word), name, word); assert.equal(sense('zzz'), undefined)
 })
+
+test('phones: a hall gets its sound at the rate of the context, or the browser refuses it and the whole game stays silent', async () => {
+  const { cut } = await import('../src/audio/bank.js'), kept = Float32Array.from({ length: 2400 }, (_, i) => i / 2400), made = (channels, length, sampleRate) => { const d = Array.from({ length: channels }, () => new Float32Array(length)); return { numberOfChannels: channels, length, sampleRate, getChannelData: (c) => d[c] } }
+  for (const [rate, n] of [[24000, 1200], [48000, 2400]]) {
+    const s = { start: .01, length: .025, buffer: { numberOfChannels: 1, sampleRate: 24000, getChannelData: () => kept } }, out = cut({ sampleRate: rate, createBuffer: made }, s), d = out.getChannelData(0)
+    assert.equal(out.sampleRate, rate); assert.equal(out.length, .025 * rate); for (const i of [0, n >> 2, 100]) if (i < d.length) assert.ok(Math.abs(d[i] - (240 + i * 24000 / rate) / 2400) < 1e-3)
+  }
+})
+
+test('phones: what surrounds the fight is kept from one side only, in a buffer the context makes', async () => {
+  const { narrow } = await import('../src/audio/bank.js'), sides = [Float32Array.of(.2, .4), Float32Array.of(.6, 0)], ctx = { createBuffer: (channels, length, sampleRate) => { const d = new Float32Array(length); return { numberOfChannels: channels, length, sampleRate, getChannelData: () => d } } }
+  const out = narrow({ numberOfChannels: 2, length: 2, sampleRate: 24000, getChannelData: (c) => sides[c] }, ctx); assert.equal(out.numberOfChannels, 1); assert.equal(out.sampleRate, 24000); assert.deepEqual([...out.getChannelData(0)].map((v) => +v.toFixed(3)), [.4, .2])
+})

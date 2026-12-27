@@ -2,7 +2,7 @@
 import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { list, words } from './controls.js'
-import { cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
+import { arrow, cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
 import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO } from './facts.js'
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
@@ -234,6 +234,14 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     layer.append(box); box.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') { flip(); e.stopPropagation(); e.preventDefault() } }); return p
   })()
 
+  /* ---- the way back, for a finger or a mouse. Without it a phone could only leave a screen through the page around the game ---- */
+  const BACK = ['settings', 'options', 'moves', 'select']
+  const exit = (() => {
+    const go = () => p.on && now?.on('back', {}), box = el('div.exit', { role: 'button', tabindex: '-1', 'aria-label': 'Back', onclick: () => go() }, arrow('left'), el('span', 'Back')), m = move(box, { y: 14, o: 0 })
+    const p = { box, on: false, show(name) { p.on = BACK.includes(name); box.inert = !p.on; box.tabIndex = p.on ? 0 : -1; m.to({ y: p.on ? 0 : 14, o: p.on ? 1 : 0 }, p.on ? SOFT : SNAP) } }
+    box.inert = true; layer.append(box); box.addEventListener('keydown', (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.stopPropagation(); e.preventDefault(); if (!e.repeat) go() }); return p
+  })()
+
   // a thin line that shows how far a list is scrolled; the browser's own bar is hidden
   function scrollbar(roll) {
     const grip = el('i'), box = el('span.bar_', grip), g = springs({ y: 0, h: 100, o: 0 }, ({ y, h, o }) => { grip.style.transform = `translate3d(0,${y.toFixed(1)}px,0) scaleY(${(h / 100).toFixed(4)})`; box.style.opacity = o.toFixed(3) })
@@ -247,7 +255,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   // a keyboard has come since: with its keys
   screens.settings = () => { const s = all.settings; if (s && s !== now && s.glass !== glass()) { s.box.remove(); delete all.settings } return (all.settings ||= settings()) }
   return {
-    layer, front, sheet, open, back, close, speaker, panel, finish, labels, screens, get now() { return now },
+    layer, front, sheet, open, back, close, speaker, exit, panel, finish, labels, screens, get now() { return now },
     size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },
     show(name, data, keep) { const s = screens[name](); s.fill?.(data || {}); if (now !== s) open(s, keep) },
     // for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone

@@ -42,15 +42,15 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       if (world.cast[0].who !== o.who[0]) world.cast.reverse()
       const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
-    // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is
-    async warm(said = () => {}) {
+    // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
+    async warm(said = () => {}, { brief = false } = {}) {
       const breath = () => new Promise((go) => setTimeout(go)), draw = () => { world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over); world.render() }, ahead = world.ahead, dry = (f) => safe(() => ahead?.dry(f)); let n = 0
       const effects = () => world.fx.warm?.(world.gl, world.scene, world.director.cam), marks = () => world.cast.forEach((h) => h.body.wounds?.warm?.(true)); this.begin({ who: world.cast.map((c) => c.who) }); m.start(1); size(480, 270, 1, .9)          // smaller than the canvas, so that the step that enlarges it is built too
       // first without drawing: all shaders start to build at the same time, and what the processor has to prepare is done meanwhile (view/ahead.js)
       await dry(draw); said(.04); await breath(); await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.() || h.body.warm?.()))); await dry(marks); await dry(effects); await dry(() => cinema.warm?.(m, async () => { draw(); if (++n % 6 === 0) await breath() })); said(.12)
       await safe(() => ahead?.ready((k) => said(.12 + .5 * k)))
       // then for real, because a graphics card also has to see each of them once
-      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },

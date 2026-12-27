@@ -5,14 +5,15 @@ import * as THREE from 'three'
 export const NO_MIRROR = 3      // meshes on this layer are left out of the mirror picture
 
 export class Optics {
-  constructor(gl, { samples = 4 } = {}) {
+  // light: for phones. The mirror picture is half as wide and high, and nothing is ever drawn larger than the screen
+  constructor(gl, { samples = 4, light = false } = {}) {
     this.gl = gl; const c = gl.getContext(), can = (n) => [c.RGBA16F, c.DEPTH_COMPONENT24].every((f) => Array.from(c.getInternalformatParameter(c.RENDERBUFFER, f, c.SAMPLES) || []).includes(n))
-    this.samples = samples && can(samples) ? samples : 0; this.scale = samples && !this.samples ? 2 : 1      // no 4x on this card: draw twice as large instead
+    this.samples = samples && can(samples) ? samples : light && can(4) ? 4 : 0; this.light = light; this.scale = samples && !this.samples && !light ? 2 : 1      // no 4x on this card: draw twice as large instead
     const o = { type: THREE.HalfFloatType, samples: this.samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.mirror = new THREE.WebGLRenderTarget(4, 4, o); this.mirror.resolveDepthBuffer = false
     this.eye = new THREE.PerspectiveCamera(); this.dir = new THREE.Vector3(); this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), .002); this.cut = new THREE.Plane(); this.edge = new THREE.Vector4(); this.far = new THREE.Vector4()
   }
-  size(w, h) { this.main.setSize(w * this.scale, h * this.scale); this.mirror.setSize(this.main.width, this.main.height) }
+  size(w, h) { this.main.setSize(w * this.scale, h * this.scale); const k = this.light ? 2 : 1; this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k)) }
   // ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   draw(scene, cam, ground) {
     const gl = this.gl; cam.layers.enable(NO_MIRROR)
