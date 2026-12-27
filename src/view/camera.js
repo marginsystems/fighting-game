@@ -40,7 +40,8 @@ export class Director {
     }
     const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / ((2 - 2 * this.brow) * th)); this.least = least; if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
     const hw = this.d.x * tw, l = hi + EDGES - hw, r = lo - EDGES + hw; this.x.x = l < r ? clamp(this.x.x, l, r) : (l + r) / 2
-    const hh = this.d.x * th, far = clamp((this.d.x - near) / 2.2, 0, 1), y = Math.max(hh * (tall ? .56 : lerp(.76, .68, far)), Math.min(peak - hh, hh * .92)); if (now) put(this.y, y); else spring(this.y, y, dt, 8)
+    // On upright screens leave the lower third for both thumbs. The width still follows the distance between fighters.
+    const hh = this.d.x * th, far = clamp((this.d.x - near) / 2.2, 0, 1), y = Math.max(hh * (tall ? .38 : lerp(.76, .68, far)), Math.min(peak - hh, hh * .92)); if (now) put(this.y, y); else spring(this.y, y, dt, 8)
     this.y.x = clamp(this.y.x, Math.min(high + HEAD - hh * (1.06 - 2 * this.brow), hh * .95), hh * .95)
     return { at: [this.x.x, this.y.x, 0], yaw: tall ? 0 : -this.x.x / CORNER * 4, pitch: lerp(3.5, 2.6, far), d: this.d.x, fov, roll: 0 }
   }

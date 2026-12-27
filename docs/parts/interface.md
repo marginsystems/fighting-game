@@ -8,7 +8,7 @@ You build the **interface** in `src/ui/` (fonts in `public/fonts/`), with the ca
 - The title lies over a live demo fight: a great logo made of type and a small tight menu in one column.
 - Fighter select and versus: two fighters, big, name, one line, three or four honest strengths. Leave a clear middle for the real 3D bodies.
 - Every change moves with a spring (real velocity and damping): one small helper, used everywhere. No control the browser draws itself. Full keyboard, gamepad and screen reader support. Focus is shown by light, weight or movement.
-- Phones: stick on the left, five thumb-sized half transparent buttons on the right, clear of the safe areas, several fingers at once; in portrait a quiet hint to turn the phone. Everything also fits the 366 x 229 box phones get on the arcade page.
+- Phones: stick on the left, five thumb-sized half transparent buttons on the right, clear of the safe areas, several fingers at once; in portrait, keep the stick and two rows of attack buttons below the action so you can fight upright. Everything also fits the 366 x 229 box phones get on the arcade page.
 - Text sits above a moving bright picture: readable everywhere without boxes.
 - `ui` gets state and sends actions through `onAction(name, data)`; it holds no game rules. Keep the calls stable, write new ones into your PR text.
 - Cheap: only transforms and opacity during a fight, under 0.5 ms a picture, drawn once behind the loading picture so the first fight never stutters.

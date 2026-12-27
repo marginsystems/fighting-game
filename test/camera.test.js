@@ -8,6 +8,19 @@ import { createAI } from '../src/game/ai.js'
 
 const v = new THREE.Vector3(), on = (d, x, y) => { v.set(x, y, 0).project(d.cam); return [v.x, v.y] }
 
+test('upright fights leave the lower part of the screen for the stick and buttons', () => {
+  for (const aspect of [320 / 568, 390 / 780, 390 / 844]) for (const span of [1.1, 2.5, 4.8]) {
+    const d = new Director(aspect), a = { x: -span / 2, y: 0 }, b = { x: span / 2, y: 0 }
+    d.reset(a, b)
+    for (let i = 0; i < 60; i++) d.update(1 / 60, a, b)
+    for (const f of [a, b]) {
+      const feet = 1 - d.toScreen(f.x, 0)[1], head = 1 - d.toScreen(f.x, HEAD)[1]
+      assert.ok(feet < .71, 'feet above the thumb controls')
+      assert.ok(head > .22, 'head below the clock and pause button')
+    }
+  }
+})
+
 test('the fighters fill 60 to 70 percent of the picture height', () => {
   const d = new Director(16 / 9), a = { x: -1.25, y: 0 }, b = { x: 1.25, y: 0 }; d.reset(a, b); for (let i = 0; i < 120; i++) d.update(1 / 60, a, b)
   const mako = (on(d, 1.25, 1.96)[1] - on(d, 1.25, 0)[1]) / 2; assert.ok(mako >= .60 && mako <= .70, 'Mako fills ' + mako.toFixed(3))
