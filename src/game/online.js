@@ -1,0 +1,151 @@
+// The sandbox owns no account secrets. Only the arcade parent can supply a
+// player card or a short-lived ticket for the Last Rites service.
+const SERVER = 'wss://rt.openwebarcade.com/v1/last-rites'
+const HOSTS = ['https://openwebarcade.com', 'https://last-rites.openwebarcade.com']
+export const roomCode = (value) => {
+  const code = String(value || '').trim().toUpperCase()
+  return /^[A-Z0-9]{8}$/.test(code) ? code : ''
+}
+export const inviteLink = (code) => 'https://last-rites.openwebarcade.com/?room=' + roomCode(code)
+let requestId = 0
+export function arcadeHost(win = globalThis.window) {
+  if (!win?.parent || win.parent === win) return null
+  const local = ['localhost', '127.0.0.1'].includes(win.location.hostname)
+  const ask = (owa, fields) => new Promise((resolve, reject) => {
+    const id = 'lr-' + (++requestId)
+    const finish = (reply) => {
+      clearTimeout(timer)
+      win.removeEventListener('message', receive)
+      if (reply?.ok === true) resolve(reply)
+      else reject(new Error('Open Web Arcade could not connect. Try again.'))
+    }
+    const receive = ({ source, origin, data }) => {
+      if (source !== win.parent || !(HOSTS.includes(origin) || (local && origin === win.location.origin))) return
+      if (data?.owa === owa && data.id === id) finish(data)
+    }
+    const timer = setTimeout(finish, 12000)
+    win.addEventListener('message', receive)
+    win.parent.postMessage({ owa, id, ...fields }, '*')
+  })
+  return {
+    profile: (action, fighter) => ask('fighter-profile', { action, fighter }).then(r => r.profile),
+    room: room => win.parent.postMessage({ owa: 'room', room }, '*'),
+    async connect() {
+      const { server, ticket } = await ask('realtime-ticket')
+      if ((server !== SERVER && !(local && server === 'ws://127.0.0.1:8798/v1/last-rites')) ||
+          typeof ticket !== 'string' || !ticket) throw new Error('Invalid match service.')
+      return { socket: new win.WebSocket(server), ticket }
+    },
+  }
+}
+
+// The server sends consecutive pairs of inputs, not poses. Only these ticks
+// advance combat. A packet arriving late can slow presentation but cannot
+// change the order of moves, grant free hits or skip part of a combo.
+export function frameStream() {
+  const pending = []
+  let next = 0, elapsed = 0, primed = false
+  return {
+    add({ tick, frames }) {
+      if (!Number.isSafeInteger(tick) || tick < 0 || tick > next || !Array.isArray(frames) || !frames.length) return false
+      if (tick + frames.length <= next) return true
+      const fresh = frames.slice(next - tick)
+      if (pending.length + fresh.length > 600 || !fresh.every(row => Array.isArray(row) && row.length === 2 &&
+        row.every(n => Number.isInteger(n) && n >= 0 && n <= 4095))) return false
+      pending.push(...fresh)
+      next += fresh.length
+      return true
+    },
+    read(dt, step) {
+      if (!primed && !pending.length) return 0
+      primed = true
+      elapsed = Math.min(4, elapsed + dt * 60)
+      // Normally hold just one tick for jitter. Catch up after a stalled draw
+      // without advancing the sim past the last confirmed pair.
+      const count = Math.min(pending.length, 12, Math.max(Math.floor(elapsed), pending.length - 3))
+      for (let i = 0; i < count; i++) step(...pending.shift())
+      elapsed = Math.max(0, elapsed - count)
+      return Math.min(1, elapsed)
+    },
+  }
+}
+
+const errors = {
+  missing: 'Room closed. Check the code or ask for a new invite.',
+  full: 'That room already has two fighters.',
+  busy: 'You’re already connected. Close your other fight first.',
+  timeout: 'Room expired. Start a new fight.',
+  version: 'Reload Last Rites for the latest version.',
+  rate: 'Too many requests. Try again in a moment.',
+}
+export function duel(host, options, callbacks) {
+  let socket, closed = false, stream, timer, stage = 'connecting', seq = 0, keys = -1, sent = -Infinity
+  const send = (message) => { if (!closed && socket?.readyState === 1) socket.send(JSON.stringify(message)) }
+  function close(reason) {
+    if (closed) return
+    closed = true
+    clearTimeout(timer)
+    socket?.close()
+    host.room('')
+    if (reason) callbacks.end(reason)
+  }
+  const lost = () => close('Connection lost. Try another fight.')
+  const timeout = (ms) => { clearTimeout(timer); timer = setTimeout(lost, ms) }
+  function receive({ data }) {
+    if (closed) return
+    let d
+    try { d = JSON.parse(data) } catch { return lost() }
+    if (d?.t === 'error') return close(errors[d.code] || 'Could not join. Try again.')
+    if (d?.t === 'leave') return close('Your opponent left.')
+    if (d?.t === 'waiting' && stage === 'connecting') {
+      stage = 'waiting'
+      timeout(310000)
+      const code = roomCode(d.code)
+      if (code) host.room(code)
+      callbacks.wait(code)
+    } else if (d?.t === 'match' && ['connecting', 'waiting', 'rematch'].includes(stage)) {
+      if (![0, 1].includes(d.side) || !Array.isArray(d.players) || d.players.length !== 2 ||
+          !d.players.every(p => typeof p?.name === 'string' && p.name.length <= 24 && options.roster.includes(p.fighter))) return lost()
+      stage = 'loading'
+      timeout(125000)
+      Promise.resolve().then(() => !closed && callbacks.load(d)).then(() => {
+        if (!closed) { stage = 'ready'; send({ t: 'ready' }) }
+      }).catch(() => close('Could not load both fighters. Try again.'))
+    } else if (d?.t === 'start' && stage === 'ready') {
+      stream = frameStream()
+      seq = 0; keys = -1; sent = -Infinity; stage = 'playing'
+      timeout(10000)
+      callbacks.start()
+    } else if (d?.t === 'frames' && stage === 'playing') {
+      if (!stream.add(d)) return lost()
+      timeout(10000)
+    } else if (d?.t !== 'frames' || !['result', 'rematch'].includes(stage)) lost()
+  }
+  timeout(18000)
+  host.connect().then(({ socket: ws, ticket }) => {
+    if (closed) return ws.close()
+    socket = ws
+    ws.onclose = ws.onerror = lost
+    ws.onmessage = receive
+    ws.onopen = () => {
+      const { mode, fighter, code } = options
+      send({ t: 'hello', v: 1, ticket, mode, fighter, code })
+    }
+  }).catch(lost)
+  return {
+    close: () => close(),
+    input(value, now = performance.now()) {
+      if (stage !== 'playing' || (keys === value && now - sent < 150)) return
+      keys = value; sent = now
+      send({ t: 'input', seq: seq++, keys })
+    },
+    read: (dt, step) => stage === 'playing' ? stream.read(dt, step) : 0,
+    result() { clearTimeout(timer); stage = 'result' },
+    rematch() {
+      if (stage !== 'result') return
+      stage = 'rematch'
+      timeout(90000)
+      send({ t: 'rematch' })
+    },
+  }
+}

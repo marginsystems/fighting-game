@@ -75,7 +75,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
       // the blade breathes, now and then sparks fall from it and light runs over the steel
       let next = 2.4, sweep = 6; w.each = (_, dt) => { if (w.done) return; if (w.t > 3) v.set({ keep: .86 + .05 * Math.sin(w.t * 1.3) + .03 * Math.sin(w.t * 5.1) }); if ((next -= dt) < 0) { next = 1.4 + (w.t * 7919 % 1) * 2.8; w.spark(9 + (w.t * 997 % 9 | 0), .26, 0, foot()) } if ((sweep -= dt) < 0) { sweep = 8; v.set({ sweep: -1.9 }); v.to({ sweep: 1.9 }, { f: .34, z: 1 }) } }
     })
-    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
+    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, config.online && { text: 'Online fight', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
     s.came = () => { maker.inert = false; fonts().then(() => now === s && cast.show()) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
@@ -144,7 +144,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
     s.fill = (d = {}) => {
       const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); s.list.side = right ? -1 : 1; for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
       const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
-      const best = (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
+      const best = d.winnerSide ?? (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
       const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n' + won(0), { role: 'columnheader' }, names[0]), el('span.n' + won(1), { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v, i) => { const e = el('span.n' + won(i), { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a, 0), cell(b, 1)) }))
       s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: .32 + i * .03 }))
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
@@ -235,7 +235,7 @@ export function createScreens({ root, foundry, nav, act, config, changed }) {
   })()
 
   /* ---- the way back, for a finger or a mouse. Without it a phone could only leave a screen through the page around the game ---- */
-  const BACK = ['settings', 'options', 'moves', 'select']
+  const BACK = ['settings', 'options', 'moves', 'select', 'online']
   const exit = (() => {
     const go = () => p.on && now?.on('back', {}), box = el('div.exit', { role: 'button', tabindex: '-1', 'aria-label': 'Back', onclick: () => go() }, arrow('left'), el('span', 'Back')), m = move(box, { y: 14, o: 0 })
     const p = { box, on: false, show(name) { p.on = BACK.includes(name); box.inert = !p.on; box.tabIndex = p.on ? 0 : -1; m.to({ y: p.on ? 0 : 14, o: p.on ? 1 : 0 }, p.on ? SOFT : SNAP) } }

@@ -10,11 +10,11 @@
   <a href="#how-it-works"><b>How it works</b></a>
 </p>
 
-Two fighters, one steel foundry, and four ways to end it that use the machines.
+Two fighting styles, one steel foundry and four ways to finish a fight.
 
 Last Rites is an open-source fighting game for the browser, built with **Three.js** and WebGL 2. It is played from the side like the classics, but everything in it is real 3D: the fighters, the crowd, the molten steel and the wet floor that mirrors them.
 
-[Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). There is nothing to install, and touch controls and gamepads work.
+[Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). Choose **Online fight** to find a rival or share a private room. Play as a guest, or save your fighter to an Arcade account. Keyboard, touch and gamepads work. [How online matches work](docs/ONLINE.md)
 
 <p align="center"><img src="docs/fight.webp" width="880" alt="Sable kicks Mako in bullet time, sparks fly where her foot lands. Then a counter: the camera swings around the blow, he flies into the rail and she follows him into the air"></p>
 
@@ -60,7 +60,7 @@ Tell your AI agent "remix this game, but make Mako a cat". [REMIX.md](REMIX.md) 
 
 ## The fighters in this repository
 
-On Open Web Arcade the two are played by characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
+The Arcade edition features Sable, Mako, Vesper (Sable’s moves) and Flint (Mako’s moves), with characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
 
 ## How it works
 

@@ -3,7 +3,7 @@
 import { curve } from '../anim/mocap/way.js'
 import { RAD } from '../math.js'
 
-const POSE = new Map()
+const POSE = new WeakMap()
 const hips = (player, take, f) => { let q = POSE.get(player); if (!q) POSE.set(player, q = new Float32Array(player.n * 4)); const hip = [0, 0, 0]; player.sample(player.take(take), f, q, hip, false); return hip }
 const turned = (a, b, h) => { const c = Math.cos(h * RAD), s = Math.sin(h * RAD); return [a * c - b * s, a * s + b * c] }
 

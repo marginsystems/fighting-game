@@ -1,6 +1,8 @@
 // The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot,
 // bends time, and gives the picture back. It reads the match and never changes it.
 import { createAgain } from './again.js'
+import { releasePieces } from './pieces.js'
+import { Pieces as RecordedPieces } from './recorded_pieces.js'
 import * as THREE from 'three'
 import { Track } from './track.js'
 import { TakeTrack } from './takes.js'
@@ -70,6 +72,9 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
       hit: (p, kind = 'solid', power = .6, dir = 1) => world.fx.hit({ x: w(p)[0], y: p[1], z: p[2], dir: s.face * dir, kind, power, who: s.foe, scene: id }), dust: (p, power = .6, dir = 0) => world.fx.dust({ x: w(p)[0], z: p[2] || 0, dir: s.face * dir, power, kind: 'land' }), slam: (p, power = 1) => { const at = { x: w(p)[0], y: 0, z: p[2] || 0, power }; world.fx.slam(at); world.stage.slam?.(at); director.quake(power) },          // z too: at the furnace or the wheels the dust falls and the water jumps there, not in the ring
       kick: (power, dir = 1) => director.blow(s.face * dir, power), feel: (q, name, k = 1) => s.body(q).face?.(name, k), xray: (q, k, bone) => s.body(q).xray?.(k, bone),
     })
+    // A finisher can now target either player, including a second copy of the
+    // same fighter. Its cut meshes belong to one particular skeleton.
+    clearPieces(s.kit, B.h)
     const d = make(s); s.d = d; s.len = own ? d.len ?? table[id].len : table[id].len; const [ta, tb] = [[d.a, 1, A, side], [d.b, -1, B, 1 - side]].map(([k, sign, body, i]) => (k && world.mocap ? new TakeTrack(body.h.anim, k, d.level) : k ? new Track(body.h.anim.poses, Array.isArray(k) ? k : k.keys, { m: sign, ...(Array.isArray(k) ? {} : k) }) : null))
     if (ta) (world.mocap ? cast[side].anim.tracks : cast[side].anim.clips).scene = ta; if (tb) (world.mocap ? cast[1 - side].anim.tracks : cast[1 - side].anim.clips).scene = tb; s.tracks = side ? [tb, ta] : [ta, tb]
     if (!own && d.level && (Math.abs(d.level.own - table[id].end.own) > .06 || Math.abs(d.level.gap - table[id].end.gap) > .06)) console.warn(id, 'ends at', d.level.own.toFixed(2), d.level.gap.toFixed(2))
@@ -123,6 +128,20 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     s.hold = 0; s.held = 1e9; s.world = Object.create(world, { fx: { value: quietFx(world.fx) } }); return loud
   }
   function jump(s, m, t) { const df = t - s.t; s.t = t; move(s, df / 60, df / 60); const o = overs(s); cast.forEach((h, i) => { if (o[i]) h.anim.play({ df, dt: df / 60, ...o[i], x: s.x * (m?.f[i].face || h.face || 1) }) }); o.fix(cast, [{}, {}]) }
+
+  function clearPieces(kit, keep) {
+    for (const [key, part] of Object.entries(kit)) {
+      if (part instanceof RecordedPieces && part.h !== keep) { part.dispose(); delete kit[key] }
+    }
+  }
+  world.releaseCast = () => {
+    cancel()
+    again.clear()
+    lie = null
+    cinema.over = []
+    if (!world.mocap) cast.forEach(releasePieces)
+    for (const kit of Object.values(kits)) clearPieces(kit)
+  }
 
   const cinema = {
     active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => id in list, now: () => run,
@@ -186,7 +205,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)
     director.film(() => { body.rig.open?.(); const f = flash || { t: d.len }, c = d.look(f.t / d.len, s); const view = { eye: s.w(c.eye), at: s.w(c.at), fov: c.fov, roll: (c.roll || 0) * face, open: c.open }; lens(1 / 60, view); return view }, .09)
   })
-  events.on('ko', (e) => { again.ask(!e.double && !(e.match && match?.finishers) && !match?.training); const h = cast[e.side]; if (h.body.where) director.knock({ body: () => h.body.where('waist'), dir: e.x < 0 ? 1 : -1 }) })
+  events.on('ko', (e) => { again.ask(!match?.online && !e.double && !(e.match && match?.finishers) && !match?.training); const h = cast[e.side]; if (h.body.where) director.knock({ body: () => h.body.where('waist'), dir: e.x < 0 ? 1 : -1 }) })
   events.on('round', () => { again.clear(); cancel() })
   return cinema
 }

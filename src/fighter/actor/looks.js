@@ -214,3 +214,33 @@ const BATTERED = /* glsl */`{
   }
 }`
 export const AFTER = { mako: { hurt: (kind) => (kind === 'cloth' ? BATTERED : '') } }
+
+// Vesper (Eve) and Flint (Ely) each use a single atlas. Their painted suits
+// have their own packed roughness and metalness, with separate face and eye
+// islands. Keep the bright seams, lining and armor in the original palette.
+const suit = (face, eyes, glow, iris) => ({
+  green: 1, fill: 1.22, front: [.72, .52, .78, 2.25], edge: [.13, .28, 3.1], glow,
+  plan: { eyes: [eyes] }, tools: outline('faceIsland', face),
+  recipe: `
+    float skin = faceIsland();
+    vec3 surface = texture(tGloss, at).rgb;
+    float plate = (1. - skin) * smoothstep(.14, .53, surface.b);
+    zone = vec4(skin, 1. - skin - plate, 0., plate);
+    vec3 shade = eye(colour);
+    float middle = lum(eye(mapAt(4.)));
+    float fabric = clamp(lum(shade) / max(.06, middle), .3, 1.1);
+    colour *= mix(1.75, 1.08, smoothstep(.12, .5, middle));
+    orm = vec4(clamp(.48 + .55 * fabric, .42, 1.), mix(surface.g, .54, skin * .55), surface.b * (1. - skin), 1.);
+    mask = vec4(.08, .48 + skin * .36, 0., 1.);
+  `,
+  look: { skin: { pores: .9 }, eyes: { iris }, cloth: { fine: 'cloth_canvas', tint: .22, depth: .55, fuzz: [.016, .014, .018] }, metal: { fine: 'metal', tint: .12, depth: .35 } },
+})
+// Only Vesper's uncovered eye moves. The leather patch stays on her head.
+LOOKS.vesper = suit([[0, 258], [220, 160], [288, 95], [355, 153], [606, 277], [320, 598], [258, 598]], [408, 461, 498, 532], 0, 0x665132)
+LOOKS.flint = suit([[544, 927], [705, 650], [1130, 650], [1298, 928], [971, 1157], [800, 1130]], [[1114, 10], [1217, 10], [1217, 98], [1197, 113], [1114, 113]], .5, 0x39231a)
+CHAPTER.vesper = CHAPTER.sable
+CHAPTER.flint = {
+  ...CHAPTER.sable,
+  end: (kind) => CHAPTER.sable.end(kind) + (kind === 'cloth' || kind === 'metal' ?
+    'c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);' : ''),
+}

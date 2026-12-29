@@ -18,6 +18,7 @@ import { createHud } from './hud.js'
 import { createCalls } from './calls.js'
 import { createNav } from './nav.js'
 import { createScreens, defaults } from './screens.js'
+import { createOnline } from './online.js'
 import { createSelect, createVersus } from './select.js'
 import { createTouch } from './touch.js'
 import { moveList, WHO } from './facts.js'
@@ -26,8 +27,8 @@ import { icon, cap, SHUT, FLAME } from './glyphs.js'
 // 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
 export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })
 
-export function createUI(root, { onAction = () => {} } = {}) {
-  const config = defaults(), canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
+export function createUI(root, { onAction = () => {}, roster = WHO, online = false, account = false } = {}) {
+  const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
   const ui = {}, act = (name, data = {}) => ui.onAction(name, data), nav = createNav(); root.replaceChildren(box)
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
@@ -39,7 +40,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
-  const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const choose = createSelect({ kit, foundry, nav, act }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
+  const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
@@ -66,7 +67,7 @@ export function createUI(root, { onAction = () => {} } = {}) {
     warm: () => (warm ||= (async () => { await ready; for (const w of WHO) { moveList(w); await picture() } await hud.rehearse(picture); await kit.rehearse(picture, [choose]); await cast() })()),
     hud: {
       show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
-      set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.p1; if (p) touch.ready(p.meter) },
+      set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.localSide ? s.p2 : s.p1; if (p) touch.ready(p.meter) },
     },
     // only for pages that make their pictures one by one (?still): moves everything on by so many seconds
     update(real) { driven = true; drive(real) },
@@ -84,6 +85,8 @@ export function createUI(root, { onAction = () => {} } = {}) {
     },
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
     title(d) { clean(); kit.show('title', d) },
+    lobby(d) { clean(); lobby(d) },
+    profile(p) { choose.profile(p) },
     select(d) { clean(); choose.fill(d || {}); if (kit.now !== choose) kit.open(choose); else choose.came() },
     versus(a, b, o) { clean(); kit.close(); hud.show(false); touch.show(false); return versus.show(a, b, o) },
     pause(d) { kit.show('pause', d) }, moves(who) { kit.show('moves', { who }, !!kit.now) }, settings(values) { if (values) ui.set(values); kit.show('settings', {}, !!kit.now) }, options(values) { if (values) ui.set(values); kit.show('options', {}, !!kit.now) }, result(d) { clean(); kit.show('result', d) },

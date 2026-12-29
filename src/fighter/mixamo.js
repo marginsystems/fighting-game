@@ -27,8 +27,10 @@ import { CUTS } from './shared/cuts.js'
 import { add, sub, rot, qmul, qinv, qx, Q0, clamp, smooth, unit } from '../math.js'
 import LAYOUT from '../stage/layout.json'
 
-export async function loadActor(url, { tall = 1.8, takes: bin = null } = {}) {
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url), scene = gltf.scene, skins = [], order = []; scene.rotation.y = Math.PI / 2; scene.updateMatrixWorld(true)
+export async function loadActor(url, { tall = 1.8, takes: bin = null, data } = {}) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const gltf = data ? await loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url)) : await loader.loadAsync(url)
+  const scene = gltf.scene, skins = [], order = []; scene.rotation.y = Math.PI / 2; scene.updateMatrixWorld(true)
   scene.traverse((o) => { if (o.isBone) order.push(o); if (o.isSkinnedMesh) skins.push(o) })
   const number = new Map(order.map((b, i) => [b, i])), m = new THREE.Matrix4(), v = new THREE.Vector3(), N = new THREE.Matrix3(), parts = []; let top = -9, low = 9
   for (const s of skins) {

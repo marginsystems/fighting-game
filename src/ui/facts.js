@@ -4,6 +4,8 @@ import { frameData, STRINGS } from '../sim/frames.js'
 
 export const LINES = {
   sable: { line: 'Knives and long kicks. Never where you just hit.', role: 'Knife fighter' },
+  vesper: { line: 'Long kicks and a fast rush. Sable’s style.', role: 'Knife fighter' },
+  flint: { line: 'Armoured blows and heavy throws. Mako’s style.', role: 'Heavyweight' },
   mako: { line: 'Fists like hammers. One mistake is enough.', role: 'Heavyweight' },
 }
 // THOUSAND CUTS as it is written in a line of text

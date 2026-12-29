@@ -24,7 +24,8 @@ export const solid = (m) => Object.assign(m, { blending: THREE.NoBlending, premu
 
 export function dress(mesh, body, kit, quality, look = {}) {
   const { kind, name } = mesh, plain = { ...PLAIN[kind], ...(look[name] || look[kind] || {}) }, u = {}, g = mesh.geometry, low = quality === 'low'
-  const fit = (t) => { if (t) t.anisotropy = low ? 2 : 8; return t }
+  const anisotropy = Math.min(16, body.renderer?.capabilities?.getMaxAnisotropy?.() || 8)
+  const fit = (t) => { if (t) t.anisotropy = low ? 2 : anisotropy; return t }
   const pic = [mesh.map, mesh.normalMap, mesh.orm, mesh.mask].map(fit), size = (pic[3]?.image || pic[1]?.image)?.width || 1024
   Object.assign(u, body.u, body.lamps.u, {
     tMap: { value: pic[0] || kit.white }, tNormal: { value: pic[1] || kit.up }, tOrm: { value: pic[2] || kit.white }, tMask: { value: pic[3] || kit.black }, uHas: { value: new THREE.Vector4(...pic.map((t) => (t ? 1 : 0))) },

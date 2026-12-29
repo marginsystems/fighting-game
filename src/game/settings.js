@@ -1,4 +1,5 @@
 // What the player likes: sound, blood, camera, picture. Kept in this browser and checked when it is read, so a broken memory never breaks the game.
+import { ROSTER } from '../fighter/roster.js'
 export const DEFAULTS = {
   sound: true, master: .9, music: 1, effects: 1, voices: 1,      // volumes 0 to 1
   blood: true, camera: 1,                                        // camera: how much it moves with a blow, 0 to 1
@@ -20,7 +21,7 @@ export function createMemory(store = safe(() => globalThis.localStorage)) {
   const kept = safe(() => JSON.parse(store.getItem(KEEP))), old = kept && kept.v === VERSION ? kept : {}, hears = new Set()
   const settings = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, good(k, old.settings?.[k])]))
   const whole = (n) => (Number.isInteger(n) && n >= 0 && n < 1e6 ? n : 0)
-  const data = { best: whole(old.best), rung: whole(old.rung), fights: whole(old.fights), who: old.who === 'mako' ? 'mako' : 'sable', taught: Array.isArray(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [] }
+  const data = { best: whole(old.best), rung: whole(old.rung), fights: whole(old.fights), who: ROSTER.includes(old.who) ? old.who : 'sable', taught: Array.isArray(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [] }
   const save = () => safe(() => store.setItem(KEEP, JSON.stringify({ v: VERSION, settings, ...data })))
   return {
     settings, data, save,

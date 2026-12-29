@@ -304,3 +304,31 @@
 .finish.urgent .left { background: #ff5d38 }
 .finish.urgent .seconds { color: #ff9274 }
 .finish.picked .time { visibility: hidden }
+
+/* Online play uses the same foundry type, warm highlight and safe edges as the title. */
+.duel-menu { position: absolute; pointer-events: auto; top: 50%; translate: 0 -50%; left: max(6.4em * var(--d), var(--safe-l) + 22px); width: min(22em, 86vw); display: grid; gap: .6em; max-height: calc(100% - var(--safe-t) - var(--safe-b) - 5em); overflow-y: auto; padding: .3em }
+.duel-menu .big { margin: 0 0 .15em; font-size: 3.8em; line-height: 1; text-wrap: balance }
+.duel-label, .duel-note { font: 650 1em/1.4 'LR Text', system-ui, sans-serif; overflow-wrap: anywhere }
+.duel-label { color: var(--hot); text-transform: uppercase; letter-spacing: .09em }
+.duel-note { color: var(--bone); min-height: 1.4em }
+.duel-action, .duel-entry, .duel-code, .save-pick button { border-radius: 2px; border: 1px solid #fff3; background: #181716e8; text-align: left; font: 680 1.6em/1.2 'LR Display', sans-serif; text-transform: uppercase; letter-spacing: .045em; padding: .42em .6em; min-height: 42px; color: var(--bone); cursor: pointer; min-width: 0; touch-action: manipulation }
+.duel-action.primary { background: linear-gradient(110deg, #ffd89c, #ff993e); color: #1a0d07 }
+.duel-action.subtle { font-size: 1.25em; color: var(--dim) }
+.duel-action:is(:hover,:focus-visible), .save-pick button:is(:hover,:focus-visible), .duel-entry:focus { border-color: var(--hot); outline: 2px solid var(--hot); outline-offset: 1px }
+.duel-join { display: grid; grid-template-columns: 1fr auto; gap: .5em }
+.duel-entry, .duel-code { user-select: text; -webkit-user-select: text; cursor: text; letter-spacing: .12em; background: #0a0909bc; width: 100% }
+.duel-code { font-size: 2.6em; text-align: center; color: var(--hot) }
+.duel-code.url { font: 500 16px/1.5 system-ui; letter-spacing: 0; text-transform: none }
+.save-pick { position: absolute; pointer-events: auto; top: calc(2em + var(--safe-t)); left: 50%; translate: -50% 0; display: flex; gap: .45em; max-width: 58%; align-items: center }
+.save-pick button { font-size: 1.24em; min-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.save-pick button:first-child { color: var(--hot) }
+.save-pick[hidden], .save-pick button[hidden] { display: none }
+.ui .select.online-choice .pick.p2 { visibility: hidden }
+[data-shape=tall] .duel-menu { left: 7vw; width: 86vw; background: #0e0c0bdb; padding: 1.3em; border-top: 2px solid var(--hot) }
+[data-shape=tall] .select .name_ { font-size: min(1.6em, 5.5vw); padding-inline: .22em }
+[data-shape=tall] .select .names, [data-shape=tall] .select .roster { gap: .2em }
+[data-shape=tall] .save-pick { top: calc(4.6em + var(--safe-t)); max-width: 90% }
+:is([data-shape=mini],[data-shape=low]) .duel-menu { gap: .3em; max-height: 94%; left: max(7em, var(--safe-l) + 60px) }
+:is([data-shape=mini],[data-shape=low]) .duel-menu .big { font-size: 2.6em }
+:is([data-shape=mini],[data-shape=low]) .duel-action, :is([data-shape=mini],[data-shape=low]) .duel-entry { padding-block: .22em; min-height: 34px }
+:is([data-shape=mini],[data-shape=low]) .save-pick { top: calc(.7em + var(--safe-t)) }

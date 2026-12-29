@@ -4,6 +4,7 @@ import { createEvents } from './events.js'
 import { createWorld } from './view/world.js'
 import { createUI } from './ui/index.js'
 import { createAudio } from './audio/index.js'
+import { arcadeHost } from './game/online.js'
 import { createGame } from './game/game.js'
 
 // the times of the start, to be read in the developer tools
@@ -12,7 +13,7 @@ const mark = (name) => performance.mark('start: ' + name)
 export async function start(first) {
   const ask = new URLSearchParams(location.search), canvas = document.getElementById('view'), events = createEvents(); first?.count(DefaultLoadingManager, { files: 60, to: .62 })
   // Phones and tablets, told by touch, get the light version: the full one asks for more than a gigabyte, and Safari closes the page for that
-  const touch = matchMedia('(pointer: coarse)').matches, world = await createWorld({ canvas, quality: ask.get('quality') || (touch ? 'low' : 'high') }); mark('world'); const audio = createAudio(events, { muted: ask.has('muted') }), ui = createUI(document.getElementById('ui'), {}), game = createGame({ world, ui, audio, events })
+  const touch = matchMedia('(pointer: coarse)').matches, world = await createWorld({ canvas, quality: ask.get('quality') || (touch ? 'low' : 'high') }); mark('world'); const audio = createAudio(events, { muted: ask.has('muted') }), host = world.mocap ? arcadeHost() : null, ui = createUI(document.getElementById('ui'), { roster: world.roster, online: !!host, account: !!host?.profile }), game = createGame({ world, ui, audio, events, host })
   // every dot of the screen, up to two per point (one and a half on a phone) and as many as a 4K screen has. What the machine cannot hold at 60 pictures a second, quality.js takes back
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, touch ? 1.5 : 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight)))); addEventListener('pointerdown', () => audio.wake()); addEventListener('keydown', () => audio.wake())
   Object.assign(window, { game, world, events }); game.demo = ask.has('demo')

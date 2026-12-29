@@ -20,7 +20,7 @@ const told = new Set(), keep = (fn) => { try { fn(); return true } catch (e) { c
 // without scenes every move is played by the rules alone
 const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
-export function createGame({ world, ui, audio, events, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
+export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
   let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, dirty = true, drawn = false, stuck = false
@@ -33,13 +33,15 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
+    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair,
+    get pair() { return world.cast.map(h => h.id || h.who) },
     get match() { return m }, get free() { return world.mocap !== true }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
     paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
-    start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title') },
+    start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
     // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
     begin(o) {
-      if (world.cast[0].who !== o.who[0]) world.cast.reverse()
+      if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
       const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
@@ -61,18 +63,19 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
       if (this.paused) { finger = 0; keep(() => flow.update(real)); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0)); keep(() => world.render()) } return }
       keep(() => flow.clock(real)); if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that
-      const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
+      const net = flow.net
+      const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = net || held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
       // when the rules themselves cannot go on, the fight ends and the title comes. When that happens behind the title, the picture stands still there and the menu still works
-      if (!stuck && !keep(steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
+      if (!stuck && !keep(net ? () => onlineSteps(net, real) : steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
       if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
       const dt = m.stop > 0 && !cinema.own ? 0 : real * k
       const side = (f) => {
-        const role = ROLES[flow.kind]?.[f.side]
-        const key = f.meter >= 3 && role && role !== 'CPU' ? input.label(f.side, 'T', input.deviceFor?.(f.side)) : ''
-        return { who: f.who, name: f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
+        const role = m.online ? (f.side === flow.side ? 'YOU' : 'RIVAL') : ROLES[flow.kind]?.[f.side]
+        const key = f.meter >= 3 && role && role !== 'CPU' && role !== 'RIVAL' ? input.label(m.online ? 0 : f.side, 'T', input.deviceFor?.(m.online ? 0 : f.side)) : ''
+        return { who: f.who, name: (world.cast[f.side].id || f.who).toUpperCase(), hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
       }
       keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
-      keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
+      keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, localSide: m.online ? flow.side : 0, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
   // Carry a quick Up press through a confirmed launcher’s freeze to the first
@@ -87,6 +90,17 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
     } else chase[i] = null
     if (!m.stop) chase[i] = null
     return keys
+  }
+  function onlineSteps(net, real) {
+    const side = flow.side
+    net.input(input.active ? input.read(0) | tapped[side] : 0)
+    tapped.fill(0); finger = 0
+    left = DT * net.read(real, (a, b) => {
+      flow.step(m, a, b)
+      flow.record(a, b)
+      m.step(a, b)
+      flow.after(m)
+    })
   }
   function steps() {
     while (left >= DT) {
@@ -126,10 +140,10 @@ export function createGame({ world, ui, audio, events, input = createInput(), me
   events.on('combo', (e) => ui.hud.combo(e.side ? 'p2' : 'p1', e.hits, e.dmg)); events.on('slow', ({ why }) => pace.bend(why))
 
   // ---- the pause key, and a page that is left: the fight waits and is quiet
-  const on = (target, what, fn) => target?.addEventListener?.(what, fn), win = globalThis.window, lost = () => flow.pause()
+  const on = (target, what, fn) => target?.addEventListener?.(what, fn), win = globalThis.window, lost = () => { if (flow.net) { input.clear(); flow.net.input(0) } else flow.pause() }
   input.on?.('pause', () => (cinema.own ? flow.leave() : game.paused ? flow.resume() : flow.pause())); on(win, 'keydown', (e) => { if (e.code === 'Backspace') flow.hints.close() }); on(win, 'pointerdown', () => { finger = FINGER })
-  on(page, 'visibilitychange', () => { if (page.hidden) flow.pause() }); on(win, 'pagehide', lost); if (!still) on(win, 'blur', lost); on(world.gl?.domElement, 'webglcontextlost', lost)
-  if (globalThis.window) window.replay = (tape) => flow.watch(tape ?? flow.tape)
+  on(page, 'visibilitychange', () => { if (page.hidden) lost() }); on(win, 'pagehide', () => { if (flow.connected) flow.title(); else lost() }); if (!still) on(win, 'blur', lost); on(world.gl?.domElement, 'webglcontextlost', lost)
+  if (globalThis.window) window.replay = (tape) => flow.loadReplay(tape ?? flow.tape)
   return game
 }
 export { IN }

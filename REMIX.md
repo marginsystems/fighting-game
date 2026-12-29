@@ -13,9 +13,9 @@ npm test          # the rules, scenes and sounds, about a minute and a half
 npm run build     # the finished game in dist/, all paths relative
 ```
 
-**A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files, and has no server (the limits are 150 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`.
+**A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files. The standalone download has no server; the hosted Arcade edition uses the Last Rites match service for online play (the limits are 150 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`.
 
-On the arcade the original shows two characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
+The Arcade build has four characters across two styles, including Vesper and Flint. It uses characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
 
 The files in `docs/` are for the team that builds this game. To remix you need none of their working rules, no account and no extra repository.
 
@@ -58,7 +58,7 @@ There is no config file. Each value lives in one place; change it there. Times a
 - **Colours**: `LOOK` at the top of both `index.js` files has eyes and hair. Clothes: `for (const m of body.meshes) if (m.name === 'cloth_trousers') m.src.color.set(0x334466)` in a `change` function as in the example. It tints the picture of the cloth. Mako's parts are `skin`, `skin_head`, `cloth_trousers`, `cloth_wraps`, `leather_belt`, `leather_boots`, `leather_knees`, `metal_chain`; Sable's `skin_body`, `skin_head`, `cloth_top`, `cloth_leggings`, `cloth_wraps`, `leather_gloves`, `leather_boots`, `leather_guards`.
 - **Add things to a body** (hats, horns, tails, armour): the function `part` of the example. Everything that is a part of the body is moved, lit, cut, burned and seen in the x-ray like the rest.
 - **A whole new body**: replace the `.glb` under the same name. It must have the 65 joints of the Quaternius Universal Base Characters with the same names, look along +z, stand at y = 0 with the arms out, and name its materials `skin_*`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `leather_*`, `metal_*`: `tools/fighters/shared/README.md`. Keep it under 100,000 triangles and 14 MB. A body with other joints does not work: clips, rules and finishers count on them. That is why the example keeps the body and changes what one sees.
-- **Keep the ids** `mako` and `sable` in the code. Only names and looks change. There are exactly two fighters; a third one is a big job (own clips, scenes, sounds), not a remix.
+- **Keep the ids** `mako` and `sable` in the code. Only names and looks change. The public build ships two fighters. The optional Arcade roster maps two additional bodies to the same styles in `src/fighter/roster.js`.
 
 ### Example: turn Mako into a cat
 
@@ -163,8 +163,8 @@ export function catVoice(sounds, who, rate) {
 
 ## Keep it working
 
-- **Paths stay relative**, no requests to other servers, no fonts or models from a CDN.
-- **No camera, no multiplayer server.** The game has neither. Two players share one keyboard or two gamepads.
+- **Keep assets local** with relative paths, including fonts and models. The standalone build needs no network service.
+- **Local and online play.** Two players can share a keyboard or two gamepads. Only the hosted edition requests a short-lived ticket from its parent for the [Last Rites match server](docs/ONLINE.md). The server is separate from this repository.
 - **Saves work** on the arcade: it keeps `localStorage` for each game and player. Keep every use inside `try`, as the code does.
 - **Phones**: buttons for the thumbs are in `src/ui/touch.js`. Look at 390 x 844 and 844 x 390. Phones load the same files, so do not let `dist/` grow.
 - **Rules know no pictures**: nothing in `src/sim/` may use `Math.random`, time or Three.js, or tests and replays break.

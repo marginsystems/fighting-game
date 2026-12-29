@@ -1,5 +1,4 @@
 // Who steps into the ring. With the recorded fighters in public/local they are used, otherwise the free bodies with our own clips (see docs/MOCAP.md).
-import * as THREE from 'three'
 import { loadActor, MocapBody } from './mixamo.js'
 import { Player } from '../anim/mocap/player.js'
 import { SCORE } from '../anim/mocap/score.js'
@@ -13,17 +12,45 @@ import * as SABLE from '../anim/sable.js'
 import { createMako } from './mako/index.js'
 import { createSable } from './sable/index.js'
 import { dressActor } from './outfit.js'
+import { installedRoster, styleOf } from './roster.js'
 
 const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
 let list = null
 const local = () => import.meta.env?.RECORDED_CAST === false ? null : (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
+export const availableFighters = async () => installedRoster(await local())
 
-export async function createFighterOf(who, { renderer, quality }) {
-  const own = (await local())?.fighters?.[who], h = { who, clock: 0, cycle: 0, face: 0 }
+// Cache only compressed bytes. Painting a body consumes its source textures,
+// and two instances cannot share the skeleton, facial poses or wound targets.
+const files = new Map()
+function bytes(url) {
+  if (!files.has(url)) {
+    const request = fetch(url).then((r) => {
+      if (!r.ok) throw new Error('Fighter download failed (' + r.status + ')')
+      return r.arrayBuffer()
+    })
+    files.set(url, request)
+    request.catch(() => { if (files.get(url) === request) files.delete(url) })
+  }
+  return files.get(url)
+}
+
+export async function createFighterOf(id, { renderer, quality }) {
+  const who = styleOf(id), fighters = (await local())?.fighters
+  const own = fighters?.[id] || fighters?.[who], h = { id, who, clock: 0, cycle: 0, face: 0 }
   if (own) {
-    const at = (f) => BASE + 'local/' + f, bin = own.takes ? await fetch(at(own.takes)).then((r) => r.arrayBuffer()) : null, actor = await loadActor(at(own.file), { ...own, takes: bin && ((bones) => unpack(bin, bones)) }), anim = new Player(actor.bones, actor.takes, SCORE[who]), body = new MocapBody(who, actor, anim, await dressActor({ who, renderer, quality }))
+    const skin = fighters[id] ? id : who
+    const url = BASE + 'local/' + own.file, takes = own.takes && BASE + 'local/' + own.takes
+    const [data, bin, outfit] = await Promise.all([bytes(url), takes && bytes(takes), dressActor({ who: skin, renderer, quality })])
+    let actor
+    try {
+      actor = await loadActor(url, { ...own, data, takes: bin && ((bones) => unpack(bin, bones)) })
+    } catch (error) {
+      files.delete(url)
+      files.delete(takes)
+      throw error
+    }
+    const anim = new Player(actor.bones, actor.takes, SCORE[who]), body = new MocapBody(skin, actor, anim, outfit)
     return Object.assign(h, { mocap: true, body, anim, balls: new Balls(anim, own.big || 1), choose: chooseTake, bone: (b) => body.where(b) })
   }
   const body = await MAKE[who]({ renderer, quality }); return Object.assign(h, { mocap: false, body, anim: new Animator(body.skeleton, CLIPS[who]), choose: chooseClip, bone: (b) => body.where(b) })
 }
-void THREE

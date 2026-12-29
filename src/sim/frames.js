@@ -40,9 +40,10 @@ export const playWith = (rules) => { table = rules }
 
 /* what a player wants to know about a move
    start: steps until it can hit   active: steps it stays dangerous   total: until free again   hit, block: steps of advantage (null: knocked down or not blockable) */
-export function frameData(who, id, { fighters = FIGHTERS, meets = false } = table) {          // the last one: a match or its options
-  const key = who + id + (fighters === FIGHTERS ? '' : '~') + (meets ? '=' : ''); if (cache.has(key)) return cache.get(key)
-  const rules = { fighters, meets }, foe = who === 'mako' ? 'sable' : 'mako', d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
+export function frameData(who, id, { fighters = FIGHTERS, meets = false, f: pair } = table) {          // the last one: a match or its options
+  const foe = pair?.find((f) => f.who !== who)?.who ?? (who === 'mako' ? 'sable' : 'mako')
+  const key = who + foe + id + (fighters === FIGHTERS ? '' : '~') + (meets ? '=' : ''); if (cache.has(key)) return cache.get(key)
+  const rules = { fighters, meets }, d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
   let steps = 0, f = 0, start = 0, active = 0, total = 0
   const pace = (x) => { for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v; return 1 }
   while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)); if (on) { if (!start) start = steps; active++ } total = steps }

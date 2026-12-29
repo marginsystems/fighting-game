@@ -15,23 +15,23 @@ export const CUTS = [
 const along = (k, t) => { let i = 0; while (i < k.length - 2 && k[i + 1][0] <= t) i++; const [a, x] = k[i], [b, y] = k[i + 1]; return lerp(x, y, smooth(0, 1, clamp((t - a) / (b - a)))) }
 
 export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }) {
-  const { cast, director } = world, ring = [], can = !!world.mocap; let head = 0, T = 0, blow = null, wait = 0, since = 0, run = null, of = ''
+  const { cast, director } = world, ring = []; let head = 0, T = 0, blow = null, wait = 0, since = 0, run = null, of = ''
   const slot = (h) => ({ P: new Float32Array(h.anim.P.length * 3), D: new Float32Array(h.anim.P.length * 4), x: 0, y: 0, face: 1 })
   // the two pictures around a step, and how far between them
   const find = (t) => { let a = null, b = null; for (const r of ring) { if (r.T <= t && (!a || r.T > a.T)) a = r; if (r.T > t && (!b || r.T < b.T)) b = r } a ||= b; b ||= a; return [a, b, a === b ? 0 : (t - a.T) / (b.T - a.T)] }
 
-  events.on('hit', (e) => { if (e.last && !e.scene && can) blow = { T, x: e.x, y: e.y, dir: e.dir || 1, side: e.side, e: { ...e } } })
+  events.on('hit', (e) => { if (e.last && !e.scene && world.mocap) blow = { T, x: e.x, y: e.y, dir: e.dir || 1, side: e.side, e: { ...e } } })
   const again = {
     get on() { return !!run }, pace: 1, over: [], now: () => run ? (run.t - run.c.from) / (run.c.to - run.c.from) : 0,          // how far the shot is, 0 to 1
     // after a picture of the fight: what stands there now. df: steps since the last one. While both stand still in a blow, the one who is hit already gives way: a little time passes here too
     record(df, held) {
-      const who = cast[0].who + cast[1].who; if (who !== of) { of = who; this.clear() }              // the two have changed sides or bodies: other bones
-      if (!can || run || !cast[0].seen) return; T += held > 0 ? held * 20 : df; const last = ring[(head + KEEP - 1) % KEEP]; if (last && T - last.T < .3) return
+      const who = cast.map((h) => h.id ?? h.who).join('/'); if (who !== of) { of = who; this.clear() }
+      if (!world.mocap || run || !cast[0].seen) return; T += held > 0 ? held * 20 : df; const last = ring[(head + KEEP - 1) % KEEP]; if (last && T - last.T < .3) return
       const r = ring[head] ||= { T: 0, two: cast.map(slot) }; head = (head + 1) % KEEP; r.T = T
       cast.forEach((h, i) => { const o = r.two[i], { P, D } = h.anim; for (let b = 0; b < P.length; b++) { o.P.set(P[b], b * 3); o.D.set(D[b], b * 4) } o.x = h.body.group.position.x; o.y = h.body.group.position.y; o.face = h.face })
     },
     // a round is over. m: the match, wanted: false when a finisher or nothing follows
-    ask(wanted = true) { if (!blow || !can) return; since = 0; if (wanted) wait = WAIT; else blow = null },
+    ask(wanted = true) { if (!blow || !world.mocap) return; since = 0; if (wanted) wait = WAIT; else blow = null },
     // is it time? The beaten one has come down and lies there, and the word has been read. real: true seconds
     ready(m, dt, real = dt) { if (!wait || !blow || run) return false; since += real; if (m.phase !== 'ending') { wait = 0; blow = null; return false } const f = m.f[blow.side]; if (f.state === 'down') { blow.down ??= T; wait = Math.max(.001, wait - dt * 60) } if (wait > .001 || since < WORD) return false; wait = 0; return ring.length > 30 },
     // all shots are chosen at once. One that would show nothing well is left out, as long as two others are there

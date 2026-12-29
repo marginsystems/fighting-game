@@ -151,3 +151,4 @@ export class Pieces {
 // one set of pieces per body, made when first needed and kept
 const kept = new WeakMap()
 export const piecesOf = (h) => { let p = kept.get(h); if (!p) { p = new Pieces(h); kept.set(h, p) } return p }
+export const releasePieces = (h) => { kept.get(h)?.dispose(); kept.delete(h) }

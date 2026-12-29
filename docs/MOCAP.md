@@ -1,6 +1,6 @@
 # The recorded fighters
 
-The fighters move with motion capture: every step, blow, fall and throw was performed by a person. The two bodies and all takes come from [Mixamo](https://www.mixamo.com) (Adobe). They are free to use inside a game, but not to pass on as files, so they are **not in this repository**. A clone runs without them: the game then uses the free bodies and our own clips.
+The recorded bodies and takes come from [Mixamo](https://www.mixamo.com) (Adobe). They are free to use [inside a game](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html). Keep the files private. A clone runs with the free bodies and our own clips.
 
 ## Two casts, one game
 
@@ -15,9 +15,20 @@ The fighters move with motion capture: every step, blow, fall and throw was perf
 ```json
 { "fighters": {
   "sable": { "file": "sable-body.glb", "takes": "sable-takes.bin", "tall": 1.72 },
-  "mako": { "file": "mako-body.glb", "takes": "mako-takes.bin", "tall": 1.90, "big": 1.08 }
+  "mako": { "file": "mako-body.glb", "takes": "mako-takes.bin", "tall": 1.90, "big": 1.08 },
+  "vesper": { "file": "vesper-body.glb", "takes": "vesper-takes.bin", "tall": 1.72 },
+  "flint": { "file": "flint-body.glb", "takes": "flint-takes.bin", "tall": 1.90, "big": 1.08 }
 } }
 ```
+
+Vesper and Flint are optional. A two-entry manifest still works. Each fighter has a roster ID for their body and a separate style for the combat rules and move timing.
+
+| Fighter | Mixamo model | Style | Takes | Atlas size |
+| --- | --- | --- | ---: | ---: |
+| Vesper | Eve by J. Gonzales | Sable | 64 | 2048 × 2048 |
+| Flint | Ely by K. Atienza | Mako | 63 | 1024 × 1024 |
+
+The game builds use the original diffuse and tangent normal maps and pack roughness and metalness derived from each suit's specular map. Flint also has an emissive map. The takes in these two packs were fitted to each rig using the world rotations of the joints and their parents in the bind pose. Hip height scales with leg length while horizontal travel stays in metres for throws and paired scenes. Keep the takes with the body they were fitted to.
 
 ## Your own recorded fighters
 

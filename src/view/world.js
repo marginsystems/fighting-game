@@ -4,7 +4,8 @@ import { createStage } from '../stage/index.js'
 import { createFx } from '../fx/index.js'
 import { Post } from './post.js'
 import { Director } from './camera.js'
-import { createFighterOf } from '../fighter/cast.js'
+import { availableFighters, createFighterOf } from '../fighter/cast.js'
+import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room } from '../anim/mocap/apart.js'
 import { Aim } from '../anim/mocap/aim.js'
@@ -22,8 +23,37 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
-  const cast = await Promise.all(pair.map((who) => createFighterOf(who, { renderer: gl, quality }))), mocap = cast.every((h) => h.mocap), apart = new Apart(), moods = new Moods(cast), aim = mocap ? new Aim(cast) : null
-  for (const h of cast) { scene.add(h.body.group); post.motion?.add(h.body.group); if (mocap) h.anim.lane = LANE[h.who] || 0 }
+  const load = (id) => createFighterOf(id, { renderer: gl, quality })
+  const cast = await Promise.all(pair.map(load)), roster = await availableFighters()
+  let mocap = cast.every((h) => h.mocap); const apart = new Apart(), moods = new Moods(cast)
+  const add = (h) => { scene.add(h.body.group); post.motion?.add(h.body.group) }
+  cast.forEach(add)
+  function dressPair() {
+    cast.forEach((h, i) => {
+      if (mocap) h.anim.lane = cast[0].who === cast[1].who ? (i ? .04 : -.04) : LANE[h.who]
+      const mirror = i === 1 && cast[0].body.who === h.body.who
+      for (const mesh of h.body.meshes) {
+        if (!/^(cloth|metal|leather)/.test(mesh.name)) continue
+        const color = mesh.material.userData.u.uColour.value
+        mesh.userData.originalColor ??= color.clone()
+        color.copy(mesh.userData.originalColor)
+        if (mirror) color.setRGB(.24 * color.r, 1.6 * color.g, 2.4 * color.b)
+      }
+    })
+  }
+  dressPair()
+  let aim = mocap ? new Aim(cast) : null
+  const loader = pairLoader(cast, load, (next, retired, made) => {
+    world.releaseCast?.()
+    for (const h of retired) { post.motion?.drop(h.body.group); h.body.dispose() }
+    made.forEach(add)
+    // The cinematic director and event listeners retain this exact array.
+    cast.splice(0, 2, ...next)
+    world.mocap = mocap = cast.every((h) => h.mocap)
+    dressPair()
+    world.aim = aim = mocap ? new Aim(cast) : null
+    post.motion?.cut()
+  })
   let time = 0, last = 1 / 60, feel = null, landed = null
 
   // both stand where the rules have them, but never inside each other
@@ -45,7 +75,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   }
 
   const world = {
-    aim,
+    aim, roster, preparePair: loader.preparePair,
     gl, scene, stage, fx, post, director, cast, apart, mocap, ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -88,7 +118,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }) },
-    dispose() { for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { loader.cancel(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world
 }
