@@ -154,3 +154,18 @@ test('out of a scene the winner stands, only a jump ends in a landing', (t) => {
   const next = (h, ...states) => { let o; for (const state of states) { f.state = state; f.count++; o = choose(h, f, 1, 1, f) } return o.name }, one = () => ({ who: 'mako', anim: player, clock: 0, cycle: 0 })
   assert.equal(next(one(), 'cinema', 'land'), 'idle'); assert.equal(next(one(), 'jump', 'land'), 'land'); assert.equal(next(one(), 'cinema', 'land', 'idle', 'jump', 'land'), 'land')
 })
+
+test('a planted sole stays loaded across a travelling loop in either direction', () => {
+  for (const [dx, dz, firm] of [[.01, 0, 1], [-.01, 0, 1], [0, -.01, 1], [.01, .01, 0], [0, .03, 0]]) {
+    const t = danced(29, 1.03)
+    for (let i = 0; i < t.n; i++) {
+      t.p[i * 3] = dx * i
+      t.p[i * 3 + 2] = dz * i
+    }
+    const m = new Player(body, { t }, { idle: { take: 't', loop: true } })
+    for (const f of [-1, -.25, 0, 1, 27.5, 28]) {
+      const soles = m.feet.read(m.clips.idle, f, [])
+      assert.deepEqual(soles.slice(2), [firm, firm])
+    }
+  }
+})

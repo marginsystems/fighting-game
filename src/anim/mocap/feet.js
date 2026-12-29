@@ -33,7 +33,19 @@ export class Feet {
       }
       // it stands when a low point of it neither slides nor rises. 30 pictures a second
       let least = Infinity; for (let i = 0; i < round; i++) least = Math.min(least, h[i])
-      const on = new Uint8Array(N); for (let i = 0; i < round; i++) { const a = spots[at(i - 1)], b = spots[at(i + 1)], span = at(i + 1) === at(i - 1) ? 1 : loop || (i > 0 && i < N - 1) ? 2 : 1; on[i] = h[i] < Math.min(least + .045, .10) && spots[i].some((p, j) => p[1] < h[i] + .02 && Math.hypot(a[j][0] - b[j][0], a[j][2] - b[j][2]) * 30 / span < .40 && Math.abs(a[j][1] - b[j][1]) * 30 / span < .30) ? 1 : 0 }
+      // The next lap starts one stride further along the floor. Compare neighbours
+      // in the same space as Player.sample, even when the rear foot spans the seam.
+      const dx = take.p[(N - 1) * 3] - take.p[0], dz = take.p[(N - 1) * 3 + 2] - take.p[2]
+      const on = new Uint8Array(N)
+      for (let i = 0; i < round; i++) {
+        const a = spots[at(i - 1)], b = spots[at(i + 1)]
+        const laps = loop ? Number(i === 0) + Number(i === round - 1) : 0
+        const rate = !loop && (i === 0 || i === round - 1) ? 30 : 15
+        if (h[i] < Math.min(least + .045, .10) && spots[i].some((p, j) =>
+          p[1] < h[i] + .02 && Math.abs(b[j][1] - a[j][1]) * rate < .30 &&
+          Math.hypot(b[j][0] - a[j][0] + laps * dx, b[j][2] - a[j][2] + laps * dz) * rate < .40
+        )) on[i] = 1
+      }
       for (let i = 0; i < round; i++) if (on[i] && !on[at(i - 1)] && !on[at(i + 1)] && round > 3) on[i] = 0
       const list = []; for (let i = 0; i < round; i++) if (on[i]) list.push(i)
       for (let i = 0; i < round; i++) {

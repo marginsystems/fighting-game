@@ -1,5 +1,6 @@
 // From the state of the rules to a clip and a frame. a: how far we are between two steps (0..1).
 import { lerp, clamp } from '../math.js'
+import { walkDistance } from '../anim/stride.js'
 
 const blend = { idle: 9, walk: 6, crouch: 6, squat: 2, jump: 4, land: 2, dash: 3, backdash: 3, guard: 1.5, hit: 0, float: 0, wall: 1, down: 3, rise: 5, daze: 14, attack: 2.5 }
 const HOLD = (f) => f.state + (f.move || '')
@@ -8,8 +9,9 @@ const HOLD = (f) => f.state + (f.move || '')
 export function choose(h, f, a, df) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state; h.clock += df
   const out = { name: 'idle', t, key: s, blend: blend[s] ?? 4, slide: false }
+  const distance = walkDistance(h, f, lerp(f.prevX, f.x, a), df)
   switch (s) {
-    case 'walk': { const v = (f.walkDir > 0 ? f.d.walk : f.d.back) / 60; h.cycle += Math.abs(f.x - f.prevX) / v * df; out.name = f.walkDir > 0 ? 'walkF' : 'walkB'; out.key = out.name; out.t = h.cycle; break }
+    case 'walk': { const v = (f.walkDir > 0 ? f.d.walk : f.d.back) / 60; h.cycle += distance / v; out.name = f.walkDir > 0 ? 'walkF' : 'walkB'; out.key = out.name; out.t = h.cycle; break }
     case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
     case 'squat': out.name = 'squat'; break
     case 'jump': out.name = f.jumpX > 0 ? 'jumpF' : f.jumpX < 0 ? 'jumpB' : 'jumpN'; out.t = rise(f, a); break

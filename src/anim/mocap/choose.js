@@ -1,6 +1,7 @@
 // From the state of the rules to a take and a picture of it. a: how far between two steps, df: steps since the last picture
 import { clamp, lerp, smooth } from '../../math.js'
 import { RISE } from '../../sim/match.js'
+import { walkDistance } from '../stride.js'
 
 const MELT = { idle: 9, walk: 7, crouch: 8, squat: 4, jump: 6, land: 7, dash: 5, backdash: 4, guard: 3.5, hit: 1.2, float: 1.5, wall: 2, down: 5, rise: 6, daze: 14, attack: 3 }
 const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
@@ -19,6 +20,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   }
   const early = (h.give || 0) * (1 - clamp(t / 14))                // what the body already gave way while the blow stood still
   if (s !== 'float' || !f.bounced) h.bounce = 0
+  const distance = walkDistance(h, f, x, df)
   switch (s) {
     case 'walk': {
       const c = C[f.walkDir > 0 ? 'walkF' : 'walkB']
@@ -27,7 +29,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       if (h.was !== 'walk' || h.seen === false) h.cycle = 0
       else if (h.walkClip !== c.name) h.cycle = 1 + 13 / 168 - h.cycle
       h.walkClip = c.name
-      h.cycle = (h.cycle + Math.abs(f.x - f.prevX) * df / Math.max(.05, Math.abs(c.way.long))) % 1
+      h.cycle = (h.cycle + distance / Math.max(.05, Math.abs(c.way.long))) % 1
       out.name = c.name; out.key = c.name; out.pic = h.cycle * (c.take.n - 1); break
     }
     case 'crouch': out.name = 'crouchIdle'; out.t = h.clock; break
