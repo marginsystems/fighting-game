@@ -18,13 +18,14 @@ const setup = (a, b, gap = 1, options = {}) => { const heard = [], m = new Match
 const hold = (m, a, b, n = 1) => { for (let i = 0; i < n; i++) m.step(a, b) }
 
 // ---- the split
+// one thing changed on purpose, with REVISION 4: Sable's light string ends in the low kick (B goes on into dB, not C)
 test('Sable and Mako have the numbers they always had', () => {
   const sum = (t) => createHash('sha256').update(JSON.stringify([t.sable, t.mako])).digest('hex').slice(0, 16)
-  assert.equal(sum(FIGHTERS), 'bcdc18e67a04b9a2'); assert.equal(sum(FREE), '1f49a421a2dde867')
+  assert.equal(sum(FIGHTERS), 'af7a8b8177059386'); assert.equal(sum(FREE), '6dcd20a1e93fd5ec')
 })
 test('and fight as they always did. When this fails on purpose, raise REVISION in src/sim/match.js, or old tapes and players online would not notice', () => {
-  assert.equal(REVISION, 3)
-  const was = { recorded: { 'sable mako': '71c7c37f1a9cf6cc', 'mako sable': '5b8101ad8974ba13', 'sable sable': '4a07774bc70ef0f1', 'mako mako': 'bce3caa0a45e695b' }, free: { 'sable mako': '8ac728520a2570af', 'mako sable': '1d464985e1d8a940', 'sable sable': '9d2c4be7db0a8dee', 'mako mako': '7477deac4ab3425b' } }
+  assert.equal(REVISION, 4)
+  const was = { recorded: { 'sable mako': '71c7c37f1a9cf6cc', 'mako sable': '5b8101ad8974ba13', 'sable sable': '22c8f67a43aacaba', 'mako mako': 'bce3caa0a45e695b' }, free: { 'sable mako': 'e11da0dd8d1d315a', 'mako sable': 'c87f359195e7d89a', 'sable sable': 'b2db1d96c2dac050', 'mako mako': '7477deac4ab3425b' } }
   for (const [name, list] of Object.entries(was)) for (const [pair, sum] of Object.entries(list)) assert.equal(trace(...pair.split(' '), { rules: name === 'free' ? FREE_RULES : {} }), sum, `${pair} (${name})`)
 })
 test('a fighter has a kit for the numbers and a style for everything else. The free bodies have numbers for the styles only', () => {
@@ -110,9 +111,9 @@ test('under Compass there is nothing to hit up high: a ball, a knife and a blow 
 
 // ---- what each of them is good at
 test('Wren and Bram have a second blow on the light button, and it counts in full', () => {
-  for (const kit of ['wren', 'bram', 'sable']) {
+  for (const kit of ['wren', 'bram', 'sable', 'vesper']) {
     const m = setup(kit, 'mako', .9), p = m.f[0], seen = []; m.step(A, 0); for (let i = 0; i < 120 && seen.length < 3; i++) { m.step(i % 6 < 3 ? 0 : A, 0); if (p.id && seen.at(-1) !== p.id) seen.push(p.id) }
-    assert.deepEqual(seen, kit === 'sable' ? ['A', 'B', 'C'] : ['A', 'AA', 'B'], kit); if (kit === 'sable') continue
+    assert.deepEqual(seen, { sable: ['A', 'B', 'dB'], vesper: ['A', 'B', 'dB'], wren: ['A', 'AA', 'dB'], bram: ['A', 'AA', 'B'] }[kit], kit); if (!FIGHTERS[kit].moves.AA) continue
     const { AA } = FIGHTERS[kit].moves, second = m.heard('hit').find((e) => e.move === 'AA'); assert.ok(second.dmg > AA.hits[0].dmg * .85, `${kit}: ${second.dmg} of ${AA.hits[0].dmg}`); assert.ok(p.easy, 'what comes after it by itself is the easy string')
   }
 })

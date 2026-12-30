@@ -5,7 +5,7 @@ import { Player } from '../src/anim/mocap/player.js'
 import { choose } from '../src/anim/mocap/choose.js'
 import { mirrored, narrow } from '../src/anim/mocap/takes.js'
 import { Aim } from '../src/anim/mocap/aim.js'
-import { Apart, BACK, LANE, nearest, split } from '../src/anim/mocap/apart.js'
+import { Apart, BACK, LANE, nearest, split, reached } from '../src/anim/mocap/apart.js'
 import { wayOf } from '../src/anim/mocap/way.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
@@ -114,6 +114,16 @@ test('a kick from one leg meets with the leg that kicks, not with the foot she s
   const kicker = doll([['Hips', 0, 1, .14], ['RightFoot', .5, .05, .05], ['LeftFoot', .5, 1.4, .05]]), foe = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['LeftFoot', .35, .05, .05]]), both = ['RightFoot', 'LeftFoot']
   const where = (each) => { const { aim, apart, m } = duel(kicker, foe, { x: [0, 1.1], strikes: both, each }); aim.update(m, apart, 1); return aim.at[0][1] }
   assert.ok(where() < .2, 'the two feet on the floor are closer to each other'); assert.ok(where([['LeftFoot']]) > 1.3)
+})
+test('a shock in the floor reaches the nearer foot first, from either side', () => {
+  const foe = doll([['Hips', 0, 1, .14], ['LeftFoot', .4, .06, .05, .1], ['RightFoot', -.4, .05, .05, -.2]])
+  assert.deepEqual(reached(foe.put(2, -1), 1).map((v) => +v.toFixed(2)), [1.6, .06, .1]); assert.deepEqual(reached(foe.put(2, -1), -1).map((v) => +v.toFixed(2)), [2.4, .05, -.2])
+})
+test('a boot bends less than the bare foot that was recorded, and nothing else changes', () => {
+  const t = danced(12, 1), toe = body.findIndex((b) => b.name === 'LeftToeBase'), bend = [0, 0, Math.sin(.4), Math.cos(.4)]; for (let i = 0; i < 12; i++) t.q.set(bend, (i * body.length + toe) * 4)
+  const p = new Player(body, { t }, { idle: { take: 't', loop: true }, bare: { take: 't' }, boot: { take: 't', stiff: 1 }, half: { take: 't', stiff: .5 } }), turn = (id) => 2 * Math.acos(Math.min(1, Math.abs(p.clips[id].take.q[toe * 4 + 3])))
+  assert.ok(Math.abs(turn('bare') - .8) < .01); assert.ok(turn('boot') < .01); assert.ok(Math.abs(turn('half') - .4) < .02)
+  const a = p.clips.bare.take.q, b = p.clips.boot.take.q; for (let i = 0; i < a.length; i++) if (Math.floor(i / 4) % body.length !== toe) assert.ok(Math.abs(a[i] - b[i]) < 1e-6)
 })
 test('a run of blows looks ahead to the next one, and front feet on one line do not push the two through the hall', () => {
   const boxer = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['RightHand', .5, 1.4, .05], ['LeftFoot', .35, .05, .05]]), foe = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['LeftFoot', .35, .05, .05]]), hits = [{ from: 1, to: 2 }, { from: 8, to: 9 }]

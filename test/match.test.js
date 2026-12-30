@@ -86,7 +86,7 @@ test('two buttons together throw, also when they are not pressed quite at once',
 })
 
 test('one button gives a first combo', () => {
-  for (const [who, foe, want] of [['sable', 'mako', ['A', 'B', 'C', 'fS']], ['mako', 'sable', ['A', 'B', 'C']]]) {
+  for (const [who, foe, want] of [['sable', 'mako', ['A', 'B', 'dB']], ['mako', 'sable', ['A', 'B', 'C']]]) {
     const m = setup(who, foe, 1), seen = []; for (let t = 0; t < 110; t++) { m.step(t % 8 < 3 ? A : 0, 0); if (m.f[0].id && m.f[0].id !== seen.at(-1)) seen.push(m.f[0].id) }
     assert.deepEqual(seen.slice(0, want.length), want); assert.ok(Math.max(...m.heard('hit').map((h) => h.combo)) >= want.length)
   }

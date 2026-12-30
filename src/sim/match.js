@@ -2,7 +2,7 @@
 import { FIGHTERS, STYLE, CINEMA, FINISHERS } from './moves.js'
 
 // Goes up with every change here that can end a fight another way. Together with the tables it marks old tapes as old (src/game/replay.js), and test/kits.test.js fails when it was forgotten
-export const REVISION = 3
+export const REVISION = 4
 
 export const DT = 1 / 60, EDGE = 4.55, FAR = 5.1, BARS = 3
 // held buttons as bits. X and Y pick the first or second finisher directly (a finger on its name)

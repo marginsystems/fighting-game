@@ -19,6 +19,11 @@ export function legs(player, take, other, pic, on) {
   for (let k = B * 4; k < q.length; k += 4) { const j = k - B * 4; if (q[k] * q[j] + q[k + 1] * q[j + 1] + q[k + 2] * q[j + 2] + q[k + 3] * q[j + 3] < 0) for (let c = 0; c < 4; c++) q[k + c] *= -1 }
   return { ...take, q, p }
 }
+// performed with bare feet, danced in boots: the sole bends less. k: how much of the bend is gone
+export function stiff({ n: B, bones, index, home, rest }, take, k) {
+  const q = take.q.slice(); for (const s of ['LeftToeBase', 'RightToeBase']) { const b = index.get(s); if (b === undefined) continue; const flat = qmul(home[bones[b].up], rest[b]); for (let i = b * 4; i < q.length; i += B * 4) { const l = nlerp([q[i], q[i + 1], q[i + 2], q[i + 3]], flat, k); q.set(l, i) } }
+  return { ...take, q }
+}
 // the same take in a mirror that stands along the way ahead: the left side does what the right one did. A throw can turn its other side to the camera, and it is still what was recorded
 export function mirrored({ n: B, bones, home, rest, pair }, take) {
   const { n } = take, q = new Float32Array(take.q.length), p = take.p.slice(), R = [], W = []; for (let i = 0; i < n; i++) p[i * 3 + 2] *= -1

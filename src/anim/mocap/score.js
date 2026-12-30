@@ -5,6 +5,8 @@
 // tip: [[step, degrees], ...] how far a flying body has turned, below 0 over its back   drag: arms and legs trail behind the way it flies
 // turn: [[picture, degrees], ...] the whole body turned round on its spot, for a take that travels to one side. 90: what went to the own left goes ahead
 // legs: { take, keys, on: [[step, share], ...] } hips and legs of another take, for a run with the arms out
+// shock: a blow into the floor, its spark flies at the foot of the other one that stands nearer, not under the middle of the body
+// stiff: 0 to 1, how much of the bend of the toes is taken out, for a boot on the foot of a take that was performed barefoot
 // low: a standing take done deep in the knees (low.js), as low as the rules think the crouching body is
 const DEEP = { sable: { top: 1.12, tilt: 24, bow: 16, back: .06 }, mako: { top: 1.36, tilt: 22, bow: 14, back: .08 } }
 // Both wrists cover the face at frames 6–7. The rest of this take is a deep
@@ -51,7 +53,7 @@ SCORE.vesper = {
   B: { take: 'snap_double', keys: [[0, 8], [9, 19], [17, 27], [34, 40]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, C: { take: 'martelo', keys: [[0, 4], [13, 14], [16, 17], [38, 33]], strikes: ['LeftFoot', 'LeftLeg'] },
   S: { take: 'fireball', keys: [[0, 40], [18, 59], [27, 66], [48, 84]] },
   // both of these leave the floor by themselves: the rise is the way of her hips in the take
-  fS: { take: 'butterfly', go: true, keys: [[0, 27], [10, 36], [19, 44], [27, 50], [38, 58], [52, 66]], how: 'air', rise: [[0, -.18], [7, -.16], [13, -.08], [17, .09], [20, .18], [24, .15], [28, .02], [33, -.16], [37, -.22], [42, -.19], [47, -.1], [52, -.08]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
+  fS: { take: 'butterfly', go: true, keys: [[0, 27], [10, 36], [19, 44], [27, 50], [38, 58], [52, 66]], how: 'air', rise: [[0, -.18], [7, -.16], [13, -.08], [17, .09], [20, .18], [24, .15], [28, .02], [33, -.16], [37, -.22], [42, -.19], [47, -.1], [52, -.08]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'], each: [['RightFoot', 'RightLeg'], ['LeftFoot', 'LeftLeg']] },
   dS: { take: 'crescent', go: 'home', keys: [[0, 28], [7, 39], [13, 43], [24, 47], [34, 52], [50, 63]], how: 'air', rise: [[0, -.27], [2.5, -.09], [4.5, .17], [6.5, .33], [10, .33], [16, .28], [24, .18], [30, -.04], [35, -.3], [40, -.37], [44, -.34], [50, -.29]], strikes: ['RightFoot', 'RightLeg'] },
 }
 SCORE.flint = {
@@ -60,7 +62,7 @@ SCORE.flint = {
   S: { take: 'headbutt', go: true, keys: [[0, 4], [15, 21], [19, 24], [46, 42]], strikes: ['Head'] },
   // up with both feet, down on his back, and up again
   fS: { take: 'drop_kick', go: 'home', keys: [[0, 18], [10, 25], [19, 35], [25, 42], [34, 48], [50, 60], [74, 84]], how: 'air', rise: [[0, -.13], [3, -.17], [9, -.02], [13, .35], [16, .54], [20, .54], [23, .34], [28, 0], [34, -.27], [39, -.41], [45, -.49], [58, -.5], [62, -.47], [66, -.38], [70, -.26], [74, -.22]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
-  dS: { take: 'stomp', keys: [[0, 4], [20, 22], [26, 25], [50, 44]], strikes: ['RightFoot', 'RightLeg'] },
+  dS: { take: 'stomp', shock: true, keys: [[0, 4], [20, 22], [26, 25], [50, 44]], strikes: ['RightFoot', 'RightLeg'] },
 }
 // she never stands still: the stance is the swing of the ginga itself, and all her kicks were recorded out of it
 SCORE.wren = {
@@ -71,13 +73,13 @@ SCORE.wren = {
   dA: { take: 'c_rasteira_1', keys: [[0, 6], [7, 16], [10, 20], [24, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, dB: { take: 'c_rasteira_2', go: true, keys: [[0, 8], [12, 22], [16, 27], [36, 44]], strikes: ['RightFoot', 'RightLeg'] },
   S: { take: 'c_meia_lua_de_compasso', go: true, keys: [[0, 12], [20, 35], [23, 37], [50, 50]], strikes: ['RightFoot', 'RightLeg'] },
   // a cartwheel goes sideways: she turns her left side to the other one and wheels over them
-  fS: { take: 'c_au', go: true, keys: [[0, 22], [20, 43.5], [22, 45], [28, 53], [31, 55.5], [42, 66], [56, 82]], turn: [[22, 0], [32, 90], [60, 90], [76, 0]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
+  fS: { take: 'c_au', go: true, keys: [[0, 22], [20, 43.5], [22, 45], [28, 53], [31, 55.5], [42, 66], [56, 82]], turn: [[22, 0], [32, 90], [60, 90], [76, 0]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'], each: [['RightFoot', 'RightLeg'], ['LeftFoot', 'LeftLeg']] },
   dS: { take: 'c_chapaeu_de_couro', go: true, turn: [[9, 0], [19, -20], [30, -20], [42, 0]], keys: [[0, 9], [14, 25], [18, 30], [31, 46], [34, 48], [60, 64]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'], each: [['RightFoot', 'RightLeg'], ['LeftFoot', 'LeftLeg']] },
 }
 SCORE.bram = {
   ...SCORE.mako,
   A: { take: 'right_hook', keys: [[0, 0], [9, 9.5], [11, 11], [24, 24]], strikes: ['RightHand', 'RightForeArm'] }, AA: { take: 'uppercut', keys: [[0, 5], [10, 13.8], [13, 15.5], [30, 31]], strikes: ['LeftHand', 'LeftForeArm'] },
   B: { take: 'hook_lead', keys: [[0, 5], [14, 17], [17, 19], [35, 33]], strikes: ['LeftHand', 'LeftForeArm'] }, C: { take: 'bash', keys: [[0, 18], [29, 47], [32, 49], [62, 78]], strikes: ['RightHand', 'RightForeArm'] },
-  S: { take: 'thrust_rear', keys: [[0, 9], [20, 29], [23, 31], [52, 54]], strikes: ['RightFoot', 'RightLeg'] }, fS: { take: 'grab_slam', keys: [[0, 8], [24, 27], [31, 32], [62, 60]], legs: { take: 'step_fwd_l~', keys: [[0, 0], [10, 3], [14, 7], [18, 12], [22, 17], [26, 22], [31, 29]], on: [[31, 1], [44, 0]] } },
+  S: { take: 'thrust_rear', stiff: .85, keys: [[0, 9], [20, 29], [23, 31], [52, 54]], strikes: ['RightFoot', 'RightLeg'] }, fS: { take: 'grab_slam', keys: [[0, 8], [24, 27], [31, 32], [62, 60]], legs: { take: 'step_fwd_l~', keys: [[0, 0], [10, 3], [14, 7], [18, 12], [22, 17], [26, 22], [31, 29]], on: [[31, 1], [44, 0]] } },
   dS: { take: 'ground_blast', keys: [[0, 21], [20, 41], [30, 46], [50, 64]], strikes: ['LeftHand', 'RightHand'] },
 }

@@ -7,7 +7,7 @@ import { Director } from './camera.js'
 import { availableFighters, createFighterOf } from '../fighter/cast.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
-import { Apart, LANE, gap, room } from '../anim/mocap/apart.js'
+import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
 import { Aim, limbs as striking } from '../anim/mocap/aim.js'
 import { EDGE, BARS } from '../sim/match.js'
 import { Feel } from './feel.js'
@@ -107,7 +107,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return
         // A deflected limb must be free to recoil instead of following the defender.
         landed = name === 'parry' ? null : { by: e.by, side: e.side, left: .12 }
-        const p = aim.at[e.by]
+        const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.body.group.position.x, o.face), h.face))
         if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
       })
       feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events)

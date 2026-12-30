@@ -1,7 +1,7 @@
 // People who found one button and never stop pressing it, and people who do not. Measures how often each of them beats the rivals of the ladder. For the tests and for tuning:
 //   node test/mashers.js 100          share of 100 matches won against every rung, on all threads
 //   node test/mashers.js 100 rung0    only the first rung. others: people who do not hammer. mirror: against their own likeness, which the ladder never offers. free: with the numbers of the free bodies
-//   node test/mashers.js 60 kits      all fighters, each against the rivals in the order the ladder sends them. Names of fighters or of hands: only these. worst: every rung with each of the five, shows who has it hardest
+//   node test/mashers.js 60 kits      all fighters, each against the rivals in the order the ladder sends them. Names of fighters or of hands: only these. worst: every rung with each of the five rivals, shows the highest share and the rival this hand beats most often
 import { cpus } from 'node:os'
 import { isMainThread } from 'node:worker_threads'
 import { IN } from '../src/sim/match.js'

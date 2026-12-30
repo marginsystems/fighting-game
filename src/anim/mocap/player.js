@@ -4,7 +4,7 @@ import { add, sub, mad, mix3, dot, cross, len, unit, qaxis, clamp, lerp, qmul, q
 import { curve, wayOf } from './way.js'
 import { MocapRig } from './rig.js'
 import { Feet } from './feet.js'
-import { legs, mirrored, narrow } from './takes.js'
+import { legs, mirrored, narrow, stiff } from './takes.js'
 import { low } from './low.js'
 
 const HALF = [0, 1, 0, 0]
@@ -38,7 +38,7 @@ export class Player {
     if (name.endsWith('~')) return (this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))); const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
-  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]]
+  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); if (d.stiff) take = stiff(this, take, d.stiff); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]]
     if (d.legs) { const map = curve(keys), pic = curve(d.legs.keys), on = curve(d.legs.on || [[0, 1]]), step = (i) => { let a = 0, b = keys.at(-1)[0]; for (let k = 0; k < 16; k++) { const m = (a + b) / 2; if (map(m) < i) a = m; else b = m } return a }; take = legs(this, take, this.take(d.legs.take), (i) => pic(step(i)), (i) => on(step(i))) }
     const c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), turn: d.turn && curve(d.turn), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }
 

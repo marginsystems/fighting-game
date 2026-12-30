@@ -25,7 +25,7 @@ export const FIGHTERS = {
     name: 'SABLE', walk: 2.55, back: 2.05, start: 6, dash: 6.6, dashF: 17, backF: 20, jump: 6.5, drift: 2.7, gravity: 17.5, wide: .24, tall: 1.62, low: 1.08, chin: 1.1, weight: 1, hp: 1000, throwReach: .92, wallJump: true,
     moves: {
       A: { total: 16, chain: ['B', 'C', 'dA', 'dB', 'dC'], next: 'B', step: .25, hits: [H(5, 7, [.1, 1.12, .92, 1.5], { dmg: 34, stop: 5, stun: 16, guard: 11, level: 'high', kind: 'light' })] },
-      B: { total: 28, chain: ['C', 'dB', 'dC'], next: 'C', step: .45, hits: [H(8, 11, [.1, .78, 1.14, 1.3], { dmg: 66, stop: 8, stun: 21, guard: 14, push: 2.2 })] },
+      B: { total: 28, chain: ['C', 'dB', 'dC'], next: 'dB', step: .45, hits: [H(8, 11, [.1, .78, 1.14, 1.3], { dmg: 66, stop: 8, stun: 21, guard: 14, push: 2.2 })] },
       C: { total: 41, chain: [], next: 'fS', step: .7, hits: [H(14, 17, [.1, 1.02, 1.24, 1.85], { dmg: 106, stop: 11, stun: 27, guard: 18, push: 3.4, level: 'high', kind: 'heavy', wall: true, spin: true })] },
       dA: { total: 17, low: true, chain: ['dB', 'dC', 'B', 'C'], next: 'dB', hits: [H(5, 7, [.1, 0, 1.0, .42], { dmg: 30, stop: 5, stun: 15, guard: 10, level: 'low', kind: 'light' })] },
       dB: { total: 31, low: true, chain: ['dC'], hits: [H(9, 12, [.05, 0, 1.2, .36], { dmg: 62, stop: 8, stun: 22, guard: 13, level: 'low', trip: [1.2, 2.5] })] },
@@ -80,7 +80,7 @@ FIGHTERS.vesper = {
   ...SABLE, name: 'VESPER', walk: 2.4, back: 2.0, dash: 6.2, hp: 960,
   moves: {
     ...SABLE.moves,
-    B: { total: 34, chain: ['C', 'dB', 'dC'], next: 'C', step: .4, whole: true, hits: [H(9, 11, [.1, .7, 1.04, 1.3], { dmg: 32, stop: 5, stun: 20, guard: 15, push: .9, kind: 'light' }), H(17, 19, [.1, .9, 1.06, 1.7], { dmg: 42, stop: 6, stun: 21, guard: 13, push: 2.2, j: .8 })] },
+    B: { total: 34, chain: ['C', 'dB', 'dC'], next: 'dB', step: .4, whole: true, hits: [H(9, 11, [.1, .7, 1.04, 1.3], { dmg: 32, stop: 5, stun: 20, guard: 15, push: .9, kind: 'light' }), H(17, 19, [.1, .9, 1.06, 1.7], { dmg: 42, stop: 6, stun: 21, guard: 13, push: 2.2, j: .8 })] },
     C: { total: 38, chain: [], next: 'fS', step: .35, hits: [H(13, 16, [.1, 1.08, 1.4, 1.85], { dmg: 104, stop: 11, stun: 28, guard: 17, push: 3.2, level: 'high', kind: 'heavy', wall: true, spin: true })] },
     S: { name: 'FLASHPOINT', total: 48, special: true, one: 'B', shots: [{ at: 18, x: .74, y: 1.10, v: 5.4, r: .24, life: 1.7, dmg: 60, stop: 8, stun: 24, guard: 17, push: 2.8, kind: 'solid', look: 'fire' }] },
     'S+': { clip: 'S', cost: 1, name: 'FLASHPOINT', total: 48, special: true, one: 'B', pace: [[1, 17, 1.35]], shots: [{ at: 18, x: .74, y: 1.10, v: 7.2, r: .34, life: 1.4, dmg: 118, stop: 11, stun: 28, guard: 20, push: 3.4, kind: 'heavy', look: 'fire', tough: 1, trip: [3.0, 4.2] }] },
@@ -114,7 +114,7 @@ FIGHTERS.wren = {
   moves: {
     ...SABLE.moves,
     A: { total: 19, chain: ['AA', 'B', 'C', 'dA', 'dB', 'dC'], next: 'AA', step: .15, hits: [H(6, 8, [.1, .7, 1.16, 1.25], { dmg: 36, stop: 5, stun: 17, guard: 11, kind: 'light' })] },
-    AA: { total: 25, again: true, chain: ['B', 'C', 'dB', 'dC'], next: 'B', step: .3, hits: [H(9, 11, [.1, 1.1, 1.2, 1.7], { dmg: 52, stop: 6, stun: 20, guard: 13, level: 'high', kind: 'light' })] },
+    AA: { total: 25, again: true, chain: ['B', 'C', 'dB', 'dC'], next: 'dB', step: .3, hits: [H(9, 11, [.1, 1.1, 1.2, 1.7], { dmg: 52, stop: 6, stun: 20, guard: 13, level: 'high', kind: 'light' })] },
     B: { total: 31, chain: ['C', 'dB', 'dC'], next: 'C', step: .35, hits: [H(9, 12, [.1, .8, 1.3, 1.5], { dmg: 72, stop: 8, stun: 25, guard: 14, push: 2.9 })] },
     C: { total: 40, chain: [], next: 'S', step: .6, hits: [H(13, 16, [.1, 1.02, 1.26, 1.85], { dmg: 98, stop: 11, stun: 28, guard: 17, push: 3.0, level: 'high', kind: 'heavy', wall: true, spin: true })] },
     fC: { name: 'ARMADA', total: 48, chain: [], drive: [[3, 26, 3.0]], hits: [H(26, 29, [.0, 1.05, 1.02, 1.85], { dmg: 124, stop: 12, stun: 30, guard: 20, push: 3.4, level: 'high', kind: 'heavy', wall: true, spin: true, trip: [3.6, 3.8] })] },

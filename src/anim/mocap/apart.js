@@ -58,6 +58,12 @@ export function nearest(a, b, dir, strikes) {
   return out
 }
 
+// a shock runs through the floor along dir: the foot of b that it reaches first
+export function reached(b, dir) {
+  const B = b.xyz; let at = null; for (let i = 0; i < B.length; i += 4) if (/Foot$/.test(b.list[i / 4][4]) && (!at || (B[i] - at[0]) * dir < 0)) at = [B[i], B[i + 1], B[i + 2]]
+  return at
+}
+
 // so far a can go along dir before any part of it runs into b, but for the bones that strike. Parts that are already past each other do not count
 export function room(a, b, dir, strikes) {
   const A = a.xyz, B = b.xyz; let best = Infinity
