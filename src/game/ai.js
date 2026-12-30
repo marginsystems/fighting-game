@@ -15,6 +15,14 @@ export const LEVELS = [null,
   { delay: 13, pause: [2, 10], guard: .90, tech: .60, air: .80, punish: .97, drop: .015, confirm: 1, fire: 1, learn: 1, calm: 165, route: 5 },
 ]
 
+// Somebody who does the same thing again and again: [so many times in a row until it catches on, how often it then does the right thing about it, so many blows of any kind without a pause until it knows
+// that they only press]. The weak ones need longer and still slip.
+// The first opponent is mild: most people press one button in their first minute, and about one in four of them is to win. So he has a bad day in [.., so many of his fights, how often he then does the right thing]
+export const CATCH = [null, [5, .7, 7, .25, .1], [5, .65, 8], [4, .75, 8], [4, .95, 9], [4, .98, 9]]
+const SLOW = .015, ANYWAY = .1          // so much surer for every step a blow takes to come out, and against somebody who presses anything
+const HASTE = 16, REST = 60          // fewer steps than this between two blows are no pause, and after so many without one it expects nothing any more
+const LYING = ['held', 'float', 'wall', 'down', 'rise']
+
 // where a blow can start a combo, from easy to hard: [level, bars, route]. ^ jumps after them
 export const ROUTES = {
   sable: {
@@ -75,14 +83,15 @@ function urgency(m, me, foe) {
 
 const OPEN = { shots: [], phase: 'fight', p: 0, winner: -1 }
 
-// options may also be a plain number: the seed
+// options may also be a plain number: the seed. alert: false never catches on to somebody who hammers, for comparing
 export function createAI(options = {}) {
-  const { seed = 5, level = 3, style = 'even' } = typeof options === 'number' ? { seed: options } : options
+  const { seed = 5, level = 3, style = 'even', alert = true } = typeof options === 'number' ? { seed: options } : options
   const r = chance(seed), own = chance(seed + 77), step = Math.max(1, Math.min(5, Math.round(level))), S = STYLES[style] || STYLES.even; let Z = LEVELS[step]
-  const ring = Array.from({ length: 48 }, () => ({ state: 'idle', id: null, f: 0, count: 0, x: 0, y: 0, vx: 0, vy: 0, low: false, lag: 0 }))
-  const c = { me: null, foe: null, m: null, last: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0 }
+  const ring = Array.from({ length: 48 }, () => ({ state: 'idle', id: null, f: 0, count: 0, x: 0, y: 0, vx: 0, vy: 0, low: false, lag: 0, meter: 0 }))
+  const c = { me: null, foe: null, m: null, last: null, gap: 0, fwd: 0, back: 0, seen: ring[0], danger: null, late: 0, rut: null, any: false }
   const works = {}, habit = { jump: .1, low: .3, throw: .1, block: .3, crouch: .5, shoot: .1, on: .4, press: .3 }, met = {}
-  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0, hurt = -1, cover = 0
+  let now = 0, plan = null, name = '', start = null, judged = -1, guards = false, wasCount = -1, wasWay = 0, noise = 0, up = null, think = null, loose = null, reach = null, blocked = -99, again = 0, hurt = -1, cover = 0, braced = -1, wise = false
+  const tapped = [0, -99, -99, 0]
   const keys = (id) => keysOf(id, c.me.face), move = (f, id) => f.d.moves[id], data = (f, id) => frameData(f.who, id, c.m), between = (a, b) => Math.floor(a + (b - a + 1) * r())
   // how far a move reaches, counted from middle to middle
   const skin = (f) => (c.m?.meets ? f.d.front + NEAR : f.d.wide * 1.15)          // so far in front of its middle a body can be hit
@@ -91,20 +100,101 @@ export function createAI(options = {}) {
   // ---- what it sees
   function look(me, foe, m) {
     now++; Object.assign(c, { me, foe, m }); if (!reach) { reach = {}; Z = skill(step, me.who, m?.meets ? LEAN_FREE : LEAN, style) }
-    const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = foe.state === 'crouch' || ((foe.state === 'guard' || foe.state === 'hit') && foe.crouched); e.lag = foe.lag
+    const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = foe.state === 'crouch' || ((foe.state === 'guard' || foe.state === 'hit') && foe.crouched); e.lag = foe.lag; e.meter = foe.meter
     // nobody is equally quick every time. When the last blow it saw is an old friend it hesitates less, but it never knows more than two steps before its level allows
     const known = met[c.last] || 0; c.late = Z.delay + Math.max(-2, noise - Math.min(4, known * Z.learn)); c.seen = ring[(now - Math.min(now - 1, Math.round(c.late)) + 48) % 48]
     c.gap = Math.abs(foe.x - me.x); c.fwd = foe.x > me.x ? IN.R : IN.L; c.back = foe.x > me.x ? IN.L : IN.R; c.wall = EDGE - me.x * (foe.x > me.x ? -1 : 1); c.foeWall = EDGE - foe.x * (foe.x > me.x ? 1 : -1)
-    const s = c.seen
+    const s = c.seen, way = me.input & 3; if (way && way !== wasWay) tapped[way] = now; wasWay = way
     if (s.count !== wasCount) {
       wasCount = s.count; noise = Math.floor(own() * 6) - 2; const p = .12 + .1 * Z.learn, note = (k, on) => { habit[k] += ((on ? 1 : 0) - habit[k]) * p }
       if (s.state === 'attack') { c.last = s.id; met[s.id] = Math.min(8, (met[s.id] || 0) + 1); note('low', move(foe, s.id).hits[0]?.level === 'low'); note('throw', !!move(foe, s.id).grab); note('jump', false); note('shoot', !!move(foe, s.id).shots.length) }
       if (s.state === 'jump') { note('jump', true); note('shoot', false) } if (s.state === 'guard') { note('block', true); note('crouch', s.low) } if (s.state === 'hit') note('block', false)
-    }
+      notice(s)
+    } else if ((s.state === 'idle' || s.state === 'crouch' || s.state === 'walk') && ++rut.still > REST) { c.rut = rut.id = null; rut.n = rut.any = 0 }          // they stopped: all is forgotten
     // somebody who never stops pressing: better let them run into the guard
     if (c.gap < 2 && !frozen) habit.press += ((s.state === 'attack' ? 1 : 0) - habit.press) * .012 * Z.learn
     c.wild = Math.max(0, habit.press - .42) * Z.learn; c.danger = threat(s)
   }
+  // ---- somebody who does one thing over and over
+  // id: the blow they begin with, n: how often in a row   any: blows without a pause, whatever they are   last: the blow just before   still: steps without one, rest: so many as a rule   hot: they put fire in it whenever they can   did: my last answers
+  const rut = { id: null, n: 0, any: 0, last: null, still: 0, rest: 4, hot: false, did: [], count: -1, at: -99 }
+  function notice(s) {
+    if (!alert || s.count <= rut.count) return; rut.count = s.count          // its delay is never quite the same, so it may look at one moment twice
+    const { foe } = c, [need, , most] = CATCH[step], d = s.state === 'attack' ? move(foe, s.id) : null, less = (n) => { rut.n = Math.min(rut.n, need) - n; rut.any = Math.min(rut.any, most) - n * 2 }
+    // whoever blocks, jumps, goes back or grabs does something else
+    if (d ? d.grab || d.air : s.state === 'guard' || s.state === 'backdash') less(1); else if (s.state === 'squat' || s.state === 'jump' || (s.state === 'walk' && s.vx * (c.me.x - s.x) < 0)) less(2)
+    else if (d && !d.super && !(rut.last && move(foe, rut.last).next === d.clip)) {          // what comes by itself from the same button belongs to the blow before
+      const quick = rut.still < HASTE && now - rut.at < 90; if (quick) rut.any++; else if (rut.still >= HASTE) rut.any = Math.min(rut.any, need) - 1          // a blow after a long fall says nothing
+      if (d.hot) rut.hot = true
+      if (d.clip !== rut.id) { if (rut.n >= need) rut.n = need - 1; else { rut.id = d.clip; rut.n = 1 } } else if (quick) { rut.n++; rut.rest += (rut.still - rut.rest) * (rut.still < rut.rest ? .7 : .15) }
+    }
+    rut.last = d ? s.id : null; if (d) { rut.still = 0; rut.at = now }
+    if (rut.n < 0) rut.n = 0; if (rut.any < 0) rut.any = 0
+    c.any = rut.n < need; c.rut = !c.any ? rut.id + (rut.hot && s.meter >= 1 && move(foe, rut.id + '+') ? '+' : '') : rut.any >= most ? 'A' : null          // any: no telling which button comes next, the quickest one is to be expected
+  }
+  // does it do the right thing this time? A slow blow is easier to read than a quick one, and a guard helps against anything. Draws nothing as long as nobody repeats themselves
+  const wit = () => c.rut && r() < (dull() || CATCH[step][1] + (c.any ? ANYWAY : (first(move(c.foe, c.rut)) - 5) * SLOW))
+  const first = (d) => d.hits[0]?.from ?? d.shots[0]?.at ?? 0
+  // the first opponent has a bad day now and then. Which it is shows when it catches on for the first time in a fight
+  let day = null; const dull = () => { const [, , , often, badly] = CATCH[step]; if (often) day ??= r() < often ? badly : 0; return day }
+  // steps until a move can hit. A blade has to fly first
+  const out = (d) => (d.hits[0] && (!d.shots[0] || c.gap < d.hits[0].box[2] + .3) ? d.hits[0].from : null) ?? d.at?.[0] ?? (d.shots[0] ? d.shots[0].at + Math.max(0, c.gap - d.shots[0].x - .5) / d.shots[0].v * 60 : 99), ends = (d) => d.hits.at(-1)?.to ?? d.at?.[1] ?? out(d) + 3
+  // steps until their next blow is there, by the beat they keep, counted on from what it saw. 0: no telling, better keep the guard up
+  function due() {
+    const s = c.seen, next = move(c.foe, c.rut), all = next.total + rut.rest, f = s.f + c.late, d = s.state === 'attack' ? move(c.foe, s.id) : null
+    if (d ? f <= ends(d) : !(s.state === 'idle' || s.state === 'walk' || s.state === 'crouch')) return d ? Math.max(0, out(d) - f) : 0
+    const g = f - (d ? d.total : 0) - (c.any ? 0 : rut.rest); if (g < 0) return out(next) - g; if (c.any) return 0
+    return g % all <= ends(next) ? Math.max(0, out(next) - g % all) : all - g % all + out(next)
+  }
+  const ducks = (id) => { const h = move(c.foe, id).hits; return !c.any && h.length > 0 && h.every((b) => b.level === 'high' && c.me.d.low < b.box[1] + .05) }          // it goes over me when I am down
+  // does their string go on after this blow?
+  const goes = (id) => { const next = move(c.foe, id).next; return next && !move(c.foe, next).special && habit.on > .2 ? next : null }
+  // the guard against this blow. Down low it stays where it is, upright it gives ground
+  let squat = false
+  const facing = (id) => { const level = (move(c.foe, id).hits[0] || move(c.foe, id).shots[0])?.level; return c.back | (level === 'low' || ducks(id) || (level !== 'over' && squat) ? IN.D : 0) }
+  // which of my blows land before theirs does, when that one (id) needs t more steps
+  function openings(t, id = c.rut) {
+    const { me, foe } = c, theirs = move(foe, id), far = theirs.shots.length || c.any ? 99 : range(foe, me, id), under = ducks(id), soft = (armor, h) => armor && (armor[3] !== 'light' || h?.kind === 'light')
+    return Object.keys(me.d.moves).filter((n) => {
+      const d = move(me, n), reach = range(me, foe, n), h = d.hits[0], at = out(d) + 2, theirF = out(theirs) - t + at
+      if (d.air || d.cost || n === 'fG' || (d.grab && now < again) || reach < c.gap + .05 || over(n, theirs.low) || (!h && !d.grab && c.gap < 1.7)) return false
+      if (!d.grab && soft(theirs.armor, h) && theirF >= theirs.armor[0] && theirF <= theirs.armor[1]) return false          // they would shrug it off
+      if (at < t || (under && d.low) || (d.invulnerable && d.invulnerable[0] <= t && d.invulnerable[1] >= at - 2)) return true
+      if (soft(d.armor, theirs.hits[0]) && !(c.any && d.armor[3] === 'light') && theirs.hits.length === 1 && d.armor[0] < t && d.armor[1] >= t && at < t + 14) return true          // my own armour takes it
+      return c.gap - (h ? reach - h.box[2] - skin(foe) : 0) > far + .06          // from where they do not reach
+    })
+  }
+  // hits back, every time with something else
+  function* counter(list) {
+    const worth = (id) => { const d = move(c.me, id); return (40 + (d.dmg || 0) + [...d.hits, ...d.shots].reduce((sum, h) => sum + h.dmg, 0)) * (works['answer' + id] ?? 1) * (rut.did.includes(id) ? .2 : 1) }
+    let k = r() * list.reduce((sum, id) => sum + worth(id), 0); const id = list.find((x) => (k -= worth(x)) <= 0) || list[0]
+    rut.did = [id, ...rut.did].slice(0, 2); name = 'answer' + id; yield* id === 'G' ? grab('G') : strike(id)
+  }
+  // It knows what comes: walks up to where they just do not reach, or right up behind its guard, lets the string run out and hits back. calm: so long it only holds its guard
+  function* outwit(calm = 0) {
+    const { me, foe } = c, close = r() < .5; let n = calm + between(30, 60), count = -1, last = null, next = null, then = 0, up = 0, there = false
+    squat = c.any ? !Object.values(foe.d.moves).some((d) => !d.air && d.hits.some((h) => h.level === 'over')) : r() < .6
+    while (c.rut && (n-- > 0 || me.state === 'guard' || now < then || now < up)) {
+      calm--
+      if (me.state === 'guard') {
+        if (me.count !== count) { count = me.count; last = foe.state === 'attack' ? foe.id : null; next = last && goes(last); then = next ? now + out(move(foe, next)) + 8 : 0; if (now - blocked < 30) learnt(true); blocked = now }
+        if (me.stun <= 3 && last && !more(foe) && !next) { const list = openings(out(move(foe, c.rut)) - (data(foe, last).block ?? 0)); if (list.length) { yield* counter(list); return } }
+        yield facing(last && more(foe) ? last : next || c.rut); continue
+      }
+      if (now < then && me.free) { const list = openings(Math.max(0, then - now - 6), next); if (list.length && r() < .2) { yield* counter(list); return } yield facing(next); continue }          // the hole in their string
+      if (me.state === 'rise' || me.state === 'land') { yield facing(c.rut); continue }
+      if (!me.free) return
+      // they lie on the floor or get up: be there, with the guard up
+      if (LYING.includes(c.seen.state)) { if (c.gap < 1.3 || (c.seen.state === 'rise' && c.seen.f + c.late > RISE - 12)) there = true; yield there ? facing(c.rut) : tidy(c.fwd); continue }
+      there = false
+      const t = due(), far = move(foe, c.rut).hits.length ? range(foe, me, c.rut) : 1.1, list = calm > 0 ? [] : openings(t); if (list.length) { yield* counter(list); return }
+      if (c.danger?.shot && c.danger.t < 12 || (t < 10 && (c.gap < far + .15 || far < 1.2 || (c.any && c.gap < 3)))) up = now + 8
+      yield now < up ? facing(c.rut) : tidy(c.gap > far + .3 || (c.gap > far - .2 && (close || c.any)) ? c.fwd : facing(c.rut) & IN.D ? facing(c.rut) : 0)
+    }
+  }
+  // two taps the same way are a dash, and it did not mean one
+  const tidy = (k) => ((k & 3) && (k & 3) !== (c.me.input & 3) && now - tapped[k & 3] < 15 ? k & ~3 : k)
+
   // is something on its way that could hit me? level: how to block it. A blow is known from what was seen c.late steps ago, a blade once it has flown for c.late steps
   function threat(s) {
     const { me, foe, m } = c, d = s.state === 'attack' ? move(foe, s.id) : null, age = s.f + c.late
@@ -299,7 +389,7 @@ export function createAI(options = {}) {
 
   // ---- what worked is done more, what was punished is done less
   function judge() { if (!start) return; const { me, foe } = c, won = start.foe - foe.hp - (start.me - me.hp), k = name; works[k] = Math.max(.3, Math.min(2.2, (works[k] ?? 1) * (won > 25 ? 1 + .22 * Z.learn : won < -25 ? 1 - .35 * Z.learn : 1))); for (const q in works) works[q] += (1 - works[q]) * .015; start = null }
-  const take = (n, g) => { judge(); name = n; plan = g; start = { me: c.me.hp, foe: c.foe.hp } }
+  const take = (n, g, knows = false) => { judge(); name = n; plan = g; wise = knows; start = { me: c.me.hp, foe: c.foe.hp } }
 
   // m: the match. Without it the two fight on with nothing flying between them
   function read(me, foe, m = OPEN) {
@@ -315,33 +405,34 @@ export function createAI(options = {}) {
       plan = null
       if (hurt !== me.count) {
         hurt = me.count
-        cover = r() < Z.guard + .1 ? c.back | (habit.low > .3 || me.crouched ? IN.D : 0) : 0
+        cover = wit() ? facing(goes(foe.id || c.rut) || c.rut) : r() < Z.guard + .1 ? c.back | (habit.low > .3 || me.crouched ? IN.D : 0) : 0
       }
       return cover
     }
     if (me.state === 'float' || me.state === 'wall' || me.state === 'cinema') { plan = null; return 0 }
     if (me.state === 'down') { up ??= r() < .4 ? IN.U : r() < .3 ? IN.D : 0; plan = null; return up }
-    if (me.state === 'rise') { up = null; if (me.f < RISE - 9) return c.back; if (!plan) take('rise', getUp()) }
+    if (me.state === 'rise') { up = null; if (me.f < RISE - 9) return c.back; if (!plan) { if (wit()) take('outwit', outwit(), true); else take('rise', getUp()) } }
     else if (me.free || me.state === 'guard') {
       const d = c.danger
-      if (d && d.key !== judged) {
+      if (d && d.key !== judged && !(wise && !d.air && !d.shot)) {
         judged = d.key; const p = Math.min(.97, d.air ? Z.guard : Z.guard + (met[d.id] || 0) * .02 + c.wild * .5)
-        guards = r() < p
+        guards = r() < p || wit()
         if (d.air && !d.shot && r() < Z.air + habit.jump * .4 * Z.learn && me.free) { take('air', antiAir()) }
         else if (d.shot && me.free) { if (c.gap > 1.4 && r() < (.3 + habit.shoot) * Z.air * 1.3) take('through', through()); else if (guards) take('shield', shield()) }
         else if (guards && !(plan && name === 'guard')) take('guard', guard())
       }
-      if (me.state === 'guard' && name !== 'guard' && name !== 'wait' && name !== 'shield') take('guard', guard())
+      if (me.state === 'guard' && !wise && c.rut && braced !== me.count) { braced = me.count; if (wit()) take('outwit', outwit(), true) }          // once for each block, or everybody would find it sooner or later
+      if (me.state === 'guard' && !wise && name !== 'guard' && name !== 'wait' && name !== 'shield') take('guard', guard())
       if (blocked > 0 && now - blocked === 30) learnt(false)
     }
     for (let i = 0; i < 3; i++) {
-      if (!plan) { const [n, g] = choose(); take(n, g) }
+      if (!plan) { if (wit()) take('outwit', outwit(), true); else { const [n, g] = choose(); take(n, g) } }
       const n = plan.next(); if (!n.done) return n.value | 0
       plan = null; judge()
       const k = between(Z.pause[0], Z.pause[1])
       if (name !== 'pause' && k > 1 && me.free) {
         const chase = step >= 3 ? Math.max(0, urgency(m, me, foe)) : 0
-        take('pause', ready(Math.ceil(k * (1 - .8 * chase))))
+        if (wit()) take('pause', outwit(k >> 1), true); else take('pause', ready(Math.ceil(k * (1 - .8 * chase) * (c.rut ? .6 : 1))))
       }
     }
     return 0

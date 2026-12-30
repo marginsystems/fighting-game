@@ -5,6 +5,7 @@ import { Match, IN } from '../src/sim/match.js'
 import { createAI, STYLES, LEVELS, ROUTES, SHORTER } from '../src/game/ai.js'
 import { FREE_RULES } from '../src/sim/moves.js'
 import { duel } from './duel.js'
+import { mixed } from './mashers.js'
 import { apart } from './threads.js'
 import { rhythm } from './strings.js'
 
@@ -86,6 +87,7 @@ const player = (trick, who) => ({ who, play: (me, o, m) => { const f = o.x > me.
 test('level 5 beats every one-trick player', () => {
   for (const who of ['sable', 'mako']) for (const trick of Object.keys(TRICKS)) { let w = 0; for (let i = 0; i < 12; i++) if (duel(player(trick, who), { who: foe(who), level: 5, seed: i * 7 + 5 }).winner === 1) w++; assert.ok(w >= 7, `${who} wins by ${trick}: ${12 - w} of 12`) }
 })
-test('level 1 lets a beginner win who only knows one button', () => {
-  for (const who of ['sable', 'mako']) { let w = 0; for (let i = 0; i < 12; i++) if (duel(player('mash', who), { who: foe(who), level: 1, seed: i * 7 + 1 }).winner === 0) w++; assert.ok(w >= 8, `${who} won ${w} of 12`) }
+test('level 1 lets a beginner win who mixes blows, blocks and throws, but not one who only knows one button', () => {
+  const wins = (who, play) => { let w = 0; for (let i = 0; i < 12; i++) if (duel(play(i), { who: foe(who), level: 1, seed: i * 7 + 1 }).winner === 0) w++; return w }
+  for (const who of ['sable', 'mako']) { const w = wins(who, (i) => ({ who, play: mixed(i + 1) })), one = wins(who, () => player('mash', who)); assert.ok(w >= 8, `${who} won ${w} of 12`); assert.ok(one <= 6, `${who} won ${one} of 12 with one button`) }
 })

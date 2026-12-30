@@ -55,12 +55,13 @@ test('a tape is small and gives back every step', () => {
   const t = createTape({ who: ['sable', 'mako'], rules: { rounds: 2 } }), all = []; for (let i = 0; i < 4000; i++) { const a = (i >> 5) & 3, b = (i >> 7) & 1 ? 16 : 0; if (i % 900 === 0) t.mark('m' + i); all.push([a, b]); t.step(a, b) }
   const text = JSON.stringify(t.data); assert.ok(text.length < 2500, `${text.length}`); const r = readTape(text), marks = []; for (const want of all) { for (const x of r.marks()) marks.push(x); assert.deepEqual(r.keys(), want) } assert.ok(r.over); assert.deepEqual(r.keys(), [0, 0]); assert.deepEqual(marks, ['m0', 'm900', 'm1800', 'm2700', 'm3600']); for (const more of [{ steps: undefined }, { steps: '9' }, { steps: -1 }, { who: ['mako', 'mako'] }, { who: ['sable'] }, { who: ['constructor', 'mako'] }, { keys: [1, 'x', 2] }, { marks: 3 }, { marks: [null] }, { marks: [3] }, { marks: [[1.5, 'fight']] }, { marks: [[0, 7]] }, { marks: [[500, 'fight'], [0, 'start']] }, { keys: [1, 2, -1] }, { v: 2 }]) assert.throws(() => readTape({ ...t.data, ...more }), JSON.stringify(more)); assert.throws(() => readTape('{}'))
 })
-test('a new player lands a blow within five seconds, and beats the first opponent with one button more often than not', async () => {
+test('a new player lands a blow within five seconds, and beats the first opponent more often than not by trying four buttons and stepping back', async () => {
   let wins = 0; const n = 12
   for (let i = 0; i < n; i++) {
     const t = table(), { g, until, key, run } = t; t.memory.data.fights = i % 3; g.start(); run(i * .37); await t.enter('ladder', i % 2 ? 'mako' : 'sable'); until(() => g.match.phase === 'fight', 8); let first = 0, time = 0; t.events.on('hit', (e) => { if (e.by === 0 && !first) first = time })
-    // walks toward the other one and presses one button, about four times a second
-    while (!(g.match.phase === 'ending' && g.match.match) && g.match.phase !== 'daze' && time < 240) { const [p, q] = g.match.f, far = Math.abs(p.x - q.x) > 1.25, way = q.x > p.x ? 'KeyD' : 'KeyA'; if (far) { key(way); run(.12); key(way, false) } key('KeyJ'); run(.06); key('KeyJ', false); run(.18); time += far ? .36 : .24 }
+    // walks toward the other one and presses something, about four times a second, and after three blows steps back for a moment
+    let blows = 0; const tap = ['KeyJ', 'KeyJ', 'KeyK', 'KeyL', 'KeyJ', 'KeyU']
+    while (!(g.match.phase === 'ending' && g.match.match) && g.match.phase !== 'daze' && time < 240) { const [p, q] = g.match.f, far = Math.abs(p.x - q.x) > 1.25, way = q.x > p.x ? 'KeyD' : 'KeyA'; if (far) { key(way); run(.12); key(way, false) } const hit = tap[blows++ % tap.length]; key(hit); run(.06); key(hit, false); run(.18); time += far ? .36 : .24; if (blows % 3 === 0) { const back = way === 'KeyD' ? 'KeyA' : 'KeyD'; key(back); run(.3); key(back, false); time += .3 } }
     assert.ok(first > 0 && first < 5, `first blow after ${first.toFixed(1)} seconds`); if (g.match.winner === 0) wins++
   }
   assert.ok(wins > n * .6, `${wins} of ${n}`)
