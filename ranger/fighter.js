@@ -1,0 +1,98 @@
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {loadMage} from './mageWardrobe.js'
+import {mageRig} from './mageRig.js'
+import {createMageFace} from './wardrobe/mage-face.ts'
+
+const probes = /* glsl */`
+varying vec3 pointWorld;
+uniform highp sampler3D tField;
+uniform vec3 uFieldAt[2], uFieldStep[2], uFieldN[2];
+uniform vec2 uWarm;
+uniform vec4 uFlashAt[4];
+uniform vec3 uFlashCol[4];
+vec3 probeLight(vec3 n) {
+  vec3 cell = (pointWorld - uFieldAt[0]) / uFieldStep[0];
+  vec3 uvw = (clamp(cell, vec3(0.), uFieldN[0] - 1.) + .5) / uFieldN[0];
+  vec3 blocks = (vec3(0., 2., 4.) + step(vec3(0.), -n) + uvw.z) / 12.;
+  vec3 result = vec3(0.);
+  for (int i = 0; i < 3; i++) {
+    vec3 at = vec3(uvw.xy, blocks[i]);
+    result += n[i] * n[i] * (texture(tField, at).rgb * uWarm.x
+      + texture(tField, at + vec3(0., 0., .5)).rgb * uWarm.y);
+  }
+  for (int i = 0; i < 4; i++) {
+    vec3 d = uFlashAt[i].xyz - pointWorld;
+    float r = length(d), w = max(0., 1. - r / max(uFlashAt[i].w, .001));
+    // The point lights already provide directional highlights. Only add
+    // soft local scatter here, so the skin and fabric retain their detail.
+    result += uFlashCol[i] * .054 * w * w / (.14 + r * r);
+  }
+  return result;
+}`
+
+function addLight(stage,mat){
+  const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+  mat.envMapIntensity=.54
+  mat.customProgramCacheKey=()=>key+'-dawn-foundry'
+  mat.onBeforeCompile=(shader,renderer)=>{
+    compile.call(mat,shader,renderer)
+    const {field,steel}=stage,{uFlashAt,uFlashCol}=steel.shared
+    Object.assign(shader.uniforms,field.uniforms,{uFlashAt,uFlashCol})
+    shader.vertexShader='varying vec3 pointWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n pointWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+    shader.fragmentShader=probes+'\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight += .64*diffuseColor.rgb*(1.-metalnessFactor)*probeLight(normalize(normal*mat3(viewMatrix)));\n#include <opaque_fragment>')
+  }
+}
+
+// Byte buffers are cached by cast.js. Each seat owns a fresh skeleton,
+// textures, expression channels and secondary motion, even in mirror matches.
+export async function createDawn(stage, read) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const mage = await loadMage(async path => loader.parseAsync(await read(path), ''))
+  const {scene, meshes} = mage
+  const {group, actor, where, pose, reset} = mageRig(mage)
+  const face = createMageFace(scene)
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const cloth = new Map(), materials = new Set()
+  for (const mesh of meshes) {
+    const m = mesh.material
+    if (materials.has(m)) continue
+    if (stage) addLight(stage, m)
+    materials.add(m)
+    if (['outfit','dawn_inlay','onyx_satin'].includes(m.name) ||
+        (mesh.userData.garment === 'Mage_Halter' && m.name === 'skin')) cloth.set(m, m.color.clone())
+  }
+  let flinch = 0
+  actor.body = {
+    group, meshes, where, who: 'ranger',
+    mirror(on) {
+      for (const [m, c] of cloth) {
+        m.color.copy(c)
+        if (on) m.color.setRGB(c.b * 1.35, c.g * .44, c.r * .61)
+      }
+    },
+    reset() { reset(); flinch = 0 },
+    setPose: pose,
+    hurt({power}) { flinch = Math.max(flinch, .08 + power * .18) },
+    update(dt, real) {
+      flinch = Math.max(0, flinch - real)
+      face.step(real, !!reduced?.matches, flinch > 0 || actor.clip !== 'idle')
+    },
+    dispose() {
+      const resources = new Set()
+      group.traverse(node => {
+        if (!node.isMesh) return
+        resources.add(node.geometry)
+        if (node.skeleton) resources.add(node.skeleton)
+        resources.add(node.material)
+        for (const t of Object.values(node.material)) if (t?.isTexture) resources.add(t)
+      })
+      for (const r of resources) r.dispose()
+      group.removeFromParent()
+    }
+  }
+  actor.bone = where
+  return actor
+}

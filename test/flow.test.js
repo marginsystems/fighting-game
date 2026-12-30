@@ -289,3 +289,29 @@ test('whoever picks a fighter who is still being built is told so, until the fig
   g.act('pick', pick); assert.equal(ui.toasted, 'Vesper is on the way'); g.act('back', { from: 'select' }); assert.equal(ui.toasted, '', 'given up')
   g.act('play', { mode: 'versus' }); await soon(); g.act('pick', pick); assert.equal(ui.toasted, 'Vesper is on the way'); come(); await soon(); assert.equal(ui.toasted, '', 'the fighter is there'); assert.notEqual(g.flow.place, 'select')
 })
+
+test('Dawn Mage keeps each recorded opponent’s own moves and stats on either side', () => {
+  // Dawn uses one body and shares her entry across both tables. Only the
+  // recorded table has Vesper, Flint, Wren and Bram. Using the free table for
+  // a mixed pair silently changes those four to Sable or Mako.
+  const roster = Object.keys(FIGHTERS)
+  for (const id of roster) for (const who of [['ranger', id], [id, 'ranger']]) {
+    const { g, world } = table({ roster })
+    world.cast.forEach((h, i) => Object.assign(h, { id: who[i], mocap: who[i] !== 'ranger' }))
+    world.recorded = world.cast.some(h => h.mocap)
+    world.mocap = world.cast.every(h => h.mocap)
+    g.begin({ who })
+    assert.equal(g.free, id === 'ranger')
+    assert.deepEqual(g.match.f.map(f => f.kit), who)
+    for (const f of g.match.f) assert.ok(f.d === FIGHTERS[f.kit], f.kit)
+  }
+  for (const id of Object.keys(FREE)) {
+    const { g, world } = table({ roster: Object.keys(FREE) })
+    world.recorded = world.mocap = false
+    world.cast[0].id = id
+    world.cast[1].id = 'ranger'
+    g.begin({ who: [id, 'ranger'] })
+    assert.equal(g.free, true)
+    assert.ok(g.match.f[0].d === FREE[id])
+  }
+})

@@ -19,6 +19,7 @@
 .side.p2 { right: calc(3.4em + var(--safe-r)); width: calc(50% - 8em - var(--safe-r)) }
 .pick { --team: #ff9c74 }
 :is(.pick, .side)[data-who=mako] { --team: #a7ddf4 }
+:is(.pick, .side)[data-who=ranger] { --team: #c8b4ff }
 .side.p2 .flip { transform: scaleX(-1) }
 .flip { position: relative; filter: drop-shadow(0 1px 1px #0a0807) }
 .flip::after { content: ''; position: absolute; inset: auto 0 0; height: max(1px, .24em); background: linear-gradient(90deg, var(--team), transparent 85%); transform: skewX(-18deg) }
@@ -65,6 +66,7 @@
 @container (max-width: 230px) {
   .under { gap: .7em; width: calc(100% - 4em) }
   .name { font-size: 2.55em }
+  [data-who=ranger] .name { font-size: min(2.55em, 12cqw); letter-spacing: .02em }
   .mark { width: 1em; height: 1.6em }
   .seat { min-width: 2em; padding-inline: .28em }
   .wins { gap: .5em }
@@ -180,6 +182,8 @@
 .cast { margin: 0; width: 100%; height: 8em; flex: none } .result .col { width: max(17em, 25em * var(--d)) } .result .cast { --block: 1; height: auto; aspect-ratio: 1 / .87 } .result.right .scrim { transform: scaleX(-1) } [data-shape=wide] .result.right .scrim.slim { background: linear-gradient(90deg, rgba(8, 8, 8, .93), rgba(8, 8, 8, .90) calc(20em * var(--d)), rgba(8, 8, 8, .85) var(--edge), rgba(8, 8, 8, .50) calc(var(--edge) + 8.6em * var(--d)), rgba(8, 8, 8, .16) calc(var(--edge) + 16.6em * var(--d)), transparent calc(var(--edge) + 24.6em * var(--d))) } [data-shape=low] .result.right .scrim.slim { background: linear-gradient(90deg, rgba(8, 8, 8, .93), rgba(8, 8, 8, .90) 20%, rgba(8, 8, 8, .84) 38%, rgba(8, 8, 8, .46) 45%, rgba(8, 8, 8, .14) 52%, transparent 58%) } :is([data-shape=wide], [data-shape=low]) .result.right .col { left: auto; right: calc(6.4em * var(--d) + var(--safe-r)) } .lead { height: 1.4em; margin: 1.3em 0 1.1em; font-size: calc(1.15em * var(--t)); line-height: 1.4; color: var(--bone) }
 .table { margin: 0 0 1.6em; font-size: calc(1em * var(--t)) } .tr { display: grid; grid-template-columns: 1fr 4.5em 4.5em; align-items: center; height: round(var(--h, 2.15em) / var(--t), 2px); line-height: round(1.4em, 2px) } .tr .n { display: flex; justify-content: flex-end; font: 640 calc(1.75em / var(--t)) "LR Display", sans-serif; line-height: round(1em, 2px); letter-spacing: .02em; color: rgba(241, 240, 237, .62) } .tr .n.won { color: #fbfaf8 } .tr .wheel { width: .6em; height: round(1.1em, 2px) } .tr .wheel b { height: round(1.1em, 2px); line-height: round(1.1em, 2px) }
 .tr > span:first-child { color: var(--dim) }
+.table.long .th .n { font-size: 1.1em; white-space: nowrap; letter-spacing: 0 }
+[data-shape=mini] .table.long .th .n { font-size: .98em }
 
 /* ---- fighter select ---- */
 .pick { position: absolute; bottom: calc(7.6em * var(--d) + var(--safe-b)); width: calc(25.5em * var(--d)) } .pick.p1 { left: calc(5em * var(--d) + var(--safe-l)) } .pick.p2 { right: calc(5em * var(--d) + var(--safe-r)); text-align: right } .pick .cast { height: calc(9.8em * var(--d)); margin: calc(1.5em * var(--d)) 0 calc(1.6em * var(--d)) }
@@ -330,8 +334,18 @@
 [data-shape=tall] .duel-menu { left: 7vw; width: 86vw; background: #0e0c0bdb; padding: 1.3em; border-top: 2px solid var(--hot) }
 [data-shape=tall] .select .name_ { font-size: min(1.6em, 5.5vw); padding-inline: .22em }
 [data-shape=tall] .select .names, [data-shape=tall] .select .roster { gap: .2em }
-/* six names: smaller letters where the row would run over the edge, and in the small box the row ends before the sound button */
+/* Keep multiword names together under the moving selection plates. */
+.name_ span, .tab span { white-space: nowrap }
+.moves .tabs { flex-wrap: wrap; justify-content: flex-end; row-gap: .3em }
+[data-shape=tall] .moves .tabs { justify-content: flex-start; row-gap: 0 }
+[data-shape=mini] .moves .tab { font-size: 1.4em }
+/* On small screens the full roster needs room beside the sound button. */
 [data-shape=tall] .select .many .name_ { font-size: min(1.6em, 4.1vw); padding-inline: .16em } [data-shape=tall] .select .many .names { gap: .78em } [data-shape=tall] .many .nudge { margin-inline: -.35em } [data-shape=mini] .many { right: calc(2.5em + var(--safe-r)) } [data-shape=mini] .many .names { gap: .3em } [data-shape=mini] .many .name_ { font-size: 1.36em; padding-inline: .4em }
+[data-shape=tall] .select .many .names:has(.name_:nth-child(6)) { flex-wrap: wrap; max-width: 20em; row-gap: 0; justify-content: center }
+[data-shape=tall] .select:has(.name_:nth-child(6)) .pick { bottom: calc(6em + 44px + var(--safe-b)) }
+[data-shape=mini] .select .many .name_ { font-size: min(1.36em, 3.75vw) }
+[data-shape=mini] .select .many:has(.name_:nth-child(6)) .name_ { font-size: min(1.36em, 3.05vw) }
+:is([data-shape=wide],[data-shape=low]) .many .name_ { font-size: min(1.9em, 3.1vw) }
 [data-shape=tall] .save-pick { top: calc(4.6em + var(--safe-t)); max-width: 90% }
 :is([data-shape=mini],[data-shape=low]) .duel-menu { gap: .3em; max-height: 94%; left: max(7em, var(--safe-l) + 60px) }
 :is([data-shape=mini],[data-shape=low]) .duel-menu .big { font-size: 2.6em }

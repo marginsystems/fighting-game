@@ -1,5 +1,5 @@
 // Choosing fighters, and the moment before the fight. The middle stays free for the real bodies.
-import { styleOf } from '../fighter/roster.js'
+import { first } from '../game/ladder.js'
 import { move, later, SNAP, SOFT, HIT } from './spring.js'
 import { el } from './dom.js'
 import { words } from './controls.js'
@@ -30,7 +30,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     s.box.append(box); s.put(box, { x: i ? 50 : -50 }); return { box, tag, name, line, stats, cast: casting(foundry, name, '', { px: 'high', align: i ? 'right' : 'left', gap: .005 }, { heat: 1.2, pour: 0 }) }
   })
   // the row at the bottom: the names, and the plate of each player lying on one of them
-  const names = WHO.map((w, k) => el('div.name_', { role: 'button', tabindex: '-1', 'aria-label': NAME(w), onclick: () => { const i = now(); if (at[i] === k) lock(i); else turn(i, k - at[i]) } }, el('span', NAME(w)))), row = el('div.names', names), marks = ['', 'warm'].map((tone) => marker(row, names.map((e) => e.firstChild), { tone }))
+  const names = WHO.map((w, k) => el('div.name_', { role: 'button', tabindex: '-1', 'aria-label': NAME(w), 'data-who': w, onclick: () => { const i = now(); if (at[i] === k) lock(i); else turn(i, k - at[i]) } }, el('span', NAME(w)))), row = el('div.names', names), marks = ['', 'warm'].map((tone) => marker(row, names.map((e) => e.firstChild), { tone }))
   const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster' + (WHO.length > 4 ? '.many' : ''), side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
 
   // which key confirms: a gamepad has its own button once its player has touched it here, a finger taps the name
@@ -56,19 +56,23 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   const aim = () => { const f = names[at[now()]]; for (const e of names) e.tabIndex = e === f ? 0 : -1; f.focus({ preventScroll: true }) }
   const turn = (i, by) => {
     if (done[i] || ended || !by) return; const n = WHO.length; if (!mirror && n === 2 && done[1 - i]) return marks[i].nudge(Math.sign(by))          // the other one is taken
-    if (mirror) at[i] = (at[i] + by + n) % n; else at = [(at[0] + by + n) % n, (at[1] + by + n) % n].map((v, k) => (n === 2 ? v : k === i ? v : at[k])); if (mode !== 'versus') at[1] = WHO.indexOf(styleOf(WHO[at[0]]) === 'sable' ? 'mako' : 'sable'); show(0); show(1); tags(); mark(); aim(); act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
+    at[i] = (at[i] + by + n) % n
+    if (mode !== 'versus') at[1] = WHO.indexOf(first(WHO[at[0]]))
+    else if (!mirror && n === 2) at[1 - i] = 1 - at[i]
+    show(0); show(1); tags(); mark(); aim(); act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
   }
   const lock = (i) => {
     if (done[i] || ended) return; done[i] = true; marks[i].flash(); const c = sides[i].cast.slot; if (c) { c.v.set({ heat: 1.3 }).to({ heat: 0 }, { f: .62, z: 1 }); c.v.kick({ scale: .9 }, HIT); c.v.to({ scale: 1 }, HIT); c.spark(70, .8) } tags()
     if (mode !== 'versus' && !(mirror && mode === 'training')) done[1] = true
     if (done[0] && done[1]) { ended = true; tags(); const mine = ++last; later(.6, () => { if (ended && mine === last) act('pick', { p1: WHO[at[0]], p2: WHO[at[1]], mode }) }) }
+    else aim()
   }
   nav.watch(() => { if (kit.now === s) tags() })          // a finger after a key, or the other way round
   s.on = (cmd, { player = 0, device } = {}) => {
     // alone, both halves of the keyboard belong to you; with two players each has their own
     const i = mode === 'versus' ? (player < 0 ? 0 : player > 1 ? 1 : player) : done[0] ? 1 : 0; if (device && device !== with_[i]) { with_[i] = device; tags() }
     if (cmd === 'left' || cmd === 'right') turn(i, cmd === 'left' ? -1 : 1); else if (cmd === 'up' || cmd === 'down') turn(i, 1); else if (cmd === 'ok') lock(mode === 'versus' && done[i] && !mirror ? 1 - i : i)          // whoever is ready may also start for the other one, who has only one fighter left
-    else if (cmd === 'back') { const k = mode === 'versus' ? i : done[0] ? 0 : i; ended = false; if (done[k]) { done[k] = false; if (mode !== 'versus') done[1] = false; tags() } else act('back', { from: 'select' }) }
+    else if (cmd === 'back') { const k = mode === 'versus' ? i : done[0] ? 0 : i; ended = false; if (done[k]) { done[k] = false; if (mode !== 'versus') done[1] = false; tags(); aim() } else act('back', { from: 'select' }) }
     return true
   }
   s.fill = (d = {}) => { mode = d.mode || 'ladder'; mirror = !!d.mirror; s.box.classList.toggle('online-choice', mode === 'online'); const a = WHO.indexOf(d.p1), b = WHO.indexOf(d.p2); at = [a < 0 ? 0 : a, b < 0 ? (a === 1 ? 0 : 1) : b]; if (!mirror && at[0] === at[1]) at[1] = (at[0] + 1) % WHO.length; done = [false, false]; ended = false; tags() }

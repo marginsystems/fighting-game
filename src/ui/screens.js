@@ -3,7 +3,7 @@ import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { list, words } from './controls.js'
 import { arrow, cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
-import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
+import { basics, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
 import { createMaker } from './maker.js'
@@ -86,7 +86,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   const pause = () => {
     const s = sheet('pause', { label: 'Paused' }), h = el('h2.big', 'Paused'), body = el('div.body'); s.box.append(el('div.col', h, body)); s.put(h)
     s.fill = (d = {}) => {
-      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => open(screens.options(), true) }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, { text: 'Restart', go: () => act('restart') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave the fight', go: () => act('title') }]
+      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, { text: 'Restart', go: () => act('restart') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave the fight', go: () => act('title') }]
       if (s.list && s.for === !!d.training) return; s.for = !!d.training; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     s.fill(); return s
@@ -111,11 +111,13 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     return s
   }
   // what the dummy does and what training shows
+  const thirdDrill = (who) => who === 'ranger' ? 'Double jab' : 'Air chase'
   const options = () => {
+    const route = el('span')
     const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') },
-      { kind: 'pick', text: 'Combo drill', name: 'drill', value: config.drill, options: [['ground', 'Ground chain'], ['sweep', 'Low sweep'], ['air', 'Air chase'], ['off', 'Off']], change: train('drill') },
-      { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { open(screens.moves(), true); act('moves') } }])
-    s.fill = () => { for (const n of ['dummy', 'drill', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
+      { kind: 'pick', text: 'Combo drill', name: 'drill', value: config.drill, options: [['ground', 'Ground chain'], ['sweep', 'Low sweep'], ['air', route], ['off', 'Off']], change: train('drill') },
+      { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { screens.moves().fill({ who: all.pause?.who }); open(screens.moves(), true); act('moves') } }])
+    s.fill = () => { route.textContent = thirdDrill(all.pause?.who); for (const n of ['dummy', 'drill', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
   }
   const train = (name) => (value) => { config[name] = value; panel.look(); act('train', { name, value }) }
 
@@ -130,7 +132,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const L = labels(); pages.forEach((page, i) => page.replaceChildren(...moveList(WHO[i]).flatMap(([group, rows]) => [el('h3.head', group), ...rows.map((r) => row('', r.name, keys(r.steps, L), cell('n', String(r.damage)), cell('n.more', String(r.start)), cell('n.more.' + (r.even[0] === '+' ? 'plus' : r.even ? 'minus' : 'none'), r.even || '·'), cell('g.more', r.guard)))]),
         el('h3.head', 'Combos'), ...combos(WHO[i]).map((c, n) => row('.run', `Combo ${n + 1}`, el('span.in', { role: 'cell' }, c.map((steps) => el('span.hit_', signs(steps, L)))))),
         el('h3.head', 'Last rites'), ...endings(WHO[i]).map((f, n) => row('.say', f.name, keys(f.steps, L), cell('tx', n ? '' : 'When your rival sways at the end.'))),
-        el('h3.head', 'Basics'), ...BASICS.map(([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text)))))
+        el('h3.head', 'Basics'), ...basics(WHO[i]).map(([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text)))))
     }
     const turn = (w, now) => { const i = WHO.indexOf(w), d = i > WHO.indexOf(who) ? 1 : -1, same = w === who; who = w; tab.forEach((e, k) => { e.setAttribute('aria-selected', String(k === i)); e.tabIndex = k === i ? 0 : -1 }); plate.to(i, now); pages.forEach((p, k) => { if (k === i) { if (!same) p.m.set({ x: 40 * d }); p.m.to({ x: 0, o: 1 }, SOFT) } else p.m.to({ x: -40 * d, o: 0 }, SNAP); p.setAttribute('aria-hidden', String(k !== i)) }); if (!now) bar.look() }
     const glide = springs({ y: 0 }, ({ y }) => { if (now === s) roll.scrollTop = y })
@@ -147,6 +149,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); s.list.side = right ? -1 : 1; for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
       const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
       const best = d.winnerSide ?? (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
+      table.classList.toggle('long', d.names?.some((n) => n.length > 6) ?? false)
       const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n' + won(0), { role: 'columnheader' }, names[0]), el('span.n' + won(1), { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v, i) => { const e = el('span.n' + won(i), { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a, 0), cell(b, 1)) }))
       s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: .32 + i * .03 }))
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
@@ -154,8 +157,9 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     }
     // a line that is longer than the column takes two rows, and everything under it makes room
     const room = () => { const h = sub.now.offsetHeight; if (h) sub.box.style.height = h + 'px' }
-    s.came = () => fonts().then(() => { if (now !== s) return; room(); cast ||= casting(foundry, name, s.text.split(' '), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
-    s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, t.toUpperCase().split(' '), { px: 'high' }).spec())
+    const lines = (text) => text.split(/ (?=WINS$)/)
+    s.came = () => fonts().then(() => { if (now !== s) return; room(); cast ||= casting(foundry, name, lines(s.text), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
+    s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, lines(t.toUpperCase()), { px: 'high' }).spec())
     s.went = () => { cast?.hide(); cast = null }; s.fit = () => { room(); cast?.size() }; return s
   }
 
@@ -218,7 +222,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       cue.hidden = !progress || !!now
       if (!d) return
       const steps = combos(d.who)[d.index], keys = labels(0, d.device)
-      const title = d.note || ['Low sweep', 'Ground chain', 'Air chase'][d.index]
+      const title = d.note || ['Low sweep', 'Ground chain', thirdDrill(d.who)][d.index]
       cue.dataset.result = d.note === 'Complete' ? 'done' : d.note ? 'lost' : ''
       cue.replaceChildren(el('strong', title), ...steps.map((step, i) => {
         const state = i < d.at ? 'landed' : i === d.at ? 'next' : 'waiting'

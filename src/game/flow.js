@@ -6,6 +6,7 @@ import { duel, roomCode } from './online.js'
 import { FINISHERS } from '../sim/moves.js'
 import { IN, CHOOSE } from '../sim/match.js'
 import { frameData } from '../sim/frames.js'
+import { NAME as name } from '../ui/facts.js'
 import { createAI } from './ai.js'
 import { createRun, against, arcade, RUNGS } from './ladder.js'
 import { createDrill } from './drills.js'
@@ -19,7 +20,6 @@ const BUTTONS = IN.A | IN.B | IN.C | IN.S | IN.T | IN.G | FINGER, READY = 72, NE
 // who sits in front of the screen: [left, right]
 const PEOPLE = { online: [true, true], ladder: [true, false], training: [true, false], versus: [true, true] }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) } }
-const name = who => who[0].toUpperCase() + who.slice(1)
 
 export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face, score = arcade }) {
   const { host, roster } = game
@@ -37,7 +37,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   // ---- a match starts
   // entrance or win pose: a scene of its own where there is one, otherwise a plain shot of so many steps. A scene has its own clock and says itself when it is over
-  const pose = (what, f, blend = 0) => { const id = `${what}_${f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
+  const pose = (what, f, blend = 0) => { const id = `${what}_${f.d?.presentation ?? f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   let acts = [], wait = 0; const enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
   function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
@@ -125,6 +125,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // both stand face to face behind the choice, close enough to be seen between the names
   const stand = (tune) => { const now = place; begin('demo', { tune }); place = now; game.match.f.forEach((f, i) => { f.x = f.prevX = i ? .95 : -.95 }); shots.play('select', { x: 0, face: 1 }) }
+  const showSelection = () => ui.select?.({ mode, p1: pair[0], p2: pair[1], mirror: mode === 'versus' && roster.length > 2 })
   function select(what) {
     disconnect()
     quit()
@@ -135,7 +136,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     place = 'select'
     input.active = false
     game.paused = false
-    safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1], mirror: mode === 'versus' && roster.length > 2 }))
+    safe(showSelection)
     prepare(pair, switched => switched ? stand() : swap(() => stand()))
   }
   // On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
@@ -155,7 +156,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       if (request !== loading) return
       arrived(); if (place !== 'select') return
       pair = game.pair
-      ui.select({ mode, p1: pair[0], p2: pair[1] })
+      showSelection()
       ui.toast?.('Fighter could not load. Choose again.')
     })
   }
@@ -316,7 +317,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   function finish(m) {
     if (kind === 'online') { session?.result(); leaving = false; if (ui.open) shut() }
-    over = true; const side = m.winner, w = m.f[side], perfect = w.hp >= w.max; events.send('win', { side, perfect }); if (perfect) say('untouched'); last = tape?.data || last; hints.on = false
+    over = true; const side = m.winner, w = m.f[side], perfect = w.hp >= w.max; events.send('win', { side, perfect, ...(w.d?.presentation && { presentation: w.d.presentation }) }); if (perfect) say('untouched'); last = tape?.data || last; hints.on = false
     if (kind === 'show') { pose('win', w, 1.1); return later(3.2, player ? () => { place = 'off'; title() } : show) }
     song('victory'); if (cinema.now()) return then(.9, side)          // the last picture of a finisher stays
     then(pose('win', w, 1.1) ? 3.4 : 1.5, side)

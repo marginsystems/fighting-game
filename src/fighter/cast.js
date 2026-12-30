@@ -35,9 +35,13 @@ function bytes(url) {
   return files.get(url)
 }
 
-export async function createFighterOf(id, { renderer, quality }) {
+export async function createFighterOf(id, { renderer, quality, stage }) {
   const who = styleOf(id), fighters = (await local())?.fighters
   const own = fighters?.[id] || fighters?.[who], h = { id, who, clock: 0, cycle: 0, face: 0 }
+  if (id === 'ranger') {
+    const { createDawn } = await import('../../ranger/fighter.js')
+    return createDawn(stage, path => bytes(BASE + path))
+  }
   if (own) {
     const skin = fighters[id] ? id : who
     const url = BASE + 'local/' + own.file, takes = own.takes && BASE + 'local/' + own.takes

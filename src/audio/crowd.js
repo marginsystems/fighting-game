@@ -1,3 +1,5 @@
+import { soundOf } from './fight.js'
+
 // Sixty workers on the walkways. They talk and wait, breathe in at a heavy blow, cheer a good turn, and beat the railings when somebody is nearly down.
 export function createCrowd(M, music) {
   let mood = 0, last = 0, murmur = null, chant = null, singing = 0, free = {}, chain = 0, hurt = 1, open = true, bed = 0, called = '', turned = 0
@@ -35,7 +37,7 @@ export function createCrowd(M, music) {
       // the chant builds: it begins on the beat of the music when somebody is under a third, and grows as they fall
       const k = open && hurt < .33 && music.song !== 'menu' ? .35 + .65 * (1 - hurt / .33) : 0
       // they call the one who is ahead by name, and "hey" while nobody is
-      const share = m?.f?.map((f) => f.hp / (f.max || 1)), ahead = share && Math.abs(share[0] - share[1]) > .08 ? m.f[share[0] > share[1] ? 0 : 1].who : '', call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
+      const share = m?.f?.map((f) => f.hp / (f.max || 1)), ahead = share && Math.abs(share[0] - share[1]) > .08 ? soundOf(m.f[share[0] > share[1] ? 0 : 1]) : '', call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
       if (k && (!chant || (call !== called && t > turned)) && M.has(call)) { const at = music.song === 'fight' ? music.nextBar(t, 2) : t; if (chant) M.stop(chant, at, .2); chant = M.play(call, { at, group: 'crowd', loop: true, db: -80 }); called = call; turned = t + 5; singing = 0 }
       if (chant && Math.abs(k - singing) > .04) { singing = k; if (k) M.level(chant, k, Math.max(t, chant.at), 2); else hush(t) }
     },

@@ -98,6 +98,21 @@ export const STYLES = {
 // the same skill is worth more to one of the two: low down Mako's single blows, high up Sable's speed. So each level holds one of them back a little (found with the tournament in test/cup.test.js)
 export const LEAN = { sable: [0, 0, 0, .07, .22, .45], mako: [0, .82, .46, 0, 0, 0], vesper: [0, 0, 0, 0, .1, .3], flint: [0, .35, .1, 0, 0, 0], wren: [0, 0, 0, 0, 0, 0], bram: [0, .9, .5, 0, 0, 0] }
 export const LEAN_FREE = { sable: [0, 0, 0, 0, .02, .27], mako: [0, 1.06, .65, .04, 0, 0] }          // with the numbers of the free bodies (FREE in src/sim/moves.js)
+
+// Confirm a cross into a hook, then finish with a kick or spend a bar.
+// The AI uses the same cancel windows and buttons available to the player.
+ROUTES.ranger={...ROUTES.sable,
+  A:[[1,0,'B'],[2,0,'B C'],[3,0,'B C S'],[4,0,'B C bS'],[4,1,'B C S+']],
+  AA:[],B:[[1,0,'C'],[3,0,'C S'],[4,0,'C fS'],[4,1,'C S+']],
+  dA:[[1,0,'B'],[2,0,'B C'],[3,0,'B C S'],[4,0,'B C fS'],[4,1,'B C S+']],
+  C:[[2,0,'S'],[4,1,'S+']],dB:[],dC:[[2,0,'^ jA jB']],fS:[],bS:[]}
+PLAY.ranger=[['shoot',1.7,2.15,9,'bS'],['walk',4,1.36,9],['dash',2,1.6,4.5],['jump',.75,1.6,2.7],
+  ['strike',1.4,1.25,1.7,'fS'],['strike',1.6,.9,1.5,'S'],['strike',2.6,.6,1.42,'A'],
+  ['strike',1.5,.6,1.78,'B'],['strike',1.55,.6,1.36,'dA'],['strike',1,1.2,1.66,'dB'],['strike',.65,.6,1.2,'dC'],
+  ['strike',1.1,1.25,2.01,'C'],['throw',.75,.6,1,'G'],['back',.85,.6,1.3],['wait',.6,.6,2]]
+HABITS.ranger={...HABITS.sable,answer:['dC','dA','A','B','C'],turn:['dA','A','B','C'],
+  punish:['dC','B','A'],stop:['A','dA','B'],air:[[1,'dC']],far:'bS',landed:'B',wake:'dC'}
+LEAN.ranger=LEAN_FREE.ranger=[0,.08,-.06,-.15,-.34,-.45]
 function skill(level, who, lean, style) {
   const z = LEVELS[level], k = lean[who][level]
   const mind = { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k }
@@ -251,7 +266,7 @@ export function createAI(options = {}) {
     for (const h of m.shots) if (h.side !== me.side && h.t > c.late && (h.x - me.x) * h.dir < .2) { const far = Math.abs(h.x - me.x) - (m.meets ? skin(me) : me.d.wide), t = far / h.v * 60; if (t < 34) return { key: 'shot' + h.id, level: h.level || 'mid', shot: h, far, t } }
     const ball = W.reads && d?.shots[0]; if (ball && age <= ball.at + c.late) { const far = c.gap - ball.x - me.d.wide - Math.max(0, age - ball.at) * ball.v / 60, t = Math.max(0, ball.at - age) + far / ball.v * 60; if (far > 0 && t < 34) return { key: s.count, level: ball.level || 'mid', shot: ball, far, t } }
     if (d?.grab && d.drive) { if (age <= d.at[1] && c.gap < range(foe, me, s.id) + .2) return { key: s.count, level: 'mid', hands: true, id: s.id, t: d.at[0] - age } }          // somebody comes running with open arms: no guard helps
-    else if (d && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, t: (d.hits[0]?.from ?? 0) - age } }
+    else if (d?.hits.length && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, t: (d.hits[0]?.from ?? 0) - age } }
     if ((s.state === 'jump' || (d && d.air)) && foe.y > 0 && c.gap < 2.6 && (s.vx * (me.x - s.x) > 0 || c.gap < 1)) return { key: 'air' + s.count, level: 'over', air: true, t: 9 }
     return null
   }

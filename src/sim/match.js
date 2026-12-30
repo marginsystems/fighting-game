@@ -43,15 +43,15 @@ export class Fighter {
     Object.assign(this, {
       x: s * 1.25, y: 0, vx: 0, vy: 0, vy0: 0, top: 0, prevX: s * 1.25, prevY: 0, face: -s, state: 'idle', f: 0, pf: 0, seen: -1, move: null, id: null,
       hp: this.d.hp, max: this.d.hp, ghost: this.d.hp, stun: 0, stunAll: 0, dealt: 0, worn: 0, comboDamage: 0, easy: false, juggle: 0, hitDone: 0, landed: false, used: {}, carry: 0, stall: 0, lag: 0,
-      buf: [], trail: [], input: 0, press: null, taps: [-99, -99], tap: 0, tapT: -99, backAt: -99, backTap: -99, armorLeft: 0, invincible: 0, safe: 0,
+      links: 0, stroke: null, buf: [], trail: [], input: 0, press: null, taps: [-99, -99], tap: 0, tapT: -99, backAt: -99, backTap: -99, armorLeft: 0, invincible: 0, safe: 0,
       wallable: false, walled: false, launched: 0, bounced: false, bounceV: 0, kicked: false, hitDir: 1, level: 'mid', heavy: 0, crouched: false, kick: false, spun: false, off: false, hard: false, dead: false, beaten: false, jumpX: 0, walkDir: 0, speed: 0,
     })
   }
   get air() { return this.y > 0 || this.state === 'jump' || this.state === 'float' }
   get free() { return this.state === 'idle' || this.state === 'walk' || this.state === 'crouch' }
   // `id` is the move of the rules (fS+), `move` the clip that shows it (fS)
-  get def() { return this.id ? this.d.moves[this.id] : null }
-  go(state, extra) { this.state = state; this.f = 0; this.pf = 0; this.count++; this.off = false; this.move = null; this.id = null; this.stall = 0; if (extra) Object.assign(this, extra); return this }
+  get def() { const d = this.id ? this.d.moves[this.id] : null; return this.links === 4 && d?.charged ? d.charged : d }
+  go(state, extra) { this.state = state; this.f = 0; this.pf = 0; this.count++; this.off = false; this.move = null; this.id = null; this.links = 0; this.stall = 0; if (extra) Object.assign(this, extra); return this }
 }
 
 export class Match {
@@ -60,6 +60,7 @@ export class Match {
   constructor(a, b, events, { rounds = 2, time = 99, training = false, hp = [1, 1], finishers = true, guidedFinish = false, scenes = CINEMA, fighters = FIGHTERS, meets = false } = {}) {
     this.guidedFinish = guidedFinish === true
     this.f = [new Fighter(a, 0, fighters), new Fighter(b, 1, fighters)]; this.fighters = fighters; this.meets = meets; this.near = null; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
+    this.hasMage = this.f.some(f => f.kit === 'ranger')
     this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
   send(name, data) { this.ev.send(name, data) }
@@ -122,6 +123,8 @@ export class Match {
     if ((input & 3) === 3) input &= ~3
     if ((input & 12) === 12) input &= ~IN.D
     const press = input & ~f.input, now = this.beat; f.input = input
+    const ordered = f.kit === 'ranger' && !f.air && this.phase === 'fight'
+    if (ordered) this.readString(f, press)
     if (press) {
       for (const [bit, dir] of SIDES) if (press & bit) {
         const k = dir > 0 ? 1 : 0; if (now - f.taps[k] < TAP) { f.tap = dir; f.tapT = now } f.taps[k] = now
@@ -130,11 +133,29 @@ export class Match {
         f.trail.push([dir === f.face ? 'fwd' : 'back', now])
       }
       if (press & IN.U) f.trail.push(['up', now]); if (press & IN.D) f.trail.push(['down', now])
-      if ((press & IN.A && input & IN.B) || (press & IN.B && input & IN.A)) f.buf.push(['G', now, input])
+      if (ordered) {
+        for (const [name, bit] of BUTTONS) if (press & bit) f.trail.push([name, now])
+      } else if ((press & IN.A && input & IN.B) || (press & IN.B && input & IN.A)) f.buf.push(['G', now, input])
       else for (const [n, bit] of BUTTONS) if (press & bit) { f.buf.push([n, now, input]); f.trail.push([n, now]); break }
       if (f.trail.length > 8) f.trail.splice(0, f.trail.length - 8)
     }
-    while (f.buf.length && now - f.buf[0][1] > BUFFER) f.buf.shift()
+    if (!ordered) while (f.buf.length && now - f.buf[0][1] > BUFFER) f.buf.shift()
+  }
+  // Dawn Mage links overlapping punches in press order. Only a fresh tap
+  // requests another strike, and throw stays on its dedicated button.
+  readString(f, press) {
+    const ready = f.free || f.state === 'dash' || (f.state === 'attack' && !f.stall)
+    const queue = f.buf
+    if (!ready && f.state !== 'guard' && f.state !== 'land') queue.length = 0
+    while (queue.length && this.beat - queue[0][1] > (ready ? 36 : BUFFER)) queue.shift()
+    for (const n of ['A', 'B', 'C', 'S', 'T', 'G']) if (press & IN[n]) {
+      if (n === 'G' || !ready) queue.length = 0
+      const tail = queue.at(-1)
+      if (tail?.[0] === n && !((tail[2] ^ f.input) & (IN.L | IN.R | IN.D))) continue
+      // A fast four-button string can arrive before the jab lands.
+      const end = n === 'S' && (f.id || '') + queue.map(([k]) => k).join('') === 'ABC'
+      if (queue.length < (f.state === 'attack' ? 2 : 3) || end) queue.push([n, this.beat, f.input])
+    }
   }
   holds(f, d) { return !!(f.input & (d === 'fwd' ? (f.face > 0 ? IN.R : IN.L) : d === 'back' ? (f.face > 0 ? IN.L : IN.R) : IN[d])) }
   // what a button means right now: place, held direction and meter decide. T is the special button with fire in it
@@ -143,22 +164,46 @@ export class Match {
     if (f.air) return n === 'T' ? 'jS' + hot : 'j' + n
     if (n === 'T') return f.meter >= BARS && !down ? 'T' : (down ? 'dS' : fwd ? 'fS' : 'S') + hot
     if (n === 'G') return fwd && f.d.moves.fG ? 'fG' : 'G'
-    if (n === 'S') return down ? 'dS' : fwd ? 'fS' : 'S'
+    if (n === 'S') return down ? 'dS' : fwd ? 'fS' : f.d.moves.bS && (held & (IN.L | IN.R)) ? 'bS' : 'S'
     // forward and a button is a move of its own only for who has one, and only from the stand: in a string everybody holds forward
     return down ? 'd' + n : fwd && f.state !== 'attack' && f.d.moves['f' + n] ? 'f' + n : n
   }
   // the newest wish in the buffer that is allowed right now
   wish(f, ok) {
-    for (let i = f.buf.length - 1; i >= 0; i--) {
-      const [n, , held] = f.buf[i]; let id = this.named(f, n, held), d = f.d.moves[id]; if (d?.one && this.shots.some((s) => s.side === f.side && !s.gone)) d = f.d.moves[id = d.one]
-      if (d && ok(d, id, n)) { f.buf.length = 0; f.press = n; f.easy = false; return id }
+    const ordered = f.kit === 'ranger' && !f.air && this.phase === 'fight'
+    if (!f.buf.length) return null
+    for (let i = ordered ? 0 : f.buf.length - 1; i >= 0; i--) {
+      const [n, , held] = f.buf[i]; let id = this.named(f, n, held)
+      if (ordered && id === 'A' && f.id === 'A' && f.f <= 16) id = 'AA'
+      let d = f.d.moves[id]; if (d?.one && this.shots.some((s) => s.side === f.side && !s.gone)) d = f.d.moves[id = d.one]
+      if (d && ok(d, id, n)) { if (ordered) f.buf.shift(); else f.buf.length = 0; f.press = n; f.easy = false; return id }
     }
     return null
   }
   begin(f, id) {
-    const d = f.d.moves[id]; f.go('attack'); f.id = id; f.move = d.clip; f.seen = -1; f.hitDone = 0; f.landed = false; f.armorLeft = d.armor?.[2] ?? 0
+    const prev = f.def, at = f.f
+    // Charge is per fighter and only survives consecutive confirmed hits.
+    // Changing state or starting a fresh round cancels the sequence.
+    let links = 0
+    if (f.kit === 'ranger') {
+      const route = ['A', 'B', 'C', 'bS']
+      if (id === 'A') links = 1
+      else if (f.landed === 'hit' && f.dealt && f.id === route[f.links - 1] && id === route[f.links]) links = f.links + 1
+      if (id === 'C' && f.id === 'B' && f.buf[0]?.[0] === 'S') f.buf[0][1] = this.beat
+    }
+    f.go('attack', { id, links })
+    const d = f.def; f.move = d.clip; f.seen = -1; f.hitDone = 0; f.landed = false; f.armorLeft = d.armor?.[2] ?? 0
+    if (d.hand) {
+      const hand = d.hand, linked = !!prev?.hand
+      const open = linked ? (prev.hits[0]?.from ?? 14) + (hand === prev.hand ? 5 : 3) : 0
+      const entry = linked && ((prev.hand === -1 && hand === 3) || (prev.hand === 1 && hand === -1))
+        ? clamp((prev.total - at) / (prev.total - open), 0, 1) : 0
+      const foe = this.f[1 - f.side]
+      const span = d.step ? clamp(f.face * (foe.x - f.x) - this.apart(f, d.hits[0], foe), 0, d.step) : 0
+      f.stroke = { hand, span, origin: f.face * f.x, total: d.total, serial: f.count, entry, linked, at, compact: id === 'AA', impact: d.hits[0]?.from ?? 14 }
+    }
     if (d.cost) f.meter = Math.max(0, f.meter - d.cost)
-    if (d.super) this.send('super', { who: f.who, side: f.side, x: f.x, name: d.name })
+    if (d.super) this.send('super', { who: f.who, kit: f.kit, side: f.side, x: f.x, name: d.name })
     if (d.air) f.used[d.clip] = 1
     this.send('swing', { who: f.who, kit: f.kit, side: f.side, move: d.clip, x: f.x, y: f.y + 1, level: d.hits[0]?.kind, special: !!d.special, hot: d.hot })
   }
@@ -229,15 +274,32 @@ export class Match {
   attack(f, o, live) {
     const d = f.def, was = f.seen, t = f.f, first = d.hits[0], at = (x) => was < x && t >= x
     if (f.stall > 0) { f.stall--; f.vx *= .86; return }
+    // Punches can be shadow-boxed at range. A roll needs time to get
+    // back over the feet before the first counterpunch.
+    if (live && d.hand && f.buf.length) {
+      const id = this.wish(f, (e, n) => {
+        if (e.air || e.grab || e.super) return false
+        if (d.hand === 5) return t >= 21 && e.hand && e.hand !== 5
+        return this.follows(f, d, n, e)
+      })
+      if (id) { this.begin(f, id); return }
+    }
     f.seen = t
     if (d.super && at(1)) { this.stop = 34; this.send('slow', { why: 'super', side: f.side }) }
     if (!d.air && !d.rise) f.vx = 0
     if (f.carry) { f.vx += f.carry; f.carry *= .86; if (Math.abs(f.carry) < .1) f.carry = 0 }
-    if (d.step && first && t >= 2 && t <= first.from) f.vx += f.face * d.step * 60 / (first.from - 1)
-    for (const [a, b, v] of d.drive || []) if (t >= a && t <= b && !(f.landed && !d.hits.at(-1).hold && f.hitDone >= d.hits.length) && !(d.near && o.y < 1 && (o.x - f.x) * f.face > 0 && (o.x - f.x) * f.face < d.near)) f.vx = f.face * v
+    if (d.step && first && t >= 2 && t <= first.from) {
+      f.vx += f.face * d.step * 60 / (first.from - 1)
+      // A cross closes the gap only until the knuckles meet the target.
+      if (d.hand) {
+        const room = Math.max(0, f.face * (o.x - f.x) - this.apart(f, first, o))
+        f.vx = f.face * Math.min(f.vx * f.face, room * 60)
+      }
+    }
+    for (const [a, b, v] of d.drive || []) if (t >= a && t <= b && !(f.landed && !d.hits.at(-1)?.hold && f.hitDone >= d.hits.length) && !(d.near && o.y < 1 && (o.x - f.x) * f.face > 0 && (o.x - f.x) * f.face < d.near)) f.vx = f.face * v
     if (d.rise && at(d.rise[0])) { f.vy = d.rise[1]; f.vx = f.face * d.rise[2]; f.y = Math.max(f.y, .01) }
     if (d.dive) { if (at(d.dive[0])) { f.vx = f.face * d.dive[1]; f.vy = d.dive[2] } else if (t < d.dive[0]) { f.vx *= .8; f.vy = Math.max(f.vy, 0) * .8 } }
-    for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot }) }
+    for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, ...(s.look === 'lightning' && { source: f.id }), side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot, dir: f.face, signature: !!s.signature }) }
     if (d.quakeAt && at(d.quakeAt)) this.send('slam', { x: f.x + f.face * .5, y: 0, power: d.hot ? 1.2 : 1, side: f.side })
     if (d.lash && at(d.lash[0])) this.send('charge', { side: f.side, x: f.x, look: 'lash', time: (d.lash[1] - d.lash[0]) / 60 })
     if (live && t <= 3 && !d.special && !d.super && !d.grab && !d.air && f.buf.some((b) => b[0] === 'G')) { const id = this.wish(f, (e) => e.grab); if (id) { this.begin(f, id); return } }          // two buttons, not quite at once
@@ -253,6 +315,10 @@ export class Match {
   // may move e (called n) follow the landed move d
   follows(f, d, n, e, easy) {
     if (n === f.id || (e.cost && f.meter < e.cost) || (this.phase !== 'fight' && (e.super || e.grab))) return false
+    if (d.hand && d.hits.length) {
+      const delay = n === 'AA' ? 5 : e.hand === d.hand ? 9 : e.hand ? 3 : 4
+      if (f.f < d.hits[0].from + delay || (n === 'AA' && (f.id !== 'A' || f.f > 16))) return false
+    }
     if (e.super) return !d.super
     if (d.super || e.grab || !!d.air !== !!e.air) return false
     if (d.air) return !f.used[e.clip] && (!!d.chain?.includes(n) || (!!e.special && !d.special))
@@ -273,7 +339,17 @@ export class Match {
     const same = a && b && !!p.def.firm === !!q.def.firm, [f, o] = a && b ? (p.def.firm ? [p, q] : [q, p]) : a ? [p, q] : [q, p], d = f.def
     f.hitDone = 1
     if (same || (!d.firm && o.buf.some((x) => x[0] === 'G'))) return this.tear(f, o)
-    this.play(d.cinema, f, o, d.dmg, d.firm); this.send('throw', { side: f.side, x: o.x, y: 1.1 })
+    // Paired takes require two matching rigs. Resolve the throw on stage
+    // with the same range, button escape and damage for a mixed-rig pair.
+    if (this.hasMage) {
+      const dmg = Math.round(d.dmg * Math.max(.5, scale(f.worn)))
+      f.landed = 'hit'; f.dealt++; f.vx = o.vx = f.carry = o.carry = 0
+      o.go('float', { hitDir: f.face, kick: true, y: .02, top: .02, vy: 4.6, vy0: 4.6, vx: f.face * 3.4, juggle: JUGGLE })
+      this.freeze(10); this.hurt(f, o, dmg, d)
+      this.send('hit', { x: o.x, y: 1.1, dmg, side: o.side, by: f.side, kind: 'heavy', combo: f.dealt, dir: f.face, move: f.move, last: o.hp <= 0 })
+      if (o.hp <= 0) this.fallen.push({ f, o, x: o.x, y: 1.1, dir: f.face })
+    } else this.play(d.cinema, f, o, d.dmg, d.firm)
+    this.send('throw', { side: f.side, x: o.x, y: 1.1 })
   }
   // both hands off: a throw that was escaped
   tear(f, o) {
@@ -335,7 +411,7 @@ export class Match {
     f.vx = 0; f.go('land', { lag: 3, hard: false }); this.send('land', { side: f.side, x: f.x })
   }
   // how far apart the two stand when blow h of f just meets the skin of o. 0: it is no fist and no foot that meets there
-  apart(f, h, o) { const at = h.fit?.[o.who] ?? (typeof h.fit === 'number' ? h.fit : h.box[2]); return at ? at + o.d.front - DEEP : 0 }
+  apart(f, h, o) { const at = h.fit?.[o.who] ?? (typeof h.fit === 'number' ? h.fit : h.box[2]); return at ? at + (o.d.front ?? o.d.wide * .5) - DEEP : 0 }
   // a blow makes room for itself: while it winds up the two bodies make way, until the limb can be stretched
   room(f, o) {
     const d = f.state === 'attack' && f.y <= 0 ? f.def : null, h = d && (d.hits[f.hitDone] || (f.f <= d.hits.at(-1)?.to ? d.hits.at(-1) : null)); if (!h || f.f > h.to || f.face * (o.x - f.x) <= 0) return 0
@@ -447,6 +523,8 @@ export class Match {
       this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0, move: shot ? 'shot' : move }); return 'armor'
     }
     const swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
+    // A recorded opponent still gets the full super and a knockdown.
+    if (h.cinema && this.hasMage) h = { ...h, cinema: null, trip: [4.6, 4.2] }
     if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.hurt(f, o, 0, h); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
     const cost = h.j ?? COST[h.kind], dmg = Math.round(h.dmg * scale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? EASY : 1)); f.dealt = n + 1; f.worn += cost; if (!shot) f.landed = 'hit'
     const wasAir = o.y > 0 || o.state === 'float' || o.state === 'wall' || !!this.loose(o), high = y - o.y
@@ -467,7 +545,7 @@ export class Match {
     const spent = def?.super || def?.hot || shot?.hot; this.gain(f, dmg / (spent ? 1500 : 560)); this.gain(o, dmg / 850)
     this.hurt(f, o, dmg, h); const gone = o.hp <= 0 && live
     this.freeze(gone ? 22 : counter ? clamp(h.stop * 1.55, 16, 21) : h.stop)
-    this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, dir: from, combo: f.dealt, counter, punish, level: o.level, launch: !!h.launch, slam: !!h.slam, air: wasAir, dead: gone, last: gone, move: shot ? 'shot' : move, hot: !!(shot?.hot || def?.hot) })
+    this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, dir: from, combo: f.dealt, counter, punish, level: o.level, launch: !!h.launch, slam: !!h.slam, air: wasAir, dead: gone, last: gone, move: shot ? 'shot' : move, hot: !!(shot?.hot || def?.hot), ...(shot?.source && { source: shot.source }), ...(shot?.signature && { signature: true }) })
     if (counter && o.heavy > 1 && o.hp > 0) this.send('slow', { why: 'counter' })
     if (gone) this.fallen.push({ f, o, x, y, dir: from }); else if (this.phase === 'daze') this.fall(o, from, 2)
     return 'hit'

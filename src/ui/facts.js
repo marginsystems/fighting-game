@@ -9,10 +9,11 @@ export const LINES = {
   wren: { line: 'Dances around you, then sweeps the floor.', role: 'Footwork' },
   bram: { line: 'Takes a blow to land a bigger one. Then he grabs.', role: 'Wrestler' },
   mako: { line: 'Fists like hammers. One mistake is enough.', role: 'Heavyweight' },
+  ranger: { line: 'Jab, cross, hook. Finish with lightning.', role: 'Storm boxer' },
 }
 // THOUSAND CUTS as it is written in a line of text
 export const plain = (name) => { const t = String(name ?? ''); return t.slice(0, 1).toUpperCase() + t.slice(1).toLowerCase() }
-export const NAME = (who) => plain(FIGHTERS[who]?.name || who)
+export const NAME = (who) => String(FIGHTERS[who]?.name || who || '').split(' ').map(plain).join(' ')
 export const WHO = Object.keys(FIGHTERS)
 
 const reach = (f) => Math.max(...Object.values(f.moves).flatMap((m) => m.hits.map((h) => h.box[2])))
@@ -25,9 +26,9 @@ export const strengths = (who, among = WHO) => { const f = FIGHTERS[who], of = (
 const TITLE = { A: 'Light', AA: 'Light again', B: 'Medium', C: 'Heavy', dA: 'Low light', dB: 'Sweep', dC: 'Launcher', jA: 'Air light', jB: 'Air medium', jC: 'Air heavy', G: 'Throw' }
 export const titled = (who, id) => { const n = FIGHTERS[who]?.moves[id]?.name; return n ? plain(n) : TITLE[id] || plain(id) }
 // what to press for a move. A name with + is the version with fire, it has its own button
-const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => { if (id === 'AA') return ['A', 'A']; const way = { d: 'down', f: 'fwd', j: 'up' }[id[0]]; return way ? [way, button(id)] : [button(id)] }
+const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => { if (id === 'AA') return ['A', 'A']; const way = { d: 'down', f: 'fwd', b: 'back', j: 'up' }[id[0]]; return way ? [way, button(id)] : [button(id)] }
 const signed = (n) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
-const GROUPS = [['Special', ['S', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Standing', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG']], ['Low', ['dA', 'dB', 'dC']], ['Air', ['jA', 'jB', 'jC']]]
+const GROUPS = [['Special', ['S', 'bS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Standing', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG']], ['Low', ['dA', 'dB', 'dC']], ['Air', ['jA', 'jB', 'jC']]]
 export const moveList = (who) => GROUPS.map(([group, ids]) => [group, ids.filter((id) => FIGHTERS[who].moves[id]).map((id) => {
   const d = frameData(who, id); return { id, name: titled(who, id), steps: presses(id), damage: d.damage, start: d.start, even: signed(d.block), guard: { low: 'Low', over: 'High', grab: 'Throw' }[d.level] || 'Any' }
 })])
@@ -38,7 +39,8 @@ export const combos = (who) => (STRINGS[who] || []).map((ids) => {
 })
 export const endings = (who) => (FINISHERS[STYLE[who]] || []).map((f) => ({ id: f.id, name: plain(f.name), steps: f.keys }))
 // what every fighter can do, in one line each (the rules are in src/sim/match.js)
-export const BASICS = [
-  ['Block', ['back'], 'Hold it. Crouch against low blows.'], ['Parry', ['back'], 'Tap it just before the blow lands.'], ['Dash', ['fwd', 'fwd'], 'Backwards too.'], ['String', ['A', 'A', 'A'], 'Keep pressing while your blows land.'],
+export const basics = (who) => [
+  ['Block', ['back'], 'Hold it. Crouch against low blows.'], ['Parry', ['back'], 'Tap it just before the blow lands.'], ['Dash', ['fwd', 'fwd'], 'Backwards too.'],
+  who === 'ranger' ? ['String', ['A', 'B', 'C'], 'Jab, cross, hook. Then back + special.'] : ['String', ['A', 'A', 'A'], 'Keep pressing while your blows land.'],
   ['Escape a throw', ['G'], 'As soon as you are grabbed.'], ['Air chase', ['up'], 'After a launcher that lands.'], ['Break out', ['T'], 'While you block, for one bar.'],
 ]

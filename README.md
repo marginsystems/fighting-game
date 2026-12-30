@@ -10,7 +10,7 @@
   <a href="#how-it-works"><b>How it works</b></a>
 </p>
 
-Two fighting styles, one steel foundry and four ways to finish a fight.
+Seven fighters in a steel foundry.
 
 Last Rites is an open-source fighting game for the browser, built with **Three.js** and WebGL 2. It is played from the side like the classics, but everything in it is real 3D: the fighters, the crowd, the molten steel and the wet floor that mirrors them.
 
@@ -22,6 +22,9 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 
 - **SABLE** is quick. She throws splinters, rushes through half the hall with BLACKOUT and comes up under a jump with RISING EDGE. Her super is LAST LIGHT. She finishes with THOUSAND CUTS or sends you INTO THE GEARS.
 - **MAKO** is heavy. He walks through a blow to land his own, nails you with the RIVET GUN, runs you over with FREIGHT and brings the floor down with AFTERSHOCK. His super is STEEL MILL. He finishes with the FURNACE or as the BONEBREAKER.
+- **VESPER** keeps her rival at range with fire. **FLINT** can absorb a blow and close in for a grab.
+- **WREN** chains kicks from the floor and handstands. **BRAM** wrestles at close range.
+- **DAWN MAGE** fights with fast punches, kicks and lightning. Chain `J`, `K`, `L` and **back + U** on hit for Stormbreak. With three bars, press `I` for Tempest. Her full [Lost Storm rig](ranger/Mage-Credits.md) uses [in-house motion](ranger/boxing-credits.md). Fights involving her keep throws and supers on the arena camera.
 
 ## Controls
 
@@ -60,7 +63,7 @@ Tell your AI agent "remix this game, but make Mako a cat". [REMIX.md](REMIX.md) 
 
 ## The fighters in this repository
 
-The Arcade edition features Sable, Mako, Vesper (keeps you away with fire), Flint (walks through a blow and gets hold of you), Wren (kicks from the hands and the floor) and Bram (wrestles), each with moves of their own, with characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
+The source build includes Dawn Mage alongside the free Sable and Mako rigs. Her four model files are in `public/mage/`, with the motion data and the rig driver in `ranger/`. Her internal fighter ID is `ranger`. The Arcade edition also uses Adobe [Mixamo](https://www.mixamo.com) bodies and recorded takes for Sable, Mako, Vesper, Flint, Wren and Bram. Those files can ship in the game but cannot be redistributed as raw assets. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
 
 ## How it works
 

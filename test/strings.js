@@ -9,7 +9,7 @@ const other = (who) => (STYLE[who] === 'mako' ? 'sable' : 'mako')
 export function play(who, ids, waits, { gap = ids[0][0] === 'j' ? 2.1 : ids[0][0] === 'S' ? (FIGHTERS[who].moves.S.step ? 1.3 : 1.8) : .85, from = 0, meter = ids.includes('T') ? 3 : 2, rules = {} } = {}) {
   const clip = (id) => FIGHTERS[who].moves[id].clip, leap = ids[0][0] === 'j', landed = []; let t = 0, last = -1, hits = 0, broke = false, damage = 0
   const m = new Match(who, other(who), { send(n, d) {
-    if (n === 'hit' && d.by === 0 && !d.scene) { if (hits && d.combo <= hits) broke = true; hits = d.combo; last = t; const now = d.opener ? 'T' : d.move === 'shot' ? 'S' : d.move; if (landed.at(-1) !== now) landed.push(now) }
+    if (n === 'hit' && d.by === 0 && !d.scene) { if (hits && d.combo <= hits) broke = true; hits = d.combo; last = t; const now = d.opener ? 'T' : d.move === 'shot' ? (d.source ?? 'S') : d.move; if (landed.at(-1) !== now) landed.push(now) }
   } }, { training: true, ...rules })
   m.heals = false; m.start(1); m.fight(); const [p, q] = m.f; p.meter = meter; p.x = p.prevX = from - gap / 2; q.x = q.prevX = from + gap / 2; q.hp = q.max = 9000
   let i = 0, hold = 0, key = 0, off = -1, done = 0

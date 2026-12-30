@@ -6,6 +6,10 @@ import { Match, IN, EDGE, REVISION } from '../src/sim/match.js'
 import { FIGHTERS, FREE, FREE_RULES, STYLE } from '../src/sim/moves.js'
 import { keysOf, frameData, moveList, STRINGS } from '../src/sim/frames.js'
 import { SCORE } from '../src/anim/mocap/score.js'
+import { moves } from '../ranger/runtime/moves.mjs'
+import { KICKS } from '../ranger/kicks.js'
+import { LIGHTNING } from '../ranger/lightning.js'
+import { CLIPS } from '../src/anim/sable.js'
 import { ROUTES, HABITS, LEAN } from '../src/game/ai.js'
 import { ROSTER, pairLoader } from '../src/fighter/roster.js'
 import { LINES, strengths, endings, titled } from '../src/ui/facts.js'
@@ -36,9 +40,25 @@ test('a fighter has a kit for the numbers and a style for everything else. The f
 test('a kit is complete: numbers, takes, plans, strings and words', () => {
   assert.deepEqual([...ROSTER], KITS); for (const id of KITS) assert.ok(['sable', 'mako'].includes(STYLE[id]))
   for (const id of KITS) {
-    for (const list of [SCORE, ROUTES, HABITS, LEAN, STRINGS, LINES]) assert.ok(list[id], id)
+    for (const list of [ROUTES, HABITS, LEAN, STRINGS, LINES]) assert.ok(list[id], id)
+    if (id !== 'ranger') assert.ok(SCORE[id], id)
     for (const [k, m] of Object.entries(FIGHTERS[id].moves)) {
       assert.ok(m.super || m.hits.every((h) => h.meet > 0), `${id} ${k} has no height to land at`)
+      if (id === 'ranger') {
+        // This fighter samples the neural hands and procedural clip bank.
+        if (m.hand) {
+          const take = moves[m.hand]
+          assert.equal(m.motion, take.id)
+          assert.equal(m.total, m.again ? 16 : take.length)
+          if (!take.defense) assert.equal(m.hits[0].from, m.again ? 5 : take.impact)
+        } else {
+          const clip = m.motion || m.clip
+          const take = KICKS[clip] ?? CLIPS[clip] ?? (clip === 'lightning' && LIGHTNING)
+          assert.ok(take?.keys?.length || m.grab, `${id} ${clip} has no take`)
+          if (clip === 'lightning') assert.ok(take.keys.some(([t]) => t === m.shots[0].at))
+        }
+        continue
+      }
       const s = SCORE[id][m.clip]; if (!s) assert.ok(m.grab, `${id} ${m.clip} has no take`); if (!s?.keys) continue
       for (let i = 1; i < s.keys.length; i++) assert.ok(s.keys[i][0] > s.keys[i - 1][0] && s.keys[i][1] >= s.keys[i - 1][1], `${id} ${m.clip} runs forward`)
       if (id !== 'sable' && id !== 'mako' && m.special && !m.air) assert.equal(s.keys.at(-1)[0], m.total, `${id} ${m.clip} is as long as the move`)

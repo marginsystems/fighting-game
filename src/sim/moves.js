@@ -1,3 +1,5 @@
+import { createMage } from '../../ranger/rules.js'
+
 // Every move as data: frames at 60 a second, reach in metres, what it does when it lands. The animations hit on the same frames.
 // hits: [from, to, [x0, y0, x1, y1], { dmg, stop, stun, guard, push, level, kind, ... }]
 //   level: high (duck under it), mid, low (block crouching), over (block standing)   kind: how it sounds and what it does to the body
@@ -72,7 +74,7 @@ export const FIGHTERS = {
   },
 }
 
-export const STYLE = { sable: 'sable', mako: 'mako', vesper: 'sable', flint: 'mako', wren: 'sable', bram: 'mako' }
+export const STYLE = { sable: 'sable', mako: 'mako', vesper: 'sable', flint: 'mako', wren: 'sable', bram: 'mako', ranger: 'sable' }
 // a kit that starts from the moves of another one: a copy, so nothing here ever touches those two
 const from = (id) => JSON.parse(JSON.stringify(FIGHTERS[id])), SABLE = from('sable'), MAKO = from('mako')
 // VESPER keeps you away with fire, jumps over low blows and beats jumps. Up close she is slow, and without a bar nothing gets her out for free. Only what differs from Sable
@@ -200,5 +202,6 @@ const SEEN = {
 }
 const bend = (m, { to, box, at, fit, ...rest } = {}) => ({ ...m, ...rest, hits: m.hits.map((h, i) => ({ ...h, ...(at && { from: at[0], to: at[1] }), box: box || (to ? [h.box[0], h.box[1], to[i], h.box[3]] : h.box), meet: undefined, ...(fit !== undefined && { fit }) })) })          // meet is measured on the recorded takes
 export const FREE = Object.fromEntries(Object.entries(SEEN).map(([who, [body, moves]]) => [who, { ...FIGHTERS[who], ...body, moves: Object.fromEntries(Object.entries(FIGHTERS[who].moves).map(([id, m]) => [id, bend(m, moves[id])])) }]))
-// what Match needs for them: their numbers, and that a blow closes the last gap itself
+// Dawn Mage uses one procedural rig in both casts, with its own contact data.
+FIGHTERS.ranger = FREE.ranger = createMage(FREE.sable, FIGHTERS.sable)
 export const FREE_RULES = { fighters: FREE, meets: true }

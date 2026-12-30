@@ -1,5 +1,5 @@
 // Brings the parts of the sound together. Everything takes the time it happens at, so a live fight and a rendered film sound the same.
-import { createFight } from './fight.js'
+import { createFight, soundOf } from './fight.js'
 import { createPlace } from './place.js'
 import { createMusic } from './music.js'
 import { createCrowd } from './crowd.js'
@@ -7,7 +7,7 @@ import { createVoice } from './voice.js'
 import { createScene } from './scene.js'
 
 // pace, seconds it holds, seconds to come back: as in src/game/pace.js
-const knows = (e) => e?.who && (e.side === 0 || e.side === 1)
+const knows = (e) => (e?.who || e?.presentation) && (e.side === 0 || e.side === 1)
 const SLOW = { ko: [.13, .85, .75], counter: [.2, .42, .32], super: [.55, .05, .35], last: [.15, .5, .45], finish: [.3, .5, .6] }
 
 export function createStageSound(M) {
@@ -21,6 +21,7 @@ export function createStageSound(M) {
     menu(what, d, t) {
       const ui = (name, o) => M.play(name, { at: t, group: 'ui', ...o })
       if (what === 'move') ui('ui_move', { rate: .96 + M.r() * .08 }); else if (what === 'ok') ui('ui_ok'); else if (what === 'back') ui('ui_back')
+      else if (what === 'look' && d.who === 'ranger') ui('sparks', { db: -8, rate: 1.48, high: 1100, pan: -.25, last: .33, fall: .15 })
       else if (what === 'look') ui(d.who === 'mako' ? 'chain' : 'slide', { db: d.who === 'mako' ? -7 : 2, pan: -.25 })
       else if (what === 'screen') { if (d.name === 'pause') ui('ui_ok', { db: -3 }); else if (d.name === 'title' || d.name === 'select') ui('whip', { db: -10 }) }
       // two names fly in from both sides and meet, the announcer reads them
@@ -30,7 +31,7 @@ export function createStageSound(M) {
     // a scene slows its picture down for long stretches. Its sound sinks only a third as far, so every blow in it keeps its edge
     slow(k, t) { steered = true; if (scene.runs && k < 1) k = 1 - (1 - k) * .35; if (Math.abs(k - pace) < .015 && k !== 1) return; if (k === pace) return; const at = pace - k > .3 ? t + .04 : t; pace = k; M.pace(k, at, k < 1 ? .06 : .12) },          // the crack of a blow that stops time stays bright
     hear(name, e, t) {
-      if (knows(e)) fight.cast[e.side] = e.who; if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts) p.hear(name, e, t)
+      if (knows(e)) fight.cast[e.side] = soundOf(e); if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts) p.hear(name, e, t)
       if (name === 'slow' && SLOW[e.why] && !(steered && e.why !== 'super')) { const [k, hold, back] = SLOW[e.why], at = t + (e.why === 'super' ? 0 : .05); M.pace(k, at, .08); M.pace(1, at + hold, back) }      // the crack of the blow stays bright
       if (name === 'super') for (const [g, db] of [['place', -14], ['crowd', -10], ['music', -9], ['body', -8]]) M.duck(g, db, t, .55, .5)
     },

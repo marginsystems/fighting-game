@@ -9,7 +9,7 @@ import { createHall } from './hall.js'
 import { createBoxes } from './training.js'
 import { createFlow, FINGER } from './flow.js'
 import { createCinema } from '../cinema/index.js'
-import { CINEMA, CINEMA_RECORDED, FREE_RULES } from '../sim/moves.js'
+import { CINEMA, CINEMA_RECORDED, FIGHTERS, FREE_RULES } from '../sim/moves.js'
 import { playWith } from '../sim/frames.js'
 
 const ROLES = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
@@ -35,7 +35,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   const game = {
     host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair,
     get pair() { return world.cast.map(h => h.id || h.who) },
-    get match() { return m }, get free() { return world.mocap !== true }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
+    get match() { return m }, get free() { return !(world.recorded ?? world.mocap) }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
     paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
     start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
@@ -72,7 +72,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       const side = (f) => {
         const role = m.online ? (f.side === flow.side ? 'YOU' : 'RIVAL') : ROLES[flow.kind]?.[f.side]
         const key = f.meter >= 3 && role && role !== 'CPU' && role !== 'RIVAL' ? input.label(m.online ? 0 : f.side, 'T', input.deviceFor?.(m.online ? 0 : f.side)) : ''
-        return { who: f.who, name: (world.cast[f.side].id || f.who).toUpperCase(), hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
+        const picked = world.cast[f.side].id || f.kit
+        return { who: picked, name: FIGHTERS[picked]?.name ?? f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
       }
       keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots, m.stop > 0 ? 1 : left / DT) })
       keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, localSide: m.online ? flow.side : 0, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
@@ -127,8 +128,12 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
 
   // ---- who hears about what
   const power = (e) => POWER[e.kind] || .5; world.listen?.(events)          // bodies that snap, faces, and the jolt of the picture: view/feel.js, view/moods.js
-  events.on('hit', (e) => { const p = power(e); world.fx.hit({ ...e, z: e.z ?? .1, power: p, who: m.f[e.side].who }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p); input.shake?.(e.side, p * .8, p, 60 + p * 110); if (p > .5) input.shake?.(e.by, p * .3, p * .5, 50) })
-  events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].who }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry(e))
+  events.on('hit', (e) => {
+    const p = power(e), attacker = m.f[e.by]
+    const stormReady = m.phase === 'fight' && e.move === 'C' && attacker?.kit === 'ranger' &&
+      attacker.links === 3 && attacker.landed === 'hit' && !m.shots.some(s => s.side === e.by && !s.gone)
+    world.fx.hit({ ...e, stormReady, z: e.z ?? .1, power: p, who: m.f[e.side].d.presentation ?? m.f[e.side].who, presentation: m.f[e.by]?.d.presentation }); world.cast[e.side].body.hurt({ at: [e.x, e.y, 0], dir: e.dir || 1, power: p, kind: e.kind }); if (p > .5) world.director.blow(e.dir || 1, p); input.shake?.(e.side, p * .8, p, 60 + p * 110); if (p > .5) input.shake?.(e.by, p * .3, p * .5, 50) })
+  events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].d.presentation ?? m.f[e.side].who, presentation: m.f[e.by]?.d.presentation }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry({ ...e, presentation: m.f[e.by]?.d.presentation }))
   events.on('hit', (e) => { if (!e.scene && !e.last) world.director.combo?.(e.combo || 0, e.dir || 1) })
   events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })
   events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e)); events.on('shot', (e) => world.fx.shoot?.(e))

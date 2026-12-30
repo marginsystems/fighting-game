@@ -2,9 +2,9 @@
 const LESSONS = [
   { id: 'walk', text: (k) => `[${k('L')}] [${k('R')}] Walk` },
   { id: 'strike', text: (k) => `[${k('A')}] Strike` },
-  { id: 'string', text: (k) => `[${k('A')}] [${k('A')}] [${k('A')}] Keep hitting` },
+  { id: 'string', text: (k, back, kit) => kit === 'ranger' ? `[${k('A')}] [${k('B')}] [${k('C')}] Jab · cross · hook` : `[${k('A')}] [${k('A')}] [${k('A')}] Keep hitting` },
   { id: 'block', text: (k, back) => `[${k(back)}] Hold back to block` },
-  { id: 'special', text: (k) => `[${k('S')}] Special` },
+  { id: 'special', text: (k, back, kit) => kit === 'ranger' ? `[${k(back)}] + [${k('S')}] Lightning bolt` : `[${k('S')}] Special` },
   { id: 'throw', text: (k) => `[${k('G')}] Throw a blocker` },
 ]
 
@@ -23,7 +23,7 @@ export function createHints({ say, label, memory }) {
     // what the player did. side 0 is the player
     hear(name, e) {
       if (!on) return
-      if (name === 'hit' && e.by === 0 && !e.armor) { learn('strike'); if (e.combo >= 3) learn('string'); if (/^(d|f)?S/.test(e.move || '') || e.move === 'shot') learn('special') }
+      if (name === 'hit' && e.by === 0 && !e.armor) { learn('strike'); if (e.combo >= 3) learn('string'); if (/^[bdf]?S/.test(e.move || '') || e.move === 'shot') learn('special') }
       if (name === 'block' && e.side === 0) learn('block'); if (name === 'throw' && e.side === 0) learn('throw')
     },
     // away: a menu is open
@@ -32,7 +32,7 @@ export function createHints({ say, label, memory }) {
       if (f.state === 'walk') { walked += real; if (walked > .35) learn('walk') } bars = f.meter
       if (wait > 0) { wait -= real; show(''); return }
       now ||= LESSONS.find((l) => !known(l.id)) || null
-      show(now ? now.text(label, f.face > 0 ? 'L' : 'R') : '')
+      show(now ? now.text(label, f.face > 0 ? 'L' : 'R', f.kit) : '')
     },
   }
 }

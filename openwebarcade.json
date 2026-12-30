@@ -1,7 +1,7 @@
 {
   "title": "Last Rites",
-  "summary": "Fight online in a private room or quick match. Four fighters, two styles and four finishers in a working steel foundry.",
-  "description": "Last Rites is a side-view fighting game that runs in your browser, with real 3D fighters, a roaring crowd and a camera that goes where the blow lands.\n\nChoose Online fight to find a rival or send a friend a room link. No account required. Sign up to save a fighter and choose a username.\n\nSABLE is quick: blades, spinning kicks and a kick rush through half the hall. MAKO is heavy: rivets, freight and a floor that comes down. VESPER throws fire, walks in behind it and kicks you out of the air. FLINT puts his head through your blow and gets hold of you.\n\n- Every step, blow, fall and throw is motion capture\n- Hit stops, bullet time, counters, parries, launchers and wall bounces\n- A super move for each fighter and four finishers: THOUSAND CUTS, INTO THE GEARS, FURNACE and BONEBREAKER\n- Eight opponents with habits of their own, then a night without an end. Or fight a friend on one keyboard or two gamepads, or practise in training with frame data\n- Keyboard, gamepad and touch\n\nBlood can be switched off in the settings. Free and open source, built with Three.js.",
+  "summary": "Seven fighters in a steel foundry. Chain punches into lightning as Dawn Mage, climb the ladder or fight online.",
+  "description": "Fight your way through a working steel foundry in Last Rites, a side-view 3D fighting game.\n\nChoose Dawn Mage and land a jab, cross and lead hook. Follow with back + Special to fire a lightning bolt. Sable rushes in with blades, Mako hits hard, Vesper controls the floor with fire, Flint absorbs blows, Wren kicks from handstands and Bram wrestles at close range.\n\nClimb the eight-fight ladder, practise with frame data in Training or challenge a friend in Versus. Choose Online fight for a quick match or send a private room link. Play as a guest or save your fighter to an Arcade account.\n\nKeyboard, gamepad and touch are supported. You can turn blood off in Settings. Built with Three.js.",
   "engine": "three-js",
   "genre": "action",
   "license": "mit",
@@ -11,7 +11,7 @@
   "license_url": "https://github.com/marginsystems/fighting-game/blob/main/LICENSE",
   "contact_email": "contact@mergestorm.ai",
   "cover": "cover.jpg",
-  "controls": "WASD move, jump and crouch, hold back to block, tap twice to dash. J K L light, medium and heavy, U special (add down or forward), I stronger special and at three bars the super, O throw. Second player: arrow keys and the number pad. Esc pauses local play or opens the online exit menu. Gamepad and touch work too.",
+  "controls": "Drag the left stick to move and tap the buttons on the right to attack. WASD moves, jumps and crouches. Hold back to block, tap twice to dash. J K L for light, medium and heavy. U for special, I for a stronger special or a three-bar super, O to throw. As Dawn Mage, use back + U for lightning. Player two uses arrows and the number pad. Esc opens the pause or online exit menu.",
   "rights_confirmed": true,
   "policy_confirmed": true
 }

@@ -8,7 +8,7 @@ export function styleOf(id) {
 }
 
 export function installedRoster(manifest) {
-  return ROSTER.filter((id) => styleOf(id) === id || manifest?.fighters?.[id]?.file)
+  return ROSTER.filter((id) => id === 'ranger' || styleOf(id) === id || manifest?.fighters?.[id]?.file)
 }
 
 // Keep the live pair intact until both fighters are ready. A body may move to

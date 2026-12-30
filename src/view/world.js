@@ -25,17 +25,28 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
-  const load = (id) => createFighterOf(id, { renderer: gl, quality })
+  const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)), roster = await availableFighters()
   let mocap = cast.every((h) => h.mocap); const apart = new Apart(), moods = new Moods(cast)
-  // a throw of fire: from its first step to the release the flames gather between the two hands, wherever the pose of this picture has them
-  const gather = (i, h, f, a) => { const d = f.state === 'attack' ? f.def : null; if (d) for (const s of d.shots) if (s.look === 'fire') { const t = lerp(f.pf, f.f, a); if (t < s.at) { fx.gather?.(i, h.bone, t / s.at, s.r, !!d.hot, f.face); return } } }
+  // Windups track the casting hands up to the simulation's release frame.
+  function gather(i, h, f, a) {
+    if (f.state !== 'attack') return
+    const t = lerp(f.pf, f.f, a)
+    for (const s of f.def.shots) {
+      if (t >= s.at) continue
+      if (s.look === 'lightning') fx.arc?.(i, h.bone, t / s.at, f.face, !!s.signature)
+      else if (s.look === 'fire') fx.gather?.(i, h.bone, t / s.at, s.r, !!f.def.hot, f.face)
+      else continue
+      break
+    }
+  }
   const add = (h) => { scene.add(h.body.group); post.motion?.add(h.body.group) }
   cast.forEach(add)
   function dressPair() {
     cast.forEach((h, i) => {
-      if (mocap) h.anim.lane = cast[0].who === cast[1].who ? (i ? .04 : -.04) : LANE[h.who]
+      if (h.mocap) h.anim.lane = cast[0].who === cast[1].who ? (i ? .04 : -.04) : LANE[h.who]
       const mirror = i === 1 && cast[0].body.who === h.body.who
+      if (h.body.mirror) return h.body.mirror(mirror)
       for (const mesh of h.body.meshes) {
         if (!/^(cloth|metal|leather)/.test(mesh.name)) continue
         const color = mesh.material.userData.u.uColour.value
@@ -94,6 +105,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   }
 
   const world = {
+    get hasMage() { return cast.some(h => h.id === 'ranger') },
+    get recorded() { return cast.some(h => h.mocap) },
     aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
@@ -128,11 +141,21 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
-      if (mocap) stand(m, spots, df, real, !!(over[0] && over[1])); else cast.forEach((h, i) => { if (m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip].strikes) })
+      if (mocap) stand(m, spots, df, real, !!(over[0] && over[1]))
+      else cast.forEach((h, i) => {
+        // A recorded body needs a separate root, a procedural rig already
+        // has world travel in its pose. Contact solvers require like rigs.
+        if (h.mocap) h.body.put(spots[i].x)
+        else if (!cast[1 - i].mocap && m.f[i].state === 'attack' && !over[i]) touch(h, cast[1 - i], h.anim.clips[h.clip]?.strikes || [])
+      })
       moods.update(m, over, real)
-      for (const h of cast) h.body.setPose(h.anim.rig, h.face, dt)
+      cast.forEach((h, i) => {
+        if (h.id === 'ranger') h.body.setPose(m.f[i], h.face, still, dt, real, spots[1 - i].x)
+        else h.body.setPose(h.anim.rig, h.face, dt)
+      })
       const targets = cast.map(eye)
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })
+      fx.bolts?.(m.shots, still)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },

@@ -160,7 +160,7 @@ export function createScene(M, fight, voice, crowd) {
       if (name === 'cue') { if (rules && plan && !told) { plan = plan.slice(next).filter(([, w]) => !w.includes('.')); next = 0 } told = true; cue(String(e.name).toLowerCase(), e, t) }
       else if (name === 'cinema') { over(t); id = e.id; rules = true; taken = !!e.len && !!CINEMA[id] && e.len !== CINEMA[id].len; plan = (taken ? RECORDED.plans : PLANS)[id] || null; began = t; clock = e.clock; loser = 1 - e.side; M.duck('cue', -9, t, Math.max(.3, (e.len || 80) / 60 - .5), .6) }
       else if (name === 'finisher') { const early = last; over(t); id = e.id; own = true; taken = e.recorded ?? recorded(); plan = taken ? RECORDED.plans[id] || null : null; began = t; loser = 1 - e.side; if (t - early[1] < .02) { last = ['', -1]; cue(early[0], early[2], t) } }      // a word in the same picture as the start belongs to the scene
-      else if (name === 'cinemaEnd' || name === 'win' || name === 'round') { over(t); loser = -1; if (name === 'win') { pose = `win_${fight.cast[e.side]}`; taken = recorded() } }
+      else if (name === 'cinemaEnd' || name === 'win' || name === 'round') { over(t); loser = -1; if (name === 'win' && fight.cast[e.side] !== 'ranger') { pose = `win_${fight.cast[e.side]}`; taken = recorded() } }
       else if (name === 'hit' && e.scene && e.last && id === 'lastlight') return true
       return false
     },

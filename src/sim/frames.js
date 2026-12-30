@@ -8,7 +8,7 @@ export function keysOf(id, face = 1) {
   const fwd = face > 0 ? IN.R : IN.L, name = id.replace('+', ''), hot = id.endsWith('+')
   if (name === 'T' || name === 'G') return IN[name]
   if (name === 'fG') return fwd | IN.G
-  const b = name.at(-1), dir = name.length < 2 ? 0 : name[0] === 'd' ? IN.D : name[0] === 'f' ? fwd : 0
+  const b = name.at(-1), dir = name.length < 2 ? 0 : name[0] === 'd' ? IN.D : name[0] === 'f' ? fwd : name[0] === 'b' ? (face > 0 ? IN.L : IN.R) : 0
   return dir | (hot ? IN.T : IN[b])
 }
 
@@ -48,23 +48,24 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
   const rules = { fighters, meets }, d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
   let steps = 0, f = 0, start = 0, active = 0, total = 0
   const pace = (x) => { for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v; return 1 }
-  while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)); if (on) { if (!start) start = steps; active++ } total = steps }
+  while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = (d.evade && d.duck.some(([a, b]) => f >= a && f <= b)) || blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)); if (on) { if (!start) start = steps; active++ } total = steps }
   const hit = trial(who, foe, id, { gap, rules }), blocked = d.grab ? null : trial(who, foe, id, { gap, rules, block: Math.max(1, hit.first - 4) }), late = d.air && !d.special          // in the air it depends on the height
   const out = { id, name: d.name || null, clip: d.clip, start, active: d.dive || d.quake ? null : active, total: d.air ? null : total, hit: hit.down || late ? null : hit.adv, block: blocked && !late ? blocked.adv : null, damage: hit.damage, hits: hit.hits, down: hit.down, level: d.grab ? 'grab' : [...d.hits, ...d.shots][0]?.level || 'mid', cost: d.cost || 0, armor: !!d.armor, invulnerable: !!d.invulnerable }
   cache.set(key, out); return out
 }
 
 const TITLE = { A: 'Quick blow', AA: 'Second quick blow', B: 'Strong blow', C: 'Heavy blow', dA: 'Low quick blow', dB: 'Sweep', dC: 'Launcher', jA: 'Quick blow in the air', jB: 'Strong blow in the air', jC: 'Heavy blow in the air', G: 'Throw' }
-const ORDER = ['A', 'AA', 'B', 'C', 'fC', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'dS', 'jS', 'S+', 'fS+', 'dS+', 'jS+', 'T']
+const ORDER = ['A', 'AA', 'B', 'C', 'fC', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'bS', 'dS', 'jS', 'S+', 'fS+', 'dS+', 'jS+', 'T']
 // the move list of a fighter: what to press and what it does. keys: words the interface turns into signs
 export function moveList(kit) {
   const who = kitIn(table.fighters ?? FIGHTERS, kit)
-  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'j' ? ['air'] : n === 'AA' ? ['A'] : []), b] }
+  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'b' ? ['back'] : n[0] === 'j' ? ['air'] : n === 'AA' ? ['A'] : []), b] }
   const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => { const d = FIGHTERS[who].moves[id]; return { id, title: d.name || TITLE[id], hot: d.hot, special: !!(d.special || d.super), keys: words(id), ...frameData(who, id) } })
   return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }
 }
 // combos worth learning, from easy to hard. ^ : jump after them. Every one is played by test/first.test.js, press by press
 export const STRINGS = {
+  ranger: [['A', 'B', 'dB'], ['A', 'B', 'C'], ['A', 'AA', 'B', 'C'], ['A', 'B', 'S'], ['A', 'B', 'C', 'bS']],
   sable: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'C', 'fS', 'dS+'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],
   mako: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['dC', 'A', 'B', 'C', 'fS'], ['S+', 'A', 'B', 'C', 'fS']],
   vesper: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'S'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],

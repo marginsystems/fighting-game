@@ -61,7 +61,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
 
   // ---- start and end
   function begin(id, side, m, { own = false, face, x } = {}) {
-    const make = list[id]; if (!make) return null; cancel(true)              // a name nobody knows leaves the running scene alone
+    const make = list[id]; if (world.hasMage || !make) return null; cancel(true)              // a name nobody knows leaves the running scene alone
     const f = m.f[side], o = m.f[1 - side], F = face ?? (Math.sign(o.x - f.x) || f.face), X = x ?? f.x, A = new Touch(cast[side], world.mocap ? 0 : X, F, 1), B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1)
     const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: world.blood === false ? 0 : cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
     const w = (p) => [s.x + s.face * p[0], p[1], p[2]], way = (d) => [s.face * d[0], d[1], d[2]]
@@ -166,7 +166,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   }
 
   const cinema = {
-    active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => id in list, now: () => run,
+    active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => !world.hasMage && id in list, now: () => run,
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
     // every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them
@@ -225,7 +225,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   })
   events.on('slow', (e) => { if (e.why === 'counter' && struck?.counter && !struck.last) director.swing(struck) })        // the match says so right after the blow
   events.on('super', (e) => {
-    const make = flashes[e.who]; if (!make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, world.mocap ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
+    const make = flashes[e.who]; if (world.hasMage || !make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, world.mocap ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
     if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)
     // the arms of a rival close by would hide the face: the lens stays on this side of them and goes round toward the front, as far from the face as before. Where they reach past a face as low as they are, it looks from above
     const foe = cast[1 - e.side].body, reach = () => ['handL', 'handR', 'foreL', 'foreR'].map((b) => { const p = foe.where(b); return [face * (p[0] - e.x), p[1], p[2]] }), arms = reach(), edge = (list) => Math.min(...list.map((p) => p[0])) + .06; let near = edge(arms), up = null

@@ -14,6 +14,7 @@ import { Trails } from './trails.js'
 import { Steel } from './steel.js'
 import { Rain } from './rain.js'
 import { Warp, SHOCK, PUNCH, BREATH } from './warp.js'
+import { createLightning } from './lightning.js'
 import { createFire, SIZE } from './fire.js'
 import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY, PALE } from './matter.js'
 
@@ -32,7 +33,7 @@ const THIN = Object.fromEntries(Object.entries(BLOW).map(([k, b]) => [k, { ...b,
 const STUFF = {
   skin: { sparks: .75, slag: .8, sweat: 1, blood: 1, cold: 0, tint: DUSTY }, leather: { sparks: .85, slag: 1, sweat: .35, blood: .3, cold: 0, tint: HIDE }, steel: { sparks: 1.35, slag: 1.3, sweat: .3, blood: 0, cold: .55, tint: GREY },
 }
-const WEARS = { mako: { high: 'skin', mid: 'skin', low: 'leather' }, sable: { high: 'skin', mid: 'skin', low: 'steel' } }
+const WEARS = { ranger: { high: 'skin', mid: 'skin', low: 'leather' }, mako: { high: 'skin', mid: 'skin', low: 'leather' }, sable: { high: 'skin', mid: 'skin', low: 'steel' } }
 const HOT = [1, .66, .34], FIRE = [1, .44, .13], WHITE = [.80, .90, 1], AIR = 1          // AIR: how bright torn dust shows in the light that falls on it
 const WIDE = { hand: .070, fore: .055, foot: .085, toe: .06, shin: .075, head: .10 }
 // what sweeps the air: its end, the joint before it, and the tip behind its end (a bone, or metres), how many metres it usually sweeps, how thick it is. Legs first: while a leg strikes, the arms only keep the balance
@@ -48,7 +49,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const thin = [sparks.pool.mesh, liquid.pool.mesh, splash.pool.mesh, rain.mesh, steel.blades].map((m) => [m, firm(m)]); for (const [, d] of thin) group.add(d); group.add(flash.far)
   group.add(lamps.group)
   for (const m of [...smoke.meshes, ...liquid.meshes, ...splash.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
-  const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [{}, {}], shots = new Map(), sent = [0, 1].map(() => ({ look: '', r: SIZE, hot: false })), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], down = [{ x: 0, left: 0 }, { x: 0, left: 0 }], broke = { x: 0, z: 0, t: -9 }, spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth. sent: what each side threw last
+  const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [Object.create(null), Object.create(null)], shots = new Map(), sent = [0, 1].map(() => ({ look: '', r: SIZE, hot: false })), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], down = [{ x: 0, left: 0 }, { x: 0, left: 0 }], broke = { x: 0, z: 0, t: -9 }, spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth. sent: what each side threw last
   const out = createMatter({ sparks, smoke, liquid, splash, stones, r, few }), bell = out.bell
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0, woke = 0, guest = false          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done. woke: how much the warm-up has thrown. guest: a real blow has come in between
   const files = Promise.all([smoke.ready, splash.ready]); files.then(() => { loaded = true })
@@ -64,11 +65,22 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const steelAt = [{ at: null, size: 1.7, power: 0 }, { at: null, size: 1.7, power: 0 }]          // where the hall is hot: the stream of steel, the mouth of the furnace
   const view = splash.view = { on: false, x: 0, z: 0, ux: 1, uz: 0, vx: 0, vz: 1, back: false, sparks: 0, slag: 0, smoke: 0, flash: 0, liquid: 0, stones: 0, warp: 0 }
   const light = (x, y, z, c, power, radius, fade, more) => { if (view.on) { const a = x - view.x, b = z - view.z; x = view.x + a * view.ux + b * view.vx; z = view.z + a * view.uz + b * view.vz } lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more) }
+  const lightning = createLightning(group, light, flash)
+  const electric = e => e.move === 'shot' && (e.look ?? sent[e.by]?.look) === 'lightning'
   const fire = createFire({ flash, smoke, sparks, warp, marks, out, light, r, few, low: quality === 'low' })
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
   // whoever is struck swings no more: the leg that falls out of its kick would draw a white sickle on the floor
-  const calm = [-9, -9], struck = (side) => { if (side !== 0 && side !== 1) return; calm[side] = now + .25; trails.drop(100 + side * 10, 109 + side * 10) }
+  const calm = [-9, -9]
+  // Automatic swings use 100–119, blades 2000 and chains 3000. Keep custom
+  // bones separate even when a caller emits both kinds in the same frame.
+  let nextLimb = 4000
+  const struck = (side) => {
+    if (side !== 0 && side !== 1) return
+    calm[side] = now + .25
+    trails.drop(100 + side * 10, 109 + side * 10)
+    for (const id of Object.values(keys[side])) trails.drop(id, id)
+  }
   // the head of the one who is struck, if the blow did not land in the face
   const below = (x, y, side) => { const h = heads[side]; return h && h[1] > -1 && Math.hypot(x - h[0], y - h[1]) > .21 ? h : null }
   const mouth = (head, dx, p, last) => { const q = spit[heads.indexOf(head)]; q.left = q.long = last ? .085 : .035; q.at = now; q.f = -Math.sign(dx); q.p = p; q.last = last; q.y = -9 }
@@ -118,12 +130,22 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     group, warp: warp.group, lamps: lamps.group, flashes: lamps.flashes, ready: files,
     // somebody is hit. kind says how, dir where to, power 0..1.2 how hard, who takes it. what: skin, leather or steel, if it is known better than from the level
     hit(e) {
+      if (electric(e)) {
+        const force = e.armor ? .56 : e.kind === 'crush' ? 1.45 : e.kind === 'heavy' ? 1.13 : .88
+        lightning.discharge(e, force)
+        if (!e.armor) struck(e.side)
+        out.shower(e.x, e.y, .16, e.dir, .15, BLOW.solid, { n: .7 * force, cold: 1 })
+        warp.add(SHOCK, e.x, e.y, .08, e.dir, .08, 0, .12, .13, .86 * force, .82)
+        if (e.dead) this.ko(e.x, e.y, .1, e.dir, .12, heads[e.side], false, true)
+        return
+      }
       const ball = e.move === 'shot' ? burning(e, stop(e, e.armor ? -1 : 1)) : null, final = !e.armor && (e.dead || e.last && e.kind === 'crush'), kind = final ? 'crush' : ball ? 'fire' : BLOW[e.kind] ? e.kind : 'solid', b = sized((e.scene || e.again ? THIN : BLOW)[kind], final ? null : ball), dir = Math.sign(e.dir || (e.by === 1 ? -1 : 1)), x = e.x, y = Math.max(e.y, .12), z = e.z ?? .1
       let up = e.launch ? 1.55 : e.slam ? -1.0 : e.level === 'high' ? .16 : e.level === 'low' ? .22 : .10; if (final && up > 0) up = Math.max(up, lerp(.75, .20, smooth(.4, 1.4, y)))          // the blow that ends it is a crushing one, whatever move it was, and throws everything up through the picture, also when it was a foot down at the shin
       const l = Math.hypot(1, up), dx = dir / l, dy = up / l
       if (e.armor) { if (ball) fire.split(x, y, z, dir, ball.r, ball.hot); else stop(e, -1); out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .7, .8); return }
       if (e.kind === 'lash') steel.strike(); struck(e.side)
       const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', head = below(x, y, e.side); if (e.scene || e.again) aside(x, z, dir); blow(x, y, z, dx, dy, b, what, head); if (ball) fire.splash(x, y, z, dir, ball.r, ball.hot)
+      if (e.stormReady && !final && !e.scene) lightning.ready(x, y, dir)
       if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .075, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .7, spread: 1.3 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z)) }
       if (e.scene && !final && b.power >= .6) out.hang(x, y, z, dx, dy, .5 * b.power * room(x, y, z))
       if (final) this.ko(x, y, z, dx, dy, heads[e.side], e.again, !head); flown()
@@ -139,6 +161,12 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // steel on steel: hard, small, cold, and it comes back at the one who struck
     block(e) {
+      if (electric(e)) {
+        lightning.discharge(e, .55)
+        out.shower(e.x, e.y, .16, -e.dir, .28, BLOW.solid, { n: .4, cold: 1 })
+        out.squeeze(e.x, e.y, .16, e.dir, .5)
+        return
+      }
       const ball = e.move === 'shot' ? burning(e, stop(e, -1)) : null, dir = Math.sign(e.dir || 1), hard = BLOW[e.kind]?.power ?? .6, x = e.x, y = e.y, z = (e.z ?? .1) + .08, up = .25 + bell() * .5, l = Math.hypot(1, up)
       if (ball) { fire.split(x, y, z, dir, ball.r, ball.hot); out.squeeze(x, y, z, dir, hard * .7); out.sweat(x + dir * .10, y + .04, z, dir * .55, .60, 14, 5); return }          // no steel in it: arms that hold against gas throw no cold sparks
       out.shower(x, y, z, -dir / l, up / l, { fine: 26 + 90 * hard, long: 2 + 9 * hard, speed: 9 + 11 * hard, life: .45 + hard * .2 }, { cold: .55, spread: 1.15, fork: .3 }); out.shower(x, y, z, -dir * .5, .87, { fine: 30 + 80 * hard, long: 0, speed: 7 + hard * 4, life: .42 }, { cold: .35, spread: 1.7, fork: .1 })
@@ -154,6 +182,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // turned aside in the last moment: one hard fan of sparks, and the picture bends for a moment
     parry(e) {
       const ball = e.move === 'shot' ? burning(e, stop(e, -1, 1 - e.side)) : (stop(e, -1, 1 - e.side), null), x = e.x, y = e.y, z = (e.z ?? .1) + .1, k = e.tech ? .7 : 1, me = heads[e.side] ?? heads[0], you = heads[1 - e.side] ?? heads[1], dir = me[1] > -1 && you[1] > -1 && me[0] !== you[0] ? Math.sign(you[0] - me[0]) : e.side === 0 ? 1 : -1, a = .32 + r() * .3, dx = dir * Math.cos(a), dy = Math.sin(a)          // back at the one who struck, wherever that is
+      if (electric(e)) lightning.discharge({ x, y, dir }, .8)
       if (ball) fire.split(x, y, z, -dir, ball.r, ball.hot)
       flash.add(CORE, x, y, z, dx, dy, 0, .085, .26 * k, .44 * k, 1.15, .88, .94, 1, .6, bell() * .4); flash.add(FAN, x, y, z + .1, dx, dy, 0, .09, .60 * k, .95 * k, 1.3, .82, .92, 1, .6); flash.add(FAN, x, y, z + .1, -dy * dir, dx * dir, 0, .06, .24 * k, .40 * k, .9, .82, .92, 1, .6)
       out.fan(x, y, z, dx, dy, 290 * k, 38 * k, 31); out.shower(x, y, z, -dx, -dy * .3, { fine: 34 * k, long: 3 * k, speed: 13, life: .55 }, { cold: .6, spread: 1.2, fork: .4 })
@@ -199,13 +228,23 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // a flying thing meets another, or its end
     burst(e) {
+      if (e.look === 'lightning') { stop(e, -1); lightning.discharge(e, .7); return }
       const ball = stop(e, -1); if (ball) { if (met.both) fire.meet(met.x, met.y, .1, ball.r, ball.hot); else fire.fade(ball.x, ball.y, .1, ball.dir, ball.r, ball.hot); if (!met.other) return }          // two shots met, or one has come to its end alone. A ball that survives is still in the list of the rules and burns on
       if (e.look === 'wave') { out.floor(e.x, 0, 0, 5, .34, 1.4, .44); for (let i = 0; i < 3; i++) smoke.add(BURST, e.x + bell() * .12, .04, -.2 - i * .06, bell() * .8, 1.8 + r(), 0, .5, .3, .75 + r() * .4, 1.57 + bell() * .5, 0, .85, ...ASH, 2.6, { flip: r() < .5, drag: 5, grow: 12, from: 1, long: 1.2, wait: i * .02 }); for (let i = 0; i < 12; i++) stones.add(e.x, .03, bell() * .3, bell() * 2.2, 1.4 + r() * 2.8, bell(), .006 + r() * .014, 2); light(e.x, .6, -.5, FIRE, 3.5, 6, 8); return }
       const k = e.small ? .6 : 1, a = r() * 6.283, dx = Math.cos(a), dy = Math.abs(Math.sin(a)); for (let i = 0; i < 40 * k * few; i++) { out.spray(dx, dy, i % 3 ? Math.abs(bell()) * .7 : r() * 3, r() * 6.283, W); const s = 2 + r() ** 1.4 * 11; sparks.add(e.x, e.y, .1, W[0] * s, W[1] * s, W[2] * s, .06 + r() * r() * .26, .0014 + r() * .0016, 6 + r() * 2, .012 + r() * .014, 1, .8, 0, 5) }
       flash.add(FAN, e.x, e.y, .3, dx, dy, 0, .07, .24 * k, .4 * k, 1.1, .8, .9, 1, .5); light(e.x, e.y, .5, [.75, .87, 1], .7 * k, 3, 18); warp.add(SHOCK, e.x, e.y, .1, dx, dy, 0, .10, .05, .45 * k, .8)
     },
     // somebody throws. What is thrown at a body right in front of it never flies in any picture: then this is all the hit knows about it
-    shoot({ side, look, r: radius, hot }) { const q = sent[side]; if (!q) return; q.look = look; q.hot = !!hot; q.r = radius || (hot ? SIZE * 1.3 : SIZE) },
+    shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature }) {
+      const q = sent[side]; if (!q) return
+      q.look = look; q.hot = !!hot; q.r = radius || (hot ? SIZE * 1.3 : SIZE)
+      if (look === 'lightning' && Number.isFinite(x) && Number.isFinite(y)) lightning.discharge({ x, y, dir }, signature ? .68 : .44)
+    },
+    arc(side, where, k, dir, signature) {
+      palm(where, 'L', left); palm(where, 'R', right)
+      lightning.charge(side, left, right, k, dir, signature)
+    },
+    bolts: lightning.draw,
     // Fire gathers between the hands of somebody who is about to throw it. Once per picture until it leaves them: where(bone) as in follow(), k how far it has come (0 to 1), radius, hot and dir as the shot will have them. fx.charge(side, a, b, k, radius, hot, dir) does the same for two places of your own
     gather(side, where, k, radius, hot, dir) { palm(where, 'L', left); palm(where, 'R', right); fire.charge(side, left, right, k, radius, hot, dir) },
     charge(side, a, b, k, radius, hot, dir) { fire.charge(side, a, b, k, radius, hot, dir) },
@@ -213,6 +252,11 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     shots(list, a = 1) {
       steel.begin(); for (const s of shots.values()) s.seen = false
       for (const s of list) {
+        if (s.look === 'lightning') {
+          // A restored replay can already have a bolt in flight, without a launch event.
+          sent[s.side].look = s.look
+          continue
+        }
         let q = shots.get(s.id); if (!q) { q = { seen: true, x: s.x, y: s.y, dir: s.dir, look: s.look, spin: r() * 6, back: .3, way: .08, step: 0, side: s.side, went: 0, r: s.r || SIZE, hot: !!s.hot, v: s.v || 6 }; shots.set(s.id, q); if (s.look === 'fire') { fx.shoot(s); q.x = s.prevX ?? s.x; fire.born(s.id, s.side, q.x, s.y, s.dir, q.r, q.hot, q.v) } else if (s.look !== 'wave') warp.add(PUNCH, s.x, s.y, .1, s.dir, 0, 0, .12, .1, .3, .8) }
         q.seen = true; q.went = 0; const x = s.look === 'fire' ? lerp(s.prevX ?? s.x, s.x, a) : s.x, moved = Math.abs(x - q.x), t = moved / Math.max(s.v || 6, 1)
         if (s.look === 'fire') fire.fly(s.id, x, s.y, moved, q.v)
@@ -231,7 +275,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     lash(on, from, to) { if (on && from && to) lash = { a: from, b: to, on: true }; else if (lash) lash.on = false },
     // a limb moved from one place to the next during the last picture. speed in metres a second
     limb(side, bone, from, to, speed) {
-      const k = smooth(10, 30, speed); if (k <= 0) return; const id = keys[side][bone] ??= 100 + side * 100 + Object.keys(keys[side]).length, w = WIDE[bone.replace(/[RL]$/, '')] ?? .06
+      const k = smooth(10, 30, speed); if (k <= 0 || now <= calm[side]) return; const id = keys[side][bone] ??= nextLimb++, w = WIDE[bone.replace(/[RL]$/, '')] ?? .06
       trails.add(id, to[0], to[1], to[2], k, w, .16, 0, AIR, AIR, AIR)
     },
     // the same for a whole fighter: where(bone) gives a place in the world. Once per picture. swings: this one strikes. Who gets up, falls or is thrown moves as fast and leaves no way behind
@@ -284,8 +328,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
     async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
-    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
-    dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); group.removeFromParent() },
+    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); lightning.clear(); for (const s of sent) s.look = ''; for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
+    dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); lightning.dispose(); group.removeFromParent() },
   }
   // what has stopped a shot: 1 a body, -1 steel. It is written on the shot that flew there, for this one picture. by: who threw it. A burst names nobody: there two shots have met, or one has struck the barrier
   // It gives back the ball of fire among them, if there is one, and leaves in `met` what else was there: shots of both sides, others than fire, and the middle of them
