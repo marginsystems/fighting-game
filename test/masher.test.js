@@ -4,14 +4,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match, IN } from '../src/sim/match.js'
 import { createAI, LEVELS } from '../src/game/ai.js'
-import { FREE_RULES } from '../src/sim/moves.js'
+import { FREE_RULES, STYLE } from '../src/sim/moves.js'
+import { against } from '../src/game/ladder.js'
 import { MASHERS, bout, masher, mixed, table } from './mashers.js'
 import { duel } from './duel.js'
 
 const WHO = ['sable', 'mako'], other = (who) => (who === 'sable' ? 'mako' : 'sable'), HANDS = Object.keys(MASHERS), percent = (x) => Math.round(x * 100) + '%', caught = (ai) => /^(outwit|answer)/.test(ai.plan)
-const cells = (hands, rungs, n, more) => WHO.flatMap((who) => hands.flatMap((hand) => rungs.map((rung) => ({ who, hand, rung, n, ...more })))), PEOPLE = ['computer 1', 'computer 2', 'mixed']
+const cells = (hands, rungs, n, more) => WHO.flatMap((who) => hands.flatMap((hand) => rungs.map((rung) => ({ who, hand, rung, n, ...more })))), PEOPLE = ['computer 1', 'computer 2', 'mixed'], NEW = Object.keys(STYLE).filter((who) => !WHO.includes(who)), S = HANDS.filter((hand) => hand.startsWith('special')), T = HANDS.filter((hand) => hand.startsWith('fire'))
 // everything is played at the same time, on four threads
-const PLAN = { first: cells(HANDS, [0], 50), early: cells(HANDS, [1, 2], 50), late: cells(HANDS, [3, 4, 5, 6, 7], 16), blind: cells(['light', 'strong'], [0, 1, 2], 20, { alert: false }), now: cells(PEOPLE, [0, 1, 2], 40), before: cells(PEOPLE, [0, 1, 2], 40, { alert: false }) }
+const PLAN = { first: cells(HANDS, [0], 50), early: cells(HANDS, [1, 2], 50), late: cells(HANDS, [3, 4, 5, 6, 7], 16), blind: cells(['light', 'strong'], [0, 1, 2], 20, { alert: false }), kits: NEW.flatMap((who) => [...S, ...T].flatMap((hand) => [0, 1, 2, 3, 5, 7].map((rung) => ({ who, hand, rung, n: 40, foe: against(who, rung, Object.keys(STYLE)) })))), ball: NEW.flatMap((who) => S.flatMap((hand) => Object.keys(STYLE).filter((foe) => foe !== who).map((foe) => ({ who, hand, rung: 2, n: 20, foe })))), now: cells(PEOPLE, [0, 1, 2], 40), before: cells(PEOPLE, [0, 1, 2], 40, { alert: false }) }
 const all = table(Object.values(PLAN).flat(), 4), played = async (part) => { let at = 0; for (const [name, list] of Object.entries(PLAN)) { if (name === part) return (await all).slice(at, at + list.length).map((won, i) => ({ won, ...list[i] })); at += list.length } }
 const most = (list, limit) => { for (const { won, who, hand, rung } of list) assert.ok(won <= limit, `${who}, ${hand}: wins ${percent(won)} against rung ${rung + 1}`) }
 
@@ -24,6 +25,9 @@ test('one button seldom beats the second and the third rival', async () => most(
 test('from the fourth rival on hammering is over', async () => {
   const late = await played('late'); most(late, .1)
   for (const who of WHO) for (const hand of HANDS) { const mine = late.filter((x) => x.who === who && x.hand === hand), won = mine.reduce((sum, x) => sum + x.won, 0) / mine.length; assert.ok(won <= .07, `${who}, ${hand}: ${percent(won)}`) }
+})
+test('nor do the special blows of the other four, whoever stands on the rung', async () => {
+  const mine = await played('kits'); most(mine.filter((x) => x.rung === 0), .45); most(mine.filter((x) => x.rung > 0), .1); most(await played('ball'), .1)
 })
 test('it is the catching on that does it: without it one button wins the first three fights', async () => { for (const { won, who, hand, rung } of await played('blind')) assert.ok(won >= .7, `${who}, ${hand}: ${percent(won)} against rung ${rung + 1}`) })
 test('a beginner, and somebody who mixes blows, blocks and throws, win as often as without it', async () => {

@@ -1,6 +1,6 @@
 // Every part of the interface over a dark picture, joined to a small flow one can click through: title, choice, versus, fight, pause, result.
 // Keys 1 to 9 start things of the fight, letters open a screen at once: t title, c choice, v versus, p pause, m moves, n settings, o training, x result, f finisher, h thumbs.
-// With ?still pictures are made one by one: ui.update(seconds), film(n).
+// With ?still pictures are made one by one: ui.update(seconds), film(n). With ?roster=sable,mako,vesper these fighters stand in the row of names.
 import { createUI } from '../src/ui/index.js'
 import { paint } from './backdrop.js'
 import { FINISHERS } from '../src/sim/moves.js'
@@ -8,7 +8,7 @@ import { frameData } from '../src/sim/frames.js'
 
 const ask = new URLSearchParams(location.search), view = document.getElementById('view'), fit = () => paint(view, innerWidth, innerHeight, { bright: +(ask.get('bright') || 1) })
 const state = { time: 87, round: 1, p1: { who: 'sable', name: 'SABLE', hp: 1, meter: 0, wins: 0 }, p2: { who: 'mako', name: 'MAKO', hp: 1, meter: 0, wins: 0 } }
-const ui = createUI(document.getElementById('ui'), { onAction: (name, data) => { console.info('action', name, JSON.stringify(data ?? '')); flow[name]?.(data) } })
+const ui = createUI(document.getElementById('ui'), { onAction: (name, data) => { console.info('action', name, JSON.stringify(data ?? '')); flow[name]?.(data) }, roster: ask.get('roster')?.split(',') })
 fit(); addEventListener('resize', fit)
 // what the game would do with the wishes of the interface
 let mode = 'ladder', pair = ['sable', 'mako']; const RESULT = { who: 'sable', streak: 3, best: 7, rows: [['Damage', 1840, 1215], ['Best combo', 9, 4], ['Hits landed', 42, 31], ['Parries', 3, 1]] }

@@ -8,7 +8,14 @@
 //   armor: [from, to, blows, 'light']: shrugs blows off, 'light' only small ones   lag: steps on the floor after an air move
 //   drive: [[from, to, speed], ...] runs forward   near: a run stops this close in front of the other one
 //   pace: [[from, to, speed], ...] plays part of the clip slower or faster, so a move can wind up longer without a new clip
+//   whole: nothing may follow before the last blow of the move is out
+//   loose: [[from, to, height], ...]: not on the feet. The body starts that high, so low blows and floor waves pass under it, no hand gets hold of it, and a blow that lands throws it over
+//   duck: [[from, to, height], ...]: the body is no higher than this. What comes in above it passes over
+//   again: a second blow of its own on the same button, reached by `next`. It counts in full, the rest of the easy string does not
+//   one: only one own shot may fly at a time. While it does, the button gives the move named here
+//   shots may be `tough`: such a shot goes through the first one it meets
 // FIGHTERS are the numbers of the recorded fighters, FREE those of the free bodies, whose limbs end elsewhere. Match takes one of the two (`fighters`).
+// Every fighter is a kit of numbers. The STYLE is what sounds, scenes, finishers and voices go by: two kits may share one (docs/MOCAP.md: one more fighter)
 const H = (from, to, box, o) => ({ from, to, box, level: 'mid', kind: 'solid', push: 1.6, ...o })
 // four blows in one run
 const RUSH = (reach, end) => [18, 23, 28, 33].map((f, i) => H(f, f + 3, [.05, .75, reach, 1.85], i < 3 ? { dmg: 20, stop: 5, stun: 24, guard: 14, push: 1.1, kind: 'light', j: .4 } : { kind: 'heavy', j: .4, ...end }))
@@ -65,6 +72,84 @@ export const FIGHTERS = {
   },
 }
 
+export const STYLE = { sable: 'sable', mako: 'mako', vesper: 'sable', flint: 'mako', wren: 'sable', bram: 'mako' }
+// a kit that starts from the moves of another one: a copy, so nothing here ever touches those two
+const from = (id) => JSON.parse(JSON.stringify(FIGHTERS[id])), SABLE = from('sable'), MAKO = from('mako')
+// VESPER keeps you away with fire, jumps over low blows and beats jumps. Up close she is slow, and without a bar nothing gets her out for free. Only what differs from Sable
+FIGHTERS.vesper = {
+  ...SABLE, name: 'VESPER', walk: 2.4, back: 2.0, dash: 6.2, hp: 960,
+  moves: {
+    ...SABLE.moves,
+    B: { total: 34, chain: ['C', 'dB', 'dC'], next: 'C', step: .4, whole: true, hits: [H(9, 11, [.1, .7, 1.04, 1.3], { dmg: 32, stop: 5, stun: 20, guard: 15, push: .9, kind: 'light' }), H(17, 19, [.1, .9, 1.06, 1.7], { dmg: 42, stop: 6, stun: 21, guard: 13, push: 2.2, j: .8 })] },
+    C: { total: 38, chain: [], next: 'fS', step: .35, hits: [H(13, 16, [.1, 1.08, 1.4, 1.85], { dmg: 104, stop: 11, stun: 28, guard: 17, push: 3.2, level: 'high', kind: 'heavy', wall: true, spin: true })] },
+    S: { name: 'FLASHPOINT', total: 48, special: true, one: 'B', shots: [{ at: 18, x: .74, y: 1.10, v: 5.4, r: .24, life: 1.7, dmg: 60, stop: 8, stun: 24, guard: 17, push: 2.8, kind: 'solid', look: 'fire' }] },
+    'S+': { clip: 'S', cost: 1, name: 'FLASHPOINT', total: 48, special: true, one: 'B', pace: [[1, 17, 1.35]], shots: [{ at: 18, x: .74, y: 1.10, v: 7.2, r: .34, life: 1.4, dmg: 118, stop: 11, stun: 28, guard: 20, push: 3.4, kind: 'heavy', look: 'fire', tough: 1, trip: [3.0, 4.2] }] },
+    fS: { name: 'BACKDRAFT', total: 52, special: true, loose: [[11, 33, .5]], drive: [[2, 11, 3.2], [12, 28, 3.1], [29, 44, 2.0]], hits: [H(19, 21, [-.1, .7, .98, 1.75], { dmg: 46, stop: 6, stun: 26, guard: 17, push: 2.6, hold: true }), H(27, 30, [-.1, .6, 1.06, 1.8], { dmg: 62, stop: 11, stun: 28, guard: 16, push: 3.2, kind: 'heavy', wall: true, trip: [3.2, 4.0] })] },
+    'fS+': { clip: 'fS', cost: 1, name: 'BACKDRAFT', total: 52, special: true, loose: [[9, 33, .5]], pace: [[1, 18, 1.4]], drive: [[2, 28, 4.6], [29, 44, 2.0]], hits: [H(19, 21, [-.1, .7, 1.04, 1.75], { dmg: 52, stop: 6, stun: 28, guard: 18, push: 2.8, hold: true, j: .5 }), H(27, 30, [-.1, .6, 1.12, 1.8], { dmg: 86, stop: 12, stun: 30, guard: 18, push: 3.4, kind: 'heavy', wall: true, launch: [1.6, 6.4] })] },
+    dS: { name: 'UPDRAFT', total: 50, special: true, invulnerable: [1, 7], hits: [H(7, 9, [-.05, .5, 1.0, 1.6], { dmg: 48, stop: 5, stun: 30, guard: 15, launch: [.7, 6.2], push: 1.2 }), H(11, 14, [-.15, .8, .82, 2.05], { dmg: 66, stop: 11, stun: 32, guard: 15, launch: [1.8, 6.6], kind: 'heavy' })] },
+    'dS+': { clip: 'dS', cost: 1, name: 'UPDRAFT', total: 50, special: true, invulnerable: [0, 17], hits: [H(7, 9, [-.05, .3, 1.08, 1.6], { dmg: 60, stop: 6, stun: 30, guard: 16, launch: [.7, 6.4], push: 1.2 }), H(11, 14, [-.15, .6, .92, 2.05], { dmg: 92, stop: 12, stun: 32, guard: 16, launch: [2.6, 6.8], kind: 'heavy', wall: true })] },
+    jS: { ...SABLE.moves.jS, name: 'DOWNFALL' }, 'jS+': { ...SABLE.moves['jS+'], name: 'DOWNFALL' },
+  },
+}
+// FLINT walks through one blow and gets hold of you. He throws nothing, so he has to go over what flies with Wrecking Ball, which lies in the air as high as a chest, or take it on the armour of Deadbolt. Only what differs from Mako
+FIGHTERS.flint = {
+  ...MAKO, name: 'FLINT', walk: 1.75, back: 1.35, hp: 1120,
+  moves: {
+    ...MAKO.moves,
+    B: { total: 32, chain: ['C', 'dC'], next: 'dC', step: .35, hits: [H(11, 14, [.1, .6, 1.16, 1.3], { dmg: 72, stop: 9, stun: 29, guard: 15, push: 1.8, kind: 'heavy' })] },
+    C: { total: 46, chain: [], next: 'fS', step: .3, armor: [6, 15, 1, 'light'], hits: [H(18, 21, [.1, 1.1, 1.5, 2.0], { dmg: 116, stop: 12, stun: 31, guard: 19, push: 3.2, level: 'high', kind: 'heavy', wall: true, spin: true })] },
+    S: { name: 'DEADBOLT', total: 46, special: true, step: .55, armor: [3, 15, 2], hits: [H(15, 19, [.05, .8, .66, 1.75], { dmg: 96, stop: 12, stun: 46, guard: 12, push: 1.0, kind: 'heavy' })] },
+    'S+': { clip: 'S', cost: 1, name: 'DEADBOLT', total: 46, special: true, step: .8, pace: [[1, 14, 1.2]], armor: [1, 19, 4], hits: [H(15, 19, [.05, .8, .72, 1.75], { dmg: 128, stop: 12, stun: 34, guard: 44, push: 1.0, kind: 'crush', wall: true, trip: [5.0, 3.6] })] },
+    fS: { name: 'WRECKING BALL', total: 74, special: true, loose: [[14, 15, .7], [16, 24, 1.4], [25, 28, .6], [29, 64, 0]], drive: [[9, 25, 4.0]], hits: [H(19, 25, [-.1, .7, 1.1, 1.8], { dmg: 138, stop: 12, stun: 34, guard: 22, push: 6.4, kind: 'crush', wall: true, trip: [6.4, 4.0] })] },
+    'fS+': { clip: 'fS', cost: 1, name: 'WRECKING BALL', total: 74, special: true, loose: [[12, 15, .7], [16, 24, 1.4], [25, 28, .6], [29, 64, 0]], pace: [[1, 18, 1.4], [36, 74, 1.3]], drive: [[7, 25, 5.4]], hits: [H(19, 25, [-.1, .6, 1.16, 1.85], { dmg: 176, stop: 12, stun: 36, guard: 26, push: 6.6, kind: 'crush', wall: true, trip: [7.0, 4.4] })] },
+    dS: { name: 'TREMOR', total: 50, special: true, quakeAt: 20, hits: [H(20, 22, [-1.5, 0, 1.9, .35], { dmg: 80, stop: 11, stun: 28, guard: 17, level: 'low', kind: 'crush', push: 1.8, trip: [.9, 4.2] })] },
+    'dS+': { clip: 'dS', cost: 1, name: 'TREMOR', total: 50, special: true, quakeAt: 20, invulnerable: [0, 12], armor: [13, 22, 2], hits: [H(20, 22, [-1.9, 0, 2.4, .5], { dmg: 112, stop: 12, stun: 32, guard: 19, level: 'low', kind: 'crush', push: 1.8, launch: [.8, 6.2] })] },
+    jS: { ...MAKO.moves.jS, name: 'ANVIL' }, 'jS+': { ...MAKO.moves['jS+'], name: 'ANVIL' },
+    fG: { ...MAKO.moves.fG, reach: 1.8 },
+  },
+}
+// WREN fights capoeira: kicks only, long legs, never still. She ducks under what comes high, wheels over what comes low, and sweeps the floor. No shot, no way out without a bar, little health. Only what differs from Sable
+FIGHTERS.wren = {
+  ...SABLE, name: 'WREN', walk: 2.7, back: 2.3, dash: 7.0, hp: 920,
+  moves: {
+    ...SABLE.moves,
+    A: { total: 19, chain: ['AA', 'B', 'C', 'dA', 'dB', 'dC'], next: 'AA', step: .15, hits: [H(6, 8, [.1, .7, 1.16, 1.25], { dmg: 36, stop: 5, stun: 17, guard: 11, kind: 'light' })] },
+    AA: { total: 25, again: true, chain: ['B', 'C', 'dB', 'dC'], next: 'B', step: .3, hits: [H(9, 11, [.1, 1.1, 1.2, 1.7], { dmg: 52, stop: 6, stun: 20, guard: 13, level: 'high', kind: 'light' })] },
+    B: { total: 31, chain: ['C', 'dB', 'dC'], next: 'C', step: .35, hits: [H(9, 12, [.1, .8, 1.3, 1.5], { dmg: 72, stop: 8, stun: 25, guard: 14, push: 2.9 })] },
+    C: { total: 40, chain: [], next: 'S', step: .6, hits: [H(13, 16, [.1, 1.02, 1.26, 1.85], { dmg: 98, stop: 11, stun: 28, guard: 17, push: 3.0, level: 'high', kind: 'heavy', wall: true, spin: true })] },
+    fC: { name: 'ARMADA', total: 48, chain: [], drive: [[3, 26, 3.0]], hits: [H(26, 29, [.0, 1.05, 1.02, 1.85], { dmg: 124, stop: 12, stun: 30, guard: 20, push: 3.4, level: 'high', kind: 'heavy', wall: true, spin: true, trip: [3.6, 3.8] })] },
+    dA: { total: 24, low: true, chain: ['dB', 'dC', 'B', 'C'], next: 'dB', hits: [H(7, 10, [.1, 0, 1.12, .35], { dmg: 34, stop: 5, stun: 18, guard: 10, level: 'low', kind: 'light' })] },
+    dB: { total: 36, low: true, chain: ['dC'], hits: [H(12, 16, [.05, 0, 1.24, .34], { dmg: 68, stop: 8, stun: 22, guard: 13, level: 'low', trip: [1.2, 2.6] })] },
+    S: { name: 'COMPASS', total: 50, special: true, duck: [[14, 30, .85]], drive: [[3, 20, 2.4]], hits: [H(20, 23, [.0, .6, 1.2, 1.5], { dmg: 102, stop: 11, stun: 30, guard: 17, push: 3.0, kind: 'heavy', spin: true, wall: true, trip: [2.8, 3.8] })] },
+    'S+': { clip: 'S', cost: 1, name: 'COMPASS', total: 50, special: true, duck: [[8, 30, .85]], pace: [[1, 19, 1.35]], drive: [[2, 20, 3.4]], hits: [H(20, 23, [.0, .5, 1.26, 1.6], { dmg: 128, stop: 12, stun: 32, guard: 19, push: 3.2, kind: 'heavy', spin: true, wall: true, launch: [2.0, 6.6] })] },
+    fS: { name: 'CARTWHEEL', total: 56, special: true, loose: [[11, 38, .35]], drive: [[2, 36, 2.9], [37, 44, 1.2]], hits: [H(20, 22, [-.1, .6, 1.04, 1.6], { dmg: 50, stop: 6, stun: 26, guard: 17, push: 2.8, level: 'over', hold: true }), H(28, 31, [-.1, .6, 1.08, 1.7], { dmg: 66, stop: 11, stun: 28, guard: 16, push: 3.0, level: 'over', kind: 'heavy', trip: [2.4, 3.4] })] },
+    'fS+': { clip: 'fS', cost: 1, name: 'CARTWHEEL', total: 56, special: true, loose: [[8, 38, .35]], pace: [[1, 19, 1.35]], drive: [[2, 36, 4.0], [37, 44, 1.2]], hits: [H(20, 22, [-.1, .6, 1.08, 1.6], { dmg: 58, stop: 6, stun: 28, guard: 18, push: 3.0, level: 'over', hold: true, j: .5 }), H(28, 31, [-.1, .6, 1.12, 1.7], { dmg: 88, stop: 12, stun: 30, guard: 18, push: 3.0, level: 'over', kind: 'heavy', slam: [1.4, -8], bounce: 6.0 })] },
+    dS: { name: 'WINDFALL', total: 60, special: true, low: true, drive: [[4, 30, 1.0]], hits: [H(14, 18, [.05, 0, 1.12, .34], { dmg: 42, stop: 6, stun: 34, guard: 19, push: .8, level: 'low', trip: [.5, 3.4] }), H(31, 34, [.0, .7, 1.02, 1.8], { dmg: 72, stop: 11, stun: 30, guard: 16, push: 3.2, kind: 'heavy', wall: true, spin: true, trip: [3.2, 3.6] })] },
+    'dS+': { clip: 'dS', cost: 1, name: 'WINDFALL', total: 60, special: true, low: true, invulnerable: [0, 16], pace: [[1, 13, 1.5], [19, 30, 1.2]], drive: [[4, 30, 1.6]], hits: [H(14, 18, [.0, 0, 1.2, .5], { dmg: 52, stop: 8, stun: 34, guard: 19, push: .8, level: 'low', trip: [.5, 3.4] }), H(31, 34, [.0, .6, 1.1, 1.85], { dmg: 96, stop: 12, stun: 32, guard: 18, push: 3.4, kind: 'heavy', wall: true, spin: true, launch: [2.2, 6.6] })] },
+    jS: { ...SABLE.moves.jS, name: 'NOSEDIVE' }, 'jS+': { ...SABLE.moves['jS+'], name: 'NOSEDIVE' },
+  },
+}
+// BRAM is a wrestler: slow, takes a blow to land a bigger one, and what he really wants is to get hold of you. He throws nothing. Only what differs from Mako
+FIGHTERS.bram = {
+  ...MAKO, name: 'BRAM', walk: 1.6, back: 1.2, dash: 4.6, hp: 1200,
+  moves: {
+    ...MAKO.moves,
+    A: { total: 26, chain: ['AA', 'B', 'C', 'dA', 'dB', 'dC'], next: 'AA', step: .25, hits: [H(9, 11, [.1, 1.2, 1.08, 1.7], { dmg: 46, stop: 6, stun: 19, guard: 12, level: 'high' })] },
+    AA: { total: 30, again: true, chain: ['B', 'C', 'dC'], next: 'B', step: .35, hits: [H(10, 13, [.1, .95, 1.0, 1.9], { dmg: 50, stop: 8, stun: 24, guard: 13, push: 1.4 })] },
+    B: { total: 35, chain: ['C', 'dC'], next: 'S', step: .45, armor: [5, 14, 1, 'light'], hits: [H(14, 17, [.1, .9, 1.16, 1.6], { dmg: 78, stop: 10, stun: 28, guard: 15, push: 2.2, kind: 'heavy' })] },
+    C: { total: 64, chain: [], next: 'S', step: .5, armor: [12, 28, 1], hits: [H(29, 32, [.0, .15, 1.3, 2.05], { dmg: 136, stop: 12, stun: 34, guard: 27, level: 'over', kind: 'crush', slam: [1.0, -8], push: 1.6 })] },
+    S: { name: 'BIG BOOT', total: 52, special: true, step: .5, armor: [4, 20, 1], hits: [H(20, 23, [.1, .6, 1.44, 1.55], { dmg: 108, stop: 12, stun: 30, guard: 19, push: 5.0, kind: 'heavy', wall: true, trip: [5.0, 3.4] })] },
+    'S+': { clip: 'S', cost: 1, name: 'BIG BOOT', total: 52, special: true, step: .8, pace: [[1, 19, 1.3]], armor: [1, 23, 3], hits: [H(20, 23, [.1, .5, 1.5, 1.65], { dmg: 142, stop: 12, stun: 32, guard: 24, push: 6.0, kind: 'crush', wall: true, trip: [6.4, 4.0] })] },
+    fS: { name: 'BEARHUG', total: 62, special: true, grab: true, near: .95, drive: [[10, 31, 3.1]], at: [24, 31], reach: 1.25, dmg: 140, cinema: 'throwMako' },
+    'fS+': { clip: 'fS', cost: 1, name: 'BEARHUG', total: 62, special: true, grab: true, near: .95, armor: [1, 31, 2], pace: [[1, 23, 1.35]], drive: [[8, 31, 4.4]], at: [24, 31], reach: 1.35, dmg: 186, cinema: 'throwMako', firm: true },
+    dS: { name: 'GROUNDBREAKER', total: 50, special: true, quakeAt: 20, hits: [H(20, 22, [-.6, 0, 1.25, .7], { dmg: 72, stop: 12, stun: 32, guard: 17, level: 'low', kind: 'crush', push: 1.4, launch: [.35, 7.6] })] },
+    'dS+': { clip: 'dS', cost: 1, name: 'GROUNDBREAKER', total: 50, special: true, quakeAt: 20, invulnerable: [0, 12], armor: [13, 22, 2], hits: [H(20, 22, [-1.1, 0, 1.8, .9], { dmg: 104, stop: 12, stun: 32, guard: 19, level: 'low', kind: 'crush', push: 1.4, launch: [.2, 8.4] })] },
+    jS: { ...MAKO.moves.jS, name: 'LANDSLIDE' }, 'jS+': { ...MAKO.moves['jS+'], name: 'LANDSLIDE' },
+    G: { ...MAKO.moves.G, reach: 1.3, dmg: 134 },
+  },
+}
+delete FIGHTERS.bram.moves.fG          // his long grab is Bearhug
+
 // Scenes that take over for a while: how long they last, when each blow lands, and where both end up (in front of the attacker).
 // tech: so many steps the grabbed one can still tear loose
 export const CINEMA = {
@@ -91,6 +176,10 @@ const MEET = {
   sable: { A: [1.32], B: [1.14], C: [1.5], dA: [.46], dB: [.2], dC: [1.36], jA: [.92], jB: [1.0], jC: [.7], fS: [.95, .95, 1.0], dS: [.9, .85, 1.25], jS: [.6] },
   mako: { A: [1.4], B: [1.44], C: [1.46], dA: [.46], dB: [.24], dC: [1.36], jA: [.92], jB: [1.12], jC: [1.0], S: [1.42, 1.46, 1.42, 1.46], fS: [1.12], dS: [.35], jS: [1.0] },
 }
+MEET.vesper = { ...MEET.sable, B: [.97, 1.4], C: [1.56], fS: [1.4, 1.4], dS: [1.0, 1.5] }
+MEET.wren = { ...MEET.sable, A: [.98], AA: [1.44], B: [1.35], C: [1.52], fC: [1.46], dA: [.12], dB: [.12], S: [1.0], fS: [1.25, 1.25], dS: [.14, 1.4] }
+MEET.bram = { ...MEET.mako, A: [1.5], AA: [1.45], B: [1.34], C: [1.46], S: [1.2], dS: [.4] }
+MEET.flint = { ...MEET.mako, B: [.94], C: [1.65], S: [1.3], fS: [1.42], dS: [.15] }
 // every move has a list of blows, a list of shots, the name of its clip and its own name
 for (const f of Object.values(FIGHTERS)) for (const [id, m] of Object.entries(f.moves)) { m.id = id; m.clip ||= id; m.hits ||= []; m.shots ||= []; m.hot = id.endsWith('+'); m.hits.forEach((h, i) => { h.meet = MEET[f.name.toLowerCase()][m.clip]?.[i] }) }
 

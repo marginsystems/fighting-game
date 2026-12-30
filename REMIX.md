@@ -15,7 +15,7 @@ npm run build     # the finished game in dist/, all paths relative
 
 **A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files. The standalone download has no server; the hosted Arcade edition uses the Last Rites match service for online play (the limits are 150 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`.
 
-The Arcade build has four characters across two styles, including Vesper and Flint. It uses characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
+The Arcade build has six characters, each with moves of their own (`FIGHTERS` in `src/sim/moves.js`). It uses characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
 
 The files in `docs/` are for the team that builds this game. To remix you need none of their working rules, no account and no extra repository.
 

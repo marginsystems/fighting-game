@@ -20,7 +20,7 @@ const SAME = { knockout: 'ko', 'k.o.': 'ko', doubleko: 'double', draw: 'double',
 // only names that stand in the table, never what every object has by itself
 const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined)
 
-export function createCalls({ hud, foundry }) {
+export function createCalls({ hud, foundry, roster = Object.keys(FIGHTERS) }) {
   const band = el('i.band'), said = el('div.said', { role: 'status', 'aria-live': 'polite' }), box = el('div.calls', band, said), m = { band: move(band, { o: 0, sy: .7 }) }
   let live = [], W = 1280, H = 720, set = false, turn = 0; fonts().then(() => { set = true })
   const form = (o) => ({ text: o.text, px: Math.min(H * o.size, 330) / .8, weight: o.weight || 850, gap: o.gap || 0, wide: W * (W < H ? .90 : o.wide || .74) })
@@ -42,7 +42,7 @@ export function createCalls({ hud, foundry }) {
   return {
     box, size(w, h) { W = w; H = h },
     // every word of a fight as it will be cast at this size
-    words() { const w = (kind, text = BIG[kind].text) => form({ ...BIG[kind], text }); return [w('round', 'ROUND 1'), w('round', 'ROUND 2'), ...['final', 'fight', 'ko', 'double', 'time', 'extra', 'untouched', 'finish'].map((k) => w(k)), ...Object.values(FIGHTERS).map((f) => w('win', `${f.name} WINS`.toUpperCase()))] },
+    words() { const w = (kind, text = BIG[kind].text) => form({ ...BIG[kind], text }); return [w('round', 'ROUND 1'), w('round', 'ROUND 2'), ...['final', 'fight', 'ko', 'double', 'time', 'extra', 'untouched', 'finish'].map((k) => w(k)), ...roster.map((id) => w('win', `${FIGHTERS[id].name} WINS`.toUpperCase()))] },
     // clear() takes every word away, clear('finish') only that one
     clear(kind) { turn++; for (const s of [...live]) if (!kind || s.kind === kind) leave(s, true) },
     call(name, data = {}) {

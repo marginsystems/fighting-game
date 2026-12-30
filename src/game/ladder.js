@@ -1,5 +1,10 @@
 // The way up for one player: opponents who get better and have habits of their own, and after the last one a run without an end.
 import { chance } from '../math.js'
+import { STYLE } from '../sim/moves.js'
+
+// who stands on rung n (from 0): first the one a player always met first, then all others take turns. Nobody meets their own likeness
+export const first = (who) => (STYLE[who] === 'sable' ? 'mako' : 'sable')
+export const against = (who, n, roster) => { const all = [first(who), ...roster.filter((id) => id !== who && id !== first(who))]; return all[n % all.length] }
 
 export const RUNGS = [
   { level: 1, style: 'even', hp: .85, name: 'First shift' },

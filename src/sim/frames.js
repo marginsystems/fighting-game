@@ -1,14 +1,14 @@
 // Reads the frame data out of the rules themselves: it lets one fighter do the move to another one and counts the steps.
 // Used by the training screen, the move list and the computer opponent, so all three always tell the truth.
 import { Match, IN } from './match.js'
-import { FIGHTERS, FINISHERS } from './moves.js'
+import { FIGHTERS, STYLE, FINISHERS } from './moves.js'
 
 // the buttons for a move, for a fighter who looks along `face`
 export function keysOf(id, face = 1) {
   const fwd = face > 0 ? IN.R : IN.L, name = id.replace('+', ''), hot = id.endsWith('+')
   if (name === 'T' || name === 'G') return IN[name]
   if (name === 'fG') return fwd | IN.G
-  const air = name[0] === 'j', b = name.at(-1), dir = air ? 0 : name.length > 1 ? (name[0] === 'd' ? IN.D : fwd) : 0
+  const b = name.at(-1), dir = name.length < 2 ? 0 : name[0] === 'd' ? IN.D : name[0] === 'f' ? fwd : 0
   return dir | (hot ? IN.T : IN[b])
 }
 
@@ -37,11 +37,13 @@ function trial(who, foe, id, { block = 0, gap, rules }) {
 // the table the game plays with right now. The move list asks without a match, and it has to show what counts in this game
 let table = {}
 export const playWith = (rules) => { table = rules }
+// whose numbers a fighter plays with in a table: their own, or those of their style where the table has none
+const kitIn = (fighters, id) => (fighters[id] ? id : STYLE[id])
 
 /* what a player wants to know about a move
    start: steps until it can hit   active: steps it stays dangerous   total: until free again   hit, block: steps of advantage (null: knocked down or not blockable) */
-export function frameData(who, id, { fighters = FIGHTERS, meets = false, f: pair } = table) {          // the last one: a match or its options
-  const foe = pair?.find((f) => f.who !== who)?.who ?? (who === 'mako' ? 'sable' : 'mako')
+export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair } = table) {          // the last one: a match or its options
+  const who = kitIn(fighters, kit), foe = pair?.find((f) => f.kit !== who)?.kit ?? (STYLE[who] === 'mako' ? 'sable' : 'mako')
   const key = who + foe + id + (fighters === FIGHTERS ? '' : '~') + (meets ? '=' : ''); if (cache.has(key)) return cache.get(key)
   const rules = { fighters, meets }, d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
   let steps = 0, f = 0, start = 0, active = 0, total = 0
@@ -52,16 +54,21 @@ export function frameData(who, id, { fighters = FIGHTERS, meets = false, f: pair
   cache.set(key, out); return out
 }
 
-const TITLE = { A: 'Quick blow', B: 'Strong blow', C: 'Heavy blow', dA: 'Low quick blow', dB: 'Sweep', dC: 'Launcher', jA: 'Quick blow in the air', jB: 'Strong blow in the air', jC: 'Heavy blow in the air', G: 'Throw' }
-const ORDER = ['A', 'B', 'C', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'dS', 'jS', 'S+', 'fS+', 'dS+', 'jS+', 'T']
+const TITLE = { A: 'Quick blow', AA: 'Second quick blow', B: 'Strong blow', C: 'Heavy blow', dA: 'Low quick blow', dB: 'Sweep', dC: 'Launcher', jA: 'Quick blow in the air', jB: 'Strong blow in the air', jC: 'Heavy blow in the air', G: 'Throw' }
+const ORDER = ['A', 'AA', 'B', 'C', 'fC', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'dS', 'jS', 'S+', 'fS+', 'dS+', 'jS+', 'T']
 // the move list of a fighter: what to press and what it does. keys: words the interface turns into signs
-export function moveList(who) {
-  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'j' ? ['air'] : []), b] }
+export function moveList(kit) {
+  const who = kitIn(table.fighters ?? FIGHTERS, kit)
+  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'j' ? ['air'] : n === 'AA' ? ['A'] : []), b] }
   const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => { const d = FIGHTERS[who].moves[id]; return { id, title: d.name || TITLE[id], hot: d.hot, special: !!(d.special || d.super), keys: words(id), ...frameData(who, id) } })
-  return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[who], strings: STRINGS[who] }
+  return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }
 }
 // combos worth learning, from easy to hard. ^ : jump after them. Every one is played by test/first.test.js, press by press
 export const STRINGS = {
   sable: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'C', 'fS', 'dS+'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],
   mako: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['dC', 'A', 'B', 'C', 'fS'], ['S+', 'A', 'B', 'C', 'fS']],
+  vesper: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'S'], ['A', 'B', 'dC', '^', 'jA', 'jC', 'jS']],
+  flint: [['dA', 'dB'], ['A', 'B', 'C', 'fS'], ['dC', '^', 'jC'], ['A', 'B', 'S'], ['S', 'A', 'B', 'C']],
+  wren: [['dA', 'dB'], ['A', 'AA', 'B', 'S'], ['dC', '^', 'jA', 'jB', 'jC'], ['A', 'B', 'C', 'fS'], ['A', 'AA', 'dC', '^', 'jA', 'jC', 'jS']],
+  bram: [['dA', 'dB'], ['A', 'AA', 'B', 'S'], ['dC', '^', 'jC'], ['dS', 'B', 'S'], ['A', 'AA', 'dC', '^', 'jA', 'jS']],
 }

@@ -8,11 +8,11 @@ A guest can play immediately. Choose **Sign up to save** during fighter selectio
 
 ## Client and server
 
-The source download includes Sable, Mako and offline play. The Arcade build adds Vesper and Flint, who share their moves with Sable and Mako respectively. Its match server and recorded character files are separate from this repository.
+The source download includes Sable, Mako and offline play. The Arcade build adds Vesper, Flint, Wren and Bram, each with their own moves. Both players need the same build: whoever does not have the body of the other one is asked to reload (builds from before Wren and Bram say "Connection lost"). Its match server and recorded character files are separate from this repository.
 
 The embedded client asks its parent for a short-lived ticket. It accepts a matching response from an Arcade host and connects to the Last Rites WebSocket endpoint. Account credentials stay in the parent. A local preview can supply a loopback fixture.
 
-1. The client sends a version 1 hello with a ticket, fighter and mode (quick, create or join). A join includes the code.
+1. The client sends a version 1 hello with a ticket, fighter, mode (quick, create or join) and `rules`, the mark of its rules (`RULES` in `src/game/replay.js`). A join includes the code. Each browser calculates the fight by itself, so the server must pair only players with the same mark and answer others with the `version` error. The mark changes with every number in `src/sim/moves.js` and with `REVISION` in `src/sim/match.js`.
 2. The server assigns seats. Each player loads both bodies and sends ready. Start resets the input sequence and clock.
 3. Players send button masks on change and refresh a hold every 150 ms. Both clients advance combat only from consecutive input pairs for 60 simulation steps per second. Duplicate frames are ignored. A gap or excessive backlog ends the connection.
 4. Both rematch requests trigger another ready exchange. A fresh connection needs a fresh ticket.

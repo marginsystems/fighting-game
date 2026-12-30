@@ -6,7 +6,7 @@ import { room } from './strings.js'
 import { PEOPLE } from './people.js'
 import { rung } from '../src/game/ladder.js'
 import { STRINGS } from '../src/sim/frames.js'
-import { FREE_RULES } from '../src/sim/moves.js'
+import { FIGHTERS, FREE_RULES } from '../src/sim/moves.js'
 
 const other = (who) => (who === 'sable' ? 'mako' : 'sable')
 // one match of a newcomer against a computer opponent. first: seconds until they land something
@@ -33,7 +33,7 @@ test('one button wins the first fight now and then, and never further up', () =>
   assert.ok(low.every((x) => x > .1 && x <= .5), say); assert.ok(mid.every((x) => x <= .1), say); assert.ok(high.every((x) => x <= .05), say)
 })
 for (const [name, rules] of [['recorded', {}], ['free', FREE_RULES]]) test(`every combo of the move list works, with time for every press (${name})`, () => {
-  for (const who of ['sable', 'mako']) {
+  for (const who of Object.keys(rules.fighters ?? FIGHTERS)) {
     assert.equal(STRINGS[who].length, 5); let least = 0
     STRINGS[who].forEach((ids, n) => { const r = room(who, ids, { rules }), text = `${who} ${ids.join(' ')}`; assert.ok(r, `${text} does not connect`); const tight = Math.min(...r.room); assert.ok(tight >= (n < 2 ? 9 : 5), `${text} leaves only ${tight} steps`); assert.ok(r.damage > 60, text); least = Math.max(least, r.damage) }); assert.ok(least > 250, `${who}: the best does ${least}`)
   }

@@ -15,7 +15,12 @@ function ring(load = actor) {
 test('only installed bodies are listed, while combat always uses the two original styles', () => {
   assert.deepEqual(installedRoster(null), ['sable', 'mako'])
   assert.deepEqual(installedRoster({ fighters: { flint: { file: 'flint.glb' } } }), ['sable', 'mako', 'flint'])
-  assert.deepEqual(ROSTER.map(styleOf), ['sable', 'mako', 'sable', 'mako'])
+  // a build from before Wren and Bram shows neither of them, one that has them shows all six
+  const old = { sable: { file: 'a' }, mako: { file: 'b' }, vesper: { file: 'c' }, flint: { file: 'd' } }
+  assert.deepEqual(installedRoster({ fighters: old }), ['sable', 'mako', 'vesper', 'flint'])
+  assert.deepEqual(installedRoster({ fighters: { ...old, wren: {}, bram: { takes: 'e' } } }), ['sable', 'mako', 'vesper', 'flint'])
+  assert.deepEqual(installedRoster({ fighters: { ...old, wren: { file: 'e' }, bram: { file: 'f' } } }), [...ROSTER])
+  assert.deepEqual(ROSTER.map(styleOf), ['sable', 'mako', 'sable', 'mako', 'sable', 'mako'])
   assert.throws(() => styleOf('constructor'), RangeError)
 })
 

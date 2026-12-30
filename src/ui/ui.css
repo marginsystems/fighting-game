@@ -259,6 +259,8 @@
 [data-shape=tall] .row { --h: 2.75em } [data-shape=tall] .spot_ { width: 6em } [data-shape=tall] .col, [data-shape=tall] .lock { left: calc(1.8em + var(--safe-l)); right: calc(1.8em + var(--safe-r)); width: auto } [data-shape=tall] .lock { top: calc(1.6em + var(--safe-t)); bottom: calc(3.4em + var(--safe-b)); justify-content: flex-end } [data-shape=tall] .logo { width: min(22em, 100%, 42vh); height: auto; aspect-ratio: 1.1 }
 [data-shape=tall] .menu .row, [data-shape=tall] .pause .row { --h: max(44px, 2.75em) }
 [data-shape=tall] .name_ { display: flex; align-items: center; min-height: 44px }
+/* the names above the move list stand under its title, in two rows if there are many */
+[data-shape=tall] .line { flex-wrap: wrap } [data-shape=tall] .tabs { flex: 1 0 100%; flex-wrap: wrap; gap: 0 .4em; margin: .3em -.8em 0 } [data-shape=tall] .tab { display: flex; align-items: center; min-height: 44px }
 [data-shape=tall] .nudge { min-height: 44px; min-width: 44px }
 [data-shape=tall] .roster { gap: .4em; bottom: calc(1.7em + var(--safe-b)) } [data-shape=tall] .speaker .say { display: none }
 [data-shape=tall]:has(.select:not([hidden])) .speaker { bottom: auto; top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r)); width: 44px; height: 44px; justify-content: center } [data-shape=tall] .bar_ { right: -.2em } [data-shape=tall] .big { font-size: 4em } [data-shape=tall] .track { width: 9em }
@@ -327,6 +329,8 @@
 [data-shape=tall] .duel-menu { left: 7vw; width: 86vw; background: #0e0c0bdb; padding: 1.3em; border-top: 2px solid var(--hot) }
 [data-shape=tall] .select .name_ { font-size: min(1.6em, 5.5vw); padding-inline: .22em }
 [data-shape=tall] .select .names, [data-shape=tall] .select .roster { gap: .2em }
+/* six names: smaller letters where the row would run over the edge, and in the small box the row ends before the sound button */
+[data-shape=tall] .select .many .name_ { font-size: min(1.6em, 4.1vw); padding-inline: .16em } [data-shape=tall] .select .many .names { gap: .78em } [data-shape=tall] .many .nudge { margin-inline: -.35em } [data-shape=mini] .many { right: calc(2.5em + var(--safe-r)) } [data-shape=mini] .many .names { gap: .3em } [data-shape=mini] .many .name_ { font-size: 1.36em; padding-inline: .4em }
 [data-shape=tall] .save-pick { top: calc(4.6em + var(--safe-t)); max-width: 90% }
 :is([data-shape=mini],[data-shape=low]) .duel-menu { gap: .3em; max-height: 94%; left: max(7em, var(--safe-l) + 60px) }
 :is([data-shape=mini],[data-shape=low]) .duel-menu .big { font-size: 2.6em }

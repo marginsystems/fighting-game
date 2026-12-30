@@ -45,13 +45,13 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     play(name, { at = ctx.currentTime, db = 0, rate = 1, pan = 0, to = null, group = 'hits', from = 0, last = 0, rise = 0, low = 0, high = 0, loop = false, fall = .03, take: nth = -1 } = {}) {
       const s = take(name, nth); if (!s) return null
       if (live.size > 70) { for (const h of live) if (h.end + 4 < at) live.delete(h); if (live.size > 90 && db < -3 && !loop) return null }
-      const src = ctx.createBufferSource(), amp = ctx.createGain(), g = groups[group], v = gain(db); let node = src; src.buffer = s.buffer; src.playbackRate.value = rate
+      const src = ctx.createBufferSource(), amp = ctx.createGain(), g = groups[group], v = gain(db); let node = src, side = null; src.buffer = s.buffer; src.playbackRate.value = rate
       if (low) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; f.Q.value = .5; node.connect(f); node = f }
       if (high) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = high; f.Q.value = .5; node.connect(f); node = f }
       node.connect(amp)
-      if (pan || to !== null) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), at); if (to !== null) p.pan.linearRampToValueAtTime(clamp(to, -1, 1), at + (last || s.length)); amp.connect(p); p.connect(g.into) } else amp.connect(g.into)
+      if (pan || to !== null) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(clamp(pan, -1, 1), at); if (to !== null) p.pan.linearRampToValueAtTime(clamp(to, -1, 1), at + (last || s.length)); amp.connect(p); p.connect(g.into); side = p.pan } else amp.connect(g.into)
       if (rise || from) { amp.gain.value = 0; amp.gain.setValueAtTime(0, at); amp.gain.linearRampToValueAtTime(v, at + (rise || .004)) } else amp.gain.value = v
-      const bend = g.bend && pitch, h = { src, amp, v, name, group, at, loop, word: at + ((s.word ?? s.length) - from) / rate, end: loop ? Infinity : at + (s.length - from) / rate }
+      const bend = g.bend && pitch, h = { src, amp, side, v, name, group, at, loop, word: at + ((s.word ?? s.length) - from) / rate, end: loop ? Infinity : at + (s.length - from) / rate }
       if (bend) { if (src.detune) bend.connect(src.detune); else h.old = rate }
       if (loop) { src.loop = true; src.loopStart = s.start; src.loopEnd = s.start + s.length; src.start(at, s.start + (from % s.length)) } else src.start(at, s.start + from, Math.max(.01, (last && last < s.length - from ? last : s.length - from)))
       if (last && !loop && last < s.length - from) { amp.gain.setValueAtTime(v, at + Math.max(0, last / rate - fall)); amp.gain.linearRampToValueAtTime(0, at + last / rate) }
@@ -65,6 +65,8 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       if (at <= h.at) { h.src.stop(h.at); return }
       h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(0, at, fall / 3); h.src.stop(at + fall * 2)
     },
+    // what makes the sound has moved: it goes there in the stereo field. Only for sounds that were started with `to`
+    move(h, pan, at = ctx.currentTime, time = .05) { if (!h?.side || h.over) return; h.side.cancelScheduledValues(at); h.side.setTargetAtTime(clamp(pan, -1, 1), at, time / 3) },
     level(h, v, at = ctx.currentTime, time = .3) { if (!h) return; h.v = v; h.amp.gain.cancelScheduledValues(at); h.amp.gain.setTargetAtTime(v, at, time / 3) },
     // a group steps back to `db`, holds, and comes back. A deeper one that still runs is never cut short
     duck(name, db, at, hold, back, speech = false) {

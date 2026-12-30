@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcadeHost, duel, frameStream, roomCode } from '../src/game/online.js'
+import { RULES } from '../src/game/replay.js'
 import { IN } from '../src/sim/match.js'
 import { table } from './table.js'
 
@@ -99,6 +100,9 @@ test('rematch waits for a fresh ready exchange and rejects a missing first tick'
     { load() {}, start() { starts++ }, end(message) { ended = message } })
   await a.soon()
   a.socket.onopen()
+  // the server pairs only those whose rules are the same
+  assert.equal(a.packets[0].rules, RULES)
+  assert.ok(RULES.length <= 16)
   for (let n = 0; n < 2; n++) {
     if (n) { d.result(); d.rematch(); assert.equal(a.packets.at(-1).t, 'rematch') }
     a.receive({ t: 'match', side: 0, players })
@@ -110,6 +114,23 @@ test('rematch waits for a fresh ready exchange and rejects a missing first tick'
   assert.equal(starts, 2)
   a.receive({ t: 'frames', tick: 1, frames: [[1, 2]] })
   assert.match(ended, /lost/)
+})
+
+test('a build with Wren and Bram meets them, one without them asks for a reload', async () => {
+  const pair = [{ name: 'Captain', fighter: 'wren' }, { name: 'Cadet', fighter: 'bram' }]
+  for (const roster of [['sable', 'mako', 'wren', 'bram'], ['sable', 'mako']]) {
+    const a = arcade()
+    let loads = 0, ended
+    const d = duel(a.host, { roster, mode: 'quick', fighter: roster.at(-1) }, { load() { loads++ }, end(message) { ended = message } })
+    await a.soon()
+    a.socket.onopen()
+    a.receive({ t: 'match', side: 1, players: pair })
+    await a.soon()
+    assert.equal(loads, roster.length > 2 ? 1 : 0)
+    if (roster.length > 2) assert.equal(a.packets.at(-1).t, 'ready')
+    else assert.match(ended, /Reload/)
+    d.close()
+  }
 })
 
 test('sign-up is optional, and cancel during connection closes the late socket', async () => {

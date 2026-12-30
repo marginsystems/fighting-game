@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match, IN, EDGE } from '../src/sim/match.js'
-import { FIGHTERS, FINISHERS, FREE_RULES } from '../src/sim/moves.js'
+import { FIGHTERS, STYLE, FINISHERS, FREE_RULES } from '../src/sim/moves.js'
 import { keysOf, frameData, moveList, STRINGS } from '../src/sim/frames.js'
 import { search } from './search.js'
 import { chance } from '../src/math.js'
@@ -17,6 +17,7 @@ const { L, R, U, D, A, B, C, T, G } = IN, SP = IN.S
 const KEYS = [0, 0, L, R, U, D, A, B, C, SP, T, G, R | SP, L | SP, D | SP, D | C, D | B, D | A, U | R, U | L, R | T, L | T, D | T, R | G, L | G, D | L, D | R]
 // the numbers of the recorded fighters and those of the free bodies: the rules hold with both
 const TABLES = { recorded: {}, free: FREE_RULES }
+const KITS = Object.keys(FIGHTERS), PAIRS = [['sable', 'mako'], ['mako', 'sable'], ['mako', 'mako'], ['sable', 'sable'], ['vesper', 'flint'], ['flint', 'sable'], ['mako', 'vesper'], ['flint', 'flint']]
 const other = (k) => (k & ~3) | (k & L ? R : 0) | (k & R ? L : 0)
 const setup = (a = 'sable', b = 'mako', gap = 1, options = {}) => { const heard = [], m = new Match(a, b, { send: (n, d) => heard.push([n, d]) }, options); m.start(1); m.fight(); m.f[0].x = m.f[0].prevX = -gap / 2; m.f[1].x = m.f[1].prevX = gap / 2; m.heard = (n) => heard.filter((e) => e[0] === n).map((e) => e[1]); return m }
 // holds the keys for n steps
@@ -37,7 +38,7 @@ const digest = () => { let sum = 7; return { add(m) { for (const f of m.f) sum =
 
 for (const [name, options] of Object.entries(TABLES)) test(`whole matches with random input stay inside the rules and always end (${name})`, () => {
   for (let s = 1; s <= 120; s++) {
-    const still = [0, 0], pair = [['sable', 'mako'], ['mako', 'sable'], ['mako', 'mako'], ['sable', 'sable']][s % 4]
+    const still = [0, 0], pair = PAIRS[s % PAIRS.length]
     const { stuck, m } = play(s, { a: pair[0], b: pair[1], options, watch(m) {
       for (const f of m.f) {
         assert.ok(Number.isFinite(f.x) && Number.isFinite(f.y) && Math.abs(f.x) <= EDGE + 1e-9 && f.y >= 0, `inside the arena, seed ${s}`)
@@ -53,7 +54,7 @@ for (const [name, options] of Object.entries(TABLES)) test(`whole matches with r
 test('the same input gives the same fight', () => { const run = (options) => { const d = digest(); play(9, { options, watch: (m) => d.add(m) }); return d.value }; for (const options of Object.values(TABLES)) assert.equal(run(options), run(options)) })
 for (const [name, options] of Object.entries(TABLES)) test(`no side has an advantage: mirrored input gives the mirrored fight (${name})`, () => {
   for (let s = 1; s <= 30; s++) {
-    const r = chance(s), m = setup('sable', 'mako', 2.5, options), n = setup('mako', 'sable', 2.5, options); let a = 0, b = 0
+    const r = chance(s), [p, q] = PAIRS[s % PAIRS.length], m = setup(p, q, 2.5, options), n = setup(q, p, 2.5, options); let a = 0, b = 0
     for (let i = 0; i < 4000 && m.phase === 'fight'; i++) {
       if (i % 5 === 0) a = KEYS[Math.floor(r() * KEYS.length)]; if (i % 7 === 0) b = KEYS[Math.floor(r() * KEYS.length)]
       m.step(a, b); n.step(other(b), other(a))
@@ -69,12 +70,12 @@ test('a press shows on the very next step, and one made during a hit stop is not
 })
 test('hit stop: light 4 to 6, heavy 9 to 12, counter and last hit 16 to 22', () => {
   // a lash is light until the last one, which throws them down. A small solid blow counts as light, a bigger one lies between light and heavy
-  for (const who of ['sable', 'mako']) for (const d of Object.values(FIGHTERS[who].moves)) for (const h of [...d.hits, ...d.shots]) { const [least, most] = { light: [4, 6], solid: h.dmg < 50 ? [4, 6] : [6, 8], lash: h.trip ? [9, 12] : [4, 6], heavy: [9, 12], crush: [9, 12] }[h.kind]; assert.ok(h.stop >= least && h.stop <= most, `${who} ${d.id} ${h.kind} ${h.stop}`) }
+  for (const who of KITS) for (const d of Object.values(FIGHTERS[who].moves)) for (const h of [...d.hits, ...d.shots]) { const [least, most] = { light: [4, 6], solid: h.dmg < 50 ? [4, 6] : [6, 8], lash: h.trip ? [9, 12] : [4, 6], heavy: [9, 12], crush: [9, 12] }[h.kind]; assert.ok(h.stop >= least && h.stop <= most, `${who} ${d.id} ${h.kind} ${h.stop}`) }
   const m = setup('sable', 'mako', 1); hold(m, 0, D | C, 3); hold(m, B, 0, 1); while (!m.heard('hit').length) m.step(0, 0); assert.ok(m.heard('hit')[0].counter && m.stop >= 15 && m.stop <= 22, `counter ${m.stop}`)
   const n = setup(); n.f[1].hp = 5; n.step(A, 0); while (!n.heard('hit').length) n.step(0, 0); assert.ok(n.stop >= 16 && n.stop <= 22); assert.ok(n.heard('hit')[0].last)
 })
 test('every move starts from plain button input', () => {
-  for (const who of ['sable', 'mako']) for (const id of Object.keys(FIGHTERS[who].moves)) for (const side of [0, 1]) {
+  for (const who of KITS) for (const [id, d] of Object.entries(FIGHTERS[who].moves)) for (const side of d.again ? [] : [0, 1]) {
     const m = setup(side ? 'sable' : who, side ? who : 'mako', 3), f = m.f[side], give = (k) => m.step(side ? 0 : k, side ? k : 0); f.meter = id === 'T' ? 3 : id.endsWith('+') ? 1 : 0
     if (id[0] === 'j') { give(U); for (let i = 0; i < 12; i++) give(0) }
     give(keysOf(id, f.face)); assert.equal(f.id, id, `${who} ${id} on side ${side}`)
@@ -91,8 +92,8 @@ test('one button gives a first combo', () => {
   }
 })
 for (const [name, rules] of Object.entries(TABLES)) test(`no endless combos, and no combo without the super takes more than half the health (${name})`, () => {
-  for (const who of ['sable', 'mako']) for (const meter of [0, 3]) for (const x of [0, 3.4]) {
-    const { best, most, open } = search(who, { x, meter, wide: 70, supers: false, rules }), hp = (rules.fighters || FIGHTERS)[who === 'mako' ? 'sable' : 'mako'].hp
+  for (const who of Object.keys(rules.fighters || FIGHTERS)) for (const meter of [0, 3]) for (const x of [0, 3.4]) {
+    const { best, most, open } = search(who, { x, meter, wide: 70, supers: false, rules }), hp = (rules.fighters || FIGHTERS)[STYLE[who] === 'mako' ? 'sable' : 'mako'].hp
     assert.equal(open, 0, `${who} can go on: ${most.route.join(' ')}`); assert.ok(most.hits <= 16, `${most.hits} hits: ${most.route.join(' ')}`); assert.ok(best.damage < hp * .5, `${best.damage}: ${best.route.join(' ')}`); assert.ok(best.damage > hp * .22, 'and combos are worth learning')
   }
 })
@@ -178,12 +179,12 @@ test('a way out of blocking costs one bar', () => {
 })
 
 test('frame data and the move list tell what the rules do', () => {
-  for (const who of ['sable', 'mako']) for (const id of Object.keys(FIGHTERS[who].moves)) assert.ok(frameData(who, id).damage > 0, `${who} ${id} does damage`)
+  for (const who of KITS) for (const id of Object.keys(FIGHTERS[who].moves)) assert.ok(frameData(who, id).damage > 0, `${who} ${id} does damage`)
   // a slow blow is measured against somebody who still stands there when it comes
-  for (const who of ['sable', 'mako']) for (const [id, m] of Object.entries(FIGHTERS[who].moves)) if (!m.grab && (!m.air || m.special)) assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
+  for (const who of KITS) for (const [id, m] of Object.entries(FIGHTERS[who].moves)) if (!m.grab && (!m.air || m.special)) assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
   assert.ok(-frameData('mako', 'dC').block > frameData('sable', 'A').start, 'a blocked launcher can be punished')
   const d = frameData('sable', 'A'); assert.equal(d.damage, 34); assert.equal(d.start, 5); assert.equal(d.hit, 5); assert.equal(d.block, 0)
-  for (const who of ['sable', 'mako']) { const list = moveList(who); assert.ok(list.moves.length >= 18); for (const m of list.moves) assert.ok(m.start > 0 && m.damage >= 0 && m.keys.length, `${who} ${m.id}`); for (const s of STRINGS[who]) for (const id of s) assert.ok(id === '^' || FIGHTERS[who].moves[id], id) }
+  for (const who of KITS) { const list = moveList(who); assert.ok(list.moves.length >= 18); for (const m of list.moves) assert.ok(m.start > 0 && m.damage >= 0 && m.keys.length, `${who} ${m.id}`); for (const s of STRINGS[who]) for (const id of s) assert.ok(id === '^' || FIGHTERS[who].moves[id], id) }
 })
 test('every move has an animation that solves to real numbers', () => {
   for (const [who, lib, body] of [['mako', M, mako], ['sable', S, sable]]) {

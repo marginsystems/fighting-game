@@ -17,7 +17,7 @@ const GUARD = [[-9, 1184], [9, 1184], [21, 1199], [38, 1213], [57, 1225], [75, 1
 export const LOOKS = {
   // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps (embers, brighter the fuller the meter), front: the lamp beside the camera,
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
-  // moods: what this face shows in its own way (see shared/face.js). Hers keeps its mouth shut: with the common ones she pulled a crooked sneer in every close-up
+  // level: the eyes look out of the middle of their lids (a ball that sits deep), a number: and stay so many radians farther below the upper lid, moods: what this face shows in its own way (see shared/face.js). Hers keeps its mouth shut: with the common ones she pulled a crooked sneer in every close-up
   sable: {
     green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
     moods: {
@@ -244,3 +244,62 @@ CHAPTER.flint = {
   end: (kind) => CHAPTER.sable.end(kind) + (kind === 'cloth' || kind === 'metal' ?
     'c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);' : ''),
 }
+
+// ---- Wren (Lola B Styperek) and Bram (Brute): one picture each, put together from what their maker painted, everything on it by its place
+// Hair and skin meet inside of triangles: those are drawn as both, the hair stands off the skin and ends where the painting says. A dot without a share is hair
+const TRESS = (kind) => (kind === 'skin' ? CHAPTER.sable.cut(kind) : kind === 'hair' ? '#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif' : SHARE[kind] ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(max(z.r, z.g), max(z.b, z.a)), .5) - .002) discard; }\n#endif` : '')
+// her face, from the neck up to the fringe and around the ears
+const WREN = [[31, 485], [40, 391], [43, 328], [55, 322], [57, 301], [53, 281], [50, 236], [56, 201], [71, 184], [82, 170], [91, 191], [104, 221], [118, 244], [132, 244], [138, 234], [134, 206], [138, 194], [156, 198], [181, 207], [206, 216], [215, 206], [208, 184], [201, 166], [188, 136], [181, 108], [185, 91], [195, 80], [211, 91], [236, 108], [261, 126], [281, 144], [301, 158], [326, 172], [338, 161], [342, 141], [338, 124], [331, 116], [344, 114], [354, 101], [371, 118], [396, 141], [421, 158], [446, 166], [468, 184], [482, 187], [485, 176], [474, 146], [458, 118], [481, 122], [506, 136], [528, 156], [544, 178], [547, 206], [544, 231], [534, 254], [522, 268], [556, 271], [571, 254], [578, 236], [585, 221], [588, 240], [594, 244], [598, 228], [604, 201], [614, 181], [621, 175], [634, 186], [644, 211], [644, 241], [642, 281], [644, 321], [652, 336], [652, 386], [664, 416], [666, 485]]
+LOOKS.wren = {
+  green: 1, rim: [[1.2, 1.5, 1.9], [2.5, 1.4, .7]], fill: 1.15, front: [.75, .5, .7, 2.4], edge: [.11, .24, 3.1], strands: { top: .3, locks: 2.4, thin: 420, fly: 900 },
+  plan: { tress: .0026, eyes: [[1371, 0, 1400, 55]] }, tools: outline('herFace', WREN),
+  recipe: /* glsl */`
+  vec3 p = colour, s = eye(p); float ratio = s.b / max(s.r, .02), hair = 0., skin = 0., l = lum(s), L = max(lum(eye(mapAt(4.5))), .05), age = fbm(at * 26.), fine = fbm(at * 130. + 5.);
+  if (box(0., 0., 693., 480.) > .5) { skin = herFace(); hair = 1. - skin; }
+  else { vec3 q = eye(mapAt(1.)); ratio = q.b / max(q.r, .02); if (box(831., 1060., 1149., 1395.) > .5) { skin = smoothstep(.24, .32, ratio); hair = 1. - skin; }
+    else { float suit = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec3 c = eye(map(vec2(cos(a), sin(a)) * uSize * .0036)); suit = max(suit, step(c.b, c.r * .22)); } skin = smoothstep(.34, .42, ratio) * (1. - smoothstep(.70, .76, ratio)) * (1. - suit); } }
+  zone = vec4(skin, 1. - max(skin, hair), 0., 0.);
+  if (skin > .001) {
+    vec3 tone = lin(196., 143., 117.), part = p / lin(222., 152., 128.); float lips = box(280., 290., 406., 350., 3.) * (1. - smoothstep(.26, .42, ratio)), red = smoothstep(.50, .34, ratio) * (1. - lips);
+    vec3 c = tone * pow(clamp(part, .02, 1.6), vec3(.86)); c = mix(c, vec3(lum(c)) * vec3(1.30, .93, .76), red * .45); c = mix(c, lin(150., 80., 70.) * clamp(l / .42, .5, 1.3), lips); colour = mix(colour, c, skin);
+    orm.g = mix(orm.g, mix(.47, .36, lips), skin); orm.r = mix(orm.r, 1., skin); mask = vec4(.12 + .3 * box(48., 170., 98., 320., 6.) + .3 * box(592., 170., 648., 320., 6.) + .35 * disc(343., 262., 26., 12.), .5 + .25 * box(0., 0., 693., 480.), 0., 1.);
+  }
+  // heavy cotton, washed a hundred times: the orange has lost its fire, the white is the white of old bandages. Dust of the mill in the folds and along the hems
+  if (zone.g > .001) {
+    float orange = 1. - smoothstep(.20, .55, ratio), fold = clamp(l / L, .35, 1.25), dirt = smoothstep(.42, .72, age) * .6 + smoothstep(.46, .74, fine) * .4, rub = smoothstep(.3, 1.3, bulge(3.)) * smoothstep(.35, .7, fine), shoe = box(0., 1128., 527., 1396.), zip = box(997., 712., 1017., 1052.);
+    vec3 warm = lin(152., 80., 44.) * pow(fold, 2.1) * (.72 + .46 * age), pale = lin(160., 151., 134.) * pow(fold, 2.8); vec3 c = mix(pale, warm, orange); c = mix(c, c * vec3(.55, .48, .42), dirt * mix(.85, .75, orange)); c = mix(c, c * 1.35 + .012, rub * .6);
+    c = mix(c, mix(lin(58., 40., 32.), lin(150., 143., 130.), smoothstep(.45, .75, ratio)) * (.7 + .5 * age) * fold, shoe); colour = mix(colour, c, zone.g); orm = mix(orm, vec4(clamp(.3 + .7 * fold, .3, 1.), mix(.86, .62, shoe) - .06 * rub, 0., 1.), zone.g);
+    if (zip > .5 && ratio > .5) { colour = lin(120., 118., 112.) * fold; orm.g = .42; orm.b = .8; }
+  }
+  if (hair > .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.10, .42, l), .5); colour = mix(lin(34., 15., 10.), lin(104., 47., 27.), smoothstep(.12, .46, l)); orm.g = .46; orm.r = clamp(.35 + .65 * l / L, .3, 1.); }
+`,
+  look: { skin: { pores: .85, tone: [1, .965, 1.08], spots: 1.2 }, eyes: { iris: 0x43552f, iris2: 0x74562a }, hair: { rough: .15 }, cloth: { fine: 'cloth_canvas', depth: .95, tint: .5, fuzz: [.034, .024, .018], fuzzR: .5 } },
+}
+LOOKS.bram = {
+  green: 1, rim: [[1.1, 1.4, 1.8], [2.4, 1.35, .68]], fill: 1.15, front: [.75, .5, .7, 2.2], edge: [.12, .26, 3.1],
+  level: .15, plan: { tress: 0, eyes: [[700, 0, 840, 420]] },
+  recipe: /* glsl */`
+  vec3 p = colour, s = eye(p); float l = lum(s), L = max(lum(eye(mapAt(4.5))), .03), age = fbm(at * 30.), fine = fbm(at * 150. + 5.);
+  float mane = max(max(box(1249., 810., 1400., 1386.), box(846., 0., 1142., 136.)), max(box(0., 1278., 741., 1392.), box(703., 423., 837., 558.))), band = mane * smoothstep(-.012, .012, s.b - s.r) * box(1249., 810., 1400., 1386.);
+  float trousers = box(843., 811., 1249., 1187.8), boots = max(box(843., 1187.8, 1206., 1400.), box(128., 632., 532., 727.)), belt = box(128., 560., 700., 632.), ring = box(744., 1284., 758., 1298.), cloth = max(max(trousers, boots), max(belt, max(ring, band))), skin = (1. - cloth) * (1. - mane);
+  zone = vec4(skin, cloth, 0., 0.);
+  if (skin > .5) {
+    // the ink of his tattoos has gone blue and grey with the years
+    float ink = smoothstep(.60, .50, s.g / max(s.r, .02)) * step(420., at.y * 1400.); float wide = clamp(lum(p) / max(lum(mapAt(5.5)), .02), .5, 1.5); vec3 c = mix(p / lin(200., 146., 126.), vec3(1., .98, .96) * wide, .5 * (1. - box(60., 40., 640., 470., 30.))); c = pow(c, vec3(1.08)) * lin(162., 108., 87.); // blood under the skin comes and goes from hand to hand, sun and years left spots on the shoulders
+    c = mix(c, c * vec3(1.10, .88, .84), smoothstep(.44, .72, fbm(at * 16. + 3.)) * .55); c *= 1. + .16 * (fbm(at * 70. + 9.) - .5); c *= 1. - .30 * smoothstep(.62, .74, fbm(at * 330. + 1.)) * smoothstep(.40, .62, fbm(at * 9. + 7.));
+    c = mix(c, lin(44., 47., 52.) * (.8 + 2. * l), ink * .78); colour = c;
+    float head = box(100., 60., 600., 440., 20.); orm = vec4(1., .54 + .04 * head + .05 * ink, 0., 1.); mask = vec4(.12 + .35 * max(box(20., 570., 120., 690., 6.), box(720., 570., 820., 690., 6.)) + .3 * disc(350., 235., 40., 16.), .45 + .05 * head + .25 * box(20., 900., 820., 1266., 30.), 0., 1.);
+  }
+  if (cloth > .5) {
+    float fold = clamp(l / L, .35, 1.3), dirt = smoothstep(.44, .74, age) * .6 + smoothstep(.48, .75, fine) * .4, worn = smoothstep(.3, 1.3, bulge(3.)) * smoothstep(.35, .7, fine), steel = max(ring, max(box(570., 560., 700., 632.) * smoothstep(.20, .32, l), band));
+    vec3 c = mix(p, vec3(lum(p)), .35) * vec3(1.0, .96, .90) * 1.15; c = mix(c, c * vec3(.62, .55, .48), dirt * .7); c = mix(c, c * 1.5 + .012, worn * .6); colour = c; orm = vec4(clamp(.3 + .7 * fold, .3, 1.), trousers > .5 ? .88 : .58 - .10 * smoothstep(.4, .7, age), 0., 1.);
+    if (steel > .01) { colour = mix(colour, lin(120., 112., 100.) * (.55 + .6 * age), steel); orm.g = mix(orm.g, .40, steel); orm.b = .85 * steel; }
+  }
+  if (mane > .5 && band < .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.10, .34, l), .5); colour = mix(lin(22., 15., 11.), lin(78., 54., 38.), smoothstep(.08, .34, l)); orm.g = .5; orm.r = clamp(.35 + .65 * l / L, .3, 1.); if (at.y * 1400. > 1278. || at.x * 1400. < 838.) cut = smoothstep(.10, .55, cut); }
+`,
+  look: { skin: { pores: 1.2, tone: [1, .955, 1.08], red: 1.1 }, eyes: { iris: 0x34433f, iris2: 0x5b4526, white: 0x857a70, veins: 1 }, hair: { rough: .16, grey: .03 }, cloth: { fine: 'cloth_canvas', depth: .9, tint: .45, fuzz: [.022, .020, .018], fuzzR: .5 } },
+}
+// dust and soot lie thinner on them, and without an edge: on so much bare skin the marks of Sable's would look like a rash
+const DUSTY = (kind) => { const t = CHAPTER.sable.hurt(kind); return kind === 'skin' ? t.replace('smoothstep(.45, .66, big)', '.6 * smoothstep(.42, .84, big)').replace('if (vRest.y < .3)', 'if (false)') : t }
+CHAPTER.wren = { ...CHAPTER.sable, cut: TRESS, hurt: DUSTY }
+CHAPTER.bram = { ...CHAPTER.sable, cut: TRESS, hurt: DUSTY }

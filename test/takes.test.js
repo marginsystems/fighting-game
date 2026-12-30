@@ -76,8 +76,8 @@ test('a blow that rises or dives is aimed along the way the body will really fly
 const doll = (at) => ({ list: at.map(([n]) => [0, 0, 0, .05, n]), core: at.filter(([n]) => /Head|Spine|Hips/.test(n)).length, xyz: new Float32Array(at.length * 4), high: 0, put(x, face) { at.forEach(([, a, b, r, z = 0], k) => this.xyz.set([x + face * a, b + this.high, z, r], k * 4)); return this } })
 const deepest = (a, b) => { let most = 0; for (let i = 0; i < a.xyz.length; i += 4) for (let j = 0; j < b.xyz.length; j += 4) most = Math.max(most, a.xyz[i + 3] + b.xyz[j + 3] - Math.hypot(...[0, 1, 2].map((k) => a.xyz[i + k] - b.xyz[j + k]))); return most }
 const man = (x, face, more) => ({ x, y: 0, vx: 0, vy: 0, face, f: 5, seen: 5, hitDone: 0, juggle: 0, d: FIGHTERS.sable, ...more })
-function duel(a, b, { x = [0, .6], strikes, def = {}, one = {}, two = {} }) {
-  const cast = [{ who: 'sable', clip: 'C', face: 1, balls: a, anim: { clips: { C: { strikes } }, stoop() {} } }, { who: 'mako', clip: 'idle', face: -1, balls: b, anim: { clips: {}, stoop() {} } }], aim = new Aim(cast), apart = new Apart(); aim.ghost = () => a
+function duel(a, b, { x = [0, .6], strikes, each, def = {}, one = {}, two = {} }) {
+  const cast = [{ who: 'sable', clip: 'C', face: 1, balls: a, anim: { clips: { C: { strikes, each } }, stoop() {} } }, { who: 'mako', clip: 'idle', face: -1, balls: b, anim: { clips: {}, stoop() {} } }], aim = new Aim(cast), apart = new Apart(); aim.ghost = () => a
   return { aim, apart, m: { f: [man(x[0], 1, { state: 'attack', move: 'C', def: { hits: [{ from: 6, to: 8, box: [0, 1, 1, .5], level: 'mid' }], ...def }, ...one }), man(x[1], -1, { state: 'idle', ...two })], hurtBox: (f) => [f.x - .2, 0, f.x + .2, 3], blowBox: (f) => [f.x, 0, f.x + 2, 3] } }
 }
 const leg = [['Hips', 0, 1, .15], ['RightLeg', .6, 1.3, .06], ['RightLeg', .72, 1.32, .06], ['RightLeg', .85, 1.35, .06], ['RightLeg', .97, 1.37, .06], ['RightFoot', 1.1, 1.4, .06]]
@@ -109,6 +109,11 @@ test('the way to the target is made during the wind-up and given back slowly, an
   const { seen, apart } = reach({}); assert.ok(Math.abs(seen.at(-1) - .38) < .05, `it glides ${seen.at(-1).toFixed(2)} m`); seen.forEach((v, i) => assert.ok(v >= (seen[i - 1] ?? 0) - 1e-9 && v - (seen[i - 1] ?? 0) < .086, `pulled back or thrown at step ${i}: ${seen.map((v) => v.toFixed(2))}`))
   apart.going.fill(false); for (let i = 0, was = apart.reach[0]; i < 40; i++) { apart.fade(1); assert.ok(was - apart.reach[0] <= BACK + 1e-9 && apart.reach[0] >= 0); was = apart.reach[0] } assert.ok(apart.reach[0] < .01, 'it stays away')
   assert.equal(reach({ def: { quakeAt: 6 } }).seen.at(-1), 0, 'the slam slides over the floor')
+})
+test('a kick from one leg meets with the leg that kicks, not with the foot she stands on', () => {
+  const kicker = doll([['Hips', 0, 1, .14], ['RightFoot', .5, .05, .05], ['LeftFoot', .5, 1.4, .05]]), foe = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['LeftFoot', .35, .05, .05]]), both = ['RightFoot', 'LeftFoot']
+  const where = (each) => { const { aim, apart, m } = duel(kicker, foe, { x: [0, 1.1], strikes: both, each }); aim.update(m, apart, 1); return aim.at[0][1] }
+  assert.ok(where() < .2, 'the two feet on the floor are closer to each other'); assert.ok(where([['LeftFoot']]) > 1.3)
 })
 test('a run of blows looks ahead to the next one, and front feet on one line do not push the two through the hall', () => {
   const boxer = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['RightHand', .5, 1.4, .05], ['LeftFoot', .35, .05, .05]]), foe = doll([['Hips', 0, 1, .14], ['Spine2', 0, 1.35, .15], ['LeftFoot', .35, .05, .05]]), hits = [{ from: 1, to: 2 }, { from: 8, to: 9 }]

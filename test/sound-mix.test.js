@@ -10,6 +10,7 @@ function desk() {
     sounds, levels, r: () => .5, duck() {},
     play(name, options) { const h = { name, ...options }; sounds.push(h); return h },
     stop(h, t) { h.stop = t },
+    move(h, pan) { (h.way ||= []).push(pan) },
     level(h, v, at) { levels.push({ name: h.name, v, at }) },
   }
 }
@@ -96,4 +97,19 @@ test('joining a deciding round after the bank loads uses the correct phrase', ()
   music.ask('fight', 0)
   music.update({ phase: 'fight', round: 3, need: 2, f: [{ wins: 1, hp: 50, max: 100 }, { wins: 1, hp: 92, max: 100 }] }, 1)
   assert.equal(M.sounds.find(h => h.name === 'fight_1').from, 24 * music.bar)
+})
+
+test('a ball of fire roars while it flies, moves with the ball, stops with it, and has no steel in it', () => {
+  const M = desk(), { on, steps } = createFight(M), names = () => M.sounds.map((h) => h.name), f = (who, x) => ({ who, x, hp: 100, max: 100, state: 'idle', d: {} }), m = { f: [f('sable', -1.5), f('mako', 1.5)], shots: [] }
+  steps(m, 0); on.shot({ side: 0, x: -1, y: 1.1, look: 'fire' }, 1); assert.ok(names().includes('flare') && !names().includes('throw_blade'))
+  const s = { id: 7, x: -1, side: 0, look: 'fire' }; m.shots.push(s); M.sounds.length = 0; for (let i = 0; i < 20; i++) { s.x += .09; steps(m, 1 + i / 60) }
+  const voice = M.sounds.find((h) => h.name === 'blaze'); assert.equal(names().filter((n) => n === 'blaze').length, 1); assert.ok(!voice.loop, 'it can never go on for ever'); assert.ok(voice.way.at(-1) > voice.way[0] + .2 && voice.stop === undefined)
+  M.sounds.length = 0; on.hit({ by: 0, side: 1, kind: 'solid', move: 'shot', x: .8, combo: 3 }, 2); m.shots = []; steps(m, 2); assert.equal(voice.stop, 2); assert.ok(names().includes('flare') && !names().includes('blade_stop'))
+  M.sounds.length = 0; on.block({ by: 0, side: 1, kind: 'solid', move: 'shot', x: .8 }, 3); assert.ok(names().includes('steam') && !names().some((n) => /steel|block/.test(n)))
+  on.shot({ side: 0, x: -1, y: 1.1, look: 'knife' }, 4); M.sounds.length = 0; on.hit({ by: 0, side: 1, kind: 'solid', move: 'shot', x: .8 }, 4); assert.ok(names().includes('blade_stop'), 'her blades still sound like blades')
+})
+
+test('two balls that meet are louder than one that goes out', () => {
+  const M = desk(), { on, steps } = createFight(M), f = (x) => ({ who: 'sable', x, hp: 100, max: 100, state: 'idle', d: {} }), m = { f: [f(-1), f(1)], shots: [{ id: 1, x: -.1, side: 0, look: 'fire' }, { id: 2, x: .1, side: 1, look: 'fire' }] }
+  steps(m, 0); M.sounds.length = 0; on.burst({ x: 0, look: 'fire', small: true }, 1); assert.ok(M.sounds.some((h) => h.name === 'boom')); m.shots.pop(); steps(m, 1); M.sounds.length = 0; on.burst({ x: 0, look: 'fire', small: true }, 2); assert.deepEqual(M.sounds.map((h) => h.name), ['flare'])
 })

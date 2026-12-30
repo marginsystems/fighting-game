@@ -30,7 +30,7 @@ export function createDrill(events, show) {
   })
   return {
     start(fighter, drill, using) {
-      index = DRILLS[drill]; who = fighter.who; face = fighter.face; device = using
+      index = DRILLS[drill]; who = fighter.kit; face = fighter.face; device = using
       route = STRINGS[who]?.[index]; last = null
       set(0)
     },

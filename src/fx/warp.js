@@ -43,12 +43,12 @@ void main() {
   o = vec4(.5 + f, .5, clamp(a, 0., 1.));
 }`
 
-const STEEL = 2          // the first places are kept for the hot air that always stands above molten steel
+const STEEL = 2, HELD = 2          // the first places are kept: two for the hot air that always stands above molten steel, two for the hot air that goes with a ball of fire
 export class Warp {
-  constructor(shared, rnd, count = 40) {
+  constructor(shared, rnd, count = 42) {
     this.r = rnd; this.now = 0; this.real = 0; this.end = -1; this.group = new THREE.Group(); this.group.name = 'fx warp'; this.u = { ...shared, tDeep: { value: null }, uDeep: { value: 0 } }
     this.pool = new Pool({ count, rows: 4, base: grid(14), order: 0, name: 'fx warp', material: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false }) }); this.group.add(this.pool.mesh)
-    this.pool.from = this.pool.at = STEEL; this.steel = false
+    this.pool.from = this.pool.at = STEEL + HELD; this.steel = false; this.held = 0
   }
   // how far away everything stands in the picture that was drawn last: the depth of its target. Without it hot air bends what stands in front of it too
   see(target) { const t = target?.depthTexture; if (t && t !== this.u.tDeep.value) { this.u.tDeep.value = t; this.u.uDeep.value = 1 } }
@@ -56,6 +56,11 @@ export class Warp {
   add(kind, x, y, z, dx, dy, dz, life, s0, s1, power, matter = 0) {
     const t = matter ? this.now : this.real, i = this.pool.take(matter ? -1 : t + life); if (matter && t + life > this.end) this.end = t + life
     this.put(i, kind, x, y, z, dx, dy, dz, t, life, s0, s1, power, matter); this.pool.data[i + 12] = this.r()
+  }
+  // hot air that goes along with something, written once per picture: place i of two. Without power it is gone
+  hold(i, x, y, z, size, power) {
+    const n = (STEEL + i) * this.pool.stride, d = this.pool.data; if (power > .02) { this.put(n, BREATH, x, y, z, 0, 1, 0, this.now - 5e4, 1.2e5, size, size, power, 1); d[n + 12] = .4 + i * .3; this.held |= 1 << i } else if (this.held >> i & 1) { d[n + 7] = 0; this.held &= ~(1 << i) } else return
+    this.pool.mark(STEEL + i)
   }
   // places: [{ at, size, power }, ...], what glows in the hall right now
   update(now, real, places) {
@@ -65,7 +70,7 @@ export class Warp {
       if (k > .02) { this.put(n, HAZE, p.at.x, p.at.y + p.size * .3, p.at.z, 0, 1, 0, now - 5e4, 1.2e5, p.size, p.size, k, 1); d[n + 12] = .2 + i * .5; this.pool.mark(i); this.steel = true } else if (d[n + 7]) { d[n + 7] = 0; this.pool.mark(i) }          // the steel is cold or the hall is gone: its hot air goes with it
     }
   }
-  flush() { this.pool.flush(this.real); if (this.now <= this.end || this.steel) this.pool.mesh.visible = true }
-  clear() { this.pool.clear(); this.end = -1 }
+  flush() { this.pool.flush(this.real); if (this.now <= this.end || this.steel || this.held) this.pool.mesh.visible = true }
+  clear() { this.pool.clear(); this.end = -1; this.held = 0 }
   dispose() { this.pool.dispose(); this.group.removeFromParent() }
 }

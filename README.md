@@ -60,7 +60,7 @@ Tell your AI agent "remix this game, but make Mako a cat". [REMIX.md](REMIX.md) 
 
 ## The fighters in this repository
 
-The Arcade edition features Sable, Mako, Vesper (Sable’s moves) and Flint (Mako’s moves), with characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
+The Arcade edition features Sable, Mako, Vesper (keeps you away with fire), Flint (walks through a blow and gets hold of you), Wren (kicks from the hands and the floor) and Bram (wrestles), each with moves of their own, with characters and motion capture from Adobe [Mixamo](https://www.mixamo.com). Those files are free to use in a game but may not be passed on, so they are **not in here**. A clone and the download use free fighters (CC0 and MIT) with clips of our own. Rules, hall, effects, sound and camera are the same. [docs/MOCAP.md](docs/MOCAP.md) shows how to put your own recorded fighters in.
 
 ## How it works
 

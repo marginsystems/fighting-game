@@ -16,7 +16,8 @@ if (!opt.js.length) opt.js.push('0')
 // a machine without a graphics card needs other flags
 const box = process.env.MERGESTORM_BOX === '1' || process.platform === 'linux'
 if (box && existsSync('/tmp/fg/pw')) process.env.PLAYWRIGHT_BROWSERS_PATH = '/tmp/fg/pw'
-const server = await createServer({ server: { port: opt.port, hmr: false, watch: null }, logLevel: 'error', optimizeDeps: { include: ['three'] } })
+// a cache for each port: two sheets at a time would throw away each other's
+const server = await createServer({ cacheDir: `node_modules/.vite-${opt.port}`, server: { port: opt.port, hmr: false, watch: null }, logLevel: 'error', optimizeDeps: { include: ['three'], entries: [opt.url.split('?')[0] || 'index.html'] } })
 await server.listen()
 const port = server.config.server.port
 const { chromium } = await import('playwright-core')
@@ -40,7 +41,7 @@ for (const js of opt.js) {
   const answer = await page.evaluate(js.includes(';') ? `(async()=>{${js}})()` : `(async()=>{ return ${js} })()`).catch(e => { bad++; return 'ERROR ' + e.message.slice(0, 600) })
   if (opt.wait) await page.waitForTimeout(opt.wait)
   shots.push(await page.screenshot({ type: 'jpeg', quality: 92 }))
-  console.log(((Date.now() - t) / 1000).toFixed(1) + 's', js.slice(0, 90), answer === undefined ? '' : JSON.stringify(answer)?.slice(0, 400))
+  console.log(((Date.now() - t) / 1000).toFixed(1) + 's', js.slice(0, 90), answer === undefined ? '' : JSON.stringify(answer)?.slice(0, 1500))
 }
 mkdirSync(dirname(out), { recursive: true })
 if (opt.each) { mkdirSync(opt.each, { recursive: true }); shots.forEach((s, i) => writeFileSync(join(opt.each, String(i).padStart(3, '0') + '.jpg'), s)) }

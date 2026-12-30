@@ -33,16 +33,16 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
-    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair,
+    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair,
     get pair() { return world.cast.map(h => h.id || h.who) },
     get match() { return m }, get free() { return world.mocap !== true }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
     paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
     start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
-    // a new match. who: [left, right], hands: a computer opponent or null for a person. There is one body of each fighter, so the rules always get the two who stand there
+    // a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
     begin(o) {
       if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
-      const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(world.cast[0].who, world.cast[1].who, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
+      const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(...game.pair, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
     async warm(said = () => {}, { brief = false } = {}) {
@@ -74,7 +74,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
         const key = f.meter >= 3 && role && role !== 'CPU' && role !== 'RIVAL' ? input.label(m.online ? 0 : f.side, 'T', input.deviceFor?.(m.online ? 0 : f.side)) : ''
         return { who: f.who, name: (world.cast[f.side].id || f.who).toUpperCase(), hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
       }
-      keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots) })
+      keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots, m.stop > 0 ? 1 : left / DT) })
       keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, localSide: m.online ? flow.side : 0, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
@@ -131,7 +131,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].who }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry(e))
   events.on('hit', (e) => { if (!e.scene && !e.last) world.director.combo?.(e.combo || 0, e.dir || 1) })
   events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })
-  events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e))
+  events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e)); events.on('shot', (e) => world.fx.shoot?.(e))
   // the camera leans into a counter or a crushing blow, and swings once around a falling body. The scenes do this themselves
   if (!cinema.scenes) {
     events.on('hit', (e) => { if ((e.counter || e.kind === 'crush') && e.dmg && !e.last) world.director.lean?.({ x: e.x, y: e.y, power: e.counter ? 1 : .7, time: .28, dir: e.dir || 0 }) })

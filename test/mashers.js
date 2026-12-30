@@ -1,12 +1,13 @@
 // People who found one button and never stop pressing it, and people who do not. Measures how often each of them beats the rivals of the ladder. For the tests and for tuning:
 //   node test/mashers.js 100          share of 100 matches won against every rung, on all threads
 //   node test/mashers.js 100 rung0    only the first rung. others: people who do not hammer. mirror: against their own likeness, which the ladder never offers. free: with the numbers of the free bodies
+//   node test/mashers.js 60 kits      all fighters, each against the rivals in the order the ladder sends them. Names of fighters or of hands: only these. worst: every rung with each of the five, shows who has it hardest
 import { cpus } from 'node:os'
 import { isMainThread } from 'node:worker_threads'
 import { IN } from '../src/sim/match.js'
-import { CINEMA_RECORDED, FREE_RULES } from '../src/sim/moves.js'
+import { CINEMA_RECORDED, FREE_RULES, STYLE } from '../src/sim/moves.js'
 import { createAI } from '../src/game/ai.js'
-import { RUNGS } from '../src/game/ladder.js'
+import { RUNGS, against, first } from '../src/game/ladder.js'
 import { chance } from '../src/math.js'
 import { duel } from './duel.js'
 import { PEOPLE } from './people.js'
@@ -49,11 +50,11 @@ export function mixed(seed) {
 // everybody who does not hammer. level 1 and 2: the computer itself as a beginner
 export const OTHERS = { 'computer 1': (seed) => computer(seed, 1), 'computer 2': (seed) => computer(seed, 2), mixed, wild: PEOPLE.wild, jump: PEOPLE.jump, one: PEOPLE.one }
 const computer = (seed, level) => { const ai = createAI({ seed: seed * 13 + 1, level }); return (me, foe, m) => ai.read(me, foe, m) }
-const HANDS = { ...MASHERS, ...OTHERS }, other = (who) => (who === 'sable' ? 'mako' : 'sable')
+const HANDS = { ...MASHERS, ...OTHERS }
 
 // one match by the rules of the ladder. The rival is the other fighter, as in the game. alert: false is a rival that never catches on
-export function bout({ hand, who, rung, seed, mirror, free, alert, brain = createAI }, watch) {
-  const { level, style, hp } = RUNGS[rung], foe = mirror ? who : other(who), ai = brain({ seed: seed * 31 + 5, level, style, alert })
+export function bout({ hand, who, rung, seed, mirror, free, alert, foe = mirror ? who : first(who), brain = createAI }, watch) {
+  const { level, style, hp } = RUNGS[rung], ai = brain({ seed: seed * 31 + 5, level, style, alert })
   return duel({ who, play: (typeof hand === 'string' ? HANDS[hand] : hand)(seed) }, { who: foe, play: (me, o, m) => ai.read(me, o, m) }, { rules: { hp: [1, hp], ...(free ? FREE_RULES : { scenes: CINEMA_RECORDED }) }, watch: watch && ((m) => watch(m, ai)) })
 }
 // share of n matches that this hand wins. A match that never ends counts for the rival
@@ -65,8 +66,9 @@ export async function table(cells, threads = cpus().length) {
 }
 
 if (isMainThread && process.argv[1]?.endsWith('mashers.js')) {
-  const [n = 100, ...how] = process.argv.slice(2), set = how.includes('others') ? OTHERS : MASHERS, rows = ['sable', 'mako'].flatMap((who) => Object.keys(set).map((hand) => ({ who, hand }))), t = Date.now()
-  const rungs = RUNGS.map((_, i) => i).filter((i) => !how.some((h) => h.startsWith('rung')) || how.includes('rung' + i)), all = await table(rows.flatMap((row) => rungs.map((rung) => ({ ...row, rung, n: +n, mirror: how.includes('mirror'), free: how.includes('free') }))))
-  for (const [i, { who, hand }] of rows.entries()) console.log(who.padEnd(6), hand.padEnd(24), all.slice(i * rungs.length, (i + 1) * rungs.length).map((w) => String(Math.round(w * 100)).padStart(4)).join(''))
-  console.log(`${rows.length * rungs.length * n} matches in ${((Date.now() - t) / 1000).toFixed(0)} s on ${cpus().length} threads`)
+  const [n = 100, ...how] = process.argv.slice(2), set = how.includes('others') ? OTHERS : MASHERS, kits = Object.keys(STYLE), asked = (list) => { const some = list.filter((x) => how.includes(x)); return some.length ? some : list }, all6 = how.includes('kits'), rows = asked(all6 ? kits : ['sable', 'mako']).flatMap((who) => asked(Object.keys(set)).map((hand) => ({ who, hand }))), t = Date.now()
+  const worst = how.includes('worst'), rungs = RUNGS.map((_, i) => i).filter((i) => !how.some((h) => h.startsWith('rung')) || how.includes('rung' + i)), foes = (who, rung) => (worst ? kits.filter((k) => k !== who) : all6 ? [against(who, rung, kits)] : [undefined]), cells = rows.flatMap((row) => rungs.flatMap((rung) => foes(row.who, rung).map((foe) => ({ ...row, rung, n: +n, ...(foe ? { foe } : {}), mirror: how.includes('mirror'), free: how.includes('free') })))), won = await table(cells)
+  const cell = (row, rung) => { const mine = cells.map((c, i) => [won[i], c.foe]).filter((_, i) => cells[i].who === row.who && cells[i].hand === row.hand && cells[i].rung === rung).sort((a, b) => b[0] - a[0])[0]; return String(Math.round(mine[0] * 100)).padStart(4) + (worst ? ' ' + mine[1].padEnd(6) : '') }
+  for (const row of rows) console.log(row.who.padEnd(6), row.hand.padEnd(24), rungs.map((rung) => cell(row, rung)).join(''))
+  console.log(`${cells.length * n} matches in ${((Date.now() - t) / 1000).toFixed(0)} s on ${cpus().length} threads`)
 }

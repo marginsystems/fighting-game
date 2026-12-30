@@ -1,5 +1,7 @@
 // The sandbox owns no account secrets. Only the arcade parent can supply a
 // player card or a short-lived ticket for the Last Rites service.
+import { RULES } from './replay.js'
+
 const SERVER = 'wss://rt.openwebarcade.com/v1/last-rites'
 const HOSTS = ['https://openwebarcade.com', 'https://last-rites.openwebarcade.com']
 export const roomCode = (value) => {
@@ -78,6 +80,7 @@ const errors = {
   version: 'Reload Last Rites for the latest version.',
   rate: 'Too many requests. Try again in a moment.',
 }
+// rules: the server pairs only players whose rules are the same, or each would see another fight
 export function duel(host, options, callbacks) {
   let socket, closed = false, stream, timer, stage = 'connecting', seq = 0, keys = -1, sent = -Infinity
   const send = (message) => { if (!closed && socket?.readyState === 1) socket.send(JSON.stringify(message)) }
@@ -105,7 +108,8 @@ export function duel(host, options, callbacks) {
       callbacks.wait(code)
     } else if (d?.t === 'match' && ['connecting', 'waiting', 'rematch'].includes(stage)) {
       if (![0, 1].includes(d.side) || !Array.isArray(d.players) || d.players.length !== 2 ||
-          !d.players.every(p => typeof p?.name === 'string' && p.name.length <= 24 && options.roster.includes(p.fighter))) return lost()
+          !d.players.every(p => typeof p?.name === 'string' && p.name.length <= 24 && typeof p.fighter === 'string')) return lost()
+      if (d.players.some(p => !options.roster.includes(p.fighter))) return close(errors.version)          // a fighter from a newer build
       stage = 'loading'
       timeout(125000)
       Promise.resolve().then(() => !closed && callbacks.load(d)).then(() => {
@@ -129,7 +133,7 @@ export function duel(host, options, callbacks) {
     ws.onmessage = receive
     ws.onopen = () => {
       const { mode, fighter, code } = options
-      send({ t: 'hello', v: 1, ticket, mode, fighter, code })
+      send({ t: 'hello', v: 1, ticket, mode, fighter, code, rules: RULES })
     }
   }).catch(lost)
   return {

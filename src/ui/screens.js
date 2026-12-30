@@ -3,7 +3,7 @@ import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { list, words } from './controls.js'
 import { arrow, cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
-import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO } from './facts.js'
+import { BASICS, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
 import { createMaker } from './maker.js'
@@ -38,7 +38,7 @@ export function casting(foundry, place, text, { align = 'mid', px, ...o }, start
   return me
 }
 
-export function createScreens({ root, foundry, nav, act, config, changed }) {
+export function createScreens({ root, foundry, nav, act, config, changed, roster: WHO = ALL }) {
   // front lies over the thumbs, so a finger can choose a finisher by its name
   const layer = el('div.screens'), front = el('div.screens.front'); root.append(layer); let now = null; const before = [], all = {}, screens = { all }
   // what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together

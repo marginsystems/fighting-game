@@ -8,7 +8,7 @@ import { availableFighters, createFighterOf } from '../fighter/cast.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room } from '../anim/mocap/apart.js'
-import { Aim } from '../anim/mocap/aim.js'
+import { Aim, limbs as striking } from '../anim/mocap/aim.js'
 import { EDGE, BARS } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Moods } from './moods.js'
@@ -26,6 +26,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   const load = (id) => createFighterOf(id, { renderer: gl, quality })
   const cast = await Promise.all(pair.map(load)), roster = await availableFighters()
   let mocap = cast.every((h) => h.mocap); const apart = new Apart(), moods = new Moods(cast)
+  // a throw of fire: from its first step to the release the flames gather between the two hands, wherever the pose of this picture has them
+  const gather = (i, h, f, a) => { const d = f.state === 'attack' ? f.def : null; if (d) for (const s of d.shots) if (s.look === 'fire') { const t = lerp(f.pf, f.f, a); if (t < s.at) { fx.gather?.(i, h.bone, t / s.at, s.r, !!d.hot, f.face); return } } }
   const add = (h) => { scene.add(h.body.group); post.motion?.add(h.body.group) }
   cast.forEach(add)
   function dressPair() {
@@ -66,7 +68,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     if (df > 0) aim.update(m, apart, df); cast.forEach((h, i) => { spots[i].x += apart.off[i] + apart.reach[i] })
     // while both stand still after a blow, the body gives way and the limb stays on it and drives it. left: metres it may still follow, a freeze is a freeze
     if (landed) {
-      const { by, side } = landed, h = cast[by], o = cast[side], limbs = h.anim.clips[h.clip]?.strikes || [], dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
+      const { by, side } = landed, h = cast[by], o = cast[side], limbs = striking(h.anim.clips[h.clip], m.f[by].hitDone - 1), dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
       if (limbs.length && !m.f[by].def?.quakeAt) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs); if (landed && g.gap > .004 && g.gap < .5) { const go = Math.min(g.gap * (1 - Math.exp(-real * 24)), Math.max(0, room(h.balls, o.balls, dir, limbs)), landed.left) * dir; landed.left -= Math.abs(go); apart.reach[by] += go; spots[by].x += go } }
     }
     // in the freeze after a blow every picture is looked at. What is still inside the other body comes out at once, and the one who was hit gives way
@@ -75,7 +77,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   }
 
   const world = {
-    aim, roster, preparePair: loader.preparePair,
+    aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel,
     gl, scene, stage, fx, post, director, cast, apart, mocap, ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -113,7 +115,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       moods.update(m, over, real)
       for (const h of cast) h.body.setPose(h.anim.rig, h.face, dt)
       const targets = cast.map(eye)
-      cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack') })
+      cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },

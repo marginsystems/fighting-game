@@ -11,7 +11,7 @@ import { fonts } from './fonts.js'
 
 export function createSelect({ kit, foundry, nav, act, roster: ids, online = false }) {
   const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' }); let mode = 'ladder', mirror = false, with_ = ['', ''], at = [0, 1], done = [false, false], ended = false, shown = false, last = 0
-  const WHO = ids || ['sable', 'mako'], facts = WHO.map(id => strengths(styleOf(id)))
+  const WHO = ids || ['sable', 'mako'], facts = WHO.map(id => strengths(id, WHO))
   let profile = null
   const save = el('button', { type: 'button', onclick: () => act('saveFighter', { fighter: WHO[at[0]] }) })
   const edit = el('button', { type: 'button', onclick: () => act('editProfile') })
@@ -31,7 +31,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   })
   // the row at the bottom: the names, and the plate of each player lying on one of them
   const names = WHO.map((w, k) => el('div.name_', { role: 'button', tabindex: '-1', 'aria-label': NAME(w), onclick: () => { const i = now(); if (at[i] === k) lock(i); else turn(i, k - at[i]) } }, el('span', NAME(w)))), row = el('div.names', names), marks = ['', 'warm'].map((tone) => marker(row, names.map((e) => e.firstChild), { tone }))
-  const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster', side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
+  const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster' + (WHO.length > 4 ? '.many' : ''), side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
 
   // which key confirms: a gamepad has its own button once its player has touched it here, a finger taps the name
   const press = (i) => { return nav.device === 'touch' ? '' : `, press ${with_[i] === 'pad' ? 'A' : i ? 'Enter' : 'J'}` }

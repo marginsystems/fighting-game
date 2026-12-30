@@ -49,7 +49,7 @@ export async function createFighterOf(id, { renderer, quality }) {
       files.delete(takes)
       throw error
     }
-    const anim = new Player(actor.bones, actor.takes, SCORE[who]), body = new MocapBody(skin, actor, anim, outfit)
+    const anim = new Player(actor.bones, actor.takes, SCORE[skin] || SCORE[who]), body = new MocapBody(skin, actor, anim, outfit)
     return Object.assign(h, { mocap: true, body, anim, balls: new Balls(anim, own.big || 1), choose: chooseTake, bone: (b) => body.where(b) })
   }
   const body = await MAKE[who]({ renderer, quality }); return Object.assign(h, { mocap: false, body, anim: new Animator(body.skeleton, CLIPS[who]), choose: chooseClip, bone: (b) => body.where(b) })

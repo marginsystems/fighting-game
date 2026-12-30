@@ -1,9 +1,10 @@
-// A roster ID selects the body and takes. The combat rules key off the style.
-export const ROSTER = Object.freeze(['sable', 'mako', 'vesper', 'flint'])
+import { STYLE } from '../sim/moves.js'
+
+// A roster ID selects the body, the takes and the numbers. Sounds, scenes and finishers key off the style.
+export const ROSTER = Object.freeze(Object.keys(STYLE))
 export function styleOf(id) {
-  if (id === 'sable' || id === 'vesper') return 'sable'
-  if (id === 'mako' || id === 'flint') return 'mako'
-  throw new RangeError('Unknown fighter')
+  if (!Object.hasOwn(STYLE, id)) throw new RangeError('Unknown fighter')
+  return STYLE[id]
 }
 
 export function installedRoster(manifest) {

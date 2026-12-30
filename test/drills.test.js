@@ -27,7 +27,7 @@ for (const who of ['sable', 'mako']) test(who + ' advances drills on contact, in
 })
 
 test('air chase waits for a jump and a dropped combo cannot resume halfway', () => {
-  const events = createEvents(), f = { who: 'sable', face: 1 }
+  const events = createEvents(), f = { who: 'sable', kit: 'sable', face: 1 }
   let cue
   const drill = createDrill(events, (d) => { cue = d })
   drill.start(f, 'air', 'keys')

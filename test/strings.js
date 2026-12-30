@@ -1,14 +1,14 @@
 // Plays combos the way a person does, every button pressed once, and tells whether all blows landed in one go. For the tests and for finding new ones:
 //   node test/strings.js mako "S+ dC ^ jB jC"     damage, bars, and how many steps of room every press has
 import { Match, IN } from '../src/sim/match.js'
-import { FIGHTERS } from '../src/sim/moves.js'
+import { FIGHTERS, STYLE } from '../src/sim/moves.js'
 import { keysOf } from '../src/sim/frames.js'
 
-const other = { sable: 'mako', mako: 'sable' }
-// waits: for every press the steps after the last contact, after a jump (^) the steps since the feet left the floor. gap: metres between the two at the start
-export function play(who, ids, waits, { gap = ids[0][0] === 'j' ? 2.1 : ids[0][0] === 'S' ? 1.8 : .85, from = 0, meter = ids.includes('T') ? 3 : 2, rules = {} } = {}) {
+const other = (who) => (STYLE[who] === 'mako' ? 'sable' : 'mako')
+// waits: for every press the steps after the last contact, after a jump (^) the steps since the feet left the floor. gap: metres between the two at the start, a special that only steps in starts closer
+export function play(who, ids, waits, { gap = ids[0][0] === 'j' ? 2.1 : ids[0][0] === 'S' ? (FIGHTERS[who].moves.S.step ? 1.3 : 1.8) : .85, from = 0, meter = ids.includes('T') ? 3 : 2, rules = {} } = {}) {
   const clip = (id) => FIGHTERS[who].moves[id].clip, leap = ids[0][0] === 'j', landed = []; let t = 0, last = -1, hits = 0, broke = false, damage = 0
-  const m = new Match(who, other[who], { send(n, d) {
+  const m = new Match(who, other(who), { send(n, d) {
     if (n === 'hit' && d.by === 0 && !d.scene) { if (hits && d.combo <= hits) broke = true; hits = d.combo; last = t; const now = d.opener ? 'T' : d.move === 'shot' ? 'S' : d.move; if (landed.at(-1) !== now) landed.push(now) }
   } }, { training: true, ...rules })
   m.heals = false; m.start(1); m.fight(); const [p, q] = m.f; p.meter = meter; p.x = p.prevX = from - gap / 2; q.x = q.prevX = from + gap / 2; q.hp = q.max = 9000

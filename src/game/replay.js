@@ -1,9 +1,10 @@
 // The tape of a fight: who, which rules, and the buttons of every step. Played back, the same fight happens again, blow for blow.
 import { ROSTER, styleOf } from '../fighter/roster.js'
 import { FIGHTERS, FREE } from '../sim/moves.js'
+import { REVISION } from '../sim/match.js'
 
-// changes with every number of the rules, so an old tape is known as old
-export const RULES = (() => { let h = 7; for (const c of JSON.stringify([FIGHTERS, FREE])) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) })()
+// changes with every number of the rules and with every revision of their code, so an old tape is known as old. Two players online must have the same one (online.js)
+export const RULES = (() => { let h = 7; for (const c of JSON.stringify([REVISION, FIGHTERS, FREE])) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) })()
 
 // free: it was fought with the numbers of the free bodies   keys: [buttons left, buttons right, how many steps] one after the other. marks: [step, what] for everything the flow did to the match (start, fight, again, finished, fall)
 export function createTape({ who, pair, rules, name = {}, free = false }) {

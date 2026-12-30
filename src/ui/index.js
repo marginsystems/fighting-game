@@ -28,7 +28,7 @@ import { icon, cap, SHUT, FLAME } from './glyphs.js'
 export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })
 
 export function createUI(root, { onAction = () => {}, roster = WHO, online = false, account = false } = {}) {
-  const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
+  const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry, roster }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
   const ui = {}, act = (name, data = {}) => ui.onAction(name, data), nav = createNav(); root.replaceChildren(box)
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
@@ -38,7 +38,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   }
   // title, choice and result lie over a fight that nobody plays: what it wants to say is not shown
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
-  const kit = createScreens({ root: box, foundry, nav, act, config, changed }); box.append(canvas, news); ui.speaker = kit.speaker
+  const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
   const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
@@ -64,7 +64,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   Object.assign(ui, {
     box, ready, onAction, config,
     // builds and draws every screen once and casts every word, in small pieces, one a picture, about a second in all. Start it behind the loading picture and wait for it before the first screen
-    warm: () => (warm ||= (async () => { await ready; for (const w of WHO) { moveList(w); await picture() } await hud.rehearse(picture); await kit.rehearse(picture, [choose]); await cast() })()),
+    warm: () => (warm ||= (async () => { await ready; for (const w of roster) { moveList(w); await picture() } await hud.rehearse(picture); await kit.rehearse(picture, [choose]); await cast() })()),
     hud: {
       show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
       set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.localSide ? s.p2 : s.p1; if (p) touch.ready(p.meter) },

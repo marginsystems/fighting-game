@@ -4,7 +4,7 @@ import { add, sub, mad, mix3, dot, cross, len, unit, qaxis, clamp, lerp, qmul, q
 import { curve, wayOf } from './way.js'
 import { MocapRig } from './rig.js'
 import { Feet } from './feet.js'
-import { mirrored, narrow } from './takes.js'
+import { legs, mirrored, narrow } from './takes.js'
 import { low } from './low.js'
 
 const HALF = [0, 1, 0, 0]
@@ -38,7 +38,9 @@ export class Player {
     if (name.endsWith('~')) return (this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))); const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
-  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]], c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }
+  prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]]
+    if (d.legs) { const map = curve(keys), pic = curve(d.legs.keys), on = curve(d.legs.on || [[0, 1]]), step = (i) => { let a = 0, b = keys.at(-1)[0]; for (let k = 0; k < 16; k++) { const m = (a + b) / 2; if (map(m) < i) a = m; else b = m } return a }; take = legs(this, take, this.take(d.legs.take), (i) => pic(step(i)), (i) => on(step(i))) }
+    const c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), turn: d.turn && curve(d.turn), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }
 
   get rig() { return (this.view ||= new MocapRig(this)) }
   // the picture in which each hand is closed most, over all blows: Map of finger -> its turn in the hand
@@ -82,7 +84,7 @@ export class Player {
   // the picture of a clip at rule time t
   picture(c, t) { return c.loop ? t * (c.rate ?? .5) : c.swing ? lerp(c.swing[0], c.swing[1], .5 - .5 * Math.cos(t * 6.2832 / c.swing[2])) : c.map(clamp(t, 0, c.end)) }
   // the pose of a clip, without the way over the floor
-  read(c, f, q, hip) { this.sample(c.take, f, q, hip, c.loop); const w = c.way.at(f); hip[0] -= w[0]; hip[2] -= w[1] }
+  read(c, f, q, hip) { this.sample(c.take, f, q, hip, c.loop); const w = c.way.at(f); hip[0] -= w[0]; hip[2] -= w[1]; if (c.turn) this.stand(q, hip, [0, 0, c.turn(f), 0, 0]) }
 
   // the blow that is under way has to land `deep` metres lower, in n steps: the hips sink, and the back (or the leg that kicks) tilts for the rest
   stoop(deep, strikes = null, n = 9) { const s = this.low; s.to = deep; s.rate = deep ? 3.2 / Math.max(3, n) : .11; if (strikes) s.bone = this.index.get(strikes.includes('RightFoot') || strikes.includes('RightLeg') ? 'RightUpLeg' : strikes.includes('LeftFoot') || strikes.includes('LeftLeg') ? 'LeftUpLeg' : 'Spine') ?? -1 }

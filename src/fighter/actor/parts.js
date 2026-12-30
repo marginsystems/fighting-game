@@ -8,7 +8,7 @@ const KIND = ['skin', 'cloth', 'leather', 'metal'], GRID = [[.333, .333], [.05, 
 const within = (P, u, v) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > v) !== (P[j][1] > v) && u < (P[j][0] - P[i][0]) * (v - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c }
 const inside = (boxes, u, v) => boxes?.some((b) => (Array.isArray(b[0]) ? within(b, u, v) : u >= b[0] && v >= b[1] && u <= b[2] && v <= b[3]))
 
-/* actor: from loadActor, plan: from looks.js { off: boxes in the picture that are left out, joints: names whose pieces are left out, eyes, hair: boxes }
+/* actor: from loadActor, plan: from looks.js { off: boxes in the picture that are left out, joints: names whose pieces are left out, eyes, hair: boxes, tress: hair lies where the recipe gives no share to any material, and stands so many metres off the skin }
    round: how a coarse body is rounded (shared/refine.js), zone: { data, size } the shares as bytes: skin, cloth, leather, metal. All boxes are in 1400 steps over the picture
    One part more, 'under': the outer surface in one piece without anything loose (plan.loose), for the look into the body */
 export function splitActor(actor, plan, zone) {
@@ -26,14 +26,20 @@ export function splitActor(actor, plan, zone) {
     for (let t = 0; t < ix.length; t += 3) {
       const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]], u = [uv.getX(a), uv.getX(b), uv.getX(c)], v = [uv.getY(a), uv.getY(b), uv.getY(c)], mu = (u[0] + u[1] + u[2]) / 3 * 1400, mv = (v[0] + v[1] + v[2]) / 3 * 1400
       let kinds = null; if (inside(plan.eyes, mu, mv)) kinds = ['eyes']; else if (inside(plan.hair, mu, mv)) kinds = ['hair']; else for (const [kind, boxes] of Object.entries(plan.only || {})) if (inside(boxes, mu, mv)) kinds = [kind]
-      if (!kinds) { const seen = new Set(); for (const [p, q] of GRID) { const o = share(u[0] + (u[1] - u[0]) * p + (u[2] - u[0]) * q, v[0] + (v[1] - v[0]) * p + (v[2] - v[0]) * q); let best = 0; for (let j = 1; j < 4; j++) if (D[o + j] > D[o + best]) best = j; seen.add(KIND[best]) } kinds = [...seen] }
+      if (!kinds) { const seen = new Set(); for (const [p, q] of GRID) { const o = share(u[0] + (u[1] - u[0]) * p + (u[2] - u[0]) * q, v[0] + (v[1] - v[0]) * p + (v[2] - v[0]) * q); let best = 0; for (let j = 1; j < 4; j++) if (D[o + j] > D[o + best]) best = j; seen.add(plan.tress !== undefined && D[o + best] < 99 ? 'hair' : KIND[best]) } kinds = [...seen] }
       if (kinds[0] !== 'eyes' && kinds[0] !== 'hair' && !inside(plan.loose, mu, mv)) kinds.push('under')
       for (const kind of kinds) { const id = kind + ':' + k; if (!bags.has(id)) bags.set(id, { kind, part, list: [] }); bags.get(id).list.push(a, b, c) }
     }
   })
   // pieces of one kind become one part
   const kinds = new Map(); for (const b of bags.values()) { if (!kinds.has(b.kind)) kinds.set(b.kind, []); kinds.get(b.kind).push(b) }
-  return [...kinds].map(([kind, list]) => { const geometry = gather(list), twin = weld(geometry.attributes.position.array); return { name: kind + '_' + actor.who, kind, geometry, twin, shapes: null, dict: null, extras: {}, src: { map: true, color: null, roughness: 1 } } })
+  return [...kinds].map(([kind, list]) => { const geometry = gather(list); if (kind === 'hair' && plan.tress) puff(geometry, plan.tress); const twin = weld(geometry.attributes.position.array); return { name: kind + '_' + actor.who, kind, geometry, twin, shapes: null, dict: null, extras: {}, src: { map: true, color: null, roughness: 1 } } })
+}
+
+// a shell moves outward. Points in one place stay together
+function puff(g, by) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, { id, count } = weld(P), sum = new Float32Array(count * 3); for (let i = 0; i < id.length; i++) for (let c = 0; c < 3; c++) sum[id[i] * 3 + c] += N[i * 3 + c]
+  for (let i = 0; i < id.length; i++) { const j = id[i] * 3, l = Math.hypot(sum[j], sum[j + 1], sum[j + 2]) || 1; for (let c = 0; c < 3; c++) P[i * 3 + c] += sum[j + c] / l * by }
 }
 
 // numbers as they are meant, however the file has packed them

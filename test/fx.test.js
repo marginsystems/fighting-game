@@ -31,3 +31,57 @@ test('only the one who strikes leaves a smear: not who gets up or falls, nobody 
   const kick = trail(true), rise = trail(false), struck = trail(true, true), flash = trail(true, false, true)
   assert.ok(Math.max(...kick) > .3 && kick.at(-1) > .3, 'a kick shows its way'); assert.equal(Math.max(...rise), 0, 'getting up shows none'); assert.equal(Math.max(...flash), 0, 'a flash step of the whole body shows none'); assert.ok(struck[7] > .3, 'the kick was seen until the blow'); assert.equal(struck.at(-1), 0, 'and is gone five pictures later')
 })
+
+// a match that is only a list of shots, and a camera in front of it
+const SHOT = { x: -1, y: 1.15, v: 5.6, r: .26, life: 1.6, look: 'fire', dir: 1, side: 0 }
+function ring(quality = 'high') {
+  const fx = createFx({ base: '', quality }), cam = new THREE.PerspectiveCamera(); cam.position.set(0, 1.2, 5); let id = 1; const list = [], mesh = {}; fx.group.traverse((m) => { if (m.isMesh) mesh[m.name] = m }); const flash = mesh['fx flash'].geometry.attributes.iA.data
+  // every fire that burns: its radius, and how much of it is left
+  const burning = () => { const all = []; for (let i = 0; i < 14; i++) { const k = i * flash.stride, d = flash.array; if (d[k + 7] > 0 && d[k + 11] === 4) all.push({ i, x: d[k], y: d[k + 1], size: d[k + 8], tear: d[k + 12], run: d[k + 13], left: d[k + 8] * (1 - d[k + 12]) }) } return all }
+  // one picture of the game: the bodies and the effects first, then the shots, as in game.js
+  const next = (n = 1, each, dt = 1 / 60) => { for (let i = 0; i < n; i++) { each?.(i); fx.update(dt, cam, dt); for (const s of list) { s.prevX = s.x; s.x += s.dir * s.v * dt } fx.shots(list) } }
+  return { fx, list, mesh, burning, next, add: (o = {}) => { const s = { ...SHOT, id: id++, ...o }; s.prevX = s.x; list.push(s); return s } }
+}
+const silent = (fn) => () => { const warn = console.warn; console.warn = () => {}; try { fn() } finally { console.warn = warn } }
+
+test('a ball of fire burns only while it flies: one card and its depth, nothing before and nothing after', silent(() => {
+  for (const quality of ['high', 'low']) {
+    const { fx, list, mesh, burning, next, add } = ring(quality); next(5); assert.equal(mesh['fx flash'].visible, false); assert.equal(mesh['fx flash depth'].visible, false, 'no ball, no draw call')
+    add(); next(12); assert.equal(burning().length, 1); assert.ok(mesh['fx flash'].visible && mesh['fx flash depth'].visible); assert.ok(Math.abs(burning()[0].x - list[0].x) < .2, 'it is where the rules have it')
+    list.length = 0; next(1); assert.equal(burning().length, 1, 'nothing vanishes in one picture'); next(60); assert.equal(burning().length, 0); assert.equal(mesh['fx flash depth'].visible, false); fx.dispose()
+  }
+}))
+
+test('nothing of a ball jumps from one picture to the next: it grows, flies and tears apart', silent(() => {
+  const { fx, list, burning, next, add } = ring(); let was = 0, x = null; add(); const look = () => { const q = burning()[0], left = q?.left ?? 0; if (q && x !== null) assert.ok(Math.abs(q.x - x) < .14, `it jumped ${q.x - x}`); assert.ok(Math.abs(left - was) < .11, `from ${was} to ${left}`); was = left; x = q ? q.x : null }
+  for (let i = 0; i < 40; i++) { next(); look() } assert.ok(was > .2); list.length = 0; for (let i = 0; i < 50; i++) { next(); look() } assert.equal(was, 0); fx.dispose()
+}))
+
+test('a slow machine, a pause and a hit stop do not blow the ball out', silent(() => {
+  const { fx, burning, next, add } = ring(); add({ v: 1 }); next(12, null, .05); assert.ok(burning().length === 1 && burning()[0].tear < .01, 'twenty pictures a second'); next(30, null, 0); assert.ok(burning().length === 1 && burning()[0].tear < .01, 'a pause'); fx.dispose()
+}))
+
+test('a larger, hot ball is larger in the picture', silent(() => {
+  const size = (o) => { const { fx, burning, next, add } = ring(); add(o); next(30); const s = burning()[0].size; fx.dispose(); return s }; assert.ok(size({ r: .34, hot: true }) / size({}) > 1.2)
+}))
+
+test('fire that gathers between the hands goes over into the shot, and goes out when the throw is stopped', silent(() => {
+  const { fx, burning, next, add } = ring(), charge = (i) => fx.charge(0, [-1.3, 1, .2], [-1.2, 1, .3], i / 20, .26, false, 1); next(20, charge); const [a] = burning(); assert.equal(burning().length, 1); assert.ok(a.size > .1 && a.run < .4)
+  add({ x: -1 }); next(4); assert.equal(burning().length, 1, 'the same fire flies on'); assert.equal(burning()[0].i, a.i); next(12); assert.ok(burning()[0].run > .8); fx.dispose()
+  const b = ring(); b.next(12, (i) => b.fx.charge(1, [1, 1, 0], [1.1, 1, 0], i / 20)); assert.equal(b.burning().length, 1); b.next(2); assert.equal(b.burning().length, 1); b.next(40); assert.equal(b.burning().length, 0); b.fx.dispose()
+}))
+
+test('the hands are found by their bones, whoever throws', silent(() => {
+  const { fx, burning, next } = ring(), at = { foreL: [0, 1, 0], handL: [.2, 1, 0], foreR: [0, .9, 0], handR: [.2, .9, 0] }; next(8, (i) => fx.gather(0, (b) => at[b], i / 20, .26, false, 1)); const [q] = burning(); assert.ok(Math.abs(q.x - .29) < .02 && Math.abs(q.y - .95) < .02); fx.dispose()
+}))
+
+test('two balls that meet blow out together, one that dies alone does not, and a hot one that survives burns on', silent(() => {
+  const count = (both) => { const { fx, list, mesh, next, add } = ring(); add({ x: -.5 }); if (both) add({ x: .5, dir: -1, side: 1 }); next(4); const d = mesh['fx sparks'].geometry.attributes.iA.data, n = () => { let k = 0; for (let i = 96; i < d.count; i++) if (d.array[i * d.stride + 8]) k++; return k }, was = n(); fx.burst({ x: 0, y: 1.15, small: true, look: 'fire' }); const more = n() - was; list.length = 0; next(1); fx.dispose(); return more }
+  assert.ok(count(true) > count(false) * 2, 'only a meeting blows out')
+  const { fx, list, burning, next, add } = ring(); add({ x: -.5, hot: true, r: .34 }); add({ x: .5, dir: -1, side: 1 }); next(4); fx.burst({ x: 0, y: 1.15, small: true, look: 'fire' }); list.pop(); next(50); assert.equal(burning().length, 1); assert.ok(burning()[0].size > .3 && burning()[0].tear < .01); fx.dispose()
+}))
+
+test('a throw right in front of a body bursts as well, although no picture has shown the ball, and then goes out', silent(() => {
+  const flames = (look, quality) => { const { fx, burning, next } = ring(quality); next(2); fx.shoot({ side: 0, look }); fx.hit({ x: 0, y: 1.1, side: 1, by: 0, dir: 1, kind: 'solid', level: 'mid', move: 'shot' }); next(2); const n = burning().length; next(50); assert.equal(burning().length, 0); fx.dispose(); return n }
+  assert.ok(flames('fire', 'high') >= 3); assert.ok(flames('fire', 'low') < flames('fire', 'high'), 'a phone draws fewer'); assert.equal(flames('knife', 'high'), 0)
+}))
