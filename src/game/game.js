@@ -52,7 +52,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       await dry(draw); said(.04); await breath(); await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.(60) || h.body.warm?.()))); said(.06); await dry(marks); await dry(effects); said(.07); await dry(() => cinema.warm?.(m, async (k) => { draw(); if (++n % 6 === 0) { said(.07 + .05 * k); await breath() } })); said(.12)
       const shown = safe(() => ui.warm?.()); await safe(() => ahead?.ready((k) => said(.12 + .5 * k)))          // the page has nothing to do while the shaders are built: time for the interface
       // then for real, because a graphics card also has to see each of them once
-      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; await safe(() => ui.act?.()); said(1); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; await safe(() => ui.act?.()); said(1); ahead?.playing?.(); world.stage.reset?.(); m = null
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },

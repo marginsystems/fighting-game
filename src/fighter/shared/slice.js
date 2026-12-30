@@ -10,7 +10,7 @@
 // Flesh that does not hang together becomes pieces of its own. Whole arms, legs and the head on a piece are limp and swing. warm(true) draws the cut kind once, so that nothing waits at the first cut.
 // Numbers of a piece are in the space of the body: x runs to where the fighter looked, y up, the floor at 0.
 import * as THREE from 'three'
-import { MOVE, VERTEX, FRAGMENT, bind } from './glsl.js'
+import { MOVE, VERTEX, FRAGMENT, bind, naming } from './glsl.js'
 import { caster } from './lamps.js'
 import { quiet } from './quiet.js'
 import { add, sub, mad, dot, cross, unit, len, rot, qmul, qinv, qunit, nlerp, mix3, clamp, smooth, chance, Q0 } from '../../math.js'
@@ -202,7 +202,7 @@ export class Slice {
     m.defines = { ...old.defines }; m.shadowSide = cap ? THREE.DoubleSide : old.shadowSide; m.alphaToCoverage = true; m.forceSinglePass = true; m.name = 'cut ' + old.name; m.userData.u = u
     if (old.onBeforeRender.whole) { m.alphaToCoverage = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeRender = old.onBeforeRender.whole }   // single hairs look the same before and after a cut
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, chapters, kind); s.fragmentShader = bind(FRAGMENT[name](), chapters, kind).replace(/gl_FragColor = vec4\(c, ([^;]+)\);/, 'gl_FragColor = vec4(c, ($1) * soft);') }
-    m.customProgramCacheKey = () => (cap ? 'fighter inside ' : 'fighter cut ') + kind + body.key
+    m.customProgramCacheKey = naming((cap ? 'fighter inside ' : 'fighter cut ') + kind + ' ', body, () => bind(VERTEX, chapters, kind) + bind(FRAGMENT[name](), chapters, kind))
     const packed = caster(u, kind, true, chapters), far = caster(u, kind, false, chapters); if (cap) packed.side = far.side = THREE.DoubleSide
     return { mat: m, packed, dark: far }
   }

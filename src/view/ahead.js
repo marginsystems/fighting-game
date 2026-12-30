@@ -5,9 +5,29 @@ import * as THREE from 'three'
 
 function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
 
+// Chrome builds the shaders of a page on a few threads, and on the same ones what it needs itself to draw the page. While a new pair keeps all of them busy and the page shows something it has not shown before,
+// such as a notice, the whole page stands still until the last shader is done: 15 s on a machine with four cores. So while somebody plays one thread stays free, and the programs wait here for their turn.
+// room: how many may be built at the same time. One that is needed at once is built at once.
+const DONE = 0x91b1          // COMPLETION_STATUS_KHR
+export class Turns {
+  constructor(c, later = (f, ms) => setTimeout(f, ms)) {
+    Object.assign(this, { room: Infinity, wait: [], busy: [], later, due: false, link: c.linkProgram.bind(c), ask: c.getProgramParameter.bind(c) }); const drop = c.deleteProgram.bind(c), use = c.useProgram.bind(c)
+    c.linkProgram = (p) => { if (this.room === Infinity) return this.link(p); this.wait.push(p); this.next() }
+    c.getProgramParameter = (p, what) => { if (this.wait.length && this.wait.includes(p)) { if (what === DONE) return false; this.now(p) } return this.ask(p, what) }
+    c.useProgram = (p) => { if (this.wait.length && this.wait.includes(p)) this.now(p); use(p) }
+    c.deleteProgram = (p) => { this.wait = this.wait.filter((q) => q !== p); this.busy = this.busy.filter((q) => q !== p); drop(p) }
+  }
+  now(p) { this.wait = this.wait.filter((q) => q !== p); this.busy.push(p); this.link(p) }
+  next() {
+    this.busy = this.busy.filter((p) => !this.ask(p, DONE)); while (this.wait.length && this.busy.length < this.room) this.now(this.wait[0])
+    if (this.wait.length && !this.due) { this.due = true; this.later(() => { this.due = false; this.next() }, 16) }
+  }
+}
+
 export class Ahead {
   constructor(gl) {
     this.gl = gl; this.d3d = isDirect3D(gl); this.whole = new WeakMap(); this.box = new THREE.Scene(); this.box.matrixWorldAutoUpdate = false; this.seen = new WeakMap(); this.on = false
+    const c = gl.getContext?.(); this.turns = this.d3d && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.dot = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(2.); }', fragmentShader: 'void main() { discard; }', depthTest: false, depthWrite: false, colorWrite: false })); this.dot.frustumCulled = false
   }
   // Whole numbers that a shader reads as decimals (the joints of a skin, small texture places) make Direct3D build the vertex shader once more, inside the first picture that shows them: .1 to .2 s each time.
@@ -18,6 +38,8 @@ export class Ahead {
       let b = this.whole.get(a); if (!b) { const array = Float32Array.from(a.array); b = a.isInstancedBufferAttribute ? new THREE.InstancedBufferAttribute(array, a.itemSize, false, a.meshPerAttribute) : new THREE.BufferAttribute(array, a.itemSize); b.name = a.name; this.whole.set(a, b) } g.attributes[k] = b
     }
   }
+  // from now on somebody plays. Chrome has one thread less than the processor, but at least three
+  playing() { if (this.turns) this.turns.room = Math.max(3, (globalThis.navigator?.hardwareConcurrency || 4) - 1) - 1 }
   // draw may be async. Whatever it draws until it is done is only prepared
   async dry(draw) {
     if (this.on) return draw(); const { gl, dot, box, seen } = this, real = gl.renderBufferDirect, render = gl.render; let now = null, state = ''

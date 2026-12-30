@@ -1,7 +1,7 @@
 // Dresses every mesh: picks the program for its material name and hands over pictures and numbers.
 import * as THREE from 'three'
 import { clamp } from '../../math.js'
-import { VERTEX, FRAGMENT, bind } from './glsl.js'
+import { VERTEX, FRAGMENT, bind, naming } from './glsl.js'
 import { LAYERS, TILE } from './kit.js'
 import { lookAt, LIDS } from './hair.js'
 
@@ -56,7 +56,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''; if (body.lamps?.blind) m.defines.BLIND = ''; if (mesh.grown) m.defines.GROWN = ''; if (body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
   if (plain.calm && CHAPTER[kind] === 'solid') m.defines.CALM = plain.calm.toFixed(4)        // how bright grey may get in the picture of this part
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
-  m.customProgramCacheKey = () => 'fighter ' + kind + body.key; m.userData.u = u
+  m.customProgramCacheKey = naming('fighter ' + kind + ' ', body, () => bind(VERTEX, body.chapters, kind) + bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind)); m.userData.u = u
   return m
 }
 
