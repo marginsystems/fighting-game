@@ -120,7 +120,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // ---- the way there
   const quit = () => { if (run) { run.end(); run = null } }          // the streak counts until here
   function title() {
-    disconnect(); goes = null; loading++; turn++; quit(); coming = null; game.cancelPair?.(); sets = [0, 0]; if (place === 'off') demo(); else swap(demo); place = 'title'
+    disconnect(); goes = null; loading++; turn++; quit(); coming = null; game.cancelPair?.(); arrived(); sets = [0, 0]; if (place === 'off') demo(); else swap(demo); place = 'title'
     safe(() => ui.title?.({ best: data.best })); if (!ui.open) go('ladder')
   }
   // both stand face to face behind the choice, close enough to be seen between the names
@@ -138,16 +138,22 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     safe(() => ui.select?.({ mode, p1: pair[0], p2: pair[1], mirror: mode === 'versus' && roster.length > 2 }))
     prepare(pair, switched => switched ? stand() : swap(() => stand()))
   }
+  // On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
+  let told = false
+  const tellComing = (ids) => { const away = ids.filter((id, i) => !game.pair.includes(id) && ids.indexOf(id) === i); if (away.length && game.preparePair) { told = true; safe(() => ui.toast?.(`${away.map(name).join(' and ')} ${away.length > 1 ? 'are' : 'is'} on the way`, 60)) } }
+  const arrived = () => { if (told) { told = false; safe(() => ui.toast?.('', 0)) } }
   // A fast second pick or Back cancels the old load. A failure never replaces
   // the visible pair with half of a new one.
   function prepare(ids, done) {
-    const request = ++loading
+    const request = ++loading; arrived()
     if (!game.preparePair) return done(false)
     const switched = ids.some((id, i) => id !== game.pair[i])
     game.preparePair(ids).then(apply => {
-      if (request === loading && place === 'select' && apply()) done(switched)
+      if (request !== loading) return
+      arrived(); if (place === 'select' && apply()) done(switched)
     }).catch(() => {
-      if (request !== loading || place !== 'select') return
+      if (request !== loading) return
+      arrived(); if (place !== 'select') return
       pair = game.pair
       ui.select({ mode, p1: pair[0], p2: pair[1] })
       ui.toast?.('Fighter could not load. Choose again.')
@@ -366,6 +372,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
           if (mode === 'online') { sets = [0, 0]; if (!switched) stand(); lobby() }
           else go(mode)
         })
+        if (what === 'pick') tellComing(ids)
         break
       }
       case 'saveFighter': account('save', d.fighter); break

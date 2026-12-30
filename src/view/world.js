@@ -13,6 +13,7 @@ import { EDGE, BARS } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
+import { sparing } from './sparing.js'
 import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
 
@@ -20,6 +21,7 @@ const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|h
 
 export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+  gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
@@ -55,8 +57,23 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     dressPair()
     world.aim = aim = mocap ? new Aim(cast) : null
     post.motion?.cut()
-  })
-  let time = 0, last = 1 / 60, feel = null, landed = null
+  }, dress)
+  // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
+  // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
+  async function dress(bodies, wanted) {
+    const { ahead } = world, breath = () => new Promise((go) => setTimeout(go)), room = new THREE.WebGLRenderTarget(8, 8)
+    const unseen = (part) => ahead.dry(() => {
+      const old = gl.getRenderTarget(); for (const b of bodies) { scene.add(b.group); post.motion?.add(b.group); b[part]?.warm?.(true); b.update(0, 0) }
+      try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }) } finally { for (const b of bodies) { b[part]?.warm?.(false); post.motion?.drop(b.group); scene.remove(b.group) } gl.setRenderTarget(old) }
+    })
+    try {
+      await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await breath(); await b.inside?.preload?.() }
+      for (const part of ['inside', 'fire']) { await breath(); if (!wanted()) return; await unseen(part) }
+      const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
+      await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
+    } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
+  }
+  let time = 0, last = 1 / 60, feel = null, landed = null, spares = false
 
   // both stand where the rules have them, but never inside each other
   function stand(m, spots, df, real, scene) {
@@ -78,7 +95,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
 
   const world = {
     aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel,
-    gl, scene, stage, fx, post, director, cast, apart, mocap, ahead: new Ahead(gl),
+    gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
       director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
@@ -119,7 +136,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
-    render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }) },
+    render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }); spares ||= sparing(gl) },
     dispose() { loader.cancel(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world

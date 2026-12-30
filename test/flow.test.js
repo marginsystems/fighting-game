@@ -219,6 +219,10 @@ test('a phone held upright shows both fighters behind the choice, also when it i
 test('from the last blow to the choice of the finisher it takes about a second and a half, and a pause does not eat its time', async () => {
   const t = table(), { g, ui, run, until } = t; await t.enter(); await twice(t); const wait = until(() => g.match.phase === 'daze', 5); assert.ok(wait > .8 && wait < 2.1, `${wait.toFixed(2)} seconds`); run(1); g.act('pause'); assert.equal(ui.offer, null); run(9); g.act('resume'); assert.ok(ui.offer.time > 4.2 && ui.offer.time < 4.8, `${ui.offer.time}`); g.act('finisher', { id: 'cuts' }); run(.1); assert.equal(g.match.finisher, 'cuts')
 })
+test('a scene keeps the poses of both while the game is paused', async () => {
+  const over = [{ name: 'scene', t: 40 }, { name: 'scene', t: 40 }], t = table(), { g, world, enter, run, until } = t, got = []; await enter(); until(() => g.match.phase === 'fight'); g.cinema.over = over
+  world.update = (m, a, df, dt, real, o) => got.push(o); g.act('pause'); assert.equal(g.paused, true); run(.5); assert.ok(got.length); assert.ok(got.every((o) => o === over))
+})
 test('the finisher clock and keys return exactly where they were paused', async () => {
   const t = table(), { g, ui, run, until, tap } = t
   let left = null
@@ -274,4 +278,14 @@ test('the fight display reflects training, remapped controls and the current lad
   assert.equal(ui.last.training, false)
   assert.deepEqual([ui.last.p1.role, ui.last.p2.role], ['YOU', 'CPU'])
   assert.equal(ui.last.p1.key, '')
+})
+
+test('whoever picks a fighter who is still being built is told so, until the fighter is there or the choice is given up', async () => {
+  const t = table({ roster: ['sable', 'mako', 'vesper'] }), { g, ui, soon } = t; let come
+  const stand = (ids) => () => { t.world.cast.forEach((h, i) => { h.id = h.who = ids[i] }); return true }
+  g.preparePair = (ids) => ids.includes('vesper') ? new Promise((go) => { come = () => go(stand(ids)) }) : Promise.resolve(stand(ids))
+  g.start(); g.act('play', { mode: 'versus' }); await soon(); const pick = { p1: 'vesper', p2: 'mako', mode: 'versus' }
+  g.act('hover', pick); assert.equal(ui.toasted, undefined, 'looking around is not disturbed')
+  g.act('pick', pick); assert.equal(ui.toasted, 'Vesper is on the way'); g.act('back', { from: 'select' }); assert.equal(ui.toasted, '', 'given up')
+  g.act('play', { mode: 'versus' }); await soon(); g.act('pick', pick); assert.equal(ui.toasted, 'Vesper is on the way'); come(); await soon(); assert.equal(ui.toasted, '', 'the fighter is there'); assert.notEqual(g.flow.place, 'select')
 })

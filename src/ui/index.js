@@ -61,10 +61,14 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   for (const [name, on] of [['focus', true], ['pointerenter', true], ['blur', false], ['pointerleave', false]]) shut.addEventListener(name, () => lit(on))
   shut.addEventListener('click', leave); shut.addEventListener('keydown', (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave() })
   Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
+  // For a rehearsal the interface lies over the loading picture, far too faint to be seen: a browser does not draw what is covered, and would meet every bar and gradient for the first time in the middle of a fight
+  const over = async (play) => { Object.assign(root.style, { zIndex: 10, opacity: .004 }); try { await play() } finally { Object.assign(root.style, { zIndex: '', opacity: '' }) } }
   Object.assign(ui, {
     box, ready, onAction, config,
     // builds and draws every screen once and casts every word, in small pieces, one a picture, about a second in all. Start it behind the loading picture and wait for it before the first screen
-    warm: () => (warm ||= (async () => { await ready; for (const w of roster) { moveList(w); await picture() } await hud.rehearse(picture); await kit.rehearse(picture, [choose]); await cast() })()),
+    warm: () => (warm ||= (async () => { await ready; for (const w of roster) { moveList(w); await picture() } await over(() => kit.rehearse(picture, [choose])); await cast() })()),
+    // the display of the fight, when nothing else holds the page any more: it has to move while it is drawn
+    act: () => over(() => hud.rehearse(picture)),
     hud: {
       show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
       set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.localSide ? s.p2 : s.p1; if (p) touch.ready(p.meter) },

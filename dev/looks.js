@@ -32,6 +32,6 @@ window.cost = async (n = 12, rounds = 14) => {
 // puts another file of the same body in the place of a fighter, its takes stay: await swap(0, 'local/sable-body.glb')
 window.swap = async (who, url) => {
   const h = world.cast[who], old = h.body, { loadActor, MocapBody } = await import('../src/fighter/mixamo.js'), { dressActor } = await import('../src/fighter/outfit.js'), start = performance.now()
-  const actor = await loadActor('/' + url, { tall: old.actor.tall, takes: () => h.anim.takes }), read = performance.now(), body = new MocapBody(h.who, actor, h.anim, await dressActor({ who: h.who, renderer: world.gl, quality: old.quality })); old.group.parent.add(body.group); world.post.motion?.drop(old.group); old.dispose(); h.body = body; world.post.motion?.add(body.group); return { read: Math.round(read - start), made: Math.round(performance.now() - read), joints: actor.bones.length }
+  const actor = await loadActor('/' + url, { tall: old.actor.tall, takes: () => h.anim.takes }), read = performance.now(), body = await MocapBody.make(h.who, actor, h.anim, await dressActor({ who: h.who, renderer: world.gl, quality: old.quality })); old.group.parent.add(body.group); world.post.motion?.drop(old.group); old.dispose(); h.body = body; world.post.motion?.add(body.group); return { read: Math.round(read - start), made: Math.round(performance.now() - read), joints: actor.bones.length }
 }
 world.size(innerWidth, innerHeight, 1); shot(0, 'fight', { alone: false }); Object.assign(window, { world, game, m, THREE: await import('three') }); window.ready = true

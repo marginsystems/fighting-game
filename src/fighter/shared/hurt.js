@@ -257,7 +257,13 @@ export class Hurt {
     if (this.clock - this.dryAt > .6) { this.dryAt = this.clock; if (this.count || sweat > .3) for (const s of this.sides) this.draw(s.target, this.dry) }
   }
   reset(keep) { if (keep) { this.drops = []; this.wells = []; return } const dirty = this.count || this.drops.length || this.clock > 0; this.clean(); this.body.pose.fill(0, this.body.bones.length * 12); if (dirty) for (const s of this.sides) this.wipe(s) }
-  warm(on) { if (on) for (const s of this.sides) { this.stamp(0, [0, -9, 0], [0, 1, 0], [1, 0, 0], .01, [0, 0, 0, 0]); s.stroke.geometry.instanceCount = 0; this.draw(s.target, s.stroke); this.draw(s.target, this.dry); this.draw(s.target, null, true) } }
+  // one triangle, one stroke and one drying of each picture, wiped away again. A draw of nothing does not count: the card builds the program for a picture only when something lands in it
+  warm(on) {
+    if (on) for (const s of this.sides) {
+      s.index.array.set(s.part.geometry.index.array.subarray(0, 3)); s.index.clearUpdateRanges(); s.index.addUpdateRange(0, 3); s.index.needsUpdate = true; s.stamp.geometry.setDrawRange(0, 3); s.stamp.material.uniforms.uKind.value = 0; s.stamp.material.uniforms.uAmp.value.set(0, 0, 0, 0); this.draw(s.target, s.stamp)
+      s.stroke.geometry.instanceCount = 1; this.draw(s.target, s.stroke); this.draw(s.target, this.dry); this.draw(s.target, null, true)
+    }
+  }
   dispose() { for (const s of this.sides) { s.target.dispose(); s.cover.dispose(); s.stamp.geometry.dispose(); s.stamp.material.dispose(); s.stroke.geometry.dispose(); s.stroke.material.dispose() } this.dry.geometry.dispose(); this.dry.material.dispose(); this.quad.dispose() }
 }
 

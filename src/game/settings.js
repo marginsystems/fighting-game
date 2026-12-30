@@ -3,10 +3,10 @@ import { ROSTER } from '../fighter/roster.js'
 export const DEFAULTS = {
   sound: true, master: .9, music: 1, effects: 1, voices: 1,      // volumes 0 to 1
   blood: true, camera: 1,                                        // camera: how much it moves with a blow, 0 to 1
-  quality: 'auto',                                               // auto: as large as the machine holds at 60 pictures a second. full: always the whole picture
+  quality: 'auto',                                               // auto: as large as the machine holds at 60 pictures a second. full: always the whole picture. light: the version phones get, for a computer with a weak graphics chip. Only the player chooses it, and it needs a new start
   rumble: true, hints: true,
 }
-const QUALITY = ['auto', 'full'], KEEP = 'last-rites', VERSION = 1
+const QUALITY = ['auto', 'full', 'light'], KEEP = 'last-rites', VERSION = 1
 
 const good = (key, v) => {
   const d = DEFAULTS[key]; if (typeof v !== typeof d) return d

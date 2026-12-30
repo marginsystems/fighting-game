@@ -13,7 +13,8 @@ export class Optics {
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.mirror = new THREE.WebGLRenderTarget(4, 4, o); this.mirror.resolveDepthBuffer = false
     this.eye = new THREE.PerspectiveCamera(); this.dir = new THREE.Vector3(); this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), .002); this.cut = new THREE.Plane(); this.edge = new THREE.Vector4(); this.far = new THREE.Vector4()
   }
-  size(w, h) { this.main.setSize(w * this.scale, h * this.scale); const k = this.light ? 2 : 1; this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k)) }
+  // slow: this machine cannot hold the full picture and draws a smaller one already. Half a mirror is then what the wavy floor misses least
+  size(w, h, slow = false) { this.main.setSize(w * this.scale, h * this.scale); const k = this.light || slow ? 2 : 1; this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k)) }
   // ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   draw(scene, cam, ground) {
     const gl = this.gl; cam.layers.enable(NO_MIRROR)
@@ -21,7 +22,7 @@ export class Optics {
       const e = this.eye, seen = ground.visible, auto = gl.shadowMap.autoUpdate; e.copy(cam, false); e.layers.set(0); cam.getWorldPosition(e.position); e.position.y *= -1
       cam.getWorldDirection(this.dir); this.dir.y *= -1; e.up.setFromMatrixColumn(cam.matrixWorld, 1); e.up.x *= -1; e.up.z *= -1; e.lookAt(this.dir.add(e.position)); this.lean(e)
       ground.visible = false; gl.setRenderTarget(this.mirror); gl.clear(); gl.render(scene, e); ground.visible = seen; gl.shadowMap.autoUpdate = false      // one set of shadows serves both pictures
-      gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam); gl.shadowMap.autoUpdate = auto
+      const moves = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam); gl.shadowMap.autoUpdate = auto; scene.matrixWorldAutoUpdate = moves      // nothing has moved since the mirror
     } else { gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam) }
   }
   // The near end of the camera lies in the floor, so nothing from below it gets into the mirror (Lengyel, "Oblique View Frustum Depth Projection and Clipping").

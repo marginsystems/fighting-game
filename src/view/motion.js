@@ -49,6 +49,7 @@ export class Motion {
   size(w, h) { const a = Math.ceil(w / 2), b = Math.ceil(h / 2); this.map.setSize(a, b); for (const t of this.tiles) t.setSize(Math.ceil(a / 16), Math.ceil(b / 16)); this.tile.uniforms.uPix.value.set(w, h); this.around.uniforms.uPix.value.set(w, h) }
   // group: everything whose own movement should blur
   add(group) {
+    if (this.actors.some((a) => a.group === group)) return
     const list = []; group.traverse((m) => { if (!m.isSkinnedMesh || m.userData.noBlur) return; const a = { m, model: new THREE.Matrix4(), old: null, bones: null }, before = m.onBeforeRender; list.push(a)
       m.onBeforeRender = (...x) => { if (x[4] === this.skin) { this.skin.uniforms.uWasModel.value = a.model; this.skin.uniforms.tWas.value = a.old; this.skin.uniformsNeedUpdate = true } else before.apply(m, x) } }); this.actors.push({ group, list })
   }

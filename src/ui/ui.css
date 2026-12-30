@@ -28,8 +28,9 @@
 .loss .white, .life .white { position: absolute; inset: 0; background: linear-gradient(180deg, #fff, #ffe7bd) }
 .life { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #fbfbfa 0, #dededb 50%, #b3b2af 58%, #dbdad7 100%) }
 .life .low { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe0b0 0, #ffad55 50%, #f08226 58%, #ffb869 100%) }
-.ticks { background: linear-gradient(90deg, transparent calc(25% - 1px), rgba(10, 10, 10, .5) calc(25% - 1px) 25%, transparent 25% calc(50% - 1px), rgba(10, 10, 10, .5) calc(50% - 1px) 50%, transparent 50% calc(75% - 1px), rgba(10, 10, 10, .5) calc(75% - 1px) 75%, transparent 75%) }
-.bar .tip { inset: 0 auto; left: -3em; width: 6em; background: linear-gradient(90deg, transparent, rgba(255, 206, 140, .9) 42%, #fff 50%, rgba(255, 206, 140, .55) 58%, transparent) }
+/* a line at every quarter, the box ends before the last one. Gradients of moving parts have four stops at most: for five and more a browser needs further drawing programs, and builds each of them in the middle of a fight */
+.bar .ticks { right: 10%; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 3.6 - 1px), rgba(10, 10, 10, .5) calc(100% / 3.6 - 1px) calc(100% / 3.6)) }
+.bar .tip { inset: 0 auto; left: -3em; width: 6em; background: linear-gradient(90deg, transparent, rgba(255, 206, 140, .9) calc(84% - .84px), #fff calc(100% - 1px)) 0 0 / calc(50% + 1px) 100% no-repeat, linear-gradient(90deg, #fff 1px, rgba(255, 206, 140, .55) calc(16% + .84px), transparent) 100% 0 / calc(50% + 1px) 100% no-repeat }
 .under { position: absolute; top: 3em; left: 0; width: calc(100% - 5.8em); display: flex; align-items: center; gap: 1.1em; white-space: nowrap }
 .seat { flex: none; background: var(--team); color: #100e0b; font: 850 max(10px, 1.48em)/1.42 "LR Text", sans-serif; font-stretch: 82%; text-align: center; min-width: 2.55em; padding: 0 .38em; clip-path: polygon(.32em 0, 100% 0, calc(100% - .32em) 100%, 0 100%) }
 .seat:empty, .trigger:empty { display: none }

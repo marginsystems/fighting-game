@@ -5,8 +5,9 @@ import { Optics } from './optics.js'
 import { Motion } from './motion.js'
 
 const QUAD = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
-const HEAD = 'precision highp float; in vec2 vUv; out vec4 o;\n'
-const DIST = 'uniform highp sampler2D tDepth; uniform vec2 uNear; float dist(vec2 uv) { return uNear.x * uNear.y / mix(uNear.y, uNear.x, texture(tDepth, uv).x); }\n'
+// tap: none of these pictures has smaller copies of itself, so the level is said and not looked for. A plain look asks the neighbouring pixels, and Direct3D then runs a loop to its end on every pixel, however early it could stop
+const HEAD = 'precision highp float; in vec2 vUv; out vec4 o;\n#define tap(t, uv) textureLod(t, uv, 0.)\n'
+const DIST = 'uniform highp sampler2D tDepth; uniform vec2 uNear; float dist(vec2 uv) { return uNear.x * uNear.y / mix(uNear.y, uNear.x, tap(tDepth, uv).x); }\n'
 
 // ---- dark creases where surfaces meet, measured in metres
 const CREASE = /* glsl */`${HEAD}${DIST}uniform vec2 uTexel, uLens; uniform float uHalf;
@@ -22,7 +23,7 @@ void main() {
   o = vec4(1. / (1. + sum * .19), d, 0., 1.);
 }`
 const SMOOTH = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uStep;
-void main() { vec2 c = texture(tSrc, vUv).rg; float s = c.r, w = 1.; for (int i = 1; i < 5; i++) for (float k = -1.; k < 2.; k += 2.) { vec2 q = texture(tSrc, vUv + uStep * float(i) * k).rg; float g = exp(-float(i * i) * .09) * max(0., 1. - abs(q.g - c.g) * 14. / (1. + c.g * .3)); s += q.r * g; w += g; } o = vec4(s / w, c.g, 0., 1.); }`
+void main() { vec2 c = tap(tSrc, vUv).rg; float s = c.r, w = 1.; for (int i = 1; i < 5; i++) for (float k = -1.; k < 2.; k += 2.) { vec2 q = tap(tSrc, vUv + uStep * float(i) * k).rg; float g = exp(-float(i * i) * .09) * max(0., 1. - abs(q.g - c.g) * 14. / (1. + c.g * .3)); s += q.r * g; w += g; } o = vec4(s / w, c.g, 0., 1.); }`
 
 // ---- lens: what is not in focus melts into soft discs. uKeep: that many metres before and behind the focus stay as sharp as they are drawn, so that a whole head or body is crisp and only the hall melts
 const COC = /* glsl */`uniform float uFocus, uOpen, uKeep;
@@ -31,38 +32,38 @@ float coc(float d) { float x = d - uFocus; return clamp(sign(x) * max(abs(x) - u
 const SOFT = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc; uniform vec2 uTexel;
 float ring(vec2 uv, out float d) { d = dist(uv); return coc(d); }
 void main() {
-  float d0, c0 = ring(vUv, d0), a0 = abs(c0); vec3 sum = min(texture(tSrc, vUv).rgb, vec3(8.)); float w = 1., near = 0., ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, R = max(a0, min(uOpen, 26.) * .8);
+  float d0, c0 = ring(vUv, d0), a0 = abs(c0); vec3 sum = min(tap(tSrc, vUv).rgb, vec3(8.)); float w = 1., near = 0., ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, R = max(a0, min(uOpen, 26.) * .8);
   for (int i = 0; i < 40; i++) {
     float r = sqrt((float(i) + .5) / 40.) * R, a = float(i) * 2.39996323 + ign, d; vec2 q = vUv + vec2(cos(a), sin(a)) * r * uTexel; float c = ring(q, d), k = d > d0 ? min(abs(c), a0) : abs(c), g = smoothstep(r - 1.5, r + .5, k); if (c < -1. && d < d0 - .2) near += g;
-    sum += min(texture(tSrc, q).rgb, vec3(8.)) * g; w += g;
+    sum += min(tap(tSrc, q).rgb, vec3(8.)) * g; w += g;
   }
   o = vec4(sum / w, max(smoothstep(.6, 2.6, a0), clamp(near / 14., 0., 1.)));
 }`
 // a small lamp out of focus is a ring of dots after that: neighbours fill the gaps between them, and nothing sharp is mixed in
 const FILL = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc; uniform vec2 uTexel;
 void main() {
-  vec4 m = texture(tSrc, vUv); float most = min(uOpen, 26.), r = max(abs(coc(dist(vUv))), m.a * most * .5) * .26, w = max(m.a, .02); vec3 sum = m.rgb * w;
-  for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, k = sqrt((float(i) + .5) / 12.) * r; vec4 q = texture(tSrc, vUv + vec2(cos(a), sin(a)) * k * uTexel); sum += q.rgb * q.a; w += q.a; }
+  vec4 m = tap(tSrc, vUv); float most = min(uOpen, 26.), r = max(abs(coc(dist(vUv))), m.a * most * .5) * .26, w = max(m.a, .02); vec3 sum = m.rgb * w;
+  for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, k = sqrt((float(i) + .5) / 12.) * r; vec4 q = tap(tSrc, vUv + vec2(cos(a), sin(a)) * k * uTexel); sum += q.rgb * q.a; w += q.a; }
   o = vec4(sum / w, m.a);
 }`
 const JOIN = /* glsl */`${HEAD}${DIST}${COC}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uDark; uniform vec3 uBehind;
 void main() {
-  vec3 c = texture(tSrc, vUv).rgb, soft = vec3(0.), rest = soft; float d = dist(vUv), s = 0., w = 0., a = 0., deep = d; vec2 h = uTexel * 2.;
+  vec3 c = tap(tSrc, vUv).rgb, soft = vec3(0.), rest = soft; float d = dist(vUv), s = 0., w = 0., a = 0., deep = d; vec2 h = uTexel * 2.;
   if (uOpen > .3) {
     // single hairs are thinner than a dot of the depth picture: whatever touches something sharp in front of it stays sharp too
-    vec4 b = texture(tSoft, vUv); a = b.a; soft = b.rgb; float n[4], lo = d, hi = d; for (int i = 0; i < 4; i++) { n[i] = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); lo = min(lo, n[i]); hi = max(hi, n[i]); if (n[i] < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n[i])))); }
+    vec4 b = tap(tSoft, vUv); a = b.a; soft = b.rgb; float n[4], lo = d, hi = d; for (int i = 0; i < 4; i++) { n[i] = dist(vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * .75 * uTexel); lo = min(lo, n[i]); hi = max(hi, n[i]); if (n[i] < d - .12) a = min(a, smoothstep(.6, 2.6, abs(coc(n[i])))); }
     // At the outline of something sharp a dot holds a part of the body and a part of the hall. The body keeps its part, the rest comes from the melted hall: with the sharp hall in it, a line of dark or bright dots runs around everybody
     float crisp = hi > lo + .12 ? (1. - smoothstep(.6, 2.6, abs(coc(lo)))) * smoothstep(.6, 2.6, abs(coc(hi))) : 0.; vec2 to = vec2(0.);
     if (crisp > 0.) for (int i = 0; i < 4; i++) to += (vec2(i & 1, i >> 1) * 2. - 1.) * (n[i] < lo + .12 ? 1. : -1.);
     if (dot(to, to) > .5) {
       to = normalize(to) * 2. * uTexel;
       if (dist(vUv + to) < lo + .12 && dist(vUv - to) > lo + .12) {
-        vec3 body = texture(tSrc, vUv + to).rgb, hall = texture(tSrc, vUv - to).rgb, x = body - hall; float own = clamp((dot(c - hall, x) + 5e-6) / (dot(x, x) + 1e-5), 0., 1.);
-        c = mix(c, max(own * (body + c - mix(hall, body, own)), 0.), crisp); rest = texture(tSoft, vUv - to).rgb * (1. - own) * crisp; d = mix(d, lo, crisp); deep = mix(deep, mix(hi, lo, own), crisp);
+        vec3 body = tap(tSrc, vUv + to).rgb, hall = tap(tSrc, vUv - to).rgb, x = body - hall; float own = clamp((dot(c - hall, x) + 5e-6) / (dot(x, x) + 1e-5), 0., 1.);
+        c = mix(c, max(own * (body + c - mix(hall, body, own)), 0.), crisp); rest = tap(tSoft, vUv - to).rgb * (1. - own) * crisp; d = mix(d, lo, crisp); deep = mix(deep, mix(hi, lo, own), crisp);
       }
     }
   }
-  for (int i = 0; i < 4; i++) { vec2 q = texture(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
+  for (int i = 0; i < 4; i++) { vec2 q = tap(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
   float k = mix(1., s / w, uDark); float l = max(c.r, max(c.g, c.b)); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));      // light that bounces inside a crease is warm
   // what stands well behind the fighters steps back a little, so that they are read at once. What glows there keeps its light
   float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
@@ -72,10 +73,10 @@ void main() {
 
 // ---- glow
 const DOWN = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uFirst;
-vec3 s(float x, float y) { vec3 c = min(texture(tSrc, vUv + vec2(x, y) * uTexel).rgb, vec3(24.)); if (uFirst > .5) { float m = max(c.r, max(c.g, c.b)), k = clamp(m - 1.1, 0., .9); c *= max(k * k / 1.8, m - 1.55) / max(m, 1e-4); c /= 1. + max(c.r, max(c.g, c.b)) * .25; } return c; }
+vec3 s(float x, float y) { vec3 c = min(tap(tSrc, vUv + vec2(x, y) * uTexel).rgb, vec3(24.)); if (uFirst > .5) { float m = max(c.r, max(c.g, c.b)), k = clamp(m - 1.1, 0., .9); c *= max(k * k / 1.8, m - 1.55) / max(m, 1e-4); c /= 1. + max(c.r, max(c.g, c.b)) * .25; } return c; }
 void main() { vec3 a = s(-2., 2.) + s(2., 2.) + s(-2., -2.) + s(2., -2.), b = s(0., 2.) + s(-2., 0.) + s(2., 0.) + s(0., -2.), d = s(-1., 1.) + s(1., 1.) + s(-1., -1.) + s(1., -1.); o = vec4(a * .03125 + b * .0625 + s(0., 0.) * .125 + d * .125, 1.); }`
 const UP = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uK;
-vec3 s(float x, float y) { return texture(tSrc, vUv + vec2(x, y) * uTexel).rgb; }
+vec3 s(float x, float y) { return tap(tSrc, vUv + vec2(x, y) * uTexel).rgb; }
 void main() { vec3 c = s(-1., 1.) + s(1., 1.) + s(-1., -1.) + s(1., -1.) + 2. * (s(0., 1.) + s(-1., 0.) + s(1., 0.) + s(0., -1.)) + 4. * s(0., 0.); o = vec4(c / 16. * uK, 1.); }`
 
 // ---- everything together
@@ -99,13 +100,13 @@ float cyl(float r, float v) { return 1. - smoothstep(.95 * v, 1.05 * v + .01, r)
 // how many dots something smears while the shutter is open. What is slower than a strike stays sharp: the hall while the camera follows, a body that walks
 float smear(vec2 v) { float l = length(v * uShutter * uRes) / uRes.y; return min(l * smoothstep(.006, .020, l), .042) * uRes.y; }
 vec3 blur(vec2 uv) {                     // fast limbs smear along their way, still things stay sharp (after McGuire 2012)
-  if (uShutter <= 0.) return texture(tScene, uv).rgb;
-  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 to = texture(tAround, uv + vec2(j, -j) * 14. / uRes).xy; float px = smear(to); if (px < 1.) return texture(tScene, uv).rgb;
-  vec2 way = normalize(to * uRes) * px / uRes; vec3 me = texture(tMove, uv).xyz; float mine = smear(me.xy), w = 1. / max(mine, 1.); vec3 c = texture(tScene, uv).rgb * w;
+  if (uShutter <= 0.) return tap(tScene, uv).rgb;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 to = tap(tAround, uv + vec2(j, -j) * 14. / uRes).xy; float px = smear(to); if (px < 1.) return tap(tScene, uv).rgb;
+  vec2 way = normalize(to * uRes) * px / uRes; vec3 me = tap(tMove, uv).xyz; float mine = smear(me.xy), w = 1. / max(mine, 1.); vec3 c = tap(tScene, uv).rgb * w;
   int half_ = int(clamp(px / 5., 4., 14.)); float n = float(half_ * 2 + 1); j *= .9 * smoothstep(1.6, 4., px / n);          // enough looks that they need no noise between them
   for (int i = 0; i < 29; i++) {
-    if (i > half_ * 2) break; if (i == half_) continue; float t = (float(i) + j + .5) / n * 2. - 1.; vec2 q = uv + way * t * .5; vec3 s = texture(tMove, q).xyz; float far = abs(t) * px * .5, v = smear(s.xy) * .5, m = mine * .5, front = clamp(1. - (s.z - me.z) * 6., 0., 1.), back = clamp(1. - (me.z - s.z) * 6., 0., 1.);
-    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= n; c += texture(tScene, q).rgb * g; w += g;
+    if (i > half_ * 2) break; if (i == half_) continue; float t = (float(i) + j + .5) / n * 2. - 1.; vec2 q = uv + way * t * .5; vec3 s = tap(tMove, q).xyz; float far = abs(t) * px * .5, v = smear(s.xy) * .5, m = mine * .5, front = clamp(1. - (s.z - me.z) * 6., 0., 1.), back = clamp(1. - (me.z - s.z) * 6., 0., 1.);
+    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= n; c += tap(tScene, q).rgb * g; w += g;
   }
   return c / w;
 }
@@ -114,8 +115,8 @@ vec3 scene(vec2 uv) {
   float zoom = uZoom + uBlow.x, fringe = uFringe + uBlow.y; vec2 to = uBlow.x > uZoom ? uBlowAt : uAt;
   if (zoom > .001 || dot(uPan, uPan) > 1e-7) {                                         // a short streak toward the blow or along the pan
     c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(fringe * 3., .7);
-    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec4 s = texture(tScene, q); vec3 k = (1. - t * .55) * mix(.03, 1., s.a) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += s.rgb * k; w += k; }
-    return mix(blur(uv), c / w, texture(tScene, uv).a);                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
+    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec4 s = tap(tScene, q); vec3 k = (1. - t * .55) * mix(.03, 1., s.a) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += s.rgb * k; w += k; }
+    return mix(blur(uv), c / w, tap(tScene, uv).a);                                                                      // red runs a little ahead in the streak, blue behind, as in a lens
   }
   c = blur(uv);
   if (fringe > .0005) { vec2 d = (uv - .5) * fringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
@@ -123,7 +124,7 @@ vec3 scene(vec2 uv) {
 }
 void main() {
   vec2 uv = vUv; float asp = uRes.x / uRes.y, edge = 0., gap = 0.;
-  if (uWarpOn > .5) { vec2 q = texture(tWarp, uv).rg - .5; uv += q * step(vec2(.006), abs(q)) * .14; }       // hot air and the hardest blows bend the picture
+  if (uWarpOn > .5) { vec2 q = tap(tWarp, uv).rg - .5; uv += q * step(vec2(.006), abs(q)) * .14; }       // hot air and the hardest blows bend the picture
   if (uCut.y > 0. || uCut.w > 0.) {                                                     // the picture itself is cut in two
     vec2 n = vec2(-sin(uCut.x), cos(uCut.x)), t = vec2(cos(uCut.x), sin(uCut.x)), p = (uv - uAt) * vec2(asp, 1.); float s = dot(p, n), side = s > 0. ? 1. : -1.;
     float jag = (abs(fract(dot(p, t) * 7.3) - .5) + abs(fract(dot(p, t) * 17.9 + .3) - .5) * .5) * uCut.z * .35;
@@ -131,7 +132,7 @@ void main() {
     p -= t * side * uCut.y + n * side * uCut.z; uv = p / vec2(asp, 1.) + uAt;
   }
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
-  vec3 gl = texture(tGlow, uv).rgb * uGlow; c += gl / (1. + 2.4 * max(max(gl.r, max(gl.g, gl.b)) - .15, 0.));          // soft glow stays as it is, but forty bright sparks side by side never lay a veil over what is behind them
+  vec3 gl = tap(tGlow, uv).rgb * uGlow; c += gl / (1. + 2.4 * max(max(gl.r, max(gl.g, gl.b)) - .15, 0.));          // soft glow stays as it is, but forty bright sparks side by side never lay a veil over what is behind them
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
   float lines = uLines + uBlow.z;
   if (lines > .001) {                                                                   // fine scratches of light at the border of the picture, all running to the blow. They never reach the fighters
@@ -158,7 +159,7 @@ void main() {
   o = vec4(clamp(s + (s - m) * uSharp, lo, hi), 1.);
 }`
 // ---- stairs that are left at very bright edges, then a touch of sharpness
-const EDGE = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uStep; vec3 t(vec2 p) { return texture(tSrc, vUv + p * uTexel).rgb; } float l(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+const EDGE = /* glsl */`${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uStep; vec3 t(vec2 p) { return tap(tSrc, vUv + p * uTexel).rgb; } float l(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 void main() {
   vec3 m = t(vec2(0.)), a = t(vec2(0., -1.)), b = t(vec2(0., 1.)), c = t(vec2(-1., 0.)), d = t(vec2(1., 0.)); float lm = l(m), la = l(a), lb = l(b), lc = l(c), ld = l(d), lo = min(lm, min(min(la, lb), min(lc, ld))), hi = max(lm, max(max(la, lb), max(lc, ld))), range = hi - lo; vec3 col = m;
   if (range > max(uStep, hi * uStep * 2.)) {          // four looks per dot have smoothed the quiet edges already, this is for the glaring ones
@@ -193,8 +194,8 @@ export class Post {
   get reflection() { return this.optics.mirror }
   // w, h: dots that are drawn, W, H: dots of the canvas
   size(w, h, W = w, H = h) {
-    this.grow = W !== w || H !== h; if (this.grow) this.out.setSize(w, h); if (this.w === w && this.h === h) return
-    this.w = w; this.h = h; const c = (x, k) => Math.max(2, Math.ceil(x / k)); this.optics.size(w, h); this.motion?.size(w, h); for (const t of [this.a, this.b, this.half]) t.setSize(c(w, 2), c(h, 2)); this.bend.setSize(c(w, 3), c(h, 3)); this.mid.setSize(w, h); this.ldr.setSize(w, h)
+    this.grow = W !== w || H !== h; if (this.grow) this.out.setSize(w, h); if (this.w === w && this.h === h && this.slow === this.grow) return
+    this.w = w; this.h = h; this.slow = this.grow; const c = (x, k) => Math.max(2, Math.ceil(x / k)); this.optics.size(w, h, this.slow); this.motion?.size(w, h); for (const t of [this.a, this.b, this.half]) t.setSize(c(w, 2), c(h, 2)); this.bend.setSize(c(w, 3), c(h, 3)); this.mid.setSize(w, h); this.ldr.setSize(w, h)
     this.levels.forEach((l, i) => l.setSize(c(w, 2 << i), c(h, 2 << i))); this.u.uRes.value.set(w, h); this.edge.uniforms.uTexel.value.set(1 / w, 1 / h); this.motion?.cut()
   }
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam) }

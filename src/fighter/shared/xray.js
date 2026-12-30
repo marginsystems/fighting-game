@@ -15,6 +15,9 @@ const PALM = [[.0348, -.1366, -.0137], [-.0495, -.1151, -.0137]], STEP = { thumb
 const THUMB = [-.8128834, -.5824266, 0, -.3918946, .546961, .7397651, -.4308588, .6013427, -.6728653], HINGE = [.0286, .0168, 0], EYE = [.0858, .0353, .0297], SKULL = { top: .1558, chin: -.0630, back: -.087, front: .118, side: .077 }
 const FINGER = /^(thumb|index|middle|ring|pinky)([123])([RL])$/, LIMB = /^(arm|fore|thigh|shin)([RL])$/, NEXT = { arm: 'fore', fore: 'hand', thigh: 'shin', shin: 'foot' }
 
+// goes through a long job a few ms at a time
+async function inBites(job, bite, enough) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await new Promise((go) => setTimeout(go)); if (enough()) return } }
+
 let file = null
 const load = () => (file ||= new GLTFLoader().loadAsync(`${BASE}fighters/shared/bones.glb`).then(read).catch((e) => { file = null; throw e }))
 // all bones in one list of points, sorted by bone. Shoulder blades and collar bones become bones of their own
@@ -45,7 +48,7 @@ function read(gltf) {
 // ---- fitting the skeleton into one body. Gives every point its place in our standing pose and the bones that carry it
 // the surface that hides the bones. A body whose surface is sorted by material brings it in one piece
 const hides = (body) => (body.under ? [body.under] : body.parts.filter((p) => p.kind === 'skin'))
-function fit(src, body) {
+function* fit(src, body) {
   const S = body.skeleton, at = (n) => S.bones[S.index.get(n)].at, no = (n) => S.index.get(n), rest = []; for (const b of S.bones) rest.push(b.up < 0 ? b.at.slice() : add(rest[b.up], b.at))
   const R = (n) => rest[no(n)], jaw = S.bones.length, shift = sub(R('root'), body.bones[body.index.get('pelvis')].p)
   // how much room there is: back, front and half width of the skin at every height
@@ -99,45 +102,67 @@ function fit(src, body) {
     return [(v) => add(R(name), v), () => [no(name), no(name), 0]]
   }
   const p = new Float32Array(src.p.length), n = new Float32Array(src.n.length), own = new Uint8Array(src.p.length / 3 * 4), e = 1e-3
-  src.nodes.forEach((s, k) => {
+  for (const [k, s] of src.nodes.entries()) {
     const [go, who] = way(s.name)
     for (let i = s.from; i < s.to; i++) {
+      if ((i & 255) === 255) yield
       const v = [src.p[i * 3], src.p[i * 3 + 1], src.p[i * 3 + 2]], q = go(v), nr = [src.n[i * 3], src.n[i * 3 + 1], src.n[i * 3 + 2]], [a, b, w] = who(q[1])
       // the normal goes with the stretching: two directions along the surface tell the new one
       let u = Math.abs(nr[1]) < .8 ? [nr[2], 0, -nr[0]] : [0, -nr[2], nr[1]]; u = unit(u); const t = cross(nr, u), du = sub(go(mad(v, u, e)), q), dt = sub(go(mad(v, t, e)), q), m = unit(cross(du, dt)); p.set(q, i * 3); n.set(dot(m, m) > .5 ? m : nr, i * 3); own.set([a, b, Math.round(w * 255), k], i * 4)
     }
-  })
-  tuck(src, p, body, rest, R('neck')[1] / 1.6, skull([.108, -.030, 0]))
+  }
+  yield* tuck(src, p, body, rest, R('neck')[1] / 1.6, skull([.108, -.030, 0]))
   return { p, n, own, rest, jaw, hinge: skull(HINGE), tall: R('neck')[1] / 1.6 }
 }
 
-// Where a bone still comes out of the skin it moves in, together with everything close to it, so that it keeps its shape. Done once in our standing pose
-function tuck(src, p, body, rest, tall, mouth) {
+// Where a bone still comes out of the skin it moves in, together with everything close to it, so that it keeps its shape. Done once in our standing pose.
+// Points are sorted into cells of 35 mm that lie one behind the other in plain tables: with a list for every cell and a call for every pair this was the longest wait of the whole start
+const CELL = .035, SIDES = ['thumb', 'index', 'middle', 'ring', 'pinky', 'hand', 'leg', 'arm'], bit = (k) => (k === 'trunk' ? 1 << 16 : 1 << (SIDES.indexOf(k.slice(0, -1)) * 2 + (k.endsWith('l') ? 1 : 0))), place = (x, y, z) => ((Math.floor(x / CELL) + 512) << 20) | ((Math.floor(y / CELL) + 128) << 10) | (Math.floor(z / CELL) + 512)
+// at: x, y, z of every point, use: 0 leaves one out. order: the points cell by cell, find: where a cell starts and ends
+function cells(at, use) {
+  const n = at.length / 3, keys = new Int32Array(n), many = new Map(); let all = 0
+  for (let i = 0; i < n; i++) { if (use && !use[i]) continue; const k = keys[i] = place(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]); many.set(k, (many.get(k) || 0) + 1); all++ }
+  const find = new Map(), next = new Map(), order = new Int32Array(all); let from = 0; for (const [k, c] of many) { find.set(k, [from, from + c]); next.set(k, from); from += c }
+  for (let i = 0; i < n; i++) { if (use && !use[i]) continue; const k = keys[i], q = next.get(k); order[q] = i; next.set(k, q + 1) }
+  return { find, order }
+}
+function* tuck(src, p, body, rest, tall, mouth) {
   const B = body.bones, P = B.map((b) => b.p.slice()), D = B.map(() => Q0); body.solve({ p: rest, q: rest.map(() => Q0) }, P, D); body.joints.solve(P, D)
   // which skin belongs to an arm or a leg: a rib must not look at the arm that hangs beside it
-  const kin = B.map((b) => { const s = /_l(_|$)/.test(b.name) ? 'l' : 'r'; const f = /^(thumb|index|middle|ring|pinky|hand)_/.exec(b.name); return f ? f[1] + s : /thigh|calf|foot|ball/.test(b.name) ? 'leg' + s : /upperarm|lowerarm/.test(b.name) ? 'arm' + s : 'trunk' }), S = [], N = [], K = []
-  for (const part of hides(body)) {
-    const g = part.geometry.attributes
-    for (let i = 0; i < g.position.count; i++) {
-      const v = [g.position.getX(i), g.position.getY(i), g.position.getZ(i)], m = [g.normal.getX(i), g.normal.getY(i), g.normal.getZ(i)], a = [0, 0, 0], b = [0, 0, 0]; let top = 0, k = 'trunk'
-      for (let c = 0; c < 4; c++) { const w = g.skinWeight.getComponent(i, c); if (!w) continue; const j = g.skinIndex.getComponent(i, c), q = add(P[j], rot(D[j], sub(v, B[j].p))), r = rot(D[j], m); for (let e = 0; e < 3; e++) { a[e] += q[e] * w; b[e] += r[e] * w } if (w > top) { top = w; k = kin[j] } }
-      S.push(a); N.push(unit(b)); K.push(k)
-    }
-  }
+  const kin = B.map((b) => { const s = /_l(_|$)/.test(b.name) ? 'l' : 'r'; const f = /^(thumb|index|middle|ring|pinky|hand)_/.exec(b.name); return bit(f ? f[1] + s : /thigh|calf|foot|ball/.test(b.name) ? 'leg' + s : /upperarm|lowerarm/.test(b.name) ? 'arm' + s : 'trunk') })
+  const skins = hides(body).map((part) => part.geometry.attributes), count = skins.reduce((n, g) => n + g.position.count, 0), S = new Float64Array(count * 3), N = new Float64Array(count * 3), K = new Int32Array(count); let to = 0
   // the bags of mouth and nose do not count as skin
-  const h = P[body.index.get('Head')], mid = add(h, [.01, .09 * tall, 0]); for (let i = 0; i < S.length; i++) if (S[i][1] > h[1] + .01 && dot(N[i], unit(sub(S[i], mid))) < .1) K[i] = ''
-  const cell = .035, key = (x, y, z) => ((Math.floor(x / cell) + 512) << 20) | ((Math.floor(y / cell) + 128) << 10) | (Math.floor(z / cell) + 512), sort = (n, at) => { const m = new Map(); for (let i = 0; i < n; i++) { const q = at(i); if (!q) continue; const k = key(q[0], q[1], q[2]); m.has(k) ? m.get(k).push(i) : m.set(k, [i]) } return m }
-  const skin = sort(S.length, (i) => K[i] && S[i]), near = (m, x, y, z, go) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const l = m.get(key(x + a * cell, y + b * cell, z + c * cell)); if (l) for (const i of l) go(i) } }
+  const h = P[body.index.get('Head')], mid = add(h, [.01, .09 * tall, 0])
+  for (const g of skins) for (let i = 0; i < g.position.count; i++, to++) {
+    const v = [g.position.getX(i), g.position.getY(i), g.position.getZ(i)], m = [g.normal.getX(i), g.normal.getY(i), g.normal.getZ(i)], a = [0, 0, 0], b = [0, 0, 0]; let top = 0, k = 1 << 16
+    for (let c = 0; c < 4; c++) { const w = g.skinWeight.getComponent(i, c); if (!w) continue; const j = g.skinIndex.getComponent(i, c), q = add(P[j], rot(D[j], sub(v, B[j].p))), r = rot(D[j], m); for (let e = 0; e < 3; e++) { a[e] += q[e] * w; b[e] += r[e] * w } if (w > top) { top = w; k = kin[j] } }
+    const u = unit(b); S.set(a, to * 3); N.set(u, to * 3); K[to] = a[1] > h[1] + .01 && dot(u, unit(sub(a, mid))) < .1 ? 0 : k; if ((i & 255) === 255) yield
+  }
+  const skin = cells(S, K); yield
+  const hold = skin.order.length, sx = new Float64Array(hold), sy = new Float64Array(hold), sz = new Float64Array(hold), sk = new Int32Array(hold); for (let q = 0; q < hold; q++) { const i = skin.order[q]; sx[q] = S[i * 3]; sy[q] = S[i * 3 + 1]; sz[q] = S[i * 3 + 2]; sk[q] = K[i] }
   // hanging arms stand close to the hips and fingers close to each other: none of them moves the other
   const group = (name) => /^(thumb|index|middle|ring|pinky|hand)|^(arm|fore)/.exec(name), limb = new Uint8Array(p.length / 3), kinds = new Map(); for (const s of src.nodes) { const g = group(s.name); if (!g) continue; const k = (g[1] || 'arm') + s.name.slice(-1); if (!kinds.has(k)) kinds.set(k, kinds.size + 1); limb.fill(kinds.get(k), s.from, s.to) }
   for (let round = 0; round < 4; round++) {
-    const all = sort(p.length / 3, (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]), move = new Float32Array(p.length), best = new Float32Array(p.length / 3)
+    const all = cells(p, null), move = new Float32Array(p.length), best = new Float32Array(p.length / 3); yield
     for (const s of src.nodes) {
-      const l = s.name.slice(-1).toLowerCase(), g = group(s.name), own = g ? (g[1] === 'hand' ? ['hand' + l, 'arm' + l] : [(g[1] || 'arm') + l, g[1] ? '' : 'hand' + l]) : /^(shin|foot|toe)/.test(s.name) ? ['leg' + l] : s.name.startsWith('thigh') ? ['leg' + l, 'trunk'] : s.name === 'root' ? ['trunk', 'legr', 'legl'] : ['trunk'], keep = (/^(thumb|index|middle|ring|pinky|hand|toe)/.test(s.name) ? .0025 : s.name === 'root' ? .014 : /^shin/.test(s.name) ? .0075 : s.name.startsWith('foot') ? .004 : .0055) * tall, reach = /^(thumb|index|middle|ring|pinky)/.test(s.name) ? .014 : .034
+      const l = s.name.slice(-1).toLowerCase(), g = group(s.name), own = (g ? (g[1] === 'hand' ? ['hand' + l, 'arm' + l] : g[1] ? [g[1] + l] : ['arm' + l, 'hand' + l]) : /^(shin|foot|toe)/.test(s.name) ? ['leg' + l] : s.name.startsWith('thigh') ? ['leg' + l, 'trunk'] : s.name === 'root' ? ['trunk', 'legr', 'legl'] : ['trunk']).reduce((m, k) => m | bit(k), 0)
+      const keep = (/^(thumb|index|middle|ring|pinky|hand|toe)/.test(s.name) ? .0025 : s.name === 'root' ? .014 : /^shin/.test(s.name) ? .0075 : s.name.startsWith('foot') ? .004 : .0055) * tall, reach = /^(thumb|index|middle|ring|pinky)/.test(s.name) ? .014 : .034, face = s.name === 'head' || s.name === 'jaw'
       for (let i = s.from; i < s.to; i++) {
-        const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; let b = -1, far = 1; if ((s.name === 'head' || s.name === 'jaw') && Math.hypot(x - mouth[0], y - mouth[1], z - mouth[2]) < .040 * tall) continue; near(skin, x, y, z, (k) => { if (!own.includes(K[k])) return; const v = S[k], d = (v[0] - x) ** 2 + (v[1] - y) ** 2 + (v[2] - z) ** 2; if (d < far) { far = d; b = k } }); if (b < 0) continue
-        const v = S[b], m = N[b], deep = (v[0] - x) * m[0] + (v[1] - y) * m[1] + (v[2] - z) * m[2]; if (deep >= keep || deep < -.05) continue
-        const push = Math.min(keep - deep, .03); near(all, x, y, z, (k) => { if (limb[k] !== limb[i]) return; const d = Math.hypot(p[k * 3] - x, p[k * 3 + 1] - y, p[k * 3 + 2] - z) / reach; if (d >= 1) return; const w = push * (1 - smooth(.55, 1, d)); if (w > best[k]) { best[k] = w; move[k * 3] = -m[0] * w; move[k * 3 + 1] = -m[1] * w; move[k * 3 + 2] = -m[2] * w } })
+        if ((i & 255) === 255) yield
+        const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; if (face && Math.hypot(x - mouth[0], y - mouth[1], z - mouth[2]) < .040 * tall) continue
+        // the nearest skin. Its own cell first: what is found there leaves out most of the others
+        let b = -1, far = 1; const mine = skin.find.get(place(x, y, z)); if (mine) for (let q = mine[0]; q < mine[1]; q++) { if (!(sk[q] & own)) continue; const d = (sx[q] - x) ** 2 + (sy[q] - y) ** 2 + (sz[q] - z) ** 2; if (d < far) { far = d; b = q } }
+        for (let e = 0; e < 27; e++) {
+          if (e === 13) continue; const u = x + ((e / 9 | 0) - 1) * CELL, v = y + ((e / 3 | 0) % 3 - 1) * CELL, w = z + (e % 3 - 1) * CELL, X = Math.floor(u / CELL) * CELL, Y = Math.floor(v / CELL) * CELL, Z = Math.floor(w / CELL) * CELL
+          const dx = x < X ? X - x : x > X + CELL ? x - X - CELL : 0, dy = y < Y ? Y - y : y > Y + CELL ? y - Y - CELL : 0, dz = z < Z ? Z - z : z > Z + CELL ? z - Z - CELL : 0; if (dx * dx + dy * dy + dz * dz > far + 1e-9) continue
+          const r = skin.find.get(place(u, v, w)); if (r) for (let q = r[0]; q < r[1]; q++) { if (!(sk[q] & own)) continue; const d = (sx[q] - x) ** 2 + (sy[q] - y) ** 2 + (sz[q] - z) ** 2; if (d < far) { far = d; b = q } }
+        }
+        if (b < 0) continue; const t = skin.order[b] * 3, m0 = N[t], m1 = N[t + 1], m2 = N[t + 2], deep = (sx[b] - x) * m0 + (sy[b] - y) * m1 + (sz[b] - z) * m2; if (deep >= keep || deep < -.05) continue
+        const push = Math.min(keep - deep, .03), li = limb[i]
+        for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (let e = -1; e < 2; e++) {
+          const r = all.find.get(place(x + a * CELL, y + c * CELL, z + e * CELL)); if (!r) continue
+          for (let q = r[0]; q < r[1]; q++) { const k = all.order[q]; if (limb[k] !== li) continue; const dx = p[k * 3] - x, dy = p[k * 3 + 1] - y, dz = p[k * 3 + 2] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) / reach; if (d >= 1) continue; const w = push * (1 - smooth(.55, 1, d)); if (w > best[k]) { best[k] = w; move[k * 3] = -m0 * w; move[k * 3 + 1] = -m1 * w; move[k * 3 + 2] = -m2 * w } }
+        }
       }
     }
     for (let i = 0; i < p.length; i++) p[i] += move[i]
@@ -300,12 +325,13 @@ export class Xray {
     Object.assign(this, { body, low: quality === 'low' }); this.amount = 0; this.target = null; this.pulse = 0; this.clock = 0; this.cracks = new Map(); this.pool = new Map(); this.waiting = []
     this.u = { uXa: { value: new THREE.Vector4(0, 0, 0, 0) }, uXb: { value: new THREE.Vector4(0, 0, 0, 0) }, uXk: { value: new THREE.Vector4(0, 0, 0, 0) }, uXl: { value: new THREE.Vector4(0, 0, 0, 0) }, uXpass: { value: 0 }, uXhair: { value: 1 }, uXglass: { value: new THREE.Vector4(...(body.under ? SHELL : LAYERS)) }, uXhead: { value: new THREE.Vector4(0, 0, 0, 1) } }; this.glsl = CHAPTERS
   }
-  // loads the skeleton and fits it, so that the first look costs no waiting
+  // loads the skeleton and fits it, so that the first look costs no waiting. bite: how many ms of it in a row, the pictures go on in between
   // a file that did not come is asked for again after a while, not with every picture
-  preload() { if (this.again > performance.now()) return Promise.resolve(this); return (this.ready ||= load().then((src) => { if (!this.gone) this.build(src); return this }, (e) => { this.ready = null; this.again = performance.now() + 8000; console.warn('x-ray without a skeleton:', e.message); return this })) }
+  preload(bite = 5) { if (this.again > performance.now()) return Promise.resolve(this); return (this.ready ||= load().then(async (src) => { if (!this.gone) await this.build(src, bite); return this }, (e) => { this.ready = null; this.again = performance.now() + 8000; console.warn('x-ray without a skeleton:', e.message); return this })) }
 
-  build(src) {
-    const { body } = this, f = this.fitted = fit(src, body), g = this.geometry = new THREE.BufferGeometry(), n = body.skeleton.bones.length + 1; this.src = src; this.joint = body.skeleton.bones.map((b) => body.index.get(jointName(b.name)))
+  async build(src, bite) {
+    const f = await inBites(fit(src, this.body), bite, () => this.gone); if (this.gone) return
+    const { body } = this, g = this.geometry = new THREE.BufferGeometry(), n = body.skeleton.bones.length + 1; this.fitted = f; this.src = src; this.joint = body.skeleton.bones.map((b) => body.index.get(jointName(b.name)))
     g.setIndex(src.index); g.setAttribute('position', new THREE.BufferAttribute(f.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(f.n, 3)); g.setAttribute('own', new THREE.BufferAttribute(f.own, 4)); g.setAttribute('tint', src.tint)
     const table = (w, h) => { const t = new THREE.DataTexture(new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t }
     this.tBones = table(n, 2); this.tCrack = table(25, src.nodes.length); this.uClock = { value: 0 }
@@ -334,11 +360,12 @@ export class Xray {
     this.put = put; for (const w of this.waiting.splice(0)) this.crack(...w); this.set(this.amount, this.late || this.target); this.follow()
   }
 
+  // building: its shaders are not there yet (view/world.js), a look inside would stop the game for seconds
   // amount 0 to 1. bone: a name of ours, a point in the world [x, y, z], a target that was found before (this.target), or nothing for the whole body
   set(amount = 0, bone = null) {
     this.amount = clamp(+amount || 0); const point = Array.isArray(bone) || bone?.isVector3 ? (bone.isVector3 ? bone.toArray() : bone) : null
     if (this.amount > 0) { this.late = null; this.target = point ? this.tie(point) : bone ? this.around(bone) : null; if (point && !this.target) this.late = point; if (!this.geometry) this.preload() }
-    const on = this.amount > 0 && !!this.geometry; this.u.uXk.value.set(on ? 1 : 0, this.amount, this.u.uXk.value.z, smooth(0, .22, this.amount)); if (this.geometry) { for (const m of this.parts) m.visible = on; for (const c of this.cracks.values()) c.mesh.visible = on; if (on) this.follow() }
+    const on = this.amount > 0 && !!this.geometry && !this.building; this.u.uXk.value.set(on ? 1 : 0, this.amount, this.u.uXk.value.z, smooth(0, .22, this.amount)); if (this.geometry) { for (const m of this.parts) m.visible = on; for (const c of this.cracks.values()) c.mesh.visible = on; if (on) this.follow() }
   }
   around(name) {
     if (typeof name === 'object') return name

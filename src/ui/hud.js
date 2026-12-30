@@ -5,6 +5,9 @@ import { el, clamp } from './dom.js'
 import { cap, icon, FLAME } from './glyphs.js'
 import { FIGHTERS } from '../sim/moves.js'
 
+// what the rehearsal plays: time, then health, meter and rounds of both, and the count
+const ACT = [[88, [1, 0, 0], [1, .4, 0]], [87, [.96, .3, 0], [.93, .7, 0], 2], [86, [.88, .9, 0], [.90, 1.2, 0], 3], [11, [.61, 1.6, 0], [.70, 1.9, 0], 7], [10, [.60, 2.4, 1], [.42, 2.6, 0], 12], [9, [.24, 3, 1], [.20, 3, 1]], [8, [.22, 3, 2], [.05, 3, 1], 5], [7, [0, 0, 2], [0, 1.5, 2], 24]]
+
 const FAST = { f: 7, z: 1 }, DRAIN = { f: .95, z: 1 }, QUICKCOOL = { f: 1.6, z: 1 }
 
 function createSide(i) {
@@ -43,6 +46,7 @@ function createSide(i) {
       }
       if (w !== winsAt) { m.marks.forEach((k, n) => { const on = n < w; if (on && n >= winsAt) k.set({ s: 2.4, o: 0 }); k.to({ s: 1, o: on ? 1 : 0 }, on ? HIT : SOFT) }); winsAt = w }
     },
+    drain() { wait = 0 },          // no pause before the loss goes
     fresh() { hp = 1; wait = 0; m.life.to({ xp: 0 }, SOFT); m.loss.to({ xp: 0 }, SOFT); m.low.to({ o: 0 }, SOFT); place(SOFT) },
     show(on, now) { m.box[now ? 'set' : 'to']({ x: on ? 0 : i ? 60 : -60, o: on ? 1 : 0 }, on ? SOFT : SNAP) },
   }
@@ -110,11 +114,20 @@ export function createHud() {
     tag(s, word) { tags[side(s)].say(word) },
     fresh() { sides.forEach((s) => s.fresh()); combos.forEach((c) => c.clear()) },
     size() { for (const p of [...sides, ...combos, ...tags]) p.size() },
-    // everything of a fight drawn once, too faint to be seen; afterwards it is as if nobody had touched it. What was asked for in the meantime comes right after
+    // A short fight behind the loading picture (index.js makes all of it too faint to be seen); afterwards it is as if nobody had touched it, also when the pictures drawn for the shaders had brought the display already. What was asked for in the meantime comes right after.
+    // It has to move: a browser builds one drawing program for every mixture of shape, gradient and half light, and stands still for up to a third of a second when it meets one for the first time. So flash, loss, meter and count run here as they do after a blow
     async rehearse(picture) {
-      if (shown !== null) return; busy = true; const side = (who, hp, meter, wins) => ({ who, name: who.toUpperCase(), hp, meter, wins }), [a, b] = Object.keys(FIGHTERS); box.style.opacity = '.004'; look(true)
-      put({ time: 88, p1: side(a, .2, 3, 1), p2: side(b, .6, 1.5, 0) }); for (const i of [0, 1]) { hud.combo(i, 12, 345); hud.tag(i, 'Counter') } for (let i = 0; i < 4; i++) await picture()
-      if (wish === null) put({ time: 9, p1: side(a, 1, 0, 0), p2: side(b, 1, 0, 0) }); hud.fresh(); tags.forEach((t) => t.clear()); await picture(); look(false, true); shown = null; busy = false; box.style.opacity = ''; if (wish !== null) hud.show(wish); wish = null
+      if (busy) return; hud.fresh(); busy = true; wish = null; const side = (who, [hp, meter, wins]) => ({ who, name: who.toUpperCase(), hp, meter, wins }), [a, b] = Object.keys(FIGHTERS), wait = async (n) => { for (let i = 0; i < n && wish === null; i++) await picture() }
+      // twice: only when a bar changes on a surface that has been drawn before does the browser take the way it takes in a fight
+      for (let round = 0; round < 2 && wish === null; round++) {
+        look(false, true); await picture(); look(true)
+        for (const [time, p1, p2, hits] of ACT) {
+          if (wish !== null) break; put({ time, p1: side(a, p1), p2: side(b, p2) }); if (hits) for (const i of [0, 1]) { combos[i].set(hits, hits * 37); if (hits & 1) tags[i].say('Counter') } await wait(4)
+          if (time === 87 || time === 10) { sides.forEach((s) => s.drain()); await wait(8) }          // in a fight the loss begins to go half a second after the blow, when the flash has almost cooled. That is a drawing of its own
+        }
+        await wait(8); if (wish === null) put({ time: 88, p1: side(a, [1, 0, 0]), p2: side(b, [1, 0, 0]) }); hud.fresh(); tags.forEach((t) => t.clear()); await picture()
+      }
+      look(false, true); shown = null; busy = false; if (wish !== null) hud.show(wish); wish = null
     },
   }
   return hud

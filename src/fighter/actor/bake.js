@@ -1,6 +1,7 @@
 // What the resting body itself tells the light, worked out once on the graphics card: how much of the hall every spot can see, and the shape of the muscles below.
 // The result is one picture: red and green = relief (green up), blue = creases between muscles (hair: single strands), alpha = how open the spot is.
 import * as THREE from 'three'
+import { aside, built } from './steps.js'
 import { compares } from '../shared/depth.js'
 
 // muscles as soft hills on limbs: from, to and peak along the limb (0..1), angle around it (0 = front, 90 = up on an arm, outside on a leg), half width in degrees, height in metres
@@ -42,8 +43,7 @@ const VERT = /* glsl */`uniform vec2 uShift; out vec2 at; out vec3 vP, vN; void 
 
 /* parts: from splitActor, joints: ten places for the muscles, normal: the relief of the maker, zone: shares of the materials, mask: from paint.js, for the way of the hair
    green: 1 or -1, relief: glsl that sets keep (how much of the maker's relief stays), soft (how blurred, 0..1), brawn (how strong the muscles are), lift (how far each share stands out) and deep (how wide its edges are rounded) from zone z */
-export function bakeActor(renderer, parts, joints, { normal, zone, mask, green = 1, relief = '', size = 2048, rays = 72 }) {
-  const old = renderer.getRenderTarget(), auto = renderer.autoClear, sh = renderer.shadowMap.autoUpdate, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false
+export function* bakeActor(renderer, parts, joints, { normal, zone, mask, green = 1, relief = '', size = 2048, rays = 72 }) {
   const own = parts.filter((p) => p.kind !== 'eyes'), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1.12, 1.12, 1.12, -1.12, .1, 5), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), group = new THREE.Group(); scene.add(group)
   const meshes = own.map((p) => { const m = new THREE.Mesh(p.geometry); m.frustumCulled = false; group.add(m); return m }), wear = (mat) => { for (const m of meshes) m.material = mat }
   // ---- how much of the hall a spot can see: the body looked at from many sides
@@ -51,12 +51,6 @@ export function bakeActor(renderer, parts, joints, { normal, zone, mask, green =
   const far = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: depth }), sum = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   const cast = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), gather = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { tDepth: { value: depth }, uTo: { value: new THREE.Matrix4() }, uDir: { value: new THREE.Vector3() }, uShift: { value: new THREE.Vector2() } }, vertexShader: VERT, fragmentShader: /* glsl */`precision highp float; precision highp sampler2DShadow; precision highp sampler2D; in vec2 at; in vec3 vP, vN; uniform ${can ? 'sampler2DShadow' : 'sampler2D'} tDepth; uniform mat4 uTo; uniform vec3 uDir; out vec4 o;
 void main() { vec3 n = normalize(vN); float w = max(dot(n, uDir), 0.); if (w <= 0.) discard; vec4 c = uTo * vec4(vP + n * .006 + uDir * .004, 1.); o = vec4(${can ? 'texture(tDepth, c.xyz)' : 'step(c.z, texture(tDepth, c.xy).r)'} * w, w, 0., 1.); }` })
-  renderer.setRenderTarget(sum); renderer.setClearColor(0, 0); renderer.clear(true, false, false); const mid = new THREE.Vector3(0, joints[6][1] * .98, 0)
-  for (let i = 0; i < rays; i++) {
-    const y = 1 - (i + .5) / rays * 2, a = i * 2.399963, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); cam.position.copy(mid).addScaledVector(d, 2.4); cam.up.set(0, 1, 0); if (Math.abs(y) > .97) cam.up.set(1, 0, 0); cam.lookAt(mid); cam.updateMatrixWorld()
-    wear(cast); renderer.setRenderTarget(far); renderer.clear(true, true, false); renderer.render(scene, cam)
-    gather.uniforms.uTo.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); gather.uniforms.uDir.value.copy(d); wear(gather); renderer.setRenderTarget(sum); renderer.render(scene, flatCam)
-  }
   // ---- relief: what the maker drew, a little calmer, and the muscles. First the whole picture, then the body drawn flat over it, a little wider so that seams are covered
   const out = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true }); out.texture.wrapS = out.texture.wrapT = THREE.RepeatWrapping; out.texture.anisotropy = 8
   const share = { tNormal: { value: normal }, tZone: { value: zone }, tMask: { value: mask }, tSum: { value: sum.texture }, uGreen: { value: green }, uJ: { value: joints.map((p) => new THREE.Vector3(...p)) }, uShift: { value: new THREE.Vector2() }, uFlat: { value: 1 } }
@@ -81,7 +75,23 @@ void main() {
   o = vec4(normalize(vec3(s, 1.)).xy * .5 + .5 + (vec2(shot(at), shot(at + 3.7)) - .5) / 255., crease, open());
 }` })
   const whole = make('out vec2 at; out vec3 vP, vN; void main() { at = position.xy * .5 + .5; vP = vN = vec3(0.); gl_Position = vec4(position.xy, 0., 1.); }'), skin = make(VERT), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), whole); quad.frustumCulled = false; const page = new THREE.Scene(); page.add(quad)
-  renderer.setRenderTarget(out); renderer.render(page, flatCam); wear(skin); share.uFlat.value = 0
-  for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]]) { share.uShift.value.set(x / size, y / size); renderer.render(scene, flatCam) }
-  renderer.setRenderTarget(old); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sh; renderer.setClearColor(cc, ca); far.dispose(); depth.dispose(); sum.dispose(); for (const m of [cast, gather, whole, skin]) m.dispose(); quad.geometry.dispose(); return out
+  // all four programs at once, then the drawing, a dozen sides at a time
+  yield* built(renderer, meshes[0], scene, flatCam, [cast, gather, skin]); yield* built(renderer, quad, page, flatCam, [whole])
+  const draw = (f) => aside(renderer, () => { renderer.autoClear = false; f() }), mid = new THREE.Vector3(0, joints[6][1] * .98, 0)
+  draw(() => { renderer.setRenderTarget(sum); renderer.setClearColor(0, 0); renderer.clear(true, false, false) })
+  for (let from = 0; from < rays; from += 12) {
+    draw(() => {
+      renderer.setClearColor(0, 0)
+      for (let i = from; i < Math.min(rays, from + 12); i++) {
+        const y = 1 - (i + .5) / rays * 2, a = i * 2.399963, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); cam.position.copy(mid).addScaledVector(d, 2.4); cam.up.set(0, 1, 0); if (Math.abs(y) > .97) cam.up.set(1, 0, 0); cam.lookAt(mid); cam.updateMatrixWorld()
+        wear(cast); renderer.setRenderTarget(far); renderer.clear(true, true, false); renderer.render(scene, cam)
+        gather.uniforms.uTo.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); gather.uniforms.uDir.value.copy(d); wear(gather); renderer.setRenderTarget(sum); renderer.render(scene, flatCam)
+      }
+    }); yield
+  }
+  draw(() => {
+    renderer.setRenderTarget(out); renderer.render(page, flatCam); wear(skin); share.uFlat.value = 0
+    for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]]) { share.uShift.value.set(x / size, y / size); renderer.render(scene, flatCam) }
+  })
+  far.dispose(); depth.dispose(); sum.dispose(); for (const m of [cast, gather, whole, skin]) m.dispose(); quad.geometry.dispose(); return out
 }

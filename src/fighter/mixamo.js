@@ -11,6 +11,7 @@ import { growStrands } from './actor/strands.js'
 import { Ground } from './actor/ground.js'
 import { splitActor, ball } from './actor/parts.js'
 import { paintActor } from './actor/paint.js'
+import { bytes, through } from './actor/steps.js'
 import { bakeActor } from './actor/bake.js'
 import { insideOf } from './actor/inside.js'
 import { faceOf } from './actor/faces.js'
@@ -52,15 +53,17 @@ const BLUSH = [['shinR', [.05, .02, 0], .05], ['shinL', [.05, .02, 0], .05], ['f
 
 export class MocapBody {
   // actor: from loadActor, player: moves it (places P and turns D of every joint), style: from outfit.js
-  constructor(who, actor, player, style) {
+  // It takes a second to put a body together. Step by step, so that a game that is running goes on drawing
+  static async make(who, actor, player, style) { const body = new MocapBody(); await through(body.rise(who, actor, player, style)); return body }
+  *rise(who, actor, player, style) {
     const { kit, renderer, quality, look } = style; Object.assign(this, { who, actor, player, renderer, quality, kit, fill: look.fill ?? 1 }); actor.who = who
     this.group = new THREE.Group(); this.group.name = who; this.shade = new THREE.Group(); this.facing = 1; this.time = 0; this.key = ' ' + who; this.count = actor.bones.length
-    Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); this.painted = this.paint(actor, look); const all = splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
-    this.relief = bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); put(this.painted.normal)
+    Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); yield; this.painted = yield* this.paint(actor, look); yield; const all = splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
+    yield; this.relief = yield* bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); put(this.painted.normal)
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
-    this.loosen(look)
+    yield; yield* this.loosen(look); yield
     this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); const mouth = faceOf(this.parts, this.eyes, this.lids, this.index.get('Head'), who); if (mouth) this.parts.push(mouth); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
-    const home = this.hanging(); this.joints = new Joints(this.bones, this.index); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
+    yield; const home = this.hanging(); this.joints = new Joints(this.bones, this.index); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
     this.tPose = new THREE.DataTexture(this.pose, n, 4, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
     this.flesh = new Flesh(this.ours, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
     this.u = {
@@ -73,13 +76,13 @@ export class MocapBody {
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
     // a plain three.js skeleton as well, so that other passes over the scene still move the body
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.skeleton = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.skeleton.update = () => {}; this.skeleton.computeBoneTexture()
-    this.flesh.mark(this.under); this.joints.share(this.under)
+    yield; this.flesh.mark(this.under); this.joints.share(this.under); for (const part of this.parts) { yield; this.flesh.mark(part) } yield
     this.meshes = this.parts.map((part) => {
-      this.flesh.mark(part); this.joints.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
+      this.joints.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
       const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look.look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.material.alphaToCoverage = false; solid(m.material); if (part.kind === 'cloth') m.material.side = THREE.DoubleSide
       part.weights = m.morphTargetInfluences; if (part.tooth) m.material.userData.u.uTooth.value.set(...part.tooth)
       m.userData.casts = part.kind !== 'eyes' && part.kind !== 'teeth'; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
-      m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
+      m.onBeforeRender = (r, scene) => { if (this.ownRoom !== !scene.environment) { this.ownRoom = !scene.environment; if (this.field) this.u.uField.value.z = this.ownRoom ? 0 : .72 } if (!scene.environment && !m.material.envMap) { m.material.envMap = kit.env(); m.material.envMapIntensity = .8; m.material.needsUpdate = true } else if (scene.environment && m.material.envMap && m.material.envMap === kit.studio) { m.material.envMap = null; m.material.needsUpdate = true } }
       this.group.add(m); return m
     })
     this.ground = new Ground(this)
@@ -91,17 +94,17 @@ export class MocapBody {
   peek(expression) { this.debug = expression; this.key = ' ' + this.who + (expression || ''); for (const m of this.meshes) m.material.needsUpdate = true }
 
   // loose locks and strands on the smooth shell of the hair
-  loosen({ strands }) {
+  *loosen({ strands }) {
     const part = this.parts.find((p) => p.kind === 'hair'); if (!part || !strands || this.quality === 'low') return
-    const { target } = this.painted, size = target.width, data = new Uint8Array(size * size * 4), joint = this.index.get('Head'); this.renderer.readRenderTargetPixels(target, 0, 0, size, size, data, undefined, 2); this.loose = growStrands(part, { data, size }, this.bones[joint].p, { ...strands, joint })
+    const { target } = this.painted, size = target.width, data = yield* bytes(this.renderer, target, size, 2), joint = this.index.get('Head'); yield; this.loose = growStrands(part, { data, size }, this.bones[joint].p, { ...strands, joint })
   }
   // small changes of the head: shape gets a point (counted from the joint of the head), its normal and its place in the picture, and gives the new place
   reshape(actor, shape) {
     const i = this.index.get('Head'), h = this.bones[i].p; actor.shaped = true
     for (const { geometry: g } of actor.parts) { const P = g.attributes.position, N = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, uv = g.attributes.uv; for (let k = 0; k < P.count; k++) { let w = 0; for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === i) w += sw.getComponent(k, j); if (w < .3) continue; const p = shape([P.getX(k) - h[0], P.getY(k) - h[1], P.getZ(k) - h[2]], [N.getX(k), N.getY(k), N.getZ(k)], uv.getX(k) * 1400, uv.getY(k) * 1400); P.setXYZ(k, p[0] + h[0], p[1] + h[1], p[2] + h[2]) } }
   }
-  paint(actor, look) {
-    const best = actor.parts.find((p) => p.src.map && (p.src.transparent || p.src.alphaTest > 0)) || actor.parts[0], s = best.src, out = paintActor(this.renderer, { map: s.map, spec: s.specularColorMap || s.specularIntensityMap, gloss: s.roughnessMap, normal: s.normalMap, glow: s.emissiveMap }, look.recipe, { size: this.quality === 'low' ? 1024 : 2048, green: look.green, tools: look.tools })
+  *paint(actor, look) {
+    const best = actor.parts.find((p) => p.src.map && (p.src.transparent || p.src.alphaTest > 0)) || actor.parts[0], s = best.src, out = yield* paintActor(this.renderer, { map: s.map, spec: s.specularColorMap || s.specularIntensityMap, gloss: s.roughnessMap, normal: s.normalMap, glow: s.emissiveMap }, look.recipe, { size: this.quality === 'low' ? 1024 : 2048, green: look.green, tools: look.tools })
     out.glow = s.emissiveMap; for (const p of actor.parts) for (const t of [p.src.map, p.src.specularColorMap, p.src.specularIntensityMap, p.src.roughnessMap, p.src.metalnessMap, p.src.normalMap]) if (t && t !== out.glow && t !== s.normalMap) put(t); out.normal = s.normalMap; return out
   }
   // the resting body holds its arms out; muscles are written for hanging arms: places and turns of that stance

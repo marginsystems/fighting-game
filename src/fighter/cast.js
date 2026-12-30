@@ -15,6 +15,7 @@ import { dressActor } from './outfit.js'
 import { installedRoster, styleOf } from './roster.js'
 
 const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
+const breath = () => new Promise((go) => setTimeout(go))
 let list = null
 const local = () => import.meta.env?.RECORDED_CAST === false ? null : (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
 export const availableFighters = async () => installedRoster(await local())
@@ -49,7 +50,7 @@ export async function createFighterOf(id, { renderer, quality }) {
       files.delete(takes)
       throw error
     }
-    const anim = new Player(actor.bones, actor.takes, SCORE[skin] || SCORE[who]), body = new MocapBody(skin, actor, anim, outfit)
+    await breath(); const anim = new Player(actor.bones, actor.takes, SCORE[skin] || SCORE[who]); await breath(); const body = await MocapBody.make(skin, actor, anim, outfit)
     return Object.assign(h, { mocap: true, body, anim, balls: new Balls(anim, own.big || 1), choose: chooseTake, bone: (b) => body.where(b) })
   }
   const body = await MAKE[who]({ renderer, quality }); return Object.assign(h, { mocap: false, body, anim: new Animator(body.skeleton, CLIPS[who]), choose: chooseClip, bone: (b) => body.where(b) })

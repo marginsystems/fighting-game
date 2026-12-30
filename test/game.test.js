@@ -34,6 +34,12 @@ test('a screen that only shows 30 or 50 pictures keeps the full size, and a fixe
   for (const hz of [24, 30, 50]) { const m = machine(.005, hz); m.run(90); assert.equal(m.least, 1, `${hz}: never smaller, not even for a moment`); assert.equal(m.said.length, 0) }
   const m = machine(.05); m.q.choose('full'); m.run(30); assert.equal(m.k, 1); m.q.choose('.7'); m.run(10); assert.equal(m.k, .7); m.q.choose('auto'); m.run(20); assert.ok(m.k < 1)
 })
+test('a machine no size is small enough for is told about the light picture, once', () => {
+  const tell = (cost) => { let n = 0, k = 1; const q = createQuality((v) => { k = v }, { weak: () => n++ }); for (let i = 0; i < 12; i++) q.tick(1 / 60); for (let t = 0; t < 90;) { const real = Math.max(1, Math.ceil(cost * (.5 + .5 * k * k) * 60 - 1e-6)) / 60; q.tick(real, false); t += real } return n }
+  assert.equal(tell(.012), 0); assert.equal(tell(.024), 0, 'a smaller picture is enough'); assert.equal(tell(.06), 1); assert.equal(tell(.2), 1)
+  const s = shelf(), a = createMemory(s); a.set('quality', 'light'); assert.equal(createMemory(s).settings.quality, 'light')
+  const m = machine(.05); m.q.choose('light'); m.run(25); assert.ok(m.k < 1, 'the light picture gets smaller by itself as well')
+})
 test('the ladder rises, then goes on for ever, and the streak counts', () => {
   for (let n = 1; n < RUNGS.length; n++) assert.ok(rung(n).level >= rung(n - 1).level); assert.equal(rung(0).level, 1); assert.equal(rung(RUNGS.length - 1).level, 5)
   for (let n = RUNGS.length; n < RUNGS.length + 60; n++) { const r = rung(n); assert.equal(r.level, 5); assert.ok(r.endless && r.hp >= 1 && r.hp <= 1.5); assert.deepEqual(r, rung(n)) }

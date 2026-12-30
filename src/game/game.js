@@ -28,8 +28,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   const wire = { send(name, data) { keep(() => events.send(name, data)) } }
 
   // ---- the inner picture gets smaller only when a machine cannot hold 60, and never without a word
-  const size = world.size?.bind(world) || (() => {}); let want = null
-  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2], k); dirty = true; safe(() => ui.set?.({ size: k })) })          // the settings show how large the picture is, nobody is told in the middle of a fight
+  const size = world.size?.bind(world) || (() => {}); let want = null, tired = false; safe(() => ui.set?.({ light: !!world.light }))
+  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2], k); dirty = true; safe(() => ui.set?.({ size: k })) }, { weak: () => { tired = !world.light } })          // the settings show how large the picture is, nobody is told in the middle of a fight
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
@@ -49,18 +49,18 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       const breath = () => new Promise((go) => setTimeout(go)), draw = () => { world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over); world.render() }, ahead = world.ahead, dry = (f) => safe(() => ahead?.dry(f)); let n = 0
       const effects = () => world.fx.warm?.(world.gl, world.scene, world.director.cam), marks = () => world.cast.forEach((h) => h.body.wounds?.warm?.(true)); this.begin({ who: world.cast.map((c) => c.who) }); m.start(1); size(480, 270, 1, .9)          // smaller than the canvas, so that the step that enlarges it is built too
       // first without drawing: all shaders start to build at the same time, and what the processor has to prepare is done meanwhile (view/ahead.js)
-      await dry(draw); said(.04); await breath(); await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.() || h.body.warm?.()))); await dry(marks); await dry(effects); await dry(() => cinema.warm?.(m, async () => { draw(); if (++n % 6 === 0) await breath() })); said(.12)
-      await safe(() => ahead?.ready((k) => said(.12 + .5 * k)))
+      await dry(draw); said(.04); await breath(); await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.(60) || h.body.warm?.()))); said(.06); await dry(marks); await dry(effects); said(.07); await dry(() => cinema.warm?.(m, async (k) => { draw(); if (++n % 6 === 0) { said(.07 + .05 * k); await breath() } })); said(.12)
+      const shown = safe(() => ui.warm?.()); await safe(() => ahead?.ready((k) => said(.12 + .5 * k)))          // the page has nothing to do while the shaders are built: time for the interface
       // then for real, because a graphics card also has to see each of them once
-      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await safe(() => ui.warm?.()); said(1); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; await safe(() => ui.act?.()); said(1); world.stage.reset?.(); m = null
     },
     // a finger on a name instead of keys
     tap(side, bit) { tapped[side] |= bit },
     act: (name, data) => flow.act(name, data),
     // one picture. real: seconds since the last one
     tick(real) {
-      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase))          // picture by picture the interface has no clock of its own
-      if (this.paused) { finger = 0; keep(() => flow.update(real)); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0)); keep(() => world.render()) } return }
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase)); if (tired && (this.paused || this.flow?.place === 'title')) { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
+      if (this.paused) { finger = 0; keep(() => flow.update(real)); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0, cinema.over)); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that
       const net = flow.net

@@ -246,7 +246,7 @@ export class Burn {
 
   // the burning programs are a second set, so a body that does not burn pays nothing
   show(on) {
-    if (this.drawn === on || !this.body.meshes) return
+    if (this.drawn === on || !this.body.meshes || (on && this.building)) return          // building: the shaders are not there yet (view/world.js)
     this.drawn = on; const all = [...this.body.meshes.flatMap((m) => [m.material, m.customDepthMaterial]), ...this.body.shade.children.filter((c) => c.material).map((c) => c.material), ...(this.body.cutter?.programs || [])]
     for (const m of all) { if (on) m.defines.BURN = ''; else delete m.defines.BURN; m.needsUpdate = true }
   }

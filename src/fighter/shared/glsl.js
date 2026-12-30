@@ -134,12 +134,13 @@ ${OWN}
 uniform highp sampler3D tField, tHall; uniform vec3 uFieldAt[2], uFieldStep[2], uFieldN[2]; uniform vec2 uWarm; uniform vec4 uField;   // strength of cold and hot. on, share of the plain sky light, share of the mirrored room, gain
 uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
 uniform vec4 uRim[2]; uniform vec3 uRimCol[2]; vec4 fromBack = vec4(0.), fromPour = vec4(0.); vec3 backCol = vec3(0.), pourCol = vec3(0.);          // where the lamp from behind and the molten steel shine from, w: how much of them gets here past the body, and their colours
+bool wanted = true;          // no: none of these four pixels can show the shadow of this lamp, so nothing is looked up
 // x: sharp, y: wide (for red light that creeps under the skin), z: metres of flesh between the lamp and here
 vec3 ownShadow(int i, vec3 at, vec3 n, float nl) {
   #ifdef LOW
   return vec3(1., 1., 9.);
   #else
-  vec4 K = uOwnK[i], c = uOwn[i] * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz / c.w; bool on = K.w > .5 && all(greaterThan(p, vec3(0.))) && all(lessThan(p, vec3(1.))); vec2 shape = vec2(1., uOwnP[i].z);
+  vec4 K = uOwnK[i], c = uOwn[i] * vec4(at + n * (.0012 + .004 * (1. - nl)), 1.); vec3 p = c.xyz / c.w; bool on = wanted && K.w > .5 && all(greaterThan(p, vec3(0.))) && all(lessThan(p, vec3(1.))); vec2 shape = vec2(1., uOwnP[i].z);
   vec2 four = mod(floor(gl_FragCoord.xy), 2.), sw = vec2(1.), q = vec2(0.); float a = (four.x * .25 + four.y * .125) * 6.2832 + .4, t = K.x, gap = 0., w = 0.; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
   // four neighbouring pixels look for what stands in the way together, each in directions of its own. Nothing here is random, so there is no grain
   if (on) { float e = slack(i, p.z, .0036); for (int k = 0; k < 16; k += 2) { float d = textureLod(tOwnFar, pick(i, p.xy + r * DISK[k] * shape * t * 34.), 0.).r; if (d < p.z - e) q += vec2(away(i, d), 1.); } }
@@ -210,6 +211,14 @@ const EACH_LAMP = /* glsl */`
     #ifndef LOW
     if ( i >= RIMS ) { vec4 R = uRim[ i - RIMS ]; lamp.visible = R.w > 0.; lamp.direction = normalize( R.xyz + 1e-9 ); lamp.color = uRimCol[ i - RIMS ] * R.w * pow( 1. - saturate( dot( S.N0, S.V ) ), 1.5 ) * ( .25 + .75 * S.ao ) * smoothstep( -.6, .5, dot( S.N0, lamp.direction ) ); }
     #endif
+    #ifndef LOW
+    // where the hall keeps the lamp away, and on a side that looks away from it, nothing arrives with or without a shadow. The four neighbours decide together, because they share what they see
+    { bool some = lamp.visible && far > 0.;
+      #ifdef TURNED
+      some = some && max( dot( S.N0, lamp.direction ), dot( S.N, lamp.direction ) ) > TURNED;
+      #endif
+      float use = some ? 1. : 0.; use += abs( dFdx( use ) ); use += abs( dFdy( use ) ); wanted = use > 0.; }
+    #endif
     if ( who >= 0 ) own = ownShadow( who, vWorldAt, wN, saturate( dot( S.N0, lamp.direction ) ) );
     if ( lamp.visible ) {
       if ( who == 0 ) dbg = vec3( own.x, far, own.z ); else if ( who == 1 ) { fromPour = vec4( lamp.direction, own.x * far ); pourCol = lamp.color; } else if ( who == 2 ) { fromBack = vec4( lamp.direction, own.x * far ); backCol = lamp.color; }
@@ -275,12 +284,13 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   lightS += C * vec3(1., .82, .66) * pow(1. - saturate(dot(S.N0, S.V)), 4.) * saturate(n0 * .5 + .5) * open * .020 * S.ao;      // the finest hairs catch light at the edge
 }`,
   solid: /* glsl */`
+#define TURNED -.2          // from here on shine() gives nothing
 uniform vec3 uFuzz; uniform float uFuzzR;
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   #ifdef TEETH
   own.x = mix(own.x, 1., .5 * S.thin);
   #endif
-  float nl = dot(S.N, L), n0 = dot(S.N0, L), lit = own.x * far; if (max(nl, n0) <= -.2) return;
+  float nl = dot(S.N, L), n0 = dot(S.N0, L), lit = own.x * far; if (max(nl, n0) <= TURNED) return;
   vec3 H = normalize(L + S.V + 1e-5); float nv = saturate(dot(S.N, S.V)) + .02, nh = saturate(dot(S.N, H)), vh = saturate(dot(S.V, H)), a = S.rough * S.rough, nls = saturate(nl) * smoothstep(-.02, .10, n0), micro = saturate(nl + 2. * S.ao * S.ao - .7);
   #ifdef CLOTH
   float wrap = saturate((nl + .18) / 1.18); lightD += C * mix(wrap * wrap * 1.05, nls, .55) * lit * mix(1., micro, .7) * (1. - S.metal);
@@ -292,6 +302,7 @@ void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {
   if (S.film > .01) { float w = saturate(dot(S.Nw, L)), h = saturate(dot(S.Nw, H)); lightS += C * S.film * ggx(S.drop, h) * vis(S.drop, w, saturate(dot(S.Nw, S.V)) + .02) * (.022 + .978 * pow(1. - vh, 5.)) * w * lit; }
 }`,
   hair: /* glsl */`
+#define TURNED -.40         // where all three ways end, see lightD and front
 uniform vec3 uTip; float strand = .5, loose = 1., melt = 0.;      // chance of this hair, 1 = a single hair, less = many that lie close; melt: hairs are thinner than a pixel, so their glints melt into one soft band and nothing sparkles
 float lobe(float b, float x) { return exp(-.5 * x * x / (b * b)) / (2.5066 * b); }
 void shine(Surf S, vec3 L, vec3 C, float far, vec3 own) {

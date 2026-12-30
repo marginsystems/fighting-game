@@ -1,6 +1,7 @@
 // Turns the pictures their maker painted into what the light needs, once, on the graphics card: a clean colour without painted light, occlusion / roughness / metal,
 // a mask (skin: thin, sweats, veins; hair: the way of the strands), and the share of every material.
 import * as THREE from 'three'
+import { aside, built, bytes } from './steps.js'
 
 const TOOLS = /* glsl */`
 precision highp float; precision highp sampler2D;
@@ -30,14 +31,15 @@ vec2 flow() {
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t }
 
 // src: { map, spec, gloss, normal, glow }, recipe: glsl that fills colour, orm, mask, zone. Gives the pictures and the shares as bytes
-export function paintActor(renderer, src, recipe, { size = 2048, green = 1, tools = '' } = {}) {
+export function* paintActor(renderer, src, recipe, { size = 2048, green = 1, tools = '' } = {}) {
   const none = blank(), target = new THREE.WebGLRenderTarget(size, size, { count: 4, depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true })
   target.textures[0].colorSpace = THREE.SRGBColorSpace; for (const t of target.textures) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8 }
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tMap: { value: src.map || none }, tSpec: { value: src.spec || none }, tGloss: { value: src.gloss || none }, tNormal: { value: src.normal || none }, tGlow: { value: src.glow || none }, uSize: { value: size }, uGreen: { value: green } }, vertexShader: 'out vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `${TOOLS}${tools}\nvoid main() { vec3 colour = map(vec2(0.)); vec4 orm = vec4(1., .6, 0., 1.), mask = vec4(.12, .5, 0., 1.), zone = vec4(0., 1., 0., 0.); float cut = texture(tMap, at).a;\n${recipe}\n oColour = vec4(max(colour, 0.), cut); oOrm = clamp(orm, 0., 1.); oMask = clamp(mask, 0., 1.); oZone = zone; }` })
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1); quad.frustumCulled = false; scene.add(quad)
-  const old = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(target); renderer.render(scene, cam)
   // the shares again, small, for sorting the triangles
-  const few = 1024, small = new THREE.WebGLRenderTarget(few, few, { depthBuffer: false }), copy = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: target.textures[3] } }, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 at; void main() { gl_FragColor = texture2D(t, at); }' }); quad.material = copy; renderer.setRenderTarget(small); renderer.render(scene, cam)
-  const data = new Uint8Array(few * few * 4); renderer.readRenderTargetPixels(small, 0, 0, few, few, data); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = sh; small.dispose(); copy.dispose(); m.dispose(); quad.geometry.dispose(); none.dispose()
+  const few = 1024, small = new THREE.WebGLRenderTarget(few, few, { depthBuffer: false }), copy = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: target.textures[3] } }, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 at; void main() { gl_FragColor = texture2D(t, at); }' })
+  yield* built(renderer, quad, scene, cam, [m, copy])
+  aside(renderer, () => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); quad.material = copy; renderer.setRenderTarget(small); renderer.render(scene, cam) }); yield
+  const data = yield* bytes(renderer, small, few); small.dispose(); copy.dispose(); m.dispose(); quad.geometry.dispose(); none.dispose()
   const [map, orm, mask, zone] = target.textures; return { target, map, orm, mask, zone, shares: { data, size: few } }
 }
