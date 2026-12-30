@@ -104,7 +104,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     listen(events) {
       // Anchor sparks to the approaching limb before effects and camera hear the event.
       for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
-        if (!mocap || e.move === 'shot' || e.scene || e.by === undefined) return
+        if (!mocap || e.move === 'shot' || e.scene || e.placed || e.by === undefined) return
         // A deflected limb must be free to recoil instead of following the defender.
         landed = name === 'parry' ? null : { by: e.by, side: e.side, left: .12 }
         const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.body.group.position.x, o.face), h.face))

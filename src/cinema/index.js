@@ -75,19 +75,41 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     // A finisher can now target either player, including a second copy of the
     // same fighter. Its cut meshes belong to one particular skeleton.
     clearPieces(s.kit, B.h)
-    const d = make(s); s.d = d; s.len = own ? d.len ?? table[id].len : table[id].len; const [ta, tb] = [[d.a, 1, A, side], [d.b, -1, B, 1 - side]].map(([k, sign, body, i]) => (k && world.mocap ? new TakeTrack(body.h.anim, k, d.level) : k ? new Track(body.h.anim.poses, Array.isArray(k) ? k : k.keys, { m: sign, ...(Array.isArray(k) ? {} : k) }) : null))
+    const d = make(s); s.d = d; s.len = own ? d.len ?? table[id].len : table[id].len; const [ta, tb] = [[d.a, 1, A, side], [d.b, -1, B, 1 - side]].map(([k, sign, body, i]) => (k && world.mocap ? new TakeTrack(body.h.anim, k, d.level, d.planted) : k ? new Track(body.h.anim.poses, Array.isArray(k) ? k : k.keys, { m: sign, ...(Array.isArray(k) ? {} : k) }) : null))
     if (ta) (world.mocap ? cast[side].anim.tracks : cast[side].anim.clips).scene = ta; if (tb) (world.mocap ? cast[1 - side].anim.tracks : cast[1 - side].anim.clips).scene = tb; s.tracks = side ? [tb, ta] : [ta, tb]
     if (!own && d.level && (Math.abs(d.level.own - table[id].end.own) > .06 || Math.abs(d.level.gap - table[id].end.gap) > .06)) console.warn(id, 'ends at', d.level.own.toFixed(2), d.level.gap.toFixed(2))
     if (!own) { const e = table[id].end, need = s.x + s.face * (Math.abs(e.gap) > Math.abs(e.own || 0) ? e.gap : e.own); s.push = Math.max(0, Math.abs(need) - EDGE) * Math.sign(need); s.moveAt = d.move ?? d.shots[1]?.[0] ?? 0; s.from = s.x }        // the rules end a scene inside the walls: the whole scene moves over at its first cut, or glides while nobody stands
     // a scene of its own starts from any distance; at its first cut both stand where the scene wants them, with room for everything it needs. Recorded scenes know both places from the start
     if (own && !world.mocap) { if (d.near !== undefined) s.off = s.gap - d.near; s.moveAt = d.shots[1]?.[0] ?? 0; s.room = d.room; s.go = d.moveAt ?? 1e9 }
-    keep(); run = s; flash = null; armed = 0; tail = 0; cinema.active = id; cinema.own = own; director.film((real) => look(s, real), d.enter ?? .16); if (d.mood) mood(d.mood, d.deep ?? (world.mocap ? .5 : 1)); A.h.body.act?.stay?.('focus'); B.h.body.act?.stay?.('pain', .7); d.start?.(s); return s
+    keep(); run = s; flash = null; armed = 0; tail = 0; cinema.active = id; cinema.own = own; s.film = () => director.film((real) => look(s, real), d.enter ?? .16); s.open = !own && d.opens && world.mocap && m.stop > 0 ? opener(s, m, d.opens) : null; if (!s.open) s.film(); if (d.mood) mood(d.mood, d.deep ?? (world.mocap ? .5 : 1)); A.h.body.act?.stay?.('focus'); B.h.body.act?.stay?.('pain', .7); d.start?.(s); return s
   }
   function finish(s, blendOut) {
     if (run !== s) return; s.d.stop?.(s); run = null; const i = 1 - s.side; if (!s.own && table[s.id].end.lie && s.t >= s.len - 3) lie = { i, over: { name: 'scene', t: s.len, key: s.key, blend: 0, y: 0, face: s.face }, x: s.x, at: null }; ink(false); inkLeft = 0; tail = 2; dark = 1; last = s.d.grade ? read(s.d.grade, s.t, blend) : {}; cinema.active = null; cinema.own = false; cinema.pace = 1; cinema.over = []; director.stop(blendOut ?? s.d.leave ?? .5); if (s.d.mood) mood('fight', 1); s.done?.()
     for (const h of cast) { h.body.xray?.(0); h.body.face?.('neutral', 1); h.was = 'cinema' }          // was: what choose.js takes for the state before
   }
   function cancel(quiet) { if (run) finish(run, 0); if (flash) { flash = null; director.stop(0) } ink(false); if (!quiet) { dark = 0; tail = 0; if (rest) { grade({}, 0); rest = null } mood('fight', 1) } }
+
+  /* The blow that opens a super. The rules stand still for a moment while the scene waits at its first step, and in that moment one sees it land: still in the picture of the fight, the limb lies on
+     the head of the rival and he gives way. Then comes the cut. clip, step: the attack and where in it the reach is longest, limb: what lands, from: the side of the head it comes from, far: metres from the
+     middle of the head to that joint, lift: how much higher or lower than performed a body in the air may fly, yields: how far he gives way (a head that goes down leaves a fist behind) */
+  function opener(s, m, { clip, step, limb, from, far, lift = 0, yields = 2.7 }) {
+    const i = s.side, j = 1 - i, a = cast[i], b = cast[j], same = a.clip === clip, c = a.anim.clips[clip], hurt = ['hitHigh2:0', 'hitHigh2', 'hitHigh:0', 'hitHigh'].find((n) => b.anim.clips[n]), [rest, full] = b.anim.clips[hurt].hit
+    const start = same ? a.anim.pic : c.map(10), pic = clamp(start, c.map(step), c.map(step) + 1.5), key = same ? a.anim.key : s.key + 'a', at = (h, x, bone) => { const p = h.anim.rig.at(bone); return [x + h.face * p[0], p[1], p[2]] }, last = a.body.where('root'); let t = 0, give = 0, off = null, back = 0
+    // where the sparks fly: at his head as it was drawn last, on the side the blow comes from
+    const spot = () => { const h = b.body.where('head', [0, .09, 0]); return [h[0] + s.face * from[0] * far * .8, h[1], h[2] + from[1] * far * .8] }
+    const over = (real) => {
+      const df = real * 60; t += df; give += (yields - give) * (1 - Math.exp(-real * 24)); const k = Math.min(1, t), o = []
+      o[i] = { name: clip, t: 11, pic: start + (pic - start) * k, key, blend: 3, reactionStep: t < 3 ? df : 0, x: m.f[i].x, y: 0, how: c.how || 'floor', slide: true, face: a.face }
+      o[j] = { name: hurt, t: 0, pic: rest + (full - rest) * smooth(-1.5, 4, give), key: s.key + 'b', blend: 4, contact: true, reactionStep: df, x: m.f[j].x, y: 0, slide: true, face: b.face }; o.by = i
+      o.fix = (_, spots) => {
+        const l = at(a, spots[i].x, limb), top = at(b, spots[j].x, 'head'), low = at(b, spots[j].x, 'chest'), y = clamp(l[1], low[1] + .06, top[1] + .10), u = (y - low[1]) / Math.max(.05, top[1] - low[1]), mid = [0, 2].map((n) => low[n] + (top[n] - low[n]) * u)
+        // he comes from where he was drawn last and closes in on the head, which moves. He never steps back for it
+        const d = [clamp(mid[0] + s.face * from[0] * far - l[0], -.45, .85) * a.face, clamp(top[1] + .08 - l[1], -lift, lift), clamp(mid[1] + from[1] * far - l[2], -.35, .35)], r = at(a, spots[i].x, 'root'); if (!off) { off = [(last[0] - r[0]) * a.face, 0, last[2] - r[2]]; back = off[0] } d[0] = Math.max(d[0], back)
+        off = off.map((v, n) => v + (d[n] - v) * (1 - Math.exp(-df * .9))); for (const p of a.anim.P) for (let n = 0; n < 3; n++) p[n] += off[n]
+      }; return o
+    }
+    return { over, spot }
+  }
 
   // ---- the camera of the scene, asked for by the director once both bodies stand
   function look(s, real) {
@@ -178,6 +200,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
         dt = (s.t - from) / 60
       } else if (m?.cinema) s.t = clamp(m.cinema.t - 1 + (m.stop > 0 ? 1 : a), s.t, s.len)
       else return finish(s)
+      if (s.open) { if (m.stop > 0 && s.t <= 0) { this.pace = 1; this.over = s.open.over(real); return } s.open = null; s.real = 0; s.film() }
       const d = s.d; move(s, dt, real); while (s.held < (d.holds?.length || 0) && d.holds[s.held][0] <= s.t) s.hold = d.holds[s.held++][1]
       if (s.hold > 0) s.hold -= real; this.pace = s.rush ? 6 : s.hold > 0 ? .012 : d.pace ? read(d.pace, s.t) : 1
       if (d.grade) grade(read(d.grade, s.t, blend), smooth(0, .15, s.real)); this.over = overs(s)
@@ -197,7 +220,8 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   events.on('cinemaEnd', (e) => { if (e.tech && run && !run.own) finish(run) })          // a throw torn loose: the scene stops at once
   events.on('hit', (e) => {
     if (e.scene && run && !run.own) { const s = run, b = s.d.blows?.[s.blow++]; e.dir = s.face * (b?.dir ?? 1); if (b) { const p = b.at(s); e.x = s.w(p)[0]; e.y = p[1]; e.z = p[2]; if (b.kind) e.kind = b.kind } return }
-    struck = e; if (e.counter) director.lean({ x: e.x, y: e.y, power: 1.5, time: .42, dir: e.dir }); else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead) director.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? .8 : .5, time: .16, dir: 0 })
+    struck = e; if (e.opener && run?.open) { [e.x, e.y, e.z] = run.open.spot(); e.placed = true; director.lean({ x: e.x, y: e.y, power: 1.2, time: .2, dir: 0 }); return }
+    if (e.counter) director.lean({ x: e.x, y: e.y, power: 1.5, time: .42, dir: e.dir }); else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead) director.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? .8 : .5, time: .16, dir: 0 })
   })
   events.on('slow', (e) => { if (e.why === 'counter' && struck?.counter && !struck.last) director.swing(struck) })        // the match says so right after the blow
   events.on('super', (e) => {

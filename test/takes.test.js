@@ -10,6 +10,8 @@ import { wayOf } from '../src/anim/mocap/way.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
 import { FIGHTERS } from '../src/sim/moves.js'
+import { smooth } from '../src/math.js'
+import { low } from '../src/anim/mocap/low.js'
 
 const one = [0, 0, 0, 1], bones = [['Hips', -1, [0, 1, 0]], ['Spine', 0, [0, 1.2, 0]], ['Head', 1, [0, 1.6, 0]], ['LeftFoot', 0, [0, .1, .1]], ['RightFoot', 0, [0, .1, -.1]]].map(([name, up, p]) => ({ name, up, p, q: one }))
 const take = (n) => { const q = new Float32Array(n * bones.length * 4), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3 + 1] = 1; for (let b = 0; b < bones.length; b++) q[(i * bones.length + b) * 4 + 3] = 1 } return { n, q, p } }
@@ -35,6 +37,44 @@ test('feet stand on the floor, and a kick stays as it was kicked', (t) => {
   Object.assign(f, { state: 'attack', move: 'C', id: 'C', def: FIGHTERS.sable.moves.C, f: 0 }); f.count++; let top = 0, old = now, jump = 0
   for (let i = 0; i < 40; i++) { now = step(); top = Math.max(top, now[0]); jump = Math.max(jump, Math.abs(now[1] - old[1])); old = now; assert.ok(Math.min(...now) > -.006, `a foot sinks ${now}`); assert.ok(Math.abs(now[1]) < .015, `the standing foot leaves the floor at ${i}: ${now[1]}`) }
   assert.ok(top > .35, `the kick lost its height: ${top}`); assert.ok(jump < .008, `the standing foot jumps by ${jump}`)
+})
+
+test('in a scene that asks for it a standing foot keeps its place, a lifted one goes back to its take', () => {
+  // knees bent by 57 degrees, and the whole body glides
+  const drift = (n, way, lift = () => 0) => {
+    const t = danced(n, 1 - .86 * (1 - Math.cos(.5))); for (let i = 0; i < n; i++) { t.p[i * 3] = way * i / (n - 1); for (const s of ['Left', 'Right']) for (const [k, a] of [['UpLeg', .5 + (s === 'Left' ? lift(i) : 0)], ['Leg', -1], ['Foot', .5]]) { const j = (i * body.length + body.findIndex((b) => b.name === s + k)) * 4; t.q[j + 2] = Math.sin(a / 2); t.q[j + 3] = Math.cos(a / 2) } } return t
+  }, up = (i) => .9 * smooth(24, 30, i)
+  const played = (planted, more = {}) => {
+    const m = new Player(body, { t: drift(40, .15), u: drift(40, .1, up) }, { idle: { take: 't', loop: true } }), track = new TakeTrack(m, [[0, { take: 't', keys: [[0, 0], [40, 20]], at: [0, 0, 0], melt: 0 }], [40, { take: 'u', keys: [[40, 0], [118, 39]], at: [.14, .03, 0], melt: 3, ...more }]], null, planted), out = []; m.tracks.scene = track
+    for (let t = 0; t <= 118; t++) { m.play({ name: 'scene', t, key: 'scene1', blend: 0, df: 1 }); out.push({ hip: m.P[0].slice(), toes: ['LeftToeBase', 'RightToeBase'].map((n) => m.P[m.index.get(n)].slice()), soles: m.feet.legs.map((l) => m.feet.sole(l)) }) } return out
+  }
+  const free = played(false), kept = played(true), way = (list, s, a, b) => Math.max(...list.slice(a, b).map((o) => Math.hypot(o.toes[s][0] - list[a].toes[s][0], o.toes[s][2] - list[a].toes[s][2])))
+  for (const s of [0, 1]) { assert.ok(way(free, s, 2, 80) > .13, 'without it the feet travel'); assert.ok(way(kept, s, 2, 80) < .012, `foot ${s} travels ${way(kept, s, 2, 80).toFixed(3)}`) }
+  kept.forEach((o, t) => { assert.ok(Math.hypot(...o.hip.map((v, i) => v - free[t].hip[i])) < .02, 'the hips stay with the take'); assert.ok(Math.abs(o.soles[1]) < .012, `the sole leaves the floor at ${t}: ${o.soles[1]}`) })
+  assert.ok(Math.hypot(...kept[118].toes[0].map((v, i) => v - free[118].toes[0][i])) < .01, 'the lifted foot is where the take has it')
+  for (let t = 1; t < kept.length; t++) for (const s of [0, 1]) assert.ok(Math.hypot(...kept[t].toes[s].map((v, i) => v - kept[t - 1].toes[s][i] - free[t].toes[s][i] + free[t - 1].toes[s][i])) < .045, `a foot jumps at ${t}`)
+  const [cut, loose] = [true, false].map((planted) => played(planted, { at: [.5, 0, 0], melt: 0 })[40].toes[1]); assert.ok(Math.hypot(...cut.map((v, i) => v - loose[i])) < .002, 'at a cut nothing is held over')
+})
+
+test('the knee of an almost straight leg does not flip when the foot is set on the floor', () => {
+  // the performer's knee goes a few millimetres through the straight leg and back
+  const n = 40, t = danced(n, .97), set = (i, name, a) => { const j = (i * body.length + body.findIndex((b) => b.name === name)) * 4; t.q[j + 2] = Math.sin(a / 2); t.q[j + 3] = Math.cos(a / 2) }
+  for (let i = 0; i < n; i++) for (const s of ['Left', 'Right']) { const a = .09 * Math.sin(i / 39 * Math.PI * 4); set(i, s + 'UpLeg', a); set(i, s + 'Leg', -2 * a); set(i, s + 'Foot', a) }
+  const m = new Player(body, { t }, { idle: { take: 't', loop: true }, one: { take: 't' } }), knee = () => m.P[m.index.get('LeftLeg')].slice(), at = []; let off = 0
+  for (let k = 0; k <= 78; k += .25) { m.play({ name: 'one', t: k, key: 'one', blend: 0, df: .25 }); at.push(knee()); const l = m.feet.legs[0], was = m.P[l.foot].slice(); m.feet.bend(l, 0); off = Math.max(off, Math.hypot(...m.P[l.foot].map((v, i) => v - was[i]))) }
+  assert.ok(off < 2e-4, `nothing was asked, and the ankle moves by ${off}`)
+  for (let i = 1; i < at.length; i++) assert.ok(Math.hypot(...at[i].map((v, k) => v - at[i - 1][k])) < .02, `the knee jumps by ${Math.hypot(...at[i].map((v, k) => v - at[i - 1][k])).toFixed(3)} at ${i / 4}`)
+})
+
+test('a take done deep in the knees keeps the knee of the leg that kicks where it was performed', () => {
+  // the right foot goes up and its toes turn past the vertical, so that where it points on the floor changes to the other side
+  const n = 24, t = danced(n, 1), set = (i, name, a) => { const j = (i * body.length + body.findIndex((b) => b.name === name)) * 4; t.q[j + 2] = Math.sin(a / 2); t.q[j + 3] = Math.cos(a / 2) }
+  for (let i = 0; i < n; i++) { const u = smooth(2, 20, i); set(i, 'RightUpLeg', 1.5 * u); set(i, 'RightLeg', -.9 * u); set(i, 'RightFoot', 1.4 * u) }
+  const from = new Player(body, { t }, { idle: { take: 't', loop: true } }), deep = low(from, t, { top: 1.2 }), m = new Player(body, { t, deep }, { idle: { take: 't', loop: true }, a: { take: 't' }, b: { take: 'deep' } })
+  const way = (name) => { const out = []; for (let k = 0; k <= (n - 1) * 2; k++) { m.play({ name, t: k, key: name, blend: 0, df: 1 }); out.push(['RightLeg', 'RightFoot', 'LeftLeg', 'Head'].map((b) => m.P[m.index.get(b)].slice())) } return out }, a = way('a'), b = way('b'), D = (x, y) => Math.hypot(...x.map((v, i) => v - y[i]))
+  assert.ok(b[0][3][1] < a[0][3][1] - .3, 'he is down in his knees')
+  for (let k = 1; k < b.length; k++) assert.ok(D(b[k][0], b[k - 1][0]) < .09, `the knee swings by ${D(b[k][0], b[k - 1][0]).toFixed(2)} at ${k}`)
+  assert.ok(b.at(-1)[0][0] > .2 && b.at(-1)[0][1] > .35, `the knee is not in front of him: ${b.at(-1)[0]}`)
 })
 
 // ---- walking, crouching, and blows that find their mark

@@ -1,6 +1,6 @@
-// A standing take, done deep in the knees: the hips come down, both feet stay where they were performed, the knees open the way the feet point,
+// A standing take, done deep in the knees: the hips come down, both feet stay where they were performed, the knees open the way the feet point (over a foot in the air the way they were performed),
 // the back leans in, and head and arms are turned back so that the eyes and the guard stay up. Works on every picture once, when the takes are loaded.
-import { RAD, clamp, cross, dot, len, qaxis, qbasis, qinv, qmul, rot, sub, unit } from '../../math.js'
+import { RAD, clamp, cross, dot, len, qaxis, qbasis, qbetween, qinv, qmul, rot, smooth, sub, unit } from '../../math.js'
 
 const pitch = (deg) => qaxis(0, 0, 1, -deg * RAD), frame = (down, hinge) => { const y = unit(down.map((v) => -v)), z = unit(sub(hinge, y.map((v) => v * dot(hinge, y)))); return qbasis(cross(y, z), y, z) }
 
@@ -19,8 +19,10 @@ export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = .05, 
       const l = legs.find((l) => l.hip === b); if (l) {
         // two bones between hip and ankle. When the shin leans too far over the foot, the heel comes up and the ball stays
         const way = rot(qmul(R0[l.foot], home[l.foot]), l.ahead), d = unit([way[0], 0, way[2]]), side = [-d[2], 0, d[0]], ball = P0[l.toe], A = P[b]; let lift = 0, F = P0[l.foot], K, h
+        // a foot that kicks points up and round, and the knee would swing with it. Its own front, and that of the shin, say where it was
+        const high = smooth(.16, .30, F[1]), along = unit(sub(F, P0[b])), own = high && [l.hip, l.knee].reduce((s, k) => { const v = rot(qmul(R0[k], home[k]), [1, 0, 0]); return s.map((x, j) => x + v[j]) }, [0, 0, 0]), front = high && unit(own.map((x, j) => x - along[j] * dot(own, along)))
         for (let k = 0; k < 6; k++) {
-          const v = sub(F, A), c = clamp(len(v), Math.abs(l.a - l.b) + .02, (l.a + l.b) * .998), u = unit(v), g = unit(sub(d, u.map((x) => x * dot(d, u)))), x = (l.a * l.a - l.b * l.b + c * c) / (2 * c), y = Math.sqrt(Math.max(0, l.a * l.a - x * x))
+          const v = sub(F, A), c = clamp(len(v), Math.abs(l.a - l.b) + .02, (l.a + l.b) * .998), u = unit(v), to = high ? rot(qbetween(along, u), front).map((x, j) => x * high + d[j] * (1 - high)) : d, g = unit(sub(to, u.map((x) => x * dot(to, u)))), x = (l.a * l.a - l.b * l.b + c * c) / (2 * c), y = Math.sqrt(Math.max(0, l.a * l.a - x * x))
           K = [0, 1, 2].map((j) => A[j] + u[j] * x + g[j] * y); h = unit(cross(u, g)); const over = Math.asin(clamp(dot(unit(sub(K, F)), d), -1, 1)) / RAD; if (P0[l.foot][1] > .22) break
           lift = clamp(lift + (over - 34) * .5, 0, 48); const r = rot(qaxis(side[0], side[1], side[2], -lift * RAD), sub(P0[l.foot], ball)); F = [ball[0] + r[0], ball[1] + r[1], ball[2] + r[2]]
         }

@@ -57,7 +57,7 @@ function lastlight(s) {
     each(q, t) { if (t >= 160 && t < 266) inHand(q.A, 'R', knife, { along: .06, turn: -.5 }); else knife.visible = false }, stop() { knife.visible = false },
     shots: [
       // the angles come from the camera that looks for the blow (best_view.js): each one shows where it lands, and each looks from somewhere else than the one before
-      [0, ({ t, r }) => go(orbit([.30, 1.15, 0], -26, 12, 3.5, 38, 5), orbit([.62, 1.15, 0], -38, 15, 2.75, 40, 3), smooth(0, 19, t) + r * .02)],          // she comes spinning into the picture
+      [0, ({ t, r }) => go(orbit([.30, 1.15, 0], -24, 20, 3.4, 38, 5), orbit([.56, 1.18, 0], -33, 32, 2.6, 40, 3), smooth(0, 18, t) + r * .02)],          // she comes spinning into the picture. The heel lands on the far side of his head: only from above is it seen
       [CUT[0], ({ u, r }) => go(orbit([.6, 1.1, 0], -12, -5, 2.6, 43, -5), orbit([.62, 1.2, 0], -30, -2, 2.3, 42, -2), ease(u) + r * .03)],
       [CUT[1], ({ u, r }) => go(orbit([.55, 1.2, 0], -80, 27, 2.9, 42, 5), orbit([.60, 1.3, 0], -66, 27, 2.5, 39, 2), ease(u) + r * .03)],
       [CUT[2], ({ u, r }) => go(orbit([.44, 1.22, 0], -34, 30, 2.9, 42, 6), orbit([.56, 1.28, 0], -50, 28, 2.45, 41, 2), ease(u) + r * .03)],
@@ -66,7 +66,7 @@ function lastlight(s) {
     ],
     grade: [[0, { sat: .86, con: 1.05, vig: .33 }], [130, { sat: .7, con: 1.08, vig: .38 }], [230, { sat: .6, con: 1.12, vig: .42 }], [250, { sat: .95, con: 1.08, vig: .4 }], [270, { sat: 1, con: 1.05, vig: .32 }]],
     cues: [[2, (q) => { q.cue('lastlight.in'); q.feel('a', 'rage', .85) }], [156, (q) => { q.cue('lastlight.quiet'); q.feel('a', 'neutral') }], [230, (q) => { q.inkFor(.09); q.cue('lastlight.cut'); const n = q.p('b', 'neck'); q.blood(n, [.5, .5, -.9], 1.4); q.blood(n, [.2, .9, -.5], 1); q.kick(.8); q.feel('b', 'ko') }], [262, (q) => q.dust(q.p('b', 'root'), .8)]],
-    mood: 'super', enter: 0, melt: 0, leave: .45,
+    mood: 'super', enter: 0, melt: 0, leave: .45, planted: true, opens: { clip: 'T', step: 12.3, limb: 'footR', from: [-.6, -.8], far: .15, lift: .24 },
   }
 }
 

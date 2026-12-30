@@ -3,8 +3,8 @@
 //   round {n, final}   fight {}   timeup {by, match}   extra {}      by -1 = a draw, both get the round
 //   swingPause {side, frame, next, wait}                   resume a multi-hit swing after this many simulation ticks
 //   swing {who, side, move, x, y, level, special, hot}      a limb cuts the air. hot = the version that costs meter
-//   hit {x, y, dmg, side, by, kind, dir, combo, counter, punish, level, launch, slam, air, dead, move, hot, armor, opener, scene, last}
-//        side = the one who takes it, by = the attacker. kind: light, solid, heavy, crush, lash. counter = into a blow that was on its way, punish = into a missed one
+//   hit {x, y, dmg, side, by, kind, dir, combo, counter, punish, level, launch, slam, air, dead, move, hot, armor, opener, scene, last, placed}
+//        side = the one who takes it, by = the attacker. kind: light, solid, heavy, crush, lash. counter = into a blow that was on its way, punish = into a missed one. placed = x, y, z are already where it lands
 //   block {x, y, side, by, kind, dir, move}   parry {x, y, side, by, move, tech}   miss {x, y, side}   combo {side, hits, dmg}   (hits 0 = over)
 //   dash {side, x, dir}   jump {side, x, wall}   land {side, x, heavy, fall}   slam {x, y, power, side}   wall {x, y, side, dir}
 //   throw {side, x, y}   charge {side, x, look, time}   shot {side, x, y, look, hot}   burst {x, y, small, look}

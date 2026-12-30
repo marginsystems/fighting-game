@@ -26,7 +26,10 @@ void main() {
   float a = texture(tText, vec2(u.x, 1. - u.y)).r * in_, d = far(p), grain = noise(p * vec2(.035, .05) * (190. / uPx) + uSeed), fine = noise(p * vec2(.13, .16) * (190. / uPx) + uSeed * 3.);
   float run = p.x + p.y * .22 + (grain - .5) * uPx * .5 + (fine - .5) * uPx * .12, end = mix(-uSize.x * .56, uSize.x * .62, uPour), shut = smoothstep(end, end - uPx * .10, run), rim = exp(-abs(end - run) / (uPx * .30));
   if (uPour > .999) { shut = 1.; rim = 0.; }
-  a *= shut * open;
+  a *= shut * open; float off = max(-d, 0.), edge = smoothstep(uPx * .52, uPx * .30, off) * in_ * open, hot = clamp(uHeat, 0., 1.2) * shut + rim * .55;
+  float shade = uDark * (.62 * exp(-off / (uPx * .06)) + .34 * exp(-off / (uPx * .20))) * edge * max(shut, .0);
+  vec3 halo = vec3(1., .52, .20) * uHot * (exp(-off / (uPx * .10)) * .10 + exp(-off / (uPx * .26)) * .05) * pow(hot, 2.2) * edge * mix(1., .5, uCrust);
+  if (a <= 0.) { o = vec4(halo, shade) * uFade; return; }          // beside the letters there is only their shadow and their glow
   float soft = min(uHeat, 1.) * smoothstep(1.35, .7, uHeat), k = 190. / uPx, T = uHeat * (1. + .10 * p.y / uPx) + ((grain - .5) * .34 + (fine - .5) * .12) * soft + rim * 1.1;
   if (uCrust > .001) {
     vec2 q = p * k + 26. * vec2(noise(p * .021 * k + 9.) - .5, noise(p * .024 * k - 7.) - .5) + 9. * vec2(noise(p * .09 * k) - .5, noise(p * .10 * k + 3.) - .5);
@@ -45,9 +48,6 @@ void main() {
   float shine = exp(-pow((p.x + p.y * .5 - uSweep) / (uPx * .26), 2.)); c += vec3(1., .97, .90) * shine * (.30 + .55 * bev);
   // hot steel shines by itself; what it mirrors comes back only when it is cold
   c = c * (1. - smoothstep(.14, .52, T)) + glow(T) * mix(vec3(1.), uHot, .6);
-  float off = max(-d, 0.), edge = smoothstep(uPx * .52, uPx * .30, off) * in_ * open, hot = clamp(uHeat, 0., 1.2) * shut + rim * .55;
-  float shade = uDark * (.62 * exp(-off / (uPx * .06)) + .34 * exp(-off / (uPx * .20))) * edge * max(shut, .0);
-  vec3 halo = vec3(1., .52, .20) * uHot * (exp(-off / (uPx * .10)) * .10 + exp(-off / (uPx * .26)) * .05) * pow(hot, 2.2) * edge * mix(1., .5, uCrust);
   float line = exp(-abs(s) / (uPx * .020)) * uCut.w * a;
   o = vec4(c * a + halo * (1. - a) + vec3(1., .82, .52) * line, max(a, shade * (1. - a))) * uFade;
 }`

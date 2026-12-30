@@ -26,9 +26,10 @@ export class TakeTrack {
   /* list: [frame, { take, keys: [[frame, picture], ...], at: [x, z, heading] | 'on', turn, melt, how, y }]
      at: where the hips are in the first picture of the piece. Heading 0 as recorded (looking along +x), 90 into the camera, 180 back. 'on': goes on where the body is, turned by `turn`
      way(frame): more travel [x, z, turn] on top
-     level: turns and shifts the whole way, for both bodies alike (see pair) */
-  constructor(player, list, level = null) {
-    this.player = player; this.end = 0; this.parts = []; this.level = level
+     level: turns and shifts the whole way, for both bodies alike (see pair)
+     planted: a foot that stands keeps its place, also where one take goes over into the next (anim/mocap/feet.js) */
+  constructor(player, list, level = null, planted = false) {
+    this.player = player; this.planted = planted; this.end = 0; this.parts = []; this.level = level
     list.forEach(([from, d], i) => {
       const take = player.take(d.take), keys = d.keys || [[from, 0], [from + (take.n - 1) * 2, take.n - 1]], clip = { ...player.prepare('scene' + i, { ...d, keys }, take), way: { at: () => [0, 0] } }, o = hips(player, d.take, keys[0][1]); let at = d.at
       if (at === 'on' || !at) { const b = this.parts[i - 1]; if (!b) at = [0, 0, 0]; else { const p = hips(player, b.take, b.clip.map(from)), r = turned(p[0] - b.go[3], p[2] - b.go[4], b.go[2]); at = [b.go[0] + r[0], b.go[1] + r[1], b.go[2] + (d.turn || 0)] } }
@@ -39,6 +40,6 @@ export class TakeTrack {
     let i = 0; while (i < this.parts.length - 1 && this.parts[i + 1].from <= t) i++; const s = this.parts[i], l = this.level; let g = s.go
     if (l && !s.clip.free) { const w = l.turn(t), r = turned(g[0] - l.at[0], g[1] - l.at[1], w); g = [l.at[0] + r[0], l.at[1] + r[1] + l.z(t), g[2] + w, g[3], g[4]] }
     if (s.way) { const w = s.way(t); g = [g[0] + w[0], g[1] + w[1], g[2] + (w[2] || 0), g[3], g[4]] }
-    return { ...s, y: typeof s.y === 'function' ? s.y(t) : s.y, go: g, pic: s.clip.map(t), pic2: s.clip.map(t + .5) }
+    return { ...s, planted: this.planted, y: typeof s.y === 'function' ? s.y(t) : s.y, go: g, pic: s.clip.map(t), pic2: s.clip.map(t + .5) }
   }
 }
