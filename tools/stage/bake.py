@@ -1,9 +1,10 @@
 """Bakes the light of the foundry with Cycles, from the blend file that build.py wrote. One command does everything.
 
   python3 tools/stage/bake.py                                                              quick, on the processor
-  python3 tools/stage/bake.py --size 4096 --floor 4096 --samples 128 --probes 256 --env 256 --device METAL --resume   the final light on a Mac graphics card
+  python3 tools/stage/bake.py --size 4096 --floor 4096 --samples 128 --probes 512 --env 256 --resume   the final light. Add --device METAL on a Mac graphics card
 
 --resume keeps every finished pass of the two light maps, which take most of the time. The light field and the dots run in one go after them (the dots alone: an hour at 128 samples on four cores of a processor).
+--only light --tone cool makes one of the two pictures of the light maps, --tone hot the other one: with --only floor in the same way four machines share the work of three and a half hours.
 
 Writes into public/stage:
   light_cool.webp, light_hot.webp   light maps of the static parts. cool: moon, lamps and the bounce of the key light. hot: pour, moulds, furnace, grates
@@ -16,7 +17,7 @@ Writes into public/stage:
                                     who walk (here with all direct light but the key)
   grid.json                         where the floor map lies
   env.webp                          a panorama of the place for reflections
-  bake.json                         sizes, ranges and the list of what lies where in the .bin files
+  bake.json                         sizes, ranges and the list of what lies where in the .bin files. field.share: how much of the bounce at the fight belongs to key, pour and furnace, so that it goes out with its lamp
 Options: --blend file, --size 1024 (light map), --floor 1024 (floor map), --samples 48, --probes 64 (samples per probe direction), --env 96 (samples),
   --device CPU|METAL|CUDA|OPTIX|HIP|ONEAPI, --threads 0 (all), --only light,floor,dots,probes,people,env (people: what stands behind the volumes in field.bin, a minute), --out folder,
   --resume (keeps every finished pass in the cache and goes on from there after a stop), --only dots --fresh (measures only parts that are new or have another number of points: minutes instead of an hour. A part that was moved keeps its number of points, so name it: --fresh static__rust,static_pits_left__paint)"""
@@ -31,7 +32,8 @@ from mathutils import Matrix
 import kit as K, blend as B
 T0 = time.time(); arg = lambda n, d: type(d)(sys.argv[sys.argv.index(n) + 1]) if n in sys.argv else d
 SIZE, FLOOR, SPP, PSPP, ESPP, DEV, THREADS, OUT = arg('--size', 1024), arg('--floor', 1024), arg('--samples', 48), arg('--probes', 64), arg('--env', 96), arg('--device', 'CPU'), arg('--threads', 0), arg('--out', K.OUT)
-os.makedirs(OUT, exist_ok=True); ONLY = arg('--only', 'light,floor,dots,probes,env').split(','); BLEND, RESUME = arg('--blend', f'{K.CACHE}/stage.blend'), '--resume' in sys.argv
+os.makedirs(OUT, exist_ok=True); ONLY = arg('--only', 'light,floor,dots,probes,env').split(','); BLEND, RESUME = arg('--blend', f'{K.CACHE}/stage.blend'), '--resume' in sys.argv; TONES = arg('--tone', 'cool,hot').split(',')
+if not TONES or set(TONES) - {'cool', 'hot'}: sys.exit(f'--tone takes cool, hot or cool,hot, not {",".join(TONES)}')
 POWER, RANGE = 2.5, dict(cool=5.0, hot=24.0, env=24.0, probe=24.0)                         # 8 bits per colour: light = (value / 255) ^ POWER * RANGE
 L = K.LAYOUT; HEAT = ('hot', 'pour', 'furnace')
 say = lambda *a: print('[bake %6.1fs]' % (time.time() - T0), *a, flush=True)
@@ -155,10 +157,12 @@ def light(meta):
     """The light map of everything that stands still, except the floor."""
     one = receiver([o for o in bpy.data.objects if o.name.startswith('static__') and '__dots' not in o.name and '__floor' not in o.name and o.type == 'MESH']); say('light maps:', len(one.data.polygons), 'triangles'); run, done = paper(one, SIZE, 'light')
     # many lamps and one lamp per sample: direct light needs four times the samples and costs a quarter. Two independent halves, so that calm() can tell noise from shadow
-    half = lambda n: max(1, n // 2); mix = lambda names, k, both=True: run(names, ('INDIRECT',), half(SPP), k) + (run(names, ('DIRECT',), half(SPP) * 4, k + 10) if both else 0); cool, hot = [mix(['cool'], k) for k in (1, 2)], [mix(HEAT, k) for k in (3, 4)]; key = [mix(['key'], k, False) for k in (5, 6)]
-    full = cool[0][..., 3] > .5; charts = nd.label(full)[0]; say('texels used: %.0f%%, %d charts' % (full.mean() * 100, charts.max()))
-    with ThreadPoolExecutor(2) as pool: clean = list(pool.map(lambda q: calm(q[0], q[1], charts), ([c[..., :3] + k[..., :3] for c, k in zip(cool, key)], [h[..., :3] for h in hot])))
-    for name, a in zip(('cool', 'hot'), clean): keep(spread(a, full), f'light_{name}', name)
+    half = lambda n: max(1, n // 2); mix = lambda names, k, both=True: run(names, ('INDIRECT',), half(SPP), k) + (run(names, ('DIRECT',), half(SPP) * 4, k + 10) if both else 0); halves = {}
+    if 'cool' in TONES: halves['cool'] = [mix(['cool'], k) + mix(['key'], k + 4, False) for k in (1, 2)]
+    if 'hot' in TONES: halves['hot'] = [mix(HEAT, k) for k in (3, 4)]
+    full = next(iter(halves.values()))[0][..., 3] > .5; charts = nd.label(full)[0]; say('texels used: %.0f%%, %d charts' % (full.mean() * 100, charts.max()))
+    with ThreadPoolExecutor(2) as pool: clean = list(pool.map(lambda q: calm(q[0][..., :3], q[1][..., :3], charts), halves.values()))
+    for name, a in zip(halves, clean): keep(spread(a, full), f'light_{name}', name)
     done(); bpy.data.objects.remove(one, do_unlink=True); meta['light'] = dict(size=SIZE, samples=SPP)
 
 
@@ -166,8 +170,9 @@ def floor(meta):
     """The casting floor from above, [middle x, middle z, width, depth] as in grid.json. Holes over the grates stay holes."""
     x, z, w, d = L['atlas']; one = receiver([bpy.data.objects['static__floor']]); me = one.data; u = me.uv_layers.new(name='plan'); v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); i = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', i); v = v.reshape(-1, 3)[i]
     u.data.foreach_set('uv', np.stack([(v[:, 0] - x) / w + .5, (v[:, 1] + z) / d + .5], 1).astype(np.float32).ravel()); run, done = paper(one, FLOOR, 'plan')
-    cool, key, hot, pour = run(['cool']), run(['key'], ('INDIRECT',)), run(['hot', 'furnace']), run(['pour'], ('INDIRECT',)); full = cool[..., 3] > .5
-    for name, a in (('cool', cool[..., :3] + key[..., :3]), ('hot', hot[..., :3] + pour[..., :3])): a = denoise(spread(a, full), 'floor_' + name); keep(spread(a, full), f'floor_{name}', name)
+    for name, (lamps, more) in dict(cool=(['cool'], ['key']), hot=(['hot', 'furnace'], ['pour'])).items():
+        if name not in TONES: continue
+        a = run(lamps); full = a[..., 3] > .5; a = a[..., :3] + run(more, ('INDIRECT',))[..., :3]; a = denoise(spread(a, full), 'floor_' + name); keep(spread(a, full), f'floor_{name}', name)
     done(); bpy.data.objects.remove(one, do_unlink=True); meta['floor'] = dict(size=FLOOR, samples=SPP)
 
 
@@ -269,10 +274,12 @@ def tight(a):
     q = RANGE['probe']; return np.clip(np.round(np.log2(1 + np.clip(a, 0, q) * 200) / np.log2(1 + q * 200) * 255), 0, 255).astype(np.uint8)
 
 
-def arrive(places, samples=None):
-    """What arrives from six sides at places: cold with the bounce of the key light, hot with the bounce of pour and furnace, and the direct light of those two."""
-    six = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); cool, key, hot, sun, back = [a.reshape(-1, 6, 3) for a in measure(np.repeat(places, 6, 0), np.tile(six, (len(places), 1)), [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (['hot'], ('DIRECT', 'INDIRECT')), (['pour', 'furnace'], ('DIRECT',)), (['pour', 'furnace'], ('INDIRECT',))], tile=2, samples=samples)]
-    return cool + key, hot + back, sun
+def arrive(places, samples=None, apart=None):
+    """What arrives from six sides at places: cold with the bounce of the key light, hot with the bounce of pour and furnace, and the direct light of those two.
+    apart: a dictionary that also gets the bounce of the key, the pour and the furnace alone, because the game turns these three lamps up and down."""
+    six = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); cool, key, hot, sun, back, fire = [a.reshape(-1, 6, 3) for a in measure(np.repeat(places, 6, 0), np.tile(six, (len(places), 1)), [(['cool'], ('DIRECT', 'INDIRECT')), (['key'], ('INDIRECT',)), (['hot'], ('DIRECT', 'INDIRECT')), (['pour', 'furnace'], ('DIRECT',)), (['pour'], ('INDIRECT',)), (['furnace'], ('INDIRECT',))], tile=2, samples=samples)]
+    if apart is not None: apart.update(key=key, pour=back, furnace=fire)
+    return cool + key, hot + back + fire, sun
 
 
 def people_only(meta, volumes=None):
@@ -285,13 +292,15 @@ def probes(meta):
     """The light field: what arrives from six sides at every point of two volumes, a fine one over the fight and a wide one for the whole hall."""
     vols = [dict(L[n]) for n in ('probes', 'hall_probes')]; sets = []
     for g in vols: nx, ny, nz = g['counts']; z, y, x = np.meshgrid(np.arange(nz), np.arange(ny), np.arange(nx), indexing='ij'); sets.append(np.array(g['origin']) + np.stack([x, y, z], -1).reshape(-1, 3) * np.array(g['spacing']))
-    cool, hot, _ = arrive(np.concatenate(sets)); out, at = [], 0
+    apart = {}; places = np.concatenate(sets); cool, hot, _ = arrive(places, apart=apart); out, at = [], 0
+    # how much of the light on the fighters is the bounce of a lamp that changes by itself: the game gives this share the strength of its lamp (src/stage/index.js)
+    near = np.arange(len(places)) < len(sets[0]); near &= (np.abs(places[:, 0]) < 4) & (places[:, 1] > .2) & (places[:, 1] < 1.9) & (np.abs(places[:, 2]) < .5); lum = np.array([.2126, .7152, .0722]); part = lambda a, b: round(float((a[near] @ lum).sum() / (b[near] @ lum).sum()), 4); share = dict(key=part(apart['key'], cool), pour=part(apart['pour'], hot), furnace=part(apart['furnace'], hot)); say('bounce of the key in the cold light, of the pour and the furnace in the hot:', share)
     for g, p in zip(vols, sets):
         # a point inside a post or a pipe sees nothing: it takes the light of its neighbours
         nx, ny, nz = g['counts']; k = len(p); vol = np.concatenate([cool[at:at + k], hot[at:at + k]], 1).reshape(nz, ny, nx, 12, 3); at += k; bright = vol.sum((3, 4)); bad = bright < nd.median_filter(bright, 3, mode='nearest') * .25
         if bad.any(): idx = nd.distance_transform_edt(bad, return_distances=False, return_indices=True); vol = vol[idx[0], idx[1], idx[2]]; say('points inside things:', int(bad.sum()), 'of', k)
         out.append(vol.reshape(k, 12, 3)); mid = vol[nz // 2, min(5, ny - 1), nx // 2].mean(-1); say('%d x %d x %d points, brightest %.2f of %.0f, in the middle from +x -x +y -y +z -z: cool' % (nx, ny, nz, vol.max(), RANGE['probe']), mid[:6].round(3), 'hot', mid[6:].round(3))
-    meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], samples=PSPP); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1); people_only(meta, tight(np.concatenate(out)).tobytes())
+    meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], samples=PSPP, share=share); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1); people_only(meta, tight(np.concatenate(out)).tobytes())
 
 
 def env(meta):

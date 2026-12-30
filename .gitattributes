@@ -1,0 +1,2 @@
+# baked numbers: Git takes one without a zero byte at its start for text
+*.bin binary

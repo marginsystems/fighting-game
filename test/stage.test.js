@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
-import { createLight, split } from '../src/stage/light.js'
+import { createLight, onFighters, opened, split } from '../src/stage/light.js'
 import { flames, WIDE } from '../src/stage/flames.js'
 import { place, dress, clear, chance, MORE, WIDE as ROW } from '../src/stage/workers.js'
 import { loadPicture, pictures, SAME } from '../src/stage/pictures.js'
@@ -23,6 +23,15 @@ test('stage: the light field on the graphics card is the baked one, side for sid
   for (let i = 0; i < 400; i++) { const p = (i * 7919) % sizes[0], k = i % 12, c = i % 3, want = value(bytes[p * 36 + k * 3 + c]), got = THREE.DataUtils.fromHalfFloat(data[(k * sizes[0] + p) * 4 + c]); assert.ok(Math.abs(got - want) <= want * .002 + 1e-4, `${got} is not ${want}`) }
   const { origin, spacing } = F.volumes[0], cell = [30, 5, 10], p = (cell[0] + nx * (cell[1] + ny * cell[2])) * 36, place = origin.map((o, i) => o + spacing[i] * cell[i])
   for (const [cool, hot] of [[1, 1], [.4, 1.3]]) { light.mix(cool, hot); axes.forEach((n, k) => light.field.at(place, n).forEach((x, c) => assert.ok(Math.abs(x - value(bytes[p + k * 3 + c]) * cool - value(bytes[p + 18 + k * 3 + c]) * hot) < 1e-5))) }
+})
+
+test('stage: in a super the place gets darker and the fighters do not, and the bounce of a lamp goes out with it', () => {
+  const share = { key: .06, pour: .06, furnace: .02 }, burn = { key: 1, pour: 1, furnace: 1 }, near = (a, b) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${a} is not ${b}`))
+  near(onFighters({ cool: 1, hot: 1, gain: 1 }, 1, share, burn), [1, 1]); near(onFighters({ cool: 1, hot: 1 }, 1), [1, 1])
+  near(onFighters({ cool: 1, hot: 1, gain: .4 }, 1, share, burn), [1, 1])
+  near(onFighters({ cool: 1, hot: 1 }, 1, share, { ...burn, key: 0 }), [.94, 1]); near(onFighters({ cool: 1, hot: 1 }, 1, share, { ...burn, key: .5 }), [.97, 1])
+  near(onFighters({ cool: 0, hot: 0 }, 1, share, { key: 0, pour: 0, furnace: 0 }), [0, 0])
+  const door = opened(JSON.parse(readFileSync(new URL('../src/stage/furnace.json', import.meta.url))).motion); assert.ok(door > .1 && door < 1, `the door was open by ${door} in the bake`)
 })
 
 test('stage: the fine and the wide volume tell the same where one goes over into the other', () => {

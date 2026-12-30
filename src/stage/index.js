@@ -3,14 +3,17 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import L from './layout.json'
+import D from './furnace.json'
 import { U } from './shade.js'
 import { createSteel } from './steel.js'
 import { loadPicture, pictures, fresh, again } from './pictures.js'
 import { createFloor } from './floor.js'
 import { createSky } from './sky.js'
-import { createLight } from './light.js'
+import { createLight, onFighters, opened } from './light.js'
 
 const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molten.js', './air.js', './crowd.js', './gears.js', './flood.js', './hammer.js', './furnace.js', './crane.js', './fire.js']), use = (n) => (part[`./${n}.js`] ? part[`./${n}.js`]().catch((e) => (console.warn('stage: without', n, e.message), {})) : Promise.resolve({}))
+// the four real lamps on the fighters. Pour and door draw the bright edge that parts a dark suit from the hall behind it
+const LIVE = { key: 5, pour: 7, door: 2, moon: 6 }
 const get = (n, how) => again(() => fetch(`${BASE}stage/${n}`)).then((r) => (r.ok ? r[how]() : null)).catch(() => null), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp
 
 const blurred = (renderer, make) => { const gen = new THREE.PMREMGenerator(renderer), env = make(gen); gen.dispose(); return env }
@@ -48,7 +51,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   if (!floor.meshes.length) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 9.2).rotateX(-Math.PI / 2), steel.of('steel', 'moving', '')); o.name = 'static__floor'; place.add(o); floor.lay(o) }        // without the built place there is still a floor to stand on
 
   // the real lamps. They light the fighters; the place itself keeps its baked light
-  const key = new THREE.DirectionalLight(0xfff3e4, 5), pour = new THREE.SpotLight(0xffffff, 5.2, 0, .54, .5, 0), door = new THREE.DirectionalLight(0xffffff, 1.5), moon = new THREE.DirectionalLight(0xdde9ff, 6); moon.userData.back = true
+  const key = new THREE.DirectionalLight(0xfff3e4, LIVE.key), pour = new THREE.SpotLight(0xffffff, LIVE.pour, 0, .54, .5, 0), door = new THREE.DirectionalLight(0xffffff, LIVE.door), moon = new THREE.DirectionalLight(0xdde9ff, LIVE.moon); moon.userData.back = true
   pour.color.setRGB(...L.pour.colour); door.color.setRGB(...L.furnace.colour)
   key.castShadow = true; key.shadow.mapSize.setScalar(low ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -4.4, right: 4.4, top: 3.6, bottom: -2.4, near: 2, far: 22 }); key.shadow.bias = -.0006; key.shadow.normalBias = .012; key.shadow.radius = 2.2
   pour.position.set(L.pour.lip[0], 2.5, L.pour.lip[2]); pour.target.position.set(0, .7, 0)
@@ -61,7 +64,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   // lamps on their cords: small pendulums, each with its own length and light
   const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
   const walls = { [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x }, 1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x } }
-  const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .66, gain: .46, cool: .95, hot: .60, key: 1, rim: 1.25, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.6, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
+  const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .66, gain: .46, cool: .95, hot: .60, key: 1, rim: 1.1, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.2, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
   const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone(), mouths = U.uPitCol.value.map((c) => c.clone())
 
   const stage = {
@@ -72,7 +75,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       stream?.update(dt, real); const f = stream ? stream.flicker : 1 + .05 * Math.sin(time * 9.7) + .04 * Math.sin(time * 23.1 + 1) + .03 * Math.sin(time * 4.3); flash = damp(flash, f, 20, Math.max(dt, .001))
       U.uHot.value = now.hot * flash; U.uCool.value = now.cool; U.uSat.value = now.sat; U.uGain.value = now.gain; U.uFogHot.value.copy(home).multiplyScalar(1 - .1 * now.red); U.uFogHot.value.x *= 1 + .25 * now.red
       mouths.forEach((c, i) => U.uPitCol.value[i].copy(c).multiplyScalar(1 + .09 * Math.sin(time * 6.1 + i * 2.4) + .06 * Math.sin(time * 14.7 + i * 4.1)))          // each of the furnaces behind the fight burns at its own pace
-      light.mix(now.cool * now.gain, now.hot * flash * now.gain); floor.update(dt, fighters); key.intensity = 5 * now.key; key.color.copy(cold).lerp(hot, now.red * .7); pour.intensity = 5.2 * now.rim * flash; door.intensity = 1.5 * now.rim * (.5 + U.uDoor.value) * (.9 + .1 * flash); moon.intensity = 6 * (.4 + .6 * now.cool)
+      floor.update(dt, fighters); key.intensity = LIVE.key * now.key; key.color.copy(cold).lerp(hot, now.red * .7); pour.intensity = LIVE.pour * now.rim * flash; door.intensity = LIVE.door * now.rim * (.5 + U.uDoor.value) * (.9 + .1 * flash); moon.intensity = LIVE.moon * (.4 + .6 * now.cool)
+      light.mix(...onFighters(now, flash, bake?.field?.share, { key: key.intensity / LIVE.key, pour: pour.intensity / LIVE.pour, furnace: door.intensity / LIVE.door / (.5 + opened(D.motion)) }))
       let x = 0; for (const s of fighters) x += s.x / fighters.length; const kx = clamp(x, -3.6, 3.6); key.target.position.set(kx, .6, 0); key.position.set(kx - 4.6, 7.4, 6.4); moon.target.position.set(kx, 0, 0); moon.position.set(kx, 0, 0).addScaledVector(U.uSkyDir.value, 12)
       for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else flashCol[i].set(0, 0, 0) }
       lamps.forEach((l, i) => { if (!l.node) return; const h = Math.min(dt, .033); l.va -= (l.a * l.w * l.w + l.va * .35) * h; l.vb -= (l.b * l.w * l.w + l.vb * .35) * h; l.a += l.va * h; l.b += l.vb * h; const a = l.a + .006 * Math.sin(time * .9 + i * 2), b = l.b + .005 * Math.sin(time * .7 + i); l.node.rotation.set(b, 0, a); U.uLampAt.value[i].set(l.x + Math.sin(a) * l.cord, l.y - Math.cos(a) * Math.cos(b) * l.cord, l.z - Math.sin(b) * l.cord) })

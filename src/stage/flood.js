@@ -58,7 +58,7 @@ export function createFlood(nodes, { quality = 'high' } = {}) {
   const layers = low ? [[-.36, 0, 0, 0], [1.6, .3, 2.5, 1], [3.6, 2.5, 4.2, 2]] : [[-.36, 0, 0, 0], [.9, .3, 1.3, 1], [2.0, 1.3, 2.6, 2], [3.1, 2.6, 3.4, 3], [4.05, 3.4, 5.0, 4]]
   const g = new THREE.InstancedBufferGeometry(), k = 1 / Math.cos(Math.PI / 8), p = []; for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * Math.PI * 2; p.push(Math.cos(a) * k, Math.sin(a) * k, 0) }
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]); g.setAttribute('aLayer', new THREE.InstancedBufferAttribute(new Float32Array(layers.flat()), 4)); g.instanceCount = layers.length
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, tNoise: { value: noiseTexture() }, uDust: { value: new THREE.Vector2(.0115, .0064) } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }))
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, tNoise: { value: noiseTexture() }, uDust: { value: new THREE.Vector2(.0050, .0028) } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }))
   m.name = 'flood_dust'; m.frustumCulled = false; m.renderOrder = 29; group.add(m)
   const home = node.rotation.z, dust = m.material.uniforms.uDust.value, full = dust.clone(); let now = 1, want = 1
   return {

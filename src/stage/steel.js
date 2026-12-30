@@ -5,7 +5,7 @@ import { U, AIR, LIT, FLOOD } from './shade.js'
 import { SKY } from './sky.js'
 import PLACE from './layout.json'
 import { trackCode } from './track.js'
-import { split } from './light.js'
+import { opened, split } from './light.js'
 import { loadPicture } from './pictures.js'
 import D from './furnace.json'
 
@@ -254,7 +254,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
   await Promise.all([...jobs, Promise.resolve(light('cool')).then((t) => (cool = t)), Promise.resolve(light('hot')).then((t) => (hot = t)), loadPicture('tex/dirt.webp').then((t) => (dirt = t)), loadPicture('tex/words_mask.webp', { wrap: false, aniso }).then((t) => (words = t))])
   const all = new Map(), mirror = { mirrorMap: { value: blank }, uMain: { value: new THREE.Vector2(64, 64) }, uMirror: { value: 64 }, uLens: { value: new THREE.Vector2(1, 1.7) } }, shared = { ...U, ...sky, envMap: { value: env }, uEnv: { value: 1 }, tDirt: { value: dirt }, tCool: { value: cool }, tHot: { value: hot }, uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) } }, defs = envDefines(env)
   // node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door less open than it hangs in the fight
-  const places = {}, lamps = [[{ at: U.uPourAt.value, colour: U.uPourCol.value, size: .3 }, { at: U.uDoorAt.value, colour: U.uDoorCol.value.clone().multiplyScalar(D.motion.seams + (1 - D.motion.seams) * D.motion.baked), size: .5 }], U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: .02, cone: true }))]
+  const places = {}, lamps = [[{ at: U.uPourAt.value, colour: U.uPourCol.value, size: .3 }, { at: U.uDoorAt.value, colour: U.uDoorCol.value.clone().multiplyScalar(opened(D.motion)), size: .5 }], U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: .02, cone: true }))]
   const measured = (node) => { const c = probes.cube(node), { left, seen } = split(places[node], c, lamps); return { uCube: { value: c }, uLeft: { value: left }, uSeen: { value: seen }, uRest: { value: new THREE.Matrix4() } } }
   const of = (name, kind, node = '') => {
     const key = `${name} ${kind} ${node}`; if (all.has(key)) return all.get(key); const L = LOOK[name] || LOOK.steel, define = kind === 'mapped' || kind === 'level' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' }, p = L.pic || name; let m

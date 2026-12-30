@@ -146,11 +146,11 @@ export function catVoice(sounds, who, rate) {
 ```
 
    In `src/audio/bank.js` add `import { catVoice } from './meow.js'` at the top, and directly above `return { sounds, files }` the line `catVoice(sounds, 'mako', rate)`. The announcer and the crowd now leave out the name Mako: the code asks first whether a sound is there.
-5. The loading picture still shows the characters of the original. See "First picture" below.
+5. The loading picture still shows the free Sable and Mako. See "First picture" below.
 
 ## Change the look, the sound and the levels
 
-- **First picture**: `public/first/wide.jpg` (1920 x 1080) and `public/first/tall.jpg` (1080 x 1920, upright phones) are the loading picture and show the original's Mixamo characters, and so does `cover.jpg` (1920 x 1080). Replace all three under the same names. The loading picture fades into the title, so take it from there: the script under "Check your remix" does it.
+- **First picture**: `public/first/wide.jpg` (1920 x 1080) and `public/first/tall.jpg` (1080 x 1920, upright phones) are the loading picture and show the free Sable and Mako. `cover.jpg` (1920 x 1080) still shows the original's Mixamo characters. Replace all three under the same names. `recorded/first/` holds the original's own loading pictures, which a remix never uses. The loading picture fades into the title, so take it from there: the script under "Check your remix" does it.
 - **Title**: `<title>` in `index.html`. The logo is drawn in `src/ui/logo.js`: `LAST` and `RITES` share the long T of a dagger, so the first word must end in T and the second must begin with RIT, unless you rewrite `draw`. The call before a finisher is `finish` in `BIG`, `src/ui/calls.js`, with all other announcements; the voice for it is `call_rites`.
 - **Interface colours**: `--bone`, `--dim`, `--hot`, `--ember` on the second line of `src/ui/ui.css`. Hints: `LESSONS` in `src/game/hints.js`.
 - **Light and mood**: the lamps `key`, `pour`, `door`, `moon` and the table `MOODS` in `src/stage/index.js` (fight, super, finish). The light on the hall itself is baked into `public/stage/`: moving a wall or a machine leaves its light behind, and baking again needs Blender. There is one hall. Colours of the crowd, of lamps and of moods change the place the easiest way.

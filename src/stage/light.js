@@ -19,6 +19,14 @@ export function split(at, all, lamps) {
   return { left, seen }
 }
 
+// how much light came through the door of the furnace in the bake: it stood open a little, and its seams always glow (motion in furnace.json)
+export const opened = ({ seams, baked }) => seams + (1 - seams) * baked
+// How strong the cold and the hot half of the measured light are on the fighters. In a scene the place gets darker (gain), they do not: a face has to be read there as well.
+// share: how much of each half is the bounce of a lamp that changes by itself (bake.json). lamps: how strong these burn now, 1: as in the bake. A lamp that is out sends nothing back from the walls
+export function onFighters({ cool, hot }, flash = 1, { key = 0, pour = 0, furnace = 0 } = {}, lamps = { key: 1, pour: 1, furnace: 1 }) {
+  return [cool * (1 - key) + key * lamps.key, hot * flash * (1 - pour - furnace) + pour * lamps.pour + furnace * lamps.furnace]
+}
+
 // raw: field.bin, one byte per colour (see tight() in tools/stage/bake.py), 36 bytes per point: six sides cold, six sides hot. bake: bake.json
 export function createLight({ raw, bake } = {}) {
   let meta = bake?.field; const parts = meta?.parts || [], people = meta?.people || 0; if (!meta || raw?.byteLength !== (meta.volumes.reduce((n, v) => n + many(v), 0) + parts.length + people) * 36) meta = null
