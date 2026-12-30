@@ -8,7 +8,7 @@ import { availableFighters, createFighterOf } from '../fighter/cast.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
-import { Aim, limbs as striking } from '../anim/mocap/aim.js'
+import { Aim, behind, blows } from '../anim/mocap/aim.js'
 import { EDGE, BARS } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Moods } from './moods.js'
@@ -27,7 +27,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)), roster = await availableFighters()
-  let mocap = cast.every((h) => h.mocap); const apart = new Apart(), moods = new Moods(cast)
+  // solid: both have a body of balls, so blows end on it and nobody stands in the other one. Only the plain free figures have none
+  let mocap = cast.every((h) => h.mocap), solid = cast.every((h) => h.balls); const apart = new Apart(), moods = new Moods(cast)
   // Windups track the casting hands up to the simulation's release frame.
   function gather(i, h, f, a) {
     if (f.state !== 'attack') return
@@ -44,7 +45,9 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   cast.forEach(add)
   function dressPair() {
     cast.forEach((h, i) => {
-      if (h.mocap) h.anim.lane = cast[0].who === cast[1].who ? (i ? .04 : -.04) : LANE[h.who]
+      // her rig keeps to the lane the other one leaves free
+      const lane = h.mocap ? (cast[0].who === cast[1].who && cast[1 - i].mocap ? (i ? .04 : -.04) : LANE[h.who]) : cast[1 - i].mocap ? -LANE[cast[1 - i].who] : i ? .04 : -.04
+      if (h.mocap) h.anim.lane = lane; else h.body.lane?.(lane)
       const mirror = i === 1 && cast[0].body.who === h.body.who
       if (h.body.mirror) return h.body.mirror(mirror)
       for (const mesh of h.body.meshes) {
@@ -57,16 +60,16 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     })
   }
   dressPair()
-  let aim = mocap ? new Aim(cast) : null
+  let aim = solid ? new Aim(cast) : null
   const loader = pairLoader(cast, load, (next, retired, made) => {
     world.releaseCast?.()
     for (const h of retired) { post.motion?.drop(h.body.group); h.body.dispose() }
     made.forEach(add)
     // The cinematic director and event listeners retain this exact array.
     cast.splice(0, 2, ...next)
-    world.mocap = mocap = cast.every((h) => h.mocap)
+    world.mocap = mocap = cast.every((h) => h.mocap); solid = cast.every((h) => h.balls)
     dressPair()
-    world.aim = aim = mocap ? new Aim(cast) : null
+    world.aim = aim = solid ? new Aim(cast) : null; landed = null
     post.motion?.cut()
   }, dress)
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
@@ -89,15 +92,16 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   // both stand where the rules have them, but never inside each other
   function stand(m, spots, df, real, scene) {
     const [p, q] = m.f, on = (f) => f.state === 'attack'
-    if (scene) { apart.clear(); cast.forEach((h) => h.body.put(h.place)); return }
+    if (scene) { apart.clear(); cast.forEach((h, i) => h.body.put(mocap || !h.mocap ? h.place : spots[i].x)); return }
+    cast.forEach((h, i) => { const f = m.f[i], o = m.f[1 - i]; h.balls.past = h.through?.(f, o) ? blows(h, f, 0) : null })
     apart.land = m.f.map((f) => (f.y > 0 && f.vy < 0 ? Math.max(1, f.y / -f.vy * 60) : Infinity))
     const [a, b] = m.f.map((f) => LIES.test(f.state))          // who lies on the floor stays there, the other one steps aside
     if (FREE.test(p.state) || FREE.test(q.state) || (a && b)) apart.fade(df); else apart.solve([spots[0].x, spots[1].x], cast.map((h) => h.face), cast.map((h) => h.balls), a ? [0, 1] : b ? [1, 0] : on(p) === on(q) ? [.5, .5] : on(p) ? [.35, .65] : [.65, .35], df, EDGE + .1)
     if (df > 0) aim.update(m, apart, df); cast.forEach((h, i) => { spots[i].x += apart.off[i] + apart.reach[i] })
     // while both stand still after a blow, the body gives way and the limb stays on it and drives it. left: metres it may still follow, a freeze is a freeze
     if (landed) {
-      const { by, side } = landed, h = cast[by], o = cast[side], limbs = striking(h.anim.clips[h.clip], m.f[by].hitDone - 1), dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
-      if (limbs.length && !m.f[by].def?.quakeAt) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs); if (landed && g.gap > .004 && g.gap < .5) { const go = Math.min(g.gap * (1 - Math.exp(-real * 24)), Math.max(0, room(h.balls, o.balls, dir, limbs)), landed.left) * dir; landed.left -= Math.abs(go); apart.reach[by] += go; spots[by].x += go } }
+      const { by, side } = landed, h = cast[by], o = cast[side], limbs = blows(h, m.f[by], m.f[by].hitDone - 1), parts = behind(h, m.f[by], m.f[side], o.balls), dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
+      if (limbs.length && !m.f[by].def?.quakeAt) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs, .75, parts); if (landed && g.gap > .004 && g.gap < .5) { const go = Math.min(g.gap * (1 - Math.exp(-real * 24)), Math.max(0, room(h.balls, o.balls, dir, limbs, parts)), landed.left) * dir; landed.left -= Math.abs(go); apart.reach[by] += go; spots[by].x += go } }
     }
     // in the freeze after a blow every picture is looked at. What is still inside the other body comes out at once, and the one who was hit gives way
     if (m.stop > 0) { cast.forEach((h, i) => h.balls.put(spots[i].x, h.face)); apart.out([spots[0].x, spots[1].x], cast.map((h) => h.balls), on(p) === on(q) ? [.5, .5] : on(p) ? [0, 1] : [1, 0], EDGE + .1).forEach((v, i) => { spots[i].x += v }) }
@@ -117,10 +121,10 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     listen(events) {
       // Anchor sparks to the approaching limb before effects and camera hear the event.
       for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
-        if (!mocap || e.move === 'shot' || e.scene || e.placed || e.by === undefined) return
+        if (!solid || e.move === 'shot' || e.scene || e.placed || e.by === undefined) return
         // A deflected limb must be free to recoil instead of following the defender.
         landed = name === 'parry' ? null : { by: e.by, side: e.side, left: .12 }
-        const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.body.group.position.x, o.face), h.face))
+        const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.x, o.face), h.face))
         if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
       })
       feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events)
@@ -135,13 +139,14 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         if (o?.tape) { h.before ??= h.face; h.face = o.face; h.place = o.x; h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         const x = lerp(f.prevX, f.x, still), y = lerp(f.prevY, f.y, still)
-        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0)) }; if (mocap && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
+        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0)) }; if (solid && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
         h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face }); h.seen = true
+        h.body.shape?.(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
-      if (mocap) stand(m, spots, df, real, !!(over[0] && over[1]))
+      if (solid) stand(m, spots, df, real, !!(over[0] && over[1]))
       else cast.forEach((h, i) => {
         // A recorded body needs a separate root, a procedural rig already
         // has world travel in its pose. Contact solvers require like rigs.
@@ -150,8 +155,8 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       })
       moods.update(m, over, real)
       cast.forEach((h, i) => {
-        if (h.id === 'ranger') h.body.setPose(m.f[i], h.face, still, dt, real, spots[1 - i].x)
-        else h.body.setPose(h.anim.rig, h.face, dt)
+        h.x = spots[i].x; if (!h.body.shape) return h.body.setPose(h.anim.rig, h.face, dt)
+        const f = m.f[i], o = cast[1 - i]; if (solid && !over[i]) h.body.land(f, o.balls.put(spots[1 - i].x, o.face), f.face, { met: !!aim.at[i], guarded: !h.through(f, m.f[1 - i]), df }); h.body.setPose(dt, real)
       })
       const targets = cast.map(eye)
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })

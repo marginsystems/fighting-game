@@ -9,8 +9,9 @@ import {drive,kickTime,stepIn} from './neural/motion.js'
 import {bridge,momentum} from './neural/predict.js'
 import { FOOTWORK } from './footwork.js'
 import { KICKS, prepareKicks } from './kicks.js'
-import { REACTIONS } from './reactions.js'
-import {IX} from '../src/anim/rig.js'
+import { REACTIONS, FALLS, fallOf } from './reactions.js'
+import { lead } from './blow.js'
+import {IX,N,Rig} from '../src/anim/rig.js'
 import {choose} from '../src/view/driver.js'
 import {qmul,qinv,Q0,nlerp,mix3} from '../src/math.js'
 import {createTakes} from './runtime/takes.mjs'
@@ -28,7 +29,7 @@ skeleton.bones[0].at[1]=(stock.bones[0].at[1]-stock.sole)*ratio+.026
 // Pose extraction is the inverse of the game's bind transform. All meshes
 // still use Last Rites' joints, materials, probe volume and live lighting.
 export function boxer(body,root){
-  const anim=new Animator(skeleton,{...base,CLIPS:{...base.CLIPS,...FOOTWORK,...KICKS,...REACTIONS,lightning:LIGHTNING,guard:COVER}})
+  const anim=new Animator(skeleton,{...base,CLIPS:{...base.CLIPS,...FOOTWORK,...KICKS,...REACTIONS,...FALLS,lightning:LIGHTNING,guard:COVER}})
   drive(prepareKicks(anim,IX))
   const rig=anim.rig, {bones}=skeleton, q=[], pos=new Vector3(), rot=new Quaternion(), scale=new Vector3()
   body.fit.pose({p:bones.map(()=>[0,0,0]),q:bones.map(()=>Q0)},[],q)
@@ -44,6 +45,24 @@ export function boxer(body,root){
   const guard=make({hand:1,y:1.54,z:.85})
   const normal=anim.play.bind(anim),cut=anim.cut.bind(anim)
   const visible=['root','head','handL','handR','toeL','toeR'].map(n=>rig.ix.get(n))
+  // The picture of the contact, asked ahead of time. It touches nothing that is on its way.
+  const ahead={rig:new Rig(skeleton),v:new Float32Array(N)}
+  anim.peek=def=>{
+    const at=def.hits[0].from
+    if(def.hand&&current){
+      const out={p:[],q:[]}
+      apply(current,at)
+      for(const {node,back} of map){
+        node.matrixWorld.decompose(pos,rot,scale)
+        out.p.push(pos.toArray());out.q.push(qmul(rot.toArray(),back))
+      }
+      return out
+    }
+    const name=anim.clips[def.motion]?def.motion:'idle'
+    const t=name==='frontKick'||name==='roundKick'?kickTime(name,at,def.total,at):at
+    anim.clips[name].at(t,ahead.v)
+    return ahead.rig.solve(ahead.v,0,0)
+  }
   const signature=(pose,x)=>visible.flatMap(i=>[pose[i][0]-x,pose[i][1],pose[i][2]])
   let lastPose=null,oldPose=null,interval=1
   let current=null,last=null,prior=null,age=0,duration=0
@@ -69,7 +88,7 @@ export function boxer(body,root){
     if(last!==active){
       if(last!==null){
         prior={p:rig.p.map(v=>v.slice()),q:rig.q.map(v=>v.slice()),x:anim.place}
-        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:7
+        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:p.name.startsWith('float')?3.5:7
         cut()
       }
       last=active
@@ -108,18 +127,44 @@ export function boxer(body,root){
 }
 export function driver(id,anim,body){
   return {who:"sable",id,clock:0,cycle:0,face:0,mocap:false,anim,body,bone:b=>body.where(b),
-    choose(h,f,a,df,foe){
+    choose(h,f,a,df,foe,freeze=0){
       const dir=f.state==='walk'?f.walkDir:0
       if(dir!==h.stepDir){h.cycle=0;h.stepDir=dir}
       const pose=choose(h,f,a,df)
+      // While a blow stands still the body it met already gives way. The
+      // borrowed steps are paid back afterwards, so nothing moves twice.
+      const hurt=f.state==='hit'||f.state==='guard'||f.state==='float'
+      if(h.met!==f.state+f.count){
+        // Struck again in the air she stays on her back.
+        const falls=f.state==='float'
+        if(falls){h.again=h.falls;h.fall=h.falls?h.fall:fallOf(f)}
+        h.falls=falls
+        h.met=f.state+f.count;h.give=0
+      }
+      if(f.state==='float'){
+        pose.name=h.fall
+        // The rules say how high she is, and that alone says how far the fall has come.
+        const y=f.prevY+(f.y-f.prevY)*a
+        pose.t=f.vy>0?50*(1-f.vy/Math.max(f.vy0,.5)):50+50*(1-y/Math.max(f.top,.05))
+        if(f.off||f.bounced)pose.t=Math.max(pose.t,46)
+        pose.t=Math.min(100,Math.max(0,pose.t))
+        if(h.again)pose.t=40+pose.t*.6
+        pose.blend=h.again||f.off||f.bounced?5:3
+      }else if(f.state==='hit')pose.blend=1.6
+      if(freeze>0&&hurt){
+        h.give+=((f.state==='guard'?3:2.6)-h.give)*(1-Math.exp(-freeze*24))
+        pose.reactionStep=freeze*36
+      }
+      if(h.give&&f.state!=='float'&&pose.t<8)pose.t=Math.min(8,pose.t+h.give*(1-Math.min(1,pose.t/8)))
       if(f.state==='attack'&&f.def?.motion){
         pose.name=f.def.motion
         if(pose.name==='frontKick'||pose.name==='roundKick'){
-          pose.t=kickTime(pose.name,f.def.hits[0].from,f.def.total,pose.t)
+          pose.t=kickTime(pose.name,f.def.hits[0].from,f.def.total,lead(f.def,pose.t))
         }
       }
       if(f.state==='attack'&&f.def?.hand){
         if(anim.seen!==f.stroke){anim.start(f.stroke,Math.abs(f.x-foe.x));anim.seen=f.stroke}
+        pose.t=lead(f.def,pose.t)
         pose.punch=true
       }
       return pose

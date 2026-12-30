@@ -26,19 +26,20 @@ export class Balls {
 // how far the two are moved apart along dir in this picture. Only parts that really touch count, and nobody goes much further than the parts are inside each other: what is left follows in the next pictures.
 // So two limbs that pass each other do not throw both bodies through the hall, and a leg in a belly is still out after three pictures.
 export function press(a, b, dir) {
-  const A = a.xyz, B = b.xyz, ca = a.core * 4, cb = b.core * 4; let most = 0
+  const A = a.xyz, B = b.xyz, ca = a.core * 4, cb = b.core * 4, past = a.past || b.past; let most = 0
   for (let i = 0; i < A.length; i += 4) for (let j = 0; j < B.length; j += 4) {
+    if (past && ((j >= cb && a.past?.includes(a.list[i / 4][4])) || (i >= ca && b.past?.includes(b.list[j / 4][4])))) continue          // a fist that goes past the arms to the body behind them
     const r = A[i + 3] + B[j + 3], x = (B[j] - A[i]) * dir, y = A[i + 1] - B[j + 1], z = A[i + 2] - B[j + 2], s = y * y + z * z, h = r * r - s; if (h <= 0 || x * x >= h) continue
     const go = Math.min(Math.sqrt(h) - x, (r - Math.sqrt(x * x + s)) * (i < ca || j < cb ? TRUNK : LIMBS)); if (go > most) most = go
   }
   return most
 }
 // the space between the striking bones of a and the front of b, seen along dir. Infinity when they pass each other
-export function gap(a, b, dir, only, deep = .75) {          // deep: how much it counts that they pass beside each other
-  const A = a.xyz, B = b.xyz; let best = Infinity, at = null
+export function gap(a, b, dir, only, deep = .75, n = b.list.length) {          // deep: how much it counts that they pass beside each other, n: only the first balls of b, for a blow that goes past the arms
+  const A = a.xyz, B = b.xyz, end = n * 4; let best = Infinity, at = null
   for (let i = 0; i < A.length; i += 4) {
     if (!only.includes(a.list[i / 4][4])) continue
-    for (let j = 0; j < B.length; j += 4) { const r = A[i + 3] + B[j + 3] * 1.0, y = A[i + 1] - B[j + 1], z = (A[i + 2] - B[j + 2]) * deep, h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g < best) { best = g; at = [B[j] - dir * B[j + 3], A[i + 1], A[i + 2]] } }
+    for (let j = 0; j < end; j += 4) { const r = A[i + 3] + B[j + 3] * 1.0, y = A[i + 1] - B[j + 1], z = (A[i + 2] - B[j + 2]) * deep, h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g < best) { best = g; at = [B[j] - dir * B[j + 3], A[i + 1], A[i + 2]] } }
   }
   return { gap: best, at }
 }
@@ -65,20 +66,20 @@ export function reached(b, dir) {
 }
 
 // so far a can go along dir before any part of it runs into b, but for the bones that strike. Parts that are already past each other do not count
-export function room(a, b, dir, strikes) {
-  const A = a.xyz, B = b.xyz; let best = Infinity
-  for (let i = 0; i < A.length; i += 4) { if (strikes.includes(a.list[i / 4][4])) continue; for (let j = 0; j < B.length; j += 4) { const r = A[i + 3] + B[j + 3], y = A[i + 1] - B[j + 1], z = A[i + 2] - B[j + 2], h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g > -.25 && g < best) best = g } }
+export function room(a, b, dir, strikes, n = b.list.length) {
+  const A = a.xyz, B = b.xyz, end = n * 4; let best = Infinity
+  for (let i = 0; i < A.length; i += 4) { if (strikes.includes(a.list[i / 4][4])) continue; for (let j = 0; j < end; j += 4) { const r = A[i + 3] + B[j + 3], y = A[i + 1] - B[j + 1], z = A[i + 2] - B[j + 2], h = r * r - y * y - z * z; if (h <= 0) continue; const g = (B[j] - A[i]) * dir - Math.sqrt(h); if (g > -.25 && g < best) best = g } }
   return best
 }
 
 // how much of the way each one gives: share as asked for, but nobody goes through a wall. at: both places, dir: from the first to the second
 export const split = (share, at, dir, edge) => { const wall = (i) => Math.abs(at[i]) > edge - .02 && Math.sign(at[i]) === (i ? dir : -dir); return wall(1) ? [1, 0] : wall(0) ? [0, 1] : share }
 
-// Two places, softly corrected. off[i]: metres a fighter stands beside the place of the rules. reach[i]: metres gone toward the other one so that a blow touches (aim.js), lift[i]: metres a body that flies is moved up or down for the same reason, going[i]: still on the way there, nothing pulls back yet, land[i]: steps until a falling body is on the floor
+// Two places, softly corrected. off[i]: metres a fighter stands beside the place of the rules. reach[i]: metres gone toward the other one so that a blow touches (aim.js), lift[i]: metres a body that flies is moved up or down for the same reason, going[i]: still on the way there, nothing pulls back yet, ahead[i]: makes room for a blow that is about to land (aim.js), land[i]: steps until a falling body is on the floor
 export class Apart {
-  constructor() { this.off = [0, 0]; this.reach = [0, 0]; this.lift = [0, 0]; this.going = [false, false]; this.land = [Infinity, Infinity] }
-  clear() { this.off.fill(0); this.reach.fill(0); this.lift.fill(0); this.going.fill(false) }
-  fade(df) { for (let i = 0; i < 2; i++) { this.off[i] *= Math.exp(-.13 * df); if (this.going[i]) continue; const r = this.reach[i]; this.reach[i] -= Math.sign(r) * Math.min(Math.abs(r) * (1 - Math.exp(-.2 * df)), BACK * df); this.lift[i] *= Math.max(0, Math.min(Math.exp(-.12 * df), 1 - df / this.land[i])) } }          // nothing is left of the lift when a body meets the floor
+  constructor() { this.off = [0, 0]; this.reach = [0, 0]; this.lift = [0, 0]; this.going = [false, false]; this.ahead = [false, false]; this.land = [Infinity, Infinity] }
+  clear() { this.off.fill(0); this.reach.fill(0); this.lift.fill(0); this.going.fill(false); this.ahead.fill(false) }
+  fade(df) { for (let i = 0; i < 2; i++) { if (!this.ahead[i]) this.off[i] *= Math.exp(-.13 * df); if (this.going[i]) continue; const r = this.reach[i]; this.reach[i] -= Math.sign(r) * Math.min(Math.abs(r) * (1 - Math.exp(-.2 * df)), BACK * df); this.lift[i] *= Math.max(0, Math.min(Math.exp(-.12 * df), 1 - df / this.land[i])) } }          // nothing is left of the lift when a body meets the floor
   // x: places of the rules, face, balls of both, share: how much of the way each one gives (0..1), df: steps since the last picture, edge: the walls
   solve(x, face, balls, share, df, edge) {
     const dir = x[1] >= x[0] ? 1 : -1; this.fade(df)

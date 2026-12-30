@@ -18,19 +18,21 @@ export const REACTIONS = {
   // Short straight. The chin yields first, hips load slightly later.
   hitHigh: take(
     [0, { ...guard, head: [13, 6, 2] }],
-    [2, { head: [17, -3, 5], neck: [0, -12, -6], chest: [7, -4, -3] }],
-    [6, { root: [-.129, -.112, -.004], turn: [21, 3, 0], waist: [2, 4, 2], chest: [8, -6, -3], head: [15, -2, 3], aL: [.42, 9, 10, 18], aR: [.49, 7, 7, 15] }],
-    [9, { root: [-.134, -.118, -.002], head: [12, 5, 2], neck: [0, -7, -6], aR: [.46, 11, 7, 17] }],
+    [2, { root: [-.128, -.110, -.005], head: [18, -9, 5], neck: [0, -15, -6], chest: [8, -8, -3] }],
+    [6, { root: [-.155, -.116, -.004], turn: [22, 0, 0], waist: [2, 0, 2], chest: [9, -9, -3], head: [16, -5, 3], aL: [.46, -2, 11, 20], aR: [.51, -2, 9, 17] }],
+    [9, { root: [-.156, -.124, -.002], chest: [7, -4, -3], head: [13, 5, 2], neck: [0, -7, -6], aR: [.47, 5, 7, 17] }],
     [15, { ...guard, root: [-.115, -.124, -.006], head: [9, 12, 2], aL: [.43, 9, 9, 17] }],
     ready(22)
   ),
-  // Hook. Brief lift and cheek turn, then a late shoulder roll and cover.
+  // Hook or a boot to the head. The chin goes, the guard comes open, the
+  // rear foot catches her a step further back and she covers up again.
   hitHigh2: take(
-    [0, { ...guard, head: [16, 5, 4] }],
-    [3, { turn: [22, 4, 1], waist: [4, 3, 2], chest: [11, -6, -1], neck: [5, -14, -6], head: [32, -7, 8], aL: [.45, 5, 7, 22] }],
-    [7, { root: [-.144, -.107, .013], turn: [26, 1, 2], waist: [6, 3, 3], chest: [13, -7, 0], neck: [7, -12, -5], head: [46, -5, 11], aL: [.426, 9, 6, 21], aR: [.515, 13, 4, 16] }],
-    [11, { root: [-.163, -.124, .018], turn: [27, 2, 3], waist: [6, 3, 2], chest: [10, -4, -1], neck: [4, -9, -5], head: [36, 3, 7], aL: [.42, 14, 12, 18], aR: [.515, 16, 3, 18] }],
-    [17, { ...guard, root: [-.141, -.158, .008], turn: [23, 9, 1], chest: [6, 4, -2], head: [18, 17, 4], aL: [.426, 12, 9, 18], aR: [.46, 11, 5, 16] }],
+    [0, { ...guard, head: [18, -2, 5] }],
+    [3, { root: [-.165, -.100, .004], turn: [27, -7, 3], waist: [5, -5, 2], chest: [14, -13, 1], neck: [6, -17, -5], head: [40, -20, 11], aL: [.60, -8, 18, 26], hL: ['half', 40, 0, 0], aR: [.58, -10, 20, 24], hR: ['half', 40, 0, 0], pR: [-.340, .272, 37, .045, 14, 4] }],
+    [7, { root: [-.235, -.128, .012], turn: [32, -11, 4], waist: [7, -7, 3], chest: [16, -15, 1], neck: [6, -15, -5], head: [48, -17, 13], aL: [.70, -30, 16, 30], aR: [.66, -32, 28, 26], pL: [.235, -.170, -7, 0, -9, 0], pR: [-.440, .275, 39, 0, 4, 3] }],
+    [12, { root: [-.245, -.172, .016], turn: [30, -3, 4], waist: [6, -1, 2], chest: [11, -7, 0], neck: [4, -10, -5], head: [36, 0, 9], aL: [.62, -20, 14, 26], aR: [.58, -18, 18, 22], pL: [.215, -.170, -7, 0, -3, 0] }],
+    [19, { ...guard, root: [-.205, -.176, .008], turn: [25, 8, 1], chest: [6, 3, -2], head: [20, 17, 4], aL: [.47, 4, 10, 19], aR: [.49, 3, 8, 17], pL: [.215, -.170, -7, 0, 0, 0], pR: [-.440, .275, 39, 0, 8, 3] }],
+    [24, { root: [-.155, -.146, 0], pL: [.232, -.171, -7, .022, 4, -1], pR: [-.36, .272, 37, .030, 10, 3] }],
     ready(28)
   ),
   // Body contact at the elbow. Keep the far glove by the face as the
@@ -43,14 +45,15 @@ export const REACTIONS = {
     [16, { ...guard, root: [-.122, -.125, -.005], aL: [.43, 9, 7, 15] }],
     ready(23)
   ),
-  // Heavier body contact. The pelvis gives ground before the shoulders
-  // curl forward. The glove returns before the knees straighten.
+  // Heavier body contact. The pelvis gives ground before the shoulders fold
+  // over the blow, and both arms come down to where it hurt.
   hitMid2: take(
     [0, { ...guard, turn: [20, 7, 0] }],
-    [3, { root: [-.164, -.131, -.003], turn: [20, 10, -1], waist: [0, 9, 2], chest: [4, 5, -4], head: [9, 12, 0], aL: [.41, 1, 9, 15], aR: [.47, 8, 8, 12] }],
-    [8, { root: [-.202, -.181, -.015], turn: [15, 15, -2], waist: [-3, 12, 2], chest: [1, 9, -4], neck: [0, -11, -6], head: [5, 21, -4], aL: [.385, -7, 10, 7], aR: [.442, 9, 8, 10] }],
-    [12, { root: [-.191, -.19, -.021], turn: [14, 16, -3], waist: [-3, 12, 2], chest: [2, 9, -5], head: [5, 23, -6], aL: [.41, -2, 11, 9], aR: [.444, 12, 9, 12] }],
-    [19, { ...guard, root: [-.158, -.156, -.014], turn: [18, 10, -2], chest: [4, 5, -4], head: [8, 15, -1], aL: [.425, 8, 8, 15], aR: [.46, 11, 8, 11] }],
+    [3, { root: [-.195, -.135, -.003], turn: [20, 14, -1], waist: [0, 12, 2], chest: [4, 10, -4], head: [9, 18, 0], aL: [.44, -8, 9, 15], aR: [.48, 0, 8, 12], pR: [-.335, .272, 37, .040, 12, 4] }],
+    [8, { root: [-.275, -.205, -.015], turn: [15, 22, -2], waist: [-3, 16, 2], chest: [1, 15, -4], neck: [0, -8, -6], head: [5, 27, -4], aL: [.42, -34, 12, 7], aR: [.45, -22, 10, 10], pL: [.232, -.170, -7, 0, -4, 0], pR: [-.430, .275, 39, 0, 8, 3] }],
+    [13, { root: [-.265, -.218, -.021], turn: [14, 22, -3], waist: [-3, 16, 2], chest: [2, 14, -5], head: [5, 27, -6], aL: [.43, -26, 13, 9], aR: [.45, -14, 11, 12], pL: [.215, -.170, -7, 0, -2, 0] }],
+    [20, { ...guard, root: [-.205, -.176, -.014], turn: [18, 12, -2], chest: [4, 6, -4], head: [8, 17, -1], aL: [.425, 4, 8, 15], aR: [.46, 7, 8, 11], pL: [.215, -.170, -7, 0, 0, 0], pR: [-.430, .275, 39, 0, 8, 3] }],
+    [25, { root: [-.155, -.145, -.008], pL: [.232, -.171, -7, .022, 4, -1], pR: [-.36, .272, 37, .030, 10, 3] }],
     ready(30)
   ),
   // Game-specific deductions. Neither shot shows clear below-belt impacts.
@@ -69,3 +72,43 @@ export const REACTIONS = {
     [22, { from: 'crouch' }]
   ),
 }
+
+// How she goes down. t: 0 leaves the floor, 50 the top of the way, 100 touches the floor. In the free bodies' own falls the
+// hips stay at standing height until the landing, so she lay in the air and dropped a metre in three pictures. Here the body
+// sinks on the way: at 100 it is where the clip 'down' starts.
+const loose = { hL: ['relax', 60, 0, 0], hR: ['relax', 60, 0, 0] }
+export const FALLS = {
+  // thrown up from the front: the chin leads, the back arches, the legs come after
+  float: take(
+    [0, { from: 'lying', ...loose, root: [-.05, .01, 0], tip: -24, turn: [36, -14, 0], chest: [6, -16, 0], neck: [0, -14, 0], head: [20, -30, 8], aL: [.88, -8, 8, 40], aR: [.86, 0, 44, 40], kL: [.94, -68, -6, 40, 14], kR: [.97, -82, 12, 44, 12] }],
+    [25, { root: [-.06, -.03, 0], tip: -52, aL: [.95, 34, 6, 40], aR: [.92, 44, 42, 40], kL: [.89, -50, -7, 40, 14], kR: [.94, -66, 13, 44, 12] }],
+    [50, { root: [-.05, -.24, 0], tip: -78, turn: [34, -11, 0], chest: [6, -13, 0], head: [30, -22, 10], aL: [.95, 56, -6, 40], aR: [.94, 68, 54, 40], kL: [.85, -48, -8, 40, 14], kR: [.93, -63, 14, 44, 12] }],
+    [75, { root: [-.04, -.62, 0], tip: -92, turn: [32, -9, 0], aL: [.95, 63, -26, 40], aR: [.94, 72, 70, 40], kL: [.82, -44, -8, 40, 17], kR: [.91, -60, 14, 44, 13] }],
+    [100, { root: [-.03, -.79, 0], tip: -96, turn: [30, -8, 0], head: [30, -20, 10], aL: [.95, 52, -46, 40], aR: [.94, 66, 74, 40], kL: [.80, -44, -8, 40, 20], kR: [.90, -59, 14, 44, 14] }]
+  ),
+  // the feet are taken away: low and short, the hips drop at once
+  floatTrip: take(
+    [0, { from: 'lying', ...loose, root: [-.05, -.08, 0], tip: -14, turn: [34, 2, 0], chest: [6, 6, 0], neck: [0, -4, 0], head: [18, 6, 6], aL: [.86, -20, 10, 40], aR: [.84, -10, 50, 40], kL: [.95, -58, -6, 40, 14], kR: [.97, -72, 12, 44, 12] }],
+    [25, { root: [-.08, -.27, 0], tip: -46, aL: [.93, 16, -10, 40], aR: [.92, 26, 50, 40], kL: [.90, -40, -7, 40, 14], kR: [.94, -54, 13, 44, 12] }],
+    [50, { root: [-.07, -.50, 0], tip: -74, chest: [6, 2, 0], head: [26, 10, 8], aL: [.95, 18, -40, 40], aR: [.94, 34, 60, 40], kL: [.85, -42, -8, 40, 14], kR: [.92, -56, 14, 44, 12] }],
+    [75, { root: [-.05, -.71, 0], tip: -89, chest: [6, -4, 0], head: [30, 2, 10], kL: [.82, -44, -8, 40, 17], kR: [.91, -58, 14, 44, 13] }],
+    [100, { root: [-.03, -.79, 0], tip: -94, chest: [6, -10, 0], head: [30, -14, 10], aL: [.95, 28, -58, 40], aR: [.94, 58, 68, 40], kL: [.80, -45, -8, 40, 20], kR: [.90, -59, 14, 44, 14] }]
+  ),
+  // turned about her own axis by a round blow
+  floatSpin: take(
+    [0, { from: 'lying', ...loose, root: [-.05, 0, 0], tip: -30, spin: 0, turn: [50, -10, 0], chest: [20, -10, 0], head: [60, -18, 10], aL: [.93, 12, 26, 40], aR: [.92, 6, 90, 40], kL: [.94, -66, -6, 50, 14], kR: [.96, -82, 12, 50, 12] }],
+    [50, { root: [-.05, -.26, 0], tip: -76, spin: 205, aL: [.95, 40, 20, 40], aR: [.94, 30, 100, 40], kL: [.90, -58, -7, 48, 14], kR: [.94, -74, 13, 48, 12] }],
+    [75, { root: [-.04, -.63, 0], tip: -91, spin: 300, turn: [36, -9, 0], chest: [12, -10, 0], head: [40, -18, 10], aL: [.95, 52, -14, 40], aR: [.94, 48, 84, 40], kL: [.85, -52, -8, 44, 18], kR: [.92, -66, 14, 46, 14] }],
+    [100, { root: [-.03, -.79, 0], tip: -95, spin: 360, turn: [30, -8, 0], chest: [6, -10, 0], head: [30, -16, 10], aL: [.95, 40, -54, 40], aR: [.94, 60, 70, 40], kL: [.81, -46, -8, 40, 20], kR: [.90, -60, 14, 44, 14] }]
+  ),
+  // struck from above: the head goes down, the knees give way and she sits down hard before she is on her back
+  floatDown: take(
+    [0, { from: 'lying', ...loose, root: [-.05, -.12, 0], tip: 0, turn: [32, 12, 0], chest: [2, 12, 0], neck: [0, 4, 0], head: [16, 22, 4], aL: [.84, -40, 6, 40], aR: [.82, -34, 44, 40], kL: [.92, -74, -5, 40, 14], kR: [.94, -96, 12, 48, 12] }],
+    [25, { root: [-.11, -.33, 0], tip: -14, chest: [4, 14, 0], head: [18, 26, 5], aL: [.86, -34, -6, 40], aR: [.86, -26, 50, 40], kL: [.86, -58, -6, 40, 14], kR: [.88, -78, 12, 48, 12] }],
+    [50, { root: [-.13, -.56, 0], tip: -44, chest: [6, 8, 0], neck: [0, 2, 0], head: [22, 22, 7], aL: [.92, -22, -36, 40], aR: [.90, -8, 60, 40], kL: [.84, -46, -7, 40, 16], kR: [.89, -62, 13, 46, 13] }],
+    [75, { root: [-.08, -.73, 0], tip: -74, chest: [6, -2, 0], neck: [0, 0, 0], head: [27, 8, 9], aL: [.95, 4, -54, 40], aR: [.93, 30, 66, 40], kL: [.82, -45, -8, 40, 18], kR: [.90, -60, 14, 44, 14] }],
+    [100, { root: [-.03, -.79, 0], tip: -93, chest: [6, -10, 0], head: [30, -14, 10], aL: [.95, 28, -60, 40], aR: [.94, 58, 66, 40], kL: [.80, -46, -8, 40, 20], kR: [.90, -60, 14, 44, 14] }]
+  )
+}
+// Which one it is. It stays the same until she lies, also when she is struck again in the air
+export const fallOf = (f) => (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.vy0 < 4.7 ? 'floatTrip' : 'float')

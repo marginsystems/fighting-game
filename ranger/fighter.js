@@ -3,6 +3,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {loadMage} from './mageWardrobe.js'
 import {mageRig} from './mageRig.js'
 import {createMageFace} from './wardrobe/mage-face.ts'
+import {strikes, punchOf, raise} from './blow.js'
 
 const probes = /* glsl */`
 varying vec3 pointWorld;
@@ -52,7 +53,7 @@ export async function createDawn(stage, read) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const mage = await loadMage(async path => loader.parseAsync(await read(path), ''))
   const {scene, meshes} = mage
-  const {group, actor, where, pose, reset} = mageRig(mage)
+  const rig = mageRig(mage), {group, actor, where, reset, jolt} = rig
   const face = createMageFace(scene)
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const cloth = new Map(), materials = new Set()
@@ -67,6 +68,9 @@ export async function createDawn(stage, read) {
   let flinch = 0
   actor.body = {
     group, meshes, where, who: 'ranger',
+    // one picture: solve the pose, stand at a place, let the blow end on the other body, then hair, cloth and shadow
+    shape: rig.pose, put: rig.put, land: rig.land, setPose: rig.finish, lane: rig.setLane,
+    jolt(how, power, way, side) { jolt.hit(how, power, way, side) },
     mirror(on) {
       for (const [m, c] of cloth) {
         m.color.copy(c)
@@ -74,7 +78,6 @@ export async function createDawn(stage, read) {
       }
     },
     reset() { reset(); flinch = 0 },
-    setPose: pose,
     hurt({power}) { flinch = Math.max(flinch, .08 + power * .18) },
     update(dt, real) {
       flinch = Math.max(0, flinch - real)
@@ -94,5 +97,12 @@ export async function createDawn(stage, read) {
     }
   }
   actor.bone = where
+  actor.balls = rig.balls
+  actor.strikes = f => strikes(f, actor.anim.clips[f.def?.motion])
+  // her body at the moment of contact, with the fist already as high as the place it is meant for
+  actor.ghost = () => rig.ghost
+  actor.raise = raise
+  // a clean blow goes to the body behind the arms, a blocked one ends on them
+  actor.through = (f, o) => !!punchOf(f) && o.state !== 'guard' && f.landed !== 'block'
   return actor
 }

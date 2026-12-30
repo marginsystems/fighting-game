@@ -16,12 +16,12 @@ export function createMage(base, recorded){
   const kit={
     bS:{...BOLT},
     T:{...TEMPEST},
-    A:punch(1,.865,1.54,'light',39,4,17,.35,.37,string),
-    AA:punch(1,.865,1.54,'light',27,4,16,.25,.07,string.slice(1)),
-    B:punch(-1,.865,1.54,'solid',72,6,22,.55,.745,['C','dC','dB']),
-    C:punch(3,.89,1.54,'heavy',111,9,28,2.6,.945,[]),
-    dA:punch(4,.865,1.13,'light',43,5,18,.35,.30,['B','C','dC','dB']),
-    dC:punch(-3,.865,1.49,'heavy',88,9,30,2,.48,[]),
+    A:punch(1,.865,1.54,'light',39,6,17,.7,.37,string),
+    AA:punch(1,.865,1.54,'light',27,5,16,.5,.22,string.slice(1)),
+    B:punch(-1,.865,1.54,'solid',72,8,22,1.5,.745,['C','dC','dB']),
+    C:punch(3,.89,1.54,'heavy',111,11,28,3,.945,[]),
+    dA:punch(4,.865,1.13,'light',43,6,18,.6,.30,['B','C','dC','dB']),
+    dC:punch(-3,.865,1.49,'heavy',88,11,30,2,.48,[]),
     S:strike('frontKick','Lead front kick',34,13,1.064,1.031,'mid','solid',86,8,25,3.9,.23,{special:true}),
     fS:strike('roundKick','Low round kick',44,16,1.211,.607,'low','heavy',114,10,28,3.4,.33,{special:true}),
     dS:{name:'Defensive roll',clip:'roll',hand:5,special:true,evade:true,duck:[[6,23,1.09]],total:34,shots:[],hits:[]}

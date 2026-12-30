@@ -7,9 +7,12 @@ import {createMageMotion} from './mageMotion.js'
 import calibration from './runtime/calibration.json' with {type:'json'}
 import {Ground} from '../src/fighter/actor/ground.js'
 import {jointOf} from '../src/anim/mocap/joints.js'
+import {Balls} from '../src/anim/mocap/apart.js'
+import {Weight,Jolt,mark,lead,punchOf,kickOf} from './blow.js'
 
 const axis=new V(0,1,0), forward=new Q().setFromAxisAngle(axis,Math.PI/2)
 const lateral=new V(0,0,1)
+const HEAD=.86
 const unit=t=>Math.max(0,Math.min(1,t))
 const ease=t=>t*t*(3-2*t)
 const sub=(p,q)=>p.clone().sub(q)
@@ -46,7 +49,14 @@ export function mageRig({scene,bones}){
     const p=b.getWorldPosition(new V()),q=b.getWorldQuaternion(new Q())
     nodes[name.slice(4)]={b,p,q,at:p.clone(),turn:q.clone(),delta:new Q()}
   }
-  const motion=createMageMotion(scene),P=[],Qworld=[]
+  // Head, face and hair a size smaller, around the joint on top of the neck, so she
+  // stands beside the others with their proportions. Before the hair learns its lengths.
+  const skull=nodes.spine006,strands=Object.keys(nodes).filter(k=>k.startsWith('hair')&&nodes[k].b.parent===base)
+  const nape=base.worldToLocal(skull.p.clone())
+  for(const k of strands)nodes[k].b.position.sub(nape).multiplyScalar(HEAD).add(nape)
+  for(const k of ['spine006',...strands])nodes[k].b.scale.setScalar(HEAD)
+  group.updateMatrixWorld(true)
+  const motion=createMageMotion(scene),P=[]
   const mapping={},byName=new Map()
   for(const {name} of skeleton.bones){
     const index=fit.index.get(jointName(name))
@@ -82,6 +92,8 @@ export function mageRig({scene,bones}){
     c.n=c.n.map(k=>k+c.s)
     c.ref=c.ref.map(k=>mapping[k+c.s])
     const [a,b,e]=c.n
+    c.end=c.arm?named(c.s,'middle',1):'toe'+c.s
+    c.tip=c.arm?1.2:1
     c.a=distance(a,b);c.b=distance(b,e)
     c.dir=[sub(nodes[b].p,nodes[a].p).normalize(),sub(nodes[e].p,nodes[b].p).normalize()]
     c.corr=c.dir.map((d,i)=>new Q().setFromUnitVectors(d,sub(c.ref[i+1].rest,c.ref[i].rest).normalize()))
@@ -93,7 +105,7 @@ export function mageRig({scene,bones}){
   // Let the weight transfer under the guard while the shoe targets stay put.
   // Hands trail the trunk by a fraction of a beat. Fade the whole layer away
   // before the first active frame, even for a compact return jab.
-  let ready=1, poseValid=false, surface=Infinity
+  let ready=1, shift=0, lane=0, aim=null, weight=null, share=0
   function stance(dt){
     ready=unit(ready+dt*(actor.clip==='idle'?5:-16))
     if(!ready)return
@@ -135,54 +147,94 @@ export function mageRig({scene,bones}){
       }
     }
   }
+  // Turn and lean the trunk above the hips. The arms go with it, the feet stay where they stand.
+  const turned=new Q(),part=new Q(),pivot=new V()
+  const twist=(q,yaw,lean,roll)=>q.setFromAxisAngle(axis,yaw*Math.PI/180)
+    .multiply(quat.setFromAxisAngle(lateral,-lean*Math.PI/180))
+    .multiply(quat.setFromAxisAngle(ahead,roll*Math.PI/180))
+  const ahead=new V(1,0,0)
+  const TRUNK=[['root',.22],['waist',.5],['spine',.75],['chest',1],['collarL',1],['collarR',1],['neck',.85]]
+  function bend({yaw=0,lean=0,roll=0,x=0,y=0,sweep=0,rise=0},head,busy){
+    const m=mapping
+    if(!yaw&&!lean&&!roll&&!x&&!y&&!head)return
+    for(const [k,w] of TRUNK)m[k].delta.premultiply(twist(part,yaw*w,lean*w,roll*w))
+    const [hy,hl,hr]=head||[yaw*.25,lean*.35,roll*.35]
+    m.head.delta.premultiply(twist(part,hy,hl,hr))
+    pivot.copy(m.waist.at);m.root.at.x+=x;m.root.at.y+=y
+    twist(turned,yaw,lean,roll)
+    for(const s of side)for(const k of ['arm','fore','hand']){
+      const o=m[k+s]
+      // The striking hand has its own way to go.
+      if(k==='hand'&&s===busy){
+        o.at.x+=x
+        // After the blow it swings on, around her and with the wrist.
+        if(sweep||rise){
+          const q=new Q().setFromAxisAngle(axis,sweep*Math.PI/180)
+          o.at.sub(pivot).applyQuaternion(q).add(pivot);o.at.y+=rise;o.delta.premultiply(q)
+          for(const n of fingers)for(const i of [1,2,3])m[n+i+s]?.delta.premultiply(q)
+        }
+        continue
+      }
+      o.at.sub(pivot).applyQuaternion(turned).add(pivot);o.at.x+=x;o.at.y+=y
+      if(k==='hand'){
+        o.delta.premultiply(turned)
+        for(const n of fingers)for(const i of [1,2,3])m[n+i+s]?.delta.premultiply(turned)
+      }
+    }
+  }
   // Two-link solve in the measured bend plane, respecting the new limb lengths.
-  function solve(c,f,t){
+  function solve(c){
     const {s,arm,n:[a,b,e],ref:[A,B,E]}=c
-    let start,goal=E.at.clone(),endTurn=E.delta.clone()
+    const landing=aim?.w>0&&aim.arm===arm&&aim.s===s?aim:null
+    const start=new V(),goal=E.at.clone(),endTurn=E.delta.clone(),tip=new V(),middle=new V(),end=new V()
+    let upper,lower
     if(arm){
       const shoulder=nodes['shoulder'+s]
-      start=sub(nodes[a].p,shoulder.p).applyQuaternion(shoulder.delta).add(shoulder.at)
+      start.copy(nodes[a].p).sub(shoulder.p).applyQuaternion(shoulder.delta).add(shoulder.at)
       start.lerp(A.at,.44)
       endTurn.multiply(c.palm)
       goal.addScaledVector(sub(E.at,B.at).normalize(),.021)
-      const hand=f.state==='attack'&&f.def?.hand
-      if(hand&&hand!==5&&s===(hand<0?'R':'L')){
-        const impact=f.def.hits[0].from
-        const engage=ease(unit(1-Math.abs(t-impact)/4))
-        const straight=Math.abs(hand)===1||hand===4
-        // The learned take drives the wrist. Place the pad at the knuckles
-        // and let the shoulder give a little, keeping a soft elbow at reach.
-        goal.x-=Math.min(.042,Math.max(0,goal.x-surface+(straight?.083:.088)))*engage
-        if(straight&&engage){
-          const ray=sub(goal,start).normalize()
-          const slack=c.a+c.b-.0038-start.distanceTo(goal)
-          start.addScaledVector(ray,-Math.min(.04,Math.max(slack,0))*engage)
-        }
+      // The learned take brings the wrist up to the line. The body and the
+      // whole length of the arm carry it through.
+      const stretch=weight?.[s]||0
+      if(stretch>0){
+        const ray=sub(goal,start),far=ray.length(),full=(c.a+c.b)*Math.min(.985,stretch)
+        if(full>far)goal.addScaledVector(ray.normalize(),(full-far)*unit(stretch*2-.6))
       }
     }else{
-      start=sub(nodes[a].p,frame.p).applyQuaternion(frame.delta).add(frame.at)
+      start.copy(nodes[a].p).sub(frame.p).applyQuaternion(frame.delta).add(frame.at)
       // Lock the ball of the shoe to the game's toe. The Mage ankle sits
       // closer to the ball than the bare reference foot.
       goal.copy(mapping['toe'+s].at).sub(sub(nodes['toe'+s].p,nodes[e].p).applyQuaternion(endTurn))
       goal.y=Math.max(goal.y,.068)
       if(E.at.y>.16)goal.lerp(E.at,.65)
-      // Fold the knee at short range so the toe box stops at the opponent.
-      const toe=sub(nodes['toe'+s].p,nodes[e].p).applyQuaternion(endTurn)
-      if(goal.y>.33)goal.x=Math.min(goal.x,surface-Math.max(.035,toe.x+.035))
     }
-    const dir=sub(goal,start), dist=dir.length()
-    dir.normalize()
-    const length=Math.min(c.a+c.b-.00035,Math.max(Math.abs(c.a-c.b)+.001,dist))
-    const x=(c.a*c.a-c.b*c.b+length*length)/(2*length)
-    const bend=sub(B.at,A.at).projectOnPlane(dir)
-    if(bend.lengthSq()<.000001)bend.set(arm?-.5:1,arm?-1:.5,s==='L'?-.2:.2).projectOnPlane(dir)
-    const middle=start.clone().addScaledVector(dir,x).addScaledVector(bend.normalize(),Math.sqrt(Math.max(0,c.a*c.a-x*x)))
-    const end=start.clone().addScaledVector(dir,length)
-    const orient=(i,source,from,to)=>{
-      const q=source.delta.clone().multiply(c.corr[i])
-      return q.premultiply(new Q().setFromUnitVectors(c.dir[i].clone().applyQuaternion(q),sub(to,from).normalize()))
+    const free=goal.clone(),turn0=endTurn.clone(),along=landing?landing.w:arm?unit(weight?.[s]||0):0
+    // Turning the wrist moves the knuckles: twice is close enough.
+    for(let pass=landing?0:1;pass<2;pass++){
+      if(landing){
+        tip.copy(nodes[c.end].p).sub(nodes[e].p).applyQuaternion(endTurn).multiplyScalar(c.tip)
+        goal.copy(landing.at).sub(tip).sub(free).multiplyScalar(landing.w).add(free)
+        // The shoulder gives the last bit.
+        const ray=sub(goal,start),more=ray.length()-(c.a+c.b-.004)
+        if(arm&&more>0)start.addScaledVector(ray.normalize(),Math.min(more,pass?.02:.035)*landing.w)
+      }
+      const dir=sub(goal,start), dist=dir.length()
+      dir.normalize()
+      const length=Math.min(c.a+c.b-.00035,Math.max(Math.abs(c.a-c.b)+.001,dist))
+      const x=(c.a*c.a-c.b*c.b+length*length)/(2*length)
+      const pole=sub(B.at,A.at).projectOnPlane(dir)
+      if(pole.lengthSq()<.000001)pole.set(arm?-.5:1,arm?-1:.5,s==='L'?-.2:.2).projectOnPlane(dir)
+      middle.copy(start).addScaledVector(dir,x).addScaledVector(pole.normalize(),Math.sqrt(Math.max(0,c.a*c.a-x*x)))
+      end.copy(start).addScaledVector(dir,length)
+      const orient=(i,source,from,to)=>{
+        const q=source.delta.clone().multiply(c.corr[i])
+        return q.premultiply(new Q().setFromUnitVectors(c.dir[i].clone().applyQuaternion(q),sub(to,from).normalize()))
+      }
+      upper=orient(0,A,start,middle);lower=orient(1,B,middle,end)
+      // The wrist stays in line with the forearm, wherever that points now.
+      if(arm&&along)endTurn.copy(turn0).premultiply(new Q().slerp(lower.clone().multiply(part.copy(B.delta).multiply(c.corr[1]).invert()),.85*along))
     }
-    const upper=orient(0,A,start,middle),lower=orient(1,B,middle,end)
     set(a,start,upper);set(a+'001',v.lerpVectors(start,middle,.5),upper)
     set(b,middle,lower);set(b+'001',v.lerpVectors(middle,end,.5),lower)
     set(e,end,endTurn)
@@ -190,26 +242,37 @@ export function mageRig({scene,bones}){
       follow('toe'+s,nodes[e],mapping['toe'+s].delta)
       return
     }
+    const fold=quat.copy(endTurn).multiply(part.copy(turn0).invert()).clone()
     for(const name of fingers){
       let prior=nodes[e]
       for(let i=1;i<=3;i++){
         const k=named(s,name,i)
         if(!nodes[k])continue
-        follow(k,prior,mapping[name+i+s].delta.clone().multiply(c.palm))
+        follow(k,prior,mapping[name+i+s].delta.clone().premultiply(fold).multiply(c.palm))
         prior=nodes[k]
       }
     }
   }
-  function apply(dt,f,a){
-    motion.restore()
-    fit.pose(anim.rig,P,Qworld)
+  // One solved pose of the reference body becomes hers. w: the weight behind a punch, jolt: what the last blow does to her
+  function dress(rig,w,shaken,extra){
+    const p=[],q=[]
+    fit.pose(rig,p,q)
     for(const r of Object.values(mapping)){
-      r.at.fromArray(P[r.index])
-      r.delta.fromArray(Qworld[r.index]).multiply(r.inv).normalize()
+      r.at.fromArray(p[r.index])
+      r.delta.fromArray(q[r.index]).multiply(r.inv).normalize()
     }
     const m=mapping
-    stance(dt)
-    if(f.id==='bS'&&f.def?.signature)retreat(f.pf+(f.f-f.pf)*a-1,f.def.retreat)
+    extra?.()
+    weight=w
+    if(w)bend(w,null,w.side)
+    if(shaken){
+      const j=shaken.at
+      bend({yaw:j.yaw,lean:j.lean,roll:j.roll,x:j.x,y:j.y},[j.yaw*.4+j.headYaw,j.lean*.4+j.headLean,j.headRoll])
+      for(const s of side){
+        const h=m['hand'+s].at,out=s==='L'?-1:1
+        h.y+=j.hands;h.x-=Math.abs(j.hands)*.45;h.z+=out*j.open
+      }
+    }
     set('spine',m.root.at,m.root.delta)
     for(const [i,k] of ['waist','spine','chest','neck','neck','head'].entries()){
       follow('spine00'+(i+1),i?nodes['spine00'+i]:frame,m[k].delta)
@@ -220,40 +283,92 @@ export function mageRig({scene,bones}){
       follow('breast'+s,nodes.spine003)
       follow('breast'+s+'001',nodes.spine003)
     }
-    for(const k of strands)follow(k,nodes.spine006)
-    for(const c of chains)solve(c,f,f.pf+(f.f-f.pf)*a-1)
-    scene.updateMatrixWorld(true)
-    motion.update(dt)
-    // fitPack aliases the animator's pose. Give contact shadows separate
-    // positions so the new foot plants cannot feed back into its next blend.
-    for(const s of side)for(const k of ['toe','foot','shin'])P[m[k+s].index]=nodes[k+s].at.toArray()
-    shadow.update()
+    for(const k of strands)set(k,sub(nodes[k].p,skull.p).multiplyScalar(HEAD).applyQuaternion(skull.delta).add(skull.at),skull.delta)
+    for(const c of chains)solve(c)
+    return p
   }
-  const strands=Object.keys(nodes).filter(k=>k.startsWith('hair')&&nodes[k].b.parent===base)
-  function pose(f, facing, a, dt, elapsed, opponentX) {
+  // Her body as the contact code sees it: places seen from where she stands, under the names it knows.
+  const HER=[['Hips','spine'],['Spine1','spine002'],['Neck','spine004'],['Head','spine006'],
+    ...side.flatMap(s=>{const l=s==='L'?'Left':'Right';return [
+      [l+'Shoulder','shoulder'+s],[l+'Arm','upper_arm'+s],[l+'ForeArm','forearm'+s],[l+'Hand','hand'+s],
+      [l+'HandMiddle2',named(s,'middle',1)],[l+'UpLeg','thigh'+s],[l+'Leg','shin'+s],[l+'Foot','foot'+s],[l+'ToeBase','toe'+s]]})]
+  const index=new Map(HER.map(([n],i)=>[n,i]));index.set('HeadTop_End',HER.length)
+  const outline=()=>[...HER.map(()=>[0,0,0]),[0,0,0]]
+  function trace(out,x0){
+    HER.forEach(([,k],i)=>{const p=nodes[k].at;out[i][0]=p.x-x0;out[i][1]=p.y;out[i][2]=p.z+lane})
+    const up=new V(0,.19*HEAD,0).applyQuaternion(nodes.spine006.delta),h=out[index.get('Head')],t=out[HER.length]
+    t[0]=h[0]+up.x;t[1]=h[1]+up.y;t[2]=h[2]+up.z
+    return out
+  }
+  const balls=new Balls({index,P:outline()},.95), ghost=new Balls({index,P:outline()},.95)
+  for(const b of [balls,ghost])for(const l of b.list)if(l[4]==='Head')l[3]*=HEAD
+  const effort=new Weight(),jolt=new Jolt()
+  let stroke=-1
+  // First half of a picture: the pose, without the other body. dt: slowed seconds, frozen: true seconds a blow stands still
+  function pose(f,facing,a,dt,df,frozen,scene){
     if(group.scale.x!==facing){
       group.scale.x=facing
       group.updateMatrixWorld(true)
-      poseValid=false
       motion.reset()
+      effort.clear()
     }
-    if(poseValid && dt===0) {
-      if(elapsed>0){motion.restore();motion.update(elapsed*.55)}
-      return
+    const t=f.pf+(f.f-f.pf)*a-1,x0=actor.place*facing
+    motion.restore()
+    aim=null
+    if(scene){effort.clear();jolt.clear()}
+    // Where the fist or the boot will be at contact, asked once for every move.
+    const blow=!scene&&f.state==='attack'&&f.def.hits.length?f.count:-1
+    if(blow!==stroke){
+      stroke=blow
+      if(blow>=0){dress(anim.peek(f.def),effort.peak(f),null);trace(ghost.p.P,0)}
     }
-    // Match coordinates, reflected once into the solver's local +X frame.
-    // Limit the correction to close contact. Never drag a missed kick back
-    // through the stance if a jumping opponent changes sides.
-    const gap=opponentX*facing-actor.place*facing
-    surface=gap>.38?opponentX*facing-.1:Infinity
-    apply(dt,f,a)
-    poseValid=true
+    jolt.step(frozen||dt)
+    P.length=0
+    P.push(...dress(anim.rig,scene?null:effort.step(f,punchOf(f)?lead(f.def,t):t,df,frozen),jolt.alive?jolt:null,()=>{
+      stance(dt)
+      if(f.id==='bS'&&f.def?.signature)retreat(t,f.def.retreat)
+    }))
+    trace(balls.p.P,x0)
   }
+  // Second half: she stands at her place, and the limb that strikes ends on the other body.
+  // foe: its balls where they stand, met: the match will let them meet or already has
+  function land(f,foe,dir,{met,guarded,df}){
+    const p=punchOf(f),k=p?null:kickOf(f),s=p?p.side:k
+    if(!s||f.y>0){share=0;return}
+    const hit=f.def.hits[0].from,t=lead(f.def,f.f-1)
+    let want=0
+    if(f.landed||f.hitDone)want=f.landed?1-ease(unit((t-hit)/(p?.after?2.5:p?5:4))):0
+    else if(met)want=ease(unit((t-hit+3.4)/3))
+    share=t>=hit&&want>share?want:share+Math.max(-.34*df,Math.min(.34*df,want-share))
+    if(share<.01)return
+    const c=chains.find(c=>c.arm===!!p&&c.s===s),x0=actor.place*group.scale.x
+    const end=nodes[c.end].at,at=mark(foe,dir,f,end.y,end.z+lane,guarded)
+    if(!at)return
+    const local=new V((at[0]-shift)*group.scale.x,at[1],at[2]-lane)
+    const off=local.distanceTo(end),w=share*(1-ease(unit((off-.34)/.22)))
+    if(w<=.01)return
+    aim={arm:!!p,s,at:local,w}
+    solve(c)
+    trace(balls.p.P,x0)
+  }
+  function finish(dt,elapsed){
+    scene.updateMatrixWorld(true)
+    motion.update(dt>0?dt:elapsed*.55)
+    // fitPack aliases the animator's pose. Give contact shadows separate
+    // positions so the new foot plants cannot feed back into its next blend.
+    for(const s of side)for(const k of ['toe','foot','shin'])P[mapping[k+s].index]=nodes[k+s].at.toArray()
+    shadow.update()
+  }
+  // x: where her middle stands in the ring
+  function put(x){shift=x-actor.place;group.position.x=shift;group.position.z=lane}
+  // Every name of the free bodies has its joint of hers. The rest comes from the reference figure.
+  const HERS={root:'spine',waist:'spine001',spine:'spine002',chest:'spine003',neck:'spine004',head:'spine006',
+    ...Object.fromEntries(side.flatMap(s=>[['arm'+s,'upper_arm'+s],['fore'+s,'forearm'+s],['middle1'+s,named(s,'middle',1)],['index1'+s,named(s,'index',1)]]))}
   const where=k=>{
-    const id=k.replace(/^fore([LR])$/,'forearm$1').replace(/^head$/,'spine006')
-    const p=(nodes[id]||mapping[k])?.at
-    return p && [p.x*group.scale.x,p.y,p.z]
+    const p=(nodes[HERS[k]||k]||mapping[k])?.at
+    return p && [p.x*group.scale.x+shift,p.y,p.z+lane]
   }
-  const reset=()=>{ready=1;poseValid=false;motion.reset();actor.stepDir=0;actor.walkX=null}
-  return {group,actor,where,pose,reset}
+  const reset=()=>{ready=1;shift=0;stroke=-1;share=0;aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
+  const setLane=z=>{lane=z}
+  return {group,actor,where,pose,land,finish,put,reset,jolt,balls,ghost,setLane}
 }

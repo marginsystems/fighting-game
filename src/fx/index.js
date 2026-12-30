@@ -145,6 +145,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       if (e.armor) { if (ball) fire.split(x, y, z, dir, ball.r, ball.hot); else stop(e, -1); out.shower(x, y, z, -dx, .2, BLOW.solid, { n: .9, cold: .7 }); flash.add(FAN, x, y, z + .2, -dx, .3, 0, .09, .4, .6, 1.1, 1, .88, .72, .5); light(x - dx * .2, y, z + .4, HOT, .7, 4, 14); warp.add(SHOCK, x, y, z, -dx, 0, 0, .12, .1, .7, .8); return }
       if (e.kind === 'lash') steel.strike(); struck(e.side)
       const what = STUFF[e.what] ? e.what : WEARS[e.who]?.[e.level] || 'skin', head = below(x, y, e.side); if (e.scene || e.again) aside(x, z, dir); blow(x, y, z, dx, dy, b, what, head); if (ball) fire.splash(x, y, z, dir, ball.r, ball.hot)
+      if (e.presentation === 'ranger' && e.move !== 'shot' && !e.scene) lightning.strike(x, y, z, dir, b.power)
       if (e.stormReady && !final && !e.scene) lightning.ready(x, y, dir)
       if (e.counter && !final) { flash.add(FAN, x, y, z + .2, dx, dy, 0, .075, b.fan * .9, b.fan * 1.45, .9, 1, .84, .6, .6, .5); out.shower(x, y, z, dx, dy, b, { n: .7, spread: 1.3 }); if (b.power > .8) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z)) }
       if (e.scene && !final && b.power >= .6) out.hang(x, y, z, dx, dy, .5 * b.power * room(x, y, z))
@@ -311,6 +312,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
 
     /* dt: slowed seconds, real: true seconds. During a hit stop dt is 0: the bodies stand still, but matter shoots out and then creeps, so that the blow hangs in the air until time runs on */
     update(dt, camera, real = dt) {
+      lightning.pass(real)
       if (awake === 1 || awake === 2) guest ||= thrown() !== woke || jobs.some((j) => j.left > 0 && j.x < 900)          // whatever flies up between two updates was not thrown by the warm-up
       if (awake === 2) { awake = 3; const wet = rain.want !== MIST; if (!guest && !wet) this.clear(true); else { if (!wet) rain.clear(); if (lash?.a[0] > 900) { lash = null; steel.clear() } } }          // what was only thrown to be drawn once goes away again. Has a real blow come meanwhile, it stays, and the rest dies by itself far away
       else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet

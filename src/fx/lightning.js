@@ -92,7 +92,29 @@ export function createLightning(group, light, flash) {
     arc(x,y-.11*k,z,dir*.064,.22*k,.03,8,.048,.055*k,seed,k)
   }
 
+  // Her fists and boots carry the charge. What is left of it runs over the
+  // body it met while both stand still. Real seconds, so it never freezes.
+  const met=[]
+  function strike(x,y,z,dir,force) {
+    const d=Math.sign(dir)||1
+    if(met.length>3) met.shift()
+    met.push({x,y,z:z+.08,d,force,t:0,life:.10+.15*force,seed:met.length*3+Math.round(x*50)})
+    flash.add(FAN,x-d*.03,y,z+.12,-d*.8,.25,0,.05+.03*force,.10+.10*force,.55*force,.7,.16,.59,1,.5)
+    light(x-d*.12,y,z+.4,blue,1.1+1.5*force,2.6,16)
+  }
+  function crackle({x,y,z,d,force,t,life,seed}) {
+    const k=1-t/life, now=seed+Math.floor(t*30)*5, far=(.13+.17*force)*(.7+.6*t/life)
+    // over the body, away from the fist
+    for(const [ax,ay] of [[.55,.84],[.93,.24],[.62,-.78]]) {
+      const turn=.35*Math.sin(now*1.7+ay*9), c=Math.cos(turn), n=Math.sin(turn)
+      arc(x,y,z,d*far*(ax*c-ay*n),far*(ax*n+ay*c),.05,8,.026+.012*force,.05+.03*force,now+ay*4,(.55+.5*force)*k)
+    }
+    // and a short one back along the arm
+    arc(x-d*.03,y,z,-d*far*.9,.03*Math.sin(now),.02,7,.020,.05,now+2,.6*k)
+  }
+
   function draw(shots,alpha=1) {
+    for(const m of met) crackle(m)
     for(const s of shots) {
       if(s.look!=='lightning')continue
       const x=lerp(s.prevX??s.x,s.x,alpha), y=s.y, d=s.dir
@@ -136,7 +158,11 @@ export function createLightning(group, light, flash) {
     light(x,.16,.06,bounce,.7*force,2.8,14)
   }
 
-  return { charge, draw, discharge, ready,
-    clear(){mesh.visible=false;used=0},
+  function pass(seconds) {
+    for(let i=met.length-1;i>=0;i--) if((met[i].t+=seconds)>=met[i].life) met.splice(i,1)
+  }
+
+  return { charge, draw, discharge, ready, strike, pass,
+    clear(){mesh.visible=false;used=0;met.length=0},
     dispose(){mesh.removeFromParent();geom.dispose();mat.dispose()} }
 }
