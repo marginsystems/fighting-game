@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.js'
 import { IN } from '../src/sim/match.js'
+import { FIGHTERS } from '../src/sim/moves.js'
 import { createEvents } from '../src/events.js'
 import { createPace } from '../src/game/pace.js'
 import { Feel } from '../src/view/feel.js'
@@ -47,7 +48,7 @@ test('a heavy counter returns control to normal speed in under half a second aft
 function actor(state) {
   const anim = { clips: { ...SCORE.sable, 'hitHigh:0': SCORE.sable.hitHigh[0] }, score: SCORE.sable }
   const h = { anim, clock: 0 }
-  const f = { state, count: 0, pf: 1, f: 1, face: 1, x: 0, y: 0, prevX: 0, prevY: 0, vy: 1, vy0: 1, level: 'high' }
+  const f = { state, d: FIGHTERS.sable, count: 0, pf: 1, f: 1, face: 1, x: 0, y: 0, prevX: 0, prevY: 0, vy: 1, vy0: 1, level: 'high' }
   return { f, h, pose: (freeze) => choose(h, f, 1, freeze ? 0 : 1, null, freeze) }
 }
 

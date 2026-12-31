@@ -2,17 +2,19 @@
 // with both arms up and then dropped into the crouch in two steps. Here both ends meet her guard: the feet land where they will stand.
 // Jumps run on the height of the arc: 0 leaves the floor, 50 the top, 100 touches it. The rest runs on steps of the match.
 const fists = { hL: ['fist', 21, 0, 0], hR: ['fist', 25, 0, 0] }
-const legs = { pL: [.247, -.172, -7, 0, 0, -2], pR: [-.304, .269, 35, 0, 6, 3] }
+const legs = { stand: true, pL: [.247, -.172, -7, 0, 0, -2], pR: [-.304, .269, 35, 0, 6, 3] }
 const take = (...keys) => ({ flow: 'none', keys })
 // touch-down: long legs, the toes first, elbows still up from the fall
 const touch = { root: [-.10, -.035, 0], turn: [23, 5, 0], waist: [2, 5, 0], chest: [4, 2, -1], neck: [-6, -4, 0], head: [6, 10, 0],
   aL: [.62, 8, 0, 34], aR: [.62, 0, 46, 32], ...fists, kL: [.955, -74, -9, 26, 3], kR: [.965, -107, 4, 34, 6] }
 const start = { ...touch, root: [-.09, -.02, 0], turn: [24, 9, 0], chest: [4, 5, -1], aL: [.60, -12, 6, 28], aR: [.60, -26, 34, 26], kL: [.965, -76, -9, 52, 3], kR: [.985, -108, 4, 58, 6] }
 export const JUMPS = {
+  // four steps: a short give of the knees and then up through the toes, so that she already rises when the feet leave the floor
   squat: take(
-    [0, { root: [-.10, -.20, 0], turn: [23, 11, 0], waist: [2, 6, 0], chest: [4, 6, -1], neck: [-4, -8, 0], head: [6, 8, 0], aL: [.55, -10, 8, 26], aR: [.55, -18, 26, 22], ...fists, ...legs }],
-    [2, { root: [-.09, -.31, 0], turn: [24, 17, 0], aL: [.57, -36, 8, 26], aR: [.58, -46, 32, 22] }],
-    [3, { root: [-.09, -.22, 0], turn: [24, 13, 0], pR: [-.304, .269, 35, 0, 18, 3], pL: [.247, -.172, -7, 0, 8, -2] }]
+    [0, { root: [-.10, -.17, 0], turn: [23, 10, 0], waist: [2, 5, 0], chest: [4, 5, -1], neck: [-5, -6, 0], head: [6, 8, 0], aL: [.54, -8, 8, 26], aR: [.55, -14, 24, 21], ...fists, kL: touch.kL, kR: touch.kR, ...legs }],
+    [1, { root: [-.095, -.225, 0], turn: [24, 14, 0], aL: [.56, -14, 8, 27], aR: [.57, -24, 29, 22] }],
+    [2, { root: [-.09, -.165, 0], turn: [24, 12, 0], aL: [.58, -18, 7, 28], aR: [.58, -30, 32, 24], pR: [-.304, .269, 35, 0, 18, 3], pL: [.247, -.172, -7, 0, 8, -2] }],
+    [3, { root: [-.09, -.075, 0], turn: [24, 9, 0], aL: [.60, -12, 6, 28], aR: [.60, -26, 34, 26], pR: [-.304, .269, 35, 0, 32, 3], pL: [.247, -.172, -7, 0, 24, -2] }]
   ),
   jumpN: take(
     [0, start],

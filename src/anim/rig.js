@@ -21,7 +21,8 @@ export const IX = Object.fromEntries(CH.map((c, i) => [c, i]))
 /* Shorthand an animator writes:
    root: [x, y, z]   turn: [yaw (toward camera), lean forward, tilt]   waist/chest/head: [turn, lean, tilt]
    aR / aL: [reach 0..1, up, toward camera, elbow (0 down, 90 out)]    hR / hL: ['fist', twist, flex, bend sideways]
-   pR / pL: [x, z, toes toward camera, height, heel up, knee out] planted    kR / kL: [reach, up, toward camera, foot pointed, knee out] kick */
+   pR / pL: [x, z, toes toward camera, height, heel up, knee out] planted    kR / kL: [reach, up, toward camera, foot pointed, knee out] kick
+   stand: the foot is planted, and kR / kL only say from where a leg in the air came down to it */
 export function write(v, d) {
   const s = (c, x) => { if (x !== undefined && x !== null) v[IX[c]] = x }
   if (d.root) { s('x', d.root[0]); s('y', d.root[1]); s('z', d.root[2]) }
@@ -36,7 +37,7 @@ export function write(v, d) {
     const h = d['h' + S]
     if (h) { const [name, tw, hf, hd] = Array.isArray(h) ? h : [h]; if (name) { const f = HANDS[name]; if (!f) throw new Error('no hand ' + name); f.forEach((x, i) => { v[IX[`f${i}${S}`]] = x }) } s('tw' + S, tw); s('hf' + S, hf); s('hd' + S, hd) }
     const p = d['p' + S]; if (p) { ['fx', 'fz', 'ft', 'fy', 'fp', 'ks'].forEach((c, i) => s(c + S, p[i] ?? (i > 2 ? 0 : undefined))); v[IX['km' + S]] = 0 }
-    const k = d['k' + S]; if (k) { ['kr', 'kp', 'ky', 'fp', 'ks'].forEach((c, i) => s(c + S, k[i] ?? (i > 2 ? 0 : undefined))); v[IX['km' + S]] = 1 }
+    const k = d['k' + S]; if (k) { ['kr', 'kp', 'ky', 'fp', 'ks'].slice(0, d.stand ? 3 : 5).forEach((c, i) => s(c + S, k[i] ?? (i > 2 ? 0 : undefined))); v[IX['km' + S]] = d.stand ? 0 : 1 }
     s('tb' + S, d['t' + S])
   }
   return v

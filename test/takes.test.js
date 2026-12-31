@@ -191,6 +191,33 @@ test('a body that bounces off the floor stays lying, the next blow lets it fly a
   for (const [vy, y] of [[3, .01], [2, .12], [1, .22], [0, .3], [-1, .25], [-2, .14], [-3, .02]]) seen.push(at({ vy, y })); seen.forEach((v, i) => i && assert.ok(v > 85 && Math.abs(v - seen[i - 1]) < 12, `it sits up on the way: ${seen.map((v) => v.toFixed(0))}`)); f.count++; assert.ok(at({ vy: 5, vy0: 6, y: .3, f: 1 }) < 80, 'the next blow finds it frozen')
 })
 
+// One flight by the numbers of the rules: [the choice, the body] for every step from the blow to the floor
+function flight(who, up, take) {
+  const player = new Player(body, { [[SCORE[who].idle].flat()[0].take]: take, [SCORE[who].float.take]: take, [SCORE[who].floatTrip.take]: take }, SCORE[who]), d = FIGHTERS[who], g = d.gravity * .92, h = { who, anim: player, clock: 0, cycle: 0 }
+  const f = { who, d, count: 1, f: 0, pf: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: up, vy0: up, top: 0, face: 1, lag: 0, juggle: 0, state: 'float', level: 'mid', kick: false }, out = []
+  player.play({ name: 'idle', t: 0, key: 'idle', df: 1 }); const stood = player.P[0][1]
+  for (let i = 0; i < 200; i++) { f.prevY = f.y; f.vy -= g / 60; f.y += f.vy / 60; f.top = Math.max(f.top, f.y); f.pf = f.f++; if (f.y <= 0) break; const o = choose(h, f, 1, 1, f); player.play({ ...o, df: 1 }); out.push({ o, y: f.y, hips: player.P[0][1], low: Math.min(...player.P.map((q) => q[1])) }) }
+  return { out, stood }
+}
+
+test('a body thrown into the air runs through its fall by time, and its hips come down like a thing that falls', (t) => {
+  t.mock.method(console, 'warn', () => {})
+  for (const who of ['sable', 'mako', 'vesper', 'flint', 'wren', 'bram']) for (const up of [2.4, 5, 7]) {
+    const { out, stood } = flight(who, up, danced(80, 1)), steps = out.slice(1).map((q, i) => q.o.t - out[i].o.t), down = steps.slice(Math.ceil(steps.length * .55))
+    assert.ok(Math.min(...steps) >= 0 && Math.max(...down) < 2.2 * Math.min(...down), `${who} ${up}: the way down stands still and then races: ${down.map((v) => v.toFixed(1))}`)
+    assert.ok(out.at(-1).o.t > 90 && out.at(-1).o.fell > .9 && out[0].o.fell < .15, `${who} ${up}: ends at ${out.at(-1).o.t.toFixed(0)}`)
+    assert.ok(Math.abs(out[0].hips - stood) < .2, `${who} ${up}: the hips leave from where they are`); assert.ok(out.every((q) => q.low > -.02), `${who} ${up}: sinks into the floor`)
+    const speed = out.slice(1).map((q, i) => q.hips - out[i].hips); for (let i = 1; i < speed.length; i++) assert.ok(Math.abs(speed[i] - speed[i - 1]) < .05, `${who} ${up}: a jerk of ${(speed[i] - speed[i - 1]).toFixed(3)} m in step ${i}`)
+  }
+})
+
+test('swept off the feet, the body falls and lies down in one recording', (t) => {
+  t.mock.method(console, 'warn', () => {})
+  for (const who of ['sable', 'mako', 'vesper', 'flint', 'wren', 'bram']) { const C = SCORE[who]; assert.equal(C.floatTrip.take, C.downTrip.take); assert.equal(C.floatTrip.keys.at(-1)[1], C.downTrip.keys[0][1], who) }
+  const player = new Player(bones, { [[SCORE.mako.idle].flat()[0].take]: take(40) }, SCORE.mako), f = { who: 'mako', d: FIGHTERS.mako, count: 1, f: 3, pf: 2, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, vy0: 2, top: .2, face: 1, lag: 0, juggle: 0, state: 'down', level: 'low' }
+  assert.equal(choose({ who: 'mako', anim: player, clock: 0, cycle: 0, fell: 'floatTrip' }, f, 1, 1, f).name, 'downTrip'); assert.equal(choose({ who: 'mako', anim: player, clock: 0, cycle: 0, fell: 'float' }, f, 1, 1, f).name, 'down')
+})
+
 test('the hand that strikes is closed, the other one stays as it was recorded', () => {
   const HANDS = [['Hips', -1, [0, 1, 0]]]; for (const [s, z] of [['Left', -.2], ['Right', .2]]) {
     const h = HANDS.length; HANDS.push([s + 'Hand', 0, [.4, 1.4, z]]); for (const [f, y] of [['Index', .03], ['Middle', .01], ['Ring', -.01], ['Pinky', -.03], ['Thumb', .05]]) for (let k = 1; k < 5; k++) HANDS.push([s + 'Hand' + f + k, k === 1 ? h : HANDS.length - 1, [.4 + (f === 'Thumb' ? .02 : .08) + k * .025, 1.4 + y, z]])

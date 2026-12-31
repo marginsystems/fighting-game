@@ -65,11 +65,13 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       const kind = f.crouched ? 'hitCrouch' : f.level === 'low' ? 'hitLow' : f.level === 'high' ? (f.rising ? 'hitUp' : f.heavy > 1 ? 'hitHigh2' : 'hitHigh') : f.heavy > 1 ? 'hitMid2' : 'hitMid', all = Math.max(8, f.stunAll || 20)
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count); out.key = 'hit' + f.count; const [from, full, end] = C[out.name].hit, peak = f.heavy ? full : lerp(from, full, .62); const u = t + early; out.pic = u < 4 ? lerp(from, peak, smooth(-1.5, 4, u)) : f.heavy ? peak + (u - 4) * clamp((end - peak) / (all - 4), .28, .62) : lerp(peak, from, smooth(5, all, u)); break      // a light blow only makes the body give and come back
     }
-    case 'float': { out.name = h.fell; out.key = 'float' + f.count; out.t = f.vy > 0 ? 50 * (1 - f.vy / Math.max(f.vy0, .5)) : 50 + 50 * (1 - y / Math.max(f.top, .05)); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 }
+    case 'float': { out.name = h.fell; out.key = 'float' + f.count; const pull = f.d.gravity * (.92 + Math.min(.6, (f.juggle || 0) * .06)), vy = f.vy + pull * (1 - a) / 60, end = Math.max(.5, Math.sqrt(vy * vy + 2 * pull * Math.max(0, y)))
+      // by time, not by height: by height a body stood still at the top of its way and then raced through the rest of the fall in three pictures
+      out.t = vy > 0 ? 50 * (1 - vy / Math.max(f.vy0, .5)) : 50 + 50 * Math.min(1, -vy / end); out.fell = clamp((f.vy0 - vy) / (f.vy0 + end), 0, 1); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 }
       if (f.bounced) { h.bounce ||= f.count; if (h.bounce === f.count) { out.t = 100 - 14 * (f.vy > 0 ? 1 - f.vy / Math.max(f.vy0, .5) : clamp(y / Math.max(f.top, .05), 0, 1)); out.key += 'b' } }          // off the floor again: it lies in the air as it lay on the floor, nobody sits up on the way
       out.t = clamp(out.t + early * 2.4, 0, 100); if (h.again) { out.t = lerp(40, 100, out.t / 100); out.blend = 3 } break }          // struck again in the air they stay on their back, nobody stands up in between
     case 'wall': out.name = 'wall'; break
-    case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : 'down'; break
+    case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : h.fell === 'floatTrip' && C.downTrip ? 'downTrip' : 'down'; break
     case 'rise': out.name = h.fell === 'floatSpin' && h.anim.takes?.up_stomach ? 'riseFront' : 'rise'; out.t = t / RISE * C[out.name].end; break          // who lies on the belly gets up from there
     case 'daze': out.name = 'daze'; out.t = h.clock; break
     case 'held': case 'cinema': out.name = s; out.t = h.clock; break
@@ -91,7 +93,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
 const first = (d) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6
-const arc = (f, y) => clamp(f.vy > 0 ? 50 * (1 - f.vy / f.d.jump) : 50 + 50 * (1 - y / Math.max(f.top, .3)), 0, 100)
+const arc = (f, y) => clamp(f.vy > 0 ? 50 * (1 - f.vy / f.d.jump) : 50 - 50 * f.vy / Math.max(.5, Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * Math.max(0, y))), 0, 100)
 // a jump whose blow is over and that nobody turned into a dive, and how many steps are left until the floor
 const landing = (f) => (f.hard || f.lag > 8 ? 'landHard' : 'land')
 const falls = (f, y, t) => y > 0 && f.vy < 0 && f.def?.air && !f.def.dive && !f.def.quake && !f.def.rise && t > (f.def.hits?.at(-1)?.to ?? f.def.shots?.at(-1)?.at ?? Infinity)

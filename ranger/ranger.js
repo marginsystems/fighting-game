@@ -155,7 +155,7 @@ export function driver(id,anim,body){
       }else if(f.state==='hit')pose.blend=1.6
       // Four steps from the button to the floor: the knees bend with the first of them.
       if(f.state==='squat')pose.t=f.pf+(f.f-f.pf)*a
-      if(f.state==='jump'&&h.left==='squat')pose.blend=2
+      if(f.state==='jump'&&h.left==='squat'){pose.blend=3;pose.contact=true}
       // The legs look for the floor once the blow in the air is over.
       const y=f.prevY+(f.y-f.prevY)*a,d=f.def
       if(f.state==='attack'&&d?.air&&y>0&&f.vy<0&&!d.dive&&!d.quake&&pose.t>(d.hits.at(-1)?.to??Infinity)){

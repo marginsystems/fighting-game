@@ -2,6 +2,8 @@
 // keys: [[step of the rules (60 a second), picture of the take (30 a second)], ...]   loop: goes round   swing: [a, b, steps] breathes between two pictures
 // go: the way over the floor is taken out, the rules do the travelling, 'home': only what is left of it at the end, a lunge there and back stays   how: 'air' the hips fly, 'low' the lowest part of the body lies at the height of the rules
 // rise: [[step, metres], ...] how much higher than the rules say a flying body is drawn   strikes: the parts that hit   each: [[...], ...] the same for every blow of its own, when the other leg stands   tilt: degrees the whole body leans forward
+// fall: the hips of a flying body come down on the curve of a thing that falls, from where they were to where they lie. Without it a leg that still hangs down holds the body up, and when it swings away the body drops
+// roll: how fast a turned body comes back flat, a share per step
 // tip: [[step, degrees], ...] how far a flying body has turned, below 0 over its back   drag: arms and legs trail behind the way it flies
 // turn: [[picture, degrees], ...] the whole body turned round on its spot, for a take that travels to one side. 90: what went to the own left goes ahead
 // legs: { take, keys, on: [[step, share], ...] } hips and legs of another take, for a run with the arms out
@@ -12,11 +14,11 @@ const DEEP = { sable: { top: 1.12, tilt: 24, bow: 16, back: .06 }, mako: { top: 
 // Both wrists cover the face at frames 6–7. The rest of this take is a deep
 // backward dodge that pulls the guard away from the incoming strike.
 const GUARD = { take: 'block_high', keys: [[0, 4], [5, 6.25], [10, 7]] }
-const JUMP = { take: 'jump_place', keys: [[0, 20.5], [2.4, 22.1], [7, 23.5], [50, 33], [100, 41.7]], how: 'air', rise: [[0, -.21], [2.4, -.18], [10, -.17], [50, 0], [80, 0], [100, -.09]] }
+const JUMP = { take: 'jump_place', keys: [[0, 20.5], [2.4, 22.1], [7, 23.5], [50, 33], [100, 41.7]], how: 'air', rise: [[0, -.11], [2.4, -.12], [10, -.15], [50, 0], [80, 0], [100, -.09]] }
 const BOTH = {
   walkF: { take: 'step_fwd_m', loop: true, go: true }, walkB: { take: 'step_back_m', loop: true, go: true },
   // the shoes leave the floor in picture 22 and touch it again in 41.7. The game leaves and meets it there too, with the hips as high as they were in the recording (rise), so nothing hangs and nothing drops
-  squat: { take: 'jump_place', keys: [[0, 10], [1, 13], [2, 17], [3, 19.3]] }, jumpN: JUMP, jumpF: JUMP, jumpB: JUMP,
+  squat: { take: 'jump_place', keys: [[0, 18], [1, 18.6], [2, 20], [3, 21.4], [4, 22]] }, jumpN: JUMP, jumpF: JUMP, jumpB: JUMP,
   // at the speed of the fall into the knees, then held low for a moment. The way up belongs to the stance (choose.js)
   land: { take: 'jump_place', keys: [[0, 41.7], [2, 43.2], [4, 44.3], [8, 45.3]] }, landHard: { take: 'jump_place', keys: [[0, 41.7], [2, 43.4], [6, 47.2], [14, 51]] },
   // out of a kick in the air: the legs look for the floor. Steps before it meets them, backwards
@@ -26,8 +28,8 @@ const BOTH = {
   // hits: from the first picture that shows the blow, over the farthest one, to the last
   hitHigh: [{ take: 'hit_head_l1', hit: [3, 8, 32] }, { take: 'hit_head_r2', hit: [3, 9, 35] }, { take: 'hit_head_s1', hit: [3, 8, 32] }], hitHigh2: [{ take: 'hit_head_l3', hit: [5, 13, 50] }, { take: 'hit_head_r3', hit: [4, 12, 46] }, { take: 'hit_head_s3', hit: [4, 12, 43] }],
   hitMid: [{ take: 'hit_body_s', hit: [8, 15, 40] }, { take: 'hit_rib', hit: [6, 14, 48] }], hitMid2: [{ take: 'hit_stomach', hit: [7, 14, 42] }, { take: 'hit_body_u', hit: [9, 17, 45] }], hitLow: [{ take: 'hit_side', hit: [6, 14, 48] }], hitUp: [{ take: 'hit_upper', hit: [5, 11, 50] }],
-  float: { take: 'fall_fly', keys: [[0, 6], [25, 13], [50, 18], [100, 27]], how: 'low', go: true, drag: 1, tip: [[0, 0], [30, -4], [60, -20], [100, -40]] }, floatDown: { take: 'fall_down', keys: [[0, 18], [45, 29], [100, 36]], how: 'low', go: true, drag: .6 }, floatSpin: { take: 'fall_flip', keys: [[0, 15], [50, 27], [100, 36]], how: 'low', go: true, drag: .6 }, floatTrip: { take: 'fall_sweep', keys: [[0, 25], [50, 33], [100, 42]], how: 'low', go: true, drag: .8, tip: [[0, 0], [50, -6], [100, -16]] },
-  wall: { take: 'hit_upper_big', keys: [[0, 9], [6, 14], [16, 18]], go: true }, down: { take: 'fall_fly', keys: [[0, 28], [16, 38], [40, 50], [70, 60]], how: 'low', go: true }, downFront: { take: 'fall_flip', keys: [[0, 37], [20, 42], [60, 52]], how: 'low', go: true }, rise: { take: 'up_kip', keys: [[0, 13], [16, 30], [34, 50]], go: true },
+  float: { take: 'fall_fly', keys: [[0, 6], [25, 13], [50, 18], [100, 27]], how: 'low', fall: true, go: true, drag: 1, tip: [[0, 0], [30, -4], [60, -16], [100, -30]] }, floatDown: { take: 'fall_down', keys: [[0, 18], [45, 29], [100, 36]], how: 'low', fall: true, go: true, drag: .6 }, floatSpin: { take: 'fall_flip', keys: [[0, 15], [50, 27], [100, 36]], how: 'low', fall: true, go: true, drag: .6 }, floatTrip: { take: 'fall_sweep', keys: [[0, 28], [50, 36.9], [75, 39.4], [100, 42]], how: 'low', fall: true, go: true, drag: .6 },
+  wall: { take: 'hit_upper_big', keys: [[0, 9], [6, 14], [16, 18]], go: true }, down: { take: 'fall_fly', keys: [[0, 28], [16, 38], [40, 50], [70, 60]], how: 'low', go: true, roll: .17 }, downTrip: { take: 'fall_sweep', keys: [[0, 42], [24, 56], [44, 66], [70, 75]], how: 'low', go: true }, downFront: { take: 'fall_flip', keys: [[0, 37], [20, 42], [60, 52]], how: 'low', go: true }, rise: { take: 'up_kip', keys: [[0, 13], [16, 30], [34, 50]], go: true },
   // from the belly: hands down, a knee under the body, up. The take rests on that knee for a second, that part goes by in five steps
   riseFront: { take: 'up_stomach', keys: [[0, 58], [7, 76], [15, 96], [20, 130], [32, 146]], go: true },
   daze: { take: 'stunned', loop: true }, held: { take: 'stunned', loop: true }, cinema: { take: 'idle_box', loop: true },

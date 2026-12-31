@@ -35,12 +35,12 @@ export class Animator {
   }
 
   /* name: clip, t: frame (may be broken), key: a new value starts a new action, blend: frames to melt out of the old pose, df: frames passed since last time
-     x, y: place in the fighter's own direction, slide: feet may slip (pushed back), look: degrees up to the eyes of the opponent */
-  play({ name, t, key, blend = 5, df = 1, x = 0, y = 0, slide = false, look = 0, tune }) {
+     x, y: place in the fighter's own direction, slide: feet may slip (pushed back), look: degrees up to the eyes of the opponent, contact: moves on in this very step, a new action normally begins with the picture of the old one */
+  play({ name, t, key, blend = 5, df = 1, x = 0, y = 0, slide = false, look = 0, tune, contact = false }) {
     const clip = this.clips[name]; if (!clip) throw new Error(`no clip ${name}`)
     clip.at(t, this.raw); if (tune) tune(this.raw, IX)
     if (key !== this.key) {
-      if (this.key !== null && blend > 0) { for (let i = 0; i < N; i++) this.off[i] = this.v[i] - this.raw[i]; for (const i of ROUND) this.off[i] = near(this.off[i]); this.off[IX.x] += this.bx - x; this.off[IX.y] += this.by - y; for (const c of F) this.off[c.x] += this.bx - x; this.lift(x, y); this.age = 0; this.blend = blend } else { this.off.fill(0); this.age = 1; this.blend = 1 }
+      if (this.key !== null && blend > 0) { for (let i = 0; i < N; i++) this.off[i] = this.v[i] - this.raw[i]; for (const i of ROUND) this.off[i] = near(this.off[i]); this.off[IX.x] += this.bx - x; this.off[IX.y] += this.by - y; for (const c of F) this.off[c.x] += this.bx - x; this.lift(x, y); this.age = contact ? df : 0; this.blend = blend } else { this.off.fill(0); this.age = 1; this.blend = 1 }
       this.key = key
     } else this.age += df
     this.bx = x; this.by = y
