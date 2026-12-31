@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { stageChoice } from './choice.js'
+import { stageChoice, mountChoice } from './choice.js'
 import L from './layout.json'
 import D from './furnace.json'
 import { U } from './shade.js'
@@ -27,7 +27,19 @@ function reflections(renderer, pic, bake, into) {
 }
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
-  if (stageChoice() === 'shrine') {
+  const choice = stageChoice()
+  if (choice === 'night-market') {
+    try {
+      const { createNightMarket } = await import('./night-market/index.js')
+      const market = await createNightMarket({ renderer, quality, reflection })
+      mountChoice(choice)
+      return market
+    } catch (error) {
+      console.warn('Night Market unavailable, opening Foundry', error)
+    }
+  }
+  mountChoice(choice === 'shrine' ? 'shrine' : 'foundry')
+  if (choice === 'shrine') {
     const { createShrine } = await import('./shrine/index.js')
     return createShrine({ renderer, quality, reflection })
   }

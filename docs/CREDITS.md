@@ -13,6 +13,9 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd, base movements, and how everybody walks, runs and dances in the open world |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) by USC Institute for Creative Technologies | MIT | Mako's head: face, expressions, teeth, lashes. Start of Sable's face and her face shapes. Licence text: `public/fighters/mako/LICENSE-ICT-FaceKit.txt` |
 | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html), (c) The Database Center for Life Science | CC BY 4.0 | the skeleton inside the fighters (`public/fighters/shared/bones.glb`), fitted and reduced |
+| [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market paving, stone and weathered tiles. The height map controls puddle edges. |
+| [Wood Table 001](https://polyhaven.com/a/wood_table_001) by Dimitrios Savva and Rico Cilliers, Poly Haven | CC0 1.0 | Night Market timber, lacquer and grain |
+| [Fabric Pattern 07](https://polyhaven.com/a/fabric_pattern_07) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market awnings and lantern shades |
 | [Kloofendal 28d Misty (Pure Sky)](https://polyhaven.com/a/kloofendal_28d_misty_puresky) by Jenelle van Heerden and Greg Zaal, Poly Haven | CC0 1.0 | Shrine sky, reflections and Cycles world. The 4096 × 2048 panorama is turned 503 pixels west. Sun at elevation 28.56°, azimuth -55° from +X toward -Z. |
 | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Shrine earth, moss beds and litter |
 | [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel, Poly Haven | CC0 1.0 | Stone, guardian, retaining walls and mill |
@@ -32,7 +35,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [WORLD](https://github.com/mmorise/World) by Masanori Morise, through [pyworld](https://github.com/JeremyCCHsu/Python-Wrapper-for-World-Vocoder) | modified BSD, MIT | takes the voices apart and builds them again (`tools/audio/`) |
 | [Poly Haven](https://polyhaven.com) textures: Rust Coarse 01, Rusty Metal 03 and 04, Green Metal Rust, Castle Brick 07, Concrete Floor Damaged 01, Corrugated Iron 02, Metal Plate | CC0 1.0 | surfaces of the stage |
 | [Poly Haven](https://polyhaven.com) scans and models: Barrel 01, Barrel Stove, Portable Welding Cart, Utility Box 01 and 02, Metal Tool Chest, Tool Cart, Old Military Compressor, Sledgehammer 01, Small LPG Tank, Drill Press 01, Worn Metal Rack, Old Tyre, Wooden Crate 01, Concrete Road Barrier, Industrial Wall Lamp, Crowbar 01, Power Box 01, Oil Tin, Bench Vice 01, Rusted Wheel Rim 01, Metal Stool 01, Hand Truck, Metal Jerrycan | CC0 1.0 | things that stand around on the stage |
-| [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky) by Greg Zaal and Jarod Guest, Poly Haven | CC0 1.0 | night sky behind the windows of the stage, and its light |
+| [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky) by Greg Zaal and Jarod Guest, Poly Haven | CC0 1.0 | Foundry windows and lighting. Night Market uses a separate 4096 × 2048 version turned 180 pixels east and graded blue for the sky, reflections and Cycles world |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
 
 The game as we publish it also shows two characters and their motion capture from [Mixamo](https://www.mixamo.com) by Adobe. Their files are not part of this repository, see [MOCAP.md](MOCAP.md).

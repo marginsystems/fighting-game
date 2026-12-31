@@ -1,7 +1,13 @@
+const places = new Map([['foundry', 'Foundry'], ['shrine', 'Shrine'], ['night-market', 'Night Market']])
+
 export function stageChoice(search = globalThis.location?.search) {
-  const stage = new URLSearchParams(search).get('stage') === 'shrine' ? 'shrine' : 'foundry'
+  const requested = new URLSearchParams(search).get('stage')
+  return places.has(requested) ? requested : 'foundry'
+}
+
+// Select the arena that actually loaded. Keep a failed choice available for retry.
+export function mountChoice(stage) {
   globalThis.window?.ready?.then(() => showChoice(stage), () => {})
-  return stage
 }
 
 function showChoice(stage) {
@@ -17,12 +23,12 @@ function showChoice(stage) {
   nav.setAttribute('aria-label', 'Arena')
   // Leave the menu and its cast title in place, clear of the sound switch at the bottom.
   nav.style.cssText = 'position:absolute;z-index:3;top:calc(12px + var(--safe-t));right:calc(14px + var(--safe-r));flex-wrap:nowrap;align-items:center;margin:0;gap:0;background:rgba(13,11,11,.85);border:1px solid rgba(240,231,204,.24)'
-  for (const [id, name] of [['foundry', 'Foundry'], ['shrine', 'Shrine']]) {
+  for (const [id, name] of places) {
     const current = id === stage
     const item = document.createElement(current ? 'span' : 'a')
     item.className = 'tab'
     item.textContent = name
-    item.style.cssText = 'display:flex;align-items:center;min-height:44px;font-size:clamp(17px,2.35vmin,28px);color:var(--bone);outline:revert;text-decoration:none;padding:0 .8em;letter-spacing:.03em;border-left:1px solid #ffffff29'
+    item.style.cssText = 'display:flex;align-items:center;min-height:44px;font-size:clamp(15px,2.35vmin,28px);color:var(--bone);outline:revert;text-decoration:none;padding:0 clamp(5px,1.45vw,.8em);letter-spacing:.03em;border-left:1px solid #ffffff29'
     if (current) {
       item.setAttribute('aria-current', 'page')
       item.style.color = 'var(--hot)'
