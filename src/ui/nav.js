@@ -37,8 +37,8 @@ export function createNav() {
   // whoever points somewhere else while a key is asked for does not want one any more
   const point = (e) => { drop(); tell(e.pointerType === 'touch' ? 'touch' : 'mouse') }; addEventListener('keydown', down); addEventListener('pointerdown', point, true)
   return {
-    // typed: there is a keyboard, somebody has used it
-    get device() { return device }, get typed() { return typed }, watch(f) { said.add(f) },
+    // typed: there is a keyboard, somebody has used it. use(device): what was used where this one does not listen, in the fight
+    get device() { return device }, get typed() { return typed }, watch(f) { said.add(f) }, use: tell,
     // the screen that listens now, or null
     set(screen) { drop(); top = screen; since = performance.now(); if (screen) { pads(true); stop ||= loop(poll) } },
     // what the View button of a gamepad does while no menu is open, or null. A button that is already held down does not count

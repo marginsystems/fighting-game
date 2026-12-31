@@ -1,7 +1,7 @@
 // Title, pause, move list, settings, training, finisher prompt and result. Each screen knows how to come and how to leave; the flow of the game decides when.
 import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
-import { list, words } from './controls.js'
+import { list, turning, words } from './controls.js'
 import { arrow, cap, icon, keyed, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
 import { basics, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
 import { fonts } from './fonts.js'
@@ -88,9 +88,11 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   /* ---- pause ---- */
   const pause = () => {
     const s = sheet('pause', { label: 'Paused' }), h = el('h2.big', 'Paused'), body = el('div.body'); s.box.append(el('div.col', h, body)); s.put(h)
+    // beside Resume the key that does the same, of whatever is in the hands of the player
+    const key = turning('note'), hold = (device) => { const by = device === 'pad' ? 'Start' : device === 'touch' ? '' : 'Esc'; key.set(by, () => by) }; nav.watch(hold)
     s.fill = (d = {}) => {
-      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'), { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online} ${config.slow}`
-      if (s.list && s.for === kind) return; s.for = kind; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+      if (d.device) nav.use(d.device); hold(nav.device); s.who = d.who; const items = [{ text: 'Resume', go: () => act('resume') }, !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'), { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online} ${config.slow}`
+      if (s.list && s.for === kind) return; s.for = kind; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); s.list.rows[0].box.append(key.box); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     s.fill(); return s
   }

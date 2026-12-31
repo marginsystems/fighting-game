@@ -423,7 +423,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       leaving = true; input.active = false; session?.input(0); ui.lobby({ leaving: true }); return true
     }
     const m = game.match; game.paused = true; place = 'pause'; if (m.phase === 'daze') safe(() => ui.finishers?.([]))
-    safe(() => ui.pause?.({ who: m.f[0].kit, training: kind === 'training', online: together() })); input.active = !ui.open; return true
+    safe(() => ui.pause?.({ who: m.f[0].kit, training: kind === 'training', online: together(), device: input.deviceFor?.(0) })); input.active = !ui.open; return true
   }
   function resume() {
     if (place !== 'pause') return; shut(); place = 'fight'; game.paused = false; input.active = true

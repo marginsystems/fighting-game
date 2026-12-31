@@ -99,6 +99,7 @@ test('keys can be changed, change places when they are taken, are remembered and
   assert.equal(desk({ kept: { 'last-rites-controls': '{"v":1,"keys":[{"L":5}]}' } }).input.keys(0).A[0], 'KeyJ', 'broken memory is ignored')
   const empty = [0, 1].map((i) => ({ ...desk().input.keys(i), A: [] })); assert.equal(desk({ kept: { 'last-rites-controls': JSON.stringify({ v: 1, keys: empty }) } }).input.keys(0).A[0], 'KeyJ', 'nothing without a key')
 })
+test('the ways of a gamepad and of the thumbs are arrows, like in the list of moves', () => { const { input } = desk(); for (const on of ['pad', 'touch']) assert.equal(['L', 'R', 'U', 'D'].map((a) => input.label(0, a, on)).join(''), '←→↑↓') })
 test('keys have names a person knows', () => { const { input } = desk(); assert.equal(input.label(0, 'A', 'keys'), 'J'); assert.equal(input.label(1, 'L', 'keys'), '←'); assert.equal(input.label(1, 'A', 'keys'), 'Num 1'); assert.equal(input.label(0, 'T', 'pad'), 'RT') })
 
 test('a second player on a pad keeps the right super key when the first player moves', () => {
