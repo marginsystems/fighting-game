@@ -151,7 +151,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), tip = el('div.tip_'), body = el('div.body'); s.box.append(el('div.col', name, sub.box, tip, table, body)); s.put(sub.box, { wait: .25 }); s.put(tip, { wait: .3 }); let cast = null, rows = []
     const next = (d = {}) => {
       const kind = `${!!d.online} ${!!d.alone} ${config.slow}`; if (s.list && s.for === kind) return; s.for = kind
-      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', go: () => act('rematch') }, !d.online && lighter('Runs smoother'), d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', note: ' ', go: () => act('rematch') }, !d.online && lighter('Runs smoother'), d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     next(); s.wait = .5
     // at: where the winner's face stands in the picture, 0 left to 1 right. The column stands on the other side
@@ -164,7 +164,8 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       // tip: { text, why }, what would have helped most in a lost fight, and the number it comes from
       s.box.classList.toggle('told', !!d.tip); tip.replaceChildren(...(d.tip ? [el('p.do', keyed(d.tip.text)), el('p.why', d.tip.why)] : []))
       s.parts = s.parts.slice(0, 2); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: (d.tip ? .37 : .32) + i * .03 }))
-      if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
+      // next: what the first row says, note: who comes then
+      if (d.next) { const [row] = s.list.rows; row.box.querySelector('.label').textContent = d.next; row.box.querySelector('.note').textContent = d.note || '' }
       if (now === s) { for (const p of s.parts.slice(2)) s.come(p, -.32); s.came() }          // filled again while it stands there
     }
     // a line that is longer than the column takes two rows, and everything under it makes room

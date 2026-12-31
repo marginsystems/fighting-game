@@ -2,6 +2,7 @@
 //
 // onAction gets
 //   play { mode: 'ladder' | 'versus' | 'training' }      chosen on the title            hover { p1, p2, side }   the fighters looked at in the choice
+//   skip {}                  a press on Skip, or Enter or Space while the names or an entrance are seen
 //   light, renew             the light picture, or the one chosen in the settings: the page is loaded again, no data
 //   pick { p1, p2, mode }    both fighters are chosen     resume, restart, select, title, rematch                 from pause and result, no data
 //   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
@@ -20,6 +21,7 @@ import { createHud } from './hud.js'
 import { createCalls } from './calls.js'
 import { createNav } from './nav.js'
 import { createScreens, defaults } from './screens.js'
+import { turning } from './controls.js'
 import { createOnline } from './online.js'
 import { createFloorSigns } from './floor.js'
 import { createSelect, createVersus } from './select.js'
@@ -42,6 +44,9 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
   const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
+  // Skip. Enter and Space do it too, for the names as well
+  const pass = turning('pass'), next = el('div.skip', { role: 'button', tabindex: '-1', 'aria-hidden': 'true', 'aria-label': 'Skip', onclick: () => act('skip') }, pass.box), gone = move(next, { y: 8, o: 0 }); let passing = false; box.append(next)
+  const enter = (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code) || e.repeat || kit.now || !(passing || versus.on)) return; e.preventDefault(); act('skip') }; addEventListener('keydown', enter)
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
@@ -99,7 +104,10 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     lobby(d) { clean(); lobby(d) },
     profile(p) { choose.profile(p) },
     select(d) { clean(); choose.fill(d || {}); if (kit.now !== choose) kit.open(choose); else choose.came() },
-    versus(a, b, o) { clean(); kit.close(); hud.show(false); touch.show(false); return versus.show(a, b, o) },
+    // versus.skip() lets the names go at once
+    versus: Object.assign((a, b, o) => { clean(); kit.close(); hud.show(false); touch.show(false); return versus.show(a, b, o) }, { skip: () => versus.clear() }),
+    // a press goes on: says so in the lower bar, with the key of the device
+    skip(on, device) { if (on) pass.set(device || nav.device, () => (device === 'touch' ? ['Skip'] : [...keyed(device === 'pad' ? '[A]' : '[Enter]'), 'Skip'])); passing = !!on; next.style.pointerEvents = on ? 'auto' : 'none'; next.setAttribute('aria-hidden', String(!on)); gone.to(on ? { y: 0, o: 1 } : { y: 8, o: 0 }, SNAP) },
     pause(d) { kit.show('pause', d) }, moves(who) { kit.show('moves', { who }, !!kit.now) }, settings(values) { if (values) ui.set(values); kit.show('settings', {}, !!kit.now) }, options(values) { if (values) ui.set(values); kit.show('options', {}, !!kit.now) }, result(d) { clean(); kit.show('result', d) },
     // the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.js gives them
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
@@ -115,7 +123,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // the loading picture comes over everything, then the page may be loaded again
     cover,
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
-    dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
+    dispose() { casts++; removeEventListener('resize', fit); removeEventListener('keydown', enter); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })
   return ui
 }

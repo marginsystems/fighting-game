@@ -245,6 +245,19 @@ test('entrances with their own clock follow each other without a pause between t
   let down = null; const old = globalThis.window; globalThis.window = { addEventListener: (n, fn) => { if (n === 'pointerdown') down = fn } }
   try { const w = table(); await w.enter(); w.run(.5); down(); w.run(.1); assert.equal(w.g.match.phase, 'ready', 'a finger on the picture') } finally { if (old) globalThis.window = old; else delete globalThis.window }
 })
+test('everybody comes in once: the next fight begins behind the names, only a new rival is shown', async () => {
+  const cinema = stage(2), t = table({ cinema, roster: ['sable', 'mako', 'ranger'] }), { g, until, soon } = t, came = () => cinema.plays.map(([id]) => id).filter((id) => id.startsWith('enter')); let melts = 0; g.melt = () => { melts++ }
+  g.preparePair = (ids) => Promise.resolve(() => { t.world.cast = ids.map((who) => ({ who, body: { hurt() {} } })); return true }); await t.enter(); until(() => g.match.phase === 'ready', 9); assert.deepEqual(came(), ['enter_sable', 'enter_mako']); assert.equal(melts, 0)
+  await twice(t); until(() => t.ui.open === 'result', 20); assert.equal(t.sent.result.note, 'Dawn Mage', 'it says who comes'); g.act('rematch'); for (let i = 0; i < 4; i++) { await soon(); t.run(.1) } until(() => g.match.phase === 'off' && g.flow.place === 'fight', 3); assert.equal(g.match.f[1].kit, 'ranger'); assert.equal(g.intro, true); assert.deepEqual(came(), ['enter_sable', 'enter_mako'], 'she has a plain shot of her own, and Sable does not come in again')
+  g.act('title'); g.act('play', { mode: 'ladder' }); await soon(); g.act('pick', { p1: 'sable', p2: 'mako', mode: 'ladder' }); for (let i = 0; i < 4; i++) { await soon(); t.run(.05) } assert.equal(g.flow.kind, 'ladder'); assert.equal(g.intro, false); assert.ok(until(() => g.match.phase === 'fight', 3) < 1.4, 'straight to the call of the round'); assert.equal(t.ui.wide, false); assert.ok(melts > 0)
+})
+test('any press goes on while the names stand there, and Skip is offered exactly as long as it works', async () => {
+  const names = (t) => { let go = null; t.skipped = 0; t.ui.versus = Object.assign(() => { t.ui.open = null; return new Promise((r) => { go = r }) }, { skip: () => { t.skipped++; go?.(true) } }) }, skips = []
+  for (const press of [(t) => t.tap('KeyJ'), (t) => t.g.act('skip')]) { const t = table(); names(t); await t.enter(); assert.equal(t.g.flow.place, 'names'); t.run(.1); press(t); assert.equal(t.skipped, 0, 'the press that chose does not count'); t.run(.4); press(t); assert.equal(t.skipped, 1); await t.soon(); assert.equal(t.g.flow.place, 'fight'); assert.equal(t.g.match.phase, 'off') }
+  const cinema = stage(2), t = table({ cinema }); t.ui.skip = (on) => { skips.push(on) }; await t.enter(); t.run(.1); assert.deepEqual(skips, []); t.run(.4); assert.deepEqual(skips, [true]); t.g.act('skip'); t.run(.1); assert.equal(t.g.match.phase, 'ready'); assert.deepEqual(skips, [true, false])
+  await twice(t); t.until(() => cinema.plays.some(([id]) => id === 'win_sable'), 20); assert.equal(skips.length, 2); t.until(() => skips.length === 3, 1.2); t.g.act('skip'); t.run(.1); assert.equal(t.ui.open, 'result'); assert.deepEqual(skips, [true, false, true, false])
+  const v = table(); v.ui.skip = () => { throw new Error('nothing to skip') }; await v.enter('training'); v.run(3); assert.equal(v.g.flow.kind, 'training')
+})
 test('the win pose waits for nobody who presses, and the result comes once', async () => {
   for (const press of ['', 'KeyJ', 'Escape']) {
     const cinema = stage(4), t = table({ cinema }), { run, tap, until, ui, seen } = t; await t.enter(); run(.5); tap('KeyJ'); await twice(t); until(() => cinema.plays.some(([id]) => id === 'win_sable'), 20); let took = 0; run(1); if (press) { tap(press); run(.05) } took = until(() => ui.open === 'result', 6)

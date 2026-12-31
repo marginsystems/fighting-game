@@ -104,7 +104,8 @@ export function createVersus({ layer, foundry }) {
   return {
     size() { for (const c of casts) c.size() },
     words: () => unseen(box, () => WHO.flatMap((w) => [one, two].map((p) => casting(foundry, p.firstChild, NAME(w).toUpperCase(), { px: 'high', weight: 900 }).spec()))),
-    // away with it at once, when something else is shown
+    get on() { return !!done },
+    // away with it at once, when something else is shown or a press goes on
     clear() { if (done) leave() },
     show(a, b, { hold = 1.7, ladder } = {}) {
       this.clear(); const mine = ++turn, A = info(a), B = info(b); box.hidden = false; box.setAttribute('aria-label', `${A.name} against ${B.name}`); one.lastChild.firstChild.textContent = A.role; two.lastChild.firstChild.textContent = B.role

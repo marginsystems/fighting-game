@@ -61,16 +61,17 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // entrance or win pose: a scene of its own where there is one, otherwise a plain shot of so many steps. A scene has its own clock and says itself when it is over
   const pose = (what, f, blend = 0) => { const id = `${what}_${f.d?.presentation ?? f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
-  let acts = [], wait = 0; const enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
+  // everybody comes in once per visit. met: who was already seen
+  let acts = [], wait = 0; const met = new Set(), stranger = (f) => !met.has(f.kit), enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
   function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
     // Store the command rule on new tapes. Legacy playback keeps its original window.
     if (what === 'versus' || what === 'online' || what === 'ladder') rules = { ...rules, guidedFinish: true }
-    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.intro = intro; game.paused = false
+    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.paused = false
     const on = human(0) || what === 'online'; if (on) shut(); hints.on = what === 'ladder'; advice.start(what === 'ladder' && human(0) ? game.match : null); input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
     safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
     drill.start(game.match.f[0], what === 'training' ? training.drill : 'off', input.deviceFor?.(0))
-    acts = intro ? [...game.match.f] : []; wait = 0; goes = null; if (intro) { bars(true); enter(game.match) }
+    acts = intro ? game.match.f.filter(stranger) : []; wait = 0; goes = null; game.intro = !!acts.length; if (acts.length) { for (const f of acts) met.add(f.kit); bars(true); enter(game.match) }
   }
   // another picture: the camera whips away from this one and comes back to that one
   function swap(change) { kind = 'demo'; game.paused = false; input.active = false; hints.on = false; bars(false); shots.whip(change, () => game.match.f) }
@@ -286,8 +287,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     const mine = ++turn, stage = mode === 'ladder' ? run.foe : null
     const foe = stage ? { who: pair[1], line: stage.name } : pair[1]
     const ladder = stage && { fight: stage.n + 1, total: RUNGS.length }
-    place = 'names'; hints.on = false; input.active = false
-    Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine === turn && place === 'names') FIGHT[mode](true) })
+    place = 'names'; hints.on = false; input.active = true; fresh()
+    // whoever has been seen coming in does not do it again: then the fight melts in behind the names
+    Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine !== turn || place !== 'names') return; if (!game.match.f.some(stranger)) safe(() => game.melt?.()); FIGHT[mode](true) })
   }
   function go(what) {
     if (what === 'online') { if (!host) return title(); if (place === 'off') demo(); return select('online') }
@@ -324,7 +326,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     const p = m.p
     // During the film game.tick already samples local skip presses. A delayed
     // echo of the same button must not count as the second confirmation.
-    if (!(m.online && cinema.own)) hurry((human(0) ? a : 0) | (human(1) ? b : 0), 1 / 60)
+    if (!(m.online && cinema.own) && place !== 'names') hurry((human(0) ? a : 0) | (human(1) ? b : 0), 1 / 60)
     if (m.phase === 'off') { if (place === 'lobby' || place === 'select' || place === 'names' || cinema.own || p < wait) return; if (acts.length) enter(m); else change('start') }
     else if (m.phase === 'ready' && p > (kind === 'training' ? 10 : READY)) change('fight')
     else if (m.phase === 'finisher') {
@@ -343,7 +345,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // after every picture. real: true seconds
   function update(real) {
-    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, m, game.paused); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); if (place !== 'fight' || over || game.paused) return; advice.update(real)
+    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, m, game.paused); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); offerSkip(); if (place !== 'fight' || over || game.paused) return; advice.update(real)
     if (kind === 'training') drill.update(real, m.f[0], input.deviceFor?.(0))
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
     const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
@@ -355,12 +357,18 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // rerun: the last blow is shown once more, still: seconds without a press
   let since = 0, asks = 0, before = -1, goes = null, still = 0, rerun = false; const fresh = () => { since = asks = 0; before = -1 }
   function hurry(keys, real) {
+    if (place === 'names') { const press = keys & ~before & BUTTONS; before = keys; since += real; if (press) hop(); return }
     const more = !scene && !goes && cinema.own && game.match.phase === 'ending'; if (more && !rerun) { fresh(); still = 0 } rerun = more
     const press = keys & ~before & BUTTONS, calm = still > .5; before = keys; since += real; asks -= real; still = press ? 0 : still + real; if (!press || (!human(0) && kind !== 'online') || place !== 'fight') return
     if (game.match.phase === 'off') { if (since > .2) leave() } else if (goes) { if (since > .8) leave() }
     else if (scene && cinema.own && since > .8) { if (asks > 0) leave(); else { asks = 2.5; safe(() => ui.toast?.('Once more to skip', asks)) } }
     else if (rerun && calm) cinema.skip()          // a press of its own ends the replay, hammering on after the last blow does not
   }
+  // Enter, Space or a press on Skip: the same as a button of the fight
+  function hop() { if (place === 'names') { if (since > .3) safe(() => ui.versus.skip?.()) } else if (skips()) leave() }
+  // whether a press goes on right now. A finisher asks first and has its own words
+  const skips = () => place === 'fight' && !game.paused && (human(0) || kind === 'online') && (game.match.phase === 'off' ? game.intro && since > .2 : !!goes && since > .8)
+  let shown = false; const offerSkip = () => { const on = skips(); if (on !== shown) { shown = on; safe(() => ui.skip?.(on, input.deviceFor?.(0))) } }
   // straight to what comes next. The win pose goes on behind the result
   function leave() { if (goes) return goes(); acts.length = wait = 0; if (asks > 0) { asks = 0; safe(() => ui.toast?.('', 0)) } if (cinema.own) cinema.skip() }
   const then = (seconds, side) => { const go = goes = () => { if (goes === go) { goes = null; result(side) } }; later(seconds, go) }
@@ -395,7 +403,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       d.online = true
       d.alone = !session
     } else if (kind === 'versus') { sets[side]++; d.next = 'Rematch'; if (sets[0] + sets[1] > 1) d.line = `Matches ${sets.join(' to ')}` }
-    else if (won) { const top = run.foe.last; run.won(); Object.assign(d, { next: 'Next fight', streak: run.streak, best: data.best }); if (top) d.line = 'The whole ladder. From here it never ends'; else if (run.news && run.streak > 1) d.line = `${run.streak} in a row, your best run` }
+    else if (won) { const top = run.foe.last; run.won(); Object.assign(d, { next: 'Next fight', note: name(against(pair[0], run.rung, roster)), streak: run.streak, best: data.best }); if (top) d.line = 'The whole ladder. From here it never ends'; else if (run.news && run.streak > 1) d.line = `${run.streak} in a row, your best run` }
     // a lost fight says why another try is worth it, and the one thing that would have helped most
     else {
       const w = m.f[side], left = w.hp / w.max, before = run.foe.hp; d.next = 'Try again'; d.tip = advice.tell(name(w.kit)); if (d.tip) d.rows.pop(); run.lost()
@@ -473,6 +481,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
       case 'train': if (d.name in training) { training[d.name] = d.value; help(); if (d.name === 'drill' && kind === 'training') drill.start(m.f[0], d.value, input.deviceFor?.(0)) } break
       // the player's own press for the light picture. In Settings any picture is chosen first, and a fight of the ladder that is left for it is given up like with Restart
+      case 'skip': hop(); break
       case 'light': if (place === 'pause' || place === 'result') { memory.set('quality', 'light'); renew() } break
       case 'renew': if (place === 'pause' && kind === 'ladder') run.end(); renew(); break
       case 'bind': input.change(d.player, d.button, d.code); tell(); break
