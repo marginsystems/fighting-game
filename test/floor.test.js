@@ -64,12 +64,14 @@ test('who comes jumps down from the walkway, who goes jumps up again', () => {
   s.step(.5); s.leap(); t = 0; while (!s.gone && t < 3) { s.step(1 / 60); t += 1 / 60 } assert.ok(t < 1, `gone after ${t} s`); assert.ok(s.f.y > 3.4)
 })
 
-test('everybody walks into one world, Space challenges, Space answers, and the fight begins', async () => {
+test('everybody walks into one world, Space challenges, Space answers, and the fight begins', async (t) => {
+  // everybody comes in somewhere by chance: here Ann on the right and Cid on the left, out of the way that Bob walks
+  let dice = .5; t.mock.method(Math, 'random', () => dice)
   const s = server(), ann = s.join('Ann'), bob = s.join('Bob'), cid = s.join('Cid')
-  await ann.into('sable'); assert.equal(ann.line.hello.mode, 'world'); assert.equal(ann.signs.what, 'alone'); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.g.flow.kind, 'world')
+  dice = .99; await ann.into('sable'); assert.equal(ann.line.hello.mode, 'world'); assert.equal(ann.signs.what, 'alone'); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.g.flow.kind, 'world')
   // no fight waits there: no bars, no choice of fighters on the way
   assert.equal(ann.ui.bars, false); assert.ok(!ann.seen.includes('select')); assert.equal(ann.g.pair[0], 'sable')
-  await bob.into('mako'); await cid.into('sable'); for (const p of [ann, bob, cid]) p.run(.2)
+  dice = .5; await bob.into('mako'); dice = .01; await cid.into('sable'); for (const p of [ann, bob, cid]) p.run(.2)
   assert.deepEqual(ann.g.flow.others.map((g) => g.name), ['Bob', 'Cid']); assert.equal(ann.signs.what, 'near'); assert.equal(ann.signs.tags.length, 2)
   // Bob walks, and Ann sees him walk
   const him = ann.g.flow.others[0], from = him.trace.now.x, was = bob.g.flow.me.x; Object.assign(bob.g.flow.me, { x: 0, z: 1 }); bob.key('KeyD'); for (let i = 0; i < 60; i++) { bob.run(1 / 60); ann.run(1 / 60) } bob.key('KeyD', false)
@@ -97,7 +99,7 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
 test('without a connection one goes on walking, and finds the others again by itself', async () => {
   const s = server(), ann = s.join('Ann'), bob = s.join('Bob'); await ann.into(); await bob.into('mako'); ann.run(.1); assert.equal(ann.g.flow.others.length, 1)
   const m = ann.g.match; ann.break(); ann.run(.1); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.signs.what, 'off'); assert.equal(ann.signs.text, 'Reconnecting…'); assert.deepEqual(ann.g.flow.others, [])
-  Object.assign(ann.g.flow.me, { x: 1, z: 2.5 }); Object.assign(bob.g.flow.me, { x: -3, z: 0 }); bob.run(.2); const was = ann.g.flow.me.x; ann.key(was > 0 ? 'KeyA' : 'KeyD'); ann.run(.4); ann.key(was > 0 ? 'KeyA' : 'KeyD', false); assert.ok(Math.abs(ann.g.flow.me.x - was) > .5)
+  Object.assign(ann.g.flow.me, { x: 1, z: 2.5 }); Object.assign(bob.g.flow.me, { x: -3, z: 0 }); bob.run(.3); const was = ann.g.flow.me.x; ann.key(was > 0 ? 'KeyA' : 'KeyD'); ann.run(.4); ann.key(was > 0 ? 'KeyA' : 'KeyD', false); assert.ok(Math.abs(ann.g.flow.me.x - was) > .5)
   ann.run(1); await ann.wait(); ann.run(.1); assert.equal(ann.lines.length, 2); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.others.length, 1)
   assert.deepEqual(ann.line.hello.at, spot(ann.g.flow.me), 'and stands where they stood')
   // the title ends it
