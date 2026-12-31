@@ -30,4 +30,12 @@ test('a hand reaches the place it is told to hold, and stops at the length of th
   const h = body(), raw = h.anim.poses.stance.slice(); h.anim.play({ name: 'idle', t: 0, df: 1, dt: 1 / 60, x: 0, y: 0, key: 'a', blend: 0 }); void raw; const A = new Touch(h, 0, 1, 1), s = A.at('armR'), near = [s[0] + .3, s[1] - .1, s[2] + .1], far = [s[0] + 2, s[1], s[2]]
   A.hand('R', near); const p = A.at('handR'), size = Math.hypot(p[0] - near[0], p[1] - near[1], p[2] - near[2]); assert.ok(size < .13, `palm ${size.toFixed(2)} m away`); A.hand('R', far); assert.ok(A.miss > 1.2, 'says how far it is short'); assert.ok(A.rig.p.every((q) => q.every(Number.isFinite)))
 })
+
+test('a foot that leaves the floor or comes back to it starts from where it is', () => {
+  for (const [one, two] of [['idle', 'jumpN'], ['jumpN', 'land'], ['idle', 'jumpB'], ['jumpF', 'land']]) {
+    const h = body(), at = (s) => h.anim.rig.at('foot' + s).slice(), play = (name, key, t, df) => h.anim.play({ name, key, t, df, dt: df / 60, x: 0, y: 0, blend: 5 })
+    play(one, 'one', 40, 1); for (let i = 0; i < 30; i++) play(one, 'one', 40, 1)
+    const was = ['L', 'R'].map(at); play(two, 'two', 0, .01); ['L', 'R'].forEach((s, i) => { const p = at(s), far = Math.hypot(...p.map((x, k) => x - was[i][k])); assert.ok(far < .06, `${one} ${two} ${s}: ${(far * 100).toFixed(1)} cm at once`) })
+  }
+})
 void Rig

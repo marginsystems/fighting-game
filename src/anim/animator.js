@@ -10,7 +10,7 @@ const SPRING = new Map(); const spring = (list, k, z) => { for (const c of list)
 spring(['x'], .30, .5); spring(['y'], .33, .40); spring(['yaw', 'pitch', 'roll'], .29, .36); spring(['wy', 'wp', 'wr'], .34, .32); spring(['cy', 'cp', 'cr'], .40, .28); spring(['ny', 'np', 'nr'], .46, .28); spring(['hy', 'hp', 'hr'], .52, .26); spring(['apR', 'apL', 'ayR', 'ayL', 'kpR', 'kpL'], .34, .24); spring(['arR', 'arL'], .42, .30); spring(['hfR', 'hfL'], .5, .22)
 const LOOSE = new Set(['wy', 'wp', 'wr', 'cy', 'cp', 'cr', 'ny', 'np', 'nr', 'hy', 'hp', 'hr', 'apR', 'apL', 'ayR', 'ayL', 'asR', 'asL', 'hfR', 'hfL', 'hdR', 'hdL'].map((c) => IX[c]))      // these swing a little past their goal when a pose melts into the next
 const PART = { root: ['x', 'y', 'z'], turn: ['yaw', 'pitch', 'roll'], waist: ['wy', 'wp', 'wr'], chest: ['cy', 'cp', 'cr'], neck: ['ny', 'np', 'nr'], head: ['hy', 'hp', 'hr'], arms: ['apR', 'ayR', 'arR'], armsL: ['apL', 'ayL', 'arL'], legs: ['kpR', 'kpL'], hands: ['hfR', 'hfL'] }
-const F = ['R', 'L'].map((s) => ({ x: IX['fx' + s], y: IX['fy' + s], z: IX['fz' + s], km: IX['km' + s] }))
+const F = ['R', 'L'].map((s) => ({ s, x: IX['fx' + s], y: IX['fy' + s], z: IX['fz' + s], km: IX['km' + s], kr: IX['kr' + s], kp: IX['kp' + s], ky: IX['ky' + s] }))
 
 export class Animator {
   constructor(art, lib) {
@@ -40,7 +40,7 @@ export class Animator {
     const clip = this.clips[name]; if (!clip) throw new Error(`no clip ${name}`)
     clip.at(t, this.raw); if (tune) tune(this.raw, IX)
     if (key !== this.key) {
-      if (this.key !== null && blend > 0) { for (let i = 0; i < N; i++) this.off[i] = this.v[i] - this.raw[i]; for (const i of ROUND) this.off[i] = near(this.off[i]); this.off[IX.x] += this.bx - x; this.off[IX.y] += this.by - y; for (const c of F) this.off[c.x] += this.bx - x; this.age = 0; this.blend = blend } else { this.off.fill(0); this.age = 1; this.blend = 1 }
+      if (this.key !== null && blend > 0) { for (let i = 0; i < N; i++) this.off[i] = this.v[i] - this.raw[i]; for (const i of ROUND) this.off[i] = near(this.off[i]); this.off[IX.x] += this.bx - x; this.off[IX.y] += this.by - y; for (const c of F) this.off[c.x] += this.bx - x; this.lift(x, y); this.age = 0; this.blend = blend } else { this.off.fill(0); this.age = 1; this.blend = 1 }
       this.key = key
     } else this.age += df
     this.bx = x; this.by = y
@@ -51,6 +51,11 @@ export class Animator {
     const o = this.sum; o.set(this.v); this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); o[IX.hp] -= this.look * .62; o[IX.np] -= this.look * .30; o[IX.cp] -= this.look * .12
     this.swing(df); for (const c of SPRING.keys()) o[c] += this.push[c]
     this.px = x; this.py = y; return this.rig.solve(o, x, y)
+  }
+  // a foot that leaves the floor with this clip, or comes back to it, goes on from the place where it is now
+  lift(x, y) {
+    const { off, raw, v } = this
+    for (const c of F) { const free = v[c.km] > .5; if (free === raw[c.km] > .5) continue; const [r, up, side, fx, fy, fz] = this.rig.leg(c.s, v); if (free) { off[c.x] = fx - x - raw[c.x]; off[c.y] = fy - y - raw[c.y]; off[c.z] = fz - raw[c.z] } else { off[c.kr] = r - raw[c.kr]; off[c.kp] = near(up - raw[c.kp]); off[c.ky] = near(side - raw[c.ky]) } }
   }
   again() { return this.rig.solve(this.sum, this.px, this.py) }
 

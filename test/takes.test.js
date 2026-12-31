@@ -210,6 +210,23 @@ test('out of a scene the winner stands, only a jump ends in a landing', (t) => {
   assert.equal(next(one(), 'cinema', 'land'), 'idle'); assert.equal(next(one(), 'jump', 'land'), 'land'); assert.equal(next(one(), 'cinema', 'land', 'idle', 'jump', 'land'), 'land')
 })
 
+test('the knees go on giving after the rules let go of a landing, and a kick in the air is over before the floor comes', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.sable.idle].flat()[0].take, player = new Player(bones, { [idle]: take(40), jump_place: take(60) }, SCORE.sable), h = { who: 'sable', anim: player, clock: 0, cycle: 0 }, f = { who: 'sable', d: FIGHTERS.sable, count: 1, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, vy0: 4, top: 1, face: 1, lag: 3 }
+  const at = (state, n, more = {}) => { if (f.state !== state) f.count++; Object.assign(f, { state, pf: n - 1, f: n }, more); return choose(h, f, 1, 1, f) }, end = player.clips.land.end
+  at('jump', 30); let last = -1; for (let n = 1; n <= 3; n++) { const o = at('land', n); assert.equal(o.name, 'land'); assert.ok(o.t > last || n === 1); last = o.t }
+  for (let n = 1; last < end - 1; n++) { const o = at('idle', n); assert.equal(o.name, 'land', `idle ${n}`); assert.ok(Math.abs(o.t - last - 1) < 1e-6); last = o.t } assert.equal(at('idle', 30).name, 'idle')
+  const down = { y: 0, prevY: 0 }, up = (state) => at(state, 30, { y: .3, prevY: .4, vy: -4, def: FIGHTERS.sable.moves.jA, move: 'jA' })
+  for (const state of ['jump', 'attack']) { up(state); assert.equal(at('idle', 2, down).name, 'land', 'the landing fell between two pictures'); up(state); assert.equal(at('idle', 5, down).name, 'land') }
+  up('jump'); assert.equal(at('idle', 2, { ...down, hard: true }).name, 'landHard'); f.hard = false; up('jump'); at('idle', 2, down); assert.equal(at('idle', 30).name, 'idle')
+  const def = FIGHTERS.sable.moves.jA, done = def.hits.at(-1).to + 2, air = { def, move: 'jA', vy: -4 }; at('jump', 5, { y: .9, prevY: .9 }); assert.equal(at('attack', done, { ...air, y: 1.2, prevY: 1.2 }).name, 'jA'); const o = at('attack', done + 1, { ...air, y: .2, prevY: .2 }); assert.equal(o.name, 'reach'); assert.ok(o.t > 0 && o.t < 9)
+})
+
+test('who lies on the belly gets up from the belly, if the pack has that take', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.sable.idle].flat()[0].take, f = { who: 'sable', d: FIGHTERS.sable, count: 1, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1, pf: 15, f: 16, state: 'rise' }
+  const next = (fell, more) => choose({ who: 'sable', anim: new Player(bones, { [idle]: take(40), ...more }, SCORE.sable), clock: 0, cycle: 0, fell }, f, 1, 1, f).name, front = { up_stomach: take(259) }
+  assert.equal(next('floatSpin', front), 'riseFront'); assert.equal(next('float', front), 'rise'); assert.equal(next('floatSpin', {}), 'rise')
+})
+
 test('a planted sole stays loaded across a travelling loop in either direction', () => {
   for (const [dx, dz, firm] of [[.01, 0, 1], [-.01, 0, 1], [0, -.01, 1], [.01, .01, 0], [0, .03, 0]]) {
     const t = danced(29, 1.03)

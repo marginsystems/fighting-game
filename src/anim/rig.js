@@ -137,6 +137,13 @@ export class Rig {
     }
     return this
   }
+  // A leg is told in two ways: by the place of a planted foot, or by the direction of a free leg. The one that is not in use is stale. This reads both from the pose that is drawn,
+  // so a foot that leaves the floor or comes back to it starts from where it is. v: that pose. Returns [reach, up, toward camera, x, y, z]
+  leg(s, v) {
+    const g = (c) => v[IX[c + s]], hip = this.p[this.ix.get('thigh' + s)], ankle = this.p[this.ix.get('foot' + s)], frame = qmul(qz(-v[IX.tip] * RAD), qy(-v[IX.spin] * RAD)), d = rot([-frame[0], -frame[1], -frame[2], frame[3]], sub(ankle, hip)), l = len(d)
+    let up = Math.asin(clamp(d[1] / l, -1, 1)) / RAD, side = Math.atan2(d[2], d[0]) / RAD; if (Math.abs(side) > 90) { up = (up < 0 ? -180 : 180) - up; side -= Math.sign(side) * 180 }
+    const ball = add(ankle, rot(qmul(qy(-g('ft') * RAD), qz(-g('fp') * RAD)), [this.toe[0], this.toe[1], this.toe[2] * (s === 'R' ? 1 : -1)])); return [l / ((this.len.thigh + this.len.shin) * .9985), up, side, ball[0], ball[1] - this.sole - this.toe[1], ball[2]]
+  }
   // the middle of something, for hits, trails and tests
   at(name, off = [0, 0, 0]) { const i = this.ix.get(name); return add(this.p[i], rot(this.q[i], off)) }
 }

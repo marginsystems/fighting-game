@@ -4,6 +4,8 @@ import { Match, IN } from '../src/sim/match.js'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.js'
 import { keysOf, moveList } from '../src/sim/frames.js'
 import { duel } from './duel.js'
+import { driver } from '../ranger/ranger.js'
+import { JUMPS } from '../ranger/jumps.js'
 
 const { A, B, C, L, R, D, S, T, G } = IN
 function fight({ side = 0, foe = 'mako', gap = 1.1, rules = {} } = {}) {
@@ -135,5 +137,27 @@ test('down + special rolls and down + meter launches with Dawn’s uppercut on b
     assert.equal(launch.p.def.hits[0].dmg, 122)
     assert.equal(launch.p.meter, 0)
     assert.ok(moveList('ranger').moves.some(m => m.id === 'dS+' && m.title === 'Rising uppercut'))
+  }
+})
+
+test('late in a match her knees still go on giving after a landing', () => {
+  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: c.end ?? c.keys.at(-1)[0] }]))
+  for (const wait of [0, 400]) {
+    const { m, p, q, step } = fight({ gap: 3 }), h = driver(0, { clips }, {}), seen = []
+    const go = (key, n) => { for (let i = 0; i < n; i++) { step(key); seen.push([p.state, h.choose(h, p, 1, 1, q)]) } }
+    go(0, wait); m.time = 99; go(IN.U, 1); go(0, 60)
+    const down = seen.findIndex(([s]) => s === 'land'), after = seen.slice(down), kept = after.filter(([s, o]) => s === 'idle' && o.name !== 'idle')
+    assert.ok(down > 0 && kept.length > 2, `after ${wait} steps the landing goes on for ${kept.length}`)
+    let last = -1; for (const [, o] of after) { if (o.name === 'idle') break; assert.ok(o.t > last && o.t < last + 2.01, `${last} to ${o.t}`); last = o.t }
+    assert.equal(seen.at(-1)[1].name, 'idle')
+  }
+})
+
+test('a computer that draws every fourth step still shows her landing', () => {
+  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: c.end ?? c.keys.at(-1)[0] }]))
+  for (let late = 0; late < 4; late++) {
+    const { p, q, step } = fight({ gap: 3 }), h = driver(0, { clips }, {}), seen = []
+    for (let i = 0; i < 70; i++) { step(i < 3 ? IN.U : 0); if (i % 4 === late) seen.push(h.choose(h, p, 1, 4, q).name) }
+    assert.ok(seen.includes('land'), `${late}: ${seen.join(' ')}`); assert.equal(seen.at(-1), 'idle')
   }
 })

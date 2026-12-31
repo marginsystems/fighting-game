@@ -37,10 +37,11 @@ export function effort(d, t) {
   return { push, wind, after }
 }
 
-const still = () => ({ yaw: 0, lean: 0, x: 0, y: 0, L: 0, R: 0, sweep: 0, rise: 0 })
+// L, R: how far each arm is stretched. ownL, ownR: 1 while that hand goes its own way instead of turning with the trunk. The rest belongs to that hand alone
+const still = () => ({ yaw: 0, lean: 0, x: 0, y: 0, L: 0, R: 0, ownL: 0, ownR: 0, sweepL: 0, sweepR: 0, riseL: 0, riseR: 0 })
 export class Weight {
   constructor() { this.clear() }
-  clear() { this.now = still(); this.from = still(); this.age = 9; this.count = -1; this.press = 0; this.side = null }
+  clear() { this.now = still(); this.from = still(); this.age = 9; this.count = -1; this.press = 0 }
   // f: the fighter of the match, t: step of the move, df: steps since the last picture, real: seconds the blow stands still
   step(f, t, df, real) {
     const p = punchOf(f), id = p ? f.count : 0, w = still()
@@ -48,21 +49,20 @@ export class Weight {
     this.age += df
     // The punch goes on pressing while both stand still.
     this.press = real > 0 ? this.press + (1 - this.press) * (1 - Math.exp(-real * 16)) : this.press * Math.exp(-df * .3)
-    if (p) { this.side = p.side; add(w, p, effort(f.def, t), this.press) }
+    if (p) add(w, p, effort(f.def, t), this.press)
     const left = 1 - smooth(0, 9, this.age)
-    for (const k in w) w[k] += (this.from[k] || 0) * left
-    // the striking hand: hers alone until everything is back
-    w.side = p || left > .02 ? this.side : null
+    // The other hand takes over within four steps, before its punch is out. The last one is let go as slowly as the trunk comes back, so no hand is thrown.
+    for (const k in w) w[k] = k.startsWith('own') ? Math.max(w[k] * smooth(0, 4, this.age), this.from[k] * left) : w[k] + this.from[k] * left
     return this.now = w
   }
   // the same at contact, for the question where the fist will be
-  peak(f) { const w = still(), p = punchOf(f); if (p) { add(w, p, { push: 1, wind: 0 }, 0); w.side = p.side } return w }
+  peak(f) { const w = still(), p = punchOf(f); if (p) add(w, p, { push: 1, wind: 0 }, 0); return w }
 }
 function add(w, p, { push, wind, after = 0 }, press) {
   const k = push * (1 + .14 * press) - wind * p.wind
   w.yaw += p.yaw * k; w.lean += p.lean * k; w.x += p.go[0] * k; w.y += p.go[1] * (push + wind * .45)
-  w[p.side] += push * p.reach
-  if (after && p.after) { w.yaw += p.after.yaw * after; w.lean += p.after.lean * after; w.sweep += p.after.sweep * after; w.rise += p.after.rise * after }
+  w[p.side] += push * p.reach; w['own' + p.side] = 1
+  if (after && p.after) { w.yaw += p.after.yaw * after; w.lean += p.after.lean * after; w['sweep' + p.side] += p.after.sweep * after; w['rise' + p.side] += p.after.rise * after }
 }
 
 // ---- where the fist belongs on the other body. B: its balls (apart.js) at their place, dir: the way the blow goes, y, z: where the punch comes in

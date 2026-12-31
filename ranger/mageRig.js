@@ -160,7 +160,8 @@ export function mageRig({scene,bones}){
     .multiply(quat.setFromAxisAngle(ahead,roll*Math.PI/180))
   const ahead=new V(1,0,0)
   const TRUNK=[['root',.22],['waist',.5],['spine',.75],['chest',1],['collarL',1],['collarR',1],['neck',.85]]
-  function bend({yaw=0,lean=0,roll=0,x=0,y=0,sweep=0,rise=0},head,busy){
+  const swing=new Q(),free=new V()
+  function bend({yaw=0,lean=0,roll=0,x=0,y=0,...hands},head){
     const m=mapping
     if(!yaw&&!lean&&!roll&&!x&&!y&&!head)return
     for(const [k,w] of TRUNK)m[k].delta.premultiply(twist(part,yaw*w,lean*w,roll*w))
@@ -169,22 +170,24 @@ export function mageRig({scene,bones}){
     pivot.copy(m.waist.at);m.root.at.x+=x;m.root.at.y+=y
     twist(turned,yaw,lean,roll)
     for(const s of side)for(const k of ['arm','fore','hand']){
-      const o=m[k+s]
-      // The striking hand has its own way to go.
-      if(k==='hand'&&s===busy){
-        o.at.x+=x
-        // After the blow it swings on, around her and with the wrist.
-        if(sweep||rise){
-          const q=new Q().setFromAxisAngle(axis,sweep*Math.PI/180)
-          o.at.sub(pivot).applyQuaternion(q).add(pivot);o.at.y+=rise;o.delta.premultiply(q)
-          for(const n of fingers)for(const i of [1,2,3])m[n+i+s]?.delta.premultiply(q)
-        }
-        continue
+      const o=m[k+s],own=k==='hand'&&hands['own'+s]||0
+      free.copy(o.at);swing.identity()
+      // The striking hand has its own way to go. After the blow it swings on, around her and with the wrist.
+      if(own){
+        swing.setFromAxisAngle(axis,(hands['sweep'+s]||0)*Math.PI/180)
+        free.sub(pivot).applyQuaternion(swing).add(pivot);free.x+=x;free.y+=hands['rise'+s]||0
       }
       o.at.sub(pivot).applyQuaternion(turned).add(pivot);o.at.x+=x;o.at.y+=y
+      if(own){
+        // The elbow comes along, so the arm keeps its bend and never folds over to the other side.
+        const a=m['arm'+s].at,e=m['fore'+s].at,was=sub(o.at,a).normalize()
+        o.at.lerp(free,own)
+        e.sub(a).applyQuaternion(part.setFromUnitVectors(was,sub(o.at,a).normalize())).add(a)
+      }
       if(k==='hand'){
-        o.delta.premultiply(turned)
-        for(const n of fingers)for(const i of [1,2,3])m[n+i+s]?.delta.premultiply(turned)
+        const q=part.copy(turned).slerp(swing,own)
+        o.delta.premultiply(q)
+        for(const n of fingers)for(const i of [1,2,3])m[n+i+s]?.delta.premultiply(q)
       }
     }
   }
@@ -229,8 +232,11 @@ export function mageRig({scene,bones}){
       dir.normalize()
       const length=Math.min(c.a+c.b-.00035,Math.max(Math.abs(c.a-c.b)+.001,dist))
       const x=(c.a*c.a-c.b*c.b+length*length)/(2*length)
-      const pole=sub(B.at,A.at).projectOnPlane(dir)
-      if(pole.lengthSq()<.000001)pole.set(arm?-.5:1,arm?-1:.5,s==='L'?-.2:.2).projectOnPlane(dir)
+      // The knee points where the reference has it, seen from the line of its own leg. A leg that is almost straight has no say: there it points ahead.
+      const line=sub(E.at,A.at).normalize(),pole=sub(B.at,A.at).projectOnPlane(line)
+      const vague=1-unit(pole.length()/.05)
+      if(vague>0)pole.addScaledVector(v.set(arm?-.5:1,arm?-1:.5,s==='L'?-.2:.2).projectOnPlane(line).normalize(),.05*vague)
+      pole.applyQuaternion(part.setFromUnitVectors(line,dir))
       middle.copy(start).addScaledVector(dir,x).addScaledVector(pole.normalize(),Math.sqrt(Math.max(0,c.a*c.a-x*x)))
       end.copy(start).addScaledVector(dir,length)
       const orient=(i,source,from,to)=>{
@@ -270,7 +276,7 @@ export function mageRig({scene,bones}){
     const m=mapping
     extra?.()
     weight=w
-    if(w)bend(w,null,w.side)
+    if(w)bend(w,null)
     if(shaken){
       const j=shaken.at
       bend({yaw:j.yaw,lean:j.lean,roll:j.roll,x:j.x,y:j.y},[j.yaw*.4+j.headYaw,j.lean*.4+j.headLean,j.headRoll])

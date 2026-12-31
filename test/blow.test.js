@@ -38,6 +38,15 @@ test('the body leans into a jab at contact, presses on in the freeze and rests a
   for (const k of ['yaw', 'lean', 'x', 'y', 'L']) assert.ok(Math.abs(w.now[k]) < 1e-3, k)
 })
 
+test('one punch runs into the next without throwing a hand', () => {
+  for (const [one, two] of [['A', 'B'], ['B', 'C'], ['AA', 'dC'], ['dA', 'B']]) {
+    const w = new Weight(); let last = { ...w.now }
+    const go = (f, to) => { for (let t = 0; t <= to; t++) { w.step(f, t, 1, 0); for (const k of ['ownL', 'ownR']) assert.ok(Math.abs(w.now[k] - last[k]) < .45 && w.now[k] >= 0 && w.now[k] <= 1, `${one} ${two} ${k} at ${t}`); for (const k of ['sweepL', 'sweepR']) assert.ok(Math.abs(w.now[k] - last[k]) < 14, `${one} ${two} ${k} at ${t}`); last = { ...w.now } } }
+    go({ state: 'attack', def: kit[one], count: 1 }, kit[one].hits[0].from + 9); go({ state: 'attack', def: kit[two], count: 2 }, kit[two].hits[0].from)
+    const side = w.now.ownL > w.now.ownR ? 'L' : 'R'; assert.ok(w.now['own' + side] > .99 && w.now[side] > -1e-6, `${two} does not lead its own fist`)
+  }
+})
+
 test('a fist ends on the head, a blocked one on the arms, a body blow on the belly', () => {
   for (const dir of [1, -1]) {
     const foe = person().put(.8 * dir, -dir), f = (id) => ({ state: 'attack', def: kit[id], face: dir })

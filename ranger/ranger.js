@@ -10,6 +10,7 @@ import {bridge,momentum} from './neural/predict.js'
 import { FOOTWORK } from './footwork.js'
 import { KICKS, prepareKicks } from './kicks.js'
 import { REACTIONS, FALLS, fallOf } from './reactions.js'
+import { JUMPS } from './jumps.js'
 import { lead } from './blow.js'
 import {IX,N,Rig} from '../src/anim/rig.js'
 import {choose} from '../src/view/driver.js'
@@ -29,7 +30,7 @@ skeleton.bones[0].at[1]=(stock.bones[0].at[1]-stock.sole)*ratio+.026
 // Pose extraction is the inverse of the game's bind transform. All meshes
 // still use Last Rites' joints, materials, probe volume and live lighting.
 export function boxer(body,root){
-  const anim=new Animator(skeleton,{...base,CLIPS:{...base.CLIPS,...FOOTWORK,...KICKS,...REACTIONS,...FALLS,lightning:LIGHTNING,guard:COVER}})
+  const anim=new Animator(skeleton,{...base,CLIPS:{...base.CLIPS,...FOOTWORK,...KICKS,...REACTIONS,...FALLS,...JUMPS,lightning:LIGHTNING,guard:COVER}})
   drive(prepareKicks(anim,IX))
   const rig=anim.rig, {bones}=skeleton, q=[], pos=new Vector3(), rot=new Quaternion(), scale=new Vector3()
   body.fit.pose({p:bones.map(()=>[0,0,0]),q:bones.map(()=>Q0)},[],q)
@@ -88,7 +89,7 @@ export function boxer(body,root){
     if(last!==active){
       if(last!==null){
         prior={p:rig.p.map(v=>v.slice()),q:rig.q.map(v=>v.slice()),x:anim.place}
-        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:p.name.startsWith('float')?3.5:11
+        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:p.name.startsWith('float')?3.5:p.name==='squat'?3:11
         cut()
       }
       last=active
@@ -135,6 +136,7 @@ export function driver(id,anim,body){
       // borrowed steps are paid back afterwards, so nothing moves twice.
       const hurt=f.state==='hit'||f.state==='guard'||f.state==='float'
       if(h.met!==f.state+f.count){
+        h.left=h.now;h.now=f.state
         // Struck again in the air she stays on her back.
         const falls=f.state==='float'
         if(falls){h.again=h.falls;h.fall=h.falls?h.fall:fallOf(f)}
@@ -151,6 +153,24 @@ export function driver(id,anim,body){
         if(h.again)pose.t=40+pose.t*.6
         pose.blend=h.again||f.off||f.bounced?5:3
       }else if(f.state==='hit')pose.blend=1.6
+      // Four steps from the button to the floor: the knees bend with the first of them.
+      if(f.state==='squat')pose.t=f.pf+(f.f-f.pf)*a
+      if(f.state==='jump'&&h.left==='squat')pose.blend=2
+      // The legs look for the floor once the blow in the air is over.
+      const y=f.prevY+(f.y-f.prevY)*a,d=f.def
+      if(f.state==='attack'&&d?.air&&y>0&&f.vy<0&&!d.dive&&!d.quake&&pose.t>(d.hits.at(-1)?.to??Infinity)){
+        const left=(f.vy+Math.sqrt(f.vy*f.vy+2*f.d.gravity*y))/f.d.gravity*60
+        if(left<9)Object.assign(pose,{name:'jumpN',key:'reach'+f.count,t:100-left*3,blend:Math.max(3,Math.min(7,left))})
+      }
+      // The match lets go three steps after the landing, the knees go on until the fall is over.
+      if(f.state==='land'){h.landed=pose.name;h.landing=pose.t}
+      // A slow computer: the last picture showed her in the air, the whole landing of the rules fell between two pictures.
+      else if(f.state==='idle'&&h.high&&(h.left==='jump'||h.left==='attack')){h.left='land';h.landed=f.hard||f.lag>8?'landHard':'land';h.landing=2}
+      if(f.state==='idle'&&h.left==='land'){
+        const t=h.landing+Math.max(1,f.pf+(f.f-f.pf)*a)
+        if(t<anim.clips[h.landed].end)Object.assign(pose,{name:h.landed,key:'land',t})
+      }
+      h.high=y>.02
       if(freeze>0&&hurt){
         h.give+=((f.state==='guard'?3:2.6)-h.give)*(1-Math.exp(-freeze*24))
         pose.reactionStep=freeze*36
