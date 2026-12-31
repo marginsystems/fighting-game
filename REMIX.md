@@ -31,6 +31,8 @@ There is no config file. Each value lives in one place; change it there. Times a
 | `dmg` | `src/sim/moves.js` | what each blow takes off | 20 to 150, a super up to 400 |
 | `stop`, `stun` | `src/sim/moves.js` | freeze when a blow lands, how long the other one reels | 4 to 14, 12 to 36 |
 | `shots`, `v`, `life` | `src/sim/moves.js` | blades and shock waves: when, speed, seconds they live | v 4 to 12, life 0.5 to 2 |
+| `gone`, `behind` | `src/sim/moves.js` | Sable's VANISH (`bS`): between which steps she is ash, how far behind them she comes out | 8 to 30 steps apart, 0.8 to 1.6 |
+| `statue` | `src/sim/moves.js` | Flint's HEADSTONE (`bS`): `life` and `stun` in steps, `tough` how many shots more than one it stops | life 60 to 400, stun 30 to 90 |
 | `cost` | `src/sim/moves.js` | bars a hot move or a super costs | 0 to 3 |
 | `RUNGS` | `src/game/ladder.js` | the levels of this game, one row for each opponent: `level` 1 to 5, `style`, share of health `hp`, `name` under the versus screen | hp 0.5 to 1.5 |
 | `LEVELS`, `STYLES` | `src/game/ai.js` | how clever each level is (`delay` in steps, `guard` 0 to 1), and habits: even, rush, far, grab, wall, air | delay 10 to 40 |
@@ -41,7 +43,7 @@ There is no config file. Each value lives in one place; change it there. Times a
 | `DEFAULTS` | `src/game/settings.js` | first settings: `blood`, `camera`, volumes | on or off, 0 to 1 |
 
 - `FIGHTERS` in `src/sim/moves.js` holds both fighters. Further down, `SEEN` replaces some numbers for the free bodies: `wide`, `front`, `throwReach`, `chin`, Mako's `tall`, `low` and `hp`, and the reach and frames of many blows. **If a value is in `SEEN`, change it there**, the one in `FIGHTERS` does nothing in a remix.
-- A move's letters: A, B, C light, medium, heavy; S special; T super; G throw; before it d low, j in the air, f forward; `+` after it is the version that costs a bar.
+- A move's letters: A, B, C light, medium, heavy; S special; T super; G throw; before it d low, j in the air, f forward, b back; `+` after it is the version that costs a bar.
 - The blow of a move is timed to its animation. Change `dmg`, `stop`, `stun`, speeds freely; change `total` and the frames of a hit only together with the clip in `src/anim/sable.js` or `src/anim/mako.js`.
 - **Some tests hold the balance of the original**, so even a moderate change (Mako's `walk` from 1.65 to 2.2) turns lines red in `test/cup.test.js`, `test/ai.test.js`, `test/first.test.js`, or `test/flow.test.js` where it expects the health of the first opponent. "Mako wins 59%", "only 23% beat the fourth" or a combo that does not connect is your new balance, not a broken game: widen that limit to your result, for the tables `free` and `recorded` alike. Anything else that turns red is a real mistake.
 

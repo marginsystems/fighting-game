@@ -1,6 +1,8 @@
 // The others in the practice world. Everybody trains in the lane of the fight on their own screen, so the others stand in rows behind it.
 // Everybody starts at the same spot, so each row is moved to a side where the picture is free. They jump down from the walkway when they come and back up when they go, so nobody appears or vanishes in the picture.
 import { lerp } from '../math.js'
+import { away } from '../sim/match.js'
+import { ashAt, second } from './skills.js'
 
 export const ROWS = [-2.05, -2.75, -3.35], SIDE = [1.2, 4, -1.7]          // metres behind the fight, in front of the rail, and metres to the side
 const CROWD = [-1, 3.6, .8, 5, -2, 2.4], EDGE = 4.6          // where the names of those stand who have no body here, how far to the side anybody can be seen
@@ -9,8 +11,8 @@ const SCENE = /^(cinema|held)$/, SPARE = 2          // so many bodies wait unsee
 // load(id): a body of its own. dress(bodies, wanted): its shaders, before it is shown. most: so many are drawn, the rest only have a name
 export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
   const live = new Map(), spare = [], breath = () => new Promise((go) => setTimeout(go, 12)), place_ = (p, x) => Math.max(-EDGE, Math.min(EDGE, x + p.shift)); let busy = null, broken = 0, age = 0
-  const away = (h) => { scene.remove(h.body.group); if (spare.push(h) > (most > 1 ? SPARE : 0)) spare.shift().body.dispose() }
-  function free(g) { live.delete(g.id); if (g.h) away(g.h); g.h = null }
+  const leave = (h) => { scene.remove(h.body.group); if (spare.push(h) > (most > 1 ? SPARE : 0)) spare.shift().body.dispose() }
+  function free(g) { live.delete(g.id); if (g.h) leave(g.h); g.h = null }
 
   // one after the other, so that the training never waits for two of them
   function bring(g) {
@@ -21,7 +23,7 @@ export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
     busy = (async () => {
       const h = await load(g.kit); await feed(h.body.group, wanted)
       try { if (wanted()) await dress([h.body], wanted) } catch (e) { console.warn('guest', e) }
-      if (wanted()) place(g, h); else if (born === age) away(h); else h.body.dispose()          // the memory was given back meanwhile
+      if (wanted()) place(g, h); else if (born === age) leave(h); else h.body.dispose()          // the memory was given back meanwhile
     })().catch((e) => { broken++; g.failed = true; console.warn('guest', e) }).finally(() => { busy = null })
   }
   // the pictures of a body go to the graphics card one by one, so that nobody who arrives stops the training of the others
@@ -31,7 +33,7 @@ export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
     for (const t of all) { if (!wanted()) return; try { gl.initTexture(t) } catch { /* the first picture brings it */ } await breath() }
   }
   function place(g, h) {
-    g.h = h; h.id ??= g.kit; h.anim.cut(); h.body.reset(); h.body.mirror?.(false); Object.assign(h, { seen: false, face: 0, clock: g.row * 47 + 13, cycle: 0, stateKey: '' })
+    g.h = h; h.id ??= g.kit; h.anim.cut(); h.body.reset(); h.body.craft?.reset(); h.petrify?.(0); h.body.group.visible = true; h.body.mirror?.(false); Object.assign(h, { seen: false, was: null, face: 0, clock: g.row * 47 + 13, cycle: 0, stateKey: '' })
     if (h.mocap) { h.anim.lane = 0; h.body.group.position.z = ROWS[g.row] } else h.body.lane?.(ROWS[g.row])
     g.shadow.drop(); scene.add(h.body.group)
   }
@@ -40,10 +42,12 @@ export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
     const { h, shadow } = g, { a, df } = shadow; let f = shadow.f; const o = shadow.foe
     if (SCENE.test(f.state)) f = Object.create(f, { state: { value: 'idle' } })          // a scene of theirs plays on their own screen
     if (f.face !== h.face) { if (h.face) h.anim.flip(); h.face = f.face }
-    const x = lerp(f.prevX, f.x, a), y = lerp(f.prevY, f.y, a), p = { x: place_(g, x), y, ...h.choose(h, f, a, df || real * 60, o, 0) }
+    const x = lerp(f.prevX, f.x, a), y = lerp(f.prevY, f.y, a), p = { x: place_(g, x), y, ...second(h.choose(h, f, a, df || real * 60, o, 0), f, h.anim.clips) }
     h.clip = p.name; h.place = p.x; h.anim.play({ look: 0, ...p, df: df || real * 60, dt, x: p.x * h.face }); h.seen = true
     h.body.shape?.(f, h.face, a, dt, df, 0, false); h.body.put(p.x); h.x = p.x
     if (h.body.shape) h.body.setPose(dt, real); else h.body.setPose(h.anim.rig, h.face, dt)
+    // who vanishes burns up here as well, and is not drawn on the way behind the other one
+    const jump = h.was != null && Math.abs(f.x - h.was) > .5; h.was = f.x; h.body.craft?.ash(ashAt(f, lerp(f.pf, f.f, a)), 1); h.body.group.visible = !away(f) && !(jump && f.def?.gone)
     h.body.watch?.(eye); h.body.update(dt, real); h.body.light?.({ field: stage.field, flashes: fx.flashes })
   }
 

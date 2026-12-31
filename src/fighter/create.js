@@ -16,6 +16,7 @@ import { Lamps, caster, noField } from './shared/lamps.js'
 import { Slice } from './shared/slice.js'
 import { dress } from './shared/materials.js'
 import { Burn } from './shared/burn.js'
+import { Craft } from './shared/craft.js'
 import { kitOf, BASE } from './shared/kit.js'
 import { growHair } from './shared/hair.js'
 import { Ground } from './actor/ground.js'
@@ -58,7 +59,8 @@ class Fighter {
     // whatever adds to the drawing programs: { u: uniforms, glsl: chapters of glsl.js, update(dt, real), reset(), dispose() }
     this.wounds = new Hurt(this, kit, renderer, quality); this.fire = new Burn(this); this.cutter = new Slice(this, kit, renderer, quality); this.look = new Xray(this, kit, renderer, quality)
     // the look into the body stays the last one: it takes the finished colour of all the others and turns it into a thin film
-    this.extras = [this.wounds, this.fire, this.cutter, this.look]; for (const e of this.extras) Object.assign(this.u, e.u)
+    if (who === 'sable') this.craft = new Craft()          // only she burns to ash among the free bodies, and nobody there leaves a double of stone
+    this.extras = [this.wounds, this.fire, this.craft, this.cutter, this.look].filter(Boolean); for (const e of this.extras) Object.assign(this.u, e.u)
     this.chapters = [...this.extras.map((e) => e.glsl || {}), { end: () => (this.debug ? `c = vec3(${this.debug});` : '') }]
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.plainBones = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.plainBones.update = () => {}
     for (const part of this.parts) { this.flesh.mark(part); this.joints.share(part) }

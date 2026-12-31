@@ -5,6 +5,7 @@ const LESSONS = [
   { id: 'string', text: (k, back, kit) => kit === 'ranger' ? `[${k('A')}] [${k('B')}] [${k('C')}] Jab · cross · hook` : `[${k('A')}] [${k('A')}] [${k('A')}] Keep hitting` },
   { id: 'block', text: (k, back) => `[${k(back)}] Hold back to block` },
   { id: 'special', text: (k, back, kit) => kit === 'ranger' ? `[${k(back)}] + [${k('S')}] Lightning bolt` : `[${k('S')}] Special` },
+  { id: 'skill', kits: { sable: 'Vanish', flint: 'Stone double', vesper: 'Low arrow' }, text: (k, back, kit) => `[${k(back)}] + [${k('S')}] ${LESSONS.find((l) => l.kits).kits[kit]}` },          // the odd one of each, only for those who have it
   { id: 'throw', text: (k) => `[${k('G')}] Throw a blocker` },
 ]
 
@@ -24,6 +25,7 @@ export function createHints({ say, label, memory }) {
     hear(name, e) {
       if (!on) return
       if (name === 'hit' && e.by === 0 && !e.armor) { learn('strike'); if (e.combo >= 3) learn('string'); if (/^[bdf]?S/.test(e.move || '') || e.move === 'shot') learn('special') }
+      if ((name === 'vanish' || name === 'statue' || (name === 'shot' && e.look === 'arrow')) && e.side === 0) learn('skill')
       if (name === 'block' && e.side === 0) learn('block'); if (name === 'throw' && e.side === 0) learn('throw')
     },
     // away: a menu is open
@@ -31,7 +33,7 @@ export function createHints({ say, label, memory }) {
       if (!on) return; const f = m.f[0]; if (away || m.phase !== 'fight') { show(''); return }
       if (f.state === 'walk') { walked += real; if (walked > .35) learn('walk') } bars = f.meter
       if (wait > 0) { wait -= real; show(''); return }
-      now ||= LESSONS.find((l) => !known(l.id)) || null
+      now ||= LESSONS.find((l) => !known(l.id) && (!l.kits || l.kits[f.kit])) || null
       show(now ? now.text(label, f.face > 0 ? 'L' : 'R', f.kit) : '')
     },
   }

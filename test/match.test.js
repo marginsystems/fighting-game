@@ -183,10 +183,11 @@ test('frame data and the move list tell what the rules do', () => {
     const data = frameData(who, id)
     if (who === 'ranger' && id === 'dS') {
       assert.deepEqual([data.damage, data.hits, data.start, data.active, data.total, data.hit, data.block], [0, 0, 6, 18, 34, null, null])
-    } else assert.ok(data.damage > 0, `${who} ${id} does damage`)
+    } else if (FIGHTERS[who].moves[id].statue) assert.deepEqual([data.damage, data.hits, data.hit, data.block], [0, 0, null, null], `${who} ${id} leaves a double and does not strike`)
+    else assert.ok(data.damage > 0, `${who} ${id} does damage`)
   }
   // a slow blow is measured against somebody who still stands there when it comes
-  for (const who of KITS) for (const [id, m] of Object.entries(FIGHTERS[who].moves)) if (!m.grab && !m.evade && (!m.air || m.special)) assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
+  for (const who of KITS) for (const [id, m] of Object.entries(FIGHTERS[who].moves)) if (!m.grab && !m.evade && !m.statue && (!m.air || m.special)) assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
   assert.ok(-frameData('mako', 'dC').block > frameData('sable', 'A').start, 'a blocked launcher can be punished')
   const d = frameData('sable', 'A'); assert.equal(d.damage, 34); assert.equal(d.start, 5); assert.equal(d.hit, 5); assert.equal(d.block, 0)
   for (const who of KITS) { const list = moveList(who); assert.ok(list.moves.length >= 18); for (const m of list.moves) assert.ok(m.start > 0 && m.damage >= 0 && m.keys.length, `${who} ${m.id}`); for (const s of STRINGS[who]) for (const id of s) assert.ok(id === '^' || FIGHTERS[who].moves[id], id) }

@@ -88,7 +88,7 @@ export function boxer(body,root){
     if(last!==active){
       if(last!==null){
         prior={p:rig.p.map(v=>v.slice()),q:rig.q.map(v=>v.slice()),x:anim.place}
-        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:p.name.startsWith('float')?3.5:7
+        age=0;duration=p.punch?4.5:p.name.startsWith('hit')?2.5:p.name.startsWith('float')?3.5:11
         cut()
       }
       last=active

@@ -13,6 +13,8 @@ import { createMage } from '../../ranger/rules.js'
 //   whole: nothing may follow before the last blow of the move is out
 //   loose: [[from, to, height], ...]: not on the feet. The body starts that high, so low blows and floor waves pass under it, no hand gets hold of it, and a blow that lands throws it over
 //   duck: [[from, to, height], ...]: the body is no higher than this. What comes in above it passes over
+//   gone: [from, to]: burnt to ash and out of the hall between these two steps. Nothing meets them, they meet nothing. At the second one they come out `behind` metres behind the back of the other one, or in front where a wall leaves no room
+//   statue: { at, life, stun, tough }: on step `at` they leave themselves standing there in stone, for `life` steps. Who comes or strikes into it is stone for `stun` steps. It stops one shot, and `tough` more
 //   again: a second blow of its own on the same button, reached by `next`. It counts in full, the rest of the easy string does not
 //   one: only one own shot may fly at a time. While it does, the button gives the move named here
 //   shots may be `tough`: such a shot goes through the first one it meets
@@ -41,6 +43,9 @@ export const FIGHTERS = {
       'fS+': { clip: 'fS', cost: 1, name: 'BLACKOUT', total: 47, special: true, pace: [[1, 9, 1.6]], drive: [[4, 27, 7.0], [28, 36, 1.4]], hits: [H(10, 12, [-.1, .7, 1.1, 1.45], { dmg: 44, stop: 4, stun: 24, guard: 16, push: 2.8, hold: true, j: .5 }), H(17, 19, [-.1, .7, 1.1, 1.5], { dmg: 44, stop: 4, stun: 24, guard: 16, push: 2.8, hold: true, j: .5 }), H(24, 28, [-.1, .7, 1.2, 1.7], { dmg: 72, stop: 12, stun: 30, guard: 18, push: 3.4, kind: 'heavy', wall: true, launch: [1.7, 6.4] })] },
       dS: { name: 'RISING EDGE', total: 54, special: true, invulnerable: [1, 9], leap: true, rise: [6, 5.6, .8], lag: 16, hits: [H(5, 7, [-.05, .5, .85, 1.7], { dmg: 46, stop: 5, stun: 30, guard: 16, launch: [.9, 6.4], push: 1.2 }), H(11, 13, [-.05, .5, .85, 1.9], { dmg: 38, stop: 5, stun: 30, guard: 14, launch: [.9, 6.0], push: 1 }), H(17, 20, [-.05, .5, .95, 2.0], { dmg: 58, stop: 11, stun: 32, guard: 15, launch: [2.4, 6.6], kind: 'heavy' })] },
       'dS+': { clip: 'dS', cost: 1, name: 'RISING EDGE', total: 54, special: true, invulnerable: [0, 20], leap: true, rise: [6, 5.8, 1.1], lag: 16, hits: [H(5, 7, [-.05, .3, .95, 1.7], { dmg: 52, stop: 6, stun: 30, guard: 16, launch: [1, 6.6], push: 1.2 }), H(11, 13, [-.05, .5, .95, 1.9], { dmg: 44, stop: 6, stun: 30, guard: 14, launch: [1, 6.2], push: 1 }), H(17, 20, [-.05, .5, 1.05, 2.0], { dmg: 74, stop: 12, stun: 32, guard: 15, launch: [2.8, 6.8], kind: 'heavy', wall: true })] },
+      // she burns up where she stands, and the next thing they feel is in their back. Until she is gone anything stops her, and who has turned round by then makes her pay for it
+      bS: { name: 'VANISH', total: 62, special: true, gone: [12, 30], behind: .98, hits: [H(37, 40, [-.05, .6, 1.12, 1.6], { dmg: 86, stop: 11, stun: 28, guard: 13, push: 2.6, kind: 'heavy' })] },
+      'bS+': { clip: 'bS', cost: 1, name: 'VANISH', total: 62, special: true, gone: [12, 30], behind: .98, pace: [[1, 36, 1.5]], hits: [H(37, 40, [-.05, .5, 1.18, 1.7], { dmg: 124, stop: 12, stun: 32, guard: 17, push: 3.2, kind: 'heavy', wall: true, trip: [3.4, 4.2] })] },
       jS: { name: 'DEAD DROP', total: 90, air: true, special: true, dive: [9, 5.2, -8.6], lag: 11, hits: [H(9, 90, [-.05, .56, .8, 1.0], { dmg: 74, stop: 10, stun: 24, guard: 16, level: 'over', kind: 'heavy', push: 2.6, slam: [2, -6], hop: 4.6 })] },
       'jS+': { clip: 'jS', cost: 1, name: 'DEAD DROP', total: 90, air: true, special: true, dive: [9, 6.0, -9.6], lag: 9, hits: [H(9, 90, [-.05, .52, .84, 1.05], { dmg: 88, stop: 11, stun: 26, guard: 18, level: 'over', kind: 'heavy', push: 2.4, slam: [1.4, -8.5], bounce: 6.0, hop: 4.6 })] },
       T: { name: 'LAST LIGHT', total: 74, super: true, cost: 3, invulnerable: [0, 14], drive: [[8, 20, 7.5]], hits: [H(12, 20, [-.1, .3, 1.35, 1.8], { dmg: 270, stop: 10, stun: 30, guard: 22, kind: 'heavy', cinema: 'lastlight', push: 5 })] },
@@ -90,6 +95,9 @@ FIGHTERS.vesper = {
     'fS+': { clip: 'fS', cost: 1, name: 'BACKDRAFT', total: 52, special: true, loose: [[9, 33, .5]], pace: [[1, 18, 1.4]], drive: [[2, 28, 4.6], [29, 44, 2.0]], hits: [H(19, 21, [-.1, .7, 1.04, 1.75], { dmg: 52, stop: 6, stun: 28, guard: 18, push: 2.8, hold: true, j: .5 }), H(27, 30, [-.1, .6, 1.12, 1.8], { dmg: 86, stop: 12, stun: 30, guard: 18, push: 3.4, kind: 'heavy', wall: true, launch: [1.6, 6.4] })] },
     dS: { name: 'UPDRAFT', total: 50, special: true, invulnerable: [1, 7], hits: [H(7, 9, [-.05, .5, 1.0, 1.6], { dmg: 48, stop: 5, stun: 30, guard: 15, launch: [.7, 6.2], push: 1.2 }), H(11, 14, [-.15, .8, .82, 2.05], { dmg: 66, stop: 11, stun: 32, guard: 15, launch: [1.8, 6.6], kind: 'heavy' })] },
     'dS+': { clip: 'dS', cost: 1, name: 'UPDRAFT', total: 50, special: true, invulnerable: [0, 17], hits: [H(7, 9, [-.05, .3, 1.08, 1.6], { dmg: 60, stop: 6, stun: 30, guard: 16, launch: [.7, 6.4], push: 1.2 }), H(11, 14, [-.15, .6, .92, 2.05], { dmg: 92, stop: 12, stun: 32, guard: 16, launch: [2.6, 6.8], kind: 'heavy', wall: true })] },
+    // a bow of fire, drawn low. The arrow flies at the height of the shins: over it, or down behind the guard. As deep as she stands, what comes high passes over her. The hot one sends a second at the height of the head, for those who jumped
+    bS: { name: 'GROUNDFIRE', total: 52, special: true, duck: [[8, 34, 1.2]], one: 'B', shots: [{ at: 21, x: .80, y: .30, v: 9.6, r: .10, life: .9, dmg: 54, stop: 7, stun: 24, guard: 15, push: 1.8, kind: 'solid', look: 'arrow', level: 'low', trip: [1.2, 3.2] }] },
+    'bS+': { clip: 'bS2', cost: 1, name: 'GROUNDFIRE', total: 58, special: true, duck: [[8, 24, 1.2]], one: 'B', pace: [[1, 20, 1.3]], shots: [{ at: 21, x: .80, y: .30, v: 10.4, r: .10, life: .9, dmg: 62, stop: 7, stun: 26, guard: 16, push: 1.4, kind: 'solid', look: 'arrow', level: 'low', trip: [.9, 4.6] }, { at: 37, x: .80, y: 1.52, v: 10.4, r: .11, life: .9, dmg: 74, stop: 9, stun: 28, guard: 17, push: 2.6, kind: 'heavy', look: 'arrow', trip: [2.8, 4.0] }] },
     jS: { ...SABLE.moves.jS, name: 'DOWNFALL' }, 'jS+': { ...SABLE.moves['jS+'], name: 'DOWNFALL' },
   },
 }
@@ -106,6 +114,9 @@ FIGHTERS.flint = {
     'fS+': { clip: 'fS', cost: 1, name: 'WRECKING BALL', total: 74, special: true, loose: [[12, 15, .7], [16, 24, 1.4], [25, 28, .6], [29, 64, 0]], pace: [[1, 18, 1.4], [36, 74, 1.3]], drive: [[7, 25, 5.4]], hits: [H(19, 25, [-.1, .6, 1.16, 1.85], { dmg: 176, stop: 12, stun: 36, guard: 26, push: 6.6, kind: 'crush', wall: true, trip: [7.0, 4.4] })] },
     dS: { name: 'TREMOR', total: 50, special: true, quakeAt: 20, hits: [H(20, 22, [-1.5, 0, 1.9, .35], { dmg: 80, stop: 11, stun: 28, guard: 17, level: 'low', kind: 'crush', push: 1.8, trip: [.9, 4.2] })] },
     'dS+': { clip: 'dS', cost: 1, name: 'TREMOR', total: 50, special: true, quakeAt: 20, invulnerable: [0, 12], armor: [13, 22, 2], hits: [H(20, 22, [-1.9, 0, 2.4, .5], { dmg: 112, stop: 12, stun: 32, guard: 19, level: 'low', kind: 'crush', push: 1.8, launch: [.8, 6.2] })] },
+    // a hop back, and he still stands there, in stone. Nobody should walk into it, and nobody should hit it
+    bS: { name: 'HEADSTONE', total: 44, special: true, drive: [[11, 27, -4.6]], statue: { at: 10, life: 180, stun: 62 } },
+    'bS+': { clip: 'bS', cost: 1, name: 'HEADSTONE', total: 44, special: true, invulnerable: [0, 9], pace: [[1, 8, 2]], drive: [[11, 27, -5.4]], statue: { at: 10, life: 240, stun: 82, tough: 1 } },
     jS: { ...MAKO.moves.jS, name: 'ANVIL' }, 'jS+': { ...MAKO.moves['jS+'], name: 'ANVIL' },
     fG: { ...MAKO.moves.fG, reach: 1.8 },
   },
@@ -131,6 +142,7 @@ FIGHTERS.wren = {
     jS: { ...SABLE.moves.jS, name: 'NOSEDIVE' }, 'jS+': { ...SABLE.moves['jS+'], name: 'NOSEDIVE' },
   },
 }
+delete FIGHTERS.wren.moves.bS; delete FIGHTERS.wren.moves['bS+']          // only Sable burns
 // BRAM is a wrestler: slow, takes a blow to land a bigger one, and what he really wants is to get hold of you. He throws nothing. Only what differs from Mako
 FIGHTERS.bram = {
   ...MAKO, name: 'BRAM', walk: 1.6, back: 1.2, dash: 4.6, hp: 1200,
@@ -175,7 +187,7 @@ export const FINISHERS = {
 // how high over the feet the fist or the foot is when it meets the other body, one number for every blow of a move. Measured on the recorded takes.
 // There the sparks fly, and it decides whether the head, the belly or the legs give way
 const MEET = {
-  sable: { A: [1.32], B: [1.14], C: [1.5], dA: [.46], dB: [.2], dC: [1.36], jA: [.92], jB: [1.0], jC: [.7], fS: [.95, .95, 1.0], dS: [.9, .85, 1.25], jS: [.6] },
+  sable: { A: [1.32], B: [1.14], C: [1.5], dA: [.46], dB: [.2], dC: [1.36], jA: [.92], jB: [1.0], jC: [.7], fS: [.95, .95, 1.0], dS: [.9, .85, 1.25], bS: [1.2], jS: [.6] },
   mako: { A: [1.4], B: [1.44], C: [1.46], dA: [.46], dB: [.24], dC: [1.36], jA: [.92], jB: [1.12], jC: [1.0], S: [1.42, 1.46, 1.42, 1.46], fS: [1.12], dS: [.35], jS: [1.0] },
 }
 MEET.vesper = { ...MEET.sable, B: [.97, 1.4], C: [1.56], fS: [1.4, 1.4], dS: [1.0, 1.5] }
@@ -192,7 +204,7 @@ const SEEN = {
   sable: [{ wide: .30, front: .13, throwReach: 1.0, chin: 1.17 }, {
     A: { step: .3 }, B: { to: [1.17] }, C: { step: .85, to: [.97], fit: { sable: .87, mako: 1.07 } }, dA: { step: .1, to: [1.02] }, dB: { step: .35, to: [.92] }, dC: { step: .45, to: [.78] },
     jA: { box: [-.05, .40, 1.0, .85] }, jB: { box: [-.05, .75, .98, 1.2] }, jC: { at: [12, 16], box: [-.05, .3, 1.0, 1.35] },
-    fS: { to: [1.04, 1.0, .9] }, 'fS+': { to: [1.04, 1.0, .9] }, dS: { to: [1.02, 1.0, 1.0] }, 'dS+': { to: [1.02, 1.0, 1.0] }, jS: { box: [-.05, .05, .68, .65] }, 'jS+': { box: [-.05, .05, .70, .7] }, T: { to: [.98], fit: 0 },
+    fS: { to: [1.04, 1.0, .9] }, 'fS+': { to: [1.04, 1.0, .9] }, dS: { to: [1.02, 1.0, 1.0] }, 'dS+': { to: [1.02, 1.0, 1.0] }, bS: { to: [1.04] }, 'bS+': { to: [1.04] }, jS: { box: [-.05, .05, .68, .65] }, 'jS+': { box: [-.05, .05, .70, .7] }, T: { to: [.98], fit: 0 },
   }],
   mako: [{ wide: .46, front: .19, throwReach: 1.25, tall: 2.02, low: 1.42, chin: 1.45, hp: 1080 }, {
     A: { to: [1.05] }, B: { to: [1.10] }, C: { to: [1.30] }, dA: { to: [1.21] }, dB: { step: .4, to: [1.04] }, dC: { step: .65, total: 45, pace: [[1, 11, .78]], at: [11, 15], to: [.75] },
@@ -204,4 +216,5 @@ const bend = (m, { to, box, at, fit, ...rest } = {}) => ({ ...m, ...rest, hits: 
 export const FREE = Object.fromEntries(Object.entries(SEEN).map(([who, [body, moves]]) => [who, { ...FIGHTERS[who], ...body, moves: Object.fromEntries(Object.entries(FIGHTERS[who].moves).map(([id, m]) => [id, bend(m, moves[id])])) }]))
 // Dawn Mage uses one procedural rig in both casts, with its own contact data.
 FIGHTERS.ranger = FREE.ranger = createMage(FREE.sable, FIGHTERS.sable)
+delete FIGHTERS.ranger.moves['bS+']          // her bolt has no hot version, and what she takes over from Sable must not become one
 export const FREE_RULES = { fighters: FREE, meets: true }

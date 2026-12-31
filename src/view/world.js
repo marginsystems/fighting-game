@@ -10,8 +10,9 @@ import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
 import { Aim, behind, blows } from '../anim/mocap/aim.js'
-import { EDGE, BARS } from '../sim/match.js'
+import { EDGE, BARS, away } from '../sim/match.js'
 import { Feel } from './feel.js'
+import { Skills } from './skills.js'
 import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
 import { sparing } from './sparing.js'
@@ -43,6 +44,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       if (t >= s.at) continue
       if (s.look === 'lightning') fx.arc?.(i, h.bone, t / s.at, f.face, !!s.signature)
       else if (s.look === 'fire') fx.gather?.(i, h.bone, t / s.at, s.r, !!f.def.hot, f.face)
+      else if (s.look === 'arrow') { const n = f.def.shots.indexOf(s), was = n ? f.def.shots[n - 1].at + 3 : 0; if (t > was) fx.draw?.(i, h.bone, (t - was) / (s.at - was), f.face) }
       else continue
       break
     }
@@ -70,7 +72,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   const loader = pairLoader(cast, load, (next, retired, made, kept) => {
     world.releaseCast?.()
     for (const h of retired) { post.motion?.drop(h.body.group); h.body.dispose() }
-    for (const h of kept) { post.motion?.drop(h.body.group); scene.remove(h.body.group); h.body.reset?.() }          // waits unseen, clean, until somebody chooses it again
+    for (const h of kept) { post.motion?.drop(h.body.group); scene.remove(h.body.group); h.body.reset?.(); h.body.craft?.reset(); h.petrify?.(0); h.body.group.visible = true }          // waits unseen, clean, until somebody chooses it again
     made.forEach(add)
     // The cinematic director and event listeners retain this exact array.
     cast.splice(0, 2, ...next)
@@ -97,7 +99,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
     } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
   }
-  let time = 0, last = 1 / 60, feel = null, landed = null, spares = false
+  let time = 0, last = 1 / 60, feel = null, landed = null, spares = false; const skills = new Skills({ scene, fx, cast, quality })
   // The picture that stands there now lies over the next ones and melts away: nobody jumps from one frame to the next when another fighter comes. A second change in the middle of it takes along what is left of the first
   let veil = null, fade = null
   function melt(seconds = .3) {
@@ -115,7 +117,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     cast.forEach((h, i) => { const f = m.f[i], o = m.f[1 - i]; h.balls.past = h.through?.(f, o) ? blows(h, f, 0) : null })
     apart.land = m.f.map((f) => (f.y > 0 && f.vy < 0 ? Math.max(1, f.y / -f.vy * 60) : Infinity))
     const [a, b] = m.f.map((f) => LIES.test(f.state))          // who lies on the floor stays there, the other one steps aside
-    if (FREE.test(p.state) || FREE.test(q.state) || (a && b)) apart.fade(df); else apart.solve([spots[0].x, spots[1].x], cast.map((h) => h.face), cast.map((h) => h.balls), a ? [0, 1] : b ? [1, 0] : on(p) === on(q) ? [.5, .5] : on(p) ? [.35, .65] : [.65, .35], df, EDGE + .1)
+    if (FREE.test(p.state) || FREE.test(q.state) || (a && b) || away(p) || away(q)) apart.fade(df); else apart.solve([spots[0].x, spots[1].x], cast.map((h) => h.face), cast.map((h) => h.balls), a ? [0, 1] : b ? [1, 0] : on(p) === on(q) ? [.5, .5] : on(p) ? [.35, .65] : [.65, .35], df, EDGE + .1)
     if (df > 0) aim.update(m, apart, df); cast.forEach((h, i) => { spots[i].x += apart.off[i] + apart.reach[i] })
     // while both stand still after a blow, the body gives way and the limb stays on it and drives it. left: metres it may still follow, a freeze is a freeze
     if (landed) {
@@ -133,13 +135,13 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
-    aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, waiting: loader.waiting, melt,
+    aim, skills, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
       director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
     where(side, bone) { return cast[side].body.where(bone) },
-    reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
+    reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); skills.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
     listen(events) {
       // Anchor sparks to the approaching limb before effects and camera hear the event.
       for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
@@ -149,7 +151,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.x, o.face), h.face))
         if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
       })
-      feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events)
+      feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events); skills.listen(events)
     },
     // m: the match, a: how far between two steps (0..1), df: steps since the last picture, dt: slowed seconds, real: true seconds
     // over: what a scene puts in place of the fight, [{ name, t, key, x, y, ... }, ...]. over.fix(cast, spots) may move the solved bodies so that they touch, over.by is the side that strikes in it (a replay names none: in slow motion the smear of a kick would hang there like paint)
@@ -161,7 +163,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         if (o?.tape) { h.before ??= h.face; h.face = o.face; h.place = o.x; h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         const x = lerp(f.prevX, f.x, still), y = lerp(f.prevY, f.y, still)
-        const p = { x, y, ...(over[i] || h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0)) }; if (solid && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
+        const p = { x, y, ...(over[i] || skills.pose(i, f, () => h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0))) }; if (solid && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
         h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face }); h.seen = true
         h.body.shape?.(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
@@ -183,12 +185,12 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       if (world.others) guests.update(world.others, dt, real, eye(cast[0]))
       const targets = cast.map(eye)
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })
-      fx.bolts?.(m.shots, still)
+      fx.bolts?.(m.shots, still); skills.update(m, still, dt, real, over)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
-      const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
+      const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }); spares ||= sparing(gl) },
-    dispose() { veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world
 }

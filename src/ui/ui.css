@@ -346,6 +346,8 @@
 [data-shape=mini] .select .many .name_ { font-size: min(1.36em, 3.75vw) }
 [data-shape=mini] .select .many:has(.name_:nth-child(6)) .name_ { font-size: min(1.36em, 3.05vw) }
 :is([data-shape=wide],[data-shape=low]) .many .name_ { font-size: min(1.9em, 3.1vw) }
+/* a phone held flat: the whole row ends where the sound switch begins, its last arrow included */
+[data-shape=low] .many { left: calc(.4em + var(--safe-l)); right: calc(1.4em + 8.2em * var(--t) + var(--safe-r)); gap: .4em } [data-shape=low] .many .names { gap: .2em } [data-shape=low] .many:has(.name_:nth-child(6)) .name_ { font-size: min(1.9em, 2.8vw) }
 [data-shape=tall] .save-pick { top: calc(4.6em + var(--safe-t)); max-width: 90% }
 :is([data-shape=mini],[data-shape=low]) .duel-menu { gap: .3em; max-height: 94%; left: max(7em, var(--safe-l) + 60px) }
 :is([data-shape=mini],[data-shape=low]) .duel-menu .big { font-size: 2.6em }

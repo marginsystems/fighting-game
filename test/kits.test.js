@@ -23,14 +23,17 @@ const hold = (m, a, b, n = 1) => { for (let i = 0; i < n; i++) m.step(a, b) }
 
 // ---- the split
 // one thing changed on purpose, with REVISION 4: Sable's light string ends in the low kick (B goes on into dB, not C)
+// and one was added, with REVISION 5: back and the special button (test/skills.test.js). Without it the numbers are the old ones
 test('Sable and Mako have the numbers they always had', () => {
-  const sum = (t) => createHash('sha256').update(JSON.stringify([t.sable, t.mako])).digest('hex').slice(0, 16)
+  const sum = (t) => createHash('sha256').update(JSON.stringify([{ ...t.sable, moves: Object.fromEntries(Object.entries(t.sable.moves).filter(([id]) => !id.startsWith('bS'))) }, t.mako])).digest('hex').slice(0, 16)
   assert.equal(sum(FIGHTERS), 'af7a8b8177059386'); assert.equal(sum(FREE), '6dcd20a1e93fd5ec')
 })
 test('and fight as they always did. When this fails on purpose, raise REVISION in src/sim/match.js, or old tapes and players online would not notice', () => {
-  assert.equal(REVISION, 4)
+  assert.equal(REVISION, 5)
   const was = { recorded: { 'sable mako': '71c7c37f1a9cf6cc', 'mako sable': '5b8101ad8974ba13', 'sable sable': '22c8f67a43aacaba', 'mako mako': 'bce3caa0a45e695b' }, free: { 'sable mako': 'e11da0dd8d1d315a', 'mako sable': 'c87f359195e7d89a', 'sable sable': 'b2db1d96c2dac050', 'mako mako': '7477deac4ab3425b' } }
-  for (const [name, list] of Object.entries(was)) for (const [pair, sum] of Object.entries(list)) assert.equal(trace(...pair.split(' '), { rules: name === 'free' ? FREE_RULES : {} }), sum, `${pair} (${name})`)
+  // the old fights without the new move, or a hand that holds back and presses the button would find it
+  const kept = [FIGHTERS, FREE].map((t) => [t.sable, t.sable.moves]); for (const [k, moves] of kept) k.moves = Object.fromEntries(Object.entries(moves).filter(([id]) => !id.startsWith('bS')))
+  try { for (const [name, list] of Object.entries(was)) for (const [pair, sum] of Object.entries(list)) assert.equal(trace(...pair.split(' '), { rules: name === 'free' ? FREE_RULES : {} }), sum, `${pair} (${name})`) } finally { for (const [k, moves] of kept) k.moves = moves }
 })
 test('a fighter has a kit for the numbers and a style for everything else. The free bodies have numbers for the styles only', () => {
   const m = new Match('vesper', 'flint', { send() {} }), n = new Match('vesper', 'flint', { send() {} }, FREE_RULES)

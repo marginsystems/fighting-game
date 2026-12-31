@@ -146,6 +146,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   events.on('block', (e) => { world.fx.block({ ...e, who: m.f[e.side].d.presentation ?? m.f[e.side].who, presentation: m.f[e.by]?.d.presentation }); input.shake?.(e.side, .1, .35, 45) }); events.on('parry', (e) => world.fx.parry({ ...e, presentation: m.f[e.by]?.d.presentation }))
   events.on('hit', (e) => { if (!e.scene && !e.last) world.director.combo?.(e.combo || 0, e.dir || 1) })
   events.on('slam', (e) => { world.fx.slam(e); world.stage.slam(e); world.director.quake(e.power) }); events.on('wall', (e) => { world.fx.wall({ ...e, power: 1 }); world.stage.wall({ side: e.dir, y: e.y, power: 3 }); world.director.quake(1) })
+  // the skills of view/skills.js as the hand and the camera feel them
+  events.on('petrify', (e) => { world.director.quake(.35); input.shake?.(e.side, .5, .8, 170) }); events.on('crumble', (e) => { if (/^(body|touched|shot)$/.test(e.why)) world.director.quake(.3) }); events.on('appear', (e) => input.shake?.(e.side, .15, .4, 60))
   events.on('land', (e) => world.fx.dust({ x: e.x, z: 0, dir: 0, power: e.heavy ? 1 : .4, kind: 'land' })); events.on('dash', (e) => world.fx.dust({ x: e.x, z: 0, dir: -e.dir, power: .6, kind: 'dash' })); events.on('burst', (e) => world.fx.burst(e)); events.on('shot', (e) => world.fx.shoot?.(e))
   // the camera leans into a counter or a crushing blow, and swings once around a falling body. The scenes do this themselves
   if (!cinema.scenes) {

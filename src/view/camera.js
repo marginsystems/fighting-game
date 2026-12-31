@@ -36,7 +36,8 @@ export class Director {
     if (Math.abs(mid - this.aim) > .09) this.aim = mid - Math.sign(mid - this.aim) * .09                                                 // small steps do not move the camera
     if (now) { put(this.x, clamp(mid, -CORNER, CORNER)); put(this.d, d) } else {
       const lead = spring(this.lead, clamp(((a.vx || 0) + (b.vx || 0)) / 2 * .12, -.3, .3), dt, 5)                                       // a run is met, not chased
-      spring(this.d, d, dt, d > this.d.x ? 7 : 2.8); spring(this.x, clamp(this.aim + lead, -CORNER, CORNER), dt, 6)
+      spring(this.d, d, dt, d > this.d.x ? (peak > HEAD + .3 ? 13 : 7) : 2.8);          // a jump is over in .7 s: the camera has to be back in time, or the edge of the picture pushes it with a jolt
+      spring(this.x, clamp(this.aim + lead, -CORNER, CORNER), dt, 6)
     }
     const least = Math.max(((hi - lo) / 2 + EDGES) / tw, (high + HEAD) / ((2 - 2 * this.brow) * th)); this.least = least; if (this.d.x < least) { this.d.x = least; this.d.v = Math.max(0, this.d.v) }          // whatever the springs do, nobody leaves the picture (the slight look down costs two percent at the top)
     const hw = this.d.x * tw, l = hi + EDGES - hw, r = lo - EDGES + hw; this.x.x = l < r ? clamp(this.x.x, l, r) : (l + r) / 2

@@ -1,0 +1,182 @@
+// The three moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Match, IN, EDGE, STATUE, away } from '../src/sim/match.js'
+import { FIGHTERS, FREE_RULES } from '../src/sim/moves.js'
+import { keysOf, frameData, moveList } from '../src/sim/frames.js'
+import { createAI } from '../src/game/ai.js'
+import { duel } from './duel.js'
+
+const ear = () => { const heard = []; return { heard, send: (name, data) => heard.push({ name, ...data }), of(name) { return heard.filter((e) => e.name === name) } } }
+// two fighters face to face. side: where the one with the move stands, 0 left. at: the place of the first one, gap: metres between them
+function ring(who, foe, { side = 0, gap = 2, at = null, meter = 0, training = false, ...rules } = {}) {
+  const ev = ear(), m = new Match(side ? foe : who, side ? who : foe, ev, { training, ...rules }); m.start(1); m.fight()
+  const me = m.f[side], o = m.f[1 - side], s = side ? 1 : -1, x = at ?? s * gap / 2
+  me.x = me.prevX = x; o.x = o.prevX = x - s * gap; me.face = -s; o.face = s; me.meter = meter; ev.heard.length = 0
+  const step = (a = 0, b = 0) => (side ? m.step(b, a) : m.step(a, b))
+  return { ev, m, me, o, step, press: (id, b = 0) => step(keysOf(id, me.face), b), back: () => (o.face > 0 ? IN.L : IN.R), fwd: () => (o.face > 0 ? IN.R : IN.L) }
+}
+const until = (r, done, a = () => 0, b = () => 0, most = 240) => { let n = 0; while (!done() && n++ < most) r.step(a(n), b(n)); assert.ok(n < most, 'it never happened'); return n }
+const both = (name, fn) => { for (const side of [0, 1]) test(`${name} (${side ? 'from the right' : 'from the left'})`, () => fn(side)) }
+
+test('back and the special button is theirs, and nobody else gets it by accident', () => {
+  for (const [who, name] of [['sable', 'VANISH'], ['flint', 'HEADSTONE'], ['vesper', 'GROUNDFIRE']]) {
+    for (const id of ['bS', 'bS+']) { const r = ring(who, 'mako', { meter: id === 'bS' ? 0 : 1 }); r.press(id); assert.equal(r.me.id, id); assert.equal(FIGHTERS[who].moves[id].name, name) }
+    // full, back is a super like every other way
+    const r = ring(who, 'mako', { meter: 3 }); r.press('bS+'); assert.equal(r.me.id, 'T')
+    const list = moveList(who).moves.filter((d) => /^bS2?$/.test(d.clip)); assert.deepEqual(list.map((d) => d.id), ['bS', 'bS+']); assert.ok(list.every((d) => d.title === name && d.keys[0] === 'back' && d.start > 0 && d.total > 0))
+  }
+  for (const who of ['mako', 'wren', 'bram']) assert.ok(!FIGHTERS[who].moves.bS && !FIGHTERS[who].moves['bS+'], who)
+  assert.equal(FIGHTERS.ranger.moves['bS+'], undefined); const r = ring('ranger', 'mako', { meter: 1 }); r.step(IN.L | IN.T); assert.equal(r.me.id, 'S+')
+})
+
+// ---- VANISH
+both('she burns up, is gone, and cuts into their back', (side) => {
+  const r = ring('sable', 'mako', { side, gap: 2.4 }), was = r.me.x, way = r.me.face; r.press('bS'); const d = r.me.def, [from, to] = d.gone
+  const t0 = until(r, () => away(r.me)); assert.equal(t0, from - 1); assert.deepEqual(r.ev.of('vanish').map((e) => [e.side, e.x]), [[side, was]])
+  assert.equal(r.m.hurtBox(r.me), null)
+  const n = until(r, () => !away(r.me)); assert.equal(n, to - from)
+  assert.equal(r.ev.of('appear').length, 1); assert.ok(Math.abs(r.me.x - (r.o.x + way * d.behind)) < 1e-9, 'behind the back'); assert.equal(r.me.prevX, r.me.x); assert.equal(r.me.face, -way)
+  until(r, () => r.ev.of('hit').length); const [h] = r.ev.of('hit'); assert.equal(h.by, side); assert.equal(h.dmg, d.hits[0].dmg); assert.equal(h.dir, -way)
+})
+both('before she is gone anything stops her, while she is gone nothing does', (side) => {
+  const early = ring('sable', 'mako', { side, gap: 1.1 }); early.step(keysOf('bS', early.me.face), IN.A); until(early, () => early.ev.of('hit').length); assert.equal(early.me.state, 'hit'); assert.equal(early.ev.of('vanish').length, 0)
+  // a blow, a throw and a shot that go right through the place where she was
+  for (const [foe, id, gap, wait] of [['mako', 'C', 1.1, 2], ['mako', 'G', 1.0, 9], ['vesper', 'S', 1.6, 0]]) {
+    const r = ring('sable', foe, { side, gap }); r.press('bS'); for (let i = 0; i < wait; i++) r.step(); r.step(0, keysOf(id, r.o.face)); assert.equal(r.o.id, id); until(r, () => !away(r.me) && r.ev.of('appear').length)
+    assert.equal(r.ev.of('hit').filter((e) => e.side === side).length + r.ev.of('throw').length, 0, id); assert.equal(r.me.hp, r.me.max)
+  }
+})
+both('nobody pushes who is not there', (side) => {
+  const r = ring('sable', 'mako', { side, gap: .75 }); r.press('bS'); until(r, () => away(r.me)); const x = r.me.x, way = r.o.face; let through = false
+  while (away(r.me)) { r.step(0, way > 0 ? IN.R : IN.L); if (away(r.me)) { assert.equal(r.me.x, x); assert.equal(r.o.face, way, 'who cannot be seen is not looked at') } if (Math.abs(r.o.x - x) < .6) through = true }
+  assert.ok(through)
+})
+both('with a wall behind them she comes out on the side that has room', (side) => {
+  const s = side ? -1 : 1, r = ring('sable', 'mako', { side, gap: 1.6, at: s * (EDGE - 1.7) }); r.press('bS'); until(r, () => r.ev.of('appear').length)
+  assert.ok(Math.abs(r.me.x) <= EDGE); assert.ok((r.o.x - r.me.x) * s > .9, 'in front of them'); assert.equal(r.me.face, s)
+})
+both('who turns round blocks it and has time to answer', (side) => {
+  const r = ring('sable', 'mako', { side, gap: 2 }); r.press('bS'); until(r, () => r.ev.of('appear').length); for (let i = 0; i < 3; i++) r.step()
+  until(r, () => r.ev.of('block').length + r.ev.of('hit').length, () => 0, () => (r.o.backAt = -99, r.back())); assert.equal(r.ev.of('hit').length, 0); assert.equal(r.ev.of('block').length, 1)
+  // the guard to the old side is no guard any more
+  const w = ring('sable', 'mako', { side, gap: 2 }), old = w.back(); w.press('bS'); until(w, () => w.ev.of('hit').length + w.ev.of('block').length, () => 0, () => old); assert.equal(w.ev.of('hit').length, 1)
+  for (const foe of ['sable', 'mako', 'vesper', 'flint', 'wren', 'bram']) { const open = -frameData('sable', 'bS').block; assert.ok(open > FIGHTERS[foe].moves.A.hits[0].from, `${foe} may hit back, ${open} steps`) }
+})
+test('the hot one is out sooner and hits harder', () => {
+  const plain = frameData('sable', 'bS'), hot = frameData('sable', 'bS+'); assert.ok(hot.start < plain.start - 8, `${plain.start} ${hot.start}`); assert.ok(hot.damage > plain.damage * 1.3); assert.equal(hot.cost, 1)
+})
+test('two of them at once change places', () => {
+  const r = ring('sable', 'sable', { gap: 2 }), [p, q] = r.m.f, [a, b] = [p.x, q.x]; r.m.step(keysOf('bS', p.face), keysOf('bS', q.face)); until(r, () => r.ev.of('appear').length === 2)
+  assert.ok(Math.abs(p.x - (b + .98)) < 1e-9 && Math.abs(q.x - (a - .98)) < 1e-9); assert.equal(p.face, -1); assert.equal(q.face, 1)
+})
+
+// ---- GROUNDFIRE
+both('the arrow: over it, or down behind the guard, but not upright', (side) => {
+  const shoot = (b, foe = 'mako', gap = 3) => { const r = ring('vesper', foe, { side, gap }); r.press('bS'); let n = 0; while (n++ < 90 && !(n > 30 && !r.m.shots.length)) { r.step(0, b(n, r)); r.o.backAt = -99 } return r }
+  const still = shoot(() => 0); assert.equal(still.ev.of('hit').length, 1); assert.equal(still.ev.of('hit')[0].level, 'low'); assert.equal(still.o.kick, false); assert.ok(['float', 'down', 'rise'].includes(still.o.state), 'off their feet')
+  const low = shoot((n, r) => r.back() | IN.D); assert.equal(low.ev.of('block').length, 1); assert.equal(low.ev.of('hit').length, 0)
+  const high = shoot((n, r) => r.back()); assert.equal(high.ev.of('hit').length, 1, 'a guard for the face does not help the shins')
+  const duck = shoot(() => IN.D); assert.equal(duck.ev.of('hit').length, 1)
+  for (const foe of Object.keys(FIGHTERS)) { const over = shoot((n) => (n > 20 && n < 26 ? IN.U : 0), foe); assert.equal(over.ev.of('hit').length + over.ev.of('block').length, 0, foe + ' jumps over it') }
+})
+test('it flies under the other shots, faster than any of them, and there is only one of hers in the air', () => {
+  const v = FIGHTERS.vesper.moves.bS.shots[0].v; for (const f of Object.values(FIGHTERS)) for (const [id, d] of Object.entries(f.moves)) if (!d.hot && !d.super && !(f.name === 'VESPER' && id === 'bS')) for (const s of d.shots) assert.ok(v > s.v, `${f.name} ${id}`)
+  const r = ring('vesper', 'vesper', { gap: 4 }); r.m.step(keysOf('bS', 1), keysOf('S', -1)); until(r, () => r.m.shots.length === 2); until(r, () => r.m.shots.length < 2); assert.ok(r.ev.of('hit').length, 'the ball did not stop the arrow')
+  const one = ring('vesper', 'mako', { gap: 5 }); one.press('S'); until(one, () => one.m.shots.length && one.me.free); one.press('bS'); assert.equal(one.me.id, 'B')
+})
+both('the hot one: the second arrow meets who jumped, and both can be answered', (side) => {
+  const fly = (b) => { const r = ring('vesper', 'mako', { side, gap: 3, meter: 1 }); r.press('bS+'); let n = 0; while (n++ < 110 && !(n > 50 && !r.m.shots.length)) { r.step(0, b(n, r)); r.o.backAt = -99 } return r }
+  const none = fly(() => 0), d = FIGHTERS.vesper.moves['bS+']; assert.equal(none.ev.of('shot').length, 2); assert.equal(none.ev.of('hit').length, 2, 'the first lifts them into the second'); assert.ok(d.shots[1].y > 1.4 && d.shots[0].y < .4)
+  const jump = fly((n) => (n > 14 && n < 20 ? IN.U : 0)); assert.equal(jump.ev.of('hit').length, 1); assert.ok(jump.ev.of('hit')[0].y > 1, 'caught by the high one')
+  const down = fly((n, r) => r.back() | IN.D); assert.equal(down.ev.of('hit').length, 0); assert.equal(down.ev.of('block').length, 1, 'the second passes over')
+  const up = fly((n, r) => r.back() | (n < 36 ? IN.D : 0)); assert.equal(up.ev.of('hit').length, 0); assert.equal(up.ev.of('block').length, 2, 'a low guard for the first, and time to rise for the second')
+})
+
+// ---- HEADSTONE
+const stand = (side, foe = 'mako', o = {}) => { const r = ring('flint', foe, { side, gap: 2, ...o }); r.press(o.meter ? 'bS+' : 'bS'); until(r, () => r.ev.of('statue').length); return r }
+both('he hops back and leaves himself standing there', (side) => {
+  const r = ring('flint', 'mako', { side, gap: 2.4 }), x = r.me.x; r.press('bS'); const n = until(r, () => r.ev.of('statue').length); assert.equal(n, FIGHTERS.flint.moves.bS.statue.at)
+  const s = r.m.statues[side]; assert.ok(Math.abs(s.x - x) < 1e-9); assert.equal(s.face, r.me.face); until(r, () => r.me.free); assert.ok((s.x - r.me.x) * r.me.face > 1, 'he stands clear of it'); assert.equal(r.m.statues[side], s); assert.equal(r.o.state, 'idle')
+})
+both('who walks, dashes or strikes into it turns to stone', (side) => {
+  const walk = stand(side); until(walk, () => walk.ev.of('petrify').length, () => 0, () => walk.fwd()); assert.ok(walk.o.stone && walk.o.state === 'hit'); assert.equal(walk.m.statues[side], null); assert.equal(walk.ev.of('crumble').length, 1); assert.equal(walk.o.hp, walk.o.max, 'the stone itself does not hurt')
+  const dash = stand(side, 'sable', { gap: 2 }); for (const k of [1, 0, 1, 0]) dash.step(0, k && dash.fwd()); assert.equal(dash.o.state, 'dash'); until(dash, () => dash.o.stone)
+  const hit = stand(side, 'mako', { gap: 1.4 }); hit.step(0, IN.B); until(hit, () => hit.o.stone); assert.equal(hit.me.hp, hit.me.max)
+  // there is time for one full string, and the first blow breaks them out
+  until(walk, () => walk.me.free); const left = walk.o.stun; assert.ok(left > 24, `${left} steps left`)
+  let k = 0; until(walk, () => walk.ev.of('hit').length, () => (k++ % 2 ? 0 : walk.me.x * walk.me.face < walk.o.x * walk.me.face - 1.2 ? (walk.me.face > 0 ? IN.R : IN.L) : IN.A)); assert.equal(walk.o.stone, false); assert.equal(walk.ev.of('hit')[0].stone, true); assert.ok(walk.o.stoned, 'not again before they are free')
+})
+both('who only stands there is left alone, and it does not let them through', (side) => {
+  const r = stand(side, 'mako', { gap: .85 }); let near = 9; for (let i = 0; i < 100; i++) { r.step(); near = Math.min(near, Math.abs(r.o.x - r.m.statues[side].x)) } assert.equal(r.o.stone, false); assert.ok(Math.abs(r.o.x - r.m.statues[side].x) >= STATUE.wide + r.o.d.wide - 1e-6)
+  // a jump goes over it
+  const j = stand(side, 'sable', { gap: 1.5 }), s = j.m.statues[side], was = Math.sign(j.o.x - s.x); for (let i = 0; i < 24; i++) j.step(); until(j, () => j.o.y > 0, () => 0, () => j.fwd() | IN.U); until(j, () => j.o.y <= 0); assert.equal(j.o.stone, false); assert.equal(Math.sign(j.o.x - s.x), -was)
+})
+both('it stops one shot, and falls to pieces by itself in the end', (side) => {
+  const r = stand(side, 'vesper', { gap: 3.4 }); r.step(0, IN.S); until(r, () => r.ev.of('crumble').length); assert.equal(r.ev.of('crumble')[0].why, 'shot'); assert.equal(r.m.shots.length, 0); assert.equal(r.me.hp, r.me.max)
+  const hot = stand(side, 'vesper', { gap: 3.4, meter: 1 }); hot.step(0, IN.S); until(hot, () => hot.ev.of('chip').length); assert.ok(hot.m.statues[side], 'the hot one takes two')
+  const t = stand(side), n = until(t, () => t.ev.of('crumble').length, undefined, undefined, 400); assert.equal(n, FIGHTERS.flint.moves.bS.statue.life); assert.equal(t.ev.of('crumble')[0].why, 'time')
+})
+both('only one of them at a time', (side) => {
+  const r = stand(side, 'mako', { gap: 3.6 }); until(r, () => r.me.free); r.press('bS'); until(r, () => r.ev.of('statue').length === 2); assert.deepEqual(r.ev.of('crumble').map((e) => e.why), ['old']); assert.equal(r.m.statues.filter(Boolean).length, 1)
+})
+both('with the wall at his back he shoves it on, and nobody stands in anybody', (side) => {
+  const s = side ? 1 : -1, r = ring('flint', 'mako', { side, gap: 1, at: s * EDGE }); r.press('bS'); until(r, () => r.ev.of('statue').length); until(r, () => r.me.free); const w = r.m.statues[side]
+  assert.ok(Math.abs(w.x - r.me.x) >= STATUE.wide + r.me.d.wide); assert.ok(Math.abs(r.o.x - w.x) >= STATUE.wide + r.o.d.wide - 1e-6); assert.equal(r.o.stone, false)
+})
+test('scenes, supers, a new round and the end of one leave no stone standing', () => {
+  const r = stand(0, 'mako', { gap: 1.6 }); r.m.play('throwMako', r.o, r.me, 10); assert.deepEqual(r.m.statues, [null, null])
+  const t = stand(0, 'mako', { gap: 1.7 }); t.o.meter = 3; t.step(0, IN.T); until(t, () => t.ev.of('crumble').length); assert.equal(t.o.stone, false, 'a super goes through')
+  const k = stand(0); k.o.hp = 0; k.m.fallen.push({ f: k.me, o: k.o, x: 0, y: 1, dir: 1 }); k.step(); k.step(); assert.deepEqual(k.m.statues, [null, null])
+  const n = stand(0); n.m.start(2); assert.deepEqual(n.m.statues, [null, null]); assert.ok(n.m.f.every((f) => !f.stone && !f.stoned))
+})
+test('stone in the air comes down like a block and stays one', () => {
+  const r = stand(0, 'sable', { gap: 1.7 }); r.o.go('jump'); r.o.y = r.o.top = .5; r.o.vy = 1; r.m.petrify(r.me, r.o, r.m.statues[0]); assert.ok(r.o.air); until(r, () => r.o.y <= 0); assert.ok(r.o.stone && r.o.state === 'hit')
+})
+
+test('the same buttons give the same fight, from both sides', () => {
+  const play = (a, b, flip, rules = {}) => {
+    const m = new Match(flip ? b : a, flip ? a : b, { send() {} }, { ...rules }); m.start(1); m.fight(); const log = []; let seed = 9; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647
+    const swap = (k) => (k & ~3) | (k & 1 ? 2 : 0) | (k & 2 ? 1 : 0); let ka = 0, kb = 0
+    for (let i = 0; i < 1500; i++) {
+      if (i % 9 === 0) { const some = [IN.L | IN.S, IN.R, IN.R | IN.A, IN.L | IN.T, IN.U | IN.R, IN.S, IN.L | IN.D, 0, IN.B, IN.L]; ka = some[Math.floor(r() * some.length)]; kb = swap(some[Math.floor(r() * some.length)]) } else if (i % 9 === 5) { ka &= 15; kb &= 15 }
+      if (flip) m.step(swap(kb), swap(ka)); else m.step(ka, kb)
+      const [p, q] = flip ? [m.f[1], m.f[0]] : m.f, s = flip ? -1 : 1; log.push([p, q].map((f) => `${f.state}${f.id || ''}${(f.x * s).toFixed(4)},${f.y.toFixed(4)},${f.hp},${f.stone ? 1 : 0}`).join(' ') + m.statues.filter(Boolean).length)
+    }
+    return log
+  }
+  for (const [a, b] of [['sable', 'flint'], ['vesper', 'flint'], ['sable', 'vesper'], ['flint', 'flint'], ['sable', 'sable']]) {
+    const one = play(a, b); assert.deepEqual(play(a, b), one, `${a} ${b} twice`); assert.ok(one.some((l) => /bS/.test(l))); const other = play(a, b, true), at = one.findIndex((l, i) => l !== other[i]); assert.equal(at, -1, `${a} ${b} mirrored, step ${at}:\n${one[at]}\n${other[at]}`)
+  }
+  const free = play('sable', 'mako', false, FREE_RULES); assert.ok(free.some((l) => /bS/.test(l))); assert.deepEqual(play('sable', 'mako', false, FREE_RULES), free)
+})
+
+both('as deep as she stands with the bow, a jab passes over her', (side) => {
+  const r = ring('vesper', 'mako', { side, gap: 1 }); r.press('bS'); until(r, () => r.me.f >= 8); r.step(0, keysOf('A', r.o.face)); until(r, () => r.o.f > 12); assert.equal(r.ev.of('hit').length, 0); assert.equal(r.me.state, 'attack')
+})
+// ---- the opponent
+// what comes of it when somebody does nothing but this move, again and again, against a rival of this level: [how often, how often it was right]
+function drill(who, foe, id, level, n, count, gap = 3.2) {
+  let all = 0, got = 0
+  for (let seed = 1; seed <= n; seed++) for (const side of [0, 1]) {
+    const r = ring(who, foe, { side, gap, training: true }), ai = createAI({ level, seed: seed * 7 + side }), see = () => ai.read(r.o, r.me, r.m); r.m.time = 0
+    for (let i = 0; i < 400 && (i < 40 || !r.me.free || !r.o.free || r.o.y > 0); i++) r.step(0, see()); const s = Math.sign(r.o.x - r.me.x); r.me.x = r.me.prevX = Math.max(-EDGE, Math.min(EDGE, r.o.x - s * gap)); r.ev.heard.length = 0
+    r.step(keysOf(id, r.me.face), see()); for (let i = 0; i < 230; i++) r.step(0, see()); all++; if (count(r)) got++
+  }
+  return got / all
+}
+test('the opponent uses the three moves, good or not, and not all the time', () => {
+  for (const who of ['sable', 'flint', 'vesper']) {
+    const used = [1, 4].map((level) => { let n = 0; for (let seed = 1; seed <= 12; seed++) { let last = -1; duel({ who, level, seed }, { who: 'mako', level, seed: seed * 7 + 3 }, { watch: ({ f: [f] }) => { if (f.state === 'attack' && f.count !== last) { last = f.count; if (/^bS/.test(f.id)) n++ } } }) } return n / 12 })
+    assert.ok(used.every((n) => n > .4 && n < 8), `${who}: ${used.map((n) => n.toFixed(1))} times a match`)
+  }
+})
+test('it jumps the arrow or blocks it low, the better ones nearly always', () => {
+  const [weak, good] = [1, 5].map((level) => drill('vesper', 'mako', 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side && e.move === 'shot'), 4.5)); assert.ok(good < weak && good < .35, `${weak.toFixed(2)}, ${good.toFixed(2)}`)
+})
+test('it walks into the double of stone now and then, but never every time', () => {
+  const [weak, good] = [1, 5].map((level) => drill('flint', 'mako', 'bS', level, 30, (r) => r.ev.of('petrify').length > 0, 1.8)); assert.ok([weak, good].every((x) => x > .1 && x < .6), `${weak.toFixed(2)}, ${good.toFixed(2)}`)
+})
+test('it turns for the one who vanished, the better the more often', () => {
+  const [weak, good] = [1, 5].map((level) => drill('sable', 'mako', 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side), 2.4)); assert.ok(good < weak && good > .05 && good < .5, `${weak.toFixed(2)}, ${good.toFixed(2)}`)
+})

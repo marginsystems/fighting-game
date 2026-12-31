@@ -27,7 +27,10 @@ const BOTH = {
 }
 export const SCORE = {
   sable: {
-    ...BOTH, idle: { take: 'idle_bounce', loop: true }, walkF: { ...BOTH.walkF, narrow: .88 }, walkB: { ...BOTH.walkB, narrow: .9 },
+    ...BOTH,
+    // down into herself, and out of the ashes with the right hand already over her head. In between nobody sees her
+    bS: { take: 'stab_double', go: true, keys: [[0, 7], [12, 19], [30, 29.5], [37, 37], [40, 40], [62, 50]], strikes: ['RightHand', 'RightForeArm'] },
+    idle: { take: 'idle_bounce', loop: true }, walkF: { ...BOTH.walkF, narrow: .88 }, walkB: { ...BOTH.walkB, narrow: .9 },
     hop: { take: 'jump_place', keys: [[0, 24], [30, 31], [66, 33], [100, 44]], how: 'air', drag: .4, tip: [[0, 0], [10, -24], [72, -322], [88, -358], [100, -360]] },          // off the one she has just kicked, over backwards
     crouchIdle: { take: 'idle_bounce', loop: true, low: DEEP.sable }, guardLow: { ...GUARD, low: DEEP.sable }, hitCrouch: [{ take: 'hit_head_s1', hit: [3, 8, 32], low: DEEP.sable }, { take: 'hit_body_u', hit: [12, 17, 45], low: { ...DEEP.sable, top: 1.02, tilt: 4, bow: 0 } }],
     A: { take: 'jab', keys: [[0, 6], [5, 12], [8, 13], [16, 21]], strikes: ['LeftHand', 'LeftForeArm'] }, B: { take: 'side_mma', keys: [[0, 7], [8, 18], [11, 20], [28, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, C: { take: 'kick_round', keys: [[0, 6], [14, 22], [17, 24], [41, 44]], strikes: ['RightFoot', 'RightLeg'] },
@@ -52,6 +55,9 @@ SCORE.vesper = {
   ...SCORE.sable,
   B: { take: 'snap_double', keys: [[0, 8], [9, 19], [17, 27], [34, 40]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, C: { take: 'martelo', keys: [[0, 4], [13, 14], [16, 17], [38, 33]], strikes: ['LeftFoot', 'LeftLeg'] },
   S: { take: 'fireball', keys: [[0, 40], [18, 59], [27, 66], [48, 84]] },
+  // the front arm goes out with the bow, the other hand stays at her chin with the string: deep in the knees, so that the arrow leaves close over the floor
+  bS: { take: 'jab', go: 'home', keys: [[0, 6], [10, 11.6], [20, 12.3], [25, 13], [52, 24]], low: DEEP.sable }, bS2: { take: 'jab', go: 'home', keys: [[0, 6], [10, 11.6], [20, 12.2], [36, 12.8], [41, 13.6], [58, 24]], low: DEEP.sable }, bS2go: { take: 'jab', go: 'home', keys: [[0, 6], [10, 11.6], [20, 12.2], [36, 12.8], [41, 13.6], [58, 24]] },          // for the second arrow she stands up (view/skills.js)
+ 
   // both of these leave the floor by themselves: the rise is the way of her hips in the take
   fS: { take: 'butterfly', go: true, keys: [[0, 27], [10, 36], [19, 44], [27, 50], [38, 58], [52, 66]], how: 'air', rise: [[0, -.18], [7, -.16], [13, -.08], [17, .09], [20, .18], [24, .15], [28, .02], [33, -.16], [37, -.22], [42, -.19], [47, -.1], [52, -.08]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'], each: [['RightFoot', 'RightLeg'], ['LeftFoot', 'LeftLeg']] },
   dS: { take: 'crescent', go: 'home', keys: [[0, 28], [7, 39], [13, 43], [24, 47], [34, 52], [50, 63]], how: 'air', rise: [[0, -.27], [2.5, -.09], [4.5, .17], [6.5, .33], [10, .33], [16, .28], [24, .18], [30, -.04], [35, -.3], [40, -.37], [44, -.34], [50, -.29]], strikes: ['RightFoot', 'RightLeg'] },
@@ -63,6 +69,8 @@ SCORE.flint = {
   // up with both feet, down on his back, and up again
   fS: { take: 'drop_kick', go: 'home', keys: [[0, 18], [10, 25], [19, 35], [25, 42], [34, 48], [50, 60], [74, 84]], how: 'air', rise: [[0, -.13], [3, -.17], [9, -.02], [13, .35], [16, .54], [20, .54], [23, .34], [28, 0], [34, -.27], [39, -.41], [45, -.49], [58, -.5], [62, -.47], [66, -.38], [70, -.26], [74, -.22]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
   dS: { take: 'stomp', shock: true, keys: [[0, 4], [20, 22], [26, 25], [50, 44]], strikes: ['RightFoot', 'RightLeg'] },
+  // he closes his guard and hardens. From the step the stone stands on he is out of it: bSgo, see view/skills.js
+  bS: { take: 'block_high', keys: [[0, 1], [7, 6.5], [44, 7]] }, bSgo: { take: 'dodge_back', go: true, keys: [[10, 13], [18, 27], [27, 42], [44, 55]] },
 }
 // she never stands still: the stance is the swing of the ginga itself, and all her kicks were recorded out of it
 SCORE.wren = {

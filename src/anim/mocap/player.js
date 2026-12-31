@@ -15,6 +15,16 @@ const PUNCH = { jab: 'LR', cross2: 'LR', right_hook: 'LR', hook_body: 'LR', uppe
 // springs on top of the pose: what a blow does to both. part: [bones that share it, stiffness, damping] per step of the rules
 const SPRINGS = { root: [[], .30, .5], turn: [['Hips'], .29, .36], waist: [['Spine'], .34, .32], chest: [['Spine1', 'Spine2'], .40, .28], neck: [['Neck'], .46, .28], head: [['Head'], .52, .26], lead: [['LeftForeArm'], .48, .52], rear: [['RightForeArm'], .48, .52] }
 
+// A body never arrives all at once: the hips lead, chest, head, arms and hands come after them, one behind the other, and settle a little later (docs/MOCAP.md).
+// [part of the name, group, how much longer this bone melts from one take into the next, how many steps it trails behind its own motion, and how many behind the turning of the chest]
+const LOOSE = [[/^(Left|Right)Hand/, 2, 1.75, 2.3], [/ForeArm$/, 2, 1.6, 1.7], [/^(Left|Right)Arm$/, 2, 1.4, 1.1, 1.5], [/Shoulder$/, 2, 1.25, 0], [/^Head$/, 1, 1.55, 1.5], [/^Neck$/, 1, 1.4, .9, .8], [/^Spine[12]$/, 0, 1.2, .45], [/^Spine$/, 0, 1.12, .3]]
+// Out fast, home slowly. A blow is played twice as fast as it was performed so that it lands when the rules say so, but its way home needs no hurry: after the contact the take runs at CALM pictures per step,
+// and what is missing at the end of the rules is the start of the way into the stance (choose.js melts it longer). Before, the arm went home as fast as it came, and that looked like a cut film
+const CALM = .60
+// the weight of the trunk: it wants to go on when the feet stop and stays behind when they start. Degrees per step for one metre a second, stiffness and damping per step, and the most of it
+const HEFT = { stop: .62, start: .24, s: .165, z: .46, most: 9, on: { Spine: .36, Spine1: .30, Spine2: .24, Neck: -.22, Head: -.30 } }
+const DRAG = .46, SETTLE = .56, FAR = .24          // the spring behind the trailing: stiffness per step, damping (below 1 it swings past and comes back), and the most it may bend a joint, in radians
+
 export class Player {
   // bones: [{ name, up, p, q }] of the resting body (places and turns in the world), takes: from takes.js, score: clip name -> how to play it
   constructor(bones, takes, score) {
@@ -28,6 +38,9 @@ export class Player {
     this.push = {}; this.fast = {}; for (const k in SPRINGS) { this.push[k] = [0, 0, 0]; this.fast[k] = [0, 0, 0] }
     this.extra = new Map(); for (const [k, [list]] of Object.entries(SPRINGS)) for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
     this.trail = new Map(TRAIL.map(([a, b, k]) => [this.index.get(a), [this.index.get(b), k]]).filter(([a, [b]]) => a !== undefined && b !== undefined)); this.wind = [0, 0]; this.lean = 0
+    this.heft = { a: 0, v: 0, was: null }; this.carry = new Map(Object.entries(HEFT.on).map(([name, k]) => [this.index.get(name), k]).filter(([b]) => b !== undefined))
+    // groups: 0 trunk, 1 head, 2 left arm, 3 right arm. loose: how freely each one trails right now
+    this.tempo = bones.map((b) => { const x = LOOSE.find(([r]) => r.test(b.name)); return x ? { group: x[1] === 2 && b.name.startsWith('Right') ? 3 : x[1], melt: x[2], late: /Hand./.test(b.name) ? 0 : x[3], body: x[4] || 0 } : null }); this.late = bones.map((_, i) => i).filter((i) => this.tempo[i]?.late); this.loose = [0, 0, 0, 0]; this.own = [0, 0, 0, 0]; this.drag = new Float32Array(n * 3); this.dragV = new Float32Array(n * 3); this.top = this.index.get('Spine2') ?? -1; this.was = [0, 0, 0, 1]; this.sway = [0, 0, 0]; this.step = 0
     this.feet = new Feet(this); this.sole = [0, 0, 0, 0]; this.soleOff = [0, 0, 0, 0]; this.footing = 0; this.score = score; this.tracks = {}; this.eyes = [this.index.get('Head'), this.index.get('Neck')]
     this.fingers = ['Left', 'Right'].map((s) => bones.map((b, i) => (new RegExp(`^${s}Hand(Thumb|Index|Middle|Ring|Pinky)[123]$`).test(b.name) ? i : -1)).filter((i) => i >= 0)); this.fist = [0, 0]
     for (const [name, d] of Object.entries(score)) (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => { this.clips[id] = this.prepare(id, x, this.take(x.take)) })
@@ -40,7 +53,10 @@ export class Player {
   }
   prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); if (d.stiff) take = stiff(this, take, d.stiff); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]]
     if (d.legs) { const map = curve(keys), pic = curve(d.legs.keys), on = curve(d.legs.on || [[0, 1]]), step = (i) => { let a = 0, b = keys.at(-1)[0]; for (let k = 0; k < 16; k++) { const m = (a + b) / 2; if (map(m) < i) a = m; else b = m } return a }; take = legs(this, take, this.take(d.legs.take), (i) => pic(step(i)), (i) => on(step(i))) }
-    const c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), turn: d.turn && curve(d.turn), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c); return c }
+    const c = { name, strikes: [], ...d, take, map: curve(keys), end: keys.at(-1)[0], rise: d.rise && curve(d.rise), turn: d.turn && curve(d.turn), tip: d.tip && curve(d.tip) }; c.way = wayOf(take, c)
+    // a blow on the ground whose way belongs to the body: only the last stretch, after the limb was out
+    if (d.strikes && keys.length > 3 && !d.how && d.go !== true) { const [t0, p0] = keys.at(-2), [t1, p1] = keys.at(-1), to = Math.min(p1, p0 + CALM * (t1 - t0)); if (to < p1 - .5) { c.calm = curve([...keys.slice(0, -1), [t1, to]]); c.rest = p1 - to } }
+    return c }
 
   get rig() { return (this.view ||= new MocapRig(this)) }
   // the picture in which each hand is closed most, over all blows: Map of finger -> its turn in the hand
@@ -58,13 +74,27 @@ export class Player {
     }
     return this.grip
   }
-  cut() { this.key = null; this.lean = 0; this.wind.fill(0); this.fist.fill(0); this.low.to = this.low.now = 0; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
+  cut() { this.key = null; this.heft.a = this.heft.v = 0; this.heft.was = null; this.lean = 0; this.wind.fill(0); this.fist.fill(0); this.low.to = this.low.now = 0; this.off.fill(0); this.vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.spin.fill(0); this.hipSpin.fill(0); this.drag.fill(0); this.dragV.fill(0); this.loose.fill(0); this.look = 0; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } }
   // a knock in degrees: [turn, lean back or forward, tilt], root in metres. The springs bring it back
   kick(parts) { for (const [k, list] of Object.entries(parts)) { const s = SPRINGS[k]; if (s) list.forEach((a, i) => { if (a) this.fast[k][i] += a * s[1] * Math.exp(s[2] * 1.3) }) } }
   // A block folds both elbows in. A parry sweeps the lead hand across the blow.
   brace(power, parry) {
     this.kick(parry ? { lead: [14, 8, 18], rear: [-4, -4, -5] }
       : { lead: [0, -9 * power, 3 * power], rear: [0, -7 * power, -3 * power] })
+  }
+  // how much longer this bone melts than the hips. What strikes comes on time
+  slow(b) { const t = this.tempo[b]; return t ? 1 + (t.melt - 1) * this.own[t.group] : 1 }
+  // free: how much each group may trail, or null in a scene, where every contact is planned
+  trails(free, df) {
+    const { loose, late, tempo, spin, drag, dragV } = this; for (let g = 0; g < 4; g++) { const to = free ? free[g] : 0; loose[g] += (to - loose[g]) * (1 - Math.exp(-(to < loose[g] ? .9 : .22) * df)) }
+    for (const b of late) { const { group, late: steps, body } = tempo[b], j = b * 3; let x = -steps * loose[group] * spin[j], y = -steps * loose[group] * spin[j + 1], z = -steps * loose[group] * spin[j + 2]; if (body && this.top >= 0) { const v = rot(qinv(this.R[this.bones[b].up]), this.sway), k = -body * loose[group]; x += v[0] * k; y += v[1] * k; z += v[2] * k } const m = Math.hypot(x, y, z), k = m > 1e-5 ? FAR * Math.tanh(m / FAR) / m : 1, to = [x * k, y * k, z * k]
+      for (let left = df; left > 1e-4; left -= .5) { const h = Math.min(.5, left); for (let i = 0; i < 3; i++) { dragV[j + i] += (DRAG * DRAG * (to[i] - drag[j + i]) - 2 * SETTLE * DRAG * dragV[j + i]) * h; drag[j + i] += dragV[j + i] * h } } }
+  }
+  // speed: metres a second toward the other one, by the rules
+  weigh(speed, free, df) {
+    const h = this.heft; if (!free || speed === null) { h.was = null; speed = null } const dv = speed === null || h.was === null ? 0 : speed - h.was; h.was = speed
+    if (dv) { const on = free[0], same = Math.abs(speed) < Math.abs(speed - dv); h.v -= dv * (same ? HEFT.stop : HEFT.start) * on }
+    for (let left = df; left > 1e-4; left -= .5) { const u = Math.min(.5, left); h.v += (-HEFT.s * HEFT.s * h.a - 2 * HEFT.z * HEFT.s * h.v) * u; h.a += h.v * u }
   }
   swing(df) { for (let left = df; left > 1e-4; left -= .5) { const h = Math.min(.5, left); for (const k in SPRINGS) { const [, s, z] = SPRINGS[k], a = this.push[k], v = this.fast[k]; for (let i = 0; i < 3; i++) { v[i] += (-s * s * a[i] - 2 * z * s * v[i]) * h; a[i] += v[i] * h } } } }
 
@@ -82,7 +112,7 @@ export class Player {
     for (let k = 0; k < 3; k++) { const L = k === 1 ? 0 : P[last * 3 + k] - P[k]; hip[k] = (P[a + k] + ga * L) * wa + P[b + k] * wb + (P[c + k] + gc * L) * wc + (P[d + k] + gd * L) * wd }
   }
   // the picture of a clip at rule time t
-  picture(c, t) { return c.loop ? t * (c.rate ?? .5) : c.swing ? lerp(c.swing[0], c.swing[1], .5 - .5 * Math.cos(t * 6.2832 / c.swing[2])) : c.map(clamp(t, 0, c.end)) }
+  picture(c, t) { return c.loop ? t * (c.rate ?? .5) : c.swing ? lerp(c.swing[0], c.swing[1], .5 - .5 * Math.cos(t * 6.2832 / c.swing[2])) : (c.calm || c.map)(clamp(t, 0, c.end)) }
   // the pose of a clip, without the way over the floor
   read(c, f, q, hip) { this.sample(c.take, f, q, hip, c.loop); const w = c.way.at(f); hip[0] -= w[0]; hip[2] -= w[1]; if (c.turn) this.stand(q, hip, [0, 0, c.turn(f), 0, 0]) }
 
@@ -97,7 +127,7 @@ export class Player {
 
   /* name: clip, t: steps of the rules since it began, key: a new value starts something new, blend: steps to melt out of the old pose, df: steps since the last picture
      y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
-  play({ name, t, pic, key, blend = 5, df = 1, contact = false, y = 0, how = 'floor', look = 0, wind = null }) {
+  play({ name, t, pic, key, blend = 5, df = 1, contact = false, y = 0, how = 'floor', look = 0, wind = null, free = null }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
     if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go); else this.rawHip[2] += this.lane
     if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
@@ -105,15 +135,15 @@ export class Player {
     if (key !== this.key) {
       if (this.key !== null && blend > 0) {
         this.read(c, f2, next, this.nextHip); if (g) this.stand(next, this.nextHip, g.go); else this.nextHip[2] += this.lane; if (how === 'air') this.nextHip[1] = this.rawHip[1]
-        for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; log(q, raw, k, off, j); log(next, raw, k, vel, j); let m = 0; for (let i = 0; i < 3; i++) { vel[j + i] = spin[j + i] - vel[j + i] * 2; m += vel[j + i] * vel[j + i] } m = Math.sqrt(m) * blend * .148; if (m > .5) for (let i = 0; i < 3; i++) vel[j + i] *= .5 / m }
+        for (let i = 0; i < 4; i++) this.own[i] = free && !g ? Math.min(1, free[i] * 2) : 0; for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; log(q, raw, k, off, j); log(next, raw, k, vel, j); let m = 0; for (let i = 0; i < 3; i++) { vel[j + i] = spin[j + i] - vel[j + i] * 2; m += vel[j + i] * vel[j + i] } m = Math.sqrt(m) * blend * this.slow(b) * .148; if (m > .5) for (let i = 0; i < 3; i++) vel[j + i] *= .5 / m }
         for (let i = 0; i < 3; i++) { this.hipOff[i] = this.hip[i] - this.rawHip[i]; this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -.05, .05) } this.age = contact ? df : 0; this.blend = blend
       } else { off.fill(0); vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.age = 1; this.blend = 1; this.feet.drop() }
       this.key = key
     } else this.age += df
     const u = Math.min(1, this.age / this.blend), h0 = (2 * u - 3) * u * u + 1, h1 = ((u - 2) * u + 1) * u * this.blend, old = this.old ||= new Float32Array(n * 4); old.set(q)
-    for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3; exp(off[j] * h0 + vel[j] * h1, off[j + 1] * h0 + vel[j + 1] * h1, off[j + 2] * h0 + vel[j + 2] * h1, raw, q, k) }
+    for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3, z = this.slow(b); let a0 = h0, a1 = h1; if (z !== 1) { const w = Math.min(1, this.age / (this.blend * z)); a0 = (2 * w - 3) * w * w + 1; a1 = ((w - 2) * w + 1) * w * this.blend * z } exp(off[j] * a0 + vel[j] * a1, off[j + 1] * a0 + vel[j + 1] * a1, off[j + 2] * a0 + vel[j + 2] * a1, raw, q, k) }
     const was = this.hip.slice(); for (let i = 0; i < 3; i++) this.hip[i] = this.rawHip[i] + this.hipOff[i] * h0 + this.hipVel[i] * h1
-    if (df > .01) { for (let b = 0; b < n; b++) { log(q, old, b * 4, spin, b * 3); for (let i = 0; i < 3; i++) spin[b * 3 + i] /= df } for (let i = 0; i < 3; i++) this.hipSpin[i] = (this.hip[i] - was[i]) / df }
+    if (df > .01) { for (let b = 0; b < n; b++) { log(q, old, b * 4, spin, b * 3); for (let i = 0; i < 3; i++) spin[b * 3 + i] /= df } for (let i = 0; i < 3; i++) this.hipSpin[i] = (this.hip[i] - was[i]) / df; this.trails(g ? null : free, df); this.weigh(wind && y < .02 ? wind[0] : null, g ? null : free, df); this.step = df }
     for (let i = 0; i < 4; i++) this.sole[i] = sole[i] + this.soleOff[i] * h0; this.footing += (firm - this.footing) * (1 - Math.exp(-(firm ? .5 : .3) * df)); this.look += (look - this.look) * (1 - Math.exp(-.16 * df)); this.lean += (this.tilt - this.lean) * (1 - Math.exp(-.4 * df)); { const [vx, vy] = c.drag && wind ? wind : [0, 0], v = Math.hypot(vx, vy), k = v > .01 ? -c.drag * Math.min(1, v / 5) / v : 0, m = 1 - Math.exp(-.16 * df); this.wind[0] += (vx * k - this.wind[0]) * m; this.wind[1] += (vy * k - this.wind[1]) * m } { const hands = c.fist ?? (PUNCH[g ? g.take : ''] || ''); for (let i = 0; i < 2; i++) this.fist[i] += ((hands.includes('LR'[i]) || (c.fist === undefined && c.strikes.includes(i ? 'RightHand' : 'LeftHand')) ? 1 : 0) - this.fist[i]) * (1 - Math.exp(-.55 * df)) } this.swing(df); { const s = this.low; s.now += (s.to - s.now) * (1 - Math.exp(-s.rate * df)); s.sink = Math.min(s.now * .6, .24); s.tilt = Math.asin(clamp((s.now - s.sink) / .75, 0, .45)) } this.solve(); if (g?.planted) this.feet.hold(this.sole, this.footing, df); else this.feet.drop(); return this
   }
 
@@ -130,13 +160,15 @@ export class Player {
     const { n, q, P, R, D, bones, t, home, extra, push, wind, fist } = this, w = push.root, blows = Math.abs(wind[0]) + Math.abs(wind[1]) > .01, shut = fist[0] > .01 || fist[1] > .01 ? this.closed : null
     for (let b = 0; b < n; b++) {
       const up = bones[b].up, k = b * 4, o = R[b]; let l = [q[k], q[k + 1], q[k + 2], q[k + 3]]
-      const g = shut?.get(b); if (g) l = nlerp(l, g, fist[bones[b].name[0] === 'R' ? 1 : 0])          // the hand that strikes is closed
+      if (this.tempo[b]?.late) { const j = b * 3; exp(this.drag[j], this.drag[j + 1], this.drag[j + 2], l, l, 0) } const g = shut?.get(b); if (g) l = nlerp(l, g, fist[bones[b].name[0] === 'R' ? 1 : 0])          // the hand that strikes is closed
       if (up < 0) { P[b][0] = this.hip[0] + w[0]; P[b][1] = this.hip[1] + w[1]; P[b][2] = this.hip[2]; if (this.lean) { const h = -this.lean * RAD / 2; mulTo([0, 0, Math.sin(h), Math.cos(h)], l, o) } else { o[0] = l[0]; o[1] = l[1]; o[2] = l[2]; o[3] = l[3] } } else { mulTo(R[up], l, o); const v = rot(R[up], t[b]); P[b][0] = P[up][0] + v[0]; P[b][1] = P[up][1] + v[1]; P[b][2] = P[up][2] + v[2] }
       if (b === this.low.bone && this.low.tilt > 1e-4) { const h = -this.low.tilt / 2, r = qmul([0, 0, Math.sin(h), Math.cos(h)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] }
       const l2 = blows && this.trail.get(b); if (l2) { const d = rot(o, t[l2[0]]), h = l2[1] * (d[0] * wind[1] - d[1] * wind[0]) / (Math.hypot(...d) || 1) / 2, r = qmul([0, 0, Math.sin(h), Math.cos(h)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] }
       const e = extra.get(b); if (e) { const a = push[e[0]], s = e[1] * RAD, eye = b === this.eyes[0] ? .5 : b === this.eyes[1] ? .3 : 0, x = a[2] * s, y = a[0] * s, z = -a[1] * s + this.look * eye * RAD, m = Math.hypot(x, y, z); if (m > 1e-5) { const h = Math.sin(m / 2) / m, r = qmul([x * h, y * h, z * h, Math.cos(m / 2)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] } }
+      const c = this.carry.get(b); if (c && Math.abs(this.heft.a) > .01) { const h = -HEFT.most * Math.tanh(this.heft.a / HEFT.most) * c * RAD / 2, r = qmul([0, 0, Math.sin(h), Math.cos(h)], o); o[0] = r[0]; o[1] = r[1]; o[2] = r[2]; o[3] = r[3] }          // below 0 around z: forward
       mulTo(o, home[b], D[b])
     }
+    if (this.step && this.top >= 0) { const now = R[this.top], d = [0, 0, 0]; log(now, this.was, 0, d, 0); const fast = Math.hypot(...d) / this.step; for (let i = 0; i < 3; i++) this.sway[i] = fast < .6 ? d[i] / this.step : 0; for (let i = 0; i < 4; i++) this.was[i] = now[i]; this.step = 0 }          // how the chest turned in this picture. A jump to another place is no motion
     let low = Infinity; for (const [b, r] of this.soles ||= this.points()) low = Math.min(low, P[b][1] - r)
     if (this.feet.ok) { const give = this.how === 'low' ? 0 : .06 * this.footing * smooth(.30, .44, P[0][1] / this.tall); for (const l of this.feet.legs) low = Math.min(low, this.feet.sole(l) + give) }      // a foot that sinks a little is lifted by its own leg
     const lift = this.how === 'low' ? this.y - low : this.how === 'air' ? 0 : Math.max(0, -.012 - low); if (lift) { for (let b = 0; b < n; b++) P[b][1] += lift } this.lifted = lift; this.feet.plant(this.sole, this.footing)
@@ -146,7 +178,7 @@ export class Player {
   // the fighter turned round: the same pose told from the other side, so that the turn itself can be seen
   flip() {
     const { n, D, bones, rest, pair } = this, W = []; for (let b = 0; b < n; b++) { const d = D[pair[b]]; W[b] = qmul(qmul([d[0], -d[1], -d[2], d[3]], HALF), rest[b]) }
-    for (let b = 0; b < n; b++) { const up = bones[b].up, l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]); this.q.set(l, b * 4) } this.hip[0] *= -1; this.sole = [1, 0, 3, 2].map((i) => this.sole[i]); this.spin.fill(0); this.hipSpin.fill(0); for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } this.key = 'flip'
+    for (let b = 0; b < n; b++) { const up = bones[b].up, l = up < 0 ? W[b] : qmul(qinv(W[up]), W[b]); this.q.set(l, b * 4) } this.hip[0] *= -1; this.sole = [1, 0, 3, 2].map((i) => this.sole[i]); this.spin.fill(0); this.hipSpin.fill(0); this.drag.fill(0); this.dragV.fill(0); this.heft.a = this.heft.v = 0; this.heft.was = null; for (const k in SPRINGS) { this.push[k].fill(0); this.fast[k].fill(0) } this.key = 'flip'
   }
 }
 

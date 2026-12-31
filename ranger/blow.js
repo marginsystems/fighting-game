@@ -32,7 +32,7 @@ export const lead = (d, t) => { const at = d.hits?.[0]?.from; return !at ? t : t
 // share of the whole effort at step t of a punch: below zero while she winds up, 1 at contact and a moment longer
 export function effort(d, t) {
   const at = d.hits[0].from, x = t / at, wind = x < .62 ? Math.sin(Math.PI * clamp(x / .62)) : 0
-  const b = BEHIND[d.hand], left = d.total - at, push = t <= at + HOLD ? clamp((x - .40) / .60) ** 1.7 : 1 - smooth(0, 1, (t - at - HOLD) / Math.max(4, left * (b?.rest ?? .62)))
+  const b = BEHIND[d.hand], left = d.total - at, push = t <= at + HOLD ? clamp((x - .40) / .60) ** 1.7 : 1 - smooth(0, 1, (t - at - HOLD) / Math.max(4, left * (b?.rest ?? .80)))
   const v = (t - at - 1) / left, after = v > 0 && v < .85 ? smooth(0, .30, v) * (1 - smooth(.36, .85, v)) : 0
   return { push, wind, after }
 }
@@ -49,7 +49,7 @@ export class Weight {
     // The punch goes on pressing while both stand still.
     this.press = real > 0 ? this.press + (1 - this.press) * (1 - Math.exp(-real * 16)) : this.press * Math.exp(-df * .3)
     if (p) { this.side = p.side; add(w, p, effort(f.def, t), this.press) }
-    const left = 1 - smooth(0, 5, this.age)
+    const left = 1 - smooth(0, 9, this.age)
     for (const k in w) w[k] += (this.from[k] || 0) * left
     // the striking hand: hers alone until everything is back
     w.side = p || left > .02 ? this.side : null

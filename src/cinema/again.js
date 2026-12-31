@@ -16,7 +16,7 @@ const along = (k, t) => { let i = 0; while (i < k.length - 2 && k[i + 1][0] <= t
 
 export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }) {
   const { cast, director } = world, ring = []; let head = 0, T = 0, blow = null, wait = 0, since = 0, run = null, of = ''
-  const slot = (h) => ({ P: new Float32Array(h.anim.P.length * 3), D: new Float32Array(h.anim.P.length * 4), x: 0, y: 0, face: 1 })
+  const slot = (h) => ({ P: new Float32Array(h.anim.P.length * 3), D: new Float32Array(h.anim.P.length * 4), x: 0, y: 0, face: 1, craft: [0, 0], gone: false })
   // the two pictures around a step, and how far between them
   const find = (t) => { let a = null, b = null; for (const r of ring) { if (r.T <= t && (!a || r.T > a.T)) a = r; if (r.T > t && (!b || r.T < b.T)) b = r } a ||= b; b ||= a; return [a, b, a === b ? 0 : (t - a.T) / (b.T - a.T)] }
 
@@ -28,7 +28,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       const who = cast.map((h) => h.id ?? h.who).join('/'); if (who !== of) { of = who; this.clear() }
       if (!world.mocap || run || !cast[0].seen) return; T += held > 0 ? held * 20 : df; const last = ring[(head + KEEP - 1) % KEEP]; if (last && T - last.T < .3) return
       const r = ring[head] ||= { T: 0, two: cast.map(slot) }; head = (head + 1) % KEEP; r.T = T
-      cast.forEach((h, i) => { const o = r.two[i], { P, D } = h.anim; for (let b = 0; b < P.length; b++) { o.P.set(P[b], b * 3); o.D.set(D[b], b * 4) } o.x = h.body.group.position.x; o.y = h.body.group.position.y; o.face = h.face })
+      cast.forEach((h, i) => { const o = r.two[i], { P, D } = h.anim; for (let b = 0; b < P.length; b++) { o.P.set(P[b], b * 3); o.D.set(D[b], b * 4) } o.x = h.body.group.position.x; o.y = h.body.group.position.y; o.face = h.face; o.gone = !!world.skills?.state(i, o.craft) })
     },
     // a round is over. m: the match, wanted: false when a finisher or nothing follows
     ask(wanted = true) { if (!blow || !world.mocap) return; since = 0; if (wanted) wait = WAIT; else blow = null },
@@ -54,7 +54,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       if (!run.hit && c.fall && run.t >= c.mark) { run.hit = true; world.fx.dust({ x: run.spot[0], z: run.spot[2], dir: blow.dir, power: 1.1 }); director.quake(.6); events.send('cue', { name: c.cue, x: run.spot[0], again: true }) }
       if (!run.hit && !c.fall && run.t >= 0) { run.hit = true; const { e } = blow; world.fx.hit({ ...e, z: .1, power: 1.1, who: cast[e.side].who, again: true }); director.quake(.45); events.send('cue', { name: c.cue, x: blow.x, again: true }) }
       grade({ sat: .92, con: 1.12, vig: .42 }, 1)
-      const [a, b, k] = find(blow.T + run.t); this.over = cast.map((h, i) => { const p = a.two[i], q = b.two[i], w = p.face === q.face ? k : 0; return { tape: [p, q, w], x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), face: p.face } })
+      const [a, b, k] = find(blow.T + run.t); this.over = cast.map((h, i) => { const p = a.two[i], q = b.two[i], w = p.face === q.face ? k : 0; return { tape: [p, q, w], x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), face: p.face, craft: p.craft, gone: p.gone || q.gone } })
     },
     stop() { if (!run) return; events.send('replay', { on: false }); run = null; blow = null; this.over = []; this.pace = 1; cutBlur(); director.stop(0); this.fresh = true },
     clear() { ring.length = 0; head = 0; blow = null; wait = 0; if (run) this.stop() },

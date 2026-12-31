@@ -20,9 +20,9 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 
 ## The fighters
 
-- **SABLE** is quick. She throws splinters, rushes through half the hall with BLACKOUT and comes up under a jump with RISING EDGE. Her super is LAST LIGHT. She finishes with THOUSAND CUTS or sends you INTO THE GEARS.
+- **SABLE** is quick. She throws splinters, rushes through half the hall with BLACKOUT and comes up under a jump with RISING EDGE. With **VANISH** she burns to ash and cuts from behind. Her super is LAST LIGHT. She finishes with THOUSAND CUTS or sends you INTO THE GEARS.
 - **MAKO** is heavy. He walks through a blow to land his own, nails you with the RIVET GUN, runs you over with FREIGHT and brings the floor down with AFTERSHOCK. His super is STEEL MILL. He finishes with the FURNACE or as the BONEBREAKER.
-- **VESPER** keeps her rival at range with fire. **FLINT** can absorb a blow and close in for a grab.
+- **VESPER** keeps her rival at range with fire. **GROUNDFIRE** is a burning arrow along the floor: jump it, or block it low. **FLINT** can absorb a blow and close in for a grab. With **HEADSTONE** he hops back and leaves himself standing there in stone; whoever runs or strikes into it turns to stone for a moment.
 - **WREN** chains kicks from the floor and handstands. **BRAM** wrestles at close range.
 - **DAWN MAGE** fights with fast punches, kicks and lightning. Chain `J`, `K`, `L` and **back + U** on hit for Stormbreak. With three bars, press `I` for Tempest. Her full [Lost Storm rig](ranger/Mage-Credits.md) uses [in-house motion](ranger/boxing-credits.md). Fights involving her keep throws and supers on the arena camera.
 
@@ -32,12 +32,13 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 | --- | --- | --- | --- |
 | Move, jump, crouch | `W` `A` `S` `D` | arrow keys | stick or cross |
 | Light, medium, heavy | `J` `K` `L` | `Num 1` `2` `3`, or `,` `.` `/` | X, Y, B |
-| Special (alone, down, forward, in the air) | `U` | `Num 4`, or `;` | A |
+| Special (alone, down, forward, back, in the air) | `U` | `Num 4`, or `;` | A |
 | Stronger special for one bar, super for three | `I` | `Num 5`, or `'` | right trigger |
 | Throw | `O` | `Num 6`, or right `Shift` | left shoulder |
 
 - Hold away from the other one to block. Tap away just before the blow lands to parry it.
 - Tap a direction twice to dash.
+- Sable, Flint and Vesper each keep their strangest move on back and special.
 - When the hall shouts for the end, you have a few seconds: down, down and special, or back, forward and heavy.
 - `Esc` pauses. Every key can be changed in the settings, and blood can be switched off there.
 

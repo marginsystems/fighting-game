@@ -1,4 +1,5 @@
 // Who steps into the ring. With the recorded fighters in public/local they are used, otherwise the free bodies with our own clips (see docs/MOCAP.md).
+import { coat } from './shared/craft.js'
 import { loadActor, MocapBody } from './mixamo.js'
 import { Player } from '../anim/mocap/player.js'
 import { SCORE } from '../anim/mocap/score.js'
@@ -46,7 +47,7 @@ export async function createFighterOf(id, { renderer, quality, stage }) {
   const own = fighters?.[id] || fighters?.[who], h = { id, who, clock: 0, cycle: 0, face: 0 }
   if (id === 'ranger') {
     const { createDawn } = await import('../../ranger/fighter.js')
-    return createDawn(stage, path => bytes(BASE + path), quality === 'low')
+    const dawn = await createDawn(stage, path => bytes(BASE + path), quality === 'low'); dawn.petrify = coat(dawn.body.meshes); return dawn          // Flint's double turns her to stone like everybody else
   }
   if (own) {
     const skin = fighters[id] ? id : who

@@ -152,6 +152,10 @@ test('the first hint on a phone shows thumbs, and hints that are switched on aga
   const more = table({ kept: t.kept }); await more.enter(); more.until(() => more.g.match.phase === 'fight' && more.ui.text, 12); assert.match(more.ui.text, /Strike/, 'a new start of the page goes on where it was')
   g.act('pause'); g.act('set', { name: 'hints', value: false }); g.act('resume'); run(3); assert.equal(ui.text, ''); g.act('pause'); g.act('set', { name: 'hints', value: true }); g.act('resume'); run(3); assert.match(ui.text, /Walk/)
 })
+test('the hint for the odd skill of a fighter goes away once it was used', async () => {
+  const t = table(), { g, ui } = t; t.memory.data.taught.push('walk', 'strike', 'string', 'block', 'special', 'throw'); await t.enter('ladder', 'sable'); t.until(() => g.match.phase === 'fight' && /Vanish/.test(ui.text || ''), 12)
+  g.match.send('vanish', { side: 1, x: 0, dir: 1 }); t.run(1); assert.match(ui.text, /Vanish/, 'the other one did it'); g.match.send('vanish', { side: 0, x: 0, dir: 1 }); t.run(1.5); assert.doesNotMatch(ui.text, /Vanish/); assert.ok(t.memory.data.taught.includes('skill'))
+})
 test("the result knows where the winner's face stands, so its column can leave it free", async () => {
   for (const [side, x, at] of [[0, -1, '0.30'], [1, 1.2, '0.74'], [1, 9, undefined], [0, null, undefined]]) {
     const t = table(); t.world.where = (s, bone) => (s === side && bone === 'head' && x !== null ? [x, 1.5, 0] : null); t.world.director.toScreen = (a, b) => [.5 + a * .2, b * .4]

@@ -28,9 +28,11 @@ export function land(who, foe, id, gap) {
     const list = p.def?.hits; step(t < 2 ? keysOf(id, p.face) : 0); if (hits === seen) continue
     seen = hits; const h = (list || p.def.hits)[p.hitDone - 1], want = m.apart(p, h, q), most = h.box[2] + q.d.front + NEAR; while (m.stop > 1) step(0)
     // the last picture of the stop: the limb that reaches furthest, against every part of the other body
-    const a = flat(cast[0].anim.rig, p), b = flat(cast[1].anim.rig, q), thick = foe === 'mako' ? 1.35 : 1, limb = LIMBS.map((l) => l.map((n) => a(n))).sort((x, y) => y[2][0] - x[2][0])[0], all = [...BODY.map(([x, y, r]) => [b(x), b(y), r * thick]), [b('head'), b('head', [.02, .14, 0]), .1 * thick]]
+    // who came out behind the other one is measured the same way, only mirrored
+    const over = Math.sign(q.x - p.x), side = (f) => (n, off) => { const [x, y] = flat(cast[f.side].anim.rig, f)(n, off); return [x * over, y] }
+    const a = side(p), b = side(q), thick = foe === 'mako' ? 1.35 : 1, limb = LIMBS.map((l) => l.map((n) => a(n))).sort((x, y) => y[2][0] - x[2][0])[0], all = [...BODY.map(([x, y, r]) => [b(x), b(y), r * thick]), [b('head'), b('head', [.02, .14, 0]), .1 * thick]]
     let air = 9, past = 0; for (const [x, y, r] of all) for (let i = 0; i <= 20; i++) { const j = i < 10 ? 0 : 1, k = (i - j * 10) / 10, at = [0, 1].map((n) => limb[j][n] + (limb[j + 1][n] - limb[j][n]) * k), [d, bx] = near(at, x, y); if (d - r - .045 < air) { air = d - r - .045; past = limb[2][0] - bx - r } }
-    if (m.stop > 0) step(0); out.push({ want, most, apart: q.x - p.x, air, past })          // the distance once the stop is over
+    if (m.stop > 0) step(0); out.push({ want, most, apart: Math.abs(q.x - p.x), air, past })          // the distance once the stop is over
   }
   return out
 }

@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Director, HEAD } from '../src/view/camera.js'
-import { Match, DT } from '../src/sim/match.js'
+import { Match, DT, away } from '../src/sim/match.js'
+import { Skills } from '../src/view/skills.js'
 import { createAI } from '../src/game/ai.js'
 
 const v = new THREE.Vector3(), on = (d, x, y) => { v.set(x, y, 0).project(d.cam); return [v.x, v.y] }
@@ -28,10 +29,10 @@ test('the fighters fill 60 to 70 percent of the picture height', () => {
 })
 
 for (const aspect of [16 / 9, 2.16, .5]) for (const seed of [[3, 8], [5, 11], [21, 34]]) test(`nobody leaves the picture in a match at ${aspect.toFixed(2)}, computers ${seed}`, () => {
-  const m = new Match('sable', 'mako', { send() {} }), d = new Director(aspect), brains = seed.map((n) => createAI(n)); m.start(1); m.fight(); d.reset(m.f[0], m.f[1]); let worst = 0, last = null, jump = 0, since = 0
+  const m = new Match('sable', 'mako', { send() {} }), d = new Director(aspect), skills = new Skills({ cast: [] }), brains = seed.map((n) => createAI(n)); m.start(1); m.fight(); d.reset(m.f[0], m.f[1]); let worst = 0, last = null, jump = 0, since = 0
   for (let i = 0; i < 60 * 50; i++) {
-    m.step(brains[0].read(m.f[0], m.f[1]), brains[1].read(m.f[1], m.f[0])); if (m.phase !== 'fight') { m.start(1); m.fight(); d.reset(m.f[0], m.f[1]); last = null } since = m.cinema ? 0 : since + 1; d.update(DT, m.f[0], m.f[1])
-    for (const f of m.f) for (const h of [0, HEAD]) { const [x, y] = on(d, f.x, f.y + h); worst = Math.max(worst, Math.abs(x), Math.abs(y)) }
+    m.step(brains[0].read(m.f[0], m.f[1]), brains[1].read(m.f[1], m.f[0])); if (m.phase !== 'fight') { m.start(1); m.fight(); d.reset(m.f[0], m.f[1]); skills.clear(); last = null } since = m.cinema ? 0 : since + 1; d.update(DT, ...skills.eyes(m, 1, m.f))          // the same two places as in src/view/world.js: who is gone is followed to where they come out
+    for (const f of m.f) if (!away(f)) for (const h of [0, HEAD]) { const [x, y] = on(d, f.x, f.y + h); worst = Math.max(worst, Math.abs(x), Math.abs(y)) }
     if (since < 30) { last = null; continue }                 // a super or throw ends with both somewhere else: the scene's own camera carries that over, only the picture edge counts here
     if (last) jump = Math.max(jump, Math.hypot(d.now.eye[0] - last[0], d.now.eye[1] - last[1], d.now.eye[2] - last[2]) / d.d.x); last = d.now.eye.slice()
   }
