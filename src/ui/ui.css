@@ -305,7 +305,7 @@
 .drill[data-result=lost] strong { color: #ff9077 }
 .drill .next .key, .finish .card .key.next { color: #fff4d8; background: #8f3f0e; box-shadow: 0 0 .9em #ff82246b }
 [data-shape=low] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
-[data-shape=mini] .drill { top: calc(18% + var(--safe-t)); font-size: 10px }
+[data-shape=mini] .drill { top: calc(51px + var(--safe-t)); font-size: 10px }
 [data-shape=tall] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
 [data-shape=tall][data-thumbs] .drill { top: calc(var(--under) + 14px) }
 @media (max-width: 430px), (max-height: 300px) { .drill[data-result=""] strong { display: none } }
@@ -392,3 +392,13 @@
 [data-thumbs][data-shape=mini] .meet { bottom: auto; right: auto; left: calc(10px + var(--safe-l)); top: calc(74px + var(--safe-t)); justify-items: start } [data-thumbs][data-shape=mini] .meet::before { left: 0; width: 100%; translate: none }
 [data-shape=mini] :is(.meet .head_, .meet-say .does) { display: none } [data-shape=mini] .meet-line { justify-items: start } [data-shape=mini] .meet-say b { max-width: 6.5em } [data-shape=mini] .meet-say { gap: .5em }
 [data-floor][data-thumbs][data-shape=mini] :is(.drill, .numbers) { display: none }
+
+/* With thumbs on the glass the right side below the middle belongs to the buttons: the count of hits and the words stand above them. In the smallest frame the left ones leave the row below the bars to the hint, and the damage is left out */
+.ui[data-thumbs][data-shape=low] .combo { top: calc(56px + var(--safe-t)) } .ui[data-thumbs][data-shape=low] .tags { top: calc(136px + var(--safe-t)) }
+.ui[data-thumbs][data-shape=mini] .combo { top: calc(48px + var(--safe-t)) } .ui[data-thumbs][data-shape=mini] .combo .sub { display: none } .ui[data-thumbs][data-shape=mini] .tags { top: calc(80px + var(--safe-t)) }
+.ui[data-thumbs][data-shape=mini] .combo.p1 { top: calc(76px + var(--safe-t)) } .ui[data-thumbs][data-shape=mini] .tags.p1 { top: calc(108px + var(--safe-t)) }
+/* in the training of that frame the numbers of the last move stand where the right count would be, and the keys of the combo need the whole way to the pause button */
+.ui[data-training]:not([data-floor])[data-thumbs][data-shape=mini] .combo.p2 { top: calc(80px + var(--safe-t)); right: calc(92px + var(--safe-r)) } [data-training][data-thumbs][data-shape=mini] .drill strong { display: none }
+/* the drill stands beside the pause button, not under it, and the dark behind the numbers ends softly */
+[data-thumbs][data-shape=mini] .drill { left: calc(10px + var(--safe-l)); right: auto; transform: none }
+[data-thumbs][data-shape=low] .numbers::before { inset: -2.4em -5em -2em; background: radial-gradient(closest-side, rgba(6, 6, 6, .82), rgba(6, 6, 6, .58) 48%, rgba(6, 6, 6, .16) 80%, transparent) }

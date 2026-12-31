@@ -115,7 +115,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     drill: kit.panel.drill,
     // the practice world: createFloor().look() of src/game/floor.js with a place in the picture for every name, or null
     floor(d, device) { signs.set(kit.now ? null : d, device, box.clientWidth || innerWidth, box.clientHeight || innerHeight) },
-    training(d) { kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
+    training(d) { box.toggleAttribute('data-training', d !== false); kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause })
     // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them
     // the fight display makes room for them; the next round or hud.show(true) brings it back
