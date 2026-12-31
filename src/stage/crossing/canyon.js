@@ -132,14 +132,17 @@ function rockWindow(rng,low){
     const bottom=6.2-6*u*u-15*u**6+.32*sin(9*u)
     const r=(top-bottom)/2
     const jitter=.06*sin(u*28)+.13*(rng()-.5)
+    let firstFault
     for(let j=0;j<=sides;j++){
-      const a=turn*j/sides
-      const fault=.043*(rng()-.5)+.042*sin(8*a)+.016*cos(17*a+u)+jitter
+      // Keep the same random sequence for later rings, even at the UV seam.
+      const a=j===sides?0:turn*j/sides,sample=rng()
+      const fault=j===sides?firstFault:.043*(sample-.5)+.042*sin(8*a)+.016*cos(17*a+u)+jitter
+      if(j===0)firstFault=fault
       const height=squash(sin(a))
       p.push(20*u,top-r+height*r*(1+fault),width*squash(cos(a))*(1+fault)+sin(u*3))
       const tint=(.49+.29*height)*(1+1.85*fault)
       rgb.push(tint*1.19,tint*.82,tint*.72)
-      uv.push(t*5.8,1.8*j/sides)
+      uv.push(t*5.8,2*j/sides)
       if(i&&j){
         const k=i*(sides+1)+j
         idx.push(k-sides-2,k-1,k,k-sides-2,k,k-sides-1)
@@ -150,5 +153,13 @@ function rockWindow(rng,low){
   for(const [name,data,size] of [['position',p,3],['color',rgb,3],['uv',uv,2]])
     g.setAttribute(name,new T.Float32BufferAttribute(data,size))
   g.computeVertexNormals()
+  // Separate UV endpoints share one shading normal around the rock.
+  const normal=g.getAttribute('normal'),a=new T.Vector3(),b=new T.Vector3()
+  for(let first=0;first<normal.count;first+=sides+1){
+    const last=first+sides
+    a.fromBufferAttribute(normal,first).add(b.fromBufferAttribute(normal,last)).normalize()
+    normal.setXYZ(first,a.x,a.y,a.z)
+    normal.copyAt(last,normal,first)
+  }
   return g
 }

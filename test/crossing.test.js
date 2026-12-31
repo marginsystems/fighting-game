@@ -10,6 +10,7 @@ import { createRoute } from '../src/stage/crossing/index.js'
 import { createFreight } from '../src/stage/crossing/freight.js'
 import { createExpress } from '../src/stage/crossing/express.js'
 import { createBridge } from '../src/stage/crossing/bridge.js'
+import { createCanyon } from '../src/stage/crossing/canyon.js'
 import { loadCrossing } from '../src/stage/crossing/load.js'
 
 test('The Crossing is a separate opt-in place',()=>{
@@ -47,6 +48,22 @@ test('the last car clears the frame before the train wraps, including on replay'
 
 for(const low of [false,true]) {
   const props={low,metal:{},wood:{}}
+  test('wind arch closes every ring across the texture seam, low='+low,()=>{
+    const {group}=createCanyon({low,rock:{}})
+    const {position,color,normal,uv}=group.getObjectByName('Wind arch').geometry.attributes
+    const sides=low?16:30
+    assert.equal(position.count,(low?47:100)*(sides+1))
+    for(let first=0;first<position.count;first+=sides+1){
+      const last=first+sides
+      for(const attr of [position,color,normal]){
+        assert.deepEqual(new T.Vector3().fromBufferAttribute(attr,first),new T.Vector3().fromBufferAttribute(attr,last))
+      }
+      assert.ok(Math.abs(new T.Vector3().fromBufferAttribute(normal,first).length()-1)<1e-6)
+      assert.equal(uv.getX(first),uv.getX(last))
+      assert.equal(uv.getY(last)-uv.getY(first),2)
+    }
+  })
+
   test('freight floor meets the feet and leaves a clear loading gauge, low='+low,()=>{
     const {group,walls,deck}=createFreight(props)
     const planks=group.children.find(o=>o.material===deck)
