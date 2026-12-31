@@ -50,7 +50,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(...game.pair, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
-    async warm(said = () => {}, { brief = false } = {}) {
+    async warm(said, how) { const back = safe(() => world.ahead?.everywhere?.(world.scene)); try { return await this.rehearse(said, how) } finally { back?.() } },
+    async rehearse(said = () => {}, { brief = false } = {}) {
       const breath = () => new Promise((go) => setTimeout(go)), draw = () => { world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over); world.render() }, ahead = world.ahead, dry = (f) => safe(() => ahead?.dry(f)); let n = 0
       const effects = () => world.fx.warm?.(world.gl, world.scene, world.director.cam), marks = () => world.cast.forEach((h) => h.body.wounds?.warm?.(true)); this.begin({ who: world.cast.map((c) => c.who) }); m.start(1); size(480, 270, 1, .9)          // smaller than the canvas, so that the step that enlarges it is built too
       // first without drawing: all shaders start to build at the same time, and what the processor has to prepare is done meanwhile (view/ahead.js)

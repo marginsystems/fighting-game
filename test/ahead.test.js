@@ -67,3 +67,8 @@ test('what is left is drawn with bit by bit: so many for each picture, and once 
   ahead.met({ traverseVisible: (f) => { f({ material: solid }); f({ material: [wall], customDepthMaterial: undefined }) } }); assert.equal(ahead.some(draw, 1), 1); assert.deepEqual(log, [clear], 'the skin stands there already, but not as something to look through')
   assert.equal(ahead.some(draw, 1), 1); assert.deepEqual(log, [clear, own], 'nothing that is not there yet, and nothing twice'); assert.equal(ahead.some(draw), 0); assert.equal(ahead.behind, 1, 'one is still on its way: whoever waits for all of them has to come back'); late.isReady = () => true; assert.equal(ahead.some(draw), 1); assert.equal(ahead.some(draw), 0); assert.equal(ahead.behind, 0)
 })
+
+test('until the start is over nothing is left out because it lies beside the picture', () => {
+  const [near, far, own] = [{ isMesh: true, frustumCulled: true }, { isMesh: true, frustumCulled: true }, { isMesh: true, frustumCulled: false }], ahead = new Ahead({ getContext: () => null })
+  const back = ahead.everywhere({ traverseVisible: (f) => [near, { isGroup: true, frustumCulled: true }, far, own].forEach(f) }); assert.ok([near, far, own].every((o) => !o.frustumCulled)); back(); back(); assert.deepEqual([near, far, own].map((o) => o.frustumCulled), [true, true, false])
+})

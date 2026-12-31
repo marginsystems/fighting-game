@@ -43,6 +43,8 @@ export class Ahead {
   }
   // from now on somebody plays. Chrome has one thread less than the processor, but at least three
   playing() { if (this.turns) this.turns.room = Math.max(3, (globalThis.navigator?.hardwareConcurrency || 4) - 1) - 1 }
+  // three.js leaves out what lies beside the picture, and so it gets its program when the camera turns to it for the first time, like the trolley of the crane. Until back() is called nothing is left out for that
+  everywhere(scene) { const all = []; scene.traverseVisible((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; all.push(o) } }); return () => { for (const o of all.splice(0)) o.frustumCulled = true } }
   // draw may be async. Whatever it draws until it is done is only prepared
   async dry(draw) {
     if (this.on) return draw(); const { gl, dot, box, seen } = this, real = gl.renderBufferDirect, render = gl.render; let now = null, state = ''
