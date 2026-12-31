@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { zones, turn, frontFirst, inRows, sorted, FLOOR } from '../src/stage/order.js'
+import { zones, turn, frontFirst, inRows, sorted, FLOOR, arrange } from '../src/stage/order.js'
 
 // one wall of size x size metres for each depth, all in one mesh, far ones first as the file has them
 const walls = (depths, size = 6) => { const p = [], ix = []; depths.forEach((z, i) => { p.push(-size, 0, z, size, 0, z, size, size, z, -size, size, z); ix.push(...[0, 1, 2, 0, 2, 3].map((k) => k + i * 4)) }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); new THREE.Group().add(m); return m }
@@ -55,3 +55,10 @@ test('the crowd is drawn row by row, everybody once, from near to far, and someb
 })
 
 test('the chest of a worker is drawn before his back', () => { const m = walls([-.2, .1, -.05, .3]); frontFirst(m.geometry); assert.deepEqual([...new Set(depth(m))].map((z) => +z.toFixed(2)), [.3, .1, -.05, -.2]) })
+
+test('the shrine: what stands still goes into zones, a moving part goes by where it stands, water and plants are left alone', () => {
+  const root = new THREE.Group(), mill = new THREE.Group(), wheel = new THREE.Group(), ground = walls([0]), stones = walls([-10, 0]), door = walls([0]), water = walls([-3]), plants = new THREE.InstancedMesh(walls([0]).geometry, new THREE.MeshBasicMaterial(), 2)
+  stones.geometry = stones.geometry.toNonIndexed(); water.material = new THREE.MeshBasicMaterial({ transparent: true }); wheel.position.z = -9.5; wheel.add(door); mill.add(wheel); root.add(ground, stones, water, plants, mill); const was = [...door.geometry.index.array]
+  arrange({ ground, still: [root, mill], moving: [mill] }); assert.equal(ground.renderOrder, FLOOR); assert.equal(water.renderOrder, 0); assert.equal(plants.renderOrder, 0); assert.ok(door.renderOrder > FLOOR); assert.deepEqual([...door.geometry.index.array], was); assert.deepEqual(mill.children, [wheel])
+  const pieces = root.children.filter((o) => o.material === stones.material), drawn = pieces.flatMap((o) => [...o.geometry.index.array].slice(o.geometry.drawRange.start, o.geometry.drawRange.start + o.geometry.drawRange.count)); assert.equal(pieces.length, 2); assert.ok(pieces[0].renderOrder < FLOOR && FLOOR < pieces[1].renderOrder); assert.deepEqual(drawn.sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i))
+})

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createLight } from '../light.js'
+import { arrange } from '../order.js'
 import { shade, sun } from './dapple.js'
 import { loadGrove } from './scans.js'
 import { forest } from './forest.js'
@@ -98,6 +99,12 @@ export async function createShrine({renderer,quality,reflection}) {
       o.receiveShadow = true
     }
   })
+  // What stands in front is drawn first (../order.js). Not on touch devices:
+  // their chips leave out hidden dots by themselves, and draws cost them more.
+  if (!globalThis.matchMedia?.('(pointer: coarse)').matches) {
+    const root = group.getObjectByName('Shrine mill')
+    arrange({ ground: floor.ground, still: [group,mask,mask.getObjectByName('Sleeping guardian'),root], moving: [root] })
+  }
   const plants = undergrowth({ group, simple, uniforms, fern, grass, meadow, textures })
   const life = createLife({ group, simple, uniforms, onLanding: plants.slam })
   shade(group, uniforms)

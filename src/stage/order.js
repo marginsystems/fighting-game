@@ -31,7 +31,7 @@ function row(g, m, r) {
 
 // a part of the hall that never moves. Its own triangles change places in the list, and the pieces are new meshes beside it, which come back. fine: from near to far inside of a zone, too
 export function zones(mesh, fine = true) {
-  mesh.updateWorldMatrix(true, false); const g = mesh.geometry, [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)), old = g.index.array, n = old.length / 3, keys = new Uint16Array(n), size = TURN.map(() => 0), many = TURN.map(() => 0), faces = TURN.map(() => 0), deep = TURN.map(() => 0), [e0, e1, e2] = EDGES; let near = -Infinity; if (fine) for (let i = 0; i < z.length; i++) if (z[i] > near) near = z[i]
+  const g = mesh.geometry, count = g.attributes.position.count; if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: count }, (_, i) => i), 1)); mesh.updateWorldMatrix(true, false); const [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)), old = g.index.array, n = old.length / 3, keys = new Uint16Array(n), size = TURN.map(() => 0), many = TURN.map(() => 0), faces = TURN.map(() => 0), deep = TURN.map(() => 0), [e0, e1, e2] = EDGES; let near = -Infinity; if (fine) for (let i = 0; i < z.length; i++) if (z[i] > near) near = z[i]
   for (let i = 0, o = 0; i < n; i++, o += 3) {
     const u = old[o], v = old[o + 1], w = old[o + 2], far = Math.min(z[u], z[v], z[w]), high = Math.max(y[u], y[v], y[w]), e = far < e2 ? 3 : far < e1 ? 2 : far < e0 || high < UNDER || high < .001 && Math.min(y[u], y[v], y[w]) < DEEP ? 1 : 0; many[e]++; keys[i] = e * STEPS + (fine ? stepOf(Math.max(z[u], z[v], z[w]), near) : 0)
     if (far < HOME) { const a = x[v] - x[u], b = y[v] - y[u], c = z[v] - z[u], d = x[w] - x[u], f = y[w] - y[u], h = z[w] - z[u], way = Math.max(1, HOME - far), X = b * h - c * f, Y = c * d - a * h, Z = a * f - b * d; size[e] += Math.sqrt(X * X + Y * Y + Z * Z) / 2 / way / way
@@ -50,6 +50,13 @@ export function zones(mesh, fine = true) {
 
 // a part that moves stays whole: it gets the turn of the depth where its machine stands
 export function turn(mesh, z) { mesh.renderOrder = turnOf(zoneOf(z), z) }
+
+// The shrine is built by code, in one mesh for each material as well. still: the groups whose own meshes never move, moving: groups with parts that do, each goes by where it stands. Plants, animals, water and the loose walls beside the ring keep their place after all of this
+const solid = (o) => o.isMesh && !o.isInstancedMesh && !o.material.transparent && o.material.depthWrite
+export function arrange({ ground, still, moving = [] }) {
+  const parts = still.flatMap((s) => s.children.filter((o) => solid(o) && o !== ground)), at = new THREE.Vector3(); ground.renderOrder = FLOOR
+  for (const m of moving) m.traverse((o) => { if (solid(o) && !parts.includes(o)) turn(o, o.getWorldPosition(at).z) }); for (const o of parts) zones(o)
+}
 
 // The crowd stands in rows: behind the front barrier, a step behind that, and far away at the back wall. Each kind of worker stands in all of them, so one draw for a kind worked out men at the wall whom the front row of the next kind then covered.
 // all: numbers of workers, deep: how deep one stands. Gives the rows that somebody stands in, each from near to far, with the depth of its last man: the first row also holds everybody at the sides and on the gallery behind the camera, so its middle would say nothing
