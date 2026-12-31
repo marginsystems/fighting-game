@@ -60,7 +60,7 @@ Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `lea
 The game draws one picture in this order: floor mirror, scene with checked 4x anti-aliasing (`optics.js`), dark creases where surfaces meet, lens blur, motion blur of fast limbs (`motion.js`), glow, film tone (ACES), grade, clean edges. So: no glow, vignette, fog of light, blur, ambient occlusion pass or tone curve in any other part, and colours are linear light (white cloth in full light about 1, sparks 4 to 20, glow starts at 1.1).
 - `world.post.u` for scenes: `uAt` (the blow on screen, 0..1), `uZoom`, `uPan`, `uLines`, `uInk`, `uWhite`, `uFlash`, `uFlashCol`, `uFade`, `uFringe`, `uTint`, `uCut` (angle, slide, gap, edge light), `uExp`. `world.post.lens = { focus: metres, open: blur of a far point in pixels at 1080p }`: 0 to 4 in the fight, 10 to 24 in close-ups.
 - `world.post.motion.cut()` after every hard camera cut, otherwise the cut smears.
-- Layer 3 (`object.layers.set(3)`) is left out of the floor mirror: smoke, tiny things. `userData.noBlur = true` on a skinned mesh keeps it out of the motion blur.
+- Layer 3 (`object.layers.set(3)`) is left out of the floor mirror: smoke, tiny things. Parts of a body that lie outside of the mirror are left out by themselves (`src/view/unseen.js`). It knows the pose and allows 22 cm more: a shader that moves corners farther than that away from the pose has to say so there, like the bodies that fall apart. `userData.noBlur = true` on a skinned mesh keeps it out of the motion blur.
 - `fx.warp` (optional): a group that bends the picture (hot air, the push of a heavy blow). It is drawn alone on grey: red and green say how far to push right and up, .5 is still.
 
 ### Camera: `Director` in `src/view/camera.js`
