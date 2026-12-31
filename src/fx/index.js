@@ -366,7 +366,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const MIST = .08, thrown = () => { let n = 0; for (const p of parts) if (p.pool) n += p.pool.at; return n }
   function wake(camera) {
     awake = 1; const x = 1000, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
-    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1)
+    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1); lightning.charge(0, [x, 1, 0], [x + .2, 1, 0], 1, 1, false)
     for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }, { id: -2, x: x + i * .1, y: 1, dir: 1, look: 'fire', v: 6, r: SIZE, side: 0 }, { id: -3, x: x + i * .1, y: .3, dir: 1, look: 'arrow', v: 9, side: 0 }]); craft.draw(1, [x + .4, 1.2, 0], [x - .2, 1.2, 0], .9, 1); forge.haul(0, [x, 1.9, 0]); forge.fall([{ id: -4, x, y: 2, k: 8, fall: 15, wide: .4, age: 20 }], 1 / 60); if (!i) forge.crash({ x, y: 0, on: 'floor' }); fx.update(1 / 60, camera, 1 / 60) }
     shots.delete(-2); shots.delete(-3); craft.gone(-3); sent[0].look = ''; woke = thrown(); guest = false
   }
