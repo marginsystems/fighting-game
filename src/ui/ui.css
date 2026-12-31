@@ -440,3 +440,84 @@
 .lesson .turn .key { font-size: 1em; min-width: 1.68em; padding: 0 .25em; color: #1c1814; background: linear-gradient(#fffb, transparent 85%), var(--tone); font-weight: 790; box-shadow: 0 .09em .17em #0009 }
 .lesson .turn .way { padding: 0 }
 [data-shape=mini] .lessons, [data-shape=tall] .lessons { font-size: clamp(9px, 2.65vw, 13px); font-stretch: 80% }
+
+/* Fight school shares the main menu's plate and typography. Keep the
+   fighter silhouettes and the touch stick clear throughout a repetition. */
+.school .col { width: min(30em, 86vw) }
+.school .mastery { font-size: 1.14em; color: var(--hot); margin: 0 0 1.35em }
+.school .body { width: min(20em, 100%) }
+.school .reason { max-width: 26em; min-height: 4.2em; color: var(--bone); font-size: 1.23em; line-height: 1.4; margin: 1.25em 0 0; text-wrap: pretty }
+.school .note, .result .row.waiting .note { color: var(--hot) }
+.result.solo .body { width: min(21em, 100%) }
+.result.solo .row.act { gap: .88em; white-space: nowrap }
+.result.solo .row.act .label { font-size: calc(1.57em / var(--t)) }
+.coach { position: absolute; inset: var(--safe-t) 0 auto; text-align: center; padding: 1em max(6em, var(--safe-l), var(--safe-r)) 2.7em;
+  font-size: clamp(15px, 1.3vw, 24px); text-shadow: 0 1px 5px #000; background: linear-gradient(#070606ef, #070606a8 56%, transparent) }
+.coach .progress { display: flex; gap: .95em; align-items: baseline; justify-content: center; color: var(--hot); font-variant-numeric: tabular-nums }
+.coach strong { font: 650 1.5em/1 "LR Display", sans-serif; letter-spacing: .035em }
+.coach .cue { line-height: 1.4; font-size: 1.24em; font-weight: 620; margin: .32em auto 0; text-wrap: balance }
+.coach .key { text-shadow: none; vertical-align: middle }
+.coach p { max-width: 46em; margin: .45em auto 0; color: #ddd6cc; text-wrap: balance }
+.coach[data-state=now] .cue { color: #ffd091 }
+.coach[data-state=good] .cue { color: #b1eeac }
+.coach[data-state=retry] .cue { color: #ffbe9b }
+.lesson-exit { position: absolute; top: .7em; left: max(.7em, var(--safe-l)); padding: .6em .85em; border: 1px solid #fff4; border-radius: 2px;
+  background: #100f0cca; color: var(--bone); font: inherit; cursor: pointer; pointer-events: auto }
+.lesson-exit:hover, .lesson-exit:focus-visible { color: var(--hot); border-color: currentColor }
+:is([data-shape=mini], [data-shape=low]) .coach { font-size: 13px; padding: .6em max(5.8em, var(--safe-l), var(--safe-r)) 1.8em }
+:is([data-shape=mini], [data-shape=low]) .coach p { display: none }
+:is([data-shape=mini], [data-shape=low]) .school .mastery { margin-bottom: .55em }
+:is([data-shape=mini], [data-shape=low]) .school .reason { margin-top: .55em; font-size: 1.14em; min-height: 2.8em }
+:is([data-shape=mini], [data-shape=low]) .school .row { --h: 2.25em }
+:is([data-shape=mini], [data-shape=low]) .result.solo .row { --h: 2.03em }
+[data-shape=mini] .school .reason { position: absolute; left: 60%; max-width: 37%; top: 35% }
+[data-shape=mini] .school .body { max-width: 55% }
+[data-shape=mini] .school .big { display: none }
+[data-shape=mini] .result.solo .cast { width: 6.9em }
+[data-shape=mini] .result.solo .row.act { gap: .48em }
+[data-shape=mini] .result.solo .row.act .label { font-size: 1.23em }
+[data-shape=tall] .coach { padding: 1em 1.15em 3em }
+[data-shape=tall] .coach .progress { margin-left: 4.3em; font-size: .9em; gap: .65em }
+[data-shape=tall] .coach .cue { margin-top: 1em }
+[data-shape=tall] .school .row { --h: max(44px, 2.75em) }
+[data-shape=tall] .result.solo .row { --h: max(40px, 2.6em) }
+[data-shape=tall] .result.solo .scrim { background: linear-gradient(0deg, #090806f7 0%, #090806c9 60%, transparent 90%) }
+/* Keep the result actions in reach on short screens. Stats sit across
+   from the menu, clear of the speaker and the winner's face. */
+[data-shape=low] .result.solo .col {
+  width: auto; left: max(3em, var(--safe-l) + 14px); right: max(3em, var(--safe-r) + 14px);
+  top: max(5px, var(--safe-t)); bottom: max(5px, var(--safe-b)); align-items: flex-start;
+}
+[data-shape=low] .result.solo.right .col { align-items: flex-end }
+[data-shape=low] .result.solo .col > :is(.lead, .cast, .tip_, .body) { width: min(21em, 53%) }
+[data-shape=low] .result.solo .table {
+  position: absolute; width: min(17em, 40%); bottom: 3.6em; right: 0; margin: 0;
+  text-shadow: 0 1px 3px #000; isolation: isolate;
+}
+[data-shape=low] .result.solo .table::before {
+  content: ''; position: absolute; inset: -2em -4em; z-index: -1;
+  background: radial-gradient(ellipse, #080808ee 12%, #080808a6 54%, transparent 75%);
+}
+[data-shape=low] .result.solo.right .table { left: 0; right: auto }
+[data-shape=low] .result.solo .cast { height: 3.25em }
+[data-shape=low] .result.solo .lead { margin: .4em 0 }
+[data-shape=low] .result.solo .tip_ { margin: 0 0 .55em }
+[data-shape=low] .result.solo .list:has(.row:nth-of-type(4)) .row { --h: clamp(30px, 9.8vh, 42px) }
+[data-shape=low] .school .col { top: max(6px, var(--safe-t)); bottom: max(6px, var(--safe-b)) }
+[data-shape=low] .school .big { font-size: 2.8em; margin-bottom: .2em }
+[data-shape=mini] .result.solo .cast { width: 5.5em }
+[data-shape=mini] .result.solo .col, [data-shape=mini] .school .col { top: max(4px, var(--safe-t)); bottom: max(4px, var(--safe-b)) }
+@media (max-height: 370px) {
+  [data-shape=low] .result.solo .tip_ .why { display: none }
+  [data-shape=low] .school .big { display: none }
+}
+@media (min-height: 520px) and (max-height: 710px) {
+  [data-shape=wide] .result.solo .cast { max-height: 23vh }
+  [data-shape=wide] .result.solo .lead, [data-shape=wide] .result.solo .tip_ { margin: .4em 0 }
+  [data-shape=wide] .result.solo .tr { --h: 1.64em }
+}
+@media (max-height: 690px) {
+  [data-shape=tall] .result.solo .lead { margin: .5em 0 }
+  [data-shape=tall] .result.solo .table, [data-shape=tall] .result.solo .tip_ { margin-bottom: .75em }
+  [data-shape=tall] .result.solo .cast { height: 3.6em }
+}

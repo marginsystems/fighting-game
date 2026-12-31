@@ -49,6 +49,10 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   // the hint lies above the thumbs, so its cross can be reached
   const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free, labels: device => kit.labels(0, device) }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
   // Skip. Enter and Space do it too, for the names as well
+  const skill = el('strong'), reps = el('span'), command = el('div.cue', { role: 'status' }), principle = el('p')
+  const schoolBack = el('button.lesson-exit', { type: 'button', onclick: () => act('pause') }, 'Lessons')
+  const coach = el('section.coach', { hidden: true, 'aria-label': 'Lesson' }, el('div.progress', skill, reps), command, principle, schoolBack)
+  box.append(coach)
   const pass = turning('pass'), next = el('div.skip', { role: 'button', tabindex: '-1', 'aria-hidden': 'true', 'aria-label': 'Skip', onclick: () => act('skip') }, pass.box), gone = move(next, { y: 8, o: 0 }); let passing = false; box.append(next)
   const enter = (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code) || e.repeat || kit.now || !(passing || versus.on)) return; e.preventDefault(); act('skip') }; addEventListener('keydown', enter)
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
@@ -108,6 +112,17 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // resultLine(text): the line under the big word of the result says something else, as long as it takes
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]], tip: { text: 'Press [A]', why } })
     title(d) { clean(); kit.show('title', d) },
+    school(d) { clean(); kit.show('school', d) },
+    opponent(state) { if (kit.now?.name === 'result') kit.now.opponent(state) },
+    coach(d) {
+      coach.hidden = !d
+      if (!d) return
+      coach.dataset.state = d.state
+      skill.textContent = d.name
+      reps.textContent = d.wins + ' / 3' + '   ·   ' + (d.speed === 1 ? 'Match speed' : Math.round(d.speed * 100) + '% speed')
+      command.replaceChildren(...keyed(d.line))
+      principle.textContent = d.why
+    },
     // the arenas on the title: { here, wish, share }, see arenas.js
     arena: (d) => kit.arenas.set(d),
     lobby(d) { clean(); lobby(d) },

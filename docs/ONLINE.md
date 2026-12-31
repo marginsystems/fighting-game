@@ -1,9 +1,12 @@
 # Online fights
 
-On Open Web Arcade, choose **Open world**. You walk straight into one hall with everybody else who is online (up to 24 share one, then another opens): no opponent, no clock, no health bars. You see the others walk around, with their names over their heads.
+After a solo match, choose **Find opponent** to play someone online with your current fighter. **Opponent waiting** means another player with compatible rules is already looking for a public fight. They can still leave or match with someone else. You only join when you choose to search. You can cancel, practise or take the next solo fight while you are still waiting. If the other player leaves before the duel starts or a fighter cannot load, you return to the same solo result. The run ends when the online fight starts.
+
+You can also choose **Open world**. Up to 24 people share a hall. You see the others walk around with their names over their heads. If you are alone, **Find opponent** searches the same public queue while you move around. Cancel the search to rejoin the hall.
 
 - **WASD**, the arrows, the left stick or your thumb walk in any direction. `J`, `K` and `L` throw a blow at the air, `U` dances. Press `I` (the Fire binding), a trigger or shoulder button on a gamepad, or the ↑ button on the right on touch to jump. Keep moving for a running jump. In a duel use Up to jump.
 - **Space** (View on a gamepad, or a tap on the name) challenges the player who is nearest. They have 20 seconds.
+- When the hall is empty, **Space**, View or the button on screen starts or cancels a public search.
 - When somebody challenges you, **Space** accepts and **Backspace** says not now. An accepted challenge starts a fight.
 - After the fight both can ask for a rematch or go back to the open world. When your rival leaves, you are back there by yourself.
 - Another fighter is one step away: pause, then **Change fighter**.
@@ -31,9 +34,10 @@ The source download includes Sable, Mako and offline play. The Arcade build adds
 
 The embedded client asks its parent for a short-lived ticket. It accepts a matching response from an Arcade host and connects to the Last Rites WebSocket endpoint. Account credentials stay in the parent. A local preview can supply a loopback fixture.
 
-1. The client sends a version 1 hello with a ticket, fighter, mode (world, create or join) and `rules`, the mark of its rules (`RULES` in `src/game/replay.js`). A join includes the code. Each browser calculates the fight by itself, so the server must pair only players with the same mark and answer others with the `version` error. The mark changes with every number in `src/sim/moves.js` and with `REVISION` in `src/sim/match.js`.
-2. The server assigns seats. Each player loads both bodies and sends ready. Start resets the input sequence and clock.
-3. Players send button masks on change and refresh a hold every 150 ms. Both clients advance combat only from consecutive input pairs for 60 simulation steps per second. Duplicate frames are ignored. A gap ends the connection. A page behind another one draws nothing, so its steps pile up (three minutes of them at most) and are caught up with when it is looked at again.
-4. Both rematch requests trigger another ready exchange. A fresh connection needs a fresh ticket.
+1. The client sends a version 1 hello with a ticket, fighter, mode (world, create, join, watch or quick) and `rules`, the mark of its rules (`RULES` in `src/game/replay.js`). A join includes the code. Each browser calculates the fight by itself, so the server must pair only players with the same mark and answer others with the `version` error. The mark changes with every number in `src/sim/moves.js` and with `REVISION` in `src/sim/match.js`.
+2. A `watch` connection receives only a boolean public availability signal for compatible rules. It expires after two minutes. It cannot claim a seat. The `quick` connection joins the public queue. Neither mode shares a private room code.
+3. The server assigns seats. Each player loads both bodies and sends ready. Start resets the input sequence and clock.
+4. Players send button masks on change and refresh a hold every 150 ms. Both clients advance combat only from consecutive input pairs for 60 simulation steps per second. Duplicate frames are ignored. A gap ends the connection. A page behind another one draws nothing, so its steps pile up (three minutes of them at most) and are caught up with when it is looked at again.
+5. Both rematch requests trigger another ready exchange. A fresh connection needs a fresh ticket.
 
 The server orders inputs. Each browser calculates hits and damage, so this mode is for casual play. It has no ranked results, rollback or mid-match reconnect. See [the client](../src/game/online.js) and [two-seat tests](../test/online.test.js).

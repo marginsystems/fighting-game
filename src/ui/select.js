@@ -34,7 +34,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster' + (WHO.length > 4 ? '.many' : ''), side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
 
   // the button that goes on. Beside it the key that does the same, for whoever plays with keys or a gamepad
-  const GO = { ladder: 'Fight', training: 'Train', online: 'Join', versus: 'Lock in' }, goes = words('goes', GO.ladder), glow = el('i.hot'), key = turning('by'), plate = el('div.go_', { role: 'button', tabindex: '0', onclick: () => lock(now()) }, glow, goes.box), go = el('div.go', plate, key.box), press_ = move(plate, { s: 1 }), heat = move(glow, { o: 0 }); s.box.append(go); s.put(go, { x: 0, y: 30, wait: .16 })
+  const GO = { ladder: 'Fight', training: 'Train', school: 'Learn', online: 'Join', versus: 'Lock in' }, goes = words('goes', GO.ladder), glow = el('i.hot'), key = turning('by'), plate = el('div.go_', { role: 'button', tabindex: '0', onclick: () => lock(now()) }, glow, goes.box), go = el('div.go', plate, key.box), press_ = move(plate, { s: 1 }), heat = move(glow, { o: 0 }); s.box.append(go); s.put(go, { x: 0, y: 30, wait: .16 })
   const lit = (on) => press_.to({ s: on ? 1.05 : 1 }, SNAP); for (const [name, on] of [['focus', true], ['pointerenter', true], ['blur', false], ['pointerleave', false]]) plate.addEventListener(name, () => lit(on))
 
   // which key confirms: a gamepad has its own button once its player has touched it here
@@ -44,7 +44,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   const tags = () => {
     s.profile(profile)
     sides.forEach((d, i) => {
-      const seat = mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'
+      const seat = mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'school' ? 'Partner' : mode === 'training' ? 'Dummy' : 'Opponent') : 'You'
       d.tag.set(done[i] ? 'Ready' : seat); skills(i)
     })
     const by = nav.device === 'pad' ? 'A' : nav.device === 'keys' ? 'Enter' : ''; goes.set(GO[mode] || GO.ladder); plate.setAttribute('aria-label', goes.text); key.set(mode === 'versus' ? '' : by, () => (by && mode !== 'versus' ? [cap(by)] : []))

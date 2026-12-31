@@ -5,6 +5,7 @@ import { list, turning, words } from './controls.js'
 import { arrow, cap, icon, keyed, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
 import { basics, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
 import { fonts } from './fonts.js'
+import { LESSONS } from '../game/lessons.js'
 import { LOGO } from './logo.js'
 import { createMaker } from './maker.js'
 import { DEFAULT_KEYS, keyToShow } from '../game/keys.js'
@@ -77,7 +78,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       // the blade breathes, now and then sparks fall from it and light runs over the steel
       let next = 2.4, sweep = 6; w.each = (_, dt) => { if (w.done) return; if (w.t > 3) v.set({ keep: .86 + .05 * Math.sin(w.t * 1.3) + .03 * Math.sin(w.t * 5.1) }); if ((next -= dt) < 0) { next = 1.4 + (w.t * 7919 % 1) * 2.8; w.spark(9 + (w.t * 997 % 9 | 0), .26, 0, foot()) } if ((sweep -= dt) < 0) { sweep = 8; v.set({ sweep: -1.9 }); v.to({ sweep: 1.9 }, { f: .34, z: 1 }) } }
     })
-    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, config.online && { text: 'Open world', note: 'Online', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
+    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, { text: 'Fight school', note: 'Tutorial', go: () => act('school') }, config.online && { text: 'Open world', note: 'Online', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
     s.came = () => { maker.inert = false; arenas.size(); fonts().then(() => { if (now === s) { arenas.size(); cast.show() } }) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => { cast.size(); arenas.size() }; s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
@@ -93,7 +94,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     // beside Resume the key that does the same, of whatever is in the hands of the player
     const key = turning('note'), hold = (device) => { const by = device === 'pad' ? 'Start' : device === 'touch' ? '' : 'Esc'; key.set(by, () => by) }; nav.watch(hold)
     s.fill = (d = {}) => {
-      if (d.device) nav.use(d.device); hold(nav.device); s.who = d.who; const items = [{ text: 'Resume', go: () => act('resume') }, !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'), { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, !d.online && { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online} ${config.slow}`
+      if (d.device) nav.use(d.device); hold(nav.device); s.who = d.who; const items = [{ text: 'Resume', go: () => act('resume') }, !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'), { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Fight school', go: () => act('school') }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, !d.online && { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online} ${config.slow}`
       if (s.list && s.for === kind) return; s.for = kind; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); s.list.rows[0].box.append(key.box); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     s.fill(); return s
@@ -151,16 +152,63 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     s.fill = (d = {}) => { if (!WHO.includes(d.who)) return; if (now === s) turn(d.who); else who = d.who }; s.came = () => { write(); plate.size(); turn(who, true); plate.show(true); roll.scrollTop = 0; glide.set({ y: 0 }); bar.look(); later(.16, () => now === s && tab[WHO.indexOf(who)].focus({ preventScroll: true })) }; s.fit = () => { plate.size(); bar.look() }; nav.watch(() => now === s && write()); return s
   }
 
+  // Use the same focus, back, touch and pad handling as the pause menu.
+  const school = () => {
+    const s = sheet('school', { label: 'Fight school' })
+    const h = el('h2.big', 'Fight school'), progress = el('div.mastery'), why = el('p.reason', { role: 'status' }), body = el('div.body')
+    s.box.append(el('div.col', h, progress, body, why))
+    s.put(h); s.put(progress); s.put(why)
+    s.fill = ({ cleared = [], applied = [], resume, passed, ladder, who } = {}) => {
+      const back = () => act(resume ? 'resumeDrill' : ladder ? 'continueFight' : 'title')
+      const items = [
+        resume && { text: 'Resume lesson', go: back, why: 'Return to this attempt.' },
+        ...Object.entries(LESSONS).map(([id, skill]) => ({
+          text: skill.name, why: skill.why, note: applied.includes(id) ? 'Used in a fight' : cleared.includes(id) ? 'Passed' : '',
+          go: () => act('lesson', { id }),
+        })),
+        passed && !ladder && { text: 'Try it in a fight', go: () => act('applyLesson'), why: 'Start a solo fight with ' + NAME(who) + '. Use the skill once to earn a mark here.' },
+        ladder ? { text: 'Continue run', go: () => act('continueFight'), why: 'Return to the ladder at the same rung.' }
+          : { text: 'Free training', go: () => act('freePractice'), why: 'Practise combos or set up a training partner.' },
+        !ladder && { text: 'Change fighter', go: () => act('changeStudent'), why: 'Pick someone else for practice.' },
+        { text: 'Main menu', go: () => act('title'), why: ladder ? 'Leave the run. Your lessons stay marked.' : 'Return to the title.' },
+      ].filter(Boolean)
+      progress.textContent = passed
+        ? LESSONS[passed.id].name + ' passed · 3 correct in ' + passed.attempts + ' tries'
+        : (who ? NAME(who) + ' · ' : '') + cleared.length + ' of 4 passed · Get three right to pass'
+      const next = Object.keys(LESSONS).findIndex(id => !cleared.includes(id))
+      const focus = resume ? 0 : passed ? Object.keys(LESSONS).length : next < 0 ? 0 : next
+      s.list = list({ label: 'Lessons', role: 'menu', nav, items, onBack: back, focus })
+      why.textContent = items[focus].why
+      s.list.rows.forEach((row, i) => row.box.addEventListener('focusin', () => { why.textContent = items[i].why }))
+      body.replaceChildren(s.list.box)
+      if (now === s) s.list.enter()
+    }
+    return s
+  }
+
   /* ---- result ---- */
   const result = () => {
     const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), tip = el('div.tip_'), body = el('div.body'); s.box.append(el('div.col', name, sub.box, tip, table, body)); s.put(sub.box, { wait: .25 }); s.put(tip, { wait: .3 }); let cast = null, rows = []
     const next = (d = {}) => {
-      const kind = `${!!d.online} ${!!d.alone} ${config.slow}`; if (s.list && s.for === kind) return; s.for = kind
-      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', note: ' ', go: () => act('rematch') }, !d.online && lighter('Runs smoother'), d.online && { text: 'Open world', go: () => act('world') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson}`; if (s.list && s.for === kind) return; s.for = kind
+      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', note: ' ', go: () => act('rematch') }, d.public && { text: 'Find opponent', name: 'find', note: 'Online', go: () => act('find') },
+        d.lesson !== undefined && { text: d.lesson ? 'Practise ' + LESSONS[d.lesson].name.toLowerCase() : 'Fight school', go: () => act('school') },
+        !d.online && lighter('Runs smoother'), d.online && { text: 'Open world', go: () => act('world') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+    }
+    s.opponent = state => {
+      const row = s.list.rows.find(r => r.name === 'find')
+      if (!row) return
+      const busy = state === 'search', ready = state === 'ready'
+      row.l.textContent = busy ? 'Cancel search' : ready ? 'Opponent waiting' : 'Find opponent'
+      const note = row.box.querySelector('.note')
+      note.textContent = busy ? 'Searching…' : ready ? 'Join' : 'Online'
+      row.box.classList.toggle('waiting', ready)
+      s.list.size()
     }
     next(); s.wait = .5
     // at: where the winner's face stands in the picture, 0 left to 1 right. The column stands on the other side
     s.fill = (d = {}) => {
+      s.box.classList.toggle('solo', d.lesson !== undefined)
       next(d); const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); s.list.side = right ? -1 : 1; for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
       const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
       const best = d.winnerSide ?? (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
@@ -276,7 +324,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     roll.addEventListener('scroll', go, { passive: true }); return { box, look }
   }
 
-  const make = { title, pause, settings, options, moves, result }; for (const n in make) screens[n] = () => (all[n] ||= make[n]())
+  const make = { title, pause, settings, options, moves, result, school }; for (const n in make) screens[n] = () => (all[n] ||= make[n]())
   // a keyboard has come since: with its keys
   screens.settings = () => { const s = all.settings; if (s && s !== now && s.glass !== glass()) { s.box.remove(); delete all.settings } return (all.settings ||= settings()) }
   return {

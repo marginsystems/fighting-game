@@ -24,7 +24,7 @@ const told = new Set(), keep = (fn) => { try { fn(); return true } catch (e) { c
 // without scenes every move is played by the rules alone
 const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
-export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => again() }) {
+export function createGame({ world, ui, audio, events, host = null, visit = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => again() }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
   let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, quiet = 0, dirty = true, drawn = false, stuck = false, few = false
@@ -37,7 +37,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
-    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair, melt: world.melt,
+    host, visit, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair, melt: world.melt,
     // who may be chosen next is made while the choice is open. A phone lets them go again when the fight starts
     soon: world.soon, settled: () => { if (world.light) world.thin?.(0) },
     idle: (who) => { if (!world.light && world.soon) setTimeout(() => { if (flow.place === 'title') world.soon(who()) }, 1200) },
@@ -72,11 +72,12 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     tick(real, gap = real) {
       const { place, kind } = this.flow || {}; world.room = this.paused || place !== 'fight' ? 2 : kind === 'training' || ['off', 'ready', 'between'].includes(m?.phase) ? 1 : 0; world.hold?.(!this.paused && (place === 'names' || (place === 'fight' && kind !== 'training' && kind !== 'world')))          // names: both are chosen and announced, the fight begins in a moment. The choice itself is 'select'. The open world is no fight
       const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase), !!world.awaited || !!arenas.wish || (world.laying > 0 && world.room !== 0)); if (!still && !flow.net && !this.paused && ++quiet % 5 === 0 && (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))) safe(() => world.kindle?.()); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
+      visit?.tick(!this.paused && flow.playing && m?.phase === 'fight')
       if (this.paused) { finger = 0; keep(() => flow.update(real)); keep(signs); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => (flow.strolls ? stroll(0, 0) : world.update(m, left / DT, 0, 0, 0, cinema.over))); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (flow.place === 'names') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) } else if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that
       const net = flow.net
-      const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = net || held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
+      const held = m.stop > 0 && !cinema.own, bent = held ? 1 : pace.update(real), k = net ? 1 : flow.lesson ? flow.lesson.speed : held ? 1 : cinema.own ? cinema.pace : bent * cinema.pace; left = Math.min(left + real * k, DT * 5)
       // when the rules themselves cannot go on, the fight ends and the title comes. When that happens behind the title, the picture stands still there and the menu still works
       if (!stuck && !keep(net ? () => onlineSteps(net, real) : steps)) { stuck = true; if (flow.place !== 'title') keep(() => flow.title()) }
       if (Math.abs(k - heard) > .02 || (k === 1 && heard !== 1)) { heard = k; safe(() => audio.slow?.(k)) }
@@ -116,11 +117,13 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     })
   }
   function steps() {
-    while (left >= DT) {
+    while (left >= DT && !game.paused) {
       left -= DT; if (cinema.own && m.phase !== 'off') continue          // a scene with its own clock: the rules wait. Before the first round they only count, so that a button is heard and goes on
       const player = flow.player; let a = 0, b = 0
       if (player) { flow.step(m, 0, 0); [a, b] = player.keys() } else {
-        a = controls(0); b = controls(1); if (flow.strolls) { a = flow.stroll(a); b = 0 } tapped.fill(0); flow.step(m, a | finger, b); finger = 0; flow.record(a, b)
+        a = controls(0); b = controls(1)
+        if (flow.lesson) [a, b] = flow.lesson.inputs(a)
+        if (flow.strolls) { a = flow.stroll(a); b = 0 } tapped.fill(0); flow.step(m, a | finger, b); finger = 0; flow.record(a, b)
       }
       m.step(a, b); flow.after(m)
     }
@@ -174,7 +177,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   // ---- the pause key, and a page that is left: the fight waits and is quiet
   const on = (target, what, fn) => target?.addEventListener?.(what, fn), win = globalThis.window, lost = () => { if (flow.net) { input.clear(); flow.net.input(0) } else flow.pause() }
   input.on?.('pause', () => (cinema.own ? flow.leave() : game.paused ? flow.resume() : flow.pause())); on(win, 'keydown', (e) => { if (e.code === 'Backspace') flow.hints.close() }); on(win, 'pointerdown', () => { finger = FINGER })
-  on(page, 'visibilitychange', () => { if (page.hidden) lost(); else flow.wake() }); on(win, 'online', () => flow.wake()); on(win, 'pagehide', () => { if (flow.connected) flow.title(); else lost() }); if (!still) on(win, 'blur', () => (flow.meets ? input.clear() : lost()));          // the open world goes on behind another window, so that a challenge can still be seen
+  on(page, 'visibilitychange', () => { if (page.hidden) { flow.hide(); lost() } else flow.wake() }); on(win, 'online', () => flow.wake()); on(win, 'pagehide', () => { flow.hide(); if (flow.connected) flow.title(); else lost() }); if (!still) on(win, 'blur', () => (flow.meets ? input.clear() : lost()));          // the open world goes on behind another window, so that a challenge can still be seen
   on(world.gl?.domElement, 'webglcontextlost', lost)
   if (globalThis.window) window.replay = (tape) => flow.loadReplay(tape ?? flow.tape)
   return game

@@ -25,7 +25,8 @@ function typed(trail, keys, now, guided) {
   return i < 0
 }
 // steps a press stays wanted, two taps make a dash, a block counts as a parry, a freed one cannot be thrown, the winner may choose a finisher
-const BUFFER = 10, TAP = 14, JUST = 6, SAFE = 6
+export const BUFFER = 10
+const TAP = 14, JUST = 6, SAFE = 6
 export const CHOOSE = 330
 // only where the rules bring the bodies together (`meets`): a blow already counts so far from the skin, and so far a fist sinks in
 export const NEAR = .12

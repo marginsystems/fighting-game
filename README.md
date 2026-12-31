@@ -26,6 +26,19 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 - **WREN** chains kicks from the floor and handstands. With **HOTFOOT** she strikes burning coals out of the floor and leaves them lying between you: jump over them or wait until they are cold, because no guard helps against a floor. **BRAM** wrestles at close range. When you stay away, **DRAGLINE** tears the floor toward him with you on it: jump, or block it low.
 - **DAWN MAGE** fights with fast punches, kicks and lightning. Chain `J`, `K`, `L` and **back + U** on hit for Stormbreak. **Back + U** throws a bolt. Keep it held and she hangs a slow **ball of lightning** in front of their face instead: crouch under it or burst it with a quick punch. When she strikes it herself, it shoots off, and while it hangs there **back + U** sends the bolt under it. With one bar, **back + I** gives a bigger ball at once. With three bars, press `I` for Tempest. Her full [Lost Storm rig](ranger/Mage-Credits.md) uses [in-house motion](ranger/boxing-credits.md). Fights involving her keep throws and supers on the arena camera.
 
+## Fight school
+
+Choose **Fight school** to practise one decision at a time. Get it right three times as the speed rises from 55% to 80% to full speed. A miss explains what to change. **Lessons** pauses a drill. You can resume, switch drills or go back to your run. After a lesson, choose **Try it in a fight** or **Continue run**. Pull the skill off in a solo or online fight to earn a **Used in a fight** mark in Fight school.
+
+| Lesson | What to watch | How to respond |
+| --- | --- | --- |
+| Block punish | Their heavy swing hits your guard. | Release back and strike low while they recover. |
+| Whiff punish | The tip of their swing falls short. | Step just outside its reach and strike before they can guard. |
+| Anti-air | Their feet leave the ground. | Hit upward before the jump kick lands. |
+| Hit confirm | Your first strike hits or meets their guard. | Follow a hit with a medium strike. Stop if they block. |
+
+A solo result offers a drill or the lesson list. **Find opponent** on the same screen looks for a public match. You keep your place on the ladder until an online duel starts.
+
 ## Controls
 
 | | Player one | Player two | Gamepad |

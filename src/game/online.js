@@ -91,7 +91,7 @@ export function duel(host, options, callbacks) {
     closed = true
     clearTimeout(timer)
     socket?.close()
-    host.room('')
+    if (options.mode !== 'watch' && options.mode !== 'quick') host.room('')
     if (reason) callbacks.end(reason, code)
   }
   const lost = () => close('Connection lost. Try another fight.')
@@ -102,6 +102,12 @@ export function duel(host, options, callbacks) {
     try { d = JSON.parse(data) } catch { return lost() }
     if (d?.t === 'error') return close((options.mode === 'world' && away[d.code]) || errors[d.code] || 'Could not join. Try again.', d.code)
     if (d?.t === 'leave') return close('Your opponent left.')
+    if (options.mode === 'watch') {
+      if (d?.t !== 'available' || typeof d.waiting !== 'boolean') return lost()
+      if (stage === 'connecting') { stage = 'watch'; timeout(122000) }
+      callbacks.available(d.waiting)
+      return
+    }
     if (d?.t === 'floor' && stage === 'connecting' && options.mode === 'world') {
       if (typeof d.id !== 'string' || !Array.isArray(d.players)) return lost()
       stage = 'floor'
@@ -112,7 +118,7 @@ export function duel(host, options, callbacks) {
       stage = 'waiting'
       timeout(310000)
       const code = roomCode(d.code)
-      if (code) host.room(code)
+      if (code && options.mode !== 'quick') host.room(code)
       callbacks.wait(code)
     } else if (d?.t === 'match' && ['connecting', 'waiting', 'floor', 'rematch'].includes(stage)) {
       if (![0, 1].includes(d.side) || !Array.isArray(d.players) || d.players.length !== 2 ||

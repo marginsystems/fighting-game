@@ -42,15 +42,17 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
 
   // ---- what the button does. The old line leaves upward while the new one arrives
   const cap = (text) => text && el('span.key', text), button = (name, go, sign, text) => el('button.' + name, { type: 'button', tabindex: '-1', onclick: (e) => { e.stopPropagation(); e.currentTarget.blur(); go() } }, sign, el('span', text))
-  function fill({ what, name, id, text }, device) {
+  function fill({ what, action, name, id, text }, device) {
     const yes = cap(device === 'touch' ? '' : device === 'pad' ? 'View' : 'Space'), no = cap(device === 'keys' ? 'Back' : ''), go = (word) => button('meet-go', () => act('meet', { id }), yes, word), back = (word) => button('meet-no', () => act('refuse'), no, word)
     if (what === 'asked') return [el('b', name), el('span.does', 'wants to fight'), go('Fight'), back('Not now')]
     if (what === 'wait') return [el('span.does', 'Waiting for'), el('b', name), back('Take back')]
     if (what === 'near') return [go(`Fight ${name}`)]
+    if (action) return [button('meet-go', () => act('find'), yes,
+      action === 'find' ? 'Find opponent' : 'Cancel search')]
     return [el('span', what === 'off' ? text : 'Nobody else is here yet. Look around until somebody drops in.')]
   }
   function say(d, device) {
-    const next = [d.what, d.id, d.text, device].join(); if (next === key) return; key = next
+    const next = [d.what, d.action, d.id, d.text, device].join(); if (next === key) return; key = next
     if (now) { const { e, m } = now; e.inert = true; e.style.pointerEvents = 'none'; m.to({ y: -12, o: 0 }, SNAP).then(() => e.remove()) }
     const e = el('div.meet-say', fill(d, device)); e.dataset.what = d.what; line.append(e); now = { e, m: move(e, { y: 14, o: 0 }) }; now.m.to({ y: 0, o: 1, }, SNAP); if (d.what === 'asked') now.m.kick({ y: -160 }, HIT)
   }
@@ -60,7 +62,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
     // d: what createFloor().look() gives, with at: [x, y] of every name in the picture (0 to 1, y up), or null while there is nothing to show
     set(d, device, w, h) {
       if (!!d !== on) { on = !!d; box.toggleAttribute('data-on', on); root.toggleAttribute('data-floor', on); shown.to({ o: on ? 1 : 0 }, on ? SOFT : SNAP) }
-      if (!d) return; head.set(TIP[d.tip]?.(labels(device), device) || d.head); say(d, device); names(d.tags, w, h)
+      if (!d) return; head.set(d.action === 'search' ? 'Searching for an opponent…' : TIP[d.tip]?.(labels(device), device) || d.head); say(d, device); names(d.tags, w, h)
     },
     clear() { for (const [id, t] of [...tags]) leave(id, t) },
   }

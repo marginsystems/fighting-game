@@ -22,6 +22,8 @@ export function createMemory(store = safe(() => globalThis.localStorage)) {
   const settings = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, good(k, old.settings?.[k])]))
   const whole = (n) => (Number.isInteger(n) && n >= 0 && n < 1e6 ? n : 0)
   const data = { best: whole(old.best), rung: whole(old.rung), fights: whole(old.fights), who: ROSTER.includes(old.who) ? old.who : 'sable', taught: Array.isArray(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [] }
+  data.skills = Array.isArray(old.skills) ? ['punish', 'space', 'air', 'confirm'].filter(id => old.skills.includes(id)) : []
+  data.applied = data.skills.filter(id => Array.isArray(old.applied) && old.applied.includes(id))
   const save = () => safe(() => store.setItem(KEEP, JSON.stringify({ v: VERSION, settings, ...data })))
   return {
     settings, data, save,
