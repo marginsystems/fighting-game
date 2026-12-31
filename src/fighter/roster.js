@@ -17,7 +17,8 @@ export function installedRoster(manifest) {
 // settle: ms before a choice that replaces an unfinished one starts to load, so that running past four names does not load four fighters.
 // keep: how many finished bodies may wait unseen. A body takes one to three seconds to make, so nobody who has been here is thrown away while there is room,
 // and soon(ids) makes the ones who may be chosen next, one after the other, whenever nobody waits for a choice and nobody fights (hold). most: how many bodies may exist at the same time
-export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep = 0, most = Infinity, fetch = null } = {}) {
+// ahead: false for phones, soon(ids) only asks for the files of the next one then
+export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep = 0, most = Infinity, fetch = null, ahead = true } = {}) {
   let current = null          // { ids, jobs: [{ id, actor, failed, used, fit }], answer }. used: settles when nobody makes this body ready any more, fit: it can be shown
   let spare = [], early = null, wishes = [], round = [], working = false, closed = false, held = false, waits = [], places = keep          // jobs that nobody asks for now, the one that is made ahead, who else may be wanted soon
   const job = (id) => { const j = { id, actor: (async () => load(id))(), failed: false }; j.actor.catch(() => { j.failed = true }); return j }
@@ -73,7 +74,10 @@ export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep 
   }
 
   const here = (id) => cast.some((h) => h.id === id) || spare.some((j) => j.id === id && !j.failed)
-  function soon(ids) { if (closed) return; places = keep; wishes = ids.filter((id, i) => ROSTER.includes(id) && ids.indexOf(id) === i && !cast.some((h) => h.id === id)).slice(0, keep); round = wishes.slice(); work() }
+  function soon(ids) {
+    if (closed) return; places = keep; if (!ahead) { const id = ids.find((id) => ROSTER.includes(id) && !here(id)); if (id) fetch?.(id); return }
+    wishes = ids.filter((id, i) => ROSTER.includes(id) && ids.indexOf(id) === i && !cast.some((h) => h.id === id)).slice(0, keep); round = wishes.slice(); work()
+  }
   async function work() {
     if (working) return; working = true
     try {

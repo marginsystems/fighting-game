@@ -26,8 +26,8 @@ import { createGuests } from './guests.js'
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
 
 // How many finished fighters wait unseen for the next choice. One takes about 130 MB of pictures at full quality and 40 MB in the light one.
-// A phone keeps the neighbours on both sides and the one who stood there last, only while the choice is open (thin): never more than five bodies, one more than while two new ones were loading before
-export const waiting = (quality, memory = globalThis.navigator?.deviceMemory ?? 8) => (quality === 'low' ? { keep: 3, most: 5 } : { keep: memory >= 8 ? 6 : 2 })
+// A phone keeps only the one who stood there last, and only while the choice is open (thin). With three made ahead it grew by 430 MB in the seconds after a tap on a name, and Safari closed the page
+export const waiting = (quality, memory = globalThis.navigator?.deviceMemory ?? 8) => (quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory >= 8 ? 6 : 2 })
 
 export const FIRST = ['sable', 'mako']          // who stands there when the game starts
 

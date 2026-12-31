@@ -4,33 +4,38 @@ import { createMixer } from './mixer.js'
 import { createStageSound } from './conductor.js'
 import { createMenus } from './menus.js'
 import { createRecord } from './record.js'
+import { heard } from './heard.js'
 
 const env = import.meta.env || {}, HOME = () => new URL((env.BASE_URL || './') + 'audio/', document.baseURI).href
 const held = {}
 // one decoded copy for everybody who asks, and a new try after a failure
 export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), small, onProgress }).catch((e) => { delete held[small]; throw e }))
 
-// on the page of the game the sounds come while the world is still being built, not after it
-if (globalThis.document?.getElementById('first') && !new URLSearchParams(location.search).has('muted')) load().catch(() => {})
+// on the page of the game the sounds come while the world is still being built, not after it.
+// The arcade starts a game from its feed on a phone without sound. Unpacked the sounds are 150 MB, and Safari closes a page that grows too large. So a phone inside another page unpacks them only
+// when that page says that they can be heard, or at the first touch when it says nothing
+const guest = () => window.parent !== window && matchMedia('(pointer: coarse)').matches, page = !!globalThis.document?.getElementById('first') && !new URLSearchParams(location.search).has('muted'), ahead = () => { load().catch(() => {}) }
+if (page) { if (!guest() || heard.quiet === false) ahead(); else heard.wakers.add(ahead) }
 
 export function createAudio(events, { muted = false } = {}) {
   const volumes = {}, wish = { song: undefined }; let ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, still = false, off = 0, film = null
   const fetchAll = () => (bank ||= load().catch((e) => { bank = null; console.warn('sound could not be loaded', e); throw e }))
-  if (!muted) fetchAll().catch(() => {})
+  const phone = guest(), unheard = () => muted || (phone && heard.quiet === true), waits = () => unheard() || (phone && heard.quiet === null)
+  if (!waits()) fetchAll().catch(() => {}); if (phone) heard.wakers.add(() => { if (woken) A.wake() })
   // sound must never stop the game
   const safe = (fn) => { try { return fn() } catch (e) { if (!told) { told = true; console.warn('sound', e) } } }
   const tape = (fn) => { if (film) safe(() => fn(film.show, film.t)) }      // a film that is being made hears the same, by its own clock
   const build = (b) => { M = createMixer(ctx, b, { seed: (Date.now() & 0xffff) | 1 }); show = createStageSound(M); for (const [k, v] of Object.entries(volumes)) M.volume(k, v); M.out.gain.value = 0; M.mute(muted); show.start(ctx.currentTime + .05); if (wish.song !== undefined) show.song(wish.song, ctx.currentTime + .05); setTimeout(() => { if (menus.open === 'title') A.say('title') }, 600) }
 
   const A = {
-    get muted() { return muted }, get ready() { return muted ? Promise.resolve() : fetchAll().then(() => {}, () => {}) }, get context() { return ctx }, get mixer() { return M },
+    get muted() { return muted }, get ready() { return waits() ? Promise.resolve() : fetchAll().then(() => {}, () => {}) }, get context() { return ctx }, get mixer() { return M },
     wake() {
-      woken = true; if (muted || document.hidden) return
+      woken = true; if (unheard() || document.hidden) return
       if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; try { ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }) } catch { ctx = new AC() } }
       if (!M && !building) { building = true; fetchAll().then((b) => { if (!M) safe(() => build(b)) }, () => {}).finally(() => { building = false }) }      // after a lost connection the next touch tries again
       if (ctx.state !== 'running') ctx.resume()?.catch?.(() => {})
     },
-    setMuted(on) { muted = !!on; clearTimeout(off); if (M) M.mute(muted); if (!muted) { if (woken) A.wake(); else fetchAll().catch(() => {}) } else if (ctx) off = setTimeout(() => ctx.suspend(), 120) },
+    setMuted(on) { muted = !!on; clearTimeout(off); if (M) M.mute(muted); if (!muted) { if (woken) A.wake(); else if (!waits()) fetchAll().catch(() => {}) } else if (ctx) off = setTimeout(() => ctx.suspend(), 120) },
     // kind: master, hits, voices, crowd, place, music. amount: 0 to 1
     volume(kind, amount) { volumes[kind] = amount; if (M) M.volume(kind, amount) },
     // name: menu, fight, victory, or nothing for silence

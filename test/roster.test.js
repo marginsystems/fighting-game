@@ -122,10 +122,12 @@ test('those who may be chosen next are made one after the other, and a choice co
   r.asked.length = 0; assert.ok(await r.go('wren', 'flint')); assert.deepEqual(r.asked, [])
 })
 
-test('a phone never has more than five bodies, and none waits during a fight', async () => {
-  const r = kept({ keep: 3, most: 5 }); let top = 0; const watch = () => { top = Math.max(top, r.alive()) }
-  for (const ids of [['vesper', 'sable'], ['flint', 'wren'], ['bram', 'sable'], ['mako', 'vesper']]) { r.soon(['bram', 'flint', 'wren']); await r.calm(); watch(); assert.ok(await r.go(...ids)); watch(); assert.ok(r.waiting().length <= 3) }
-  assert.ok(top <= 5, `${top} bodies`); r.soon(['flint', 'wren', 'bram']); await r.calm(); assert.deepEqual(r.waiting().sort(), ['bram', 'flint', 'wren'], 'all three neighbours, none thrown away for the next'); r.thin(0); await r.calm(); assert.equal(r.alive(), 2); assert.deepEqual(r.waiting(), []); assert.ok(await r.go('sable', 'vesper')); await r.calm(); assert.equal(r.alive(), 2, 'nor afterwards'); r.soon(['bram']); await r.calm(); assert.deepEqual(r.waiting(), ['bram'])
+test('a phone makes nobody ahead, never has more than three bodies for one choice, and none waits during a fight', async () => {
+  const files = [], r = kept({ keep: 1, most: 3, ahead: false, fetch: (id) => files.push(id) }); let top = 0
+  for (const ids of [['vesper', 'mako'], ['flint', 'mako'], ['flint', 'sable'], ['wren', 'sable']]) { r.soon(['bram', 'flint', 'wren']); await r.calm(); assert.ok(await r.go(...ids)); top = Math.max(top, r.alive()); assert.ok(r.waiting().length <= 1) }
+  assert.equal(top, 3); assert.deepEqual([...new Set(files)], ['bram'], 'only the files of the next one come'); assert.ok(!r.asked.includes('bram'), 'nobody is made ahead')
+  const made = r.asked.length; assert.ok(await r.go('flint', 'sable')); assert.equal(r.asked.length, made, 'who stood there last comes back at once')
+  r.thin(0); await r.calm(); assert.equal(r.alive(), 2); assert.ok(await r.go('sable', 'vesper')); await r.calm(); assert.equal(r.alive(), 2, 'nor afterwards'); r.soon(['bram']); await r.calm(); assert.deepEqual(r.waiting(), [])
 })
 
 test('one who cannot be made ahead is asked for again when somebody wants him, and a closed ring keeps nobody', async () => {

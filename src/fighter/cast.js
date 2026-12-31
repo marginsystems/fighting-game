@@ -44,7 +44,13 @@ export async function fetchFighter(id) {
   for (const file of [own.file, own.takes]) if (file) bytes(BASE + 'local/' + file).catch(() => {})
 }
 
-export async function createFighterOf(id, { renderer, quality, stage }) {
+// a phone does not hold on to the files of a finished fighter, the browser has them on disk. What is on its way for somebody else stays
+export async function createFighterOf(id, how) {
+  const used = [], h = await create(id, how, (url) => { used.push(url); return bytes(url) })
+  if (how.quality === 'low') for (const url of used) files.delete(url)
+  return h
+}
+async function create(id, { renderer, quality, stage }, bytes) {
   const who = styleOf(id), fighters = (await local())?.fighters
   const own = fighters?.[id] || fighters?.[who], h = { id, who, clock: 0, cycle: 0, face: 0 }
   if (id === 'ranger') {
