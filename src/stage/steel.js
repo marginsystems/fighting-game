@@ -218,7 +218,7 @@ void main() {
 
 // light that comes out of things: lamps, and the night behind dirty glass
 const GLOW = /* glsl */`
-${AIR}${REFLECT}${SKY}
+${AIR}${REFLECT}${SKY}${FLOOD}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC; uniform sampler2D tDirt; uniform float uKind; uniform vec2 uRange;
 #if defined(MAPPED)
 varying vec2 vL;
@@ -227,9 +227,15 @@ centroid varying vec3 vCool, vHot;
 #else
 varying float vA;
 #endif
+// the face of the floodlight, 45 cm wide: a short white-hot tube, around it the reflector in rings and facets behind ribbed glass, dark at its rim. One flat white disc looked like a hole in the picture
+float floodlight(vec3 p) {
+  vec3 to = normalize(uWheel.xyz - uFloodAt), side = normalize(cross(vec3(0., 1., 0.), to)), q = p - uFloodAt; vec2 k = vec2(dot(q, side), dot(q, cross(to, side))) / .224, tube = k * vec2(3.4, 9.);
+  float r = length(k), fine = 1. - smoothstep(.02, .10, fwidth(r)), rings = .5 + .5 * cos(r * 31.), facets = .5 + .5 * cos(atan(k.y, k.x + 1e-5) * 16.), ribs = .5 + .5 * cos(k.x * 60.);
+  return 1.3 * exp(-dot(tube, tube)) + .15 * exp(-r * r * 4.) + .13 * (1. - smoothstep(.70, .98, r)) * mix(1., (.55 + .6 * rings) * (.7 + .5 * facets) * (.8 + .4 * ribs), fine) + .02;
+}
 void main() {
   vec4 tone = clamp(vC, 0., 1.); vec3 c, d = normalize(vP - cameraPosition), n = normalize(vN); float nv = min(abs(dot(n, d)), 1.);
-  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * mix(.14, 1., smoothstep(.10, .85, nv)) * uCool;          // tone.a: the cold floodlight behind the great wheel
+  if (uKind < .5) c = mix(mix(vec3(1., .88, .70), vec3(1., .95, .87), tone.b), vec3(1.02, 1.14, 1.2), tone.a) * tone.b * 5.5 * mix(.14, 1., smoothstep(.10, .85, nv)) * mix(1., floodlight(vP), tone.a) * uCool;          // tone.a: the cold floodlight behind the great wheel
   else {                                                               // old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
     vec2 q = abs(vN.y) > .4 ? vP.xz : abs(vN.x) > .7 ? vP.zy : vP.xy + vP.zz; float a = texture2D(tDirt, q * .33).r, b = texture2D(tDirt, vec2(q.x * .9, q.y * .35)).g, s = texture2D(tDirt, q * 2.1).r, dirt = clamp(tone.r * .75 + (a - .4) * 1.1 + b * .35, .08, .92);
     if (vP.z < -18. && fract(tone.g * 37.7) < mix(.72, .22, smoothstep(2.2, 2.6, abs(vP.x)))) discard;      // the wind took most panes of the middle window
