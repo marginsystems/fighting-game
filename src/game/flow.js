@@ -526,6 +526,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   events.on('finisher', ({ id, side }) => { if (human(side)) { hints.done('rites'); safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
   return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, teaches, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.roams && together()) floor.step(a, game.match) },
+    get atTitle() { return place === 'title' && kind === 'demo' && !told && !gone && !session },
     wake,
     // the open world: my own place in it, one step of mine (gives back what the match underneath may hear), everybody else, and what the interface says about them while one can answer
     get strolls() { return kind === 'world' && (place === 'fight' || place === 'pause') }, me: roam.me, stroll(keys) { const [f, foe] = game.match.f; foe.invincible = 9; return roam.step(keys, f, floor.people) },

@@ -28,6 +28,14 @@
 .loss { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #e8541a, #b3300b 55%, #741a06) }
 .loss .white, .life .white { position: absolute; inset: 0; background: linear-gradient(180deg, #fff, #ffe7bd) }
 .life { clip-path: polygon(.5em 0, 100% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #fbfbfa 0, #dededb 50%, #b3b2af 58%, #dbdad7 100%) }
+.gilded .life, .gold::before { background: linear-gradient(180deg, #fff8c2, #ffdb71 50%, #b77c24 58%, #ffdc79) }
+.gold { position: absolute; right: calc(2em + var(--safe-r)); bottom: calc(5em + var(--safe-b)); padding: .6em 1em; min-height: 44px; text-align: left; font: inherit; color: var(--bone); background: #100e0be6; border: 1px solid #ffd57960; border-radius: 4px; pointer-events: auto; cursor: pointer }
+.gold::before { content: ''; display: block; width: 3em; height: .3em; margin-bottom: .4em; transform: skew(-20deg) }
+.gold:is(:hover, :focus-visible) { border-color: #ffdb71 }
+.gold small { display: block; font-size: 12px; color: #ffdb71 }
+:is([data-shape=low], [data-shape=tall]) .gold { top: calc(68px + var(--safe-t)); right: calc(1em + var(--safe-r)); bottom: auto }
+[data-shape=mini] .gold { display: none }
+@media (max-width: 690px) and (max-height: 520px), (max-width: 400px) and (max-height: 710px) { .gold { display: none } }
 .life .low { position: absolute; inset: 0; background: linear-gradient(180deg, #ffe0b0 0, #ffad55 50%, #f08226 58%, #ffb869 100%) }
 /* a line at every quarter, the box ends before the last one. Gradients of moving parts have four stops at most: for five and more a browser needs further drawing programs, and builds each of them in the middle of a fight */
 .bar .ticks { right: 10%; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 3.6 - 1px), rgba(10, 10, 10, .5) calc(100% / 3.6 - 1px) calc(100% / 3.6)) }

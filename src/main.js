@@ -14,6 +14,9 @@ import { createInput } from './game/input.js'
 import { opening } from './game/hints.js'
 import { keyed } from './ui/glyphs.js'
 import { fonts } from './ui/fonts.js'
+import { playLog } from './game/play-log.js'
+import { group } from './game/reward.js'
+import { goldBars } from './ui/reward.js'
 
 // the times of the start, to be read in the developer tools
 const mark = (name) => performance.mark('start: ' + name)
@@ -35,5 +38,27 @@ export async function start(first) {
   // everything that shows up later is drawn once now, small and unseen
   first.at(.66); world.size(480, 270, 1); await game.warm((k) => { first.at(.66 + .32 * k); mark('warm ' + k.toFixed(2)) }, { brief: touch }); mark('done'); fit(); addEventListener('resize', fit); game.start(); game.tick(1 / 60)
   // as many pictures as the card can take, each with the keys of the last moment (view/line.js)
-  const line = createLine(world.gl); showing(); first.done(() => { let last = performance.now(); const loop = (t) => { if (!line.full()) { const gap = Math.max(0, (t - last) / 1000); game.tick(Math.min(.05, gap), gap); last = t; line.sent() } requestAnimationFrame(loop) }; requestAnimationFrame(loop) }); return true
+  const line = createLine(world.gl); showing()
+  first.done(() => {
+    const version = group(location)
+    const log = !game.demo && host && window.OWA
+      ? playLog(version, data => window.parent.postMessage(data, '*')) : null
+    if (!game.demo && version === 'h5-test') goldBars(game, ui, audio, event => log?.record(event))
+    let last = performance.now()
+    document.addEventListener('visibilitychange', () => { last = performance.now(); log?.report() })
+    const loop = (t) => {
+      if (!line.full()) {
+        const gap = Math.max(0, (t - last) / 1000)
+        last = t
+        if (!ui.box.inert) {
+          if (!document.hidden) log?.frame(gap, game, ui.open)
+          game.tick(Math.min(.05, gap), gap)
+          line.sent()
+        }
+      }
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  })
+  return true
 }

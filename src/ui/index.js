@@ -37,6 +37,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
   const changed = (name) => {
+    ui.onScreen?.()
     ui.speaker.show(!!name); kit.exit.show(name); if (!name) { if (lent?.hud) hud.show(true); if (lent?.touch) touch.show(true); lent = null; return }
     lent = OVER.includes(name) ? lent || { hud: hud.shown, touch: touch.on } : null; hud.show(false); touch.show(false)
   }
@@ -81,6 +82,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   let plays = 0; const over = async (play) => { if (!plays++) Object.assign(root.style, { zIndex: 10, opacity: .004 }); try { await play() } finally { if (!--plays) Object.assign(root.style, { zIndex: '', opacity: '' }) } }
   Object.assign(ui, {
     box, ready, onAction, config,
+    lockMenu(on) { box.inert = on; nav.set(on ? null : kit.now) },
     // builds and draws every screen once, casts every word and plays a short fight on the display, in small pieces, one a picture. The display and the rest go on side by side, two seconds in all. Start it as early as you can: once the shaders are built there are hardly any pictures. Wait for it before the first screen
     warm: () => (warm ||= (async () => { await ready; await Promise.all([over(() => hud.rehearse(picture)), (async () => { for (const w of roster) { moveList(w); await picture() } await over(() => kit.rehearse(picture, [choose])); await cast(24) })()]) })()),
     hud: {
