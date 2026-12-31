@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { stageChoice, mountChoice } from './choice.js'
+import { stageChoice, mountChoice, arenaName } from './choice.js'
 import L from './layout.json'
 import D from './furnace.json'
 import { U } from './shade.js'
@@ -26,35 +26,34 @@ function reflections(renderer, pic, bake, into) {
   renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); rt.texture.mapping = THREE.EquirectangularReflectionMapping; const env = blurred(renderer, (gen) => { const fresh = gen.fromEquirectangular(rt.texture); if (!into) return fresh; gen.fromEquirectangular(rt.texture, into); fresh.dispose(); return into }); rt.dispose(); m.dispose(); q.geometry.dispose(); renderer.setRenderTarget(was); return env
 }
 
-export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
-  const choice = stageChoice()
-  if (choice === 'crossing') {
+// the haze and the furnaces of the foundry as they are at rest: its light moves around these numbers
+const home = U.uFogHot.value.clone(), mouths = U.uPitCol.value.map((c) => c.clone())
+const LANES = {
+  crossing: async (o) => (await import('./crossing/index.js')).createCrossing(o),
+  'night-market': async (o) => (await import('./night-market/index.js')).createNightMarket(o),
+}
+// Without an id the address decides, and an arena that does not come is replaced by the foundry: the game has to start. It says itself which one stands there.
+// id: another arena while the game goes on (src/view/world.js). That one comes whole or not at all, and it only counts once it stands in the picture
+export async function createStage({ renderer, quality = 'high', reflection = null, id = null } = {}) {
+  const choice = id || stageChoice()
+  if (LANES[choice]) {
     try {
-      const { createCrossing } = await import('./crossing/index.js')
-      const crossing = await createCrossing({ renderer, quality })
-      mountChoice(choice)
-      return crossing
+      const lane = await LANES[choice]({ renderer, quality, reflection })
+      if (!id) mountChoice(choice)
+      return lane
     } catch (error) {
-      console.warn('The Crossing unavailable, opening Foundry', error)
+      if (id) throw error
+      console.warn(`${arenaName(choice)} unavailable, opening Foundry`, error)
     }
   }
-  if (choice === 'night-market') {
-    try {
-      const { createNightMarket } = await import('./night-market/index.js')
-      const market = await createNightMarket({ renderer, quality, reflection })
-      mountChoice(choice)
-      return market
-    } catch (error) {
-      console.warn('Night Market unavailable, opening Foundry', error)
-    }
-  }
-  mountChoice(choice === 'shrine' ? 'shrine' : 'foundry')
+  if (!id) mountChoice(choice === 'shrine' ? 'shrine' : 'foundry')
   if (choice === 'shrine') {
     const { createShrine } = await import('./shrine/index.js')
     return createShrine({ renderer, quality, reflection })
   }
   const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches, simple = quality === 'low' || touch; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
   const [gltf, dots, grid, raw, picture, night, works, molten, air, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1, mips: false }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air').then((m) => m.createAir?.({ quality, simple })).catch((e) => (console.warn('stage: without the air', e.message), null)), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane'), use('fire').then((m) => m.createFire?.()).catch((e) => (console.warn('stage: without the flames', e.message), null))])
+  if (id && !(gltf && bake && raw && dots && picture)) { for (const p of [picture, night, works, air, fire]) p?.dispose?.(); pictures(null); throw new Error('the foundry did not come') }
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
   // the graphics card forgets what was drawn on it when the browser takes it away: the reflections are the only drawn picture of the stage that has to last
   const redraw = () => { if (picture) fresh(picture).then(() => { reflections(renderer, picture, bake, pmrem); picture.dispose() }).catch((e) => console.warn('stage: without new reflections', e.message)) }; renderer.domElement?.addEventListener?.('webglcontextrestored', redraw)
@@ -99,7 +98,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   const lamps = L.lamps.map((l, i) => ({ node: nodes[`lamp_${i}`], cord: l.cord, x: l.at[0], z: l.at[2], y: l.at[1] + l.cord, a: 0, b: 0, va: 0, vb: 0, w: Math.sqrt(9.81 / l.cord) * 1.5 }))
   const walls = { [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x }, 1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x } }
   const MOODS = { fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 }, super: { sat: .66, gain: .46, cool: .95, hot: .60, key: 1, rim: 1.1, red: 0 }, finish: { sat: .95, gain: .85, cool: .32, hot: 1.4, key: .72, rim: 1.2, red: .45 } }, now = { ...MOODS.fight }; let want = MOODS.fight, speed = 6, time = 0, flash = 1, shake = 0
-  const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value, home = U.uFogHot.value.clone(), mouths = U.uPitCol.value.map((c) => c.clone())
+  const cold = key.color.clone(), hot = new THREE.Color(0xff9a58), flashAt = U.uFlashAt.value, flashCol = U.uFlashCol.value
 
   const stage = {
     group, env, field: light.field, ground: floor.meshes[0] || null, light, steel, floor, nodes, layout: L, lights: { key, pour, door, moon },
@@ -127,7 +126,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     mood(name = 'fight', amount = 1) { const t = MOODS[name] || MOODS.fight; want = {}; for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount; speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6 },
     props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api, flood: flood?.api },
     reset() { want = MOODS.fight; Object.assign(now, want); floor.still(); for (const l of lamps) l.a = l.b = l.va = l.vb = 0; for (const s of [-1, 1]) walls[s].x = walls[s].v = 0; gears?.reset(); flood?.reset(); hammer?.reset(); furnace?.reset(); fire?.reset(); crane?.reset(); crowd?.reset(); air?.reset() },
-    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); pictures(null); group.removeFromParent(); steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); fire?.dispose(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
+    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw); pictures(null); group.removeFromParent()
+      steel.dispose(); sky.dispose(); light.dispose(); floor.dispose(); stream?.dispose?.(); air?.dispose?.(); flood?.dispose(); crowd?.dispose?.(); crane?.dispose?.(); fire?.dispose(); drop[0]?.dispose(); for (const l of [key, pour, door, moon]) l.dispose(); pmrem.dispose(); place.traverse((o) => o.geometry?.dispose()) },
   }
   if (hammer) hammer.onHit = (p) => { stream?.strike?.(p); lamps.forEach((l) => { l.va += .05 * p * (Math.random() - .3) }); air?.slam(L.hammer.at[0], .4 * p, L.hammer.at[2]) }
   stage.update(0, 0); return stage

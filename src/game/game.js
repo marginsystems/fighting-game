@@ -8,10 +8,12 @@ import { createShots } from './shots.js'
 import { createHall } from './hall.js'
 import { createBoxes } from './training.js'
 import { createFlow, FINGER } from './flow.js'
+import { createArenas } from './arenas.js'
 import { createCinema } from '../cinema/index.js'
 import { CINEMA, CINEMA_RECORDED, FIGHTERS, FREE_RULES } from '../sim/moves.js'
 import { playWith } from '../sim/frames.js'
 import { near } from './roam.js'
+import { reload as again } from '../stage/choice.js'
 import { clamp, lerp } from '../math.js'
 
 const ROLES = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
@@ -22,7 +24,7 @@ const told = new Set(), keep = (fn) => { try { fn(); return true } catch (e) { c
 // without scenes every move is played by the rules alone
 const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
-export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => globalThis.location.reload() }) {
+export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => again() }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
   let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, quiet = 0, dirty = true, drawn = false, stuck = false, few = false
@@ -43,7 +45,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     get match() { return m }, get free() { return !(world.recorded ?? world.mocap) }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
     bookmark, reload, paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
-    start() { flow.tell(); if (this.demo || !flow.comeBack(bookmark.was)) flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
+    start() { flow.tell(); arenas.show(); if (this.demo || !flow.comeBack(bookmark.was)) flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
     // a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
     begin(o) {
       if (!o.floor) world.guests?.clear(); else world.thin?.(world.light ? 0 : 2); if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
@@ -69,7 +71,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     // one picture. real: seconds since the last one, at most a twentieth, so that nobody jumps after a stop. gap: how long it truly was
     tick(real, gap = real) {
       const { place, kind } = this.flow || {}; world.room = this.paused || place !== 'fight' ? 2 : kind === 'training' || ['off', 'ready', 'between'].includes(m?.phase) ? 1 : 0; world.hold?.(!this.paused && (place === 'names' || (place === 'fight' && kind !== 'training' && kind !== 'world')))          // names: both are chosen and announced, the fight begins in a moment. The choice itself is 'select'. The open world is no fight
-      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase), !!world.awaited || (world.laying > 0 && world.room !== 0)); if (!still && !flow.net && !this.paused && ++quiet % 5 === 0 && (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))) safe(() => world.kindle?.()); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase), !!world.awaited || !!arenas.wish || (world.laying > 0 && world.room !== 0)); if (!still && !flow.net && !this.paused && ++quiet % 5 === 0 && (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))) safe(() => world.kindle?.()); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
       if (this.paused) { finger = 0; keep(() => flow.update(real)); keep(signs); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => (flow.strolls ? stroll(0, 0) : world.update(m, left / DT, 0, 0, 0, cinema.over))); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (flow.place === 'names') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) } else if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that
@@ -85,7 +87,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
         const picked = world.cast[f.side].id || f.kit
         return { who: picked, name: FIGHTERS[picked]?.name ?? f.d.name, hp: f.hp / (f.max || 1), meter: f.meter, wins: Math.min(f.wins, 9), role, key }
       }
-      keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.others = flow.others; if (world.guests) world.guests.most = world.light ? 1 : (few = quality.k < .85 || few && quality.auto) ? 2 : 4; if (flow.strolls) return stroll(dt, real); world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots, m.stop > 0 ? 1 : left / DT) })
+      keep(() => arenas.update()); keep(() => flow.update(real)); keep(() => hall.update(real, m)); keep(() => cinema.update(dt, real, m, left / DT)); keep(() => { if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0; world.others = flow.others; if (world.guests) world.guests.most = world.light ? 1 : (few = quality.k < .85 || few && quality.auto) ? 2 : 4; if (flow.strolls) return stroll(dt, real); world.update(m, left / DT, dt * 60, dt, real, cinema.over); world.fx.shots(m.shots, m.stop > 0 ? 1 : left / DT) })
       keep(signs); keep(() => ui.hud.set({ time: m.time == null ? m.limit : m.time / 60, round: m.round || 1, training: m.training, localSide: m.online ? flow.side : 0, p1: side(m.f[0]), p2: side(m.f[1]) })); safe(() => audio.update?.(m, real, world.stage)); if (!blind || !drawn) { drawn = true; keep(() => world.render()) } keep(() => boxes.draw(m))
     },
   }
@@ -138,6 +140,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   // where a face stands in the picture, 0 left to 1 right. Nothing when it is not in it
   const face = (side) => { const p = world.where?.(side, 'head'); if (!p) return; const [x, y] = world.director.toScreen(p[0], p[1] + .08, p[2]); if (x > 0 && x < 1 && y > 0 && y < 1) return x }
   const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face }); game.flow = flow; if (ui) ui.onAction = flow.act
+  // the picture belongs to nobody while the menus are open, and behind the names
+  const arenas = game.arenas = createArenas({ world, cinema, audio, ui, match: () => m, free: () => ['title', 'select', 'names', 'lobby'].includes(flow.place) && !cinema.own && !cinema.active })
 
   // ---- the settings take effect where they belong. The interface knows five names for sound, the sound itself has more groups
   const LOUD = { master: ['master'], music: ['music'], effects: ['hits', 'place', 'crowd'], voices: ['voices'] }, apply = (key) => {

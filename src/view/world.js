@@ -1,11 +1,13 @@
 // Puts the picture together: stage, both fighters, effects, camera, last step. It only reads the match, it never changes it.
 import * as THREE from 'three'
 import { createStage } from '../stage/index.js'
+import { mountChoice } from '../stage/choice.js'
 import { createFx } from '../fx/index.js'
 import { Post } from './post.js'
 import { Director } from './camera.js'
 import { kitOf } from '../fighter/shared/kit.js'
 import { load as bones } from '../fighter/shared/xray.js'
+import { Lamps } from '../fighter/shared/lamps.js'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
 import { breath, hurry, next, sent, through } from '../fighter/actor/steps.js'
 import { cheers } from '../anim/mocap/choose.js'
@@ -22,6 +24,7 @@ import { sparing } from './sparing.js'
 import { early, frontsFirst } from './fronts.js'
 import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
+import { forget } from './unseen.js'
 import { createGuests } from './guests.js'
 import { createEye, settle, walk } from './roam.js'
 import { standOn } from '../game/roam.js'
@@ -39,10 +42,10 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1); frontsFirst(gl)
   // The browser may take the card away and give it back empty. Whatever comes before everybody is there is made up for at the end
-  let back = null, missed = false; const given = () => { if (back) back(); else missed = true }; canvas.addEventListener?.('webglcontextrestored', given)
+  let back = null, missed = false, returns = 0; const given = () => { returns++; if (back) back(); else missed = true }; canvas.addEventListener?.('webglcontextrestored', given)
   // What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
   for (const id of pair) fetchFighter(id); kitOf(gl, quality).catch(() => {}); bones().catch(() => {})
-  const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality, paved: stage.paved }), director = new Director(); standOn(stage.place)
+  const scene = new THREE.Scene(), post = new Post(gl, { quality }), plain = { ...post.lens, glow: post.u.uGlow.value }; let stage = await createStage({ renderer: gl, quality, reflection: post.reflection }); const fx = createFx({ renderer: gl, quality, paved: stage.paved }), director = new Director(); standOn(stage.place)
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)), roster = await availableFighters()
@@ -156,6 +159,40 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     const mine = fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: seconds * 1000, easing: 'cubic-bezier(.35,0,.25,1)', fill: 'forwards' }); mine.onfinish = () => { if (fade === mine) { fade = null; veil.remove(); veil.width = veil.height = 1 } }
   }
 
+  // ---- another arena while the game goes on. arrive() builds it beside the one that stands there, enter() melts it in, and the old one gives its memory back.
+  // Both are never in the picture together: with twice the lamps every shader would have to be another one
+  function within(next, look) {
+    const env = scene.environment, target = gl.getRenderTarget(); scene.remove(stage.group); scene.add(next.group); scene.environment = next.env || null
+    try { return fx.within(next.paved, () => look({ ground: next.ground, warp: fx.warp, real: 0, target: nook ||= new THREE.WebGLRenderTarget(8, 8) })) } finally { scene.remove(next.group); scene.add(stage.group); scene.environment = env; gl.setRenderTarget(target); Lamps.of(gl, quality).age = 999 }          // whoever has looked for lamps in there looks once more
+  }
+  // wanted(): whether anybody still waits for it. said(share): how far it is. It gives nothing when it was called off, and throws when it did not come, or when the browser took the card away meanwhile (again: it is worth another try)
+  const drop = (gone) => { gone.dispose(); forget(gl) }
+  async function arrive(id, wanted = () => true, said = () => {}) {
+    const born = returns, { ahead } = world, whole = () => returns === born && !gl.getContext().isContextLost(); let made = null, back = null
+    if (quality === 'low') { loader.thin(0); guests.drop() }          // on a phone nobody waits unseen while two arenas are there
+    try {
+      made = await createStage({ renderer: gl, quality, reflection: post.reflection, id }); said(.5)
+      // its pictures go to the card one by one, unpacked before, so that the one that is shown goes on
+      const pictures = new Set(), look = (v) => { if (v?.isTexture && !v.isRenderTargetTexture && v.image && v.source.dataReady) pictures.add(v) }; made.group.traverse((o) => { for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { Object.values(m).forEach(look); for (const u of Object.values(m.uniforms || {})) [u?.value].flat().forEach(look) } }); let n = 0
+      for (const t of pictures) { await breath(); if (!wanted() || !whole()) break; await t.image.decode?.().catch(() => {}); await through(sent(gl, t)); said(.5 + .2 * ++n / pictures.size) }
+      if (wanted() && whole()) {
+        const before = new Set(gl.info.programs); back = ahead.everywhere(made.group); await ahead.dry(() => within(made, (o) => post.render(scene, director.cam, o))); await ahead.ready((k) => said(.7 + .15 * k), gl.info.programs.filter((p) => !before.has(p)))
+        // and each of them draws once, one in a picture: the card makes its own code for it then (ahead.js)
+        ahead.met(scene); const all = Math.max(1, gl.info.programs.filter((p) => !before.has(p)).length); for (let n = 0; wanted() && whole() && within(made, (o) => ahead.some(() => post.render(scene, director.cam, o), 1)) && n < 200; n++) { said(.85 + .15 * Math.min(1, n / all)); await next() }
+      }
+      if (!whole()) throw new Error('the card was away'); if (wanted()) return made
+    } catch (e) { if (made) drop(made); if (!whole()) e.again = true; throw e } finally { back?.() }
+    drop(made); return null
+  }
+  // nobody fights now and no scene plays (src/game/arenas.js)
+  function enter(next, id) {
+    const old = stage; melt(.9); scene.remove(old.group); scene.add(next.group); world.stage = stage = next; scene.environment = next.env || null; mountChoice(id); standOn(next.place)
+    post.lens.focus = plain.focus; post.lens.open = plain.open; post.u.uGlow.value = plain.glow; fx.pave(next.paved); fx.clear(true); Lamps.of(gl, quality).age = 999; post.motion?.cut(); next.reset?.(); drop(old)
+  }
+  // the picture as it is now, small and unseen
+  const sketch = () => { const old = gl.getRenderTarget(); try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: nook ||= new THREE.WebGLRenderTarget(8, 8) }) } finally { gl.setRenderTarget(old) } }
+  const shine = () => ({ field: stage.field, flashes: fx.flashes, steel: stage.steel })          // what the place and the blows shine on a body
+
   // both stand where the rules have them, but never inside each other
   function stand(m, spots, df, scene) {
     const [p, q] = m.f, on = (f) => f.state === 'attack'
@@ -175,7 +212,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   }
 
   // How many of the others in the hall get a body. A phone has the memory for one more
-  const guests = createGuests({ gl, scene, load, dress, stage, fx, most: quality === 'low' ? 1 : 4 }), eyes_ = createEye(director.cam); let strolls = false
+  const guests = createGuests({ gl, scene, load, dress, light: shine, most: quality === 'low' ? 1 : 4 }), eyes_ = createEye(director.cam); let strolls = false
   const home = () => { if (!strolls) return; strolls = false; cast.forEach((h) => { settle(h); if (h.id === 'ranger') h.roams = null }); dressPair(); director.base = null }
   const world = {
     guests, others: null,
@@ -183,7 +220,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     get recorded() { return cast.some(h => h.mocap) },
     // can the last blow of a round be shown again? Then every body keeps its pictures (src/cinema/again.js)
     get taped() { return cast.every((h) => h.mocap || h.tape) },
-    aim, skills, roster, harden, kindle, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
+    aim, skills, roster, harden, kindle, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt, arrive, enter, sketch,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -235,7 +272,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still); else if (h.primed && over[i].name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true) })
       fx.bolts?.(m.shots, still); skills.update(m, still, dt, real, over)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
-      const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
+      const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.(shine()); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     /* The hall while nobody fights: I walk around in it, and so does everybody else. The match m only plays my blows, the one it needs across from me is not there.
        me: my place now (src/game/roam.js) */
@@ -244,7 +281,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       walk(h, me, f, { a: m.stop > 0 ? 1 : a, df, dt, real, foe: m.f[1] }); h.body.watch?.(null); h.body.update(dt, real); h.body.charge?.(0, real); fx.follow?.(0, h.bone, dt, f.state === 'attack')
       if (world.others) guests.update(world.others, dt, real)
       director.update(real, m.f[0], m.f[1]); const { position: p } = director.cam; post.behind.x = Math.hypot(p.x - me.x, p.y - me.y - 1, p.z - me.z)
-      stage.update(dt, real, { camera: director.cam, fighters: [{ x: me.x, y: me.y < -.02 ? 9 : 0, z: me.z, vx: me.vx / 60, face: 1 }], flashes: fx.flashes, stroll: me }); fx.update(dt, director.cam, real); h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam)
+      stage.update(dt, real, { camera: director.cam, fighters: [{ x: me.x, y: me.y < -.02 ? 9 : 0, z: me.z, vx: me.vx / 60, face: 1 }], flashes: fx.flashes, stroll: me }); fx.update(dt, director.cam, real); h.body.light?.(shine()); post.u.uTime.value = time; feel?.update(real, director.cam)
     },
     render(target = null) {
       const draw = (real) => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target }), one = wear[0]

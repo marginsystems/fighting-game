@@ -58,7 +58,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // Into the hall: from the title, a duel, the lobby or a result. My fighter walks in there, the other body that stands ready is not seen
   function openWorld() {
     disconnect(); quit(); coming = null; mode = 'online'; sets = [0, 0]; const request = ++loading, mine = ++turn, who = data.who, other = game.pair.find((id) => id !== who) || against(who, 0, roster), ids = [who, other]
-    const start = (apply) => { if (request !== loading || mine !== turn) return; arrived(); shut(); if (place === 'title' || place === 'off') place = 'names'; swap(() => { if (mine !== turn) return; if (apply) apply(); pair = game.pair.includes(who) ? ids : [...game.pair]; FIGHT.world() }) }
+    const start = (apply) => { if (request !== loading || mine !== turn) return; arrived(); shut(); if (place === 'title' || place === 'off') place = 'names'; settled(() => mine === turn && swap(() => { if (mine !== turn) return; if (apply) apply(); pair = game.pair.includes(who) ? ids : [...game.pair]; FIGHT.world() })) }
     if (!game.preparePair || game.pair.includes(who)) return start()
     tellComing(ids); game.preparePair(ids).then(start, () => start())
   }
@@ -157,6 +157,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
 
   // ---- the way there
+  // an arena that was chosen on the title and is not there yet comes first (arenas.js)
+  const settled = (go) => { const late = game.arenas?.settled(); if (late) late.then(go); else go() }
   const quit = () => { if (run) { run.end(); run = null } }          // the streak counts until here
   function title() {
     disconnect(); goes = null; loading++; turn++; quit(); coming = null; game.cancelPair?.(); arrived(); sets = [0, 0]; if (place === 'off') demo(); else swap(demo); place = 'title'
@@ -271,6 +273,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
         lobby({ status: shared ? 'Challenge accepted' : 'Opponent found', message: shared ? 'You fight ' + players[1 - side].name : 'Loading fighters…' })
         // The others jump back up to the walkway before two new bodies need their memory.
         await game.alone?.()
+        await game.arenas?.settled(5)
         const apply = await game.preparePair(ids)
         if (session !== own) return
         if (!apply()) throw new Error('Pair changed during loading')
@@ -304,7 +307,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     const ladder = stage && { fight: stage.n + 1, total: RUNGS.length }
     place = 'names'; hints.on = false; input.active = true; fresh()
     // whoever has been seen coming in does not do it again: then the fight melts in behind the names
-    Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine !== turn || place !== 'names') return; if (!game.match.f.some(stranger)) safe(() => game.melt?.()); FIGHT[mode](true) })
+    Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine === turn) settled(() => { if (mine !== turn || place !== 'names') return; if (!game.match.f.some(stranger)) safe(() => game.melt?.()); FIGHT[mode](true) }) })
   }
   function go(what) {
     if (what === 'online') { if (!host) return title(); if (place === 'off') demo(); return openWorld() }
@@ -327,7 +330,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (mode === 'training') again(); else { stand(); names() }
     return true
   }
-  const again = () => { const now = place === 'off', mine = ++turn, start = () => { if (mine === turn) FIGHT[mode](false) }; shut(); place = 'names'; if (now) start(); else swap(start) }
+  const again = () => { const now = place === 'off', mine = ++turn, start = () => { if (mine === turn) FIGHT[mode](false) }; shut(); place = 'names'; if (now) start(); else settled(() => mine === turn && swap(start)) }
 
   // ---- the match itself. Everything that changes it goes through here, so a tape can do the same again
   function change(what) {
@@ -453,6 +456,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   function act(what, d) {
     d ||= {}; const m = game.match
     switch (what) {
+      case 'arena': if (place === 'title') game.arenas?.pick(d.id); break
       case 'play': if (place === 'title') { if (d.mode === 'online' && host && !invite) openWorld(); else select(d.mode) } break
       case 'hover':
       case 'pick': {

@@ -16,7 +16,7 @@ function hall({ slow = null } = {}) {
     h.body = { group: { position: { set(x) { h.at = x } }, rotation: {}, userData: {}, updateMatrixWorld() {}, traverse() {} }, reset() {}, shape() {}, put() {}, setPose() {}, update() {}, where: () => [0, 1.6, 0], dispose() { h.gone = true } }
     bodies.push(h); if (slow) await slow; return h
   }
-  const scene = { add() {}, remove() {} }, guests = createGuests({ gl: { initTexture() {} }, scene, load, dress: async () => {}, stage: {}, fx: {}, most: 3 })
+  const scene = { add() {}, remove() {} }, guests = createGuests({ gl: { initTexture() {} }, scene, load, dress: async () => {}, most: 3 })
   return { bodies, guests, tick: (list, n = 1) => { for (let i = 0; i < n; i++) { for (const p of list) { p.shadow.step(1 / 60); p.trace.step(now += 1 / 60 / list.length, 1 / 60) } guests.update(list, 1 / 60, 1 / 60) } } }
 }
 const guest = (id, kit = 'wren', x = -1.25) => ({ id, kit, shadow: new Shadow(kit), trace: new Trace([x, 1, 0, 0, 0]) })

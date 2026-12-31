@@ -351,6 +351,9 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
     // the next picture draws every effect once, unseen: shaders are ready and pictures are on the card before the first blow. The first update does it by itself if nobody called it before.
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
     async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
+    // the floor of another arena: what is torn out of it is steel or stone. within: only as long as draw() takes, with one plate in the picture, so that its shader is there before anybody tears one out
+    pave(paved) { plates.stone = paved === 'stone' },
+    within(paved, draw) { const m = plates.plates, was = plates.stone, { visible, count } = m; plates.stone = paved === 'stone'; m.visible = true; m.count = 1; try { return draw() } finally { plates.stone = was; m.visible = visible; m.count = count } },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
     clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); craft.clear(); forge.clear(); deck.clear(); coals.clear(); lightning.clear(); for (const s of sent) s.look = ''; for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
     dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); lightning.dispose(); group.removeFromParent() },

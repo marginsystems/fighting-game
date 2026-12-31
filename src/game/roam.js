@@ -43,11 +43,11 @@ export function rise(man, dt) {
 
 // Me. The match underneath only plays my blows: it stands still while I walk, and what a blow moves in its lane happens along the way I look
 export function createRoam(random = Math.random) {
-  const me = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, vx: 0, vz: 0, speed: 0, turn: 0, dance: false, was: { x: 0, z: 0, y: 0, yaw: 0 } }; let lane = null, held = 0, placed = false
+  const me = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, vx: 0, vz: 0, speed: 0, turn: 0, dance: false, was: { x: 0, z: 0, y: 0, yaw: 0 } }; let lane = null, held = 0, placed = null          // placed: the ground I was put on. Another arena has another one
   return {
-    me, get placed() { return placed },
+    me, get placed() { return !!placed },
     // somewhere on the floor in the middle, where the others see who comes
-    enter() { if (placed) return; placed = true; me.x = (random() * 2 - 1) * 3.4; me.z = random() * 2.4 + (ground.lane === DECK ? -1.2 : .4); me.y = 0; me.yaw = me.x > 0 ? Math.PI * .86 : Math.PI * -.14; Object.assign(me.was, { x: me.x, z: me.z, y: 0, yaw: me.yaw }) },
+    enter() { if (placed === ground) return; placed = ground; me.x = (random() * 2 - 1) * 3.4; me.z = random() * 2.4 + (ground.lane === DECK ? -1.2 : .4); me.y = 0; me.yaw = me.x > 0 ? Math.PI * .86 : Math.PI * -.14; Object.assign(me.was, { x: me.x, z: me.z, y: 0, yaw: me.yaw }) },
     rest() { me.vx = me.vz = me.speed = me.turn = 0; me.dance = false; lane = null; held = 0; Object.assign(me.was, { x: me.x, z: me.z, y: me.y, yaw: me.yaw }) },
     // one step of the rules. Returns what the match may hear of the buttons
     step(keys, f, people = []) {

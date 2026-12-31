@@ -8,6 +8,7 @@
 //   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
 //   touch { held }           the bits of the thumbs, the same as ui.touch.read()          back { from }     moves, settings, options, select   moves, settings {}   were opened
+//   arena { id }             another arena was chosen on the title
 //   hint {}                  the cross at the hint that prompt(text) shows was pressed
 // result(data) takes { who, names, rounds, rows, streak, best, line, next } and, when known, at: where the winner's face stands in the picture, 0 left to 1 right.
 // The column then stands on the other side of it
@@ -107,6 +108,8 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // resultLine(text): the line under the big word of the result says something else, as long as it takes
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]], tip: { text: 'Press [A]', why } })
     title(d) { clean(); kit.show('title', d) },
+    // the arenas on the title: { here, wish, share }, see arenas.js
+    arena: (d) => kit.arenas.set(d),
     lobby(d) { clean(); lobby(d) },
     profile(p) { choose.profile(p) },
     select(d) { clean(); choose.fill(d || {}); if (kit.now !== choose) kit.open(choose); else choose.came() },

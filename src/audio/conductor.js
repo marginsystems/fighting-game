@@ -13,10 +13,13 @@ const knows = (e) => (e?.who || e?.presentation) && (e.side === 0 || e.side === 
 const SLOW = { ko: [.13, .85, .75], counter: [.2, .42, .32], super: [.55, .05, .35], last: [.15, .5, .45], finish: [.3, .5, .6] }
 
 export function createStageSound(M) {
-  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = outdoors(M) ? createFlock(M, place) : createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1, away = false
+  const fight = createFight(M), music = createMusic(M), around = () => { place = createPlace(M); crowd = outdoors(M) ? createFlock(M, place) : createCrowd(M, music) }; let place, crowd; around()
+  const voice = createVoice(M, fight), scene = createScene(M, fight, voice, { say: (...a) => crowd.say(...a) }), parts = () => [music, crowd, voice]; let steered = false, pace = 1, away = false
   const S = {
-    fight, place, music, crowd, voice, scene, M,
+    fight, music, voice, scene, M, get place() { return place }, get crowd() { return crowd },
     start(t) { place.start(t); crowd.start(t) },
+    // another arena stands there (src/stage/choice.js), and the desk has its sounds: one place sinks away while the next one rises. The music goes on
+    arena(t) { for (const h of M.live) if (h.group === 'place' || h.group === 'crowd') M.stop(h, t, 1.4); around(); fight.lay(); S.start(t) },
     // with the menu piece the fight in the picture is only a backdrop: far away, and nobody announces it
     song(name, t) { music.ask(name, t); if (away !== (name === 'menu')) { away = !away; M.away(away, t); voice.mute(away) } },
     // what menus.js heard
@@ -43,11 +46,11 @@ export function createStageSound(M) {
         crowd.hear(name, e, t)
         return
       }
-      if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts) p.hear(name, e, t)
+      if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts()) p.hear(name, e, t)
       if (name === 'slow' && SLOW[e.why] && !(steered && e.why !== 'super')) { const [k, hold, back] = SLOW[e.why], at = t + (e.why === 'super' ? 0 : .05); M.pace(k, at, .08); M.pace(1, at + hold, back) }      // the crack of the blow stays bright
       if (name === 'super') for (const [g, db] of [['place', -14], ['crowd', -10], ['music', -9], ['body', -8]]) M.duck(g, db, t, .55, .5)
     },
-    update(m, t, stage) { place.machines(stage, t, fight.centre, scene.on); place.run(t + .4); if (m) fight.steps(m, t, stage); scene.update(m, t); for (const p of parts) p.update(m, t) },
+    update(m, t, stage) { place.machines(stage, t, fight.centre, scene.on); place.run(t + .4); if (m) fight.steps(m, t, stage); scene.update(m, t); for (const p of parts()) p.update(m, t) },
   }
   return S
 }

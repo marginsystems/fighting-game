@@ -33,14 +33,16 @@ vec3 probeLight(vec3 n) {
   return result;
 }`
 
-function addLight(stage,mat){
+const shown=({field,steel})=>({...field.uniforms,uFlashAt:steel.shared.uFlashAt,uFlashCol:steel.shared.uFlashCol})
+// lit: the light of the arena she stands in, { field, steel }. worn: the numbers of every shader that reads it, so another arena can be put in (light() below)
+function addLight(lit,worn,mat){
   const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
   mat.envMapIntensity=.54
   mat.customProgramCacheKey=()=>key+'-dawn-foundry'
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(mat,shader,renderer)
-    const {field,steel}=stage,{uFlashAt,uFlashCol}=steel.shared
-    Object.assign(shader.uniforms,field.uniforms,{uFlashAt,uFlashCol})
+    Object.assign(shader.uniforms,shown(lit))
+    worn.add(shader.uniforms)
     shader.vertexShader='varying vec3 pointWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n pointWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
     shader.fragmentShader=probes+'\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
@@ -78,11 +80,11 @@ export async function createDawn(stage, read, light = false) {
   const rig = mageRig(mage), {group, actor, where, reset, jolt} = rig
   const face = createMageFace(scene)
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
-  const cloth = new Map(), materials = new Set()
+  const cloth = new Map(), materials = new Set(), lit = stage && {field: stage.field, steel: stage.steel}, worn = new Set()
   for (const mesh of meshes) {
     const m = mesh.material
     if (materials.has(m)) continue
-    if (stage) addLight(stage, m)
+    if (stage) addLight(lit, worn, m)
     materials.add(m)
     if (['outfit','dawn_inlay','onyx_satin'].includes(m.name) ||
         (mesh.userData.garment === 'Mage_Halter' && m.name === 'skin')) cloth.set(m, m.color.clone())
@@ -104,6 +106,12 @@ export async function createDawn(stage, read, light = false) {
     update(dt, real) {
       flinch = Math.max(0, flinch - real)
       face.step(real, !!reduced?.matches, flinch > 0 || actor.clip !== 'idle')
+    },
+    // the arena around her has changed
+    light({field, steel}) {
+      if (!lit || !field || field === lit.field) return
+      Object.assign(lit, {field, steel})
+      for (const u of worn) Object.assign(u, shown(lit))
     },
     dispose() {
       const resources = new Set()

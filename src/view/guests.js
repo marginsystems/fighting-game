@@ -5,8 +5,8 @@ import { walk, settle } from './roam.js'
 
 const SPARE = 2          // so many bodies wait unseen for somebody who picks the same fighter
 
-// load(id): a body of its own. dress(bodies, wanted): its shaders, before it is shown. most: so many are drawn, the rest only have a name
-export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
+// load(id): a body of its own. dress(bodies, wanted): its shaders, before it is shown. light(): what the place and the blows shine on a body. most: so many are drawn, the rest only have a name
+export function createGuests({ gl, scene, load, dress, light = () => ({}), most }) {
   const live = new Map(), spare = [], breath = () => new Promise((go) => setTimeout(go, 12)); let busy = null, broken = 0, age = 0
   const leave = (h) => { settle(h); scene.remove(h.body.group); if (spare.push(h) > (most > 1 ? SPARE : 0)) spare.shift().body.dispose() }
   function free(g) { live.delete(g.id); if (g.h) leave(g.h); g.h = null }
@@ -37,7 +37,7 @@ export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
   function draw(g, dt, real) {
     const { h, shadow, trace } = g, { a, df, f } = shadow
     walk(h, trace.now, f, { a, df: df || real * 60, dt, real, foe: shadow.foe })
-    h.body.craft?.ash(ashAt(f, f.pf + (f.f - f.pf) * a), 1); h.body.watch?.(null); h.body.update(dt, real); h.body.light?.({ field: stage.field, flashes: fx.flashes })
+    h.body.craft?.ash(ashAt(f, f.pf + (f.f - f.pf) * a), 1); h.body.watch?.(null); h.body.update(dt, real); h.body.light?.(light())
   }
 
   return {

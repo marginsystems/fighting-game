@@ -33,9 +33,13 @@ export function outside(list, pose, world, planes) {
 // A card makes its own code for a program when something is drawn with it for the first time in a kind of picture (ahead.js): if a head came into the mirror for the first time when its owner falls, the fight would stand still for it.
 // So a part is left out only after it has been drawn there once, as it is now. witness() sits next to the card: what is only prepared or put off does not get so far
 const met = new WeakMap(), stamp = (m) => m.id * 65536 + m.version; let here = false
+// three.js draws all shadows with one material of its own and hands it the picture of each thing in turn. A thing without one leaves the last picture where it is, and it is sent to the card along with it.
+// When an arena is gone, that would be one of its pictures: back on the card for nothing, and nobody would ever take it away again. So the shadows forget it
+const shades = new Set()
+export function forget(gl) { for (const m of shades) { const u = gl.properties.get(m).uniforms || {}; for (const k of ['map', 'alphaMap', 'displacementMap']) if (u[k]) u[k].value = null } shades.clear() }
 export function witness(gl) {
   const real = gl.renderBufferDirect; if (!real) return
-  gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { real.call(gl, cam, scene, geometry, material, object, group); if (here && object) met.set(object, stamp(material)) }
+  gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { real.call(gl, cam, scene, geometry, material, object, group); if (here && object) met.set(object, stamp(material)); if (material.isMeshDepthMaterial && object?.customDepthMaterial !== material) shades.add(material) }
 }
 
 // draws a picture of the scene without the parts that lie outside of it. A body that falls apart is drawn whole: its pieces fly by themselves.

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { ballsOf, outside, unseen, witness } from '../src/view/unseen.js'
+import { ballsOf, forget, outside, unseen, witness } from '../src/view/unseen.js'
 
 const JOINTS = 6; let seed = 3; const dice = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (a - b) * (seed / 2147483647) }
 // a part with corners all over, each listening to up to three joints
@@ -36,4 +36,11 @@ test('only bodies bent on the card are looked at, one that breaks is drawn whole
   head.material.userData.u.uBreak = { value: new THREE.Vector3(.1, 0, 1) }; assert.deepEqual(drawn(), [true, true, true, false]); head.material.userData.u.uBreak.value.x = 0
   head.castShadow = true; assert.deepEqual(drawn(), [true, true, true, false]); head.castShadow = false; assert.deepEqual(drawn(), [true, false, true, false])          // its shadow is drawn in the same go
   assert.throws(() => unseen(scene, cam, () => { throw new Error('broken') })); assert.deepEqual(masks(), was)
+})
+
+test('the shadows let go of the pictures of an arena that is gone, and only of those', () => {
+  const own = new THREE.MeshDepthMaterial(), mine = new THREE.MeshDepthMaterial(), paint = new THREE.MeshStandardMaterial(), wood = new THREE.Texture(), held = new Map([own, mine, paint].map((m) => [m, { uniforms: { map: { value: wood } } }]))
+  const gl = { properties: { get: (m) => held.get(m) }, renderBufferDirect() {} }; witness(gl); const thing = new THREE.Mesh(), body = new THREE.Mesh(); body.customDepthMaterial = mine
+  gl.renderBufferDirect(null, null, null, own, thing, null); gl.renderBufferDirect(null, null, null, mine, body, null); gl.renderBufferDirect(null, null, null, paint, thing, null); forget(gl)
+  assert.equal(held.get(own).uniforms.map.value, null); assert.equal(held.get(mine).uniforms.map.value, wood); assert.equal(held.get(paint).uniforms.map.value, wood)
 })

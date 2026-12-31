@@ -193,14 +193,17 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
     // every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them
-    async warm(m, draw) {
-      match = m; const all = choices().filter((id) => !/^(enter|win)_/.test(id)), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
+    // only: these and no others, when an arena comes in which they can be played for the first time
+    async warm(m, draw, only = null) {
+      match = m; const all = choices().filter((id) => !/^(enter|win)_/.test(id) && (!only || only.includes(id))), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
       for (const id of all) {
         const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true }); if (!s) continue; hush(s); const stops = (s.d.cues || []).map((c) => c[0])
         for (const k of AT) { const t = k * s.len; while (stops.length && stops[0] <= t) jump(s, m, Math.max(s.t, stops.shift())); jump(s, m, t); if (s.d.grade) grade(read(s.d.grade, s.t, blend), 1); this.over = overs(s); await draw((n += 1) / all.length / AT.length) } finish(s, 0)
       }
       ink(true); await draw(1); ink(false); cancel(); world.reset?.(m); this.over = []; tail = 0; lie = null
     },
+    // another arena comes: whatever still glides back is at home at once, so what its lens and its colours were is not taken for those of the next one
+    settle() { cancel(); if (sharp) { Object.assign(post.lens, sharp); sharp = null } },
     skip() { if (again.on) return again.stop(); const s = run; if (!s) return; if (!s.own) s.rush = true; else if (!s.over) s.leap = true },
     stop(blendOut) { if (run) finish(run, blendOut) },
     // dt: slowed seconds, real: true seconds, m: the match, a: how far between two of its steps

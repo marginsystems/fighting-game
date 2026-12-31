@@ -21,7 +21,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
   const squeeze = (threshold, ratio, attack, release, kneeDb, to) => { const c = ctx.createDynamicsCompressor(); Object.entries({ threshold, ratio, attack, release, knee: kneeDb }).forEach(([k, v]) => { c[k].value = v }); c.connect(to); return c }
   const trim = G(.5 * gain(-.86), edge), wall = squeeze(-1.5, 20, .001, .08, 0, trim), glue = squeeze(-8, 1.5, .02, .15, 6, G(gain(-1.6), wall)), sum = F('highpass', 26, glue), user = G(1, sum), glass = G(1, user), pane = F('lowpass', 20000, glass, .5)
   const far = G(1, pane), haze = F('lowpass', 20000, far, .5), world2 = F('lowpass', 20000, haze, .5), world = F('lowpass', 20000, world2, .6), song = F('lowpass', 20000, pane, .6), hall = ctx.createConvolver(), wet = G(1, world)
-  if (bank.sounds.hall) { hall.normalize = true; hall.buffer = cut(ctx, bank.sounds.hall[0]); hall.connect(wet) }
+  let room = bank.sounds.hall?.[0], change = 0; if (room) { hall.normalize = true; hall.buffer = cut(ctx, room); hall.connect(wet) }
 
   // Slow the arena down in cents. The score must keep time with the beat grid.
   const pitch = ctx.createConstantSource(); pitch.offset.value = 0; pitch.start()
@@ -40,6 +40,13 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     return takes[(bag.last = bag.left.pop())]
   }
   const M = {
+    // the sounds of another arena. What is still heard goes on, and the room around the blows changes while nothing rings in it
+    swap(next) {
+      if (next === bank) return; bank = M.bank = next; for (const k in bags) delete bags[k]
+      const other = next.sounds.hall?.[0] || room, t = ctx.currentTime; clearTimeout(change); if (!other) return; wet.gain.cancelScheduledValues(t)
+      if (other.buffer === room?.buffer && other.start === room.start) { wet.gain.setTargetAtTime(1, t, .12); return }          // it is this room already, or again
+      wet.gain.setTargetAtTime(0, t, .06); change = setTimeout(() => { room = other; hall.buffer = cut(ctx, other); wet.gain.setTargetAtTime(1, ctx.currentTime, .12) }, 300)
+    },
     ctx, bank, groups, r, live, hall, has: (name) => !!bank.sounds[name], get now() { return ctx.currentTime }, length: (name, nth = 0) => bank.sounds[name]?.[nth]?.length ?? 0,
     // one sound. at: when, db: louder or softer, rate: pitch, pan: -1..1 (to: where it moves until the end), from: seconds to leave out, last: seconds it may last, take: this one and no other
     play(name, { at = ctx.currentTime, db = 0, rate = 1, pan = 0, to = null, group = 'hits', from = 0, last = 0, rise = 0, low = 0, high = 0, loop = false, fall = .03, take: nth = -1 } = {}) {

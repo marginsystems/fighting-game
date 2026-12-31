@@ -5,11 +5,15 @@ import { createStageSound } from './conductor.js'
 import { createMenus } from './menus.js'
 import { createRecord } from './record.js'
 import { heard } from './heard.js'
+import { activeStage } from '../stage/choice.js'
 
 const env = import.meta.env || {}, HOME = () => new URL((env.BASE_URL || './') + 'audio/', document.baseURI).href
-const held = {}, shrine = () => new URLSearchParams(globalThis.location?.search).get('stage') === 'shrine'
+// also: the list of the arena that stands there, when it has sounds of its own
+const held = {}, touched = () => matchMedia('(pointer: coarse)').matches, listOf = (arena) => (arena === 'shrine' ? 'shrine.json' : null); let also = listOf(activeStage())
 // one decoded copy for everybody who asks, and a new try after a failure
-export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), also: shrine() ? 'shrine.json' : null, small, onProgress }).catch((e) => { delete held[small]; throw e }))
+export const load = ({ small = touched(), onProgress } = {}) => { const mine = held[small] ||= loadBank({ base: HOME(), also, small, onProgress }).catch((e) => { if (held[small] === mine) delete held[small]; throw e }); return mine }
+// the sounds of another arena. What both have stays as it is, only the rest is fetched
+const other = (arena, small = touched()) => { const next = listOf(arena), was = held[small]; return next === also ? load({ small }) : Promise.resolve(was).catch(() => null).then((from) => loadBank({ base: HOME(), also: next, small, from })) }
 
 // on the page of the game the sounds come while the world is still being built, not after it.
 // The arcade starts a game from its feed on a phone without sound. Unpacked the sounds are 150 MB, and Safari closes a page that grows too large. So a phone inside another page unpacks them only
@@ -18,8 +22,8 @@ const guest = () => window.parent !== window && matchMedia('(pointer: coarse)').
 if (page) { if (!guest() || heard.quiet === false) ahead(); else heard.wakers.add(ahead) }
 
 export function createAudio(events, { muted = false } = {}) {
-  const volumes = {}, wish = { song: undefined }; let ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, still = false, off = 0, film = null
-  const fetchAll = () => (bank ||= load().catch((e) => { bank = null; console.warn('sound could not be loaded', e); throw e }))
+  const volumes = {}, wish = { song: undefined }; let next = null, ctx = null, bank = null, M = null, show = null, woken = false, fed = -1e9, told = false, building = false, still = false, off = 0, film = null
+  const fetchAll = () => { const mine = bank ||= load().catch((e) => { if (bank === mine) bank = null; console.warn('sound could not be loaded', e); throw e }); return mine }, latest = async () => { for (;;) { const mine = fetchAll(), b = await mine; if (!bank || bank === mine) return b } }          // the arena may change while they come
   const phone = guest(), unheard = () => muted || (phone && heard.quiet === true), waits = () => unheard() || (phone && heard.quiet === null)
   if (!waits()) fetchAll().catch(() => {}); if (phone) heard.wakers.add(() => { if (woken) A.wake() })
   // sound must never stop the game
@@ -32,7 +36,7 @@ export function createAudio(events, { muted = false } = {}) {
     wake() {
       woken = true; if (unheard() || document.hidden) return
       if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; try { ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }) } catch { ctx = new AC() } }
-      if (!M && !building) { building = true; fetchAll().then((b) => { if (!M) safe(() => build(b)) }, () => {}).finally(() => { building = false }) }      // after a lost connection the next touch tries again
+      if (!M && !building) { building = true; latest().then((b) => { if (!M) safe(() => build(b)) }, () => {}).finally(() => { building = false }) }      // after a lost connection the next touch tries again
       if (ctx.state !== 'running') ctx.resume()?.catch?.(() => {})
     },
     setMuted(on) { muted = !!on; clearTimeout(off); if (M) M.mute(muted); if (!muted) { if (woken) A.wake(); else if (!waits()) fetchAll().catch(() => {}) } else if (ctx) off = setTimeout(() => ctx.suspend(), 120) },
@@ -48,6 +52,14 @@ export function createAudio(events, { muted = false } = {}) {
     slow(k) { if (show) safe(() => show.slow(k, ctx.currentTime)); tape((s, t) => s.slow(k, t)) },
     // once per picture: the match, for steps, music and crowd. stage may offer floor(x, z): steel, puddle, grate
     update(match, real, stage) { fed = performance.now(); if (show && ctx.state === 'running') safe(() => show.update(match, ctx.currentTime, stage)); if (film) { film.t += real || 0; tape((s, t) => s.update(match, t, stage)) } },
+    // Another arena. ahead: its own sounds come while it is still being built, unless nobody has heard anything yet. arena: now it stands there (src/stage/choice.js)
+    ahead(id) { next = null; if (!bank) return; const mine = next = { id, bank: other(id) }; mine.bank.catch(() => {}) },
+    async arena(id) {
+      const mine = next?.id === id ? next.bank : bank && other(id), small = touched(), old = bank, had = also; next = null; also = listOf(id); if (!mine) { delete held[small]; return }
+      held[small] = bank = mine
+      try { const b = await mine; if (bank !== mine || !M) return; safe(() => { M.swap(b); show.arena(ctx.currentTime) }) }
+      catch (e) { console.warn('the sounds of this arena do not come', e); if (bank !== mine) return; held[small] = bank = old; also = had; if (M) safe(() => show.arena(ctx.currentTime)) }          // it sounds like the one before
+    },
     // for films made picture by picture, see record.js. From here on everything is also written down, as loud as it was mixed, whatever the player has set
     async record(o) {
       const f = createRecord(await load({ small: false }), o); f.show.start(0); if (wish.song !== undefined) f.show.song(wish.song, 0); f.show.update(window.game?.match, 0, window.world?.stage); film = f

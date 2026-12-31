@@ -9,6 +9,8 @@ import { LOGO } from './logo.js'
 import { createMaker } from './maker.js'
 import { DEFAULT_KEYS, keyToShow } from '../game/keys.js'
 import { marker } from './mark.js'
+import { createArenaTabs } from './arenas.js'
+import { ARENAS } from '../stage/choice.js'
 
 export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'all', refill: true, meter: false, boxes: false, numbers: true, keys: DEFAULT_KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
@@ -65,8 +67,9 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   const close = () => { before.length = 0; if (!now) return Promise.resolve(); const p = now.leave(); now = null; nav.set(null); panel.look(); changed(null); return p }
 
   /* ---- title ---- */
+  const arenas = createArenaTabs({ arenas: ARENAS, pick: (id) => act('arena', { id }) })
   const title = () => {
-    const s = sheet('title', { label: 'Last Rites' }), logo = el('h1.logo', { 'aria-label': 'Last Rites' }), menu = el('div.menu'), maker = createMaker(); s.box.append(el('div.lock', logo, menu), maker); s.put(maker, { wait: .34 }); let best = null
+    const s = sheet('title', { label: 'Last Rites' }), logo = el('h1.logo', { 'aria-label': 'Last Rites' }), menu = el('div.menu'), maker = createMaker(); s.box.append(el('div.lock', logo, menu), arenas.box, maker); s.put(maker, { wait: .34 }); s.put(arenas.box, { x: 0, y: -14, wait: .34 }); let best = null
     // it comes out of the fire white-hot, cools down, and only the blade stays in the heat
     const cast = casting(foundry, logo, LOGO.text, { ...LOGO, dark: .7 }, { fade: 0, scale: 1.16, heat: 1.5, keep: 1.1 }, (w) => {
       const v = w.v, foot = () => { const [x, half, , low] = w.word.foot.map((n) => n / foundry.forge.ratio); return { x, y: low + half * 5, box: [w.word.foot[1], w.word.foot[1] * 4] } }
@@ -76,7 +79,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     })
     const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, config.online && { text: 'Open world', note: 'Online', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
-    s.came = () => { maker.inert = false; fonts().then(() => now === s && cast.show()) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
+    s.came = () => { maker.inert = false; arenas.size(); fonts().then(() => { if (now === s) { arenas.size(); cast.show() } }) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => { cast.size(); arenas.size() }; s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
     return s
   }
@@ -277,7 +280,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   // a keyboard has come since: with its keys
   screens.settings = () => { const s = all.settings; if (s && s !== now && s.glass !== glass()) { s.box.remove(); delete all.settings } return (all.settings ||= settings()) }
   return {
-    layer, front, sheet, open, back, close, speaker, exit, panel, finish, labels, signs, screens, get now() { return now },
+    layer, front, sheet, open, back, close, arenas, speaker, exit, panel, finish, labels, signs, screens, get now() { return now },
     size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },
     show(name, data, keep) { const s = screens[name](); s.fill?.(data || {}); if (now !== s) open(s, keep) },
     // for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone

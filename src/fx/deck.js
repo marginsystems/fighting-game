@@ -38,6 +38,9 @@ export class Deck {
     this.bed = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BED_V, fragmentShader: BED_F, uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); this.bed.frustumCulled = false; this.bed.renderOrder = 3; this.bed.name = 'fx floor bed'; this.bed.visible = false; this.bed.layers.set(3)
     this.meshes = [this.plates, this.bed]; this.n = 0; this.beds = [0, 1, 2, 3].map(() => ({ x: 0, wide: 0, deep: DEEP / 2 - .02, heat: 0, crust: 0, seed: .3 }))          // two under his plates, two under the coals (coals.js)
   }
+  // another arena has another floor. Both kinds of plates are built once and kept
+  get stone() { return 'FLAG' in this.plates.material.defines }
+  set stone(on) { const m = this.plates.material; if (on === this.stone) return; if (on) m.defines.FLAG = 1; else delete m.defines.FLAG; m.needsUpdate = true }
   begin() { this.n = 0 }
   put(x, y, z, turn, tilt, roll, heat, seed, long = 1) { if (this.n >= PLATES * 2) return; M.compose(P.set(x, y, z), Q.setFromEuler(E.set(roll, turn, tilt)), S.set(long, 1, 1)); this.plates.setMatrixAt(this.n, M); this.plates.fade.setXYZW(this.n++, .7, heat, seed, 0) }
   flush() {
