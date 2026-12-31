@@ -15,6 +15,7 @@ import { clamp, lerp, smooth } from '../math.js'
 import { wide, upright } from './shots.js'
 import { lastlight, flashSable } from './lastlight.js'
 import { steelmill, flashMako } from './steelmill.js'
+import { flashMage } from './dawn.js'
 import { throwSable, throwMako } from './throws.js'
 import { cuts } from './cuts.js'
 import { breaker } from './breaker.js'
@@ -209,7 +210,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     // the short stop when a super starts: the rules stand still, the fighter draws breath
     flashing(real, m) {
       const f = flash; f.t += real * 60; const h = cast[f.side]; if (f.t >= f.d.len || !(m?.stop > 0) && f.t > 3) { flash = null; armed = .6; director.stop(.2); this.over = []; tail = 0; return }
-      this.over = []; this.over[f.side] = { name: 'flash', t: f.t, key: f.key, blend: 3, slide: true, df: real * 60, dt: real }; this.over.by = f.side; grade(f.d.grade, smooth(0, 8, f.t))
+      this.over = []; this.over[f.side] = { name: 'flash', t: f.t, key: f.key, blend: f.d.melt ?? 3, slide: true, reactionStep: real * 60 }; this.over.by = f.side; grade(f.d.grade, smooth(0, 8, f.t)); f.d.each?.(f.t, h)
     },
   }
 
@@ -225,8 +226,9 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   })
   events.on('slow', (e) => { if (e.why === 'counter' && struck?.counter && !struck.last) director.swing(struck) })        // the match says so right after the blow
   events.on('super', (e) => {
-    const make = flashes[e.who]; if (world.hasMage || !make || run) return; const h = cast[e.side], face = h.face || 1, body = new Touch(h, world.mocap ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
-    if (world.mocap) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.mocap ? .5 : 1)
+    // Dawn Mage keeps her own body in the ring, so each of the two draws breath the way that body does
+    const h = cast[e.side], taken = world.mocap || h.mocap, mage = e.kit === 'ranger', make = mage ? flashMage : world.hasMage && taken ? RECORDED.FLASH[e.who] : flashes[e.who]; if (!make || run) return; const face = h.face || 1, body = new Touch(h, taken ? 0 : e.x, face, 1), s = { x: e.x, face, w: (p) => [e.x + face * p[0], p[1], p[2]], p: (bone, off) => body.at(bone, off) }, d = make(s)
+    if (taken) h.anim.tracks.flash = new TakeTrack(h.anim, d.a); else if (!mage) h.anim.clips.flash = new Track(h.anim.poses, d.a, { m: 1 }); keep(); dark = 0; flash = { side: e.side, t: 0, d, key: `flash${++serial}` }; mood('super', world.recorded || mage ? .5 : 1)
     // the arms of a rival close by would hide the face: the lens stays on this side of them and goes round toward the front, as far from the face as before. Where they reach past a face as low as they are, it looks from above
     const foe = cast[1 - e.side].body, reach = () => ['handL', 'handR', 'foreL', 'foreR'].map((b) => { const p = foe.where(b); return [face * (p[0] - e.x), p[1], p[2]] }), arms = reach(), edge = (list) => Math.min(...list.map((p) => p[0])) + .06; let near = edge(arms), up = null
     director.film(() => {

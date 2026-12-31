@@ -15,6 +15,7 @@ import { choose } from '../src/view/driver.js'
 import { Animator } from '../src/anim/animator.js'
 import { IX } from '../src/anim/rig.js'
 import { Match, DT, EDGE } from '../src/sim/match.js'
+import { JUMPS } from '../ranger/jumps.js'
 import * as MAKO from '../src/anim/mako.js'
 import * as SABLE from '../src/anim/sable.js'
 import * as SK from '../src/fighter/sable/skeleton.js'
@@ -236,4 +237,15 @@ test('quiet: left out where movement is measured. In the black and white picture
     let own = 0; const g = { drawRange: { count: 9 } }, o = quiet({ onBeforeRender() { own++ }, onAfterRender() {} }, ink), draw = (m) => { o.onBeforeRender(0, 0, 0, g, m); const n = g.drawRange.count; o.onAfterRender(0, 0, 0, g, m); assert.equal(g.drawRange.count, 9); return n }
     assert.equal(draw({ uniforms: { tWas: {} } }), 0); assert.equal(own, 0); assert.equal(draw({ name: 'ink' }), drawn); assert.equal(draw({ name: 'skin' }), 9); assert.equal(own, ink ? 1 : 2)
   }
+})
+
+test('a super gets its close-up with Dawn Mage in the ring too, and the body in it moves although the rules stand still', () => {
+  const events = createEvents(), body = () => ({ group: new THREE.Group(), where: () => [1.6, 1.4, 0] })
+  const cast = [{ who: 'sable', id: 'ranger', face: 1, anim: new Animator(art(SK), SABLE), body: body() }, { who: 'mako', id: 'mako', face: -1, anim: new Animator(art(MK), MAKO), body: body() }], director = new Director()
+  cast[0].anim.play({ name: 'idle', t: 0, key: 'a' }); cast[1].anim.play({ name: 'idle', t: 0, key: 'a' })
+  const world = { cast, director, hasMage: true, mocap: false, recorded: false, scene: new THREE.Scene(), stage: any(), fx: any(), post: null }, cinema = createCinema({ world, events }), m = { stop: 34, f: [{ x: 0 }, { x: 1.6 }], phase: 'fight' }
+  events.send('super', { who: 'sable', kit: 'ranger', side: 0, x: 0 }); let grown = 0
+  for (let i = 1; i <= 30; i++) { cinema.update(0, 1 / 60, m, 1); const o = cinema.over[0]; assert.equal(o?.name, 'flash'); assert.ok(o.reactionStep > .9, 'its blend goes on in real steps'); assert.ok(cast[0].primed >= grown); grown = cast[0].primed; assert.ok(director.shot, 'the lens is on her') }
+  assert.ok(grown > .5, 'the storm has come between her hands'); for (let i = 0; i < 6; i++) cinema.update(0, 1 / 60, m, 1); assert.ok(!cinema.over[0]); assert.equal(JUMPS.flash.keys.at(-1)[0], 33)
+  assert.equal(cinema.has('win_sable'), false)
 })

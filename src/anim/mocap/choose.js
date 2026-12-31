@@ -77,6 +77,8 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       // the rules let go three steps after the shoes met the floor. The knees go on giving until the fall is over
       if (h.rose) { h.out = 'land'; h.land = { name: landing(f), key: 'land' + f.count, t: 2 } }          // a slow computer: the whole landing of the rules fell between two pictures
       if (h.out === 'land' && h.land && h.land.t + 1 + t < C[h.land.name].end) { out.name = h.land.name; out.key = h.land.key; out.t = h.land.t + 1 + t; break }
+      // the camera is on them before the match
+      if (h.enter !== undefined && C.enter && h.enter <= C.enter.end && h.anim.takes[h.anim.score.enter.take]) { out.name = out.key = 'enter'; out.t = h.enter; h.cheers = true; return out }
       // the round is won: once, before they walk back to their place. h.won: steps since the hall is theirs (view/world.js)
       if (h.won > 0 && C.won && (h.champion || h.won <= C.won.end) && h.anim.takes[h.anim.score.won.take]) {
         const [from, to] = C.won.stay; out.name = 'won'; out.key = 'won' + f.count; out.blend = 12; out.t = h.champion && h.won > to ? (from + to) / 2 + (to - from) / 2 * Math.cos((h.won - to) * .03) : h.won; break

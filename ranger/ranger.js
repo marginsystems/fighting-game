@@ -172,6 +172,8 @@ export function driver(id,anim,body){
       }
       h.high=y>.02
       // The round is hers. h.won: steps since (src/view/world.js)
+      // The camera is on her before the match
+      if(f.state==='idle'&&h.enter<=anim.clips.enter.end)Object.assign(pose,{name:'enter',key:'enter',t:h.enter,blend:10})
       if(f.state==='idle'&&h.won>0){
         if(h.champion)Object.assign(pose,{name:'champion',key:'champion',t:h.won<92?h.won:115-23*Math.cos((h.won-92)*.034),blend:10})
         else if(h.won<=anim.clips.won.end)Object.assign(pose,{name:'won',key:'won'+f.count,t:h.won,blend:10})
@@ -183,6 +185,8 @@ export function driver(id,anim,body){
       if(h.give&&f.state!=='float'&&pose.t<8)pose.t=Math.min(8,pose.t+h.give*(1-Math.min(1,pose.t/8)))
       if(f.state==='attack'&&f.def?.motion){
         pose.name=f.def.motion
+        // The close-up before her super (src/cinema/dawn.js) ends with the storm between her hands. The cast goes on from there
+        if(h.primed&&pose.name==='lightning')pose.t=Math.max(pose.t,8+pose.t*3/11)
         if(pose.name==='frontKick'||pose.name==='roundKick'){
           pose.t=kickTime(pose.name,f.def.hits[0].from,f.def.total,lead(f.def,pose.t))
         }

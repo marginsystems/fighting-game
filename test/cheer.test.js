@@ -21,3 +21,7 @@ test('every fighter has a gesture that fits between the replay and the walk back
   for (const [who, s] of Object.entries(SCORE)) { const k = s.won?.keys; assert.ok(k, who); assert.ok(k.at(-1)[0] >= 60 && k.at(-1)[0] <= 110, who); assert.ok(s.won.stay[0] < s.won.stay[1] && s.won.stay[1] <= k.at(-1)[0], who); k.slice(1).forEach((x, i) => assert.ok(x[0] > k[i][0] && x[1] > k[i][1], who)) }
   assert.ok(JUMPS.won && JUMPS.champion)
 })
+test('every fighter has a move for the camera before the match, no longer than the camera stays', () => {
+  for (const [who, s] of Object.entries(SCORE)) { const k = s.enter?.keys; assert.ok(k, who); assert.equal(k[0][0], 0); assert.ok(k.at(-1)[0] <= 76, who); k.slice(1).forEach((x, i) => assert.ok(x[0] > k[i][0] && x[1] > k[i][1], who)) }
+  assert.ok(JUMPS.enter)
+})

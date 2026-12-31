@@ -59,7 +59,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   // ---- a match starts
   // entrance or win pose: a scene of its own where there is one, otherwise a plain shot of so many steps. A scene has its own clock and says itself when it is over
-  const pose = (what, f, blend = 0) => { const id = `${what}_${f.d?.presentation ?? f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else shots.play(what === 'win' ? 'win' : f.who, f, blend); return own }
+  const pose = (what, f, blend = 0) => { const id = `${what}_${f.d?.presentation ?? f.who}`, own = !!cinema.has?.(id); fresh(); if (own) cinema.play(id, f.side, game.match); else { shots.play(what === 'win' ? 'win' : f.d?.presentation ?? f.who, f, blend); if (what === 'enter') events.send('entrance', { side: f.side }) } return own }
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   // everybody comes in once per visit. met: who was already seen
   let acts = [], wait = 0; const met = new Set(), stranger = (f) => !met.has(f.kit), enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }

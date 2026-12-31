@@ -34,6 +34,8 @@ const BOTH = {
 }
 export const SCORE = {
   sable: {
+    // what they do before the match, when the camera is on them and no entrance scene runs
+    enter: { take: 'taunt_wrist', keys: [[0, 14], [40, 44], [72, 68]] },
     // won: what the winner of a round does, stay: the steps between which the winner of a match goes on breathing when no win scene runs. She bows to the one on the floor
     won: { take: 'bow', keys: [[0, 2], [24, 22], [38, 25], [72, 46], [104, 66]], stay: [92, 104] },
     ...BOTH,
@@ -50,6 +52,7 @@ export const SCORE = {
     jS: { take: 'flying_kick', go: true, keys: [[0, 7], [9, 13], [40, 14]], how: 'air', tilt: 32, strikes: ['LeftFoot', 'LeftLeg'] }, T: { take: 'spin_back', go: true, keys: [[0, 30], [12, 55], [20, 57], [50, 74], [74, 90]], strikes: ['RightFoot', 'RightLeg'] }, G: { take: 'a_shoulder', keys: [[0, 6], [6, 17], [34, 30]], go: true },
   },
   mako: {
+    enter: { take: 'taunt_chest', keys: [[0, 8], [16, 22], [58, 56], [76, 74]] },
     won: { take: 'taunt_chest', keys: [[0, 8], [14, 20], [66, 58], [80, 72]], stay: [74, 80] },          // he beats his chest
     ...BOTH, idle: { take: 'idle_mma', loop: true }, walkF: { ...BOTH.walkF, narrow: .70 }, walkB: { ...BOTH.walkB, narrow: .78 },
     crouchIdle: { take: 'idle_mma', loop: true, low: DEEP.mako }, guardLow: { ...GUARD, low: DEEP.mako }, hitCrouch: [{ take: 'hit_head_s1', hit: [3, 8, 32], low: DEEP.mako }, { take: 'hit_body_u', hit: [12, 17, 45], low: { ...DEEP.mako, top: 1.24, tilt: 4, bow: 0 } }],
@@ -63,6 +66,7 @@ export const SCORE = {
 // Two more fighters with takes of their own. What is not here is that of their style
 SCORE.vesper = {
   ...SCORE.sable,
+  enter: { take: 'taunt_wrist', keys: [[0, 14], [40, 44], [72, 68]] },
   won: { take: 'taunt_wrist', keys: [[0, 8], [18, 22], [56, 44], [76, 62]], stay: [34, 56] },
   B: { take: 'snap_double', keys: [[0, 8], [9, 19], [17, 27], [34, 40]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, C: { take: 'martelo', keys: [[0, 4], [13, 14], [16, 17], [38, 33]], strikes: ['LeftFoot', 'LeftLeg'] },
   S: { take: 'fireball', keys: [[0, 40], [18, 59], [27, 66], [48, 84]] },
@@ -75,6 +79,7 @@ SCORE.vesper = {
 }
 SCORE.flint = {
   ...SCORE.mako,
+  enter: { take: 'taunt_flex', keys: [[0, 56], [30, 70], [52, 86], [76, 106]] },
   won: { take: 'win_box', keys: [[0, 4], [14, 14], [26, 26], [62, 58], [78, 98]], stay: [38, 62] },
   B: { take: 'hook_body', go: 'home', keys: [[0, 14], [11, 30], [14, 32], [32, 48]], strikes: ['LeftHand', 'LeftForeArm'] }, C: { take: 'round_kick', go: 'home', keys: [[0, 12], [18, 29], [21, 31], [46, 52]], strikes: ['RightFoot', 'RightLeg'] },
   S: { take: 'headbutt', go: true, keys: [[0, 4], [15, 21], [19, 24], [46, 42]], strikes: ['Head'] },
@@ -87,6 +92,7 @@ SCORE.flint = {
 // she never stands still: the stance is the swing of the ginga itself, and all her kicks were recorded out of it
 SCORE.wren = {
   ...SCORE.sable,
+  enter: { take: 'taunt_wrist', keys: [[0, 14], [40, 44], [72, 68]] },
   won: { take: 'win_box', keys: [[0, 4], [14, 14], [26, 26], [62, 58], [78, 98]], stay: [38, 62] }, idle: { take: 'c_ginga_variation_3', loop: true }, dash: { take: 'c_ginga_forward', go: true, keys: [[0, 2], [18, 35]] }, backdash: { take: 'c_ginga_backward', go: true, keys: [[0, 2], [22, 33]] },
   A: { take: 'c_pontera', keys: [[0, 7], [6, 16], [8, 17.2], [19, 33]], strikes: ['RightFoot', 'RightLeg'] }, AA: { take: 'c_chapa_2', keys: [[0, 5], [9, 17.5], [11, 19.5], [25, 37]], strikes: ['RightFoot', 'RightLeg'] },
   B: { take: 'c_bencao', keys: [[0, 5], [9, 17], [12, 20], [31, 38]], strikes: ['RightFoot', 'RightLeg'] }, C: { take: 'c_martelo_2', keys: [[0, 2], [13, 14], [16, 17], [40, 37]], strikes: ['LeftFoot', 'LeftLeg'] },
@@ -99,6 +105,7 @@ SCORE.wren = {
 }
 SCORE.bram = {
   ...SCORE.mako,
+  enter: { take: 'roar', keys: [[0, 86], [30, 108], [76, 150]] },
   won: { take: 'roar', keys: [[0, 22], [18, 42], [26, 51], [62, 88], [80, 108], [106, 150]], stay: [100, 106] },
   A: { take: 'right_hook', keys: [[0, 0], [9, 9.5], [11, 11], [24, 24]], strikes: ['RightHand', 'RightForeArm'] }, AA: { take: 'uppercut', keys: [[0, 5], [10, 13.8], [13, 15.5], [30, 31]], strikes: ['LeftHand', 'LeftForeArm'] },
   B: { take: 'hook_lead', keys: [[0, 5], [14, 17], [17, 19], [35, 33]], strikes: ['LeftHand', 'LeftForeArm'] }, C: { take: 'bash', keys: [[0, 18], [29, 47], [32, 49], [62, 78]], strikes: ['RightHand', 'RightForeArm'] },

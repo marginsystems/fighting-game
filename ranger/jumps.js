@@ -81,5 +81,20 @@ export const JUMPS = {
     [62, { root: [-.13, -.085, 0], turn: [30, -1, 0], waist: [4, -2, 0], chest: [8, -5, 2], neck: [-7, 4, 0], head: [3, -3, 0], aL: [.93, 72, 12, 22], hL: ['fist', 4, 0, 0], aR: [.60, -60, 56, 46], ...legs }],
     [92, { root: [-.13, -.075, 0], turn: [36, -1, 0], waist: [4, -2, 0], chest: [8, -5, 1], neck: [-2, 3, 0], head: [8, 0, -2], aL: [.93, -74, 16, 16], hL: ['relax', 14, 0, 0], aR: [.60, -63, 58, 47], ...legs }],
     [138, { root: [-.128, -.069, 0], turn: [36, -2, 0], waist: [4, -3, 0], chest: [8, -7, 1], neck: [-2, 4, 0], head: [9, -1, -3], aL: [.93, -72, 18, 17], hL: ['relax', 14, 0, 0], aR: [.60, -61, 59, 49], ...legs }]
+  ),
+  // Before the match, with the camera on her face: she stands with a fist on the hip and looks over, draws breath, and both hands come up
+  enter: take(
+    [0, { root: [-.13, -.075, 0], turn: [36, -1, 0], waist: [4, -2, 0], chest: [8, -5, 1], neck: [-2, 3, 0], head: [8, 0, -2], aL: [.93, -74, 16, 16], hL: ['relax', 14, 0, 0], aR: [.60, -63, 58, 47], hR: ['fist', 25, 0, 0], ...legs }],
+    [22, { root: [-.128, -.066, 0], turn: [36, -2, 0], waist: [4, -3, 0], chest: [8, -8, 1], neck: [-2, 4, 0], head: [10, -4, -4], aL: [.93, -71, 18, 18], aR: [.60, -61, 60, 50], ...legs }],
+    [40, { root: [-.12, -.12, 0], turn: [31, 4, 0], waist: [3, 0, 0], chest: [6, 0, 0], neck: [-6, 1, 0], head: [8, 4, -2], aL: [.80, -42, 14, 24], hL: ['fist', 16, 0, 0], aR: [.60, -50, 42, 34], ...legs }],
+    [58, { root: [-.10, -.20, 0], turn: [22, 11, 0], waist: [2, 4, 0], chest: [4, 6, -1], neck: [-8, -4, 0], head: [5, 9, 0], aL: [.52, 6, 8, 22], aR: [.56, -6, 18, 18], ...fists, ...legs }],
+    [76, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...fists, ...legs }]
+  ),
+  // Her super begins: the rules stand still, the camera is on her face. Both hands come together under her chin, the light grows between them, she breathes in and lifts her eyes over it. Ends where the cast begins to gather (lightning.js)
+  flash: take(
+    [0, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...fists, ...legs }],
+    [9, { root: [-.125, -.19, .01], turn: [28, 8, 1], waist: [3, 2, 0], chest: [8, 6, 0], neck: [-6, -4, 0], head: [2, 17, 2], aL: [.50, -22, 18, 30], aR: [.50, -20, -6, 34], hL: ['claw', 30, 0, 0], hR: ['claw', 30, 0, 0], ...legs }],
+    [22, { root: [-.15, -.165, .02], turn: [31, 3, 1], waist: [4, -2, 0], chest: [11, -2, 0], neck: [-8, 2, 0], head: [0, 4, -2], aL: [.47, -25, 24, 34], aR: [.51, -17, -5, 39], hL: ['claw', 22, 6, 0], hR: ['claw', 26, 6, 0], ...legs }],
+    [33, { root: [-.17, -.185, .03], turn: [33, 3, 0], waist: [5, -3, 0], chest: [12, -2, 0], neck: [-8, 2, 0], head: [-3, 6, 0], aL: [.48, -26, 28, 35], aR: [.54, -14, -3, 41], hL: ['claw', 20, 8, 0], hR: ['claw', 25, 8, 0], ...legs }]
   )
 }

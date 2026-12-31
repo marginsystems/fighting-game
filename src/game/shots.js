@@ -5,6 +5,8 @@ export const SHOTS = {
   // low and close past the shoulder, then the face
   sable: [[0, { at: [.05, 1.18, 0], yaw: 62, pitch: -7, d: 2.5, fov: lens }], [1.35, { at: [.02, 1.42, 0], yaw: 44, pitch: -3, d: 1.75, fov: lens }, 'io']],
   mako: [[0, { at: [.05, 1.02, 0], yaw: 30, pitch: -9, d: 3.3, fov: lens }], [1.35, { at: [.05, 1.62, 0], yaw: 52, pitch: -5, d: 2.2, fov: lens }, 'io']],
+  // she begins upright, so the lens begins higher
+  ranger: [[0, { at: [.05, 1.27, 0], yaw: 58, pitch: -6, d: 2.75, fov: lens }], [1.35, { at: [.02, 1.40, 0], yaw: 44, pitch: -3, d: 1.85, fov: lens }, 'io']],
   win: [[0, { at: [.15, 1.12, 0], yaw: 34, pitch: -4, d: 3.5, fov: lens }], [7, { at: [.1, 1.3, 0], yaw: 48, pitch: -5, d: 2.7, fov: lens }, 'out']],
   // both of them between the names, the camera drifts closer
   select: [[0, { at: [0, .98, 0], yaw: -9, pitch: 0, d: 6.1, fov: lens }], [14, { at: [0, 1, 0], yaw: 9, pitch: -1.5, d: 5.6, fov: lens }, 'out']],

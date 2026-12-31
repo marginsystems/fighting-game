@@ -46,11 +46,11 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   let mocap = cast.every((h) => h.mocap), solid = cast.every((h) => h.balls); const apart = new Apart(), moods = new Moods(cast)
   // Windups track the casting hands up to the simulation's release frame.
   function gather(i, h, f, a) {
-    if (f.state !== 'attack') return
+    if (f.state !== 'attack') { h.primed = 0; return }
     const t = lerp(f.pf, f.f, a)
     for (const s of f.def.shots) {
       if (t >= s.at) continue
-      if (s.look === 'lightning') fx.arc?.(i, h.bone, t / s.at, f.face, !!s.signature)
+      if (s.look === 'lightning') fx.arc?.(i, h.bone, Math.max(t / s.at, h.primed || 0), f.face, !!s.signature)
       else if (s.look === 'fire') fx.gather?.(i, h.bone, t / s.at, s.r, !!f.def.hot, f.face)
       else if (s.look === 'arrow') { const n = f.def.shots.indexOf(s), was = n ? f.def.shots[n - 1].at + 3 : 0; if (t > was) fx.draw?.(i, h.bone, (t - was) / (s.at - was), f.face) }
       else continue
@@ -182,6 +182,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.x, o.face), h.face))
         if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
       })
+      // the camera goes to somebody who has no entrance scene (src/game/flow.js): they do a short move of their own. It begins with a cut, so nothing melts into it
+      events.on('entrance', (e) => { const h = cast[e.side]; h.enter = 0; h.anim.cut(); if (!h.mocap) h.body.reset() })
       feel = world.feel = new Feel(world); feel.listen(events); moods.listen(events); skills.listen(events)
     },
     // m: the match, a: how far between two steps (0..1), df: steps since the last picture, dt: slowed seconds, real: true seconds
@@ -194,7 +196,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         if (o?.tape) { h.won = 0; h.before ??= h.face; h.face = o.face; h.place = o.x; if (h.tape) h.tape.show(o.tape, o.face); else h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         const x = lerp(f.prevX, f.x, still), y = lerp(f.prevY, f.y, still)
-        h.won = cheers(m, i, world.again, !world.hasMage) && (h.won || f.state === 'idle') ? (f.state === 'walk' ? 999 : h.won || 0) + df * (m.match ? .8 : 1) : 0; h.champion = !!m.match
+        h.won = cheers(m, i, world.again, !world.hasMage) && (h.won || f.state === 'idle') ? (f.state === 'walk' ? 999 : h.won || 0) + df * (m.match ? .8 : 1) : 0; h.champion = !!m.match; if (h.enter !== undefined) h.enter = m.phase === 'off' ? h.enter + df : undefined
         const p = { x, y, ...(over[i] || skills.pose(i, f, () => h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0))) }; if (solid && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
         h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face }); h.seen = true
@@ -216,7 +218,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       })
       if (world.others) guests.update(world.others, dt, real, eye(cast[0]))
       const targets = cast.map(eye)
-      cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })
+      cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still); else if (h.primed && over[i].name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true) })
       fx.bolts?.(m.shots, still); skills.update(m, still, dt, real, over)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
