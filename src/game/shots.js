@@ -41,7 +41,7 @@ export function createShots(director) {
       const s = swing; if (!s) return; s.t += real
       if (s.done) { if (s.t >= OUT + IN) { swing = null; if (s.calm) this.stop(0) } return } if (s.t < OUT) return
       s.done = true; s.t = OUT; s.change()
-      if (shot) { shot.look = back(s, shot.look); return } const [a, b] = s.pair(); s.calm = true; shot = director.film(back(s, () => director.frame(director.fight(a, b, 0))))
+      if (shot) { shot.look = back(s, shot.look); return } const [a, b] = s.pair(); s.calm = true; shot = director.film(back(s, () => (director.base ? director.calm_ : director.frame(director.fight(a, b, 0)))))
     },
   }
 }

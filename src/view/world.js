@@ -23,6 +23,7 @@ import { early, frontsFirst } from './fronts.js'
 import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
 import { createGuests } from './guests.js'
+import { createEye, settle, walk } from './roam.js'
 
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
 
@@ -158,8 +159,9 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     cast.forEach((h, i) => h.body.put(spots[i].x))
   }
 
-  // How many of the others in the practice world get a body. A phone has the memory for one more
-  const guests = createGuests({ gl, scene, load, dress, stage, fx, most: quality === 'low' ? 1 : 3 })
+  // How many of the others in the hall get a body. A phone has the memory for one more
+  const guests = createGuests({ gl, scene, load, dress, stage, fx, most: quality === 'low' ? 1 : 4 }), eyes_ = createEye(director.cam); let strolls = false
+  const home = () => { if (!strolls) return; strolls = false; cast.forEach((h) => { settle(h); if (h.id === 'ranger') h.roams = null }); dressPair(); director.base = null }
   const world = {
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
@@ -172,7 +174,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
       director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
     where(side, bone) { return cast[side].body.where(bone) },
-    reset(m) { cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); skills.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
+    reset(m) { home(); cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); skills.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
     listen(events) {
       // Anchor sparks to the approaching limb before effects and camera hear the event.
       for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
@@ -216,12 +218,20 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         h.x = spots[i].x; if (!h.body.shape) return h.body.setPose(h.anim.rig, h.face, dt)
         const f = m.f[i], o = cast[1 - i]; if (solid && !over[i]) h.body.land(f, df); h.body.setPose(dt, real)
       })
-      if (world.others) guests.update(world.others, dt, real, eye(cast[0]))
       const targets = cast.map(eye)
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still); else if (h.primed && over[i].name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true) })
       fx.bolts?.(m.shots, still); skills.update(m, still, dt, real, over)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
+    },
+    /* The hall while nobody fights: I walk around in it, and so does everybody else. The match m only plays my blows, the one it needs across from me is not there.
+       me: my place now (src/game/roam.js) */
+    wander(m, me, a, df, dt, real) {
+      time += real; last = real; const [h, other] = cast, f = m.f[0]; if (!strolls) { strolls = true; h.roams = null; eyes_.cut(me); director.base = eyes_.look } eyes_.follow(me); other.body.group.visible = false
+      walk(h, me, f, { a: m.stop > 0 ? 1 : a, df, dt, real, foe: m.f[1] }); h.body.watch?.(null); h.body.update(dt, real); h.body.charge?.(0, real); fx.follow?.(0, h.bone, dt, f.state === 'attack')
+      if (world.others) guests.update(world.others, dt, real)
+      director.update(real, m.f[0], m.f[1]); const { position: p } = director.cam; post.behind.x = Math.hypot(p.x - me.x, p.y - me.y - 1, p.z - me.z)
+      stage.update(dt, real, { camera: director.cam, fighters: [{ x: me.x, y: me.y < -.02 ? 9 : 0, z: me.z, vx: me.vx / 60, face: 1 }], flashes: fx.flashes, stroll: me }); fx.update(dt, director.cam, real); h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam)
     },
     render(target = null) {
       const draw = (real) => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target }), one = wear[0]

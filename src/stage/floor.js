@@ -117,8 +117,8 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
     lay(mesh) { mesh.updateWorldMatrix(true, false); const p = mesh.geometry.attributes.position, uv = new Float32Array(p.count * 2), v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); uv[i * 2] = v.x / 2.5; uv[i * 2 + 1] = -v.z / 2.5 } mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); mesh.material = material; mesh.receiveShadow = true; mesh.onBeforeRender = size; mesh.renderOrder = 2; meshes.push(mesh) },
     update(dt, fighters) {
       const t = U.uTime.value; water.update(t); step += dt
-      for (let i = 0; i < 2; i++) { const f = fighters[i]; if (f) stand[i].set(f.x, Math.max(0, f.y), 0); else stand[i].y = 9 }
-      if (step > .22) { step = 0; for (const f of fighters) if (f.y < .05 && Math.abs(f.vx || 0) > .012) water.splash(f.x - Math.sign(f.vx) * .18, .1, t, false) }
+      for (let i = 0; i < 2; i++) { const f = fighters[i]; if (f) stand[i].set(f.x, Math.max(0, f.y), f.z || 0); else stand[i].y = 9 }
+      if (step > .22) { step = 0; for (const f of fighters) if (f.y < .05 && Math.abs(f.vx || 0) > .012) water.splash(f.x - Math.sign(f.vx) * .18, (f.z || 0) + .1, t, false) }
     },
     ripple(x, z, power) { const t = U.uTime.value; water.splash(x, z, t, true, 0, .3 * power); if (power > .6) water.splash(x + .3, z + .2, t + .05, true, 1.2, .5) },
     still() { for (let i = 0; i < 12; i++) water.splash(0, 0, -50) }, dispose() { if (!reflection) target.dispose(); material.dispose(); base.dispose(); mask.dispose(); if (on) { cool.dispose(); hot.dispose() } },

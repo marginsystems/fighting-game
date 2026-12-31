@@ -1,13 +1,16 @@
-// The practice world on the screen: a name over everybody's head and one line with what Space does right now. Both can be tapped as well.
+// The open world on the screen: a name over everybody's head and one line with what Space does right now. Both can be tapped as well.
 import { move, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { words } from './controls.js'
 
-const LIFT = 1.05, FREE = { wide: .19, tall: .22, low: .3, mini: .42 }          // names that would cover each other stand this much higher, in lines. Above FREE is the fight display, 0 top to 1 bottom of the picture
+const LIFT = 1.05, FREE = { wide: .05, tall: .07, low: .08, mini: .1 }          // names that would cover each other stand this much higher, in lines. No name goes above FREE, 0 top to 1 bottom of the picture
+
+const WALK = { keys: 'Walk with W A S D or the arrows', pad: 'Walk with the left stick', touch: 'Walk with the stick on the left' }, TIP = { walk: (L, device) => WALK[device] || WALK.keys, play: (L) => `Hit with ${L.A} ${L.B} ${L.C}, dance with ${L.S}` }
 
 // free(left, top, right, bottom): no thumb needs this place, so a name there can be tapped
-export function createFloorSigns({ root, act, free = () => true }) {
-  const tags = new Map(), layer = el('div.heads'), head = words('head_', 'Practice world'), line = el('div.meet-line', { role: 'status' }), meet = el('div.meet', head.box, line), box = el('div.floor', layer, meet), shown = move(box, { o: 0 })
+// labels(): what is written on the buttons right now
+export function createFloorSigns({ root, act, labels, free = () => true }) {
+  const tags = new Map(), layer = el('div.heads'), head = words('head_', 'Open world'), line = el('div.meet-line', { role: 'status' }), meet = el('div.meet', head.box, line), box = el('div.floor', layer, meet), shown = move(box, { o: 0 })
   root.append(box); let on = false, key = '', now = null, last = 0
 
   // ---- names
@@ -41,7 +44,7 @@ export function createFloorSigns({ root, act, free = () => true }) {
     if (what === 'asked') return [el('b', name), el('span.does', 'wants to fight'), go('Fight'), back('Not now')]
     if (what === 'wait') return [el('span.does', 'Waiting for'), el('b', name), back('Take back')]
     if (what === 'near') return [go(`Fight ${name}`)]
-    return [el('span', what === 'off' ? text : 'Nobody else is here yet. Train until somebody drops in.')]
+    return [el('span', what === 'off' ? text : 'Nobody else is here yet. Look around until somebody drops in.')]
   }
   function say(d, device) {
     const next = [d.what, d.id, d.text, device].join(); if (next === key) return; key = next
@@ -54,7 +57,7 @@ export function createFloorSigns({ root, act, free = () => true }) {
     // d: what createFloor().look() gives, with at: [x, y] of every name in the picture (0 to 1, y up), or null while there is nothing to show
     set(d, device, w, h) {
       if (!!d !== on) { on = !!d; box.toggleAttribute('data-on', on); root.toggleAttribute('data-floor', on); shown.to({ o: on ? 1 : 0 }, on ? SOFT : SNAP) }
-      if (!d) return; head.set(d.head); say(d, device); names(d.tags, w, h)
+      if (!d) return; head.set(TIP[d.tip]?.(labels(), device) || d.head); say(d, device); names(d.tags, w, h)
     },
     clear() { for (const [id, t] of [...tags]) leave(id, t) },
   }

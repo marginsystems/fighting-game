@@ -15,10 +15,10 @@ export function createOnline({ kit, act }) {
     const headline = el('h2.big', leaving ? 'Leave fight?' : status || (invite ? 'You are invited' : 'Play a friend'))
     const note = el('div.duel-note', { role: 'status' }, message || '')
     body.replaceChildren(label, headline)
-    back = () => act(leaving ? 'continueOnline' : status ? 'cancelOnline' : friend ? 'practice' : 'select')
+    back = () => act(leaving ? 'continueOnline' : status ? 'cancelOnline' : friend ? 'world' : 'select')
     if (leaving) {
       note.textContent = 'The fight continues while you decide.'
-      body.append(button('Keep fighting', back, '.primary'), button('Leave match', () => act('practice')))
+      body.append(button('Keep fighting', back, '.primary'), button('Leave match', () => act('world')))
     } else if (status) {
       if (code) {
         const link = inviteLink(code)
@@ -48,9 +48,9 @@ export function createOnline({ kit, act }) {
       })
       const joinButton = button('Join', join, invite ? '.primary' : '')
       const row = el('div.duel-join', input, joinButton)
-      const practice = button('Practice world', () => act('practice'))
+      const world = button('Open world', () => act('world'))
       const create = button('Private room', () => act('connect', { mode: 'create' }), invite ? '' : '.primary')
-      body.append(...(invite ? [row, create, practice] : [create, row, practice]))
+      body.append(...(invite ? [row, create, world] : [create, row, world]))
       body.append(button('Change fighter', () => act('select'), '.subtle'))
       if (!message) note.textContent = invite ? 'You have an invite. Join when ready.' : 'Open a room and send your friend the link.'
     }

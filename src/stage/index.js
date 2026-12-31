@@ -59,6 +59,9 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
 
   if (!floor.meshes.length) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 9.2).rotateX(-Math.PI / 2), steel.of('steel', 'moving', '')); o.name = 'static__floor'; place.add(o); floor.lay(o) }        // without the built place there is still a floor to stand on
 
+  // Between the platform and the walkways beside it is a slot as wide as a hand, and its inside is baked far too bright. No fight looks in there, but whoever walks around in the hall does
+  for (const s of [-1, 1]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.2, .4, 7.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(.011, .009, .008) })); o.name = 'static__slot'; o.position.set(s * 5.44, -.24, .6); group.add(o) }
+
   // the real lamps. They light the fighters; the place itself keeps its baked light
   const key = new THREE.DirectionalLight(0xfff3e4, LIVE.key), pour = new THREE.SpotLight(0xffffff, LIVE.pour, 0, .54, .5, 0), door = new THREE.DirectionalLight(0xffffff, LIVE.door), moon = new THREE.DirectionalLight(0xdde9ff, LIVE.moon); moon.userData.back = true
   pour.color.setRGB(...L.pour.colour); door.color.setRGB(...L.furnace.colour)
@@ -79,14 +82,14 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   const stage = {
     group, env, field: light.field, ground: floor.meshes[0] || null, light, steel, floor, nodes, layout: L, lights: { key, pour, door, moon },
     // real: true seconds, dt: slowed seconds. flashes: the lights of the hit effects { at, colour, power, radius }
-    update(dt = 0, real = dt, { camera, fighters = [], flashes = [] } = {}) {
+    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null } = {}) {
       time += dt; U.uTime.value = time; for (const k in now) now[k] = damp(now[k], want[k], speed, real)
       stream?.update(dt, real); const f = stream ? stream.flicker : 1 + .05 * Math.sin(time * 9.7) + .04 * Math.sin(time * 23.1 + 1) + .03 * Math.sin(time * 4.3); flash = damp(flash, f, 20, Math.max(dt, .001))
       U.uHot.value = now.hot * flash; U.uCool.value = now.cool; U.uSat.value = now.sat; U.uGain.value = now.gain; U.uFogHot.value.copy(home).multiplyScalar(1 - .1 * now.red); U.uFogHot.value.x *= 1 + .25 * now.red
       mouths.forEach((c, i) => U.uPitCol.value[i].copy(c).multiplyScalar(1 + .09 * Math.sin(time * 6.1 + i * 2.4) + .06 * Math.sin(time * 14.7 + i * 4.1)))          // each of the furnaces behind the fight burns at its own pace
       floor.update(dt, fighters); key.intensity = LIVE.key * now.key; key.color.copy(cold).lerp(hot, now.red * .7); pour.intensity = LIVE.pour * now.rim * flash; door.intensity = LIVE.door * now.rim * (.5 + U.uDoor.value) * (.9 + .1 * flash); moon.intensity = LIVE.moon * (.4 + .6 * now.cool)
       light.mix(...onFighters(now, flash, bake?.field?.share, { key: key.intensity / LIVE.key, pour: pour.intensity / LIVE.pour, furnace: door.intensity / LIVE.door / (.5 + opened(D.motion)) }))
-      let x = 0; for (const s of fighters) x += s.x / fighters.length; const kx = clamp(x, -3.6, 3.6); key.target.position.set(kx, .6, 0); key.position.set(kx - 4.6, 7.4, 6.4); moon.target.position.set(kx, 0, 0); moon.position.set(kx, 0, 0).addScaledVector(U.uSkyDir.value, 12)
+      let x = 0; for (const s of fighters) x += s.x / fighters.length; const kx = stroll ? x : clamp(x, -3.6, 3.6), kz = stroll ? stroll.z : 0; key.target.position.set(kx, .6, kz); key.position.set(kx - 4.6, 7.4, kz + 6.4); moon.target.position.set(kx, 0, kz); moon.position.set(kx, 0, kz).addScaledVector(U.uSkyDir.value, 12)
       for (let i = 0; i < 4; i++) { const s = flashes[i]; if (s) { const a = s.at, c = s.colour, p = s.power ?? 1; flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4); const r = c.r ?? c[0], g = c.g ?? c[1], b = c.b ?? c[2]; flashCol[i].set(r * p, g * p, b * p) } else { flashCol[i].set(0, 0, 0); flashAt[i].w = 0 } }          // without a reach nobody works out a lamp that gives no light: with its old one every dot near the last blow went on doing so
       lamps.forEach((l, i) => { if (!l.node) return; const h = Math.min(dt, .033); l.va -= (l.a * l.w * l.w + l.va * .35) * h; l.vb -= (l.b * l.w * l.w + l.vb * .35) * h; l.a += l.va * h; l.b += l.vb * h; const a = l.a + .006 * Math.sin(time * .9 + i * 2), b = l.b + .005 * Math.sin(time * .7 + i); l.node.rotation.set(b, 0, a); U.uLampAt.value[i].set(l.x + Math.sin(a) * l.cord, l.y - Math.cos(a) * Math.cos(b) * l.cord, l.z - Math.sin(b) * l.cord) })
       for (const s of [-1, 1]) { const w = walls[s]; if (!w.node) continue; const n = Math.max(1, Math.ceil(dt / .006)); for (let i = 0; i < n; i++) { w.v += (-w.x * 900 - w.v * 13) * dt / n; w.x += w.v * dt / n } w.node.rotation.x = -w.x; w.node.position.x = w.home + s * Math.abs(w.x) * .10 }

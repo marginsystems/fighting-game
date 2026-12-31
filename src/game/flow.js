@@ -4,6 +4,7 @@
 import { styleOf } from '../fighter/roster.js'
 import { duel, roomCode } from './online.js'
 import { createFloor } from './floor.js'
+import { createRoam, spot } from './roam.js'
 import { FINISHERS } from '../sim/moves.js'
 import { IN, CHOOSE } from '../sim/match.js'
 import { frameData } from '../sim/frames.js'
@@ -19,8 +20,8 @@ import { createTape, readTape } from './replay.js'
 export const FINGER = 1 << 20
 const BUTTONS = IN.A | IN.B | IN.C | IN.S | IN.T | IN.G | FINGER, READY = 72, NEXT = 128, SHOT = 76, END = 100
 // who sits in front of the screen: [left, right]
-// online: a duel, or on the way to one the practice world, which runs as a training with the others around
-const PEOPLE = { online: [true, true], ladder: [true, false], training: [true, false], versus: [true, true] }
+// online: a duel. world: the hall where everybody who is online walks around until somebody wants to fight
+const PEOPLE = { online: [true, true], world: [true, false], ladder: [true, false], training: [true, false], versus: [true, true] }
 const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) } }
 
 export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face, score = arcade }) {
@@ -34,25 +35,32 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const say = (what, d) => { if (kind !== 'demo') safe(() => ui.call?.(what, d)) }, song = (what) => safe(() => audio.music?.(what)), shut = () => { if (ui.open) safe(() => ui.close?.()) }
   const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)))
   const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory }), advice = createAdvice({ label: (a) => input.label(0, a) }), learn = (name, e) => { hints.hear(name, e); advice.hear(name, e) }
-  // ---- the practice world: a training that everybody on the arcade shares. Space challenges whoever is next to you, an answer makes a duel of it
-  let retry = 0, tries = 0, off = '', said = '', saying = 0; const LOOKING = 'Looking for the others…', ALONE = 'No connection to the others. You can train alone.'
+  // ---- the open world: one hall for everybody who is online. One walks around in it and sees the others. Space challenges whoever is nearest, an answer makes a duel of it
+  let retry = 0, tries = 0, off = '', said = '', saying = 0; const LOOKING = 'Looking for the others…', AGAIN = 'Reconnecting…', roam = createRoam()
   const floor = createFloor({
     net: { say: (d) => session?.say(d), ask: (id) => session?.ask(id), unask: () => session?.unask(), yes: (id) => session?.yes(id), no: (id) => session?.no(id) },
     partner: (kit) => against(kit, 0, roster),
     ring(g) { events.send('ui', { name: 'start' }); input.shake?.(0, .3, .5, 160); if (game.paused) safe(() => ui.toast?.(`${g.name} wants to fight. Resume to answer`, 4)) },
   })
-  const together = () => kind === 'training' && mode === 'online' && !!host, meets = () => together() && place === 'fight' && !game.paused
+  const together = () => kind === 'world' && !!host, meets = () => together() && place === 'fight' && !game.paused
   function join() {
     retry = 0; if (session || !together()) return
-    if (!tries) off = LOOKING
-    open({ mode: 'floor' }, {
-      floor(d) { tries = 0; off = ''; floor.enter(d) }, came: floor.came, gone: floor.gone, did: floor.did, asked: floor.askedBy, unasked: floor.unasked, refused: floor.refused,
-      // the training goes on without the others, and looks for them again by itself
-      lost(message, code) { floor.clear(); if (code === 'version' || code === 'busy') off = message; else { off = code === 'timeout' ? LOOKING : ALONE; retry = Math.min(60, 2 ** ++tries) * (.75 + Math.random() * .5) } },
+    if (!tries && !off) off = LOOKING
+    open({ mode: 'world', at: () => spot(roam.me) }, {
+      floor(d) { tries = 0; off = ''; floor.enter(d) }, at: floor.at, came: floor.came, gone: floor.gone, did: floor.did, asked: floor.askedBy, unasked: floor.unasked, refused: floor.refused,
+      // one goes on walking, and the line comes back by itself: at once the first time, then with a little more patience
+      lost(message, code) { floor.clear(); if (code === 'version' || code === 'busy') off = message; else { off = AGAIN; retry = Math.min(3, .35 * 1.7 ** tries++) * (.8 + Math.random() * .4) } },
     })
   }
-  // from a duel, the lobby or a result back to the others. The two bodies that stand there stay
-  function practice() { disconnect(); quit(); coming = null; loading++; mode = 'online'; sets = [0, 0]; if (pair[0] !== data.who && pair[1] === data.who) pair = [pair[1], pair[0]]; again() }
+  // the page is looked at again: whoever lost the line meanwhile does not wait for the next try
+  function wake() { if (together() && !session && retry > 0) { tries = 0; join() } }
+  // Into the hall: from the title, a duel, the lobby or a result. My fighter walks in there, the other body that stands ready is not seen
+  function openWorld() {
+    disconnect(); quit(); coming = null; mode = 'online'; sets = [0, 0]; const request = ++loading, mine = ++turn, who = data.who, other = game.pair.find((id) => id !== who) || against(who, 0, roster), ids = [who, other]
+    const start = (apply) => { if (request !== loading || mine !== turn) return; arrived(); shut(); if (place === 'title' || place === 'off') place = 'names'; swap(() => { if (mine !== turn) return; if (apply) apply(); pair = game.pair.includes(who) ? ids : [...game.pair]; FIGHT.world() }) }
+    if (!game.preparePair || game.pair.includes(who)) return start()
+    tellComing(ids); game.preparePair(ids).then(start, () => start())
+  }
   input.on?.('meet', () => { if (meets()) floor.meet() }); input.on?.('refuse', () => { if (meets()) floor.refuse() })
   // black film bars while a scene runs; the fight display steps aside by itself and comes back
   let wide = false; const bars = (on) => { if (on !== wide) { wide = on; safe(() => ui.letterbox?.(on)) } }
@@ -63,13 +71,13 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   // everybody comes in once per visit. met: who was already seen
   let acts = [], wait = 0; const met = new Set(), stranger = (f) => !met.has(f.kit), enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
-  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' ? 'menu' : 'fight' } = {}) {
+  function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' || what === 'world' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
     // Store the command rule on new tapes. Legacy playback keeps its original window.
     if (what === 'versus' || what === 'online' || what === 'ladder') rules = { ...rules, guidedFinish: true }
-    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.paused = false
+    cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = what === 'world' ? null : createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.paused = false
     const on = human(0) || what === 'online'; if (on) shut(); hints.on = what === 'ladder'; advice.start(what === 'ladder' && human(0) ? game.match : null); input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
-    safe(() => { ui.hud?.show?.(what !== 'demo'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
+    safe(() => { ui.hud?.show?.(what !== 'demo' && what !== 'world'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
     drill.start(game.match.f[0], what === 'training' ? training.drill : 'off', input.deviceFor?.(0))
     acts = intro ? game.match.f.filter(stranger) : []; wait = 0; goes = null; game.intro = !!acts.length; if (acts.length) { for (const f of acts) met.add(f.kit); bars(true); enter(game.match) }
   }
@@ -92,7 +100,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     ladder(intro) { const foe = run.foe; data.fights++; memory.save(); begin('ladder', { hands: [null, rival(foe)], rules: { hp: [1, foe.hp] }, intro, foe }) },
     versus(intro) { begin('versus', { intro }) },
     training() { begin('training', { hands: [null, partner], rules: { training: true, rounds: 1e9, finishers: false } }); help() },
-    online() { FIGHT.training(); floor.again(); join() },
+    world() { begin('world', { rules: { training: true, rounds: 1e9, finishers: false } }); roam.enter(); roam.rest(); floor.again(); join() },
   }
   const demo = () => { begin('demo', { people: game.pair, hands: [createAI({ seed: 11, level: 4 }), createAI({ seed: 5, level: 4 })], rules: { rounds: 1e9, finishers: false } }); place = 'title' }
   // the whole game plays by itself: for pictures and the trailer
@@ -239,9 +247,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     lobby({ status: 'Connecting…' })
     open({ mode: route, code }, { wait(code) { lobby({ status: 'Private room', code }) } })
   }
-  // One line to the server, for a private room or for the practice world. Both end in the same duel.
+  // One line to the server, for a private room or for the open world. Both end in the same duel.
   function open(options, more) {
-    const shared = options.mode === 'floor'
+    const shared = options.mode === 'world'
     let met = false
     const own = session = duel(host, { fighter: data.who, roster, ...options }, {
       ...more,
@@ -277,7 +285,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
         if (shared && !met) return more.lost(message, code)
         if (place === 'result') safe(() => ui.result?.(ending = { ...ending, alone: true }))
         if (place === 'result' || (place === 'fight' && kind === 'online' && game.match?.done)) return ui.toast?.(message)
-        if (shared || (kind === 'online' && place === 'fight')) { practice(); said = message; saying = 3; return }          // the line of the practice world says why, it is the first thing one looks at there
+        if (shared || (kind === 'online' && place === 'fight')) { openWorld(); said = message; saying = 3; return }          // the line in the hall says why, it is the first thing one looks at there
         lobby({ message })
       },
     })
@@ -292,7 +300,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     Promise.resolve(safe(() => ui.versus?.(pair[0], foe, { ladder }))).then(() => { if (mine !== turn || place !== 'names') return; if (!game.match.f.some(stranger)) safe(() => game.melt?.()); FIGHT[mode](true) })
   }
   function go(what) {
-    if (what === 'online') { if (!host) return title(); if (place === 'off') demo(); return select('online') }
+    if (what === 'online') { if (!host) return title(); if (place === 'off') demo(); return openWorld() }
     if (what === 'fight') what = 'ladder'; if (!PEOPLE[what]) return what === 'show' ? show() : title()
     quit(); mode = what; sets = [0, 0]; if (what === 'ladder') run = createRun({ memory, score }); if (what === 'training') return again(); if (place === 'off') stand(); names()
   }
@@ -328,7 +336,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     // echo of the same button must not count as the second confirmation.
     if (!(m.online && cinema.own) && place !== 'names') hurry((human(0) ? a : 0) | (human(1) ? b : 0), 1 / 60)
     if (m.phase === 'off') { if (place === 'lobby' || place === 'select' || place === 'names' || cinema.own || p < wait) return; if (acts.length) enter(m); else change('start') }
-    else if (m.phase === 'ready' && p > (kind === 'training' ? 10 : READY)) change('fight')
+    else if (m.phase === 'ready' && p > (kind === 'training' || kind === 'world' ? 10 : READY)) change('fight')
     else if (m.phase === 'finisher') {
       // Both seats settle on the first confirmed tick after the choice.
       // The local film can finish or be skipped without changing combat.
@@ -345,7 +353,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // after every picture. real: true seconds
   function update(real) {
-    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, m, game.paused); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); offerSkip(); if (place !== 'fight' || over || game.paused) return; advice.update(real)
+    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, roam.me); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); offerSkip(); if (place !== 'fight' || over || game.paused) return; advice.update(real)
     if (kind === 'training') drill.update(real, m.f[0], input.deviceFor?.(0))
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
     const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
@@ -436,7 +444,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   function act(what, d) {
     d ||= {}; const m = game.match
     switch (what) {
-      case 'play': if (place === 'title') select(d.mode); break
+      case 'play': if (place === 'title') { if (d.mode === 'online' && host && !invite) openWorld(); else select(d.mode) } break
       case 'hover':
       case 'pick': {
         if (place !== 'select' || !roster.includes(d.p1)) break
@@ -448,7 +456,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
           if (what === 'hover') { if (!switched && !game.match.f.every((f, i) => f.who === styleOf(ids[i]))) swap(() => stand()); return }
           data.who = pair[0]; memory.save()
           if (mode === 'online' && invite) { sets = [0, 0]; if (!switched) stand(); lobby() }
-          else if (mode === 'online') practice()
+          else if (mode === 'online') openWorld()
           else go(mode)
         })
         if (what === 'pick') tellComing(ids)
@@ -466,10 +474,10 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       // giving a fight up ends the run like a defeat does, else nobody would ever lose one. Its wins are sent once, the next run starts at 0
       case 'restart': if (place === 'pause') { if (kind === 'ladder') { if (run.streak) safe(() => ui.toast?.(`Run over: ${run.streak} ${run.streak === 1 ? 'win' : 'wins'}`)); run.end(); run.again() } again() } break
       case 'rematch': if (place === 'result') { if (kind === 'online') {
-        if (!session) practice()
+        if (!session) openWorld()
         else { lobby({ status: 'Rematch?', message: 'Waiting for your opponent…' }); session.rematch() }
       } else if (kind !== 'ladder') again(); else if (run.over) { run.again(); again() } else onward() } break          // from the winner to both of them, behind the names
-      case 'practice': if (host && (place === 'result' || place === 'lobby' || leaving)) practice(); break
+      case 'world': if (host && (place === 'result' || place === 'lobby' || leaving)) openWorld(); break
       case 'friend': if (place === 'pause' && together()) { disconnect(); const mine = ++turn; lobby({ friend: true }); swap(() => { if (mine === turn) stand() }) } break
       case 'meet': if (meets()) floor.meet(d.id); break
       case 'refuse': if (meets()) floor.refuse(); break
@@ -490,7 +498,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
 
   // ---- what the match tells
-  events.on('round', ({ n, final }) => { first = true; if (kind !== 'training') say(final ? 'final' : 'round', { n }) }); events.on('fight', () => { if (kind !== 'training') say('fight') })
+  const calm = () => kind === 'training' || kind === 'world'; events.on('round', ({ n, final }) => { first = true; if (!calm()) say(final ? 'final' : 'round', { n }) }); events.on('fight', () => { if (!calm()) say('fight') })
   // when no last blow has decided, a short line says who gets the round and why
   const explain = (text) => { if (kind !== 'demo') safe(() => ui.toast?.(text, 2.6)) }, gets = (by, over, why = '') => {
     if (by < 0) return 'Both get the round'; const me = kind === 'online' ? by === side : by === 0 && human(0) && !human(1), what = over ? 'fight' : 'round'
@@ -508,7 +516,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
   events.on('finisher', ({ id, side }) => { if (human(side)) { hints.done('rites'); safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
-  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.training && together()) floor.step(a, game.match) },
-    // the practice world: everybody else in it, and what the interface says about them while one can answer
+  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.roams && together()) floor.step(a, game.match) },
+    wake,
+    // the open world: my own place in it, one step of mine (gives back what the match underneath may hear), everybody else, and what the interface says about them while one can answer
+    get strolls() { return kind === 'world' && (place === 'fight' || place === 'pause') }, me: roam.me, stroll(keys) { const [f, foe] = game.match.f; foe.invincible = 9; return roam.step(keys, f, floor.people) },
     get others() { return [...floor.guests.values()] }, get meets() { return meets() }, look: () => floor.look(saying > 0 ? said : off), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }
 }

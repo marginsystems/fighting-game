@@ -23,7 +23,7 @@ void main() { float open = 1.; for (int i = 0; i < ${this.list.length}; i++) { v
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(3, 2).rotateX(-Math.PI / 2), m); this.mesh.name = 'ground'; this.mesh.frustumCulled = false; this.mesh.layers.set(3); this.mesh.renderOrder = -1; quiet(this.mesh); body.group.add(this.mesh)
   }
   update() {
-    const { P, group } = this.body, y = group.position.y, mid = P[this.root]; let low = 9
+    const { P, group } = this.body, y = group.position.y - (group.userData.floor || 0), mid = P[this.root]; let low = 9
     this.list.forEach(([a, b, k, r], i) => { const p = a === b ? P[a] : k <= 1 ? mix3(P[a], P[b], k) : mad(P[a], sub(P[b], P[a]), k); this.u.uBall.value[i].set(p[0], p[1] + y, p[2], r); low = Math.min(low, p[1] + y - r) })
     this.u.uMid.value.set(mid[0], mid[2]); this.mesh.position.set(mid[0], .004 - y, mid[2]); this.mesh.visible = low < .9
   }

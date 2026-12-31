@@ -113,6 +113,8 @@ export function mageRig({scene,bones}){
   // before the first active frame, even for a compact return jab.
   let ready=1, shift=0, lane=0, aim=null, weight=null, peak=-1
   function stance(dt){
+    // this driver is what fighter.js returns, so it is her entry in the cast, where src/view/roam.js keeps how she walks
+    if(actor.roams)return
     ready=unit(ready+dt*(actor.clip==='idle'?5:-16))
     if(!ready)return
     const w=ease(ready),m=mapping,t=actor.clock/60
@@ -437,7 +439,12 @@ export function mageRig({scene,bones}){
     ...Object.fromEntries(side.flatMap(s=>[['arm'+s,'upper_arm'+s],['fore'+s,'forearm'+s],['middle1'+s,named(s,'middle',1)],['index1'+s,named(s,'index',1)]]))}
   const where=k=>{
     const p=(nodes[HERS[k]||k]||mapping[k])?.at
-    return p && [p.x*group.scale.x+shift,p.y,p.z+lane]
+    if(!p)return p
+    const h=group.rotation.y,x=p.x*group.scale.x
+    if(!h&&!actor.roams)return [x+shift,p.y,p.z+lane]
+    // in the hall she stands anywhere and turns any way (src/view/roam.js)
+    const c=Math.cos(h),s=Math.sin(h),g=group.position
+    return [x*c+p.z*s+g.x,p.y+g.y,p.z*c-x*s+g.z]
   }
   const reset=()=>{replayed=showing=false;ready=1;shift=0;stroke=peak=-1;calm();aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
   const setLane=z=>{lane=z}

@@ -14,7 +14,7 @@ Seven fighters in a steel foundry.
 
 Last Rites is an open-source fighting game for the browser, built with **Three.js** and WebGL 2. It is played from the side like the classics, but everything in it is real 3D: the fighters, the crowd, the molten steel and the wet floor that mirrors them.
 
-[Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). Choose **Practice world** to train among everybody else who is online and challenge them with Space, or share a private room. Play as a guest, or save your fighter to an Arcade account. Keyboard, touch and gamepads work. [How online matches work](docs/ONLINE.md)
+[Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). Choose **Open world** to walk around among everybody else who is online and challenge them with Space, or share a private room. Play as a guest, or save your fighter to an Arcade account. Keyboard, touch and gamepads work. [How online matches work](docs/ONLINE.md)
 
 <p align="center"><img src="docs/fight.webp" width="880" alt="Sable kicks Mako in bullet time, sparks fly where her foot lands. Then a counter: the camera swings around the blow, he flies into the rail and she follows him into the air"></p>
 

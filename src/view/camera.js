@@ -116,7 +116,8 @@ export class Director {
   }
 
   update(real, a, b) {
-    this.t += real; spring(this.beside, this.cam.aspect > 1 ? this.aside : 0, real, 2.6); const calm = this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real, a, b), real, a, b), real, a, b)); let p = calm
+    // base: another view than that of a fight, for as long as it is set (src/view/roam.js)
+    this.t += real; spring(this.beside, this.cam.aspect > 1 ? this.aside : 0, real, 2.6); const calm = this.calm_ = this.base ? this.base(real) : this.frame(this.knocked(this.swinging(this.leaning(this.rolling(this.fight(a, b, real), real, a, b), real, a, b), real, a, b), real, a, b)); let p = calm
     if (this.shot) { const s = this.shot; this.mix = s.blend ? Math.min(1, this.mix + real / s.blend) : 1; p = s.look(real); if (this.mix < 1) p = this.between(this.from, p, smooth(0, 1, this.mix)) }
     else if (this.out) { const o = this.out; this.mix = Math.max(0, this.mix - real / o.blend); if (this.mix <= 0) this.out = null; else p = this.between(calm, o.from, smooth(0, 1, this.mix)) }
     this.now = p; this.focus = (this.shot && p.focus) || null

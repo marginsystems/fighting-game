@@ -1,11 +1,13 @@
 # Online fights
 
-On Open Web Arcade, choose **Practice world**, then a fighter. You train at once, in the same hall as everybody else who is online. You see what the others do, with their names over their heads.
+On Open Web Arcade, choose **Open world**. You walk straight into one hall with everybody else who is online (up to 24 share one, then another opens): no opponent, no clock, no health bars. You see the others walk around, with their names over their heads.
 
-- **Space** (View on a gamepad, or a tap on the name) challenges the player who is highlighted. They have 20 seconds.
+- **WASD**, the arrows, the left stick or your thumb walk in any direction. `J`, `K` and `L` throw a blow at the air, `U` dances.
+- **Space** (View on a gamepad, or a tap on the name) challenges the player who is nearest. They have 20 seconds.
 - When somebody challenges you, **Space** accepts and **Backspace** says not now. An accepted challenge starts a fight.
-- After the fight both can ask for a rematch or go back to the practice world. When your rival leaves, you are back there by yourself.
-- Without a connection you train alone, and the game looks for the others again by itself.
+- After the fight both can ask for a rematch or go back to the open world. When your rival leaves, you are back there by yourself.
+- Another fighter is one step away: pause, then **Change fighter**.
+- When the connection breaks you go on walking, and the game finds the others again by itself, mostly within a second or two.
 
 For a fight with one friend, open the pause menu there and choose **Invite a friend**. **Private room** gives you a link and an eight-character code. A friend can open the link, pick a fighter and select **Join**. The first player waits up to five minutes. Share the invite privately.
 
@@ -13,11 +15,15 @@ Use player one's controls on either side. The HUD marks your side with YOU. Open
 
 A guest can play immediately. Choose **Sign up to save** during fighter selection to keep a favorite across devices. Arcade accounts can choose a username and add an optional public X handle. The handle appears on the matchup screen and is self-reported.
 
-## The practice world
+## The open world
 
-Everybody runs only their own training. The server passes on what each player holds (`do`: where they and their training partner stand, then runs of buttons and steps, about ten small messages a second while somebody moves and one every two seconds while they stand). Every browser gives each of the others a silent match of its own (`Shadow` in [src/game/floor.js](../src/game/floor.js)) that turns the buttons into the same movement again. Places are corrected in small parts.
+My own place lives in [src/game/roam.js](../src/game/roam.js): the floors one can walk on, what stands in the way, and how somebody speeds up, turns and stops. The silent match underneath only plays my blows. It hears the attack buttons and nothing else, and what a blow moves in its lane happens along the way I look.
 
-The others stand in rows behind your own fight ([src/view/guests.js](../src/view/guests.js)): up to three with a body on a computer, one on a phone or a slow computer. Everybody else is a name in front of the crowd and can be challenged as well. Twelve players share one hall, then the server opens another. An accepted challenge turns both connections into a duel, from step 2 below.
+The others get my place about ten times a second while I move and every two seconds while I stand (`at`: x, z, heading, speed, dancing). They draw it .14 seconds late, so there is nearly always a next place to go to (`Trace`). Blows travel as held buttons (`do`), and a silent match of their own (`Shadow` in [src/game/floor.js](../src/game/floor.js)) turns them into the same movement again. So everybody in a hall sees everybody, also with different versions of the game. Only a fighter that this version does not know yet is left out. Only a duel needs the same one, and a challenge says so.
+
+One walk, one run and one way of standing fit every fighter: [src/anim/roam](../src/anim/roam/gait.js) keeps the turn of each bone away from the T pose, and each skeleton wears it with its own lengths. `tools/roam/strides.mjs` makes them out of the Universal Animation Library. The length of a step follows the ground, so the feet do not slide.
+
+Up to four others have a body on a computer, two when it is slow, one on a phone or with the light picture (`guests.most` in [src/game/game.js](../src/game/game.js)). They leave the picture before a duel begins. Everybody else is a name over the place where they are, and can be challenged as well. Twenty-four players share one hall, then the server opens another. An accepted challenge turns both connections into a duel, from step 2 below.
 
 ## Client and server
 
@@ -25,9 +31,9 @@ The source download includes Sable, Mako and offline play. The Arcade build adds
 
 The embedded client asks its parent for a short-lived ticket. It accepts a matching response from an Arcade host and connects to the Last Rites WebSocket endpoint. Account credentials stay in the parent. A local preview can supply a loopback fixture.
 
-1. The client sends a version 1 hello with a ticket, fighter, mode (floor, create or join) and `rules`, the mark of its rules (`RULES` in `src/game/replay.js`). A join includes the code. Each browser calculates the fight by itself, so the server must pair only players with the same mark and answer others with the `version` error. The mark changes with every number in `src/sim/moves.js` and with `REVISION` in `src/sim/match.js`.
+1. The client sends a version 1 hello with a ticket, fighter, mode (world, create or join) and `rules`, the mark of its rules (`RULES` in `src/game/replay.js`). A join includes the code. Each browser calculates the fight by itself, so the server must pair only players with the same mark and answer others with the `version` error. The mark changes with every number in `src/sim/moves.js` and with `REVISION` in `src/sim/match.js`.
 2. The server assigns seats. Each player loads both bodies and sends ready. Start resets the input sequence and clock.
-3. Players send button masks on change and refresh a hold every 150 ms. Both clients advance combat only from consecutive input pairs for 60 simulation steps per second. Duplicate frames are ignored. A gap or excessive backlog ends the connection.
+3. Players send button masks on change and refresh a hold every 150 ms. Both clients advance combat only from consecutive input pairs for 60 simulation steps per second. Duplicate frames are ignored. A gap ends the connection. A page behind another one draws nothing, so its steps pile up (three minutes of them at most) and are caught up with when it is looked at again.
 4. Both rematch requests trigger another ready exchange. A fresh connection needs a fresh ticket.
 
 The server orders inputs. Each browser calculates hits and damage, so this mode is for casual play. It has no ranked results, rollback or mid-match reconnect. See [the client](../src/game/online.js) and [two-seat tests](../test/online.test.js).

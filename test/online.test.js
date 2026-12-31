@@ -46,7 +46,7 @@ test('stream tolerates duplicate and overlapping frames, rejects gaps and bounde
   assert.ok(q.add(block) && q.add(block))
   assert.ok(!q.add({ tick: 3, frames: [[0, 0]] }))
   assert.ok(!q.add({ tick: 2, frames: [[4096, 0]] }))
-  assert.ok(!q.add({ tick: 2, frames: Array(600).fill([0, 0]) }))
+  assert.ok(!q.add({ tick: 2, frames: Array(10801).fill([0, 0]) }))
   assert.ok(q.add({ tick: 1, frames: [[4, 8], [16, 32]] }))
   q.read(.2, (...row) => result.push(row))
   assert.deepEqual(result, [...block.frames, [16, 32]])
@@ -92,13 +92,13 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
   assert.ok(seats[0].g.match.f[1].hp < seats[0].g.match.f[1].max)
   for (const a of seats) {
     a.receive({ t: 'leave' })
-    // nobody is left in the menu: the practice world goes on, with a connection of its own
+    // nobody is left in the menu: the open world goes on, with a connection of its own
     assert.match(a.g.flow.look().text, /left/)
-    assert.equal(a.g.flow.kind, 'training')
+    assert.equal(a.g.flow.kind, 'world')
     assert.equal(a.g.pair[0], players[a === seats[0] ? 0 : 1].fighter)
     await a.soon()
     a.socket.onopen()
-    assert.equal(a.packets.at(-1).mode, 'floor')
+    assert.equal(a.packets.at(-1).mode, 'world')
   }
 })
 
@@ -146,11 +146,17 @@ test('sign-up is optional, and cancel during connection closes the late socket',
   const a = arcade()
   a.g.start()
   a.g.act('play', { mode: 'online' })
+  await a.soon()
+  a.until(() => a.g.flow.place === 'fight')
+  a.g.act('pause')
+  a.g.act('select')
+  await a.soon()
   a.g.act('saveFighter', { fighter: 'mako' })
   await a.soon()
   assert.deepEqual(a.saved, ['status', 'save'])
   a.g.act('pick', { p1: 'mako' })
   await a.soon()
+  a.until(() => a.g.flow.place === 'fight')
   a.g.act('pause')
   a.g.act('friend')
   a.g.act('connect', { mode: 'create' })

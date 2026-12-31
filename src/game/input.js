@@ -64,7 +64,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     if (e.metaKey || e.key === 'Meta') { clear(); return }          // a computer that holds its command key never tells which other keys were let go
     if (!active) return
     if (e.code === 'Escape' || e.code === 'Pause') { e.preventDefault(); tell('pause', { by: 'keys' }); return }
-    // Space challenges and answers in the practice world, Backspace says not now. Whoever plays with one of them keeps it for that
+    // Space challenges and answers in the open world, Backspace says not now. Whoever plays with one of them keeps it for that
     const k = meant(e), wish2 = !k && (e.code === 'Space' ? 'meet' : e.code === 'Backspace' ? 'refuse' : ''); if (wish2 && hears[wish2].size) { e.preventDefault(); use('keys'); tell(wish2); return }
     if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
     e.preventDefault(); use('keys'); const s = whose(k.i); s.device = 'keys'; down.set(e.code, { s, bit: k.bit }); press(s, e.code, k.bit)

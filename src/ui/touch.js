@@ -64,6 +64,7 @@ export function createTouch({ root, act, config }) {
       })
       root.style.setProperty('--under', stop.offsetTop + stop.offsetHeight + 'px')
       home = [stick.offsetLeft + stick.offsetWidth / 2, stick.offsetTop + stick.offsetHeight / 2]
+      root.style.setProperty('--thumbs', H - Math.min(stick.offsetTop, ...pads.map((p) => p.e.offsetTop)) + 'px')          // how high the thumbs reach
       for (const p of pads) { p.x = p.e.offsetLeft + p.e.offsetWidth / 2; p.y = p.e.offsetTop + p.e.offsetHeight / 2 }
     },
     dispose() { removeEventListener('pointermove', slide); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('blur', drop); removeEventListener('touchend', none); removeEventListener('touchcancel', none); document.removeEventListener('visibilitychange', away) },

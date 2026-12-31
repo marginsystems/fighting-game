@@ -10,7 +10,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [threejs-skills](https://github.com/marginsystems/threejs-game-rendering) | MIT | light probes, wet floor, lens, bake |
 | [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters and the crowd |
 | [Modular Character Outfits: Fantasy](https://quaternius.com) by Quaternius | CC0 1.0 | clothes of the crowd |
-| [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd and base movements |
+| [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd, base movements, and how everybody walks, runs and dances in the open world |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) by USC Institute for Creative Technologies | MIT | Mako's head: face, expressions, teeth, lashes. Start of Sable's face and her face shapes. Licence text: `public/fighters/mako/LICENSE-ICT-FaceKit.txt` |
 | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html), (c) The Database Center for Life Science | CC BY 4.0 | the skeleton inside the fighters (`public/fighters/shared/bones.glb`), fitted and reduced |
 | [Kloofendal 28d Misty (Pure Sky)](https://polyhaven.com/a/kloofendal_28d_misty_puresky) by Jenelle van Heerden and Greg Zaal, Poly Haven | CC0 1.0 | Shrine sky, reflections and Cycles world. The 4096 × 2048 panorama is turned 503 pixels west. Sun at elevation 28.56°, azimuth -55° from +X toward -Z. |

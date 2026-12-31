@@ -168,14 +168,16 @@ export class MocapBody {
     this.flesh.tense(this.view, dt); this.u.uWork.value.set(this.flesh.work); this.send()
   }
   // some points of the body in the world, for the shadow box
-  *marks() { const g = this.group.position; for (const n of ['head', 'handR', 'handL', 'middle3R', 'middle3L', 'foreR', 'foreL', 'shinR', 'shinL', 'footR', 'footL', 'toeR', 'toeL', 'root']) { const p = this.P[this.actor.index.get(jointOf(n))]; yield [p[0] * this.facing + g.x, p[1] + (n === 'head' ? .2 : 0) + g.y, p[2] + g.z] } }
+  *marks() { for (const n of ['head', 'handR', 'handL', 'middle3R', 'middle3L', 'foreR', 'foreL', 'shinR', 'shinL', 'footR', 'footL', 'toeR', 'toeL', 'root']) { const p = this.P[this.actor.index.get(jointOf(n))]; yield this.out([p[0], p[1] + (n === 'head' ? .2 : 0), p[2]]) } }
+  // from the space of the body to the world. In a fight it looks to one side or the other, in the hall it turns any way (src/view/roam.js)
+  out([a, y, z]) { const g = this.group.position, h = this.group.rotation.y, x = a * this.facing; if (!h) return [x + g.x, y + g.y, z + g.z]; const c = Math.cos(h), s = Math.sin(h); return [x * c + z * s + g.x, y + g.y, z * c - x * s + g.z] }
   // x: place in the ring
   put(x) { this.group.position.x = x }
-  where(bone, off = [0, 0, 0]) { const i = this.actor.index.get(jointOf(bone)) ?? this.index.get(bone); if (i === undefined) throw new Error(`${this.who} has no bone ${bone}`); const v = add(this.P[i], rot(this.D[i], off)), g = this.group.position; return [v[0] * this.facing + g.x, v[1] + g.y, v[2] + g.z] }
+  where(bone, off = [0, 0, 0]) { const i = this.actor.index.get(jointOf(bone)) ?? this.index.get(bone); if (i === undefined) throw new Error(`${this.who} has no bone ${bone}`); return this.out(add(this.P[i], rot(this.D[i], off))) }
   // the opponent, so that the eyes can follow: a point in the world
   watch(at) { this.target = at }
   aim() {
-    if (!this.target) return [0, 0]; const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(this.target[0] - g.x) * this.facing - eye[0], this.target[1] - g.y - eye[1], this.target[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
+    if (!this.target || this.group.rotation.y) return [0, 0]; const h = this.index.get('Head'), g = this.group.position, eye = add(this.P[h], rot(this.D[h], [.09, .08, 0])), to = [(this.target[0] - g.x) * this.facing - eye[0], this.target[1] - g.y - eye[1], this.target[2] - g.z - eye[2]], d = rot(qinv(this.D[h]), to), l = Math.hypot(...d); if (l < .05 || d[0] < 0) return [0, 0]
     // the whites never take over: a soft limit, and far to the side the eyes give up and look ahead
     const turn = Math.atan2(d[2], d[0]), lift = Math.asin(clamp(d[1] / l, -1, 1)), k = 1 - smooth(.55, 1.15, Math.abs(turn)); return [.30 * Math.tanh(turn / .30) * k, .10 * Math.tanh(lift / .10) * k]
   }
@@ -191,7 +193,7 @@ export class MocapBody {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); { const x = this.act.x; this.u.uFace.value.set(x.brow_down, Math.max(x.snarl, x.mouth_wide * .8, x.smile * .8), x.brow_up, x.jaw) } this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.swing.update(this.P, this.D, dt, real, this.group.position.x, this.facing); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
+    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); { const x = this.act.x; this.u.uFace.value.set(x.brow_down, Math.max(x.snarl, x.mouth_wide * .8, x.smile * .8), x.brow_up, x.jaw) } this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.swing.update(this.P, this.D, dt, real, this.went ?? this.group.position.x, this.facing); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
     const s = this.u.uSweat; if (dt > 0) s.value = Math.min(1, s.value + dt * (.0035 + .011 * this.flesh.heat)); this.lamps.ready(this)
   }

@@ -52,7 +52,8 @@ export function frameStream() {
       if (!Number.isSafeInteger(tick) || tick < 0 || tick > next || !Array.isArray(frames) || !frames.length) return false
       if (tick + frames.length <= next) return true
       const fresh = frames.slice(next - tick)
-      if (pending.length + fresh.length > 600 || !fresh.every(row => Array.isArray(row) && row.length === 2 &&
+      // a page behind another one draws nothing for a while: the fight goes on there, and is caught up with
+      if (pending.length + fresh.length > 10800 || !fresh.every(row => Array.isArray(row) && row.length === 2 &&
         row.every(n => Number.isInteger(n) && n >= 0 && n <= 4095))) return false
       pending.push(...fresh)
       next += fresh.length
@@ -64,7 +65,7 @@ export function frameStream() {
       elapsed = Math.min(4, elapsed + dt * 60)
       // Normally hold just one tick for jitter. Catch up after a stalled draw
       // without advancing the sim past the last confirmed pair.
-      const count = Math.min(pending.length, 12, Math.max(Math.floor(elapsed), pending.length - 3))
+      const count = Math.min(pending.length, Math.max(12, pending.length >> 4), Math.max(Math.floor(elapsed), pending.length - 3))
       for (let i = 0; i < count; i++) step(...pending.shift())
       elapsed = Math.max(0, elapsed - count)
       return Math.min(1, elapsed)
@@ -80,7 +81,7 @@ const errors = {
   version: 'Reload Last Rites for the latest version.',
   rate: 'Too many requests. Try again in a moment.',
 }
-const away = { busy: 'You already train in three other windows. Here you train alone.' }          // the practice world
+const away = { busy: 'You are already here in three other windows.' }          // the open world
 // rules: the server pairs only players whose rules are the same, or each would see another fight
 export function duel(host, options, callbacks) {
   let socket, closed = false, stream, timer, stage = 'connecting', seq = 0, keys = -1, sent = -Infinity
@@ -99,14 +100,14 @@ export function duel(host, options, callbacks) {
     if (closed) return
     let d
     try { d = JSON.parse(data) } catch { return lost() }
-    if (d?.t === 'error') return close((options.mode === 'floor' && away[d.code]) || errors[d.code] || 'Could not join. Try again.', d.code)
+    if (d?.t === 'error') return close((options.mode === 'world' && away[d.code]) || errors[d.code] || 'Could not join. Try again.', d.code)
     if (d?.t === 'leave') return close('Your opponent left.')
-    if (d?.t === 'floor' && stage === 'connecting' && options.mode === 'floor') {
+    if (d?.t === 'floor' && stage === 'connecting' && options.mode === 'world') {
       if (typeof d.id !== 'string' || !Array.isArray(d.players)) return lost()
       stage = 'floor'
       clearTimeout(timer)
       callbacks.floor({ id: d.id, players: d.players.filter(known) })
-    } else if (stage === 'floor' && d?.t !== 'match') practice(d)
+    } else if (stage === 'floor' && d?.t !== 'match') hall(d)
     else if (d?.t === 'waiting' && stage === 'connecting') {
       stage = 'waiting'
       timeout(310000)
@@ -132,16 +133,18 @@ export function duel(host, options, callbacks) {
       timeout(10000)
     } else if (d?.t !== 'frames' || !['result', 'rematch'].includes(stage)) lost()
   }
-  // The practice world. Whoever brings a fighter this build does not have stays unseen.
+  // The open world. Whoever brings a fighter this build does not have stays unseen.
   const known = p => typeof p?.id === 'string' && typeof p.name === 'string' && p.name.length <= 24 && options.roster.includes(p.fighter) &&
-    Array.isArray(p.at) && p.at.length === 2 && p.at.every(Number.isFinite)
-  function practice(d) {
+    place(p.at)
+  const place = p => Array.isArray(p) && p.length === 5 && p.every(Number.isFinite)
+  function hall(d) {
     if (d?.t === 'came') { if (known(d.player)) callbacks.came(d.player) }
     else if (d?.t === 'gone') callbacks.gone(d.id)
+    else if (d?.t === 'at') { if (place(d.p) && Number.isFinite(d.s)) callbacks.at(d) }
     else if (d?.t === 'do') { if (Array.isArray(d.k) && Number.isFinite(d.x) && Number.isFinite(d.d)) callbacks.did(d) }
     else if (d?.t === 'ask') callbacks.asked(d.id, Number(d.ms) || 20000)
     else if (d?.t === 'unask') callbacks.unasked(d.id)
-    else if (d?.t === 'no') callbacks.refused(d.id, d.late === true)
+    else if (d?.t === 'no') callbacks.refused(d.id, d.late === true ? 'late' : d.version === true ? 'version' : '')
   }
   const floor = message => { if (stage === 'floor') send(message) }
   timeout(18000)
@@ -151,13 +154,13 @@ export function duel(host, options, callbacks) {
     ws.onclose = ws.onerror = lost
     ws.onmessage = receive
     ws.onopen = () => {
-      const { mode, fighter, code } = options
-      send({ t: 'hello', v: 1, ticket, mode, fighter, code, rules: RULES })
+      const { mode, fighter, code, at } = options
+      send({ t: 'hello', v: 1, ticket, mode, fighter, code, at: at?.(), rules: RULES })
     }
   }).catch(lost)
   return {
     close: () => close(),
-    get training() { return stage === 'floor' },
+    get roams() { return stage === 'floor' },
     say: floor,
     ask: to => floor({ t: 'ask', to }),
     unask: () => floor({ t: 'unask' }),

@@ -1,19 +1,22 @@
-// The practice world: everybody trains in one hall, and a challenge that is answered becomes a fight.
+// The open world: everybody walks around in one hall, and a challenge that is answered becomes a fight.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFloor, createRecorder, Shadow } from '../src/game/floor.js'
 import { Match, IN } from '../src/sim/match.js'
+import { clear, createReport, createRoam, floorAt, near, spot, Trace, RUN } from '../src/game/roam.js'
 import { table } from './table.js'
 
 // a small copy of the server (marginsystems/owa-realtime, src/floor.ts), with as many players as one likes
 function server() {
   const all = []
   const tell = (p, d) => p.open && p.socket.onmessage({ data: JSON.stringify(d) }), here = (but) => all.filter((q) => q !== but && q.open && q.on)
-  const card = (p) => ({ id: p.id, name: p.name, x: null, fighter: p.hello.fighter, at: [-1.25, 1.25] })
+  const card = (p) => ({ id: p.id, name: p.name, x: null, fighter: p.hello.fighter, at: p.at })
   function hear(p, d) {
     p.sent.push(d); const other = all.find((q) => q.id === d.to && q.on)
-    if (d.t === 'hello') { p.hello = d; if (d.mode !== 'floor') return tell(p, { t: 'waiting', code: 'XYA8K3DP' }); p.on = true; tell(p, { t: 'floor', id: p.id, players: here(p).map(card) }); for (const q of here(p)) tell(q, { t: 'came', player: card(p) }) }
+    if (d.t === 'hello') { p.hello = d; if (d.mode !== 'world') return tell(p, { t: 'waiting', code: 'XYA8K3DP' }); p.on = true; p.at = d.at; tell(p, { t: 'floor', id: p.id, players: here(p).map(card) }); for (const q of here(p)) tell(q, { t: 'came', player: card(p) }) }
+    else if (d.t === 'at') { p.at = d.p; for (const q of here(p)) tell(q, { ...d, id: p.id }) }
     else if (d.t === 'do') for (const q of here(p)) tell(q, { ...d, id: p.id })
+    else if (d.t === 'ask' && other.hello.rules !== p.hello.rules) tell(p, { t: 'no', id: d.to, version: true })
     else if (d.t === 'ask') { p.asks = other; tell(other, { t: 'ask', id: p.id, ms: 20000 }) }
     else if (d.t === 'no') tell(other, { t: 'no', id: p.id })
     else if (d.t === 'unask') tell(p.asks, { t: 'unask', id: p.id })
@@ -43,7 +46,7 @@ test('what somebody does looks the same in the other browsers, also over an unev
   const plan = [[40, IN.R], [30, 0], [3, IN.A], [12, 0], [3, IN.B], [40, 0], [30, IN.L], [2, IN.U | IN.R], [70, 0], [3, IN.C], [90, 0], [3, IN.S], [120, 0]], keys = plan.flatMap(([n, k]) => Array(n).fill(k))
   const did = [[], []], note = (list, f) => { if (f.def && list.at(-1) !== f.id + f.count) list.push(f.id + f.count) }; let most = 0, n = 0, bytes = 0
   for (let i = 0; i < keys.length + 200; i++) {
-    record.step(keys[i] || 0, mine); record.idle(1 / 60, mine); mine.step(keys[i] || 0, 0); note(did[0], mine.f[0])
+    mine.f[1].invincible = 9; record.step(keys[i] || 0, mine); mine.step(keys[i] || 0, 0); note(did[0], mine.f[0])
     // packs arrive two or three at a time
     if (i % 17 === 0) for (const d of post.splice(0)) { shadow.hear(d); n++; bytes += JSON.stringify(d).length }
     shadow.step(1 / 60); note(did[1], shadow.f); most = Math.max(most, Math.abs(shadow.f.x - shadow.f.prevX))
@@ -61,37 +64,48 @@ test('who comes jumps down from the walkway, who goes jumps up again', () => {
   s.step(.5); s.leap(); t = 0; while (!s.gone && t < 3) { s.step(1 / 60); t += 1 / 60 } assert.ok(t < 1, `gone after ${t} s`); assert.ok(s.f.y > 3.4)
 })
 
-test('everybody loads into one world, Space challenges, Space answers, and the fight begins', async () => {
+test('everybody walks into one world, Space challenges, Space answers, and the fight begins', async () => {
   const s = server(), ann = s.join('Ann'), bob = s.join('Bob'), cid = s.join('Cid')
-  await ann.into('sable'); assert.equal(ann.line.hello.mode, 'floor'); assert.equal(ann.signs.what, 'alone'); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.g.match.training, true)
+  await ann.into('sable'); assert.equal(ann.line.hello.mode, 'world'); assert.equal(ann.signs.what, 'alone'); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.g.flow.kind, 'world')
+  // no fight waits there: no bars, no choice of fighters on the way
+  assert.equal(ann.ui.bars, false); assert.ok(!ann.seen.includes('select')); assert.equal(ann.g.pair[0], 'sable')
   await bob.into('mako'); await cid.into('sable'); for (const p of [ann, bob, cid]) p.run(.2)
   assert.deepEqual(ann.g.flow.others.map((g) => g.name), ['Bob', 'Cid']); assert.equal(ann.signs.what, 'near'); assert.equal(ann.signs.tags.length, 2)
-  bob.g.tap(0, IN.A); bob.run(.3); assert.ok(ann.g.flow.others[0].shadow.line.length, 'Ann hears what Bob does')
+  // Bob walks, and Ann sees him walk
+  const him = ann.g.flow.others[0], from = him.trace.now.x, was = bob.g.flow.me.x; Object.assign(bob.g.flow.me, { x: 0, z: 1 }); bob.key('KeyD'); for (let i = 0; i < 60; i++) { bob.run(1 / 60); ann.run(1 / 60) } bob.key('KeyD', false)
+  assert.ok(bob.g.flow.me.x > 2.2, `Bob walked to ${bob.g.flow.me.x} from ${was}`); for (let i = 0; i < 40; i++) { bob.run(1 / 60); ann.run(1 / 60) }
+  // and the blow he shows
+  bob.g.tap(0, IN.A); bob.run(.3); assert.ok(him.shadow.line.length, `Ann hears what Bob does, he was at ${from}`)
   // no thank you
   ann.g.act('meet', { id: ann.g.flow.others[1].id }); ann.run(.05); cid.run(.05); assert.equal(ann.signs.what, 'wait'); assert.equal(cid.signs.what, 'asked'); assert.equal(cid.signs.name, 'Ann')
   cid.key('Backspace'); ann.run(.05); assert.match(ann.signs.head, /not now/); assert.equal(ann.signs.what, 'near')
   // taken back
-  ann.key('Space'); bob.run(.05); assert.equal(bob.signs.what, 'asked'); ann.key('Backspace'); bob.run(.05); assert.equal(bob.signs.what, 'near')
+  ann.g.act('meet', { id: him.id }); bob.run(.05); assert.equal(bob.signs.what, 'asked'); ann.key('Backspace'); bob.run(.05); assert.equal(bob.signs.what, 'near')
   // and yes
-  ann.key('Space'); ann.run(.05); bob.run(.05); assert.equal(ann.signs.name, 'Bob'); bob.key('Space')
+  ann.g.act('meet', { id: him.id }); ann.run(.05); bob.run(.05); assert.equal(ann.signs.name, 'Bob'); bob.key('Space')
   await ann.wait(); await bob.wait(); cid.run(.1)
-  assert.deepEqual(cid.g.flow.others, [], 'both have left the practice world'); assert.equal(cid.g.flow.place, 'fight')
+  assert.deepEqual(cid.g.flow.others, [], 'both have left the hall'); assert.equal(cid.g.flow.place, 'fight')
   assert.equal(ann.g.flow.kind, 'online'); assert.equal(bob.g.flow.kind, 'online'); assert.deepEqual([ann.g.flow.side, bob.g.flow.side], [0, 1]); assert.equal(ann.g.match.training, false)
   for (const p of [ann, bob]) { p.run(.1); assert.equal(p.signs, null); assert.deepEqual(p.g.flow.others, []) }
-  // one leaves: the other is back among the others, with the own fighter on the left
-  ann.g.act('pause'); ann.g.act('practice'); await ann.wait(); await bob.wait(); for (const p of [ann, bob, cid]) p.run(.1)
-  assert.match(bob.signs.text, /left/); assert.equal(bob.signs.what, 'off'); assert.equal(bob.g.flow.kind, 'training'); assert.equal(bob.g.pair[0], 'mako'); assert.equal(ann.g.pair[0], 'sable')
+  // one leaves: the other is back among the others, with the own fighter
+  ann.g.act('pause'); ann.g.act('world'); await ann.wait(); await bob.wait(); for (const p of [ann, bob, cid]) p.run(.1)
+  assert.match(bob.signs.text, /left/); assert.equal(bob.signs.what, 'off'); assert.equal(bob.g.flow.kind, 'world'); assert.equal(bob.g.pair[0], 'mako'); assert.equal(ann.g.pair[0], 'sable')
   assert.equal(cid.g.flow.others.length, 2); assert.equal(bob.g.flow.others.length, 2)
   bob.run(3.2); assert.equal(bob.signs.what, 'near', 'then the line offers a fight again')
 })
 
-test('without a connection one trains alone, and finds the others again by itself', async () => {
+test('without a connection one goes on walking, and finds the others again by itself', async () => {
   const s = server(), ann = s.join('Ann'), bob = s.join('Bob'); await ann.into(); await bob.into('mako'); ann.run(.1); assert.equal(ann.g.flow.others.length, 1)
-  const m = ann.g.match; ann.break(); ann.run(.1); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.signs.what, 'off'); assert.deepEqual(ann.g.flow.others, [])
-  ann.run(3); await ann.wait(); ann.run(.1); assert.equal(ann.lines.length, 2); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.others.length, 1)
-  // a new round of training keeps the connection, the title ends it
-  ann.g.act('pause'); ann.g.act('restart'); await ann.wait(); ann.run(.1); assert.equal(ann.lines.length, 2); assert.equal(ann.g.flow.others.length, 1)
+  const m = ann.g.match; ann.break(); ann.run(.1); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.signs.what, 'off'); assert.equal(ann.signs.text, 'Reconnecting…'); assert.deepEqual(ann.g.flow.others, [])
+  Object.assign(ann.g.flow.me, { x: 1, z: 2.5 }); Object.assign(bob.g.flow.me, { x: -3, z: 0 }); const was = ann.g.flow.me.x; ann.key(was > 0 ? 'KeyA' : 'KeyD'); ann.run(.4); ann.key(was > 0 ? 'KeyA' : 'KeyD', false); assert.ok(Math.abs(ann.g.flow.me.x - was) > .5)
+  ann.run(1); await ann.wait(); ann.run(.1); assert.equal(ann.lines.length, 2); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.others.length, 1)
+  assert.deepEqual(ann.line.hello.at, spot(ann.g.flow.me), 'and stands where they stood')
+  // the title ends it
   ann.g.act('pause'); ann.g.act('title'); await ann.wait(); bob.run(.1); assert.equal(ann.g.flow.connected, false); assert.deepEqual(bob.g.flow.others, []); ann.run(5); await ann.wait(); assert.equal(ann.lines.length, 2)
+})
+
+test('a page that is looked at again does not wait for its next try', async () => {
+  const s = server(), ann = s.join('Ann'); await ann.into(); ann.break(); for (const f of ann.page.listeners.visibilitychange) f(); await ann.wait(); assert.equal(ann.lines.length, 2); ann.run(.1); assert.equal(ann.signs.what, 'alone')
 })
 
 test('a challenge in the pause is told and can be answered afterwards, and one that runs out is over on both sides', async () => {
@@ -101,10 +115,45 @@ test('a challenge in the pause is told and can be answered afterwards, and one t
   s.tell(ann.line, { t: 'no', id: bob.line.id, late: true }); ann.run(.1); assert.match(ann.signs.head, /did not answer/)
 })
 
+test('somebody with an older version is seen, and a challenge says what is wrong', async () => {
+  const s = server(), ann = s.join('Ann'), bob = s.join('Bob'); await ann.into(); await bob.into('mako'); bob.line.hello.rules = 'older'; ann.run(.1); assert.equal(ann.signs.what, 'near'); ann.key('Space'); ann.run(.05)
+  assert.match(ann.signs.head, /another version. Reload/); assert.equal(ann.signs.what, 'near')
+})
+
 test('the nearest one is challenged, and who sends nothing any more is not', () => {
-  const said = [], floor = createFloor({ net: { say() {}, ask: (id) => said.push(id) }, ring() {}, partner: () => 'mako' }), at = (id, x) => ({ id, name: id, fighter: 'sable', at: [x, x + 2] }), m = { f: [{ x: 0, state: 'idle', vx: 0 }, { x: 2 }] }
-  floor.enter({ players: [at('near', .5), at('far', 4)] }); floor.update(.1, m); assert.equal(floor.near.id, 'near'); assert.equal(floor.look().head, '3 fighters here')
-  for (let i = 0; i < 80; i++) { floor.did({ id: 'far', x: 4, d: 6, k: [0, 1] }); floor.update(.1, m) } assert.equal(floor.near.id, 'far'); floor.meet(); assert.deepEqual(said, ['far'])
+  const said = [], floor = createFloor({ net: { say() {}, ask: (id) => said.push(id) }, ring() {}, partner: () => 'mako' }), at = (id, x) => ({ id, name: id, fighter: 'sable', at: [x, 1, 0, 0, 0] }), me = { x: 0, z: 1, yaw: 0, speed: 0 }
+  floor.enter({ players: [at('near', .5), at('far', 4)] }); floor.update(.1, me); assert.equal(floor.near.id, 'near'); assert.equal(floor.look().head, '3 fighters here')
+  for (let i = 0; i < 80; i++) { floor.at({ id: 'far', p: [4, 1, 0, 0, 0], s: i / 10 }); floor.update(.1, me) } assert.equal(floor.near.id, 'far'); floor.meet(); assert.deepEqual(said, ['far'])
+})
+
+// ---- walking
+const still = () => ({ state: 'idle', x: -3, prevX: -3 }), go = (roam, keys, n, f = still(), people) => { for (let i = 0; i < n; i++) roam.step(keys, f, people) }
+test('one walks the way one presses, turns into it, and stands still again', () => {
+  const roam = createRoam(() => .5), { me } = roam; roam.enter(); Object.assign(me, { x: 0, z: 0, yaw: 0 }); go(roam, IN.R, 60)
+  assert.ok(Math.abs(me.speed - RUN) < .1, String(me.speed)); assert.ok(Math.abs(me.yaw) < .05); const x = me.x; go(roam, IN.D, 40); assert.ok(me.z > 1.4); assert.ok(Math.abs(near(me.yaw, -Math.PI / 2)) < .1, String(me.yaw)); assert.ok(me.x < x + .8)
+  go(roam, 0, 40); assert.equal(me.speed, 0); go(roam, IN.R | IN.U, 60); assert.ok(me.speed < RUN + .05, 'not faster across')
+})
+test('nobody gets through a wall, a barrel, or out of the hall, whatever is pressed', () => {
+  let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, roam = createRoam(chance), { me } = roam; roam.enter(); let far = 0
+  for (let n = 0; n < 900; n++) { const keys = [IN.R, IN.L, IN.U, IN.D, IN.R | IN.D, IN.L | IN.D, IN.L | IN.U, IN.R | IN.U][Math.floor(chance() * 8)]; for (let i = 0; i < 40; i++) { const { x, z } = me; roam.step(keys, still()); assert.ok(Math.hypot(me.x - x, me.z - z) < .75, 'no jump'); assert.ok(Math.abs(me.x) <= 13 && me.z >= -5.1 && me.z <= 8.1); assert.ok(!(Math.abs(me.x) > 5 && Math.abs(me.x) < 9 && me.z < 2.9), `among the crowd at ${me.x} ${me.z}`); assert.ok(me.y <= 0 && me.y >= -.45); far = Math.max(far, Math.abs(me.x)) } }
+  assert.ok(far > 11, `got as far as ${far}`)
+})
+test('two do not stand inside each other, and somebody new appears where there is room', () => {
+  const roam = createRoam(), { me } = roam; for (let i = 0; i < 200; i++) { const r = createRoam(); r.enter(); assert.deepEqual(clear(r.me.x, r.me.z, [0, 0]), [r.me.x, r.me.z]); assert.equal(floorAt(r.me.x, r.me.z), 0) }
+  roam.enter(); Object.assign(me, { x: 0, z: 1 }); go(roam, IN.R, 90, still(), [{ x: 1.5, z: 1.02 }]); assert.ok(Math.hypot(me.x - 1.5, me.z - 1.02) > .4)
+})
+test('a blow goes the way one looks, and walking waits for its end', () => {
+  const roam = createRoam(() => .5), { me } = roam, f = still(); roam.enter(); Object.assign(me, { x: 0, z: 0, yaw: -Math.PI / 2 }); assert.equal(roam.step(IN.A | IN.R, f), IN.A, 'the match hears the blow and not the way'); f.state = 'attack'; for (let i = 0; i < 20; i++) { f.x += .02; roam.step(IN.R, f) }
+  assert.ok(me.z > .3 && Math.abs(me.x) < .05, `${me.x} ${me.z}`); f.state = 'idle'; roam.step(0, f); assert.equal(f.x, -3, 'the lane starts over')
+  assert.equal(me.dance, false); roam.step(IN.S, f); assert.equal(me.dance, true); go(roam, IN.L, 3, f); assert.equal(me.dance, false)
+})
+test('the others are seen where they are, smoothly, over an uneven line', () => {
+  const roam = createRoam(() => .5), { me } = roam, post = [], report = createReport((d) => post.push(d)); roam.enter(); Object.assign(me, { x: -4, z: 0, yaw: 0 }); const trace = new Trace(spot(me)); let most = 0, off = 0, n = 0, seed = 3; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, line = []
+  for (let i = 0; i < 60 * 8; i++) {
+    const t = i / 60; roam.step(i < 90 ? IN.R : i < 200 ? IN.D : i < 330 ? IN.L : 0, still()); report.step(1 / 60, me, t + 1000); for (const d of post.splice(0)) { n++; line.push([Math.max(line.at(-1)?.[0] || 0, t + .06 + chance() * .09), d]) } while (line.length && line[0][0] <= t) { const [, d] = line.shift(); trace.hear(d.p, d.s, t) }
+    const { x, z } = trace.now; trace.step(t, 1 / 60); most = Math.max(most, Math.hypot(trace.now.x - x, trace.now.z - z)); off = Math.max(off, Math.hypot(trace.now.x - me.x, trace.now.z - me.z))
+  }
+  assert.ok(most < .12, `a jump of ${most} m`); assert.ok(off < 1.35, `${off} m behind`); assert.ok(Math.hypot(trace.now.x - me.x, trace.now.z - me.z) < .03); assert.equal(trace.now.speed, 0); assert.ok(n < 75, `${n} messages in eight seconds`)
 })
 
 test('a message with an endless run fills no memory', () => {
@@ -112,9 +161,6 @@ test('a message with an endless run fills no memory', () => {
   for (let i = 0; i < 40; i++) s.hear({ x: 0, d: 1, k: [0, 1e9] }); assert.ok(s.line.length <= 301, String(s.line.length))
 })
 
-test('who pauses in the middle of a move is still here for the others', () => {
-  const sent = [], r = createRecorder((message) => sent.push(message)), m = new Match('wren', 'mako', { send() {} }, { training: true }); m.start(1); m.fight()
-  for (let i = 0; i < 3; i++) { r.step(IN.R, m); m.step(IN.R, 0) } assert.equal(sent.length, 0)
-  for (let i = 0; i < 60 * 7; i++) r.idle(1 / 60, m)
-  assert.deepEqual(sent[0].k, [IN.R, 3], 'the steps before the pause arrive'); assert.ok(sent.length >= 3, 'and then a sign of life every two seconds')
+test('who only stands there still gives a sign of life every two seconds', () => {
+  const sent = [], r = createReport((d) => sent.push(d)), me = { x: 1, z: 2, yaw: 0, speed: 0 }; for (let i = 0; i < 60 * 7; i++) r.step(1 / 60, me, i / 60); assert.equal(sent.length, 4); assert.deepEqual(sent[0].p, [1, 2, 0, 0, 0])
 })
