@@ -173,6 +173,8 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     }
     // a line that is longer than the column takes two rows, and everything under it makes room
     const room = () => { const h = sub.now.offsetHeight; if (h) sub.box.style.height = h + 'px' }
+    // the line under the big word says something else, as long as it takes
+    s.say = (text) => { if (now !== s) return; sub.set(text); room() }
     const lines = (text) => text.split(/ (?=WINS$)/)
     s.came = () => fonts().then(() => { if (now !== s) return; room(); cast ||= casting(foundry, name, lines(s.text), { px: 'high', align: 'left' }, { heat: 1.4, pour: 0 }, (w) => { w.v.to({ pour: 1 }, { f: 1.2, z: 1 }); w.v.to({ heat: 0 }, { f: .7, z: 1 }, .35); w.v.to({ sweep: 1.8 }, { f: .5, z: 1 }, .7); later(.1, () => w.spark(50, .7)) }); cast.show(); for (const w of rows) { w.size(); w.set(w.goal) } })
     s.words = () => [...WHO.map((w) => `${NAME(w)} wins`), 'Draw'].map((t) => casting(foundry, name, lines(t.toUpperCase()), { px: 'high' }).spec())

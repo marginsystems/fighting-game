@@ -141,7 +141,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     const load = (bring(), coming), start = (change) => { coming = null; swap(() => { if (change && !change()) pair = game.pair; stand('fight') }); names() }
     if (!load) return start()
     const mine = ++turn
-    if (!load.there) safe(() => ui.toast?.('Your next rival is on the way'))
+    if (!load.there) safe(() => ui.resultLine?.(`${name(load.ids[1])} is on the way`))
     load.go.then(apply => {
       if (mine !== turn || place !== 'result') return
       if (apply) pair = load.ids

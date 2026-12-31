@@ -399,3 +399,15 @@ test('a round that no last blow has decided says who gets it and why', async () 
   t = await start('versus'); left(t, .5, .4); assert.equal(t.lines.at(-1), 'Sable has more health left and wins the round', 'two people at one game are called by name')
   t = await start('ladder'); t.g.match.draw({ x: 0, y: 1 }); t.run(.5); assert.equal(t.said.at(-1), 'double'); assert.equal(t.lines.length, 0, 'the fall belongs to the picture'); t.run(1); assert.equal(t.lines.at(-1), 'Both get the round')
 })
+
+test('a rival who is still loading is announced under the big word until they are there, and a second press changes nothing', async () => {
+  const wait = async (fails = false, early = false) => {
+    const t = table({ roster: ['sable', 'mako', 'ranger'] }), { g } = t; t.lines = []; t.ui.resultLine = (text) => t.lines.push(text); let come = null, asked = 0
+    g.preparePair = (ids) => ids.includes('ranger') ? new Promise((go, no) => { asked++; come = () => (fails ? no(new Error('no line')) : go(() => { t.world.cast = ids.map((who) => ({ who, body: { hurt() {} } })); return true })) }) : Promise.resolve(() => { t.world.cast = ids.map((who) => ({ who, body: { hurt() {} } })); return true })
+    await t.enter(); await twice(t); t.until(() => t.ui.open === 'result', 20); t.run(1.2); if (early) { come(); await t.soon() }
+    g.act('rematch'); await t.soon(); return { t, g, come: async () => { come(); for (let i = 0; i < 4; i++) { await t.soon(); t.run(.1) } }, get asked() { return asked } }
+  }
+  const a = await wait(); assert.deepEqual(a.t.lines, ['Dawn Mage is on the way']); a.t.run(12); assert.equal(a.g.flow.place, 'result'); a.g.act('rematch'); await a.t.soon(); assert.equal(new Set(a.t.lines).size, 1); assert.equal(a.asked, 1, 'loaded once'); await a.come(); assert.equal(a.g.match.f[1].kit, 'ranger'); assert.notEqual(a.g.flow.place, 'result')
+  const b = await wait(true); await b.come(); assert.notEqual(b.g.flow.place, 'result'); assert.equal(b.g.match.f[1].kit, 'mako', 'who cannot be loaded does not come')
+  const c = await wait(false, true); assert.deepEqual(c.t.lines, [], 'nobody waits, nothing to say')
+})

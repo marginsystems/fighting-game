@@ -99,6 +99,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; if (told) hinting(); touch.calm(!!text && touch.on && meet(spot(news.firstChild), spot(touch.stop), 2), 'note'); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)
       return new Promise((go) => later(seconds, () => { if (mine === turn) { noted = false; touch.calm(false, 'note'); toast.to({ y: from * 8, o: 0 }, SNAP); if (told) hinting() } go() }))
     },
+    // resultLine(text): the line under the big word of the result says something else, as long as it takes
     // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]], tip: { text: 'Press [A]', why } })
     title(d) { clean(); kit.show('title', d) },
     lobby(d) { clean(); lobby(d) },
@@ -108,7 +109,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     versus: Object.assign((a, b, o) => { clean(); kit.close(); hud.show(false); touch.show(false); return versus.show(a, b, o) }, { skip: () => versus.clear() }),
     // a press goes on: says so in the lower bar, with the key of the device
     skip(on, device) { if (on) pass.set(device || nav.device, () => (device === 'touch' ? ['Skip'] : [...keyed(device === 'pad' ? '[A]' : '[Enter]'), 'Skip'])); passing = !!on; next.style.pointerEvents = on ? 'auto' : 'none'; next.setAttribute('aria-hidden', String(!on)); gone.to(on ? { y: 0, o: 1 } : { y: 8, o: 0 }, SNAP) },
-    pause(d) { kit.show('pause', d) }, moves(who) { kit.show('moves', { who }, !!kit.now) }, settings(values) { if (values) ui.set(values); kit.show('settings', {}, !!kit.now) }, options(values) { if (values) ui.set(values); kit.show('options', {}, !!kit.now) }, result(d) { clean(); kit.show('result', d) },
+    pause(d) { kit.show('pause', d) }, moves(who) { kit.show('moves', { who }, !!kit.now) }, settings(values) { if (values) ui.set(values); kit.show('settings', {}, !!kit.now) }, options(values) { if (values) ui.set(values); kit.show('options', {}, !!kit.now) }, result(d) { clean(); kit.show('result', d) }, resultLine(text) { if (kit.now?.name === 'result') kit.now.say(text) },
     // the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.js gives them
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
