@@ -3,7 +3,7 @@
 // ready() waits for them without holding the page. After that the picture is drawn for real.
 import * as THREE from 'three'
 
-export function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
+function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
 
 // Chrome builds the shaders of a page on a few threads, and on the same ones what it needs itself to draw the page. While a new pair keeps all of them busy and the page shows something it has not shown before,
 // such as a notice, the whole page stands still until the last shader is done: 15 s on a machine with four cores. So while somebody plays one thread stays free, and the programs wait here for their turn.

@@ -15,7 +15,6 @@ import { Aim, behind, blows } from '../anim/mocap/aim.js'
 import { EDGE, BARS, away } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Skills, leaves } from './skills.js'
-import { harden as stoned } from '../fighter/shared/craft.js'
 import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
 import { sparing } from './sparing.js'
@@ -111,8 +110,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   // Built is not enough: a card makes its own code for a program when something is drawn with it for the first time (ahead.js). So each body is drawn in stone once, right before an ordinary picture that covers it (render)
   const wear = []; let over = false; const inRing = (b) => !over && cast.find((h) => h.body === b), double = (b) => skills.statue.find((s) => s?.body === b), inStone = (b) => new Set([...b.craft.of(), ...(double(b)?.shadows() || [])])
   function dressed(b, draw) {
-    const s = double(b), seen = s?.group.visible, own = b.craft.of(), old = gl.getRenderTarget(); for (const m of own) stoned(m, true); if (s) { s.throws(true); s.group.visible = true } b.lamps?.ready?.(b)
-    try { draw() } finally { for (const m of own) stoned(m, false); if (s) { s.throws(s.rich); s.group.visible = seen } b.lamps?.ready?.(b); gl.setRenderTarget(old) }
+    const s = double(b), seen = s?.group.visible, old = gl.getRenderTarget(); b.craft.wear(true); if (s) { s.throws(true); s.group.visible = true } b.lamps?.ready?.(b)
+    try { draw() } finally { b.craft.wear(false); if (s) { s.throws(s.rich); s.group.visible = seen } b.lamps?.ready?.(b); gl.setRenderTarget(old) }
   }
   async function harden() {
     if (over || !cast.some((h) => leaves(h.id))) return; const { ahead } = world, todo = cast.map((h) => h.body).filter((b) => b.craft && !b.craft.ready && !b.craft.building); if (!todo.length) return

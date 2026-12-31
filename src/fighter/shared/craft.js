@@ -7,6 +7,7 @@
 //   uStone: how much of it is stone, which stone. 0 to .5: grey grows over it, still in its own programs. .5 to 1: cracks and grain come out of the grey
 //   uBreak: seconds since it broke, the way the blow pushes along x, how hard
 import * as THREE from 'three'
+import { FRAGMENT, bind } from './glsl.js'
 
 const TOP = 'uniform vec2 uAsh, uStone; float ashLeft = 9., stoneK = 0.; vec3 stoneLit = vec3(0.);'
 const NOISE = /* glsl */`
@@ -93,14 +94,15 @@ export const BARE = { tZone: { value: blank }, uFine: { value: new THREE.Vector4
 export const isRock = (m) => !!m?.defines && 'STONE' in m.defines
 export function harden(m, on) {
   if (!m || on === isRock(m)) return; const own = m.userData
-  if (on) { own.soft = { defines: m.defines, side: m.side, blending: m.blending, premultipliedAlpha: m.premultipliedAlpha, alphaToCoverage: m.alphaToCoverage }; const { LOW, BLIND, BALLS, EYES } = m.defines || {}; if (own.coat) m.defines = { ...m.defines, STONE: '' }; else Object.assign(m, { defines: { STANDARD: '', STONE: '', ...(LOW === undefined ? {} : { LOW }), ...(BLIND === undefined ? {} : { BLIND }), ...(BALLS === undefined || EYES !== undefined ? {} : { BALLS }) }, side: THREE.DoubleSide, blending: THREE.NoBlending, premultipliedAlpha: true, alphaToCoverage: false }) }
+  if (on) { own.soft = { defines: m.defines, side: m.side, blending: m.blending, premultipliedAlpha: m.premultipliedAlpha, alphaToCoverage: m.alphaToCoverage }; const { LOW, BLIND, BALLS, EYES } = m.defines || {}; Object.assign(m, { defines: { STANDARD: '', STONE: '', ...(LOW === undefined ? {} : { LOW }), ...(BLIND === undefined ? {} : { BLIND }), ...(BALLS === undefined || EYES !== undefined ? {} : { BALLS }) }, side: THREE.DoubleSide, blending: THREE.NoBlending, premultipliedAlpha: true, alphaToCoverage: false }) }
   else { Object.assign(m, own.soft); own.soft = null }
   m.needsUpdate = true
 }
-// of(): every surface of the body that can wear it. ready: it is built (view/world.js), before that nobody is sent to the driver for it. on: there is grey or stone to see
+// of(): every surface of the body that can wear it, and what draws it then. wear(): puts it on or takes it off, whatever the body does. ready: it is built (view/world.js), before that nobody is sent to the driver for it. on: there is grey or stone to see
 class Hard {
   constructor(of, k) { this.of = of; this.k = k; this.ready = this.building = this.on = this.rock = false }
-  show(rock) { if (this.rock === rock) return; this.rock = rock; for (const m of this.of()) harden(m, rock) }
+  show(rock) { if (this.rock === rock) return; this.rock = rock; this.wear(rock) }
+  wear(on) { for (const m of this.of()) harden(m, on) }
   // how much of the body is stone
   stone(k) { this.k.value.x = k; this.on = k > 0; this.show(this.ready && k >= .5) }
   ash() {}
@@ -114,27 +116,56 @@ export class Craft extends Hard {
   ash(k, heat = 1) { this.u.uAsh.value.set(k, heat) }
 }
 
-// The same stone on a body with ordinary three.js materials, which has no chapters of its own (Dawn Mage). Before its first picture; k is shared by all of its surfaces
-// at once: the stone is in its programs from the start. Direct3D builds them twice as long then, so there it comes later like everybody else's. Every other card does not mind how long a program is, but each one more costs it up to .5 s
-export function coat(meshes, at_once = false, k = { value: new THREE.Vector2(0, 3) }) {
-  const all = new Set(meshes.flatMap((mesh) => mesh.material))
-  for (const m of all) {
-    const compile = m.onBeforeCompile, key = m.customProgramCacheKey(); m.userData.coat = true; if (at_once) m.defines = { ...m.defines, STONE: '' }
-    m.customProgramCacheKey = () => key + '-stone'
-    m.onBeforeCompile = (shader, renderer) => {
-      compile.call(m, shader, renderer); shader.uniforms.uStone = k
-      // metres in the pose it was made in, whatever units the file has
-      shader.vertexShader = 'varying vec3 vRock;\n' + shader.vertexShader.replace('#include <skinning_vertex>', `#ifdef USE_SKINNING\n vRock = (bindMatrix * vec4(transformed, 1.)).xyz;\n#else\n vRock = (modelMatrix * vec4(transformed, 1.)).xyz;\n#endif\n#include <skinning_vertex>`)
-      shader.fragmentShader = 'uniform vec2 uStone; float rockK = 0.; varying vec3 vRock;\n' + shader.fragmentShader.replace('void main() {', `#ifdef STONE\n${NOISE}\n${LOOK}\n#endif\nvoid main() {`).replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-if (uStone.x > 0.) {
-  float at = uStone.x * 2.6 - .1 - (${GROW('vRock')}); vec3 was = diffuseColor.rgb; rockK = smoothstep(-.08, .08, at); diffuseColor.rgb = mix(was, .74 * mix(vec3(.50, .48, .445), ${PLAIN('was')}, smoothstep(-.02, .2, at)), rockK); roughnessFactor = mix(roughnessFactor, .9, rockK);
-  #ifdef STONE
-  float rich = smoothstep(.5, 1., uStone.x); if (rich > 0.) {
-    vec3 col, n, flat_ = normalize(normal); float rough, shut; craftStone(vRock, was, flat_, flat_, inverseTransformDirection(flat_, viewMatrix).y, col, n, rough, shut);
-    diffuseColor.rgb = mix(diffuseColor.rgb, .74 * col * shut, rich); normal = normalize(mix(normal, n, rich)); roughnessFactor = mix(.9, rough, rich);          // these surfaces take more of the lamps than the others
+// The same stone on a body with ordinary three.js materials, which has no chapters of its own (Dawn Mage). Before its first picture. Each of its surfaces gets a twin of stone on the same bones: where grey has grown over the body
+// its own surface ends and the twin begins, so that nothing can jump. As a second set of its own nine programs the stone took Windows 10 s longer, and then the first picture with it stood still for 1.4 to 2.5 s
+const ORDINARY = /* glsl */`
+#define STANDARD
+varying vec3 vViewPosition, vRest, vRestN, vWorldAt; varying vec2 vMap; varying vec4 vFlesh; uniform mat3 uMapAt;
+#include <common>
+#include <fog_pars_vertex>
+#include <normal_pars_vertex>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+#include <clipping_planes_pars_vertex>
+//VTOP
+void main() {
+  #include <beginnormal_vertex>
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <defaultnormal_vertex>
+  #include <normal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  vRest = REST; vRestN = normal; vMap = (uMapAt * vec3(uv, 1.)).xy; vFlesh = vec4(0.);
+  #include <skinning_vertex>
+  //VERTEX
+  #include <project_vertex>
+  #include <clipping_planes_vertex>
+  vViewPosition = -mvPosition.xyz; vWorldAt = (modelMatrix * vec4(transformed, 1.)).xyz;
+  #include <fog_vertex>
+}`
+const REST = '(bindMatrix * vec4(transformed, 1.)).xyz'          // metres in the pose it was made in, whatever units the file has
+const grown = (at) => `uStone.x * 2.6 - .1 - (${GROW(at)})`, PALE = 'vec3(.50, .48, .445)'
+const TWIN = [...ROCK, { cut: `float grown = ${grown('vRest')}; if (grown < 0.) discard;`, hurt: `S.col = mix(${PALE}, S.col, smoothstep(-.02, .2, grown)); if (side < 0.) { S.ao /= .45; S.cav /= .25; }` }]          // it never breaks, so nobody sees an inner side but as dark dots along an outline and between sheets of hair
+const layers = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1); layers.needsUpdate = true
+
+class Coat extends Hard {
+  constructor(meshes, k) {
+    super(() => this.twins.map((t) => t.material), k); this.u = { uStone: k, uTwin: { value: 0 } }
+    for (const m of new Set(meshes.map((mesh) => mesh.material))) this.grey(m); this.twins = meshes.filter((mesh) => !mesh.material.transparent).map((mesh) => this.twin(mesh))
   }
-  #endif
-}
+  show(on) { for (const t of this.twins) t.visible = on }
+  wear(on) { this.show(on) }
+  stone(k) { this.k.value.x = k; this.on = k > 0; this.u.uTwin.value = this.on && this.ready ? 1 : 0; this.show(this.on && this.ready) }
+  // grey in its own program, for as long as there is no stone
+  grey(m) {
+    const compile = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + '-stone'
+    m.onBeforeCompile = (s, gl) => {
+      compile.call(m, s, gl); Object.assign(s.uniforms, this.u, m.transparent && { uTwin: { value: 0 } })          // glass has no twin and stays grey
+      s.vertexShader = 'varying vec3 vRock;\n' + s.vertexShader.replace('#include <skinning_vertex>', `vRock = ${REST};\n#include <skinning_vertex>`)
+      s.fragmentShader = 'uniform vec2 uStone; uniform float uTwin; float rockK = 0.; varying vec3 vRock;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+if (uStone.x > 0.) { float at = ${grown('vRock')}; if (uTwin > .5 && at > 0.) discard; rockK = smoothstep(-.08, .08, at); vec3 was = diffuseColor.rgb; diffuseColor.rgb = mix(was, .74 * mix(${PALE}, ${PLAIN('was')}, smoothstep(-.02, .2, at)), rockK); roughnessFactor = mix(roughnessFactor, .9, rockK); }
 metalnessFactor *= 1. - rockK; totalEmissiveRadiance *= 1. - rockK;`).replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
 material.clearcoat *= 1. - rockK;
@@ -144,5 +175,13 @@ material.sheenColor *= 1. - rockK;
 #endif`)
     }
   }
-  const craft = new Hard(() => (at_once ? [] : all), k); craft.ready = at_once; return craft
+  // its shadow stays the one of the body, and so does the blur of its movement
+  twin(mesh) {
+    const own = mesh.material, { map, normalMap } = own, rock = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending, premultipliedAlpha: true }); if (map?.matrixAutoUpdate) map.updateMatrix(); rock.name = 'stone of ' + own.name; rock.defines = { STANDARD: '', STONE: '' }
+    const u = { ...BARE, ...this.u, uShare: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uBreak: { value: new THREE.Vector3() }, tMap: { value: map || blank }, tNormal: { value: normalMap || blank }, tOrm: { value: blank }, tMask: { value: blank }, tDetail: { value: layers }, uHas: { value: new THREE.Vector4(map ? 1 : 0, normalMap ? 1 : 0, 0, 0) }, uMetre: { value: 1 }, uBump: { value: own.normalScale?.x ?? 1 }, uColour: { value: own.color }, uPlain: { value: own.color }, uMapAt: { value: map ? map.matrix : new THREE.Matrix3() } }
+    rock.customProgramCacheKey = () => 'stone of an ordinary body'; rock.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(ORDINARY.replace('REST', () => REST), TWIN, 'rock'); s.fragmentShader = bind(FRAGMENT.rock(), TWIN, 'rock') }
+    const t = new THREE.SkinnedMesh(mesh.geometry, rock); t.name = rock.name; t.bind(mesh.skeleton, mesh.bindMatrix); t.morphTargetInfluences = mesh.morphTargetInfluences; t.morphTargetDictionary = mesh.morphTargetDictionary
+    t.visible = t.frustumCulled = false; t.layers.mask = mesh.layers.mask; t.userData.noBlur = true; t.onBeforeRender = (...x) => mesh.onBeforeRender(...x); mesh.add(t); return t
+  }
 }
+export const coat = (meshes, k = { value: new THREE.Vector2(0, 3) }) => new Coat(meshes, k)

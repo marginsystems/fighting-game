@@ -1,4 +1,5 @@
 // The three moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor.
+import * as THREE from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match, IN, EDGE, STATUE, away } from '../src/sim/match.js'
@@ -189,10 +190,12 @@ test('a surface wears stone only while there is stone to see, never before it is
   assert.deepEqual([skin.defines, skin.side, skin.blending], [cloth.defines, cloth.side, cloth.blending], 'everything of stone shares one program'); assert.ok('LOW' in skin.defines); assert.ok('BALLS' in lids.defines, 'lids stay on the eyeballs'); assert.ok(!('BALLS' in ball.defines), 'which do not make room for themselves')
   craft.reset(); assert.deepEqual(hard(), [false, false, false]); assert.equal(skin.defines, was); assert.deepEqual([skin.side, cloth.side, skin.blending], [0, 2, 1]); assert.equal(craft.u.uStone.value.x, 0)
 })
-test('a body with ordinary materials has the stone from the start where a longer program costs nothing, and later where it does', () => {
-  const body = () => { const material = { defines: { STANDARD: '' }, userData: {}, onBeforeCompile() {}, customProgramCacheKey: () => 'cloth' }; return { material, meshes: [{ material }] } }, now = body(), later = body(), a = coat(now.meshes, true), b = coat(later.meshes)
-  assert.ok(a.ready && isRock(now.material)); assert.ok(!b.ready && !isRock(later.material)); a.stone(1); a.reset(); assert.ok(isRock(now.material), 'it never needs a second program')
-  b.stone(1); assert.ok(!isRock(later.material)); b.reset(); b.ready = true; b.stone(1); assert.ok(isRock(later.material)); b.reset(); assert.deepEqual(later.material.defines, { STANDARD: '' })
+test('a body with ordinary materials gets twins of stone, which stand on the same bones and share one small program', () => {
+  const surface = (name, more = {}) => { const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshPhysicalMaterial({ name, ...more })); m.bind(bones); m.morphTargetInfluences = [0, 1]; return m }, bones = new THREE.Skeleton([new THREE.Bone()]), coatOf = surface('coat'), eye = surface('wet', { transparent: true, opacity: .2 }), craft = coat([coatOf, eye, surface('skin')]), twin = coatOf.children[0]
+  assert.equal(craft.of().length, 2); assert.equal(eye.children.length, 0, 'glass over an eye gets none'); const own = (mesh) => { const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; mesh.material.onBeforeCompile(s); return s.uniforms.uTwin }; assert.notEqual(own(eye), craft.u.uTwin, 'and never makes room for one'); assert.equal(own(coatOf), craft.u.uTwin); assert.equal(twin.skeleton, bones); assert.equal(twin.morphTargetInfluences, coatOf.morphTargetInfluences, 'the face it had')
+  assert.equal(new Set(craft.of().map((m) => m.customProgramCacheKey() + Object.keys(m.defines))).size, 1); assert.ok(craft.of().every(isRock))
+  craft.stone(1); assert.ok(!twin.visible, 'not built yet: plain grey'); assert.equal(craft.u.uTwin.value, 0); craft.reset(); craft.wear(true); assert.ok(twin.visible); craft.wear(false); craft.ready = true
+  craft.stone(.01); assert.ok(twin.visible, 'it grows from the start'); assert.equal(craft.u.uTwin.value, 1); craft.reset(); assert.ok(!twin.visible); assert.equal(craft.u.uTwin.value, 0)
 })
 test('only who burns carries the ash, and nobody carries the stone', () => {
   const text = (c) => ['top', 'cut', 'hurt', 'end'].map((k) => { const t = c.glsl[k]; return typeof t === 'function' ? t('skin') : t || '' }).join('\n'), body = { meshes: [] }, burns = text(new Craft(body, true)), other = text(new Craft(body))
