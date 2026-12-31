@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { stageChoice } from './choice.js'
 import L from './layout.json'
 import D from './furnace.json'
 import { U } from './shade.js'
@@ -25,6 +26,10 @@ function reflections(renderer, pic, bake, into) {
 }
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
+  if (stageChoice() === 'shrine') {
+    const { createShrine } = await import('./shrine/index.js')
+    return createShrine({ renderer, quality, reflection })
+  }
   const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
   const [gltf, dots, grid, raw, picture, night, works, molten, air, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1, mips: false }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air').then((m) => m.createAir?.({ quality, simple })).catch((e) => (console.warn('stage: without the air', e.message), null)), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane'), use('fire').then((m) => m.createFire?.()).catch((e) => (console.warn('stage: without the flames', e.message), null))])
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
