@@ -386,10 +386,17 @@
 [data-shape=tall] .meet-say b { max-width: 7.5em }
 [data-thumbs][data-shape=tall] .meet { bottom: calc(var(--thumbs, 190px) + 14px) }
 /* nobody fights here: the pause button goes up to where the bars were, and nothing burns yet */
-.hold_ { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } [data-floor] .hold_ { translate: 0 calc(-7.9em * var(--u, 1)) } [data-floor][data-shape=mini] .hold_ { translate: 0 -38px }
+.hold_ { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } [data-floor] .hold_ { translate: 0 calc(-7.9em * var(--u, 1)) } [data-floor][data-shape=mini] .hold_ { translate: calc(50vw - 27px - var(--safe-r)) -38px }
 .pad.T > * { transition: opacity .25s } [data-floor] .pad.T { pointer-events: none; background: none } [data-floor] .pad.T > * { opacity: 0 }
 /* the smallest box has room for one thing at a time: the others */
 [data-thumbs][data-shape=mini] .meet { bottom: auto; right: auto; left: calc(10px + var(--safe-l)); top: calc(8px + var(--safe-t)); justify-items: start } [data-thumbs][data-shape=mini] .meet::before { left: 0; width: 100%; translate: none }
+/* the pause button stands in the right corner there, the line ends before it */
+[data-thumbs][data-shape=mini] .meet { width: calc(100% - 66px - var(--safe-l) - var(--safe-r)); grid-template-columns: minmax(0, 1fr) }
+[data-thumbs][data-shape=mini] .meet-line { max-width: 100%; grid-template-columns: minmax(0, 1fr) }
+[data-thumbs][data-shape=mini] .meet-say { min-width: 0; max-width: 100% }
+[data-thumbs][data-shape=mini] .meet-say > span:only-child { white-space: normal; overflow-wrap: anywhere }
+[data-thumbs][data-shape=mini] .meet button { flex: none; max-width: 100% }
+[data-thumbs][data-shape=mini] .meet-go span:last-child { overflow: hidden; text-overflow: ellipsis }
 [data-shape=mini] :is(.meet .head_, .meet-say .does) { display: none } [data-shape=mini] .meet-line { justify-items: start } [data-shape=mini] .meet-say b { max-width: 6.5em } [data-shape=mini] .meet-say { gap: .5em }
 [data-floor][data-thumbs][data-shape=mini] :is(.drill, .numbers) { display: none }
 

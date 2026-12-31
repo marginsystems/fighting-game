@@ -3,7 +3,7 @@ import { move, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { words } from './controls.js'
 
-const LIFT = 1.05, FREE = { wide: .05, tall: .07, low: .08, mini: .1 }          // names that would cover each other stand this much higher, in lines. No name goes above FREE, 0 top to 1 bottom of the picture
+const LIFT = 1.05, FREE = { wide: .05, tall: .07, low: .125, mini: .19 }          // names that would cover each other stand this much higher, in lines. No name goes above FREE, 0 top to 1 bottom of the picture: in the flat frames the pause button and the line are there
 
 const WALK = { keys: 'Walk with W A S D or the arrows', pad: 'Walk with the left stick', touch: 'Walk with the stick on the left' }, TIP = { walk: (L, device) => WALK[device] || WALK.keys, play: (L) => `Hit with ${L.A} ${L.B} ${L.C}, dance with ${L.S}` }
 
