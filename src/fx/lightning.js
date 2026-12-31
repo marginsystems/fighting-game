@@ -10,6 +10,9 @@ const profile = [
 ]
 const blue = [.135,.5,1], bounce = [.17,.36,.61]
 const width = profile.length, capacity = 768
+// The ball: white in its heart, gold like the seal of her palms, and nothing of it left where it ends. Share of the radius, then the light
+const sun = [[0,8.2,7.6,6.4],[.26,5.6,4.6,3.2],[.46,1.9,1.15,.50],[.72,.80,.36,.10],[.96,.46,.19,.05],[1.12,.07,.05,.045],[2.2,0,0,0]]
+const dawn = [1,.70,.36], RISE = 15, BORN = 1.25          // steps until it has its full size, and how high it leaves her hands
 export function createLightning(group, light, flash) {
   const geom = new THREE.BufferGeometry()
   const attr = name => {
@@ -79,25 +82,96 @@ export function createLightning(group, light, flash) {
     }
   }
 
-  // Ball lightning: a white-hot knot in a soft blue glow, fine threads that feel their way to a shell and crawl along it, and now and then one that finds the steel below
-  const spots=Array.from({length:13},(_,i)=>{const y=1-2*(i+.5)/13,a=i*2.399963,c=Math.sqrt(1-y*y);return [c*Math.cos(a),y,c*Math.sin(a)]}), glow=[-1,-1]
-  function ball(s,x,y,z,now,alpha) {
-    const age=s.t+alpha,grown=Math.min(1,.35+age/14),r=s.r*grown,beat=.86+.14*Math.sin(age*.55),end=Math.min(1,Math.max(0,(s.life*60-age)/16)),k=beat*end
-    cast(x,y,z,s.side,4.4*k)
-    if(glow[s.side]!==s.t) { glow[s.side]=s.t; const a=s.t*2.4; flash.add(CORE,x,y,z-.02,Math.cos(a),Math.sin(a),0,.05,r*1.15,r*1.35,.62*k,.30,.62,1); flash.add(CORE,x,y,z+.02,Math.cos(a),Math.sin(a),0,.05,r*.42,r*.5,1.5*k,.72,.88,1) }
-    for(let i=0;i<4;i++) { const a=now*1.9+i*.81,u=Math.cos(a)*r*.30,v=Math.sin(a)*r*.30; arc(x-u,y-v,z,2*u,2*v,.03,7,.070*grown,.035,now+i,1.35*k) }
-    for(let i=0;i<spots.length;i++) {
-      const q=spots[i],turn=age*.021+i,u=q[0]*Math.cos(turn)-q[2]*Math.sin(turn),w=q[0]*Math.sin(turn)+q[2]*Math.cos(turn),far=r*(.94+.10*Math.sin(now*3.1+i*5)),near=(.5+.4*w)*k
-      if((now+i)%4===0) continue          // never all of them at once
-      arc(x+u*r*.10,y+q[1]*r*.10,z,u*far,q[1]*far,w*far*.7,9,.024,.042,now+i*3,near)
-      // where it ends it crawls on along the shell
-      const s2=(i+now)%2?1:-1; arc(x+u*(far+r*.10),y+q[1]*(far+r*.10),z+w*far*.7,-q[1]*r*.42*s2,u*r*.42*s2,0,6,.015,.026,now+i*7,near*.6)
+  // A round light. Its rim is never the same twice, so it boils instead of standing there like a lamp
+  function globe(x,y,z,radius,seed,power) {
+    const steps=26
+    if (used+(steps+3)*width>p.count) return
+    for(let i=-1;i<=steps+1;++i) {
+      const a=Math.max(0,Math.min(steps,i))/steps*Math.PI*2, s=Math.sin(a), u=Math.cos(a)
+      const k=i<0||i>steps?0:power, n=1+.07*Math.sin(a*3+seed*1.9)+.05*Math.sin(a*7-seed*3.1)
+      for(const [share,r,g,b] of sun) {
+        const d=radius*share*(share>.4&&share<1.2?n:1)
+        p.setXYZ(used,x+u*d,y+s*d,z)
+        c.setXYZ(used++,r*k,g*k,b*k)
+      }
     }
-    if(now%5<2) { const a=Math.sin(now*4.3),to=a*.34; arc(x+a*r*.4,y-r*.85,z,to,-(y-r*.85),.10*a,14,.032,.10,now,.8*k); light(x+a*r*.4+to,.08,z+.1,blue,.9*k,1.2,32,{key:1430+s.side}) }
+  }
+  // A filament that crawls over the ball, on a circle that lies as the seed wants it. What runs over the far side is behind the light
+  const crawl=(x,y,z,radius,seed,from,long,thick,power)=>hoop(x,y,z,radius,seed*2.399,Math.sin(seed*5.7)*1.2,from,long,thick,power,.10*Math.sin(seed*3.7+2),false)
+  function hoop(x,y,z,radius,tip,lean,from,long,thick,power,rough,gold) {
+    const steps=12
+    if (used+(steps+1)*width>p.count) return
+    const ct=Math.cos(tip), st=Math.sin(tip), cl=Math.cos(lean), sl=Math.sin(lean)
+    let bx=0, by=0
+    for(let i=0;i<=steps;++i) {
+      const a=from+long*i/steps, edge=i===0||i===steps, w=radius*(1+rough*Math.sin(i*2.73+tip)*Math.sin(i*9.17+tip*3))
+      const u=Math.cos(a)*w, v=Math.sin(a)*w*sl, deep=Math.sin(a)*w*cl
+      const px=u*ct-v*st, py=u*st+v*ct
+      const dx=i?px-bx:-st, dy=i?py-by:ct, l=Math.hypot(dx,dy)||1, gain=edge?0:power*(deep>0?1:.28)
+      bx=px; by=py
+      for(const [offset,r,g,b] of profile) {
+        p.setXYZ(used,x-dy/l*offset*thick+px,y+dx/l*offset*thick+py,z+deep)
+        if(gold) c.setXYZ(used++,b*.70*gain,g*.62*gain,r*.55*gain)
+        else c.setXYZ(used++,r*.55*gain,g*1.05*gain,b*.62*gain)
+      }
+    }
+  }
+  // The ball of lightning in one picture. ring: hoops of gold like her seal, as long as she can still strike it and send it off
+  function ball(x,y,z,radius,dir,now,power,ring) {
+    const seed=Math.floor(now/3), slow=Math.floor(now/7)
+    globe(x,y,z,radius,seed,power)
+    for(let i=0;i<6;i++) crawl(x,y,z+.02,radius*(.92+.05*(i%3)),(i%2?seed:slow)*1.31+i*4.1,now*(.045+.012*i)+i*1.7,1.5+.5*(i%3),radius*.105,power*(i%2?.95:.7))
+    // it reaches for what is near, never down: there is nothing under it
+    for(let i=0;i<4;i++) {
+      const a=(i-1.5)*.95+Math.sin(seed*3.3+i*8.1)*.42, s=Math.cos(a), u=Math.sin(a), far=radius*(.55+.75*Math.abs(Math.sin(seed*1.7+i*2.9)))
+      arc(x+u*radius*.88,y+s*radius*.88,z,u*far,s*far*.8,.03,7,radius*.10,radius*.22,seed+i*3,.62*power)
+    }
+    if(ring) for(let n=0;n<6;n++) hoop(x,y,z,radius*(n<3?1.38:1.26),n<3?.35:-.55,n<3?.62:-.80,(n<3?now:-now)*.05*dir+n*2.094,1.45,radius*.15,power*.95,.015,true)
+  }
+  function shine(x,y,side,power) {
+    light(x,y+.12,1.05,dawn,power*5.6,5.5,32,{key:1430+side})
+    light(x,.42,.5,dawn,1.5*power,2.6,32,{key:1440+side})
   }
 
-  function charge(side,l,r,k,dir,signature) {
+  // It bursts: what held it together runs out to all sides. Real seconds, like the blows
+  const burst=[]
+  function pop(x,y,radius,force) {
+    if(burst.length>3) burst.shift()
+    burst.push({x,y,radius,force,t:0,life:.13+.09*force,seed:burst.length*5+Math.round(x*40)})
+    flash.add(CORE,x,y,.2,0,1,0,.09,radius*.9,radius*2.5*force,1.5*force,1,.80,.46)
+    light(x,y,.5,dawn,4.6*force,5,13)
+    light(x,.16,.1,dawn,.9*force,3,13)
+  }
+  // the ball that was there last: how big it was, and how many seconds it still had
+  const last=[0,1].map(()=>({x:99,y:0,r:0,left:0}))
+  const near=(x,y)=>last.find((q)=>Math.abs(q.x-x)<.4&&Math.abs(q.y-y)<.4)
+  // it leaves her hands without a bang: the light of the palms goes with it
+  function leave(x,dir,radius) {
+    flash.add(CORE,x,BORN,.2,dir,.3,0,.08,radius*.8,radius*1.7,.8,1,.80,.46)
+    light(x,BORN,.5,dawn,2.4,4,12)
+  }
+  function scatter({x,y,radius,force,t,life,seed}) {
+    const k=1-t/life, far=radius*(1.1+1.4*(1-k*k))*force, now=seed+Math.floor(t*30)*3, white=1-t/.10
+    if(white>0) globe(x,y,.16,radius*(1.25-.35*white)*(.6+.4*force),now,white*1.15*Math.min(1,force+.2))
+    for(let i=0;i<9;i++) {
+      const a=i*.698+seed+.5*Math.sin(seed*3+i*5.1), long=far*(.38+.62*Math.abs(Math.sin(seed+i*2.3))), u=Math.cos(a), s=Math.sin(a), at=radius*(.04+.18*(1-k))
+      arc(x+u*at,y+s*at,.14,u*long,s*long,.06*Math.sin(i*3),9,(.034+.026*force)*(.35+.65*k),.10*force,now+i*4,(.5+.8*force)*k)
+    }
+  }
+
+  function charge(side,l,r,k,dir,signature,round=0,now=0) {
     if (k<.12) return
+    if (round) {
+      // the ball comes to be between the palms, and both hands feed it
+      const x=(l[0]+r[0])/2+dir*.05, y=(l[1]+r[1])/2+.02, z=(l[2]+r[2])/2, size=round*(.10+.72*k*k)
+      shine(x,y,side,2.4*k*k)
+      seal(x+dir*.06,y,z,dir,round*(1.5-.45*k),k*2.4,.35+.75*k)
+      globe(x,y,z,size,Math.floor(k*14),.35+.65*k)
+      for(let i=0;i<4;i++) crawl(x,y,z,size*1.02,Math.floor(k*12)*1.3+i*4.1,k*3+i*1.7,1.7,size*.12,k)
+      for(const hand of [l,r]) for(const sign of [-1,1])
+        arc(hand[0],hand[1],hand[2],x-hand[0],y-hand[1]+sign*size*.6,z-hand[2],8,.026,.05*k,Math.floor(k*11)+sign+hand[2],.8*k)
+      return
+    }
     const seed=Math.floor(k*10)+side*7
     const x=(l[0]+r[0])/2+dir*.035, y=(l[1]+r[1])/2, z=(l[2]+r[2])/2
     cast(x,y,z,side,(signature?1.65:.94)*k*k)
@@ -148,13 +222,21 @@ export function createLightning(group, light, flash) {
 
   function draw(shots,alpha=1) {
     for(const m of met) crackle(m)
+    for(const q of last) q.x=99
     held.forEach((h,side)=>{ if(h.t<h.life) current(h,side) })
+    for(const b of burst) scatter(b)
     for(const s of shots) {
       if(s.look!=='lightning')continue
       const x=lerp(s.prevX??s.x,s.x,alpha), y=s.y, d=s.dir
+      if(s.ball) {
+        const t=s.t-1+alpha, born=Math.min(1,.62+t/RISE*.38), left=s.life-t/60, k=Math.min(1,left*2.5), at=y+.012*Math.sin(t*.11), q=last[s.side]
+        q.x=x; q.y=y; q.r=s.r; q.left=left
+        shine(x,at,s.side,3.1*k)
+        ball(x,at,.10,s.r*1.1*born*(.6+.4*k),d,t+s.id*11,k,!!s.sent)
+        continue
+      }
       const span=Math.min(1.38,.18+s.v*Math.max(0,s.t-1+alpha)/60)
       const seed=Math.floor((s.t+alpha)/2)+s.id*5
-      if(s.ball) { ball(s,x,y,.12,seed,alpha); continue }
       cast(x,y,.12,s.side,s.signature?3.3:2.4)
       if(s.signature) seal(x-d*.035,y,.09,d,s.r,(s.t+alpha)*.16,.92)
       arc(x+d*.12,y,.11,-d*span,0,-.06,18,.095,.098,seed,1.2)
@@ -195,10 +277,11 @@ export function createLightning(group, light, flash) {
 
   function pass(seconds) {
     for(const h of held) h.t+=seconds
+    for(let i=burst.length-1;i>=0;i--) if((burst[i].t+=seconds)>=burst[i].life) burst.splice(i,1)
     for(let i=met.length-1;i>=0;i--) if((met[i].t+=seconds)>=met[i].life) met.splice(i,1)
   }
 
-  return { charge, draw, discharge, ready, strike, pass, shock, follow,
-    clear(){mesh.visible=false;used=0;met.length=0;for(const h of held) h.t=9},
+  return { charge, draw, discharge, ready, strike, pass, shock, follow, pop, leave, near,
+    clear(){mesh.visible=false;used=0;met.length=burst.length=0;for(const h of held) h.t=9},
     dispose(){mesh.removeFromParent();geom.dispose();mat.dispose()} }
 }

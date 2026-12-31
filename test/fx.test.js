@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createFx } from '../src/fx/index.js'
+import { createLightning } from '../src/fx/lightning.js'
+import { FIGHTERS } from '../src/sim/moves.js'
 
 test('warm shows the effects once, as often as it is called, and then puts them away', async () => {
   const warn = console.warn; console.warn = () => {}          // node loads no pictures: smoke and splashes stay away, the rest does not need any
@@ -91,4 +93,14 @@ test('a flash that has died has no reach either, here and in the hall: nobody wo
   const fx = createFx({ base: '', quality: 'high' }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); cam.position.set(0, 1.2, 5); scene.add(fx.group, Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: hall })), { name: 'wall' }))
   fx.lamp([1, 1, 0], [1, .5, .2], 3, 5); fx.update(1 / 60, cam); const lit = hall.uFlashAt.value.filter((a) => a.w > 0), on = hall.uFlashCol.value.filter((c) => c.x > 0); assert.ok(lit.some((a) => a.w === 5 && a.x === 1)); assert.equal(lit.length, on.length, 'as many with a reach as give light')
   for (let i = 0; i < 180; i++) fx.update(1 / 60, cam); assert.ok(hall.uFlashCol.value.every((c) => c.x + c.y + c.z === 0)); assert.ok(hall.uFlashAt.value.every((a) => a.w === 0)); fx.dispose()
+})
+
+test('the ball of lightning stays up where one can crouch under it, bursts when it meets somebody and only goes out at its end', () => {
+  const group = new THREE.Group(), l = createLightning(group, () => {}, { add() {} }), ball = { ...FIGHTERS.ranger.moves['bS+'].shots[0], id: 4, side: 0, dir: 1, prevX: 0, x: 0, y: 1.62 }, mesh = group.children[0], { position, color } = mesh.geometry.attributes
+  const seen = (shots, dt = 1 / 60) => { l.draw(shots); const n = mesh.visible ? mesh.geometry.drawRange.count / 6 : 0; let low = 9, light = 0; for (let i = 0; n && i < position.count; i++) { const k = color.getX(i) + color.getY(i) + color.getZ(i); if (i < (n / 6 + 1) * 7 && k > .05) { low = Math.min(low, position.getY(i)); light = Math.max(light, k) } } l.pass(dt); return { low, light } }
+  for (let t = 1; t < ball.life * 60 - 30; t += 3) { const { low, light } = seen([{ ...ball, t }]); assert.ok(light > 5, `step ${t}`); assert.ok(low > 1, `step ${t}: down to ${low}`) }
+  assert.ok(l.near(.2, 1.6).left > .1); assert.equal(l.near(2, 1.6), undefined)
+  seen([{ ...ball, t: ball.life * 60 }]); assert.ok(l.near(0, 1.62).left < .1, 'at its end one knows that it only goes out')
+  seen([]); assert.equal(l.near(0, 1.62), undefined, 'a bolt that ends there later is no ball')
+  l.pop(0, 1.62, .25, 1); assert.ok(seen([]).light > 5); for (let i = 0; i < 20; i++) seen([]); assert.equal(seen([]).light, 0)
 })

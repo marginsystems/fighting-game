@@ -68,11 +68,10 @@ export function createFight(M) {
     for (const q of flying.values()) q.seen = false
     for (const s of m.shots || []) {
       if (s.look === 'lightning') threw[s.side] = s.look
-      let q = flying.get(s.id); if (!q) { q = { seen: true, x: s.x, side: s.side, fire: s.look === 'fire' || s.look === 'arrow', h: null }; flying.set(s.id, q); if (q.fire) { const p = wide(s.x); q.h = M.play('blaze', { at: t, from: .22, db: s.look === 'arrow' ? -9 : s.hot ? -4 : -7, rate: s.look === 'arrow' ? 1.42 * near(.04) : (s.hot ? .92 : 1.08) * near(.04), pan: p, to: p, high: s.look === 'arrow' ? 300 : 90, rise: .05 }) } }
-      q.seen = true; q.x = s.x; if (q.h) M.move(q.h, wide(s.x), t)
-      if (s.ball && !(t < q.spark)) { q.spark = t + .16 + M.r() * .16; M.play('sparks', { at: t, from: M.r() * .3, db: -13, rate: 1.5 + M.r() * .5, high: 900, pan: wide(s.x), last: .2, fall: .1 }) }
+      let q = flying.get(s.id); if (!q) { q = { seen: true, x: s.x, side: s.side, ball: !!s.ball, fire: s.look === 'fire' || s.look === 'arrow', h: null }; flying.set(s.id, q); if (s.ball) { const p = wide(s.x); q.h = M.play('blaze', { at: t, from: .3, db: -8, rate: .56 * near(.03), pan: p, to: p, low: 1100, rise: .12 }); q.due = t } else if (q.fire) { const p = wide(s.x); q.h = M.play('blaze', { at: t, from: .22, db: s.look === 'arrow' ? -9 : s.hot ? -4 : -7, rate: s.look === 'arrow' ? 1.42 * near(.04) : (s.hot ? .92 : 1.08) * near(.04), pan: p, to: p, high: s.look === 'arrow' ? 300 : 90, rise: .05 }) } }
+      q.seen = true; q.x = s.x; q.ball = !!s.ball; q.left = s.life - s.t / 60; if (q.h) M.move(q.h, wide(s.x), t); if (q.due <= t) { q.due = t + 1.3; q.more = M.play('sparks', { at: t, db: -15, rate: .74 * near(.03), pan: wide(s.x), to: wide(s.x), high: 1500, rise: .2 }) } else if (q.more) M.move(q.more, wide(s.x), t)
     }
-    for (const [id, q] of flying) if (!q.seen) { if (q.h) M.stop(q.h, t, .16); flying.delete(id) }
+    for (const [id, q] of flying) if (!q.seen) { if (q.h) M.stop(q.h, t, .16); if (q.more) M.stop(q.more, t, .1); flying.delete(id) }
   }
   const smother = (side, t, fall = .1) => { for (const h of burning[side]) if (h) M.stop(h, t, fall); burning[side] = [] }
   // two of them met there, and not one alone at its end
@@ -158,6 +157,8 @@ export function createFight(M) {
       const p = pan(e.x), dir = e.dir ?? (e.x < centre ? 1 : -1); threw[e.side] = e.look
       if (e.look === 'lightning') {
         quiet(e.side, t)
+        // the ball does not crack like a bolt: it is let go, and hums on its way
+        if (e.hot && !e.signature) { const k = .9; M.play('flare', { at: t, db: -2, rate: .78 * k * near(.04), pan: p, to: p + dir * .2, last: .7, fall: .4 }); M.play('boom', { at: t, db: -8, rate: 1.1 * k * near(.04), pan: p, low: 900, last: .5, fall: .3 }); return }
         M.play('sparks', { at:t, db:-4, rate:e.signature ? 1.4 : 1.72, high:1200, pan:p, to:p+dir*.32, last:.28, fall:.13 })
         M.play('flare', { at:t, db:-5, rate:1.45, pan:p, to:p+dir*.5, last:.22, fall:.11 })
         M.play('boom', { at:t+.022, db:e.signature ? -8 : -12, rate:e.signature ? .88 : 1.26, pan:p, low:900, last:.42, fall:.2 })
@@ -176,7 +177,11 @@ export function createFight(M) {
         else M.play('flare', { at: t, db: -8, rate: .70 * near(.05), pan: p, low: 2600 })          // it only goes out
         return
       }
-      if (e.look === 'lightning') { M.play('sparks', { at:t, db:e.why === 'struck' ? 0 : -5, rate:1.4, pan:pan(e.x), last:.22, fall:.12 }); if (e.why === 'struck') M.play('boom', { at:t+.01, db:-10, rate:1.4, pan:pan(e.x), low:1100, last:.4, fall:.2 }); return }
+      // the ball: struck, met by a shot, or only gone out at the end of its way
+      const soft = e.look === 'lightning' && [...flying.values()].find((q) => q.ball && Math.abs(q.x - e.x) < .4)
+      if (soft && soft.left < .1) { M.play('flare', { at: t, db: -11, rate: .7 * near(.05), pan: pan(e.x), low: 2200, last: .5, fall: .4 }); return }
+      if (soft || e.ball) { const p = pan(e.x); M.play('sparks', { at: t, db: -1, rate: 1.12 * near(.04), pan: p, high: 700, last: .4, fall: .2 }); M.play('flare', { at: t, db: -1, rate: 1.28 * near(.04), pan: p, last: .5, fall: .3 }); M.play('boom', { at: t, db: -7, rate: 1.4 * near(.04), pan: p, last: .5, fall: .3 }); return }
+      if (e.look === 'lightning') { M.play('sparks', { at:t, db:-5, rate:1.4, pan:pan(e.x), last:.22, fall:.12 }); return }
       M.play(e.look === 'wave' ? 'debris' : 'blade_stop', { at: t, db: e.small ? 0 : 3, rate: near(.06), pan: pan(e.x) })
     },
     // ---- the skills. Ash: she goes out like a flame that is pulled off its wick, and is lit again somewhere else

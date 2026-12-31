@@ -71,6 +71,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const view = splash.view = { on: false, x: 0, z: 0, ux: 1, uz: 0, vx: 0, vz: 1, back: false, sparks: 0, slag: 0, smoke: 0, flash: 0, liquid: 0, stones: 0, warp: 0 }
   const light = (x, y, z, c, power, radius, fade, more) => { if (view.on) { const a = x - view.x, b = z - view.z; x = view.x + a * view.ux + b * view.vx; z = view.z + a * view.uz + b * view.vz } lamps.cast(x, y, z, c[0], c[1], c[2], power, radius, fade, more) }
   const lightning = createLightning(group, light, flash)
+  // what falls out of a ball of lightning: gold that rains to the floor
+  const spray = (x, y, n) => { for (let i = 0; i < n * few; i++) { const a = r() * 6.283, s = 1.2 + r() * r() * 5; sparks.add(x, y, .12, Math.cos(a) * s, Math.sin(a) * s + .6, bell() * 1.2, .3 + r() * .55, .0016 + r() ** 3 * .0036, 2.4, .026, .80 + r() * .26, 0, 0, 5) } }
   const electric = e => e.move === 'shot' && (e.look ?? sent[e.by]?.look) === 'lightning'
   const fire = createFire({ flash, smoke, sparks, warp, marks, out, light, r, few, low: quality === 'low' })
   const craft = createCraft({ strokes, smoke, sparks, stones, flash, warp, marks, out, light, r, few, low: quality === 'low' })
@@ -141,8 +143,8 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     hit(e) {
       if (electric(e)) {
         const force = e.armor ? .56 : e.kind === 'crush' ? 1.45 : e.kind === 'heavy' ? 1.13 : .88
-        lightning.discharge(e, force)
-        if (!e.armor) struck(e.side); if (e.ball) lightning.shock(e.side, .8)
+        lightning.discharge(e, force); if (e.ball) { lightning.shock(e.side, .8); lightning.pop(e.x, e.y, .28, 1.1); spray(e.x, e.y, 26) }
+        if (!e.armor) struck(e.side)
         out.shower(e.x, e.y, .16, e.dir, .15, BLOW.solid, { n: .7 * force, cold: 1 })
         warp.add(SHOCK, e.x, e.y, .08, e.dir, .08, 0, .12, .13, .86 * force, .82)
         if (e.dead) this.ko(e.x, e.y, .1, e.dir, .12, heads[e.side], false, true)
@@ -238,6 +240,10 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     // a flying thing meets another, or its end
     burst(e) {
+      const soft = e.look === 'lightning' && lightning.near(e.x, e.y)
+      if (soft || e.ball) {          // the ball: struck, lost, met by a shot, or only gone out at the end of its way
+        const over = soft && soft.left < .1; stop(e, -1); lightning.pop(e.x, e.y, soft ? soft.r : .25, over ? .45 : 1); if (!over) { spray(e.x, e.y, 30); warp.add(SHOCK, e.x, e.y, .08, 1, 0, 0, .12, .10, .7, .7) } return
+      }
       if (e.look === 'lightning') { stop(e, -1); lightning.discharge(e, .7); return }
       const ball = stop(e, -1); if (ball) { if (met.both) fire.meet(met.x, met.y, .1, ball.r, ball.hot); else fire.fade(ball.x, ball.y, .1, ball.dir, ball.r, ball.hot); if (!met.other) return }          // two shots met, or one has come to its end alone. A ball that survives is still in the list of the rules and burns on
       if (e.look === 'wave') { out.floor(e.x, 0, 0, 5, .34, 1.4, .44); for (let i = 0; i < 3; i++) smoke.add(BURST, e.x + bell() * .12, .04, -.2 - i * .06, bell() * .8, 1.8 + r(), 0, .5, .3, .75 + r() * .4, 1.57 + bell() * .5, 0, .85, ...ASH, 2.6, { flip: r() < .5, drag: 5, grow: 12, from: 1, long: 1.2, wait: i * .02 }); for (let i = 0; i < 12; i++) stones.add(e.x, .03, bell() * .3, bell() * 2.2, 1.4 + r() * 2.8, bell(), .006 + r() * .014, 2); light(e.x, .6, -.5, FIRE, 3.5, 6, 8); return }
@@ -248,11 +254,13 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature }) {
       const q = sent[side]; if (!q) return
       q.look = look; q.hot = !!hot; q.r = look === 'arrow' ? ARROW : radius || (hot ? SIZE * 1.3 : SIZE)
-      if (look === 'lightning' && Number.isFinite(x) && Number.isFinite(y)) lightning.discharge({ x, y, dir }, signature ? .68 : .44)
+      if (q.round && !signature) lightning.leave(x, dir, radius || .25); else if (look === 'lightning' && Number.isFinite(x) && Number.isFinite(y)) lightning.discharge({ x, y, dir }, signature ? .68 : .44)
     },
+    // casts: what somebody has in mind who begins a move. The ball of lightning is wound up in another way than the bolt
+    casts(side, shot) { if (sent[side]) sent[side].round = shot?.ball ? shot.r : 0 },
     arc(side, where, k, dir, signature) {
       palm(where, 'L', left); palm(where, 'R', right)
-      lightning.charge(side, left, right, k, dir, signature)
+      lightning.charge(side, left, right, k, dir, signature, signature ? 0 : sent[side]?.round)
     },
     bolts: lightning.draw,
     // what the skills throw: see craft.js. draw: a bow of fire between the hands of somebody, once per picture until it is let go
