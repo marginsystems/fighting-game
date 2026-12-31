@@ -8,7 +8,8 @@ const SPARE = [[[-.42, .72, .56], [3.0, 2.55, 2.1]], [[.45, .30, -.84], [2.6, 1.
 export class Lamps {
   constructor(shared) {
     this.u = shared; this.found = []; this.best = [null, null, null]; this.sky = []; this.age = 1e9; this.rooms = []; this.hall = this.field = null; this.up = new THREE.Vector3(); this.down = new THREE.Vector3(); this.open = this.tries = 0          // hall: the numbers of a stage with molten steel (uPourAt, uDoorAt, uHot, uDoor)
-    this.look = (o) => { this.room(o.material?.uniforms); if (!this.field && o.material?.userData?.u?.tField?.value?.image) this.field = o.material.userData.u; if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
+    this.wet = false          // it rains here: the stage has a number for it (rain)
+    this.look = (o) => { const u = o.material?.uniforms; this.room(u); if (typeof u?.rain?.value === 'number') this.wet = true; if (!this.field && o.material?.userData?.u?.tField?.value?.image) this.field = o.material.userData.u; if (o.isLight && !o.userData.fx) { if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o); else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o) } }
     // what the effects cast. Each source fades by itself, the four strongest are shown
     this.src = Array.from({ length: 12 }, () => ({ at: [0, 1, 0], colour: [1, 1, 1], power: 0, radius: 4, fade: 10, real: true, key: 0, flick: 0 }))
     this.flashes = []; this.group = new THREE.Group(); this.group.name = 'fx lamps'
@@ -27,7 +28,7 @@ export class Lamps {
   }
   room(u) { if (u?.uPourAt?.value?.isVector3 && u.uDoorAt?.value?.isVector3 && u.uHot && u.uDoor) this.hall = u; const a = u?.uFlashAt, c = u?.uFlashCol; if (a && c && a !== this.u.uFlashAt && a.value?.length === 4 && a.value[0]?.isVector4 && c.value?.length === 4 && c.value[0]?.isVector3 && !this.rooms.some((q) => q.c === c.value)) this.rooms.push({ a: a.value, c: c.value }) }
   read(scene) {
-    this.found.length = 0; this.sky.length = 0; this.rooms.length = 0; this.hall = this.field = null; scene?.traverseVisible(this.look); this.age = 0
+    this.found.length = 0; this.sky.length = 0; this.rooms.length = 0; this.hall = this.field = null; this.wet = false; scene?.traverseVisible(this.look); this.age = 0
     for (let i = 0; i < 3; i++) { let k = -1, m = .05; for (let j = 0; j < this.found.length; j++) { const p = this.power(this.found[j]); if (p > m) { m = p; k = j } } this.best[i] = k < 0 ? null : this.found.splice(k, 1)[0] }
   }
   // how bright a lamp is at chest height in the middle of the floor. Leaves the way to it in v

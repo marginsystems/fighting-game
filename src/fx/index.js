@@ -231,12 +231,12 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
         const gap = (h) => h ? Math.hypot(h[0] - x, h[2] - z) : 9, side = gap(last[1].hip) < gap(last[0].hip) ? 1 : 0, h = last[side].hip; if (gap(h) < .9 && heads[side][1] - h[1] < .45) { if (h[1] > LOW) { down[side].left = .14; down[side].x = x } else this.thud({ x: h[0], z: h[2] }); return }
       }
       const n = Math.round((kind === 'dash' ? 3 : 4) + power * 4); out.floor(x, z, dir, n, .20 + power * .20, .9 + power * 1.5, .26 + power * .20)
-      if (power > .8) { for (let i = 0; i < 6; i++) stones.add(x + bell() * .2, .02, z + bell() * .2, bell() * 1.6, .8 + r() * 1.4, bell() * 1.2, .005 + r() * .008, 1.4); marks.add(DUST, x, z, r() * 6, .55, 1.3, 9, .5) }
+      if (power > .8) { for (let i = 0; i < 6; i++) stones.add(x + bell() * .2, .02, z + bell() * .2, bell() * 1.6, .8 + r() * 1.4, bell() * 1.2, .005 + r() * .008, 1.4); if (!out.wet) marks.add(DUST, x, z, r() * 6, .55, 1.3, 9, .5) }
     },
     // a body falls flat on the plates: it squeezes out what lies under it along its whole length, dust and water, and grit hops. No sparks, skin and leather strike none
     thud({ x, z = 0, power = 1 }) {
       out.surge(x, z, .60 * power, .42); for (let i = 0; i < 14 * power; i++) stones.add(x + bell() * .7, .02, z + bell() * .3, bell() * 1.8, .7 + r() * 1.7, bell() * 1.3, .004 + r() * r() * .010, 1.6, { flat: .3 + r() * .4, rust: r() < .4 })
-      for (let j = 0; j < 2; j++) out.whip(SWEAT, x + (j ? .42 : -.42), .03, z + .10, j ? .75 : -.75, .66, Math.round(46 * power), 3.4 + r() * 1.4, { arcs: 2, wide: 1, size: 1.25, loose: .6, up: .5 }); marks.add(DUST, x, z, 0, .62, 1.7, 14, .6)
+      for (let j = 0; j < 2; j++) out.whip(SWEAT, x + (j ? .42 : -.42), .03, z + .10, j ? .75 : -.75, .66, Math.round(46 * power), 3.4 + r() * 1.4, { arcs: 2, wide: 1, size: 1.25, loose: .6, up: .5 }); if (!out.wet) marks.add(DUST, x, z, 0, .62, 1.7, 14, .6)
     },
     // a body or a fist strikes the plates of the floor. The crust on them breaks: pieces as large as a hand hop and turn over, small ones fly. Water and dust are squeezed out to both sides, sparks run low over the steel, and for a moment the place lights the one who fell from below. The cracks stay dark: a body does not heat the floor, only the wave from below does
     slam(e) {
@@ -244,10 +244,10 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
       for (let i = 0; i < 36 * p; i++) { const slab = i < 6, a = r() * 6.283, s = (.5 + r() ** 1.4 * 3.4) * (slab ? .5 : 1), c = Math.cos(a), t = Math.sin(a); stones.add(x + c * .18, .02, z + t * .16, c * s, slab ? 1.5 + r() * 1.7 * p : 1.3 + r() * 3.9 * p, t * s * .7, slab ? .018 + r() * .022 : .0035 + r() * r() * .015, 2.6 + r(), { flat: slab ? .20 + r() * .18 : .30 + r() * .5, steel: r() < .4 ? 1 : 0, rust: !slab && r() < .3 }) }
       for (let j = 0; j < 2; j++) {
         const s = j ? 1 : -1, lean = [.05 + r() * .12, .25 + r() * .25, .65 + r() * .5], pace = [.75 + r() * .5, .35 + r() * .75, .25 + r() * .55]
-        for (let i = 0; i < 46 * p * few; i++) { const f = r() < .5 ? 0 : r() < .6 ? 1 : 2, a = lean[f] + bell() * .16, v = (1.5 + r() ** 1.5 * 13) * pace[f], dz = bell() * .45; sparks.add(x + s * r() * .30, .02 + r() * .03, z + bell() * .20, s * Math.cos(a) * v, Math.abs(Math.sin(a)) * v + .3, dz * v, .10 + r() ** 1.7 * .60, .0013 + r() ** 3 * .0042, 4 + r() * 3, .012 + r() * .022, .78 + r() * .34, 0, r() * .02) }
+        for (let i = 0; i < 46 * p * few * (out.wet ? .4 : 1); i++) { const f = r() < .5 ? 0 : r() < .6 ? 1 : 2, a = lean[f] + bell() * .16, v = (1.5 + r() ** 1.5 * 13) * pace[f], dz = bell() * .45; sparks.add(x + s * r() * .30, .02 + r() * .03, z + bell() * .20, s * Math.cos(a) * v, Math.abs(Math.sin(a)) * v + .3, dz * v, .10 + r() ** 1.7 * .60, .0013 + r() ** 3 * .0042, 4 + r() * 3, .012 + r() * .022, .78 + r() * .34, 0, r() * .02) }
         out.whip(SWEAT, x + s * .10, .03, z + .05, s * .8, .6, Math.round(70 * p), 5.2 + r() * 2, { arcs: 3, wide: .8, size: 1.25, loose: .5, up: .8 })
       }
-      out.slag(x, .08, z, 0, 1, .7, Math.round(8 * p)); if (p > .8) crack(x + bell() * .12, z, r() * 6.3, .72 * p, 1.35, 0); marks.add(DUST, x, z, r() * 6.3, 1.05 * p, 1.3, 40, .7); light(x, .22, z + .42, HOT, 1.1 * p, 3.2, 13); light(x, .55, z - .9, HOT, 2.2 * p, 5, 9); warp.add(SHOCK, x, .15, z, 0, 1, 0, .20, .2, 1.6 * p, .6)
+      out.slag(x, .08, z, 0, 1, .7, Math.round(8 * p)); if (p > .8) crack(x + bell() * .12, z, r() * 6.3, .72 * p, 1.35, 0); if (!out.wet) marks.add(DUST, x, z, r() * 6.3, 1.05 * p, 1.3, 40, .7); light(x, .22, z + .42, HOT, 1.1 * p, 3.2, 13); light(x, .55, z - .9, HOT, 2.2 * p, 5, 9); warp.add(SHOCK, x, .15, z, 0, 1, 0, .20, .2, 1.6 * p, .6)
     },
     // thrown against the barrier. Its two tubes ring: sparks leave them in sheaves, and what sat on them jumps off along the whole length: rust, water, dust. The fire stands behind the back that hit them
     wall(e) {
@@ -367,7 +367,7 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
       fire.update(now, step); strokes.begin(); craft.update(step, real); if (awake === 1) forge.fall(FALLS, 0); forge.update(step, real);          // what falls is told anew for each picture, so it has to be there in the one that is drawn as well
-      coals.update(step); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
+      coals.update(step); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real); out.wet = lamps.wet
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now * .67 + truth * .33, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
       if (awake === 1) woke = thrown()
