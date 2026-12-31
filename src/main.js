@@ -3,6 +3,7 @@ import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.js'
 import { createWorld, FIRST } from './view/world.js'
 import { showing } from './fighter/actor/steps.js'
+import { createLine } from './view/line.js'
 import { availableFighters, isRecorded } from './fighter/cast.js'
 import { createUI } from './ui/index.js'
 import { createAudio } from './audio/index.js'
@@ -33,5 +34,6 @@ export async function start(first) {
   if (!first) { fit(); addEventListener('resize', fit); game.start(); film(1); return true }
   // everything that shows up later is drawn once now, small and unseen
   first.at(.66); world.size(480, 270, 1); await game.warm((k) => { first.at(.66 + .32 * k); mark('warm ' + k.toFixed(2)) }, { brief: touch }); mark('done'); fit(); addEventListener('resize', fit); game.start(); game.tick(1 / 60)
-  showing(); first.done(() => { let last = performance.now(); const loop = (t) => { const gap = Math.max(0, (t - last) / 1000); game.tick(Math.min(.05, gap), gap); last = t; requestAnimationFrame(loop) }; requestAnimationFrame(loop) }); return true
+  // as many pictures as the card can take, each with the keys of the last moment (view/line.js)
+  const line = createLine(world.gl); showing(); first.done(() => { let last = performance.now(); const loop = (t) => { if (!line.full()) { const gap = Math.max(0, (t - last) / 1000); game.tick(Math.min(.05, gap), gap); last = t; line.sent() } requestAnimationFrame(loop) }; requestAnimationFrame(loop) }); return true
 }
