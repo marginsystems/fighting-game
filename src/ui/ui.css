@@ -402,3 +402,17 @@
 /* the drill stands beside the pause button, not under it, and the dark behind the numbers ends softly */
 [data-shape=mini] .drill { text-align: left; left: calc(10px + var(--safe-l)); right: calc(50% + 14px) } [data-shape=mini] .steps .turn.gone { left: 0; translate: none } [data-shape=mini] .route_ { flex-direction: column; align-items: flex-start; gap: .3em; padding: 0; background: none } [data-shape=mini] .dt { text-align: left } [data-shape=mini] .dt .w + .w { left: 0; right: auto } [data-shape=mini] .links { flex-wrap: wrap; column-gap: .58em } [data-shape=mini] .steps .key { min-width: 1.35em; padding: 0 .26em; height: 1.55em } [data-shape=mini] .link + .link::before { right: calc(100% + .19em); width: .28em; height: .28em } [data-shape=mini] .k-base .key { background: #2a2724e6 }
 [data-thumbs][data-shape=low] .numbers::before { inset: -2.4em -5em -2em; background: radial-gradient(closest-side, rgba(6, 6, 6, .82), rgba(6, 6, 6, .58) 48%, rgba(6, 6, 6, .16) 80%, transparent) }
+
+/* First local round. Match the two sides of the fight display and leave the centre open. */
+.lessons { position: absolute; bottom: calc(5% + var(--safe-b)); font-size: clamp(12px, min(1.52vw, 2.85vh), 21px); font-weight: 600; pointer-events: none; white-space: nowrap }
+.lessons.p1 { left: calc(2.3% + var(--safe-l)); --tone: #ffcd90 }
+.lessons.p2 { right: calc(2.3% + var(--safe-r)); --tone: #c6e5f3 }
+.lesson { position: absolute; bottom: 0; display: flex; align-items: center; gap: .55em; height: 2.02em; text-shadow: 0 .08em .14em #000, 0 0 .65em #000 }
+.lesson::before { content: ''; position: absolute; z-index: -1; inset: -.85em -2.8em; background: radial-gradient(ellipse closest-side, #100d0bcc, #100d0b80 67%, transparent) }
+.p2 .lesson { right: 0; flex-direction: row-reverse }
+.lesson .buttons { width: 3.8em; display: flex; justify-content: flex-end }
+.p2 .lesson .buttons { justify-content: flex-start }
+.lesson .turn { gap: .22em }
+.lesson .turn .key { font-size: 1em; min-width: 1.68em; padding: 0 .25em; color: #1c1814; background: linear-gradient(#fffb, transparent 85%), var(--tone); font-weight: 790; box-shadow: 0 .09em .17em #0009 }
+.lesson .turn .way { padding: 0 }
+[data-shape=mini] .lessons, [data-shape=tall] .lessons { font-size: clamp(9px, 2.65vw, 13px); font-stretch: 80% }

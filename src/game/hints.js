@@ -33,6 +33,51 @@ const goesLow = (f, e) => { const d = e.move === 'shot' ? null : f.def; return !
 const stands = (f) => !!(f.input & (f.face > 0 ? L : R)) && !(f.input & D)
 const tooFar = (f, foe) => Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
 
+// Two people at one screen learn independently. Nothing here goes into the solo lessons or the next match.
+export function createCorners(match, input, show) {
+  const seats = [0, 1].map(() => ({ left: new Set(['walk', 'block', 'strike', 'special', 'throw']), shown: 0 }))
+  const live = () => match.round === 1 && match.phase === 'fight'
+  function draw(side, visible) {
+    const seat = seats[side], { left } = seat
+    if (!visible || !left.size) {
+      if (seat.shown) { seat.shown = 0; show(side, []) }
+      return
+    }
+    const device = input.deviceFor(side), face = match.f[side].face
+    if (seat.shown === left.size && seat.device === device && (seat.face === face || !left.has('block'))) return
+    seat.shown = left.size; seat.device = device; seat.face = face
+    const key = (a) => input.label(side, a, device), rows = []
+    if (left.has('walk')) rows.push({ id: 'walk', keys: [key('L'), key('R')] })
+    if (left.has('block')) rows.push({ id: 'block', keys: [key(face > 0 ? 'L' : 'R')] })
+    if (left.has('strike')) rows.push({ id: 'strike', keys: [key('A')] })
+    if (left.has('special')) rows.push({ id: 'special', keys: [key('S')] })
+    if (left.has('throw')) rows.push({ id: 'throw', keys: [key('G')] })
+    show(side, rows)
+  }
+  return {
+    step() {
+      if (!live()) return
+      for (let i = 0; i < 2; i++) if (match.f[i].state === 'walk') seats[i].left.delete('walk')
+    },
+    hear(name, e) {
+      if (!live() || !seats[e.side]) return
+      const { left } = seats[e.side]
+      if (name === 'block' || (name === 'parry' && !e.tech)) left.delete('block')
+      if (name === 'throw') left.delete('throw')
+      if (name === 'swing') {
+        const f = match.f[e.side], move = f.def
+        if (move?.super || f.press === 'T') return
+        if (e.special) left.delete('special')
+        else if (move && !move.grab) left.delete('strike')
+      }
+    },
+    update(on) {
+      const visible = on && live() && !match.cinema
+      draw(0, visible); draw(1, visible)
+    },
+  }
+}
+
 // say(text): shows a hint, an empty text takes it away
 export function createHints({ say, label, memory }) {
   let now = null, on = false, alone = false, walked = 0, wait = 0, shown = '', match = null, time = 0, beaten = -9, stopped = [], wide = 0, blocks = 0, needs = new Map(); const { data, settings } = memory, known = (id) => data.taught.includes(id)

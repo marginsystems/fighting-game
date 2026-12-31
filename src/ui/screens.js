@@ -7,11 +7,10 @@ import { basics, combos, endings, moveList, NAME, plain, titled, WHO as ALL } fr
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
 import { createMaker } from './maker.js'
+import { DEFAULT_KEYS, keyToShow } from '../game/keys.js'
 import { marker } from './mark.js'
 
-// the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
-const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
-export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'all', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'all', refill: true, meter: false, boxes: false, numbers: true, keys: DEFAULT_KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
@@ -42,7 +41,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   // front lies over the thumbs, so a finger can choose a finisher by its name
   const layer = el('div.screens'), front = el('div.screens.front'); root.append(layer); let now = null; const before = [], all = {}, screens = { all }
   // what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together
-  const labels = (player = 0, device = nav.device) => (device === 'pad' ? config.pad : device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(first(config.keys[player === 1 ? 1 : 0][k]))])))
+  const labels = (player = 0, device = nav.device) => (device === 'pad' ? config.pad : device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(keyToShow(config.keys[player === 1 ? 1 : 0][k]))])))
   const signs = (steps, L, face = 1) => steps.flatMap((k) => (k === 'G' && !L.G ? ['A', '+', 'B'] : [k === 'fwd' || k === 'back' ? ((k === 'fwd') === (face > 0) ? 'right' : 'left') : k])).map((k) => (k === '+' ? el('span.plus', '+') : cap(k, L)))
 
   // the frame every screen shares: a dark side that keeps text readable, a heading, a body
@@ -103,7 +102,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   // only glass and no keyboard was ever touched: then there are no keys to choose
   const coarse = () => matchMedia('(pointer: coarse)').matches, glass = () => !nav.typed && coarse() && !matchMedia('(any-pointer: fine)').matches
   const settings = () => {
-    const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => first(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
+    const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => keyToShow(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
     const s = paged('settings', 'Settings', [
       { kind: 'switch', text: 'Sound', name: 'sound', value: c.sound, change: tell('sound') }, ...[['master', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']].map(([n, text]) => ({ kind: 'slide', text, name: n, value: c[n], change: tell(n) })),
       { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full'], ...(coarse() ? [] : [['light', 'Light']])], change: (v) => { tell('quality')(v); picture() } }, { text: 'Reload now', name: 'renew', role: 'button', fold: true, note: ' ', go: () => act('renew') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') },
@@ -115,7 +114,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const other = !coarse() && (config.quality === 'light') !== !!config.light, row = (name) => s.list.rows.find((r) => r.name === name)
       row('quality').say(other ? 'After a reload' : config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); s.list.unfold('renew', other && config.lasts); row('renew').box.querySelector('.note').textContent = before.some((b) => b.name === 'pause') ? 'The fight starts again' : ''
     }
-    s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'hints', 'rumble']) s.list.value(n, config[n]); picture(); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
+    s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'hints', 'rumble']) s.list.value(n, config[n]); picture(); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => keyToShow(k[b]))) }
     return s
   }
   // what the dummy does and what training shows

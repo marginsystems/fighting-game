@@ -1,13 +1,11 @@
 // Everything a hand can press: two players on one keyboard, gamepads that may come and go, and the touch buttons of the interface.
 // A press is kept until the rules have seen it, however short it was. Keys can be changed and are remembered in this browser.
+import { DEFAULT_KEYS, keyToShow } from './keys.js'
+export { DEFAULT_KEYS } from './keys.js'
 import { IN } from '../sim/match.js'
 
 const KEEP = 'last-rites-controls', VERSION = 1
 export const ACTIONS = ['L', 'R', 'U', 'D', 'A', 'B', 'C', 'S', 'T', 'G']
-export const DEFAULT_KEYS = [
-  { L: ['KeyA'], R: ['KeyD'], U: ['KeyW'], D: ['KeyS'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] },
-  { L: ['ArrowLeft'], R: ['ArrowRight'], U: ['ArrowUp'], D: ['ArrowDown'], A: ['Numpad1', 'Comma'], B: ['Numpad2', 'Period'], C: ['Numpad3', 'Slash'], S: ['Numpad4', 'Semicolon'], T: ['Numpad5', 'Quote'], G: ['Numpad6', 'ShiftRight'] },
-]
 // standard gamepad: the four face buttons are the four blows, shoulders are fire and throw
 const PAD = { 2: IN.A, 3: IN.B, 1: IN.C, 0: IN.S, 7: IN.T, 5: IN.T, 6: IN.G, 4: IN.G, 12: IN.U, 13: IN.D, 14: IN.L, 15: IN.R }, START = 9, VIEW = 8, DEAD = .42, BITS = Object.values(IN), WAYS = IN.L | IN.R | IN.U | IN.D
 export const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: '←', R: '→', U: '↑', D: '↓' }
@@ -139,7 +137,7 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     },
     reset() { keys = copy(DEFAULT_KEYS); clear(); save() },
     // how a key is called on this keyboard, for hints and the settings
-    label(i, action, on = device) { if (on === 'pad') return PAD_NAMES[action]; if (on === 'touch') return TOUCH_NAMES[action]; const code = keys[i][action]?.[0] || ''; return name(code, layout) },
+    label(i, action, on = device) { if (on === 'pad') return PAD_NAMES[action]; if (on === 'touch') return TOUCH_NAMES[action]; const code = keyToShow(keys[i][action]) || ''; return name(code, layout) },
     name: (code) => name(code, layout),
     // ---- shaking
     get rumble() { return rumbles }, set rumble(on) { rumbles = !!on; save() },

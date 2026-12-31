@@ -100,7 +100,17 @@ test('keys can be changed, change places when they are taken, are remembered and
   const empty = [0, 1].map((i) => ({ ...desk().input.keys(i), A: [] })); assert.equal(desk({ kept: { 'last-rites-controls': JSON.stringify({ v: 1, keys: empty }) } }).input.keys(0).A[0], 'KeyJ', 'nothing without a key')
 })
 test('the ways of a gamepad and of the thumbs are arrows, like in the list of moves', () => { const { input } = desk(); for (const on of ['pad', 'touch']) assert.equal(['L', 'R', 'U', 'D'].map((a) => input.label(0, a, on)).join(''), '←→↑↓') })
-test('keys have names a person knows', () => { const { input } = desk(); assert.equal(input.label(0, 'A', 'keys'), 'J'); assert.equal(input.label(1, 'L', 'keys'), '←'); assert.equal(input.label(1, 'A', 'keys'), 'Num 1'); assert.equal(input.label(0, 'T', 'pad'), 'RT') })
+test('keys have names a person knows', () => { const { input } = desk(); assert.equal(input.label(0, 'A', 'keys'), 'J'); assert.equal(input.label(1, 'L', 'keys'), '←'); assert.equal(input.label(1, 'A', 'keys'), ','); assert.equal(input.label(0, 'T', 'pad'), 'RT') })
+
+test('the second player sees the laptop keys, both sets still play and a single new key takes over', () => {
+  const d = desk(), { input } = d; input.together = false
+  const label = (a) => input.label(1, a, 'keys')
+  assert.deepEqual(['A', 'B', 'C', 'S', 'T', 'G'].map(label), [',', '.', '/', ';', "'", 'Shift'])
+  for (const key of ['Semicolon', 'Numpad4']) { d.down(key); assert.equal(input.read(1), S); d.up(key); input.read(1) }
+  input.change(1, 'S', 'KeyP'); assert.equal(label('S'), 'P')
+  input.change(1, 'S', 'Numpad7'); assert.equal(label('S'), 'Num 7')
+  assert.equal(desk({ kept: d.kept }).input.label(1, 'S', 'keys'), 'Num 7')
+})
 
 test('a second player on a pad keeps the right super key when the first player moves', () => {
   const d = desk(), p = d.plug(0)
@@ -110,7 +120,7 @@ test('a second player on a pad keeps the right super key when the first player m
   const label = (i) => d.input.label(i, 'T', d.input.deviceFor(i))
   assert.deepEqual([label(0), label(1)], ['I', 'RT'])
   p.connected = false; d.input.update()
-  assert.equal(label(1), 'Num 5')
+  assert.equal(label(1), "'")
   d.input.touch(A)
   assert.equal(label(0), 'Fire')
 })

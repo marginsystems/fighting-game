@@ -13,7 +13,7 @@ import { createAI } from './ai.js'
 import { createRun, against, arcade, RUNGS } from './ladder.js'
 import { createDrill } from './drills.js'
 import { createPartner } from './training.js'
-import { createHints, createAdvice } from './hints.js'
+import { createHints, createAdvice, createCorners } from './hints.js'
 import { createTape, readTape } from './replay.js'
 
 // FINGER: a finger on the picture counts like a button where a button goes on. Steps: until the fight is called, until the next round, one plain shot of an entrance, how long the end of a match is looked at
@@ -34,7 +34,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const human = (i) => kind === 'online' ? i === side : !!PEOPLE[kind]?.[i], playing = () => place === 'fight' && !over && (human(0) || kind === 'online')
   const say = (what, d) => { if (kind !== 'demo') safe(() => ui.call?.(what, d)) }, song = (what) => safe(() => audio.music?.(what)), shut = () => { if (ui.open) safe(() => ui.close?.()) }
   const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)))
-  const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory }), advice = createAdvice({ label: (a) => input.label(0, a) }), learn = (name, e) => { hints.hear(name, e); advice.hear(name, e) }
+  let corners = null
+  const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory }), advice = createAdvice({ label: (a) => input.label(0, a) }), learn = (name, e) => { hints.hear(name, e); advice.hear(name, e); corners?.hear(name, e) }
   // ---- the open world: one hall for everybody who is online. One walks around in it and sees the others. Space challenges whoever is nearest, an answer makes a duel of it
   let retry = 0, tries = 0, off = '', said = '', saying = 0; const LOOKING = 'Looking for the others…', AGAIN = 'Reconnecting…', roam = createRoam()
   const floor = createFloor({
@@ -81,6 +82,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (what === 'versus' || what === 'online' || what === 'ladder') rules = { ...rules, guidedFinish: true }
     cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = what === 'world' ? null : createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.paused = false
     const on = human(0) || what === 'online'; if (on) shut(); hints.on = teaches(); advice.start(what === 'ladder' && human(0) ? game.match : null); input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
+    corners?.update(false)
+    corners = what === 'versus' && intro && !sets[0] && !sets[1] ? createCorners(game.match, input, (i, rows) => safe(() => ui.corners?.(i, rows))) : null
     safe(() => { ui.hud?.show?.(what !== 'demo' && what !== 'world'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
     practise()
     acts = intro ? game.match.f.filter(stranger) : []; wait = 0; goes = null; game.intro = !!acts.length; if (acts.length) { for (const f of acts) met.add(f.kit); bars(true); enter(game.match) }
@@ -351,12 +354,14 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // after every step: the numbers of a new move in training (the hint about the basics stands in their place), the keys of a finisher that are right so far
   function after(m) {
+    corners?.step()
     const p = m.f[0]; if (kind === 'training' && !basics && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.kit, ...frameData(p.kit, p.id, m) })) }
     if (m.phase === 'daze' && human(m.winner)) choice(m)
     else if (lit && m.phase === 'ending') { lit = ''; offer(m) }          // nobody chose: the names go
   }
   // after every picture. real: true seconds
   function update(real) {
+    corners?.update(kind === 'versus' && place === 'fight' && !game.paused && !wide && !cinema.own && settings.hints && !ui.touch?.on && input.device !== 'touch')
     if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, roam.me); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); offerSkip(); if (place !== 'fight' || over || game.paused) return; advice.update(real)
     if (kind === 'training') { if (basics && !hints.basics(m.f[0])) practise(); drill.update(real, m.f[0], input.deviceFor?.(0)) }
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle

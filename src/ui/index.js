@@ -25,6 +25,7 @@ import { turning } from './controls.js'
 import { createOnline } from './online.js'
 import { createFloorSigns } from './floor.js'
 import { createSelect, createVersus } from './select.js'
+import { createCorners } from './corners.js'
 import { createTouch } from './touch.js'
 import { moveList, WHO } from './facts.js'
 import { icon, keyed, SHUT } from './glyphs.js'
@@ -42,6 +43,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   // title, choice and result lie over a fight that nobody plays: what it wants to say is not shown
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
+  const corners = createCorners(box)
   // the hint lies above the thumbs, so its cross can be reached
   const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free, labels: () => kit.labels(0) }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
   // Skip. Enter and Space do it too, for the names as well
@@ -92,6 +94,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     hush() { calls.clear() },
     // black bars for a scene; the fight display and the thumbs step aside and come back
     letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
+    corners,
     // stays until prompt('') or its cross takes it away
     prompt(text) { told = text || ''; if (told) spell(told); return hinting() },
     // a note goes by itself. In a scene it stands in the lower black bar, never on the picture
