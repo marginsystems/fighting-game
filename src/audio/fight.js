@@ -18,7 +18,7 @@ const DUCK = { light: [-2, .05, .12], lash: [-3, .05, .14], solid: [-6, .1, .22]
 export const water = (stage, x) => Math.max(0, ...(stage?.layout?.pools || []).map(([px, pz, w, d]) => 1.6 - Math.hypot((x - px) / w, Math.max(0, Math.abs(pz) - .16) / d)).map((v) => Math.min(1, v / .6)))
 
 export function createFight(M) {
-  const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null], threw = ['', ''], flying = new Map(); let centre = 0, health = [1, 1]
+  const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null], threw = ['', ''], flying = new Map(), burning = [[], []]; let centre = 0, health = [1, 1]
   const pan = (x = 0) => Math.max(-1, Math.min(1, (x - centre) / 3.1)) * .55, near = (a) => 1 + (M.r() - .5) * 2 * a
   const back = (kind, t, but = []) => { const [db, hold, home] = DUCK[kind]; for (const g of ['music', 'place', 'crowd', 'body']) if (!but.includes(g)) M.duck(g, g === 'music' ? db * .55 : db, t, hold, home) }
 
@@ -73,6 +73,7 @@ export function createFight(M) {
     }
     for (const [id, q] of flying) if (!q.seen) { if (q.h) M.stop(q.h, t, .16); flying.delete(id) }
   }
+  const smother = (side, t, fall = .1) => { for (const h of burning[side]) if (h) M.stop(h, t, fall); burning[side] = [] }
   // two of them met there, and not one alone at its end
   const met = (e) => { let sides = 0; for (const q of flying.values()) if (Math.abs(q.x - e.x) < 1) sides |= 1 << q.side; return sides === 3 }
   // the air of every blow of a move, so that each is loudest just before its limb lands
@@ -97,7 +98,7 @@ export function createFight(M) {
   }
 
   const on = {
-    round(e, t) { for (const q of flying.values()) if (q.h) M.stop(q.h, t, .1); flying.clear(); threw.fill(''); feet.forEach((f) => Object.assign(f, { x: null, cycle: 0, last: 0, walking: false })); centre = 0; swings[0] = swings[1] = null },
+    round(e, t) { for (const q of flying.values()) if (q.h) M.stop(q.h, t, .1); flying.clear(); smother(0, t); smother(1, t); threw.fill(''); feet.forEach((f) => Object.assign(f, { x: null, cycle: 0, last: 0, walking: false })); centre = 0; swings[0] = swings[1] = null },
     swing(e, t) {
       cast[e.side] = soundOf(e) || cast[e.side]; quiet(e.side, t); swings[e.side] = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }; air(e.side, t); if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(.04), pan: pan(e.x) })
       if (HARD[e.level] >= 2 || e.special) M.play('move', { at: t, db: -2, rate: WEAR[cast[e.side]].deep * near(.08), pan: pan(e.x), group: 'body' })
@@ -190,6 +191,13 @@ export function createFight(M) {
     petrify(e, t) { quiet(e.side, t); const p = pan(e.x); back('solid', t, ['body']); M.play('block_heavy', { at: t, db: 1, rate: .54 * near(.03), pan: p }); M.play('latch', { at: t + .03, db: -4, rate: .56 * near(.04), pan: p }); for (let i = 0; i < 3; i++) M.play('scuff', { at: t + .05 + i * .085, db: -1 - i * 2, rate: (.60 - i * .06) * near(.05), pan: p, group: 'body' }) },
     chip(e, t) { const p = pan(e.x); M.play('block_heavy', { at: t, db: 0, rate: .82 * near(.05), pan: p }); M.play('debris', { at: t + .04, db: -6, rate: 1.35 * near(.08), pan: p, last: .7, fall: .4, group: 'body' }) },
     crumble(e, t) { if (e.why === 'old') return; const p = pan(e.x), struck = e.why !== 'time' && e.why !== 'end'; if (struck) { back('solid', t, ['body']); M.play('wall', { at: t, db: -5, rate: 1.22 * near(.04), pan: p }) } M.play('debris', { at: t + .04, db: struck ? 1 : -4, rate: .96 * near(.06), pan: p, group: 'body' }); M.play('debris', { at: t + .26, db: struck ? -4 : -8, rate: 1.16 * near(.08), pan: p + .1, group: 'body' }) },
+    // the coals: a heel strikes them out of the steel, they rattle over it, catch with a breath and burn low until they are out
+    coals(e, t) {
+      const p = pan(e.face > 0 ? e.x0 : e.x1), q = pan((e.x0 + e.x1) / 2), k = e.hot ? .88 : 1; smother(e.side, t); M.play('sparks', { at: t, db: -2, rate: .92 * k * near(.05), pan: p, to: q, last: .4, fall: .2 }); M.play('scuff', { at: t, db: 4, rate: .78 * near(.05), pan: p, group: 'body' }); M.play('flare', { at: t + e.lit * .4, db: e.hot ? 0 : -3, rate: 1.06 * k * near(.04), pan: q })
+      for (let i = 0; i < 3; i++) M.play('debris', { at: t + .10 + i * .06, db: -8 - i * 2, rate: (1.35 + i * .16) * near(.06), pan: p + (q - p) * (.6 + i * .5), last: .35, fall: .2, group: 'body' }); for (let at = e.lit * .5; at < e.time - .4; at += 2.2) burning[e.side].push(M.play('blaze', { at: t + at, from: .3, db: e.hot ? -11 : -13, rate: .84 * k * near(.04), pan: q, rise: .3 }))          // one breath of fire is shorter than the hot strip burns
+    },
+    scorch(e, t) { const p = pan(e.x); M.play('flare', { at: t, db: e.lies ? -4 : 0, rate: 1.24 * near(.05), pan: p, last: .7, fall: .35 }); M.play('sparks', { at: t, db: -4, rate: 1.14 * near(.05), pan: p, last: .45, fall: .2 }); M.play('steam', { at: t + .03, db: -5, rate: 1.36 * near(.06), pan: p, last: .6, fall: .4, high: 700 }) },
+    quench(e, t) { smother(e.side, t, e.why === 'time' ? .5 : .14); if (e.why === 'end' || e.why === 'old') return; const p = pan((e.x0 + e.x1) / 2); M.play('steam', { at: t, db: e.why === 'time' ? -12 : -6, rate: 1.1 * near(.06), pan: p, last: .9, fall: .6, high: 500 }); if (e.why === 'used' || e.why === 'body') M.play('debris', { at: t, db: -4, rate: 1.4 * near(.08), pan: p, last: .5, fall: .3, group: 'body' }) },
     ui(e, t) { const n = { move: 'ui_move', pick: 'ui_ok', ok: 'ui_ok', yes: 'ui_ok', back: 'ui_back', no: 'ui_no', start: 'ui_start' }[e.name] || (M.has('ui_' + e.name) ? 'ui_' + e.name : 'ui_move'); M.play(n, { at: t, group: 'ui', rate: near(.03) }) },
   }
 

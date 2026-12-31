@@ -33,15 +33,15 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3
 export class Deck {
   constructor(shared) {
     this.plates = irons(shared, plate(), PLATES * 2, 4.2, 'fx floor plates', { PLATE: 1, HALF: `vec2(${(LONG / 2).toFixed(3)}, ${(DEEP / 2).toFixed(3)})` })
-    const g = new THREE.InstancedBufferGeometry(), b = quad(), own = () => new THREE.InstancedBufferAttribute(new Float32Array(8), 4).setUsage(THREE.DynamicDrawUsage); g.setIndex(b.index); g.setAttribute('at', b.attributes.at); this.spot = own(); this.how = own(); g.setAttribute('iSpot', this.spot); g.setAttribute('iHow', this.how); g.instanceCount = 2
+    const g = new THREE.InstancedBufferGeometry(), b = quad(), own = () => new THREE.InstancedBufferAttribute(new Float32Array(16), 4).setUsage(THREE.DynamicDrawUsage); g.setIndex(b.index); g.setAttribute('at', b.attributes.at); this.spot = own(); this.how = own(); g.setAttribute('iSpot', this.spot); g.setAttribute('iHow', this.how); g.instanceCount = 4
     this.bed = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BED_V, fragmentShader: BED_F, uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); this.bed.frustumCulled = false; this.bed.renderOrder = 3; this.bed.name = 'fx floor bed'; this.bed.visible = false; this.bed.layers.set(3)
-    this.meshes = [this.plates, this.bed]; this.n = 0
+    this.meshes = [this.plates, this.bed]; this.n = 0; this.beds = [0, 1, 2, 3].map(() => ({ x: 0, wide: 0, deep: DEEP / 2 - .02, heat: 0, crust: 0, seed: .3 }))          // two under his plates, two under the coals (coals.js)
   }
   begin() { this.n = 0 }
   put(x, y, z, turn, tilt, roll, heat, seed, long = 1) { if (this.n >= PLATES * 2) return; M.compose(P.set(x, y, z), Q.setFromEuler(E.set(roll, turn, tilt)), S.set(long, 1, 1)); this.plates.setMatrixAt(this.n, M); this.plates.fade.setXYZW(this.n++, .7, heat, seed, 0) }
-  flush(beds) {
-    const { plates } = this; plates.count = this.n; plates.visible = this.n > 0; if (this.n) plates.instanceMatrix.needsUpdate = plates.fade.needsUpdate = true
-    let on = false; beds.forEach((q, i) => { this.spot.setXYZW(i, q.x, 0, q.wide, DEEP / 2 - .02); this.how.setXYZW(i, q.heat, q.seed, 1 - q.seed, q.wide > .01 ? q.crust : 0); on ||= q.heat + q.crust > .004 && q.wide > .01 }); if (on || this.bed.visible) this.spot.needsUpdate = this.how.needsUpdate = true; this.bed.visible = on
+  flush() {
+    const { plates, beds } = this; plates.count = this.n; plates.visible = this.n > 0; if (this.n) plates.instanceMatrix.needsUpdate = plates.fade.needsUpdate = true
+    let on = false; beds.forEach((q, i) => { this.spot.setXYZW(i, q.x, 0, q.wide, q.deep); this.how.setXYZW(i, q.heat, q.seed, 1 - q.seed, q.wide > .01 ? q.crust : 0); on ||= q.heat + q.crust > .004 && q.wide > .01 }); if (on || this.bed.visible) this.spot.needsUpdate = this.how.needsUpdate = true; this.bed.visible = on
   }
   clear() { this.n = 0; for (const m of this.meshes) m.visible = false }
   dispose() { for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.dispose?.(); m.removeFromParent() } }
@@ -51,7 +51,7 @@ export class Deck {
 export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, few, low }) {
   const bell = out.bell, puff = { drag: 4.2, lift: .7, grow: 6, from: 1, near: 0, flip: false }, wisp = { drag: 2.2, lift: 1.1, grow: 3, from: 1, near: 0, flip: false }
   // warm: how far the light has run along the seams, t: seconds since the pull, below 0 before it. far: how far the last plates come along, folds: how many fold up in front of them
-  const rows = [0, 1].map(() => ({ on: false, seen: 9, x: 0, face: 1, n: 0, warm: 0, t: -1, far: 0, folds: 4, hot: false, seed: 0, left: 0, shut: false, held: false })), beds = [0, 1].map(() => ({ x: 0, wide: 0, heat: 0, crust: 0, seed: .3 }))
+  const rows = [0, 1].map(() => ({ on: false, seen: 9, x: 0, face: 1, n: 0, warm: 0, t: -1, far: 0, folds: 4, hot: false, seed: 0, left: 0, shut: false, held: false })), { beds } = deck
   const reach = (q, long) => { q.n = Math.min(PLATES, Math.max(3, Math.round((long - START) / LONG))) }, even = (q) => Math.min((q.n - 1) & ~1, Math.max(2, Math.round((q.far + STACK) / LONG / 2) * 2))
   // how far they have come at a time: at once, and wearing off, step by step like the one who stands on them (match.js)
   const come = (q) => (q.t < 0 ? 0 : q.far * (1 - Math.exp(-q.t * 60 * .151)))
@@ -96,8 +96,8 @@ export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, f
         // the fold goes down with a knock
         if (!q.shut && q.t > HOLD + SINK * .92) { q.shut = true; const xe = q.x + q.face * (START + STACK / 2); for (let i = 0; i < 46 * few; i++) sparks.add(xe + bell() * .03, .02, (r() * 2 - 1) * DEEP / 2, q.face * (.5 + r() * 4), .4 + r() * r() * 4, bell() * .8, .10 + r() * .28, .0012 + r() ** 3 * .0024, 4, .018, .70 + r() * .3); for (const v of [-1, 1]) { puff.flip = v < 0; puff.from = r() * 2 | 0; smoke.add(BURST, xe, .08, -.44, v * .7, .3 + r() * .3, 0, .5, .12, .42, v * 1.2, 0, .45, ASH[0], ASH[1], ASH[2], .2, puff) } warp.add(BREATH, xe, .5, -.3, 0, 1, 0, .8, .3, .7, .6, 1) }
       })
-      deck.flush(beds)
+      deck.flush()
     },
-    clear() { for (const q of rows) { q.on = false; q.t = -1; q.warm = 0 } for (const b of beds) b.heat = b.crust = b.wide = 0; deck.clear() },
+    clear() { for (const q of rows) { q.on = false; q.t = -1; q.warm = 0 } for (const b of beds.slice(0, 2)) b.heat = b.crust = b.wide = 0; deck.clear() },
   }
 }

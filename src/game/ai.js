@@ -1,7 +1,7 @@
 // The computer opponent. It plays like a person: it sees things late, follows a plan, makes mistakes and remembers what you like to do.
 // It knows only what a player can see. An action of the other fighter reaches it after a reaction time, the buttons never do.
 // The same seed gives the same choices.
-import { IN, EDGE, NEAR, RISE, STATUE, reaches } from '../sim/match.js'
+import { IN, EDGE, NEAR, RISE, STATUE, reaches, footing } from '../sim/match.js'
 import { keysOf, frameData } from '../sim/frames.js'
 import { chance } from '../math.js'
 
@@ -72,7 +72,7 @@ const PLAY = {
     ['throw', 1.7, .6, 1.6, 'G'], ['throw', 1.4, .8, 2.1, 'fG'], ['back', .3, .6, 1.5], ['hover', .8, 1.6, 3.2], ['wait', .8, .6, 2.2], ['skill', 1.3, .9, 2.6, 'bS']],
   // in and out all the time, low, then over it
   wren: [['walk', 2.6, 1.9, 9], ['dash', 1.9, 2.0, 4.4], ['jump', 1.0, 1.5, 2.7], ['strike', 1.2, 1.7, 2.9, 'fS'], ['strike', .8, 1.4, 2.3, 'S'], ['strike', .8, .9, 1.8, 'dS'], ['strike', .3, 1.7, 2.5, 'fC'], ['strike', 1.9, 1.2, 2.0, 'B'], ['strike', 1.0, 1.4, 2.2, 'C'], ['strike', 1.2, .7, 1.7, 'dB'], ['strike', 1.7, .6, 1.6, 'dA'], ['strike', 1.8, .7, 1.7, 'A'], ['strike', .4, .6, 1.3, 'dC'],
-    ['throw', .9, .6, 1.5, 'G'], ['back', 1.2, .6, 1.8], ['hover', 1.9, 1.5, 3.4], ['wait', .6, .6, 2.2]],
+    ['throw', .9, .6, 1.5, 'G'], ['back', 1.2, .6, 1.8], ['hover', 1.9, 1.5, 3.4], ['wait', .6, .6, 2.2], ['skill', 2.2, 1.45, 3.1, 'bS']],
   // slow in, sure of what he can take, and then the hands
   bram: [['walk', 3.8, 1.8, 9], ['dash', 1.4, 2.0, 4.5], ['jump', .5, 1.0, 2.1], ['strike', 1.6, 1.5, 2.4, 'S'], ['strike', 1.8, 1.0, 1.9, 'B'], ['strike', 1.0, 1.0, 2.0, 'C'], ['strike', .9, .6, 1.65, 'dB'], ['strike', .8, .7, 1.7, 'dS'], ['strike', 1.2, .6, 1.4, 'dA'], ['strike', 1.7, .6, 1.6, 'A'], ['strike', .4, .6, 1.3, 'dC'],
     ['throw', 1.1, .6, 1.7, 'G'], ['throw', 1.2, 1.2, 2.5, 'fS'], ['back', .3, .6, 1.5], ['hover', .7, 1.6, 3.2], ['wait', .9, .6, 2.2], ['skill', 2.0, 1.7, 2.5, 'bS']],
@@ -162,7 +162,7 @@ export function createAI(options = {}) {
     const before = ring[(now + 47) % 48], frozen = foe.f === before.f && foe.count === before.count, e = ring[now % 48]; e.state = foe.state; e.id = foe.id; e.f = foe.f; e.count = foe.count; e.x = foe.x; e.y = foe.y; e.vx = foe.vx; e.vy = foe.vy; e.low = foe.state === 'crouch' || ((foe.state === 'guard' || foe.state === 'hit') && foe.crouched); e.lag = foe.lag; e.meter = foe.meter; e.stone = !!foe.stone
     // nobody is equally quick every time. When the last blow it saw is an old friend it hesitates less, but it never knows more than two steps before its level allows
     const known = met[c.last] || 0; c.late = Z.delay + Math.max(-2, noise - Math.min(4, known * Z.learn)); c.seen = ring[(now - Math.min(now - 1, Math.round(c.late)) + 48) % 48]
-    c.gap = Math.abs(foe.x - me.x); c.fwd = foe.x > me.x ? IN.R : IN.L; c.back = foe.x > me.x ? IN.L : IN.R; c.wall = EDGE - me.x * (foe.x > me.x ? -1 : 1); c.foeWall = EDGE - foe.x * (foe.x > me.x ? 1 : -1); ashes(); marble()
+    c.gap = Math.abs(foe.x - me.x); c.fwd = foe.x > me.x ? IN.R : IN.L; c.back = foe.x > me.x ? IN.L : IN.R; c.wall = EDGE - me.x * (foe.x > me.x ? -1 : 1); c.foeWall = EDGE - foe.x * (foe.x > me.x ? 1 : -1); ashes(); marble(); embers()
     const s = c.seen, way = me.input & 3; if (way && way !== wasWay) tapped[way] = now; wasWay = way
     if (s.count !== wasCount) {
       wasCount = s.count; noise = Math.floor(own() * 6) - 2; const p = .12 + .1 * Z.learn, note = (k, on) => { habit[k] += ((on ? 1 : 0) - habit[k]) * p }
@@ -188,8 +188,18 @@ export function createAI(options = {}) {
     const { me, foe, m } = c, s = m?.statues?.[1 - me.side] || null; c.mine = !!m?.statues?.[me.side]; c.ahead = null; if (!s) return
     if (stone.of !== s) { stone.of = s; stone.minds = own() < .30 + .13 * step } const d = (s.x - me.x) * (foe.x > me.x ? 1 : -1); const knows = s.t > c.late || (c.seen.state === 'attack' && move(foe, c.seen.id).statue && c.seen.f > 1); if (stone.minds && knows && d > 0 && d < c.gap) c.ahead = d
   }
+  // The burning coals of the other one: no place to stand on. fire: how far away the near and the far end are, null when there are none or it does not think of them. Its own are a wall for the other one
+  const fire = { of: null, minds: false, left: null }
+  function embers() {
+    const { me, foe, m } = c, s = m?.coals?.[1 - me.side] || null, own_ = m?.coals?.[me.side], way = foe.x > me.x ? 1 : -1; c.fire = null
+    if (own_ && ((own_.x0 + own_.x1) / 2 - me.x) * way > 0 && ((own_.x0 + own_.x1) / 2 - foe.x) * way < 0) c.mine = true
+    if (!s) return; if (fire.of !== s) { fire.of = s; fire.minds = own() < .34 + .13 * step }
+    if (fire.minds && (s.t > c.late || (c.seen.state === 'attack' && move(foe, c.seen.id).coals && c.seen.f > 1))) { const near = way > 0 ? s.x0 - me.x : me.x - s.x1, far = way > 0 ? s.x1 - me.x : me.x - s.x0; if (far > -.6) c.fire = [near, far] }
+  }
+  const onIt = () => c.fire !== null && c.fire[0] < footing(c.me) + .02 && c.fire[1] > -footing(c.me) - .02, off = (far) => (c.gap > far && c.wall > 1 ? (c.me.d.walk < 2 ? jump(c.back) : hop()) : jump(c.fwd))          // who is heavy hops back too short
+  const barred = () => c.fire !== null && c.fire[0] >= footing(c.me) + .02 && c.fire[0] < c.gap, goesOver = () => c.fire[1] + footing(c.me) + .1 < c.me.d.drift * 2 * c.me.d.jump / c.me.d.gravity
   // would I run or strike into it?
-  const intoIt = (d) => c.ahead !== null && !d.air && !d.super && (d.hits.length ? d.hits[0].box[2] + (d.step || 0) : d.grab ? .6 : -9) + (d.drive?.length ? .9 : 0) > c.ahead - STATUE.wide - .1
+  const intoIt = (d) => (onIt() && !d.air && !d.super && !d.loose) || (barred() && !d.air && !d.super && !d.loose && (d.step || 0) + (d.drive || []).reduce((n, [a, b, v]) => n + (b - a + 1) * v / 60, 0) > c.fire[0] - footing(c.me)) || c.ahead !== null && !d.air && !d.super && (d.hits.length ? d.hits[0].box[2] + (d.step || 0) : d.grab ? .6 : -9) + (d.drive?.length ? .9 : 0) > c.ahead - STATUE.wide - .1
   // they stand there and cannot move: the best string there is
   function* rob() { const k = r(); yield* strike(step > 2 && k < .4 ? 'C' : k < .7 ? 'B' : 'A', true) }
   function* skillful(id) { stone.used = now; const n = c.me.meter > 1.8 && r() < Z.fire * .25 && move(c.me, id + '+') ? id + '+' : id; yield* move(c.me, n).hits[0]?.haul ? reel(n) : strike(n) }
@@ -292,6 +302,8 @@ export function createAI(options = {}) {
     // something hangs over my head, or comes down already: it glows on the floor around me
     for (const h of m.drops) if (h.side !== me.side && h.t > c.late && Math.abs(me.x - h.x) < h.wide + skin(me) + .10) { const t = reaches(h.fall, me.d.tall) + (h.k < 0 ? 4 : -h.k); if (t > 0) return { key: 'drop' + h.id, level: h.level, drop: h, t } }
     if (d?.gone && age > 8) { const h = d.hits.at(-1); return age < h.to + 4 ? { key: s.count, level: h.level || 'mid', id: s.id, t: d.hits[0].from - age } : null }          // ash: it comes from somewhere
+    // she sweeps, and where the foot does not reach the coals will lie
+    if (d?.coals && age < d.coals.at + d.coals.lit && c.gap > range(foe, me, s.id) - .05 && c.gap < d.coals.to + .3) return { key: s.count, level: 'low', id: s.id, floor: d.coals, t: d.coals.at + d.coals.lit - age }
     const ball = (W.reads || d?.shots[0]?.look === 'arrow') && d?.shots[0]; if (ball && age <= ball.at + c.late) { const far = c.gap - ball.x - me.d.wide - Math.max(0, age - ball.at) * ball.v / 60, t = Math.max(0, ball.at - age) + far / ball.v * 60; if (far > 0 && t < 34) return { key: s.count, level: ball.level || 'mid', shot: ball, far, t } }
     if (d?.grab && d.drive) { if (age <= d.at[1] && c.gap < range(foe, me, s.id) + .2) return { key: s.count, level: 'mid', hands: true, id: s.id, t: d.at[0] - age } }          // somebody comes running with open arms: no guard helps
     else if (d?.hits.length && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, haul: !!d.hits[0].haul, t: (d.hits[0]?.from ?? 0) - age } }
@@ -452,9 +464,9 @@ export function createAI(options = {}) {
   }
 
   function choose() {
-    const { me, foe } = c, s = c.seen
+    const { me, foe } = c, s = c.seen; if (onIt()) return ['off', off(1.8)]
     // they lie on the floor: walk up and be there when they rise
-    if (s.state === 'down' || s.state === 'rise') { const k = r(); return k < .22 ? ['wait', wait()] : k < .4 && W.far ? ['shoot', shoot(W.far)] : ['meaty', meaty()] }
+    if (s.state === 'down' || s.state === 'rise') { const k = r(); return k < .22 || barred() ? ['wait', wait()] : k < .4 && W.far ? ['shoot', shoot(W.far)] : ['meaty', meaty()] }
     if ((s.state === 'attack' || s.state === 'land') && foe.y <= 0 && r() < Z.punish) {
       const d = s.id && move(foe, s.id), left = d ? d.total - s.f - c.late : s.lag - s.f - c.late, past = !d || s.f + c.late > (d.hits.at(-1)?.to ?? d.at?.[1] ?? 0)
       if (past && left > 4) for (const id of W.punish) if (data(me, id).start < left + 2 && range(me, foe, id) > c.gap + .04 && !over(id, d?.low || s.low)) return ['punish' + id, strike(id)]
@@ -480,6 +492,7 @@ export function createAI(options = {}) {
       if (plan === 'skill') v *= now - stone.used < 260 || (c.mine && move(me, id).statue) ? .06 : [0, .15, .25, .6, .7, .7][step]
       // a figure of stone between the two: over it, a shot into it, or time. Behind my own it is good to wait
       if (c.ahead !== null) v *= plan === 'jump' ? (c.ahead < 1.9 ? 5 : 1) : plan === 'shoot' ? 2.4 : plan === 'wait' || plan === 'hover' || plan === 'back' ? 2 : plan === 'walk' ? .5 : .05
+      if (barred()) v *= plan === 'jump' ? (goesOver() ? 4 : .2) : plan === 'shoot' || plan === 'skill' ? 2.2 : plan === 'wait' || plan === 'hover' || plan === 'back' ? 2 : plan === 'strike' ? .7 : plan === 'walk' ? .4 : .05
       if (c.mine) v *= plan === 'wait' || plan === 'hover' || plan === 'shoot' ? 2 : plan === 'walk' || plan === 'dash' || plan === 'strike' ? .4 : 1
       if (plan === 'wait' && c.gap < 2) v *= 1 + c.wild * 14; if (c.gap < 1.9 && (slower ? plan === 'strike' || plan === 'throw' || plan === 'dash' : plan === 'strike' && data(me, id).start > 7)) v *= Math.max(slower ? .08 : .15, 1 - c.wild * (slower ? 2.6 : 2)); if (plan === 'wait' || plan === 'hover') v *= 1.25 - Z.confirm * .4
       if (defending > 0) {
@@ -526,6 +539,7 @@ export function createAI(options = {}) {
     if (me.state === 'down') { up ??= r() < .4 ? IN.U : r() < .3 ? IN.D : 0; plan = null; return up }
     if (me.state === 'rise') { up = null; if (me.f < RISE - 9) return c.back; if (!plan) { if (wit()) take('outwit', outwit(), true); else take('rise', getUp()) } }
     else if (me.free || me.state === 'guard') {
+      if (onIt() && me.free && fire.left !== fire.of && name !== 'off') { fire.left = fire.of; if (r() < Z.guard) take('off', off(1.8)) }          // it lies under the own feet and has not caught yet
       const d = c.danger
       if (d && d.key !== judged && !(wise && !d.air && !d.shot && !d.drop)) {
         judged = d.key; const p = Math.min(.97, d.air ? Z.guard : Z.guard + (met[d.id] || 0) * .02 + c.wild * .5)
@@ -533,6 +547,7 @@ export function createAI(options = {}) {
         if (d.hands) { if (guards && me.free) take('slip', slip()) }
         else if (d.air && !d.shot && r() < Z.air + habit.jump * .4 * Z.learn && me.free) { take('air', antiAir()) }
         else if (d.drop) { if (me.free && d.t > 8) if (r() < .30 + Z.guard * .7) take('aside', aside()); else if (guards) take('guard', guard()) }          // seen too late it only stands there: a guard in the last moment would be a parry
+        else if (d.floor && me.free) { if (r() < Z.guard * .85) take('off', off(d.floor.to - .55)); else if (guards) take('guard', guard()) }          // up and over it, or back out of it, before it has caught, or at least the foot is blocked
         else if (d.haul && me.free && d.t > 4 && c.gap > 1.3 && r() < Z.guard * .8) take('jump', jump(c.fwd))          // the floor goes: up, and down on the one who kneels there
         else if (d.shot && me.free) { if (c.gap > 1.4 && r() < (.3 + habit.shoot) * Z.air * 1.3) take('through', through()); else if (guards) take('shield', shield()) }
         else if (guards && !(plan && name === 'guard')) take('guard', guard())
@@ -543,10 +558,10 @@ export function createAI(options = {}) {
     }
     for (let i = 0; i < 3; i++) {
       if (!plan) { if (wit()) take('outwit', outwit(), true); else { const [n, g] = choose(); take(n, g) } }
-      const n = plan.next(); if (!n.done) { const k = n.value | 0; return c.ahead !== null && c.ahead < STATUE.wide + me.d.wide + .22 && me.y <= 0 && k & c.fwd && !(k & IN.U) ? k & ~c.fwd : k }          // it does not walk into the stone
+      const n = plan.next(); if (!n.done) { const k = n.value | 0; if (barred() && c.fire[0] < footing(me) + .20 && me.y <= 0 && k & c.fwd && !(k & IN.U)) return k & ~c.fwd; return c.ahead !== null && c.ahead < STATUE.wide + me.d.wide + .22 && me.y <= 0 && k & c.fwd && !(k & IN.U) ? k & ~c.fwd : k }          // it does not walk into the stone
       plan = null; judge()
       const k = between(Z.pause[0], Z.pause[1])
-      if (name !== 'pause' && k > 1 && me.free) {
+      if (name !== 'pause' && k > 1 && me.free && !onIt()) {
         const chase = step >= 3 ? Math.max(0, urgency(m, me, foe)) : 0
         if (wit()) take('pause', outwit(k >> 1), true); else take('pause', ready(Math.ceil(k * (1 - .8 * chase) * (c.rut ? .6 : 1))))
       }

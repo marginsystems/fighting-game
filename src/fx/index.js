@@ -20,6 +20,7 @@ import { Strokes } from './strokes.js'
 import { createCraft, ARROW } from './craft.js'
 import { Forge, createForge } from './forge.js'
 import { Deck, createDeck } from './deck.js'
+import { Coals, createCoals } from './coals.js'
 import { createMatter, DUSTY, SOOT, ASH, STEAM, HIDE, GREY, PALE } from './matter.js'
 
 // core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
@@ -49,7 +50,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
   const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
   const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r, { low: quality === 'low' }), liquid = new Liquid(shared, r, { count: quality === 'low' ? 700 : 1400 }), stones = new Stones(shared, r), splash = new Splash(shared, r, { renderer, count: quality === 'low' ? 24 : 48, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), marks = new Marks(shared, r, splash.u.tBook), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
-  const strokes = new Strokes(shared), iron = new Forge(shared), plates = new Deck(shared), parts = [sparks, smoke, flash, liquid, splash, marks, stones, trails, steel, rain, strokes, iron, plates]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
+  const strokes = new Strokes(shared), iron = new Forge(shared), plates = new Deck(shared), embers = new Coals(shared), parts = [sparks, smoke, flash, liquid, splash, marks, stones, trails, steel, rain, strokes, iron, plates, embers]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
   const thin = [sparks.pool.mesh, liquid.pool.mesh, splash.pool.mesh, rain.mesh, steel.blades].map((m) => [m, firm(m)]); for (const [, d] of thin) group.add(d); group.add(flash.far, strokes.far)
   group.add(lamps.group)
   for (const m of [...smoke.meshes, ...liquid.meshes, ...splash.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
@@ -75,6 +76,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const craft = createCraft({ strokes, smoke, sparks, stones, flash, warp, marks, out, light, r, few, low: quality === 'low' })
   const deck = createDeck(plates, { smoke, sparks, stones, warp, out, light, r, few, low: quality === 'low' })
   const forge = createForge(iron, { smoke, sparks, stones, flash, warp, marks, out, light, r, few, low: quality === 'low' })
+  const coals = createCoals(embers, plates.beds.slice(2), iron.toss.bind(iron), { smoke, sparks, stones, warp, out, light, r, few, low: quality === 'low' })
   const aim = (d) => { if (typeof d === 'number') return [Math.sign(d) * .97, .24]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l] }
 
   // whoever is struck swings no more: the leg that falls out of its kick would draw a white sickle on the floor
@@ -254,7 +256,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     },
     bolts: lightning.draw,
     // what the skills throw: see craft.js. draw: a bow of fire between the hands of somebody, once per picture until it is let go
-    craft, forge, deck, haul(side, where) { const h = where('handR'); palm(where, 'R', right); for (let i = 0; i < 3; i++) right[i] = (right[i] + h[i]) / 2; forge.haul(side, right) }, draw(side, where, k, dir) { palm(where, 'L', left); palm(where, 'R', right); craft.draw(side, left, right, k, dir) },
+    craft, forge, deck, coals, haul(side, where) { const h = where('handR'); palm(where, 'R', right); for (let i = 0; i < 3; i++) right[i] = (right[i] + h[i]) / 2; forge.haul(side, right) }, draw(side, where, k, dir) { palm(where, 'L', left); palm(where, 'R', right); craft.draw(side, left, right, k, dir) },
     // Fire gathers between the hands of somebody who is about to throw it. Once per picture until it leaves them: where(bone) as in follow(), k how far it has come (0 to 1), radius, hot and dir as the shot will have them. fx.charge(side, a, b, k, radius, hot, dir) does the same for two places of your own
     gather(side, where, k, radius, hot, dir) { palm(where, 'L', left); palm(where, 'R', right); fire.charge(side, left, right, k, radius, hot, dir) },
     charge(side, a, b, k, radius, hot, dir) { fire.charge(side, a, b, k, radius, hot, dir) },
@@ -324,14 +326,14 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     update(dt, camera, real = dt) {
       lightning.pass(real)
       if (awake === 1 || awake === 2) guest ||= thrown() !== woke || jobs.some((j) => j.left > 0 && j.x < 900)          // whatever flies up between two updates was not thrown by the warm-up
-      if (awake === 2) { awake = 3; const wet = rain.want !== MIST; if (!guest && !wet) this.clear(true); else { if (!wet) rain.clear(); if (lash?.a[0] > 900) { lash = null; steel.clear() } } }          // what was only thrown to be drawn once goes away again. Has a real blow come meanwhile, it stays, and the rest dies by itself far away
+      if (awake === 2) { awake = 3; const wet = rain.want !== MIST; if (!guest && !wet) this.clear(true); else { coals.forget(900); if (!wet) rain.clear(); if (lash?.a[0] > 900) { lash = null; steel.clear() } } }          // what was only thrown to be drawn once goes away again. Has a real blow come meanwhile, it stays, and the rest dies by itself far away
       else if (loaded && !awake && !parts.some((p) => p !== marks && p.meshes.some((m) => m.visible))) wake(camera)          // the first picture, nothing flies yet
       const stopped = real > 0 && dt < real * .03; hold = stopped ? hold + real : 0; const pace = stopped ? lerp(1, .26, smooth(.045, .12, hold)) : real > 0 ? dt / real : 0, step = stopped ? real * pace : dt
       now += step; truth += real; shared.uClock.value.set(now, truth); shared.uShut.value = clamp(pace * 2.4, .10, 1);          // a scene holds a blow with a hundredth of the pace, not with none: what bursts there goes on as it does in a fight, or it would freeze in its first picture. Wanted slow motion is never below a tenth
       camera.updateMatrixWorld(); { const m = camera.matrixWorld.elements; eye.x = m[12]; eye.y = m[13]; eye.z = m[14]; eye.k = 2 / camera.projectionMatrix.elements[5] }
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
-      fire.update(now, step); strokes.begin(); craft.update(step, real); forge.update(step, real); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
+      fire.update(now, step); strokes.begin(); craft.update(step, real); forge.update(step, real); coals.update(step); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now * .67 + truth * .33, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
       if (awake === 1) woke = thrown()
@@ -340,7 +342,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
     async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
-    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); craft.clear(); forge.clear(); deck.clear(); lightning.clear(); for (const s of sent) s.look = ''; for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
+    clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); craft.clear(); forge.clear(); deck.clear(); coals.clear(); lightning.clear(); for (const s of sent) s.look = ''; for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
     dispose() { for (const p of parts) p.dispose(); for (const [, d] of thin) d.material.dispose(); warp.dispose(); lamps.dispose(); lightning.dispose(); group.removeFromParent() },
   }
   // what has stopped a shot: 1 a body, -1 steel. It is written on the shot that flew there, for this one picture. by: who threw it. A burst names nobody: there two shots have met, or one has struck the barrier
@@ -368,7 +370,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
   const MIST = .08, thrown = () => { let n = 0; for (const p of parts) if (p.pool) n += p.pool.at; return n }
   function wake(camera) {
     awake = 1; const x = 1000, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
-    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1); deck.pull(0, x, 1, 2.9, false); deck.tow(0, 2.4, 1.4); lightning.charge(0, [x, 1, 0], [x + .2, 1, 0], 1, 1, false)
+    fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1); deck.pull(0, x, 1, 2.9, false); deck.tow(0, 2.4, 1.4); coals.lay(0, { x0: x - .6, x1: x + .6, face: 1, hot: true, lit: .01, time: 9 }); coals.hold(0, 40); lightning.charge(0, [x, 1, 0], [x + .2, 1, 0], 1, 1, false)
     for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }, { id: -2, x: x + i * .1, y: 1, dir: 1, look: 'fire', v: 6, r: SIZE, side: 0 }, { id: -3, x: x + i * .1, y: .3, dir: 1, look: 'arrow', v: 9, side: 0 }]); craft.draw(1, [x + .4, 1.2, 0], [x - .2, 1.2, 0], .9, 1); forge.haul(0, [x, 1.9, 0]); forge.fall([{ id: -4, x, y: 2, k: 8, fall: 15, wide: .4, age: 20 }], 1 / 60); if (!i) forge.crash({ x, y: 0, on: 'floor' }); fx.update(1 / 60, camera, 1 / 60) }
     shots.delete(-2); shots.delete(-3); craft.gone(-3); sent[0].look = ''; woke = thrown(); guest = false
   }

@@ -67,7 +67,7 @@ function casting() {
   const join = (k) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...eye.attributes[k].array], 3), out = new THREE.BufferGeometry(); out.setAttribute('position', join('position')); out.setAttribute('normal', join('normal')); g.dispose(); eye.dispose(); return out
 }
 // a torn lump: about one metre across, so its size is the scale of its place. Round enough to be a piece of slag and not a cut stone: its corners share their normals
-function lump() {
+export function lump() {
   const g = new THREE.IcosahedronGeometry(.5, 2), p = g.attributes.position, sum = new Map(), key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .80 + .30 * Math.sin(x * 9.1 + z * 5.3 + 1.7) * Math.cos(y * 7.7 - x * 3.1); p.setXYZ(i, x * k * 1.18, y * k * .78, z * k) }
   g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const s = sum.get(key(i)) || [0, 0, 0]; s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i); sum.set(key(i), s) }
   for (let i = 0; i < p.count; i++) { const [x, y, z] = sum.get(key(i)), k = 1 / Math.hypot(x, y, z); n.setXYZ(i, lerp(x * k, n.getX(i), .25), lerp(y * k, n.getY(i), .25), lerp(z * k, n.getZ(i), .25)) }

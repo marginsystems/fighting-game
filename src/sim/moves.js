@@ -17,6 +17,7 @@ import { createMage } from '../../ranger/rules.js'
 //   gone: [from, to]: burnt to ash and out of the hall between these two steps. Nothing meets them, they meet nothing. At the second one they come out `behind` metres behind the back of the other one, or in front where a wall leaves no room
 //   statue: { at, life, stun, tough }: on step `at` they leave themselves standing there in stone, for `life` steps. Who comes or strikes into it is stone for `stun` steps. It stops one shot, and `tough` more
 //   drops: [{ mark, at, fall, wide, ... }]: something heavy that hangs from the crane. On step `mark` the place is chosen, where the other one stands right then, on step `at` it is let go, and `fall` steps later it is down. It reaches `wide` metres to each side and breaks on whatever it meets. Who is stopped before `at` lets nothing fall. With `armor` the first blow does not stop them
+//   coals: { at, from, to, lit, life, touches, dmg, stun }: on step `at` burning coals lie on the floor between `from` and `to` metres in front of them, unless the blow of the move was blocked. `lit` steps later they have caught, and burn until step `life`. Whoever of the other side has a foot on that floor burns it, whatever they do, and hops out the shorter way: no guard helps against a floor. After so many `touches` the strip is used up. A body that lies on it puts it out
 //   again: a second blow of its own on the same button, reached by `next`. It counts in full, the rest of the easy string does not
 //   one: only one own shot may fly at a time. While it does, the button gives the move named here
 //   shots may be `tough`: such a shot goes through the first one it meets
@@ -144,10 +145,12 @@ FIGHTERS.wren = {
     'fS+': { clip: 'fS', cost: 1, name: 'CARTWHEEL', total: 56, special: true, loose: [[8, 38, .35]], pace: [[1, 19, 1.35]], drive: [[2, 36, 4.0], [37, 44, 1.2]], hits: [H(20, 22, [-.1, .6, 1.08, 1.6], { dmg: 58, stop: 6, stun: 28, guard: 18, push: 3.0, level: 'over', hold: true, j: .5 }), H(28, 31, [-.1, .6, 1.12, 1.7], { dmg: 88, stop: 12, stun: 30, guard: 18, push: 3.0, level: 'over', kind: 'heavy', slam: [1.4, -8], bounce: 6.0 })] },
     dS: { name: 'WINDFALL', total: 60, special: true, low: true, drive: [[4, 30, 1.0]], hits: [H(14, 18, [.05, 0, 1.12, .34], { dmg: 42, stop: 6, stun: 34, guard: 19, push: .8, level: 'low', trip: [.5, 3.4] }), H(31, 34, [.0, .7, 1.02, 1.8], { dmg: 72, stop: 11, stun: 30, guard: 16, push: 3.2, kind: 'heavy', wall: true, spin: true, trip: [3.2, 3.6] })] },
     'dS+': { clip: 'dS', cost: 1, name: 'WINDFALL', total: 60, special: true, low: true, invulnerable: [0, 16], pace: [[1, 13, 1.5], [19, 30, 1.2]], drive: [[4, 30, 1.6]], hits: [H(14, 18, [.0, 0, 1.2, .5], { dmg: 52, stop: 8, stun: 34, guard: 19, push: .8, level: 'low', trip: [.5, 3.4] }), H(31, 34, [.0, .6, 1.1, 1.85], { dmg: 96, stop: 12, stun: 32, guard: 18, push: 3.4, kind: 'heavy', wall: true, spin: true, launch: [2.2, 6.6] })] },
+    // she strikes her heel over the steel like a match, and burning coals lie between the two
+    bS: { clip: 'dB', name: 'HOTFOOT', total: 36, special: true, low: true, pace: [[17, 36, .8]], hits: [H(12, 16, [.05, 0, 1.24, .34], { dmg: 52, stop: 8, stun: 22, guard: 13, level: 'low', trip: [1.2, 2.6] })], coals: { at: 17, from: 1.0, to: 2.1, lit: 12, life: 150, touches: 1, dmg: 38, stun: 20 } },
+    'bS+': { clip: 'dB', cost: 1, name: 'HOTFOOT', total: 36, special: true, low: true, invulnerable: [0, 8], pace: [[1, 11, 1.2]], hits: [H(12, 16, [.05, 0, 1.30, .40], { dmg: 72, stop: 10, stun: 24, guard: 15, level: 'low', kind: 'heavy', trip: [1.4, 3.0] })], coals: { at: 17, from: 1.0, to: 2.35, lit: 10, life: 260, touches: 2, dmg: 46, stun: 22 } },
     jS: { ...SABLE.moves.jS, name: 'NOSEDIVE' }, 'jS+': { ...SABLE.moves['jS+'], name: 'NOSEDIVE' },
   },
 }
-delete FIGHTERS.wren.moves.bS; delete FIGHTERS.wren.moves['bS+']          // only Sable burns
 // BRAM is a wrestler: slow, takes a blow to land a bigger one, and what he really wants is to get hold of you. He throws nothing. Only what differs from Mako
 FIGHTERS.bram = {
   ...MAKO, name: 'BRAM', walk: 1.6, back: 1.2, dash: 4.6, hp: 1200,

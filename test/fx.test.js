@@ -8,7 +8,7 @@ test('warm shows the effects once, as often as it is called, and then puts them 
   const warn = console.warn; console.warn = () => {}          // node loads no pictures: smoke and splashes stay away, the rest does not need any
   const fx = createFx({ base: '' }), cam = new THREE.PerspectiveCamera(), next = () => { fx.update(1 / 60, cam, 1 / 60); fx.bolts([]) }, visible = () => { const all = []; fx.group.traverse((m) => { if (m.isMesh && m.visible) all.push(m) }); return all }
   for (const time of ['the shaders', 'the picture that is really drawn']) {
-    await fx.warm(null, null, cam); next(); const seen = visible(); assert.ok(seen.length > 6, `for ${time} ${seen.length} effects are there`); assert.ok(['fx floor plates', 'fx floor bed'].every((n) => seen.some((m) => m.name === n)), `for ${time} the floor of Bram is there`); assert.ok(seen.some((m) => /lightning/.test(m.name)), `for ${time} the lightning of the Dawn Mage is there`)
+    await fx.warm(null, null, cam); next(); const seen = visible(); assert.ok(seen.length > 6, `for ${time} ${seen.length} effects are there`); assert.ok(['fx floor plates', 'fx floor bed', 'fx coals'].every((n) => seen.some((m) => m.name === n)), `for ${time} the floor of Bram and the coals of Wren are there`); assert.ok(seen.some((m) => /lightning/.test(m.name)), `for ${time} the lightning of the Dawn Mage is there`)
     for (const m of seen) m.onAfterRender()          // three.js calls this for everything it draws
     next(); assert.equal(visible().length, 0, `after ${time} nothing is left`)
   }
