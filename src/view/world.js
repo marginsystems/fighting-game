@@ -4,7 +4,8 @@ import { createStage } from '../stage/index.js'
 import { createFx } from '../fx/index.js'
 import { Post } from './post.js'
 import { Director } from './camera.js'
-import { availableFighters, createFighterOf } from '../fighter/cast.js'
+import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
+import { breath } from '../fighter/actor/steps.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
@@ -19,6 +20,10 @@ import { eye, pitch } from './gaze.js'
 import { createGuests } from './guests.js'
 
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
+
+// How many finished fighters wait unseen for the next choice. One takes about 130 MB of pictures at full quality and 40 MB in the light one.
+// A phone keeps the neighbours on both sides and the one who stood there last, only while the choice is open (thin): never more than five bodies, one more than while two new ones were loading before
+export const waiting = (quality, memory = globalThis.navigator?.deviceMemory ?? 8) => (quality === 'low' ? { keep: 3, most: 5 } : { keep: memory >= 8 ? 6 : 2 })
 
 export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -62,9 +67,10 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
   }
   dressPair()
   let aim = solid ? new Aim(cast) : null
-  const loader = pairLoader(cast, load, (next, retired, made) => {
+  const loader = pairLoader(cast, load, (next, retired, made, kept) => {
     world.releaseCast?.()
     for (const h of retired) { post.motion?.drop(h.body.group); h.body.dispose() }
+    for (const h of kept) { post.motion?.drop(h.body.group); scene.remove(h.body.group); h.body.reset?.() }          // waits unseen, clean, until somebody chooses it again
     made.forEach(add)
     // The cinematic director and event listeners retain this exact array.
     cast.splice(0, 2, ...next)
@@ -72,23 +78,35 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     dressPair()
     world.aim = aim = solid ? new Aim(cast) : null; landed = null
     post.motion?.cut()
-  }, dress)
+  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
   async function dress(bodies, wanted) {
-    const { ahead } = world, breath = () => new Promise((go) => setTimeout(go)), room = new THREE.WebGLRenderTarget(8, 8)
+    const { ahead } = world, room = new THREE.WebGLRenderTarget(8, 8)
     const unseen = (part) => ahead.dry(() => {
       const old = gl.getRenderTarget(); for (const b of bodies) { scene.add(b.group); post.motion?.add(b.group); b[part]?.warm?.(true); b.update(0, 0) }
       try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }) } finally { for (const b of bodies) { b[part]?.warm?.(false); post.motion?.drop(b.group); scene.remove(b.group) } gl.setRenderTarget(old) }
     })
     try {
       await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await breath(); await b.inside?.preload?.() }
+      // their pictures go to the card one by one, or the first picture with them in it stands still for up to .4 s
+      const pictures = new Set(); for (const b of bodies) b.group.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v) })
+      for (const t of pictures) { await breath(); if (!wanted()) return; gl.initTexture(t) }
       for (const part of ['inside', 'fire']) { await breath(); if (!wanted()) return; await unseen(part) }
       const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
       await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
     } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
   }
   let time = 0, last = 1 / 60, feel = null, landed = null, spares = false
+  // The picture that stands there now lies over the next ones and melts away: nobody jumps from one frame to the next when another fighter comes. A second change in the middle of it takes along what is left of the first
+  let veil = null, fade = null
+  function melt(seconds = .3) {
+    const c = gl.domElement; if (!c.parentNode || !c.animate || !(c.width > 0)) return; world.render()
+    if (!veil) { veil = document.createElement('canvas'); veil.setAttribute('aria-hidden', 'true'); veil.style.cssText = 'position:absolute;pointer-events:none' }
+    const g = veil.getContext('2d'), left = fade && veil.width === c.width && veil.height === c.height ? +getComputedStyle(veil).opacity : 0; if (veil.width !== c.width || veil.height !== c.height) { veil.width = c.width; veil.height = c.height }
+    g.globalAlpha = 1 - left; g.drawImage(c, 0, 0); g.globalAlpha = 1; const s = veil.style; s.left = c.offsetLeft + 'px'; s.top = c.offsetTop + 'px'; s.width = c.clientWidth + 'px'; s.height = c.clientHeight + 'px'; if (!fade) c.after(veil); fade?.cancel()
+    const mine = fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: seconds * 1000, easing: 'cubic-bezier(.35,0,.25,1)', fill: 'forwards' }); mine.onfinish = () => { if (fade === mine) { fade = null; veil.remove(); veil.width = veil.height = 1 } }
+  }
 
   // both stand where the rules have them, but never inside each other
   function stand(m, spots, df, real, scene) {
@@ -115,7 +133,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
-    aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel,
+    aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -160,7 +178,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       moods.update(m, over, real)
       cast.forEach((h, i) => {
         h.x = spots[i].x; if (!h.body.shape) return h.body.setPose(h.anim.rig, h.face, dt)
-        const f = m.f[i], o = cast[1 - i]; if (solid && !over[i]) h.body.land(f, o.balls.put(spots[1 - i].x, o.face), f.face, { met: !!aim.at[i], guarded: !h.through(f, m.f[1 - i]), df }); h.body.setPose(dt, real)
+        const f = m.f[i], o = cast[1 - i]; if (solid && !over[i]) h.body.land(f, df); h.body.setPose(dt, real)
       })
       if (world.others) guests.update(world.others, dt, real, eye(cast[0]))
       const targets = cast.map(eye)
@@ -170,7 +188,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }); spares ||= sparing(gl) },
-    dispose() { loader.cancel(); guests.drop(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world
 }

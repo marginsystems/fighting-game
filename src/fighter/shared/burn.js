@@ -163,6 +163,7 @@ const glsl = {
   end: (kind) => `#ifdef BURN\n${kind === 'eyes' ? 'c = mix(c, S.col * RECIPROCAL_PI * lightD, fireDull * .94);' : ''} c += fireOut;\n#endif`,
 }
 
+const box = (a, b, c) => ((a + 512) * 1024 + b + 512) * 1024 + c + 512          // the number of a little box, from its three places
 export class Burn {
   constructor(body) {
     this.body = body; this.on = this.drawn = false; this.amount = 0; this.calm = 0; this.near = 0; this.far = 1; this.time = 0
@@ -180,7 +181,7 @@ export class Burn {
     const CELL = .03, p = part.geometry.attributes.position.array, n = p.length / 3, out = new Float32Array(n).fill(.06), grid = this.under ||= this.inner(CELL)
     for (let v = 0; v < n; v++) {
       const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2], a = Math.floor(x / CELL), b = Math.floor(y / CELL), c = Math.floor(z / CELL); let best = .06 ** 2
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const q of grid.get((a + i) + ' ' + (b + j) + ' ' + (c + k)) || []) best = Math.min(best, (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2)
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const q of grid.get(box(a + i, b + j, c + k)) || []) best = Math.min(best, (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2)
       out[v] = Math.sqrt(best)
     }
     part.geometry.setAttribute('bare', new THREE.BufferAttribute(out, 1)); return null
@@ -195,7 +196,7 @@ export class Burn {
       for (let i = 0; i < ix.length; i += 3) for (let e = 0; e < 3; e++) { const a = of[ix[i + e]], b = of[ix[i + (e + 1) % 3]], key = a < b ? a * 1e6 + b : b * 1e6 + a; if (a !== b) edge.set(key, (edge.get(key) || 0) + 1) }
     }
     const rim = new Set(); for (const [key, n] of edge) if (n === 1) { rim.add(Math.floor(key / 1e6)); rim.add(key % 1e6) }
-    at.forEach((q, i) => { if (rim.has(i)) return; const key = q.map((x) => Math.floor(x / CELL)).join(' '); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(q) }); return grid
+    at.forEach((q, i) => { if (rim.has(i)) return; const key = box(...q.map((x) => Math.floor(x / CELL))); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(q) }); return grid
   }
 
   // a point in the world, on the resting body: [place, the two nodes it lies between]

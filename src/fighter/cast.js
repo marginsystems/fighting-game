@@ -13,9 +13,9 @@ import { createMako } from './mako/index.js'
 import { createSable } from './sable/index.js'
 import { dressActor } from './outfit.js'
 import { installedRoster, styleOf } from './roster.js'
+import { breath } from './actor/steps.js'
 
 const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable: createSable }, CLIPS = { mako: MAKO, sable: SABLE }
-const breath = () => new Promise((go) => setTimeout(go))
 let list = null
 const local = () => import.meta.env?.RECORDED_CAST === false ? null : (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
 export const availableFighters = async () => installedRoster(await local())
@@ -35,12 +35,18 @@ function bytes(url) {
   return files.get(url)
 }
 
+// asks for the files of somebody who may come next, while another one is still being made
+export async function fetchFighter(id) {
+  const fighters = (await local())?.fighters, own = fighters?.[id] || fighters?.[styleOf(id)]; if (!own || id === 'ranger') return
+  for (const file of [own.file, own.takes]) if (file) bytes(BASE + 'local/' + file).catch(() => {})
+}
+
 export async function createFighterOf(id, { renderer, quality, stage }) {
   const who = styleOf(id), fighters = (await local())?.fighters
   const own = fighters?.[id] || fighters?.[who], h = { id, who, clock: 0, cycle: 0, face: 0 }
   if (id === 'ranger') {
     const { createDawn } = await import('../../ranger/fighter.js')
-    return createDawn(stage, path => bytes(BASE + path))
+    return createDawn(stage, path => bytes(BASE + path), quality === 'low')
   }
   if (own) {
     const skin = fighters[id] ? id : who

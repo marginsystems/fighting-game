@@ -23,8 +23,9 @@ export function createShots(director) {
   // the way back in: the new picture, still turned away, comes to rest
   const back = (s, look) => (real) => turned(look(real), -FAR * (1 - Math.min(1, (s.t - OUT) / IN)) ** 3)
   return {
-    get on() { return !!shot },
-    play(what, f, blend = 0) { name = what; tall = upright(); shot = director.play(list(), { x: f.x, face: f.face, blend }); return list().at(-1)[0] },
+    get on() { return !!shot }, get at() { return shot ? shot.t || 0 : 0 }, get name() { return shot ? name : '' },
+    // from: where in the shot it starts
+    play(what, f, blend = 0, from = 0) { name = what; tall = upright(); shot = director.play(list(), { x: f.x, face: f.face, blend }); if (shot && from) shot.t = from; return list().at(-1)[0] },
     stop(blend = .6) { name = ''; if (swing && !swing.done) swing = null; if (shot) { shot = null; director.stop(blend) } },
     /* the camera swings away, change() puts another match there while everything is a blur, and it swings in from the other side.
        pair(): the two fighters after the change. A second whip before the change only changes what comes */

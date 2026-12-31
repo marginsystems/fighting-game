@@ -7,12 +7,17 @@ export function aside(renderer, step) {
   try { return step() } finally { r.setRenderTarget(target); r.autoClear = auto; r.shadowMap.autoUpdate = shadows; r.setClearColor(colour, alpha) }
 }
 
+// gives the page back for a moment. A message comes back as soon as the page has drawn and heard its keys, a timer only 4 ms later, and a fighter takes two hundred such breaths
+const line = [], bell = globalThis.document && globalThis.MessageChannel ? new MessageChannel() : null; if (bell) bell.port1.onmessage = () => line.shift()?.()
+export const breath = () => new Promise((go) => { if (bell) { line.push(go); bell.port2.postMessage(0) } else setTimeout(go) })
+
 // runs the steps of a generator with the page going on in between. What a step gives back as a promise is waited for, and handed to the next one. If it fails, the generator hears of it where it waits
 export async function through(steps) {
-  let s = steps.next()
+  let s = steps.next(), from = performance.now()
   while (!s.done) {
-    let got; try { got = await (s.value?.then ? s.value : new Promise((go) => setTimeout(go))) } catch (error) { s = steps.throw(error); continue }
-    s = steps.next(got)
+    let got; if (!s.value?.then && performance.now() - from < 6) { s = steps.next(); continue }          // small steps go together
+    try { got = await (s.value?.then ? s.value : breath()) } catch (error) { from = performance.now(); s = steps.throw(error); continue }
+    from = performance.now(); s = steps.next(got)
   }
   return s.value
 }

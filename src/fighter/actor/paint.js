@@ -39,6 +39,7 @@ export function* paintActor(renderer, src, recipe, { size = 2048, green = 1, too
   // the shares again, small, for sorting the triangles
   const few = 1024, small = new THREE.WebGLRenderTarget(few, few, { depthBuffer: false }), copy = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: target.textures[3] } }, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 at; void main() { gl_FragColor = texture2D(t, at); }' })
   yield* built(renderer, quad, scene, cam, [m, copy])
+  for (const t of new Set([src.map, src.spec, src.gloss, src.normal, src.glow])) if (t) { renderer.initTexture(t); yield }          // a large picture takes 20 to 40 ms to reach the card, so they go one by one
   aside(renderer, () => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); quad.material = copy; renderer.setRenderTarget(small); renderer.render(scene, cam) }); yield
   const data = yield* bytes(renderer, small, few); small.dispose(); copy.dispose(); m.dispose(); quad.geometry.dispose(); none.dispose()
   const [map, orm, mask, zone] = target.textures; return { target, map, orm, mask, zone, shares: { data, size: few } }

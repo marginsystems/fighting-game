@@ -144,10 +144,18 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const quit = () => { if (run) { run.end(); run = null } }          // the streak counts until here
   function title() {
     disconnect(); goes = null; loading++; turn++; quit(); coming = null; game.cancelPair?.(); arrived(); sets = [0, 0]; if (place === 'off') demo(); else swap(demo); place = 'title'
-    safe(() => ui.title?.({ best: data.best })); if (!ui.open) go('ladder')
+    safe(() => ui.title?.({ best: data.best })); if (!ui.open) go('ladder'); else game.idle?.(next)          // a computer begins with the others while the title is read
   }
   // both stand face to face behind the choice, close enough to be seen between the names
-  const stand = (tune) => { const now = place; begin('demo', { tune }); place = now; game.match.f.forEach((f, i) => { f.x = f.prevX = i ? .95 : -.95 }); shots.play('select', { x: 0, face: 1 }) }
+  // came: the sides where somebody new stands. They come in with a dash, and the camera goes on where it was
+  const stand = (tune, came = []) => {
+    const now = place, at = shots.name === 'select' ? shots.at : 0; begin('demo', { tune }); place = now; const m = game.match
+    m.f.forEach((f, i) => { const side = i ? 1 : -1, far = came.includes(i) ? dashes(f) : 0; f.x = f.prevX = side * (.95 + far); if (far) { f.go('dash'); m.send?.('dash', { side: i, x: f.x, dir: f.face }) } }); shots.play('select', { x: 0, face: 1 }, 0, at)
+  }
+  // metres a dash covers
+  const dashes = ({ d }) => { let x = 0; for (let i = 0; i < d.dashF; i++) { const t = i / d.dashF; x += d.dash / 60 * (t < .15 ? .5 + t * 3.33 : t < .6 ? 1 : 1 - .88 * ((t - .6) / .4) ** 1.15) } return Math.min(1.1, x || 0) }
+  // everybody else, those one step away first, and with each the rival who would stand there
+  const next = () => { const n = roster.length, k = roster.indexOf(pair[0]), others = [1, -1, 2, -2, 3, -3].map((i) => roster[((k + i) % n + n) % n]); return [...others.flatMap((id) => (mode === 'versus' ? [id] : [id, against(id, 0, roster)])), ...roster] }
   const showSelection = () => ui.select?.({ mode, p1: pair[0], p2: pair[1], mirror: mode === 'versus' && roster.length > 2 })
   function select(what) {
     disconnect()
@@ -160,7 +168,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     input.active = false
     game.paused = false
     safe(showSelection)
-    prepare(pair, switched => switched ? stand() : swap(() => stand()))
+    prepare(pair, (switched, came) => switched ? stand(undefined, came) : swap(() => stand()))
   }
   // On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
   let told = false
@@ -174,7 +182,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     const switched = ids.some((id, i) => id !== game.pair[i])
     game.preparePair(ids).then(apply => {
       if (request !== loading) return
-      arrived(); if (place === 'select' && apply()) done(switched)
+      arrived(); if (place !== 'select') return; const before = game.pair; if (switched) safe(() => game.melt?.()); if (!apply()) return
+      done(switched, [0, 1].filter((i) => ids[i] !== before[i])); if (place === 'select') game.soon?.(next()); else game.settled?.()
     }).catch(() => {
       if (request !== loading) return
       arrived(); if (place !== 'select') return
@@ -405,10 +414,10 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
         if (place !== 'select' || !roster.includes(d.p1)) break
         changed = true
         const ids = [d.p1, roster.includes(d.p2) ? d.p2 : against(d.p1, 0, roster)]
-        prepare(ids, switched => {
+        prepare(ids, (switched, came) => {
           pair = ids
-          if (switched) stand()
-          if (what === 'hover') { if (!switched) swap(() => stand()); return }
+          if (switched) stand(undefined, came)
+          if (what === 'hover') { if (!switched && !game.match.f.every((f, i) => f.who === styleOf(ids[i]))) swap(() => stand()); return }
           data.who = pair[0]; memory.save()
           if (mode === 'online' && invite) { sets = [0, 0]; if (!switched) stand(); lobby() }
           else if (mode === 'online') practice()

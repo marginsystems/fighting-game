@@ -29,11 +29,11 @@ function lipsOf(at, tri, eyes, e) {
 }
 
 // parts: of a body, with its eyes ({ mid, r }) and where their lids end (lidsOf) found. Gives the skin its shapes (these bodies come without any) and returns the inside of the mouth as a part of its own, or null when this body has no mouth
-export function faceOf(parts, eyes, lids, head, name) {
+export function* faceOf(parts, eyes, lids, head, name) {
   const skin = parts.find((p) => p.kind === 'skin'); if (!skin || eyes.length < 2) return null
   // a lid that rolls over the ball needs more points than a resting one
   if (lids.every(Boolean)) refine(skin, { turn: 0, least: .0011, rounds: 2, only: (x, y, z) => eyes.some(({ mid, r }) => x > mid[0] - .1 * r && Math.hypot(x - mid[0], y - mid[1], z - mid[2]) < 1.8 * r) })
-  const g = skin.geometry, P = g.attributes.position.array, ix = g.index.array, n = P.length / 3, w = weld(P), first = new Int32Array(w.count).fill(-1); for (let i = 0; i < n; i++) if (first[w.id[i]] < 0) first[w.id[i]] = i
+  yield; const g = skin.geometry, P = g.attributes.position.array, ix = g.index.array, n = P.length / 3, w = weld(P), first = new Int32Array(w.count).fill(-1); for (let i = 0; i < n; i++) if (first[w.id[i]] < 0) first[w.id[i]] = i
   const at = (j) => { const i = first[j] * 3; return [P[i], P[i + 1], P[i + 2]] }, tri = Array.from(ix, (i) => w.id[i]), e = Math.abs(eyes[0].mid[2] - eyes[1].mid[2]) / 2, lips = lipsOf(at, tri, eyes, e); if (!lips) return null
   const z0 = (at(lips.left)[2] + at(lips.right)[2]) / 2, middle = (l) => at(l.reduce((m, i) => (Math.abs(at(i)[2] - z0) < Math.abs(at(m)[2] - z0) ? i : m))), up = middle(lips.upper), low = middle(lips.lower), y0 = (up[1] + low[1]) / 2, corner = [(at(lips.left)[0] + at(lips.right)[0]) / 2, (at(lips.left)[1] + at(lips.right)[1]) / 2, (at(lips.right)[2] - at(lips.left)[2]) / 2]
   let x0 = 0; for (let i = 0; i < n; i++) if (Math.abs(P[i * 3 + 2] - z0) < .15 * e && Math.abs(P[i * 3 + 1] - y0) < .4 * e) x0 = Math.max(x0, P[i * 3])
@@ -45,7 +45,7 @@ export function faceOf(parts, eyes, lids, head, name) {
   for (let j = 0; j < w.count; j++) { const [a, v, f] = here(at(j)); if (f < -2.6 || v < -2.6 || v > 1.8) { fixed[j] = 1; own[j] = v < 0 ? 1 : 0; continue } inside[j] = 1; const line = drop * Math.min(1, (a / side) ** 2), wide = .34 + .5 * Math.max(0, a - side); if (v > line + wide) { fixed[j] = 1; own[j] = 0 } else if (v < line - wide) { fixed[j] = 1; own[j] = 1 } }
   for (const j of lips.upper) { fixed[j] = 1; own[j] = 0 } for (const j of lips.lower) { fixed[j] = 1; own[j] = 1 }
   for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) { const a = tri[t + k], b = tri[t + (k + 1) % 3]; if (a !== b && inside[a]) ways[a].push(b); if (a !== b && inside[b]) ways[b].push(a) }
-  const loose = []; for (let j = 0; j < w.count; j++) if (!fixed[j] && ways[j].length) loose.push(j); for (let r = 0; r < 260; r++) for (const j of loose) { let s = 0; for (const k of ways[j]) s += own[k]; own[j] = s / ways[j].length }
+  const loose = []; for (let j = 0; j < w.count; j++) if (!fixed[j] && ways[j].length) loose.push(j); for (let r = 0; r < 260; r++) { if (r % 40 === 0) yield; for (const j of loose) { let s = 0; for (const k of ways[j]) s += own[k]; own[j] = s / ways[j].length } }
 
   // these faces rest with their lips apart: the jaw closes first, everything else starts from there
   const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, held = (i) => { let k = 0; for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === head) k += sw.getComponent(i, c); return smooth(.15, .7, k) }, jawOf = (i, v, f) => own[w.id[i]] * lerp(smooth(-2.4, -1.15, f), smooth(-3.2, -2.2, f), smooth(-1.5, -.97, v)) * held(i)
@@ -54,6 +54,7 @@ export function faceOf(parts, eyes, lids, head, name) {
   // the shapes
   const nr = g.attributes.normal.array, P0 = (i, d) => (nr[i * 3] * d[0] + nr[i * 3 + 1] * d[1] + nr[i * 3 + 2] * d[2]) / Math.hypot(...d), D = Object.fromEntries(NAMES.map((s) => [s, new Float32Array(n * 3)]))
   for (let i = 0; i < n; i++) {
+    if (i % 2000 === 0) yield
     const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], [a, v, f] = here(p); if (f < -3.4 || v < -3) continue; const mine = held(i), hold = mine * smooth(-2.7, -1.8, f); if (mine <= 0) continue
     const L = own[w.id[i]], U = 1 - L, s = clamp((p[2] - z0) / (.25 * e), -1, 1), G = (a1, v1, ra, rv) => Math.exp(-(((a - a1) / ra) ** 2) - ((v - v1) / rv) ** 2), put = (shape, x, y, z) => { const d = D[shape], m = hold * e; d[i * 3] += x * m; d[i * 3 + 1] += y * m; d[i * 3 + 2] += z * s * m }
     // the upper lid unfolds over the ball down to just above the lower one, which comes up a little. Angles as in lidsOf: turn = aside from the middle of the ball, lift = above it
@@ -116,14 +117,15 @@ export function faceOf(parts, eyes, lids, head, name) {
 function wear(part, names, places, normals) { const g = part.geometry; g.morphTargetsRelative = true; g.morphAttributes.position = places.map((d) => new THREE.BufferAttribute(d, 3)); g.morphAttributes.normal = normals; part.shapes = names; part.dict = Object.fromEntries(names.map((s, i) => [s, i])) }
 
 // below: fourteen teeth in their gums, above: the skin of the mouth from the lips to the throat, and the tongue
+let painted = null
 function picture() {
-  const W = 1024, H = 128, d = new Uint8Array(W * H * 4), mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), GUM = [150, 74, 68], rand = (i) => { const x = Math.sin(i * 91.7) * 4373.3; return x - Math.floor(x) }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const W = 1024, H = 128, d = painted || new Uint8Array(W * H * 4), mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), GUM = [150, 74, 68], rand = (i) => { const x = Math.sin(i * 91.7) * 4373.3; return x - Math.floor(x) }
+  if (!painted) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {          // the same for every mouth: painted once, 80 ms
     const u = (x + .5) / W, v = (y + .5) / H; let c
     if (v < .5) { const t = u * 14, k = Math.floor(t), s = Math.abs(2 * (t - k) - 1), h = (v - .02) / .44 * 1.75 - .75, far = Math.min(1, Math.abs(k - 6.5) / 6.5), tooth = mix(mix(mix([236, 228, 210], [218, 200, 168], far * .5 + .22 * rand(k)), [204, 176, 138], smooth(.55, 0, h) * .5), [58, 32, 27], smooth(.18, .72, far) * .86), edge = .06 + .26 * s ** 3; c = mix(tooth, [92, 52, 40], smooth(.90, 1, s) * .8); c = mix(c, mix(GUM, [176, 96, 88], smooth(0, .3, edge - h)), smooth(edge + .035, edge - .035, h)) }
     else if (v < .74) c = mix([164, 78, 70], [44, 14, 12], smooth(.05, .72, u))
     else c = mix(mix([184, 98, 90], [140, 64, 58], Math.exp(-(((v - .88) / .012) ** 2))), [70, 28, 26], smooth(.75, 0, u) * .8)
     const i = (y * W + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255
   }
-  const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t
+  painted = d; const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t
 }

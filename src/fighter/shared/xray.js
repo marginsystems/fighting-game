@@ -1,6 +1,7 @@
 // A look into the body: xray(amount, bone) turns skin and clothes around a bone into a thin warm film, with wet muscle and the real skeleton behind it. crack(bone, amount) breaks a bone in there.
 // The skeleton is public/fighters/shared/bones.glb, fitted to each fighter: limbs by the length of our own bones, skull, ribs and pelvis by measuring how much room the skin leaves.
 // How it is drawn: the normal programs leave the region out, then come the far inside wall, the bones, the muscles, and the normal programs once more as a film. Nothing of it is drawn while the amount is 0.
+import { breath } from '../actor/steps.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MOVE, NOISE } from './glsl.js'
@@ -16,7 +17,7 @@ const THUMB = [-.8128834, -.5824266, 0, -.3918946, .546961, .7397651, -.4308588,
 const FINGER = /^(thumb|index|middle|ring|pinky)([123])([RL])$/, LIMB = /^(arm|fore|thigh|shin)([RL])$/, NEXT = { arm: 'fore', fore: 'hand', thigh: 'shin', shin: 'foot' }
 
 // goes through a long job a few ms at a time
-async function inBites(job, bite, enough) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await new Promise((go) => setTimeout(go)); if (enough()) return } }
+async function inBites(job, bite, enough) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await breath(); if (enough()) return } }
 
 let file = null
 const load = () => (file ||= new GLTFLoader().loadAsync(`${BASE}fighters/shared/bones.glb`).then(read).catch((e) => { file = null; throw e }))

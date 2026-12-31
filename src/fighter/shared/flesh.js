@@ -32,15 +32,17 @@ export class Flesh {
   }
 
   // two extra attributes: flesh = [roundness 1/m, softness, how much head, 0], muscle = [number, share, number, share]
-  mark(mesh) {
+  mark(mesh) { for (const _ of this.marking(mesh)); }
+  *marking(mesh) {
     const g = mesh.geometry, p = g.attributes.position.array, nr = g.attributes.normal.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, n = p.length / 3, ix = g.index.array, { id, count } = mesh.twin, B = this.bones
     const k = new Float32Array(count), c = new Float32Array(count), one = new Uint32Array(count); for (let i = 0; i < n; i++) one[id[i]] = i
     const edge = (a, b) => { const A = a * 3, D = b * 3, x = p[D] - p[A], y = p[D + 1] - p[A + 1], z = p[D + 2] - p[A + 2], l = x * x + y * y + z * z; if (l < 1e-9) return; const q = ((nr[D] - nr[A]) * x + (nr[D + 1] - nr[A + 1]) * y + (nr[D + 2] - nr[A + 2]) * z) / l; k[id[a]] += q; c[id[a]]++; k[id[b]] += q; c[id[b]]++ }
     for (let t = 0; t < ix.length; t += 3) { edge(ix[t], ix[t + 1]); edge(ix[t + 1], ix[t + 2]); edge(ix[t + 2], ix[t]) }
     for (let i = 0; i < count; i++) k[i] /= c[i] || 1
     for (let round = 0; round < 2; round++) { const s = new Float32Array(count), m = new Float32Array(count); for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = id[ix[t + e]], b = id[ix[t + (e + 1) % 3]]; s[a] += k[b]; m[a]++; s[b] += k[a]; m[b]++ } for (let i = 0; i < count; i++) if (m[i]) k[i] = k[i] * .5 + s[i] / m[i] * .5 }
-    const flesh = new Float32Array(n * 4), mus = new Float32Array(n * 4), stem = B.map((x) => (x.sim || !x.ours ? '' : x.ours.replace(/[RL]$/, ''))), soft = B.map((x, i) => (x.sim ? 0 : SOFT[stem[i]] ?? .02)), isHead = B.map((x, i) => (stem[i] === 'head' || x.eye ? 1 : stem[i] === 'neck' ? .35 : 0)), { P, D } = this.home, wide = /pec|trap|lat|deltoid/
+    yield; const flesh = new Float32Array(n * 4), mus = new Float32Array(n * 4), stem = B.map((x) => (x.sim || !x.ours ? '' : x.ours.replace(/[RL]$/, ''))), soft = B.map((x, i) => (x.sim ? 0 : SOFT[stem[i]] ?? .02)), isHead = B.map((x, i) => (stem[i] === 'head' || x.eye ? 1 : stem[i] === 'neck' ? .35 : 0)), { P, D } = this.home, wide = /pec|trap|lat|deltoid/
     for (let i = 0; i < n; i++) {
+      if (i % 2000 === 1999) yield
       const v = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], at = [0, 0, 0]; let s = 0, h = 0, free = 0
       for (let j = 0; j < 4; j++) {
         const b = si[i * 4 + j], w = sw[i * 4 + j]; if (!w) continue

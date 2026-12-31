@@ -47,12 +47,37 @@ function addLight(stage,mat){
   }
 }
 
+// Phones and tablets draw her about 400 dots tall. Her cloth and skin came with
+// up to 2048 dots a side, 240 MB on the card, more than four of the others.
+// Face and hair keep theirs: the camera goes close, and cut-out edges would fray.
+async function lighten(meshes) {
+  // A picture that several parts share gets the size of the one that needs most
+  const all = new Map()
+  for (const mesh of meshes) {
+    const m = mesh.material, near = /face|head|eye|lash|brow|lip|teeth|hair/i.test(mesh.name + ' ' + m.name) || m.alphaTest > 0
+    for (const t of Object.values(m)) {
+      if (!t?.isTexture || !t.source?.data?.width) continue
+      const own = all.get(t.source) || {most: 0, textures: new Set()}
+      own.most = Math.max(own.most, near ? 1024 : 512); own.textures.add(t); all.set(t.source, own)
+    }
+  }
+  for (const [source, {most, textures}] of all) {
+    const image = source.data
+    if (image.width <= most) continue
+    try {
+      source.data = await createImageBitmap(image, {resizeWidth: most, resizeHeight: Math.round(image.height * most / image.width), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none'})
+      for (const t of textures) t.needsUpdate = true
+    } catch { /* a browser that cannot do it keeps the large one */ }
+  }
+}
+
 // Byte buffers are cached by cast.js. Each seat owns a fresh skeleton,
 // textures, expression channels and secondary motion, even in mirror matches.
-export async function createDawn(stage, read) {
+export async function createDawn(stage, read, light = false) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const mage = await loadMage(async path => loader.parseAsync(await read(path), ''))
   const {scene, meshes} = mage
+  if (light) await lighten(meshes)
   const rig = mageRig(mage), {group, actor, where, reset, jolt} = rig
   const face = createMageFace(scene)
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -69,7 +94,7 @@ export async function createDawn(stage, read) {
   actor.body = {
     group, meshes, where, who: 'ranger',
     // one picture: solve the pose, stand at a place, let the blow end on the other body, then hair, cloth and shadow
-    shape: rig.pose, put: rig.put, land: rig.land, setPose: rig.finish, lane: rig.setLane,
+    shape: rig.pose, put: rig.put, land: rig.land, meet: rig.meet, setPose: rig.finish, lane: rig.setLane,
     jolt(how, power, way, side) { jolt.hit(how, power, way, side) },
     mirror(on) {
       for (const [m, c] of cloth) {

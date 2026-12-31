@@ -101,3 +101,34 @@ test('a body that is given up while it is made ready is thrown away only afterwa
   assert.ok((await preparePair(['mako', 'sable']))()); await soon()
   assert.equal(vesper.body.disposed, 0, 'still in the hands of ready()'); go(); assert.equal((await given)(), false); await soon(); assert.equal(vesper.body.disposed, 1); assert.deepEqual(cast.map((h) => h.id), ['mako', 'sable'])
 })
+
+// a ring that keeps finished fighters
+const kept = (opts, load = actor, ready = null) => {
+  const cast = [actor('sable'), actor('mako')], all = [...cast], asked = []
+  const loader = pairLoader(cast, (id) => { asked.push(id); const h = load(id); Promise.resolve(h).then((h) => all.push(h), () => {}); return h }, (next, gone) => { for (const h of gone) h.body.dispose(); cast.splice(0, 2, ...next) }, ready, 1, opts)
+  return { cast, asked, all, alive: () => all.filter((h) => !h.body.disposed).length, stand: () => cast.map((h) => h.id).join(' '), calm: async () => { for (let i = 0; i < 40; i++) await new Promise((done) => setTimeout(done)) }, go: async (...ids) => (await loader.preparePair(ids))(), ...loader }
+}
+
+test('a finished fighter waits unseen and comes back without being made again', async () => {
+  const r = kept({ keep: 6 }); assert.ok(await r.go('vesper', 'sable')); assert.deepEqual(r.asked, ['vesper']); assert.deepEqual(r.waiting(), ['mako'])
+  assert.ok(await r.go('sable', 'mako')); assert.ok(await r.go('vesper', 'mako')); assert.equal(r.stand(), 'vesper mako'); assert.deepEqual(r.asked, ['vesper']); assert.ok(r.all.every((h) => !h.body.disposed)); assert.deepEqual(r.waiting(), ['sable'])
+  const bodies = r.cast.map((h) => h.body); assert.ok(await r.go('mako', 'mako')); assert.notEqual(r.cast[0].body, r.cast[1].body, 'a mirror match has two bodies'); assert.equal(bodies.length, 2)
+})
+
+test('those who may be chosen next are made one after the other, and a choice comes first', async () => {
+  const doors = {}, r = kept({ keep: 6 }, (id) => new Promise((done) => { doors[id] = () => done(actor(id)) })); r.soon(['sable', 'vesper', 'flint', 'wren']); await r.calm(); assert.deepEqual(r.asked, ['vesper'], 'one at a time, and nobody who is here')
+  const picked = r.go('vesper', 'sable'); await r.calm(); doors.vesper(); assert.ok(await picked); assert.equal(r.stand(), 'vesper sable'); assert.equal(r.asked.filter((id) => id === 'vesper').length, 1, 'the pick takes the one who is on the way')
+  await r.calm(); assert.deepEqual(r.asked, ['vesper', 'flint'], 'then it goes on'); doors.flint(); await r.calm(); doors.wren(); await r.calm(); assert.deepEqual(r.waiting().sort(), ['flint', 'mako', 'wren'])
+  r.asked.length = 0; assert.ok(await r.go('wren', 'flint')); assert.deepEqual(r.asked, [])
+})
+
+test('a phone never has more than five bodies, and none waits during a fight', async () => {
+  const r = kept({ keep: 3, most: 5 }); let top = 0; const watch = () => { top = Math.max(top, r.alive()) }
+  for (const ids of [['vesper', 'sable'], ['flint', 'wren'], ['bram', 'sable'], ['mako', 'vesper']]) { r.soon(['bram', 'flint', 'wren']); await r.calm(); watch(); assert.ok(await r.go(...ids)); watch(); assert.ok(r.waiting().length <= 3) }
+  assert.ok(top <= 5, `${top} bodies`); r.soon(['flint', 'wren', 'bram']); await r.calm(); assert.deepEqual(r.waiting().sort(), ['bram', 'flint', 'wren'], 'all three neighbours, none thrown away for the next'); r.thin(0); await r.calm(); assert.equal(r.alive(), 2); assert.deepEqual(r.waiting(), []); assert.ok(await r.go('sable', 'vesper')); await r.calm(); assert.equal(r.alive(), 2, 'nor afterwards'); r.soon(['bram']); await r.calm(); assert.deepEqual(r.waiting(), ['bram'])
+})
+
+test('one who cannot be made ahead is asked for again when somebody wants him, and a closed ring keeps nobody', async () => {
+  let offline = true; const r = kept({ keep: 6 }, async (id) => { if (offline) throw new Error('offline'); return actor(id) }); r.soon(['vesper']); await r.calm(); assert.deepEqual(r.waiting(), []); offline = false; assert.ok(await r.go('vesper', 'sable')); assert.equal(r.asked.length, 2)
+  r.soon(['flint', 'wren']); r.thin(); await r.calm(); assert.deepEqual(r.waiting(), []); assert.equal(r.alive(), 2)
+})

@@ -14,7 +14,7 @@ export const blows = (h, f, n) => (h.strikes ? h.strikes(f) : h.clip === f.move 
 export const behind = (h, f, o, balls) => (h.through?.(f, o) ? balls.core : balls.list.length)
 
 // The room for a blow that comes from too close is made on the way to the contact, not in its picture. Most of it by the one who strikes: they are in motion anyway.
-// One whose arm bends to its mark (raise, ranger/blow.js) needs none, and a run of kicks would push away the one it wants to reach next
+// One whose arm bends to its mark (raise, ranger/blow.js) only needs what the arm cannot give (meet, ranger/mageRig.js), and a run of kicks would push away the one it wants to reach next
 const ROOM = .22, STEP = .045, FLESH = .04          // metres: all of it, in one step, and how deep a blow may go
 function make(apart, i, face, deep, n, df, places) {
   if (deep <= 0) return; const go = Math.min(Math.min(deep, ROOM) * Math.min(1, df / n), STEP * df), dir = i ? -face : face, give = split(i ? [.35, .65] : [.65, .35], places, dir, EDGE + .1)
@@ -81,6 +81,8 @@ export class Aim {
       // so close that the limb would end inside the other body: both get moved apart until it is out (apart.js), and that is where the spark belongs
       if (left < -.01) { const push = (g, v) => { for (let k = 0; k < g.xyz.length; k += 4) g.xyz[k] += v }, give = split(o.state === 'attack' ? [.5, .5] : i ? [.65, .35] : [.35, .65], [0, 1].map((k) => (k === i ? ax : bx) + side(k)), i ? -f.face : f.face, EDGE + .1); let deep = 0; for (let k = 0; k < 12; k++) { const most = press(g, e.balls, f.face); if (most < .01) break; deep += most; push(g, -f.face * most * give[i]); push(e.balls, f.face * most * give[1 - i]) } at = gap(g, e.balls, f.face, strikes, .75, parts).at || at; if (!h.raise && f.def.hits.length === 1) make(apart, i, f.face, Math.min(deep, -left - FLESH), n, df, [0, 1].map((k) => (k === i ? ax : bx) + side(k))) }
       this.at[i] = at; apart.going[i] = true; const gone = apart.reach[i] * f.face, all = Math.min(left, Math.max(0, room(g, e.balls, f.face, strikes, parts)))          // the limb goes only as far as the rest of the body has room, or both would push each other through the hall
+      const close = h.body?.meet?.(f, e.balls, f.face, { x: ax + side(i) + f.face * (all > .004 ? all : left < -.01 && gone > 0 ? -Math.min(-left, gone) : 0), n, guarded: !h.through(f, o) })          // an arm that aims (ranger/mageRig.js) learns now where the other one will be. It can bend, but not to nothing
+      if (close > 0) make(apart, i, f.face, close, n, df, [0, 1].map((k) => (k === i ? ax : bx) + side(k)))
       if (all > .004) apart.reach[i] += Math.min(all * Math.min(1, df / n), FAST * df) * f.face; else if (left < -.01 && gone > 0) apart.reach[i] -= Math.min(-left, gone, BACK * df) * f.face          // gone too far: back again before anybody is pushed
     }
   }

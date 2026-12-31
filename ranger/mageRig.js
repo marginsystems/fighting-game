@@ -13,6 +13,9 @@ import {Weight,Jolt,mark,lead,punchOf,kickOf} from './blow.js'
 const axis=new V(0,1,0), forward=new Q().setFromAxisAngle(axis,Math.PI/2)
 const lateral=new V(0,0,1)
 const HEAD=.86
+// metres: how much shorter than its full stretch a blow may land before the bodies make room (a few centimetres already bend the elbow a lot), and the air between the knuckles and the other one
+const BENT=.025,AIR=.022
+const soft=(x,most)=>most*Math.tanh(x/most)
 const unit=t=>Math.max(0,Math.min(1,t))
 const ease=t=>t*t*(3-2*t)
 const sub=(p,q)=>p.clone().sub(q)
@@ -94,6 +97,9 @@ export function mageRig({scene,bones}){
     const [a,b,e]=c.n
     c.end=c.arm?named(c.s,'middle',1):'toe'+c.s
     c.tip=c.arm?1.2:1
+    // goal: where the end of the limb is at contact on its own path, home: when the blow began. to: how far beside it the mark is, off: how far beside it the limb is now, slip: what is left of an older blow
+    for(const k of ['goal','home','to','off','slip'])c[k]=new V()
+    c.count=c.last=-1
     c.a=distance(a,b);c.b=distance(b,e)
     c.dir=[sub(nodes[b].p,nodes[a].p).normalize(),sub(nodes[e].p,nodes[b].p).normalize()]
     c.corr=c.dir.map((d,i)=>new Q().setFromUnitVectors(d,sub(c.ref[i+1].rest,c.ref[i].rest).normalize()))
@@ -105,7 +111,7 @@ export function mageRig({scene,bones}){
   // Let the weight transfer under the guard while the shoe targets stay put.
   // Hands trail the trunk by a fraction of a beat. Fade the whole layer away
   // before the first active frame, even for a compact return jab.
-  let ready=1, shift=0, lane=0, aim=null, weight=null, share=0
+  let ready=1, shift=0, lane=0, aim=null, weight=null, peak=-1
   function stance(dt){
     ready=unit(ready+dt*(actor.clip==='idle'?5:-16))
     if(!ready)return
@@ -185,7 +191,7 @@ export function mageRig({scene,bones}){
   // Two-link solve in the measured bend plane, respecting the new limb lengths.
   function solve(c){
     const {s,arm,n:[a,b,e],ref:[A,B,E]}=c
-    const landing=aim?.w>0&&aim.arm===arm&&aim.s===s?aim:null
+    const landing=aim?.c===c?aim:null
     const start=new V(),goal=E.at.clone(),endTurn=E.delta.clone(),tip=new V(),middle=new V(),end=new V()
     let upper,lower
     if(arm){
@@ -209,15 +215,15 @@ export function mageRig({scene,bones}){
       goal.y=Math.max(goal.y,.068)
       if(E.at.y>.16)goal.lerp(E.at,.65)
     }
-    const free=goal.clone(),turn0=endTurn.clone(),along=landing?landing.w:arm?unit(weight?.[s]||0):0
+    const free=goal.clone(),turn0=endTurn.clone(),along=arm?Math.max(unit(weight?.[s]||0),landing?.along||0):0
     // Turning the wrist moves the knuckles: twice is close enough.
     for(let pass=landing?0:1;pass<2;pass++){
       if(landing){
         tip.copy(nodes[c.end].p).sub(nodes[e].p).applyQuaternion(endTurn).multiplyScalar(c.tip)
-        goal.copy(landing.at).sub(tip).sub(free).multiplyScalar(landing.w).add(free)
+        goal.copy(landing.at).sub(tip)
         // The shoulder gives the last bit.
         const ray=sub(goal,start),more=ray.length()-(c.a+c.b-.004)
-        if(arm&&more>0)start.addScaledVector(ray.normalize(),Math.min(more,pass?.02:.035)*landing.w)
+        if(arm&&more>0)start.addScaledVector(ray.normalize(),Math.min(more,pass?.02:.035))
       }
       const dir=sub(goal,start), dist=dir.length()
       dir.normalize()
@@ -304,6 +310,7 @@ export function mageRig({scene,bones}){
   for(const b of [balls,ghost])for(const l of b.list)if(l[4]==='Head')l[3]*=HEAD
   const effort=new Weight(),jolt=new Jolt()
   let stroke=-1
+  const calm=()=>{for(const c of chains){c.off.set(0,0,0);c.slip.set(0,0,0);c.to.set(0,0,0);c.count=c.last=-1}}
   // First half of a picture: the pose, without the other body. dt: slowed seconds, frozen: true seconds a blow stands still
   function pose(f,facing,a,dt,df,frozen,scene){
     if(group.scale.x!==facing){
@@ -311,16 +318,17 @@ export function mageRig({scene,bones}){
       group.updateMatrixWorld(true)
       motion.reset()
       effort.clear()
+      calm()
     }
     const t=f.pf+(f.f-f.pf)*a-1,x0=actor.place*facing
     motion.restore()
     aim=null
-    if(scene){effort.clear();jolt.clear()}
+    if(scene){effort.clear();jolt.clear();calm()}
     // Where the fist or the boot will be at contact, asked once for every move.
     const blow=!scene&&f.state==='attack'&&f.def.hits.length?f.count:-1
     if(blow!==stroke){
       stroke=blow
-      if(blow>=0){dress(anim.peek(f.def),effort.peak(f),null);trace(ghost.p.P,0)}
+      if(blow>=0){dress(anim.peek(f.def),effort.peak(f),null);trace(ghost.p.P,0);for(const c of chains)c.goal.copy(nodes[c.end].at);peak=f.count}
     }
     jolt.step(frozen||dt)
     P.length=0
@@ -330,26 +338,46 @@ export function mageRig({scene,bones}){
     }))
     trace(balls.p.P,x0)
   }
-  // Second half: she stands at her place, and the limb that strikes ends on the other body.
-  // foe: its balls where they stand, met: the match will let them meet or already has
-  function land(f,foe,dir,{met,guarded,df}){
-    const p=punchOf(f),k=p?null:kickOf(f),s=p?p.side:k
-    if(!s||f.y>0){share=0;return}
-    const hit=f.def.hits[0].from,t=lead(f.def,f.f-1)
-    let want=0
-    if(f.landed||f.hitDone)want=f.landed?1-ease(unit((t-hit)/(p?.after?2.5:p?5:4))):0
-    else if(met)want=ease(unit((t-hit+3.4)/3))
-    share=t>=hit&&want>share?want:share+Math.max(-.34*df,Math.min(.34*df,want-share))
-    if(share<.01)return
-    const c=chains.find(c=>c.arm===!!p&&c.s===s),x0=actor.place*group.scale.x
-    const end=nodes[c.end].at,at=mark(foe,dir,f,end.y,end.z+lane,guarded)
-    if(!at)return
-    const local=new V((at[0]-shift)*group.scale.x,at[1],at[2]-lane)
-    const off=local.distanceTo(end),w=share*(1-ease(unit((off-.34)/.22)))
-    if(w<=.01)return
-    aim={arm:!!p,s,at:local,w}
-    solve(c)
-    trace(balls.p.P,x0)
+  // The aim is taken while she winds up, for the place where the other body will be. It is part of the blow itself: the further the limb is
+  // out, the more of it counts, so the fist arrives on its mark, and what was added is gone again when the hand is back. From the contact on nobody asks where the other one is.
+  // B: the other body at contact, x: her place then, n: steps until then. Returns how many metres she stands too close for it
+  function meet(f,B,dir,{x,n,guarded}){
+    const c=striking(f)
+    if(!c||f.y>0||f.hitDone||peak!==f.count)return 0
+    const p=c.goal,y=p.y,z=p.z+lane,at=mark(B,dir,f,y,z,guarded)
+    if(!at)return 0
+    // Only a nudge: a long arm that swings freely looks stronger than a fist on the very spot, and a finger's breadth of air better than a fist inside.
+    const way=v.set((at[0]-x)*group.scale.x-p.x-AIR,at[1]-y,at[2]-z),short=-way.x-BENT
+    const bent=c.arm&&!punchOf(f).reach?.45:1
+    way.set(soft(way.x,way.x<0?BENT*1.4:.03),soft(way.y,.12*bent),soft(way.z,.10*bent))
+    if(c.count!==f.count){c.count=f.count;c.home.copy(nodes[c.end].at);c.home.x-=actor.place*group.scale.x;c.to.copy(way).multiplyScalar(unit(n/3))}
+    else c.to.lerp(way,.5)
+    return Math.max(0,short)
+  }
+  const striking=f=>{const p=punchOf(f),k=p?null:kickOf(f),s=p?p.side:k;return s?chains.find(c=>c.arm===!!p&&c.s===s):null}
+  const from=new V(),span=new V()
+  // Second half: she stands at her place, and every limb goes where its aim has it.
+  function land(f,df){
+    const now=striking(f),x0=actor.place*group.scale.x
+    let moved=false
+    for(const c of chains){
+      const live=c===now&&c.count===f.count,at=nodes[c.end].at
+      let out=0
+      if(live){
+        from.copy(at).sub(c.home);from.x-=x0
+        span.copy(c.goal).sub(c.home)
+        out=unit(from.dot(span)/Math.max(.01,span.lengthSq()))
+      }
+      // Another blow begins, or this one is cut short: what is left of the old aim melts, nothing jumps.
+      const id=live?c.count:-1
+      if(id!==c.last){c.last=id;c.slip.copy(c.off).addScaledVector(c.to,-out)}
+      c.slip.multiplyScalar(Math.exp(-.3*df))
+      c.off.copy(c.slip).addScaledVector(c.to,out)
+      if(c.off.lengthSq()<1e-7)continue
+      aim={c,at:at.clone().add(c.off),along:out*unit(c.off.length()/.05)}
+      solve(c);moved=true
+    }
+    if(moved)trace(balls.p.P,x0)
   }
   function finish(dt,elapsed){
     scene.updateMatrixWorld(true)
@@ -368,7 +396,7 @@ export function mageRig({scene,bones}){
     const p=(nodes[HERS[k]||k]||mapping[k])?.at
     return p && [p.x*group.scale.x+shift,p.y,p.z+lane]
   }
-  const reset=()=>{ready=1;shift=0;stroke=-1;share=0;aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
+  const reset=()=>{ready=1;shift=0;stroke=peak=-1;calm();aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
   const setLane=z=>{lane=z}
-  return {group,actor,where,pose,land,finish,put,reset,jolt,balls,ghost,setLane}
+  return {group,actor,where,pose,meet,land,finish,put,reset,jolt,balls,ghost,setLane}
 }

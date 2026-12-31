@@ -33,7 +33,10 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
-    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair,
+    host, roster: world.roster || ['sable', 'mako'], preparePair: world.preparePair, cancelPair: world.cancelPair, melt: world.melt,
+    // who may be chosen next is made while the choice is open. A phone lets them go again when the fight starts
+    soon: world.soon, settled: () => { if (world.light) world.thin?.(0) },
+    idle: (who) => { if (!world.light && world.soon) setTimeout(() => { if (flow.place === 'title') world.soon(who()) }, 1200) },
     get pair() { return world.cast.map(h => h.id || h.who) },
     get match() { return m }, get free() { return !(world.recorded ?? world.mocap) }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
     paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
@@ -41,7 +44,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
     // a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
     begin(o) {
-      if (!o.floor) world.guests?.clear(); if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
+      if (!o.floor) world.guests?.clear(); else world.thin?.(world.light ? 0 : 2); if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
       const own = (o.free ?? game.free) ? FREE_RULES : {}; playWith(own); m = new Match(...game.pair, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules }); stuck = false; hands = o.hands || [null, null]; left = 0; tapped.fill(0); chase.fill(null); pace.reset(); world.reset(m); world.fx.clear(true); hall.reset(); safe(() => ui.hud.fresh?.()); input.clear?.()
     },
     // behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
