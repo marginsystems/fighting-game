@@ -27,7 +27,7 @@ const safe = (fn) => { try { return fn() } catch (e) { console.warn('flow', e) }
 export function createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face, score = arcade }) {
   const { host, roster } = game
   let session = null, side = 0, players = [], invite = '', profile = null, loading = 0, leaving = false, saving = false, changed = false
-  const { settings, data } = memory, partner = createPartner(), training = { drill: 'ground', dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
+  const { settings, data } = memory, partner = createPartner(), training = { drill: 'all', dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
   // place: what the player sees (title, select, names, fight, pause, result). kind: what runs (demo, ladder, versus, training, show). mode: what was chosen on the title
   if (!roster.includes(data.who)) data.who = roster[0]
   let place = 'off', kind = null, mode = 'ladder', run = null, ending = null, pair = [data.who, against(data.who, 0, roster)], sets = [0, 0], tape = null, last = null, player = null, scene = null, first = true, sums = [], over = false, seed = 11, turn = 0, seen = -1, lit = '', held = 0
@@ -71,14 +71,18 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   // the entrances one after the other. acts: who still has to come, wait: the step of the rules at which it goes on
   // everybody comes in once per visit. met: who was already seen
   let acts = [], wait = 0; const met = new Set(), stranger = (f) => !met.has(f.kit), enter = (m) => { wait = m.p + (pose('enter', acts.shift()) ? 0 : SHOT) }
+  // where hints are wanted at all, and which
+  const teaches = () => (kind === 'training' ? 'practice' : kind === 'ladder')
+  // the combos of the training. Whoever does not know the basics yet learns those first
+  let basics = false; const practise = () => { const f = game.match.f[0]; basics = hints.basics(f); drill.start(f, kind === 'training' && !basics ? training.drill : 'off', input.deviceFor?.(0)) }
   function begin(what, { people = pair, hands = [null, null], rules = {}, intro = false, foe, free = game.free, tune = what === 'demo' || what === 'world' ? 'menu' : 'fight' } = {}) {
     kind = what; place = 'fight'; over = false; first = true; scene = player = null; seen = -1; lit = ''; held = 0; sums = [0, 1].map(() => ({ damage: 0, combo: 0, hits: 0, parries: 0 }))
     // Store the command rule on new tapes. Legacy playback keeps its original window.
     if (what === 'versus' || what === 'online' || what === 'ladder') rules = { ...rules, guidedFinish: true }
     cinema.stop(0); shots.stop(0); bars(false); game.begin({ who: people, hands, rules, free, floor: together() }); game.match.online = what === 'online'; tape = what === 'world' ? null : createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free }); game.paused = false
-    const on = human(0) || what === 'online'; if (on) shut(); hints.on = what === 'ladder'; advice.start(what === 'ladder' && human(0) ? game.match : null); input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
+    const on = human(0) || what === 'online'; if (on) shut(); hints.on = teaches(); advice.start(what === 'ladder' && human(0) ? game.match : null); input.together = what !== 'versus'; input.active = on; boxes.on = what === 'training' && training.boxes
     safe(() => { ui.hud?.show?.(what !== 'demo' && what !== 'world'); ui.touch?.show?.(on); ui.training?.(what === 'training') }); song(tune)
-    drill.start(game.match.f[0], what === 'training' ? training.drill : 'off', input.deviceFor?.(0))
+    practise()
     acts = intro ? game.match.f.filter(stranger) : []; wait = 0; goes = null; game.intro = !!acts.length; if (acts.length) { for (const f of acts) met.add(f.kit); bars(true); enter(game.match) }
   }
   // another picture: the camera whips away from this one and comes back to that one
@@ -345,16 +349,16 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     }
     else if (m.phase === 'ending' && !m.match && p > NEXT) change('again')
   }
-  // after every step: the numbers of a new move in training, the keys of a finisher that are right so far
+  // after every step: the numbers of a new move in training (the hint about the basics stands in their place), the keys of a finisher that are right so far
   function after(m) {
-    const p = m.f[0]; if (kind === 'training' && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.kit, ...frameData(p.kit, p.id, m) })) }
+    const p = m.f[0]; if (kind === 'training' && !basics && p.def && p.count !== seen) { seen = p.count; safe(() => ui.training?.({ who: p.kit, ...frameData(p.kit, p.id, m) })) }
     if (m.phase === 'daze' && human(m.winner)) choice(m)
     else if (lit && m.phase === 'ending') { lit = ''; offer(m) }          // nobody chose: the names go
   }
   // after every picture. real: true seconds
   function update(real) {
     if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, roam.me); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); offerSkip(); if (place !== 'fight' || over || game.paused) return; advice.update(real)
-    if (kind === 'training') drill.update(real, m.f[0], input.deviceFor?.(0))
+    if (kind === 'training') { if (basics && !hints.basics(m.f[0])) practise(); drill.update(real, m.f[0], input.deviceFor?.(0)) }
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
     const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
     if (m.online && scene) { if (scene.active) return; scene = null }
@@ -486,8 +490,8 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       case 'back': if (d.from === 'select' && place === 'select') title(); break
       case 'finisher': if (m.phase === 'daze' && human(m.winner)) game.tap(m.winner, FINISHERS[m.f[m.winner].who].findIndex((f) => f.id === d.id) === 1 ? IN.Y : IN.X); break
       case 'touch': input.touch(d.held); break
-      case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
-      case 'train': if (d.name in training) { training[d.name] = d.value; help(); if (d.name === 'drill' && kind === 'training') drill.start(m.f[0], d.value, input.deviceFor?.(0)) } break
+      case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'hints' && kind === 'training') practise(); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
+      case 'train': if (d.name in training) { training[d.name] = d.value; help(); if (d.name === 'drill' && kind === 'training') { hints.on = false; practise() } } break
       // the player's own press for the light picture. In Settings any picture is chosen first, and a fight of the ladder that is left for it is given up like with Restart
       case 'skip': hop(); break
       case 'light': if (place === 'pause' || place === 'result') { memory.set('quality', 'light'); renew() } break
@@ -516,7 +520,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
   events.on('finisher', ({ id, side }) => { if (human(side)) { hints.done('rites'); safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
-  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.roams && together()) floor.step(a, game.match) },
+  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, teaches, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.roams && together()) floor.step(a, game.match) },
     wake,
     // the open world: my own place in it, one step of mine (gives back what the match underneath may hear), everybody else, and what the interface says about them while one can answer
     get strolls() { return kind === 'world' && (place === 'fight' || place === 'pause') }, me: roam.me, stroll(keys) { const [f, foe] = game.match.f; foe.invincible = 9; return roam.step(keys, f, floor.people) },

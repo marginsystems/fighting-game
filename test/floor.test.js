@@ -97,7 +97,7 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
 test('without a connection one goes on walking, and finds the others again by itself', async () => {
   const s = server(), ann = s.join('Ann'), bob = s.join('Bob'); await ann.into(); await bob.into('mako'); ann.run(.1); assert.equal(ann.g.flow.others.length, 1)
   const m = ann.g.match; ann.break(); ann.run(.1); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.place, 'fight'); assert.equal(ann.signs.what, 'off'); assert.equal(ann.signs.text, 'Reconnecting…'); assert.deepEqual(ann.g.flow.others, [])
-  Object.assign(ann.g.flow.me, { x: 1, z: 2.5 }); Object.assign(bob.g.flow.me, { x: -3, z: 0 }); const was = ann.g.flow.me.x; ann.key(was > 0 ? 'KeyA' : 'KeyD'); ann.run(.4); ann.key(was > 0 ? 'KeyA' : 'KeyD', false); assert.ok(Math.abs(ann.g.flow.me.x - was) > .5)
+  Object.assign(ann.g.flow.me, { x: 1, z: 2.5 }); Object.assign(bob.g.flow.me, { x: -3, z: 0 }); bob.run(.2); const was = ann.g.flow.me.x; ann.key(was > 0 ? 'KeyA' : 'KeyD'); ann.run(.4); ann.key(was > 0 ? 'KeyA' : 'KeyD', false); assert.ok(Math.abs(ann.g.flow.me.x - was) > .5)
   ann.run(1); await ann.wait(); ann.run(.1); assert.equal(ann.lines.length, 2); assert.equal(ann.g.match, m); assert.equal(ann.g.flow.others.length, 1)
   assert.deepEqual(ann.line.hello.at, spot(ann.g.flow.me), 'and stands where they stood')
   // the title ends it

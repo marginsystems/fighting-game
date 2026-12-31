@@ -110,7 +110,7 @@ test('two players: both can win, the matches are counted, the winner on the righ
   g.act('rematch'); lose(t); assert.match(t.sent.result.line, /0 to 2/)
 })
 test('training: the partner, the boxes and the numbers can be changed from the pause', async () => {
-  const t = table(), { g, ui, run, tap } = t; await t.enter('training'); run(1); const m = g.match, [p, q] = m.f; assert.equal(m.phase, 'fight'); assert.equal(m.training, true); assert.equal(p.meter, 3); assert.equal(ui.numbers, true)
+  const t = table(), { g, ui, run, tap } = t; t.memory.data.taught.push('walk', 'strike', 'special', 'skill', 'throw', 'super'); await t.enter('training'); run(1); const m = g.match, [p, q] = m.f; assert.equal(m.phase, 'fight'); assert.equal(m.training, true); assert.equal(p.meter, 3); assert.equal(ui.numbers, true)
   tap('KeyJ'); run(.6); assert.deepEqual(ui.numbers, { who: 'sable', ...frameData('sable', 'A') }); q.hp = 200; run(2); assert.equal(q.hp, q.max)
   g.act('pause'); assert.equal(t.sent.pause.training, true); g.act('train', { name: 'dummy', value: 'crouch' }); g.act('train', { name: 'refill', value: false }); g.act('train', { name: 'boxes', value: true }); g.act('resume'); run(.5); assert.equal(g.match, m, 'the same training goes on'); assert.equal(q.state, 'crouch'); q.hp = 200; run(2); assert.equal(q.hp, 200); assert.equal(g.flow.values().boxes, true)
   g.act('pause'); g.act('restart'); run(1); assert.notEqual(g.match, m); assert.equal(g.match.f[1].state, 'crouch', 'the choice stays')

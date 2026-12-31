@@ -13,7 +13,7 @@ const LESSONS = [
   { id: 'special', text: (k) => `[${k('S')}] Special` },
   { id: 'skill', has: skill, text: (k, f, back) => `[${k(back)}] + [${k('S')}] ${plain(skill(f))}` },
   { id: 'block', text: (k, f, back) => `[${k(back)}] Hold back to block` },
-  { id: 'throw', text: (k) => `[${k('G')}] Throw a blocker` },
+  { id: 'throw', text: (k, f, back, fwd, alone) => `[${k('G')}] ${alone ? 'Throw, up close' : 'Throw a blocker'}` },
   // these never come by themselves, only at their moment
   { id: 'low', late: true, text: (k, f, back) => `[${k('D')}] + [${k(back)}] Block low blows` },
   { id: 'tech', late: true, text: (k) => `[${k('G')}] Break free when grabbed` },
@@ -21,6 +21,8 @@ const LESSONS = [
   { id: 'super', late: true, has: (f) => f.d?.moves.T?.name, text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}` },
 ]
 const lesson = (id) => LESSONS.find((l) => l.id === id)
+// with a partner who does not attack by himself: what can be learned there. The combos come after it
+const PRACTICE = ['walk', 'strike', 'special', 'skill', 'throw', 'super'].map(lesson)
 // the first keys, for the loading picture: the words of the lessons, for somebody who will start on the left. What is understood does not come again
 export const opening = ({ label, memory }) => (memory.settings.hints ? ['walk', 'strike', 'block'].filter((id) => !memory.data.taught.includes(id)).map((id) => lesson(id).text(label, null, 'L')) : [])
 const WAITS = 6, SOON = 3, ROOM = .45          // seconds a need waits for its turn, seconds in which two blows count as a beating, metres beyond the reach of a blow
@@ -33,14 +35,17 @@ const tooFar = (f, foe) => Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
 
 // say(text): shows a hint, an empty text takes it away
 export function createHints({ say, label, memory }) {
-  let now = null, on = false, walked = 0, wait = 0, shown = '', match = null, time = 0, beaten = -9, stopped = [], wide = 0, blocks = 0, needs = new Map(); const { data, settings } = memory, known = (id) => data.taught.includes(id)
+  let now = null, on = false, alone = false, walked = 0, wait = 0, shown = '', match = null, time = 0, beaten = -9, stopped = [], wide = 0, blocks = 0, needs = new Map(); const { data, settings } = memory, known = (id) => data.taught.includes(id)
   const learn = (id) => { needs.delete(id); if (known(id)) return; data.taught.push(id); memory.save(); if (now?.id === id) { now = null; wait = .9 } }
   const show = (text) => { if (text !== shown) { shown = text; say(text) } }
-  const need = (id) => { if (!known(id) && now?.id !== id) needs.set(id, time + WAITS) }
+  const next = (f) => (alone ? PRACTICE : LESSONS).find((l) => (alone || !l.late) && !known(l.id) && (!l.has || l.has(f))) || null
+  const need = (id) => { if ((!alone || id === 'close') && !known(id) && now?.id !== id) needs.set(id, time + WAITS) }
   const calm = () => { now = null; needs.clear(); beaten = -9; stopped = []; wide = 0 }
   return {
-    // while a fight against the computer runs
-    get on() { return on }, set on(v) { on = !!v && settings.hints; calm(); if (!on) show(''); else wait = 1.2 },
+    // while a fight against the computer runs, or 'practice'
+    get on() { return on }, set on(v) { on = !!v && settings.hints; alone = v === 'practice'; calm(); if (!on) show(''); else wait = 1.2 },
+    // whether this fighter still has something to learn in the practice before the combos
+    basics: (f) => on && alone && settings.hints && !!next(f),
     get left() { return LESSONS.filter((l) => !known(l.id)).length },
     close() { if (now) learn(now.id) },
     // for what is told somewhere else: whether the player still needs it, and that it is done
@@ -72,8 +77,8 @@ export function createHints({ say, label, memory }) {
       for (const [id, until] of needs) if (time > until) needs.delete(id)
       const urgent = !(now && now.urgent) && [...needs.keys()].map(lesson).find((l) => !l.has || l.has(f)); if (urgent) { needs.delete(urgent.id); now = { ...urgent, urgent: true }; wait = 0 }
       if (wait > 0) { wait -= real; show(''); return }
-      now ||= LESSONS.find((l) => !l.late && !known(l.id) && (!l.has || l.has(f))) || null
-      const [back, fwd] = f.face > 0 ? ['L', 'R'] : ['R', 'L']; show(now ? now.text(label, f, back, fwd) : '')
+      now ||= next(f)
+      const [back, fwd] = f.face > 0 ? ['L', 'R'] : ['R', 'L']; show(now ? now.text(label, f, back, fwd, alone) : '')
     },
   }
 }

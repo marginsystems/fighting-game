@@ -11,7 +11,7 @@ import { marker } from './mark.js'
 
 // the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
 const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
-export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'ground', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'all', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
@@ -119,11 +119,11 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     return s
   }
   // what the dummy does and what training shows
-  const thirdDrill = (who) => who === 'ranger' ? 'Double jab' : 'Air chase'
+  const thirdDrill = (who) => who === 'ranger' ? 'Double jab' : 'Air'
   const options = () => {
     const route = el('span')
     const s = paged('options', 'Training', [{ kind: 'pick', text: 'Dummy', name: 'dummy', value: config.dummy, options: [['stand', 'Stand'], ['crouch', 'Crouch'], ['jump', 'Jump'], ['block', 'Block'], ['after', 'After a hit'], ['fight', 'Fight']], change: train('dummy') },
-      { kind: 'pick', text: 'Combo drill', name: 'drill', value: config.drill, options: [['ground', 'Ground chain'], ['sweep', 'Low sweep'], ['air', route], ['off', 'Off']], change: train('drill') },
+      { kind: 'pick', text: 'Combo drill', name: 'drill', value: config.drill, options: [['all', 'In turn'], ['sweep', 'Sweep'], ['ground', 'Chain'], ['air', route], ['off', 'Off']], change: train('drill') },
       { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') }, { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') }, { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') }, { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') }, { text: 'Moves', role: 'button', go: () => { screens.moves().fill({ who: all.pause?.who }); open(screens.moves(), true); act('moves') } }])
     s.fill = () => { route.textContent = thirdDrill(all.pause?.who); for (const n of ['dummy', 'drill', 'refill', 'meter', 'boxes', 'numbers']) s.list.value(n, config[n]) }; return s
   }
@@ -233,23 +233,21 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   /* ---- numbers of the last move, in training ---- */
   const panel = (() => {
     const cells = [['start', 'Start'], ['active', 'Active'], ['recover', 'Recover'], ['damage', 'Damage'], ['hit', 'On hit'], ['block', 'On block']].map(([k, text]) => { const v = words('v', '·'); return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) } }), name = words('nm', ''), box = el('div.numbers', { 'aria-hidden': 'true' }, name.box, cells.map((c) => c.e)), m = move(box, { y: 20, o: 0 }); layer.append(box)
-    const cue = el('div.drill', { hidden: true, role: 'status' })
-    layer.append(cue)
-    let progress
+    // the combo to learn. A row has every key three times, one over the other: to come, next, landed. So nothing changes its place and only light moves
+    const rows = turning('steps'), cue = el('div.drill', rows.box), mc = move(cue, { y: -10, o: 0 }); layer.append(cue)
+    let progress, row
+    const step = (keys) => {
+      const lit = el('span.k-lit', { 'aria-hidden': 'true' }, keys()), hot = el('span.k-done', { 'aria-hidden': 'true' }, keys()), e = el('span.link', el('span.k-base', keys()), lit, hot), m = move(e, { s: 1 }), l = move(lit, { o: 0 }), h = move(hot, { o: 0 }); let was = ''
+      return { e, set(now) { if (now === was) return; if (now === 'landed' && was) m.kick({ s: 2.4 }, HIT); was = now; e.dataset.now = now; l.to({ o: now === 'next' ? 1 : 0 }, SNAP); h.to({ o: now === 'landed' ? 1 : 0 }, SNAP) } }
+    }
     function drill(d) {
-      progress = d
-      cue.hidden = !progress || !!now
-      if (!d) return
-      const steps = combos(d.who)[d.index], keys = labels(0, d.device)
-      const title = d.note || ['Low sweep', 'Ground chain', thirdDrill(d.who)][d.index]
-      cue.dataset.result = d.note === 'Complete' ? 'done' : d.note ? 'lost' : ''
-      cue.replaceChildren(el('strong', title), ...steps.map((step, i) => {
-        const state = i < d.at ? 'landed' : i === d.at ? 'next' : 'waiting'
-        return el('span.link.' + state, signs(step, keys, d.face))
-      }))
+      progress = d; p.look(); if (!d) return
+      const keys = labels(0, d.device), title = d.of ? `Combo ${d.index + 1} of ${d.of}` : ['Sweep', 'Chain', thirdDrill(d.who)][d.index]
+      rows.set([d.who, d.index, d.of, d.face, JSON.stringify(keys)].join(), () => { const say = words('dt', title), links = combos(d.who)[d.index].map((k) => step(() => signs(k, keys, d.face))); say.box.setAttribute('role', 'status'); row = { say, links, box: el('span.route_', say.box, el('span.links', links.map((l) => l.e))) }; return row.box })
+      row.say.set(d.note || title); row.box.dataset.result = d.won ? 'done' : d.note ? 'lost' : ''; row.links.forEach((l, i) => l.set(i < d.at ? 'landed' : i === d.at ? 'next' : 'waiting'))
     }
     // it comes with the first move, not empty, and makes room for every screen
-    const p = { drill, on: false, full: false, look() { cue.hidden = !progress || !!now || !p.on; const v = p.on && p.full && config.numbers && !now; m.to({ y: v ? 0 : 20, o: v ? 1 : 0 }, v ? SOFT : SNAP) }, show(on) { p.on = on; p.full &&= on; p.look() }, set(o) { p.full = true; const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')); p.look() } }; return p
+    const p = { drill, on: false, full: false, look() { const c = !!progress && !now && p.on; mc.to({ y: c ? 0 : -10, o: c ? 1 : 0 }, c ? SOFT : SNAP); const v = p.on && p.full && config.numbers && !now; m.to({ y: v ? 0 : 20, o: v ? 1 : 0 }, v ? SOFT : SNAP) }, show(on) { p.on = on; p.full &&= on; p.look() }, set(o) { p.full = true; const d = { ...o }, text = d.name || (d.id && titled(d.who, d.id)); if (text) name.set(plain(text)); if (d.recover === undefined && d.total != null) d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0)); for (const c of cells) if (d[c.k] !== undefined) c.v.set(d[c.k] == null ? '·' : (c.k === 'hit' || c.k === 'block') && d[c.k] > 0 ? '+' + d[c.k] : String(d[c.k]).replace('-', '−')); p.look() } }; return p
   })()
 
   /* ---- sound on or off, always one click away outside of a fight ---- */

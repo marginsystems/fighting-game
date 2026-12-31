@@ -141,7 +141,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   // ---- the settings take effect where they belong. The interface knows five names for sound, the sound itself has more groups
   const LOUD = { master: ['master'], music: ['music'], effects: ['hits', 'place', 'crowd'], voices: ['voices'] }, apply = (key) => {
     if (LOUD[key]) for (const group of LOUD[key]) safe(() => audio.volume?.(group, settings[key]))
-    else if (key === 'camera') world.director.calm = settings.camera; else if (key === 'quality') quality.choose(settings.quality); else if (key === 'rumble') input.rumble = settings.rumble; else if (key === 'hints') flow.hints.on = settings.hints && flow.kind === 'ladder'
+    else if (key === 'camera') world.director.calm = settings.camera; else if (key === 'quality') quality.choose(settings.quality); else if (key === 'rumble') input.rumble = settings.rumble; else if (key === 'hints') flow.hints.on = settings.hints && flow.teaches()
     else if (key === 'blood') { world.blood = settings.blood; if (world.fx) world.fx.gore = settings.blood; cinema.gore = settings.blood ? 1 : 0 }
   }
   if (!settings.sound) safe(() => audio.setMuted?.(true)); for (const k of [...Object.keys(LOUD), 'camera', 'quality', 'blood']) apply(k); memory.on(apply)
