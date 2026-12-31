@@ -24,6 +24,7 @@ import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
 import { createGuests } from './guests.js'
 import { createEye, settle, walk } from './roam.js'
+import { standOn } from '../game/roam.js'
 
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
 
@@ -39,7 +40,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1); frontsFirst(gl)
   // What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
   for (const id of pair) fetchFighter(id); kitOf(gl, quality).catch(() => {}); bones().catch(() => {})
-  const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality, paved: stage.paved }), director = new Director()
+  const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality, paved: stage.paved }), director = new Director(); standOn(stage.place)
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)), roster = await availableFighters()

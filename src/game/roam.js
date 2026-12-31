@@ -5,17 +5,25 @@ import { clamp } from '../math.js'
 
 export const LOW = -.45, RUN = 3.5
 const R = .32, WAYS = IN.L | IN.R | IN.U | IN.D, PLAY = IN.A | IN.B | IN.C, DANCE = IN.S          // R: how much room a body needs. PLAY: the blows one can show the others while standing there
-// where the middle of a body may be: the floor of the fight, the hall in front of it, and the aisle on each side. left, right, back, front
-const FLOORS = [[-4.85, 4.85, -3, 4.8], [-13, 13, 3.15, 8.1], [-13, -9.1, -5.1, 3.2], [9.1, 13, -5.1, 3.2]]
-// barrels, crates and the feet of the pillars: x, z, half as wide, half as deep. Without a depth it is round
-const THINGS = [[-8.02, 3.4, .42], [-4.6, 4.05, .42], [5.2, 3.95, .38], [8.05, 3.5, .42], [-12.6, 6.1, .75, .85], [-9.2, 5.8, .55, .55], [9.2, 5.8, .55, .55], [-9.2, -1.15, .5, .5], [9.2, -1.15, .5, .5], [-8.98, .9, .2, 2.4], [8.98, .9, .2, 2.4]]
-export const floorAt = (x, z) => (Math.abs(x) < 8.75 && z > -4.6 && z < 4.45 ? 0 : LOW)
-const inside = (x, z) => FLOORS.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)
+// Of each arena: floors, where the middle of a body may be (left, right, back, front). things, what stands there: x, z, half as wide, half as deep, without a depth it is round. top: where the floor of the fight ends, beyond it one stands lower
+const GROUNDS = {
+  // the floor of the fight, the hall in front of it, and the aisle on each side. Barrels, crates and the feet of the pillars
+  foundry: { floors: [[-4.85, 4.85, -3, 4.8], [-13, 13, 3.15, 8.1], [-13, -9.1, -5.1, 3.2], [9.1, 13, -5.1, 3.2]], top: (x, z) => Math.abs(x) < 8.75 && z > -4.6 && z < 4.45,
+    things: [[-8.02, 3.4, .42], [-4.6, 4.05, .42], [5.2, 3.95, .38], [8.05, 3.5, .42], [-12.6, 6.1, .75, .85], [-9.2, 5.8, .55, .55], [9.2, 5.8, .55, .55], [-9.2, -1.15, .5, .5], [9.2, -1.15, .5, .5], [-8.98, .9, .2, 2.4], [8.98, .9, .2, 2.4]] },
+  // the pilgrims' path between the posts, the glade in front of it, and the grass beside the posts. All of it is level. The posts and a tree
+  shrine: { floors: [[-7, 7, -.95, 2.6], [-11.7, 11.7, 1.9, 8.1], [-11.7, -6, -.95, 2.6], [6, 11.7, -.95, 2.6]], top: () => true,
+    things: [[-5.5, .1, .5, 1.7], [5.25, .1, .5, 1.7], [10.7, 8.2, .95]] },
+}
+let ground = GROUNDS.foundry
+// which arena stands around the fight. Said once, when it is built (src/view/world.js)
+export const standOn = (place) => { ground = GROUNDS[place] || GROUNDS.foundry }
+export const floorAt = (x, z) => (ground.top(x, z) ? 0 : LOW)
+const inside = (x, z) => ground.floors.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)
 export const near = (a, b) => { const d = (b - a) % (Math.PI * 2); return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d }
 
 // out of everything that stands there. people: [{ x, z }], they give way less than they take
 export function clear(x, z, was, people = []) {
-  for (const [cx, cz, a, b] of THINGS) {
+  for (const [cx, cz, a, b] of ground.things) {
     const dx = x - cx, dz = z - cz
     if (b === undefined) { const d = Math.hypot(dx, dz), far = a + R; if (d < far) { const k = d > 1e-4 ? far / d : 0; x = cx + (k ? dx * k : far); z = cz + dz * k } }
     else { const ox = a + R - Math.abs(dx), oz = b + R - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) x += dx < 0 ? -ox : ox; else z += dz < 0 ? -oz : oz } }

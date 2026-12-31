@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFloor, createRecorder, Shadow } from '../src/game/floor.js'
 import { Match, IN } from '../src/sim/match.js'
-import { clear, createReport, createRoam, floorAt, near, spot, Trace, RUN } from '../src/game/roam.js'
+import { clear, createReport, createRoam, floorAt, near, spot, standOn, Trace, RUN } from '../src/game/roam.js'
 import { table } from './table.js'
 
 // a small copy of the server (marginsystems/owa-realtime, src/floor.ts), with as many players as one likes
@@ -137,6 +137,11 @@ test('nobody gets through a wall, a barrel, or out of the hall, whatever is pres
   let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, roam = createRoam(chance), { me } = roam; roam.enter(); let far = 0
   for (let n = 0; n < 900; n++) { const keys = [IN.R, IN.L, IN.U, IN.D, IN.R | IN.D, IN.L | IN.D, IN.L | IN.U, IN.R | IN.U][Math.floor(chance() * 8)]; for (let i = 0; i < 40; i++) { const { x, z } = me; roam.step(keys, still()); assert.ok(Math.hypot(me.x - x, me.z - z) < .75, 'no jump'); assert.ok(Math.abs(me.x) <= 13 && me.z >= -5.1 && me.z <= 8.1); assert.ok(!(Math.abs(me.x) > 5 && Math.abs(me.x) < 9 && me.z < 2.9), `among the crowd at ${me.x} ${me.z}`); assert.ok(me.y <= 0 && me.y >= -.45); far = Math.max(far, Math.abs(me.x)) } }
   assert.ok(far > 11, `got as far as ${far}`)
+})
+test('the Shrine is level, and nobody walks through its posts', (t) => {
+  t.after(() => standOn('foundry')); standOn('shrine'); let seed = 11; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, roam = createRoam(chance), { me } = roam; roam.enter(); let far = 0
+  for (let n = 0; n < 900; n++) { const keys = [IN.R, IN.L, IN.U, IN.D, IN.R | IN.D, IN.L | IN.D, IN.L | IN.U, IN.R | IN.U][Math.floor(chance() * 8)]; for (let i = 0; i < 40; i++) { const { x, z } = me; roam.step(keys, still()); assert.ok(Math.hypot(me.x - x, me.z - z) < .75, 'no jump'); assert.equal(me.y, 0); assert.ok(Math.abs(me.x) <= 11.7 && me.z >= -.95 && me.z <= 8.1); assert.ok(!(Math.abs(me.x) > 4.8 && Math.abs(me.x) < 5.7 && me.z < 1.7), `in a post at ${me.x} ${me.z}`); far = Math.max(far, Math.abs(me.x)) } }
+  assert.ok(far > 11, `got as far as ${far}`); standOn('somewhere new'); assert.equal(floorAt(0, 8), -.45)
 })
 test('two do not stand inside each other, and somebody new appears where there is room', () => {
   const roam = createRoam(), { me } = roam; for (let i = 0; i < 200; i++) { const r = createRoam(); r.enter(); assert.deepEqual(clear(r.me.x, r.me.z, [0, 0]), [r.me.x, r.me.z]); assert.equal(floorAt(r.me.x, r.me.z), 0) }

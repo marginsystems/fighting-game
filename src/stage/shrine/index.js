@@ -140,11 +140,12 @@ export async function createShrine({renderer,quality,reflection}) {
   let lens
   const aperture = 3.25
   const stage = {
+    place: 'shrine',
     paved: 'stone',          // what the skills tear up here (fx/deck.js)
     group, light, field: light.field, steel: { shared: uniforms }, lights, get env() { return pmrem.texture },
     floor, ground: floor.ground, props: mill.props, nodes: Object.fromEntries(walls.map(({wall}) => [wall.name,wall])),
     layout: { sun: sun.toArray(), probes: bake.field.volumes },
-    update(dt=0, real=dt, {camera,fighters=[],flashes=[]}={}) {
+    update(dt=0, real=dt, {camera,fighters=[],flashes=[],stroll=null}={}) {
       // The host publishes its post processor once the stage has loaded.
       // Only drive the fight lens. Authored cuts own their own focus and grade.
       const world = globalThis.window?.world
@@ -164,6 +165,9 @@ export async function createShrine({renderer,quality,reflection}) {
       uniforms.cool.value = now.cool
       uniforms.sunlight.value = now.sunlight
       light.mix(now.cool,now.sunlight)
+      // the shadows go along with somebody who walks around in the open world
+      key.target.position.set(stroll?.x || 0,.82,stroll?.z || 0)
+      key.position.copy(key.target.position).addScaledVector(sun,17)
       key.intensity = 8.4*now.sunlight
       moon.intensity = 4.9*now.cool
       door.intensity = 5.25*now.rim*now.sunlight
