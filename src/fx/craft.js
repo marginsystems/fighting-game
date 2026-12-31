@@ -12,6 +12,8 @@ const GLOW = [1, .50, .17], DEPTH = .10, LONG = .92, STONE = [.205, .197, .182]
 // the parts of a body that burn, and how much of it each of them is
 const PARTS = [['head', 1], ['chest', 1.6], ['root', 1.5], ['handR', .5], ['handL', .5], ['foreR', .7], ['foreL', .7], ['shinR', .9], ['shinL', .9], ['footR', .6], ['footL', .6]]
 
+const CLOUD = [.150, .138, .124]          // ash that hangs in the light of the hall
+
 export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks, out, light, r, few, low }) {
   const bell = out.bell, round = () => r() * 6.283
   // state of the bow of each side: how far it is out, how far it is drawn, when somebody last asked for it. at: grip, nock, both tips
@@ -40,6 +42,8 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       let x = 0, y = 0; for (const [bone, share] of PARTS) {
         const p = where(bone); if (!p) continue; if (bone === 'chest') { x = p[0]; y = p[1] } const m = Math.round(15 * share * few * (hot ? 1.4 : 1)); for (let i = 0; i < m; i++) ember(p[0] + bell() * .14, p[1] + bell() * .15, p[2] + bell() * .14, dir * (.2 + r() * 1.7) + bell() * 1.3, .5 + r() * r() * 4.2, bell() * 1.2, .3 + r() * r() * 1.2, 1.2, -.5)
         for (let i = 0; i < (low ? 1 : share > .8 ? 3 : 1); i++) dark(p[0] + bell() * .09, p[1] + bell() * .12, p[2] - .04 + bell() * .1, dir * (.25 + r() * .7) + bell() * .25, .25 + r() * .7, .62 + r() * .60, .13 + share * .05, .40 + r() * .34, .68, i % 2 ? ASH : SOOT)
+        // the shape itself: thick, close to where the limb was and almost at rest, so that for a moment it still is somebody. It thins out from the edges
+        for (let i = 0; i < (low ? 1 : share > 1 ? 7 : share > .8 ? 5 : 2); i++) dark(p[0] + bell() * .05, p[1] + bell() * .07 + .02, p[2] + bell() * .05, dir * (.06 + r() * .22), .05 + r() * .22, .62 + r() * .48, .13 + share * .05, .25 + r() * .15, 1, i % 3 ? CLOUD : SOOT)
         if (share > .6) { rag.flip = r() < .5; smoke.add(BURST, p[0], p[1], p[2] - .02, dir * (.2 + r() * .5), .2 + r() * .4, 0, .46 + r() * .22, .15 + share * .07, .36 + share * .10, round(), bell(), .80, SOOT[0], SOOT[1], SOOT[2], .10, rag) }
       }
       for (let i = 0; i < 4; i++) dust(x + bell() * .3, .04, bell() * .2, (i % 2 ? 1 : -1) * (.6 + r()), 0, .5 + r() * .4, .14, .44 + r() * .2, .4, ASH)
@@ -81,6 +85,8 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
     },
     // a statue breaks. p: how hard, dir: where to (0 it only falls in)
     crumble(x, dir, p, struck) {
+      // the core of it: lumps as thick as a fist and a head, from the trunk and the thighs. The pieces of the surface that fly with them are shells, and between lumps they read as what broke off them
+      for (let i = 0; i < (low ? 9 : 16); i++) { const h = .55 + r() * .95; chunk(x + bell() * .12, h, bell() * .10, dir * (.3 + r() * 1.7) * p + bell() * .7, .2 + r() * 1.5 * p, bell() * .8, i < 4 ? .085 + r() * .035 : .045 + r() * .035, 2.8 + r() * 1.6, .62) }
       const y = 1.02; for (let i = 0; i < 46; i++) { const h = r() * 1.62, big = i < 12; chunk(x + bell() * .20, h, bell() * .18, dir * (.4 + r() * 2.6) * p + bell() * 1.2, .4 + r() * 2.0 * p, bell() * 1.3, big ? .026 + r() * .030 : .006 + r() * r() * .018, 2.4 + r() * 1.6, .55) }
       for (let i = 0; i < (low ? 6 : 13); i++) { const h = .1 + r() * 1.5; dust(x + bell() * .2, h, bell() * .2, dir * (.3 + r() * 1.5) * p + bell() * .8, bell() * .4, .55 + r() * .65, .18 + r() * .08, .55 + r() * .45, .55, i % 3 ? PALE : STONE) }
       out.surge(x, 0, .55 + p * .25, .34); marks.add(DUST, x, 0, round(), .85, 1.3, 30, .7); if (struck) { flash.add(CORE, x, y, .16, dir || 1, .2, 0, .05, .13, .22, .9, 1, .92, .78, .5, bell()); warp.add(PUNCH, x, y, .1, dir || 1, 0, 0, .12, .15, .6, .9) }

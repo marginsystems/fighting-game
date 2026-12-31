@@ -3,6 +3,8 @@ import { lerp, clamp } from '../math.js'
 import { walkDistance } from '../anim/stride.js'
 
 const blend = { idle: 9, walk: 6, crouch: 6, squat: 2, jump: 4, land: 2, dash: 3, backdash: 3, guard: 1.5, hit: 0, float: 0, wall: 1, down: 3, rise: 5, daze: 14, attack: 2.5 }
+// A body that flies into the wall: so many steps until it is upright, and so much lower it is drawn then. The rules count the height of a lying body, and the hips of one that stands are that much higher over the same point. So they are level when it hits, and level again when it lets go and lies in the air
+export const WALL = 7, UPRIGHT = .7
 const HOLD = (f) => f.state + (f.move || '')
 
 // h: { anim, clock, cycle }  f: fighter of the match  df: steps since the last picture

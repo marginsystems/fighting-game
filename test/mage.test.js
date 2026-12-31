@@ -161,3 +161,12 @@ test('a computer that draws every fourth step still shows her landing', () => {
     assert.ok(seen.includes('land'), `${late}: ${seen.join(' ')}`); assert.equal(seen.at(-1), 'idle')
   }
 })
+
+test('off the floor again she lies in the air as she lay on it, and against the wall she comes upright without rising', () => {
+  const clips = Object.fromEntries(['float', 'floatDown', 'floatSpin', 'floatTrip', 'wall', 'down', 'idle'].map((name) => [name, { end: 100 }]))
+  const fly = (set) => { const { p, q, step } = fight({ gap: 3 }), h = driver(0, { clips }, {}), seen = []; p.go('float'); Object.assign(p, set, { prevX: set.x, prevY: set.y, vy0: 4.6, top: 1.2, hitDir: -1 }); for (let i = 0; i < 80 && p.state !== 'down'; i++) { step(0); seen.push({ ...h.choose(h, p, 1, 1, q), state: p.state, bounced: p.bounced, rules: p.y }) } return seen }
+  const back = fly({ x: 0, y: 1.1, vx: -1, vy: 1, bounceV: 3 }).filter((o) => o.state === 'float'), first = back.findIndex((o) => o.bounced); assert.ok(first > 5 && back.length - first > 8)
+  for (let i = first; i < back.length; i++) { assert.ok(back[i].t >= 86, `${i}: ${back[i].t}`); if (i > first) assert.ok(Math.abs(back[i].t - back[i - 1].t) < 8, `${back[i - 1].t} to ${back[i].t}`) } assert.ok(back[first].blend >= 5)
+  const wall = fly({ x: -3.4, y: .7, vx: -5, vy: 2.4, wallable: true, walled: false }).filter((o) => o.state === 'wall'); assert.ok(wall.length > 10); assert.ok(wall[0].blend > 5); for (const o of wall) assert.ok(Math.abs(o.y - Math.max(0, o.rules - .7)) < 1e-9, `${o.y} for ${o.rules}`)
+  const { p, q } = fight({ gap: 3 }), h = driver(0, { clips }, {}); p.go('float'); Object.assign(p, { y: 1.2, prevY: 1.2, vy0: 4.6, top: 1.2 }); h.choose(h, p, 1, 1, q); p.go('wall'); Object.assign(p, { y: 1, prevY: 1.2 }); assert.ok(Math.abs(h.choose(h, p, .5, 1, q).y - .4) < 1e-9, 'halfway between two steps she is halfway')
+})

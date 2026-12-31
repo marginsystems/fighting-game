@@ -280,3 +280,9 @@ test('after a throw a body gets up from the side it lies on: head to the other o
     assert.ok(roll.every((o, i) => !i || o.t >= roll[i - 1].t && o.t - roll[i - 1].t < 1.5)); assert.equal(rise(face, .02)[0].name, 'riseFront'); assert.equal(rise(face, -.5 * face)[0].name, 'rise'); assert.equal(rise(face, .5 * face, 'float')[0].name, 'rise', 'only after a scene')
   }
 })
+
+test('a body that flies into the wall comes upright there, and its hips stay where they hit', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.mako.idle].flat()[0].take, player = new Player(bones, { [idle]: take(40) }, SCORE.mako)
+  const at = (before, y) => { const h = { who: 'mako', anim: player, clock: 0, cycle: 0 }, f = { who: 'mako', d: FIGHTERS.mako, count: 1, f: 4, pf: 3, x: 0, prevX: 0, y, prevY: y, vx: 0, vy: 0, vy0: 4, top: 1, face: 1, state: before, level: 'mid', heavy: 1, stunAll: 20 }; choose(h, f, 1, 1, f); Object.assign(f, { state: 'wall', count: 2, f: 1, pf: 0 }); return choose(h, f, 1, 1, f) }
+  const flown = at('float', 1); assert.equal(flown.name, 'wall'); assert.ok(flown.blend > 5); assert.ok(Math.abs(flown.y - .3) < 1e-9); assert.equal(at('float', .4).y, 0); const stood = at('hit', .25); assert.ok(stood.blend < 3, 'who stood is at the wall at once'); assert.equal(stood.y, .25)
+})

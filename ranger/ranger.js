@@ -13,7 +13,7 @@ import { REACTIONS, FALLS, fallOf } from './reactions.js'
 import { JUMPS } from './jumps.js'
 import { lead } from './blow.js'
 import {IX,N,Rig} from '../src/anim/rig.js'
-import {choose} from '../src/view/driver.js'
+import {choose,WALL,UPRIGHT} from '../src/view/driver.js'
 import {qmul,qinv,Q0,nlerp,mix3} from '../src/math.js'
 import {createTakes} from './runtime/takes.mjs'
 import {bind} from './runtime/model.mjs'
@@ -149,10 +149,15 @@ export function driver(id,anim,body){
         const y=f.prevY+(f.y-f.prevY)*a
         pose.t=f.vy>0?50*(1-f.vy/Math.max(f.vy0,.5)):50+50*(1-y/Math.max(f.top,.05))
         if(f.off||f.bounced)pose.t=Math.max(pose.t,46)
+        // Off the floor again she lies in the air as she lay on the floor. Told by the height like the first fall, the clip went back to its middle in one step and she sat up on the way.
+        if(!f.bounced)h.bounce=0
+        else{h.bounce||=f.count;if(h.bounce===f.count){pose.t=100-14*Math.min(1,Math.max(0,f.vy>0?1-f.vy/Math.max(f.vy0,.5):y/Math.max(f.top,.05)));pose.key+='b'}}
         pose.t=Math.min(100,Math.max(0,pose.t))
         if(h.again)pose.t=40+pose.t*.6
         pose.blend=h.again||f.off||f.bounced?5:3
       }else if(f.state==='hit')pose.blend=1.6
+      // Against the wall out of the air: from lying to upright takes a moment
+      else if(f.state==='wall'&&h.left==='float'){pose.blend=WALL;pose.y=Math.max(0,f.prevY+(f.y-f.prevY)*a-UPRIGHT)}
       // Four steps from the button to the floor: the knees bend with the first of them.
       if(f.state==='squat')pose.t=f.pf+(f.f-f.pf)*a
       if(f.state==='jump'&&h.left==='squat'){pose.blend=3;pose.contact=true}

@@ -2,6 +2,7 @@
 import { clamp, lerp, smooth } from '../../math.js'
 import { RISE } from '../../sim/match.js'
 import { walkDistance } from '../stride.js'
+import { WALL, UPRIGHT } from '../../view/driver.js'
 
 const MELT = { idle: 10, walk: 8, crouch: 9, squat: 4, jump: 6, land: 7, dash: 5, backdash: 4, guard: 3.5, hit: 1.2, float: 1.5, wall: 2, down: 5, rise: 6, daze: 14, attack: 3 }
 // how freely trunk, head and both arms trail behind the hips and settle after them (player.js). A guard is up at once, a head that was struck goes first
@@ -20,7 +21,7 @@ export function cheers(m, i, again, scenes = true) {
 const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
 export function choose(h, f, a, df, foe, freeze = 0) {
-  const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
+  const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, x = lerp(f.prevX, f.x, a); let y = lerp(f.prevY, f.y, a), low = 0; h.clock += df
   if (h.stateKey !== s + f.count) { h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.out = h.was; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell } const gone = (x - h.from) * f.face
   // Reactions run on real seconds during hit stop. Start after the state reset,
   // then pay the borrowed pose time back gradually so the take never backs up on release.
@@ -70,7 +71,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       out.t = vy > 0 ? 50 * (1 - vy / Math.max(f.vy0, .5)) : 50 + 50 * Math.min(1, -vy / end); out.fell = clamp((f.vy0 - vy) / (f.vy0 + end), 0, 1); if (f.off || f.bounced) { out.t = Math.max(out.t, 46); out.blend = 6 }
       if (f.bounced) { h.bounce ||= f.count; if (h.bounce === f.count) { out.t = 100 - 14 * (f.vy > 0 ? 1 - f.vy / Math.max(f.vy0, .5) : clamp(y / Math.max(f.top, .05), 0, 1)); out.key += 'b' } }          // off the floor again: it lies in the air as it lay on the floor, nobody sits up on the way
       out.t = clamp(out.t + early * 2.4, 0, 100); if (h.again) { out.t = lerp(40, 100, out.t / 100); out.blend = 3 } break }          // struck again in the air they stay on their back, nobody stands up in between
-    case 'wall': out.name = 'wall'; break
+    case 'wall': out.name = 'wall'; if (h.out === 'float') { out.blend = WALL; low = UPRIGHT } break          // out of the air it takes a moment from lying to upright, and the hips stay where they hit
     case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : h.fell === 'floatTrip' && C.downTrip ? 'downTrip' : 'down'; break
     // who lies on the belly gets up from there. Who was thrown lies on the back with the head to the other one: over the shoulder first, then up. A body never spins on the floor
     case 'rise': { const rolls = h.fell === 'thrown', front = (rolls || h.fell === 'floatSpin') && h.anim.takes?.up_stomach; out.name = front ? 'riseFront' : 'rise'; out.t = t / RISE * C[out.name].end; if (front && rolls) { out.blend = ROLL; out.t = Math.max(0, t - ROLL / 2) / (RISE - ROLL / 2) * C.riseFront.end } break }
@@ -91,7 +92,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   // home from a blow or a hit: softly, and longer when the take still had a way to go. Who already walks or blocks does not wait for it
   if (out.key === 'idle' || s === 'walk' || s === 'crouch') { if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3); else if (h.out === 'hit' || h.out === 'guard') out.blend += 4; else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6; else if (h.out === 'land') out.blend += 4 }
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
-  out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
+  if (low) y = Math.max(0, y - low); out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
 // steps a body takes to roll from the back to the belly
 const ROLL = 14
