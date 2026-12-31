@@ -2,10 +2,10 @@
 import { first } from '../game/ladder.js'
 import { move, later, SNAP, SOFT, HIT } from './spring.js'
 import { el } from './dom.js'
-import { words } from './controls.js'
-import { arrow } from './glyphs.js'
+import { words, turning } from './controls.js'
+import { arrow, cap } from './glyphs.js'
 import { casting, unseen } from './screens.js'
-import { LINES, NAME, WHO, strengths } from './facts.js'
+import { LINES, NAME, WHO, oddOne, strengths } from './facts.js'
 import { marker } from './mark.js'
 import { fonts } from './fonts.js'
 
@@ -26,24 +26,30 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     edit.textContent = profile ? 'Edit @' + profile.handle : ''
   }
   const sides = [0, 1].map((i) => {
-    const tag = words('tag_', ''), name = el('h2.cast', { 'aria-live': 'polite' }), line = words('line_', ''), stats = facts[0].map(([label]) => { const b = el('i'), m = move(b, { sx: .1 }); return { label, m, e: el('div.stat', el('span', label), el('span.gauge', b)) } }), box = el('section.pick.' + (i ? 'p2' : 'p1'), tag.box, name, line.box, el('div.stats', stats.map((q) => q.e)))
-    s.box.append(box); s.put(box, { x: i ? 50 : -50 }); return { box, tag, name, line, stats, cast: casting(foundry, name, '', { px: 'high', align: i ? 'right' : 'left', gap: .005 }, { heat: 1.2, pour: 0 }) }
+    const tag = words('tag_', ''), name = el('h2.cast', { 'aria-live': 'polite' }), line = words('line_', ''), stats = facts[0].map(([label]) => { const b = el('i'), m = move(b, { sx: .1 }); return { label, m, e: el('div.stat', el('span', label), el('span.gauge', b)) } }), odd = turning('odd'), skill = el('div.stat.skill', el('span', 'Skill'), odd.box), box = el('section.pick.' + (i ? 'p2' : 'p1'), tag.box, name, line.box, el('div.stats', stats.map((q) => q.e), skill))
+    s.box.append(box); s.put(box, { x: i ? 50 : -50 }); return { box, tag, name, line, stats, odd, skill, cast: casting(foundry, name, '', { px: 'high', align: i ? 'right' : 'left', gap: .005 }, { heat: 1.2, pour: 0 }) }
   })
   // the row at the bottom: the names, and the plate of each player lying on one of them
   const names = WHO.map((w, k) => el('div.name_', { role: 'button', tabindex: '-1', 'aria-label': NAME(w), 'data-who': w, onclick: () => { const i = now(); if (at[i] === k) lock(i); else turn(i, k - at[i]) } }, el('span', NAME(w)))), row = el('div.names', names), marks = ['', 'warm'].map((tone) => marker(row, names.map((e) => e.firstChild), { tone }))
   const now = () => (done[0] && mode !== 'ladder' ? 1 : 0), side = (way, text, by) => el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)), roster = el('div.roster' + (WHO.length > 4 ? '.many' : ''), side('left', 'Previous', -1), row, side('right', 'Next', 1)); s.box.append(roster); s.put(roster, { x: 0, y: 30, wait: .1 })
 
-  // which key confirms: a gamepad has its own button once its player has touched it here, a finger taps the name
+  // the button that goes on. Beside it the key that does the same, for whoever plays with keys or a gamepad
+  const GO = { ladder: 'Fight', training: 'Train', online: 'Enter', versus: 'Lock in' }, goes = words('goes', GO.ladder), glow = el('i.hot'), key = turning('by'), plate = el('div.go_', { role: 'button', tabindex: '0', onclick: () => lock(now()) }, glow, goes.box), go = el('div.go', plate, key.box), press_ = move(plate, { s: 1 }), heat = move(glow, { o: 0 }); s.box.append(go); s.put(go, { x: 0, y: 30, wait: .16 })
+  const lit = (on) => press_.to({ s: on ? 1.05 : 1 }, SNAP); for (const [name, on] of [['focus', true], ['pointerenter', true], ['blur', false], ['pointerleave', false]]) plate.addEventListener(name, () => lit(on))
+
+  // which key confirms: a gamepad has its own button once its player has touched it here
   const press = (i) => { return nav.device === 'touch' ? '' : `, press ${with_[i] === 'pad' ? 'A' : i ? 'Enter' : 'J'}` }
+  // the odd one of each fighter: its keys for whoever plays with them, and its name as the rules call it
+  const skills = (i) => { const o = oddOne(WHO[at[i]]), mine = i === 0 || mode === 'versus', L = kit.labels(i); if (!o) return; sides[i].skill.classList.toggle('keyed', mine); sides[i].skill.setAttribute('aria-label', 'Skill ' + o.name); sides[i].odd.set([o.name, mine, ...o.steps.map((k) => L[k] || k)].join(), () => [...(mine ? kit.signs(o.steps, L, i ? -1 : 1) : []), el('b', o.name)]) }
   const tags = () => {
-    const prompt = nav.device === 'touch' ? 'Tap name below' : nav.device === 'mouse' ? 'Click name below' : nav.device === 'pad' ? 'A to lock in' : 'Enter to lock in'
     s.profile(profile)
     sides.forEach((d, i) => {
-      const seat = mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : `You · ${prompt}`
-      d.tag.set(done[i] ? 'Ready' : seat)
+      const seat = mode === 'versus' ? `Player ${i + 1}${press(i)}` : i ? (mode === 'training' ? 'Dummy' : 'Opponent') : 'You'
+      d.tag.set(done[i] ? 'Ready' : seat); skills(i)
     })
+    const by = nav.device === 'pad' ? 'A' : nav.device === 'keys' ? 'Enter' : ''; goes.set(GO[mode] || GO.ladder); plate.setAttribute('aria-label', goes.text); key.set(mode === 'versus' ? '' : by, () => (by && mode !== 'versus' ? [cap(by)] : []))
   }
-  const mark = (now) => marks.forEach((m, i) => { m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1]); m.show(i === 0 || mode !== 'online') })
+  const mark = (now) => marks.forEach((m, i) => { m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1]); m.show(i === 0 || mode === 'versus') })          // who fights the computer chooses one fighter, so one plate
   // a line that would need a third row is set in narrower letters instead
   const narrow = (box) => { for (const w of box.children) { w.style.fontStretch = ''; for (const n of [84, 78, 72, 66, 62]) { if (!w.textContent || w.scrollHeight <= box.clientHeight + 1) break; w.style.fontStretch = n + '%' } } }
   const show = (i, now) => {
@@ -53,7 +59,8 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     d.cast.hide({ f: 4, x: i ? 120 : -120 }); d.cast.text = NAME(w).toUpperCase(); if (shown) d.cast.show({ heat: 1.15, pour: 0 }, (c) => { c.v.to({ pour: 1 }, { f: 1.9, z: 1 }); c.v.to({ heat: 0 }, { f: 1.1, z: 1 }, .12); c.v.to({ sweep: 1.8 }, { f: .7, z: 1 }, .3) })
   }
   // the focus goes with the plate of the one who is choosing
-  const aim = () => { const f = names[at[now()]]; for (const e of names) e.tabIndex = e === f ? 0 : -1; f.focus({ preventScroll: true }) }
+  // a browser gives no focus to what cannot be seen yet: then it is tried again
+  const aim = (again = 8) => { const f = names[at[now()]]; for (const e of names) e.tabIndex = e === f ? 0 : -1; f.focus({ preventScroll: true }); if (again && document.activeElement !== f) later(.1, () => { if (kit.now === s && !s.box.contains(document.activeElement)) aim(again - 1) }) }
   const turn = (i, by) => {
     if (done[i] || ended || !by) return; const n = WHO.length; if (!mirror && n === 2 && done[1 - i]) return marks[i].nudge(Math.sign(by))          // the other one is taken
     at[i] = (at[i] + by + n) % n
@@ -62,7 +69,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     show(0); show(1); tags(); mark(); aim(); act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
   }
   const lock = (i) => {
-    if (done[i] || ended) return; done[i] = true; marks[i].flash(); const c = sides[i].cast.slot; if (c) { c.v.set({ heat: 1.3 }).to({ heat: 0 }, { f: .62, z: 1 }); c.v.kick({ scale: .9 }, HIT); c.v.to({ scale: 1 }, HIT); c.spark(70, .8) } tags()
+    if (done[i] || ended) return; done[i] = true; marks[i].flash(); heat.set({ o: 1 }).to({ o: 0 }, { f: 1.5, z: 1 }); press_.kick({ s: -1.6 }, HIT); const c = sides[i].cast.slot; if (c) { c.v.set({ heat: 1.3 }).to({ heat: 0 }, { f: .62, z: 1 }); c.v.kick({ scale: .9 }, HIT); c.v.to({ scale: 1 }, HIT); c.spark(70, .8) } tags()
     if (mode !== 'versus' && !(mirror && mode === 'training')) done[1] = true
     if (done[0] && done[1]) { ended = true; tags(); const mine = ++last; later(.6, () => { if (ended && mine === last) act('pick', { p1: WHO[at[0]], p2: WHO[at[1]], mode }) }) }
     else aim()

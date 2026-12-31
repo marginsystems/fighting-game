@@ -27,6 +27,8 @@ const TITLE = { A: 'Light', AA: 'Light again', B: 'Medium', C: 'Heavy', dA: 'Low
 export const titled = (who, id) => { const n = FIGHTERS[who]?.moves[id]?.name; return n ? plain(n) : TITLE[id] || plain(id) }
 // what to press for a move. A name with + is the version with fire, it has its own button
 const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => { if (id === 'AA') return ['A', 'A']; const way = { d: 'down', f: 'fwd', b: 'back', j: 'up' }[id[0]]; return way ? [way, button(id)] : [button(id)] }
+// the odd one of a fighter, on back and special. Who has none shows what the special button does
+export const oddOne = (who) => { const id = ['bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name); return id ? { id, name: titled(who, id), steps: presses(id) } : null }
 const signed = (n) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
 const GROUPS = [['Special', ['S', 'bS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Standing', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG']], ['Low', ['dA', 'dB', 'dC']], ['Air', ['jA', 'jB', 'jC']]]
 export const moveList = (who) => GROUPS.map(([group, ids]) => [group, ids.filter((id) => FIGHTERS[who].moves[id]).map((id) => {

@@ -13,6 +13,15 @@ export function words(className, first = '') {
   return { box, get text() { return was }, get now() { return on ? b : a }, set(text) { if (text === was) return; was = text; m[on].to({ y: -8, o: 0 }, SNAP); on = 1 - on; (on ? b : a).textContent = text; m[on].set({ y: 9 }).to({ y: 0, o: 1 }, SNAP) } }
 }
 
+// the same for what is more than text: keys and a word. make() gives the parts, the same name changes nothing
+export function turning(className) {
+  const box = el('span.turning.' + className); let now = null
+  return { box, set(name, make) {
+    if (now?.name === name) return; const old = now, e = el('span.turn', make()), m = move(e, old ? { y: 9, o: 0 } : { y: 0, o: 1 }); now = { name, e, m }; box.append(e); if (!old) return
+    old.e.classList.add('gone'); old.e.setAttribute('aria-hidden', 'true'); old.m.to({ y: -8, o: 0 }, SNAP).then(() => old.e.remove()); m.to({ y: 0, o: 1 }, SNAP)
+  } }
+}
+
 // a mouse that only lies there chooses nothing, whatever moves in under it
 let mouse = ''; const spot = (e) => e.screenX + ',' + e.screenY; addEventListener('pointermove', (e) => { mouse = spot(e) }, { passive: true })
 

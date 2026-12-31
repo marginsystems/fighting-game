@@ -267,7 +267,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   // a keyboard has come since: with its keys
   screens.settings = () => { const s = all.settings; if (s && s !== now && s.glass !== glass()) { s.box.remove(); delete all.settings } return (all.settings ||= settings()) }
   return {
-    layer, front, sheet, open, back, close, speaker, exit, panel, finish, labels, screens, get now() { return now },
+    layer, front, sheet, open, back, close, speaker, exit, panel, finish, labels, signs, screens, get now() { return now },
     size() { for (const n in all) if (all[n] === now) all[n].size(); now?.size?.() },
     show(name, data, keep) { const s = screens[name](); s.fill?.(data || {}); if (now !== s) open(s, keep) },
     // for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone
