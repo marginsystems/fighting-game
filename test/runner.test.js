@@ -15,9 +15,9 @@ import * as MK from '../src/fighter/mako/skeleton.js'
 
 const art = (m) => Object.values(m).find((x) => x?.bones && x?.index), any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
 const scene = (len) => () => ({ len, a: [[0, {}], [20, { root: [.1, 0, 0] }]], b: [[0, {}], [20, { root: [-.1, 0, 0] }]], shots: [[0, () => ({ eye: [0, 1, 4], at: [.6, 1, 0] })]] })
-function stand(list) {
+function stand(list, table) {
   const events = createEvents(), make = (who, a, c) => ({ who, anim: new Animator(art(a), c), clock: 0, cycle: 0, face: 0, body: { group: new THREE.Group(), where: () => [0, 1, 0] } }), cast = [make('sable', SK, SABLE), make('mako', MK, MAKO)], world = { cast, director: new Director(), scene: new THREE.Scene(), stage: any(), fx: any(), post: null }
-  const m = new Match('sable', 'mako', events), cinema = createCinema({ world, events, list, flashes: {} }); m.start(1); m.fight(); cinema.update(1 / 60, 1 / 60, m, 1); return { events, m, cinema }
+  const m = new Match('sable', 'mako', events), cinema = createCinema({ world, events, list, table, flashes: {} }); m.start(1); m.fight(); cinema.update(1 / 60, 1 / 60, m, 1); return { events, m, cinema }
 }
 
 test('a name nobody knows plays nothing and leaves the running scene alone', async () => {
@@ -35,6 +35,14 @@ test('a throw torn loose ends its scene at once, also before its first picture',
 
 test('a scene of the rules is over when the rules say so, even when they stopped in the same step', () => {
   const { events, m, cinema } = stand({ throwSable: scene(74) }); m.cinema = { id: 'throwSable', t: 0 }; events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 }); m.cinema = null; cinema.update(1 / 60, 1 / 60, m, 0); assert.equal(cinema.active, null)
+})
+
+test('who a scene leaves on the floor lies there as it laid them down, from the very picture it ends in until they get up', () => {
+  const { events, m, cinema } = stand({ throwSable: scene(74) }, { throwSable: { len: 74, hits: [], end: { own: 0, gap: 1.2, lie: true } } }), o = m.f[1]; m.cinema = { id: 'throwSable', t: 0 }; events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 })
+  for (let i = 0; i < 74; i++) { m.cinema.t++; cinema.update(1 / 60, 1 / 60, m, 1) } const last = cinema.over[1]; assert.equal(last.name, 'scene'); assert.ok(last.t > 72)
+  m.cinema = null; o.go('down', { kick: true }); m.f[0].go('land')
+  for (let i = 0; i < 20; i++) { cinema.update(1 / 60, 1 / 60, m, 1); const q = cinema.over[1]; assert.equal(q?.name, 'scene', `picture ${i}`); assert.equal(q.key, last.key); assert.ok(q.t >= last.t); if (!i) { assert.equal(cinema.active, null); assert.equal(cinema.over[0].blend, 8, 'the other one melts out of the scene') } o.pf = o.f; o.f++ }
+  o.go('rise'); cinema.update(1 / 60, 1 / 60, m, 1); assert.equal(cinema.over[1], undefined)
 })
 
 // the real loop of the game with a scene that has its own clock

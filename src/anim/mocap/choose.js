@@ -21,7 +21,7 @@ const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
 export function choose(h, f, a, df, foe, freeze = 0) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, y = lerp(f.prevY, f.y, a), x = lerp(f.prevX, f.x, a); h.clock += df
-  if (h.stateKey !== s + f.count) { h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.out = h.was; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : h.fell } const gone = (x - h.from) * f.face
+  if (h.stateKey !== s + f.count) { h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.out = h.was; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell } const gone = (x - h.from) * f.face
   // Reactions run on real seconds during hit stop. Start after the state reset,
   // then pay the borrowed pose time back gradually so the take never backs up on release.
   if (freeze > 0 && (s === 'guard' || s === 'hit' || s === 'float')) {
@@ -72,7 +72,8 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       out.t = clamp(out.t + early * 2.4, 0, 100); if (h.again) { out.t = lerp(40, 100, out.t / 100); out.blend = 3 } break }          // struck again in the air they stay on their back, nobody stands up in between
     case 'wall': out.name = 'wall'; break
     case 'down': out.name = h.fell === 'floatSpin' ? 'downFront' : h.fell === 'floatTrip' && C.downTrip ? 'downTrip' : 'down'; break
-    case 'rise': out.name = h.fell === 'floatSpin' && h.anim.takes?.up_stomach ? 'riseFront' : 'rise'; out.t = t / RISE * C[out.name].end; break          // who lies on the belly gets up from there
+    // who lies on the belly gets up from there. Who was thrown lies on the back with the head to the other one: over the shoulder first, then up. A body never spins on the floor
+    case 'rise': { const rolls = h.fell === 'thrown', front = (rolls || h.fell === 'floatSpin') && h.anim.takes?.up_stomach; out.name = front ? 'riseFront' : 'rise'; out.t = t / RISE * C[out.name].end; if (front && rolls) { out.blend = ROLL; out.t = Math.max(0, t - ROLL / 2) / (RISE - ROLL / 2) * C.riseFront.end } break }
     case 'daze': out.name = 'daze'; out.t = h.clock; break
     case 'held': case 'cinema': out.name = s; out.t = h.clock; break
     default:
@@ -92,6 +93,10 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
   out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
+// steps a body takes to roll from the back to the belly
+const ROLL = 14
+// how a scene left a body on the floor: with the head to the other one (or across), or with the feet
+const lying = (h, f) => (h.body?.where && (h.body.where('head')[0] - h.body.where('root')[0]) * f.face > -.3 ? 'thrown' : 'float')
 const first = (d) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6
 const arc = (f, y) => clamp(f.vy > 0 ? 50 * (1 - f.vy / f.d.jump) : 50 - 50 * f.vy / Math.max(.5, Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * Math.max(0, y))), 0, 100)
 // a jump whose blow is over and that nobody turned into a dive, and how many steps are left until the floor

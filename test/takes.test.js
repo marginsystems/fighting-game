@@ -268,3 +268,15 @@ test('a planted sole stays loaded across a travelling loop in either direction',
     }
   }
 })
+
+test('after a throw a body gets up from the side it lies on: head to the other one rolls over the belly, feet to the other one jumps up from the back', (t) => {
+  t.mock.method(console, 'warn', () => {}); const idle = [SCORE.sable.idle].flat()[0].take, player = new Player(bones, { [idle]: take(40), up_stomach: take(259) }, SCORE.sable)
+  const rise = (face, head, was = 'cinema') => {
+    const f = { who: 'sable', d: FIGHTERS.sable, count: 1, f: 1, pf: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face, state: 'down' }, h = { who: 'sable', anim: player, clock: 0, cycle: 0, was, body: { where: (b) => [b === 'head' ? head : 0, .2, 0] } }
+    choose(h, f, 1, 1, f); Object.assign(f, { state: 'rise', count: 2 }); return Array.from({ length: 32 }, (_, i) => { Object.assign(f, { pf: i, f: i + 1 }); return choose(h, f, 1, 1, f) })
+  }
+  for (const face of [1, -1]) {
+    const roll = rise(face, .5 * face), end = player.clips.riseFront.end; assert.ok(roll.every((o) => o.name === 'riseFront')); assert.ok(roll[0].blend > 10, 'the roll takes its time'); assert.equal(roll[5].t, 0, 'first over the shoulder, then up'); assert.ok(roll[31].t > end * .93)
+    assert.ok(roll.every((o, i) => !i || o.t >= roll[i - 1].t && o.t - roll[i - 1].t < 1.5)); assert.equal(rise(face, .02)[0].name, 'riseFront'); assert.equal(rise(face, -.5 * face)[0].name, 'rise'); assert.equal(rise(face, .5 * face, 'float')[0].name, 'rise', 'only after a scene')
+  }
+})

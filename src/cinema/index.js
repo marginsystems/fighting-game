@@ -144,6 +144,12 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     const d = s.d; while (s.cued < (d.cues?.length || 0) && d.cues[s.cued][0] <= s.t) d.cues[s.cued++][1](s)
     d.each?.(s, s.t, real)
   }
+  // what the bodies do right after a scene: they melt out of it, and who was left on the floor goes on lying the way the scene laid them down
+  function ended(dt, m, a) {
+    if (tail > 0 && !run) { tail--; cinema.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) cinema.over = []
+    if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; cinema.over = cinema.over.slice(); cinema.over[lie.i] = { ...lie.over, t: lie.over.t + Math.max(0, f.pf + (f.f - f.pf) * a - 1), x: lie.x + f.x - lie.at } } }          // a take with keys behind the end of the scene comes to rest on the floor
+  }
+
   // skipped: the scene runs to its last picture within one step, both bodies with it, so that everything that should have happened has happened. Nothing of it is heard, no sparks fly
   function leap(s, m) { const loud = hush(s); s.leap = false; while (s.t < s.len) jump(s, m, Math.min(s.len, s.t + 2)); Object.assign(s, loud, { world }) }
   function hush(s) {
@@ -185,8 +191,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
     update(dt, real, m = match, a = 1) {
       match = m; if (!run && !flash && m && again.ready(m, dt, real)) again.start()
       if (again.on) { again.update(dt); if (again.on) { this.own = true; this.pace = again.pace; this.over = again.over; return } } if (again.fresh) { again.fresh = false; this.own = false; this.pace = 1; this.over = []; dark = 1; last = { sat: .92, con: 1.12, vig: .42 }; director.fight(m.f[0], m.f[1], 1, true) }
-      if (tail > 0 && !run) { tail--; this.over = cast.map((h, i) => (m && tail ? { ...(h.choose || choose)(h, m.f[i], m.stop > 0 ? 1 : a, dt * 60, m.f[1 - i]), blend: 8 } : undefined)) } else if (!run && !flash) this.over = []
-      if (lie) { const f = m?.f[lie.i]; if (f?.state !== 'down' || run) lie = null; else { lie.at ??= f.x; this.over = this.over.slice(); this.over[lie.i] = { ...lie.over, t: lie.over.t + Math.max(0, f.pf + (f.f - f.pf) * a - 1), x: lie.x + f.x - lie.at } } }          // a take with keys behind the end of the scene comes to rest on the floor
+      ended(dt, m, a)
       if (dark > 0 && !run && !flash) { dark = Math.max(0, dark - real / .4); if (rest) { grade(last || {}, smooth(0, 1, dark)); if (!dark) rest = null } }
       if (inkLeft > 0) { inkLeft -= real; ink(true) } else ink(false)
       if (armed > 0 && !run) { armed -= dt; if (armed <= 0) { mood('fight', 1); dark = 1 } }
@@ -200,7 +205,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
         if (s.hold <= 0) s.t = Math.min(from + dt * 60, stop, d0(s) ? Infinity : s.len)
         dt = (s.t - from) / 60
       } else if (m?.cinema) s.t = clamp(m.cinema.t - 1 + (m.stop > 0 ? 1 : a), s.t, s.len)
-      else return finish(s)
+      else { finish(s); return ended(dt, m, a) }          // in this very picture: one without it shows the first step of a clip nobody is in
       if (s.open) { if (m.stop > 0 && s.t <= 0) { this.pace = 1; this.over = s.open.over(real); return } s.open = null; s.real = 0; s.film() }
       const d = s.d; move(s, dt, real); while (s.held < (d.holds?.length || 0) && d.holds[s.held][0] <= s.t) s.hold = d.holds[s.held++][1]
       if (s.hold > 0) s.hold -= real; this.pace = s.rush ? 6 : s.hold > 0 ? .012 : d.pace ? read(d.pace, s.t) : 1
