@@ -25,6 +25,13 @@ test('a slow machine gets a smaller picture until it holds 60, and hears about i
   for (const cost of [.02, .026, .034]) { const m = machine(cost); m.run(25); assert.ok(m.k < 1 && m.k >= .5, `${m.k}`); assert.ok(m.run(30) > 58, `${cost}`); assert.equal(m.said.length, 1) }
   const late = machine(.03); late.run(30); const small = late.k; late.run(200, .010); assert.ok(late.k > small, 'room again, larger again'); assert.equal(late.k, 1)
 })
+test('a very slow machine has its size within seconds, and does not go back to the full one because of a stop here and there', () => {
+  // about .09 s for the full picture and .036 s for the smallest: the rule used to count pictures, forty-five at a time, and saw none of them longer than .05 s
+  const m = machine(.09); m.run(9, .09, false); assert.equal(m.k, .5, 'nine seconds are enough'); assert.ok(m.turns <= 3, `${m.turns} steps`); m.run(120); assert.ok(m.k < .6, `the smaller picture has helped, so the large one does not come back when nobody fights: ${m.k}`)
+  const worse = machine(.16); worse.run(12, .16, false); assert.ok(worse.k < .75, `${worse.k}`); worse.run(60); assert.ok(worse.k < .75, `${worse.k}`)
+  // a good machine that stops now and then is not a slow one, whether the stop was short or the page was away
+  const good = machine(.012); for (let i = 0; i < 60; i++) { good.run(1.5); for (const stop of [.05, .3, .12, 8]) good.q.tick(stop) } assert.equal(good.least, 1); assert.equal(good.k, 1)
+})
 test('nobody sees the picture change its size in the middle of a fight', () => {
   const m = machine(.026); m.run(25, .026, false); const { k, turns } = m; assert.ok(k < 1); m.run(240, .026, false); assert.equal(m.turns, turns, 'nothing is tried while two fight'); assert.equal(m.k, k)
   m.run(20, .010, false); assert.equal(m.k, k, 'also not when there is room'); m.run(60, .010); assert.equal(m.k, 1, 'between two fights it is')

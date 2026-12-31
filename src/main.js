@@ -27,5 +27,5 @@ export async function start(first) {
   if (!first) { fit(); addEventListener('resize', fit); game.start(); film(1); return true }
   // everything that shows up later is drawn once now, small and unseen
   first.at(.66); world.size(480, 270, 1); await game.warm((k) => { first.at(.66 + .32 * k); mark('warm ' + k.toFixed(2)) }, { brief: touch }); mark('done'); fit(); addEventListener('resize', fit); game.start(); game.tick(1 / 60)
-  first.done(() => { let last = performance.now(); const loop = (t) => { game.tick(Math.min(.05, Math.max(0, (t - last) / 1000))); last = t; requestAnimationFrame(loop) }; requestAnimationFrame(loop) }); return true
+  first.done(() => { let last = performance.now(); const loop = (t) => { const gap = Math.max(0, (t - last) / 1000); game.tick(Math.min(.05, gap), gap); last = t; requestAnimationFrame(loop) }; requestAnimationFrame(loop) }); return true
 }
