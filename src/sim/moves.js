@@ -227,5 +227,4 @@ const bend = (m, { to, box, at, fit, ...rest } = {}) => ({ ...m, ...rest, hits: 
 export const FREE = Object.fromEntries(Object.entries(SEEN).map(([who, [body, moves]]) => [who, { ...FIGHTERS[who], ...body, moves: Object.fromEntries(Object.entries(FIGHTERS[who].moves).map(([id, m]) => [id, bend(m, moves[id])])) }]))
 // Dawn Mage uses one procedural rig in both casts, with its own contact data.
 FIGHTERS.ranger = FREE.ranger = createMage(FREE.sable, FIGHTERS.sable)
-delete FIGHTERS.ranger.moves['bS+']          // her bolt has no hot version, and what she takes over from Sable must not become one
 export const FREE_RULES = { fighters: FREE, meets: true }

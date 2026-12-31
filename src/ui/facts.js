@@ -33,7 +33,7 @@ const signed = (n) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '
 const all = (m) => [...m.hits, ...m.shots], some = (m, k) => all(m).some((h) => h[k]), low = (m) => all(m).some((h) => h.level === 'low'), over = (m) => m.hits.some((h) => h.level === 'over'), runs = (m) => m.drive?.some((d) => d[2] > 2)
 // what a skill does, in a few plain words. They come from the data of the move, the first line that fits says it, so a new skill has its words at once. A move nothing fits stays without
 const SAYS = [
-  [(m) => m.gone, 'Gone, then behind them.'], [(m) => m.statue, 'Leaves a stone trap behind.'], [(m) => m.drops, 'Iron falls where they stand.'], [(m) => m.coals, 'Leaves fire on the floor.'], [(m) => m.hits[0]?.haul, 'Tears the floor toward you.'], [(m) => m.evade, 'Rolls under a blow.'],
+  [(m) => m.gone, 'Gone, then behind them.'], [(m) => m.statue, 'Leaves a stone trap behind.'], [(m) => m.drops, 'Iron falls where they stand.'], [(m) => m.coals, 'Leaves fire on the floor.'], [(m) => m.shots.some((s) => s.ball), 'A slow ball. Punch it to send it off.'], [(m) => m.hits[0]?.haul, 'Tears the floor toward you.'], [(m) => m.evade, 'Rolls under a blow.'],
   [(m) => m.grab && m.drive, 'Runs in, grabs through a block.'], [(m) => m.grab, 'Grabs through a block.'], [(m) => m.super && !m.hits.length, 'One huge shot.'], [(m) => m.super, 'Runs in. Nothing hits harder.'],
   [(m) => m.air && over(m), 'Dives. Beats a crouching block.'], [over, 'Beats a crouching block.'],
   [(m) => !m.hits.length && low(m), 'Flies low and trips them.'], [(m) => !m.hits.length && m.shots.length, 'Flies across the hall.'], [(m) => m.quakeAt, 'Quake. Beats a standing block.'], [low, 'Low. Beats a standing block.'],

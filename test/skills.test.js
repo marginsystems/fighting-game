@@ -1,4 +1,4 @@
-// The moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor, Mako lets a red-hot casting fall where they stood, Bram tears the floor toward himself with them on it, Wren leaves burning coals between the two.
+// The moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor, Mako lets a red-hot casting fall where they stood, Bram tears the floor toward himself with them on it, Wren leaves burning coals between the two, and with a bar the Dawn Mage hangs a ball of lightning in front of their faces.
 import * as THREE from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -29,7 +29,8 @@ test('back and the special button is theirs, and nobody else gets it by accident
     const r = ring(who, 'mako', { meter: 3 }); r.press('bS+'); assert.equal(r.me.id, 'T')
     const list = moveList(who).moves.filter((d) => /^bS/.test(d.id)); assert.deepEqual(list.map((d) => d.id), ['bS', 'bS+']); assert.ok(list.every((d) => d.title === name && d.keys[0] === 'back' && d.start > 0 && d.total > 0))
   }
-  assert.equal(FIGHTERS.ranger.moves['bS+'], undefined); const r = ring('ranger', 'mako', { meter: 1 }); r.step(IN.L | IN.T); assert.equal(r.me.id, 'S+')
+  // the Dawn Mage has her bolt there, and with a bar the ball
+  const r = ring('ranger', 'mako', { meter: 1 }); r.press('bS+'); assert.equal(r.me.id, 'bS+'); assert.deepEqual(moveList('ranger').moves.filter((d) => /^bS/.test(d.id)).map((d) => d.title), ['Lightning Bolt', 'Ball Lightning'])
 })
 
 // ---- VANISH
@@ -192,6 +193,23 @@ both('the hot one reaches further, shrugs off a blow and throws them up in front
   const hot = ring('bram', 'sable', { side, gap: 1.1, meter: 1 }); hot.press('bS+', 0); hot.step(0, IN.A); for (let i = 0; i < 40; i++) hot.step(); assert.ok(hot.ev.of('hit').some((e) => e.armor) && hot.ev.of('haul').length === 1); const plain = ring('bram', 'sable', { side, gap: 1.1 }); plain.press('bS', 0); plain.step(0, IN.A); for (let i = 0; i < 40; i++) plain.step(); assert.equal(plain.ev.of('haul').length, 0)
 })
 
+// ---- the ball of lightning
+const BALL = FIGHTERS.ranger.moves['bS+'].shots[0], hang = (side, { foe = 'sable', gap = 2.6, b = () => 0, ...o } = {}) => { const r = ring('ranger', foe, { side, gap, meter: 1, ...o }); r.press('bS+', b(0, r)); until(r, () => r.m.shots.length, () => 0, (n) => b(n, r)); return r }, over_ = (r, a, b) => until(r, () => !r.m.shots.length, a, b)
+both('a slow ball at the height of a head: it holds who stands there, a guard stops it, and everybody can crouch under it', (side) => {
+  const r = hang(side), s = r.m.shots[0], x = s.x; assert.equal(r.me.meter, 0); for (let i = 0; i < 20; i++) r.step(); assert.ok(Math.abs(s.x - x) < .6 && Math.abs(s.x - x) > .3, 'slow'); assert.ok(s.y > 1.55); over_(r); const [e] = r.ev.of('hit'); assert.ok(e.ball && e.move === 'shot' && e.dmg === BALL.dmg); assert.equal(r.o.stunAll, BALL.stun); assert.ok(r.me.free, 'and she is free to go on')
+  const g = hang(side, { b: (n, q) => q.back() }); over_(g, () => 0, () => g.back()); assert.equal(g.ev.of('hit').length, 0)
+  for (const foe of Object.keys(FIGHTERS)) { const d = hang(side, { foe }); over_(d, () => 0, () => IN.D); assert.equal(d.ev.of('hit').length + d.ev.of('block').length, 0, foe); assert.ok(!d.ev.of('burst').at(-1).why) }
+})
+both('nobody jumps over it: a blow is what bursts it, and struck she loses it', (side) => {
+  for (const at of [.6, .8, 1, 1.2]) { const j = hang(side); over_(j, () => 0, () => (j.m.shots[0] && Math.abs(j.m.shots[0].x - j.o.x) < at ? IN.U | j.fwd() : 0)); assert.equal(j.ev.of('hit').length, 1) }
+  const r = hang(side); over_(r, () => 0, () => (r.o.free && r.m.shots[0] && Math.abs(r.m.shots[0].x - r.o.x) < .85 ? IN.A : 0)); assert.equal(r.ev.of('burst').at(-1).why, 'struck'); assert.equal(r.ev.of('hit').length, 0)
+  const l = hang(side, { gap: 3 }); l.o.x = l.o.prevX = l.me.x + .9 * -l.o.face; l.m.shots[0].x = l.o.x + 1.4 * -l.o.face; until(l, () => l.ev.of('burst').length, () => 0, (n) => (n === 1 ? IN.A : 0)); assert.equal(l.ev.of('burst')[0].why, 'lost')
+})
+both('she drives it along when she walks, never stands in it, and her blow sends it off', (side) => {
+  const r = hang(side, { gap: 4.6 }), s = r.m.shots[0]; let near = 9; until(r, () => r.me.free); for (let i = 0; i < 40; i++) { r.step(r.me.face > 0 ? IN.R : IN.L); near = Math.min(near, (s.x - r.me.x) * s.dir) } assert.ok(near >= BALL.ahead - 1e-9, `${near}`)
+  const v = s.v; r.press('B'); until(r, () => s.sent === null); assert.ok(s.v > v * 4 && !s.ball && !s.tough); assert.equal(r.ev.of('shot').length, 2); over_(r); const [e] = r.ev.of('hit'); assert.equal(e.dmg, BALL.sent.dmg); assert.ok(!e.ball)
+})
+
 // ---- the coals
 const COALS = FIGHTERS.wren.moves.bS.coals, lit = (side, { gap = 2.2, id = 'bS', foe = 'sable', b = () => 0, ...o } = {}) => { const r = ring('wren', foe, { side, gap, ...o }); r.press(id, b(0, r)); until(r, () => r.ev.of('coals').length, () => 0, (n) => b(n, r)); return r }, dirOf = (r) => Math.sign(r.o.x - r.me.x)
 both('a strip of coals lies in front of her, catches, burns whoever has a foot on it, guard or not, and is used up', (side) => {
@@ -248,13 +266,13 @@ function drill(who, foe, id, level, n, count, gap = 3.2) {
   let all = 0, got = 0
   for (let seed = 1; seed <= n; seed++) for (const side of [0, 1]) {
     const r = ring(who, foe, { side, gap, training: true }), ai = createAI({ level, seed: seed * 7 + side }), see = () => ai.read(r.o, r.me, r.m); r.m.time = 0
-    for (let i = 0; i < 400 && (i < 40 || !r.me.free || !r.o.free || r.o.y > 0); i++) r.step(0, see()); const s = Math.sign(r.o.x - r.me.x); r.me.x = r.me.prevX = Math.max(-EDGE, Math.min(EDGE, r.o.x - s * gap)); r.ev.heard.length = 0
+    for (let i = 0; i < 400 && (i < 40 || !r.me.free || !r.o.free || r.o.y > 0); i++) r.step(0, see()); const s = Math.sign(r.o.x - r.me.x); r.me.x = r.me.prevX = Math.max(-EDGE, Math.min(EDGE, r.o.x - s * gap)); r.ev.heard.length = 0; if (id.endsWith('+')) r.me.meter = 1
     r.step(keysOf(id, r.me.face), see()); for (let i = 0; i < 230; i++) r.step(0, see()); all++; if (count(r)) got++
   }
   return got / all
 }
 test('the opponent uses these moves, good or not, and not all the time', () => {
-  for (const who of ['sable', 'flint', 'vesper', 'mako', 'bram', 'wren']) {
+  for (const who of ['sable', 'flint', 'vesper', 'mako', 'bram', 'wren', 'ranger']) {
     const used = [1, 4].map((level) => { let n = 0; for (let seed = 1; seed <= 12; seed++) { let last = -1; duel({ who, level, seed }, { who: 'mako', level, seed: seed * 7 + 3 }, { watch: ({ f: [f] }) => { if (f.state === 'attack' && f.count !== last) { last = f.count; if (/^bS/.test(f.id)) n++ } } }) } return n / 12 })
     assert.ok(used.every((n) => n > .4 && n < 8), `${who}: ${used.map((n) => n.toFixed(1))} times a match`)
   }
@@ -273,6 +291,9 @@ test('it is in the air when the floor goes, or blocks it low, the better the mor
 })
 test('it gets off the coals before they have caught, and does not walk into them, the better the more often', () => {
   for (const foe of ['sable', 'mako']) { const [weak, good] = [1, 5].map((level) => drill('wren', foe, 'bS', level, 30, (r) => r.ev.of('scorch').length > 0, 2.1)); assert.ok(good < weak - .1 && good < .5 && weak > .3, `${foe}: ${weak.toFixed(2)}, ${good.toFixed(2)}`) }
+})
+test('it goes under the ball or bursts it, the better the more often', () => {
+  for (const foe of ['sable', 'mako']) { const [weak, good] = [1, 5].map((level) => drill('ranger', foe, 'bS+', level, 30, (r) => r.ev.of('hit').some((e) => e.ball), 2.8)); assert.ok(good < weak - .1 && good < .65 && weak > .5, `${foe}: ${weak.toFixed(2)}, ${good.toFixed(2)}`) }
 })
 test('it turns for the one who vanished, the better the more often', () => {
   const [weak, good] = [1, 5].map((level) => drill('sable', 'mako', 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side), 2.4)); assert.ok(good < weak && good > .05 && good < .5, `${weak.toFixed(2)}, ${good.toFixed(2)}`)

@@ -9,6 +9,15 @@ export const BOLT = {
     dmg: 74, stop: 8, stun: 24, guard: 16, push: 3.1, level: 'mid', kind: 'solid', look: 'lightning' }]
 }
 
+// One bar: the same cast lets go of a slow ball instead. It rises to the height of a head and floats across, so it is there to be ducked, blocked or struck: nobody can jump it.
+// ball: any blow of the other one bursts it, and it goes out when she is struck herself. climb: how high it rises, and how fast (metres per step). sent: what it becomes when she strikes it on herself
+export const BALL = {
+  name: 'Ball Lightning', clip: 'lightning', total: 42, one: 'S', special: true, cost: 1, hits: [],
+  shots: [{ at: 17, x: .7, y: 1.25, v: 1.5, r: .25, life: 2.8, ball: true, climb: [1.62, .02], ahead: .66, tough: 1,
+    dmg: 66, stop: 8, stun: 42, guard: 24, push: .8, level: 'mid', kind: 'solid', look: 'lightning',
+    sent: { ball: false, tough: 0, signature: true, t: 0, v: 8.6, dmg: 104, stop: 11, stun: 28, guard: 16, push: 4.2, kind: 'heavy' } }]
+}
+
 // Recover 0.68 m, more than one walk step (about 0.545 m), before firing. The charged shot travels faster so
 // it catches a moving opponent before the lead hook's stun runs out.
 export function stormbreak(bolt) {

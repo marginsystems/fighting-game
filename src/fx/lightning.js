@@ -79,6 +79,23 @@ export function createLightning(group, light, flash) {
     }
   }
 
+  // Ball lightning: a white-hot knot in a soft blue glow, fine threads that feel their way to a shell and crawl along it, and now and then one that finds the steel below
+  const spots=Array.from({length:13},(_,i)=>{const y=1-2*(i+.5)/13,a=i*2.399963,c=Math.sqrt(1-y*y);return [c*Math.cos(a),y,c*Math.sin(a)]}), glow=[-1,-1]
+  function ball(s,x,y,z,now,alpha) {
+    const age=s.t+alpha,grown=Math.min(1,.35+age/14),r=s.r*grown,beat=.86+.14*Math.sin(age*.55),end=Math.min(1,Math.max(0,(s.life*60-age)/16)),k=beat*end
+    cast(x,y,z,s.side,4.4*k)
+    if(glow[s.side]!==s.t) { glow[s.side]=s.t; const a=s.t*2.4; flash.add(CORE,x,y,z-.02,Math.cos(a),Math.sin(a),0,.05,r*1.15,r*1.35,.62*k,.30,.62,1); flash.add(CORE,x,y,z+.02,Math.cos(a),Math.sin(a),0,.05,r*.42,r*.5,1.5*k,.72,.88,1) }
+    for(let i=0;i<4;i++) { const a=now*1.9+i*.81,u=Math.cos(a)*r*.30,v=Math.sin(a)*r*.30; arc(x-u,y-v,z,2*u,2*v,.03,7,.070*grown,.035,now+i,1.35*k) }
+    for(let i=0;i<spots.length;i++) {
+      const q=spots[i],turn=age*.021+i,u=q[0]*Math.cos(turn)-q[2]*Math.sin(turn),w=q[0]*Math.sin(turn)+q[2]*Math.cos(turn),far=r*(.94+.10*Math.sin(now*3.1+i*5)),near=(.5+.4*w)*k
+      if((now+i)%4===0) continue          // never all of them at once
+      arc(x+u*r*.10,y+q[1]*r*.10,z,u*far,q[1]*far,w*far*.7,9,.024,.042,now+i*3,near)
+      // where it ends it crawls on along the shell
+      const s2=(i+now)%2?1:-1; arc(x+u*(far+r*.10),y+q[1]*(far+r*.10),z+w*far*.7,-q[1]*r*.42*s2,u*r*.42*s2,0,6,.015,.026,now+i*7,near*.6)
+    }
+    if(now%5<2) { const a=Math.sin(now*4.3),to=a*.34; arc(x+a*r*.4,y-r*.85,z,to,-(y-r*.85),.10*a,14,.032,.10,now,.8*k); light(x+a*r*.4+to,.08,z+.1,blue,.9*k,1.2,32,{key:1430+s.side}) }
+  }
+
   function charge(side,l,r,k,dir,signature) {
     if (k<.12) return
     const seed=Math.floor(k*10)+side*7
@@ -113,13 +130,31 @@ export function createLightning(group, light, flash) {
     arc(x-d*.03,y,z,-d*far*.9,.03*Math.sin(now),.02,7,.020,.05,now+2,.6*k)
   }
 
+  // Whom the ball has caught stands under current: threads run from joint to joint and leap across, less and less, as long as the ball holds them
+  const parts=['head','neck','chest','root','armR','foreR','handR','armL','foreL','handL','thighR','shinR','footR','thighL','shinL','footL']
+  const ways=[[0,2],[2,3],[4,5],[5,6],[7,8],[8,9],[10,11],[11,12],[13,14],[14,15],[6,0],[9,2],[5,10],[8,13],[2,11],[3,14]]
+  const held=[0,1].map(()=>({t:9,life:1,seed:0,at:parts.map(()=>[0,-9,0])}))
+  function shock(side,seconds) { const h=held[side]; if(h) { h.t=0; h.life=seconds; h.seed+=7; for(const p of h.at) p[1]=-9 } }
+  function follow(side,where) { const h=held[side]; if(h.t<h.life) parts.forEach((n,i)=>{ const p=where(n); if(p) for(let k=0;k<3;k++) h.at[i][k]=p[k] }) }
+  function current(h,side) {
+    const k=1-(h.t/h.life)**2, now=h.seed+Math.floor(h.t*30), n=Math.round(2+5*k)
+    for(let i=0;i<n;i++) {
+      const [a,b]=ways[(now*5+i*7)%ways.length].map(j=>h.at[j]); if(a[1]<-1||b[1]<-1) continue
+      const u=.09*Math.sin(now*2.3+i*4), v=.09*Math.sin(now*1.7+i*6)
+      arc(a[0]+u,a[1]+v,a[2]+.13,b[0]-a[0]-v,b[1]-a[1]+u,b[2]-a[2],12,.030,.075,now*3+i*5,(.55+.55*k)*(i%3?1:1.3))
+    }
+    const c=h.at[2]; if(c[1]>-1) { light(c[0],c[1],c[2]+.5,blue,(1.4+.9*Math.sin(now*2.1))*k,2.6,32,{key:1440+side}); light(c[0],.13,c[2]+.1,bounce,.4*k,1.8,32,{key:1450+side}) }
+  }
+
   function draw(shots,alpha=1) {
     for(const m of met) crackle(m)
+    held.forEach((h,side)=>{ if(h.t<h.life) current(h,side) })
     for(const s of shots) {
       if(s.look!=='lightning')continue
       const x=lerp(s.prevX??s.x,s.x,alpha), y=s.y, d=s.dir
       const span=Math.min(1.38,.18+s.v*Math.max(0,s.t-1+alpha)/60)
       const seed=Math.floor((s.t+alpha)/2)+s.id*5
+      if(s.ball) { ball(s,x,y,.12,seed,alpha); continue }
       cast(x,y,.12,s.side,s.signature?3.3:2.4)
       if(s.signature) seal(x-d*.035,y,.09,d,s.r,(s.t+alpha)*.16,.92)
       arc(x+d*.12,y,.11,-d*span,0,-.06,18,.095,.098,seed,1.2)
@@ -159,10 +194,11 @@ export function createLightning(group, light, flash) {
   }
 
   function pass(seconds) {
+    for(const h of held) h.t+=seconds
     for(let i=met.length-1;i>=0;i--) if((met[i].t+=seconds)>=met[i].life) met.splice(i,1)
   }
 
-  return { charge, draw, discharge, ready, strike, pass,
-    clear(){mesh.visible=false;used=0;met.length=0},
+  return { charge, draw, discharge, ready, strike, pass, shock, follow,
+    clear(){mesh.visible=false;used=0;met.length=0;for(const h of held) h.t=9},
     dispose(){mesh.removeFromParent();geom.dispose();mat.dispose()} }
 }

@@ -43,6 +43,8 @@ export const CRANE = { high: 2.3, tall: .9 }
 export const reaches = (fall, tall) => fall * Math.sqrt(Math.max(0, 1 - tall / CRANE.high))
 // so much of the floor on both sides of its middle somebody stands on: nobody fights with the feet together
 export const footing = (f) => Math.min(.30, f.d.wide + .06)
+// who no longer holds what hangs on him
+const LOST = new Set(['hit', 'float', 'wall', 'down', 'held'])
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
 // burnt to ash and not in the hall right now (`gone` in moves.js): nothing meets them and they meet nothing
@@ -629,7 +631,7 @@ export class Match {
     const spent = def?.super || def?.hot || shot?.hot; this.gain(f, dmg / (spent ? 1500 : 560)); this.gain(o, dmg / 850)
     this.hurt(f, o, dmg, h); const gone = o.hp <= 0 && live
     this.freeze(gone ? 22 : counter ? clamp(h.stop * 1.55, 16, 21) : h.stop)
-    this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, dir: from, combo: f.dealt, counter, punish, level: o.level, launch: !!h.launch, slam: !!h.slam, air: wasAir, dead: gone, last: gone, ...(stone && { stone }), move: shot ? 'shot' : move, hot: !!(shot?.hot || def?.hot), ...(shot?.source && { source: shot.source }), ...(shot?.signature && { signature: true }), ...(h.level === 'floor' && { floor: true }) })
+    this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, dir: from, combo: f.dealt, counter, punish, level: o.level, launch: !!h.launch, slam: !!h.slam, air: wasAir, dead: gone, last: gone, ...(stone && { stone }), move: shot ? 'shot' : move, hot: !!(shot?.hot || def?.hot), ...(shot?.source && { source: shot.source }), ...(shot?.signature && { signature: true }), ...(shot?.ball && { ball: true }), ...(h.level === 'floor' && { floor: true }) })
     if (counter && o.heavy > 1 && o.hp > 0) this.send('slow', { why: 'counter' })
     if (gone) this.fallen.push({ f, o, x, y, dir: from }); else if (this.phase === 'daze') this.fall(o, from, 2)
     return 'hit'
@@ -642,7 +644,8 @@ export class Match {
 
   flyShots() {
     for (const s of this.shots) {
-      s.t++; s.x += s.dir * s.v * DT; const f = this.f[s.side], o = this.f[1 - s.side], b = this.hurtBox(o, true), w = this.statues[o.side]
+      s.t++; s.x += s.dir * s.v * DT; if (s.climb && s.y < s.climb[0]) s.y = Math.min(s.climb[0], s.y + s.climb[1]); const f = this.f[s.side], o = this.f[1 - s.side], b = this.hurtBox(o, true), w = this.statues[o.side]
+      if (s.ball) this.hover(s, f, o)
       if (w && !s.gone && Math.abs(s.x - w.x) < s.r + STATUE.wide && s.y - s.r < STATUE.tall) { s.gone = true; this.send('burst', { x: s.x, y: s.y, small: true, look: s.look }); if (w.tough) { w.tough--; this.send('chip', { side: w.side, x: s.x, y: s.y, dir: s.dir }) } else this.crumble(w, 'shot') }          // the double stops it
       if (b && !s.gone && !s.past && (this.phase === 'fight' || this.phase === 'daze') && s.x + s.r > b[0] && s.x - s.r < b[2] && s.y + s.r > b[1] && s.y - s.r < b[3] && !this.under(s, o)) { if (this.contact(f, o, { level: 'mid', ...s }, s.x, Math.max(s.y, .15), s)) s.gone = true; else s.past = true }
       // two shots that meet are both gone, but for one that is tougher than the other: it only loses that
@@ -650,6 +653,15 @@ export class Match {
       if (!s.gone && (s.t > s.life * 60 || Math.abs(s.x) > EDGE + .6)) { s.gone = true; this.send('burst', { x: s.x, y: s.y, small: true, look: s.look }) }
     }
     if (this.shots.some((s) => s.gone)) this.shots = this.shots.filter((s) => !s.gone)
+  }
+
+  // A ball of lightning hangs on her: struck, she loses it, and when she goes faster than it does she drives it along. A blow of the other one bursts it, her own blow sends it off
+  hover(s, f, o) {
+    if ((s.x - f.x) * s.dir < s.ahead && f.face === s.dir && !LOST.has(f.state)) s.x = f.x + s.dir * s.ahead          // she walks behind it, never into it: it goes before her
+    const met = (a) => a.state === 'attack' && a.def.hits.some((h) => { if (a.f < h.from || a.f > h.to) return false; const b = this.blowBox(a, h); return b[0] < s.x + s.r && b[2] > s.x - s.r && b[1] < s.y + s.r && b[3] > s.y - s.r })
+    const why = LOST.has(f.state) ? 'lost' : met(o) ? 'struck' : ''
+    if (why) { s.gone = true; this.send('burst', { x: s.x, y: s.y, look: s.look, ball: true, why, dir: -s.dir }); return }
+    if (s.sent && f.face === s.dir && met(f)) { Object.assign(s, s.sent, { sent: null, climb: null }); this.send('shot', { side: s.side, x: s.x, y: s.y, look: s.look, hot: s.hot, dir: s.dir, signature: true, sent: true }) }
   }
 
   // ---- what comes from above

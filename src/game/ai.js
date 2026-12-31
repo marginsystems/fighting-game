@@ -298,13 +298,13 @@ export function createAI(options = {}) {
   // is something on its way that could hit me? level: how to block it. A blow is known from what was seen c.late steps ago, a blade once it has flown for c.late steps
   function threat(s) {
     const { me, foe, m } = c, d = s.state === 'attack' ? move(foe, s.id) : null, age = s.f + c.late
-    for (const h of m.shots) if (h.side !== me.side && h.t > c.late && (h.x - me.x) * h.dir < .2) { const far = Math.abs(h.x - me.x) - (m.meets ? skin(me) : me.d.wide), t = far / h.v * 60; if (t < 34) return { key: 'shot' + h.id, level: h.level || 'mid', shot: h, far, t } }
+    for (const h of m.shots) if (h.side !== me.side && h.t > c.late && (h.x - me.x) * h.dir < .2) { const far = Math.abs(h.x - me.x) - (m.meets ? skin(me) : me.d.wide), t = far / h.v * 60; if (t < (h.ball ? 90 : 34)) return { key: 'shot' + h.id, level: h.level || 'mid', shot: h, far, t } }
     // something hangs over my head, or comes down already: it glows on the floor around me
     for (const h of m.drops) if (h.side !== me.side && h.t > c.late && Math.abs(me.x - h.x) < h.wide + skin(me) + .10) { const t = reaches(h.fall, me.d.tall) + (h.k < 0 ? 4 : -h.k); if (t > 0) return { key: 'drop' + h.id, level: h.level, drop: h, t } }
     if (d?.gone && age > 8) { const h = d.hits.at(-1); return age < h.to + 4 ? { key: s.count, level: h.level || 'mid', id: s.id, t: d.hits[0].from - age } : null }          // ash: it comes from somewhere
     // she sweeps, and where the foot does not reach the coals will lie
     if (d?.coals && age < d.coals.at + d.coals.lit && c.gap > range(foe, me, s.id) - .05 && c.gap < d.coals.to + .3) return { key: s.count, level: 'low', id: s.id, floor: d.coals, t: d.coals.at + d.coals.lit - age }
-    const ball = (W.reads || d?.shots[0]?.look === 'arrow') && d?.shots[0]; if (ball && age <= ball.at + c.late) { const far = c.gap - ball.x - me.d.wide - Math.max(0, age - ball.at) * ball.v / 60, t = Math.max(0, ball.at - age) + far / ball.v * 60; if (far > 0 && t < 34) return { key: s.count, level: ball.level || 'mid', shot: ball, far, t } }
+    const ball = (W.reads || d?.shots[0]?.look === 'arrow' || d?.shots[0]?.ball) && d?.shots[0]; if (ball && age <= ball.at + c.late) { const far = c.gap - ball.x - me.d.wide - Math.max(0, age - ball.at) * ball.v / 60, t = Math.max(0, ball.at - age) + far / ball.v * 60; if (far > 0 && t < (ball.ball ? 90 : 34)) return { key: s.count, level: ball.level || 'mid', shot: ball, far, t } }
     if (d?.grab && d.drive) { if (age <= d.at[1] && c.gap < range(foe, me, s.id) + .2) return { key: s.count, level: 'mid', hands: true, id: s.id, t: d.at[0] - age } }          // somebody comes running with open arms: no guard helps
     else if (d?.hits.length && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, haul: !!d.hits[0].haul, t: (d.hits[0]?.from ?? 0) - age } }
     if ((s.state === 'jump' || (d && d.air)) && foe.y > 0 && c.gap < 2.6 && (s.vx * (me.x - s.x) > 0 || c.gap < 1)) return { key: 'air' + s.count, level: 'over', air: true, t: 9 }
@@ -402,8 +402,28 @@ export function createAI(options = {}) {
   }
   // walks on, blocks it at the last moment, walks on
   function* shield() { for (let i = 0; i < 60 && (c.danger?.shot || c.me.state === 'guard'); i++) yield !c.danger?.shot || c.danger.t < 11 ? c.back | (c.danger?.level === 'low' ? IN.D : 0) : c.fwd }
-  function* shoot(id) { if (r() < .5) yield* rest(between(2, 12), 0); if (yield* press(c.me.meter > 1.8 && r() < Z.fire * .25 && (id === 'S' || id === 'bS') && move(c.me, id + '+') ? id + '+' : id)) { yield* lands(id); while (c.me.state === 'attack') yield c.back; if (move(c.me, id).one && r() < .7) yield* follows() } }
+  function* shoot(id) { if (r() < .5) yield* rest(between(2, 12), 0); if (yield* press(c.me.meter > 1.8 && r() < Z.fire * .25 && (id === 'S' || id === 'bS') && move(c.me, id + '+') ? id + '+' : id)) { yield* lands(id); while (c.me.state === 'attack') yield c.back; if (c.m.shots.some((s) => s.side === c.me.side && s.ball)) yield* sends(); else if (move(c.me, id).one && r() < .7) yield* follows() } }
   // in behind the own ball, as long as it keeps them busy
+  // A slow ball at the height of a head: under it, or a quick blow that bursts it, if one of theirs goes that high and comes in time. Who has not seen it coming stands there
+  const bursts = (q, far) => ['A', 'B'].find((id) => { const h = c.me.d.moves[id].hits[0], left = far - q.v * (h.from + 2) / 60 - q.r; return h.box[1] < q.y + q.r - .05 && h.box[3] > q.y - q.r + .05 && left < h.box[2] - .04 && left > (c.m.meets ? skin(c.me) : c.me.d.wide) + .04 })
+  function* meetBall(seen) {
+    const { me, foe } = c, burst = r() < .2 + Z.air * .5; if (!seen) { yield* rest(between(8, 20), 0); const q = c.m.shots.find((s) => s.ball && s.side !== me.side); if (q) judged = 'shot' + q.id; return }
+    for (let i = 0; i < 160; i++) {
+      const q = c.m.shots.find((s) => s.ball && s.side !== me.side); if (!q) { if (foe.state !== 'attack' || !me.free) return; yield 0; continue }
+      const far = (me.x - q.x) * q.dir, id = burst && me.free && bursts(q, far); if (far < -q.r - me.d.wide || c.gap < far - .1) return
+      if (id) { if (yield* press(id)) yield* lands(id); return }
+      yield far < (burst ? .86 : 1.15) ? c.back | IN.D : 0
+    }
+  }
+  // Her own ball: after it and strike it at the other one, or come in under its cover
+  function* sends() {
+    const { me } = c, strike = r() < .25 + Z.route * .12
+    for (let i = 0; i < 110 && !c.danger; i++) {
+      const q = c.m.shots.find((s) => s.side === me.side && s.ball); if (!q) return; const far = (q.x - me.x) * me.face
+      if (strike && me.free && far > .2 && far < .85 && q.y > 1.5) { if (yield* press('B')) yield* lands('B'); return }
+      if (c.gap < 1.35) return; yield far > .55 || !strike ? c.fwd : 0
+    }
+  }
   function* follows() { for (let i = 0; i < 70 && mine() && c.gap > 1.5 && !c.danger; i++) yield c.fwd }
   // no plan for a moment. In reach of the other one a person rather blocks
   function* ready(n) {
@@ -541,7 +561,7 @@ export function createAI(options = {}) {
     else if (me.free || me.state === 'guard') {
       if (onIt() && me.free && fire.left !== fire.of && name !== 'off') { fire.left = fire.of; if (r() < Z.guard) take('off', off(1.8)) }          // it lies under the own feet and has not caught yet
       const d = c.danger
-      if (d && d.key !== judged && !(wise && !d.air && !d.shot && !d.drop)) {
+      if (d && d.key !== judged && !(wise && !d.air && !d.shot && !d.drop) && !(d.shot?.ball && plan && name === 'ball')) {
         judged = d.key; const p = Math.min(.97, d.air ? Z.guard : Z.guard + (met[d.id] || 0) * .02 + c.wild * .5)
         guards = r() < p || wit()
         if (d.hands) { if (guards && me.free) take('slip', slip()) }
@@ -549,6 +569,7 @@ export function createAI(options = {}) {
         else if (d.drop) { if (me.free && d.t > 8) if (r() < .30 + Z.guard * .7) take('aside', aside()); else if (guards) take('guard', guard()) }          // seen too late it only stands there: a guard in the last moment would be a parry
         else if (d.floor && me.free) { if (r() < Z.guard * .85) take('off', off(d.floor.to - .55)); else if (guards) take('guard', guard()) }          // up and over it, or back out of it, before it has caught, or at least the foot is blocked
         else if (d.haul && me.free && d.t > 4 && c.gap > 1.3 && r() < Z.guard * .8) take('jump', jump(c.fwd))          // the floor goes: up, and down on the one who kneels there
+        else if (d.shot?.ball && me.free) take('ball', meetBall(guards))
         else if (d.shot && me.free) { if (c.gap > 1.4 && r() < (.3 + habit.shoot) * Z.air * 1.3) take('through', through()); else if (guards) take('shield', shield()) }
         else if (guards && !(plan && name === 'guard')) take('guard', guard())
       }

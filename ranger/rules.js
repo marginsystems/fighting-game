@@ -1,4 +1,4 @@
-import { BOLT, stormbreak, TEMPEST } from './lightning.js'
+import { BALL, BOLT, stormbreak, TEMPEST } from './lightning.js'
 import { moves } from './runtime/moves.mjs'
 import { FOOTWORK_SPEED } from './footwork.js'
 
@@ -47,6 +47,7 @@ export function createMage(base, recorded){
   }
   kit['S+']=armoredKick(kit.S,{wall:true,push:5,dmg:126})
   kit['fS+']=armoredKick(kit.fS,{trip:[3.6,5],dmg:150})
+  kit['bS+']={...BALL}
   // Down + meter casts an uppercut. Down + special remains the roll.
   // Match.named and keysOf use dS+ for this input on every fighter.
   kit['dS+']={...kit.dC,name:'Rising uppercut',hot:true,special:true,cost:1,

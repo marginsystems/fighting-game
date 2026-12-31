@@ -142,7 +142,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
       if (electric(e)) {
         const force = e.armor ? .56 : e.kind === 'crush' ? 1.45 : e.kind === 'heavy' ? 1.13 : .88
         lightning.discharge(e, force)
-        if (!e.armor) struck(e.side)
+        if (!e.armor) struck(e.side); if (e.ball) lightning.shock(e.side, .8)
         out.shower(e.x, e.y, .16, e.dir, .15, BLOW.solid, { n: .7 * force, cold: 1 })
         warp.add(SHOCK, e.x, e.y, .08, e.dir, .08, 0, .12, .13, .86 * force, .82)
         if (e.dead) this.ko(e.x, e.y, .1, e.dir, .12, heads[e.side], false, true)
@@ -294,7 +294,7 @@ export function createFx({ renderer, quality = 'high', base } = {}) {
     // the same for a whole fighter: where(bone) gives a place in the world. Once per picture. swings: this one strikes. Who gets up, falls or is thrown moves as fast and leaves no way behind
     follow(side, where, dt, swings = true) {
       const took = dt > 1e-6 ? dt : 1 / 60          // in the picture in which a blow lands time stands still already, but the fist has just made the last and fastest piece of its way
-      const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
+      lightning.follow(side, (n) => eyeOf(where, n)); const h = where('head'); if (h) { for (let i = 0; i < 3; i++) heads[side][i] = h[i]; if (spit[side].left > 0) pour(spit[side], h, where) }
       // a flash step in a scene carries the whole body along faster than anybody runs. Every smear would be a bar of light across the hall, so there is none
       const hip = eyeOf(where, 'root'), was = last[side].hip ??= [0, 0, 0]; let calmly = 1; if (hip) { calmly = 1 - smooth(9, 18, Math.hypot(hip[0] - was[0], hip[1] - was[1], hip[2] - was[2]) / took); for (let k = 0; k < 3; k++) was[k] = hip[k] }
       const d = down[side]; if (d.left > 0 && hip) { d.left -= dt; if (hip[1] <= LOW) { d.left = 0; this.thud({ x: hip[0], z: hip[2] }) } else if (d.left <= 0) out.floor(hip[0], hip[2], 0, 6, .36, 2.0, .42) }
