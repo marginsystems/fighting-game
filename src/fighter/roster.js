@@ -17,10 +17,11 @@ export function installedRoster(manifest) {
 // settle: ms before a choice that replaces an unfinished one starts to load, so that running past four names does not load four fighters.
 // keep: how many finished bodies may wait unseen. A body takes one to three seconds to make, so nobody who has been here is thrown away while there is room,
 // and soon(ids) makes the ones who may be chosen next, one after the other, whenever nobody waits for a choice and nobody fights (hold). most: how many bodies may exist at the same time
-// ahead: false for phones, soon(ids) only asks for the files of the next one then
-export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep = 0, most = Infinity, fetch = null, ahead = true } = {}) {
+// hurry(on): somebody waits for a choice. ahead: false for phones, soon(ids) only asks for the files of the next one then
+export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep = 0, most = Infinity, fetch = null, ahead = true, hurry = () => {} } = {}) {
   let current = null          // { ids, jobs: [{ id, actor, failed, used, fit }], answer }. used: settles when nobody makes this body ready any more, fit: it can be shown
   let spare = [], early = null, wishes = [], round = [], working = false, closed = false, held = false, waits = [], places = keep          // jobs that nobody asks for now, the one that is made ahead, who else may be wanted soon
+  let awaited = null; const wait = (mine) => { if (!mine !== !awaited) hurry(!!mine); awaited = mine }
   const job = (id) => { const j = { id, actor: (async () => load(id))(), failed: false }; j.actor.catch(() => { j.failed = true }); return j }
   const end = (j) => { j.actor.then(async (h) => { await j.used; h.body.dispose() }, () => {}) }
   // the oldest go first, and a second body of the same fighter before anybody else
@@ -28,14 +29,14 @@ export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep 
   const rest = (jobs) => { for (const j of jobs) if (closed || !places || j.failed) end(j); else spare.push(j); trim() }
   function cancel() {
     if (!current) return
-    const { jobs } = current; current = null; rest(jobs)
+    const { jobs } = current; current = null; wait(null); rest(jobs)
   }
 
   function preparePair(ids) {
     if (!Array.isArray(ids) || ids.length !== 2 || !ROSTER.includes(ids[0]) || !ROSTER.includes(ids[1])) { cancel(); return Promise.reject(new RangeError('Invalid fighter pair')) }
     if (current && ids.every((id, i) => id === current.ids[i])) return current.answer          // looked at before and picked now: it is on its way already
     const old = current, mine = current = { ids: ids.slice(), jobs: [], answer: null }
-    return mine.answer = bring(mine, old)
+    wait(mine); return mine.answer = bring(mine, old).finally(() => { if (awaited === mine) wait(null) })          // a choice that has been given up may still load for a long time, nobody waits for it
   }
 
   async function bring(mine, old) {

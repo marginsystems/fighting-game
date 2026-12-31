@@ -150,3 +150,10 @@ test('shaders that were begun before the fight stop between two steps, and go on
   r.hold(false); r.soon(['flint']); await some(8); r.hold(true); await r.calm(); r.hold(false); await some(12); await r.calm(); assert.ok(r.waiting().includes('flint'), 'after the fight it is finished')
   r.soon(['wren']); await some(14); r.hold(true); await r.calm(); r.thin(); await r.calm(); assert.equal(r.alive(), 2, 'closed in the middle: nobody is left behind')
 })
+
+test('somebody waits only for the choice that counts now, also when an older one never arrives', async () => {
+  const said = [], doors = {}, cast = ['sable', 'mako'].map(actor), rest = () => new Promise((go) => setTimeout(go, 5)), load = (id) => new Promise((go) => { doors[id] = () => go(actor(id)) })
+  const p = pairLoader(cast, load, (next) => { cast.splice(0, 2, ...next) }, null, 0, { keep: 6, hurry: (on) => said.push(on) })
+  p.preparePair(['vesper', 'mako']); await rest(); assert.deepEqual(said, [true]); const go = p.preparePair(['flint', 'mako']); await rest(); assert.deepEqual(said, [true], 'one choice after the other is one wait'); doors.flint(); assert.ok((await go)()); assert.deepEqual(said, [true, false], 'vesper still hangs, and nobody waits for her')
+  p.preparePair(['wren', 'mako']).catch(() => {}); await rest(); p.cancel(); assert.deepEqual(said, [true, false, true, false]); doors.wren?.(); doors.vesper(); await rest(); assert.equal(said.length, 4)
+})

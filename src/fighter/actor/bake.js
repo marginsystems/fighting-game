@@ -1,7 +1,7 @@
 // What the resting body itself tells the light, worked out once on the graphics card: how much of the hall every spot can see, and the shape of the muscles below.
 // The result is one picture: red and green = relief (green up), blue = creases between muscles (hair: single strands), alpha = how open the spot is.
 import * as THREE from 'three'
-import { aside, built } from './steps.js'
+import { aside, built, next, rows } from './steps.js'
 import { compares } from '../shared/depth.js'
 
 // muscles as soft hills on limbs: from, to and peak along the limb (0..1), angle around it (0 = front, 90 = up on an arm, outside on a leg), half width in degrees, height in metres
@@ -76,7 +76,7 @@ void main() {
 }` })
   const whole = make('out vec2 at; out vec3 vP, vN; void main() { at = position.xy * .5 + .5; vP = vN = vec3(0.); gl_Position = vec4(position.xy, 0., 1.); }'), skin = make(VERT), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), whole); quad.frustumCulled = false; const page = new THREE.Scene(); page.add(quad)
   // all four programs at once, then the drawing, a dozen sides at a time
-  yield* built(renderer, meshes[0], scene, flatCam, [cast, gather, skin]); yield* built(renderer, quad, page, flatCam, [whole])
+  yield* built(renderer, [meshes[0], scene, flatCam, [cast, gather, skin]], [quad, page, flatCam, [whole]])
   const draw = (f) => aside(renderer, () => { renderer.autoClear = false; f() }), mid = new THREE.Vector3(0, joints[6][1] * .98, 0)
   draw(() => { renderer.setRenderTarget(sum); renderer.setClearColor(0, 0); renderer.clear(true, false, false) })
   for (let from = 0; from < rays; from += 12) {
@@ -87,11 +87,9 @@ void main() {
         wear(cast); renderer.setRenderTarget(far); renderer.clear(true, true, false); renderer.render(scene, cam)
         gather.uniforms.uTo.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); gather.uniforms.uDir.value.copy(d); wear(gather); renderer.setRenderTarget(sum); renderer.render(scene, flatCam)
       }
-    }); yield
+    }); yield next()
   }
-  draw(() => {
-    renderer.setRenderTarget(out); renderer.render(page, flatCam); wear(skin); share.uFlat.value = 0
-    for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]]) { share.uShift.value.set(x / size, y / size); renderer.render(scene, flatCam) }
-  })
+  out.texture.generateMipmaps = false; yield* rows(renderer, out, () => draw(() => { renderer.setRenderTarget(out); renderer.render(page, flatCam) }), 2); wear(skin); share.uFlat.value = 0
+  for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]]) { out.texture.generateMipmaps = !x && !y; draw(() => { share.uShift.value.set(x / size, y / size); renderer.setRenderTarget(out); renderer.render(scene, flatCam) }); if (x === 0 || x === -1) yield next() }          // its smaller sizes are made once, after the last one
   far.dispose(); depth.dispose(); sum.dispose(); for (const m of [cast, gather, whole, skin]) m.dispose(); quad.geometry.dispose(); return out
 }

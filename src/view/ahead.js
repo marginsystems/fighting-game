@@ -2,6 +2,7 @@
 // dry(draw) goes through a picture with all its passes and draws nothing: every program it will need starts to build, all at the same time on all cores.
 // ready() waits for them without holding the page. After that the picture is drawn for real.
 import * as THREE from 'three'
+import { known, pause } from '../fighter/actor/steps.js'
 
 function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
 
@@ -71,15 +72,16 @@ export class Ahead {
   // Draws for real, but nothing except what wears one of these materials
   only(these, draw) { const { gl } = this, real = gl.renderBufferDirect; gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { if (these.has(material)) real.call(gl, cam, scene, geometry, material, object, group) }; try { draw() } finally { gl.renderBufferDirect = real } }
   // said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for. draw: a picture whose parts are drawn as soon as they can be
-  async ready(said, only = null, every = 16, draw = null) {
+  async ready(said, only = null, every = pause(), draw = null) {
     // each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second
     const done = new Set(), here = (p) => this.gl.info.programs.includes(p), mine = () => (only || this.gl.info.programs).filter((p) => !done.has(p) && here(p)); let left = mine(), seen = 0; const all = left.length
+    if (every > 50 && left.length) await new Promise((go) => setTimeout(go, every))          // pictures are shown: the first question comes when there may be an answer
     for (;;) {
       while (left.length && (!here(left[0]) || left[0].isReady())) done.add(left.shift())
       if (!left.length) { left = mine(); if (!left.length) break; continue }          // some may have come while we waited
       said?.(Math.max(0, 1 - left.length / all)); await new Promise((go) => setTimeout(go, every)); if (draw && done.size > seen) try { const now = done.size; if (this.some(draw) !== false) seen = now } catch (e) { draw = null; console.warn('nothing is drawn ahead:', e) }          // the wait goes on all the same
     }
     // the first time a program is used the page asks the driver for everything about it, about 12 ms on Windows. Asked now, also for those that only a scene or a rare blow needs
-    let n = 0; for (const p of done) { if (this.gl.info.programs.includes(p)) { p.getUniforms(); p.getAttributes() } if (++n % 6 === 0) await new Promise((go) => setTimeout(go)) }
+    await known([...done].filter((p) => this.gl.info.programs.includes(p)))
   }
 }

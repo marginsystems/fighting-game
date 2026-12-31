@@ -7,6 +7,9 @@ import { naming, titled } from '../src/fighter/shared/glsl.js'
 const DONE = 0x91b1
 const fake = () => { const log = [], done = new Set(); return { log, done, linkProgram: (p) => log.push('link ' + p), getProgramParameter: (p, what) => (what === DONE ? done.has(p) : 'about ' + p), useProgram: (p) => log.push('use ' + p), deleteProgram: (p) => log.push('drop ' + p) } }
 
+// waits for what happens, however busy the machine is
+const until = async (is) => { while (!is()) await new Promise((go) => setTimeout(go, 1)) }
+
 test('one thread stays free: no more programs than there is room for are built at the same time', () => {
   const c = fake(); let again = null; const t = new Turns(c, (f) => { again = f }); c.linkProgram('a'); c.linkProgram('b'); c.linkProgram('c'); assert.deepEqual(c.log, ['link a', 'link b', 'link c'])          // during the start all at once
   t.room = 2; for (const p of ['d', 'e', 'f', 'g']) c.linkProgram(p); assert.deepEqual(c.log.slice(3), ['link d', 'link e'])
@@ -38,7 +41,7 @@ test('fighters whose parts are written the same share a program, others do not',
 
 test('the wait asks only for the oldest program that is not done, takes newcomers along and leaves out what was thrown away', { timeout: 20000 }, async () => {
   const made = (name) => ({ name, ok: false, asked: 0, known: 0, isReady() { this.asked++; return this.ok }, getUniforms() { this.known++ }, getAttributes() {} }), [a, b, c, d] = ['a', 'b', 'c', 'd'].map(made), gl = { info: { programs: [a, b, c] }, getContext: () => null }, said = []
-  let over = false; const wait = new Ahead(gl).ready((k) => said.push(k), null, 1).then(() => { over = true }), until = async (is) => { while (!is()) await new Promise((go) => setTimeout(go, 1)) }          // no fixed times: a busy machine is slow
+  let over = false; const wait = new Ahead(gl).ready((k) => said.push(k), null, 1).then(() => { over = true })          // no fixed times: a busy machine is slow
   await until(() => a.asked > 2); assert.equal(b.asked + c.asked, 0)
   a.ok = true; await until(() => b.asked > 1); assert.equal(c.asked, 0); assert.equal(over, false)
   gl.info.programs = [a, c, d]; c.ok = true; await until(() => d.asked > 1); assert.equal(over, false)
@@ -53,7 +56,7 @@ test('while others are still being built, what is done is drawn with once, and o
   let over = false; const wait = ahead.ready(null, null, 1, draw).then(() => { over = true }), rest = () => new Promise((go) => setTimeout(go, 20))
   c.ok = true; await rest(); assert.equal(over, false); b.ok = true; await wait; assert.ok(log.filter((m) => m === 'skin').length === 1 && !log.includes('new'))
   const f = made('f'), g = made('g'); let looks = 0, late = false; gl.info.programs = [f, g]; f.ok = true
-  const last = new Ahead(gl).ready(null, null, 1, () => { looks++; if (!late) return false }); await rest(); assert.ok(looks > 2, 'not the time yet: asked again'); late = true; await rest(); const once = looks; await rest(); assert.equal(looks, once, 'nothing new is done: the same picture is not drawn again'); g.ok = true; await last
+  const last = new Ahead(gl).ready(null, null, 1, () => { looks++; if (!late) return false }); await until(() => looks > 2); late = true; const before = looks; await until(() => looks > before); const once = looks; await rest(); assert.equal(looks, once, 'nothing new is done: the same picture is not drawn again'); g.ok = true; await last
   const warn = console.warn, d = made('d'), e = made('e'); let tries = 0, told = 0; console.warn = () => { told++ }; gl.info.programs = [d, e]; d.ok = true
-  try { const still = new Ahead(gl).ready(null, null, 1, () => { tries++; throw new Error('broken') }).then(() => 'all there'); await rest(); assert.equal(tries, 1, 'not again and again'); e.ok = true; assert.equal(await still, 'all there', 'the wait ends when everything is built'); assert.equal(told, 1) } finally { console.warn = warn }
+  try { const still = new Ahead(gl).ready(null, null, 1, () => { tries++; throw new Error('broken') }).then(() => 'all there'); await until(() => tries > 0); await rest(); assert.equal(tries, 1, 'not again and again'); e.ok = true; assert.equal(await still, 'all there', 'the wait ends when everything is built'); assert.equal(told, 1) } finally { console.warn = warn }
 })

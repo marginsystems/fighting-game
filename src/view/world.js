@@ -7,7 +7,7 @@ import { Director } from './camera.js'
 import { kitOf } from '../fighter/shared/kit.js'
 import { load as bones } from '../fighter/shared/xray.js'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
-import { breath } from '../fighter/actor/steps.js'
+import { breath, hurry, sent, through } from '../fighter/actor/steps.js'
 import { cheers } from '../anim/mocap/choose.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
@@ -89,7 +89,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     dressPair()
     world.aim = aim = solid ? new Aim(cast) : null; landed = null
     post.motion?.cut(); harden()
-  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter })
+  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
   async function dress(bodies, wanted, free = null) {
@@ -102,7 +102,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await pause(); await b.inside?.preload?.() }
       // their pictures go to the card one by one, or the first picture with them in it stands still for up to .4 s
       const pictures = new Set(); for (const b of bodies) b.group.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v) })
-      for (const t of pictures) { await pause(); if (!wanted()) return; gl.initTexture(t) }
+      for (const t of pictures) { await pause(); if (!wanted()) return; await through(sent(gl, t)) }
       for (const part of ['inside', 'fire']) { await pause(); if (!wanted()) return; await unseen(part) }
       const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
       await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)

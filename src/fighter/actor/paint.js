@@ -1,7 +1,7 @@
 // Turns the pictures their maker painted into what the light needs, once, on the graphics card: a clean colour without painted light, occlusion / roughness / metal,
 // a mask (skin: thin, sweats, veins; hair: the way of the strands), and the share of every material.
 import * as THREE from 'three'
-import { aside, built, bytes } from './steps.js'
+import { aside, built, bytes, rows, sent } from './steps.js'
 
 const TOOLS = /* glsl */`
 precision highp float; precision highp sampler2D;
@@ -38,9 +38,10 @@ export function* paintActor(renderer, src, recipe, { size = 2048, green = 1, too
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1); quad.frustumCulled = false; scene.add(quad)
   // the shares again, small, for sorting the triangles
   const few = 1024, small = new THREE.WebGLRenderTarget(few, few, { depthBuffer: false }), copy = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: target.textures[3] } }, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 at; void main() { gl_FragColor = texture2D(t, at); }' })
-  yield* built(renderer, quad, scene, cam, [m, copy])
-  for (const t of new Set([src.map, src.spec, src.gloss, src.normal, src.glow])) if (t) { renderer.initTexture(t); yield }          // a large picture takes 20 to 40 ms to reach the card, so they go one by one
-  aside(renderer, () => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); quad.material = copy; renderer.setRenderTarget(small); renderer.render(scene, cam) }); yield
+  yield* built(renderer, [quad, scene, cam, [m, copy]])
+  for (const t of new Set([src.map, src.spec, src.gloss, src.normal, src.glow])) if (t) yield* sent(renderer, t)          // a large picture takes 20 to 40 ms to reach the card, so they go one by one
+  yield* rows(renderer, target, () => aside(renderer, () => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam) }))
+  aside(renderer, () => { quad.material = copy; renderer.setRenderTarget(small); renderer.render(scene, cam) }); yield
   const data = yield* bytes(renderer, small, few); small.dispose(); copy.dispose(); m.dispose(); quad.geometry.dispose(); none.dispose()
   const [map, orm, mask, zone] = target.textures; return { target, map, orm, mask, zone, shares: { data, size: few } }
 }
