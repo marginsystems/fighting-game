@@ -13,7 +13,7 @@ const SMALL = { counter: 'Counter', punish: 'Punish', parry: 'Parry', armor: 'Ar
 const BIG = {
   round: { how: 'pour', size: .17, hold: .62, gap: .02 }, final: { text: 'FINAL ROUND', how: 'pour', size: .17, hold: .72, gap: .02 }, fight: { text: 'FIGHT', how: 'slam', size: .25, hold: .46, sparks: 80 },
   ko: { text: 'KNOCKOUT', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.0, sparks: 120, power: 1.0, slow: true }, double: { text: 'BOTH DOWN', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.1, sparks: 120, slow: true }, time: { text: 'TIME', how: 'slam', size: .22, hold: 1.0, sparks: 40 }, extra: { text: 'TEN MORE SECONDS', how: 'pour', size: .13, hold: .8, gap: .02 },
-  untouched: { text: 'UNTOUCHED', how: 'pour', size: .18, hold: 1.1, sparks: 60, gap: .02 }, finish: { text: 'LAST RITES', how: 'burn', size: .23, wide: .64, hold: .82, sparks: 60, slow: true }, win: { how: 'pour', size: .18, hold: 1.5, gap: .02 },
+  untouched: { text: 'UNTOUCHED', how: 'pour', size: .18, hold: 1.1, sparks: 60, gap: .02 }, finish: { text: 'LAST RITES', how: 'burn', size: .23, wide: .64, small: -.17, hold: .82, sparks: 60, slow: true }, win: { how: 'pour', size: .18, hold: 1.5, gap: .02 },
 }
 const SAME = { knockout: 'ko', 'k.o.': 'ko', doubleko: 'double', draw: 'double', bothdown: 'double', timeup: 'time', timeover: 'time', perfect: 'untouched', finisher: 'finish', lastrites: 'finish', finalround: 'final', go: 'fight', wins: 'win' }
 
@@ -23,6 +23,7 @@ const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined)
 export function createCalls({ hud, foundry, roster = Object.keys(FIGHTERS) }) {
   const band = el('i.band'), said = el('div.said', { role: 'status', 'aria-live': 'polite' }), box = el('div.calls', band, said), m = { band: move(band, { o: 0, sy: .7 }) }
   let live = [], W = 1280, H = 720, set = false, turn = 0; fonts().then(() => { set = true })
+  // high: how far above its place, small: the same in the smallest frame, where the choice of the finisher needs the top
   const form = (o) => ({ text: o.text, px: Math.min(H * o.size, 330) / .8, weight: o.weight || 850, gap: o.gap || 0, wide: W * (W < H ? .90 : o.wide || .74) })
   // cut in two, the halves slide apart
   const leave = (s, quick) => {
@@ -32,7 +33,7 @@ export function createCalls({ hud, foundry, roster = Object.keys(FIGHTERS) }) {
   const big = (o) => { said.textContent = o.text; return new Promise((done) => (foundry ? (set ? strike(o, done) : fonts().then(() => strike(o, done))) : later(o.hold, done))) }
   function strike(o, done) {
     for (const s of [...live]) leave(s, true)
-    const slam = o.how === 'slam', burn = o.how === 'burn', up = H * (o.high || 0) * (W < H ? .8 : 1), s = foundry.put({ ...form(o), y: H * .07 + up }, { heat: 1.35 }), v = s.v; m.band.set({ y: -up })
+    const slam = o.how === 'slam', burn = o.how === 'burn', up = H * ((H < 300 && W > H && o.small) || (o.high || 0) * (W < H ? .8 : 1)), s = foundry.put({ ...form(o), y: H * .07 + up }, { heat: 1.35 }), v = s.v; m.band.set({ y: -up })
     s.kind = o.kind; live.push(s); const burst = (at) => o.sparks && later(at, () => s.spark(o.sparks, o.power || 1))
     if (slam) { v.set({ scale: 1.7, fade: 0, heat: 1.5 }); v.to({ scale: 1 }, { f: 5.2, z: .84 }); v.to({ fade: 1 }, { f: 9, z: 1 }); burst(.11) } else if (burn) { v.set({ fade: 0, heat: 1.4, scale: 1.12 }); v.to({ fade: 1 }, { f: 3.6, z: 1 }); v.to({ scale: 1 }, { f: .55, z: 1 }); v.to({ crust: 1 }, { f: .8, z: 1 }, .16); burst(.10) } else { v.set({ pour: 0 }); v.to({ pour: 1 }, { f: 1.25, z: 1 }); burst(.06) }
     v.to({ heat: burn ? .92 : 0 }, { f: o.slow ? .46 : slam ? .74 : .9, z: 1 }, slam ? .10 : burn ? .2 : .24); v.to({ sweep: 1.8 }, { f: .62, z: 1 }, burn ? .5 : .3)

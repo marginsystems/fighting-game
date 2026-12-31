@@ -303,7 +303,7 @@
 .drill .landed .key { color: #1e1409; background: var(--hot) }
 .drill[data-result=done] strong { color: var(--hot) }
 .drill[data-result=lost] strong { color: #ff9077 }
-.drill .next .key, .finish .key.next { color: #fff4d8; outline: 2px solid var(--hot); outline-offset: 1px; background: #7d360bc9; box-shadow: 0 0 .8em #ff82244a }
+.drill .next .key, .finish .card .key.next { color: #fff4d8; background: #8f3f0e; box-shadow: 0 0 .9em #ff82246b }
 [data-shape=low] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
 [data-shape=mini] .drill { top: calc(18% + var(--safe-t)); font-size: 10px }
 [data-shape=tall] .drill { top: calc(16% + var(--safe-t)); font-size: 11px }
@@ -313,7 +313,8 @@
 /* Finishers. Keep the alternative readable while a sequence is in progress. */
 .finish .card { position: relative; border-bottom: 2px solid transparent; padding-bottom: .75em }
 .finish .card .in { gap: .55em }
-.finish .card .key { box-shadow: inset 0 0 0 1px #e7ddca66 }
+.finish .card .key { box-shadow: inset 0 0 0 1px #e7ddca38 }
+.finish .how { margin: 0 0 .5em; font-size: max(12px, 1.15em); font-weight: 560; line-height: 1.3 }
 .finish .card.active, .finish:not(.picked) .card:hover { border-color: var(--hot); color: #ffcc89; background: linear-gradient(transparent, #e47b1c26) }
 .finish .card.other:not(:hover) { color: #d4c9bb }
 .finish .time { position: relative; margin-top: 1em; background: #fff2dc3d }
@@ -321,7 +322,6 @@
 .finish .seconds { position: absolute; top: 50%; left: calc(100% + .7em); transform: translateY(-50%); font: 700 max(12px, 1em)/1 "LR Text", sans-serif; font-variant-numeric: tabular-nums }
 .finish.urgent .left { background: #ff5d38 }
 .finish.urgent .seconds { color: #ff9274 }
-.finish.picked .time { visibility: hidden }
 
 /* Online play uses the same foundry type, warm highlight and safe edges as the title. */
 .duel-menu { position: absolute; pointer-events: auto; top: 50%; translate: 0 -50%; left: max(6.4em * var(--d), var(--safe-l) + 22px); width: min(22em, 86vw); display: grid; gap: .6em; max-height: calc(100% - var(--safe-t) - var(--safe-b) - 5em); overflow-y: auto; padding: .3em }

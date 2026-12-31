@@ -310,6 +310,14 @@ test('the finisher clock and keys return exactly where they were paused', async 
   assert.deepEqual(ui.typed, ['cuts', 2, false])
   tap('KeyU'); assert.equal(g.match.finisher, 'cuts')
 })
+test('the finisher says how it is done until the player has done one', async () => {
+  const t = table(), { g, ui, run, until, tap } = t, offered = async () => { ui.offer = null; await twice(t); until(() => ui.offer, 8); return ui.offer.teach }
+  await t.enter(); assert.equal(await offered(), true); g.act('pause'); run(.5); g.act('resume'); assert.equal(ui.offer.teach, true, 'also after a pause')
+  tap('KeyS'); run(.05); tap('KeyS'); run(.05); tap('KeyU'); assert.equal(g.match.finisher, 'cuts'); until(() => g.flow.place === 'result', 40)
+  g.act('title'); await t.enter('versus'); assert.equal(await offered(), false)
+  g.act('title'); g.act('set', { name: 'hints', value: false }); g.act('set', { name: 'hints', value: true }); await t.enter(); assert.equal(await offered(), true, 'hints from the start again')
+  g.act('title'); g.act('set', { name: 'hints', value: false }); await t.enter(); assert.equal(await offered(), false, 'no hints wanted')
+})
 test('a mistake in one part is written down once and the game goes on', async () => {
   const wrong = [], old = console.error; console.error = (...a) => wrong.push(a.map(String).join(' ')); try {
     const t = table(), { g, run, until, world, events } = t; await t.enter(); until(() => g.match.phase === 'fight', 9); let drawn = 0; world.render = () => { drawn++ }

@@ -382,7 +382,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const offer = (m, restore = false) => {
     const w = m.f[m.winner], time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0
     if (!human(w.side)) return
-    safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: kind === 'online' ? 0 : w.side, device: input.deviceFor?.(kind === 'online' ? 0 : w.side), restore }))
+    safe(() => ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], { time, face: w.face, player: kind === 'online' ? 0 : w.side, device: input.deviceFor?.(kind === 'online' ? 0 : w.side), restore, teach: hints.wants('rites') }))
     // A pause rebuilt the cards. Restore the bar and lit keys before the next frame.
     if (restore && time > 0) { lit = ''; choice(m) }
   }
@@ -499,7 +499,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   })
   events.on('parry', (e) => { if (!e.tech && sums[e.side]) sums[e.side].parries++; say(e.tech ? 'tech' : 'parry', { side: e.side }) }); events.on('wall', (e) => say('wall', { side: 1 - e.side })); for (const name of ['swing', 'block', 'parry', 'throw', 'super']) events.on(name, (e) => learn(name, e))
   events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
-  events.on('finisher', ({ id, side }) => { if (human(side)) { safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
+  events.on('finisher', ({ id, side }) => { if (human(side)) { hints.done('rites'); safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
   return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.training && together()) floor.step(a, game.match) },
     // the practice world: everybody else in it, and what the interface says about them while one can answer

@@ -179,22 +179,23 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
 
   /* ---- finisher prompt: two ways to end it, with their keys and the time that is left ---- */
   const finish = (() => {
-    const row = el('div.fin.pair'), line = el('i.left'), seconds = el('span.seconds', { 'aria-hidden': 'true' }), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, row, el('div.time', line, seconds)), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }); front.append(box); let cards = [], duration = 0
+    const HOW = { touch: 'Tap one', pad: 'Press the buttons in order', keys: 'Press the keys in order or click one' }
+    const row = el('div.fin.pair'), line = el('i.left'), seconds = el('span.seconds', { 'aria-hidden': 'true' }), time = el('div.time', line, seconds), how = el('p.how', { role: 'status' }), box = el('div.finish', { role: 'group', 'aria-label': 'Finisher' }, how, row, time), m = move(box, { y: 26, o: 0 }), t = move(line, { sx: 1 }), mt = move(time, { o: 1 }), mh = move(how, { o: 1 }); front.append(box); let cards = [], duration = 0
     return {
-      // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1
-      show(items, { face = 1, player = 0, device, time = 0, restore = false } = {}) {
+      // face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1. teach: say how it is done
+      show(items, { face = 1, player = 0, device, time: last = 0, restore = false, teach = false } = {}) {
         if (!items?.length) { m.to({ y: 20, o: 0 }, SNAP); cards.forEach((c) => (c.e.style.pointerEvents = 'none')); return Promise.resolve() }
         // There may be only a few steps left after a pause. Allow a tap at once.
         box.classList.remove('picked', 'urgent')
-        if (!restore) duration = time
-        seconds.textContent = time.toFixed(1) + 's'
+        if (!restore) duration = last
+        seconds.textContent = last.toFixed(1) + 's'; how.hidden = !teach; how.textContent = teach ? HOW[device] || HOW.keys : ''; for (const part of [mt, mh]) part.set({ o: 1 })
         cards = items.map((f, i) => {
           const steps = signs(f.keys || f.input || [], labels(player, device), face), lit = steps.map((e) => { const hot = el('i.hot', [...e.childNodes].map((n) => n.cloneNode(true))); e.append(hot); return move(hot, { o: 0 }) })
           const e = el('div.card', { role: 'button', tabindex: '-1', onclick: () => act('finisher', { id: f.id }) }, el('b.nm', plain(f.name || f.id)), el('span.in', steps)), cm = move(e, { x: i ? 24 : -24, o: 0 })
           if (restore) cm.set({ x: 0, o: 1 }); else cm.to({ x: 0, o: 1 }, SOFT, .06 + i * .05)
           return { id: f.id, e, steps, lit, cm }
         })
-        row.replaceChildren(...cards.map((c) => c.e)); t.set({ sx: 1, o: 1 })
+        row.replaceChildren(...cards.map((c) => c.e)); t.set({ sx: 1 })
         if (restore) m.set({ y: 0, o: 1 }); else m.set({ y: 26 }).to({ y: 0, o: 1 }, SOFT)
         return Promise.resolve()
       },
@@ -220,7 +221,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
             c.cm.to({ o: mine ? 1 : 0, x: mine ? row.offsetLeft + row.offsetWidth / 2 - c.e.offsetLeft - c.e.offsetWidth / 2 : 0 }, mine ? SOFT : SNAP)
           }
         }
-        if (done) { box.classList.add('picked'); t.to({ o: 0 }, SNAP) }
+        if (done) { box.classList.add('picked'); mt.to({ o: 0 }, SNAP); mh.to({ o: 0 }, SNAP) }
       },
     }
   })()

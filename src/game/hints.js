@@ -41,6 +41,8 @@ export function createHints({ say, label, memory }) {
     get on() { return on }, set on(v) { on = !!v && settings.hints; calm(); if (!on) show(''); else wait = 1.2 },
     get left() { return LESSONS.filter((l) => !known(l.id)).length },
     close() { if (now) learn(now.id) },
+    // for what is told somewhere else: whether the player still needs it, and that it is done
+    wants: (id) => settings.hints && !known(id), done: learn,
     // from the start again, from the settings or the pause screen
     again() { data.taught.length = 0; memory.save(); calm(); walked = blocks = 0; wait = .5 },
     // what happened. side 0 is the player
