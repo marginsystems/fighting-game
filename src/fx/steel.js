@@ -34,7 +34,7 @@ function blade() {                 // a leaf of steel with a ridge, a neck and a
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals()
   const ring = new THREE.TorusGeometry(.0125, .0032, 6, 16).translate(-.0645, 0, 0).toNonIndexed(), join = (k) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...ring.attributes[k].array], 3), out2 = new THREE.BufferGeometry(); out2.setAttribute('position', join('position')); out2.setAttribute('normal', join('normal')); g.dispose(); ring.dispose(); return out2
 }
-class Oval extends THREE.Curve { getPoint(t, p = new THREE.Vector3()) { const a = t * Math.PI * 2, s = .017; return p.set(Math.cos(a) * .0155 + Math.sign(Math.cos(a)) * Math.min(1, Math.abs(Math.cos(a)) * 4) * s * .6, Math.sin(a) * .0165, 0) } }
+export class Oval extends THREE.Curve { getPoint(t, p = new THREE.Vector3()) { const a = t * Math.PI * 2, s = .017; return p.set(Math.cos(a) * .0155 + Math.sign(Math.cos(a)) * Math.min(1, Math.abs(Math.cos(a)) * 4) * s * .6, Math.sin(a) * .0165, 0) } }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), V = new THREE.Vector3(0, .3, 1)
 

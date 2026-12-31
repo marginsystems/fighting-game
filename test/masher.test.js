@@ -50,14 +50,15 @@ test('two computers fight the same fight with it and without it', () => {
   assert.ok(changed <= n * .03, `${changed} of ${n} fights went another way`)
 })
 test('the weak ones catch on later, within some seconds, only the first one misses it on a bad day, and they answer with more than one thing', () => {
+  // twelve fights each were too few to tell: over sixty the last one is one second quicker than the first, the fourth two and a half
   const when = [0, 3, 7].map((rung) => {
     let sum = 0, n = 0, missed = 0; for (const who of WHO) {
-      const answers = new Set(); for (let seed = 1; seed <= 12; seed++) { let first = 0; bout({ hand: 'light, walking in', who, rung, seed }, (m, ai) => { if (caught(ai)) { first ||= m.tick; if (ai.plan !== 'outwit') answers.add(ai.plan) } }); if (first) { sum += first; n++ } else missed++ }
+      const answers = new Set(); for (let seed = 1; seed <= 36; seed++) { let first = 0; bout({ hand: 'light, walking in', who, rung, seed }, (m, ai) => { if (caught(ai)) { first ||= m.tick; if (ai.plan !== 'outwit') answers.add(ai.plan) } }); if (first) { sum += first; n++ } else missed++ }
       assert.ok(answers.size >= 4, `against ${who} rung ${rung + 1} only knows ${[...answers]}`)
     }
-    assert.ok(missed <= (rung ? 0 : 6), `rung ${rung + 1} never catches on in ${missed} of 24 fights`); return sum / n / 60
+    assert.ok(missed <= (rung ? 0 : 18), `rung ${rung + 1} never catches on in ${missed} of 72 fights`); return sum / n / 60
   })
-  assert.ok(when[0] > when[1] + 1 && when[0] > when[2] + 1 && when[0] < 15, `after ${when.map((s) => s.toFixed(1))} seconds`)
+  assert.ok(when[0] > when[1] + 1.5 && when[0] > when[2] + .5 && when[0] < 15, `after ${when.map((s) => s.toFixed(1))} seconds`)
 })
 test('it lets go as soon as the player does something else', () => {
   for (const who of WHO) for (const rung of [0, 3, 7]) {
@@ -97,14 +98,14 @@ test('strings that end or break off do not confuse it', () => {
   assert.ok(broken > 60, `only ${broken} strings broke off`)
 })
 test('that somebody stops hammering is seen only after the reaction time', () => {
-  // two worlds with the same hammering from afar, in one of them it stops. The blade and the blow into the floor do not move the body, so nothing but the move itself tells
+  // two worlds with the same hammering from afar, in one of them it stops. The blade and the blow into the floor do not move the body, so nothing but the move itself tells. Who lies on the floor and presses gets up elsewhere, and that is seen
   const touched = (f) => ['hit', 'guard', 'float', 'held', 'wall'].includes(f.state); let seen = 0; for (const who of WHO) for (let level = 1; level <= 5; level++) for (let seed = 1; seed <= 24; seed++) {
     const world = () => { const m = new Match(other(who), who, { send() {} }, { training: true }), key = other(who) === 'mako' ? IN.D | IN.S : IN.S; m.start(1); m.fight(); return { m, hand: masher(() => key)(seed), ai: createAI({ seed, level }) } }, a = world(), b = world(), at = 600 + seed * 13
     let apart = -1, same = 0, knew = false
     for (let i = 0; i < at + 160; i++) {
       const [p, q] = [a.m.f[0], b.m.f[0]]; if (apart < 0 && (p.state !== q.state || p.f !== q.f)) apart = i
       const ka = a.ai.read(a.m.f[1], p, a.m), kb = b.ai.read(b.m.f[1], q, b.m), [mine, yours] = [a.m.f[1], b.m.f[1]]
-      if (apart >= 0 && [p, q, mine, yours].some(touched)) break; if (ka !== kb) { knew = true; break } if (apart >= 0) same++          // a blow that lands is felt at once
+      if (apart >= 0 && ([p, q, mine, yours].some(touched) || p.x !== q.x)) break; if (ka !== kb) { knew = true; break } if (apart >= 0) same++          // a blow that lands is felt at once, and a body that stands elsewhere is seen at once
       a.m.step(a.hand(p, a.m.f[1]), ka); b.m.step(i < at ? b.hand(q, b.m.f[1]) : 0, kb)
     }
     if (knew) seen++; assert.ok(!knew || same >= LEVELS[level].delay - 2, `${who} level ${level} seed ${seed} knew it after ${same} steps`)

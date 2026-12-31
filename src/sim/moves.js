@@ -15,6 +15,7 @@ import { createMage } from '../../ranger/rules.js'
 //   duck: [[from, to, height], ...]: the body is no higher than this. What comes in above it passes over
 //   gone: [from, to]: burnt to ash and out of the hall between these two steps. Nothing meets them, they meet nothing. At the second one they come out `behind` metres behind the back of the other one, or in front where a wall leaves no room
 //   statue: { at, life, stun, tough }: on step `at` they leave themselves standing there in stone, for `life` steps. Who comes or strikes into it is stone for `stun` steps. It stops one shot, and `tough` more
+//   drops: [{ mark, at, fall, wide, ... }]: something heavy that hangs from the crane. On step `mark` the place is chosen, where the other one stands right then, on step `at` it is let go, and `fall` steps later it is down. It reaches `wide` metres to each side and breaks on whatever it meets. Who is stopped before `at` lets nothing fall. With `armor` the first blow does not stop them
 //   again: a second blow of its own on the same button, reached by `next`. It counts in full, the rest of the easy string does not
 //   one: only one own shot may fly at a time. While it does, the button gives the move named here
 //   shots may be `tough`: such a shot goes through the first one it meets
@@ -70,6 +71,9 @@ export const FIGHTERS = {
       'fS+': { clip: 'fS', cost: 1, name: 'FREIGHT', total: 50, special: true, armor: [1, 27, 3], drive: [[7, 27, 7.4], [28, 38, 1.2]], hits: [H(12, 27, [-.1, .5, 1.0, 1.8], { dmg: 146, stop: 12, stun: 32, guard: 24, push: 6.2, kind: 'crush', wall: true, trip: [6.4, 4.2] })] },
       dS: { name: 'AFTERSHOCK', total: 52, special: true, quakeAt: 19, hits: [H(19, 21, [-.9, 0, 1.15, .7], { dmg: 58, stop: 11, stun: 30, guard: 17, level: 'low', kind: 'crush', launch: [.7, 5.4] })], shots: [{ at: 20, x: .9, y: .1, v: 5.2, r: .34, life: .62, dmg: 44, stop: 9, stun: 26, guard: 16, push: 2.6, kind: 'crush', look: 'wave', level: 'low', trip: [1.2, 4.4] }] },
       'dS+': { clip: 'dS', cost: 1, name: 'AFTERSHOCK', total: 52, special: true, quakeAt: 19, invulnerable: [0, 12], armor: [13, 21, 2], hits: [H(19, 21, [-1.4, 0, 1.6, 1.0], { dmg: 96, stop: 12, stun: 32, guard: 19, level: 'low', kind: 'crush', launch: [.8, 6.6] })], shots: [{ at: 20, x: .9, y: .1, v: 6.4, r: .36, life: .95, dmg: 60, stop: 9, stun: 28, guard: 18, push: 2.8, kind: 'crush', look: 'wave', level: 'low', trip: [1.0, 5.0] }] },
+      // he hauls on the chain of the crane, and a red-hot casting comes down where they stood when he took hold of it. It never looks again: a step or two away and it strikes the bare floor. The hot one lets a second go, on the place they have run to
+      bS: { clip: 'C', name: 'DROP FORGE', total: 50, special: true, pace: [[1, 14, .8]], drops: [{ mark: 5, at: 20, fall: 22, wide: .26, dmg: 92, stop: 12, stun: 30, guard: 18, push: 3, level: 'over', kind: 'crush', slam: [1.2, -8] }] },
+      'bS+': { clip: 'C', cost: 1, name: 'DROP FORGE', total: 56, special: true, armor: [3, 20, 1], pace: [[24, 40, .8]], drops: [{ mark: 5, at: 20, fall: 22, wide: .26, dmg: 88, stop: 11, stun: 32, guard: 20, push: 2.4, level: 'over', kind: 'crush', slam: [.9, -8], bounce: 5.2 }, { mark: 21, at: 30, fall: 22, wide: .26, dmg: 88, stop: 12, stun: 32, guard: 20, push: 3, level: 'over', kind: 'crush', slam: [1.2, -8] }] },
       jS: { name: 'DEAD WEIGHT', total: 90, air: true, special: true, quake: true, dive: [11, 1.6, -11], lag: 18, hits: [H(11, 90, [-.35, .86, .78, 1.5], { dmg: 112, stop: 12, stun: 30, guard: 20, level: 'over', kind: 'crush', slam: [1.6, -9] })] },
       'jS+': { clip: 'jS', cost: 1, name: 'DEAD WEIGHT', total: 90, air: true, special: true, quake: true, armor: [1, 90, 1], dive: [11, 2.6, -13], lag: 13, hits: [H(11, 90, [-.45, .8, .84, 1.55], { dmg: 132, stop: 12, stun: 32, guard: 22, level: 'over', kind: 'crush', slam: [1.2, -9], bounce: 5.6 })] },
       T: { name: 'STEEL MILL', total: 82, super: true, cost: 3, invulnerable: [0, 16], armor: [1, 26, 9], drive: [[10, 24, 6.2]], hits: [H(13, 24, [-.1, .3, 1.35, 1.9], { dmg: 300, stop: 12, stun: 34, guard: 24, kind: 'crush', cinema: 'steelmill', push: 5 })] },
@@ -163,6 +167,7 @@ FIGHTERS.bram = {
   },
 }
 delete FIGHTERS.bram.moves.fG          // his long grab is Bearhug
+delete FIGHTERS.bram.moves.bS; delete FIGHTERS.bram.moves['bS+']          // only Mako pulls the crane
 
 // Scenes that take over for a while: how long they last, when each blow lands, and where both end up (in front of the attacker).
 // tech: so many steps the grabbed one can still tear loose

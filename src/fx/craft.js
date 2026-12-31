@@ -92,9 +92,8 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       for (const [bone, share] of PARTS) { const q = where(bone); if (!q) continue; const n = Math.round((p > 0 ? 3.4 : 1.4) * share); for (let i = 0; i < n; i++) chunk(q[0] + bell() * .10, q[1] + bell() * .10, q[2] + .08 + bell() * .08, dir * r() * 2.6 * p + bell() * (.5 + p), .2 + r() * (.7 + 1.9 * p), .3 + bell() * 1.0, .006 + r() * r() * (p > 0 ? .024 : .012), 2.0 + r()); if (r() < .75 * share) dust(q[0], q[1], q[2], dir * r() * p + bell() * .5, .1, .40 + r() * .35, .11, .34 + r() * .20, .42) }
     },
 
-    // once per picture, before the layers go to the card
+    // once per picture, before the layers go to the card. The strokes are begun and sent off by index.js
     update(t, real) {
-      strokes.begin()
       for (const q of bows) {
         q.asked += real * 60; if (q.loose < 9) q.loose += t; const want = q.asked < 2.5 ? 1 : 0, was = q.on; q.on = want ? Math.min(1, q.on + t * 9) : Math.max(0, q.on - real * 5.5); if (!(q.on > 0)) continue
         const g = q.grip, out_ = smooth(0, .42, want ? Math.min(q.k * 1.15, q.on) : q.on), pull = smooth(.22, .88, q.k), hum = q.loose < .4 ? Math.sin(q.loose * 95) * Math.exp(-q.loose * 13) * .05 : 0, heat = (want ? .55 + .45 * smooth(.1, .8, q.k) : q.on) * (was > 0 ? 1 : .5), [wx, wy] = q.way || [q.dir, 0], S = .66 * (1 - .10 * pull)
@@ -111,7 +110,6 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
         q.head[0] = q.x + q.dir * .06; q.head[1] = q.y + q.off[1] * near; q.head[2] = DEPTH + q.off[2] * near; q.tail[0] = q.x - q.dir * L; q.tail[1] = q.y + q.off[1] * before + .015; q.tail[2] = DEPTH + q.off[2] * before; for (let i = 0; i < 3; i++) q.bend[i] = (q.head[i] + q.tail[i]) / 2; strokes.add(q.tail, q.bend, q.head, .012, .024, heat, { flow: -q.v * .55, kind: 1, seed: q.seed })
         if (live) { light(q.head[0] - q.dir * .15, Math.max(q.head[1] + .16, .42), q.head[2] + .40, GLOW, 2.3, 4.2, 13, q.lamp); if (!low) light(q.head[0] - q.dir * .3, Math.max(q.head[1], .5), -.85, GLOW, 5, 5.5, 13, q.back) }
       }
-      strokes.flush()
     },
     clear() { for (const q of bows) { q.on = 0; q.asked = 9; q.loose = 9 } for (const q of arrows) { q.id = null; q.gone = 0 } strokes.clear() },
   }

@@ -21,7 +21,7 @@ Last Rites is an open-source fighting game for the browser, built with **Three.j
 ## The fighters
 
 - **SABLE** is quick. She throws splinters, rushes through half the hall with BLACKOUT and comes up under a jump with RISING EDGE. With **VANISH** she burns to ash and cuts from behind. Her super is LAST LIGHT. She finishes with THOUSAND CUTS or sends you INTO THE GEARS.
-- **MAKO** is heavy. He walks through a blow to land his own, nails you with the RIVET GUN, runs you over with FREIGHT and brings the floor down with AFTERSHOCK. His super is STEEL MILL. He finishes with the FURNACE or as the BONEBREAKER.
+- **MAKO** is heavy. He walks through a blow to land his own, nails you with the RIVET GUN, runs you over with FREIGHT and brings the floor down with AFTERSHOCK. With **DROP FORGE** he hauls on a crane chain and a red-hot casting falls where you stood: get off the spot, or block it standing. His super is STEEL MILL. He finishes with the FURNACE or as the BONEBREAKER.
 - **VESPER** keeps her rival at range with fire. **GROUNDFIRE** is a burning arrow along the floor: jump it, or block it low. **FLINT** can absorb a blow and close in for a grab. With **HEADSTONE** he hops back and leaves himself standing there in stone; whoever runs or strikes into it turns to stone for a moment.
 - **WREN** chains kicks from the floor and handstands. **BRAM** wrestles at close range.
 - **DAWN MAGE** fights with fast punches, kicks and lightning. Chain `J`, `K`, `L` and **back + U** on hit for Stormbreak. With three bars, press `I` for Tempest. Her full [Lost Storm rig](ranger/Mage-Credits.md) uses [in-house motion](ranger/boxing-credits.md). Fights involving her keep throws and supers on the arena camera.

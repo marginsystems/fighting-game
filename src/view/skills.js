@@ -62,12 +62,14 @@ export class Statue {
 
 export class Skills {
   // world: scene, fx, cast. Everything is found again when others step into the ring
-  constructor({ scene, fx, cast, quality }) { Object.assign(this, { scene, fx, cast, quality }); this.of = [null, null]; this.one = [0, 1].map(() => ({ x: null, stone: 0, was: false, ash: 0, still: null })); this.statue = [null, null]; this.raised = [null, null]; this.eye = [{}, {}] }
+  constructor({ scene, fx, cast, quality }) { Object.assign(this, { scene, fx, cast, quality }); this.of = [null, null]; this.one = [0, 1].map(() => ({ x: null, stone: 0, was: false, ash: 0, still: null })); this.statue = [null, null]; this.raised = [null, null]; this.eye = [{}, {}]; this.held = [] }
   listen(events) {
     const { craft } = this.fx, where = (i) => this.cast[i].bone, look = (e) => { try { return where(e.side) } catch { return null } }
     events.on('vanish', (e) => craft.vanish(look(e), e.dir, e.hot)); events.on('appear', (e) => craft.appear(e.x, e.dir, e.hot))
     events.on('statue', (e) => { this.raised[e.side] = e; craft.statue(e.x, e.face) }); events.on('chip', (e) => craft.chip(e.x, e.y, e.dir))
     events.on('crumble', (e) => { const s = this.statue[e.side], struck = /^(body|touched|shot|own)$/.test(e.why), dir = e.why === 'time' || e.why === 'end' ? 0 : -e.face; if (this.raised[e.side]) this.raised[e.side] = null; if (e.why !== 'old') s?.shatter(dir, struck ? 1.1 : .35); craft.crumble(e.x, dir, struck ? 1.1 : .35, struck) })
+    // the crane: a chain is let down to a hand, a casting comes down, and breaks on what it meets
+    events.on('drop', (e) => this.fx.forge.loose(e.side, e.x)); events.on('crash', (e) => this.fx.forge.crash(e))
     events.on('petrify', (e) => craft.crust(where(e.side), 0, 0)); events.on('hit', (e) => { if (e.stone) craft.crust(where(e.side), .9, e.dir || 1) })
   }
   // the pose of a fighter. Stone does not move: it keeps the picture in which it was caught, and only falls
@@ -88,6 +90,7 @@ export class Skills {
   }
   // over: poses of a scene or of the replay. dt: slowed seconds
   update(m, a, dt, real, over) {
+    if (!over[0]) this.crane(m, a, dt)
     this.cast.forEach((h, i) => {
       if (this.of[i] !== h) { this.of[i] = h; this.statue[i]?.dispose(); this.statue[i] = h.body.craft && leaves(h.id) ? new Statue(h.body, this.scene, this.quality) : null; Object.assign(this.one[i], { x: null, stone: 0, was: false, still: null }) }
       const f = m.f[i], o = this.one[i], s = this.statue[i], { body } = h, tape = over[i]?.tape, scene = over[i] && !tape
@@ -100,6 +103,11 @@ export class Skills {
       const to = !over[i] && f.stone ? 1 : 0; if (o.was && !f.stone && !over[i] && f.state !== 'hit' && f.state !== 'float') this.fx.craft.crust(h.bone, 0, 0); o.was = f.stone; o.stone = scene ? 0 : to ? Math.min(1, o.stone + (real || 0) * 7) : Math.max(0, o.stone - (real || 0) * 4.5)
       o.ash = tape ? over[i].craft[0] : ash; const k = tape ? over[i].craft[1] : o.stone; body.craft?.ash(o.ash, 1); body.craft?.stone(k)
     })
+  }
+  // who hauls has the chain in the hand from the moment the place is chosen until a few steps after the last one has been let go
+  crane(m, a, dt) {
+    const { forge } = this.fx; m.f.forEach((f, i) => { const d = f.state === 'attack' && f.def?.drops; if (d && f.f >= d[0].mark - 3 && f.f < d.at(-1).at + 5) this.fx.haul(i, this.cast[i].bone) })
+    let n = 0; for (const s of m.drops) { const q = this.held[n++] ||= {}; q.id = s.id; q.x = s.x; q.y = lerp(s.prevY, s.y, a); q.k = s.k < 0 ? -1 : Math.max(0, s.k - 1 + a); q.age = s.t - 1 + a; q.fall = s.fall; q.wide = s.wide; q.hot = s.hot } this.held.length = n; forge.fall(this.held, dt)
   }
   // what the replay keeps of a body besides its pose
   state(i, to) { const o = this.one[i]; to[0] = o.ash; to[1] = o.stone; return o.gone }

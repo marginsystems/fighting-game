@@ -48,7 +48,7 @@ export function createFight(M) {
 
   // steps until a move reaches a frame. Hot moves play parts of the clip faster, a super draws breath first
   const until = (m, frame) => { let f = 0, n = 0; if (!m.pace) n = frame; else while (f < frame && n < 200) { let v = 1; if (n) for (const [a, b, k] of m.pace) if (f >= a && f <= b) v = k; f += v; n++ } return n + (m.super ? 33 : 0) }
-  const known = (s, who) => { const { moves } = FIGHTERS[s.kit] || FIGHTERS[who] || {}; return moves?.[s.move + (s.hot ? '+' : '')] || moves?.[s.move] }
+  const known = (s, who) => { const { moves } = FIGHTERS[s.kit] || FIGHTERS[who] || {}; return moves?.[s.id] || moves?.[s.move + (s.hot ? '+' : '')] || moves?.[s.move] }
   // ---- a ball of fire: gas that is lit and roars. No steel in any of it
   const burns = (move) => move?.shots?.find((s) => /^(fire|arrow)$/.test(s.look)), fiery = (e) => e.move === 'shot' && /^(fire|arrow)$/.test(e.look ?? threw[e.by])
   const electric = (e) => e.move === 'shot' && (e.look ?? threw[e.by]) === 'lightning'
@@ -99,7 +99,7 @@ export function createFight(M) {
   const on = {
     round(e, t) { for (const q of flying.values()) if (q.h) M.stop(q.h, t, .1); flying.clear(); threw.fill(''); feet.forEach((f) => Object.assign(f, { x: null, cycle: 0, last: 0, walking: false })); centre = 0; swings[0] = swings[1] = null },
     swing(e, t) {
-      cast[e.side] = soundOf(e) || cast[e.side]; quiet(e.side, t); swings[e.side] = { kit: e.kit, move: e.move, hot: e.hot, x: e.x, list: [] }; air(e.side, t); if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(.04), pan: pan(e.x) })
+      cast[e.side] = soundOf(e) || cast[e.side]; quiet(e.side, t); swings[e.side] = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }; air(e.side, t); if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(.04), pan: pan(e.x) })
       if (HARD[e.level] >= 2 || e.special) M.play('move', { at: t, db: -2, rate: WEAR[cast[e.side]].deep * near(.08), pan: pan(e.x), group: 'body' })
       const m = known(swings[e.side], cast[e.side]), ball = burns(m), bolt = m?.shots?.find(s => s.look === 'lightning')
       if (bolt) {
@@ -180,6 +180,10 @@ export function createFight(M) {
     // ---- the skills. Ash: she goes out like a flame that is pulled off its wick, and is lit again somewhere else
     vanish(e, t) { quiet(e.side, t); const p = pan(e.x); M.play('flare', { at: t, db: e.hot ? 2 : 0, rate: (e.hot ? .92 : 1.12) * near(.04), pan: p }); M.play('whoosh_heavy', { at: t, db: -2, rate: 1.36 * near(.05), pan: p, to: p + e.dir * .4 }); M.play('blaze', { at: t + .02, db: -7, rate: 1.3 * near(.05), pan: p, last: .7, fall: .5 }); M.play('cloth', { at: t, db: 0, rate: .9 * near(.06), pan: p, group: 'body' }) },
     appear(e, t) { const p = pan(e.x), s = swings[e.side]; if (s) { s.x = e.x; const m = known(s, cast[e.side]); if (m) { s.passed = until(m, m.gone[1]); air(e.side, t) } } M.play('flare', { at: t, db: -3, rate: 1.36 * near(.04), pan: p, last: .5, fall: .25 }); M.play('sparks', { at: t, db: -9, rate: 1.2 * near(.05), pan: p, high: 900, last: .3, fall: .15 }); M.play(WEAR[cast[e.side]].foot, { at: t + .01, db: 0, rate: near(.05), pan: p, group: 'body' }) },
+    // the crane: links run down to a hand, the catch opens with a knock, something heavy tears the air, and the hall shakes
+    mark(e, t) { const p = pan(swings[e.side]?.x ?? e.x); M.play('chain', { at: t, db: 1, rate: .82 * near(.05), pan: p, group: 'body' }); M.play('chain_air', { at: t + .04, db: -5, rate: .78 * near(.05), pan: p }); swings[e.side]?.list.push(M.play('sparks', { at: t + .05, db: -13, rate: 1.05 * near(.05), pan: pan(e.x), high: 1100, rise: .2, last: .6, fall: .2 })) },
+    drop(e, t) { const p = pan(swings[e.side]?.x ?? e.x), q = pan(e.x), late = Math.max(0, PEAK.whoosh_huge - e.time); M.play('latch', { at: t, db: 2, rate: .60 * near(.04), pan: p }); M.play('chain', { at: t, db: 0, rate: 1.12 * near(.05), pan: p, group: 'body' }); M.play('whoosh_huge', { at: t, from: late, db: 1, rate: .92 * near(.04), pan: q, rise: .02 }); M.play('blaze', { at: t, from: .3, db: -7, rate: .8 * near(.04), pan: q, rise: e.time * .8, last: e.time + .15, fall: .12 }) },
+    crash(e, t) { const p = pan(e.x), floor = e.on === 'floor'; if (!floor) { M.play('wall', { at: t, db: -3, rate: .84 * near(.04), pan: p }); M.play('debris', { at: t + .06, db: 0, rate: .82 * near(.06), pan: p, group: 'body' }) } M.play('steel', { at: t, db: -1, rate: .42 * near(.03), pan: p }); M.play('boom', { at: t, db: -7, rate: .9 * near(.04), pan: p, low: 1400, last: .8, fall: .5 }); M.play('steam', { at: t + .10, db: 0, rate: .9 * near(.06), pan: p, last: 1.1, fall: .7, high: 400 }); for (let i = 0; i < 3; i++) M.play('steel', { at: t + .28 + i * .13 + M.r() * .06, db: -12 - i * 3, rate: (.9 + M.r() * .5), pan: p + (M.r() - .5) * .3, group: 'body' }) },
     // stone: it grates when it stands up, knocks when it is met, and rains down when it breaks
     statue(e, t) { const p = pan(e.x); M.play('block_heavy', { at: t, db: -3, rate: .62 * near(.04), pan: p }); M.play('debris', { at: t + .02, db: -5, rate: 1.2 * near(.06), pan: p, last: .6, fall: .3, group: 'body' }); M.play('scuff', { at: t, db: 2, rate: .66 * near(.06), pan: p, group: 'body' }) },
     petrify(e, t) { quiet(e.side, t); const p = pan(e.x); back('solid', t, ['body']); M.play('block_heavy', { at: t, db: 1, rate: .54 * near(.03), pan: p }); M.play('latch', { at: t + .03, db: -4, rate: .56 * near(.04), pan: p }); for (let i = 0; i < 3; i++) M.play('scuff', { at: t + .05 + i * .085, db: -1 - i * 2, rate: (.60 - i * .06) * near(.05), pan: p, group: 'body' }) },

@@ -2,7 +2,7 @@
 import { FIGHTERS, STYLE, CINEMA, FINISHERS } from './moves.js'
 
 // Goes up with every change here that can end a fight another way. Together with the tables it marks old tapes as old (src/game/replay.js), and test/kits.test.js fails when it was forgotten
-export const REVISION = 5
+export const REVISION = 6
 
 export const DT = 1 / 60, EDGE = 4.55, FAR = 5.1, BARS = 3
 // held buttons as bits. X and Y pick the first or second finisher directly (a finger on its name)
@@ -35,6 +35,10 @@ export const RISE = 32     // steps from the floor to the feet. Who attacks into
 const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 // the double that FLINT leaves behind: half its width, how high somebody has to jump to get over it, how much further in front of him it is put when the wall is at his back, and how fast it slides there (metres a step)
 export const STATUE = { wide: .34, tall: 1.76, over: .55, room: .84, slide: .09 }
+// how high over the floor the castings of MAKO hang until he lets them go, and how tall they are
+export const CRANE = { high: 2.3, tall: .9 }
+// steps until a casting that is let go reaches somebody so tall
+export const reaches = (fall, tall) => fall * Math.sqrt(Math.max(0, 1 - tall / CRANE.high))
 const JUGGLE = 8      // so much a falling body can take before blows go through it
 
 // burnt to ash and not in the hall right now (`gone` in moves.js): nothing meets them and they meet nothing
@@ -68,12 +72,12 @@ export class Match {
     this.guidedFinish = guidedFinish === true
     this.f = [new Fighter(a, 0, fighters), new Fighter(b, 1, fighters)]; this.fighters = fighters; this.meets = meets; this.near = null; this.ev = events; this.need = rounds; this.limit = time; this.training = this.heals = training; this.full = false; this.hpScale = hp; this.finishers = finishers; this.scenes = scenes
     this.hasMage = this.f.some(f => f.kit === 'ranger')
-    this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.statues = [null, null]; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
+    this.round = 0; this.tick = 0; this.beat = 0; this.shots = []; this.drops = []; this.statues = [null, null]; this.fallen = []; this.cinema = null; this.stop = 0; this.phase = 'off'; this.p = 0; this.next = 1; this.winner = -1; this.match = false; this.done = false; this.finisher = null
   }
   send(name, data) { this.ev.send(name, data) }
   // stay: everybody keeps their place, for the next round of a match
   start(n = 1, stay = false) {
-    Object.assign(this, { round: n, stop: 0, near: null, shots: [], statues: [null, null], fallen: [], cinema: null, phase: 'ready', p: 0, time: this.limit * 60, sudden: false, late: false, winner: -1, match: false, done: false, finisher: null })
+    Object.assign(this, { round: n, stop: 0, near: null, shots: [], drops: [], statues: [null, null], fallen: [], cinema: null, phase: 'ready', p: 0, time: this.limit * 60, sudden: false, late: false, winner: -1, match: false, done: false, finisher: null })
     this.f.forEach((f, i) => { const { x, face, count } = f; f.reset(); if (stay) Object.assign(f, { x, prevX: x, face, count }); f.max = f.hp = f.ghost = Math.round(f.d.hp * this.hpScale[i]) })
     this.send('round', { n, final: this.need > 1 && this.f.every((f) => f.wins === this.need - 1) })
   }
@@ -108,7 +112,7 @@ export class Match {
     this.move(p); this.move(q)
     this.push(p, q)
     this.stones()
-    if (this.phase !== 'finisher') this.flyShots()
+    if (this.phase !== 'finisher') { this.flyShots(); this.tumble() }
     if (this.phase === 'fight' || this.phase === 'daze') this.strike(p, q)
     this.settle()
     for (const f of this.f) {
@@ -214,7 +218,7 @@ export class Match {
     if (d.cost) f.meter = Math.max(0, f.meter - d.cost)
     if (d.super) this.send('super', { who: f.who, kit: f.kit, side: f.side, x: f.x, name: d.name })
     if (d.air) f.used[d.clip] = 1
-    this.send('swing', { who: f.who, kit: f.kit, side: f.side, move: d.clip, x: f.x, y: f.y + 1, level: d.hits[0]?.kind, special: !!d.special, hot: d.hot })
+    this.send('swing', { who: f.who, kit: f.kit, side: f.side, move: d.clip, id: d.id, x: f.x, y: f.y + 1, level: d.hits[0]?.kind, special: !!d.special, hot: d.hot })
   }
   // on the ground anything may start. While the loser sways only plain blows, the finishers have their own keys
   ground(f) { const all = this.phase === 'fight'; return this.wish(f, (d) => !d.air && (all || !(d.super || d.grab))) }
@@ -310,6 +314,7 @@ export class Match {
     if (d.dive) { if (at(d.dive[0])) { f.vx = f.face * d.dive[1]; f.vy = d.dive[2] } else if (t < d.dive[0]) { f.vx *= .8; f.vy = Math.max(f.vy, 0) * .8 } }
     for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, ...(s.look === 'lightning' && { source: f.id }), side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot, dir: f.face, signature: !!s.signature }) }
     if (d.statue && at(d.statue.at) && this.phase === 'fight') this.raise(f, d)
+    for (const s of d.drops || []) { if (at(s.mark) && this.phase === 'fight') this.hang(f, o, d, s); if (at(s.at)) this.letGo(f, s) }
     if (d.quakeAt && at(d.quakeAt)) this.send('slam', { x: f.x + f.face * .5, y: 0, power: d.hot ? 1.2 : 1, side: f.side })
     if (d.lash && at(d.lash[0])) this.send('charge', { side: f.side, x: f.x, look: 'lash', time: (d.lash[1] - d.lash[0]) / 60 })
     if (live && t <= 3 && !d.special && !d.super && !d.grab && !d.air && f.buf.some((b) => b[0] === 'G')) { const id = this.wish(f, (e) => e.grab); if (id) { this.begin(f, id); return } }          // two buttons, not quite at once
@@ -477,8 +482,8 @@ export class Match {
     this.send('statue', { side: f.side, x: f.x, face: f.face, hot: d.hot })
   }
   crumble(s, why) { if (this.statues[s.side] !== s) return; this.statues[s.side] = null; this.send('crumble', { side: s.side, x: s.x, face: s.face, why, hot: s.hot }) }
-  // the statues go to pieces without a word about who did it: a scene begins, a round is over
-  sweep() { for (const s of this.statues) if (s) this.crumble(s, 'end') }
+  // the statues go to pieces without a word about who did it: a scene begins, a round is over. What hangs from the crane or falls is gone too
+  sweep() { this.drops = []; for (const s of this.statues) if (s) this.crumble(s, 'end') }
   // nothing gets hold of them now: such a move goes right through the stone
   sure(f) { const d = f.def; return !!d && (!!d.super || (!!d.invulnerable && f.f >= d.invulnerable[0] && f.f <= d.invulnerable[1])) }
   stones() {
@@ -589,7 +594,7 @@ export class Match {
       const dmg = Math.round(h.dmg * .5); o.armorLeft--; o.hp = Math.max(Math.min(o.hp, 1), o.hp - dmg); this.freeze(h.stop); this.close(f, o, h, shot); if (!shot) f.landed = 'hit'
       this.send('hit', { x, y, dmg, side: o.side, by: f.side, kind: h.kind, armor: true, dir: from, combo: 0, move: shot ? 'shot' : move }); return 'armor'
     }
-    const stone = o.stone, swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
+    const stone = o.stone, swinging = o.state === 'attack' && !trade, lastBlow = guardedBy?.hits.at(-1)?.to ?? 99, counter = swinging && o.f < (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? guardedBy.drops?.[0].at ?? 0) + 2, punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5), n = f.dealt
     // A recorded opponent still gets the full super and a knockdown.
     if (h.cinema && this.hasMage) h = { ...h, cinema: null, trip: [4.6, 4.2] }
     if (h.cinema && !o.air) { f.landed = 'hit'; f.dealt++; this.freeze(h.stop); this.play(h.cinema, f, o, h.dmg, true); this.hurt(f, o, 0, h); this.send('hit', { x, y, dmg: 0, side: o.side, by: f.side, kind: 'heavy', dir: from, combo: f.dealt, opener: true }); return 'hit' }
@@ -635,6 +640,23 @@ export class Match {
     if (this.shots.some((s) => s.gone)) this.shots = this.shots.filter((s) => !s.gone)
   }
 
+  // ---- what comes from above
+  // The place is chosen, once and for good. Until it is let go it hangs there, and goes up again when somebody stops the one who holds the chain
+  hang(f, o, d, s) { const q = { ...s, side: f.side, who: f.who, hot: d.hot, x: clamp(o.x, -EDGE, EDGE), y: CRANE.high, prevY: CRANE.high, t: 0, k: -1, of: s, by: f.count, id: this.next++ }; this.drops.push(q); this.send('mark', { side: f.side, x: q.x, id: q.id, hot: d.hot }) }
+  letGo(f, s) { const q = this.drops.find((e) => e.side === f.side && e.of === s && e.by === f.count && e.k < 0); if (q) { q.k = 0; this.send('drop', { side: f.side, x: q.x, id: q.id, hot: q.hot, time: q.fall / 60 }) } }
+  // It falls faster and faster, and breaks on the first thing it meets: a body, a guard, a figure of stone, the floor
+  tumble() {
+    for (const s of this.drops) {
+      const f = this.f[s.side], o = this.f[1 - s.side], w = this.statues[o.side]; s.t++; s.prevY = s.y; if (s.k < 0) { s.gone = f.state !== 'attack' || f.count !== s.by; continue }
+      s.y = Math.max(0, CRANE.high * (1 - (++s.k / s.fall) ** 2)); const crash = (on) => { s.gone = true; this.send('crash', { side: s.side, x: s.x, y: s.y, id: s.id, hot: s.hot, on }); if (on === 'floor') this.send('slam', { x: s.x, y: 0, power: s.hot ? 1.1 : 1, side: s.side }) }
+      if (w && Math.abs(s.x - w.x) < s.wide + STATUE.wide && s.y < STATUE.tall) { if (w.tough) { w.tough--; this.send('chip', { side: w.side, x: s.x, y: STATUE.tall, dir: f.face }) } else this.crumble(w, 'shot'); crash('stone'); continue }
+      const b = s.past || this.phase !== 'fight' ? null : this.hurtBox(o, true)
+      if (b && s.x + s.wide > b[0] && s.x - s.wide < b[2] && s.y < b[3] && s.y + CRANE.tall > b[1]) { const got = this.contact(f, o, s, clamp(s.x, b[0], b[2]), clamp(s.y, b[1] + .2, b[3] - .1), { dir: o.x === f.x ? f.face : sign(o.x - f.x), hot: s.hot }); if (got) { crash(got); continue } s.past = true }
+      if (s.k >= s.fall) crash('floor')
+    }
+    if (this.drops.some((s) => s.gone)) this.drops = this.drops.filter((s) => !s.gone)
+  }
+
   // ---- how a round ends
   settle() {
     if (!this.fallen.length) return
@@ -664,7 +686,7 @@ export class Match {
     else { this.sudden = true; this.time = 600; this.send('extra', {}) }
   }
   // the beaten one stands and sways, the winner is ready: the choice begins
-  wake() { const w = this.f[this.winner], o = this.f[1 - this.winner]; if (this.finishers && o.beaten && o.state === 'daze' && w.free) { this.phase = 'daze'; this.p = 0; w.trail.length = w.buf.length = 0; this.shots = []; this.send('finish', { side: w.side }) } }
+  wake() { const w = this.f[this.winner], o = this.f[1 - this.winner]; if (this.finishers && o.beaten && o.state === 'daze' && w.free) { this.phase = 'daze'; this.p = 0; w.trail.length = w.buf.length = 0; this.shots = []; this.drops = []; this.send('finish', { side: w.side }) } }
   choose() {
     const w = this.f[this.winner], now = this.beat, list = FINISHERS[w.who], pressed = w.trail.at(-1)
     let pick = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
@@ -679,11 +701,11 @@ export class Match {
   // the scene of the finisher is over: the loser lies where they stood
   finished() { const o = this.f[1 - this.winner]; this.phase = 'ending'; this.p = 0; this.done = true; o.dead = true; o.beaten = false; o.go('down'); o.y = o.vx = o.vy = 0 }
   // for pages that only need the last picture of a match: stand both up right now
-  daze(x0, x1) { if (this.winner < 0) this.winner = 0; const w = this.f[this.winner], o = this.f[1 - this.winner]; this.phase = 'daze'; this.p = 0; this.match = true; o.dead = false; o.beaten = true; o.go('daze'); o.y = 0; o.vx = o.vy = 0; w.go('idle'); w.y = 0; if (x0 != null) { w.x = w.prevX = x0; o.x = o.prevX = x1 } w.face = sign(o.x - w.x); o.face = -w.face; this.shots = [] }
+  daze(x0, x1) { if (this.winner < 0) this.winner = 0; const w = this.f[this.winner], o = this.f[1 - this.winner]; this.phase = 'daze'; this.p = 0; this.match = true; o.dead = false; o.beaten = true; o.go('daze'); o.y = 0; o.vx = o.vy = 0; w.go('idle'); w.y = 0; if (x0 != null) { w.x = w.prevX = x0; o.x = o.prevX = x1 } w.face = sign(o.x - w.x); o.face = -w.face; this.shots = []; this.drops = [] }
 
   // for the training screen: every box that counts right now
   boxes(side) {
     const f = this.f[side], d = f.def, hits = []; if (d) for (const h of d.hits) if (f.f >= h.from && f.f <= h.to) hits.push(this.blowBox(f, h))
-    return { hurt: this.hurtBox(f), hits, grab: d?.grab && f.f >= d.at[0] && f.f <= d.at[1] ? [Math.min(f.x, f.x + f.face * (d.reach || f.d.throwReach)), .6, Math.max(f.x, f.x + f.face * (d.reach || f.d.throwReach)), 1.5] : null, shots: this.shots.filter((s) => s.side === side).map((s) => [s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r]) }
+    return { hurt: this.hurtBox(f), hits, grab: d?.grab && f.f >= d.at[0] && f.f <= d.at[1] ? [Math.min(f.x, f.x + f.face * (d.reach || f.d.throwReach)), .6, Math.max(f.x, f.x + f.face * (d.reach || f.d.throwReach)), 1.5] : null, shots: [...this.shots.filter((s) => s.side === side).map((s) => [s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r]), ...this.drops.filter((s) => s.side === side && s.k >= 0).map((s) => [s.x - s.wide, s.y, s.x + s.wide, s.y + CRANE.tall])] }
   }
 }

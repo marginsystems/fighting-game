@@ -29,7 +29,7 @@ function trial(who, foe, id, { block = 0, gap, rules }) {
     // the last step on which each of them got free
     if (!p.free) pf = 0; else if (!pf) pf = own
     if (!q.free) qf = 0; else if (!qf) qf = own
-    if (pf && qf && own > Math.max(pf, qf) + 2 && !m.shots.length) break
+    if (pf && qf && own > Math.max(pf, qf) + 2 && !m.shots.length && !m.drops.length) break
   }
   return { first, adv: first && pf && qf ? qf - pf : null, damage, hits, down }
 }
@@ -48,9 +48,9 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
   const rules = { fighters, meets }, d = fighters[who].moves[id], blows = d.hits, gap = d.shots.length && !blows.length ? 1.6 : d.grab ? .9 : d.air ? .75 : 1.0
   let steps = 0, f = 0, start = 0, active = 0, total = 0
   const pace = (x) => { for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v; return 1 }
-  while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = (d.evade && d.duck.some(([a, b]) => f >= a && f <= b)) || blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)) || (d.statue && f >= d.statue.at && f < d.statue.at + 1); if (on) { if (!start) start = steps; active++ } total = steps }
+  while (f < d.total && steps < 200) { f += steps ? pace(f) : 1; steps++; const on = (d.evade && d.duck.some(([a, b]) => f >= a && f <= b)) || blows.some((h) => f >= h.from && f <= h.to) || (d.grab && f >= d.at[0] && f <= d.at[1]) || (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)) || (d.statue && f >= d.statue.at && f < d.statue.at + 1) || d.drops?.some((s) => f >= s.at && f < s.at + 1); if (on) { if (!start) start = steps; active++ } total = steps }
   const hit = trial(who, foe, id, { gap, rules }), blocked = d.grab ? null : trial(who, foe, id, { gap, rules, block: Math.max(1, hit.first - 4) }), late = d.air && !d.special          // in the air it depends on the height
-  const out = { id, name: d.name || null, clip: d.clip, start, active: d.dive || d.quake ? null : active, total: d.air ? null : total, hit: hit.down || late ? null : hit.adv, block: blocked && !late ? blocked.adv : null, damage: hit.damage, hits: hit.hits, down: hit.down, level: d.grab ? 'grab' : [...d.hits, ...d.shots][0]?.level || 'mid', cost: d.cost || 0, armor: !!d.armor, invulnerable: !!d.invulnerable }
+  const out = { id, name: d.name || null, clip: d.clip, start, active: d.dive || d.quake ? null : active, total: d.air ? null : total, hit: hit.down || late ? null : hit.adv, block: blocked && !late ? blocked.adv : null, damage: hit.damage, hits: hit.hits, down: hit.down, level: d.grab ? 'grab' : [...d.hits, ...d.shots, ...(d.drops || [])][0]?.level || 'mid', cost: d.cost || 0, armor: !!d.armor, invulnerable: !!d.invulnerable }
   cache.set(key, out); return out
 }
 
