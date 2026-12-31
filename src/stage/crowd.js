@@ -6,6 +6,7 @@ import L from './layout.json'
 import { U, AIR, LIT, FLOOD } from './shade.js'
 import { REFLECT, envDefines } from './steel.js'
 import { loadPicture, again } from './pictures.js'
+import { frontFirst, turn } from './order.js'
 import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE, gain } from './workers.js'
 
 const BASE = import.meta.env?.BASE_URL || './', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => x * x * (3 - 2 * x)
@@ -91,7 +92,7 @@ const FOOT = { v: /* glsl */`in vec4 at; out vec2 vUv; void main() { vUv = uv * 
 
 const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
 
-export async function createCrowd({ renderer, quality = 'high', simple = quality === 'low', layout = L, light, env, U: shared = U } = {}) {
+export async function createCrowd({ renderer, quality = 'high', simple = quality === 'low', sort = true, layout = L, light, env, U: shared = U } = {}) {
   const get = (n) => again(() => fetch(`${BASE}stage/${n}`).then((r) => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer() })), open = (f) => {
     const size = new Uint32Array(f, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(f, 4, size))), at = 4 + size
     if (H.types.some((t) => at + Math.max(t.index + t.triangles * 6, (t.rim || 0) + t.points) > f.byteLength)) throw new Error('the file is cut short'); return [H, (A, o, n) => new A(f, at + o, n)]
@@ -130,7 +131,7 @@ export async function createCrowd({ renderer, quality = 'high', simple = quality
     const mine = people.map((m, i) => i).filter((i) => people[i].type === k && people[i].near === near); if (!mine.length) return
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, t.place, t.points * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(read(Uint16Array, t.uv, t.points * 2), 2, true)); g.setAttribute('bones', new THREE.BufferAttribute(read(Uint8Array, t.bones, t.points * 4), 4)); g.setAttribute('weights', new THREE.BufferAttribute(read(Uint8Array, t.weights, t.points * 4), 4, true)); g.setAttribute('part', new THREE.BufferAttribute(read(Uint8Array, t.part, t.points), 1)); g.setAttribute('rim', new THREE.BufferAttribute(thin(near ? new Uint8Array(read(Uint8Array, t.rim, t.points)) : rims(t), read(Float32Array, t.place, t.points * 3), read(Uint8Array, t.part, t.points)), 1, true)); g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
     const torch = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 4), 4).setUsage(THREE.DynamicDrawUsage), who = new THREE.InstancedBufferAttribute(new Float32Array(mine), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('who', who); g.setAttribute('torch', torch); g.instanceCount = mine.length; order.push({ mine, who, torch, g })
-    const mesh = new THREE.Mesh(g, cloths[+near]); mesh.frustumCulled = false; mesh.name = `crowd ${t.name}${near ? ' near' : ''}`; group.add(mesh)
+    const mesh = new THREE.Mesh(g, cloths[+near]); mesh.frustumCulled = false; mesh.name = `crowd ${t.name}${near ? ' near' : ''}`; if (sort) { frontFirst(g); turn(mesh, near ? -1 : -5.6) } group.add(mesh)          // the finer ones lean on the side barriers, most of the others stand behind the front one
   }
   H.types.forEach((t, k) => { draw(t, k, read, false); if (fine) draw(fine.types[k], k, readFine, true) })
   const cards = (n, src, o, w) => { const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(w, w); g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.setIndex(q.index); const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage), b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('at', a); g.setAttribute('tone', b); g.instanceCount = n; const m = new THREE.Mesh(g, glsl({ vertexShader: src.v, fragmentShader: src.f, transparent: true, depthWrite: false, ...o })); m.frustumCulled = false; group.add(m); return { a, b, m } }

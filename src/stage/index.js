@@ -11,6 +11,7 @@ import { loadPicture, pictures, fresh, again } from './pictures.js'
 import { createFloor } from './floor.js'
 import { createSky } from './sky.js'
 import { createLight, onFighters, opened } from './light.js'
+import { zones, turn, FLOOR } from './order.js'
 
 const BASE = import.meta.env?.BASE_URL || './', part = import.meta.glob(['./molten.js', './air.js', './crowd.js', './gears.js', './flood.js', './hammer.js', './furnace.js', './crane.js', './fire.js']), use = (n) => (part[`./${n}.js`] ? part[`./${n}.js`]().catch((e) => (console.warn('stage: without', n, e.message), {})) : Promise.resolve({}))
 // the four real lamps on the fighters. Pour and door draw the bright edge that parts a dark suit from the hall behind it
@@ -30,7 +31,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     const { createShrine } = await import('./shrine/index.js')
     return createShrine({ renderer, quality, reflection })
   }
-  const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
+  const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches, simple = quality === 'low' || touch; pictures(renderer, simple); const group = new THREE.Group(); group.name = 'stage'; const low = quality === 'low', bake = await get('bake.json', 'json')
   const [gltf, dots, grid, raw, picture, night, works, molten, air, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] = await Promise.all([again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch((e) => (console.warn('stage: without the built place', e.message), null)), get('dots.bin', 'arrayBuffer'), get('grid.json', 'json'), get('field.bin', 'arrayBuffer'), bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null, loadPicture('sky.webp', { aniso: 1, mips: false }), loadPicture('works.webp', { wrap: false, aniso: 4 }), use('molten'), use('air').then((m) => m.createAir?.({ quality, simple })).catch((e) => (console.warn('stage: without the air', e.message), null)), use('flood'), use('crowd'), use('gears'), use('hammer'), use('furnace'), use('crane'), use('fire').then((m) => m.createFire?.()).catch((e) => (console.warn('stage: without the flames', e.message), null))])
   const pmrem = picture ? reflections(renderer, picture, bake) : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())), env = pmrem.texture; picture?.dispose()
   // the graphics card forgets what was drawn on it when the browser takes it away: the reflections are the only drawn picture of the stage that has to last
@@ -53,6 +54,9 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     o.name = n; if (fixed) { o.updateMatrix(); o.matrixAutoUpdate = false } else if (o.material.uniforms?.uRest) { o.updateWorldMatrix(true, false); o.material.uniforms.uRest.value.copy(o.matrixWorld) }
   }
 
+  // near things first (order.js). Not on touch devices: their chips hide what is covered by themselves, and a draw costs them more
+  if (!touch) { const solid = []; place.updateMatrixWorld(true); place.traverse((o) => { if (o.isMesh && !o.material.transparent && !floor.meshes.includes(o)) solid.push(o) }); for (const o of solid) if (o.name.startsWith('static')) zones(o); else turn(o); for (const o of floor.meshes) o.renderOrder = FLOOR }
+
   if (!floor.meshes.length) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 9.2).rotateX(-Math.PI / 2), steel.of('steel', 'moving', '')); o.name = 'static__floor'; place.add(o); floor.lay(o) }        // without the built place there is still a floor to stand on
 
   // the real lamps. They light the fighters; the place itself keeps its baked light
@@ -62,7 +66,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   pour.position.set(L.pour.lip[0], 2.5, L.pour.lip[2]); pour.target.position.set(0, .7, 0)
   door.position.set(7.5, 2.6, -9); for (const l of [key, pour, door, moon]) group.add(l, l.target)
 
-  const stream = molten.createPour?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, env, simple })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
+  const stream = molten.createPour?.({ quality }), crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, env, simple, sort: !touch })).catch((e) => (console.warn('stage: without the crowd', e.message), null)), gears = gears_.createGears?.(nodes, U), flood = flood_.createFlood?.(nodes, { quality }), hammer = hammer_.createHammer?.(nodes, U), furnace = furnace_.createFurnace?.(nodes, U), crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
   for (const p of [stream, air, flood, crowd, crane, fire]) if (p?.group) group.add(p.group)
   air?.group?.traverse((o) => o.layers.set(3))                           // steam and dust stay out of the floor's mirror. The flames are drawn there on purpose, the wet floor catches their orange: 16 cards, .12 million points at 1080p
 
