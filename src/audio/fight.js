@@ -111,6 +111,8 @@ export function createFight(M) {
       }
       if (ball) m.shots.forEach((s, i) => { if (!i || s.look === 'arrow') gather(e.side, t, swings[e.side], m, s, i ? until(m, m.shots[i - 1].at + 3) * F : 0) }); if (m?.step && t) M.play(WEAR[cast[e.side]].foot, { at: t + Math.max(0, (m.hits[0]?.from ?? 6) - 4) * F, db: -2, rate: near(.05), pan: pan(e.x), group: 'body' })
     },
+    // the button is kept down: what crackled between the hands becomes round and begins to hum
+    grow(e, t) { const s = swings[e.side]; if (!s) return; s.id = e.id; s.list.push(M.play('blaze', { at: t, from: .3, db: -9, rate: .62 * near(.03), pan: pan(e.x), low: 1300, rise: .14, last: .4, fall: .12 })) },
     swingPause(e, t) {
       const s = swings[e.side], move = s && known(s, cast[e.side]); if (!move) return
       quiet(e.side, t)
@@ -160,7 +162,7 @@ export function createFight(M) {
       if (e.look === 'lightning') {
         quiet(e.side, t)
         // the ball does not crack like a bolt: it is let go, and hums on its way
-        if (e.hot && !e.signature) { const k = .9; M.play('flare', { at: t, db: -2, rate: .78 * k * near(.04), pan: p, to: p + dir * .2, last: .7, fall: .4 }); M.play('boom', { at: t, db: -8, rate: 1.1 * k * near(.04), pan: p, low: 900, last: .5, fall: .3 }); return }
+        if (e.ball) { const k = e.hot ? .9 : 1.08; M.play('flare', { at: t, db: -2, rate: .78 * k * near(.04), pan: p, to: p + dir * .2, last: .7, fall: .4 }); M.play('boom', { at: t, db: -8, rate: 1.1 * k * near(.04), pan: p, low: 900, last: .5, fall: .3 }); return }
         M.play('sparks', { at:t, db:-4, rate:e.signature ? 1.4 : 1.72, high:1200, pan:p, to:p+dir*.32, last:.28, fall:.13 })
         M.play('flare', { at:t, db:-5, rate:1.45, pan:p, to:p+dir*.5, last:.22, fall:.11 })
         M.play('boom', { at:t+.022, db:e.signature ? -8 : -12, rate:e.signature ? .88 : 1.26, pan:p, low:900, last:.42, fall:.2 })

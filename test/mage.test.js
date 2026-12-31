@@ -37,6 +37,18 @@ test('Dawn Mage keeps her kit in either cast and charges a bolt on the clean fou
   }
 })
 
+test('the string ends in the charged bolt as well when the button is kept down or her ball hangs in the air', () => {
+  for (const side of [0, 1]) for (const [kept, ball] of [[true, false], [false, true], [true, true]]) {
+    const { m, p, step, heard } = fight({ side }), back = side ? R : L, buttons = [A, A | B, C, back | S]
+    if (ball) m.shots.push({ ...p.d.moves.bSS.shots[0], side, who: p.who, x: side ? 3 : -3, prevX: 0, y: 1.6, dir: side ? 1 : -1, t: 0, id: 99 })
+    for (let t = 0; t < 145; t++) step(buttons[t] ?? (kept && t < 90 ? back | S : 0))
+    assert.deepEqual(heard('hit').map(e => e.combo), [1, 2, 3, 4])
+    assert.equal(heard('hit')[3].signature, true)
+    assert.equal(heard('hit')[3].source, 'bS')
+    assert.equal(heard('grow').length, 0)
+  }
+})
+
 test('jab repeats from partial recovery, holding a key never repeats and a parry clears the string', () => {
   const jab = fight(), held = fight(), parry = fight()
   let short = null

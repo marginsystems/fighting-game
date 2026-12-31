@@ -78,7 +78,8 @@ test('every move starts from plain button input', () => {
   for (const who of KITS) for (const [id, d] of Object.entries(FIGHTERS[who].moves)) for (const side of d.again ? [] : [0, 1]) {
     const m = setup(side ? 'sable' : who, side ? who : 'mako', 3), f = m.f[side], give = (k) => m.step(side ? 0 : k, side ? k : 0); f.meter = id === 'T' ? 3 : id.endsWith('+') ? 1 : 0
     if (id[0] === 'j') { give(U); for (let i = 0; i < 12; i++) give(0) }
-    give(keysOf(id, f.face)); assert.equal(f.id, id, `${who} ${id} on side ${side}`)
+    give(keysOf(id, f.face)); if (Object.values(FIGHTERS[who].moves).some((e) => e.keep?.[1] === id)) for (let i = 0; i < 20; i++) give(keysOf(id, f.face))          // this one is there for who keeps the button down
+    assert.equal(f.id, id, `${who} ${id} on side ${side}`)
   }
 })
 test('two buttons together throw, also when they are not pressed quite at once', () => {

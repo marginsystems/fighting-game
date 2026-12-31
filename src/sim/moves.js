@@ -19,7 +19,8 @@ import { createMage } from '../../ranger/rules.js'
 //   drops: [{ mark, at, fall, wide, ... }]: something heavy that hangs from the crane. On step `mark` the place is chosen, where the other one stands right then, on step `at` it is let go, and `fall` steps later it is down. It reaches `wide` metres to each side and breaks on whatever it meets. Who is stopped before `at` lets nothing fall. With `armor` the first blow does not stop them
 //   coals: { at, from, to, lit, life, touches, dmg, stun }: on step `at` burning coals lie on the floor between `from` and `to` metres in front of them, unless the blow of the move was blocked. `lit` steps later they have caught, and burn until step `life`. Whoever of the other side has a foot on that floor burns it, whatever they do, and hops out the shorter way: no guard helps against a floor. After so many `touches` the strip is used up. A body that lies on it puts it out
 //   again: a second blow of its own on the same button, reached by `next`. It counts in full, the rest of the easy string does not
-//   one: only one own shot may fly at a time. While it does, the button gives the move named here
+//   one: only one own shot may fly at a time. While it does, the button gives the move named here. With `each` a ball counts only for a ball and a bolt only for a bolt, so the two may fly together
+//   keep: [step, id]: whoever has kept the button down until this step does the move named here from then on. Both share their clip, so nothing shows before that
 //   shots may be `tough`: such a shot goes through the first one it meets
 // FIGHTERS are the numbers of the recorded fighters, FREE those of the free bodies, whose limbs end elsewhere. Match takes one of the two (`fighters`).
 // Every fighter is a kit of numbers. The STYLE is what sounds, scenes, finishers and voices go by: two kits may share one (docs/MOCAP.md: one more fighter)

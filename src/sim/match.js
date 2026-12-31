@@ -2,7 +2,7 @@
 import { FIGHTERS, STYLE, CINEMA, FINISHERS } from './moves.js'
 
 // Goes up with every change here that can end a fight another way. Together with the tables it marks old tapes as old (src/game/replay.js), and test/kits.test.js fails when it was forgotten
-export const REVISION = 7
+export const REVISION = 8
 
 export const DT = 1 / 60, EDGE = 4.55, FAR = 5.1, BARS = 3
 // held buttons as bits. X and Y pick the first or second finisher directly (a finger on its name)
@@ -60,7 +60,7 @@ export class Fighter {
     Object.assign(this, {
       x: s * 1.25, y: 0, vx: 0, vy: 0, vy0: 0, top: 0, prevX: s * 1.25, prevY: 0, face: -s, state: 'idle', f: 0, pf: 0, seen: -1, move: null, id: null,
       hp: this.d.hp, max: this.d.hp, ghost: this.d.hp, stun: 0, stunAll: 0, dealt: 0, worn: 0, comboDamage: 0, easy: false, juggle: 0, hitDone: 0, landed: false, used: {}, carry: 0, stall: 0, lag: 0,
-      links: 0, stroke: null, stone: false, stoned: false, buf: [], trail: [], input: 0, press: null, taps: [-99, -99], tap: 0, tapT: -99, backAt: -99, backTap: -99, armorLeft: 0, invincible: 0, safe: 0,
+      links: 0, kept: false, stroke: null, stone: false, stoned: false, buf: [], trail: [], input: 0, press: null, taps: [-99, -99], tap: 0, tapT: -99, backAt: -99, backTap: -99, armorLeft: 0, invincible: 0, safe: 0,
       wallable: false, walled: false, launched: 0, bounced: false, bounceV: 0, kicked: false, hitDir: 1, level: 'mid', heavy: 0, crouched: false, kick: false, spun: false, off: false, hard: false, dead: false, beaten: false, jumpX: 0, walkDir: 0, speed: 0,
     })
   }
@@ -194,11 +194,13 @@ export class Match {
     for (let i = ordered ? 0 : f.buf.length - 1; i >= 0; i--) {
       const [n, , held] = f.buf[i]; let id = this.named(f, n, held)
       if (ordered && id === 'A' && f.id === 'A' && f.f <= 16) id = 'AA'
-      let d = f.d.moves[id]; if (d?.one && this.shots.some((s) => s.side === f.side && !s.gone)) d = f.d.moves[id = d.one]
+      let d; while ((d = f.d.moves[id])?.one && this.flies(f, d)) id = d.one
       if (d && ok(d, id, n)) { if (ordered) f.buf.shift(); else f.buf.length = 0; f.press = n; f.easy = false; return id }
     }
     return null
   }
+  // is an own shot in the air that keeps this move from beginning?
+  flies(f, d) { return this.shots.some((s) => s.side === f.side && !s.gone && (!d.each || !!s.ball === !!d.shots[0].ball)) }
   begin(f, id) {
     const prev = f.def, at = f.f
     // Charge is per fighter and only survives consecutive confirmed hits.
@@ -210,7 +212,7 @@ export class Match {
       else if (f.landed === 'hit' && f.dealt && f.id === route[f.links - 1] && id === route[f.links]) links = f.links + 1
       if (id === 'C' && f.id === 'B' && f.buf[0]?.[0] === 'S') f.buf[0][1] = this.beat
     }
-    f.go('attack', { id, links })
+    f.go('attack', { id, links, kept: !!(f.input & IN.S) })
     const d = f.def; f.move = d.clip; f.seen = -1; f.hitDone = 0; f.landed = f.turned = false; f.armorLeft = d.armor?.[2] ?? 0
     if (d.hand) {
       const hand = d.hand, linked = !!prev?.hand
@@ -290,7 +292,11 @@ export class Match {
     const victim = this.f[1 - attacker.side]; victim.juggle = victim.launched = 0; victim.walled = victim.bounced = victim.stoned = false; victim.bounceV = 0
   }
 
+  // the button is still down: from this step on it is the other move, in the same cast
+  grow(f, at, id) { if (f.seen < at && f.f >= at && !this.flies(f, f.d.moves[id])) { f.id = id; this.send('grow', { kit: f.kit, side: f.side, id, x: f.x, y: f.y + 1 }) } }
   attack(f, o, live) {
+    if (f.kept && !(f.input & IN.S)) f.kept = false
+    if (f.kept && f.def.keep) this.grow(f, ...f.def.keep)
     const d = f.def, was = f.seen, t = f.f, first = d.hits[0], at = (x) => was < x && t >= x
     if (f.stall > 0) { f.stall--; f.vx *= .86; return }
     // Punches can be shadow-boxed at range. A roll needs time to get
@@ -318,7 +324,7 @@ export class Match {
     for (const [a, b, v] of d.drive || []) if (t >= a && t <= b && !(f.landed && !d.hits.at(-1)?.hold && f.hitDone >= d.hits.length) && !(d.near && o.y < 1 && (o.x - f.x) * f.face > 0 && (o.x - f.x) * f.face < d.near)) f.vx = f.face * v
     if (d.rise && at(d.rise[0])) { f.vy = d.rise[1]; f.vx = f.face * d.rise[2]; f.y = Math.max(f.y, .01) }
     if (d.dive) { if (at(d.dive[0])) { f.vx = f.face * d.dive[1]; f.vy = d.dive[2] } else if (t < d.dive[0]) { f.vx *= .8; f.vy = Math.max(f.vy, 0) * .8 } }
-    for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, ...(s.look === 'lightning' && { source: f.id }), side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot, dir: f.face, signature: !!s.signature }) }
+    for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, ...(s.look === 'lightning' && { source: d.clip }), side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot, dir: f.face, signature: !!s.signature, ...(s.ball && { ball: true, r: s.r }) }) }
     if (d.statue && at(d.statue.at) && this.phase === 'fight') this.raise(f, d)
     for (const s of d.drops || []) { if (at(s.mark) && this.phase === 'fight') this.hang(f, o, d, s); if (at(s.at)) this.letGo(f, s) }
     if (d.coals && at(d.coals.at) && f.landed !== 'block' && !f.turned && this.phase === 'fight') this.lay(f, d)
@@ -661,7 +667,7 @@ export class Match {
     const met = (a) => a.state === 'attack' && a.def.hits.some((h) => { if (a.f < h.from || a.f > h.to) return false; const b = this.blowBox(a, h); return b[0] < s.x + s.r && b[2] > s.x - s.r && b[1] < s.y + s.r && b[3] > s.y - s.r })
     const why = LOST.has(f.state) ? 'lost' : met(o) ? 'struck' : ''
     if (why) { s.gone = true; this.send('burst', { x: s.x, y: s.y, look: s.look, ball: true, why, dir: -s.dir }); return }
-    if (s.sent && f.face === s.dir && met(f)) { Object.assign(s, s.sent, { sent: null, climb: null }); this.send('shot', { side: s.side, x: s.x, y: s.y, look: s.look, hot: s.hot, dir: s.dir, signature: true, sent: true }) }
+    if (s.sent && f.face === s.dir && met(f)) { Object.assign(s, s.sent, { sent: null, climb: null }); this.send('shot', { side: s.side, x: s.x, y: s.y, look: s.look, hot: s.hot, dir: s.dir, signature: !!s.signature, sent: true }) }
   }
 
   // ---- what comes from above

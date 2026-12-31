@@ -42,7 +42,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   const layer = el('div.screens'), front = el('div.screens.front'); root.append(layer); let now = null; const before = [], all = {}, screens = { all }
   // what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together
   const labels = (player = 0, device = nav.device) => (device === 'pad' ? config.pad : device === 'touch' ? config.touch : Object.fromEntries(['A', 'B', 'C', 'S', 'T', 'G'].map((k) => [k, keyName(keyToShow(config.keys[player === 1 ? 1 : 0][k]))])))
-  const signs = (steps, L, face = 1) => steps.flatMap((k) => (k === 'G' && !L.G ? ['A', '+', 'B'] : [k === 'fwd' || k === 'back' ? ((k === 'fwd') === (face > 0) ? 'right' : 'left') : k])).map((k) => (k === '+' ? el('span.plus', '+') : cap(k, L)))
+  const signs = (steps, L, face = 1) => steps.flatMap((k) => (k === 'G' && !L.G ? ['A', '+', 'B'] : [k === 'fwd' || k === 'back' ? ((k === 'fwd') === (face > 0) ? 'right' : 'left') : k])).map((k) => (k === '+' || k === 'hold' ? el('span.plus', k) : cap(k, L)))
 
   // the frame every screen shares: a dark side that keeps text readable, a heading, a body
   function sheet(name, { label, scrim = '' } = {}) {

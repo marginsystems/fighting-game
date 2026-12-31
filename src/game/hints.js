@@ -4,14 +4,15 @@ import { BARS, IN } from '../sim/match.js'
 import { plain } from '../ui/facts.js'
 
 const { L, R, D } = IN
-const skill = (f) => f.d?.moves.bS?.name          // the odd one of each fighter lies on back and special, and has its name in the table of the moves
+// the odd one of each fighter lies on back and special, and has its name in the table of the moves. Hers is there for who keeps the button down
+const kept = (f) => f.d?.moves[f.d.moves.bS?.keep?.[1]], skill = (f) => (kept(f) || f.d?.moves.bS)?.name, named = (f) => (kept(f) ? 'Hold: ' : '') + plain(skill(f))
 // k: how a button is called here, f: the fighter of the player, back, fwd: the ways as they lie right now
 const LESSONS = [
   { id: 'walk', text: (k) => `[${k('L')}] [${k('R')}] Walk` },
   { id: 'strike', text: (k) => `[${k('A')}] Strike` },
   { id: 'string', text: (k, f) => (f.kit === 'ranger' ? `[${k('A')}] [${k('B')}] [${k('C')}] Jab · cross · hook` : `[${k('A')}] [${k('A')}] [${k('A')}] Keep hitting`) },
   { id: 'special', text: (k) => `[${k('S')}] Special` },
-  { id: 'skill', has: skill, text: (k, f, back) => `[${k(back)}] + [${k('S')}] ${plain(skill(f))}` },
+  { id: 'skill', has: skill, text: (k, f, back) => `[${k(back)}] + [${k('S')}] ${named(f)}` },
   { id: 'block', text: (k, f, back) => `[${k(back)}] Hold back to block` },
   { id: 'throw', text: (k, f, back, fwd, alone) => `[${k('G')}] ${alone ? 'Throw, up close' : 'Throw a blocker'}` },
   // these never come by themselves, only at their moment
@@ -109,8 +110,9 @@ export function createHints({ say, label, memory }) {
       if (name === 'throw') e.side === 0 ? learn('throw') : need('tech')
       if (name === 'parry' && e.tech && e.side === 0) learn('tech')
       if (name === 'super' && e.side === 0) learn('super')
+      if (name === 'grow' && e.side === 0) learn('skill')
       if (name === 'swing' && e.side === 0) {
-        if (/^bS/.test(me.id)) learn('skill'); else if (e.special) learn('special')
+        if (/^bS/.test(me.id)) { if (!me.def?.keep) learn('skill') } else if (e.special) learn('special')
         else if (me.def?.hits.length && foe) { wide = tooFar(me, foe) ? wide + 1 : 0; if (wide > 2) need('close') }
       }
     },
@@ -141,7 +143,7 @@ const TIPS = [
   { id: 'wall', n: (c) => c.walls - 2, share: (c) => .15 + .5 * c.walls / (c.walls + c.landed), text: (k) => `[${k('G')}] Throw a blocker`, why: (c) => `${c.foe} blocked ${c.walls} of your ${c.walls + c.landed} attacks` },
   { id: 'far', n: (c) => c.wide - 3, share: (c) => .15 + .5 * c.wide / c.struck, text: (k) => `[${k('R')}] Step closer, then strike`, why: (c) => `${c.wide} of your ${c.struck} attacks were too far away` },
   { id: 'full', n: (c) => c.full - 3, share: () => .4, text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}`, why: (c) => `Your meter was full for ${Math.round(c.full)} seconds` },
-  { id: 'skill', n: (c) => (c.skills ? 0 : 2), share: () => .2, has: skill, text: (k, f) => `[${k('L')}] + [${k('S')}] ${plain(skill(f))}`, why: () => 'You did not use it in this fight' },
+  { id: 'skill', n: (c) => (c.skills ? 0 : 2), share: () => .2, has: skill, text: (k, f) => `[${k('L')}] + [${k('S')}] ${named(f)}`, why: () => 'You did not use it in this fight' },
 ]
 export function createAdvice({ label }) {
   let c = null, m = null, last = '', cause = null
@@ -159,7 +161,8 @@ export function createAdvice({ label }) {
       if (name === 'block') e.side === 0 ? c.blocked++ : c.walls++
       if (name === 'throw' && e.side === 1) c.thrown++
       if (name === 'super' && e.side === 0) c.supers++; if (name === 'super' && e.side === 1) cause = 'super'
-      if (name === 'swing' && e.side === 0) { if (/^bS/.test(me.id)) c.skills++; if (!e.special && !me.def.grab && me.def.hits.length) { c.struck++; if (tooFar(me, foe)) c.wide++ } }
+      if (name === 'grow' && e.side === 0) c.skills++
+      if (name === 'swing' && e.side === 0) { if (/^bS/.test(me.id) && !me.def?.keep) c.skills++; if (!e.special && !me.def.grab && me.def.hits.length) { c.struck++; if (tooFar(me, foe)) c.wide++ } }
     },
     update(real) { if (c && m.phase === 'fight' && !c.supers && m.f[0].meter >= BARS) c.full += real },
     // foe: the name of the other one. The same advice twice in a row counts for less, somebody who read it already knows it

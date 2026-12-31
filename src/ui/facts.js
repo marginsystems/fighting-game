@@ -26,14 +26,14 @@ export const strengths = (who, among = WHO) => { const f = FIGHTERS[who], of = (
 const TITLE = { A: 'Light', AA: 'Light again', B: 'Medium', C: 'Heavy', dA: 'Low light', dB: 'Sweep', dC: 'Launcher', jA: 'Air light', jB: 'Air medium', jC: 'Air heavy', G: 'Throw' }
 export const titled = (who, id) => { const n = FIGHTERS[who]?.moves[id]?.name; return n ? plain(n) : TITLE[id] || plain(id) }
 // what to press for a move. A name with + is the version with fire, it has its own button
-const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => { if (id === 'AA') return ['A', 'A']; const way = { d: 'down', f: 'fwd', b: 'back', j: 'up' }[id[0]]; return way ? [way, button(id)] : [button(id)] }
+const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => { if (id === 'AA') return ['A', 'A']; if (id === 'bSS') return ['back', 'hold', 'S']; const way = { d: 'down', f: 'fwd', b: 'back', j: 'up' }[id[0]]; return way ? [way, button(id)] : [button(id)] }
 // the odd one of a fighter, on back and special. Who has none shows what the special button does
-export const oddOne = (who) => { const id = ['bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name); return id ? { id, name: titled(who, id), steps: presses(id) } : null }
+export const oddOne = (who) => { const id = ['bSS', 'bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name); return id ? { id, name: titled(who, id), steps: presses(id) } : null }
 const signed = (n) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
 const all = (m) => [...m.hits, ...m.shots], some = (m, k) => all(m).some((h) => h[k]), low = (m) => all(m).some((h) => h.level === 'low'), over = (m) => m.hits.some((h) => h.level === 'over'), runs = (m) => m.drive?.some((d) => d[2] > 2)
 // what a skill does, in a few plain words. They come from the data of the move, the first line that fits says it, so a new skill has its words at once. A move nothing fits stays without
 const SAYS = [
-  [(m) => m.gone, 'Gone, then behind them.'], [(m) => m.statue, 'Leaves a stone trap behind.'], [(m) => m.drops, 'Iron falls where they stand.'], [(m) => m.coals, 'Leaves fire on the floor.'], [(m) => m.shots.some((s) => s.ball), 'A slow ball. Punch it to send it off.'], [(m) => m.hits[0]?.haul, 'Tears the floor toward you.'], [(m) => m.evade, 'Rolls under a blow.'],
+  [(m) => m.gone, 'Gone, then behind them.'], [(m) => m.statue, 'Leaves a stone trap behind.'], [(m) => m.drops, 'Iron falls where they stand.'], [(m) => m.coals, 'Leaves fire on the floor.'], [(m) => m.shots.some((s) => s.ball), 'A slow ball. Punch it to shoot it.'], [(m) => m.hits[0]?.haul, 'Tears the floor toward you.'], [(m) => m.evade, 'Rolls under a blow.'],
   [(m) => m.grab && m.drive, 'Runs in, grabs through a block.'], [(m) => m.grab, 'Grabs through a block.'], [(m) => m.super && !m.hits.length, 'One huge shot.'], [(m) => m.super, 'Runs in. Nothing hits harder.'],
   [(m) => m.air && over(m), 'Dives. Beats a crouching block.'], [over, 'Beats a crouching block.'],
   [(m) => !m.hits.length && low(m), 'Flies low and trips them.'], [(m) => !m.hits.length && m.shots.length, 'Flies across the hall.'], [(m) => m.quakeAt, 'Quake. Beats a standing block.'], [low, 'Low. Beats a standing block.'],
@@ -43,7 +43,7 @@ const SAYS = [
 const does = (m) => SAYS.find(([fits]) => fits(m))?.[1] || ''
 // the version with fire says only what the plain one does not
 export const says = (who, id) => { const { [id]: m, [id.replace('+', '')]: plain } = FIGHTERS[who].moves; return !(m?.special || m?.super) || (m !== plain && plain && does(m) === does(plain)) ? '' : does(m) }
-const GROUPS = [['Special', ['S', 'bS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Blows', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC']]]
+const GROUPS = [['Special', ['S', 'bS', 'bSS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Blows', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC']]]
 export const moveList = (who) => GROUPS.map(([group, ids]) => [group, ids.filter((id) => FIGHTERS[who].moves[id]).map((id) => {
   const d = frameData(who, id), m = FIGHTERS[who].moves[id]; return { id, name: titled(who, id), says: says(who, id), steps: presses(id), damage: d.damage, start: d.start, even: signed(d.block), guard: { low: 'Low', over: 'High', grab: 'Throw' }[d.level] || 'Any' }
 })])

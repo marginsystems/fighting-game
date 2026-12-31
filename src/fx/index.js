@@ -251,16 +251,17 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
       flash.add(FAN, e.x, e.y, .3, dx, dy, 0, .07, .24 * k, .4 * k, 1.1, .8, .9, 1, .5); light(e.x, e.y, .5, [.75, .87, 1], .7 * k, 3, 18); warp.add(SHOCK, e.x, e.y, .1, dx, dy, 0, .10, .05, .45 * k, .8)
     },
     // somebody throws. What is thrown at a body right in front of it never flies in any picture: then this is all the hit knows about it
-    shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature }) {
+    shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature, ball }) {
       const q = sent[side]; if (!q) return
       q.look = look; q.hot = !!hot; q.r = look === 'arrow' ? ARROW : radius || (hot ? SIZE * 1.3 : SIZE)
-      if (q.round && !signature) lightning.leave(x, dir, radius || .25); else if (look === 'lightning' && Number.isFinite(x) && Number.isFinite(y)) lightning.discharge({ x, y, dir }, signature ? .68 : .44)
+      if (ball) lightning.leave(x, dir, radius || .25); else if (look === 'lightning' && Number.isFinite(x) && Number.isFinite(y)) lightning.discharge({ x, y, dir }, signature ? .68 : .44)
     },
     // casts: what somebody has in mind who begins a move. The ball of lightning is wound up in another way than the bolt
-    casts(side, shot) { if (sent[side]) sent[side].round = shot?.ball ? shot.r : 0 },
+    // from: so far the wind-up has come already when it turns out to be a ball
+    casts(side, shot, from = 0) { if (sent[side]) Object.assign(sent[side], { round: shot?.ball ? shot.r : 0, from }) },
     arc(side, where, k, dir, signature) {
       palm(where, 'L', left); palm(where, 'R', right)
-      lightning.charge(side, left, right, k, dir, signature, signature ? 0 : sent[side]?.round)
+      lightning.charge(side, left, right, k, dir, signature, signature ? 0 : sent[side]?.round, sent[side]?.from)
     },
     bolts: lightning.draw,
     // what the skills throw: see craft.js. draw: a bow of fire between the hands of somebody, once per picture until it is let go

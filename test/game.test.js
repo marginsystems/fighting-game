@@ -80,12 +80,14 @@ test('a hint stays until it is done or closed, and each comes only once', () => 
   t.lands(1, 'A'); run(2); assert.match(now(), /Strike/, 'the other one landed it'); t.lands(0, 'A'); run(2); assert.match(now(), /Keep/); h.close(); run(2); assert.match(now(), /Special/); assert.ok(t.knows('walk'))
   const again = lessons({ memory: t.memory }); again.h.on = true; again.run(3); assert.match(again.now(), /Special/, 'goes on where it was'); again.h.again(); again.run(3); assert.match(again.now(), /Walk/); again.h.on = false; assert.equal(again.now(), '')
 })
+// hers is there for who keeps the button down
+const skillOf = (kit) => { const { moves } = FIGHTERS[kit], kept = moves[moves.bS?.keep?.[1]]; return kept ? `hold: ${kept.name}` : moves.bS?.name }
 test('every fighter comes to the end of the path, and the skill on back and special has its name from the moves', () => {
   for (const kit of Object.keys(FIGHTERS)) {
-    const t = lessons({ kit, foe: kit === 'vesper' ? 'sable' : 'vesper', knows: ['walk', 'strike', 'string'] }), { h, m, run, now } = t, name = FIGHTERS[kit].moves.bS?.name; h.on = true; run(3); assert.match(now(), /^\[S\] Special$/); t.swing(0, 'S'); run(3)
+    const t = lessons({ kit, foe: kit === 'vesper' ? 'sable' : 'vesper', knows: ['walk', 'strike', 'string'] }), { h, m, run, now } = t, name = skillOf(kit); h.on = true; run(3); assert.match(now(), /^\[S\] Special$/); t.swing(0, 'S'); run(3)
     if (name) {
       assert.equal(now().toLowerCase(), `[l] + [s] ${name.toLowerCase()}`); m.f[0].face = -1; run(.1); assert.match(now(), /^\[R\]/, 'back is on the other side now'); m.f[0].face = 1
-      t.swing(1, 'bS'); t.swing(0, 'S'); run(2); assert.match(now(), /\+ \[S\]/, 'that was not it'); t.swing(0, 'bS'); run(3)
+      t.swing(1, 'bS'); t.swing(0, 'S'); run(2); assert.match(now(), /\+ \[S\]/, 'that was not it'); t.swing(0, 'bS'); if (FIGHTERS[kit].moves.bS.keep) { run(2); assert.match(now(), /Hold/, 'a tap is only the bolt'); h.hear('grow', { side: 0 }) } run(3)
     }
     assert.match(now(), /block/, kit); t.stopped(1, 'A'); run(3); assert.match(now(), /Throw/); h.hear('throw', { side: 0 }); run(3); assert.equal(now(), ''); assert.ok(!t.said.some((x) => /undefined|null/.test(x)))
   }
@@ -159,7 +161,7 @@ test('a lost fight ends with the one thing that would have helped most, and the 
 })
 test('the second loss teaches something else, and the skill of the fighter is what is left', () => {
   const t = lostFight(), play = () => { t.advice.start(t.m); t.swings('bS'); t.times(5, () => t.takes('A')); t.times(3, () => t.takes('A', { counter: true })) }; play(); assert.match(t.tell().text, /Hold back/); play(); assert.match(t.tell().text, /Block first/); play(); assert.match(t.tell().text, /Hold back/)
-  for (const kit of Object.keys(FIGHTERS)) { const u = lostFight({ kit, foe: kit === 'mako' ? 'sable' : 'mako' }), tip = u.tell(), name = FIGHTERS[kit].moves.bS?.name; if (name) assert.equal(tip.text.toLowerCase(), `[l] + [s] ${name.toLowerCase()}`); else assert.equal(tip, null, 'nothing happened, nothing to say') }
+  for (const kit of Object.keys(FIGHTERS)) { const u = lostFight({ kit, foe: kit === 'mako' ? 'sable' : 'mako' }), tip = u.tell(), name = skillOf(kit); if (name) assert.equal(tip.text.toLowerCase(), `[l] + [s] ${name.toLowerCase()}`); else assert.equal(tip, null, 'nothing happened, nothing to say') }
 })
 test('a super of the rival is nobody\'s mistake, and what comes after the round does not count', () => {
   const t = lostFight(); t.swings('bS'); t.hear('super', { side: 1 }); t.m.f[1].id = 'T'; t.hear('hit', { side: 0, by: 1, dmg: 0, combo: 1, opener: true, move: 'T' }); t.times(9, () => t.takes('T', { scene: 'steelmill', dmg: 90 })); t.m.phase = 'ending'; t.times(5, () => t.takes('A')); assert.equal(t.tell(), null)

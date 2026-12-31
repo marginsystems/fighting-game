@@ -74,6 +74,7 @@ export class Skills {
     events.on('haul', (e) => this.fx.deck.pull(e.side, e.x, e.face, e.reach, e.hot)); events.on('tow', (e) => this.fx.deck.tow(e.side, e.from, e.by))
     // the storm: a ball is wound up in another way than a bolt
     events.on('swing', (e) => this.fx.casts?.(e.side, FIGHTERS[e.kit]?.moves[e.id]?.shots[0]))
+    events.on('grow', (e) => { const { [e.id]: m, bS } = FIGHTERS[e.kit].moves, s = m.shots[0]; this.fx.casts?.(e.side, s, bS.keep[0] / s.at) })
     // the coals: they lie, somebody burns their feet, they are out
     events.on('coals', (e) => this.fx.coals.lay(e.side, e)); events.on('scorch', (e) => { this.fx.coals.scorch(e); this.trod = e.x }); events.on('quench', (e) => this.fx.coals.quench(e.side, e.why, this.trod))
     events.on('petrify', (e) => craft.crust(where(e.side), 0, 0)); events.on('hit', (e) => { if (e.stone) craft.crust(where(e.side), .9, e.dir || 1) })

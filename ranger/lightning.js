@@ -4,15 +4,23 @@ import { FOOTWORK } from './footwork.js'
 // the extended open palms, while the feet keep the same ball contacts.
 const guard = FOOTWORK.walkF.keys[0][1]
 export const BOLT = {
-  name: 'Lightning Bolt', clip: 'lightning', total: 44, one: 'S', special: true, hits: [],
+  name: 'Lightning Bolt', clip: 'lightning', total: 44, one: 'S', each: true, keep: [14, 'bSS'], special: true, hits: [],
   shots: [{ at: 17, x: .7, y: 1.25, v: 7.6, r: .205, life: 1.2,
     dmg: 74, stop: 8, stun: 24, guard: 16, push: 3.1, level: 'mid', kind: 'solid', look: 'lightning' }]
 }
 
-// One bar: the same cast lets go of a slow ball instead. It rises to the height of a head and floats across, so it is there to be ducked, blocked or struck: nobody can jump it.
+// Whoever keeps the button down through the cast (`keep`) lets go of a slow ball instead. It rises to the height of a head and floats across, so it is there to be ducked, blocked or struck: nobody can jump it.
 // ball: any blow of the other one bursts it, and it goes out when she is struck herself. climb: how high it rises, and how fast (metres per step). sent: what it becomes when she strikes it on herself
+// Without a bar it has to grow first: from the step on where the bolt would nearly be gone she holds it between her palms for a moment longer
 export const BALL = {
-  name: 'Ball Lightning', clip: 'lightning', total: 42, one: 'S', special: true, cost: 1, hits: [],
+  name: 'Ball Lightning', clip: 'lightning', total: 44, pace: [[14, 17, .35], [18, 44, 1.2]], one: 'bS', each: true, special: true, hits: [],
+  shots: [{ at: 17, x: .7, y: 1.25, v: 1.5, r: .21, life: 2.2, ball: true, climb: [1.6, .02], ahead: .62,
+    dmg: 56, stop: 7, stun: 24, guard: 16, push: 1.2, level: 'mid', kind: 'solid', look: 'lightning',
+    sent: { ball: false, t: 0, v: 7.6, dmg: 78, stop: 8, guard: 16, push: 3.1 } }]
+}
+// One bar: at once, bigger, it goes on through the first shot it meets, and its current holds whoever it catches for long enough to be struck again
+export const FULL_BALL = {
+  name: 'Ball Lightning', clip: 'lightning', total: 42, one: 'bS', each: true, special: true, cost: 1, hits: [],
   shots: [{ at: 17, x: .7, y: 1.25, v: 1.5, r: .25, life: 2.8, ball: true, climb: [1.62, .02], ahead: .66, tough: 1,
     dmg: 66, stop: 8, stun: 42, guard: 24, push: .8, level: 'mid', kind: 'solid', look: 'lightning',
     sent: { ball: false, tough: 0, signature: true, t: 0, v: 8.6, dmg: 104, stop: 11, stun: 28, guard: 16, push: 4.2, kind: 'heavy' } }]
@@ -23,7 +31,7 @@ export const BALL = {
 export function stormbreak(bolt) {
   const retreat = .68, x = t => retreat * t * t * (3 - 2 * t)
   const drive = Array.from({ length: 13 }, (_, i) => [i + 1, i + 1, 60 * (x(i / 13) - x((i + 1) / 13))])
-  return { ...bolt, signature: true, name: 'Stormbreak', drive, retreat,
+  return { ...bolt, keep: null, signature: true, name: 'Stormbreak', drive, retreat,
     shots: bolt.shots.map(s => ({ ...s, signature: true, v: 11, dmg: 110, stop: 11, kind: 'heavy' })) }
 }
 

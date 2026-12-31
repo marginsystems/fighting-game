@@ -55,12 +55,12 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
 }
 
 const TITLE = { A: 'Quick blow', AA: 'Second quick blow', B: 'Strong blow', C: 'Heavy blow', dA: 'Low quick blow', dB: 'Sweep', dC: 'Launcher', jA: 'Quick blow in the air', jB: 'Strong blow in the air', jC: 'Heavy blow in the air', G: 'Throw' }
-const ORDER = ['A', 'AA', 'B', 'C', 'fC', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'bS', 'dS', 'jS', 'S+', 'fS+', 'bS+', 'dS+', 'jS+', 'T']
+const ORDER = ['A', 'AA', 'B', 'C', 'fC', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC', 'G', 'fG', 'S', 'fS', 'bS', 'bSS', 'dS', 'jS', 'S+', 'fS+', 'bS+', 'dS+', 'jS+', 'T']
 // the move list of a fighter: what to press and what it does. keys: words the interface turns into signs
 export function moveList(kit) {
   const who = kitIn(table.fighters ?? FIGHTERS, kit)
-  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'b' ? ['back'] : n[0] === 'j' ? ['air'] : n === 'AA' ? ['A'] : []), b] }
-  const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => { const d = FIGHTERS[who].moves[id]; return { id, title: d.name || TITLE[id], hot: d.hot, special: !!(d.special || d.super), keys: words(id), ...frameData(who, id) } })
+  const words = (id) => { const n = id.replace('+', ''), b = id.endsWith('+') ? 'T' : n.at(-1); return [...(n[0] === 'd' ? ['down'] : n[0] === 'f' ? ['fwd'] : n[0] === 'b' ? ['back'] : n[0] === 'j' ? ['air'] : n === 'AA' ? ['A'] : []), b] }, kept = (id) => (Object.values(FIGHTERS[who].moves).some((m) => m.keep?.[1] === id) ? ['hold'] : [])
+  const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => { const d = FIGHTERS[who].moves[id]; return { id, title: d.name || TITLE[id], hot: d.hot, special: !!(d.special || d.super), keys: [...words(id).slice(0, -1), ...kept(id), ...words(id).slice(-1)], ...frameData(who, id) } })
   return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }
 }
 // combos worth learning, from easy to hard. ^ : jump after them. Every one is played by test/first.test.js, press by press

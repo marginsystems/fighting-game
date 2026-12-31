@@ -1,4 +1,4 @@
-import { BALL, BOLT, stormbreak, TEMPEST } from './lightning.js'
+import { BALL, BOLT, FULL_BALL, stormbreak, TEMPEST } from './lightning.js'
 import { moves } from './runtime/moves.mjs'
 import { FOOTWORK_SPEED } from './footwork.js'
 
@@ -15,6 +15,7 @@ export function createMage(base, recorded){
   const string=['AA','B','C','dA','dB','dC']
   const kit={
     bS:{...BOLT},
+    bSS:{...BALL},
     T:{...TEMPEST},
     A:punch(1,.865,1.54,'light',39,6,17,.7,.37,string),
     AA:punch(1,.865,1.54,'light',27,5,16,.5,.22,string.slice(1)),
@@ -47,7 +48,7 @@ export function createMage(base, recorded){
   }
   kit['S+']=armoredKick(kit.S,{wall:true,push:5,dmg:126})
   kit['fS+']=armoredKick(kit.fS,{trip:[3.6,5],dmg:150})
-  kit['bS+']={...BALL}
+  kit['bS+']={...FULL_BALL}
   // Down + meter casts an uppercut. Down + special remains the roll.
   // Match.named and keysOf use dS+ for this input on every fighter.
   kit['dS+']={...kit.dC,name:'Rising uppercut',hot:true,special:true,cost:1,
@@ -60,6 +61,7 @@ export function createMage(base, recorded){
     d.motion=d.clip
     d.clip=id.replace('+','')
   }
+  kit.bSS.clip='bS'          // one cast, whichever of the two comes out of it
   kit.bS.charged=stormbreak(kit.bS)
   // The inherited jumps use the free-body rig and the recorded contact
   // heights. Keep these copies separate from Sable's unchanged tables.

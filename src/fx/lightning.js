@@ -159,11 +159,11 @@ export function createLightning(group, light, flash) {
     }
   }
 
-  function charge(side,l,r,k,dir,signature,round=0,now=0) {
+  function charge(side,l,r,k,dir,signature,round=0,from=0) {
     if (k<.12) return
     if (round) {
-      // the ball comes to be between the palms, and both hands feed it
-      const x=(l[0]+r[0])/2+dir*.05, y=(l[1]+r[1])/2+.02, z=(l[2]+r[2])/2, size=round*(.10+.72*k*k)
+      // the ball comes to be between the palms, and both hands feed it. from: so far the bolt was wound up before it became one
+      const x=(l[0]+r[0])/2+dir*.05, y=(l[1]+r[1])/2+.02, z=(l[2]+r[2])/2, g=Math.max(0,(k-from)/(1-from)), size=round*(.10+.72*(from?g:k*k))
       shine(x,y,side,2.4*k*k)
       seal(x+dir*.06,y,z,dir,round*(1.5-.45*k),k*2.4,.35+.75*k)
       globe(x,y,z,size,Math.floor(k*14),.35+.65*k)
