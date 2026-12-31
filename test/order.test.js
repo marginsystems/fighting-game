@@ -49,9 +49,9 @@ test('a moving part gets the turn of the depth where its machine stands, and its
   const near = walls([-1]), far = walls([-9, -8]), was = [...far.geometry.index.array]; turn(near, -1); turn(far, -8.5); assert.deepEqual([...far.geometry.index.array], was); assert.ok(near.renderOrder < FLOOR && FLOOR < far.renderOrder); const behind = far.renderOrder; turn(far, -8); assert.ok(FLOOR < far.renderOrder && far.renderOrder < behind); turn(far, 3); assert.ok(far.renderOrder < near.renderOrder)
 })
 
-test('the crowd is drawn row by row, everybody once, from near to far, and the back wall after the front row', () => {
-  const z = [-12.3, -5.2, -6.4, -3.5, -12.2, -5.5], all = inRows([0, 1, 2, 3, 4, 5], (i) => z[i]); assert.deepEqual(all.map((r) => r.mine), [[3, 1, 5], [2], [4, 0]])
-  const turns = all.map((r) => { const m = walls([0]); turn(m, r.z); return m.renderOrder }); assert.ok(turns[0] < turns[1] && turns[1] < turns[2]); assert.deepEqual(inRows([4], (i) => z[i]), [{ mine: [4], z: -12.2 }]); assert.deepEqual(inRows([], (i) => z[i]), [])
+test('the crowd is drawn row by row, everybody once, from near to far, and somebody behind the camera does not pull the first row to the front', () => {
+  const z = [-12.3, -5.2, -6.4, -3.5, -12.2, -5.45, 13.2], all = inRows([0, 1, 2, 3, 4, 5, 6], (i) => z[i]); assert.deepEqual(all, [{ mine: [6, 3, 1, 5], z: -5.45 }, { mine: [2], z: -6.4 }, { mine: [4, 0], z: -12.3 }])
+  const at = (z) => { const m = walls([0]); turn(m, z); return m.renderOrder }, turns = all.map((r) => at(r.z)); assert.ok(turns[0] < turns[1] && turns[1] < turns[2] && at(-5) < turns[0] && turns[0] < FLOOR); assert.deepEqual(inRows([], (i) => z[i]), [])
 })
 
 test('the chest of a worker is drawn before his back', () => { const m = walls([-.2, .1, -.05, .3]); frontFirst(m.geometry); assert.deepEqual([...new Set(depth(m))].map((z) => +z.toFixed(2)), [.3, .1, -.05, -.2]) })

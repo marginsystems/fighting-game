@@ -52,11 +52,11 @@ export function zones(mesh, fine = true) {
 export function turn(mesh, z) { mesh.renderOrder = turnOf(zoneOf(z), z) }
 
 // The crowd stands in rows: behind the front barrier, a step behind that, and far away at the back wall. Each kind of worker stands in all of them, so one draw for a kind worked out men at the wall whom the front row of the next kind then covered.
-// all: numbers of workers, deep: how deep one stands. Gives the rows that somebody stands in, each from near to far, with the depth of its middle
+// all: numbers of workers, deep: how deep one stands. Gives the rows that somebody stands in, each from near to far, with the depth of its last man: the first row also holds everybody at the sides and on the gallery behind the camera, so its middle would say nothing
 const ROWS = [-6, -9]
 export function inRows(all, deep) {
   const out = []; for (const i of [...all].sort((a, b) => deep(b) - deep(a))) { const r = ROWS.filter((z) => deep(i) < z).length; (out[r] ||= []).push(i) }
-  return out.filter(Boolean).map((mine) => ({ mine, z: mine.reduce((s, i) => s + deep(i), 0) / mine.length }))
+  return out.filter(Boolean).map((mine) => ({ mine, z: deep(mine[mine.length - 1]) }))
 }
 
 // a worker of the crowd looks at the fight and so at the camera: his chest is drawn before his back, and the outside of a sleeve before its inside. Corners in the pose of the file, z to the front
