@@ -39,3 +39,16 @@ test('the wait asks only for the oldest program that is not done, takes newcomer
   gl.info.programs = [a, c, d]; c.ok = true; await until(() => d.asked > 1); assert.equal(over, false)
   d.ok = true; await wait; assert.deepEqual([a, b, c, d].map((p) => p.known), [1, 0, 1, 1]); assert.ok(said.every((k) => k >= 0 && k <= 1))
 })
+
+test('while others are still being built, what is done is drawn with once, and only once', async () => {
+  const made = (name) => ({ name, ok: false, isReady() { return this.ok }, getUniforms() {}, getAttributes() {} }), [a, b, c] = ['a', 'b', 'c'].map(made), at = new Map([['skin', a], ['cloth', b], ['hall', c]]), log = []
+  const gl = { info: { programs: [a, b, c] }, getContext: () => null, properties: { get: (m) => ({ currentProgram: at.get(m) }) }, renderBufferDirect: (cam, scene, g, m) => { log.push(m) } }, real = gl.renderBufferDirect, ahead = new Ahead(gl), draw = () => { for (const m of ['hall', 'skin', 'cloth', 'new']) gl.renderBufferDirect(null, null, null, m) }
+  assert.equal(ahead.some(draw), 0); a.ok = true; assert.equal(ahead.some(draw), 1); assert.equal(ahead.some(draw), 0); assert.deepEqual(log, ['skin']); assert.equal(gl.renderBufferDirect, real)
+  assert.throws(() => ahead.some(() => { throw new Error('broken') })); assert.equal(gl.renderBufferDirect, real, 'a picture that breaks leaves nothing behind')
+  let over = false; const wait = ahead.ready(null, null, 1, draw).then(() => { over = true }), rest = () => new Promise((go) => setTimeout(go, 20))
+  c.ok = true; await rest(); assert.equal(over, false); b.ok = true; await wait; assert.ok(log.filter((m) => m === 'skin').length === 1 && !log.includes('new'))
+  const f = made('f'), g = made('g'); let looks = 0, late = false; gl.info.programs = [f, g]; f.ok = true
+  const last = new Ahead(gl).ready(null, null, 1, () => { looks++; if (!late) return false }); await rest(); assert.ok(looks > 2, 'not the time yet: asked again'); late = true; await rest(); const once = looks; await rest(); assert.equal(looks, once, 'nothing new is done: the same picture is not drawn again'); g.ok = true; await last
+  const warn = console.warn, d = made('d'), e = made('e'); let tries = 0, told = 0; console.warn = () => { told++ }; gl.info.programs = [d, e]; d.ok = true
+  try { const still = new Ahead(gl).ready(null, null, 1, () => { tries++; throw new Error('broken') }).then(() => 'all there'); await rest(); assert.equal(tries, 1, 'not again and again'); e.ok = true; assert.equal(await still, 'all there', 'the wait ends when everything is built'); assert.equal(told, 1) } finally { console.warn = warn }
+})

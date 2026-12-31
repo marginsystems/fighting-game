@@ -26,7 +26,7 @@ export class Turns {
 
 export class Ahead {
   constructor(gl) {
-    this.gl = gl; this.d3d = isDirect3D(gl); this.whole = new WeakMap(); this.box = new THREE.Scene(); this.box.matrixWorldAutoUpdate = false; this.seen = new WeakMap(); this.on = false
+    this.gl = gl; this.d3d = isDirect3D(gl); this.whole = new WeakMap(); this.box = new THREE.Scene(); this.box.matrixWorldAutoUpdate = false; this.seen = new WeakMap(); this.drawn = new WeakSet(); this.on = false
     const c = gl.getContext?.(); this.turns = this.d3d && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.dot = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(2.); }', fragmentShader: 'void main() { discard; }', depthTest: false, depthWrite: false, colorWrite: false })); this.dot.frustumCulled = false
   }
@@ -58,14 +58,22 @@ export class Ahead {
   // three.js files a program under the number of lamps, and it draws the shadows of a picture before it has counted them: in the very first one the number is 0, so whatever throws a shadow got a second program there,
   // built on the spot and never used again. Counted before, the first picture finds the programs that are there
   lamps(scene, cam) { this.box.children = []; this.gl.compile(this.box, cam, scene) }
-  // said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for
-  async ready(said, only = null, every = 16) {
+  // Draws for real, but only with programs that are done and that nobody has drawn with yet. Gives how many there were, or false when draw() says that it is not the time yet.
+  // A program that is linked is not ready to run: on a Mac the card's own code for it is made when something is drawn with it for the first time, .1 to .4 s for the skin of a fighter, one after the other on a single core.
+  // While the others are still being linked that core has nothing to do
+  some(draw) {
+    const { gl, drawn } = this, real = gl.renderBufferDirect; let n = 0, drew
+    gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { const p = gl.properties.get(material).currentProgram; if (!p || drawn.has(p) || !p.isReady()) return; drawn.add(p); n++; real.call(gl, cam, scene, geometry, material, object, group) }
+    try { drew = draw() } finally { gl.renderBufferDirect = real } return drew === false ? false : n
+  }
+  // said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for. draw: a picture whose parts are drawn as soon as they can be
+  async ready(said, only = null, every = 16, draw = null) {
     // each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second
-    const done = new Set(), here = (p) => this.gl.info.programs.includes(p), mine = () => (only || this.gl.info.programs).filter((p) => !done.has(p) && here(p)); let left = mine(); const all = left.length
+    const done = new Set(), here = (p) => this.gl.info.programs.includes(p), mine = () => (only || this.gl.info.programs).filter((p) => !done.has(p) && here(p)); let left = mine(), seen = 0; const all = left.length
     for (;;) {
       while (left.length && (!here(left[0]) || left[0].isReady())) done.add(left.shift())
       if (!left.length) { left = mine(); if (!left.length) break; continue }          // some may have come while we waited
-      said?.(Math.max(0, 1 - left.length / all)); await new Promise((go) => setTimeout(go, every))
+      said?.(Math.max(0, 1 - left.length / all)); await new Promise((go) => setTimeout(go, every)); if (draw && done.size > seen) try { const now = done.size; if (this.some(draw) !== false) seen = now } catch (e) { draw = null; console.warn('nothing is drawn ahead:', e) }          // the wait goes on all the same
     }
     // the first time a program is used the page asks the driver for everything about it, about 12 ms on Windows. Asked now, also for those that only a scene or a rare blow needs
     let n = 0; for (const p of done) { if (this.gl.info.programs.includes(p)) { p.getUniforms(); p.getAttributes() } if (++n % 6 === 0) await new Promise((go) => setTimeout(go)) }
