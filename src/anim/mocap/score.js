@@ -5,6 +5,9 @@
 // fall: the hips of a flying body come down on the curve of a thing that falls, from where they were to where they lie. Without it a leg that still hangs down holds the body up, and when it swings away the body drops
 // roll: how fast a turned body comes back flat, a share per step
 // tip: [[step, degrees], ...] how far a flying body has turned, below 0 over its back   drag: arms and legs trail behind the way it flies
+// blend: steps to enter the recording, including the first picture. settle: steps back to stance or a stride after getting up
+// afterRise: earliest picture for a low strike when the fighter is already crouched at the end of a rise
+// recover: step to start settling into the stance when the grab found nobody
 // turn: [[picture, degrees], ...] the whole body turned round on its spot, for a take that travels to one side. 90: what went to the own left goes ahead
 // legs: { take, keys, on: [[step, share], ...] } hips and legs of another take, for a run with the arms out
 // shock: a blow into the floor, its spark flies at the foot of the other one that stands nearer, not under the middle of the body
@@ -68,6 +71,9 @@ export const SCORE = {
 // Two more fighters with takes of their own. What is not here is that of their style
 SCORE.vesper = {
   ...SCORE.sable,
+  dA: { ...SCORE.sable.dA, afterRise: 15 },
+  // Fold the knees from the actual fall, drive both feet through the kick and ease into the first step.
+  rise: { take: 'up_kip', go: true, blend: 13, settle: 11, keys: [[0, 18], [3, 18.45], [9, 22.75], [18, 31.25], [25, 40], [30, 48], [32, 48.8]] },
   enter: { take: 'taunt_wrist', keys: [[0, 14], [40, 44], [72, 68]] },
   won: { take: 'taunt_wrist', keys: [[0, 8], [18, 22], [56, 44], [76, 62]], stay: [34, 56] },
   B: { take: 'snap_double', keys: [[0, 8], [9, 19], [17, 27], [34, 40]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, C: { take: 'martelo', keys: [[0, 4], [13, 14], [16, 17], [38, 33]], strikes: ['LeftFoot', 'LeftLeg'] },
@@ -107,6 +113,8 @@ SCORE.wren = {
 }
 SCORE.bram = {
   ...SCORE.mako,
+  // Meet the paired slam at picture 134 in its own facing (recorded_mako.js). A miss draws both arms back.
+  G: { take: 'a_slammer~', go: true, turn: [[0, 163.3]], blend: 7, recover: 14, keys: [[0, 132], [5, 134], [9, 135], [14, 135.5], [42, 136]] },
   enter: { take: 'roar', keys: [[0, 86], [30, 108], [76, 150]] },
   won: { take: 'roar', keys: [[0, 22], [18, 42], [26, 51], [62, 88], [80, 108], [106, 150]], stay: [100, 106] },
   A: { take: 'right_hook', keys: [[0, 0], [9, 9.5], [11, 11], [24, 24]], strikes: ['RightHand', 'RightForeArm'] }, AA: { take: 'uppercut', keys: [[0, 5], [10, 13.8], [13, 15.5], [30, 31]], strikes: ['LeftHand', 'LeftForeArm'] },

@@ -314,3 +314,91 @@ test('when a super stops a get-up the standing fighter gives way', () => {
     assert.equal(at[1 - side], 1)
   }
 })
+
+// Short recoveries are easy to miss when one picture spans two simulation steps.
+function recovery(t, who) {
+  t.mock.method(console, 'warn', () => {})
+  const score = SCORE[who], anim = new Player(bones, { [score.idle.take]: take(65), up_kip: take(60), up_stomach: take(260), a_slammer: take(190), kick_low: take(40) }, score)
+  const h = { anim, clock: 0, cycle: 0 }
+  const f = { d: FIGHTERS[who], count: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1, walkDir: 1, level: 'high', stunAll: 16 }
+  function show(state, frame = 1, move, df = 1) {
+    if (f.state !== state) f.count++
+    Object.assign(f, { state, f: frame, pf: frame - 1, move, def: f.d.moves[move] })
+    const pose = choose(h, f, 1, df, f)
+    anim.play({ ...pose, df })
+    return pose
+  }
+  return { h, f, show }
+}
+
+test('Mako settles from a hit straight into a crouch at either picture rate', (t) => {
+  const { h, show } = recovery(t, 'mako')
+  for (const idle of [[], [1], [1, 1]]) {
+    show('hit', 16)
+    for (const frame of idle) show('idle', frame, null, .5)
+    show('crouch', 1, null, idle.length ? .5 : 2)
+    assert.equal(h.anim.blend, 13)
+    assert.equal(h.anim.age, idle.length ? .5 : 2)
+  }
+  show('hit', 16)
+  show('idle')
+  show('idle', 2)
+  assert.equal(show('crouch').blend, 9)
+  show('hit', 16)
+  show('idle')
+  h.seen = false
+  assert.equal(show('crouch').blend, 9)
+})
+
+test('Vesper folds before the kick up and keeps moving through her first stride', (t) => {
+  const { h, f, show } = recovery(t, 'vesper')
+  show('down', 20)
+  const pictures = []
+  for (let i = 1; i <= 32; i++) {
+    show('rise', i)
+    pictures.push(h.anim.pic)
+  }
+  assert.ok(pictures.every((p, i) => !i || p >= pictures[i - 1]))
+  assert.ok(pictures[3] - pictures[0] < 1 && pictures.at(-1) >= 48)
+  show('idle')
+  assert.equal(show('walk').blend, 11)
+  assert.equal(h.anim.age, 1)
+  h.fell = 'thrown'
+  assert.equal(show('rise').name, 'riseFront')
+  f.walkDir = -1
+  assert.equal(show('walk').name, 'walkB')
+})
+
+test('only an immediate low kick skips the standing wind-up and it reaches the same contact picture', (t) => {
+  const { h, show } = recovery(t, 'vesper')
+  const contact = FIGHTERS.vesper.moves.dA.hits[0].from
+  show('rise', 32)
+  show('idle')
+  show('attack', 1, 'dA')
+  assert.equal(h.anim.pic, 15)
+  assert.equal(h.anim.blend, contact)
+  for (let i = 2; i <= contact + 1; i++) show('attack', i, 'dA')
+  const kick = h.anim.clips.dA
+  assert.equal(h.anim.pic, kick.map(contact))
+  show('idle')
+  show('attack', 1, 'dA')
+  assert.equal(h.anim.pic, kick.map(0))
+})
+
+test('Bram reaches the opening pose of the slam on time and pulls back on a miss', (t) => {
+  const { h, show } = recovery(t, 'bram')
+  const { at: [grab], total } = FIGHTERS.bram.moves.G
+  show('idle')
+  for (let i = 1; i <= grab; i++) show('attack', i, 'G')
+  const { anim } = h
+  assert.equal(anim.clip.take, anim.take('a_slammer~'))
+  assert.equal(anim.age, anim.blend)
+  assert.ok(Math.abs(anim.pic - 134) < .5)
+  assert.ok(Math.abs(anim.clip.turn(anim.pic) - 163.3) < .1)
+  for (let i = grab + 1; i <= total; i++) show('attack', i, 'G')
+  assert.equal(anim.clip.name, 'idle')
+  assert.equal(anim.age, anim.blend)
+  show('idle')
+  assert.ok(anim.age > anim.blend, 'returning control does not restart the stance')
+  assert.equal(SCORE.mako.G.take, 'grab_slam')
+})

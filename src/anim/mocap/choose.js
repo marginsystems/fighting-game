@@ -22,7 +22,16 @@ const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
 export function choose(h, f, a, df, foe, freeze = 0) {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1), s = f.state, C = h.anim.clips, out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' }, x = lerp(f.prevX, f.x, a); let y = lerp(f.prevY, f.y, a), low = 0; h.clock += df
-  if (h.stateKey !== s + f.count) { h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.out = h.was; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell } const gone = (x - h.from) * f.face
+  if (h.stateKey !== s + f.count) {
+    // A held input can see one tick of idle between recovery and the next move.
+    // Keep the same blend whether that tick was drawn, skipped or shown twice.
+    const follow = (h.out === 'hit' && s === 'crouch') || (h.out === 'rise' && (s === 'walk' || (s === 'attack' && C[f.move]?.afterRise)))
+    if (h.seen === false) h.out = null
+    else if (h.was !== 'idle' || !h.freshIdle || !follow) h.out = h.was
+    h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell
+  }
+  if (s === 'idle') h.freshIdle = f.f <= 1
+  const gone = (x - h.from) * f.face
   // Reactions run on real seconds during hit stop. Start after the state reset,
   // then pay the borrowed pose time back gradually so the take never backs up on release.
   if (freeze > 0 && (s === 'guard' || s === 'hit' || s === 'float')) {
@@ -60,6 +69,14 @@ export function choose(h, f, a, df, foe, freeze = 0) {
         out.reactionStep = freeze * 30
       }
       out.name = f.move; out.key = f.move + f.count; out.blend = clamp(first(f.def) * .62, h.was === 'attack' ? 4 : 3.2, 8)          // a long wind-up has time to flow out of the stance, a jab has not
+      // A successful grab has already entered its paired scene. On a miss use the remaining recovery to lower the arms.
+      if (C[f.move]?.recover && t >= C[f.move].recover) {
+        out.name = out.key = 'idle'
+        out.t = h.clock
+        out.blend = f.def.total - C[f.move].recover
+        out.contact = true
+        break
+      }
       if (falls(f, y, t)) { const n = left(f, y); if (n < 9) { out.name = 'reach'; out.key = 'reach' + f.count; out.t = 9 - n; out.blend = clamp(n, 3, 7) } } break          // the blow is over: the legs look for the floor
     case 'guard': out.t += early; out.name = f.crouched ? 'guardLow' : 'guard'; out.key = 'guard' + f.count; break
     case 'hit': {
@@ -91,8 +108,21 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   }
   // home from a blow or a hit: softly, and longer when the take still had a way to go. Who already walks or blocks does not wait for it
   if (out.key === 'idle' || s === 'walk' || s === 'crouch') { if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3); else if (h.out === 'hit' || h.out === 'guard') out.blend += 4; else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6; else if (h.out === 'land') out.blend += 4 }
+  const c = C[out.name] || C.idle
+  if (c.blend) { out.blend = c.blend; out.contact = true }
+  if (s === 'crouch' && h.out === 'hit') out.contact = true
+  if (h.out === 'rise' && (out.key === 'idle' || s === 'walk') && C.rise?.settle) {
+    out.blend = C.rise.settle
+    out.contact = true
+  }
+  // Already low after the kip. Skip the standing wind-up and finish blending by the first active step.
+  if (h.out === 'rise' && s === 'attack' && c.afterRise && t < first(f.def)) {
+    out.pic = Math.max(c.afterRise, c.map(out.t))
+    out.blend = first(f.def)
+    out.contact = true
+  }
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
-  if (low) y = Math.max(0, y - low); out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
+  if (low) y = Math.max(0, y - low); out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
 // steps a body takes to roll from the back to the belly
 const ROLL = 14
