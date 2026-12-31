@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.js'
 import { Pool, quad, layer } from './pool.js'
 
-export const BLOT = 0, BURN = 1, CRACK = 2, WET = 3, DUST = 4, SPLAT = 5, SCRAPE = 6
+export const BLOT = 0, BURN = 1, CRACK = 2, WET = 3, DUST = 4, SPLAT = 5, SCRAPE = 6, SPLIT = 7
 // iA: x, z, angle, start   iB: size, stretch, what, seed   iC: end, how strong, heat, height
 const VERT = HEAD + SHARED + /* glsl */`
 in vec2 at; in vec4 iA, iB, iC; out vec2 vAt; out vec3 vPos; flat out vec4 vHow, vWay; flat out float vAge;          // flat: a seed that is interpolated differs in its last digit from line to line, and every random number made from it flickers
@@ -25,7 +25,7 @@ float blot(vec2 p, float s, float len) {
 // blood on the floor. deep: how thick it lies, g: its slope. While it is wet the lamps stand in it as small points, then it goes dull and darker. The lamps hang over the ring: back at the wheels it is dark and hardly shines
 vec4 stain(vec2 g, vec3 eye, float deep, float a) {
   float wet = exp(-vAge * .035), ring = mix(.10, 1., smoothstep(-6.4, -4.2, vPos.z)); vec3 n = normalize(vec3(-g.x * vWay.x + g.y * vWay.y, 1., -g.x * vWay.y - g.y * vWay.x)), sh = shine(vPos, n, eye, 420.); sh = mix(vec3(sh.r + sh.g + sh.b) / 3., sh, .45); sh /= 1. + .08 * (sh.r + sh.g + sh.b); float f = 1. - max(dot(n, eye), 0.); f *= f; f *= f * f;
-  return vec4(mix(vec3(.088, .0015, .0013), vec3(.030, .0007, .0007), deep) * mix(.62, 1., wet) * mix(ring, 1., .4) * lit(vPos, n, .1) * .42 + (sh * .030 + uSky * f * .10) * ring * wet * smoothstep(.05, .5, deep), 1.) * a * mix(.72, .97, deep);
+  return vec4(mix(vec3(.088, .0015, .0013), vec3(.030, .0007, .0007), deep) * mix(1., .5, uOpen) * mix(.62, 1., wet) * mix(ring, 1., .4) * lit(vPos, n, .1) * .42 + (sh * .030 + uSky * f * .10) * ring * wet * smoothstep(.05, .5, deep), 1.) * a * mix(.72, .97, deep);
 }
 float book(vec2 q, float n) { return textureGrad(tBook, (vec2(mod(n, 8.), 7. - floor(n / 8.)) + clamp(q, .004, .996)) / 8., dFdx(q) / 8., dFdy(q) / 8.).r; }
 void main() {
@@ -33,10 +33,16 @@ void main() {
   if (kind < .5 || kind > 2.5 && kind < 3.5) {
     float a = blot(vAt, s, vWay.z), e = max(fwidth(a), .004), k = smoothstep(-e, e, a), h = clamp(a * 6., 0., 1.); vec2 g = (vec2(noise(vAt * 4. + s), noise(vAt * 4. + s + 40.)) - .5) * .9 + vAt * (1. - h) * .8;
     if (kind < .5) c = stain(g, eye, .25 + .75 * h, k); else { float dry = exp(-vAge * .35); c = vec4(shine(vPos, normalize(vec3(g.x, 1., g.y)), eye, 90.) * .05 * dry, .42 * dry) * k; }
+  } else if (kind > 6.5) {                                                               // planks that were struck: they split along their grain, each split with a beginning and an end of its own, and next to it the wood is torn open and pale
+    vec2 full = vec2(vWay.z, 1.) * vWay.w, p = vAt * full; float reach = smoothstep(1., .20, length(vAt) + (noise(vAt * 2.7 + s) - .5) * .55); if (reach < .01) discard;
+    float y = p.y + (noise(vec2(p.x * 3.3 + s, p.y * 9. + s)) - .5) * .022 + (noise(vec2(p.x * 19. + s, p.y * 31. + s)) - .5) * .007, row = floor(y / .040 + s), h = hash(row + s), away = abs((fract(y / .040 + s) - .5 - (h - .5) * .5) * .040), e = max(fwidth(p.y), 1e-4);
+    float len = full.x * (.18 + .60 * hash(row + s + 9.)), along = clamp(1. - abs(p.x - (hash(row + s + 5.) - .5) * full.x * .9) / len, 0., 1.), w = .0075 * sqrt(along) * reach * step(.42, hash(row + s + 13.)) * smoothstep(0., .10, vAge) * (.5 + noise(vec2(p.x * 13. + s, row))), gap = smoothstep(w + e, max(w - e, 0.), away) * min(1., w * 2.4 / e) * step(.0004, w);
+    float grain = mix(noise(vec2(p.x * 7. + s, p.y * 210. + s)), .5, smoothstep(.002, .008, e)), torn = max(smoothstep(w + .003 + .017 * noise(vec2(p.x * 11. + s, row + 3.)), w, away) * step(.0004, w), smoothstep(.62, .74, noise(vec2(p.x * 4.5 + s, p.y * 26. + s)) * mix(.75, 1.15, reach)) * reach);
+    c = vec4(vec3(.40, .285, .195) * lit(vPos, normalize(vec3((grain - .5) * .5 * -vWay.y, 1., (grain - .5) * .5 * vWay.x)), .1) * .22 * (.45 + .9 * grain), .80) * torn * (1. - gap) + vec4(vec3(.020, .012, .008) * uSky, .93) * gap;
   } else if (kind > 5.5) {                                                               // where a sole was driven over the plates: scratches side by side, each with a beginning and an end of its own, down to the bare metal, and between them the dirt it pushed along. It starts sharp where the foot was fastest and thins out where it stood
     float x = vAt.x * .5 + .5, y = vAt.y + (noise(vec2(vAt.x * 1.7 + s, s)) - .5) * .30, len = vWay.z * vWay.w * 2., px = fwidth(vAt.y), v = mix(noise(vec2(x * len * 11. + s, y * 9. + s * 1.3)), .5, smoothstep(.10, .45, px)), w = mix(noise(vec2(x * len * 5. + s + 30., y * 3.1 + s)), .5, smoothstep(.3, 1.2, px)), all = smoothstep(.0, .06, x) * (1. - smoothstep(.45, 1., x + (w - .5) * .5)) * smoothstep(1., .55, abs(y));
     float bare = smoothstep(.50, .70, v) * all, dirt = smoothstep(.45, .75, w) * all * (1. - bare); vec3 n = normalize(vec3((v - .5) * .12 * -vWay.y, 1., (v - .5) * .12 * vWay.x));
-    vec3 sh = shine(vPos, n, eye, 60.); sh /= 1. + .5 * (sh.r + sh.g + sh.b); c = vec4(vec3(.12, .115, .11) * lit(vPos, n, .1) * .22 + sh * .003, .40) * bare * .7 + vec4(vec3(.018, .016, .014) * lit(vPos, vec3(0., 1., 0.), .1), .55) * dirt;
+    vec3 sh = shine(vPos, n, eye, 60.); sh /= 1. + .5 * (sh.r + sh.g + sh.b); c = vec4(mix(vec3(.12, .115, .11) * lit(vPos, n, .1) * .22 + sh * .003, vec3(.50, .35, .21) * lit(vPos, n, .1) * .26, vHow.w), .40 + .25 * vHow.w) * bare * .7 + vec4(vec3(.018, .016, .014) * lit(vPos, vec3(0., 1., 0.), .1), .55) * dirt;
   } else if (kind > 4.5) {                                                               // what a torn sheet leaves: the same picture, late in its life, with gaps where the floor did not take it
     float n = floor(vHow.y * 3.999) * 12. + 6. + floor(hash(s) * 4.); vec2 q = vAt * .5 + .5, w = q + (vec2(noise(q * 5. + s), noise(q * 5. + s + 31.)) - .5) * .09; float v = book(w, n), e = max(fwidth(v), .03), cut = .46 + .34 * smoothstep(.45, .75, noise(q * 7. + s + 9.)) + .30 * smoothstep(.75, 1., length(vAt)) + .45 * smoothstep(.12, .0, q.x - .08 - .16 * noise(q * 9. + s)), k = smoothstep(cut - e, cut + e, v), d = max(1.2 / 256., max(fwidth(q.x), fwidth(q.y)));
     c = stain((vec2(book(w + vec2(d, 0.), n), book(w + vec2(0., d), n)) - v) / (d * 40.) + (vec2(noise(q * 23. + s), noise(q * 23. + s + 40.)) - .5) * .4, eye, .22 + .78 * smoothstep(.0, .30, v - cut), k);

@@ -19,7 +19,7 @@ uniform float uFar; const float STALE = 2.3;
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }          // a strong lamp must not turn smoke into coloured fog
 vec3 side(vec3 n) {
   vec3 c = mix(uGround, uSky, n.y * .5 + .5) * .7;
-  for (int i = 0; i < 3; i++) { float d = max(dot(n, uLampDir[i]), 0.); d *= d; c += uLampCol[i] * d * d; }          // steep, so that a lamp models the billows and does not fill them
+  for (int i = 0; i < 3; i++) { float e = dot(n, uLampDir[i]), d = max(e, 0.); d *= d; c += uLampCol[i] * mix(d * d, max(e + .55, 0.) * .42, uOpen); }          // steep, so that a lamp models the billows and does not fill them. In the open the sun goes through dust and comes out of it on every side
   for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - mid; float q = dot(l, l), d = max(dot(n, l) / sqrt(q + 1e-4), 0.); c += soft(uFlashCol[i], 2.2) * d * d * .28 / (q + .30); }
   return c;
 }
@@ -47,7 +47,7 @@ void main() {
 }`
 const FRAG = HEAD + /* glsl */`
 vec3 soft(vec3 c, float top) { return c / max(1., max(c.r, c.b) / top); }
-uniform sampler2D tSolid, tLitA, tLitB, tN; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint, vHot; out vec4 o;
+uniform sampler2D tSolid, tLitA, tLitB, tN; uniform float uOpen; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; in vec4 vCell, vMix, vAt, vUse; in vec3 vR, vL, vT, vB, vF, vK, vPos, vTint, vHot; out vec4 o;
 #ifdef FAR
 uniform float uFar; flat in vec2 vLens;
 #endif
@@ -67,16 +67,17 @@ void main() {
   float far = length((q - from) * vec2(1., 1. - low * .5)), h = a.g * mix(1., 1.30 - .95 * smoothstep(.08, .46, far + (n.y - .5) * .18), big) + big * .13 * smoothstep(.22, .0, far + (m.y - .5) * .20) * smoothstep(.50, .10, age) * smoothstep(.35, .70, m.x) * 2. * step(.001, vHot.x), cut = vHot.y * (.11 + .19 * n.z) - .01, late = big * smoothstep(.45, .95, age); h = max(h - cut - big * smoothstep(.58, 1.04, age) * (.10 + .85 * m.z), 0.) / max(1. - cut * 1.6, .2) * mix(1., .55 + .9 * m.z, big * .8) * thin;
   float fold = texture(tN, q * vec2(1.2, 3.7) + vAt.wz * 5.).x; fold = 1. - min(abs(fold - .5) * 3.2, 1.); h *= mix(1., .68 + .75 * fold * fold, big * smoothstep(.04, .24, age));          // a flame is thin sheets of light: they shine where they are folded, in long lines along its way. Without them a torn-off piece would be smooth like a leaf
   float top = mix(1.6, .70, smoothstep(.03, .28, age)), h4 = h / top; h4 *= h4; h /= sqrt(sqrt(1. + h4 * h4));          // only the first instant is white-hot. A rag that has flown away from the blow glows yellow, then orange: else its heart hangs in the air as a white pill
-  float body = max(a.r, min(smoothstep(.05, .30, h) * vHot.x, 1.)) * min(k, 1.);          // fire hides what is behind it as well, its faint edge does not
+  float body = max(a.r, min(smoothstep(.05, .30, h) * vHot.x, 1.)) * min(k, 1.); float day = uOpen * smoothstep(.12, .52, h) * min(vHot.x, 1.); body = max(body, day * .94);          // fire hides what is behind it as well, its faint edge does not. Before a blue sky it has to: red light on top of blue is lilac
 #ifdef FAR
   if (body < .02) discard; float away = uFar + mix(.6, 4.7, .5 - sin(asin(clamp(body * smoothstep(.15, .75, vMix.y), 0., 1.) * 2. - 1.) / 3.)); gl_FragDepth = .5 - .5 * vLens.x + .5 * vLens.y / away; o = vec4(0.); return;          // the last step darkens what stands far behind the bodies, along a smoothstep over metres. This is the same curve backwards: smoke that hides half of the wall takes away half of the dark. So there is no edge where the smoke itself has none. Near the floor it is as far as the floor
 #endif
   vec3 la = mix(texture(tLitA, q0).rgb, texture(tLitA, q1).rgb, vMix.x), lb = mix(texture(tLitB, q0).rgb, texture(tLitB, q1).rgb, vMix.x); la *= la; lb *= lb;          // light from right, left, top | front, back, below
   vec3 c = (vR * la.r + vL * la.g + vT * la.b + vB * lb.b + vK * lb.g) * .25 + vF * lb.r * .10, in4 = vec3(0.);
   for (int i = 0; i < 4; i++) { vec3 l = (uFlashAt[i].xyz - vPos) * vec3(1., 1., .3); float n = .06 / (dot(l, l) * 1.1 + .06); in4 += soft(uFlashCol[i], .9) * pow(vec3(n), mix(uFlashCol[i].r >= uFlashCol[i].b ? vec3(1., 1.55, 2.5) : vec3(1.2, 1.05, .95), vec3(2.), max(1. - big, smoothstep(.15, .50, age)))); }          // the blow lights its smoke from inside: white-hot near it, orange, then dark red. Dust and what has burnt out take only what is close to them and stay grey: no brown fog
-  float deep = clamp((la.r + la.g + la.b) / max(lb.r * 2.6, .02), 0., 1.); float full = dot(c, vec3(.3, .5, .2)) / max(dot(vTint, vec3(.333)), .01); c *= mix(mix(.12, 1.30, deep * deep), .66 * mix(.90, mix(.12, 2.0, smoothstep(.08, .55, full)), smoothstep(.02, .30, raw)) * (.80 + .40 * g.y), big); c += vTint * .075 * big; c += (c * 1.1 + vK * lb.g * lb.g * .55) * low;          // the side a lamp shines on is clear, the side turned away falls into the dark but never to black, light wanders inside smoke; thin edges let it through
+  float deep = clamp((la.r + la.g + la.b) / max(lb.r * 2.6, .02), 0., 1.); float full = dot(c, vec3(.3, .5, .2)) / max(dot(vTint, vec3(.333)), .01); c *= mix(mix(mix(.12, .62, uOpen), 1.30, deep * deep), .66 * mix(.90, mix(mix(.12, .75, uOpen), 2.0, smoothstep(.08, .55, full)), smoothstep(.02, .30, raw)) * (.80 + .40 * g.y), big); c += vTint * .075 * big; c += (c * 1.1 + vK * lb.g * lb.g * .55) * low;          // the side a lamp shines on is clear, the side turned away falls into the dark but never to black, light wanders inside smoke; thin edges let it through
   in4 *= (lb.r * .25 + lb.g * .75) * mix(9. * dot(vTint, vec3(.333)), .42, big); c += in4 / (1. + max(in4.r, in4.b) * 1.5);
   vec3 fire = mix(vec3(1., .26, .036), mix(vec3(1., .37, .075), vec3(1., .70, .32), smoothstep(.42, .95, h)), smoothstep(.06, .42, h)) * mix(vec3(1.), vec3(.90, .50, .26), late) * h * h * smoothstep(.09, .38, h) * vHot.x * 3.9;          // it goes out by losing area: what is left breaks into threads that get red and thin. If it only got darker, it would hang there as a brown leaf
+  fire = max(fire, vec3(1.05, .30, .035) * day * (.45 + 1.1 * h * h));          // and what hides the sky there glows orange up to its edge, or a flame would have a black outline
   o = vec4(c * body + fire, body);
 }`
 // the files hold grey pictures next to each other, so that packing cannot mix them; the card puts them into the channels of its textures once. uIn: how many lie side by side and on top of each other, uRow: which row

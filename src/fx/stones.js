@@ -11,8 +11,9 @@ mat3 turn(vec3 a, float t) { float c = cos(t), s = sin(t), k = 1. - c; return ma
 void main() {
   float now = uClock.x, t = now - iA.w; vN = vPos = vec3(0.); vCol = vec4(0.); if (t < 0. || now > iB.w || iC.x <= 0.) { gl_Position = GONE; return; }
   float s = iC.w, k = iC.x * smoothstep(0., .4, iB.w - now); vec3 axis = normalize(vec3(hash(s * 91.) - .5, hash(s * 57. + 3.) - .5, hash(s * 33. + 7.) - .5) + 1e-3); mat3 m = turn(axis, iC.z * t + s * 40.);
-  vec3 q = position * (1. + (hash(dot(position, vec3(17., 31., 57.)) + s * 99.) - .5) * .7) * vec3(1., iC.y, 1.3 - iC.y * .4) * k, p = path(iA.xyz, iB.xyz, .25, 9.8 * step(.001, abs(iC.z)), t); p.y = max(p.y, k * iC.y * .6);
-  vN = m * normalize(normal / vec3(1., iC.y, 1.)); vPos = p + m * q; vCol = iD; gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.);
+  vec3 form = iC.y < 0. ? vec3(2.7, .16, .42) : vec3(1., iC.y, 1.3 - iC.y * .4); if (iC.y < 0. && abs(iC.z) < .001) m = turn(vec3(0., 1., 0.), s * 40.);          // a splinter is long and thin and comes to lie flat
+  vec3 q = position * (1. + (hash(dot(position, vec3(17., 31., 57.)) + s * 99.) - .5) * .7) * form * k, p = path(iA.xyz, iB.xyz, .25, 9.8 * step(.001, abs(iC.z)), t); p.y = max(p.y, k * form.y * .6);
+  vN = m * normalize(normal / vec3(form.x, form.y, 1.)); vPos = p + m * q; vCol = iD; gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.);
 }`
 const FRAG = HEAD + SHARED.split('\n')[1] + LIT + /* glsl */`
 in vec3 vN, vPos; in vec4 vCol; out vec4 o;
@@ -21,13 +22,13 @@ void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos),
 
 export class Stones {
   constructor(shared, rnd, count = 96) {
-    this.r = rnd; this.now = 0; this.next = new Float64Array(count).fill(Infinity); this.left = new Uint8Array(count); this.last = -1
+    this.r = rnd; this.now = 0; this.wood = false; this.next = new Float64Array(count).fill(Infinity); this.left = new Uint8Array(count); this.last = -1
     const b = new THREE.IcosahedronGeometry(1, 0); b.deleteAttribute('uv'); b.setIndex([...Array(b.attributes.position.count).keys()])
     this.pool = new Pool({ count, rows: 4, base: b, order: 0, name: 'fx stones', material: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared }) }); this.meshes = [this.pool.mesh]
   }
   add(x, y, z, vx, vy, vz, size, life, { flat = .7, steel = 0, rust = false, wait = 0 } = {}) {
     const k = this.pool.at, t = this.now + wait, i = this.pool.take(t + life), d = this.pool.data, r = this.r, g = .10 + r() * .08; d[i] = x; d[i + 1] = Math.max(y, .02); d[i + 2] = z; d[i + 3] = t; d[i + 4] = vx; d[i + 5] = vy; d[i + 6] = vz; d[i + 7] = t + life
-    d[i + 8] = size; d[i + 9] = flat; d[i + 10] = 8 + r() * 26; d[i + 11] = r(); d[i + 12] = g * (rust ? 1.35 : steel ? 1 : 1.15); d[i + 13] = g * (rust ? .56 : steel ? 1.05 : .98); d[i + 14] = g * (rust ? .27 : steel ? 1.15 : .82); d[i + 15] = rust ? steel * .3 : steel; this.left[k] = 3; this.next[k] = t + this.land(i); if (t + life > this.last) this.last = t + life
+    d[i + 8] = size; d[i + 9] = flat; d[i + 10] = 8 + r() * 26; d[i + 11] = r(); d[i + 12] = g * (rust ? 1.35 : steel ? 1 : 1.15); d[i + 13] = g * (rust ? .56 : steel ? 1.05 : .98); d[i + 14] = g * (rust ? .27 : steel ? 1.15 : .82); d[i + 15] = rust ? steel * .3 : steel; if (this.wood) { const w = .7 + r() * .6; d[i + 9] = -1; d[i + 12] = .46 * w; d[i + 13] = .31 * w; d[i + 14] = .17 * w; d[i + 15] = 0 } this.left[k] = 3; this.next[k] = t + this.land(i); if (t + life > this.last) this.last = t + life
   }
   height(i, t) { const d = this.pool.data, e = (1 - Math.exp(-.25 * t)) / .25; return d[i + 1] + d[i + 5] * e - FALL * (t - e) / .25 }
   land(i) { let a = 0, b = .02; while (this.height(i, b) > .012 && b < 4) { a = b; b += .05 } for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (this.height(i, m) > .012) a = m; else b = m } return b }

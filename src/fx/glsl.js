@@ -3,7 +3,7 @@ export const HEAD = 'precision highp float; precision highp int;\n'
 
 // clocks: x matter (slowed time), y true time. uPix: how large one pixel is, one metre away. Lamps of the stage, and the lights the effects cast
 export const SHARED = /* glsl */`
-uniform vec2 uClock; uniform float uShut, uPix; uniform vec3 uLampDir[3], uLampCol[3], uSky, uGround; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
+uniform vec2 uClock; uniform float uShut, uPix, uOpen; uniform vec3 uLampDir[3], uLampCol[3], uSky, uGround; uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
 const vec4 GONE = vec4(0., 0., 9., 1.);
 // a thing that flies, is slowed by air and falls
 vec3 path(vec3 p, vec3 v, float drag, float fall, float t) { float e = (1. - exp(-drag * t)) / drag; return p + v * e - vec3(0., fall * (t - e) / drag, 0.); }

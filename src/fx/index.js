@@ -8,7 +8,7 @@ import { Smoke, BURST, FLAME, ROLL, WISP } from './smoke.js'
 import { Flash, CORE, FAN, GLINT, BEAM } from './flash.js'
 import { Liquid, SWEAT, BLOOD } from './liquid.js'
 import { Splash } from './splash.js'
-import { Marks, BLOT, BURN, CRACK, WET, DUST, SPLAT, SCRAPE } from './marks.js'
+import { Marks, BLOT, BURN, CRACK, WET, DUST, SPLAT, SCRAPE, SPLIT } from './marks.js'
 import { Stones } from './stones.js'
 import { Trails } from './trails.js'
 import { Steel } from './steel.js'
@@ -48,14 +48,14 @@ const LOW = .34          // a hip lower than that lies on the floor
 export function createFx({ renderer, quality = 'high', base, paved } = {}) {
   if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'          // touch devices load smaller pictures and throw half as many sparks and drops
   const v3 = () => new THREE.Vector3(), r = chance(4711), few = quality === 'low' ? .5 : 1, group = new THREE.Group(); group.name = 'fx'
-  const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
+  const shared = { uClock: { value: new THREE.Vector2() }, uShut: { value: 1 }, uPix: { value: .001 }, uLampDir: { value: [v3(), v3(), v3()] }, uLampCol: { value: [v3(), v3(), v3()] }, uSky: { value: v3() }, uGround: { value: v3() }, uOpen: { value: 0 }, uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uFlashCol: { value: [v3(), v3(), v3(), v3()] } }
   const lamps = new Lamps(shared), sparks = new Sparks(shared, r, { count: quality === 'low' ? 900 : 1800 }), smoke = new Smoke(shared, r, { renderer, quality, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), flash = new Flash(shared, r, { low: quality === 'low' }), liquid = new Liquid(shared, r, { count: quality === 'low' ? 700 : 1400 }), stones = new Stones(shared, r), splash = new Splash(shared, r, { renderer, count: quality === 'low' ? 24 : 48, base: base ?? (import.meta.env?.BASE_URL ?? './') + 'fx/' }), marks = new Marks(shared, r, splash.u.tBook), trails = new Trails(shared), steel = new Steel(shared), rain = new Rain(shared), warp = new Warp(shared, r)
   const strokes = new Strokes(shared), iron = new Forge(shared), plates = new Deck(shared, paved === 'stone'), embers = new Coals(shared), parts = [sparks, smoke, flash, liquid, splash, marks, stones, trails, steel, rain, strokes, iron, plates, embers]; for (const p of parts) { group.add(...p.meshes); for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20 }          // thin things come after the air of the stage, which uses the orders up to 33
   const thin = [sparks.pool.mesh, liquid.pool.mesh, splash.pool.mesh, rain.mesh, steel.blades].map((m) => [m, firm(m)]); for (const [, d] of thin) group.add(d); group.add(flash.far, strokes.far)
   group.add(lamps.group)
   for (const m of [...smoke.meshes, ...liquid.meshes, ...splash.meshes, ...marks.meshes, ...trails.meshes, ...rain.meshes, sparks.floor]) m.layers.set(3)          // the wet floor mirrors sparks, flashes, steel and stones, but nothing that is thin or lies on it
   const jobs = Array.from({ length: 16 }, () => ({ what: '', left: 0, owed: 0, x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, amount: 1, size: 1 })), keys = [Object.create(null), Object.create(null)], shots = new Map(), sent = [0, 1].map(() => ({ look: '', r: SIZE, hot: false })), last = [{}, {}], heads = [[0, -9, 0], [0, -9, 0]], down = [{ x: 0, left: 0 }, { x: 0, left: 0 }], broke = { x: 0, z: 0, t: -9 }, spit = [0, 1].map(() => ({ left: 0, long: 1, at: 0, f: 1, p: 0, last: false, blind: false, x: 0, y: -9, z: 0 })), W = [0, 0, 0]          // heads: where they were in the picture before. spit: what a blow to the body will drive out of the mouth. sent: what each side threw last
-  const out = createMatter({ sparks, smoke, liquid, splash, stones, r, few, stone: paved === 'stone' }), bell = out.bell
+  const out = createMatter({ sparks, smoke, liquid, splash, stones, r, few, paved }), bell = out.bell; stones.wood = paved === 'wood'
   let now = 0, truth = 0, hold = 0, lash = null, turn = 0, loaded = false, awake = 0, woke = 0, guest = false          // awake: 0 not yet, 1 in the next picture, 2 drawn, 3 done. woke: how much the warm-up has thrown. guest: a real blow has come in between
   const files = Promise.all([smoke.ready, splash.ready]); files.then(() => { loaded = true })
   // how large a dot is in the picture that is drawn right now: the mirror, and the picture of a slow machine, have fewer dots than the canvas, and a spark must never get thinner than one
@@ -65,7 +65,7 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
   liquid.onland = (x, z, vx, vy, vz, width, kind) => { if (r() > (kind === BLOOD ? width < .003 ? .12 : .6 : .2)) return; const s = Math.hypot(vx, vz), slant = clamp(s / Math.max(-vy, 1), 0, 2.2); marks.add(kind === BLOOD ? BLOT : WET, x, z, Math.atan2(vz, vx), (kind === BLOOD ? .006 : .010) + width * (kind === BLOOD ? 6.4 : 3), 1 + slant * .8, kind === BLOOD ? 600 : 5) }
   // the floor breaks. Where it is broken already it does not break once more: the last twelve places
   const broken = new Float32Array(36).fill(99); let cracks = 0
-  const crack = (x, z, angle, size, stretch, heat) => { for (let i = 0; i < 36; i += 3) if (Math.hypot(broken[i] - x, broken[i + 1] - z) < Math.max(broken[i + 2], size) * .7) return; broken.set([x, z, size], cracks * 3); cracks = (cracks + 1) % 12; marks.add(CRACK, x, z + bell() * .08, angle, size, stretch, 600, .9, heat) }
+  const crack = (x, z, angle, size, stretch, heat) => { for (let i = 0; i < 36; i += 3) if (Math.hypot(broken[i] - x, broken[i + 1] - z) < Math.max(broken[i + 2], size) * .7) return; broken.set([x, z, size], cracks * 3); cracks = (cracks + 1) % 12; if (paved === 'wood') marks.add(SPLIT, x, z + bell() * .08, bell() * .04, size * .8, stretch * 1.7, 600, .95); else marks.add(CRACK, x, z + bell() * .08, angle, size, stretch, 600, .9, heat) }
   splash.onland = (x, z, dx, dz, size, wait) => marks.add(SPLAT, x, z, Math.atan2(dz, dx), size, 1.4 + r() * .8, 600, 1, 0, wait)
   const steelAt = [{ at: null, size: 1.7, power: 0 }, { at: null, size: 1.7, power: 0 }]          // where the hall is hot: the stream of steel, the mouth of the furnace
   const view = splash.view = { on: false, x: 0, z: 0, ux: 1, uz: 0, vx: 0, vz: 1, back: false, sparks: 0, slag: 0, smoke: 0, flash: 0, liquid: 0, stones: 0, warp: 0 }
@@ -83,14 +83,14 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
 
   // Whoever is driven back brakes with the soles. The match does not tell that anybody slides, but one sees it: after a blow or a guard a foot low over the floor goes fast the way of the blow. Who strikes is only driven back when the other stands at the barrier
   const slid = [0, 1].map(() => ({ until: -9, f: 0, load: 0, nails: 1, feet: ['R', 'L'].map(() => ({ on: false, x: 0, z: 0, dust: 0, fire: 0, wet: 0, sx: 0, sz: 0, way: 0 })) })), driven = (e, dir) => { const shut = Math.abs(last[e.side]?.hip?.[0] ?? 0) > 4.2; for (const [side, f] of [[e.side, dir], [e.by, -dir]]) { const s = slid[side]; if (s && (side === e.side || shut)) { s.load = 0; s.until = now + .55; s.f = f; s.nails = side === e.side && e.who === 'ranger' ? .35 : 1 } } }
-  const scrape = (q) => { if (q.way > .14) marks.add(SCRAPE, (q.x + q.sx) / 2, (q.z + q.sz) / 2, Math.atan2(q.z - q.sz, q.x - q.sx), .075, q.way * .5 / .075 + 1, 40, clamp(q.way * 3, .4, 1)); q.way = 0 }          // where the foot came to rest or left the floor
+  const scrape = (q) => { if (q.way > .14) marks.add(SCRAPE, (q.x + q.sx) / 2, (q.z + q.sz) / 2, Math.atan2(q.z - q.sz, q.x - q.sx), .075, q.way * .5 / .075 + 1, 40, clamp(q.way * 3, .4, 1), paved === 'wood' ? 1 : 0); q.way = 0 }          // where the foot came to rest or left the floor
   function brake(side, where, dt, hip) {
     const s = slid[side], on = now < s.until && hip && hip[1] > LOW; let pressed = false; for (let i = 0; i < 2; i++) {
       const q = s.feet[i], heel = on && where(i ? 'footL' : 'footR'), toe = heel && where(i ? 'toeL' : 'toeR'); if (!toe) { if (q.way) scrape(q); q.on = false; continue }
       const x = (heel[0] + toe[0]) / 2 + s.f * .05, z = (heel[2] + toe[2]) / 2, v = q.on && dt > 1e-6 ? (x - q.x) / dt * s.f : 0          // while time stands still the body only trembles
       if (s.load && toe[1] < .10) { out.press(x, z, s.f, s.load); pressed = true }
       if (v > .8 && v < 26 && toe[1] < .075) {          // the first picture after a guard can carry a foot along by a quarter of a metre
-        out.skid(q, q.x, q.z, x, z, s.f, v, dt, s.nails); if (!q.way) { q.sx = q.x; q.sz = q.z } q.way += Math.hypot(x - q.x, z - q.z); if (v > 1.3 && paved !== 'stone') light(x + s.f * .16, .30, z + .22, HOT, Math.min((v - 1.3) * .17, .55) * (.6 + r() * .6), 1.9, 10, { key: 700 + side * 2 + i })
+        out.skid(q, q.x, q.z, x, z, s.f, v, dt, s.nails); if (!q.way) { q.sx = q.x; q.sz = q.z } q.way += Math.hypot(x - q.x, z - q.z); if (v > 1.3 && paved !== 'stone' && paved !== 'wood') light(x + s.f * .16, .30, z + .22, HOT, Math.min((v - 1.3) * .17, .55) * (.6 + r() * .6), 1.9, 10, { key: 700 + side * 2 + i })
       } else if (q.way) scrape(q)
       q.on = true; q.x = x; q.z = z
     }
@@ -185,9 +185,9 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
       const b = BLOW.crush, c = room(x, y, z); out.shower(x, y, z, dx, dy, b, { n: .7, fork: .4, spread: 1.2 }); out.slag(x, y, z, dx, dy, 1.3, 26); out.rags(x, y, z, dx, dy, 14, 1.5, .5); out.sweat(x, y, z, dx, dy + .15, 90 * c, 13); out.hang(x, y, z, dx, dy, c); if (head && head[1] > -1) mouth(head, dx, 1.2, true); if (face) out.blood(x, y, z + .05, dx, dy + .20, 22, 14, 1.9)
       flash.add(FAN, x, y, z - .3, dx, dy, 0, .11, 1.7, 2.7, 1, 1, .78, .50, 0); flash.add(CORE, x, y, z + .12, dx, dy, 0, .10, .42 * c, .62 * c, 1, 1, .95, .85, .5, bell() * .3); out.jet(x + dx * .55, y + dy * .55, z - .25, dx, dy, again ? 1.0 : 2.3, 5, .55, undefined, .035); if (!again) out.surge(x + dx * .1, z, .82, .30); light(x - dx * .2, y + .1, z + .5, HOT, 1.7, 8, 3.2); light(x + dx * 1.1, y + .8, z - 1.4, FIRE, 11, 11, 4.5);          // the second wave of fire comes a moment after the first, further out and larger. It lights both bodies from behind
       warp.add(SHOCK, x, y, z, dx, dy, 0, .34, .4, 3.0, 1.35)
-      // what glows keeps its heat through the slow motion: embers hang in the smoke, and scale that the blow shook loose overhead falls through the whole picture. It is already in the air around the blow, wherever that is, or it would arrive too late
+      // what glows keeps its heat through the slow motion: embers hang in the smoke, and scale that the blow shook loose overhead falls through the whole picture, where there is something overhead. It is already in the air around the blow, wherever that is, or it would arrive too late
       for (let i = 0; i < 260 * few; i++) { const a = r() < .8 ? Math.abs(bell()) * 1.1 : .9 + r() * 1.3; out.spray(dx, dy, a, r() * 6.283, W); const v = (1.5 + r() ** 1.3 * 17) * (1 - Math.min(a, 2) * .38), q = r() * 6.283, h = Math.sqrt(r()) * .16; sparks.add(x + W[0] * .08 - dy * Math.cos(q) * h, y + W[1] * .08 + dx * Math.cos(q) * h, z + W[2] * .08 + Math.sin(q) * h, W[0] * v, W[1] * v + r() * 1.2, W[2] * v, .30 + r() ** 1.5 * .9, .0024 + r() ** 3 * .0085, 6 + r() * 4, .022, .80 + r() * .30, 0, r() * .02, .8, .06) }
-      for (let i = 0; i < 240 * few; i++) { const px = x + bell() * 4.6, py = 1.5 + r() * 2.4, pz = -1.9 + r() * 2.5, wait = r() * .05; if (i % 7 === 0) sparks.drop(px, py + .6, pz, bell() * .5, -2 - r() * 4, bell() * .4, 1.4 + r(), .0032 + r() * r() * .0062, 1.05, wait, 2); else sparks.add(px, py, pz, dx * .5 + bell() * .9, -1.6 - r() ** 1.5 * 7, bell() * .5, .25 + r() * .7, .0022 + r() ** 3 * .0070, .9, .030 + r() * .030, .82 + r() * .28, 0, wait, 6, .06) }
+      if (lamps.open < .5) for (let i = 0; i < 240 * few; i++) { const px = x + bell() * 4.6, py = 1.5 + r() * 2.4, pz = -1.9 + r() * 2.5, wait = r() * .05; if (i % 7 === 0) sparks.drop(px, py + .6, pz, bell() * .5, -2 - r() * 4, bell() * .4, 1.4 + r(), .0032 + r() * r() * .0062, 1.05, wait, 2); else sparks.add(px, py, pz, dx * .5 + bell() * .9, -1.6 - r() ** 1.5 * 7, bell() * .5, .25 + r() * .7, .0022 + r() ** 3 * .0070, .9, .030 + r() * .030, .82 + r() * .28, 0, wait, 6, .06) }
     },
     // steel on steel: hard, small, cold, and it comes back at the one who struck
     block(e) {
@@ -350,7 +350,8 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
     // like a grinder: a stream of sparks. seconds 0 stops a stream that was started at the same place
     sparks(at, dir = [0, 1, 0], amount = 1, seconds = .5) { return job('sparks', at, dir, amount, seconds, 1) },
     // freeze 0: it falls, 1: every drop hangs in the air. amount 0 ends it, red 0..1 is how much blood is in it
-    rain(freeze = 0, { amount = 1, red = 0 } = {}) { const off = freeze === false || freeze == null; rain.set(off ? 0 : +freeze, off ? 0 : amount, red) },
+    rain(freeze = 0, { amount = 1, red = 0 } = {}) { const off = freeze === false || freeze == null || lamps.open > .5 && !red;          // under a blue sky no drops hang in the air
+      rain.set(off ? 0 : +freeze, off ? 0 : amount, red) },
     // how much blood: 'full', 'low' or 'off', which throws sparks and dark dust instead. The settings of the game know only true and false. fx.gore('off') and fx.gore = false do the same, fx.gore.level tells it
     get gore() { return level }, set gore(v) { level(v) },
 
@@ -375,7 +376,7 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
     // Every call does it again: while the game loads the first one only builds the shaders, the second one is really drawn
     async warm(gl, scene, camera) { await files; if (awake !== 1) wake(camera) },
     // the floor of another arena: what is torn out of it is steel or stone. within: only as long as draw() takes, with one plate in the picture, so that its shader is there before anybody tears one out
-    pave(floor) { paved = floor; plates.stone = out.stone = floor === 'stone' },
+    pave(floor) { paved = out.paved = floor; stones.wood = floor === 'wood'; plates.stone = floor === 'stone' },
     within(paved, draw) { const m = plates.plates, was = plates.stone, { visible, count } = m; plates.stone = paved === 'stone'; m.visible = true; m.count = 1; try { return draw() } finally { plates.stone = was; m.visible = visible; m.count = count } },
     // a new round: the air is clean, the floor remembers. clear(true) for a new match washes the floor too
     clear(floor = false) { for (const p of parts) if (p !== marks || floor) p.clear(); for (const w of slid) { w.until = -9; w.load = 0; for (const q of w.feet) { q.on = false; q.way = q.dust = q.fire = q.wet = 0 } } if (floor) broken.fill(99); for (const [, d] of thin) d.visible = false; warp.clear(); lamps.clear(); fire.clear(); craft.clear(); forge.clear(); deck.clear(); coals.clear(); lightning.clear(); for (const s of sent) s.look = ''; for (const j of jobs) j.left = 0; shots.clear(); lash = null; hold = 0; for (const s of last) for (const k in s) delete s[k]; heads[0][1] = heads[1][1] = calm[0] = calm[1] = -9; spit[0].left = spit[1].left = down[0].left = down[1].left = 0; broke.t = -9 },
