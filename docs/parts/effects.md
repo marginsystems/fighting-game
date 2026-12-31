@@ -12,6 +12,7 @@ When somebody is hit, the player must feel it in the stomach.
 - **Distortion:** a group `warp` whose meshes write a screen offset (red and green, 0.5 is none); the lead bends the picture by it: heat above molten steel, the hardest blows.
 - **Motion** of fast limbs, blades and the chain: smeared air and light along the true path, thin and broken.
 - Throwing blades with a spinning glint, chain lash with sparks along the links, falling debris at the wall, dust and stones at a slam, a knock-out blow nobody forgets. For scenes: `beam`, `fire`, `steam`, `sparks(at, dir, amount, seconds)`, `rain(freeze)`, `gore(level)` with `off` replacing blood by sparks and dark dust.
+- `deck.js` is the floor that Bram tears toward himself: a row of tread plates whose seams light up, that fold together like a paper, and the bed of slag that lies open where they were. It moves with the steps of the rules, so nobody slides over it.
 - `forge.js` is what Mako does with the crane: the chain in his hand, the casting that is let down over a place, falls and bursts into lumps that cool from orange to scale. One mesh for each kind, drawn as many times as needed.
 - Fixed pools on the graphics card, no memory made during a fight, at most 25 draw calls, under 2.5 ms at the worst moment. `warm(renderer, scene, camera)` draws every effect once behind the loading picture, so the first hit never stutters. Shaders safe against negative powers and zero division.
 - Matter uses slowed time `dt`, flashes true time `real`.

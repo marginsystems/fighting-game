@@ -75,7 +75,7 @@ const PLAY = {
     ['throw', .9, .6, 1.5, 'G'], ['back', 1.2, .6, 1.8], ['hover', 1.9, 1.5, 3.4], ['wait', .6, .6, 2.2]],
   // slow in, sure of what he can take, and then the hands
   bram: [['walk', 3.8, 1.8, 9], ['dash', 1.4, 2.0, 4.5], ['jump', .5, 1.0, 2.1], ['strike', 1.6, 1.5, 2.4, 'S'], ['strike', 1.8, 1.0, 1.9, 'B'], ['strike', 1.0, 1.0, 2.0, 'C'], ['strike', .9, .6, 1.65, 'dB'], ['strike', .8, .7, 1.7, 'dS'], ['strike', 1.2, .6, 1.4, 'dA'], ['strike', 1.7, .6, 1.6, 'A'], ['strike', .4, .6, 1.3, 'dC'],
-    ['throw', 1.1, .6, 1.7, 'G'], ['throw', 1.2, 1.2, 2.5, 'fS'], ['back', .3, .6, 1.5], ['hover', .7, 1.6, 3.2], ['wait', .9, .6, 2.2]],
+    ['throw', 1.1, .6, 1.7, 'G'], ['throw', 1.2, 1.2, 2.5, 'fS'], ['back', .3, .6, 1.5], ['hover', .7, 1.6, 3.2], ['wait', .9, .6, 2.2], ['skill', 2.0, 1.7, 3.0, 'bS']],
 }
 /* which move they reach for when something calls for one. Lists: the first that fits. Pairs: [up to this throw of the dice, move]
    answer: after a blocked blow ('G': a throw)   turn: when only the next word is theirs   punish: into somebody who cannot act   stop: into somebody who walks in   air: against a jump
@@ -112,7 +112,7 @@ PLAY.ranger=[['shoot',1.7,2.15,9,'bS'],['walk',4,1.36,9],['dash',2,1.6,4.5],['ju
   ['strike',1.1,1.25,2.01,'C'],['throw',.75,.6,1,'G'],['back',.85,.6,1.3],['wait',.6,.6,2]]
 HABITS.ranger={...HABITS.sable,answer:['dC','dA','A','B','C'],turn:['dA','A','B','C'],
   punish:['dC','B','A'],stop:['A','dA','B'],air:[[1,'dC']],through:null,far:'bS',landed:'B',wake:'dC'}
-LEAN.ranger=LEAN_FREE.ranger=[0,.08,-.06,-.15,-.34,-.45]
+LEAN.ranger=LEAN_FREE.ranger=[0,.20,-.06,-.28,-.42,-.75]
 function skill(level, who, lean, style) {
   const z = LEVELS[level], k = lean[who][level]
   const mind = { ...z, pause: z.pause.map((x) => x * (1 + k)), guard: z.guard * (1 - .3 * k), tech: z.tech * (1 - .4 * k), punish: z.punish * (1 - .5 * k), air: z.air * (1 - .4 * k), drop: z.drop + .12 * k }
@@ -192,7 +192,12 @@ export function createAI(options = {}) {
   const intoIt = (d) => c.ahead !== null && !d.air && !d.super && (d.hits.length ? d.hits[0].box[2] + (d.step || 0) : d.grab ? .6 : -9) + (d.drive?.length ? .9 : 0) > c.ahead - STATUE.wide - .1
   // they stand there and cannot move: the best string there is
   function* rob() { const k = r(); yield* strike(step > 2 && k < .4 ? 'C' : k < .7 ? 'B' : 'A', true) }
-  function* skillful(id) { stone.used = now; yield* strike(c.me.meter > 1.8 && r() < Z.fire * .25 && move(c.me, id + '+') ? id + '+' : id) }
+  function* skillful(id) { stone.used = now; const n = c.me.meter > 1.8 && r() < Z.fire * .25 && move(c.me, id + '+') ? id + '+' : id; yield* move(c.me, n).hits[0]?.haul ? reel(n) : strike(n) }
+  // pulls them in, and there they stand, right in front of the hands
+  function* reel(id) {
+    const { me, foe } = c; if (!(yield* press(id))) return; const got = yield* lands(id); while (me.state === 'attack') yield 0; if (got !== 'hit') return
+    if (foe.state === 'float') yield* strike(r() < .6 ? 'dC' : 'A'); else if (now >= again && r() < .55) yield* grab('G'); else yield* strike(r() < .5 ? 'A' : r() < .5 ? 'dB' : 'C')
+  }
   // ---- somebody who does one thing over and over
   // id: the blow they begin with, n: how often in a row   any: blows without a pause, whatever they are   last: the blow just before   still: steps without one, rest: so many as a rule   hot: they put fire in it whenever they can   did: my last answers
   const rut = { id: null, n: 0, any: 0, last: null, still: 0, rest: 4, hot: false, did: [], count: -1, at: -99 }
@@ -289,7 +294,7 @@ export function createAI(options = {}) {
     if (d?.gone && age > 8) { const h = d.hits.at(-1); return age < h.to + 4 ? { key: s.count, level: h.level || 'mid', id: s.id, t: d.hits[0].from - age } : null }          // ash: it comes from somewhere
     const ball = (W.reads || d?.shots[0]?.look === 'arrow') && d?.shots[0]; if (ball && age <= ball.at + c.late) { const far = c.gap - ball.x - me.d.wide - Math.max(0, age - ball.at) * ball.v / 60, t = Math.max(0, ball.at - age) + far / ball.v * 60; if (far > 0 && t < 34) return { key: s.count, level: ball.level || 'mid', shot: ball, far, t } }
     if (d?.grab && d.drive) { if (age <= d.at[1] && c.gap < range(foe, me, s.id) + .2) return { key: s.count, level: 'mid', hands: true, id: s.id, t: d.at[0] - age } }          // somebody comes running with open arms: no guard helps
-    else if (d?.hits.length && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, t: (d.hits[0]?.from ?? 0) - age } }
+    else if (d?.hits.length && !d.grab) { const last = d.hits.at(-1)?.to ?? 0; if (age < last + 4 && c.gap < range(foe, me, s.id) + .3) return { key: s.count, level: d.hits.find((h) => h.to >= age)?.level || d.hits.at(-1).level, id: s.id, haul: !!d.hits[0].haul, t: (d.hits[0]?.from ?? 0) - age } }
     if ((s.state === 'jump' || (d && d.air)) && foe.y > 0 && c.gap < 2.6 && (s.vx * (me.x - s.x) > 0 || c.gap < 1)) return { key: 'air' + s.count, level: 'over', air: true, t: 9 }
     return null
   }
@@ -528,6 +533,7 @@ export function createAI(options = {}) {
         if (d.hands) { if (guards && me.free) take('slip', slip()) }
         else if (d.air && !d.shot && r() < Z.air + habit.jump * .4 * Z.learn && me.free) { take('air', antiAir()) }
         else if (d.drop) { if (me.free && d.t > 8) if (r() < .30 + Z.guard * .7) take('aside', aside()); else if (guards) take('guard', guard()) }          // seen too late it only stands there: a guard in the last moment would be a parry
+        else if (d.haul && me.free && d.t > 4 && c.gap > 1.3 && r() < Z.guard * .8) take('jump', jump(c.fwd))          // the floor goes: up, and down on the one who kneels there
         else if (d.shot && me.free) { if (c.gap > 1.4 && r() < (.3 + habit.shoot) * Z.air * 1.3) take('through', through()); else if (guards) take('shield', shield()) }
         else if (guards && !(plan && name === 'guard')) take('guard', guard())
       }

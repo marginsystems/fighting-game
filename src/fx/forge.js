@@ -22,6 +22,11 @@ void main() {
   vec3 n = normalize(vN), eye = normalize(cameraPosition - vPos); if (dot(n, eye) < 0.) n = -n; float seed = vFade.z * 37., heat = vFade.y;
   vec2 q = abs(n.y) > .7 ? vAt.xz : abs(n.x) > abs(n.z) ? vAt.zy : vAt.xy; float worn = fbm(q * GRAIN + seed), fine = noise(q * GRAIN * 5.3 + seed * 2.), scale = smoothstep(.33, .64, worn + (fine - .5) * .26);
   vec3 r = reflect(-eye, n), base = mix(vec3(.30, .29, .28), vec3(.105, .072, .054), clamp(vFade.x * (.45 + scale * .6), 0., 1.)), room = mix(uGround, uSky, r.y * .5 + .5) * .45 + uLampCol[1] * .24 * pow(max(dot(r, uLampDir[1]), 0.), 3.) + uLampCol[2] * .30 * pow(max(dot(r, uLampDir[2]), 0.), 4.);
+#ifdef PLATE
+  // tread plate: bars that lie crosswise. Only its torn sides glow, and they eat their way in a little
+  vec2 g = vAt.xz * 17., cell = floor(g), f = fract(g) - .5, d = (mod(cell.x + cell.y, 2.) < 1. ? vec2(f.x + f.y, f.y - f.x) : vec2(f.x - f.y, f.x + f.y)) * .707; float bar = smoothstep(.17, .09, abs(d.y)) * smoothstep(.50, .38, abs(d.x)) * step(.7, abs(vAt.y) * 40.);
+  vec2 rim = HALF - abs(vAt.xz); float open = min(rim.x, rim.y * 1.5) + (fine - .5) * .05 + (worn - .5) * .07; heat *= smoothstep(.115, .0, open); base = mix(base, vec3(.17, .16, .15), .5) * (.60 + bar * .62);
+#endif
   vec3 near = min(lit(vPos, n, .15), vec3(5.)) * .085, c = base * (room + near / (1. + 1.6 * max(near.x, max(near.y, near.z)))), gleam = shine(vPos, n, eye, 30.) * base * .22; gleam /= 1. + .7 * max(gleam.x, max(gleam.y, gleam.z));
 #ifdef CASTING
   float side = max(abs(vAt.x) / .40, abs(vAt.z) / .30), rim = smoothstep(.62, 1.02, side) * smoothstep(.02, .12, vAt.y) * .8 + smoothstep(.55, .80, vAt.y) * .55; heat *= mix(1.06, .70, rim) * mix(1., 1.12, smoothstep(.25, .0, vAt.y));
@@ -58,13 +63,15 @@ function lump() {
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), V = new THREE.Vector3(.12, .2, 1), E = new THREE.Euler()
 
+// so many pieces of one shape, all in one call. Its `fade` says for each: how dirty, heat, seed
+export function irons(shared, g, n, grain, name, defines) {
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, side: THREE.DoubleSide, defines: { GRAIN: grain.toFixed(1), ...defines } }), n), f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
+  g.setAttribute('iFade', f); m.fade = f; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.visible = false; m.name = name; m.count = 0; return m
+}
+
 export class Forge {
   constructor(shared) {
-    const make = (g, n, grain, name, defines) => {
-      const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, side: THREE.DoubleSide, defines: { GRAIN: grain.toFixed(1), ...defines } }), n), f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
-      g.setAttribute('iFade', f); m.fade = f; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.visible = false; m.name = name; m.count = 0; return m
-    }
-    this.iron = make(casting(), CASTINGS, 5.5, 'fx casting', { CASTING: 1 }); this.lumps = make(lump(), LUMPS, 2.6, 'fx lumps'); this.links = make(new THREE.TubeGeometry(new Oval(), 14, .0056, 6, true), LINKS * 2 + CASTINGS * TAIL, 60, 'fx crane chain')
+    this.iron = irons(shared, casting(), CASTINGS, 5.5, 'fx casting', { CASTING: 1 }); this.lumps = irons(shared, lump(), LUMPS, 2.6, 'fx lumps'); this.links = irons(shared, new THREE.TubeGeometry(new Oval(), 14, .0056, 6, true), LINKS * 2 + CASTINGS * TAIL, 60, 'fx crane chain')
     const g = new THREE.InstancedBufferGeometry(), b = quad(); g.setIndex(b.index); g.setAttribute('at', b.attributes.at); this.spot = new THREE.InstancedBufferAttribute(new Float32Array(CASTINGS * 4), 4).setUsage(THREE.DynamicDrawUsage); this.how = new THREE.InstancedBufferAttribute(new Float32Array(CASTINGS * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iSpot', this.spot); g.setAttribute('iHow', this.how); g.instanceCount = CASTINGS
     this.floor = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FLOOR_V, fragmentShader: FLOOR_F, uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))
     this.floor.frustumCulled = false; this.floor.renderOrder = 4; this.floor.name = 'fx casting light'; this.floor.visible = false; this.floor.layers.set(3); this.meshes = [this.iron, this.lumps, this.links, this.floor]
