@@ -52,18 +52,20 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
   const clear = () => { for (const s of seats) { s.by.clear(); s.due = {} } down.clear(); for (const o of [fingers, ...pad.values()]) { o.bits = 0; o.wait = o.raw & ~WAYS } }
   // alone, both halves of the keyboard belong to the one player
   const whose = (i) => seats[together ? 0 : i], find = (code) => { for (const i of [0, 1]) for (const a of ACTIONS) if (keys[i][a].includes(code)) return { i, bit: IN[a] } }
+  // a letter key that has nothing to do by its place counts as the letter on it: the A of a French keyboard lies where others have Q, and a hint says A where the browser does not tell the layout
+  const meant = (e) => find(e.code) || (/^Key/.test(e.code) && /^[a-z]$/i.test(e.key) ? find('Key' + e.key.toUpperCase()) : undefined)
 
   // ctrl and alt belong to the browser, unless somebody plays with them
   const uses = (name) => keys.some((k) => ACTIONS.some((a) => k[a].some((c) => c.startsWith(name))))
   const onDown = (e) => {
     away = false
     if (wish) { e.preventDefault(); e.stopPropagation?.(); if (e.repeat || e.metaKey || e.key === 'Meta') return; const w = wish; wish = null; w(e.code === 'Escape' ? null : e.code); return }
-    if (e.repeat || typing(e)) { if (active && find(e.code) && !typing(e)) e.preventDefault(); return }
+    if (e.repeat || typing(e)) { if (active && meant(e) && !typing(e)) e.preventDefault(); return }
     if (e.metaKey || e.key === 'Meta') { clear(); return }          // a computer that holds its command key never tells which other keys were let go
     if (!active) return
     if (e.code === 'Escape' || e.code === 'Pause') { e.preventDefault(); tell('pause', { by: 'keys' }); return }
     // Space challenges and answers in the practice world, Backspace says not now. Whoever plays with one of them keeps it for that
-    const k = find(e.code), wish2 = !k && (e.code === 'Space' ? 'meet' : e.code === 'Backspace' ? 'refuse' : ''); if (wish2 && hears[wish2].size) { e.preventDefault(); use('keys'); tell(wish2); return }
+    const k = meant(e), wish2 = !k && (e.code === 'Space' ? 'meet' : e.code === 'Backspace' ? 'refuse' : ''); if (wish2 && hears[wish2].size) { e.preventDefault(); use('keys'); tell(wish2); return }
     if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
     e.preventDefault(); use('keys'); const s = whose(k.i); s.device = 'keys'; down.set(e.code, { s, bit: k.bit }); press(s, e.code, k.bit)
   }

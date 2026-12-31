@@ -132,3 +132,13 @@ test('player two can change strike keys mid-hold or release and tap the other', 
   d.up('Comma'); d.down('Numpad1'); d.up('Numpad1')
   assert.deepEqual([read(), read(), read()], [0, A, 0])
 })
+test('a letter on a key counts where its place has nothing to do: the A, W and M of a French keyboard, and nothing else changes', () => {
+  // by place, and what is printed there in France
+  const d = desk(), held = (code, key) => { d.down(code, { key }); const bits = d.input.read(0); d.up(code, { key: key.toUpperCase() }); d.input.read(0); return bits }
+  assert.equal(held('KeyQ', 'a'), L, 'the hint says A'); assert.equal(held('KeyA', 'q'), L, 'the place goes on counting'); assert.equal(held('KeyZ', 'w'), U); assert.equal(held('KeyW', 'z'), U); assert.equal(held('KeyJ', 'j'), A); assert.equal(d.input.read(0), 0, 'nothing is left hanging')
+  assert.equal(d.down('KeyQ', { key: 'a' }).stopped, true); assert.equal(d.down('KeyQ', { key: 'a', repeat: true }).stopped, true, 'the page does not scroll or search while it is held'); d.up('KeyQ')
+  const e = desk(); for (const [code, key] of [['KeyQ', 'q'], ['KeyZ', 'z'], ['KeyM', 'm'], ['Digit1', 'a'], ['KeyF', 'ф'], ['KeyG', 'Dead'], ['KeyG', undefined]]) { assert.equal(e.down(code, { key }).stopped, false, code); assert.equal(e.input.read(0), 0) }
+  // whoever gave the place something else to do keeps that
+  const f = desk(); f.input.change(0, 'A', 'KeyQ'); f.down('KeyQ', { key: 'a' }); assert.equal(f.input.read(0), A)
+})
+test('a new key in the settings is still the place that was pressed', async () => { const d = desk(), asked = d.input.listen(0, 'A'); d.down('KeyQ', { key: 'a' }); assert.equal(await asked, 'KeyQ'); assert.deepEqual(d.input.keys(0).L, ['KeyA']) })

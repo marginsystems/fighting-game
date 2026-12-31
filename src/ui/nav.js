@@ -18,7 +18,7 @@ export function createNav() {
     if (e.timeStamp < since) return          // the key that opened this screen
     if (e.repeat && (grab || (top && !(pressed.get(e.code) >= since)))) return e.preventDefault()          // held down since the screen before, or since the row that asks for a key
     if (grab) { if (KEPT.test(e.code)) return void (e.code === 'Tab' && e.preventDefault()); const g = grab; grab = null; g(e.code === 'Escape' ? null : e.code); e.preventDefault(); return }
-    const k = KEYS[e.code]; if (!top || !k || e.ctrlKey || e.metaKey || e.altKey) return; if (e.repeat && (k[0] === 'ok' || k[0] === 'back')) return e.preventDefault()
+    const k = KEYS[e.code] || (/^Key/.test(e.code) && KEYS['Key' + String(e.key).toUpperCase()]); if (!top || !k || e.ctrlKey || e.metaKey || e.altKey) return; if (e.repeat && (k[0] === 'ok' || k[0] === 'back')) return e.preventDefault()
     e.preventDefault(); send(k[0], k[1], 'keys', e.repeat)
   }
   const here = () => [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected !== false)
