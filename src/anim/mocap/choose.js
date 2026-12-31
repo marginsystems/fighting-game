@@ -1,8 +1,9 @@
 // From the state of the rules to a take and a picture of it. a: how far between two steps, df: steps since the last picture
 import { clamp, lerp, smooth } from '../../math.js'
-import { RISE } from '../../sim/match.js'
+import { IN, RISE } from '../../sim/match.js'
 import { walkDistance } from '../stride.js'
 import { WALL, UPRIGHT } from '../../view/driver.js'
+import { HOME } from './home.js'
 
 const MELT = { idle: 10, walk: 8, crouch: 9, squat: 4, jump: 6, land: 7, dash: 5, backdash: 4, guard: 3.5, hit: 1.2, float: 1.5, wall: 2, down: 5, rise: 6, daze: 14, attack: 3 }
 // how freely trunk, head and both arms trail behind the hips and settle after them (player.js). A guard is up at once, a head that was struck goes first
@@ -46,7 +47,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       // At 30 Hz the single picture between take-off and a buffered knee can be skipped.
       if (h.out === 'jump' || h.out === 'squat') h.entry = attack.afterJump
     }
-    h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell
+    h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' && h.homing === undefined ? C[h.last]?.rest || 0 : 0; h.homing = undefined; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell
   }
   if (s === 'idle') h.freshIdle = f.f <= 1
   const gone = (x - h.from) * f.face
@@ -95,6 +96,14 @@ export function choose(h, f, a, df, foe, freeze = 0) {
         out.contact = true
         break
       }
+      // The blow is over and the limb on its way back: from here into the stance in one motion, before the rules let go (home.js)
+      {
+        const deep = f.input & IN.D ? 1 : 0, on = h.homing === f.count, to = f.def?.air || y > .02 || f.stall > 0 ? null : HOME[f.kit]?.[f.move]?.[deep]
+        if (on || (to && t >= to[0])) {          // once on its way home it never goes back into the take, also when down is pressed or let go on the way
+          if (!on) { h.homing = f.count; h.clock = to[2] + t - to[0] }
+          out.name = deep ? 'crouchIdle' : 'idle'; out.key = deep ? 'crouch' : 'idle'; out.t = h.clock; out.blend = on ? HOMING : to[1]; out.contact = true; break
+        }
+      }
       if (falls(f, y, t)) { const n = left(f, y); if (n < 9) { out.name = 'reach'; out.key = 'reach' + f.count; out.t = 9 - n; out.blend = clamp(n, 3, 7) } } break          // the blow is over: the legs look for the floor
     case 'guard': out.t += early; out.name = f.crouched ? 'guardLow' : 'guard'; out.key = 'guard' + f.count; break
     case 'hit': {
@@ -125,10 +134,12 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       out.key = 'idle'; out.t = h.clock
   }
   // home from a blow or a hit: softly, and longer when the take still had a way to go. Who already walks or blocks does not wait for it
-  if (out.key === 'idle' || s === 'walk' || s === 'crouch') { if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3); else if (h.out === 'hit' || h.out === 'guard') out.blend += 4; else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6; else if (h.out === 'land') out.blend += 4 }
+  if (s !== 'attack' && (out.key === 'idle' || s === 'walk' || s === 'crouch')) { if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3); else if (h.out === 'hit' || h.out === 'guard') out.blend += 4; else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6; else if (h.out === 'land') out.blend += 4 }
   const c = C[out.name] || C.idle
   if (c.blend) { out.blend = c.blend; out.contact = true }
-  if (s === 'crouch' && h.out === 'hit') out.contact = true
+  // Back to standing, walking or ducking the body moves on at once. Its first picture used to be the last one again, a standstill in the middle of the motion.
+  // Out of a block that picture stays, and out of a hit too for who stands up straight: there the body comes to rest anyway
+  if (s === 'crouch' ? h.out !== 'guard' : (s === 'idle' || s === 'walk') && h.out !== 'guard' && h.out !== 'hit') out.contact = true
   if (h.out === 'rise' && (out.key === 'idle' || s === 'walk') && C.rise?.settle) {
     out.blend = C.rise.settle
     out.contact = true
@@ -157,6 +168,8 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
   if (low) y = Math.max(0, y - low); out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
+// somebody ducks or gets up on the way home
+const HOMING = 12
 // steps a body takes to roll from the back to the belly
 const ROLL = 14
 // how a scene left a body on the floor: with the head to the other one (or across), or with the feet

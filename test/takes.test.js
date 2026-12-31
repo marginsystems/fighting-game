@@ -9,6 +9,7 @@ import { Apart, BACK, LANE, nearest, split, reached } from '../src/anim/mocap/ap
 import { wayOf } from '../src/anim/mocap/way.js'
 import { TakeTrack, travel } from '../src/cinema/takes.js'
 import { SCORE } from '../src/anim/mocap/score.js'
+import { HOME } from '../src/anim/mocap/home.js'
 import { FIGHTERS } from '../src/sim/moves.js'
 import { smooth } from '../src/math.js'
 import { low } from '../src/anim/mocap/low.js'
@@ -330,6 +331,44 @@ function recovery(t, who) {
   }
   return { h, f, show }
 }
+
+test('every blow with a way home leaves its take after its last hit and before the rules let go', () => {
+  for (const [who, list] of Object.entries(HOME)) for (const [clip, ways] of Object.entries(list)) {
+    const c = SCORE[who][clip], used = Object.values(FIGHTERS[who].moves).filter((d) => d.clip === clip && d.hits?.length)
+    assert.ok(c?.keys, `${who} ${clip} is a clip`)
+    assert.equal(ways.length, 2, `${who} ${clip} has a way for standing and for ducking`)
+    for (const [at, melt, clock] of ways.filter(Boolean)) {
+      assert.ok(at < c.keys.at(-1)[0], `${who} ${clip} leaves at ${at}, its take ends at ${c.keys.at(-1)[0]}`)
+      for (const d of used) assert.ok(at > d.hits.at(-1).to, `${who} ${d.id} still hits at ${d.hits.at(-1).to}`)
+      assert.ok(melt >= 8 && melt <= 30 && clock >= 0)
+    }
+  }
+})
+
+test('a blow flows into the stance once, and nothing starts again when the rules let go', (t) => {
+  for (const who of Object.keys(HOME)) for (const [move, low] of [['C', 0], ['dB', 1]]) for (const df of [1, .5, 2]) {
+    const { h, f, show } = recovery(t, who), [at, melt, clock] = HOME[who][move][low], total = f.d.moves[move].total
+    f.input = low ? 8 : 0; let left = null
+    for (let n = df; n <= total; n += df) {
+      const pose = show('attack', n, move, df)
+      if (n - 1 < at) assert.equal(pose.name, move)
+      else { left ??= { blend: h.anim.blend, key: h.anim.key }; assert.equal(pose.name, low ? 'crouchIdle' : 'idle'); assert.equal(h.anim.key, left.key); assert.equal(h.anim.blend, left.blend); assert.ok(Math.abs(h.clock - (clock + n - 1 - at)) < 1e-6) }
+    }
+    assert.equal(left.blend, melt)
+    const age = h.anim.age; show(low ? 'crouch' : 'idle', 1, null, df)
+    assert.equal(h.anim.key, left.key); assert.equal(h.anim.age, age + df)
+  }
+})
+
+test('a body on its way home stays on it when down is pressed or let go', (t) => {
+  for (const who of Object.keys(HOME)) for (const held of [0, 8]) {
+    const { h, f, show } = recovery(t, who), { total } = f.d.moves.C, way = HOME[who].C[held ? 1 : 0]; if (!way) continue
+    f.input = held
+    for (let n = 1; n <= way[0] + 1; n++) show('attack', n, 'C')
+    assert.equal(h.anim.key, held ? 'crouch' : 'idle')
+    for (let n = way[0] + 2, turn = 0; n <= total; n++) { f.input = ++turn % 2 ? 8 - held : held; assert.notEqual(show('attack', n, 'C').name, 'C', `${who} goes back into the kick at ${n}`) }
+  }
+})
 
 test('Mako settles from a hit straight into a crouch at either picture rate', (t) => {
   const { h, show } = recovery(t, 'mako')
