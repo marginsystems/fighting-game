@@ -189,7 +189,7 @@ both('a figure of stone falls over, and he does not turn to stone', (side) => {
   const r = ring('bram', 'flint', { side, gap: 2 }); r.step(0, keysOf('bS', r.o.face)); until(r, () => r.ev.of('statue').length); for (let i = 0; i < 24; i++) r.step(); r.press('bS'); until(r, () => r.ev.of('crumble').length); assert.equal(r.ev.of('petrify').length, 0); assert.equal(r.me.state, 'attack')
 })
 both('the hot one reaches further, shrugs off a blow and throws them up in front of him', (side) => {
-  const r = drag(side, { gap: 3.6, id: 'bS+', meter: 1 }); assert.equal(r.ev.of('hit').length, 1); assert.equal(r.ev.of('launch').length || r.ev.of('hit')[0].launch !== undefined || r.o.state !== 'hit' ? 1 : 0, 1); until(r, () => r.o.y === 0 && r.o.state !== 'float'); assert.ok(apart(r) < 1.5, apart(r).toFixed(2))
+  const r = drag(side, { gap: 3.6, id: 'bS+', meter: 1 }); assert.equal(r.ev.of('hit').length, 1); assert.equal(r.ev.of('hit')[0].launch, true); until(r, () => r.o.y === 0 && r.o.state !== 'float'); assert.ok(apart(r) < 1.5, apart(r).toFixed(2))
   const hot = ring('bram', 'sable', { side, gap: 1.1, meter: 1 }); hot.press('bS+', 0); hot.step(0, IN.A); for (let i = 0; i < 40; i++) hot.step(); assert.ok(hot.ev.of('hit').some((e) => e.armor) && hot.ev.of('haul').length === 1); const plain = ring('bram', 'sable', { side, gap: 1.1 }); plain.press('bS', 0); plain.step(0, IN.A); for (let i = 0; i < 40; i++) plain.step(); assert.equal(plain.ev.of('haul').length, 0)
 })
 
