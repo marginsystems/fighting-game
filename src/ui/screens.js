@@ -129,16 +129,17 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
 
   /* ---- move list ---- */
   const moves = () => {
-    const s = sheet('moves', { label: 'Moves', scrim: 'wide' }), h = words('big', 'Moves'), tabs = el('div.tabs', { role: 'tablist' }), roll = el('div.scroll', { tabindex: '-1' }), bar = scrollbar(roll), head = el('div.mv.top', el('span.nm', 'Move'), el('span.in', 'Input'), el('span.n', 'Damage'), el('span.n.more', 'Start'), el('span.n.more', 'On block'), el('span.g.more', 'Block'))
-    s.box.append(el('div.col.wide', el('div.line', h.box, tabs), head, el('div.rolls', roll, bar.box))); s.put(h.box); s.put(tabs, { wait: .03 }); s.put(head, { wait: .05 }); let who = WHO[0], at = 0
+    const s = sheet('moves', { label: 'Moves', scrim: 'wide' }), h = words('big', 'Moves'), tabs = el('div.tabs', { role: 'tablist' }), roll = el('div.scroll', { tabindex: '-1' }), bar = scrollbar(roll)
+    s.box.append(el('div.col.wide', el('div.line', h.box, tabs), el('div.rolls', roll, bar.box))); s.put(h.box); s.put(tabs, { wait: .03 }); let who = WHO[0], at = 0
     const tab = WHO.map((w) => { const e = el('span.tab', { role: 'tab', tabindex: '-1', 'aria-selected': 'false', onclick: () => turn(w) }, el('span', NAME(w))); return e }); tabs.append(...tab); const plate = marker(tabs, tab.map((e) => e.firstChild))
     const pages = WHO.map((w) => { const page = el('div.page', { role: 'table', 'aria-label': NAME(w) }); page.m = move(page, { x: 0, o: 0 }); roll.append(page); return page })
     const cell = (kind, text) => el('span.' + kind, { role: 'cell' }, text), row = (kind, name, ...more) => el('div.mv' + kind, { role: 'row' }, el('span.nm', { role: 'rowheader' }, name), ...more), keys = (steps, L) => el('span.in', { role: 'cell' }, signs(steps, L))
     const write = () => {
-      const L = labels(); pages.forEach((page, i) => page.replaceChildren(...moveList(WHO[i]).flatMap(([group, rows]) => [el('h3.head', group), ...rows.map((r) => row('', r.name, keys(r.steps, L), cell('n', String(r.damage)), cell('n.more', String(r.start)), cell('n.more.' + (r.even[0] === '+' ? 'plus' : r.even ? 'minus' : 'none'), r.even || '·'), cell('g.more', r.guard)))]),
-        el('h3.head', 'Combos'), ...combos(WHO[i]).map((c, n) => row('.run', `Combo ${n + 1}`, el('span.in', { role: 'cell' }, c.map((steps) => el('span.hit_', signs(steps, L)))))),
-        el('h3.head', 'Last rites'), ...endings(WHO[i]).map((f, n) => row('.say', f.name, keys(f.steps, L), cell('tx', n ? '' : 'When your rival sways at the end.'))),
-        el('h3.head', 'Basics'), ...basics(WHO[i]).map(([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text)))))
+      const L = labels(), title = (text) => el('h3.head', text), told = ([name, steps, text]) => row('.say', name, keys(steps, L), cell('tx', text))
+      const table = ([group, rows]) => [row('.top', group, cell('in', ''), cell('tx.more', ''), ...['Damage', 'Start', 'On block'].map((t, k) => cell('n' + (k ? '.more' : ''), t)), cell('g.more', 'Block')), ...rows.map((r) => row(r.says ? '.does' : '', r.name, keys(r.steps, L), cell('tx', r.says), cell('n', String(r.damage)), cell('n.more', String(r.start)), cell('n.more.' + (r.even[0] === '+' ? 'plus' : r.even ? 'minus' : 'none'), r.even || '·'), cell('g.more', r.guard)))]
+      pages.forEach((page, i) => { const who = WHO[i], tables = moveList(who); page.replaceChildren(title('Basics'), ...basics(who).map(told), ...tables.slice(0, -1).flatMap(table),
+        title('Last rites'), ...endings(who).map((f, n) => told([f.name, f.steps, n ? '' : 'When your rival sways at the end.'])),
+        title('Combos'), ...combos(who).map((c, n) => row('.run', `Combo ${n + 1}`, el('span.in', { role: 'cell' }, c.map((steps) => el('span.hit_', signs(steps, L)))))), ...table(tables.at(-1))) })
     }
     const turn = (w, now) => { const i = WHO.indexOf(w), d = i > WHO.indexOf(who) ? 1 : -1, same = w === who; who = w; tab.forEach((e, k) => { e.setAttribute('aria-selected', String(k === i)); e.tabIndex = k === i ? 0 : -1 }); plate.to(i, now); pages.forEach((p, k) => { if (k === i) { if (!same) p.m.set({ x: 40 * d }); p.m.to({ x: 0, o: 1 }, SOFT) } else p.m.to({ x: -40 * d, o: 0 }, SNAP); p.setAttribute('aria-hidden', String(k !== i)) }); if (!now) bar.look() }
     const glide = springs({ y: 0 }, ({ y }) => { if (now === s) roll.scrollTop = y })

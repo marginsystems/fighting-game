@@ -30,9 +30,22 @@ const button = (id) => (id.endsWith('+') ? 'T' : id.at(-1)), presses = (id) => {
 // the odd one of a fighter, on back and special. Who has none shows what the special button does
 export const oddOne = (who) => { const id = ['bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name); return id ? { id, name: titled(who, id), steps: presses(id) } : null }
 const signed = (n) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
-const GROUPS = [['Special', ['S', 'bS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Standing', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG']], ['Low', ['dA', 'dB', 'dC']], ['Air', ['jA', 'jB', 'jC']]]
+const all = (m) => [...m.hits, ...m.shots], some = (m, k) => all(m).some((h) => h[k]), low = (m) => all(m).some((h) => h.level === 'low'), over = (m) => m.hits.some((h) => h.level === 'over'), runs = (m) => m.drive?.some((d) => d[2] > 2)
+// what a skill does, in a few plain words. They come from the data of the move, the first line that fits says it, so a new skill has its words at once. A move nothing fits stays without
+const SAYS = [
+  [(m) => m.gone, 'Gone, then behind them.'], [(m) => m.statue, 'Leaves a stone trap behind.'], [(m) => m.drops, 'Iron falls where they stand.'], [(m) => m.evade, 'Rolls under a blow.'],
+  [(m) => m.grab && m.drive, 'Runs in, grabs through a block.'], [(m) => m.grab, 'Grabs through a block.'], [(m) => m.super && !m.hits.length, 'One huge shot.'], [(m) => m.super, 'Runs in. Nothing hits harder.'],
+  [(m) => m.air && over(m), 'Dives. Beats a crouching block.'], [over, 'Beats a crouching block.'],
+  [(m) => !m.hits.length && low(m), 'Flies low and trips them.'], [(m) => !m.hits.length && m.shots.length, 'Flies across the hall.'], [(m) => m.quakeAt, 'Quake. Beats a standing block.'], [low, 'Low. Beats a standing block.'],
+  [(m) => some(m, 'launch'), 'Throws them up. Jump after them.'], [(m) => some(m, 'wall') && runs(m), 'Runs in, sends them to the wall.'], [(m) => some(m, 'wall'), 'Sends them to the wall.'],
+  [(m) => m.hits.length > 2, 'A row of blows in one run.'], [(m) => m.armor, 'Walks through a blow.'], [(m) => m.hits.length, 'One hard blow.'],
+]
+const does = (m) => SAYS.find(([fits]) => fits(m))?.[1] || ''
+// the version with fire says only what the plain one does not
+export const says = (who, id) => { const { [id]: m, [id.replace('+', '')]: plain } = FIGHTERS[who].moves; return !(m?.special || m?.super) || (m !== plain && plain && does(m) === does(plain)) ? '' : does(m) }
+const GROUPS = [['Special', ['S', 'bS', 'fS', 'dS', 'jS']], ['With fire, one bar', ['S+', 'bS+', 'fS+', 'dS+', 'jS+']], ['Super, three bars', ['T']], ['Blows', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC']]]
 export const moveList = (who) => GROUPS.map(([group, ids]) => [group, ids.filter((id) => FIGHTERS[who].moves[id]).map((id) => {
-  const d = frameData(who, id); return { id, name: titled(who, id), steps: presses(id), damage: d.damage, start: d.start, even: signed(d.block), guard: { low: 'Low', over: 'High', grab: 'Throw' }[d.level] || 'Any' }
+  const d = frameData(who, id), m = FIGHTERS[who].moves[id]; return { id, name: titled(who, id), says: says(who, id), steps: presses(id), damage: d.damage, start: d.start, even: signed(d.block), guard: { low: 'Low', over: 'High', grab: 'Throw' }[d.level] || 'Any' }
 })])
 // strings worth learning, from easy to hard: for each blow what to press. ^ is a jump, in the air nobody has to press up again
 export const combos = (who) => (STRINGS[who] || []).map((ids) => {
@@ -40,9 +53,10 @@ export const combos = (who) => (STRINGS[who] || []).map((ids) => {
   for (const id of ids) { if (id === '^') { out.push(['up']); air = true } else if (id[0] === 'j') { if (!air) out.push(['up']); air = true; out.push([button(id)]) } else { air = false; out.push(id === 'AA' ? ['A'] : presses(id)) } } return out
 })
 export const endings = (who) => (FINISHERS[STYLE[who]] || []).map((f) => ({ id: f.id, name: plain(f.name), steps: f.keys }))
-// what every fighter can do, in one line each (the rules are in src/sim/match.js)
+// what every fighter can do, in one line each, in the order a new player needs it (the rules are in src/sim/match.js)
 export const basics = (who) => [
-  ['Block', ['back'], 'Hold it. Crouch against low blows.'], ['Parry', ['back'], 'Tap it just before the blow lands.'], ['Dash', ['fwd', 'fwd'], 'Backwards too.'],
+  ['Block', ['back'], 'Hold it. Crouch against low blows.'], ['Throw', ['G'], 'Up close. No block stops it.'],
   who === 'ranger' ? ['String', ['A', 'B', 'C'], 'Jab, cross, hook. Then back + special.'] : ['String', ['A', 'A', 'A'], 'Keep pressing while your blows land.'],
-  ['Escape a throw', ['G'], 'As soon as you are grabbed.'], ['Air chase', ['up'], 'After a launcher that lands.'], ['Break out', ['T'], 'While you block, for one bar.'],
+  ['Dash', ['fwd', 'fwd'], 'Backwards too.'], ['Escape a throw', ['G'], 'As soon as you are grabbed.'], ['Parry', ['back'], 'Tap it just before the blow lands.'],
+  ['Air chase', ['up'], 'After a launcher that lands.'], ['Break out', ['T'], 'While you block, for one bar.'],
 ]
