@@ -320,10 +320,10 @@ function recovery(t, who) {
   t.mock.method(console, 'warn', () => {})
   const score = SCORE[who], anim = new Player(bones, { [score.idle.take]: take(65), up_kip: take(60), up_stomach: take(260), a_slammer: take(190), kick_low: take(40) }, score)
   const h = { anim, clock: 0, cycle: 0 }
-  const f = { d: FIGHTERS[who], count: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1, walkDir: 1, level: 'high', stunAll: 16 }
-  function show(state, frame = 1, move, df = 1) {
+  const f = { kit: who, d: FIGHTERS[who], count: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1, walkDir: 1, level: 'high', stunAll: 16 }
+  function show(state, frame = 1, move, df = 1, id = move) {
     if (f.state !== state || f.move !== move) f.count++
-    Object.assign(f, { state, f: frame, pf: frame - 1, move, def: f.d.moves[move] })
+    Object.assign(f, { state, f: frame, pf: frame - 1, move, id, def: f.d.moves[id] })
     const pose = choose(h, f, 1, df, f)
     anim.play({ ...pose, df })
     return pose
@@ -469,5 +469,78 @@ test('hit stop never holds a partly blended knee when a display step skips take-
     show('attack', 6, 'jA', 0)
     assert.equal(h.anim.age, h.anim.blend)
     assert.equal(h.anim.pic, 4.5)
+  }
+})
+
+test('Wren folds out of the sweep without standing up for the rising kick', (t) => {
+  const { h, f, show } = recovery(t, 'wren')
+  const strike = f.d.moves.dC.hits[0].from
+  show('attack', 13, 'dB')
+  for (let i = 0; i < strike; i++) {
+    show('attack', i + 1, 'dC')
+    assert.equal(h.anim.pic, Math.max(24, h.anim.clips.dC.map(i)))
+  }
+  show('attack', strike + 1, 'dC', 0)
+  assert.equal(h.anim.pic, 29)
+  assert.equal(h.anim.age, strike)
+  show('attack', 13, 'dB', 1, 'bS')
+  assert.equal(show('attack', 1, 'dC').pic, undefined)
+  show('attack', 13, 'dB')
+  show('hit', 3)
+  assert.equal(show('attack', 1, 'dC').pic, undefined)
+  const sable = recovery(t, 'sable')
+  sable.show('attack', 13, 'dB')
+  assert.equal(sable.show('attack', 1, 'dC').pic, undefined)
+})
+
+test('only the powered Compass following a heavy kick carries the turn into the hand plant', (t) => {
+  const { h, f, show } = recovery(t, 'wren')
+  const strike = f.d.moves['S+'].hits[0].from
+  show('attack', 14, 'C')
+  const pic = t => h.anim.clips.S.map(t)
+  for (let i = 0; i < strike; i += 1.35) {
+    const turn = show('attack', i + 1, 'S', 1, 'S+')
+    assert.equal(turn.pic, pic((strike + i) / 2))
+    assert.ok(Math.abs(turn.t - i) < 1e-9)
+  }
+  show('attack', strike + 1, 'S', 0, 'S+')
+  assert.equal(h.anim.pic, pic(strike))
+  assert.ok(h.anim.age >= h.anim.blend)
+  show('attack', 14, 'C')
+  assert.equal(show('attack', 1, 'S').pic, undefined)
+  show('attack', 13, 'dB')
+  assert.equal(show('attack', 1, 'S', 1, 'S+').pic, undefined)
+  show('attack', 14, 'C')
+  h.seen = false
+  assert.equal(show('attack', 1, 'S', 1, 'S+').pic, undefined)
+})
+
+test('Sable pushes off the right boot without planting the attacking leg twice at 30 Hz', (t) => {
+  const { h, f, show } = recovery(t, 'sable')
+  for (const face of [-1, 1]) {
+    Object.assign(f, { face, y: 0, prevY: 0 })
+    show('attack', 10, 'dC', 0)
+    assert.ok(show('squat', 2, null, 2).tuck)
+    const planted = show('squat', 4, null, 2)
+    assert.ok(planted.tuck)
+    const anim = new Player(body, { t: danced(40, 1), up: danced(40, 1, () => 1) }, {
+      idle: { take: 't', loop: true }, kick: { take: 'up' }, squat: { take: 't' },
+    })
+    anim.play({ name: 'kick', key: 'kick', t: 0 })
+    anim.play({ ...planted, df: 2 })
+    anim.play({ ...planted, df: 2 })
+    assert.ok(Math.abs(anim.q[4 * thigh + 2]) > .1)
+    assert.equal(anim.q[4 * anim.index.get('RightUpLeg') + 2], 0)
+    Object.assign(f, { jumpX: 1, vy: 4, y: .24, prevY: .18 })
+    assert.ok(!show('attack', 1, 'jA', 2).tuck)
+    show('attack', 3, 'jA', 2)
+    show('attack', 5, 'jA', 2)
+    show('attack', 6, 'jA', 0)
+    assert.equal(h.anim.pic, 4.5)
+    assert.ok(h.anim.age >= h.anim.blend)
+    assert.ok(!show('squat', 2, null, 2).tuck)
+    show('attack', 10, 'dC')
+    assert.ok(!show('squat', 2).tuck)
+    assert.ok(!show('squat', 4, null, 2).tuck)
   }
 })

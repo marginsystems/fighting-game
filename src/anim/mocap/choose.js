@@ -32,9 +32,17 @@ export function choose(h, f, a, df, foe, freeze = 0) {
     else if (h.was !== 'idle' || !h.freshIdle || !follow) h.out = h.was
     // Remember the source at the switch. h.last will name the new blow on its second picture.
     h.entry = undefined
+    // If take-off spans two ticks per picture, Sable needs only the supporting
+    // boot on the floor before the knee comes back up. Latch on entry for uneven draws.
+    h.tuck = s === 'squat' && h.out === 'attack' && h.lastId === 'dC' && f.kit === 'sable' && df >= 1.5
+    h.compass = false
     if (attack) {
       if (h.out === 'rise') h.entry = attack.afterRise
       if (h.out === 'attack' && h.last === 'dA') h.entry = attack.afterLow
+      // HOTFOOT shares the sweep recording but is a different move.
+      if (h.out === 'attack' && h.lastId === 'dB') h.entry = attack.afterSweep
+      h.compass = h.out === 'attack' && h.lastId === 'C' && f.kit === 'wren' && f.id === 'S+'
+      h.lastId = f.id
       // At 30 Hz the single picture between take-off and a buffered knee can be skipped.
       if (h.out === 'jump' || h.out === 'squat') h.entry = attack.afterJump
     }
@@ -123,6 +131,13 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   if (s === 'crouch' && h.out === 'hit') out.contact = true
   if (h.out === 'rise' && (out.key === 'idle' || s === 'walk') && C.rise?.settle) {
     out.blend = C.rise.settle
+    out.contact = true
+  }
+  if (h.tuck) out.tuck = true
+  // Wren is already turning out of the heavy kick. Spend the faster Compass wind-up
+  // on the second half of the turn, with the hand down and the heel on time.
+  if (h.compass && out.name === f.move && out.t < first(f.def)) {
+    out.pic = c.map((first(f.def) + out.t) / 2)
     out.contact = true
   }
   // Fold directly from the current pose. A standing wind-up would first swing the rear leg out again.

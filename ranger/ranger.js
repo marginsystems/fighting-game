@@ -137,6 +137,9 @@ export function driver(id,anim,body){
         h.falls=falls
         h.met=f.state+f.count;h.give=0
       }
+      // Carry the trailing arm of the airborne kick through the start of the flip.
+      // The whole offset, including the loose joints, is gone by the strike at 11.
+      if(h.seen!==false&&h.clip==='jB'&&pose.name==='jC'){pose.blend=4.5;pose.contact=true}
       if(f.state==='float'){
         pose.name=h.fall
         // The rules say how high she is, and that alone says how far the fall has come.

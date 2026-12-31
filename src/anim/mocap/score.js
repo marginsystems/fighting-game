@@ -6,7 +6,7 @@
 // roll: how fast a turned body comes back flat, a share per step
 // tip: [[step, degrees], ...] how far a flying body has turned, below 0 over its back   drag: arms and legs trail behind the way it flies
 // blend: steps to enter the recording, including the first picture. settle: steps back to stance or a stride after getting up
-// afterRise, afterLow, afterJump: earliest take picture when the wind-up starts from that pose
+// afterRise, afterLow, afterSweep, afterJump: earliest take picture when the wind-up starts from that pose
 // recover: step to start settling into the stance when the grab found nobody
 // turn: [[picture, degrees], ...] the whole body turned round on its spot, for a take that travels to one side. 90: what went to the own left goes ahead
 // legs: { take, keys, on: [[step, share], ...] } hips and legs of another take, for a run with the arms out
@@ -107,6 +107,7 @@ SCORE.wren = {
   B: { take: 'c_bencao', keys: [[0, 5], [9, 17], [12, 20], [31, 38]], strikes: ['RightFoot', 'RightLeg'] }, C: { take: 'c_martelo_2', keys: [[0, 2], [13, 14], [16, 17], [40, 37]], strikes: ['LeftFoot', 'LeftLeg'] },
   fC: { take: 'c_armada', go: true, keys: [[0, 9], [26, 37.5], [29, 40], [48, 49]], strikes: ['LeftFoot', 'LeftLeg'] },
   dA: { take: 'c_rasteira_1', keys: [[0, 6], [7, 16], [10, 20], [24, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, dB: { take: 'c_rasteira_2', go: true, keys: [[0, 8], [12, 22], [16, 27], [36, 44]], strikes: ['RightFoot', 'RightLeg'] },
+  dC: { ...SCORE.sable.dC, afterSweep: 24 },
   S: { take: 'c_meia_lua_de_compasso', go: true, keys: [[0, 12], [20, 35], [23, 37], [50, 50]], strikes: ['RightFoot', 'RightLeg'] },
   // a cartwheel goes sideways: she turns her left side to the other one and wheels over them
   fS: { take: 'c_au', go: true, keys: [[0, 22], [20, 43.5], [22, 45], [28, 53], [31, 55.5], [42, 66], [56, 82]], turn: [[22, 0], [32, 90], [60, 90], [76, 0]], strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'], each: [['RightFoot', 'RightLeg'], ['LeftFoot', 'LeftLeg']] },

@@ -5,6 +5,9 @@ import { FIGHTERS, FREE_RULES } from '../src/sim/moves.js'
 import { keysOf, moveList } from '../src/sim/frames.js'
 import { duel } from './duel.js'
 import { driver } from '../ranger/ranger.js'
+import { Animator } from '../src/anim/animator.js'
+import { skeleton } from '../ranger/skeleton.js'
+import * as base from '../src/anim/sable.js'
 import { JUMPS } from '../ranger/jumps.js'
 
 const { A, B, C, L, R, D, S, T, G } = IN
@@ -181,4 +184,34 @@ test('off the floor again she lies in the air as she lay on it, and against the 
   for (let i = first; i < back.length; i++) { assert.ok(back[i].t >= 86, `${i}: ${back[i].t}`); if (i > first) assert.ok(Math.abs(back[i].t - back[i - 1].t) < 8, `${back[i - 1].t} to ${back[i].t}`) } assert.ok(back[first].blend >= 5)
   const wall = fly({ x: -3.4, y: .7, vx: -5, vy: 2.4, wallable: true, walled: false }).filter((o) => o.state === 'wall'); assert.ok(wall.length > 10); assert.ok(wall[0].blend > 5); for (const o of wall) assert.ok(Math.abs(o.y - Math.max(0, o.rules - .7)) < 1e-9, `${o.y} for ${o.rules}`)
   const { p, q } = fight({ gap: 3 }), h = driver(0, { clips }, {}); p.go('float'); Object.assign(p, { y: 1.2, prevY: 1.2, vy0: 4.6, top: 1.2 }); h.choose(h, p, 1, 1, q); p.go('wall'); Object.assign(p, { y: 1, prevY: 1.2 }); assert.ok(Math.abs(h.choose(h, p, .5, 1, q).y - .4) < 1e-9, 'halfway between two steps she is halfway')
+})
+
+test('the flip flows out of an airborne kick and reaches its own pose before hit stop', () => {
+  for (const df of [.5, 1, 2]) {
+    const { p, q } = fight()
+    const anim = new Animator(skeleton, base), h = driver(0, anim, {})
+    function show(move, frame, step = df) {
+      if (p.move !== move) p.go('attack', { id: move, move, y: 1, prevY: 1, vy: 1 })
+      Object.assign(p, { pf: frame - 1, f: frame })
+      const pose = h.choose(h, p, 1, step, q)
+      h.clip = pose.name
+      anim.play({ ...pose, df: step, y: p.y })
+      return pose
+    }
+    assert.equal(show('jC', 1).blend, 2.5)
+    show('jA', 6)
+    assert.equal(show('jC', 1).blend, 2.5)
+    show('jB', 11)
+    const hit = p.d.moves.jC.hits[0].from
+    for (let t = 0; t < hit; t += df) {
+      assert.equal(show('jC', t + 1).t, t)
+      assert.equal(anim.age, t + df)
+      assert.equal(anim.blend, 4.5)
+    }
+    show('jC', hit + 1, 0)
+    assert.deepEqual(anim.v, anim.raw)
+    show('jB', 11)
+    h.seen = false
+    assert.equal(show('jC', 1).blend, 2.5)
+  }
 })
