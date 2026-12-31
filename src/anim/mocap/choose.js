@@ -25,9 +25,19 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   if (h.stateKey !== s + f.count) {
     // A held input can see one tick of idle between recovery and the next move.
     // Keep the same blend whether that tick was drawn, skipped or shown twice.
-    const follow = (h.out === 'hit' && s === 'crouch') || (h.out === 'rise' && (s === 'walk' || (s === 'attack' && C[f.move]?.afterRise)))
+    const attack = s === 'attack' ? C[f.move] : null
+    const follow = (h.out === 'hit' && s === 'crouch') || (h.out === 'rise' && (s === 'walk' || attack?.afterRise)) ||
+      (h.out === 'attack' && h.last === 'dA' && attack?.afterLow)
     if (h.seen === false) h.out = null
     else if (h.was !== 'idle' || !h.freshIdle || !follow) h.out = h.was
+    // Remember the source at the switch. h.last will name the new blow on its second picture.
+    h.entry = undefined
+    if (attack) {
+      if (h.out === 'rise') h.entry = attack.afterRise
+      if (h.out === 'attack' && h.last === 'dA') h.entry = attack.afterLow
+      // At 30 Hz the single picture between take-off and a buffered knee can be skipped.
+      if (h.out === 'jump' || h.out === 'squat') h.entry = attack.afterJump
+    }
     h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack'); h.rest = h.was === 'attack' ? C[h.last]?.rest || 0 : 0; h.stood = h.was === 'cinema'; h.again = s === 'float' && h.was === 'float'; h.hop = C.hop && s === 'jump' && h.was === 'attack' && h.last?.startsWith('jS') && f.vy > 0 ? { t: t - 1, all: Math.max(20, (f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity * 60) } : null; h.stateKey = s + f.count; h.from = f.prevX; h.give = 0; h.fell = s === 'float' ? (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.level === 'low' ? 'floatTrip' : 'float') : s === 'down' && h.stood ? lying(h, f) : h.fell
   }
   if (s === 'idle') h.freshIdle = f.f <= 1
@@ -115,11 +125,19 @@ export function choose(h, f, a, df, foe, freeze = 0) {
     out.blend = C.rise.settle
     out.contact = true
   }
-  // Already low after the kip. Skip the standing wind-up and finish blending by the first active step.
-  if (h.out === 'rise' && s === 'attack' && c.afterRise && t < first(f.def)) {
-    out.pic = Math.max(c.afterRise, c.map(out.t))
-    out.blend = first(f.def)
-    out.contact = true
+  // Fold directly from the current pose. A standing wind-up would first swing the rear leg out again.
+  // Spend the whole lead-in on the switch, with the original take back in charge at contact.
+  if (h.entry !== undefined && out.name === f.move) {
+    const strike = first(f.def)
+    if (out.t < strike) {
+      out.pic = Math.max(h.entry, c.map(out.t))
+      // If take-off fell between pictures, start on the crouch and use the normal attack blend.
+      // Charging a full display step here would use up two ticks before the knee even lifts.
+      if (h.out !== 'squat') {
+        out.blend = strike
+        out.contact = true
+      }
+    } else out.atStrike = true
   }
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
   if (low) y = Math.max(0, y - low); out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out

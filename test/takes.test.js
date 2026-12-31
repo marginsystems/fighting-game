@@ -322,7 +322,7 @@ function recovery(t, who) {
   const h = { anim, clock: 0, cycle: 0 }
   const f = { d: FIGHTERS[who], count: 0, x: 0, prevX: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1, walkDir: 1, level: 'high', stunAll: 16 }
   function show(state, frame = 1, move, df = 1) {
-    if (f.state !== state) f.count++
+    if (f.state !== state || f.move !== move) f.count++
     Object.assign(f, { state, f: frame, pf: frame - 1, move, def: f.d.moves[move] })
     const pose = choose(h, f, 1, df, f)
     anim.play({ ...pose, df })
@@ -380,6 +380,9 @@ test('only an immediate low kick skips the standing wind-up and it reaches the s
   for (let i = 2; i <= contact + 1; i++) show('attack', i, 'dA')
   const kick = h.anim.clips.dA
   assert.equal(h.anim.pic, kick.map(contact))
+  assert.equal(h.anim.pic, 17)
+  show('attack', 16, 'dA')
+  assert.equal(h.anim.pic, 30)
   show('idle')
   show('attack', 1, 'dA')
   assert.equal(h.anim.pic, kick.map(0))
@@ -401,4 +404,70 @@ test('Bram reaches the opening pose of the slam on time and pulls back on a miss
   show('idle')
   assert.ok(anim.age > anim.blend, 'returning control does not restart the stance')
   assert.equal(SCORE.mako.G.take, 'grab_slam')
+})
+
+test('a chained kick and the jab after a low kick carry the raised foot through the full wind-up', (t) => {
+  for (const [who, move] of [['sable', 'B'], ['vesper', 'A']]) {
+    const { h, f, show } = recovery(t, who)
+    const hit = f.d.moves[move].hits[0].from
+    for (const idle of [[], [1], [1, 1]]) {
+      show('attack', move === 'B' ? 6 : 17, 'dA')
+      for (const frame of idle) show('idle', frame, null, .5)
+      const first = show('attack', 1, move)
+      assert.equal(first.pic, move === 'B' ? 11 : 6)
+      assert.equal(h.anim.age, 1)
+      assert.equal(h.anim.blend, hit)
+      for (let frame = 2; frame <= hit + 1; frame++) {
+        const prev = h.anim.pic
+        show('attack', frame, move)
+        assert.ok(h.anim.pic >= prev)
+      }
+      assert.equal(h.anim.pic, h.anim.clips[move].map(hit))
+      assert.ok(h.anim.age >= h.anim.blend)
+    }
+    show('attack', 17, 'dA')
+    show('idle', 2)
+    assert.equal(show('attack', 1, move).pic, undefined)
+    show('attack', 17, 'dA')
+    show('hit', 1)
+    assert.equal(show('attack', 1, move).pic, undefined)
+    show('attack', 17, 'dA')
+    h.seen = false
+    assert.equal(show('attack', 1, move).pic, undefined)
+  }
+})
+
+test('the shared airborne knee starts tucked and meets the original strike on either side', (t) => {
+  for (const who of ['wren', 'sable', 'vesper']) {
+    const { h, f, show } = recovery(t, who)
+    const hit = f.d.moves.jA.hits[0].from
+    for (const face of [-1, 1]) {
+      Object.assign(f, { face, jumpX: 1, vy: 4, y: .24, prevY: .18 })
+      show('jump', 3)
+      for (let i = 0; i <= hit; i++) {
+        show('attack', i + 1, 'jA')
+        assert.equal(h.anim.pic, Math.max(2, h.anim.clips.jA.map(i)))
+      }
+      assert.equal(h.anim.blend, hit)
+      assert.equal(h.anim.pic, 4.5)
+      assert.equal(show('attack', 1, 'jB').pic, undefined)
+    }
+  }
+})
+
+test('hit stop never holds a partly blended knee when a display step skips take-off or contact', (t) => {
+  const { h, f, show } = recovery(t, 'wren')
+  Object.assign(f, { jumpX: 1, vy: 4, y: .24, prevY: .18 })
+  show('squat', 4)
+  show('attack', 2, 'jA', 2)
+  assert.equal(h.anim.pic, 2)
+  assert.equal(h.anim.age, 0)
+  show('attack', 4, 'jA', 2)
+  assert.equal(h.anim.age, 2)
+  assert.ok(h.anim.age < h.anim.blend)
+  for (let i = 0; i < 5; i++) {
+    show('attack', 6, 'jA', 0)
+    assert.equal(h.anim.age, h.anim.blend)
+    assert.equal(h.anim.pic, 4.5)
+  }
 })

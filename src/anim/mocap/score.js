@@ -6,7 +6,7 @@
 // roll: how fast a turned body comes back flat, a share per step
 // tip: [[step, degrees], ...] how far a flying body has turned, below 0 over its back   drag: arms and legs trail behind the way it flies
 // blend: steps to enter the recording, including the first picture. settle: steps back to stance or a stride after getting up
-// afterRise: earliest picture for a low strike when the fighter is already crouched at the end of a rise
+// afterRise, afterLow, afterJump: earliest take picture when the wind-up starts from that pose
 // recover: step to start settling into the stance when the grab found nobody
 // turn: [[picture, degrees], ...] the whole body turned round on its spot, for a take that travels to one side. 90: what went to the own left goes ahead
 // legs: { take, keys, on: [[step, share], ...] } hips and legs of another take, for a run with the arms out
@@ -49,10 +49,10 @@ export const SCORE = {
     idle: { take: 'idle_bounce', loop: true }, walkF: { ...BOTH.walkF, narrow: .88 }, walkB: { ...BOTH.walkB, narrow: .9 },
     hop: { take: 'jump_place', keys: [[0, 24], [30, 31], [66, 33], [100, 41.7]], how: 'air', rise: [[0, 0], [80, 0], [100, -.09]], drag: .4, tip: [[0, 0], [10, -24], [72, -322], [88, -358], [100, -360]] },          // off the one she has just kicked, over backwards
     crouchIdle: { take: 'idle_bounce', loop: true, low: DEEP.sable }, guardLow: { ...GUARD, low: DEEP.sable }, hitCrouch: [{ take: 'hit_head_s1', hit: [3, 8, 32], low: DEEP.sable }, { take: 'hit_body_u', hit: [12, 17, 45], low: { ...DEEP.sable, top: 1.02, tilt: 4, bow: 0 } }],
-    A: { take: 'jab', keys: [[0, 6], [5, 12], [8, 13], [16, 21]], strikes: ['LeftHand', 'LeftForeArm'] }, B: { take: 'side_mma', keys: [[0, 7], [8, 18], [11, 20], [28, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, C: { take: 'kick_round', keys: [[0, 6], [14, 22], [17, 24], [41, 44]], strikes: ['RightFoot', 'RightLeg'] },
+    A: { take: 'jab', afterLow: 6, keys: [[0, 6], [5, 12], [8, 13], [16, 21]], strikes: ['LeftHand', 'LeftForeArm'] }, B: { take: 'side_mma', afterLow: 11, keys: [[0, 7], [8, 18], [11, 20], [28, 34]], strikes: ['LeftFoot', 'LeftLeg'] }, C: { take: 'kick_round', keys: [[0, 6], [14, 22], [17, 24], [41, 44]], strikes: ['RightFoot', 'RightLeg'] },
     dA: { take: 'kick_low', keys: [[0, 9], [5, 17], [8, 19], [17, 26]], low: { ...DEEP.sable, top: 1.16, tilt: 10, bow: 14, back: .1 }, strikes: ['RightFoot', 'RightLeg'] }, dB: { take: 'sweep_front', keys: [[0, 14], [9, 25.6], [12, 26.7], [31, 42]], go: 'home', strikes: ['RightFoot', 'RightLeg'] }, dC: { take: 'snap_lead', keys: [[0, 17], [9, 29], [13, 32], [38, 46]], strikes: ['LeftFoot', 'LeftLeg'] },
     // the first five pictures of her flying kick are a knee driven forward: the leg opens only after them. She has no take called flying_knee, that one is his
-    jA: { take: 'flying_kick', go: true, keys: [[0, 0], [5, 4.5], [11, 5.6], [30, 8]], how: 'air', strikes: ['LeftLeg', 'LeftUpLeg'] }, jB: { take: 'flying_kick', go: true, keys: [[0, 6], [7, 13], [14, 15], [34, 21]], how: 'air', strikes: ['LeftFoot', 'LeftLeg'] }, jC: { take: 'flip_kick_f', go: true, keys: [[0, 28], [11, 38], [16, 41], [40, 46]], how: 'air', strikes: ['RightFoot', 'RightLeg'] },
+    jA: { take: 'flying_kick', afterJump: 2, go: true, keys: [[0, 0], [5, 4.5], [11, 5.6], [30, 8]], how: 'air', strikes: ['LeftLeg', 'LeftUpLeg'] }, jB: { take: 'flying_kick', go: true, keys: [[0, 6], [7, 13], [14, 15], [34, 21]], how: 'air', strikes: ['LeftFoot', 'LeftLeg'] }, jC: { take: 'flip_kick_f', go: true, keys: [[0, 28], [11, 38], [16, 41], [40, 46]], how: 'air', strikes: ['RightFoot', 'RightLeg'] },
     S: { take: 'throw', keys: [[0, 13], [14, 26], [20, 30], [38, 44]] }, fS: { take: 'hurricane', go: true, keys: [[0, 0], [10, 12.7], [12, 14.3], [17, 26.4], [19, 28], [24, 40.2], [28, 42.4], [34, 52], [47, 55]], how: 'air', rise: [[0, 0], [8, .20], [17, .33], [25, .31], [36, .14], [47, 0]], strikes: ['LeftFoot', 'LeftLeg', 'RightFoot', 'RightLeg'] }, dS: { take: 'flip_kick', go: 'home', keys: [[0, 12], [5, 20], [11, 26], [17, 30], [34, 42], [54, 50]], how: 'air', strikes: ['RightFoot', 'RightLeg', 'LeftFoot', 'LeftLeg'] },
     jS: { take: 'flying_kick', go: true, keys: [[0, 7], [9, 13], [40, 14]], how: 'air', tilt: 32, strikes: ['LeftFoot', 'LeftLeg'] }, T: { take: 'spin_back', go: true, keys: [[0, 30], [12, 55], [20, 57], [50, 74], [74, 90]], strikes: ['RightFoot', 'RightLeg'] }, G: { take: 'a_shoulder', keys: [[0, 6], [6, 17], [34, 30]], go: true },
   },
@@ -71,7 +71,8 @@ export const SCORE = {
 // Two more fighters with takes of their own. What is not here is that of their style
 SCORE.vesper = {
   ...SCORE.sable,
-  dA: { ...SCORE.sable.dA, afterRise: 15 },
+  // Return the kicking leg under her during recovery, before she can start the next jab.
+  dA: { ...SCORE.sable.dA, afterRise: 15, keys: [[0, 9], [5, 17], [8, 19], [10, 20.3], [15, 30], [17, 31]] },
   // Fold the knees from the actual fall, drive both feet through the kick and ease into the first step.
   rise: { take: 'up_kip', go: true, blend: 13, settle: 11, keys: [[0, 18], [3, 18.45], [9, 22.75], [18, 31.25], [25, 40], [30, 48], [32, 48.8]] },
   enter: { take: 'taunt_wrist', keys: [[0, 14], [40, 44], [72, 68]] },

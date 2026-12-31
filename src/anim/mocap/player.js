@@ -127,7 +127,7 @@ export class Player {
 
   /* name: clip, t: steps of the rules since it began, key: a new value starts something new, blend: steps to melt out of the old pose, df: steps since the last picture
      y: height of the rules. how: 'floor' the take knows its height, 'air' the hips fly, 'low' the lowest part of the body is at y */
-  play({ name, t, pic, key, blend = 5, df = 1, contact = false, y = 0, how = 'floor', look = 0, wind = null, free = null, fell = 0 }) {
+  play({ name, t, pic, key, blend = 5, df = 1, contact = false, atStrike = false, y = 0, how = 'floor', look = 0, wind = null, free = null, fell = 0 }) {
     const g = this.tracks[name]?.at(t), c = g ? g.clip : this.clips[name] || this.clips.idle, n = this.n, { q, raw, next, off, vel, spin } = this, f = g ? g.pic : pic ?? this.picture(c, t), f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + .5) : pic + .25
     if (g) { if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt; key += g.key; how = g.how; y = g.y } this.clip = c; this.pic = f; this.tilt = c.tip ? c.tip(clamp(t, 0, c.end)) : c.tilt || 0; if (key !== this.key) this.lean -= 360 * Math.round(this.lean / 360); this.read(c, f, raw, this.rawHip); if (g) this.stand(raw, this.rawHip, g.go); else this.rawHip[2] += this.lane
     if (how === 'air') this.rawHip[1] = this.tall * .985 + y + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0); this.how = how; this.y = y
@@ -142,6 +142,8 @@ export class Player {
       } else { off.fill(0); vel.fill(0); this.hipOff.fill(0); this.hipVel.fill(0); this.age = 1; this.blend = 1; this.feet.drop() }
       this.key = key
     } else this.age += df
+    // A picture spanning contact can have df = 0 for hit stop. Finish the wind-up on that picture.
+    if (atStrike) this.age = Math.max(this.age, this.blend)
     const u = Math.min(1, this.age / this.blend), h0 = (2 * u - 3) * u * u + 1, h1 = ((u - 2) * u + 1) * u * this.blend, old = this.old ||= new Float32Array(n * 4); old.set(q)
     for (let b = 0; b < n; b++) { const k = b * 4, j = b * 3, z = this.slow(b); let a0 = h0, a1 = h1; if (z !== 1) { const w = Math.min(1, this.age / (this.blend * z)); a0 = (2 * w - 3) * w * w + 1; a1 = ((w - 2) * w + 1) * w * this.blend * z } exp(off[j] * a0 + vel[j] * a1, off[j + 1] * a0 + vel[j + 1] * a1, off[j + 2] * a0 + vel[j + 2] * a1, raw, q, k) }
     const was = this.hip.slice(); for (let i = 0; i < 3; i++) this.hip[i] = this.rawHip[i] + this.hipOff[i] * h0 + this.hipVel[i] * h1
