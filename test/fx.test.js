@@ -85,3 +85,10 @@ test('a throw right in front of a body bursts as well, although no picture has s
   const flames = (look, quality) => { const { fx, burning, next } = ring(quality); next(2); fx.shoot({ side: 0, look }); fx.hit({ x: 0, y: 1.1, side: 1, by: 0, dir: 1, kind: 'solid', level: 'mid', move: 'shot' }); next(2); const n = burning().length; next(50); assert.equal(burning().length, 0); fx.dispose(); return n }
   assert.ok(flames('fire', 'high') >= 3); assert.ok(flames('fire', 'low') < flames('fire', 'high'), 'a phone draws fewer'); assert.equal(flames('knife', 'high'), 0)
 }))
+
+test('a flash that has died has no reach either, here and in the hall: nobody works out a lamp without light', () => {
+  const v4 = () => [0, 1, 2, 3].map(() => new THREE.Vector4()), v3 = () => [0, 1, 2, 3].map(() => new THREE.Vector3()), hall = { uFlashAt: { value: v4() }, uFlashCol: { value: v3() }, uPourAt: { value: new THREE.Vector3() }, uDoorAt: { value: new THREE.Vector3() }, uHot: { value: 1 }, uDoor: { value: 0 } }
+  const fx = createFx({ base: '', quality: 'high' }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); cam.position.set(0, 1.2, 5); scene.add(fx.group, Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: hall })), { name: 'wall' }))
+  fx.lamp([1, 1, 0], [1, .5, .2], 3, 5); fx.update(1 / 60, cam); const lit = hall.uFlashAt.value.filter((a) => a.w > 0), on = hall.uFlashCol.value.filter((c) => c.x > 0); assert.ok(lit.some((a) => a.w === 5 && a.x === 1)); assert.equal(lit.length, on.length, 'as many with a reach as give light')
+  for (let i = 0; i < 180; i++) fx.update(1 / 60, cam); assert.ok(hall.uFlashCol.value.every((c) => c.x + c.y + c.z === 0)); assert.ok(hall.uFlashAt.value.every((a) => a.w === 0)); fx.dispose()
+})

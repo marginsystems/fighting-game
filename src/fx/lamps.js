@@ -49,7 +49,7 @@ export class Lamps {
     for (let i = 0; i < 4; i++) {
       let b = null; for (const q of this.src) if (!q.taken && q.power > 0 && (!b || q.power > b.power)) b = q
       const p = this.points[i], at = u.uFlashAt.value[i], k = u.uFlashCol.value[i]
-      if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); const f = b.power * (1 + b.flick * (Math.sin(this.time * 83 + b.at[0] * 31) * .55 + Math.sin(this.time * 131 + b.at[1] * 17) * .45)); p.intensity = f; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(f) } else { p.intensity = 0; k.set(0, 0, 0) }
+      if (b) { b.taken = true; this.flashes.push(b); p.position.fromArray(b.at); p.color.setRGB(b.colour[0], b.colour[1], b.colour[2]); const f = b.power * (1 + b.flick * (Math.sin(this.time * 83 + b.at[0] * 31) * .55 + Math.sin(this.time * 131 + b.at[1] * 17) * .45)); p.intensity = f; p.distance = b.radius; at.set(b.at[0], b.at[1], b.at[2], b.radius); k.fromArray(b.colour).multiplyScalar(f) } else { p.intensity = 0; k.set(0, 0, 0); at.w = 0 }
       for (const q of this.rooms) { q.a[i].copy(at); q.c[i].copy(k) }
     }
   }
