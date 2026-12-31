@@ -44,6 +44,12 @@ export class Motion {
     this.skin.uniforms.tDepth = this.room.uniforms.tDepth; this.skin.uniforms.uNear = this.room.uniforms.uNear
     this.tile = mat(TILE, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() }, uN: { value: 16 } }); this.around = mat(AROUND, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() } })
     const o = { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }; this.map = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true }); this.tiles = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false }))
+    // What hangs on a body and has no joints, such as the knife in a fist: three.js asks this for every mesh right before it is drawn, whenever that mesh came. Without it the last place of another mesh stood here.
+    // Only what was in the last picture as well has a way behind it. Everything else starts where it is, so nobody has to say when a thing comes or goes
+    this.things = new Map(); this.skin.onBeforeRender = (r, scene, cam, geometry, m) => {
+      if (m.isSkinnedMesh) return; let a = this.things.get(m); if (!a || a.model.determinant() * m.matrixWorld.determinant() < 0) this.things.set(m, a = { model: m.matrixWorld.clone() })
+      a.drawn = true; this.skin.uniforms.uWasModel.value = a.model; this.skin.uniformsNeedUpdate = true
+    }
     this.stand = new THREE.Scene(); this.stand.overrideMaterial = this.skin; this.stand.matrixWorldAutoUpdate = false
   }
   size(w, h) { const a = Math.ceil(w / 2), b = Math.ceil(h / 2); this.map.setSize(a, b); for (const t of this.tiles) t.setSize(Math.ceil(a / 16), Math.ceil(b / 16)); this.tile.uniforms.uPix.value.set(w, h); this.around.uniforms.uPix.value.set(w, h) }
@@ -58,7 +64,7 @@ export class Motion {
   // the next picture has nothing to do with the last one
   cut() { this.fresh = true }
   draw(cam, depth, full) {
-    const gl = this.gl, clear = gl.autoClear; this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.fresh) this.was.copy(this.vp)
+    const gl = this.gl, clear = gl.autoClear; this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.fresh) { this.was.copy(this.vp); this.things.clear() }
     for (const { list } of this.actors) for (const a of list) {
       const s = a.m.skeleton; if (!s.boneTexture) continue
       if (!a.old || a.old.image.width !== s.boneTexture.image.width) { a.old?.dispose(); a.old = new THREE.DataTexture(s.boneTexture.image.data.slice(), s.boneTexture.image.width, s.boneTexture.image.height, THREE.RGBAFormat, THREE.FloatType); a.old.needsUpdate = true; a.model.copy(a.m.matrixWorld) }
@@ -69,7 +75,8 @@ export class Motion {
     gl.setRenderTarget(this.map); gl.render(this.stand, cam); this.stand.children.length = 0; cam.layers.mask = mask
     this.tile.uniforms.tSrc.value = this.map.texture; full(this.tile, this.tiles[0]); this.around.uniforms.tSrc.value = this.tiles[0].texture; full(this.around, this.tiles[1]); gl.autoClear = clear
     for (const { list } of this.actors) for (const a of list) if (a.old) { a.old.image.data.set(a.m.skeleton.boneMatrices); a.old.needsUpdate = true; a.model.copy(a.m.matrixWorld) }
+    for (const [m, a] of this.things) if (a.drawn) { a.drawn = false; a.model.copy(m.matrixWorld) } else this.things.delete(m)
     this.was.copy(this.vp); this.fresh = false
   }
-  dispose() { this.map.dispose(); for (const t of this.tiles) t.dispose(); for (const m of [this.skin, this.room, this.tile, this.around]) m.dispose(); for (const { list } of this.actors) for (const a of list) a.old?.dispose() }
+  dispose() { this.things.clear(); this.map.dispose(); for (const t of this.tiles) t.dispose(); for (const m of [this.skin, this.room, this.tile, this.around]) m.dispose(); for (const { list } of this.actors) for (const a of list) a.old?.dispose() }
 }
