@@ -25,6 +25,8 @@ void main() {
 #ifndef PLATE
   vec2 w = q * GRAIN * 7.; n = normalize(n + (vec3(noise(w + seed), noise(w + 31.7), noise(w * 1.3 + 57.1)) - .5) * mix(.30, .70, crust));          // cast in sand
   const float RAW = .22;          // and it mirrors next to nothing
+#elif defined(FLAG)
+  const float RAW = .3;          // stone mirrors little
 #else
   const float RAW = 1.;
 #endif
@@ -32,7 +34,14 @@ void main() {
 #ifdef PLATE
   // tread plate: bars that lie crosswise. Only its torn sides glow, and they eat their way in a little
   vec2 g = vAt.xz * 17., cell = floor(g), f = fract(g) - .5, d = (mod(cell.x + cell.y, 2.) < 1. ? vec2(f.x + f.y, f.y - f.x) : vec2(f.x - f.y, f.x + f.y)) * .707; float bar = smoothstep(.17, .09, abs(d.y)) * smoothstep(.50, .38, abs(d.x)) * step(.7, abs(vAt.y) * 40.);
-  vec2 rim = HALF - abs(vAt.xz); float open = min(rim.x, rim.y * 1.6 + .035) + (fine - .5) * .05 + (worn - .5) * .07; heat *= smoothstep(.115, .0, open); base = mix(base, vec3(.17, .16, .15), .5) * (.60 + bar * .62);
+  vec2 rim = HALF - abs(vAt.xz); float open = min(rim.x, rim.y * 1.6 + .035) + (fine - .5) * .05 + (worn - .5) * .07; heat *= smoothstep(.115, .0, open);
+#ifdef FLAG
+  // in a place without a steel floor: a slab of old stone, split across once, with moss that grows in from the joints
+  float split = abs(vAt.z - (fract(seed * 1.7) - .5) * .34 - (worn - .5) * .16 - vAt.x * .22), joint = smoothstep(.016, .004, split), moss = smoothstep(.10, .0, open - (bits - .36) * .34) * step(.5, vOwn.y); n = normalize(n + (vec3(noise(vAt.xz * 34. + seed), .5, noise(vAt.xz * 34. + 31.7)) - .5) * .55);
+  base = mix(mix(vec3(.105, .100, .086), vec3(.190, .180, .152), worn), vec3(.058, .076, .022) * (.7 + fine * .8), moss * .85) * (.72 + .5 * fine) * (1. - joint * .8);
+#else
+  base = mix(base, vec3(.17, .16, .15), .5) * (.60 + bar * .62);
+#endif
 #endif
   vec3 near = min(lit(vPos, n, .15), vec3(5.)) * .085, c = base * (room + near / (1. + 1.6 * max(near.x, max(near.y, near.z)))), gleam = shine(vPos, n, eye, 30.) * base * .22 * RAW; gleam /= 1. + .7 * max(gleam.x, max(gleam.y, gleam.z));
 #ifdef CASTING

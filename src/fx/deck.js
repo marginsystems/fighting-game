@@ -31,8 +31,9 @@ function plate() {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler()
 
 export class Deck {
-  constructor(shared) {
-    this.plates = irons(shared, plate(), PLATES * 2, 4.2, 'fx floor plates', { PLATE: 1, HALF: `vec2(${(LONG / 2).toFixed(3)}, ${(DEEP / 2).toFixed(3)})` })
+  // stone: the stage has no steel floor, so slabs of its own stone come up
+  constructor(shared, stone) {
+    this.plates = irons(shared, plate(), PLATES * 2, 4.2, 'fx floor plates', { PLATE: 1, HALF: `vec2(${(LONG / 2).toFixed(3)}, ${(DEEP / 2).toFixed(3)})`, ...(stone && { FLAG: 1 }) })
     const g = new THREE.InstancedBufferGeometry(), b = quad(), own = () => new THREE.InstancedBufferAttribute(new Float32Array(16), 4).setUsage(THREE.DynamicDrawUsage); g.setIndex(b.index); g.setAttribute('at', b.attributes.at); this.spot = own(); this.how = own(); g.setAttribute('iSpot', this.spot); g.setAttribute('iHow', this.how); g.instanceCount = 4
     this.bed = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BED_V, fragmentShader: BED_F, uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); this.bed.frustumCulled = false; this.bed.renderOrder = 3; this.bed.name = 'fx floor bed'; this.bed.visible = false; this.bed.layers.set(3)
     this.meshes = [this.plates, this.bed]; this.n = 0; this.beds = [0, 1, 2, 3].map(() => ({ x: 0, wide: 0, deep: DEEP / 2 - .02, heat: 0, crust: 0, seed: .3 }))          // two under his plates, two under the coals (coals.js)

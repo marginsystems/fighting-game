@@ -133,6 +133,7 @@ export async function createShrine({renderer,quality,reflection}) {
   let lens
   const aperture = 3.25
   const stage = {
+    paved: 'stone',          // what the skills tear up here (fx/deck.js)
     group, light, field: light.field, steel: { shared: uniforms }, lights, get env() { return pmrem.texture },
     floor, ground: floor.ground, props: mill.props, nodes: Object.fromEntries(walls.map(({wall}) => [wall.name,wall])),
     layout: { sun: sun.toArray(), probes: bake.field.volumes },
