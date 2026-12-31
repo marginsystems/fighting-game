@@ -26,6 +26,7 @@ import { Lamps, caster, noField } from './shared/lamps.js'
 import { dress, solid } from './shared/materials.js'
 import { CUTS } from './shared/cuts.js'
 import { Craft } from './shared/craft.js'
+import { Swing } from './actor/swing.js'
 import { add, sub, rot, qmul, qinv, qx, Q0, clamp, smooth, unit } from '../math.js'
 import LAYOUT from '../stage/layout.json'
 
@@ -64,7 +65,7 @@ export class MocapBody {
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
     yield; yield* this.loosen(look); yield
     this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); yield; const mouth = yield* faceOf(this.parts, this.eyes, this.lids, this.index.get('Head'), who); if (mouth) this.parts.push(mouth); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
-    yield; const home = this.hanging(); this.joints = new Joints(this.bones, this.index); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
+    yield; const home = this.hanging(); this.joints = new Joints(this.bones, this.index); this.swing = new Swing(this, look.swing); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
     this.tPose = new THREE.DataTexture(this.pose, n, 4, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
     this.flesh = new Flesh(this.ours, this.bones, this.index, home); const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
     this.u = {
@@ -81,7 +82,7 @@ export class MocapBody {
     const joints = this.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o }); this.skeleton = new THREE.Skeleton(joints, joints.map(() => new THREE.Matrix4())); this.skeleton.update = () => {}; this.skeleton.computeBoneTexture()
     yield; yield* this.flesh.marking(this.under); this.joints.share(this.under); for (const part of this.parts) { yield; yield* this.flesh.marking(part) } yield
     this.meshes = []; for (const part of this.parts) {
-      yield; this.joints.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
+      yield; this.joints.share(part); this.swing.share(part); if (part.kind === 'metal') { const f = part.geometry.attributes.flesh.array; for (let i = 1; i < f.length; i += 4) f[i] = 0 }
       const m = new THREE.SkinnedMesh(part.geometry, dress(part, this, kit, quality, look.look)); m.name = part.name; m.bindMode = 'detached'; m.bind(this.skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = caster(m.material.userData.u, part.kind, true, this.chapters); m.material.alphaToCoverage = false; solid(m.material); if (part.kind === 'cloth') m.material.side = THREE.DoubleSide
       part.weights = m.morphTargetInfluences; if (part.tooth) m.material.userData.u.uTooth.value.set(...part.tooth)
       m.userData.casts = part.kind !== 'eyes' && part.kind !== 'teeth'; m.castShadow = m.userData.casts && quality === 'low'; if (m.userData.casts) { const c = new THREE.Mesh(part.geometry, caster(m.material.userData.u, part.kind, false, this.chapters)); c.frustumCulled = false; c.morphTargetInfluences = m.morphTargetInfluences; c.morphTargetDictionary = m.morphTargetDictionary; this.shade.add(c) }
@@ -150,7 +151,7 @@ export class MocapBody {
   // the pose of the player, with everything that hangs on it
   follow() {
     const { P, D, bones: B } = this; for (let i = 0; i < this.count; i++) { P[i] = this.player.P[i]; D[i] = this.player.D[i] }
-    for (const { k } of this.eyes) { const b = B[k]; P[k] = add(P[b.up], rot(D[b.up], sub(b.p, B[b.up].p))); D[k] = qmul(D[b.up], this.act ? this.act.gaze : Q0) } this.joints.solve(P, D)
+    for (const { k } of this.eyes) { const b = B[k]; P[k] = add(P[b.up], rot(D[b.up], sub(b.p, B[b.up].p))); D[k] = qmul(D[b.up], this.act ? this.act.gaze : Q0) } this.joints.solve(P, D); this.swing.show(P, D)
   }
   // hands every joint's way from rest to now over to the drawing
   send() {
@@ -163,7 +164,7 @@ export class MocapBody {
     this.tPose.needsUpdate = true; this.skeleton.boneTexture.needsUpdate = true; this.ground?.update()
   }
   setPose(_, facing, dt = 0) {
-    this.facing = facing; this.group.scale.x = facing; this.follow(); this.own.forEach((i, k) => { this.view.q[k] = qmul(this.D[i], this.back[k]) })
+    const old = this.facing !== facing && !this.swing.empty ? this.P.map((p) => p.slice()) : null; this.facing = facing; this.group.scale.x = facing; this.follow(); if (old) { this.swing.turn(this.P, this.D, old); this.swing.show(this.P, this.D) } this.own.forEach((i, k) => { this.view.q[k] = qmul(this.D[i], this.back[k]) })
     this.flesh.tense(this.view, dt); this.u.uWork.value.set(this.flesh.work); this.send()
   }
   // some points of the body in the world, for the shadow box
@@ -190,7 +191,7 @@ export class MocapBody {
   }
   update(dt, real = dt) {
     this.time += real; this.u.uTime.value = this.time % 1000; const work = this.flesh.work, i = this.flesh.index, hard = Math.max(work[i.tricepsR], work[i.tricepsL], work[i.quadR] * .6, work[i.quadL] * .6)
-    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); { const x = this.act.x; this.u.uFace.value.set(x.brow_down, Math.max(x.snarl, x.mouth_wide * .8, x.smile * .8), x.brow_up, x.jaw) } this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
+    this.act.update(real, this.aim(), hard); this.mouth.value = Math.min(1, .42 + this.act.x.jaw * 1.3); { const x = this.act.x; this.u.uFace.value.set(x.brow_down, Math.max(x.snarl, x.mouth_wide * .8, x.smile * .8), x.brow_up, x.jaw) } this.lid.value = this.act.lid || 0; this.pupil.value = this.act.pupil; this.follow(); this.swing.update(this.P, this.D, dt, real, this.group.position.x, this.facing); this.flesh.follow(this.P, this.D, this.pose, dt, real, this.facing); this.send(); for (const e of this.extras) e.update?.(dt, real)
     // sweat builds up with time, work and blows
     const s = this.u.uSweat; if (dt > 0) s.value = Math.min(1, s.value + dt * (.0035 + .011 * this.flesh.heat)); this.lamps.ready(this)
   }
@@ -203,6 +204,6 @@ export class MocapBody {
   crack(...a) { this.inside.crack(...a) }
   burn(...a) { this.fire.set(...a) }
   // keep: the next round of the same match, so wounds and sweat stay
-  reset({ keep = false } = {}) { this.act.reset(); this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); this.follow(); this.send(); for (const e of this.extras) e.reset?.(keep) }
+  reset({ keep = false } = {}) { this.act.reset(); this.flesh.last = null; this.flesh.fast = {}; this.soak(0); if (!keep) this.sweat(.12); this.hide([]); this.flesh.still(); this.swing.still(); this.follow(); this.send(); for (const e of this.extras) e.reset?.(keep) }
   dispose() { for (const e of this.extras) e.dispose?.(); this.ground.dispose(); this.lamps.remove(this); this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose() } for (const c of this.shade.children) c.material.dispose(); this.painted.target.dispose(); this.relief.dispose(); this.painted.glow?.dispose(); for (const p of this.parts) if (p.tooth) p.map.dispose(); this.tPose.dispose(); this.skeleton.dispose() }
 }

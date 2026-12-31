@@ -20,6 +20,8 @@ export class Sim {
         if (r > 0 && grid[r - 1][c] >= 0) { const a = above[k] = grid[r - 1][c]; below[a] = k; down[k] = len(sub(home[k], home[a])); reach[k] = reach[a] + down[k] }
         if (c > 0 && grid[r][c - 1] >= 0) { const a = left[k] = grid[r][c - 1]; right[a] = k; side[k] = len(sub(home[k], home[a])) }
       }
+      if (bones[list[0]].sim.ring) for (let r = 0; r < rows; r++) { const a = grid[r][cols - 1], b = grid[r][0]; left[b] = a; right[a] = b; side[b] = len(sub(home[b], home[a])) }          // closed around the body
+      if (feel.wide) for (let k = 0; k < n; k++) { side[k] *= feel.wide; down[k] *= feel.long ?? 1 }          // how far the cloth may be pulled out of shape, as the recorded body does it
       const mid = home.reduce((s, p) => s + p[2], 0) / n                                                    // the partner on the other side of the body, for the moment the fighter turns round
       for (let k = 0; k < n; k++) { let best = 1e9; for (let j = 0; j < n; j++) { const d = Math.hypot(home[j][0] - home[k][0], home[j][1] - home[k][1], home[j][2] + home[k][2]); if (d < best) { best = d; twin[k] = j } } if (best > .06 || Math.abs(mid) > .05) twin[k] = k }
       // how close each point may come to each part of the body: never further away than it was built
@@ -30,7 +32,9 @@ export class Sim {
   }
   get empty() { return !this.pieces.length }
   // the place of a point if it were stiff
-  stiff(p, k, P, D) { const a = p.anchor[k]; return add(P[a], rot(D[a], sub(p.home[k], this.bones[a].p))) }
+  stiff(p, k, P, D) {
+    const on = this.bones[p.list[k]].sim.on; if (on) { const s = [0, 0, 0]; for (const [b, w] of on) { const v = add(P[b], rot(D[b], sub(p.home[k], this.bones[b].p))); s[0] += v[0] * w; s[1] += v[1] * w; s[2] += v[2] * w } return s }          // it hangs on several parts at once
+    const a = p.anchor[k]; return add(P[a], rot(D[a], sub(p.home[k], this.bones[a].p))) }
 
   settle(P, Q) {
     for (const p of this.pieces) for (let k = 0; k < p.n; k++) { const s = this.stiff(p, k, P, Q); for (let c = 0; c < 3; c++) { p.x[k * 3 + c] = p.o[k * 3 + c] = p.from[k * 3 + c] = p.to[k * 3 + c] = s[c]; p.v[k * 3 + c] = 0 } }
@@ -67,13 +71,13 @@ export class Sim {
       if (row[k] === 0) { for (let c = 0; c < 3; c++) x[i + c] = from[i + c] + (to[i + c] - from[i + c]) * u; continue }
       const gust = (Math.sin(t * 1.7 + k * .6 + p.list[0]) + Math.sin(t * 2.9 + k * 1.1)) * .25
       v[i] = v[i] * keep + (W[0] + gust) * h; v[i + 1] = v[i + 1] * keep - feel.g * h; v[i + 2] = v[i + 2] * keep + (W[2] + gust * .6) * h
-      if (feel.shape) for (let c = 0; c < 3; c++) { const s = from[i + c] + (to[i + c] - from[i + c]) * u; v[i + c] += (s - x[i + c]) * feel.shape * h * (c === 1 ? .3 : 1) }
+      if (feel.shape) for (let c = 0; c < 3; c++) { const s = from[i + c] + (to[i + c] - from[i + c]) * u; v[i + c] += (s - x[i + c]) * feel.shape * h * (c === 1 ? feel.lift ?? .3 : 1) }
       const s2 = v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]; if (s2 > 400) { const f = 20 / Math.sqrt(s2); v[i] *= f; v[i + 1] *= f; v[i + 2] *= f }
       x[i] += v[i] * h; x[i + 1] += v[i + 1] * h; x[i + 2] += v[i + 2] * h
     }
     for (let round = 0; round < 3; round++) {
       for (let k = 0; k < n; k++) if (left[k] >= 0) this.tie(p, left[k], k, side[k], feel.slack)
-      for (let k = 0; k < n; k++) if (above[k] >= 0) this.tie(p, above[k], k, down[k], .92)
+      for (let k = 0; k < n; k++) if (above[k] >= 0) this.tie(p, above[k], k, down[k], feel.short ?? .92)
       this.collide(p)
     }
     // from the fixed end down, point by point: outside of the body and never longer than the thread it hangs on
@@ -82,6 +86,17 @@ export class Sim {
       const a = above[k] * 3, i = k * 3, X = x[i] - x[a], Y = x[i + 1] - x[a + 1], Z = x[i + 2] - x[a + 2], l = Math.hypot(X, Y, Z) || 1e-6; if (l <= down[k] * 1.01) break
       const f = down[k] * 1.01 / l; x[i] = x[a] + X * f; x[i + 1] = x[a + 1] + Y * f; x[i + 2] = x[a + 2] + Z * f
     }
+    // a ring of cloth swings outward freely, but hardly inward past its own place: there the body is
+    if (feel.back !== undefined) {
+      const mid = p.mid || (p.mid = new Float64Array(p.rows * 4)); mid.fill(0)
+      for (let k = 0; k < n; k++) { const i = k * 3, r = row[k] * 4; for (let c = 0; c < 3; c++) mid[r + c] += from[i + c] + (to[i + c] - from[i + c]) * u; mid[r + 3]++ }
+      for (let k = 0; k < n; k++) if (row[k]) {
+        const i = k * 3, r = row[k] * 4, m = mid[r + 3], X = from[i] + (to[i] - from[i]) * u, Y = from[i + 1] + (to[i + 1] - from[i + 1]) * u, Z = from[i + 2] + (to[i + 2] - from[i + 2]) * u, a = X - mid[r] / m, b = Y - mid[r + 1] / m, c = Z - mid[r + 2] / m, l = Math.hypot(a, b, c) || 1
+        const s = ((x[i] - X) * a + (x[i + 1] - Y) * b + (x[i + 2] - Z) * c) / l + feel.back; if (s < 0) { x[i] -= a / l * s; x[i + 1] -= b / l * s; x[i + 2] -= c / l * s }
+      }
+    }
+    // a skirt with slits is no net: how far each point may get away from its place, more toward the hem
+    if (feel.most) for (let k = 0; k < n; k++) if (row[k]) { const i = k * 3, X = x[i] - from[i] - (to[i] - from[i]) * u, Y = x[i + 1] - from[i + 1] - (to[i + 1] - from[i + 1]) * u, Z = x[i + 2] - from[i + 2] - (to[i + 2] - from[i + 2]) * u, m = feel.most * row[k] / (p.rows - 1), f = Math.hypot(X, Y, Z) / m; if (f > .5) { const g = (.5 + .5 * Math.tanh((f - .5) / .5)) / f - 1; x[i] += X * g; x[i + 1] += Y * g; x[i + 2] += Z * g } }
     for (let k = 0; k < n; k++) if (row[k] > 0) { const i = k * 3; for (let c = 0; c < 3; c++) v[i + c] = (x[i + c] - o[i + c]) / h }
   }
   tie(p, a, b, rest, slack) {

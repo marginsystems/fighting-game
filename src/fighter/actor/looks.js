@@ -20,6 +20,7 @@ export const LOOKS = {
   // level: the eyes look out of the middle of their lids (a ball that sits deep), a number: and stay so many radians farther below the upper lid, moods: what this face shows in its own way (see shared/face.js). Hers keeps its mouth shut: with the common ones she pulled a crooked sneer in every close-up
   sable: {
     green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
+    swing: { skirt: { part: 'cloth', box: [790, 473, 1397, 727], tuck: [861, -9, 1385, 190], rows: [.95, .87, .79, .71], cols: 12, near: ['pelvis', 'thigh_r', 'thigh_l', 'calf_r', 'calf_l'], shape: 170, lift: 1, drag: 6, g: 1.5, gap: .05, slack: .5, wide: 1.9, long: 1.45, short: .55, most: .11, back: .012 } },
     moods: {
       rage: { brow_down: 1, snarl: .12, lips_tight: .70, blinkL: .20, blinkR: .20 }, effort: { brow_down: .80, snarl: .14, lips_tight: .62, blinkL: .20, blinkR: .20 }, pain: { brow_down: .90, snarl: .28, mouth_wide: .30, jaw: .16, blinkL: .78, blinkR: .88 },
       shout: { jaw: .85, brow_down: .80, snarl: .16, mouth_wide: .12 }, fear: { brow_up: .95, mouth_wide: .12, jaw: .36, brow_down: .16, open: .30 },
@@ -278,6 +279,7 @@ LOOKS.wren = {
 LOOKS.bram = {
   green: 1, rim: [[1.1, 1.4, 1.8], [2.4, 1.35, .68]], fill: 1.15, front: [.75, .5, .7, 2.2], edge: [.12, .26, 3.1],
   level: .15, plan: { tress: 0, eyes: [[700, 0, 840, 420]] },
+  swing: { hair_tail: { chain: ['Hair1', 'Hair2', 'Hair3', 'Hair4'], near: ['Head', 'neck_01', 'spine_03', 'upperarm_r', 'upperarm_l'], shape: 60, lift: .8, drag: 4, g: 5, most: .15 } },
   recipe: /* glsl */`
   vec3 p = colour, s = eye(p); float l = lum(s), L = max(lum(eye(mapAt(4.5))), .03), age = fbm(at * 30.), fine = fbm(at * 150. + 5.);
   float mane = max(max(box(1249., 810., 1400., 1386.), box(846., 0., 1142., 136.)), max(box(0., 1278., 741., 1392.), box(703., 423., 837., 558.))), band = mane * smoothstep(-.012, .012, s.b - s.r) * box(1249., 810., 1400., 1386.);
