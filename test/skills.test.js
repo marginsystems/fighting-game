@@ -8,6 +8,7 @@ import { keysOf, frameData, moveList } from '../src/sim/frames.js'
 import { createAI } from '../src/game/ai.js'
 import { Craft, ROCK, coat, isRock } from '../src/fighter/shared/craft.js'
 import { duel } from './duel.js'
+import { Skills } from '../src/view/skills.js'
 
 const ear = () => { const heard = []; return { heard, send: (name, data) => heard.push({ name, ...data }), of(name) { return heard.filter((e) => e.name === name) } } }
 // two fighters face to face. side: where the one with the move stands, 0 left. at: the place of the first one, gap: metres between them
@@ -238,4 +239,12 @@ test('a body with ordinary materials gets twins of stone, which stand on the sam
 test('only who burns carries the ash, and nobody carries the stone', () => {
   const text = (c) => ['top', 'cut', 'hurt', 'end'].map((k) => { const t = c.glsl[k]; return typeof t === 'function' ? t('skin') : t || '' }).join('\n'), body = { meshes: [] }, burns = text(new Craft(body, true)), other = text(new Craft(body))
   assert.match(burns, /ashLeft < 0/); assert.doesNotMatch(other, /craftNoise/); for (const t of [burns, other]) assert.doesNotMatch(t, /craftPlates|craftStone|uBreak/); assert.match(ROCK.map((c) => Object.values(c).join('')).join(''), /craftPlates/)
+})
+
+test('a body that a finisher took apart, or an entrance hides, stays hidden. Who burned up comes back', () => {
+  const nothing = () => {}, body = () => ({ group: new THREE.Group(), where: () => [0, 1, 0], shade: { visible: true }, craft: null }), cast = ['sable', 'mako'].map((id) => ({ id, who: id, body: body(), bone: () => [0, 1, 0], face: 1 }))
+  const fx = { craft: { ashes: nothing, crust: nothing }, forge: { fall: nothing }, haul: nothing }, view = new Skills({ cast, fx, scene: new THREE.Scene() }), { m, me, step } = ring('sable', 'mako', { gap: 2 }), none = [], scene = [{ name: 'scene' }, { name: 'scene' }]
+  const seen = () => cast[0].body.group.visible; view.update(m, 1, 1 / 60, 1 / 60, none); assert.ok(seen())
+  for (const over of [scene, none]) { cast[1].body.group.visible = false; for (let i = 0; i < 5; i++) view.update(m, 1, 1 / 60, 1 / 60, over); assert.equal(cast[1].body.group.visible, false); assert.equal(cast[1].body.shade.visible, false) }
+  cast[1].body.group.visible = true; m.begin(me, 'bS'); let went = false; for (let i = 0; i < 80; i++) { step(); view.update(m, 1, 1 / 60, 1 / 60, none); went ||= !seen() } assert.ok(went, 'she was away'); assert.ok(seen(), 'and is there again')
 })

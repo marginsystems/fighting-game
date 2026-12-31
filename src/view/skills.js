@@ -97,7 +97,8 @@ export class Skills {
       s?.dress(body.craft.ready); if (this.raised[i] && !over[i]) { s?.raise(this.raised[i]); this.raised[i] = null } s?.update(over[i] && !tape ? 0 : dt, real)
       // burning up and coming back. A picture right after the jump would smear the body over the whole way
       const gone = !over[i] && f.state === 'attack' && f.def?.gone, t = gone ? lerp(f.pf, f.f, a) : 0, ash = gone ? ashAt(f, t) : 0, jump = o.x !== null && Math.abs(f.x - o.x) > .5; o.x = f.x
-      const hidden = tape ? !!over[i].gone : !over[i] && (away(f) || (gone && jump)); body.group.visible = !hidden; if (body.shade) body.shade.visible = !hidden && (tape ? over[i].craft[0] : ash) < .5; o.gone = hidden
+      // only what a skill has hidden comes back here: a scene hides bodies too, a finisher the one it took apart
+      const hidden = tape ? !!over[i].gone : !over[i] && (away(f) || (gone && jump)); if (hidden !== o.gone) body.group.visible = !hidden; if (body.shade) body.shade.visible = body.group.visible && (tape ? over[i].craft[0] : ash) < .5; o.gone = hidden
       if (gone && !hidden && ash > 0 && dt > 0) this.fx.craft.ashes(h.bone, dt, 1 - ash, t > gone[0], f.face)
       // stone grows over a body from step to step, and falls off it when it is free
       const to = !over[i] && f.stone ? 1 : 0; if (o.was && !f.stone && !over[i] && f.state !== 'hit' && f.state !== 'float') this.fx.craft.crust(h.bone, 0, 0); o.was = f.stone; o.stone = scene ? 0 : to ? Math.min(1, o.stone + (real || 0) * 7) : Math.max(0, o.stone - (real || 0) * 4.5)
