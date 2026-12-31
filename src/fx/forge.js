@@ -159,7 +159,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
     },
     // it has struck and flies to pieces. on: 'floor', or what else was in its way
     crash({ x, y, id, on, hot }) {
-      const p = hot ? 1.15 : 1, floor = on === 'floor', h = Math.max(y, .02), q = iron.place.find((p) => p.id === id); if (q) q.heat = floor ? 1.15 : .62
+      const p = hot ? 1.15 : 1, floor = on === 'floor', h = Math.max(y, .02), q = iron.place.find((p) => p.id === id); if (q) { q.heat = floor ? 1.15 : .22; if (!floor) q.tight = .1 }          // burst on a body high above the floor, it warns nobody any more: only its last soft light is left there
       const n = low ? 9 : 15; for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, big = i < 5, u = (i + r()) / n; iron.toss(x + s * r() * .30, h + .10 + r() * .60, bell() * .18, s * (.7 + r() * (big ? 1.8 : 3.6)) * p, floor ? 1.2 + r() * (big ? 1.6 : 3.4) * p : -.8 + r() * (big ? 1.4 : 2.6), bell() * 1.4 + .3, big ? .20 + r() * .13 : .055 + r() * .09, .48 + r() * .20, r) }
       for (let i = 0; i < (low ? 10 : 22); i++) { const a = (r() * 2 - 1) * 1.45, v = 2 + r() * r() * 7; sparks.drop(x + bell() * .22, h + .06 + r() * .4, bell() * .15, Math.sin(a) * v, Math.cos(a) * v * .8, bell() * 1.6, .7 + r() * .9, .0030 + r() ** 2 * .0062, 1.08, r() * .02) }
       for (let i = 0; i < (floor ? 230 : 130) * few * p; i++) { const s = r() < .5 ? -1 : 1, a = floor ? r() ** 1.5 * 1.35 + .05 : bell() * 1.5, v = 3 + r() ** 1.6 * (floor ? 25 : 18); sparks.add(x + s * r() * .34, h + r() * .12, bell() * .2, s * Math.cos(a) * v, Math.sin(a) * v, bell() * v * .35, .12 + r() * r() * .75, .0012 + r() ** 3 * .0042, 4 + r() * 4, .012 + r() * .020, .74 + r() * .36, 0, r() * r() * .03) }
