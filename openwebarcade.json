@@ -1,7 +1,7 @@
 {
   "title": "Last Rites",
   "summary": "Seven fighters in a steel foundry. Chain punches into lightning as Dawn Mage, climb the ladder or fight online.",
-  "description": "Fight your way through a working steel foundry in Last Rites, a side-view 3D fighting game.\n\nChoose Dawn Mage and land a jab, cross and lead hook. Follow with back + Special to fire a lightning bolt. Sable rushes in with blades, Mako hits hard, Vesper controls the floor with fire, Flint absorbs blows, Wren kicks from handstands and Bram wrestles at close range.\n\nClimb the eight-fight ladder, practise with frame data in Training or challenge a friend in Versus. Choose Online fight for a quick match or send a private room link. Play as a guest or save your fighter to an Arcade account.\n\nKeyboard, gamepad and touch are supported. You can turn blood off in Settings. Built with Three.js.",
+  "description": "Fight your way through a working steel foundry in Last Rites, a side-view 3D fighting game.\n\nChoose Dawn Mage and land a jab, cross and lead hook. Follow with back + Special to fire a lightning bolt. Sable rushes in with blades, Mako hits hard, Vesper controls the floor with fire, Flint absorbs blows, Wren kicks from handstands and Bram wrestles at close range.\n\nClimb the eight-fight ladder or challenge a friend in Versus. Step into the Practice world to train in the same hall as everybody else who is online: press Space to challenge somebody, and when they accept, the fight starts. You can also send a private room link. Play as a guest or save your fighter to an Arcade account.\n\nKeyboard, gamepad and touch are supported. You can turn blood off in Settings. Built with Three.js.",
   "engine": "three-js",
   "genre": "action",
   "license": "mit",
@@ -11,7 +11,7 @@
   "license_url": "https://github.com/marginsystems/fighting-game/blob/main/LICENSE",
   "contact_email": "contact@mergestorm.ai",
   "cover": "cover.jpg",
-  "controls": "Drag the left stick to move and tap the buttons on the right to attack. WASD moves, jumps and crouches. Hold back to block, tap twice to dash. J K L for light, medium and heavy. U for special, I for a stronger special or a three-bar super, O to throw. As Dawn Mage, use back + U for lightning. Player two uses arrows and the number pad. Esc opens the pause or online exit menu.",
+  "controls": "Drag the left stick to move and tap the buttons on the right to attack. WASD moves, jumps and crouches. Hold back to block, tap twice to dash. J K L for light, medium and heavy. U for special, I for a stronger special or a three-bar super, O to throw. As Dawn Mage, use back + U for lightning. In the Practice world, Space (or a tap on a name) challenges another player and accepts a challenge, Backspace says not now. Player two uses arrows and the number pad. Esc opens the pause or online exit menu.",
   "rights_confirmed": true,
   "policy_confirmed": true
 }

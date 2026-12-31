@@ -75,7 +75,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       // the blade breathes, now and then sparks fall from it and light runs over the steel
       let next = 2.4, sweep = 6; w.each = (_, dt) => { if (w.done) return; if (w.t > 3) v.set({ keep: .86 + .05 * Math.sin(w.t * 1.3) + .03 * Math.sin(w.t * 5.1) }); if ((next -= dt) < 0) { next = 1.4 + (w.t * 7919 % 1) * 2.8; w.spark(9 + (w.t * 997 % 9 | 0), .26, 0, foot()) } if ((sweep -= dt) < 0) { sweep = 8; v.set({ sweep: -1.9 }); v.to({ sweep: 1.9 }, { f: .34, z: 1 }) } }
     })
-    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, config.online && { text: 'Online fight', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
+    const items = [{ text: 'Fight', name: 'ladder', go: () => act('play', { mode: 'ladder' }) }, config.online && { text: 'Practice world', note: 'Online', go: () => act('play', { mode: 'online' }) }, { text: 'Two players', go: () => act('play', { mode: 'versus' }) }, !config.online && { text: 'Training', go: () => act('play', { mode: 'training' }) }, { text: 'Moves', go: () => { open(screens.moves(), true); act('moves') } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }]
     s.list = list({ label: 'Menu', role: 'menu', nav, items }); menu.append(s.list.box); s.wait = .34; const note = el('span.note'), nm = move(note, { o: 0 }); s.list.rows[0].box.append(note)
     s.came = () => { maker.inert = false; fonts().then(() => now === s && cast.show()) }; s.went = () => { maker.inert = true; cast.hide() }; s.fit = () => cast.size(); s.words = () => [cast.spec()]; s.on = (cmd, info) => (cmd === 'back' ? true : s.list.on(cmd, info))
     s.fill = (d = {}) => { if (d.best !== undefined && d.best !== best) { best = d.best; note.textContent = best ? `Best run ${best}` : ''; nm.to({ o: best ? 1 : 0 }) } }
@@ -86,8 +86,8 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   const pause = () => {
     const s = sheet('pause', { label: 'Paused' }), h = el('h2.big', 'Paused'), body = el('div.body'); s.box.append(el('div.col', h, body)); s.put(h)
     s.fill = (d = {}) => {
-      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, { text: 'Restart', go: () => act('restart') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave the fight', go: () => act('title') }]
-      if (s.list && s.for === !!d.training) return; s.for = !!d.training; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online}`
+      if (s.list && s.for === kind) return; s.for = kind; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     s.fill(); return s
   }
@@ -143,10 +143,14 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   /* ---- result ---- */
   const result = () => {
     const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
-    s.list = list({ label: 'Next', role: 'menu', nav, items: [{ text: 'Rematch', go: () => act('rematch') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.append(s.list.box); s.wait = .5
+    const next = (d = {}) => {
+      const kind = `${!!d.online} ${!!d.alone}`; if (s.list && s.for === kind) return; s.for = kind
+      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', go: () => act('rematch') }, d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+    }
+    next(); s.wait = .5
     // at: where the winner's face stands in the picture, 0 left to 1 right. The column stands on the other side
     s.fill = (d = {}) => {
-      const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); s.list.side = right ? -1 : 1; for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
+      next(d); const right = d.at != null && d.at < .42; s.box.classList.toggle('right', right); s.list.side = right ? -1 : 1; for (const p of s.parts) p.x = Math.abs(p.x) * (right ? 1 : -1)
       const who = d.who || d.winner, text = d.title || (who ? `${NAME(who)} wins` : 'Draw'); name.setAttribute('aria-label', text); rows = []; if (s.text !== text.toUpperCase()) { cast?.hide({ f: 9 }); cast = null; s.text = text.toUpperCase() } sub.set(d.line || (d.streak > 1 ? `${d.streak} in a row` + (d.best > d.streak ? `, best ${d.best}` : '') : d.streak ? (d.best > 1 ? `Best run ${d.best}` : 'First win') : d.rounds ? `Rounds ${d.rounds.join(' to ')}` : ''))
       const best = d.winnerSide ?? (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
       table.classList.toggle('long', d.names?.some((n) => n.length > 6) ?? false)

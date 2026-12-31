@@ -80,17 +80,18 @@ const errors = {
   version: 'Reload Last Rites for the latest version.',
   rate: 'Too many requests. Try again in a moment.',
 }
+const away = { busy: 'You already train in three other windows. Here you train alone.' }          // the practice world
 // rules: the server pairs only players whose rules are the same, or each would see another fight
 export function duel(host, options, callbacks) {
   let socket, closed = false, stream, timer, stage = 'connecting', seq = 0, keys = -1, sent = -Infinity
   const send = (message) => { if (!closed && socket?.readyState === 1) socket.send(JSON.stringify(message)) }
-  function close(reason) {
+  function close(reason, code) {
     if (closed) return
     closed = true
     clearTimeout(timer)
     socket?.close()
     host.room('')
-    if (reason) callbacks.end(reason)
+    if (reason) callbacks.end(reason, code)
   }
   const lost = () => close('Connection lost. Try another fight.')
   const timeout = (ms) => { clearTimeout(timer); timer = setTimeout(lost, ms) }
@@ -98,15 +99,21 @@ export function duel(host, options, callbacks) {
     if (closed) return
     let d
     try { d = JSON.parse(data) } catch { return lost() }
-    if (d?.t === 'error') return close(errors[d.code] || 'Could not join. Try again.')
+    if (d?.t === 'error') return close((options.mode === 'floor' && away[d.code]) || errors[d.code] || 'Could not join. Try again.', d.code)
     if (d?.t === 'leave') return close('Your opponent left.')
-    if (d?.t === 'waiting' && stage === 'connecting') {
+    if (d?.t === 'floor' && stage === 'connecting' && options.mode === 'floor') {
+      if (typeof d.id !== 'string' || !Array.isArray(d.players)) return lost()
+      stage = 'floor'
+      clearTimeout(timer)
+      callbacks.floor({ id: d.id, players: d.players.filter(known) })
+    } else if (stage === 'floor' && d?.t !== 'match') practice(d)
+    else if (d?.t === 'waiting' && stage === 'connecting') {
       stage = 'waiting'
       timeout(310000)
       const code = roomCode(d.code)
       if (code) host.room(code)
       callbacks.wait(code)
-    } else if (d?.t === 'match' && ['connecting', 'waiting', 'rematch'].includes(stage)) {
+    } else if (d?.t === 'match' && ['connecting', 'waiting', 'floor', 'rematch'].includes(stage)) {
       if (![0, 1].includes(d.side) || !Array.isArray(d.players) || d.players.length !== 2 ||
           !d.players.every(p => typeof p?.name === 'string' && p.name.length <= 24 && typeof p.fighter === 'string')) return lost()
       if (d.players.some(p => !options.roster.includes(p.fighter))) return close(errors.version)          // a fighter from a newer build
@@ -125,6 +132,18 @@ export function duel(host, options, callbacks) {
       timeout(10000)
     } else if (d?.t !== 'frames' || !['result', 'rematch'].includes(stage)) lost()
   }
+  // The practice world. Whoever brings a fighter this build does not have stays unseen.
+  const known = p => typeof p?.id === 'string' && typeof p.name === 'string' && p.name.length <= 24 && options.roster.includes(p.fighter) &&
+    Array.isArray(p.at) && p.at.length === 2 && p.at.every(Number.isFinite)
+  function practice(d) {
+    if (d?.t === 'came') { if (known(d.player)) callbacks.came(d.player) }
+    else if (d?.t === 'gone') callbacks.gone(d.id)
+    else if (d?.t === 'do') { if (Array.isArray(d.k) && Number.isFinite(d.x) && Number.isFinite(d.d)) callbacks.did(d) }
+    else if (d?.t === 'ask') callbacks.asked(d.id, Number(d.ms) || 20000)
+    else if (d?.t === 'unask') callbacks.unasked(d.id)
+    else if (d?.t === 'no') callbacks.refused(d.id, d.late === true)
+  }
+  const floor = message => { if (stage === 'floor') send(message) }
   timeout(18000)
   host.connect().then(({ socket: ws, ticket }) => {
     if (closed) return ws.close()
@@ -138,6 +157,12 @@ export function duel(host, options, callbacks) {
   }).catch(lost)
   return {
     close: () => close(),
+    get training() { return stage === 'floor' },
+    say: floor,
+    ask: to => floor({ t: 'ask', to }),
+    unask: () => floor({ t: 'unask' }),
+    yes: to => floor({ t: 'yes', to }),
+    no: to => floor({ t: 'no', to }),
     input(value, now = performance.now()) {
       if (stage !== 'playing' || (keys === value && now - sent < 150)) return
       keys = value; sent = now

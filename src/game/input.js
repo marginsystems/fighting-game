@@ -9,7 +9,7 @@ export const DEFAULT_KEYS = [
   { L: ['ArrowLeft'], R: ['ArrowRight'], U: ['ArrowUp'], D: ['ArrowDown'], A: ['Numpad1', 'Comma'], B: ['Numpad2', 'Period'], C: ['Numpad3', 'Slash'], S: ['Numpad4', 'Semicolon'], T: ['Numpad5', 'Quote'], G: ['Numpad6', 'ShiftRight'] },
 ]
 // standard gamepad: the four face buttons are the four blows, shoulders are fire and throw
-const PAD = { 2: IN.A, 3: IN.B, 1: IN.C, 0: IN.S, 7: IN.T, 5: IN.T, 6: IN.G, 4: IN.G, 12: IN.U, 13: IN.D, 14: IN.L, 15: IN.R }, START = 9, DEAD = .42, BITS = Object.values(IN), WAYS = IN.L | IN.R | IN.U | IN.D
+const PAD = { 2: IN.A, 3: IN.B, 1: IN.C, 0: IN.S, 7: IN.T, 5: IN.T, 6: IN.G, 4: IN.G, 12: IN.U, 13: IN.D, 14: IN.L, 15: IN.R }, START = 9, VIEW = 8, DEAD = .42, BITS = Object.values(IN), WAYS = IN.L | IN.R | IN.U | IN.D
 export const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: 'Left', R: 'Right', U: 'Up', D: 'Down' }
 // the thumbs of the interface: the throw is light and medium together
 export const TOUCH_NAMES = { A: 'L', B: 'M', C: 'H', S: 'S', T: 'Fire', G: 'L] [M', L: '←', R: '→', U: '↑', D: '↓' }
@@ -21,7 +21,7 @@ const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') 
 // target: where keys are heard. store: something like localStorage. pads: gives the list of gamepads. touch: the main pointer is a finger, so the first hint shows thumbs, not keys
 export function createInput(target = globalThis.window, { store = safe(() => globalThis.localStorage), pads = () => safe(() => globalThis.navigator?.getGamepads?.()) || [], page = globalThis.document, touch = !!safe(() => globalThis.matchMedia('(pointer: coarse)').matches) } = {}) {
   let keys = copy(DEFAULT_KEYS), rumbles = true, active = true, away = false, together = true, wish = null, layout = null, device = touch ? 'touch' : 'keys'
-  const seat = () => ({ device: 'keys', by: new Map(), due: {}, last: 0 }), seats = [seat(), seat()], down = new Map(), pad = new Map(), fingers = { raw: 0, wait: 0, bits: 0 }, hears = { pause: new Set(), device: new Set(), pad: new Set() }
+  const seat = () => ({ device: 'keys', by: new Map(), due: {}, last: 0 }), seats = [seat(), seat()], down = new Map(), pad = new Map(), fingers = { raw: 0, wait: 0, bits: 0 }, hears = { pause: new Set(), device: new Set(), pad: new Set(), meet: new Set(), refuse: new Set() }
   const tell = (name, data) => { for (const fn of hears[name]) fn(data) }, use = (name) => { if (device !== name) { device = name; tell('device', name) } }
 
   // ---- what is remembered
@@ -62,7 +62,9 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     if (e.metaKey || e.key === 'Meta') { clear(); return }          // a computer that holds its command key never tells which other keys were let go
     if (!active) return
     if (e.code === 'Escape' || e.code === 'Pause') { e.preventDefault(); tell('pause', { by: 'keys' }); return }
-    const k = find(e.code); if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
+    // Space challenges and answers in the practice world, Backspace says not now. Whoever plays with one of them keeps it for that
+    const k = find(e.code), wish2 = !k && (e.code === 'Space' ? 'meet' : e.code === 'Backspace' ? 'refuse' : ''); if (wish2 && hears[wish2].size) { e.preventDefault(); use('keys'); tell(wish2); return }
+    if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
     e.preventDefault(); use('keys'); const s = whose(k.i); s.device = 'keys'; down.set(e.code, { s, bit: k.bit }); press(s, e.code, k.bit)
   }
   const onUp = (e) => {
@@ -87,7 +89,9 @@ export function createInput(target = globalThis.window, { store = safe(() => glo
     for (const [id, p] of pad) if (!here.has(id)) { release(owner(p), p, p.bits); pad.delete(id); tell('pad', { on: false, seat: p.seat, name: p.name }) }
     for (const g of list) {
       let p = pad.get(g.index); if (!p) { p = { bits: 0, raw: 0, wait: 0, seat: -1, start: false, name: g.id }; pad.set(g.index, p); tell('pad', { on: true, name: g.id }) }
-      const raw = look(g), start = !!g.buttons[START]?.pressed; p.pad = g
+      const raw = look(g), start = !!g.buttons[START]?.pressed, view = !!g.buttons[VIEW]?.pressed; p.pad = g
+      if (view && !p.view && active && hears.meet.size) { use('pad'); tell('meet') }
+      p.view = view
       if ((raw || start) && p.seat < 0) { const taken = [...pad.values()].map((o) => o.seat); p.seat = !together && list.length === 1 ? 1 : !taken.includes(0) ? 0 : 1 }
       if (raw & ~p.raw) { use('pad'); owner(p).device = 'pad' } hear(p, owner(p), raw)
       if (start && !p.start && active) tell('pause', { by: 'pad', seat: together ? 0 : p.seat })

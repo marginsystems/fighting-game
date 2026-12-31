@@ -16,6 +16,7 @@ import { Ahead } from './ahead.js'
 import { sparing } from './sparing.js'
 import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
+import { createGuests } from './guests.js'
 
 const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|held)$/, LIES = /^(down|rise)$/
 
@@ -108,7 +109,10 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
     cast.forEach((h, i) => h.body.put(spots[i].x))
   }
 
+  // How many of the others in the practice world get a body. A phone has the memory for one more
+  const guests = createGuests({ gl, scene, load, dress, stage, fx, most: quality === 'low' ? 1 : 3 })
   const world = {
+    guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
     aim, roster, preparePair: loader.preparePair, cancelPair: loader.cancel,
@@ -158,6 +162,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
         h.x = spots[i].x; if (!h.body.shape) return h.body.setPose(h.anim.rig, h.face, dt)
         const f = m.f[i], o = cast[1 - i]; if (solid && !over[i]) h.body.land(f, o.balls.put(spots[1 - i].x, o.face), f.face, { met: !!aim.at[i], guarded: !h.through(f, m.f[1 - i]), df }); h.body.setPose(dt, real)
       })
+      if (world.others) guests.update(world.others, dt, real, eye(cast[0]))
       const targets = cast.map(eye)
       cast.forEach((h, i) => { h.body.watch?.(targets[1 - i]); h.body.update(dt, real); h.body.charge?.(m.f[i].meter / BARS, real); fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack'); if (!over[i]) gather(i, h, m.f[i], still) })
       fx.bolts?.(m.shots, still)
@@ -165,7 +170,7 @@ export async function createWorld({ canvas, quality = 'high', pair = ['sable', '
       const view = director.update(real, spots[0], spots[1]); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
     render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }); spares ||= sparing(gl) },
-    dispose() { loader.cancel(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { loader.cancel(); guests.drop(); world.releaseCast?.(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world
 }

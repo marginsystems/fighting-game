@@ -9,16 +9,20 @@ const code = 'XYA8K3DP'
 const players = [{ name: 'Captain', fighter: 'sable', x: 'captain' }, { name: 'Cadet', fighter: 'mako' }]
 function arcade() {
   const sent = [], rooms = [], saved = []
-  const socket = { readyState: 1, send: s => sent.push(JSON.parse(s)), close() { this.readyState = 3 } }
+  // every connection has a socket of its own, the last one counts
+  let socket
   const host = {
     room: room => rooms.push(room),
-    connect: async () => ({ socket, ticket: 'ticket' }),
+    connect: async () => {
+      socket = { readyState: 1, send: s => sent.push(JSON.parse(s)), close() { this.readyState = 3 } }
+      return { socket, ticket: 'ticket' }
+    },
     profile: async (action, fighter) => { saved.push(action); return fighter ? { handle: 'Cadet', fighter } : null },
   }
   const t = table({ host })
   t.g.preparePair = async ids => () => { if (t.g.pair[0] !== ids[0]) t.world.cast.reverse(); return true }
   t.ui.lobby = d => { t.ui.open = 'lobby'; t.sent.lobby = d }
-  return { ...t, socket, saved, host, rooms, packets: sent, receive: msg => socket.onmessage({ data: JSON.stringify(msg) }) }
+  return { ...t, get socket() { return socket }, saved, host, rooms, packets: sent, receive: msg => socket.onmessage({ data: JSON.stringify(msg) }) }
 }
 
 test('an invite carries only a room code and the parent must be the Arcade', async () => {
@@ -52,7 +56,7 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
   const seats = [arcade(), arcade()]
   for (const [side, a] of seats.entries()) {
     t.after(() => a.g.act('title'))
-    await a.enter('online', players[side].fighter)
+    await a.friend(players[side].fighter)
     a.g.act('connect', { mode: side ? 'join' : 'create', code: side ? code : undefined })
     await a.soon()
     a.socket.onopen()
@@ -88,15 +92,20 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
   assert.ok(seats[0].g.match.f[1].hp < seats[0].g.match.f[1].max)
   for (const a of seats) {
     a.receive({ t: 'leave' })
-    assert.equal(a.g.flow.place, 'title')
+    // nobody is left in the menu: the practice world goes on, with a connection of its own
     assert.match(a.ui.toasted, /left/)
+    assert.equal(a.g.flow.kind, 'training')
+    assert.equal(a.g.pair[0], players[a === seats[0] ? 0 : 1].fighter)
+    await a.soon()
+    a.socket.onopen()
+    assert.equal(a.packets.at(-1).mode, 'floor')
   }
 })
 
 test('rematch waits for a fresh ready exchange and rejects a missing first tick', async () => {
   const a = arcade()
   let starts = 0, ended
-  const d = duel(a.host, { roster: ['sable', 'mako'], mode: 'quick', fighter: 'sable' },
+  const d = duel(a.host, { roster: ['sable', 'mako'], mode: 'create', fighter: 'sable' },
     { load() {}, start() { starts++ }, end(message) { ended = message } })
   await a.soon()
   a.socket.onopen()
@@ -121,7 +130,7 @@ test('a build with Wren and Bram meets them, one without them asks for a reload'
   for (const roster of [['sable', 'mako', 'wren', 'bram'], ['sable', 'mako']]) {
     const a = arcade()
     let loads = 0, ended
-    const d = duel(a.host, { roster, mode: 'quick', fighter: roster.at(-1) }, { load() { loads++ }, end(message) { ended = message } })
+    const d = duel(a.host, { roster, mode: 'create', fighter: roster.at(-1) }, { load() { loads++ }, end(message) { ended = message } })
     await a.soon()
     a.socket.onopen()
     a.receive({ t: 'match', side: 1, players: pair })
@@ -142,7 +151,9 @@ test('sign-up is optional, and cancel during connection closes the late socket',
   assert.deepEqual(a.saved, ['status', 'save'])
   a.g.act('pick', { p1: 'mako' })
   await a.soon()
-  a.g.act('connect', { mode: 'quick' })
+  a.g.act('pause')
+  a.g.act('friend')
+  a.g.act('connect', { mode: 'create' })
   a.g.act('cancelOnline')
   await a.soon()
   assert.equal(a.socket.readyState, 3)

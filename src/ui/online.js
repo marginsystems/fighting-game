@@ -10,15 +10,15 @@ export function createOnline({ kit, act }) {
   s.put(body)
   let back, focus, buttons
   const button = (text, go, tone = '') => el('button.duel-action' + tone, { type: 'button', onclick: go }, text)
-  function fill({ fighter, profile, status, code, invite, message, leaving }) {
+  function fill({ fighter, profile, status, code, invite, message, leaving, friend }) {
     const label = el('div.duel-label', leaving ? 'Match in progress' : NAME(fighter) + '  /  ' + (profile?.handle || 'Guest'))
-    const headline = el('h2.big', leaving ? 'Leave fight?' : status || 'Online fight')
+    const headline = el('h2.big', leaving ? 'Leave fight?' : status || (invite ? 'You are invited' : 'Play a friend'))
     const note = el('div.duel-note', { role: 'status' }, message || '')
     body.replaceChildren(label, headline)
-    back = () => act(leaving ? 'continueOnline' : status ? 'cancelOnline' : 'select')
+    back = () => act(leaving ? 'continueOnline' : status ? 'cancelOnline' : friend ? 'practice' : 'select')
     if (leaving) {
       note.textContent = 'The fight continues while you decide.'
-      body.append(button('Keep fighting', back, '.primary'), button('Leave match', () => act('title')))
+      body.append(button('Keep fighting', back, '.primary'), button('Leave match', () => act('practice')))
     } else if (status) {
       if (code) {
         const link = inviteLink(code)
@@ -48,11 +48,11 @@ export function createOnline({ kit, act }) {
       })
       const joinButton = button('Join', join, invite ? '.primary' : '')
       const row = el('div.duel-join', input, joinButton)
-      const quick = button('Quick match', () => act('connect', { mode: 'quick' }), invite ? '' : '.primary')
-      const create = button('Private room', () => act('connect', { mode: 'create' }))
-      body.append(...(invite ? [row, quick, create] : [quick, create, row]))
-      body.append(button('Change fighter', back, '.subtle'))
-      if (!message) note.textContent = invite ? 'You have an invite. Join when ready.' : 'Fight a stranger or invite a friend.'
+      const practice = button('Practice world', () => act('practice'))
+      const create = button('Private room', () => act('connect', { mode: 'create' }), invite ? '' : '.primary')
+      body.append(...(invite ? [row, create, practice] : [create, row, practice]))
+      body.append(button('Change fighter', () => act('select'), '.subtle'))
+      if (!message) note.textContent = invite ? 'You have an invite. Join when ready.' : 'Open a room and send your friend the link.'
     }
     body.append(note)
     buttons = [...body.querySelectorAll('button')]

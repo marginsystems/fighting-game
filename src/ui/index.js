@@ -19,6 +19,7 @@ import { createCalls } from './calls.js'
 import { createNav } from './nav.js'
 import { createScreens, defaults } from './screens.js'
 import { createOnline } from './online.js'
+import { createFloorSigns } from './floor.js'
 import { createSelect, createVersus } from './select.js'
 import { createTouch } from './touch.js'
 import { moveList, WHO } from './facts.js'
@@ -40,7 +41,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
-  const touch = createTouch({ root: box, act, config }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
+  const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
@@ -98,6 +99,8 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     set(values) { Object.assign(config, values); if (values.keys) config.keys = values.keys.map((k) => ({ ...k })); kit.refresh() },
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
     drill: kit.panel.drill,
+    // the practice world: createFloor().look() of src/game/floor.js with a place in the picture for every name, or null
+    floor(d, device) { signs.set(kit.now ? null : d, device, box.clientWidth || innerWidth, box.clientHeight || innerHeight) },
     training(d) { kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause })
     // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them

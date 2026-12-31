@@ -23,5 +23,7 @@ export function table({ screens = true, camera = false, kept = {}, touch = false
   const soon = () => new Promise((r) => setImmediate(r)), win = (side = 0) => { until(() => g.match.phase === 'fight'); g.match.f[1 - side].hp = 1; g.match.f[1 - side].x = g.match.f[side].x + g.match.f[side].face * .7; g.match.f[1 - side].safe = 0 }
   // through the title and the choice into a fight
   const enter = async (mode = 'ladder', p1 = 'sable') => { g.start(); g.act('play', { mode }); g.act('pick', { p1, p2: p1 === 'sable' ? 'mako' : 'sable', mode }); await soon() }
-  return { enter, g, ui, audio, world, events, memory, input, seen, said, sent, shot, key, run, until, soon, win, page, kept, tap: (code) => { key(code); run(.05); key(code, false) } }
+  // the way to a private room: into the practice world, and from its pause to the lobby
+  const friend = async (p1) => { await enter('online', p1); until(() => g.flow.place === 'fight'); g.act('pause'); g.act('friend'); await soon() }
+  return { enter, friend, g, ui, audio, world, events, memory, input, seen, said, sent, shot, key, run, until, soon, win, page, kept, tap: (code) => { key(code); run(.05); key(code, false) } }
 }

@@ -10,13 +10,17 @@ const players = roster.map((fighter, i) => ({ name: 'Player' + i, fighter }))
 
 function seat(side, hz, sceneRate) {
   const packets = []
-  const socket = {
-    readyState: 1,
-    send(raw) { packets.push(JSON.parse(raw)) },
-    close() { this.readyState = 3 },
+  let socket
+  const connect = async () => {
+    socket = {
+      readyState: 1,
+      send(raw) { packets.push(JSON.parse(raw)) },
+      close() { this.readyState = 3 },
+    }
+    return { socket, ticket: 'mock' }
   }
   const receive = d => socket.onmessage({ data: JSON.stringify(d) })
-  const host = { room() {}, connect: async () => ({ socket, ticket: 'mock' }) }
+  const host = { room() {}, connect }
   const world = silentWorld(roster)
   world.roster = roster
   world.preparePair = async ids => () => {
@@ -67,7 +71,7 @@ function seat(side, hz, sceneRate) {
     })
   }
   async function join() {
-    await p.enter('online', roster[side])
+    await p.friend(roster[side])
     g.act('connect', { mode: side ? 'join' : 'create', code: side ? code : undefined })
     await p.soon()
     socket.onopen()
@@ -130,7 +134,7 @@ for (const [id, winner, choice, first, second] of [
     assert.equal(p.sent.result.winnerSide, winner)
     assert.deepEqual(p.sent.result.rounds, winner ? [0, 2] : [2, 0])
   }
-  if (id === 'cuts') assert.equal(b.sent.result.next, 'Find a rival')
+  if (id === 'cuts') assert.ok(b.sent.result.alone, 'no rematch without a rival')
   assert.equal(errors.mock.callCount(), 0, 'client logged a game error')
   assert.deepEqual(a.log.finisher, b.log.finisher)
   assert.deepEqual(a.sent.result.rows, b.sent.result.rows)

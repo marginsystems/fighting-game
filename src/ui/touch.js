@@ -44,6 +44,8 @@ export function createTouch({ root, act, config }) {
   const me = {
     get usable() { return usable() }, get on() { return on }, read: () => bits,
     show(want = true, force = !!box.dataset.force) { const v = !!want && (force || usable()); if (force) box.dataset.force = '1'; if (v === on) return; on = v; if (!v) drop(); box.style.pointerEvents = v ? 'auto' : 'none'; root.toggleAttribute('data-thumbs', v); m.box.to({ o: v ? 1 : 0 }, SNAP); pads.forEach((p, i) => { if (v) p.m.set({ y: 40 }).to({ y: 0 }, { f: 3, z: .8 }, i * .03) }) },
+    // is this place on the glass no thumb's? Something else that can be tapped (left, top, right, bottom) must not take a blow or a step away
+    free(l, t, r, b) { return !on || !(l < W * .46 && b > H * .55) && !pads.some((p) => Math.hypot(p.x - clamp(p.x, l, r), p.y - clamp(p.y, t, b)) < size * .74) },
     // Make room for the finisher choices.
     calm(on = true) { m.stop.to({ o: on ? 0 : 1 }, SNAP) },
     // how many bars are full, or true for all of them
