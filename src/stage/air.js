@@ -25,13 +25,17 @@ float clear(int i, float y) { return mix(1., smoothstep(2.1, 4.3, y), CROWD[i]);
 vec3 push(vec3 p) { vec3 o = vec3(0.); for (int i = 0; i < 2; i++) { float a = uGust[i].z, x = (p.x - uGust[i].x - uGust[i].y * a * 1.5) * .42, k = uGust[i].y * exp(-x * x) * 2.6 * a * exp(-1.5 * a); o += vec3(k, abs(k) * .32, -abs(k) * .30); } return o; }
 `
 
+// the shafts that run through the wall of the furnace are gone while the camera looks out of it, and so is what drifts and falls in them
+const HIDDEN = /* glsl */`${list('float', 'BESIDE', S.map((s) => f(beside(s))))}
+bool inside() { vec3 d = cameraPosition - ${vec(F.at)}; float x = d.x * ${f(Math.cos(FA))} - d.z * ${f(Math.sin(FA))}, z = d.x * ${f(Math.sin(FA))} + d.z * ${f(Math.cos(FA))}; return abs(x) < 1.75 && abs(d.y) < 1.35 && z < 0. && z > -${f(F.deep)}; }
+bool hidden(int i) { return BESIDE[i] > .5 && inside(); }`
+
 // ---- light shafts: each is five soft beams (the panes between the window bars), added up exactly along the line of sight
 const SHAFT_V = /* glsl */`
-${BASE} varying vec3 vP; flat varying int vI; ${list('float', 'BESIDE', S.map((s) => f(beside(s))))}
-bool inside() { vec3 d = cameraPosition - ${vec(F.at)}; float x = d.x * ${f(Math.cos(FA))} - d.z * ${f(Math.sin(FA))}, z = d.x * ${f(Math.sin(FA))} + d.z * ${f(Math.cos(FA))}; return abs(x) < 1.75 && abs(d.y) < 1.35 && z < 0. && z > -${f(F.deep)}; }
+${BASE} varying vec3 vP; flat varying int vI; ${HIDDEN}
 void main() {
   int i = gl_InstanceID; vec3 w = normalize(SFOOT[i] - STOP[i]), a = STOP[i] - w * .8, b = SFOOT[i] + w * 1.6, c = mix(a, b, position.y), e = cameraPosition - (a + b) * .5, s = normalize(cross(w, e) + vec3(1e-5, 0., 0.)), n = cross(s, w); if (dot(n, e) < 0.) n = -n;
-  vP = c + s * position.x * SWIDE[i] * .66 * (1. + .28 * position.y) + n * SWIDE[i] * .6; vI = i; gl_Position = BESIDE[i] > .5 && inside() ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(vP, 1.);
+  vP = c + s * position.x * SWIDE[i] * .66 * (1. + .28 * position.y) + n * SWIDE[i] * .6; vI = i; gl_Position = hidden(i) ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`
 const SHAFT_F = /* glsl */`
 ${AIR} ${BASE} ${TINT} uniform vec3 uSkyCol; uniform float uShaft; varying vec3 vP; flat varying int vI;
@@ -110,6 +114,7 @@ void main() {
 // ---- small things: embers, dust in the shafts, rain with its splashes, rust flakes. All are short streaks from where they were to where they are, never thinner than one picture point
 const SPECK_V = /* glsl */`
 ${AIR} ${BASE} ${DICE} ${HOTCOLOUR} ${TINT} uniform vec4 uMany; uniform vec3 uSkyCol; varying vec2 vUv; varying vec4 vCol; varying float vRing, vSalt, vCap, vThick;
+${HIDDEN}
 vec3 stir(vec3 p, float t, float s) { return vec3(sin(p.y * 1.7 + t * .9 + s) + .6 * sin(p.y * 3.9 - t * 1.7 + s * 2.3), .5 * sin(p.x * 2.1 + t * 1.1 + s * 1.7), cos(p.y * 1.5 - t * .8 + s * 3.1) + .6 * cos(p.x * 3.1 + t * 1.3 + s)); }
 vec3 ember(vec4 a, vec4 b, vec4 s, float age, float t) {
   vec3 p; float an = a.x * 6.28318, v = .35 + 1.15 * a.z * a.z;
@@ -124,13 +129,15 @@ void main() {
     float glow = .74 + .26 * sin(age * (9. + 13. * b.x) + a.w * 50.) * sin(age * 5.3 + a.y * 20.); wide = mix(.0026, .0074, b.z * b.z); if (s.w > .95) wide *= .40; c.rgb = hotColour(mix(1.08, .50, pow(k, .8)) * glow) * uHot * 1.3 * smoothstep(0., .06, k) * smoothstep(1., .75, k);
   } else if (i < uMany.y) {                                                                 // dust that turns in the light of the shafts
     a = dice(id, 2u); int j = int(s.x * 3.); axes(j, w, u, v, len); float way = fract(s.y + uT * (.004 + .008 * a.x)), r = SWIDE[j] * .34 * sqrt(s.z) * (1. + .5 * way), an = s.w * 6.28318;
-    p = STOP[j] + w * len * mix(.28, 1., way) + (u * cos(an) + v * sin(an)) * r + stir(vec3(s.xyz * 9.), uT * .35, a.y * 30.) * .16; p += push(p); q = p; if (p.y < ground(p.z)) show = 0.; float turn = sin(uT * (.8 + 2.4 * a.z) + a.w * 40.); turn *= turn; wide = mix(.0011, .0030, a.x * a.x);
+    p = STOP[j] + w * len * mix(.28, 1., way) + (u * cos(an) + v * sin(an)) * r + stir(vec3(s.xyz * 9.), uT * .35, a.y * 30.) * .16; p += push(p); q = p; if (p.y < ground(p.z) || hidden(j)) show = 0.; float turn = sin(uT * (.8 + 2.4 * a.z) + a.w * 40.); turn *= turn; wide = mix(.0011, .0030, a.x * a.x);
     c.rgb = cool(uSkyCol) * uCool * (.35 + 3.4 * turn * turn * turn) * exp(-s.z * 1.6) * smoothstep(0., .1, way) * smoothstep(1., .9, way) * mix(.12, 1., clear(j, p.y));
-  } else if (i < uMany.z) {                                                                 // rain in the shafts, a few tiny drops jump up where it lands
-    int j = s.x < .30 ? 0 : s.x < .74 ? 1 : s.x < .9 ? 2 : 3; axes(j, w, u, v, len); float sp = 8.2 + 1.8 * s.w, per = len / sp + .25 + .4 * s.z; k = uT / per + s.y; n = floor(k); age = (k - n) * per; a = dice(id, uint(n) + 7u);
-    float r = SWIDE[j] * .70 * sqrt(a.x), an = a.y * 6.28318; vec3 o = STOP[j] + (u * cos(an) + v * sin(an)) * r; float g = SFOOT[j].y > 1. ? ${f(L.walk.y)} : ground(o.z + w.z * (o.y / -w.y)), end = (g - o.y) / w.y / sp, t = min(age, end); p = o + w * sp * t; q = o + w * sp * max(t - uShut, 0.);
-    wide = .0014; c.rgb = cool(uSkyCol) * uCool * 1.5 * (.12 + exp(-a.x * a.x * 3.2)) * smoothstep(0., .25, t / end) * mix(.16, 1., clear(j, p.y)); if (age > end) { float m = (age - end) / .20; show = step(m, 1.) * step(-4.55, p.z) * step(p.y, .1); vRing = 1. + m; wide = .006 + .016 * sqrt(m); p = vec3(p.x, wide * .6, p.z); q = p; c.rgb *= 3.4 * (1. - m); }
+  } else if (i < uMany.z) {                                                                 // thin rain. It falls straight, a little drawn by the wind, and is seen while it crosses the light of a shaft. A few tiny drops jump up where it lands
+    int j = s.x < .30 ? 0 : s.x < .74 ? 1 : s.x < .9 ? 2 : 3; axes(j, w, u, v, len); float sp = 6.2 + 2.8 * s.w, broad = SWIDE[j] * .60, high = broad * 2.2, per = 2. * high / sp + .10 + .30 * s.z; k = uT / per + s.y; n = floor(k); age = (k - n) * per; a = dice(id, uint(n) + 7u);
+    vec3 fall = vec3(.07, -1., .03), m = STOP[j] + w * len * mix(.22, 1.04, a.x) + vec3(a.y - .5, 0., a.z - .5) * 1.7 * broad; float g = m.z < ${f(L.walk.z + L.walk.deep / 2)} ? ${f(L.walk.y)} : ground(m.z), end = (m.y + high - g) / sp, t = min(age, end); p = m + fall * (sp * t - high); q = p - fall * sp * min(t, uShut * 1.7);
+    vec3 off = p - STOP[j]; off -= w * dot(off, w); wide = .0013 + .0009 * a.w; c.rgb = cool(uSkyCol) * uCool * (1.1 + 4.2 * pow(a.w, 6.)) * exp(-dot(off, off) / (broad * broad) * 1.6) * mix(.16, 1., clear(j, p.y)); vSalt = -1.; show = hidden(j) ? 0. : step(0., end);
+    if (age > end) { float m2 = (age - end) / .20; show *= step(m2, 1.) * step(-4.55, p.z) * step(p.y, .1) * step(a.z, .25); vRing = 1. + m2; vSalt = fract(i * .377); wide = .006 + .016 * sqrt(m2); p = vec3(p.x, wide * .6, p.z); q = p; c.rgb *= 1.6 * (1. - m2); }
   } else {                                                                                  // rust flakes after a slam
+    if (uMany.z > uMany.y) id += uint(uMany.y) + 230u - uint(uMany.z); vSalt = fract(float(id) * .377);          // the same flakes however much it rains: they were counted when 230 drops fell, and at low quality none
     vec4 m = uSlam[int(id % ${SLAMS}u)]; uint no = uint(max(m.w, 0.)); a = dice(id, no); b = dice(id + 4000u, no); age = max(m.z - a.x * .35, 0.); float line = floor(a.z * 3.), fast = 2.2 + 3.2 * a.y; show = step(.01, m.y) * step(.001, age) * step(a.w, .25 + .75 * m.y);
     float top = 3.9 + 1.1 * b.y, way = fast * (age - .28 * (1. - exp(-age / .28))), z = (line < 1. ? -3.0 : line < 2. ? -1.4 : 1.1) - uFar[int(id % ${SLAMS}u)], low = ground(z), stay = max(way - top + low, 0.); p = vec3(m.x + (b.x - .5) * (1.8 + 2.8 * m.y) + sin(age * (3. + 5. * b.w) + a.w * 9.) * .05 * min(age, 1.), max(top - way, low + .004), z + (b.z - .5) * .3 + cos(age * (2. + 4. * b.z) + a.y * 9.) * .05 * min(age, 1.));
     q = p + vec3(0., stay > 0. ? 0. : fast * (1. - exp(-age / .28)) * uShut * .8, 0.); float turn = .35 + .65 * abs(sin((stay > 0. ? top - low : way) * (4. + 5. * b.w) + a.z * 30.)), fade = smoothstep(3.4, 2.0, age); wide = mix(.0028, .0085, b.w * b.w) * mix(.5, 1., turn); c = vec4((vec3(.40, .30, .22) * uCool + vec3(.05, .025, .01) * uHot) * turn * turn * fade, fade * .85);
@@ -143,6 +150,7 @@ const SPECK_F = /* glsl */`
 varying vec2 vUv; varying vec4 vCol; varying float vRing, vSalt, vCap, vThick;
 void main() {
   float x = vUv.x, y = max(abs(vUv.y * 2. - 1.) * vCap - vCap + 1., 0.), r = sqrt(x * x + y * y), n = max(1. - r, 0.), a = mix(n, n * n * (1. + 1.6 * n), vThick);                 // round ends, a hot heart and a soft rim
+  if (vSalt < 0.) a *= 4. * vUv.y * (1. - vUv.y);                                       // a raindrop fades in and out along its way: cut off hard it is a scratch on the picture
   if (vRing > .5) { float m = vRing - 1.; vec2 q = vec2(x, vUv.y) * 4., c = floor(q); float h = fract(sin(dot(c, vec2(12.9, 78.2)) + floor(vSalt * 90.)) * 437.5); q = fract(q) - .5 - (h - .5) * .5; a = smoothstep(.42, .1, length(q)) * step(.62, h) * smoothstep(1., .5, length(vec2(x, vUv.y - m * .5))); }
   gl_FragColor = vec4(vCol.rgb * a, min(vCol.a * a, 1.));
 }`
@@ -159,7 +167,7 @@ const strip = () => shape([-1, -1, 0, 1, -1, 0, -1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 
 export async function createAir({ quality = 'high', simple = quality === 'low' } = {}) {
   const [book, puffs] = await Promise.all([loadPicture('tex/dust.webp', { wrap: false, aniso: 1, single: true }), puffTexture()]), there = book.image.width > 1            // without its pictures there is neither dust nor steam
   const low = quality === 'low', group = new THREE.Group(), port = new THREE.Vector4(); group.name = 'air'
-  const embers = low ? 130 : 280, motes = low ? 60 : 130, rain = low ? 0 : 230, flakes = low ? 60 : 135, mist = low ? 3 : 5, dust = low ? 3 : 5
+  const embers = low ? 130 : 280, motes = low ? 60 : 130, rain = low ? 0 : simple ? 500 : 1500, flakes = low ? 60 : 135, mist = low ? 3 : 5, dust = low ? 3 : 5
   const own = {
     uT: { value: 60 }, uShut: { value: .022 }, uRes: { value: new THREE.Vector2(1920, 1080) }, tNoise: { value: noiseTexture() }, tPuff: { value: puffs }, tBook: { value: book }, uPic: { value: FILMS.map((n) => new THREE.Vector4(...B[n].pic)) }, uLit: { value: FILMS.map((n) => new THREE.Vector4(...B[n].light)) }, uMov: { value: FILMS.map((n) => new THREE.Vector4(...B[n].move)) }, uView: { value: FILMS.map((n) => new THREE.Vector4(...B[n].view)) }, uMany: { value: new THREE.Vector4(embers, embers + motes, embers + motes + rain, 0) },
     uGust: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 99, 0)) }, uSlam: { value: Array.from({ length: SLAMS }, () => new THREE.Vector4(0, 0, 99, 0)) }, uFar: { value: new Array(SLAMS).fill(0) },
