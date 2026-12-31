@@ -21,6 +21,8 @@ const LESSONS = [
   { id: 'super', late: true, has: (f) => f.d?.moves.T?.name, text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}` },
 ]
 const lesson = (id) => LESSONS.find((l) => l.id === id)
+// the first keys, for the loading picture: the words of the lessons, for somebody who will start on the left. What is understood does not come again
+export const opening = ({ label, memory }) => (memory.settings.hints ? ['walk', 'strike', 'block'].filter((id) => !memory.data.taught.includes(id)).map((id) => lesson(id).text(label, null, 'L')) : [])
 const WAITS = 6, SOON = 3, ROOM = .45          // seconds a need waits for its turn, seconds in which two blows count as a beating, metres beyond the reach of a blow
 
 // whether the blow of this event has to be blocked low. `def` is the one move this fighter is doing at this moment, and `level` of an event only says where it met the body. A shot flies on after its move, so it says nothing

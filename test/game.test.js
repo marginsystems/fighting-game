@@ -5,7 +5,8 @@ import { createPace } from '../src/game/pace.js'
 import { createQuality } from '../src/game/quality.js'
 import { createRun, rung, RUNGS } from '../src/game/ladder.js'
 import { createMemory, DEFAULTS } from '../src/game/settings.js'
-import { createHints, createAdvice } from '../src/game/hints.js'
+import { createHints, createAdvice, opening } from '../src/game/hints.js'
+import { createInput } from '../src/game/input.js'
 import { createTape, readTape } from '../src/game/replay.js'
 import { FIGHTERS } from '../src/sim/moves.js'
 import { IN } from '../src/sim/match.js'
@@ -159,4 +160,12 @@ test('the second loss teaches something else, and the skill of the fighter is wh
 test('a super of the rival is nobody\'s mistake, and what comes after the round does not count', () => {
   const t = lostFight(); t.swings('bS'); t.hear('super', { side: 1 }); t.m.f[1].id = 'T'; t.hear('hit', { side: 0, by: 1, dmg: 0, combo: 1, opener: true, move: 'T' }); t.times(9, () => t.takes('T', { scene: 'steelmill', dmg: 90 })); t.m.phase = 'ending'; t.times(5, () => t.takes('A')); assert.equal(t.tell(), null)
   const u = createAdvice({ label: (a) => a }); u.start(null); u.hear('hit', { side: 0 }); u.update(1); assert.equal(u.tell('Mako'), null, 'no fight against the computer')
+})
+test('the loading picture tells the first keys as they are for this player, and only what is not understood yet', () => {
+  const memory = createMemory(null), keys = (o) => { const input = createInput(null, { store: null, pads: () => [], page: null, ...o }); return (a) => input.label(0, a) }
+  assert.deepEqual(opening({ label: keys({ touch: false }), memory }), ['[A] [D] Walk', '[J] Strike', '[A] Hold back to block'])
+  assert.deepEqual(opening({ label: keys({ touch: true }), memory }), ['[←] [→] Walk', '[L] Strike', '[←] Hold back to block'])
+  memory.data.taught.push('walk', 'strike'); assert.deepEqual(opening({ label: (a) => a, memory }), ['[L] Hold back to block'])
+  memory.set('hints', false); assert.deepEqual(opening({ label: (a) => a, memory }), [])
+  memory.set('hints', true); memory.data.taught.push('block'); assert.deepEqual(opening({ label: (a) => a, memory }), [])
 })
