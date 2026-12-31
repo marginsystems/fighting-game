@@ -379,11 +379,17 @@ def fold(m, tile):
     m.uv = m.uv - np.floor((m.uv.min(0) + m.uv.max(0)) / 2 / tile) * tile; return m
 
 
+def drawn(p, f):
+    """Leaves out the triangles that draw nothing: those with two corners in one place, and of two that cover each other exactly the one that comes first. The last one stays, because it is drawn over the other."""
+    k = np.unique(np.round(p * 1e6), axis=0, return_inverse=True)[1].ravel()[f]; ok = (k[:, 0] != k[:, 1]) & (k[:, 1] != k[:, 2]) & (k[:, 0] != k[:, 2]); f, k = f[ok], k[ok]; s = k.argmin(1); k = np.stack([k[np.arange(len(k)), (s + i) % 3] for i in range(3)], 1)
+    return f[np.sort(len(f) - 1 - np.unique(k[::-1], axis=0, return_index=True)[1])]
+
+
 def split(m):
     """The part with a light map and the part lit per vertex."""
     fl = m.k[m.f[:, 0]] >= 0; out = []
     for sel in (fl, ~fl):
-        f = m.f[sel]
+        f = drawn(m.p, m.f[sel])
         if not len(f): out.append(None); continue
         u, inv = np.unique(f, return_inverse=True); q = inv.astype(np.uint32).ravel()
         if mo is not None:                                            # an order that graphics cards and the compressor like. Blender gets the same order

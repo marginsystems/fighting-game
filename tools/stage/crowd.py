@@ -4,6 +4,7 @@
    python3 tools/stage/crowd.py paint      only the last step (colours, movements, files) from the kept working files (folder: CROWD_TMP)
    python3 tools/stage/crowd.py moves      only the movements (10 seconds): bodies and pictures stay as they are in public/stage
    python3 tools/stage/crowd.py colours    only the three pictures, from the kept working files
+   python3 tools/stage/crowd.py bodies     only the light bodies, from the kept working files: movements and pictures stay as they are
    python3 tools/stage/crowd.py near       only the finer bodies of the side rows, from the kept working files
    python3 tools/stage/crowd.py check      counts triangles, measures sliding feet
 Needs bpy, numpy, scipy, Pillow. Metres, y up, people look along +z with their left hand at +x, arms out to the sides (rest pose of the packs)."""
@@ -419,11 +420,12 @@ def shape(kind):
 # ---- step 2b: finer bodies for those who stand close to the camera -----------------------------------------------------------------------------
 
 CARE = dict(head=1.9, helmet=4.2, hand=2.4, skin=1.3, scarf=1.2, legs=.42, boot=.35, hair=.5, mask=.8, stick=.8, lamp=.5, goggles=.8, collar=1.0, hood=.6)         # what the eye looks at gets more
+MORE = dict(hand=200)          # triangles that the light body gets on top, only in these pieces: a fist of 80 triangles was an open tube
 MOST = dict(head=1500, scarf=360)         # and no piece more triangles than this: the folds of a scarf would take them all from the face
 
 
-def finer(kind, goal=5190):
-    """The light body again, split where it strays most from the fine one and where it bends most (knuckles, elbows). Every new point lies on the fine surface, on the ray that also took its colour, and keeps its place in the pictures."""
+def finer(kind, goal=5190, more=None):
+    """The light body again, split where it strays most from the fine one and where it bends most (knuckles, elbows). Every new point lies on the fine surface, on the ray that also took its colour, and keeps its place in the pictures. more: only these pieces, by so many triangles, and all others stay as they are (no two pieces share a corner, so a split never leaves its piece)."""
     import bpy, heapq
     from mathutils.bvhtree import BVHTree
     from scipy.spatial import cKDTree
@@ -436,17 +438,18 @@ def finer(kind, goal=5190):
         h = tree[k].find_nearest(p.tolist(), most) if PARTS[k] == 'hand' else (None, None); return np.array(h[0]) if h[0] is not None and np.dot(h[1], n) > .1 else p
     rim = np.full(len(V), 255.); hair = T[part == IP['hair']]
     if len(hair): e, c = np.unique(np.sort(np.concatenate([hair[:, [0, 1]], hair[:, [1, 2]], hair[:, [2, 0]]]), 1), axis=0, return_counts=True); rim[np.unique(e[c == 1])] = 0
-    rim = list(rim); bent = np.zeros((len(V), len(BONES))); np.put_along_axis(bent, d['bones'], d['weights'], 1); bent = [w for w in bent]; V = [settle(p, n, k, .008) for p, n, k in zip(V, N, own)]; own = list(own); tris = [list(t) for t in T]; uvs = [u for u in d['uv'].astype(float)]; kind_of = list(part); at = {}; heap = []; count = 0
+    rim = list(rim); bent = np.zeros((len(V), len(BONES))); np.put_along_axis(bent, d['bones'], d['weights'], 1); bent = [w for w in bent]; mine = {IP[n] for n in more or PARTS}; V = [settle(p, n, k, .008) if k in mine else p for p, n, k in zip(V, N, own)]; own = list(own); tris = [list(t) for t in T]; uvs = [u for u in d['uv'].astype(float)]; kind_of = list(part); at = {}; heap = []; count = 0
     for i, t in enumerate(tris):
         for a in range(3): at.setdefault(tuple(sorted((t[a], t[a - 2]))), set()).add(i)
     def middle(e): a, b = e; n = N[a] + N[b]; n = n / max(np.linalg.norm(n), 1e-9); m = (V[a] + V[b]) / 2; l = np.linalg.norm(V[a] - V[b]); return m, settle(m, n, own[a], l * .45), n, l
     def ask(e): m, q, n, l = middle(e); turn = np.abs(bent[e[0]] - bent[e[1]]).sum() / 2; heapq.heappush(heap, (-(np.linalg.norm(q - m) + (.012 + .20 * turn) * l) * CARE.get(PARTS[own[e[0]]], 1.) * (l > .008), e))
     longest = lambda t: max((np.linalg.norm(V[t[a]] - V[t[a - 2]]), tuple(sorted((t[a], t[a - 2])))) for a in range(3))
-    for e in list(at): ask(e)
-    start = len(tris); worn = [int((part == i).sum()) for i in range(len(PARTS))]
+    for e in list(at):
+        if own[e[0]] in mine: ask(e)
+    start = len(tris); worn = [int((part == i).sum()) for i in range(len(PARTS))]; most = {n: worn[IP[n]] + k for n, k in more.items()} if more else MOST; goal = start + sum(more.values()) if more else goal
     while len(tris) < goal and heap:
         e = heapq.heappop(heap)[1]
-        if e not in at or not at[e] or worn[own[e[0]]] >= MOST.get(PARTS[own[e[0]]], goal): continue
+        if e not in at or not at[e] or worn[own[e[0]]] >= most.get(PARTS[own[e[0]]], goal): continue
         while True:                                                                    # never cut a short side while a much longer one is there: no slivers
             l = np.linalg.norm(V[e[0]] - V[e[1]]); other = max(longest(tris[i]) for i in at[e])
             if l > .7 * other[0]: break
@@ -458,8 +461,8 @@ def finer(kind, goal=5190):
             tris[i] = [t[a], t[b], k]; uvs[i] = np.stack([u[a], u[b], mid]); at.setdefault(tuple(sorted((k, t[b]))), set()).add(i); at.setdefault((min(t[a], k), max(t[a], k)), set()).update((i, j))
             for x in (t[a], t[b], t[c]): ask(tuple(sorted((x, k))))
             for x in ((t[a], t[c]), (t[a], t[b])): ask(tuple(sorted(x)))
-    V, T, own = np.array(V), np.array(tris), np.array(own); W = np.zeros((len(V), len(BONES)))
-    for k in np.unique(own): m = own == k; dd, j = src[k][0].query(V[m], k=3); iw = 1 / (dd + 1e-5); W[m] = (src[k][1][j] * iw[..., None]).sum(1) / iw.sum(1)[:, None]
+    V, T, own = np.array(V), np.array(tris), np.array(own); W = np.array(bent); fresh = np.arange(len(V)) >= (len(d['V']) if more else 0)
+    for k in np.unique(own[fresh]): m = (own == k) & fresh; dd, j = src[k][0].query(V[m], k=3); iw = 1 / (dd + 1e-5); W[m] = (src[k][1][j] * iw[..., None]).sum(1) / iw.sum(1)[:, None]
     keep4 = np.argsort(-W, 1)[:, :4]; kw = np.take_along_axis(W, keep4, 1); kw /= kw.sum(1, keepdims=True); left = [-h[0] for h in heap if h[1] in at]; log(kind, 'finer', start, '->', len(T), 'triangles, strays at most', round(max(left) * 1000, 1), 'mm'); return dict(V=V, T=T, uv=np.array(uvs), part=np.array(kind_of), bones=keep4, weights=kw, J=d['J'], rim=np.array(rim))
 
 
@@ -681,6 +684,14 @@ def only_moves():
     save(H['types'], acts(store, low), blob)
 
 
+def only_bodies():
+    """Makes the light bodies anew and puts the movements that are in the file behind them, bit by bit as they were."""
+    raw = open(os.path.join(OUT, 'crowd.bin'), 'rb').read(); n = struct.unpack('<I', raw[:4])[0]; H = json.loads(raw[4:4 + n]); was = H['moves'][0]['turn']; blob = []
+    def store(x): at = sum(map(len, blob)); b = np.ascontiguousarray(x).tobytes(); blob.append(b + b'\0' * (-len(b) % 4)); return at
+    info = [dict(t, **body(store, finer(t['name'], more=MORE), i)) for i, t in enumerate(H['types'])]; on = sum(map(len, blob)) - was; blob.append(raw[4 + n + was:])
+    save(info, [dict(m, turn=m['turn'] + on, place=[p + on for p in m['place']]) for m in H['moves']], blob)
+
+
 def tuck(d):
     """The skin below the collar lies deeper than it was: it came through the jacket when somebody bent over the rail and looked up."""
     V = d['V'].astype(float).copy(); y = d['J'][IB['neck_01']][1]; m = np.unique(d['T'][d['part'] == IP['head']]); V[m] -= normals(V, d['T'])[m] * (.032 * step(y + .050, y - .010, V[m][:, 1]))[:, None]; return V
@@ -763,7 +774,7 @@ def files(only=False):
             if not m.any(): continue
             c, t, mk, vs, n = paint(name, d['R'][m], d['pos'][m], d['TAG'][m], d['COL'][m], d['SRC'][m], d['AO'][m], d['TOP'][m], d['N'][m], at, face, hem, TYPES[k]['seed'], TYPES[k]['sex'], k); C[row[m], col[m], :3] = srgb(c); C[row[m], col[m], 3] = t; M[row[m], col[m]] = np.stack([d['AO'][m], d['TOP'][m], mk, vs], 1); NM[row[m], col[m]] = n * .5 + .5
         cell = (slice(y0, y0 + CELL[1]), slice(x0, x0 + CELL[0])); at3 = np.full((CELL[1], CELL[0], 3), np.nan); at3[row - y0, col - x0] = d['pos']; bend = crests(NM[cell] * 2 - 1, at3)[row - y0, col - x0]; hard = np.isin(tp, [IP[p] for p in ('top', 'legs', 'hand', 'scarf', 'boot', 'helmet', 'collar', 'hood')]); k_ = np.where(hard, bend, 0) * np.where(tp == IP['helmet'], .4, 1); light_ = 1 + .26 * np.clip(k_, 0, .55) - .38 * np.clip(-k_, 0, .60); C[row, col, :3] = srgb(lin(C[row, col, :3]) * light_[:, None])
-        full[row, col] = True; info.append(dict(name=k, size=TYPES[k]['size'], **body(store, dict(d), i), joints=np.round(d['J'], 5).tolist())); log(k, 'painted')
+        full[row, col] = True; info.append(dict(name=k, size=TYPES[k]['size'], **body(store, finer(k, more=MORE), i), joints=np.round(d['J'], 5).tolist())); log(k, 'painted')
     near = distance_transform_edt(~full, return_distances=False, return_indices=True); C, M, NM = (a[near[0], near[1]] for a in (C, M, NM)); os.makedirs(OUT, exist_ok=True); im = lambda a: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)); im(C).save(os.path.join(OUT, 'crowd_color.webp'), quality=88, alpha_quality=60, method=4, exact=True); im(NM).save(os.path.join(OUT, 'crowd_normal.webp'), quality=90, method=4); im(M).save(os.path.join(OUT, 'crowd_mask.webp'), quality=88, alpha_quality=90, method=4, exact=True)
     if only: log('pictures', {n: os.path.getsize(os.path.join(OUT, n)) for n in ('crowd_color.webp', 'crowd_normal.webp', 'crowd_mask.webp')}); return
     low = {}
@@ -799,6 +810,7 @@ if __name__ == '__main__':
     elif a[0] in ('sew', 'shape'): dict(sew=sew, shape=shape)[a[0]](a[1])
     elif a[0] == 'paint': files(); check()
     elif a[0] == 'moves': only_moves(); check()
+    elif a[0] == 'bodies': only_bodies(); check()
     elif a[0] == 'near': near()
     elif a[0] == 'colours': files(True)
     elif a[0] == 'check': check()
