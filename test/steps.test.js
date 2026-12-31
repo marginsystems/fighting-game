@@ -36,3 +36,9 @@ test('a target is filled in a few pieces while pictures are shown, in one when s
     hurry(true); assert.equal(next(), undefined); assert.equal((await run()).length, 1, 'somebody waits for this one'); hurry(false); assert.ok(next()?.then)
   } finally { showing(false); globalThis.requestAnimationFrame = frame }
 })
+
+test('a program that went with its graphics card is not waited for', async () => {
+  const never = { isReady: () => false, getUniforms() { throw new Error('gone') } }, info = { programs: [never] }, mesh = { material: 'own' }
+  const renderer = { info, compile() {}, properties: { get: () => ({ currentProgram: never }) } }, end = through(built(renderer, [mesh, {}, null, [{}]]))
+  await new Promise((go) => setTimeout(go, 20)); info.programs = []; await end; assert.equal(mesh.material, 'own')
+})

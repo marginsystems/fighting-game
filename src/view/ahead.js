@@ -18,6 +18,8 @@ export class Turns {
     c.useProgram = (p) => { if (this.wait.length && this.wait.includes(p)) this.now(p); use(p) }
     c.deleteProgram = (p) => { this.wait = this.wait.filter((q) => q !== p); this.busy = this.busy.filter((q) => q !== p); drop(p) }
   }
+  // the card was away: nothing of what waited or was being built is there any more
+  forget() { this.wait = []; this.busy = [] }
   now(p) { this.wait = this.wait.filter((q) => q !== p); this.busy.push(p); this.link(p) }
   next() {
     this.busy = this.busy.filter((p) => !this.ask(p, DONE)); while (this.wait.length && this.busy.length < this.room) this.now(this.wait[0])

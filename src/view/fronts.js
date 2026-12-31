@@ -24,10 +24,12 @@ export function nearFirst(g) {
 }
 
 export function frontsFirst(renderer) {
-  const { state } = renderer, draw = renderer.renderBufferDirect, set = state.setMaterial; let face = THREE.CullFaceNone
-  state.setMaterial = (material, turned) => { set(material, turned); if (face === THREE.CullFaceNone) return; state.setCullFace(face); if (face === THREE.CullFaceFront) state.buffers.depth.setFunc(THREE.LessDepth) }          // where outside and inside meet at an outline they lie at the same depth: the outside keeps the dot
+  const draw = renderer.renderBufferDirect; let face = THREE.CullFaceNone, state = null
+  // three.js starts with a new state when the browser has taken the card away and given it back
+  const meet = () => { if (state === renderer.state) return; const own = state = renderer.state, set = own.setMaterial; own.setMaterial = (material, turned) => { set(material, turned); if (face === THREE.CullFaceNone) return; own.setCullFace(face); if (face === THREE.CullFaceFront) own.buffers.depth.setFunc(THREE.LessDepth) } }          // where outside and inside meet at an outline they lie at the same depth: the outside keeps the dot
+  meet()
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
     if (!material.userData.fronts || material.side !== THREE.DoubleSide || material.transparent) return draw(camera, scene, geometry, material, object, group)
-    try { for (face of [THREE.CullFaceBack, THREE.CullFaceFront]) draw(camera, scene, geometry, material, object, group) } finally { face = THREE.CullFaceNone; state.setCullFace(THREE.CullFaceBack) }          // three.js expects this side everywhere else and never says it again
+    meet(); try { for (face of [THREE.CullFaceBack, THREE.CullFaceFront]) draw(camera, scene, geometry, material, object, group) } finally { face = THREE.CullFaceNone; state.setCullFace(THREE.CullFaceBack) }          // three.js expects this side everywhere else and never says it again
   }
 }

@@ -69,7 +69,7 @@ export async function known(programs) { let from = 0; for (const p of programs) 
 
 // asks for the programs of these materials and gives the page back until they are there. A picture that needs a program at once waits for it, .2 to .4 s on Windows. sets: [mesh, scene, camera, materials], all of them are built at the same time
 export function* built(renderer, ...sets) {
-  const all = sets.flatMap(([mesh, scene, cam, materials]) => { const own = mesh.material, of = materials.map((m) => { mesh.material = m; renderer.compile(scene, cam); return renderer.properties.get(m).currentProgram }); mesh.material = own; return of }).filter((p) => p?.isReady)
-  do yield calm() ? new Promise((go) => setTimeout(go, pause())) : undefined; while (all.some((p) => !p.isReady()))
-  yield known(all)
+  const all = sets.flatMap(([mesh, scene, cam, materials]) => { const own = mesh.material, of = materials.map((m) => { mesh.material = m; renderer.compile(scene, cam); return renderer.properties.get(m).currentProgram }); mesh.material = own; return of }).filter((p) => p?.isReady), here = (p) => renderer.info?.programs?.includes(p) ?? true          // one that is gone, with its graphics card or by itself, is never ready
+  do yield calm() ? new Promise((go) => setTimeout(go, pause())) : undefined; while (all.some((p) => here(p) && !p.isReady()))
+  yield known(all.filter(here))
 }

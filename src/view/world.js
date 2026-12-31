@@ -38,6 +38,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1); frontsFirst(gl)
+  // The browser may take the card away and give it back empty. Whatever comes before everybody is there is made up for at the end
+  let back = null, missed = false; const given = () => { if (back) back(); else missed = true }; canvas.addEventListener?.('webglcontextrestored', given)
   // What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
   for (const id of pair) fetchFighter(id); kitOf(gl, quality).catch(() => {}); bones().catch(() => {})
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality, paved: stage.paved }), director = new Director(); standOn(stage.place)
@@ -90,7 +92,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     dressPair()
     world.aim = aim = solid ? new Aim(cast) : null; landed = null
     post.motion?.cut(); harden()
-  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry })
+  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry, lost: () => gl.getContext().isContextLost() })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
   async function dress(bodies, wanted, free = null) {
@@ -239,7 +241,13 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       if (one && !inRing(one.b)) wear.shift().go(false); else if (one && !one.b.craft.on && one.b.group.visible) { wear.shift(); try { dressed(one.b, () => world.ahead.only(inStone(one.b), () => draw(0))); one.go(true) } catch (e) { one.stop(e) } }
       draw(last); spares ||= sparing(gl)
     },
-    dispose() { over = true; for (const one of wear.splice(0)) one.go(false); veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { over = true; canvas.removeEventListener?.('webglcontextrestored', given); for (const one of wear.splice(0)) one.go(false); veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
+  // The hall paints its pictures again by itself (stage/index.js), the bodies are made again from their files. Until then nobody is drawn, for half of a body is a horror. The new ones melt into the picture
+  back = () => {
+    world.ahead.turns?.forget(); kitOf(gl, quality).then((kit) => { kit.studio = null }).catch(() => {}); guests.drop(); for (const h of cast) { post.motion?.drop(h.body.group); scene.remove(h.body.group) }
+    loader.forget((apply) => { melt(.35); if (apply()) cast.forEach((h, i) => Object.assign(h, { seen: false, clock: i * 31, cycle: 0, stateKey: '' })) })
+  }
+  if (missed) back()
   return world
 }

@@ -151,9 +151,36 @@ test('shaders that were begun before the fight stop between two steps, and go on
   r.soon(['wren']); await some(14); r.hold(true); await r.calm(); r.thin(); await r.calm(); assert.equal(r.alive(), 2, 'closed in the middle: nobody is left behind')
 })
 
+// ---- the browser takes the graphics card away and gives it back empty (an iPhone does)
+const calm = async (n = 40) => { for (let i = 0; i < n; i++) await new Promise((done) => setTimeout(done)) }
+test('after a lost card everybody is made again: who stands there, who waits, and nobody twice', async () => {
+  const r = kept({ keep: 2 }), old = r.cast.slice(); r.forget(); assert.deepEqual(r.cast, old, 'the old ones stay until the new ones are there'); await r.calm()
+  assert.equal(r.stand(), 'sable mako'); assert.ok(r.cast.every((h) => !old.includes(h) && !h.body.disposed)); assert.ok(old.every((h) => h.body.disposed === 1)); assert.deepEqual(r.asked, ['sable', 'mako'])
+  assert.ok(await r.go('vesper', 'mako')); assert.deepEqual(r.waiting(), ['sable']); const now = r.cast.slice(); r.forget(); assert.deepEqual(r.waiting(), [], 'a waiting body has lost its pictures too'); await r.calm()
+  assert.equal(r.stand(), 'vesper mako'); assert.ok(r.cast.every((h) => !now.includes(h))); assert.equal(r.alive(), 2)
+})
+test('a choice that is on its way when the card goes starts over by itself, also when the card is still away', async () => {
+  let away = false, stuck = null; const made = [], cast = ['sable', 'mako'].map(actor)
+  const loader = pairLoader(cast, async (id) => { if (away) throw new Error('no card'); if (stuck) await stuck; const h = actor(id); made.push(h); return h }, (next, retired) => { cast.splice(0, 2, ...next); for (const h of retired) h.body.dispose() }, null, 5, { keep: 1, lost: () => away })
+  stuck = new Promise(() => {}); const hangs = loader.preparePair(['vesper', 'mako']); await calm(5); stuck = null; loader.forget(); assert.ok((await hangs)()); await calm(); assert.deepEqual(cast.map((h) => h.id), ['vesper', 'mako'])
+  away = true; const fails = loader.preparePair(['flint', 'mako']); await calm(10); away = false; loader.forget(); assert.ok((await fails)()); await calm(); assert.deepEqual(cast.map((h) => h.id), ['flint', 'mako'])
+  assert.ok(cast.every((h) => !h.body.disposed)); assert.equal(made.filter((h) => !h.body.disposed).length, 2)
+  away = true; const given = loader.preparePair(['bram', 'mako']); await calm(10); loader.cancel(); assert.equal(await Promise.race([given.then(() => 'done', () => 'done'), calm().then(() => 'still waits')]), 'done', 'a choice that is given up does not wait for the card')
+})
+test('a card lost between the answer and the change, and a choice that is given up', async () => {
+  const r = kept({ keep: 2 }), first = r.cast.slice(), apply = await r.preparePair(['vesper', 'mako']); r.forget(); await r.calm(); assert.equal(r.stand(), 'sable mako'); assert.ok(r.cast.every((h) => !first.includes(h)), 'who stands there comes first')
+  assert.ok(apply(), 'and the choice that waited is there again'); await r.calm(); assert.equal(r.stand(), 'vesper mako'); assert.ok(r.cast.every((h) => !h.body.disposed)); assert.deepEqual(r.waiting(), ['sable']); assert.equal(r.alive(), 3)
+  const early = await r.preparePair(['flint', 'mako']); r.forget(); assert.equal(early(), false, 'used too early: the others stay'); await r.calm(); assert.equal(r.stand(), 'vesper mako'); assert.equal(r.alive(), 2); assert.equal(early(), false)
+  const old = r.cast.slice(); r.forget(); const other = r.preparePair(['bram', 'wren']); r.cancel(); await r.calm(); assert.equal((await other)(), false); assert.equal(r.stand(), 'vesper mako'); assert.ok(r.cast.every((h) => !old.includes(h) && !h.body.disposed), 'the old pair was asked for once more')
+  let shown = 0; r.forget((put) => { shown++; assert.ok(put()) }); await r.calm(); assert.equal(shown, 1)
+})
 test('somebody waits only for the choice that counts now, also when an older one never arrives', async () => {
   const said = [], doors = {}, cast = ['sable', 'mako'].map(actor), rest = () => new Promise((go) => setTimeout(go, 5)), load = (id) => new Promise((go) => { doors[id] = () => go(actor(id)) })
   const p = pairLoader(cast, load, (next) => { cast.splice(0, 2, ...next) }, null, 0, { keep: 6, hurry: (on) => said.push(on) })
   p.preparePair(['vesper', 'mako']); await rest(); assert.deepEqual(said, [true]); const go = p.preparePair(['flint', 'mako']); await rest(); assert.deepEqual(said, [true], 'one choice after the other is one wait'); doors.flint(); assert.ok((await go)()); assert.deepEqual(said, [true, false], 'vesper still hangs, and nobody waits for her')
   p.preparePair(['wren', 'mako']).catch(() => {}); await rest(); p.cancel(); assert.deepEqual(said, [true, false, true, false]); doors.wren?.(); doors.vesper(); await rest(); assert.equal(said.length, 4)
+})
+test('after a lost card the fighters come as fast as they can, and then nobody waits any more', async () => {
+  const said = [], r = kept({ keep: 2, hurry: (on) => said.push(on) }); r.forget(); assert.deepEqual(said, [true]); await r.calm(); assert.deepEqual(said, [true, false])
+  await r.preparePair(['vesper', 'mako']); r.forget(); await r.calm(); assert.equal(said.filter((on) => on).length, said.filter((on) => !on).length); assert.equal(said.at(-1), false)
 })
