@@ -294,6 +294,22 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (what === 'fight') what = 'ladder'; if (!PEOPLE[what]) return what === 'show' ? show() : title()
     quit(); mode = what; sets = [0, 0]; if (what === 'ladder') run = createRun({ memory, score }); if (what === 'training') return again(); if (place === 'off') stand(); names()
   }
+  // another picture needs a reload, and afterwards the player is where they were: the same fight from its first round, or the one that comes next
+  let gone = false
+  function renew() {
+    if (gone || !['title', 'pause', 'result'].includes(place)) return; gone = true
+    if (place === 'pause' || place === 'result') { const on = kind === 'ladder'; game.bookmark.keep({ mode, pair: on ? [pair[0], against(pair[0], run.rung, roster)] : pair, sets, run: on ? { rung: run.rung, streak: run.over ? 0 : run.streak, falls: run.falls } : null }) }
+    Promise.resolve(safe(() => ui.cover?.())).then(() => game.reload())
+  }
+  // was: what the bookmark kept. The two who were there have been loaded with the page
+  function comeBack(was) {
+    if (!was || place !== 'off') return false
+    if (was.mode === 'online') { if (!host) return false; go('online'); return true }
+    if (!was.pair.every((id, i) => id === game.pair[i])) return false
+    mode = was.mode; sets = [...was.sets]; pair = [...was.pair]; if (mode === 'ladder') run = createRun({ memory, score, from: was.run.rung, streak: was.run.streak, falls: was.run.falls })
+    if (mode === 'training') again(); else { stand(); names() }
+    return true
+  }
   const again = () => { const now = place === 'off', mine = ++turn, start = () => { if (mine === turn) FIGHT[mode](false) }; shut(); place = 'names'; if (now) start(); else swap(start) }
 
   // ---- the match itself. Everything that changes it goes through here, so a tape can do the same again
@@ -456,6 +472,9 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       case 'touch': input.touch(d.held); break
       case 'set': if (d.name === 'hints' && d.value && !settings.hints) hints.again(); memory.set(d.name, d.value); if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value)); break
       case 'train': if (d.name in training) { training[d.name] = d.value; help(); if (d.name === 'drill' && kind === 'training') drill.start(m.f[0], d.value, input.deviceFor?.(0)) } break
+      // the player's own press for the light picture. In Settings any picture is chosen first, and a fight of the ladder that is left for it is given up like with Restart
+      case 'light': if (place === 'pause' || place === 'result') { memory.set('quality', 'light'); renew() } break
+      case 'renew': if (place === 'pause' && kind === 'ladder') run.end(); renew(); break
       case 'bind': input.change(d.player, d.button, d.code); tell(); break
       case 'hint': hints.close(); break
     }
@@ -473,7 +492,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
   events.on('finisher', ({ id, side }) => { if (human(side)) { safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 
-  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.training && together()) floor.step(a, game.match) },
+  return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, comeBack, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.training && together()) floor.step(a, game.match) },
     // the practice world: everybody else in it, and what the interface says about them while one can answer
     get others() { return [...floor.guests.values()] }, get meets() { return meets() }, look: () => floor.look(saying > 0 ? said : off), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }
 }

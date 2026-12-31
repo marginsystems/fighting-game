@@ -1,6 +1,6 @@
 // Our own controls. Nothing here is drawn by the browser, everything works with keys, pad, mouse and touch and has a role and a name.
 //   list({ label, items, onBack }) with items of these kinds
-//   act { text, note, go }   switch { text, value, change }   slide { text, value 0..1, change }   pick { text, options: [[value, label]], value, change }   keys { text, values, change(player, code) }   head { text, cells }
+//   act { text, note, go, fold }   switch { text, value, change }   slide { text, value 0..1, change }   pick { text, options: [[value, label]], value, change }   keys { text, values, change(player, code) }   head { text, cells }
 import { move, springs, wheels, later, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { keyName } from './glyphs.js'
@@ -26,7 +26,7 @@ export function turning(className) {
 let mouse = ''; const spot = (e) => e.screenX + ',' + e.screenY; addEventListener('pointermove', (e) => { mouse = spot(e) }, { passive: true })
 
 const kinds = {
-  act(o) { const box = el('div.row.act', { role: o.role || 'menuitem', tabindex: '-1' }, el('span.label', o.text), o.note && el('span.note', o.note)); return { box, ok: () => o.go?.() } },
+  act(o) { const box = el('div.row.act' + (o.fold ? '.fold_' : ''), { role: o.role || 'menuitem', tabindex: '-1' }, el('span.label', o.text), o.note && el('span.note', o.note)); return { box, ok: () => o.go?.() } },
   switch(o) {
     const knob = el('i.knob'), hot = el('i.hot'), say = words('state', o.value ? 'On' : 'Off'), box = el('div.row', { role: 'switch', tabindex: '-1', 'aria-checked': String(!!o.value), 'aria-label': o.text }, el('span.label', o.text), el('span.rt', say.box, el('span.flick', el('span.rail', hot), knob))), m = move(knob, { x: 0 }), h = move(hot, { o: 0 }); let v = !!o.value
     const put = (now) => { const x = v ? 1 : 0; now ? (m.set({ x: x * me.far }), h.set({ o: x })) : (m.to({ x: x * me.far }, SNAP), h.to({ o: x }, SOFT)); say.set(v ? 'On' : 'Off'); box.setAttribute('aria-checked', String(v)) }
@@ -58,9 +58,11 @@ const kinds = {
   head(o) { return { box: el('h3.head', el('span', o.text), o.cells && el('span.rt', o.cells.map((c) => el('span.spot_', c)))), dead: true } },
 }
 
-export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx = -22 }) {
-  const me = { nav, side: 1 }, rows = items.filter(Boolean).map((o) => Object.assign(kinds[o.kind || 'act'](o, me), { name: o.name })), box = el('div.list', { role, 'aria-label': label }, rows.map((r) => r.box)), go = rows.filter((r) => !r.dead); let at = Math.min(focus, go.length - 1), open = false, turn = 0
+// fold: a row that is only there while it is wanted. unfold(name, on) makes room for it, the rows below move along. moved(): the list became longer or shorter
+export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx = -22, moved }) {
+  const me = { nav, side: 1 }, rows = items.filter(Boolean).map((o) => Object.assign(kinds[o.kind || 'act'](o, me), { name: o.name, fold: !!o.fold, shut: !!o.fold })), box = el('div.list', { role, 'aria-label': label }, rows.map((r) => r.box)), go = rows.filter((r) => !r.dead); let at = Math.min(focus, go.length - 1), open = false, turn = 0
   rows.forEach((r) => { r.m = move(r.box, { x: dx, o: 0 }); if (r.dead) return; r.l = r.box.querySelector('.label'); r.q = r.box.querySelector('.rt'); if (r.q) r.dim = move(r.q, { o: .84 }) })
+  for (const r of rows) if (r.fold) { Object.assign(r.box.style, { height: 0, visibility: 'hidden' }); r.high = springs({ h: 0 }, ({ h }) => { if (h < 0) h = 0; const full = !r.shut && r.high && r.high.goal('h') > 0 && Math.abs(h - r.high.goal('h')) < .3; r.box.style.height = full ? '' : h.toFixed(2) + 'px'; r.box.style.visibility = r.shut && h < .5 ? 'hidden' : ''; if (open) plate.size(); moved?.() }) }
   const plate = marker(box, go.map((r) => r.l)), scroll = springs({ y: 0 }, ({ y }) => { if (box.parentNode?.classList.contains('scroll') && open) box.parentNode.scrollTop = y })
   const pick = (i, by = 'nav') => {
     const old = go[at]; at = i; const r = go[at]; if (!r) return
@@ -74,12 +76,18 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
   return Object.assign(me, {
     box, rows, plate, get at() { return at }, pick,
     on(cmd, { repeat } = {}) {
-      const r = go[at]; if (cmd === 'up' || cmd === 'down') { const n = at + (cmd === 'up' ? -1 : 1); if (n < 0 || n >= go.length) { if (repeat) return true; pick((n + go.length) % go.length) } else pick(n); return true }
+      const r = go[at]; if (cmd === 'up' || cmd === 'down') { const by = cmd === 'up' ? -1 : 1; let n = at + by; while (go[n]?.shut) n += by; if (n < 0 || n >= go.length) { if (repeat) return true; pick((n + go.length) % go.length) } else pick(n); return true }
       if (cmd === 'back') { onBack?.(); return true } if (cmd === 'ok') { press(r); return true } r?.[cmd]?.(); return true
     },
     size() { for (const r of rows) r.size?.(); plate.size() },
-    enter(wait = 0) { const mine = ++turn; open = true; me.size(); rows.forEach((r, i) => { r.m.set({ x: dx * me.side }); r.m.to({ x: 0, o: 1 }, SOFT, wait + Math.min(i, 14) * .022) }); plate.show(false); later(wait + .10, () => { if (mine === turn && open) { pick(at, 'now'); plate.show(true) } }) },
+    enter(wait = 0) { const mine = ++turn; open = true; me.size(); rows.forEach((r, i) => { r.m.set({ x: dx * me.side }); r.m.to({ x: 0, o: r.shut ? 0 : 1 }, SOFT, wait + Math.min(i, 14) * .022) }); plate.show(false); later(wait + .10, () => { if (mine === turn && open) { pick(at, 'now'); plate.show(true) } }) },
     leave() { turn++; open = false; plate.show(false); rows.forEach((r, i) => r.m.to({ x: dx * .6 * me.side, o: 0 }, { f: 9, z: 1 }, Math.min(i, 8) * .005)) },
+    unfold(name, on) {
+      const r = rows.find((q) => q.name === name); if (!r || r.shut === !on) return; const { style } = r.box; r.shut = !on
+      if (!open) { r.high.set({ h: on ? 99 : 0 }); return }
+      if (on) { style.height = ''; const h = r.box.offsetHeight; r.high.set({ h: 0 }); r.high.to({ h }, SOFT) } else r.high.set({ h: r.box.offsetHeight }).to({ h: 0 }, SOFT)
+      r.m.to({ x: 0, o: on ? 1 : 0 }, SOFT)
+    },
     value(name, v) { rows.find((r) => r.name === name)?.set?.(v) },
   })
 }

@@ -11,7 +11,7 @@ import { marker } from './mark.js'
 
 // the same names and shape as the controls in src/game/input.js, which keep them: ui.set({ keys: [input.keys(0), input.keys(1)] })
 const KEYS = [{ U: ['KeyW'], D: ['KeyS'], L: ['KeyA'], R: ['KeyD'], A: ['KeyJ'], B: ['KeyK'], C: ['KeyL'], S: ['KeyU'], T: ['KeyI'], G: ['KeyO'] }, { U: ['ArrowUp'], D: ['ArrowDown'], L: ['ArrowLeft'], R: ['ArrowRight'], A: ['Numpad1'], B: ['Numpad2'], C: ['Numpad3'], S: ['Numpad4'], T: ['Numpad5'], G: ['Numpad6'] }], first = (k) => (Array.isArray(k) ? k[0] : k)
-export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, rumble: true, hints: true, dummy: 'stand', drill: 'ground', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
+export const defaults = () => ({ sound: false, master: .9, music: .7, effects: .9, voices: .9, blood: true, camera: 1, quality: 'auto', size: 1, light: false, slow: false, lasts: false, rumble: true, hints: true, dummy: 'stand', drill: 'ground', refill: true, meter: false, boxes: false, numbers: true, keys: KEYS.map((k) => ({ ...k })), pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' }, touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME } })
 // what leaves is gone before the next thing stands there
 const AWAY = { f: 9, z: 1 }
 const BUTTON = { U: 'Jump', D: 'Crouch', L: 'Left', R: 'Right', A: 'Light', B: 'Medium', C: 'Heavy', S: 'Special', T: 'Fire', G: 'Throw' }
@@ -82,11 +82,14 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     return s
   }
 
+  // a computer that cannot hold the full picture gets one press for the light one, where a fight stops anyway
+  const lighter = (note) => config.slow && { text: 'Light picture', note, go: () => act('light') }
+
   /* ---- pause ---- */
   const pause = () => {
     const s = sheet('pause', { label: 'Paused' }), h = el('h2.big', 'Paused'), body = el('div.body'); s.box.append(el('div.col', h, body)); s.put(h)
     s.fill = (d = {}) => {
-      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online}`
+      s.who = d.who; const items = [{ text: 'Resume', note: 'Esc', go: () => act('resume') }, !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'), { text: 'Moves', go: () => { screens.moves().fill({ who: s.who }); open(screens.moves(), true); act('moves') } }, d.training && { text: 'Training', go: () => { const t = screens.options(); t.fill(); open(t, true) } }, { text: 'Settings', go: () => { open(screens.settings(), true); act('settings') } }, d.online && { text: 'Invite a friend', go: () => act('friend') }, { text: 'Restart', go: () => act('restart') }, { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') }, { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') }], kind = `${!!d.training} ${!!d.online} ${config.slow}`
       if (s.list && s.for === kind) return; s.for = kind; s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     s.fill(); return s
@@ -94,19 +97,22 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
 
   /* ---- settings ---- */
   const tell = (name) => (value) => { config[name] = value; if (name === 'sound') speaker.set(value); act('set', { name, value }) }
-  const paged = (name, label, items) => { const s = sheet(name, { label }), h = el('h2.big', label), roll = el('div.scroll'), bar = scrollbar(roll); s.box.append(el('div.col', h, el('div.rolls', roll, bar.box))); s.put(h); s.list = list({ label, nav, items, onBack: () => back(name) }); roll.append(s.list.box); s.came = () => bar.look(); s.fit = () => bar.look(); return s }
+  const paged = (name, label, items) => { const s = sheet(name, { label }), h = el('h2.big', label), roll = el('div.scroll'), bar = scrollbar(roll); s.box.append(el('div.col', h, el('div.rolls', roll, bar.box))); s.put(h); s.list = list({ label, nav, items, onBack: () => back(name), moved: () => bar.look() }); roll.append(s.list.box); s.came = () => bar.look(); s.fit = () => bar.look(); return s }
   // only glass and no keyboard was ever touched: then there are no keys to choose
   const coarse = () => matchMedia('(pointer: coarse)').matches, glass = () => !nav.typed && coarse() && !matchMedia('(any-pointer: fine)').matches
   const settings = () => {
     const c = config, key = (k) => ({ kind: 'keys', text: BUTTON[k], name: 'key.' + k, values: c.keys.map((q) => first(q[k])), change: (player, code) => { c.keys[player][k] = [code]; act('bind', { player, button: k, code }) } })
     const s = paged('settings', 'Settings', [
       { kind: 'switch', text: 'Sound', name: 'sound', value: c.sound, change: tell('sound') }, ...[['master', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']].map(([n, text]) => ({ kind: 'slide', text, name: n, value: c[n], change: tell(n) })),
-      { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full'], ...(coarse() ? [] : [['light', 'Light']])], change: (v) => { tell('quality')(v); picture() } }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') },
+      { kind: 'head', text: 'Picture' }, { kind: 'pick', text: 'Picture size', name: 'quality', value: c.quality, options: [['auto', 'Auto'], ['full', 'Full'], ...(coarse() ? [] : [['light', 'Light']])], change: (v) => { tell('quality')(v); picture() } }, { text: 'Reload now', name: 'renew', role: 'button', fold: true, note: ' ', go: () => act('renew') }, { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') }, { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') },
       { kind: 'head', text: 'Play' }, { kind: 'switch', text: 'Hints', name: 'hints', value: c.hints, change: tell('hints') }, { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
       ...(glass() ? [] : [{ kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key)]),
     ])
     // a phone has the light picture anyway. A computer gets it with the next start, because every texture and shader is another one
-    const picture = () => s.list.rows.find((r) => r.name === 'quality').say(!coarse() && (config.quality === 'light') !== !!config.light ? 'After a reload' : config.size < .995 ? `${Math.round(config.size * 100)} %` : '')
+    const picture = () => {
+      const other = !coarse() && (config.quality === 'light') !== !!config.light, row = (name) => s.list.rows.find((r) => r.name === name)
+      row('quality').say(other ? 'After a reload' : config.size < .995 ? `${Math.round(config.size * 100)} %` : ''); s.list.unfold('renew', other && config.lasts); row('renew').box.querySelector('.note').textContent = before.some((b) => b.name === 'pause') ? 'The fight starts again' : ''
+    }
     s.glass = glass(); s.fill = () => { for (const n of ['sound', 'master', 'music', 'effects', 'voices', 'quality', 'camera', 'blood', 'hints', 'rumble']) s.list.value(n, config[n]); picture(); for (const b in BUTTON) s.list.value('key.' + b, config.keys.map((k) => first(k[b]))) }
     return s
   }
@@ -144,8 +150,8 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   const result = () => {
     const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), tip = el('div.tip_'), body = el('div.body'); s.box.append(el('div.col', name, sub.box, tip, table, body)); s.put(sub.box, { wait: .25 }); s.put(tip, { wait: .3 }); let cast = null, rows = []
     const next = (d = {}) => {
-      const kind = `${!!d.online} ${!!d.alone}`; if (s.list && s.for === kind) return; s.for = kind
-      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', go: () => act('rematch') }, d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
+      const kind = `${!!d.online} ${!!d.alone} ${config.slow}`; if (s.list && s.for === kind) return; s.for = kind
+      s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', go: () => act('rematch') }, !d.online && lighter('Runs smoother'), d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
     }
     next(); s.wait = .5
     // at: where the winner's face stands in the picture, 0 left to 1 right. The column stands on the other side

@@ -11,10 +11,15 @@ const SHARES = Array.from({ length: 80 }, (_, i) => (i / 79) ** 3), fall = (w, t
 // from: the moment it counts from, otherwise from the first picture that shows it
 const run = (e, seconds, look, from) => { const old = e.run; e.run = e.animate(SHARES.map((s) => ({ offset: s, ...look(s * seconds) })), { duration: seconds * 1000, fill: 'forwards' }); if (from != null) e.run.startTime = from; old?.cancel(); return e.run }
 
+const make = (tag, cls, to) => { const e = document.createElement(tag); if (cls) e.className = cls; to.append(e); return e }
+let dressed = false; const dress = () => { if (!dressed) make('style', '', document.head).textContent = CSS; dressed = true }
+
+// the same picture comes over the game before the page is loaded again, so the next page begins with what already stands there
+export function cover() { dress(); const el = make('div', 'f-page', document.body); el.style.opacity = 0; make('i', '', make('div', 'f-rail', el)); return new Promise((over) => { run(el, .9, (t) => ({ opacity: 1 - fall(8, t) })).onfinish = over }) }
+
 export function createFirst(el) {
-  const make = (tag, cls, to) => { const e = document.createElement(tag); if (cls) e.className = cls; to.append(e); return e }
   el ||= make('div', '', document.body); el.classList.add('f-page')
-  make('style', '', document.head).textContent = CSS; const rail = make('div', 'f-rail', el), line = make('i', '', rail), word = make('div', 'f-say', el), calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+  dress(); const rail = make('div', 'f-rail', el), line = make('i', '', rail), word = make('div', 'f-say', el), calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   rail.setAttribute('role', 'progressbar'); rail.setAttribute('aria-label', 'Loading'); word.setAttribute('role', 'alert')
   let goal = 0, since = 0, place = () => 0, due = false, end = false, bad = false
   // from where the line is, as fast as it is, to the goal. Then it creeps on, slower and slower, towards a point it does not reach

@@ -27,9 +27,10 @@ export function rung(n, seed = 7) {
 }
 
 // one run: from the first fight until the first defeat. Afterwards one may try the same opponent again, but the streak starts over
-export function createRun({ memory, from = 0, score = () => {} }) {
+// from, streak, falls: where it stood, after a reload
+export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () => {} }) {
   const run = {
-    rung: from, streak: 0, falls: 0, over: false, best: memory.data.best, news: false,
+    rung: from, streak, falls, over: false, best: memory.data.best, news: false,
     get foe() { const foe = rung(run.rung); if (!foe.endless) foe.hp -= EASE * Math.min(TRIES, run.falls); return foe },
     won() { run.streak++; run.rung++; run.falls = 0; run.news = run.streak > memory.data.best; memory.data.rung = Math.max(memory.data.rung, run.rung); if (run.news) memory.data.best = run.best = run.streak; memory.save() },
     lost() { run.falls++; run.end() },

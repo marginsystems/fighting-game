@@ -8,6 +8,7 @@ import { frameData } from '../src/sim/frames.js'
 import { createEvents } from '../src/events.js'
 import { createHall } from '../src/game/hall.js'
 import { createRun } from '../src/game/ladder.js'
+import { createBookmark } from '../src/game/settings.js'
 import { createShots } from '../src/game/shots.js'
 import { Director } from '../src/view/camera.js'
 
@@ -167,6 +168,42 @@ test('a lost fight says why to go again and what would have helped, whether hint
   g.act('rematch'); r = await beaten(t); assert.equal(r.line, 'Mako starts weaker next time'); g.act('rematch'); r = await beaten(t); assert.equal(r.line, '', 'three times is all the help there is')
   const u = table(); await u.enter(); u.g.flow.run.rung = 30; u.g.act('pause'); u.g.act('restart'); r = await beaten(u); assert.equal(r.line, '', 'nobody gets weaker in the endless part'); assert.ok(r.tip)
   const w = table(); await w.enter(); await twice(w); w.until(() => w.ui.open === 'result', 20); assert.equal(w.sent.result.tip, undefined); assert.equal(w.sent.result.rows.length, 4)
+})
+// one tab of a browser: what it keeps, and a page that can be loaded again. The next page has the two who are asked for, as main.js loads them
+const tab = (kept = {}, tabbed = {}) => {
+  const store = { getItem: (k) => tabbed[k] ?? null, setItem: (k, v) => { tabbed[k] = v }, removeItem: (k) => { delete tabbed[k] } }
+  return (more = {}) => { const bookmark = createBookmark(store), t = table({ kept, bookmark, reload: () => { t.reloaded = (t.reloaded || 0) + 1 }, ...more }); t.tabbed = tabbed; if (bookmark.was) t.world.cast = bookmark.was.pair.map((who) => ({ who, body: { hurt() {} } })); return t }
+}
+test('a press for the light picture loads the page again, and the player is where they were', async () => {
+  const page = tab(), t = page(); await t.enter(); await twice(t); t.until(() => t.g.flow.place === 'result', 20); assert.equal(t.reloaded, undefined, 'never without a press')
+  t.g.act('rematch'); await t.soon(); t.until(() => t.g.match.phase === 'fight', 20); t.g.act('light'); assert.equal(t.memory.settings.quality, 'auto', 'only where a fight stops'); t.g.act('pause'); t.g.act('light'); t.g.act('light'); await t.soon(); assert.equal(t.reloaded, 1); assert.equal(t.memory.settings.quality, 'light')
+  // the same fight again, with the win before it
+  const u = page(); assert.equal(u.memory.settings.quality, 'light'); u.g.start(); assert.deepEqual([u.g.flow.place, u.g.flow.run.streak, u.g.flow.run.rung], ['names', 1, 1]); await u.soon(); u.until(() => u.g.match.phase === 'fight', 20); assert.equal(u.g.flow.kind, 'ladder'); assert.equal(u.seen.includes('title'), false)
+  assert.deepEqual(u.tabbed, {}, 'it counts once'); const v = page(); v.g.start(); assert.equal(v.g.flow.place, 'title')
+})
+test('after a result the next page goes on with what comes next: the next rival, or another try', async () => {
+  const page = tab(), t = page(); await t.enter(); await twice(t); t.until(() => t.g.flow.place === 'result', 20); t.g.act('light'); await t.soon()
+  let u = page(); u.g.start(); assert.deepEqual([u.g.flow.run.streak, u.g.flow.run.rung], [1, 1]); await u.soon(); lose(u); assert.equal(u.g.flow.run.falls, 1); const hp = u.g.flow.run.foe.hp; u.g.act('light'); await u.soon()
+  u = page(); u.g.start(); assert.deepEqual([u.g.flow.run.streak, u.g.flow.run.falls, u.g.flow.run.over], [0, 1, false]); assert.equal(u.g.flow.run.foe.hp, hp, 'the help after a lost fight is still there')
+})
+test('two players and training come back as well, and a fight left through the settings ends the run', async () => {
+  let page = tab(), t = page(); await t.enter('versus'); t.until(() => t.g.match.phase === 'fight', 20); t.g.act('pause'); t.g.act('light'); await t.soon(); let u = page(); u.g.start(); await u.soon(); assert.equal(u.g.flow.kind, 'versus')
+  page = tab(); t = page(); await t.enter('training', 'mako'); t.until(() => t.g.flow.place === 'fight', 20); t.g.act('pause'); t.g.act('light'); await t.soon(); u = page(); u.g.start(); await u.soon(); assert.equal(u.g.flow.kind, 'training'); assert.equal(u.g.match.f[0].kit, 'mako')
+  page = tab(); t = page(); await t.enter(); await twice(t); t.until(() => t.g.flow.place === 'result', 20); t.g.act('rematch'); await t.soon(); t.until(() => t.g.match.phase === 'fight', 20); t.g.act('pause'); t.g.act('renew'); await t.soon(); assert.equal(t.reloaded, 1); u = page(); u.g.start(); assert.deepEqual([u.g.flow.run.streak, u.g.flow.run.rung], [0, 1])
+  page = tab(); t = page(); t.g.start(); t.g.act('renew'); await t.soon(); assert.equal(t.reloaded, 1); u = page(); u.g.start(); assert.equal(u.g.flow.place, 'title')
+})
+test('a bookmark that is broken or cannot be kept changes nothing', () => {
+  const good = { mode: 'ladder', pair: ['sable', 'mako'], sets: [0, 0], run: { rung: 1, streak: 1, falls: 0 } }, read = (text) => createBookmark({ getItem: () => text, setItem() {}, removeItem() {} }).was
+  assert.deepEqual(read(JSON.stringify(good)), good); for (const bad of [{ mode: 'boss' }, { pair: ['sable'] }, { pair: ['sable', 'nobody'] }, { sets: [0, -1] }, { run: null }, { run: { rung: 1.5, streak: 0, falls: 0 } }]) assert.equal(read(JSON.stringify({ ...good, ...bad })), null)
+  for (const text of ['', '{', 'null', '0', '[]']) assert.equal(read(text), null)
+  const none = createBookmark(null); assert.equal(none.was, null); assert.equal(none.works, false); assert.equal(none.keep(good), false); assert.equal(createBookmark({ getItem: () => null, setItem() { throw new Error('full') }, removeItem() {} }).works, false)
+})
+test('the light picture is only offered to a slow computer that can keep the choice, and never on a phone', () => {
+  const slow = (o = {}, light = false) => { const page = tab(), t = page(o); if (light) t.world.light = true; t.g.start(); for (let i = 0; i < 900; i++) t.g.tick(...(i < 20 ? [1 / 60, 1 / 60] : [.05, .05])); return t }          // the first pictures are not drawn, they tell how fast the screen is
+  let t = slow(); assert.equal(t.ui.knows.lasts, true); assert.equal(t.ui.knows.slow, true); assert.match(t.ui.toasted, /light picture/)
+  t = tab()(); t.g.start(); for (let i = 0; i < 900; i++) t.g.tick(1 / 60, 1 / 60); assert.equal(t.ui.knows.lasts, true); assert.equal(t.ui.knows.slow, undefined)
+  t = slow({ bookmark: createBookmark(null) }); assert.equal(t.ui.knows.lasts, false); assert.equal(t.ui.knows.slow, undefined)
+  assert.equal(slow({}, true).ui.knows.slow, undefined)
 })
 test("the result knows where the winner's face stands, so its column can leave it free", async () => {
   for (const [side, x, at] of [[0, -1, '0.30'], [1, 1.2, '0.74'], [1, 9, undefined], [0, null, undefined]]) {

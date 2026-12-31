@@ -1,7 +1,7 @@
 // The loop of the game: steps of the rules, pace of time, and what the picture, the sound and the interface get each time. What happens when is decided in flow.js.
 import { Match, DT, IN } from '../sim/match.js'
 import { createInput } from './input.js'
-import { createMemory } from './settings.js'
+import { createMemory, createBookmark } from './settings.js'
 import { createPace } from './pace.js'
 import { createQuality } from './quality.js'
 import { createShots } from './shots.js'
@@ -20,7 +20,7 @@ const told = new Set(), keep = (fn) => { try { fn(); return true } catch (e) { c
 // without scenes every move is played by the rules alone
 const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, now: () => null, play: async () => {}, update() {}, skip() {}, stop() {} }
 
-export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }) }) {
+export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => globalThis.location.reload() }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
   let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, dirty = true, drawn = false, stuck = false, few = false
@@ -28,8 +28,8 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
   const wire = { send(name, data) { keep(() => events.send(name, data)) } }
 
   // ---- the inner picture gets smaller only when a machine cannot hold 60, and never without a word
-  const size = world.size?.bind(world) || (() => {}); let want = null, tired = false; safe(() => ui.set?.({ light: !!world.light }))
-  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2], k); dirty = true; safe(() => ui.set?.({ size: k })) }, { weak: () => { tired = !world.light } })          // the settings show how large the picture is, nobody is told in the middle of a fight
+  const size = world.size?.bind(world) || (() => {}); let want = null, tired = false; const lasts = memory.lasts && bookmark.works; safe(() => ui.set?.({ light: !!world.light, lasts }))
+  const quality = createQuality((k) => { if (want) size(want[0], want[1], want[2], k); dirty = true; safe(() => ui.set?.({ size: k })) }, { weak: () => { tired = !world.light; if (tired && lasts) safe(() => ui.set?.({ slow: true })) } })          // from then on the pause and the result offer the light picture. Nobody is told in the middle of a fight
   world.size = (w, h, ratio = 1) => { want = [w, h, ratio]; size(w, h, ratio, quality.k); dirty = true }
 
   const game = {
@@ -39,9 +39,9 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     idle: (who) => { if (!world.light && world.soon) setTimeout(() => { if (flow.place === 'title') world.soon(who()) }, 1200) },
     get pair() { return world.cast.map(h => h.id || h.who) },
     get match() { return m }, get free() { return !(world.recorded ?? world.mocap) }, cinema,          // free: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
-    paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
+    bookmark, reload, paused: false, demo: false, intro: false, input, memory, get size() { return quality.k }, get pace() { return pace.k },
     // called once by main.js
-    start() { flow.tell(); flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
+    start() { flow.tell(); if (this.demo || !flow.comeBack(bookmark.was)) flow.go(this.demo ? 'show' : asked.get('go') || 'title'); if (!this.demo) flow.connectArcade(asked.get('room')) },
     // a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
     begin(o) {
       if (!o.floor) world.guests?.clear(); else world.thin?.(world.light ? 0 : 2); if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
@@ -66,7 +66,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     // one picture. real: seconds since the last one, at most a twentieth, so that nobody jumps after a stop. gap: how long it truly was
     tick(real, gap = real) {
       const { place, kind } = this.flow || {}; world.hold?.(!this.paused && (place === 'names' || (place === 'fight' && kind !== 'training')))          // names: both are chosen and announced, the fight begins in a moment. The choice itself is 'select'. The practice world is no fight: there one changes the fighter all the time
-      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase)); if (tired && (this.paused || ['title', 'result'].includes(this.flow?.place))) { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase)); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
       if (this.paused) { finger = 0; keep(() => flow.update(real)); keep(signs); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0, cinema.over)); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that

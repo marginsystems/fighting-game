@@ -2,6 +2,7 @@
 //
 // onAction gets
 //   play { mode: 'ladder' | 'versus' | 'training' }      chosen on the title            hover { p1, p2, side }   the fighters looked at in the choice
+//   light, renew             the light picture, or the one chosen in the settings: the page is loaded again, no data
 //   pick { p1, p2, mode }    both fighters are chosen     resume, restart, select, title, rematch                 from pause and result, no data
 //   set { name, value }      sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full'        bind { player, button, code }   a key was changed
 //   train { name, value }    dummy, refill, meter, boxes, numbers                         finisher { id }   chosen with mouse or finger      pause {}   the touch button
@@ -9,6 +10,7 @@
 //   hint {}                  the cross at the hint that prompt(text) shows was pressed
 // result(data) takes { who, names, rounds, rows, streak, best, line, next } and, when known, at: where the winner's face stands in the picture, 0 left to 1 right.
 // The column then stands on the other side of it
+import { cover } from './first.js'
 import './ui.css'
 import { move, drive, later, picture, still, SNAP, SOFT } from './spring.js'
 import { el, clamp } from './dom.js'
@@ -110,6 +112,8 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them
     // the fight display makes room for them; the next round or hud.show(true) brings it back
     finishers: Object.assign((items, o) => { const on = !!items?.length; touch.calm(on); if (on) hud.show(false); else calls.clear('finish'); return kit.finish.show(items, o) }, { remaining: kit.finish.remaining, step(id, n, done) { if (done) calls.clear('finish'); kit.finish.step(id, n, done) } }),
+    // the loading picture comes over everything, then the page may be loaded again
+    cover,
     close: () => kit.close(), touch, sound(state) { config.sound = !!(state?.on ?? state); kit.refresh() },
     dispose() { casts++; removeEventListener('resize', fit); nav.dispose(); touch.dispose(); root.replaceChildren() },
   })

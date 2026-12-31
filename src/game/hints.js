@@ -76,6 +76,7 @@ export function createHints({ say, label, memory }) {
 
 // What would have helped most in a fight that was lost: what to press, and the number it comes from. Counts one fight of the player (side 0) against the computer.
 // share: how much of the lost health went that way, or how much it weighs when it cost none
+// The tip is for the next try. There the player stands on the left again, so back is always the left key here, whichever way they looked at the end
 const TIPS = [
   { id: 'open', n: (c) => c.open.n, share: (c) => c.open.part, text: (k) => `[${k('L')}] Hold back to block`, why: (c) => `You blocked ${c.blocked} of ${c.met} attacks` },
   { id: 'low', n: (c) => c.low.n, share: (c) => c.low.part, text: (k) => `[${k('D')}] + [${k('L')}] Crouch to block low blows`, why: (c) => `${c.low.n} low blows got under your guard` },
