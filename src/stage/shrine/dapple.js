@@ -49,8 +49,10 @@ vec3 atmosphere(vec3 col, vec3 at) {
   float forward = pow(max(dot(ray, uGroveSun), 0.), 5.);
   float lane = max(5., cameraPosition.z - .5);
   float depth = max(0., far - lane);
-  float fog = (1. - exp(-.050 * depth * (.46 + .54 * smoothstep(1.,19.,depth)))) * mist;
-  vec3 sky = mix(vec3(.165,.275,.36), vec3(.89,.79,.57), forward);
+  // Keep the altar in clear air. The damp valley starts beyond the mill.
+  float density = .009 * depth + .059 * max(depth-9.,0.);
+  float fog = (1. - exp(-density)) * mist;
+  vec3 sky = mix(vec3(.165,.275,.36), vec3(.76,.72,.59), forward);
   col = mix(col, sky, fog);
   float start = min(far,lane+.9);
   float travel = min(far - start, 11.);
@@ -77,7 +79,7 @@ vec3 atmosphere(vec3 col, vec3 at) {
     float x = mid.x - mid.y * uGroveSun.x / uGroveSun.y;
     float slit = .59*exp(-12.*(x+.64)*(x+.64))+.31*exp(-49.*(x+.05)*(x+.05));
     float veil = smoothstep(.8,5.2,travel) * (.35 + .65*textureLod(uGroveMask,clearing(mid),5.).r);
-    col += vec3(1.,.765,.412) * (rays*(.017 + .137*forward) + veil*slit*(.09+.35*forward)) * sunlight * mist;
+    col += vec3(1.,.765,.412) * (rays*(.012 + .063*forward) + veil*slit*(.041+.147*forward)) * sunlight * mist;
   }
   return col * gain;
 }

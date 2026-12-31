@@ -26,23 +26,23 @@ export async function loadGrove(renderer, simple) {
   })
   const loader = new THREE.TextureLoader(), textures = {}
   const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy())
-  const maps = ['bark', 'stone', 'ground', 'fern', 'grass', 'meadow', 'sprig', 'canopy', 'morning', 'skyLight', 'bounce']
+  const maps = ['bark', 'stone', 'cliff', 'masonry', 'ground', 'fern', 'grass', 'meadow', 'sprig', 'canopy', 'morning', 'skyLight', 'bounce']
   async function picture(name) {
     const shared = ['morning', 'canopy'].includes(name)
     const file = name.replace('NR', '-nr') + (simple && !shared ? '-s' : '') + '.webp'
     const t = textures[name] = await again(() => loader.loadAsync(base + file))
-    if (['bark', 'stone', 'ground', 'fern', 'grass', 'meadow', 'sprig'].includes(name)) t.colorSpace = THREE.SRGBColorSpace
+    if (['bark', 'stone', 'cliff', 'masonry', 'ground', 'fern', 'grass', 'meadow', 'sprig'].includes(name)) t.colorSpace = THREE.SRGBColorSpace
     t.name = file
     t.anisotropy = aniso
     if (!['skyLight', 'bounce', 'sprig', 'grass', 'fern', 'meadow'].includes(name)) t.wrapS = t.wrapT = THREE.RepeatWrapping
   }
-  maps.push('groundNR', 'barkNR', 'stoneNR')
+  maps.push('groundNR', 'barkNR', 'stoneNR', 'cliffNR', 'masonryNR')
   if (!simple) maps.push('fernNR', 'grassNR', 'meadowNR')
   const herbs = ['celandine', 'vinca', 'nettle', 'dock']
-  const [rock, grass, fern, raw, meta, meadow] = await Promise.all([
-    ...['rock', 'grass', 'fern'].map(n => read(n + '.bin').then(scan)),
+  const [rock, boulder, grass, fern, raw, meta, meadow] = await Promise.all([
+    ...['rock', 'cliff', 'grass', 'fern'].map(n => read(n + '.bin').then(scan)),
     read('field.bin'), read('bake.json'),
     Promise.all(herbs.map(n => read(n + '.bin').then(scan))), ...maps.map(picture),
   ])
-  return { textures, rock, grass, fern, meadow, raw, bake: JSON.parse(new TextDecoder().decode(meta)) }
+  return { textures, rock, boulder, grass, fern, meadow, raw, bake: JSON.parse(new TextDecoder().decode(meta)) }
 }

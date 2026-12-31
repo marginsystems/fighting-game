@@ -1,30 +1,34 @@
-// Keep the preview URL live. Enable the menu only after the owner approves the films.
-const APPROVED = false
-
 export function stageChoice(search = globalThis.location?.search) {
   const stage = new URLSearchParams(search).get('stage') === 'shrine' ? 'shrine' : 'foundry'
-  if (APPROVED) globalThis.window?.ready?.then(() => showChoice(stage))
+  globalThis.window?.ready?.then(() => showChoice(stage), () => {})
   return stage
 }
 
 function showChoice(stage) {
-  const menu = document.querySelector('#ui .screen.title .menu')
-  if (!menu || menu.querySelector('[data-stage-choice]')) return
+  const title = document.querySelector('#ui .screen.title')
+  if (!title || title.querySelector('[data-stage-choice]')) return
   const nav = document.createElement('nav')
   nav.dataset.stageChoice = ''
   nav.className = 'tabs'
+  const label = document.createElement('span')
+  label.textContent = 'Stage'
+  label.style.cssText = 'font:600 clamp(10px,1.25vmin,14px) Archivo,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);padding:0 1.2em'
+  nav.append(label)
   nav.setAttribute('aria-label', 'Arena')
   // Leave the menu and its cast title in place, clear of the sound switch at the bottom.
-  nav.style.cssText = 'position:fixed;top:calc(1em + var(--safe-t));right:calc(1em + var(--safe-r));margin:0;background:rgba(8,8,8,.8)'
+  nav.style.cssText = 'position:absolute;z-index:3;top:calc(12px + var(--safe-t));right:calc(14px + var(--safe-r));flex-wrap:nowrap;align-items:center;margin:0;gap:0;background:rgba(13,11,11,.85);border:1px solid rgba(240,231,204,.24)'
   for (const [id, name] of [['foundry', 'Foundry'], ['shrine', 'Shrine']]) {
     const current = id === stage
     const item = document.createElement(current ? 'span' : 'a')
     item.className = 'tab'
     item.textContent = name
-    item.style.cssText = 'display:flex;align-items:center;min-height:44px;font-size:1.4em;color:var(--bone);outline:revert'
+    item.style.cssText = 'display:flex;align-items:center;min-height:44px;font-size:clamp(17px,2.35vmin,28px);color:var(--bone);outline:revert;text-decoration:none;padding:0 .8em;letter-spacing:.03em;border-left:1px solid #ffffff29'
     if (current) {
       item.setAttribute('aria-current', 'page')
       item.style.color = 'var(--hot)'
+      item.style.boxShadow = 'inset 0 -2px var(--hot)'
+      item.style.background = 'rgba(232,95,37,.11)'
+      item.style.cursor = 'default'
     } else {
       const url = new URL(location.href)
       if (id === 'foundry') url.searchParams.delete('stage')
@@ -40,5 +44,5 @@ function showChoice(stage) {
     }
     nav.append(item)
   }
-  menu.append(nav)
+  title.append(nav)
 }

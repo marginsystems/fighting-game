@@ -6,6 +6,11 @@ const cedar = [.68, .46, .29], vermilion = [1.85, .24, .13], flax = [1.48, 1.05,
 const paper = [2.25, 2.31, 2.1], brass = [2.42, 1.59, .57], oxide = [.36, 1.13, 1.2]
 const tint = (c, a) => c.map(v => v * a)
 
+// Anchor the birds to the worn flat on top of each lotus finial.
+const lanterns = [[-2.7,-2.86,1.1],[2.98,-3.15,1.36],[4.49,-2.34,1.07],[-4.62,-2.21,1.71]]
+const tip = 1.4565
+export const perches = lanterns.map(([x,z,h]) => [x,h*tip,z])
+
 // Two indexed draws. Keep the scanned grain at the scale of each object,
 // with worn edges and small patches of verdigris in the recesses.
 export function offerings({ group, simple, stone, rope }) {
@@ -18,7 +23,7 @@ export function offerings({ group, simple, stone, rope }) {
     for (let i = 0; i < p.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), x = p.getX(i), y = p.getY(i), z = p.getZ(i)
       const grain = .94 + .06 * sin(41*x + 17*y - 38*z) + .18 * n.getY(i)
-      const c = typeof colour === 'function' ? colour(u, v, x, y, z) : colour
+      const c = typeof colour === 'function' ? colour(u, v, x, y, z, i) : colour
       rgb.set(tint(c, grain), i * 3)
       uv.setXY(i, .23 + u * width, .16 + v * height)
     }
@@ -164,6 +169,72 @@ export function offerings({ group, simple, stone, rope }) {
       (u,v) => v===.25 && u===.5 ? vermilion : red ? vermilion : paper, .043,.097)
   }
 
+  function lantern([x,z,h], index) {
+    station = { x, z, top: 0, yaw: .28*sin(x*5) }
+    const grey = [1.04,1.01,.96], moss = [.46,.73,.28]
+    // Sections are radius, height and baked-in crevice shade. The tile
+    // follows the distance around the shaft and over the lip of the roof.
+    function carve(profile, radius, roof = false) {
+      const rings = profile.length, steps = simple ? 12 : 24
+      const path = profile.map(([r,y]) => new THREE.Vector2(r*h,y*h))
+      const g = new THREE.LatheGeometry(path,steps,PI)
+      const { position: p, uv } = g.attributes
+      const lengths = [0]
+      for (let i=1; i<rings; i++) lengths.push(lengths[i-1] + path[i].distanceTo(path[i-1]))
+      for (let i=0; i<p.count; i++) {
+        const j = i%rings, a = turn*uv.getX(i), r = profile[j][0]
+        const cornice = roof ? THREE.MathUtils.smoothstep(r,.163,.338) : 0
+        const point = .5+.5*cos(6*a+PI)
+        const wear = .016*sin(13*a+x+7*j) + .024*sin(7*a+z)
+        const d = 1 + wear + (.021+.115*cornice)*point
+        const lift = .037*cornice*point + (j >= rings-2 ? 0 : .004*sin(4*a+x))
+        p.setXYZ(i,p.getX(i)*d,p.getY(i)+h*lift,p.getZ(i)*d)
+        uv.setY(i,lengths[j])
+      }
+      g.computeVertexNormals()
+      put(g, (u,v,px,py,pz,i) => {
+        const damp = sin(29*px+13*pz+x) + .7*cos(31*pz-8*py)
+        const stain = THREE.MathUtils.smoothstep(damp,.18,1.24) * (roof ? .92 : .42)
+        return grey.map((c,k) => (c+(moss[k]-c)*stain)*profile[i%rings][2])
+      }, PI*radius*h, .5, masonry)
+    }
+    carve([
+      [0,0,.36],[.28,0,.38],[.294,.086,.63],[.279,.102,.87],[.18,.163,.73],
+      [.138,.18,.38],[.141,.216,1],[.102,.238,.58],[.092,.657,.73],
+      [.126,.677,1],[.135,.708,.57],[.151,.72,.34],[.186,.766,.56],
+      [.228,.782,.81],[.236,.808,1.14],[.222,.827,.84],[.178,.84,.54],[0,.84,.26],
+    ],.161)
+    carve([
+      [0,1.094,.21],[.171,1.094,.43],[.203,1.102,.75],[.207,1.127,.81],
+      [.266,1.132,.4],[.322,1.105,.56],[.331,1.133,1.08],[.315,1.151,1.28],
+      [.244,1.169,.92],[.161,1.22,1.11],[.113,1.277,.79],[.091,1.301,.33],
+      [.108,1.317,1.14],[.107,1.335,.92],[.061,1.348,.49],
+      [.087,1.378,.83],[.082,1.407,1.09],[.047,tip,1.11],[0,tip,.89],
+    ],.21,true)
+    // Six stone mullions sit under the eaves. A pierced bronze screen
+    // encloses the oil bowl, leaving the front opening clear to refill it.
+    for (let k=0; k<6; k++) {
+      const a = turn*(k+.5)/6
+      const pillar = new THREE.CylinderGeometry(.026*h,.033*h,.27*h,7)
+      put(pillar.translate(0,.967*h,.156*h).rotateY(a), [.85,.81,.72], .096*h,.135*h,masonry)
+      if (simple || k===0) continue
+      const panel = new THREE.TorusGeometry(.056*h,.0065*h,4,8)
+      put(panel.scale(.9,2.17,1).translate(0,.965*h,.135*h).rotateY(turn*k/6), brass, .087*h,.127*h)
+    }
+    turned(0,.84*h,0,[[.061,0,.51],[.05,.031,.89],[.091,.067,.92],[.093,.082,1.28],[.082,.085,.81],[0,.068,.27]],brass,h)
+    for (let i=0;i<2;i++) ring(0,(.678+.026*i)*h,0,.136*h,.012*h,i ? vermilion : flax)
+    // Wind and rain have pulled a few runners over the low eaves.
+    if (index<2 || !simple) {
+      const s = index%2 ? 1 : -1
+      const path = [[.104,1.29,.07],[.169,1.222,.081],[.266,1.184,.123],
+        [.338,1.18,.162],[.35,1.109,.172],[.342,1.028,.18],[.36,.943,.174]]
+      const runner = path.map(([a,b,c]) => [s*a*h,b*h,c*h])
+      cord(runner,.006*h,cedar)
+      runner.forEach(([a,b,c],j) => leaf(a,b,c,(.082+.018*sin(j*11))*h,j%2 ? -.78 : 3.67))
+    }
+  }
+
+  lanterns.forEach(lantern)
   altar(-2.17,.77,-2.35,.15,1.28,.58)
   harvest(-.37,.021)
   incense(.084,-.038,1)

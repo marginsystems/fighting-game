@@ -62,6 +62,7 @@ function sky(group, renderer, morning, gain) {
 }
 
 const moods = {
+  overcast: { gain: 1, sunlight: 0, cool: 1, rim: 1 },
   fight: { gain: 1, sunlight: 1, cool: 1, rim: 1 },
   super: { gain: .38, sunlight: .86, cool: .86, rim: 1.25 },
   finish: { gain: .67, sunlight: .79, cool: .43, rim: 1.16 },
@@ -71,7 +72,7 @@ export async function createShrine({renderer,quality,reflection}) {
   const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches
   const group = new THREE.Group()
   group.name = 'shrine'
-  const { textures, rock, grass, fern, meadow, raw, bake } = await loadGrove(renderer,simple)
+  const { textures, rock, boulder, grass, fern, meadow, raw, bake } = await loadGrove(renderer,simple)
   const light = createLight({raw,bake})
   const time = { value: 0 }, gain = { value: 1 }, mist = { value: 1 }
   const flashAt = Array.from({length:4}, () => new THREE.Vector4())
@@ -83,10 +84,11 @@ export async function createShrine({renderer,quality,reflection}) {
   }
   const pmrem = sky(group,renderer,textures.morning,gain)
   const floor = surfaces({ renderer, uniforms, textures, quality, simple, group, reflection })
-  const { mask, walls } = forest({ ...floor, group, simple, rock })
+  const { mask, walls } = forest({ ...floor, group, simple, rock, boulder })
   offerings({ ...floor, group, simple })
   rock.dispose()
-  const mill = createMill({ ...floor, group, simple, gearsMask: mask })
+  const mill = createMill({ ...floor, group, simple, boulder, gearsMask: mask })
+  boulder.dispose()
   // The distant forest is in the field. Cast from the walls, roots, rocks
   // and mill close to the ring, including the travelling stone stamp.
   group.traverse(o => {
@@ -128,11 +130,25 @@ export async function createShrine({renderer,quality,reflection}) {
     dust = amount
     if (immediate) mist.value = amount
   }
+  let lens
+  const aperture = 3.25
   const stage = {
     group, light, field: light.field, steel: { shared: uniforms }, lights, get env() { return pmrem.texture },
     floor, ground: floor.ground, props: mill.props, nodes: Object.fromEntries(walls.map(({wall}) => [wall.name,wall])),
     layout: { sun: sun.toArray(), probes: bake.field.volumes },
     update(dt=0, real=dt, {camera,fighters=[],flashes=[]}={}) {
+      // The host publishes its post processor once the stage has loaded.
+      // Only drive the fight lens. Authored cuts own their own focus and grade.
+      const world = globalThis.window?.world
+      if (!simple && world?.stage === stage && world.post?.high) {
+        const post = world.post
+        if (!lens) {
+          lens = post.lens
+          lens.open = aperture
+          post.u.uGlow.value = .69
+        }
+        if (lens.open === aperture && post.behind.x > 0) lens.focus = post.behind.x + .5
+      }
       time.value += dt
       for (const k in now) now[k] = THREE.MathUtils.damp(now[k],want[k],speed,real)
       mist.value = THREE.MathUtils.damp(mist.value,dust,4,real)

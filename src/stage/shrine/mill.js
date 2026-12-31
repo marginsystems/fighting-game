@@ -153,7 +153,7 @@ function wheels(root, { bark, stone, simple }) {
 
 // The stone stamp runs between the paired timbers. The two lintels leave
 // a slot through the top for the central drawbar at full lift.
-function press(root, { bark, stone, moss, add, simple }) {
+function press(root, { bark, masonry: stone, moss, add, simple }) {
   const [x, y, z] = layout.hammer.at, face = y + hammerSize.die + hammerSize.billet
   const gate = frame(root, 'Stamp mill', x, 0, z), ram = frame(root, 'hammer_ram', x, face, z)
   const timberwork = [], rock = [
@@ -169,8 +169,15 @@ function press(root, { bark, stone, moss, add, simple }) {
     const post = side * .821
     rock.push(block(post, .351, 0, .504, 1.59, .947, .036, .74),
       block(post, 1.14, 0, .562, .145, .99, .042))
-    timberwork.push(turned(post, 0, 0, [[.247, 1.16], [.247, 1.43], [.209, 1.539], [.211, 2.359],
-      [.187, 3.88], [.224, 3.935], [.23, 4.381], [.187, 4.738]], .76, 10, 1.52),
+    rock.push(turned(post, 0, 0, [[.247, 1.16], [.247, 1.43], [.209, 1.539], [.211, 2.359],
+      [.187, 3.88], [.224, 3.935], [.23, 4.381], [.187, 4.738]], 1.12, simple ? 12 : 24, 1.52))
+    // Stepped sockets and bands break the long shafts into individual stones.
+    // All projections face the garden and leave the stamp guides clear.
+    for (const y of [1.28,1.49,2.94,3.11,3.68]) {
+      const r = y < 1.5 ? .251 : .223
+      rock.push(turned(post,y,0,[[r-.026,-.06],[r,-.024],[r,.018],[r-.02,.036],[r-.05,.05]],.96,16,1.52))
+    }
+    timberwork.push(
       block(side * .602, 2.985, 0, .055, 2.961, .25, .012, .67),
       eave(0, 4.48, side * .36, 3.12, .31, .276, .268, .79),
       eave(0, 4.716, side * .36, 3.806, .22, .371, .397, .63),
@@ -217,7 +224,7 @@ function press(root, { bark, stone, moss, add, simple }) {
   return createHammer({ hammer_ram: ram }, unlit)
 }
 
-function sluice(root, { stone, bark, moss, add }) {
+function sluice(root, { masonry: stone, bark, moss, add }) {
   const gate = frame(root, 'Spring gate', ...layout.furnace.at)
   gate.rotation.y = layout.furnace.yaw * PI / 180
   const door = frame(gate, 'furnace_door')
@@ -313,46 +320,56 @@ function waterwheel(well, { bark, moss, stone, simple, add }) {
 // A spring breaking through an old stone cairn. The spillway projects over
 // the recorded contact mark. Keep the front and right side clear for the
 // close shots. Water flows through the carved throat, separating as it falls.
-function spring(root, { stone, bark, moss, simple, add }) {
+function spring(root, { stone, bark, moss, cliff, boulder, simple, add }) {
   const [x, source, z] = layout.pour.lip, end = layout.low + .34
   const well = frame(root, 'Spring', x, end, z), h = source - end
   const rotor = waterwheel(well, { stone, bark, moss, add, simple })
   const ledges = [
     turned(.53, 0, 0, [[1.594, -.41], [1.606, -.078], [1.532, .062], [1.474, .062], [1.44, -.19], [0, -.19]], .54, 28, .426),
-    turned(-.12, 0, -1.58, [[1.173, -.25], [1.125, .39], [.95, .843], [.993, 1.038],
-      [.894, 1.28], [.814, 2.84], [.886, 2.936], [.88, 3.118], [.726, 3.382], [.616, h + .383]], .56, 9, .92),
-    // An old octagonal votive stone projecting through the moss.
-    turned(-.24, h, -1.074, [[.882, -.29], [.902, -.105], [.731, .137], [.714, .481],
-      [.618, .548], [.624, .69], [.344, .789], [.312, .959], [.196, 1.18], [.126, 1.215], [0, 1.36]], .78, 8),
-    block(0, h + .126, -.477, .713, .271, 1.389, .056, .82),
-    pin(0, h + .225, -.279, .316, .812, .54, 12),
-    pin(0, h + .225, .105, .348, .16, 1, 12),
-    pin(0, h + .225, .19, .248, .025, .39, 12)
+    // A short carved lip protrudes through the split in the cliff.
+    block(0, h-.063, -.68, .96, .215, .81, .042, .84),
+    block(0, h - .035, -.448, .63, .178, 1.03, .048, .68),
   ]
-  const overgrown = []
-  for (const [cx, cy, cz, w, rise, d] of [
-    [-.99,.62,-1.55,1.03,1.64,.96], [.935,.53,-1.723,.93,1.506,.92],
-    [-.94,1.91,-1.42,.829,1.245,.78], [-.537,2.95,-1.12,.719,.897,.773],
-    [.69,1.96,-1.521,.652,.731,.715], [.445,2.81,-1.363,.731,.917,.65],
-    [-1.28,.142,-.587,.691,.84,.633], [1.128,.119,-1.125,.548,.544,.52],
-    [-.723,.176,-.549,.391,.54,.316], [-.613,3.877,-1.23,.657,.77,.687]
+  // The original rock's long axis points along Z. Turn the sediment beds
+  // across the waterfall and keep the spout and the wheel in front of them.
+  const outcrop = []
+  for (const [cx,cy,cz,scale,angle,roll] of [
+    [-.49,.71,-1.78,2.39,1.68,.13], [-1.15,1.98,-1.42,1.68,-.71,-.48],
+    [.48,1.82,-1.92,2.09,1.8,.17], [-.45,2.95,-1.49,1.52,1.1,.31],
+    [-.76,3.65,-1.8,1.19,-1.03,-.36], [.67,3.1,-1.6,1.17,-.4,-.21],
+    [-1.32,.21,-.41,1.04,-.78,.39], [-.77,.3,-.44,.68,-2.61,.18],
+    [.38,.26,-.73,.88,-.61,-.34],
+    // Broken rock lips surround the headrace without blocking its centre.
+    [-.644,h-.06,-.38,.54,-.24,.24],[.55,h+.07,-.41,.63,1.76,-.24],
+    [-.07,h+.38,-.62,.97,1.18,-.09],[-.57,h+.5,-.78,.57,-.94,.32],
+    // Connect the pool to the forest floor with a loose sill of wet stone.
+    [-.89,.026,.55,.6,1.94,-.27],[-.48,-.075,.74,.56,-.32,-.24],
+    [.094,-.08,.736,.38,-1.08,.09],[.51,-.12,.73,.56,.67,.34],
+    [.98,-.069,.862,.39,.17,-.24],[1.62,-.07,.74,.72,-.87,.24],
   ]) {
-    ledges.push(crag(cx, cy, cz, w, rise, d, .667 + .17 * sin(cx * 4)))
-    overgrown.push(crag(cx + .035, cy + rise * .626, cz, w * .78, rise * .292, d * .82, .92))
+    const g = boulder.clone().scale(scale,scale,scale).rotateZ(roll).rotateY(angle).translate(cx,cy,cz)
+    const { position, normal } = g.attributes
+    const colour = new Float32Array(position.count * 3)
+    for (let j=0;j<position.count;j++) {
+      const l = .82 + .17*normal.getY(j) + .08*sin(position.getY(j)*5.+angle)
+      colour.set([l,l*1.06,l*.91],3*j)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colour,3))
+    outcrop.push(g)
   }
+  add(well, cliff, outcrop)
   for (let i = 0; i < (simple ? 6 : 11); i++) {
     const a = i * 2.39996, size = .097 + .037 * sin(7 * i)
     ledges.push(crag(.733 * cos(a), -.012, .492 * sin(a), size, size, size, .85))
   }
   add(well, stone, ledges)
-  add(well, moss, overgrown)
   add(well, bark, [
     cord([[-.5, 4.312, -.871], [-.91, 3.559, -.522], [-1.329, 2.883, -.863], [-1.378, 2.149, -.721], [-.93, 1.642, -.923]], .092, .79),
     cord([[.23, 3.475, -.912], [.69, 3.042, -.658], [.83, 2.177, -.898], [1.15, 1.582, -.91]], .066, .74)
   ])
   const uniforms = {
     time: { value: 0 }, flow: { value: 0 }, mist: { value: 1 },
-    wetCliff: { value: stone.uniforms?.surfaceMap?.value || stone.map || null },
+    wetCliff: { value: cliff.uniforms?.surfaceMap?.value || cliff.map || null },
     drop: { value: h+.083 }, gain: stone.uniforms?.gain || { value: 1 },
     sunlight: stone.uniforms?.sunlight || { value: 1 },
     sun: stone.uniforms?.uGroveSun || { value: new THREE.Vector3(.506,.478,-.719) }
@@ -459,10 +476,11 @@ function waterfall(well, uniforms, simple) {
         float flux = waterNoise(p);
         float grain = waterNoise(p*vec2(2.87,1.94) + flux);
         float lace = mix(.5,waterNoise(p*vec2(5.43,3.58) + grain),detail);
-        float foam = .57*flux + .27*grain + .16*lace;
+        float foam = .48*flux + .29*grain + .23*lace;
         float ridge = 1.-smoothstep(.01,.21,abs(foam-.52));
         float edge = .48 - abs(u) + .19*(foam-.5);
-        float veil = smoothstep(.0,.119,edge) * smoothstep(.02,.44,foam+.29*(1.-depth));
+        float veil = smoothstep(.0,.128,edge) * smoothstep(.18,.57,foam+.17*(1.-depth));
+        veil *= mix(.6,1.16,lace);
         vec3 view = cameraPosition - place;
         vec3 v = normalize(view);
         vec3 n = normalize(vec3(1.7*(flux-.5)+.67*bend,1.46*(grain-.5)+.54*(lace-.5),.711));
@@ -472,11 +490,11 @@ function waterfall(well, uniforms, simple) {
         float path = clamp((-10.77-place.z)/min(-.07,ray.z),0.,1.32);
         vec3 cliff = texture2D(wetCliff,(place.xy + path*ray.xy)*.52).rgb;
         float fresnel = pow(1.-min(1.,abs(dot(v,n))),2.);
-        float glint = pow(max(dot(reflect(-v,n),sun),0.),10.);
+        float glint = pow(clamp(dot(reflect(-v,n),sun),0.,1.),18.);
         float froth = smoothstep(.83,1.,depth);
-        float pearl = clamp(.57*foam + .33*ridge + .23*fresnel + .32*froth,.0,1.);
-        vec3 col = mix(vec3(.036,.091,.097)+cliff*.32,vec3(.577,.713,.722),pearl);
-        col += vec3(.61,.527,.363)*glint*sunlight;
+        float pearl = clamp(.44*foam + .32*ridge + .32*fresnel + .32*froth,.0,1.);
+        vec3 col = mix(vec3(.036,.091,.097)+cliff*.32,vec3(.653,.744,.76),pearl);
+        col += vec3(1.91,1.59,1.05)*glint*sunlight;
         // Keep the hand and head visible through the front sheet on close-ups.
         float alpha = veil*(.12 + .32*pearl + .17*glint)*mix(.27,1.,smoothstep(1.8,5.1,length(view)));
         gl_FragColor = vec4(litWater(col,pearl),alpha);
@@ -607,10 +625,10 @@ function spindrift(well, uniforms, simple) {
   return mat
 }
 
-export function createMill({ simple, stone, bark, moss, group, gearsMask }) {
+export function createMill({ simple, stone, bark, moss, cliff, boulder, masonry, group, gearsMask }) {
   const root = frame(group, 'Shrine mill')
   const batches = new Map()
-  const mats = { simple, stone, bark, moss, add: fixed(batches) }
+  const mats = { simple, stone, bark, moss, cliff, boulder, masonry, add: fixed(batches) }
   const hammer = press(root, mats), furnace = sluice(root, mats), crane = hoist(root, mats)
   const gears = wheels(root, mats), water = spring(root, mats), u = water.uniforms
   for (const [material, pieces] of batches) parts(root, material, pieces)

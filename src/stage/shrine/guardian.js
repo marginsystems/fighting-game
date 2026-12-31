@@ -7,31 +7,48 @@ const bell = x => exp(-x * x)
 const ramp = (lo, hi, x) => THREE.MathUtils.smoothstep(x, lo, hi)
 const mix = (a, b, t) => a + (b - a) * t
 
-// The same incision as face(), evaluated per fragment to keep the light
-// inside the lid on the phone mesh too. Both the inner seam and its reflected
-// light on the chiselled stone pass through the ordinary stage haze and grade.
+// The iris is cut by both lids. Its dark centre stays clear of the jade
+// spilling onto the brow. All of it goes through the same haze as the stone.
 export const guardianEyes = /* glsl */ `
 #ifdef GUARDIAN
 varying vec3 vCarving;
-vec3 eyesOnStone(vec3 p, vec3 stone, vec3 normal) {
+vec3 eyesOnStone(vec3 p, vec3 stone, vec3 normal, vec3 view, vec3 colour) {
   float x = p.x - .066 * (p.y - 2.35);
   float q = (abs(x) - .407) / .253;
   float slit = p.y - (2.293 + .065*q*q + .023*q);
-  float lens = .034 * (1. - 2.37*q*q) - abs(slit - .004);
-  float aa = clamp(fwidth(lens)*.62, .002, .018);
-  float aperture = smoothstep(-aa, aa, lens);
+  float lens = .052 * (1. - 2.18*q*q) - abs(slit - .007);
+  float aa = clamp(fwidth(lens)*.62, .001, .018);
+  vec2 iris = vec2(x - .401*sign(x),p.y - 2.301)/.069;
+  float r = length(iris);
+  float soft = clamp(fwidth(r)*.62,.014,.22);
+  float front = smoothstep(.31,.60,p.z);
+  float aperture = front*smoothstep(-aa,aa,lens);
   float pulse = .935 + .055*sin(.93*uGroveClock) + .016*sin(1.81*uGroveClock);
-  float light = pulse * smoothstep(.31,.60,p.z);
-  float core = exp(-7.*q*q - 1240.*slit*slit);
-  float bloom = exp(-3.8*q*q - 150.*slit*slit);
   vec3 socket = vec3(.407*sign(x)-x, 2.31-p.y, .929-p.z);
   // Transform the direction to the same space as the scan normal.
   vec3 ray = vec3(.92866*socket.x+.37092*socket.z, socket.y, .92866*socket.z-.37092*socket.x);
   float spill = max(0.,dot(normal,ray)) * inversesqrt(.004+dot(ray,ray));
   float falloff = exp(-1.5*q*q - 17.*(p.y-2.33)*(p.y-2.33));
   vec3 jade = vec3(.055,.83,.651);
-  vec3 radiance = jade*(aperture*(.37+.39*core)+.18*bloom) + vec3(.29,.43,.34)*core;
-  return light * (radiance + jade*falloff*(.043+stone*.47)*(.36+.87*spill));
+  float bleed = exp(-3.8*q*q - 150.*slit*slit);
+  colour += pulse*front*jade*(.18*bleed + falloff*(.043+stone*.47)*(.36+.87*spill));
+  if (aperture > 0.) {
+    float angle = atan(iris.y,abs(iris.x)+.0001);
+    float fibres = (.13*sin(31.*angle+4.*r)+.09*cos(49.*angle-3.*r))*(1.-smoothstep(.025,.10,soft));
+    float pupil = smoothstep(.44-soft,.44+soft,r);
+    float rim = 1.-smoothstep(.89-soft,.89+soft,r);
+    float ring = exp(-91.*(r-.565)*(r-.565));
+    vec3 gem = jade*(1.21+fibres-.48*iris.y) + vec3(.68,.52,.13)*ring;
+    vec3 edge = jade*(.17+.53*smoothstep(.93,1.48,r))*(1.-.91*q*q);
+    vec3 eye = mix(edge, gem*pupil, rim);
+    // A convex polished inlay catches the bright opening above the spring.
+    vec2 gaze = vec2(dot(view,vec3(.92866,0.,-.37092)),view.y);
+    vec2 glint = iris - vec2(.19,.24) - .41*gaze;
+    vec3 shine = vec3(1.4,1.68,1.53)*exp(-62.*dot(glint,glint));
+    float lid = smoothstep(-.002,.026,lens);
+    colour = mix(colour, (eye*pulse+shine)*(.17+.83*lid), aperture);
+  }
+  return colour;
 }
 #endif
 `
@@ -116,13 +133,14 @@ function face(u, v) {
   const corners = d / .35, lips = bell(corners ** 4)
   const split = y - (1.556 + .048 * corners * corners + .015 * bell((d - .088) / .063))
   const seal = bell(split / .024) * lips
-  const cut = span * bell(lid / .023)
+  const cut = span * bell((lid - .007) / .045)
   let carve = .075 * bell((d - .56) / .25) * bell((y - 2.09) / .157)
   // Recessed sockets, curved brows, lowered lids and a narrow incision.
   carve -= .151 * bell((d - .412) / .311) * bell((y - 2.372) / .205)
   carve += .118 * bell(arch / .088) * bell((eye * .72) ** 2)
-  carve += span * (.111 * bell((lid - .069) / .094) + .039 * bell((lid + .059) / .059))
-  carve -= .04 * cut + .026 * span * bell((lid - .169) / .026)
+  carve += span * (.111 * bell((lid - .089) / .084) + .052 * bell((lid + .071) / .055))
+  carve -= .018 * cut + .026 * span * bell((lid - .169) / .026)
+  carve += .029 * bell((d-.401)/.101) * bell((y-2.301)/.037)
   // Plane of the nose, wings, philtrum and planes either side of the mouth.
   carve += .292 * bridge * ramp(1.806, 1.946, y) * (1 - ramp(2.12, 2.703, y))
   carve += .112 * bell(d / .123) * bell((y - 1.976) / .114)

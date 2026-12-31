@@ -64,7 +64,7 @@ ${air}
 ${guardianEyes}
 #endif
 uniform sampler2D surfaceMap, detailMap, tSky, tBounce, tPool, tStone;
-uniform vec4 wake, uFlashAt[4];
+uniform vec4 wake[4], uFlashAt[4];
 uniform vec3 stand[2], uFlashCol[4];
 uniform vec2 size;
 uniform float cool;
@@ -141,13 +141,19 @@ void main() {
       rough = mix(rough,.26,smoothstep(1.1,2.1,tint.r));
       base *= 1.31;
     #endif
-    #ifdef STONE
+    #if defined(STONE) || defined(MASONRY) || defined(CLIFF)
       // Damp hollows, moss on upward faces and in the cuts.
       float moss = smoothstep(.29,.59,N.y*.34 + packedNR.b*.31 - packedNR.r*.16 + .11*sin(at.z*4.+at.x*3.));
       base *= mix(vec3(.91,1.,1.13),vec3(.50,.84,.33),moss);
       float water = (1. - smoothstep(.03,.5,at.y)) * (1.-moss) * .81;
       float spray = (1.-smoothstep(.5,1.4,length(at.xz-vec2(.12,-10.2)))) * (1.-smoothstep(2.3,3.8,at.y));
       water = max(water,spray*.86);
+      #if defined(CLIFF) || defined(MASONRY)
+        float grain = texture2D(tStone,at.xy*.51 + at.z*vec2(.29,-.36)).g;
+        float lichen = smoothstep(.26,.65,1.4*grain + .38*N.y + .19*sin(3.*at.x+at.y));
+        base *= mix(vec3(.81,.95,1.08),vec3(.43,.84,.27),lichen);
+        slope *= 1.21;
+      #endif
       rough = mix(rough,.18,water);
       base *= 1. - water*.31;
     #endif
@@ -166,9 +172,14 @@ void main() {
       rough = mix(rough*.83,.18,wet);
       slope *= mix(.94,.22,wet);
       base *= 1.-.48*wet;
-      vec2 d = at.xz-wake.xy;
-      float r = length(d), t = wake.z;
-      slope += wet*wake.w*.064*d/max(r,.01)*sin(49.*(r-t*1.43))*exp(-18.*pow(abs(r-t*1.43),2.)-t*3.);
+      // Superpose signed slopes so consecutive splashes can interfere.
+      for (int i=0;i<4;i++) {
+        if (wake[i].w <= 0.) continue;
+        vec2 d = at.xz-wake[i].xy;
+        float r = length(d), t = wake[i].z;
+        float phase = r-t*1.43;
+        slope += wet*wake[i].w*.064*d/max(r,.01)*sin(49.*phase)*exp(-18.*phase*phase-t*3.);
+      }
       #ifdef OWN_DEPTH
         shade *= shadowFromCast(at);
       #endif
@@ -181,6 +192,11 @@ void main() {
     #else
       fill = indirect(at, N) + cool * vec3(.094,.124,.145) * smoothstep(3.,8.,-at.z);
       bounce = vec3(0.);
+    #endif
+    #if defined(CLIFF) || defined(MASONRY)
+      // Sky aperture above the gorge. The bank closes up under shelves.
+      float horizon = .46 + .54*max(0.,dot(N,vec3(-.46,.67,.58)));
+      fill += vec3(.36,.438,.49)*cool*horizon;
     #endif
     N = relief(N,vTile,slope*.86);
     vec3 H = normalize(V+uGroveSun);
@@ -206,7 +222,7 @@ void main() {
     #ifdef GUARDIAN
       // The carving catches the cool opening in the forest to camera left.
       c += base * cool * vec3(.19,.25,.294) * max(0.,dot(N,vec3(-.57,.57,.59)));
-      c += eyesOnStone(vCarving,base,N);
+      c = eyesOnStone(vCarving,base,N,V,c);
     #endif
     gl_FragColor = vec4(atmosphere(c,at),1.);
   #endif
@@ -215,7 +231,8 @@ void main() {
 
 export function surfaces({ renderer, uniforms, textures, quality, simple, group, reflection }) {
   const lamps = quality === 'low' ? null : Lamps.of(renderer, quality)
-  const size = new THREE.Vector2(), wake = new THREE.Vector4(), stand = [new THREE.Vector3(),new THREE.Vector3()]
+  const size = new THREE.Vector2(), wake = Array.from({length:4}, () => new THREE.Vector4(0,0,0,0)), stand = [new THREE.Vector3(),new THREE.Vector3()]
+  let cursor = 0
   const materials = {}
   function make(tag, map, tone = 0xffffff) {
     const own = tag === 'ground' && lamps
@@ -235,6 +252,8 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
     return materials[tag] = m
   }
   make('stone','stone')
+  make('cliff','cliff')
+  make('masonry','masonry',0xf1f6fc)
   make('bark','bark',0xe8eced)
   make('rope','bark')
   make('moss','ground',0x9ddb60)
@@ -260,14 +279,14 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
   return {
     ...materials, ground, meshes: [ground],
     update(dt,fighters) {
-      wake.z += dt
+      for (const w of wake) if (w.w && (w.z += dt) > 1.8) w.w = 0
       stand.forEach((p,i) => {
         const f = fighters[i]
         if (f) p.set(f.x, Math.max(0,f.y || 0),f.z || 0)
         else p.y = 10
       })
     },
-    ripple(x,z,power) { wake.set(x,z,0,power) },
-    still() { wake.w = 0 },
+    ripple(x,z,power) { wake[cursor].set(x,z,0,power); cursor = (cursor+1)%wake.length },
+    still() { for (const w of wake) w.w = 0; cursor = 0 },
   }
 }

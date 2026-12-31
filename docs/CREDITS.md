@@ -17,6 +17,9 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Shrine earth, moss beds and litter |
 | [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel, Poly Haven | CC0 1.0 | Stone, guardian, retaining walls and mill |
 | [Willow Bark 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni, Poly Haven | CC0 1.0 | Shrine tree trunks, roots, timber, bindings and gate |
+| [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers, Poly Haven | CC0 1.0 | Shrine spring and banks, 4,700 triangle mesh with original UVs, 2K albedo and packed normal and roughness, 512 px mobile |
+| [Lichen Rock](https://polyhaven.com/a/lichen_rock) by Rico Cilliers, Poly Haven | CC0 1.0 | Weathered stamp columns and sluice, 1K desaturated stone and packed surface maps, 512 px mobile |
+| [Island Tree 01](https://polyhaven.com/a/island_tree_01) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Selected leaves with their cutouts, arranged on new sprays for the canopy and trailing branches |
 | [Rock 07](https://polyhaven.com/a/rock_07) by Jenelle van Heerden, Poly Haven | CC0 1.0 | Decimated scan with new UVs and Mossy Rock surface |
 | [Fern 02](https://polyhaven.com/a/fern_02) and [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Two selected plants, packed meshes, cutouts and surface maps in `public/shrine` |
 | [Celandine 01](https://polyhaven.com/a/celandine_01) and [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Flowers and broad leaves, sampled plants packed into the shrine meadow atlas |

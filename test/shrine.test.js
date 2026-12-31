@@ -36,10 +36,11 @@ test('both fields have six sides of daylight and six sides of independent bounce
 })
 
 for (const simple of [false,true]) test('floor and reactions on ' + (simple ? 'phone' : 'desktop'), () => {
-  const group = new THREE.Group(), rock = model('rock')
+  const group = new THREE.Group(), rock = model('rock'), boulder = model('cliff')
   const material = new THREE.MeshStandardMaterial({vertexColors:true})
-  const {walls,mask} = forest({group, simple, rock, stone:material, bark:material, rope:material, moss:material, litter:material, leaves:material})
+  const {walls,mask} = forest({group, simple, rock, boulder, cliff:material, stone:material, bark:material, rope:material, moss:material, litter:material, leaves:material})
   assert.equal(walls.length,2)
+  assert.ok(group.getObjectByName('Lichen outcrops')?.geometry.attributes.position.count > 0)
   assert.ok(mask.getObjectByName('Sleeping guardian'))
   for (let i=-10;i<=10;i++) assert.ok(Math.abs(height(i/10)) < .00001)
   assert.equal(height(-7.5),-.45)
@@ -69,4 +70,5 @@ for (const simple of [false,true]) test('floor and reactions on ' + (simple ? 'p
   group.traverse(o => o.geometry?.dispose())
   material.dispose()
   rock.dispose()
+  boulder.dispose()
 })

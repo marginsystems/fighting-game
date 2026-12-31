@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp, lerp, smooth } from '../../math.js'
 import { dapple, air } from './dapple.js'
+import { perches } from './offerings.js'
 
 const { sin, cos, PI, atan2, sqrt, max, floor } = Math
 const tau = 2 * PI
@@ -128,9 +129,16 @@ const fragmentShader = /* glsl */ `
     float sun = canopy(at) * sunlight;
     float lit = max(0.,dot(n,uGroveSun));
     float rim = pow(1.-clamp(dot(v,n),0.,1.),3.);
-    float gloss = pow(max(0.,dot(n,normalize(uGroveSun+v))),37.);
+    vec3 h = uGroveSun+v;
+    float gloss = pow(clamp(dot(n,h)*inversesqrt(max(.0001,dot(h,h))),0.,1.),37.);
     vec3 warm = vec3(1.,.714,.391) * sun;
+    // Feather barbs scatter skylight across the otherwise dark sides of
+    // the plumage. The blue mantle has a broader sheen than the bill.
+    float plumage = smoothstep(.2,.68,at.y);
+    float mantle = smoothstep(.016,.18,pigment.b-pigment.r);
+    vec3 sky = field((2.+q.z)/12.,q.xy);
     vec3 c = pigment * (bounce + 2.674 * warm * lit);
+    c += sky * plumage * (.23*pigment + mantle*vec3(.07,.28,.36)*(.13+rim));
     c += warm * (.15 * gloss + .21 * rim * lit);
     gl_FragColor = vec4(atmosphere(c,at),1.);
   }
@@ -141,30 +149,46 @@ const fragmentShader = /* glsl */ `
 function kingfisher({ joint, loft, eye, simple }, hen) {
   const base = joint(), body = joint(base,0,.082,0), head = joint(body,.041,.11,0)
   const tail = joint(body,-.06,.085,0)
-  const blue = hen ? 0x267474 : 0x1c647e, bright = hen ? 0x419e94 : 0x449fac
-  const copper = hen ? 0xbb6530 : 0xd27733, navy = 0x1d3541, cream = 0xebe0c3
+  const blue = hen ? 0x217b84 : 0x15678c, bright = hen ? 0x49c6b9 : 0x3dbfd6
+  const copper = hen ? 0xd47a37 : 0xea8738, dark = 0x9b4925, navy = 0x162d39, cream = 0xffefd6
   loft(body,[
     [-.092,.082,0,.006],[-.074,.082,0,.018,.02],[-.047,.081,0,.033,.034],
-    [-.015,.08,0,.044,.041],[.016,.083,0,.046,.043],[.042,.089,0,.039,.037],
-    [.059,.101,0,.026,.028],[.069,.109,0,.007],
-  ],20,(j,u) => u > .32 ? (u > .85 ? bright : blue) : j > 4 ? cream : copper)
-  loft(head,[
-    [.002,.125,0,.005],[.011,.128,0,.026],[.033,.132,0,.037,.035],[.056,.132,0,.04,.038],
-    [.075,.129,0,.034,.032],[.089,.124,0,.022,.023],[.098,.122,0,.01],
+    [-.028,.08,0,.042,.041],[-.009,.079,0,.047,.043],[.013,.079,0,.049,.044],
+    [.032,.082,0,.046,.043],[.053,.092,0,.039,.037],[.065,.104,0,.026,.028],[.072,.119,0,.008],
   ],24,(j,u,v,k) => {
-    if (u > .32) return (j*2+k)%5 < 2 ? bright : blue
-    if (u > -.08) return navy
-    if (u < -.72 || j === 1) return cream
-    return j > 2 ? copper : blue
+    if (u > .21) return u > .71 ? bright : blue
+    if (j > 6 && u < -.43) return cream
+    if (j < 3 || u > -.18) return dark
+    return (3*j+k)%4 ? copper : 0xf3a554
   })
-  loft(head,[[.082,.122,0,.011,.016],[.107,.12,0,.009,.01],[.149,.117,0,.004],[.173,.114,0,.0003]],
-    10,(j,u) => hen && u < -.3 && j < 2 ? 0xad5028 : u > .5 ? 0x41434a : 0x191b24)
-  eye(head,.074,.131,.029,.0063,0x68553c)
+  loft(head,[
+    [-.011,.137,0,.002],[.001,.135,0,.024,.019],[.012,.134,0,.033,.028],
+    [.024,.134,0,.04,.035],[.035,.134,0,.043,.039],[.047,.134,0,.044,.041],
+    [.059,.134,0,.043,.04],[.071,.134,0,.038,.036],[.083,.133,0,.031,.029],
+    [.092,.131,0,.021,.022],[.099,.13,0,.011,.014],
+  ],28,(j,u,v,k) => {
+    if (u > .29) return (3*j+k)%5 < 2 ? bright : blue
+    if (j>2 && u > -.05) return navy
+    if (u < -.72 || (j<4 && u<.01)) return cream
+    if (j>3 && j<8 && u > -.52) return copper
+    return blue
+  })
+  // The two mandibles taper at different rates. A pale cutting edge catches
+  // the light even when the bill is seen against the dark stone.
+  loft(head,[[.08,.129,0,.014,.018],[.098,.13,0,.012,.013],[.117,.129,0,.009,.01],
+    [.163,.125,0,.004,.0035],[.196,.12,0,.0003]],14,(j,u) => {
+    if (u>.74) return 0x6b7475
+    if (u<-.34 && hen && j<3) return 0xd26539
+    return u<-.12 && u>-.33 ? 0xb1a98e : 0x17191a
+  })
+  eye(head,.075,.138,.0325,.0072,0x93704a)
   // Tapered nape feathers break up the outline of the head.
   for (let i = -3; i <= 3; i++) {
-    const z = i * .006, y = .156 - .0013 * i*i
-    loft(head,[[-.015+.001*i*i,y+.003,z,.0003],[.019,y,z,.006,.004],[.043,y+.007,z,.004]],5,i % 2 ? blue : bright)
-    loft(tail,[[-.151+.002*i*i,.084,z*1.34,.001,.003],[-.105,.087,z,.003,.005],[-.055,.085,z*.72,.005]],5,i % 2 ? navy : blue)
+    const z = i * .007, y = .162 - .0016 * i*i
+    loft(head,[[-.029+.001*i*i,y-.011+.005*sin(i*5),z,.0003],[.009,y,z,.006,.006],
+      [.043,y+.009,z,.005]],6,i%2 ? blue : bright)
+    loft(tail,[[-.134+.0013*i*i,.087,z*1.21,.001,.003],[-.105,.087,z,.003,.005],
+      [-.055,.085,z*.72,.005]],6,(j,u) => u<.26 ? navy : j===2 ? bright : blue)
   }
   const arms = []
   for (const side of sides) {
@@ -172,40 +196,55 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
     const shoulder = joint(body,.022,.102,z(.028)), elbow = joint(shoulder,-.013,.102,z(.075))
     const wrist = joint(elbow,.028,.102,z(.129))
     loft(shoulder,[
-      [.012,.102,z(.021),.011,.026],[0,.103,z(.046),.014,.034],
-      [-.013,.102,z(.075),.012,.04,elbow],[.005,.107,z(.102),.01,.042,elbow],
-      [.028,.102,z(.129),.008,.036,wrist],[.02,.102,z(.159),.004,.022,wrist],
+      [.012,.102,z(.021),.011,.019],[0,.103,z(.046),.014,.023],
+      [-.013,.102,z(.075),.012,.018,elbow],[.005,.107,z(.102),.011,.018,elbow],
+      [.028,.102,z(.129),.009,.015,wrist],[.02,.102,z(.149),.004,.012,wrist],
     ],12,(j,u,v,k) => j && k%4 === 2 ? bright : u < -.34 ? navy : blue)
+    // Fold the primaries into a stack at the wrist instead of turning a
+    // whole open fan sideways, where it would pass through the other wing.
+    const fan = []
     const featherCount = simple ? 6 : 10
     for (let i = 0; i < featherCount; i++) {
-      const f = i / (featherCount-1), x = -.09 + .126*f
-      const length = .065 + .059 * sin(2.38*f)
-      loft(wrist,[
-        [lerp(-.009,.048,f),.102,z(.122),.004,.012],
-        [lerp(.008,x,.55),.1+.003*f,z(.13+.54*length),.003,.014],
-        [x-.01,.095,z(.13+length),.001,.003],
-      ],6,(j,u) => !j ? blue : u > .2 ? (i%2 ? 0x284759 : 0x326174) : navy)
+      const f = i/(featherCount-1), x = lerp(.019,.039,f)
+      const length = .066+.073*sin(2.33*f), dx = lerp(-.088,.007,f)
+      const quill = joint(wrist,x,.102,z(.128))
+      fan.push({ quill, sweep: atan2(-dx,length), drop: .36-.31*f })
+      loft(quill,[
+        [x,.102,z(.128),.004,.009],
+        [x+.45*dx,.1+.003*f,z(.128+.48*length),.003,.011],
+        [x+.88*dx,.097,z(.128+.9*length),.002,.008],
+        [x+dx,.095,z(.128+length),.0006,.002],
+      ],6,(j,u) => !j ? bright : u > .2 ? (i%2 ? 0x395c6e : blue) : navy)
+      const row = .075+.054*f, root = -.013+.041*f
       loft(elbow,[
-        [-.009,.106,z(.033+.088*f),.005,.012],
-        [-.048,.104,z(.04+.103*f),.003,.012],
-        [-.081+.012*f,.098,z(.057+.112*f),.001,.003],
-      ],5,(j,u) => j === 2 ? navy : u > .5 ? blue : 0x25495d)
+        [root,.108,z(row),.005,.008],
+        [root-.025,.104,z(row-.015),.004,.01],
+        [root-.053,.093,z(row-.036),.001,.005],
+      ],6,(j,u) => j===2 ? navy : u>.56 ? blue : 0x25495d)
+    }
+    // Scale-like wing coverts run from the scapula to the tips. A row
+    // of pale spots breaks up the flat colour of the folded mantle.
+    for (let i=0; i<(simple ? 4 : 7); i++) {
+      const x = .015-.007*i, y = .108-.003*i, edge = .043-.001*i
+      loft(body,[[x-.046,y-.019,z(edge-.012),.001],[x-.04,y-.014,z(edge-.003),.006,.004],
+        [x-.019,y-.006,z(edge+.003),.008,.005],[x,y,z(edge),.005]],6,
+      (j,u) => j===1 && u>.23 ? bright : u<-.36 ? navy : blue)
     }
     const leg = joint(base,.004,.046,z(.009))
     loft(leg,[[.005,.049,z(.009),.005],[-.011,.021,z(.009),.0035],[0,.004,z(.009),.0026]],6,0xb66234)
     for (const d of [-1,0,1]) {
       loft(leg,[[0,.004,z(.009),.0025],[.01,.002,z(.009+.004*d),.002],[.017,.0005,z(.009+.006*d),.0006]],5,0x82401f)
     }
-    arms.push({side,shoulder,elbow,wrist,leg})
+    loft(leg,[[0,.004,z(.009),.002],[-.011,.002,z(.011),.0017],[-.016,.001,z(.011),.0006]],5,0x82401f)
+    arms.push({side,shoulder,elbow,wrist,leg,fan})
   }
   return { base, body, head, tail, arms }
 }
 
-// Stand on the flat tips of the three stone lanterns in forest.js. The pair
-// trade lookouts in three flights, with one bird always watching the water.
-const west = [-2.7,1.4565*1.1,-2.86,-.23]
-const east = [2.98,1.4565*1.36,-3.15,-PI+.22]
-const bank = [4.49,1.4565*1.07,-2.34,-PI+.18]
+// Trade lookouts in three flights, with one bird always watching the water.
+const west = [...perches[0],.03]
+const east = [...perches[1],-PI-.05]
+const bank = [...perches[2],-PI-.14]
 const round = 13.81
 function fish(bird, second, clock) {
   const t = clock % round, wait = second ? .91 : 0
@@ -225,24 +264,25 @@ function fish(bird, second, clock) {
   const beat = tau*(clock*(second ? 6.71 : 6.19) + .14*sin(clock*4))
   const flap = open * (1 - .68*dip)
   const y = lerp(start[1],end[1],travel) + .52 * arch - (leader ? 1.36 : 1.21) * dip
-  const yaw = lerp(start[3],end[3],smooth(.69,1,a))
+  const yaw = lerp(start[3],end[3],smooth(.82,1,a))
   const { base, body, head, tail, arms } = bird
   base.position.set(lerp(start[0],end[0],travel),y - .012*sin(beat)*airborne,
     lerp(start[2],end[2],travel) + (returning ? .23 : 1.16)*arch)
   base.rotation.y = yaw + (returning || leader ? -.27 : .27) * sin(tau*a)
-  const rest = .3 + .024 * sin(clock*3.4 + wait)
+  const rest = .405 + .021 * sin(clock*3.4 + wait)
   const pitch = lerp(rest,.39 * cos(tau*a*1.43),airborne) - .19 * crouch
   body.rotation.set(airborne*.24*sin(tau*a),0,pitch)
   body.position.y = .082 + .002*sin(clock*5.2 + wait) - .013*crouch
   const search = sin(clock*2.37+wait*4)+.5*sin(clock*4.6-wait)
-  head.rotation.set(0,(1-open)*.45*Math.tanh(4*search),
-    -.77*pitch - .11 - (1-open)*.18*smooth(.1,.8,sin(clock*3.55+wait)), 'YZX')
-  tail.rotation.z = .12 * sin(3.5*clock+wait) + .33 * open - .24 * crouch
-  for (const { side, shoulder, elbow, wrist, leg } of arms) {
+  head.rotation.set(0,(1-open)*.32*Math.tanh(4*search),
+    -.79*pitch - .035 - (1-open)*.19*smooth(.1,.8,sin(clock*3.55+wait)), 'YZX')
+  tail.rotation.z = .08 * sin(3.5*clock+wait) + .26 * open - .24 * crouch
+  for (const { side, shoulder, elbow, wrist, leg, fan } of arms) {
     const tuck = 1-open
-    shoulder.rotation.set(-side*(.14*open + .93*flap*sin(beat)), -side*.72*tuck, -.18*tuck,'YXZ')
-    elbow.rotation.set(side*.12*open, side*1.35*tuck, .17*tuck,'YXZ')
-    wrist.rotation.set(-side*(.34*flap*sin(beat-.94)), -side*2.15*tuck, .52*tuck,'YXZ')
+    shoulder.rotation.set(-side*(.14*open + .93*flap*sin(beat)), -side*.80*tuck, -.11*tuck,'YXZ')
+    elbow.rotation.set(side*.12*open, side*1.54*tuck, .11*tuck,'YXZ')
+    wrist.rotation.set(-side*.34*flap*sin(beat-.94), -side*2.40*tuck, 0,'YXZ')
+    for (const { quill, drop, sweep } of fan) quill.rotation.set(side*drop*tuck,side*sweep*tuck,0)
     leg.rotation.z = -1.32*airborne
   }
 }

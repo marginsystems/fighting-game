@@ -93,7 +93,7 @@ function scatter(seed) {
   return () => (seed = seed * 16807 % 2147483647) / 2147483647
 }
 
-export function forest({ group, simple, rock, stone, bark, moss, rope, litter, leaves }) {
+export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, bark, moss, rope, litter, leaves }) {
   // Each layer has a fixed layout in the light bake. Changing distant
   // coverage or adding a chip must not move the trees and steps in the ring.
   const rand = scatter(711), reverse = scatter(43831), rubble = scatter(9283)
@@ -103,7 +103,7 @@ export function forest({ group, simple, rock, stone, bark, moss, rope, litter, l
   const wood = batch(group, bark, 'Ash forest'), old = batch(mask, bark, 'Mother tree')
   const stones = batch(group, stone, 'Tumbled walls'), green = batch(group, moss, 'Moss beds')
   const crowns = batch(group, leaves, 'Canopy'), fallen = batch(group, litter, 'Leaf litter')
-  const twine = batch(group, rope, 'Offerings')
+  const outcrops = batch(group, cliff, 'Lichen outcrops')
 
   function boulder(x, z, w, h, d, y = -.15 * h, mossy = false, random = rand) {
     // Keep the two offering surfaces clear even when the rubble shifts.
@@ -133,7 +133,7 @@ export function forest({ group, simple, rock, stone, bark, moss, rope, litter, l
       const a = j * 2.39 + x, l = 1.75 + 2.6 * random(), b = r * .48, h = 3.3 + j * 1.19 + random()
       if (near) woodwork.add(limb([[0,0,0],[l*.35,.78,-.21],[l*.8,1.23,.25],[l,2.57,0]],[b,.64*b,.41*b,.03],rich ? 8 : 5, x+j), x+dx*.67,y+h,z+dz,tone,a)
       const tx = x + dx * .67 + l * cos(a), tz = z - l * sin(a)
-      const size = 2.3 + random() * 1.7
+      const size = 1.89 + random() * 1.24
       for (let i = 0; i < (rich ? 4 : 2); i++) {
         const w = .49 + .45 * random()
         crowns.add(new THREE.PlaneGeometry(size * 1.28,size).rotateX((i % 2 ? -.98 : -.24)), tx + i * .22,h + .88 + i * .36,tz, [w,w,w], i*1.05+a*.1, i*1.6+x)
@@ -171,6 +171,26 @@ export function forest({ group, simple, rock, stone, bark, moss, rope, litter, l
   }
   wood.finish()
   old.finish()
+  // Root each spray at its stem. Trailing shoots break the hard outline
+  // where the canopy crosses the head and along the stamp house eaves.
+  const trail = scatter(7941)
+  for (const [x,y,z,length] of [
+    [-3.62,3.76,-4.47,.64],[-3.34,3.69,-4.43,.81],[-3.02,3.83,-4.47,.72],
+    [-1.85,3.62,-4.97,.69],[-1.33,3.84,-5.02,.68],[-.97,3.97,-5.91,.56],
+    [1.65,4.91,-6.96,1.7],[2.44,4.89,-6.88,1.92],[2.88,4.79,-6.79,.94],
+    [3.97,4.81,-6.69,2.5],[4.52,4.95,-6.86,1.72],[5.18,4.64,-6.76,2.92],
+    [-.42,3.9,-10.48,.75],[.55,3.82,-10.41,.97],
+    [-.95,4.15,-10.73,1.75],[.65,3.88,-10.87,1.39],[1.05,3.24,-10.35,1.22],
+  ]) {
+    const point = t => [x+.18*sin(3.8*t+x),y-t*length,z+.16*sin(2.9*t)]
+    wood.add(limb([point(0),point(.28),point(.64),point(1)],[.035,.017,.011,.004],5,x),0,0,0,[.43,.54,.23])
+    for (let i=0; i<(simple ? 6 : 11); i++) {
+      const t = (trail()+i)/(simple ? 6 : 11), size = (.29+.45*trail())*(1-.4*t)
+      const g = new THREE.PlaneGeometry(size,size).translate(0,size*.46,0)
+      crowns.add(g,...point(t),[.61,.77,.56],(trail()-.5)*1.8,(i%2?1:-1)*(1.07+1.83*trail()))
+    }
+  }
+  wood.finish()
   crowns.finish()
   for (const side of [-1,1]) {
     for (let j = 0; j < 9; j++) {
@@ -213,21 +233,17 @@ export function forest({ group, simple, rock, stone, bark, moss, rope, litter, l
     boulder(x,-3.31,.91,.55+rubble()*.53,1,.016,j%3===0,rubble)
   }
 
-  // Two weathered stone votive lanterns. Their lintels frame the stairs.
-  for (const [x,z,h] of [[-2.7,-2.86,1.1],[2.98,-3.15,1.36],[-4.62,-2.21,1.71],[4.49,-2.34,1.07]]) {
-    function course(y, bottom, top, dy) {
-      stones.add(new THREE.CylinderGeometry(top*h,bottom*h,dy*h,8),x,y*h,z,[.8,.79,.72],.39,.018)
-    }
-    course(.13,.32,.21,.25)
-    course(.49,.122,.095,.62)
-    course(.76,.15,.285,.11)
-    course(.84,.24,.21,.071)
-    for (let j=0; j<4; j++) stones.add(new THREE.BoxGeometry(.06*h,.27*h,.06*h), x+.129*h*(j%2?1:-1), h*.99,z+.129*h*(j>1?1:-1),[.8,.78,.71])
-    course(1.145,.34,.23,.082)
-    course(1.246,.24,.08,.15)
-    course(1.385,.071,.013,.143)
-    for (let i=0;i<3;i++) twine.add(new THREE.TorusGeometry(.13*h,.017,6,20).rotateX(1.57),x,(.48+i*.024)*h,z,[1,.17,.065],.56,.073)
+  // Angular faces on the planted bank break up the low rubble. Place them
+  // partly underground and turn the long side into the bank at either end.
+  if (cliffRock) {
+    for (const [x,z,scale,angle,y] of [
+      [1.36,-2.96,.82,-1.18,.31], [2.46,-3.79,1.17,.18,.26], [4.13,-2.87,.91,2.31,.28],
+      [-1.59,-3.13,.93,.94,.23], [-3.67,-2.71,.77,-2.9,.28], [-.81,-2.17,.44,1.68,.29],
+      [.72,-2.08,.48,.26,.22], [2.01,-1.69,.48,1.44,.15], [-2.3,-1.93,.43,.39,.16],
+    ]) outcrops.add(cliffRock.clone().scale(scale,scale*.82,scale),x,y,z,[.87,.93,.8],angle,.08*sin(3*x))
+    outcrops.finish()
   }
+
   // Half-buried, rain-polished steps flank the swept strip. An occasional
   // broken corner and a worn lip catch glints along the edges.
   for (const side of [-1,1]) for (let j=-7;j<8;j++) {
@@ -255,7 +271,6 @@ export function forest({ group, simple, rock, stone, bark, moss, rope, litter, l
   }
   stones.finish()
   green.finish()
-  twine.finish()
   fallen.finish()
   return { mask, walls: [-1,1].map(s => boundary(group,s,bark,stone,rope)) }
 }
