@@ -16,6 +16,7 @@ import { Skills } from './skills.js'
 import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
 import { sparing } from './sparing.js'
+import { early, frontsFirst } from './fronts.js'
 import { lerp } from '../math.js'
 import { eye, pitch } from './gaze.js'
 import { createGuests } from './guests.js'
@@ -31,7 +32,7 @@ export const FIRST = ['sable', 'mako']          // who stands there when the gam
 export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
-  gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)
+  gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1); frontsFirst(gl)
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
@@ -51,7 +52,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       break
     }
   }
-  const add = (h) => { scene.add(h.body.group); post.motion?.add(h.body.group) }
+  const add = (h) => { scene.add(h.body.group); early(h.body.group); post.motion?.add(h.body.group) }
   cast.forEach(add)
   function dressPair() {
     cast.forEach((h, i) => {
