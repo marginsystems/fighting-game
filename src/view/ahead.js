@@ -55,10 +55,19 @@ export class Ahead {
     }
     this.on = true; try { return await draw() } finally { this.on = false; gl.renderBufferDirect = real; gl.render = render }
   }
+  // three.js files a program under the number of lamps, and it draws the shadows of a picture before it has counted them: in the very first one the number is 0, so whatever throws a shadow got a second program there,
+  // built on the spot and never used again. Counted before, the first picture finds the programs that are there
+  lamps(scene, cam) { this.box.children = []; this.gl.compile(this.box, cam, scene) }
   // said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for
   async ready(said, only = null, every = 16) {
-    const mine = () => (only || this.gl.info.programs).filter((p) => this.gl.info.programs.includes(p)), left = () => mine().reduce((n, p) => n + (p.isReady() ? 0 : 1), 0), all = left(); for (let n = all; n; n = left()) { said?.(1 - n / all); await new Promise((go) => setTimeout(go, every)) }
+    // each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second
+    const done = new Set(), here = (p) => this.gl.info.programs.includes(p), mine = () => (only || this.gl.info.programs).filter((p) => !done.has(p) && here(p)); let left = mine(); const all = left.length
+    for (;;) {
+      while (left.length && (!here(left[0]) || left[0].isReady())) done.add(left.shift())
+      if (!left.length) { left = mine(); if (!left.length) break; continue }          // some may have come while we waited
+      said?.(Math.max(0, 1 - left.length / all)); await new Promise((go) => setTimeout(go, every))
+    }
     // the first time a program is used the page asks the driver for everything about it, about 12 ms on Windows. Asked now, also for those that only a scene or a rare blow needs
-    let n = 0; for (const p of mine()) { if (this.gl.info.programs.includes(p)) { p.getUniforms(); p.getAttributes() } if (++n % 6 === 0) await new Promise((go) => setTimeout(go)) }
+    let n = 0; for (const p of done) { if (this.gl.info.programs.includes(p)) { p.getUniforms(); p.getAttributes() } if (++n % 6 === 0) await new Promise((go) => setTimeout(go)) }
   }
 }
