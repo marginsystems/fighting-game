@@ -2,7 +2,8 @@
 // transforms supply motion only. The whole figure uses her own armature.
 import {Group,Bone,Vector3 as V,Quaternion as Q} from 'three'
 import {fitPack,jointName} from '../src/fighter/pack.js'
-import {boxer,skeleton,driver} from './ranger.js'
+import {boxer,driver} from './ranger.js'
+import {skeleton} from './skeleton.js'
 import {createMageMotion} from './mageMotion.js'
 import calibration from './runtime/calibration.json' with {type:'json'}
 import {Ground} from '../src/fighter/actor/ground.js'

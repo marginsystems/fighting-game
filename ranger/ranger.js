@@ -1,6 +1,6 @@
 import {Vector3,Quaternion} from 'three'
 import {jointName} from '../src/fighter/pack.js'
-import {skeleton as stock} from '../src/fighter/sable/skeleton.js'
+import {skeleton} from './skeleton.js'
 import * as base from '../src/anim/sable.js'
 import {Animator} from '../src/anim/animator.js'
 import { LIGHTNING } from './lightning.js'
@@ -20,12 +20,6 @@ import {bind} from './runtime/model.mjs'
 import {join} from './runtime/sequence.mjs'
 import {moves} from './runtime/moves.mjs'
 import weights from './runtime/weights.json' with {type:'json'}
-
-// The calibration includes its 1.05 scale. Fallback poses use the same limb lengths.
-const ratio=1.05/stock.size
-export const skeleton={...stock,size:1,sole:0,ankle:(stock.ankle-stock.sole)*ratio+.005,
-  bones:stock.bones.map(b=>({...b,at:b.at.map(x=>x*ratio)}))}
-skeleton.bones[0].at[1]=(stock.bones[0].at[1]-stock.sole)*ratio+.026
 
 // Pose extraction is the inverse of the game's bind transform. All meshes
 // still use Last Rites' joints, materials, probe volume and live lighting.

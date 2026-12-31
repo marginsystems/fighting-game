@@ -1,7 +1,7 @@
 // The picture of the hall while nobody fights: bodies that walk any way they like, and a camera that goes along with me.
 import { clamp, lerp } from '../math.js'
 import { Gait, mocapWardrobe, rigWardrobe } from '../anim/roam/gait.js'
-import { skeleton } from '../../ranger/ranger.js'
+import { skeleton } from '../../ranger/skeleton.js'
 import { floorAt } from '../game/roam.js'
 import { second } from './skills.js'
 
