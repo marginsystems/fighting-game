@@ -491,7 +491,14 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   // ---- what the match tells
   events.on('round', ({ n, final }) => { first = true; if (kind !== 'training') say(final ? 'final' : 'round', { n }) }); events.on('fight', () => { if (kind !== 'training') say('fight') })
-  events.on('timeup', () => say('time')); events.on('extra', () => say('extra')); events.on('ko', (e) => { if (e.double) say('double'); else if (!e.match || !game.match.finishers) say('ko') })
+  // when no last blow has decided, a short line says who gets the round and why
+  const explain = (text) => { if (kind !== 'demo') safe(() => ui.toast?.(text, 2.6)) }, gets = (by, over, why = '') => {
+    if (by < 0) return 'Both get the round'; const me = kind === 'online' ? by === side : by === 0 && human(0) && !human(1), what = over ? 'fight' : 'round'
+    return `${me ? 'You' : name(game.match.f[by].kit)} ${why && `${me ? 'have' : 'has'} ${why} and `}${me ? 'win' : 'wins'} the ${what}`
+  }
+  events.on('timeup', (e) => { const hit = game.match.sudden && e.by >= 0; say(hit ? 'firsthit' : 'time'); explain(gets(e.by, e.match, hit ? '' : 'more health left')) })
+  events.on('extra', () => { say('extra'); explain('Same health left. The first hit wins') })
+  events.on('ko', (e) => { if (e.double) { say('double'); const m = game.match; later(.9, () => { if (game.match === m && place === 'fight') explain(gets(-1)) }) } else if (!e.match || !game.match.finishers) say('ko') })
   events.on('hit', (e) => {
     if (game.match.phase === 'daze') return
     if (e.armor) return say('armour', { side: e.side }); const s = sums[e.by]; if (s) { s.hits++; s.damage += e.dmg; s.combo = Math.max(s.combo, e.combo || 1) }

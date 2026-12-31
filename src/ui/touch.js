@@ -9,7 +9,7 @@ const PLACES = [['A', 'Light', 2.45, .28], ['B', 'Medium', 1.28, .60], ['C', 'He
 const UPRIGHT = [[2.36, .32], [1.2, .32], [.04, .32], [1.78, 1.41], [.62, 1.41]]
 export function createTouch({ root, act, config }) {
   const base = el('i.base'), knob = el('i.knob_'), stick = el('div.stick', { role: 'group', 'aria-label': 'Move, jump and crouch' }, base, ['up', 'right', 'down', 'left'].map(arrow), knob), pads = PLACES.map(([k, name]) => { const hot = el('i.hot'), e = el('div.pad.' + k, { role: 'button', 'aria-label': name }, hot, el('span', k === 'T' ? icon(FLAME) : config.touch[k])); return { k, e, m: move(e, { x: 0, y: 0, s: 1 }), hot: move(hot, { o: 0 }), held: 0, x: 0, y: 0 } }), stop = el('div.hold_', { role: 'button', 'aria-label': 'Pause' }, icon('M7 5h3.4v14H7ZM13.6 5H17v14h-3.4Z')), box = el('div.touch', stick, pads.map((p) => p.e), stop)
-  root.append(box); const m = { box: move(box, { o: 0 }), knob: move(knob, { x: 0, y: 0 }), stick: move(stick, { x: 0, y: 0, o: .8 }), stop: move(stop, { o: 1 }) }
+  const quiet = new Set(); root.append(box); const m = { box: move(box, { o: 0 }), knob: move(knob, { x: 0, y: 0 }), stick: move(stick, { x: 0, y: 0, o: .8 }), stop: move(stop, { o: 1 }) }
   let on = false, W = 844, H = 390, R = 52, size = 62, home = [0, 0], center = [0, 0], thumb = null, bits = 0, ready = 0, tall = false; const fingers = new Map(), usable = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
   // the fire button glows a little with one bar of the meter and strongly with all three
   const glow = () => (ready >= 3 ? .62 : ready >= 1 ? .26 : 0)
@@ -47,7 +47,8 @@ export function createTouch({ root, act, config }) {
     // is this place on the glass no thumb's? Something else that can be tapped (left, top, right, bottom) must not take a blow or a step away
     free(l, t, r, b) { return !on || !(l < W * .46 && b > H * .55) && !pads.some((p) => Math.hypot(p.x - clamp(p.x, l, r), p.y - clamp(p.y, t, b)) < size * .74) },
     // Make room for the finisher choices.
-    calm(on = true) { m.stop.to({ o: on ? 0 : 1 }, SNAP) },
+    // why: the pause button comes back when nobody needs its place any more
+    stop, calm(on = true, why = 'finish') { quiet[on ? 'add' : 'delete'](why); m.stop.to({ o: quiet.size ? 0 : 1 }, SNAP) },
     // how many bars are full, or true for all of them
     ready(bars = 3) { bars = bars === true ? 3 : Math.floor(bars) || 0; if (bars === ready) return; const more = bars > ready && bars >= 3; ready = bars; const t = pads[4]; if (!t.held) t.hot.to({ o: glow() }, SOFT); if (more) t.m.kick({ s: 2.2 }, { f: 4, z: .4 }) },
     size(w, h) {

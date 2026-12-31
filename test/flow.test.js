@@ -389,3 +389,13 @@ test('Dawn Mage keeps each recorded opponent’s own moves and stats on either s
     assert.ok(g.match.f[0].d === FREE[id])
   }
 })
+
+test('a round that no last blow has decided says who gets it and why', async () => {
+  const start = async (mode) => { const t = table(); t.lines = []; t.ui.toast = (text) => { if (text) t.lines.push(text) }; await t.enter(mode); t.until(() => t.g.match.phase === 'fight', 20); return t }
+  const left = (t, a, b, time = 2) => { const [p, q] = t.g.match.f; p.hp = p.max * a; q.hp = q.max * b; t.g.match.time = time; t.said.length = 0; t.run(.2) }, next = (t, round) => t.until(() => t.g.match.round === round && t.g.match.phase === 'fight', 20)
+  let t = await start('ladder'); left(t, .5, .4); assert.deepEqual([t.said.at(-1), t.lines.at(-1)], ['time', 'You have more health left and win the round']); next(t, 2); left(t, .3, .4); assert.equal(t.lines.at(-1), 'Mako has more health left and wins the round'); next(t, 3); left(t, .5, .2); assert.equal(t.lines.at(-1), 'You have more health left and win the fight')
+  t = await start('ladder'); left(t, .5, .5); assert.deepEqual([t.said.at(-1), t.lines.at(-1)], ['extra', 'Same health left. The first hit wins']); t.g.match.f[0].hp -= 5; t.run(.1); assert.deepEqual([t.said.at(-1), t.lines.at(-1)], ['firsthit', 'Mako wins the round'])
+  next(t, 2); assert.equal(t.g.match.sudden, false); left(t, .5, .5); left(t, .5, .5); assert.deepEqual([t.said.at(-1), t.lines.at(-1)], ['time', 'Both get the round'], 'nobody hit in the ten seconds')
+  t = await start('versus'); left(t, .5, .4); assert.equal(t.lines.at(-1), 'Sable has more health left and wins the round', 'two people at one game are called by name')
+  t = await start('ladder'); t.g.match.draw({ x: 0, y: 1 }); t.run(.5); assert.equal(t.said.at(-1), 'double'); assert.equal(t.lines.length, 0, 'the fall belongs to the picture'); t.run(1); assert.equal(t.lines.at(-1), 'Both get the round')
+})

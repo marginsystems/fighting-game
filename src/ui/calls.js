@@ -1,5 +1,5 @@
 // The big announcements: round, fight, knockout, time, the finisher call. Type, light and motion, gone again quickly.
-//   call('round', { n }) or call('round1'), 'final', 'fight', 'ko', 'double', 'time', 'extra', 'untouched' (or 'perfect'), 'finish', 'win' { name }
+//   call('round', { n }) or call('round1'), 'final', 'fight', 'ko', 'double', 'time', 'extra', 'firsthit', 'untouched' (or 'perfect'), 'finish', 'win' { name }
 //   the words after the last blow come a moment later and stand high, above the bodies: the blow and the fall belong to the picture
 //   small ones at the side of a fighter: 'counter', 'parry', 'punish', 'armour', 'tech', 'reversal', 'wall' with { side }
 // Any other text is shown in capitals. The promise is kept when the word begins to leave.
@@ -12,7 +12,7 @@ const SMALL = { counter: 'Counter', punish: 'Punish', parry: 'Parry', armor: 'Ar
 // how: pour = molten steel runs into the letters, slam = it lands. size: share of the picture height
 const BIG = {
   round: { how: 'pour', size: .17, hold: .62, gap: .02 }, final: { text: 'FINAL ROUND', how: 'pour', size: .17, hold: .72, gap: .02 }, fight: { text: 'FIGHT', how: 'slam', size: .25, hold: .46, sparks: 80 },
-  ko: { text: 'KNOCKOUT', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.0, sparks: 120, power: 1.0, slow: true }, double: { text: 'BOTH DOWN', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.1, sparks: 120, slow: true }, time: { text: 'TIME', how: 'slam', size: .22, hold: 1.0, sparks: 40 }, extra: { text: 'TEN MORE SECONDS', how: 'pour', size: .13, hold: .8, gap: .02 },
+  ko: { text: 'KNOCKOUT', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.0, sparks: 120, power: 1.0, slow: true }, double: { text: 'BOTH DOWN', how: 'slam', size: .18, wide: .5, high: .20, wait: .88, hold: 1.1, sparks: 120, slow: true }, time: { text: 'TIME', how: 'slam', size: .22, hold: 1.0, sparks: 40 }, firsthit: { text: 'FIRST HIT', how: 'slam', size: .2, hold: 1.0, sparks: 60 }, extra: { text: 'TEN MORE SECONDS', how: 'pour', size: .13, hold: .8, gap: .02 },
   untouched: { text: 'UNTOUCHED', how: 'pour', size: .18, hold: 1.1, sparks: 60, gap: .02 }, finish: { text: 'LAST RITES', how: 'burn', size: .23, wide: .64, small: -.17, hold: .82, sparks: 60, slow: true }, win: { how: 'pour', size: .18, hold: 1.5, gap: .02 },
 }
 const SAME = { knockout: 'ko', 'k.o.': 'ko', doubleko: 'double', draw: 'double', bothdown: 'double', timeup: 'time', timeover: 'time', perfect: 'untouched', finisher: 'finish', lastrites: 'finish', finalround: 'final', go: 'fight', wins: 'win' }
@@ -43,7 +43,7 @@ export function createCalls({ hud, foundry, roster = Object.keys(FIGHTERS) }) {
   return {
     box, size(w, h) { W = w; H = h },
     // every word of a fight as it will be cast at this size
-    words() { const w = (kind, text = BIG[kind].text) => form({ ...BIG[kind], text }); return [w('round', 'ROUND 1'), w('round', 'ROUND 2'), ...['final', 'fight', 'ko', 'double', 'time', 'extra', 'untouched', 'finish'].map((k) => w(k)), ...roster.map((id) => w('win', `${FIGHTERS[id].name} WINS`.toUpperCase()))] },
+    words() { const w = (kind, text = BIG[kind].text) => form({ ...BIG[kind], text }); return [w('round', 'ROUND 1'), w('round', 'ROUND 2'), ...['final', 'fight', 'ko', 'double', 'time', 'extra', 'firsthit', 'untouched', 'finish'].map((k) => w(k)), ...roster.map((id) => w('win', `${FIGHTERS[id].name} WINS`.toUpperCase()))] },
     // clear() takes every word away, clear('finish') only that one
     clear(kind) { turn++; for (const s of [...live]) if (!kind || s.kind === kind) leave(s, true) },
     call(name, data = {}) {
