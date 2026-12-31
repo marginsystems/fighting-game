@@ -19,7 +19,7 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
     // choice: auto, full or a number
     choose(choice) { fixed = choice === 'auto' || choice === 'light' ? null : choice === 'full' ? 1 : Number(choice) || 1; trial = false; last = useless = sleep = back = young = 0; good = 1; room = 12; set(fixed ?? 1) },
     // real: true seconds since the last picture, however long. free: nothing happens right now that a stop would disturb
-    // busy: a fighter who was chosen is being made. That slows every machine down for a second or two and says nothing about it: a phone that holds 60 began its fight with half of the picture
+    // busy: a fighter who was chosen is being made, or gets his bones. That slows every machine down for a second or two and says nothing about it: a phone that holds 60 began its fight with half of the picture
     tick(real, free = true, busy = false) {
       if (look > 0) { look--; if (real > 0) bare.push(real); if (!look && bare.length > 5) pace = bare.sort((a, b) => a - b)[2]; return }
       if (fixed != null || !(real > 0)) return; if (busy) { empty(); slow = 0; crawls = false; rest = Math.max(rest, REST); return }

@@ -7,7 +7,7 @@ import { Director } from './camera.js'
 import { kitOf } from '../fighter/shared/kit.js'
 import { load as bones } from '../fighter/shared/xray.js'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
-import { breath, hurry, sent, through } from '../fighter/actor/steps.js'
+import { breath, hurry, next, sent, through } from '../fighter/actor/steps.js'
 import { cheers } from '../anim/mocap/choose.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
@@ -93,23 +93,28 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     world.aim = aim = solid ? new Aim(cast) : null
     post.motion?.cut(); harden()
   }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry: (on) => { hurry(on); world.awaited = on }, lost: () => gl.getContext().isContextLost() })
+  const DEEP = ['inside', 'fire']
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
-  // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
+  // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them. For somebody who has been chosen they come after the picture he appears in, a bite after each picture while they enter the ring and between the rounds, and never while two fight (room): to lay the bones into a body takes a phone two seconds, half of the wait
   async function dress(bodies, wanted, free = null) {
-    const { ahead } = world, pause = async () => { await breath(); await free?.() }, room = new THREE.WebGLRenderTarget(8, 8)
+    const { ahead } = world, pause = async () => { await breath(); await free?.() }, room = new THREE.WebGLRenderTarget(8, 8), late = (on) => { for (const b of bodies) for (const part of DEEP) if (b[part]) b[part].building = on }; let later = false
+    // a body that stands in the ring already stays there
     const unseen = (part) => ahead.dry(() => {
-      const old = gl.getRenderTarget(); for (const b of bodies) { scene.add(b.group); post.motion?.add(b.group); b[part]?.warm?.(true); b.update(0, 0) }
-      try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }) } finally { for (const b of bodies) { b[part]?.warm?.(false); post.motion?.drop(b.group); scene.remove(b.group) } gl.setRenderTarget(old) }
+      const old = gl.getRenderTarget(), guests = bodies.filter((b) => b.group.parent !== scene); for (const b of guests) { scene.add(b.group); post.motion?.add(b.group) } for (const b of bodies) b[part]?.warm?.(true); for (const b of guests) b.update(0, 0)
+      try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }) } finally { for (const b of bodies) b[part]?.warm?.(false); for (const b of guests) { post.motion?.drop(b.group); scene.remove(b.group) } gl.setRenderTarget(old) }
     })
+    // go: whether anybody still needs it. While its programs are asked for the look inside must not hide
+    const deep = async (go, rest) => { for (const b of bodies) { await rest(); await b.inside?.preload?.(5, rest) } for (const part of DEEP) { await rest(); bodies = bodies.filter((b) => !b.inside?.gone); if (!go()) return; late(false); try { await unseen(part) } finally { late(true) } } }
+    const after = async () => { const rest = async () => { while (world.room === 0 && !over) await new Promise((go) => setTimeout(go, 150)); if (world.room === 1) await next() }; world.laying = (world.laying || 0) + 1; try { await new Promise((go) => setTimeout(go, 60)); await deep(() => !over && bodies.length > 0, rest); await ahead.ready(null, null, 200) } catch (e) { console.warn('a finisher without a look inside:', e) } finally { world.laying--; late(false); room.dispose() } }
     try {
-      await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await pause(); await b.inside?.preload?.() }
+      await unseen('wounds'); const first = gl.info.programs.slice(); if (free) for (const b of bodies) { await pause(); await b.inside?.preload?.() }
       // their pictures go to the card one by one, or the first picture with them in it stands still for up to .4 s
       const pictures = new Set(); for (const b of bodies) b.group.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v) })
       for (const t of pictures) { await pause(); if (!wanted()) return; await through(sent(gl, t)) }
-      for (const part of ['inside', 'fire']) { await pause(); if (!wanted()) return; await unseen(part) }
-      const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
-      await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
-    } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
+      if (free) for (const part of DEEP) { await pause(); if (!wanted()) return; await unseen(part) }
+      late(true); await ahead.ready(null, first)
+      if (free) setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400); else { later = true; after() }
+    } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { if (!later) room.dispose() }
   }
   // Stone is a program of its own (fighter/shared/craft.js), and only a double of stone shows it. It is asked for as soon as somebody who leaves one stands in the ring, before what only a finisher needs, and nobody waits for it.
   // Built is not enough: a card makes its own code for a program when something is drawn with it for the first time (ahead.js). So each body is drawn in stone once, right before an ordinary picture that covers it (render)
@@ -134,7 +139,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   }
   // The look inside a body and its fire are only built while the game loads on a phone, or when a newcomer comes, and a finisher that showed them for the first time stood still for a second and more. So they are drawn with once in the moments
   // when nobody plays and a finisher is still far: while the names stand there, and between two rounds. One program each time. A computer has done that behind the loading picture
-  let lit = null, nook = null; const DEEP = ['inside', 'fire']
+  let lit = null, nook = null
   function kindle() {
     const b = cast.map((h) => h.body).find((b) => !b.kindled && b.inside && !DEEP.some((k) => b[k]?.building)); if (!b || over || cast.some((h) => h.body.fire?.on)) return false; const { ahead } = world, old = gl.getRenderTarget(); if (lit !== b) { lit = b; ahead.met(scene) } nook ||= new THREE.WebGLRenderTarget(8, 8)
     let behind = 0; try { for (const part of DEEP) if (b[part]) { b[part].warm(true); try { if (ahead.some(() => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: nook }), 1)) return true; behind += ahead.behind } finally { b[part].warm(false) } } b.kindled = !behind } catch (e) { b.kindled = true; console.warn('a finisher will stop for a moment:', e) } finally { gl.setRenderTarget(old) }

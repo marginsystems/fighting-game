@@ -17,7 +17,7 @@ const THUMB = [-.8128834, -.5824266, 0, -.3918946, .546961, .7397651, -.4308588,
 const FINGER = /^(thumb|index|middle|ring|pinky)([123])([RL])$/, LIMB = /^(arm|fore|thigh|shin)([RL])$/, NEXT = { arm: 'fore', fore: 'hand', thigh: 'shin', shin: 'foot' }
 
 // goes through a long job a few ms at a time
-async function inBites(job, bite, enough) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await breath(); if (enough()) return } }
+async function inBites(job, bite, enough, rest = null) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await breath(); await rest?.(); if (enough()) return } }
 
 let file = null
 export const load = () => (file ||= new GLTFLoader().loadAsync(`${BASE}fighters/shared/bones.glb`).then(read).catch((e) => { file = null; throw e }))
@@ -328,10 +328,11 @@ export class Xray {
   }
   // loads the skeleton and fits it, so that the first look costs no waiting. bite: how many ms of it in a row, the pictures go on in between
   // a file that did not come is asked for again after a while, not with every picture
-  preload(bite = 5) { if (this.again > performance.now()) return Promise.resolve(this); return (this.ready ||= load().then(async (src) => { if (!this.gone) await this.build(src, bite); return this }, (e) => { this.ready = null; this.again = performance.now() + 8000; console.warn('x-ray without a skeleton:', e.message); return this })) }
+  // rest: waited for between two bites
+  preload(bite = 5, rest = null) { if (this.again > performance.now()) return Promise.resolve(this); return (this.ready ||= load().then(async (src) => { if (!this.gone) await this.build(src, bite, rest); return this }, (e) => { this.ready = null; this.again = performance.now() + 8000; console.warn('x-ray without a skeleton:', e.message); return this })) }
 
-  async build(src, bite) {
-    const f = await inBites(fit(src, this.body), bite, () => this.gone); if (this.gone) return
+  async build(src, bite, rest = null) {
+    const f = await inBites(fit(src, this.body), bite, () => this.gone, rest); if (this.gone) return
     const { body } = this, g = this.geometry = new THREE.BufferGeometry(), n = body.skeleton.bones.length + 1; this.fitted = f; this.src = src; this.joint = body.skeleton.bones.map((b) => body.index.get(jointName(b.name)))
     g.setIndex(src.index); g.setAttribute('position', new THREE.BufferAttribute(f.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(f.n, 3)); g.setAttribute('own', new THREE.BufferAttribute(f.own, 4)); g.setAttribute('tint', src.tint)
     const table = (w, h) => { const t = new THREE.DataTexture(new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t }
