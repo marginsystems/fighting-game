@@ -167,6 +167,31 @@ test('sign-up is optional, and cancel during connection closes the late socket',
   assert.equal(a.g.flow.connected, false)
 })
 
+// the open world has nobody to hit, so the training is there for whoever is online as well
+test('from the open world into the training and back', async () => {
+  const a = arcade()
+  await a.enter('online', 'sable')
+  a.until(() => a.g.flow.place === 'fight')
+  assert.equal(a.g.flow.kind, 'world')
+  a.g.act('pause')
+  a.g.act('title')
+  await a.soon()
+  assert.equal(a.socket.readyState, 3, 'nobody stays behind in the hall')
+  a.g.act('play', { mode: 'training' })
+  a.g.act('pick', { p1: 'sable', p2: 'mako', mode: 'training' })
+  await a.soon()
+  a.until(() => a.g.flow.place === 'fight' && a.g.match.phase === 'fight')
+  assert.equal(a.g.flow.kind, 'training')
+  assert.ok(a.ui.bars && !a.g.flow.connected)
+  a.g.act('pause')
+  assert.equal(a.sent.pause.training, true)
+  a.g.act('title')
+  a.g.act('play', { mode: 'online' })
+  await a.soon()
+  a.until(() => a.g.flow.place === 'fight')
+  assert.equal(a.g.flow.kind, 'world')
+})
+
 test('replay reports a missing pair synchronously and waits for the browser load', async () => {
   const { g } = arcade()
   g.start()
