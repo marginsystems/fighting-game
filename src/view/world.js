@@ -26,7 +26,9 @@ const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/, FREE = /^(cinema|h
 // A phone keeps the neighbours on both sides and the one who stood there last, only while the choice is open (thin): never more than five bodies, one more than while two new ones were loading before
 export const waiting = (quality, memory = globalThis.navigator?.deviceMemory ?? 8) => (quality === 'low' ? { keep: 3, most: 5 } : { keep: memory >= 8 ? 6 : 2 })
 
-export async function createWorld({ canvas, quality = 'high', pair = ['sable', 'mako'] }) {
+export const FIRST = ['sable', 'mako']          // who stands there when the game starts
+
+export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1)

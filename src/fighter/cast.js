@@ -20,6 +20,8 @@ const BASE = import.meta.env?.BASE_URL ?? '/', MAKE = { mako: createMako, sable:
 let list = null
 const local = () => import.meta.env?.RECORDED_CAST === false ? null : (list ||= fetch(BASE + 'local/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
 export const availableFighters = async () => installedRoster(await local())
+// whether these come with a recorded body. Known long before the bodies are there
+export const isRecorded = async (ids) => { const own = (await local())?.fighters; return ids.every((id) => !!(own?.[id] || own?.[styleOf(id)])) }
 
 // Cache only compressed bytes. Painting a body consumes its source textures,
 // and two instances cannot share the skeleton, facial poses or wound targets.

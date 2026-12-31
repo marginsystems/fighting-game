@@ -1,7 +1,8 @@
 // Starts the game behind the loading picture.
 import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.js'
-import { createWorld } from './view/world.js'
+import { createWorld, FIRST } from './view/world.js'
+import { availableFighters, isRecorded } from './fighter/cast.js'
 import { createUI } from './ui/index.js'
 import { createAudio } from './audio/index.js'
 import { arcadeHost } from './game/online.js'
@@ -14,7 +15,10 @@ const mark = (name) => performance.mark('start: ' + name)
 export async function start(first) {
   const ask = new URLSearchParams(location.search), canvas = document.getElementById('view'), events = createEvents(); first?.count(DefaultLoadingManager, { files: 60, to: .62 })
   // Phones and tablets, told by touch, get the light version: the full one asks for more than a gigabyte, and Safari closes the page for that. A computer gets it only when its player has chosen it in the settings
-  const touch = matchMedia('(pointer: coarse)').matches, world = await createWorld({ canvas, quality: ask.get('quality') || (touch || createMemory().settings.quality === 'light' ? 'low' : 'high') }); mark('world'); const audio = createAudio(events, { muted: ask.has('muted') }), host = world.mocap ? arcadeHost() : null, ui = createUI(document.getElementById('ui'), { roster: world.roster, online: !!host, account: !!host?.profile }), game = createGame({ world, ui, audio, events, host })
+  const touch = matchMedia('(pointer: coarse)').matches, making = createWorld({ canvas, quality: ask.get('quality') || (touch || createMemory().settings.quality === 'light' ? 'low' : 'high') }); making.catch(() => {})          // what goes wrong there is told below
+  // The interface does not need the place and the bodies, only who there is. Its rehearsal is two hundred pictures long, one after the other: while the files come nobody waits for them, after everything else it was half of the wait
+  const [roster, recorded] = await Promise.all([availableFighters(), isRecorded(FIRST)]), host = recorded ? arcadeHost() : null, ui = createUI(document.getElementById('ui'), { roster, online: !!host, account: !!host?.profile }); if (first) ui.warm().catch(() => {})
+  const world = await making; mark('world'); const audio = createAudio(events, { muted: ask.has('muted') }), game = createGame({ world, ui, audio, events, host })
   // every dot of the screen, up to two per point (one and a half on a phone) and as many as a 4K screen has. What the machine cannot hold at 60 pictures a second, quality.js takes back
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, touch ? 1.5 : 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight)))); addEventListener('pointerdown', () => audio.wake()); addEventListener('keydown', () => audio.wake())
   Object.assign(window, { game, world, events }); game.demo = ask.has('demo')

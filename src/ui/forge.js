@@ -151,11 +151,12 @@ export function createFoundry(canvas) {
       const s = { o, word: cast(o), v: springs({ ...rest, ...start }, () => {}), t: 0, x, y, cut, dark, seed: (seed = (seed * 7 + 5) % 97), bursts: [], done: false, spark(n, power = 1, dir = 0, { x = 0, y = 0, box } = {}) { s.bursts.push({ at: s.t, n, power, dir, x, y, box, seed: (bursts = (bursts + 13) % 997) }) }, recast(more = {}) { const old = s.word; s.o = o = { ...o, ...more }; s.word = cast(o); if (old !== s.word) drop(old) }, free() { s.done = true } }
       slots.push(s); canvas.style.visibility = 'visible'; stop ||= loop(draw); return s
     },
-    async keep(list) {
-      const todo = new Map(list.map((o) => [name(o), o])), mine = ++keeping
+    // bite: ms of work in one picture. Without it one word each, so that nothing jumps while somebody plays
+    async keep(list, bite = 0) {
+      const todo = new Map(list.map((o) => [name(o), o])), mine = ++keeping; let since = performance.now()
       for (const [k, o] of todo) {
         if (kept.has(k)) continue; const w = forge.cast(o.text, o); kept.set(k, w)
-        if (!slots.length) { forge.word(w, { heat: 1, crust: .5, fade: 0 }); forge.sparks(w, { t: .1, n: 4, fade: 0 }) } await picture(); if (mine !== keeping) return
+        if (!slots.length) { forge.word(w, { heat: 1, crust: .5, fade: 0 }); forge.sparks(w, { t: .1, n: 4, fade: 0 }) } if (performance.now() - since < bite) continue; await picture(); if (mine !== keeping) return; since = performance.now()
       }
       // the words of an older size go, unless one is on screen right now
       for (const [k, w] of [...kept]) if (!todo.has(k)) { kept.delete(k); if (!slots.some((s) => s.word === w)) w.free() }

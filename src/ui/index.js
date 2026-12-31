@@ -50,7 +50,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     box.style.setProperty('--u', clamp(k, .62, 2.4).toFixed(4)); box.style.setProperty('--s', (tall ? clamp(Math.min(w / 388, h / 760), .92, 2) : low ? clamp(Math.min(w / 900, h / 415), .78, 1.3) : clamp(k, .86, 2.4)).toFixed(4)); foundry?.size(w, h); hud.size(); calls.size(w, h); touch.size(w, h); kit.size(); versus.size()
   }
   // casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
-  const cast = async () => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list) }
+  const cast = async (bite) => { const mine = ++casts, list = []; for (const job of [calls.words, versus.words, ...kit.words([choose])]) { list.push(...job()); await picture(); if (mine !== casts) return } await foundry?.keep(list, bite) }
   const fit = () => { size(); if (told) hinting(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
   // the cross: mouse, finger, the View button of a gamepad, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
   const lit = (on) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : .74 }, SNAP), leave = () => { ui.prompt(''); act('hint') }
@@ -63,15 +63,13 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   shut.addEventListener('click', leave); shut.addEventListener('keydown', (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave() })
   Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
   // For a rehearsal the interface lies over the loading picture, far too faint to be seen: a browser does not draw what is covered, and would meet every bar and gradient for the first time in the middle of a fight
-  const over = async (play) => { Object.assign(root.style, { zIndex: 10, opacity: .004 }); try { await play() } finally { Object.assign(root.style, { zIndex: '', opacity: '' }) } }
+  let plays = 0; const over = async (play) => { if (!plays++) Object.assign(root.style, { zIndex: 10, opacity: .004 }); try { await play() } finally { if (!--plays) Object.assign(root.style, { zIndex: '', opacity: '' }) } }
   Object.assign(ui, {
     box, ready, onAction, config,
-    // builds and draws every screen once and casts every word, in small pieces, one a picture, about a second in all. Start it behind the loading picture and wait for it before the first screen
-    warm: () => (warm ||= (async () => { await ready; for (const w of roster) { moveList(w); await picture() } await over(() => kit.rehearse(picture, [choose])); await cast() })()),
-    // the display of the fight, when nothing else holds the page any more: it has to move while it is drawn
-    act: () => over(() => hud.rehearse(picture)),
+    // builds and draws every screen once, casts every word and plays a short fight on the display, in small pieces, one a picture. The display and the rest go on side by side, two seconds in all. Start it as early as you can: once the shaders are built there are hardly any pictures. Wait for it before the first screen
+    warm: () => (warm ||= (async () => { await ready; await Promise.all([over(() => hud.rehearse(picture)), (async () => { for (const w of roster) { moveList(w); await picture() } await over(() => kit.rehearse(picture, [choose])); await cast(24) })()]) })()),
     hud: {
-      show: (on = true) => hud.show(on), fresh: hud.fresh, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
+      show: (on = true) => hud.show(on), fresh: hud.fresh, gone: hud.gone, tag: (side, word) => { if (!away()) hud.tag(side, word) }, combo: (side, hits, damage) => { if (!away()) hud.combo(side, hits, damage) },
       set(s) { if (still && !driven) drive(1 / 60); if (!kit.now || hud.shown) hud.set(s); const p = s.localSide ? s.p2 : s.p1; if (p) touch.ready(p.meter) },
     },
     // only for pages that make their pictures one by one (?still): moves everything on by so many seconds
