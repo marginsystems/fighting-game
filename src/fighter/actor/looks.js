@@ -14,6 +14,20 @@ const outline = (name, P) => `float ${name}() { const vec2 P[${P.length}] = vec2
 const shape = (name, P) => `float ${name}(vec2 g) { const vec2 P[${P.length}] = vec2[${P.length}](${P.map((p) => `vec2(${p[0]}., ${p[1]}.)`).join(', ')}); float d = 1e6; bool c = false; for (int i = 0, j = ${P.length - 1}; i < ${P.length}; j = i++) { vec2 e = P[j] - P[i], w = g - P[i]; d = min(d, length(w - e * clamp(dot(w, e) / dot(e, e), 0., 1.))); if ((P[i].y > g.y) != (P[j].y > g.y) && g.x < e.x * w.y / e.y + P[i].x) c = !c; } return c ? -d : d; }`
 // the guard over nose and mouth of mako, one half: steps from the middle line, height in the picture
 const GUARD = [[-9, 1184], [9, 1184], [21, 1199], [38, 1213], [57, 1225], [75, 1234], [80, 1246], [70, 1262], [50, 1275], [26, 1283], [-9, 1285]]
+// What lies where in Sable's picture. Where two materials come close, a box takes a corner of its neighbour along: a bit of sleeve turns into leather, the leather around a plate into metal
+const PLACES = {
+  // her trunk, between the leather of the leg above it and the red side of the top on its left
+  trunk: [[474, 484], [574, 538], [630, 537], [686, 521], [742, 513], [794, 501], [794, 512], [774, 540], [770, 609], [712, 648], [711, 680], [686, 752], [685, 828], [698, 862], [698, 882], [504, 882], [500, 854], [520, 800], [520, 762], [512, 718], [488, 686], [498, 664], [452, 618], [465, 515]],
+  upperArm: [[910, 940], [1110, 940], [1110, 1045], [1092, 1049], [1041, 1059], [938, 1086], [918, 1092]],
+  // the bare metal of the three guards
+  armPlate: [[515, 893], [544, 893], [560, 906], [574, 921], [582, 941], [588, 963], [591, 998], [593, 1030], [592, 1057], [588, 1083], [576, 1097], [560, 1102], [491, 1102], [480, 1091], [470, 1067], [463, 1041], [459, 1009], [461, 977], [465, 945], [475, 925], [491, 912]],
+  shinPlate: [[539, 160], [587, 160], [595, 200], [609, 218], [617, 243], [621, 280], [624, 327], [626, 380], [625, 427], [623, 460], [615, 490], [611, 504], [523, 504], [516, 487], [506, 460], [498, 380], [498, 290], [502, 250], [512, 222], [527, 198], [536, 174]],
+  fistPlate: [[778, 100], [787, 94], [800, 91], [814, 92], [827, 97], [836, 101], [838, 113], [837, 131], [834, 143], [780, 141], [776, 120]],
+  // her glove beside the shorts, and the belt under the seam of the top
+  glove: [[604, 0], [892, 0], [889, 60], [882, 94], [858, 117], [850, 125], [850, 142], [845, 152], [845, 176], [604, 176]],
+  belt: [[8, 1229], [200, 1230], [330, 1223], [436, 1215], [470, 1204], [606, 1200], [606, 1390], [8, 1390]],
+}
+
 export const LOOKS = {
   // rim: the two edge lights (cool from the windows, hot from the pour), fill: how much of the light of the hall reaches the body, glow: strength of the painted lamps (embers, brighter the fuller the meter), front: the lamp beside the camera,
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
@@ -33,15 +47,16 @@ export const LOOKS = {
       off: [[712, 705, 1022, 890], [820, 326, 866, 480], [612, 1216, 1134, 1390], [440, 1112, 540, 1208], [718, 612, 800, 712], [1178, 858, 1312, 966], [212, 306, 370, 380], [255, 358, 312, 414], [0, 640, 76, 925]],
       eyes: [[0, 118, 66, 192]], hair: [HAIR, [74, 760, 192, 930]], loose: [[790, 473, 1397, 727], [0, 636, 320, 1062], [1022, 724, 1290, 862]],
     },
-    tools: `float skinness(vec3 p) { vec3 s = eye(p); return smoothstep(.05, .12, s.g - s.b) * smoothstep(.14, .26, s.r - s.b) * (1. - smoothstep(.21, .27, s.g - s.b)); }\n${SKIN}${outline('inHair', HAIR)}`,
+    tools: `float skinness(vec3 p) { vec3 s = eye(p); return smoothstep(.05, .12, s.g - s.b) * smoothstep(.14, .26, s.r - s.b) * (1. - smoothstep(.21, .27, s.g - s.b)); }\n${SKIN}${outline('inHair', HAIR)}${Object.entries(PLACES).map(([name, P]) => outline(name, P)).join('')}`,
     recipe: /* glsl */`
   vec3 p = colour, s = eye(p); float spec = lum(eye(textureLod(tSpec, at, 0.).rgb)), shine = lum(eye(textureLod(tSpec, at, 4.5).rgb));
   float can = max(max(max(box(0., 0., 512., 322.), box(0., 318., 116., 486.)), max(box(455., 484., 793., 882.), box(850., 0., 1392., 482.))), max(box(912., 930., 1108., 1100.), box(370., 0., 888., 174.)));
   float skin = can * smoothstep(.35, .65, skinness(mix(p, mapAt(1.5), .5))), head = box(0., 0., 512., 322., 6.) * (1. - box(366., -9., 640., 150.)), front = box(178., 82., 332., 204., 10.);
-  if (head > .5 || box(0., 318., 116., 486.) > .5 || max(max(box(445., 480., 713., 882.), box(700., 480., 793., 609.)), box(700., 600., 752., 640.)) > .5) skin = 1.;
-  float metal = max(max(box(498., 150., 632., 512.), box(455., 884., 600., 1112.)), box(772., 84., 842., 150.)) * smoothstep(.16, .26, shine), gold = box(866., 308., 1130., 352.) * smoothstep(.18, .26, s.g - s.b) * smoothstep(.3, .45, s.r);
+  if (head > .5 || box(0., 318., 116., 486.) > .5 || max(trunk(), upperArm()) > .5 || max(box(1140., 395., 1330., 478.), box(490., 88., 508., 108.)) > .5) skin = 1.;
+  float metal = max(max(shinPlate(), armPlate()), fistPlate()) * smoothstep(.16, .26, shine), gold = box(866., 308., 1130., 352.) * smoothstep(.18, .26, s.g - s.b) * smoothstep(.3, .45, s.r);
   metal = max(metal, gold); skin *= 1. - metal;
-  float leather = max(max(max(box(600., 196., 782., 514.), box(498., 150., 632., 512.)), max(box(52., 535., 222., 768.), box(0., 580., 124., 634.))), max(max(box(405., 880., 636., 1118.), box(604., 0., 888., 174.)), max(max(box(782., 180., 874., 482.), box(970., 218., 1044., 292.)), max(box(1022., 724., 1290., 862.), box(8., 1204., 606., 1390.)))));
+  float leather = max(max(max(box(600., 196., 782., 514.), box(498., 160., 632., 512.)), max(max(box(52., 535., 222., 752.), box(52., 752., 200., 768.)), box(0., 580., 124., 634.))), max(max(box(405., 880., 636., 1118.) * (1. - smoothstep(.10, .20, s.r - s.g)), glove()), max(max(box(782., 180., 874., 476.), box(970., 218., 1044., 292.)), max(box(1022., 724., 1290., 862.), belt()))));
+  leather = max(leather, max(box(604., 128., 735., 208.), box(572., 1100., 622., 1200.)));          // the buckles on her calves and the knot at her forearm
   leather *= 1. - max(skin, metal); zone = vec4(skin, 1. - max(max(skin, metal), leather), leather, metal);
   // ---- skin: the painted light goes, one living tone stays, with everything small that was painted
   if (skin > .001) {
@@ -165,7 +180,7 @@ export const CHAPTER = {
   vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b, fat = length(fwidth(vMap)) * 2048.;
   // very near, one dot of the picture is larger than a dot of the screen: smeared along the strand, the dots become hairs
   if (fat < 1.6 && vStrand.w <= .001) { vec2 go = vec2(cos(a), sin(a)) / 2048.; float sum = one, low = f.z; for (int i = 1; i < 6; i++) { vec2 o = go * float(i) * 1.15; sum += texture2D(tNormal, vMap + o).b + texture2D(tNormal, vMap - o).b; low += texture2D(tMask, vMap + o).z + texture2D(tMask, vMap - o).z; } float k = smoothstep(1.6, .8, fat); one = mix(one, saturate((sum / 11. - .5) * 1.7 + .5), k); f.z = mix(f.z, low / 11., k); }
-  vec3 t = gu * cos(a) + gv * sin(a); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : normalize(t - S.N * dot(t, S.N)); strand = one;
+  vec3 t = gu * cos(a) + gv * sin(a); t -= S.N * dot(t, S.N); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : t / max(length(t), 1e-4); strand = one;
   S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }` : ''),
     end: (kind) => CALM + FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' ? CLOTH_EDGE : EDGE),
   },

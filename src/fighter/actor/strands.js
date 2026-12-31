@@ -40,9 +40,10 @@ export function growStrands(part, way, head, o = {}) {
     return out
   }
   // from the last place on the shell on through the air: it goes on, sinks and turns a little to the side
+  // On the picture it goes back over the shell, on a short path in shorter steps: two rows in one place would leave the drawing program without a way of the strands, and it would draw glaring dots
   function fall(path, long, { sink = .5, turn = 0, out = .12 } = {}, rows = 4) {
-    const n = path.length, end = path[n - 1]; let d = unit(sub(end.p, path[Math.max(0, n - 3)].p)), p = end.p; const side = unit(cross(end.n, d)), list = path.slice()
-    for (let k = 1; k <= rows; k++) { d = unit(add(add(mad(mad([0, 0, 0], d, 1), DOWN, sink * k / rows * .7), mad([0, 0, 0], side, turn / rows)), mad([0, 0, 0], end.n, out / rows))); p = mad(p, d, long / rows); const m = path[Math.max(0, n - 1 - k)]; list.push({ p, n: end.n, u: m.u, v: m.v, free: k / rows }) }
+    const n = path.length, end = path[n - 1], pace = Math.min(1, (n - 1) / rows), there = (x) => { const i = Math.min(n - 2, Math.floor(x)), a = path[i], b = path[i + 1]; return { t: x - i < .5 ? a.t : b.t, u: lerp(a.u, b.u, x - i), v: lerp(a.v, b.v, x - i) } }; let d = unit(sub(end.p, path[Math.max(0, n - 3)].p)), p = end.p; const side = unit(cross(end.n, d)), list = path.slice()
+    for (let k = 1; k <= rows; k++) { d = unit(add(add(mad(mad([0, 0, 0], d, 1), DOWN, sink * k / rows * .7), mad([0, 0, 0], side, turn / rows)), mad([0, 0, 0], end.n, out / rows))); p = mad(p, d, long / rows); list.push({ p, n: end.n, ...there(n - 1 - k * pace), free: k / rows }) }
     return list
   }
 
@@ -51,7 +52,7 @@ export function growStrands(part, way, head, o = {}) {
   function lock(all, half, lift) {
     const n = Math.min(all.length, 9), path = Array.from({ length: n }, (_, k) => all[Math.round(k * (all.length - 1) / (n - 1))]), first = base + V.p.length / 3
     path.forEach((q, k) => {
-      const a = path[Math.max(0, k - 1)].p, b = path[Math.min(n - 1, k + 1)].p, d = unit(sub(b, a)), side = unit(cross(q.n, d)), x = k / (n - 1), w = half * smooth(0, .35, x) * (1 - (q.free || 0) ** 1.6), up = lerp(-.0008, lift, smooth(0, .5, x)), back = q.t === undefined ? null : along(q)
+      const a = path[Math.max(0, k - 1)].p, b = path[Math.min(n - 1, k + 1)].p, d = unit(sub(b, a)), side = unit(cross(q.n, d)), x = k / (n - 1), w = half * smooth(0, .35, x) * (1 - (q.free || 0) ** 1.6), up = lerp(-.0008, lift, smooth(0, .5, x)), back = along(q)
       for (const s of [-1, 1]) { V.p.push(...mad(mad(q.p, q.n, up), side, w * s)); V.n.push(...unit(mad(q.n, side, s * .45))); let u = q.u, v = q.v; if (back) { const l = len(back.way) || 1, k2 = w * s / l; u -= back.d[1] * k2; v += back.d[0] * k2 } V.u.push(u, v); V.s.push(0, 0, 0, 0) }
       if (k) { const [a0, a1, b0, b1] = [first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1]; V.i.push(a0, b0, a1, a1, b0, b1) }
     })
