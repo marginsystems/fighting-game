@@ -48,7 +48,7 @@ const BONES = { Hips: [0, .95, 0], Spine2: [0, 1.3, 0], Neck: [0, 1.48, 0], Head
 for (const [s, z] of [['Left', 1], ['Right', -1]]) for (const [n, x, y, w] of [['Arm', 0, 1.42, .18], ['ForeArm', .2, 1.2, .2], ['Hand', .42, 1.32, .15], ['UpLeg', 0, .9, .1], ['Leg', .1, .5, .12], ['Foot', 0, .08, .12]]) BONES[s + n] = [x + z * .05, y, w * z]
 function stage() {
   const names = Object.keys(BONES), log = [], sounds = [], fovs = [], on = {}, man = (who, x, face) => ({ who, seen: true, face, anim: { P: names.map((n) => [...BONES[n]]), D: names.map(() => [0, 0, 0, 1]), index: new Map(names.map((n, i) => [n, i])) }, body: { group: { position: { x, y: 0 } } } }), cast = [man('sable', -.5, 1), man('mako', .5, -1)]
-  const world = { mocap: {}, cast, director: { cam: { aspect: ASPECT }, film: (view) => { log.push('shot'); fovs.push(view().fov) }, stop() {}, quake() {} }, fx: { hit: () => log.push('blow'), dust: () => log.push('dust') } }
+  const world = { mocap: {}, taped: true, cast, director: { cam: { aspect: ASPECT }, film: (view) => { log.push('shot'); fovs.push(view().fov) }, stop() {}, quake() {} }, fx: { hit: () => log.push('blow'), dust: () => log.push('dust') } }
   return { cast, log, sounds, fovs, on, again: createAgain({ world, events: { on: (n, f) => { on[n] = f }, send: (n, e) => { if (n === 'cue') sounds.push(e.name) } }, lens() {}, grade() {}, keep() {}, cutBlur() {}, edge: 4.55 }) }
 }
 test('the replay strikes once in every shot of the blow and never in the fall, and each shot has its own sound', () => {

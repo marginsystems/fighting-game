@@ -171,6 +171,11 @@ export function driver(id,anim,body){
         if(t<anim.clips[h.landed].end)Object.assign(pose,{name:h.landed,key:'land',t})
       }
       h.high=y>.02
+      // The round is hers. h.won: steps since (src/view/world.js)
+      if(f.state==='idle'&&h.won>0){
+        if(h.champion)Object.assign(pose,{name:'champion',key:'champion',t:h.won<92?h.won:115-23*Math.cos((h.won-92)*.034),blend:10})
+        else if(h.won<=anim.clips.won.end)Object.assign(pose,{name:'won',key:'won'+f.count,t:h.won,blend:10})
+      }
       if(freeze>0&&hurt){
         h.give+=((f.state==='guard'?3:2.6)-h.give)*(1-Math.exp(-freeze*24))
         pose.reactionStep=freeze*36

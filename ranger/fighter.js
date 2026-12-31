@@ -123,6 +123,7 @@ export async function createDawn(stage, read, light = false) {
   }
   actor.bone = where
   actor.balls = rig.balls
+  actor.tape = rig.tape
   actor.strikes = f => strikes(f, actor.anim.clips[f.def?.motion])
   // her body at the moment of contact, with the fist already as high as the place it is meant for
   actor.ghost = () => rig.ghost

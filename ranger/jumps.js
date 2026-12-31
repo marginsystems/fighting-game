@@ -60,5 +60,26 @@ export const JUMPS = {
     [17, { root: [.02, -.52, 0], tip: -6, turn: [24, 24, 0], waist: [0, 12, 0], chest: [4, 14, 0], neck: [-4, -6, 0], head: [8, 10, 0], aL: [.62, -34, 0, 30], ...fists, aR: [.80, -96, 40, 20], pL: [.27, -.172, -7, 0, 0, 0], pR: [-.16, .25, 38, 0, 44, 12] }],
     [24, { root: [-.03, -.33, 0], tip: 0, turn: [24, 20, 0], waist: [2, 6, 0], chest: [4, 8, -1], neck: [-6, -10, 0], head: [6, 9, 0], aL: [.57, -14, 6, 28], aR: [.60, -30, 30, 24], pL: legs.pL, pR: [-.25, .262, 36, .02, 22, 6] }],
     [32, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...legs }]
+  ),
+  // The round is hers: a breath, the open hand goes up to the light and the eyes after it, the other fist comes to the hip. The hand closes, and she sinks back into her guard
+  won: take(
+    [0, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...fists, ...legs }],
+    [10, { root: [-.11, -.19, 0], turn: [18, 12, 0], chest: [2, 8, -1], neck: [-8, -4, 0], head: [4, 14, 0], aL: [.52, -30, 12, 26], aR: [.56, -34, 20, 22], hL: ['relax', 10, 0, 0], ...legs }],
+    [26, { root: [-.13, -.085, 0], turn: [30, -2, 0], waist: [4, -3, 0], chest: [8, -7, 2], neck: [-6, 6, 0], head: [2, -8, 0], aL: [.93, 70, 14, 24], hL: ['spread', 0, -14, 0], aR: [.60, -62, 58, 46], ...legs }],
+    [34, { root: [-.13, -.075, 0], turn: [31, -4, 0], waist: [4, -4, 0], chest: [9, -9, 3], neck: [-6, 8, 0], head: [2, -12, 0], aL: [.965, 76, 12, 22], hL: ['spread', 0, -18, 0], aR: [.60, -64, 60, 48], ...legs }],
+    [50, { root: [-.13, -.08, 0], turn: [31, -3, 0], waist: [4, -4, 0], chest: [9, -8, 3], neck: [-6, 7, 0], head: [2, -10, 0], aL: [.95, 75, 12, 22], hL: ['fist', 0, -6, 0], aR: [.60, -64, 60, 48], ...legs }],
+    [62, { root: [-.13, -.085, 0], turn: [30, -1, 0], waist: [4, -2, 0], chest: [8, -5, 2], neck: [-7, 4, 0], head: [3, -3, 0], aL: [.93, 72, 12, 22], hL: ['fist', 4, 0, 0], aR: [.60, -60, 56, 46], ...legs }],
+    [80, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...fists, ...legs }]
+  ),
+  // The match is hers: the same, but the arm comes down open and she stays like that, the fist on the hip, and breathes between the last two keys
+  champion: take(
+    [0, { root: [-.105, -.16, 0], turn: [22, 8, 0], waist: [2, 3, 0], chest: [4, 4, -1], neck: [-10, -3, 0], head: [4, 10, 0], aL: [.50, 3, 9, 22], aR: [.55, -2, 14, 17], ...fists, ...legs }],
+    [10, { root: [-.11, -.19, 0], turn: [18, 12, 0], chest: [2, 8, -1], neck: [-8, -4, 0], head: [4, 14, 0], aL: [.52, -30, 12, 26], aR: [.56, -34, 20, 22], hL: ['relax', 10, 0, 0], ...legs }],
+    [26, { root: [-.13, -.085, 0], turn: [30, -2, 0], waist: [4, -3, 0], chest: [8, -7, 2], neck: [-6, 6, 0], head: [2, -8, 0], aL: [.93, 70, 14, 24], hL: ['spread', 0, -14, 0], aR: [.60, -62, 58, 46], ...legs }],
+    [34, { root: [-.13, -.075, 0], turn: [31, -4, 0], waist: [4, -4, 0], chest: [9, -9, 3], neck: [-6, 8, 0], head: [2, -12, 0], aL: [.965, 76, 12, 22], hL: ['spread', 0, -18, 0], aR: [.60, -64, 60, 48], ...legs }],
+    [50, { root: [-.13, -.08, 0], turn: [31, -3, 0], waist: [4, -4, 0], chest: [9, -8, 3], neck: [-6, 7, 0], head: [2, -10, 0], aL: [.95, 75, 12, 22], hL: ['fist', 0, -6, 0], aR: [.60, -64, 60, 48], ...legs }],
+    [62, { root: [-.13, -.085, 0], turn: [30, -1, 0], waist: [4, -2, 0], chest: [8, -5, 2], neck: [-7, 4, 0], head: [3, -3, 0], aL: [.93, 72, 12, 22], hL: ['fist', 4, 0, 0], aR: [.60, -60, 56, 46], ...legs }],
+    [92, { root: [-.13, -.075, 0], turn: [36, -1, 0], waist: [4, -2, 0], chest: [8, -5, 1], neck: [-2, 3, 0], head: [8, 0, -2], aL: [.93, -74, 16, 16], hL: ['relax', 14, 0, 0], aR: [.60, -63, 58, 47], ...legs }],
+    [138, { root: [-.128, -.069, 0], turn: [36, -2, 0], waist: [4, -3, 0], chest: [8, -7, 1], neck: [-2, 4, 0], head: [9, -1, -3], aL: [.93, -72, 18, 17], hL: ['relax', 14, 0, 0], aR: [.60, -61, 59, 49], ...legs }]
   )
 }

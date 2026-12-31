@@ -11,6 +11,12 @@ export function freeOf(s, f, C, t) {
   if (s !== 'attack') return s in FREE ? FREE[s] : EASY; if (t > first(f.def) + 1) return f.def?.hits?.length > 1 && t < f.def.hits.at(-1).to ? FREE.guard : EASY
   const strikes = C[f.move]?.strikes || [], arm = (side) => (strikes.length && !strikes.some((n) => n.startsWith(side) && /Hand|Arm/.test(n)) ? .8 : 0); return [0, .5, arm('Left'), arm('Right')]
 }
+// may the winner of a round show that it is theirs? The beaten one lies there and no replay is about to cut in. After the match the win scene does it (src/cinema). A pair without scenes, scenes = false, cheers when the camera goes to the winner (src/game/flow.js)
+export function cheers(m, i, again, scenes = true) {
+  if (m.winner !== i || again?.due) return false; const o = m.f[1 - i]
+  if (m.match) return !scenes && m.phase === 'ending' && m.done && m.p > (m.late ? 60 : 100)
+  return m.phase === 'between' || (m.phase === 'ending' && (o.state === 'down' ? o.f > 12 : m.late && m.p > 30))
+}
 const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
 
 export function choose(h, f, a, df, foe, freeze = 0) {
@@ -71,10 +77,15 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       // the rules let go three steps after the shoes met the floor. The knees go on giving until the fall is over
       if (h.rose) { h.out = 'land'; h.land = { name: landing(f), key: 'land' + f.count, t: 2 } }          // a slow computer: the whole landing of the rules fell between two pictures
       if (h.out === 'land' && h.land && h.land.t + 1 + t < C[h.land.name].end) { out.name = h.land.name; out.key = h.land.key; out.t = h.land.t + 1 + t; break }
+      // the round is won: once, before they walk back to their place. h.won: steps since the hall is theirs (view/world.js)
+      if (h.won > 0 && C.won && (h.champion || h.won <= C.won.end) && h.anim.takes[h.anim.score.won.take]) {
+        const [from, to] = C.won.stay; out.name = 'won'; out.key = 'won' + f.count; out.blend = 12; out.t = h.champion && h.won > to ? (from + to) / 2 + (to - from) / 2 * Math.cos((h.won - to) * .03) : h.won; break
+      }
       out.key = 'idle'; out.t = h.clock
   }
   // home from a blow or a hit: softly, and longer when the take still had a way to go. Who already walks or blocks does not wait for it
   if (out.key === 'idle' || s === 'walk' || s === 'crouch') { if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3); else if (h.out === 'hit' || h.out === 'guard') out.blend += 4; else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6; else if (h.out === 'land') out.blend += 4 }
+  if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16); h.cheers = out.name === 'won'
   out.free = freeOf(s, f, C, t); out.wind = [f.vx * f.face, f.vy]; const c = C[out.name] || C.idle; out.how = c.how || (y > .02 ? 'air' : 'floor'); out.y = y; out.gone = gone; if (c.way?.rules) out.gone = gone; h.was = s; h.high = y > .02; if (s === 'attack') h.last = f.move; void foe; return out
 }
 const first = (d) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6

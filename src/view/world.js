@@ -8,6 +8,7 @@ import { kitOf } from '../fighter/shared/kit.js'
 import { load as bones } from '../fighter/shared/xray.js'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
 import { breath } from '../fighter/actor/steps.js'
+import { cheers } from '../anim/mocap/choose.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
 import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
@@ -163,6 +164,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
+    // can the last blow of a round be shown again? Then every body keeps its pictures (src/cinema/again.js)
+    get taped() { return cast.every((h) => h.mocap || h.tape) },
     aim, skills, roster, harden, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
@@ -188,9 +191,10 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       const spots = cast.map((h, i) => {
         // the last blow once more: kept poses instead of clips. What the body did before waits and goes on
         const o = over[i]; if (o) h.walkX = null
-        if (o?.tape) { h.before ??= h.face; h.face = o.face; h.place = o.x; h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
+        if (o?.tape) { h.won = 0; h.before ??= h.face; h.face = o.face; h.place = o.x; if (h.tape) h.tape.show(o.tape, o.face); else h.anim.show(o.tape); return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face } } if (h.before) { h.face = h.before; h.before = null }
         const f = m.f[i], way = over[i]?.face ?? f.face, mode = over[i]?.key || 'fight', was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null; if (way !== h.face) { if (h.face) h.anim.flip(); h.face = way } h.mode = mode
         const x = lerp(f.prevX, f.x, still), y = lerp(f.prevY, f.y, still)
+        h.won = cheers(m, i, world.again, !world.hasMage) && (h.won || f.state === 'idle') ? (f.state === 'walk' ? 999 : h.won || 0) + df * (m.match ? .8 : 1) : 0; h.champion = !!m.match
         const p = { x, y, ...(over[i] || skills.pose(i, f, () => h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0))) }; if (solid && !over[i]) p.y = apart.high(i, p.y); const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
         if (was !== null) h.anim.hip[0] = (was - p.x) * way               // a scene counts from another place: the body stays where it is
         h.clip = p.name; h.place = p.x; h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face }); h.seen = true

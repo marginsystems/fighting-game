@@ -319,6 +319,7 @@ export function mageRig({scene,bones}){
   const calm=()=>{for(const c of chains){c.off.set(0,0,0);c.slip.set(0,0,0);c.to.set(0,0,0);c.count=c.last=-1}}
   // First half of a picture: the pose, without the other body. dt: slowed seconds, frozen: true seconds a blow stands still
   function pose(f,facing,a,dt,df,frozen,scene){
+    if(replayed){replayed=false;motion.reset();effort.clear();jolt.clear();calm()}
     if(group.scale.x!==facing){
       group.scale.x=facing
       group.updateMatrixWorld(true)
@@ -385,7 +386,43 @@ export function mageRig({scene,bones}){
     }
     if(moved)trace(balls.p.P,x0)
   }
+  // A picture of the fight that is kept for the replay: every joint as it was drawn, hair and cloth too, and a few places for the camera that looks for its view.
+  const joints=[];scene.traverse(o=>{if(o.isBone||o===base)joints.push(o)})
+  const names=new Map(index);names.set('Spine2',HER.length+1)
+  const seen=[...HER,['HeadTop_End','spine006'],['Spine2','spine003']]
+  let replayed=false,showing=false
+  const tape={
+    index:names,
+    slot:()=>({L:new Float32Array(joints.length*7),S:new Float32Array(fit.rest.length*3),P:new Float32Array(seen.length*3),D:new Float32Array(seen.length*4),shift:0}),
+    keep(o){
+      joints.forEach((b,i)=>{b.position.toArray(o.L,i*7);b.quaternion.toArray(o.L,i*7+3)})
+      P.forEach((p,i)=>o.S.set(p,i*3))
+      seen.forEach(([,k],i)=>{const n=nodes[k],x0=actor.place*group.scale.x;o.P[i*3]=n.at.x-x0;o.P[i*3+1]=n.at.y;o.P[i*3+2]=n.at.z+lane;n.delta.toArray(o.D,i*4)})
+      o.shift=shift;o.x=actor.place+shift;o.y=0
+    },
+    // between two kept pictures. w: how far from a to b
+    show([a,b,w],face){
+      if(group.scale.x!==face)group.scale.x=face
+      joints.forEach((j,i)=>{
+        i*=7
+        j.position.fromArray(a.L,i).lerp(v.fromArray(b.L,i),w)
+        j.quaternion.fromArray(a.L,i+3).slerp(quat.fromArray(b.L,i+3),w)
+      })
+      P.length=0
+      for(let i=0;i<a.S.length;i+=3)P.push([0,1,2].map(k=>a.S[i+k]+(b.S[i+k]-a.S[i+k])*w))
+      shift=a.shift+(b.shift-a.shift)*w
+      const x0=(a.x+(b.x-a.x)*w-shift)*face,mix=(o,i)=>a[o][i]+(b[o][i]-a[o][i])*w
+      seen.forEach(([,k],i)=>{nodes[k].at.set(mix('P',i*3)+x0,mix('P',i*3+1),mix('P',i*3+2)-lane)})
+      replayed=showing=true
+    }
+  }
   function finish(dt,elapsed){
+    if(showing){
+      showing=false
+      scene.updateMatrixWorld(true)
+      shadow.update()
+      return
+    }
     scene.updateMatrixWorld(true)
     motion.update(dt>0?dt:elapsed*.55)
     // fitPack aliases the animator's pose. Give contact shadows separate
@@ -394,7 +431,7 @@ export function mageRig({scene,bones}){
     shadow.update()
   }
   // x: where her middle stands in the ring
-  function put(x){shift=x-actor.place;group.position.x=shift;group.position.z=lane}
+  function put(x){if(!showing)shift=x-actor.place;group.position.x=shift;group.position.z=lane}
   // Every name of the free bodies has its joint of hers. The rest comes from the reference figure.
   const HERS={root:'spine',waist:'spine001',spine:'spine002',chest:'spine003',neck:'spine004',head:'spine006',
     ...Object.fromEntries(side.flatMap(s=>[['arm'+s,'upper_arm'+s],['fore'+s,'forearm'+s],['middle1'+s,named(s,'middle',1)],['index1'+s,named(s,'index',1)]]))}
@@ -402,7 +439,7 @@ export function mageRig({scene,bones}){
     const p=(nodes[HERS[k]||k]||mapping[k])?.at
     return p && [p.x*group.scale.x+shift,p.y,p.z+lane]
   }
-  const reset=()=>{ready=1;shift=0;stroke=peak=-1;calm();aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
+  const reset=()=>{replayed=showing=false;ready=1;shift=0;stroke=peak=-1;calm();aim=weight=null;group.position.x=0;effort.clear();jolt.clear();motion.reset();actor.stepDir=0;actor.walkX=null}
   const setLane=z=>{lane=z}
-  return {group,actor,where,pose,meet,land,finish,put,reset,jolt,balls,ghost,setLane}
+  return {group,actor,where,pose,meet,land,finish,put,reset,jolt,balls,ghost,setLane,tape}
 }
