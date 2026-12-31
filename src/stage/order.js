@@ -51,5 +51,13 @@ export function zones(mesh, fine = true) {
 // a part that moves stays whole: it gets the turn of the depth where its machine stands
 export function turn(mesh, z) { mesh.renderOrder = turnOf(zoneOf(z), z) }
 
+// The crowd stands in rows: behind the front barrier, a step behind that, and far away at the back wall. Each kind of worker stands in all of them, so one draw for a kind worked out men at the wall whom the front row of the next kind then covered.
+// all: numbers of workers, deep: how deep one stands. Gives the rows that somebody stands in, each from near to far, with the depth of its middle
+const ROWS = [-6, -9]
+export function inRows(all, deep) {
+  const out = []; for (const i of [...all].sort((a, b) => deep(b) - deep(a))) { const r = ROWS.filter((z) => deep(i) < z).length; (out[r] ||= []).push(i) }
+  return out.filter(Boolean).map((mine) => ({ mine, z: mine.reduce((s, i) => s + deep(i), 0) / mine.length }))
+}
+
 // a worker of the crowd looks at the fight and so at the camera: his chest is drawn before his back, and the outside of a sleeve before its inside. Corners in the pose of the file, z to the front
 export function frontFirst(g) { const p = g.attributes.position.array, ix = g.index.array, n = ix.length / 3, keys = new Uint8Array(n); for (let i = 0, o = 0; i < n; i++, o += 3) keys[i] = Math.min(63, Math.max(0, 32 - Math.max(p[ix[o] * 3 + 2], p[ix[o + 1] * 3 + 2], p[ix[o + 2] * 3 + 2]) / .03)); ix.set(sorted(ix, keys, 64).ix) }

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { zones, turn, frontFirst, sorted, FLOOR } from '../src/stage/order.js'
+import { zones, turn, frontFirst, inRows, sorted, FLOOR } from '../src/stage/order.js'
 
 // one wall of size x size metres for each depth, all in one mesh, far ones first as the file has them
 const walls = (depths, size = 6) => { const p = [], ix = []; depths.forEach((z, i) => { p.push(-size, 0, z, size, 0, z, size, size, z, -size, size, z); ix.push(...[0, 1, 2, 0, 2, 3].map((k) => k + i * 4)) }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); new THREE.Group().add(m); return m }
@@ -47,6 +47,11 @@ test('whole numbers of a file and a turned mesh are read where they stand in the
 
 test('a moving part gets the turn of the depth where its machine stands, and its triangles stay as they are: the chain of the furnace shows only the first links', () => {
   const near = walls([-1]), far = walls([-9, -8]), was = [...far.geometry.index.array]; turn(near, -1); turn(far, -8.5); assert.deepEqual([...far.geometry.index.array], was); assert.ok(near.renderOrder < FLOOR && FLOOR < far.renderOrder); const behind = far.renderOrder; turn(far, -8); assert.ok(FLOOR < far.renderOrder && far.renderOrder < behind); turn(far, 3); assert.ok(far.renderOrder < near.renderOrder)
+})
+
+test('the crowd is drawn row by row, everybody once, from near to far, and the back wall after the front row', () => {
+  const z = [-12.3, -5.2, -6.4, -3.5, -12.2, -5.5], all = inRows([0, 1, 2, 3, 4, 5], (i) => z[i]); assert.deepEqual(all.map((r) => r.mine), [[3, 1, 5], [2], [4, 0]])
+  const turns = all.map((r) => { const m = walls([0]); turn(m, r.z); return m.renderOrder }); assert.ok(turns[0] < turns[1] && turns[1] < turns[2]); assert.deepEqual(inRows([4], (i) => z[i]), [{ mine: [4], z: -12.2 }]); assert.deepEqual(inRows([], (i) => z[i]), [])
 })
 
 test('the chest of a worker is drawn before his back', () => { const m = walls([-.2, .1, -.05, .3]); frontFirst(m.geometry); assert.deepEqual([...new Set(depth(m))].map((z) => +z.toFixed(2)), [.3, .1, -.05, -.2]) })
