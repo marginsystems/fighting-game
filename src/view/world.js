@@ -4,6 +4,8 @@ import { createStage } from '../stage/index.js'
 import { createFx } from '../fx/index.js'
 import { Post } from './post.js'
 import { Director } from './camera.js'
+import { kitOf } from '../fighter/shared/kit.js'
+import { load as bones } from '../fighter/shared/xray.js'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.js'
 import { breath } from '../fighter/actor/steps.js'
 import { pairLoader } from '../fighter/roster.js'
@@ -33,6 +35,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)          // the log of every shader costs the start of the built game about a second and a half on Windows
   gl.toneMapping = THREE.NoToneMapping; gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.setPixelRatio(1); frontsFirst(gl)
+  // What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
+  for (const id of pair) fetchFighter(id); kitOf(gl, quality).catch(() => {}); bones().catch(() => {})
   const scene = new THREE.Scene(), post = new Post(gl, { quality }), stage = await createStage({ renderer: gl, quality, reflection: post.reflection }), fx = createFx({ renderer: gl, quality }), director = new Director()
   scene.add(stage.group, fx.group); if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })

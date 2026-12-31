@@ -20,7 +20,7 @@ const FINGER = /^(thumb|index|middle|ring|pinky)([123])([RL])$/, LIMB = /^(arm|f
 async function inBites(job, bite, enough) { for (;;) { const end = performance.now() + bite; do { const r = job.next(); if (r.done) return r.value } while (performance.now() < end); await breath(); if (enough()) return } }
 
 let file = null
-const load = () => (file ||= new GLTFLoader().loadAsync(`${BASE}fighters/shared/bones.glb`).then(read).catch((e) => { file = null; throw e }))
+export const load = () => (file ||= new GLTFLoader().loadAsync(`${BASE}fighters/shared/bones.glb`).then(read).catch((e) => { file = null; throw e }))
 // all bones in one list of points, sorted by bone. Shoulder blades and collar bones become bones of their own
 function read(gltf) {
   const pieces = []
