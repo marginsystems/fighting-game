@@ -8,6 +8,7 @@ import { readTakes, clean } from '../anim/mocap/takes.js'
 import { jointOf } from '../anim/mocap/joints.js'
 import { nameBones } from './actor/names.js'
 import { growStrands } from './actor/strands.js'
+import { mendSeams } from './actor/seams.js'
 import { Ground } from './actor/ground.js'
 import { splitActor, ball } from './actor/parts.js'
 import { paintActor } from './actor/paint.js'
@@ -63,7 +64,7 @@ export class MocapBody {
     Object.assign(this, nameBones(actor.bones)); if (look.shape && !actor.shaped) this.reshape(actor, look.shape); yield; this.painted = yield* this.paint(actor, look); yield; const all = yield* splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, this.painted.shares); this.under = all.find((p) => p.kind === 'under'); this.parts = all.filter((p) => p !== this.under)
     yield; this.relief = yield* bakeActor(renderer, this.parts, ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR', 'root', 'chest', 'neck', 'head'].map((n) => actor.bones[actor.index.get(jointOf(n))].p), { normal: this.painted.normal, zone: this.painted.zone, mask: this.painted.mask, green: look.green, relief: look.relief, size: quality === 'low' ? 1024 : 2048 }); put(this.painted.normal)
     for (const p of this.parts) Object.assign(p, { map: this.painted.map, normalMap: this.relief.texture, orm: this.painted.orm, mask: this.painted.mask })
-    yield; yield* this.loosen(look); yield
+    yield; yield* this.loosen(look); yield; yield* this.mend(look); yield
     this.lamps = Lamps.of(renderer, quality); this.eyes = this.findEyes(); this.lids = this.findLids(); yield; const mouth = yield* faceOf(this.parts, this.eyes, this.lids, this.index.get('Head'), who); if (mouth) this.parts.push(mouth); this.sockets = [0, 1].map((i) => { const e = this.eyes[i]; return e ? new THREE.Vector4(e.mid[0] + e.r * .8, e.mid[1], e.mid[2], 1 / (2 * (e.r * 1.65) ** 2)) : new THREE.Vector4(0, -9, 0, 9) }); this.mouth = { value: .35 }; this.pupil = { value: .34 }; this.lid = { value: 0 }
     yield; const home = this.hanging(); this.joints = new Joints(this.bones, this.index); this.swing = new Swing(this, look.swing); const n = this.bones.length; this.pose = new Float32Array(n * 4 * 4); this.P = this.bones.map((b) => b.p.slice()); this.D = this.bones.map(() => Q0)
     this.tPose = new THREE.DataTexture(this.pose, n, 4, THREE.RGBAFormat, THREE.FloatType); this.tPose.needsUpdate = true
@@ -101,6 +102,11 @@ export class MocapBody {
   *loosen({ strands }) {
     const part = this.parts.find((p) => p.kind === 'hair'); if (!part || !strands || this.quality === 'low') return
     const { target } = this.painted, size = target.width, data = yield* bytes(this.renderer, target, size, 2), joint = this.index.get('Head'); yield; this.loose = growStrands(part, { data, size }, this.bones[joint].p, { ...strands, joint })
+  }
+  // one tone on both sides of a seam in the picture of the skin
+  *mend({ seams }) {
+    const part = this.parts.find((p) => p.kind === 'skin'); if (!part || !seams) return
+    const { target } = this.painted, size = target.width, data = yield* bytes(this.renderer, target, size); yield; part.geometry.setAttribute('mend', new THREE.BufferAttribute(mendSeams(part, { data, size }), 3))
   }
   // small changes of the head: shape gets a point (counted from the joint of the head), its normal and its place in the picture, and gives the new place
   reshape(actor, shape) {

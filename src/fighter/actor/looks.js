@@ -33,7 +33,7 @@ export const LOOKS = {
   // edge: strength of the light around the edges (warm on the side of the pour, cool on the other) and how narrow it is, relief: see bake.js
   // level: the eyes look out of the middle of their lids (a ball that sits deep), a number: and stay so many radians farther below the upper lid, moods: what this face shows in its own way (see shared/face.js). Hers keeps its mouth shut: with the common ones she pulled a crooked sneer in every close-up
   sable: {
-    green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 2.2, thin: 520, fly: 760 },
+    green: 1, rim: [[1.3, 1.6, 2.1], [2.7, 1.45, .7]], fill: 1.15, edge: [.10, .22, 3.2], front: [.75, .5, .7, 2.7], strands: { top: .15, locks: 1.5, slim: .62, thin: 620, down: 2600, fly: 760, ears: [.024, .084, .088, .024] }, seams: true,
     swing: { skirt: { part: 'cloth', box: [790, 473, 1397, 727], tuck: [861, -9, 1385, 190], rows: [.95, .87, .79, .71], cols: 12, near: ['pelvis', 'thigh_r', 'thigh_l', 'calf_r', 'calf_l'], shape: 170, lift: 1, drag: 6, g: 1.5, gap: .05, slack: .5, wide: 1.9, long: 1.45, short: .55, most: .11, back: .012 } },
     moods: {
       rage: { brow_down: 1, snarl: .12, lips_tight: .70, blinkL: .20, blinkR: .20 }, effort: { brow_down: .80, snarl: .14, lips_tight: .62, blinkL: .20, blinkR: .20 }, pain: { brow_down: .90, snarl: .28, mouth_wide: .30, jaw: .16, blinkL: .78, blinkR: .88 },
@@ -146,7 +146,9 @@ const FRONT = (kind) => /* glsl */`
 // beside lamps and machines the light of the hall can come from everywhere at once and wash every shape away: more than usual counts only a little
 const CALM = 'float room = luminance(amb); if (room > uCalm) c *= (uCalm + (room - uCalm) * .25) / room;'
 // how large a metre is in the picture: 1 when two metres fill its height
-const NEAR = { vtop: (kind) => '#ifndef CASTER\nvarying float vNear;\n#endif\n' + (kind === 'hair' ? STRAND.vtop : ''), vertex: (kind) => '#ifndef CASTER\nvNear = projectionMatrix[1][1] / max(length((modelViewMatrix * vec4(transformed, 1.)).xyz), .1);\n#endif\n' + (kind === 'hair' ? STRAND.vertex : '') }
+// the tone at the seams (seams.js). A body without these numbers has zeros here: no change
+const MEND = { vtop: '#ifndef CASTER\nattribute vec3 mend; varying vec3 vMend;\n#endif\n', vertex: '#ifndef CASTER\nvMend = mend;\n#endif\n', top: '#ifndef CASTER\nvarying vec3 vMend;\n#endif\n' }
+const NEAR = { vtop: (kind) => '#ifndef CASTER\nvarying float vNear;\n#endif\n' + (kind === 'hair' ? STRAND.vtop : kind === 'skin' ? MEND.vtop : ''), vertex: (kind) => '#ifndef CASTER\nvNear = projectionMatrix[1][1] / max(length((modelViewMatrix * vec4(transformed, 1.)).xyz), .1);\n#endif\n' + (kind === 'hair' ? STRAND.vertex : kind === 'skin' ? MEND.vertex : '') }
 // gums, tongue and the skin of the mouth are soft and dull, only the teeth shine
 const MOUTH = 'if (vMap.y > .5) { S.rough = .58; S.film = .12; S.cav = .22; S.ao = max(S.ao, .30 * uMouth); S.thin = .5; S.col *= vec3(1.5, 1.15, 1.1); }'
 // A head without lids that move: a closing lid is drawn on the ball: skin with a fold above and a dark line of lashes at the edge that comes down
@@ -157,13 +159,14 @@ const LID = (skin) => /* glsl */`
 const SHARE = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
 export const CHAPTER = {
   sable: {
-    ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : ''}`,
+    ...NEAR, top: (kind) => `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
     cut: (kind) => (SHARE[kind] ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif` : ''),
     hurt: (kind) => (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) + (kind === 'skin' ? /* glsl */`if (vRest.y < .3) {          // between boot and guard: a dark wrap, no bare ankle
   float turn = fract(vRest.y * 62. + vRest.x * 9. - vRest.z * 7. + .5 * noise3(vRest * 21.)), edge = smoothstep(0., .22, turn) * (1. - .45 * smoothstep(.7, 1., turn)), weave = noise3(vRest * vec3(900., 1500., 900.));
   S.col = vec3(.020, .023, .036) * (.62 + .76 * weave) * mix(.35, 1., edge); S.rough = .93; S.ao *= mix(.5, 1., edge); S.cav *= .5;
 } else {
   float b = 0.; for (int i = 0; i < 10; i++) { vec3 d = vRest - uBlush[i].xyz; b = max(b, exp(-dot(d, d) * uBlush[i].w)); }
+  S.col *= 1. + vMend;
   S.col *= mix(vec3(1.), vec3(1.05, .80, .76), b * (.55 + .5 * spot)) * mix(vec3(1.), vec3(.86, .72, .68), baked.b * .6);
   // folds that come and go with the mood: two between the brows, some across the root of the nose, one from the wing of the nose to the corner of the mouth. a: aside, v: above the eyes, in half distances between them
   if (uFaceAt.w * head > .01 && vRest.x > 0.) {

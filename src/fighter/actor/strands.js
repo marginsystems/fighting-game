@@ -9,9 +9,9 @@ import { add, sub, mad, dot, cross, unit, len, clamp, lerp, smooth, chance } fro
 const GRID = 1024, STEP = .004, DOWN = [0, -1, 0]
 
 /* part: the hair from splitActor, way: { data, size } bytes of the mask picture (r, g = cos and sin of twice the angle, a = 1/2 marks hair), head: the joint of the head
-   o: { top: no loose edge above this height over the joint, locks: millimetres between two locks, thin: strands along the edges, fly: strands anywhere, seed } */
+   o: { top: no loose edge above this height over the joint, locks: millimetres between two locks, thin: strands along the edges, slim: width of the locks (1), down: short soft hairs along the edges, fly: strands anywhere, ears: [x, y, z, r] a ball around one ear, counted from the joint, for both sides: loose hair stays short there, seed } */
 export function growStrands(part, way, head, o = {}) {
-  const { top = .15, locks = 3, thin = 520, fly = 760, seed = 7 } = o, g = part.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, I = g.index.array, rnd = chance(seed), id = part.twin.id
+  const { top = .15, locks = 3, thin = 520, slim = 1, down = 0, fly = 760, ears = null, seed = 7 } = o, g = part.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, I = g.index.array, rnd = chance(seed), id = part.twin.id
   const at = (A, i, w = 3) => (w === 3 ? [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]] : [A[i * 2], A[i * 2 + 1]]), bell = () => (rnd() + rnd() + rnd()) / 1.5 - 1
 
   // which triangle lies at a place of the picture, and what the body is like there
@@ -58,8 +58,8 @@ export function growStrands(part, way, head, o = {}) {
     })
   }
   // a line, both of its edges in the same place. rank 0 shows first, 1 only from very near
-  function strand(all, half, rank, lift, off = [0, 0, 0]) {
-    const n = Math.min(all.length, 7), path = Array.from({ length: n }, (_, k) => all[Math.round(k * (all.length - 1) / (n - 1))]), first = base + V.p.length / 3
+  function strand(all, half, rank, lift, off = [0, 0, 0], most = 7) {
+    const n = Math.min(all.length, most), path = Array.from({ length: n }, (_, k) => all[Math.round(k * (all.length - 1) / (n - 1))]), first = base + V.p.length / 3
     path.forEach((q, k) => {
       const a = path[Math.max(0, k - 1)].p, b = path[Math.min(n - 1, k + 1)].p, d = mad([0, 0, 0], unit(sub(b, a)), 1 + rank), x = k / (n - 1), w = k === n - 1 ? 0 : half * (1 - .55 * x), p = add(mad(q.p, q.n, lift(x)), mad([0, 0, 0], off, 1 - .7 * x))
       for (const s of [-1, 1]) { V.p.push(...p); V.n.push(...q.n); V.u.push(q.u, q.v); V.s.push(...d, w * s) }
@@ -74,13 +74,18 @@ export function growStrands(part, way, head, o = {}) {
   // a path that comes out over the edge there, or nothing if the strands run along it
   const over = (e, x, inner, free, how, least = .35) => { const q = onEdge(e, x), w = along(q); if (!w) return null; const d = unit(w.way), k = dot(d, e.out); if (Math.abs(k) < least) return null; const back = trace(q, mad([0, 0, 0], d, k > 0 ? -1 : 1), inner).reverse(); return back.length < 3 ? null : fall(back, free, how) }
 
-  let left = 0, count = { locks: 0, thin: 0, fly: 0 }
-  for (const e of rim) for (left += e.l; left > 0; left -= locks * .001 * (.6 + .8 * rnd())) { const path = over(e, clamp(1 - left / e.l), .020 + rnd() * .022, .004 + .012 * rnd() ** 1.8, { sink: .2 + rnd() * .3, turn: bell() * .8, out: .06 }, .14); if (path) { lock(path, .0005 + .0016 * rnd() ** 1.6, .0004 + rnd() * .0010); count.locks++ } }
+  // beside the ear only a stub: it covers the clean edge of the shell and never lies across the ear
+  const short = (e, x, inner, free, how, least) => { const path = over(e, x, inner, free, how, least); return path && ears && path.some((q) => q.free && Math.hypot(q.p[0] - head[0] - ears[0], q.p[1] - head[1] - ears[1], Math.abs(q.p[2] - head[2]) - ears[2]) < ears[3]) ? over(e, x, inner, .0035, how, least) : path }
+
+  let left = 0, count = { locks: 0, thin: 0, down: 0, fly: 0 }
+  for (const e of rim) for (left += e.l; left > 0; left -= locks * .001 * (.6 + .8 * rnd())) { const path = short(e, clamp(1 - left / e.l), .020 + rnd() * .022, .004 + .012 * rnd() ** 1.8, { sink: .2 + rnd() * .3, turn: bell() * .8, out: .06 }, .14); if (path) { lock(path, (.0005 + .0016 * rnd() ** 1.6) * slim, .0004 + rnd() * .0010); count.locks++ } }
   const whole = rim.reduce((s, e) => s + e.l, 0), any = () => { let x = rnd() * whole; for (const e of rim) { if ((x -= e.l) <= 0) return e } return rim[0] }
   for (let k = 0; rim.length && k < thin; k++) {
-    const path = over(any(), rnd(), .02 + rnd() * .03, .006 + .026 * rnd() ** 2, { sink: .1 + rnd() * .6, turn: bell() * 1.3, out: .1 + rnd() * .4 }, .08); if (!path) continue; const many = 1 + Math.floor(rnd() ** 2 * 3.5), up = .0006 + rnd() * .0018
+    const path = short(any(), rnd(), .02 + rnd() * .03, .006 + .026 * rnd() ** 2, { sink: .1 + rnd() * .6, turn: bell() * 1.3, out: .1 + rnd() * .4 }, .08); if (!path) continue; const many = 1 + Math.floor(rnd() ** 2 * 3.5), up = .0006 + rnd() * .0018
     for (let j = 0; j < many; j++) { strand(path, .00018 + rnd() * .00020, rnd(), (x) => lerp(-.0006, up, smooth(0, .5, x)), [bell() * .002, bell() * .002, bell() * .002]); count.thin++ }
   }
+  // short soft hairs close to the skin fill the gaps between the points of the locks. They lie flat and all go nearly the same way
+  for (let k = 0; rim.length && k < down; k++) { const path = short(any(), rnd(), .012 + rnd() * .012, .004 + .009 * rnd() ** 1.4, { sink: .1 + rnd() * .3, turn: bell() * .5, out: -.05 }, .08); if (path) { strand(path, .00012 + rnd() * .00014, rnd() * .6, () => -.0002, [0, 0, 0], 4); count.down++ } }
   // strands that stand off anywhere, more of them from the larger triangles
   const size = []; let sum = 0; for (let t = 0; t < I.length; t += 3) { sum += len(cross(sub(at(P, I[t + 1]), at(P, I[t])), sub(at(P, I[t + 2]), at(P, I[t])))); size.push(sum) }
   for (let k = 0; k < fly; k++) {
