@@ -13,13 +13,13 @@ export function installedRoster(manifest) {
 
 // Keep the live pair intact until both fighters are ready. A body may move to
 // the other side, but a mirror match needs two independent rigs and materials.
-// ready(bodies, wanted): what newcomers need before they can be shown. Meanwhile the live pair goes on; wanted() turns false when somebody else was chosen.
+// ready(bodies, wanted, free): what newcomers need before they can be shown. Meanwhile the live pair goes on; wanted() turns false when somebody else was chosen, free() is waited for between two steps of somebody who is made ahead.
 // settle: ms before a choice that replaces an unfinished one starts to load, so that running past four names does not load four fighters.
 // keep: how many finished bodies may wait unseen. A body takes one to three seconds to make, so nobody who has been here is thrown away while there is room,
-// and soon(ids) makes the ones who may be chosen next, one after the other, whenever nobody waits for a choice. most: how many bodies may exist at the same time
+// and soon(ids) makes the ones who may be chosen next, one after the other, whenever nobody waits for a choice and nobody fights (hold). most: how many bodies may exist at the same time
 export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep = 0, most = Infinity, fetch = null } = {}) {
   let current = null          // { ids, jobs: [{ id, actor, failed, used, fit }], answer }. used: settles when nobody makes this body ready any more, fit: it can be shown
-  let spare = [], early = null, wishes = [], round = [], working = false, closed = false, places = keep          // jobs that nobody asks for now, the one that is made ahead, who else may be wanted soon
+  let spare = [], early = null, wishes = [], round = [], working = false, closed = false, held = false, waits = [], places = keep          // jobs that nobody asks for now, the one that is made ahead, who else may be wanted soon
   const job = (id) => { const j = { id, actor: (async () => load(id))(), failed: false }; j.actor.catch(() => { j.failed = true }); return j }
   const end = (j) => { j.actor.then(async (h) => { await j.used; h.body.dispose() }, () => {}) }
   // the oldest go first, and a second body of the same fighter before anybody else
@@ -44,7 +44,7 @@ export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep 
       const seats = ids.map((id) => { const at = stock.findIndex((h) => h.id === id); return at >= 0 ? stock.splice(at, 1)[0] : id })
       const take = (list, id) => { const at = list.findIndex((j) => j.id === id && !j.failed); return at < 0 ? null : list.splice(at, 1)[0] }
       const seat = seats.map((h) => {
-        if (typeof h !== 'string') return null; let j = take(left, h) || take(spare, h); if (!j && early?.id === h && !early.failed) { j = early; early = null } if (j) jobs.push(j); return j
+        if (typeof h !== 'string') return null; let j = take(left, h) || take(spare, h); if (!j && early?.id === h && !early.failed) { j = early; early = null; wake() } if (j) jobs.push(j); return j
       })
       rest(left)
       const missing = seats.filter((h, i) => typeof h === 'string' && !seat[i]).length; if (missing) trim(Math.min(places, most - cast.length - jobs.length - missing))
@@ -77,19 +77,24 @@ export function pairLoader(cast, load, swap, ready = null, settle = 250, { keep 
   async function work() {
     if (working) return; working = true
     try {
-      while (wishes.length && !current && !closed) {
+      while (wishes.length && !current && !closed && !held) {
         const id = wishes.shift(); if (here(id)) continue
         const full = Math.min(keep, most - cast.length) - 1; while (spare.length > full && spare.some((j) => !round.includes(j.id))) end(spare.splice(spare.findIndex((j) => !round.includes(j.id)), 1)[0]); if (spare.length > full) break
         const j = early = job(id), then = wishes.find((k) => !here(k)); if (then) fetch?.(then)          // the files of the next one come meanwhile
         try {
-          const h = await j.actor
-          if (early === j && ready) { const run = ready([h.body], () => !closed); j.used = Promise.allSettled([run]); j.fit = run; await run }
+          const h = await j.actor; await free(j)
+          if (early === j && ready) { const run = ready([h.body], () => !closed, () => free(j)); j.used = Promise.allSettled([run]); j.fit = run; await run }
         } catch { if (early === j) early = null; continue }          // whoever is really wanted is asked for once more, and then the player is told
         if (early === j) { early = null; j.fit = true; rest([j]) }
       }
     } finally { working = false }
   }
+  // on: somebody fights. Making a body takes the card from the picture, on a slow machine .2 to .5 s at a time, so nobody is made ahead until the fight is over. Whoever is chosen comes at once all the same
+  // free(job): waits as long as somebody fights and nobody has asked for this one
+  function hold(on) { if (held === !!on) return; held = !!on; if (held) return; wake(); work() }
+  function wake() { for (const go of waits.splice(0)) go() }
+  async function free(j) { while (held && !closed && early === j) await new Promise((go) => waits.push(go)) }
   // room: how many may go on waiting until the next soon(). Without a number: the ring is closed
-  function thin(room = -1) { wishes = []; places = Math.max(0, room); if (room < 0) { closed = true; if (early) end(early); early = null; cancel() } trim() }
-  return { preparePair, cancel, soon, thin, waiting: () => spare.map((j) => j.id) }
+  function thin(room = -1) { wishes = []; places = Math.max(0, room); if (room < 0) { closed = true; hold(false); if (early) end(early); early = null; cancel() } trim() }
+  return { preparePair, cancel, soon, thin, hold, waiting: () => spare.map((j) => j.id) }
 }

@@ -86,18 +86,18 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   }, dress, undefined, { ...waiting(quality), fetch: fetchFighter })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
-  async function dress(bodies, wanted) {
-    const { ahead } = world, room = new THREE.WebGLRenderTarget(8, 8)
+  async function dress(bodies, wanted, free = null) {
+    const { ahead } = world, pause = async () => { await breath(); await free?.() }, room = new THREE.WebGLRenderTarget(8, 8)
     const unseen = (part) => ahead.dry(() => {
       const old = gl.getRenderTarget(); for (const b of bodies) { scene.add(b.group); post.motion?.add(b.group); b[part]?.warm?.(true); b.update(0, 0) }
       try { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }) } finally { for (const b of bodies) { b[part]?.warm?.(false); post.motion?.drop(b.group); scene.remove(b.group) } gl.setRenderTarget(old) }
     })
     try {
-      await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await breath(); await b.inside?.preload?.() }
+      await unseen('wounds'); const first = gl.info.programs.slice(); for (const b of bodies) { await pause(); await b.inside?.preload?.() }
       // their pictures go to the card one by one, or the first picture with them in it stands still for up to .4 s
       const pictures = new Set(); for (const b of bodies) b.group.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v) })
-      for (const t of pictures) { await breath(); if (!wanted()) return; gl.initTexture(t) }
-      for (const part of ['inside', 'fire']) { await breath(); if (!wanted()) return; await unseen(part) }
+      for (const t of pictures) { await pause(); if (!wanted()) return; gl.initTexture(t) }
+      for (const part of ['inside', 'fire']) { await pause(); if (!wanted()) return; await unseen(part) }
       const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
       await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
     } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
@@ -138,7 +138,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
-    aim, skills, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, waiting: loader.waiting, melt,
+    aim, skills, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by

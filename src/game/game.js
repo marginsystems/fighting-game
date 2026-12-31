@@ -64,6 +64,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     act: (name, data) => flow.act(name, data),
     // one picture. real: seconds since the last one
     tick(real) {
+      const { place, kind } = this.flow || {}; world.hold?.(!this.paused && (place === 'names' || (place === 'fight' && kind !== 'training')))          // names: both are chosen and announced, the fight begins in a moment. The choice itself is 'select'. The practice world is no fight: there one changes the fighter all the time
       const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(real, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase)); if (tired && (this.paused || this.flow?.place === 'title')) { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
       if (this.paused) { finger = 0; keep(() => flow.update(real)); keep(signs); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => world.update(m, left / DT, 0, 0, 0, cinema.over)); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys

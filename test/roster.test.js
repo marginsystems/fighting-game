@@ -132,3 +132,19 @@ test('one who cannot be made ahead is asked for again when somebody wants him, a
   let offline = true; const r = kept({ keep: 6 }, async (id) => { if (offline) throw new Error('offline'); return actor(id) }); r.soon(['vesper']); await r.calm(); assert.deepEqual(r.waiting(), []); offline = false; assert.ok(await r.go('vesper', 'sable')); assert.equal(r.asked.length, 2)
   r.soon(['flint', 'wren']); r.thin(); await r.calm(); assert.deepEqual(r.waiting(), []); assert.equal(r.alive(), 2)
 })
+
+test('nobody is made ahead while somebody fights, one who is half done waits, and a choice does not wait for the end of the fight', async () => {
+  const doors = {}, dressed = [], r = kept({ keep: 6 }, (id) => new Promise((done) => { doors[id] = () => done(actor(id)) }), async (bodies) => { dressed.push(bodies.length) })
+  r.soon(['vesper', 'flint', 'wren']); await r.calm(); assert.deepEqual(r.asked, ['vesper']); r.hold(true); doors.vesper(); await r.calm(); assert.deepEqual(r.asked, ['vesper'], 'nobody new'); assert.equal(dressed.length, 0, 'and no shaders for the one who is there')
+  const mine = r.go('vesper', 'sable'); await r.calm(); assert.ok(await mine, 'chosen: at once'); assert.equal(r.stand(), 'vesper sable'); assert.equal(dressed.length, 1); await r.calm(); assert.deepEqual(r.asked, ['vesper'])
+  r.hold(false); await r.calm(); assert.deepEqual(r.asked, ['vesper', 'flint'], 'after the fight it goes on'); r.hold(true); doors.flint(); await r.calm(); r.hold(false); await r.calm(); assert.deepEqual(r.asked, ['vesper', 'flint', 'wren']); doors.wren(); await r.calm(); assert.deepEqual(r.waiting().sort(), ['flint', 'mako', 'wren'])
+  r.soon(['bram']); await r.calm(); r.hold(true); doors.bram(); await r.calm(); r.thin(); await r.calm(); assert.deepEqual(r.waiting(), [], 'the ring can be closed in the middle of a fight'); assert.equal(r.alive(), 2)
+})
+
+test('shaders that were begun before the fight stop between two steps, and go on at once for whoever is chosen', async () => {
+  const steps = [], ready = async (bodies, wanted, free) => { for (let i = 0; i < 6; i++) { steps.push(i); await new Promise((done) => setTimeout(done, 1)); await free?.() } }, r = kept({ keep: 6 }, actor, ready), some = async (n) => { while (steps.length < n) await new Promise((done) => setTimeout(done)) }
+  r.soon(['vesper']); await some(2); r.hold(true); await r.calm(); const at = steps.length; assert.ok(at < 6); await r.calm(); assert.equal(steps.length, at, 'it waits in the middle'); assert.deepEqual(r.waiting(), [])
+  assert.ok(await r.go('vesper', 'sable'), 'chosen in the fight'); assert.equal(steps.length, 6); assert.equal(r.stand(), 'vesper sable')
+  r.hold(false); r.soon(['flint']); await some(8); r.hold(true); await r.calm(); r.hold(false); await some(12); await r.calm(); assert.ok(r.waiting().includes('flint'), 'after the fight it is finished')
+  r.soon(['wren']); await some(14); r.hold(true); await r.calm(); r.thin(); await r.calm(); assert.equal(r.alive(), 2, 'closed in the middle: nobody is left behind')
+})
