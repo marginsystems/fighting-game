@@ -24,7 +24,16 @@ const reed = {
 const knots = new Set([1, 6, 7, 10, 14])
 const wraps = new Set([0, 1, 4, 6, 8, 10, 12, 13])
 const beards = new Set([0, 3, 5, 9, 12])
-const calm = ['fold', 'talk', 'stand', 'no', 'clap', 'stand', 'talk']
+// A favourite gesture, the first reaction to a fright and the answer.
+// Vary these on subsequent cues so neighbours don't move as a chorus.
+const habits = [
+  ['fold', 'back', 'shout'], ['talk', 'mouth', 'clap'], ['stand', 'ward', 'both'],
+  ['no', 'mouth', 'clap'], ['clap', 'back', 'fist'], ['stand', 'mouth', 'shout'],
+  ['talk', 'ward', 'wave'], ['fold', 'gasp', 'clapup'], ['talk', 'back', 'clap'],
+  ['no', 'ward', 'fist'], ['stand', 'gasp', 'both'], ['clap', 'mouth', 'shout'],
+  ['stand', 'back', 'clapup'], ['no', 'mouth', 'clap'], ['fold', 'gasp', 'wave'],
+]
+const calm = ['stand', 'talk', 'fold', 'no', 'stand', 'clap', 'talk']
 const reactions = {
   gasp: ['gasp', 'mouth', 'ward', 'mouth'],
   cheer: ['clap', 'fist', 'both', 'shout', 'clapup', 'wave'],
@@ -35,6 +44,7 @@ const reactions = {
 const underBrim = { gasp: ['back', 'mouth'], cheer: ['shout', 'clap'], clap: ['clap'] }
 function reaction(p, name) {
   if (name === 'chant') return reed[p.row] ? 'clap' : p.row % 3 ? 'chant' : 'pair'
+  if (p.cues % 2 && name !== 'clap') return habits[p.row][name === 'gasp' ? 1 : 2]
   const actions = (reed[p.row] ? underBrim : reactions)[name]
   const action = actions[p.serial % actions.length]
   // Keep the overhead clap's inward swing clear of the temples on the
@@ -144,7 +154,7 @@ void main(){
   }
   float occlusion = mask.r*mix(.66,1.,mask.g);
   float roughness = id==5 ? .39 : .77;
-  if(id==0 || id==2 || id==10){
+  if(id==0 || id==10){
     // The shared worker atlas includes coal soot. Lift its midtones on
     // skin without lifting the eyes, brows or the shadows of the folds.
     float skin = tex.a*smoothstep(.055,.21,tex.g);
@@ -152,6 +162,12 @@ void main(){
     albedo = mix(albedo,clean*dye.rgb*vec3(2.24,2.41,2.48),skin);
     occlusion = mix(occlusion,1.,.61);
     roughness = mix(.33,.56,tex.a);
+  }else if(id==2){
+    // The worker atlas is grey glove leather. Keep the underlying creases
+    // but scatter the lanterns across skin instead of flashing on the tips.
+    albedo = dye.rgb*(.48+1.22*tex.g);
+    occlusion = mix(occlusion,1.,.61);
+    roughness = .81;
   }
   if(id==0){
     // Keep the close crop fixed to the skull under turns. The packed face
@@ -167,12 +183,12 @@ void main(){
     occlusion *= 1.-.31*style.x*smoothstep(-.174,-.068,cut.y);
     roughness -= .035*hair;
   }
-  float wet = smoothstep(.12,.85,n.y)*mask.g*rain;
+  float wet = smoothstep(.12,.85,n.y)*mask.g*rain*(id==2 ? .32 : 1.);
   float alley = smoothstep(3.6,5.7,-streetAt.z);
   roughness = clamp(roughness+.12*(.45-tex.g)-.18*wet+.09*alley,.31,.9);
   occlusion *= 1.-.24*alley;
   occlusion *= mix(.30,.92,smoothstep(.0,1.1,streetAt.y))*(inside ? .28 : 1.);
-  pixel = vec4(illuminate(streetAt,n,albedo*occlusion,roughness),1.);
+  pixel = vec4(illuminate(streetAt,n,albedo*occlusion,roughness,id==2 ? .19 : 1.),1.);
 }`
 
 // A face crossing a part boundary must be removed as one triangle.
@@ -190,18 +206,54 @@ export function spectatorFaces(index, part) {
   return result.subarray(0, n)
 }
 
-function bodies(source, type, people, material) {
+// The work gloves were padded over the hand and the jackets hung loose.
+// Tailor the cuffs to the wrist, overlap the forearm inside the sleeve and
+// round off the extra length beyond the last joint. Keep the palm intact.
+function fitHands(p, part, rig, bind) {
+  const wrist = bind[rig.bones.indexOf('hand_l')]
+  const ends = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(finger => {
+    const j = rig.bones.indexOf(finger + '_03_l')
+    return { joint: bind[j], axis: bind[j].clone().sub(bind[rig.up[j]]).normalize() }
+  })
+  const v = new THREE.Vector3(), delta = new THREE.Vector3()
+  for (let i = 0; i < part.length; i++) {
+    if (part[i] !== 2 && part[i] !== 3) continue
+    v.fromArray(p, 3*i)
+    const sign = Math.sign(v.x)
+    v.x = Math.abs(v.x)
+    const distance = v.x - wrist.x
+    if (distance < -.115) continue
+    if (part[i] === 3 || distance < .021) {
+      const sleeve = part[i] === 3
+      const amount = sleeve ? smoothstep(distance, -.115, -.022) : 1 - smoothstep(distance, -.023, .021)
+      v.x += (sleeve ? .009 : -.021)*amount
+      v.y += (v.y-wrist.y)*(sleeve ? -.39 : .12)*amount
+      v.z += (v.z-wrist.z)*(sleeve ? -.39 : .12)*amount
+    } else if (distance > .12 || v.z-wrist.z > .046) {
+      let tip = ends[0]
+      for (const end of ends) if (v.distanceToSquared(end.joint) < v.distanceToSquared(tip.joint)) tip = end
+      const length = Math.max(0, delta.subVectors(v, tip.joint).dot(tip.axis))
+      v.addScaledVector(tip.axis, -.33*length)
+    }
+    v.x *= sign
+    v.toArray(p, 3*i)
+  }
+}
+
+function bodies(source, type, people, material, rig, bind) {
   const t = source.types[type], g = new THREE.InstancedBufferGeometry()
   const attr = (name, Type, key, size, normalized = false) => {
     const data = source.read(Type, t[key], t.points * size)
     g.setAttribute(name, new THREE.BufferAttribute(data, size, normalized))
     return data
   }
-  const p = attr('position', Float32Array, 'place', 3)
+  const p = source.read(Float32Array, t.place, t.points*3).slice()
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3))
   attr('uv', Uint16Array, 'uv', 2, true)
   attr('bones', Uint8Array, 'bones', 4)
   attr('weights', Uint8Array, 'weights', 4, true)
   const part = attr('part', Uint8Array, 'part', 1)
+  fitHands(p, part, rig, bind)
   // Strip all factory equipment from the triangle list, including the lamps.
   const index = source.read(Uint16Array, t.index, t.triangles * 3)
   g.setIndex(new THREE.BufferAttribute(spectatorFaces(index, part), 1))
@@ -339,6 +391,88 @@ function headwear(people, uniforms, head, simple) {
   return mesh
 }
 
+// Keep the recorded torso, clavicles and footwork. The factory clap's arm
+// keys mix a guard with an aim, so neither the wrists nor the palms meet.
+// Solve in chest space, before blending into or out of a gesture. The same
+// contact then survives head tracking, torso sway, mirroring and reflection.
+function applause(rig, rest, moves) {
+  const id = name => rig.bones.indexOf(name)
+  const v = () => new THREE.Vector3()
+  const axis = v(), pole = v(), upper = v(), lower = v(), scratch = v()
+  const x = v(), y = v(), z = v(), basis = new THREE.Matrix4()
+  const shoulder = new THREE.Quaternion(), elbow = new THREE.Quaternion(), hand = new THREE.Quaternion()
+  const arms = rest.map(bind => ['l', 'r'].map(side => {
+    const wrist = id('hand_' + side), fore = rig.up[wrist], arm = rig.up[fore], collar = rig.up[arm]
+    const a = v().subVectors(bind[fore], bind[arm]), b = v().subVectors(bind[wrist], bind[fore])
+    const length = a.length(), reach = b.length()
+    const thumb = id('thumb_01_' + side)
+    // The relaxed thumb projects further through the contact plane than
+    // the palm. Abduct at its base just enough to clear the opposite hand.
+    const ray = v().subVectors(bind[id('thumb_03_' + side)], bind[thumb])
+    const flat = ray.clone()
+    flat.y = bind[wrist].y - bind[thumb].y
+    const clear = new THREE.Quaternion().setFromUnitVectors(ray.normalize(), flat.normalize())
+    return { sign: side === 'l' ? 1 : -1, arm, collar, fore, wrist, thumb, clear, index: id('index_01_' + side),
+      length, reach, a: a.normalize(), b: b.normalize() }
+  }))
+  // Wrist to contact plane in metres, measured at the skinned palm pads
+  // of the five bodies with the fingers tilted into the clap.
+  const pad = [.040, .037, .036, .023, .035]
+  const fingers = rig.bones.map((_, j) => new THREE.Quaternion().fromArray(moves.talk.joints, 4*j).normalize())
+  const first = id('index_01_l')
+  return function gesture(p, t, phase) {
+    const pose = p.pose, raised = p.move === moves.clapup
+    const clap = p.move === moves.clap || raised
+    const idle = p.move === moves.stand || p.move === moves.no || p.move === moves.fold
+    // The standing clips carry tight fighting fists. Borrow the relaxed
+    // finger articulation from the same rig's conversation take.
+    if (idle) {
+      const relax = (p.move === moves.fold ? .31 : .65) + .12*p.seed + .065*Math.sin(phase*2)
+      for (let j = first; j < pose.length; j++) pose[j].slerp(fingers[j], relax)
+    }
+    if (!clap) return
+
+    // A short contact, quick rebound and an accelerating closing stroke.
+    // Only chanting locks to the beat. Let the stronger hand travel further.
+    const cycle = t / (raised ? .5 : .4) + (p.beat ? 0 : .064*Math.sin(phase*3.1))
+    const u = cycle - Math.floor(cycle)
+    const open = 1 - (1 - clamp((u-.055)/.5, 0, 1))**2 - clamp((u-.555)/.405, 0, 1)**2
+    const span = open*(.115 + .06*p.seed + .019*Math.sin(phase*4))
+    const height = (raised ? .344 : -.185) + .067*p.seed + .015*Math.sin(phase*2.1) - .023*open
+    const centre = .029*Math.sin(phase*1.5) + .19*span*p.flip
+    const press = .07 - .18*open
+    const bind = rest[p.type]
+    for (const { sign, arm, collar, fore, wrist, index, thumb, clear, length, reach, a, b } of arms[p.type]) {
+      // Stagger the wrists so the palm pads overlap and the thumbs pass
+      // beside one another. The fingers lead slightly at impact.
+      const tilt = (raised ? 1.24 : .64) + .24*p.seed + .22*sign + .06*Math.sin(phase*2.7)
+      const s = Math.sin(tilt), c = Math.cos(tilt)
+      x.set(-Math.sin(press), sign*s*Math.cos(press), sign*c*Math.cos(press))
+      y.set(sign*Math.cos(press), s*Math.sin(press), c*Math.sin(press))
+      hand.setFromRotationMatrix(basis.makeBasis(x, y, z.crossVectors(x, y)))
+      pose[thumb].slerp(clear, 1 - .58*open)
+      axis.set(centre + sign*(pad[p.type] + span), bind[arm].y + height - .015*sign,
+        (raised ? .156 : .266) + .018*sign - .026*open)
+      axis.sub(scratch.subVectors(bind[arm], bind[collar]).applyQuaternion(pose[collar]).add(bind[collar]))
+      const distance = Math.min(axis.length(), .995*(length + reach))
+      axis.normalize()
+      pole.set(sign*(raised ? 1 : .42), raised ? -.26 : -1, .21)
+      pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+      const along = (length*length - reach*reach + distance*distance)/(2*distance)
+      upper.copy(axis).multiplyScalar(along).addScaledVector(pole, Math.sqrt(Math.max(0, length*length - along*along)))
+      lower.copy(axis).multiplyScalar(distance).sub(upper).normalize()
+      shoulder.setFromUnitVectors(a, upper.normalize())
+      // Match forearm roll to the open palm. Express the solved rotations
+      // relative to their parents without translating or stretching a bone.
+      elbow.setFromUnitVectors(scratch.copy(b).applyQuaternion(hand), lower).multiply(hand)
+      pose[arm].copy(pose[collar]).invert().multiply(shoulder)
+      pose[fore].copy(shoulder).invert().multiply(elbow)
+      pose[wrist].copy(elbow).invert().multiply(hand)
+      for (let j = index; j < thumb; j++) pose[j].slerp(fingers[j], .24*open)
+    }
+  }
+}
+
 export function createAudience({ group, uniforms, file, near, textures, simple }) {
   const crowd = new THREE.Group()
   crowd.name = 'market-audience'
@@ -354,6 +488,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     roots: m.place.map(off => rig.read(Float32Array, off, (m.frames + 1) * 4))
   }]))
   const rest = rig.types.map(t => t.joints.map(j => new THREE.Vector3(...j)))
+  const gesture = applause(rig, rest, moves)
   const rotations = () => rig.bones.map(() => new THREE.Quaternion())
   const people = places.slice(0, simple ? 12 : places.length).map(([x, z, type, dye], row) => {
     const seed = (row * .618034 + .17) % 1, flip = row % 2 ? 1 : -1
@@ -370,7 +505,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     uniforms: { ...uniforms, poses: { value: poses }, weave: { value: textures.color },
       relief: { value: textures.normal }, shadeMap: { value: textures.mask } }
   })
-  rig.types.forEach((_, type) => crowd.add(bodies(source, type, people, material)))
+  rig.types.forEach((_, type) => crowd.add(bodies(source, type, people, material, rig, rest[type])))
 
   const hats = headwear(people, { ...uniforms, poses: { value: poses } }, head, simple)
   crowd.add(hats)
@@ -408,10 +543,17 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
   const next = new THREE.Quaternion(), gaze = new THREE.Quaternion(), angles = new THREE.Euler()
   const offset = new THREE.Vector3(), matrix = new THREE.Matrix4(), root = new THREE.Vector4()
   function play(p, name, fade, duration, start = time) {
+    // A second call for applause should extend a spectator's current beat
+    // without freezing their hands mid-stroke and restarting the clip.
+    if (fade && !p.beat && duration !== Infinity && p.move === moves[name] && !p.move.once) {
+      p.until = start + duration
+      return
+    }
     if (fade) {
       for (let j = 0; j < count; j++) p.from[j].copy(p.pose[j])
       p.start.copy(p.root)
     }
+    if (fade && (p.move === moves.clapup || name === 'clapup')) fade = Math.max(fade, .33)
     p.move = moves[name]
     p.beat = duration === Infinity
     p.fade = fade
@@ -431,8 +573,12 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     if (blend < 1) p.root.lerp(p.start, 1 - blend)
     const bind = rest[p.type], phase = time * p.pace + p.row * 1.713
     for (let j = 0; j < count; ++j) {
-      const q = p.pose[j], parent = rig.up[j], key = 4 * (a * count + j)
+      const q = p.pose[j], key = 4 * (a * count + j)
       q.fromArray(turn, key).normalize().slerp(next.fromArray(turn, key + 4 * count).normalize(), f)
+    }
+    gesture(p, t, phase)
+    for (let j = 0; j < count; ++j) {
+      const q = p.pose[j], parent = rig.up[j]
       if (blend < 1) q.slerp(p.from[j], 1 - blend)
       if (parent < 0) {
         world[j].copy(q)
@@ -479,7 +625,8 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
       p.power = p.hitX = 0
       p.pending = p.follow = null
       p.serial = p.row
-      play(p, calm[p.row % calm.length], 0, 1.4 + p.seed * 5)
+      p.cues = 0
+      play(p, habits[p.row][0], 0, 1.4 + p.seed * 5)
       pose(p)
     }
     poses.needsUpdate = true
@@ -496,7 +643,11 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
           play(p, p.follow, .28, 1.25 + p.seed)
           p.follow = null
         } else if (p.seed < chant) play(p, reaction(p, 'chant'), .34, Infinity)
-        else play(p, calm[++p.serial % calm.length], .48, 3 + 3 * p.seed)
+        else {
+          p.serial++
+          const next = p.serial % 3 ? calm[p.serial % calm.length] : habits[p.row][0]
+          play(p, next, .48, 2.4 + 2.8*p.seed)
+        }
       }
       // Alternate allegiance without steering the whole crowd as a unit.
       // A nearby blow pulls attention away from that fighter briefly.
@@ -538,6 +689,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
       if (sing && (p.beat || p.pending?.hold === Infinity)) continue
       const delay = .033 + .23 * join + .024 * Math.max(0,-p.z-2)
       p.serial++
+      p.cues++
       p.pending = { at: time + delay, name: reaction(p, name), fade: fright ? .14 : .28,
         hold: sing ? Infinity : fright ? 1.5 + .68*p.seed : 1.2 + amount*1.25 + .55*p.seed }
     }
@@ -550,6 +702,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
       p.power = clamp(power,0,1.5)/(1+.32*d)
       p.hitX = x
       p.serial++
+      p.cues++
       p.pending = { at: p.hitAt, name: reaction(p, 'gasp'), fade: .12, hold: .49 + .29*p.seed }
       p.follow = reaction(p, 'cheer')
     }

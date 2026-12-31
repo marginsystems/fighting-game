@@ -28,6 +28,16 @@ function reflections(renderer, pic, bake, into) {
 
 export async function createStage({ renderer, quality = 'high', reflection = null } = {}) {
   const choice = stageChoice()
+  if (choice === 'crossing') {
+    try {
+      const { createCrossing } = await import('./crossing/index.js')
+      const crossing = await createCrossing({ renderer, quality })
+      mountChoice(choice)
+      return crossing
+    } catch (error) {
+      console.warn('The Crossing unavailable, opening Foundry', error)
+    }
+  }
   if (choice === 'night-market') {
     try {
       const { createNightMarket } = await import('./night-market/index.js')

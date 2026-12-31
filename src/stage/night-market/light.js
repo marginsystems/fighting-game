@@ -22,7 +22,7 @@ vec3 flashLight(vec3 p, vec3 n) {
   }
   return f;
 }
-vec3 illuminate(vec3 p,vec3 n,vec3 albedo,float rough){
+vec3 illuminate(vec3 p,vec3 n,vec3 albedo,float rough,float sheen){
   vec3 eye=normalize(cameraPosition-p);
   vec3 v=uFieldN[1];
   vec3 q=(clamp((p+n*.18-uFieldAt[1])/uFieldStep[1],vec3(0.),v-1.)+.5)/v;
@@ -57,7 +57,10 @@ vec3 illuminate(vec3 p,vec3 n,vec3 albedo,float rough){
   vec3 l=ray*inversesqrt(rr);
   float h=max(0.,dot(n,normalize(l+eye)));
   spec+=vec3(.694,.16,.039)*lamps*max(0.,dot(n,l))*pow(h,29.)/rr;
-  return mist(albedo*diff+spec*.73,p);
+  return mist(albedo*diff+spec*(.73*sheen),p);
+}
+vec3 illuminate(vec3 p,vec3 n,vec3 albedo,float rough){
+  return illuminate(p,n,albedo,rough,1.);
 }`
 
 // Also sampled by the eave droplets at the instant they leave the cloth.

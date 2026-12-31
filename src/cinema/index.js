@@ -1,6 +1,6 @@
 // The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot,
 // bends time, and gives the picture back. It reads the match and never changes it.
-import { needsMachine } from '../stage/choice.js'
+import { arenaOnly, needsMachine } from '../stage/choice.js'
 import { createAgain } from './again.js'
 import { releasePieces } from './pieces.js'
 import { Pieces as RecordedPieces } from './recorded_pieces.js'
@@ -63,13 +63,13 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
 
   // ---- start and end
   // Flow keeps the same finisher buttons and tape. Returning false leaves
-  // the fall to the arena camera, without building a machine in the alley.
+  // the fall to the arena camera, without building a machine on the lane.
   function available(id, m) {
     if (world.hasMage || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
-    if (world.stage?.place !== 'night-market') return true
+    if (!arenaOnly(world.stage?.place)) return true
     if (needsMachine(id) || list[id] === win_mako) return false  // his free-cast victory drops the hammer too
     // The recorded win poses hide the loser after a finisher. A fighter
-    // who fell on the street should still be there in the victory shot.
+    // who fell in the arena should still be there in the victory shot.
     return !(world.mocap && id.startsWith('win_') && needsMachine(m?.finisher))
   }
   const has = (id) => available(id, match)
@@ -189,7 +189,7 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   }
 
   const cinema = {
-    active: null, own: false, pace: 1, over: [], gore: 1, scenes: () => world.stage?.place === 'night-market' ? choices() : scenes(), has, now: () => run,
+    active: null, own: false, pace: 1, over: [], gore: 1, scenes: () => arenaOnly(world.stage?.place) ? choices() : scenes(), has, now: () => run,
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
     // every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them

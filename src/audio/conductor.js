@@ -1,5 +1,5 @@
 // Brings the parts of the sound together. Everything takes the time it happens at, so a live fight and a rendered film sound the same.
-import { activeStage, needsMachine } from '../stage/choice.js'
+import { activeStage, arenaOnly, needsMachine } from '../stage/choice.js'
 import { createFight, soundOf } from './fight.js'
 import { createPlace, outdoors } from './place.js'
 import { createMusic } from './music.js'
@@ -36,7 +36,7 @@ export function createStageSound(M) {
       if (knows(e)) fight.cast[e.side] = soundOf(e)
       // The arena camera shows a fall here. Keep the gasp and music hit
       // without calling the machine's name or starting a recorded cue plan.
-      if (name === 'finisher' && needsMachine(e.id) && activeStage() === 'night-market') {
+      if (name === 'finisher' && needsMachine(e.id) && arenaOnly(activeStage())) {
         scene.hear('cinemaEnd', e, t)
         music.first = 0
         music.hear(name, e, t)

@@ -1,6 +1,6 @@
 // Blows and bodies: turns what happens in the match into layered sound. Every call takes the time `t`, so a film renders exactly like a live fight.
 import { FIGHTERS } from '../sim/moves.js'
-import { activeStage } from '../stage/choice.js'
+import { activeStage, arenaOnly } from '../stage/choice.js'
 import { outdoors } from './place.js'
 
 const F = 1 / 60, PEAK = { whoosh_light: .092, whoosh_heavy: .162, whoosh_huge: .295, blade_air: .088, chain_air: .17 }   // where each swing is loudest
@@ -20,7 +20,7 @@ const DUCK = { light: [-2, .05, .12], lash: [-3, .05, .14], solid: [-6, .1, .22]
 export const water = (stage, x) => Math.max(0, ...(stage?.layout?.pools || []).map(([px, pz, w, d]) => 1.6 - Math.hypot((x - px) / w, Math.max(0, Math.abs(pz) - .16) / d)).map((v) => Math.min(1, v / .6)))
 
 export function createFight(M) {
-  const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null], threw = ['', ''], flying = new Map(), burning = [[], []]; let centre = 0, health = [1, 1]; const plate = outdoors(M) || activeStage() === 'night-market' ? 'debris' : 'steel'          // what Bram tears out of the floor
+  const cast = ['mako', 'sable'], swings = [null, null], feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })), grip = [null, null], threw = ['', ''], flying = new Map(), burning = [[], []]; let centre = 0, health = [1, 1]; const plate = outdoors(M) || arenaOnly(activeStage()) ? 'debris' : 'steel'          // what Bram tears out of the floor
   const pan = (x = 0) => Math.max(-1, Math.min(1, (x - centre) / 3.1)) * .55, near = (a) => 1 + (M.r() - .5) * 2 * a
   const back = (kind, t, but = []) => { const [db, hold, home] = DUCK[kind]; for (const g of ['music', 'place', 'crowd', 'body']) if (!but.includes(g)) M.duck(g, g === 'music' ? db * .55 : db, t, hold, home) }
 

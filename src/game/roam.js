@@ -7,7 +7,7 @@ export const LOW = -.45, RUN = 3.5
 const R = .32, WAYS = IN.L | IN.R | IN.U | IN.D, PLAY = IN.A | IN.B | IN.C, DANCE = IN.S          // R: how much room a body needs. PLAY: the blows one can show the others while standing there
 // Keep a body's radius inside the rails at ±5.24 and the lit paving up to z = 4.
 // The spectators reach out from z = -1.65, in front of the stalls.
-const STREET = [-4.8, 4.8, -.7, 3.6]
+const STREET = [-4.8, 4.8, -.7, 3.6], DECK = [-4.68, 4.68, -1.32, 1.32]
 // Of each arena: floors, where the middle of a body may be (left, right, back, front). things, what stands there: x, z, half as wide, half as deep, without a depth it is round. top: where the floor of the fight ends, beyond it one stands lower
 const GROUNDS = {
   // the floor of the fight, the hall in front of it, and the aisle on each side. Barrels, crates and the feet of the pillars
@@ -16,7 +16,8 @@ const GROUNDS = {
   // the pilgrims' path between the posts, the glade in front of it, and the grass beside the posts. All of it is level. The posts and a tree
   shrine: { floors: [[-7, 7, -.95, 2.6], [-11.7, 11.7, 1.9, 8.1], [-11.7, -6, -.95, 2.6], [6, 11.7, -.95, 2.6]], top: () => true,
     things: [[-5.5, .1, .5, 1.7], [5.25, .1, .5, 1.7], [10.7, 8.2, .95]] },
-  'night-market': { floors: [STREET], top: () => true, things: [] },
+  crossing: { floors: [DECK], lane: DECK, top: () => true, things: [] },
+  'night-market': { floors: [STREET], lane: STREET, top: () => true, things: [] },
 }
 let ground = GROUNDS.foundry
 // which arena stands around the fight. Said once, when it is built (src/view/world.js)
@@ -46,7 +47,7 @@ export function createRoam(random = Math.random) {
   return {
     me, get placed() { return placed },
     // somewhere on the floor in the middle, where the others see who comes
-    enter() { if (placed) return; placed = true; me.x = (random() * 2 - 1) * 3.4; me.z = random() * 2.4 + .4; me.y = 0; me.yaw = me.x > 0 ? Math.PI * .86 : Math.PI * -.14; Object.assign(me.was, { x: me.x, z: me.z, y: 0, yaw: me.yaw }) },
+    enter() { if (placed) return; placed = true; me.x = (random() * 2 - 1) * 3.4; me.z = random() * 2.4 + (ground.lane === DECK ? -1.2 : .4); me.y = 0; me.yaw = me.x > 0 ? Math.PI * .86 : Math.PI * -.14; Object.assign(me.was, { x: me.x, z: me.z, y: 0, yaw: me.yaw }) },
     rest() { me.vx = me.vz = me.speed = me.turn = 0; me.dance = false; lane = null; held = 0; Object.assign(me.was, { x: me.x, z: me.z, y: me.y, yaw: me.yaw }) },
     // one step of the rules. Returns what the match may hear of the buttons
     step(keys, f, people = []) {
@@ -78,16 +79,17 @@ export function createRoam(random = Math.random) {
 const LATE = .14, ON = .18
 // A visitor may be in a much larger hall. Keep the original samples and
 // limit only the displayed target, including the short lead after a gap.
-// Project along the ray from the middle of the street. Clamping each
+// Project along the ray from the middle of the lane. Clamping each
 // axis separately would pile everyone beyond the two rails in one corner.
-const mid = (STREET[2] + STREET[3]) / 2
 function guest(x, z) {
-  const k = Math.max(Math.abs(x) / STREET[1], Math.abs(z - mid) / (STREET[3] - mid))
+  const [l, r, b, f] = ground.lane
+  const mid = (b + f) / 2
+  const k = Math.max(Math.abs(x) / r, Math.abs(z - mid) / (f - mid))
   if (k <= 1) return [x, z]
-  return [clamp(x / k, STREET[0], STREET[1]), clamp(mid + (z - mid) / k, STREET[2], STREET[3])]
+  return [clamp(x / k, l, r), clamp(mid + (z - mid) / k, b, f)]
 }
 export class Trace {
-  constructor(p) { const [x, z] = ground === GROUNDS['night-market'] ? guest(p[0], p[1]) : p; this.list = []; this.shift = null; this.now = { x, z, y: floorAt(x, z), vy: 0, yaw: p[2], speed: 0, turn: 0, dance: !!p[4] }; this.last = { s: 0, p } }
+  constructor(p) { const [x, z] = ground.lane ? guest(p[0], p[1]) : p; this.list = []; this.shift = null; this.now = { x, z, y: floorAt(x, z), vy: 0, yaw: p[2], speed: 0, turn: 0, dance: !!p[4] }; this.last = { s: 0, p } }
   // p: x, z, yaw, speed, dance. s: the clock of the sender in seconds, now: mine
   hear(p, s, now) { const d = now - s; this.shift = this.shift === null || Math.abs(d - this.shift) > 2 ? d : d < this.shift ? d : this.shift + (d - this.shift) * .02; if (this.list.length && s <= this.list.at(-1).s) { if (this.list.at(-1).s - s < 2) return; this.list.length = 0 } this.list.push({ s, p }); if (this.list.length > 40) this.list.shift() }
   step(now, dt) {
@@ -96,7 +98,7 @@ export class Trace {
       // no newer word: who runs goes on for a moment, who had stopped stands there
       if (t <= a.s || t >= b.s) { const q = t >= b.s ? b.p : a.p, v = t >= b.s && q[3] > .3 ? q[3] * Math.min(t - b.s, ON) : 0; x = q[0] + Math.cos(q[2]) * v; z = q[1] - Math.sin(q[2]) * v; yaw = q[2] }
       else { const u = (t - a.s) / (b.s - a.s); x = a.p[0] + (b.p[0] - a.p[0]) * u; z = a.p[1] + (b.p[1] - a.p[1]) * u; yaw = a.p[2] + near(a.p[2], b.p[2]) * u }
-      if (ground === GROUNDS['night-market']) [x, z] = guest(x, z)
+      if (ground.lane) [x, z] = guest(x, z)
       m.dance = !!(t >= b.s ? b : a).p[4]; const k = 1 - Math.exp(-18 * dt), ox = m.x, oz = m.z, oy = m.yaw, far = Math.hypot(x - m.x, z - m.z) > 6; m.x += (x - m.x) * (far ? 1 : k); m.z += (z - m.z) * (far ? 1 : k); m.yaw = near(0, m.yaw + near(m.yaw, yaw) * k)
       const v = far ? 0 : Math.hypot(m.x - ox, m.z - oz) / dt; m.speed += (v - m.speed) * (1 - Math.exp(-14 * dt)); if (m.speed < .02) m.speed = 0; m.turn = near(oy, m.yaw) / dt
     } rise(m, dt); return m

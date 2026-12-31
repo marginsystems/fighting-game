@@ -36,6 +36,10 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Poly Haven](https://polyhaven.com) textures: Rust Coarse 01, Rusty Metal 03 and 04, Green Metal Rust, Castle Brick 07, Concrete Floor Damaged 01, Corrugated Iron 02, Metal Plate | CC0 1.0 | surfaces of the stage |
 | [Poly Haven](https://polyhaven.com) scans and models: Barrel 01, Barrel Stove, Portable Welding Cart, Utility Box 01 and 02, Metal Tool Chest, Tool Cart, Old Military Compressor, Sledgehammer 01, Small LPG Tank, Drill Press 01, Worn Metal Rack, Old Tyre, Wooden Crate 01, Concrete Road Barrier, Industrial Wall Lamp, Crowbar 01, Power Box 01, Oil Tin, Bench Vice 01, Rusted Wheel Rim 01, Metal Stool 01, Hand Truck, Metal Jerrycan | CC0 1.0 | things that stand around on the stage |
 | [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky) by Greg Zaal and Jarod Guest, Poly Haven | CC0 1.0 | Foundry windows and lighting. Night Market uses a separate 4096 × 2048 version turned 180 pixels east and graded blue for the sky, reflections and Cycles world |
+| [Kiara 4 Mid Morning](https://polyhaven.com/a/kiara_4_mid-morning) by Greg Zaal, Poly Haven | CC0 1.0 | The Crossing sky and Cycles lighting, 4096 × 2048, shifted 1267 pixels |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) by James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven | CC0 1.0 | The Crossing canyon walls |
+| [Worn Planks](https://polyhaven.com/a/worn_planks) by Dimitrios Savva, Poly Haven | CC0 1.0 | The Crossing decking and timber |
+| [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) by Rob Tuytel, Poly Haven | CC0 1.0 | The Crossing rails, coaches and bridge |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
 
 The game as we publish it also shows two characters and their motion capture from [Mixamo](https://www.mixamo.com) by Adobe. Their files are not part of this repository, see [MOCAP.md](MOCAP.md).

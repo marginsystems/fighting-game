@@ -21,8 +21,9 @@ function director(mocap, list) {
 
 for (const mocap of [false, true]) {
   const cast = mocap ? 'recorded' : 'free'
-  test('Night Market gates machine shots for the ' + cast + ' cast only in this arena', async () => {
+  for (const place of ['night-market', 'crossing']) test(place + ' gates machine shots for the ' + cast + ' cast only in this arena', async () => {
     const { cinema, world, match } = director(mocap)
+    world.stage.place = place
     for (const id of machines) {
       assert.equal(cinema.has(id), false)
       assert.ok(!cinema.scenes().includes(id))
