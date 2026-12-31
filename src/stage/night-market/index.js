@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { createLight } from '../light.js'
 import { loadMarket, sky } from './load.js'
 import { lanterns, hangLanterns } from './lanterns.js'
+import { hangCarp } from './koi.js'
 import { createStreet } from './street.js'
 import { surfaces } from './light.js'
 import { makeRails } from './rail.js'
-import { weather } from './rain.js'
+import { weather, runoff } from './rain.js'
 import { paving } from './water.js'
 import { createAudience } from './audience.js'
 
@@ -25,7 +26,7 @@ export async function createNightMarket({renderer,quality='high',reflection=null
   const uniforms={
     ...light.field.uniforms,
     clock:{value:0},lamps:{value:1},blue:{value:1},gain:{value:1},rain:{value:1},
-    silk:{value:textures.silk},
+    silk:{value:textures.silk},koiAt:{value:new THREE.Vector3()},
     sources:{value:Array.from({length:12},()=>new THREE.Vector3())},
     colours:{value:lanterns.slice(0,12).map(l=>new THREE.Vector3(...l.colour).multiplyScalar(3.34*(l.r/.2)**2))},
     uFlashAt:{value:Array.from({length:4},()=>new THREE.Vector4())},
@@ -33,12 +34,13 @@ export async function createNightMarket({renderer,quality='high',reflection=null
   }
   const pmrem=sky(group,renderer,textures.sky,uniforms)
   const materials=surfaces(uniforms,textures)
-  createStreet({group,materials,simple})
+  const drips=createStreet({group,materials,simple})
   const rails=makeRails(group,materials)
+  const carp=hangCarp({group,uniforms,textures,simple})
   const shades=hangLanterns({group,materials,uniforms,simple})
   const audience=createAudience({group,uniforms,file,near,textures,simple})
-  const floor=paving({group,renderer,quality,reflection,simple,uniforms,textures})
-  weather(group,uniforms,simple)
+  const floor=paving({group,renderer,quality,reflection,simple,uniforms,textures,runoff:runoff(drips)})
+  weather(group,uniforms,simple,floor.ground.material.uniforms.wake,drips)
 
   const key=new THREE.DirectionalLight(0xbedfff)
   key.castShadow=true
@@ -112,8 +114,21 @@ export async function createNightMarket({renderer,quality='high',reflection=null
       let x=0
       for(const f of fighters)x+=f.x/fighters.length
       floor.update(dt,fighters)
-      audience.update(dt,real,{x,camera})
+      audience.update(dt,real,{x,camera,fighters})
       shades.update(dt)
+      carp.update(dt)
+    },
+    // Viewers can interact with one shade without triggering a fight reaction.
+    tapLantern(raycaster){
+      const hit=raycaster.intersectObjects([shades.mesh,carp.mesh],false)[0]
+      if(!hit)return false
+      if(hit.object===carp.mesh)carp.shake(uniforms.koiAt.value.x,2)
+      else {
+        const id=hit.instanceId
+        const centreX=shades.mesh.instanceMatrix.array[id*16+12]
+        shades.tap(id,hit.point.x<centreX?1:-1)
+      }
+      return true
     },
     weather(options={}){
       for(const key in settings)if(Number.isFinite(options[key]))settings[key]=clamp(options[key],0,1)
@@ -123,6 +138,7 @@ export async function createNightMarket({renderer,quality='high',reflection=null
       const p=clamp(power,0,1.8)
       floor.ripple(x,z,p)
       shades.shake(x,p)
+      carp.shake(x,p)
       audience.slam({x,power:p})
     },
     wall({side=1,power=1}={}){
@@ -146,6 +162,7 @@ export async function createNightMarket({renderer,quality='high',reflection=null
       floor.still()
       audience.reset()
       shades.reset()
+      carp.reset()
     },
     dispose(){
       group.removeFromParent()

@@ -23,7 +23,7 @@ function curtain({ sheet, simple }, x, y, z, w, h, dye, phase, crest) {
     const wave = sin(tau * (u * 2.32 + down * .091) + phase)
     const sag = .035 * sin(PI * u) + .016 * wave + .023 * (u - .5) * sin(phase)
     const depth = (.023 + .015 * down) * wave + .056 * down * sin(phase + u * PI)
-    return [x + (u - .5) * w + down * .018 * sin(phase), y - down * (h + sag), z + depth + lift, .91 + .09 * wave]
+    return [x + (u - .5) * w + down * .018 * sin(phase), y - down * (h + sag), z + depth + lift, .91 + .09 * wave, down * (h > 1 ? 3.3 : 1)]
   }
   sheet('fabric', dye, w, h, cols, simple ? 3 : 6, (u, v) => fold(u, v))
   for (const [a, b] of [[.058, .104], [.14, .161]]) {
@@ -71,12 +71,13 @@ function stand(b, { left, right, drops, hem, dye }, index) {
   sheet('fabric', dye, width, 2.94, drops * (simple ? 4 : 9), simple ? 5 : 9, (u, v) => {
     const dip = .112 * sin(u * PI) + .036 * sin(PI * drops * 2 * u)
     return [left + width * u, 2.461 + .598 * v - (.183 + dip) * sin(PI * v) + .013 * cos(2 * PI * drops * u),
-      front - 2.9 * v, .84 + .095 * cos(tau * u * drops)]
+      front - 2.9 * v, .84 + .095 * cos(tau * u * drops), .49 * sin(PI * v) * sin(PI * u)]
   })
   const dw = width / drops
   for (let i = 0; i < drops; i++) {
     const p = i * 4.126 + index * .714
-    curtain(b, left + dw * (i + .5), 2.468, front + .014, dw - .023, hem + .033 * cos(p), dye, p, i % 2 === index % 2)
+    const edge = curtain(b, left + dw * (i + .5), 2.468, front + .014, dw - .023, hem + .033 * cos(p), dye, p, i % 2 === index % 2)
+    b.drips.push(edge(.5, 0).slice(0, 3))
   }
   // Planks sit back from the stiles. The worn brass edge and end plates
   // pick up the hanging lanterns from oblique angles.
@@ -230,7 +231,7 @@ function banner(b, x, z, top, side, h, dye) {
     const a = i * .365 + .135
     sheet('fabric', dye, .089, .28, 3, simple ? 3 : 8, (u, v) => {
       const d = 1 - v, [ex, ey, ez] = edge(a + .089 * (u - .5) / w, 0)
-      return [ex + .038 * d * side, ey - d * (.251 + .052 * (i % 2)), ez + d * .039 * sin(u * 4 + d * 5)]
+      return [ex + .038 * d * side, ey - d * (.251 + .052 * (i % 2)), ez + d * .039 * sin(u * 4 + d * 5), 1, 3.3 + d * 2.8]
     })
   }
 }

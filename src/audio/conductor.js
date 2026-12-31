@@ -1,4 +1,5 @@
 // Brings the parts of the sound together. Everything takes the time it happens at, so a live fight and a rendered film sound the same.
+import { activeStage, needsMachine } from '../stage/choice.js'
 import { createFight, soundOf } from './fight.js'
 import { createPlace, outdoors } from './place.js'
 import { createMusic } from './music.js'
@@ -32,7 +33,17 @@ export function createStageSound(M) {
     // a scene slows its picture down for long stretches. Its sound sinks only a third as far, so every blow in it keeps its edge
     slow(k, t) { steered = true; if (scene.runs && k < 1) k = 1 - (1 - k) * .35; if (Math.abs(k - pace) < .015 && k !== 1) return; if (k === pace) return; const at = pace - k > .3 ? t + .04 : t; pace = k; M.pace(k, at, k < 1 ? .06 : .12) },          // the crack of a blow that stops time stays bright
     hear(name, e, t) {
-      if (knows(e)) fight.cast[e.side] = soundOf(e); if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts) p.hear(name, e, t)
+      if (knows(e)) fight.cast[e.side] = soundOf(e)
+      // The arena camera shows a fall here. Keep the gasp and music hit
+      // without calling the machine's name or starting a recorded cue plan.
+      if (name === 'finisher' && needsMachine(e.id) && activeStage() === 'night-market') {
+        scene.hear('cinemaEnd', e, t)
+        music.first = 0
+        music.hear(name, e, t)
+        crowd.hear(name, e, t)
+        return
+      }
+      if (!scene.hear(name, e, t) && !(name === 'ko' && scene.on)) fight.on[name]?.(e, t); if (name === 'finisher') music.first = scene.first; for (const p of parts) p.hear(name, e, t)
       if (name === 'slow' && SLOW[e.why] && !(steered && e.why !== 'super')) { const [k, hold, back] = SLOW[e.why], at = t + (e.why === 'super' ? 0 : .05); M.pace(k, at, .08); M.pace(1, at + hold, back) }      // the crack of the blow stays bright
       if (name === 'super') for (const [g, db] of [['place', -14], ['crowd', -10], ['music', -9], ['body', -8]]) M.duck(g, db, t, .55, .5)
     },

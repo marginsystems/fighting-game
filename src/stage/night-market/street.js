@@ -1,5 +1,6 @@
 // Timber shops, galleries, the old footbridge and the temple beyond the market.
 import * as THREE from 'three'
+import { supports } from './koi.js'
 import { dressStalls } from './stalls.js'
 
 const { sin, cos, PI } = Math
@@ -19,17 +20,18 @@ function builder(group, materials, simple) {
     s = sin(yaw)
   }
   function sheet(mat, tint, width, height, cols, rows, point, wrap = false) {
-    if (!batches.has(mat)) batches.set(mat, { pos: [], uv: [], rgb: [], index: [], seams: [] })
-    const { pos, uv, rgb, index, seams } = batches.get(mat)
+    if (!batches.has(mat)) batches.set(mat, { pos: [], uv: [], rgb: [], flex: [], index: [], seams: [] })
+    const { pos, uv, rgb, flex, index, seams } = batches.get(mat)
     const offset = pos.length / 3
     const tx = (offset * .17) % 1, ty = (offset * .51) % 1
     for (let j = 0; j <= rows; j++) {
       const v = j / rows, start = pos.length / 3
       for (let i = 0; i <= cols; i++) {
-        const u = i / cols, [x, y, z, shade = 1] = point(u, v, i, j)
+        const u = i / cols, [x, y, z, shade = 1, free = 0] = point(u, v, i, j)
         pos.push(ox + c * x + s * z, y, oz - s * x + c * z)
         uv.push(u * width + tx, v * height + ty)
         rgb.push(tint[0] * shade, tint[1] * shade, tint[2] * shade)
+        if (mat === 'fabric') flex.push(free)
         if (i < cols && j < rows) {
           const a = start + i, b = a + cols + 1
           index.push(a, a + 1, b, b, a + 1, b + 1)
@@ -75,11 +77,12 @@ function builder(group, materials, simple) {
       }, true)
   }
   function finish() {
-    for (const [name, { pos, uv, rgb, index, seams }] of batches) {
+    for (const [name, { pos, uv, rgb, flex, index, seams }] of batches) {
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
       g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
+      if (flex.length) g.setAttribute('flex', new THREE.Float32BufferAttribute(flex, 1))
       g.setIndex(index)
       g.computeVertexNormals()
       const n = g.attributes.normal
@@ -276,7 +279,9 @@ function temple(b) {
 
 export function createStreet({ group, materials, simple = false }) {
   const b = builder(group, materials, simple)
+  b.drips = []
   dressStalls(b)
+  supports(b)
   shop(b, -4.94, -5.49, 0, 7.94, 4, 2, 3.04, true)
   shop(b, 5.83, -5.66, 0, 6.36, 3, 3, 2.92, true)
   // Leave the positive-Z lane free for the travelling camera.
@@ -289,4 +294,5 @@ export function createStreet({ group, materials, simple = false }) {
   shop(b, 4.16, -19.45, -1.44, 10.24, 4, 3, 2.86)
   temple(b)
   b.finish()
+  return b.drips
 }

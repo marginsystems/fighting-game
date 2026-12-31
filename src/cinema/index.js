@@ -1,5 +1,6 @@
 // The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot,
 // bends time, and gives the picture back. It reads the match and never changes it.
+import { needsMachine } from '../stage/choice.js'
 import { createAgain } from './again.js'
 import { releasePieces } from './pieces.js'
 import { Pieces as RecordedPieces } from './recorded_pieces.js'
@@ -61,8 +62,23 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   function cut(k, at, angle = .1) { if (!u?.uCut) return; u.uCut.value.set(angle, k ? k.slide || 0 : 0, k ? k.gap || 0 : 0, k ? k.light || 0 : 0); if (at && u.uAt) u.uAt.value.set(...director.toScreen(...at)) }
 
   // ---- start and end
+  // Flow keeps the same finisher buttons and tape. Returning false leaves
+  // the fall to the arena camera, without building a machine in the alley.
+  function available(id, m) {
+    if (world.hasMage || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
+    if (world.stage?.place !== 'night-market') return true
+    if (needsMachine(id) || list[id] === win_mako) return false  // his free-cast victory drops the hammer too
+    // The recorded win poses hide the loser after a finisher. A fighter
+    // who fell on the street should still be there in the victory shot.
+    return !(world.mocap && id.startsWith('win_') && needsMachine(m?.finisher))
+  }
+  const has = (id) => available(id, match)
+  const choices = () => Object.keys(list).filter(has)
+
   function begin(id, side, m, { own = false, face, x } = {}) {
-    const make = list[id]; if (world.hasMage || !make) return null; cancel(true)              // a name nobody knows leaves the running scene alone
+    if (!available(id, m)) return null          // a name nobody knows leaves the running scene alone
+    const make = list[id]
+    cancel(true)
     const f = m.f[side], o = m.f[1 - side], F = face ?? (Math.sign(o.x - f.x) || f.face), X = x ?? f.x, A = new Touch(cast[side], world.mocap ? 0 : X, F, 1), B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1)
     const s = { id, side, m, own, face: F, x: X, t: 0, real: 0, r: 0, gap: Math.abs(o.x - X), A, B, who: f.who, foe: o.who, world, gore: world.blood === false ? 0 : cinema.gore, off: 0, shot: -1, hold: 0, held: 0, cued: 0, blow: 0, key: `scene${++serial}`, kit: kits[id] ||= {}, inkFor: (sec) => { inkLeft = sec }, cut }
     const w = (p) => [s.x + s.face * p[0], p[1], p[2]], way = (d) => [s.face * d[0], d[1], d[2]]
@@ -173,12 +189,12 @@ export function createCinema({ world, events, list = world.mocap ? RECORDED.SCEN
   }
 
   const cinema = {
-    active: null, own: false, pace: 1, over: [], gore: 1, scenes, has: (id) => !world.hasMage && id in list, now: () => run,
+    active: null, own: false, pace: 1, over: [], gore: 1, scenes: () => world.stage?.place === 'night-market' ? choices() : scenes(), has, now: () => run,
     // finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
     play(id, side = 0, m) { return new Promise((done) => { const s = begin(id, side, m, { own: true }); if (s) s.done = done; else done() }) },
     // every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them
     async warm(m, draw) {
-      match = m; const all = Object.keys(list).filter((id) => !/^(enter|win)_/.test(id)), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
+      match = m; const all = choices().filter((id) => !/^(enter|win)_/.test(id)), AT = [.06, .16, .3, .37, .5, .62, .72, .9]; let n = 0
       for (const id of all) {
         const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true }); if (!s) continue; hush(s); const stops = (s.d.cues || []).map((c) => c[0])
         for (const k of AT) { const t = k * s.len; while (stops.length && stops[0] <= t) jump(s, m, Math.max(s.t, stops.shift())); jump(s, m, t); if (s.d.grade) grade(read(s.d.grade, s.t, blend), 1); this.over = overs(s); await draw((n += 1) / all.length / AT.length) } finish(s, 0)

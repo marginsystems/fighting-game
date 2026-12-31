@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 export const streetLight = /* glsl */ `
 uniform float lamps, blue, gain, clock;
-uniform vec3 sources[12], colours[12];
+uniform vec3 sources[12], colours[12], koiAt;
 uniform vec4 uFlashAt[4];
 uniform vec3 uFlashCol[4];
 uniform highp sampler3D tHall;
@@ -50,10 +50,30 @@ vec3 illuminate(vec3 p,vec3 n,vec3 albedo,float rough){
     diff+=.21*local*e;
     spec+=e*(.018+.12*fresnel)*min(14.,a/(den*den));
   }
+  // The carp's diffuse lobe is already in the field. Add the moving
+  // highlight where it catches damp timber and the brass around the door.
+  vec3 ray=koiAt-p;
+  float rr=dot(ray,ray)+.35;
+  vec3 l=ray*inversesqrt(rr);
+  float h=max(0.,dot(n,normalize(l+eye)));
+  spec+=vec3(.694,.16,.039)*lamps*max(0.,dot(n,l))*pow(h,29.)/rr;
   return mist(albedo*diff+spec*.73,p);
 }`
 
+// Also sampled by the eave droplets at the instant they leave the cloth.
+export const clothWind = /* glsl */`
+vec3 clothWind(vec3 p,float time){
+  float gust=1.57*time-1.32*p.x+.48*p.z;
+  float w=.016*sin(gust)+.008*sin(1.81*gust+3.8*p.y);
+  return vec3(.28*w,.16*abs(w),w);
+}`
+
 const vertexShader = /* glsl */`
+#ifdef CLOTH
+  uniform float clock;
+  attribute float flex;
+  ${clothWind}
+#endif
 varying vec3 p,n,tint;
 varying vec2 st;
 void main(){
@@ -65,6 +85,12 @@ void main(){
   tint=color;
   p=(m*vec4(position,1.)).xyz;
   n=normalize(mat3(m)*normal);
+  #ifdef CLOTH
+    // Keep the rail and stitching pinned while a gust travels down the lane.
+    float gust=1.57*clock-1.32*p.x+.48*p.z;
+    p+=flex*clothWind(p,clock);
+    n=normalize(n+flex*vec3(.025*cos(gust),.024*sin(gust),0.));
+  #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
 
@@ -117,7 +143,7 @@ export function surfaces(uniforms,textures) {
   add('plaster','paving',[.39,.345,.29],.32,1,{NEUTRAL:1})
   add('metal','timber',[.61,.36,.125],.83,.46,{NEUTRAL:1})
   add('goods','silk',[.89,.86,.81],1.2,.73,{NEUTRAL:1})
-  add('fabric','silk',[.81,.77,.66],1.05,1,{NEUTRAL:1})
+  add('fabric','silk',[.81,.77,.66],1.05,1,{NEUTRAL:1,CLOTH:1})
   add('glow','silk',[1,1,1],1.03,.81,{PAPER:1})
   return materials
 }

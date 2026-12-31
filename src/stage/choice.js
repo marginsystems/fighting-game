@@ -1,12 +1,21 @@
 const places = new Map([['foundry', 'Foundry'], ['shrine', 'Shrine'], ['night-market', 'Night Market']])
 
+// Picture and sound must agree on which finishers need a machine.
+export const needsMachine = id => id === 'gears' || id === 'furnace' || id === 'breaker'
+
 export function stageChoice(search = globalThis.location?.search) {
   const requested = new URLSearchParams(search).get('stage')
   return places.has(requested) ? requested : 'foundry'
 }
 
+// The mixer starts after the world loads. A failed download keeps its URL
+// for retry, so read the mounted stage before falling back to the request.
+let mounted
+export const activeStage = () => mounted ?? stageChoice()
+
 // Select the arena that actually loaded. Keep a failed choice available for retry.
 export function mountChoice(stage) {
+  mounted = stage
   globalThis.window?.ready?.then(() => showChoice(stage), () => {})
 }
 

@@ -11,10 +11,16 @@ function hang(x,y,z,r,tone,drop=.4) {
 }
 for (const [i,x] of [-6.83,-5.24,-4.03,-2.84,-1.1,2.69,3.38,4.96,5.92,7.03].entries()) {
   const r = [.21,.15,.18,.21,.16,.194,.147,.181,.16,.23][i]
-  hang(x,2.43-r*1.5,-2.33,r,[0,1,2,0,1,0,2,3,1,0][i],r*1.67)
+  const drop=r*1.67, y=2.43-r*1.5
+  hang(x,y,-2.33,r,[0,1,2,0,1,0,2,3,1,0][i],drop)
+  cords.push(new THREE.LineCurve3(new THREE.Vector3(x,y+drop,-2.33),new THREE.Vector3(x,2.46,-2.73)))
 }
-hang(-1.46,3.07,1.63,.237,2,.53)
-hang(1.47,3.09,1.63,.233,1,.51)
+function aboveLane(x,y,r,tone) {
+  const anchor=5.21-1.67*(1-(x/7.5)**2)
+  hang(x,y,1.63,r,tone,anchor-y)
+}
+aboveLane(-1.46,3.07,.237,2)
+aboveLane(1.47,3.09,.233,1)
 function strand(x0,x1,y,z,sag,count,dz,r) {
   const point = u => [x0+(x1-x0)*u,y-4*sag*u*(1-u),z+dz*u]
   cords.push(new THREE.CatmullRomCurve3(Array.from({length:9},(_,i)=>new THREE.Vector3(...point(i/8)))))
@@ -26,8 +32,8 @@ function strand(x0,x1,y,z,sag,count,dz,r) {
 }
 strand(-7.5,7.5,4.93,-1.56,1.63,14,-.5,.142)
 strand(-7.5,7.5,5.21,1.63,1.67,6,0,.18)
-strand(-2.35,3.9,3.96,-5.3,.81,8,-1.28,.15)
-strand(-1.38,3.24,3.39,-8.9,.52,7,0,.14)
+strand(-2.35,3.9,4.75,-5.3,.51,6,-1.28,.14)
+strand(-1.38,3.24,3.84,-8.9,.44,6,0,.133)
 strand(-1.3,3.3,3.78,-12.6,.74,8,.1,.145)
 strand(-1.22,3.22,3.36,-16.7,.32,7,.1,.152)
 for (const x of [-.48,2.03]) {
@@ -63,21 +69,23 @@ export function hangLanterns({group,materials,uniforms,simple}) {
     fittings.push(painted(new THREE.CylinderGeometry(r,b,h,8).translate(0,y,0),c))
   }
   const wire = cords.map(c=>painted(new THREE.TubeGeometry(c,c.isLineCurve3?1:24,.009,5,false),black))
-  // The cord disappears into the shade, leaving play at the knot.
-  for (const {x,y,z,drop} of lanterns) {
-    const anchor = z === 1.63 ? 5.21-1.67*(1-(x/7.5)**2) : y+drop
-    wire.push(painted(new THREE.CylinderGeometry(.006,.006,anchor-y,5).translate(x,(anchor+y)*.5,z),black))
-  }
+  const strings = new THREE.InstancedMesh(
+    painted(new THREE.CylinderGeometry(.006,.006,1,5).translate(0,.5,0),black),
+    materials.metal,lanterns.length)
+  strings.name='Pendant cords'
   const cables = new THREE.Mesh(mergeGeometries(wire),materials.metal)
   cables.name = 'Strings across the lane'
   group.add(cables)
   const paper = new THREE.ShaderMaterial({
     name:'Painted silk',uniforms,
     vertexShader:`
+      attribute float crest;
+      varying float design;
       varying vec2 tile;
       varying vec3 dye, at, n;
       void main(){
         tile=uv;
+        design=crest;
         dye=instanceColor;
         n=normalize(mat3(instanceMatrix)*normal);
         at=(instanceMatrix*vec4(position,1.)).xyz;
@@ -86,6 +94,7 @@ export function hangLanterns({group,materials,uniforms,simple}) {
     fragmentShader:`
       uniform float lamps, gain, blue;
       uniform sampler2D silk;
+      varying float design;
       varying vec2 tile;
       varying vec3 dye, at, n;
       void main(){
@@ -100,11 +109,20 @@ export function hangLanterns({group,materials,uniforms,simple}) {
         float binding=min(v,1.-v);
         vec2 p=vec2(fract(q.x)-.5,q.y-1.3);
         float a=atan(p.y,p.x), radius=length(p);
-        float stroke=min(abs(radius-.36),abs(radius-.18-.07*cos(a*5.)));
-        float ink=1.-smoothstep(.012,.019+fwidth(radius),stroke);
+        float petal=cos(5.*a);
+        float flower=abs(radius-.18-.07*petal);
+        float sun=abs(radius-.215+.022*cos(a*12.));
+        float wave=abs(abs(p.y+.079*sin(9.*p.x))-.067);
+        float motif=design<.5?flower:(design<1.5?min(sun,abs(radius-.105)):wave);
+        float stroke=min(abs(radius-.36),max(motif,radius-.306));
+        float aa=fwidth(radius);
+        float ink=(1.-smoothstep(.012,.021+aa,stroke))*(1.-smoothstep(.04,.18,aa));
         ink=max(ink,1.-smoothstep(.006,.012+fwidth(v),abs(binding-.13)));
         vec3 colour=mix(dye*vec3(.8,.28,.27),dye*vec3(1.,1.15,1.7),flare*flare);
         vec3 lit=colour*(.34+3.19*flare)*(.59+.72*paper)*(.69+.31*rib)*(.86+.14*smoothstep(.0,.035,seam));
+        // A translucent band of gold, between thin dark binding threads.
+        float edgeBand=1.-smoothstep(.009,.015+fwidth(v),abs(binding-.16));
+        lit=mix(lit,vec3(1.18,.48,.081)*(.42+.53*edge),edgeBand);
         lit*=1.-ink*.68;
         float farSide=smoothstep(5.,27.,distance(cameraPosition,at));
         float sky=.035+.26*max(0.,dot(normalize(n),normalize(vec3(-5.,7.,4.))));
@@ -118,15 +136,17 @@ export function hangLanterns({group,materials,uniforms,simple}) {
     return new THREE.Vector2(Math.sqrt(1-.84*t*t),1.15*t)
   })
   const shades = new THREE.InstancedMesh(new THREE.LatheGeometry(curve,simple?12:26),paper,lanterns.length)
+  shades.geometry.setAttribute('crest',new THREE.InstancedBufferAttribute(
+    Float32Array.from(lanterns,(_,i)=>(i+Math.floor(i/5))%3),1))
   const caps = new THREE.InstancedMesh(mergeGeometries(fittings),materials.metal,lanterns.length)
   shades.name='Silk lanterns'
   caps.name='Finials and tassels'
-  for (const mesh of [shades,caps]) {
+  for (const mesh of [shades,caps,strings]) {
     mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     group.add(mesh)
   }
-  const pivot = new THREE.Object3D()
+  const pivot = new THREE.Object3D(),axis=new THREE.Vector3()
   const swings = lanterns.map(()=>({a:0,v:0}))
   lanterns.forEach(({colour},i)=>shades.setColorAt(i,new THREE.Color(...colour)))
   function update(dt) {
@@ -140,19 +160,29 @@ export function hangLanterns({group,materials,uniforms,simple}) {
       }
       const a=.043*sin(time*1.71+x*.85+z)+.028*cos(time*.93+i*2)+s.a
       const b=.047*cos(time*1.54+i)
-      pivot.rotation.set(b,.1*sin(time*.6+i)+x,a)
-      pivot.position.set(x+sin(a)*drop,y+drop*(1-cos(a)*cos(b)),z-sin(b)*drop)
+      // Spin about the pendant's own axis, after setting its two swing angles.
+      pivot.rotation.set(b,.1*sin(time*.6+i)+x,a,'ZXY')
+      axis.set(0,1,0).applyQuaternion(pivot.quaternion)
+      pivot.position.set(x,y+drop,z).addScaledVector(axis,-drop)
+      pivot.scale.set(1,drop,1)
+      pivot.updateMatrix()
+      strings.setMatrixAt(i,pivot.matrix)
       pivot.scale.setScalar(r)
       pivot.updateMatrix()
       shades.setMatrixAt(i,pivot.matrix)
       caps.setMatrixAt(i,pivot.matrix)
       if (i<12) uniforms.sources.value[i].copy(pivot.position)
     })
-    shades.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true
+    shades.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=strings.instanceMatrix.needsUpdate=true
   }
   update(0)
   return {
     update,
+    mesh:shades,
+    tap(i,direction) {
+      // Cap repeated taps, so the paper shade never somersaults over its cable.
+      swings[i].v=THREE.MathUtils.clamp(swings[i].v+direction*2.45,-2.65,2.65)
+    },
     shake(x,power) {
       swings.forEach((s,i)=>{
         const d=lanterns[i].x-x

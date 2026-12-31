@@ -1,1 +1,1 @@
-{"field": {"volumes": [{"origin": [-5.5, 0.02, -1.25], "spacing": [0.25, 0.25, 0.25], "counts": [45, 16, 11]}, {"origin": [-10, 0.02, -12], "spacing": [1, 0.75, 1], "counts": [21, 9, 18]}], "range": 5, "samples": 128}, "floorSamples": 64}
+{"field": {"volumes": [{"origin": [-5.5, 0.02, -1.25], "spacing": [0.25, 0.25, 0.25], "counts": [45, 16, 11]}, {"origin": [-10, 0.02, -12], "spacing": [1, 0.75, 1], "counts": [21, 9, 18]}], "range": 5, "samples": 192}, "floorSamples": 96}

@@ -15,7 +15,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html), (c) The Database Center for Life Science | CC BY 4.0 | the skeleton inside the fighters (`public/fighters/shared/bones.glb`), fitted and reduced |
 | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market paving, stone and weathered tiles. The height map controls puddle edges. |
 | [Wood Table 001](https://polyhaven.com/a/wood_table_001) by Dimitrios Savva and Rico Cilliers, Poly Haven | CC0 1.0 | Night Market timber, lacquer and grain |
-| [Fabric Pattern 07](https://polyhaven.com/a/fabric_pattern_07) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market awnings and lantern shades |
+| [Fabric Pattern 07](https://polyhaven.com/a/fabric_pattern_07) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market awnings, lantern shades and the original silk koi |
 | [Kloofendal 28d Misty (Pure Sky)](https://polyhaven.com/a/kloofendal_28d_misty_puresky) by Jenelle van Heerden and Greg Zaal, Poly Haven | CC0 1.0 | Shrine sky, reflections and Cycles world. The 4096 × 2048 panorama is turned 503 pixels west. Sun at elevation 28.56°, azimuth -55° from +X toward -Z. |
 | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | Shrine earth, moss beds and litter |
 | [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel, Poly Haven | CC0 1.0 | Stone, guardian, retaining walls and mill |
