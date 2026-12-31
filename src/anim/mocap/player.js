@@ -6,6 +6,7 @@ import { MocapRig } from './rig.js'
 import { Feet } from './feet.js'
 import { legs, mirrored, narrow, stiff } from './takes.js'
 import { low } from './low.js'
+import { shapeArms } from './arms.js'
 
 const HALF = [0, 1, 0, 0]
 // limbs of a body that flies: [bone, the bone it points to, how far it follows the wind, in radians]. Left and right differ, nobody flies like a mirror
@@ -48,7 +49,10 @@ export class Player {
   // a name that ends with ~ is that take in a mirror, made once.
   // a pack that lacks a take keeps the game going: the fighter stands in his stance for so long, and the console says which take to add
   take(name) {
-    if (name.endsWith('~')) return (this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))); const t = this.takes[name]; if (t) return t; const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
+    if (name.endsWith('~')) return (this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1)))
+    const t = this.takes[name]
+    if (t) return (this.shaped ||= Object.create(null))[name] ||= shapeArms(this, t)
+    const told = (this.told ||= new Set()); if (!told.has(name)) { told.add(name); console.warn('this pack has no take', name) }
     const [idle] = [this.score.idle].flat(), stance = this.takes[idle?.take] || Object.values(this.takes)[0]; if (!stance) throw new Error('a pack without a single take'); return stance
   }
   prepare(name, d, take) { if (d.narrow) take = narrow(take, d.narrow); if (d.low) take = low(this, take, d.low); if (d.stiff) take = stiff(this, take, d.stiff); const keys = d.keys || [[0, 0], [(take.n - 1) * 2, take.n - 1]]

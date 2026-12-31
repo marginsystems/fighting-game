@@ -1,6 +1,7 @@
 // The four finishers with recorded takes. They use the machines that stand in the hall: C(x, y, z) is a true place in the world, everything else is seen from the one who acts.
 // Each starts with a hard cut to a face; the last picture stays until the result is over.
-import { cam, go, orbit, ease, out, flow, wide } from './shots.js'
+import { cam, go, ease, out, flow, wide } from './shots.js'
+import { canCircle, passes } from './circle.js'
 import { pair, travel } from './takes.js'
 import { Pieces, clearing } from './recorded_pieces.js'
 import { blade, inHand } from './props.js'
@@ -21,6 +22,8 @@ const wet = (s) => s.world.blood !== false, rnd = (k = 1) => (Math.random() - .5
    She lands and stays low, one line after another lights up. She shuts her eyes, behind her he comes apart, and only when he lies there does she rise */
 function cuts(s) {
   s.x = clamp(s.x, -ROOM, ROOM); const X = 1.2, h = s.B.h, K = s.kit, P = (K.pieces ||= new Pieces(s.world, h, { count: 7 })), knife = (K.knife ||= blade(.27, .03)), CALM = 186, OPEN = 212, RISE = OPEN + 36, SIDE = .92
+  const circle = canCircle(s.world)
+  if (circle) s.x = clamp(s.x + s.face * X, -.75, .75) - s.face * X
   // from, to, which way she runs, the take, which cut, how long the picture stands still. She runs along the line of sight, so that he stands beside her and not behind her
   const DASH = [[48, 60, 160, 'stab_double', 35, 47, 1, .15], [70, 80, 280, 'stab_double', 72, 84, 2, .12], [89, 97, 88, 'stab_double', 35, 47, 4, .11], [105, 112, 298, 'stab_double', 72, 84, 3, .11], [120, 129, 102, 'stab_double', 35, 47, 0, .30]]
   const RUN = DASH.map(([t0, t1, a, , , , k]) => { const d = way(a); return { t0, t1, on: (t0 + t1) / 2, k, d, r: [-d[1], d[0]], v: 4.8 / (t1 - t0) } }), LINE = (i) => 150 + i * 9
@@ -51,7 +54,7 @@ function cuts(s) {
     },
     stop(q) { P.hide(); knife.visible = false; q.world.fx.rain?.(null); q.world.stage.props?.flood?.dust(1) },
     shots: [
-      [0, face(s, [.92, -.16, .86], [.70, -.04, .70], 34, -5)], [36, ({ r }) => orbit([X, 1.10, 0], -58 + r * 30, -6 + r * 2.2, 3.55 - r * .16, 38, 5 - r * 1.8), 'both'],
+      [0, face(s, [.92, -.16, .86], [.70, -.04, .70], 34, -5)], [36, ({ r }) => passes(X, r, circle), 'both'],
       [138, ({ u, r }) => go(cam([X + .15, .42, 3.65], [X - .35, 1.02, .3], 36, -4), cam([X + .25, .60, 3.35], [X - .35, 1.10, .3], 33, -1.5), ease(u * .9) + r * .02), 'both'],
       // her face, and behind it he stands. The lens goes from her to him just before he opens, then the camera itself goes, past her, and sees him fall
       [CALM, ({ t, r, s: q, mem }) => {
@@ -59,7 +62,12 @@ function cuts(s) {
         const since = mem.from === undefined ? 0 : r - mem.from, to = cam([X + .55, .84, 1.95], [X + .22, .46, 0], 43, 2), c = go(near, to, smooth(.25, 1.65, since)); c.at = mix3(near.at, to.at, smooth(.10, 1.10, since)); c.at[1] = lerp(near.at[1] + .06 * smooth(0, .8, since), to.at[1], smooth(OPEN + 9, OPEN + 29, t))          // the look goes ahead, so she is gone before the camera is there, and sinks with what falls
         return { ...c, focus: mix3(h, [X, 1, 0], smooth(OPEN - 7, OPEN - 1, t)), lamp: 1.25 }
       }],
-      [RISE, ({ u, r }) => high(s, go(cam([X - .3, .84, 4.15], [X - .45, .99, 0], 34, 0), cam([X - .3, .92, 4.4], [X - .45, 1.11, 0], 34.5, 0), out(u) + r * .01), cam([X - .42, .95, 5.9 + r * .02], [X - .46, .42, 0], 44))],
+      // Leave room for the fist inside the letterbox, then move in as the bars clear.
+      [RISE, ({ u, r }) => {
+        const lift = go(cam([X - .3, .84, 4.5], [X - .45, .99, 0], 36), cam([X - .3, .92, 5.42], [X - .45, 1.16, 0], 38), out(u))
+        const portrait = cam([X - .3, .92, 4.68], [X - .45, 1.13, 0], 35)
+        return high(s, go(lift, portrait, smooth(1.7, 3.2, r)), cam([X - .42, .95, 6.1], [X - .46, .42, 0], 44))
+      }],
     ],
     grade: [[0, { sat: .95, con: 1.02, vig: .36 }], [36, { exp: 1, sat: .74, con: 1.07, vig: .40 }], [CALM, { exp: .94, sat: .72, con: 1.11, vig: .44 }, 'cut'], [OPEN, { exp: .94, sat: .72, con: 1.11, vig: .44 }], [OPEN + 6, { exp: .96, sat: 1, con: 1.10, vig: .42 }], [RISE, { exp: 1, sat: 1.03, con: 1.07, vig: .38 }, 'cut']],
     cues: [
