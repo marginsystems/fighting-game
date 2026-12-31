@@ -16,3 +16,5 @@ export function cap(step, labels = {}) {
   const way = TURN[step] !== undefined ? step : WAYS[step]; if (way) return el('span.key.way', { role: 'img', 'aria-label': way }, arrow(way))
   const sign = labels[step] ?? step; return sign === FLAME ? el('span.key.way', { role: 'img', 'aria-label': 'Super' }, icon(FLAME)) : el('span.key', sign)
 }
+// 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
+export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })

@@ -74,7 +74,7 @@ test('the loser is seen lying before the result comes, and one press is a rematc
   const scores = [], t = table(), { g, ui, until, soon } = t; globalThis.window = { OWA: { score: (...a) => scores.push(a) }, addEventListener() {} }
   try {
     await t.enter(); await twice(t); until(() => ui.open === 'result', 20); const loser = g.match.f[1]; assert.equal(loser.state, 'down'); assert.ok(loser.f > 60, 'lies for a second'); assert.equal(ui.offer, null, 'nobody chose, the names are gone')
-    g.act('rematch'); await soon(); lose(t); assert.equal(ui.open, 'result'); assert.equal(t.sent.result.who, 'mako'); assert.match(t.sent.result.line, /ends at 1/); assert.deepEqual(scores, [[1, { unit: 'wins', board: 'streak' }]])
+    g.act('rematch'); await soon(); lose(t); assert.equal(ui.open, 'result'); assert.equal(t.sent.result.who, 'mako'); assert.match(t.sent.result.line, /weaker next time/); assert.deepEqual(scores, [[1, { unit: 'wins', board: 'streak' }]])
     const rung = g.flow.run.rung, seen = t.seen.length; g.act('rematch'); assert.equal(ui.open, null); assert.equal(t.seen.length, seen, 'no screen between'); assert.equal(g.flow.run.rung, rung); assert.equal(g.flow.run.streak, 0); until(() => g.match.phase === 'fight', 3)
   } finally { delete globalThis.window }
 })
@@ -156,6 +156,17 @@ test('the hint for the odd skill of a fighter goes away once it was used, and a 
   const t = table(), { g, ui } = t; t.memory.data.taught.push('walk', 'strike', 'string', 'block', 'special', 'throw'); await t.enter('ladder', 'sable'); t.until(() => g.match.phase === 'fight' && /Vanish/.test(ui.text || ''), 12)
   g.match.f[1].id = 'S'; g.match.send('swing', { side: 1, special: true }); t.run(1); assert.match(ui.text, /Vanish/, 'the other one did something'); t.until(() => g.match.f[0].free); t.key('KeyA'); t.key('KeyU'); t.run(.2); t.key('KeyU', false); t.key('KeyA', false); t.run(1); assert.doesNotMatch(ui.text, /Vanish/); assert.ok(t.memory.data.taught.includes('skill'))
   const u = table(); await u.enter('ladder', 'sable'); u.until(() => u.g.match.phase === 'fight' && u.ui.text, 12); assert.match(u.ui.text, /Walk/); for (let i = 0; i < 2; i++) u.g.match.send('hit', { side: 0, by: 1, dmg: 20, combo: 1, kind: 'light', move: 'A' }); u.run(.1); assert.match(u.ui.text, /^\[A\] Hold back to block/)
+})
+test('a lost fight says why to go again and what would have helped, whether hints are on or not', async () => {
+  const beaten = async (t, left = 1) => {          // two rounds, in each of them a few blows that nobody blocks
+    for (let i = 0; i < 2; i++) { t.until(() => t.g.match.phase === 'fight' && t.g.match.round === i + 1, 9); const [a, b] = t.g.match.f; for (let n = 0; n < 5; n++) t.g.match.send('hit', { side: 0, by: 1, dmg: 60, combo: 1, kind: 'light', move: 'A' }); t.g.match.time = 1; b.hp = b.max * left; a.hp = b.hp * .5; t.run(.1); assert.equal(t.g.match.phase, 'ending') }
+    t.until(() => t.g.flow.place === 'result', 9); return t.sent.result
+  }
+  const t = table(), { g } = t; t.memory.set('hints', false); await t.enter(); let r = await beaten(t); assert.equal(t.ui.text, ''); assert.deepEqual(r.tip, { id: 'open', text: '[A] Hold back to block', why: 'You blocked 0 of 10 attacks' }); assert.equal(r.line, 'Mako starts weaker next time'); assert.deepEqual(r.rows.map((x) => x[0]), ['Damage', 'Best combo', 'Hits landed'])
+  g.act('rematch'); r = await beaten(t, .2); assert.match(r.line, /^Mako had (19|20)% health left$/); assert.notEqual(r.tip?.id, undefined)
+  g.act('rematch'); r = await beaten(t); assert.equal(r.line, 'Mako starts weaker next time'); g.act('rematch'); r = await beaten(t); assert.equal(r.line, '', 'three times is all the help there is')
+  const u = table(); await u.enter(); u.g.flow.run.rung = 30; u.g.act('pause'); u.g.act('restart'); r = await beaten(u); assert.equal(r.line, '', 'nobody gets weaker in the endless part'); assert.ok(r.tip)
+  const w = table(); await w.enter(); await twice(w); w.until(() => w.ui.open === 'result', 20); assert.equal(w.sent.result.tip, undefined); assert.equal(w.sent.result.rows.length, 4)
 })
 test("the result knows where the winner's face stands, so its column can leave it free", async () => {
   for (const [side, x, at] of [[0, -1, '0.30'], [1, 1.2, '0.74'], [1, 9, undefined], [0, null, undefined]]) {

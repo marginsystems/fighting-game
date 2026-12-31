@@ -5,7 +5,7 @@ import { createPace } from '../src/game/pace.js'
 import { createQuality } from '../src/game/quality.js'
 import { createRun, rung, RUNGS } from '../src/game/ladder.js'
 import { createMemory, DEFAULTS } from '../src/game/settings.js'
-import { createHints } from '../src/game/hints.js'
+import { createHints, createAdvice } from '../src/game/hints.js'
 import { createTape, readTape } from '../src/game/replay.js'
 import { FIGHTERS } from '../src/sim/moves.js'
 import { IN } from '../src/sim/match.js'
@@ -60,10 +60,11 @@ test('what is remembered survives, and broken memory does not break the game', (
   for (const text of ['', '{', '[]', 'null', '{"v":1,"settings":{"music":"loud","blood":7,"quality":"huge","camera":99},"best":-3,"taught":[1,{}],"who":"x"}']) { const m = createMemory(shelf({ 'last-rites': text })); assert.equal(m.settings.music, DEFAULTS.music); assert.equal(m.settings.quality, 'auto'); assert.ok(m.settings.camera <= 1); assert.equal(m.data.best, 0); assert.equal(m.data.who, 'sable') }
   const none = createMemory(null); none.set('music', .2); assert.equal(none.settings.music, .2); const full = createMemory({ getItem() { throw new Error('no') }, setItem() { throw new Error('full') } }); full.set('music', .2); assert.equal(full.settings.music, .2)
 })
+const fighter = (kit, x, face) => ({ kit, d: FIGHTERS[kit], state: 'idle', x, face, meter: 0, input: 0, id: null, get def() { return this.id ? this.d.moves[this.id] : null } })
 // a fighter who stands there, and one who does what the test says. now(): the line that is on the screen
 function lessons({ kit = 'sable', foe = 'mako', knows = [], memory = createMemory(shelf()) } = {}) {
-  memory.data.taught.push(...knows); const said = [''], h = createHints({ say: (t) => said.push(t), label: (a) => a, memory }), one = (kit, x, face) => ({ kit, d: FIGHTERS[kit], state: 'idle', x, face, meter: 0, input: 0, id: null, get def() { return this.id ? this.d.moves[this.id] : null } })
-  const m = { phase: 'fight', f: [one(kit, -.6, 1), one(foe, .6, -1)] }, run = (s) => { for (let i = 0; i < s * 60; i++) h.update(1 / 60, m) }, now = () => said.at(-1)
+  memory.data.taught.push(...knows); const said = [''], h = createHints({ say: (t) => said.push(t), label: (a) => a, memory })
+  const m = { phase: 'fight', f: [fighter(kit, -.6, 1), fighter(foe, .6, -1)] }, run = (s) => { for (let i = 0; i < s * 60; i++) h.update(1 / 60, m) }, now = () => said.at(-1)
   // side: who strikes. The names are those of the events of the rules
   const swing = (side, id) => { m.f[side].id = id; h.hear('swing', { side, move: id, special: !!m.f[side].def.special }) }, lands = (side, id, combo = 1) => { swing(side, id); h.hear('hit', { side: 1 - side, by: side, dmg: 30, combo, move: id }) }, stopped = (side, id) => { swing(side, id); h.hear('block', { side: 1 - side, by: side, move: id }) }
   return { memory, said, h, m, run, now, swing, lands, stopped, knows: (id) => memory.data.taught.includes(id) }
@@ -130,4 +131,32 @@ test('a new player lands a blow within five seconds, and beats the first opponen
     assert.ok(first > 0 && first < 5, `first blow after ${first.toFixed(1)} seconds`); if (g.match.winner === 0) wins++
   }
   assert.ok(wins > n * .6, `${wins} of ${n}`)
+})
+// a lost fight that the test tells blow by blow
+function lostFight({ kit = 'sable', foe = 'mako', advice = createAdvice({ label: (a) => a }) } = {}) {
+  const m = { phase: 'fight', f: [fighter(kit, -.6, 1), fighter(foe, .6, -1)] }, hear = (name, e) => advice.hear(name, e), times = (n, fn) => { for (let i = 0; i < n; i++) fn(i) }; advice.start(m)
+  const takes = (id, e = {}) => { m.f[1].id = id; hear('hit', { side: 0, by: 1, dmg: 50, combo: 1, move: id, ...e }) }, blocks = (side, id = 'A') => { m.f[1 - side].id = id; hear('block', { side, by: 1 - side, move: id }) }, swings = (id, x = -.6) => { m.f[0].id = id; m.f[0].x = x; hear('swing', { side: 0, move: id, special: !!m.f[0].def.special }) }
+  return { advice, m, hear, times, takes, blocks, swings, tell: () => advice.tell('Mako') }
+}
+test('a lost fight ends with the one thing that would have helped most, and the number it comes from', () => {
+  const says = (play, text, why, more) => { const t = lostFight(more); t.swings('bS'); play(t); const { text: a, why: b } = t.tell(); assert.match(a, text); assert.match(b, why); assert.ok(!/undefined|NaN|\n/.test(a + b)) }
+  says((t) => { t.times(9, () => { t.takes('A'); t.takes('A', { combo: 2 }) }); t.blocks(0) }, /^\[L\] Hold back/, /^You blocked 1 of 10 attacks$/)
+  says((t) => { t.m.f[0].input = IN.L; t.times(4, () => t.takes('dB')); t.takes('A') }, /^\[D\] \+ \[L\] Crouch/, /^4 low blows/)
+  says((t) => { t.times(3, () => { t.hear('throw', { side: 1 }); t.takes('G', { scene: 'throwMako', combo: 1, dmg: 120 }) }); t.takes('A') }, /^\[G\] Break free/, /^Mako threw you 3 times$/)
+  says((t) => { t.times(3, () => t.takes('S', { move: 'shot' })); t.takes('A') }, /^\[U\] Jump over/, /^3 shots/)
+  says((t) => { t.times(5, () => t.takes('A', { counter: true })); t.takes('A') }, /Block first/, /^5 attacks hit you while you struck$/)
+  says((t) => { t.times(5, () => t.takes('A', { air: true })); t.takes('A') }, /Jump less/, /^5 attacks hit you in the air$/)
+  // these cost no health: they come when no single mistake did
+  const evenly = (t) => { t.takes('A'); t.takes('S', { move: 'shot' }); t.takes('A', { air: true }); t.takes('A', { counter: true }) }
+  says((t) => { evenly(t); t.times(8, () => t.blocks(1)); t.hear('hit', { side: 1, by: 0, dmg: 9, combo: 1, move: 'A' }) }, /^\[G\] Throw a blocker$/, /^Mako blocked 8 of your 9 attacks$/)
+  says((t) => { evenly(t); t.times(9, () => t.swings('A', -3)); t.swings('A') }, /^\[R\] Step closer/, /^9 of your 10 attacks were too far away$/)
+  says((t) => { evenly(t); t.m.f[0].meter = 3; t.times(600, () => t.advice.update(1 / 60)) }, /^\[T\] Super: \w/, /^Your meter was full for 10 seconds$/)
+})
+test('the second loss teaches something else, and the skill of the fighter is what is left', () => {
+  const t = lostFight(), play = () => { t.advice.start(t.m); t.swings('bS'); t.times(5, () => t.takes('A')); t.times(3, () => t.takes('A', { counter: true })) }; play(); assert.match(t.tell().text, /Hold back/); play(); assert.match(t.tell().text, /Block first/); play(); assert.match(t.tell().text, /Hold back/)
+  for (const kit of Object.keys(FIGHTERS)) { const u = lostFight({ kit, foe: kit === 'mako' ? 'sable' : 'mako' }), tip = u.tell(), name = FIGHTERS[kit].moves.bS?.name; if (name) assert.equal(tip.text.toLowerCase(), `[l] + [s] ${name.toLowerCase()}`); else assert.equal(tip, null, 'nothing happened, nothing to say') }
+})
+test('a super of the rival is nobody\'s mistake, and what comes after the round does not count', () => {
+  const t = lostFight(); t.swings('bS'); t.hear('super', { side: 1 }); t.m.f[1].id = 'T'; t.hear('hit', { side: 0, by: 1, dmg: 0, combo: 1, opener: true, move: 'T' }); t.times(9, () => t.takes('T', { scene: 'steelmill', dmg: 90 })); t.m.phase = 'ending'; t.times(5, () => t.takes('A')); assert.equal(t.tell(), null)
+  const u = createAdvice({ label: (a) => a }); u.start(null); u.hear('hit', { side: 0 }); u.update(1); assert.equal(u.tell('Mako'), null, 'no fight against the computer')
 })

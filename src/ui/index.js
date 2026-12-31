@@ -23,10 +23,8 @@ import { createFloorSigns } from './floor.js'
 import { createSelect, createVersus } from './select.js'
 import { createTouch } from './touch.js'
 import { moveList, WHO } from './facts.js'
-import { icon, cap, SHUT, FLAME } from './glyphs.js'
-
-// 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
-export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })
+import { icon, keyed, SHUT } from './glyphs.js'
+export { keyed }
 
 export function createUI(root, { onAction = () => {}, roster = WHO, online = false, account = false } = {}) {
   const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry, roster }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), say = el('div.say', tip, shut), help = el('div.prompt', say), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
@@ -94,7 +92,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; if (told) hinting(); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)
       return new Promise((go) => later(seconds, () => { if (mine === turn) { noted = false; toast.to({ y: from * 8, o: 0 }, SNAP); if (told) hinting() } go() }))
     },
-    // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]] })
+    // screens. title({ best }), select({ mode, p1, p2, mirror }), versus(a, b) with a = 'sable' or { who, name, line }, pause({ who, training }), result({ who, line, rounds, streak, best, rows: [[label, a, b]], tip: { text: 'Press [A]', why } })
     title(d) { clean(); kit.show('title', d) },
     lobby(d) { clean(); lobby(d) },
     profile(p) { choose.profile(p) },

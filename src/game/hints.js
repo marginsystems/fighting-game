@@ -23,6 +23,12 @@ const LESSONS = [
 const lesson = (id) => LESSONS.find((l) => l.id === id)
 const WAITS = 6, SOON = 3, ROOM = .45          // seconds a need waits for its turn, seconds in which two blows count as a beating, metres beyond the reach of a blow
 
+// whether the blow of this event has to be blocked low. `def` is the one move this fighter is doing at this moment, and `level` of an event only says where it met the body. A shot flies on after its move, so it says nothing
+const goesLow = (f, e) => { const d = e.move === 'shot' ? null : f.def; return !!d && d.hits.some((h) => h.level === 'low') }
+// whether this one holds back standing up, whether a blow starts where it cannot reach
+const stands = (f) => !!(f.input & (f.face > 0 ? L : R)) && !(f.input & D)
+const tooFar = (f, foe) => Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
+
 // say(text): shows a hint, an empty text takes it away
 export function createHints({ say, label, memory }) {
   let now = null, on = false, walked = 0, wait = 0, shown = '', match = null, time = 0, beaten = -9, stopped = [], wide = 0, blocks = 0, needs = new Map(); const { data, settings } = memory, known = (id) => data.taught.includes(id)
@@ -30,8 +36,6 @@ export function createHints({ say, label, memory }) {
   const show = (text) => { if (text !== shown) { shown = text; say(text) } }
   const need = (id) => { if (!known(id) && now?.id !== id) needs.set(id, time + WAITS) }
   const calm = () => { now = null; needs.clear(); beaten = -9; stopped = []; wide = 0 }
-  // whether the blow that lands right now has to be blocked low. `def` is the one move this fighter is doing at this moment, and `level` of an event only says where it met the body. A shot flies on after its move, so it says nothing
-  const low = (side, e) => { const d = e.move === 'shot' ? null : match?.f[side]?.def; return !!d && d.hits.some((h) => h.level === 'low') }
   return {
     // while a fight against the computer runs
     get on() { return on }, set on(v) { on = !!v && settings.hints; calm(); if (!on) show(''); else wait = 1.2 },
@@ -44,16 +48,16 @@ export function createHints({ say, label, memory }) {
       if (!on || !match) return; const [me, foe] = match.f
       if (name === 'hit' && e.by === 0 && !e.armor) { stopped = []; wide = 0; learn('strike'); if (now?.id === 'close') learn('close'); if (e.combo >= 3) learn('string') }
       if (name === 'hit' && e.side === 0 && e.dmg && !e.armor) {
-        if (low(1, e) && me.input & (me.face > 0 ? L : R) && !(me.input & D)) need('low'); if (time - beaten < SOON) need('block'); beaten = time
+        if (goesLow(foe, e) && stands(me)) need('low'); if (time - beaten < SOON) need('block'); beaten = time
       }
-      if (name === 'block' && e.side === 0) { blocks++; if (low(1, e)) learn('low'); if (now?.id === 'block' || blocks >= 4) learn('block') }
+      if (name === 'block' && e.side === 0) { blocks++; if (goesLow(foe, e)) learn('low'); if (now?.id === 'block' || blocks >= 4) learn('block') }
       if (name === 'block' && e.side === 1) { wide = 0; stopped = stopped.filter((t) => time - t < SOON); if (stopped.push(time) > 1) need('throw') }
       if (name === 'throw') e.side === 0 ? learn('throw') : need('tech')
       if (name === 'parry' && e.tech && e.side === 0) learn('tech')
       if (name === 'super' && e.side === 0) learn('super')
       if (name === 'swing' && e.side === 0) {
         if (/^bS/.test(me.id)) learn('skill'); else if (e.special) learn('special')
-        else if (me.def?.hits.length && foe) { wide = Math.abs(foe.x - me.x) > me.def.hits[0].box[2] + ROOM ? wide + 1 : 0; if (wide > 2) need('close') }
+        else if (me.def?.hits.length && foe) { wide = tooFar(me, foe) ? wide + 1 : 0; if (wide > 2) need('close') }
       }
     },
     // away: a menu is open
@@ -66,6 +70,48 @@ export function createHints({ say, label, memory }) {
       if (wait > 0) { wait -= real; show(''); return }
       now ||= LESSONS.find((l) => !l.late && !known(l.id) && (!l.has || l.has(f))) || null
       const [back, fwd] = f.face > 0 ? ['L', 'R'] : ['R', 'L']; show(now ? now.text(label, f, back, fwd) : '')
+    },
+  }
+}
+
+// What would have helped most in a fight that was lost: what to press, and the number it comes from. Counts one fight of the player (side 0) against the computer.
+// share: how much of the lost health went that way, or how much it weighs when it cost none
+const TIPS = [
+  { id: 'open', n: (c) => c.open.n, share: (c) => c.open.part, text: (k) => `[${k('L')}] Hold back to block`, why: (c) => `You blocked ${c.blocked} of ${c.met} attacks` },
+  { id: 'low', n: (c) => c.low.n, share: (c) => c.low.part, text: (k) => `[${k('D')}] + [${k('L')}] Crouch to block low blows`, why: (c) => `${c.low.n} low blows got under your guard` },
+  { id: 'grab', n: (c) => c.thrown, share: (c) => c.grab.part, text: (k) => `[${k('G')}] Break free when grabbed`, why: (c) => `${c.foe} threw you ${c.thrown} times` },
+  { id: 'shot', n: (c) => c.shot.n, share: (c) => c.shot.part, text: (k) => `[${k('U')}] Jump over shots`, why: (c) => `${c.shot.n} shots hit you` },
+  { id: 'busy', n: (c) => c.busy.n, share: (c) => c.busy.part, text: (k) => `[${k('L')}] Block first, then strike`, why: (c) => `${c.busy.n} attacks hit you while you struck` },
+  { id: 'air', n: (c) => c.air.n, share: (c) => c.air.part, text: (k) => `[${k('L')}] Jump less, block more`, why: (c) => `${c.air.n} attacks hit you in the air` },
+  { id: 'wall', n: (c) => c.walls - 2, share: (c) => .15 + .5 * c.walls / (c.walls + c.landed), text: (k) => `[${k('G')}] Throw a blocker`, why: (c) => `${c.foe} blocked ${c.walls} of your ${c.walls + c.landed} attacks` },
+  { id: 'far', n: (c) => c.wide - 3, share: (c) => .15 + .5 * c.wide / c.struck, text: (k) => `[${k('R')}] Step closer, then strike`, why: (c) => `${c.wide} of your ${c.struck} attacks were too far away` },
+  { id: 'full', n: (c) => c.full - 3, share: () => .4, text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}`, why: (c) => `Your meter was full for ${Math.round(c.full)} seconds` },
+  { id: 'skill', n: (c) => (c.skills ? 0 : 2), share: () => .2, has: skill, text: (k, f) => `[${k('L')}] + [${k('S')}] ${plain(skill(f))}`, why: () => 'You did not use it in this fight' },
+]
+export function createAdvice({ label }) {
+  let c = null, m = null, last = '', cause = null
+  return {
+    start(match = null) { m = match; cause = null; c = m && { blocked: 0, thrown: 0, walls: 0, landed: 0, wide: 0, struck: 0, full: 0, supers: 0, skills: 0, ...Object.fromEntries(['open', 'low', 'grab', 'shot', 'busy', 'air', 'super'].map((n) => [n, { n: 0, dmg: 0 }])) } },
+    hear(name, e) {
+      if (!c || m.phase !== 'fight') return; const [me, foe] = m.f
+      if (name === 'hit' && e.side === 0 && !e.armor) {
+        // only the first blow of a string could have been blocked, the others belong to it
+        if (/G$/.test(e.move || '')) cause = 'grab'; else if (e.scene) cause = foe.def?.super || cause === 'super' ? 'super' : 'grab'
+        else if (e.opener) cause = 'super'; else if (!(e.combo > 1) || !cause) { cause = e.move === 'shot' ? 'shot' : goesLow(foe, e) && stands(me) ? 'low' : e.counter || e.punish ? 'busy' : e.air ? 'air' : 'open'; c[cause].n++ }
+        c[cause].dmg += e.dmg
+      }
+      if (name === 'hit' && e.side === 1 && !e.scene && !(e.combo > 1)) c.landed++
+      if (name === 'block') e.side === 0 ? c.blocked++ : c.walls++
+      if (name === 'throw' && e.side === 1) c.thrown++
+      if (name === 'super' && e.side === 0) c.supers++; if (name === 'super' && e.side === 1) cause = 'super'
+      if (name === 'swing' && e.side === 0) { if (/^bS/.test(me.id)) c.skills++; if (!e.special && !me.def.grab && me.def.hits.length) { c.struck++; if (tooFar(me, foe)) c.wide++ } }
+    },
+    update(real) { if (c && m.phase === 'fight' && !c.supers && m.f[0].meter >= BARS) c.full += real },
+    // foe: the name of the other one. The same advice twice in a row counts for less, somebody who read it already knows it
+    tell(foe) {
+      if (!c) return null; const f = m.f[0], sum = Object.values(c).reduce((n, x) => n + (x.dmg || 0), 0) || 1, all = { ...c, foe }; all.met = c.blocked; for (const n in c) if (c[n].dmg !== undefined) { all[n] = { ...c[n], part: c[n].dmg / sum }; if (n !== 'super' && n !== 'grab') all.met += c[n].n }
+      const best = TIPS.filter((t) => t.n(all) > 1 && (!t.has || t.has(f))).map((t) => [t, t.share(all) * (t.id === last ? .4 : 1)]).sort((a, b) => b[1] - a[1])[0]?.[0]; if (!best) return null
+      last = best.id; return { id: best.id, text: best.text(label, f), why: best.why(all) }
     },
   }
 }

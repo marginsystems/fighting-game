@@ -2,7 +2,7 @@
 import { move, springs, wheels, later, SNAP, SOFT, HIT } from './spring.js'
 import { el, clamp } from './dom.js'
 import { list, words } from './controls.js'
-import { arrow, cap, icon, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
+import { arrow, cap, icon, keyed, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.js'
 import { basics, combos, endings, moveList, NAME, plain, titled, WHO as ALL } from './facts.js'
 import { fonts } from './fonts.js'
 import { LOGO } from './logo.js'
@@ -142,7 +142,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
 
   /* ---- result ---- */
   const result = () => {
-    const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), body = el('div.body'); s.box.append(el('div.col', name, sub.box, table, body)); s.put(sub.box, { wait: .25 }); let cast = null, rows = []
+    const s = sheet('result', { label: 'Result', scrim: 'slim' }), name = el('h2.cast'), sub = words('lead', ''), table = el('div.table', { role: 'table' }), tip = el('div.tip_'), body = el('div.body'); s.box.append(el('div.col', name, sub.box, tip, table, body)); s.put(sub.box, { wait: .25 }); s.put(tip, { wait: .3 }); let cast = null, rows = []
     const next = (d = {}) => {
       const kind = `${!!d.online} ${!!d.alone}`; if (s.list && s.for === kind) return; s.for = kind
       s.list = list({ label: 'Next', role: 'menu', nav, items: [!d.alone && { text: 'Rematch', go: () => act('rematch') }, d.online && { text: 'Practice world', go: () => act('practice') }, { text: 'Choose fighters', go: () => act('select') }, { text: 'Leave', go: () => act('title') }], onBack: () => act('title') }); body.replaceChildren(s.list.box); if (now === s) s.list.enter()
@@ -155,9 +155,11 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const best = d.winnerSide ?? (d.names || WHO.map(NAME)).indexOf(who && NAME(who)), won = (i) => (best < 0 || best === i ? '.won' : '')          // the winner's numbers are bright, after a draw both
       table.classList.toggle('long', d.names?.some((n) => n.length > 6) ?? false)
       const names = d.names || WHO.map(NAME), list_ = d.rows || []; table.replaceChildren(...(list_.length ? [el('div.tr.th', { role: 'row' }, el('span', { role: 'columnheader' }, ''), el('span.n' + won(0), { role: 'columnheader' }, names[0]), el('span.n' + won(1), { role: 'columnheader' }, names[1]))] : []), ...list_.map(([label, a, b]) => { const cell = (v, i) => { const e = el('span.n' + won(i), { role: 'cell', 'aria-label': String(v) }); if (typeof v === 'number') { const w = wheels(e, 5, { how: { f: 1.7, z: 1 }, align: 'right' }); w.goal = v; w.set(0, true); rows.push(w) } else e.textContent = v; return e }; return el('div.tr', { role: 'row' }, el('span', { role: 'rowheader' }, label), cell(a, 0), cell(b, 1)) }))
-      s.parts = s.parts.slice(0, 1); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: .32 + i * .03 }))
+      // tip: { text, why }, what would have helped most in a lost fight, and the number it comes from
+      s.box.classList.toggle('told', !!d.tip); tip.replaceChildren(...(d.tip ? [el('p.do', keyed(d.tip.text)), el('p.why', d.tip.why)] : []))
+      s.parts = s.parts.slice(0, 2); [...table.children].forEach((e, i) => s.put(e, { x: right ? 26 : -26, wait: (d.tip ? .37 : .32) + i * .03 }))
       if (d.next) s.list.rows[0].box.querySelector('.label').textContent = d.next
-      if (now === s) { for (const p of s.parts.slice(1)) s.come(p, -.32); s.came() }          // filled again while it stands there
+      if (now === s) { for (const p of s.parts.slice(2)) s.come(p, -.32); s.came() }          // filled again while it stands there
     }
     // a line that is longer than the column takes two rows, and everything under it makes room
     const room = () => { const h = sub.now.offsetHeight; if (h) sub.box.style.height = h + 'px' }
