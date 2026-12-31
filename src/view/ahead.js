@@ -29,7 +29,7 @@ export class Turns {
 
 export class Ahead {
   constructor(gl) {
-    this.gl = gl; this.d3d = isDirect3D(gl); this.whole = new WeakMap(); this.box = new THREE.Scene(); this.box.matrixWorldAutoUpdate = false; this.seen = new WeakMap(); this.drawn = new WeakSet(); this.on = false
+    this.gl = gl; this.d3d = isDirect3D(gl); this.whole = new WeakMap(); this.box = new THREE.Scene(); this.box.matrixWorldAutoUpdate = false; this.seen = new WeakMap(); this.drawn = new WeakMap(); this.on = false
     const c = gl.getContext?.(); this.turns = this.d3d && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.dot = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(2.); }', fragmentShader: 'void main() { discard; }', depthTest: false, depthWrite: false, colorWrite: false })); this.dot.frustumCulled = false
   }
@@ -63,12 +63,16 @@ export class Ahead {
   lamps(scene, cam) { this.box.children = []; this.gl.compile(this.box, cam, scene) }
   // Draws for real, but only with programs that are done and that nobody has drawn with yet. Gives how many there were, or false when draw() says that it is not the time yet.
   // A program that is linked is not ready to run: on a Mac the card's own code for it is made when something is drawn with it for the first time, .1 to .4 s for the skin of a fighter, one after the other on a single core.
-  // While the others are still being linked that core has nothing to do
-  some(draw) {
-    const { gl, drawn } = this, real = gl.renderBufferDirect; let n = 0, drew
-    gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { const p = gl.properties.get(material).currentProgram; if (!p || drawn.has(p) || !p.isReady()) return; drawn.add(p); n++; real.call(gl, cam, scene, geometry, material, object, group) }
+  // While the others are still being linked that core has nothing to do. most: no more than so many in this picture. behind: how many of it were asked for and are not there yet
+  some(draw, most = Infinity) {
+    const { gl } = this, real = gl.renderBufferDirect; let n = 0, drew; this.behind = 0
+    gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { if (n >= most) return; const p = gl.properties.get(material).currentProgram; if (!p || this.used(p, material)) return; if (!p.isReady()) { this.behind++; return } this.used(p, material, true); n++; real.call(gl, cam, scene, geometry, material, object, group) }
     try { drew = draw() } finally { gl.renderBufferDirect = real } return drew === false ? false : n
   }
+  // Whether it has been drawn with. What shows through is mixed with what lies behind it, and a card needs code of its own for each way of mixing, although it is the same program: the look inside a body wears the skin once more, but clear
+  used(p, m, now = false) { let ways = this.drawn.get(p); const way = m.transparent || m.blending > 1 ? [m.blending, m.blendSrc, m.blendDst, m.blendEquation, m.blendSrcAlpha, m.blendDstAlpha, m.blendEquationAlpha, m.premultipliedAlpha].join() : m.colorWrite === false ? 'none' : 'solid'; if (!now) return !!ways?.has(way); if (!ways) this.drawn.set(p, ways = new Set()); ways.add(way); return true }
+  // whatever stands in the picture anyway has been drawn with
+  met(scene) { scene.traverseVisible((o) => { for (const m of [o.material, o.customDepthMaterial].flat()) { const p = m && this.gl.properties.get(m).currentProgram; if (p) this.used(p, m, true) } }) }
   // what draw() asks for is built before everything that waits already
   rush(draw) { const { turns } = this; if (turns) turns.rush = 1; try { return draw() } finally { if (turns) turns.rush = 0 } }
   // Draws for real, but nothing except what wears one of these materials

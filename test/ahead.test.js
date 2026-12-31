@@ -60,3 +60,10 @@ test('while others are still being built, what is done is drawn with once, and o
   const warn = console.warn, d = made('d'), e = made('e'); let tries = 0, told = 0; console.warn = () => { told++ }; gl.info.programs = [d, e]; d.ok = true
   try { const still = new Ahead(gl).ready(null, null, 1, () => { tries++; throw new Error('broken') }).then(() => 'all there'); await until(() => tries > 0); await rest(); assert.equal(tries, 1, 'not again and again'); e.ok = true; assert.equal(await still, 'all there', 'the wait ends when everything is built'); assert.equal(told, 1) } finally { console.warn = warn }
 })
+
+test('what is left is drawn with bit by bit: so many for each picture, and once for each way it is mixed with what lies behind', () => {
+  const made = (ok = true) => ({ isReady: () => ok }), [skin, hall, late] = [made(), made(), made(false)], solid = { p: skin }, clear = { p: skin, transparent: true, blending: 1 }, wall = { p: hall }, slow = { p: late }, own = { p: made() }, log = []
+  const gl = { info: { programs: [] }, getContext: () => null, properties: { get: (m) => ({ currentProgram: m.p }) }, renderBufferDirect: (cam, scene, g, m) => { log.push(m) } }, ahead = new Ahead(gl), draw = () => { for (const m of [solid, clear, wall, slow, own]) gl.renderBufferDirect(null, null, null, m) }
+  ahead.met({ traverseVisible: (f) => { f({ material: solid }); f({ material: [wall], customDepthMaterial: undefined }) } }); assert.equal(ahead.some(draw, 1), 1); assert.deepEqual(log, [clear], 'the skin stands there already, but not as something to look through')
+  assert.equal(ahead.some(draw, 1), 1); assert.deepEqual(log, [clear, own], 'nothing that is not there yet, and nothing twice'); assert.equal(ahead.some(draw), 0); assert.equal(ahead.behind, 1, 'one is still on its way: whoever waits for all of them has to come back'); late.isReady = () => true; assert.equal(ahead.some(draw), 1); assert.equal(ahead.some(draw), 0); assert.equal(ahead.behind, 0)
+})

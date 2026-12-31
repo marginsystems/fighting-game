@@ -341,7 +341,8 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
       camera.updateMatrixWorld(); { const m = camera.matrixWorld.elements; eye.x = m[12]; eye.y = m[13]; eye.z = m[14]; eye.k = 2 / camera.projectionMatrix.elements[5] }
       for (const j of jobs) if (j.left > 0) work(j, Math.min(step, j.left)); else j.what = ''
       if (lash) { steel.lash(lash.on, lash.a, lash.b, step); if (lash.on && step > 1e-5 && steel.out > .5) whip(step); if (!lash.on && steel.out <= 0) lash = null }
-      fire.update(now, step); strokes.begin(); craft.update(step, real); forge.update(step, real); coals.update(step); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
+      fire.update(now, step); strokes.begin(); craft.update(step, real); if (awake === 1) forge.fall(FALLS, 0); forge.update(step, real);          // what falls is told anew for each picture, so it has to be there in the one that is drawn as well
+      coals.update(step); deck.update(step, real); strokes.flush(); let root = group; while (root.parent) root = root.parent; lamps.update(root === group ? null : root, step, real)
       sparks.update(now, truth); smoke.update(now, truth); flash.update(now, truth); liquid.update(now); splash.update(now, camera); marks.update(now); stones.update(now); trails.update(now * .67 + truth * .33, camera, real); rain.update(dt, real, camera); const hall = quality === 'low' ? null : lamps.hall; if (hall) { steelAt[0].at = hall.uPourAt.value; steelAt[0].power = hall.uHot.value; steelAt[1].at = hall.uDoorAt.value; steelAt[1].power = hall.uHot.value * hall.uDoor.value } warp.update(now, truth, hall && steelAt)
       sparks.flush(now); smoke.flush(now, camera); flash.flush(); liquid.flush(now); splash.flush(now); marks.flush(now); stones.flush(now); steel.loose(step, .6 / 60, ring); steel.flush(); warp.flush(); for (const [m, d] of thin) { d.visible = m.visible; if (m.isInstancedMesh) d.count = m.count }
       if (awake === 1) woke = thrown()
@@ -375,11 +376,11 @@ export function createFx({ renderer, quality = 'high', base, paved } = {}) {
   function level(v) { out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v }
   level(true)
   // every effect once, a kilometre away. It has to be a real picture of the game: the mirror, the shadows and the lamps of the scene each need their own shader
-  const MIST = .08, thrown = () => { let n = 0; for (const p of parts) if (p.pool) n += p.pool.at; return n }
+  const FALLS = [{ id: -4, x: 1000, y: 2, k: 8, fall: 15, wide: .4, age: 20 }], MIST = .08, thrown = () => { let n = 0; for (const p of parts) if (p.pool) n += p.pool.at; return n }
   function wake(camera) {
     awake = 1; const x = 1000, e = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
     fx.hit(e); fx.block(e); fx.slam({ x, power: 1 }); fx.wall({ x, y: 1.1, dir: 1 }); fx.beam([x - 1, 1, 0], [x + 1, 1, 0]); fx.lash(true, [x - 1, 1, 0], [x + 1, 1, 0]); fx.rain(0, { amount: MIST }); warp.add(PUNCH, x, 1, 0, 1, 0, 0, 1, .2, .3, 1); deck.pull(0, x, 1, 2.9, false); deck.tow(0, 2.4, 1.4); coals.lay(0, { x0: x - .6, x1: x + .6, face: 1, hot: true, lit: .01, time: 9 }); coals.hold(0, 40); lightning.charge(0, [x, 1, 0], [x + .2, 1, 0], 1, 1, false)
-    for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }, { id: -2, x: x + i * .1, y: 1, dir: 1, look: 'fire', v: 6, r: SIZE, side: 0 }, { id: -3, x: x + i * .1, y: .3, dir: 1, look: 'arrow', v: 9, side: 0 }]); craft.draw(1, [x + .4, 1.2, 0], [x - .2, 1.2, 0], .9, 1); forge.haul(0, [x, 1.9, 0]); forge.fall([{ id: -4, x, y: 2, k: 8, fall: 15, wide: .4, age: 20 }], 1 / 60); if (!i) forge.crash({ x, y: 0, on: 'floor' }); fx.update(1 / 60, camera, 1 / 60) }
+    for (let i = 0; i < 3; i++) { fx.limb(0, 'handR', [x + i * .2, 1, 0], [x + .2 + i * .2, 1.1, 0], 20); fx.shots([{ id: -1, x: x + i * .1, y: 1, dir: 1, look: 'knife', v: 7, side: 0 }, { id: -2, x: x + i * .1, y: 1, dir: 1, look: 'fire', v: 6, r: SIZE, side: 0 }, { id: -3, x: x + i * .1, y: .3, dir: 1, look: 'arrow', v: 9, side: 0 }]); craft.draw(1, [x + .4, 1.2, 0], [x - .2, 1.2, 0], .9, 1); forge.haul(0, [x, 1.9, 0]); forge.fall(FALLS, 1 / 60); if (!i) forge.crash({ x, y: 0, on: 'floor' }); fx.update(1 / 60, camera, 1 / 60) }
     shots.delete(-2); shots.delete(-3); craft.gone(-3); sent[0].look = ''; woke = thrown(); guest = false
   }
   flash.meshes[0].onAfterRender = () => { if (awake === 1) awake = 2 }

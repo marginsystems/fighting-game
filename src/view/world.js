@@ -92,7 +92,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     dressPair()
     world.aim = aim = solid ? new Aim(cast) : null
     post.motion?.cut(); harden()
-  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry, lost: () => gl.getContext().isContextLost() })
+  }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry: (on) => { hurry(on); world.awaited = on }, lost: () => gl.getContext().isContextLost() })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
   async function dress(bodies, wanted, free = null) {
@@ -132,6 +132,14 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     } catch (e) { console.warn('stone stays grey:', e) } finally { for (const b of todo) b.craft.building = false; room.dispose() }
     if (fine) harden()          // who went away in the middle and is back, and who came meanwhile
   }
+  // The look inside a body and its fire are only built while the game loads on a phone, or when a newcomer comes, and a finisher that showed them for the first time stood still for a second and more. So they are drawn with once in the moments
+  // when nobody plays and a finisher is still far: while the names stand there, and between two rounds. One program each time. A computer has done that behind the loading picture
+  let lit = null, nook = null; const DEEP = ['inside', 'fire']
+  function kindle() {
+    const b = cast.map((h) => h.body).find((b) => !b.kindled && b.inside && !DEEP.some((k) => b[k]?.building)); if (!b || over || cast.some((h) => h.body.fire?.on)) return false; const { ahead } = world, old = gl.getRenderTarget(); if (lit !== b) { lit = b; ahead.met(scene) } nook ||= new THREE.WebGLRenderTarget(8, 8)
+    let behind = 0; try { for (const part of DEEP) if (b[part]) { b[part].warm(true); try { if (ahead.some(() => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: nook }), 1)) return true; behind += ahead.behind } finally { b[part].warm(false) } } b.kindled = !behind } catch (e) { b.kindled = true; console.warn('a finisher will stop for a moment:', e) } finally { gl.setRenderTarget(old) }
+    return false
+  }
   let time = 0, last = 1 / 60, feel = null, spares = false; const skills = new Skills({ scene, fx, cast, quality })
   // The picture that stands there now lies over the next ones and melts away: nobody jumps from one frame to the next when another fighter comes. A second change in the middle of it takes along what is left of the first
   let veil = null, fade = null
@@ -170,7 +178,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     get recorded() { return cast.some(h => h.mocap) },
     // can the last blow of a round be shown again? Then every body keeps its pictures (src/cinema/again.js)
     get taped() { return cast.every((h) => h.mocap || h.tape) },
-    aim, skills, roster, harden, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
+    aim, skills, roster, harden, kindle, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -238,7 +246,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       if (one && !inRing(one.b)) wear.shift().go(false); else if (one && !one.b.craft.on && one.b.group.visible) { wear.shift(); try { dressed(one.b, () => world.ahead.only(inStone(one.b), () => draw(0))); one.go(true) } catch (e) { one.stop(e) } }
       draw(last); spares ||= sparing(gl)
     },
-    dispose() { over = true; canvas.removeEventListener?.('webglcontextrestored', given); for (const one of wear.splice(0)) one.go(false); veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    dispose() { over = true; canvas.removeEventListener?.('webglcontextrestored', given); nook?.dispose(); for (const one of wear.splice(0)) one.go(false); veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   // The hall paints its pictures again by itself (stage/index.js), the bodies are made again from their files. Until then nobody is drawn, for half of a body is a horror. The new ones melt into the picture
   back = () => {

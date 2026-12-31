@@ -19,9 +19,10 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
     // choice: auto, full or a number
     choose(choice) { fixed = choice === 'auto' || choice === 'light' ? null : choice === 'full' ? 1 : Number(choice) || 1; trial = false; last = useless = sleep = back = young = 0; good = 1; room = 12; set(fixed ?? 1) },
     // real: true seconds since the last picture, however long. free: nothing happens right now that a stop would disturb
-    tick(real, free = true) {
+    // busy: a fighter who was chosen is being made. That slows every machine down for a second or two and says nothing about it: a phone that holds 60 began its fight with half of the picture
+    tick(real, free = true, busy = false) {
       if (look > 0) { look--; if (real > 0) bare.push(real); if (!look && bare.length > 5) pace = bare.sort((a, b) => a - b)[2]; return }
-      if (fixed != null || !(real > 0)) return
+      if (fixed != null || !(real > 0)) return; if (busy) { empty(); slow = 0; crawls = false; rest = Math.max(rest, REST); return }
       if (back && free) { const to = back; back = 0; set(to); return } if (young > 0) young--; if (sleep > 0) { sleep--; return } if (rest > 0) { rest--; return }
       times.push(Math.min(real, 1)); sum += real; if (real > CRAWL) dull++; crawls = dull >= FEW && dull > times.length * .8
       if (times.length < (trial ? 10 : sample) && !(crawls && sum >= sample / 60)) return          // a larger picture that is too much is taken back after a sixth of a second

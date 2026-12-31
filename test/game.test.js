@@ -35,6 +35,10 @@ test('a very slow machine has its size within seconds, and does not go back to t
   // a good machine that stops now and then is not a slow one, whether the stop was short or the page was away
   const good = machine(.012); for (let i = 0; i < 60; i++) { good.run(1.5); for (const stop of [.05, .3, .12, 8]) good.q.tick(stop) } assert.equal(good.least, 1); assert.equal(good.k, 1)
 })
+test('while a chosen fighter is being made the picture keeps its size, and a slow machine still gets its own afterwards', () => {
+  const m = machine(.012), make = (q, n = 90) => { for (let i = 0; i < n; i++) q.tick(i % 3 ? .034 : .11, true, true) }; m.run(3); make(m.q); assert.equal(m.k, 1); m.q.tick(.7); m.run(20); assert.equal(m.least, 1, 'a phone that holds 60 begins with the whole picture')
+  const slow = machine(.09); make(slow.q); assert.equal(slow.turns, 0); slow.run(9, .09, false); assert.ok(slow.k < .6, `${slow.k}`)
+})
 test('nobody sees the picture change its size in the middle of a fight', () => {
   const m = machine(.026); m.run(25, .026, false); const { k, turns } = m; assert.ok(k < 1); m.run(240, .026, false); assert.equal(m.turns, turns, 'nothing is tried while two fight'); assert.equal(m.k, k)
   m.run(20, .010, false); assert.equal(m.k, k, 'also not when there is room'); m.run(60, .010); assert.equal(m.k, 1, 'between two fights it is')

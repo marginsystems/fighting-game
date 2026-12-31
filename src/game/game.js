@@ -25,7 +25,7 @@ const NONE = { active: null, own: false, pace: 1, over: [], has: () => false, no
 export function createGame({ world, ui, audio, events, host = null, input = createInput(), memory = createMemory(), page = globalThis.document, cinema = createCinema({ world, events }), bookmark = createBookmark(), reload = () => globalThis.location.reload() }) {
   cinema ||= NONE
   const pace = createPace(), { settings } = memory, asked = new URLSearchParams(globalThis.location?.search || ''), still = asked.has('still'), tapped = [0, 0], chase = [null, null]
-  let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, dirty = true, drawn = false, stuck = false, few = false
+  let m = null, hands = [null, null], finger = 0, left = 0, heard = 1, idle = 0, quiet = 0, dirty = true, drawn = false, stuck = false, few = false
   // the rules never hear when somebody who listens to them breaks
   const wire = { send(name, data) { keep(() => events.send(name, data)) } }
 
@@ -58,7 +58,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       const shown = safe(() => ui.warm?.()); let alone = false; Promise.resolve(shown).then(() => { alone = true }, () => {})
       safe(() => ahead?.lamps(world.scene, world.director.cam)); await safe(() => ahead?.ready((k) => said(.12 + .5 * k), null, 16, () => { if (!alone) return false; draw() }))          // the page has nothing to do while the shaders are built: time for the interface
       // then for real, because a graphics card also has to see each of them once
-      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; safe(() => ui.hud.gone?.()); said(1); ahead?.playing?.(); world.harden?.(); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) { await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); for (const h of world.cast) h.body.kindled = true } await shown; safe(() => ui.hud.gone?.()); said(1); ahead?.playing?.(); world.harden?.(); world.stage.reset?.(); m = null
     },
     // when the others in the hall have jumped back up. Their bodies make room for two new ones
     async alone() { const { guests } = world; if (!guests?.live?.size) return; for (let i = 0; i < 12 && guests.live.size; i++) await new Promise((go) => setTimeout(go, 80)); if (world.light) guests.drop(); else guests.clear() },
@@ -68,7 +68,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
     // one picture. real: seconds since the last one, at most a twentieth, so that nobody jumps after a stop. gap: how long it truly was
     tick(real, gap = real) {
       const { place, kind } = this.flow || {}; world.hold?.(!this.paused && (place === 'names' || (place === 'fight' && kind !== 'training' && kind !== 'world')))          // names: both are chosen and announced, the fight begins in a moment. The choice itself is 'select'. The open world is no fight
-      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase)); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
+      const blind = !still && quality.looking; keep(() => input.update?.()); if (still) keep(() => ui.update?.(real)); else quality.tick(gap, this.paused || !m || ['off', 'ready', 'between'].includes(m.phase), !!world.awaited); if (!still && !flow.net && !this.paused && ++quiet % 5 === 0 && (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))) safe(() => world.kindle?.()); if (tired && this.flow?.place === 'title') { tired = false; safe(() => ui.toast?.('Slow? Settings has a light picture', 4)) }          // picture by picture the interface has no clock of its own
       if (this.paused) { finger = 0; keep(() => flow.update(real)); keep(signs); if (dirty || ++idle % 12 === 0) { dirty = false; keep(() => (flow.strolls ? stroll(0, 0) : world.update(m, left / DT, 0, 0, 0, cinema.over))); keep(() => world.render()) } return }          // a scene keeps its poses while the game waits
       keep(() => flow.clock(real)); if (flow.place === 'names') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) } else if (cinema.own && m.phase !== 'off') { const keys = input.read(0) | input.read(1) | finger; finger = 0; keep(() => flow.hurry(keys, real)) }          // the rules wait and see no keys
       // held: a blow stops both. A scene with its own clock does not wait for that
