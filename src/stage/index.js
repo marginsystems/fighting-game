@@ -54,8 +54,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     o.name = n; if (fixed) { o.updateMatrix(); o.matrixAutoUpdate = false } else if (o.material.uniforms?.uRest) { o.updateWorldMatrix(true, false); o.material.uniforms.uRest.value.copy(o.matrixWorld) }
   }
 
-  // near things first (order.js). Not on touch devices: their chips hide what is covered by themselves, and a draw costs them more
-  if (!touch) { const solid = []; place.updateMatrixWorld(true); place.traverse((o) => { if (o.isMesh && !o.material.transparent && !floor.meshes.includes(o)) solid.push(o) }); for (const o of solid) if (o.name.startsWith('static')) zones(o); else turn(o); for (const o of floor.meshes) o.renderOrder = FLOOR }
+  // near things first (order.js). Not on touch devices: their chips hide what is covered by themselves, and a draw costs them more. The parts of a machine go together, in the order of the file: letters lie on its plates
+  if (!touch) { const solid = []; place.updateMatrixWorld(true); place.traverse((o) => { if (o.isMesh && !o.material.transparent && !floor.meshes.includes(o)) solid.push(o) }); for (const o of solid) if (o.name.startsWith('static')) zones(o, !o.name.includes('__paint')); else turn(o, box[o.name.split('__')[0]].getCenter(new THREE.Vector3()).z); for (const o of floor.meshes) o.renderOrder = FLOOR }
 
   if (!floor.meshes.length) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 9.2).rotateX(-Math.PI / 2), steel.of('steel', 'moving', '')); o.name = 'static__floor'; place.add(o); floor.lay(o) }        // without the built place there is still a floor to stand on
 

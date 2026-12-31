@@ -12,17 +12,32 @@ test('triangles with the same key keep their order, and none turns round', () =>
   const { ix, keys } = sorted(new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), new Uint16Array([5, 1, 5, 0]), 8); assert.deepEqual([...ix], [9, 10, 11, 3, 4, 5, 0, 1, 2, 6, 7, 8]); assert.deepEqual([...keys], [0, 1, 5, 5]); assert.ok(ix instanceof Uint16Array)
 })
 
-test('a mesh that stands in several zones comes in pieces, the nearest first, nothing is lost or drawn twice, and inside of a zone everything keeps its turn', () => {
+test('a mesh that stands in several zones comes in pieces, the nearest first, nothing is lost or drawn twice', () => {
   const m = walls([-15, -7, -2, 0, -10, -7.2]), all = threes([...m.geometry.index.array]), group = m.parent, corners = m.geometry.attributes.position; m.layers.set(3); const list = [m, ...zones(m)]
-  assert.equal(list.length, 4); assert.deepEqual(list.map((o) => [...new Set(depth(o))].map((z) => +z.toFixed(1))), [[-2, 0], [-7, -7.2], [-10], [-15]])
+  assert.equal(list.length, 4); assert.deepEqual(list.map((o) => [...new Set(depth(o))].map((z) => +z.toFixed(1))), [[0, -2], [-7, -7.2], [-10], [-15]])
   assert.deepEqual(threes(list.flatMap(drawn)), all); for (const o of list) { assert.equal(o.parent, group); assert.equal(o.geometry.attributes.position, corners); assert.equal(o.geometry.index, m.geometry.index); assert.equal(o.material, m.material); assert.equal(o.layers.mask, 8) }
   const turns = list.map((o) => o.renderOrder); assert.deepEqual([...turns].sort((a, b) => a - b), turns); assert.ok(turns[0] < FLOOR && turns[1] > FLOOR); assert.ok(turns[0] > -1 && turns[3] < 1)          // what lies on the floor before it, the rest after it, all of it after the fighters and before the sky
 })
 
+test('inside of a zone the nearest corner counts, in steps of half a metre: things that the file holds twice stay as they were, however they are cut into triangles, and painted steel keeps its whole list', () => {
+  const make = () => { const m = walls([-3, -1, -1.1, 0]), ix = m.geometry.index.array, p = m.geometry.attributes.position; for (const i of [4, 5, 6, 7, 8, 9, 10, 11]) { p.setX(i, 2); p.setY(i, i % 4 < 2 ? 0 : 6); p.setZ(i, i % 4 === 0 || i % 4 === 3 ? -4 : -1) } ix.set([8, 9, 11, 9, 10, 11], 12); return m }          // two and three are the same wall along the way of the look, the second one cut along its other diagonal
+  const m = make(), first = drawn(m); assert.deepEqual(zones(m), []); assert.deepEqual(drawn(m), [...first.slice(18), ...first.slice(6, 18), ...first.slice(0, 6)]); const old = make(); assert.deepEqual(zones(old, false), []); assert.deepEqual(drawn(old), first)
+})
+
 test('what lies under the floor of the ring comes after it', () => { const m = walls([0, 1]), p = m.geometry.attributes.position; for (const i of [4, 5, 6, 7]) { p.setY(i, -.3); p.setZ(i, i < 6 ? 1 : -3) } assert.deepEqual([m, ...zones(m)].map((o) => [depth(o)[0], o.renderOrder > FLOOR]), [[0, false], [1, true]]) })
 
+test('the walls of the drain end where the floor begins and come after it, a strip on the floor comes before', () => {
+  const pair = (low, high) => { const m = walls([0, 1]), p = m.geometry.attributes.position; for (const i of [4, 5]) p.setY(i, low); for (const i of [6, 7]) p.setY(i, high); return [m, ...zones(m)].map((o) => o.renderOrder > FLOOR) }
+  assert.deepEqual(pair(-.6, 0), [false, true]); assert.deepEqual(pair(-.6, .1), [false]); assert.deepEqual(pair(-.001, -.001), [false])
+})
+
+test('in the same zone the mesh whose visible sides stand nearer comes first, and what is turned away does not count', () => {
+  const at = (...d) => { const m = walls(d); zones(m); return m.renderOrder }, turned = () => { const m = walls([-8, -6]), ix = m.geometry.index.array; for (const i of [6, 9]) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]; zones(m); return m.renderOrder }
+  assert.ok(at(-6) < at(-7) && at(-7) < at(-8) && at(-8) < at(-10)); assert.ok(at(-8, -6) < at(-8)); assert.ok(Math.abs(turned() - at(-8)) < 1e-9)
+})
+
 test('what hardly covers anything gets no draw of its own', () => {
-  const small = walls([-15, 0], 1), p = small.geometry.attributes.position; for (const i of [4, 5, 6, 7]) p.setX(i, p.getX(i) * .05); const was = [...small.geometry.index.array]; assert.deepEqual(zones(small), []); assert.deepEqual([...small.geometry.index.array], was); assert.ok(small.renderOrder > FLOOR)
+  const small = walls([-15, 0], 1), p = small.geometry.attributes.position; for (const i of [4, 5, 6, 7]) p.setX(i, p.getX(i) * .05); const was = [...small.geometry.index.array]; assert.deepEqual(zones(small), []); assert.deepEqual(threes([...small.geometry.index.array]), threes(was)); assert.ok(small.renderOrder > FLOOR)
 })
 
 test('whole numbers of a file and a turned mesh are read where they stand in the hall', () => {
@@ -30,8 +45,8 @@ test('whole numbers of a file and a turned mesh are read where they stand in the
   m.geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(flat, 4), 3, 0, true)); m.scale.setScalar(8); m.rotation.y = Math.PI; m.position.z = -7; const z = m.geometry.attributes.position, list = [m, ...zones(m)]; assert.deepEqual(list.map((o) => Math.round(z.getZ(drawn(o)[0]) * 8)), [-7, 0])          // turned round, what lay behind is in front now: 0 before -7
 })
 
-test('a moving part gets the turn of the zone where it stands, and its triangles stay as they are: the chain of the furnace shows only the first links', () => {
-  const near = walls([-1]), far = walls([-9, -8]), was = [...far.geometry.index.array]; turn(near); turn(far); assert.deepEqual([...far.geometry.index.array], was); assert.ok(near.renderOrder < far.renderOrder); turn(far, 3); assert.equal(far.renderOrder, near.renderOrder)
+test('a moving part gets the turn of the depth where its machine stands, and its triangles stay as they are: the chain of the furnace shows only the first links', () => {
+  const near = walls([-1]), far = walls([-9, -8]), was = [...far.geometry.index.array]; turn(near, -1); turn(far, -8.5); assert.deepEqual([...far.geometry.index.array], was); assert.ok(near.renderOrder < FLOOR && FLOOR < far.renderOrder); const behind = far.renderOrder; turn(far, -8); assert.ok(FLOOR < far.renderOrder && far.renderOrder < behind); turn(far, 3); assert.ok(far.renderOrder < near.renderOrder)
 })
 
 test('the chest of a worker is drawn before his back', () => { const m = walls([-.2, .1, -.05, .3]); frontFirst(m.geometry); assert.deepEqual([...new Set(depth(m))].map((z) => +z.toFixed(2)), [.3, .1, -.05, -.2]) })

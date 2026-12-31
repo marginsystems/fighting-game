@@ -1,15 +1,21 @@
 // What stands in front is drawn first, in the hall as well. A card leaves out a dot that something nearer already covers, but only when the nearer thing came before.
 // The hall came out of its file as one mesh for each material, each from the gallery behind the camera to the back wall: in the middle of a fight 2.4 million dots of it were worked out where .9 million would do.
 // So the hall has zones of depth, drawn one after the other. A mesh that stands in several of them becomes a few pieces that use the same corners. This happens once, while the hall is loaded, and costs no picture anything.
-// The picture is the same, solid things hide each other whatever comes first. Only where two surfaces lie exactly on each other the later one shows: so inside of a zone everything keeps the turn it had, and the floor comes after what lies on it.
+// The meshes of a zone come by how far away the sides lie that look at the camera, weighed by how large they are in the picture. Inside of its zone each mesh goes from near to far as well, in steps of half a metre, by the nearest corner of a triangle.
+// The picture is the same, solid things hide each other whatever comes first. Only where two surfaces lie exactly on each other the later one shows. So the floor comes after what lies on it.
+// Inside of a mesh such surfaces are things that the file holds twice: with the same nearest corner they get the same step and stay as they were. Painted steel has stripes that lie on beams of the same mesh: it keeps its list
 // Deep means along z: the camera of the fight looks along -z from wherever it stands, and on every line from it the nearer thing has the larger z
 import * as THREE from 'three'
 
 const EDGES = [-5.5, -9, -12.4], HOME = 5.2, LEAST = .1          // the ring, the crowd and the machines, the furnaces, the back wall. HOME: where the camera of the fight stands. LEAST: what covers less than this (square metres seen from one metre away) gets no draw of its own
-const TURN = [-.8, -.6, -.5, -.4], UNDER = -.02          // after the fighters (-1), before the sky (1). UNDER: what lies lower than this in the ring is hidden by the floor
+const STEP = .5, STEPS = 128, TURN = [-.8, -.6, -.5, -.4], UNDER = -.02, DEEP = -.1, EYE = 1.2          // after the fighters (-1), before the sky (1). UNDER: what lies lower than this in the ring is hidden by the floor, and so is what ends at it and reaches lower than DEEP: the walls of the drain. EYE: how high the camera stands
 export const FLOOR = -.7
 
+// how many steps before a depth lies behind the nearest thing there is
+const stepOf = (z, near) => Math.min(STEPS - 1, Math.max(0, Math.floor((near - z) / STEP + 1e-3)))
+
 const zoneOf = (z) => { let e = 0; while (e < EDGES.length && z < EDGES[e]) e++; return e }
+const turnOf = (e, z) => { const near = e ? EDGES[e - 1] : HOME; return TURN[e] + .08 * Math.min(1, Math.max(0, (near - z) / (near - (EDGES[e] ?? -20)))) }          // the turn of a mesh whose middle lies at this depth, in its zone
 
 // the whole triangles of a list of corners in the order of their keys (whole numbers from 0, below many). Those with the same key stay as they were. The keys come back in the new order as well
 export function sorted(ix, keys, many) {
@@ -23,26 +29,27 @@ function row(g, m, r) {
   for (let i = 0, o = from; i < out.length; i++, o += step) out[i] = d[o] * a + d[o + 1] * b + d[o + 2] * c + w; return out
 }
 
-// a part of the hall that never moves. Its own triangles change places in the list, and the pieces are new meshes beside it, which come back
-export function zones(mesh) {
-  mesh.updateWorldMatrix(true, false); const g = mesh.geometry, [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)), old = g.index.array, n = old.length / 3, keys = new Uint8Array(n), size = TURN.map(() => 0), many = TURN.map(() => 0), [e0, e1, e2] = EDGES
+// a part of the hall that never moves. Its own triangles change places in the list, and the pieces are new meshes beside it, which come back. fine: from near to far inside of a zone, too
+export function zones(mesh, fine = true) {
+  mesh.updateWorldMatrix(true, false); const g = mesh.geometry, [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)), old = g.index.array, n = old.length / 3, keys = new Uint16Array(n), size = TURN.map(() => 0), many = TURN.map(() => 0), faces = TURN.map(() => 0), deep = TURN.map(() => 0), [e0, e1, e2] = EDGES; let near = -Infinity; if (fine) for (let i = 0; i < z.length; i++) if (z[i] > near) near = z[i]
   for (let i = 0, o = 0; i < n; i++, o += 3) {
-    const u = old[o], v = old[o + 1], w = old[o + 2], far = Math.min(z[u], z[v], z[w]), e = keys[i] = far < e2 ? 3 : far < e1 ? 2 : far < e0 || Math.max(y[u], y[v], y[w]) < UNDER ? 1 : 0; many[e]++
-    if (far < HOME) { const a = x[v] - x[u], b = y[v] - y[u], c = z[v] - z[u], d = x[w] - x[u], f = y[w] - y[u], h = z[w] - z[u], way = Math.max(1, HOME - far); size[e] += Math.sqrt((b * h - c * f) ** 2 + (c * d - a * h) ** 2 + (a * f - b * d) ** 2) / 2 / way / way }
+    const u = old[o], v = old[o + 1], w = old[o + 2], far = Math.min(z[u], z[v], z[w]), high = Math.max(y[u], y[v], y[w]), e = far < e2 ? 3 : far < e1 ? 2 : far < e0 || high < UNDER || high < .001 && Math.min(y[u], y[v], y[w]) < DEEP ? 1 : 0; many[e]++; keys[i] = e * STEPS + (fine ? stepOf(Math.max(z[u], z[v], z[w]), near) : 0)
+    if (far < HOME) { const a = x[v] - x[u], b = y[v] - y[u], c = z[v] - z[u], d = x[w] - x[u], f = y[w] - y[u], h = z[w] - z[u], way = Math.max(1, HOME - far), X = b * h - c * f, Y = c * d - a * h, Z = a * f - b * d; size[e] += Math.sqrt(X * X + Y * Y + Z * Z) / 2 / way / way
+      const seen = Math.max(0, Y * (EYE - y[u]) + Z * (HOME - z[u]) - X * x[u]) / way / way / way; faces[e] += seen; deep[e] += seen * far }          // how much of it looks at the camera, and how far away that is
   }
   // what is too small joins the zone behind it, and the last one the zone before
-  const goes = [0, 1, 2, 3]; for (let e = 0, has = many.filter(Boolean).length; e < 4 && has > 1; e++) if (many[e] && size[e] < LEAST) { let to = e + 1; while (to < 4 && !many[to]) to++; if (to > 3) { to = e - 1; while (!many[to]) to-- } many[to] += many[e]; size[to] += size[e]; many[e] = 0; has--; for (let k = 0; k < 4; k++) if (goes[k] === e) goes[k] = to }
-  for (let i = 0; i < n; i++) keys[i] = goes[keys[i]]; const live = [0, 1, 2, 3].filter((e) => many[e]); mesh.renderOrder = TURN[live[0]]; if (live.length < 2) return []
-  old.set(sorted(old, keys, 4).ix); if (!g.boundingSphere) g.computeBoundingSphere(); let from = 0
+  const goes = [0, 1, 2, 3]; for (let e = 0, has = many.filter(Boolean).length; e < 4 && has > 1; e++) if (many[e] && size[e] < LEAST) { let to = e + 1; while (to < 4 && !many[to]) to++; if (to > 3) { to = e - 1; while (!many[to]) to-- } many[to] += many[e]; size[to] += size[e]; faces[to] += faces[e]; deep[to] += deep[e]; many[e] = 0; has--; for (let k = 0; k < 4; k++) if (goes[k] === e) goes[k] = to }
+  for (let i = 0; i < n; i++) keys[i] = goes[keys[i] >> 7] * STEPS + (keys[i] & 127)
+  const live = [0, 1, 2, 3].filter((e) => many[e]), at = (e) => turnOf(e, faces[e] ? deep[e] / faces[e] : -20); mesh.renderOrder = at(live[0]); old.set(sorted(old, keys, 4 * STEPS).ix); if (live.length < 2) return []
+  if (!g.boundingSphere) g.computeBoundingSphere(); let from = 0
   return live.map((e, k) => {
-    const one = k ? mesh.clone() : mesh, own = new THREE.BufferGeometry(); for (const name in g.attributes) own.setAttribute(name, g.attributes[name]); own.setIndex(g.index); own.setDrawRange(from * 3, many[e] * 3); own.boundingSphere = g.boundingSphere; from += many[e]; one.geometry = own; one.renderOrder = TURN[e]
+    const one = k ? mesh.clone() : mesh, own = new THREE.BufferGeometry(); for (const name in g.attributes) own.setAttribute(name, g.attributes[name]); own.setIndex(g.index); own.setDrawRange(from * 3, many[e] * 3); own.boundingSphere = g.boundingSphere; from += many[e]; one.geometry = own; one.renderOrder = at(e)
     if (k) { one.updateMatrix(); one.matrixAutoUpdate = false; one.onBeforeRender = mesh.onBeforeRender; mesh.parent.add(one) } return one
   }).slice(1)
 }
 
-// a part that moves stays whole: it gets the turn of the zone where it stands, or of a given depth
-const box = new THREE.Box3(), mid = new THREE.Vector3()
-export function turn(mesh, z = null) { if (z === null) { if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox(); z = box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld).getCenter(mid).z } mesh.renderOrder = TURN[zoneOf(z)] }
+// a part that moves stays whole: it gets the turn of the depth where its machine stands
+export function turn(mesh, z) { mesh.renderOrder = turnOf(zoneOf(z), z) }
 
 // a worker of the crowd looks at the fight and so at the camera: his chest is drawn before his back, and the outside of a sleeve before its inside. Corners in the pose of the file, z to the front
 export function frontFirst(g) { const p = g.attributes.position.array, ix = g.index.array, n = ix.length / 3, keys = new Uint8Array(n); for (let i = 0, o = 0; i < n; i++, o += 3) keys[i] = Math.min(63, Math.max(0, 32 - Math.max(p[ix[o] * 3 + 2], p[ix[o + 1] * 3 + 2], p[ix[o + 2] * 3 + 2]) / .03)); ix.set(sorted(ix, keys, 64).ix) }
