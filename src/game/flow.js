@@ -465,7 +465,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     if (e.armor) return say('armour', { side: e.side }); const s = sums[e.by]; if (s) { s.hits++; s.damage += e.dmg; s.combo = Math.max(s.combo, e.combo || 1) }
     if (e.counter) say('counter', { side: e.by }); else if (e.punish) say('punish', { side: e.by }); else if (first && e.dmg && !e.last && kind !== 'training') say('first', { side: e.by }); if (e.dmg) first = false; hints.hear('hit', e)
   })
-  events.on('parry', (e) => { if (!e.tech && sums[e.side]) sums[e.side].parries++; say(e.tech ? 'tech' : 'parry', { side: e.side }) }); events.on('wall', (e) => say('wall', { side: 1 - e.side })); events.on('block', (e) => hints.hear('block', e)); events.on('throw', (e) => hints.hear('throw', e)); for (const name of ['vanish', 'statue', 'shot']) events.on(name, (e) => hints.hear(name, e))
+  events.on('parry', (e) => { if (!e.tech && sums[e.side]) sums[e.side].parries++; say(e.tech ? 'tech' : 'parry', { side: e.side }) }); events.on('wall', (e) => say('wall', { side: 1 - e.side })); for (const name of ['swing', 'block', 'parry', 'throw', 'super']) events.on(name, (e) => hints.hear(name, e))
   events.on('finish', () => { say('finish'); offer(game.match) }); events.on('replay', ({ on }) => { if (on) safe(() => ui.hush?.()); bars(on) })          // the blow once more, without bars, clock and words
   events.on('finisher', ({ id, side }) => { if (human(side)) { safe(() => ui.finishers?.step?.(id, 9, true)); later(.5, () => safe(() => ui.finishers?.([]))) } if (cinema.has(id)) { fresh(); cinema.play(id, side, game.match); scene = cinema; bars(true) } })
 

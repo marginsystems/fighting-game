@@ -29,7 +29,7 @@ import { icon, cap, SHUT, FLAME } from './glyphs.js'
 export const keyed = (text) => String(text).split(/(\[[^\]]+\])/).filter(Boolean).map((t) => { const k = t[0] === '[' && t.length > 2 ? t.slice(1, -1) : ''; return k ? (/^[←→↑↓]$/.test(k) ? cap(k) : k === 'Fire' ? cap(FLAME) : el('span.key', k)) : t })
 
 export function createUI(root, { onAction = () => {}, roster = WHO, online = false, account = false } = {}) {
-  const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry, roster }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), help = el('div.prompt', el('div.say', tip, shut)), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
+  const config = { ...defaults(), online }, canvas = el('canvas.forge', { 'aria-hidden': 'true' }), foundry = createFoundry(canvas), hud = createHud(), calls = createCalls({ hud, foundry, roster }), up = el('i'), down = el('i'), film = el('div.film', { 'aria-hidden': 'true' }, up, down), tip = el('span', { role: 'status' }), sign = icon(SHUT), shut = el('div.shut', { role: 'button', tabindex: '0', 'aria-label': 'Close the hint' }, sign), say = el('div.say', tip, shut), help = el('div.prompt', say), news = el('div.toast', { role: 'status' }), box = el('div.ui', film, hud.box, calls.box)
   const ui = {}, act = (name, data = {}) => ui.onAction(name, data), nav = createNav(); root.replaceChildren(box)
   // a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
   const OVER = ['pause', 'moves', 'settings', 'options']; let lent = null
@@ -41,7 +41,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   const away = () => !!kit.now && !OVER.includes(kit.now.name), clean = () => { calls.clear(); versus.clear(); ui.finishers(); ui.prompt('') }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
   // the hint lies above the thumbs, so its cross can be reached
-  const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), toast = move(news, { y: -10, o: 0 })
+  const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
   let wide = null, turn = 0, driven = false, warm = null, casts = 0, told = '', noted = false
   const size = () => {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, k = Math.min(w / 1720, h / 968), tall = h > w, low = h < 520 && !tall; box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
@@ -54,6 +54,14 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   const fit = () => { size(); if (told) hinting(); if (!warm) return; const mine = ++casts; later(.6, () => mine === casts && cast()) }; addEventListener('resize', fit); size(); const ready = fonts().then(size), quiet = () => Promise.resolve()
   // the cross: mouse, finger, the View button of a gamepad, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
   const lit = (on) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : .74 }, SNAP), leave = () => { ui.prompt(''); act('hint') }
+  // another hint while one is still to be seen: the old line goes up, the new one comes from below, and the cross glides to where the new one ends
+  let line = null
+  const spell = (text) => {
+    if (line?.text === text) return; const old = line, seen = old && hint.at('o') > .05, a = seen && spot(say), box = el('span.hint_', keyed(text)); line = { text, box, at: move(box, seen ? { y: 14, o: 0 } : { y: 0, o: 1 }) }
+    if (!seen) { tip.replaceChildren(box); glide.set({ x: 0 }); return }
+    const x = glide.at('x'); old.box.setAttribute('aria-hidden', 'true'); old.box.classList.add('old'); tip.append(box); const b = spot(say); for (const gone of tip.querySelectorAll('.old')) gone.style.left = (parseFloat(gone.style.left) || 0) + a.l - b.l + 'px'
+    old.at.to({ y: -14, o: 0 }, SNAP).then(() => old.box.remove()); line.at.to({ y: 0, o: 1 }, SNAP); glide.set({ x: x + a.r - b.r }); glide.to({ x: 0 }, SNAP)
+  }
   // the hint stands as long as it is wanted. Only where a note needs its place it steps aside and comes back
   // the places are those of the layout, where both come to rest, not where a spring holds them right now
   const spot = (e) => { let l = 0, t = 0; for (let n = e; n && n !== box; n = n.offsetParent) { l += n.offsetLeft; t += n.offsetTop } return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight } }
@@ -80,7 +88,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // black bars for a scene; the fight display and the thumbs step aside and come back
     letterbox(on = true) { if (!!on === !!wide) return quiet(); if (on) { wide = { hud: hud.shown !== false, touch: touch.on }; hud.show(false); touch.show(false) } else { if (wide.hud) hud.show(true); if (wide.touch) touch.show(true); wide = null } bars[0].to({ yp: on ? 0 : -101 }, SOFT); return bars[1].to({ yp: on ? 0 : 101 }, SOFT) },
     // stays until prompt('') or its cross takes it away
-    prompt(text) { told = text || ''; if (told) tip.replaceChildren(...keyed(told)); return hinting() },
+    prompt(text) { told = text || ''; if (told) spell(told); return hinting() },
     // a note goes by itself. In a scene it stands in the lower black bar, never on the picture
     toast(text, seconds = 1.8) {
       const mine = ++turn, from = wide ? 1 : -1; news.classList.toggle('low', !!wide); news.replaceChildren(el('span', keyed(text))); noted = true; if (told) hinting(); toast.set({ y: from * 10 }); toast.to({ y: 0, o: 1 }, SNAP)

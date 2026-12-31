@@ -7,6 +7,8 @@ import { createRun, rung, RUNGS } from '../src/game/ladder.js'
 import { createMemory, DEFAULTS } from '../src/game/settings.js'
 import { createHints } from '../src/game/hints.js'
 import { createTape, readTape } from '../src/game/replay.js'
+import { FIGHTERS } from '../src/sim/moves.js'
+import { IN } from '../src/sim/match.js'
 import { table } from './table.js'
 
 const shelf = (kept = {}) => ({ kept, getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v } })
@@ -58,18 +60,61 @@ test('what is remembered survives, and broken memory does not break the game', (
   for (const text of ['', '{', '[]', 'null', '{"v":1,"settings":{"music":"loud","blood":7,"quality":"huge","camera":99},"best":-3,"taught":[1,{}],"who":"x"}']) { const m = createMemory(shelf({ 'last-rites': text })); assert.equal(m.settings.music, DEFAULTS.music); assert.equal(m.settings.quality, 'auto'); assert.ok(m.settings.camera <= 1); assert.equal(m.data.best, 0); assert.equal(m.data.who, 'sable') }
   const none = createMemory(null); none.set('music', .2); assert.equal(none.settings.music, .2); const full = createMemory({ getItem() { throw new Error('no') }, setItem() { throw new Error('full') } }); full.set('music', .2); assert.equal(full.settings.music, .2)
 })
+// a fighter who stands there, and one who does what the test says. now(): the line that is on the screen
+function lessons({ kit = 'sable', foe = 'mako', knows = [], memory = createMemory(shelf()) } = {}) {
+  memory.data.taught.push(...knows); const said = [''], h = createHints({ say: (t) => said.push(t), label: (a) => a, memory }), one = (kit, x, face) => ({ kit, d: FIGHTERS[kit], state: 'idle', x, face, meter: 0, input: 0, id: null, get def() { return this.id ? this.d.moves[this.id] : null } })
+  const m = { phase: 'fight', f: [one(kit, -.6, 1), one(foe, .6, -1)] }, run = (s) => { for (let i = 0; i < s * 60; i++) h.update(1 / 60, m) }, now = () => said.at(-1)
+  // side: who strikes. The names are those of the events of the rules
+  const swing = (side, id) => { m.f[side].id = id; h.hear('swing', { side, move: id, special: !!m.f[side].def.special }) }, lands = (side, id, combo = 1) => { swing(side, id); h.hear('hit', { side: 1 - side, by: side, dmg: 30, combo, move: id }) }, stopped = (side, id) => { swing(side, id); h.hear('block', { side: 1 - side, by: side, move: id }) }
+  return { memory, said, h, m, run, now, swing, lands, stopped, knows: (id) => memory.data.taught.includes(id) }
+}
+const PATH = ['walk', 'strike', 'string', 'special', 'skill', 'block', 'throw']
 test('a hint stays until it is done or closed, and each comes only once', () => {
-  const memory = createMemory(shelf()), said = []; const h = createHints({ say: (t) => said.push(t), label: (a) => a, memory }), m = { phase: 'fight', f: [{ state: 'idle', face: 1, meter: 0 }] }, run = (s) => { for (let i = 0; i < s * 60; i++) h.update(1 / 60, m) }
-  h.on = true; run(30); assert.match(said.at(-1), /Walk/); m.f[0].state = 'walk'; run(1); m.f[0].state = 'idle'; run(2); assert.match(said.at(-1), /Strike/); run(60); assert.match(said.at(-1), /Strike/, 'a minute later it is still there')
-  h.hear('hit', { by: 1, combo: 1 }); run(2); assert.match(said.at(-1), /Strike/, 'the other one landed it'); h.hear('hit', { by: 0, combo: 1, move: 'A' }); run(2); assert.match(said.at(-1), /Keep/); h.close(); run(2); assert.match(said.at(-1), /block/); assert.ok(!memory.data.taught.includes('walk') === false)
-  const again = createHints({ say: (t) => said.push(t), label: (a) => a, memory }); again.on = true; for (let i = 0; i < 200; i++) again.update(1 / 60, m); assert.match(said.at(-1), /block/, 'goes on where it was'); again.again(); for (let i = 0; i < 200; i++) again.update(1 / 60, m); assert.match(said.at(-1), /Walk/); again.on = false; assert.equal(said.at(-1), '')
+  const t = lessons(), { h, m, run, now } = t; h.on = true; run(30); assert.match(now(), /Walk/); m.f[0].state = 'walk'; run(1); m.f[0].state = 'idle'; run(2); assert.match(now(), /Strike/); run(60); assert.match(now(), /Strike/, 'a minute later it is still there')
+  t.lands(1, 'A'); run(2); assert.match(now(), /Strike/, 'the other one landed it'); t.lands(0, 'A'); run(2); assert.match(now(), /Keep/); h.close(); run(2); assert.match(now(), /Special/); assert.ok(t.knows('walk'))
+  const again = lessons({ memory: t.memory }); again.h.on = true; again.run(3); assert.match(again.now(), /Special/, 'goes on where it was'); again.h.again(); again.run(3); assert.match(again.now(), /Walk/); again.h.on = false; assert.equal(again.now(), '')
 })
-test('the hint about back and special comes only for those who have the move, and goes when it is done', () => {
-  for (const [kit, word, done] of [['sable', /Vanish/, 'vanish'], ['flint', /Stone double/, 'statue'], ['vesper', /Low arrow/, 'shot'], ['mako', null]]) {
-    const memory = createMemory(shelf()), said = []; memory.data.taught.push('walk', 'strike', 'string', 'block', 'special'); const h = createHints({ say: (t) => said.push(t), label: (a) => a, memory }), m = { phase: 'fight', f: [{ kit, state: 'idle', face: 1, meter: 0 }] }, run = (s) => { for (let i = 0; i < s * 60; i++) h.update(1 / 60, m) }
-    h.on = true; run(3); if (word) { assert.match(said.at(-1), word); assert.match(said.at(-1), /^\[L\] \+ \[S\]/); h.hear(done, { side: 1, look: 'arrow' }); run(3); assert.match(said.at(-1), word); h.hear(done, { side: 0, look: 'arrow' }); run(3) }
-    assert.match(said.at(-1), /Throw/)
+test('every fighter comes to the end of the path, and the skill on back and special has its name from the moves', () => {
+  for (const kit of Object.keys(FIGHTERS)) {
+    const t = lessons({ kit, foe: kit === 'vesper' ? 'sable' : 'vesper', knows: ['walk', 'strike', 'string'] }), { h, m, run, now } = t, name = FIGHTERS[kit].moves.bS?.name; h.on = true; run(3); assert.match(now(), /^\[S\] Special$/); t.swing(0, 'S'); run(3)
+    if (name) {
+      assert.equal(now().toLowerCase(), `[l] + [s] ${name.toLowerCase()}`); m.f[0].face = -1; run(.1); assert.match(now(), /^\[R\]/, 'back is on the other side now'); m.f[0].face = 1
+      t.swing(1, 'bS'); t.swing(0, 'S'); run(2); assert.match(now(), /\+ \[S\]/, 'that was not it'); t.swing(0, 'bS'); run(3)
+    }
+    assert.match(now(), /block/, kit); t.stopped(1, 'A'); run(3); assert.match(now(), /Throw/); h.hear('throw', { side: 0 }); run(3); assert.equal(now(), ''); assert.ok(!t.said.some((x) => /undefined|null/.test(x)))
   }
+})
+test('who is hit twice reads how to block at once, and what was there before comes back', () => {
+  const t = lessons(), { h, run, now } = t; h.on = true; run(2); assert.match(now(), /Walk/); t.lands(1, 'A'); run(5); t.lands(1, 'A'); run(.1); assert.match(now(), /Walk/, 'one blow now and then is no beating')
+  run(1); t.lands(1, 'B'); run(.1); assert.match(now(), /^\[L\] Hold back to block/); assert.notEqual(t.said.at(-2), '', 'one line follows the other, without a gap'); run(40); assert.match(now(), /block/, 'stays'); assert.ok(!t.knows('walk'))
+  t.stopped(1, 'A'); run(2); assert.match(now(), /Walk/); t.lands(1, 'A'); t.lands(1, 'A'); run(2); assert.match(now(), /Walk/, 'known by now')
+})
+test('one block by accident is not learned, four are', () => {
+  const t = lessons(), { h, run, now } = t; h.on = true; run(2); t.stopped(1, 'A'); assert.ok(!t.knows('block')); assert.match(now(), /Walk/); for (let i = 0; i < 3; i++) t.stopped(1, 'A'); assert.ok(t.knows('block'))
+})
+test('only a low blow against somebody who stands brings the hint about low blows, and only a low block teaches it', () => {
+  const t = lessons({ knows: ['block'] }), { h, m, run, now } = t; assert.ok(FIGHTERS.mako.moves.dB.hits.some((x) => x.level === 'low')); h.on = true; run(2); m.f[0].input = IN.L
+  t.lands(1, 'A'); t.lands(1, 'C'); h.hear('hit', { side: 0, by: 1, dmg: 30, combo: 1, move: 'shot', level: 'low' }); run(1); assert.match(now(), /Walk/, 'he has low blows, but these were none'); m.f[0].input = IN.L | IN.D; t.lands(1, 'dB'); run(1); assert.match(now(), /Walk/, 'crouched already')
+  for (let i = 0; i < 9; i++) t.stopped(1, 'A'); assert.ok(!t.knows('low'), 'a high block is not it'); t.stopped(1, 'dB'); assert.ok(t.knows('low'))
+})
+test('each of the others comes at its moment, only then, and goes when it is done', () => {
+  const back = IN.L, down = IN.D
+  for (const [id, word, moment, done] of [
+    ['throw', /Throw a blocker/, (t) => { t.stopped(0, 'A'); t.run(1); t.stopped(0, 'A') }, (t) => t.h.hear('throw', { side: 0 })],
+    ['low', /\[D\] \+ \[L\] Block low/, (t) => { t.m.f[0].input = back; t.lands(1, 'dB') }, (t) => { t.m.f[0].input = back | down; t.stopped(1, 'dB') }],
+    ['tech', /Break free/, (t) => t.h.hear('throw', { side: 1 }), (t) => t.h.hear('parry', { side: 0, tech: true })],
+    ['close', /\[R\] Too far/, (t) => { t.m.f[0].x = -2; for (let i = 0; i < 3; i++) t.swing(0, 'A') }, (t) => { t.m.f[0].x = -.4; t.lands(0, 'A') }],
+    ['super', /\[T\] Super: Last light/, (t) => { t.m.f[0].meter = 3 }, (t) => { t.m.f[0].meter = 0; t.h.hear('super', { side: 0 }) }],
+  ]) {
+    const t = lessons({ knows: PATH.filter((x) => x !== id && x !== 'walk') }), { h, m, run, now } = t; h.on = true; run(20); assert.match(now(), /Walk/); moment(t); run(.1); assert.match(now(), word, id); run(30); assert.match(now(), word, id + ' stays')
+    // the end of the round takes away what waits for its moment. A path hint that came early goes on
+    if (id !== 'throw' && id !== 'super') { m.phase = 'ending'; run(1); assert.equal(now(), ''); m.phase = 'fight'; run(1); assert.match(now(), /Walk/); assert.ok(!t.knows(id)); moment(t); run(.1); assert.match(now(), word, id + ' again') }
+    done(t); run(2); assert.match(now(), /Walk/, id + ' is done'); assert.ok(t.knows(id)); moment(t); run(1); assert.match(now(), /Walk/, id + ' comes once')
+  }
+})
+test('what is needed now is not chased away by the next need, that one waits its turn', () => {
+  const t = lessons(), { h, run, now } = t; h.on = true; run(2); h.hear('throw', { side: 1 }); run(1); assert.match(now(), /Break free/); t.lands(1, 'A'); t.lands(1, 'A'); run(1); assert.match(now(), /Break free/); h.close(); run(.1); assert.match(now(), /block/)
+  const u = lessons(); u.h.on = true; u.run(2); u.h.hear('throw', { side: 1 }); u.run(1); u.lands(1, 'A'); u.lands(1, 'A'); u.run(10); u.h.close(); u.run(2); assert.match(u.now(), /Walk/, 'by then nobody needs it any more')
 })
 test('a tape is small and gives back every step', () => {
   const t = createTape({ who: ['sable', 'mako'], rules: { rounds: 2 } }), all = []; for (let i = 0; i < 4000; i++) { const a = (i >> 5) & 3, b = (i >> 7) & 1 ? 16 : 0; if (i % 900 === 0) t.mark('m' + i); all.push([a, b]); t.step(a, b) }
