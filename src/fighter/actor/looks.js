@@ -73,9 +73,12 @@ export const LOOKS = {
       float fold = clamp(lum(s) / max(lum(eye(mapAt(4.5))), .05), .4, 1.15), dirt = smoothstep(.40, .70, fbm(at * 24. + 3.)) * .65 + smoothstep(.48, .75, fbm(at * 95. + 8.)) * .35; c = lin(162., 153., 138.) * pow(fold, 3.4); c = mix(c, c * vec3(.56, .46, .37), dirt * .85);
       colour = mix(colour, c, wrap); orm.g = mix(orm.g, .93, wrap); orm.r = mix(orm.r, clamp(pow(fold, 3.), .25, 1.), wrap); } }
   // ---- leather
-  if (leather > .001) { vec3 c = mix(p, vec3(lum(p)), .3) * 1.15 + .002; float worn = smoothstep(.25, 1.1, bulge(3.)) * smoothstep(.35, .7, fbm(at * 90.)); c = mix(c, lin(104., 92., 82.), worn * .55); colour = mix(colour, c, leather); orm.g = mix(orm.g, mix(.50, .66, worn) - .08 * smoothstep(.4, .7, fbm(at * 40. + 4.)), leather); orm.r = mix(orm.r, clamp(.4 + lum(s) / max(lum(eye(mapAt(4.))), .05) * .6, .4, 1.), leather * .6); }
+  if (leather > .001) {
+    vec3 c = mix(p, vec3(lum(p)), .3) * 1.15 + .002; float worn = smoothstep(.25, 1.1, bulge(3.)) * smoothstep(.35, .7, fbm(at * 90.)); c = mix(c, lin(104., 92., 82.), worn * .55); c = pow(c, vec3(1.25)) * .62;          // black and greased. Any lighter, and the lamps make it look like the steel beside it
+    colour = mix(colour, c, leather); orm.g = mix(orm.g, mix(.49, .64, worn) - .08 * smoothstep(.4, .7, fbm(at * 40. + 4.)), leather); orm.r = mix(orm.r, clamp(.4 + lum(s) / max(lum(eye(mapAt(4.))), .05) * .6, .4, 1.), leather * .6); }
   // ---- metal: scratches and rubbed edges are bare and bright, the rest is dull with age
-  if (metal > .001) { float bare = clamp(smoothstep(.25, .75, spec) + smoothstep(.3, 1.2, bulge(3.)) * .6, 0., 1.), dirt = smoothstep(.45, .75, fbm(at * 60. + 11.)) * (1. - bare); vec3 c = mix(lin(66., 67., 69.), lin(142., 140., 136.), bare); c = mix(c, lin(46., 38., 32.), dirt * .7); c = mix(c, lin(206., 158., 74.) * (.55 + .7 * lum(s)), gold); colour = mix(colour, c, metal); orm.g = mix(orm.g, mix(.60, .40, bare) + dirt * .2 + .10 * (fbm(at * 30. + 2.) - .5), metal); orm.b = metal * (1. - dirt * .5); }
+  if (metal > .001) { float bare = clamp(smoothstep(.25, .75, spec) + smoothstep(.3, 1.2, bulge(3.)) * .6, 0., 1.), dirt = smoothstep(.45, .75, fbm(at * 60. + 11.)) * (1. - bare), cloud = smoothstep(.25, .75, fbm(at * vec2(16., 7.) + 7.)); vec3 c = mix(lin(58., 59., 61.), lin(128., 126., 122.), bare) * mix(.76, 1.04, cloud); c = mix(c, lin(46., 38., 32.), dirt * .7);          // clouds of old polish and dust, so a lamp never fills a whole plate with white
+    c = mix(c, lin(206., 158., 74.) * (.55 + .7 * lum(s)), gold); colour = mix(colour, c, metal); orm.g = mix(orm.g, mix(.62, .42, bare) + dirt * .2 + .10 * (1. - cloud) + .10 * (fbm(at * 30. + 2.) - .5), metal); orm.b = metal * (1. - dirt * .5); }
   if (inHair() + box(74., 760., 192., 930.) > .5) { zone = vec4(0.); mask = vec4(flow() * .5 + .5, smoothstep(.02, .16, lum(s)), .5); float red = smoothstep(.14, .3, s.r - s.g); colour = mix(mix(lin(26., 18., 15.), lin(74., 52., 39.), smoothstep(.12, .75, lum(s))), p, red); orm.g = .46; orm.r = clamp(.3 + lum(s) / max(lum(eye(mapAt(4.))), .04) * .6, .3, 1.); }
   if (box(0., 118., 66., 192.) > .5) zone = vec4(0.);
 `,
@@ -174,6 +177,7 @@ export const CHAPTER = {
   S.col = mix(S.col * mix(vec3(1.), vec3(.84, .80, .76), dust * .8), vec3(.050, .045, .042) + S.col * .16, clamp(soot, 0., 1.) * .70); S.rough = mix(S.rough, .74, clamp(soot * .85 + dust * .35, 0., .9)); S.cav *= 1. - .45 * clamp(soot, 0., 1.);
   // the shine of skin is never even: patches of it, broken by the grain
   S.rough *= mix(1., .82 + .42 * (noise3(vRest * 48. + 2.) * .6 + grit * .4), close); }`
+      : kind === 'leather' ? 'S.f0 *= .5;'          // grease and dust: half the shine of a clean skin
       : kind === 'cloth' ? 'if (side < 0.) { S.col *= .42; S.ao *= .45; S.cav *= .25; S.rough = max(S.rough, .92); }'          // the inside of a sleeve and of the skirt lies in its own shade
       : kind === 'hair' ? /* glsl */`{
   if (vStrand.w > .001) S.N0 = S.N = S.Nw = normalize(vNormal);
@@ -182,7 +186,7 @@ export const CHAPTER = {
   if (fat < 1.6 && vStrand.w <= .001) { vec2 go = vec2(cos(a), sin(a)) / 2048.; float sum = one, low = f.z; for (int i = 1; i < 6; i++) { vec2 o = go * float(i) * 1.15; sum += texture2D(tNormal, vMap + o).b + texture2D(tNormal, vMap - o).b; low += texture2D(tMask, vMap + o).z + texture2D(tMask, vMap - o).z; } float k = smoothstep(1.6, .8, fat); one = mix(one, saturate((sum / 11. - .5) * 1.7 + .5), k); f.z = mix(f.z, low / 11., k); }
   vec3 t = gu * cos(a) + gv * sin(a); t -= S.N * dot(t, S.N); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : t / max(length(t), 1e-4); strand = one;
   S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }` : ''),
-    end: (kind) => CALM + FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' ? CLOTH_EDGE : EDGE),
+    end: (kind) => CALM + FRONT(kind) + (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' || kind === 'leather' ? CLOTH_EDGE : EDGE),
   },
   mako: {
     ...NEAR, top: () => `#ifndef CASTER\n${TOP}\n#endif`,
