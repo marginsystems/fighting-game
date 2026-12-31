@@ -11,8 +11,8 @@ import { breath, hurry, sent, through } from '../fighter/actor/steps.js'
 import { cheers } from '../anim/mocap/choose.js'
 import { pairLoader } from '../fighter/roster.js'
 import { touch } from '../anim/contact.js'
-import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
-import { Aim, behind, blows } from '../anim/mocap/aim.js'
+import { Apart, LANE, reached } from '../anim/mocap/apart.js'
+import { Aim, blows } from '../anim/mocap/aim.js'
 import { EDGE, BARS, away } from '../sim/match.js'
 import { Feel } from './feel.js'
 import { Skills, leaves } from './skills.js'
@@ -90,7 +90,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     cast.splice(0, 2, ...next)
     world.mocap = mocap = cast.every((h) => h.mocap); solid = cast.every((h) => h.balls)
     dressPair()
-    world.aim = aim = solid ? new Aim(cast) : null; landed = null
+    world.aim = aim = solid ? new Aim(cast) : null
     post.motion?.cut(); harden()
   }, dress, undefined, { ...waiting(quality), fetch: fetchFighter, hurry, lost: () => gl.getContext().isContextLost() })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
@@ -132,7 +132,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     } catch (e) { console.warn('stone stays grey:', e) } finally { for (const b of todo) b.craft.building = false; room.dispose() }
     if (fine) harden()          // who went away in the middle and is back, and who came meanwhile
   }
-  let time = 0, last = 1 / 60, feel = null, landed = null, spares = false; const skills = new Skills({ scene, fx, cast, quality })
+  let time = 0, last = 1 / 60, feel = null, spares = false; const skills = new Skills({ scene, fx, cast, quality })
   // The picture that stands there now lies over the next ones and melts away: nobody jumps from one frame to the next when another fighter comes. A second change in the middle of it takes along what is left of the first
   let veil = null, fade = null
   function melt(seconds = .3) {
@@ -144,21 +144,20 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   }
 
   // both stand where the rules have them, but never inside each other
-  function stand(m, spots, df, real, scene) {
+  function stand(m, spots, df, scene) {
     const [p, q] = m.f, on = (f) => f.state === 'attack'
     if (scene) { apart.clear(); cast.forEach((h, i) => h.body.put(mocap || !h.mocap ? h.place : spots[i].x)); return }
     cast.forEach((h, i) => { const f = m.f[i], o = m.f[1 - i]; h.balls.past = h.through?.(f, o) ? blows(h, f, 0) : null })
+    const lying = m.f.map((f) => LIES.test(f.state)), [a, b] = lying          // even a super can freeze a get-up
+    // A strike has finished aiming. Only separate a real overlap, once, while the defender recoils.
+    if (m.stop > 0) {
+      const x = apart.freeze(spots.map((s) => s.x), cast.map((h) => h.face), cast.map((h) => h.balls), m.f.map(on), lying, EDGE + .1)
+      cast.forEach((h, i) => { spots[i].x = x[i]; h.body.put(x[i]) })
+      return
+    }
     apart.land = m.f.map((f) => (f.y > 0 && f.vy < 0 ? Math.max(1, f.y / -f.vy * 60) : Infinity))
-    const [a, b] = m.f.map((f) => LIES.test(f.state))          // who lies on the floor stays there, the other one steps aside
     if (FREE.test(p.state) || FREE.test(q.state) || (a && b) || away(p) || away(q)) apart.fade(df); else apart.solve([spots[0].x, spots[1].x], cast.map((h) => h.face), cast.map((h) => h.balls), a ? [0, 1] : b ? [1, 0] : on(p) === on(q) ? [.5, .5] : on(p) ? [.35, .65] : [.65, .35], df, EDGE + .1)
     if (df > 0) aim.update(m, apart, df); cast.forEach((h, i) => { spots[i].x += apart.off[i] + apart.reach[i] })
-    // while both stand still after a blow, the body gives way and the limb stays on it and drives it. left: metres it may still follow, a freeze is a freeze
-    if (landed) {
-      const { by, side } = landed, h = cast[by], o = cast[side], limbs = blows(h, m.f[by], m.f[by].hitDone - 1), parts = behind(h, m.f[by], m.f[side], o.balls), dir = Math.sign(spots[side].x - spots[by].x) || 1; if (m.stop <= 0) landed = null
-      if (limbs.length && !m.f[by].def?.quakeAt) { h.balls.put(spots[by].x, h.face); o.balls.put(spots[side].x, o.face); const g = gap(h.balls, o.balls, dir, limbs, .75, parts); if (landed && g.gap > .004 && g.gap < .5) { const go = Math.min(g.gap * (1 - Math.exp(-real * 24)), Math.max(0, room(h.balls, o.balls, dir, limbs, parts)), landed.left) * dir; landed.left -= Math.abs(go); apart.reach[by] += go; spots[by].x += go } }
-    }
-    // in the freeze after a blow every picture is looked at. What is still inside the other body comes out at once, and the one who was hit gives way
-    if (m.stop > 0) { cast.forEach((h, i) => h.balls.put(spots[i].x, h.face)); apart.out([spots[0].x, spots[1].x], cast.map((h) => h.balls), on(p) === on(q) ? [.5, .5] : on(p) ? [0, 1] : [1, 0], EDGE + .1).forEach((v, i) => { spots[i].x += v }) }
     cast.forEach((h, i) => h.body.put(spots[i].x))
   }
 
@@ -177,13 +176,11 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
       director.cam.aspect = w / h; director.brow = w > h ? Math.min(.11, Math.max(.06, 43 / h)) : .06 },
     where(side, bone) { return cast[side].body.where(bone) },
-    reset(m) { home(); cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); skills.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); landed = null; post.motion?.cut() },
+    reset(m) { home(); cast.forEach((h, i) => { h.anim.cut(); h.body.reset(); h.seen = false; h.face = m.f[i].face; h.clock = i * 31; h.cycle = 0; h.stateKey = '' }); moods.clear(); skills.clear(); apart.clear(); aim?.clear(); fx.clear(); stage.reset(); director.reset(m.f[0], m.f[1]); feel?.clear(); post.motion?.cut() },
     listen(events) {
       // Anchor sparks to the approaching limb before effects and camera hear the event.
       for (const name of ['hit', 'block', 'parry']) events.on(name, (e) => {
         if (!solid || e.move === 'shot' || e.scene || e.placed || e.by === undefined) return
-        // A deflected limb must be free to recoil instead of following the defender.
-        landed = name === 'parry' ? null : { by: e.by, side: e.side, left: .12 }
         const h = cast[e.by], o = cast[e.side], p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.x, o.face), h.face))
         if (p) { e.x = p[0]; e.y = p[1]; e.z = p[2] + .05 }
       })
@@ -209,7 +206,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
-      if (solid) stand(m, spots, df, real, !!(over[0] && over[1]))
+      if (solid) stand(m, spots, df, !!(over[0] && over[1]))
       else cast.forEach((h, i) => {
         // A recorded body needs a separate root, a procedural rig already
         // has world travel in its pose. Contact solvers require like rigs.

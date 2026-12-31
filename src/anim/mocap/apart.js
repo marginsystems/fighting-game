@@ -89,14 +89,21 @@ export class Apart {
     }
     return [at(0), at(1)]
   }
-  // the same without waiting: x: where both stand now, returns how far each one goes. A finger's breadth stays, flesh gives way
+  // During hit stop the attacker keeps the reach earned on the way in. A wall can still force them back.
+  freeze(x, face, balls, attacking, lying, edge) {
+    const at = x.map((v, i) => v + this.off[i] + this.reach[i])
+    if (lying[0] && lying[1]) return at
+    balls.forEach((b, i) => b.put(at[i], face[i]))
+    const share = lying[0] ? [0, 1] : lying[1] ? [1, 0] : attacking[0] === attacking[1] ? [.5, .5] : attacking[0] ? [0, 1] : [1, 0]
+    const shift = this.out(at, balls, share, edge)
+    return at.map((v, i) => v + shift[i])
+  }
+  // x: where both stand now, returns how far each one goes. A finger's breadth stays, flesh gives way
   out(x, balls, share, edge) {
     const dir = x[1] >= x[0] ? 1 : -1, most = press(balls[0], balls[1], dir) - DENT; if (most <= 0) return [0, 0]
     const s = split(share, x, dir, edge), go = Math.min(most, OUT), way = [-dir * go * s[0], dir * go * s[1]]; this.off[0] += way[0]; this.off[1] += way[1]; return way
   }
   // the height a body is shown at when the rules have it at y
   high(i, y) { return y > 0 ? Math.max(.001, y + this.lift[i]) : y }
-  // a blow landed: the one who strikes stretches the last bit until it touches
-  touch(i, g) { if (g > .004 && g < .45) this.reach[i] += g; return this }
 }
 export { clamp }

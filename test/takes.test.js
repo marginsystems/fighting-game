@@ -133,6 +133,24 @@ test('limbs that pass each other leave both bodies alone, and a leg in a belly i
   const hand = run(doll([['Hips', 0, 1, .13], ['LeftHand', .6, 1, .04]]), doll([['Hips', 0, 1, .13], ['LeftFoot', .5, 1, .05]]), [0, 1], 20); assert.deepEqual(hand.off, [0, 0], 'a hand is past a foot, they do not touch, and still the bodies are pushed')
   const belly = run(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), [0, .8], 14); assert.ok(belly.off[1] - belly.off[0] > .3, `only ${(belly.off[1] - belly.off[0]).toFixed(2)} m apart`); assert.ok(belly.left < .02, `the leg is still ${belly.left.toFixed(3)} m inside`); assert.ok(belly.most < .07, `a jump of ${belly.most.toFixed(2)} m in one picture`)
 })
+test('a strike keeps its reach through hit stop, even as the target recoils out of range', () => {
+  for (const side of [0, 1]) for (const dir of [1, -1]) {
+    const apart = new Apart(), other = 1 - side, pair = (a, b) => side ? [b, a] : [a, b]
+    const balls = pair(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]))
+    apart.reach[side] = dir * .2
+    apart.off[side] = -dir * .03
+    const stop = (distance) => apart.freeze(pair(0, dir * distance), pair(dir, -dir), balls, pair(true, false), [false, false], 4.9)
+    const contact = stop(1.3)
+    assert.ok(contact[other] * dir > 1.3 && contact[other] * dir <= 1.36)
+    for (let i = 0; i < 8; i++) {
+      const at = stop(1.5 + i * .02)
+      assert.equal(at[side], contact[side])
+      assert.equal(apart.reach[side], dir * .2)
+      assert.equal(apart.off[side], -dir * .03)
+      assert.ok(Math.abs(apart.off[other] - (contact[other] - dir * 1.3)) < 1e-9, 'the target keeps the space made at contact')
+    }
+  }
+})
 test('in the freeze after a blow the one who was hit gives way at once, a little in each picture, and the other one keeps still', () => {
   const freeze = (x, share, edge = 9) => {
     const a = doll(leg), b = doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]), apart = new Apart(), at = [...x], steps = []
@@ -285,4 +303,14 @@ test('a body that flies into the wall comes upright there, and its hips stay whe
   t.mock.method(console, 'warn', () => {}); const idle = [SCORE.mako.idle].flat()[0].take, player = new Player(bones, { [idle]: take(40) }, SCORE.mako)
   const at = (before, y) => { const h = { who: 'mako', anim: player, clock: 0, cycle: 0 }, f = { who: 'mako', d: FIGHTERS.mako, count: 1, f: 4, pf: 3, x: 0, prevX: 0, y, prevY: y, vx: 0, vy: 0, vy0: 4, top: 1, face: 1, state: before, level: 'mid', heavy: 1, stunAll: 20 }; choose(h, f, 1, 1, f); Object.assign(f, { state: 'wall', count: 2, f: 1, pf: 0 }); return choose(h, f, 1, 1, f) }
   const flown = at('float', 1); assert.equal(flown.name, 'wall'); assert.ok(flown.blend > 5); assert.ok(Math.abs(flown.y - .3) < 1e-9); assert.equal(at('float', .4).y, 0); const stood = at('hit', .25); assert.ok(stood.blend < 3, 'who stood is at the wall at once'); assert.equal(stood.y, .25)
+})
+
+test('when a super stops a get-up the standing fighter gives way', () => {
+  for (const side of [0, 1]) {
+    const pair = (a, b) => side ? [b, a] : [a, b]
+    const balls = pair(doll(leg), doll([['Hips', 0, 1, .16], ['Spine2', 0, 1.35, .16]]))
+    const at = new Apart().freeze(pair(0, 1), pair(1, -1), balls, pair(true, false), pair(false, true), 4.9)
+    assert.ok(at[side] < 0)
+    assert.equal(at[1 - side], 1)
+  }
 })
