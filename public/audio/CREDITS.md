@@ -1,9 +1,10 @@
 # Where the sounds come from
 
-Everything one hears is built by the scripts in `tools/audio/`: recordings are cut, layered, filtered, pitched and mixed with sounds made from nothing. The recordings come from [FSD50K](https://zenodo.org/records/4060432), a collection of clips from Freesound with one licence per clip (each one links to its page there), and from free instrument libraries. All of them are CC0 or CC BY ([3.0](https://creativecommons.org/licenses/by/3.0/), [4.0](https://creativecommons.org/licenses/by/4.0/)). Speech comes from an open engine, its licence is in the table.
+Everything one hears is built by the scripts in `tools/audio/`: recordings are cut, layered, filtered, pitched and mixed with sounds made from nothing. The recordings come from [FSD50K](https://zenodo.org/records/4060432), a collection of clips from Freesound with one licence per clip (each one links to its page there), and from free instrument libraries. All of them are CC0 or CC BY ([3.0](https://creativecommons.org/licenses/by/3.0/), [4.0](https://creativecommons.org/licenses/by/4.0/)). The sounds of the Shrine were generated for this game from written descriptions. Speech comes from an open engine, its licence is in the table.
 
 | By | Recordings | Licence |
 | --- | --- | --- |
+| ElevenLabs | the waterfall, the water wheel, birds, leaves, the temple bell and the footsteps on stone in the Shrine, generated from the descriptions in `tools/audio/shrine.py` | generated for this game |
 | Qwen team | every spoken word, the names the crowd calls and some cries of Sable: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |
 | Masanori Morise | [WORLD](https://github.com/mmorise/World), takes a voice apart and builds it again | modified BSD |
 | Karoryfer Samples | [karoryfer.big-rusty-drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums), instrument samples | CC0 |

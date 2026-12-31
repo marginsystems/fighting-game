@@ -3,16 +3,17 @@
 //   node tools/audio/render.mjs out/match.wav --seed 3 --seconds 90 --cast sable,mako
 //   node tools/audio/render.mjs out/ --moments all                   every moment of the check page, each as a file
 //   node tools/audio/render.mjs out/hits.wav --only hits,body        only these groups
+//   node tools/audio/render.mjs out/shrine.wav --stage shrine         with the sounds of the Shrine
 import { createServer } from 'vite'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const args = process.argv.slice(2), out = args[0], opt = { seed: 1, seconds: 60, cast: 'sable,mako', moments: '', only: '', port: 5261, beds: 1 }
+const args = process.argv.slice(2), out = args[0], opt = { seed: 1, seconds: 60, cast: 'sable,mako', moments: '', only: '', port: 5261, beds: 1, stage: '' }
 for (let i = 1; i < args.length; i += 2) { const k = args[i].replace(/^--/, ''); opt[k] = typeof opt[k] === 'number' ? +args[i + 1] : args[i + 1] }
 const server = await createServer({ server: { port: opt.port, hmr: false, watch: null }, logLevel: 'error', optimizeDeps: { include: ['three'] } }); await server.listen()
 const { chromium } = await import('playwright-core'), browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME || undefined, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] }), page = await browser.newPage(); let bad = 0
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { bad++; console.log(`[${m.type()}]`, m.text().slice(0, 600)) } }); page.on('pageerror', (e) => { bad++; console.log('[pageerror]', String(e.stack || e).slice(0, 900)) })
-await page.goto(`http://localhost:${server.config.server.port}/dev/audio.html`); await page.waitForFunction(() => window.ready !== undefined, null, { timeout: 60000 }); await page.evaluate(() => window.ready)
+await page.goto(`http://localhost:${server.config.server.port}/dev/audio.html${opt.stage && '?stage=' + opt.stage}`); await page.waitForFunction(() => window.ready !== undefined, null, { timeout: 60000 }); await page.evaluate(() => window.ready)
 const text = `async (raw) => { const b = new Uint8Array(raw); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s) }`
 const keep = (file, data) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, Buffer.from(data, 'base64')); console.log('wrote', file) }, only = opt.only ? opt.only.split(',') : null
 if (opt.moments) {

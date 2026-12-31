@@ -1,8 +1,9 @@
 // Brings the parts of the sound together. Everything takes the time it happens at, so a live fight and a rendered film sound the same.
 import { createFight, soundOf } from './fight.js'
-import { createPlace } from './place.js'
+import { createPlace, outdoors } from './place.js'
 import { createMusic } from './music.js'
 import { createCrowd } from './crowd.js'
+import { createFlock } from './flock.js'
 import { createVoice } from './voice.js'
 import { createScene } from './scene.js'
 
@@ -11,7 +12,7 @@ const knows = (e) => (e?.who || e?.presentation) && (e.side === 0 || e.side === 
 const SLOW = { ko: [.13, .85, .75], counter: [.2, .42, .32], super: [.55, .05, .35], last: [.15, .5, .45], finish: [.3, .5, .6] }
 
 export function createStageSound(M) {
-  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1, away = false
+  const fight = createFight(M), place = createPlace(M), music = createMusic(M), crowd = outdoors(M) ? createFlock(M, place) : createCrowd(M, music), voice = createVoice(M, fight), scene = createScene(M, fight, voice, crowd), parts = [music, crowd, voice]; let steered = false, pace = 1, away = false
   const S = {
     fight, place, music, crowd, voice, scene, M,
     start(t) { place.start(t); crowd.start(t) },

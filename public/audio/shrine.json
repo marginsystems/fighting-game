@@ -1,0 +1,20 @@
+{
+  "mark": 0.05,
+  "without": ["crowd2"],
+  "files": [
+    {"name": "place_shrine1", "url": "place_shrine1.webm", "v": "7265dcc2", "ch": 1, "sec": 2.272, "bytes": 16119},
+    {"name": "place_shrine2", "url": "place_shrine2.webm", "v": "29207c1b", "ch": 2, "sec": 75.672, "bytes": 597743}
+  ],
+  "sounds": {
+    "bird": [["place_shrine2",0.15,1.566146],["place_shrine2",1.776146,2.350271]],
+    "falls": [["place_shrine2",4.306417,14.0,1]],
+    "flock": [["place_shrine2",18.486417,2.188583],["place_shrine2",20.735,1.255062]],
+    "forest": [["place_shrine2",22.170063,26.0,1]],
+    "hall": [["place_shrine2",48.350062,0.661083]],
+    "leaves": [["place_shrine2",49.071146,4.808833],["place_shrine2",53.939979,3.790083]],
+    "mill": [["place_shrine2",57.910063,11.0,1]],
+    "step_mako": [["place_shrine1",0.15,0.211312],["place_shrine1",0.421312,0.25625],["place_shrine1",0.737563,0.200187],["place_shrine1",0.99775,0.205479]],
+    "step_sable": [["place_shrine1",1.263229,0.185125],["place_shrine1",1.508354,0.224354],["place_shrine1",1.792708,0.176354],["place_shrine1",2.029063,0.182854]],
+    "temple": [["place_shrine2",69.090063,6.522354]]
+  }
+}

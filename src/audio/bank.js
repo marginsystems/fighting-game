@@ -9,8 +9,9 @@ async function get(url, kind) {
 }
 
 // rate: samples a second the sounds are kept at. small: for phones, music, beds and voices take half the memory, blows two thirds, what surrounds the fight comes from one side only, and one file is decoded after the other, so there is never room needed for all of them at once
-export async function loadBank({ base, rate = 48000, small = false, onProgress = () => {} }) {
-  const list = await get(base + 'bank.json', 'json'), sounds = {}, files = {}, all = list.files.reduce((n, f) => n + f.bytes, 0), decoders = {}
+// also: the list of an arena with sounds of its own. A name that is in both comes from there, and what it has under `without` is not loaded at all. If it cannot be read, the arena sounds like the first one
+export async function loadBank({ base, also = null, rate = 48000, small = false, onProgress = () => {} }) {
+  const [first, more] = await Promise.all([get(base + 'bank.json', 'json'), also && get(base + also, 'json').catch((e) => { console.warn('no sound of its own', e); return null })]), list = together(first, more), sounds = {}, files = {}, all = list.files.reduce((n, f) => n + f.bytes, 0), decoders = {}
   let done = 0, turn = Promise.resolve()
   const queue = (fn) => (small ? (turn = turn.then(fn, fn)) : fn())
   // an offline context may decode before the first click, and brings the sound to its own rate
@@ -29,6 +30,11 @@ export async function loadBank({ base, rate = 48000, small = false, onProgress =
   }))
   for (const takes of Object.values(sounds)) for (const s of takes) { const f = files[s.file]; s.buffer = f.buffer; s.start += f.shift }
   return { sounds, files }
+}
+export function together(a, b) {
+  if (!b) return a
+  const files = [...a.files.filter((f) => !b.without?.includes(f.name)), ...b.files], there = new Set(files.map((f) => f.name))
+  return { ...a, files, sounds: Object.fromEntries(Object.entries({ ...a.sounds, ...b.sounds }).filter(([, takes]) => takes.every(([file]) => there.has(file)))) }
 }
 // both sides of a sound in one: half the memory. The context makes the buffer, older Safari has no constructor for one
 export function narrow(b, ctx) {

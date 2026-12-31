@@ -7,9 +7,9 @@ import { createRecord } from './record.js'
 import { heard } from './heard.js'
 
 const env = import.meta.env || {}, HOME = () => new URL((env.BASE_URL || './') + 'audio/', document.baseURI).href
-const held = {}
+const held = {}, shrine = () => new URLSearchParams(globalThis.location?.search).get('stage') === 'shrine'
 // one decoded copy for everybody who asks, and a new try after a failure
-export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), small, onProgress }).catch((e) => { delete held[small]; throw e }))
+export const load = ({ small = matchMedia('(pointer: coarse)').matches, onProgress } = {}) => (held[small] ||= loadBank({ base: HOME(), also: shrine() ? 'shrine.json' : null, small, onProgress }).catch((e) => { delete held[small]; throw e }))
 
 // on the page of the game the sounds come while the world is still being built, not after it.
 // The arcade starts a game from its feed on a phone without sound. Unpacked the sounds are 150 MB, and Safari closes a page that grows too large. So a phone inside another page unpacks them only

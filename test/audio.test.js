@@ -8,17 +8,19 @@ import { createEvents } from '../src/events.js'
 import { silentGame } from '../src/audio/silent.js'
 import { createStageSound } from '../src/audio/conductor.js'
 import { water } from '../src/audio/fight.js'
+import { together } from '../src/audio/bank.js'
 import { createAI } from '../src/game/ai.js'
 
 const LAYOUT = JSON.parse(readFileSync('src/stage/layout.json', 'utf8'))
 
 const bank = JSON.parse(readFileSync('public/audio/bank.json', 'utf8')), names = new Set(Object.keys(bank.sounds))
+const own = JSON.parse(readFileSync('public/audio/shrine.json', 'utf8')), woods = together(bank, own), forest = new Set(Object.keys(woods.sounds)), WORKERS = ['murmur', 'cheer', 'roar', 'gasp', 'ooh', 'boo', 'clap', 'chant', 'works', 'furnace', 'rain']
 
 test('every sound the code plays is in the bank, and every file of the bank is there', () => {
   for (const f of readdirSync('src/audio').filter((f) => f.endsWith('.js'))) {
-    const text = readFileSync('src/audio/' + f, 'utf8'); for (const [, n] of text.matchAll(/(?:M\.play|sting)\('(\w+)'/g)) assert.ok(names.has(n), `${f} plays ${n}`)
+    const text = readFileSync('src/audio/' + f, 'utf8'); for (const [, n] of text.matchAll(/(?:M\.play|sting)\('(\w+)'/g)) assert.ok(names.has(n) || forest.has(n), `${f} plays ${n}`)
   }
-  for (const f of bank.files) assert.ok(existsSync('public/audio/' + f.url), f.url)
+  for (const f of [...bank.files, ...own.files]) assert.ok(existsSync('public/audio/' + f.url), f.url)
 })
 
 test('the supers keep to their time, with our own bodies and with the recorded ones', () => {
@@ -54,10 +56,29 @@ for (const [side, id] of [[0, 'lastlight'], [1, 'steelmill']]) test(`the match f
   const words = log.filter(([n]) => n === 'cue').map(([, e]) => e.name); assert.deepEqual(words, Object.keys(CUES).filter((k) => k.startsWith(id))); assert.ok(time > 6 && time < 12, `${time.toFixed(1)} s`)      // the scene stretches time, so does the file
 })
 
+test('the Shrine has its own list: what is in both comes from there, and the workers are not even loaded', () => {
+  assert.ok(!woods.files.some((f) => f.name === 'crowd2') && woods.files.some((f) => f.name === 'fight1')); assert.equal(together(bank, null), bank, 'without a list the arena sounds like the first one')
+  for (const n of ['hall', 'step_sable', 'step_mako']) assert.ok(names.has(n) && woods.sounds[n].every(([f]) => f.startsWith('place_shrine')), n)
+  const there = new Set(woods.files.map((f) => f.name)); for (const [n, takes] of Object.entries(woods.sounds)) for (const [f, start, length] of takes) { assert.ok(there.has(f), n); const file = own.files.find((q) => q.name === f); if (file) assert.ok(start >= .14 && start + length <= file.sec + .001, `${n} lies in its file`) }
+  const heavy = (l) => l.files.reduce((a, f) => a + f.bytes, 0); assert.ok(heavy(woods) <= heavy(bank), 'and it is no larger to load')
+})
+
+test('in the Shrine water, a wheel and birds are heard, a knockout drives the birds up, and nobody cheers', () => {
+  const M = paper(forest), show = createStageSound(M), f = [{ who: 'sable', x: 0, hp: 9, max: 9 }, { who: 'mako', x: 1, hp: 1, max: 9 }], m = { f, phase: 'fight', scenes: MOVES.CINEMA }
+  show.start(0); for (const n of ['falls', 'mill', 'forest']) assert.ok(M.played.includes(n), n)
+  let t = 0; const run = (to) => { for (; t < to; t += 1 / 30) show.update(m, t, { props: { hammer: { height: 1 } }, layout: {} }) }; run(60); assert.ok(M.played.includes('bird') && M.played.includes('leaves'))
+  while (!(M.last.bird?.at > t)) run(t + 1 / 30); const planned = M.last.bird; M.played.length = 0; show.hear('hit', { side: 0, kind: 'crush', x: 1, y: 1 }, t); assert.ok(planned.over, 'nor does the bird that was already planned'); run(t + 6); assert.ok(!M.played.includes('bird'), 'the birds are silent after a heavy blow'); assert.ok(M.played.includes('leaves')); run(t + 40); assert.ok(M.played.includes('bird'), 'and sing again')
+  M.played.length = 0; show.hear('ko', { side: 1, match: true }, t); run(t + 3); assert.ok(M.played.includes('flock') && M.played.includes('temple'))
+  M.played.length = 0; show.hear('crash', { x: 1, on: 'floor' }, t); assert.ok(M.played.includes('debris') && !M.played.includes('steel'), 'stone slabs do not ring')
+  for (const cues of [CUES, RECORDED.cues]) for (const key of Object.keys(cues)) { const [scene, word] = key.includes('.') ? key.split('.') : ['', key]; show.hear('finisher', { id: scene || 'other', side: 0 }, t += 9); show.hear('cue', { name: word }, t); show.hear('cinemaEnd', {}, t) }
+  for (const n of WORKERS) assert.ok(!M.played.includes(n), n)
+})
+
+const LOUD = names
 // a mixer that makes no sound and writes down what it is asked for
-function paper() {
-  const played = [], M = { played, far: false, groups: {}, live: new Set(), ctx: { currentTime: 0 }, r: () => .5, has: (n) => names.has(n), length: () => 1, bent: true, now: 0, away(on) { M.far = on }, stop() {}, level() {}, duck() {}, free() {}, pace() {}, volume() {}, still() {},
-    play(n, o = {}) { assert.ok(names.has(n), `there is no sound "${n}"`); played.push(n); return { name: n, at: o.at ?? 0, end: (o.at ?? 0) + 1, loop: o.loop, amp: {}, src: {} } } }; return M
+function paper(names = LOUD) {
+  const played = [], M = { played, last: {}, far: false, groups: {}, live: new Set(), ctx: { currentTime: 0 }, r: () => .5, has: (n) => names.has(n), length: () => 1, bent: true, now: 0, away(on) { M.far = on }, stop(h) { if (h) h.over = true }, level() {}, duck() {}, free() {}, pace() {}, volume() {}, still() {},
+    play(n, o = {}) { assert.ok(names.has(n), `there is no sound "${n}"`); played.push(n); return M.last[n] = { name: n, at: o.at ?? 0, end: (o.at ?? 0) + 1, loop: o.loop, amp: {}, src: {} } } }; return M
 }
 
 test('the whole sound hears a match on the real stage without an error', () => {
