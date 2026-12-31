@@ -1,4 +1,4 @@
-// The moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor, Mako lets a red-hot casting fall where they stood.
+// The moves on back and the special button: Sable burns up and comes out behind them, Flint leaves himself standing there in stone, Vesper sends an arrow along the floor, Mako lets a red-hot casting fall where they stood, Bram tears the floor toward himself with them on it.
 import * as THREE from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -23,13 +23,13 @@ const until = (r, done, a = () => 0, b = () => 0, most = 240) => { let n = 0; wh
 const both = (name, fn) => { for (const side of [0, 1]) test(`${name} (${side ? 'from the right' : 'from the left'})`, () => fn(side)) }
 
 test('back and the special button is theirs, and nobody else gets it by accident', () => {
-  for (const [who, name] of [['sable', 'VANISH'], ['flint', 'HEADSTONE'], ['vesper', 'GROUNDFIRE'], ['mako', 'DROP FORGE']]) {
+  for (const [who, name] of [['sable', 'VANISH'], ['flint', 'HEADSTONE'], ['vesper', 'GROUNDFIRE'], ['mako', 'DROP FORGE'], ['bram', 'DRAGLINE']]) {
     for (const id of ['bS', 'bS+']) { const r = ring(who, 'mako', { meter: id === 'bS' ? 0 : 1 }); r.press(id); assert.equal(r.me.id, id); assert.equal(FIGHTERS[who].moves[id].name, name) }
     // full, back is a super like every other way
     const r = ring(who, 'mako', { meter: 3 }); r.press('bS+'); assert.equal(r.me.id, 'T')
     const list = moveList(who).moves.filter((d) => /^bS/.test(d.id)); assert.deepEqual(list.map((d) => d.id), ['bS', 'bS+']); assert.ok(list.every((d) => d.title === name && d.keys[0] === 'back' && d.start > 0 && d.total > 0))
   }
-  for (const who of ['wren', 'bram']) assert.ok(!FIGHTERS[who].moves.bS && !FIGHTERS[who].moves['bS+'], who)
+  assert.ok(!FIGHTERS.wren.moves.bS && !FIGHTERS.wren.moves['bS+'])
   assert.equal(FIGHTERS.ranger.moves['bS+'], undefined); const r = ring('ranger', 'mako', { meter: 1 }); r.step(IN.L | IN.T); assert.equal(r.me.id, 'S+')
 })
 
@@ -172,6 +172,27 @@ test('a new round and a scene leave nothing in the air. After the last blow it s
   const n = hang(); n.m.start(2); assert.deepEqual(n.m.drops, []); const s = hang(); s.m.play('throwMako', s.me, s.o, 10); assert.deepEqual(s.m.drops, []); const k = hang(); k.o.hp = 0; k.m.fallen.push({ f: k.me, o: k.o, x: 0, y: 1, dir: 1 }); k.step(); k.o.hp = 1; until(k, () => k.ev.of('crash').length); assert.equal(k.ev.of('crash')[0].on, 'floor'); assert.equal(k.ev.of('hit').length, 0)
 })
 
+// ---- DRAGLINE
+const drag = (side, { gap = 2.4, id = 'bS', b = () => 0, foe = 'sable', ...o } = {}) => { const r = ring('bram', foe, { side, gap, ...o }); r.press(id); let n = 0; while (n++ < 80) r.step(0, b(n, r)); return r }, apart = (r) => Math.abs(r.me.x - r.o.x)
+both('the floor comes, and whoever stands on it ends up in front of his hands, from near and from far', (side) => {
+  for (const gap of [1.4, 2, 2.9]) { const r = drag(side, { gap }), [h] = r.ev.of('hit'); assert.equal(h.dmg, FIGHTERS.bram.moves.bS.hits[0].dmg); assert.ok(Math.abs(apart(r) - 1) < .06, `${gap} m: ${apart(r).toFixed(2)}`); const [t] = r.ev.of('tow'); assert.ok(Math.abs(t.from - gap) < .1 && Math.abs(t.by - (gap - 1)) < .1) }
+  const near = drag(side, { gap: .9 }); assert.ok(apart(near) > .8 && apart(near) < 1.1, 'who stands close already stays there'); const far = drag(side, { gap: 3.8 }); assert.equal(far.ev.of('hit').length, 0); assert.equal(far.ev.of('haul').length, 1); assert.ok(apart(far) > 3.7)
+  const back = ring('bram', 'sable', { side, gap: 2.2, at: (side ? 1 : -1) * (EDGE - 2.3) }); back.press('bS'); for (let i = 0; i < 80; i++) back.step(); assert.ok(Math.abs(apart(back) - 1) < .06, 'away from the wall too')
+})
+both('a low guard holds half of it, a high one nothing, and in the air there is no floor', (side) => {
+  const low = drag(side, { b: (n, r) => (n > 8 ? r.back() | IN.D : 0) }); assert.equal(low.ev.of('block').length, 1); assert.ok(Math.abs(apart(low) - 1.7) < .2, apart(low).toFixed(2))
+  assert.equal(drag(side, { gap: 2, b: (n, r) => (n > 15 ? r.back() : 0) }).ev.of('hit').length, 1); const up = drag(side, { b: (n) => (n > 8 && n < 12 ? IN.U : 0) }); assert.equal(up.ev.of('hit').length + up.ev.of('block').length, 0)
+  // and who comes down on him finds him on his knees
+  const over = ring('bram', 'sable', { side, gap: 2.3 }); over.press('bS'); let n = 0; while (n++ < 70) over.step(0, n > 8 && n < 12 ? IN.U | over.fwd() : over.o.y > 0 && over.o.vy < 0 && over.o.y < 1.1 ? keysOf('jB', over.o.face) : 0); assert.ok(over.ev.of('hit').some((e) => e.side === side))
+})
+both('a figure of stone falls over, and he does not turn to stone', (side) => {
+  const r = ring('bram', 'flint', { side, gap: 2 }); r.step(0, keysOf('bS', r.o.face)); until(r, () => r.ev.of('statue').length); for (let i = 0; i < 24; i++) r.step(); r.press('bS'); until(r, () => r.ev.of('crumble').length); assert.equal(r.ev.of('petrify').length, 0); assert.equal(r.me.state, 'attack')
+})
+both('the hot one reaches further, shrugs off a blow and throws them up in front of him', (side) => {
+  let high = 0; const r = drag(side, { gap: 3.6, id: 'bS+', meter: 1, b: (n, q) => { high = Math.max(high, q.o.y); return 0 } }); assert.equal(r.ev.of('hit').length, 1); assert.equal(r.ev.of('hit')[0].launch, true); assert.ok(high > .4, `only ${high.toFixed(2)} m up`); until(r, () => r.o.y === 0 && r.o.state !== 'float'); assert.ok(apart(r) < 1.5, apart(r).toFixed(2))
+  const hot = ring('bram', 'sable', { side, gap: 1.1, meter: 1 }); hot.press('bS+', 0); hot.step(0, IN.A); for (let i = 0; i < 40; i++) hot.step(); assert.ok(hot.ev.of('hit').some((e) => e.armor) && hot.ev.of('haul').length === 1); const plain = ring('bram', 'sable', { side, gap: 1.1 }); plain.press('bS', 0); plain.step(0, IN.A); for (let i = 0; i < 40; i++) plain.step(); assert.equal(plain.ev.of('haul').length, 0)
+})
+
 test('the same buttons give the same fight, from both sides', () => {
   const play = (a, b, flip, rules = {}) => {
     const m = new Match(flip ? b : a, flip ? a : b, { send() {} }, { ...rules }); m.start(1); m.fight(); const log = []; let seed = 9; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647
@@ -183,7 +204,7 @@ test('the same buttons give the same fight, from both sides', () => {
     }
     return log
   }
-  for (const [a, b] of [['sable', 'flint'], ['vesper', 'flint'], ['sable', 'vesper'], ['flint', 'flint'], ['sable', 'sable'], ['mako', 'sable'], ['mako', 'flint'], ['mako', 'mako']]) {
+  for (const [a, b] of [['sable', 'flint'], ['vesper', 'flint'], ['sable', 'vesper'], ['flint', 'flint'], ['sable', 'sable'], ['mako', 'sable'], ['mako', 'flint'], ['mako', 'mako'], ['bram', 'sable'], ['bram', 'flint'], ['bram', 'bram']]) {
     const one = play(a, b); assert.deepEqual(play(a, b), one, `${a} ${b} twice`); assert.ok(one.some((l) => /bS/.test(l))); const other = play(a, b, true), at = one.findIndex((l, i) => l !== other[i]); assert.equal(at, -1, `${a} ${b} mirrored, step ${at}:\n${one[at]}\n${other[at]}`)
   }
   const free = play('sable', 'mako', false, FREE_RULES); assert.ok(free.some((l) => /bS/.test(l))); assert.deepEqual(play('sable', 'mako', false, FREE_RULES), free)
@@ -204,7 +225,7 @@ function drill(who, foe, id, level, n, count, gap = 3.2) {
   return got / all
 }
 test('the opponent uses these moves, good or not, and not all the time', () => {
-  for (const who of ['sable', 'flint', 'vesper', 'mako']) {
+  for (const who of ['sable', 'flint', 'vesper', 'mako', 'bram']) {
     const used = [1, 4].map((level) => { let n = 0; for (let seed = 1; seed <= 12; seed++) { let last = -1; duel({ who, level, seed }, { who: 'mako', level, seed: seed * 7 + 3 }, { watch: ({ f: [f] }) => { if (f.state === 'attack' && f.count !== last) { last = f.count; if (/^bS/.test(f.id)) n++ } } }) } return n / 12 })
     assert.ok(used.every((n) => n > .4 && n < 8), `${who}: ${used.map((n) => n.toFixed(1))} times a match`)
   }
@@ -217,6 +238,9 @@ test('it walks into the double of stone now and then, but never every time', () 
 })
 test('it steps out from under the casting or holds its guard up, the better the more often', () => {
   for (const foe of ['sable', 'mako']) { const [weak, good] = [1, 5].map((level) => drill('mako', foe, 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side && e.move === 'shot'))); assert.ok(good < weak && good < .35 && weak > .2, `${foe}: ${weak.toFixed(2)}, ${good.toFixed(2)}`) }
+})
+test('it is in the air when the floor goes, or blocks it low, the better the more often', () => {
+  for (const foe of ['sable', 'mako']) { const [weak, good] = [1, 5].map((level) => drill('bram', foe, 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side && e.move === 'dS'), 2.4)); assert.ok(good < weak - .1 && good < .6 && weak > .3, `${foe}: ${weak.toFixed(2)}, ${good.toFixed(2)}`) }
 })
 test('it turns for the one who vanished, the better the more often', () => {
   const [weak, good] = [1, 5].map((level) => drill('sable', 'mako', 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side), 2.4)); assert.ok(good < weak && good > .05 && good < .5, `${weak.toFixed(2)}, ${good.toFixed(2)}`)

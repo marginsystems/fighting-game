@@ -2,7 +2,7 @@
 import { FIGHTERS, STYLE, CINEMA, FINISHERS } from './moves.js'
 
 // Goes up with every change here that can end a fight another way. Together with the tables it marks old tapes as old (src/game/replay.js), and test/kits.test.js fails when it was forgotten
-export const REVISION = 6
+export const REVISION = 7
 
 export const DT = 1 / 60, EDGE = 4.55, FAR = 5.1, BARS = 3
 // held buttons as bits. X and Y pick the first or second finisher directly (a finger on its name)
@@ -35,6 +35,8 @@ export const RISE = 32     // steps from the floor to the feet. Who attacks into
 const EASY = .65      // the string that comes by itself, from one button, against the same blows pressed by hand
 // the double that FLINT leaves behind: half its width, how high somebody has to jump to get over it, how much further in front of him it is put when the wall is at his back, and how fast it slides there (metres a step)
 export const STATUE = { wide: .34, tall: 1.76, over: .55, room: .84, slide: .09 }
+// how much further away than `haul` somebody is, and the speed that carries them so far while it wears off step by step (0.86 of it stays when they are hit, 0.84 in a guard)
+const lag = (f, o, h) => Math.max(0, Math.abs(o.x - f.x) - h.haul), DRAG = 60 * .14 / .86, HALF = 60 * .16 / .84 / 2
 // how high over the floor the castings of MAKO hang until he lets them go, and how tall they are
 export const CRANE = { high: 2.3, tall: .9 }
 // steps until a casting that is let go reaches somebody so tall
@@ -315,6 +317,7 @@ export class Match {
     for (const s of d.shots) if (at(s.at)) { const x = f.x + f.face * s.x, y = f.y + s.y; this.shots.push({ ...s, ...(s.look === 'lightning' && { source: f.id }), side: f.side, who: f.who, hot: d.hot, x, prevX: x, y, dir: f.face, t: 0, id: this.next++ }); this.send('shot', { side: f.side, x, y, look: s.look, hot: d.hot, dir: f.face, signature: !!s.signature }) }
     if (d.statue && at(d.statue.at) && this.phase === 'fight') this.raise(f, d)
     for (const s of d.drops || []) { if (at(s.mark) && this.phase === 'fight') this.hang(f, o, d, s); if (at(s.at)) this.letGo(f, s) }
+    if (d.hits[0]?.haul && at(d.hits[0].from)) this.send('haul', { side: f.side, x: f.x, face: f.face, reach: d.hits[0].box[2], hot: d.hot })
     if (d.quakeAt && at(d.quakeAt)) this.send('slam', { x: f.x + f.face * .5, y: 0, power: d.hot ? 1.2 : 1, side: f.side })
     if (d.lash && at(d.lash[0])) this.send('charge', { side: f.side, x: f.x, look: 'lash', time: (d.lash[1] - d.lash[0]) / 60 })
     if (live && t <= 3 && !d.special && !d.super && !d.grab && !d.air && f.buf.some((b) => b[0] === 'G')) { const id = this.wish(f, (e) => e.grab); if (id) { this.begin(f, id); return } }          // two buttons, not quite at once
@@ -507,7 +510,7 @@ export class Match {
     const s = this.statues[o.side]; if (!s || this.phase !== 'fight' || f.state !== 'attack' || f.stall > 0) return null
     const h = f.def.hits.find((e, i) => i >= f.hitDone && f.f >= e.from && f.f <= e.to); if (!h) return null
     const a = this.blowBox(f, h); if (a[2] < s.x - STATUE.wide || a[0] > s.x + STATUE.wide || a[1] > STATUE.tall || (o.x - f.x) * f.face < (s.x - f.x) * f.face - .02) return null
-    if (this.sure(f)) { this.crumble(s, 'body'); return null }
+    if (this.sure(f) || h.haul) { this.crumble(s, 'body'); return null }          // what the floor is pulled away under falls over, and he has not touched it
     return s
   }
   // o has touched the double of f. The next blow breaks them out of the stone, and once in a combo is enough
@@ -567,6 +570,8 @@ export class Match {
     } else if (a) this.contact(p, q, a.h, a.x, a.y)
     else if (b) this.contact(q, p, b.h, b.x, b.y)
   }
+  // the floor goes, and o comes along: `by` metres nearer
+  tow(f, o, by) { this.send('tow', { side: f.side, from: Math.abs(o.x - f.x), by }) }
   gain(f, x) { f.meter = Math.min(BARS, f.meter + x) }
   freeze(n) { this.stop = Math.max(this.stop, Math.round(n)) }
   // trade: both blows of one step land. It holds the attacker's move as it was before
@@ -583,7 +588,7 @@ export class Match {
         if (!shot) { f.vx = -from * 2.4; f.stall = 16; f.f = Math.max(f.f, h.to + 1); f.landed = false }
         this.send('parry', { x, y, side: o.side, by: f.side, move: shot ? 'shot' : move }); return 'parry'
       }
-      o.go('guard'); o.stun = h.guard; o.crouched = low; o.vx = from * h.push * .8; if (!shot && h.push > 0 && Math.abs(o.x) > EDGE - .1) f.carry = -from * h.push * .7
+      o.go('guard'); o.stun = h.guard; o.crouched = low; o.vx = h.haul ? -from * lag(f, o, h) * HALF : from * h.push * .8; if (h.haul) this.tow(f, o, lag(f, o, h) / 2); if (!shot && h.push > 0 && Math.abs(o.x) > EDGE - .1) f.carry = -from * h.push * .7
       this.close(f, o, h, shot); if (shot || def?.special || def?.super) o.hp = Math.max(Math.min(o.hp, 1), o.hp - Math.round(h.dmg * .1))          // specials cost a little even when blocked, but never the round
       this.gain(o, .05); this.gain(f, .05); if (!shot) f.landed = 'block'; this.freeze(h.stop * .7)
       this.send('block', { x, y, side: o.side, by: f.side, kind: h.kind, dir: from, move: shot ? 'shot' : move }); return 'block'
@@ -608,6 +613,9 @@ export class Match {
     if (h.slam) { o.go('float'); o.vx = from * h.slam[0]; if (wasAir) o.vy = h.slam[1]; else { o.vy = 3.4; o.kick = true } o.juggle += cost; if (h.bounce && !o.bounced) o.bounceV = h.bounce }
     else if (air) { o.go('float'); o.vx = from * air[0] * light; o.vy = air[1] * light * k; o.y = Math.max(o.y, .02); o.juggle += cost }
     else { o.go('hit'); o.stun = o.stunAll = Math.max(7, Math.round(h.stun + (counter ? 6 : punish ? 3 : 0) - tired)); o.vx = from * h.push * light * (h.push > 0 ? 1 + tired * .05 : 1) }
+    // the floor takes them along: on their feet as fast as it goes, in the air so that they come down there
+    if (h.haul) this.tow(f, o, lag(f, o, h))
+    if (h.haul) o.vx = -from * lag(f, o, h) * (o.state === 'hit' ? DRAG : o.d.gravity / Math.max(4, 2 * o.vy))
     o.vy0 = Math.max(.5, o.vy); o.top = o.y; o.wallable = !!h.wall || (wasAir && h.kind === 'heavy')
     if (!trade && !shot) {
       if (!wasAir && !air && !h.slam && h.push > 0 && Math.abs(o.x) > EDGE - .15) f.carry = -from * h.push * .7

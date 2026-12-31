@@ -70,6 +70,8 @@ export class Skills {
     events.on('crumble', (e) => { const s = this.statue[e.side], struck = /^(body|touched|shot|own)$/.test(e.why), dir = e.why === 'time' || e.why === 'end' ? 0 : -e.face; if (this.raised[e.side]) this.raised[e.side] = null; if (e.why !== 'old') s?.shatter(dir, struck ? 1.1 : .35); craft.crumble(e.x, dir, struck ? 1.1 : .35, struck) })
     // the crane: a chain is let down to a hand, a casting comes down, and breaks on what it meets
     events.on('drop', (e) => this.fx.forge.loose(e.side, e.x)); events.on('crash', (e) => this.fx.forge.crash(e))
+    // the floor: he tears it toward himself, and somebody comes along
+    events.on('haul', (e) => this.fx.deck.pull(e.side, e.x, e.face, e.reach, e.hot)); events.on('tow', (e) => this.fx.deck.tow(e.side, e.from, e.by))
     events.on('petrify', (e) => craft.crust(where(e.side), 0, 0)); events.on('hit', (e) => { if (e.stone) craft.crust(where(e.side), .9, e.dir || 1) })
   }
   // the pose of a fighter. Stone does not move: it keeps the picture in which it was caught, and only falls
@@ -108,6 +110,7 @@ export class Skills {
   // who hauls has the chain in the hand from the moment the place is chosen until a few steps after the last one has been let go
   crane(m, a, dt) {
     const { forge } = this.fx; m.f.forEach((f, i) => { const d = f.state === 'attack' && f.def?.drops; if (d && f.f >= d[0].mark - 3 && f.f < d.at(-1).at + 5) this.fx.haul(i, this.cast[i].bone) })
+    m.f.forEach((f, i) => { const h = f.state === 'attack' && f.def?.hits[0]; if (!h?.haul) return; const t = lerp(f.pf, f.f, a); if (f.f < h.from) this.fx.deck.warm(i, f.x, f.face, h.box[2], clamp((t - 3) / (h.from - 4)), f.def.hot); else this.fx.deck.hold(i, Math.max(0, t - h.from)) })
     let n = 0; for (const s of m.drops) { const q = this.held[n++] ||= {}; q.id = s.id; q.x = s.x; q.y = lerp(s.prevY, s.y, a); q.k = s.k < 0 ? -1 : Math.max(0, s.k - 1 + a); q.age = s.t - 1 + a; q.fall = s.fall; q.wide = s.wide; q.hot = s.hot } this.held.length = n; forge.fall(this.held, dt)
   }
   // what the replay keeps of a body besides its pose

@@ -13,21 +13,37 @@ import { clamp, lerp, smooth } from '../math.js'
 
 const CASTINGS = 4, LUMPS = 42, LINKS = 44, TAIL = 22, PITCH = .108, SIZE = 2.7, HIGH = 5.4, DOWN = 13, GLOW = [1, .47, .15]          // LINKS: of each chain that hangs down to a hand, TAIL: of the one a casting hangs on. DOWN: steps in which it is let down from the crane
 const VERT = HEAD + SHARED + /* glsl */`
-in vec4 iFade; out vec3 vN, vPos, vAt; flat out vec4 vFade;
-void main() { vec4 p = instanceMatrix * vec4(position, 1.); vN = mat3(instanceMatrix) * normal; vPos = p.xyz; vAt = position; vFade = iFade; gl_Position = projectionMatrix * viewMatrix * p; }`
-// iron out of the fire: it glows through where the scale has sprung off, brightest in the middle of its sides, because edges cool first. iFade: how dirty, heat, seed
+in vec4 iFade; out vec3 vN, vPos, vAt, vOwn; flat out vec4 vFade;
+void main() { vec4 p = instanceMatrix * vec4(position, 1.); vN = mat3(instanceMatrix) * normal; vPos = p.xyz; vAt = position; vOwn = normal; vFade = iFade; gl_Position = projectionMatrix * viewMatrix * p; }`
+// iron out of the fire: a rough black crust, and it glows where the scale has sprung off and in the cracks, brightest in the middle of its sides, because edges cool first. iFade: how dirty, heat, seed
 const FRAG = HEAD + SHARED.split('\n')[1] + HEAT + NOISE + LIT + /* glsl */`
-in vec3 vN, vPos, vAt; flat in vec4 vFade; out vec4 o;
+in vec3 vN, vPos, vAt, vOwn; flat in vec4 vFade; out vec4 o;
 void main() {
   vec3 n = normalize(vN), eye = normalize(cameraPosition - vPos); if (dot(n, eye) < 0.) n = -n; float seed = vFade.z * 37., heat = vFade.y;
-  vec2 q = abs(n.y) > .7 ? vAt.xz : abs(n.x) > abs(n.z) ? vAt.zy : vAt.xy; float worn = fbm(q * GRAIN + seed), fine = noise(q * GRAIN * 5.3 + seed * 2.), scale = smoothstep(.33, .64, worn + (fine - .5) * .26);
-  vec3 r = reflect(-eye, n), base = mix(vec3(.30, .29, .28), vec3(.105, .072, .054), clamp(vFade.x * (.45 + scale * .6), 0., 1.)), room = mix(uGround, uSky, r.y * .5 + .5) * .45 + uLampCol[1] * .24 * pow(max(dot(r, uLampDir[1]), 0.), 3.) + uLampCol[2] * .30 * pow(max(dot(r, uLampDir[2]), 0.), 4.);
-  vec3 near = min(lit(vPos, n, .15), vec3(5.)) * .085, c = base * (room + near / (1. + 1.6 * max(near.x, max(near.y, near.z)))), gleam = shine(vPos, n, eye, 30.) * base * .22; gleam /= 1. + .7 * max(gleam.x, max(gleam.y, gleam.z));
+  vec2 q = abs(vOwn.y) > .7 ? vAt.xz : abs(vOwn.x) > abs(vOwn.z) ? vAt.zy : vAt.xy; float worn = fbm(q * GRAIN + seed), fine = noise(q * GRAIN * 5.3 + seed * 2.), scale = smoothstep(.33, .64, worn + (fine - .5) * .26);
+  float bits = fbm(q * GRAIN * 2.3 + seed * 1.7), crust = smoothstep(.37, .49, bits + (worn - .5) * .62);
+#ifndef PLATE
+  vec2 w = q * GRAIN * 7.; n = normalize(n + (vec3(noise(w + seed), noise(w + 31.7), noise(w * 1.3 + 57.1)) - .5) * mix(.30, .70, crust));          // cast in sand
+  const float RAW = .22;          // and it mirrors next to nothing
+#else
+  const float RAW = 1.;
+#endif
+  vec3 r = normalize(mix(n, reflect(-eye, n), RAW)), base = mix(vec3(.30, .29, .28), vec3(.105, .072, .054), clamp(vFade.x * (.45 + scale * .6), 0., 1.)), room = mix(uGround, uSky, r.y * .5 + .5) * .45 + (uLampCol[1] * .24 * pow(max(dot(r, uLampDir[1]), 0.), 3.) + uLampCol[2] * .30 * pow(max(dot(r, uLampDir[2]), 0.), 4.)) * (.3 + .7 * RAW);
+#ifdef PLATE
+  // tread plate: bars that lie crosswise. Only its torn sides glow, and they eat their way in a little
+  vec2 g = vAt.xz * 17., cell = floor(g), f = fract(g) - .5, d = (mod(cell.x + cell.y, 2.) < 1. ? vec2(f.x + f.y, f.y - f.x) : vec2(f.x - f.y, f.x + f.y)) * .707; float bar = smoothstep(.17, .09, abs(d.y)) * smoothstep(.50, .38, abs(d.x)) * step(.7, abs(vAt.y) * 40.);
+  vec2 rim = HALF - abs(vAt.xz); float open = min(rim.x, rim.y * 1.6 + .035) + (fine - .5) * .05 + (worn - .5) * .07; heat *= smoothstep(.115, .0, open); base = mix(base, vec3(.17, .16, .15), .5) * (.60 + bar * .62);
+#endif
+  vec3 near = min(lit(vPos, n, .15), vec3(5.)) * .085, c = base * (room + near / (1. + 1.6 * max(near.x, max(near.y, near.z)))), gleam = shine(vPos, n, eye, 30.) * base * .22 * RAW; gleam /= 1. + .7 * max(gleam.x, max(gleam.y, gleam.z));
 #ifdef CASTING
   float side = max(abs(vAt.x) / .40, abs(vAt.z) / .30), rim = smoothstep(.62, 1.02, side) * smoothstep(.02, .12, vAt.y) * .8 + smoothstep(.55, .80, vAt.y) * .55; heat *= mix(1.06, .70, rim) * mix(1., 1.12, smoothstep(.25, .0, vAt.y));
 #endif
+#ifdef PLATE
   float h = heat * mix(1.0, .42, scale) * (.86 + .28 * fine), crack = smoothstep(.05, .0, abs(worn - .47)) * heat; h = max(h, crack * 1.25);
-  o = vec4((c + gleam) * (1. - .7 * min(heat, 1.)) + glow(h) * h * (1.0 + 4.6 * h * h * h), 1.);
+#else
+  float h = heat * mix(.84 + .24 * fine, .20 + .20 * fine, crust), crack = smoothstep(.075, .0, abs(bits - .50)) * smoothstep(.36, .62, fbm(q * GRAIN * .9 + seed + 11.)) * heat; h = max(h, crack * crack * .92);
+#endif
+  o = vec4((c + gleam) * (1. - .7 * min(h * 1.2, 1.)) + glow(h) * h * (1.0 + 4.6 * h * h * h), 1.);
 }`
 // the light of the hot iron on the floor below it, in the shape of the iron: so scratches and wet places show in it, and one sees exactly how far it reaches. The nearer it comes, the smaller and harder it is
 const FLOOR_V = HEAD + SHARED + /* glsl */`
@@ -50,21 +66,25 @@ function casting() {
   const eye = new THREE.TorusGeometry(.075, .026, 7, 18).translate(0, .84, 0).toNonIndexed(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals()
   const join = (k) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...eye.attributes[k].array], 3), out = new THREE.BufferGeometry(); out.setAttribute('position', join('position')); out.setAttribute('normal', join('normal')); g.dispose(); eye.dispose(); return out
 }
-// a torn lump: about one metre across, so its size is the scale of its place
+// a torn lump: about one metre across, so its size is the scale of its place. Round enough to be a piece of slag and not a cut stone: its corners share their normals
 function lump() {
-  const g = new THREE.IcosahedronGeometry(.5, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .80 + .30 * Math.sin(x * 9.1 + z * 5.3 + 1.7) * Math.cos(y * 7.7 - x * 3.1); p.setXYZ(i, x * k * 1.18, y * k * .78, z * k) }
-  g.computeVertexNormals(); return g
+  const g = new THREE.IcosahedronGeometry(.5, 2), p = g.attributes.position, sum = new Map(), key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .80 + .30 * Math.sin(x * 9.1 + z * 5.3 + 1.7) * Math.cos(y * 7.7 - x * 3.1); p.setXYZ(i, x * k * 1.18, y * k * .78, z * k) }
+  g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const s = sum.get(key(i)) || [0, 0, 0]; s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i); sum.set(key(i), s) }
+  for (let i = 0; i < p.count; i++) { const [x, y, z] = sum.get(key(i)), k = 1 / Math.hypot(x, y, z); n.setXYZ(i, lerp(x * k, n.getX(i), .25), lerp(y * k, n.getY(i), .25), lerp(z * k, n.getZ(i), .25)) }
+  return g
 }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), V = new THREE.Vector3(.12, .2, 1), E = new THREE.Euler()
 
+// so many pieces of one shape, all in one call. Its `fade` says for each: how dirty, heat, seed
+export function irons(shared, g, n, grain, name, defines) {
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, side: THREE.DoubleSide, defines: { GRAIN: grain.toFixed(1), ...defines } }), n), f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
+  g.setAttribute('iFade', f); m.fade = f; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.visible = false; m.name = name; m.count = 0; return m
+}
+
 export class Forge {
   constructor(shared) {
-    const make = (g, n, grain, name, defines) => {
-      const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: shared, side: THREE.DoubleSide, defines: { GRAIN: grain.toFixed(1), ...defines } }), n), f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
-      g.setAttribute('iFade', f); m.fade = f; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.visible = false; m.name = name; m.count = 0; return m
-    }
-    this.iron = make(casting(), CASTINGS, 5.5, 'fx casting', { CASTING: 1 }); this.lumps = make(lump(), LUMPS, 2.6, 'fx lumps'); this.links = make(new THREE.TubeGeometry(new Oval(), 14, .0056, 6, true), LINKS * 2 + CASTINGS * TAIL, 60, 'fx crane chain')
+    this.iron = irons(shared, casting(), CASTINGS, 5.5, 'fx casting', { CASTING: 1 }); this.lumps = irons(shared, lump(), LUMPS, 2.6, 'fx lumps'); this.links = irons(shared, new THREE.TubeGeometry(new Oval(), 14, .0056, 6, true), LINKS * 2 + CASTINGS * TAIL, 60, 'fx crane chain')
     const g = new THREE.InstancedBufferGeometry(), b = quad(); g.setIndex(b.index); g.setAttribute('at', b.attributes.at); this.spot = new THREE.InstancedBufferAttribute(new Float32Array(CASTINGS * 4), 4).setUsage(THREE.DynamicDrawUsage); this.how = new THREE.InstancedBufferAttribute(new Float32Array(CASTINGS * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iSpot', this.spot); g.setAttribute('iHow', this.how); g.instanceCount = CASTINGS
     this.floor = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FLOOR_V, fragmentShader: FLOOR_F, uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))
     this.floor.frustumCulled = false; this.floor.renderOrder = 4; this.floor.name = 'fx casting light'; this.floor.visible = false; this.floor.layers.set(3); this.meshes = [this.iron, this.lumps, this.links, this.floor]

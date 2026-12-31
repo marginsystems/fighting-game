@@ -4,6 +4,7 @@ import { createMage } from '../../ranger/rules.js'
 // hits: [from, to, [x0, y0, x1, y1], { dmg, stop, stun, guard, push, level, kind, ... }]
 //   level: high (duck under it), mid, low (block crouching), over (block standing)   kind: how it sounds and what it does to the body
 //   launch: [forward, up] sends them flying   trip: off their feet   slam: into the floor   wall: sticks them to the wall   bounce: up again from the floor
+//   haul: the floor under them comes along: they end up so many metres in front of the one who pulls. A guard slides half of the way
 //   j: how much the blow wears a combo out, when it is not the usual amount of its kind
 // A name that ends in + is the hot version: it costs one bar (`cost`) and uses the clip of the plain move (`clip`).
 //   next: what the same button does when it is pressed again after the blow landed   chain: what other buttons may follow
@@ -162,12 +163,14 @@ FIGHTERS.bram = {
     'fS+': { clip: 'fS', cost: 1, name: 'BEARHUG', total: 62, special: true, grab: true, near: .95, armor: [1, 31, 2], pace: [[1, 23, 1.35]], drive: [[8, 31, 4.4]], at: [24, 31], reach: 1.35, dmg: 186, cinema: 'throwMako', firm: true },
     dS: { name: 'GROUNDBREAKER', total: 50, special: true, quakeAt: 20, hits: [H(20, 22, [-.6, 0, 1.25, .7], { dmg: 72, stop: 12, stun: 32, guard: 17, level: 'low', kind: 'crush', push: 1.4, launch: [.35, 7.6] })] },
     'dS+': { clip: 'dS', cost: 1, name: 'GROUNDBREAKER', total: 50, special: true, quakeAt: 20, invulnerable: [0, 12], armor: [13, 22, 2], hits: [H(20, 22, [-1.1, 0, 1.8, .9], { dmg: 104, stop: 12, stun: 32, guard: 19, level: 'low', kind: 'crush', push: 1.4, launch: [.2, 8.4] })] },
+    // both hands into the steel, and he tears the floor toward himself, with whoever stands on it. He kneels for long: who is in the air when it goes has him
+    bS: { clip: 'dS', name: 'DRAGLINE', total: 50, special: true, hits: [H(20, 23, [.3, 0, 2.95, .3], { dmg: 48, stop: 6, stun: 38, guard: 25, push: 0, level: 'low', haul: 1.0 })] },
+    'bS+': { clip: 'dS', cost: 1, name: 'DRAGLINE', total: 50, special: true, armor: [2, 19, 1], hits: [H(20, 23, [.3, 0, 3.9, .3], { dmg: 84, stop: 11, stun: 34, guard: 27, push: 0, level: 'low', kind: 'heavy', launch: [0, 6.6], haul: .95 })] },
     jS: { ...MAKO.moves.jS, name: 'LANDSLIDE' }, 'jS+': { ...MAKO.moves['jS+'], name: 'LANDSLIDE' },
     G: { ...MAKO.moves.G, reach: 1.3, dmg: 134 },
   },
 }
 delete FIGHTERS.bram.moves.fG          // his long grab is Bearhug
-delete FIGHTERS.bram.moves.bS; delete FIGHTERS.bram.moves['bS+']          // only Mako pulls the crane
 
 // Scenes that take over for a while: how long they last, when each blow lands, and where both end up (in front of the attacker).
 // tech: so many steps the grabbed one can still tear loose
