@@ -80,8 +80,9 @@ test('everybody loads into one world, Space challenges, Space answers, and the f
   for (const p of [ann, bob]) { p.run(.1); assert.equal(p.signs, null); assert.deepEqual(p.g.flow.others, []) }
   // one leaves: the other is back among the others, with the own fighter on the left
   ann.g.act('pause'); ann.g.act('practice'); await ann.wait(); await bob.wait(); for (const p of [ann, bob, cid]) p.run(.1)
-  assert.match(bob.ui.toasted, /left/); assert.equal(bob.g.flow.kind, 'training'); assert.equal(bob.g.pair[0], 'mako'); assert.equal(ann.g.pair[0], 'sable')
+  assert.match(bob.signs.text, /left/); assert.equal(bob.signs.what, 'off'); assert.equal(bob.g.flow.kind, 'training'); assert.equal(bob.g.pair[0], 'mako'); assert.equal(ann.g.pair[0], 'sable')
   assert.equal(cid.g.flow.others.length, 2); assert.equal(bob.g.flow.others.length, 2)
+  bob.run(3.2); assert.equal(bob.signs.what, 'near', 'then the line offers a fight again')
 })
 
 test('without a connection one trains alone, and finds the others again by itself', async () => {

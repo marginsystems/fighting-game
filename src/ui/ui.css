@@ -365,6 +365,7 @@
 .meet-line { display: grid; justify-items: center }
 .meet-say { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: .7em; min-height: 32px; white-space: nowrap; font-size: .94em }
 .meet-say b { font-weight: 740; color: var(--hot); overflow: hidden; text-overflow: ellipsis } .meet-say .does { margin-inline: -.35em 0 } .meet-say .does:first-child { margin-inline: 0 -.35em }
+.meet-say[data-what=off] { white-space: normal; text-wrap: balance; text-align: center; max-width: min(26em, 100vw - 24px) }
 .meet button { display: flex; align-items: center; gap: .5em; height: 32px; padding: 0 .7em; border: 0; border-radius: 3px; background: rgba(24, 23, 22, .62); color: var(--bone); font: inherit; text-shadow: none; cursor: pointer; touch-action: manipulation; outline: none }
 .meet button .key { margin: 0; font-size: .82em }
 .meet-say[data-what=asked] .meet-go { background: linear-gradient(110deg, #ffd89c, #ff993e); color: #1a0d07 } .meet-say[data-what=asked] .meet-go .key { background: rgba(26, 13, 7, .16) }

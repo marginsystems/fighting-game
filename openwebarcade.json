@@ -11,7 +11,7 @@
   "license_url": "https://github.com/marginsystems/fighting-game/blob/main/LICENSE",
   "contact_email": "contact@mergestorm.ai",
   "cover": "cover.jpg",
-  "controls": "Drag the left stick to move and tap the buttons on the right to attack. WASD moves, jumps and crouches. Hold back to block, tap twice to dash. J K L for light, medium and heavy. U for special, I for a stronger special or a three-bar super, O to throw. As Dawn Mage, use back + U for lightning. In the Practice world, Space (or a tap on a name) challenges another player and accepts a challenge, Backspace says not now. Player two uses arrows and the number pad. Esc opens the pause or online exit menu.",
+  "controls": "Drag the left stick to move, tap the buttons on the right to attack. WASD moves, jumps and crouches. Hold back to block, tap twice to dash. J K L for light, medium and heavy, U for special, I for a super, O to throw. Dawn Mage: back + U for lightning. In the Practice world, Space or a tap challenges and accepts, Backspace says not now. Player two uses arrows and the number pad. Esc pauses.",
   "rights_confirmed": true,
   "policy_confirmed": true
 }

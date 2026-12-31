@@ -93,7 +93,7 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
   for (const a of seats) {
     a.receive({ t: 'leave' })
     // nobody is left in the menu: the practice world goes on, with a connection of its own
-    assert.match(a.ui.toasted, /left/)
+    assert.match(a.g.flow.look().text, /left/)
     assert.equal(a.g.flow.kind, 'training')
     assert.equal(a.g.pair[0], players[a === seats[0] ? 0 : 1].fighter)
     await a.soon()

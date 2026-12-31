@@ -35,7 +35,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)))
   const hints = createHints({ say: (text) => safe(() => ui.prompt?.(text)), label: (a) => input.label(0, a), memory })
   // ---- the practice world: a training that everybody on the arcade shares. Space challenges whoever is next to you, an answer makes a duel of it
-  let retry = 0, tries = 0, off = ''; const LOOKING = 'Looking for the others…', ALONE = 'No connection to the others. You can train alone.'
+  let retry = 0, tries = 0, off = '', said = '', saying = 0; const LOOKING = 'Looking for the others…', ALONE = 'No connection to the others. You can train alone.'
   const floor = createFloor({
     net: { say: (d) => session?.say(d), ask: (id) => session?.ask(id), unask: () => session?.unask(), yes: (id) => session?.yes(id), no: (id) => session?.no(id) },
     partner: (kit) => against(kit, 0, roster),
@@ -214,7 +214,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
     session?.close()
     session = null
     leaving = false
-    retry = tries = 0
+    retry = tries = saying = 0
     floor.clear()
   }
   function lobby(options = {}) {
@@ -267,7 +267,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
         if (shared && !met) return more.lost(message, code)
         if (place === 'result') safe(() => ui.result?.(ending = { ...ending, alone: true }))
         if (place === 'result' || (place === 'fight' && kind === 'online' && game.match?.done)) return ui.toast?.(message)
-        if (shared || (kind === 'online' && place === 'fight')) { practice(); ui.toast?.(message, 3); return }
+        if (shared || (kind === 'online' && place === 'fight')) { practice(); said = message; saying = 3; return }          // the line of the practice world says why, it is the first thing one looks at there
         lobby({ message })
       },
     })
@@ -318,7 +318,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   // after every picture. real: true seconds
   function update(real) {
-    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) floor.update(real, m, game.paused); hints.update(real, m, place !== 'fight' || game.paused); if (place !== 'fight' || over || game.paused) return
+    if (!game.paused) shots.update(real); const m = game.match; if (retry > 0 && (retry -= real) <= 0) join(); if (together() && (place === 'fight' || place === 'pause')) { floor.update(real, m, game.paused); if (!game.paused) saying -= real } hints.update(real, m, place !== 'fight' || game.paused); if (place !== 'fight' || over || game.paused) return
     if (kind === 'training') drill.update(real, m.f[0], input.deviceFor?.(0))
     if (player?.over && !m.done) { if ((held += real) > 1.5) { place = 'off'; title() } return }          // a tape that ends in the middle
     const down = m.winner >= 0 ? m.f[1 - m.winner] : null, lying = !down || !down.dead || (down.state === 'down' && down.f > 20)
@@ -462,5 +462,5 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
 
   return { connectArcade, get side() { return side }, get connected() { return !!session }, get net() { return kind === 'online' && place === 'fight' && !over ? session : null }, title, show, watch, loadReplay, go, act, step, after, update, clock, hurry, leave, pause, resume, hints, tell, values, record: (a, b) => { tape?.step(a, b); if (session?.training && together()) floor.step(a, game.match) },
     // the practice world: everybody else in it, and what the interface says about them while one can answer
-    get others() { return [...floor.guests.values()] }, get meets() { return meets() }, look: () => floor.look(off), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }
+    get others() { return [...floor.guests.values()] }, get meets() { return meets() }, look: () => floor.look(saying > 0 ? said : off), get tape() { return tape?.data || last }, get player() { return player }, get place() { return place }, get kind() { return kind }, get run() { return run }, get playing() { return playing() } }
 }
