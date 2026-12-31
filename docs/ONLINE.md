@@ -2,7 +2,7 @@
 
 On Open Web Arcade, choose **Open world**. You walk straight into one hall with everybody else who is online (up to 24 share one, then another opens): no opponent, no clock, no health bars. You see the others walk around, with their names over their heads.
 
-- **WASD**, the arrows, the left stick or your thumb walk in any direction. `J`, `K` and `L` throw a blow at the air, `U` dances.
+- **WASD**, the arrows, the left stick or your thumb walk in any direction. `J`, `K` and `L` throw a blow at the air, `U` dances. Press `I` (the Fire binding), a trigger or shoulder button on a gamepad, or the ↑ button on the right on touch to jump. Keep moving for a running jump. In a duel use Up to jump.
 - **Space** (View on a gamepad, or a tap on the name) challenges the player who is nearest. They have 20 seconds.
 - When somebody challenges you, **Space** accepts and **Backspace** says not now. An accepted challenge starts a fight.
 - After the fight both can ask for a rematch or go back to the open world. When your rival leaves, you are back there by yourself.
@@ -17,11 +17,11 @@ A guest can play immediately. Choose **Sign up to save** during fighter selectio
 
 ## The open world
 
-My own place lives in [src/game/roam.js](../src/game/roam.js): the floors one can walk on, what stands in the way, and how somebody speeds up, turns and stops. Each arena has a floor of its own there (`GROUNDS`): a new arena needs one as well. Two players may stand in different arenas, each sees the other one on their own ground. The silent match underneath only plays my blows. It hears the attack buttons and nothing else, and what a blow moves in its lane happens along the way I look.
+My own place lives in [src/game/roam.js](../src/game/roam.js): the floors one can walk on, what stands in the way, and how somebody speeds up, turns and stops. Each arena has a floor of its own there (`GROUNDS`): a new arena needs one as well. Two players may stand in different arenas, each sees the other one on their own ground. The silent match underneath only plays my blows. It hears the attack buttons and one Up press per jump, and what a blow moves in its lane happens along the way I look.
 
-The others get my place about ten times a second while I move and every two seconds while I stand (`at`: x, z, heading, speed, dancing). They draw it .14 seconds late, so there is nearly always a next place to go to (`Trace`). Blows travel as held buttons (`do`), and a silent match of their own (`Shadow` in [src/game/floor.js](../src/game/floor.js)) turns them into the same movement again. So everybody in a hall sees everybody, also with different versions of the game. Only a fighter that this version does not know yet is left out. Only a duel needs the same one, and a challenge says so.
+The others get my place about ten times a second while I move and every two seconds while I stand (`at`: x, z, heading, speed, dancing). They draw it .14 seconds late, so there is nearly always a next place to go to (`Trace`). Blows and jumps travel as held buttons (`do`), and a silent match of their own (`Shadow` in [src/game/floor.js](../src/game/floor.js)) turns them into the same movement again. So everybody in a hall sees everybody, also with different versions of the game. Only a fighter that this version does not know yet is left out. Only a duel needs the same one, and a challenge says so.
 
-One walk, one run and one way of standing fit every fighter: [src/anim/roam](../src/anim/roam/gait.js) keeps the turn of each bone away from the T pose, and each skeleton wears it with its own lengths. `tools/roam/strides.mjs` makes them out of the Universal Animation Library. The length of a step follows the ground, so the feet do not slide.
+One walk, one run and one way of standing fit every fighter: [src/anim/roam](../src/anim/roam/gait.js) keeps the turn of each bone away from the T pose, and each skeleton wears it with its own lengths. `tools/roam/strides.mjs` makes them out of the Universal Animation Library. The idle is fitted to each skeleton before blending, with planted ankle targets and knees aligned with the toes. The length of a step follows the ground, so the feet do not slide.
 
 Up to four others have a body on a computer, two when it is slow, one on a phone or with the light picture (`guests.most` in [src/game/game.js](../src/game/game.js)). They leave the picture before a duel begins. Everybody else is a name over the place where they are, and can be challenged as well. Twenty-four players share one hall, then the server opens another. An accepted challenge turns both connections into a duel, from step 2 below.
 

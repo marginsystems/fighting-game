@@ -13,7 +13,11 @@ const ease = (x) => x * x * (3 - 2 * x)
 export function walk(h, man, f, { a, df, dt, real, foe = null }) {
   if (SCENE.test(f.state)) f = Object.create(f, { state: { value: 'idle' } })
   if (h.face !== 1) { if (h.face) h.anim.flip(); h.face = 1 }
-  const own = h.roams ||= { gait: new Gait(), wear: h.mocap ? mocapWardrobe(h.anim) : rigWardrobe(skeleton), w: STANDS.test(f.state) ? 1 : 0, went: 0 }, { body } = h, p = { x: 0, y: lerp(f.prevY, f.y, a), ...second(h.choose(h, f, a, df, foe, 0), f, h.anim.clips) }; p.x = 0
+  if (!h.roams) {
+    const wear = h.mocap ? mocapWardrobe(h.anim) : rigWardrobe(h.body.skeleton || skeleton)
+    h.roams = { gait: new Gait(wear), wear, w: STANDS.test(f.state) ? 1 : 0, went: 0 }
+  }
+  const own = h.roams, { body } = h, p = { x: 0, y: lerp(f.prevY, f.y, a), ...second(h.choose(h, f, a, df, foe, 0), f, h.anim.clips) }; p.x = 0
   own.w = clamp(own.w + (STANDS.test(f.state) ? real / .3 : -real / .11)); own.gait.step(real, man.speed, own.wear.leg, man); own.went += man.speed * dt
   h.clip = p.name; h.place = 0; h.anim.lane = 0; body.lane?.(0); h.anim.play({ look: 0, ...p, df, dt, x: 0 }); h.seen = true; const w = ease(own.w)
   if (h.mocap) own.wear.wear(own.gait, h.anim.P, h.anim.D, w); else own.wear.wear(own.gait, h.anim.rig, w)

@@ -1,4 +1,5 @@
 // How somebody stands, walks, runs and dances while nobody fights. One pose for every body: turns away from the T pose, so each skeleton wears it with its own lengths (wear).
+import { fitStand } from './stand.js'
 import { BONES, FINGERS, STRIDES } from './strides.js'
 import { clamp, qinv, qmul, qx, qz, rot } from '../../math.js'
 import { jointOf } from '../mocap/joints.js'
@@ -13,7 +14,7 @@ const GRIP = [1, 1.02, 1.10, 1.13, 1.15, 1.155, 1.155, 1.147, 1.125, 1.11, 1.096
 const soft = (now, to, rate, dt) => now + (to - now) * (1 - Math.exp(-rate * dt))
 
 export class Gait {
-  constructor() { this.q = new Float32Array(B * 4); this.hip = [0, 1, 0, 0]; this.phase = PASS; this.time = Math.random() * 9; this.go = 0; this.fast = 0; this.party = 0; this.beat = 0; this.lean = 0; this.bank = 0; this.was = 0 }
+  constructor(wardrobe) { this.stand = wardrobe.stand; this.q = new Float32Array(B * 4); this.hip = [0, 1, 0, 0]; this.phase = PASS; this.time = Math.random() * 9; this.go = 0; this.fast = 0; this.party = 0; this.beat = 0; this.lean = 0; this.bank = 0; this.was = 0 }
   // speed: metres a second, leg: height of the hips in metres, turn: radians a second to the left
   step(dt, speed, leg, { dance = false, turn = 0 } = {}) {
     if (!(dt > 0)) return this; const v = speed / leg, k = clamp((v - CALM) / (FAST - CALM)), run = k ** BEND
@@ -24,7 +25,7 @@ export class Gait {
     this.lean = soft(this.lean, clamp((v - this.was) / dt * .012, -.14, .11), 9, dt); this.was = v; this.bank = soft(this.bank, clamp(turn * v * .012, -.13, .13), 9, dt); return this.mix()
   }
   mix() {
-    const { q, hip } = this, on = this.go * (1 - this.party), parts = [[CLIP.stand, this.time / CLIP.stand.time, (1 - this.go) * (1 - this.party)], [CLIP.dance, this.beat / CLIP.dance.time, this.party], [CLIP.walk, this.phase, on * (1 - this.fast)], [CLIP.run, this.phase, on * this.fast]]
+    const { q, hip } = this, on = this.go * (1 - this.party), parts = [[this.stand, this.time / this.stand.time, (1 - this.go) * (1 - this.party)], [CLIP.dance, this.beat / CLIP.dance.time, this.party], [CLIP.walk, this.phase, on * (1 - this.fast)], [CLIP.run, this.phase, on * this.fast]]
     q.fill(0); hip.fill(0)
     for (const [c, t, w] of parts) {
       if (w < 1e-3) continue; const f = (t % 1) * c.n, i = Math.floor(f) % c.n, j = (i + 1) % c.n, u = f - Math.floor(f); for (let k = 0; k < 4; k++) hip[k] += (c.hip[i * 4 + k] * (1 - u) + c.hip[j * 4 + k] * u) * w
@@ -46,6 +47,7 @@ export class Wardrobe {
     this.n = n; this.up = up; this.home = home; this.place = place; this.kind = []; const finger = Object.keys(FINGERS)
     for (let i = 0; i < n; i++) { const b = name(i); this.kind[i] = b in AT ? { b } : finger.includes(b) ? { finger: FINGERS[b], hand: 'hand' + b.at(-1) } : null }
     const find = (b) => this.kind.findIndex((k) => k?.b === b); this.feet = ['R', 'L'].map((s) => ({ foot: find('foot' + s), toe: find('toe' + s) })).map((f) => ({ ...f, heel: rest(f.foot)[1], ball: rest(f.toe)[1] })); this.root = find('root'); this.leg = rest(this.root)[1]
+    this.stand = fitStand(CLIP.stand, b => rest(find(b)), this.leg)
     this.D = Array.from({ length: n }, () => [0, 0, 0, 1]); this.P = Array.from({ length: n }, () => [0, 0, 0])
   }
   // the lowest point of both soles
@@ -73,5 +75,5 @@ export function rigWardrobe({ bones, ankle }) {
   const place = bones.map((b, i) => (up[i] < 0 ? [0, 0, 0] : rot(hang[up[i]], b.at))), P = []; bones.forEach((b, i) => { P[i] = up[i] < 0 ? b.at.slice() : P[up[i]].map((v, k) => v + place[i][k]) }); const sole = P[bones.findIndex((b) => b.name === 'footR')][1] - ankle; for (const p of P) p[1] -= sole
   const w = new Wardrobe(bones.length, { up, name: (i) => bones[i].name, place, rest: (i) => P[i] }), out = hang.map(qinv)
   // rig: { p, q } as src/anim/rig.js solves it
-  return { leg: w.leg, wear(gait, rig, share) { const D = rig.q.map((q, i) => qmul(q, out[i])); w.wear(gait, rig.p, D, share); D.forEach((d, i) => { rig.q[i] = qmul(d, hang[i]) }) } }
+  return { leg: w.leg, stand: w.stand, wear(gait, rig, share) { const D = rig.q.map((q, i) => qmul(q, out[i])); w.wear(gait, rig.p, D, share); D.forEach((d, i) => { rig.q[i] = qmul(d, hang[i]) }) } }
 }

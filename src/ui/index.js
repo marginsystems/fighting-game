@@ -45,7 +45,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster }); box.append(canvas, news); ui.speaker = kit.speaker
   const corners = createCorners(box)
   // the hint lies above the thumbs, so its cross can be reached
-  const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free, labels: () => kit.labels(0) }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
+  const touch = createTouch({ root: box, act, config }); const signs = createFloorSigns({ root: box, act, free: touch.free, labels: device => kit.labels(0, device) }); box.append(help, kit.front); const lobby = createOnline({ kit, act }), choose = createSelect({ kit, foundry, nav, act, roster, online: account }), versus = createVersus({ layer: kit.layer, foundry }), bars = [move(up, { yp: -101 }), move(down, { yp: 101 })], hint = move(help, { y: 14, o: 0 }), cross = move(sign, { s: 1, o: .74 }), glide = move(shut, { x: 0 }), toast = move(news, { y: -10, o: 0 })
   // Skip. Enter and Space do it too, for the names as well
   const pass = turning('pass'), next = el('div.skip', { role: 'button', tabindex: '-1', 'aria-hidden': 'true', 'aria-label': 'Skip', onclick: () => act('skip') }, pass.box), gone = move(next, { y: 8, o: 0 }); let passing = false; box.append(next)
   const enter = (e) => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code) || e.repeat || kit.now || !(passing || versus.on)) return; e.preventDefault(); act('skip') }; addEventListener('keydown', enter)
@@ -118,7 +118,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     // training: numbers of the last move, as frameData() of src/sim/frames.js gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
     drill: kit.panel.drill,
     // the open world: createFloor().look() of src/game/floor.js with a place in the picture for every name, or null
-    floor(d, device) { signs.set(kit.now ? null : d, device, box.clientWidth || innerWidth, box.clientHeight || innerHeight) },
+    floor(d, device) { const active = kit.now ? null : d; touch.hall(!!active); signs.set(active, device, box.clientWidth || innerWidth, box.clientHeight || innerHeight) },
     training(d) { box.toggleAttribute('data-training', d !== false); kit.panel.show(d !== false); if (d && d !== true) kit.panel.set(d) },
     // finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause })
     // finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them

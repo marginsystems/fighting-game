@@ -387,7 +387,7 @@
 [data-thumbs][data-shape=tall] .meet { bottom: calc(var(--thumbs, 190px) + 14px) }
 /* nobody fights here: the pause button goes up to where the bars were, and nothing burns yet */
 .hold_ { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } [data-floor] .hold_ { translate: 0 calc(-7.9em * var(--u, 1)) } [data-floor][data-shape=mini] .hold_ { translate: calc(50vw - 27px - var(--safe-r)) -38px }
-.pad.T > * { transition: opacity .25s } [data-floor] .pad.T { pointer-events: none; background: none } [data-floor] .pad.T > * { opacity: 0 }
+[data-floor] .pad.T .icon { color: var(--hot) }
 /* the smallest box has room for one thing at a time: the others */
 [data-thumbs][data-shape=mini] .meet { bottom: auto; right: auto; left: calc(10px + var(--safe-l)); top: calc(8px + var(--safe-t)); justify-items: start } [data-thumbs][data-shape=mini] .meet::before { left: 0; width: 100%; translate: none }
 /* the pause button stands in the right corner there, the line ends before it */

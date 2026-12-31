@@ -21,9 +21,9 @@ export function createTouch({ root, act, config }) {
     return l < spot[2] && r > spot[0] && t < spot[3] && b > spot[1]
   }
   const quiet = new Set(); root.append(box); const m = { box: move(box, { o: 0 }), knob: move(knob, { x: 0, y: 0 }), stick: move(stick, { x: 0, y: 0, o: .8 }), stop: move(stop, { o: 1 }) }
-  let on = false, W = 844, H = 390, R = 52, size = 62, home = [0, 0], center = [0, 0], thumb = null, bits = 0, ready = 0, tall = false; const fingers = new Map(), usable = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
+  let hall = false, on = false, W = 844, H = 390, R = 52, size = 62, home = [0, 0], center = [0, 0], thumb = null, bits = 0, ready = 0, tall = false; const fingers = new Map(), usable = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
   // the fire button glows a little with one bar of the meter and strongly with all three
-  const glow = () => (ready >= 3 ? .62 : ready >= 1 ? .26 : 0)
+  const glow = () => hall ? 0 : (ready >= 3 ? .62 : ready >= 1 ? .26 : 0)
   const tell = () => { let b = 0; if (thumb) b |= thumb.bits; for (const p of pads) if (p.held) b |= IN[p.k]; if (b === bits) return; bits = b; act('touch', { held: b }) }
   const aim = (x, y) => { let dx = (x - center[0]) / R, dy = (y - center[1]) / R; const l = Math.hypot(dx, dy); if (!thumb.fixed && l > 1.35) { center = [x - dx / l * 1.35 * R, y - dy / l * 1.35 * R]; m.stick.to({ x: center[0] - home[0], y: center[1] - home[1] }, { f: 12, z: 1 }); dx *= 1.35 / l; dy *= 1.35 / l } const k = Math.min(1, 1 / (l || 1)); m.knob.to({ x: dx * k * R * .72, y: dy * k * R * .72 }, { f: 16, z: 1 }); thumb.bits = l < .30 ? 0 : (dx > .36 ? IN.R : dx < -.36 ? IN.L : 0) | (dy < -.44 ? IN.U : dy > .40 ? IN.D : 0) }
   // the buttons under a thumb: the nearest one, or light and medium together when it lies between them (that is the throw)
@@ -60,6 +60,15 @@ export function createTouch({ root, act, config }) {
     // Make room for the finisher choices.
     // why: the pause button comes back when nobody needs its place any more
     stop, calm(on = true, why = 'finish') { quiet[on ? 'add' : 'delete'](why); m.stop.to({ o: quiet.size ? 0 : 1 }, SNAP) },
+    hall(value) {
+      if (hall === value) return
+      hall = value
+      const t = pads[4]
+      t.e.setAttribute('aria-label', hall ? 'Jump' : 'Fire')
+      t.e.lastElementChild.replaceChildren(icon(hall ? 'M12 2 2 12l3 3 5-5v11h4V10l5 5 3-3Z' : FLAME))
+      stick.setAttribute('aria-label', hall ? 'Move' : 'Move, jump and crouch')
+      if (!t.held) t.hot.to({ o: glow() }, SOFT)
+    },
     // how many bars are full, or true for all of them
     ready(bars = 3) { bars = bars === true ? 3 : Math.floor(bars) || 0; if (bars === ready) return; const more = bars > ready && bars >= 3; ready = bars; const t = pads[4]; if (!t.held) t.hot.to({ o: glow() }, SOFT); if (more) t.m.kick({ s: 2.2 }, { f: 4, z: .4 }) },
     size(w, h) {

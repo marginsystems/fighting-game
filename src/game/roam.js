@@ -50,10 +50,18 @@ export function createRoam(random = Math.random) {
     rest() { me.vx = me.vz = me.speed = me.turn = 0; me.dance = false; lane = null; held = 0; Object.assign(me.was, { x: me.x, z: me.z, y: me.y, yaw: me.yaw }) },
     // one step of the rules. Returns what the match may hear of the buttons
     step(keys, f, people = []) {
-      const { was } = me; was.x = me.x; was.z = me.z; was.y = me.y; was.yaw = me.yaw; const at = [me.x, me.z], free = f.state === 'idle' && !(keys & PLAY)
-      if (keys & DANCE & ~held && free) me.dance = !me.dance; held = keys
+      // Up moves into the scene. The unused Fire button becomes one jump
+      // press, replayed as Up by both the local match and remote Shadows.
+      const jump = !!(keys & IN.T & ~held) && f.state === 'idle' && !(keys & PLAY) && me.y === floorAt(me.x, me.z)
+      const flying = f.state === 'squat' || f.state === 'jump' || (f.state === 'attack' && f.air)
+      const { was } = me; was.x = me.x; was.z = me.z; was.y = me.y; was.yaw = me.yaw; const at = [me.x, me.z], free = flying || (f.state === 'idle' && !(keys & PLAY))
+      if (jump || flying) me.dance = false
+      else if (keys & DANCE & ~held && free) me.dance = !me.dance
+      held = keys
       if (f.state !== 'idle') {
-        if (lane !== null) { const d = f.x - lane; me.x += Math.cos(me.yaw) * d; me.z -= Math.sin(me.yaw) * d } lane = f.x; me.vx *= .8; me.vz *= .8; me.dance = false
+        if (lane !== null) { const d = f.x - lane; me.x += Math.cos(me.yaw) * d; me.z -= Math.sin(me.yaw) * d }
+        lane = f.x; me.dance = false
+        if (!flying) { me.vx *= .8; me.vz *= .8 }
       } else { lane = f.x = f.prevX = -3; }
       let wx = free ? !!(keys & IN.R) - !!(keys & IN.L) : 0, wz = free ? !!(keys & IN.D) - !!(keys & IN.U) : 0; if (wx || wz) { const l = RUN / Math.hypot(wx, wz); wx *= l; wz *= l; me.dance = false }
       if (free) { const k = 1 - Math.exp(-(wx || wz ? 8.5 : 11) * DT); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k; if (!wx && !wz && Math.hypot(me.vx, me.vz) < .06) me.vx = me.vz = 0; me.x += me.vx * DT; me.z += me.vz * DT }
@@ -61,7 +69,7 @@ export function createRoam(random = Math.random) {
       // the body turns into its way, past the camera when both sides are as near: a face says more than a back
       if (wx || wz) { const to = Math.atan2(-wz, wx); let d = near(me.yaw, to); if (Math.abs(d) > 2.75) { const front = near(me.yaw, -Math.PI / 2); d = Math.sign(front || 1) * Math.abs(d) } me.turn += (clamp(d * 13, -11, 11) - me.turn) * (1 - Math.exp(-22 * DT)) } else me.turn *= Math.exp(-16 * DT)
       me.yaw = near(0, me.yaw + me.turn * DT); me.speed = free ? Math.hypot(me.x - was.x, me.z - was.z) / DT : 0
-      return keys & ~WAYS & PLAY
+      return jump ? IN.U : keys & ~WAYS & PLAY
     },
   }
 }

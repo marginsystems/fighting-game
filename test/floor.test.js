@@ -171,3 +171,37 @@ test('a message with an endless run fills no memory', () => {
 test('who only stands there still gives a sign of life every two seconds', () => {
   const sent = [], r = createReport((d) => sent.push(d)), me = { x: 1, z: 2, yaw: 0, speed: 0 }; for (let i = 0; i < 60 * 7; i++) r.step(1 / 60, me, i / 60); assert.equal(sent.length, 4); assert.deepEqual(sent[0].p, [1, 2, 0, 0, 0])
 })
+
+test('a running jump is seen once on both screens, and walking up still moves into the hall', async t => {
+  t.mock.method(Math, 'random', () => .5)
+  const s = server(), a = s.join('A'), b = s.join('B')
+  await a.into(); await b.into('mako')
+  const me = a.g.match.f[0], seen = b.g.flow.others[0].shadow.f
+  const tick = () => { a.run(1 / 60); b.run(1 / 60) }
+  const m = a.g.flow.me, z = m.z
+  a.key('KeyW')
+  for (let i = 0; i < 20; i++) tick()
+  assert.ok(m.z < z - .3)
+  assert.equal(me.y, 0)
+  const start = m.z
+  a.key('KeyI')
+  const heights = [0, 0], jumps = [0, 0], up = [false, false]
+  for (let i = 0; i < 145; i++) {
+    tick()
+    for (const [j, f] of [me, seen].entries()) {
+      if (f.y > 0 && !up[j]) jumps[j]++
+      up[j] = f.y > 0
+      heights[j] = Math.max(heights[j], f.y)
+    }
+    if (i === 17) { assert.ok(m.z < start - .9, 'running takeoff keeps its momentum'); a.key('KeyW', false) }
+  }
+  assert.deepEqual(jumps, [1, 1])
+  assert.ok(heights[0] > .65)
+  assert.equal(heights[1], heights[0])
+  assert.deepEqual(up, [false, false])
+  a.key('KeyI', false); tick()
+  a.g.act('touch', { held: IN.T }); a.g.act('touch', { held: 0 })
+  for (let i = 0; i < 14; i++) tick()
+  assert.ok(me.y > 0)
+  assert.equal(a.signs.what, 'near')
+})

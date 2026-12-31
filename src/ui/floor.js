@@ -5,7 +5,10 @@ import { words } from './controls.js'
 
 const LIFT = 1.05, FREE = { wide: .05, tall: .07, low: .125, mini: .19 }          // names that would cover each other stand this much higher, in lines. No name goes above FREE, 0 top to 1 bottom of the picture: in the flat frames the pause button and the line are there
 
-const WALK = { keys: 'Walk with W A S D or the arrows', pad: 'Walk with the left stick', touch: 'Walk with the stick on the left' }, TIP = { walk: (L, device) => WALK[device] || WALK.keys, play: (L) => `Hit with ${L.A} ${L.B} ${L.C}, dance with ${L.S}` }
+const TIP = {
+  walk: (L, device) => device === 'touch' ? 'Move with the stick · Tap ↑ to jump' : `${device === 'pad' ? 'Left stick' : 'WASD or arrows'} to move · ${L.T} to jump`,
+  play: (L) => `Hit with ${L.A} ${L.B} ${L.C}, dance with ${L.S}`,
+}
 
 // free(left, top, right, bottom): no thumb needs this place, so a name there can be tapped
 // labels(): what is written on the buttons right now
@@ -57,7 +60,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
     // d: what createFloor().look() gives, with at: [x, y] of every name in the picture (0 to 1, y up), or null while there is nothing to show
     set(d, device, w, h) {
       if (!!d !== on) { on = !!d; box.toggleAttribute('data-on', on); root.toggleAttribute('data-floor', on); shown.to({ o: on ? 1 : 0 }, on ? SOFT : SNAP) }
-      if (!d) return; head.set(TIP[d.tip]?.(labels(), device) || d.head); say(d, device); names(d.tags, w, h)
+      if (!d) return; head.set(TIP[d.tip]?.(labels(device), device) || d.head); say(d, device); names(d.tags, w, h)
     },
     clear() { for (const [id, t] of [...tags]) leave(id, t) },
   }
