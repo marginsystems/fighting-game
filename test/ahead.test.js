@@ -19,6 +19,11 @@ test('the clock of the page brings the next one', async () => {
   try { const t = new Turns(c); t.room = 1; c.linkProgram('a'); c.linkProgram('b') } finally { globalThis.setTimeout = own } c.done.add('a'); await new Promise((go) => own(go, 40)); assert.deepEqual(c.log, ['link a', 'link b'])
 })
 
+test('what is asked for in a rush goes before all that waits, in its own order', () => {
+  const c = fake(); let again = null; const t = new Turns(c, (f) => { again = f }), log = () => c.log.filter((l) => l.startsWith('link')).map((l) => l.slice(5)); t.room = 1; for (const p of ['a', 'b', 'c']) c.linkProgram(p)
+  new Ahead({ getContext: () => null }).rush.call({ turns: t }, () => { c.linkProgram('x'); c.linkProgram('y') }); assert.equal(t.rush, 0); c.linkProgram('d')
+  for (const p of ['a', 'x', 'y', 'b', 'c']) { c.done.add(p); again() } assert.deepEqual(log(), ['a', 'x', 'y', 'b', 'c', 'd'])
+})
 test('a program that is needed is built at once, one that is thrown away never', () => {
   const c = fake(), t = new Turns(c, () => {}); t.room = 1; for (const p of ['a', 'b', 'c', 'd']) c.linkProgram(p)
   assert.equal(c.getProgramParameter('c', 1), 'about c'); c.useProgram('d'); c.deleteProgram('b'); assert.deepEqual(c.log, ['link a', 'link c', 'link d', 'use d', 'drop b']); assert.equal(t.wait.length, 0)

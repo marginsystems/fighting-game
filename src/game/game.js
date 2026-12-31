@@ -56,7 +56,7 @@ export function createGame({ world, ui, audio, events, host = null, input = crea
       const shown = safe(() => ui.warm?.()); let alone = false; Promise.resolve(shown).then(() => { alone = true }, () => {})
       safe(() => ahead?.lamps(world.scene, world.director.cam)); await safe(() => ahead?.ready((k) => said(.12 + .5 * k), null, 16, () => { if (!alone) return false; draw() }))          // the page has nothing to do while the shaders are built: time for the interface
       // then for real, because a graphics card also has to see each of them once
-      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; safe(() => ui.hud.gone?.()); said(1); ahead?.playing?.(); world.stage.reset?.(); m = null
+      await safe(draw); said(.64); await breath(); await safe(marks); await safe(effects); said(.68); await breath(); if (!brief) await safe(() => cinema.warm?.(m, async (k) => { draw(); said(.68 + .24 * k); await breath() })); await shown; safe(() => ui.hud.gone?.()); said(1); ahead?.playing?.(); world.harden?.(); world.stage.reset?.(); m = null
     },
     // when the others in the practice world have jumped back up. Their bodies make room for two new ones
     async alone() { const { guests } = world; if (!guests?.live?.size) return; for (let i = 0; i < 12 && guests.live.size; i++) await new Promise((go) => setTimeout(go, 80)); if (world.light) guests.drop(); else guests.clear() },

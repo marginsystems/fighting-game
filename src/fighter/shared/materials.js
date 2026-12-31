@@ -1,4 +1,5 @@
 // Dresses every mesh: picks the program for its material name and hands over pictures and numbers.
+import { ROCK, BARE, SHARE, isRock } from './craft.js'
 import * as THREE from 'three'
 import { clamp } from '../../math.js'
 import { VERTEX, FRAGMENT, bind, naming } from './glsl.js'
@@ -55,8 +56,9 @@ export function dress(mesh, body, kit, quality, look = {}) {
   if (mesh.grown) { m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeRender = thin(mesh, body, u) }        // three.js calls this hook of the material for every mesh right before it is drawn, after the one of the mesh
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }; if (low) m.defines.LOW = ''; if (body.lamps?.blind) m.defines.BLIND = ''; if (mesh.grown) m.defines.GROWN = ''; if (body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
   if (plain.calm && CHAPTER[kind] === 'solid') m.defines.CALM = plain.calm.toFixed(4)        // how bright grey may get in the picture of this part
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
-  m.customProgramCacheKey = naming('fighter ' + kind + ' ', body, () => bind(VERTEX, body.chapters, kind) + bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind)); m.userData.u = u
+  // s: what three.js has written down for the program it builds. s.defines are those of the surface that asks, which can also be the one of a double (view/skills.js)
+  m.onBeforeCompile = (s) => { if (isRock(s)) { Object.assign(s.uniforms, BARE, u, { uShare: { value: new THREE.Vector4(...((body.shares && SHARE[kind]) || [0, 0, 0, 0])) }, uOpen: { value: body.openness?.(kind) ?? 0 } }); s.vertexShader = bind(VERTEX, ROCK, 'rock'); s.fragmentShader = bind(FRAGMENT.rock(), ROCK, 'rock'); return } Object.assign(s.uniforms, u); s.vertexShader = bind(VERTEX, body.chapters, kind); s.fragmentShader = bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind) }
+  const own = naming('fighter ' + kind + ' ', body, () => bind(VERTEX, body.chapters, kind) + bind(FRAGMENT[CHAPTER[kind]](), body.chapters, kind)); m.customProgramCacheKey = function () { return isRock(this) ? 'fighter stone' : own() }; m.userData.u = u
   return m
 }
 

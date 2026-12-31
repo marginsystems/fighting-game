@@ -485,6 +485,28 @@ void main() {
   #include <fog_fragment>
 }`.replace('uniform vec4 uFine;', 'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth; uniform vec2 uTooth;'),
 
+  // ------------------------------------------------------------------ stone, the same for every surface (craft.js). No lamps of the hall and no shadows in it, so it is built quickly
+  rock: () => /* glsl */`${HEAD}${TOOLS}${SHINE.solid}
+uniform vec4 uFine;
+//TOP
+void main() {
+  vec4 diffuseColor = vec4(1.);                        // the clip plane of the floor mirror writes its soft edge into it
+  #include <clipping_planes_fragment>
+  if (vFlesh.w > .5) discard;
+  //CUT
+  float side = gl_FrontFacing ? 1. : -1.; Surf S; S.P = -vViewPosition; S.V = normalize(vViewPosition); S.N0 = normalize(vNormal + 1e-6) * side; frames(S.N0);
+  vec4 tex = uHas.x > .5 ? texture2D(tMap, vMap) : vec4(uPlain, 1.); if (tex.a < .4) discard; vec3 col = tex.rgb * (uHas.x > .5 ? uColour : vec3(1.)), slope = vec3(0.); float close = smoothstep(7., 1.5, length(vViewPosition)), h = .5;
+  if (uHas.y > .5) { vec2 s = slopeOf(texture2D(tNormal, vMap).xy) * uBump; slope += gu * s.x - gv * s.y; }
+  if (uFine.z > 0.) { vec2 u = vMap * uMetre / uFine.y; vec3 t = texture(tDetail, vec3(u, uFine.x)).rgb; vec2 s = slopeOf(t.rg) * uFine.z * close; slope += gu * s.x + gv * s.y; h = mix(.6, t.b, close); }
+  S.ao = uHas.z > .5 ? texture2D(tOrm, vMap).r : 1.; S.cav = mix(1., smoothstep(-.1, .7, h), uFine.w * .8); S.metal = S.thin = S.curve = S.film = S.wet = S.k1 = S.k2 = 0.; S.drop = .02; S.T = vec3(0.); S.rough = .9; S.f0 = vec3(.034);
+  S.N = normalize(S.N0 + slope); S.Nw = S.N0; S.col = col * mix(1., .55 + .75 * h, uFine.w);
+  //HURT
+  S.rough = calm(S.N, S.rough); vec3 c = vec3(0.);
+  //END
+  c = safe(c); gl_FragColor = vec4(c, diffuseColor.a);
+  #include <fog_fragment>
+}`,
+
   // ------------------------------------------------------------------ hair: single hairs over an undercoat (GROWN, made by hair.js), or cards and shells with a picture
   hair: () => /* glsl */`${HEAD}${LAMPS}${TOOLS}${SHINE.hair}
 uniform vec4 uHair; uniform vec2 uGrey;                // strands across the picture, how rough, share of grey hairs, how wild the shades; brightness of a grey picture, how much a single hair shines

@@ -5,6 +5,7 @@ import { Match, IN, EDGE, STATUE, away } from '../src/sim/match.js'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.js'
 import { keysOf, frameData, moveList } from '../src/sim/frames.js'
 import { createAI } from '../src/game/ai.js'
+import { Craft, ROCK, coat, isRock } from '../src/fighter/shared/craft.js'
 import { duel } from './duel.js'
 
 const ear = () => { const heard = []; return { heard, send: (name, data) => heard.push({ name, ...data }), of(name) { return heard.filter((e) => e.name === name) } } }
@@ -179,4 +180,21 @@ test('it walks into the double of stone now and then, but never every time', () 
 })
 test('it turns for the one who vanished, the better the more often', () => {
   const [weak, good] = [1, 5].map((level) => drill('sable', 'mako', 'bS', level, 30, (r) => r.ev.of('hit').some((e) => e.by === r.me.side), 2.4)); assert.ok(good < weak && good > .05 && good < .5, `${weak.toFixed(2)}, ${good.toFixed(2)}`)
+})
+
+test('a surface wears stone only while there is stone to see, never before it is built, and gets back exactly what it had', () => {
+  const look = (defines, more = {}) => ({ defines, side: 0, blending: 1, userData: {}, ...more }), was = { SKIN: '', LOW: '' }, skin = look(was), cloth = look({ CLOTH: '', LOW: '' }, { side: 2 }), lids = look({ SKIN: '', BALLS: '' }), ball = look({ EYES: '', BALLS: '' }), hairs = look({ HAIR: '', GROWN: '' }), craft = new Craft({ meshes: [skin, cloth, hairs, lids, ball].map((material) => ({ material })) }, true), hard = () => [skin, cloth, hairs].map(isRock)
+  craft.stone(1); assert.deepEqual(hard(), [false, false, false], 'not built yet: plain grey'); craft.reset(); craft.ready = true
+  craft.stone(.3); assert.deepEqual(hard(), [false, false, false], 'grey grows over it in its own program'); craft.stone(.5); assert.deepEqual(hard(), [true, true, false], 'single hairs are no stone'); assert.ok(skin.needsUpdate)
+  assert.deepEqual([skin.defines, skin.side, skin.blending], [cloth.defines, cloth.side, cloth.blending], 'everything of stone shares one program'); assert.ok('LOW' in skin.defines); assert.ok('BALLS' in lids.defines, 'lids stay on the eyeballs'); assert.ok(!('BALLS' in ball.defines), 'which do not make room for themselves')
+  craft.reset(); assert.deepEqual(hard(), [false, false, false]); assert.equal(skin.defines, was); assert.deepEqual([skin.side, cloth.side, skin.blending], [0, 2, 1]); assert.equal(craft.u.uStone.value.x, 0)
+})
+test('a body with ordinary materials has the stone from the start where a longer program costs nothing, and later where it does', () => {
+  const body = () => { const material = { defines: { STANDARD: '' }, userData: {}, onBeforeCompile() {}, customProgramCacheKey: () => 'cloth' }; return { material, meshes: [{ material }] } }, now = body(), later = body(), a = coat(now.meshes, true), b = coat(later.meshes)
+  assert.ok(a.ready && isRock(now.material)); assert.ok(!b.ready && !isRock(later.material)); a.stone(1); a.reset(); assert.ok(isRock(now.material), 'it never needs a second program')
+  b.stone(1); assert.ok(!isRock(later.material)); b.reset(); b.ready = true; b.stone(1); assert.ok(isRock(later.material)); b.reset(); assert.deepEqual(later.material.defines, { STANDARD: '' })
+})
+test('only who burns carries the ash, and nobody carries the stone', () => {
+  const text = (c) => ['top', 'cut', 'hurt', 'end'].map((k) => { const t = c.glsl[k]; return typeof t === 'function' ? t('skin') : t || '' }).join('\n'), body = { meshes: [] }, burns = text(new Craft(body, true)), other = text(new Craft(body))
+  assert.match(burns, /ashLeft < 0/); assert.doesNotMatch(other, /craftNoise/); for (const t of [burns, other]) assert.doesNotMatch(t, /craftPlates|craftStone|uBreak/); assert.match(ROCK.map((c) => Object.values(c).join('')).join(''), /craftPlates/)
 })

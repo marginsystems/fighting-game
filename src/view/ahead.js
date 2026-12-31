@@ -3,16 +3,16 @@
 // ready() waits for them without holding the page. After that the picture is drawn for real.
 import * as THREE from 'three'
 
-function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
+export function isDirect3D(gl) { try { const c = gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) } catch { return false } }
 
 // Chrome builds the shaders of a page on a few threads, and on the same ones what it needs itself to draw the page. While a new pair keeps all of them busy and the page shows something it has not shown before,
 // such as a notice, the whole page stands still until the last shader is done: 15 s on a machine with four cores. So while somebody plays one thread stays free, and the programs wait here for their turn.
-// room: how many may be built at the same time. One that is needed at once is built at once.
+// room: how many may be built at the same time. One that is needed at once is built at once. rush: what is asked for now goes before all the others that wait, in its own order.
 const DONE = 0x91b1          // COMPLETION_STATUS_KHR
 export class Turns {
   constructor(c, later = (f, ms) => setTimeout(f, ms)) {
-    Object.assign(this, { room: Infinity, wait: [], busy: [], later, due: false, link: c.linkProgram.bind(c), ask: c.getProgramParameter.bind(c) }); const drop = c.deleteProgram.bind(c), use = c.useProgram.bind(c)
-    c.linkProgram = (p) => { if (this.room === Infinity) return this.link(p); this.wait.push(p); this.next() }
+    Object.assign(this, { room: Infinity, wait: [], busy: [], rush: 0, later, due: false, link: c.linkProgram.bind(c), ask: c.getProgramParameter.bind(c) }); const drop = c.deleteProgram.bind(c), use = c.useProgram.bind(c)
+    c.linkProgram = (p) => { if (this.room === Infinity) return this.link(p); if (this.rush) this.wait.splice(this.rush++ - 1, 0, p); else this.wait.push(p); this.next() }
     c.getProgramParameter = (p, what) => { if (this.wait.length && this.wait.includes(p)) { if (what === DONE) return false; this.now(p) } return this.ask(p, what) }
     c.useProgram = (p) => { if (this.wait.length && this.wait.includes(p)) this.now(p); use(p) }
     c.deleteProgram = (p) => { this.wait = this.wait.filter((q) => q !== p); this.busy = this.busy.filter((q) => q !== p); drop(p) }
@@ -66,6 +66,10 @@ export class Ahead {
     gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { const p = gl.properties.get(material).currentProgram; if (!p || drawn.has(p) || !p.isReady()) return; drawn.add(p); n++; real.call(gl, cam, scene, geometry, material, object, group) }
     try { drew = draw() } finally { gl.renderBufferDirect = real } return drew === false ? false : n
   }
+  // what draw() asks for is built before everything that waits already
+  rush(draw) { const { turns } = this; if (turns) turns.rush = 1; try { return draw() } finally { if (turns) turns.rush = 0 } }
+  // Draws for real, but nothing except what wears one of these materials
+  only(these, draw) { const { gl } = this, real = gl.renderBufferDirect; gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => { if (these.has(material)) real.call(gl, cam, scene, geometry, material, object, group) }; try { draw() } finally { gl.renderBufferDirect = real } }
   // said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for. draw: a picture whose parts are drawn as soon as they can be
   async ready(said, only = null, every = 16, draw = null) {
     // each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second

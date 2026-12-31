@@ -14,7 +14,8 @@ import { Apart, LANE, gap, room, reached } from '../anim/mocap/apart.js'
 import { Aim, behind, blows } from '../anim/mocap/aim.js'
 import { EDGE, BARS, away } from '../sim/match.js'
 import { Feel } from './feel.js'
-import { Skills } from './skills.js'
+import { Skills, leaves } from './skills.js'
+import { harden as stoned } from '../fighter/shared/craft.js'
 import { Moods } from './moods.js'
 import { Ahead } from './ahead.js'
 import { sparing } from './sparing.js'
@@ -79,14 +80,14 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   const loader = pairLoader(cast, load, (next, retired, made, kept) => {
     world.releaseCast?.()
     for (const h of retired) { post.motion?.drop(h.body.group); h.body.dispose() }
-    for (const h of kept) { post.motion?.drop(h.body.group); scene.remove(h.body.group); h.body.reset?.(); h.body.craft?.reset(); h.petrify?.(0); h.body.group.visible = true }          // waits unseen, clean, until somebody chooses it again
+    for (const h of kept) { post.motion?.drop(h.body.group); scene.remove(h.body.group); h.body.reset?.(); h.body.craft?.reset(); h.body.group.visible = true }          // waits unseen, clean, until somebody chooses it again
     made.forEach(add)
     // The cinematic director and event listeners retain this exact array.
     cast.splice(0, 2, ...next)
     world.mocap = mocap = cast.every((h) => h.mocap); solid = cast.every((h) => h.balls)
     dressPair()
     world.aim = aim = solid ? new Aim(cast) : null; landed = null
-    post.motion?.cut()
+    post.motion?.cut(); harden()
   }, dress, undefined, { ...waiting(quality), fetch: fetchFighter })
   // Newcomers get their shaders while the others go on: one picture with them in it that draws nothing (ahead.js), then the wait. Without it the first picture of a new pair stood still for 25 s on Windows.
   // The look inside and the fire are asked for as well, but nobody waits for them: only a finisher needs them
@@ -105,6 +106,27 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       const late = (on) => { for (const b of bodies) for (const part of ['inside', 'fire']) if (b[part]) b[part].building = on }; late(true)
       await ahead.ready(null, first); setTimeout(() => ahead.ready(null, null, 200).catch(() => {}).finally(() => late(false)), 400)
     } catch (e) { console.warn('a newcomer comes unprepared:', e) } finally { room.dispose() }
+  }
+  // Stone is a program of its own (fighter/shared/craft.js), and only a double of stone shows it. It is asked for as soon as somebody who leaves one stands in the ring, before what only a finisher needs, and nobody waits for it.
+  // Built is not enough: a card makes its own code for a program when something is drawn with it for the first time (ahead.js). So each body is drawn in stone once, right before an ordinary picture that covers it (render)
+  const wear = []; let over = false; const inRing = (b) => !over && cast.find((h) => h.body === b), double = (b) => skills.statue.find((s) => s?.body === b), inStone = (b) => new Set([...b.craft.of(), ...(double(b)?.shadows() || [])])
+  function dressed(b, draw) {
+    const s = double(b), seen = s?.group.visible, own = b.craft.of(), old = gl.getRenderTarget(); for (const m of own) stoned(m, true); if (s) { s.throws(true); s.group.visible = true } b.lamps?.ready?.(b)
+    try { draw() } finally { for (const m of own) stoned(m, false); if (s) { s.throws(s.rich); s.group.visible = seen } b.lamps?.ready?.(b); gl.setRenderTarget(old) }
+  }
+  async function harden() {
+    if (over || !cast.some((h) => leaves(h.id))) return; const { ahead } = world, todo = cast.map((h) => h.body).filter((b) => b.craft && !b.craft.ready && !b.craft.building); if (!todo.length) return
+    const room = new THREE.WebGLRenderTarget(8, 8), before = new Set(gl.info.programs); let fine = false; const gone = new Set(); for (const b of todo) b.craft.building = true
+    try {
+      for (const b of todo) {
+        // while it is grey it stays grey, a body that is away for a moment would not be drawn, and its double comes with the next picture
+        let h; do await breath(); while ((h = inRing(b)) && (b.craft.on || !b.group.visible || (leaves(h.id) && !double(b)))); if (h) await ahead.dry(() => ahead.rush(() => dressed(b, () => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room })))); else gone.add(b)
+      }
+      await ahead.ready(null, gl.info.programs.filter((p) => !before.has(p)), 60)
+      for (const b of todo) if (!gone.has(b) && inRing(b) && await new Promise((go, stop) => wear.push({ b, go, stop }))) b.craft.ready = true
+      fine = true
+    } catch (e) { console.warn('stone stays grey:', e) } finally { for (const b of todo) b.craft.building = false; room.dispose() }
+    if (fine) harden()          // who went away in the middle and is back, and who came meanwhile
   }
   let time = 0, last = 1 / 60, feel = null, landed = null, spares = false; const skills = new Skills({ scene, fx, cast, quality })
   // The picture that stands there now lies over the next ones and melts away: nobody jumps from one frame to the next when another fighter comes. A second change in the middle of it takes along what is left of the first
@@ -142,7 +164,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     guests, others: null,
     get hasMage() { return cast.some(h => h.id === 'ranger') },
     get recorded() { return cast.some(h => h.mocap) },
-    aim, skills, roster, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
+    aim, skills, roster, harden, preparePair: loader.preparePair, cancelPair: loader.cancel, soon: loader.soon, thin: loader.thin, hold: loader.hold, waiting: loader.waiting, melt,
     gl, scene, stage, fx, post, director, cast, apart, mocap, light: quality === 'low', ahead: new Ahead(gl),
     // k: share of the canvas that is really drawn. The canvas itself is only touched when it changes, because that is what stops the picture
     size(w, h, ratio = 1, k = 1) { const c = gl.domElement, W = Math.floor(w * ratio), H = Math.floor(h * ratio); if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio); if (c.width !== W || c.height !== H) gl.setSize(w, h, false); gl.drawn = Math.max(2, Math.round(H * k)); post.size(Math.max(2, Math.round(W * k)), gl.drawn, W, H);          // drawn: dots of height the sparks and lines measure their thickness by
@@ -196,8 +218,12 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, ...skills.eyes(m, still, spots)); post.behind.x = Math.hypot(director.cam.position.x - (spots[0].x + spots[1].x) / 2, director.cam.position.y - 1, director.cam.position.z); stage.update(dt, real, { camera: director.cam, fighters: spots, flashes: fx.flashes }); fx.update(dt, director.cam, real); for (const h of cast) h.body.light?.({ field: stage.field, flashes: fx.flashes }); post.u.uTime.value = time; feel?.update(real, director.cam); return view
     },
-    render(target = null) { post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: last, target }); spares ||= sparing(gl) },
-    dispose() { veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
+    render(target = null) {
+      const draw = (real) => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target }), one = wear[0]
+      if (one && !inRing(one.b)) wear.shift().go(false); else if (one && !one.b.craft.on && one.b.group.visible) { wear.shift(); try { dressed(one.b, () => world.ahead.only(inStone(one.b), () => draw(0))); one.go(true) } catch (e) { one.stop(e) } }
+      draw(last); spares ||= sparing(gl)
+    },
+    dispose() { over = true; for (const one of wear.splice(0)) one.go(false); veil?.remove(); loader.thin(); guests.drop(); world.releaseCast?.(); skills.dispose(); for (const h of cast) h.body.dispose(); fx.dispose(); stage.dispose(); post.dispose(); gl.dispose() },
   }
   return world
 }

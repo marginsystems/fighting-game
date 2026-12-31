@@ -33,7 +33,7 @@ export function createGuests({ gl, scene, load, dress, stage, fx, most }) {
     for (const t of all) { if (!wanted()) return; try { gl.initTexture(t) } catch { /* the first picture brings it */ } await breath() }
   }
   function place(g, h) {
-    g.h = h; h.id ??= g.kit; h.anim.cut(); h.body.reset(); h.body.craft?.reset(); h.petrify?.(0); h.body.group.visible = true; h.body.mirror?.(false); Object.assign(h, { seen: false, was: null, face: 0, clock: g.row * 47 + 13, cycle: 0, stateKey: '' })
+    g.h = h; h.id ??= g.kit; h.anim.cut(); h.body.reset(); h.body.craft?.reset(); h.body.group.visible = true; h.body.mirror?.(false); Object.assign(h, { seen: false, was: null, face: 0, clock: g.row * 47 + 13, cycle: 0, stateKey: '' })
     if (h.mocap) { h.anim.lane = 0; h.body.group.position.z = ROWS[g.row] } else h.body.lane?.(ROWS[g.row])
     g.shadow.drop(); scene.add(h.body.group)
   }

@@ -353,7 +353,7 @@ export class Xray {
       // the same program again: once only for the depth of the nearest layer (it adds nothing to the colour, and turning the colours off would be one more thing to build), once as a film
       for (const pass of [2, 1]) {
         const c = new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, premultipliedAlpha: true, depthWrite: pass === 2 }); c.name = base.name + (pass === 2 ? ' lid' : ' film'); c.defines = { ...base.defines }; c.forceSinglePass = true
-        c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey(); if (part.kind === 'hair' && pass === 2 && !body.under) continue          // cards have holes: only a closed shell can say how near it is
+        c.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uXpass = { value: pass } }; c.customProgramCacheKey = () => base.customProgramCacheKey.call(c); if (part.kind === 'hair' && pass === 2 && !body.under) continue          // cards have holes: only a closed shell can say how near it is
         const o = like(new THREE.SkinnedMesh(m.geometry, c)); o.bindMode = 'detached'; o.bind(body.plainBones, new THREE.Matrix4()); put(o, pass === 2 ? -3 : part.kind === 'hair' ? -1 : -2); o.receiveShadow = true; this.parts.push(o)
         o.onBeforeRender = (...x) => { if (x[4] !== c) return m.onBeforeRender(...x); if (c.envMap !== base.envMap) { c.envMap = base.envMap; c.envMapIntensity = base.envMapIntensity; c.needsUpdate = true } }
       }

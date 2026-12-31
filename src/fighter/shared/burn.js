@@ -249,7 +249,7 @@ export class Burn {
   show(on) {
     if (this.drawn === on || !this.body.meshes || (on && this.building)) return          // building: the shaders are not there yet (view/world.js)
     this.drawn = on; const all = [...this.body.meshes.flatMap((m) => [m.material, m.customDepthMaterial]), ...this.body.shade.children.filter((c) => c.material).map((c) => c.material), ...(this.body.cutter?.programs || [])]
-    for (const m of all) { if (on) m.defines.BURN = ''; else delete m.defines.BURN; m.needsUpdate = true }
+    for (const m of all) { const d = m.userData.soft?.defines || m.defines; if (on) d.BURN = ''; else delete d.BURN; m.needsUpdate = true }
   }
   // draws with the burning programs for a picture, so that the first flame never stutters. The body looks the same meanwhile
   warm(on) { if (!this.on) this.show(on) }
