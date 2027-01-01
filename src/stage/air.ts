@@ -69,6 +69,7 @@ void main() {
   vec3 top = STOP[vI], w = SFOOT[vI] - top, o = cameraPosition, d = normalize(vP - o); float len = length(w), wide = SWIDE[vI]; w /= len; vec3 u = normalize(vec3(1., 0., 0.) - w * w.x), v = cross(w, u), n = cross(d, w);
   float sn = max(length(n), .05), b = dot(d, w), den = sn * sn, far = 1e3, near = 0.;
   if (d.y < 0. && o.y > 0.) { far = -o.y / d.y; if (o.z + d.z * far < EDGE) far = (LOW - o.y) / d.y; } else if (o.y < 0.) near = -o.y / max(d.y, 1e-3);
+  { vec3 q = o - top; float t = (b * dot(w, q) - dot(d, q)) / den; if (CROWD[vI] > .999 && o.y + d.y * t + abs(d.y) * .44 * wide / sn < 2.1) discard; }
   float sum = 0., where_ = 0., mid = 0.;
   for (int k = 0; k < 5; k++) {
     float fk = float(k), r = fract(sin(fk * 12.9 + float(vI) * 7.7) * 437.5), r2 = fract(r * 17.3); vec3 a = top + (u * ((fk - 2.) * .172 + (r2 - .5) * .10) + v * (r - .5) * .34) * wide, q = o - a; float e = dot(w, q), g = dot(d, q), tc = (b * e - g) / den, sc = (e - b * g) / den;

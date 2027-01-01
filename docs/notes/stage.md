@@ -15,6 +15,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ### Light shafts: each is five soft beams (the panes between the window bars), added up exactly along the line of sight
 
 - the floor ends the beam; the second case is the mirrored view
+- where a shaft ends above the heads (CROWD 1), nothing of it is left below 2.1 m (`clear`), and that is the lower half of a fight's picture. So whatever lies below is left out before the five beams are added up: none of them is farther than .43 of the width from the middle of the shaft, and the eye meets it no more than that divided by sn sooner or later. .2 ms of 8.7 on a phone. What does not help: the numbers of each beam worked out once at the corners (+.1 ms, ten more values to carry), and leaving out beams that are far to the side (.06)
 
 ### Clouds: steam over the grates, dust that falls from the beams after a slam (both are films out of one flip-book, tools/stage/dust.py works them out), mist that creeps along the pit
 
@@ -395,6 +396,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/stage/night-market/audience.ts
 
 - The Quaternius spectators use the game's existing crowd.bin rig and clips. Keep a clear sightline to the bridge between the two groups at the stalls.
+- Their triangles are put in order as in the foundry (order.ts): each corner was worked out three times. 4.4 instead of 4.6 ms for a picture on a phone. The travellers of The Crossing have the same fault, twice for each corner, but it costs them .6%: too little for the 80,000 triangles to sort
 - `places`: X, Z, body, coat dye. The last three watch from down the alley.
 - `reed`: Brim radius, rise and the colour of the reed. The merchant's lacquered hat sits low, the porter's wider hat is bleached at the edges.
 - `habits`: A favourite gesture, the first reaction to a fright and the answer. Vary these on subsequent cues so neighbours don't move as a chorus.

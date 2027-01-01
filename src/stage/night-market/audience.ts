@@ -1,4 +1,5 @@
 import { isMesh } from '../../geometry.ts'
+import { frontFirst } from '../order.ts'
 import { openCrowd, openMeshes, type MeshFile, type CrowdMove, type CrowdFile } from '../people.ts'
 import type { Uniforms, StageFrame, Textures } from '../options.ts'
 import type { ColorRepresentation, CylinderGeometry, LatheGeometry, ShaderMaterial, SphereGeometry } from 'three'
@@ -304,6 +305,7 @@ function bodies(
   fitHands(p, part, rig, bind)
   const index = source.read(Uint16Array, t.index, t.triangles * 3)
   g.setIndex(new THREE.BufferAttribute(spectatorFaces(index, part), 1))
+  frontFirst(g)
   const fit = new Float32Array(t.points * 2),
     floor = [Infinity, Infinity]
   let crown = 0,
