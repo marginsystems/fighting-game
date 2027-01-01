@@ -1,8 +1,18 @@
-// @ts-nocheck
-export const WIDE = 0,
-  TONGUE = 1
+import type layout from './layout.json'
+export const WIDE = 0
+const TONGUE = 1
 
-const f = (kind, x, y, z, calm, roar, pace, tall = 1, { door = 0, open = 0, shut = 0 } = {}) => ({
+const f = (
+  kind: number,
+  x: number,
+  y: number,
+  z: number,
+  calm: number,
+  roar: number,
+  pace: number,
+  tall = 1,
+  { door = 0, open = 0, shut = 0 }: { door?: number; open?: number; shut?: number } = {},
+) => ({
   kind,
   x,
   y,
@@ -70,7 +80,8 @@ const COALS = [
   [TONGUE, -0.1, -0.06, 0.62, 0.31],
 ]
 
-export function flames(L) {
+export type Flame = ReturnType<typeof f> & { at: number[] }
+export function flames(L: typeof layout): Flame[] {
   const F = L.furnace,
     M = L.moulds,
     G = L.pits,

@@ -31,7 +31,11 @@ export function address(id: string, href = globalThis.location?.href): string {
 }
 
 let kept: string | null = null
-export function remember(id: string, page = globalThis): void {
+interface StagePage {
+  location: Pick<Location, 'href' | 'reload' | 'replace'>
+  history: { state: unknown; replaceState(state: unknown, title: string, url: string): void }
+}
+export function remember(id: string, page: StagePage = globalThis): void {
   const url = address(id, page.location.href)
   kept = null
   if (url === page.location.href) return
@@ -41,7 +45,7 @@ export function remember(id: string, page = globalThis): void {
     kept = url
   }
 }
-export function reload(page = globalThis): void {
+export function reload(page: Pick<StagePage, 'location'> = globalThis): void {
   if (kept) page.location.replace(kept)
   else page.location.reload()
 }

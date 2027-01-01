@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { isMesh } from '../../geometry.ts'
+import { openCrowd, openMeshes, type MeshFile, type CrowdMove, type CrowdFile } from '../people.ts'
+import type { Uniforms, StageFrame, Textures } from '../options.ts'
+import type { ColorRepresentation, CylinderGeometry, LatheGeometry, ShaderMaterial, SphereGeometry } from 'three'
 import * as THREE from 'three'
 import { streetLight } from './light.ts'
 
@@ -20,7 +23,7 @@ const places = [
   [1.92, -6.15, 3, 0x35665c],
 ]
 const complexions = [0xd39b74, 0xb97c5c, 0x815037, 0xc08869, 0xa66d51, 0x95583e]
-const reed = {
+const reed: Record<number, number[]> = {
   0: [0.232, 0.14, 0xb98149],
   3: [0.249, 0.117, 0xc19a69],
   5: [0.261, 0.111, 0x965836],
@@ -49,13 +52,13 @@ const habits = [
   ['fold', 'gasp', 'wave'],
 ]
 const calm = ['stand', 'talk', 'fold', 'no', 'stand', 'clap', 'talk']
-const reactions = {
+const reactions: Record<string, string[]> = {
   gasp: ['gasp', 'mouth', 'ward', 'mouth'],
   cheer: ['clap', 'fist', 'both', 'shout', 'clapup', 'wave'],
   clap: ['clapup', 'clap'],
 }
-const underBrim = { gasp: ['back', 'mouth'], cheer: ['shout', 'clap'], clap: ['clap'] }
-function reaction(p, name) {
+const underBrim: Record<string, string[]> = { gasp: ['back', 'mouth'], cheer: ['shout', 'clap'], clap: ['clap'] }
+function reaction(p: Spectator, name: string) {
   if (name === 'chant') return reed[p.row] ? 'clap' : p.row % 3 ? 'chant' : 'pair'
   if (p.cues % 2 && name !== 'clap') return habits[p.row][name === 'gasp' ? 1 : 2]
   const actions = (reed[p.row] ? underBrim : reactions)[name]
@@ -64,13 +67,46 @@ function reaction(p, name) {
 }
 const { clamp, damp, smoothstep } = THREE.MathUtils
 
-function open(buffer) {
-  const size = new DataView(buffer).getUint32(0, true)
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)))
-  if (header.types.some((t) => 4 + size + t.index + 6 * t.triangles > buffer.byteLength))
-    throw Error('Incomplete crowd mesh')
-  const read = (Type, offset, count) => new Type(buffer, size + 4 + offset, count)
-  return { ...header, read }
+interface Motion extends CrowdMove {
+  joints: Int16Array
+  roots: Float32Array[]
+}
+interface Spectator {
+  x: number
+  z: number
+  type: number
+  dye: number
+  row: number
+  seed: number
+  size: number
+  yaw: number
+  flip: number
+  base: THREE.Matrix4
+  pace: number
+  pose: THREE.Quaternion[]
+  from: THREE.Quaternion[]
+  root: THREE.Vector4
+  start: THREE.Vector4
+  centre: number
+  crown: number
+  move: Motion
+  beat: boolean
+  fade: number
+  since: number
+  until: number
+  speed: number
+  phase: number
+  look: number
+  eyes: number
+  pitch: number
+  attention: number
+  hitAt: number
+  hitX: number
+  power: number
+  pending: { at: number; name: string; fade: number; hold: number } | null
+  follow: string | null
+  serial: number
+  cues: number
 }
 
 const vertexShader = `
@@ -190,7 +226,7 @@ void main(){
   pixel = vec4(illuminate(streetAt,n,albedo*occlusion,roughness,id==2 ? .19 : 1.),1.);
 }`
 
-export function spectatorFaces(index, part) {
+export function spectatorFaces(index: Uint16Array, part: Uint8Array): Uint16Array<ArrayBuffer> {
   const keep = new Set([0, 1, 2, 3, 4, 5, 9, 10, 14])
   const result = new Uint16Array(index.length)
   let n = 0
@@ -206,7 +242,7 @@ export function spectatorFaces(index, part) {
   return result.subarray(0, n)
 }
 
-function fitHands(p, part, rig, bind) {
+function fitHands(p: Float32Array, part: Uint8Array, rig: CrowdFile, bind: THREE.Vector3[]) {
   const wrist = bind[rig.bones.indexOf('hand_l')]
   const ends = ['thumb', 'index', 'middle', 'ring', 'pinky'].map((finger) => {
     const j = rig.bones.indexOf(finger + '_03_l')
@@ -238,10 +274,23 @@ function fitHands(p, part, rig, bind) {
   }
 }
 
-function bodies(source, type, people, material, rig, bind) {
+function bodies(
+  source: MeshFile,
+  type: number,
+  people: Spectator[],
+  material: ShaderMaterial,
+  rig: CrowdFile,
+  bind: THREE.Vector3[],
+) {
   const t = source.types[type],
     g = new THREE.InstancedBufferGeometry()
-  const attr = (name, Type, key, size, normalized = false) => {
+  const attr = <T extends Uint16Array | Uint8Array>(
+    name: string,
+    Type: new (file: ArrayBuffer, offset: number, count: number) => T,
+    key: 'uv' | 'bones' | 'weights' | 'part',
+    size: number,
+    normalized = false,
+  ) => {
     const data = source.read(Type, t[key], t.points * size)
     g.setAttribute(name, new THREE.BufferAttribute(data, size, normalized))
     return data
@@ -285,7 +334,7 @@ function bodies(source, type, people, material, rig, bind) {
     p.crown = crown
     p.centre = (front + back) * 0.5
   }
-  const add = (name, n, fn) =>
+  const add = (name: string, n: number, fn: (p: Spectator) => number | number[]) =>
     g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(instances.flatMap(fn)), n))
   add('guest', 1, (p) => p.row)
   add('coat', 4, (p) => [...new THREE.Color(p.dye).toArray(), p.seed])
@@ -306,14 +355,19 @@ function bodies(source, type, people, material, rig, bind) {
   return mesh
 }
 
-function headwear(people, uniforms, head, simple) {
-  const pos = [],
-    norm = [],
-    st = [],
-    detail = [],
-    shade = [],
-    index = []
-  function add(p, part, shape, colour) {
+function headwear(people: Spectator[], uniforms: Uniforms, head: number, simple: boolean) {
+  const pos: number[] = [],
+    norm: number[] = [],
+    st: number[] = [],
+    detail: number[] = [],
+    shade: number[] = [],
+    index: number[] = []
+  function add(
+    p: Spectator,
+    part: number,
+    shape: LatheGeometry | CylinderGeometry | SphereGeometry,
+    colour: ColorRepresentation,
+  ) {
     const offset = pos.length / 3,
       a = shape.attributes
     const dye = new THREE.Color(colour)
@@ -324,7 +378,7 @@ function headwear(people, uniforms, head, simple) {
       detail.push(p.row, part)
       shade.push(dye.r, dye.g, dye.b)
     }
-    for (const i of shape.index.array) index.push(offset + i)
+    if (shape.index) for (const i of shape.index.array) index.push(offset + i)
     shape.dispose()
   }
   for (const p of people) {
@@ -395,7 +449,7 @@ function headwear(people, uniforms, head, simple) {
     ['uv', st, 2],
     ['detail', detail, 2],
     ['shade', shade, 3],
-  ]) {
+  ] as const) {
     g.setAttribute(name, new THREE.Float32BufferAttribute(data, n))
   }
   const material = new THREE.ShaderMaterial({
@@ -452,8 +506,8 @@ function headwear(people, uniforms, head, simple) {
   return mesh
 }
 
-function applause(rig, rest, moves) {
-  const id = (name) => rig.bones.indexOf(name)
+function applause(rig: CrowdFile, rest: THREE.Vector3[][], moves: Record<string, Motion>) {
+  const id = (name: string) => rig.bones.indexOf(name)
   const v = () => new THREE.Vector3()
   const axis = v(),
     pole = v(),
@@ -499,9 +553,11 @@ function applause(rig, rest, moves) {
     }),
   )
   const pad = [0.04, 0.037, 0.036, 0.023, 0.035]
-  const fingers = rig.bones.map((_, j) => new THREE.Quaternion().fromArray(moves.talk.joints, 4 * j).normalize())
+  const fingers = rig.bones.map((_, j: number) =>
+    new THREE.Quaternion().fromArray(moves.talk.joints, 4 * j).normalize(),
+  )
   const first = id('index_01_l')
-  return function gesture(p, t, phase) {
+  return function gesture(p: Spectator, t: number, phase: number) {
     const pose = p.pose,
       raised = p.move === moves.clapup
     const clap = p.move === moves.clap || raised
@@ -554,7 +610,23 @@ function applause(rig, rest, moves) {
   }
 }
 
-export function createAudience({ group, uniforms, file, near, textures, simple }) {
+interface AudienceOptions {
+  group: THREE.Group
+  uniforms: Uniforms
+  file: ArrayBuffer | null
+  near: ArrayBuffer | null
+  textures: Textures
+  simple: boolean
+}
+interface Audience {
+  group: THREE.Group
+  update: (dt?: number, _real?: number, frame?: StageFrame & { x?: number }) => void
+  slam: (hit?: { x?: number; power?: number }) => void
+  mood: (name: string, amount?: number) => void
+  reset: () => void
+  dispose(): void
+}
+export function createAudience({ group, uniforms, file, near, textures, simple }: AudienceOptions): Audience {
   const crowd = new THREE.Group()
   crowd.name = 'market-audience'
   group.add(crowd)
@@ -569,13 +641,14 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
         crowd.removeFromParent()
       },
     }
-  const rig = open(file),
+  const rig = openCrowd(file),
     count = rig.bones.length,
     head = rig.bones.indexOf('Head')
-  let source = rig
+  let source: MeshFile = rig
   if (!simple && near) {
     try {
-      source = open(near)
+      const fine = openMeshes(near)
+      if (fine.types.length === rig.types.length) source = fine
     } catch {}
   }
   const moves = Object.fromEntries(
@@ -591,7 +664,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
   const rest = rig.types.map((t) => t.joints.map((j) => new THREE.Vector3(...j)))
   const gesture = applause(rig, rest, moves)
   const rotations = () => rig.bones.map(() => new THREE.Quaternion())
-  const people = places.slice(0, simple ? 12 : places.length).map(([x, z, type, dye], row) => {
+  const people: Spectator[] = places.slice(0, simple ? 12 : places.length).map(([x, z, type, dye], row) => {
     const seed = (row * 0.618034 + 0.17) % 1,
       flip = row % 2 ? 1 : -1
     const yaw = Math.atan2(-x, -z) * 0.53 + 0.26 * (seed - 0.5)
@@ -616,6 +689,26 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
       from: rotations(),
       root: new THREE.Vector4(),
       start: new THREE.Vector4(),
+      centre: 0,
+      crown: 0,
+      move: moves.stand,
+      beat: false,
+      fade: 0,
+      since: 0,
+      until: 0,
+      speed: 1,
+      phase: 0,
+      look: 0,
+      eyes: 0,
+      pitch: 0,
+      attention: 0,
+      hitAt: -Infinity,
+      hitX: 0,
+      power: 0,
+      pending: null,
+      follow: null,
+      serial: row,
+      cues: 0,
     }
   })
   const pixels = new Float32Array(people.length * count * 16)
@@ -679,7 +772,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
   const offset = new THREE.Vector3(),
     matrix = new THREE.Matrix4(),
     root = new THREE.Vector4()
-  function play(p, name, fade, duration, start = time) {
+  function play(p: Spectator, name: string, fade: number, duration: number, start = time) {
     if (fade && !p.beat && duration !== Infinity && p.move === moves[name] && !p.move.once) {
       p.until = start + duration
       return
@@ -697,7 +790,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     p.speed = p.beat ? (name === 'clap' ? 0.4 / 0.375 : 1) : p.pace
     p.phase = p.move.once ? 0 : p.beat ? start * p.speed + p.seed * 0.08 : p.seed * p.move.time
   }
-  function pose(p) {
+  function pose(p: Spectator) {
     const clip = p.move,
       elapsed = time - p.since,
       turn = clip.joints,
@@ -782,7 +875,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     }
     poses.needsUpdate = true
   }
-  function update(dt = 0, real = dt, { x = 0, fighters } = {}) {
+  function update(dt = 0, _real = dt, { x = 0, fighters }: StageFrame & { x?: number } = {}) {
     time += dt
     for (const p of people) {
       if (p.pending && time >= p.pending.at) {
@@ -816,7 +909,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     }
     poses.needsUpdate = true
   }
-  function mood(name, amount = 1) {
+  function mood(name: string, amount = 1) {
     if (!['idle', 'cheer', 'chant', 'gasp', 'clap'].includes(name)) return
     const fright = name === 'gasp',
       sing = name === 'chant'
@@ -849,7 +942,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
       }
     }
   }
-  function slam({ x = 0, power = 1 } = {}) {
+  function slam({ x = 0, power = 1 }: { x?: number; power?: number } = {}) {
     for (const p of people) {
       const d = Math.hypot(p.x - x, p.z + 1.8)
       if (power <= 0 || d > 1.35 + power * 2.8 || p.follow) continue
@@ -871,7 +964,7 @@ export function createAudience({ group, uniforms, file, near, textures, simple }
     reset,
     dispose() {
       crowd.removeFromParent()
-      for (const mesh of crowd.children) mesh.geometry.dispose()
+      for (const mesh of crowd.children) if (isMesh(mesh)) mesh.geometry.dispose()
       contacts.material.dispose()
       hats.material.dispose()
       contacts.dispose()

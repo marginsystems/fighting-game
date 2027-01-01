@@ -1,4 +1,9 @@
-// @ts-nocheck
+import { capture, type Reflections } from '../environment.ts'
+import { isMesh } from '../../geometry.ts'
+import type { Stage, StageFrame } from '../options.ts'
+import { disposeScene, flashesAt, stageFocus, stageMood } from '../frame.ts'
+import type { Group, WebGLRenderer } from 'three'
+import type { StageOptions } from '../options.ts'
 import * as THREE from 'three'
 import { createLight } from '../light.ts'
 import { arrange } from '../order.ts'
@@ -11,7 +16,7 @@ import { undergrowth } from './undergrowth.ts'
 import { offerings } from './offerings.ts'
 import { createMill } from './mill.ts'
 
-function sky(group, renderer, morning, gain) {
+function sky(group: Group, renderer: WebGLRenderer, morning: THREE.Texture, gain: { value: number }): Reflections {
   const geometry = new THREE.SphereGeometry(76, 48, 24)
   const material = new THREE.ShaderMaterial({
     uniforms: { morning: { value: morning }, gain },
@@ -35,37 +40,7 @@ function sky(group, renderer, morning, gain) {
       }`,
   })
   const dome = new THREE.Mesh(geometry, material)
-  dome.frustumCulled = false
-  dome.renderOrder = 4
-  const room = new THREE.Scene()
-  let env
-  function redraw() {
-    const gen = new THREE.PMREMGenerator(renderer)
-    const old = env,
-      level = gain.value
-    gain.value = 1
-    room.add(dome)
-    try {
-      env = gen.fromScene(room, 0, 0.1, 100)
-      if (old && group.parent?.environment === old.texture) group.parent.environment = env.texture
-      old?.dispose()
-    } finally {
-      gain.value = level
-      group.add(dome)
-      gen.dispose()
-    }
-  }
-  redraw()
-  renderer.domElement.addEventListener('webglcontextrestored', redraw)
-  return {
-    get texture() {
-      return env.texture
-    },
-    dispose() {
-      renderer.domElement.removeEventListener('webglcontextrestored', redraw)
-      env.dispose()
-    },
-  }
+  return capture(group, renderer, dome, gain)
 }
 
 const moods = {
@@ -75,7 +50,7 @@ const moods = {
   finish: { gain: 0.67, sunlight: 0.79, cool: 0.43, rim: 1.16 },
 }
 
-export async function createShrine({ renderer, quality, reflection }) {
+export async function createShrine({ renderer, quality, reflection }: StageOptions): Promise<Stage> {
   const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches
   const group = new THREE.Group()
   group.name = 'shrine'
@@ -104,12 +79,21 @@ export async function createShrine({ renderer, quality, reflection }) {
   const { mask, walls } = forest({ ...floor, group, simple, rock, boulder })
   offerings({ ...floor, group, simple })
   rock.dispose()
-  const mill = createMill({ ...floor, group, simple, boulder, gearsMask: mask })
+  const mill = createMill({
+    ...floor,
+    group,
+    simple,
+    boulder,
+    gearsMask: mask,
+    wetCliff: textures.cliff,
+    light: uniforms,
+  })
   boulder.dispose()
   group.traverse((o) => {
     if (
-      o.isMesh &&
+      isMesh(o) &&
       o !== floor.ground &&
+      !Array.isArray(o.material) &&
       o.material.vertexColors &&
       !['Ash forest', 'Canopy', 'Leaf litter'].includes(o.name)
     ) {
@@ -126,7 +110,7 @@ export async function createShrine({ renderer, quality, reflection }) {
     })
   }
   const plants = undergrowth({ group, simple, uniforms, fern, grass, meadow, textures })
-  const life = createLife({ group, simple, uniforms, onLanding: plants.slam })
+  const life = createLife({ group, simple, uniforms, onLanding: plants.slam.bind(plants) })
   shade(group, uniforms)
 
   const key = new THREE.DirectionalLight(0xffdca8)
@@ -149,19 +133,17 @@ export async function createShrine({ renderer, quality, reflection }) {
   pour.target.position.set(0, 1, 0)
   const lights = { key, moon, door, pour }
   for (const l of Object.values(lights)) group.add(l, l.target)
-  const now = { ...moods.fight },
-    want = { ...now }
-  let speed = 6,
-    dust = 1
-  const veil = mill.props.flood.dust
+  const lighting = stageMood(moods),
+    now = lighting.now
+  let dust = 1
+  const veil = mill.props.flood.dust.bind(mill.props.flood)
   mill.props.flood.dust = (amount = 1, immediate = false) => {
     veil(amount, immediate)
     dust = amount
     if (immediate) mist.value = amount
   }
-  let lens
-  const aperture = 3.25
-  const stage = {
+  const focus = stageFocus(simple, 3.25, 0.69, 0.5)
+  const stage: Stage = {
     place: 'shrine',
     paved: 'stone',
     group,
@@ -177,19 +159,10 @@ export async function createShrine({ renderer, quality, reflection }) {
     props: mill.props,
     nodes: Object.fromEntries(walls.map(({ wall }) => [wall.name, wall])),
     layout: { sun: sun.toArray(), probes: bake.field.volumes },
-    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null } = {}) {
-      const world = globalThis.window?.world
-      if (!simple && world?.stage === stage && world.post?.high) {
-        const post = world.post
-        if (!lens) {
-          lens = post.lens
-          lens.open = aperture
-          post.u.uGlow.value = 0.69
-        }
-        if (lens.open === aperture && post.behind.x > 0) lens.focus = post.behind.x + 0.5
-      }
+    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null }: StageFrame = {}) {
+      focus(stage)
       time.value += dt
-      for (const k in now) now[k] = THREE.MathUtils.damp(now[k], want[k], speed, real)
+      lighting.update(real)
       mist.value = THREE.MathUtils.damp(mist.value, dust, 4, real)
       gain.value = now.gain
       uniforms.cool.value = now.cool
@@ -201,17 +174,7 @@ export async function createShrine({ renderer, quality, reflection }) {
       moon.intensity = 4.9 * now.cool
       door.intensity = 5.25 * now.rim * now.sunlight
       pour.intensity = 6.8 * now.rim * now.sunlight
-      for (let i = 0; i < 4; i++) {
-        const f = flashes[i]
-        if (!f) {
-          flashCol[i].setScalar(0)
-          continue
-        }
-        const a = f.at,
-          c = f.colour
-        flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], f.radius || 4)
-        flashCol[i].set(c.r ?? c[0], c.g ?? c[1], c.b ?? c[2]).multiplyScalar(f.power ?? 1)
-      }
+      flashesAt(uniforms, flashes)
       for (const w of walls) {
         const n = Math.max(1, Math.ceil(dt / 0.008)),
           h = dt / n
@@ -226,29 +189,24 @@ export async function createShrine({ renderer, quality, reflection }) {
       plants.update(dt)
       life.update(dt, real, { camera, fighters, flashes })
     },
-    slam({ x = 0, z = 0, power = 1 } = {}) {
+    slam({ x = 0, z = 0, power = 1 }: { x?: number; z?: number; power?: number } = {}) {
       life.slam({ x, z, power })
       plants.slam({ x, z, power })
       floor.ripple(x, z, power)
       mill.shake(power * 0.51)
     },
-    wall({ side = 1, y = 1, power = 1 } = {}) {
+    wall({ side = 1, y = 1, power = 1 }: { side?: number; y?: number; power?: number } = {}) {
       const w = walls[side < 0 ? 0 : 1]
       w.speed += 0.88 * Math.min(3, power)
       life.wall({ side: w.side, y, power })
       plants.slam({ x: w.side * 5, z: 0, power })
       return 0
     },
-    gust: life.gust,
-    crowd: life.crowd,
-    mood(name = 'fight', amount = 1) {
-      const t = moods[name] || moods.fight
-      for (const k in now) want[k] = THREE.MathUtils.lerp(moods.fight[k], t[k], amount)
-      speed = name === 'super' ? 16 : 6
-    },
+    gust: life.gust.bind(life),
+    crowd: life.crowd.bind(life),
+    mood: lighting.set,
     reset() {
-      Object.assign(now, moods.fight)
-      Object.assign(want, now)
+      lighting.reset()
       for (const w of walls) w.wall.rotation.z = w.angle = w.speed = 0
       dust = mist.value = 1
       floor.still()
@@ -261,17 +219,7 @@ export async function createShrine({ renderer, quality, reflection }) {
       plants.dispose()
       life.dispose()
       mill.dispose()
-      const materials = new Set()
-      group.traverse((o) => {
-        o.geometry?.dispose()
-        if (o.material) materials.add(o.material)
-        o.customDepthMaterial?.dispose()
-      })
-      for (const m of materials) m.dispose()
-      for (const t of Object.values(textures)) t.dispose()
-      for (const l of Object.values(lights)) l.dispose()
-      light.dispose()
-      pmrem.dispose()
+      disposeScene(stage, textures, pmrem)
     },
   }
   stage.update()

@@ -100,7 +100,7 @@ void main(){
   pixel=vec4(color*shadow,1.);
 }`
 
-export function passengerLight(poses: Texture, maps: Record<string, Texture>, light: CabinLight) {
+export function passengerLight(poses: Texture, maps: Record<string, Texture>, light: CabinLight): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader,
     fragmentShader,

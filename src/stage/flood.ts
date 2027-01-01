@@ -1,10 +1,11 @@
-// @ts-nocheck
+import { isMesh } from '../geometry.ts'
+import type { StageNodes } from './options.ts'
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, FLOOD } from './shade.ts'
 import { noiseTexture } from './air_puff.ts'
 
-const f = (x) => Number(x).toFixed(4),
+const f = (x: number) => Number(x).toFixed(4),
   SIZE = 512,
   WIDE = 2.45,
   SLOPE = 0.86
@@ -12,13 +13,13 @@ const G = L.gears.list[0],
   A = L.flood.at,
   FAR = G.at[2] - A[2]
 
-function shape(node) {
+function shape(node: THREE.Object3D) {
   const open = new Uint8Array(SIZE * SIZE).fill(1),
     inside = node.matrixWorld.clone().invert(),
     m = new THREE.Matrix4(),
     p = new THREE.Vector3()
   node.traverse((o) => {
-    if (!o.isMesh) return
+    if (!isMesh(o) || !o.geometry.index) return
     m.multiplyMatrices(inside, o.matrixWorld)
     const a = o.geometry.attributes.position,
       ix = o.geometry.index,
@@ -88,7 +89,16 @@ void main() {
   gl_FragColor = vec4(airAdd(uFloodCol * uCool * light * g * (.25 + .95 * dust * dust) * vNear, p), 0.);
 }`
 
-export function createFlood(nodes, { quality = 'high' } = {}) {
+interface Flood {
+  group: THREE.Group
+  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
+  texture: THREE.DataTexture
+  api: { dust(k?: number, atOnce?: boolean): void }
+  update(real?: number): void
+  reset(): void
+  dispose(): void
+}
+export function createFlood(nodes: StageNodes, { quality = 'high' }: { quality?: string } = {}): Flood | null {
   const node = nodes.gear_a,
     group = new THREE.Group()
   group.name = 'flood'
@@ -113,7 +123,7 @@ export function createFlood(nodes, { quality = 'high' } = {}) {
       ]
   const g = new THREE.InstancedBufferGeometry(),
     k = 1 / Math.cos(Math.PI / 8),
-    p = []
+    p: number[] = []
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * Math.PI * 2
     p.push(Math.cos(a) * k, Math.sin(a) * k, 0)
@@ -122,10 +132,11 @@ export function createFlood(nodes, { quality = 'high' } = {}) {
   g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7])
   g.setAttribute('aLayer', new THREE.InstancedBufferAttribute(new Float32Array(layers.flat()), 4))
   g.instanceCount = layers.length
+  const dust = new THREE.Vector2(0.005, 0.0028)
   const m = new THREE.Mesh(
     g,
     new THREE.ShaderMaterial({
-      uniforms: { ...U, tNoise: { value: noiseTexture() }, uDust: { value: new THREE.Vector2(0.005, 0.0028) } },
+      uniforms: { ...U, tNoise: { value: noiseTexture() }, uDust: { value: dust } },
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -143,7 +154,6 @@ export function createFlood(nodes, { quality = 'high' } = {}) {
   m.renderOrder = 29
   group.add(m)
   const home = node.rotation.z,
-    dust = m.material.uniforms.uDust.value,
     full = dust.clone()
   let now = 1,
     want = 1

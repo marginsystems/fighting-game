@@ -1,3 +1,4 @@
+import type { BufferGeometry } from 'three'
 import { MathUtils } from 'three'
 import { Stone, bevel, tau, tile, type Random } from './canyon-stone.ts'
 
@@ -16,7 +17,7 @@ function lintel(u: number) {
   return { crown, underside, depth }
 }
 
-export function windArch(random: Random, low: boolean) {
+export function windArch(random: Random, low: boolean): BufferGeometry {
   const stone = new Stone()
   const sections = low ? 46 : 99
   const sides = low ? 16 : 30

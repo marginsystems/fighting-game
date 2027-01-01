@@ -1,16 +1,24 @@
-// @ts-nocheck
+import type { ProbeUniforms } from '../uniforms.ts'
+import type { Bake, Volume, Share } from './bake.ts'
+import type { Vector3, Vector3Like } from 'three'
 import * as THREE from 'three'
 
-const PLAIN = { origin: [-6, 0, -2], spacing: [12, 3.6, 5], counts: [2, 2, 2] },
+const PLAIN: Volume = { origin: [-6, 0, -2], spacing: [12, 3.6, 5], counts: [2, 2, 2] },
   STEPS = 200,
-  many = (v) => v.counts[0] * v.counts[1] * v.counts[2]
+  many = (v: typeof PLAIN) => v.counts[0] * v.counts[1] * v.counts[2]
 
-export function split(at, all, lamps) {
+interface Lamp {
+  at: Vector3
+  colour: Vector3
+  size: number
+  cone?: boolean
+}
+export function split(at: Vector3Like | null, all: Vector3[], lamps: Lamp[][]): { left: Vector3[]; seen: Vector3[] } {
   const left = all.map((c) => c.clone()),
     seen = [0, 1, 2, 3].map(() => new THREE.Vector3()),
     l = new THREE.Vector3()
   if (at)
-    lamps.forEach((group, g) => {
+    lamps.forEach((group, g: number) => {
       for (let k = 0; k < 6; k++) {
         const a = k >> 1,
           s = k & 1 ? -1 : 1,
@@ -23,7 +31,7 @@ export function split(at, all, lamps) {
             n = Math.max(l.getComponent(a) * s, 0) / Math.sqrt(d2)
           sum.addScaledVector(
             o.colour,
-            (n / d2 / Math.PI) * (o.cone ? THREE.MathUtils.smoothstep(l.y / r, 0.35, 0.75) : 1),
+            (n / d2 / Math.PI) * (o.cone ? THREE.MathUtils.smoothstep(l.y / (r || 1), 0.35, 0.75) : 1),
           )
         }
         let share = 0
@@ -31,9 +39,9 @@ export function split(at, all, lamps) {
           share = Math.min(
             1,
             (0.85 * (c.x + c.y + c.z)) / (sum.x + sum.y + sum.z),
-            c.x / sum.x,
-            c.y / sum.y,
-            c.z / sum.z,
+            sum.x ? c.x / sum.x : Infinity,
+            sum.y ? c.y / sum.y : Infinity,
+            sum.z ? c.z / sum.z : Infinity,
           )
         seen[g * 2 + (k & 1)].setComponent(a, share)
         c.addScaledVector(sum, -share)
@@ -42,34 +50,49 @@ export function split(at, all, lamps) {
   return { left, seen }
 }
 
-export const opened = ({ seams, baked }) => seams + (1 - seams) * baked
+export const opened = ({ seams, baked }: { seams: number; baked: number }): number => seams + (1 - seams) * baked
 export function onFighters(
-  { cool, hot },
+  { cool, hot }: { cool: number; hot: number },
   flash = 1,
-  { key = 0, pour = 0, furnace = 0 } = {},
+  { key = 0, pour = 0, furnace = 0 }: Share = {},
   lamps = { key: 1, pour: 1, furnace: 1 },
-) {
+): [number, number] {
   return [
     cool * (1 - key) + key * lamps.key,
     hot * flash * (1 - pour - furnace) + pour * lamps.pour + furnace * lamps.furnace,
   ]
 }
 
-export function createLight({ raw, bake } = {}) {
+export interface StageLight {
+  field: { uniforms: ProbeUniforms; at: (p: number[], n: number[], out?: number[]) => number[] }
+  volumes: Volume[]
+  parts: string[]
+  mix(cool: number, hot: number): void
+  cube: (name: string) => Vector3[]
+  people: THREE.DataTexture
+  rows: number
+  reach: number
+  baked: boolean
+  dispose(): void
+}
+export function createLight({ raw, bake }: { raw?: ArrayBuffer | null; bake?: Bake | null } = {}): StageLight {
   let meta = bake?.field
   const parts = meta?.parts || [],
     people = meta?.people || 0
-  if (!meta || raw?.byteLength !== (meta.volumes.reduce((n, v) => n + many(v), 0) + parts.length + people) * 36)
-    meta = null
+  if (
+    !meta ||
+    raw?.byteLength !== (meta.volumes.reduce((n, v: typeof PLAIN) => n + many(v), 0) + parts.length + people) * 36
+  )
+    meta = undefined
   const volumes = meta?.volumes || [PLAIN, PLAIN],
     most = Math.log2(1 + (meta?.range || 1) * STEPS),
     light = Float32Array.from({ length: 256 }, (_, i) => (2 ** ((i / 255) * most) - 1) / STEPS),
     half = Uint16Array.from(light, (x) => THREE.DataUtils.toHalfFloat(x))
-  const bytes = meta ? new Uint8Array(raw) : new Uint8Array(many(PLAIN) * 2 * 36).fill(48),
+  const bytes = meta && raw ? new Uint8Array(raw) : new Uint8Array(many(PLAIN) * 2 * 36).fill(48),
     one = THREE.DataUtils.toHalfFloat(1),
     starts = [0, many(volumes[0])],
     after = starts[1] + many(volumes[1])
-  const deep = volumes.map((v, k) => {
+  const deep = volumes.map((v: typeof PLAIN, k) => {
       const n = many(v),
         px = new Uint16Array(n * 12 * 4),
         from = starts[k] * 36
@@ -87,7 +110,7 @@ export function createLight({ raw, bake } = {}) {
       t.needsUpdate = true
       return t
     }),
-    v3 = (k) => ({ value: volumes.map((v) => new THREE.Vector3(...v[k])) }),
+    v3 = (k: keyof Volume) => ({ value: volumes.map((v) => new THREE.Vector3(...v[k])) }),
     warm = { value: new THREE.Vector2(1, 1) }
   const field = {
     uniforms: {
@@ -101,16 +124,16 @@ export function createLight({ raw, bake } = {}) {
     at,
   }
 
-  function at(p, n, out = [0, 0, 0]) {
+  function at(p: number[], n: number[], out = [0, 0, 0]) {
     let k = 0,
-      c = null
+      c: number[] = []
     for (; k < 2; k++) {
       const v = volumes[k]
-      c = p.map((x, i) => Math.round((x - v.origin[i]) / v.spacing[i]))
-      if (k || c.every((x, i) => x >= 0 && x < v.counts[i])) break
+      c = p.map((x: number, i) => Math.round((x - v.origin[i]) / v.spacing[i]))
+      if (k || c.every((x: number, i) => x >= 0 && x < v.counts[i])) break
     }
     const { counts: m } = volumes[k],
-      [x, y, z] = c.map((a, i) => Math.max(0, Math.min(m[i] - 1, a))),
+      [x, y, z] = c.map((a: number, i) => Math.max(0, Math.min(m[i] - 1, a))),
       o = (starts[k] + x + y * m[0] + z * m[0] * m[1]) * 36
     out[0] = out[1] = out[2] = 0
     for (let i = 0; i < 3; i++) {
@@ -122,9 +145,9 @@ export function createLight({ raw, bake } = {}) {
     return out
   }
 
-  function cube(name) {
+  function cube(name: string) {
     const i = meta ? parts.indexOf(name) : -1,
-      out = []
+      out: Vector3[] = []
     for (let k = 0; k < 12; k++) {
       const o = (after + i) * 36 + k * 3
       out.push(
@@ -138,7 +161,7 @@ export function createLight({ raw, bake } = {}) {
 
   const rows = meta ? people : 1,
     px = new Uint8Array(12 * rows * 4).fill(meta ? 255 : 72),
-    on = (p, k, c) => light[bytes[(after + parts.length + p) * 36 + k * 3 + c]]
+    on = (p: number, k: number, c: number) => light[bytes[(after + parts.length + p) * 36 + k * 3 + c]]
   let reach = 0.5
   if (meta) {
     for (let i = (after + parts.length) * 36, e = i + rows * 36; i < e; i++) reach = Math.max(reach, light[bytes[i]])
@@ -153,7 +176,7 @@ export function createLight({ raw, bake } = {}) {
     field,
     volumes,
     parts,
-    mix(cool, hot) {
+    mix(cool: number, hot: number) {
       warm.value.set(cool, hot)
     },
     cube,

@@ -1,4 +1,9 @@
-// @ts-nocheck
+interface Station {
+  x: number
+  z: number
+  yaw: number
+  top: number
+}
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -10,7 +15,7 @@ const cedar = [0.68, 0.46, 0.29],
 const paper = [2.25, 2.31, 2.1],
   brass = [2.42, 1.59, 0.57],
   oxide = [0.36, 1.13, 1.2]
-const tint = (c, a) => c.map((v) => v * a)
+const tint = (c: number[], a: number) => c.map((v: number) => v * a)
 
 const lanterns = [
   [-2.7, -2.86, 1.1],
@@ -21,13 +26,20 @@ const lanterns = [
 const tip = 1.4565
 export const perches = lanterns.map(([x, z, h]) => [x, h * tip, z])
 
-export function offerings({ group, simple, stone, rope }) {
-  const masonry = [],
-    objects = []
+interface OfferingOptions {
+  group: THREE.Group
+  simple: boolean
+  stone: THREE.Material
+  rope: THREE.Material
+}
+type Dye = number[] | ((u: number, v: number, x: number, y: number, z: number, i: number) => number[])
+export function offerings({ group, simple, stone, rope }: OfferingOptions): void {
+  const masonry: THREE.BufferGeometry[] = [],
+    objects: THREE.BufferGeometry[] = []
   const sides = simple ? 10 : 18,
     strands = simple ? 4 : 6
-  let station
-  function put(g, colour, width, height, parts = objects) {
+  let station: Station
+  function put(g: THREE.BufferGeometry, colour: Dye, width: number, height: number, parts = objects) {
     const { position: p, normal: n, uv } = g.attributes
     const rgb = new Float32Array(3 * p.count)
     for (let i = 0; i < p.count; i++) {
@@ -45,20 +57,20 @@ export function offerings({ group, simple, stone, rope }) {
     parts.push(g.rotateY(station.yaw).translate(station.x, station.top, station.z))
   }
 
-  function cord(points, r, colour, steps = points.length * 2) {
+  function cord(points: number[][], r: number, colour: number[], steps = points.length * 2) {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
     put(new THREE.TubeGeometry(curve, steps, r, strands), colour, 0.55, 0.045)
   }
-  function ring(x, y, z, radius, r, colour, flat = true) {
+  function ring(x: number, y: number, z: number, radius: number, r: number, colour: number[], flat = true) {
     const g = new THREE.TorusGeometry(radius, r, strands, sides)
     if (flat) g.rotateX(PI / 2)
     put(g.translate(x, y, z), colour, 2 * radius, 2 * radius)
   }
-  function bead(x, y, z, r, colour, squash = 1) {
+  function bead(x: number, y: number, z: number, r: number, colour: number[], squash = 1) {
     const g = new THREE.SphereGeometry(r, simple ? 7 : 12, simple ? 4 : 7)
     put(g.scale(1, squash, 1).translate(x, y, z), colour, 0.076, 0.062)
   }
-  function leaf(x, y, z, length, angle) {
+  function leaf(x: number, y: number, z: number, length: number, angle: number) {
     const g = new THREE.PlaneGeometry(length, 0.58 * length, 4, 2),
       p = g.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -77,12 +89,12 @@ export function offerings({ group, simple, stone, rope }) {
       0.025,
     )
   }
-  function turned(x, y, z, profile, colour, size = 1) {
+  function turned(x: number, y: number, z: number, profile: number[][], colour: number[], size = 1) {
     const points = profile.map(([r, h]) => new THREE.Vector2(r * size, h * size))
     const g = new THREE.LatheGeometry(points, sides, PI)
     put(
       g.translate(x, y, z),
-      (u, v, px, py, pz) => {
+      (u, v: number, px: number, py: number, pz: number) => {
         const [, , light = 1] = profile[Math.round(v * (points.length - 1))]
         if (colour !== brass) return tint(colour, light)
         const age = 0.36 + 0.24 * sin(px * 28 + py * 47) + 0.19 * sin(67 * pz + py * 19)
@@ -94,9 +106,9 @@ export function offerings({ group, simple, stone, rope }) {
     )
   }
 
-  function altar(x, top, z, yaw, width, depth) {
+  function altar(x: number, top: number, z: number, yaw: number, width: number, depth: number) {
     station = { x, top, z, yaw }
-    const block = (dx, y, w, h, d, shade) => {
+    const block = (dx: number, y: number, w: number, h: number, d: number, shade: number) => {
       const g = new THREE.BoxGeometry(w, h, d, simple ? 2 : 6, 1, 2)
       const p = g.attributes.position
       for (let i = 0; i < p.count; i++) {
@@ -120,7 +132,7 @@ export function offerings({ group, simple, stone, rope }) {
     }
   }
 
-  function incense(x, z, size) {
+  function incense(x: number, z: number, size: number) {
     turned(
       x,
       0,
@@ -163,12 +175,12 @@ export function offerings({ group, simple, stone, rope }) {
       const a = x + i * 0.023 * size,
         b = z + sin(i * 13) * 0.042 * size
       const g = new THREE.CylinderGeometry(0.0048, 0.006, length, 5).translate(0, length / 2, 0)
-      put(g.rotateZ(-lean).translate(a, 0.205 * size, b), (_, v) => (v > 0.9 ? flax : vermilion), 0.01, 0.14)
+      put(g.rotateZ(-lean).translate(a, 0.205 * size, b), (_, v: number) => (v > 0.9 ? flax : vermilion), 0.01, 0.14)
       if (!simple) bead(a + length * sin(lean), 0.205 * size + length * cos(lean), b, 0.007, vermilion)
     }
   }
 
-  function harvest(x, z) {
+  function harvest(x: number, z: number) {
     turned(
       x,
       0,
@@ -228,7 +240,7 @@ export function offerings({ group, simple, stone, rope }) {
     }
   }
 
-  function bell(x, y, z, k) {
+  function bell(x: number, y: number, z: number, k: number) {
     const foot = y - 0.236 * k
     turned(
       x,
@@ -279,7 +291,7 @@ export function offerings({ group, simple, stone, rope }) {
     )
   }
 
-  function slip(x, y, z, h, red) {
+  function slip(x: number, y: number, z: number, h: number, red: boolean) {
     const width = h * 0.31,
       g = new THREE.PlaneGeometry(width, h, 2, 8)
     const p = g.attributes.position
@@ -294,17 +306,17 @@ export function offerings({ group, simple, stone, rope }) {
         .translate(0, -h / 2, 0)
         .rotateZ(0.24 * sin(x * 31))
         .translate(x, y, z),
-      (u, v) => (v === 0.25 && u === 0.5 ? vermilion : red ? vermilion : paper),
+      (u: number, v: number) => (v === 0.25 && u === 0.5 ? vermilion : red ? vermilion : paper),
       0.043,
       0.097,
     )
   }
 
-  function lantern([x, z, h], index) {
+  function lantern([x, z, h]: number[], index: number) {
     station = { x, z, top: 0, yaw: 0.28 * sin(x * 5) }
     const grey = [1.04, 1.01, 0.96],
       moss = [0.46, 0.73, 0.28]
-    function carve(profile, radius, roof = false) {
+    function carve(profile: number[][], radius: number, roof = false) {
       const rings = profile.length,
         steps = simple ? 12 : 24
       const path = profile.map(([r, y]) => new THREE.Vector2(r * h, y * h))
@@ -327,7 +339,7 @@ export function offerings({ group, simple, stone, rope }) {
       g.computeVertexNormals()
       put(
         g,
-        (u, v, px, py, pz, i) => {
+        (u, v, px: number, py: number, pz: number, i: number) => {
           const damp = sin(29 * px + 13 * pz + x) + 0.7 * cos(31 * pz - 8 * py)
           const stain = THREE.MathUtils.smoothstep(damp, 0.18, 1.24) * (roof ? 0.92 : 0.42)
           return grey.map((c, k) => (c + (moss[k] - c) * stain) * profile[i % rings][2])
@@ -455,7 +467,7 @@ export function offerings({ group, simple, stone, rope }) {
     oxide,
   )
   ring(0.451, 0.226, 0.065, 0.049, 0.011, vermilion)
-  const sash = (u) => 0.015 - 0.122 * (1 - u * u)
+  const sash = (u: number) => 0.015 - 0.122 * (1 - u * u)
   cord(
     [-0.58, -0.29, 0, 0.29, 0.58].map((x) => [x, sash(x / 0.58), 0.298]),
     0.014,
@@ -501,7 +513,7 @@ export function offerings({ group, simple, stone, rope }) {
     for (let j = 0; j < 3; j++) ring(x, 0.72 + 0.021 * j, -0.12, 0.054, 0.012, j === 1 ? flax : vermilion)
   }
   put(new THREE.BoxGeometry(1.028, 0.081, 0.095).translate(0, 0.816, -0.104), cedar, 0.57, 0.047)
-  const drop = (x) => 0.779 - 0.112 * (1 - (x / 0.39) ** 2)
+  const drop = (x: number) => 0.779 - 0.112 * (1 - (x / 0.39) ** 2)
   const braid = simple ? 1 : 2
   for (let j = 0; j < braid; j++) {
     const path = Array.from({ length: 25 }, (_, i) => {
@@ -546,7 +558,7 @@ export function offerings({ group, simple, stone, rope }) {
   for (const [parts, material, name] of [
     [masonry, stone, 'Votive tables'],
     [objects, rope, 'Offerings and prayer bells'],
-  ]) {
+  ] as const) {
     const mesh = new THREE.Mesh(mergeGeometries(parts), material)
     mesh.name = name
     mesh.castShadow = mesh.receiveShadow = true

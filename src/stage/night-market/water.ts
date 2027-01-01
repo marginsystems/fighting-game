@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { StageOptions, PavedSurface, StageFighter, Uniforms, Textures } from '../options.ts'
+import type { runoff } from './rain.ts'
 import * as THREE from 'three'
 import { Lamps } from '../../fighter/shared/lamps.ts'
 import { OWN } from '../../fighter/shared/glsl.ts'
@@ -150,8 +151,28 @@ void main(){
 }
 `
 
-export function paving({ group, renderer, quality, reflection, simple, uniforms, textures, runoff }) {
-  const own = quality === 'low' ? null : Lamps.of(renderer, quality)
+interface Paving extends Partial<StageOptions> {
+  group: THREE.Group
+  simple: boolean
+  uniforms: Uniforms
+  textures: Textures
+  runoff: ReturnType<typeof runoff>
+}
+interface PavedFloor extends PavedSurface {
+  wake: { value: THREE.Vector4[] }
+  ripple(x: number, z?: number, power?: number): void
+}
+export function paving({
+  group,
+  renderer,
+  quality = 'high',
+  reflection,
+  simple,
+  uniforms,
+  textures,
+  runoff,
+}: Paving): PavedFloor {
+  const own = quality === 'low' || !renderer ? null : Lamps.of(renderer, quality)
   const size = new THREE.Vector2()
   const wake = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0))
   const stand = [new THREE.Vector3(0, 10, 0), new THREE.Vector3(0, 10, 0)]
@@ -191,12 +212,13 @@ export function paving({ group, renderer, quality, reflection, simple, uniforms,
   group.add(ground)
   return {
     ground,
+    wake: { value: wake },
     meshes: [ground],
-    ripple(x, z = 0, power = 1) {
+    ripple(x: number, z = 0, power = 1) {
       wake[cursor].set(x, z, 0, power)
       cursor = (cursor + 1) % wake.length
     },
-    update(dt, fighters) {
+    update(dt: number, fighters: StageFighter[]) {
       for (const w of wake) if (w.w && (w.z += dt) > 1.8) w.w = 0
       stand.forEach((p, i) => {
         const f = fighters[i]

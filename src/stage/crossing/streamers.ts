@@ -31,7 +31,7 @@ export function streamers(group: T.Group, low: boolean) {
       tails.push({ p, uv, g, len: (i < 0 ? 0.47 : 0.64) * (k ? 0.68 : 1), phase: i * 5.12 + k * 2.02, k })
     }
   }
-  return (t: number, wind: number, speed: number, wake: number) => {
+  return (t: number, wind: number, speed: number, wake: number): void => {
     const pull = 0.5 * wind + 0.5 * speed
     for (const { p, uv, g, len, phase, k } of tails) {
       for (let j = 0; j < p.count; j++) {

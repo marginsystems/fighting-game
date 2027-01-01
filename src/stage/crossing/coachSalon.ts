@@ -92,7 +92,7 @@ function lamp({ drum, sheet }: Builder, { x, width, bay }: CoachWindow, id: numb
   drum('brass', bronze, edge, 1.868, -0.42, 0.042, 0.03, 'y', sides)
 }
 
-export function cabin(b: Builder, start: number, end: number) {
+export function cabin(b: Builder, start: number, end: number): void {
   const { box } = b
   const x = (end + start) * 0.5
   const width = end - start
@@ -103,7 +103,7 @@ export function cabin(b: Builder, start: number, end: number) {
   box('metal', black, end - 0.737, 1.629, 0, 1.474, 1.316, 2.781)
 }
 
-export function furnish(b: Builder, slot: CoachWindow, id: number, low: boolean) {
+export function furnish(b: Builder, slot: CoachWindow, id: number, low: boolean): void {
   rearWindow(b, slot, id, low)
   bench(b, slot, low)
   lamp(b, slot, id, low)

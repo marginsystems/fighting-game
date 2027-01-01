@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { loadCargo } from './deck-cargo.ts'
+import { loadCargo, type CargoWall } from './deck-cargo.ts'
 import { grain, iron, joinery, ochre, oxide, pitch, shade, zinc } from './deck-joinery.ts'
 import type { Joinery, RailMaterials } from './deck-joinery.ts'
 
@@ -83,7 +83,12 @@ function safetyChain({ box, pin, add, rod, steel }: Joinery, low: boolean) {
   }
 }
 
-export function createFreight(materials: RailMaterials) {
+interface Freight {
+  group: T.Group
+  walls: CargoWall[]
+  deck: T.MeshStandardMaterial
+}
+export function createFreight(materials: RailMaterials): Freight {
   const group = new T.Group()
   group.name = 'Cinder Line • flat wagon'
   const build = joinery(materials)

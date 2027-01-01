@@ -1,7 +1,14 @@
 import { MathUtils } from 'three'
 
 const { smoothstep } = MathUtils
-export function createRoute() {
+interface Route {
+  readonly tail: number
+  readonly wake: number
+  move(distance: number): void
+  reveal(): void
+  reset(): void
+}
+export function createRoute(): Route {
   let tail = -38
   return {
     get tail() {

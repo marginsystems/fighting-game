@@ -1,8 +1,9 @@
+import type { RailMaterials } from './deck-joinery.ts'
 import * as THREE from 'three'
 import type { MeshStandardMaterialParameters } from 'three'
 import { coachNames } from './coachLayout.ts'
 
-export const peacock = 0x0c5960
+const peacock = 0x0c5960
 export const red = 0xb73920
 export const cream = 0xc2b7a2
 export const brass = 0xc39764
@@ -20,7 +21,12 @@ const livery = [
   { paint: peacock, belt: 0x922719, curtain: 0x862021 },
 ]
 
-export function colours(id: number) {
+interface Colours {
+  paint: number
+  belt: number
+  curtain: number
+}
+export function colours(id: number): Colours {
   return livery[id]
 }
 
@@ -47,11 +53,19 @@ function lettering(low: boolean) {
   return map
 }
 
-type Surface = Pick<MeshStandardMaterialParameters, 'map' | 'normalMap' | 'roughnessMap'>
-export type CoachOptions = { wood: Surface; metal: Surface; low: boolean }
-export type Finishes = ReturnType<typeof finishes>
+export type CoachOptions = RailMaterials
 
-export function finishes({ metal, wood, low }: CoachOptions) {
+export interface Finishes {
+  metal: THREE.MeshStandardMaterial
+  enamel: THREE.MeshStandardMaterial
+  wood: THREE.MeshStandardMaterial
+  brass: THREE.MeshStandardMaterial
+  velvet: THREE.MeshStandardMaterial
+  pane: THREE.MeshStandardMaterial
+  signs: THREE.MeshStandardMaterial | null
+  lens: THREE.MeshBasicMaterial
+}
+export function finishes({ metal, wood, low }: CoachOptions): Finishes {
   const map = lettering(low)
   const standard = (options: MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ vertexColors: true, ...options })

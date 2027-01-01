@@ -25,7 +25,7 @@ const hair = [0x311d18, 0x482716, 0x15171a, 0x732c16, 0x291e18, 0x855639]
 const activity = ['talk', 'fold', 'no', 'wave', 'stand', 'talk', 'fold', 'stand', 'no', 'talk', 'stand']
 const reactions = ['mouth', 'back', 'ward', 'gasp']
 
-export function seating(rig: PassengerRig) {
+export function seating(rig: PassengerRig): Traveller[] {
   const line: Traveller[] = []
   for (const [car] of coachNames.entries()) {
     for (const { x, bay, width } of coachWindows(car)) {

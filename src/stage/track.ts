@@ -1,12 +1,17 @@
-// @ts-nocheck
-const f = (n) => n.toFixed(4)
+const f = (n: number) => n.toFixed(4)
 
+interface Rails {
+  x: number
+  head: number
+  groove: number
+  lip: number
+}
 export function trackCode(
-  R,
+  R: Rails,
   half = R.head / 2,
   inner = R.x - half - R.groove - R.lip - 0.02,
   outer = R.x + half + 0.03,
-) {
+): string {
   return `
 uniform vec2 uLens;
 vec3 track(vec2 p) {
@@ -32,9 +37,9 @@ vec3 rails(sampler2D pic, vec2 p, vec2 px, vec2 py, vec2 at, vec3 light, vec3 v,
 `
 }
 
-export function parted(corners, y, high = 0.05) {
-  const low = [],
-    rest = []
+export function parted(corners: ArrayLike<number>, y: (k: number) => number, high = 0.05): [number[], number[]] {
+  const low: number[] = [],
+    rest: number[] = []
   for (let i = 0; i < corners.length; i += 3) {
     const three = [corners[i], corners[i + 1], corners[i + 2]]
     ;(three.every((k) => Math.abs(y(k)) < high) ? low : rest).push(...three)

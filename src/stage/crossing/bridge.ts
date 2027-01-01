@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { RailMaterials } from './deck-joinery.ts'
+import type { MovingScenery, RailMaterials } from './deck-joinery.ts'
 import type { Fabrication, Point } from './trestle-parts.ts'
 import { fabrication, span } from './trestle-parts.ts'
 
@@ -114,7 +114,7 @@ function lineside({ steel, timber, amber, beam, rod, block }: Fabrication, low: 
   if (!low) rod(amber, new THREE.Color(3.5, 1.67, 0.31), [x, 0.737, post + 0.254], [x, 0.737, post + 0.261], 0.125)
 }
 
-export function createBridge({ metal, wood, low }: RailMaterials) {
+export function createBridge({ metal, wood, low }: RailMaterials): MovingScenery {
   const group = new THREE.Group()
   group.name = 'Canyon trestle'
   group.position.z = -6.6

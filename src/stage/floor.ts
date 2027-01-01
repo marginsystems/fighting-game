@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { StageOptions, StageFloor, StageFighter } from './options.ts'
+import type { Steel } from './steel.ts'
+import type { Bake } from './bake.ts'
+import type { Mesh, ShaderMaterial } from 'three'
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT } from './shade.ts'
@@ -139,9 +142,27 @@ const SWAP = [
   ],
 ]
 
-export async function createFloor({ steel, bake, reflection, renderer, quality }) {
+interface FloorOptions extends StageOptions {
+  steel: Steel
+  bake: Bake | null
+}
+interface Floor extends StageFloor {
+  material: THREE.MeshStandardMaterial
+  meshes: Mesh[]
+  rain: { value: number }
+  level(mesh: Mesh, look: ShaderMaterial): void
+  lay(mesh: Mesh): void
+  dispose(): void
+}
+export async function createFloor({
+  steel,
+  bake,
+  reflection,
+  renderer,
+  quality = 'high',
+}: FloorOptions): Promise<Floor> {
   const on = !!bake?.floor,
-    light = (n) => (on ? loadPicture(`floor_${n}.webp`, { wrap: false, aniso: 4 }) : steel.blank),
+    light = (n: string) => (on ? loadPicture(`floor_${n}.webp`, { wrap: false, aniso: 4 }) : steel.blank),
     [mask, cool, hot] = await Promise.all([
       loadPicture('tex/floor_mask.webp', { wrap: false, aniso: 8 }),
       light('cool'),
@@ -170,12 +191,15 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
       pools: L.pools,
     }),
     material = water.material,
-    kit = material.onBeforeCompile,
+    kit = material.onBeforeCompile.bind(material),
     stand = [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)],
     rain = { value: 0.5 },
     lamps = quality !== 'low' && renderer ? Lamps.of(renderer, quality) : null,
     own = lamps?.u
-  if (lamps?.blind) material.defines = { ...material.defines, BLIND: '' }
+  if (lamps?.blind) {
+    const defines = 'defines' in material && typeof material.defines === 'object' ? material.defines : {}
+    Object.assign(material, { defines: { ...defines, BLIND: '' } })
+  }
   material.name = 'stage floor'
   material.customProgramCacheKey = () => 'foundry-floor' + (own ? '' : ' low')
   material.onBeforeCompile = (s, r) => {
@@ -218,8 +242,8 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
     s.fragmentShader = f
   }
 
-  const meshes = [],
-    size = (r, scene, cam) => {
+  const meshes: Mesh[] = [],
+    size = (r: THREE.WebGLRenderer, _scene: THREE.Scene, cam: THREE.Camera) => {
       const t = r.getRenderTarget()
       steel.mirror.uLens.value.set(cam.projectionMatrix.elements[0] / 2, cam.projectionMatrix.elements[5] / 2)
       if (t) main.set(t.width, t.height)
@@ -231,12 +255,16 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
     material,
     meshes,
     rain,
-    level(mesh, look) {
+    level(mesh: Mesh, look: ShaderMaterial) {
+      if (!mesh.parent || !mesh.geometry.index) return
       mesh.updateWorldMatrix(true, false)
       const g = mesh.geometry,
         p = g.attributes.position,
         v = new THREE.Vector3(),
-        [low, rest] = parted(g.index.array, (i) => v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).y)
+        [low, rest] = parted(
+          mesh.geometry.index.array,
+          (i: number) => v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).y,
+        )
       if (!low.length) return
       const flat = mesh.clone(),
         own = new THREE.BufferGeometry()
@@ -252,7 +280,7 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
       flat.matrixAutoUpdate = false
       mesh.parent.add(flat)
     },
-    lay(mesh) {
+    lay(mesh: Mesh) {
       mesh.updateWorldMatrix(true, false)
       const p = mesh.geometry.attributes.position,
         uv = new Float32Array(p.count * 2),
@@ -269,23 +297,23 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
       mesh.renderOrder = 2
       meshes.push(mesh)
     },
-    update(dt, fighters) {
+    update(dt: number, fighters: StageFighter[]) {
       const t = U.uTime.value
       water.update(t)
       step += dt
       for (let i = 0; i < 2; i++) {
         const f = fighters[i]
-        if (f) stand[i].set(f.x, Math.max(0, f.y), f.z || 0)
+        if (f) stand[i].set(f.x, Math.max(0, f.y ?? 0), f.z || 0)
         else stand[i].y = 9
       }
       if (step > 0.22) {
         step = 0
         for (const f of fighters)
-          if (f.y < 0.05 && Math.abs(f.vx || 0) > 0.012)
-            water.splash(f.x - Math.sign(f.vx) * 0.18, (f.z || 0) + 0.1, t, false)
+          if ((f.y ?? 0) < 0.05 && Math.abs(f.vx || 0) > 0.012)
+            water.splash(f.x - Math.sign(f.vx ?? 0) * 0.18, (f.z || 0) + 0.1, t, false)
       }
     },
-    ripple(x, z, power) {
+    ripple(x: number, z: number, power: number) {
       const t = U.uTime.value
       water.splash(x, z, t, true, 0, 0.3 * power)
       if (power > 0.6) water.splash(x + 0.3, z + 0.2, t + 0.05, true, 1.2, 0.5)

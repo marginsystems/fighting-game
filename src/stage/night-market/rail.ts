@@ -1,18 +1,25 @@
-// @ts-nocheck
+import type { BoxGeometry, Group, MeshBasicMaterial, SphereGeometry } from 'three'
+import type { Surfaces } from './light.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export function makeRails(group, materials) {
-  const rails = []
+interface Rail {
+  rail: Group
+  sign: number
+  angle: number
+  speed: number
+}
+export function makeRails(group: Group, materials: Surfaces | Record<string, MeshBasicMaterial>): Rail[] {
+  const rails: Rail[] = []
   for (const sign of [-1, 1]) {
     const rail = new THREE.Group()
     rail.name = sign < 0 ? 'barrier_l' : 'barrier_r'
     rail.position.x = sign * 5.24
-    const wood = [],
-      metal = []
-    function add(g, tone, parts = wood) {
+    const wood: THREE.BufferGeometry[] = [],
+      metal: THREE.BufferGeometry[] = []
+    function add(g: BoxGeometry | SphereGeometry, tone: number[], parts = wood) {
       const c = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
-      for (let i = 0; i < c.count; i++) c.setXYZ(i, ...tone)
+      for (let i = 0; i < c.count; i++) c.setXYZ(i, tone[0], tone[1], tone[2])
       g.setAttribute('color', c)
       parts.push(g)
     }

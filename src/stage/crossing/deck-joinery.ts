@@ -1,8 +1,13 @@
+import { lerp } from '../../math.ts'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 type Finish = T.MeshStandardMaterial
 type Maps = Pick<T.MeshStandardMaterialParameters, 'map' | 'normalMap' | 'roughnessMap'>
+export interface MovingScenery {
+  group: T.Group
+  update(distance: number): void
+}
 export type RailMaterials = { wood: Maps; metal: Maps; low: boolean }
 export type Pigment = readonly [number, number, number]
 export const grain: Pigment = [0.84, 0.67, 0.49]
@@ -44,12 +49,33 @@ function corners(geometry: T.BoxGeometry, paint: Pigment, steel: boolean) {
     normal.setXYZ(i, edge.x, edge.y, edge.z)
     const light = 0.68 + 0.32 * Math.max(0, edge.y)
     const fade = steel && rim ? 0.52 : 0
-    for (let k = 0; k < 3; k++) colors.array[i * 3 + k] = light * T.MathUtils.lerp(paint[k], worn[k], fade)
+    for (let k = 0; k < 3; k++) colors.array[i * 3 + k] = light * lerp(paint[k], worn[k], fade)
   }
   geometry.setAttribute('color', colors)
 }
 
-export function joinery({ wood, metal, low }: RailMaterials) {
+export interface Joinery {
+  deck: T.MeshStandardMaterial
+  steel: T.MeshStandardMaterial
+  boards: T.MeshStandardMaterial
+  box: (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: Pigment,
+    m?: T.MeshStandardMaterial,
+    roll?: number,
+  ) => void
+  rod: (a: T.Vector3, b: T.Vector3, r: number, c: Pigment, m?: T.MeshStandardMaterial, sides?: number) => void
+  pin: (x: number, y: number, z: number, r?: number) => void
+  add: (mat: Finish, g: T.BufferGeometry, col: Pigment) => void
+  flush: (parent: T.Group) => void
+  rand: () => number
+}
+export function joinery({ wood, metal, low }: RailMaterials): Joinery {
   const boards = new T.MeshStandardMaterial({
     ...wood,
     name: 'Worn oak',
@@ -136,5 +162,3 @@ export function joinery({ wood, metal, low }: RailMaterials) {
   }
   return { deck, steel, boards, box, rod, pin, add, flush, rand }
 }
-
-export type Joinery = ReturnType<typeof joinery>

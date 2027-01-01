@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Slam, Wall, Gust, StageFrame, StageFighter, Uniforms } from '../options.ts'
+import type { Grove } from './surfaces.ts'
+import type { BufferGeometry, Mesh, Points } from 'three'
 import * as THREE from 'three'
 import { clamp, smooth } from '../../math.ts'
 import { dapple } from './dapple.ts'
@@ -7,7 +9,43 @@ import { wildlife } from './wildlife.ts'
 const { sin, cos, exp, PI } = Math
 const TAU = 2 * PI
 
-function add(group, name, mesh, order) {
+interface LifeOptions extends Grove {
+  uniforms: Uniforms & { time: { value: number } }
+  onLanding?: (hit: Slam) => void
+}
+interface Flight {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  age: number
+  life: number
+  phase: number
+  rate: number
+  size: number
+  r: number
+  g: number
+  b: number
+}
+interface Debris extends Flight {
+  vz: number
+  land: number
+  gravity: number
+  drag: number
+  width: number
+  align: number
+  leaf: boolean
+}
+interface Foot {
+  seen: boolean
+  side: number
+  air: boolean
+  run: number
+  x: number
+}
+
+function add<T extends Points | Mesh>(group: THREE.Group, name: string, mesh: T, order: number): T {
   mesh.name = name
   mesh.renderOrder = order
   mesh.layers.set(3)
@@ -16,7 +54,7 @@ function add(group, name, mesh, order) {
   return mesh
 }
 
-function material(uniforms, vertexShader, fragmentShader) {
+function material(uniforms: Uniforms, vertexShader: string, fragmentShader: string) {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
@@ -28,7 +66,7 @@ function material(uniforms, vertexShader, fragmentShader) {
   })
 }
 
-function air(group, uniforms, simple, random) {
+function air(group: THREE.Group, uniforms: LifeOptions['uniforms'], simple: boolean, random: () => number) {
   const n = simple ? 160 : 580,
     count = n + (simple ? 20 : 40)
   const geo = new THREE.BufferGeometry()
@@ -101,7 +139,7 @@ function air(group, uniforms, simple, random) {
     height.value = viewport.w
   }
   return {
-    puff(x, y, z, dir, power) {
+    puff(x: number, y: number, z: number, dir: number, power: number) {
       const t = uniforms.time.value
       for (let i = n; i < count; i++) {
         if (motion.getW(i) && t < motion.getX(i) - motion.getW(i)) continue
@@ -126,14 +164,14 @@ function air(group, uniforms, simple, random) {
 }
 
 function shape() {
-  const xyz = [],
-    light = [],
-    indices = []
-  function point(x, y, z, k) {
+  const xyz: number[] = [],
+    light: number[] = [],
+    indices: number[] = []
+  function point(x: number, y: number, z: number, k: number) {
     xyz.push(x, y, z)
     return light.push(k) - 1
   }
-  function quad(a, b, c, d) {
+  function quad(a: number, b: number, c: number, d: number) {
     indices.push(a, b, c, a, c, d)
   }
   function geometry() {
@@ -212,7 +250,7 @@ function starling() {
     point(-0.137, 0.007, 0.022, 0.8),
   )
   for (const side of [-1, 1]) {
-    let last
+    let last: number | undefined
     for (const [z, front, back] of [
       [0.009, 0.035, -0.064],
       [0.061, 0.034, -0.055],
@@ -249,7 +287,14 @@ const wing = `
   vec3 colour = vec3(.073,.085,.087) * (.74 + .26 * shade);
 `
 
-function batch(group, uniforms, geo, name, capacity, bird = false) {
+function batch<T extends Flight>(
+  group: THREE.Group,
+  uniforms: Uniforms,
+  geo: BufferGeometry,
+  name: string,
+  capacity: number,
+  bird = false,
+) {
   const pigments = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     THREE.DynamicDrawUsage,
   )
@@ -286,18 +331,18 @@ function batch(group, uniforms, geo, name, capacity, bird = false) {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.count = 0
   mesh.visible = false
-  const active = [],
+  const active: T[] = [],
     pose = new THREE.Object3D()
   return {
     mesh,
-    emit(p) {
+    emit(p: T) {
       if (active.length < capacity) active.push(p)
     },
     reset() {
       active.length = mesh.count = 0
       mesh.visible = false
     },
-    update(dt, animate) {
+    update(dt: number, animate: (p: T, pose: THREE.Object3D) => number) {
       let count = 0
       for (let i = active.length - 1; i >= 0; i--) {
         const p = active[i]
@@ -320,12 +365,12 @@ function batch(group, uniforms, geo, name, capacity, bird = false) {
   }
 }
 
-function framing(group, uniforms, simple, random) {
-  const pos = [],
-    extent = [],
-    uv = [],
-    indices = []
-  function blade(x, y, dx, dy, width, phase) {
+function framing(group: THREE.Group, uniforms: Uniforms, simple: boolean, random: () => number) {
+  const pos: number[] = [],
+    extent: number[] = [],
+    uv: number[] = [],
+    indices: number[] = []
+  function blade(x: number, y: number, dx: number, dy: number, width: number, phase: number) {
     const i = pos.length / 3
     for (let j = 0; j < 4; j++) {
       pos.push(x, y, 0)
@@ -334,7 +379,7 @@ function framing(group, uniforms, simple, random) {
     }
     indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
   }
-  function bough(side, y, dx, dy, n) {
+  function bough(side: number, y: number, dx: number, dy: number, n: number) {
     const x = 1.075 * side
     blade(x, y, dx, dy, -0.012, 0)
     for (let i = 0; i < n; i++) {
@@ -398,7 +443,7 @@ function framing(group, uniforms, simple, random) {
   return add(group, 'Near leaves', new THREE.Mesh(geo, mat), 12)
 }
 
-function fly(p, pose) {
+function fly(p: Flight, pose: THREE.Object3D) {
   const t = p.age,
     lift = 1 - exp(-3 * t)
   const beat = p.phase + t * p.rate + lift * 2.5
@@ -409,7 +454,7 @@ function fly(p, pose) {
   return 0.87 * smooth(0, 0.19, t) * smooth(p.life, p.life - 0.6, t)
 }
 
-function tumble(p, pose) {
+function tumble(p: Debris, pose: THREE.Object3D) {
   const t = Math.min(p.age, p.land),
     phase = p.phase + t * p.rate
   const y = p.y + p.vy * t - 0.5 * p.gravity * t * t
@@ -426,7 +471,17 @@ function tumble(p, pose) {
   return smooth(0, 0.09, p.age) * smooth(p.life, p.land, p.age)
 }
 
-export function createLife({ simple, group, uniforms, onLanding }) {
+interface GroveLife {
+  update(dt?: number, _real?: number, options?: StageFrame): void
+  slam(options?: Slam): void
+  gust(options?: Gust): void
+  wall: (options?: Wall) => void
+  crowd(name: string, amount?: number): void
+  ko: () => void
+  reset(): void
+  dispose(): void
+}
+export function createLife({ simple, group, uniforms, onLanding }: LifeOptions): GroveLife {
   const spring = wildlife({ simple, group, uniforms })
   let seed = 1337
   const random = () => {
@@ -436,10 +491,10 @@ export function createLife({ simple, group, uniforms, onLanding }) {
   const jitter = () => random() * 2 - 1
   const mist = air(group, uniforms, simple, random)
   const boughs = framing(group, uniforms, simple, random)
-  const flock = batch(group, uniforms, starling(), 'Starlings', simple ? 3 : 6, true)
-  const litter = batch(group, uniforms, leaf(), 'Falling leaves', simple ? 21 : 48)
-  const fragments = batch(group, uniforms, chip(), 'Wood, grit and stone', simple ? 20 : 44)
-  const feet = [{}, {}]
+  const flock = batch<Flight>(group, uniforms, starling(), 'Starlings', simple ? 3 : 6, true)
+  const litter = batch<Debris>(group, uniforms, leaf(), 'Falling leaves', simple ? 21 : 48)
+  const fragments = batch<Debris>(group, uniforms, chip(), 'Wood, grit and stone', simple ? 20 : 44)
+  const feet: Foot[] = Array.from({ length: 2 }, () => ({ seen: false, x: 0, air: false, run: 0, side: 1 }))
   const initial = seed
   let quiet = 0,
     shed = 0,
@@ -463,13 +518,14 @@ export function createLife({ simple, group, uniforms, onLanding }) {
         life: 1.72 + random() * 0.5,
         phase: random() * TAU,
         rate: TAU * (5.4 + random() * 1.7),
+        r: 0,
         g: 0,
         b: 0,
       })
     }
   }
 
-  function scatter(x, y, z, vx, vy, vz, type, delay = 0) {
+  function scatter(x: number, y: number, z: number, vx: number, vy: number, vz: number, type: string, delay = 0) {
     const leaf = type === 'leaf',
       wood = type === 'wood'
     const tint = leaf
@@ -531,7 +587,7 @@ export function createLife({ simple, group, uniforms, onLanding }) {
     }
   }
 
-  function scuff(x, z, power, dir = 0) {
+  function scuff(x: number, z: number, power: number, dir = 0) {
     const n = Math.ceil(power * (simple ? 4 : 9))
     for (let i = 0; i < n; i++) {
       const side = dir || (i % 2 ? 1 : -1)
@@ -550,7 +606,7 @@ export function createLife({ simple, group, uniforms, onLanding }) {
     }
   }
 
-  function wall({ side = 1, y = 1, power = 1 } = {}) {
+  function wall({ side = 1, y = 1, power = 1 }: Wall = {}) {
     const s = side < 0 ? -1 : 1,
       force = clamp(power / 3, 0.3, 1)
     startle()
@@ -571,7 +627,7 @@ export function createLife({ simple, group, uniforms, onLanding }) {
     }
   }
 
-  function stride(p, f) {
+  function stride(p: Foot, f?: StageFighter) {
     if (!f) {
       p.seen = false
       return
@@ -581,10 +637,10 @@ export function createLife({ simple, group, uniforms, onLanding }) {
       p.run = 0
       p.side = 1
       p.air = false
-    } else if (f.y > 0.075) {
+    } else if ((f.y ?? 0) > 0.075) {
       p.air = true
       p.run = 0
-    } else if (f.y <= 0.018) {
+    } else if ((f.y ?? 0) <= 0.018) {
       if (p.air) {
         if (impact <= 0) {
           scuff(f.x, 0, 0.76)
@@ -605,28 +661,28 @@ export function createLife({ simple, group, uniforms, onLanding }) {
   }
 
   return {
-    update(dt = 0, real = dt, { fighters = [], flashes = [] } = {}) {
+    update(dt = 0, _real = dt, { fighters = [], flashes = [] }: StageFrame = {}) {
       quiet -= dt
       shed -= dt
       impact -= dt
       if (fighters.length === 2) centre = (fighters[0].x + fighters[1].x) * 0.5
       for (let i = 0; i < 2; i++) stride(feet[i], fighters[i])
-      for (const f of flashes) if (f?.power > 2.8) startle()
+      for (const f of flashes) if ((f?.power ?? 0) > 2.8) startle()
       spring.update(dt)
       flock.update(dt, fly)
       litter.update(dt, tumble)
       fragments.update(dt, tumble)
     },
-    slam({ x = 0, z = 0, power = 1 } = {}) {
+    slam({ x = 0, z = 0, power = 1 }: Slam = {}) {
       impact = 0.14
       if (power > 0.78) startle()
       scuff(x, z, clamp(power, 0.1, 1.35))
     },
-    gust({ x = 0, dir = 1, power = 1 } = {}) {
+    gust({ x = 0, dir = 1, power = 1 }: Gust = {}) {
       scuff(x, 0, clamp(power, 0.1, 1), Math.sign(dir))
     },
     wall,
-    crowd(name, amount = 1) {
+    crowd(name: string, amount = 1) {
       if (name === 'gasp' && amount > 0.59) startle()
       if ((name === 'cheer' || name === 'gasp') && amount === 1) ko()
     },
@@ -644,7 +700,7 @@ export function createLife({ simple, group, uniforms, onLanding }) {
         mesh.removeFromParent()
         mesh.geometry.dispose()
         mesh.material.dispose()
-        mesh.dispose?.()
+        if (mesh instanceof THREE.InstancedMesh) mesh.dispose()
       }
     },
   }

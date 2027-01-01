@@ -1,4 +1,9 @@
-// @ts-nocheck
+import type { Bake } from './bake.ts'
+import type { StageLight } from './light.ts'
+import type { createSky } from './sky.ts'
+import type { Textures } from './options.ts'
+import type { Vec3 } from '../math.ts'
+import type { ShaderMaterial } from 'three'
 import * as THREE from 'three'
 import { U, AIR, LIT, FLOOD } from './shade.ts'
 import { SKY } from './sky.ts'
@@ -9,7 +14,28 @@ import { loadPicture } from './pictures.ts'
 import { slip } from '../view/slip.ts'
 import D from './furnace.json'
 
-const LOOK = {
+interface Surface {
+  tile: number
+  wear: number
+  bare: Vec3
+  tint: Vec3
+  rough: [number, number]
+  metal: number
+  bump: number
+  sat: number
+  pic?: string
+  cut?: boolean
+  flakes?: boolean
+  plain?: boolean
+}
+interface SteelOptions {
+  bake: Bake | null
+  env: THREE.Texture
+  sky: ReturnType<typeof createSky>['uniforms']
+  light: StageLight
+  quality?: string
+}
+const LOOK: Record<string, Surface> = {
   steel: {
     tile: 1.2,
     wear: 0.6,
@@ -367,8 +393,16 @@ void main() {
   gl_FragColor = vec4(air(c, vP), 1.);
 }`
 
-export function envDefines(env) {
-  const h = env.image?.height || 256,
+type EnvDefines = { CUBEUV_TEXEL_WIDTH: string; CUBEUV_TEXEL_HEIGHT: string; CUBEUV_MAX_MIP: string }
+export function envDefines(env?: THREE.Texture): EnvDefines {
+  const image: unknown = env?.image
+  const h =
+      (image !== null &&
+        typeof image === 'object' &&
+        'height' in image &&
+        typeof image.height === 'number' &&
+        image.height) ||
+      256,
     m = Math.log2(h) - 2
   return {
     CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** m, 112))).toFixed(8),
@@ -377,10 +411,37 @@ export function envDefines(env) {
   }
 }
 
-export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }) {
+type Maps = {
+  envMap: THREE.IUniform<THREE.Texture>
+  uEnv: THREE.IUniform<number>
+  tDirt: THREE.IUniform<THREE.Texture>
+  tCool: THREE.IUniform<THREE.Texture>
+  tHot: THREE.IUniform<THREE.Texture>
+  uRange: THREE.IUniform<THREE.Vector2>
+}
+type Mirror = {
+  mirrorMap: THREE.IUniform<THREE.Texture>
+  uMain: THREE.IUniform<THREE.Vector2>
+  uMirror: THREE.IUniform<number>
+  uLens: THREE.IUniform<THREE.Vector2>
+}
+export interface Steel {
+  of: (name: string, kind: string, node?: string) => ShaderMaterial
+  places: Record<string, THREE.Vector3>
+  tex: Textures
+  shared: typeof U & SteelOptions['sky'] & Maps
+  mirror: Mirror
+  cool: THREE.Texture
+  hot: THREE.Texture
+  dirt: THREE.Texture
+  blank: THREE.DataTexture
+  defs: EnvDefines
+  dispose(): void
+}
+export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }: SteelOptions): Promise<Steel> {
   const aniso = quality === 'low' ? 2 : 8,
     names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'],
-    tex = {},
+    tex: Textures = {},
     blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   blank.needsUpdate = true
   const jobs = names.flatMap((n) =>
@@ -390,18 +451,18 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       }),
     ),
   )
-  const light = (n) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank)
-  let cool, hot, dirt, words
-  await Promise.all([
+  const light = (n: string) => (bake?.light ? loadPicture(`light_${n}.webp`, { wrap: false, aniso: 2 }) : blank)
+  const [cool, hot, dirt, words] = await Promise.all([
+    light('cool'),
+    light('hot'),
+    loadPicture('tex/dirt.webp'),
+    loadPicture('tex/words_mask.webp', { wrap: false, aniso }),
     ...jobs,
-    Promise.resolve(light('cool')).then((t) => (cool = t)),
-    Promise.resolve(light('hot')).then((t) => (hot = t)),
-    loadPicture('tex/dirt.webp').then((t) => (dirt = t)),
-    loadPicture('tex/words_mask.webp', { wrap: false, aniso }).then((t) => (words = t)),
   ])
-  const all = new Map(),
+  const mirrorMap: THREE.IUniform<THREE.Texture> = { value: blank }
+  const all = new Map<string, ShaderMaterial>(),
     mirror = {
-      mirrorMap: { value: blank },
+      mirrorMap,
       uMain: { value: new THREE.Vector2(64, 64) },
       uSlip: slip,
       uMirror: { value: 64 },
@@ -418,7 +479,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) },
     },
     defs = envDefines(env)
-  const places = {},
+  const places: Record<string, THREE.Vector3> = {},
     lamps = [
       [
         { at: U.uPourAt.value, colour: U.uPourCol.value, size: 0.3 },
@@ -426,7 +487,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       ],
       U.uLampAt.value.map((at) => ({ at, colour: U.uLampCol.value, size: 0.02, cone: true })),
     ]
-  const measured = (node) => {
+  const measured = (node: string) => {
     const c = probes.cube(node),
       { left, seen } = split(places[node], c, lamps)
     return {
@@ -436,13 +497,14 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       uRest: { value: new THREE.Matrix4() },
     }
   }
-  const of = (name, kind, node = '') => {
+  const of = (name: string, kind: string, node = '') => {
     const key = `${name} ${kind} ${node}`
-    if (all.has(key)) return all.get(key)
+    const previous = all.get(key)
+    if (previous) return previous
     const L = LOOK[name] || LOOK.steel,
       define = kind === 'mapped' || kind === 'level' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' },
       p = L.pic || name
-    let m
+    let m: ShaderMaterial
     if (name === 'lamp' || name === 'glass')
       m = new THREE.ShaderMaterial({
         vertexShader: VERT,

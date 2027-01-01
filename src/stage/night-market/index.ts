@@ -1,4 +1,8 @@
-// @ts-nocheck
+import { readBake } from '../bake.ts'
+import type { Stage, StageFrame } from '../options.ts'
+import { change, disposeScene, flashesAt, stageFocus, stageMood, tune } from '../frame.ts'
+import { clamp } from '../../math.ts'
+import type { StageOptions } from '../options.ts'
 import * as THREE from 'three'
 import { createLight } from '../light.ts'
 import { loadMarket, sky } from './load.ts'
@@ -16,13 +20,18 @@ const moods = {
   super: { gain: 0.39, cold: 0.83, warm: 0.54, rim: 1.18 },
   finish: { gain: 0.71, cold: 0.48, warm: 1.28, rim: 1.16 },
 }
-const { clamp, damp, lerp } = THREE.MathUtils
+const { damp } = THREE.MathUtils
 
-export async function createNightMarket({ renderer, quality = 'high', reflection = null }) {
+export async function createNightMarket({
+  renderer,
+  quality = 'high',
+  reflection = null,
+}: StageOptions): Promise<Stage> {
   const simple = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches
   const group = new THREE.Group()
   group.name = 'Night Market'
-  const { textures, bake, raw, file, near } = await loadMarket(renderer, simple)
+  const { textures, bake: metadata, raw, file, near } = await loadMarket(renderer, simple)
+  const bake = readBake(metadata)
   const light = createLight({ bake, raw })
   const uniforms = {
     ...light.field.uniforms,
@@ -48,7 +57,7 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
   const shades = hangLanterns({ group, materials, uniforms, simple })
   const audience = createAudience({ group, uniforms, file, near, textures, simple })
   const floor = paving({ group, renderer, quality, reflection, simple, uniforms, textures, runoff: runoff(drips) })
-  weather(group, uniforms, simple, floor.ground.material.uniforms.wake, drips)
+  weather(group, uniforms, simple, floor.wake, drips)
 
   const key = new THREE.DirectionalLight(0xbedfff)
   key.castShadow = true
@@ -67,14 +76,13 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
   pour.target.position.set(0, 0.93, 0)
   const lights = { key, moon, door, pour }
   for (const l of Object.values(lights)) group.add(l, l.target)
-  const now = { ...moods.fight },
-    want = { ...now }
+  const lighting = stageMood(moods),
+    now = lighting.now
   const settings = { rain: 1, lanterns: 1, dusk: 0 },
     air = { ...settings }
-  let speed = 6,
-    lens,
-    falling = 1
-  const stage = {
+  let falling = 1
+  const focus = stageFocus(simple, 7.3, 0.74, 0.14)
+  const stage: Stage = {
     place: 'night-market',
     paved: 'stone',
     group,
@@ -90,19 +98,11 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
     props: {},
     layout: { probes: bake.field.volumes, pools: [[0, 0, 5, 1]] },
     nodes: Object.fromEntries(rails.map(({ rail }) => [rail.name, rail])),
-    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null } = {}) {
+    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null }: StageFrame = {}) {
       const world = globalThis.window?.world
-      if (!simple && world?.stage === stage && world.post?.high) {
-        const post = world.post
-        if (!lens) {
-          lens = post.lens
-          lens.open = 7.3
-          post.u.uGlow.value = 0.74
-        }
-        if (lens.open === 7.3 && post.behind.x > 0) lens.focus = post.behind.x + 0.14
-      }
-      for (const k in now) now[k] = damp(now[k], want[k], speed, real)
-      for (const k in settings) air[k] = damp(air[k], settings[k], 6, real)
+      focus(stage)
+      lighting.update(real)
+      change(air, settings, 6, real)
       const hot = air.lanterns * now.warm,
         cool = (1 + air.dusk * 1.82) * now.cold
       uniforms.clock.value += dt
@@ -119,18 +119,7 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
       moon.intensity = 4.4 * cool * now.rim
       pour.intensity = 2.67 * hot
       door.intensity = 6.7 * hot * now.rim
-      for (let i = 0; i < 4; i++) {
-        const f = flashes[i],
-          colour = uniforms.uFlashCol.value[i]
-        if (!f) {
-          colour.setScalar(0)
-          continue
-        }
-        const a = f.at,
-          c = f.colour
-        uniforms.uFlashAt.value[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], f.radius || 4)
-        colour.set(c.r ?? c[0], c.g ?? c[1], c.b ?? c[2]).multiplyScalar(f.power ?? 1)
-      }
+      flashesAt(uniforms, flashes)
       for (const w of rails) {
         const n = Math.max(1, Math.ceil(dt / 0.008)),
           h = dt / n
@@ -153,42 +142,38 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
       if (hit.object === carp.mesh) carp.shake(uniforms.koiAt.value.x, 2)
       else {
         const id = hit.instanceId
+        if (id === undefined) return false
         const centreX = shades.mesh.instanceMatrix.array[id * 16 + 12]
         shades.tap(id, hit.point.x < centreX ? 1 : -1)
       }
       return true
     },
     weather(options = {}) {
-      for (const key in settings) if (Number.isFinite(options[key])) settings[key] = clamp(options[key], 0, 1)
+      tune(settings, options)
       if (typeof options.crowd === 'boolean') audience.group.visible = options.crowd
     },
-    slam({ x = 0, z = 0, power = 1 } = {}) {
+    slam({ x = 0, z = 0, power = 1 }: { x?: number; z?: number; power?: number } = {}) {
       const p = clamp(power, 0, 1.8)
       floor.ripple(x, z, p)
       shades.shake(x, p)
       carp.shake(x, p)
       audience.slam({ x, power: p })
     },
-    wall({ side = 1, power = 1 } = {}) {
+    wall({ side = 1, power = 1 }: { side?: number; power?: number } = {}) {
       const w = rails[side < 0 ? 0 : 1]
       w.speed += 0.84 * clamp(power, 0, 3)
       stage.slam({ x: w.sign * 5, power })
       return 0
     },
-    crowd(name, amount = 1) {
+    crowd(name: string, amount = 1) {
       audience.mood(name === 'roar' ? 'cheer' : name, amount)
     },
-    gust({ x = 0, power = 1 } = {}) {
+    gust({ x = 0, power = 1 }: { x?: number; power?: number } = {}) {
       shades.shake(x, power * 0.38)
     },
-    mood(name = 'fight', amount = 1) {
-      const m = moods[name] || moods.fight
-      for (const k in now) want[k] = lerp(moods.fight[k], m[k], amount)
-      speed = name === 'super' ? 16 : 6
-    },
+    mood: lighting.set,
     reset() {
-      Object.assign(now, moods.fight)
-      Object.assign(want, now)
+      lighting.reset()
       for (const w of rails) w.rail.rotation.z = w.angle = w.speed = 0
       falling = 1
       floor.still()
@@ -199,17 +184,7 @@ export async function createNightMarket({ renderer, quality = 'high', reflection
     dispose() {
       group.removeFromParent()
       audience.dispose()
-      const used = new Set()
-      group.traverse((o) => {
-        o.geometry?.dispose()
-        if (o.isInstancedMesh) o.dispose()
-        if (o.material) used.add(o.material)
-      })
-      for (const m of used) m.dispose()
-      for (const t of Object.values(textures)) t.dispose()
-      for (const l of Object.values(lights)) l.dispose()
-      light.dispose()
-      pmrem.dispose()
+      disposeScene(stage, textures, pmrem)
     },
   }
   stage.update()

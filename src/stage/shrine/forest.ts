@@ -1,13 +1,13 @@
-// @ts-nocheck
+import type { BufferGeometry, Group, Material } from 'three'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { createGuardian } from './guardian.ts'
 
 const { sin, cos, PI, abs } = Math,
   turn = PI * 2
-export const height = (z) => -0.45 * THREE.MathUtils.smoothstep(-z, 3.95, 4.69)
+export const height = (z: number): number => -0.45 * THREE.MathUtils.smoothstep(-z, 3.95, 4.69)
 
-export function bank(x, z) {
+export function bank(x: number, z: number): number {
   const ramp = THREE.MathUtils.smoothstep
   const pad = ramp(-z, 1.21, 2.55) * (1 - ramp(-z, 2.85, 3.67))
   const flank = ramp(abs(x + 0.18 * sin(z * 4)), 0.18, 1.82)
@@ -17,13 +17,13 @@ export function bank(x, z) {
   )
 }
 
-function batch(group, material, name) {
-  const parts = []
+function batch(group: Group, material: Material | undefined, name: string) {
+  const parts: BufferGeometry[] = []
   return {
-    add(g, x, y, z, tint, yaw = 0, roll = 0) {
+    add(g: BufferGeometry, x: number, y: number, z: number, tint: number[], yaw = 0, roll = 0) {
       const p = g.attributes.position
       const c = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3)
-      for (let i = 0; i < p.count; i++) c.setXYZ(i, ...tint)
+      for (let i = 0; i < p.count; i++) c.setXYZ(i, tint[0], tint[1], tint[2])
       g.setAttribute('color', c)
       parts.push(g.rotateZ(roll).rotateY(yaw).translate(x, y, z))
     },
@@ -38,13 +38,13 @@ function batch(group, material, name) {
   }
 }
 
-function limb(points, radii, sides, seed) {
+function limb(points: number[][], radii: number[], sides: number, seed: number) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
   const rows = (points.length - 1) * 2,
     frame = curve.computeFrenetFrames(rows, false)
-  const uv = [],
-    v = [],
-    index = [],
+  const uv: number[] = [],
+    v: number[] = [],
+    index: number[] = [],
     r0 = radii[0],
     length = curve.getLength()
   for (let j = 0; j <= rows; j++) {
@@ -76,7 +76,13 @@ function limb(points, radii, sides, seed) {
   return g
 }
 
-function boundary(group, side, bark, stone, rope) {
+function boundary(
+  group: Group,
+  side: number,
+  bark: Material | undefined,
+  stone: Material | undefined,
+  rope: Material | undefined,
+) {
   const wall = new THREE.Group()
   wall.name = side < 0 ? 'barrier_l' : 'barrier_r'
   wall.position.x = side * 5.3
@@ -141,11 +147,46 @@ function boundary(group, side, bark, stone, rope) {
   return { wall, side, angle: 0, speed: 0 }
 }
 
-function scatter(seed) {
+function scatter(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647
 }
 
-export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, bark, moss, rope, litter, leaves }) {
+interface ForestOptions {
+  group: Group
+  simple: boolean
+  rock: BufferGeometry
+  boulder: BufferGeometry
+  cliff: Material
+  stone: Material
+  bark: Material
+  moss: Material
+  rope: Material
+  litter: Material
+  leaves: Material
+}
+interface Boundary {
+  wall: Group
+  side: number
+  angle: number
+  speed: number
+}
+interface Forest {
+  mask: Group
+  walls: Boundary[]
+}
+export function forest({
+  group,
+  simple,
+  rock,
+  boulder: cliffRock,
+  cliff,
+  stone,
+  bark,
+  moss,
+  rope,
+  litter,
+  leaves,
+}: ForestOptions): Forest {
   const rand = scatter(711),
     reverse = scatter(43831),
     rubble = scatter(9283)
@@ -160,7 +201,7 @@ export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, 
     fallen = batch(group, litter, 'Leaf litter')
   const outcrops = batch(group, cliff, 'Lichen outcrops')
 
-  function boulder(x, z, w, h, d, y = -0.15 * h, mossy = false, random = rand) {
+  function boulder(x: number, z: number, w: number, h: number, d: number, y = -0.15 * h, mossy = false, random = rand) {
     if (abs(z + 2.4) < 0.84 && (abs(x + 2.17) < 0.91 || abs(x - 3.69) < 0.9)) h = Math.min(h, 0.71 - y)
     const g = rock.clone().scale(w, h, d)
     const { position: p, uv } = g.attributes
@@ -170,7 +211,7 @@ export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, 
     ;(mossy ? green : stones).add(g, x, y + height(z), z, [k, k, k], turn * random(), (random() - 0.5) * 0.12)
   }
 
-  function tree(x, z, r, main = false, random = rand) {
+  function tree(x: number, z: number, r: number, main = false, random = rand) {
     const y = height(z),
       near = z > -14 && Math.hypot(x, z) < 16,
       rich = near && !simple
@@ -276,7 +317,7 @@ export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, 
     [5.24, -14.2, 1.06],
     [-1.57, -12.68, 0.36],
   ])
-    tree(...p)
+    tree(p[0], p[1], p[2])
   for (let i = 0; i < (simple ? 76 : 144); i++) {
     const x = (rand() - 0.5) * 55,
       z = -15 - rand() * 36
@@ -303,7 +344,11 @@ export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, 
       const a = x + (i - 2) * 0.105,
         b = z + rand() * 0.42,
         len = l * (0.57 + 0.49 * rand())
-      const point = (t) => [a + 0.16 * sin(3 * t + x) - 0.14 * t, y - t * len, b + 0.08 * sin(6 * t + x)]
+      const point = (t: number): [number, number, number] => [
+        a + 0.16 * sin(3 * t + x) - 0.14 * t,
+        y - t * len,
+        b + 0.08 * sin(6 * t + x),
+      ]
       wood.add(
         limb([point(0), point(0.33), point(0.67), point(1)], [0.022, 0.016, 0.012, 0.005], 5, i),
         0,
@@ -341,7 +386,11 @@ export function forest({ group, simple, rock, boulder: cliffRock, cliff, stone, 
     [0.65, 3.88, -10.87, 1.39],
     [1.05, 3.24, -10.35, 1.22],
   ]) {
-    const point = (t) => [x + 0.18 * sin(3.8 * t + x), y - t * length, z + 0.16 * sin(2.9 * t)]
+    const point = (t: number): [number, number, number] => [
+      x + 0.18 * sin(3.8 * t + x),
+      y - t * length,
+      z + 0.16 * sin(2.9 * t),
+    ]
     wood.add(
       limb([point(0), point(0.28), point(0.64), point(1)], [0.035, 0.017, 0.011, 0.004], 5, x),
       0,

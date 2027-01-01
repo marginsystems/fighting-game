@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Grove } from './surfaces.ts'
+import type { Textures, Slam } from '../options.ts'
 import * as THREE from 'three'
 import { clamp, smooth } from '../../math.ts'
 import { sedges } from './sedges.ts'
@@ -26,7 +27,7 @@ const beds = [
 ]
 const near = [-2.21, 3.93, 1.64, -4.15, -0.56, 2.79, -3.23, 0.72]
 
-function plant(mesh, fronds) {
+function plant(mesh: THREE.InstancedMesh, fronds: boolean) {
   const pose = new THREE.Object3D()
   let seed = fronds ? 207 : 480
   const random = () => {
@@ -56,7 +57,7 @@ function plant(mesh, fronds) {
   }
 }
 
-function clusters(mesh, kind) {
+function clusters(mesh: THREE.InstancedMesh, kind: number) {
   const pose = new THREE.Object3D()
   const yard = [
     [-1.67, -1.94],
@@ -193,13 +194,25 @@ const fragment = `
   }
 `
 
-export function undergrowth({ group, simple, uniforms, fern, grass, meadow = [], textures }) {
+interface Foliage extends Grove {
+  fern: THREE.BufferGeometry
+  grass: THREE.BufferGeometry
+  meadow?: THREE.BufferGeometry[]
+  textures: Textures
+}
+interface Undergrowth {
+  slam(options?: Slam): void
+  update(dt?: number): void
+  reset(): void
+  dispose(): void
+}
+export function undergrowth({ group, simple, uniforms, fern, grass, meadow = [], textures }: Foliage): Undergrowth {
   const hits = Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 2, 0))
-  const cost = (g) => (g.index || g.attributes.position).count / 3
+  const cost = (g: THREE.BufferGeometry) => (g.index || g.attributes.position).count / 3
   const limit = simple ? 22999 : 69999
   const ferns = Math.min(simple ? 13 : 40, Math.floor((0.46 * limit) / cost(fern)))
   const tufts = Math.min(simple ? 43 : 130, Math.floor((limit - ferns * cost(fern)) / cost(grass)))
-  function patch(name, geometry, n, species = -1) {
+  function patch(name: string, geometry: THREE.BufferGeometry, n: number, species = -1) {
     const multisampled = { value: 0 }
     const material = new THREE.ShaderMaterial({
       defines: { ...(!simple && { DETAIL: 1 }), ...(species >= 0 && species < 2 && { BLOSSOM: 1 }) },
@@ -218,7 +231,7 @@ export function undergrowth({ group, simple, uniforms, fern, grass, meadow = [],
     const mesh = new THREE.InstancedMesh(geometry, material, n)
     mesh.name = 'Shrine ' + name
     mesh.onBeforeRender = (renderer) => {
-      multisampled.value = renderer.getRenderTarget()?.samples > 0 ? 1 : 0
+      multisampled.value = (renderer.getRenderTarget()?.samples ?? 0) > 0 ? 1 : 0
     }
     if (species < 0) plant(mesh, name === 'fern')
     else clusters(mesh, species)
@@ -229,7 +242,7 @@ export function undergrowth({ group, simple, uniforms, fern, grass, meadow = [],
   meshes.push(sedges({ group, simple, uniforms: { ...uniforms, landings: { value: hits } } }))
   meadow.forEach((g, i) => meshes.push(patch('meadow', g, (simple ? [8, 12, 8, 7] : [16, 31, 21, 16])[i], i)))
   return {
-    slam({ x = 0, z = 0, power = 1 } = {}) {
+    slam({ x = 0, z = 0, power = 1 }: { x?: number; z?: number; power?: number } = {}) {
       const hit = hits.reduce((old, p) => (p.z > old.z ? p : old))
       if (hit.z > 0.88) hit.set(x, z, 0, clamp(power, 0, 1.42))
     },

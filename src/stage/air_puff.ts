@@ -1,13 +1,13 @@
-// @ts-nocheck
+import type { DataTexture } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
-import { chance } from '../math.ts'
+import { chance, smoother } from '../math.ts'
 import { loadPicture } from './pictures.ts'
 
-const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10)
-let tiles = null,
-  clouds = null
+let tiles: DataTexture | null = null,
+  clouds: Promise<THREE.Texture> | null = null
 
-function layer(n, p, dice, add) {
+function layer(n: number, p: number, dice: Chance, add: (a0: number, a1: number) => void) {
   const gx = new Float32Array(p * p),
     gy = new Float32Array(p * p)
   for (let i = 0; i < p * p; i++) {
@@ -19,14 +19,14 @@ function layer(n, p, dice, add) {
     const fy = (y * p) / n,
       iy = Math.floor(fy),
       v = fy - iy,
-      sv = fade(v),
+      sv = smoother(v),
       y0 = iy * p,
       y1 = ((iy + 1) % p) * p
     for (let x = 0; x < n; x++) {
       const fx = (x * p) / n,
         ix = Math.floor(fx),
         u = fx - ix,
-        su = fade(u),
+        su = smoother(u),
         x1 = (ix + 1) % p,
         a = y0 + ix,
         b = y0 + x1,
@@ -41,7 +41,7 @@ function layer(n, p, dice, add) {
     }
   }
 }
-function even(a) {
+function even(a: Float32Array) {
   let lo = 1e9,
     hi = -1e9
   for (const v of a) {
@@ -53,7 +53,7 @@ function even(a) {
   return a
 }
 
-export function noiseTexture() {
+export function noiseTexture(): DataTexture {
   if (tiles) return tiles
   const n = 256,
     dice = chance(411),
@@ -65,21 +65,21 @@ export function noiseTexture() {
     out = new Uint8Array(px * 4)
   for (let o = 0; o < 5; o++) {
     const k = 0.5 ** (o * 0.95)
-    layer(n, 4 << o, dice, (i, v) => {
+    layer(n, 4 << o, dice, (i, v: number) => {
       r[i] += v * k
     })
-    layer(n, 5 << o, dice, (i, v) => {
+    layer(n, 5 << o, dice, (i, v: number) => {
       g[i] += v * k
     })
     if (o < 4)
-      layer(n, 4 << o, dice, (i, v) => {
+      layer(n, 4 << o, dice, (i, v: number) => {
         const w = 1 - Math.min(1, Math.abs(v) * 2.2)
         a[i] += w * w * k
       })
   }
   const c = 9,
-    cx = [],
-    cy = []
+    cx: number[] = [],
+    cy: number[] = []
   for (let i = 0; i < c * c; i++) {
     cx.push(dice() * 0.9 + 0.05)
     cy.push(dice() * 0.9 + 0.05)
@@ -124,7 +124,8 @@ export function noiseTexture() {
 }
 
 export const PUFFS = [3, 2]
-export const puffTexture = () => (clouds ||= loadPicture('tex/puffs.webp', { wrap: false, aniso: 1, four: true }))
+export const puffTexture = (): Promise<THREE.Texture> =>
+  (clouds ||= loadPicture('tex/puffs.webp', { wrap: false, aniso: 1, four: true }))
 
 export const DICE = `
 uint pcg(uint v) { uint s = v * 747796405u + 2891336453u, w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }

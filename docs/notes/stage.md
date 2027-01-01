@@ -595,6 +595,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/stage/shrine/guardian.ts
 
 - The sleeping guardian. Dimensions are in metres. The front of the carving faces +Z.
+- The roots and moss use clones with vertex colours. Copy the shader hooks intact. Three.js uses the source of `onBeforeCompile` in its default program cache key, and bound functions lose that distinction.
 - `guardianEyes`: The iris is cut by both lids. Its dark centre stays clear of the jade spilling onto the brow. All of it goes through the same haze as the stone.
 - `ray`: Transform the direction to the same space as the scan normal.
 - `gaze`: A convex polished inlay catches the bright opening above the spring.

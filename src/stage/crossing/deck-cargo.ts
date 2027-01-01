@@ -2,9 +2,9 @@ import * as T from 'three'
 import { grain, iron, ochre, oxide, shade } from './deck-joinery.ts'
 import type { Joinery, Pigment } from './deck-joinery.ts'
 
-type CargoWall = { wall: T.Group; side: number; angle: number; velocity: number }
+export type CargoWall = { wall: T.Group; side: number; angle: number; velocity: number }
 
-export function loadCargo(group: T.Group, { box, rod, pin, boards, rand, flush }: Joinery) {
+export function loadCargo(group: T.Group, { box, rod, pin, boards, rand, flush }: Joinery): CargoWall[] {
   const walls: CargoWall[] = []
   for (const side of [-1, 1]) {
     const wall = new T.Group()

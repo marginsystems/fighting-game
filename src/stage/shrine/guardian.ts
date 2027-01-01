@@ -1,11 +1,11 @@
-// @ts-nocheck
+import type { Material } from 'three'
 import * as THREE from 'three'
 
 const { abs, cos, sin, exp, PI } = Math
 const turn = PI * 2
-const bell = (x) => exp(-x * x)
-const ramp = (lo, hi, x) => THREE.MathUtils.smoothstep(x, lo, hi)
-const mix = (a, b, t) => a + (b - a) * t
+const bell = (x: number) => exp(-x * x)
+const ramp = (lo: number, hi: number, x: number) => THREE.MathUtils.smoothstep(x, lo, hi)
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 export const guardianEyes = `
 #ifdef GUARDIAN
@@ -49,8 +49,8 @@ vec3 eyesOnStone(vec3 p, vec3 stone, vec3 normal, vec3 view, vec3 colour) {
 #endif
 `
 
-function guardianStone(stone) {
-  if (!stone.isShaderMaterial) return stone
+function guardianStone(stone: Material) {
+  if (!(stone instanceof THREE.ShaderMaterial)) return stone
   return new THREE.ShaderMaterial({
     name: stone.name,
     vertexColors: true,
@@ -63,13 +63,18 @@ function guardianStone(stone) {
   })
 }
 
-function carving(material, name) {
-  const pos = [],
-    uv = [],
-    colors = [],
-    index = [],
-    seams = []
-  function surface(sides, rows, sample) {
+interface ShaderHooks {
+  onBeforeCompile: (this: Material, ...args: Parameters<Material['onBeforeCompile']>) => void
+  customProgramCacheKey: (this: Material) => string
+}
+
+function carving(material: Material, name: string) {
+  const pos: number[] = [],
+    uv: number[] = [],
+    colors: number[] = [],
+    index: number[] = [],
+    seams: number[] = []
+  function surface(sides: number, rows: number, sample: (u: number, v: number, j: number) => number[]) {
     const stride = sides + 1
     for (let j = 0; j <= rows; j++) {
       const start = pos.length / 3
@@ -112,8 +117,9 @@ function carving(material, name) {
     if (!mat.vertexColors) {
       mat = material.clone()
       mat.vertexColors = true
-      mat.onBeforeCompile = material.onBeforeCompile
-      mat.customProgramCacheKey = material.customProgramCacheKey
+      const hooks: ShaderHooks = material
+      mat.onBeforeCompile = hooks.onBeforeCompile
+      mat.customProgramCacheKey = hooks.customProgramCacheKey
     }
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = name
@@ -123,7 +129,7 @@ function carving(material, name) {
   return { surface, finish }
 }
 
-function face(u, v) {
+function face(u: number, v: number) {
   const h = u * 2 - 1,
     a = h * (1.63 + (PI - 1.63) * h ** 8)
   const y = 1.015 + 2.24 * v,
@@ -201,7 +207,7 @@ const crown = [
   [3.33, 0.03, 0.19, 0],
 ]
 
-function diadem(u, v, j) {
+function diadem(u: number, v: number, j: number) {
   const a = turn * (u - 0.5),
     [level, r, ao, relief] = crown[j]
   const lower = j < 12,
@@ -230,7 +236,7 @@ const bud = [
   [0.25, 0.128, 1],
   [0, 0.155, 0.95],
 ]
-function lotus(u, v, j) {
+function lotus(u: number, v: number, j: number) {
   const a = turn * u,
     [r, z, ao] = bud[j],
     y = 3.16 - 0.44 * r * cos(a)
@@ -265,7 +271,7 @@ const shoulders = [
   [1.302, 0.722, 0.633, 0.45],
   [1.777, 0.665, 0.62, 0.32],
 ]
-function robe(u, v, j) {
+function robe(u: number, v: number, j: number) {
   const a = turn * (u - 0.5),
     [y, w, r, ao] = shoulders[j]
   const fold = 0.073 * cos(13 * a + 3 * y) + 0.043 * sin(19 * a - y)
@@ -282,14 +288,14 @@ function robe(u, v, j) {
   ]
 }
 
-function branch(batch, points, sides, rows, wood) {
+function branch(batch: Carving, points: number[][], sides: number, rows: number, wood: boolean) {
   const path = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)))
   const frames = path.computeFrenetFrames(rows, false),
     length = path.getLength()
   const centre = new THREE.Vector3(),
     p = new THREE.Vector3()
-  batch.surface(sides, rows, (u, v, j) => {
-    const f = path.getUtoTmapping(v) * (points.length - 1),
+  batch.surface(sides, rows, (u: number, v: number, j) => {
+    const f = path.getUtoTmapping(v, 0) * (points.length - 1),
       k = Math.min(points.length - 2, Math.floor(f))
     const r = mix(points[k][3], points[k + 1][3], f - k),
       a = turn * u
@@ -370,7 +376,7 @@ const roots = [
   ],
 ]
 
-function ivy(tree, green, simple) {
+function ivy(tree: Carving, green: Carving, simple: boolean) {
   const trails = [
     [
       [-1.05, 3.4, 0.66],
@@ -423,7 +429,7 @@ function ivy(tree, green, simple) {
         p = curve.getPointAt(t)
       const a = (j % 2 ? 1 : -1) * (0.82 + 0.42 * sin(j * 9.5 + i * 2.7))
       const length = (0.184 + 0.063 * cos(i + j * 17.18)) * (1 - 0.52 * t)
-      green.surface(4, simple ? 2 : 3, (u, v) => {
+      green.surface(4, simple ? 2 : 3, (u: number, v: number) => {
         const r = length * sin(v * PI) * (0.46 - 0.2 * v)
         const d = r * cos(turn * u),
           l = length * v
@@ -440,8 +446,8 @@ function ivy(tree, green, simple) {
   }
 }
 
-function growth(batch, simple) {
-  const random = (seed) => 0.5 + 0.5 * sin(seed * 91.173)
+function growth(batch: Carving, simple: boolean) {
+  const random = (seed: number) => 0.5 + 0.5 * sin(seed * 91.173)
   const spots = [
     [-0.89, 3.57, 0.835, 0.321],
     [-0.414, 3.562, 1.109, 0.264],
@@ -463,7 +469,7 @@ function growth(batch, simple) {
       const r = spread * (n === 0 ? 0.766 : 0.459)
       const cx = x + (n === 0 ? 0 : spread * (random(seed) - 0.5) * 1.63)
       const cy = y + spread * (random(seed + 91) - 0.5) * 0.372
-      batch.surface(simple ? 7 : 9, simple ? 4 : 5, (u, v) => {
+      batch.surface(simple ? 7 : 9, simple ? 4 : 5, (u: number, v: number) => {
         const a = turn * u,
           b = PI * (v - 0.5),
           h = sin(b)
@@ -474,7 +480,13 @@ function growth(batch, simple) {
   }
 }
 
-export function createGuardian({ simple, stone, bark, moss }) {
+interface GuardianOptions {
+  simple: boolean
+  stone: Material
+  bark: Material
+  moss: Material
+}
+export function createGuardian({ simple, stone, bark, moss }: GuardianOptions): THREE.Group {
   const group = new THREE.Group()
   group.name = 'Sleeping guardian'
   group.position.set(-3.25, 0, -6.1)
@@ -487,7 +499,7 @@ export function createGuardian({ simple, stone, bark, moss }) {
   idol.surface(simple ? 24 : 48, bud.length - 1, lotus)
   idol.surface(simple ? 48 : 88, shoulders.length - 1, robe)
   for (const side of [-1, 1]) {
-    idol.surface(simple ? 12 : 22, simple ? 11 : 19, (u, v) => {
+    idol.surface(simple ? 12 : 22, simple ? 11 : 19, (u: number, v: number) => {
       const a = turn * u,
         b = PI * (v - 0.5),
         r = cos(b)
@@ -504,7 +516,7 @@ export function createGuardian({ simple, stone, bark, moss }) {
         0.243,
       ]
     })
-    const hoop = []
+    const hoop: number[][] = []
     for (let i = 0; i <= 10; i++) {
       const a = (turn * i) / 10
       hoop.push([side * (1.015 + 0.15 * sin(a)), 1.505 + 0.277 * cos(a), 0.257 + 0.087 * sin(a), 0.068])
@@ -517,3 +529,4 @@ export function createGuardian({ simple, stone, bark, moss }) {
   group.add(idol.finish(), tree.finish(), green.finish())
   return group
 }
+type Carving = ReturnType<typeof carving>

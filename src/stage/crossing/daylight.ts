@@ -1,6 +1,12 @@
+import type { Post } from '../../view/post.ts'
+import type { Stage, Lights } from '../options.ts'
 import * as T from 'three'
 
-export function daylight(group: T.Group, low: boolean) {
+interface Daylight {
+  lights: Lights
+  update(hot: number, cool: number, rim: number): void
+}
+export function daylight(group: T.Group, low: boolean): Daylight {
   const key = new T.DirectionalLight(0xffe2bc)
   key.castShadow = true
   key.shadow.mapSize.setScalar(low ? 1024 : 2048)
@@ -31,13 +37,10 @@ export function daylight(group: T.Group, low: boolean) {
   }
 }
 
-type Lens = { open: number; focus: number }
-type View = { stage: unknown; post: { high: boolean; lens: Lens; u: { uGlow: { value: number } }; behind: T.Vector3 } }
-
 export function focusPull(low: boolean) {
-  let lens: Lens | undefined
-  return (stage: unknown) => {
-    const world = (globalThis.window as (Window & { world?: View }) | undefined)?.world
+  let lens: Post['lens'] | undefined
+  return (stage: Stage): void => {
+    const world = globalThis.window?.world
     if (low || !world || world.stage !== stage || !world.post?.high) return
     const post = world.post
     if (lens !== post.lens) {
@@ -48,25 +51,5 @@ export function focusPull(low: boolean) {
       post.behind.z = 0.035
     }
     if (lens.open === 1.65 && post.behind.x > 0) lens.focus = post.behind.x + 0.12
-  }
-}
-
-export function disposeScene(group: T.Group) {
-  group.removeFromParent()
-  const used = new Set<T.Material>()
-  const geometries = new Set<T.BufferGeometry>()
-  group.traverse((o) => {
-    if (o instanceof T.Mesh || o instanceof T.Sprite) {
-      if (o instanceof T.Mesh) geometries.add(o.geometry)
-      const material: T.Material | T.Material[] = o.material
-      if (Array.isArray(material)) material.forEach((m) => used.add(m))
-      else used.add(material)
-    }
-    if (o instanceof T.InstancedMesh) o.dispose()
-  })
-  for (const g of geometries) g.dispose()
-  for (const m of used) {
-    if ('map' in m && m.map instanceof T.CanvasTexture) m.map.dispose()
-    m.dispose()
   }
 }

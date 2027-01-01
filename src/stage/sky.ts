@@ -1,10 +1,10 @@
-// @ts-nocheck
+import { hasPixels } from './pictures.ts'
 import * as THREE from 'three'
 import { U, AIR } from './shade.ts'
 import L from './layout.json'
 
 const WORKS = { wide: 90, low: -3, high: 22.3, light: 2.5 },
-  f = (x) => Number(x).toFixed(4),
+  f = (x: number) => Number(x).toFixed(4),
   TALL = f(WORKS.high - WORKS.low)
 export const SKY = `
 uniform sampler2D tSky, tWorks; uniform float uSky, uWorks;
@@ -22,13 +22,24 @@ vec3 outside(vec3 d, float blur) {
 }
 `
 
-export function createSky(picture, works) {
+type SkyUniforms = {
+  tSky: { value: THREE.Texture }
+  uSky: { value: number }
+  tWorks: { value: THREE.Texture }
+  uWorks: { value: number }
+}
+interface Sky {
+  dome: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>
+  uniforms: SkyUniforms
+  dispose(): void
+}
+export function createSky(picture: THREE.Texture, works: THREE.Texture): Sky {
   const uniforms = {
     ...U,
     tSky: { value: picture },
     uSky: { value: L.sky.gain * 0.95 },
     tWorks: { value: works },
-    uWorks: { value: works?.image?.width > 1 ? WORKS.light : 0 },
+    uWorks: { value: hasPixels(works) ? WORKS.light : 0 },
   }
   const material = new THREE.ShaderMaterial({
     name: 'stage sky',

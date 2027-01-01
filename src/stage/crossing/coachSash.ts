@@ -2,7 +2,7 @@ import type { Builder } from './coachBuilder.ts'
 import type { CoachWindow } from './coachLayout.ts'
 import { brass, bronze, shadow } from './coachLivery.ts'
 
-export function sash(b: Builder, { x, width }: CoachWindow, paint: number, low: boolean) {
+export function sash(b: Builder, { x, width }: CoachWindow, paint: number, low: boolean): void {
   const { sheet, plate, box } = b
   const columns = low ? 6 : 12
   const point = (u: number) => x + (u - 0.5) * width

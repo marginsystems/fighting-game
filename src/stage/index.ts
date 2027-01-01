@@ -1,4 +1,12 @@
-// @ts-nocheck
+import { isMesh } from '../geometry.ts'
+import type { StageOptions, Stage, StageNodes, StageFrame } from './options.ts'
+export type { Stage } from './options.ts'
+import { change, flashesAt, mood } from './frame.ts'
+import type { Bake } from './bake.ts'
+import { readBake } from './bake.ts'
+import { clamp } from '../math.ts'
+import type { Mesh } from 'three'
+import type { Box3, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -13,37 +21,31 @@ import { createSky } from './sky.ts'
 import { createLight, onFighters, opened } from './light.ts'
 import { zones, turn, FLOOR } from './order.ts'
 
-const BASE = import.meta.env?.BASE_URL || './',
-  part = import.meta.glob([
-    './molten.ts',
-    './air.ts',
-    './crowd.ts',
-    './gears.ts',
-    './flood.ts',
-    './hammer.ts',
-    './furnace.ts',
-    './crane.ts',
-    './fire.ts',
-  ]),
-  use = (n) =>
-    part[`./${n}.ts`]
-      ? part[`./${n}.ts`]().catch((e) => (console.warn('stage: without', n, e.message), {}))
-      : Promise.resolve({})
+const BASE = import.meta.env?.BASE_URL || './'
+async function use<T>(name: string, loaded: Promise<T>): Promise<Partial<T>> {
+  try {
+    return await loaded
+  } catch (e) {
+    console.warn('stage: without', name, e)
+    return {}
+  }
+}
 const LIVE = { key: 5, pour: 7, door: 2, moon: 6 }
-const get = (n, how) =>
+const get = <T>(n: string, read: (response: Response) => Promise<T>) =>
     again(() => fetch(`${BASE}stage/${n}`))
-      .then((r) => (r.ok ? r[how]() : null))
+      .then((r) => (r.ok ? read(r) : null))
       .catch(() => null),
-  clamp = THREE.MathUtils.clamp,
   damp = THREE.MathUtils.damp
 
-const blurred = (renderer, make) => {
-  const gen = new THREE.PMREMGenerator(renderer),
-    env = make(gen)
-  gen.dispose()
-  return env
+const blurred = (renderer: WebGLRenderer, make: (gen: THREE.PMREMGenerator) => THREE.WebGLRenderTarget) => {
+  const gen = new THREE.PMREMGenerator(renderer)
+  try {
+    return make(gen)
+  } finally {
+    gen.dispose()
+  }
 }
-function reflections(renderer, pic, bake, into) {
+function reflections(renderer: WebGLRenderer, pic: THREE.Texture, bake: Bake | null, into?: THREE.WebGLRenderTarget) {
   const w = 1024,
     h = 512,
     rt = new THREE.WebGLRenderTarget(w, h, {
@@ -84,18 +86,17 @@ function reflections(renderer, pic, bake, into) {
 const home = U.uFogHot.value.clone(),
   mouths = U.uPitCol.value.map((c) => c.clone())
 const LANES = {
-  crossing: async (o) => (await import('./crossing/index.ts')).createCrossing(o),
-  'night-market': async (o) => (await import('./night-market/index.ts')).createNightMarket(o),
+  crossing: async (o: StageOptions) => (await import('./crossing/index.ts')).createCrossing(o),
+  'night-market': async (o: StageOptions) => (await import('./night-market/index.ts')).createNightMarket(o),
 }
-interface StageOptions {
-  renderer?: THREE.WebGLRenderer
-  quality?: string
-  reflection?: THREE.WebGLRenderTarget | null
-  id?: string | null
-}
-export async function createStage({ renderer, quality = 'high', reflection = null, id = null }: StageOptions = {}) {
+export async function createStage({
+  renderer,
+  quality = 'high',
+  reflection = null,
+  id = null,
+}: StageOptions): Promise<Stage> {
   const choice = id || stageChoice()
-  if (LANES[choice]) {
+  if (choice === 'crossing' || choice === 'night-market') {
     try {
       const lane = await LANES[choice]({ renderer, quality, reflection })
       if (!id) mountChoice(choice)
@@ -116,48 +117,38 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   const group = new THREE.Group()
   group.name = 'stage'
   const low = quality === 'low',
-    bake = await get('bake.json', 'json')
-  const [
-    gltf,
-    dots,
-    grid,
-    raw,
-    picture,
-    night,
-    works,
-    molten,
-    air,
-    flood_,
-    crowd_,
-    gears_,
-    hammer_,
-    furnace_,
-    crane_,
-    fire,
-  ] = await Promise.all([
-    again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch(
-      (e) => (console.warn('stage: without the built place', e.message), null),
-    ),
-    get('dots.bin', 'arrayBuffer'),
-    get('grid.json', 'json'),
-    get('field.bin', 'arrayBuffer'),
-    bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null,
-    loadPicture('sky.webp', { aniso: 1, mips: false }),
-    loadPicture('works.webp', { wrap: false, aniso: 4 }),
-    use('molten'),
-    use('air')
-      .then((m) => m.createAir?.({ quality, simple }))
-      .catch((e) => (console.warn('stage: without the air', e.message), null)),
-    use('flood'),
-    use('crowd'),
-    use('gears'),
-    use('hammer'),
-    use('furnace'),
-    use('crane'),
-    use('fire')
-      .then((m) => m.createFire?.())
-      .catch((e) => (console.warn('stage: without the flames', e.message), null)),
-  ])
+    bake = await get('bake.json', async (r) => readBake(await r.json()))
+  const [gltf, dots, raw, picture, night, works, molten, air, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] =
+    await Promise.all([
+      again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch(
+        (e: unknown) => (
+          console.warn('stage: without the built place', e instanceof Error ? e.message : String(e)),
+          null
+        ),
+      ),
+      get('dots.bin', (r) => r.arrayBuffer()),
+      get('field.bin', (r) => r.arrayBuffer()),
+      bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null,
+      loadPicture('sky.webp', { aniso: 1, mips: false }),
+      loadPicture('works.webp', { wrap: false, aniso: 4 }),
+      use('molten', import('./molten.ts')),
+      use('air', import('./air.ts'))
+        .then((m) => m.createAir?.({ quality, simple }))
+        .catch(
+          (e: unknown) => (console.warn('stage: without the air', e instanceof Error ? e.message : String(e)), null),
+        ),
+      use('flood', import('./flood.ts')),
+      use('crowd', import('./crowd.ts')),
+      use('gears', import('./gears.ts')),
+      use('hammer', import('./hammer.ts')),
+      use('furnace', import('./furnace.ts')),
+      use('crane', import('./crane.ts')),
+      use('fire', import('./fire.ts'))
+        .then((m) => m.createFire?.())
+        .catch(
+          (e: unknown) => (console.warn('stage: without the flames', e instanceof Error ? e.message : String(e)), null),
+        ),
+    ])
   if (id && !(gltf && bake && raw && dots && picture)) {
     for (const p of [picture, night, works, air, fire]) p?.dispose?.()
     pictures(null)
@@ -175,25 +166,27 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
           reflections(renderer, picture, bake, pmrem)
           picture.dispose()
         })
-        .catch((e) => console.warn('stage: without new reflections', e.message))
+        .catch((e: unknown) =>
+          console.warn('stage: without new reflections', e instanceof Error ? e.message : String(e)),
+        )
   }
   renderer.domElement?.addEventListener?.('webglcontextrestored', redraw)
   const light = createLight({ raw, bake }),
     sky = createSky(night, works),
     steel = await createSteel({ bake, env, sky: sky.uniforms, light, quality }),
     floor = await createFloor({ steel, bake, reflection, renderer, quality }),
-    nodes = {},
-    drop = []
+    nodes: StageNodes = {},
+    drop: THREE.Material[] = []
 
   const place = gltf?.scene || new THREE.Group()
   group.add(place, sky.dome)
-  const meshes = []
+  const meshes: [Mesh, string][] = []
   place.traverse((o) => {
-    const n = o.userData.name || o.name
-    if (o.isMesh) meshes.push([o, n])
+    const n = (typeof o.userData.name === 'string' && o.userData.name) || o.name
+    if (isMesh(o)) meshes.push([o, n])
     else if (n && n !== 'Scene') nodes[n] = o
   })
-  const box = {}
+  const box: Record<string, Box3> = {}
   place.updateMatrixWorld(true)
   for (const [o, n] of meshes) {
     const k = n.split('__')[0]
@@ -206,7 +199,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       fixed = node.startsWith('static'),
       at = bake?.dots?.[n],
       count = g.attributes.position.count,
-      ok = at && dots && at[1] === count
+      ok = at && dots && at[1] === count && at[0] + count * (fixed ? 6 : 1) <= dots.byteLength
     if (tag && fixed) {
       const a = new Uint8Array(count * 4).fill(ok ? 0 : 90),
         b = new Uint8Array(count * 4).fill(ok ? 0 : 60)
@@ -240,17 +233,19 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     if (fixed) {
       o.updateMatrix()
       o.matrixAutoUpdate = false
-    } else if (o.material.uniforms?.uRest) {
+    } else if (o.material instanceof THREE.ShaderMaterial && o.material.uniforms.uRest) {
       o.updateWorldMatrix(true, false)
-      o.material.uniforms.uRest.value.copy(o.matrixWorld)
+      const rest: unknown = o.material.uniforms.uRest.value
+      if (rest instanceof THREE.Matrix4) rest.copy(o.matrixWorld)
     }
   }
 
   if (!touch) {
-    const solid = []
+    const solid: Mesh[] = []
     place.updateMatrixWorld(true)
     place.traverse((o) => {
-      if (o.isMesh && !o.material.transparent && !floor.meshes.includes(o)) solid.push(o)
+      if (isMesh(o) && (Array.isArray(o.material) || !o.material.transparent) && !floor.meshes.includes(o))
+        solid.push(o)
     })
     for (const o of solid)
       if (o.name.startsWith('static')) zones(o, !o.name.includes('__paint'))
@@ -265,7 +260,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     floor.lay(o)
   }
 
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1] as const) {
     const o = new THREE.Mesh(
       new THREE.BoxGeometry(0.2, 0.4, 7.62),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(0.011, 0.009, 0.008) }),
@@ -280,8 +275,8 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     door = new THREE.DirectionalLight(0xffffff, LIVE.door),
     moon = new THREE.DirectionalLight(0xdde9ff, LIVE.moon)
   moon.userData.back = true
-  pour.color.setRGB(...L.pour.colour)
-  door.color.setRGB(...L.furnace.colour)
+  pour.color.fromArray(L.pour.colour)
+  door.color.fromArray(L.furnace.colour)
   key.castShadow = true
   key.shadow.mapSize.setScalar(low ? 1024 : 2048)
   Object.assign(key.shadow.camera, { left: -4.4, right: 4.4, top: 3.6, bottom: -2.4, near: 2, far: 22 })
@@ -295,9 +290,9 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
 
   const stream = molten.createPour?.({ quality }),
     crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, env, simple, sort: !touch })).catch(
-      (e) => (console.warn('stage: without the crowd', e.message), null),
+      (e: unknown) => (console.warn('stage: without the crowd', e instanceof Error ? e.message : String(e)), null),
     ),
-    gears = gears_.createGears?.(nodes, U),
+    gears = gears_.createGears?.(nodes),
     flood = flood_.createFlood?.(nodes, { quality }),
     hammer = hammer_.createHammer?.(nodes, U),
     furnace = furnace_.createFurnace?.(nodes, U),
@@ -333,11 +328,10 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     flash = 1,
     shake = 0
   const cold = key.color.clone(),
-    hot = new THREE.Color(0xff9a58),
-    flashAt = U.uFlashAt.value,
-    flashCol = U.uFlashCol.value
+    hot = new THREE.Color(0xff9a58)
 
-  const stage = {
+  const stage: Stage = {
+    place: 'foundry',
     group,
     env,
     field: light.field,
@@ -348,10 +342,10 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
     nodes,
     layout: L,
     lights: { key, pour, door, moon },
-    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null } = {}) {
+    update(dt = 0, real = dt, { camera, fighters = [], flashes = [], stroll = null }: StageFrame = {}) {
       time += dt
       U.uTime.value = time
-      for (const k in now) now[k] = damp(now[k], want[k], speed, real)
+      change(now, want, speed, real)
       stream?.update(dt, real)
       const f = stream
         ? stream.flicker
@@ -389,22 +383,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       key.position.set(kx - 4.6, 7.4, kz + 6.4)
       moon.target.position.set(kx, 0, kz)
       moon.position.set(kx, 0, kz).addScaledVector(U.uSkyDir.value, 12)
-      for (let i = 0; i < 4; i++) {
-        const s = flashes[i]
-        if (s) {
-          const a = s.at,
-            c = s.colour,
-            p = s.power ?? 1
-          flashAt[i].set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2], s.radius || 4)
-          const r = c.r ?? c[0],
-            g = c.g ?? c[1],
-            b = c.b ?? c[2]
-          flashCol[i].set(r * p, g * p, b * p)
-        } else {
-          flashCol[i].set(0, 0, 0)
-          flashAt[i].w = 0
-        }
-      }
+      flashesAt(U, flashes, true)
       lamps.forEach((l, i) => {
         if (!l.node) return
         const h = Math.min(dt, 0.033)
@@ -421,7 +400,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
           l.z - Math.sin(b) * l.cord,
         )
       })
-      for (const s of [-1, 1]) {
+      for (const s of [-1, 1] as const) {
         const w = walls[s]
         if (!w.node) continue
         const n = Math.max(1, Math.ceil(dt / 0.006))
@@ -433,16 +412,16 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
         w.node.position.x = w.home + s * Math.abs(w.x) * 0.1
       }
       shake = damp(shake, 0, 3, dt)
-      gears?.update(dt, real)
+      gears?.update(dt)
       flood?.update(real)
-      hammer?.update(dt, real)
-      furnace?.update(dt, real)
+      hammer?.update(dt)
+      furnace?.update(dt)
       fire?.update(dt, furnace?.fire)
-      crane?.update(dt, real)
+      crane?.update(dt)
       crowd?.update(dt, real, { x, camera })
-      air?.update(dt, real, { camera, x })
+      air?.update(dt, real, { camera })
     },
-    slam({ x = 0, z = 0, power = 1 } = {}) {
+    slam({ x = 0, z = 0, power = 1 }: { x?: number; z?: number; power?: number } = {}) {
       const p = Math.min(power, 1.6)
       floor.ripple(x, z, p)
       air?.slam(x, p, z)
@@ -456,7 +435,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       shake = Math.max(shake, p)
       crowd?.slam?.({ power: p })
     },
-    wall({ side = 1, y = 1, power = 1 } = {}) {
+    wall({ side = 1, power = 1 }: { side?: number; y?: number; power?: number } = {}) {
       const s = side < 0 ? -1 : 1,
         p = Math.min(power, 3) / 3,
         w = walls[s]
@@ -468,16 +447,15 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       floor.ripple(s * 5, 0, p * 0.6)
       return 0
     },
-    gust({ x = 0, dir = 1, power = 1 } = {}) {
+    gust({ x = 0, dir = 1, power = 1 }: { x?: number; dir?: number; power?: number } = {}) {
       air?.gust?.(x, dir, power)
     },
-    crowd(name, amount = 1) {
+    crowd(name: string, amount = 1) {
       crowd?.mood?.(name, amount)
     },
     mood(name = 'fight', amount = 1) {
-      const t = MOODS[name] || MOODS.fight
-      want = {}
-      for (const k in now) want[k] = MOODS.fight[k] + (t[k] - MOODS.fight[k]) * amount
+      want = { ...MOODS.fight }
+      mood(want, MOODS, name, amount)
       speed = name === 'super' ? 16 : name === 'finish' ? 5 : 6
     },
     props: { gears: gears?.api, hammer: hammer?.api, furnace: furnace?.api, crane: crane?.api, flood: flood?.api },
@@ -486,7 +464,7 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       Object.assign(now, want)
       floor.still()
       for (const l of lamps) l.a = l.b = l.va = l.vb = 0
-      for (const s of [-1, 1]) walls[s].x = walls[s].v = 0
+      for (const s of [-1, 1] as const) walls[s].x = walls[s].v = 0
       gears?.reset()
       flood?.reset()
       hammer?.reset()
@@ -513,11 +491,13 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
       drop[0]?.dispose()
       for (const l of [key, pour, door, moon]) l.dispose()
       pmrem.dispose()
-      place.traverse((o) => o.geometry?.dispose())
+      place.traverse((o) => {
+        if (isMesh(o)) o.geometry.dispose()
+      })
     },
   }
   if (hammer)
-    hammer.onHit = (p) => {
+    hammer.onHit = (p: number) => {
       stream?.strike?.(p)
       lamps.forEach((l) => {
         l.va += 0.05 * p * (Math.random() - 0.3)
@@ -527,5 +507,3 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   stage.update(0, 0)
   return stage
 }
-
-export type Stage = Awaited<ReturnType<typeof createStage>>

@@ -1,10 +1,11 @@
-// @ts-nocheck
+import type { Uniforms } from '../options.ts'
+import type { CatmullRomCurve3, CylinderGeometry, LineCurve3, TubeGeometry } from 'three'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export const lanterns = []
-const cords = []
-function hang(x, y, z, r, tone, drop = 0.4) {
+export const lanterns: { x: number; y: number; z: number; r: number; colour: number[]; drop: number }[] = []
+const cords: (LineCurve3 | CatmullRomCurve3)[] = []
+function hang(x: number, y: number, z: number, r: number, tone: number, drop = 0.4) {
   const colour = [
     [1, 0.079, 0.018],
     [1, 0.325, 0.052],
@@ -20,14 +21,14 @@ for (const [i, x] of [-6.83, -5.24, -4.03, -2.84, -1.1, 2.69, 3.38, 4.96, 5.92, 
   hang(x, y, -2.33, r, [0, 1, 2, 0, 1, 0, 2, 3, 1, 0][i], drop)
   cords.push(new THREE.LineCurve3(new THREE.Vector3(x, y + drop, -2.33), new THREE.Vector3(x, 2.46, -2.73)))
 }
-function aboveLane(x, y, r, tone) {
+function aboveLane(x: number, y: number, r: number, tone: number) {
   const anchor = 5.21 - 1.67 * (1 - (x / 7.5) ** 2)
   hang(x, y, 1.63, r, tone, anchor - y)
 }
 aboveLane(-1.46, 3.07, 0.237, 2)
 aboveLane(1.47, 3.09, 0.233, 1)
-function strand(x0, x1, y, z, sag, count, dz, r) {
-  const point = (u) => [x0 + (x1 - x0) * u, y - 4 * sag * u * (1 - u), z + dz * u]
+function strand(x0: number, x1: number, y: number, z: number, sag: number, count: number, dz: number, r: number) {
+  const point = (u: number) => [x0 + (x1 - x0) * u, y - 4 * sag * u * (1 - u), z + dz * u]
   cords.push(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new THREE.Vector3(...point(i / 8)))))
   for (let i = 1; i < count; i++) {
     const [x, y0, z0] = point(i / count)
@@ -58,16 +59,29 @@ for (const side of [-1, 1]) {
   for (let i = 0; i < 6; i++) hang(side * 6.38, 2.55, -1.2 + i * 1.21, 0.224, i % 3, 0.56)
 }
 
-function painted(g, rgb) {
+function painted(g: CylinderGeometry | TubeGeometry, rgb: number[]) {
   const a = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
-  for (let i = 0; i < a.count; i++) a.setXYZ(i, ...rgb)
+  for (let i = 0; i < a.count; i++) a.setXYZ(i, rgb[0], rgb[1], rgb[2])
   g.setAttribute('color', a)
   return g
 }
 
-export function hangLanterns({ group, materials, uniforms, simple }) {
-  const { PI, sin, cos } = Math
-  const fittings = [],
+interface LanternOptions {
+  group: THREE.Group
+  materials: Record<string, THREE.Material>
+  uniforms: Uniforms & { clock: { value: number }; sources: { value: THREE.Vector3[] } }
+  simple: boolean
+}
+interface Lanterns {
+  update: (dt: number) => void
+  mesh: THREE.InstancedMesh<THREE.LatheGeometry, THREE.ShaderMaterial>
+  tap(i: number, direction: number): void
+  shake(x: number, power: number): void
+  reset(): void
+}
+export function hangLanterns({ group, materials, uniforms, simple }: LanternOptions): Lanterns {
+  const { sin, cos } = Math
+  const fittings: (CylinderGeometry | TubeGeometry)[] = [],
     brass = [1.3, 1.05, 0.56],
     black = [0.18, 0.092, 0.048],
     silk = [1.3, 0.075, 0.019]
@@ -77,7 +91,7 @@ export function hangLanterns({ group, materials, uniforms, simple }) {
       [0.51, 1.22, 0.046, brass],
       [0.39, 1.3, 0.12, black],
       [0.36, 1.37, 0.05, brass],
-    ]) {
+    ] as const) {
       fittings.push(painted(new THREE.CylinderGeometry(radius, radius, h, 12).translate(0, side * y, 0), colour))
     }
   }
@@ -86,10 +100,12 @@ export function hangLanterns({ group, materials, uniforms, simple }) {
     [0.1, 0.1, 0.14, -1.73, brass],
     [0.064, 0.117, 0.6, -2.09, silk],
     [0.08, 0.08, 0.036, -1.9, brass],
-  ]) {
+  ] as const) {
     fittings.push(painted(new THREE.CylinderGeometry(r, b, h, 8).translate(0, y, 0), c))
   }
-  const wire = cords.map((c) => painted(new THREE.TubeGeometry(c, c.isLineCurve3 ? 1 : 24, 0.009, 5, false), black))
+  const wire = cords.map((c) =>
+    painted(new THREE.TubeGeometry(c, c instanceof THREE.LineCurve3 ? 1 : 24, 0.009, 5, false), black),
+  )
   const strings = new THREE.InstancedMesh(
     painted(new THREE.CylinderGeometry(0.006, 0.006, 1, 5).translate(0, 0.5, 0), black),
     materials.metal,
@@ -179,7 +195,7 @@ export function hangLanterns({ group, materials, uniforms, simple }) {
     axis = new THREE.Vector3()
   const swings = lanterns.map(() => ({ a: 0, v: 0 }))
   lanterns.forEach(({ colour }, i) => shades.setColorAt(i, new THREE.Color(...colour)))
-  function update(dt) {
+  function update(dt: number) {
     const time = uniforms.clock.value
     const n = Math.max(1, Math.ceil(dt / 0.018)),
       h = dt / n
@@ -209,10 +225,10 @@ export function hangLanterns({ group, materials, uniforms, simple }) {
   return {
     update,
     mesh: shades,
-    tap(i, direction) {
+    tap(i: number, direction: number) {
       swings[i].v = THREE.MathUtils.clamp(swings[i].v + direction * 2.45, -2.65, 2.65)
     },
-    shake(x, power) {
+    shake(x: number, power: number) {
       swings.forEach((s, i) => {
         const d = lanterns[i].x - x
         s.v += (Math.sign(d || 1) * power * 1.36) / (1 + Math.abs(d) * 0.62 + Math.abs(lanterns[i].z) * 0.15)

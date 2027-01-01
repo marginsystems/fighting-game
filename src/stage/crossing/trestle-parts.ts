@@ -4,10 +4,36 @@ import type { RailMaterials } from './deck-joinery.ts'
 type Finish = THREE.MeshStandardMaterial | THREE.MeshBasicMaterial
 type Batch = { pos: number[]; uv: number[]; rgb: number[]; index: number[] }
 export type Point = [number, number, number]
-export type Fabrication = ReturnType<typeof fabrication>
+
 export const span = 24
 
-export function fabrication({ metal, wood, low }: RailMaterials) {
+export interface Fabrication {
+  steel: THREE.MeshStandardMaterial
+  timber: THREE.MeshStandardMaterial
+  amber: THREE.MeshBasicMaterial
+  beam: (
+    mat: Finish,
+    hex: THREE.ColorRepresentation,
+    from: Point,
+    to: Point,
+    height: number,
+    depth?: number,
+    primitive?: THREE.BoxGeometry | THREE.CylinderGeometry,
+  ) => void
+  block: (
+    mat: Finish,
+    hex: THREE.ColorRepresentation,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) => void
+  rod: (mat: Finish, hex: THREE.ColorRepresentation, a: Point, b: Point, diameter: number) => void
+  assemble: (group: THREE.Group) => void
+}
+export function fabrication({ metal, wood, low }: RailMaterials): Fabrication {
   const steel = new THREE.MeshStandardMaterial({
     ...metal,
     vertexColors: true,

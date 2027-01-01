@@ -3,7 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
 export type Random = () => number
 export const tau = 2 * Math.PI
 export const tile = 18.3
-export const bevel = (n: number, power: number) => Math.sign(n) * Math.abs(n) ** power
+export const bevel = (n: number, power: number): number => Math.sign(n) * Math.abs(n) ** power
 
 export class Stone {
   private readonly vertices: number[] = []
@@ -12,13 +12,13 @@ export class Stone {
   private readonly triangles: number[] = []
   private readonly seams: number[] = []
 
-  point(x: number, y: number, z: number, value: number, ochre: number, u: number, v: number) {
+  point(x: number, y: number, z: number, value: number, ochre: number, u: number, v: number): void {
     this.vertices.push(x, y, z)
     this.colour.push(value * 1.24, value * (0.67 + 0.36 * ochre), value * (0.54 + 0.5 * ochre))
     this.uv.push(u, v)
   }
 
-  ring(sides: number, start: boolean) {
+  ring(sides: number, start: boolean): void {
     const end = this.vertices.length / 3 - 1
     this.seams.push(end - sides, end)
     if (start) return
@@ -28,12 +28,12 @@ export class Stone {
     }
   }
 
-  cap(sides: number) {
+  cap(sides: number): void {
     const centre = this.vertices.length / 3 - 1
     for (let i = centre - sides - 1; i < centre - 1; i++) this.triangles.push(i, centre, i + 1)
   }
 
-  geometry() {
+  geometry(): BufferGeometry {
     const geometry = new BufferGeometry()
     geometry.setIndex(this.triangles)
     geometry.setAttribute('position', new Float32BufferAttribute(this.vertices, 3))

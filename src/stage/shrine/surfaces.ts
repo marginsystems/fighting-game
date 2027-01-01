@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { StageOptions, PavedSurface, Uniforms, StageFighter, Textures } from '../options.ts'
 import * as THREE from 'three'
 import { Lamps } from '../../fighter/shared/lamps.ts'
 import { OWN } from '../../fighter/shared/glsl.ts'
@@ -218,15 +218,40 @@ void main() {
 }
 `
 
-export function surfaces({ renderer, uniforms, textures, quality, simple, group, reflection }) {
+export interface Grove {
+  group: THREE.Group
+  uniforms: Uniforms
+  simple: boolean
+}
+interface SurfaceOptions extends Grove, StageOptions {
+  textures: Textures
+}
+interface GroveSurfaces extends PavedSurface {
+  stone: THREE.ShaderMaterial
+  cliff: THREE.ShaderMaterial
+  masonry: THREE.ShaderMaterial
+  bark: THREE.ShaderMaterial
+  rope: THREE.ShaderMaterial
+  moss: THREE.ShaderMaterial
+  litter: THREE.ShaderMaterial
+  leaves: THREE.ShaderMaterial
+}
+export function surfaces({
+  renderer,
+  uniforms,
+  textures,
+  quality = 'high',
+  simple,
+  group,
+  reflection,
+}: SurfaceOptions): GroveSurfaces {
   const lamps = quality === 'low' ? null : Lamps.of(renderer, quality)
   const size = new THREE.Vector2(),
     wake = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)),
     stand = [new THREE.Vector3(), new THREE.Vector3()]
   let cursor = 0
-  const materials = {}
-  function make(tag, map, tone = 0xffffff) {
-    const own = tag === 'ground' && lamps
+  function make(tag: string, map: string, tone = 0xffffff) {
+    const own = tag === 'ground' ? lamps : null
     const m = new THREE.ShaderMaterial({
       name: tag,
       vertexColors: true,
@@ -258,16 +283,18 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
       fragmentShader: fragment,
     })
     m.alphaToCoverage = tag === 'leaves'
-    return (materials[tag] = m)
+    return m
   }
-  make('stone', 'stone')
-  make('cliff', 'cliff')
-  make('masonry', 'masonry', 0xf1f6fc)
-  make('bark', 'bark', 0xe8eced)
-  make('rope', 'bark')
-  make('moss', 'ground', 0x9ddb60)
-  make('litter', 'ground')
-  make('leaves', 'sprig')
+  const materials = {
+    stone: make('stone', 'stone'),
+    cliff: make('cliff', 'cliff'),
+    masonry: make('masonry', 'masonry', 0xf1f6fc),
+    bark: make('bark', 'bark', 0xe8eced),
+    rope: make('rope', 'bark'),
+    moss: make('moss', 'ground', 0x9ddb60),
+    litter: make('litter', 'ground'),
+    leaves: make('leaves', 'sprig'),
+  }
   const plane = new THREE.PlaneGeometry(92, 104, 1, 520).rotateX(-Math.PI / 2)
   const p = plane.attributes.position,
     uv = plane.attributes.uv,
@@ -291,7 +318,7 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
     ...materials,
     ground,
     meshes: [ground],
-    update(dt, fighters) {
+    update(dt: number, fighters: StageFighter[]) {
       for (const w of wake) if (w.w && (w.z += dt) > 1.8) w.w = 0
       stand.forEach((p, i) => {
         const f = fighters[i]
@@ -299,7 +326,7 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
         else p.y = 10
       })
     },
-    ripple(x, z, power) {
+    ripple(x: number, z: number, power: number) {
       wake[cursor].set(x, z, 0, power)
       cursor = (cursor + 1) % wake.length
     },

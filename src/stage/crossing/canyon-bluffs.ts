@@ -1,3 +1,4 @@
+import type { BufferGeometry } from 'three'
 import { Stone, tau, tile, type Random } from './canyon-stone.ts'
 
 export type Bluff = [x: number, top: number, z: number, width: number, depth: number, base: number]
@@ -84,7 +85,7 @@ function column(stone: Stone, random: Random, low: boolean, shape: Bluff, profil
   stone.cap(n)
 }
 
-export function bluffs(random: Random, low: boolean, shapes: Bluff[]) {
+export function bluffs(random: Random, low: boolean, shapes: Bluff[]): BufferGeometry {
   const stone = new Stone()
   for (const shape of shapes) {
     const [x, top, z, width, depth, base] = shape

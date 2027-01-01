@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Uniforms } from '../options.ts'
+import type { Group } from 'three'
 import * as THREE from 'three'
 
 export const sun = new THREE.Vector3(0.506, 0.478, -0.719).normalize()
@@ -18,7 +19,7 @@ float canopy(vec3 p) {
 }
 `
 
-export function shade(group, uniforms) {
+export function shade(group: Group, uniforms: Uniforms): void {
   const m = new THREE.MeshBasicMaterial({ depthWrite: false, colorWrite: false, side: THREE.DoubleSide })
   const canopy = new THREE.Mesh(new THREE.PlaneGeometry(38, 40).rotateX(-Math.PI / 2), m)
   canopy.position.copy(sun).multiplyScalar(11)

@@ -1,31 +1,32 @@
-// @ts-nocheck
+import { capture, stageImages, type Device, type Reflections } from '../environment.ts'
+import type { Environment } from '../options.ts'
+import type { Group, Texture, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 
 const base = import.meta.env?.BASE_URL || './'
 const root = base + 'night-market/'
 
-export async function loadMarket(renderer, simple) {
+interface MarketFiles {
+  textures: Record<string, Texture>
+  bake: unknown
+  raw: ArrayBuffer
+  file: ArrayBuffer
+  near: ArrayBuffer | null
+}
+export async function loadMarket(renderer: Device, simple: boolean): Promise<MarketFiles> {
   const actors = import.meta.env?.kit ? root : base + 'stage/'
   const portrait = simple && !import.meta.env?.kit ? base + 'phone/' : actors
-  const loader = new THREE.TextureLoader(),
-    textures = {}
-  async function get(url, json = false) {
+  const { textures, image } = stageImages(renderer)
+  async function request(url: string) {
     const r = await fetch(url)
     if (!r.ok) throw Error('Night Market file unavailable ' + url)
-    return json ? r.json() : r.arrayBuffer()
+    return r
   }
-  async function image(name, url, srgb = false, repeat = false, crowd = false) {
-    const t = await loader.loadAsync(url)
-    t.flipY = !crowd
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace
-    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), repeat ? 16 : 4)
-    textures[name] = t
-  }
+  const get = async (url: string) => (await request(url)).arrayBuffer()
   const suffix = simple ? '-s.webp' : '.webp'
   const portraitSuffix = simple && import.meta.env?.kit ? '-s.webp' : '.webp'
   const [bake, raw, file, near] = await Promise.all([
-    get(root + 'bake.json', true),
+    request(root + 'bake.json').then(async (r): Promise<unknown> => r.json()),
     get(root + 'field.bin'),
     get(actors + 'crowd.bin'),
     simple ? null : get(actors + 'crowd_near.bin').catch(() => null),
@@ -41,7 +42,7 @@ export async function loadMarket(renderer, simple) {
   return { textures, bake, raw, file, near }
 }
 
-export function sky(group, renderer, texture, uniforms) {
+export function sky(group: Group, renderer: WebGLRenderer, texture: Texture, uniforms: Environment): Reflections {
   const dome = new THREE.Mesh(
     new THREE.BoxGeometry(10, 10, 10),
     new THREE.ShaderMaterial({
@@ -64,37 +65,5 @@ export function sky(group, renderer, texture, uniforms) {
       }`,
     }),
   )
-  dome.frustumCulled = false
-  dome.renderOrder = 4
-  const room = new THREE.Scene()
-  let env
-  function redraw() {
-    const gen = new THREE.PMREMGenerator(renderer),
-      old = env
-    const level = uniforms.gain.value,
-      blue = uniforms.blue.value
-    uniforms.gain.value = uniforms.blue.value = 1
-    room.add(dome)
-    try {
-      env = gen.fromScene(room, 0, 0.1, 100)
-      if (old && group.parent?.environment === old.texture) group.parent.environment = env.texture
-      old?.dispose()
-    } finally {
-      uniforms.gain.value = level
-      uniforms.blue.value = blue
-      group.add(dome)
-      gen.dispose()
-    }
-  }
-  redraw()
-  renderer.domElement.addEventListener('webglcontextrestored', redraw)
-  return {
-    get texture() {
-      return env.texture
-    },
-    dispose() {
-      renderer.domElement.removeEventListener('webglcontextrestored', redraw)
-      env.dispose()
-    },
-  }
+  return capture(group, renderer, dome, uniforms.gain, uniforms.blue)
 }

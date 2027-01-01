@@ -1,4 +1,10 @@
-// @ts-nocheck
+import { isMesh } from '../geometry.ts'
+import { clamp, ease } from '../math.ts'
+import { openCrowd, openMeshes, type Read, type CrowdMesh } from './people.ts'
+import { createPose, HOLD, type Actor, type WorkerClip } from './crowd-pose.ts'
+import type { WorkerLight } from './workers.ts'
+import type { Wall } from './options.ts'
+import type { DataTexture } from 'three'
 import * as THREE from 'three'
 import L from './layout.json'
 import { U, AIR, LIT, FLOOD } from './shade.ts'
@@ -7,16 +13,14 @@ import { loadPicture, again } from './pictures.ts'
 import { frontFirst, inRows, turn } from './order.ts'
 import { place, dress, clear, chance, MORE, GAIN, TWO, WIDE, gain } from './workers.ts'
 
-const BASE = import.meta.env?.BASE_URL || './',
-  clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
-  ease = (x) => x * x * (3 - 2 * x)
+const BASE = import.meta.env?.BASE_URL || './'
 const STRIDE = 0.275
 const CALM = ['stand', 'fold', 'talk', 'stand', 'no', 'fold'],
   WATCH = ['stand', 'fold', 'stand', 'no'],
   SIGNAL = ['stand', 'wave', 'fold', 'wave'],
   LEAN = ['rail', 'call', 'stand', 'rail', 'fold', 'call', 'talk', 'no'],
   LOUD = ['fist', 'shout', 'fist', 'box', 'clap', 'wave', 'both', 'shout'],
-  JOIN = {
+  JOIN: Record<string, string[]> = {
     cheer: ['jump', 'both', 'fist', 'both', 'clapup', 'jump', 'fist', 'both', 'clap'],
     chant: ['chant', 'chant', 'pair'],
     gasp: ['helm', 'gasp', 'ward', 'mouth', 'helm', 'ward', 'gasp'],
@@ -90,7 +94,6 @@ void main() {
   vec3 f = vec3(.04) + .96 * pow(1. - nv, 5.) * (1. - rough) * .6; if (shine.r > 0.) { f = shine * .30; glow += shine * (suit ? mix(1.05, 1.3, away) * mix(around(vAt, reflect(-v, n), rough), around(vAt, reflect(-v, wide), .85), mix(.33, .62, away)) : around(vAt, reflect(-v, n), rough)) * mix(1., shade, .75) * (inner ? .2 : 1.); }
   o = vec4(air(c * dif / 3.14159 + f * spe + glow, vAt), 1.); if (gone) discard;
 }`
-const HOLD = 1.75
 const HALO = {
   v: `in vec4 at; in vec4 tone; out vec2 vUv; out vec3 vAt, vTone; void main() { vUv = uv * 2. - 1.; vAt = at.xyz; vTone = tone.rgb * tone.a; vec4 p = viewMatrix * vec4(at.xyz, 1.); p.xyz *= 1. - .06 / length(p.xyz); p.xy += position.xy * at.w; gl_Position = tone.a <= 0. ? vec4(0., 0., 2., 1.) : projectionMatrix * p; }`,
   f: `precision highp float; in vec2 vUv; in vec3 vAt, vTone; out vec4 o; ${AIR} void main() { float r = length(vUv), k = max(1. - r, 0.); o = vec4(airAdd(vTone * (k * k * k * .08 + .20 * exp(-r * r * 40.)), vAt), 0.); }`,
@@ -100,10 +103,39 @@ const FOOT = {
   f: `precision highp float; in vec2 vUv; out vec4 o; void main() { float r = length(vUv * vec2(1., 1.25)); o = vec4(0., 0., 0., .72 * smoothstep(1., .15, r)); }`,
 }
 
-const glsl = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
+interface CrowdOptions {
+  renderer?: THREE.WebGLRenderer
+  quality?: string
+  simple?: boolean
+  sort?: boolean
+  layout?: typeof L
+  light?: WorkerLight
+  env?: THREE.Texture
+  U?: typeof U
+}
+interface CrowdRow {
+  mine: number[]
+  who: THREE.InstancedBufferAttribute
+  torch: THREE.InstancedBufferAttribute
+  g: THREE.InstancedBufferGeometry
+}
 
+const glsl = (o: THREE.ShaderMaterialParameters) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o })
+
+interface Crowd {
+  group: THREE.Group
+  people: Actor[]
+  clips: Record<string, WorkerClip>[]
+  mood(name: string, amount?: number): void
+  crowd(name: string, amount: number): void
+  jolt(side: number, power?: number): void
+  wall(side?: Wall | number, power?: number): void
+  slam(options?: { power?: number }): void
+  update(dt: number, _real?: number, options?: { x?: number; camera?: THREE.PerspectiveCamera }): void
+  reset(): void
+  dispose(): void
+}
 export async function createCrowd({
-  renderer,
   quality = 'high',
   simple = quality === 'low',
   sort = true,
@@ -111,37 +143,32 @@ export async function createCrowd({
   light,
   env,
   U: shared = U,
-} = {}) {
-  const get = (n) =>
-      again(() =>
-        fetch(`${BASE}stage/${n}`).then((r) => {
-          if (!r.ok) throw new Error(`${n} ${r.status}`)
-          return r.arrayBuffer()
-        }),
-      ),
-    open = (f) => {
-      const size = new Uint32Array(f, 0, 1)[0],
-        H = JSON.parse(new TextDecoder().decode(new Uint8Array(f, 4, size))),
-        at = 4 + size
-      if (H.types.some((t) => at + Math.max(t.index + t.triangles * 6, (t.rim || 0) + t.points) > f.byteLength))
-        throw new Error('the file is cut short')
-      return [H, (A, o, n) => new A(f, at + o, n)]
-    }
+}: CrowdOptions = {}): Promise<Crowd> {
+  const get = (n: string) =>
+    again(() =>
+      fetch(`${BASE}stage/${n}`).then((r) => {
+        if (!r.ok) throw new Error(`${n} ${r.status}`)
+        return r.arrayBuffer()
+      }),
+    )
+  const picture = (n: string) =>
+    loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4, four: n !== 'normal' })
   const closer = simple
     ? null
     : get('crowd_near.bin')
-        .then(open)
-        .catch((e) => {
-          console.warn('stage: without the finer workers', e.message || e)
+        .then(openMeshes)
+        .catch((e: unknown) => {
+          console.warn('stage: without the finer workers', e instanceof Error ? e.message : e)
+          return null
         })
   const loaded = await Promise.all([
     get('crowd.bin'),
-    ...['color', 'normal', 'mask'].map((n) =>
-      loadPicture(`crowd_${n}.webp`, { srgb: n === 'color', wrap: false, aniso: 4, four: n !== 'normal' }),
-    ),
+    picture('color'),
+    picture('normal'),
+    picture('mask'),
     closer,
-  ]).catch((e) => {
-    console.warn('stage: no crowd', e.message || e)
+  ]).catch((e: unknown) => {
+    console.warn('stage: no crowd', e instanceof Error ? e.message : e)
   })
   if (!loaded) {
     const no = () => {}
@@ -160,21 +187,21 @@ export async function createCrowd({
     }
   }
   const [file, tColour, tNormal, tMask, near] = loaded,
-    [H, read] = open(file),
-    [fine, readFine] = near || []
+    H = openCrowd(file),
+    read = H.read
   const B = H.bones.length,
     IX = Object.fromEntries(H.bones.map((n, i) => [n, i])),
     PART = Object.fromEntries(H.parts.map((n, i) => [n, i])),
-    FPS = H.fps
+    fine = near && near.types.length === H.types.length ? near : null
   const low = quality === 'low',
     rand = chance(20261224),
-    pick = (a) => a[Math.floor(rand() * a.length) % a.length],
+    pick = (a: string[]) => a[Math.floor(rand() * a.length) % a.length],
     group = new THREE.Group()
   group.name = 'crowd'
-  const people = place(layout, H.types, rand, { low, fine: !!fine })
+  const workers = place(layout, H.types, rand, { low, fine: !!fine })
 
-  const N = people.length,
-    clips = H.types.map((t, k) =>
+  const N = workers.length,
+    clips: Record<string, WorkerClip>[] = H.types.map((_, k) =>
       Object.fromEntries(
         H.moves.map((m) => [
           m.name,
@@ -192,7 +219,26 @@ export async function createCrowd({
         ]),
       ),
     )
+  const quat = B * 4 + 4
+  const people: Actor[] = workers.map((m) => ({
+    ...m,
+    pose: new Float32Array(quat),
+    now: '',
+    clip: clips[m.type].stand,
+    t: 0,
+    fade: 0,
+    over: 0,
+    step: 0,
+    here: m.x,
+    seed: 0,
+    feet: 0,
+    wait: 0,
+    kick: 0,
+    tip: [0, 0, 0],
+    fire: 0,
+  }))
   const bone = new Float32Array(B * 3 * N * 4),
+    pose = createPose(H, IX, bone),
     tBones = new THREE.DataTexture(bone, B * 3, N, THREE.RGBAFormat, THREE.FloatType),
     look = dress(people, {
       types: H.types,
@@ -211,7 +257,7 @@ export async function createCrowd({
     t.generateMipmaps = false
   }
 
-  let own = null
+  let own: DataTexture | null = null
   if (!light?.people) {
     own = new THREE.DataTexture(new Uint8Array(48).fill(118), 12, 1)
     own.needsUpdate = true
@@ -224,9 +270,10 @@ export async function createCrowd({
     tLight = new THREE.DataTexture(px, 12, rows)
   px.set(light.people.image.data)
   tLight.needsUpdate = true
-  const lit = (i, j) => {
-    const m = people[i],
-      u = clamp((m.here - m.path[0]) / (m.path[1] - m.path[0]), 0, 1) * (m.lit - 1),
+  const lit = (i: number, j: number) => {
+    const m = people[i]
+    if (!m.path) return
+    const u = clamp((m.here - m.path[0]) / (m.path[1] - m.path[0]), 0, 1) * (m.lit - 1),
       k = Math.min(Math.floor(u), m.lit - 2),
       f = u - k,
       [a, b] = [k, k + 1].map((p) => Math.min(m.point + p, base - 1)),
@@ -258,29 +305,29 @@ export async function createCrowd({
         fragmentShader: FRAG,
         uniforms: u,
         side: THREE.DoubleSide,
-        defines: envDefines(env || {}),
+        defines: envDefines(env),
       }),
     ),
-    order = []
+    order: CrowdRow[] = []
 
-  const thin = (rim, place, part) => {
+  const thin = (rim: Uint8Array, place: Float32Array, part: Uint8Array) => {
     let top = 0
-    part.forEach((p, i) => {
+    part.forEach((p: number, i: number) => {
       if (p === 1) top = Math.max(top, place[i * 3 + 1])
     })
-    part.forEach((p, i) => {
+    part.forEach((p: number, i: number) => {
       if (p === 1) rim[i] *= Math.min(1, (top - place[i * 3 + 1]) / 0.042)
     })
     return rim
   }
-  const rims = (t) => {
+  const rims = (t: CrowdMesh) => {
     const p = read(Float32Array, t.place, t.points * 3),
       part = read(Uint8Array, t.part, t.points),
       ix = read(Uint16Array, t.index, t.triangles * 3),
       out = new Uint8Array(t.points).fill(255),
-      key = (i) => [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 2000)).join(),
-      sides = new Map(),
-      rim = new Set()
+      key = (i: number) => [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 2000)).join(),
+      sides = new Map<string, number>(),
+      rim = new Set<string>()
     for (let i = 0; i < ix.length; i += 3)
       if (part[ix[i]] === PART.hair)
         for (let j = 0; j < 3; j++) {
@@ -292,7 +339,7 @@ export async function createCrowd({
     return out
   }
 
-  const draw = (t, k, read, near) => {
+  const draw = (t: CrowdMesh, k: number, read: Read, near: boolean) => {
     const all = people.map((m, i) => i).filter((i) => people[i].type === k && people[i].near === near)
     if (!all.length) return
     const g = new THREE.InstancedBufferGeometry()
@@ -305,7 +352,7 @@ export async function createCrowd({
       'rim',
       new THREE.BufferAttribute(
         thin(
-          near ? new Uint8Array(read(Uint8Array, t.rim, t.points)) : rims(t),
+          near && t.rim !== undefined ? new Uint8Array(read(Uint8Array, t.rim, t.points)) : rims(t),
           read(Float32Array, t.place, t.points * 3),
           read(Uint8Array, t.part, t.points),
         ),
@@ -334,11 +381,11 @@ export async function createCrowd({
       group.add(mesh)
     }
   }
-  H.types.forEach((t, k) => {
+  H.types.forEach((t, k: number) => {
     draw(t, k, read, false)
-    if (fine) draw(fine.types[k], k, readFine, true)
+    if (fine) draw(fine.types[k], k, fine.read, true)
   })
-  const cards = (n, src, o, w) => {
+  const cards = (n: number, src: typeof FOOT | typeof HALO, o: THREE.ShaderMaterialParameters, w: number) => {
     const g = new THREE.InstancedBufferGeometry(),
       q = new THREE.PlaneGeometry(w, w)
     g.setAttribute('position', q.attributes.position)
@@ -372,15 +419,14 @@ export async function createCrowd({
   const right = new THREE.Vector3(),
     ahead = new THREE.Vector3()
   let half = 1
-  const quat = B * 4 + 4,
-    state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }
+  const state = { name: 'idle', amount: 0, left: 0, beat: 0, sang: 0 }
   let time = 0,
     eye = 0
-  const start = (m, name, after = 0, fade = 0.32) => {
+  const start = (m: Actor, name: string, after = 0, fade = 0.32) => {
     m.next = { name, after, fade }
   }
-  const jumps = (m) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'
-  const go = (m, name, fade) => {
+  const jumps = (m: Actor) => (m.now === 'back' && m.t < 1.4) || m.next?.name === 'back'
+  const go = (m: Actor, name: string, fade: number) => {
     name = clear(m, name)
     const c = clips[m.type][name]
     if (m.now) {
@@ -402,7 +448,7 @@ export async function createCrowd({
     if (m.from && name !== 'back') {
       const was = m.feet
       m.fade = m.over
-      pose(m, people.indexOf(m))
+      pose(m, people.indexOf(m), time)
       m.fade = 0
       const way = (m.feet - was) * m.size
       if (m.path) {
@@ -418,7 +464,7 @@ export async function createCrowd({
       m.pose.set(m.from)
     }
   }
-  const calm = (m) =>
+  const calm = (m: Actor) =>
       m.path
         ? pick(m.suit ? SIGNAL : WATCH)
         : m.flare
@@ -426,26 +472,21 @@ export async function createCrowd({
             ? 'torch'
             : 'lantern'
           : pick(m.rail ? LEAN : CALM),
-    loud = (m) => (m.flare ? 'torch' : pick(LOUD))
+    loud = (m: Actor) => (m.flare ? 'torch' : pick(LOUD))
   for (const m of people) {
     m.face = m.yaw + Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw))
-    m.pose = new Float32Array(quat)
-    m.here = m.x
     m.seed = rand() * 100
     go(m, m.path ? 'walk' : rand() < 0.36 ? loud(m) : calm(m), 0)
     m.wait = 0.5 + rand() * 6
   }
 
-  const Q = new Float32Array(B * 4),
-    P = new Float32Array(B * 3),
-    rest = H.types.map((t) => t.joints),
-    ups = H.up,
+  const rest = H.types.map((t) => t.joints),
     tip = H.types.map((t, k) => {
       const n = t.points,
         p = read(Float32Array, t.place, n * 3),
         w = read(Uint8Array, t.part, n),
         J = rest[k],
-        find = (part) => {
+        find = (part: number) => {
           const s = [0, 0, 0]
           let c = 0
           for (let i = 0; i < n; i++)
@@ -457,7 +498,7 @@ export async function createCrowd({
             }
           return s.map((v) => v / c)
         },
-        far = (part, from) => {
+        far = (part: number, from: number[]) => {
           let best = from,
             d = -1
           for (let i = 0; i < n; i++)
@@ -473,11 +514,11 @@ export async function createCrowd({
         },
         mid = find(PART.stick),
         end = far(PART.stick, J[IX.hand_r]),
-        long = end.map((v, c) => v - mid[c]),
-        axis = long.map((v) => (Math.abs(v) < 0.03 ? 0 : v))
+        long = end.map((v: number, c) => v - mid[c]),
+        axis = long.map((v: number) => (Math.abs(v) < 0.03 ? 0 : v))
       return { flare: mid.map((v, c) => v + axis[c] * 0.82), lamp: find(PART.lamp) }
     })
-  const where = (i, b, v) => {
+  const where = (i: number, b: number, v: number[]) => {
     const o = (i * B + b) * 12
     return [
       bone[o] * v[0] + bone[o + 1] * v[1] + bone[o + 2] * v[2] + bone[o + 3],
@@ -486,230 +527,16 @@ export async function createCrowd({
     ]
   }
 
-  const steps = (p, way) =>
-    p > 0 && p < 1 && way
-      ? [0, 1].map((k) => {
-          const h = clamp(p * 2 - k, 0, 1)
-          return [way * (ease(h) - ease(p)), Math.sin(h * Math.PI) * Math.min(1, Math.abs(way) / 0.25)]
-        })
-      : null
-  function pose(m, i) {
-    const c = m.clip,
-      d = c.turn,
-      f = clamp((c.once ? Math.min(m.t, c.time) : m.t % c.time) * FPS, 0, c.frames - 1e-4),
-      i0 = Math.floor(f),
-      k = f - i0,
-      a = i0 * B * 4,
-      b = a + B * 4,
-      out = m.pose,
-      w = m.from && m.fade < m.over ? 1 - ease(m.fade / m.over) : 0
-    for (let q = 0; q < B * 4; q += 4) {
-      const g = 1 - k
-      let x = d[a + q] * g + d[b + q] * k,
-        y = d[a + q + 1] * g + d[b + q + 1] * k,
-        z = d[a + q + 2] * g + d[b + q + 2] * k,
-        s = d[a + q + 3] * g + d[b + q + 3] * k
-      if (w > 0) {
-        const F = m.from,
-          l = 1 / Math.sqrt(x * x + y * y + z * z + s * s),
-          e = x * F[q] + y * F[q + 1] + z * F[q + 2] + s * F[q + 3] < 0 ? -w : w,
-          h = (1 - w) * l
-        x = x * h + F[q] * e
-        y = y * h + F[q + 1] * e
-        z = z * h + F[q + 2] * e
-        s = s * h + F[q + 3] * e
-      }
-      const l = 1 / Math.sqrt(x * x + y * y + z * z + s * s)
-      out[q] = x * l
-      out[q + 1] = y * l
-      out[q + 2] = z * l
-      out[q + 3] = s * l
-    }
-    for (let q = 0; q < 4; q++) {
-      let v = c.place[i0 * 4 + q] * (1 - k) + c.place[i0 * 4 + 4 + q] * k
-      if (c.rail) v += q === 2 ? m.reach / m.size : q === 1 ? m.bar / m.size + 0.04 - c.arm : 0
-      out[B * 4 + q] = w > 0 ? v * (1 - w) + m.from[B * 4 + q] * w : v
-    }
-    const J = rest[m.type],
-      q1 = time * 0.83 * m.pace + m.seed,
-      q2 = time * 0.47 * m.pace + m.seed * 1.7,
-      q3 = time * 0.31 + m.seed * 2.3,
-      turn = (m.look + 0.16 * Math.sin(q2) * Math.sin(q3 * 1.9)) * m.flip,
-      nod = m.tilt + 0.07 * Math.sin(q1 * 0.9) * Math.sin(q3),
-      own = c.rail ? 0.35 : 1,
-      leanX = m.bent[0] * 0.5 * own + 0.02 * Math.sin(q1) + 0.014 * Math.sin(q3 * 2.7),
-      leanY = m.bent[1] * 0.5 * own + 0.04 * Math.sin(q2) + 0.02 * Math.sin(q1 * 1.3),
-      leanZ = m.bent[2] * 0.5 * own + 0.03 * Math.sin(q3 * 2.1) + 0.016 * Math.sin(q2 * 2.2)
-    const A = steps((m.pushed - HOLD) / 1.1, m.kick * 0.34),
-      C = steps(m.fade / m.over, m.step),
-      T = m.turn,
-      walk = A || C || T,
-      legs =
-        walk &&
-        [0, 1].map((k) => {
-          const s =
-            0.38 *
-            Math.max(A ? A[k][1] : 0, C ? C[k][1] : 0, T ? T.lift * Math.sin(clamp(T.k * 2 - k, 0, 1) * Math.PI) : 0)
-          return [-Math.asin(clamp(((A ? A[k][0] : 0) + (C ? C[k][0] : 0)) / (0.84 * m.size), -0.6, 0.6)) - s, 2 * s]
-        })
-    for (let n = 0; n < B; n++) {
-      const o = n * 4,
-        u = ups[n]
-      let x = out[o],
-        y = out[o + 1],
-        z = out[o + 2],
-        s = out[o + 3]
-      if (n === IX.spine_03 || n === IX.spine_01) {
-        const ax = leanX,
-          ay = n === IX.spine_03 ? turn * 0.12 + leanY : leanY * 0.5,
-          az = leanZ,
-          l = 1 / Math.sqrt(1 + ax * ax + ay * ay + az * az),
-          qx = ax * l,
-          qy = ay * l,
-          qz = az * l,
-          x2 = l * x + qx * s + qy * z - qz * y,
-          y2 = l * y - qx * z + qy * s + qz * x,
-          z2 = l * z + qx * y - qy * x + qz * s,
-          s2 = l * s - qx * x - qy * y - qz * z
-        x = x2
-        y = y2
-        z = z2
-        s = s2
-      }
-      if (walk) {
-        const k =
-          n === IX.thigh_l || n === IX.calf_l || n === IX.foot_l
-            ? 0
-            : n === IX.thigh_r || n === IX.calf_r || n === IX.foot_r
-              ? 1
-              : -1
-        if (k >= 0) {
-          const [a1, a2] = legs[k],
-            w = (n === IX.thigh_l || n === IX.thigh_r ? a1 : n === IX.calf_l || n === IX.calf_r ? a2 : -a1 - a2) / 2,
-            ax = Math.sin(w),
-            l = Math.cos(w),
-            x2 = l * x + ax * s,
-            y2 = l * y - ax * z,
-            z2 = l * z + ax * y,
-            s2 = l * s - ax * x
-          x = x2
-          y = y2
-          z = z2
-          s = s2
-        }
-      }
-      if (u < 0) {
-        Q[0] = x
-        Q[1] = y
-        Q[2] = z
-        Q[3] = s
-        P[0] = out[B * 4]
-        P[1] = out[B * 4 + 1]
-        P[2] = out[B * 4 + 2]
-      } else {
-        const v = u * 4,
-          a0 = Q[v],
-          a1 = Q[v + 1],
-          a2 = Q[v + 2],
-          a3 = Q[v + 3]
-        Q[o] = a3 * x + a0 * s + a1 * z - a2 * y
-        Q[o + 1] = a3 * y - a0 * z + a1 * s + a2 * x
-        Q[o + 2] = a3 * z + a0 * y - a1 * x + a2 * s
-        Q[o + 3] = a3 * s - a0 * x - a1 * y - a2 * z
-        if (n === IX.neck_01 || n === IX.Head) {
-          const k1 = n === IX.Head ? m.keen : m.keen * 0.5,
-            sy = Math.sin(turn / 2),
-            cy = Math.cos(turn / 2),
-            sx = Math.sin(nod / 2),
-            cx = Math.cos(nod / 2),
-            g0 = cy * sx,
-            g1 = sy * cx,
-            g2 = -sy * sx,
-            g3 = cy * cx,
-            e = Q[o] * g0 + Q[o + 1] * g1 + Q[o + 2] * g2 + Q[o + 3] * g3 < 0 ? -k1 : k1,
-            h = 1 - k1,
-            b0 = Q[o] * h + g0 * e,
-            b1 = Q[o + 1] * h + g1 * e,
-            b2 = Q[o + 2] * h + g2 * e,
-            b3 = Q[o + 3] * h + g3 * e,
-            l = 1 / Math.sqrt(b0 * b0 + b1 * b1 + b2 * b2 + b3 * b3)
-          Q[o] = b0 * l
-          Q[o + 1] = b1 * l
-          Q[o + 2] = b2 * l
-          Q[o + 3] = b3 * l
-        }
-        const r0 = J[n][0] - J[u][0],
-          r1 = J[n][1] - J[u][1],
-          r2 = J[n][2] - J[u][2],
-          t0 = 2 * (a1 * r2 - a2 * r1),
-          t1 = 2 * (a2 * r0 - a0 * r2),
-          t2 = 2 * (a0 * r1 - a1 * r0)
-        P[n * 3] = P[u * 3] + r0 + a3 * t0 + a1 * t2 - a2 * t1
-        P[n * 3 + 1] = P[u * 3 + 1] + r1 + a3 * t1 + a2 * t0 - a0 * t2
-        P[n * 3 + 2] = P[u * 3 + 2] + r2 + a3 * t2 + a0 * t1 - a1 * t0
-      }
-    }
-    m.feet = (P[IX.foot_l * 3 + 2] + P[IX.foot_r * 3 + 2]) / 2
-    const yaw = m.yaw + (m.face - m.yaw) * m.lean,
-      k0 = m.size,
-      cy = Math.cos(yaw) * k0,
-      sy = Math.sin(yaw) * k0,
-      mx = m.flip,
-      wx = m.x - Math.sin(m.face) * m.push * 0.34,
-      wz = m.z - Math.cos(m.face) * m.push * 0.34,
-      hop = Math.sin(clamp(m.pushed / 0.3, 0, 1) * Math.PI) * m.kick * 0.07
-    m.here = wx + (m.path ? sy * out[B * 4 + 2] : 0)
-    for (let n = 0; n < B; n++) {
-      const o = n * 4,
-        x = Q[o],
-        y = Q[o + 1],
-        z = Q[o + 2],
-        s = Q[o + 3],
-        r = (i * B + n) * 12,
-        j = J[n],
-        big = n === IX.Head ? m.skull : null,
-        ex = big ? big[0] : 1,
-        ey = big ? big[1] : 1,
-        ez = big ? big[2] : 1,
-        m00 = (1 - 2 * (y * y + z * z)) * ex,
-        m01 = 2 * (x * y - z * s) * ey,
-        m02 = 2 * (x * z + y * s) * ez,
-        m10 = 2 * (x * y + z * s) * ex,
-        m11 = (1 - 2 * (x * x + z * z)) * ey,
-        m12 = 2 * (y * z - x * s) * ez,
-        m20 = 2 * (x * z - y * s) * ex,
-        m21 = 2 * (y * z + x * s) * ey,
-        m22 = (1 - 2 * (x * x + y * y)) * ez
-      const p0 = P[n * 3] - m00 * j[0] - m01 * j[1] - m02 * j[2],
-        p1 = P[n * 3 + 1] - m10 * j[0] - m11 * j[1] - m12 * j[2],
-        p2 = P[n * 3 + 2] - m20 * j[0] - m21 * j[1] - m22 * j[2],
-        cm = cy * mx,
-        sm = sy * mx
-      bone[r] = cm * m00 + sy * m20
-      bone[r + 1] = cm * m01 + sy * m21
-      bone[r + 2] = cm * m02 + sy * m22
-      bone[r + 3] = cm * p0 + sy * p2 + wx
-      bone[r + 4] = k0 * m10
-      bone[r + 5] = k0 * m11
-      bone[r + 6] = k0 * m12
-      bone[r + 7] = k0 * p1 + m.y + hop
-      bone[r + 8] = -sm * m00 + cy * m20
-      bone[r + 9] = -sm * m01 + cy * m21
-      bone[r + 10] = -sm * m02 + cy * m22
-      bone[r + 11] = -sm * p0 + cy * p2 + wz
-    }
-  }
-
-  const left = (m) => (m.dir > 0 ? m.path[1] - m.here : m.here - m.path[0]),
-    front = (m) => Math.atan2(eye - m.here, -m.z) * 0.6,
-    face = (m, to) => {
+  const left = (m: Actor) => (m.path ? (m.dir > 0 ? m.path[1] - m.here : m.here - m.path[0]) : 0),
+    front = (m: Actor) => Math.atan2(eye - m.here, -m.z) * 0.6,
+    face = (m: Actor, to: number) => {
       m.turn = { k: 0, from: m.yaw, to, lift: Math.min(1, Math.abs(to - m.yaw)) * 0.6 }
     }
-  const hidden = (m) =>
+  const hidden = (m: Actor) =>
     people.some(
       (p) => p.rail && Math.abs(p.x - m.here) < 0.45 && p.z > m.z && p.z - m.z < 1.2 && Math.abs(p.y - m.y) < 0.5,
     )
-  const march = (m, dt) => {
+  const march = (m: Actor, dt: number) => {
     if (m.mob && m.now !== 'walk' && (m.off || (!m.turn && Math.abs(m.yaw - front(m)) > 0.6))) {
       m.off = false
       face(m, front(m))
@@ -758,7 +585,7 @@ export async function createCrowd({
     group,
     people,
     clips,
-    mood(name, amount = 1) {
+    mood(name: string, amount = 1) {
       state.name = name
       state.amount = amount
       state.sang = 0
@@ -792,10 +619,10 @@ export async function createCrowd({
         )
       }
     },
-    crowd(name, amount) {
+    crowd(name: string, amount: number) {
       crowd.mood(name, amount)
     },
-    jolt(side, power = 1) {
+    jolt(side: number, power = 1) {
       for (const m of people)
         if (m.side === side && m.r < 0.35 + power) {
           m.mob = true
@@ -805,18 +632,18 @@ export async function createCrowd({
           start(m, 'back', m.shove, 0.1)
         }
     },
-    wall(side = 1, power = 1) {
+    wall(side: Wall | number = 1, power = 1) {
       const o = typeof side === 'object' ? side : { side, power }
-      crowd.jolt(o.side < 0 ? -1 : 1, Math.min(o.power ?? 1, 3) / 3)
+      crowd.jolt((o.side ?? 1) < 0 ? -1 : 1, Math.min(o.power ?? 1, 3) / 3)
     },
-    slam({ power = 1 } = {}) {
+    slam({ power = 1 }: { power?: number } = {}) {
       const a = 0.35 * Math.min(power, 1.6),
         sang = state.name === 'chant' ? state.amount : state.sang
       if (state.left < Infinity && state.amount > a) return
       crowd.mood('gasp', a)
       state.sang = sang
     },
-    update(dt, real = dt, { x = 0, camera } = {}) {
+    update(dt: number, _real = dt, { x = 0, camera }: { x?: number; camera?: THREE.PerspectiveCamera } = {}) {
       dt = Math.min(dt, 0.1)
       time += dt
       state.beat += dt
@@ -838,9 +665,9 @@ export async function createCrowd({
         ahead.set(0, 0, -1).applyQuaternion(camera.quaternion)
         half = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect
       }
-      const inside = (m) =>
+      const inside = (m: Actor) =>
         !camera ||
-        [m.y + 0.9, -m.y - 0.9].some((y) => {
+        [m.y + 0.9, -m.y - 0.9].some((y: number) => {
           const c = camera.position,
             dx = m.here - c.x,
             dy = y - c.y,
@@ -886,7 +713,7 @@ export async function createCrowd({
         const high = Math.atan2(m.y + 1.62 - 1.15, Math.hypot(eye - x0, m.z))
         m.look += (want - m.look) * (1 - Math.exp(-dt * (2.2 + m.r * 2.5)))
         m.tilt += (clamp(high, -0.2, 0.45) - m.tilt) * (1 - Math.exp(-dt * 3))
-        if (m.z < 4 || inside(m)) pose(m, i)
+        if (m.z < 4 || inside(m)) pose(m, i, time)
         look[(i * WIDE + MORE) * 4] = clamp(m.pose[B * 4 + 3], 0, 1)
         const a = where(i, IX.pelvis, rest[m.type][IX.pelvis])
         shadow.a.setXYZW(i, a[0], m.y, a[2], m.gone ? 0 : 0.52 * m.size)
@@ -959,7 +786,7 @@ export async function createCrowd({
     dispose() {
       group.removeFromParent()
       group.traverse((o) => {
-        o.geometry?.dispose()
+        if (isMesh(o)) o.geometry.dispose()
       })
       for (const x of [
         ...cloths,
@@ -976,7 +803,6 @@ export async function createCrowd({
         x?.dispose?.()
     },
   }
-  for (const m of people) m.kick = 0
   group.userData.crowd = crowd
   crowd.update(0, 0, {})
   return crowd

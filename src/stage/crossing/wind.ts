@@ -1,3 +1,5 @@
+import type { Slam } from '../options.ts'
+import { clamp } from '../../math.ts'
 import { streamers } from './streamers.ts'
 import * as T from 'three'
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
@@ -11,7 +13,7 @@ function plumeMap() {
       v = (Math.floor(i / size) + 0.5) / size - 0.5
     let value = 0.46
     for (let f = 4; f <= 64; f *= 2) value += (noise.noise(u * f, v * f, 0.17) * 2.9) / f
-    pixels[i * 4 + 3] = 255 * Math.max(0, 1 - 4 * (u * u + v * v)) ** 2 * T.MathUtils.clamp(value, 0, 1)
+    pixels[i * 4 + 3] = 255 * Math.max(0, 1 - 4 * (u * u + v * v)) ** 2 * clamp(value)
   }
   const tex = new T.DataTexture(pixels, size, size, T.RGBAFormat)
   tex.generateMipmaps = true
@@ -21,17 +23,19 @@ function plumeMap() {
   return tex
 }
 
-export function createWind({
-  group,
-  low,
-  blue,
-  gain,
-}: {
+interface WindOptions {
   group: T.Group
   low: boolean
   blue: { value: number }
   gain: { value: number }
-}) {
+}
+interface Wind {
+  kick(options?: Slam): void
+  update(dt: number, air: { wind: number; speed: number; dust: number }, rush: number): void
+  reset(): void
+  dispose(): void
+}
+export function createWind({ group, low, blue, gain }: WindOptions): Wind {
   const fly = streamers(group, low)
   const texture = plumeMap(),
     count = low ? 40 : 89,

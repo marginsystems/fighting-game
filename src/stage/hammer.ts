@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { StageNodes } from './options.ts'
+import type { Color, Vector3 } from 'three'
 import L from './layout.json'
 import D from './hammer.json'
 
@@ -7,7 +8,25 @@ const DROP = L.hammer.drop,
   STEAM = D.run.steam,
   FAST = Math.sqrt(2 * STEAM * DROP)
 
-export function createHammer(nodes, U) {
+interface HammerControls {
+  at: number[]
+  drop(): number
+  lift(): number
+  heat: number
+  readonly height: number
+}
+interface Hammer {
+  api: HammerControls
+  onHit: ((power: number) => void) | null
+  update(dt: number): void
+  reset(): void
+}
+export function createHammer(
+  nodes: StageNodes,
+  U:
+    | { uBlockAt: { value: Vector3 }; uBlockCol: { value: Vector3 } }
+    | { uBlockAt: { value: Vector3 }; uBlockCol: { value: Color } },
+): Hammer {
   const ram = nodes.hammer_ram,
     base = ram
       ? [ram.position.x, ram.position.y, ram.position.z]
@@ -23,18 +42,19 @@ export function createHammer(nodes, U) {
     seed: 5,
     ring: 0,
     t: 0,
+    next: false,
   })
   let s = start(),
     rest = 0,
     heat = 0.7
   U.uBlockAt.value.set(base[0], base[1] - D.billet * 0.4, base[2])
   const glow = () => U.uBlockCol.value.set(1, 0.36, 0.1).multiplyScalar(1.5 * heat)
-  const dice = (q) => {
+  const dice = (q: ReturnType<typeof start>) => {
     q.seed = (q.seed * 16807) % 2147483647
     return q.seed / 2147483647
   }
 
-  function step(q, h) {
+  function step(q: ReturnType<typeof start>, h: number) {
     q.t += h
     q.ring *= Math.exp(-5.5 * h)
     if (q.on === 'lift') {
@@ -76,7 +96,7 @@ export function createHammer(nodes, U) {
     }
     return 0
   }
-  function go(big, hold) {
+  function go(big: boolean, hold: boolean) {
     s.hold = hold
     s.big = big
     if (s.on === 'fall') {
@@ -87,7 +107,7 @@ export function createHammer(nodes, U) {
       s.top = DROP
     }
   }
-  const strong = (q, hit) => q.big && hit > FAST * 0.8
+  const strong = (q: ReturnType<typeof start>, hit: number) => q.big && hit > FAST * 0.8
 
   const api = {
     at: [...base],
@@ -126,7 +146,7 @@ export function createHammer(nodes, U) {
       return s.y / DROP
     },
   }
-  function advance(q) {
+  function advance(q: ReturnType<typeof start>) {
     const hit = step(q, STEP)
     if (q.next && q.on === 'rest') {
       q.next = false
@@ -137,10 +157,10 @@ export function createHammer(nodes, U) {
     return hit
   }
 
-  const out = {
+  const out: Hammer = {
     api,
     onHit: null,
-    update(dt) {
+    update(dt: number) {
       rest += dt
       let n = 0
       while (rest >= STEP && n++ < 120) {

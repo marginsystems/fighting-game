@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Uniforms } from '../options.ts'
+import type { Group, Vector4 } from 'three'
 import * as THREE from 'three'
 import { clothWind } from './light.ts'
 
@@ -16,14 +17,14 @@ const folds = [
   [9, 0.2, 0.28, 2.08, 0.41],
   [12, 0.12, 0.26, 2.93, 0.81],
 ]
-function streams(drips) {
+function streams(drips: number[][]) {
   return folds.flatMap(([panel, dx, dz, hz, phase]) => {
     const tip = drips[panel]
     if (!tip) return []
     return [{ tip, hit: new THREE.Vector4(tip[0] + dx, tip[2] + dz, hz, phase) }]
   })
 }
-export function runoff(drips = []) {
+export function runoff(drips: number[][] = []): Vector4[] {
   return streams(drips).map((s) => s.hit)
 }
 
@@ -242,12 +243,31 @@ void main(){
 }
 `
 
-export function weather(group, uniforms, simple, wake, drips = []) {
+interface RainRenderer {
+  getRenderTarget(): { height: number } | null
+  getDrawingBufferSize(size: THREE.Vector2): THREE.Vector2
+}
+export function weather(
+  group: Group,
+  uniforms: Uniforms,
+  simple: boolean,
+  wake?: { value: Vector4[] },
+  drips: number[][] = [],
+): (r: RainRenderer) => void {
   let seed = 9894
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const size = new THREE.Vector2(),
     pixelHeight = { value: 1080 }
-  function cards(name, seeds, vertexShader, defines = {}, hits) {
+  function fit(r: RainRenderer) {
+    pixelHeight.value = r.getRenderTarget()?.height || r.getDrawingBufferSize(size).y
+  }
+  function cards(
+    name: string,
+    seeds: number[],
+    vertexShader: string,
+    defines: Record<string, number> = {},
+    hits?: number[],
+  ) {
     const g = new THREE.InstancedBufferGeometry()
     const plane = new THREE.PlaneGeometry(1, 1)
     g.setIndex(plane.index)
@@ -269,16 +289,14 @@ export function weather(group, uniforms, simple, wake, drips = []) {
     mesh.name = name
     mesh.layers.set(3)
     mesh.frustumCulled = false
-    mesh.onBeforeRender = (r) => {
-      pixelHeight.value = r.getRenderTarget()?.height || r.getDrawingBufferSize(size).y
-    }
+    mesh.onBeforeRender = fit
     group.add(mesh)
   }
-  const drops = [],
-    spray = [],
-    hits = [],
-    steam = []
-  function crown(count, x, z, rate, phase) {
+  const drops: number[] = [],
+    spray: number[] = [],
+    hits: number[] = [],
+    steam: number[] = []
+  function crown(count: number, x: number, z: number, rate: number, phase: number) {
     for (let k = 0; k < count; k++) {
       spray.push((k + rand()) / count, rand(), rand(), rand())
       hits.push(x, z, rate, phase)
@@ -322,4 +340,5 @@ export function weather(group, uniforms, simple, wake, drips = []) {
   cards('Rain', drops, rainShader, { FALLING: 1 })
   cards('Spindrift', spray, sprayShader, slots ? { WAKES: slots } : {}, hits)
   cards('Steam', steam, steamShader, { VAPOUR: 1 })
+  return fit
 }

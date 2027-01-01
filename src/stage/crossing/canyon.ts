@@ -1,10 +1,14 @@
+import type { MovingScenery } from './deck-joinery.ts'
+import type { Environment } from '../options.ts'
 import * as T from 'three'
 import { windArch } from './canyon-arch.ts'
 import { bluffs, type Bluff } from './canyon-bluffs.ts'
 import { chimneys, monuments, passLength, ravines, skyline, talus } from './canyon-ridges.ts'
 
-type Level = { value: number }
-type CanyonOptions = { rock: T.MeshStandardMaterialParameters; low: boolean; gain?: Level; blue?: Level }
+interface CanyonOptions extends Partial<Environment> {
+  rock: T.MeshStandardMaterialParameters
+  low: boolean
+}
 type Belt = { row: T.Group; period: number; ratio: number }
 
 function sandstone({ rock, blue = { value: 1 }, gain = { value: 1 } }: CanyonOptions) {
@@ -63,7 +67,7 @@ function repeat(row: T.Group, geometry: T.BufferGeometry, material: T.Material, 
   }
 }
 
-export function createCanyon(options: CanyonOptions) {
+export function createCanyon(options: CanyonOptions): MovingScenery {
   const group = new T.Group()
   const layers: Belt[] = []
   group.name = 'Painted gorge'

@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Uniforms } from '../options.ts'
+import type { Texture } from 'three'
+import type { ShaderMaterial } from 'three'
 import * as THREE from 'three'
 
 export const streetLight = `
@@ -125,9 +127,16 @@ void main(){
   #endif
 }`
 
-export function surfaces(uniforms, textures) {
-  const materials = {}
-  function add(name, key, col, scale, rough, defines = {}) {
+export function surfaces(uniforms: Uniforms, textures: Record<string, Texture>): Record<string, ShaderMaterial> {
+  const materials: Record<string, ShaderMaterial> = {}
+  function add(
+    name: string,
+    key: string,
+    col: number[],
+    scale: number,
+    rough: number,
+    defines: Record<string, number> = {},
+  ) {
     materials[name] = new THREE.ShaderMaterial({
       name,
       vertexShader,
@@ -156,3 +165,4 @@ export function surfaces(uniforms, textures) {
   add('glow', 'silk', [1, 1, 1], 1.03, 0.81, { PAPER: 1 })
   return materials
 }
+export type Surfaces = ReturnType<typeof surfaces>

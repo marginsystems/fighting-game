@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { isMesh } from '../geometry.ts'
+import type { StageNodes } from './options.ts'
+import type { U as Lights } from './shade.ts'
+import { clamp } from '../math.ts'
 import * as THREE from 'three'
 import L from './layout.json'
 import D from './furnace.json'
@@ -9,28 +12,39 @@ const F = L.furnace,
   PITCH = D.chain.pitch,
   OVER = D.door.over,
   SWAY = D.door.sway
-const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
 
-export function createFurnace(nodes, U) {
-  const keep = (n) => n && { n, y: n.position.y, q: n.quaternion.clone() }
+interface FurnaceControls {
+  at: THREE.Vector3
+  door: (open: number, seconds?: number) => void
+  heat(amount: number): void
+  readonly open: number
+}
+interface Furnace {
+  api: FurnaceControls
+  readonly fire: { roar: number; open: number }
+  update: (dt: number) => void
+  reset: () => void
+}
+export function createFurnace(nodes: StageNodes, U?: Partial<Pick<typeof Lights, 'uDoor' | 'uFireCol'>>): Furnace {
+  const keep = (n: THREE.Object3D) => n && { n, y: n.position.y, q: n.quaternion.clone() }
   const door = keep(nodes.furnace_door),
     weight = keep(nodes.furnace_weight),
     shaft = keep(nodes.furnace_shaft)
   const turn = new THREE.Quaternion(),
     X = new THREE.Vector3(1, 0, 0),
     Z = new THREE.Vector3(0, 0, 1)
-  const chain = (n, from, end) => {
+  const chain = (n: THREE.Object3D, from: number, end: number) => {
     if (!n) return null
-    const meshes = [],
+    const meshes: { g: THREE.BufferGeometry; one: number }[] = [],
       links = Math.round((from - end) / PITCH)
     n.traverse?.((o) => {
-      if (o.geometry?.index) meshes.push({ g: o.geometry, one: o.geometry.index.count / links })
+      if (isMesh(o) && o.geometry.index) meshes.push({ g: o.geometry, one: o.geometry.index.count / links })
     })
     return { n, y: n.position.y, meshes, links, from }
   }
   const up = chain(nodes.furnace_chain, D.chain.top, D.chain.doorEnd),
     down = chain(nodes.furnace_chain_b, D.chain.top, D.chain.weightEnd)
-  const run = (c, moved, pin) => {
+  const run = (c: ReturnType<typeof chain>, moved: number, pin: number) => {
     if (!c) return
     const p = PITCH * 2,
       s = ((moved % p) + p) % p,
@@ -40,7 +54,19 @@ export function createFurnace(nodes, U) {
     for (const m of c.meshes) m.g.setDrawRange(Math.round(k * m.one), Math.round((n - k) * m.one))
   }
 
-  let want, hot, wantHot, pull, speed, limit, force, y, v, tilt, tiltV, stuck, time
+  let want: number,
+    hot: number,
+    wantHot: number,
+    pull: number,
+    speed: number,
+    limit: number,
+    force: number,
+    y: number,
+    v: number,
+    tilt: number,
+    tiltV: number,
+    stuck: boolean,
+    time: number
   const at = new THREE.Vector3(...F.at)
 
   function reset() {
@@ -73,7 +99,7 @@ export function createFurnace(nodes, U) {
     if (U?.uFireCol) U.uFireCol.value.set(1, 0.47, 0.155).multiplyScalar(17 * roar)
   }
 
-  function step(h) {
+  function step(h: number) {
     const breath = want === FIGHT ? 0.01 * Math.sin(time * 0.53) + 0.006 * Math.sin(time * 1.31 + 1) : 0,
       gap = want + breath - pull
     const wish = Math.sign(gap) * Math.min(limit, Math.sqrt(1.6 * force * Math.abs(gap)))
@@ -106,12 +132,12 @@ export function createFurnace(nodes, U) {
     }
     settle(h)
   }
-  function settle(h) {
+  function settle(h: number) {
     tiltV += (-tilt * 260 - tiltV * 6) * h
     tilt = clamp(tilt + tiltV * h, -SWAY, SWAY)
   }
 
-  function update(dt) {
+  function update(dt: number) {
     const d = Math.min(dt || 0, 0.1),
       n = Math.ceil(d / 0.005)
     time += d
@@ -120,7 +146,7 @@ export function createFurnace(nodes, U) {
     show()
   }
 
-  const winch = (open, seconds) => {
+  const winch = (open: number, seconds = 0) => {
     want = clamp(+open || 0)
     limit = seconds > 0 ? clamp(1.25 / seconds, 0.1, 6) : SPEED
     force = Math.max(PULL, limit * limit * 4)
@@ -131,7 +157,7 @@ export function createFurnace(nodes, U) {
     api: {
       at,
       door: winch,
-      heat(amount) {
+      heat(amount: number) {
         wantHot = clamp(+amount || 0)
         if (!wantHot) winch(FIGHT, 2)
       },

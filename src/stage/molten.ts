@@ -1,4 +1,6 @@
-// @ts-nocheck
+import { disposeGroup, instances } from './frame.ts'
+import { RAD } from '../math.ts'
+import type { BufferGeometry, InstancedBufferGeometry } from 'three'
 import * as THREE from 'three'
 import L from './layout.json'
 import D from './hammer.json'
@@ -8,19 +10,18 @@ import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.ts
 const P = L.pour,
   M = L.moulds,
   V0 = 1.05,
-  G = 9.81,
-  RAD = Math.PI / 180
-const FACE = (L.ladle.face ?? 27) * RAD,
+  G = 9.81
+const FACE = ('face' in L.ladle && typeof L.ladle.face === 'number' ? L.ladle.face : 27) * RAD,
   DIP = (L.ladle.tilt + 6) * RAD - Math.atan2(0.33, 0.63),
   BACK = 0.52,
   RISE = 0.022,
   H = P.lip[1] + RISE - P.hit[1] + 0.02
 const BAR = [L.hammer.at[0], L.hammer.at[1] + D.die + D.billet / 2, L.hammer.at[2]],
   LIE = (L.hammer.yaw + D.bar.turn) * RAD
-const f = (x) => Number(x).toFixed(4),
-  v3 = (a) => new THREE.Vector3(...a)
+const f = (x: number) => Number(x).toFixed(4),
+  v3 = (a: number[]) => new THREE.Vector3(...a)
 
-export function hotColour(t, out = new THREE.Vector3()) {
+export function hotColour(t: number, out = new THREE.Vector3()): THREE.Vector3 {
   t = Math.max(t, 0)
   const r = 4.6 * t ** 2.4
   return out.set(
@@ -37,7 +38,7 @@ vec3 hotColour(float t) { t = max(t, 0.); float r = 4.6 * pow(t, 2.4), h = pow(t
 
 const PATH = `
 uniform float uT, uShut; uniform vec2 uRes; uniform sampler2D tNoise;
-const float G = ${f(G)}, V0 = ${f(V0)}, H = ${f(H)}, BACK = ${f(BACK)}; const vec3 LIP = vec3(${P.lip.map(f)}), HIT = vec3(${P.hit.map(f)}), FLOW = vec3(${[Math.cos(FACE), 0, Math.sin(FACE)].map(f)}), ACROSS = vec3(${[-Math.sin(FACE), 0, Math.cos(FACE)].map(f)});
+const float G = ${f(G)}, V0 = ${f(V0)}, H = ${f(H)}, BACK = ${f(BACK)}; const vec3 LIP = vec3(${P.lip.map(f).join(',')}), HIT = vec3(${P.hit.map(f).join(',')}), FLOW = vec3(${[Math.cos(FACE), 0, Math.sin(FACE)].map(f).join(',')}), ACROSS = vec3(${[-Math.sin(FACE), 0, Math.cos(FACE)].map(f).join(',')});
 vec3 unit(vec3 v) { return v / max(length(v), 1e-6); }
 float fallTime(float d) { return d < 0. ? d / V0 : (sqrt(V0 * V0 + 2. * G * d) - V0) / G; }
 float fallWay(float t) { return t < 0. ? V0 * t : V0 * t + .5 * G * t * t; }
@@ -51,7 +52,7 @@ float girth(float d) { return mix(.116, .076, smoothstep(.1, 1.6, d)); }
 float burst(float t) { float a = .5 + .5 * sin(t * 2.3 + 2. * sin(t * .83)), b = .5 + .5 * sin(t * 6.1 + 1.7 * sin(t * 2.7)); return .46 + .54 * a * (.35 + .65 * b); }
 float pixel(float depth) { return depth * 2. / (projectionMatrix[1][1] * uRes.y); }
 `
-const burst = (t) => {
+const burst = (t: number) => {
   const a = 0.5 + 0.5 * Math.sin(t * 2.3 + 2 * Math.sin(t * 0.83)),
     b = 0.5 + 0.5 * Math.sin(t * 6.1 + 1.7 * Math.sin(t * 2.7))
   return 0.46 + 0.54 * a * (0.35 + 0.65 * b)
@@ -113,7 +114,7 @@ void main() { float x = max(1. - vUv.x * vUv.x, 0.); gl_FragColor = vec4(airAdd(
 
 const SPARK_V = `
 ${PATH} ${DICE} ${AIR} ${HOTCOLOUR} uniform float uSparks, uDrops; uniform vec3 uBlow; varying vec2 vUv; varying vec3 vCol; varying float vRound, vCap, vThick;
-const float TOP = ${f(M.y + 0.03)}, DECK = .085, LOW = ${f(L.low + 0.02)}; const vec3 BAR = vec3(${BAR.map(f)}), ALONG = vec3(${[Math.cos(LIE), 0, -Math.sin(LIE)].map(f)}), BESIDE = vec3(${[Math.sin(LIE), 0, Math.cos(LIE)].map(f)});
+const float TOP = ${f(M.y + 0.03)}, DECK = .085, LOW = ${f(L.low + 0.02)}; const vec3 BAR = vec3(${BAR.map(f).join(',')}), ALONG = vec3(${[Math.cos(LIE), 0, -Math.sin(LIE)].map(f).join(',')}), BESIDE = vec3(${[Math.sin(LIE), 0, Math.cos(LIE)].map(f).join(',')});
 bool mould(vec3 p) { float x = 9.; ${M.x.map((x) => `x = min(x, abs(p.x - ${f(x)}));`).join(' ')} return x < ${f(M.size[0] / 2 + 0.05)} && abs(p.z - ${f(M.z)}) < ${f(M.size[1] / 2 + 0.05)}; }
 bool car(vec3 p) { float z = p.z - ${f(M.z)}; return p.x > -.62 ? p.x < 3.91 && abs(z) < .75 : p.x > -3.61 && p.x < -.70 && z < .435 && z > -.97; }
 void fly(vec3 p, vec3 v, float k, float t, out vec3 q, out vec3 w) { float e = exp(-k * t); vec3 a = v + vec3(0., G / k, 0.); q = p + a * (1. - e) / k - vec3(0., G * t / k, 0.); w = a * e - vec3(0., G / k, 0.); }
@@ -190,7 +191,7 @@ void main() {
   vec2 size = vec2(mix(.16, .80, pow(k, .7)) * (b.w > .5 ? 1. : -1.), mix(.30, 1.25, pow(k, .8))) * (.75 + .5 * b.x); float ro = (a.w - .5) * mix(.3, 1.5, k) + (b.y - .5) * age * .2, cs = cos(ro), sn = sin(ro); vec3 A = (viewMatrix * vec4(p, 1.)).xyz; vec2 q = position.xy * size; A.xy += mat2(cs, sn, -sn, cs) * q;
   vec3 near = vec3(path(1., uT).x, clamp(p.y, HIT.y, LIP.y), HIT.z), l = (viewMatrix * vec4(near - p, 0.)).xyz; float dist = length(l) + .10; l /= dist; vL = vec3(mat2(cs, -sn, sn, cs) * l.xy, l.z);
   float t = haze(p), glow = 1. / (dist * dist * 2.2 + .16 + dist * .8); vWarm = heatTint(dist - .15) * .034 * uPourCol.r * uHot * glow * t; vCold = cool(uSkyCol) * uCool * .16 * t + airLight(p, t) * .6;
-  float pick = floor(b.z * ${f(PUFFS[0] * PUFFS[1])}); vOwn = position.xy * .5 + .5; vUv = (vec2(mod(pick, ${f(PUFFS[0])}), floor(pick / ${f(PUFFS[0])})) + vOwn) / vec2(${PUFFS.map(f)}); vAge = k; vA = smoothstep(0., .12, k) * smoothstep(1., .45, k) * (.55 + .45 * burst(uT - age)); gl_Position = projectionMatrix * vec4(A, 1.);
+  float pick = floor(b.z * ${f(PUFFS[0] * PUFFS[1])}); vOwn = position.xy * .5 + .5; vUv = (vec2(mod(pick, ${f(PUFFS[0])}), floor(pick / ${f(PUFFS[0])})) + vOwn) / vec2(${PUFFS.map(f).join(',')}); vAge = k; vA = smoothstep(0., .12, k) * smoothstep(1., .45, k) * (.55 + .45 * burst(uT - age)); gl_Position = projectionMatrix * vec4(A, 1.);
 }`
 const SMOKE_F = `
 ${AIR} ${SIX} uniform sampler2D tPuff, tNoise; uniform float uT; varying vec2 vUv, vOwn; varying vec3 vL, vWarm, vCold; varying float vA, vAge;
@@ -224,7 +225,7 @@ vec3 bent(vec3 n, vec3 dx, vec3 dy, vec4 s) {
 const TILT = (L.ladle.tilt + 6) * RAD,
   MOUTH = L.ladle.height,
   WALL = L.ladle.radius - 0.27,
-  turned = (x, y, z) => {
+  turned = (x: number, y: number, z: number) => {
     const a = x * Math.cos(TILT) + y * Math.sin(TILT)
     return [
       a * Math.cos(FACE) - z * Math.sin(FACE),
@@ -238,7 +239,7 @@ const end = turned(L.ladle.radius + 0.3, MOUTH + 0.06, 0),
     P.lip[1] - 0.02 - end[1],
     P.lip[2] - Math.sin(FACE) * 0.135 - end[2],
   ]
-const VESSEL = `const vec3 FOOT = vec3(${FOOT.map(f)}), OX = vec3(${turned(1, 0, 0).map(f)}), OY = vec3(${turned(0, 1, 0).map(f)}), OZ = vec3(${turned(0, 0, 1).map(f)});`
+const VESSEL = `const vec3 FOOT = vec3(${FOOT.map(f).join(',')}), OX = vec3(${turned(1, 0, 0).map(f).join(',')}), OY = vec3(${turned(0, 1, 0).map(f).join(',')}), OZ = vec3(${turned(0, 0, 1).map(f).join(',')});`
 const BATH_V = `
 uniform float uT; varying vec3 vP, vN; varying vec2 vQ; varying float vUp; ${VESSEL} const float EDGE = ${f(WALL - 0.1)}, TOP = ${f(MOUTH + 0.05)};
 float level(vec2 q) { return ${f(MOUTH - 0.215)} + (q.x - EDGE) * .20 - q.y * .16 * smoothstep(.0, .6, EDGE - q.x) + .010 * sin(q.x * 5. + uT * .9) * sin(q.y * 4.3 - uT * .7); }
@@ -267,10 +268,10 @@ const OVER = {
   blendSrc: THREE.OneFactor,
   blendDst: THREE.OneMinusSrcAlphaFactor,
 }
-function strip(n) {
+function strip(n: number) {
   const g = new THREE.InstancedBufferGeometry(),
-    p = [],
-    ix = []
+    p: number[] = [],
+    ix: number[] = []
   for (let i = 0; i <= n; i++) {
     p.push(-1, i / n, 0, 1, i / n, 0)
     if (i < n) {
@@ -282,10 +283,10 @@ function strip(n) {
   g.setIndex(ix)
   return g
 }
-function grid(a, b) {
+function grid(a: number, b: number) {
   const g = new THREE.BufferGeometry(),
-    p = [],
-    ix = []
+    p: number[] = [],
+    ix: number[] = []
   for (let j = 0; j <= b; j++)
     for (let i = 0; i <= a; i++) {
       p.push(i / a, j / b, 0)
@@ -299,7 +300,14 @@ function grid(a, b) {
   return g
 }
 
-export function createPour({ quality = 'high' } = {}) {
+interface Pour {
+  group: THREE.Group
+  flicker: number
+  strike(power?: number): void
+  update(dt: number, real?: number): void
+  dispose(): void
+}
+export function createPour({ quality = 'high' }: { quality?: string } = {}): Pour {
   const low = quality === 'low',
     group = new THREE.Group(),
     port = new THREE.Vector4(),
@@ -307,12 +315,13 @@ export function createPour({ quality = 'high' } = {}) {
       ? { sparks: 1080, drops: 90, scale: 110, strands: 30, smoke: 7 }
       : { sparks: 2250, drops: 200, scale: 300, strands: 64, smoke: 15 }
   group.name = 'pour'
+  const tPuff: THREE.IUniform<THREE.Texture | null> = { value: null }
   const own = {
       uT: { value: 40 },
       uShut: { value: 0.028 },
       uRes: { value: new THREE.Vector2(1920, 1080) },
       tNoise: { value: noiseTexture() },
-      tPuff: { value: null },
+      tPuff,
       uSparks: { value: N.sparks },
       uDrops: { value: N.drops },
       uBlow: { value: new THREE.Vector3(99, 0, 0) },
@@ -320,10 +329,19 @@ export function createPour({ quality = 'high' } = {}) {
       uScale: { value: 1.1 },
     },
     uniforms = { ...U, ...own }
-  puffTexture().then((t) => {
-    own.tPuff.value = t
-  })
-  const add = (name, geometry, vertexShader, fragmentShader, order, more) => {
+  puffTexture()
+    .then((t) => {
+      own.tPuff.value = t
+    })
+    .catch((e) => console.warn('stage: without smoke', e))
+  const add = (
+    name: string,
+    geometry: BufferGeometry,
+    vertexShader: string,
+    fragmentShader: string,
+    order: number,
+    more?: { depthWrite: boolean; side?: THREE.Side },
+  ) => {
     const m = new THREE.Mesh(
       geometry,
       new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, ...OVER, ...more }),
@@ -338,27 +356,17 @@ export function createPour({ quality = 'high' } = {}) {
     group.add(m)
     return m
   }
-  const many = (g, n) => {
+  const many = (g: InstancedBufferGeometry, n: number) => {
     g.instanceCount = n
     return g
   }
   add('pour_bath', grid(low ? 32 : 48, low ? 14 : 22), BATH_V, BATH_F, 0, { depthWrite: true })
-  add(
-    'pour_smoke',
-    many(new THREE.InstancedBufferGeometry().copy(new THREE.CircleGeometry(1.06, 8)), N.smoke),
-    SMOKE_V,
-    SMOKE_F,
-    19,
-  ).layers.set(3)
+  add('pour_smoke', many(instances(new THREE.CircleGeometry(1.06, 8)), N.smoke), SMOKE_V, SMOKE_F, 19).layers.set(3)
   add('pour_splash', grid(54, 20), SPLASH_V, SPLASH_F, 20, { depthWrite: true })
-  add(
-    'pour_steel',
-    many(new THREE.InstancedBufferGeometry().copy(grid(low ? 14 : 18, low ? 56 : 72)), 3),
-    BODY_V,
-    BODY_F,
-    21,
-    { depthWrite: true, side: THREE.FrontSide },
-  )
+  add('pour_steel', many(instances(grid(low ? 14 : 18, low ? 56 : 72)), 3), BODY_V, BODY_F, 21, {
+    depthWrite: true,
+    side: THREE.FrontSide,
+  })
   add('pour_strands', many(strip(16), N.strands), STRAND_V, STRAND_F, 22)
   add('pour_sparks', many(strip(2), N.sparks + N.drops + N.scale), SPARK_V, SPARK_F, 25)
   let speed = 1
@@ -369,7 +377,7 @@ export function createPour({ quality = 'high' } = {}) {
     strike(power = 1) {
       blow.set(0, power, (blow.z + 1) % 4096)
     },
-    update(dt, real = dt) {
+    update(dt: number, real = dt) {
       own.uT.value += dt
       blow.x = Math.min(blow.x + dt, 99)
       const t = own.uT.value,
@@ -383,16 +391,26 @@ export function createPour({ quality = 'high' } = {}) {
     },
     dispose() {
       group.removeFromParent()
-      for (const m of group.children) {
-        m.geometry.dispose()
-        m.material.dispose()
-      }
+      disposeGroup(group)
     },
   }
   return out
 }
 
-export function moltenMaterial({ heat = 1, flow = 0, crust = 0.5, scale = 1, vertexHeat = false } = {}) {
+interface Melt {
+  heat?: number
+  flow?: number[] | number
+  crust?: number
+  scale?: number
+  vertexHeat?: boolean
+}
+export function moltenMaterial({
+  heat = 1,
+  flow = 0,
+  crust = 0.5,
+  scale = 1,
+  vertexHeat = false,
+}: Melt = {}): THREE.ShaderMaterial {
   const uHeat = { value: heat },
     m = new THREE.ShaderMaterial({
       uniforms: {
@@ -472,7 +490,7 @@ void main() {
     })
   Object.defineProperty(m, 'heat', {
     get: () => uHeat.value,
-    set: (x) => {
+    set: (x: number) => {
       uHeat.value = x
     },
   })

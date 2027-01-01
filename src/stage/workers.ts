@@ -1,23 +1,28 @@
-// @ts-nocheck
+import type { CrowdType } from './people.ts'
+import type { StageLight } from './light.ts'
+import type layoutPlan from './layout.json'
+import { clamp } from '../math.ts'
+import type { ColorRepresentation } from 'three'
 import * as THREE from 'three'
 
 export const MORE = 16,
   GAIN = 17,
   TWO = 18,
   WIDE = 19
-export const chance = (seed) => () => {
-  seed = (seed + 0x6d2b79f5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
-const hex = (h, k = 1) => {
+export const chance =
+  (seed: number): (() => number) =>
+  () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+const hex = (h: ColorRepresentation, k = 1) => {
   const c = new THREE.Color(h),
     l = c.r * 0.25 + c.g * 0.65 + c.b * 0.1
   return [l + (c.r - l) * k, l + (c.g - l) * k, l + (c.b - l) * k]
 }
-const SKIN = {
+const SKIN: Record<string, string[]> = {
     big: ['#b98a70', '#a87860', '#74503a'],
     shirt: ['#a97e62', '#8d6449', '#b98d72'],
     old: ['#c0937a', '#b58268', '#a9775e'],
@@ -49,18 +54,79 @@ const JACKET = [
   VEST = ['#b0642a', '#aa5f28', '#7a8240'],
   WOOL = ['#3e4243', '#4a453c', '#33393f'],
   GREY = ['#59626a', '#474f52', '#6a6b66', '#3d4753', '#545c52'],
-  warm = (h) => parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5), 16) > 30
-const faded = (c, k, least) => {
+  warm = (h: string) => parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5), 16) > 30
+const faded = (c: number[], k: number, least: number) => {
   const add = Math.max(0, least - k * (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]))
-  return c.map((v) => v * k + add)
+  return c.map((v: number) => v * k + add)
 }
-const CLEAR = { helm: 'both', gasp: 'no', ward: 'no', mouth: 'stand', call: 'rail', box: 'fist' }
-export const clear = (m, name) => (m.covered && CLEAR[name]) || name
+type WorkerLayout = Omit<typeof layoutPlan, 'crowd'> & {
+  crowd: ((typeof layoutPlan.crowd)[number] & { bar?: number[] })[]
+}
+export type WorkerLight = Pick<StageLight, 'rows' | 'reach' | 'people'>
+export interface Worker {
+  row: string
+  dice?: number
+  gone?: boolean
+  path?: [number, number]
+  dir: number
+  lit: number
+  near: boolean
+  side: number
+  rail: boolean
+  type: number
+  x: number
+  y: number
+  z: number
+  yaw: number
+  face: number
+  reach: number
+  bar: number
+  lean: number
+  keen: number
+  r: number
+  r2: number
+  point: number
+  size: number
+  flip: number
+  pace: number
+  bent: number[]
+  look: number
+  tilt: number
+  push: number
+  pushed: number
+  skull: number[]
+  flare?: boolean
+  light?: boolean
+  suit?: boolean
+  covered?: boolean
+}
+interface Outfit {
+  types: CrowdType[]
+  parts: string[]
+  wears: Record<string, boolean>[]
+  layout: WorkerLayout
+  rand: () => number
+  light?: WorkerLight
+}
+const CLEAR: Record<string, string> = {
+  helm: 'both',
+  gasp: 'no',
+  ward: 'no',
+  mouth: 'stand',
+  call: 'rail',
+  box: 'fist',
+}
+export const clear = (m: Pick<Worker, 'covered'>, name: string): string => (m.covered && CLEAR[name]) || name
 
 const CLEAR_OF = 0.5,
   DIE = [3.5, 5.3]
-export function place(layout, types, rand, { low = false, fine = false } = {}) {
-  const people = [],
+export function place(
+  layout: WorkerLayout,
+  types: CrowdType[],
+  rand: () => number,
+  { low = false, fine = false }: { low?: boolean; fine?: boolean } = {},
+): Worker[] {
+  const people: Worker[] = [],
     shared = rand
   let last = -1,
     first = 0
@@ -83,9 +149,9 @@ export function place(layout, types, rand, { low = false, fine = false } = {}) {
         (wall ? [0.68, 1.1] : kind === 'front' ? [0.765, 1.43] : kind === 'gallery' ? [0.75, 1.05] : [0.32, 1.05])
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? i / (n - 1) : 0.5,
-        p = row.from.map((v, k) => v + (row.to[k] - v) * u),
+        p = row.from.map((v: number, k) => v + (row.to[k] - v) * u),
         step = Math.hypot(row.to[0] - row.from[0], row.to[2] - row.from[2]) / Math.max(1, n - 1)
-      let type
+      let type: number
       do type = Math.floor(rand() * types.length)
       while (type === last || (types[type].name === 'woman' && rand() < 0.35))
       last = type
@@ -100,6 +166,8 @@ export function place(layout, types, rand, { low = false, fine = false } = {}) {
       }
       people.push({
         row: row.name,
+        dir: 0,
+        lit: 0,
         dice: row.dice || 0,
         gone:
           (wall && rail && Math.abs(p[2]) < CLEAR_OF) ||
@@ -177,7 +245,7 @@ export function place(layout, types, rand, { low = false, fine = false } = {}) {
   return people
 }
 
-export function gain(light, row, side, near) {
+export function gain(light: WorkerLight | undefined, row: number, side: number, near: boolean): number {
   const px = light?.people?.image.data,
     o = Math.min(row, (light?.rows || 1) - 1) * 48,
     from = side
@@ -192,7 +260,7 @@ export function gain(light, row, side, near) {
           [1, 0.35],
           [2, 0.3],
         ]
-  if (!px) return 1
+  if (!px || !light) return 1
   let sum = 0,
     all = 0
   for (const [s, w] of from) {
@@ -208,23 +276,23 @@ export function gain(light, row, side, near) {
   return clamp(side ? (2.4 / (sum / all + 0.05)) ** 0.8 : (1.5 / (sum / all + 0.05)) ** 0.6, near ? 0.42 : 0.7, 4.5)
 }
 
-export function dress(people, { types, parts, wears, layout, rand: dice, light }) {
+export function dress(people: Worker[], { types, parts, wears, layout, rand: dice, light }: Outfit): Float32Array {
   const PART = Object.fromEntries(parts.map((n, i) => [n, i])),
     look = new Float32Array(WIDE * people.length * 4)
   let flares = 0,
     lights = 0
   const common = chance(20261225),
-    own = {}
+    own: Record<string, () => number> = {}
   let brown = ''
-  people.forEach((m, i) => {
+  people.forEach((m, i: number) => {
     const mine = m.dice ? (own[m.dice] ||= chance(m.dice * 7919)) : null,
       later = mine || common,
       rand = mine || (m.path ? later : dice),
-      choose = (a) => a[Math.floor(later() * a.length) % a.length],
-      pick = (a) => a[Math.floor(rand() * a.length) % a.length],
+      choose = (a: string[]) => a[Math.floor(later() * a.length) % a.length],
+      pick = (a: string[]) => a[Math.floor(rand() * a.length) % a.length],
       k = types[m.type].name,
       has = wears[m.type],
-      put = (part, c, on = true, v = 1) =>
+      put = (part: string, c: number[], on = true, v = 1) =>
         look.set([c[0] * v, c[1] * v, c[2] * v, on ? 1 : -1], (i * WIDE + PART[part]) * 4),
       v = () => 0.8 + rand() * 0.4,
       seen = /front|walk|gallery/.test(m.row)
@@ -254,9 +322,9 @@ export function dress(people, { types, parts, wears, layout, rand: dice, light }
     put('lamp', [1, 1, 1], m.light)
     put('goggles', [1, 1, 1], !shield && !m.light && rand() < 0.45)
     put('vest', hex(pick(VEST), 0.72), rand() < (k === 'shirt' ? 0.4 : 0.16), 0.75 + rand() * 0.3)
-    const at = (n) => (i * WIDE + PART[n]) * 4,
-      on = (n) => look[at(n) + 3] > 0,
-      tone = (n) => [...look.subarray(at(n), at(n) + 3)],
+    const at = (n: string) => (i * WIDE + PART[n]) * 4,
+      on = (n: string) => look[at(n) + 3] > 0,
+      tone = (n: string) => [...look.subarray(at(n), at(n) + 3)],
       top = tone('top'),
       dyed = later(),
       dark = later(),

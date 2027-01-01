@@ -1,4 +1,8 @@
-// @ts-nocheck
+import { isMesh } from '../../geometry.ts'
+import type { Grove } from './surfaces.ts'
+import type { Uniforms } from '../options.ts'
+import type { Vector2 } from 'three'
+import type { Bone, Vector3 } from 'three'
 import * as THREE from 'three'
 import { clamp, lerp, smooth } from '../../math.ts'
 import { dapple, air } from './dapple.ts'
@@ -8,29 +12,34 @@ const { sin, cos, PI, atan2, sqrt, max, floor } = Math
 const tau = 2 * PI
 const sides = [-1, 1]
 
-function anatomy(simple) {
-  const bones = [],
-    xyz = [],
-    colours = [],
-    faces = [],
-    jointIDs = [],
-    weights = []
-  const paints = new Map()
-  const vector = (row, v) => v.set(row[0], row[1], row[2])
+interface Joint extends Bone {
+  slot: number
+  pivot: Vector3
+}
+type Section = [x: number, y: number, z: number, height: number, width?: number, joint?: Joint]
+type Paint = number | ((j: number, u: number, v: number, k: number) => number)
+function anatomy(simple: boolean) {
+  const bones: Bone[] = [],
+    xyz: number[] = [],
+    colours: number[] = [],
+    faces: number[] = [],
+    jointIDs: number[] = [],
+    weights: number[] = []
+  const paints = new Map<number, THREE.Color>()
+  const vector = (row: Section, v: Vector3) => v.set(row[0], row[1], row[2])
   const tangent = new THREE.Vector3(),
     up = new THREE.Vector3(),
     across = new THREE.Vector3()
-  function joint(parent, x = 0, y = 0, z = 0) {
-    const b = new THREE.Bone()
-    b.userData = { slot: bones.length, pivot: new THREE.Vector3(x, y, z) }
+  function joint(parent?: Joint, x = 0, y = 0, z = 0) {
+    const b = Object.assign(new THREE.Bone(), { slot: bones.length, pivot: new THREE.Vector3(x, y, z) })
     bones.push(b)
     if (parent) {
       parent.add(b)
-      b.position.copy(b.userData.pivot).sub(parent.userData.pivot)
+      b.position.copy(b.pivot).sub(parent.pivot)
     }
     return b
   }
-  function loft(bone, rows, count, paint) {
+  function loft(bone: Joint, rows: Section[], count: number, paint: Paint) {
     const n = simple ? max(4, Math.round(count * 0.61)) : count
     for (let j = 0; j < rows.length; j++) {
       const [x, y, z, h, w = h, link = bone] = rows[j]
@@ -52,10 +61,13 @@ function anatomy(simple) {
           z + h * u * up.z + w * v * across.z,
         )
         const hex = typeof paint === 'number' ? paint : paint(j, u, v, k)
-        if (!paints.has(hex)) paints.set(hex, new THREE.Color(hex))
-        const c = paints.get(hex)
+        let c = paints.get(hex)
+        if (!c) {
+          c = new THREE.Color(hex)
+          paints.set(hex, c)
+        }
         colours.push(c.r, c.g, c.b)
-        jointIDs.push(link.userData.slot, 0, 0, 0)
+        jointIDs.push(link.slot, 0, 0, 0)
         weights.push(1, 0, 0, 0)
         if (j) {
           const l = start + k,
@@ -65,22 +77,22 @@ function anatomy(simple) {
       }
     }
   }
-  function bead(bone, x, y, z, r, colour) {
+  function bead(bone: Joint, x: number, y: number, z: number, r: number, colour: number) {
     loft(
       bone,
-      [-1, -0.7, 0, 0.7, 1].map((k) => [x + r * k, y, z, r * sqrt(1 - k * k)]),
+      [-1, -0.7, 0, 0.7, 1].map((k): Section => [x + r * k, y, z, r * sqrt(1 - k * k)]),
       8,
       colour,
     )
   }
-  function eye(bone, x, y, z, r, rim) {
+  function eye(bone: Joint, x: number, y: number, z: number, r: number, rim: number) {
     for (const s of sides) {
       bead(bone, x, y, s * z, r, rim)
       bead(bone, x + 0.12 * r, y, s * (z + 0.35 * r), 0.87 * r, 0x151214)
       bead(bone, x + 0.38 * r, y + 0.38 * r, s * (z + 1.05 * r), 0.2 * r, 0xd9ddcb)
     }
   }
-  function finish(group, uniforms) {
+  function finish(group: THREE.Group, uniforms: Uniforms) {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
@@ -162,7 +174,7 @@ const fragmentShader = `
   }
 `
 
-function kingfisher({ joint, loft, eye, simple }, hen) {
+function kingfisher({ joint, loft, eye, simple }: Anatomy, hen: boolean) {
   const base = joint(),
     body = joint(base, 0, 0.082, 0),
     head = joint(body, 0.041, 0.11, 0)
@@ -188,7 +200,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
       [0.072, 0.119, 0, 0.008],
     ],
     24,
-    (j, u, v, k) => {
+    (j: number, u: number, v, k) => {
       if (u > 0.21) return u > 0.71 ? bright : blue
       if (j > 6 && u < -0.43) return cream
       if (j < 3 || u > -0.18) return dark
@@ -211,7 +223,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
       [0.099, 0.13, 0, 0.011, 0.014],
     ],
     28,
-    (j, u, v, k) => {
+    (j: number, u: number, v, k) => {
       if (u > 0.29) return (3 * j + k) % 5 < 2 ? bright : blue
       if (j > 2 && u > -0.05) return navy
       if (u < -0.72 || (j < 4 && u < 0.01)) return cream
@@ -229,7 +241,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
       [0.196, 0.12, 0, 0.0003],
     ],
     14,
-    (j, u) => {
+    (j: number, u: number) => {
       if (u > 0.74) return 0x6b7475
       if (u < -0.34 && hen && j < 3) return 0xd26539
       return u < -0.12 && u > -0.33 ? 0xb1a98e : 0x17191a
@@ -257,12 +269,19 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
         [-0.055, 0.085, z * 0.72, 0.005],
       ],
       6,
-      (j, u) => (u < 0.26 ? navy : j === 2 ? bright : blue),
+      (j: number, u: number) => (u < 0.26 ? navy : j === 2 ? bright : blue),
     )
   }
-  const arms = []
+  const arms: {
+    side: number
+    shoulder: Bone
+    elbow: Bone
+    wrist: Bone
+    leg: Bone
+    fan: { quill: Bone; sweep: number; drop: number }[]
+  }[] = []
   for (const side of sides) {
-    const z = (v) => v * side
+    const z = (v: number) => v * side
     const shoulder = joint(body, 0.022, 0.102, z(0.028)),
       elbow = joint(shoulder, -0.013, 0.102, z(0.075))
     const wrist = joint(elbow, 0.028, 0.102, z(0.129))
@@ -277,9 +296,9 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
         [0.02, 0.102, z(0.149), 0.004, 0.012, wrist],
       ],
       12,
-      (j, u, v, k) => (j && k % 4 === 2 ? bright : u < -0.34 ? navy : blue),
+      (j, u: number, v, k: number) => (j && k % 4 === 2 ? bright : u < -0.34 ? navy : blue),
     )
-    const fan = []
+    const fan: { quill: Bone; sweep: number; drop: number }[] = []
     const featherCount = simple ? 6 : 10
     for (let i = 0; i < featherCount; i++) {
       const f = i / (featherCount - 1),
@@ -297,7 +316,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
           [x + dx, 0.095, z(0.128 + length), 0.0006, 0.002],
         ],
         6,
-        (j, u) => (!j ? bright : u > 0.2 ? (i % 2 ? 0x395c6e : blue) : navy),
+        (j, u: number) => (!j ? bright : u > 0.2 ? (i % 2 ? 0x395c6e : blue) : navy),
       )
       const row = 0.075 + 0.054 * f,
         root = -0.013 + 0.041 * f
@@ -309,7 +328,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
           [root - 0.053, 0.093, z(row - 0.036), 0.001, 0.005],
         ],
         6,
-        (j, u) => (j === 2 ? navy : u > 0.56 ? blue : 0x25495d),
+        (j: number, u: number) => (j === 2 ? navy : u > 0.56 ? blue : 0x25495d),
       )
     }
     for (let i = 0; i < (simple ? 4 : 7); i++) {
@@ -325,7 +344,7 @@ function kingfisher({ joint, loft, eye, simple }, hen) {
           [x, y, z(edge), 0.005],
         ],
         6,
-        (j, u) => (j === 1 && u > 0.23 ? bright : u < -0.36 ? navy : blue),
+        (j: number, u: number) => (j === 1 && u > 0.23 ? bright : u < -0.36 ? navy : blue),
       )
     }
     const leg = joint(base, 0.004, 0.046, z(0.009))
@@ -370,7 +389,7 @@ const west = [...perches[0], 0.03]
 const east = [...perches[1], -PI - 0.05]
 const bank = [...perches[2], -PI - 0.14]
 const round = 13.81
-function fish(bird, second, clock) {
+function fish(bird: Kingfisher, second: boolean, clock: number) {
   const t = clock % round,
     wait = second ? 0.91 : 0
   const leader = Boolean(floor(clock / round) % 2) === second
@@ -419,8 +438,9 @@ function fish(bird, second, clock) {
   }
 }
 
-function ledge(group, x, z) {
-  const geo = group.getObjectByName('Tumbled walls')?.geometry
+function ledge(group: THREE.Group, x: number, z: number) {
+  const mesh = group.getObjectByName('Tumbled walls')
+  const geo: THREE.BufferGeometry | undefined = isMesh(mesh) ? mesh.geometry : undefined
   if (!geo?.index) return () => 0
   const p = geo.attributes.position,
     faces = geo.index.array
@@ -459,7 +479,7 @@ function ledge(group, x, z) {
         }
       }
   }
-  return (a, b) => {
+  return (a: number, b: number) => {
     const u = clamp((a - left) / step, 0, size - 1.001),
       v = clamp((b - front) / step, 0, size - 1.001)
     const i = floor(v) * size + floor(u)
@@ -467,7 +487,7 @@ function ledge(group, x, z) {
   }
 }
 
-function skink({ joint, loft, eye, simple }, group, x, z, young) {
+function skink({ joint, loft, eye, simple }: Anatomy, group: THREE.Group, x: number, z: number, young: boolean) {
   const base = joint()
   const back = young ? 0x75673c : 0x806338,
     pale = 0xe3c689,
@@ -497,8 +517,8 @@ function skink({ joint, loft, eye, simple }, group, x, z, young) {
   ]
   const spine = sections.slice(0, 16).map(([a, b]) => joint(base, a, b, 0))
   const head = spine[15]
-  const rings = sections.map(([a, b, r], i) => [a, b, 0, r * 0.84, r, i > 15 ? head : spine[i]])
-  loft(base, rings, 28, (j, u, v, k) => {
+  const rings: Section[] = sections.map(([a, b, r], i) => [a, b, 0, r * 0.84, r, i > 15 ? head : spine[i]])
+  loft(base, rings, 28, (j: number, u: number, v, k: number) => {
     if (j < 6 && young) return u > -0.23 ? 0x25677c : 0x62837f
     if (u < -0.44) return j > 12 ? throat : pale
     if (j > 15 && u > 0.2) return back
@@ -529,7 +549,7 @@ function skink({ joint, loft, eye, simple }, group, x, z, young) {
       0xa48c51,
     )
   }
-  const limbs = []
+  const limbs: { s: number; d: number; knee: Bone; paw: Bone; i: number }[] = []
   for (const s of sides)
     for (const d of sides) {
       const i = d > 0 ? 12 : 7,
@@ -546,7 +566,7 @@ function skink({ joint, loft, eye, simple }, group, x, z, young) {
           [a + 0.012, 0.003, s * 0.061, 0.002, 0.004, paw],
         ],
         10,
-        (j, u) => (u > 0.35 ? back : u > -0.25 ? stripe : pale),
+        (j, u: number) => (u > 0.35 ? back : u > -0.25 ? stripe : pale),
       )
       for (let digit = -2; digit <= 2; digit++) {
         if (simple && Math.abs(digit) === 2) continue
@@ -574,6 +594,7 @@ function skink({ joint, loft, eye, simple }, group, x, z, young) {
     z,
     young,
     height: ledge(group, x, z),
+    clock: 0,
     cycle: young ? 6.94 : 8.07,
     from: new THREE.Vector2(),
     to: new THREE.Vector2(),
@@ -581,19 +602,19 @@ function skink({ joint, loft, eye, simple }, group, x, z, young) {
 }
 
 const halfSteps = 10
-function heading(a) {
+function heading(a: number) {
   return atan2(0.104 * sin(a), 0.226 * cos(a))
 }
-function localHeading(step, yaw) {
+function localHeading(step: number, yaw: number) {
   const difference = heading((PI * step) / halfSteps) - yaw
   return atan2(sin(difference), cos(difference))
 }
-function contact(out, step, x, z) {
+function contact(out: Vector2, step: number, x: number, z: number) {
   const a = (PI * step) / halfSteps,
     yaw = heading(a)
   out.set(0.226 * sin(a) + cos(yaw) * x + sin(yaw) * z, 0.104 * cos(a) - sin(yaw) * x + cos(yaw) * z)
 }
-function bask(skink, dt, time) {
+function bask(skink: Skink, dt: number, time: number) {
   const { base, spine, limbs, sections, head, height, x, z, cycle, young, from, to } = skink
   skink.clock += dt
   const t = skink.clock % cycle
@@ -643,13 +664,19 @@ function bask(skink, dt, time) {
   }
 }
 
-export function wildlife({ group, uniforms, simple }) {
+interface Wildlife {
+  update: (dt: number) => void
+  reset: () => void
+  dispose: () => void
+  startle(): void
+}
+export function wildlife({ group, uniforms, simple }: Grove): Wildlife {
   const art = anatomy(simple)
   const birds = [kingfisher(art, false), kingfisher(art, true)]
   const skinks = [skink(art, group, 0.02, -1.13, false), skink(art, group, 2.18, -1.12, true)]
   const dispose = art.finish(group, uniforms)
   let time = 0
-  function update(dt) {
+  function update(dt: number) {
     time += dt
     fish(birds[0], false, time)
     fish(birds[1], true, time)
@@ -673,3 +700,6 @@ export function wildlife({ group, uniforms, simple }) {
     },
   }
 }
+type Anatomy = ReturnType<typeof anatomy>
+type Kingfisher = ReturnType<typeof kingfisher>
+type Skink = ReturnType<typeof skink>

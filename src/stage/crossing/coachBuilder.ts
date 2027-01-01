@@ -7,7 +7,6 @@ type Batch = { p: number[]; uv: number[]; rgb: number[]; index: number[] }
 type Sample = [number, number, number, number?, number?, number?, number?]
 type Rect = [number, number, number, number]
 export type Finish = keyof Finishes
-export type Builder = ReturnType<typeof builder>
 
 function recess(mat: Finish, y: number, z: number) {
   if (mat === 'pane' || mat === 'lens' || y < 0.84 || y > 2.64) return 1
@@ -19,7 +18,51 @@ function recess(mat: Finish, y: number, z: number) {
   return eave * reveal * shadow
 }
 
-export function builder(group: THREE.Group, materials: Finishes) {
+export interface Builder {
+  sheet: (
+    mat: Finish,
+    colour: ColorRepresentation,
+    w: number,
+    h: number,
+    cols: number,
+    rows: number,
+    point: (u: number, v: number) => Sample,
+    rect?: Rect,
+  ) => void
+  plate: (
+    mat: Finish,
+    colour: ColorRepresentation,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    rect?: Rect,
+  ) => void
+  box: (
+    mat: Finish,
+    colour: ColorRepresentation,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) => void
+  drum: (
+    mat: Finish,
+    colour: ColorRepresentation,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    length: number,
+    axis?: 'x' | 'y' | 'z',
+    sides?: number,
+  ) => void
+  finish: () => void
+}
+export function builder(group: THREE.Group, materials: Finishes): Builder {
   const batches = new Map<Finish, Batch>()
   const tint = new THREE.Color()
   const metalGain = new THREE.Color(6.1, 8.8, 11.8)

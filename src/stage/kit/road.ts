@@ -1,7 +1,27 @@
-// @ts-nocheck
-// Unchanged copy of src/road.js from https://github.com/marginsystems/threejs-game-rendering (threejs-skills 0.1.0), MIT License, (c) 2026 Margin Systems. See docs/CREDITS.md.
+// @license Adapted from src/road.js from https://github.com/marginsystems/threejs-game-rendering (threejs-skills 0.1.0), MIT License, (c) 2026 Margin Systems. See docs/CREDITS.md.
 import * as T from 'three'
-export function wetGround({ material, reflection, light, grid, pools, crossingGrade = false }) {
+interface GroundOptions {
+  material: T.MeshStandardMaterial
+  reflection: T.WebGLRenderTarget
+  light: T.Texture
+  grid: { atlas: number[]; range: number }
+  pools: number[][]
+  crossingGrade?: boolean
+}
+interface WetGround {
+  material: T.MeshStandardMaterial
+  wet: (x: number, z: number) => boolean
+  update(t: number): void
+  splash(x: number, z: number, t: number, big?: boolean, angle?: number, sole?: number): void
+}
+export function wetGround({
+  material,
+  reflection,
+  light,
+  grid,
+  pools,
+  crossingGrade = false,
+}: GroundOptions): WetGround {
   if (!material?.isMeshStandardMaterial || !reflection?.texture || !light?.isTexture)
     throw new Error('Expected PBR material, reflection target and light atlas')
   if (!pools.length || pools.some((p) => p.length !== 4 || !p.every(Number.isFinite) || p[2] <= 0 || p[3] <= 0))
@@ -16,7 +36,7 @@ export function wetGround({ material, reflection, light, grid, pools, crossingGr
     throw new Error('Invalid atlas bounds or range')
   const base = material.clone()
   const basins = pools.map((p) => new T.Vector4(...p))
-  const wet = (x, z) => {
+  const wet = (x: number, z: number) => {
     const edge = 0.042 * Math.sin(x * 61 + Math.sin(z * 48)) + 0.064 * Math.cos(z * 39 + Math.sin(x * 50))
     return basins.some((p) => Math.hypot((x - p.x) / p.z, (z - p.y) / p.w) + edge < 0.99)
   }
@@ -135,13 +155,13 @@ export function wetGround({ material, reflection, light, grid, pools, crossingGr
   return {
     material: base,
     wet,
-    update(t) {
+    update(t: number) {
       clock.value = t
       res.value.set(reflection.width, reflection.height)
       active.value = 0
       for (const ring of rings) if (ring.w > 0 && t >= ring.z && t - ring.z < 1.2) packed[active.value++].copy(ring)
     },
-    splash(x, z, t, big = false, angle = 0, sole = 0.048) {
+    splash(x: number, z: number, t: number, big = false, angle = 0, sole = 0.048) {
       const width = big ? sole : 0.013
       for (const side of [-1, 1]) {
         rings[slot++ % rings.length].set(

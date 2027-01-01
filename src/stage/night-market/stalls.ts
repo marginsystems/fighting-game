@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { Builder } from './street.ts'
 const { sin, cos, PI } = Math
 const tau = 2 * PI
 const teak = [1.32, 1.16, 0.95],
@@ -14,7 +14,7 @@ const garnet = [0.48, 0.033, 0.024],
   jade = [0.043, 0.214, 0.211],
   turmeric = [0.68, 0.302, 0.046]
 const table = 0.83
-const shade = ([r, g, b], k) => [r * k, g * k, b * k]
+const shade = ([r, g, b]: number[], k: number) => [r * k, g * k, b * k]
 const counters = [
   { left: -7.35, right: -4.25, dye: jade, drops: 4, hem: 0.33 },
   { left: -4.15, right: -0.85, dye: garnet, drops: 5, hem: 0.52 },
@@ -22,9 +22,19 @@ const counters = [
   { left: 5.38, right: 7.35, dye: turmeric, drops: 3, hem: 0.36 },
 ]
 
-function curtain({ sheet, simple }, x, y, z, w, h, dye, phase, crest) {
+function curtain(
+  { sheet, simple }: Builder,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  dye: number[],
+  phase: number,
+  crest: boolean,
+) {
   const cols = simple ? 9 : 18
-  function fold(u, v, lift = 0) {
+  function fold(u: number, v: number, lift = 0) {
     const down = 1 - v
     const wave = sin(tau * (u * 2.32 + down * 0.091) + phase)
     const sag = 0.035 * sin(PI * u) + 0.016 * wave + 0.023 * (u - 0.5) * sin(phase)
@@ -37,16 +47,16 @@ function curtain({ sheet, simple }, x, y, z, w, h, dye, phase, crest) {
       down * (h > 1 ? 3.3 : 1),
     ]
   }
-  sheet('fabric', dye, w, h, cols, simple ? 3 : 6, (u, v) => fold(u, v))
+  sheet('fabric', dye, w, h, cols, simple ? 3 : 6, (u: number, v: number) => fold(u, v))
   for (const [a, b] of [
     [0.058, 0.104],
     [0.14, 0.161],
   ]) {
-    sheet('fabric', cream, w, h * (b - a), cols, 1, (u, v) => fold(u, a + v * (b - a), 0.007))
+    sheet('fabric', cream, w, h * (b - a), cols, 1, (u: number, v: number) => fold(u, a + v * (b - a), 0.007))
   }
   if (!crest) return fold
   const r = Math.min(w, h) * 0.29
-  const band = (inner, outer, petals) => {
+  const band = (inner: number, outer: number, petals: boolean) => {
     sheet(
       'fabric',
       cream,
@@ -54,7 +64,7 @@ function curtain({ sheet, simple }, x, y, z, w, h, dye, phase, crest) {
       r * (outer - inner),
       simple ? 18 : 36,
       2,
-      (u, v) => {
+      (u: number, v: number) => {
         const a = u * tau
         const d = r * (inner + v * (outer - inner) * (petals ? 0.63 + 0.37 * cos(6 * a) : 1))
         return fold(0.5 + (d * sin(a)) / w, 0.56 + (d * cos(a)) / h, simple ? 0.018 : 0.009)
@@ -67,7 +77,7 @@ function curtain({ sheet, simple }, x, y, z, w, h, dye, phase, crest) {
   return fold
 }
 
-function stand(b, { left, right, drops, hem, dye }, index) {
+function stand(b: Builder, { left, right, drops, hem, dye }: (typeof counters)[number], index: number) {
   const { simple, box, beam, sheet, turn } = b
   const width = right - left,
     centre = left + width / 2,
@@ -143,7 +153,7 @@ function stand(b, { left, right, drops, hem, dye }, index) {
   box('wood', cane, centre, 2.46, -2.641, width + 0.029, 0.046, 0.081)
   box('wood', dark, centre, 2.97, -5.34, width, 0.092, 0.13)
   const front = -2.644
-  sheet('fabric', dye, width, 2.94, drops * (simple ? 4 : 9), simple ? 5 : 9, (u, v) => {
+  sheet('fabric', dye, width, 2.94, drops * (simple ? 4 : 9), simple ? 5 : 9, (u: number, v: number) => {
     const dip = 0.112 * sin(u * PI) + 0.036 * sin(PI * drops * 2 * u)
     return [
       left + width * u,
@@ -194,7 +204,7 @@ function stand(b, { left, right, drops, hem, dye }, index) {
   }
 }
 
-function bottle({ simple, turn }, x, y, z, r, h, glaze) {
+function bottle({ simple, turn }: Builder, x: number, y: number, z: number, r: number, h: number, glaze: number[]) {
   const profile = simple
     ? [
         [0.7, 0],
@@ -256,7 +266,7 @@ function bottle({ simple, turn }, x, y, z, r, h, glaze) {
   )
 }
 
-function shelves(b, { left, right }, index) {
+function shelves(b: Builder, { left, right }: (typeof counters)[number], index: number) {
   const glazes = [ink, celadon, [0.22, 0.051, 0.017], [0.43, 0.214, 0.104], [0.556, 0.447, 0.3]]
   for (let row = 0; row < 2; row++) {
     const count = Math.floor((right - left - 0.26) / (row ? 0.342 : 0.475))
@@ -278,8 +288,8 @@ function shelves(b, { left, right }, index) {
   }
 }
 
-function stove({ turn, beam, box, simple }, x, z, size) {
-  const lathe = (mat, tint, path) =>
+function stove({ turn, beam, box, simple }: Builder, x: number, z: number, size: number) {
+  const lathe = (mat: string, tint: number[], path: number[][]) =>
     turn(
       mat,
       tint,
@@ -363,7 +373,7 @@ function stove({ turn, beam, box, simple }, x, z, size) {
   }
 }
 
-function dishes({ simple, turn }, x, z, n, r, tint) {
+function dishes({ simple, turn }: Builder, x: number, z: number, n: number, r: number, tint: number[]) {
   for (let i = 0; i < n; i++) {
     const y = table + i * r * 0.28
     const rings =
@@ -410,7 +420,7 @@ function dishes({ simple, turn }, x, z, n, r, tint) {
   }
 }
 
-function steamers({ turn, box, simple }, x, z, count) {
+function steamers({ turn, box, simple }: Builder, x: number, z: number, count: number) {
   for (let i = 0; i < count; i++) {
     const y = table + i * 0.106
     turn(
@@ -462,7 +472,7 @@ function steamers({ turn, box, simple }, x, z, count) {
   box('wood', teak, x, lid + 0.088, z, 0.106, 0.037, 0.038)
 }
 
-function utensils({ beam, turn, simple }, x, z) {
+function utensils({ beam, turn, simple }: Builder, x: number, z: number) {
   turn(
     'goods',
     ink,
@@ -504,7 +514,7 @@ function utensils({ beam, turn, simple }, x, z) {
   }
 }
 
-function produce({ turn, sheet, simple }, x, z, fruit, y = table) {
+function produce({ turn, sheet, simple }: Builder, x: number, z: number, fruit: number[], y = table) {
   turn(
     'wood',
     cane,
@@ -536,7 +546,7 @@ function produce({ turn, sheet, simple }, x, z, fruit, y = table) {
       16,
     )
   }
-  const fruitAt = (p, h, radius, size) => {
+  const fruitAt = (p: number, h: number, radius: number, size: number) => {
     const a = p * tau,
       fx = x + radius * cos(a),
       fz = z + radius * sin(a)
@@ -558,7 +568,7 @@ function produce({ turn, sheet, simple }, x, z, fruit, y = table) {
       8,
     )
     if (simple || sin(p * 18.56) > 0.15) return
-    sheet('goods', [0.085, 0.216, 0.029], 0.059, 0.09, 2, 3, (u, v) => {
+    sheet('goods', [0.085, 0.216, 0.029], 0.059, 0.09, 2, 3, (u: number, v: number) => {
       const bend = sin(v * PI) * size
       return [
         fx + 0.104 * v * cos(a) + (u - 0.5) * 0.02,
@@ -573,7 +583,7 @@ function produce({ turn, sheet, simple }, x, z, fruit, y = table) {
   if (!simple) for (let i = 0; i < 3; i++) fruitAt(0.072 + i / 3, 0.332, 0.067, 0.06)
 }
 
-function banner(b, x, z, top, side, h, dye) {
+function banner(b: Builder, x: number, z: number, top: number, side: number, h: number, dye: number[]) {
   const { box, beam, sheet, simple } = b
   const w = 0.476
   box('wood', teak, x + 0.176 * side, top, z, 1.035, 0.065, 0.063)
@@ -586,7 +596,7 @@ function banner(b, x, z, top, side, h, dye) {
   const edge = curtain(b, x, top - 0.099, z, w, h, dye, side * 2.61, true)
   for (let i = 0; i < 3; i++) {
     const a = i * 0.365 + 0.135
-    sheet('fabric', dye, 0.089, 0.28, 3, simple ? 3 : 8, (u, v) => {
+    sheet('fabric', dye, 0.089, 0.28, 3, simple ? 3 : 8, (u: number, v: number) => {
       const d = 1 - v,
         [ex, ey, ez] = edge(a + (0.089 * (u - 0.5)) / w, 0)
       return [
@@ -600,7 +610,7 @@ function banner(b, x, z, top, side, h, dye) {
   }
 }
 
-function crate({ box, beam, simple }, x, y, z, w) {
+function crate({ box, beam, simple }: Builder, x: number, y: number, z: number, w: number) {
   const d = 0.76 * w,
     h = 0.649 * w
   for (const s of [-1, 1]) {
@@ -628,9 +638,9 @@ function crate({ box, beam, simple }, x, y, z, w) {
   return y + h
 }
 
-function cask({ sheet, simple, turn }, x, z, r, h) {
+function cask({ sheet, simple, turn }: Builder, x: number, z: number, r: number, h: number) {
   const n = simple ? 10 : 20
-  const widthAt = (t) => r * (0.862 + 0.14 * sin(t * PI))
+  const widthAt = (t: number) => r * (0.862 + 0.14 * sin(t * PI))
   sheet(
     'wood',
     cane,
@@ -638,7 +648,7 @@ function cask({ sheet, simple, turn }, x, z, r, h) {
     h,
     n * 2,
     5,
-    (u, v, i) => {
+    (u: number, v: number, i: number) => {
       const radius = widthAt(v) - (i % 2 ? 0 : 0.006)
       return [x + radius * sin(tau * u), v * h, z + radius * cos(tau * u), 0.72 + 0.146 * sin(i * 2.173)]
     },
@@ -673,7 +683,7 @@ function cask({ sheet, simple, turn }, x, z, r, h) {
   }
 }
 
-function hangingSpices({ beam, sheet, simple }, x, z, y) {
+function hangingSpices({ beam, sheet, simple }: Builder, x: number, z: number, y: number) {
   const count = simple ? 7 : 16
   beam('fabric', cream, [x, y + 0.02, z], [x, y - 0.52, z], 0.016)
   for (let i = 0; i < count; i++) {
@@ -687,7 +697,7 @@ function hangingSpices({ beam, sheet, simple }, x, z, y) {
       0.177,
       simple ? 4 : 7,
       4,
-      (u, v) => {
+      (u: number, v: number) => {
         const t = 1 - v,
           r = 0.005 + 0.023 * sin(PI * Math.sqrt(t))
         const d = 0.137 * t * (1.22 - 0.54 * t)
@@ -698,7 +708,7 @@ function hangingSpices({ beam, sheet, simple }, x, z, y) {
   }
 }
 
-export function dressStalls(b) {
+export function dressStalls(b: Builder): void {
   counters.forEach((spec, i) => {
     stand(b, spec, i)
     shelves(b, spec, i)

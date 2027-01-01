@@ -3,7 +3,7 @@ import type { Builder, Finish } from './coachBuilder.ts'
 import { brass, bronze, red, shadow, iron, black, cream } from './coachLivery.ts'
 
 const { PI, sin, cos } = Math
-export function canopy({ sheet, box, drum }: Builder, low: boolean) {
+export function canopy({ sheet, box, drum }: Builder, low: boolean): void {
   const sections = low ? 10 : 20
   const shell = (x: number, w: number, rise: number, colour: number) => {
     sheet('metal', colour, w, 3.3, 1, sections, (u, v) => [
@@ -37,7 +37,7 @@ export function canopy({ sheet, box, drum }: Builder, low: boolean) {
   drum('metal', 0xbda881, 16.5, 3.21, 0, 0.189, 0.05, 'y')
 }
 
-export function chassis({ box, drum }: Builder, low: boolean) {
+export function chassis({ box, drum }: Builder, low: boolean): void {
   box('metal', black, 8.96, 0.013, 0, 17.721, 0.267, 2.641)
   box('metal', iron, 8.96, 0.12, 0, 17.721, 0.135, 2.856)
   box('metal', iron, 17.945, -0.205, 0, 0.648, 0.237, 0.393)
@@ -69,7 +69,7 @@ export function chassis({ box, drum }: Builder, low: boolean) {
   }
 }
 
-export function veranda({ sheet, box, drum }: Builder, low: boolean) {
+export function veranda({ sheet, box, drum }: Builder, low: boolean): void {
   box('wood', 0x955228, 1.037, 0.232, 0, 1.847, 0.09, 2.82)
   box('enamel', red, 1.037, 0.226, 1.413, 1.847, 0.085, 0.03)
   box('wood', 0x955228, 1.884, 1.39, 0, 0.126, 2.241, 1.101)

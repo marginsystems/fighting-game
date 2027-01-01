@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Uniforms, Textures } from '../options.ts'
+import type { Builder } from './street.ts'
+import type { PlaneGeometry, SphereGeometry, TubeGeometry, Vector3 } from 'three'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -10,14 +12,14 @@ const ink = [0.009, 0.016, 0.021],
 const rust = [0.193, 0.019, 0.008],
   pearl = [0.89, 0.568, 0.281],
   indigo = [0.018, 0.077, 0.096]
-const V = (...p) => new THREE.Vector3(...p)
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const crossbar = 1.09,
   yaw = 0.26
 
 export const basket = [0.66, 2.44, -3.64]
 export const wicks = [-0.585, -0.124, 0.316].map((x) => [basket[0] + x * cos(yaw), basket[1], basket[2] - x * sin(yaw)])
 
-export function supports({ turn }) {
+export function supports({ turn }: Builder): void {
   for (const x of [-2.07, 2.29]) {
     const px = basket[0] + x * cos(yaw),
       pz = basket[2] - x * sin(yaw)
@@ -53,22 +55,32 @@ export function supports({ turn }) {
   }
 }
 
-function frame(simple) {
-  const parts = []
-  function piece(g, dye, kind = 0) {
+function frame(simple: boolean) {
+  const parts: (PlaneGeometry | TubeGeometry | SphereGeometry)[] = []
+  function piece(
+    g: PlaneGeometry | TubeGeometry | SphereGeometry,
+    dye: number[] | ((u: number, v: number) => number[]),
+    kind = 0,
+  ) {
     const { position, uv } = g.attributes
     const rgb = new THREE.Float32BufferAttribute(new Float32Array(3 * position.count), 3)
     const part = new THREE.Float32BufferAttribute(new Float32Array(position.count), 1)
     for (let i = 0; i < position.count; i++) {
       const c = typeof dye === 'function' ? dye(uv.getX(i), uv.getY(i)) : dye
-      rgb.setXYZ(i, ...c)
+      rgb.setXYZ(i, c[0], c[1], c[2])
       part.setX(i, kind)
     }
     g.setAttribute('color', rgb)
     g.setAttribute('part', part)
     parts.push(g)
   }
-  function skin(cols, rows, point, dye, kind) {
+  function skin(
+    cols: number,
+    rows: number,
+    point: (u: number, v: number) => Vector3,
+    dye: (u: number, v: number) => number[],
+    kind: number,
+  ) {
     const g = new THREE.PlaneGeometry(1, 1, cols, rows)
     const { position, uv } = g.attributes
     for (let i = 0; i < position.count; i++) {
@@ -78,21 +90,21 @@ function frame(simple) {
     g.computeVertexNormals()
     piece(g, dye, kind)
   }
-  function tube(path, r, c, emits = false) {
+  function tube(path: Vector3[], r: number, c: number[], emits = false) {
     const line = path.length === 2
     const curve = line ? new THREE.LineCurve3(...path) : new THREE.CatmullRomCurve3(path)
     const segments = line ? 1 : simple ? path.length : Math.ceil(1.5 * path.length)
     const g = new THREE.TubeGeometry(curve, segments, r, simple ? 4 : 6)
     piece(g, c, emits ? 3 : 0)
   }
-  function bead(p, rx, ry, rz, c, glow = false) {
+  function bead(p: Vector3, rx: number, ry: number, rz: number, c: number[], glow = false) {
     piece(
       new THREE.SphereGeometry(1, simple ? 10 : 18, simple ? 7 : 11).scale(rx, ry, rz).translate(p.x, p.y, p.z),
       c,
       glow ? 3 : 0,
     )
   }
-  function flank(u, v, extra = 0) {
+  function flank(u: number, v: number, extra = 0) {
     const a = tau * v,
       bulge = sin(PI * Math.pow(u, 0.67))
     const r = 0.114 - 0.044 * u + 0.245 * bulge + extra + 0.0035 * sin(18 * PI * u) ** 2
@@ -102,9 +114,9 @@ function frame(simple) {
       -0.068 * sin(PI * u) + r * 0.785 * cos(a),
     )
   }
-  const blend = (a, b, k) => a.map((c, i) => c + (b[i] - c) * k)
-  const smooth = (a, b, v) => THREE.MathUtils.smoothstep(v, a, b)
-  const dye = (u, v) => {
+  const blend = (a: number[], b: number[], k: number) => a.map((c: number, i) => c + (b[i] - c) * k)
+  const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b)
+  const dye = (u: number, v: number) => {
     const h = sin(v * tau)
     const d = sin(16 * u + 2.2 * h) + 0.39 * cos(24 * u - 2 * h) + 0.22 * sin(34 * u + 4 * h)
     const body = smooth(0.3, 0.34, u)
@@ -120,7 +132,7 @@ function frame(simple) {
     return blend(c, gold, band)
   }
   skin(simple ? 54 : 108, simple ? 36 : 80, flank, dye, 1)
-  function hoop(u, r, c, sweep = 0) {
+  function hoop(u: number, r: number, c: number[], sweep = 0) {
     const n = simple ? 16 : 32
     tube(
       Array.from({ length: n + 1 }, (_, i) => flank(u + sweep * cos((tau * i) / n) ** 2, i / n, 0.003)),
@@ -134,15 +146,15 @@ function frame(simple) {
   hoop(0.205, 0.008, ink, 0.052)
   hoop(0.222, 0.006, gold, 0.052)
   bead(V(-1.058, -0.092, 0), 0.009, 0.112, 0.09, rust)
-  function fan(at, count, colours) {
+  function fan(at: (u: number, v: number) => Vector3, count: number, colours: number[][]) {
     skin(
       simple ? 8 : 16,
       count * (simple ? 2 : 5),
       at,
-      (u, v) => {
+      (u: number, v: number) => {
         const stripe = sin(v * PI * count) ** 2
         const dye = u > 0.877 ? colours[2] : colours[u < 0.23 ? 0 : 1]
-        return dye.map((k) => k * (0.62 + 0.38 * stripe))
+        return dye.map((k: number) => k * (0.62 + 0.38 * stripe))
       },
       2,
     )
@@ -158,7 +170,7 @@ function frame(simple) {
   }
   for (const side of [-1, 1]) {
     fan(
-      (u, v) => {
+      (u: number, v: number) => {
         const notch = 0.041 * sin(6 * PI * v) ** 2
         return V(
           0.545 + u * (0.419 + 0.29 * v + 0.076 * sin(PI * v) - notch),
@@ -176,7 +188,7 @@ function frame(simple) {
       [0.039, 0.064, 0.017, indigo, false],
       [0.049, 0.045, 0.021, ink, false],
       [0.063, 0.014, 0.009, pearl, true],
-    ]) {
+    ] as const) {
       const glint = r < 0.02
       bead(
         eye.clone().add(V(glint ? -0.033 : r < 0.05 ? -0.011 : 0, glint ? 0.019 : 0, side * offset)),
@@ -200,7 +212,7 @@ function frame(simple) {
       true,
     )
     fan(
-      (u, v) =>
+      (u: number, v: number) =>
         V(
           -0.623 + 0.146 * v + u * (0.19 + 0.163 * v),
           -0.139 + 0.062 * v - u * (0.239 - 0.142 * v) - 0.066 * sin(u * PI),
@@ -211,7 +223,7 @@ function frame(simple) {
     )
   }
   fan(
-    (u, v) => {
+    (u: number, v: number) => {
       const p = flank(0.327 + 0.527 * v, 0.25, -0.019)
       return p.add(
         V(
@@ -311,7 +323,19 @@ const fragmentShader = `
     gl_FragColor=vec4(gain*mix(c,vec3(.028,.106,.184)*blue,haze),1.);
   }`
 
-export function hangCarp({ group, uniforms, textures, simple }) {
+interface CarpOptions {
+  group: THREE.Group
+  uniforms: Uniforms & { clock: { value: number }; koiAt: { value: Vector3 } }
+  textures: Textures
+  simple: boolean
+}
+interface Carp {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  shake(x: number, power: number): void
+  update(dt: number): void
+  reset(): void
+}
+export function hangCarp({ group, uniforms, textures, simple }: CarpOptions): Carp {
   const flutter = { value: 0 }
   const material = new THREE.ShaderMaterial({
     name: 'Koi silk',
@@ -328,7 +352,7 @@ export function hangCarp({ group, uniforms, textures, simple }) {
   })
   const fish = new THREE.Mesh(frame(simple), material)
   fish.geometry.computeBoundingSphere()
-  fish.geometry.boundingSphere.radius += 0.29
+  if (fish.geometry.boundingSphere) fish.geometry.boundingSphere.radius += 0.29
   const smooth = THREE.MathUtils.smoothstep
   fish.getVertexPosition = function (index, out) {
     out.fromBufferAttribute(this.geometry.attributes.position, index)
@@ -350,12 +374,12 @@ export function hangCarp({ group, uniforms, textures, simple }) {
     speed = 0
   return {
     mesh: fish,
-    shake(x, power) {
+    shake(x: number, power: number) {
       const kick = Math.min(2, power / (1 + Math.abs(x - basket[0])))
       speed = Math.min(0.88, speed + kick * 0.37)
       flutter.value = Math.min(1, flutter.value + kick * 0.49)
     },
-    update(dt) {
+    update(dt: number) {
       const steps = Math.max(1, Math.ceil(dt / 0.018)),
         h = dt / steps
       for (let i = 0; i < steps; i++) {

@@ -64,6 +64,10 @@ A recorded fighter turns in space to face left. Mirroring that body would also s
 
 Creating emitters, following shots, producing impacts and moving debris used to share one long routine. A common effects context now owns the pools and random sequence. Impacts, flights and movement each consume that context. The same ordered draws matter because adding a draw for one impact changes later particles. A seeded comparison sampled 960 frames and found no difference across 82,560 checks.
 
+## Arenas and shared data
+
+The controller chooses an arena and the stage supplies the available machinery. A stage can omit a prop, so a scene checks for the equipment it uses. Packed textures, shader inputs, level geometry and positions each have a defined representation. The controller, camera and sound system can read the active arena without creating the renderer.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.

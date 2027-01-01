@@ -61,7 +61,7 @@ export function hats(group: Group, people: Traveller[], crowns: number[], rig: P
   mesh.frustumCulled = false
   mesh.name = 'Felt hats'
   group.add(mesh)
-  return (tail: number) => {
+  return (tail: number): void => {
     let count = 0
     for (const p of list) {
       if (Math.abs(p.x + tail) >= 24) continue

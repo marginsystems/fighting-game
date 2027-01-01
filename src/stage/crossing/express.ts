@@ -130,7 +130,7 @@ function coachwork(b: Builder, id: number, low: boolean) {
   vestibuleDoor(b)
 }
 
-export function createExpress(options: CoachOptions) {
+export function createExpress(options: CoachOptions): THREE.Group {
   const { low } = options
   const group = new THREE.Group()
   group.name = 'Sunwake Limited'

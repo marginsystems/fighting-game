@@ -1,5 +1,8 @@
+import type { Stage, StageFrame, StageOptions } from '../options.ts'
+import { change, disposeGroup, disposeLighting, flashesAt, stageMood, tune } from '../frame.ts'
+import { clamp } from '../../math.ts'
 import { loadPassengers, passengers } from './passengers.ts'
-import { daylight, disposeScene, focusPull } from './daylight.ts'
+import { daylight, focusPull } from './daylight.ts'
 import { deckLight } from './deckLight.ts'
 import { createRoute } from './route.ts'
 export { createRoute } from './route.ts'
@@ -12,29 +15,13 @@ import { createBridge } from './bridge.ts'
 import { createCanyon } from './canyon.ts'
 import { createWind } from './wind.ts'
 
-const { clamp, damp, lerp } = T.MathUtils
 const moods = {
   fight: { gain: 1, cold: 1, warm: 1, rim: 1 },
   super: { gain: 0.43, cold: 0.45, warm: 0.31, rim: 1.18 },
   finish: { gain: 0.69, cold: 0.64, warm: 0.95, rim: 1.16 },
 }
 
-type Hit = { x?: number; z?: number; power?: number }
-type Point = { x: number; y: number; z: number }
-type Flash = {
-  at: Point | number[]
-  colour: { r: number; g: number; b: number } | number[]
-  radius?: number
-  power?: number
-}
-type Frame = { fighters?: Point[]; flashes?: (Flash | null)[] }
-type Weather = { dust: number; wind: number; speed: number; sun: number }
-type Options = { renderer: T.WebGLRenderer; quality?: string; reflection?: unknown }
-
-function keys<K extends string>(value: Record<K, number>) {
-  return Object.keys(value) as K[]
-}
-export async function createCrossing({ renderer, quality = 'high' }: Options) {
+export async function createCrossing({ renderer, quality = 'high' }: StageOptions): Promise<Stage> {
   const low = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches
   const group = new T.Group()
   group.name = 'The Crossing'
@@ -66,13 +53,13 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
     lights = sun.lights,
     focus = focusPull(low)
   const cabin = passengers(express, riders, uniforms)
-  const now = { ...moods.fight },
-    want = { ...now }
+  const lighting = stageMood(moods),
+    now = lighting.now
   const settings = { dust: 0.78, wind: 0.75, speed: 0.72, sun: 1 },
     air = { ...settings }
-  let distance = 0,
-    pace = 6
-  const stage = {
+  let distance = 0
+  const stage: Stage = {
+    ground: null,
     place: 'crossing',
     paved: 'wood',
     group,
@@ -86,10 +73,10 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
     props: {},
     layout: { probes: bake.field.volumes, pools: [] },
     nodes: { express, freight: freight.group, bridge: bridge.group },
-    update(dt = 0, real = dt, { fighters = [], flashes = [] }: Frame = {}) {
+    update(dt = 0, real = dt, { fighters = [], flashes = [] }: StageFrame = {}) {
       focus(stage)
-      for (const k of keys(now)) now[k] = damp(now[k], want[k], pace, real)
-      for (const k of keys(settings)) air[k] = damp(air[k], settings[k], 6, real)
+      lighting.update(real)
+      change(air, settings, 6, real)
       const metres = dt * (6 + 25 * air.speed)
       distance += metres
       route.move(metres)
@@ -112,23 +99,7 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
         const f = fighters[i]
         uniforms.tracks.value[i].set(f?.x ?? 0, f ? f.y || 0 : 20, f?.z ?? 0)
       }
-      for (let i = 0; i < 4; i++) {
-        const f = flashes[i],
-          colour = uniforms.uFlashCol.value[i]
-        if (!f) {
-          colour.setScalar(0)
-          continue
-        }
-        const a = f.at,
-          c = f.colour
-        uniforms.uFlashAt.value[i].set(
-          ...(Array.isArray(a) ? ([a[0], a[1], a[2]] as const) : ([a.x, a.y, a.z] as const)),
-          f.radius || 4,
-        )
-        if (Array.isArray(c)) colour.fromArray(c)
-        else colour.set(c.r, c.g, c.b)
-        colour.multiplyScalar(f.power ?? 1)
-      }
+      flashesAt(uniforms, flashes)
       for (const w of freight.walls) {
         const n = Math.max(1, Math.ceil(dt / 0.008)),
           h = dt / n
@@ -139,17 +110,14 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
         w.wall.rotation.z = -w.side * w.angle
       }
     },
-    weather(options: Partial<Weather> = {}) {
-      for (const k of keys(settings)) {
-        const next = options[k]
-        if (next !== undefined && Number.isFinite(next)) settings[k] = clamp(next, 0, 1)
-      }
+    weather(options = {}) {
+      tune(settings, options)
     },
     reveal() {
       distance = (38 - 26.4) / 0.44
       route.reveal()
     },
-    slam(hit: Hit = {}) {
+    slam(hit = {}) {
       wind.kick(hit)
       cabin.startle(hit.x ?? 0, hit.power ?? 1)
     },
@@ -163,14 +131,9 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
     gust({ x = 0, power = 1 } = {}) {
       wind.kick({ x, power: power * 0.48 })
     },
-    mood(name: keyof typeof moods = 'fight', amount = 1) {
-      const m = moods[name] || moods.fight
-      for (const k of keys(now)) want[k] = lerp(moods.fight[k], m[k], amount)
-      pace = name === 'super' ? 16 : 6
-    },
+    mood: lighting.set,
     reset() {
-      Object.assign(now, moods.fight)
-      Object.assign(want, now)
+      lighting.reset()
       for (const w of freight.walls) w.wall.rotation.z = w.angle = w.velocity = 0
       distance = 0
       route.reset()
@@ -178,10 +141,10 @@ export async function createCrossing({ renderer, quality = 'high' }: Options) {
       wind.reset()
     },
     dispose() {
-      disposeScene(group)
+      group.removeFromParent()
+      disposeGroup(group)
       cabin.dispose()
-      for (const t of Object.values(textures)) t.dispose()
-      for (const l of Object.values(lights)) l.dispose()
+      disposeLighting(textures, lights)
       wind.dispose()
       light.dispose()
       pmrem.dispose()

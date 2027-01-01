@@ -4,7 +4,7 @@ export function deckLight(
   deck: MeshStandardMaterial,
   textures: Record<string, Texture>,
   uniforms: Record<string, { value: unknown }>,
-) {
+): void {
   deck.envMapIntensity = 0.25
   deck.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, {

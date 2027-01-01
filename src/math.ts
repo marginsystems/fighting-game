@@ -6,6 +6,7 @@ export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
 export const sign = (x: number) => (x < 0 ? -1 : 1)
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const ease = (t: number): number => t * t * (3 - 2 * t)
+export const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10)
 export const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a))
   return ease(t)

@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { Vector3 } from 'three'
 import * as THREE from 'three'
 import { supports } from './koi.ts'
 import { dressStalls } from './stalls.ts'
@@ -10,23 +10,46 @@ const timber = [1, 0.88, 0.77],
 const brass = [1, 0.88, 0.62],
   chalk = [0.77, 0.72, 0.69],
   white = [1, 1, 1]
-const scale = ([r, g, b], k) => [r * k, g * k, b * k]
+const scale = ([r, g, b]: number[], k: number) => [r * k, g * k, b * k]
 
-function builder(group, materials, simple) {
-  const batches = new Map()
+type Materials = Record<string, THREE.Material>
+interface Batch {
+  pos: number[]
+  uv: number[]
+  rgb: number[]
+  flex: number[]
+  index: number[]
+  seams: number[]
+}
+function builder(group: THREE.Group, materials: Materials, simple: boolean) {
+  const batches = new Map<string, Batch>()
+  const drips: number[][] = []
   let ox = 0,
     oz = 0,
     c = 1,
     s = 0
-  function place(x, z, yaw = 0) {
+  function place(x: number, z: number, yaw = 0) {
     ox = x
     oz = z
     c = cos(yaw)
     s = sin(yaw)
   }
-  function sheet(mat, tint, width, height, cols, rows, point, wrap = false) {
-    if (!batches.has(mat)) batches.set(mat, { pos: [], uv: [], rgb: [], flex: [], index: [], seams: [] })
-    const { pos, uv, rgb, flex, index, seams } = batches.get(mat)
+  function sheet(
+    mat: string,
+    tint: number[],
+    width: number,
+    height: number,
+    cols: number,
+    rows: number,
+    point: (u: number, v: number, i: number, j: number) => number[],
+    wrap = false,
+  ) {
+    let batch = batches.get(mat)
+    if (!batch) {
+      batch = { pos: [], uv: [], rgb: [], flex: [], index: [], seams: [] }
+      batches.set(mat, batch)
+    }
+    const { pos, uv, rgb, flex, index, seams } = batch
     const offset = pos.length / 3
     const tx = (offset * 0.17) % 1,
       ty = (offset * 0.51) % 1
@@ -49,15 +72,15 @@ function builder(group, materials, simple) {
       if (wrap) seams.push(start, start + cols)
     }
   }
-  function face(mat, tint, origin, across, up) {
+  function face(mat: string, tint: number[], origin: Vector3, across: Vector3, up: Vector3) {
     const { x, y, z } = origin
-    sheet(mat, tint, across.length(), up.length(), 1, 1, (u, v) => [
+    sheet(mat, tint, across.length(), up.length(), 1, 1, (u: number, v: number) => [
       x + u * across.x + v * up.x,
       y + u * across.y + v * up.y,
       z + u * across.z + v * up.z,
     ])
   }
-  function prism(mat, tint, centre, length, width, depth) {
+  function prism(mat: string, tint: number[], centre: Vector3, length: Vector3, width: Vector3, depth: Vector3) {
     const a = centre.clone().addScaledVector(length, -0.5).addScaledVector(width, -0.5).addScaledVector(depth, -0.5)
     const x = a.clone().add(length),
       y = a.clone().add(width),
@@ -69,11 +92,11 @@ function builder(group, materials, simple) {
     face(mat, tint, a, depth, width)
     face(mat, tint, a, length, depth)
   }
-  const V = (x, y, z) => new THREE.Vector3(x, y, z)
-  function box(mat, tint, x, y, z, w, h, d) {
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+  function box(mat: string, tint: number[], x: number, y: number, z: number, w: number, h: number, d: number) {
     prism(mat, tint, V(x, y, z), V(w, 0, 0), V(0, h, 0), V(0, 0, d))
   }
-  function beam(mat, tint, from, to, w, d = w) {
+  function beam(mat: string, tint: number[], from: number[], to: number[], w: number, d = w) {
     const a = V(...from),
       length = V(...to).sub(a),
       centre = a.addScaledVector(length, 0.5)
@@ -81,7 +104,7 @@ function builder(group, materials, simple) {
     const width = normal.cross(length).setLength(w)
     prism(mat, tint, centre, length, width, V().crossVectors(length, width).setLength(d))
   }
-  function turn(mat, tint, x, y, z, profile, sides = 14) {
+  function turn(mat: string, tint: number[], x: number, y: number, z: number, profile: number[][], sides = 14) {
     const radius = Math.max(...profile.map(([r]) => r))
     const height = Math.max(...profile.map(([, h]) => h)) - Math.min(...profile.map(([, h]) => h))
     sheet(
@@ -91,7 +114,7 @@ function builder(group, materials, simple) {
       height || radius,
       simple ? Math.max(6, sides >> 1) : sides,
       profile.length - 1,
-      (u, v, i, j) => {
+      (u, _v, _i, j) => {
         const [r, h, k] = profile[j],
           a = u * PI * 2
         return [x + r * sin(a), y + h, z + r * cos(a), k]
@@ -123,28 +146,44 @@ function builder(group, materials, simple) {
       group.add(mesh)
     }
   }
-  return { simple, place, sheet, box, beam, turn, finish }
+  return { drips, simple, place, sheet, box, beam, turn, finish }
 }
 
-function eaves({ simple, sheet, beam }, y, z, width, depth, rise, detailed) {
+function eaves(
+  { simple, sheet, beam }: Builder,
+  y: number,
+  z: number,
+  width: number,
+  depth: number,
+  rise: number,
+  detailed: boolean,
+) {
   const close = detailed && !simple
   const tiles = Math.ceil(width / (close ? 0.19 : 0.58)),
     n = close ? tiles * 4 : tiles
-  const profile = (u, v) => y + rise * v ** 1.75 + 0.31 * (2 * u - 1) ** 6 * (1 - 0.87 * v)
-  const x = (u, v) => width * (u - 0.5) * (1 - 0.22 * v)
-  sheet('roof', white, width, depth, n, close ? 6 : 3, (u, v, i) => {
+  const profile = (u: number, v: number) => y + rise * v ** 1.75 + 0.31 * (2 * u - 1) ** 6 * (1 - 0.87 * v)
+  const x = (u: number, v: number) => width * (u - 0.5) * (1 - 0.22 * v)
+  sheet('roof', white, width, depth, n, close ? 6 : 3, (u: number, v: number, i: number) => {
     const tile = close ? cos(i * PI * 0.5) : 0
     return [x(u, v), profile(u, v) + tile * 0.024, z - v * depth, 0.98 + 0.21 * tile]
   })
-  sheet('wood', timber, width, depth, tiles, 3, (u, v) => [x(1 - u, v), profile(u, v) - 0.11, z - v * depth])
-  sheet('wood', lacquer, width, 0.14, n, 1, (u, v, i) => [
+  sheet('wood', timber, width, depth, tiles, 3, (u: number, v: number) => [
+    x(1 - u, v),
+    profile(u, v) - 0.11,
+    z - v * depth,
+  ])
+  sheet('wood', lacquer, width, 0.14, n, 1, (u: number, v: number, i: number) => [
     x(u, 0),
     profile(u, 0) - 0.135 + v * (0.14 + (close ? 0.024 * cos((i * PI) / 2) : 0)),
     z + 0.005,
   ])
-  sheet('metal', brass, width, 0.023, tiles, 1, (u, v) => [x(u, 0), profile(u, 0) - 0.121 + v * 0.023, z + 0.014])
+  sheet('metal', brass, width, 0.023, tiles, 1, (u: number, v: number) => [
+    x(u, 0),
+    profile(u, 0) - 0.121 + v * 0.023,
+    z + 0.014,
+  ])
   for (const side of [0, 1]) {
-    let end
+    let end: number[] | undefined
     for (let i = 0; i <= 4; i++) {
       const v = i / 4,
         at = [x(side, v), profile(side, v), z - v * depth]
@@ -164,7 +203,7 @@ function eaves({ simple, sheet, beam }, y, z, width, depth, rise, detailed) {
       0.068,
       8,
       1,
-      (a, v) => {
+      (a: number, v: number) => {
         const t = a * PI * 2,
           r = v ? 0.052 : 0.028
         return [cx + sin(t) * r, cy - 0.016 + cos(t) * r, z + 0.07 * v]
@@ -176,14 +215,22 @@ function eaves({ simple, sheet, beam }, y, z, width, depth, rise, detailed) {
   }
 }
 
-function windowBay({ simple, sheet, box, beam }, x, y, width, height, seed, close) {
+function windowBay(
+  { simple, sheet, box, beam }: Builder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+  close: boolean,
+) {
   const k = 0.5 + 0.5 * sin(seed * 23.64)
   const light = scale(k < 0.22 ? [0.18, 0.38, 0.55] : [1, 0.66 + k * 0.26, 0.44 + k * 0.38], 0.09 + 0.64 * k)
   const w = width - 0.34,
     h = height * 0.61,
     sill = y + 0.68
   const bars = Math.max(3, Math.round(w / (close && !simple ? 0.24 : 0.48)))
-  sheet('glow', light, w, h, bars, 4, (u, v) => [
+  sheet('glow', light, w, h, bars, 4, (u: number, v: number) => [
     x + (u - 0.5) * w,
     sill + v * h,
     0.047,
@@ -204,7 +251,17 @@ function windowBay({ simple, sheet, box, beam }, x, y, width, height, seed, clos
   }
 }
 
-function shop(b, x, z, yaw, width, bays, levels, storey, close = false) {
+function shop(
+  b: Builder,
+  x: number,
+  z: number,
+  yaw: number,
+  width: number,
+  bays: number,
+  levels: number,
+  storey: number,
+  close = false,
+) {
   const { place, box, beam, simple } = b
   place(x, z, yaw)
   const span = width / bays,
@@ -264,15 +321,19 @@ function shop(b, x, z, yaw, width, bays, levels, storey, close = false) {
   }
 }
 
-function bridge({ place, beam, box, turn, sheet, simple }) {
+function bridge({ place, beam, box, turn, sheet, simple }: Builder) {
   place(0.85, -10)
   const n = simple ? 10 : 20
-  const arch = (t) => 3.46 - 0.68 * (2 * t - 1) ** 2
-  const x = (t) => (t - 0.5) * 4.6
-  sheet('wood', timber, 4.6, 1.38, n, 1, (t, v) => [x(t), arch(t), 0.69 - 1.38 * v])
-  sheet('wood', timber, 4.6, 1.38, n, 1, (t, v) => [x(t), arch(t) - 0.16, 1.38 * v - 0.69])
+  const arch = (t: number) => 3.46 - 0.68 * (2 * t - 1) ** 2
+  const x = (t: number) => (t - 0.5) * 4.6
+  sheet('wood', timber, 4.6, 1.38, n, 1, (t: number, v: number) => [x(t), arch(t), 0.69 - 1.38 * v])
+  sheet('wood', timber, 4.6, 1.38, n, 1, (t: number, v: number) => [x(t), arch(t) - 0.16, 1.38 * v - 0.69])
   for (const z of [-0.68, 0.68]) {
-    sheet('wood', lacquer, 4.6, 0.33, n, 1, (t, v) => [x(z < 0 ? 1 - t : t), arch(t) + 0.025 - 0.33 * (1 - v), z])
+    sheet('wood', lacquer, 4.6, 0.33, n, 1, (t: number, v: number) => [
+      x(z < 0 ? 1 - t : t),
+      arch(t) + 0.025 - 0.33 * (1 - v),
+      z,
+    ])
     for (let i = 0; i <= n; i++) {
       const t = i / n,
         y = arch(t),
@@ -346,7 +407,7 @@ function bridge({ place, beam, box, turn, sheet, simple }) {
   }
 }
 
-function temple(b) {
+function temple(b: Builder) {
   const { place, box, turn, simple } = b
   place(1.12, -26)
   box('stone', zinc, 0, 0.744, -1.492, 6.194, 1.488, 3.69)
@@ -389,9 +450,16 @@ function temple(b) {
   }
 }
 
-export function createStreet({ group, materials, simple = false }) {
+export function createStreet({
+  group,
+  materials,
+  simple = false,
+}: {
+  group: THREE.Group
+  materials: Materials
+  simple?: boolean
+}): number[][] {
   const b = builder(group, materials, simple)
-  b.drips = []
   dressStalls(b)
   supports(b)
   shop(b, -4.94, -5.49, 0, 7.94, 4, 2, 3.04, true)
@@ -407,3 +475,4 @@ export function createStreet({ group, materials, simple = false }) {
   b.finish()
   return b.drips
 }
+export type Builder = ReturnType<typeof builder>

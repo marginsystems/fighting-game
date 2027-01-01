@@ -1,15 +1,15 @@
-// @ts-nocheck
 import * as THREE from 'three'
 import L from './layout.json'
 
-const v3 = (a) => new THREE.Vector3(...a),
-  col = (a, k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k)
+const v3 = (a: number[]) => new THREE.Vector3(...a),
+  col = (a: number[], k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k)
 const P = L.pour,
   D = L.furnace,
   yaw = (D.yaw * Math.PI) / 180,
   G = L.pits,
   gap = G.up.map((k) => k * (G.mouth[2] + G.mouth[3] - G.mouth[1]))
 
+const tWheel: THREE.IUniform<THREE.Texture | null> = { value: null }
 export const U = {
   uTime: { value: 0 },
   uCool: { value: 1 },
@@ -38,7 +38,7 @@ export const U = {
   uFloodSize: { value: L.flood.size },
   uBlockAt: { value: new THREE.Vector3(0, -50, 0) },
   uBlockCol: { value: new THREE.Vector3() },
-  tWheel: { value: null },
+  tWheel,
   uWheel: { value: new THREE.Vector4(0, 0, 0, 1) },
   uWheelTurn: { value: new THREE.Vector2(1, 0) },
   uSkyDir: { value: v3([-0.46, 0.7, -0.55]).normalize() },

@@ -1,22 +1,25 @@
-// @ts-nocheck
+import { disposeGroup } from './frame.ts'
+import type { BufferAttribute, InstancedBufferGeometry, PerspectiveCamera } from 'three'
 import * as THREE from 'three'
 import L from './layout.json'
 import B from './dust.json'
 import { U, AIR } from './shade.ts'
-import { loadPicture } from './pictures.ts'
+import { loadPicture, hasPixels } from './pictures.ts'
 import { HOTCOLOUR } from './molten.ts'
 import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.ts'
 
-const f = (x) => Number(x).toFixed(4),
-  vec = (a) => `vec3(${a.map(f)})`,
-  list = (type, name, all) => `const ${type} ${name}[${all.length}] = ${type}[${all.length}](${all.join(', ')});`
-const S = [...L.shafts, { top: [3.9, 7.9, -14.2], foot: [-1.5, -0.4, -11.0], wide: 1.8, end: 0.35 }],
+const f = (x: number) => Number(x).toFixed(4),
+  vec = (a: number[]) => `vec3(${a.map(f).join(',')})`,
+  list = (type: string, name: string, all: string[]) =>
+    `const ${type} ${name}[${all.length}] = ${type}[${all.length}](${all.join(', ')});`
+type Shaft = (typeof L.shafts)[number] & { end?: number }
+const S: Shaft[] = [...L.shafts, { top: [3.9, 7.9, -14.2], foot: [-1.5, -0.4, -11.0], wide: 1.8, end: 0.35 }],
   NS = S.length,
   SLAMS = 3
 const F = L.furnace,
   FA = (F.yaw * Math.PI) / 180,
   HEART = [F.at[0] - (F.deep / 2) * Math.sin(FA), F.at[2] - (F.deep / 2) * Math.cos(FA)]
-const beside = ({ top, foot }) => {
+const beside = ({ top, foot }: Shaft) => {
   const k = (top[1] - F.at[1]) / (top[1] - foot[1])
   return Math.hypot(top[0] + (foot[0] - top[0]) * k - HEART[0], top[2] + (foot[2] - top[2]) * k - HEART[1]) < 4 ? 1 : 0
 }
@@ -78,12 +81,12 @@ void main() {
   gl_FragColor = vec4(airAdd(cool(uSkyCol) * uCool * sum * (.42 + .74 * dust) * (.80 + .36 * line) * inside * smoothstep(.08, .38, sn) * clear(vI, p.y) * uShaft, p), 0.);
 }`
 
-const FILMS = ['fall', 'steam'],
+const FILMS = ['fall', 'steam'] as const,
   BOOK = `
 const float FOOT = .05;
 const vec3 DUST = vec3(.93, .835, .72);
 uniform sampler2D tBook; uniform vec4 uPic[2], uLit[2], uMov[2], uView[2];
-float page(vec4 o, float n, vec2 uv) { return texture2D(tBook, (vec2(mod(n, o.w), floor(n / o.w)) * o.xy + vec2(0., o.z) + clamp(vec2(uv.x, 1. - uv.y) * o.xy, vec2(1.), o.xy - 1.)) / vec2(${B.size.map(f)})).r; }`
+float page(vec4 o, float n, vec2 uv) { return texture2D(tBook, (vec2(mod(n, o.w), floor(n / o.w)) * o.xy + vec2(0., o.z) + clamp(vec2(uv.x, 1. - uv.y) * o.xy, vec2(1.), o.xy - 1.)) / vec2(${B.size.map(f).join(',')})).r; }`
 const CLOUD_V = `
 ${AIR} ${BASE} ${DICE} ${TINT} const float FOOT = .05; attribute vec4 aKind; uniform vec3 uSkyDir, uSkyCol, uAmbUp, uAmbDown, uFlashCol[4]; uniform vec4 uFlashAt[4], uView[2];
 attribute float aNth; varying vec2 vOwn, vPlace; varying vec4 vBits; varying vec3 vL1, vL2, vL3, vC1, vC2, vC3, vAmb; varying float vA, vAge, vY, vSoft; flat varying int vFilm; flat varying vec3 vPage;
@@ -128,7 +131,7 @@ void main() {
     gl_FragColor = vec4(mood(col) * a, a); return;
   }
   vec2 o = vOwn - .5; float r = length(o) * 2., w = vBits.w * (1. - smoothstep(0., 1., r)) * (.5 + 1.5 * vAge), cs = cos(w), sn = sin(w); vec4 h = texture2D(tNoise, vOwn * .46 + vBits.zz + vec2(uT * .013, vAge * .8 - uT * .021)); o = mat2(cs, sn, -sn, cs) * o + (h.rg - .5) * .20;
-  vec4 m = texture2D(tPuff, (vBits.xy + clamp(o + .5, .02, .98)) / vec2(${PUFFS.map(f)}), vSoft); float torn = texture2D(tNoise, vPlace * .50 + vBits.z * 1.7 - vec2(uT * .02, uT * .24)).g * .65 + texture2D(tNoise, vPlace * 1.15 + vBits.z - vec2(0., uT * .42)).r * .35, e = .03 + vAge * .42, a = smoothstep(e, e + 1.20, m.a * (.36 + 1.40 * torn)) * vA * smoothstep(1., .80, r) * smoothstep(-.02, .42, vY); if (a < .003) discard;
+  vec4 m = texture2D(tPuff, (vBits.xy + clamp(o + .5, .02, .98)) / vec2(${PUFFS.map(f).join(',')}), vSoft); float torn = texture2D(tNoise, vPlace * .50 + vBits.z * 1.7 - vec2(uT * .02, uT * .24)).g * .65 + texture2D(tNoise, vPlace * 1.15 + vBits.z - vec2(0., uT * .42)).r * .35, e = .03 + vAge * .42, a = smoothstep(e, e + 1.20, m.a * (.36 + 1.40 * torn)) * vA * smoothstep(1., .80, r) * smoothstep(-.02, .42, vY); if (a < .003) discard;
   gl_FragColor = vec4(mood(vC1 * (.15 + .75 * six(m, vL1)) + vC2 * (.15 + .75 * six(m, vL2)) + vC3 * (.18 + .75 * six(m, vL3)) + vAmb) * a, a);
 }`
 
@@ -189,22 +192,33 @@ const OVER = {
   blendSrc: THREE.OneFactor,
   blendDst: THREE.OneMinusSrcAlphaFactor,
 }
-function shape(points, index) {
+function shape(points: number[], index: number[] | BufferAttribute) {
   const g = new THREE.InstancedBufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
   g.setIndex(index)
   return g
 }
-const card = (low) => shape([-1, low, 0, 1, low, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2, 1, 3, 2])
+const card = (low: number) => shape([-1, low, 0, 1, low, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2, 1, 3, 2])
 const strip = () =>
   shape([-1, -1, 0, 1, -1, 0, -1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4])
 
-export async function createAir({ quality = 'high', simple = quality === 'low' } = {}) {
+interface Air {
+  group: THREE.Group
+  update(dt: number, real?: number, options?: { camera?: PerspectiveCamera }): void
+  slam(x: number, power?: number, z?: number): void
+  gust(x: number, dir?: number, power?: number): void
+  reset(): void
+  dispose(): void
+}
+export async function createAir({
+  quality = 'high',
+  simple = quality === 'low',
+}: { quality?: string; simple?: boolean } = {}): Promise<Air> {
   const [book, puffs] = await Promise.all([
       loadPicture('tex/dust.webp', { wrap: false, aniso: 1, single: true }),
       puffTexture(),
     ]),
-    there = book.image.width > 1
+    there = hasPixels(book)
   const low = quality === 'low',
     group = new THREE.Group(),
     port = new THREE.Vector4()
@@ -229,10 +243,17 @@ export async function createAir({ quality = 'high', simple = quality === 'low' }
       uMany: { value: new THREE.Vector4(embers, embers + motes, embers + motes + rain, 0) },
       uGust: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 99, 0)) },
       uSlam: { value: Array.from({ length: SLAMS }, () => new THREE.Vector4(0, 0, 99, 0)) },
-      uFar: { value: new Array(SLAMS).fill(0) },
+      uFar: { value: new Array<number>(SLAMS).fill(0) },
     },
     uniforms = { ...U, ...own }
-  const add = (name, geometry, n, vertexShader, fragmentShader, order) => {
+  const add = (
+    name: string,
+    geometry: InstancedBufferGeometry,
+    n: number,
+    vertexShader: string,
+    fragmentShader: string,
+    order: number,
+  ) => {
     geometry.instanceCount = n
     const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...OVER }))
     m.name = name
@@ -246,7 +267,7 @@ export async function createAir({ quality = 'high', simple = quality === 'low' }
     group.add(m)
     return m
   }
-  const all = []
+  const all: number[][] = []
   let no = 0
   for (let i = 0; i < mist; i++) all.push([1, no++, 0, -9 + (3.4 * i) / mist, 0])
   if (there) {
@@ -282,7 +303,7 @@ export async function createAir({ quality = 'high', simple = quality === 'low' }
     speed = 1
   return {
     group,
-    update(dt, real = dt, { camera } = {}) {
+    update(dt: number, real = dt, { camera }: { camera?: PerspectiveCamera } = {}) {
       camera?.layers.enable(3)
       own.uT.value += dt
       for (const w of G) w.z = Math.min(w.z + dt, 99)
@@ -291,12 +312,12 @@ export async function createAir({ quality = 'high', simple = quality === 'low' }
       speed += (now - speed) * (1 - Math.exp(-real * 5))
       own.uShut.value = 0.022 * (0.12 + 0.88 * speed)
     },
-    slam(x, power = 1, z = 0) {
+    slam(x: number, power = 1, z = 0) {
       Q[q].set(x, Math.min(power, 1.3), 0, count++ % 4096)
       own.uFar.value[q] = Math.max(-2.9 - z, 0)
       q = (q + 1) % SLAMS
     },
-    gust(x, dir = 1, power = 1) {
+    gust(x: number, dir = 1, power = 1) {
       G[g].set(x, dir * Math.min(power, 1.5) * 0.55, 0, 0)
       g = 1 - g
     },
@@ -306,10 +327,7 @@ export async function createAir({ quality = 'high', simple = quality === 'low' }
     dispose() {
       group.removeFromParent()
       book.dispose()
-      for (const m of group.children) {
-        m.geometry.dispose()
-        m.material.dispose()
-      }
+      disposeGroup(group)
     },
   }
 }

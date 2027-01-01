@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { StageNodes } from './options.ts'
+import { clamp, smoother } from '../math.ts'
 import * as THREE from 'three'
 import L from './layout.json'
 import D from './crane.json'
@@ -11,10 +12,27 @@ const PARK = L.crane.park,
   BLOCK = D.rope.block,
   R = D.range
 const { most: MOST, part: PART, lag: LAG, calm: CALM } = D.swing
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
-  ease = (t) => t * t * t * (t * (t * 6 - 15) + 10)
 
-export function createCrane(nodes, U, { material } = {}) {
+interface CraneControls {
+  hook: THREE.Vector3
+  move: (x: number, y: number, z?: number, seconds?: number) => void
+  park(seconds?: number): void
+  sway(x?: number, z?: number): number
+  readonly moving: boolean
+}
+interface Crane {
+  api: CraneControls
+  group: THREE.Group
+  update: (dt: number) => void
+  reset: () => void
+  dispose(): void
+  shake(power?: number): void
+}
+export function createCrane(
+  nodes: StageNodes,
+  _uniforms?: object | null,
+  { material }: { material?: THREE.Material } = {},
+): Crane {
   const trolley = nodes.crane_trolley,
     block = nodes.crane_hook,
     bridge = nodes.crane_bridge,
@@ -31,7 +49,7 @@ export function createCrane(nodes, U, { material } = {}) {
     col = new Uint8Array(count * 4),
     ao = new Uint8Array(count).fill(215),
     edge = new Int16Array(count * 4),
-    index = []
+    index: number[] = []
   for (let r = 0; r < 4; r++)
     for (let e = 0; e < 2; e++)
       for (let i = 0; i <= SIDES; i++) {
@@ -77,16 +95,29 @@ export function createCrane(nodes, U, { material } = {}) {
     rest = block ? block.quaternion.clone() : new THREE.Quaternion(),
     UP = new THREE.Vector3(0, 1, 0),
     dir = new THREE.Vector3()
-  let t, span, vx, vz, ox, oz, px, pz, twist, twistV, bounce, bounceV, time, hum
+  let t: number,
+    span: number,
+    vx: number,
+    vz: number,
+    ox: number,
+    oz: number,
+    px: number,
+    pz: number,
+    twist: number,
+    twistV: number,
+    bounce: number,
+    bounceV: number,
+    time: number,
+    hum: number
 
-  function drive(h) {
+  function drive(h: number) {
     if (span > 0 && t < span) {
       t = Math.min(span, t + h)
-      base.lerpVectors(from, to, ease(t / span))
+      base.lerpVectors(from, to, smoother(t / span))
     } else base.copy(to)
   }
 
-  function step(h) {
+  function step(h: number) {
     const x0 = base.x,
       z0 = base.z,
       len0 = pivotY - base.y
@@ -176,9 +207,9 @@ export function createCrane(nodes, U, { material } = {}) {
     geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = geo.attributes.uv.needsUpdate = true
   }
 
-  function move(x, y, z = 0, seconds) {
+  function move(x: number, y: number, z = 0, seconds = 0) {
     from.copy(base)
-    to.set(clamp(+x || 0, ...R.x), clamp(+y || 0, ...R.y), clamp(+z || 0, ...R.z))
+    to.set(clamp(+x || 0, R.x[0], R.x[1]), clamp(+y || 0, R.y[0], R.y[1]), clamp(+z || 0, R.z[0], R.z[1]))
     const s = from.distanceTo(to)
     span = seconds > 0 ? seconds : clamp(s / 1.6 + 0.5, 0.6, 5)
     t = 0
@@ -194,7 +225,7 @@ export function createCrane(nodes, U, { material } = {}) {
     show()
   }
 
-  function update(dt) {
+  function update(dt: number) {
     const h = Math.min(dt || 0, 0.1),
       n = Math.ceil(h / 0.008)
     time += h
@@ -210,7 +241,7 @@ export function createCrane(nodes, U, { material } = {}) {
     api: {
       hook,
       move,
-      park(seconds) {
+      park(seconds = 0) {
         move(PARK[0], PARK[1], PARK[2], seconds)
       },
       sway(x = 0, z = 0) {

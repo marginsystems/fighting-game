@@ -9,7 +9,7 @@ import {
 } from 'three'
 import type { Texture } from 'three'
 import { passengerRig } from './passengerRig.ts'
-import type { Model } from './passengerRig.ts'
+import type { Model, PassengerRig } from './passengerRig.ts'
 import { passengerLight } from './passengerLight.ts'
 import type { CabinLight } from './passengerLight.ts'
 import { seating } from './seating.ts'
@@ -20,7 +20,11 @@ import { hats } from './passengerHats.ts'
 const base = import.meta.env?.BASE_URL || './'
 const visible = new Set([0, 1, 2, 3, 4, 9, 10, 14])
 
-export async function loadPassengers(low: boolean) {
+interface PassengerFiles {
+  rig: PassengerRig
+  maps: Record<string, Texture>
+}
+export async function loadPassengers(low: boolean): Promise<PassengerFiles> {
   const root = base + 'stage/'
   const loader = new TextureLoader()
   const maps: Record<string, Texture> = {}
@@ -94,7 +98,13 @@ function body(model: Model, seats: Traveller[]) {
   return { g, crown, windowAt }
 }
 
-export function passengers(train: Group, { maps, rig }: Awaited<ReturnType<typeof loadPassengers>>, light: CabinLight) {
+interface Passengers {
+  update(dt: number, focus: number, height: number): void
+  startle(x: number, power: number): void
+  reset: () => void
+  dispose(): void
+}
+export function passengers(train: Group, { maps, rig }: PassengerFiles, light: CabinLight): Passengers {
   const seats = seating(rig)
   const group = new Group()
   group.name = 'Sunwake passengers'

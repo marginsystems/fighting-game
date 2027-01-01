@@ -1,18 +1,22 @@
-// @ts-nocheck
+import type { Grove } from './surfaces.ts'
 import * as THREE from 'three'
 import { bank } from './forest.ts'
 import { dapple } from './dapple.ts'
 
-export function sedges({ group, simple, uniforms }) {
+export function sedges({
+  group,
+  simple,
+  uniforms,
+}: Grove): THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   let seed = 8363
   function random() {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
   }
-  const v = [],
-    uv = [],
-    normals = [],
-    faces = []
+  const v: number[] = [],
+    uv: number[] = [],
+    normals: number[] = [],
+    faces: number[] = []
   const rows = simple ? 2 : 4
   const clumps = simple ? 99 : 184,
     blades = simple ? 18 : 33

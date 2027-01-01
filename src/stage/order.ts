@@ -1,4 +1,6 @@
-// @ts-nocheck
+import { isMesh } from '../geometry.ts'
+import type { Matrix4 } from 'three'
+import type { BufferGeometry, TypedArray, InstancedBufferGeometry, Mesh, Object3D } from 'three'
 import * as THREE from 'three'
 
 const EDGES = [-5.5, -9, -12.4],
@@ -12,23 +14,27 @@ const STEP = 0.5,
   EYE = 1.2
 export const FLOOR = -0.7
 
-const stepOf = (z, near) => Math.min(STEPS - 1, Math.max(0, Math.floor((near - z) / STEP + 1e-3)))
+const stepOf = (z: number, near: number) => Math.min(STEPS - 1, Math.max(0, Math.floor((near - z) / STEP + 1e-3)))
 
-const zoneOf = (z) => {
+const zoneOf = (z: number) => {
   let e = 0
   while (e < EDGES.length && z < EDGES[e]) e++
   return e
 }
-const turnOf = (e, z) => {
+const turnOf = (e: number, z: number) => {
   const near = e ? EDGES[e - 1] : HOME
   return TURN[e] + 0.08 * Math.min(1, Math.max(0, (near - z) / (near - (EDGES[e] ?? -20))))
 }
 
-export function sorted(ix, keys, many) {
+export function sorted(
+  ix: TypedArray,
+  keys: Uint16Array | Uint8Array,
+  many: number,
+): { ix: TypedArray; keys: Uint16Array | Uint8Array } {
   const n = keys.length,
     at = new Uint32Array(many + 1),
-    out = new ix.constructor(ix.length),
-    now = new keys.constructor(n)
+    out = ix.slice(),
+    now = keys.slice()
   for (let i = 0; i < n; i++) at[keys[i] + 1]++
   for (let i = 1; i <= many; i++) at[i] += at[i - 1]
   for (let i = 0, o = 0; i < n; i++, o += 3) {
@@ -42,14 +48,20 @@ export function sorted(ix, keys, many) {
   return { ix: out, keys: now }
 }
 
-function row(g, m, r) {
+const MAX: Record<string, number> = {
+  Int8Array: 127,
+  Uint8Array: 255,
+  Int16Array: 32767,
+  Uint16Array: 65535,
+  Int32Array: 2147483647,
+  Uint32Array: 4294967295,
+}
+function row(g: BufferGeometry, m: Matrix4, r: number) {
   const p = g.attributes.position,
-    d = p.isInterleavedBufferAttribute ? p.data.array : p.array,
-    step = p.isInterleavedBufferAttribute ? p.data.stride : p.itemSize,
-    from = p.offset || 0,
-    k = p.normalized
-      ? 1 / { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 }[d.constructor.name]
-      : 1,
+    d = p instanceof THREE.InterleavedBufferAttribute ? p.data.array : p.array,
+    step = p instanceof THREE.InterleavedBufferAttribute ? p.data.stride : p.itemSize,
+    from = p instanceof THREE.InterleavedBufferAttribute ? p.offset : 0,
+    k = p.normalized ? 1 / (MAX[d.constructor.name] ?? 1) : 1,
     e = m.elements,
     a = e[r] * k,
     b = e[r + 4] * k,
@@ -60,7 +72,7 @@ function row(g, m, r) {
   return out
 }
 
-export function zones(mesh, fine = true) {
+export function zones(mesh: Mesh, fine = true): Mesh[] {
   const g = mesh.geometry,
     count = g.attributes.position.count
   if (!g.index)
@@ -70,6 +82,7 @@ export function zones(mesh, fine = true) {
         1,
       ),
     )
+  if (!g.index || !count) return []
   mesh.updateWorldMatrix(true, false)
   const [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)),
     old = g.index.array,
@@ -134,7 +147,7 @@ export function zones(mesh, fine = true) {
     }
   for (let i = 0; i < n; i++) keys[i] = goes[keys[i] >> 7] * STEPS + (keys[i] & 127)
   const live = [0, 1, 2, 3].filter((e) => many[e]),
-    at = (e) => turnOf(e, faces[e] ? deep[e] / faces[e] : -20)
+    at = (e: number) => turnOf(e, faces[e] ? deep[e] / faces[e] : -20)
   mesh.renderOrder = at(live[0])
   old.set(sorted(old, keys, 4 * STEPS).ix)
   if (live.length < 2) return []
@@ -154,33 +167,43 @@ export function zones(mesh, fine = true) {
       if (k) {
         one.updateMatrix()
         one.matrixAutoUpdate = false
-        one.onBeforeRender = mesh.onBeforeRender
-        mesh.parent.add(one)
+        one.onBeforeRender = mesh.onBeforeRender.bind(one)
+        mesh.parent?.add(one)
       }
       return one
     })
     .slice(1)
 }
 
-export function turn(mesh, z) {
+export function turn(mesh: Mesh, z: number): void {
   mesh.renderOrder = turnOf(zoneOf(z), z)
 }
 
-const solid = (o) => o.isMesh && !o.isInstancedMesh && !o.material.transparent && o.material.depthWrite
-export function arrange({ ground, still, moving = [] }) {
-  const parts = still.flatMap((s) => s.children.filter((o) => solid(o) && o !== ground)),
+const solid = (o: Object3D): o is Mesh =>
+  isMesh(o) &&
+  !(o instanceof THREE.InstancedMesh) &&
+  !Array.isArray(o.material) &&
+  !o.material.transparent &&
+  !!o.material.depthWrite
+interface Arrangement {
+  ground: Mesh
+  still: (Object3D | undefined)[]
+  moving?: (Object3D | undefined)[]
+}
+export function arrange({ ground, still, moving = [] }: Arrangement): void {
+  const parts = still.flatMap((s) => s?.children.filter((o): o is Mesh => solid(o) && o !== ground) ?? []),
     at = new THREE.Vector3()
   ground.renderOrder = FLOOR
   for (const m of moving)
-    m.traverse((o) => {
+    m?.traverse((o) => {
       if (solid(o) && !parts.includes(o)) turn(o, o.getWorldPosition(at).z)
     })
   for (const o of parts) zones(o)
 }
 
 const ROWS = [-6, -9]
-export function inRows(all, deep) {
-  const out = []
+export function inRows<T>(all: Iterable<T>, deep: (item: T) => number): { mine: T[]; z: number }[] {
+  const out: T[][] = []
   for (const i of [...all].sort((a, b) => deep(b) - deep(a))) {
     const r = ROWS.filter((z) => deep(i) < z).length
     ;(out[r] ||= []).push(i)
@@ -188,7 +211,8 @@ export function inRows(all, deep) {
   return out.filter(Boolean).map((mine) => ({ mine, z: deep(mine[mine.length - 1]) }))
 }
 
-export function frontFirst(g) {
+export function frontFirst(g: InstancedBufferGeometry | BufferGeometry): void {
+  if (!g.index) return
   const p = g.attributes.position.array,
     ix = g.index.array,
     n = ix.length / 3,

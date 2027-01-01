@@ -1,14 +1,14 @@
-// @ts-nocheck
+import type { Flame } from './flames.ts'
 import * as THREE from 'three'
 import L from './layout.json'
 import D from './furnace.json'
 import B from './fire.json'
 import { U, AIR } from './shade.ts'
 import { HOTCOLOUR } from './molten.ts'
-import { loadPicture } from './pictures.ts'
+import { loadPicture, hasPixels } from './pictures.ts'
 import { flames } from './flames.ts'
 
-const f1 = (x) => x.toFixed(4),
+const f1 = (x: number) => x.toFixed(4),
   N = f1(B.frames)
 
 const VERT = `
@@ -35,21 +35,28 @@ void main() {
   gl_FragColor = vec4(airAdd(hotColour(.12 + .92 * g) * smoothstep(.03, .30, g) * uHot * lens(vP), vP), .72 * g * g);
 }`
 
-export async function createFire() {
+interface Fire {
+  group: THREE.Group
+  update(dt: number, options?: { roar?: number; open?: number }): void
+  reset(): void
+  dispose(): void
+}
+export async function createFire(): Promise<Fire> {
   const book = await loadPicture('tex/fire.webp', { wrap: false, aniso: 1, single: true }),
     group = new THREE.Group(),
     all = flames(L),
     g = new THREE.InstancedBufferGeometry(),
     card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
   group.name = 'fire'
-  const put = (n, of) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap(of)), 4)),
-    of = (how) => ['wide', 'tongue'].map((n) => how(B[n]))
+  const put = (n: string, of: (q: Flame, index: number) => number[]) =>
+      g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap(of)), 4)),
+    of = <T>(how: (frame: typeof B.wide) => T) => [B.wide, B.tongue].map(how)
   g.index = card.index
   g.setAttribute('position', card.attributes.position)
   g.instanceCount = all.length
   put('aFoot', (q) => [...q.at, q.kind])
   put('aForm', (q) => [q.calm, q.roar, q.pace, q.tall])
-  put('aWhen', (q, i) => [q.door, q.open, q.shut, i % 2 ? -1 : 1])
+  put('aWhen', (q, i: number) => [q.door, q.open, q.shut, i % 2 ? -1 : 1])
   const own = {
     tFire: { value: book },
     uT: { value: 0 },
@@ -77,11 +84,11 @@ export async function createFire() {
   m.name = 'flames'
   m.frustumCulled = false
   m.renderOrder = 4
-  m.visible = book.image.width > 1
+  m.visible = hasPixels(book)
   group.add(m)
   return {
     group,
-    update(dt, { roar = 0, open = D.motion.fight } = {}) {
+    update(dt: number, { roar = 0, open = D.motion.fight }: { roar?: number; open?: number } = {}) {
       own.uT.value += dt
       own.uRoar.value = roar
       own.uOpen.value = open

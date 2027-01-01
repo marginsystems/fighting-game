@@ -1,8 +1,9 @@
+import { clamp } from '../../math.ts'
 import { DataTexture, Euler, FloatType, MathUtils, Matrix4, Quaternion, RGBAFormat, Vector3 } from 'three'
 import type { PassengerRig, Motion } from './passengerRig.ts'
 import type { Traveller } from './seating.ts'
 
-const { clamp, smoothstep } = MathUtils
+const { smoothstep } = MathUtils
 
 function sample(motion: Motion, time: number, count: number) {
   const point = ((motion.once ? clamp(time, 0, motion.time) : time % motion.time) * motion.frames) / motion.time
@@ -21,7 +22,13 @@ function angleAt(out: Quaternion, other: Quaternion, frame: ReturnType<typeof sa
     .slerp(other.fromArray(frame.turn, offset + frame.stride).normalize(), frame.t)
 }
 
-export function passengerMotion(rig: PassengerRig, seats: Traveller[]) {
+interface PassengerMotion {
+  texture: DataTexture
+  update: (dt: number, tail: number, focus?: number, height?: number) => void
+  startle: (tail: number, x: number, power: number) => void
+  reset: () => void
+}
+export function passengerMotion(rig: PassengerRig, seats: Traveller[]): PassengerMotion {
   const { head, spine, count } = rig
   const pixels = new Float32Array(count * 16 * seats.length)
   const texture = new DataTexture(pixels, count * 4, seats.length, RGBAFormat, FloatType)

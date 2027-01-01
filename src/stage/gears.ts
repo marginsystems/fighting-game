@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { StageNodes } from './options.ts'
 import L from './layout.json'
 import D from './gears.json'
 
@@ -6,9 +6,26 @@ const G = L.gears,
   A = G.list[0],
   TURN = D.run.turn,
   RADIUS = (A.teeth * A.module) / 2
-const ratio = (g) => (g.turn * A.turn * A.teeth) / g.teeth
+const ratio = (g: typeof A | undefined) => {
+  if (!g) throw new Error('A gear shaft is missing')
+  return (g.turn * A.turn * A.teeth) / g.teeth
+}
 
-export function createGears(nodes, U) {
+interface GearsControls {
+  at: number[]
+  spin(to?: number): void
+  jam(): void
+  readonly speed: number
+  readonly jammed: boolean
+  readonly strain: number
+  readonly feed: number
+}
+interface Gears {
+  api: GearsControls
+  update(dt: number): void
+  reset(): void
+}
+export function createGears(nodes: StageNodes): Gears {
   const parts = G.list.map((g, i) => ({
     node: nodes[g.name],
     k: ratio(g),
@@ -28,7 +45,7 @@ export function createGears(nodes, U) {
   let angle = 0,
     speed = 1,
     want = 1,
-    jam = null,
+    jam: { t: number; at: number; v: number; way: number; pull: number; dice: number } | null = null,
     time = 0,
     shake = 0
 
@@ -38,7 +55,7 @@ export function createGears(nodes, U) {
     0.028 * Math.sin(angle * ratio(G.list[1]) + 1.9) +
     0.02 * Math.sin(angle * A.teeth) * Math.min(1, 1 / Math.max(0.3, Math.abs(speed)))
 
-  function run(h) {
+  function run(h: number) {
     const d = want - speed,
       pull = Math.abs(want) > Math.abs(speed) ? 0.75 + 0.5 * Math.abs(speed) : 0.55 + 0.3 * Math.abs(speed)
     speed += Math.sign(d) * Math.min(Math.abs(d) * 2.4, pull) * h
@@ -46,8 +63,9 @@ export function createGears(nodes, U) {
     shake *= Math.exp(-5 * h)
   }
 
-  function stuck(h) {
+  function stuck(h: number) {
     const j = jam
+    if (!j) return
     j.t += h
     const w = 2 * Math.PI * 6.2,
       x = angle - j.at
@@ -106,7 +124,7 @@ export function createGears(nodes, U) {
   }
   return {
     api,
-    update(dt) {
+    update(dt: number) {
       let n = Math.min(60, Math.ceil(dt * 240 - 1e-6))
       if (n > 0)
         for (const h = dt / n; n > 0; n--) {
