@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { LiveShot } from '../sim/types.ts'
 import * as THREE from 'three'
 import { chance, clamp, lerp, smooth } from '../math.ts'
 import { firm } from './pool.ts'
@@ -186,6 +187,14 @@ const LIMBS = [
 ]
 const LOW = 0.34
 
+type Gore = 'full' | 'low' | 'off'
+export type Launch = Pick<LiveShot, 'x' | 'y' | 'side' | 'look' | 'dir'> &
+  Partial<Pick<LiveShot, 'r' | 'hot' | 'signature' | 'ball'>>
+interface Spray {
+  at: number[]
+  dir?: number | number[]
+  power?: number
+}
 interface FxOptions {
   renderer?: THREE.WebGLRenderer
   quality?: string
@@ -1459,7 +1468,7 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
       light(e.x, e.y, 0.5, [0.75, 0.87, 1], 0.7 * k, 3, 18)
       warp.add(SHOCK, e.x, e.y, 0.1, dx, dy, 0, 0.1, 0.05, 0.45 * k, 0.8)
     },
-    shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature, ball }) {
+    shoot({ side, look, r: radius, hot, x, y, dir = side ? -1 : 1, signature, ball }: Launch) {
       const q = sent[side]
       if (!q) return
       q.look = look
@@ -1699,12 +1708,12 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
         }
       }
     },
-    blood({ at, dir = 1, power = 1 }) {
+    blood({ at, dir = 1, power = 1 }: Spray) {
       const d = aim(dir),
         l = Array.isArray(dir) ? Math.hypot(dir[0], dir[1]) || 1 : 1
       out.spurt(at[0], at[1], at[2] ?? 0.1, d[0], d[1], (dir[2] || 0) / l, power)
     },
-    sweat({ at, dir = 1, power = 1 }) {
+    sweat({ at, dir = 1, power = 1 }: Spray) {
       const d = aim(dir)
       out.sweat(at[0], at[1], at[2] ?? 0.1, d[0], d[1], Math.round(12 + power * 60), 4 + power * 9)
     },
@@ -1749,14 +1758,14 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
     sparks(at, dir = [0, 1, 0], amount = 1, seconds = 0.5) {
       return job('sparks', at, dir, amount, seconds, 1)
     },
-    rain(freeze = 0, { amount = 1, red = 0 } = {}) {
+    rain(freeze: number | false | null = 0, { amount = 1, red = 0 } = {}) {
       const off = freeze === false || freeze == null || (lamps.open > 0.5 && !red)
       rain.set(off ? 0 : +freeze, off ? 0 : amount, red)
     },
     get gore() {
       return level
     },
-    set gore(v) {
+    set gore(v: boolean | Gore) {
       level(v)
     },
 
@@ -1991,7 +2000,7 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
         0.9,
       )
   }
-  function level(v) {
+  function level(v: boolean | Gore): void {
     out.gore = level.level = v === true ? 'full' : v === false ? 'off' : v
   }
   level(true)
@@ -2312,3 +2321,5 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
   }
   return fx
 }
+
+export type Fx = ReturnType<typeof createFx>

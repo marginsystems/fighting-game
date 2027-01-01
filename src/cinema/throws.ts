@@ -1,35 +1,19 @@
-// @ts-nocheck
-import { cam, go } from './shots.ts'
+import { SABLE_GRAB } from '../anim/sable_poses.ts'
+import { MAKO_GRAB, MAKO_LAND } from '../anim/mako_poses.ts'
+import type { ScenePose } from './track.ts'
+import type { Scene, SceneSpec } from './scene.ts'
+import { cam, flow } from './shots.ts'
 import { smooth } from '../math.ts'
 
-const flow = (keys, t) => {
-  let i = 0
-  while (i < keys.length - 2 && keys[i + 1][0] <= t) i++
-  return go(keys[i][1], keys[i + 1][1], smooth(keys[i][0], keys[i + 1][0], t))
-}
-
-export function throwSable(s) {
+export function throwSable(s: Scene): SceneSpec {
   const G = Math.max(0.78, s.gap),
     X = 0.92,
-    on = (t, a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t))
+    on = (t: number, a: number, b: number, c: number, d: number) => smooth(a, b, t) * (1 - smooth(c, d, t))
   return {
     a: {
       loose: 0.8,
       keys: [
-        [
-          0,
-          {
-            root: [0.1, -0.05, 0],
-            turn: [40, 14, 0],
-            chest: [-6, 8, 0],
-            aL: [0.96, 24, -14, 50],
-            hL: ['claw', 60, 0, 0],
-            aR: [0.96, 26, 20, 50],
-            hR: ['claw', 60, 0, 0],
-            pL: [0.4, -0.06, 14, 0, 0, 8],
-            pR: [-0.3, 0.1, 58, 0, 46, 10],
-          },
-        ],
+        [0, SABLE_GRAB],
         [
           7,
           {
@@ -303,7 +287,7 @@ export function throwSable(s) {
       { at: () => [0.52, 1.06, 0.06], kind: 'solid' },
       { at: (q) => q.p('b', 'head', [0.05, -0.04, 0]), kind: 'crush' },
     ],
-    fix(q, t) {
+    fix(q, t: number) {
       const { A, B } = q,
         hold = 1 - smooth(14.5, 18, t)
       const knee = A.at('shinR', [0.05, 0.02, 0]),
@@ -337,14 +321,14 @@ export function throwSable(s) {
       [13.5, (q) => q.feel('b', 'pain')],
       [
         14,
-        (q) => {
+        (q: Scene) => {
           q.sweat(q.p('b', 'head'), [0.3, 1, 0.2], 0.7)
           q.kick(0.5)
         },
       ],
       [
         38,
-        (q) => {
+        (q: Scene) => {
           q.sweat(q.p('b', 'head'), [0.3, 1, 0], 1)
           q.blood(q.p('b', 'head', [0.1, 0, 0]), [0.2, 1, 0.3], 0.7)
           q.kick(0.9)
@@ -358,10 +342,15 @@ export function throwSable(s) {
   }
 }
 
-export function throwMako(s) {
+export function throwMako(s: Scene): SceneSpec {
   const G = Math.max(0.8, s.gap),
-    on = (t, a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t)),
-    UP = { aL: [0.93, 68, 4, 40], hL: ['spread', 0, 70, 0], aR: [0.93, 68, 174, 40], hR: ['spread', 0, 70, 0] }
+    on = (t: number, a: number, b: number, c: number, d: number) => smooth(a, b, t) * (1 - smooth(c, d, t)),
+    UP: ScenePose = {
+      aL: [0.93, 68, 4, 40],
+      hL: ['spread', 0, 70, 0],
+      aR: [0.93, 68, 174, 40],
+      hR: ['spread', 0, 70, 0],
+    }
   return {
     a: {
       loose: 1,
@@ -369,16 +358,9 @@ export function throwMako(s) {
         [
           0,
           {
+            ...MAKO_GRAB,
             root: [0.18, -0.26, 0],
-            turn: [14, 28, 0],
-            chest: [-22, 12, 0],
-            neck: [0, -20, 0],
             aR: [0.94, 4, 4, 60],
-            hR: ['claw', 84, 0, 0],
-            aL: [0.9, -4, -20, 60],
-            hL: ['claw', 84, 0, 0],
-            pL: [0.54, -0.16, 14, 0, 0, 24],
-            pR: [-0.44, 0.2, 50, 0, 44, 18],
           },
         ],
         [
@@ -457,13 +439,7 @@ export function throwMako(s) {
           {
             go: [0],
             from: 'stance',
-            root: [0, -0.32, 0],
-            turn: [46, 24, 0],
-            chest: [-8, 14, 0],
-            aL: [0.84, -6, 8, 60],
-            aR: [0.84, -10, 100, 60],
-            pL: [0.42, -0.18, 16, 0, 0, 30],
-            pR: [-0.38, 0.22, 62, 0, 10, 30],
+            ...MAKO_LAND,
           },
           'io',
         ],
@@ -635,7 +611,7 @@ export function throwMako(s) {
     holds: [[52, 0.24]],
     glide: [20, 34],
     blows: [{ at: () => [0.18, 0.74, 0.12], kind: 'crush' }],
-    fix(q, t) {
+    fix(q, t: number) {
       const { A, B } = q,
         by = smooth(0, 5, t) * (1 - smooth(18, 26, t))
       if (by > 0) {
@@ -686,7 +662,7 @@ export function throwMako(s) {
       [49, (q) => q.xray('b', 0.9, 'waist')],
       [
         52,
-        (q) => {
+        (q: Scene) => {
           q.cue('throw.break', 0.1)
           q.kick(1)
           q.dust([0, 0, 0.1], 0.9)

@@ -1,3 +1,4 @@
+import { CHAIN_CAST, MAKO_GRAB } from './mako_poses.ts'
 import type { ClipLibrary } from './pose.ts'
 import { back } from './pose.ts'
 
@@ -630,22 +631,7 @@ export const ATTACKS = {
         },
         'io',
       ],
-      [
-        13,
-        {
-          root: [0.18, -0.28, 0],
-          turn: [40, 34, 0],
-          chest: [-6, 14, 0],
-          neck: [0, -30, 0],
-          aL: [0.98, 4, -30, 60],
-          hL: ['claw', 40, 0, 0],
-          aR: [0.98, 2, 44, 60],
-          hR: ['claw', 40, 0, 0],
-          pL: [0.62, -0.16, 16, 0.02, -8, 22],
-          pR: [-0.6, 0.2, 50, 0, 60, 16],
-        },
-        'snap',
-      ],
+      [13, CHAIN_CAST, 'snap'],
       [25, { root: [0.2, -0.28, 0] }, 'lin'],
       [82, back, 'io'],
     ],
@@ -654,22 +640,7 @@ export const ATTACKS = {
     keys: [
       [0, {}],
       [4, { root: [-0.06, -0.22, 0], chest: [6, 4, 0], aR: [0.7, 10, 110, 60], hR: ['spread', 40, 0, 0] }, 'out'],
-      [
-        7,
-        {
-          root: [0.2, -0.26, 0],
-          turn: [14, 28, 0],
-          chest: [-22, 12, 0],
-          neck: [0, -20, 0],
-          aR: [1, 4, 4, 60],
-          hR: ['claw', 84, 0, 0],
-          aL: [0.9, -4, -20, 60],
-          hL: ['claw', 84, 0, 0],
-          pL: [0.54, -0.16, 14, 0, 0, 24],
-          pR: [-0.44, 0.2, 50, 0, 44, 18],
-        },
-        'snap',
-      ],
+      [7, MAKO_GRAB, 'snap'],
       [12, { aR: [0.88, 0, 6, 60] }, 'out'],
       [42, back, 'io'],
     ],

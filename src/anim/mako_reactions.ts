@@ -1,5 +1,20 @@
-import type { ClipLibrary } from './pose.ts'
-import { back } from './pose.ts'
+import { MAKO_FALL } from './mako_poses.ts'
+import type { ClipLibrary, Pose } from './pose.ts'
+import { back, fallen } from './pose.ts'
+
+const DAZED: Pose = {
+  from: 'hurt',
+  root: [-0.02, -0.24, 0],
+  turn: [52, 14, 4],
+  waist: [0, 8, 0],
+  chest: [0, 16, 3],
+  neck: [0, 0, 0],
+  head: [22, 22, 12],
+  aL: [0.93, -80, 20, 40],
+  hL: ['relax', 30, 0, 0],
+  aR: [0.93, -84, 70, 40],
+  hR: ['relax', 30, 0, 0],
+}
 
 export const REACTIONS = {
   hitHigh: {
@@ -265,10 +280,7 @@ export const REACTIONS = {
           turn: [30, 36, 0],
           chest: [0, 24, 0],
           head: [20, 26, 0],
-          aL: [0.9, 40, 0, 50],
-          aR: [0.9, 50, 100, 50],
-          kL: [0.8, -60, -10, 20, 20],
-          kR: [0.9, -108, 18, 30, 18],
+          ...MAKO_FALL,
         },
       ],
       [
@@ -284,7 +296,7 @@ export const REACTIONS = {
         },
         'io',
       ],
-      [100, { from: 'lying', root: [0, 0, 0], tip: -92 }, 'io'],
+      [100, fallen, 'io'],
     ],
   },
   wall: {
@@ -404,22 +416,7 @@ export const REACTIONS = {
   daze: {
     loop: true,
     keys: [
-      [
-        0,
-        {
-          from: 'hurt',
-          root: [-0.02, -0.24, 0],
-          turn: [52, 14, 4],
-          waist: [0, 8, 0],
-          chest: [0, 16, 3],
-          neck: [0, 0, 0],
-          head: [22, 22, 12],
-          aL: [0.93, -80, 20, 40],
-          hL: ['relax', 30, 0, 0],
-          aR: [0.93, -84, 70, 40],
-          hR: ['relax', 30, 0, 0],
-        },
-      ],
+      [0, DAZED],
       [
         40,
         {
@@ -444,23 +441,7 @@ export const REACTIONS = {
         },
         'soft',
       ],
-      [
-        100,
-        {
-          from: 'hurt',
-          root: [-0.02, -0.24, 0],
-          turn: [52, 14, 4],
-          waist: [0, 8, 0],
-          chest: [0, 16, 3],
-          neck: [0, 0, 0],
-          head: [22, 22, 12],
-          aL: [0.93, -80, 20, 40],
-          hL: ['relax', 30, 0, 0],
-          aR: [0.93, -84, 70, 40],
-          hR: ['relax', 30, 0, 0],
-        },
-        'soft',
-      ],
+      [100, DAZED, 'soft'],
     ],
   },
 } satisfies ClipLibrary['CLIPS']

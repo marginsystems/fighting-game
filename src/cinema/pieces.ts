@@ -1,9 +1,74 @@
-// @ts-nocheck
+import type { Quat, Vec3 } from '../math.ts'
+import type { Span } from '../sim/types.ts'
+import type { CinemaMember } from './scene.ts'
+import { classic } from './scene.ts'
+import { uniforms } from '../fighter/shared/uniforms.ts'
+import type { Uniforms } from '../fighter/shared/uniforms.ts'
+import type { Color, Vector2 } from 'three'
+import type {
+  Group,
+  InstancedBufferGeometry,
+  MeshDepthMaterial,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  ShaderMaterial,
+  WebGLProgramParametersWithUniforms,
+} from 'three'
 import * as THREE from 'three'
 import { caster } from '../fighter/shared/lamps.ts'
 import { add, sub, rot, len, unit, cross, dot, mad, clamp } from '../math.ts'
 
-const f3 = (n) => (Number.isInteger(n) ? n + '.' : n.toFixed(4))
+type Performer = ReturnType<typeof classic>
+type Draw = MeshStandardMaterial['onBeforeRender']
+type Skin = THREE.SkinnedMesh<THREE.BufferGeometry, MeshStandardMaterial & { onBeforeRender: Draw & { whole?: Draw } }>
+type Surface = THREE.SkinnedMesh<InstancedBufferGeometry, MeshStandardMaterial>
+type Overlay = THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
+type Joint = [name: string, offset: Vec3]
+interface Piece {
+  name: string
+  p: Vec3[]
+  o: Vec3[]
+  r: number
+  from: THREE.Matrix4
+  long: number[]
+  gone: boolean
+}
+interface Effects {
+  steel?: number
+  heat?: number
+  meat?: number
+  soot?: number
+}
+interface Settings {
+  hold?: string[]
+  floor?: number
+  gravity?: number
+  wall?: number | null
+}
+interface Lines {
+  uDry: THREE.IUniform<number>
+  uLine: THREE.IUniform<Float32Array>
+  uGape: THREE.IUniform<Float32Array>
+  uLim: THREE.IUniform<Vector2[]>
+  uWet: THREE.IUniform<Color>
+}
+interface Powers {
+  uM: THREE.IUniform<THREE.Matrix4[]>
+  uEdge: THREE.IUniform<THREE.Vector4>
+  uSplit: THREE.IUniform<number>
+  uSteel: THREE.IUniform<number>
+  uHeat: THREE.IUniform<number>
+  uMeat: THREE.IUniform<number>
+  uSoot: THREE.IUniform<number>
+}
+
+function texture(t: unknown): THREE.Texture | null {
+  return t instanceof THREE.Texture ? t : null
+}
+function skinned(o: THREE.Object3D): o is Skin {
+  return o instanceof THREE.SkinnedMesh && o.material instanceof THREE.MeshStandardMaterial
+}
+const f3 = (n: number) => (Number.isInteger(n) ? n + '.' : n.toFixed(4))
 const REST = {
   thigh_r: [-0.04, 0.97, 0.11],
   calf_r: [-0.04, 0.54, 0.11],
@@ -14,13 +79,13 @@ const REST = {
   lowerarm_r: [-0.07, 1.45, 0.46],
   hand_r: [-0.06, 1.45, 0.7],
 }
-function landmarks(body) {
-  const m = body.meshes?.slice() || []
+function landmarks(body: Performer['body']) {
+  const m: Skin[] = body.meshes?.slice() || []
   if (!m.length)
     body.group.traverse((o) => {
-      if (o.isSkinnedMesh && !o.userData.piece) m.push(o)
+      if (skinned(o) && !o.userData.piece) m.push(o)
     })
-  const at = new Map(),
+  const at = new Map<string, number[]>(),
     v = new THREE.Vector3(),
     M = new THREE.Matrix4()
   if (body.bones?.[0]?.p) for (const b of body.bones) at.set(b.name, b.p)
@@ -31,10 +96,17 @@ function landmarks(body) {
       v.setFromMatrixPosition(M)
       at.set(b.name, v.toArray())
     })
-  return { meshes: m, at: (n) => at.get(n) }
+  return {
+    meshes: m,
+    at: (n: string) => {
+      const point = at.get(n)
+      if (!point) throw new Error('Missing landmark ' + n)
+      return point
+    },
+  }
 }
 
-function plan(L) {
+function plan(L: Landmarks) {
   const hip = L.at('thigh_r'),
     knee = L.at('calf_r'),
     waist = L.at('spine_01'),
@@ -43,7 +115,7 @@ function plan(L) {
     sh = L.at('upperarm_r'),
     el = L.at('lowerarm_r'),
     ha = L.at('hand_r'),
-    y = (n) => f3(n),
+    y = (n: number) => f3(n),
     S = Math.abs(sh[2]),
     E = Math.abs(el[2]),
     W = Math.abs(ha[2]),
@@ -64,9 +136,13 @@ function plan(L) {
       ['shinL', `(${y(knee[1] - 0.19)} - p.y) * .95 - p.x * .28`, `p.z < 0. && p.y < ${y(hip[1])}`],
     ],
     deep = cuts.length
-  const skin = (name, at, n, r) => {
+  const skin = (name: string, at: number[], n: number[], r: number) => {
     const u = unit(n)
-    cuts.push([name, `dot(p - vec3(${at.map(f3)}), vec3(${u.map(f3)}))`, `distance(p, vec3(${at.map(f3)})) < ${f3(r)}`])
+    cuts.push([
+      name,
+      `dot(p - vec3(${at.map(f3).join(',')}), vec3(${u.map(f3).join(',')}))`,
+      `distance(p, vec3(${at.map(f3).join(',')})) < ${f3(r)}`,
+    ])
   }
   skin('ribs', [0.1, chest[1] - 0.06, 0.1], [0.1, 0.9, 0.4], 0.11)
   skin('belly', [0.1, waist[1] - 0.02, -0.04], [0, 0.8, -0.5], 0.12)
@@ -85,7 +161,7 @@ function plan(L) {
 }
 const CELLS = ['hips', 'chestR', 'chestL', 'head', 'armR', 'foreR', 'armL', 'handL', 'legR', 'shinR', 'legL', 'shinL'],
   N = CELLS.length
-const shader = (P) => `
+const shader = (P: Plan) => `
 float cutAt(int i, vec3 p) { ${P.cuts.map(([, d], i) => `if (i == ${i}) return ${d};`).join('\n  ')} return 9.; }
 bool cutIn(int i, vec3 p) { ${P.cuts.map(([, , w], i) => `if (i == ${i}) return ${w};`).join('\n  ')} return false; }
 int cell(vec3 p) {
@@ -98,7 +174,7 @@ const NOISE = `
 float h3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`
 
-const FORM = {
+const FORM: Record<string, [Joint, Joint, Joint, Joint, number]> = {
   hips: [['root', [0, -0.1, 0]], ['waist', [0, 0.06, 0]], ['root', [0, 0, 0.12]], ['root', [0, 0, -0.12]], 0.1],
   chestR: [
     ['chest', [0, -0.1, 0.06]],
@@ -174,7 +250,7 @@ const PAIRS = [
   [1, 3],
   [2, 3],
 ]
-const frame = (p) => {
+const frame = (p: Vec3[]) => {
   const y = unit(sub(p[1], p[0])),
     a = sub(p[2], p[3]),
     x = unit(mad(a, y, -dot(a, y))),
@@ -183,10 +259,47 @@ const frame = (p) => {
   return new THREE.Matrix4().set(x[0], y[0], z[0], c[0], x[1], y[1], z[1], c[1], x[2], y[2], z[2], c[2], 0, 0, 0, 1)
 }
 
-export const worn = (name) =>
+export const worn = (name: string): boolean =>
   /cloth|leather|wrap|strap|boot|glove|trouser|legging/i.test(name) && !/metal|skin/i.test(name)
-export class Pieces {
-  constructor(h) {
+export function castMetal(fragment: string, dressed: boolean): string {
+  return fragment
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>\nfloat grain = n3(vRest * 70.), big = n3(vRest * 16.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${dressed ? '.058, .053, .049' : '.30, .29, .275'}) * (.55 + .6 * big) * (.8 + .4 * grain), uSteel); diffuseColor.rgb *= 1. - uSoot * (.55 + .45 * big);`,
+    )
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${dressed ? '.66 + .22 * grain' : '.34 + .34 * grain * big + .12 * grain'}, uSteel);`,
+    )
+    .replace(
+      '#include <metalnessmap_fragment>',
+      `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, ${dressed ? '.45' : '.92'}, uSteel);`,
+    )
+    .replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>\n{ float q = clamp(uHeat * 1.5 - (1. - big) * .55${dressed ? ' - .40' : ''}, 0., 1.6); totalEmissiveRadiance += vec3(3.4, .62, .07) * q * q * q + vec3(1.6, 1.1, .35) * max(q - 1., 0.) * 3.; }`,
+    )
+}
+
+class Pieces {
+  declare h: Performer
+  declare u: Powers
+  declare parts: Piece[]
+  declare sets: Record<string, Surface[]>
+  declare use: string
+  declare skins: Overlay[]
+  declare ice: [Vec3[], Quat[]]
+  declare names: string[]
+  declare deep: number
+  declare line: Lines
+  declare L: Landmarks
+  declare plan: Plan
+  declare shader: string
+  declare open: boolean
+  declare shown: boolean
+  declare box: Group
+  declare left: number
+  constructor(h: Performer) {
     this.h = h
     this.L = landmarks(h.body)
     this.plan = plan(this.L)
@@ -196,7 +309,15 @@ export class Pieces {
     this.deep = deep
     this.open = false
     this.shown = false
-    this.parts = CELLS.map((name) => ({ name, p: [], o: [], r: FORM[name][4], from: null, free: false, held: null }))
+    this.parts = CELLS.map((name) => ({
+      name,
+      p: [],
+      o: [],
+      r: FORM[name][4],
+      from: new THREE.Matrix4(),
+      gone: false,
+      long: [],
+    }))
     this.u = {
       uM: { value: CELLS.map(() => new THREE.Matrix4()) },
       uSplit: { value: 0 },
@@ -232,15 +353,15 @@ export class Pieces {
     }
     own.parent?.add(box)
   }
-  get made() {
+  get made(): Surface[] {
     return (this.sets[this.use] ||= this.L.meshes.map((m) => {
-      const o = this.dress(m, this.use === 'flesh' && m.material.userData?.u)
+      const o = this.dress(m)
       o.visible = false
       this.box.add(o)
       return o
     }))
   }
-  dress(m, own) {
+  dress(m: Skin): Surface {
     const g = new THREE.InstancedBufferGeometry()
     g.index = m.geometry.index
     for (const [k, a] of Object.entries(m.geometry.attributes)) g.setAttribute(k, a)
@@ -249,15 +370,15 @@ export class Pieces {
     const s = m.material,
       hair = /hair|brow|lash/i.test(s.name + m.name),
       dressed = !hair && worn(s.name || m.name),
-      pic = s.userData?.u || {},
+      pic = uniforms(s.userData.u) ? s.userData.u : null,
       u = this.u
     const meat = `if (!gl_FrontFacing && uSplit > .5) { float a = n3(vRest * 55.), b = n3(vRest * 160.); vec3 meat = mix(vec3(.085, .004, .003), vec3(.30, .022, .015), a * .7 + b * .3) + vec3(.16, .05, .04) * smoothstep(.72, .9, b); vec3 iron = vec3(.10, .095, .09) * (.5 + b) + vec3(2.6, .55, .08) * uHeat * a; gl_FragColor = vec4(mix(mix(vec3(.05, .045, .04) * (.6 + b), meat, uMeat), iron, uSteel), 1.); }`
-    if (own) return this.fighter(m, g, own, meat)
+    if (this.use === 'flesh' && pic) return this.fighter(m, g, pic, meat)
     const mat = new THREE.MeshStandardMaterial({
       name: s.name,
       color: s.color || 0xffffff,
-      map: s.map || pic.tMap?.value || null,
-      normalMap: s.normalMap || pic.tNormal?.value || null,
+      map: s.map || texture(pic?.tMap?.value),
+      normalMap: s.normalMap || texture(pic?.tNormal?.value),
       roughness: s.roughness ?? 0.6,
       metalness: s.metalness ?? 0,
       roughnessMap: s.roughnessMap || null,
@@ -268,7 +389,7 @@ export class Pieces {
       shadowSide: THREE.BackSide,
     })
     if (s.normalScale) mat.normalScale.copy(s.normalScale)
-    const vert = (sh) => {
+    const vert = (sh: WebGLProgramParametersWithUniforms) => {
       sh.vertexShader = sh.vertexShader
         .replace(
           '#include <common>',
@@ -289,25 +410,9 @@ export class Pieces {
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u)
       vert(sh)
-      sh.fragmentShader = sh.fragmentShader
+      sh.fragmentShader = castMetal(sh.fragmentShader, dressed)
         .replace('#include <common>', pars)
         .replace('void main() {', `void main() { ${cull}`)
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>\nfloat grain = n3(vRest * 70.), big = n3(vRest * 16.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${dressed ? '.058, .053, .049' : '.30, .29, .275'}) * (.55 + .6 * big) * (.8 + .4 * grain), uSteel); diffuseColor.rgb *= 1. - uSoot * (.55 + .45 * big);`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${dressed ? '.66 + .22 * grain' : '.34 + .34 * grain * big + .12 * grain'}, uSteel);`,
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, ${dressed ? '.45' : '.92'}, uSteel);`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>\n{ float q = clamp(uHeat * 1.5 - (1. - big) * .55${dressed ? ' - .40' : ''}, 0., 1.6); totalEmissiveRadiance += vec3(3.4, .62, .07) * q * q * q + vec3(1.6, 1.1, .35) * max(q - 1., 0.) * 3.; }`,
-        )
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${meat}`)
     }
     mat.customProgramCacheKey = () => 'pieces' + this.h.who + hair + dressed
@@ -323,7 +428,12 @@ export class Pieces {
     depth.customProgramCacheKey = () => 'piecesdepth' + this.h.who
     return this.copy(m, g, mat, depth)
   }
-  copy(m, g, mat, depth) {
+  copy(
+    m: Skin,
+    g: InstancedBufferGeometry,
+    mat: MeshStandardMaterial | MeshPhysicalMaterial,
+    depth: MeshDepthMaterial | ShaderMaterial,
+  ): Surface {
     const o = new THREE.SkinnedMesh(g, mat)
     o.bindMode = m.bindMode
     o.bind(m.skeleton, m.bindMatrix.clone())
@@ -340,7 +450,7 @@ export class Pieces {
     }
     return o
   }
-  fighter(m, g, own, meat) {
+  fighter(m: Skin, g: InstancedBufferGeometry, own: Uniforms, meat: string): Surface {
     const base = m.material,
       u = this.u,
       mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }),
@@ -356,7 +466,7 @@ export class Pieces {
       mat.polygonOffsetUnits = -2
       mat.onBeforeRender = base.onBeforeRender.whole
     }
-    const vert = (t) =>
+    const vert = (t: string) =>
       t
         .replace(
           'void main() {',
@@ -367,7 +477,7 @@ export class Pieces {
           (x) =>
             `${x} vCell = gl_InstanceID; if (uSplit > .5) { transformed = (uM[gl_InstanceID] * vec4(transformed, 1.)).xyz; objectNormal = mat3(uM[gl_InstanceID]) * objectNormal; } else if (gl_InstanceID > 0) transformed = vec3(0., -99., 0.); vOwn = transformed;`,
         )
-    const frag = (t, end) => {
+    const frag = (t: string, end: string) => {
       const i = t.lastIndexOf('void main() {'),
         head = `uniform float uSplit, uSteel, uHeat, uMeat, uSoot; uniform vec4 uEdge; varying vec3 vOwn; flat varying int vCell;${NOISE}${shader(this.plan)}\nvoid main() { if (uSplit > .5 && cell(vRest) != vCell) discard; if (dot(vOwn, uEdge.xyz) > uEdge.w + (n3(vOwn * 40.) - .5) * .03) discard;`,
         j = t.lastIndexOf('}')
@@ -398,7 +508,7 @@ export class Pieces {
     }
     return o
   }
-  lineOver(m) {
+  lineOver(m: Skin): Overlay {
     const n = this.plan.cuts.length,
       mat = new THREE.MeshBasicMaterial({
         transparent: true,
@@ -440,46 +550,46 @@ export class Pieces {
     return o
   }
 
-  cut(name, k = 1, gape = 0, grow = null) {
+  cut(name: string, k = 1, gape = 0, grow: Span | null = null): void {
     const i = this.names.indexOf(name)
     if (i < 0) throw new Error('no cut ' + name)
     this.line.uLine.value[i] = k
     this.line.uGape.value[i] = gape
     this.line.uLim.value[i].set(grow ? -grow[0] : 0, grow ? grow[1] : 1)
-    const on = this.line.uLine.value.some((x) => x > 0) && !this.open
+    const on = this.line.uLine.value.some((x: number) => x > 0) && !this.open
     for (const o of this.skins) o.visible = on
   }
-  show(on = true, use = this.use) {
+  show(on = true, use = this.use): void {
     if (this.shown === on && use === this.use) return
     if (this.shown)
-      this.made.forEach((o) => {
+      this.made.forEach((o, i) => {
         o.visible = false
-        o.userData.of.visible = true
+        this.L.meshes[i].visible = true
       })
     this.use = use
     this.shown = on
     if (on)
-      this.made.forEach((o) => {
+      this.made.forEach((o, i) => {
         o.visible = true
-        o.userData.of.visible = false
+        this.L.meshes[i].visible = false
       })
     const own = this.h.body.shade
     if (own) own.visible = !on
   }
-  look({ steel, heat, meat, soot } = {}) {
+  look({ steel, heat, meat, soot }: Effects = {}): void {
     const u = this.u
     if (steel !== undefined) this.line.uDry.value = u.uSteel.value = steel
     if (heat !== undefined) u.uHeat.value = heat
     if (meat !== undefined) u.uMeat.value = meat
     if (soot !== undefined) u.uSoot.value = soot
   }
-  edge(n, d) {
+  edge(n: number[] | null, d = 99): void {
     const f = this.h.body.group.scale.x || 1
     if (!n) this.u.uEdge.value.set(0, 1, 0, 99)
     else this.u.uEdge.value.set(n[0] * f, n[1], n[2], d)
   }
 
-  split(push = () => [0, 0, 0], spin = 0) {
+  split(push: (name: string, at: Vec3) => number[] = () => [0, 0, 0], spin = 0): void {
     const r = this.h.anim.rig,
       f = this.h.body.group.scale.x || 1,
       rnd = (() => {
@@ -487,18 +597,19 @@ export class Pieces {
         return () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1
       })()
     this.open = true
-    this.ice = [r.p.map((p) => p.slice()), r.q.map((q) => q.slice())]
+    this.ice = [r.p.map((p): Vec3 => [...p]), r.q.map((q): Quat => [...q])]
     this.u.uSplit.value = 1
     for (const o of this.skins) o.visible = false
     this.show(true)
     this.parts.forEach((q, i) => {
-      const place = ([b, o]) => {
-        const j = r.ix.get(b)
+      const place = ([b, o]: Joint) => {
+        const j = r.index(b)
         return add(r.p[j], rot(r.q[j], o))
       }
-      q.p = FORM[q.name].slice(0, 4).map(place)
+      const [a, b, d, e] = FORM[q.name]
+      q.p = [a, b, d, e].map(place)
       q.long = PAIRS.map(([a, b]) => len(sub(q.p[a], q.p[b])))
-      q.from = frame(q.p).invert()
+      q.from.copy(frame(q.p)).invert()
       const c = q.p[0].map((_, k) => (q.p[0][k] + q.p[1][k] + q.p[2][k] + q.p[3][k]) / 4),
         v = push(q.name, [c[0] * f, c[1], c[2]]),
         w = [rnd() * spin, rnd() * spin, rnd() * spin]
@@ -506,29 +617,27 @@ export class Pieces {
         const t = cross(w, sub(p, c))
         return sub(p, [(v[0] * f + t[0]) / 240, (v[1] + t[1]) / 240, (v[2] + t[2]) / 240])
       })
-      q.free = true
       q.gone = false
-      q.rest = 0
       this.u.uM.value[i].identity()
     })
   }
-  still() {
-    if (this.open)
-      for (const [k, all] of [
-        ['p', this.ice[0]],
-        ['q', this.ice[1]],
-      ])
-        all.forEach((v, i) => {
-          this.h.anim.rig[k][i] = v.slice()
-        })
+  still(): void {
+    if (!this.open) return
+    const rig = this.h.anim.rig
+    this.ice[0].forEach((p, i) => {
+      rig.p[i] = [...p]
+    })
+    this.ice[1].forEach((q, i) => {
+      rig.q[i] = [...q]
+    })
   }
-  hide(names) {
+  hide(names: string[]): void {
     this.parts.forEach((q, i) => {
       q.gone = names.includes(q.name)
       if (q.gone) this.u.uM.value[i].makeScale(0, 0, 0).setPosition(0, -99, 0)
     })
   }
-  step(dt, { hold = [], floor = 0, gravity = 9.8, wall = null } = {}) {
+  step(dt: number, { hold = [], floor = 0, gravity = 9.8, wall = null }: Settings = {}): void {
     if (!this.open || !(dt > 0)) return
     this.left = Math.min((this.left || 0) + dt, 0.06)
     const h = 1 / 240
@@ -536,14 +645,14 @@ export class Pieces {
       this.left -= h
       for (const q of this.parts) {
         if (hold.includes(q.name)) {
-          q.o = q.p.map((p) => p.slice())
+          q.o = q.p.map((p): Vec3 => [...p])
           continue
         }
         for (let i = 0; i < 4; i++) {
           const p = q.p[i],
             o = q.o[i],
             v = [p[0] - o[0], p[1] - o[1] - gravity * h * h, p[2] - o[2]]
-          q.o[i] = p.slice()
+          q.o[i] = [...p]
           for (let c = 0; c < 3; c++) p[c] += clamp(v[c], -0.09, 0.09) * 0.9992
         }
         for (let k = 0; k < 5; k++) {
@@ -599,8 +708,13 @@ export class Pieces {
       if (!q.gone) this.u.uM.value[i].copy(frame(q.p)).multiply(q.from)
     })
   }
-  toss(name, to, v = [0, 0, 0], spin = 0) {
-    const q = this.parts.find((x) => x.name === name),
+  private part(name: string): Piece {
+    const piece = this.parts.find((x) => x.name === name)
+    if (!piece) throw new Error('No piece ' + name)
+    return piece
+  }
+  toss(name: string, to: number[], v = [0, 0, 0], spin = 0): void {
+    const q = this.part(name),
       f = this.h.body.group.scale.x || 1,
       c = [0, 1, 2].map((k) => (q.p[0][k] + q.p[1][k] + q.p[2][k] + q.p[3][k]) / 4),
       w = [spin * 0.3, spin * 0.2, spin]
@@ -613,12 +727,12 @@ export class Pieces {
     })
     q.p = q.p.map((p) => add([to[0] * f, to[1], to[2]], sub(p, c)))
   }
-  where(name) {
-    const q = this.parts.find((x) => x.name === name),
+  where(name: string): number[] {
+    const q = this.part(name),
       f = this.h.body.group.scale.x || 1
     return [0, 1, 2].map((c) => ((q.p[0][c] + q.p[1][c] + q.p[2][c] + q.p[3][c]) / 4) * (c ? 1 : f))
   }
-  off() {
+  off(): void {
     this.open = false
     this.u.uSplit.value = 0
     this.look({ steel: 0, heat: 0, meat: 1, soot: 0 })
@@ -628,7 +742,7 @@ export class Pieces {
     for (const o of this.skins) o.visible = false
     this.show(false)
   }
-  dispose() {
+  dispose(): void {
     this.off()
     for (const o of [...Object.values(this.sets).flat(), ...this.skins]) {
       o.removeFromParent()
@@ -638,16 +752,18 @@ export class Pieces {
     this.box.removeFromParent()
   }
 }
-const kept = new WeakMap()
-export const piecesOf = (h) => {
+const kept = new WeakMap<CinemaMember, Pieces>()
+export const piecesOf = (h: CinemaMember): Pieces => {
   let p = kept.get(h)
   if (!p) {
-    p = new Pieces(h)
+    p = new Pieces(classic(h))
     kept.set(h, p)
   }
   return p
 }
-export const releasePieces = (h) => {
+export const releasePieces = (h: CinemaMember): void => {
   kept.get(h)?.dispose()
   kept.delete(h)
 }
+type Landmarks = ReturnType<typeof landmarks>
+type Plan = ReturnType<typeof plan>

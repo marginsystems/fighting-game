@@ -193,6 +193,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `gears.fix.push`: the free foot against the small wheel, a hand on the teeth, later both hands at the leg
 - `gears.shower`: what the teeth throw: sparks, and what they get out of the loser
 
+## src/cinema/scene.ts and src/cinema/runner.ts
+
+The scene holds both actors through the final cut, even after the world reverses the fighters. The runner owns installation and temporary effects. The outside match clock still controls when an event lands. Recorded poses and joint rotations use different track formats.
+
 ## src/cinema/index.ts
 
 - The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot, bends time, and gives the picture back. It reads the match and never changes it.
@@ -336,6 +340,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `OWNER`: who plays which scene
 
 ## src/cinema/recorded_finish.ts
+
+The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnace.ts` and `recorded_breaker.ts`. Keep the effects test in step with this list.
 
 - The four finishers with recorded takes. They use the machines that stand in the hall: C(x, y, z) is a true place in the world, everything else is seen from the one who acts. Each starts with a hard cut to a face; the last picture stays until the result is over.
 - `ROOM`: the hall lies lower than the ring

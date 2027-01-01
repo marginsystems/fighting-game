@@ -1,5 +1,6 @@
 // @ts-nocheck
 
+import type { Vec3 } from '../math.ts'
 import * as THREE from 'three'
 import { jointOf } from '../anim/mocap/joints.ts'
 import { turned } from '../anim/mocap/player.ts'
@@ -49,6 +50,8 @@ const BLUSH = [
 ]
 
 export class MocapBody {
+  declare P: Vec3[]
+  declare hands: THREE.Group
   static async make(who, actor, player, style) {
     const body = new MocapBody()
     await through(body.rise(who, actor, player, style))

@@ -1,12 +1,72 @@
-// @ts-nocheck
+import type { Events, HitEvent } from '../events.ts'
+import type { Vec3 } from '../math.ts'
+import type { Span } from '../sim/types.ts'
+import type { Match } from '../sim/match.ts'
+import type { SceneOverrides } from './overrides.ts'
+import type { CinemaWorld, CinemaMember, Grade, FilmShot } from './scene.ts'
+import type { BestView, ReplayPose, ReplayCut, Moment } from './best_view.ts'
+import { isMageFrame } from '../view/replay.ts'
 import { clamp, lerp, smooth } from '../math.ts'
 import { bestView, bodyOf } from './best_view.ts'
 
+interface Options {
+  world: CinemaWorld
+  events: Events
+  lens: (real: number, view: FilmShot) => void
+  grade: (look: Grade, k: number) => void
+  keep: () => void
+  cutBlur: () => void
+  edge: number
+}
+interface Frame {
+  T: number
+  two: ReplayPose[]
+}
+interface Blow {
+  T: number
+  x: number
+  y: number
+  dir: number
+  side: number
+  e: HitEvent
+  down?: number
+}
+interface Shot {
+  c: ReplayCut
+  spot: Vec3
+  view: BestView
+}
+interface Playback {
+  plan: Shot[]
+  cut: number
+  t: number
+  hit: boolean
+  fresh: boolean
+  c: ReplayCut
+  spot: Vec3
+}
+export interface Again {
+  readonly on: boolean
+  readonly due: boolean
+  pace: number
+  over: SceneOverrides
+  fresh?: boolean
+  view?: BestView
+  now(): number
+  record(df: number, held?: number): void
+  ask(wanted?: boolean): void
+  ready(m: Match, dt: number, real?: number): boolean
+  start(): void
+  next(): void
+  update(dt: number): void
+  stop(): void
+  clear(): void
+}
 const KEEP = 240,
   WAIT = 14,
   WORD = 1.9,
   POOR = 4.2
-export const CUTS = [
+export const CUTS: ReplayCut[] = [
   {
     from: -20,
     to: 9,
@@ -63,7 +123,7 @@ export const CUTS = [
     want: [-46, 2],
   },
 ]
-const along = (k, t) => {
+const along = (k: Span[], t: number) => {
   let i = 0
   while (i < k.length - 2 && k[i + 1][0] <= t) i++
   const [a, x] = k[i],
@@ -71,45 +131,51 @@ const along = (k, t) => {
   return lerp(x, y, smooth(0, 1, clamp((t - a) / (b - a))))
 }
 
-export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }) {
+export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }: Options): Again {
   const { cast, director } = world,
-    ring = []
+    ring: Frame[] = []
   let head = 0,
     T = 0,
-    blow = null,
+    blow: Blow | null = null,
     wait = 0,
     since = 0,
-    run = null,
+    run: Playback | null = null,
     of = ''
-  const slot = (h) =>
-    h.tape
-      ? { ...h.tape.slot(), x: 0, y: 0, face: 1, craft: [0, 0], gone: false }
-      : {
-          P: new Float32Array(h.anim.P.length * 3),
-          D: new Float32Array(h.anim.P.length * 4),
-          x: 0,
-          y: 0,
-          face: 1,
-          craft: [0, 0],
-          gone: false,
-        }
-  const find = (t) => {
-    let a = null,
-      b = null
+  const slot = (h: CinemaMember): ReplayPose => {
+    if (h.tape) return { ...h.tape.slot(), x: 0, y: 0, face: 1, craft: [0, 0], gone: false }
+    if (h.mocap === false) throw new Error('A replay needs a recorded pose')
+    return {
+      P: new Float32Array(h.anim.P.length * 3),
+      D: new Float32Array(h.anim.P.length * 4),
+      x: 0,
+      y: 0,
+      face: 1,
+      craft: [0, 0],
+      gone: false,
+    }
+  }
+  const find = (t: number): [Frame, Frame, number] => {
+    let a: Frame | null = null,
+      b: Frame | null = null
     for (const r of ring) {
       if (r.T <= t && (!a || r.T > a.T)) a = r
       if (r.T > t && (!b || r.T < b.T)) b = r
     }
     a ||= b
     b ||= a
+    if (!a || !b) throw new Error('Empty replay buffer')
     return [a, b, a === b ? 0 : (t - a.T) / (b.T - a.T)]
   }
 
   events.on('hit', (e) => {
     if (e.last && !e.scene && world.taped) blow = { T, x: e.x, y: e.y, dir: e.dir || 1, side: e.side, e: { ...e } }
   })
-  const names = (h) => (h.tape || h.anim).index
-  const again = {
+  const names = (h: CinemaMember) => {
+    if (h.tape) return h.tape.index
+    if (h.mocap === false) throw new Error('A replay needs a recorded pose')
+    return h.anim.index
+  }
+  const again: Again = {
     get on() {
       return !!run
     },
@@ -119,8 +185,8 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
     pace: 1,
     over: [],
     now: () => (run ? (run.t - run.c.from) / (run.c.to - run.c.from) : 0),
-    record(df, held) {
-      const who = cast.map((h) => h.id ?? h.who).join('/')
+    record(df: number, held = 0) {
+      const who = cast.map((h) => h.id || h.who).join('/')
       if (who !== of) {
         of = who
         this.clear()
@@ -134,8 +200,11 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       r.T = T
       cast.forEach((h, i) => {
         const o = r.two[i]
-        if (h.tape) h.tape.keep(o)
-        else {
+        if (h.tape) {
+          if (!isMageFrame(o)) throw new Error('Invalid mage frame')
+          h.tape.keep(o)
+        } else {
+          if (h.mocap === false) return
           const { P, D } = h.anim
           for (let b = 0; b < P.length; b++) {
             o.P.set(P[b], b * 3)
@@ -154,7 +223,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       if (wanted) wait = WAIT
       else blow = null
     },
-    ready(m, dt, real = dt) {
+    ready(m: Match, dt: number, real = dt) {
       if (!wait || !blow || run) return false
       since += real
       if (m.phase !== 'ending') {
@@ -173,12 +242,14 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
     },
     start() {
       const b = blow,
-        plan = []
-      let not = null
+        plan: Shot[] = []
+      if (!b) return
+      let not: number[] | null = null
       for (let c of CUTS) {
-        let spot = [b.x, b.y, 0]
-        const moments = []
+        let spot: Vec3 = [b.x, b.y, 0]
+        const moments: Moment[] = []
         if (c.fall) {
+          if (b.down === undefined) continue
           const at = b.down - b.T
           if (!(at > 26 && at < 130)) continue
           c = { ...c, mark: at, from: c.from + at, to: c.to + at, pace: c.pace.map(([t, k]) => [t + at, k]) }
@@ -206,33 +277,51 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
         plan.push({ c, spot, view })
       }
       const bar = Math.min(POOR, plan.map((p) => p.view.score).sort((p, q) => q - p)[1])
-      run = { plan: plan.filter((p) => p.view.score >= bar), cut: -1, t: 0, hit: false }
+      run = {
+        plan: plan.filter((p) => p.view.score >= bar),
+        cut: -1,
+        t: 0,
+        hit: false,
+        fresh: false,
+        spot: plan[0].spot,
+        c: plan[0].c,
+      }
       keep()
       events.send('replay', { on: true })
       this.next()
     },
     next() {
-      const shot = run.plan[++run.cut],
+      const current = run,
         b = blow
+      if (!current || !b) return
+      const shot = current.plan[++current.cut]
       if (!shot) return this.stop()
       const { c, spot, view: best } = shot
       again.view = best
-      run.c = c
-      run.t = c.from
-      run.hit = false
-      run.spot = spot
+      current.c = c
+      current.t = c.from
+      current.hit = false
+      current.spot = spot
       cutBlur()
       director.film(() => {
-        const u = clamp((run.t - c.from) / (c.to - c.from)),
-          view = { eye: best.eye(u), at: best.at(u), fov: c.fov, roll: c.roll * b.dir, open: c.open, hard: run.fresh }
-        view.focus = { at: spot }
-        run.fresh = false
+        const u = clamp((current.t - c.from) / (c.to - c.from)),
+          view = {
+            focus: spot,
+            eye: best.eye(u),
+            at: best.at(u),
+            fov: c.fov,
+            roll: c.roll * b.dir,
+            open: c.open,
+            hard: current.fresh,
+          }
+        current.fresh = false
         lens(1 / 60, view)
         return view
       }, 0)
-      run.fresh = true
+      current.fresh = true
     },
-    update(dt) {
+    update(dt: number) {
+      if (!run || !blow) return
       run.t += dt * 60
       if (run.t >= run.c.to) {
         this.next()
@@ -240,7 +329,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       }
       const { c } = run
       this.pace = along(c.pace, run.t)
-      if (!run.hit && c.fall && run.t >= c.mark) {
+      if (!run.hit && c.fall && c.mark !== undefined && run.t >= c.mark) {
         run.hit = true
         world.fx.dust({ x: run.spot[0], z: run.spot[2], dir: blow.dir, power: 1.1 })
         director.quake(0.6)
@@ -255,7 +344,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge })
       }
       grade({ sat: 0.92, con: 1.12, vig: 0.42 }, 1)
       const [a, b, k] = find(blow.T + run.t)
-      this.over = cast.map((h, i) => {
+      this.over = cast.map((_, i) => {
         const p = a.two[i],
           q = b.two[i],
           w = p.face === q.face ? k : 0

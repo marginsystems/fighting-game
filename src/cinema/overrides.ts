@@ -1,6 +1,6 @@
 import type { Play } from '../anim/animator.ts'
 import type { PlayTake, SavedPose } from '../anim/mocap/types.ts'
-import type { CastMember as CinemaMember } from '../fighter/cast.ts'
+import type { CinemaMember } from './scene.ts'
 import type { At } from '../events.ts'
 
 export type SceneClip = Play & PlayTake & { face?: number; tape?: never }

@@ -1,12 +1,16 @@
-// @ts-nocheck
+import type { DataTexture, TypedArray } from 'three'
 import * as THREE from 'three'
 
-const smooth = (a, b, x) => {
-    const u = Math.min(1, Math.max(0, (x - a) / (b - a)))
-    return u * u * (3 - 2 * u)
-  },
-  SHOULDER = 0.56
-let LOOK = null
+import { smooth } from '../math.ts'
+
+const SHOULDER = 0.56
+interface Textures {
+  map: DataTexture
+  roughnessMap: DataTexture
+  metalnessMap: DataTexture
+  normalMap: DataTexture
+}
+let LOOK: Textures | null = null
 
 function look() {
   if (LOOK) return LOOK
@@ -21,12 +25,12 @@ function look() {
   const stone = Float32Array.from({ length: W + H }, rnd),
     satin = Float32Array.from({ length: H }, rnd),
     grid = Float32Array.from({ length: 65 * 9 }, rnd)
-  const cloud = (x, y) => {
+  const cloud = (x: number, y: number) => {
     const i = Math.floor(x),
       j = Math.floor(y),
       u = smooth(0, 1, x - i),
       v = smooth(0, 1, y - j),
-      g = (a, b) => grid[(b % 9) * 65 + (a % 65)]
+      g = (a: number, b: number) => grid[(b % 9) * 65 + (a % 65)]
     return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v
   }
   const nicks = Array.from({ length: 26 }, () => [
@@ -82,7 +86,7 @@ function look() {
       lean[i + 2] = 127.5 + 127.5 / l
       lean[i + 3] = 255
     }
-  const made = (d, space) => {
+  const made = (d: TypedArray, space?: string) => {
       const t = new THREE.DataTexture(d, W, H)
       if (space) t.colorSpace = space
       t.generateMipmaps = true
@@ -96,22 +100,22 @@ function look() {
   return (LOOK = { map: made(hue, THREE.SRGBColorSpace), roughnessMap: r, metalnessMap: r, normalMap: made(lean) })
 }
 
-function leaf(long, wide) {
+function leaf(long: number, wide: number) {
   const N = 20,
     w = wide / 2,
     t = 0.0034,
-    P = [],
-    U = [],
-    R = [],
-    half = (u) =>
+    P: number[] = [],
+    U: number[] = [],
+    R: number[] = [],
+    half = (u: number) =>
       w *
       (u < 0.1
         ? 0.62 + 0.38 * Math.sin(u * 5 * Math.PI)
         : u < 0.5
           ? 1 - 0.15 * (u - 0.1)
           : 0.94 * (1 - ((u - 0.5) / 0.5) ** 1.9)),
-    thick = (u) => t * (1 - 0.8 * smooth(0.72, 1, u))
-  const at = (u, k, e, f) =>
+    thick = (u: number) => t * (1 - 0.8 * smooth(0.72, 1, u))
+  const at = (u: number, k: number, e: number, f: number) =>
     [
       [long * u, 0, thick(u) * f],
       [long * u, half(u) * SHOULDER * e, thick(u) * 0.74 * f],
@@ -143,16 +147,13 @@ function leaf(long, wide) {
           }
         }
   const g = new THREE.BufferGeometry()
-  for (const [n, a, s] of [
-    ['position', P, 3],
-    ['uv', U, 2],
-    ['normal', R, 3],
-  ])
-    g.setAttribute(n, new THREE.Float32BufferAttribute(a, s))
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(R, 3))
   return g
 }
 
-function cord(long, r, pitch = 0.0052, thick = 0.0013) {
+function cord(long: number, r: number, pitch = 0.0052, thick = 0.0013) {
   const g = new THREE.CylinderGeometry(1, 1, long, 14, Math.round(long / pitch) * 6, true).rotateZ(Math.PI / 2),
     p = g.attributes.position
   for (let i = 0; i < p.count; i++) {
@@ -166,12 +167,12 @@ function cord(long, r, pitch = 0.0052, thick = 0.0013) {
   return g
 }
 
-export function blade(long = 0.235, wide = 0.034) {
+export function blade(long = 0.235, wide = 0.034): THREE.Group {
   const o = new THREE.Group(),
     edge = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 1, ...look() }),
     iron = new THREE.MeshStandardMaterial({ color: 0x3c3d3f, metalness: 1, roughness: 0.46 }),
     wound = new THREE.MeshStandardMaterial({ color: 0x1d1a18, metalness: 0, roughness: 0.82 })
-  const round = (r0, r1, h, x) =>
+  const round = (r0: number, r1: number, h: number, x: number) =>
     new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 18).rotateZ(Math.PI / 2).translate(x, 0, 0), iron)
   for (const x of [
     new THREE.Mesh(leaf(long, wide), edge),

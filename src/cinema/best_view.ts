@@ -1,8 +1,74 @@
-// @ts-nocheck
+import type { SavedPose } from '../anim/mocap/types.ts'
+import type { Span } from '../sim/types.ts'
+import type { Vec3 } from '../math.ts'
 import { RAD, add, clamp, cross, dot, lerp, mix3, rot, smooth, sub, unit } from '../math.ts'
 
-const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k],
-  PARTS = [
+export interface ReplayPose extends SavedPose {
+  x: number
+  y: number
+  face: number
+  craft: number[]
+  gone: boolean
+}
+type Body = {
+  head: Vec3
+  face: Vec3
+  hips: Vec3
+  chest: Vec3
+  feet: Vec3[]
+  parts: [from: Vec3, to: Vec3, radius: number][]
+  skirt?: boolean
+} & ({ front: Vec3; legs: Vec3[] } | { front?: never; legs?: never })
+export interface Moment {
+  t: number
+  a: Body
+  b: Body
+}
+export interface ReplayCut {
+  from: number
+  to: number
+  cue: string
+  pace: Span[]
+  fov: number
+  roll: number
+  open: number
+  az: number[]
+  el: number[]
+  want: Span
+  mark?: number
+  fall?: boolean
+  whole?: boolean
+}
+export type ViewCut = Pick<ReplayCut, 'fov' | 'az' | 'el' | 'want' | 'mark' | 'fall' | 'whole'>
+interface ViewOptions {
+  moments: Moment[]
+  hit: number[]
+  dir: number
+  cut: ViewCut
+  aspect: number
+  edge: number
+  not?: number[] | null
+}
+interface Fit {
+  at: Vec3
+  far: number
+  right: Vec3
+}
+interface Candidate {
+  score: number
+  way: Vec3
+  az: number
+  el: number
+  one: Fit
+  two: Fit
+}
+export interface BestView extends Candidate {
+  at(u: number): Vec3
+  eye(u: number): Vec3
+}
+
+const scale = (a: number[], k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k],
+  PARTS: [string, string, number][] = [
     ['Hips', 'Spine2', 0.15],
     ['Spine2', 'Neck', 0.14],
     ['Neck', 'Head', 0.07],
@@ -15,21 +81,26 @@ for (const s of ['Left', 'Right'])
     [s + 'Leg', s + 'Foot', 0.065],
   )
 
-export function bodyOf(index, slot) {
+export function bodyOf(index: Map<string, number>, slot: ReplayPose): Body {
+  const joint = (name: string) => {
+    const i = index.get(name)
+    if (i === undefined) throw new Error('Missing replay joint ' + name)
+    return i
+  }
   const { P, D, x, y, face } = slot,
-    at = (n) => {
-      const i = index.get(n) * 3
+    at = (n: string): Vec3 => {
+      const i = joint(n) * 3
       return [x + face * P[i], y + P[i + 1], P[i + 2]]
     },
-    j = index.get('Head') * 4,
+    j = joint('Head') * 4,
     q = [D[j], D[j + 1], D[j + 2], D[j + 3]],
-    turn = (v) => {
+    turn = (v: number[]): Vec3 => {
       const r = rot(q, v)
       return [r[0] * face, r[1], r[2]]
     }
-  const k = index.get('Hips') * 4,
+  const k = joint('Hips') * 4,
     h = rot([D[k], D[k + 1], D[k + 2], D[k + 3]], [1, 0, 0]),
-    leg = (s) => unit(sub(at(s + 'Leg'), at(s + 'UpLeg')))
+    leg = (s: string) => unit(sub(at(s + 'Leg'), at(s + 'UpLeg')))
   return {
     head: add(at('Head'), turn([0.01, 0.1, 0])),
     face: turn([1, 0, 0]),
@@ -41,7 +112,7 @@ export function bodyOf(index, slot) {
     parts: PARTS.map(([a, b, r]) => [at(a), at(b), r]),
   }
 }
-export function gap(a, b, c, d) {
+export function gap(a: number[], b: number[], c: number[], d: number[]): number {
   const u = sub(b, a),
     v = sub(d, c),
     w = sub(a, c),
@@ -51,14 +122,14 @@ export function gap(a, b, c, d) {
     d1 = dot(u, w),
     e = dot(v, w),
     n = A * C - B * B
-  let s = n > 1e-9 ? clamp((B * e - C * d1) / n) : 0,
-    t = clamp((B * s + e) / C)
+  let s = n > 1e-9 ? clamp((B * e - C * d1) / n) : 0
+  const t = clamp((B * s + e) / C)
   s = clamp((B * t - d1) / A)
   const p = add(a, scale(u, s)),
     q = add(c, scale(v, t))
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
 }
-export function open(eye, p, bodies, near = 0.2) {
+export function open(eye: number[], p: number[], bodies: Body[], near = 0.2): number {
   const w = sub(p, eye),
     l = Math.hypot(...w) || 1,
     end = add(eye, scale(w, Math.max(0, l - near) / l))
@@ -71,7 +142,7 @@ export function open(eye, p, bodies, near = 0.2) {
   return k
 }
 
-export function fit(way, points, tv, th, safe = 0.82) {
+export function fit(way: number[], points: number[][], tv: number, th: number, safe = 0.82): Fit {
   const right = unit(cross([0, 1, 0], way)),
     up = cross(way, right)
   let c = scale(
@@ -106,13 +177,13 @@ export function fit(way, points, tv, th, safe = 0.82) {
   }
   return { at: c, far: d, right }
 }
-export const wayTo = (az, el, dir) => [
+export const wayTo = (az: number, el: number, dir: number): Vec3 => [
   -dir * Math.sin(az * RAD) * Math.cos(el * RAD),
   Math.sin(el * RAD),
   Math.cos(az * RAD) * Math.cos(el * RAD),
 ]
 
-export function rude(E, b) {
+export function rude(E: number[], b: Body): number {
   if (!b.legs) return 0
   const w = unit(sub(E, b.hips)),
     [l, r] = b.legs,
@@ -123,7 +194,7 @@ export function rude(E, b) {
   )
 }
 
-export function judge(E, right, look, hit) {
+function judge(E: number[], right: Vec3, look: Moment[], hit: number[]): number {
   let s = 0
   for (const { a, b } of look) {
     const both = [a, b]
@@ -138,15 +209,15 @@ export function judge(E, right, look, hit) {
   }
   return s
 }
-export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
-  const inside = (e) => [clamp(e[0], -edge - 0.25, edge + 0.25), Math.max(0.16, e[1]), e[2]]
+export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }: ViewOptions): BestView {
+  const inside = (e: Vec3): Vec3 => [clamp(e[0], -edge - 0.25, edge + 0.25), Math.max(0.16, e[1]), e[2]]
   const tv = Math.tan((cut.fov * RAD) / 2),
     th = tv * aspect,
     half = moments.length / 2,
     key = moments.filter((m) => Math.abs(m.t - (cut.mark || 0)) <= 7),
     look = key.length ? key : moments
-  let best = null
-  const points = (list) =>
+  let best: Candidate | null = null
+  const points = (list: Moment[]) =>
     list.flatMap(({ a, b, t }) =>
       cut.fall
         ? [[...b.head, 0.2], [...b.chest, 0.2], [...b.hips, 0.18], ...b.feet.map((p) => [...p, 0.12])]
@@ -165,7 +236,7 @@ export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
       const way = wayTo(az, el, dir),
         one = fit(way, points(moments.slice(0, Math.ceil(half + 0.5))), tv, th),
         two = fit(way, points(moments.slice(Math.floor(half))), tv, th),
-        eye = (f) => inside(add(f.at, scale(way, f.far))),
+        eye = (f: Fit) => inside(add(f.at, scale(way, f.far))),
         E = eye(one)
       let s =
         judge(E, one.right, look, hit) -
@@ -179,11 +250,12 @@ export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
         0.016 * Math.abs(el - cut.want[1]) +
         0.05 * Math.max(0, el - 14)
       if (not) s -= 2.5 * smooth(0.86, 0.96, dot(way, not))
-      if (cut.fall)
-        for (const [f, { a }] of [
+      if (cut.fall) {
+        const ends: [Fit, Moment][] = [
           [one, moments[0]],
           [two, moments[moments.length - 1]],
-        ]) {
+        ]
+        for (const [f, { a }] of ends) {
           const e = eye(f),
             ahead = unit(sub(f.at, e)),
             across = unit(cross(ahead, [0, 1, 0])),
@@ -200,16 +272,18 @@ export function bestView({ moments, hit, dir, cut, aspect, edge, not = null }) {
           }
           s -= 7 * there * (1 - there)
         }
+      }
       if (!best || s > best.score) best = { score: s, way, az, el, one, two }
     }
+  if (!best) throw new Error('No replay camera angles')
   const { one, two, way } = best,
     side = one.right,
-    w = (u) => smooth(0.25, 0.95, u)
-  best.at = (u) => mix3(one.at, two.at, w(u))
-  best.eye = (u) => {
+    w = (u: number) => smooth(0.25, 0.95, u)
+  const at = (u: number) => mix3(one.at, two.at, w(u))
+  const eye = (u: number) => {
     const far = lerp(one.far, two.far, w(u)) * lerp(1.07, 1, u),
-      e = add(best.at(u), add(scale(way, far), scale(side, (u - 0.5) * 0.1 * far)))
+      e = add(at(u), add(scale(way, far), scale(side, (u - 0.5) * 0.1 * far)))
     return inside(e)
   }
-  return best
+  return { ...best, at, eye }
 }

@@ -1,23 +1,18 @@
-// @ts-nocheck
-import { cam, go, ease, out, into, follow, wide } from './shots.ts'
-import { lerp, smooth, add, sub, mix3, clamp } from '../math.ts'
+import { classic } from './scene.ts'
+import { X, K, ON, CUT, LET, LAND, BOOT, PLATE, tracks } from './breaker_tracks.ts'
+import type { Scene, SceneSpec } from './scene.ts'
+import type { Stand } from './machines.ts'
+import { cam, go, ease, out, into, wide } from './shots.ts'
+import { smooth, add, mix3, clamp } from '../math.ts'
 import { Hammer, Pedal, stand, clearing } from './machines.ts'
 import { piecesOf } from './pieces.ts'
 
-const X = 0.98,
-  K = 0.62,
-  ON = [88, 118, 146],
-  CUT = 176,
-  LET = 204,
-  LAND = 232,
-  BOOT = 268,
-  PLATE = [-0.34, -3.72],
-  UP = 1.66
+const UP = 1.66
 const COLLAR = [0.045, 0.095, 0],
   THIGH = [0.07, -0.33, 0],
   HALL = { at: [3.15, -0.45, -7.5], drop: 1.55 }
 
-export function hammerOf(q) {
+function hammerOf(q: Scene) {
   const real = q.world.stage.props?.hammer
   if (Array.isArray(real?.at))
     return {
@@ -46,24 +41,24 @@ export function hammerOf(q) {
     get height() {
       return h.y / h.top
     },
-    update(dt, stop) {
+    update(dt: number, stop = 0) {
       if (wait > 0 && (wait -= dt) <= 0) h.drop()
       h.update(dt, stop)
     },
   }
 }
 
-export function breaker(s) {
+export function breaker(s: Scene): SceneSpec {
   const kit = s.kit,
     pedal = (kit.pedal ||= new Pedal()),
     P = piecesOf(s.B.h),
     gore = s.gore,
     ham = hammerOf(s)
-  let room = null,
+  let room: Stand | null = null,
     blow = 1e9,
     gone = false,
     back = () => {}
-  const hot = (q) => [0, UP + 0.02, ham.at[2]]
+  const hot = () => [0, UP + 0.02, ham.at[2]]
   return {
     len: 372,
     stay: true,
@@ -74,666 +69,8 @@ export function breaker(s) {
     melt: 10,
     wide: true,
     moveAt: CUT,
-    stand: (q) => ham.at[0],
-    a: {
-      loose: 1,
-      keys: [
-        [0, {}],
-        [
-          13,
-          {
-            go: [0.32],
-            root: [0.12, -0.36, 0],
-            turn: [18, 34, 0],
-            waist: [0, 10, 0],
-            chest: [0, 14, 0],
-            neck: [0, -24, 0],
-            head: [12, -4, 0],
-            aL: [0.86, -30, -8, 60],
-            hL: ['claw', 60, 0, 0],
-            aR: [0.86, -30, 30, 60],
-            hR: ['claw', 60, 0, 0],
-            pL: [0.56, -0.16, 16, 0, 0, 24],
-            pR: [-0.44, 0.2, 56, 0, 34, 20],
-          },
-          'io',
-        ],
-        [
-          22,
-          {
-            root: [0.12, -0.48, 0],
-            turn: [12, 38, 0],
-            waist: [0, 12, 0],
-            chest: [0, 14, 0],
-            head: [12, 8, 0],
-            pL: [0.56, -0.16, 16, 0, 0, 34],
-            pR: [-0.44, 0.2, 58, 0, 30, 32],
-          },
-          'io',
-        ],
-        [
-          31,
-          {
-            go: [0.46],
-            root: [0.06, 0.03, 0],
-            turn: [4, -8, 0],
-            waist: [0, -4, 0],
-            chest: [0, -10, 0],
-            neck: [0, 0, 0],
-            head: [12, 40, 0],
-            aL: [0.98, 76, -14, 40],
-            hL: ['spread', 0, 70, 0],
-            aR: [0.98, 76, 34, 40],
-            hR: ['spread', 0, 70, 0],
-            pL: [0.46, -0.16, 16, 0, 26, 12],
-            pR: [-0.32, 0.2, 52, 0, 52, 12],
-          },
-          'whip',
-        ],
-        [
-          42,
-          {
-            root: [0.02, -0.1, 0],
-            turn: [48, -6, 0],
-            head: [16, 50, 0],
-            aL: [0.92, 66, -30, 40],
-            aR: [0.92, 66, 60, 40],
-            pL: [0.42, -0.16, 24, 0, 0, 16],
-            pR: [-0.34, 0.2, 66, 0, 0, 18],
-          },
-          'out',
-        ],
-        [
-          58,
-          {
-            go: [0.5, -0.22, 50],
-            root: [0, -0.1, 0],
-            turn: [28, -6, 0],
-            waist: [0, -2, 0],
-            chest: [0, -8, 0],
-            head: [6, 52, 0],
-            aL: [0.9, 56, -60, 40],
-            aR: [0.9, 56, 66, 40],
-            pL: [0.26, -0.22, -10, 0, 0, 18],
-            pR: [-0.22, 0.2, 24, 0, 0, 18],
-          },
-          'io',
-        ],
-        [
-          74,
-          {
-            go: [K, -0.44, 90],
-            root: [0, -0.1, 0],
-            turn: [0, -4, 0],
-            waist: [0, -2, 0],
-            chest: [0, -8, 0],
-            neck: [0, -4, 0],
-            head: [0, 50, 0],
-            aL: [0.95, 64, -58, 40],
-            aR: [0.95, 64, 58, 40],
-            pL: [0.02, -0.24, -12, 0, 0, 16],
-            pR: [0.02, 0.24, 12, 0, 0, 16],
-          },
-          'io',
-        ],
-        [
-          81,
-          {
-            root: [0, -0.06, 0],
-            head: [0, 40, 0],
-            aL: [0.95, 50, -56, 40],
-            hL: ['claw', 0, 50, 0],
-            aR: [0.95, 50, 56, 40],
-            hR: ['claw', 0, 50, 0],
-          },
-          'io',
-        ],
-        [
-          88,
-          {
-            root: [0.02, -0.505, 0],
-            turn: [0, 20, 0],
-            waist: [0, 8, 0],
-            chest: [0, 10, 0],
-            neck: [0, -10, 0],
-            head: [0, 0, 0],
-            aL: [0.74, -30, -54, 50],
-            aR: [0.74, -34, 54, 50],
-            pR: [0.46, 0.13, 4, 0, 0, 4],
-            pL: [-0.36, -0.13, -8, 0, 68, -8],
-          },
-          'in',
-        ],
-        [96, { root: [0.03, -0.515, 0], turn: [0, 24, 0], head: [0, 8, 0] }, 'out'],
-        [
-          108,
-          {
-            root: [0, -0.47, 0],
-            turn: [-10, 10, 0],
-            waist: [-2, 4, 0],
-            chest: [-10, 0, 0],
-            neck: [0, -6, 0],
-            head: [12, -14, 0],
-            aR: [0.62, 44, 92, 74],
-            hR: ['fist', 60, 0, 0],
-            aL: [0.72, -40, -48, 50],
-          },
-          'io',
-        ],
-        [112, { turn: [-12, 9, 0], aR: [0.6, 48, 96, 74] }, 'io'],
-        [
-          118,
-          {
-            root: [0.06, -0.52, 0],
-            turn: [22, 30, 0],
-            waist: [6, 10, 0],
-            chest: [20, 16, 0],
-            neck: [0, -20, 0],
-            head: [-8, -6, 0],
-            aR: [0.8, -40, 10, 70],
-            hR: ['fist', 60, 0, 0],
-          },
-          'in',
-        ],
-        [124, { turn: [20, 26, 0] }, 'out'],
-        [
-          134,
-          {
-            root: [0.02, -0.48, 0],
-            turn: [4, 10, 0],
-            waist: [0, 4, 0],
-            chest: [6, 4, 0],
-            neck: [0, -8, 0],
-            head: [6, -8, 0],
-            aR: [0.72, 0, 30, 60],
-            hR: ['fist', 30, 0, 0],
-            aL: [0.74, -10, -40, 60],
-            hL: ['fist', 30, 0, 0],
-          },
-          'io',
-        ],
-        [141, { root: [0.0, -0.47, 0], turn: [8, 6, 0], head: [6, -10, 0] }, 'io'],
-        [
-          146,
-          {
-            root: [0.02, -0.49, 0],
-            turn: [-16, 14, 0],
-            waist: [-6, 4, 0],
-            chest: [-14, 6, 0],
-            neck: [0, -10, 0],
-            head: [22, -4, 0],
-            aR: [0.76, -10, 60, 60],
-          },
-          'whip',
-        ],
-        [153, { turn: [-14, 12, 0], head: [20, 6, 0] }, 'out'],
-        [
-          164,
-          {
-            root: [0, -0.44, 0],
-            turn: [0, 14, 0],
-            waist: [0, 6, 0],
-            chest: [0, 6, 0],
-            neck: [0, -8, 0],
-            head: [0, 4, 0],
-            aL: [0.78, -30, -54, 50],
-            hL: ['claw', 0, 40, 0],
-            aR: [0.78, -30, 54, 50],
-            hR: ['claw', 0, 40, 0],
-          },
-          'io',
-        ],
-        [
-          CUT - 1,
-          {
-            root: [0, -0.1, 0],
-            turn: [0, -6, 0],
-            waist: [0, -2, 0],
-            chest: [0, -6, 0],
-            neck: [0, 0, 0],
-            head: [0, 16, 0],
-            aL: [0.8, 20, -56, 50],
-            aR: [0.8, 20, 56, 50],
-            pL: [0.04, -0.26, -12, 0, 0, 16],
-            pR: [0.06, 0.24, 12, 0, 0, 18],
-          },
-          'io',
-        ],
-        [
-          CUT,
-          {
-            go: [0, -1.3, -90],
-            root: [0, -0.08, 0],
-            turn: [0, -8, 0],
-            waist: [0, -2, 0],
-            chest: [0, -8, 0],
-            head: [0, 14, 0],
-            aL: [0.94, 66, -66, 40],
-            hL: ['spread', 0, 70, 0],
-            aR: [0.94, 66, 66, 40],
-            hR: ['spread', 0, 70, 0],
-            pL: [0.16, -0.22, -10, 0, 0, 16],
-            pR: [-0.2, 0.22, 14, 0, 6, 18],
-          },
-          'cut',
-        ],
-        [
-          188,
-          {
-            go: [0, -1.72, -90],
-            root: [-0.04, -0.1, 0],
-            turn: [0, -12, 0],
-            chest: [0, -12, 0],
-            aL: [0.97, 78, -70, 40],
-            aR: [0.97, 78, 70, 40],
-            pL: [-0.2, -0.2, -8, 0, 14, 14],
-            pR: [0.24, 0.22, 10, 0.0, 0, 16],
-          },
-          'io',
-        ],
-        [
-          197,
-          {
-            go: [0, -2.02, -90],
-            root: [-0.1, -0.16, 0],
-            turn: [0, -20, 0],
-            waist: [0, -6, 0],
-            chest: [0, -18, 0],
-            neck: [0, 8, 0],
-            head: [0, 20, 0],
-            aL: [0.96, 96, -70, 40],
-            aR: [0.96, 96, 70, 40],
-            pL: [0.36, -0.2, -8, 0, -8, 18],
-            pR: [-0.1, 0.22, 10, 0, 6, 22],
-          },
-          'io',
-        ],
-        [
-          LET,
-          {
-            go: [0, -2.24, -90],
-            root: [0.16, -0.18, 0],
-            turn: [0, 24, 0],
-            waist: [0, 10, 0],
-            chest: [0, 16, 0],
-            neck: [0, -16, 0],
-            head: [0, -4, 0],
-            aL: [1, 34, -30, 40],
-            hL: ['spread', 0, 30, 0],
-            aR: [1, 34, 30, 40],
-            hR: ['spread', 0, 30, 0],
-            pL: [0.42, -0.2, -8, 0, 0, 26],
-            pR: [-0.42, 0.22, 10, 0, 56, 16],
-          },
-          'whip',
-        ],
-        [
-          214,
-          {
-            root: [0.2, -0.22, 0],
-            turn: [0, 32, 0],
-            aL: [0.96, 0, -26, 40],
-            aR: [0.96, 0, 26, 40],
-            hL: ['relax', 0, 10, 0],
-            hR: ['relax', 0, 10, 0],
-            head: [0, 6, 0],
-          },
-          'out',
-        ],
-        [
-          234,
-          {
-            go: [-0.1, -2.7, -90],
-            root: [0, -0.12, 0],
-            turn: [0, 6, 0],
-            waist: [0, 2, 0],
-            chest: [0, 0, 0],
-            neck: [0, -2, 0],
-            head: [0, 2, 0],
-            aL: [0.86, -66, -60, 50],
-            hL: ['fist', 60, 0, 0],
-            aR: [0.86, -66, 60, 50],
-            hR: ['fist', 60, 0, 0],
-            pL: [0.2, -0.2, -8, 0, 0, 16],
-            pR: [-0.24, 0.22, 12, 0, 10, 16],
-          },
-          'io',
-        ],
-        [
-          252,
-          {
-            go: [PLATE[0] - 0.13, PLATE[1] + 0.52, -90],
-            root: [0, -0.14, 0],
-            turn: [-14, 0, 0],
-            head: [6, 0, 0],
-            pL: [0.14, -0.2, -8, 0, 0, 16],
-            pR: [-0.18, 0.22, 14, 0, 10, 16],
-          },
-          'io',
-        ],
-        [
-          262,
-          {
-            root: [-0.06, -0.1, 0],
-            turn: [-20, -8, 0],
-            chest: [0, -4, 0],
-            neck: [0, 6, 0],
-            head: [8, 6, 0],
-            pL: [0.06, -0.18, -10, 0, 0, 14],
-            pR: [0.4, 0.13, 4, 0.34, -14, 40],
-          },
-          'io',
-        ],
-        [
-          BOOT,
-          {
-            root: [0.1, -0.2, 0],
-            turn: [-12, 8, 0],
-            chest: [0, 4, 0],
-            neck: [0, -4, 0],
-            head: [6, 0, 0],
-            aL: [0.84, -60, -70, 50],
-            aR: [0.84, -60, 70, 50],
-            pL: [-0.06, -0.18, -10, 0, 20, 16],
-            pR: [0.52, 0.13, 4, 0.1, 0, 30],
-          },
-          'in',
-        ],
-        [290, { root: [0.1, -0.19, 0], turn: [-10, 6, 0], head: [4, 2, 0] }, 'out'],
-        [300, { head: [4, 8, 0] }, 'io'],
-        [310, { root: [0.06, -0.2, 0], turn: [-12, 2, 0], chest: [0, 2, 0], head: [4, -6, 0] }, 'snap'],
-        [330, { root: [0.04, -0.17, 0], head: [4, 2, 0] }, 'io'],
-        [
-          364,
-          {
-            go: [PLATE[0] - 0.13, PLATE[1] + 0.6, 40],
-            root: [0, -0.14, 0],
-            turn: [0, 2, 0],
-            waist: [0, 0, 0],
-            chest: [0, 0, 0],
-            neck: [0, -2, 0],
-            head: [-6, 4, 0],
-            aL: [0.62, -24, 10, 60],
-            hL: ['fist', 70, 0, 0],
-            aR: [0.62, -28, 40, 60],
-            hR: ['flat', 70, 0, 0],
-            pL: [0.2, -0.22, -8, 0, 0, 16],
-            pR: [-0.18, 0.22, 20, 0, 0, 16],
-          },
-          'io',
-        ],
-        [400, { head: [0, -4, 0], aL: [0.6, -20, 14, 60], aR: [0.6, -22, 34, 60] }, 'io'],
-        [440, { aL: [0.9, -76, -40, 40], aR: [0.9, -76, 70, 40], hR: ['fist', 40, 0, 0], head: [-4, 2, 0] }, 'io'],
-      ],
-    },
-    b: {
-      base: 'hurt',
-      loose: 2.4,
-      jolts: [
-        [88, { hp: -34, apR: 46, apL: 46, kpR: 34, kpL: 30, cp: -14 }, 3.6, 5],
-        [118, { hp: 30, apR: 30, apL: 34, kpR: 30, kpL: 26, cp: 16 }, 4, 6],
-        [146, { hp: -26, kpR: 22, kpL: 26, cp: -10 }, 3.6, 5],
-        [LAND, { hp: 26, apR: 60, apL: 50, kpR: 40, kpL: 36 }, 3.2, 5],
-      ],
-      keys: [
-        [
-          0,
-          {
-            go: [X],
-            root: [-0.02, -0.13, 0],
-            turn: [58, 8, 4],
-            waist: [0, 6, 0],
-            chest: [0, 12, 3],
-            neck: [0, 6, 0],
-            head: [26, 26, 14],
-            aL: [0.93, -80, 20, 20],
-            hL: ['relax', 30, 0, 0],
-            aR: [0.93, -84, 70, 20],
-            hR: ['relax', 30, 0, 0],
-          },
-        ],
-        [14, { go: [0.92], root: [0.04, -0.12, 0], turn: [48, 20, 0], chest: [0, 14, 0], head: [16, 30, 6] }, 'io'],
-        [
-          22,
-          {
-            root: [0.03, -0.18, 0],
-            turn: [42, 26, 0],
-            head: [12, 10, 0],
-            aL: [0.8, -60, -10, 40],
-            aR: [0.8, -64, 50, 40],
-          },
-          'io',
-        ],
-        [
-          31,
-          {
-            go: [0.86],
-            root: [0, 0.74, 0],
-            turn: [30, -6, 0],
-            waist: [0, 4, 0],
-            chest: [0, 12, 0],
-            neck: [0, 10, 0],
-            head: [12, 36, 0],
-            aL: [0.94, -76, -30, 40],
-            hL: ['spread', 10, 0, 0],
-            aR: [0.94, -78, 60, 40],
-            hR: ['spread', 10, 0, 0],
-            kL: [0.95, -84, 0, 50, 10],
-            kR: [0.92, -100, 8, 60, 12],
-          },
-          'whip',
-        ],
-        [
-          42,
-          {
-            go: [0.8, -0.06],
-            root: [0, 1.42, 0],
-            tip: -30,
-            turn: [20, -10, 0],
-            chest: [0, -8, 0],
-            head: [8, -10, 0],
-            aL: [0.92, 10, -60, 40],
-            aR: [0.92, 14, 60, 40],
-            kL: [0.9, -60, -6, 50, 12],
-            kR: [0.9, -88, 10, 50, 14],
-          },
-          'flow',
-        ],
-        [
-          54,
-          {
-            go: [0.7, -0.12],
-            root: [0, 1.72, 0],
-            tip: -66,
-            turn: [8, -8, 0],
-            waist: [0, -8, 0],
-            chest: [0, -14, 0],
-            neck: [0, -10, 0],
-            head: [4, -20, 0],
-            aL: [0.9, 24, -70, 40],
-            aR: [0.9, 30, 70, 40],
-            kL: [0.86, -56, -8, 50, 14],
-            kR: [0.92, -76, 10, 50, 12],
-          },
-          'flow',
-        ],
-        [
-          68,
-          {
-            go: [K, -0.14],
-            root: [0, 1.5, 0],
-            tip: -86,
-            turn: [2, -4, 0],
-            aL: [0.9, 34, -64, 40],
-            aR: [0.9, 40, 66, 40],
-            kL: [0.9, -64, -8, 50, 12],
-            kR: [0.92, -72, 10, 50, 12],
-          },
-          'flow',
-        ],
-        [
-          80,
-          {
-            go: [K, -0.1],
-            root: [0, 0.72, 0],
-            tip: -90,
-            turn: [0, 0, 0],
-            waist: [0, 4, 0],
-            chest: [0, 6, 0],
-            neck: [0, 0, 0],
-            head: [0, 10, 0],
-            aL: [0.92, 50, -50, 40],
-            aR: [0.92, 54, 50, 40],
-            kL: [0.92, -70, -8, 50, 12],
-            kR: [0.92, -76, 10, 50, 12],
-          },
-          'flow',
-        ],
-        [
-          88,
-          {
-            go: [K, 0.04],
-            root: [0, -0.3, 0],
-            tip: -92,
-            waist: [0, -26, 0],
-            chest: [0, -34, 0],
-            neck: [0, -14, 0],
-            head: [4, -34, 0],
-            aL: [0.93, 22, -130, 40],
-            hL: ['spread', 10, 0, 0],
-            aR: [0.93, 26, 120, 40],
-            hR: ['spread', 10, 0, 0],
-            kL: [0.93, -116, -8, 50, 10],
-            kR: [0.9, -112, 10, 50, 12],
-          },
-          'in',
-        ],
-        [
-          100,
-          {
-            waist: [0, -20, 0],
-            chest: [0, -26, 0],
-            head: [6, -26, 6],
-            aL: [0.92, 12, -140, 40],
-            hL: ['relax', 20, 0, 0],
-            aR: [0.92, 16, 130, 40],
-            hR: ['relax', 20, 0, 0],
-            kL: [0.9, -122, -8, 40, 14],
-            kR: [0.86, -116, 12, 40, 18],
-          },
-          'out',
-        ],
-        [116.6, { chest: [0, -24, 0], head: [6, -20, 4] }, 'io'],
-        [
-          118,
-          {
-            waist: [0, -28, 0],
-            chest: [0, -16, 0],
-            neck: [0, 10, 0],
-            head: [6, 10, 0],
-            kL: [0.92, -106, -8, 40, 12],
-            kR: [0.9, -100, 12, 40, 14],
-          },
-          'in',
-        ],
-        [
-          128,
-          {
-            waist: [0, -20, 0],
-            chest: [0, -26, 0],
-            neck: [0, -14, 0],
-            head: [10, -28, 10],
-            kL: [0.88, -122, -8, 40, 16],
-            kR: [0.86, -118, 12, 40, 18],
-          },
-          'io',
-        ],
-        [140, { aR: [0.96, 20, 60, 40], head: [16, -20, 6] }, 'io'],
-        [160, { aR: [0.9, 14, 126, 40], head: [6, -30, 8] }, 'io'],
-        [CUT - 1, { go: [K, -0.1], root: [0, 0.34, 0], waist: [0, -10, 0], chest: [0, -14, 0] }, 'io'],
-        [
-          CUT,
-          {
-            go: [0, -1.3, 0],
-            root: [0, 1.3, 0],
-            tip: -90,
-            waist: [0, -10, 0],
-            chest: [0, -14, 0],
-            head: [6, -26, 8],
-            aL: [0.93, 10, -130, 40],
-            aR: [0.93, 14, 130, 40],
-            kL: [0.92, -110, -8, 40, 12],
-            kR: [0.9, -104, 12, 40, 14],
-          },
-          'cut',
-        ],
-        [LET, { go: [0, -2.62, 0], root: [0, 1.3, 0] }, 'lin'],
-        [
-          214,
-          {
-            go: [0, -4.1, 0],
-            root: [0, 1.52, 0],
-            waist: [0, 4, 0],
-            chest: [0, 0, 0],
-            neck: [0, 0, 0],
-            head: [10, 0, 0],
-            aL: [0.93, 30, -80, 40],
-            aR: [0.93, 34, 80, 40],
-            kL: [0.9, -74, -10, 40, 14],
-            kR: [0.92, -92, 12, 40, 12],
-          },
-          'flow',
-        ],
-        [223, { go: [0, -5.8, 0], root: [0, 1.36, 0], aL: [0.93, 44, -70, 40], aR: [0.93, 48, 70, 40] }, 'flow'],
-        [
-          LAND,
-          {
-            go: [0, -7.42, 0],
-            root: [0, 0.98, 0],
-            tip: -90,
-            waist: [0, -4, 0],
-            chest: [0, -6, 0],
-            neck: [0, -8, 0],
-            head: [6, -24, 0],
-            aL: [0.93, 26, -110, 40],
-            hL: ['spread', 10, 0, 0],
-            aR: [0.93, 30, 110, 40],
-            hR: ['spread', 10, 0, 0],
-            kL: [0.92, -112, -10, 40, 12],
-            kR: [0.9, -106, 12, 40, 14],
-          },
-          'lin',
-        ],
-        [
-          244,
-          {
-            waist: [0, -10, 0],
-            chest: [0, -14, 0],
-            head: [10, -34, 8],
-            aL: [0.92, 14, -136, 40],
-            hL: ['relax', 20, 0, 0],
-            aR: [0.92, 18, 132, 40],
-            hR: ['relax', 20, 0, 0],
-            kL: [0.86, -122, -10, 40, 18],
-            kR: [0.84, -114, 12, 40, 20],
-          },
-          'out',
-        ],
-        [262, { chest: [0, -6, 0], neck: [0, 10, 0], head: [2, 4, 0], aR: [0.84, 40, 100, 50] }, 'io'],
-        [
-          284,
-          {
-            neck: [0, 16, 0],
-            head: [0, 10, 0],
-            aR: [0.9, 6, 40, 50],
-            hR: ['spread', 0, 60, 0],
-            aL: [0.9, 4, -40, 50],
-            hL: ['spread', 0, 60, 0],
-          },
-          'io',
-        ],
-      ],
-    },
+    stand: () => ham.at[0],
+    ...tracks(),
     pace: [
       [0, 1],
       [22, 0.9],
@@ -783,7 +120,9 @@ export function breaker(s) {
     ],
     start: (q) => {
       P.off()
-      q.body('b').look?.preload?.()
+      classic(q.B.h)
+        .body.look?.preload?.()
+        .catch((e: unknown) => console.warn('Could not fit skeleton', e))
       ham.lift()
       q.feel('a', 'effort', 0.4)
       q.feel('b', 'pain', 0.6)
@@ -801,26 +140,26 @@ export function breaker(s) {
     cues: [
       [
         22,
-        (q) => {
+        (q: Scene) => {
           q.cue('whip', 0.8)
           q.feel('a', 'effort', 1)
         },
       ],
       [
         30,
-        (q) => {
+        (q: Scene) => {
           q.kick(0.7)
           q.dust([0.4, 0, 0.1], 0.5)
         },
       ],
       [46, (q) => q.cue('silence', 0, { time: 0.7 })],
       [80, (q) => q.cue('whip', 0.6)],
-      [ON[0], (q) => bone(q, 0, 'spine', 'waist', [K, 0.62, 0.05])],
-      [ON[1], (q) => bone(q, 1, 'chest', 'chest', [K + 0.28, 0.72, 0.05])],
-      [ON[2], (q) => bone(q, 2, 'foreR', 'foreR', q.p('b', 'foreR', [0, -0.1, 0]))],
+      [ON[0], (q) => bone(q, 0, 'spine', [K, 0.62, 0.05])],
+      [ON[1], (q) => bone(q, 1, 'chest', [K + 0.28, 0.72, 0.05])],
+      [ON[2], (q) => bone(q, 2, 'foreR', q.p('b', 'foreR', [0, -0.1, 0]))],
       [
         CUT,
-        (q) => {
+        (q: Scene) => {
           back = clearing(q.world, [ham.at[0] - 1.35, ham.at[0] + 1.3], [-7, -5])
           room = stand(q, [pedal, ...(ham.own ? [ham.own] : [])])
           pedal.group.position.set(PLATE[0], 0, PLATE[1])
@@ -833,8 +172,8 @@ export function breaker(s) {
       [200, (q) => q.cue('whip', 0)],
       [
         LAND,
-        (q) => {
-          const p = hot(q)
+        (q: Scene) => {
+          const p = hot()
           q.cue('boom', 0)
           q.hit([0, UP + 0.1, p[2] + 0.5], 'solid', 0.8)
           q.sparks(p, [0, 0.8, 1], 1.6, 0.5)
@@ -848,7 +187,7 @@ export function breaker(s) {
       [256, (q) => q.cue('rise', 0)],
       [
         BOOT,
-        (q) => {
+        (q: Scene) => {
           q.cue('latch', PLATE[0])
           q.dust([PLATE[0], 0, PLATE[1]], 0.35)
           q.kick(0.35)
@@ -857,7 +196,7 @@ export function breaker(s) {
         },
       ],
     ],
-    each(q, t) {
+    each(q, t: number) {
       if (room) room.place()
       if (t > CUT) pedal.press(smooth(BOOT - 1.5, BOOT, t) * (1 - smooth(352, 364, t)))
       ham.update(q.dt)
@@ -872,9 +211,9 @@ export function breaker(s) {
       }
       if (gone) P.step(q.dt, { hold: ['hips', 'chestR', 'chestL'], floor: HALL.at[1], gravity: 9.8 })
     },
-    fix(q, t) {
+    fix(q, t: number) {
       const { A, B } = q,
-        on = (a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t))
+        on = (a: number, b: number, c: number, d: number) => smooth(a, b, t) * (1 - smooth(c, d, t))
       const grab = on(8, 14, 30.5, 34)
       if (grab > 0) {
         if (t > 20) {
@@ -991,7 +330,7 @@ export function breaker(s) {
       ],
       [
         CUT,
-        ({ u, t }) =>
+        ({ t }) =>
           go(
             cam([0.95, 0.52, 0.85], [0.12, 1.95, -3.6], 47, -3),
             cam([0.7, 0.6, 0.3], [0.05, 1.75, -4.6], 44, 1),
@@ -1000,7 +339,7 @@ export function breaker(s) {
       ],
       [
         LAND + 7,
-        ({ u, r }) =>
+        ({ r }) =>
           go(
             cam([1.18, 2.06, -5.55], [0.02, 1.82, -7.05], 40, 7),
             cam([0.86, 1.98, -5.62], [0.02, 1.86, -7.0], 38, 2),
@@ -1018,7 +357,7 @@ export function breaker(s) {
       ],
       [
         279,
-        ({ u, t }) =>
+        ({ t }) =>
           go(
             cam([0.34, 1.78, -5.98], [0, 2.52, -7.45], 58, -8),
             cam([0.28, 1.76, -6.08], [0, 2.26, -7.45], 60, 4),
@@ -1048,7 +387,7 @@ export function breaker(s) {
       ],
     ],
   }
-  function bone(q, i, name, where, at) {
+  function bone(q: Scene, i: number, name: string, at: number[]) {
     q.cue('snap', at[0])
     q.body('b').crack?.(name, 1)
     q.hit(at, 'solid', 0.6)
@@ -1059,27 +398,22 @@ export function breaker(s) {
     q.feel('b', 'pain', 1)
     if (i === 0) q.dust([K, 0, 0.2], 0.8)
   }
-  function crushed(q) {
-    const at = hot(q),
+  function crushed(q: Scene) {
+    const at = hot(),
       z = ham.at[2]
     q.cue('press', 0)
-    P.split(
-      (n) =>
-        q.way(
-          {
-            head: [0.25, 1.6, 3.4],
-            armR: [1.9, 2.0, 1.2],
-            foreR: [2.4, 2.8, 1.6],
-            armL: [-1.9, 1.8, 1.0],
-            handL: [-2.8, 2.9, 1.4],
-            legR: [0.7, 1.4, -2.0],
-            legL: [-0.7, 1.2, -2.0],
-            shinR: [0.9, 1.0, -2.2],
-            shinL: [-1, 1, -2.2],
-          }[n] || [0, 0, 0],
-        ),
-      9,
-    )
+    const velocities: Record<string, number[]> = {
+      head: [0.25, 1.6, 3.4],
+      armR: [1.9, 2.0, 1.2],
+      foreR: [2.4, 2.8, 1.6],
+      armL: [-1.9, 1.8, 1.0],
+      handL: [-2.8, 2.9, 1.4],
+      legR: [0.7, 1.4, -2.0],
+      legL: [-0.7, 1.2, -2.0],
+      shinR: [0.9, 1.0, -2.2],
+      shinL: [-1, 1, -2.2],
+    }
+    P.split((n: string) => q.way(velocities[n] || [0, 0, 0]), 9)
     P.look({ meat: gore ? 1 : 0 })
     P.hide(['hips', 'chestR', 'chestL'])
     for (const d of [
@@ -1100,6 +434,3 @@ export function breaker(s) {
     q.kick(1.6)
   }
 }
-void sub
-void lerp
-void follow

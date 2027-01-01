@@ -15,8 +15,8 @@ export interface CameraShot {
 }
 
 export const ease = (u: number): number => smooth(0, 1, u),
-  out = (u: number) => 1 - (1 - clamp(u)) ** 2.4,
-  into = (u: number) => clamp(u) ** 2.2
+  out = (u: number): number => 1 - (1 - clamp(u)) ** 2.4,
+  into = (u: number): number => clamp(u) ** 2.2
 export const cam = (eye: Vec3, at: Vec3, fov = 32, roll = 0, focus?: Vec3): CameraShot => ({
   eye,
   at,
@@ -27,7 +27,7 @@ export const cam = (eye: Vec3, at: Vec3, fov = 32, roll = 0, focus?: Vec3): Came
 const broad = (aspect: number) => clamp((aspect - 0.8) / 0.8)
 export const wide = (s: SceneFrame): number => broad(s.world.director.cam.aspect)
 export function upright(
-  v: CameraShot,
+  v: Pick<CameraShot, 'eye' | 'at' | 'fov'>,
   spots: Vec3[],
   aspect: number,
   { room = 9, was = null, real = 0 }: { room?: number; was?: number[] | null; real?: number } = {},
@@ -85,11 +85,17 @@ export const orbit = (at: Vec3, turn: number, pitch: number, d: number, fov = 32
     roll,
     at,
   )
-export const follow = (k: { mem: Record<string, Vec3>; real: number }, name: string, p: Vec3, rate = 8): Vec3 => {
+export const follow = (
+  k: { mem: Partial<Record<'h' | 'a' | 'z', Vec3>>; real: number },
+  name: 'h' | 'a' | 'z',
+  p: Vec3,
+  rate = 8,
+): Vec3 => {
   const m = k.mem,
     o = m[name]
-  m[name] = o ? mix3(o, p, 1 - Math.exp(-rate * Math.min(0.05, k.real || 0))) : [...p]
-  return m[name]
+  const next: Vec3 = o ? mix3(o, p, 1 - Math.exp(-rate * Math.min(0.05, k.real || 0))) : [...p]
+  m[name] = next
+  return next
 }
 export const flow = (keys: [frame: number, camera: CameraShot][], t: number): CameraShot => {
   let i = 0

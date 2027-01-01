@@ -1,5 +1,7 @@
+import type { GameSession, GameInput } from './contracts.ts'
+import type { Memory } from './settings.ts'
 import type { Action } from '../ui/contracts.ts'
-import type { Cinema } from './services.ts'
+import type { Cinema } from '../cinema/index.ts'
 import type { Room } from '../view/line.ts'
 import type { Arenas } from './arenas.ts'
 import type { Walker } from './roam.ts'
@@ -25,6 +27,11 @@ import { playWith } from '../sim/frames.ts'
 import { near } from './roam.ts'
 import { reload as again } from '../stage/choice.ts'
 import { clamp, lerp } from '../math.ts'
+
+interface Rehearsal {
+  brief?: boolean
+  room?: Room | null
+}
 
 const ROLES: Record<string, string[]> = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
 const POWER = { light: 0.35, solid: 0.6, heavy: 1, crush: 1.2, lash: 0.4 }
@@ -65,6 +72,21 @@ const withoutScenes = (): Cinema => ({
   stop() {},
 })
 
+export interface Game extends GameSession {
+  readonly current: Match | null
+  readonly flow: ReturnType<typeof createFlow>
+  cinema: Cinema
+  demo: boolean
+  input: GameInput
+  memory: Memory
+  readonly pace: number
+  start(): void
+  warm(said: (share: number) => void, how?: Rehearsal): Promise<void>
+  rehearse(said?: (share: number) => void, how?: Rehearsal): Promise<void>
+  act: (...args: Action) => void
+  beat(real: number): void
+  tick(real: number, gap?: number): void
+}
 export function createGame({
   world,
   shots: directed,
@@ -79,7 +101,7 @@ export function createGame({
   cinema: requested = createCinema({ world, events }),
   bookmark = createBookmark(),
   reload = () => again(),
-}: GameOptions) {
+}: GameOptions): Game {
   const cinema = requested ?? withoutScenes()
   const pace = createPace(),
     { settings } = memory,
@@ -211,19 +233,16 @@ export function createGame({
       safe(() => ui.hud.fresh?.())
       input.clear?.()
     },
-    async warm(said: (share: number) => void, how: { brief?: boolean; room?: Room | null } = {}) {
+    async warm(said: (share: number) => void, how: Rehearsal = {}) {
       const back = safe(() => world.ahead?.everywhere?.(world.scene))
       try {
         return await this.rehearse(said, how)
       } finally {
         back?.()
-        safe(() => ui.rest?.(false))
+        await safe(() => ui.rest?.(false))
       }
     },
-    async rehearse(
-      said: (share: number) => void = () => {},
-      { brief = false, room }: { brief?: boolean; room?: Room | null } = {},
-    ) {
+    async rehearse(said: (share: number) => void = () => {}, { brief = false, room }: Rehearsal = {}) {
       const breath = () => room?.() ?? new Promise<void>((go) => setTimeout(go)),
         draw = () => {
           world.update(match(), 1, 1, 1 / 60, 1 / 60, cinema.over)
@@ -245,7 +264,9 @@ export function createGame({
       said(0.04)
       await breath()
       await safe(() =>
-        Promise.all(world.cast.map(({ body }) => ('inside' in body ? body.inside?.preload?.(60) : undefined))),
+        Promise.all(
+          world.cast.map(({ body }) => Promise.resolve('inside' in body ? body.inside?.preload?.(60) : undefined)),
+        ),
       )
       said(0.06)
       await dry(marks)
@@ -262,7 +283,7 @@ export function createGame({
       )
       said(0.12)
       await room?.(0)
-      safe(() => ui.rest?.(false))
+      await safe(() => ui.rest?.(false))
       const shown = safe(() => ui.warm?.())
       let alone = false
       const ready = Promise.resolve(shown)
@@ -283,11 +304,11 @@ export function createGame({
           room,
         ),
       )
-      await safe(draw)
+      await Promise.resolve(safe(draw))
       said(0.64)
       await breath()
-      await safe(marks)
-      await safe(effects)
+      await Promise.resolve(safe(marks))
+      await Promise.resolve(safe(effects))
       said(0.68)
       await breath()
       if (!brief) {
@@ -690,5 +711,3 @@ export function createGame({
   if (globalThis.window) window.replay = (tape) => flow.loadReplay(tape ?? flow.tape)
   return game
 }
-export { IN }
-export type Game = ReturnType<typeof createGame>

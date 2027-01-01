@@ -1,15 +1,23 @@
-// @ts-nocheck
+import type { Vec3 } from '../math.ts'
+import type { Mesh, Scene, Object3D, TubeGeometry, MeshStandardMaterial } from 'three'
+import type { Touch } from './touch.ts'
+import type { ColorRepresentation, InstancedMesh, Matrix4, ShaderMaterial, Vector3 } from 'three'
 import * as THREE from 'three'
 import { add, sub, rot, len, qmul, qz, mix3, clamp, lerp } from '../math.ts'
 
 export { blade } from './blade.ts'
 
-export function inHand(body, side, thing, { along = 0.045, turn = 0, back = false } = {}) {
+export function inHand(
+  body: Touch,
+  side: string,
+  thing: Object3D,
+  { along = 0.045, turn = 0, back = false }: { along?: number; turn?: number; back?: boolean } = {},
+): void {
   const h = body.h,
-    room = h.body.hands || h.body.group
+    room = ('hands' in h.body && h.body.hands) || h.body.group
   if (thing.parent !== room) room.add(thing)
-  const i = body.ix.get('hand' + side),
-    size = len(body.rig.bones[body.ix.get('middle1' + side)].at),
+  const i = body.index('hand' + side),
+    size = len(body.rig.bones[body.index('middle1' + side)].at),
     q = qmul(body.rig.q[i], qz((back ? Math.PI : 0) + turn))
   thing.position.set(...add(body.rig.p[i], rot(body.rig.q[i], [0, -size * 0.92, (side === 'R' ? -1 : 1) * 0.018])))
   const a = rot(q, [along, 0, 0])
@@ -20,13 +28,52 @@ export function inHand(body, side, thing, { along = 0.045, turn = 0, back = fals
   thing.visible = true
 }
 
+type ChainPath = (distance: number) => number[]
+export function swingChain(hand: Vec3, angle: number, curve: number, out: number): ChainPath {
+  return (x) => {
+    const b = angle + x * curve * out
+    return [hand[0] + Math.cos(b) * x, Math.max(0.03, hand[1] + Math.sin(b) * x), hand[2] + 0.1 * Math.sin(x * 2)]
+  }
+}
+export function wrappedChain(
+  hand: Vec3,
+  first: Vec3,
+  reach: number,
+  round: number,
+  wrap: ChainPath,
+  bend: (p: Vec3, u: number, e: number) => number[],
+): ChainPath {
+  return (x) => {
+    if (x > reach) return wrap((x - reach) / round)
+    const u = x / reach
+    return bend(mix3(hand, first, u), u, Math.sin(Math.PI * u))
+  }
+}
+interface Drape {
+  long?: number
+  floor?: number
+  damp?: number
+  stiff?: number
+}
+type Pin = [position: number, point: number[]]
 export class Chain {
-  constructor(scene, { links = 64, size = 0.046, wire = 0.0072 } = {}) {
+  declare o: number[][]
+  declare n: number
+  declare size: number
+  declare mesh: InstancedMesh<TubeGeometry, MeshStandardMaterial>
+  declare p: number[][]
+  declare long: number
+  declare M: Matrix4
+  declare on: boolean
+  constructor(
+    scene: Scene,
+    { links = 64, size = 0.046, wire = 0.0072 }: { links?: number; size?: number; wire?: number } = {},
+  ) {
     this.n = links
     this.size = size
     const a = size * 0.3,
       b = size * 0.52,
-      pts = []
+      pts: Vector3[] = []
     for (let i = 0; i < 24; i++) {
       const u = (i / 24) * Math.PI * 2
       pts.push(
@@ -52,7 +99,7 @@ export class Chain {
     this.M = new THREE.Matrix4()
     this.on = false
   }
-  lay(a, b) {
+  lay(a: number[], b: number[]): void {
     for (let i = 0; i <= this.n; i++) {
       this.p[i] = mix3(a, b, i / this.n)
       this.o[i] = this.p[i].slice()
@@ -60,11 +107,11 @@ export class Chain {
     this.on = true
     this.mesh.visible = true
   }
-  hide() {
+  hide(): void {
     this.on = false
     this.mesh.visible = false
   }
-  along(fn, long) {
+  along(fn: ChainPath, long: number): void {
     const seg = this.long,
       k = Math.max(1, Math.min(this.n, Math.floor(long / seg)))
     this.on = true
@@ -75,7 +122,7 @@ export class Chain {
     }
     this.draw(k)
   }
-  update(dt, pins, { long, floor = 0.02, damp = 0.985, stiff = 14 } = {}) {
+  update(dt: number, pins: Pin[], { long, floor = 0.02, damp = 0.985, stiff = 14 }: Drape = {}): void {
     if (!this.on) return
     const n = this.n,
       seg = (long ?? this.long * n) / n,
@@ -83,7 +130,7 @@ export class Chain {
       steps = Math.max(1, Math.ceil(dt / 0.009)),
       h = dt / steps
     for (let s = 0; s < steps && dt > 0; s++) {
-      const last = [...fix].map(([i]) => [i, this.p[i].slice()])
+      const last = [...fix].map(([i, to]) => ({ i, from: this.p[i].slice(), to }))
       for (let i = 0; i <= n; i++) {
         const p = this.p[i],
           o = this.o[i]
@@ -92,7 +139,7 @@ export class Chain {
         this.o[i] = p.slice()
         for (let c = 0; c < 3; c++) p[c] += clamp(v[c], -0.35, 0.35)
       }
-      for (const [i, from] of last) this.p[i] = mix3(from, fix.get(i), (s + 1) / steps)
+      for (const { i, from, to } of last) this.p[i] = mix3(from, to, (s + 1) / steps)
       for (let k = 0; k < stiff; k++)
         for (let i = 0; i < n; i++) {
           const a = this.p[i],
@@ -117,7 +164,7 @@ export class Chain {
     if (!(dt > 0)) for (const [i, p] of fix) this.p[i] = p.slice()
     this.draw()
   }
-  draw(count = this.n) {
+  draw(count = this.n): void {
     this.mesh.count = count
     const M = this.M,
       X = new THREE.Vector3(),
@@ -148,7 +195,23 @@ export class Chain {
   }
 }
 
+interface Shape {
+  rx: number
+  rz: number
+  y: number
+  slope: number
+  from: number
+  to: number
+  wide: number
+  seg: number
+}
+interface SeamOptions extends Partial<Shape> {
+  colour?: ColorRepresentation
+}
 export class Seam {
+  declare mesh: Mesh
+  declare def: Shape
+  declare mat: ShaderMaterial
   constructor({
     rx = 0.19,
     rz = 0.25,
@@ -159,12 +222,12 @@ export class Seam {
     wide = 0.0055,
     seg = 40,
     colour = 0x3a0604,
-  } = {}) {
+  }: SeamOptions = {}) {
     this.def = { rx, rz, y, slope, from, to, wide, seg }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((seg + 1) * 2 * 3), 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((seg + 1) * 2 * 2), 2))
-    const ix = []
+    const ix: number[] = []
     for (let i = 0; i < seg; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
     g.setIndex(ix)
     this.mat = new THREE.ShaderMaterial({
@@ -183,7 +246,7 @@ export class Seam {
     this.mesh.visible = false
     this.shape()
   }
-  shape(o = {}) {
+  shape(o: Partial<Shape> = {}): void {
     const d = Object.assign(this.def, o),
       P = this.mesh.geometry.attributes.position,
       U = this.mesh.geometry.attributes.uv
@@ -201,11 +264,11 @@ export class Seam {
     }
     P.needsUpdate = U.needsUpdate = true
   }
-  on(body, bone, k, go = 1.1, open = 0) {
-    const { hands, group } = body.h.body,
-      g = hands || group
+  on(body: Touch, bone: string, k: number, go = 1.1, open = 0): void {
+    const actor = body.h.body,
+      g = ('hands' in actor && actor.hands) || actor.group
     if (this.mesh.parent !== g) g.add(this.mesh)
-    const i = body.ix.get(bone)
+    const i = body.index(bone)
     this.mesh.position.set(...body.rig.p[i])
     this.mesh.quaternion.set(...body.rig.q[i])
     this.mat.uniforms.uK.value = k
@@ -213,7 +276,7 @@ export class Seam {
     this.mat.uniforms.uOpen.value = open
     this.mesh.visible = k > 0.002
   }
-  off() {
+  off(): void {
     this.mesh.visible = false
     this.mesh.removeFromParent()
   }

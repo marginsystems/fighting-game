@@ -1,5 +1,8 @@
-// @ts-nocheck
-import { cam, go, orbit, ease, out, flow } from './shots.ts'
+import type { TakeKey } from './takes.ts'
+import type { Scene, RecordedSpec, RecordedFlash } from './scene.ts'
+import { recorded } from './scene.ts'
+import type { Span } from '../sim/types.ts'
+import { cam, go, orbit, out, flow } from './shots.ts'
 import { pair, travel } from './takes.ts'
 import { smooth, add, clamp, mix3, sub, unit, mad, cross, len } from '../math.ts'
 
@@ -11,7 +14,7 @@ export const FIT = {
   uppercut: [1.4, 1.8, 300],
 }
 
-export const FLASH = () => ({
+export const FLASH = (): RecordedFlash => ({
   len: 33,
   grade: { sat: 0.8, con: 1.08, vig: 0.4 },
   a: [
@@ -27,7 +30,7 @@ export const FLASH = () => ({
       },
     ],
   ],
-  look: (u, s) => {
+  look: (u: number, s) => {
     const h = s.p('head', [0.04, 0.07, 0])
     return go(
       cam([h[0] + 1.0, h[1] - 0.55, 1.0], add(h, [0.02, -0.12, 0]), 36, 6, h),
@@ -37,7 +40,7 @@ export const FLASH = () => ({
   },
 })
 
-export function knee(q, k) {
+export function knee(q: Scene, k: number): void {
   if (k <= 0) return
   const h = q.A.at('thighR'),
     j = q.A.at('shinR'),
@@ -53,11 +56,15 @@ export function knee(q, k) {
 const BACK = 0.1,
   SHOVE = 0.08
 
-function throwMako(s) {
+function throwMako(s: Scene): RecordedSpec {
   const DOWN = 79,
     SLIDE = 0.18,
-    P = pair(s.A.h.anim, s.B.h.anim, 'slammer~', FIT.slammer, { from: 134, at: [0.35, 0], aim: 150 }),
-    K = [
+    P = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'slammer~', FIT.slammer, {
+      from: 134,
+      at: [0.35, 0],
+      aim: 150,
+    }),
+    K: Span[] = [
       [0, 134],
       [16, 146],
       [44, 158],
@@ -68,7 +75,7 @@ function throwMako(s) {
   return {
     level: P.level(12, 66, 186, 1, SLIDE),
     a: [[0, P.A(K, { melt: 9 })]],
-    b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t) => [SLIDE * smooth(62, DOWN, t), 0] })]],
+    b: [[0, P.V([...K, [112, 195], [126, 202]], { melt: 9, way: (t: number) => [SLIDE * smooth(62, DOWN, t), 0] })]],
     pace: [
       [0, 1.1],
       [22, 1],
@@ -82,7 +89,7 @@ function throwMako(s) {
     ],
     holds: [[DOWN, 0.2]],
     blows: [{ at: (q) => q.p('b', 'chest'), kind: 'heavy' }],
-    fix(q, t) {
+    fix(q, t: number) {
       const k = smooth(2, 8, t) * (1 - smooth(65, 71, t))
       if (k <= 0) return
       q.B.hand(
@@ -116,7 +123,7 @@ function throwMako(s) {
       [30, (q) => q.feel('b', 'fear')],
       [
         DOWN,
-        (q) => {
+        (q: Scene) => {
           q.cue('throw.break', 0.8)
           q.slam(q.p('b', 'chest'), 1.3)
           q.kick(1.1)
@@ -130,7 +137,7 @@ function throwMako(s) {
   }
 }
 
-function steelmill(s) {
+function steelmill(s: Scene): RecordedSpec {
   const X = 0.98,
     BODY = 26,
     GRAB = 38,
@@ -139,10 +146,18 @@ function steelmill(s) {
     CUT = 70,
     UP = 88,
     LAND = 140,
-    P = pair(s.A.h.anim, s.B.h.anim, 'brutal', FIT.brutal, { from: 27.5, at: [0.08, 0.43], aim: 39 }),
+    P = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'brutal', FIT.brutal, {
+      from: 27.5,
+      at: [0.08, 0.43],
+      aim: 39,
+    }),
     v = P.v(45.5),
-    u0 = pair(s.A.h.anim, s.B.h.anim, 'uppercut', FIT.uppercut, { from: 25, at: [0, 0], aim: 33.6 }).v(25)
-  const U = pair(s.A.h.anim, s.B.h.anim, 'uppercut', FIT.uppercut, {
+    u0 = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'uppercut', FIT.uppercut, {
+      from: 25,
+      at: [0, 0],
+      aim: 33.6,
+    }).v(25)
+  const U = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'uppercut', FIT.uppercut, {
       from: 25,
       at: [v[0] - u0[0], v[1] - u0[1]],
       aim: 33.6,
@@ -151,8 +166,8 @@ function steelmill(s) {
     NEAR = 0.2,
     za = U.a(96)[1],
     zb = U.v(96)[1]
-  const hurt = (take, keys, melt = 3) => {
-    const d = travel(s.B.h.anim, take, 0, keys[0][1], 180)
+  const hurt = (take: string, keys: Span[], melt = 3): TakeKey => {
+    const d = travel(recorded(s.B.h).anim, take, 0, keys[0][1], 180)
     return [keys[0][0], { take, keys, melt, at: [X + d[0], d[1], 180] }]
   }
   return {
@@ -196,7 +211,7 @@ function steelmill(s) {
             [184, 76],
             [232, 96],
           ],
-          { melt: 0, way: (t) => [0, t < LAND - 10 ? 0 : -za] },
+          { melt: 0, way: (t: number) => [0, t < LAND - 10 ? 0 : -za] },
         ),
       ],
     ],
@@ -235,7 +250,7 @@ function steelmill(s) {
             [KNEE, 39],
             [CUT, 45.5],
           ],
-          { melt: 9, way: (t) => [BACK + SHOVE * smooth(KNEE - 1, KNEE + 4, t), 0] },
+          { melt: 9, way: (t: number) => [BACK + SHOVE * smooth(KNEE - 1, KNEE + 4, t), 0] },
         ),
       ],
       [
@@ -253,7 +268,7 @@ function steelmill(s) {
           ],
           {
             melt: 0,
-            way: (t) => {
+            way: (t: number) => {
               const u = clamp((t - UP) / (LAND - UP)),
                 w = u + 0.06 * smooth(LAND, LAND + 26, t)
               return [((FAR + NEAR) * w) / 1.06 - NEAR, (-zb * w) / 1.06]
@@ -302,7 +317,7 @@ function steelmill(s) {
         kind: 'solid',
       },
     ],
-    fix(q, t) {
+    fix(q, t: number) {
       const body = smooth(BODY - 4, BODY, t) * (1 - smooth(BODY + 4, BODY + 10, t))
       if (body > 0) q.A.hand('L', add(q.B.at('waist'), [-0.19, 0.03, 0.05]), { k: body, lean: 14 })
       if (t < CUT) {
@@ -381,7 +396,7 @@ function steelmill(s) {
       [2, (q) => q.cue('steelmill.chain')],
       [
         UP,
-        (q) => {
+        (q: Scene) => {
           q.inkFor(0.08)
           q.cue('steelmill.upper')
           q.kick(1.2)
@@ -391,7 +406,7 @@ function steelmill(s) {
       ],
       [
         LAND,
-        (q) => {
+        (q: Scene) => {
           q.cue('steelmill.slam')
           q.slam(q.p('b', 'chest'), 1.4)
           q.dust(q.p('b', 'chest'), 1.2)

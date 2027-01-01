@@ -1,14 +1,35 @@
-// @ts-nocheck
+import type { Group, InstancedMesh, MeshStandardMaterial, ShaderMaterial } from 'three'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { clamp, smooth } from '../math.ts'
+import type { Scene } from './scene.ts'
+import type { Vec3 } from '../math.ts'
+import type { BufferGeometry, Mesh } from 'three'
+export { clearing } from './clearing.ts'
+
+interface Iron {
+  color?: number
+  rough?: number
+  metal?: number
+  rust?: number
+  cast?: number
+  scale?: number
+  heat?: number
+}
 
 const NOISE = `
 float mh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float mn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(mh(i), mh(i + vec3(1,0,0)), f.x), mix(mh(i + vec3(0,1,0)), mh(i + vec3(1,1,0)), f.x), f.y), mix(mix(mh(i + vec3(0,0,1)), mh(i + vec3(1,0,1)), f.x), mix(mh(i + vec3(0,1,1)), mh(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float mf(vec3 p) { return mn(p) * .55 + mn(p * 2.3 + 7.1) * .28 + mn(p * 5.1 + 3.7) * .17; }`
-export function iron({ color = 0x55534f, rough = 0.5, metal = 0.85, rust = 0.3, cast = 1, scale = 1, heat = 0 } = {}) {
+function iron({
+  color = 0x55534f,
+  rough = 0.5,
+  metal = 0.85,
+  rust = 0.3,
+  cast = 1,
+  scale = 1,
+  heat = 0,
+}: Iron = {}): MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }),
     u = (m.userData.u = {
       uRust: { value: rust },
@@ -53,21 +74,21 @@ export function iron({ color = 0x55534f, rough = 0.5, metal = 0.85, rust = 0.3, 
   m.customProgramCacheKey = () => 'iron'
   return m
 }
-const box = (w, h, d, x = 0, y = 0, z = 0, r = 0.012) =>
+const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0, r = 0.012) =>
   new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)).translate(x, y, z)
-const rod = (r, l, x, y, z, axis = 'y', r2 = r, seg = 28) => {
+const rod = (r: number, l: number, x: number, y: number, z: number, axis = 'y', r2 = r, seg = 28) => {
   const g = new THREE.CylinderGeometry(r2, r, l, seg)
   if (axis === 'x') g.rotateZ(-Math.PI / 2)
   if (axis === 'z') g.rotateX(Math.PI / 2)
   return g.translate(x, y, z)
 }
-const dome = (r, x, y, z, axis = 'x', way = -1) => {
+const dome = (r: number, x: number, y: number, z: number, axis = 'x', way = -1) => {
   const g = new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1)
   if (axis === 'x') g.rotateZ((-way * Math.PI) / 2)
   if (axis === 'z') g.rotateX((way * Math.PI) / 2)
   return g.translate(x, y, z)
 }
-const join = (list) =>
+const join = (list: BufferGeometry[]) =>
   mergeGeometries(
     list.map((g) => {
       const q = g.index ? g.toNonIndexed() : g
@@ -76,13 +97,16 @@ const join = (list) =>
     }),
     false,
   )
-const part = (geos, mat) => {
+const part = (geos: BufferGeometry | BufferGeometry[], mat: MeshStandardMaterial) => {
   const m = new THREE.Mesh(Array.isArray(geos) ? join(geos) : geos, mat)
   m.castShadow = m.receiveShadow = true
   return m
 }
 
 export class Pedal {
+  declare leaf: Mesh
+  declare foot: number
+  declare group: Group
   constructor() {
     const bright = iron({ color: 0x7d7a74, rough: 0.34, rust: 0.2, cast: 0.7 }),
       dark = iron({ color: 0x43413e, rough: 0.62, rust: 0.5, cast: 1.6 })
@@ -119,7 +143,7 @@ export class Pedal {
     )
     this.press(0)
   }
-  press(k) {
+  press(k: number): void {
     this.foot = k
     this.leaf.rotation.x = 0.3 - k * 0.34
     this.leaf.position.y = 0.125 - k * 0.055
@@ -127,7 +151,21 @@ export class Pedal {
 }
 
 export class Hammer {
-  constructor({ at = [0, 0, 0], anvil = 0.72, top = 1.55 } = {}) {
+  declare frame: Mesh
+  declare block: Mesh
+  declare die: Mesh
+  declare ram: Mesh
+  declare pedal: Mesh
+  declare group: Group
+  declare at: number[]
+  declare anvil: number
+  declare top: number
+  declare y: number
+  declare v: number
+  declare falling: boolean
+  declare foot: number
+  declare bright: MeshStandardMaterial
+  constructor({ at = [0, 0, 0], anvil = 0.72, top = 1.55 }: { at?: Vec3; anvil?: number; top?: number } = {}) {
     this.group = new THREE.Group()
     this.group.visible = false
     this.group.name = 'hammer'
@@ -190,25 +228,25 @@ export class Hammer {
     this.group.add(this.frame, this.block, this.die, this.ram, this.pedal)
     this.place()
   }
-  place() {
+  place(): void {
     this.ram.position.y = this.anvil + Math.max(0, this.y)
     this.pedal.rotation.z = 0
     this.pedal.position.y = 0.17 - this.foot * 0.075
     this.pedal.rotation.x = -this.foot * 0.12
   }
-  raise(k = 1) {
+  raise(k = 1): void {
     this.y = this.top * k
     this.v = 0
     this.falling = false
     this.place()
   }
-  drop() {
+  drop(): void {
     if (!this.falling) {
       this.falling = true
       this.v = 0
     }
   }
-  update(dt, stop = 0) {
+  update(dt: number, stop = 0): number {
     if (this.falling && dt > 0) {
       this.v -= 26 * dt
       this.y += this.v * dt
@@ -226,16 +264,17 @@ export class Hammer {
   }
 }
 
-const glass = (size) =>
+const glassUniforms = (size: number) => ({
+  uT: { value: 0 },
+  uK: { value: 1 },
+  uHand: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
+  uHead: { value: new THREE.Vector4(0, 0, 0.5, 0) },
+  uSoot: { value: 0 },
+  uR: { value: size },
+})
+const glass = (uniforms: ReturnType<typeof glassUniforms>) =>
   new THREE.ShaderMaterial({
-    uniforms: {
-      uT: { value: 0 },
-      uK: { value: 1 },
-      uHand: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
-      uHead: { value: new THREE.Vector4(0, 0, 0.5, 0) },
-      uSoot: { value: 0 },
-      uR: { value: size },
-    },
+    uniforms,
     vertexShader:
       'varying vec2 v; void main() { v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 v; uniform float uT, uK, uSoot, uR; uniform vec4 uHand[2], uHead;${NOISE}
@@ -246,13 +285,17 @@ const glass = (size) =>
         float r = length(v) / uR, grime = smoothstep(.55, 1.05, r + (mn(vec3(v * 30., 1.)) - .5) * .35); vec3 c = (vec3(4.6, 1.35, .22) * k * k + vec3(2.6, 1.9, .8) * max(k - 1.05, 0.) * 3.) * uK; c *= mix(.035, 1., d); c *= 1. - grime * .8; c *= 1. - uSoot * smoothstep(.2, .8, n); gl_FragColor = vec4(c, 1.); }`,
   })
 export class Porthole {
+  declare group: Group
+  declare glass: ShaderMaterial
+  declare uniforms: ReturnType<typeof glassUniforms>
   constructor(r = 0.3) {
     this.group = new THREE.Group()
     this.group.visible = false
     this.group.name = 'porthole'
-    this.glass = glass(r)
+    this.uniforms = glassUniforms(r)
+    this.glass = glass(this.uniforms)
     const w = r + 0.15,
-      P = [
+      P: BufferGeometry[] = [
         new THREE.LatheGeometry(
           [
             [w, -0.1],
@@ -279,14 +322,21 @@ export class Porthole {
     pane.position.z = 0.012
     this.group.add(part(P, iron({ color: 0x6b675f, rough: 0.44, rust: 0.34, cast: 1.1 })), pane)
   }
-  update(real, heat = 1) {
-    this.glass.uniforms.uT.value += real
-    this.glass.uniforms.uK.value = heat
+  update(real: number, heat = 1): void {
+    this.uniforms.uT.value += real
+    this.uniforms.uK.value = heat
   }
 }
 
 export class Crane {
-  constructor({ at = [0, 0, 0] } = {}) {
+  declare box: Mesh
+  declare sand: Mesh
+  declare group: Group
+  declare at: number[]
+  declare bright: MeshStandardMaterial
+  declare hook: Group
+  declare links: InstancedMesh
+  constructor({ at = [0, 0, 0] }: { at?: Vec3 } = {}) {
     this.group = new THREE.Group()
     this.group.visible = false
     this.group.name = 'crane'
@@ -366,23 +416,16 @@ export class Crane {
     )
     this.group.add(this.box, this.sand)
   }
-  move(x, y, z = 0) {
+  move(x: number, y: number, z = 0): void {
     this.hook.position.set(x, y, z)
   }
 }
-export function clearing(world, [x0, x1], [z0, z1]) {
-  let crowd = null
-  world.stage.group?.traverse?.((o) => {
-    crowd ||= o.userData.crowd
-  })
-  if (!Array.isArray(crowd?.people)) return () => {}
-  const gone = crowd.people.filter((m) => m.x > x0 && m.x < x1 && m.z > z0 && m.z < z1)
-  for (const m of gone) m.y -= 60
-  return () => {
-    for (const m of gone.splice(0)) m.y += 60
-  }
+export interface Stand {
+  root: Group
+  place(): void
+  off(): void
 }
-export function stand(s, list) {
+export function stand(s: Scene, list: { group: Group }[]): Stand {
   const root = new THREE.Group()
   root.name = 'machines'
   for (const m of list) {
@@ -404,5 +447,3 @@ export function stand(s, list) {
     },
   }
 }
-void clamp
-void smooth

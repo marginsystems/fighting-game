@@ -1,4 +1,10 @@
-// @ts-nocheck
+import type { CinemaWorld } from './scene.ts'
+import type { RecordedMember } from '../fighter/cast.ts'
+import type { Vec3 } from '../math.ts'
+import type { Span } from '../sim/types.ts'
+import type { Group, Plane, Matrix4, Vector3, Quaternion } from 'three'
+import type { WebGLProgramParametersWithUniforms } from 'three'
+import type { Color, Vector2, Vector4, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 import { CUTS, MOST, NEVER } from '../fighter/shared/cuts.ts'
 import { solid } from '../fighter/shared/materials.ts'
@@ -6,17 +12,17 @@ import { solid } from '../fighter/shared/materials.ts'
 const X = new THREE.Vector3(),
   Y = new THREE.Vector3(),
   Q = new THREE.Quaternion()
-const open = (r) => {
+const open = (r: WebGLRenderer) => {
     const gl = r.getContext()
     r.state.enable(gl.CULL_FACE)
     gl.disable(gl.CULL_FACE)
   },
-  close = (r) => {
+  close = (r: WebGLRenderer) => {
     const gl = r.getContext()
     r.state.enable(gl.CULL_FACE)
     gl.enable(gl.CULL_FACE)
   }
-const BONE = [
+const BONE: [RegExp, number][] = [
     [/^thigh/, 0.0165],
     [/^calf/, 0.014],
     [/^lowerarm/, 0.0095],
@@ -46,7 +52,7 @@ const CAST = {
 }
 const THICK = `#include <begin_vertex>
   { vec3 q = position * uHeat.w; float run = sin(q.x * 61. + sin(q.y * 7.) * 1.6) * sin(q.z * 57. + sin(q.y * 9. + 2.) * 1.4), lump = sin(q.x * 23. + 1.) * sin(q.y * 19.) * sin(q.z * 27. + 2.); transformed += normalize(objectNormal) * (.0064 + .0032 * run + .0030 * lump) / uHeat.w; }`
-function molten(s) {
+function molten(s: WebGLProgramParametersWithUniforms) {
   s.vertexShader = s.vertexShader
     .replace(
       'void main() {',
@@ -60,11 +66,58 @@ function molten(s) {
   for (const [a, b] of Object.entries(CAST)) s.fragmentShader = s.fragmentShader.replace(a, () => b)
 }
 
+interface Part {
+  root: Group
+  planes: Plane[]
+  cuts: Vector4[]
+  show: Vector3
+  home: Matrix4
+  side: Vector3
+  bones: Vector4[]
+  M: Matrix4
+  at: Vector3
+  mid: Vector3
+  q: Quaternion
+  v: Vector3
+  w: Vector3
+  points: Vector3[]
+  own: Plane[]
+  which: number[]
+  used: boolean
+  rest: number
+}
+interface Uniforms {
+  uLine: THREE.IUniform<Color>
+  uInside: THREE.IUniform<Color>
+  uEdge: THREE.IUniform<Vector4>
+  uHeat: THREE.IUniform<Vector4>
+  uSoak: THREE.IUniform<Vector4>
+  uRag: THREE.IUniform<Vector2>
+}
+export type CutPlane = [point: number[], normal: number[]]
+type Impact = [x: number, z: number, speed: number]
+type Limb = [from: number, to: number, radius: number]
+type Kick = [velocity: Vec3, spin: Vec3]
 export class Pieces {
-  constructor(world, h, { count = 6, steel = false } = {}) {
-    world.gl.localClippingEnabled = true
+  declare world: CinemaWorld
+  declare h: RecordedMember
+  declare joints: Vector3[]
+  declare G: Matrix4
+  declare base: Plane[]
+  declare u: Uniforms
+  declare list: Part[]
+  declare limbs: Limb[]
+  declare steel: boolean
+  declare scale: number
+  declare free: boolean
+  constructor(
+    world: CinemaWorld,
+    h: RecordedMember,
+    { count = 6, steel = false }: { count?: number; steel?: boolean } = {},
+  ) {
+    if (world.gl) world.gl.localClippingEnabled = true
     Object.assign(this, { world, h, steel, joints: [], scale: 1 })
-    const v = (x) => ({ value: x })
+    const v = <T>(x: T) => ({ value: x })
     this.u = {
       uLine: v(new THREE.Color(7, 2.3, 0.5)),
       uInside: v(new THREE.Color(0x191b1e)),
@@ -76,14 +129,15 @@ export class Pieces {
     {
       const g = h.body.meshes[0].geometry
       g.computeBoundingBox()
-      const b = g.boundingBox,
-        l = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
+      const b = g.boundingBox
+      if (!b) throw new Error('Missing fighter bounds')
+      const l = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
       this.scale = l > 20 ? 0.01 : 1
     }
     this.list = Array.from({ length: count }, () => this.make())
     this.hide()
   }
-  make() {
+  make(): Part {
     const { body } = this.h,
       full =
         this.steel ||
@@ -173,21 +227,22 @@ export class Pieces {
       w: new THREE.Vector3(),
       points: [],
       own: [],
+      which: [],
       used: false,
       rest: 0,
     }
   }
-  get on() {
+  get on(): boolean {
     return this.list.some((x) => x.used)
   }
-  cut(planes, parts) {
+  cut(planes: CutPlane[], parts: Span[][]): void {
     const { body, anim } = this.h,
       G = body.group
     G.updateMatrixWorld(true)
     this.G = G.matrixWorld.clone()
     this.joints = (body.P || anim.P).map((p) => new THREE.Vector3(...p).applyMatrix4(this.G))
     this.base = planes.map(([p, n]) =>
-      new THREE.Plane().setFromNormalAndCoplanarPoint(X.set(...n).normalize(), Y.set(...p)),
+      new THREE.Plane().setFromNormalAndCoplanarPoint(X.fromArray(n).normalize(), Y.fromArray(p)),
     )
     this.list.forEach((x, i) => {
       const own = parts[i]
@@ -213,15 +268,15 @@ export class Pieces {
     body.group.visible = false
     this.free = false
   }
-  marrow(x) {
+  marrow(x: Part): void {
     const list = this.h.body.bones
-    this.limbs ||= list.flatMap((b, i) => {
+    this.limbs ||= list.flatMap((b, i): Limb[] => {
       const r = b.up >= 0 && !NOT.test(b.name) && BONE.find(([n]) => n.test(list[b.up].name))?.[1]
       return r ? [[b.up, i, r]] : []
     })
     x.bones.forEach((b) => b.set(0, 0, 0, 0))
-    x.own.forEach((plane, j) => {
-      const found = []
+    x.own.forEach((plane, j: number) => {
+      const found: [number, Vector3][] = []
       for (const [up, i, r] of this.limbs) {
         const a = this.joints[up],
           c = this.joints[i]
@@ -238,8 +293,8 @@ export class Pieces {
         .forEach(([r, p], i) => x.bones[j * 3 + i].set(p.x, p.y, p.z, r))
     })
   }
-  slide(k, place) {
-    this.base[k].setFromNormalAndCoplanarPoint(X.copy(this.base[k].normal), Y.set(...place))
+  slide(k: number, place: number[]): void {
+    this.base[k].setFromNormalAndCoplanarPoint(X.copy(this.base[k].normal), Y.fromArray(place))
     for (const x of this.list)
       if (x.used) {
         let moved = false
@@ -256,10 +311,10 @@ export class Pieces {
         this.place(x)
       }
   }
-  lines(amounts) {
+  lines(amounts: number[]): void {
     for (const x of this.list) if (x.used) x.which.forEach((k, j) => x.show.setComponent(j, amounts[k] ?? 1))
   }
-  follow() {
+  follow(): void {
     const { body, anim } = this.h,
       G = body.group
     G.updateMatrixWorld(true)
@@ -271,7 +326,7 @@ export class Pieces {
         this.place(x)
       }
   }
-  place(x) {
+  place(x: Part): void {
     x.M.makeRotationFromQuaternion(x.q)
     X.copy(x.mid).applyQuaternion(x.q)
     x.M.setPosition(x.at.x - X.x, x.at.y - X.y, x.at.z - X.z)
@@ -283,10 +338,10 @@ export class Pieces {
       const p = x.planes[j]
       if (x.own[j]) p.copy(x.own[j]).applyMatrix4(x.M)
       else p.set(X.set(0, 1, 0), NEVER)
-      x.cuts[j].set(...p.normal, p.constant)
+      x.cuts[j].set(p.normal.x, p.normal.y, p.normal.z, p.constant)
     }
   }
-  push(fn) {
+  push(fn: (index: number, at: Vec3) => Kick): void {
     this.free = true
     this.list.forEach((x, i) => {
       if (!x.used) return
@@ -295,9 +350,9 @@ export class Pieces {
       x.w.set(...w)
     })
   }
-  update(dt, floor = 0, fat = 0.075) {
+  update(dt: number, floor = 0, fat = 0.075): Impact[] {
     if (!this.free || !(dt > 0)) return []
-    const hits = [],
+    const hits: Impact[] = [],
       n = Math.max(1, Math.ceil(dt / 0.008)),
       h = dt / n
     for (const x of this.list) {
@@ -322,7 +377,7 @@ export class Pieces {
           const vx = x.v.x + x.w.y * r.z - x.w.z * r.y,
             vy = x.v.y + x.w.z * r.x - x.w.x * r.z,
             vz = x.v.z + x.w.x * r.y - x.w.y * r.x
-          const push = (nx, ny, nz, vn, soft) => {
+          const push = (nx: number, ny: number, nz: number, vn: number, soft: number) => {
             const cx = r.y * nz - r.z * ny,
               cy = r.z * nx - r.x * nz,
               cz = r.x * ny - r.y * nx,
@@ -351,7 +406,7 @@ export class Pieces {
     }
     return hits
   }
-  hide() {
+  hide(): void {
     for (const x of this.list) {
       x.used = false
       x.root.visible = false
@@ -362,26 +417,17 @@ export class Pieces {
     this.u.uSoak.value.w = 0
     this.u.uHeat.value.set(0, 0, -99, this.scale)
   }
-  dispose() {
+  dispose(): void {
     for (const x of this.list) {
       x.root.removeFromParent()
       for (const o of x.root.children) {
-        o.material.dispose()
-        o.customDepthMaterial.dispose()
+        if (!(o instanceof THREE.Mesh)) continue
+        const material: unknown = o.material
+        if (material instanceof THREE.Material) material.dispose()
+        o.customDepthMaterial?.dispose()
       }
     }
   }
 }
 
-export function clearing(world, [x0, x1], [z0, z1]) {
-  let crowd = null
-  world.stage.group?.traverse?.((o) => {
-    crowd ||= o.userData.crowd
-  })
-  if (!Array.isArray(crowd?.people)) return () => {}
-  const gone = crowd.people.filter((m) => m.x > x0 && m.x < x1 && m.z > z0 && m.z < z1)
-  for (const m of gone) m.y -= 60
-  return () => {
-    for (const m of gone.splice(0)) m.y += 60
-  }
-}
+export { clearing } from './clearing.ts'

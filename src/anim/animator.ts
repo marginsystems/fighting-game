@@ -105,6 +105,7 @@ export class Animator {
   declare rig: Rig
   declare poses: Poses
   declare clips: Record<string, Clip>
+  declare overrides: Partial<Record<string, Pick<Clip, 'at' | 'end' | 'loop'>>>
   declare v: Float32Array
   declare raw: Float32Array
   declare off: Float32Array
@@ -123,6 +124,7 @@ export class Animator {
     this.rig = new Rig(art)
     this.poses = makePoses(lib.POSES)
     this.clips = {}
+    this.overrides = {}
     for (const [n, d] of Object.entries(lib.CLIPS)) this.clips[n] = new Clip({ name: n, ...d }, this.poses)
     this.raw = new Float32Array(N)
     this.v = new Float32Array(this.poses.stance)
@@ -181,7 +183,7 @@ export class Animator {
   }
 
   play({ name, t, key, blend = 5, df = 1, x = 0, y = 0, slide = false, look = 0, tune, contact = false }: Play): Rig {
-    const clip = this.clips[name]
+    const clip = this.overrides[name] ?? this.clips[name]
     if (!clip) throw new Error(`no clip ${name}`)
     clip.at(t, this.raw)
     if (tune) tune(this.raw, IX)

@@ -1,5 +1,6 @@
-import { ease } from '../math.ts'
-import type { ClipDraft, ClipLibrary, Planted, PoseKey } from './pose.ts'
+import { SABLE_LAND } from './sable_poses.ts'
+import { walkingFoot } from './walk.ts'
+import type { ClipDraft, ClipLibrary, PoseKey } from './pose.ts'
 import { back } from './pose.ts'
 import { ATTACKS } from './sable_attacks.ts'
 import { REACTIONS } from './sable_reactions.ts'
@@ -79,25 +80,14 @@ export const POSES = {
 
 function walk(T: number, s: number, dir: number): ClipDraft {
   const keys: PoseKey[] = [],
-    on = 0.54
+    foot = walkingFoot(
+      s,
+      dir,
+      0.54,
+      (u) => [0, dir > 0 ? (34 * Math.max(0, u - 0.55)) / 0.45 : (26 * Math.max(0, 0.4 - u)) / 0.4, 6],
+      (u, e) => [0.075 * Math.sin(Math.PI * u), dir > 0 ? 34 + (4 - 34) * e : 26 * e, 6],
+    )
   for (let f = 0; f <= T; f += T / 12) {
-    const foot = (ph: number, z: number, toe: number): Planted => {
-      ph = ((ph % 1) + 1) % 1
-      if (ph < on) {
-        const u = ph / on
-        return [
-          s * (0.5 - u) * dir,
-          z,
-          toe,
-          0,
-          dir > 0 ? (34 * Math.max(0, u - 0.55)) / 0.45 : (26 * Math.max(0, 0.4 - u)) / 0.4,
-          6,
-        ]
-      }
-      const u = (ph - on) / (1 - on),
-        e = ease(u)
-      return [s * (-0.5 + e) * dir, z, toe, 0.075 * Math.sin(Math.PI * u), dir > 0 ? 34 + (4 - 34) * e : 26 * e, 6]
-    }
     const p = f / T,
       w = Math.cos(p * Math.PI * 4),
       c = Math.sin(p * Math.PI * 2)
@@ -383,18 +373,7 @@ export const CLIPS = {
   },
   land: {
     keys: [
-      [
-        0,
-        {
-          root: [0, -0.2, 0],
-          turn: [50, 12, 0],
-          chest: [-6, 8, 0],
-          aL: [0.78, 14, 6, 50],
-          aR: [0.8, 30, 124, 50],
-          pL: [0.24, -0.06, 14, 0, 16, 12],
-          pR: [-0.2, 0.1, 54, 0, 20, 16],
-        },
-      ],
+      [0, SABLE_LAND],
       [3, { root: [0, -0.24, 0], aL: [0.76, -8, 6, 50], aR: [0.76, 14, 124, 50] }, 'out'],
       [11, back, 'io'],
     ],

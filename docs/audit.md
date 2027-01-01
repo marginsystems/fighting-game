@@ -48,6 +48,12 @@ The mixer, arena ambience and announcer used unrelated descriptions of a playing
 
 The browser used to carry helpers that constructed a game to produce a soundtrack. The offline renderer now lives in `dev/audio`. It uses the same combat clock with a silent controller and stand-in bodies. The real-time mixer has no runtime dependency on the game controller. A shared seeded generator still permits zero for audio, while the fighter and stage callers keep their existing seed defaults.
 
+## Cinematics
+
+The scene controller used to build props, install motion tracks, choose camera shots and manage the end of each sequence. The controller still owns the clock. The scene runner installs the tracks and temporarily silences offscreen effects. Entrances, victory poses and stage props now live separately. Recorded cuts, gears, furnace and breaker each own their script. The regression test for hidden effects reads all four scripts.
+
+Actors in a scene can be animated bodies, recorded performers or stand-ins for audio. A scene that needs a particular kind checks it before using the rig. A camera can follow a fractional frame while the simulation holds a hit. The track comparison covered Last Light, Steel Mill, Furnace and Breaker without changing their sampled data.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.

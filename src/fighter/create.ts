@@ -85,6 +85,9 @@ export interface RenderBody {
 }
 interface Fighter extends RenderBody {}
 class Fighter {
+  declare look: Xray
+  declare chain?: (on: boolean) => void
+  declare chapters: NonNullable<Parameters<typeof caster>[3]>
   declare skeleton: Human
   declare plainBones: THREE.Skeleton
   constructor({ who, skeleton, renderer, quality, look, kit, body }) {

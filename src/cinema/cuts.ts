@@ -1,4 +1,9 @@
-// @ts-nocheck
+import type { Cuts } from '../fighter/shared/slice_types.ts'
+import { MAKO_STAGGER } from '../anim/mako_poses.ts'
+import type { Vec3 } from '../math.ts'
+import type { ScenePose } from './track.ts'
+import { classic } from './scene.ts'
+import type { Scene, SceneSpec, Cue } from './scene.ts'
 import { cam, go, ease, out, follow, wide } from './shots.ts'
 import { lerp, smooth, add, sub, len, clamp, mix3, unit, cross } from '../math.ts'
 import { blade, inHand } from './props.ts'
@@ -23,7 +28,10 @@ const path = curve([
   [0.1, -0.12],
   [-1.15, 0.3],
 ])
-const PLANES = [
+type Tendon = [bone: string, off: Vec3]
+type Plane = [...Tendon, axis: Partial<Record<'along' | 'up' | 'side' | 'x', number>>]
+type Stroke = [start: number, end: number, hand: 'L' | 'R', from: Tendon, to: Tendon, cuts: number[]]
+const PLANES: Plane[] = [
   ['chest', [0.02, -0.1, 0], { up: 0.72, side: -0.66, x: 0.18 }],
   ['armR', [0, -0.17, 0], { along: 0.92, up: 0.12, x: 0.3 }],
   ['foreR', [0, -0.13, 0], { along: 0.96, x: -0.22 }],
@@ -33,7 +41,7 @@ const PLANES = [
   ['shinR', [0, -0.16, 0], { up: 0.94, side: -0.22, x: -0.24 }],
   ['neck', [0, 0.055, 0], { up: 0.95, x: -0.2, side: 0.18 }],
 ]
-const STROKES = [
+const STROKES: Stroke[] = [
   [150, 168, 'L', ['chest', [0.1, 0.02, 0.14]], ['waist', [0.04, 0.02, 0.15]], [0]],
   [176, 190, 'L', ['armR', [0.02, 0.03, 0.05]], ['armR', [0, -0.2, 0.05]], [1]],
   [197, 212, 'L', ['foreR', [0, -0.02, 0.03]], ['handR', [0, 0, 0.03]], [2]],
@@ -44,19 +52,19 @@ const STROKES = [
   [327, 338, 'L', ['neck', [0.05, 0.05, -0.06]], ['neck', [0.08, 0.06, -0.03]], [7]],
 ]
 
-export function cuts(s) {
+export function cuts(s: Scene): SceneSpec {
   const kit = s.kit,
     knives = (kit.knives ||= [blade(), blade()]),
     rain = (kit.drops ||= new Drops()),
-    body = s.body('b'),
+    body = classic(s.B.h).body,
     gore = s.gore,
     big = s.foe === 'mako' ? 1.12 : 1
-  let lines = null
+  let lines: Cuts | null = null
   const planes = () =>
     PLANES.map(([bone, off, w]) => {
       const at = s.B.at(
           bone,
-          off.map((n) => n * big),
+          off.map((n: number) => n * big),
         ),
         k = w.along ? unit(sub(at, s.B.at(bone, [off[0], off[1] - 0.1, off[2]]))) : [0, 0, 0]
       return {
@@ -70,7 +78,7 @@ export function cuts(s) {
         ),
       }
     })
-  const stride = (p, foot, k) => {
+  const stride = (p: number, foot: string, k: number): ScenePose => {
     const o = foot === 'R' ? 1 : -1,
       w = Math.cos(p * Math.PI),
       dip = smooth(0.5, 0.57, k) * (1 - smooth(0.62, 0.69, k))
@@ -185,16 +193,7 @@ export function cuts(s) {
           0,
           {
             go: [X],
-            root: [-0.02, -0.14, 0],
-            turn: [56, 10, 3],
-            waist: [0, 6, 0],
-            chest: [0, 12, 2],
-            neck: [0, 4, 0],
-            head: [24, 24, 12],
-            aL: [0.93, -80, 20, 24],
-            hL: ['relax', 30, 0, 0],
-            aR: [0.93, -84, 70, 24],
-            hR: ['relax', 30, 0, 0],
+            ...MAKO_STAGGER,
           },
         ],
         [26, { root: [0.03, -0.16, 0], turn: [52, 14, -3], chest: [0, 14, -2], head: [10, 28, -6] }, 'io'],
@@ -264,7 +263,7 @@ export function cuts(s) {
     cues: [
       [
         44,
-        (q) => {
+        (q: Scene) => {
           q.world.fx.rain?.(1, { amount: 1 })
           q.cue('freeze', 0.6)
         },
@@ -272,11 +271,11 @@ export function cuts(s) {
       [FROM + 6, (q) => q.cue('drops', 0)],
       [268, (q) => q.cue('drops', 1.4)],
       [364, (q) => q.cue('heart', 1.2)],
-      ...STROKES.map(([a]) => [a + 2, (q) => q.cue('line', 1.2)]),
+      ...STROKES.map(([a]): Cue => [a + 2, (q) => q.cue('line', 1.2)]),
       [446, (q) => q.cue('whip', -1)],
       [
         CLICK,
-        (q) => {
+        (q: Scene) => {
           q.cue('sheathe', -1)
           q.cue('release', 1)
           rain.drop()
@@ -285,7 +284,7 @@ export function cuts(s) {
       ],
       [
         CLICK + 4,
-        (q) => {
+        (q: Scene) => {
           q.cue('open', 1.3)
           q.feel('b', 'ko')
         },
@@ -298,12 +297,12 @@ export function cuts(s) {
       ],
       [
         APART,
-        (q) => {
+        (q: Scene) => {
           lines?.open(0.55)
           q.world.fx.rain?.(0, { amount: 1, red: gore })
           burst(q, 1)
           if (lines)
-            lines.land = (at, speed) => {
+            lines.land = (at: number[], speed: number) => {
               if (speed > 1.6) {
                 q.world.fx.dust?.({ x: at[0], z: at[2], power: 0.25, kind: 'land' })
                 q.cue('gore', X, { db: -8 })
@@ -315,17 +314,17 @@ export function cuts(s) {
       [APART + 20, (q) => burst(q, 0.6)],
       [
         524,
-        (q) => {
+        (q: Scene) => {
           q.dust([X, 0, 0], 0.5)
           q.cue('gore', X)
         },
       ],
     ],
-    each: (q, t, real) => {
+    each: (q, t: number, real) => {
       const f = smooth(44, STILL, t),
         still = t < CLICK
       if (rain.on) {
-        const at = (b, o) => q.w(q.p('a', b, o))
+        const at = (b: string, o?: number[]) => q.w(q.p('a', b, o))
         rain.update(
           still ? real : q.dt,
           still ? f : 0,
@@ -347,7 +346,7 @@ export function cuts(s) {
         for (const [a, b, , , , which] of STROKES)
           for (const i of which) lines.line(smooth(a + 1, b + 6, t) * lerp(0.42, 1, gape(t)), i)
     },
-    fix: (q, t) => {
+    fix: (q, t: number) => {
       const { A } = q
       if (t > 104 && t < 380) A.look(seen(), smooth(104, 126, t) * smooth(380, 360, t), 62)
       for (const [a, b, h, from, to] of STROKES) {
@@ -358,12 +357,12 @@ export function cuts(s) {
             q.p(
               'b',
               from[0],
-              from[1].map((n) => n * big),
+              from[1].map((n: number) => n * big),
             ),
             q.p(
               'b',
               to[0],
-              to[1].map((n) => n * big),
+              to[1].map((n: number) => n * big),
             ),
             u,
           ),
@@ -502,11 +501,11 @@ export function cuts(s) {
       ],
     ],
   }
-  function gape(t) {
+  function gape(t: number) {
     return smooth(CLICK + 1, APART, t)
   }
-  function burst(q, k) {
-    const at = [
+  function burst(q: Scene, k: number) {
+    const at: [bone: string, off: Vec3, dir: Vec3][] = [
       ['neck', [0, 0.05, 0], [-0.2, 1, 0.1]],
       ['chest', [0.05, 0.05, 0.08], [-0.6, 0.3, 0.8]],
       ['waist', [0.05, 0.05, 0], [-0.7, 0.2, -0.5]],

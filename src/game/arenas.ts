@@ -1,9 +1,9 @@
 import type { Audio } from '../audio/index.ts'
-import type { Cinema } from './services.ts'
+import type { Cinema } from '../cinema/index.ts'
 import type { Match } from '../sim/match.ts'
-import type { Stage } from './services.ts'
+import type { Stage } from '../stage/index.ts'
 import type { UI } from '../ui/index.ts'
-import type { World } from './services.ts'
+import type { World } from '../view/world.ts'
 import { isRecord } from '../data.ts'
 import { activeStage, arenaName, arenaOnly, needsMachine, remember } from '../stage/choice.ts'
 

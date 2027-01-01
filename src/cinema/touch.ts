@@ -1,7 +1,22 @@
-// @ts-nocheck
+import type { CinemaMember } from './scene.ts'
+import type { MocapRig } from '../anim/mocap/rig.ts'
+import type { Quat, Vec3 } from '../math.ts'
+
 import { add, sub, mad, mix3, dot, cross, len, unit, qmul, qinv, qaxis, nlerp, rot, clamp } from '../math.ts'
 
-export function qarc(a, b) {
+type Target = [joint: string, offset: number[] | undefined, to: number[]]
+interface Contact {
+  k?: number
+  off?: number[]
+  pole?: number[]
+  dir?: number[]
+}
+interface Grip extends Contact {
+  palm?: number[]
+  lean?: number
+}
+
+function qarc(a: number[], b: number[]): Quat {
   const u = unit(a),
     v = unit(b),
     d = clamp(dot(u, v), -1, 1)
@@ -14,7 +29,14 @@ export function qarc(a, b) {
 }
 
 export class Touch {
-  constructor(h, x, face, m) {
+  declare h: CinemaMember
+  declare rig: Pick<MocapRig, 'ix' | 'stand' | 'bones' | 'p' | 'q'> & Partial<Pick<MocapRig, 'open' | 'close'>>
+  declare kids: number[][]
+  declare ix: Map<string, number>
+  declare m: number
+  declare o: number
+  declare miss: number
+  constructor(h: CinemaMember, x: number, face: number, m: number) {
     this.h = h
     this.rig = h.anim.rig
     this.ix = this.rig.ix
@@ -29,24 +51,29 @@ export class Touch {
     for (let i = 0; i < b.length; i++)
       for (let j = 0; j < i; j++) if (this.kids[i].includes(b[j].up) && !this.kids[i].includes(j)) this.kids[i].push(j)
   }
-  own(p) {
+  index(name: string): number {
+    const i = this.ix.get(name)
+    if (i === undefined) throw new Error('No joint for ' + name)
+    return i
+  }
+  own(p: number[]): Vec3 {
     return [this.m * (p[0] + this.o), p[1], p[2]]
   }
-  out(p) {
+  out(p: number[]): Vec3 {
     return [this.m * p[0] - this.o, p[1], p[2]]
   }
-  way(d) {
+  way(d: number[]): Vec3 {
     return [this.m * d[0], d[1], d[2]]
   }
-  at(bone, off) {
-    const i = this.ix.get(bone)
+  at(bone: string, off?: number[]): Vec3 {
+    const i = this.index(bone)
     return this.out(off ? add(this.rig.p[i], rot(this.rig.q[i], off)) : this.rig.p[i])
   }
-  axis(bone, v) {
-    return this.way(rot(this.rig.q[this.ix.get(bone)], v))
+  axis(bone: string, v: number[]): Vec3 {
+    return this.way(rot(this.rig.q[this.index(bone)], v))
   }
 
-  carry(i, p, q) {
+  carry(i: number, p: Vec3, q: Quat): void {
     const r = this.rig,
       p0 = r.p[i],
       d = qmul(q, qinv(r.q[i]))
@@ -55,12 +82,12 @@ export class Touch {
       r.q[k] = qmul(d, r.q[k])
     }
   }
-  shift(d) {
+  shift(d: number[]): void {
     const w = this.way(d),
       r = this.rig
     for (let i = 0; i < r.p.length; i++) r.p[i] = add(r.p[i], w)
   }
-  swing(axis, a, pivot) {
+  swing(axis: number[], a: number, pivot: number[]): void {
     const q = qaxis(...unit(this.way(axis)), a * this.m),
       c = this.own(pivot),
       r = this.rig
@@ -69,12 +96,12 @@ export class Touch {
       r.q[i] = qmul(q, r.q[i])
     }
   }
-  hang(bone, to, off = [0, 0, 0], k = 1) {
+  hang(bone: string, to: number[], off = [0, 0, 0], k = 1): this {
     const d = sub(to, this.at(bone, off))
     this.shift([d[0] * k, d[1] * k, d[2] * k])
     return this
   }
-  span(one, two, k = 1, free = false) {
+  span(one: Target, two: Target, k = 1, free = false): this {
     if (k <= 0) return this
     this.hang(one[0], one[2], one[1], k)
     const p = this.at(one[0], one[1]),
@@ -92,22 +119,22 @@ export class Touch {
     }
     return this
   }
-  bend(bone, axis, a) {
-    const i = this.ix.get(bone)
+  bend(bone: string, axis: number[], a: number): void {
+    const i = this.index(bone)
     this.carry(i, this.rig.p[i], qmul(qaxis(...unit(this.way(axis)), a * this.m), this.rig.q[i]))
   }
 
-  two(a, b, c, to, k, pole) {
+  two(a: string, b: string, c: string, to: Vec3, k: number, pole?: number[]): number {
     const r = this.rig,
-      A = this.ix.get(a),
-      B = this.ix.get(b),
-      C = this.ix.get(c),
+      A = this.index(a),
+      B = this.index(b),
+      C = this.index(c),
       s = r.p[A],
       now = r.p[C],
       l1 = len(sub(r.p[B], s)),
       l2 = len(sub(now, r.p[B])),
       goal = mix3(now, to, k)
-    let d = sub(goal, s),
+    const d = sub(goal, s),
       l = len(d)
     const far = (l1 + l2) * 0.9985,
       lo = Math.abs(l1 - l2) + 0.02
@@ -130,13 +157,13 @@ export class Touch {
     this.carry(C, wr, keep)
     return l - far
   }
-  hand(s, to, { k = 1, off, pole, dir, palm, lean = 0 } = {}) {
+  hand(s: string, to: number[], { k = 1, off, pole, dir, palm, lean = 0 }: Grip = {}): this {
     if (k <= 0) return this
-    const C = this.ix.get('hand' + s),
-      size = len(this.rig.bones[this.ix.get('middle1' + s)].at)
+    const C = this.index('hand' + s),
+      size = len(this.rig.bones[this.index('middle1' + s)].at)
     if (dir || palm) {
       const q = this.grip(s, dir, palm)
-      this.rig.q[C] && this.carry(C, this.rig.p[C], nlerp(this.rig.q[C], q, k))
+      if (this.rig.q[C]) this.carry(C, this.rig.p[C], nlerp(this.rig.q[C], q, k))
     }
     const q = this.rig.q[C],
       o = rot(q, off || [0.0, -size * 0.82, (s === 'R' ? -1 : 1) * 0.024]),
@@ -148,11 +175,11 @@ export class Touch {
     this.miss = this.two('arm' + s, 'fore' + s, 'hand' + s, wrist, k, pole)
     return this
   }
-  lean(s, goal, k, most) {
+  lean(s: string, goal: Vec3, k: number, most: number): void {
     const r = this.rig,
-      W = this.ix.get('waist'),
-      A = this.ix.get('arm' + s),
-      long = (len(r.bones[this.ix.get('fore' + s)].at) + len(r.bones[this.ix.get('hand' + s)].at)) * 0.985
+      W = this.index('waist'),
+      A = this.index('arm' + s),
+      long = (len(r.bones[this.index('fore' + s)].at) + len(r.bones[this.index('hand' + s)].at)) * 0.985
     let left = most / 57.3
     for (let i = 0; i < 4 && left > 0; i++) {
       const c = r.p[W],
@@ -168,8 +195,8 @@ export class Touch {
       this.carry(W, c, qmul(qaxis(q[0] / n, q[1] / n, q[2] / n, w * k), r.q[W]))
     }
   }
-  grip(s, dir, palm) {
-    const C = this.ix.get('hand' + s),
+  grip(s: string, dir?: number[], palm?: number[]): Quat {
+    const C = this.index('hand' + s),
       q = this.rig.q[C],
       d = unit(dir ? this.way(dir) : rot(q, [0, -1, 0]))
     let n = palm ? this.way(palm) : rot(q, [0, 0, s === 'R' ? -1 : 1])
@@ -182,9 +209,9 @@ export class Touch {
       a = Math.atan2(dot(cross(n1, n), d), dot(n1, n))
     return qmul(qaxis(...d, a), q1)
   }
-  foot(s, to, { k = 1, off = [0.05, -0.075, 0], pole, dir } = {}) {
+  foot(s: string, to: number[], { k = 1, off = [0.05, -0.075, 0], pole, dir }: Contact = {}): this {
     if (k <= 0) return this
-    const C = this.ix.get('foot' + s)
+    const C = this.index('foot' + s)
     if (dir)
       this.carry(
         C,
@@ -194,8 +221,8 @@ export class Touch {
     this.miss = this.two('thigh' + s, 'shin' + s, 'foot' + s, sub(this.own(to), rot(this.rig.q[C], off)), k, pole)
     return this
   }
-  look(to, k = 1, most = 60) {
-    const i = this.ix.get('head'),
+  look(to: number[], k = 1, most = 60): this {
+    const i = this.index('head'),
       q = this.rig.q[i],
       a = rot(q, [1, 0, 0]),
       b = unit(sub(this.own(to), add(this.rig.p[i], rot(q, [0.05, 0.08, 0])))),

@@ -52,3 +52,5 @@ export interface ClipLibrary {
 }
 
 export const back: Pose = { from: 'stance' }
+
+export const fallen: Pose = { from: 'lying', root: [0, 0, 0], tip: -92 }

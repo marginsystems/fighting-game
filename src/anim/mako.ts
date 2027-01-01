@@ -1,5 +1,6 @@
-import { ease } from '../math.ts'
-import type { ClipDraft, ClipLibrary, Planted, PoseKey } from './pose.ts'
+import { MAKO_LAND } from './mako_poses.ts'
+import { walkingFoot } from './walk.ts'
+import type { ClipDraft, ClipLibrary, PoseKey } from './pose.ts'
 import { back } from './pose.ts'
 import { ATTACKS } from './mako_attacks.ts'
 import { REACTIONS } from './mako_reactions.ts'
@@ -97,27 +98,16 @@ export const POSES = {
 
 function walk(T: number, s: number, dir: number): ClipDraft {
   const keys: PoseKey[] = [],
-    on = 0.6
+    foot = walkingFoot(
+      s,
+      dir,
+      0.6,
+      (u) => [0, dir > 0 ? (26 * Math.max(0, u - 0.7)) / 0.3 : (16 * Math.max(0, 0.3 - u)) / 0.3, 20],
+      (u, e) => [0.13 * Math.sin(Math.PI * u) ** 0.8, dir > 0 ? 26 - 34 * e : 16 * e, 22],
+    )
   for (let i = 0; i <= 14; i++) {
     const p = i / 14,
-      foot = (ph: number, z: number, toe: number): Planted => {
-        ph = ((ph % 1) + 1) % 1
-        if (ph < on) {
-          const u = ph / on
-          return [
-            s * (0.5 - u) * dir,
-            z,
-            toe,
-            0,
-            dir > 0 ? (26 * Math.max(0, u - 0.7)) / 0.3 : (16 * Math.max(0, 0.3 - u)) / 0.3,
-            20,
-          ]
-        }
-        const u = (ph - on) / (1 - on),
-          e = ease(u)
-        return [s * (-0.5 + e) * dir, z, toe, 0.13 * Math.sin(Math.PI * u) ** 0.8, dir > 0 ? 26 - 34 * e : 16 * e, 22]
-      }
-    const c = Math.sin(p * Math.PI * 2),
+      c = Math.sin(p * Math.PI * 2),
       w = Math.cos((p - 0.06) * Math.PI * 4)
     keys.push([
       p * T,
@@ -321,18 +311,7 @@ export const CLIPS = {
   },
   land: {
     keys: [
-      [
-        0,
-        {
-          root: [0, -0.32, 0],
-          turn: [46, 24, 0],
-          chest: [-8, 14, 0],
-          aL: [0.84, -6, 8, 60],
-          aR: [0.84, -10, 100, 60],
-          pL: [0.42, -0.18, 16, 0, 0, 30],
-          pR: [-0.38, 0.22, 62, 0, 10, 30],
-        },
-      ],
+      [0, MAKO_LAND],
       [4, { root: [0, -0.38, 0], aL: [0.8, -40, 8, 60], aR: [0.8, -44, 90, 60] }, 'out'],
       [14, back, 'io'],
     ],

@@ -1,21 +1,21 @@
-// @ts-nocheck
+import type { Scene, RecordedSpec } from './scene.ts'
 import { cam, go, ease, out, flow, wide } from './shots.ts'
-import { add, smooth } from '../math.ts'
+import { add } from '../math.ts'
 
-const steamAt = (s, x, z, k = 1) =>
+const steamAt = (s: Scene, x: number, z: number, k = 1) =>
   s.world.fx.steam?.(s.w([x, 0.1, z]), [0, 1, 0.1], { amount: k, seconds: 0.5, size: 1.2 })
 
-const alone = (q) => {
+const alone = (q: Scene) => {
     q.body('b').group.visible = false
   },
-  together = (q) => {
+  together = (q: Scene) => {
     q.body('b').group.visible = true
   }
-const gone = (q) => {
+const gone = (q: Scene) => {
   if (q.m?.finisher) alone(q)
 }
 
-const enter_sable = (s) => ({
+const enter_sable = (): RecordedSpec => ({
   len: 160,
   stay: true,
   enter: 0,
@@ -33,7 +33,7 @@ const enter_sable = (s) => ({
           [112, 70],
         ],
         at: [-0.1, 0, -14],
-        y: (t) => (t < 16 ? 3.4 * (1 - (t / 16) ** 2) : 0),
+        y: (t: number) => (t < 16 ? 3.4 * (1 - (t / 16) ** 2) : 0),
         melt: 0,
       },
     ],
@@ -81,7 +81,7 @@ const enter_sable = (s) => ({
     [1, (q) => q.cue('whip')],
     [
       16,
-      (q) => {
+      (q: Scene) => {
         q.dust([0, 0, 0], 0.9)
         q.world.director.quake(0.5)
         q.cue('stomp')
@@ -92,7 +92,7 @@ const enter_sable = (s) => ({
   ],
 })
 
-const enter_mako = (s) => ({
+const enter_mako = (): RecordedSpec => ({
   len: 160,
   stay: true,
   enter: 0,
@@ -132,7 +132,7 @@ const enter_mako = (s) => ({
         ),
     ],
   ],
-  each(q, t, real) {
+  each(q, t: number, real: number) {
     alone(q)
     q.kit.t = (q.kit.t || 0) - real
     if (t < 50 && q.kit.t <= 0) {
@@ -145,7 +145,7 @@ const enter_mako = (s) => ({
     [1, (q) => q.cue('hook')],
     [
       46,
-      (q) => {
+      (q: Scene) => {
         q.cue('stomp')
         q.feel('a', 'rage')
         q.world.stage.crowd?.('cheer', 1)
@@ -155,10 +155,10 @@ const enter_mako = (s) => ({
   ],
 })
 
-const RIGHT = (s) => 0.36 * wide(s) * s.face,
-  UP = (s) => 0.27 * (1 - wide(s))
+const RIGHT = (s: Scene) => 0.36 * wide(s) * s.face,
+  UP = (s: Scene) => 0.27 * (1 - wide(s))
 
-const win_sable = (s) => ({
+const win_sable = (s: Scene): RecordedSpec => ({
   len: 240,
   stay: true,
   enter: 0,
@@ -212,7 +212,7 @@ const win_sable = (s) => ({
   ],
 })
 
-const win_mako = (s) => ({
+const win_mako = (s: Scene): RecordedSpec => ({
   len: 240,
   stay: true,
   enter: 0,
@@ -263,7 +263,7 @@ const win_mako = (s) => ({
     [20, (q) => q.cue('stomp')],
     [
       40,
-      (q) => {
+      (q: Scene) => {
         q.world.stage.crowd?.('cheer', 1)
         q.world.director.quake(0.3)
       },
@@ -271,5 +271,5 @@ const win_mako = (s) => ({
     [150, (q) => q.world.stage.crowd?.('chant', 1)],
   ],
 })
-void smooth
+
 export const POSES = { enter_sable, enter_mako, win_sable, win_mako }

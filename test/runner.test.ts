@@ -1,21 +1,27 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as THREE from 'three'
+import { silentWorld, silentUI, silentInput } from '../dev/audio/silent.ts'
+import type { SceneList, SceneSpec } from '../src/cinema/scene.ts'
+import type { RunningScene, ScenePlans } from '../src/sim/types.ts'
+import { present } from './present.ts'
 import { createEvents } from '../src/events.ts'
+import { fitsCast } from '../src/cinema/runner.ts'
 import { createCinema } from '../src/cinema/index.ts'
-import { Director } from '../src/view/camera.ts'
-import { Animator } from '../src/anim/animator.ts'
 import { Match } from '../src/sim/match.ts'
 import { createGame } from '../src/game/game.ts'
-import * as MAKO from '../src/anim/mako.ts'
-import * as SABLE from '../src/anim/sable.ts'
-import * as SK from '../src/fighter/sable/skeleton.ts'
-import * as MK from '../src/fighter/mako/skeleton.ts'
-
-const art = (m) => Object.values(m).find((x) => x?.bones && x?.index),
-  any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
-const scene = (len) => () => ({
+const throwing = (): RunningScene => ({
+  id: 'throwSable',
+  t: 0,
+  len: 74,
+  by: 0,
+  dmg: 0,
+  x: 0,
+  face: 1,
+  gap: 1.2,
+  k: 0,
+  scale: 1,
+})
+const scene = (len: number) => (): SceneSpec => ({
   len,
   a: [
     [0, {}],
@@ -25,32 +31,61 @@ const scene = (len) => () => ({
     [0, {}],
     [20, { root: [-0.1, 0, 0] }],
   ],
-  shots: [[0, () => ({ eye: [0, 1, 4], at: [0.6, 1, 0] })]],
+  shots: [[0, () => ({ eye: [0, 1, 4], at: [0.6, 1, 0], fov: 35, roll: 0 })]],
 })
-function stand(list, table) {
+function stand(list: SceneList, table?: ScenePlans) {
   const events = createEvents(),
-    make = (who, a, c) => ({
-      who,
-      anim: new Animator(art(a), c),
-      clock: 0,
-      cycle: 0,
-      face: 0,
-      body: { group: new THREE.Group(), where: () => [0, 1, 0] },
-    }),
-    cast = [make('sable', SK, SABLE), make('mako', MK, MAKO)],
-    world = { cast, director: new Director(), scene: new THREE.Scene(), stage: any(), fx: any(), post: null }
+    world = silentWorld(['sable', 'mako'])
   const m = new Match('sable', 'mako', events),
     cinema = createCinema({ world, events, list, table, flashes: {} })
   m.start(1)
   m.fight()
   cinema.update(1 / 60, 1 / 60, m, 1)
-  return { events, m, cinema }
+  return { events, m, cinema, world }
 }
+
+test('a scene needs compatible performers on both sides', () => {
+  const free = { mocap: false },
+    recorded = { mocap: true }
+  assert.ok(fitsCast([free, free]))
+  assert.ok(fitsCast([recorded, recorded]))
+  for (const pair of [
+    [free, recorded],
+    [recorded, free],
+  ]) {
+    assert.equal(fitsCast(pair), false)
+  }
+})
+
+test('a missing loser track cannot replay the preceding scene on knockdown', async () => {
+  const next = scene(74)()
+  delete next.b
+  const { events, m, cinema, world } = stand(
+    { previous: scene(20), throwSable: () => next },
+    { throwSable: { len: 74, hits: [], end: { own: 0, gap: 1.2, lie: true } } },
+  )
+  const previous = cinema.play('previous', 0, m)
+  const loser = world.cast[1]
+  assert.ok(!loser.mocap && !loser.tape)
+  assert.ok(loser.anim.overrides.scene)
+  cinema.stop()
+  await previous
+  m.cinema = throwing()
+  events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 })
+  assert.equal(loser.anim.overrides.scene, undefined)
+  m.cinema.t = 74
+  cinema.update(1 / 60, 1 / 60, m, 1)
+  m.cinema = null
+  m.f[1].go('down', { kick: true })
+  cinema.update(1 / 60, 1 / 60, m, 1)
+  assert.equal(cinema.active, null)
+  assert.notEqual(cinema.over[1]?.name, 'scene')
+})
 
 test('a name nobody knows plays nothing and leaves the running scene alone', async () => {
   const { m, cinema } = stand({ short: scene(30) })
   let over = false
-  cinema.play('short', 0, m).then(() => {
+  const finished = cinema.play('short', 0, m).then(() => {
     over = true
   })
   cinema.update(1 / 60, 1 / 60, m, 1)
@@ -59,7 +94,7 @@ test('a name nobody knows plays nothing and leaves the running scene alone', asy
   assert.equal(cinema.active, 'short')
   assert.equal(over, false)
   for (let i = 0; i < 40; i++) cinema.update(1 / 60, 1 / 60, m, 1)
-  await null
+  await finished
   assert.ok(over)
   assert.equal(cinema.active, null)
   assert.equal(cinema.own, false)
@@ -68,7 +103,7 @@ test('a name nobody knows plays nothing and leaves the running scene alone', asy
 test('a throw torn loose ends its scene at once, also before its first picture', () => {
   for (const pictures of [0, 1, 6]) {
     const { events, m, cinema } = stand({ throwSable: scene(74) })
-    m.cinema = { id: 'throwSable', t: 0 }
+    m.cinema = throwing()
     events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 })
     assert.equal(cinema.active, 'throwSable')
     for (let i = 0; i < pictures; i++) {
@@ -87,7 +122,7 @@ test('a throw torn loose ends its scene at once, also before its first picture',
 
 test('a scene of the rules is over when the rules say so, even when they stopped in the same step', () => {
   const { events, m, cinema } = stand({ throwSable: scene(74) })
-  m.cinema = { id: 'throwSable', t: 0 }
+  m.cinema = throwing()
   events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 })
   m.cinema = null
   cinema.update(1 / 60, 1 / 60, m, 0)
@@ -100,13 +135,14 @@ test('who a scene leaves on the floor lies there as it laid them down, from the 
       { throwSable: { len: 74, hits: [], end: { own: 0, gap: 1.2, lie: true } } },
     ),
     o = m.f[1]
-  m.cinema = { id: 'throwSable', t: 0 }
+  m.cinema = throwing()
   events.send('cinema', { id: 'throwSable', side: 0, x: 0, face: 1, len: 74 })
   for (let i = 0; i < 74; i++) {
     m.cinema.t++
     cinema.update(1 / 60, 1 / 60, m, 1)
   }
-  const last = cinema.over[1]
+  const last = present(cinema.over[1])
+  assert.ok(!last.tape)
   assert.equal(last.name, 'scene')
   assert.ok(last.t > 72)
   m.cinema = null
@@ -120,7 +156,9 @@ test('who a scene leaves on the floor lies there as it laid them down, from the 
     assert.ok(q.t >= last.t)
     if (!i) {
       assert.equal(cinema.active, null)
-      assert.equal(cinema.over[0].blend, 8, 'the other one melts out of the scene')
+      const first = present(cinema.over[0])
+      assert.ok(!first.tape)
+      assert.equal(first.blend, 8, 'the other one melts out of the scene')
     }
     o.pf = o.f
     o.f++
@@ -130,36 +168,16 @@ test('who a scene leaves on the floor lies there as it laid them down, from the 
   assert.equal(cinema.over[1], undefined)
 })
 
-function play(list) {
+function play(list: SceneList) {
   const events = createEvents(),
-    make = (who, a, c) => ({
-      who,
-      anim: new Animator(art(a), c),
-      clock: 0,
-      cycle: 0,
-      face: 0,
-      body: { group: new THREE.Group(), where: () => [0, 1, 0], hurt() {} },
-    }),
-    cast = [make('sable', SK, SABLE), make('mako', MK, MAKO)]
-  const world = {
-      cast,
-      director: new Director(),
-      scene: new THREE.Scene(),
-      stage: any(),
-      fx: any(),
-      post: null,
-      update() {},
-      render() {},
-      reset() {},
-    },
+    world = silentWorld(['sable', 'mako']),
     cinema = createCinema({ world, events, list, flashes: {} })
   const game = createGame({
     world,
-    ui: any(),
-    audio: any(),
+    ui: { ...silentUI(), open: 'title' },
+    audio: {},
     events,
-    input: { read: () => 0, update() {}, dispose() {} },
-    players: 2,
+    input: silentInput(),
     cinema,
   })
   game.start()
@@ -173,12 +191,12 @@ test('a scene with its own clock does not wait for the stop of a blow, and the r
   m.stop = 34
   const time = m.time
   let over = false
-  cinema.play('short', 0, m).then(() => {
+  const finished = cinema.play('short', 0, m).then(() => {
     over = true
   })
   let n = 0
   for (; n < 200 && cinema.own; n++) game.tick(1 / 60)
-  await null
+  await finished
   assert.ok(over, 'the scene ends')
   assert.ok(n >= 29 && n <= 32, `after ${n} pictures`)
   assert.equal(m.time, time)
@@ -204,7 +222,7 @@ test('a finisher plays its scene and then ends the match', async () => {
   assert.equal(m.phase, 'finisher')
   for (let i = 0; i < 6; i++) {
     game.tick(1 / 60)
-    await null
+    await Promise.resolve()
   }
   assert.equal(m.phase, 'ending')
   assert.ok(m.done)

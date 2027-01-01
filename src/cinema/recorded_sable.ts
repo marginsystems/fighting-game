@@ -1,11 +1,14 @@
-// @ts-nocheck
+import type { TakeKey } from './takes.ts'
+import type { Scene, RecordedSpec, RecordedFlash } from './scene.ts'
+import { recorded } from './scene.ts'
+import type { Span } from '../sim/types.ts'
 import { blade, inHand } from './props.ts'
 import { cam, go, orbit, ease, out, flow } from './shots.ts'
 import { pair, travel } from './takes.ts'
 import { smooth, add, mix3 } from '../math.ts'
 import { CINEMA_RECORDED } from '../sim/moves.ts'
 
-export const FIT = {
+const FIT = {
   shoulder: [-0.25, 3.684, -24.75],
   stealth: [2.147, 0.5, 297],
   shackle: [-1.269, 0.994, 330],
@@ -13,7 +16,7 @@ export const FIT = {
   uppercut: [1, -0.4, 30],
 }
 
-export const FLASH = () => ({
+export const FLASH = (): RecordedFlash => ({
   len: 33,
   grade: { sat: 0.86, con: 1.07, vig: 0.38 },
   a: [
@@ -29,7 +32,7 @@ export const FLASH = () => ({
       },
     ],
   ],
-  look: (u, s) => {
+  look: (u: number, s) => {
     const h = s.p('head', [0.04, 0.07, 0])
     return go(
       cam([h[0] + 0.95, h[1] - 0.3, 0.95], add(h, [0.02, -0.08, 0]), 34, -6, h),
@@ -39,10 +42,14 @@ export const FLASH = () => ({
   },
 })
 
-function throwSable(s) {
+function throwSable(s: Scene): RecordedSpec {
   const DOWN = 67,
-    P = pair(s.A.h.anim, s.B.h.anim, 'shoulder~', FIT.shoulder, { from: 56, at: [0.26, 0], aim: 58 }),
-    K = [
+    P = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'shoulder~', FIT.shoulder, {
+      from: 56,
+      at: [0.26, 0],
+      aim: 58,
+    }),
+    K: Span[] = [
       [0, 56],
       [10, 62],
       [34, 80],
@@ -112,7 +119,7 @@ function throwSable(s) {
       [30, (q) => q.feel('b', 'fear')],
       [
         DOWN,
-        (q) => {
+        (q: Scene) => {
           q.cue('throw.break', -0.8)
           q.slam(q.p('b', 'chest'), 1)
           q.kick(1, -1)
@@ -127,14 +134,19 @@ function throwSable(s) {
   }
 }
 
-function lastlight(s) {
+function lastlight(s: Scene): RecordedSpec {
   const X = 1.02,
     FACE = 264,
     CUT = [30, 74, 114],
-    P = pair(s.A.h.anim, s.B.h.anim, 'stealth', FIT.stealth, { from: 44, at: [-1.103, -0.297], aim: 44, turn: 77.46 }),
+    P = pair(recorded(s.A.h).anim, recorded(s.B.h).anim, 'stealth', FIT.stealth, {
+      from: 44,
+      at: [-1.103, -0.297],
+      aim: 44,
+      turn: 77.46,
+    }),
     knife = (s.kit.knife ||= blade(0.27, 0.03))
-  const hurt = (take, keys, melt = 3, x = X) => {
-    const d = travel(s.B.h.anim, take, 0, keys[0][1], 180)
+  const hurt = (take: string, keys: Span[], melt = 3, x = X): TakeKey => {
+    const d = travel(recorded(s.B.h).anim, take, 0, keys[0][1], 180)
     return [keys[0][0], { take, keys, melt, at: [x + d[0], d[1], 180] }]
   }
   const from = P.a(166),
@@ -155,7 +167,7 @@ function lastlight(s) {
           ],
           at: [-0.45, 0, 0],
           melt: 0,
-          way: (t) => [-0.16 * smooth(21, 28, t), 0],
+          way: (t: number) => [-0.16 * smooth(21, 28, t), 0],
         },
       ],
       [
@@ -283,7 +295,7 @@ function lastlight(s) {
           ],
           {
             melt: 0,
-            way: (t) => {
+            way: (t: number) => {
               const k = (LACK * smooth(234, 264, t)) / far
               return [(to[0] - from[0]) * k, (to[1] - from[1]) * k]
             },
@@ -326,7 +338,7 @@ function lastlight(s) {
       { at: (q) => q.p('b', 'head', [0.08, 0.06, 0]), kind: 'heavy' },
       { at: (q) => q.p('b', 'neck', [0.06, 0, 0]), kind: 'solid' },
     ],
-    each(q, t) {
+    each(q, t: number) {
       if (t >= 160 && t < 266) inHand(q.A, 'R', knife, { along: 0.06, turn: -0.5 })
       else knife.visible = false
     },
@@ -411,21 +423,21 @@ function lastlight(s) {
     cues: [
       [
         2,
-        (q) => {
+        (q: Scene) => {
           q.cue('lastlight.in')
           q.feel('a', 'rage', 0.85)
         },
       ],
       [
         156,
-        (q) => {
+        (q: Scene) => {
           q.cue('lastlight.quiet')
           q.feel('a', 'neutral')
         },
       ],
       [
         230,
-        (q) => {
+        (q: Scene) => {
           q.inkFor(0.09)
           q.cue('lastlight.cut')
           const n = q.p('b', 'neck')

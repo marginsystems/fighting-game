@@ -1,6 +1,11 @@
-// @ts-nocheck
+import { MAKO_STAGGER } from '../anim/mako_poses.ts'
+import type { Object3D } from 'three'
+import type { Vec3 } from '../math.ts'
+import type { TrackKey } from './track.ts'
+import { classic } from './scene.ts'
+import type { Scene, SceneSpec, Cue } from './scene.ts'
 import { cam, go, ease, out, follow, wide } from './shots.ts'
-import { lerp, smooth, add, sub, mad, mix3, len, unit, clamp } from '../math.ts'
+import { lerp, smooth, add, sub, mix3, unit, clamp } from '../math.ts'
 import { clearing } from './machines.ts'
 import { piecesOf } from './pieces.ts'
 import { walk } from './track.ts'
@@ -20,34 +25,34 @@ const X = 1.2,
   BITES = [303, 312, 321, 338]
 const BIG = [-4.75, 2.1, -8.9],
   RIM = 2.12,
-  BITE = [-2.86, 3.02, -8.9],
+  BITE: Vec3 = [-2.86, 3.02, -8.9],
   AT = -2.5,
   LANE = 0.35,
   FROM = -2.9
 
-export function gears(s) {
+export function gears(s: Scene): SceneSpec {
   const P = piecesOf(s.B.h),
     gore = s.gore,
     f = s.face,
     big = s.foe === 'mako' ? 1.12 : 1,
     api = Number.isFinite(s.world.stage.props?.gears?.at?.[0]) ? s.world.stage.props.gears : null,
-    W = (x, y, z) => [(x - AT) * f, y, z],
+    W = (x: number, y: number, z: number): Vec3 => [(x - AT) * f, y, z],
     lane = LANE * f,
     bite = W(...BITE)
   const H = f > 0 ? 'L' : 'R',
     O = H === 'L' ? 'R' : 'L',
     o = H === 'L' ? -1 : 1,
-    limbs = (kind, caught, free) => ({
-      [kind + H]: caught.map((v, i) => (i === 2 ? v * o : v)),
-      [kind + O]: free.map((v, i) => (i === 2 ? -v * o : v)),
+    limbs = (kind: string, caught: number[], free: number[]) => ({
+      [kind + H]: caught.map((v: number, i: number) => (i === 2 ? v * o : v)),
+      [kind + O]: free.map((v: number, i: number) => (i === 2 ? -v * o : v)),
     }),
-    hands = (caught, free) => ({ ['h' + H]: caught, ['h' + O]: free })
+    hands = (caught: (string | number)[], free: (string | number)[]) => ({ ['h' + H]: caught, ['h' + O]: free })
   let back = () => {},
-    wheel = null,
+    wheel: Object3D | null = null,
     gone = false,
     pull = 0,
     fall = false
-  const flight = (t) => {
+  const flight = (t: number) => {
     const k = clamp((t - HIT) / (CATCH - HIT))
     return [
       lerp(lane, (BITE[0] - AT) * f, k),
@@ -55,7 +60,7 @@ export function gears(s) {
       lerp(FROM - 0.1, BITE[2], k ** 0.94),
     ]
   }
-  const deep = (t) =>
+  const deep = (t: number) =>
     pull + BITES.reduce((n, b, i) => n + [0.4, 0.44, 0.16, 1.2][i] * big * (1 - (1 - clamp((t - b) / 6)) ** 3), 0)
   const seen = () => W(-3.2, 2.9, -8.8)
   return {
@@ -120,8 +125,8 @@ export function gears(s) {
           roll: 40,
           mid: true,
           first: 'L',
-          path: (k) => [lane, 1.55 - 2.75 * k],
-          pose: (p, foot) => {
+          path: (k: number) => [lane, 1.55 - 2.75 * k],
+          pose: (p: number, foot: string) => {
             const q = foot === 'L' ? 1 : -1,
               w = Math.cos(p * Math.PI)
             return {
@@ -137,7 +142,7 @@ export function gears(s) {
               hR: ['blade', 60, 0, 0],
             }
           },
-        }).map((k, i) => (i ? k : [k[0], k[1], 'cut'])),
+        }).map((k, i): TrackKey => (i ? k : [k[0], k[1], 'cut'])),
         [
           91,
           {
@@ -243,8 +248,8 @@ export function gears(s) {
           roll: 24,
           mid: true,
           first: 'L',
-          path: (k) => [lerp(lane, lane - 0.1 * f, k), -3.0 + 1.95 * k],
-          pose: (p, foot) => {
+          path: (k: number) => [lerp(lane, lane - 0.1 * f, k), -3.0 + 1.95 * k],
+          pose: (p: number, foot: string) => {
             const q = foot === 'L' ? 1 : -1,
               w = Math.cos(p * Math.PI)
             return {
@@ -260,7 +265,7 @@ export function gears(s) {
               hR: ['relax', 40, 0, 0],
             }
           },
-        }).map((k, i) => (i ? k : [k[0], k[1], 'cut'])),
+        }).map((k, i): TrackKey => (i ? k : [k[0], k[1], 'cut'])),
         [
           BOOT + 2,
           {
@@ -295,16 +300,7 @@ export function gears(s) {
           0,
           {
             go: [X],
-            root: [-0.02, -0.14, 0],
-            turn: [56, 10, 3],
-            waist: [0, 6, 0],
-            chest: [0, 12, 2],
-            neck: [0, 4, 0],
-            head: [24, 24, 12],
-            aL: [0.93, -80, 20, 24],
-            hL: ['relax', 30, 0, 0],
-            aR: [0.93, -84, 70, 24],
-            hR: ['relax', 30, 0, 0],
+            ...MAKO_STAGGER,
           },
         ],
         [30, { root: [0.04, -0.17, 0], turn: [52, 14, -4], chest: [0, 14, -3], head: [14, 26, -8] }, 'io'],
@@ -569,7 +565,9 @@ export function gears(s) {
       api?.spin(-1)
       q.feel('a', 'neutral')
       q.feel('b', 'pain', 0.5)
-      q.body('b').look?.preload?.()
+      classic(q.B.h)
+        .body.look?.preload?.()
+        .catch((e: unknown) => console.warn('Could not fit skeleton', e))
       wheel = q.world.stage.group?.getObjectByName?.('gear_a') || null
       if (!Number.isFinite(wheel?.rotation?.z)) wheel = null
       q.cue('gears', -2)
@@ -583,7 +581,7 @@ export function gears(s) {
     cues: [
       [
         RUN,
-        (q) => {
+        (q: Scene) => {
           q.cue('whip', 0)
           q.feel('a', 'effort', 0.8)
           back = clearing(q.world, [-6.4, 0.6], [-7, -5])
@@ -592,7 +590,7 @@ export function gears(s) {
       [88, (q) => q.cue('whip', 0)],
       [
         HIT,
-        (q) => {
+        (q: Scene) => {
           const p = q.p('b', 'chest', [0.11, 0.02, 0])
           q.cue('boom', 0)
           q.hit(p, 'solid', 1)
@@ -606,7 +604,7 @@ export function gears(s) {
       ],
       [
         HIT + 6,
-        (q) => {
+        (q: Scene) => {
           q.cue('swell', 0, { time: 0.7 })
           q.feel('b', 'fear', 1)
           api?.spin(-1.3)
@@ -614,7 +612,7 @@ export function gears(s) {
       ],
       [
         CATCH,
-        (q) => {
+        (q: Scene) => {
           const p = add(bite, [0, 0.12, 0.2])
           q.cue('boom', 0)
           q.hit(p, 'solid', 1)
@@ -629,7 +627,7 @@ export function gears(s) {
       ],
       [
         CATCH + 10,
-        (q) => {
+        (q: Scene) => {
           q.cue('grind', 0)
           q.feel('b', 'fear', 1)
         },
@@ -637,7 +635,7 @@ export function gears(s) {
       [186, () => api?.spin(-0.4)],
       [
         JAM,
-        (q) => {
+        (q: Scene) => {
           api?.jam()
           q.cue('jam', 0)
           q.kick(1.2)
@@ -650,14 +648,14 @@ export function gears(s) {
       [JAM + 9, (q) => q.feel('b', 'fear', 1)],
       [
         246,
-        (q) => {
+        (q: Scene) => {
           q.feel('b', 'effort', 1)
           q.cue('sparks', 0)
         },
       ],
       [
         HER,
-        (q) => {
+        (q: Scene) => {
           q.cue('silence', 0, { time: 1 })
           q.feel('a', 'neutral', 1)
         },
@@ -665,7 +663,7 @@ export function gears(s) {
       [SNAP, (q) => q.cue('latch', 0)],
       [
         WIN,
-        (q) => {
+        (q: Scene) => {
           api?.spin(-3.4)
           q.cue('grind', 0)
           q.kick(1.4)
@@ -673,9 +671,9 @@ export function gears(s) {
           shower(q, 2.6)
         },
       ],
-      ...BITES.map((b, i) => [
+      ...BITES.map((b, i): Cue => [
         b,
-        (q) => {
+        (q: Scene) => {
           q.cue(i % 2 ? 'snap' : gore ? 'gore' : 'sparks', 0)
           q.kick(0.7)
           shower(q, 3)
@@ -684,7 +682,7 @@ export function gears(s) {
       [BITES[3] + 4, (q) => q.world.stage.crowd?.('cheer', 1)],
       [
         HOME,
-        (q) => {
+        () => {
           gone = true
           P.edge(null)
           P.split()
@@ -693,14 +691,14 @@ export function gears(s) {
       ],
       [
         BOOT,
-        (q) => {
+        (q: Scene) => {
           q.cue('stomp', 0.8)
           q.kick(0.35)
           q.dust([lane + 0.62 * f, 0, -0.75], 0.5)
         },
       ],
     ],
-    each(q, t) {
+    each(q, t: number) {
       q.world.stage.props?.flood?.dust(t < HIT ? 1 : (t >= HER && t < WIN) || t >= HOME ? 0.45 : 0.15, t >= CATCH)
       if (t >= CATCH && t < JAM)
         pull = Math.min(0.58 * big, pull + q.dt * (api ? clamp(-api.feed, 0.2, 1) : 0.5) * 0.75)
@@ -728,7 +726,7 @@ export function gears(s) {
         if (fall) P.step(q.dt, { floor: 0, gravity: 9.8 })
       }
     },
-    fix(q, t) {
+    fix(q, t: number) {
       const { A, B } = q
       if (t < RUN) A.look(seen(), 0.9 * smooth(16, 27, t) * smooth(47, 40, t), 74)
       if (t >= RUN && t < HIT + 9) {
@@ -783,7 +781,11 @@ export function gears(s) {
             w = [(BITE[0] - 0.5 - k.s.x) * f, 2.2, -8.9],
             d = unit([h[0] - w[0], 0, h[2] - w[2]]),
             r = [d[2], 0, -d[0]],
-            at = (a, b, y) => [h[0] + d[0] * a + r[0] * b, h[1] + y, h[2] + d[2] * a + r[2] * b]
+            at = (a: number, b: number, y: number): Vec3 => [
+              h[0] + d[0] * a + r[0] * b,
+              h[1] + y,
+              h[2] + d[2] * a + r[2] * b,
+            ]
           return go(
             cam(at(1.1, 0.26, -0.02), at(0, 0.13, -0.02), 30, 0, h),
             cam(at(0.86, 0.2, 0.02), at(0, 0.11, -0.01), 29, 0, h),
@@ -823,9 +825,9 @@ export function gears(s) {
       [
         RIDE,
         (k) => {
-          if (k.mem.a === undefined) k.mem.a = wheel ? wheel.rotation.z : 0
-          const a = 1.16 + (wheel ? wheel.rotation.z - k.mem.a : -k.r * 0.3),
-            p = [
+          if (k.mem.angle === undefined) k.mem.angle = wheel ? wheel.rotation.z : 0
+          const a = 1.16 + (wheel ? wheel.rotation.z - k.mem.angle : -k.r * 0.3),
+            p: Vec3 = [
               BIG[0] + Math.cos(a) * (RIM + 0.26),
               BIG[1] + Math.sin(a) * (RIM + 0.26),
               BIG[2] + 0.32 + 0.75 * Math.max(0, 1.16 - a),
@@ -887,7 +889,7 @@ export function gears(s) {
       ],
     ],
   }
-  function shower(q, k) {
+  function shower(q: Scene, k: number) {
     const p = add(bite, [0, 0.1, 0.2])
     q.sparks(p, [0.35 * f, 0.9, 0.7], 0.7 * k, 0.3)
     q.sparks(p, [-0.45 * f, 0.7, 0.8], 0.5 * k, 0.25)

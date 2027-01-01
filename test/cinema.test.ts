@@ -636,7 +636,9 @@ for (const id of Object.keys(ENDS))
 test('effects of a scene nobody sees: every name can be called, only the rain is passed on', () => {
   const rain = [],
     fx = quietFx({ rain: (...a) => rain.push(a), dust: () => assert.fail('nobody sees this') }),
-    text = readFileSync(new URL('../src/cinema/recorded_finish.ts', import.meta.url), 'utf8')
+    text = ['cuts', 'gears', 'furnace', 'breaker']
+      .map((id) => readFileSync(new URL(`../src/cinema/recorded_${id}.ts`, import.meta.url), 'utf8'))
+      .join('\n')
   const names = new Set([...text.matchAll(/world\.fx\.(\w+)/g)].map((m) => m[1]))
   assert.ok(names.size > 3)
   for (const n of names) assert.doesNotThrow(() => fx[n](1, { amount: 1 }), n)

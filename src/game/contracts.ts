@@ -1,12 +1,12 @@
 import type { Audio } from '../audio/index.ts'
-import type { SceneWorld as CinemaWorld } from './services.ts'
-import type { Cinema } from './services.ts'
+import type { CinemaWorld } from '../cinema/scene.ts'
+import type { Cinema } from '../cinema/index.ts'
 import type { Events } from '../events.ts'
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
 import type { MatchOptions } from '../sim/types.ts'
 import type { UI } from '../ui/index.ts'
-import type { World } from './services.ts'
+import type { World } from '../view/world.ts'
 import type { createArenas } from './arenas.ts'
 import type { Input } from './input.ts'
 import type { ArcadeHost } from './online.ts'
@@ -75,7 +75,7 @@ export interface GameUI extends Support<
   touch?: Pick<UI['touch'], 'show' | 'on'>
 }
 
-type GameStage = CinemaWorld['stage']
+type GameStage = Omit<CinemaWorld['stage'], 'crowd'>
 
 export interface GameWorld
   extends
@@ -103,6 +103,7 @@ export interface GameWorld
       | 'others'
     > {
   stage: GameStage | (GameStage & { crowd(name: string, amount: number): void })
+  fx: CinemaWorld['fx'] & Pick<World['fx'], 'clear' | 'shots' | 'block' | 'parry' | 'wall' | 'burst'>
   guests?: World['guests'] | null
 }
 
@@ -150,6 +151,6 @@ export interface FlowOptions extends Pick<GameOptions, 'ui' | 'audio' | 'events'
   shots: ReturnType<typeof createShots>
   boxes: ReturnType<typeof createBoxes>
   cinema: Cinema
-  face(side: number): number | undefined
+  face: (side: number) => number | undefined
   score?: (value: number) => void
 }

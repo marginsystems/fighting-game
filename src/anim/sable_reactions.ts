@@ -1,5 +1,13 @@
-import type { ClipLibrary } from './pose.ts'
-import { back } from './pose.ts'
+import { SABLE_DAZE } from './sable_poses.ts'
+import type { ClipLibrary, Pose } from './pose.ts'
+import { back, fallen } from './pose.ts'
+
+const DAZED: Pose = {
+  from: 'hurt',
+  ...SABLE_DAZE,
+  pL: [0.2, -0.08, 20, 0, 0, 4],
+  pR: [-0.2, 0.1, 64, 0, 0, 4],
+}
 
 export const REACTIONS = {
   hitHigh: {
@@ -315,7 +323,7 @@ export const REACTIONS = {
         },
         'io',
       ],
-      [100, { from: 'lying', root: [0, 0, 0], tip: -92 }, 'io'],
+      [100, fallen, 'io'],
     ],
   },
   wall: {
@@ -458,24 +466,7 @@ export const REACTIONS = {
   daze: {
     loop: true,
     keys: [
-      [
-        0,
-        {
-          from: 'hurt',
-          root: [-0.02, -0.13, 0],
-          turn: [58, 8, 4],
-          waist: [0, 6, 0],
-          chest: [0, 12, 3],
-          neck: [0, 6, 0],
-          head: [26, 26, 14],
-          aL: [0.93, -80, 20, 20],
-          hL: ['relax', 30, 0, 0],
-          aR: [0.93, -84, 70, 20],
-          hR: ['relax', 30, 0, 0],
-          pL: [0.2, -0.08, 20, 0, 0, 4],
-          pR: [-0.2, 0.1, 64, 0, 0, 4],
-        },
-      ],
+      [0, DAZED],
       [
         34,
         {
@@ -500,25 +491,7 @@ export const REACTIONS = {
         },
         'soft',
       ],
-      [
-        84,
-        {
-          from: 'hurt',
-          root: [-0.02, -0.13, 0],
-          turn: [58, 8, 4],
-          waist: [0, 6, 0],
-          chest: [0, 12, 3],
-          neck: [0, 6, 0],
-          head: [26, 26, 14],
-          aL: [0.93, -80, 20, 20],
-          hL: ['relax', 30, 0, 0],
-          aR: [0.93, -84, 70, 20],
-          hR: ['relax', 30, 0, 0],
-          pL: [0.2, -0.08, 20, 0, 0, 4],
-          pR: [-0.2, 0.1, 64, 0, 0, 4],
-        },
-        'soft',
-      ],
+      [84, DAZED, 'soft'],
     ],
   },
 } satisfies ClipLibrary['CLIPS']

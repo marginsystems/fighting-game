@@ -1,15 +1,22 @@
-// @ts-nocheck
+import type { CameraShot } from './shots.ts'
+import type { CinemaWorld } from './scene.ts'
 import { clamp, smooth } from '../math.ts'
 import { orbit } from './shots.ts'
 
 export function canCircle(
-  { stage, director },
+  {
+    stage,
+    director,
+  }: {
+    stage: Pick<CinemaWorld['stage'], 'place'>
+    director: Pick<CinemaWorld['director'], 'calm'> & { cam: Pick<CinemaWorld['director']['cam'], 'aspect'> }
+  },
   reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
-) {
+): boolean {
   return !reduce && (stage?.place ?? 'foundry') === 'foundry' && director.calm >= 0.5 && director.cam.aspect >= 1.55
 }
 
-export function passes(x, seconds, circle) {
+export function passes(x: number, seconds: number, circle: boolean): CameraShot {
   if (!circle)
     return orbit([x, 1.1, 0], -58 + seconds * 30, -6 + seconds * 2.2, 3.55 - seconds * 0.16, 38, 5 - seconds * 1.8)
   const t = clamp(seconds / 2.7)
