@@ -1,10 +1,19 @@
-// @ts-nocheck
+import { createEvents, type HitEvent } from '../../src/events.ts'
+interface FrameCount {
+  n: number
+  cut: number
+  much: number
+  head: number
+  feet: number
+  side: number
+  worst: number
+}
 import * as THREE from 'three'
 import { Director, HEAD } from '../../src/view/camera.ts'
 import { Match } from '../../src/sim/match.ts'
 import { DT } from '../../src/sim/limits.ts'
 import { away } from '../../src/sim/fighter.ts'
-import { Skills } from '../../src/view/skills.ts'
+import { SkillCamera } from '../../src/view/skills.ts'
 import { createAI } from '../../src/game/ai.ts'
 
 const [rounds = 600, aspect = 16 / 9] = process.argv.slice(2).map(Number),
@@ -13,42 +22,42 @@ const [rounds = 600, aspect = 16 / 9] = process.argv.slice(2).map(Number),
   was = new THREE.Vector3(),
   way = new THREE.Vector3(),
   old = new THREE.Vector3()
-const TALL = { down: 0.5, float: 1.5, crouch: 1.4 },
-  KINDS = {},
+const TALL: Record<string, number> = { down: 0.5, float: 1.5, crouch: 1.4 },
+  KINDS: Record<string, FrameCount> = {},
   N = { pictures: 0, whole: 0, swings: 0, knocks: 0, rolled: 0, side: 0 },
   tall = [],
   speed = [],
   jolt = []
 for (let n = 0; n < rounds; n++) {
-  const who = n % 2 ? ['mako', 'sable'] : ['sable', 'mako'],
+  const who: [string, string] = n % 2 ? ['mako', 'sable'] : ['sable', 'mako'],
     level = 2 + (n % 3) * 2,
     d = new Director(aspect),
-    skills = new Skills({ cast: [] }),
-    P = createAI({ who: who[0], level, seed: n * 2 + 1 }),
-    Q = createAI({ who: who[1], level, seed: n * 7 + 3 })
-  let struck = null,
+    skills = new SkillCamera(),
+    P = createAI({ level, seed: n * 2 + 1 }),
+    Q = createAI({ level, seed: n * 7 + 3 })
+  let struck: HitEvent | null = null,
     last = 0,
     scene = 0
-  const m = new Match(...who, {
-    send(k, e) {
-      if (k === 'hit') {
-        const p = { light: 0.3, medium: 0.5, heavy: 0.8, crush: 1 }[e.kind] || 0.5
-        if (p > 0.5) d.blow(e.dir || 1, p)
-        if (!e.scene && !e.last) d.combo(e.combo || 0, e.dir || 1)
-        struck = e
-        if (e.counter) d.lean({ x: e.x, y: e.y, power: 1.5, time: 0.42, dir: e.dir })
-        else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead)
-          d.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? 0.8 : 0.5, time: 0.16, dir: 0 })
-      } else if (k === 'slow' && e.why === 'counter' && struck?.counter && !struck.last) {
-        if (d.swing(struck)) N.swings++
-      } else if (k === 'slam') d.quake(e.power || 0.5)
-      else if (k === 'wall') d.quake(1)
-      else if (k === 'ko') {
-        N.knocks++
-        const f = m.f[e.side]
-        d.knock({ body: () => [f.x, f.y + (f.state === 'down' ? 0.18 : 0.95)], dir: e.x < 0 ? 1 : -1 })
-      }
-    },
+  const events = createEvents(),
+    m = new Match(...who, events)
+  events.on('*', (...[e, k]) => {
+    if (k === 'hit') {
+      const p = { light: 0.3, solid: 0.5, lash: 0.5, heavy: 0.8, crush: 1 }[e.kind]
+      if (p > 0.5) d.blow(e.dir || 1, p)
+      if (!e.scene && !e.last) d.combo(e.combo || 0, e.dir || 1)
+      struck = e
+      if (e.counter) d.lean({ x: e.x, y: e.y, power: 1.5, time: 0.42, dir: e.dir })
+      else if ((e.kind === 'heavy' || e.kind === 'crush') && !e.dead)
+        d.lean({ x: e.x, y: e.y, power: e.kind === 'crush' ? 0.8 : 0.5, time: 0.16, dir: 0 })
+    } else if (k === 'slow' && e.why === 'counter' && struck?.counter && !struck.last) {
+      if (d.swing(struck)) N.swings++
+    } else if (k === 'slam') d.quake(e.power || 0.5)
+    else if (k === 'wall') d.quake(1)
+    else if (k === 'ko') {
+      N.knocks++
+      const f = m.f[e.side]
+      d.knock({ body: () => [f.x, f.y + (f.state === 'down' ? 0.18 : 0.95)], dir: e.x < 0 ? 1 : -1 })
+    }
   })
   m.start(1)
   m.fight()
@@ -69,7 +78,7 @@ for (let n = 0; n < rounds; n++) {
       worst: 0,
     })
     let out = 0,
-      where = ''
+      where: 'side' | 'head' | 'feet' = 'side'
     K.n++
     N.pictures++
     for (const f of m.f)
@@ -110,11 +119,11 @@ for (let n = 0; n < rounds; n++) {
     if (eye.z <= 0) N.side++
   }
 }
-const at = (a, q) => {
+const at = (a: number[], q: number) => {
     a.sort((x, y) => x - y)
     return a[Math.min(a.length - 1, Math.floor(a.length * q))]
   },
-  pct = (x, of = N.pictures) => ((100 * x) / of).toFixed(2) + ' %'
+  pct = (x: number, of = N.pictures) => ((100 * x) / of).toFixed(2) + ' %'
 console.log(`${rounds} rounds at ${aspect.toFixed(2)}, ${N.pictures} pictures
 both fighters whole in the picture     ${pct(N.whole)}
 height of a fighter in the picture     ${(100 * at(tall, 0.5)).toFixed(0)} % in the middle, ${(100 * at(tall, 0.05)).toFixed(0)} to ${(100 * at(tall, 0.95)).toFixed(0)} % in nine of ten pictures

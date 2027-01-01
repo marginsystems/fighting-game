@@ -437,6 +437,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/fx/pictures.ts
 
+- `PictureRenderer` supplies only the event target used to restore a texture. A test without a canvas can pass null.
 - The pictures of the effects. Each one is unpacked beside the main thread and laid on the graphics card as soon as it is there. After that only the small file stays in memory, for the day the browser takes the card away. const p = picture(gl, url, use) use(texture) gets it with the numbers in its red channel, now and once more after every lost card. What use does with it has to be done when it returns await p.ready true, or false when the file did not come: one effect stays away then, and the game goes on
 - `imageOrientation`: what is unpacked already can no longer be turned over on its way to the card
 - `can`: can this browser unpack beside the main thread, and does it know every wish? It reads those it knows and leaves out the others without a word
@@ -504,6 +505,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `grain`: soft unevenness that repeats without a seam: three numbers a place, four sizes of waves
 - `Smoke.constructor.far`: where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it. Where it thins out, that distance slides back to the wall as far as the wall is seen through it
 - `Smoke.constructor.draw`: the genuine way to draw. While the game builds its shaders ahead of time everything that is drawn is left out (view/ahead.ts), and on a slow line the pictures come just then: the book stayed empty, and the whole game had neither fire nor smoke
+- The smoke renderer exposes only the operations needed to prepare and draw an atlas. Its test fails on a draw attempt when both images are missing.
 - `createPress`: what lays the pictures into the sheets. Its program is asked for when the smoke is made: when the files come, a hundred others stand in the line, and the page stood still behind them for two seconds. It goes when both files are decided, loaded or not, and again after each time the card was away
 - `Smoke.pack.from`: 0 how much there is, 1 how it is lit from six sides
 - `Smoke.add`:

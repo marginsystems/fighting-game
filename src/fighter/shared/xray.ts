@@ -17,8 +17,6 @@ import { uniforms } from './uniforms.ts'
 import * as THREE from 'three'
 import { add, sub, mad, rot, dot, cross, unit, len, qmul, qinv, qaxis, qz, clamp, smooth, chance } from '../../math.ts'
 
-export { load }
-
 interface Region {
   a: number
   oa: Vec3

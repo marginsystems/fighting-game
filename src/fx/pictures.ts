@@ -1,5 +1,4 @@
 import { again, support } from '../pictures.ts'
-import type { WebGLRenderer } from 'three'
 import type { Texture } from 'three'
 import * as THREE from 'three'
 
@@ -21,8 +20,12 @@ async function fetched(url: string) {
 }
 const usual = async (url: string) => new THREE.ImageLoader().loadAsync(url)
 
+export interface PictureRenderer {
+  domElement: EventTarget | null
+}
+
 export function picture(
-  gl: WebGLRenderer | undefined,
+  gl: PictureRenderer | undefined,
   url: string,
   use: (t: Texture) => void,
 ): { ready: Promise<boolean>; dispose(): void } {

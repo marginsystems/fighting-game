@@ -78,6 +78,8 @@ Several test doubles relied on values that the game never receives. The audio fi
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
-## Further work
+## Tools and checks
 
-Release scripts need the same checks as the runtime.
+The capture tools share browser setup and argument parsing. Asset readers check the parts of a file they use before handing them to the game. The public build runs without a private roster. Its size budget catches an accidentally bundled cast, but the release archive still needs a separate inventory check.
+
+The project checks types, lint, source length, imports, unused code, duplication and formatting before the tests and production build. A warning from the linter fails the check. The source check rejects a plain JavaScript file or a test outside the suite. Review the choices that affect combat separately and change the replay revision if the rules change.

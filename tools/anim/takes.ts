@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createServer } from 'node:http'
 import { createWriteStream } from 'node:fs'
 import { join, basename } from 'node:path'
@@ -9,7 +8,7 @@ let left = 2
 const server = createServer((q, a) => {
   a.setHeader('Access-Control-Allow-Origin', 'http://localhost:5251')
   if (q.method !== 'POST') return a.end()
-  const name = basename(q.url)
+  const name = basename(q.url ?? '')
   if (!/^[a-z]+-takes\.bin$/.test(name)) {
     a.statusCode = 400
     return a.end()

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { lerp, smooth } from '../math.ts'
 import { HEAD, SHARED } from './glsl.ts'
 import { Pool, grid, layer } from './pool.ts'
-import { picture } from './pictures.ts'
+import { picture, type PictureRenderer } from './pictures.ts'
 
 export const BURST = { first: 0, last: 23, pace: 0.571 },
   FLAME = { first: 0, last: 23, pace: 1.7 },
@@ -133,8 +133,16 @@ function grain(r: (v: unknown, k: number) => number, n = 128) {
   return t
 }
 
+interface SmokeRenderer
+  extends
+    PictureRenderer,
+    Direct,
+    Pick<WebGLRenderer, 'getRenderTarget' | 'setRenderTarget' | 'toneMapping' | 'render'> {
+  compile?(scene: THREE.Scene, camera: THREE.OrthographicCamera): void
+}
+
 interface SmokeOptions {
-  renderer?: WebGLRenderer
+  renderer?: SmokeRenderer
   quality: string
   count?: number
   base: string
@@ -155,15 +163,16 @@ interface Puff {
 type Direct = { renderBufferDirect: WebGLRenderer['renderBufferDirect'] }
 type Press = ReturnType<typeof createPress>
 function createPress() {
-  const m = new THREE.ShaderMaterial({
+  const uniforms = {
+      tSrc: new THREE.Uniform<Texture | null>(null),
+      uIn: { value: new THREE.Vector2(1, 2) },
+      uRow: { value: 0 },
+    },
+    m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: FULL,
       fragmentShader: PACK,
-      uniforms: {
-        tSrc: { value: null as Texture | null },
-        uIn: { value: new THREE.Vector2(1, 2) },
-        uRow: { value: 0 },
-      },
+      uniforms,
       depthTest: false,
       depthWrite: false,
     }),
@@ -173,7 +182,7 @@ function createPress() {
   q.frustumCulled = false
   scene.add(q)
   return {
-    m,
+    uniforms,
     scene,
     cam,
     dispose() {
@@ -284,19 +293,19 @@ export class Smoke {
       this.full = there.every(Boolean)
     })
   }
-  pack(gl: WebGLRenderer, { m, scene, cam }: Press, file: Texture, from: number): void {
+  pack(gl: SmokeRenderer, { uniforms, scene, cam }: Press, file: Texture, from: number): void {
     const was = gl.getRenderTarget(),
       tone = gl.toneMapping
     gl.toneMapping = THREE.NoToneMapping
     const direct: Direct = gl,
       way = direct.renderBufferDirect
     if (this.draw) gl.renderBufferDirect = this.draw
-    m.uniforms.tSrc.value = file
-    m.uniforms.uIn.value.set(from ? 3 : 1, 2)
+    uniforms.tSrc.value = file
+    uniforms.uIn.value.set(from ? 3 : 1, 2)
     try {
       this.book.forEach((t, i: number) => {
         if (!!i !== !!from) return
-        m.uniforms.uRow.value = Math.max(0, i - 1)
+        uniforms.uRow.value = Math.max(0, i - 1)
         gl.setRenderTarget(t)
         gl.render(scene, cam)
       })

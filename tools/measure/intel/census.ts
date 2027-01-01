@@ -1,14 +1,74 @@
-// @ts-nocheck
-;(() => {
-  const P = WebGL2RenderingContext.prototype,
-    link = P.linkProgram
+import type { Material, Object3D, WebGLRenderTarget } from 'three'
+interface Depth {
+  w: number
+  h: number
+  z: Float32Array
+}
+type Indices = Uint32Array | Uint16Array | Uint8Array
+interface Raster {
+  vx: number
+  vy: number
+  vw: number
+  vh: number
+  test: boolean
+  func: number
+  write: boolean
+  cullFront: boolean
+  cullBack: boolean
+  dropFront: boolean
+}
+interface Source {
+  pass: string
+  part: string
+  mat: string
+  prog: number
+  order?: number
+  text?: Material
+}
+export interface Draw extends Source {
+  tris: number
+  front: number
+  seen: number
+  run: number
+  off?: boolean
+}
+export interface Shader {
+  id: number
+  name: string
+  type: string
+  vert: string
+  frag: string
+}
+interface Options {
+  only?: string[]
+  draw?: () => void
+  best?: boolean
+}
+declare global {
+  interface Window {
+    census: { take(options?: Options): Draw[]; shaders(): Shader[] }
+  }
+}
+export function installCensus(): void {
+  const P = WebGL2RenderingContext.prototype
+  const programs: { linkProgram: (this: WebGL2RenderingContext, p: WebGLProgram) => void } = P
+  const link = programs.linkProgram
+  function rect(data: unknown): Int32Array {
+    if (!(data instanceof Int32Array) || data.length !== 4)
+      throw new Error('Expected a four-component viewport or scissor')
+    return data
+  }
+  function colourOff(data: unknown): boolean {
+    if (!Array.isArray(data) || typeof data[0] !== 'boolean') throw new Error('Expected a WebGL color write mask')
+    return !data[0]
+  }
   P.linkProgram = function (p) {
     const s = this.getAttachedShaders(p) || []
     if (
       !s.some(
         (x) =>
           this.getShaderParameter(x, this.SHADER_TYPE) === this.VERTEX_SHADER &&
-          /gl_Position/.test(this.getShaderSource(x)),
+          /gl_Position/.test(this.getShaderSource(x) ?? ''),
       )
     )
       return link.call(this, p)
@@ -22,9 +82,9 @@
       [-0.375, 0.125],
       [0.125, 0.375],
     ],
-    deep = new Map(),
+    deep = new Map<string, Depth>(),
     TILE = 16
-  const depthOf = (key, w, h) => {
+  const depthOf = (key: string, w: number, h: number) => {
     let d = deep.get(key)
     if (!d || d.w !== w || d.h !== h) {
       d = { w, h, z: new Float32Array(w * h * 4) }
@@ -33,32 +93,52 @@
     return d
   }
 
-  function corners(c, many, copies) {
-    const keep = [c.getParameter(c.TRANSFORM_FEEDBACK_BINDING), c.getParameter(c.TRANSFORM_FEEDBACK_BUFFER_BINDING)],
+  function corners(c: WebGL2RenderingContext, many: number, copies: number) {
+    const previousFeedback: unknown = c.getParameter(c.TRANSFORM_FEEDBACK_BINDING),
+      previousBuffer: unknown = c.getParameter(c.TRANSFORM_FEEDBACK_BUFFER_BINDING),
+      discard = c.isEnabled(c.RASTERIZER_DISCARD),
       tf = c.createTransformFeedback(),
       b = c.createBuffer(),
       out = new Float32Array(many * copies * 4)
-    c.bindTransformFeedback(c.TRANSFORM_FEEDBACK, tf)
-    c.bindBuffer(c.TRANSFORM_FEEDBACK_BUFFER, b)
-    c.bufferData(c.TRANSFORM_FEEDBACK_BUFFER, out.byteLength, c.STREAM_READ)
-    c.bindBufferBase(c.TRANSFORM_FEEDBACK_BUFFER, 0, b)
-    c.enable(c.RASTERIZER_DISCARD)
-    c.beginTransformFeedback(c.POINTS)
-    if (copies > 1) P.drawArraysInstanced.call(c, c.POINTS, 0, many, copies)
-    else P.drawArrays.call(c, c.POINTS, 0, many)
-    c.endTransformFeedback()
-    c.disable(c.RASTERIZER_DISCARD)
-    c.getBufferSubData(c.TRANSFORM_FEEDBACK_BUFFER, 0, out)
-    c.bindBufferBase(c.TRANSFORM_FEEDBACK_BUFFER, 0, null)
-    c.bindTransformFeedback(c.TRANSFORM_FEEDBACK, keep[0])
-    c.bindBuffer(c.TRANSFORM_FEEDBACK_BUFFER, keep[1])
-    c.deleteTransformFeedback(tf)
-    c.deleteBuffer(b)
+    try {
+      if (!tf || !b) throw new Error('Transform feedback allocation failed')
+      c.bindTransformFeedback(c.TRANSFORM_FEEDBACK, tf)
+      c.bindBuffer(c.TRANSFORM_FEEDBACK_BUFFER, b)
+      c.bufferData(c.TRANSFORM_FEEDBACK_BUFFER, out.byteLength, c.STREAM_READ)
+      c.bindBufferBase(c.TRANSFORM_FEEDBACK_BUFFER, 0, b)
+      c.enable(c.RASTERIZER_DISCARD)
+      c.beginTransformFeedback(c.POINTS)
+      try {
+        if (copies > 1) P.drawArraysInstanced.call(c, c.POINTS, 0, many, copies)
+        else P.drawArrays.call(c, c.POINTS, 0, many)
+      } finally {
+        c.endTransformFeedback()
+      }
+      c.getBufferSubData(c.TRANSFORM_FEEDBACK_BUFFER, 0, out)
+    } finally {
+      if (!discard) c.disable(c.RASTERIZER_DISCARD)
+      c.bindTransformFeedback(
+        c.TRANSFORM_FEEDBACK,
+        previousFeedback instanceof WebGLTransformFeedback ? previousFeedback : null,
+      )
+      c.bindBuffer(c.TRANSFORM_FEEDBACK_BUFFER, previousBuffer instanceof WebGLBuffer ? previousBuffer : null)
+      c.deleteTransformFeedback(tf)
+      c.deleteBuffer(b)
+    }
     return out
   }
 
-  function lay(d, at, idx, copies, step, s, box, looks) {
-    const { w, h, z } = d,
+  function lay(
+    d: Depth,
+    at: Float32Array,
+    idx: Indices,
+    copies: number,
+    step: number,
+    s: Raster,
+    box: [number, number, number, number],
+    looks: number,
+  ) {
+    const { w, z } = d,
       r = { tris: 0, front: 0, seen: 0, run: 0 },
       X = new Float64Array(9),
       Y = new Float64Array(9),
@@ -72,14 +152,14 @@
     let seen = 0,
       run = 0
     const [x0, y0, x1, y1] = box,
-      tri = (a, b, c_) => {
-        let ax = X[a],
+      tri = (a: number, b: number, c_: number) => {
+        const ax = X[a],
           ay = Y[a],
-          bx = X[b],
+          az = Z[a]
+        let bx = X[b],
           by = Y[b],
           cx = X[c_],
           cy = Y[c_],
-          az = Z[a],
           bz = Z[b],
           cz = Z[c_],
           area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
@@ -118,7 +198,7 @@
           own0 = e0x < 0 || (e0x === 0 && e0y < 0),
           own1 = e1x < 0 || (e1x === 0 && e1y < 0),
           own2 = e2x < 0 || (e2x === 0 && e2y < 0)
-        let any = false
+        let covered = false
         for (let ty = ly; ty <= hy; ty += TILE)
           for (let tx = lx; tx <= hx; tx += TILE) {
             if (
@@ -177,13 +257,13 @@
                 }
                 if (block) {
                   run += 4
-                  any = true
+                  covered = true
                 }
               }
           }
-        return any
+        return covered
       }
-    const poly = [],
+    const poly: number[][] = [],
       n = idx.length
     let base = 0
     for (let k = 0; k < copies; k++, base += step)
@@ -196,7 +276,7 @@
           w1 = at[b + 3],
           w2 = at[c_ + 3],
           near = [at[a + 2] + w0, at[b + 2] + w1, at[c_ + 2] + w2]
-        const put = (j, x, y, zz, ww) => {
+        const put = (j: number, x: number, y: number, zz: number, ww: number) => {
           X[j] = ((x / ww) * 0.5 + 0.5) * s.vw + s.vx
           Y[j] = ((y / ww) * 0.5 + 0.5) * s.vh + s.vy
           Z[j] = (zz / ww) * 0.5 + 0.5
@@ -220,10 +300,10 @@
               poly.push([0, 1, 2, 3].map((o) => at[p + o] + (at[q + o] - at[p + o]) * t))
             }
           }
-          let any = false
+          let covered = false
           poly.forEach((p, j) => put(j, p[0], p[1], p[2], Math.max(p[3], 1e-6)))
-          for (let j = 1; j + 1 < poly.length; j++) any = tri(0, j, j + 1) || any
-          if (any) r.front++
+          for (let j = 1; j + 1 < poly.length; j++) covered = tri(0, j, j + 1) || covered
+          if (covered) r.front++
         }
       }
     r.seen = seen
@@ -231,20 +311,20 @@
     return r
   }
 
-  const partOf = (m) => {
+  const partOf = (m: Object3D) => {
     const w = window.world,
       list = []
-    for (let p = m; p; p = p.parent) list.push(p.name || '')
+    for (let p: Object3D | null = m; p; p = p.parent) list.push(p.name || '')
     for (const h of w.cast)
-      for (let p = m; p; p = p.parent)
-        if (p === h.body.group || p === h.body.shade) return `${h.id} ${m.name || 'part'}`
-    for (let p = m; p; p = p.parent) {
+      for (let p: Object3D | null = m; p; p = p.parent)
+        if (p === h.body.group || ('shade' in h.body && p === h.body.shade)) return `${h.id} ${m.name || 'part'}`
+    for (let p: Object3D | null = m; p; p = p.parent) {
       if (p === w.fx.group) return `effects ${m.name}`
       if (p === w.stage.group) return `stage ${m.name || list.find(Boolean)}`
     }
     return list.find(Boolean) || m.type
   }
-  const passOf = (t) => {
+  const passOf = (t: WebGLRenderTarget | null) => {
     const p = window.world.post,
       o = p.optics
     if (!t) return 'screen'
@@ -255,7 +335,7 @@
     if (p.motion && t === p.motion.map) return 'motion'
     if (p.motion?.tiles.includes(t)) return 'motion tiles'
     if (p.levels.includes(t)) return 'glow'
-    for (const k of ['a', 'b', 'half', 'mid', 'bend', 'ldr', 'out'])
+    for (const k of ['a', 'b', 'half', 'mid', 'bend', 'ldr', 'out'] as const)
       if (t === p[k])
         return { a: 'creases', b: 'creases', half: 'lens', mid: 'join', bend: 'warp', ldr: 'last step', out: 'edges' }[
           k
@@ -264,37 +344,42 @@
   }
 
   window.census = {
-    take({ only = ['main', 'mirror', 'motion'], draw = () => window.world.render(), best = false } = {}) {
+    take({ only = ['main', 'mirror', 'motion'], draw = () => window.world.render(), best = false }: Options = {}) {
       const gl = window.world.gl,
-        c = gl.getContext(),
-        real = gl.renderBufferDirect,
-        list = []
-      let now = null
-      const bufs = new Map()
-      for (const h of window.world.cast) h.body.lamps?.ready?.(h.body)
+        context = gl.getContext(),
+        original = Object.getOwnPropertyDescriptor(gl, 'renderBufferDirect'),
+        real = gl.renderBufferDirect.bind(gl),
+        list: Draw[] = []
+      if (!(context instanceof WebGL2RenderingContext)) throw new Error('Need WebGL 2')
+      const c = context
+      let now: Source | null = null
+      const bufs = new Map<WebGLBuffer, Indices>(),
+        autoReset = gl.info.autoReset
+      for (const h of window.world.cast) if ('lamps' in h.body) h.body.lamps.ready(h.body)
       gl.info.autoReset = false
-      const wrap = (name, many, first, copies, type, indexed) => {
+      const wrap = (many: number, first: number, copies: number, type: number, indexed: boolean) => {
         const t = gl.getRenderTarget(),
           w = t ? t.width : c.drawingBufferWidth,
           h = t ? t.height : c.drawingBufferHeight,
           one = now || { pass: passOf(t), part: '?', mat: '?', prog: -1 }
-        const rec = { ...one, tris: (many / 3) * copies, front: 0, seen: 0, run: 0 }
+        const rec: Draw = { ...one, tris: (many / 3) * copies, front: 0, seen: 0, run: 0 }
         list.push(rec)
         if (!only.includes(one.pass)) {
           if (/^full/.test(one.part)) {
-            const v = c.getParameter(c.VIEWPORT)
+            const v = rect(c.getParameter(c.VIEWPORT))
             rec.seen = rec.run = v[2] * v[3]
           }
           return
         }
-        let idx
+        let idx: Indices
         if (indexed) {
-          const b = c.getParameter(c.ELEMENT_ARRAY_BUFFER_BINDING),
-            size = type === c.UNSIGNED_INT ? 4 : 2
+          const b: unknown = c.getParameter(c.ELEMENT_ARRAY_BUFFER_BINDING),
+            size = type === c.UNSIGNED_INT ? 4 : type === c.UNSIGNED_SHORT ? 2 : 1
+          if (!(b instanceof WebGLBuffer)) throw new Error('Missing index buffer')
           let all = bufs.get(b)
           if (!all) {
-            const n = c.getBufferParameter(c.ELEMENT_ARRAY_BUFFER, c.BUFFER_SIZE)
-            all = size === 4 ? new Uint32Array(n / 4) : new Uint16Array(n / 2)
+            const n = Number(c.getBufferParameter(c.ELEMENT_ARRAY_BUFFER, c.BUFFER_SIZE))
+            all = size === 4 ? new Uint32Array(n / 4) : size === 2 ? new Uint16Array(n / 2) : new Uint8Array(n)
             c.getBufferSubData(c.ELEMENT_ARRAY_BUFFER, 0, all)
             bufs.set(b, all)
           }
@@ -303,19 +388,19 @@
         let top = 0
         for (let i = 0; i < idx.length; i++) if (idx[i] > top) top = idx[i]
         const at = corners(c, top + 1, copies),
-          v = c.getParameter(c.VIEWPORT),
-          sc = c.isEnabled(c.SCISSOR_TEST) ? c.getParameter(c.SCISSOR_BOX) : [0, 0, w, h],
+          v = rect(c.getParameter(c.VIEWPORT)),
+          sc = c.isEnabled(c.SCISSOR_TEST) ? rect(c.getParameter(c.SCISSOR_BOX)) : [0, 0, w, h],
           cull = c.isEnabled(c.CULL_FACE),
-          face = c.getParameter(c.CULL_FACE_MODE),
+          face = Number(c.getParameter(c.CULL_FACE_MODE)),
           ccw = c.getParameter(c.FRONT_FACE) === c.CCW
-        const s = {
+        const s: Raster = {
           vx: v[0],
           vy: v[1],
           vw: v[2],
           vh: v[3],
           test: c.isEnabled(c.DEPTH_TEST),
-          func: c.getParameter(c.DEPTH_FUNC),
-          write: c.getParameter(c.DEPTH_WRITEMASK),
+          func: Number(c.getParameter(c.DEPTH_FUNC)),
+          write: Boolean(c.getParameter(c.DEPTH_WRITEMASK)),
           cullFront: cull && face !== c.BACK,
           cullBack: cull && face !== c.FRONT,
           dropFront: false,
@@ -333,20 +418,26 @@
             [Math.max(0, sc[0]), Math.max(0, sc[1]), Math.min(w, sc[0] + sc[2]), Math.min(h, sc[1] + sc[3])],
             t?.samples ? 4 : 1,
           ),
-          { off: !c.getParameter(c.COLOR_WRITEMASK)[0] },
+          { off: colourOff(c.getParameter(c.COLOR_WRITEMASK)) },
         )
       }
+      const saved = new Map(
+        ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'clear'].map((k) => [
+          k,
+          Object.getOwnPropertyDescriptor(c, k),
+        ]),
+      )
       c.drawElements = function (m, n, t, o) {
-        if (m === c.TRIANGLES) wrap('e', n, o, 1, t, true)
+        if (m === c.TRIANGLES) wrap(n, o, 1, t, true)
       }
       c.drawArrays = function (m, o, n) {
-        if (m === c.TRIANGLES) wrap('a', n, o, 1, 0, false)
+        if (m === c.TRIANGLES) wrap(n, o, 1, 0, false)
       }
       c.drawElementsInstanced = function (m, n, t, o, k) {
-        if (m === c.TRIANGLES && k) wrap('ei', n, o, k, t, true)
+        if (m === c.TRIANGLES && k) wrap(n, o, k, t, true)
       }
       c.drawArraysInstanced = function (m, o, n, k) {
-        if (m === c.TRIANGLES && k) wrap('ai', n, o, k, 0, false)
+        if (m === c.TRIANGLES && k) wrap(n, o, k, 0, false)
       }
       c.clear = function (bits) {
         if (bits & c.DEPTH_BUFFER_BIT && !best) {
@@ -363,14 +454,21 @@
           pass: passOf(gl.getRenderTarget()),
           part: flat ? 'full picture' : partOf(o),
           mat: m.name || m.type,
+          prog: -1,
           text: m,
           order: o.renderOrder,
         }
         try {
-          real.call(gl, cam, scene, g, m, o, group)
+          real(cam, scene, g, m, o, group)
         } finally {
           for (let i = list.length - 1; i >= 0 && list[i].text === m; i--) {
-            list[i].prog = gl.properties.get(m).currentProgram?.id ?? -1
+            const props = gl.properties.get(m)
+            const program =
+              props && typeof props === 'object' && 'currentProgram' in props ? props.currentProgram : null
+            list[i].prog =
+              program && typeof program === 'object' && 'id' in program && typeof program.id === 'number'
+                ? program.id
+                : -1
             list[i].text = undefined
           }
           now = null
@@ -379,23 +477,26 @@
       try {
         draw()
       } finally {
-        gl.renderBufferDirect = real
-        for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'clear'])
-          delete c[n]
-        gl.info.autoReset = true
+        if (original) Object.defineProperty(gl, 'renderBufferDirect', original)
+        else Reflect.deleteProperty(gl, 'renderBufferDirect')
+        for (const [key, descriptor] of saved) {
+          if (descriptor) Object.defineProperty(c, key, descriptor)
+          else Reflect.deleteProperty(c, key)
+        }
+        gl.info.autoReset = autoReset
       }
       return list
     },
     shaders() {
       const gl = window.world.gl,
         c = gl.getContext()
-      return gl.info.programs.map((p) => ({
+      return (gl.info.programs ?? []).map((p) => ({
         id: p.id,
         name: p.name,
-        type: p.type,
-        vert: c.getShaderSource(p.vertexShader),
-        frag: c.getShaderSource(p.fragmentShader),
+        type: 'type' in p ? String(p.type) : '',
+        vert: c.getShaderSource(p.vertexShader) ?? '',
+        frag: c.getShaderSource(p.fragmentShader) ?? '',
       }))
     },
   }
-})()
+}

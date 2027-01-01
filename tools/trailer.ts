@@ -1,4 +1,20 @@
-// @ts-nocheck
+import type { Cut } from '../dev/trailer.ts'
+import { finite, isList, isRecord } from '../src/data.ts'
+interface Piece {
+  name: string
+  len: number
+  cuts: Cut[]
+}
+function isPiece(value: unknown): value is Piece {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    finite(value.len) &&
+    isList(value.cuts) &&
+    value.cuts.every((row) => isList(row) && row.length === 2 && row.every(finite))
+  )
+}
+import { parseOptions } from './options.ts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -7,7 +23,7 @@ import { chromium } from 'playwright-core'
 const args = process.argv.slice(2),
   out = resolve(args[0]),
   opt = { only: '', sheet: 0, sharp: 1.5, join: '', url: 'http://localhost:5251/index.html?still&muted&demo&go=fight' }
-for (let i = 1; i < args.length; i += 2) opt[args[i].slice(2)] = args[i + 1]
+parseOptions(args.slice(1), opt)
 mkdirSync(out, { recursive: true })
 const every = +opt.sheet,
   RATE = 48000,
@@ -16,7 +32,9 @@ const FIT =
     'scale=1920:1080:flags=lanczos:in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p',
   TAGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
 if (opt.join) {
-  glue(resolve(opt.join), JSON.parse(readFileSync(LIST, 'utf8')))
+  const pieces: unknown = JSON.parse(readFileSync(LIST, 'utf8'))
+  if (!isList(pieces) || !pieces.every(isPiece)) throw new Error('Invalid trailer list')
+  glue(resolve(opt.join), pieces)
   process.exit()
 }
 
@@ -58,18 +76,18 @@ async function capture() {
   const open = async () => {
     await page.goto(opt.url)
     await page.waitForFunction(() => window.game && window.world && window.ready, null, { timeout: 120000 })
-    await page.evaluate(async () => {
+    await page.evaluate(async (path) => {
       await window.ready
       if (!window.sound.muted || window.sound.context) throw new Error('Expected offline sound only')
-      await import('/dev/trailer.ts')
-    })
+      await import(path)
+    }, '/dev/trailer.ts')
   }
   await open()
   const all = await page.evaluate(() =>
-      trailer.ORDER.map((name) => ({
+      window.trailer.ORDER.map((name) => ({
         name,
-        len: trailer.PIECES[name].len,
-        cuts: trailer.PIECES[name].cuts || [[0, trailer.PIECES[name].len]],
+        len: window.trailer.PIECES[name].len,
+        cuts: window.trailer.PIECES[name].cuts || [[0, window.trailer.PIECES[name].len]],
       })),
     ),
     names = opt.only ? opt.only.split(',') : [...all.map((p) => p.name), 'music']
@@ -77,7 +95,7 @@ async function capture() {
     throw new Error('Trailer capture needs the recorded cast. See docs/MOCAP.md.')
   writeFileSync(LIST, JSON.stringify(all))
 
-  const camera = (file) => {
+  const camera = (file: string) => {
     const f = spawn(
       'ffmpeg',
       [
@@ -105,67 +123,101 @@ async function capture() {
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
     )
+    let problem: Error | undefined
+    const stopped = new Promise<number | null>((resolve) => {
+      f.on('error', (error) => {
+        problem = error
+      })
+      f.stdin.on('error', (error) => {
+        problem = error
+      })
+      f.on('close', resolve)
+    })
     return {
-      put: (b) => new Promise((ok) => (f.stdin.write(b) ? ok() : f.stdin.once('drain', ok))),
-      end: () =>
-        new Promise((ok) => {
-          f.on('close', ok)
-          f.stdin.end()
-        }),
+      async put(b: Buffer) {
+        if (problem) throw problem
+        await new Promise<void>((resolve, reject) => {
+          f.stdin.write(b, (error) => {
+            if (error) reject(error)
+            else resolve()
+          })
+        })
+      },
+      async end() {
+        f.stdin.end()
+        const code = await stopped
+        if (problem) throw problem
+        if (code !== 0) throw new Error('Movie encoder exited with ' + code)
+      },
     }
   }
-  async function film(name) {
+  async function film(name: string) {
     if (name === 'music') {
       if (!every)
         writeFileSync(
           join(out, 'music.wav'),
-          Buffer.from(await page.evaluate(async () => (await import('/dev/trailer_music.ts')).score()), 'base64'),
+          Buffer.from(
+            await page.evaluate(async (path) => {
+              const music: unknown = await import(path)
+              const callable = (value: unknown): value is () => unknown => typeof value === 'function'
+              if (!music || typeof music !== 'object' || !('score' in music) || !callable(music.score))
+                throw new Error('Missing soundtrack')
+              const data: unknown = await music.score()
+              if (typeof data !== 'string') throw new Error('No rendered audio')
+              return data
+            }, '/dev/trailer_music.ts'),
+            'base64',
+          ),
         )
       return
     }
     await open()
     const t0 = Date.now(),
-      n = await page.evaluate((x) => trailer.begin(x), name),
+      n = await page.evaluate((x) => window.trailer.begin(x), name),
       reel = every ? null : camera(join(out, `${name}.mp4`))
     let i = 0,
       cut = 0
-    for (;;) {
-      if (await page.evaluate(() => trailer.next())) {
-        if (!every)
+    try {
+      for (;;) {
+        if (await page.evaluate(() => window.trailer.next())) {
+          if (!every)
+            writeFileSync(
+              join(out, `${name}-${cut}.wav`),
+              Buffer.from(await page.evaluate(() => window.trailer.heard()), 'base64'),
+            )
+          cut++
+          if (!(await page.evaluate(() => window.trailer.jump()))) break
+          continue
+        }
+        if (reel) await reel.put(await page.screenshot({ type: 'jpeg', quality: 97 }))
+        else if (i % every === 0)
           writeFileSync(
-            join(out, `${name}-${cut}.wav`),
-            Buffer.from(await page.evaluate(() => trailer.heard()), 'base64'),
+            join(out, `${name}-${String(i).padStart(4, '0')}.jpg`),
+            await page.screenshot({ type: 'jpeg', quality: 80 }),
           )
-        cut++
-        if (!(await page.evaluate(() => trailer.jump()))) break
-        continue
+        i++
       }
-      if (!every) await reel.put(await page.screenshot({ type: 'jpeg', quality: 97 }))
-      else if (i % every === 0)
-        writeFileSync(
-          join(out, `${name}-${String(i).padStart(4, '0')}.jpg`),
-          await page.screenshot({ type: 'jpeg', quality: 80 }),
-        )
-      i++
+    } finally {
+      await reel?.end()
     }
-    await reel?.end()
     console.log(`${name}: ${i} of ${n} pictures, ${cut} cuts, ${((Date.now() - t0) / 1000).toFixed(1)} s`)
   }
 
   for (const name of names) await film(name)
 }
 
-function ffmpeg(...a) {
+function ffmpeg(...a: string[]) {
   const r = spawnSync('ffmpeg', ['-nostdin', '-hide_banner', '-y', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 })
-  if (r.status) throw new Error(r.stderr.slice(-1500))
+  if (r.error) throw r.error
+  if (r.status !== 0) throw new Error(r.stderr.slice(-1500))
   return r.stderr
 }
-function glue(file, all) {
+function glue(file: string, all: Piece[]) {
   const music = join(out, 'music.wav'),
     mix = join(out, 'mix.wav'),
     list = join(out, 'pieces.txt')
   writeFileSync(list, all.map((p) => `file '${join(out, `${p.name}.mp4`)}'`).join('\n'))
-  const sounds = []
+  const sounds: { f: string; at: number; len: number }[] = []
   let at = 0
   for (const p of all) {
     let t = at
@@ -201,13 +253,15 @@ function glue(file, all) {
     String(RATE),
     mix,
   )
-  const loud = JSON.parse(
-      ffmpeg('-i', mix, '-af', 'loudnorm=I=-14:TP=-1:print_format=json', '-f', 'null', '-').match(
-        /\{[^{}]*"input_i"[^{}]*\}/,
-      )[0],
-    ),
-    up = -14 - loud.input_i
-  console.log(`mix ${loud.input_i} LUFS, peak ${loud.input_tp} dB, ${up.toFixed(1)} dB more`)
+  const response = ffmpeg('-i', mix, '-af', 'loudnorm=I=-14:TP=-1:print_format=json', '-f', 'null', '-').match(
+    /\{[^{}]*"input_i"[^{}]*\}/,
+  )?.[0]
+  if (!response) throw new Error('No loudness report from ffmpeg')
+  const loud: unknown = JSON.parse(response)
+  if (!isRecord(loud) || !finite(Number(loud.input_i)) || !finite(Number(loud.input_tp)))
+    throw new Error('Invalid loudness report')
+  const up = -14 - Number(loud.input_i)
+  console.log(`mix ${Number(loud.input_i)} LUFS, peak ${Number(loud.input_tp)} dB, ${up.toFixed(1)} dB more`)
   ffmpeg(
     '-f',
     'concat',

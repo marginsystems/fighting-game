@@ -1,3 +1,4 @@
+import { isRecord } from './src/data.ts'
 import { defineConfig, type Plugin } from 'vite'
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 
@@ -10,7 +11,10 @@ const recordedOnly: Plugin = {
   closeBundle() {
     if (!existsSync('dist/local/manifest.json')) return
     cpSync('recorded/first', 'dist/first', { recursive: true })
-    const own = Object.keys(JSON.parse(readFileSync('dist/local/manifest.json', 'utf8')).fighters || {})
+    const manifest: unknown = JSON.parse(readFileSync('dist/local/manifest.json', 'utf8'))
+    if (!isRecord(manifest) || !isRecord(manifest.fighters)) throw new Error('Invalid fighter manifest')
+    const own = Object.keys(manifest.fighters)
+    if (own.some((id) => !/^[a-zA-Z0-9_-]+$/.test(id))) throw new Error('Invalid fighter id')
     for (const who of own)
       for (const f of [`dist/fighters/${who}`, `dist/fighters/base/${who}.glb`])
         rmSync(f, { recursive: true, force: true })

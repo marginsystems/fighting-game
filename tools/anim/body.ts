@@ -1,5 +1,8 @@
-// @ts-nocheck
-import { readFileSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs'
+import { loadGlb, entries, width, index, bodyMeshes, packedNormal } from './glb.ts'
+import type { Shape, Accessor, View, Mesh } from './glb.ts'
+import { packMaterials } from './materials.ts'
+import { isList, isRecord } from '../../src/data.ts'
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,49 +10,61 @@ import { join } from 'node:path'
 const [, , from, to, ...without] = process.argv
 if (!from || !to) throw new Error('node tools/anim/body.ts <full.glb> <small.glb> [leave out]')
 if (existsSync(to)) throw new Error(`${to} is there already`)
-const file = readFileSync(from),
-  long = file.readUInt32LE(12),
-  J = JSON.parse(file.subarray(20, 20 + long)),
-  BIN = file.subarray(28 + long)
-const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 },
-  GET = {
-    5120: 'readInt8',
-    5121: 'readUInt8',
-    5122: 'readInt16LE',
-    5123: 'readUInt16LE',
-    5125: 'readUInt32LE',
-    5126: 'readFloatLE',
-  },
-  WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
-const read = (i) => {
-  const a = J.accessors[i],
-    v = J.bufferViews[a.bufferView],
-    w = WIDE[a.type],
-    s = SIZE[a.componentType],
-    step = v.byteStride || w * s,
-    at = (v.byteOffset || 0) + (a.byteOffset || 0),
-    out = []
-  for (let k = 0; k < a.count; k++)
-    for (let c = 0; c < w; c++) out.push(BIN[GET[a.componentType]](at + k * step + c * s))
-  return out
+const { doc, bin: BIN, raw, read } = loadGlb(readFileSync(from))
+interface Settings extends Pick<Accessor, 'normalized'> {
+  stride?: number
+  count?: number
+  min?: number[]
+  max?: number[]
 }
+function skin(s: unknown): s is { inverseBindMatrices: number } {
+  return isRecord(s) && index(s.inverseBindMatrices)
+}
+function image(i: unknown): i is { name?: string; bufferView: number } {
+  return isRecord(i) && index(i.bufferView) && (i.name === undefined || typeof i.name === 'string')
+}
+const { materials, textures, pictures, extensions } = packMaterials(raw, without),
+  meshes = bodyMeshes(raw.meshes, materials.length),
+  skins = entries(raw.skins, skin, 'skins'),
+  images = entries(raw.images ?? [], image, 'images')
 
-const bits = [],
-  out = {
+interface Output {
+  asset: { version: string; generator: string }
+  extensionsUsed: string[]
+  extensionsRequired: string[]
+  scene: unknown
+  scenes: unknown
+  nodes: unknown
+  samplers: unknown
+  accessors: (Accessor & Pick<Settings, 'min' | 'max'>)[]
+  bufferViews: (View & { buffer: number; target?: number })[]
+  images?: { name: string; mimeType: string; bufferView: number }[]
+  textures?: typeof textures
+  meshes?: Mesh[]
+  skins?: { inverseBindMatrices: number }[]
+  materials?: Record<string, unknown>[]
+  buffers?: { byteLength: number }[]
+}
+const bits: Buffer[] = [],
+  converted: NonNullable<Output['images']> = [],
+  required = isList(raw.extensionsRequired) ? raw.extensionsRequired : [],
+  features = [...(pictures.length ? ['EXT_texture_webp'] : []), 'KHR_mesh_quantization'],
+  out: Output = {
     asset: { version: '2.0', generator: 'tools/anim/body.ts' },
-    extensionsUsed: ['EXT_texture_webp', 'KHR_mesh_quantization', 'KHR_materials_specular'],
-    extensionsRequired: ['EXT_texture_webp', 'KHR_mesh_quantization'],
-    scene: J.scene,
-    scenes: J.scenes,
-    nodes: J.nodes,
+    extensionsUsed: [...features, ...extensions],
+    extensionsRequired: [...features, ...extensions.filter((name) => required.includes(name))],
+    scene: raw.scene,
+    scenes: raw.scenes,
+    nodes: raw.nodes,
     accessors: [],
     bufferViews: [],
-    images: [],
-    textures: [],
-    samplers: J.samplers,
+    images: pictures.length ? converted : undefined,
+    textures: textures.length ? textures : undefined,
+    materials: materials.length ? materials : undefined,
+    samplers: raw.samplers,
   }
 let size = 0
-const view = (b, more = {}) => {
+const view = (b: Buffer, more: { target?: number; byteStride?: number } = {}) => {
   const pad = (4 - (size % 4)) % 4
   if (pad) {
     bits.push(Buffer.alloc(pad))
@@ -60,9 +75,15 @@ const view = (b, more = {}) => {
   size += b.length
   return out.bufferViews.length - 1
 }
-const put = (data, type, kind, more = {}, target = 34962) => {
-  const b = Buffer.from(data.buffer),
-    w = WIDE[type]
+const put = (
+  data: Float32Array | Uint8Array | Int8Array | Uint16Array | Uint32Array,
+  type: Shape,
+  kind: number,
+  more: Settings = {},
+  target = 34962,
+) => {
+  const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+    w = width(type)
   out.accessors.push({
     bufferView: view(b, target ? { target, ...(more.stride ? { byteStride: more.stride } : {}) } : {}),
     componentType: kind,
@@ -74,7 +95,7 @@ const put = (data, type, kind, more = {}, target = 34962) => {
   return out.accessors.length - 1
 }
 
-out.meshes = J.meshes.map((m) => ({
+out.meshes = meshes.map((m) => ({
   name: m.name,
   primitives: m.primitives.map((p) => {
     const A = p.attributes,
@@ -84,17 +105,30 @@ out.meshes = J.meshes.map((m) => ({
       B = read(A.JOINTS_0),
       W = read(A.WEIGHTS_0),
       n = P.length / 3,
-      at = {}
-    const min = [0, 1, 2].map((c) => Math.min(...P.filter((_, i) => i % 3 === c))),
-      max = [0, 1, 2].map((c) => Math.max(...P.filter((_, i) => i % 3 === c)))
-    at.POSITION = put(new Float32Array(P), 'VEC3', 5126, { min: min.map(Math.fround), max: max.map(Math.fround) })
+      min = [Infinity, Infinity, Infinity],
+      max = [-Infinity, -Infinity, -Infinity]
+    if (
+      !Number.isInteger(n) ||
+      !n ||
+      N.length !== P.length ||
+      U.length !== 2 * n ||
+      B.length !== 4 * n ||
+      W.length !== 4 * n
+    )
+      throw new Error('Bad vertex channels on ' + m.name)
+    for (let i = 0; i < P.length; i++) {
+      min[i % 3] = Math.min(min[i % 3], P[i])
+      max[i % 3] = Math.max(max[i % 3], P[i])
+    }
+    const POSITION = put(new Float32Array(P), 'VEC3', 5126, { min: min.map(Math.fround), max: max.map(Math.fround) })
     const nr = new Int8Array(n * 4)
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) nr[i * 4 + c] = Math.round(N[i * 3 + c] * 127)
-    at.NORMAL = put(nr, 'VEC3', 5120, { normalized: true, stride: 4, count: n })
-    if (Math.min(...U) >= 0 && Math.max(...U) <= 1)
-      at.TEXCOORD_0 = put(new Uint16Array(U.map((x) => Math.round(x * 65535))), 'VEC2', 5123, { normalized: true })
-    else at.TEXCOORD_0 = put(new Float32Array(U), 'VEC2', 5126)
-    at.JOINTS_0 = put(new Uint8Array(B), 'VEC4', 5121)
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) nr[i * 4 + c] = packedNormal(N[i * 3 + c])
+    const NORMAL = put(nr, 'VEC3', 5120, { normalized: true, stride: 4, count: n })
+    const TEXCOORD_0 = U.every((v) => v >= 0 && v <= 1)
+      ? put(new Uint16Array(U.map((x) => Math.round(x * 65535))), 'VEC2', 5123, { normalized: true })
+      : put(new Float32Array(U), 'VEC2', 5126)
+    if (B.some((v) => !index(v) || v > 255)) throw new Error('Invalid 8-bit joint on ' + m.name)
+    const JOINTS_0 = put(new Uint8Array(B), 'VEC4', 5121)
     const w = new Uint8Array(n * 4)
     for (let i = 0; i < n; i++) {
       const s = W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] + W[i * 4 + 3] || 1,
@@ -102,68 +136,47 @@ out.meshes = J.meshes.map((m) => ({
       q[q.indexOf(Math.max(...q))] += 255 - q.reduce((a, b) => a + b)
       w.set(q, i * 4)
     }
-    at.WEIGHTS_0 = put(w, 'VEC4', 5121, { normalized: true })
+    const WEIGHTS_0 = put(w, 'VEC4', 5121, { normalized: true })
     const ix = read(p.indices)
+    if (ix.some((i) => !index(i) || i >= n)) throw new Error('Invalid vertex index on ' + m.name)
     return {
-      attributes: at,
+      attributes: { POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0 },
       indices: put(n < 65536 ? new Uint16Array(ix) : new Uint32Array(ix), 'SCALAR', n < 65536 ? 5123 : 5125, {}, 34963),
       material: p.material,
     }
   }),
 }))
-out.skins = J.skins.map((s) => ({
+out.skins = skins.map((s) => ({
   ...s,
   inverseBindMatrices: put(new Float32Array(read(s.inverseBindMatrices)), 'MAT4', 5126, {}, 0),
 }))
 
-const PACK = {
+const PACK: Record<(typeof pictures)[number]['role'], [number, string]> = {
   colour: [2048, '-q 90 -alpha_q 95 -m 6 -sharp_yuv'],
   normal: [2048, '-near_lossless 40 -m 6'],
   shine: [1024, '-q 84 -m 6 -sharp_yuv'],
   gloss: [1024, '-q 84 -m 6 -sharp_yuv'],
   glow: [1024, '-q 92 -m 6 -sharp_yuv'],
 }
-const slots = (m) => ({
-    colour: m.pbrMetallicRoughness?.baseColorTexture,
-    normal: m.normalTexture,
-    shine: m.extensions?.KHR_materials_specular?.specularTexture,
-    gloss: m.pbrMetallicRoughness?.metallicRoughnessTexture,
-    glow: m.emissiveTexture,
-  }),
-  own = {},
-  folder = mkdtempSync(join(tmpdir(), 'body-'))
-for (const m of J.materials)
-  for (const [role, t] of Object.entries(slots(m)))
-    if (t && !without.includes(role)) own[role] = J.textures[t.index].source
-const seat = {}
-for (const [role, i] of Object.entries(own)) {
-  const im = J.images[i],
-    v = J.bufferViews[im.bufferView],
-    raw = join(folder, role + '.in'),
-    done = join(folder, role + '.webp'),
-    [wide, how] = PACK[role]
-  writeFileSync(raw, BIN.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength))
-  execFileSync('cwebp', ['-quiet', ...how.split(' '), '-resize', String(wide), String(wide), raw, '-o', done])
-  const b = readFileSync(done)
-  console.log(role, im.name, `${Math.round(v.byteLength / 1e3)} -> ${Math.round(b.length / 1e3)} kB`)
-  out.images.push({ name: role, mimeType: 'image/webp', bufferView: view(b) })
-  out.textures.push({ sampler: 0, extensions: { EXT_texture_webp: { source: out.images.length - 1 } } })
-  seat[role] = { index: out.textures.length - 1 }
+const folder = mkdtempSync(join(tmpdir(), 'body-'))
+try {
+  for (const { role, source: i } of pictures) {
+    const im = images[i]
+    if (!im) throw new Error('Missing image ' + i)
+    const v = doc.bufferViews[im.bufferView]
+    if (!v || (v.byteOffset ?? 0) + v.byteLength > BIN.length) throw new Error('Missing image data ' + i)
+    const raw = join(folder, role + '.in'),
+      done = join(folder, role + '.webp'),
+      [wide, how] = PACK[role]
+    writeFileSync(raw, BIN.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength))
+    execFileSync('cwebp', ['-quiet', ...how.split(' '), '-resize', String(wide), String(wide), raw, '-o', done])
+    const b = readFileSync(done)
+    console.log(role, im.name, `${Math.round(v.byteLength / 1e3)} -> ${Math.round(b.length / 1e3)} kB`)
+    converted.push({ name: role, mimeType: 'image/webp', bufferView: view(b) })
+  }
+} finally {
+  rmSync(folder, { recursive: true, force: true })
 }
-out.materials = J.materials.map((m) => {
-  const s = slots(m),
-    has = (r) => (s[r] && seat[r] ? seat[r] : undefined),
-    p = m.pbrMetallicRoughness || {}
-  return JSON.parse(
-    JSON.stringify({
-      ...m,
-      normalTexture: has('normal'),
-      emissiveTexture: has('glow'),
-      extensions: has('shine') ? { KHR_materials_specular: { specularTexture: seat.shine } } : undefined,
-      pbrMetallicRoughness: { ...p, baseColorTexture: has('colour'), metallicRoughnessTexture: has('gloss') },
-    }),
-  )
-})
 
 out.buffers = [{ byteLength: size }]
 const text = Buffer.from(JSON.stringify(out)),

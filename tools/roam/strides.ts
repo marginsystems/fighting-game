@@ -1,15 +1,19 @@
-// @ts-nocheck
 // @license Makes src/anim/roam/strides.ts out of the Universal Animation Library by Quaternius (CC0 1.0): how somebody stands, walks, runs and dances when nobody fights.
 import fs from 'node:fs'
-import { add, cross, dot, len, qinv, qmul, qy, rot, sub, unit } from '../../src/math.ts'
+import { loadGlb } from '../anim/glb.ts'
+import { prepareStrides } from './pose.ts'
+import type { SolvedPose } from '../../src/anim/bones.ts'
+import type { StrideClip } from '../../src/anim/roam/stand.ts'
+import type { Vec3, Quat } from '../../src/math.ts'
+import { add, dot, len, qbetween, qinv, qmul, qy, rot, sub, unit } from '../../src/math.ts'
 
-const CLIPS = {
+const CLIPS: Record<string, [take: string, fps: number, metres?: number]> = {
   stand: ['Idle_Loop', 15],
   walk: ['Walk_Loop', 30, 1.3],
   run: ['Jog_Fwd_Loop', 30, 5],
   dance: ['Dance_Loop', 20],
 }
-const BONES = {
+const BONES: Record<string, string> = {
   root: 'pelvis',
   waist: 'spine_01',
   spine: 'spine_02',
@@ -36,108 +40,22 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) =>
   [1, 2, 3].flatMap((i) => ['R', 'L'].map((s) => [`${f}${i}${s}`, `${f}_0${i}_${s.toLowerCase()}`])),
 )
 
-const file = fs.readFileSync(process.argv[2]),
-  size = file.readUInt32LE(12),
-  doc = JSON.parse(file.subarray(20, 20 + size)),
-  bin = file.subarray(20 + size + 8)
-const WIDE = { SCALAR: 1, VEC3: 3, VEC4: 4 },
-  read = (i) => {
-    const a = doc.accessors[i],
-      v = doc.bufferViews[a.bufferView],
-      n = WIDE[a.type],
-      at = (v.byteOffset || 0) + (a.byteOffset || 0)
-    if (a.componentType !== 5126) throw new Error('floats only')
-    const out = new Float32Array(a.count * n)
-    for (let k = 0; k < out.length; k++) out[k] = bin.readFloatLE(at + k * 4)
-    return { n, out, count: a.count }
-  }
-const up = doc.nodes.map(() => -1)
-doc.nodes.forEach((n, i) =>
-  n.children?.forEach((c) => {
-    up[c] = i
-  }),
-)
-const node = (name) => {
-  const i = doc.nodes.findIndex((n) => n.name === name)
-  if (i < 0) throw new Error('no bone ' + name)
-  return i
-}
-const order = []
-{
-  const seen = new Set(),
-    add = (i) => {
-      if (seen.has(i)) return
-      if (up[i] >= 0) add(up[i])
-      seen.add(i)
-      order.push(i)
-    }
-  doc.nodes.forEach((_, i) => add(i))
-}
-
-function pose(clip, t) {
-  const T = doc.nodes.map((n) => (n.translation || [0, 0, 0]).slice()),
-    R = doc.nodes.map((n) => (n.rotation || [0, 0, 0, 1]).slice()),
-    S = doc.nodes.map((n) => (n.scale || [1, 1, 1])[0])
-  for (const c of clip.channels) {
-    const s = clip.samplers[c.sampler],
-      path = c.target.path
-    if (path === 'scale') continue
-    const k = (s.time ||= read(s.input)).out,
-      v = (s.value ||= read(s.output)),
-      n = v.n
-    let i = 0
-    while (i < k.length - 2 && k[i + 1] <= t) i++
-    const u = k.length < 2 ? 0 : Math.max(0, Math.min(1, (t - k[i]) / (k[i + 1] - k[i]))),
-      j = Math.min(k.length - 1, i + 1),
-      a = [...v.out.subarray(i * n, i * n + n)],
-      b = [...v.out.subarray(j * n, j * n + n)],
-      sign = n === 4 && a.reduce((d, x, m) => d + x * b[m], 0) < 0 ? -1 : 1,
-      x = a.map((y, m) => y * (1 - u) + b[m] * u * sign)
-    if (n === 4) {
-      const l = Math.hypot(...x)
-      R[c.target.node] = x.map((y) => y / l)
-    } else T[c.target.node] = x
-  }
-  const P = [],
-    Q = [],
-    K = []
-  for (const i of order) {
-    const p = up[i]
-    if (p < 0) {
-      P[i] = T[i]
-      Q[i] = R[i]
-      K[i] = S[i]
-    } else {
-      const d = rot(
-        Q[p],
-        T[i].map((x) => x * K[p]),
-      )
-      P[i] = P[p].map((x, m) => x + d[m])
-      Q[i] = qmul(Q[p], R[i])
-      K[i] = K[p] * S[i]
-    }
-  }
-  return { P, Q }
-}
-const clip = (name) =>
-    doc.animations.find((a) => a.name === name) ||
-    (() => {
-      throw new Error('no clip ' + name)
-    })(),
-  long = (c) => Math.max(...c.samplers.map((s) => (s.time ||= read(s.input)).out.at(-1)))
+const source = process.argv[2]
+if (!source) throw new Error('Expected UAL1_Standard.glb')
+const { clip, node } = prepareStrides(loadGlb(fs.readFileSync(source)))
 const side = qy(Math.PI / 2),
-  turn = (q) => qmul(qmul(side, q), qinv(side)),
-  way = (p) => rot(side, p)
-const T0 = pose(clip('A_TPose'), 0),
-  hip0 = way(T0.P[node('pelvis')]),
-  delta = (p, b) => turn(qmul(p.Q[b], qinv(T0.Q[b]))),
+  turn = (q: Quat) => qmul(qmul(side, q), qinv(side)),
+  way = (p: Vec3) => rot(side, p)
+const T0 = clip('A_TPose').pose(0),
+  hip0 = way(T0.p[node('pelvis')]),
+  delta = (p: SolvedPose, b: number) => turn(qmul(p.q[b], qinv(T0.q[b]))),
   ids = Object.values(BONES).map(node),
   leg = hip0[1]
 {
-  const a = way(T0.P[node('hand_r')]),
-    b = way(T0.P[node('upperarm_r')]),
-    f = way(T0.P[node('ball_r')]),
-    g = way(T0.P[node('foot_r')])
+  const a = way(T0.p[node('hand_r')]),
+    b = way(T0.p[node('upperarm_r')]),
+    f = way(T0.p[node('ball_r')]),
+    g = way(T0.p[node('foot_r')])
   console.log(
     'T pose: arm',
     a.map((x, i) => +(x - b[i]).toFixed(2)),
@@ -149,30 +67,23 @@ const T0 = pose(clip('A_TPose'), 0),
 }
 const ball = ['_r', '_l'].map((s) => node('ball' + s)),
   heel = ['_r', '_l'].map((s) => node('foot' + s)),
-  low = (p) =>
+  low = (p: SolvedPose) =>
     Math.min(
       ...[0, 1].flatMap((i) => {
         const q = delta(p, heel[i]),
-          a = way(p.P[heel[i]]),
-          down = rot(q, [-0.045, -way(T0.P[heel[i]])[1], 0]),
-          b = way(p.P[ball[i]])[1] - way(T0.P[ball[i]])[1]
+          a = way(p.p[heel[i]]),
+          down = rot(q, [-0.045, -way(T0.p[heel[i]])[1], 0]),
+          b = way(p.p[ball[i]])[1] - way(T0.p[ball[i]])[1]
         return [a[1] + down[1], b]
       }),
     )
-const swing = (a, b) => {
-  const x = unit(a),
-    y = unit(b),
-    c = cross(x, y),
-    q = [...c, 1 + dot(x, y)],
-    l = Math.hypot(...q)
-  return q.map((v) => v / l)
-}
-function closer(p) {
-  const hips = p.P[node('pelvis')]
-  for (const b of ['pelvis', 'thigh_l', 'thigh_r']) p.P[node(b)] = add(p.P[node(b)], [0, 0.03, 0])
+const swing = (a: Vec3, b: Vec3) => qbetween(unit(a), unit(b))
+function closer(p: SolvedPose) {
+  const hips = p.p[node('pelvis')]
+  for (const b of ['pelvis', 'thigh_l', 'thigh_r']) p.p[node(b)] = add(p.p[node(b)], [0, 0.03, 0])
   for (const s of ['_l', '_r']) {
     const [T, C, F, B] = ['thigh', 'calf', 'foot', 'ball'].map((b) => node(b + s)),
-      [t, c, f, b] = [T, C, F, B].map((i) => p.P[i]),
+      [t, c, f, b] = [T, C, F, B].map((i) => p.p[i]),
       l1 = len(sub(c, t)),
       l2 = len(sub(f, c)),
       to = [hips[0] + (f[0] - hips[0]) * 0.6, f[1], hips[2] + (f[2] - hips[2]) * 0.34],
@@ -203,41 +114,43 @@ function closer(p) {
         t,
         dir.map((x) => x * far),
       )
-    p.Q[T] = qmul(swing(sub(c, t), sub(knee, t)), p.Q[T])
-    p.Q[C] = qmul(swing(sub(f, c), sub(foot, knee)), p.Q[C])
-    p.P[C] = knee
-    p.P[F] = foot
-    p.P[B] = add(foot, sub(b, f))
+    p.q[T] = qmul(swing(sub(c, t), sub(knee, t)), p.q[T])
+    p.q[C] = qmul(swing(sub(f, c), sub(foot, knee)), p.q[C])
+    p.p[C] = knee
+    p.p[F] = foot
+    p.p[B] = add(foot, sub(b, f))
   }
   return p
 }
-const out = {}
+const out: Record<string, Omit<StrideClip, 'turns'> & { turns: string }> = {}
 for (const [name, [from, fps, far = 0]] of Object.entries(CLIPS)) {
   const c = clip(from),
-    time = long(c),
+    time = c.duration,
     n = Math.round(time * fps),
-    at = (i) => {
-      const p = pose(c, ((((i % n) + n) % n) / n) * time)
+    at = (i: number) => {
+      const p = c.pose(((((i % n) + n) % n) / n) * time)
       return name === 'stand' ? closer(p) : p
     }
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error('No frames for ' + from)
   let first = 0
   if (far) {
     const X = Array.from({ length: n }, (_, i) => {
       const p = at(i)
-      return way(p.P[ball[0]])[0] - way(p.P[ids[0]])[0]
+      return way(p.p[ball[0]])[0] - way(p.p[ids[0]])[0]
     })
     first = X.indexOf(Math.max(...X))
   }
   const q = new Int16Array(n * ids.length * 4),
     h = [],
-    last = ids.map(() => null)
+    last: (Quat | null)[] = ids.map(() => null)
   for (let i = 0; i < n; i++) {
     const p = at(i + first),
-      H = way(p.P[ids[0]])
+      H = way(p.p[ids[0]])
     h.push(...[H[0] - hip0[0], H[1], H[2] - hip0[2], low(p)].map((x) => +(x / leg).toFixed(4)))
     ids.forEach((b, k) => {
       let d = delta(p, b)
-      if (last[k] && d.reduce((s, x, m) => s + x * last[k][m], 0) < 0) d = d.map((x) => -x)
+      const prev = last[k]
+      if (prev && d.reduce((s, x, m) => s + x * prev[m], 0) < 0) d = [-d[0], -d[1], -d[2], -d[3]]
       last[k] = d
       d.forEach((x, m) => {
         q[(i * ids.length + k) * 4 + m] = Math.round(x * 32767)
@@ -264,10 +177,10 @@ for (const [name, [from, fps, far = 0]] of Object.entries(CLIPS)) {
     Math.max(...h.filter((_, i) => i % 4 === 3)).toFixed(3),
   )
 }
-const calm = pose(clip('Idle_Loop'), 0),
+const calm = clip('Idle_Loop').pose(0),
   hand = Object.fromEntries(['R', 'L'].map((s) => [s, qinv(delta(calm, node('hand_' + s.toLowerCase())))])),
   fingers = Object.fromEntries(
-    FINGERS.map(([a, b]) => [a, qmul(hand[a.at(-1)], delta(calm, node(b))).map((x) => +x.toFixed(4))]),
+    FINGERS.map(([a, b]) => [a, qmul(hand[a.slice(-1)], delta(calm, node(b))).map((x) => +x.toFixed(4))]),
   )
 fs.writeFileSync(
   new URL('../../src/anim/roam/strides.ts', import.meta.url),

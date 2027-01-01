@@ -16,7 +16,8 @@ export const LAYERS = [
   'metal',
 ]
 const LARGE = ['skin_face', 'skin_body', 'sweat', 'grunge', 'cloth_canvas', 'leather', 'metal']
-export const patternOf = (name: string, size: number) => (size < 1024 && LARGE.includes(name) ? `phone/${name}` : name)
+export const patternOf = (name: string, size: number): string =>
+  size < 1024 && LARGE.includes(name) ? `phone/${name}` : name
 export const TILE = { cloth_canvas: 0.04, cloth_knit: 0.012, cloth_plain: 0.02, leather: 0.1, metal: 0.08 }
 
 export type Kit = Awaited<ReturnType<typeof make>>

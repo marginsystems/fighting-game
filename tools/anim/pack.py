@@ -69,8 +69,12 @@ def hands(R):
                 joint = f'{f}_0{i}_{s}'; t = track(clip, joint); q = t[min(len(t) - 1, int(len(t) * part))]; base = track('A_TPose', joint)[0]; bend = mul(inv(base), q)      # how far the joint is bent, in its own frame
                 palm = limb(turn(R[f'hand_{s}'][1], UP), UP if s == 'r' else -UP); C = mul(inv(palm), R[joint][1]); r = mul(mul(C, bend), inv(C)); r = r if s == 'r' else r * [-1, -1, 1, 1]      # the same, seen from the hand; a left hand is mirrored
                 qs.append(r / np.linalg.norm(r) * (1 if r[3] >= 0 else -1))
-        rows.append(f"  {name}: [{', '.join(num(q) for q in qs)}],")
-    open(f'{ROOT}/src/anim/hands.ts', 'w').write('// @license Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\nexport const SHAPES = {\n' + '\n'.join(rows) + '\n}\n'); print('hands', list(HANDS))
+        values = [num(q) for q in qs]
+        if len(set(values)) == 1:
+            rows.append(f"  {name}: Array.from({{ length: {len(values)} }}, (): Quat => {values[0]}),")
+        else:
+            rows.append(f"  {name}: [{', '.join(values)}],")
+    open(f'{ROOT}/src/anim/hands.ts', 'w').write("// @license Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\nimport type { Quat } from '../math.ts'\nexport const SHAPES = {\n" + '\n'.join(rows) + '\n} satisfies Record<string, Quat[]>\n'); print('hands', list(HANDS))
 
 
 if __name__ == '__main__':

@@ -955,6 +955,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/fighter/shared/xray.ts
 
+The fighter loads the skeleton through `Xray.preload`. The world no longer starts a separate request on the way into a match.
+
 - A look into the body: xray(amount, bone) turns skin and clothes around a bone into a thin warm film, with wet muscle and the real skeleton behind it. crack(bone, amount) breaks a bone in there. The skeleton is public/fighters/shared/bones.glb, fitted to each fighter: limbs by the length of our own bones, skull, ribs and pelvis by measuring how much room the skin leaves. How it is drawn: the normal programs leave the region out, then come the far inside wall, the bones, the muscles, and the normal programs once more as a film. Nothing of it is drawn while the amount is 0.
 
 ### The skeleton file: where its bones rest and how long they are (metres)

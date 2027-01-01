@@ -1,9 +1,60 @@
-// @ts-nocheck
+import type { unseen } from '../../../src/view/unseen.ts'
 import { createServer } from 'vite'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
-import { fileURLToPath } from 'node:url'
+import { parseOptions } from '../../options.ts'
+import { installCensus, type Shader, type Draw } from './census.ts'
+import { isRecord, finite } from '../../../src/data.ts'
+import type { Object3D } from 'three'
+interface Sample {
+  size: [number, number]
+  now: Draw[]
+  best: Draw[]
+}
+interface Code {
+  wide: number
+  inst: number
+  cycles: number
+  spills: number
+  fills: number
+  reads: number
+}
+interface Pair {
+  fs: Code[]
+  vs: Code[]
+}
+type Cost = Record<string, number>
+type Bill = Record<string, Cost>
+interface Place {
+  passes: Bill
+  parts: Bill
+}
+interface Previous {
+  programs: { count: number; characters: number }
+  places: Record<string, Place>
+}
+function billOf(v: unknown): v is Bill {
+  return isRecord(v) && Object.values(v).every((b) => isRecord(b) && Object.values(b).every(finite))
+}
+function previous(file: string): Previous {
+  const v: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  if (
+    !isRecord(v) ||
+    !isRecord(v.programs) ||
+    !finite(v.programs.count) ||
+    !finite(v.programs.characters) ||
+    !isRecord(v.places)
+  )
+    throw new Error('Invalid measurement in ' + file)
+  const places: Record<string, Place> = {}
+  for (const [name, p] of Object.entries(v.places)) {
+    if (!isRecord(p) || !billOf(p.passes) || !billOf(p.parts))
+      throw new Error('Invalid bill for ' + name + ' in ' + file)
+    places[name] = { passes: p.passes, parts: p.parts }
+  }
+  return { programs: { count: v.programs.count, characters: v.programs.characters }, places }
+}
 import { join } from 'node:path'
 
 const opt = {
@@ -18,94 +69,106 @@ const opt = {
     before: '',
   },
   args = process.argv.slice(2)
-for (let i = 0; i < args.length; i += 2) {
-  const k = args[i].replace(/^--/, '')
-  if (!(k in opt) || args[i + 1] === undefined) throw new Error(`unknown option ${args[i]}`)
-  opt[k] = args[i + 1]
-}
+parseOptions(args, opt)
 const cards = opt.cards.split(','),
-  NAMES = { '0x9a49': 'Iris Xe', '0x5917': 'UHD 620' }
+  NAMES: Record<string, string> = { '0x9a49': 'Iris Xe', '0x5917': 'UHD 620' }
 if (!existsSync(join(opt.dir, 'shim.so'))) throw new Error('first: bash tools/measure/intel/build.sh ' + opt.dir)
 
-const server = await createServer({
-  cacheDir: `node_modules/.vite-${opt.port}`,
-  server: { port: +opt.port, hmr: false, watch: null },
-  logLevel: 'error',
-  optimizeDeps: { include: ['three'], entries: ['index.html'] },
-})
-await server.listen()
-const { chromium } = await import('playwright-core'),
-  browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.CHROME || undefined,
-    channel: process.env.CHROME ? undefined : 'chromium',
-    args: [
-      '--mute-audio',
-      ...(process.platform === 'linux'
-        ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--disable-gpu-sandbox']
-        : []),
-    ],
+const places: Record<string, Sample> = {}
+async function capture() {
+  const server = await createServer({
+    cacheDir: `node_modules/.vite-${opt.port}`,
+    server: { port: +opt.port, hmr: false, watch: null },
+    logLevel: 'error',
+    optimizeDeps: { include: ['three'], entries: ['index.html'] },
   })
-const [width, height] = opt.size.split('x').map(Number),
-  page = await browser.newPage({ viewport: { width, height } })
-page.on('pageerror', (e) => console.log('[pageerror]', e.message))
-await page.addInitScript({ path: fileURLToPath(new URL('./census.ts', import.meta.url)) })
-await page.goto(`http://localhost:${server.config.server.port}/index.html?still&muted&${opt.query}`, {
-  timeout: 200000,
-})
-await page.waitForFunction(() => window.ready !== undefined, null, { timeout: 200000, polling: 200 })
-await page.evaluate(() => window.ready)
-await page.evaluate(() => import('/dev/speed.ts'))
-await page.evaluate(
-  (there) => {
-    let done = !there
-    window.known = async () => {
-      const m = !done && (await import('/src/view/unseen.ts')),
-        {
-          gl,
-          scene,
-          post: { optics: o },
-        } = world,
-        floor = []
-      done = true
-      if (!m) return
-      scene.traverse((x) => {
-        if (x.name.startsWith('static__floor') && x.visible) floor.push(x)
+  try {
+    await server.listen()
+    const { chromium } = await import('playwright-core'),
+      browser = await chromium.launch({
+        headless: true,
+        executablePath: process.env.CHROME || undefined,
+        channel: process.env.CHROME ? undefined : 'chromium',
+        args: [
+          '--mute-audio',
+          ...(process.platform === 'linux'
+            ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--disable-gpu-sandbox']
+            : []),
+        ],
       })
-      for (const x of floor) x.visible = false
-      for (let i = 0; i < 45; i++) {
-        gl.setRenderTarget(o.mirror)
-        m.unseen(scene, o.eye, () => gl.render(scene, o.eye))
+    try {
+      const [width, height] = opt.size.split('x').map(Number),
+        page = await browser.newPage({ viewport: { width, height } })
+      page.on('pageerror', (e) => console.log('[pageerror]', e.message))
+      await page.addInitScript(installCensus)
+      await page.goto(`http://localhost:${server.config.server.port}/index.html?still&muted&${opt.query}`, {
+        timeout: 200000,
+      })
+      await page.waitForFunction(() => window.ready !== undefined, null, { timeout: 200000, polling: 200 })
+      await page.evaluate(() => window.ready)
+      await page.evaluate(async (path) => {
+        await import(path)
+      }, '/dev/speed.ts')
+      console.log(`the game stands after ${Math.round(performance.now() / 1000)} s`)
+      let warm = existsSync(join(server.config.root, 'src/view/unseen.ts'))
+      for (const at of opt.at.split(',')) {
+        places[at] = await page.evaluate(
+          async ({ at, warm, path }) => {
+            const { speed, census, world } = window
+            await speed.go(at)
+            if (warm) {
+              const module: unknown = await import(path)
+              const hasUnseen = (value: unknown): value is { unseen: typeof unseen } =>
+                !!value && typeof value === 'object' && 'unseen' in value && typeof value.unseen === 'function'
+              if (!hasUnseen(module)) throw new Error('Missing unseen()')
+              const {
+                  gl,
+                  scene,
+                  post: { optics: o },
+                } = world,
+                floor: Object3D[] = [],
+                target = gl.getRenderTarget()
+              scene.traverse((x) => {
+                if (x.name.startsWith('static__floor') && x.visible) floor.push(x)
+              })
+              try {
+                for (const x of floor) x.visible = false
+                for (let i = 0; i < 45; i++) {
+                  gl.setRenderTarget(o.mirror)
+                  module.unseen(scene, o.eye, () => gl.render(scene, o.eye))
+                }
+              } finally {
+                for (const x of floor) x.visible = true
+                gl.setRenderTarget(target)
+              }
+            }
+            return { size: speed.size(), now: census.take(), best: census.take({ best: true }) }
+          },
+          { at, warm, path: '/src/view/unseen.ts' },
+        )
+        warm = false
       }
-      for (const x of floor) x.visible = true
-      gl.setRenderTarget(null)
+      return await page.evaluate(() => window.census.shaders())
+    } finally {
+      await browser.close()
     }
-  },
-  existsSync(join(server.config.root, 'src/view/unseen.ts')),
-)
-console.log(`the game stands after ${Math.round(performance.now() / 1000)} s`)
-const places = {}
-for (const at of opt.at.split(','))
-  places[at] = await page.evaluate(async (at) => {
-    await speed.go(at)
-    await known()
-    return { size: speed.size(), now: census.take(), best: census.take({ best: true }) }
-  }, at)
-const shaders = await page.evaluate(() => census.shaders())
-await browser.close()
-await server.close()
+  } finally {
+    await server.close()
+  }
+}
+const shaders = await capture()
 
 const work = mkdtempSync(join(tmpdir(), 'pairs-')),
   used = new Set(Object.values(places).flatMap((p) => p.now.map((d) => d.prog))),
   list = shaders.filter((s) => used.has(s.id)).sort((a, b) => b.frag.length - a.frag.length),
-  made = {},
-  bad = new Set()
+  made: Record<string, Record<string, Pair>> = {},
+  bad = new Set<string>()
 for (const s of list) {
   writeFileSync(join(work, s.id + '.vert'), s.vert)
   writeFileSync(join(work, s.id + '.frag'), s.frag)
 }
-const compile = (card, some) =>
-  new Promise((done, broken) => {
+const compile = (card: string, some: Shader[]) =>
+  new Promise<void>((done, broken) => {
     const c = spawn(
       join(opt.dir, 'compile'),
       some.flatMap((s) => ['.vert', '.frag'].map((e) => join(work, s.id + e))),
@@ -120,12 +183,12 @@ const compile = (card, some) =>
       },
     )
     let left = '',
-      at = null,
-      kind = '',
+      at: Pair | null = null,
+      kind: keyof Pair | null = null,
       said = ''
-    c.stderr.on('data', (d) => {
-      const lines = (left + d).split('\n')
-      left = lines.pop()
+    c.stderr.on('data', (d: Buffer) => {
+      const lines = (left + d.toString('utf8')).split('\n')
+      left = lines.pop() ?? ''
       for (const l of lines) {
         let m
         if (/^@@ failed/.test(l)) {
@@ -137,6 +200,7 @@ const compile = (card, some) =>
         else if (/^Native code for/.test(l)) kind = /fragment/.test(l) ? 'fs' : 'vs'
         else if (
           at &&
+          kind &&
           (m = /^SIMD(\d+) shader: (\d+) inst.*? (\d+) cycles\. (\d+):(\d+) spills:fills, (\d+) sends/.exec(l))
         )
           at[kind].push({ wide: +m[1], inst: +m[2], cycles: +m[3], spills: +m[4], fills: +m[5], reads: +m[6] })
@@ -165,33 +229,36 @@ for (const card of cards) {
   if (none.length)
     throw new Error(`no answer from the compiler for ${card}: ${none.map((s) => s.name + ' ' + s.id).join(', ')}`)
 }
-const pick = (card, id) =>
-  (made[card][id]?.fs || []).reduce((a, b) => (!a || b.cycles / b.wide < a.cycles / a.wide ? b : a), null) || {
+const pick = (card: string, id: number) =>
+  (made[card][id]?.fs || []).reduce<Code | null>(
+    (a, b) => (!a || b.cycles / b.wide < a.cycles / a.wide ? b : a),
+    null,
+  ) || {
     wide: 8,
     inst: 0,
     cycles: 0,
     reads: 0,
   }
 
-const M = (v) => (v / 1e6).toFixed(v < 1e8 ? 1 : 0),
-  sum = (rows) =>
-    rows.reduce((a, r) => {
+const M = (v: number) => (v / 1e6).toFixed(v < 1e8 ? 1 : 0),
+  sum = (rows: Cost[]) =>
+    rows.reduce<Cost>((a, r) => {
       for (const k in r) a[k] = (a[k] || 0) + r[k]
       return a
     }, {})
-const named = (draws) => {
-  const n = {}
+const named = (draws: Draw[]) => {
+  const n: Record<string, number> = {}
   return draws.map((d) => {
     const k = `${d.pass} | ${d.part} | ${d.prog}`
     n[k] = (n[k] || 0) + 1
     return `${k} | ${n[k]}`
   })
 }
-const bill = (draws, best) => {
+const bill = (draws: Draw[], best: Draw[]) => {
   const mine = named(draws),
     other = new Map(named(best).map((k, i) => [k, best[i].run]))
-  return draws.map((d, i) => {
-    const r = {
+  return draws.map((d, i): [Draw, Cost] => {
+    const r: Cost = {
       draws: 1,
       tris: Math.round(d.tris),
       front: d.front,
@@ -208,23 +275,24 @@ const bill = (draws, best) => {
     return [d, r]
   })
 }
+const measured: Record<string, Place & Pick<Sample, 'size'>> = {}
 const report = {
     size: opt.size,
     query: opt.query,
     programs: { count: shaders.length, characters: shaders.reduce((s, p) => s + p.vert.length + p.frag.length, 0) },
-    places: {},
+    places: measured,
     made: Object.fromEntries(
       list.map((s) => [s.name + ' ' + s.id, Object.fromEntries(cards.map((c) => [c, pick(c, s.id)]))]),
     ),
   },
-  old = opt.before ? JSON.parse(readFileSync(opt.before)) : null
+  old = opt.before ? previous(opt.before) : null
 console.log(
   `${shaders.length} programs, ${(report.programs.characters / 1e6).toFixed(2)} million characters${old ? ` (before: ${old.programs.count}, ${(old.programs.characters / 1e6).toFixed(2)})` : ''}`,
 )
 for (const [at, { size, now, best }] of Object.entries(places)) {
   const rows = bill(now, best),
-    by = (key) => {
-      const g = {}
+    by = (key: (d: Draw) => string): Bill => {
+      const g: Record<string, Cost[]> = {}
       for (const [d, r] of rows) (g[key(d)] ||= []).push(r)
       return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, sum(v)]))
     },
@@ -236,7 +304,7 @@ for (const [at, { size, now, best }] of Object.entries(places)) {
   for (const [title, set, was, n] of [
     ['pass', passes, old?.places[at]?.passes, 99],
     ['part', parts, old?.places[at]?.parts, +opt.rows],
-  ]) {
+  ] satisfies [string, Bill, Bill | undefined, number][]) {
     console.log(
       `${title.padEnd(40)} draws    tris     seen      run  at best${cards.map((c) => `   inst  cycles on ${NAMES[c] || c}`.padEnd(29)).join('')}${was ? '  cycles before' : ''}`,
     )
@@ -249,4 +317,3 @@ for (const [at, { size, now, best }] of Object.entries(places)) {
   }
 }
 if (opt.out) writeFileSync(opt.out, JSON.stringify(report, null, 1))
-process.exit(0)

@@ -9,13 +9,17 @@
     "dev": "vite --port 5251 --strictPort",
     "build": "vite build --base=./",
     "preview": "vite preview --port 5252",
-    "test": "node --test 'test/*.test.ts'",
+    "test": "node --test 'test/**/*.test.ts'",
     "shoot": "node tools/shoot.ts",
     "types": "tsc -p .",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format": "prettier --write '**/*.ts'",
     "format:check": "prettier --check '**/*.ts'",
-    "check": "npm run types && npm run lint && npm run format:check && npm test"
+    "check": "npm run types && npm run lint && npm run sources && npm run unused && npm run copies && npm run format:check && npm test && npm run build && npm run size",
+    "sources": "node tools/check-sources.ts",
+    "unused": "knip",
+    "copies": "jscpd .",
+    "size": "node tools/check-build.ts"
   },
   "dependencies": {
     "meshoptimizer": "~0.22.0",
@@ -31,9 +35,12 @@
     "playwright-core": "^1.63.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.79.0"
+    "typescript-eslint": "^8.79.0",
+    "jscpd": "^4.0.5",
+    "knip": "^5.70.0",
+    "@typescript-eslint/typescript-estree": "^8.79.0"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.20"
   }
 }

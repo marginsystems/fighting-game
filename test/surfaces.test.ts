@@ -16,7 +16,7 @@ test('every surface of the foundry has its number, and the shader knows each of 
     [5, 'concrete', 'mapped', ''],
     [0, 'tread', 'mapped', ''],
   ]
-  for (const [sort, ...what] of all) assert.equal(sortOf(...what), sort, what.slice(0, 3).join(' '))
+  for (const [sort, ...what] of all) assert.equal(sortOf(...what), sort, JSON.stringify(what))
   const text = readFileSync(new URL('../src/stage/steel.ts', import.meta.url), 'utf8')
   for (const n of [1, 2, 3, 4, 5]) assert.match(text, new RegExp(`uSort == ${n}\\)`))
   assert.ok(!/#ifdef (PLAIN|FLAKES|RUNS|SHEET|WET)/.test(text), 'a text of its own for each is a shader of its own')

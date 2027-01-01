@@ -502,20 +502,26 @@ test('an effect sends the places it has used since it was empty, not all it has'
 })
 test('what lays the smoke into its sheets is asked for at once and goes again, also when no picture comes', async () => {
   const gone: string[] = [],
-    renderer = Object.create(THREE.WebGLRenderer.prototype, {
-      domElement: { value: null },
-      renderBufferDirect: { value() {} },
-      compile: {
-        value(scene: THREE.Scene) {
-          scene.traverse((o) => {
-            if (!(o instanceof THREE.Mesh)) return
-            o.material.addEventListener('dispose', () => gone.push('program'))
-            o.geometry.addEventListener('dispose', () => gone.push('shape'))
-            gone.push('asked')
-          })
-        },
+    unavailable = (): never => {
+      throw new Error('A missing smoke sheet cannot be rendered')
+    },
+    renderer = {
+      domElement: null,
+      toneMapping: THREE.NoToneMapping,
+      renderBufferDirect: unavailable,
+      render: unavailable,
+      getRenderTarget: unavailable,
+      setRenderTarget: unavailable,
+      compile(scene: THREE.Scene) {
+        scene.traverse((o) => {
+          if (!isMesh(o)) return
+          assert.ok(o.material instanceof THREE.ShaderMaterial)
+          o.material.addEventListener('dispose', () => gone.push('program'))
+          o.geometry.addEventListener('dispose', () => gone.push('shape'))
+          gone.push('asked')
+        })
       },
-    }) as THREE.WebGLRenderer,
+    },
     { warn } = console
   console.warn = () => {}
   try {
