@@ -1,19 +1,31 @@
-// @ts-nocheck
+import type { Match } from '../sim/match.ts'
+import type { Visit } from './visits.ts'
+import type { GameEvent } from '../events.ts'
 import { IN } from '../sim/limits.ts'
 
-export function createReads(m, side, visit, firstUse) {
+export function createReads(
+  m: Match,
+  side: number,
+  visit?: Pick<Visit, 'use'> | null,
+  firstUse?: (id: string) => void,
+) {
   const me = m.f[side],
     other = m.f[1 - side]
-  const needs = { punish: 0, space: 0, air: 0, confirm: 0 }
-  const used = new Set()
-  let jump, swing, jab, pressed, previous, buffered
+  const needs: Record<string, number> = { punish: 0, space: 0, air: 0, confirm: 0 }
+  const used = new Set<string>()
+  let jump: boolean,
+    swing: { turn: number; blocked: boolean } | null,
+    jab: boolean,
+    pressed: boolean,
+    previous: number,
+    buffered: boolean
   function reset() {
     jump = jab = pressed = buffered = false
     swing = null
     previous = 0
   }
   reset()
-  function input(keys) {
+  function input(keys: number) {
     const fresh = keys & ~previous
     if (fresh & IN.B) {
       if (jab) pressed = true
@@ -22,12 +34,12 @@ export function createReads(m, side, visit, firstUse) {
     if (fresh & IN.A && !(keys & IN.B)) buffered = false
     previous = keys
   }
-  function credit(id) {
+  function credit(id: string) {
     if (!used.has(id)) firstUse?.(id)
     used.add(id)
     visit?.use(id)
   }
-  function hear(type, e) {
+  function hear(...[type, e]: GameEvent) {
     if (type === 'round') return reset()
     if (m.phase !== 'fight') return
     if (type === 'jump' && e.side !== side) jump = true
@@ -64,9 +76,10 @@ export function createReads(m, side, visit, firstUse) {
   return {
     input,
     hear,
-    suggest(cleared) {
-      const weight = (id) => (used.has(id) ? -12 : 0) + (cleared.includes(id) ? -6 : 0) + Math.min(5, needs[id])
+    suggest(cleared: readonly string[]) {
+      const weight = (id: string) => (used.has(id) ? -12 : 0) + (cleared.includes(id) ? -6 : 0) + Math.min(5, needs[id])
       return Object.keys(needs).sort((a, b) => weight(b) - weight(a))[0]
     },
   }
 }
+export type Reads = ReturnType<typeof createReads>

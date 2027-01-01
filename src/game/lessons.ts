@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { Match } from '../sim/match.ts'
+import type { Visit } from './visits.ts'
+import type { Coach, Passed } from '../ui/contracts.ts'
+import type { GameEvent } from '../events.ts'
 import { BUFFER, IN } from '../sim/limits.ts'
 import { FREE, STYLE } from '../sim/moves.ts'
 
@@ -24,7 +27,22 @@ const { L, R, U, D, A, B, C, S, T, G } = IN,
   ATTACK = A | B | C | S | T | G
 const pace = [0.55, 0.8, 1]
 
-export function createLesson(id, m, { label, show, visit, done, random = Math.random }) {
+interface LessonOptions {
+  label(action: string): string
+  show(coach: Coach): void
+  visit?: Pick<Visit, 'start' | 'rep'> | null
+  done(result: Passed): void
+  random?: () => number
+}
+export function isLesson(id: string): id is keyof typeof LESSONS {
+  return Object.hasOwn(LESSONS, id)
+}
+
+export function createLesson(
+  id: keyof typeof LESSONS,
+  m: Match,
+  { label, show, visit, done, random = Math.random }: LessonOptions,
+) {
   const { name, why } = LESSONS[id],
     [p, q] = m.f
   const mage = p.kit === 'ranger',
@@ -41,7 +59,7 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
             : free && mage
               ? 1.2
               : 1.13
-  const key = (a) => '[' + label(a) + ']'
+  const key = (a: string) => '[' + label(a) + ']'
   const light = () => key('D') + ' + ' + key('A')
   const reach = () => (mage ? key('D') + ' + ' : '') + key('B')
   const rise = () => key('D') + ' + ' + key('C')
@@ -54,25 +72,25 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
   }[id]
   let wins = 0,
     attempts = 0,
-    age,
-    delay,
-    reply,
-    contact,
-    block,
-    jumping,
-    outcome,
-    pause,
-    last,
-    ready,
-    tried,
-    guard,
-    opened
-  let shown,
-    speed,
+    age: number,
+    delay: number,
+    reply: number,
+    contact: number,
+    block: boolean,
+    jumping: boolean,
+    outcome: { ok: boolean; text: string } | null,
+    pause: number,
+    last: string | null,
+    ready: boolean,
+    tried: boolean,
+    guard: boolean,
+    opened: boolean
+  let shown: Coach,
+    speed: number,
     hitPass = false,
     blockPass = false,
     finished = false
-  const report = (line, state = '') => {
+  const report = (line: string, state = '') => {
     const stamp = line + state + wins
     if (stamp === last) return
     last = stamp
@@ -96,10 +114,10 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
     q.x = q.prevX = gap / 2
     report(cue())
   }
-  const finish = (ok, text) => {
+  const finish = (ok: boolean, text: string) => {
     outcome ??= { ok, text }
   }
-  function press(a, edge) {
+  function press(a: number, edge: number) {
     if (id === 'punish') {
       if (!block) finish(false, 'Too early. Hold your guard until the impact.')
       else if (p.state === 'guard' && (m.stop || p.stun > BUFFER))
@@ -122,7 +140,7 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
     if (reply) finish(false, 'One press is enough. Wait for the opening.')
     reply = age + 1
   }
-  function inputs(a) {
+  function inputs(a: number): [number, number] {
     if (finished || pause || outcome) return [0, 0]
     if (!ready) {
       if (a & ATTACK) {
@@ -158,7 +176,7 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
     }
     return [a, partner]
   }
-  function hear(event, e) {
+  function hear(...[event, e]: GameEvent) {
     if (age < 0 || outcome || finished) return
     if (event === 'jump' && e.side === 1 && id === 'air') {
       jumping = true
@@ -262,3 +280,4 @@ export function createLesson(id, m, { label, show, visit, done, random = Math.ra
     },
   }
 }
+export type Lesson = ReturnType<typeof createLesson>

@@ -1,28 +1,81 @@
-// @ts-nocheck
-const PREVIEW = 'https://last-rites-h5.openwebarcade.com'
-const KEY = 'last-rites:gold:v1'
-export function group(location) {
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
-  const mode = new URLSearchParams(location.search).get('h5')
-  return (location.origin === PREVIEW || local) && (mode === 'test' || mode === 'control') ? 'h5-' + mode : 'h5-off'
+import type { SaveStore } from '../data.ts'
+import type { RewardEvent } from './play-log.ts'
+
+type RewardSound = 'on' | 'off'
+type PreviewMode = 'h5-test' | 'h5-control' | 'h5-off'
+type AdState = 'loading' | 'ready' | 'showing' | 'started' | 'skipped' | 'complete'
+
+export interface AdConfig {
+  sound: RewardSound
+  preloadAdBreaks: 'on'
+  onReady(): void
 }
 
-let ready
-export function googleReward(sound) {
+export interface RewardAd {
+  type: 'reward'
+  name: 'title_gold_bars'
+  beforeReward(show: () => void): void
+  beforeAd(): void
+  adDismissed(): void
+  adViewed(): void
+  afterAd(): void
+  adBreakDone(result?: { breakStatus: string }): void
+}
+export type AdBreak = (options: RewardAd) => void
+
+interface Request {
+  state: AdState
+  timer?: ReturnType<typeof setTimeout>
+  show?: () => void
+  locked: boolean
+  muted: boolean
+}
+interface RewardOptions {
+  eligible(): boolean
+  storage(): SaveStore
+  audio: { readonly muted: boolean; setMuted(on: boolean): void }
+  draw(state: AdState | 'hidden' | 'idle', message?: string): void
+  lock(on: boolean): void
+  grant(): void
+  record(event: RewardEvent): void
+  load?(sound: RewardSound): Promise<AdBreak>
+  reset?(): void
+}
+
+export interface TitleReward {
+  tap(): Promise<void> | void
+  cancel(): void
+}
+
+const PREVIEW = 'https://last-rites-h5.openwebarcade.com'
+const KEY = 'last-rites:gold:v1'
+export function group(location: Location | URL): PreviewMode {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+  const mode = new URLSearchParams(location.search).get('h5')
+  return (location.origin === PREVIEW || local) && (mode === 'test' || mode === 'control') ? `h5-${mode}` : 'h5-off'
+}
+
+let ready: Promise<void> | undefined
+export function googleReward(sound: RewardSound): Promise<AdBreak> {
   if (!ready)
-    ready = new Promise((resolve, reject) => {
+    ready = new Promise<void>((resolve, reject) => {
       const tag = document.createElement('script')
       tag.async = true
       tag.crossOrigin = 'anonymous'
       tag.setAttribute('data-adbreak-test', 'on')
       tag.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8918362164667928'
       tag.onerror = reject
-      window.adsbygoogle ||= []
-      window.adConfig = window.adBreak = (options) => window.adsbygoogle.push(options)
+      const queue = (window.adsbygoogle ||= [])
+      window.adConfig = window.adBreak = (options: RewardAd | AdConfig) => {
+        queue.push(options)
+      }
       window.adConfig({ sound, preloadAdBreaks: 'on', onReady: resolve })
       document.head.append(tag)
     })
-  return ready.then(() => window.adBreak)
+  return ready.then(() => {
+    if (!window.adBreak) throw Error('No test ad available')
+    return window.adBreak
+  })
 }
 
 export function titleReward({
@@ -35,20 +88,21 @@ export function titleReward({
   record,
   load = googleReward,
   reset = () => location.reload(),
-}) {
-  let used,
-    current = null
+}: RewardOptions): TitleReward | null {
+  let current: Request | null = null
+  let saved: string | null
   try {
-    used = storage().getItem(KEY)
+    saved = storage().getItem(KEY)
   } catch {
     return null
   }
-  if (used) {
-    if (used === 'gold') grant()
+  if (saved) {
+    if (saved === 'gold') grant()
     return null
   }
+  let used = false
   const paint = () => draw(eligible() && !used ? current?.state || 'idle' : 'hidden')
-  const finish = (request, message) => {
+  const finish = (request: Request, message?: string) => {
     if (request !== current) return
     current = null
     clearTimeout(request.timer)
@@ -64,7 +118,8 @@ export function titleReward({
     paint()
   }
   async function prepare() {
-    const request = (current = { state: 'loading' })
+    const request: Request = { state: 'loading', locked: false, muted: false }
+    current = request
     const valid = () => current === request && eligible()
     const unavailable = () => finish(request, 'No test ad available')
     request.timer = setTimeout(unavailable, 8000)
@@ -113,7 +168,7 @@ export function titleReward({
     if (used || !eligible()) return
     const request = current
     if (!request) return prepare()
-    if (request.state !== 'ready') return
+    if (request.state !== 'ready' || !request.show) return
     try {
       if (storage().getItem(KEY)) {
         used = true

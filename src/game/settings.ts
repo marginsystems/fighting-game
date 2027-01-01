@@ -1,6 +1,27 @@
-// @ts-nocheck
 import { ROSTER } from '../fighter/roster.ts'
-export const DEFAULTS = {
+import { clamp } from '../math.ts'
+import { finite, isList, isRecord, readStored, safe } from '../data.ts'
+import type { SaveStore } from '../data.ts'
+
+export type Quality = 'auto' | 'full' | 'light'
+
+export interface Settings {
+  sound: boolean
+  master: number
+  music: number
+  effects: number
+  voices: number
+  blood: boolean
+  camera: number
+  rate: boolean
+  quality: Quality
+  rumble: boolean
+  hints: boolean
+}
+export type Setting = keyof Settings
+type Listener = (key: Setting, value: Settings[Setting]) => void
+
+export const DEFAULTS: Settings = {
   sound: true,
   master: 0.9,
   music: 1,
@@ -13,57 +34,72 @@ export const DEFAULTS = {
   rumble: true,
   hints: true,
 }
-const QUALITY = ['auto', 'full', 'light'],
-  KEEP = 'last-rites',
+const KEEP = 'last-rites',
   VERSION = 1
 
-const good = (key, v) => {
-  const d = DEFAULTS[key]
-  if (typeof v !== typeof d) return d
-  if (typeof d === 'number') return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d
-  return key === 'quality' && !QUALITY.includes(v) ? d : v
+const setting = (key: string): key is Setting => Object.hasOwn(DEFAULTS, key)
+const count = (n: unknown): n is number => finite(n) && Number.isInteger(n) && n >= 0 && n < 1e6
+const fighter = (id: unknown): id is string => typeof id === 'string' && ROSTER.includes(id)
+
+function valid<K extends Setting>(key: K, value: unknown): value is Settings[K] {
+  if (key === 'quality') return value === 'auto' || value === 'full' || value === 'light'
+  return typeof DEFAULTS[key] === 'number' ? finite(value) : typeof value === 'boolean'
 }
-const safe = (fn) => {
-  try {
-    return fn()
-  } catch {
-    return null
+
+function assign<K extends Setting>(settings: Settings, key: K, value: unknown) {
+  const clean = finite(value) ? clamp(value) : value
+  const next = valid(key, clean) ? clean : DEFAULTS[key]
+  if (next === settings[key]) return false
+  settings[key] = next
+  return true
+}
+
+function progress(old: Record<string, unknown>) {
+  const learned = isList(old.skills) ? old.skills : [],
+    applied = isList(old.applied) ? old.applied : [],
+    skills = ['punish', 'space', 'air', 'confirm'].filter((id) => learned.includes(id))
+  return {
+    best: count(old.best) ? old.best : 0,
+    rung: count(old.rung) ? old.rung : 0,
+    fights: count(old.fights) ? old.fights : 0,
+    who: fighter(old.who) ? old.who : 'sable',
+    taught: isList(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [],
+    skills,
+    applied: skills.filter((id) => applied.includes(id)),
   }
 }
 
-export function createMemory(store = safe(() => globalThis.localStorage)) {
-  const kept = safe(() => JSON.parse(store.getItem(KEEP))),
-    old = kept && kept.v === VERSION ? kept : {},
-    hears = new Set()
-  const settings = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, good(k, old.settings?.[k])]))
-  const whole = (n) => (Number.isInteger(n) && n >= 0 && n < 1e6 ? n : 0)
-  const data = {
-    best: whole(old.best),
-    rung: whole(old.rung),
-    fights: whole(old.fights),
-    who: ROSTER.includes(old.who) ? old.who : 'sable',
-    taught: Array.isArray(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [],
+export interface Memory {
+  settings: Settings
+  data: ReturnType<typeof progress>
+  save(): void
+  readonly lasts: boolean
+  set(key: string, value: Settings[Setting]): void
+  on(fn: Listener): () => boolean
+}
+
+export function createMemory(store: SaveStore | null = safe(() => globalThis.localStorage)): Memory {
+  const kept = readStored(store, KEEP),
+    old = kept?.v === VERSION ? kept : {},
+    hears = new Set<Listener>(),
+    settings = { ...DEFAULTS },
+    data = progress(old)
+  if (isRecord(old.settings)) {
+    for (const key in DEFAULTS) if (setting(key)) assign(settings, key, old.settings[key])
   }
-  data.skills = Array.isArray(old.skills)
-    ? ['punish', 'space', 'air', 'confirm'].filter((id) => old.skills.includes(id))
-    : []
-  data.applied = data.skills.filter((id) => Array.isArray(old.applied) && old.applied.includes(id))
-  const save = () => safe(() => store.setItem(KEEP, JSON.stringify({ v: VERSION, settings, ...data })))
+  const save = () => safe(() => store?.setItem(KEEP, JSON.stringify({ v: VERSION, settings, ...data })))
   return {
     settings,
     data,
     save,
     get lasts() {
       save()
-      return !!safe(() => store.getItem(KEEP))
+      return !!safe(() => store?.getItem(KEEP))
     },
     set(key, value) {
-      if (!(key in DEFAULTS)) return
-      const v = good(key, value)
-      if (v === settings[key]) return
-      settings[key] = v
+      if (!setting(key) || !assign(settings, key, value)) return
       save()
-      for (const fn of hears) fn(key, v)
+      for (const fn of hears) fn(key, settings[key])
     },
     on(fn) {
       hears.add(fn)
@@ -72,30 +108,55 @@ export function createMemory(store = safe(() => globalThis.localStorage)) {
   }
 }
 
-const PLACE = 'last-rites-place',
-  MODES = ['ladder', 'versus', 'training', 'online']
-export function createBookmark(store = safe(() => globalThis.sessionStorage)) {
-  const count = (n) => Number.isInteger(n) && n >= 0 && n < 1e6,
-    two = (a, fits) => Array.isArray(a) && a.length === 2 && a.every(fits)
-  const d = safe(() => JSON.parse(store.getItem(PLACE)))
-  safe(() => store.removeItem(PLACE))
-  const good_ =
-    d &&
-    MODES.includes(d.mode) &&
-    two(d.pair, (id) => ROSTER.includes(id)) &&
-    two(d.sets, count) &&
-    (d.mode !== 'ladder' || (d.run && [d.run.rung, d.run.streak, d.run.falls].every(count)))
-  const keep = (what) =>
+const PLACE = 'last-rites-place'
+type PlaceStore = SaveStore & Pick<Storage, 'removeItem'>
+interface SavedRun {
+  rung: number
+  streak: number
+  falls: number
+}
+interface Place {
+  mode: string
+  pair: string[]
+  sets: number[]
+  run: SavedRun | null
+}
+export type ReturnPlace = Place &
+  ({ mode: 'ladder'; run: SavedRun } | { mode: 'versus' | 'training' | 'online'; run: null })
+
+export interface Bookmark {
+  readonly was: ReturnPlace | null
+  keep(what: Place): boolean
+  readonly works: boolean
+}
+
+function restore(saved: Record<string, unknown> | null): ReturnPlace | null {
+  if (!saved) return null
+  const { mode, pair, sets, run } = saved
+  if (!isList(pair) || pair.length !== 2 || !pair.every(fighter)) return null
+  if (!isList(sets) || sets.length !== 2 || !sets.every(count)) return null
+  if (mode === 'versus' || mode === 'training' || mode === 'online') return { mode, pair, sets, run: null }
+  if (mode !== 'ladder' || !isRecord(run)) return null
+  const { rung, streak, falls } = run
+  if (!count(rung) || !count(streak) || !count(falls)) return null
+  return { mode, pair, sets, run: { rung, streak, falls } }
+}
+
+export function createBookmark(store: PlaceStore | null = safe(() => globalThis.sessionStorage)): Bookmark {
+  const was = restore(readStored(store, PLACE))
+  const clear = () => safe(() => store?.removeItem(PLACE))
+  clear()
+  const keep = (what: 0 | Place) =>
     !!safe(() => {
-      store.setItem(PLACE, JSON.stringify(what))
-      return store.getItem(PLACE)
+      store?.setItem(PLACE, JSON.stringify(what))
+      return store?.getItem(PLACE)
     })
   return {
-    was: good_ ? d : null,
+    was,
     keep,
     get works() {
       const ok = keep(0)
-      safe(() => store.removeItem(PLACE))
+      clear()
       return ok
     },
   }

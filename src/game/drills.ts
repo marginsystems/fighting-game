@@ -1,36 +1,41 @@
-// @ts-nocheck
+import type { Fighter } from '../sim/fighter.ts'
+import type { DrillProgress } from '../ui/contracts.ts'
+import type { Device } from './keys.ts'
+import type { HitEvent, Events } from '../events.ts'
 import { STRINGS } from '../sim/frames.ts'
 import { FIGHTERS } from '../sim/moves.ts'
 
-export const DRILLS = { ground: 1, sweep: 0, air: 2 }
+type Student = Pick<Fighter, 'kit' | 'face'>
 
-const name = (e) => (e.move === 'shot' ? (e.source ?? 'S') : e.move)
-const fits = (who, id, e) =>
+export const DRILLS: Record<string, number> = { ground: 1, sweep: 0, air: 2 }
+
+const name = (e: HitEvent) => (e.move === 'shot' ? (e.source ?? 'S') : e.move)
+const fits = (who: string, id: string, e: HitEvent) =>
   !!id && id !== '^' && name(e) === FIGHTERS[who].moves[id].clip && (!id.endsWith('+') || !!e.hot)
 
-export function createDrill(events, show) {
-  let route,
-    index,
-    who,
-    face,
-    device,
-    at,
-    note,
-    wait,
-    last,
+export function createDrill(events: Events, show: (progress: DrillProgress | null) => void) {
+  let route: string[],
+    index: number,
+    who: string,
+    face: number,
+    device: Device | undefined,
+    at: number,
+    note: string,
+    wait: number,
+    last: string | undefined | null,
     all = false,
-    way = { who: null, n: 0 }
+    way: { who: string | null; n: number } = { who: null, n: 0 }
   const won = () => !!route && at === route.length
   function paint() {
     show(route ? { who, face, device, index, at, note, won: won(), of: all ? STRINGS[who].length : 0 } : null)
   }
-  function set(n, text = '') {
+  function set(n: number, text = '') {
     at = n
     note = text
     wait = text ? 1.2 : 0
     paint()
   }
-  function lose(reason) {
+  function lose(reason: string) {
     if (route && at && at < route.length) set(0, reason)
   }
   const land = () =>
@@ -61,7 +66,7 @@ export function createDrill(events, show) {
     lose(e.combo === 1 ? 'Too slow' : 'Wrong blow')
   })
   return {
-    start(fighter, drill, using) {
+    start(fighter: Student, drill: string, using?: Device) {
       who = fighter.kit
       face = fighter.face
       device = using
@@ -72,7 +77,7 @@ export function createDrill(events, show) {
       last = null
       set(0)
     },
-    update(real, fighter, using) {
+    update(real: number, fighter: Student, using?: Device) {
       if (!route) return
       const changed = face !== fighter.face || device !== using
       face = fighter.face

@@ -1,4 +1,3 @@
-// @ts-nocheck
 const places = new Map([
   ['foundry', 'Foundry'],
   ['shrine', 'Shrine'],
@@ -6,32 +5,33 @@ const places = new Map([
   ['crossing', 'The Crossing'],
 ])
 export const ARENAS = [...places].map(([id, name]) => ({ id, name }))
-export const arenaName = (id) => places.get(id).replace(/^(?!The )/, 'The ')
+export const arenaName = (id: string | null): string =>
+  (places.get(id ?? 'foundry') ?? 'Foundry').replace(/^(?!The )/, 'The ')
 
-export const arenaOnly = (place) => place === 'night-market' || place === 'crossing'
-export const needsMachine = (id) => id === 'gears' || id === 'furnace' || id === 'breaker'
+export const arenaOnly = (place: string): boolean => place === 'night-market' || place === 'crossing'
+export const needsMachine = (id: string): boolean => id === 'gears' || id === 'furnace' || id === 'breaker'
 
-export function stageChoice(search = globalThis.location?.search) {
+export function stageChoice(search = globalThis.location?.search): string {
   const requested = new URLSearchParams(search).get('stage')
-  return places.has(requested) ? requested : 'foundry'
+  return requested && places.has(requested) ? requested : 'foundry'
 }
 
-let mounted
-export const activeStage = () => mounted ?? stageChoice()
+let mounted: string | null
+export const activeStage = (): string => mounted ?? stageChoice()
 
-export function mountChoice(stage) {
+export function mountChoice(stage: string | null): void {
   mounted = stage
 }
 
-export function address(id, href = globalThis.location?.href) {
+export function address(id: string, href = globalThis.location?.href): string {
   const url = new URL(href)
   if (id === 'foundry') url.searchParams.delete('stage')
   else url.searchParams.set('stage', id)
   return url.href
 }
 
-let kept = null
-export function remember(id, page = globalThis) {
+let kept: string | null = null
+export function remember(id: string, page = globalThis): void {
   const url = address(id, page.location.href)
   kept = null
   if (url === page.location.href) return
@@ -41,7 +41,7 @@ export function remember(id, page = globalThis) {
     kept = url
   }
 }
-export function reload(page = globalThis) {
+export function reload(page = globalThis): void {
   if (kept) page.location.replace(kept)
   else page.location.reload()
 }

@@ -1,10 +1,34 @@
-// @ts-nocheck
-export function playLog(version, send) {
-  const n = { active: 0, offers: 0, starts: 0, views: 0, claims: 0 },
-    steps = {}
+export type RewardEvent = 'offer' | 'start' | 'view' | 'claim'
+type Screen = 'play' | 'pause' | 'over' | 'menu'
+type Counts = Record<'active' | `${RewardEvent}s`, number>
+type Steps = Partial<Record<RewardEvent | 'play', number>>
+
+interface PlayState {
+  paused?: boolean
+  flow: { playing: boolean; player?: object | null }
+  match?: { phase: string } | null
+}
+
+export interface PlayReport {
+  v: string
+  s: number
+  at: Screen
+  n: Counts
+  steps: Steps
+}
+
+export interface PlayLog {
+  frame(gap: number, game: PlayState, screen: string | null): void
+  record(event: RewardEvent): void
+  report(): void
+}
+
+export function playLog(version: string, send: (event: { owa: 'play-log'; log: PlayReport }) => void): PlayLog {
+  const n: Counts = { active: 0, offers: 0, starts: 0, views: 0, claims: 0 },
+    steps: Steps = {}
   let elapsed = 0,
     active = 0,
-    at = 'menu',
+    at: Screen = 'menu',
     last = -1
   function report() {
     last = Math.floor(elapsed)
@@ -27,7 +51,7 @@ export function playLog(version, send) {
       if (changed || elapsed >= last + 1) report()
     },
     record(event) {
-      n[event + 's']++
+      n[`${event}s`]++
       steps[event] ??= Math.round(elapsed)
       report()
     },

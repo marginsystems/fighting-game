@@ -1,12 +1,80 @@
-// @ts-nocheck
-import { DEFAULT_KEYS, keyToShow } from './keys.ts'
-export { DEFAULT_KEYS } from './keys.ts'
+import { ACTIONS, DEFAULT_KEYS, keyToShow } from './keys.ts'
+import type { Action, Device, KeyMap } from './keys.ts'
+import { isList, isRecord, readStored, safe } from '../data.ts'
+import type { SaveStore } from '../data.ts'
 import { IN } from '../sim/limits.ts'
+export { ACTIONS, DEFAULT_KEYS } from './keys.ts'
+
+interface InputEvents {
+  pause: { by: 'keys' | 'pad'; seat?: number }
+  device: Device
+  pad: { on: boolean; seat?: number; name: string }
+  meet: void
+  refuse: void
+}
+type Listener<K extends keyof InputEvents> = (data: InputEvents[K]) => void
+type Layout = Pick<ReadonlyMap<string, string>, 'get'>
+type KeyTarget = Pick<Window, 'addEventListener' | 'removeEventListener'>
+type Visibility = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'> &
+  Partial<Pick<Document, 'hasFocus'>>
+
+interface Pad extends Pick<Gamepad, 'index' | 'id' | 'axes' | 'connected'> {
+  buttons: readonly Pick<GamepadButton, 'pressed' | 'value'>[]
+  vibrationActuator?: {
+    playEffect(type: 'dual-rumble', params: GamepadEffectParameters): Promise<GamepadHapticsResult | void>
+  }
+}
+interface InputOptions {
+  store?: SaveStore | null
+  pads?: () => (Pad | null)[]
+  page?: Visibility | null
+  touch?: boolean
+}
+interface Stick {
+  raw: number
+  wait: number
+  bits: number
+}
+interface Controller extends Stick {
+  seat: number
+  name: string
+  start: boolean
+  view?: boolean
+  pad?: Pad
+}
+interface Seat {
+  device: Device
+  by: Map<Stick | string, number>
+  due: Partial<Record<number, number>>
+  last: number
+}
+export interface Input {
+  active: boolean
+  together: boolean
+  rumble: boolean
+  readonly device: Device
+  readonly pads: { name: string; seat: number }[]
+  readonly ready: Promise<void>
+  read(i: number): number
+  update(): void
+  clear(): void
+  touch(bits?: number): void
+  deviceFor(i: number): Device
+  keys(i: number): KeyMap
+  listen(i: number, action: string): Promise<string | null>
+  stopListening(): void
+  change(i: number, action: string, code: string): boolean
+  reset(): void
+  label(i: number, action: string, on?: Device): string
+  name(code: string): string
+  shake(i: number, strong: number, weak: number, ms: number): void
+  on<K extends keyof InputEvents>(what: K, fn: Listener<K>): () => boolean
+  dispose(): void
+}
 
 const KEEP = 'last-rites-controls',
   VERSION = 1
-export const ACTIONS = ['L', 'R', 'U', 'D', 'A', 'B', 'C', 'S', 'T', 'G']
-const PAD = {
+const PAD: Record<number, number> = {
     2: IN.A,
     3: IN.B,
     1: IN.C,
@@ -27,7 +95,7 @@ const PAD = {
   WAYS = IN.L | IN.R | IN.U | IN.D
 export const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: '←', R: '→', U: '↑', D: '↓' }
 export const TOUCH_NAMES = { A: 'L', B: 'M', C: 'H', S: 'S', T: 'Fire', G: 'L] [M', L: '←', R: '→', U: '↑', D: '↓' }
-const SIGNS = {
+const SIGNS: Record<string, string> = {
   ArrowLeft: '←',
   ArrowRight: '→',
   ArrowUp: '↑',
@@ -55,36 +123,65 @@ const SIGNS = {
   CapsLock: 'Caps',
 }
 
-const copy = (keys) => keys.map((k) => Object.fromEntries(ACTIONS.map((a) => [a, [...(k[a] || [])]])))
-const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable
+const isAction = (name: string): name is Action => Object.hasOwn(DEFAULT_KEYS[0], name)
+const validMap = (value: unknown): value is KeyMap =>
+  isRecord(value) &&
+  ACTIONS.every((name) => {
+    const codes = value[name]
+    return isList(codes) && codes.length > 0 && codes.every((c) => typeof c === 'string' && c.length > 0)
+  })
+function copy(keys: KeyMap[]): KeyMap[] {
+  return keys.map((k, i) => {
+    const next = { ...DEFAULT_KEYS[i] }
+    for (const action of ACTIONS) next[action] = [...k[action]]
+    return next
+  })
+}
+function typing({ target }: KeyboardEvent) {
+  return Boolean(
+    target &&
+    (('tagName' in target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName))) ||
+      ('isContentEditable' in target && target.isContentEditable)),
+  )
+}
+function layoutMap() {
+  const nav: Navigator & { keyboard?: { getLayoutMap(): Promise<Layout> } } = globalThis.navigator
+  return nav?.keyboard?.getLayoutMap?.()
+}
 
 export function createInput(
-  target = globalThis.window,
+  target: KeyTarget | null = globalThis.window,
   {
     store = safe(() => globalThis.localStorage),
     pads = () => safe(() => globalThis.navigator?.getGamepads?.()) || [],
     page = globalThis.document,
     touch = !!safe(() => globalThis.matchMedia('(pointer: coarse)').matches),
-  } = {},
-) {
+  }: InputOptions = {},
+): Input {
   let keys = copy(DEFAULT_KEYS),
     rumbles = true,
     active = true,
     away = false,
     together = true,
-    wish = null,
-    layout = null,
-    device = touch ? 'touch' : 'keys'
-  const seat = () => ({ device: 'keys', by: new Map(), due: {}, last: 0 }),
+    wish: ((code: string | null) => void) | null = null,
+    layout: Layout | null = null,
+    device: Device = touch ? 'touch' : 'keys'
+  const seat = (): Seat => ({ device: 'keys', by: new Map(), due: {}, last: 0 }),
     seats = [seat(), seat()],
-    down = new Map(),
-    pad = new Map(),
+    down = new Map<string, { s: Seat; bit: number }>(),
+    pad = new Map<number, Controller>(),
     fingers = { raw: 0, wait: 0, bits: 0 },
-    hears = { pause: new Set(), device: new Set(), pad: new Set(), meet: new Set(), refuse: new Set() }
-  const tell = (name, data) => {
+    hears: { [K in keyof InputEvents]: Set<Listener<K>> } = {
+      pause: new Set(),
+      device: new Set(),
+      pad: new Set(),
+      meet: new Set(),
+      refuse: new Set(),
+    }
+  const tell = <K extends keyof InputEvents>(name: K, data: InputEvents[K]) => {
       for (const fn of hears[name]) fn(data)
     },
-    use = (name) => {
+    use = (name: Device) => {
       if (device !== name) {
         device = name
         tell('device', name)
@@ -92,37 +189,30 @@ export function createInput(
     }
 
   const load = () => {
-    const kept = safe(() => JSON.parse(store.getItem(KEEP)))
-    if (!kept || kept.v !== VERSION) return
-    if (
-      Array.isArray(kept.keys) &&
-      kept.keys.length === 2 &&
-      kept.keys.every((k) =>
-        ACTIONS.every((a) => Array.isArray(k?.[a]) && k[a].length > 0 && k[a].every((c) => typeof c === 'string' && c)),
-      )
-    )
-      keys = copy(kept.keys)
+    const kept = readStored(store, KEEP)
+    if (kept?.v !== VERSION) return
+    if (isList(kept.keys) && kept.keys.length === 2 && kept.keys.every(validMap)) keys = copy(kept.keys)
     if (typeof kept.rumble === 'boolean') rumbles = kept.rumble
   }
-  const save = () => safe(() => store.setItem(KEEP, JSON.stringify({ v: VERSION, keys, rumble: rumbles })))
+  const save = () => safe(() => store?.setItem(KEEP, JSON.stringify({ v: VERSION, keys, rumble: rumbles })))
   load()
 
-  const heldBy = (s) => {
+  const heldBy = (s: Seat) => {
     let held = 0
     for (const bits of s.by.values()) held |= bits
     return held
   }
-  const press = (s, who, bits) => {
+  const press = (s: Seat, who: string | Stick, bits: number) => {
     const fresh = bits & ~heldBy(s)
     s.by.set(who, (s.by.get(who) || 0) | bits)
     for (const b of BITS) if (fresh & b) s.due[b] = Math.min(2, (s.due[b] || 0) + 1)
   }
-  const release = (s, who, bits) => {
+  const release = (s: Seat, who: string | Stick, bits: number) => {
     const left = (s.by.get(who) || 0) & ~bits
     if (left) s.by.set(who, left)
     else s.by.delete(who)
   }
-  const hear = (o, s, raw) => {
+  const hear = (o: Stick, s: Seat, raw: number) => {
     o.raw = raw
     if (!active || away) {
       o.wait = raw & ~WAYS
@@ -147,15 +237,16 @@ export function createInput(
       o.wait = o.raw & ~WAYS
     }
   }
-  const whose = (i) => seats[together ? 0 : i],
-    find = (code) => {
-      for (const i of [0, 1]) for (const a of ACTIONS) if (keys[i][a].includes(code)) return { i, bit: IN[a] }
+  const whose = (i: number) => seats[together ? 0 : i],
+    find = (code: string) => {
+      for (const i of [0, 1])
+        for (const a of ACTIONS) if (keys[i][a].includes(code)) return { i, action: a, bit: IN[a] }
     }
-  const meant = (e) =>
+  const meant = (e: KeyboardEvent) =>
     find(e.code) || (/^Key/.test(e.code) && /^[a-z]$/i.test(e.key) ? find('Key' + e.key.toUpperCase()) : undefined)
 
-  const uses = (name) => keys.some((k) => ACTIONS.some((a) => k[a].some((c) => c.startsWith(name))))
-  const onDown = (e) => {
+  const uses = (name: string) => keys.some((k) => ACTIONS.some((a) => k[a].some((c) => c.startsWith(name))))
+  const onDown = (e: KeyboardEvent) => {
     away = false
     if (wish) {
       e.preventDefault()
@@ -185,7 +276,7 @@ export function createInput(
     if (wish2 && hears[wish2].size) {
       e.preventDefault()
       use('keys')
-      tell(wish2)
+      tell(wish2, undefined)
       return
     }
     if (!k || (e.ctrlKey && !uses('Control')) || (e.altKey && !uses('Alt'))) return
@@ -196,7 +287,7 @@ export function createInput(
     down.set(e.code, { s, bit: k.bit })
     press(s, e.code, k.bit)
   }
-  const onUp = (e) => {
+  const onUp = (e: KeyboardEvent) => {
     if (e.key === 'Meta') return clear()
     const k = down.get(e.code)
     if (!k) return
@@ -217,9 +308,12 @@ export function createInput(
   target?.addEventListener('focus', onFocus)
   page?.addEventListener?.('visibilitychange', onHide)
 
-  function look(p) {
+  function look(p: Pad) {
     let bits = 0
-    for (const n in PAD) if (p.buttons[n]?.pressed || p.buttons[n]?.value > 0.35) bits |= PAD[n]
+    for (const key in PAD) {
+      const n = Number(key)
+      if (p.buttons[n]?.pressed || p.buttons[n]?.value > 0.35) bits |= PAD[n]
+    }
     const x = p.axes[0] || 0,
       y = p.axes[1] || 0,
       far = Math.hypot(x, y)
@@ -234,7 +328,7 @@ export function createInput(
   }
   function update() {
     if (away && page?.hasFocus?.()) away = false
-    const list = [...(pads() || [])].filter((p) => p && p.connected !== false),
+    const list = pads().filter((p): p is Pad => p !== null && p.connected !== false),
       here = new Set(list.map((p) => p.index))
     for (const [id, p] of pad)
       if (!here.has(id)) {
@@ -255,7 +349,7 @@ export function createInput(
       p.pad = g
       if (view && !p.view && active && hears.meet.size) {
         use('pad')
-        tell('meet')
+        tell('meet', undefined)
       }
       p.view = view
       if ((raw || start) && p.seat < 0) {
@@ -271,19 +365,21 @@ export function createInput(
       p.start = start
     }
   }
-  const owner = (p) => seats[together ? 0 : Math.max(0, p.seat)]
+  const owner = (p: Controller) => seats[together ? 0 : Math.max(0, p.seat)]
 
   return {
-    read(i) {
+    read(i: number) {
       const s = seats[i],
         held = heldBy(s)
       let out = 0
-      for (const b of BITS)
-        if (!s.due[b]) out |= held & b
+      for (const b of BITS) {
+        const due = s.due[b]
+        if (!due) out |= held & b
         else if (!(s.last & b)) {
           out |= b
-          s.due[b]--
+          s.due[b] = due - 1
         }
+      }
       if ((out & 3) === 3) out &= ~3
       if ((out & 12) === 12) out &= ~IN.D
       return (s.last = out)
@@ -320,16 +416,16 @@ export function createInput(
     get device() {
       return device
     },
-    deviceFor(i) {
+    deviceFor(i: number) {
       if (together) return device === 'pad' && !pad.size ? (touch ? 'touch' : 'keys') : device
       const on = seats[i].device
       return on === 'pad' && ![...pad.values()].some((p) => p.seat === i) ? 'keys' : on
     },
-    keys: (i) => copy(keys)[i],
-    async listen(i, action) {
+    keys: (i: number) => copy(keys)[i],
+    async listen(i: number, action: string) {
       wish?.(null)
       clear()
-      const code = await new Promise((done) => {
+      const code = await new Promise<string | null>((done) => {
         wish = done
       })
       if (code) this.change(i, action, code)
@@ -340,12 +436,12 @@ export function createInput(
       wish = null
       w?.(null)
     },
-    change(i, action, code) {
-      if (!ACTIONS.includes(action) || !code || code === 'Escape') return false
+    change(i: number, action: string, code: string) {
+      if (!isAction(action) || !code || code === 'Escape') return false
       const old = keys[i][action],
         had = find(code)
       if (had) {
-        const a = ACTIONS.find((n) => IN[n] === had.bit),
+        const a = had.action,
           list = keys[had.i][a]
         if (had.i === i && a === action) return true
         list.splice(list.indexOf(code), 1)
@@ -361,7 +457,8 @@ export function createInput(
       clear()
       save()
     },
-    label(i, action, on = device) {
+    label(i: number, action: string, on = device) {
+      if (!isAction(action)) return ''
       if (on === 'pad') return PAD_NAMES[action]
       if (on === 'touch') return TOUCH_NAMES[action]
       const code = keyToShow(keys[i][action]) || ''
@@ -375,24 +472,24 @@ export function createInput(
       rumbles = !!on
       save()
     },
-    shake(i, strong, weak, ms) {
+    shake(i: number, strong: number, weak: number, ms: number) {
       if (rumbles)
         for (const p of pad.values())
           if (p.seat === i || (together && i === 0 && p.seat >= 0))
-            safe(() =>
+            safe(() => {
               p.pad?.vibrationActuator
                 ?.playEffect?.('dual-rumble', {
                   duration: ms,
                   strongMagnitude: Math.min(1, strong),
                   weakMagnitude: Math.min(1, weak),
                 })
-                ?.catch?.(() => {}),
-            )
+                .catch(() => undefined)
+            })
     },
     get pads() {
       return [...pad.values()].map((p) => ({ name: p.name, seat: p.seat }))
     },
-    on(what, fn) {
+    on<K extends keyof InputEvents>(what: K, fn: Listener<K>) {
       hears[what].add(fn)
       return () => hears[what].delete(fn)
     },
@@ -404,15 +501,15 @@ export function createInput(
       page?.removeEventListener?.('visibilitychange', onHide)
       this.stopListening()
     },
-    ready: Promise.resolve(safe(() => globalThis.navigator?.keyboard?.getLayoutMap?.())).then(
+    ready: Promise.resolve(safe(layoutMap)).then(
       (map) => {
         layout = map || null
       },
-      () => {},
+      () => undefined,
     ),
   }
 }
-function name(code, layout) {
+function name(code: string, layout: Layout | null) {
   if (!code) return ''
   const own = layout?.get?.(code)
   if (own) return own.length === 1 ? own.toUpperCase() : own
@@ -424,11 +521,4 @@ function name(code, layout) {
       .replace(/^Numpad(\d)$/, 'Num $1')
       .replace(/^Numpad/, 'Num ')
   )
-}
-function safe(fn) {
-  try {
-    return fn()
-  } catch {
-    return null
-  }
 }

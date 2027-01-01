@@ -1,46 +1,83 @@
-// @ts-nocheck
 import { STYLE } from '../sim/moves.ts'
 
 export const ROSTER = Object.freeze(Object.keys(STYLE))
-export function styleOf(id) {
+export function styleOf(id: string) {
   if (!Object.hasOwn(STYLE, id)) throw new RangeError('Unknown fighter')
   return STYLE[id]
 }
 
-export function installedRoster(manifest) {
+export interface RosterManifest {
+  fighters: Record<string, { file: string; takes?: string; tall?: number; big?: number }>
+}
+
+export function installedRoster(
+  manifest?: { fighters: Record<string, Partial<RosterManifest['fighters'][string]>> } | null,
+) {
   return ROSTER.filter((id) => id === 'ranger' || styleOf(id) === id || manifest?.fighters?.[id]?.file)
 }
 
-export function pairLoader(
-  cast,
-  load,
-  swap,
-  ready = null,
+interface Loadable {
+  id: string
+  body: { dispose(): void }
+}
+interface LoaderOptions {
+  keep?: number
+  most?: number
+  fetch?(id: string): void
+  ahead?: boolean
+  hurry?(waiting: boolean): void
+  lost?(): boolean
+}
+type Apply = () => boolean
+interface Job<T> {
+  id: string
+  card: number
+  actor: Promise<T>
+  failed: boolean
+  used?: Promise<unknown>
+  fit?: true | Promise<void>
+}
+interface Request<T> {
+  ids: string[]
+  jobs: Job<T>[]
+  answer?: Promise<Apply>
+  go: Apply | null
+  quiet: boolean
+  again?(): void
+  over?(): void
+}
+type Pending<T> = Pick<Request<T>, 'jobs'> | null
+
+export function pairLoader<T extends Loadable>(
+  cast: T[],
+  load: (id: string) => T | Promise<T>,
+  swap: (pair: T[], removed: T[], made: T[], kept: T[]) => void,
+  ready: ((bodies: T['body'][], wanted: () => boolean, free?: () => Promise<void>) => Promise<void>) | null = null,
   settle = 250,
-  { keep = 0, most = Infinity, fetch = null, ahead = true, hurry = () => {}, lost = null } = {},
+  { keep = 0, most = Infinity, fetch, ahead = true, hurry = () => {}, lost }: LoaderOptions = {},
 ) {
-  let current = null
-  let spare = [],
-    early = null,
-    wishes = [],
-    round = [],
+  let current: Request<T> | null = null
+  const spare: Job<T>[] = [],
+    waits: (() => void)[] = []
+  let early: Job<T> | null = null,
+    wishes: string[] = [],
+    round: string[] = [],
     working = false,
     closed = false,
     held = false,
-    waits = [],
     places = keep
-  let awaited = null
-  const wait = (mine) => {
+  let awaited: Request<T> | null = null
+  const wait = (mine: Request<T> | null) => {
     if (!mine !== !awaited) hurry(!!mine)
     awaited = mine
   }
   let card = 0,
-    show = null,
-    aside = null
-  const born = new WeakMap(),
-    worn = (h) => (born.get(h) || 0) !== card,
-    good = (j) => !j.failed && j.card === card
-  const job = (id) => {
+    show: ((apply: Apply) => void) | null = null,
+    aside: Request<T> | null = null
+  const born = new WeakMap<T, number>(),
+    worn = (h: T) => (born.get(h) || 0) !== card,
+    good = (j: Job<T>) => !j.failed && j.card === card
+  const job = (id: string): Job<T> => {
     const at = card,
       j = {
         id,
@@ -57,14 +94,16 @@ export function pairLoader(
     })
     return j
   }
-  const end = (j) => {
-    j.actor.then(
-      async (h) => {
-        await j.used
-        h.body.dispose()
-      },
-      () => {},
-    )
+  const end = (j: Job<T>) => {
+    j.actor
+      .then(
+        async (h) => {
+          await j.used
+          h.body.dispose()
+        },
+        () => {},
+      )
+      .catch((error: unknown) => console.warn('Releasing fighter', error))
   }
   const trim = (room = places) => {
     while (spare.length > Math.max(0, room)) {
@@ -72,7 +111,7 @@ export function pairLoader(
       end(spare.splice(Math.max(0, twin), 1)[0])
     }
   }
-  const rest = (jobs) => {
+  const rest = (jobs: Job<T>[]) => {
     for (const j of jobs)
       if (closed || !places || !good(j)) end(j)
       else spare.push(j)
@@ -88,32 +127,33 @@ export function pairLoader(
     rest(jobs)
   }
 
-  const preparePair = (ids) => {
+  const preparePair = (ids: string[]) => {
     aside = null
     return pick(ids)
   }
-  function pick(ids, quiet = false) {
+  function pick(ids: string[], quiet = false): Promise<Apply> {
     if (!Array.isArray(ids) || ids.length !== 2 || !ROSTER.includes(ids[0]) || !ROSTER.includes(ids[1])) {
       cancel()
       return Promise.reject(new RangeError('Invalid fighter pair'))
     }
-    if (current && ids.every((id, i) => id === current.ids[i])) {
+    if (current?.answer && ids.every((id, i) => id === current?.ids[i])) {
       current.quiet = false
       return current.answer
     }
     const old = current,
-      mine = (current = { ids: ids.slice(), jobs: [], answer: null, go: null, quiet })
+      mine: Request<T> = { ids: ids.slice(), jobs: [], go: null, quiet }
+    current = mine
     old?.over?.()
     return (mine.answer = made(mine, old))
   }
 
-  const made = (mine, old) => {
+  const made = (mine: Request<T>, old: Pending<T>) => {
     wait(mine)
     return bring(mine, old).finally(() => {
       if (awaited === mine) wait(null)
     })
   }
-  async function bring(mine, old) {
+  async function bring(mine: Request<T>, old: Pending<T>) {
     while (!(mine.go = await attempt(mine, old))) old = { jobs: mine.jobs.splice(0) }
     return () => {
       if (mine.go) return mine.go()
@@ -123,14 +163,14 @@ export function pairLoader(
     }
   }
 
-  async function attempt(mine, old) {
+  async function attempt(mine: Request<T>, old: Pending<T>): Promise<Apply | null> {
     const { ids, jobs } = mine,
       at = card,
-      away = new Promise((go) => {
+      away = new Promise<void>((go) => {
         mine.again = go
       }),
       past = cast.filter(worn),
-      stock = cast.filter((h) => !worn(h)),
+      stock = cast.filter((h: T) => !worn(h)),
       left = old ? old.jobs.filter(good) : [],
       cut = () => current === mine && card !== at
     if (old) for (const j of old.jobs) if (!j.failed && !good(j)) end(j)
@@ -139,7 +179,7 @@ export function pairLoader(
         const at = stock.findIndex((h) => h.id === id)
         return at >= 0 ? stock.splice(at, 1)[0] : id
       })
-      const take = (list, id) => {
+      const take = (list: Job<T>[], id: string) => {
         const at = list.findIndex((j) => j.id === id && good(j))
         return at < 0 ? null : list.splice(at, 1)[0]
       }
@@ -174,11 +214,11 @@ export function pairLoader(
       ])
       if (cut()) return null
       if (!pair) return () => false
-      const made = pair.filter((h, i) => seat[i]),
-        raw = seat.filter((j) => j && !j.fit)
+      const made = pair.filter((_, i) => seat[i]),
+        raw = seat.filter((j): j is Job<T> => !!j && !j.fit)
       if (ready && current === mine && raw.length) {
         const run = ready(
-          pair.filter((h, i) => raw.includes(seat[i])).map((h) => h.body),
+          pair.filter((_, i) => seat[i] && raw.includes(seat[i])).map((h) => h.body),
           () => current === mine || (keep > 0 && !closed),
         )
         for (const j of raw) {
@@ -195,7 +235,7 @@ export function pairLoader(
           const kept = closed ? [] : stock.slice(0, places)
           swap(pair, [...past, ...stock.filter((h) => !kept.includes(h))], made, kept)
           rest(
-            kept.map((h) => ({
+            kept.map((h: T) => ({
               id: h.id,
               card: born.get(h) || 0,
               actor: Promise.resolve(h),
@@ -204,14 +244,14 @@ export function pairLoader(
             })),
           )
         }
-        work()
+        work().catch((error: unknown) => console.warn('Preparing fighters', error))
         return true
       }
     } catch (error) {
       if (current === mine && lost?.())
         await Promise.race([
           away,
-          new Promise((go) => {
+          new Promise<void>((go) => {
             mine.over = go
           }),
         ])
@@ -221,7 +261,7 @@ export function pairLoader(
     }
   }
 
-  function forget(shown = null) {
+  function forget(shown: typeof show = null) {
     card++
     show = shown
     for (const j of spare.splice(0)) end(j)
@@ -230,15 +270,16 @@ export function pairLoader(
       early = null
       wake()
     }
-    if (current && !current.go) return current.again()
+    if (current && !current.go) return current.again?.()
     if (current) {
       aside = current
       current = null
       aside.go = null
       for (const j of aside.jobs.splice(0)) end(j)
     }
-    renew()
+    renew().catch((error: unknown) => console.warn('Restoring fighters', error))
   }
+  const active = () => current
   async function renew() {
     if (current || !cast.some(worn)) return
     try {
@@ -246,9 +287,9 @@ export function pairLoader(
           cast.map((h) => h.id),
           true,
         ),
-        mine = current,
+        mine = active(),
         apply = await coming
-      if (current === mine && mine.quiet) {
+      if (active() === mine && mine?.quiet) {
         if (show) show(apply)
         else apply()
       }
@@ -262,20 +303,20 @@ export function pairLoader(
     }
   }
 
-  const here = (id) => cast.some((h) => h.id === id) || spare.some((j) => j.id === id && good(j))
-  function soon(ids) {
+  const here = (id: string) => cast.some((h) => h.id === id) || spare.some((j) => j.id === id && good(j))
+  function soon(ids: string[]) {
     if (closed) return
     places = keep
     if (!ahead) {
-      const id = ids.find((id) => ROSTER.includes(id) && !here(id))
+      const id = ids.find((id: string) => ROSTER.includes(id) && !here(id))
       if (id) fetch?.(id)
       return
     }
     wishes = ids
-      .filter((id, i) => ROSTER.includes(id) && ids.indexOf(id) === i && !cast.some((h) => h.id === id))
+      .filter((id: string, i) => ROSTER.includes(id) && ids.indexOf(id) === i && !cast.some((h) => h.id === id))
       .slice(0, keep)
     round = wishes.slice()
-    work()
+    work().catch((error: unknown) => console.warn('Preparing fighters', error))
   }
   async function work() {
     if (working) return
@@ -283,7 +324,7 @@ export function pairLoader(
     try {
       while (wishes.length && !current && !closed && !held) {
         const id = wishes.shift()
-        if (here(id)) continue
+        if (!id || here(id)) continue
         const full = Math.min(keep, most - cast.length) - 1
         while (spare.length > full && spare.some((j) => !round.includes(j.id)))
           end(
@@ -294,7 +335,7 @@ export function pairLoader(
           )
         if (spare.length > full) break
         const j = (early = job(id)),
-          then = wishes.find((k) => !here(k))
+          then = wishes.find((k: string) => !here(k))
         if (then) fetch?.(then)
         try {
           const h = await j.actor
@@ -323,18 +364,18 @@ export function pairLoader(
       working = false
     }
   }
-  function hold(on) {
+  function hold(on: boolean) {
     if (held === !!on) return
     held = !!on
     if (held) return
     wake()
-    work()
+    work().catch((error: unknown) => console.warn('Preparing fighters', error))
   }
   function wake() {
     for (const go of waits.splice(0)) go()
   }
-  async function free(j) {
-    while (held && !closed && early === j) await new Promise((go) => waits.push(go))
+  async function free(j: Job<T>) {
+    while (held && !closed && early === j) await new Promise<void>((go) => waits.push(go))
   }
   function thin(room = -1) {
     wishes = []
@@ -352,7 +393,7 @@ export function pairLoader(
     preparePair,
     cancel() {
       cancel()
-      renew()
+      renew().catch((error: unknown) => console.warn('Restoring fighters', error))
     },
     forget,
     soon,

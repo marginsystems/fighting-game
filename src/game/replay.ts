@@ -1,4 +1,6 @@
-// @ts-nocheck
+import { isList, isRecord } from '../data.ts'
+import type { MatchOptions } from '../sim/types.ts'
+import type { Rival } from './ladder.ts'
 import { ROSTER, styleOf } from '../fighter/roster.ts'
 import { FIGHTERS, FREE } from '../sim/moves.ts'
 import { REVISION } from '../sim/limits.ts'
@@ -9,15 +11,34 @@ export const RULES = (() => {
   return (h >>> 0).toString(36)
 })()
 
-export function createTape({ who, pair, rules, name = {}, free = false }) {
-  const data = {
+type ReplayRules = Omit<MatchOptions, 'fighters' | 'scenes'>
+type Mark = [step: number, what: string]
+interface TapeOptions {
+  who: string[]
+  pair?: string[]
+  rules?: ReplayRules
+  name?: Rival
+  free?: boolean
+}
+export interface TapeData extends Pick<TapeOptions, 'who' | 'pair' | 'free'> {
+  v: 1
+  rules?: string
+  match?: ReplayRules
+  name?: object
+  steps: number
+  keys: number[]
+  marks: Mark[]
+}
+
+export function createTape({ who, pair, rules, name, free = false }: TapeOptions) {
+  const data: TapeData = {
       v: 1,
       rules: RULES,
       who: [...who],
       ...(pair && { pair: [...pair] }),
       match: { ...rules },
       free,
-      name,
+      name: name ?? {},
       steps: 0,
       keys: [],
       marks: [],
@@ -25,13 +46,13 @@ export function createTape({ who, pair, rules, name = {}, free = false }) {
     k = data.keys
   return {
     data,
-    step(a, b) {
+    step(a: number, b: number) {
       const n = k.length
       if (n && k[n - 3] === a && k[n - 2] === b) k[n - 1]++
       else k.push(a, b, 1)
       data.steps++
     },
-    mark(what) {
+    mark(what: string) {
       if (what === 'start' && !data.marks.length && data.steps > 1) {
         const now = k.slice(-3, -1)
         k.length = 0
@@ -43,30 +64,56 @@ export function createTape({ who, pair, rules, name = {}, free = false }) {
   }
 }
 
-export function readTape(data) {
-  if (typeof data === 'string') data = JSON.parse(data)
-  const [a, b] = data?.who || []
-  const whole = (n) => Number.isInteger(n) && n >= 0,
-    marked = (d, i, all) => Array.isArray(d) && whole(d[0]) && typeof d[1] === 'string' && (!i || d[0] >= all[i - 1][0])
+const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
+const validMarks = (marks: unknown): marks is Mark[] => {
+  if (!isList(marks)) return false
+  let step = 0
+  for (const mark of marks) {
+    if (!isList(mark) || !whole(mark[0]) || mark[0] < step || typeof mark[1] !== 'string') return false
+    step = mark[0]
+  }
+  return true
+}
+
+function validRules(match: unknown): match is ReplayRules {
+  if (!isRecord(match) || 'fighters' in match || 'scenes' in match) return false
+  for (const key of ['time', 'rounds']) if (match[key] !== undefined && !Number.isFinite(match[key])) return false
+  for (const key of ['training', 'finishers', 'guidedFinish', 'meets'])
+    if (match[key] !== undefined && typeof match[key] !== 'boolean') return false
+  const hp = match.hp
+  return hp === undefined || (isList(hp) && hp.length === 2 && hp.every(Number.isFinite))
+}
+
+function validTape(data: unknown): data is TapeData {
+  if (!isRecord(data) || !isList(data.who)) return false
+  const { who, pair } = data
   if (
-    data?.pair !== undefined &&
-    (!Array.isArray(data.pair) ||
-      data.pair.length !== 2 ||
-      !data.pair.every((id, i) => ROSTER.includes(id) && styleOf(id) === data.who?.[i]))
-  )
+    pair !== undefined &&
+    (!isList(pair) ||
+      pair.length !== 2 ||
+      !pair.every((id, i) => typeof id === 'string' && ROSTER.includes(id) && styleOf(id) === who[i]))
+  ) {
     throw new Error('Invalid fighter pair')
-  if (
-    data?.v !== 1 ||
-    !Array.isArray(data.keys) ||
-    !data.keys.every(whole) ||
-    !Array.isArray(data.marks) ||
-    !data.marks.every(marked) ||
-    !whole(data.steps) ||
-    !Object.hasOwn(FIGHTERS, a) ||
-    !Object.hasOwn(FIGHTERS, b) ||
-    (a === b && !data.pair)
+  }
+  return (
+    data.v === 1 &&
+    who.length === 2 &&
+    who.every((id) => typeof id === 'string' && Object.hasOwn(FIGHTERS, id)) &&
+    (who[0] !== who[1] || pair !== undefined) &&
+    isList(data.keys) &&
+    data.keys.every(whole) &&
+    validMarks(data.marks) &&
+    whole(data.steps) &&
+    (data.free === undefined || typeof data.free === 'boolean') &&
+    (data.name === undefined || isRecord(data.name)) &&
+    (data.rules === undefined || typeof data.rules === 'string') &&
+    (data.match === undefined || validRules(data.match))
   )
-    throw new Error('this is not a tape of a fight')
+}
+
+export function readTape(source: unknown) {
+  const data: unknown = typeof source === 'string' ? JSON.parse(source) : source
+  if (!validTape(data)) throw new Error('this is not a tape of a fight')
   let step = 0,
     at = 0,
     left = data.keys[2] || 0,
@@ -78,11 +125,11 @@ export function readTape(data) {
       return step >= data.steps
     },
     marks() {
-      const out = []
+      const out: string[] = []
       while (next < data.marks.length && data.marks[next][0] <= step) out.push(data.marks[next++][1])
       return out
     },
-    keys() {
+    keys(): [number, number] {
       if (step >= data.steps) return [0, 0]
       while (left <= 0) {
         at += 3
@@ -94,3 +141,5 @@ export function readTape(data) {
     },
   }
 }
+export type TapeRecorder = ReturnType<typeof createTape>
+export type Tape = ReturnType<typeof readTape>

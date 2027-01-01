@@ -7,7 +7,13 @@ export interface Ran {
   low: number
 }
 
-export function createRate() {
+export interface PictureRate {
+  tick(real: number, plays: boolean): number | null
+  readonly ran: Ran | null
+  clear(): void
+}
+
+export function createRate(): PictureRate {
   let pictures = 0
   let time = 0
   let allPictures = 0

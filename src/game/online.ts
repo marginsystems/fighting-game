@@ -1,38 +1,69 @@
-// @ts-nocheck
 import { RULES } from './replay.ts'
+import { arcadeOrigins } from './visits.ts'
+import type { ArcadeFrame, ParentReply } from './visits.ts'
+import { finite, isList, isRecord } from '../data.ts'
 
 const SERVER = 'wss://rt.openwebarcade.com/v1/last-rites'
-const HOSTS = ['https://openwebarcade.com', 'https://last-rites.openwebarcade.com']
-export const roomCode = (value) => {
-  const code = String(value || '')
-    .trim()
-    .toUpperCase()
+export const roomCode = (value: string | null | undefined): string => {
+  const code = (value || '').trim().toUpperCase()
   return /^[A-Z0-9]{8}$/.test(code) ? code : ''
 }
-export const inviteLink = (code) => 'https://last-rites.openwebarcade.com/?room=' + roomCode(code)
+export const inviteLink = (code: string): string => 'https://last-rites.openwebarcade.com/?room=' + roomCode(code)
+
+export interface Profile {
+  handle: string
+  fighter?: string
+}
+
+export interface GameSocket {
+  readonly url?: string
+  readonly readyState: number
+  send(message: string): void
+  close(): void
+  onopen?: ((event: Event) => void) | null
+  onerror?: ((event: Event) => void) | null
+  onclose?: ((event: CloseEvent) => void) | null
+  onmessage?: ((event: MessageEvent<unknown>) => void) | null
+}
+
+interface ArcadeWindow extends ArcadeFrame {
+  WebSocket: new (server: string) => GameSocket
+  removeEventListener(type: 'message', fn: (event: ParentReply) => void): void
+}
+export interface ArcadeHost {
+  profile?(action: string, fighter?: string): Promise<Profile | null>
+  room(code: string): void
+  connect(): Promise<{ socket: GameSocket; ticket: string }>
+}
+
 let requestId = 0
-export function arcadeHost(win = globalThis.window) {
-  if (!win?.parent || win.parent === win) return null
-  const local = ['localhost', '127.0.0.1'].includes(win.location.hostname)
-  const ask = (owa, fields) =>
-    new Promise((resolve, reject) => {
+export function arcadeHost(win: ArcadeWindow = globalThis.window): ArcadeHost | null {
+  if (!win?.parent || Object.is(win.parent, win)) return null
+  const { local, origins } = arcadeOrigins(win.location)
+  const ask = (owa: string, fields?: { action: string; fighter?: string }) =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
       const id = 'lr-' + ++requestId
-      const finish = (reply) => {
+      const finish = (reply?: Record<string, unknown>) => {
         clearTimeout(timer)
         win.removeEventListener('message', receive)
         if (reply?.ok === true) resolve(reply)
         else reject(new Error('Open Web Arcade could not connect. Try again.'))
       }
-      const receive = ({ source, origin, data }) => {
-        if (source !== win.parent || !(HOSTS.includes(origin) || (local && origin === win.location.origin))) return
-        if (data?.owa === owa && data.id === id) finish(data)
+      const receive = ({ source, origin, data }: ParentReply) => {
+        if (source !== win.parent || !origins.includes(origin)) return
+        if (isRecord(data) && data.owa === owa && data.id === id) finish(data)
       }
-      const timer = setTimeout(finish, 12000)
+      const timer = setTimeout(() => finish(), 12000)
       win.addEventListener('message', receive)
       win.parent.postMessage({ owa, id, ...fields }, '*')
     })
   return {
-    profile: (action, fighter) => ask('fighter-profile', { action, fighter }).then((r) => r.profile),
+    async profile(action, fighter) {
+      const { profile } = await ask('fighter-profile', { action, fighter })
+      if (!isRecord(profile) || typeof profile.handle !== 'string') return null
+      const { handle } = profile
+      return typeof profile.fighter === 'string' ? { handle, fighter: profile.fighter } : { handle }
+    },
     room: (room) => win.parent.postMessage({ owa: 'room', room }, '*'),
     async connect() {
       const { server, ticket } = await ask('realtime-ticket')
@@ -47,25 +78,37 @@ export function arcadeHost(win = globalThis.window) {
   }
 }
 
-export function frameStream() {
-  const pending = []
+type Step = (a: number, b: number) => void
+interface FrameStream {
+  add(packet: unknown): boolean
+  read(dt: number, step: Step): number
+}
+type Frame = [left: number, right: number]
+const mask = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4095
+const validFrame = (row: unknown): row is Frame => isList(row) && row.length === 2 && row.every(mask)
+
+export function frameStream(): FrameStream {
+  const pending: Frame[] = []
   let next = 0,
     elapsed = 0,
     primed = false
   return {
-    add({ tick, frames }) {
-      if (!Number.isSafeInteger(tick) || tick < 0 || tick > next || !Array.isArray(frames) || !frames.length)
+    add(packet) {
+      if (!isRecord(packet)) return false
+      const { tick, frames } = packet
+      if (
+        typeof tick !== 'number' ||
+        !Number.isSafeInteger(tick) ||
+        tick < 0 ||
+        tick > next ||
+        !isList(frames) ||
+        !frames.length
+      )
         return false
       if (tick + frames.length <= next) return true
       const fresh = frames.slice(next - tick)
-      if (
-        pending.length + fresh.length > 10800 ||
-        !fresh.every(
-          (row) =>
-            Array.isArray(row) && row.length === 2 && row.every((n) => Number.isInteger(n) && n >= 0 && n <= 4095),
-        )
-      )
-        return false
+      if (pending.length + fresh.length > 10800 || !fresh.every(validFrame)) return false
       pending.push(...fresh)
       next += fresh.length
       return true
@@ -79,14 +122,103 @@ export function frameStream() {
         Math.max(12, pending.length >> 4),
         Math.max(Math.floor(elapsed), pending.length - 3),
       )
-      for (let i = 0; i < count; i++) step(...pending.shift())
+      for (let i = 0; i < count; i++) {
+        const frame = pending.shift()
+        if (frame) step(...frame)
+      }
       elapsed = Math.max(0, elapsed - count)
       return Math.min(1, elapsed)
     },
   }
 }
 
-const errors = {
+export interface Opponent {
+  name: string
+  fighter: string
+  x?: string
+}
+
+export interface FloorPlayer extends Opponent {
+  id: string
+  at: number[]
+  rules?: string
+}
+export interface FloorState {
+  id: string
+  players: FloorPlayer[]
+}
+
+export interface FloorPosition {
+  p: number[]
+  s: number
+}
+
+export interface FloorAction {
+  x: number
+  d: number
+  k: number[]
+}
+export type FloorMessage = (FloorPosition & { t: 'at' }) | (FloorAction & { t: 'do' })
+
+export interface DuelOptions {
+  mode: 'watch' | 'world' | 'quick' | 'create' | 'join'
+  fighter: string
+  roster: readonly string[]
+  at?: () => number[]
+  code?: string
+}
+
+export interface DuelCallbacks {
+  end(reason: string, code?: string): void
+  available?(waiting: boolean): void
+  wait?(code: string): void
+  floor?(state: FloorState): void
+  came?(player: FloorPlayer): void
+  gone?(id: string): void
+  at?(d: FloorPosition & { id: string }): void
+  did?(d: FloorAction & { id: string }): void
+  asked?(id: string, ms: number): void
+  unasked?(id: string): void
+  refused?(id: string, why: 'late' | 'version' | ''): void
+  load?(match: { side: 0 | 1; players: [Opponent, Opponent] }): void | Promise<void>
+  start?(): void
+}
+
+export interface Duel {
+  close(): void
+  readonly roams: boolean
+  say(message: FloorMessage): void
+  ask(to: string): void
+  unask(): void
+  yes(to: string): void
+  no(to: string): void
+  input(value: number, now?: number): void
+  read(dt: number, step: Step): number
+  result(): void
+  rematch(): void
+}
+
+interface Hello extends Omit<DuelOptions, 'roster' | 'at'> {
+  t: 'hello'
+  v: 1
+  ticket: string
+  at?: number[]
+  rules: string
+}
+type FloorPacket = FloorMessage | { t: 'ask' | 'yes' | 'no'; to: string } | { t: 'unask' }
+type ClientPacket = FloorPacket | Hello | { t: 'ready' | 'rematch' } | { t: 'input'; seq: number; keys: number }
+type Stage = 'connecting' | 'floor' | 'waiting' | 'watch' | 'loading' | 'ready' | 'playing' | 'result' | 'rematch'
+
+function opponent(raw: unknown): Opponent | null {
+  if (!isRecord(raw)) return null
+  const { name, fighter, x } = raw
+  if (typeof name !== 'string' || name.length > 24 || typeof fighter !== 'string') return null
+  return typeof x === 'string' ? { name, fighter, x } : { name, fighter }
+}
+
+const place = (p: unknown): p is number[] => isList(p) && p.length === 5 && p.every(finite)
+
+const errors: Record<string, string> = {
   missing: 'Room closed. Check the code or ask for a new invite.',
   full: 'That room already has two fighters.',
   busy: 'You’re already connected. Close your other fight first.',
@@ -94,20 +226,19 @@ const errors = {
   version: 'Reload Last Rites for the latest version.',
   rate: 'Too many requests. Try again in a moment.',
 }
-const away = { busy: 'You are already here in three other windows.' }
-export function duel(host, options, callbacks) {
-  let socket,
+export function duel(host: ArcadeHost, options: DuelOptions, callbacks: DuelCallbacks): Duel {
+  let socket: GameSocket | undefined,
     closed = false,
-    stream,
-    timer,
-    stage = 'connecting',
+    stream: FrameStream | undefined,
+    timer: ReturnType<typeof setTimeout> | undefined,
+    stage: Stage = 'connecting',
     seq = 0,
     keys = -1,
     sent = -Infinity
-  const send = (message) => {
+  const send = (message: ClientPacket) => {
     if (!closed && socket?.readyState === 1) socket.send(JSON.stringify(message))
   }
-  function close(reason, code) {
+  function close(reason?: string, code?: string) {
     if (closed) return
     closed = true
     clearTimeout(timer)
@@ -116,55 +247,65 @@ export function duel(host, options, callbacks) {
     if (reason) callbacks.end(reason, code)
   }
   const lost = () => close('Connection lost. Try another fight.')
-  const timeout = (ms) => {
+  const timeout = (ms: number) => {
     clearTimeout(timer)
     timer = setTimeout(lost, ms)
   }
-  function receive({ data }) {
+  function receive({ data }: MessageEvent<unknown>) {
     if (closed) return
-    let d
+    if (typeof data !== 'string') return lost()
+    let d: unknown
     try {
       d = JSON.parse(data)
     } catch {
       return lost()
     }
-    if (d?.t === 'error')
-      return close((options.mode === 'world' && away[d.code]) || errors[d.code] || 'Could not join. Try again.', d.code)
-    if (d?.t === 'leave') return close('Your opponent left.')
+    if (!isRecord(d)) return lost()
+    if (d.t === 'error') {
+      const code = typeof d.code === 'string' ? d.code : ''
+      const message =
+        options.mode === 'world' && code === 'busy'
+          ? 'You are already here in three other windows.'
+          : Object.hasOwn(errors, code)
+            ? errors[code]
+            : 'Could not join. Try again.'
+      return close(message, code)
+    }
+    if (d.t === 'leave') return close('Your opponent left.')
     if (options.mode === 'watch') {
-      if (d?.t !== 'available' || typeof d.waiting !== 'boolean') return lost()
+      if (d.t !== 'available' || typeof d.waiting !== 'boolean') return lost()
       if (stage === 'connecting') {
         stage = 'watch'
         timeout(122000)
       }
-      callbacks.available(d.waiting)
+      callbacks.available?.(d.waiting)
       return
     }
-    if (d?.t === 'floor' && stage === 'connecting' && options.mode === 'world') {
-      if (typeof d.id !== 'string' || !Array.isArray(d.players)) return lost()
+    if (d.t === 'floor' && stage === 'connecting' && options.mode === 'world') {
+      if (typeof d.id !== 'string' || !isList(d.players)) return lost()
       stage = 'floor'
       clearTimeout(timer)
-      callbacks.floor({ id: d.id, players: d.players.filter(known) })
-    } else if (stage === 'floor' && d?.t !== 'match') hall(d)
-    else if (d?.t === 'waiting' && stage === 'connecting') {
+      callbacks.floor?.({ id: d.id, players: d.players.map(known).filter((p) => p !== null) })
+    } else if (stage === 'floor' && d.t !== 'match') hall(d)
+    else if (d.t === 'waiting' && stage === 'connecting') {
       stage = 'waiting'
       timeout(310000)
-      const code = roomCode(d.code)
+      const code = roomCode(typeof d.code === 'string' ? d.code : '')
       if (code && options.mode !== 'quick') host.room(code)
-      callbacks.wait(code)
-    } else if (d?.t === 'match' && ['connecting', 'waiting', 'floor', 'rematch'].includes(stage)) {
-      if (
-        ![0, 1].includes(d.side) ||
-        !Array.isArray(d.players) ||
-        d.players.length !== 2 ||
-        !d.players.every((p) => typeof p?.name === 'string' && p.name.length <= 24 && typeof p.fighter === 'string')
-      )
-        return lost()
-      if (d.players.some((p) => !options.roster.includes(p.fighter))) return close(errors.version)
+      callbacks.wait?.(code)
+    } else if (d.t === 'match' && ['connecting', 'waiting', 'floor', 'rematch'].includes(stage)) {
+      const { side, players } = d
+      if ((side !== 0 && side !== 1) || !isList(players) || players.length !== 2) return lost()
+      const [left, right] = players.map(opponent)
+      if (!left || !right) return lost()
+      if (!options.roster.includes(left.fighter) || !options.roster.includes(right.fighter))
+        return close(errors.version)
       stage = 'loading'
       timeout(125000)
       Promise.resolve()
-        .then(() => !closed && callbacks.load(d))
+        .then(() => {
+          if (!closed) return callbacks.load?.({ side, players: [left, right] })
+        })
         .then(() => {
           if (!closed) {
             stage = 'ready'
@@ -172,39 +313,45 @@ export function duel(host, options, callbacks) {
           }
         })
         .catch(() => close('Could not load both fighters. Try again.'))
-    } else if (d?.t === 'start' && stage === 'ready') {
+    } else if (d.t === 'start' && stage === 'ready') {
       stream = frameStream()
       seq = 0
       keys = -1
       sent = -Infinity
       stage = 'playing'
       timeout(10000)
-      callbacks.start()
-    } else if (d?.t === 'frames' && stage === 'playing') {
-      if (!stream.add(d)) return lost()
+      callbacks.start?.()
+    } else if (d.t === 'frames' && stage === 'playing') {
+      if (!stream?.add(d)) return lost()
       timeout(10000)
-    } else if (d?.t !== 'frames' || !['result', 'rematch'].includes(stage)) lost()
+    } else if (d.t !== 'frames' || !['result', 'rematch'].includes(stage)) lost()
   }
-  const known = (p) =>
-    typeof p?.id === 'string' &&
-    typeof p.name === 'string' &&
-    p.name.length <= 24 &&
-    options.roster.includes(p.fighter) &&
-    place(p.at)
-  const place = (p) => Array.isArray(p) && p.length === 5 && p.every(Number.isFinite)
-  function hall(d) {
-    if (d?.t === 'came') {
-      if (known(d.player)) callbacks.came(d.player)
-    } else if (d?.t === 'gone') callbacks.gone(d.id)
-    else if (d?.t === 'at') {
-      if (place(d.p) && Number.isFinite(d.s)) callbacks.at(d)
-    } else if (d?.t === 'do') {
-      if (Array.isArray(d.k) && Number.isFinite(d.x) && Number.isFinite(d.d)) callbacks.did(d)
-    } else if (d?.t === 'ask') callbacks.asked(d.id, Number(d.ms) || 20000)
-    else if (d?.t === 'unask') callbacks.unasked(d.id)
-    else if (d?.t === 'no') callbacks.refused(d.id, d.late === true ? 'late' : d.version === true ? 'version' : '')
+
+  function known(raw: unknown): FloorPlayer | null {
+    if (!isRecord(raw)) return null
+    const player = opponent(raw)
+    const { id, at, rules } = raw
+    if (!player || !options.roster.includes(player.fighter) || typeof id !== 'string' || !place(at)) return null
+    return { ...player, id, at, rules: typeof rules === 'string' ? rules : undefined }
   }
-  const floor = (message) => {
+  function hall(d: Record<string, unknown>) {
+    if (d.t === 'came') {
+      const player = known(d.player)
+      if (player) callbacks.came?.(player)
+      return
+    }
+    const { id, p, s, x, k, d: distance } = d
+    if (typeof id !== 'string') return
+    if (d.t === 'gone') callbacks.gone?.(id)
+    else if (d.t === 'at') {
+      if (place(p) && finite(s)) callbacks.at?.({ id, p, s })
+    } else if (d.t === 'do') {
+      if (isList(k) && k.every(finite) && finite(x) && finite(distance)) callbacks.did?.({ id, x, d: distance, k })
+    } else if (d.t === 'ask') callbacks.asked?.(id, Number(d.ms) || 20000)
+    else if (d.t === 'unask') callbacks.unasked?.(id)
+    else if (d.t === 'no') callbacks.refused?.(id, d.late === true ? 'late' : d.version === true ? 'version' : '')
+  }
+  const floor = (message: FloorPacket) => {
     if (stage === 'floor') send(message)
   }
   timeout(18000)
@@ -231,13 +378,13 @@ export function duel(host, options, callbacks) {
     unask: () => floor({ t: 'unask' }),
     yes: (to) => floor({ t: 'yes', to }),
     no: (to) => floor({ t: 'no', to }),
-    input(value, now = performance.now()) {
+    input(value: number, now = performance.now()) {
       if (stage !== 'playing' || (keys === value && now - sent < 150)) return
       keys = value
       sent = now
       send({ t: 'input', seq: seq++, keys })
     },
-    read: (dt, step) => (stage === 'playing' ? stream.read(dt, step) : 0),
+    read: (dt, step) => (stage === 'playing' && stream ? stream.read(dt, step) : 0),
     result() {
       clearTimeout(timer)
       stage = 'result'

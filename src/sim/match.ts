@@ -87,6 +87,7 @@ export class Match {
   declare ev: Sender
   declare need: number
   declare limit: number
+  declare online?: boolean
   declare training: boolean
   declare heals: boolean
   declare full: boolean

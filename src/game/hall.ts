@@ -1,18 +1,37 @@
-// @ts-nocheck
+import type { Events } from '../events.ts'
+import type { Fighter } from '../sim/fighter.ts'
+
+type Reaction = 'cheer' | 'gasp'
+type Voice = Reaction | 'chant' | 'idle'
+
+interface HallOptions {
+  events: Pick<Events, 'on'>
+  crowd(name: Voice, amount: number): void
+}
+interface HallMatch {
+  phase: string
+  f: Pick<Fighter, 'hp' | 'max'>[]
+}
+export interface Hall {
+  readonly now: Reaction | 'chant' | ''
+  reset(): void
+  update(real: number, match: HallMatch | null): void
+}
+
 const LOW = 1 / 3,
   REST = 1.5
 
-export function createHall({ events, crowd }) {
+export function createHall({ events, crowd }: HallOptions): Hall {
   let time = 0,
     busy = 0,
-    now = '',
+    now: Hall['now'] = '',
     size = 0,
     singing = 0,
     open = false
-  const free = {},
+  const free: Record<Reaction, number> = { cheer: 0, gasp: 0 },
     chain = [0, 0]
-  const react = (name, amount, force) => {
-    if (!force && (time < (free[name] || 0) || (time < busy && amount <= size))) return
+  const react = (name: Reaction, amount: number, force?: boolean) => {
+    if (!force && (time < free[name] || (time < busy && amount <= size))) return
     free[name] = time + REST
     busy = time + (name === 'cheer' ? 2.2 + amount * 1.2 : 2.2)
     now = name
@@ -20,8 +39,8 @@ export function createHall({ events, crowd }) {
     singing = 0
     crowd(name, amount)
   }
-  const cheer = (amount, force) => react('cheer', amount, force),
-    gasp = (amount, force) => react('gasp', amount, force)
+  const cheer = (amount: number, force?: boolean) => react('cheer', amount, force),
+    gasp = (amount: number, force?: boolean) => react('gasp', amount, force)
   events.on('round', ({ final }) => {
     open = true
     chain.fill(0)
@@ -73,7 +92,7 @@ export function createHall({ events, crowd }) {
       return now
     },
     reset() {
-      for (const k in free) free[k] = 0
+      free.cheer = free.gasp = 0
       busy = singing = 0
       chain.fill(0)
       now = ''

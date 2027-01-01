@@ -18,10 +18,20 @@ Recorded motion uses a shared score for the original pair. Grip selection and qu
 
 Dawn Mage's move numbers and step speed now belong to the simulation. Reading the moves no longer loads the pose library. Punches, rolls and slips share the decoder's frame format. The rig separates its reference pose from the live joints. Contact offsets, recoil during hit stop and gait timing remain visual. The simulation alone decides damage.
 
+## Game flow and input
+
+The controller used a shared collection of mutable variables for a pending opponent, the current fight and the result screen. The flow state now records which request is current. The network module owns invitations and rematches. The battle module owns introductions, the round clock, finishers and results. A canceled load cannot choose the next pair. Consumers that run before the first fight can ask for the current match without creating one.
+
+The computer opponent used mixed arrays whose numbers could mean a weight, a distance or a level. Profiles describe those slots, the perception code tracks what the opponent has seen, and the planner chooses buttons. Reaction delays, decision order and the order of seeded random draws must stay stable. Controller taps still wait for the next simulation step. Online input keeps the same overlap and the 10,800 step limit.
+
+Stored preferences and replay files cross a trust boundary. The readers check keys, option values, input runs and marks before playback. A tape stores the pair, options and button data. It never stores live move definitions. Revision 8 still identifies the rules. The controller subscribes to typed event payloads and the wildcard listener receives the matching event name. View and menu services expose only the operations the controller needs.
+
+The advice listener still receives the same event subset. Forwarding the growth of a projectile could give a new coaching tip. Consider that separately so the timing of current prompts stays the same.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Check boundaries between game state, menus, audio and arena selection as each subsystem is typed. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.
+Check the menu, audio and rendering implementations against their controller interfaces. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Fighter } from '../sim/fighter.ts'
+import type { Match } from '../sim/match.ts'
 import { allBoxes } from '../sim/boxes.ts'
 import { IN } from '../sim/limits.ts'
 import { createAI } from './ai.ts'
@@ -15,10 +16,10 @@ export function createPartner(seed = 3) {
     get does() {
       return does
     },
-    set does(v) {
+    set does(v: string) {
       if (PARTNER.includes(v)) does = v
     },
-    read(me, foe, m) {
+    read(me: Fighter, foe: Fighter, m: Match) {
       t++
       if (me.state === 'hit' || me.state === 'float' || me.state === 'down' || me.state === 'rise') hurt = t
       if (does === 'fight') return fighter.read(me, foe, m)
@@ -30,7 +31,7 @@ export function createPartner(seed = 3) {
     },
   }
 }
-function low(foe, m, me) {
+function low(foe: Fighter, m: Match, me: Fighter) {
   const d = foe.def,
     h = d?.hits.find((e) => e.to >= foe.f)
   if (h) return h.level === 'low'
@@ -42,15 +43,15 @@ const LOOK = {
   hits: ['rgba(255,86,24,.26)', 'rgba(255,146,82,.95)'],
   grab: ['rgba(255,255,255,.16)', 'rgba(255,255,255,.9)'],
 }
-export function createBoxes(toScreen, doc = globalThis.document) {
-  let c = null,
-    g = null,
+export function createBoxes(toScreen: (x: number, y: number) => number[], doc = globalThis.document) {
+  let c: HTMLCanvasElement | null = null,
+    g: CanvasRenderingContext2D | null = null,
     on = false
   return {
     get on() {
       return on
     },
-    set on(v) {
+    set on(v: boolean) {
       on = !!v
       if (on && !c && doc) {
         c = doc.createElement('canvas')
@@ -60,8 +61,9 @@ export function createBoxes(toScreen, doc = globalThis.document) {
       }
       if (c) c.style.display = on ? 'block' : 'none'
     },
-    draw(m) {
-      if (!on || !g) return
+    draw(m: Match) {
+      const ink = g
+      if (!on || !ink || !c) return
       const w = globalThis.innerWidth,
         h = globalThis.innerHeight,
         r = Math.min(globalThis.devicePixelRatio || 1, 2)
@@ -69,19 +71,19 @@ export function createBoxes(toScreen, doc = globalThis.document) {
         c.width = Math.round(w * r)
         c.height = Math.round(h * r)
       }
-      g.setTransform(r, 0, 0, r, 0, 0)
-      g.clearRect(0, 0, w, h)
-      g.lineWidth = 1
-      const box = (b, [fill, line]) => {
+      ink.setTransform(r, 0, 0, r, 0, 0)
+      ink.clearRect(0, 0, w, h)
+      ink.lineWidth = 1
+      const box = (b: readonly number[] | null, [fill, line]: string[]) => {
         if (!b) return
         const [x0, y0] = toScreen(b[0], b[1]),
           [x1, y1] = toScreen(b[2], b[3])
-        g.fillStyle = fill
-        g.strokeStyle = line
-        g.beginPath()
-        g.rect(Math.min(x0, x1) * w, (1 - Math.max(y0, y1)) * h, Math.abs(x1 - x0) * w, Math.abs(y1 - y0) * h)
-        g.fill()
-        g.stroke()
+        ink.fillStyle = fill
+        ink.strokeStyle = line
+        ink.beginPath()
+        ink.rect(Math.min(x0, x1) * w, (1 - Math.max(y0, y1)) * h, Math.abs(x1 - x0) * w, Math.abs(y1 - y0) * h)
+        ink.fill()
+        ink.stroke()
       }
       for (const i of [0, 1]) {
         const b = allBoxes(m, i)

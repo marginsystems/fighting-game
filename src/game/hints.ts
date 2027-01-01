@@ -1,14 +1,47 @@
-// @ts-nocheck
+import type { EventMap } from '../events.ts'
+import type { Fighter } from '../sim/fighter.ts'
+import type { Match } from '../sim/match.ts'
+import type { Advice, CornerRow } from '../ui/contracts.ts'
+import type { Input } from './input.ts'
+import type { Device } from './keys.ts'
+import type { Memory } from './settings.ts'
 import { BARS, IN } from '../sim/limits.ts'
-import { plain } from '../ui/facts.ts'
+import { plain } from '../names.ts'
 
 const { L, R, D } = IN
-const kept = (f) => f.d?.moves[f.d.moves.bS?.keep?.[1]],
-  skill = (f) => (kept(f) || f.d?.moves.bS)?.name,
-  named = (f) => (kept(f) ? 'Hold: ' : '') + plain(skill(f))
-const LESSONS = [
-  { id: 'walk', text: (k) => `[${k('L')}] [${k('R')}] Walk` },
-  { id: 'strike', text: (k) => `[${k('A')}] Strike` },
+type Label = (action: string) => string
+interface HintOptions {
+  label: Label
+  memory: Memory
+}
+type Learned = 'hit' | 'block' | 'swing' | 'throw' | 'super' | 'grow' | 'parry'
+export type HintEvent = { [K in Learned]: [name: K, data: EventMap[K]] }[Learned]
+interface Hint {
+  id: string
+  late?: boolean
+  urgent?: boolean
+  has?(f: Fighter): string | undefined
+  text(k: Label, f: Fighter, back: string, fwd: string, alone: boolean): string
+}
+interface Seat {
+  left: Set<string>
+  shown: number
+  device?: Device
+  face?: number
+}
+
+const kept = (f: Fighter) => {
+  const id = f.d?.moves.bS?.keep?.[1]
+  return id ? f.d.moves[id] : undefined
+}
+const skill = (f: Fighter) => (kept(f) || f.d?.moves.bS)?.name,
+  named = (f: Fighter) => (kept(f) ? 'Hold: ' : '') + plain(skill(f) ?? '')
+const walk = (k: Label) => `[${k('L')}] [${k('R')}] Walk`
+const strike = (k: Label) => `[${k('A')}] Strike`
+const block = (k: Label, back: string) => `[${k(back)}] Hold back to block`
+const LESSONS: Hint[] = [
+  { id: 'walk', text: walk },
+  { id: 'strike', text: strike },
   {
     id: 'string',
     text: (k, f) =>
@@ -18,41 +51,46 @@ const LESSONS = [
   },
   { id: 'special', text: (k) => `[${k('S')}] Special` },
   { id: 'skill', has: skill, text: (k, f, back) => `[${k(back)}] + [${k('S')}] ${named(f)}` },
-  { id: 'block', text: (k, f, back) => `[${k(back)}] Hold back to block` },
-  { id: 'throw', text: (k, f, back, fwd, alone) => `[${k('G')}] ${alone ? 'Throw, up close' : 'Throw a blocker'}` },
-  { id: 'low', late: true, text: (k, f, back) => `[${k('D')}] + [${k(back)}] Block low blows` },
+  { id: 'block', text: (k, _f, back) => block(k, back) },
+  { id: 'throw', text: (k, _f, _back, _fwd, alone) => `[${k('G')}] ${alone ? 'Throw, up close' : 'Throw a blocker'}` },
+  { id: 'low', late: true, text: (k, _f, back) => `[${k('D')}] + [${k(back)}] Block low blows` },
   { id: 'tech', late: true, text: (k) => `[${k('G')}] Break free when grabbed` },
-  { id: 'close', late: true, text: (k, f, back, fwd) => `[${k(fwd)}] Too far, step closer` },
+  { id: 'close', late: true, text: (k, _f, _back, fwd) => `[${k(fwd)}] Too far, step closer` },
   {
     id: 'super',
     late: true,
     has: (f) => f.d?.moves.T?.name,
-    text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}`,
+    text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name ?? '')}`,
   },
 ]
-const lesson = (id) => LESSONS.find((l) => l.id === id)
+const lesson = (id: string) => LESSONS.find((l) => l.id === id)!
 const PRACTICE = ['walk', 'strike', 'special', 'skill', 'throw', 'super'].map(lesson)
-export const opening = ({ label, memory }) =>
-  memory.settings.hints
-    ? ['walk', 'strike', 'block']
-        .filter((id) => !memory.data.taught.includes(id))
-        .map((id) => lesson(id).text(label, null, 'L'))
-    : []
+export function opening({ label, memory }: HintOptions) {
+  if (!memory.settings.hints) return []
+  const starters = { walk, strike, block: (k: Label) => block(k, 'L') }
+  return Object.entries(starters)
+    .filter(([id]) => !memory.data.taught.includes(id))
+    .map(([, line]) => line(label))
+}
 const WAITS = 6,
   SOON = 3,
   ROOM = 0.45
 
-const goesLow = (f, e) => {
+const goesLow = (f: Fighter, e: EventMap['hit'] | EventMap['block']) => {
   const d = e.move === 'shot' ? null : f.def
   return !!d && d.hits.some((h) => h.level === 'low')
 }
-const stands = (f) => !!(f.input & (f.face > 0 ? L : R)) && !(f.input & D)
-const tooFar = (f, foe) => Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
+const stands = (f: Fighter) => !!(f.input & (f.face > 0 ? L : R)) && !(f.input & D)
+const tooFar = (f: Fighter, foe: Fighter) => !!f.def && Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
 
-export function createCorners(match, input, show) {
-  const seats = [0, 1].map(() => ({ left: new Set(['walk', 'block', 'strike', 'special', 'throw']), shown: 0 }))
+export function createCorners(
+  match: Match,
+  input: Pick<Input, 'label' | 'deviceFor'>,
+  show: (side: number, rows: CornerRow[]) => void,
+) {
+  const seats: Seat[] = [0, 1].map(() => ({ left: new Set(['walk', 'block', 'strike', 'special', 'throw']), shown: 0 }))
   const live = () => match.round === 1 && match.phase === 'fight'
-  function draw(side, visible) {
+  function draw(side: number, visible: boolean) {
     const seat = seats[side],
       { left } = seat
     if (!visible || !left.size) {
@@ -68,8 +106,8 @@ export function createCorners(match, input, show) {
     seat.shown = left.size
     seat.device = device
     seat.face = face
-    const key = (a) => input.label(side, a, device),
-      rows = []
+    const key = (a: string) => input.label(side, a, device),
+      rows: CornerRow[] = []
     if (left.has('walk')) rows.push({ id: 'walk', keys: [key('L'), key('R')] })
     if (left.has('block')) rows.push({ id: 'block', keys: [key(face > 0 ? 'L' : 'R')] })
     if (left.has('strike')) rows.push({ id: 'strike', keys: [key('A')] })
@@ -82,7 +120,7 @@ export function createCorners(match, input, show) {
       if (!live()) return
       for (let i = 0; i < 2; i++) if (match.f[i].state === 'walk') seats[i].left.delete('walk')
     },
-    hear(name, e) {
+    hear(...[name, e]: HintEvent) {
       if (!live() || !seats[e.side]) return
       const { left } = seats[e.side]
       if (name === 'block' || (name === 'parry' && !e.tech)) left.delete('block')
@@ -95,7 +133,7 @@ export function createCorners(match, input, show) {
         else if (move && !move.grab) left.delete('strike')
       }
     },
-    update(on) {
+    update(on: boolean) {
       const visible = on && live() && !match.cinema
       draw(0, visible)
       draw(1, visible)
@@ -103,23 +141,23 @@ export function createCorners(match, input, show) {
   }
 }
 
-export function createHints({ say, label, memory }) {
-  let now = null,
+export function createHints({ say, label, memory }: HintOptions & { say(text: string): void }) {
+  let now: Hint | null = null,
     on = false,
     alone = false,
     walked = 0,
     wait = 0,
     shown = '',
-    match = null,
+    match: Match | null = null,
     time = 0,
     beaten = -9,
-    stopped = [],
+    stopped: number[] = [],
     wide = 0,
-    blocks = 0,
-    needs = new Map()
+    blocks = 0
+  const needs = new Map<string, number>()
   const { data, settings } = memory,
-    known = (id) => data.taught.includes(id)
-  const learn = (id) => {
+    known = (id: string) => data.taught.includes(id)
+  const learn = (id: string) => {
     needs.delete(id)
     if (known(id)) return
     data.taught.push(id)
@@ -129,15 +167,15 @@ export function createHints({ say, label, memory }) {
       wait = 0.9
     }
   }
-  const show = (text) => {
+  const show = (text: string) => {
     if (text !== shown) {
       shown = text
       say(text)
     }
   }
-  const next = (f) =>
+  const next = (f: Fighter) =>
     (alone ? PRACTICE : LESSONS).find((l) => (alone || !l.late) && !known(l.id) && (!l.has || l.has(f))) || null
-  const need = (id) => {
+  const need = (id: string) => {
     if ((!alone || id === 'close') && !known(id) && now?.id !== id) needs.set(id, time + WAITS)
   }
   const calm = () => {
@@ -151,21 +189,21 @@ export function createHints({ say, label, memory }) {
     get on() {
       return on
     },
-    set on(v) {
+    set on(v: boolean | 'practice') {
       on = !!v && settings.hints
       alone = v === 'practice'
       calm()
       if (!on) show('')
       else wait = 1.2
     },
-    basics: (f) => on && alone && settings.hints && !!next(f),
+    basics: (f: Fighter) => on && alone && settings.hints && !!next(f),
     get left() {
       return LESSONS.filter((l) => !known(l.id)).length
     },
     close() {
       if (now) learn(now.id)
     },
-    wants: (id) => settings.hints && !known(id),
+    wants: (id: string) => settings.hints && !known(id),
     done: learn,
     again() {
       data.taught.length = 0
@@ -174,7 +212,7 @@ export function createHints({ say, label, memory }) {
       walked = blocks = 0
       wait = 0.5
     },
-    hear(name, e) {
+    hear(...[name, e]: HintEvent) {
       if (!on || !match) return
       const [me, foe] = match.f
       if (name === 'hit' && e.by === 0 && !e.armor) {
@@ -196,7 +234,7 @@ export function createHints({ say, label, memory }) {
       }
       if (name === 'block' && e.side === 1) {
         wide = 0
-        stopped = stopped.filter((t) => time - t < SOON)
+        stopped = stopped.filter((t: number) => time - t < SOON)
         if (stopped.push(time) > 1) need('throw')
       }
       if (name === 'throw') e.side === 0 ? learn('throw') : need('tech')
@@ -204,7 +242,7 @@ export function createHints({ say, label, memory }) {
       if (name === 'super' && e.side === 0) learn('super')
       if (name === 'grow' && e.side === 0) learn('skill')
       if (name === 'swing' && e.side === 0) {
-        if (/^bS/.test(me.id)) {
+        if (me.id?.startsWith('bS')) {
           if (!me.def?.keep) learn('skill')
         } else if (e.special) learn('special')
         else if (me.def?.hits.length && foe) {
@@ -213,7 +251,7 @@ export function createHints({ say, label, memory }) {
         }
       }
     },
-    update(real, m, away = false) {
+    update(real: number, m: Match, away = false) {
       match = m
       if (!on) return
       const f = m.f[0]
@@ -251,7 +289,31 @@ export function createHints({ say, label, memory }) {
   }
 }
 
-const TIPS = [
+const causes = ['open', 'low', 'grab', 'shot', 'busy', 'air', 'super'] as const
+type Cause = (typeof causes)[number]
+interface Counts {
+  blocked: number
+  thrown: number
+  walls: number
+  landed: number
+  wide: number
+  struck: number
+  full: number
+  supers: number
+  skills: number
+}
+const tally = () => ({ n: 0, dmg: 0, part: 0 })
+type FightStats = Counts & Record<Cause, ReturnType<typeof tally>>
+type Summary = FightStats & { foe: string; met: number }
+interface Tip {
+  id: string
+  n(stats: Summary): number
+  share(stats: Summary): number
+  text(k: Label, f: Fighter): string
+  why(stats: Summary): string
+  has?(f: Fighter): string | undefined
+}
+const TIPS: Tip[] = [
   {
     id: 'open',
     n: (c) => c.open.n,
@@ -312,7 +374,7 @@ const TIPS = [
     id: 'full',
     n: (c) => c.full - 3,
     share: () => 0.4,
-    text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name)}`,
+    text: (k, f) => `[${k('T')}] Super: ${plain(f.d.moves.T.name ?? '')}`,
     why: (c) => `Your meter was full for ${Math.round(c.full)} seconds`,
   },
   {
@@ -324,13 +386,13 @@ const TIPS = [
     why: () => 'You did not use it in this fight',
   },
 ]
-export function createAdvice({ label }) {
-  let c = null,
-    m = null,
+export function createAdvice({ label }: Pick<HintOptions, 'label'>) {
+  let c: FightStats | null = null,
+    m: Match | null = null,
     last = '',
-    cause = null
+    cause: Cause | null = null
   return {
-    start(match = null) {
+    start(match: Match | null = null) {
       m = match
       cause = null
       c = m && {
@@ -343,13 +405,17 @@ export function createAdvice({ label }) {
         full: 0,
         supers: 0,
         skills: 0,
-        ...Object.fromEntries(
-          ['open', 'low', 'grab', 'shot', 'busy', 'air', 'super'].map((n) => [n, { n: 0, dmg: 0 }]),
-        ),
+        open: tally(),
+        low: tally(),
+        grab: tally(),
+        shot: tally(),
+        busy: tally(),
+        air: tally(),
+        super: tally(),
       }
     },
-    hear(name, e) {
-      if (!c || m.phase !== 'fight') return
+    hear(...[name, e]: HintEvent) {
+      if (!c || !m || m.phase !== 'fight') return
       const [me, foe] = m.f
       if (name === 'hit' && e.side === 0 && !e.armor) {
         if (/G$/.test(e.move || '')) cause = 'grab'
@@ -377,29 +443,28 @@ export function createAdvice({ label }) {
       if (name === 'super' && e.side === 1) cause = 'super'
       if (name === 'grow' && e.side === 0) c.skills++
       if (name === 'swing' && e.side === 0) {
-        if (/^bS/.test(me.id) && !me.def?.keep) c.skills++
-        if (!e.special && !me.def.grab && me.def.hits.length) {
+        if (me.id?.startsWith('bS') && !me.def?.keep) c.skills++
+        if (!e.special && me.def && !me.def.grab && me.def.hits.length) {
           c.struck++
           if (tooFar(me, foe)) c.wide++
         }
       }
     },
-    update(real) {
-      if (c && m.phase === 'fight' && !c.supers && m.f[0].meter >= BARS) c.full += real
+    update(real: number) {
+      if (c && m?.phase === 'fight' && !c.supers && m.f[0].meter >= BARS) c.full += real
     },
-    tell(foe) {
-      if (!c) return null
+    tell(foe: string): Advice | null {
+      if (!c || !m) return null
       const f = m.f[0],
-        sum = Object.values(c).reduce((n, x) => n + (x.dmg || 0), 0) || 1,
-        all = { ...c, foe }
-      all.met = c.blocked
-      for (const n in c)
-        if (c[n].dmg !== undefined) {
-          all[n] = { ...c[n], part: c[n].dmg / sum }
-          if (n !== 'super' && n !== 'grab') all.met += c[n].n
-        }
+        stats = c,
+        sum = causes.reduce((n, key) => n + stats[key].dmg, 0) || 1,
+        all: Summary = { ...stats, foe, met: stats.blocked }
+      for (const n of causes) {
+        all[n] = { ...stats[n], part: stats[n].dmg / sum }
+        if (n !== 'super' && n !== 'grab') all.met += stats[n].n
+      }
       const best = TIPS.filter((t) => t.n(all) > 1 && (!t.has || t.has(f)))
-        .map((t) => [t, t.share(all) * (t.id === last ? 0.4 : 1)])
+        .map((t): [Tip, number] => [t, t.share(all) * (t.id === last ? 0.4 : 1)])
         .sort((a, b) => b[1] - a[1])[0]?.[0]
       if (!best) return null
       last = best.id
@@ -407,3 +472,4 @@ export function createAdvice({ label }) {
     },
   }
 }
+export type Corners = ReturnType<typeof createCorners>

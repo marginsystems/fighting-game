@@ -1,8 +1,97 @@
-// @ts-nocheck
+import type { CameraShot } from '../cinema/shots.ts'
+import type { Vec3 } from '../math.ts'
+import type { PerspectiveCamera } from 'three'
 import * as THREE from 'three'
 import { RAD, clamp, lerp, smooth, mix3 } from '../math.ts'
 
-const spring = (s, to, dt, w, z = 1) => {
+export interface CameraTarget {
+  x: number
+  y: number
+  vx?: number
+  vy?: number
+}
+
+interface Lens {
+  yaw: number
+  pitch: number
+  d: number
+  fov: number
+  roll: number
+}
+interface CameraPose extends Lens {
+  at: Vec3
+}
+interface KeyPose extends Partial<CameraPose> {
+  on?: [side: number, bone: string] | null
+}
+export type CameraKey = [time: number, pose: KeyPose, ease?: 'io' | 'lin' | 'in' | 'out' | 'snap' | 'cut']
+interface ShotStart {
+  x?: number
+  face?: number
+  blend?: number
+  where?: (side: number, bone: string) => Vec3
+}
+interface Track {
+  t: number
+  x: number
+  face: number
+  where?: ShotStart['where']
+  keys: CameraKey[]
+}
+export type CameraLook = (real: number) => CameraShot
+export interface CameraTake {
+  t: number
+  look: CameraLook
+  blend: number
+  keys?: CameraKey[]
+}
+interface Swing {
+  x: number
+  y: number
+  dir?: number
+  time?: number
+}
+interface Lean extends Swing {
+  power?: number
+}
+interface Spot {
+  x: number
+  y: number
+  power: number
+  left: number
+  dir: number
+}
+interface Arc extends Required<Swing> {
+  t: number
+  w: number
+  rest?: number
+}
+interface Fall {
+  body: () => number[]
+  dir?: number
+  time?: number
+}
+interface Knock extends Required<Fall> {
+  t: number
+  at: [SpringAxis, SpringAxis]
+}
+interface Framing extends Lens {
+  x: number
+  y: number
+}
+interface Bounds {
+  x: number
+  hi: number
+  lo: number
+  air: number
+}
+
+export interface SpringAxis {
+  x: number
+  v: number
+}
+
+export const spring = (s: SpringAxis, to: number, dt: number, w: number, z = 1): number => {
   const n = Math.max(1, Math.ceil(dt / 0.008)),
     h = dt / n
   for (let i = 0; i < n; i++) {
@@ -12,12 +101,11 @@ const spring = (s, to, dt, w, z = 1) => {
   return s.x
 }
 const S = (x = 0) => ({ x, v: 0 }),
-  put = (s, x) => {
+  put = (s: SpringAxis, x: number) => {
     s.x = x
     s.v = 0
   }
-const KEYS = ['yaw', 'pitch', 'd', 'fov', 'roll'],
-  LENS = 32,
+const LENS = 32,
   LENS_TALL = 40,
   NEAR = 4.95,
   SIDE = 0.98,
@@ -28,6 +116,40 @@ const EDGES = 0.44,
 const LOGO = 0.42
 
 export class Director {
+  shot: CameraTake | null
+  focus: Vec3 | null
+  out: { from: CameraShot; blend: number } | null
+  from: CameraShot
+  now: CameraShot
+  calm_: CameraShot
+  base: CameraLook | null = null
+  spot: Spot | null
+  down: Knock | null
+  arc: Arc | null
+  swung: number
+  brow: number
+  cam: PerspectiveCamera
+  x: SpringAxis
+  y: SpringAxis
+  d: SpringAxis
+  push: SpringAxis
+  kickX: SpringAxis
+  kickY: SpringAxis
+  tilt: SpringAxis
+  near: SpringAxis
+  lead: SpringAxis
+  heat: SpringAxis
+  fly: SpringAxis
+  aside: number
+  beside: SpringAxis
+  trauma: number
+  t: number
+  mix: number
+  calm: number
+  aim: number
+  chain: { k: number; dir: number; left: number }
+  least: number
+  private readonly v = new THREE.Vector3()
   constructor(aspect = 16 / 9) {
     this.brow = 0.06
     this.cam = new THREE.PerspectiveCamera(LENS, aspect, 0.06, 400)
@@ -58,9 +180,9 @@ export class Director {
     this.focus = null
     this.chain = { k: 0, dir: 1, left: 0 }
     this.least = 0
-    this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
+    this.from = this.calm_ = this.now = { eye: [0, 1.4, NEAR], at: [0, 1.09, 0], fov: LENS, roll: 0 }
   }
-  reset(a, b) {
+  reset(a: CameraTarget, b: CameraTarget): void {
     for (const s of [this.push, this.kickX, this.kickY, this.tilt, this.near, this.lead, this.heat, this.fly]) put(s, 0)
     this.chain.k = this.chain.left = 0
     put(this.beside, this.cam.aspect > 1 ? this.aside : 0)
@@ -76,11 +198,11 @@ export class Director {
     this.fight(a, b, 1, true)
   }
 
-  get free() {
+  get free(): number {
     return this.cam.aspect * (1 - LOGO * this.beside.x)
   }
 
-  fight(a, b, dt, now = false) {
+  fight(a: CameraTarget, b: CameraTarget, dt: number, now = false): CameraPose {
     const asp = this.cam.aspect,
       tall = asp < 1,
       fov = tall ? LENS_TALL : LENS,
@@ -88,8 +210,8 @@ export class Director {
       tw = th * this.free,
       near = tall ? 6 : NEAR,
       side = tall ? SIDE_TALL : SIDE
-    const soon = (f) => f.x + clamp((f.vx || 0) * 0.22, -0.9, 0.9),
-      rise = (f) => f.y + Math.max(0, f.vy || 0) ** 2 / 34,
+    const soon = (f: CameraTarget) => f.x + clamp((f.vx || 0) * 0.22, -0.9, 0.9),
+      rise = (f: CameraTarget) => f.y + Math.max(0, f.vy || 0) ** 2 / 34,
       lo = Math.min(a.x, b.x),
       hi = Math.max(a.x, b.x),
       mid = (lo + hi) / 2
@@ -133,48 +255,47 @@ export class Director {
     }
   }
 
-  blow(dir, power) {
+  blow(dir: number, power: number): void {
     const p = power * this.calm
     this.push.v += 1.15 * p
     this.kickX.v += dir * 1.3 * p
     this.tilt.v += -dir * 8 * p
     if (power > 0.9) this.trauma = Math.min(1, this.trauma + 0.34 * p)
   }
-  quake(power) {
+  quake(power: number): void {
     const p = power * this.calm
     this.kickY.v -= 1.9 * p
     this.trauma = Math.min(1, this.trauma + 0.42 * p)
   }
-  lean({ x, y, power = 1, time = 0.3, dir = 0 }) {
+  lean({ x, y, power = 1, time = 0.3, dir = 0 }: Lean): void {
     if (this.down) return
     this.spot = { x, y, power: power * this.calm, left: time, dir }
   }
-  swing({ x, y, dir = 1, time = 0.8 }) {
+  swing({ x, y, dir = 1, time = 0.8 }: Swing): boolean {
     if (this.down || this.shot || this.calm < 0.5 || this.t - this.swung < 5) return false
     this.swung = this.t
     this.spot = null
     this.arc = { x, y, dir: dir || 1, time, t: 0, w: 0 }
     return true
   }
-  combo(n, dir = 1) {
+  combo(n: number, dir = 1): void {
     const c = this.chain
     if (n < 2) return
     if (c.left <= 0) c.dir = dir
     c.k = Math.min(1, (n - 1) / 6) * this.calm
     c.left = 0.75
   }
-  knock({ body, dir = 1, time = 2.5 }) {
+  knock({ body, dir = 1, time = 2.5 }: Fall): void {
     const p = body()
     this.down = { body, dir, time, t: 0, at: [S(p[0]), S(p[1])] }
   }
 
-  play(keys, { x = 0, face = 1, blend = 0, where } = {}) {
+  play(keys: CameraKey[], { x = 0, face = 1, blend = 0, where }: ShotStart = {}): CameraTake {
     const s = { keys, x, face, where, t: 0 }
     return this.film(() => this.frame(this.read(s)), blend, s)
   }
-  film(look, blend = 0, shot = {}) {
-    shot.look = look
-    shot.blend = blend
+  film(look: CameraLook, blend = 0, track: Track | { t: number } = { t: 0 }): CameraTake {
+    const shot = Object.assign(track, { look, blend })
     this.from = this.now
     this.shot = shot
     this.mix = blend ? 0 : 1
@@ -184,16 +305,15 @@ export class Director {
     this.arc = null
     return shot
   }
-  stop(blend = 0.5) {
+  stop(blend = 0.5): void {
     if (this.shot) {
       this.out = blend ? { from: this.now, blend } : null
       this.shot = null
       this.mix = 1
     }
   }
-  pose(k, s) {
-    const [on, bone] = k.on || [],
-      b = on != null && s.where ? s.where(on, bone) : [s.x, 0, 0],
+  pose(k: KeyPose, s: Track): CameraPose {
+    const b = k.on && s.where ? s.where(...k.on) : [s.x, 0, 0],
       a = k.at || [0, 1, 0]
     return {
       at: [b[0] + a[0] * s.face, b[1] + a[1], b[2] + a[2]],
@@ -204,7 +324,7 @@ export class Director {
       roll: (k.roll || 0) * s.face,
     }
   }
-  read(s) {
+  read(s: Track): CameraPose {
     const k = s.keys,
       t = s.t
     let i = 0
@@ -230,12 +350,17 @@ export class Director {
                 : smooth(0, 1, u)
     return this.blendPose(a, b, w)
   }
-  blendPose(a, b, w) {
-    const o = { at: mix3(a.at, b.at, w) }
-    for (const k of KEYS) o[k] = lerp(a[k], b[k], w)
-    return o
+  blendPose(a: CameraPose, b: CameraPose, w: number): CameraPose {
+    return {
+      at: mix3(a.at, b.at, w),
+      yaw: lerp(a.yaw, b.yaw, w),
+      pitch: lerp(a.pitch, b.pitch, w),
+      d: lerp(a.d, b.d, w),
+      fov: lerp(a.fov, b.fov, w),
+      roll: lerp(a.roll, b.roll, w),
+    }
   }
-  frame({ at, yaw, pitch, d, fov, roll }) {
+  frame({ at, yaw, pitch, d, fov, roll }: CameraPose): CameraShot {
     const y = yaw * RAD,
       p = pitch * RAD
     return {
@@ -245,7 +370,7 @@ export class Director {
       roll,
     }
   }
-  between(a, b, w) {
+  between(a: CameraShot, b: CameraShot, w: number): CameraShot {
     return {
       eye: mix3(a.eye, b.eye, w),
       at: mix3(a.at, b.at, w),
@@ -255,7 +380,7 @@ export class Director {
     }
   }
 
-  rolling(p, real, a, b) {
+  rolling(p: CameraPose, real: number, a: CameraTarget, b: CameraTarget): CameraPose {
     const c = this.chain,
       tall = this.cam.aspect < 1
     if (c.left > 0) c.left -= real
@@ -271,7 +396,7 @@ export class Director {
       roll: p.roll + c.dir * 0.9 * h,
     }
   }
-  leaning(p, real, a, b) {
+  leaning(p: CameraPose, real: number, a: CameraTarget, b: CameraTarget): CameraPose {
     const s = this.spot,
       on = !!s && s.left > 0 && !this.down
     if (on) s.left -= real
@@ -284,7 +409,7 @@ export class Director {
     const yaw = p.yaw + s.dir * 5 * k,
       pitch = p.pitch - 2.2 * k,
       roll = p.roll - s.dir * 1.5 * k,
-      body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: EDGES }),
+      body = (f: CameraTarget) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: EDGES }),
       w = this.whole(
         {
           x: lerp(p.at[0], s.x, 0.3 * k),
@@ -299,7 +424,7 @@ export class Director {
       )
     return { ...p, at: [w.x, w.y, p.at[2]], d: w.d, pitch, yaw, roll }
   }
-  whole({ x, y, d, yaw, pitch, roll, fov }, who) {
+  whole({ x, y, d, yaw, pitch, roll, fov }: Framing, who: [Bounds, Bounds]): Pick<Framing, 'x' | 'y' | 'd'> {
     const th = Math.tan((fov * RAD) / 2),
       tw = th * this.free,
       s = Math.sin(yaw * RAD),
@@ -312,13 +437,13 @@ export class Director {
       kl = c / tw - s,
       kr = c / tw + s,
       mid = (l.x * kl + r.x * kr + (r.air - l.air) / tw) / (kl + kr),
-      at = (d) =>
+      at = (d: number) =>
         clamp(x, r.x - (d - r.air / tw) / kr, Math.max(r.x - (d - r.air / tw) / kr, l.x + (d - l.air / tw) / kl))
     d = Math.max(d, (mid - l.x) * kl + l.air / tw)
     for (let k = 0; k < 3; k++) {
       const m = at(d),
-        z = (p) => (p.x - m) * s,
-        side = (p) => Math.abs(p.x - m) * lean
+        z = (p: Bounds) => (p.x - m) * s,
+        side = (p: Bounds) => Math.abs(p.x - m) * lean
       for (const p of who)
         for (const q of who)
           d = Math.max(
@@ -328,13 +453,13 @@ export class Director {
           )
     }
     x = at(d)
-    const z = (p) => (p.x - x) * s,
-      room = (p) => (d - z(p)) * th - Math.abs(p.x - x) * lean,
+    const z = (p: Bounds) => (p.x - x) * s,
+      room = (p: Bounds) => (d - z(p)) * th - Math.abs(p.x - x) * lean,
       low = Math.max(...who.map((p) => p.hi + 0.13 - (room(p) + z(p) * up) / kh)),
       top = Math.min(...who.map((p) => p.lo - 0.09 + (room(p) - z(p) * up) / kf))
     return { x, y: clamp(y, low, Math.max(low, top)), d }
   }
-  swinging(p, real, a, b) {
+  swinging(p: CameraPose, real: number, a: CameraTarget, b: CameraTarget): CameraPose {
     const s = this.arc
     if (!s) return p
     s.t += real
@@ -350,7 +475,7 @@ export class Director {
       yaw = -s.dir * lerp(14, 27, go),
       pitch = lerp(1.5, -3.5, go),
       roll = s.dir * 3 * go,
-      body = (f) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: tall ? 0.3 : 0.52 })
+      body = (f: CameraTarget) => ({ x: f.x, lo: f.y, hi: f.y + HEAD, air: tall ? 0.3 : 0.52 })
     s.w = smooth(0, 0.24, u) * (1 - smooth(0.66, 1, u)) * smooth(0, 1, rest)
     const { x, y, d } = this.whole(
       {
@@ -366,7 +491,7 @@ export class Director {
     )
     return this.blendPose(p, { at: [x, y, 0], yaw, pitch, d, fov: p.fov, roll }, s.w)
   }
-  knocked(p, real, a, b) {
+  knocked(p: CameraPose, real: number, a: CameraTarget, b: CameraTarget): CameraPose {
     const k = this.down
     if (!k) return p
     k.t += real
@@ -396,7 +521,7 @@ export class Director {
     return this.blendPose(p, { at: [x, y, 0], yaw, pitch, d, fov: p.fov, roll }, w)
   }
 
-  update(real, a, b) {
+  update(real: number, a: CameraTarget, b: CameraTarget): CameraShot {
     this.t += real
     spring(this.beside, this.cam.aspect > 1 ? this.aside : 0, real, 2.6)
     const calm = (this.calm_ = this.base
@@ -429,7 +554,7 @@ export class Director {
       roll = spring(this.tilt, 0, real, 14, 0.5)
     this.trauma = Math.max(0, this.trauma - real * 2.6)
     const tr = this.trauma * this.trauma,
-      n = (f, s) => Math.sin(this.t * f + s) * 0.6 + Math.sin(this.t * f * 1.73 + s * 2.1) * 0.4
+      n = (f: number, s: number) => Math.sin(this.t * f + s) * 0.6 + Math.sin(this.t * f * 1.73 + s * 2.1) * 0.4
     const c = this.cam,
       e = p.eye,
       t = p.at,
@@ -454,8 +579,8 @@ export class Director {
     c.updateMatrixWorld()
     return p
   }
-  toScreen(x, y, z = 0) {
-    const v = this.v || (this.v = new THREE.Vector3())
+  toScreen(x: number, y: number, z = 0): [number, number] {
+    const v = this.v
     v.set(x, y, z).project(this.cam)
     return [v.x * 0.5 + 0.5, v.y * 0.5 + 0.5]
   }

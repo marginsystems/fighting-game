@@ -1,5 +1,19 @@
-// @ts-nocheck
-const BENDS = {
+import { ease, lerp } from '../math.ts'
+
+interface Bend {
+  k: number
+  hold: number
+  back: number
+}
+
+export interface Pace {
+  readonly k: number
+  bend(why: string | Bend): void
+  update(real: number): number
+  reset(): void
+}
+
+const BENDS: Partial<Record<string, Bend>> = {
   counter: { k: 0.3, hold: 0.16, back: 0.24 },
   super: { k: 0.55, hold: 0.05, back: 0.35 },
   ko: { k: 0.13, hold: 0.85, back: 0.75 },
@@ -7,7 +21,7 @@ const BENDS = {
   finish: { k: 0.3, hold: 0.5, back: 0.6 },
 }
 
-export function createPace() {
+export function createPace(): Pace {
   let from = 1,
     k = 1,
     hold = 0,
@@ -18,14 +32,14 @@ export function createPace() {
       return k
     },
     bend(why) {
-      const b = typeof why === 'object' ? why : BENDS[why]
+      const b = typeof why === 'object' ? why : Object.hasOwn(BENDS, why) ? BENDS[why] : undefined
       if (!b || (k < b.k && hold > b.hold)) return
       from = k = b.k
       hold = b.hold
       back = b.back
       t = 0
     },
-    update(real) {
+    update(real: number) {
       if (hold > 0) {
         hold -= real
         return k
@@ -33,7 +47,7 @@ export function createPace() {
       if (k < 1) {
         t += real
         const u = Math.min(1, t / back)
-        k = from + (1 - from) * u * u * (3 - 2 * u)
+        k = lerp(from, 1, ease(u))
       }
       return k
     },

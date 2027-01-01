@@ -1,12 +1,40 @@
-// @ts-nocheck
+import type { Audio } from './services.ts'
+import type { Cinema } from './services.ts'
+import type { Match } from '../sim/match.ts'
+import type { Stage } from './services.ts'
+import type { UI } from '../ui/surface.ts'
+import type { World } from './services.ts'
+import { isRecord } from '../data.ts'
 import { activeStage, arenaName, arenaOnly, needsMachine, remember } from '../stage/choice.ts'
 
 const MACHINES = ['gears', 'furnace', 'breaker'].filter(needsMachine)
-const safe = (fn) => {
+interface ArenaOptions {
+  world: Pick<World, 'enter' | 'update'> & Partial<Pick<World, 'arrive' | 'hasMage' | 'sketch' | 'ahead'>>
+  cinema: Pick<Cinema, 'over'> & Partial<Pick<Cinema, 'warm' | 'settle'>>
+  audio: Partial<Pick<Audio, 'ahead' | 'arena'>>
+  ui: Partial<Pick<UI, 'arena' | 'toast'>>
+  free(): boolean
+  match(): Match | null
+  keep?(id: string): void
+  later?(ms: number, go: () => void): () => void
+}
+
+export interface Arenas {
+  pick(id: string): void
+  show(share?: number): void
+  readonly here: string
+  readonly wish: string | null
+  update(): void
+  settled(seconds?: number): Promise<void> | null
+}
+
+const warn = (error: unknown) => console.warn('arenas', error)
+const safe = (fn: () => void | Promise<unknown>) => {
   try {
-    return fn()
+    const work = fn()
+    if (work instanceof Promise) work.catch(warn)
   } catch (e) {
-    console.warn('arenas', e)
+    warn(e)
   }
 }
 
@@ -22,13 +50,13 @@ export function createArenas({
     const t = setTimeout(go, ms)
     return () => clearTimeout(t)
   },
-}) {
-  let here = activeStage(),
-    wish = null,
-    ready = null,
+}: ArenaOptions): Arenas {
+  const waits: (() => void)[] = []
+  let here = activeStage() ?? 'foundry',
+    wish: string | null = null,
+    ready: { id: string; stage: Stage } | null = null,
     busy = false,
     told = false,
-    waits = [],
     machines = !arenaOnly(here)
   const show = (share = 0) => safe(() => ui.arena?.({ here, wish, share })),
     quiet = () => {
@@ -53,23 +81,28 @@ export function createArenas({
     over()
   }
 
-  function pick(id) {
+  function pick(id: string) {
     if (!world.arrive || id === (wish || here)) return
     if (id === here) return off()
     wish = id
     drop()
     show(0.42)
     safe(() => audio.ahead?.(id))
-    if (!busy) bring()
+    if (!busy)
+      bring().catch((error: unknown) => {
+        busy = false
+        warn(error)
+        off()
+      })
   }
   async function bring() {
     busy = true
     let tries = 0
-    while (wish && !ready) {
+    while (wish && !ready && world.arrive) {
       const id = wish,
         mine = () => wish === id
       try {
-        const stage = await world.arrive(id, mine, (k) => {
+        const stage = await world.arrive(id, mine, (k: number) => {
           if (mine()) show(Math.max(0.42, k))
         })
         if (stage) {
@@ -78,8 +111,8 @@ export function createArenas({
         }
       } catch (e) {
         if (!mine()) continue
-        if (e?.again && tries++ < 3) {
-          await new Promise((go) => later(700 * tries, go))
+        if (isRecord(e) && e.again && tries++ < 3) {
+          await new Promise<void>((go) => later(700 * tries, go))
           continue
         }
         console.warn('the arena did not come', e)
@@ -90,6 +123,7 @@ export function createArenas({
     busy = false
   }
   function enter() {
+    if (!ready) return
     const { id, stage } = ready
     ready = null
     safe(() => cinema.settle?.())
@@ -110,7 +144,7 @@ export function createArenas({
               m,
               () => {
                 world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over)
-                world.sketch()
+                world.sketch?.()
               },
               MACHINES,
             ),
@@ -136,7 +170,7 @@ export function createArenas({
       told = true
       safe(() => ui.toast?.(`${arenaName(wish)} is on the way`, seconds + 5))
       const stop = later(seconds * 1000, off)
-      return new Promise((go) => waits.push(go)).then(stop)
+      return new Promise<void>((go) => waits.push(go)).then(stop)
     },
   }
 }

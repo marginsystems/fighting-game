@@ -1,8 +1,10 @@
-// @ts-nocheck
+import type { FloorAction, FloorMessage, FloorPlayer, FloorPosition, FloorState } from './online.ts'
+import type { FloorDisplay, FloorTag } from '../ui/contracts.ts'
+import type { Fighter } from '../sim/fighter.ts'
 import { Match } from '../sim/match.ts'
 import { DT } from '../sim/limits.ts'
 import { CINEMA_RECORDED } from '../sim/moves.ts'
-import { createReport, Trace } from './roam.ts'
+import { createReport, Trace, type Walker } from './roam.ts'
 
 const PACK = 6,
   DELAY = 9,
@@ -13,10 +15,26 @@ const PACK = 6,
   STILL = 0.25,
   NEWS = 2.6
 const mute = { send() {} },
-  plain = (f) => f.state === 'idle' && !f.vx
+  plain = (f: Fighter) => f.state === 'idle' && !f.vx
+
+type InputFrame = [keys: number] | [keys: number, x: number, d: number]
 
 export class Shadow {
-  constructor(kit, [x, d] = [-3, 2], partner = 'mako') {
+  declare line: InputFrame[]
+  declare kit: string
+  declare f: Fighter
+  declare foe: Fighter
+  declare m: Match
+  declare wait: boolean
+  declare held: number
+  declare quiet: number
+  declare left: number
+  declare a: number
+  declare df: number
+  declare falls: boolean
+  declare gone: boolean
+  declare up?: boolean
+  constructor(kit: string, [x, d]: [number, number] | undefined = [-3, 2], partner = 'mako') {
     this.m = new Match(kit, partner, mute, { training: true, rounds: 1e9, finishers: false, scenes: CINEMA_RECORDED })
     this.m.start(1)
     this.m.full = true
@@ -34,7 +52,7 @@ export class Shadow {
     this.gone = false
     this.stand(x, d)
   }
-  stand(x, d) {
+  stand(x: number, d: number) {
     const { f, foe } = this
     f.x = f.prevX = x
     foe.x = foe.prevX = d
@@ -57,7 +75,7 @@ export class Shadow {
     this.f.go('jump', { y: Math.max(this.f.y, 0.01), vx: 0, vy: Math.sqrt(2.3 * this.f.d.gravity * HIGH), jumpX: 0 })
     this.f.vy0 = this.f.vy
   }
-  hear({ x, d, k }) {
+  hear({ x, d, k }: FloorAction) {
     if (this.up) return
     let first = true
     for (let i = 0; i < k.length; i += 2)
@@ -67,9 +85,9 @@ export class Shadow {
       }
     if (this.line.length > 300) this.line.splice(0, this.line.length - 60)
   }
-  one([keys, x, d]) {
-    const { m, f, foe } = this
-    if (x !== undefined) {
+  one([keys, x, d]: InputFrame) {
+    const { f, foe } = this
+    if (x !== undefined && d !== undefined) {
       const off = x - f.x
       if (Math.abs(off) > LOST) {
         f.x = x
@@ -78,11 +96,11 @@ export class Shadow {
     }
     this.count(keys)
   }
-  count(keys) {
+  count(keys: number) {
     this.foe.invincible = 9
     this.m.step(keys, 0)
   }
-  step(real) {
+  step(real: number) {
     this.left += real
     let n = Math.floor(this.left / DT + 1e-6)
     this.left -= n * DT
@@ -106,7 +124,7 @@ export class Shadow {
     this.a = this.left / DT
     for (; n > 0; n--) {
       if (!this.wait && line.length) {
-        this.one(line.shift())
+        this.one(line.shift()!)
         this.quiet = 0
       } else {
         if (!this.wait) {
@@ -124,13 +142,13 @@ export class Shadow {
   }
 }
 
-export function createRecorder(send) {
+export function createRecorder(send: (message: Extract<FloorMessage, { t: 'do' }>) => void) {
   let x = 0,
     d = 0,
-    k = [],
+    k: number[] = [],
     n = 0,
     calm = true
-  const round = (v) => Math.round(v * 1000) / 1000
+  const round = (v: number) => Math.round(v * 1000) / 1000
   function out() {
     if (!n) return
     send({ t: 'do', x: round(x), d: round(d), k })
@@ -138,7 +156,7 @@ export function createRecorder(send) {
     n = 0
   }
   return {
-    step(keys, m) {
+    step(keys: number, m: Match) {
       const f = m.f[0],
         still = !keys && plain(f)
       if (still && calm && !n) return
@@ -163,18 +181,45 @@ export function createRecorder(send) {
 }
 
 const clock = () => performance.now() / 1000
-export function createFloor({ net, ring, partner }) {
-  const guests = new Map()
+export interface Guest {
+  id: string
+  name: string
+  kit: string
+  handle?: string
+  rules?: string
+  shadow: Shadow
+  trace: Trace
+  silent: number
+  asks: number
+  away: boolean
+}
+interface FloorOptions {
+  net: {
+    say(message: FloorMessage): void
+    ask(id: string): void
+    unask(): void
+    yes(id: string): void
+    no(id: string): void
+  }
+  ring(guest: Guest): void
+  partner(kit: string): string
+}
+interface FloorView extends FloorDisplay {
+  tags: (FloorTag & { g: Guest })[]
+}
+
+export function createFloor({ net, ring, partner }: FloorOptions) {
+  const guests = new Map<string, Guest>()
   let gone = 0,
     told = 0,
-    stood = null
+    stood: [number, number] | null = null
   const record = createRecorder((message) => net.say(message)),
     report = createReport((message) => net.say(message))
-  let asked = null,
-    near = null,
+  let asked: string | null = null,
+    near: string | null = null,
     news = '',
     fresh = 0
-  const add = (p) => {
+  const add = (p: FloorPlayer) => {
     if (p && typeof p.id === 'string' && !guests.has(p.id))
       guests.set(p.id, {
         id: p.id,
@@ -184,31 +229,32 @@ export function createFloor({ net, ring, partner }) {
         rules: p.rules,
         shadow: new Shadow(p.fighter, undefined, partner(p.fighter)),
         trace: new Trace(p.at),
+        away: false,
         silent: 0,
         asks: 0,
       })
   }
-  const note = (text) => {
+  const note = (text: string) => {
     news = text
     fresh = NEWS
   }
   const asking = () => {
-    let first = null
+    let first: Guest | null = null
     for (const g of guests.values()) if (g.asks > 0 && (!first || g.asks < first.asks)) first = g
     return first
   }
   return {
     guests,
     get asked() {
-      return asked && guests.get(asked)
+      return asked ? guests.get(asked) : null
     },
     get near() {
-      return near && guests.get(near)
+      return near ? guests.get(near) : null
     },
     get asking() {
       return asking()
     },
-    enter({ players }) {
+    enter({ players }: FloorState) {
       this.clear()
       players.forEach(add)
       record.reset()
@@ -223,11 +269,11 @@ export function createFloor({ net, ring, partner }) {
       record.reset()
       report.reset()
     },
-    came(p) {
+    came(p: FloorPlayer) {
       add(p)
       if (guests.has(p?.id)) note(`${p.name} is here`)
     },
-    gone(id) {
+    gone(id: string) {
       const g = guests.get(id)
       if (!g) return
       guests.delete(id)
@@ -237,31 +283,31 @@ export function createFloor({ net, ring, partner }) {
       }
       if (near === id) near = null
     },
-    at(d) {
+    at(d: FloorPosition & { id: string }) {
       const g = guests.get(d.id)
       if (g) {
         g.silent = 0
         g.trace.hear(d.p, d.s, clock())
       }
     },
-    did(d) {
+    did(d: FloorAction & { id: string }) {
       const g = guests.get(d.id)
       if (g) {
         g.silent = 0
         g.shadow.hear(d)
       }
     },
-    askedBy(id, ms) {
+    askedBy(id: string, ms: number) {
       const g = guests.get(id)
       if (!g) return
       g.asks = ms / 1000
       ring(g)
     },
-    unasked(id) {
+    unasked(id: string) {
       const g = guests.get(id)
       if (g) g.asks = 0
     },
-    refused(id, why) {
+    refused(id: string, why: string) {
       const g = guests.get(id)
       if (asked !== id) return
       asked = null
@@ -274,13 +320,13 @@ export function createFloor({ net, ring, partner }) {
               : `${g.name} said not now`,
         )
     },
-    meet(id) {
+    meet(id?: string) {
       const by = id ? guests.get(id) : asking()
-      if (by?.asks > 0) {
+      if (by && by.asks > 0) {
         net.yes(by.id)
         return 'yes'
       }
-      const to = id ? by : near && guests.get(near)
+      const to = id ? by : near ? guests.get(near) : null
       if (!to || asked === to.id) return null
       asked = to.id
       net.ask(to.id)
@@ -300,15 +346,15 @@ export function createFloor({ net, ring, partner }) {
       }
       return false
     },
-    step: (keys, m) => record.step(keys, m),
+    step: (keys: number, m: Match) => record.step(keys, m),
     get people() {
       return [...guests.values()].map((g) => g.trace.now)
     },
-    look(off = '') {
+    look(off = ''): FloorView {
       const by = asking(),
-        to = asked && guests.get(asked),
+        to = asked ? guests.get(asked) : null,
         n = guests.size + 1,
-        one = by || to || (near && guests.get(near))
+        one = by || to || (near ? guests.get(near) : null)
       return {
         head: fresh > 0 && news ? news : off || n < 2 ? 'Open world' : `${n} fighters here`,
         tip: gone < 5 ? 'walk' : told < 9 ? 'play' : '',
@@ -326,7 +372,7 @@ export function createFloor({ net, ring, partner }) {
         })),
       }
     },
-    update(real, me) {
+    update(real: number, me: Walker) {
       const now = clock()
       report.step(real, me, now)
       fresh -= real

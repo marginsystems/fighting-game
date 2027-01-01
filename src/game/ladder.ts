@@ -1,9 +1,9 @@
-// @ts-nocheck
+import type { Memory } from './settings.ts'
 import { chance } from '../math.ts'
 import { STYLE } from '../sim/moves.ts'
 
-export const first = (who) => (STYLE[who] === 'sable' ? 'mako' : 'sable')
-export const against = (who, n, roster) => {
+export const first = (who: string) => (STYLE[who] === 'sable' ? 'mako' : 'sable')
+export const against = (who: string, n: number, roster: readonly string[]) => {
   const all = [first(who), ...roster.filter((id) => id !== who && id !== first(who))]
   return all[n % all.length]
 }
@@ -22,7 +22,7 @@ const EASE = 0.08,
   TRIES = 3
 const HABITS = ['even', 'rush', 'far', 'grab', 'wall', 'air']
 
-export function rung(n, seed = 7) {
+export function rung(n: number, seed = 7) {
   if (n < RUNGS.length) return { n, last: n === RUNGS.length - 1, endless: false, ...RUNGS[n] }
   const more = n - RUNGS.length + 1,
     r = chance(seed + n * 13)
@@ -37,7 +37,16 @@ export function rung(n, seed = 7) {
   }
 }
 
-export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () => {} }) {
+export type Rival = ReturnType<typeof rung>
+interface RunOptions {
+  memory: Memory
+  from?: number
+  streak?: number
+  falls?: number
+  score?: (value: number) => void
+}
+
+export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () => {} }: RunOptions) {
   const run = {
     rung: from,
     streak,
@@ -76,8 +85,9 @@ export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () 
   }
   return run
 }
-export const arcade = (value) => {
+export const arcade = (value: number) => {
   try {
     globalThis.window?.OWA?.score?.(value, { unit: 'wins', board: 'streak' })
   } catch {}
 }
+export type Run = ReturnType<typeof createRun>

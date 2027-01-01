@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Fighter } from '../sim/fighter.ts'
+import type { FloorMessage, FloorPosition } from './online.ts'
 import { DT, IN } from '../sim/limits.ts'
 import { clamp } from '../math.ts'
 
@@ -8,9 +9,30 @@ const R = 0.32,
   WAYS = IN.L | IN.R | IN.U | IN.D,
   PLAY = IN.A | IN.B | IN.C,
   DANCE = IN.S
-const STREET = [-4.8, 4.8, -0.7, 3.6],
-  DECK = [-4.68, 4.68, -1.32, 1.32]
-const GROUNDS = {
+type Area = [left: number, right: number, back: number, front: number]
+interface Ground {
+  floors: Area[]
+  lane?: Area
+  top(x: number, z: number): boolean
+  things: [x: number, z: number, radius: number, depth?: number][]
+}
+
+export interface Walker {
+  x: number
+  z: number
+  y: number
+  vy: number
+  yaw: number
+  speed: number
+  turn: number
+  dance: boolean
+}
+type Pedestrian = Pick<Walker, 'x' | 'z'>
+type Travel = Pick<Walker, 'x' | 'z' | 'yaw' | 'speed' | 'dance'>
+
+const STREET: Area = [-4.8, 4.8, -0.7, 3.6],
+  DECK: Area = [-4.68, 4.68, -1.32, 1.32]
+const GROUNDS: Record<string, Ground> = {
   foundry: {
     floors: [
       [-4.85, 4.85, -3, 4.8],
@@ -18,7 +40,7 @@ const GROUNDS = {
       [-13, -9.1, -5.1, 3.2],
       [9.1, 13, -5.1, 3.2],
     ],
-    top: (x, z) => Math.abs(x) < 8.75 && z > -4.6 && z < 4.45,
+    top: (x: number, z: number) => Math.abs(x) < 8.75 && z > -4.6 && z < 4.45,
     things: [
       [-8.02, 3.4, 0.42],
       [-4.6, 4.05, 0.42],
@@ -51,17 +73,17 @@ const GROUNDS = {
   'night-market': { floors: [STREET], lane: STREET, top: () => true, things: [] },
 }
 let ground = GROUNDS.foundry
-export const standOn = (place) => {
+export const standOn = (place: string) => {
   ground = GROUNDS[place] || GROUNDS.foundry
 }
-export const floorAt = (x, z) => (ground.top(x, z) ? 0 : LOW)
-const inside = (x, z) => ground.floors.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)
-export const near = (a, b) => {
+export const floorAt = (x: number, z: number) => (ground.top(x, z) ? 0 : LOW)
+const inside = (x: number, z: number) => ground.floors.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)
+export const near = (a: number, b: number) => {
   const d = (b - a) % (Math.PI * 2)
   return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d
 }
 
-export function clear(x, z, was, people = []) {
+export function clear(x: number, z: number, was: number[], people: Pedestrian[] = []) {
   for (const [cx, cz, a, b] of ground.things) {
     const dx = x - cx,
       dz = z - cz
@@ -98,7 +120,7 @@ export function clear(x, z, was, people = []) {
   if (inside(was[0], z)) return [was[0], z]
   return was
 }
-export function rise(man, dt) {
+export function rise(man: Pick<Walker, 'x' | 'z' | 'y' | 'vy'>, dt: number) {
   const to = floorAt(man.x, man.z)
   if (man.y < to) {
     man.y = Math.min(to, man.y + dt * 2.7)
@@ -125,9 +147,9 @@ export function createRoam(random = Math.random) {
     dance: false,
     was: { x: 0, z: 0, y: 0, yaw: 0 },
   }
-  let lane = null,
+  let lane: number | null = null,
     held = 0,
-    placed = null
+    placed: Ground | null = null
   return {
     me,
     get placed() {
@@ -149,7 +171,7 @@ export function createRoam(random = Math.random) {
       held = 0
       Object.assign(me.was, { x: me.x, z: me.z, y: me.y, yaw: me.yaw })
     },
-    step(keys, f, people = []) {
+    step(keys: number, f: Pick<Fighter, 'state' | 'x' | 'prevX' | 'air'>, people: Pedestrian[] = []) {
       const jump = !!(keys & IN.T & ~held) && f.state === 'idle' && !(keys & PLAY) && me.y === floorAt(me.x, me.z)
       const flying = f.state === 'squat' || f.state === 'jump' || (f.state === 'attack' && f.air)
       const { was } = me
@@ -177,8 +199,8 @@ export function createRoam(random = Math.random) {
       } else {
         lane = f.x = f.prevX = -3
       }
-      let wx = free ? !!(keys & IN.R) - !!(keys & IN.L) : 0,
-        wz = free ? !!(keys & IN.D) - !!(keys & IN.U) : 0
+      let wx = free ? Number(!!(keys & IN.R)) - Number(!!(keys & IN.L)) : 0,
+        wz = free ? Number(!!(keys & IN.D)) - Number(!!(keys & IN.U)) : 0
       if (wx || wz) {
         const l = RUN / Math.hypot(wx, wz)
         wx *= l
@@ -213,22 +235,26 @@ export function createRoam(random = Math.random) {
 
 const LATE = 0.14,
   ON = 0.18
-function guest(x, z) {
-  const [l, r, b, f] = ground.lane
+function guest(x: number, z: number, lane: Area) {
+  const [l, r, b, f] = lane
   const mid = (b + f) / 2
   const k = Math.max(Math.abs(x) / r, Math.abs(z - mid) / (f - mid))
   if (k <= 1) return [x, z]
   return [clamp(x / k, l, r), clamp(mid + (z - mid) / k, b, f)]
 }
 export class Trace {
-  constructor(p) {
-    const [x, z] = ground.lane ? guest(p[0], p[1]) : p
+  declare now: Walker
+  declare last: FloorPosition
+  declare list: FloorPosition[]
+  declare shift: number | null
+  constructor(p: number[]) {
+    const [x, z] = ground.lane ? guest(p[0], p[1], ground.lane) : p
     this.list = []
     this.shift = null
     this.now = { x, z, y: floorAt(x, z), vy: 0, yaw: p[2], speed: 0, turn: 0, dance: !!p[4] }
     this.last = { s: 0, p }
   }
-  hear(p, s, now) {
+  hear(p: number[], s: number, now: number) {
     const d = now - s
     this.shift =
       this.shift === null || Math.abs(d - this.shift) > 2
@@ -236,17 +262,18 @@ export class Trace {
         : d < this.shift
           ? d
           : this.shift + (d - this.shift) * 0.02
-    if (this.list.length && s <= this.list.at(-1).s) {
-      if (this.list.at(-1).s - s < 2) return
+    const tail = this.list.at(-1)
+    if (tail && s <= tail.s) {
+      if (tail.s - s < 2) return
       this.list.length = 0
     }
     this.list.push({ s, p })
     if (this.list.length > 40) this.list.shift()
   }
-  step(now, dt) {
+  step(now: number, dt: number) {
     const { list, now: m } = this
     if (!(dt > 0)) return m
-    if (list.length) {
+    if (list.length && this.shift !== null) {
       const t = now - this.shift - LATE
       while (list.length > 2 && list[1].s <= t) list.shift()
       const a = list[0],
@@ -264,7 +291,7 @@ export class Trace {
         z = a.p[1] + (b.p[1] - a.p[1]) * u
         yaw = a.p[2] + near(a.p[2], b.p[2]) * u
       }
-      if (ground.lane) [x, z] = guest(x, z)
+      if (ground.lane) [x, z] = guest(x, z, ground.lane)
       m.dance = !!(t >= b.s ? b : a).p[4]
       const k = 1 - Math.exp(-18 * dt),
         ox = m.x,
@@ -283,21 +310,22 @@ export class Trace {
     return m
   }
 }
-const round = (v, k = 100) => Math.round(v * k) / k
-export const spot = (me) => [round(me.x), round(me.z), round(me.yaw), round(me.speed), me.dance ? 1 : 0]
-export function createReport(say) {
-  let last = null,
+const round = (v: number, k = 100) => Math.round(v * k) / k
+export const spot = (me: Travel) => [round(me.x), round(me.z), round(me.yaw), round(me.speed), me.dance ? 1 : 0]
+export function createReport(say: (message: Extract<FloorMessage, { t: 'at' }>) => void) {
+  let last: number[] | null = null,
     due = 0,
     quiet = 0
   return {
     reset() {
       last = null
     },
-    step(dt, me, now) {
+    step(dt: number, me: Travel, now: number) {
       due -= dt
       quiet += dt
       const p = spot(me),
-        same = last && p.every((v, i) => Math.abs(v - last[i]) < (i === 3 ? 0.15 : 0.005))
+        previous = last,
+        same = previous && p.every((v, i) => Math.abs(v - previous[i]) < (i === 3 ? 0.15 : 0.005))
       if (same ? quiet < 2 : due > 0) return
       last = p
       due = 0.1

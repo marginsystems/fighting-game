@@ -1,4 +1,11 @@
-// @ts-nocheck
+import type { Action } from '../ui/contracts.ts'
+import type { Cinema } from './services.ts'
+import type { Arenas } from './arenas.ts'
+import type { Walker } from './roam.ts'
+import type { Bout, Controller, GameOptions } from './contracts.ts'
+import type { Sender } from '../events.ts'
+import type { Fighter } from '../sim/fighter.ts'
+import type { Duel } from './online.ts'
 import { Match } from '../sim/match.ts'
 import { DT, IN } from '../sim/limits.ts'
 import { createInput } from './input.ts'
@@ -18,22 +25,22 @@ import { near } from './roam.ts'
 import { reload as again } from '../stage/choice.ts'
 import { clamp, lerp } from '../math.ts'
 
-const ROLES = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
+const ROLES: Record<string, string[]> = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
 const POWER = { light: 0.35, solid: 0.6, heavy: 1, crush: 1.2, lash: 0.4 }
-const safe = (fn) => {
+const safe = <T>(fn: () => T): T | undefined => {
   try {
     return fn()
   } catch (e) {
     console.warn('game', e)
   }
 }
-const told = new Set(),
-  keep = (fn) => {
+const told = new Set<string>(),
+  keep = (fn: () => void) => {
     try {
       fn()
       return true
     } catch (e) {
-      const what = String(e?.stack || e)
+      const what = String(e instanceof Error ? e.stack || e.message : e)
         .split('\n', 2)
         .join()
       if (!told.has(what)) {
@@ -43,7 +50,8 @@ const told = new Set(),
       return false
     }
   }
-const NONE = {
+const withoutScenes = (): Cinema => ({
+  gore: 1,
   active: null,
   own: false,
   pace: 1,
@@ -54,10 +62,11 @@ const NONE = {
   update() {},
   skip() {},
   stop() {},
-}
+})
 
 export function createGame({
   world,
+  shots: directed,
   ui,
   audio,
   events,
@@ -66,19 +75,19 @@ export function createGame({
   input = createInput(),
   memory = createMemory(),
   page = globalThis.document,
-  cinema = createCinema({ world, events }),
+  cinema: requested = createCinema({ world, events }),
   bookmark = createBookmark(),
   reload = () => again(),
-}) {
-  cinema ||= NONE
+}: GameOptions) {
+  const cinema = requested ?? withoutScenes()
   const pace = createPace(),
     { settings } = memory,
     asked = new URLSearchParams(globalThis.location?.search || ''),
     still = asked.has('still'),
     tapped = [0, 0],
-    chase = [null, null]
-  let m = null,
-    hands = [null, null],
+    chase: (number | null)[] = [null, null]
+  let m: Match | null = null,
+    hands: (Controller | null)[] = [null, null],
     finger = 0,
     left = 0,
     heard = 1,
@@ -88,14 +97,18 @@ export function createGame({
     drawn = false,
     stuck = false,
     few = false
-  const wire = {
+  function match(): Match {
+    if (!m) throw new Error('A match must begin before it can be played')
+    return m
+  }
+  const wire: Sender = {
     send(name, data) {
       keep(() => events.send(name, data))
     },
   }
 
   const size = world.size?.bind(world) || (() => {})
-  let want = null,
+  let want: [number, number, number] | null = null,
     tired = false
   const lasts = memory.lasts && bookmark.works
   safe(() => ui.set?.({ light: !!world.light, lasts }))
@@ -130,17 +143,26 @@ export function createGame({
     settled: () => {
       if (world.light) world.thin?.(0)
     },
-    idle: (who) => {
+    idle: (who: () => string[]) => {
       if (!world.light && world.soon)
         setTimeout(() => {
-          if (flow.place === 'title') world.soon(who())
+          if (flow.place === 'title') world.soon?.(who())
         }, 1200)
     },
     get pair() {
       return world.cast.map((h) => h.id || h.who)
     },
-    get match() {
+    get current() {
       return m
+    },
+    get match() {
+      return match()
+    },
+    get arenas(): Arenas {
+      return arenas
+    },
+    get flow(): ReturnType<typeof createFlow> {
+      return flow
     },
     get free() {
       return !(world.recorded ?? world.mocap)
@@ -165,13 +187,17 @@ export function createGame({
       if (this.demo || !flow.comeBack(bookmark.was)) flow.go(this.demo ? 'show' : asked.get('go') || 'title')
       if (!this.demo) flow.connectArcade(asked.get('room'))
     },
-    begin(o) {
+    begin(o: Bout) {
       if (!o.floor) world.guests?.clear()
       else world.thin?.(world.light ? 0 : 2)
       if ((world.cast[0].id || world.cast[0].who) !== o.who[0]) world.cast.reverse()
       const own = (o.free ?? game.free) ? FREE_RULES : {}
       playWith(own)
-      m = new Match(...game.pair, wire, { scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA, ...own, ...o.rules })
+      m = new Match(game.pair[0], game.pair[1], wire, {
+        scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA,
+        ...own,
+        ...o.rules,
+      })
       stuck = false
       hands = o.hands || [null, null]
       left = 0
@@ -184,7 +210,7 @@ export function createGame({
       safe(() => ui.hud.fresh?.())
       input.clear?.()
     },
-    async warm(said, how) {
+    async warm(said: (share: number) => void, how: { brief?: boolean } = {}) {
       const back = safe(() => world.ahead?.everywhere?.(world.scene))
       try {
         return await this.rehearse(said, how)
@@ -192,30 +218,35 @@ export function createGame({
         back?.()
       }
     },
-    async rehearse(said = () => {}, { brief = false } = {}) {
+    async rehearse(said: (share: number) => void = () => {}, { brief = false }: { brief?: boolean } = {}) {
       const breath = () => new Promise((go) => setTimeout(go)),
         draw = () => {
-          world.update(m, 1, 1, 1 / 60, 1 / 60, cinema.over)
+          world.update(match(), 1, 1, 1 / 60, 1 / 60, cinema.over)
           world.render()
         },
         ahead = world.ahead,
-        dry = (f) => safe(() => ahead?.dry(f))
+        dry = (f: () => void | Promise<void>) => safe(() => ahead?.dry(f))
       let n = 0
-      const effects = () => world.fx.warm?.(world.gl, world.scene, world.director.cam),
-        marks = () => world.cast.forEach((h) => h.body.wounds?.warm?.(true))
+      const effects = () => world.gl && world.fx.warm?.(world.gl, world.scene, world.director.cam),
+        marks = () =>
+          world.cast.forEach(({ body }) => {
+            if ('wounds' in body) body.wounds?.warm?.(true)
+          })
       this.begin({ who: world.cast.map((c) => c.who) })
-      m.start(1)
+      match().start(1)
       size(480, 270, 1, 0.9)
       await dry(draw)
       said(0.04)
       await breath()
-      await safe(() => Promise.all(world.cast.map((h) => h.body.inside?.preload?.(60))))
+      await safe(() =>
+        Promise.all(world.cast.map(({ body }) => ('inside' in body ? body.inside?.preload?.(60) : undefined))),
+      )
       said(0.06)
       await dry(marks)
       await dry(effects)
       said(0.07)
       await dry(() =>
-        cinema.warm?.(m, async (k) => {
+        cinema.warm?.(match(), async (k: number) => {
           draw()
           if (++n % 6 === 0) {
             said(0.07 + 0.05 * k)
@@ -226,7 +257,7 @@ export function createGame({
       said(0.12)
       const shown = safe(() => ui.warm?.())
       let alone = false
-      Promise.resolve(shown).then(
+      const ready = Promise.resolve(shown).then(
         () => {
           alone = true
         },
@@ -235,7 +266,7 @@ export function createGame({
       safe(() => ahead?.lamps(world.scene, world.director.cam))
       await safe(() =>
         ahead?.ready(
-          (k) => said(0.12 + 0.5 * k),
+          (k: number) => said(0.12 + 0.5 * k),
           null,
           16,
           () => {
@@ -253,7 +284,7 @@ export function createGame({
       await breath()
       if (!brief) {
         await safe(() =>
-          cinema.warm?.(m, async (k) => {
+          cinema.warm?.(match(), async (k: number) => {
             draw()
             said(0.68 + 0.24 * k)
             await breath()
@@ -261,11 +292,12 @@ export function createGame({
         )
         for (const h of world.cast) h.body.kindled = true
       }
+      await ready
       await shown
       safe(() => ui.hud.gone?.())
       said(1)
       ahead?.playing?.()
-      world.harden?.()
+      world.harden?.().catch((error: unknown) => console.warn('Preparing effects', error))
       world.stage.reset?.()
       m = null
     },
@@ -276,12 +308,13 @@ export function createGame({
       if (world.light) guests.drop()
       else guests.clear()
     },
-    tap(side, bit) {
+    tap(side: number, bit: number) {
       tapped[side] |= bit
     },
-    act: (name, data) => flow.act(name, data),
-    tick(real, gap = real) {
-      const { place, kind } = this.flow || {}
+    act: (...args: Action) => flow.act(...args),
+    tick(real: number, gap = real) {
+      if (!m) return
+      const { place, kind } = flow
       world.room =
         this.paused || place !== 'fight'
           ? 2
@@ -310,7 +343,9 @@ export function createGame({
         safe(() => world.kindle?.())
       if (tired && this.flow?.place === 'title') {
         tired = false
-        safe(() => ui.toast?.('Slow? Settings has a light picture', 4))
+        safe(() => ui.toast?.('Slow? Settings has a light picture', 4))?.catch((error: unknown) =>
+          console.warn('Slow frame warning', error),
+        )
       }
       if (!still) {
         const n = rate.tick(gap, !this.paused && flow.place === 'fight')
@@ -325,7 +360,7 @@ export function createGame({
         keep(signs)
         if (dirty || ++idle % 12 === 0) {
           dirty = false
-          keep(() => (flow.strolls ? stroll(0, 0) : world.update(m, left / DT, 0, 0, 0, cinema.over)))
+          keep(() => (flow.strolls ? stroll(0, 0) : world.update(match(), left / DT, 0, 0, 0, cinema.over)))
           keep(() => world.render())
         }
         return
@@ -354,8 +389,9 @@ export function createGame({
         safe(() => audio.slow?.(k))
       }
       const dt = m.stop > 0 && !cinema.own ? 0 : real * k
-      const side = (f) => {
-        const role = m.online ? (f.side === flow.side ? 'YOU' : 'RIVAL') : ROLES[flow.kind]?.[f.side]
+      const side = (f: Fighter) => {
+        const m = match()
+        const role = m.online ? (f.side === flow.side ? 'YOU' : 'RIVAL') : ROLES[flow.kind ?? '']?.[f.side]
         const key =
           f.meter >= 3 && role && role !== 'CPU' && role !== 'RIVAL'
             ? input.label(m.online ? 0 : f.side, 'T', input.deviceFor?.(m.online ? 0 : f.side))
@@ -373,8 +409,8 @@ export function createGame({
       }
       keep(() => arenas.update())
       keep(() => flow.update(real))
-      keep(() => hall.update(real, m))
-      keep(() => cinema.update(dt, real, m, left / DT))
+      keep(() => hall.update(real, match()))
+      keep(() => cinema.update(dt, real, match(), left / DT))
       keep(() => {
         if (world.director) world.director.aside = flow.place === 'title' ? 1 : 0
         world.others = flow.others
@@ -383,11 +419,13 @@ export function createGame({
           world.guests.most = world.light ? 1 : few ? 2 : 4
         }
         if (flow.strolls) return stroll(dt, real)
-        world.update(m, left / DT, dt * 60, dt, real, cinema.over)
-        world.fx.shots(m.shots, m.stop > 0 ? 1 : left / DT)
+        world.update(match(), left / DT, dt * 60, dt, real, cinema.over)
+        const current = match()
+        world.fx.shots(current.shots, current.stop > 0 ? 1 : left / DT)
       })
       keep(signs)
-      keep(() =>
+      keep(() => {
+        const m = match()
         ui.hud.set({
           time: m.time == null ? m.limit : m.time / 60,
           round: m.round || 1,
@@ -395,17 +433,18 @@ export function createGame({
           localSide: m.online ? flow.side : 0,
           p1: side(m.f[0]),
           p2: side(m.f[1]),
-        }),
-      )
-      safe(() => audio.update?.(m, real, world.stage))
+        })
+      })
+      safe(() => audio.update?.(match(), real, world.stage))
       if (!blind || !drawn) {
         drawn = true
         keep(() => world.render())
       }
-      keep(() => boxes.draw(m))
+      keep(() => boxes.draw(match()))
     },
   }
-  function controls(i) {
+  function controls(i: number) {
+    const m = match()
     const f = m.f[i],
       foe = m.f[1 - i]
     if (hands[i]) return hands[i].read(f, foe, m) | tapped[i]
@@ -417,14 +456,15 @@ export function createGame({
     if (!m.stop) chase[i] = null
     return keys
   }
-  function onlineSteps(net, real) {
+  function onlineSteps(net: Duel, real: number) {
     const side = flow.side
     net.input(input.active ? input.read(0) | tapped[side] : 0)
     tapped.fill(0)
     finger = 0
     left =
       DT *
-      net.read(real, (a, b) => {
+      net.read(real, (a: number, b: number) => {
+        const m = match()
         flow.step(m, a, b)
         flow.record(a, b)
         m.step(a, b)
@@ -433,11 +473,11 @@ export function createGame({
   }
   function steps() {
     while (left >= DT && !game.paused) {
+      const m = match()
       left -= DT
       if (cinema.own && m.phase !== 'off') continue
       const player = flow.player
-      let a = 0,
-        b = 0
+      let a: number, b: number
       if (player) {
         flow.step(m, 0, 0)
         ;[a, b] = player.keys()
@@ -458,15 +498,15 @@ export function createGame({
       flow.after(m)
     }
   }
-  const here = {}
-  function stroll(dt, real) {
+  let previous: Walker | undefined
+  function stroll(dt: number, real: number) {
     const { me } = flow,
       { was } = me,
       a = clamp(left / DT)
-    Object.assign(here, me)
-    for (const k of ['x', 'y', 'z']) here[k] = lerp(was[k], me[k], a)
+    const here = previous ? Object.assign(previous, me) : (previous = { ...me })
+    for (const k of ['x', 'y', 'z'] as const) here[k] = lerp(was[k], me[k], a)
     here.yaw = was.yaw + near(was.yaw, me.yaw) * a
-    world.wander(m, here, a, dt * 60, dt, real)
+    world.wander(match(), here, a, dt * 60, dt, real)
     world.fx.shots([], 1)
   }
   function signs() {
@@ -475,34 +515,40 @@ export function createGame({
     if (d)
       for (const g of d.tags) {
         const p = world.guests?.head(g.g) || [0, 1.95, -2]
-        g.at = world.director.toScreen(...p)
+        g.at = world.director.toScreen(p[0], p[1], p[2])
       }
     ui.floor(d, input.device)
   }
   const boxes = createBoxes((x, y) => world.director.toScreen(x, y)),
-    shots = createShots(world.director),
-    hall = createHall({ events, crowd: (name, amount) => safe(() => world.stage.crowd?.(name, amount)) })
-  const face = (side) => {
+    shots = directed ?? createShots(world.director),
+    hall = createHall({
+      events,
+      crowd: (name, amount) =>
+        safe(() => {
+          if ('crowd' in world.stage) world.stage.crowd(name, amount)
+        }),
+    })
+  const face = (side: number) => {
     const p = world.where?.(side, 'head')
     if (!p) return
     const [x, y] = world.director.toScreen(p[0], p[1] + 0.08, p[2])
     if (x > 0 && x < 1 && y > 0 && y < 1) return x
   }
   const flow = createFlow({ game, ui, audio, events, input, memory, shots, boxes, cinema, face })
-  game.flow = flow
   if (ui) ui.onAction = flow.act
-  const arenas = (game.arenas = createArenas({
+  const arenas = createArenas({
     world,
     cinema,
     audio,
     ui,
     match: () => m,
     free: () => ['title', 'select', 'names', 'lobby'].includes(flow.place) && !cinema.own && !cinema.active,
-  }))
+  })
 
   const LOUD = { master: ['master'], music: ['music'], effects: ['hits', 'place', 'crowd'], voices: ['voices'] },
-    apply = (key) => {
-      if (LOUD[key]) for (const group of LOUD[key]) safe(() => audio.volume?.(group, settings[key]))
+    apply = (key: string) => {
+      if (key === 'master' || key === 'music' || key === 'effects' || key === 'voices')
+        for (const group of LOUD[key]) safe(() => audio.volume?.(group, settings[key]))
       else if (key === 'camera') world.director.calm = settings.camera
       else if (key === 'quality') quality.choose(settings.quality)
       else if (key === 'rate') {
@@ -519,10 +565,10 @@ export function createGame({
   for (const k of [...Object.keys(LOUD), 'camera', 'quality', 'blood']) apply(k)
   memory.on(apply)
 
-  const power = (e) => POWER[e.kind] || 0.5
   world.listen?.(events)
   events.on('hit', (e) => {
-    const p = power(e),
+    const m = match()
+    const p = POWER[e.kind] ?? 0.5,
       attacker = m.f[e.by]
     const stormReady =
       m.phase === 'fight' &&
@@ -545,6 +591,7 @@ export function createGame({
     if (p > 0.5) input.shake?.(e.by, p * 0.3, p * 0.5, 50)
   })
   events.on('block', (e) => {
+    const m = match()
     world.fx.block({
       ...e,
       who: m.f[e.side].d.presentation ?? m.f[e.side].who,
@@ -552,7 +599,9 @@ export function createGame({
     })
     input.shake?.(e.side, 0.1, 0.35, 45)
   })
-  events.on('parry', (e) => world.fx.parry({ ...e, presentation: m.f[e.by]?.d.presentation }))
+  events.on('parry', (e) =>
+    world.fx.parry({ ...e, presentation: e.by === undefined ? undefined : match().f[e.by]?.d.presentation }),
+  )
   events.on('hit', (e) => {
     if (!e.scene && !e.last) world.director.combo?.(e.combo || 0, e.dir || 1)
   })
@@ -585,6 +634,7 @@ export function createGame({
     })
     events.on('ko', (e) => {
       if (e.double) return
+      const m = match()
       if (e.match && m.finishers) world.director.lean?.({ x: e.x, y: e.y, power: 1.5, time: 1.1, dir: 0 })
       else
         world.director.knock?.({
@@ -600,8 +650,7 @@ export function createGame({
   events.on('combo', (e) => ui.hud.combo(e.side ? 'p2' : 'p1', e.hits, e.dmg))
   events.on('slow', ({ why }) => pace.bend(why))
 
-  const on = (target, what, fn) => target?.addEventListener?.(what, fn),
-    win = globalThis.window,
+  const win = globalThis.window,
     lost = () => {
       if (flow.net) {
         input.clear()
@@ -609,27 +658,28 @@ export function createGame({
       } else flow.pause()
     }
   input.on?.('pause', () => (cinema.own ? flow.leave() : game.paused ? flow.resume() : flow.pause()))
-  on(win, 'keydown', (e) => {
+  win?.addEventListener?.('keydown', (e) => {
     if (e.code === 'Backspace') flow.hints.close()
   })
-  on(win, 'pointerdown', () => {
+  win?.addEventListener?.('pointerdown', () => {
     finger = FINGER
   })
-  on(page, 'visibilitychange', () => {
+  page?.addEventListener?.('visibilitychange', () => {
     if (page.hidden) {
       flow.hide()
       lost()
     } else flow.wake()
   })
-  on(win, 'online', () => flow.wake())
-  on(win, 'pagehide', () => {
+  win?.addEventListener?.('online', () => flow.wake())
+  win?.addEventListener?.('pagehide', () => {
     flow.hide()
     if (flow.connected) flow.title()
     else lost()
   })
-  if (!still) on(win, 'blur', () => (flow.meets ? input.clear() : lost()))
-  on(world.gl?.domElement, 'webglcontextlost', lost)
+  if (!still) win?.addEventListener?.('blur', () => (flow.meets ? input.clear() : lost()))
+  world.gl?.domElement?.addEventListener?.('webglcontextlost', lost)
   if (globalThis.window) window.replay = (tape) => flow.loadReplay(tape ?? flow.tape)
   return game
 }
 export { IN }
+export type Game = ReturnType<typeof createGame>

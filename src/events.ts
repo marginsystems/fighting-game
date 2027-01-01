@@ -8,6 +8,8 @@ interface OfSide {
   side: number
 }
 export interface HitEvent extends At, OfSide {
+  z?: number
+  placed?: boolean
   dmg: number
   by: number
   kind: Force
@@ -96,36 +98,64 @@ export interface EventMap {
 }
 export type EventName = keyof EventMap
 export type Listener<K extends EventName> = (data: EventMap[K], name: K) => void
-type Merged<T> = T extends unknown ? T : never
-export type AnyEvent = Merged<EventMap[EventName]>
+export type AnyEvent = EventMap[EventName]
+export type GameEvent = { [K in EventName]: [name: K, data: EventMap[K]] }[EventName]
+export type HeardEvent = { [K in EventName]: [data: EventMap[K], name: K] }[EventName]
 export type TapedEvent = { [K in EventName]: { t: number; name: K; data: EventMap[K] } }[EventName]
 export type Sender = Pick<Events, 'send'>
 
 export interface Events {
   on<K extends EventName>(name: K, fn: Listener<K>): () => boolean
-  on(name: '*', fn: (data: AnyEvent, name: EventName) => void): () => boolean
-  send<K extends EventName>(name: K, data?: EventMap[K]): void
+  on(name: '*', fn: (...event: HeardEvent) => void): () => boolean
+  send<K extends EventName>(name: K, data: EventMap[K]): void
   tape(on: boolean): void
   at(t: number): void
   log: TapedEvent[]
 }
-type Heard = (data: object, name: string) => void
+type Observer = (...event: HeardEvent) => void
+type Subscription<K extends EventName> = [K, Listener<K>] | ['*', Observer]
+
+function wildcard<K extends EventName>(pair: Subscription<K>): pair is ['*', Observer] {
+  return pair[0] === '*'
+}
+
+function subscribe<T>(channel: Set<T>, fn: T) {
+  channel.add(fn)
+  return () => channel.delete(fn)
+}
+
+function heard<K extends EventName>(name: K, data: EventMap[K]): HeardEvent
+function heard(name: EventName, data: AnyEvent): [AnyEvent, EventName] {
+  return [data, name]
+}
+
+function entry<K extends EventName>(t: number, name: K, data: EventMap[K]): TapedEvent
+function entry(t: number, name: EventName, data: AnyEvent) {
+  return { t, name, data }
+}
 
 export function createEvents(): Events {
-  const all = new Map<string, Set<Heard>>(),
+  const all: { [K in EventName]?: Set<Listener<K>> } = {},
+    observers = new Set<Observer>(),
     log: TapedEvent[] = []
   let taping = false,
     clock = 0
   return {
-    on(name: string, fn: unknown) {
-      if (!all.has(name)) all.set(name, new Set())
-      all.get(name)!.add(fn as Heard)
-      return () => all.get(name)!.delete(fn as Heard)
+    on<K extends EventName>(...pair: Subscription<K>) {
+      if (wildcard(pair)) return subscribe(observers, pair[1])
+      const [name, fn] = pair
+      const channel = all[name] ?? new Set<Listener<K>>()
+      if (!all[name]) Object.assign(all, { [name]: channel })
+      return subscribe(channel, fn)
     },
-    send(name: EventName, data: object = {}) {
-      if (taping) log.push({ t: clock, name, data } as TapedEvent)
-      for (const fn of all.get(name) || []) fn(data, name)
-      for (const fn of all.get('*') || []) fn(data, name)
+    send<K extends EventName>(name: K, data: EventMap[K]) {
+      if (taping) log.push(entry(clock, name, data))
+      const local: Set<Listener<K>> | undefined = all[name]
+      if (local) for (const fn of local) fn(data, name)
+      if (observers.size) {
+        const event = heard(name, data)
+        for (const fn of observers) fn(...event)
+      }
     },
     tape(on: boolean) {
       taping = on

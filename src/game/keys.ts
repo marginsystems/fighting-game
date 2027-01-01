@@ -1,5 +1,9 @@
-// @ts-nocheck
-export const DEFAULT_KEYS = [
+export const ACTIONS = ['L', 'R', 'U', 'D', 'A', 'B', 'C', 'S', 'T', 'G'] as const
+export type Action = (typeof ACTIONS)[number]
+export type Device = 'keys' | 'pad' | 'touch'
+export type KeyMap = Record<Action, string[]>
+
+export const DEFAULT_KEYS: KeyMap[] = [
   {
     L: ['KeyA'],
     R: ['KeyD'],
@@ -26,5 +30,5 @@ export const DEFAULT_KEYS = [
   },
 ]
 
-export const keyToShow = (codes) =>
+export const keyToShow = (codes: string[] | string): string =>
   Array.isArray(codes) ? (codes.find((code) => !code.startsWith('Numpad')) ?? codes[0]) : codes

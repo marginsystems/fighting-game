@@ -20,6 +20,8 @@ export default tseslint.config(
       'no-useless-assignment': 'warn',
       'no-cond-assign': ['error', 'except-parens'],
       'no-unused-vars': 'off',
+      'no-redeclare': 'off',
+      '@typescript-eslint/no-redeclare': 'error',
       'no-empty': ['error', { allowEmptyCatch: true }],
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-var': 'error',

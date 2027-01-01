@@ -4,6 +4,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/game/ai.ts
 
+The planner consumes observations from `ai-senses.ts`. Keep reaction delays and the random stream independent of frame rate. The weighted choices, combo routes and level settings below live in `ai-profiles.ts`.
+
 - The computer opponent. It plays like a person: it sees things late, follows a plan, makes mistakes and remembers what you like to do. It knows only what a player can see. An action of the other fighter reaches it after a reaction time, the buttons never do. The same seed gives the same choices.
 - the one that defends: it blocks more often than level 4, which attacks, but it waits, lets go and seldom hits back hard
 - Confirm a cross into a hook, then finish with a kick or spend a bar. The AI uses the same cancel windows and buttons available to the player.
@@ -186,6 +188,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/game/flow.ts
 
+The menu flow selects modes and starts loads. `flow-state.ts` tracks the active request, pair, tape, lesson and duel. `flow-network.ts` handles the hall, invitations and remote pair. `flow-battle.ts` advances the introductions, fight, finishers and result. A new request supersedes callbacks from the previous one. A late model must never change a fight already on screen.
+
 - What happens when: title, fighter select, ladder, two players, training, pause, finisher, result, rematch. It opens the screens of the interface and hears its wishes through act(name, data); both are listed on top of src/ui/index.ts. It never cuts to black: rounds go over into each other, a new match comes behind the two names or with a whip of the camera. An interface that has no screens yet goes straight from fight to fight.
 - `FINGER`: FINGER: a finger on the picture counts like a button where a button goes on. Steps: until the fight is called, until the next round, one plain shot of an entrance, how long the end of a match is looked at
 - `PEOPLE`: who sits in front of the screen: [left, right] online: a duel. world: the hall where everybody who is online walks around until somebody wants to fight
@@ -283,6 +287,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFlow.stroll`: Walking and dancing are consumed locally before the combat step.
 
 ## src/game/game.ts
+
+`contracts.ts` describes the dependencies of a session. `services.ts` and `src/ui/surface.ts` describe the calls the game makes across module boundaries. The live controller constructs the shot director by default. Tests can supply its clock explicitly. The current match can be absent while the title screen is active.
 
 - The loop of the game: steps of the rules, pace of time, and what the picture, the sound and the interface get each time. What happens when is decided in flow.ts.
 - `told`: a mistake somewhere must not stop the game: it is written down once, what broke is left out of this picture, and the next one comes anyway

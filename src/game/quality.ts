@@ -1,4 +1,20 @@
-// @ts-nocheck
+import { clamp } from '../math.ts'
+import type { Quality } from './settings.ts'
+
+interface QualityOptions {
+  sample?: number
+  told?: (k: number) => void
+  weak?: () => void
+}
+
+export interface PictureQuality {
+  readonly k: number
+  readonly auto: boolean
+  readonly looking: boolean
+  choose(choice: Quality | number | `${number}`): void
+  tick(real: number, free?: boolean, busy?: boolean): void
+}
+
 const SLOW = 1 / 55,
   FINE = 1 / 58.5,
   STEP = 0.9,
@@ -9,10 +25,14 @@ const SLOW = 1 / 55,
   FEW = 10,
   STOP = 0.05
 
-export function createQuality(apply, { sample = 45, told = () => {}, weak = () => {} } = {}) {
+export function createQuality(
+  apply: (k: number) => void,
+  { sample = 45, told, weak }: QualityOptions = {},
+): PictureQuality {
+  const bare: number[] = []
   let k = 1,
-    fixed = null,
-    times = [],
+    fixed: number | null = null,
+    times: number[] = [],
     rest = REST,
     slow = 0,
     calm = 0,
@@ -27,7 +47,6 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
     spoken = false,
     given = false,
     look = LOOK,
-    bare = [],
     pace = 0,
     dull = 0,
     sum = 0,
@@ -36,8 +55,8 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
     times = []
     dull = sum = 0
   }
-  const set = (to) => {
-    to = Math.round(Math.max(LEAST, Math.min(1, to)) * 1000) / 1000
+  const set = (to: number) => {
+    to = Math.round(clamp(to, LEAST, 1) * 1000) / 1000
     empty()
     slow = calm = 0
     rest = trial ? 4 : crawls ? 5 : REST
@@ -47,17 +66,17 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
     return true
   }
   const mean = () => {
-    const s = times.map((t) => (crawls ? t : Math.min(t, STOP))).sort((a, b) => a - b),
+    const s = times.map((t: number) => (crawls ? t : Math.min(t, STOP))).sort((a: number, b: number) => a - b),
       n = Math.ceil(s.length * (crawls ? 0.75 : 0.92))
     let all = 0
     for (let i = 0; i < n; i++) all += s[i]
     empty()
     return all / n
   }
-  const tell = (time) => {
+  const tell = (time: number) => {
     if (!given && time > 1 / 45) {
       given = true
-      weak()
+      weak?.()
     }
   }
   return {
@@ -78,11 +97,11 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
       room = 12
       set(fixed ?? 1)
     },
-    tick(real, free = true, busy = false) {
+    tick(real: number, free = true, busy = false) {
       if (look > 0) {
         look--
         if (real > 0) bare.push(real)
-        if (!look && bare.length > 5) pace = bare.sort((a, b) => a - b)[2]
+        if (!look && bare.length > 5) pace = bare.sort((a: number, b: number) => a - b)[2]
         return
       }
       if (fixed != null || !(real > 0)) return
@@ -147,7 +166,7 @@ export function createQuality(apply, { sample = 45, told = () => {}, weak = () =
       } else if (time < Math.max(FINE, pace * 1.05)) {
         if (k < 1 && !spoken) {
           spoken = true
-          told(k)
+          told?.(k)
         }
         slow = 0
         useless = 0
