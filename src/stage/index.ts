@@ -87,7 +87,13 @@ const LANES = {
   crossing: async (o) => (await import('./crossing/index.ts')).createCrossing(o),
   'night-market': async (o) => (await import('./night-market/index.ts')).createNightMarket(o),
 }
-export async function createStage({ renderer, quality = 'high', reflection = null, id = null } = {}) {
+interface StageOptions {
+  renderer?: THREE.WebGLRenderer
+  quality?: string
+  reflection?: THREE.WebGLRenderTarget | null
+  id?: string | null
+}
+export async function createStage({ renderer, quality = 'high', reflection = null, id = null }: StageOptions = {}) {
   const choice = id || stageChoice()
   if (LANES[choice]) {
     try {

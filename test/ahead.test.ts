@@ -1,30 +1,47 @@
-// @ts-nocheck
+import * as THREE from 'three'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Ahead, Turns } from '../src/view/ahead.ts'
+import { Ahead, Turns, type AheadRenderer } from '../src/view/ahead.ts'
 import { naming, titled } from '../src/fighter/shared/glsl.ts'
 
+function renderer(programs: NonNullable<AheadRenderer['info']['programs']> = []): AheadRenderer {
+  return {
+    info: { programs },
+    properties: { get: () => undefined },
+    getContext: () => null,
+    getRenderTarget: () => null,
+    clippingPlanes: [],
+    render() {},
+    renderBufferDirect() {},
+    compile() {},
+  }
+}
+function drawMesh(gl: AheadRenderer, material: THREE.Material) {
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+  gl.renderBufferDirect(new THREE.Camera(), new THREE.Scene(), mesh.geometry, material, mesh, null)
+}
 const DONE = 0x91b1
 const fake = () => {
-  const log = [],
-    done = new Set()
+  const log: string[] = [],
+    done = new Set<string>()
   return {
     log,
     done,
-    linkProgram: (p) => log.push('link ' + p),
-    getProgramParameter: (p, what) => (what === DONE ? done.has(p) : 'about ' + p),
-    useProgram: (p) => log.push('use ' + p),
-    deleteProgram: (p) => log.push('drop ' + p),
+    linkProgram: (p: string) => log.push('link ' + p),
+    getProgramParameter: (p: string, what: number) => (what === DONE ? done.has(p) : 'about ' + p),
+    useProgram: (p: string | null) => log.push('use ' + p),
+    deleteProgram: (p: string | null) => log.push('drop ' + p),
   }
 }
 
-const until = async (is) => {
+const until = async (is: () => boolean) => {
   while (!is()) await new Promise((go) => setTimeout(go, 1))
 }
 
 test('one thread stays free: no more programs than there is room for are built at the same time', () => {
   const c = fake()
-  let again = null
+  let again: (() => void) | null = null
   const t = new Turns(c, (f) => {
     again = f
   })
@@ -37,23 +54,26 @@ test('one thread stays free: no more programs than there is room for are built a
   assert.deepEqual(c.log.slice(3), ['link d', 'link e'])
   assert.equal(c.getProgramParameter('f', DONE), false)
   assert.equal(c.getProgramParameter('d', DONE), false)
-  again()
+  present<() => void>(again)()
   assert.equal(c.log.length, 5)
   c.done.add('d')
-  again()
+  present<() => void>(again)()
   assert.deepEqual(c.log.slice(5), ['link f'])
   c.done.add('e').add('f')
-  again()
+  present<() => void>(again)()
   assert.deepEqual(c.log.slice(6), ['link g'])
 })
 
 test('the clock of the page brings the next one', async () => {
   const c = fake(),
     own = globalThis.setTimeout
-  globalThis.setTimeout = function (...x) {
-    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation')
-    return own(...x)
-  }
+  globalThis.setTimeout = new Proxy(own, {
+    apply(target, that, args: unknown[]) {
+      if (that !== undefined && that !== globalThis) throw new TypeError('Illegal invocation')
+      const result: unknown = Reflect.apply(target, that, args)
+      return result
+    },
+  })
   try {
     const t = new Turns(c)
     t.room = 1
@@ -69,14 +89,14 @@ test('the clock of the page brings the next one', async () => {
 
 test('what is asked for in a rush goes before all that waits, in its own order', () => {
   const c = fake()
-  let again = null
+  let again: (() => void) | null = null
   const t = new Turns(c, (f) => {
       again = f
     }),
     log = () => c.log.filter((l) => l.startsWith('link')).map((l) => l.slice(5))
   t.room = 1
   for (const p of ['a', 'b', 'c']) c.linkProgram(p)
-  new Ahead({ getContext: () => null }).rush.call({ turns: t }, () => {
+  new Ahead(renderer()).rush.call({ turns: t }, () => {
     c.linkProgram('x')
     c.linkProgram('y')
   })
@@ -84,7 +104,7 @@ test('what is asked for in a rush goes before all that waits, in its own order',
   c.linkProgram('d')
   for (const p of ['a', 'x', 'y', 'b', 'c']) {
     c.done.add(p)
-    again()
+    present<() => void>(again)()
   }
   assert.deepEqual(log(), ['a', 'x', 'y', 'b', 'c', 'd'])
 })
@@ -132,7 +152,7 @@ test(
   'the wait asks only for the oldest program that is not done, takes newcomers along and leaves out what was thrown away',
   { timeout: 20000 },
   async () => {
-    const made = (name) => ({
+    const made = (name: string) => ({
         name,
         ok: false,
         asked: 0,
@@ -147,8 +167,8 @@ test(
         getAttributes() {},
       }),
       [a, b, c, d] = ['a', 'b', 'c', 'd'].map(made),
-      gl = { info: { programs: [a, b, c] }, getContext: () => null },
-      said = []
+      gl = renderer([a, b, c]),
+      said: number[] = []
     let over = false
     const wait = new Ahead(gl)
       .ready((k) => said.push(k), null, 1)
@@ -176,7 +196,7 @@ test(
 )
 
 test('while others are still being built, what is done is drawn with once, and only once', async () => {
-  const made = (name) => ({
+  const made = (name: string) => ({
       name,
       ok: false,
       isReady() {
@@ -191,19 +211,19 @@ test('while others are still being built, what is done is drawn with once, and o
       ['cloth', b],
       ['hall', c],
     ]),
-    log = []
-  const gl = {
-      info: { programs: [a, b, c] },
-      getContext: () => null,
-      properties: { get: (m) => ({ currentProgram: at.get(m) }) },
-      renderBufferDirect: (cam, scene, g, m) => {
-        log.push(m)
+    log: string[] = []
+  const gl: AheadRenderer = {
+      ...renderer([a, b, c]),
+      properties: { get: (m) => ({ currentProgram: at.get(m.name) }) },
+      renderBufferDirect(_cam, _scene, _g, m) {
+        log.push(m.name)
       },
     },
     real = gl.renderBufferDirect,
     ahead = new Ahead(gl),
     draw = () => {
-      for (const m of ['hall', 'skin', 'cloth', 'new']) gl.renderBufferDirect(null, null, null, m)
+      for (const m of ['hall', 'skin', 'cloth', 'new'])
+        drawMesh(gl, Object.assign(new THREE.MeshBasicMaterial(), { name: m }))
     }
   assert.equal(ahead.some(draw), 0)
   a.ok = true
@@ -278,30 +298,33 @@ test('while others are still being built, what is done is drawn with once, and o
 test('what is left is drawn with bit by bit: so many for each picture, and once for each way it is mixed with what lies behind', () => {
   const made = (ok = true) => ({ isReady: () => ok }),
     [skin, hall, late] = [made(), made(), made(false)],
-    solid = { p: skin },
-    clear = { p: skin, transparent: true, blending: 1 },
-    wall = { p: hall },
-    slow = { p: late },
-    own = { p: made() },
-    log = []
-  const gl = {
-      info: { programs: [] },
-      getContext: () => null,
-      properties: { get: (m) => ({ currentProgram: m.p }) },
-      renderBufferDirect: (cam, scene, g, m) => {
+    solid = new THREE.MeshBasicMaterial(),
+    clear = new THREE.MeshBasicMaterial({ transparent: true }),
+    wall = new THREE.MeshBasicMaterial(),
+    slow = new THREE.MeshBasicMaterial(),
+    own = new THREE.MeshBasicMaterial(),
+    programs = new Map<THREE.Material, ReturnType<typeof made>>([
+      [solid, skin],
+      [clear, skin],
+      [wall, hall],
+      [slow, late],
+      [own, made()],
+    ]),
+    log: THREE.Material[] = []
+  const gl: AheadRenderer = {
+      ...renderer(),
+      properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
+      renderBufferDirect(_cam, _scene, _g, m) {
         log.push(m)
       },
     },
     ahead = new Ahead(gl),
     draw = () => {
-      for (const m of [solid, clear, wall, slow, own]) gl.renderBufferDirect(null, null, null, m)
+      for (const m of [solid, clear, wall, slow, own]) drawMesh(gl, m)
     }
-  ahead.met({
-    traverseVisible: (f) => {
-      f({ material: solid })
-      f({ material: [wall], customDepthMaterial: undefined })
-    },
-  })
+  const visible = new THREE.Group()
+  visible.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), [wall]))
+  ahead.met(visible)
   assert.equal(ahead.some(draw, 1), 1)
   assert.deepEqual(log, [clear], 'the skin stands there already, but not as something to look through')
   assert.equal(ahead.some(draw, 1), 1)
@@ -315,15 +338,14 @@ test('what is left is drawn with bit by bit: so many for each picture, and once 
 })
 
 test('until the start is over nothing is left out because it lies beside the picture', () => {
-  const [near, far, own] = [
-      { isMesh: true, frustumCulled: true },
-      { isMesh: true, frustumCulled: true },
-      { isMesh: true, frustumCulled: false },
-    ],
-    ahead = new Ahead({ getContext: () => null })
-  const back = ahead.everywhere({
-    traverseVisible: (f) => [near, { isGroup: true, frustumCulled: true }, far, own].forEach(f),
-  })
+  const near = new THREE.Mesh(),
+    far = new THREE.Mesh(),
+    own = new THREE.Mesh(),
+    group = new THREE.Group(),
+    ahead = new Ahead(renderer())
+  own.frustumCulled = false
+  group.add(near, new THREE.Group(), far, own)
+  const back = ahead.everywhere(group)
   assert.ok([near, far, own].every((o) => !o.frustumCulled))
   back()
   back()

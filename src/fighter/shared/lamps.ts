@@ -8,7 +8,9 @@ const CAST = {
   far: `varying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = vec4(gl_FragCoord.z, 0., 0., 1.); }`,
   packed: `#include <packing>\nvarying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`,
 }
-export const caster = (u, kind, packed, chapters = []) =>
+type Slot = 'vtop' | 'vertex' | 'top' | 'cut' | 'hurt' | 'end'
+type Chapter = Partial<Record<Slot, string | ((kind: string) => string)>>
+export const caster = (u, kind, packed, chapters: readonly Chapter[] = []) =>
   new THREE.ShaderMaterial({
     uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } },
     vertexShader: bind(CAST.vertex, chapters, kind),

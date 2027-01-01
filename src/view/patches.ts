@@ -62,7 +62,7 @@ interface Measured {
 
 const cornersOf = (geometry: THREE.BufferGeometry) => (geometry.index ?? geometry.attributes.position).count
 
-export function boxesOf(geometry: THREE.BufferGeometry, from = 0, count = cornersOf(geometry) - from) {
+export function boxesOf(geometry: THREE.BufferGeometry, from = 0, count = cornersOf(geometry) - from): Float32Array {
   const places = geometry.attributes.position
   const loose = places instanceof THREE.InterleavedBufferAttribute
   const data = loose ? places.data.array : places.array
@@ -112,7 +112,7 @@ const SIDES = [
   [2, 1],
 ]
 
-export function sidesOf(camera: THREE.Camera, out: Float32Array = new Float32Array(20)) {
+export function sidesOf(camera: THREE.Camera, out: Float32Array = new Float32Array(20)): Float32Array {
   const e = both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements
   SIDES.forEach(([row, sign], i) => {
     const a = e[3] + sign * e[row]
@@ -127,7 +127,7 @@ export function sidesOf(camera: THREE.Camera, out: Float32Array = new Float32Arr
   return out
 }
 
-export function seenFrom(sides: Float32Array, world: THREE.Matrix4, out: Float32Array) {
+export function seenFrom(sides: Float32Array, world: THREE.Matrix4, out: Float32Array): Float32Array {
   const m = world.elements
   for (let i = 0; i < 20; i += 4) {
     const a = sides[i]
@@ -164,7 +164,7 @@ export function stretches(
   starts: Int32Array,
   counts: Int32Array,
   shades: readonly Shade[] | null = null,
-) {
+): number {
   const many = boxes.length / 6
   let runs = 0
   let last = -9
@@ -200,11 +200,11 @@ function shows(pictures: readonly Float32Array[], radius: number) {
 }
 
 class SwappedList {
-  own: THREE.InstancedBufferAttribute
-  few: THREE.InstancedBufferAttribute
+  declare own: THREE.InstancedBufferAttribute
+  declare few: THREE.InstancedBufferAttribute
   stamp = -1
-  read: () => THREE.InstancedBufferAttribute
-  put: (list: THREE.InstancedBufferAttribute) => void
+  declare read: () => THREE.InstancedBufferAttribute
+  declare put: (list: THREE.InstancedBufferAttribute) => void
 
   constructor(read: SwappedList['read'], put: SwappedList['put']) {
     this.read = read
@@ -231,10 +231,10 @@ class SwappedList {
 }
 
 class Strewn {
-  mesh: THREE.InstancedMesh
-  ball: THREE.Sphere
-  show: Int32Array
-  lists: SwappedList[]
+  declare mesh: THREE.InstancedMesh
+  declare ball: THREE.Sphere
+  declare show: Int32Array
+  declare lists: SwappedList[]
   shown = -1
   many = 0
 

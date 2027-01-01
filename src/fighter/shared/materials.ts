@@ -48,7 +48,8 @@ export const socketsOf = (eyes = []) =>
       : new THREE.Vector4(0, -9, 0, 9)
   })
 
-export const solid = (m) => Object.assign(m, { blending: THREE.NoBlending, premultipliedAlpha: true })
+export const solid = (m: THREE.MeshPhysicalMaterial) =>
+  Object.assign(m, { blending: THREE.NoBlending, premultipliedAlpha: true })
 
 export function dress(mesh, body, kit, quality, look = {}) {
   const { kind, name } = mesh,

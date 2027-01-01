@@ -1,30 +1,51 @@
-// @ts-nocheck
+import type { Material, Mesh, Scene, Object3D, WebGLRenderer } from 'three'
+import { isRecord } from '../data.ts'
 import * as THREE from 'three'
 import { known, pause } from '../fighter/actor/steps.ts'
 
-function isDirect3D(gl) {
+type Program = Parameters<typeof known>[0][number]
+export interface AheadRenderer extends Pick<
+  WebGLRenderer,
+  'clippingPlanes' | 'getRenderTarget' | 'render' | 'renderBufferDirect'
+> {
+  properties: { get(material: Material): unknown }
+  info: { programs?: Program[] | null }
+  compile(...args: Parameters<WebGLRenderer['compile']>): void
+  getContext(): ReturnType<WebGLRenderer['getContext']> | null
+}
+function isDirect3D(gl: AheadRenderer) {
   try {
-    const c = gl.getContext(),
-      e = c.getExtension('WEBGL_debug_renderer_info')
-    return /Direct3D/.test(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER))
+    const c = gl.getContext()
+    if (!c) return false
+    const e = c.getExtension('WEBGL_debug_renderer_info')
+    return /Direct3D/.test(String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)))
   } catch {
     return false
   }
 }
 
 const DONE = 0x91b1
-export class Turns {
-  constructor(c, later = (f, ms) => setTimeout(f, ms)) {
-    Object.assign(this, {
-      room: Infinity,
-      wait: [],
-      busy: [],
-      rush: 0,
-      later,
-      due: false,
-      link: c.linkProgram.bind(c),
-      ask: c.getProgramParameter.bind(c),
-    })
+interface Linker<P> {
+  linkProgram(program: P): void
+  getProgramParameter(program: P, what: number): unknown
+  useProgram(program: P | null): void
+  deleteProgram(program: P | null): void
+}
+type Delay = (run: () => void, ms: number) => void
+
+export class Turns<P = WebGLProgram> {
+  room = Infinity
+  rush = 0
+  due = false
+  wait: P[] = []
+  busy: P[] = []
+  declare private readonly link: Linker<P>['linkProgram']
+  declare private readonly ask: Linker<P>['getProgramParameter']
+  declare private readonly later: Delay
+  constructor(c: Linker<P>, later: Delay = (run, ms) => setTimeout(run, ms)) {
+    this.later = later
+    this.link = c.linkProgram.bind(c)
+    this.ask = c.getProgramParameter.bind(c)
     const drop = c.deleteProgram.bind(c),
       use = c.useProgram.bind(c)
     c.linkProgram = (p) => {
@@ -33,7 +54,7 @@ export class Turns {
       else this.wait.push(p)
       this.next()
     }
-    c.getProgramParameter = (p, what) => {
+    c.getProgramParameter = (p, what: number) => {
       if (this.wait.length && this.wait.includes(p)) {
         if (what === DONE) return false
         this.now(p)
@@ -41,7 +62,7 @@ export class Turns {
       return this.ask(p, what)
     }
     c.useProgram = (p) => {
-      if (this.wait.length && this.wait.includes(p)) this.now(p)
+      if (p !== null && this.wait.length && this.wait.includes(p)) this.now(p)
       use(p)
     }
     c.deleteProgram = (p) => {
@@ -50,16 +71,16 @@ export class Turns {
       drop(p)
     }
   }
-  forget() {
+  forget(): void {
     this.wait = []
     this.busy = []
   }
-  now(p) {
+  now(p: P): void {
     this.wait = this.wait.filter((q) => q !== p)
     this.busy.push(p)
     this.link(p)
   }
-  next() {
+  next(): void {
     this.busy = this.busy.filter((p) => !this.ask(p, DONE))
     while (this.wait.length && this.busy.length < this.room) this.now(this.wait[0])
     if (this.wait.length && !this.due) {
@@ -72,18 +93,34 @@ export class Turns {
   }
 }
 
+export function readyProgram(program: object): boolean {
+  return !('isReady' in program) || typeof program.isReady !== 'function' || program.isReady() === true
+}
+
+function active(gl: AheadRenderer, material: Material): object | null {
+  const properties: unknown = gl.properties.get(material)
+  return isRecord(properties) && isRecord(properties.currentProgram) ? properties.currentProgram : null
+}
+
 export class Ahead {
-  constructor(gl) {
+  declare readonly gl: AheadRenderer
+  declare d3d: boolean
+  declare box: Scene
+  declare on: boolean
+  declare turns: Turns | null
+  declare dot: Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  behind = 0
+  whole = new WeakMap<THREE.BufferAttribute, THREE.BufferAttribute>()
+  seen = new WeakMap<Material, Set<string>>()
+  drawn = new WeakMap<object, Set<string>>()
+  constructor(gl: AheadRenderer) {
     this.gl = gl
     this.d3d = isDirect3D(gl)
-    this.whole = new WeakMap()
     this.box = new THREE.Scene()
     this.box.matrixWorldAutoUpdate = false
-    this.seen = new WeakMap()
-    this.drawn = new WeakMap()
     this.on = false
     const c = gl.getContext?.()
-    this.turns = this.d3d && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
+    this.turns = this.d3d && c && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
     this.dot = new THREE.Mesh(
@@ -98,11 +135,11 @@ export class Ahead {
     )
     this.dot.frustumCulled = false
   }
-  decimals(g) {
+  decimals(g: THREE.BufferGeometry): void {
     for (const k in g.attributes) {
       const a = g.attributes[k]
       if (
-        a.isInterleavedBufferAttribute ||
+        a instanceof THREE.InterleavedBufferAttribute ||
         a.normalized ||
         a.gpuType === THREE.IntType ||
         !(
@@ -116,22 +153,23 @@ export class Ahead {
       let b = this.whole.get(a)
       if (!b) {
         const array = Float32Array.from(a.array)
-        b = a.isInstancedBufferAttribute
-          ? new THREE.InstancedBufferAttribute(array, a.itemSize, false, a.meshPerAttribute)
-          : new THREE.BufferAttribute(array, a.itemSize)
+        b =
+          a instanceof THREE.InstancedBufferAttribute
+            ? new THREE.InstancedBufferAttribute(array, a.itemSize, false, a.meshPerAttribute)
+            : new THREE.BufferAttribute(array, a.itemSize)
         b.name = a.name
         this.whole.set(a, b)
       }
       g.attributes[k] = b
     }
   }
-  playing() {
+  playing(): void {
     if (this.turns) this.turns.room = Math.max(3, (globalThis.navigator?.hardwareConcurrency || 4) - 1) - 1
   }
-  everywhere(scene) {
-    const all = []
+  everywhere(scene: Object3D): () => void {
+    const all: Object3D[] = []
     scene.traverseVisible((o) => {
-      if (o.isMesh && o.frustumCulled) {
+      if (o instanceof THREE.Mesh && o.frustumCulled) {
         o.frustumCulled = false
         all.push(o)
       }
@@ -140,12 +178,12 @@ export class Ahead {
       for (const o of all.splice(0)) o.frustumCulled = true
     }
   }
-  async dry(draw) {
+  async dry<T>(draw: () => T | Promise<T>): Promise<T> {
     if (this.on) return draw()
     const { gl, dot, box, seen } = this,
       real = gl.renderBufferDirect,
       render = gl.render
-    let now = null,
+    let now: Object3D | null = null,
       state = ''
     gl.render = function (scene, cam) {
       const was = now
@@ -158,7 +196,7 @@ export class Ahead {
         state = ''
       }
     }
-    gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => {
+    gl.renderBufferDirect = (cam, scene, geometry, material, object) => {
       if (this.d3d) this.decimals(geometry)
       const cuts = `${scene ? 1 : 0} ${gl.clippingPlanes.length} ${material.clippingPlanes?.length || 0} ${material.clipShadows}`
       if (cuts !== state) {
@@ -168,12 +206,13 @@ export class Ahead {
         m.clipShadows = material.clipShadows
         real.call(gl, cam, scene, dot.geometry, m, dot, null)
       }
-      const target = scene || now,
-        kind = `${cuts} ${material.version} ${material.side} ${object.isSkinnedMesh} ${object.isInstancedMesh} ${!!object.instanceColor} ${geometry.morphAttributes.position?.length || 0} ${geometry.attributes.color?.itemSize || 0} ${!!target.environment} ${gl.getRenderTarget()?.samples || 0}`
+      const target = scene || (now instanceof THREE.Scene ? now : box),
+        kind = `${cuts} ${material.version} ${material.side} ${object instanceof THREE.SkinnedMesh} ${object instanceof THREE.InstancedMesh} ${object instanceof THREE.InstancedMesh && !!object.instanceColor} ${geometry.morphAttributes.position?.length || 0} ${geometry.attributes.color?.itemSize || 0} ${!!target.environment} ${gl.getRenderTarget()?.samples || 0}`
       let done = seen.get(material)
       if (!done) seen.set(material, (done = new Set()))
       if (done.has(kind)) return
       done.add(kind)
+      if (!('material' in object)) return
       const own = object.material,
         kids = object.children
       object.material = material
@@ -186,7 +225,6 @@ export class Ahead {
         object.children = kids
         box.children = []
       }
-      void group
     }
     this.on = true
     try {
@@ -197,11 +235,11 @@ export class Ahead {
       gl.render = render
     }
   }
-  lamps(scene, cam) {
+  lamps(scene: Scene, cam: THREE.Camera): void {
     this.box.children = []
     this.gl.compile(this.box, cam, scene)
   }
-  some(draw, most = Infinity) {
+  some(draw: () => boolean | void, most = Infinity): number | false {
     const { gl } = this,
       real = gl.renderBufferDirect
     let n = 0,
@@ -209,9 +247,9 @@ export class Ahead {
     this.behind = 0
     gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => {
       if (n >= most) return
-      const p = gl.properties.get(material).currentProgram
+      const p = active(gl, material)
       if (!p || this.used(p, material)) return
-      if (!p.isReady()) {
+      if (!readyProgram(p)) {
         this.behind++
         return
       }
@@ -226,7 +264,7 @@ export class Ahead {
     }
     return drew === false ? false : n
   }
-  used(p, m, now = false) {
+  used(p: object, m: Material, now = false): boolean {
     let ways = this.drawn.get(p)
     const way =
       m.transparent || m.blending > 1
@@ -248,15 +286,18 @@ export class Ahead {
     ways.add(way)
     return true
   }
-  met(scene) {
+  met(scene: Object3D): void {
     scene.traverseVisible((o) => {
-      for (const m of [o.material, o.customDepthMaterial].flat()) {
-        const p = m && this.gl.properties.get(m).currentProgram
+      const list: unknown = 'material' in o ? o.material : undefined
+      const values: unknown[] = Array.isArray(list) ? list : [list]
+      for (const m of [...values, o.customDepthMaterial]) {
+        if (!(m instanceof THREE.Material)) continue
+        const p = active(this.gl, m)
         if (p) this.used(p, m, true)
       }
     })
   }
-  rush(draw) {
+  rush<T>(draw: () => T): T {
     const { turns } = this
     if (turns) turns.rush = 1
     try {
@@ -265,7 +306,7 @@ export class Ahead {
       if (turns) turns.rush = 0
     }
   }
-  only(these, draw) {
+  only(these: ReadonlySet<Material>, draw: () => void): void {
     const { gl } = this,
       real = gl.renderBufferDirect
     gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => {
@@ -277,16 +318,24 @@ export class Ahead {
       gl.renderBufferDirect = real
     }
   }
-  async ready(said, only = null, every = pause(), draw = null) {
-    const done = new Set(),
-      here = (p) => this.gl.info.programs.includes(p),
-      mine = () => (only || this.gl.info.programs).filter((p) => !done.has(p) && here(p))
+  async ready(
+    said: ((share: number) => void) | null = null,
+    only: Program[] | null = null,
+    every = pause(),
+    draw: (() => boolean | void) | null = null,
+  ): Promise<void> {
+    const done = new Set<Program>(),
+      here = (p: Program) => this.gl.info.programs?.includes(p),
+      mine = () => (only || this.gl.info.programs || []).filter((p) => !done.has(p) && here(p))
     let left = mine(),
       seen = 0
     const all = left.length
     if (every > 50 && left.length) await new Promise((go) => setTimeout(go, every))
     for (;;) {
-      while (left.length && (!here(left[0]) || left[0].isReady())) done.add(left.shift())
+      while (left.length && (!here(left[0]) || readyProgram(left[0]))) {
+        done.add(left[0])
+        left.shift()
+      }
       if (!left.length) {
         left = mine()
         if (!left.length) break
@@ -303,6 +352,6 @@ export class Ahead {
           console.warn('nothing is drawn ahead:', e)
         }
     }
-    await known([...done].filter((p) => this.gl.info.programs.includes(p)))
+    await known([...done].filter(here))
   }
 }

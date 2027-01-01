@@ -1,28 +1,92 @@
-// @ts-nocheck
+import type { Scene, WebGLRenderer } from 'three'
+import type { Guest } from '../game/floor.ts'
+import type { Stage } from '../stage/index.ts'
+import type { createFx } from '../fx/index.ts'
+type Fx = ReturnType<typeof createFx>
+import type { CastMember, FighterBody } from '../fighter/cast.ts'
+import type { Vec3 } from '../math.ts'
+import { pictures } from './resources.ts'
 import { ashAt } from './skills.ts'
 import { walk, settle } from './roam.ts'
 
 const SPARE = 2
 
-export function createGuests({ gl, scene, load, dress, light = () => ({}), most }) {
-  const live = new Map(),
-    spare = [],
-    breath = () => new Promise((go) => setTimeout(go, 12))
-  let busy = null,
+type Visitor = Pick<Guest, 'id' | 'kit' | 'shadow' | 'trace'>
+interface Puppet {
+  id: string
+  anim: Pick<CastMember['anim'], 'cut'>
+  body: Pick<FighterBody, 'group' | 'where' | 'dispose' | 'reset'>
+}
+interface Actor<P extends Puppet> extends Visitor {
+  h: P | null
+  row: number
+  leaves?: boolean
+  failed?: boolean
+  over?: boolean
+}
+interface GuestOptions<P extends Puppet> {
+  gl: Pick<WebGLRenderer, 'initTexture'>
+  scene: Pick<Scene, 'add' | 'remove'>
+  load(kit: string): Promise<P>
+  dress(bodies: P['body'][], wanted: () => boolean): Promise<void>
+  light?(): Pick<Stage, 'field' | 'steel'> & Pick<Fx, 'flashes'>
+  most: number
+}
+
+export interface Guests<P extends Puppet = CastMember> {
+  live: Map<string, Actor<P>>
+  most: number
+  update(list: Visitor[], dt: number, real: number): void
+  head(g: Pick<Visitor, 'id' | 'trace'>): Vec3
+  shown(id: string): boolean
+  clear(): void
+  drop(): void
+}
+export function createGuests(options: GuestOptions<CastMember>): Guests {
+  const { light } = options
+  return guestPool(options, {
+    settle,
+    prepare(h) {
+      h.body.craft?.reset()
+      if ('mirror' in h.body) h.body.mirror(false)
+    },
+    draw(h, { shadow, trace }, dt, real) {
+      const { a, df, f } = shadow
+      walk(h, trace.now, f, { a, df: df || real * 60, dt, real, foe: shadow.foe })
+      h.body.craft?.ash(ashAt(f, f.pf + (f.f - f.pf) * a), 1)
+      if ('watch' in h.body) h.body.watch(null)
+      h.body.update(dt, real)
+      if (light) h.body.light?.(light())
+    },
+  })
+}
+interface Performance<P extends Puppet> {
+  settle(actor: P): void
+  prepare(actor: P): void
+  draw(actor: P, visitor: Visitor, dt: number, real: number): void
+}
+export function guestPool<P extends Puppet>(
+  { gl, scene, load, dress, most }: GuestOptions<P>,
+  actions: Performance<P>,
+): Guests<P> {
+  const live = new Map<string, Actor<P>>(),
+    spare: P[] = [],
+    breath = () => new Promise<void>((go) => setTimeout(go, 12))
+  let busy: Promise<void> | null = null,
     broken = 0,
     age = 0
-  const leave = (h) => {
-    settle(h)
+  const leave = (h: P) => {
+    actions.settle(h)
     scene.remove(h.body.group)
-    if (spare.push(h) > (most > 1 ? SPARE : 0)) spare.shift().body.dispose()
+    if (spare.push(h) > (most > 1 ? SPARE : 0)) spare.shift()?.body.dispose()
   }
-  function free(g) {
+  function free(g: Actor<P>) {
     live.delete(g.id)
     if (g.h) leave(g.h)
     g.h = null
   }
 
-  function bring(g) {
+  function bring(g: Actor<P>) {
     const at = spare.findIndex((h) => h.id === g.kit)
     if (at >= 0) return place(g, spare.splice(at, 1)[0])
     if (busy) return
@@ -30,7 +94,7 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
       born = age
     busy = (async () => {
       const h = await load(g.kit)
-      await feed(h.body.group, wanted)
+      await feed(h, wanted)
       try {
         if (wanted()) await dress([h.body], wanted)
       } catch (e) {
@@ -49,19 +113,8 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
         busy = null
       })
   }
-  async function feed(group, wanted) {
-    const all = new Set(),
-      look = (v) => {
-        if (v?.isTexture && !v.isRenderTargetTexture && !v.isDataTexture) all.add(v)
-      }
-    group.traverse((o) => {
-      for (const m of [o.material].flat())
-        if (m) {
-          Object.values(m).forEach(look)
-          for (const u of Object.values(m.uniforms || {})) look(u?.value)
-        }
-    })
-    for (const t of all) {
+  async function feed(h: P, wanted: () => boolean) {
+    for (const t of pictures([h.body.group], 'hall')) {
       if (!wanted()) return
       try {
         gl.initTexture(t)
@@ -69,27 +122,16 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
       await breath()
     }
   }
-  function place(g, h) {
+  function place(g: Actor<P>, h: P) {
     g.h = h
     h.id ??= g.kit
     h.anim.cut()
     h.body.reset()
-    h.body.craft?.reset()
+    actions.prepare(h)
     h.body.group.visible = true
-    h.body.mirror?.(false)
     Object.assign(h, { seen: false, face: 0, clock: g.row * 47 + 13, cycle: 0, stateKey: '', roams: null })
     g.shadow.drop()
     scene.add(h.body.group)
-  }
-
-  function draw(g, dt, real) {
-    const { h, shadow, trace } = g,
-      { a, df, f } = shadow
-    walk(h, trace.now, f, { a, df: df || real * 60, dt, real, foe: shadow.foe })
-    h.body.craft?.ash(ashAt(f, f.pf + (f.f - f.pf) * a), 1)
-    h.body.watch?.(null)
-    h.body.update(dt, real)
-    h.body.light?.(light())
   }
 
   return {
@@ -100,7 +142,7 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
     set most(n) {
       most = n
     },
-    update(list, dt, real) {
+    update(list, dt: number, real: number) {
       const here = new Set(list.map((p) => p.id))
       let room = most
       for (const g of [...live.values()]) {
@@ -132,7 +174,7 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
       for (const g of live.values())
         if (g.h) {
           if (g.leaves) g.shadow.step(real)
-          draw(g, dt, real)
+          actions.draw(g.h, g, dt, real)
         } else if (!g.failed && !busy) bring(g)
     },
     head(g) {
@@ -140,9 +182,9 @@ export function createGuests({ gl, scene, load, dress, light = () => ({}), most 
         m = g.trace.now
       if (!h) return [m.x, m.y + 2.05, m.z]
       const p = h.body.where('head')
-      return [p[0], p[1] + 0.4, p[2]]
+      return p ? [p[0], p[1] + 0.4, p[2]] : [m.x, m.y + 2.05, m.z]
     },
-    shown: (id) => !!live.get(id)?.h,
+    shown: (id: string) => !!live.get(id)?.h,
     clear() {
       for (const g of [...live.values()]) free(g)
       broken = 0

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { ModelOptions } from '../create.ts'
 import { skeleton } from './skeleton.ts'
 import { createFighter } from '../create.ts'
 
@@ -14,7 +15,7 @@ const LOOK = {
   low: { eyes: { iris: 0x3c4a54, iris2: 0x33322a, white: 0x6e665f }, ...hair(0x75563f, 0x6b4e39, 0x75563f) },
 }
 
-export async function createMako({ renderer, quality } = {}) {
+export async function createMako({ renderer, quality }: ModelOptions = {}) {
   const fighter = await createFighter({
     who: 'mako',
     url: 'fighters/mako/mako.glb',

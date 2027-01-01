@@ -1,11 +1,10 @@
 import type { EventMap, Events } from '../events.ts'
 import type { Match } from '../sim/match.ts'
 import type { LiveShot } from '../sim/types.ts'
-import type { Walker } from './roam.ts'
-import type { Guest } from './floor.ts'
-import type { CameraShot } from '../cinema/shots.ts'
+import type { World } from '../view/world.ts'
+import type { SceneOverrides } from '../cinema/overrides.ts'
+export type { World }
 import type { Director } from '../view/camera.ts'
-import type { pairLoader } from '../fighter/roster.ts'
 import type * as THREE from 'three'
 
 export interface Audio {
@@ -27,7 +26,7 @@ export interface Audio {
 
 interface Projection {
   active: string | null
-  over: object
+  over: SceneOverrides
   own: boolean
   pace: number
   gore: number
@@ -54,12 +53,6 @@ interface GameStage {
   wall(e: { side: number; y: number; power: number }): void
   reset?(): void
 }
-interface Body {
-  hurt(e: { at: number[]; dir: number; power: number; kind: string }): void
-  wounds?: { warm(on: boolean): void }
-  inside?: { preload(limit: number): Promise<void> }
-  kindled?: boolean
-}
 interface Presented {
   presentation?: string
   who?: string
@@ -78,58 +71,6 @@ interface Effects {
   shoot?(e: EventMap['shot']): void
   gore?: boolean
 }
-interface Ahead {
-  everywhere(scene: THREE.Object3D): () => void
-  lamps(scene: THREE.Scene, cam: THREE.Camera): void
-  dry(f: () => void | Promise<void>): Promise<void>
-  ready(said: (share: number) => void, only: null, every: number, draw: () => boolean | void): Promise<void>
-  playing(): void
-}
-interface Guests {
-  live: { readonly size: number }
-  drop(): void
-  clear(): void
-  head(g: Guest): number[]
-  most: number
-}
-type Loader = ReturnType<typeof pairLoader>
-export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'hold' | 'waiting'> {
-  cancelPair: Loader['cancel']
-  guests: Guests
-  room: number
-  blood: boolean
-  laying: number
-  awaited: boolean
-  others: Guest[] | null
-  readonly hasMage: boolean
-  readonly recorded: boolean
-  readonly taped: boolean
-  roster: string[]
-  harden(): Promise<void>
-  kindle(): boolean
-  melt(seconds?: number): void
-  arrive(id: string, wanted?: () => boolean, said?: (fraction: number) => void): Promise<Stage | null>
-  enter(next: Stage, id: string): void
-  sketch(): void
-  gl: THREE.WebGLRenderer & { drawn: number }
-  scene: THREE.Scene
-  stage: Stage
-  fx: Effects
-  director: Director
-  cast: { id: string; who: string; body: Body }[]
-  mocap: boolean
-  light: boolean
-  ahead: Ahead
-  size(w: number, h: number, ratio?: number, k?: number): void
-  where(side: number, bone: string): number[] | undefined
-  reset(m: Match): void
-  listen(events: Events): void
-  update(m: Match, a: number, df: number, dt: number, real: number, over?: object): CameraShot
-  wander(m: Match, me: Walker & { vx?: number }, a: number, df: number, dt: number, real: number): void
-  render(target?: THREE.WebGLRenderTarget | null): void
-  dispose(): void
-}
-
 export interface SceneWorld {
   scene: THREE.Scene
   gl?: THREE.WebGLRenderer

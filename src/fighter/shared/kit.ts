@@ -17,7 +17,7 @@ export const LAYERS = [
 export const TILE = { cloth_canvas: 0.04, cloth_knit: 0.012, cloth_plain: 0.02, leather: 0.1, metal: 0.08 }
 
 const kits = new WeakMap()
-export function kitOf(renderer, quality) {
+export function kitOf(renderer: THREE.WebGLRenderer, quality: string): ReturnType<typeof make> {
   const of = kits.get(renderer) || {},
     k = quality === 'low' ? 'low' : 'high'
   kits.set(renderer, of)

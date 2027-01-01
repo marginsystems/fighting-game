@@ -1,26 +1,43 @@
-// @ts-nocheck
+import type { HitEvent } from '../events.ts'
+import type { CastMember } from '../fighter/cast.ts'
+import type { Post } from './post.ts'
+import type { Vec3 } from '../math.ts'
+import type { Camera } from 'three'
+import type { Vector3 } from 'three'
+import type { Events } from '../events.ts'
 import * as THREE from 'three'
 import { clamp } from '../math.ts'
 
 const POWER = { light: 0.42, solid: 0.72, heavy: 1.08, crush: 1.35, lash: 0.5 }
 
 export class Feel {
-  constructor(world) {
+  private readonly w: {
+    cast: (Pick<CastMember, 'face' | 'anim'> & Partial<Pick<CastMember, 'body'>>)[]
+    post: { u: Pick<Post['u'], 'uBlow' | 'uBlowAt'> }
+  }
+  declare at: Vec3
+  declare v: Vector3
+  declare zoom: number
+  declare split: number
+  declare lines: number
+  declare flash: number
+  screen?: [number, number]
+  constructor(world: Feel['w']) {
     this.w = world
     this.v = new THREE.Vector3()
     this.clear()
   }
-  clear() {
+  clear(): void {
     this.zoom = this.split = this.lines = this.flash = 0
     this.at = [0, 1, 0]
     this.apply(0)
   }
 
-  listen(events) {
+  listen(events: Events): void {
     const w = this.w,
       cast = w.cast,
-      back = (e, side) => ((e.dir || 1) * (cast[side].face || 1) < 0 ? 1 : -1),
-      swap = (e) => ((e.combo || 0) % 2 ? 1 : -1)
+      back = (e: Pick<HitEvent, 'dir'>, side: number) => ((e.dir || 1) * (cast[side].face || 1) < 0 ? 1 : -1),
+      swap = (e: HitEvent) => ((e.combo || 0) % 2 ? 1 : -1)
     events.on('hit', (e) => {
       const p = POWER[e.kind] || 0.6,
         a = cast[e.side],
@@ -29,7 +46,8 @@ export class Feel {
         t = swap(e)
       this.at = [e.x, e.y, 0]
       const k = e.launch ? 'up' : e.slam || e.level === 'over' ? 'down' : e.level
-      if (a?.body?.jolt) a.body.jolt(k, e.armor ? p * 0.3 : p, s, Math.abs(e.z || 0) > 0.09 ? -Math.sign(e.z) : t)
+      if (a?.body && 'jolt' in a.body)
+        a.body.jolt(k, e.armor ? p * 0.3 : p, s, e.z !== undefined && Math.abs(e.z) > 0.09 ? -Math.sign(e.z) : t)
       else if (a && !e.armor) {
         a.anim.kick(
           k === 'high'
@@ -78,7 +96,7 @@ export class Feel {
                     },
         )
       } else if (a) a.anim.kick({ chest: [t * 5 * p, -5 * p * s, 0], head: [t * 6 * p, -5 * p * s, 0] })
-      if (b && !b.body?.jolt && !e.scene && e.move !== 'shot')
+      if (b && !(b.body && 'jolt' in b.body) && !e.scene && e.move !== 'shot')
         b.anim.kick({
           chest: [-5 * p, -3 * p, 0],
           root: [-0.02 * p, -0.01 * p],
@@ -101,8 +119,8 @@ export class Feel {
         a = cast[e.side],
         b = cast[e.by],
         s = back(e, e.side)
-      a?.anim.brace?.(p, false)
-      if (a?.body?.jolt) a.body.jolt('block', p, s)
+      if (a && 'brace' in a.anim) a.anim.brace(p, false)
+      if (a?.body && 'jolt' in a.body) a.body.jolt('block', p, s, 1)
       else
         a?.anim.kick({
           chest: [0, -9 * p * s, 0],
@@ -111,7 +129,7 @@ export class Feel {
           arms: [6 * p, 0, -0.07 * p],
           armsL: [6 * p, 0, -0.07 * p],
         })
-      if (e.move !== 'shot' && !b?.body?.jolt)
+      if (e.move !== 'shot' && !(b?.body && 'jolt' in b.body))
         b?.anim.kick({
           chest: [-8 * p, -5 * p, 0],
           root: [-0.03 * p, 0],
@@ -123,7 +141,8 @@ export class Feel {
       this.at = [e.x, e.y, 0]
       this.split = Math.max(this.split, 0.16)
       this.zoom = Math.max(this.zoom, 0.3)
-      if (!e.tech) cast[e.side]?.anim.brace?.(1, true)
+      const guard = cast[e.side]?.anim
+      if (!e.tech && guard && 'brace' in guard) guard.brace(1, true)
       cast[e.side]?.anim.kick({ chest: [10, 4, 0], root: [0.03, -0.02], arms: [18, 10], armsL: [18, -10] })
       if (e.move !== 'shot')
         cast[1 - e.side]?.anim.kick({
@@ -151,14 +170,14 @@ export class Feel {
     })
   }
 
-  update(real, cam) {
+  update(real: number, cam: Camera): void {
     this.v.set(...this.at).project(cam)
     this.screen = [clamp(this.v.x * 0.5 + 0.5, -0.2, 1.2), clamp(this.v.y * 0.5 + 0.5, -0.2, 1.2)]
     this.apply(real)
   }
-  apply(real) {
+  apply(real: number): void {
     const u = this.w.post.u,
-      off = (x, t) => {
+      off = (x: number, t: number) => {
         const y = x * Math.exp(-real / t)
         return y < 0.004 ? 0 : y
       }

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { ModelOptions } from '../create.ts'
 import * as THREE from 'three'
 import { skeleton } from './skeleton.ts'
 import { createFighter } from '../create.ts'
@@ -424,7 +425,7 @@ function own(fighter) {
   }
 }
 
-export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' } = {}) {
+export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' }: ModelOptions = {}) {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
   await shrink(fighter.parts, quality === 'low')
   for (const part of fighter.parts) if (LONG.test(part.name)) ways(part)

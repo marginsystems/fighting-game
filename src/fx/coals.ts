@@ -16,6 +16,7 @@ const M = new THREE.Matrix4(),
   S = new THREE.Vector3(),
   E = new THREE.Euler()
 
+import type { EventMap } from '../events.ts'
 export class Coals {
   constructor(shared) {
     this.lumps = irons(shared, lump(), MANY * 2, 2.6, 'fx coals')
@@ -220,7 +221,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
         q.held = true
       }
     },
-    scorch({ x, dir, hot, lies }) {
+    scorch({ x, dir, hot, lies }: EventMap['scorch']) {
       const p = hot ? 1.25 : 1,
         wide = lies ? 0.55 : 0.12
       for (let i = 0; i < (low ? 7 : 15) * (lies ? 1.5 : 1); i++)

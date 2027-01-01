@@ -1,24 +1,32 @@
-// @ts-nocheck
-const LOUD = { heavy: 1, crush: 1 }
+import type { Events } from '../events.ts'
+import type { Match } from '../sim/match.ts'
+import type { CastMember } from '../fighter/cast.ts'
+import type { Face } from '../fighter/shared/face.ts'
+import type { SceneOverrides } from '../cinema/overrides.ts'
 
 export class Moods {
-  constructor(cast) {
+  declare out: boolean[]
+  declare wake: number[]
+  declare readonly cast: CastMember[]
+  constructor(cast: CastMember[]) {
     this.cast = cast
     this.clear()
   }
-  act(i) {
-    const a = this.cast[i].body.act
-    return a?.stay ? a : null
+  act(i: number): Face | null {
+    const { body } = this.cast[i]
+    if (!('act' in body)) return null
+    const face = body.act
+    return face && typeof face.stay === 'function' ? face : null
   }
-  clear() {
+  clear(): void {
     this.out = [false, false]
     this.wake = [0, 0]
   }
-  listen(events) {
+  listen(events: Events): void {
     events.on('swing', (e) => {
       const a = this.act(e.side)
       if (!a) return
-      if (e.special || LOUD[e.level]) a.react('shout', 0.92, 0.42)
+      if (e.special || e.level === 'heavy' || e.level === 'crush') a.react('shout', 0.92, 0.42)
       else a.react('effort', 0.9, 0.24)
     })
     events.on('hit', (e) => {
@@ -39,7 +47,7 @@ export class Moods {
     events.on('parry', (e) => this.act(e.side)?.react('shout', 0.6, 0.3))
     events.on('block', (e) => this.act(e.side)?.flinch(0.35))
   }
-  update(m, over, real) {
+  update(m: Match, over: SceneOverrides, real: number): void {
     for (let i = 0; i < 2; i++) {
       const a = this.act(i),
         f = m.f[i]

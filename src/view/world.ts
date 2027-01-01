@@ -1,4 +1,25 @@
-// @ts-nocheck
+interface Again {
+  due: boolean
+  record(df: number, held?: number): void
+}
+import type { CameraShot } from '../cinema/shots.ts'
+import type { Stage } from '../stage/index.ts'
+type Fx = ReturnType<typeof createFx>
+import type { Walker } from '../game/roam.ts'
+import type { CameraTarget } from './camera.ts'
+import type { RenderOptions } from './post.ts'
+import type { Guests } from './guests.ts'
+import { pictures } from './resources.ts'
+import { createDressing } from './dress.ts'
+import { isMageFrame } from './replay.ts'
+import { isRecord } from '../data.ts'
+import type { SceneOverrides } from '../cinema/overrides.ts'
+import type { Guest } from '../game/floor.ts'
+import type { CastMember, MageMember, RecordedMember } from '../fighter/cast.ts'
+import type { Fighter } from '../sim/fighter.ts'
+import type { WebGLRenderTarget } from 'three'
+import type { Match } from '../sim/match.ts'
+import type { Events, EventMap } from '../events.ts'
 import * as THREE from 'three'
 import { createStage } from '../stage/index.ts'
 import { mountChoice } from '../stage/choice.ts'
@@ -18,7 +39,7 @@ import { Aim, blows } from '../anim/mocap/aim.ts'
 import { EDGE, BARS } from '../sim/limits.ts'
 import { away } from '../sim/fighter.ts'
 import { Feel } from './feel.ts'
-import { Skills, leaves } from './skills.ts'
+import { Skills, pick } from './skills.ts'
 import { Moods } from './moods.ts'
 import { Ahead } from './ahead.ts'
 import { sparing } from './sparing.ts'
@@ -34,13 +55,76 @@ const BUSY = /^(hit|float|down|rise|wall|daze|cinema|held)$/,
   FREE = /^(cinema|held)$/,
   LIES = /^(down|rise)$/
 
-export const waiting = (quality, memory = globalThis.navigator?.deviceMemory ?? 8) =>
+type SolidMember = MageMember | RecordedMember
+const bodies = (cast: CastMember[]): SolidMember[] | null =>
+  cast.every((h): h is SolidMember => !!h.balls) ? cast : null
+const laneOf = (who: string) => (who === 'mako' ? LANE.mako : LANE.sable)
+const warn = (e: unknown) => console.warn('fighter preparation', e)
+
+type Loader = ReturnType<typeof pairLoader>
+interface WorldOptions {
+  canvas: HTMLCanvasElement
+  quality?: string
+  pair?: string[]
+}
+interface Capacity {
+  keep: number
+  most?: number
+  ahead?: boolean
+}
+export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'hold' | 'waiting'> {
+  cancelPair: Loader['cancel']
+  guests: Guests
+  room: number
+  blood: boolean
+  laying: number
+  awaited: boolean
+  others: Guest[] | null
+  readonly hasMage: boolean
+  readonly recorded: boolean
+  readonly taped: boolean
+  aim: Aim | null
+  skills: Skills
+  roster: string[]
+  harden(): Promise<void>
+  kindle(): boolean
+  melt(seconds?: number): void
+  arrive(id: string, wanted?: () => boolean, said?: (fraction: number) => void): Promise<Stage | null>
+  enter(next: Stage, id: string): void
+  sketch(): void
+  gl: THREE.WebGLRenderer & { drawn: number }
+  scene: THREE.Scene
+  stage: Stage
+  fx: Fx
+  post: Post
+  director: Director
+  cast: CastMember[]
+  apart: Apart
+  mocap: boolean
+  light: boolean
+  ahead: Ahead
+  again?: Again
+  releaseCast?(): void
+  feel?: Feel
+  size(w: number, h: number, ratio?: number, k?: number): void
+  where(side: number, bone: string): number[] | undefined
+  reset(m: Match): void
+  listen(events: Events): void
+  update(m: Match, a: number, df: number, dt: number, real: number, over?: SceneOverrides): CameraShot
+  wander(m: Match, me: Walker & { vx?: number }, a: number, df: number, dt: number, real: number): void
+  render(target?: WebGLRenderTarget | null): void
+  dispose(): void
+}
+
+export const waiting = (quality: string, memory = globalThis.navigator?.deviceMemory ?? 8): Capacity =>
   quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory >= 8 ? 6 : 2 }
 
 export const FIRST = ['sable', 'mako']
 
-export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+export async function createWorld({ canvas, quality = 'high', pair = FIRST }: WorldOptions): Promise<World> {
+  const gl = Object.assign(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }), {
+    drawn: 2,
+  })
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)
   gl.toneMapping = THREE.NoToneMapping
   gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -48,7 +132,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   gl.shadowMap.type = THREE.PCFSoftShadowMap
   gl.setPixelRatio(1)
   frontsFirst(gl)
-  let back = null,
+  let back: (() => void) | null = null,
     missed = false,
     returns = 0
   const given = () => {
@@ -57,7 +141,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     else missed = true
   }
   canvas.addEventListener?.('webglcontextrestored', given)
-  for (const id of pair) fetchFighter(id)
+  for (const id of pair) fetchFighter(id).catch(warn)
   kitOf(gl, quality).catch(() => {})
   bones().catch(() => {})
   const scene = new THREE.Scene(),
@@ -70,15 +154,15 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   scene.add(stage.group, fx.group)
   post.hall(stage.group)
   if (stage.env) scene.environment = stage.env
-  const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
+  const load = (id: string) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)),
     roster = await availableFighters()
   let mocap = cast.every((h) => h.mocap),
-    solid = cast.every((h) => h.balls)
+    solid = bodies(cast)
   const apart = new Apart(),
     moods = new Moods(cast)
-  function gather(i, h, f, a) {
-    if (f.state !== 'attack') {
+  function gather(i: number, h: CastMember, f: Fighter, a: number) {
+    if (f.state !== 'attack' || !f.def) {
       h.primed = 0
       return
     }
@@ -95,7 +179,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       break
     }
   }
-  const add = (h) => {
+  const add = (h: CastMember) => {
     scene.add(h.body.group)
     early(h.body.group)
     post.motion?.add(h.body.group)
@@ -108,27 +192,34 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
           ? i
             ? 0.04
             : -0.04
-          : LANE[h.who]
+          : laneOf(h.who)
         : cast[1 - i].mocap
-          ? -LANE[cast[1 - i].who]
+          ? -laneOf(cast[1 - i].who)
           : i
             ? 0.04
             : -0.04
       if (h.mocap) h.anim.lane = lane
-      else h.body.lane?.(lane)
+      else if (h.tape) h.body.lane(lane)
       const mirror = i === 1 && cast[0].body.who === h.body.who
-      if (h.body.mirror) return h.body.mirror(mirror)
+      if ('mirror' in h.body) return h.body.mirror(mirror)
       for (const mesh of h.body.meshes) {
         if (!/^(cloth|metal|leather)/.test(mesh.name)) continue
-        const color = mesh.material.userData.u.uColour.value
-        mesh.userData.originalColor ??= color.clone()
-        color.copy(mesh.userData.originalColor)
+        const u: unknown = mesh.material.userData.u
+        if (!isRecord(u) || !isRecord(u.uColour) || !(u.uColour.value instanceof THREE.Color)) continue
+        const color = u.uColour.value,
+          original: unknown = mesh.userData.originalColor
+        if (original instanceof THREE.Color) color.copy(original)
+        else mesh.userData.originalColor = color.clone()
         if (mirror) color.setRGB(0.24 * color.r, 1.6 * color.g, 2.4 * color.b)
       }
     })
   }
   dressPair()
-  let aim = solid ? new Aim(cast) : null
+  let aim = solid ? new Aim(solid) : null
+  let nook: WebGLRenderTarget | null = null
+  const tiny = () => (nook ||= new THREE.WebGLRenderTarget(8, 8))
+  const dressing = createDressing(() => world, tiny),
+    { dress, harden, kindle } = dressing
   const loader = pairLoader(
     cast,
     load,
@@ -148,255 +239,31 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       made.forEach(add)
       cast.splice(0, 2, ...next)
       world.mocap = mocap = cast.every((h) => h.mocap)
-      solid = cast.every((h) => h.balls)
+      solid = bodies(cast)
       dressPair()
-      world.aim = aim = solid ? new Aim(cast) : null
+      world.aim = aim = solid ? new Aim(solid) : null
       post.motion?.cut()
-      harden()
+      harden().catch(warn)
     },
     dress,
     undefined,
     {
       ...waiting(quality),
       fetch: fetchFighter,
-      hurry: (on) => {
+      hurry: (on: boolean) => {
         hurry(on)
         world.awaited = on
       },
       lost: () => gl.getContext().isContextLost(),
     },
   )
-  const DEEP = ['inside', 'fire']
-  async function dress(bodies, wanted, free = null) {
-    const { ahead } = world,
-      pause = async () => {
-        await breath()
-        await free?.()
-      },
-      room = new THREE.WebGLRenderTarget(8, 8),
-      late = (on) => {
-        for (const b of bodies) for (const part of DEEP) if (b[part]) b[part].building = on
-      }
-    let later = false
-    const unseen = (part) =>
-      ahead.dry(() => {
-        const old = gl.getRenderTarget(),
-          guests = bodies.filter((b) => b.group.parent !== scene)
-        for (const b of guests) {
-          scene.add(b.group)
-          post.motion?.add(b.group)
-        }
-        for (const b of bodies) b[part]?.warm?.(true)
-        for (const b of guests) b.update(0, 0)
-        try {
-          post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room })
-        } finally {
-          for (const b of bodies) b[part]?.warm?.(false)
-          for (const b of guests) {
-            post.motion?.drop(b.group)
-            scene.remove(b.group)
-          }
-          gl.setRenderTarget(old)
-        }
-      })
-    const deep = async (go, rest) => {
-      for (const b of bodies) {
-        await rest()
-        await b.inside?.preload?.(5, rest)
-      }
-      for (const part of DEEP) {
-        await rest()
-        bodies = bodies.filter((b) => !b.inside?.gone)
-        if (!go()) return
-        late(false)
-        try {
-          await unseen(part)
-        } finally {
-          late(true)
-        }
-      }
-    }
-    const after = async () => {
-      const rest = async () => {
-        while (world.room === 0 && !over) await new Promise((go) => setTimeout(go, 150))
-        if (world.room === 1) await next()
-      }
-      world.laying = (world.laying || 0) + 1
-      try {
-        await new Promise((go) => setTimeout(go, 60))
-        await deep(() => !over && bodies.length > 0, rest)
-        await ahead.ready(null, null, 200)
-      } catch (e) {
-        console.warn('a finisher without a look inside:', e)
-      } finally {
-        world.laying--
-        late(false)
-        room.dispose()
-      }
-    }
-    try {
-      await unseen('wounds')
-      const first = gl.info.programs.slice()
-      if (free)
-        for (const b of bodies) {
-          await pause()
-          await b.inside?.preload?.()
-        }
-      const pictures = new Set()
-      for (const b of bodies)
-        b.group.traverse((o) => {
-          for (const m of [o.material].flat())
-            if (m)
-              for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u?.value)])
-                if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v)
-        })
-      for (const t of pictures) {
-        await pause()
-        if (!wanted()) return
-        await through(sent(gl, t))
-      }
-      if (free)
-        for (const part of DEEP) {
-          await pause()
-          if (!wanted()) return
-          await unseen(part)
-        }
-      late(true)
-      await ahead.ready(null, first)
-      if (free)
-        setTimeout(
-          () =>
-            ahead
-              .ready(null, null, 200)
-              .catch(() => {})
-              .finally(() => late(false)),
-          400,
-        )
-      else {
-        later = true
-        after()
-      }
-    } catch (e) {
-      console.warn('a newcomer comes unprepared:', e)
-    } finally {
-      if (!later) room.dispose()
-    }
-  }
-  const wear = []
-  let over = false
-  const inRing = (b) => !over && cast.find((h) => h.body === b),
-    double = (b) => skills.statue.find((s) => s?.body === b),
-    inStone = (b) => new Set([...b.craft.of(), ...(double(b)?.shadows() || [])])
-  function dressed(b, draw) {
-    const s = double(b),
-      seen = s?.group.visible,
-      old = gl.getRenderTarget()
-    b.craft.wear(true)
-    if (s) {
-      s.throws(true)
-      s.group.visible = true
-    }
-    b.lamps?.ready?.(b)
-    try {
-      draw()
-    } finally {
-      b.craft.wear(false)
-      if (s) {
-        s.throws(s.rich)
-        s.group.visible = seen
-      }
-      b.lamps?.ready?.(b)
-      gl.setRenderTarget(old)
-    }
-  }
-  async function harden() {
-    if (over || !cast.some((h) => leaves(h.id))) return
-    const { ahead } = world,
-      todo = cast.map((h) => h.body).filter((b) => b.craft && !b.craft.ready && !b.craft.building)
-    if (!todo.length) return
-    const room = new THREE.WebGLRenderTarget(8, 8),
-      before = new Set(gl.info.programs)
-    let fine = false
-    const gone = new Set()
-    for (const b of todo) b.craft.building = true
-    try {
-      for (const b of todo) {
-        let h
-        do await breath()
-        while ((h = inRing(b)) && (b.craft.on || !b.group.visible || (leaves(h.id) && !double(b))))
-        if (h)
-          await ahead.dry(() =>
-            ahead.rush(() =>
-              dressed(b, () =>
-                post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: room }),
-              ),
-            ),
-          )
-        else gone.add(b)
-      }
-      await ahead.ready(
-        null,
-        gl.info.programs.filter((p) => !before.has(p)),
-        60,
-      )
-      for (const b of todo)
-        if (!gone.has(b) && inRing(b) && (await new Promise((go, stop) => wear.push({ b, go, stop }))))
-          b.craft.ready = true
-      fine = true
-    } catch (e) {
-      console.warn('stone stays grey:', e)
-    } finally {
-      for (const b of todo) b.craft.building = false
-      room.dispose()
-    }
-    if (fine) harden()
-  }
-  let lit = null,
-    nook = null
-  function kindle() {
-    const b = cast.map((h) => h.body).find((b) => !b.kindled && b.inside && !DEEP.some((k) => b[k]?.building))
-    if (!b || over || cast.some((h) => h.body.fire?.on)) return false
-    const { ahead } = world,
-      old = gl.getRenderTarget()
-    if (lit !== b) {
-      lit = b
-      ahead.met(scene)
-    }
-    nook ||= new THREE.WebGLRenderTarget(8, 8)
-    let behind = 0
-    try {
-      for (const part of DEEP)
-        if (b[part]) {
-          b[part].warm(true)
-          try {
-            if (
-              ahead.some(
-                () => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target: nook }),
-                1,
-              )
-            )
-              return true
-            behind += ahead.behind
-          } finally {
-            b[part].warm(false)
-          }
-        }
-      b.kindled = !behind
-    } catch (e) {
-      b.kindled = true
-      console.warn('a finisher will stop for a moment:', e)
-    } finally {
-      gl.setRenderTarget(old)
-    }
-    return false
-  }
   let time = 0,
     last = 1 / 60,
-    feel = null,
+    feel: Feel | null = null,
     spares = false
   const skills = new Skills({ scene, fx, cast, quality })
-  let veil = null,
-    fade = null
+  let veil: HTMLCanvasElement | null = null,
+    fade: Animation | null = null
   function melt(seconds = 0.3) {
     const c = gl.domElement
     if (!c.parentNode || !c.animate || !(c.width > 0)) return
@@ -408,6 +275,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     }
     const g = veil.getContext('2d'),
       left = fade && veil.width === c.width && veil.height === c.height ? +getComputedStyle(veil).opacity : 0
+    if (!g) return
     if (veil.width !== c.width || veil.height !== c.height) {
       veil.width = c.width
       veil.height = c.height
@@ -428,7 +296,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       fill: 'forwards',
     }))
     mine.onfinish = () => {
-      if (fade === mine) {
+      if (fade === mine && veil) {
         fade = null
         veil.remove()
         veil.width = veil.height = 1
@@ -436,16 +304,14 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     }
   }
 
-  function within(next, look) {
+  function within<T>(next: Stage, look: (options: RenderOptions) => T): T {
     const env = scene.environment,
       target = gl.getRenderTarget()
     scene.remove(stage.group)
     scene.add(next.group)
     scene.environment = next.env || null
     try {
-      return fx.within(next.paved, () =>
-        look({ ground: next.ground, warp: fx.warp, real: 0, target: (nook ||= new THREE.WebGLRenderTarget(8, 8)) }),
-      )
+      return fx.within(next.paved, () => look({ ground: next.ground, warp: fx.warp, real: 0, target: tiny() }))
     } finally {
       scene.remove(next.group)
       scene.add(stage.group)
@@ -454,57 +320,48 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       Lamps.of(gl, quality).age = 999
     }
   }
-  const drop = (gone) => {
+  const drop = (gone: Stage) => {
     gone.dispose()
     forget(gl)
   }
-  async function arrive(id, wanted = () => true, said = () => {}) {
+  async function arrive(id: string, wanted = () => true, said: (fraction: number) => void = () => {}) {
     const born = returns,
       { ahead } = world,
       whole = () => returns === born && !gl.getContext().isContextLost()
-    let made = null,
-      back = null
+    let made: Stage | null = null,
+      back: (() => void) | null = null
     if (quality === 'low') {
       loader.thin(0)
       guests.drop()
     }
     try {
-      made = await createStage({ renderer: gl, quality, reflection: post.reflection, id })
+      const arriving = (made = await createStage({ renderer: gl, quality, reflection: post.reflection, id }))
       said(0.5)
-      const pictures = new Set(),
-        look = (v) => {
-          if (v?.isTexture && !v.isRenderTargetTexture && v.image && v.source.dataReady) pictures.add(v)
-        }
-      made.group.traverse((o) => {
-        for (const m of [o.material, o.customDepthMaterial].flat())
-          if (m) {
-            Object.values(m).forEach(look)
-            for (const u of Object.values(m.uniforms || {})) [u?.value].flat().forEach(look)
-          }
-      })
+      const textures = pictures([made.group], 'arena')
       let n = 0
-      for (const t of pictures) {
+      for (const t of textures) {
         await breath()
         if (!wanted() || !whole()) break
-        await t.image.decode?.().catch(() => {})
+        const image: unknown = t.image
+        if (image instanceof HTMLImageElement) await image.decode?.().catch(() => {})
         await through(sent(gl, t))
-        said(0.5 + (0.2 * ++n) / pictures.size)
+        said(0.5 + (0.2 * ++n) / textures.size)
       }
       if (wanted() && whole()) {
         const before = new Set(gl.info.programs)
         back = ahead.everywhere(made.group)
-        await ahead.dry(() => within(made, (o) => post.render(scene, director.cam, o)))
+        await ahead.dry(() => within(arriving, (o) => post.render(scene, director.cam, o)))
         await ahead.ready(
-          (k) => said(0.7 + 0.15 * k),
-          gl.info.programs.filter((p) => !before.has(p)),
+          (k: number) => said(0.7 + 0.15 * k),
+          (gl.info.programs ?? []).filter((p) => !before.has(p)),
         )
         ahead.met(scene)
-        const all = Math.max(1, gl.info.programs.filter((p) => !before.has(p)).length)
+        const all = Math.max(1, (gl.info.programs ?? []).filter((p) => !before.has(p)).length)
         for (
           let n = 0;
           wanted() &&
           whole() &&
-          within(made, (o) => ahead.some(() => post.render(scene, director.cam, o), 1)) &&
+          within(arriving, (o) => ahead.some(() => post.render(scene, director.cam, o), 1)) &&
           n < 200;
           n++
         ) {
@@ -516,7 +373,10 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       if (wanted()) return made
     } catch (e) {
       if (made) drop(made)
-      if (!whole()) e.again = true
+      if (!whole())
+        throw Object.assign(e instanceof Error ? e : new Error('The graphics context was lost', { cause: e }), {
+          again: true,
+        })
       throw e
     } finally {
       back?.()
@@ -524,7 +384,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     drop(made)
     return null
   }
-  function enter(next, id) {
+  function enter(next: Stage, id: string) {
     const old = stage
     melt(0.9)
     scene.remove(old.group)
@@ -551,7 +411,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         ground: stage.ground,
         warp: fx.warp,
         real: 0,
-        target: (nook ||= new THREE.WebGLRenderTarget(8, 8)),
+        target: tiny(),
       })
     } finally {
       gl.setRenderTarget(old)
@@ -559,18 +419,18 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
   }
   const shine = () => ({ field: stage.field, flashes: fx.flashes, steel: stage.steel })
 
-  function stand(m, spots, df, scene) {
+  function stand(cast: SolidMember[], m: Match, spots: CameraTarget[], df: number, scene: boolean) {
     const [p, q] = m.f,
-      on = (f) => f.state === 'attack'
+      on = (f: Fighter) => f.state === 'attack'
     if (scene) {
       apart.clear()
-      cast.forEach((h, i) => h.body.put(mocap || !h.mocap ? h.place : spots[i].x))
+      cast.forEach((h, i) => h.body.put(mocap || !h.mocap ? (h.place ?? spots[i].x) : spots[i].x))
       return
     }
     cast.forEach((h, i) => {
       const f = m.f[i],
         o = m.f[1 - i]
-      h.balls.past = h.through?.(f, o) ? blows(h, f, 0) : null
+      h.balls.past = !h.mocap && h.through(f, o) ? blows(h, f, 0) : null
     })
     const lying = m.f.map((f) => LIES.test(f.state)),
       [a, b] = lying
@@ -600,7 +460,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         df,
         EDGE + 0.1,
       )
-    if (df > 0) aim.update(m, apart, df)
+    if (df > 0) aim?.update(m, apart, df)
     cast.forEach((h, i) => {
       spots[i].x += apart.off[i] + apart.reach[i]
     })
@@ -620,8 +480,12 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     dressPair()
     director.base = null
   }
-  const world = {
+  const world: World = {
     guests,
+    room: 2,
+    blood: true,
+    laying: 0,
+    awaited: false,
     others: null,
     get hasMage() {
       return cast.some((h) => h.id === 'ranger')
@@ -658,7 +522,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     mocap,
     light: quality === 'low',
     ahead: new Ahead(gl),
-    size(w, h, ratio = 1, k = 1) {
+    size(w: number, h: number, ratio = 1, k = 1) {
       const c = gl.domElement,
         W = Math.floor(w * ratio),
         H = Math.floor(h * ratio)
@@ -672,7 +536,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     where(side, bone) {
       return cast[side].body.where(bone)
     },
-    reset(m) {
+    reset(m: Match) {
       home()
       cast.forEach((h, i) => {
         h.anim.cut()
@@ -693,19 +557,31 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       feel?.clear()
       post.motion?.cut()
     },
-    listen(events) {
-      for (const name of ['hit', 'block', 'parry'])
-        events.on(name, (e) => {
-          if (!solid || e.move === 'shot' || e.scene || e.placed || e.by === undefined) return
-          const h = cast[e.by],
-            o = cast[e.side],
-            p = aim.at[e.by] || (h.anim.clips[h.clip]?.shock && reached(o.balls.put(o.x, o.face), h.face))
-          if (p) {
-            e.x = p[0]
-            e.y = p[1]
-            e.z = p[2] + 0.05
-          }
-        })
+    listen(events: Events) {
+      const place = (e: EventMap['hit' | 'block' | 'parry']) => {
+        if (
+          !solid ||
+          !aim ||
+          e.move === 'shot' ||
+          ('scene' in e && e.scene) ||
+          ('placed' in e && e.placed) ||
+          e.by === undefined
+        )
+          return
+        const h = solid[e.by],
+          other = solid[e.side],
+          p =
+            aim.at[e.by] ||
+            (h.mocap &&
+              h.clip &&
+              h.anim.clips[h.clip]?.shock &&
+              other.x !== undefined &&
+              reached(other.balls.put(other.x, other.face), h.face))
+        if (p) Object.assign(e, { x: p[0], y: p[1], z: p[2] + 0.05 })
+      }
+      events.on('hit', place)
+      events.on('block', place)
+      events.on('parry', place)
       events.on('entrance', (e) => {
         const h = cast[e.side]
         h.enter = 0
@@ -717,7 +593,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       moods.listen(events)
       skills.listen(events)
     },
-    update(m, a, df, dt, real, over = []) {
+    update(m: Match, a: number, df: number, dt: number, real: number, over: SceneOverrides = []) {
       time += real
       last = real
       const still = m.stop > 0 ? 1 : a,
@@ -730,8 +606,11 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
           h.before ??= h.face
           h.face = o.face
           h.place = o.x
-          if (h.tape) h.tape.show(o.tape, o.face)
-          else h.anim.show(o.tape)
+          if (h.tape) {
+            const [from, to, blend] = o.tape
+            if (!isMageFrame(from) || !isMageFrame(to)) throw new Error('Replay pose is missing ranger joints')
+            h.tape.show([from, to, blend], o.face)
+          } else if (h.mocap) h.anim.show(o.tape)
           return { x: o.x, y: 0, vx: 0, vy: 0, face: o.face }
         }
         if (h.before) {
@@ -739,9 +618,9 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
           h.before = null
         }
         const f = m.f[i],
-          way = over[i]?.face ?? f.face,
-          mode = over[i]?.key || 'fight',
-          was = h.seen && mode !== h.mode && mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null
+          way = o?.face ?? f.face,
+          mode = o?.key || 'fight',
+          was = h.seen && mode !== h.mode && mocap && h.mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null
         if (way !== h.face) {
           if (h.face) h.anim.flip()
           h.face = way
@@ -758,43 +637,44 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
         const p = {
           x,
           y,
-          ...(over[i] || skills.pose(i, f, () => h.choose(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0))),
+          ...(o || skills.pose(i, f, () => pick(h, f, still, df, m.f[1 - i], m.stop > 0 ? real : 0))),
         }
         if (solid && !over[i]) p.y = apart.high(i, p.y)
         const look = !over[i] && !BUSY.test(f.state) ? pitch(eyes[i], eyes[1 - i]) : 0
-        if (was !== null) h.anim.hip[0] = (was - p.x) * way
+        if (was !== null && h.mocap) h.anim.hip[0] = (was - p.x) * way
         h.clip = p.name
         h.place = p.x
         h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face })
         h.seen = true
-        h.body.shape?.(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
+        if (h.tape) h.body.shape(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
-      if (solid) stand(m, spots, df, !!(over[0] && over[1]))
+      if (solid) stand(solid, m, spots, df, !!(over[0] && over[1]))
       else
         cast.forEach((h, i) => {
+          const other = cast[1 - i]
           if (h.mocap) h.body.put(spots[i].x)
-          else if (!cast[1 - i].mocap && m.f[i].state === 'attack' && !over[i])
-            touch(h, cast[1 - i], h.anim.clips[h.clip]?.strikes || [])
+          else if (!other.mocap && m.f[i].state === 'attack' && !over[i])
+            touch(h, other, h.clip ? h.anim.clips[h.clip]?.strikes || [] : [])
         })
       moods.update(m, over, real)
       cast.forEach((h, i) => {
         h.x = spots[i].x
-        if (!h.body.shape) return h.body.setPose(h.anim.rig, h.face, dt)
-        const f = m.f[i],
-          o = cast[1 - i]
+        if (h.mocap) return h.body.setPose(h.anim.rig, h.face, dt)
+        if (!h.tape) return h.body.setPose(h.anim.rig, h.face, dt)
+        const f = m.f[i]
         if (solid && !over[i]) h.body.land(f, df)
         h.body.setPose(dt, real)
       })
       const targets = cast.map(eye)
       cast.forEach((h, i) => {
-        h.body.watch?.(targets[1 - i])
+        if ('watch' in h.body) h.body.watch(targets[1 - i])
         h.body.update(dt, real)
-        h.body.charge?.(m.f[i].meter / BARS, real)
+        if (h.mocap) h.body.charge(m.f[i].meter / BARS, real)
         fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack')
         if (!over[i]) gather(i, h, m.f[i], still)
-        else if (h.primed && over[i].name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true)
+        else if (h.primed && over[i]?.name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true)
       })
       fx.bolts?.(m.shots, still)
       skills.update(m, still, dt, real, over)
@@ -812,7 +692,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       feel?.update(real, director.cam)
       return view
     },
-    wander(m, me, a, df, dt, real) {
+    wander(m, me, a, df, dt: number, real: number) {
       time += real
       last = real
       const [h, other] = cast,
@@ -826,9 +706,9 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       eyes_.follow(me)
       other.body.group.visible = false
       walk(h, me, f, { a: m.stop > 0 ? 1 : a, df, dt, real, foe: m.f[1] })
-      h.body.watch?.(null)
+      if ('watch' in h.body) h.body.watch(null)
       h.body.update(dt, real)
-      h.body.charge?.(0, real)
+      if (h.mocap) h.body.charge(0, real)
       fx.follow?.(0, h.bone, dt, f.state === 'attack')
       if (world.others) guests.update(world.others, dt, real)
       director.update(real, m.f[0], m.f[1])
@@ -836,7 +716,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       post.behind.x = Math.hypot(p.x - me.x, p.y - me.y - 1, p.z - me.z)
       stage.update(dt, real, {
         camera: director.cam,
-        fighters: [{ x: me.x, y: me.y < -0.02 ? 9 : 0, z: me.z, vx: me.vx / 60, face: 1 }],
+        fighters: [{ x: me.x, y: me.y < -0.02 ? 9 : 0, z: me.z, vx: (me.vx ?? 0) / 60, face: 1 }],
         flashes: fx.flashes,
         stroll: me,
       })
@@ -846,26 +726,16 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
       feel?.update(real, director.cam)
     },
     render(target = null) {
-      const draw = (real) => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target }),
-        one = wear[0]
-      if (one && !inRing(one.b)) wear.shift().go(false)
-      else if (one && !one.b.craft.on && one.b.group.visible) {
-        wear.shift()
-        try {
-          dressed(one.b, () => world.ahead.only(inStone(one.b), () => draw(0)))
-          one.go(true)
-        } catch (e) {
-          one.stop(e)
-        }
-      }
+      const draw = (real: number) =>
+        post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target })
+      dressing.beforeRender(draw)
       draw(last)
       spares ||= sparing(gl)
     },
     dispose() {
-      over = true
+      dressing.dispose()
       canvas.removeEventListener?.('webglcontextrestored', given)
       nook?.dispose()
-      for (const one of wear.splice(0)) one.go(false)
       veil?.remove()
       loader.thin()
       guests.drop()

@@ -1,11 +1,11 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { WebGLUniforms } from 'three/src/renderers/webgl/WebGLUniforms.js'
+import { isList, isRecord } from '../src/data.ts'
+import { WebGLUniforms as uniformClass } from 'three/src/renderers/webgl/WebGLUniforms.js'
 import { sparing } from '../src/view/sparing.ts'
 
-const LIST = [
+const LIST: [name: string, type: number, size: number][] = [
   ['uNumbers[0]', 0x1406, 5],
   ['uTwo[0]', 0x8b50, 3],
   ['uThree[0]', 0x8b51, 4],
@@ -17,9 +17,9 @@ const LIST = [
   ['uLamp[1].at', 0x8b51, 1],
 ]
 function card() {
-  const held = {},
+  const held: Record<string, number[]> = {},
     calls = { n: 0 },
-    put = (at, d) => {
+    put = (at: string, d: Float32Array | number[]) => {
       calls.n++
       held[at] = Array.from(d instanceof Float32Array ? d : new Float32Array(d))
     }
@@ -28,24 +28,40 @@ function card() {
     calls,
     ACTIVE_UNIFORMS: 1,
     getProgramParameter: () => LIST.length,
-    getActiveUniform: (p, i) => ({ name: LIST[i][0], type: LIST[i][1], size: LIST[i][2] }),
-    getUniformLocation: (p, n) => n,
-    uniform1f: (at, x) => put(at, [x]),
-    uniform3f: (at, x, y, z) => put(at, [x, y, z]),
+    getActiveUniform: (_p: object, i: number) => ({ name: LIST[i][0], type: LIST[i][1], size: LIST[i][2] }),
+    getUniformLocation: (_p: object, n: string) => n,
+    uniform1f: (at: string, x: number) => put(at, [x]),
+    uniform3f: (at: string, x: number, y: number, z: number) => put(at, [x, y, z]),
     uniform1fv: put,
     uniform2fv: put,
     uniform3fv: put,
     uniform4fv: put,
-    uniformMatrix4fv: (at, turned, d) => put(at, d),
+    uniformMatrix4fv: (at: string, _turned: boolean, d: Float32Array) => put(at, d),
   }
 }
 
+type Card = ReturnType<typeof card>
+interface UniformAPI {
+  new (gl: Card, program: object): object
+  upload(gl: Card, seq: unknown[], values: Record<string, { value: unknown }>, textures: null): void
+  spares?: boolean
+}
+function hasUpload(v: unknown): v is UniformAPI {
+  return typeof v === 'function' && 'upload' in v && typeof v.upload === 'function'
+}
+function sequence(uniforms: object) {
+  assert.ok(isRecord(uniforms) && isList(uniforms.seq))
+  return uniforms.seq
+}
+
 test('a list is sent only when it changed, and the program always holds what three.js alone would give it', () => {
+  const WebGLUniforms: unknown = uniformClass
+  assert.ok(hasUpload(WebGLUniforms))
   let seed = 7
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
     plain = card(),
     saving = card(),
-    all = (n, f) => Array.from({ length: n }, f)
+    all = <T>(n: number, f: () => T) => Array.from({ length: n }, f)
   const values = {
     uNumbers: { value: all(5, rand) },
     uTwo: { value: all(3, () => new THREE.Vector2()) },
@@ -58,10 +74,11 @@ test('a list is sent only when it changed, and the program always holds what thr
   }
   const a = new WebGLUniforms(plain, {}),
     b = new WebGLUniforms(saving, {}),
-    old = WebGLUniforms.upload,
-    steps = []
+    uniforms: { upload: typeof WebGLUniforms.upload } = WebGLUniforms,
+    old = uniforms.upload,
+    steps: number[] = []
   for (let i = 0; i < 400; i++) steps.push(rand())
-  const move = (k) => {
+  const move = (k: number) => {
     const v = values
     if (k < 0.08) v.uNumbers.value[2] = rand()
     else if (k < 0.16) v.uTwo.value[1].set(rand(), -rand())
@@ -79,19 +96,59 @@ test('a list is sent only when it changed, and the program always holds what thr
     const program = { isReady: () => true, getUniforms: () => b }
     assert.equal(sparing({ info: { programs: [] } }), false)
     assert.equal(sparing({ info: { programs: [program] } }), true)
-    assert.notEqual(WebGLUniforms.upload, old)
-    const mine = WebGLUniforms.upload
+    assert.notEqual(uniforms.upload, old)
+    const mine = uniforms.upload
     sparing({ info: { programs: [program] } })
-    assert.equal(WebGLUniforms.upload, mine)
+    assert.equal(uniforms.upload, mine)
     for (const k of steps) {
       move(k)
-      old(plain, a.seq, values, null)
-      mine(saving, b.seq, values, null)
+      old(plain, sequence(a), values, null)
+      mine(saving, sequence(b), values, null)
       assert.deepEqual(saving.held, plain.held)
     }
     assert.ok(saving.calls.n < plain.calls.n * 0.25, `${saving.calls.n} of ${plain.calls.n} calls`)
   } finally {
     WebGLUniforms.upload = old
+    delete WebGLUniforms.spares
+  }
+})
+
+test('a malformed row falls back to the renderer and invalidates the cached upload', () => {
+  const WebGLUniforms: unknown = uniformClass
+  assert.ok(hasUpload(WebGLUniforms))
+  const gl = card()
+  const uniforms = new WebGLUniforms(gl, {})
+  const original = WebGLUniforms.upload
+  let delegated = 0
+  const uniform = {
+    id: 'rows',
+    addr: 'rows',
+    size: 2,
+    type: 0x8b50,
+    setValue() {
+      delegated++
+    },
+  }
+  const send = (value: unknown) => WebGLUniforms.upload(gl, [uniform], { rows: { value } }, null)
+  try {
+    assert.ok(sparing({ info: { programs: [{ getUniforms: () => uniforms }] } }))
+    const first = new THREE.Vector2(1, 2)
+    const second = new THREE.Vector2(3, 4)
+    send([first, second])
+    first.x = 9
+    send([first, null])
+    assert.equal(delegated, 1)
+    assert.equal(gl.calls.n, 1)
+    send([first, second])
+    assert.deepEqual(gl.held.rows, [9, 2, 3, 4])
+    send([first, second])
+    assert.equal(gl.calls.n, 2)
+    send([first])
+    assert.equal(delegated, 2)
+    send([first, second])
+    assert.equal(gl.calls.n, 3)
+  } finally {
+    WebGLUniforms.upload = original
     delete WebGLUniforms.spares
   }
 })

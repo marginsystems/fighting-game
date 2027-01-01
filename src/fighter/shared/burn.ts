@@ -179,6 +179,8 @@ const glsl = {
 
 const box = (a, b, c) => ((a + 512) * 1024 + b + 512) * 1024 + c + 512
 export class Burn {
+  declare on: boolean
+  declare building?: boolean
   constructor(body) {
     this.body = body
     this.on = this.drawn = false

@@ -1,53 +1,73 @@
-// @ts-nocheck
-import { clamp, lerp } from '../math.ts'
+import type { CameraShot } from '../cinema/shots.ts'
+import type { Walker } from '../game/roam.ts'
+import type { CastMember } from '../fighter/cast.ts'
+import { Fighter } from '../sim/fighter.ts'
+import type { PerspectiveCamera } from 'three'
+import { clamp, lerp, ease } from '../math.ts'
 import { Gait, mocapWardrobe, rigWardrobe } from '../anim/roam/gait.ts'
 import { skeleton } from '../../ranger/skeleton.ts'
 import { floorAt } from '../game/roam.ts'
-import { second } from './skills.ts'
+import { spring } from './camera.ts'
+import { second, pick } from './skills.ts'
 
 const SCENE = /^(cinema|held)$/,
   STANDS = /^(idle|walk|crouch)$/
-const ease = (x) => x * x * (3 - 2 * x)
+interface WalkOptions {
+  a: number
+  df: number
+  dt: number
+  real: number
+  foe: Fighter
+}
 
-export function walk(h, man, f, { a, df, dt, real, foe = null }) {
-  if (SCENE.test(f.state)) f = Object.create(f, { state: { value: 'idle' } })
+export function walk(h: CastMember, man: Walker, f: Fighter, { a, df, dt, real, foe }: WalkOptions): void {
+  if (SCENE.test(f.state)) {
+    const idle: unknown = Object.create(f, { state: { value: 'idle' } })
+    if (idle instanceof Fighter) f = idle
+  }
   if (h.face !== 1) {
     if (h.face) h.anim.flip()
     h.face = 1
   }
   if (!h.roams) {
-    const wear = h.mocap ? mocapWardrobe(h.anim) : rigWardrobe(h.body.skeleton || skeleton)
-    h.roams = { gait: new Gait(wear), wear, w: STANDS.test(f.state) ? 1 : 0, went: 0 }
+    const w = STANDS.test(f.state) ? 1 : 0
+    if (h.mocap) {
+      const wear = mocapWardrobe(h.anim)
+      h.roams = { gait: new Gait(wear), wear, w, went: 0 }
+    } else {
+      const wear = rigWardrobe(h.tape ? skeleton : h.body.skeleton)
+      h.roams = { gait: new Gait(wear), wear, w, went: 0 }
+    }
   }
   const own = h.roams,
     { body } = h,
-    p = { x: 0, y: lerp(f.prevY, f.y, a), ...second(h.choose(h, f, a, df, foe, 0), f, h.anim.clips) }
-  p.x = 0
+    p = { y: lerp(f.prevY, f.y, a), ...second(pick(h, f, a, df, foe, 0), f, h.anim.clips) }
   own.w = clamp(own.w + (STANDS.test(f.state) ? real / 0.3 : -real / 0.11))
   own.gait.step(real, man.speed, own.wear.leg, man)
   own.went += man.speed * dt
   h.clip = p.name
   h.place = 0
-  h.anim.lane = 0
-  body.lane?.(0)
+  if (h.mocap) h.anim.lane = 0
+  if ('lane' in body) body.lane(0)
   h.anim.play({ look: 0, ...p, df, dt, x: 0 })
   h.seen = true
   const w = ease(own.w)
-  if (h.mocap) own.wear.wear(own.gait, h.anim.P, h.anim.D, w)
-  else own.wear.wear(own.gait, h.anim.rig, w)
+  if (h.mocap) h.roams?.wear.wear(own.gait, h.anim.P, h.anim.D, w)
+  else h.roams?.wear.wear(own.gait, h.anim.rig, w)
   body.went = own.went
-  body.shape?.(f, 1, a, dt, df, 0, false)
-  body.put(0)
+  if ('shape' in body) body.shape(f, 1, a, dt, df, 0, false)
+  if ('put' in body) body.put(0)
   h.x = man.x
   const g = body.group
   g.position.set(man.x, man.y, man.z)
   g.rotation.y = man.yaw
   g.userData.floor = floorAt(man.x, man.z)
-  if (body.shape) body.setPose(dt, real)
-  else body.setPose(h.anim.rig, 1, dt)
+  if (h.tape) h.body.setPose(dt, real)
+  else if (h.mocap) h.body.setPose(h.anim.rig, 1, dt)
+  else h.body.setPose(h.anim.rig, 1, dt)
   g.updateMatrixWorld(true)
 }
-export function settle(h) {
+export function settle(h: CastMember): void {
   const g = h.body.group
   g.rotation.y = 0
   g.position.y = g.position.z = 0
@@ -57,21 +77,19 @@ export function settle(h) {
   if (h.roams) h.roams.w = 1
 }
 
-const spring = (s, to, dt, w) => {
-  const n = Math.max(1, Math.ceil(dt / 0.008)),
-    h = dt / n
-  for (let i = 0; i < n; i++) {
-    s.v += ((to - s.x) * w * w - 2 * w * s.v) * h
-    s.x += s.v * h
-  }
-  return s.x
+type Follow = Pick<Walker, 'x' | 'y' | 'z'> & { vx?: number; vz?: number }
+
+interface Eye {
+  cut(man: Follow): void
+  follow(man: Follow): void
+  look(real: number): CameraShot
 }
-export function createEye(cam) {
+export function createEye(cam: Pick<PerspectiveCamera, 'aspect'>): Eye {
   const X = { x: 0, v: 0 },
     Y = { x: 0, v: 0 },
     Z = { x: 0, v: 0 },
     D = { x: 0, v: 0 }
-  let me = null,
+  let me: Follow | null = null,
     fresh = true
   const far = () => {
     const asp = cam.aspect
@@ -85,7 +103,8 @@ export function createEye(cam) {
     follow(man) {
       me = man
     },
-    look(real) {
+    look(real: number) {
+      if (!me) throw new Error('A roaming camera needs a subject')
       const tall = cam.aspect < 0.8,
         fov = tall ? 48 : 38,
         to = [me.x + (me.vx || 0) * 0.28, me.y, me.z + (me.vz || 0) * 0.12]

@@ -1,32 +1,43 @@
-// @ts-nocheck
+import type { BufferGeometry, Group, WebGLState, CullFace } from 'three'
+import type { Drawer } from './patches.ts'
 import * as THREE from 'three'
 
-const TURNS = { leather: 0, metal: 0, hair: 0, cloth: 1 },
+interface DrawState extends Pick<WebGLState, 'setMaterial' | 'setCullFace'> {
+  buffers: { depth: Pick<WebGLState['buffers']['depth'], 'setFunc'> }
+}
+interface Renderer extends Required<Pick<Drawer, 'renderBufferDirect'>> {
+  state: DrawState
+}
+
+const TURNS: Partial<Record<string, number>> = { leather: 0, metal: 0, hair: 0, cloth: 1 },
   SORTED = ['skin', 'cloth', 'leather'],
   STEP = 0.01,
   touch = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches
-export function early(group, sort = !touch()) {
+export function early(group: Group, sort = !touch()): void {
   group.traverse((o) => {
-    if (!o.isMesh || o.material.transparent) return
+    if (!(o instanceof THREE.Mesh)) return
+    const mesh: THREE.Mesh = o
+    const material = mesh.material
+    if (!Array.isArray(material) && material.transparent) return
     if (o.renderOrder === 0) {
       const kind = o.name.split('_')[0]
       o.renderOrder = -1 + (TURNS[kind] ?? 2) * STEP
-      if (sort && SORTED.includes(kind)) nearFirst(o.geometry)
+      if (sort && SORTED.includes(kind)) nearFirst(mesh.geometry)
     }
-    if (sort && o.material.side === THREE.DoubleSide) o.material.userData.fronts = true
+    if (sort && !Array.isArray(material) && material.side === THREE.DoubleSide) material.userData.fronts = true
   })
 }
 
 const BANDS = 64
-export function nearFirst(g) {
+export function nearFirst(g: BufferGeometry): void {
   const old = g.index?.array,
     p = g.attributes.position
-  if (!old || g.groups.length || p.isInterleavedBufferAttribute || p.itemSize !== 3) return
+  if (!old || g.groups.length || p instanceof THREE.InterleavedBufferAttribute || p.itemSize !== 3) return
   const z = p.array,
     n = old.length / 3,
     key = new Uint8Array(n),
     at = new Uint32Array(BANDS + 1),
-    out = new old.constructor(old.length)
+    out = old.slice()
   for (let i = 0, o = 0; i < n; i++, o += 3)
     at[
       (key[i] = Math.floor(
@@ -46,16 +57,16 @@ export function nearFirst(g) {
   g.setIndex(new THREE.BufferAttribute(out, 1))
 }
 
-export function frontsFirst(renderer) {
-  const draw = renderer.renderBufferDirect
-  let face = THREE.CullFaceNone,
-    state = null
+export function frontsFirst(renderer: Renderer): void {
+  const draw = renderer.renderBufferDirect.bind(renderer)
+  let face: CullFace = THREE.CullFaceNone,
+    state: DrawState | null = null
   const meet = () => {
     if (state === renderer.state) return
     const own = (state = renderer.state),
-      set = own.setMaterial
-    own.setMaterial = (material, turned) => {
-      set(material, turned)
+      set = own.setMaterial.bind(own)
+    own.setMaterial = (material, turned, clips) => {
+      set(material, turned, clips)
       if (face === THREE.CullFaceNone) return
       own.setCullFace(face)
       if (face === THREE.CullFaceFront) own.buffers.depth.setFunc(THREE.LessDepth)
@@ -70,7 +81,7 @@ export function frontsFirst(renderer) {
       for (face of [THREE.CullFaceBack, THREE.CullFaceFront]) draw(camera, scene, geometry, material, object, group)
     } finally {
       face = THREE.CullFaceNone
-      state.setCullFace(THREE.CullFaceBack)
+      renderer.state.setCullFace(THREE.CullFaceBack)
     }
   }
 }

@@ -835,6 +835,8 @@ const HITS = {
 }
 
 export class Xray {
+  declare gone: boolean
+  declare building?: boolean
   constructor(body, kit, renderer, quality) {
     Object.assign(this, { body, low: quality === 'low' })
     this.amount = 0
@@ -856,7 +858,7 @@ export class Xray {
     }
     this.glsl = CHAPTERS
   }
-  preload(bite = 5, rest = null) {
+  preload(bite = 5, rest: (() => Promise<void>) | null = null) {
     if (this.again > performance.now()) return Promise.resolve(this)
     return (this.ready ||= load().then(
       async (src) => {

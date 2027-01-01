@@ -186,7 +186,13 @@ const LIMBS = [
 ]
 const LOW = 0.34
 
-export function createFx({ renderer, quality = 'high', base, paved } = {}) {
+interface FxOptions {
+  renderer?: THREE.WebGLRenderer
+  quality?: string
+  base?: string
+  paved?: string
+}
+export function createFx({ renderer, quality = 'high', base, paved }: FxOptions = {}) {
   if (globalThis.matchMedia?.('(pointer: coarse)').matches) quality = 'low'
   const v3 = () => new THREE.Vector3(),
     r = chance(4711),

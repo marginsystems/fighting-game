@@ -28,10 +28,18 @@ Stored preferences and replay files cross a trust boundary. The readers check ke
 
 The advice listener still receives the same event subset. Forwarding the growth of a projectile could give a new coaching tip. Consider that separately so the timing of current prompts stays the same.
 
+## View, camera and preparation
+
+The world used to prepare fighter materials in the same module that passed a match to the camera and renderer. The world now owns the frame and the camera targets. A separate preparation queue compiles materials, warms the depth passes and restores temporary visibility and render targets when drawing fails. Texture discovery distinguishes data textures, fighter images and arena resources. A texture attached to a render target stays with that target.
+
+The shader queue needs to call browser timers with their original receiver. The queue now uses a wrapper, and the tests exercise real Three.js meshes and materials. The startup check distinguishes erased type imports from runtime dependencies so a type alone cannot make a fighter load at the title screen.
+
+The high quality post-processing path still requests four samples. The lighter path requests two. These are requested settings. The graphics driver determines what is available.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Check the menu, audio and rendering implementations against their controller interfaces. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.
+Check the menu and audio implementations against their controller interfaces. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.

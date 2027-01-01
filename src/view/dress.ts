@@ -1,0 +1,283 @@
+import type { FighterBody } from '../fighter/cast.ts'
+import type { World } from './world.ts'
+import { breath, next, sent, through } from '../fighter/actor/steps.ts'
+import * as THREE from 'three'
+import { leaves } from './skills.ts'
+import { pictures } from './resources.ts'
+
+type Rest = () => Promise<void>
+type Wearing = FighterBody & { craft: NonNullable<FighterBody['craft']> }
+interface Waiting {
+  b: Wearing
+  go(ready: boolean): void
+  stop(error: unknown): void
+}
+interface Dressing {
+  dress(bodies: FighterBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
+  harden(): Promise<void>
+  kindle(): boolean
+  beforeRender(draw: (real: number) => void): void
+  dispose(): void
+}
+type Layer = 'inside' | 'fire' | 'wounds'
+const DEEP: Layer[] = ['inside', 'fire']
+function effect(b: FighterBody, part: Layer) {
+  if (part === 'inside') return 'inside' in b ? b.inside : null
+  return 'fire' in b ? b[part] : null
+}
+const building = (layer: ReturnType<typeof effect>) => !!layer && 'building' in layer && !!layer.building
+const warn = (e: unknown) => console.warn('fighter preparation', e)
+export function createDressing(current: () => World, tiny: () => THREE.WebGLRenderTarget): Dressing {
+  async function dress(bodies: FighterBody[], wanted: () => boolean, free: Rest | null = null) {
+    const world = current(),
+      { ahead, gl, scene, director, post, fx } = world,
+      pause = async () => {
+        await breath()
+        await free?.()
+      },
+      room = new THREE.WebGLRenderTarget(8, 8),
+      late = (on: boolean) => {
+        for (const b of bodies)
+          for (const part of DEEP) {
+            const layer = effect(b, part)
+            if (layer) Object.assign(layer, { building: on })
+          }
+      }
+    let later = false
+    const unseen = (part: Layer) =>
+      ahead.dry(() => {
+        const old = gl.getRenderTarget(),
+          guests = bodies.filter((b) => b.group.parent !== scene)
+        for (const b of guests) {
+          scene.add(b.group)
+          post.motion?.add(b.group)
+        }
+        try {
+          for (const b of bodies) effect(b, part)?.warm?.(true)
+          for (const b of guests) b.update(0, 0)
+          post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: room })
+        } finally {
+          for (const b of bodies) effect(b, part)?.warm?.(false)
+          for (const b of guests) {
+            post.motion?.drop(b.group)
+            scene.remove(b.group)
+          }
+          gl.setRenderTarget(old)
+        }
+      })
+    const deep = async (go: () => boolean, rest: Rest) => {
+      for (const b of bodies) {
+        await rest()
+        if ('inside' in b) await b.inside.preload(5, rest)
+      }
+      for (const part of DEEP) {
+        await rest()
+        bodies = bodies.filter((b) => !('inside' in b && b.inside.gone))
+        if (!go()) return
+        late(false)
+        try {
+          await unseen(part)
+        } finally {
+          late(true)
+        }
+      }
+    }
+    const after = async () => {
+      const rest = async () => {
+        while (world.room === 0 && !over) await new Promise((go) => setTimeout(go, 150))
+        if (world.room === 1) await next()
+      }
+      world.laying = (world.laying || 0) + 1
+      try {
+        await new Promise((go) => setTimeout(go, 60))
+        await deep(() => !over && bodies.length > 0, rest)
+        await ahead.ready(null, null, 200)
+      } catch (e) {
+        console.warn('a finisher without a look inside:', e)
+      } finally {
+        world.laying--
+        late(false)
+        room.dispose()
+      }
+    }
+    try {
+      await unseen('wounds')
+      const first = (gl.info.programs ?? []).slice()
+      if (free)
+        for (const b of bodies) {
+          await pause()
+          if ('inside' in b) await b.inside.preload()
+        }
+      for (const t of pictures(
+        bodies.map((b) => b.group),
+        'fighter',
+      )) {
+        await pause()
+        if (!wanted()) return
+        await through(sent(gl, t))
+      }
+      if (free)
+        for (const part of DEEP) {
+          await pause()
+          if (!wanted()) return
+          await unseen(part)
+        }
+      late(true)
+      await ahead.ready(null, first)
+      if (free)
+        setTimeout(
+          () =>
+            void ahead
+              .ready(null, null, 200)
+              .catch(() => {})
+              .finally(() => late(false)),
+          400,
+        )
+      else {
+        later = true
+        void after().catch(warn)
+      }
+    } catch (e) {
+      late(false)
+      console.warn('a newcomer comes unprepared:', e)
+    } finally {
+      if (!later) room.dispose()
+    }
+  }
+  const wear: Waiting[] = []
+  let over = false
+  const inRing = (b: FighterBody) => !over && current().cast.find((h) => h.body === b),
+    double = (b: FighterBody) => current().skills.statue.find((s) => s?.body === b),
+    inStone = (b: Wearing) => new Set([...b.craft.of(), ...(double(b)?.shadows() || [])])
+  function dressed(b: Wearing, draw: () => void) {
+    const { gl } = current(),
+      s = double(b),
+      seen = s?.group.visible ?? false,
+      old = gl.getRenderTarget()
+    b.craft.wear(true)
+    if (s) {
+      s.throws(true)
+      s.group.visible = true
+    }
+    if ('lamps' in b) b.lamps.ready(b)
+    try {
+      draw()
+    } finally {
+      b.craft.wear(false)
+      if (s) {
+        s.throws(s.rich)
+        s.group.visible = seen
+      }
+      if ('lamps' in b) b.lamps.ready(b)
+      gl.setRenderTarget(old)
+    }
+  }
+  async function harden() {
+    const world = current(),
+      { cast, gl, post, scene, director, fx } = world
+    if (over || !cast.some((h) => leaves(h.id))) return
+    const { ahead } = world,
+      todo = cast.map((h) => h.body).filter((b): b is Wearing => !!b.craft && !b.craft.ready && !b.craft.building)
+    if (!todo.length) return
+    const room = new THREE.WebGLRenderTarget(8, 8),
+      before = new Set(gl.info.programs)
+    let fine = false
+    const gone = new Set<Wearing>()
+    for (const b of todo) b.craft.building = true
+    try {
+      for (const b of todo) {
+        let h
+        do await breath()
+        while ((h = inRing(b)) && (b.craft.on || !b.group.visible || (leaves(h.id) && !double(b))))
+        if (h)
+          await ahead.dry(() =>
+            ahead.rush(() =>
+              dressed(b, () =>
+                post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: room }),
+              ),
+            ),
+          )
+        else gone.add(b)
+      }
+      await ahead.ready(
+        null,
+        (gl.info.programs ?? []).filter((p) => !before.has(p)),
+        60,
+      )
+      for (const b of todo)
+        if (!gone.has(b) && inRing(b) && (await new Promise<boolean>((go, stop) => wear.push({ b, go, stop }))))
+          b.craft.ready = true
+      fine = true
+    } catch (e) {
+      console.warn('stone stays grey:', e)
+    } finally {
+      for (const b of todo) b.craft.building = false
+      room.dispose()
+    }
+    if (fine) void harden().catch(warn)
+  }
+  let lit: FighterBody | null = null
+  function kindle() {
+    const world = current(),
+      { cast, gl, post, scene, director, fx } = world
+    const b = cast
+      .map((h) => h.body)
+      .find((b) => !b.kindled && 'inside' in b && !DEEP.some((k) => building(effect(b, k))))
+    if (!b || over || cast.some((h) => 'fire' in h.body && h.body.fire.on)) return false
+    const { ahead } = world,
+      old = gl.getRenderTarget()
+    if (lit !== b) {
+      lit = b
+      ahead.met(scene)
+    }
+    const nook = tiny()
+    let behind = 0
+    try {
+      for (const part of DEEP) {
+        const layer = effect(b, part)
+        if (!layer) continue
+        layer.warm(true)
+        try {
+          if (
+            ahead.some(
+              () =>
+                post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: nook }),
+              1,
+            )
+          )
+            return true
+          behind += ahead.behind
+        } finally {
+          layer.warm(false)
+        }
+      }
+      b.kindled = !behind
+    } catch (e) {
+      b.kindled = true
+      console.warn('a finisher will stop for a moment:', e)
+    } finally {
+      gl.setRenderTarget(old)
+    }
+    return false
+  }
+  function beforeRender(draw: (real: number) => void) {
+    const one = wear[0]
+    if (one && !inRing(one.b)) {
+      wear.shift()
+      one.go(false)
+    } else if (one && !one.b.craft.on && one.b.group.visible) {
+      wear.shift()
+      try {
+        dressed(one.b, () => current().ahead.only(inStone(one.b), () => draw(0)))
+        one.go(true)
+      } catch (e) {
+        one.stop(e)
+      }
+    }
+  }
+  function dispose() {
+    over = true
+    for (const one of wear.splice(0)) one.go(false)
+  }
+  return { dress, harden, kindle, beforeRender, dispose }
+}

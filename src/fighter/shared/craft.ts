@@ -131,6 +131,10 @@ export function harden(m, on) {
   m.needsUpdate = true
 }
 class Hard {
+  declare ready: boolean
+  declare building: boolean
+  declare on: boolean
+  declare of: () => THREE.MeshPhysicalMaterial[]
   constructor(of, k) {
     this.of = of
     this.k = k

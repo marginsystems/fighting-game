@@ -1,4 +1,6 @@
 // @ts-nocheck
+import type { Human, BoneTransform } from '../anim/bones.ts'
+import type { BodyUniforms, SkinMesh } from './shared/uniforms.ts'
 import * as THREE from 'three'
 import { loadBody } from './shared/load.ts'
 import { roundBody } from './shared/refine.ts'
@@ -55,7 +57,36 @@ function standing({ bones }) {
   return { p, q: bones.map(() => Q0) }
 }
 
+export interface ModelOptions {
+  renderer: THREE.WebGLRenderer
+  quality?: string
+  url?: string
+}
+export interface BodyHit {
+  at?: number[]
+  dir?: number
+  power?: number
+  kind?: string
+}
+export interface RenderBody {
+  who: string
+  bones: BoneTransform[]
+  parts: { geometry: THREE.BufferGeometry; kind: string; grown?: unknown }[]
+  meshes: SkinMesh[]
+  group: THREE.Group
+  shade: THREE.Group
+  pose: Float32Array
+  u: BodyUniforms
+  act: Face
+  lamps: Lamps
+  craft: Craft
+  fire: Burn
+  wounds: Hurt
+}
+interface Fighter extends RenderBody {}
 class Fighter {
+  declare skeleton: Human
+  declare plainBones: THREE.Skeleton
   constructor({ who, skeleton, renderer, quality, look, kit, body }) {
     Object.assign(this, {
       who,
@@ -369,7 +400,7 @@ class Fighter {
     if (l < 0.05 || d[0] < 0) return [0, 0]
     return [Math.atan2(d[2], d[0]), Math.asin(clamp(d[1] / l, -1, 1))]
   }
-  hurt(e = {}) {
+  hurt(e: BodyHit = {}) {
     const { power = 0.5 } = e
     this.act.react('pain', clamp(0.45 + power * 0.6), 0.25 + power * 0.45)
     this.act.flinch(clamp(power))

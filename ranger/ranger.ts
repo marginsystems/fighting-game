@@ -213,9 +213,9 @@ interface Locator {
   where?: (name: string) => Vec3 | undefined
 }
 
-interface Driver<A extends Timeline> extends ClipState {
+interface Driver<A extends Timeline, Id extends string | number> extends ClipState {
   who: 'sable'
-  id: string | number
+  id: Id
   face: number
   mocap: false
   anim: A
@@ -240,10 +240,10 @@ interface Driver<A extends Timeline> extends ClipState {
   champion?: boolean
   primed?: number
   roams?: RigWalk | null
-  choose: (h: Driver<A>, f: Fighter, a: number, df: number, foe: Fighter, freeze?: number) => ClipChoice
+  choose: (h: Driver<A, Id>, f: Fighter, a: number, df: number, foe: Fighter, freeze?: number) => ClipChoice
 }
 
-export function driver<A extends Timeline>(id: string | number, anim: A, body: Locator): Driver<A> {
+export function driver<A extends Timeline, Id extends string | number>(id: Id, anim: A, body: Locator): Driver<A, Id> {
   return {
     who: 'sable',
     id,

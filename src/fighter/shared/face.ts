@@ -71,6 +71,8 @@ export function ballOf(at, mid, r) {
 }
 
 export class Face {
+  declare mood: string
+  declare flash: { name: string; amount: number; t: number } | null
   constructor(meshes, seed = 1, own = {}) {
     this.moods = { ...MOODS, ...own }
     this.meshes = meshes.filter((m) => m.dict)

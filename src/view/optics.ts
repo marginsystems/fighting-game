@@ -1,19 +1,45 @@
-// @ts-nocheck
+import type { PerspectiveCamera, Plane, Scene, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three'
 import * as THREE from 'three'
-import { patches } from './patches.ts'
+import { patches, type Drawer, type Patches } from './patches.ts'
 import { unseen, witness } from './unseen.ts'
 
 export const NO_MIRROR = 3
 
+interface Formats {
+  RGBA16F: number
+  DEPTH_COMPONENT24: number
+  RENDERBUFFER: number
+  SAMPLES: number
+  getInternalformatParameter(target: number, format: number, kind: number): unknown
+}
+export interface OpticalRenderer extends Drawer, Pick<WebGLRenderer, 'clear' | 'setRenderTarget' | 'render'> {
+  shadowMap: Pick<WebGLRenderer['shadowMap'], 'autoUpdate'>
+  getContext(): ReturnType<NonNullable<Drawer['getContext']>> & (Formats | { getInternalformatParameter?: never })
+}
 export class Optics {
-  constructor(gl, { samples = 4, light = false } = {}) {
+  declare gl: OpticalRenderer
+  declare patches: Patches | null
+  declare samples: number
+  declare light: boolean
+  declare scale: number
+  declare main: WebGLRenderTarget
+  declare mirror: WebGLRenderTarget
+  declare eye: PerspectiveCamera
+  declare dir: Vector3
+  declare floor: Plane
+  declare cut: Plane
+  declare edge: Vector4
+  declare far: Vector4
+  constructor(gl: OpticalRenderer, { samples = 4, light = false }: { samples?: number; light?: boolean } = {}) {
     this.gl = gl
     witness(gl)
     const c = gl.getContext(),
-      can = (n) =>
-        [c.RGBA16F, c.DEPTH_COMPONENT24].every((f) =>
-          Array.from(c.getInternalformatParameter(c.RENDERBUFFER, f, c.SAMPLES) || []).includes(n),
-        )
+      can = (n: number) =>
+        !!c.getInternalformatParameter &&
+        [c.RGBA16F, c.DEPTH_COMPONENT24].every((format) => {
+          const samples: unknown = c.getInternalformatParameter(c.RENDERBUFFER, format, c.SAMPLES)
+          return (samples instanceof Int32Array || Array.isArray(samples)) && samples.includes(n)
+        })
     this.samples = samples && can(samples) ? samples : light && can(4) ? 4 : 0
     this.light = light
     this.scale = samples && !this.samples && !light ? 2 : 1
@@ -38,53 +64,62 @@ export class Optics {
     this.edge = new THREE.Vector4()
     this.far = new THREE.Vector4()
   }
-  size(w, h, slow = false) {
+  size(w: number, h: number, slow = false): void {
     this.main.setSize(w * this.scale, h * this.scale)
     const k = this.light || slow ? 2 : 1
     this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k))
   }
-  draw(scene, cam, ground) {
+  draw(scene: Scene, cam: PerspectiveCamera, ground: { visible: boolean } | null): void {
     const gl = this.gl
     cam.layers.enable(NO_MIRROR)
-    if (ground) {
-      const e = this.eye,
-        seen = ground.visible,
-        auto = gl.shadowMap.autoUpdate
-      e.copy(cam, false)
-      e.layers.set(0)
-      cam.getWorldPosition(e.position)
-      e.position.y *= -1
-      cam.getWorldDirection(this.dir)
-      this.dir.y *= -1
-      e.up.setFromMatrixColumn(cam.matrixWorld, 1)
-      e.up.x *= -1
-      e.up.z *= -1
-      e.lookAt(this.dir.add(e.position))
-      this.lean(e)
-      this.patches?.before([e, cam])
-      ground.visible = false
-      gl.setRenderTarget(this.mirror)
-      gl.clear()
-      unseen(scene, e, () => gl.render(scene, e))
-      ground.visible = seen
-      gl.shadowMap.autoUpdate = false
-      const moves = scene.matrixWorldAutoUpdate
-      scene.matrixWorldAutoUpdate = false
-      gl.setRenderTarget(this.main)
-      gl.clear()
-      gl.render(scene, cam)
-      gl.shadowMap.autoUpdate = auto
-      scene.matrixWorldAutoUpdate = moves
-    } else {
-      cam.updateMatrixWorld()
-      this.patches?.before([cam])
-      gl.setRenderTarget(this.main)
-      gl.clear()
-      gl.render(scene, cam)
+    try {
+      if (ground) {
+        const e = this.eye,
+          seen = ground.visible,
+          auto = gl.shadowMap.autoUpdate
+        e.copy(cam, false)
+        e.layers.set(0)
+        cam.getWorldPosition(e.position)
+        e.position.y *= -1
+        cam.getWorldDirection(this.dir)
+        this.dir.y *= -1
+        e.up.setFromMatrixColumn(cam.matrixWorld, 1)
+        e.up.x *= -1
+        e.up.z *= -1
+        e.lookAt(this.dir.add(e.position))
+        this.lean(e)
+        this.patches?.before([e, cam])
+        ground.visible = false
+        try {
+          gl.setRenderTarget(this.mirror)
+          gl.clear()
+          unseen(scene, e, () => gl.render(scene, e))
+        } finally {
+          ground.visible = seen
+        }
+        const moves = scene.matrixWorldAutoUpdate
+        gl.shadowMap.autoUpdate = false
+        scene.matrixWorldAutoUpdate = false
+        try {
+          gl.setRenderTarget(this.main)
+          gl.clear()
+          gl.render(scene, cam)
+        } finally {
+          gl.shadowMap.autoUpdate = auto
+          scene.matrixWorldAutoUpdate = moves
+        }
+      } else {
+        cam.updateMatrixWorld()
+        this.patches?.before([cam])
+        gl.setRenderTarget(this.main)
+        gl.clear()
+        gl.render(scene, cam)
+      }
+    } finally {
+      this.patches?.after()
     }
-    this.patches?.after()
   }
-  lean(e) {
+  lean(e: PerspectiveCamera): void {
     e.updateMatrixWorld()
     const { cut, edge, far } = this,
       m = e.projectionMatrix,
@@ -99,8 +134,8 @@ export class Optics {
     k[14] = edge.w
     e.projectionMatrixInverse.copy(m).invert()
   }
-  dispose() {
-    this.main.depthTexture.dispose()
+  dispose(): void {
+    this.main.depthTexture?.dispose()
     this.main.dispose()
     this.mirror.dispose()
   }

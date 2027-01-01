@@ -116,39 +116,39 @@ const EDGES = 0.44,
 const LOGO = 0.42
 
 export class Director {
-  shot: CameraTake | null
-  focus: Vec3 | null
-  out: { from: CameraShot; blend: number } | null
-  from: CameraShot
-  now: CameraShot
-  calm_: CameraShot
+  declare shot: CameraTake | null
+  declare focus: Vec3 | null
+  declare out: { from: CameraShot; blend: number } | null
+  declare from: CameraShot
+  declare now: CameraShot
+  declare calm_: CameraShot
   base: CameraLook | null = null
-  spot: Spot | null
-  down: Knock | null
-  arc: Arc | null
-  swung: number
-  brow: number
-  cam: PerspectiveCamera
-  x: SpringAxis
-  y: SpringAxis
-  d: SpringAxis
-  push: SpringAxis
-  kickX: SpringAxis
-  kickY: SpringAxis
-  tilt: SpringAxis
-  near: SpringAxis
-  lead: SpringAxis
-  heat: SpringAxis
-  fly: SpringAxis
-  aside: number
-  beside: SpringAxis
-  trauma: number
-  t: number
-  mix: number
-  calm: number
-  aim: number
-  chain: { k: number; dir: number; left: number }
-  least: number
+  declare spot: Spot | null
+  declare down: Knock | null
+  declare arc: Arc | null
+  declare swung: number
+  declare brow: number
+  declare cam: PerspectiveCamera
+  declare x: SpringAxis
+  declare y: SpringAxis
+  declare d: SpringAxis
+  declare push: SpringAxis
+  declare kickX: SpringAxis
+  declare kickY: SpringAxis
+  declare tilt: SpringAxis
+  declare near: SpringAxis
+  declare lead: SpringAxis
+  declare heat: SpringAxis
+  declare fly: SpringAxis
+  declare aside: number
+  declare beside: SpringAxis
+  declare trauma: number
+  declare t: number
+  declare mix: number
+  declare calm: number
+  declare aim: number
+  declare chain: { k: number; dir: number; left: number }
+  declare least: number
   private readonly v = new THREE.Vector3()
   constructor(aspect = 16 / 9) {
     this.brow = 0.06

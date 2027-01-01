@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { DepthTexture, Object3D } from 'three'
+import type { Group, Matrix4, PerspectiveCamera, Scene, ShaderMaterial, WebGLRenderTarget } from 'three'
 import * as THREE from 'three'
 
 const SKIN = {
@@ -36,10 +37,49 @@ const AROUND = `
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tSrc; uniform vec2 uPix;
 void main() { ivec2 a = ivec2(gl_FragCoord.xy), s = textureSize(tSrc, 0) - 1; vec2 m = vec2(0.); float l = -1.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 v = texelFetch(tSrc, clamp(a + ivec2(x, y), ivec2(0), s), 0).xy; float d = dot(v * uPix, v * uPix); if (d > l) { l = d; m = v; } } o = vec4(m, 0., 1.); }`
 
+interface Part {
+  m: THREE.SkinnedMesh
+  model: Matrix4
+  old: THREE.DataTexture | null
+  release(): void
+}
+interface Actor {
+  group: Group
+  list: Part[]
+}
+interface Thing {
+  model: Matrix4
+  drawn?: boolean
+}
+type Draw = (shader: ShaderMaterial, target: WebGLRenderTarget) => void
+export interface MotionRenderer {
+  autoClear: boolean
+  setRenderTarget(target: WebGLRenderTarget): void
+  clear(): void
+  render(scene: Scene, cam: PerspectiveCamera): void
+}
 export class Motion {
-  constructor(gl) {
+  get tracked(): number {
+    return this.things.size
+  }
+  declare private readonly gl: MotionRenderer
+  private actors: Actor[] = []
+  private readonly things = new Map<Object3D, Thing>()
+  private readonly pix = new THREE.Vector2()
+  private readonly near = new THREE.Vector2()
+  private readonly inverse = new THREE.Matrix4()
+  declare was: Matrix4
+  declare vp: Matrix4
+  declare fresh: boolean
+  declare skin: ShaderMaterial
+  declare room: ShaderMaterial
+  declare tile: ShaderMaterial
+  declare around: ShaderMaterial
+  declare map: WebGLRenderTarget
+  declare tiles: WebGLRenderTarget[]
+  declare stand: Scene
+  constructor(gl: MotionRenderer) {
     this.gl = gl
-    this.actors = []
     this.was = new THREE.Matrix4()
     this.vp = new THREE.Matrix4()
     this.fresh = true
@@ -48,7 +88,7 @@ export class Motion {
       side: THREE.DoubleSide,
       uniforms: { uWasView: { value: this.was }, uWasModel: { value: new THREE.Matrix4() }, tWas: { value: null } },
     })
-    const mat = (f, u) =>
+    const mat = (f: string, u: Record<string, { value: unknown }>) =>
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
         vertexShader: FULL,
@@ -59,15 +99,15 @@ export class Motion {
       })
     this.room = mat(ROOM, {
       tDepth: { value: null },
-      uBack: { value: new THREE.Matrix4() },
+      uBack: { value: this.inverse },
       uWasView: { value: this.was },
-      uNear: { value: new THREE.Vector2() },
+      uNear: { value: this.near },
     })
     this.skin.uniforms.tDepth = this.room.uniforms.tDepth
     this.skin.uniforms.uNear = this.room.uniforms.uNear
-    this.tile = mat(TILE, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() }, uN: { value: 16 } })
-    this.around = mat(AROUND, { tSrc: { value: null }, uPix: { value: new THREE.Vector2() } })
-    const o = {
+    this.tile = mat(TILE, { tSrc: { value: null }, uPix: { value: this.pix }, uN: { value: 16 } })
+    this.around = mat(AROUND, { tSrc: { value: null }, uPix: { value: this.pix } })
+    const o: THREE.RenderTargetOptions = {
       type: THREE.HalfFloatType,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -75,9 +115,8 @@ export class Motion {
     }
     this.map = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true })
     this.tiles = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false }))
-    this.things = new Map()
-    this.skin.onBeforeRender = (r, scene, cam, geometry, m) => {
-      if (m.isSkinnedMesh) return
+    this.skin.onBeforeRender = (_renderer, _scene, _cam, _geometry, m) => {
+      if (m instanceof THREE.SkinnedMesh) return
       let a = this.things.get(m)
       if (!a || a.model.determinant() * m.matrixWorld.determinant() < 0)
         this.things.set(m, (a = { model: m.matrixWorld.clone() }))
@@ -89,39 +128,50 @@ export class Motion {
     this.stand.overrideMaterial = this.skin
     this.stand.matrixWorldAutoUpdate = false
   }
-  size(w, h) {
+  size(w: number, h: number): void {
     const a = Math.ceil(w / 2),
       b = Math.ceil(h / 2)
     this.map.setSize(a, b)
     for (const t of this.tiles) t.setSize(Math.ceil(a / 16), Math.ceil(b / 16))
-    this.tile.uniforms.uPix.value.set(w, h)
-    this.around.uniforms.uPix.value.set(w, h)
+    this.pix.set(w, h)
   }
-  add(group) {
+  add(group: Group): void {
     if (this.actors.some((a) => a.group === group)) return
-    const list = []
+    const list: Part[] = []
     group.traverse((m) => {
-      if (!m.isSkinnedMesh || m.userData.noBlur) return
-      const a = { m, model: new THREE.Matrix4(), old: null, bones: null },
-        before = m.onBeforeRender
-      list.push(a)
-      m.onBeforeRender = (...x) => {
-        if (x[4] === this.skin) {
-          this.skin.uniforms.uWasModel.value = a.model
-          this.skin.uniforms.tWas.value = a.old
-          this.skin.uniformsNeedUpdate = true
-        } else before.apply(m, x)
+      if (!(m instanceof THREE.SkinnedMesh) || m.userData.noBlur) return
+      const before = m.onBeforeRender
+      const part: Part = {
+        m,
+        model: new THREE.Matrix4(),
+        old: null,
+        release() {
+          if (m.onBeforeRender === capture) m.onBeforeRender = before
+          part.old?.dispose()
+        },
       }
+      const capture: Object3D['onBeforeRender'] = (...args) => {
+        if (args[4] === this.skin) {
+          this.skin.uniforms.uWasModel.value = part.model
+          this.skin.uniforms.tWas.value = part.old
+          this.skin.uniformsNeedUpdate = true
+        } else before.apply(m, args)
+      }
+      m.onBeforeRender = capture
+      list.push(part)
     })
     this.actors.push({ group, list })
   }
-  drop(group) {
-    this.actors = this.actors.filter((a) => a.group !== group || a.list.forEach((x) => x.old?.dispose()))
+  drop(group: Group): void {
+    const index = this.actors.findIndex((actor) => actor.group === group)
+    if (index < 0) return
+    const [actor] = this.actors.splice(index, 1)
+    for (const part of actor.list) part.release()
   }
-  cut() {
+  cut(): void {
     this.fresh = true
   }
-  draw(cam, depth, full) {
+  draw(cam: PerspectiveCamera, depth: DepthTexture | null, full: Draw): void {
     const gl = this.gl,
       clear = gl.autoClear
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
@@ -153,28 +203,26 @@ export class Motion {
       }
     const u = this.room.uniforms
     u.tDepth.value = depth
-    u.uBack.value.copy(this.vp).invert()
-    u.uNear.value.set(cam.near, cam.far)
-    gl.autoClear = false
-    gl.setRenderTarget(this.map)
-    gl.clear()
-    full(this.room, this.map)
+    this.inverse.copy(this.vp).invert()
+    this.near.set(cam.near, cam.far)
     const mask = cam.layers.mask
-    for (const { group } of this.actors)
-      if (group.visible) {
-        const up = group.parent
-        this.stand.children.push(group)
-        group.parent = up
-      }
-    gl.setRenderTarget(this.map)
-    gl.render(this.stand, cam)
-    this.stand.children.length = 0
-    cam.layers.mask = mask
-    this.tile.uniforms.tSrc.value = this.map.texture
-    full(this.tile, this.tiles[0])
-    this.around.uniforms.tSrc.value = this.tiles[0].texture
-    full(this.around, this.tiles[1])
-    gl.autoClear = clear
+    gl.autoClear = false
+    try {
+      gl.setRenderTarget(this.map)
+      gl.clear()
+      full(this.room, this.map)
+      for (const { group } of this.actors) if (group.visible) this.stand.children.push(group)
+      gl.setRenderTarget(this.map)
+      gl.render(this.stand, cam)
+      this.tile.uniforms.tSrc.value = this.map.texture
+      full(this.tile, this.tiles[0])
+      this.around.uniforms.tSrc.value = this.tiles[0].texture
+      full(this.around, this.tiles[1])
+    } finally {
+      this.stand.children.length = 0
+      cam.layers.mask = mask
+      gl.autoClear = clear
+    }
     for (const { list } of this.actors)
       for (const a of list)
         if (a.old) {
@@ -190,11 +238,12 @@ export class Motion {
     this.was.copy(this.vp)
     this.fresh = false
   }
-  dispose() {
+  dispose(): void {
     this.things.clear()
     this.map.dispose()
     for (const t of this.tiles) t.dispose()
     for (const m of [this.skin, this.room, this.tile, this.around]) m.dispose()
-    for (const { list } of this.actors) for (const a of list) a.old?.dispose()
+    for (const { list } of this.actors) for (const a of list) a.release()
+    this.actors.length = 0
   }
 }

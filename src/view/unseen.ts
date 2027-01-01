@@ -1,12 +1,14 @@
-// @ts-nocheck
+import type { Object3D, BufferGeometry, Material, Matrix4, PerspectiveCamera, Plane, Scene } from 'three'
+import type { Drawer } from './patches.ts'
+import { isRecord } from '../data.ts'
 import * as THREE from 'three'
 
 const ROOM = 0.22,
-  balls = new WeakMap(),
+  balls = new WeakMap<BufferGeometry, Float32Array>(),
   view = new THREE.Frustum(),
   at = new THREE.Matrix4()
 
-export function ballsOf(g) {
+export function ballsOf(g: BufferGeometry): Float32Array {
   let b = balls.get(g)
   if (b) return b
   const at = g.attributes,
@@ -14,8 +16,8 @@ export function ballsOf(g) {
     J = at.skinIndex.array,
     W = at.skinWeight.array,
     n = at.position.count,
-    box = [],
-    out = []
+    box: Float64Array[] = [],
+    out: number[] = []
   for (let i = 0; i < n; i++) {
     const x = p[i * 3],
       y = p[i * 3 + 1],
@@ -54,7 +56,7 @@ export function ballsOf(g) {
   return b
 }
 
-export function outside(list, pose, world, planes) {
+export function outside(list: Float32Array, pose: Float32Array, world: Matrix4, planes: Plane[]): boolean {
   const n = pose.length / 16,
     m = world.elements
   for (const {
@@ -92,52 +94,74 @@ export function outside(list, pose, world, planes) {
   return false
 }
 
-const met = new WeakMap(),
-  stamp = (m) => m.id * 65536 + m.version
+const met = new WeakMap<Object3D, Material>(),
+  versions = new WeakMap<Object3D, number>()
 let here = false
-const shades = new Set()
-export function forget(gl) {
+const shades = new Set<Material>()
+export function forget(gl: { properties: { get(material: Material): unknown } }): void {
   for (const m of shades) {
-    const u = gl.properties.get(m).uniforms || {}
-    for (const k of ['map', 'alphaMap', 'displacementMap']) if (u[k]) u[k].value = null
+    const props = gl.properties.get(m)
+    if (!isRecord(props) || !isRecord(props.uniforms)) continue
+    for (const k of ['map', 'alphaMap', 'displacementMap']) {
+      const value = props.uniforms[k]
+      if (isRecord(value)) value.value = null
+    }
   }
   shades.clear()
 }
-export function witness(gl) {
+export function witness(gl: Pick<Drawer, 'renderBufferDirect'>): void {
   const real = gl.renderBufferDirect
   if (!real) return
   gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => {
     real.call(gl, cam, scene, geometry, material, object, group)
-    if (here && object) met.set(object, stamp(material))
-    if (material.isMeshDepthMaterial && object?.customDepthMaterial !== material) shades.add(material)
+    if (here && object) {
+      met.set(object, material)
+      versions.set(object, material.version)
+    }
+    if (material instanceof THREE.MeshDepthMaterial && object?.customDepthMaterial !== material) shades.add(material)
   }
 }
 
-const gone = []
-export function unseen(scene, cam, draw) {
+const gone: Object3D[] = []
+const masks: number[] = []
+
+function poseFor(material: Material): Float32Array | null {
+  const u: unknown = material.userData.u
+  if (!isRecord(u) || !isRecord(u.uPose) || !isRecord(u.uPose.value)) return null
+  const image = u.uPose.value.image
+  if (!isRecord(image) || !(image.data instanceof Float32Array)) return null
+  if (isRecord(u.uBreak) && isRecord(u.uBreak.value) && Number(u.uBreak.value.x) > 0) return null
+  if (isRecord(u.uCutOn) && Number(u.uCutOn.value) > 0) return null
+  return image.data
+}
+
+export function unseen(scene: Scene, cam: PerspectiveCamera, draw: () => void): void {
   view.setFromProjectionMatrix(at.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
   const sides = view.planes.slice(0, 4)
   let made = 0
   for (const body of scene.children || []) {
-    let world = null
+    let world: Matrix4 | null = null
     if (body.visible)
-      for (const m of body.children) {
-        const u = m.isSkinnedMesh && m.visible && !m.castShadow && m.layers.test(cam.layers) && m.material.userData?.u,
-          pose = u?.uPose?.value?.image?.data
+      for (const child of body.children) {
         if (
-          !(pose instanceof Float32Array) ||
-          met.get(m) !== stamp(m.material) ||
-          u.uBreak?.value.x > 0 ||
-          u.uCutOn?.value > 0
+          !(child instanceof THREE.SkinnedMesh) ||
+          !child.visible ||
+          child.castShadow ||
+          !child.layers.test(cam.layers)
         )
           continue
+        const m: THREE.SkinnedMesh = child
+        if (Array.isArray(m.material) || met.get(m) !== m.material || versions.get(m) !== m.material.version) continue
+        const pose = poseFor(m.material)
+        if (!pose) continue
         if (!balls.has(m.geometry) && made++) continue
         if (!world) {
           body.updateWorldMatrix(true, false)
           world = body.matrixWorld
         }
         if (outside(ballsOf(m.geometry), pose, world, sides)) {
-          gone.push(m, m.layers.mask)
+          gone.push(m)
+          masks.push(m.layers.mask)
           m.layers.mask = 0
         }
       }
@@ -147,7 +171,7 @@ export function unseen(scene, cam, draw) {
     draw()
   } finally {
     here = false
-    for (let i = 0; i < gone.length; i += 2) gone[i].layers.mask = gone[i + 1]
-    gone.length = 0
+    for (let i = 0; i < gone.length; i++) gone[i].layers.mask = masks[i]
+    gone.length = masks.length = 0
   }
 }

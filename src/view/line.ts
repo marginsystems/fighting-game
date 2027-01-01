@@ -1,14 +1,36 @@
-// @ts-nocheck
+interface QueueCard<Fence> {
+  readonly UNSIGNALED: number
+  readonly SYNC_STATUS?: number
+  readonly SYNC_GPU_COMMANDS_COMPLETE?: number
+  fenceSync(command: number, flags: number): Fence | null
+  getSyncParameter(mark: Fence, name: number): unknown
+  deleteSync(mark: Fence): void
+  flush(): void
+}
+type Card<Fence> = QueueCard<Fence> | WebGLRenderingContext | { fenceSync?: undefined }
+interface LineOptions {
+  most?: number
+  clock?: () => number
+}
+export interface RenderLine {
+  full(): boolean
+  sent(): void
+  readonly long: number
+}
+
 const MOST = 3,
   SLOW = 22,
   STUCK = 500
 
-export function createLine(gl, { most = MOST, clock = () => performance.now() } = {}) {
-  const c = gl.getContext?.() ?? gl,
-    way = []
+export function createLine<Fence extends object = WebGLSync>(
+  gl: Card<Fence> | { getContext(): Card<Fence> },
+  { most = MOST, clock = () => performance.now() }: LineOptions = {},
+): RenderLine {
+  const c = 'getContext' in gl ? gl.getContext() : gl,
+    way: Fence[] = []
   let pace = 0,
-    last = null
-  if (!c.fenceSync)
+    last: number | null = null
+  if (!('fenceSync' in c) || !c.fenceSync)
     return {
       full: () => false,
       sent() {},
@@ -25,7 +47,10 @@ export function createLine(gl, { most = MOST, clock = () => performance.now() } 
     },
     full() {
       const count = way.length
-      while (way.length && c.getSyncParameter(way[0], c.SYNC_STATUS) !== c.UNSIGNALED) c.deleteSync(way.shift())
+      while (way.length && c.getSyncParameter(way[0], c.SYNC_STATUS ?? 0x9114) !== c.UNSIGNALED) {
+        c.deleteSync(way[0])
+        way.shift()
+      }
       if (!way.length) wait = STUCK
       else if (way.length < count) {
         const now = clock()
@@ -33,17 +58,18 @@ export function createLine(gl, { most = MOST, clock = () => performance.now() } 
         progress = now
       }
       const full = way.length >= most && (pace > SLOW || way.length >= most * 2)
-      retry = full && clock() - Math.max(last, progress) >= wait
+      retry = full && clock() - Math.max(last ?? 0, progress) >= wait
       return full && !retry
     },
     sent() {
       const now = clock()
       if (last !== null) pace += (Math.min(50, now - last) - pace) * 0.05
       last = now
-      const mark = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      const mark = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE ?? 0x9117, 0)
       if (!mark) return
       if (retry) {
-        c.deleteSync(way.pop())
+        const tail = way.pop()
+        if (tail) c.deleteSync(tail)
         if (wait < 4000) wait *= 2
       }
       if (!way.length) progress = now

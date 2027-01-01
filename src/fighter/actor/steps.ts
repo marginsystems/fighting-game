@@ -1,7 +1,9 @@
-// @ts-nocheck
+import { flatImage } from '../shared/images.ts'
+import { isRecord, finite } from '../../data.ts'
+import type { WebGLRenderTarget, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 
-export function aside(renderer, step) {
+export function aside<T>(renderer: WebGLRenderer, step: () => T): T {
   const r = renderer,
     target = r.getRenderTarget(),
     auto = r.autoClear,
@@ -19,28 +21,29 @@ export function aside(renderer, step) {
   }
 }
 
-const line = [],
+const line: (() => void)[] = [],
   bell = globalThis.document && globalThis.MessageChannel ? new MessageChannel() : null
 if (bell) bell.port1.onmessage = () => line.shift()?.()
 export const breath = () =>
-  new Promise((go) => {
+  new Promise<void>((go) => {
     if (bell) {
       line.push(go)
       bell.port2.postMessage(0)
     } else setTimeout(go)
   })
 
-export async function through(steps) {
+export async function through<T, R>(steps: Generator<PromiseLike<T> | void, R, T | undefined>): Promise<R> {
   let s = steps.next(),
     from = performance.now()
   while (!s.done) {
-    let got
-    if (!s.value?.then && performance.now() - from < 6) {
+    let got: T | undefined
+    if (!s.value && performance.now() - from < 6) {
       s = steps.next()
       continue
     }
     try {
-      got = await (s.value?.then ? s.value : breath())
+      if (s.value) got = await s.value
+      else await breath()
     } catch (error) {
       from = performance.now()
       s = steps.throw(error)
@@ -52,11 +55,11 @@ export async function through(steps) {
   return s.value
 }
 
-export function* bytes(renderer, target, size, which = 0) {
+export function* bytes(renderer: WebGLRenderer, target: WebGLRenderTarget, size: number, which = 0) {
   const gl = renderer.getContext(),
     data = new Uint8Array(size * size * 4),
     read = renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size, data, undefined, which)
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+  if ('PIXEL_PACK_BUFFER' in gl) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
   yield read
   return data
 }
@@ -66,14 +69,14 @@ let shown = false,
 export const showing = (on = true) => {
   shown = on
 }
-export const hurry = (on) => {
+export const hurry = (on: boolean) => {
   wanted = Math.max(0, wanted + (on ? 1 : -1))
 }
 const calm = () => shown && !wanted
 export const pause = (short = 16, long = 120) => (calm() ? long : short)
 export const next = () =>
-  calm() && globalThis.requestAnimationFrame
-    ? new Promise((go) => {
+  calm() && typeof globalThis.requestAnimationFrame === 'function'
+    ? new Promise<void>((go) => {
         let on = true
         const done = () => {
             if (on) {
@@ -89,21 +92,35 @@ export const next = () =>
 
 const PIECE = 1 << 20
 let gone = 0
-export function* sent(renderer, t) {
-  const { image, source } = t,
-    plain =
-      t.isTexture &&
-      !(t.isDataTexture || t.isCompressedTexture || t.isCubeTexture || t.isRenderTargetTexture || t.isVideoTexture) &&
-      !t.flipY &&
-      t.format === THREE.RGBAFormat &&
-      t.type === THREE.UnsignedByteType &&
-      ['', 'srgb', 'srgb-linear'].includes(t.colorSpace) &&
-      image?.width * image?.height > PIECE &&
-      source.dataReady &&
-      !renderer.properties.get(t).__webglTexture
-  if (!plain || !calm()) {
+function uploaded(renderer: WebGLRenderer, t: THREE.Texture): WebGLTexture | null {
+  const properties = renderer.properties.get(t)
+  if (!isRecord(properties)) return null
+  const texture = properties.__webglTexture
+  return typeof WebGLTexture !== 'undefined' && texture instanceof WebGLTexture ? texture : null
+}
+export function* sent(renderer: WebGLRenderer, t: THREE.Texture) {
+  const image: unknown = t.image,
+    source = t.source,
+    pixels = isRecord(image) && finite(image.width) && finite(image.height) ? image.width * image.height : 0,
+    gl = renderer.getContext()
+  const plain =
+    !(
+      t instanceof THREE.DataTexture ||
+      t instanceof THREE.CompressedTexture ||
+      t instanceof THREE.CubeTexture ||
+      t.isRenderTargetTexture ||
+      t instanceof THREE.VideoTexture
+    ) &&
+    !t.flipY &&
+    t.format === THREE.RGBAFormat &&
+    t.type === THREE.UnsignedByteType &&
+    ['', 'srgb', 'srgb-linear'].includes(t.colorSpace) &&
+    pixels > PIECE &&
+    source.dataReady &&
+    !uploaded(renderer, t)
+  if (!plain || !calm() || !flatImage(image) || !('UNPACK_ROW_LENGTH' in gl)) {
     renderer.initTexture(t)
-    gone += (image?.width || 0) * (image?.height || 0)
+    gone += pixels
     if (gone >= PIECE || !calm()) {
       gone = 0
       yield next()
@@ -116,14 +133,13 @@ export function* sent(renderer, t) {
   } finally {
     source.dataReady = true
   }
-  const gl = renderer.getContext(),
-    { state } = renderer,
+  const { state } = renderer,
     T = gl.TEXTURE_2D,
     { width, height } = image,
     strip = Math.max(1, Math.floor(PIECE / width))
   for (let y = 0; y < height; y += strip) {
     yield next()
-    const mine = renderer.properties.get(t).__webglTexture
+    const mine = uploaded(renderer, t)
     if (!mine) return
     state.bindTexture(T, mine)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -134,17 +150,17 @@ export function* sent(renderer, t) {
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y)
     try {
       gl.texSubImage2D(T, 0, 0, y, width, Math.min(strip, height - y), gl.RGBA, gl.UNSIGNED_BYTE, image)
+      if (y + strip >= height && t.generateMipmaps) gl.generateMipmap(T)
     } finally {
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      state.unbindTexture()
     }
-    if (y + strip >= height && t.generateMipmaps) gl.generateMipmap(T)
-    state.unbindTexture()
   }
   yield next()
 }
 
-export function* rows(renderer, target, draw, parts = 3) {
+export function* rows(_renderer: WebGLRenderer, target: WebGLRenderTarget, draw: (last: boolean) => void, parts = 3) {
   const all = calm() ? parts : 1,
     { height, width, scissor, scissorTest, textures } = target,
     was = scissor.clone(),
@@ -169,7 +185,14 @@ export function* rows(renderer, target, draw, parts = 3) {
     })
   }
 }
-export async function known(programs) {
+interface Linked {
+  getUniforms?(): unknown
+  getAttributes?(): unknown
+}
+interface Building extends Linked {
+  isReady(): boolean
+}
+export async function known(programs: readonly Linked[]): Promise<void> {
   let from = 0
   for (const p of programs) {
     p.getUniforms?.()
@@ -177,27 +200,43 @@ export async function known(programs) {
     const now = performance.now()
     if (!from) from = now
     else if (now - from > 10) {
-      await new Promise((go) => setTimeout(go))
+      await new Promise<void>((go) => setTimeout(go))
       from = 0
     }
   }
 }
 
-export function* built(renderer, ...sets) {
-  const all = sets
-      .flatMap(([mesh, scene, cam, materials]) => {
-        const own = mesh.material,
-          of = materials.map((m) => {
-            mesh.material = m
-            renderer.compile(scene, cam)
-            return renderer.properties.get(m).currentProgram
-          })
-        mesh.material = own
-        return of
-      })
-      .filter((p) => p?.isReady),
-    here = (p) => renderer.info?.programs?.includes(p) ?? true
-  do yield calm() ? new Promise((go) => setTimeout(go, pause())) : undefined
+interface Compiler<S, C, M> {
+  compile(scene: S, camera: C): unknown
+  properties: { get(material: M): unknown }
+  info?: { programs?: object[] | null }
+}
+function building(value: unknown): value is Building {
+  return (
+    isRecord(value) &&
+    typeof value.isReady === 'function' &&
+    (value.getUniforms === undefined || typeof value.getUniforms === 'function') &&
+    (value.getAttributes === undefined || typeof value.getAttributes === 'function')
+  )
+}
+type BuildSet<S, C, M> = [mesh: { material: M }, scene: S, camera: C, materials: M[]]
+export function* built<S, C, M>(renderer: Compiler<S, C, M>, ...sets: BuildSet<S, C, M>[]) {
+  const all: Building[] = []
+  for (const [mesh, scene, cam, materials] of sets) {
+    const own = mesh.material
+    try {
+      for (const m of materials) {
+        mesh.material = m
+        renderer.compile(scene, cam)
+        const properties = renderer.properties.get(m)
+        if (isRecord(properties) && building(properties.currentProgram)) all.push(properties.currentProgram)
+      }
+    } finally {
+      mesh.material = own
+    }
+  }
+  const here = (p: Building) => renderer.info?.programs?.includes(p) ?? true
+  do yield calm() ? new Promise<void>((go) => setTimeout(go, pause())) : undefined
   while (all.some((p) => here(p) && !p.isReady()))
   yield known(all.filter(here))
 }

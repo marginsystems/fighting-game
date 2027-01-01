@@ -1,4 +1,16 @@
-// @ts-nocheck
+import type { Group } from 'three'
+import type {
+  Color,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+  WebGLRenderer,
+} from 'three'
 import * as THREE from 'three'
 import { Optics } from './optics.ts'
 import { Motion } from './motion.ts'
@@ -159,8 +171,113 @@ void main() {
   o = vec4(col, 1.);
 }`
 
+export interface RenderOptions {
+  ground?: { visible: boolean } | null
+  warp?: Group | null
+  real?: number
+  target?: WebGLRenderTarget | null
+}
+
+const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) })
+const n = (x: number) => ({ value: x })
+const tex = (): { value: THREE.Texture | null } => ({ value: null })
+function controls() {
+  return {
+    tScene: tex(),
+    tGlow: tex(),
+    tMove: tex(),
+    tAround: tex(),
+    tWarp: tex(),
+    uRes: v2(1, 1),
+    uAt: v2(0.5, 0.5),
+    uPan: v2(),
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uFlashCol: { value: new THREE.Vector3(1, 0.95, 0.86) },
+    uLow: { value: new THREE.Vector3(0.95, 1, 1.055) },
+    uHigh: { value: new THREE.Vector3(1.025, 1, 0.96) },
+    uToe: { value: new THREE.Vector4(0.2, 0.36, 1.38, 0.5) },
+    uGlow: n(0.55),
+    uZoom: n(0),
+    uFringe: n(0),
+    uVig: n(0.34),
+    uSat: n(1.1),
+    uCon: n(1.05),
+    uFlash: n(0),
+    uFade: n(0),
+    uInk: n(0),
+    uWhite: n(0),
+    uLines: n(0),
+    uTime: n(0),
+    uExp: n(1.05),
+    uShutter: n(0),
+    uWarpOn: n(0),
+    uGrain: n(0.012),
+    uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uBlow: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uBlowAt: v2(0.5, 0.5),
+  }
+}
+
+type VectorShader<K extends string = 'uTexel'> = ShaderMaterial & { uniforms: Record<K, { value: Vector2 }> }
+function mat<U extends Record<string, { value: unknown }>>(
+  f: string,
+  uniforms: U,
+  options: THREE.ShaderMaterialParameters = {},
+) {
+  return Object.assign(
+    new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: QUAD,
+      fragmentShader: f,
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+      ...options,
+    }),
+    { uniforms },
+  )
+}
+
 export class Post {
-  constructor(renderer, { quality = 'high' } = {}) {
+  readonly u = controls()
+  readonly levels: WebGLRenderTarget[] = []
+  declare r: WebGLRenderer
+  w = 0
+  h = 0
+  slow = false
+  declare high: boolean
+  declare optics: Optics
+  declare motion: Motion | null
+  declare cam: OrthographicCamera
+  declare scene: Scene
+  declare quad: Mesh
+  declare near: Vector2
+  declare crease: VectorShader<'uTexel' | 'uLens'>
+  declare smooth: VectorShader<'uStep'>
+  declare lens: { focus: number; open: number }
+  declare dark: number
+  declare soft: VectorShader
+  declare fill: ShaderMaterial
+  declare join: VectorShader
+  declare behind: Vector3
+  declare down: VectorShader
+  declare up: VectorShader
+  declare last: ShaderMaterial
+  declare edge: VectorShader
+  declare large: ShaderMaterial
+  declare warp: Scene
+  declare grey: Color
+  declare keep: Color
+  declare shutter: number
+  declare a: WebGLRenderTarget
+  declare b: WebGLRenderTarget
+  declare half: WebGLRenderTarget
+  declare mid: WebGLRenderTarget
+  declare bend: WebGLRenderTarget
+  declare ldr: WebGLRenderTarget
+  declare out: WebGLRenderTarget
+  grow = false
+  constructor(renderer: WebGLRenderer, { quality = 'high' }: { quality?: string } = {}) {
     const high = (this.high = quality !== 'low')
     this.r = renderer
     this.optics = new Optics(renderer, { samples: high ? 4 : 2, light: !high })
@@ -170,21 +287,8 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
-    const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) }),
-      n = (x) => ({ value: x }),
-      tex = () => ({ value: null }),
-      near = v2(),
+    const near = v2(),
       depth = { value: this.optics.main.depthTexture }
-    const mat = (f, u, o = {}) =>
-      new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3,
-        vertexShader: QUAD,
-        fragmentShader: f,
-        uniforms: u,
-        depthTest: false,
-        depthWrite: false,
-        ...o,
-      })
     this.near = near.value
     this.crease = mat(CREASE, { tDepth: depth, uNear: near, uTexel: v2(), uLens: v2(), uHalf: n(1) })
     this.smooth = mat(SMOOTH, { tSrc: tex(), uStep: v2() })
@@ -220,56 +324,21 @@ export class Post {
     )
     this.down = mat(DOWN, { tSrc: tex(), uTexel: v2(), uFirst: n(0) })
     this.up = mat(UP, { tSrc: tex(), uTexel: v2(), uK: n(1) }, { blending: THREE.AdditiveBlending, transparent: true })
-    const u = (this.u = {
-      tScene: tex(),
-      tGlow: tex(),
-      tMove: tex(),
-      tAround: tex(),
-      tWarp: tex(),
-      uRes: v2(1, 1),
-      uAt: v2(0.5, 0.5),
-      uPan: v2(),
-      uTint: { value: new THREE.Vector3(1, 1, 1) },
-      uFlashCol: { value: new THREE.Vector3(1, 0.95, 0.86) },
-      uLow: { value: new THREE.Vector3(0.95, 1, 1.055) },
-      uHigh: { value: new THREE.Vector3(1.025, 1, 0.96) },
-      uToe: { value: new THREE.Vector4(0.2, 0.36, 1.38, 0.5) },
-      uGlow: n(0.55),
-      uZoom: n(0),
-      uFringe: n(0),
-      uVig: n(0.34),
-      uSat: n(1.1),
-      uCon: n(1.05),
-      uFlash: n(0),
-      uFade: n(0),
-      uInk: n(0),
-      uWhite: n(0),
-      uLines: n(0),
-      uTime: n(0),
-      uExp: n(1.05),
-      uShutter: n(0),
-      uWarpOn: n(0),
-      uGrain: n(0.012),
-      uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
-      uBlow: { value: new THREE.Vector4(0, 0, 0, 0) },
-      uBlowAt: v2(0.5, 0.5),
-    })
-    this.last = mat(LAST, u)
+    this.last = mat(LAST, this.u)
     this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? 0.55 : 0.3), uStep: n(0.12) })
     this.large = mat(LARGE, { tSrc: tex(), uSharp: n(0.8) })
-    this.levels = []
     this.warp = new THREE.Scene()
     this.grey = new THREE.Color(0.5, 0.5, 0)
     this.keep = new THREE.Color()
     this.shutter = high ? 0.55 : 0
-    const o = {
+    const o: THREE.RenderTargetOptions = {
         type: THREE.HalfFloatType,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         generateMipmaps: false,
         depthBuffer: false,
       },
-      t = (x = {}) => new THREE.WebGLRenderTarget(4, 4, { ...o, ...x })
+      t = (x: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(4, 4, { ...o, ...x })
     this.a = t()
     this.b = t()
     this.half = t()
@@ -279,143 +348,153 @@ export class Post {
     this.out = t({ type: THREE.UnsignedByteType })
     for (let i = 0; i < 6; i++) this.levels.push(t())
   }
-  get main() {
+  get main(): WebGLRenderTarget {
     return this.optics.main
   }
-  get reflection() {
+  get reflection(): WebGLRenderTarget {
     return this.optics.mirror
   }
-  hall(group) {
+  hall(group: Group): void {
     this.optics.patches?.take(group)
   }
-  size(w, h, W = w, H = h) {
+  size(w: number, h: number, W = w, H = h): void {
     this.grow = W !== w || H !== h
     if (this.grow) this.out.setSize(w, h)
     if (this.w === w && this.h === h && this.slow === this.grow) return
     this.w = w
     this.h = h
     this.slow = this.grow
-    const c = (x, k) => Math.max(2, Math.ceil(x / k))
+    const c = (x: number, k: number) => Math.max(2, Math.ceil(x / k))
     this.optics.size(w, h, this.slow)
     this.motion?.size(w, h)
     for (const t of [this.a, this.b, this.half]) t.setSize(c(w, 2), c(h, 2))
     this.bend.setSize(c(w, 3), c(h, 3))
     this.mid.setSize(w, h)
     this.ldr.setSize(w, h)
-    this.levels.forEach((l, i) => l.setSize(c(w, 2 << i), c(h, 2 << i)))
+    this.levels.forEach((l, i: number) => l.setSize(c(w, 2 << i), c(h, 2 << i)))
     this.u.uRes.value.set(w, h)
     this.edge.uniforms.uTexel.value.set(1 / w, 1 / h)
     this.motion?.cut()
   }
-  draw(mat, target) {
+  draw(mat: ShaderMaterial, target: WebGLRenderTarget | null): void {
     this.quad.material = mat
     this.r.setRenderTarget(target)
     this.r.render(this.scene, this.cam)
   }
-  render(scene, cam, { ground = null, warp = null, real = 1 / 60, target = null } = {}) {
+  render(
+    scene: Scene,
+    cam: PerspectiveCamera,
+    { ground = null, warp = null, real = 1 / 60, target = null }: RenderOptions = {},
+  ): void {
     cam.updateMatrixWorld()
     this.optics.draw(scene, cam, ground)
     this.finish(cam, warp, real, target)
   }
-  finish(cam, warp, real, target) {
+  finish(cam: PerspectiveCamera, warp: Group | null, real: number, target: WebGLRenderTarget | null): void {
     const r = this.r,
       L = this.levels,
       auto = r.autoClear,
       shadow = r.shadowMap.autoUpdate,
       w = this.w,
       h = this.h,
-      set = (m, k, v) => {
+      set = (m: ShaderMaterial, k: string, v: number | THREE.Texture) => {
         m.uniforms[k].value = v
       },
-      full = (m, t) => this.draw(m, t)
+      full = (m: ShaderMaterial, t: WebGLRenderTarget | null) => this.draw(m, t)
     r.autoClear = false
     r.shadowMap.autoUpdate = false
-    this.near.set(cam.near, cam.far)
-    const e = cam.projectionMatrix.elements,
-      open = this.high ? (this.lens.open * h) / 1080 : 0
-    if (this.high) {
-      this.crease.uniforms.uTexel.value.set(1 / this.a.width, 1 / this.a.height)
-      this.crease.uniforms.uLens.value.set(1 / e[0], 1 / e[5])
-      set(this.crease, 'uHalf', this.a.height / 2)
-      full(this.crease, this.a)
-      set(this.smooth, 'tSrc', this.a.texture)
-      this.smooth.uniforms.uStep.value.set(1 / this.a.width, 0)
-      full(this.smooth, this.b)
-      set(this.smooth, 'tSrc', this.b.texture)
-      this.smooth.uniforms.uStep.value.set(0, 1 / this.a.height)
-      full(this.smooth, this.a)
-      if (open > 0.3) {
-        set(this.soft, 'tSrc', this.main.texture)
-        this.soft.uniforms.uTexel.value.set(1 / w, 1 / h)
-        set(this.soft, 'uFocus', this.lens.focus)
-        set(this.soft, 'uOpen', open)
-        full(this.soft, this.half)
-        set(this.fill, 'tSrc', this.half.texture)
-        full(this.fill, this.b)
+    try {
+      this.near.set(cam.near, cam.far)
+      const e = cam.projectionMatrix.elements,
+        open = this.high ? (this.lens.open * h) / 1080 : 0
+      if (this.high) {
+        this.crease.uniforms.uTexel.value.set(1 / this.a.width, 1 / this.a.height)
+        this.crease.uniforms.uLens.value.set(1 / e[0], 1 / e[5])
+        set(this.crease, 'uHalf', this.a.height / 2)
+        full(this.crease, this.a)
+        set(this.smooth, 'tSrc', this.a.texture)
+        this.smooth.uniforms.uStep.value.set(1 / this.a.width, 0)
+        full(this.smooth, this.b)
+        set(this.smooth, 'tSrc', this.b.texture)
+        this.smooth.uniforms.uStep.value.set(0, 1 / this.a.height)
+        full(this.smooth, this.a)
+        if (open > 0.3) {
+          set(this.soft, 'tSrc', this.main.texture)
+          this.soft.uniforms.uTexel.value.set(1 / w, 1 / h)
+          set(this.soft, 'uFocus', this.lens.focus)
+          set(this.soft, 'uOpen', open)
+          full(this.soft, this.half)
+          set(this.fill, 'tSrc', this.half.texture)
+          full(this.fill, this.b)
+        }
       }
+      set(this.join, 'tSrc', this.main.texture)
+      set(this.join, 'tCrease', this.a.texture)
+      set(this.join, 'tSoft', this.b.texture)
+      set(this.join, 'uOpen', open)
+      set(this.join, 'uFocus', this.lens.focus)
+      set(this.join, 'uDark', this.high ? this.dark : 0)
+      this.join.uniforms.uTexel.value.set(1 / w, 1 / h)
+      full(this.join, this.mid)
+      if (this.motion) {
+        this.motion.draw(cam, this.main.depthTexture, full)
+        this.u.tMove.value = this.motion.map.texture
+        this.u.tAround.value = this.motion.tiles[1].texture
+        this.u.uShutter.value = this.shutter / 60 / Math.max(real, 1 / 240)
+      }
+      this.u.uWarpOn.value = 0
+      if (warp?.visible && warp.children.some((c) => c.visible)) {
+        r.getClearColor(this.keep)
+        const k = r.getClearAlpha(),
+          up = warp.parent
+        this.warp.children = [warp]
+        try {
+          r.setClearColor(this.grey, 1)
+          r.setRenderTarget(this.bend)
+          r.clear()
+          r.render(this.warp, cam)
+        } finally {
+          this.warp.children = []
+          warp.parent = up
+          r.setClearColor(this.keep, k)
+        }
+        this.u.tWarp.value = this.bend.texture
+        this.u.uWarpOn.value = 1
+      }
+      let src = this.mid.texture,
+        a = w,
+        b = h
+      L.forEach((l: WebGLRenderTarget, i) => {
+        set(this.down, 'tSrc', src)
+        this.down.uniforms.uTexel.value.set(1 / a, 1 / b)
+        set(this.down, 'uFirst', i ? 0 : 1)
+        full(this.down, l)
+        src = l.texture
+        a = l.width
+        b = l.height
+      })
+      for (let i = L.length - 1; i > 0; i--) {
+        set(this.up, 'tSrc', L[i].texture)
+        this.up.uniforms.uTexel.value.set(1 / L[i].width, 1 / L[i].height)
+        set(this.up, 'uK', i > 3 ? 0.85 : 0.95)
+        full(this.up, L[i - 1])
+      }
+      this.u.tScene.value = this.mid.texture
+      this.u.tGlow.value = L[0].texture
+      full(this.last, this.ldr)
+      set(this.edge, 'tSrc', this.ldr.texture)
+      const grow = this.grow && !target
+      full(this.edge, grow ? this.out : target)
+      if (grow) {
+        set(this.large, 'tSrc', this.out.texture)
+        full(this.large, null)
+      }
+    } finally {
+      r.autoClear = auto
+      r.shadowMap.autoUpdate = shadow
     }
-    set(this.join, 'tSrc', this.main.texture)
-    set(this.join, 'tCrease', this.a.texture)
-    set(this.join, 'tSoft', this.b.texture)
-    set(this.join, 'uOpen', open)
-    set(this.join, 'uFocus', this.lens.focus)
-    set(this.join, 'uDark', this.high ? this.dark : 0)
-    this.join.uniforms.uTexel.value.set(1 / w, 1 / h)
-    full(this.join, this.mid)
-    if (this.motion) {
-      this.motion.draw(cam, this.main.depthTexture, full)
-      this.u.tMove.value = this.motion.map.texture
-      this.u.tAround.value = this.motion.tiles[1].texture
-      this.u.uShutter.value = this.shutter / 60 / Math.max(real, 1 / 240)
-    }
-    this.u.uWarpOn.value = 0
-    if (warp?.visible && warp.children.some((c) => c.visible)) {
-      r.getClearColor(this.keep)
-      const k = r.getClearAlpha(),
-        up = warp.parent
-      this.warp.children = [warp]
-      r.setClearColor(this.grey, 1)
-      r.setRenderTarget(this.bend)
-      r.clear()
-      r.render(this.warp, cam)
-      this.warp.children = []
-      warp.parent = up
-      r.setClearColor(this.keep, k)
-      this.u.tWarp.value = this.bend.texture
-      this.u.uWarpOn.value = 1
-    }
-    let src = this.mid.texture,
-      a = w,
-      b = h
-    L.forEach((l, i) => {
-      set(this.down, 'tSrc', src)
-      this.down.uniforms.uTexel.value.set(1 / a, 1 / b)
-      set(this.down, 'uFirst', i ? 0 : 1)
-      full(this.down, l)
-      src = l.texture
-      a = l.width
-      b = l.height
-    })
-    for (let i = L.length - 1; i > 0; i--) {
-      set(this.up, 'tSrc', L[i].texture)
-      this.up.uniforms.uTexel.value.set(1 / L[i].width, 1 / L[i].height)
-      set(this.up, 'uK', i > 3 ? 0.85 : 0.95)
-      full(this.up, L[i - 1])
-    }
-    this.u.tScene.value = this.mid.texture
-    this.u.tGlow.value = L[0].texture
-    full(this.last, this.ldr)
-    set(this.edge, 'tSrc', this.ldr.texture)
-    const grow = this.grow && !target
-    full(this.edge, grow ? this.out : target)
-    if (grow) {
-      set(this.large, 'tSrc', this.out.texture)
-      full(this.large, null)
-    }
-    r.autoClear = auto
-    r.shadowMap.autoUpdate = shadow
   }
-  dispose() {
+  dispose(): void {
     this.optics.dispose()
     this.motion?.dispose()
     for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr, this.out]) l.dispose()
