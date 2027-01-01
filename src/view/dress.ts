@@ -23,6 +23,7 @@ interface Inside extends Pick<Xray, 'gone' | 'warm'> {
 type DressBody = FighterBody | (Pick<FighterBody, 'group' | 'update'> & { inside: Inside })
 interface Waiting {
   b: Wearing
+  turn?: (draw: (part: THREE.Material) => void) => boolean
   go(ready: boolean): void
   stop(error: unknown): void
 }
@@ -35,6 +36,17 @@ interface Dressing {
 }
 type Layer = 'inside' | 'fire' | 'wounds'
 const DEEP: Layer[] = ['inside', 'fire']
+export const STILL = 8
+export function apart<T>(parts: Iterable<T>, still = STILL): (draw: (part: T) => void) => boolean {
+  const left = [...parts]
+  let wait = 0
+  return (draw) => {
+    if (wait-- > 0) return false
+    wait = still - 1
+    for (const part of left.splice(0, 1)) draw(part)
+    return !left.length
+  }
+}
 function effect(b: DressBody, part: Layer) {
   if (part === 'inside') return 'inside' in b ? b.inside : null
   return 'fire' in b ? b[part] : null
@@ -280,11 +292,14 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
       wear.shift()
       one.go(false)
     } else if (one && !one.b.craft.on && one.b.group.visible) {
-      wear.shift()
+      one.turn ??= apart(inStone(one.b))
       try {
-        dressed(one.b, () => current().ahead.only(inStone(one.b), () => draw(0)))
+        const all = one.turn((m) => dressed(one.b, () => current().ahead.only(new Set([m]), () => draw(0))))
+        if (!all) return
+        wear.shift()
         one.go(true)
       } catch (e) {
+        wear.shift()
         one.stop(e)
       }
     }

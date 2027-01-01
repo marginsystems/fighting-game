@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { createDressing } from '../src/view/dress.ts'
+import { apart, createDressing, STILL } from '../src/view/dress.ts'
 import { renderer } from './render-callbacks.ts'
 
 type Targets = Pick<THREE.WebGLRenderer, 'getRenderTarget' | 'setRenderTarget'>
@@ -74,4 +74,20 @@ test('the look inside a body waits while somebody else has been chosen and is no
   } finally {
     dressing.dispose()
   }
+})
+
+test('the surfaces of a body are drawn in stone one at a time, with ordinary pictures in between', () => {
+  const turn = apart(['skin', 'cloth', 'metal']),
+    at: [number, string][] = []
+  let picture = 0
+  while (!turn((part) => at.push([picture, part]))) assert.ok(++picture < 100)
+  assert.deepEqual(at, [
+    [0, 'skin'],
+    [STILL, 'cloth'],
+    [2 * STILL, 'metal'],
+  ])
+  assert.equal(
+    apart<string>([])(() => assert.fail('nothing to draw')),
+    true,
+  )
 })
