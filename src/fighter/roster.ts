@@ -10,6 +10,8 @@ export interface RosterManifest {
   fighters: Record<string, { file: string; takes?: string; tall?: number; big?: number }>
 }
 
+export const needsStage = (id: string) => id === 'ranger'
+
 export function installedRoster(
   manifest?: { fighters: Record<string, Partial<RosterManifest['fighters'][string]>> } | null,
 ): string[] {

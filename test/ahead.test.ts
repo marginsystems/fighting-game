@@ -338,6 +338,36 @@ test('behind the loading picture everything is drawn with in small portions, and
   )
 })
 
+test(
+  'one program that is not done for long does not keep the card from all the others',
+  { timeout: 20000 },
+  async () => {
+    const pairs = Array.from({ length: PART + 3 }, (_, i) => {
+        const program = { isReady: () => i > 0 || drawn.size > PART, getUniforms() {}, getAttributes() {} }
+        return [new THREE.MeshBasicMaterial(), program] as const
+      }),
+      programs = new Map<THREE.Material, (typeof pairs)[number][1]>(pairs),
+      drawn = new Set<THREE.Material>(),
+      gl: AheadRenderer = {
+        ...renderer([...programs.values()]),
+        properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
+        renderBufferDirect(_cam, _scene, _g, m) {
+          drawn.add(m)
+        },
+      }
+    await new Ahead(gl).ready(
+      null,
+      null,
+      1,
+      () => {
+        for (const m of programs.keys()) drawMesh(gl, m)
+      },
+      async () => {},
+    )
+    assert.equal(drawn.size, programs.size)
+  },
+)
+
 test('the line never goes back, also when more programs are asked for while one waits', async () => {
   const now = new Set(['soon']),
     made = (when: string) => ({ isReady: () => now.has(when), getUniforms() {}, getAttributes() {} }),

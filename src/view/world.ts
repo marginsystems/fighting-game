@@ -29,7 +29,7 @@ import { Lamps } from '../fighter/shared/lamps.ts'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.ts'
 import { breath, hurry, next, sent, through } from '../fighter/actor/steps.ts'
 import { cheers } from '../anim/mocap/choose.ts'
-import { pairLoader } from '../fighter/roster.ts'
+import { pairLoader, needsStage } from '../fighter/roster.ts'
 import { touch } from '../anim/contact.ts'
 import { Apart, LANE, reached } from '../anim/mocap/apart.ts'
 import { Aim, blows } from '../anim/mocap/aim.ts'
@@ -144,6 +144,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
   const scene = new THREE.Scene(),
     post = new Post(gl, { quality }),
     plain = { ...post.lens, glow: post.u.uGlow.value }
+  const begun = pair.map((id) => (needsStage(id) ? null : createFighterOf(id, { renderer: gl, quality })))
+  for (const one of begun) one?.catch(() => {})
   let stage = await createStage({ renderer: gl, quality, reflection: post.reflection })
   const fx = createFx({ renderer: gl, quality, paved: stage.paved }),
     director = new Director()
@@ -152,7 +154,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
   post.hall(stage.group)
   if (stage.env) scene.environment = stage.env
   const load = (id: string) => createFighterOf(id, { renderer: gl, quality, stage })
-  const cast = await Promise.all(pair.map(load)),
+  const cast = await Promise.all(pair.map((id, i) => begun[i] ?? load(id))),
     roster = await availableFighters()
   let mocap = cast.every((h) => h.mocap),
     solid = bodies(cast)

@@ -1,7 +1,7 @@
 import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ROSTER, styleOf, installedRoster, pairLoader } from '../src/fighter/roster.ts'
+import { ROSTER, styleOf, installedRoster, pairLoader, needsStage } from '../src/fighter/roster.ts'
 
 const actor = (id: string) => ({
   id,
@@ -624,4 +624,7 @@ test('after a lost card the fighters come as fast as they can, and then nobody w
   await r.calm()
   assert.equal(said.filter((on) => on).length, said.filter((on) => !on).length)
   assert.equal(said.at(-1), false)
+})
+test('only the mage of the dawn needs the place before she can be made', () => {
+  assert.deepEqual(ROSTER.filter(needsStage), ['ranger'])
 })

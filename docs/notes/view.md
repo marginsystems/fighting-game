@@ -23,6 +23,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Ahead.only`: Draws for real, but nothing except what wears one of these materials
 - `Ahead`: said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for. draw: a picture whose parts are drawn as soon as they can be
 - `Ahead.ready.room`: waits for the card after each portion (createRoom in line.ts). Without it everything that is done is drawn at once. With it the last ones are drawn here too, and said() counts what has been drawn with more than what is built: that is where the time goes
+- `STUCK`: ms after which the loading picture no longer waits for the oldest program alone. One that takes long kept a hundred finished ones from the card for up to four seconds. Looking at all of them every time costs more than it brings: each one that is not done is a question to the graphics process
 - `Ahead.ready.far`: more programs may be asked for while one waits, the share that was told never goes back
 - `Ahead.ready.done`: each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second
 - `Ahead.ready`:
@@ -293,6 +294,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
   - waits unseen, clean, until somebody chooses it again
   - The cinematic director and event listeners retain this exact array.
+- `createWorld.begun`: the fighters do not wait for the place, except the one who takes something of it (`needsStage`). Its files take five seconds on a line of 40 Mbit, theirs are there earlier, and making two of them is one to two seconds in which the page had nothing to do but wait
 - `createWorld.back`: The browser may take the card away and give it back empty. Whatever comes before everybody is there is made up for at the end
 - `createWorld.solid`: both have a body of balls, so blows end on it and nobody stands in the other one. Only the plain free figures have none
 - `createWorld.gather`: Windups track the casting hands up to the simulation's release frame.

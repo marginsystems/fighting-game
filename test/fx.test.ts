@@ -2,6 +2,7 @@ import { renderer } from './render-callbacks.ts'
 import { isMesh } from '../src/geometry.ts'
 import type { Projectile } from '../src/fx/emission.ts'
 import type { Vec3 } from '../src/math.ts'
+import { chance } from '../src/math.ts'
 import { present } from './present.ts'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -9,6 +10,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createFx } from '../src/fx/index.ts'
 import { createLightning } from '../src/fx/lightning.ts'
+import { Smoke } from '../src/fx/smoke.ts'
+import { uniforms } from '../src/fx/uniforms.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
 
 function attributes(mesh: THREE.Mesh) {
@@ -496,4 +499,32 @@ test('an effect sends the places it has used since it was empty, not all it has'
   p.clear()
   p.flush(0)
   assert.equal(count(), 0)
+})
+test('what lays the smoke into its sheets is asked for at once and goes again, also when no picture comes', async () => {
+  const gone: string[] = [],
+    renderer = Object.create(THREE.WebGLRenderer.prototype, {
+      domElement: { value: null },
+      renderBufferDirect: { value() {} },
+      compile: {
+        value(scene: THREE.Scene) {
+          scene.traverse((o) => {
+            if (!(o instanceof THREE.Mesh)) return
+            o.material.addEventListener('dispose', () => gone.push('program'))
+            o.geometry.addEventListener('dispose', () => gone.push('shape'))
+            gone.push('asked')
+          })
+        },
+      },
+    }) as THREE.WebGLRenderer,
+    { warn } = console
+  console.warn = () => {}
+  try {
+    const smoke = new Smoke(uniforms(), chance(7), { renderer, quality: 'low', count: 4, base: 'nowhere/' })
+    assert.deepEqual(gone, ['asked'])
+    await smoke.ready
+    assert.deepEqual(gone, ['asked', 'program', 'shape'])
+    assert.equal(smoke.full, false)
+  } finally {
+    console.warn = warn
+  }
 })

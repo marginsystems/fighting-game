@@ -153,6 +153,35 @@ interface Puff {
   hold?: boolean
 }
 type Direct = { renderBufferDirect: WebGLRenderer['renderBufferDirect'] }
+type Press = ReturnType<typeof createPress>
+function createPress() {
+  const m = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: FULL,
+      fragmentShader: PACK,
+      uniforms: {
+        tSrc: { value: null as Texture | null },
+        uIn: { value: new THREE.Vector2(1, 2) },
+        uRow: { value: 0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    }),
+    q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m),
+    scene = new THREE.Scene(),
+    cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  q.frustumCulled = false
+  scene.add(q)
+  return {
+    m,
+    scene,
+    cam,
+    dispose() {
+      m.dispose()
+      q.geometry.dispose()
+    },
+  }
+}
 export class Smoke {
   declare meshes: Mesh[]
   declare r: Chance
@@ -239,53 +268,43 @@ export class Smoke {
     this.full = false
     const direct: Direct | undefined = renderer
     this.draw = direct?.renderBufferDirect
+    const press = createPress()
+    renderer?.compile?.(press.scene, press.cam)
+    let decided = false
     this.files = ['', '-light'].map((n, i) =>
       picture(renderer, `${base}${low ? 'small' : 'smoke'}${n}.webp`, (t) => {
-        if (renderer) this.pack(renderer, t, i)
+        if (renderer) this.pack(renderer, press, t, i)
+        if (decided) press.dispose()
         t.dispose()
       }),
     )
     this.ready = Promise.all(this.files.map((f) => f.ready)).then((there) => {
+      decided = true
+      press.dispose()
       this.full = there.every(Boolean)
     })
   }
-  pack(gl: WebGLRenderer, file: Texture, from: number): void {
-    const tiles = new THREE.Vector2(1, 2),
-      m = new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3,
-        vertexShader: FULL,
-        fragmentShader: PACK,
-        uniforms: { tSrc: { value: null }, uIn: { value: tiles }, uRow: { value: 0 } },
-        depthTest: false,
-        depthWrite: false,
-      }),
-      q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m),
-      s = new THREE.Scene(),
-      c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
-      was = gl.getRenderTarget(),
+  pack(gl: WebGLRenderer, { m, scene, cam }: Press, file: Texture, from: number): void {
+    const was = gl.getRenderTarget(),
       tone = gl.toneMapping
-    q.frustumCulled = false
-    s.add(q)
     gl.toneMapping = THREE.NoToneMapping
     const direct: Direct = gl,
       way = direct.renderBufferDirect
     if (this.draw) gl.renderBufferDirect = this.draw
     m.uniforms.tSrc.value = file
-    tiles.set(from ? 3 : 1, 2)
+    m.uniforms.uIn.value.set(from ? 3 : 1, 2)
     try {
       this.book.forEach((t, i: number) => {
         if (!!i !== !!from) return
         m.uniforms.uRow.value = Math.max(0, i - 1)
         gl.setRenderTarget(t)
-        gl.render(s, c)
+        gl.render(scene, cam)
       })
     } finally {
       gl.renderBufferDirect = way
       gl.setRenderTarget(was)
       gl.toneMapping = tone
     }
-    q.geometry.dispose()
-    m.dispose()
   }
   add(
     kind: typeof BURST | typeof ROLL | typeof FLAME | typeof WISP,

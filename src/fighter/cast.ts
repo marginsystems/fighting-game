@@ -23,7 +23,7 @@ import * as SABLE from '../anim/sable.ts'
 import { createMako } from './mako/index.ts'
 import { createSable } from './sable/index.ts'
 import { dressActor } from './outfit.ts'
-import { installedRoster, styleOf } from './roster.ts'
+import { installedRoster, styleOf, needsStage } from './roster.ts'
 import { breath } from './actor/steps.ts'
 
 const BASE = import.meta.env?.BASE_URL ?? '/',
@@ -152,7 +152,7 @@ async function create(
     fighters = (await local())?.fighters
   const own = fighters?.[id] || fighters?.[who],
     h = { id, who, clock: 0, cycle: 0, face: 0 }
-  if (id === 'ranger') {
+  if (needsStage(id)) {
     const { createDawn } = await import('../../ranger/fighter.ts')
     const dawn = await createDawn(stage, (path: string) => bytes(BASE + path), quality === 'low')
     dawn.body.craft = coat(dawn.body.meshes)

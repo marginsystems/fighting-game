@@ -504,6 +504,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `grain`: soft unevenness that repeats without a seam: three numbers a place, four sizes of waves
 - `Smoke.constructor.far`: where it is solid it also writes how far away it is, all of it in one plane behind the bodies. The lens would blur it like the far wall otherwise, and the dark creases of the machines would show through it. Where it thins out, that distance slides back to the wall as far as the wall is seen through it
 - `Smoke.constructor.draw`: the genuine way to draw. While the game builds its shaders ahead of time everything that is drawn is left out (view/ahead.ts), and on a slow line the pictures come just then: the book stayed empty, and the whole game had neither fire nor smoke
+- `createPress`: what lays the pictures into the sheets. Its program is asked for when the smoke is made: when the files come, a hundred others stand in the line, and the page stood still behind them for two seconds. It goes when both files are decided, loaded or not, and again after each time the card was away
 - `Smoke.pack.from`: 0 how much there is, 1 how it is lit from six sides
 - `Smoke.add`:
   - kind: BURST, ROLL or WISP. solid 0..1, tint: the colour of the smoke itself, heat: how bright its hot gas burns. grow: 2 swells evenly, 20 bursts out and then hangs. from: how many pictures of its book it leaves out

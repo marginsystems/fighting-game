@@ -28,6 +28,7 @@ function isDirect3D(gl: AheadRenderer) {
 const DONE = 0x91b1,
   ENOUGH = new Error('the planes are set')
 export const PART = 8
+const STUCK = 250
 interface Linker<P> {
   linkProgram(program: P): void
   getProgramParameter(program: P, what: number): unknown
@@ -248,6 +249,7 @@ export class Ahead {
   some(draw: () => boolean | void, most = Infinity): number | false {
     const { gl } = this,
       real = gl.renderBufferDirect
+    const late = new Set<object>()
     let n = 0,
       drew
     this.behind = 0
@@ -255,7 +257,8 @@ export class Ahead {
       if (n >= most) return
       const p = active(gl, material)
       if (!p || this.used(p, material)) return
-      if (!readyProgram(p)) {
+      if (late.has(p) || !readyProgram(p)) {
+        late.add(p)
         this.behind++
         return
       }
@@ -336,7 +339,8 @@ export class Ahead {
       mine = () => (only || this.gl.info.programs || []).filter((p) => !done.has(p) && here(p))
     let left = mine(),
       seen = 0,
-      far = 0
+      far = 0,
+      looked = 0
     const all = left.length,
       some = async () => {
         if (!draw) return 0
@@ -369,9 +373,10 @@ export class Ahead {
       }
       tell()
       await new Promise((go) => setTimeout(go, every))
-      if (draw && done.size > seen) {
+      if (draw && (done.size > seen || (room && performance.now() - looked > STUCK))) {
         const now = done.size,
           n = await some()
+        looked = performance.now()
         if (n !== false && !(room && n === PART)) seen = now
       }
     }
