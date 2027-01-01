@@ -1,4 +1,12 @@
-// @ts-nocheck
+import type { BufferGeometry, ColorRepresentation, MeshPhysicalMaterial, Texture } from 'three'
+import type { Eye, Lids } from './face.ts'
+import type { Kit } from './kit.ts'
+import type { Uniforms } from './uniforms.ts'
+import { indices, type BodyPart } from './load.ts'
+import { lookOf, type Wardrobe, type Finish } from './wardrobe.ts'
+import { isRecord, finite } from '../../data.ts'
+import type { MocapBody } from '../mixamo.ts'
+import type { Fighter } from '../create.ts'
 import { ROCK, BARE, SHARE, isRock } from './craft.ts'
 import * as THREE from 'three'
 import { clamp } from '../../math.ts'
@@ -14,8 +22,8 @@ const CHAPTER = {
   leather: 'solid',
   metal: 'solid',
   teeth: 'solid',
-}
-const PLAIN = {
+} as const
+const PLAIN: Record<keyof typeof CHAPTER, Finish> = {
   skin: { colour: 0xb98468 },
   eyes: {},
   teeth: { colour: 0xd9cfba, orm: [1, 0.36, 0] },
@@ -32,15 +40,22 @@ const PLAIN = {
   leather: { colour: 0x2b1a12, orm: [1, 0.48, 0], fine: 'leather', depth: 0.7, tint: 0.35 },
   metal: { colour: 0x8b8d90, orm: [1, 0.34, 1], fine: 'metal', depth: 0.4, tint: 0.12 },
 }
-const pick = (name) =>
+interface BaseUniforms extends Uniforms {
+  uColour: THREE.IUniform<THREE.Color>
+  uPlain: THREE.IUniform<THREE.Color>
+}
+function tile(name: string): name is keyof typeof TILE {
+  return Object.hasOwn(TILE, name)
+}
+const pick = (name: string) =>
   /knit|jersey|top|shirt|rib/.test(name)
     ? 'cloth_knit'
     : /wrap|band|cotton|plain|bind|bandage/.test(name)
       ? 'cloth_plain'
       : 'cloth_canvas'
-const lin = (c) => new THREE.Color(c)
+const lin = (c: ColorRepresentation) => new THREE.Color(c)
 
-export const socketsOf = (eyes = []) =>
+export const socketsOf = (eyes: Eye[] = []): THREE.Vector4[] =>
   [0, 1].map((i) => {
     const e = eyes[i]
     return e
@@ -48,23 +63,31 @@ export const socketsOf = (eyes = []) =>
       : new THREE.Vector4(0, -9, 0, 9)
   })
 
-export const solid = (m: THREE.MeshPhysicalMaterial) =>
+export const solid = (m: MeshPhysicalMaterial): MeshPhysicalMaterial =>
   Object.assign(m, { blending: THREE.NoBlending, premultipliedAlpha: true })
 
-export function dress(mesh, body, kit, quality, look = {}) {
-  const { kind, name } = mesh,
-    plain = { ...PLAIN[kind], ...(look[name] || look[kind] || {}) },
-    u = {},
+export function dress(
+  mesh: BodyPart,
+  body: MocapBody | Fighter,
+  kit: Kit,
+  quality: string,
+  look: Wardrobe = {},
+): MeshPhysicalMaterial {
+  const { kind, name } = mesh
+  if (kind === 'under') throw new Error('Inside meshes use their own material')
+  const byName = lookOf(look, name)
+  const plain = { ...PLAIN[kind], ...(byName ?? lookOf(look, kind)) },
     g = mesh.geometry,
     low = quality === 'low'
   const anisotropy = Math.min(16, body.renderer?.capabilities?.getMaxAnisotropy?.() || 8)
-  const fit = (t) => {
+  const fit = (t: Texture | null | undefined) => {
     if (t) t.anisotropy = low ? 2 : anisotropy
     return t
   }
   const pic = [mesh.map, mesh.normalMap, mesh.orm, mesh.mask].map(fit),
-    size = (pic[3]?.image || pic[1]?.image)?.width || 1024
-  Object.assign(u, body.u, body.lamps.u, {
+    image: unknown = pic[3]?.image || pic[1]?.image,
+    size = (isRecord(image) && finite(image.width) && image.width) || 1024
+  const u = Object.assign<Uniforms, typeof body.u, typeof body.lamps.u, BaseUniforms>({}, body.u, body.lamps.u, {
     tMap: { value: pic[0] || kit.white },
     tNormal: { value: pic[1] || kit.up },
     tOrm: { value: pic[2] || kit.white },
@@ -83,7 +106,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
     tDetail: { value: kit.detail },
     tScatter: { value: kit.scatter },
   })
-  for (const e of body.extras) Object.assign(u, e.own?.(mesh))
+  for (const e of body.extras) if ('own' in e && typeof e.own === 'function') Object.assign(u, e.own(mesh))
   if (kind === 'skin')
     Object.assign(u, {
       uSkin: { value: new THREE.Vector4(plain.pores ?? 0.85, plain.veins ?? 0.0011, plain.red ?? 1, plain.spots ?? 1) },
@@ -91,14 +114,14 @@ export function dress(mesh, body, kit, quality, look = {}) {
       uSock: { value: (body.sockets ||= socketsOf(body.eyes)) },
     })
   if (CHAPTER[kind] === 'solid') {
-    const fine = plain.fine && kind === 'cloth' && !look[name]?.fine ? pick(name) : plain.fine,
+    const fine = plain.fine && kind === 'cloth' && !byName?.fine ? pick(name) : (plain.fine ?? ''),
       orm = [...(plain.orm || [1, 0.6, 0])]
     if (mesh.src.roughness !== undefined && !mesh.orm && mesh.src.roughness < 1) orm[1] = mesh.src.roughness
     Object.assign(u, {
       uFine: {
         value: new THREE.Vector4(
           LAYERS.indexOf(fine),
-          TILE[fine] || 1,
+          tile(fine) ? TILE[fine] : 1,
           fine ? (plain.depth ?? 0.7) : 0,
           plain.tint ?? 0,
         ),
@@ -109,9 +132,10 @@ export function dress(mesh, body, kit, quality, look = {}) {
       uMouth: body.mouth,
     })
   }
+  const pixel = new THREE.Vector2(0.0004, 1)
   if (kind === 'hair') {
     const seen = lookAt(mesh.map),
-      own = look[name]?.colour ?? look.hair?.colour,
+      own = byName?.colour ?? lookOf(look, 'hair')?.colour,
       colour =
         own !== undefined
           ? lin(own)
@@ -119,7 +143,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
             ? new THREE.Color().setRGB(...seen.mean, THREE.SRGBColorSpace).multiply(u.uColour.value)
             : mesh.src.color && !mesh.src.map && mesh.src.color.getHex() !== 0xffffff
               ? mesh.src.color.clone()
-              : lin(plain.colour)
+              : lin(plain.colour ?? 0x2b231d)
     const brow = mesh.style === 'brow' || mesh.style === 'lash'
     if (mesh.cards && own === undefined) colour.multiplyScalar(brow ? 0.42 : 0.3)
     else if (brow) colour.multiplyScalar(0.62)
@@ -132,12 +156,12 @@ export function dress(mesh, body, kit, quality, look = {}) {
         value: new THREE.Vector2(seen && (seen.grey || own !== undefined) ? lum(seen.mean) : 0, brow ? 0.4 : 1),
       },
       uTip: { value: new THREE.Vector3(...(plain.tip || [1.3, 1.14, 1])) },
-      uPix: { value: new THREE.Vector2(0.0004, 1) },
+      uPix: { value: pixel },
     })
   }
   if (kind === 'eyes') {
     const lids = body.lids || [],
-      line = (l, i) => l?.edges[i] || [-0.62, 0.62],
+      line = (l: Lids | null | undefined, i: number): [number, number] => l?.edges[i] || [-0.62, 0.62],
       ball = body.eyes?.[0]
     Object.assign(u, {
       uIris: { value: lin(plain.iris ?? 0x4a6272) },
@@ -162,6 +186,7 @@ export function dress(mesh, body, kit, quality, look = {}) {
   if (kind === 'teeth') {
     g.computeBoundingBox()
     const b = g.boundingBox
+    if (!b) throw new Error('Missing jaw bounds')
     u.uTooth = { value: new THREE.Vector2(b.max.x, (b.max.y + b.min.y) / 2) }
   } else if (CHAPTER[kind] === 'solid') u.uTooth = { value: new THREE.Vector2(0, 0) }
   const m = new THREE.MeshPhysicalMaterial({
@@ -179,19 +204,19 @@ export function dress(mesh, body, kit, quality, look = {}) {
     m.polygonOffset = true
     m.polygonOffsetFactor = -1
     m.polygonOffsetUnits = -2
-    m.onBeforeRender = thin(mesh, body, u)
+    m.onBeforeRender = thin(mesh.style, mesh.grown, body, pixel)
   }
   m.defines = { STANDARD: '', [kind.toUpperCase()]: '' }
   if (low) m.defines.LOW = ''
   if (body.lamps?.blind) m.defines.BLIND = ''
   if (mesh.grown) m.defines.GROWN = ''
-  if (body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
+  if ('uBall' in body.u && body.u.uBall && (kind === 'skin' || kind === 'eyes' || kind === 'hair')) m.defines.BALLS = ''
   if (plain.calm && CHAPTER[kind] === 'solid') m.defines.CALM = plain.calm.toFixed(4)
   m.onBeforeCompile = (s) => {
     if (isRock(s)) {
       Object.assign(s.uniforms, BARE, u, {
-        uShare: { value: new THREE.Vector4(...((body.shares && SHARE[kind]) || [0, 0, 0, 0])) },
-        uOpen: { value: body.openness?.(kind) ?? 0 },
+        uShare: { value: new THREE.Vector4(...(('shares' in body && body.shares && SHARE[kind]) || [0, 0, 0, 0])) },
+        uOpen: { value: 'openness' in body ? body.openness(kind) : 0 },
       })
       s.vertexShader = bind(VERTEX, ROCK, 'rock')
       s.fragmentShader = bind(FRAGMENT.rock(), ROCK, 'rock')
@@ -213,33 +238,48 @@ export function dress(mesh, body, kit, quality, look = {}) {
   return m
 }
 
-const lum = (c) => {
+const lum = (c: [number, number, number]) => {
   const k = new THREE.Color().setRGB(...c, THREE.SRGBColorSpace)
   return k.r * 0.2126 + k.g * 0.7152 + k.b * 0.0722
 }
+type Draw = MeshPhysicalMaterial['onBeforeRender']
+function hasWhole(draw: Draw): draw is Draw & { whole: Draw } {
+  return 'whole' in draw && typeof draw.whole === 'function'
+}
+export function whole({ onBeforeRender: draw }: { onBeforeRender: Draw }): Draw | undefined {
+  return hasWhole(draw) ? draw.whole : undefined
+}
+
 const size = new THREE.Vector2(),
   eye = new THREE.Vector3()
-function thin(mesh, body, u) {
-  const brow = mesh.style === 'brow' || mesh.style === 'lash'
-  const draw = (whole) => (r, scene, cam, g) => {
-    const t = r.getRenderTarget(),
-      high = t ? t.height : r.getDrawingBufferSize(size).y,
-      at = body.where('head', [0, 0.1, 0]),
-      d = Math.max(0.05, eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(size3.set(...at))),
-      pix = 2 / (cam.projectionMatrix.elements[5] * high),
-      { coat, per, count } = mesh.grown,
-      share = whole ? 1 : clamp(0.00045 / (pix * d), 0.08, 1)
-    u.uPix.value.set(pix, share ** -0.9 * (brow ? 1 + 1.8 * clamp((pix * d - 0.0002) / 0.0004) : 1))
-    if (!whole) g.setDrawRange(0, coat + Math.ceil(count * share) * per)
-  }
+function thin(
+  style: BodyPart['style'],
+  grown: NonNullable<BodyPart['grown']>,
+  body: MocapBody | Fighter,
+  pixel: THREE.Vector2,
+) {
+  const brow = style === 'brow' || style === 'lash'
+  const draw =
+    (whole: boolean): MeshPhysicalMaterial['onBeforeRender'] =>
+    (r, _scene, cam, g) => {
+      const t = r.getRenderTarget(),
+        high = t ? t.height : r.getDrawingBufferSize(size).y,
+        at = body.where('head', [0, 0.1, 0]),
+        d = Math.max(0.05, eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(size3.fromArray(at))),
+        pix = 2 / (cam.projectionMatrix.elements[5] * high),
+        { coat, per, count } = grown,
+        share = whole ? 1 : clamp(0.00045 / (pix * d), 0.08, 1)
+      pixel.set(pix, share ** -0.9 * (brow ? 1 + 1.8 * clamp((pix * d - 0.0002) / 0.0004) : 1))
+      if (!whole) g.setDrawRange(0, coat + Math.ceil(count * share) * per)
+    }
   return Object.assign(draw(false), { whole: draw(true) })
 }
 const size3 = new THREE.Vector3()
 
-function metresOf(g) {
+function metresOf(g: BufferGeometry) {
   const p = g.attributes.position.array,
     t = g.attributes.uv.array,
-    ix = g.index.array
+    ix = indices(g)
   let a = 0,
     b = 0
   for (let i = 0; i < ix.length; i += 3) {

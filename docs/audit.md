@@ -54,6 +54,12 @@ The scene controller used to build props, install motion tracks, choose camera s
 
 Actors in a scene can be animated bodies, recorded performers or stand-ins for audio. A scene that needs a particular kind checks it before using the rig. A camera can follow a fractional frame while the simulation holds a hit. The track comparison covered Last Light, Steel Mill, Furnace and Breaker without changing their sampled data.
 
+## Bodies and materials
+
+Free and recorded bodies each set up skinning, depth materials and shader uniforms. The common setup now lives in SkinnedBody. A joint lookup, a skin weight and a vertex index have different meanings. The slicing code keeps its planes, fragment buffers and motion separate. Copying a buffer preserves its numeric representation. The X-ray fitter and hair meshes have their own geometry code.
+
+A recorded fighter turns in space to face left. Mirroring that body would also swap the weapon hand. Free bodies still mirror their rig. The Tomcat exercise uses the existing Mako skeleton in an isolated build. It changes a display name, which changes both kit checksums. All eight revision 8 replay traces remain the same.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.

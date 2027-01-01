@@ -1,5 +1,13 @@
 // @ts-nocheck
+import type { Vec3 } from '../math.ts'
 import * as THREE from 'three'
+
+export interface FlashLight {
+  at: Vec3
+  colour: Vec3
+  power: number
+  radius: number
+}
 
 const v = new THREE.Vector3(),
   w = new THREE.Vector3(),

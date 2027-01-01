@@ -1,7 +1,28 @@
-// @ts-nocheck
-import { clamp, damp, qy, qz, qmul, chance } from '../../math.ts'
+import type { Chance, Quat, Vec3 } from '../../math.ts'
+import type { BodyPart } from './load.ts'
+import { clamp, damp, ease, qy, qz, qmul, chance } from '../../math.ts'
 
-const MOODS = {
+export type Moods = Record<string, Record<string, number>>
+export interface Eye {
+  mid: Vec3
+  r: number
+}
+
+export interface Lids {
+  edges: [low: number, high: number][]
+  from: number
+  to: number
+  way(turn: number, lift: number): Vec3
+}
+
+interface Eyeball {
+  back: number
+  r: number
+  out: number
+  wide: number
+}
+
+const MOODS: Moods = {
   neutral: {},
   shut: { blinkL: 1, blinkR: 1, brow_down: 0.55, lips_tight: 0.4 },
   focus: { brow_down: 0.46, lips_tight: 0.28, snarl: 0.06, blinkL: 0.12, blinkR: 0.12 },
@@ -15,7 +36,7 @@ const MOODS = {
   fear: { brow_up: 0.95, mouth_wide: 0.42, jaw: 0.34, brow_down: 0.16, open: 0.3 },
   blink: {},
 }
-const NAMES = [
+export const SHAPES = [
   'blinkL',
   'blinkR',
   'jaw',
@@ -28,7 +49,7 @@ const NAMES = [
   'lips_tight',
 ]
 
-export function ballOf(at, mid, r) {
+export function ballOf(at: number[][], mid: number[], r: number): Eyeball {
   const all = at
     .map((p) => [p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]])
     .filter((d) => {
@@ -39,8 +60,8 @@ export function ballOf(at, mid, r) {
     back = 0,
     R = r
   for (const off of [0.0012, 0.0005, 0.0003]) {
-    let n = use.length,
-      sx = 0,
+    const n = use.length
+    let sx = 0,
       sy = 0,
       xx = 0,
       xy = 0
@@ -71,22 +92,47 @@ export function ballOf(at, mid, r) {
 }
 
 export class Face {
-  declare mood: string
   declare flash: { name: string; amount: number; t: number } | null
-  constructor(meshes, seed = 1, own = {}) {
+  declare readonly moods: Moods
+  declare readonly meshes: BodyPart[]
+  declare has: boolean
+  declare under: [name: string, amount: number] | null
+  declare mood: string
+  declare look: number[]
+  declare wander: number[]
+  declare x: Record<string, number>
+  declare rand: Chance
+  declare t: number
+  declare room: number[] | null
+  declare level: number
+  declare most: number
+  declare amount: number
+  declare hold: number
+  declare next: number
+  declare shut: number
+  declare deep: number
+  declare slow: number
+  declare clench: number
+  declare rest: number[]
+  declare dart: number
+  declare tick: number
+  declare wide: number
+  declare lid: number
+  declare pupil: number
+  declare open: number
+  constructor(meshes: BodyPart[], seed = 1, own: Moods = {}) {
     this.moods = { ...MOODS, ...own }
     this.meshes = meshes.filter((m) => m.dict)
-    this.x = Object.fromEntries(NAMES.map((n) => [n, 0]))
-    this.v = { ...this.x }
+    this.x = Object.fromEntries(SHAPES.map((n) => [n, 0]))
     this.rand = chance(seed)
     this.t = 0
     this.room = null
     this.level = 0
     this.most = 1
-    this.has = this.meshes.some((m) => m.dict.blinkL !== undefined)
+    this.has = this.meshes.some((m) => m.dict?.blinkL !== undefined)
     this.reset()
   }
-  reset() {
+  reset(): void {
     this.under = null
     this.mood = 'neutral'
     this.amount = 0
@@ -106,12 +152,11 @@ export class Face {
     this.lid = 0
     this.pupil = 0.36
     this.open = 0
-    for (const n of NAMES) {
+    for (const n of SHAPES) {
       this.x[n] = 0
-      this.v[n] = 0
     }
   }
-  set(name, amount = 1) {
+  set(name: string, amount = 1): void {
     if (name === 'blink') {
       this.shut = 0
       this.deep = 1
@@ -123,10 +168,10 @@ export class Face {
     this.hold = 1e9
     if (name === 'neutral') this.hold = 0
   }
-  stay(name, amount = 1) {
+  stay(name: string, amount = 1): void {
     this.under = this.moods[name] ? [name, amount] : null
   }
-  flinch(amount = 1) {
+  flinch(amount = 1): void {
     this.shut = 0
     this.deep = 1
     this.slow = 1
@@ -134,16 +179,17 @@ export class Face {
     this.wide = Math.max(this.wide, 0.5 * amount)
     this.next = Math.max(this.next, 0.5)
   }
-  react(name, amount, time) {
+  react(name: string, amount: number, time: number): void {
+    if (!this.moods[name]) return
     if (this.flash && this.flash.amount * clamp(this.flash.t / 0.15) > amount) return
     this.flash = { name, amount, t: time }
   }
 
-  update(dt, aim, work) {
+  update(dt: number, aim: number[], work: number): void {
     const h = Math.min(dt, 0.05),
-      to = {}
+      to: Record<string, number> = {}
     this.t += h
-    const put = (name, k) => {
+    const put = (name: string, k: number) => {
       for (const [n, w] of Object.entries(this.moods[name])) to[n] = Math.max(to[n] || 0, w * k)
     }
     if (this.hold > 0) put(this.mood, this.amount)
@@ -157,7 +203,7 @@ export class Face {
     }
     to.jaw = Math.max(to.jaw || 0, 0.035 + 0.035 * Math.sin(this.t * 2.4))
     to.brow_down = (to.brow_down || 0) + 0.05 * Math.sin(this.t * 1.7) * Math.sin(this.t * 0.61) + 0.1
-    for (const n of NAMES) {
+    for (const n of SHAPES) {
       const w = clamp(to[n] || 0, 0, 1.1),
         rate = w > this.x[n] ? 26 : n === 'blinkL' || n === 'blinkR' ? 17 : 9
       this.x[n] = damp(this.x[n], w, rate, h)
@@ -177,7 +223,7 @@ export class Face {
       else this.shut += h / (0.19 * this.slow)
       const u = clamp(this.shut)
       lid = u < 0.34 ? u / 0.34 : 1 - (u - 0.34) / 0.66
-      lid = lid * lid * (3 - 2 * lid) * this.deep
+      lid = ease(lid) * this.deep
     } else this.clench = 0
     if ((this.dart -= h) < 0) {
       const far_ = this.rand() < 0.12 ? 2.4 : 1
@@ -212,7 +258,7 @@ export class Face {
       h,
     )
     for (const m of this.meshes)
-      if (m.weights)
+      if (m.weights && m.dict)
         for (const n in m.dict) {
           let x = this.x[n]
           if (x === undefined) continue
@@ -222,11 +268,13 @@ export class Face {
         }
     this.lid = this.has ? Math.max(lid, Math.min(this.x.blinkL, this.x.blinkR), down * 0.6) : 0
   }
-  fit(lids) {
-    const m = lids.filter(Boolean).flatMap((l) => {
-        const k = l.edges.length >> 1
-        return [l.edges[k - 1], l.edges[k]]
-      }),
+  fit(lids: (Lids | null)[]): void {
+    const m = lids
+        .filter((lid) => lid !== null)
+        .flatMap((l) => {
+          const k = l.edges.length >> 1
+          return [l.edges[k - 1], l.edges[k]]
+        }),
       n = m.length
     if (!n) return
     this.room = [0, 1].map((i) => m.reduce((a, e) => a + e[i], 0) / n)
@@ -234,7 +282,7 @@ export class Face {
     this.look[1] = this.level
     this.most = 0.94
   }
-  get gaze() {
+  get gaze(): Quat {
     return qmul(qy(-this.look[0]), qz(this.look[1]))
   }
 }

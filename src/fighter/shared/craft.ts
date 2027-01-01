@@ -1,4 +1,13 @@
-// @ts-nocheck
+import type {
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  Vector2,
+  Vector3,
+  WebGLProgramParametersWithUniforms,
+} from 'three'
+import { materialDefines, type SkinMesh } from './uniforms.ts'
+import type { MageMesh } from '../../../ranger/mageWardrobe.ts'
+import { isRecord } from '../../data.ts'
 import * as THREE from 'three'
 import { FRAGMENT, bind } from './glsl.ts'
 
@@ -27,11 +36,11 @@ void craftStone(vec3 p, vec3 was, vec3 N0, vec3 N1, float up, out vec3 col, out 
 `
 const CUT = `
 if (uAsh.x > 0.) { vec3 p = vRest; float n = craftNoise(p * 8.) * .46 + craftNoise(p * 23. + 5.) * .32 + craftNoise(p * 66.) * .22, core = 1. - clamp(length((p - vec3(0., 1.08, 0.)) * vec3(1., .92, 1.1)) * 1.05, 0., 1.); ashLeft = mix(n, .28 + .62 * core, .42) - mix(.20, .80, uAsh.x); if (ashLeft < 0.) discard; }`
-const PLAIN = (was) =>
+const PLAIN = (was: string) =>
   `mix(vec3(.205, .199, .188), vec3(.400, .386, .360), clamp(dot(${was}, vec3(.3, .59, .11)) * 2.2, 0., 1.))`
-const GROW = (at) =>
+const GROW = (at: string) =>
   `.5 + .5 * sin(${at}.x * 43. + 2.1 * sin(${at}.y * 31.)) * sin(${at}.z * 37. + ${at}.y * 19. + 1.7 * sin(${at}.x * 23.))`
-const GREY = (kind) => `
+const GREY = (kind: string) => `
 if (uStone.x > 0.) {
   float at = uStone.x * 2.6 - .1 - (${GROW('vRest')}); stoneK = smoothstep(-.08, .08, at); S.col = mix(S.col, mix(vec3(.50, .48, .445), ${PLAIN('S.col')}, smoothstep(-.02, .2, at)), stoneK);
   ${/^(eyes|hair|teeth)$/.test(kind) ? '' : 'float k = 1. - stoneK; S.rough = mix(S.rough, .9, stoneK); S.f0 = mix(S.f0, vec3(.034), stoneK); S.metal *= k; S.film *= k; S.thin *= k; S.curve *= k; S.wet *= k;'}
@@ -39,14 +48,14 @@ if (uStone.x > 0.) {
 const END = 'if (stoneK > 0.) c = mix(c, stoneLit + S.col * RECIPROCAL_PI * lightD, stoneK);'
 const GLOW = `
 if (uAsh.x > 0.) { float black = 1. - smoothstep(.02, .17, ashLeft), hot = 1. - smoothstep(0., .055, ashLeft), flick = .55 + .9 * craftNoise(vRest * 60. + uAsh.x * 9.); c = mix(c, vec3(.016, .013, .011), black * .92); c += (vec3(3.2, .86, .13) * hot * hot + vec3(2.4, 1.5, .55) * pow(hot, 7.)) * flick * uAsh.y; }`
-const glsl = (burns) => ({
+const glsl = (burns: boolean) => ({
   top: () => (burns ? `${TOP}\n${NOISE}` : TOP),
   cut: () => (burns ? CUT : ''),
   hurt: GREY,
   end: () => END + (burns ? GLOW : ''),
 })
 const LIT = {
-  end: (kind) =>
+  end: (kind: string) =>
     `if (stoneK > 0.) stoneLit = S.col * RECIPROCAL_PI * lightD${/^(eyes|hair|teeth)$/.test(kind) ? ' * S.ao' : ' + lightS * .8'};`,
 }
 
@@ -85,7 +94,12 @@ export const ROCK = [
 }`,
   },
 ]
-export const SHARE = { skin: [1, 0, 0, 0], cloth: [0, 1, 0, 0], leather: [0, 0, 1, 0], metal: [0, 0, 0, 1] }
+export const SHARE: Record<string, number[]> = {
+  skin: [1, 0, 0, 0],
+  cloth: [0, 1, 0, 0],
+  leather: [0, 0, 1, 0],
+  metal: [0, 0, 0, 1],
+}
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 blank.needsUpdate = true
 export const BARE = {
@@ -98,10 +112,11 @@ export const BARE = {
   uMid: { value: new THREE.Vector3(0, 1.3, 0) },
 }
 
-export const isRock = (m) => !!m?.defines && 'STONE' in m.defines
-export function harden(m, on) {
+export const isRock = (m: Pick<WebGLProgramParametersWithUniforms, 'defines'>): boolean =>
+  !!m?.defines && 'STONE' in m.defines
+export function harden(m: MeshPhysicalMaterial, on: boolean): void {
   if (!m || on === isRock(m)) return
-  const own = m.userData
+  const own: Record<string, unknown> = m.userData
   if (on) {
     own.soft = {
       defines: m.defines,
@@ -125,35 +140,37 @@ export function harden(m, on) {
       alphaToCoverage: false,
     })
   } else {
-    Object.assign(m, own.soft)
+    if (isRecord(own.soft)) Object.assign(m, own.soft)
     own.soft = null
   }
   m.needsUpdate = true
 }
 class Hard {
+  declare rock: boolean
+  declare k: { value: Vector2 }
   declare ready: boolean
   declare building: boolean
   declare on: boolean
-  declare of: () => THREE.MeshPhysicalMaterial[]
-  constructor(of, k) {
+  declare of: () => MeshPhysicalMaterial[]
+  constructor(of: () => MeshPhysicalMaterial[], k: { value: Vector2 }) {
     this.of = of
     this.k = k
     this.ready = this.building = this.on = this.rock = false
   }
-  show(rock) {
+  show(rock: boolean) {
     if (this.rock === rock) return
     this.rock = rock
     this.wear(rock)
   }
-  wear(on) {
+  wear(on: boolean) {
     for (const m of this.of()) harden(m, on)
   }
-  stone(k) {
+  stone(k: number) {
     this.k.value.x = k
     this.on = k > 0
     this.show(this.ready && k >= 0.5)
   }
-  ash() {}
+  ash(_k: number, _heat = 1): void {}
   reset() {
     this.stone(0)
     this.ash(0)
@@ -161,7 +178,10 @@ class Hard {
 }
 
 export class Craft extends Hard {
-  constructor(body, burns = false) {
+  declare readonly glsl: ReturnType<typeof glsl>
+  declare lit: { glsl: typeof LIT }
+  declare u: { uAsh: { value: Vector2 }; uStone: { value: Vector2 }; uBreak: { value: Vector3 } }
+  constructor(body: { meshes: Pick<SkinMesh, 'material'>[] }, burns = false) {
     const u = {
       uAsh: { value: new THREE.Vector2(0, 1) },
       uStone: { value: new THREE.Vector2(0, 0) },
@@ -172,7 +192,7 @@ export class Craft extends Hard {
         body.meshes
           .map((m) => m.material)
           .filter((m) => {
-            const d = m.userData.soft?.defines || m.defines || {}
+            const d = materialDefines(m) ?? {}
             return !('GROWN' in d || 'TEETH' in d)
           }),
       u.uStone,
@@ -181,7 +201,7 @@ export class Craft extends Hard {
     this.lit = { glsl: LIT }
     this.u = u
   }
-  ash(k, heat = 1) {
+  override ash(k: number, heat = 1): void {
     this.u.uAsh.value.set(k, heat)
   }
 }
@@ -214,7 +234,7 @@ void main() {
   #include <fog_vertex>
 }`
 const REST = '(bindMatrix * vec4(transformed, 1.)).xyz'
-const grown = (at) => `uStone.x * 2.6 - .1 - (${GROW(at)})`,
+const grown = (at: string) => `uStone.x * 2.6 - .1 - (${GROW(at)})`,
   PALE = 'vec3(.50, .48, .445)'
 const TWIN = [
   ...ROCK,
@@ -227,56 +247,64 @@ const layers = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1)
 layers.needsUpdate = true
 
 class Coat extends Hard {
-  constructor(meshes, k) {
+  declare twins: SkinMesh[]
+  declare u: { uStone: { value: Vector2 }; uTwin: { value: number } }
+  constructor(meshes: MageMesh[], k: { value: Vector2 }) {
     super(() => this.twins.map((t) => t.material), k)
     this.u = { uStone: k, uTwin: { value: 0 } }
     for (const m of new Set(meshes.map((mesh) => mesh.material))) this.grey(m)
     this.twins = meshes.filter((mesh) => !mesh.material.transparent).map((mesh) => this.twin(mesh))
   }
-  show(on) {
+  override show(on: boolean) {
     for (const t of this.twins) t.visible = on
   }
-  wear(on) {
+  override wear(on: boolean) {
     this.show(on)
   }
-  stone(k) {
+  override stone(k: number) {
     this.k.value.x = k
     this.on = k > 0
     this.u.uTwin.value = this.on && this.ready ? 1 : 0
     this.show(this.on && this.ready)
   }
-  grey(m) {
-    const compile = m.onBeforeCompile,
+  grey(m: MeshStandardMaterial) {
+    const compile = m.onBeforeCompile.bind(m),
       key = m.customProgramCacheKey()
     m.customProgramCacheKey = () => key + '-stone'
     m.onBeforeCompile = (s, gl) => {
-      compile.call(m, s, gl)
-      Object.assign(s.uniforms, this.u, m.transparent && { uTwin: { value: 0 } })
-      s.vertexShader =
-        'varying vec3 vRock;\n' +
-        s.vertexShader.replace('#include <skinning_vertex>', `vRock = ${REST};\n#include <skinning_vertex>`)
-      s.fragmentShader =
-        'uniform vec2 uStone; uniform float uTwin; float rockK = 0.; varying vec3 vRock;\n' +
-        s.fragmentShader
-          .replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
+      compile(s, gl)
+      this.tint(m, s)
+    }
+  }
+  tint(
+    m: MeshStandardMaterial,
+    s: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>,
+  ) {
+    Object.assign(s.uniforms, this.u, m.transparent && { uTwin: { value: 0 } })
+    s.vertexShader =
+      'varying vec3 vRock;\n' +
+      s.vertexShader.replace('#include <skinning_vertex>', `vRock = ${REST};\n#include <skinning_vertex>`)
+    s.fragmentShader =
+      'uniform vec2 uStone; uniform float uTwin; float rockK = 0.; varying vec3 vRock;\n' +
+      s.fragmentShader
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
 if (uStone.x > 0.) { float at = ${grown('vRock')}; if (uTwin > .5 && at > 0.) discard; rockK = smoothstep(-.08, .08, at); vec3 was = diffuseColor.rgb; diffuseColor.rgb = mix(was, .74 * mix(${PALE}, ${PLAIN('was')}, smoothstep(-.02, .2, at)), rockK); roughnessFactor = mix(roughnessFactor, .9, rockK); }
 metalnessFactor *= 1. - rockK; totalEmissiveRadiance *= 1. - rockK;`,
-          )
-          .replace(
-            '#include <lights_physical_fragment>',
-            `#include <lights_physical_fragment>
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
 material.clearcoat *= 1. - rockK;
 #endif
 #ifdef USE_SHEEN
 material.sheenColor *= 1. - rockK;
 #endif`,
-          )
-    }
+        )
   }
-  twin(mesh) {
+  twin(mesh: MageMesh): SkinMesh {
     const own = mesh.material,
       { map, normalMap } = own,
       rock = new THREE.MeshPhysicalMaterial({
@@ -328,4 +356,4 @@ material.sheenColor *= 1. - rockK;
     return t
   }
 }
-export const coat = (meshes, k = { value: new THREE.Vector2(0, 3) }) => new Coat(meshes, k)
+export const coat = (meshes: MageMesh[], k = { value: new THREE.Vector2(0, 3) }): Coat => new Coat(meshes, k)

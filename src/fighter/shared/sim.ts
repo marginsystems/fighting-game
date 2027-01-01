@@ -1,33 +1,101 @@
-// @ts-nocheck
+import type { BodyJoint, BodyPart } from './load.ts'
+import type { Human } from '../../anim/bones.ts'
+import { requiredJoint } from './joints.ts'
+import type { Vec3 } from '../../math.ts'
 import { add, sub, rot, qmul, qinv, qbasis, cross, unit, dot, len, clamp } from '../../math.ts'
 
+export interface Feel {
+  drag: number
+  shape: number
+  gap: number
+  g: number
+  slack: number
+  wide?: number
+  long?: number
+  lift?: number
+  short?: number
+  back?: number
+  most?: number
+}
+export type SimPlan = Record<string, Partial<Feel>>
+type SimJoint = Pick<BodyJoint, 'up' | 'p' | 'name' | 'sim'>
+interface Collider {
+  bone: number
+  r: [number, number]
+  home: [Vec3, Vec3]
+  long: number
+  long2: number
+  a: Vec3
+  d: Vec3
+  now: number[] | null
+  was: number[] | null
+  place(P: number[][], Q: number[][]): number[]
+  mix(u: number): void
+}
+interface Piece {
+  mid?: Float64Array
+  order: number[]
+  name: string
+  kind: keyof typeof FEEL
+  feel: Feel
+  list: number[]
+  rows: number
+  cols: number
+  n: number
+  home: Vec3[]
+  anchor: number[]
+  above: Int32Array
+  below: Int32Array
+  left: Int32Array
+  right: Int32Array
+  row: Int32Array
+  down: Float64Array
+  side: Float64Array
+  reach: Float64Array
+  twin: Int32Array
+  follows: boolean
+  near: number[][]
+  x: Float64Array
+  v: Float64Array
+  o: Float64Array
+  from: Float64Array
+  to: Float64Array
+  top: number[]
+}
 const STEP = 1 / 200
 const FEEL = {
   cloth: { drag: 1.5, shape: 5, gap: 0.014, g: 10.5, slack: 0.35 },
   hair: { drag: 1.1, shape: 14, gap: 0.022, g: 10, slack: 1 },
   chain: { drag: 0.35, shape: 0, gap: 0.012, g: 11.5, slack: 1 },
 }
-export const feelOf = (piece) =>
+const feelOf = (piece: string): 'chain' | 'hair' | 'cloth' =>
   /chain/.test(piece) ? 'chain' : /braid|hair|tail|lock|strand|beard/.test(piece) ? 'hair' : 'cloth'
 
 export class Sim {
-  constructor(bones, skeleton, colliders, look = {}) {
+  declare bones: SimJoint[]
+  declare pieces: Piece[]
+  declare colliders: Collider[]
+  declare ready: boolean
+  declare t: number
+  declare wind: number[]
+  constructor(bones: SimJoint[], _skeleton: Human | null, colliders: Collider[], look: SimPlan = {}) {
     this.bones = bones
     this.colliders = colliders
     this.pieces = []
-    const by = new Map()
-    bones.forEach((b, i) => {
-      if (b.sim) {
-        if (!by.has(b.sim.piece)) by.set(b.sim.piece, [])
-        by.get(b.sim.piece).push(i)
-      }
+    const by = new Map<string, { i: number; sim: NonNullable<SimJoint['sim']> }[]>()
+    bones.forEach(({ sim }, i) => {
+      if (!sim) return
+      const group = by.get(sim.piece)
+      if (group) group.push({ i, sim })
+      else by.set(sim.piece, [{ i, sim }])
     })
-    for (const [name, list] of by) {
-      const rows = Math.max(...list.map((i) => bones[i].sim.row)) + 1,
-        cols = Math.max(...list.map((i) => bones[i].sim.col)) + 1,
-        grid = Array.from({ length: rows }, () => Array(cols).fill(-1))
-      list.forEach((i, k) => {
-        grid[bones[i].sim.row][bones[i].sim.col] = k
+    for (const [name, group] of by) {
+      const rows = Math.max(...group.map(({ sim }) => sim.row)) + 1,
+        cols = Math.max(...group.map(({ sim }) => sim.col)) + 1,
+        list = group.map(({ i }) => i),
+        grid = Array.from({ length: rows }, () => new Int32Array(cols).fill(-1))
+      group.forEach(({ sim }, k) => {
+        grid[sim.row][sim.col] = k
       })
       const n = list.length,
         kind = feelOf(name),
@@ -64,7 +132,7 @@ export class Sim {
             side[k] = len(sub(home[k], home[a]))
           }
         }
-      if (bones[list[0]].sim.ring)
+      if (group[0].sim.ring)
         for (let r = 0; r < rows; r++) {
           const a = grid[r][cols - 1],
             b = grid[r][0]
@@ -139,11 +207,11 @@ export class Sim {
     this.t = 0
     this.wind = [0, 0, 0]
   }
-  get empty() {
+  get empty(): boolean {
     return !this.pieces.length
   }
-  stiff(p, k, P, D) {
-    const on = this.bones[p.list[k]].sim.on
+  stiff(p: Piece, k: number, P: number[][], D: number[][]): number[] {
+    const on = this.bones[p.list[k]].sim?.on
     if (on) {
       const s = [0, 0, 0]
       for (const [b, w] of on) {
@@ -158,7 +226,7 @@ export class Sim {
     return add(P[a], rot(D[a], sub(p.home[k], this.bones[a].p)))
   }
 
-  settle(P, Q) {
+  settle(P: number[][], Q: number[][]): void {
     for (const p of this.pieces)
       for (let k = 0; k < p.n; k++) {
         const s = this.stiff(p, k, P, Q)
@@ -173,7 +241,7 @@ export class Sim {
     }
     this.ready = true
   }
-  turn(P, Q, oldP, way = -1) {
+  turn(P: number[][], Q: number[][], oldP: number[][], way = -1): void {
     for (const p of this.pieces) {
       const x = p.x.slice(),
         v = p.v.slice()
@@ -197,7 +265,7 @@ export class Sim {
     for (const c of this.colliders) c.now = c.place(P, Q)
   }
 
-  update(P, Q, dt, real) {
+  update(P: number[][], Q: number[][], dt: number, _real: number): void {
     if (this.empty) return
     if (!this.ready) this.settle(P, Q)
     const time = clamp(dt, 0, 0.05),
@@ -246,7 +314,7 @@ export class Sim {
     }
   }
 
-  step(p, h, u) {
+  step(p: Piece, h: number, u: number): void {
     const { x, v, o, feel, n, from, to, above, left, down, side, row } = p,
       keep = Math.exp(-feel.drag * h),
       W = this.wind,
@@ -351,7 +419,7 @@ export class Sim {
         for (let c = 0; c < 3; c++) v[i + c] = (x[i + c] - o[i + c]) / h
       }
   }
-  tie(p, a, b, rest, slack) {
+  tie(p: Piece, a: number, b: number, rest: number, slack: number): void {
     const { x, row } = p,
       i = a * 3,
       j = b * 3,
@@ -373,7 +441,7 @@ export class Sim {
     x[j + 1] -= Y * f * wb
     x[j + 2] -= Z * f * wb
   }
-  collide(p, lo = 0, hi = p.n) {
+  collide(p: Piece, lo = 0, hi = p.n): void {
     const { x, o, row, near, feel } = p
     for (let c = 0; c < this.colliders.length; c++) {
       const C = this.colliders[c],
@@ -413,10 +481,10 @@ export class Sim {
       }
   }
 
-  write(P, Q) {
+  write(P: number[][], Q: number[][]): void {
     for (const p of this.pieces) {
-      const at = (k) => [p.x[k * 3], p.x[k * 3 + 1], p.x[k * 3 + 2]],
-        turnOf = new Array(p.n)
+      const at = (k: number): Vec3 => [p.x[k * 3], p.x[k * 3 + 1], p.x[k * 3 + 2]],
+        turnOf = new Array<number[]>(p.n)
       for (const k of p.order) {
         const u = p.above[k],
           w = p.below[k],
@@ -428,7 +496,7 @@ export class Sim {
         if (p.cols > 1) {
           const L = p.left[k] >= 0 ? p.left[k] : k,
             R = p.right[k] >= 0 ? p.right[k] : k,
-            frame = (d, s) => {
+            frame = (d: Vec3, s: Vec3) => {
               const z = unit(cross(d, unit(s)))
               return qbasis(d, cross(z, d), z)
             }
@@ -459,9 +527,13 @@ export class Sim {
   }
 }
 
-export function bodyShapes(parts, bones, index) {
-  const ix = (n) => index.get(n),
-    LINKS = [
+export function bodyShapes(
+  parts: Pick<BodyPart, 'geometry' | 'kind'>[],
+  bones: SimJoint[],
+  index: ReadonlyMap<string, number>,
+): Collider[] {
+  const ix = (n: string) => requiredJoint(index, n),
+    LINKS: [string, string | Vec3, number][] = [
       ['pelvis', 'spine_01', 2],
       ['spine_01', 'spine_02', 2],
       ['spine_02', 'spine_03', 2],
@@ -479,15 +551,15 @@ export function bodyShapes(parts, bones, index) {
       ['foot' + s, 'ball' + s, 1],
     )
   const skin = parts.filter((p) => p.kind === 'skin'),
-    out = []
+    out: Collider[] = []
   for (const [name, end, many] of LINKS) {
     const i = ix(name),
       a = bones[i].p,
       b = typeof end === 'string' ? bones[ix(end)].p : add(a, end),
       d = sub(b, a),
       l2 = dot(d, d) || 1,
-      far = [[], []],
-      wide = []
+      far: number[][] = [[], []],
+      wide: number[] = []
     for (const part of skin) {
       const p = part.geometry.attributes.position.array,
         si = part.geometry.attributes.skinIndex.array,
@@ -509,8 +581,8 @@ export function bodyShapes(parts, bones, index) {
         } else far[t < 0.5 ? 0 : 1].push(len(e))
       }
     }
-    const most = (list, share, other) =>
-        list.length > 6 ? list.sort((x, y) => x - y)[Math.floor(list.length * share)] : other,
+    const most = (list: number[], share: number, other: number) =>
+        list.length > 6 ? list.sort((x: number, y: number) => x - y)[Math.floor(list.length * share)] : other,
       r0 = most(far[0], 0.72, 0.07),
       r1 = most(far[1], 0.72, r0),
       off = many === 2 ? Math.max(0, most(wide, 0.85, 0.1) - (r0 + r1) / 2) : 0
@@ -519,7 +591,7 @@ export function bodyShapes(parts, bones, index) {
         B = add(b, [0, 0, off * s]),
         la = sub(A, bones[i].p),
         lb = sub(B, bones[i].p)
-      const c = {
+      const c: Collider = {
         bone: i,
         r: [r0, r1],
         home: [A, B],
@@ -532,9 +604,10 @@ export function bodyShapes(parts, bones, index) {
         place(P, Q) {
           return [...add(P[i], rot(Q[i], la)), ...add(P[i], rot(Q[i], lb))]
         },
-        mix(u) {
+        mix(u: number) {
           const w = this.was,
             n = this.now
+          if (!w || !n) throw new Error('Cloth collision before the first pose')
           for (let k = 0; k < 3; k++) {
             this.a[k] = w[k] + (n[k] - w[k]) * u
             this.d[k] = w[k + 3] + (n[k + 3] - w[k + 3]) * u - this.a[k]

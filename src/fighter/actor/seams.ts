@@ -1,26 +1,33 @@
-// @ts-nocheck
+import type { BodyPart } from '../shared/load.ts'
+import type { PaintActor } from './paint.ts'
+import { indices } from '../shared/load.ts'
+import { clamp } from '../../math.ts'
+
 const ROUNDS = 14,
   FADE = 0.86,
   MOST = 0.45,
   REACH = 2
 
-export function mendSeams(part, { data, size }) {
+export function mendSeams(
+  part: Pick<BodyPart, 'geometry' | 'twin'>,
+  { data, size }: PaintActor['shares'],
+): Float32Array {
   const g = part.geometry,
     U = g.attributes.uv.array,
-    I = g.index.array,
+    I = indices(g),
     n = U.length / 2,
     id = part.twin.id,
     out = new Float32Array(n * 3),
     fixed = new Uint8Array(n),
-    places = Array.from({ length: part.twin.count }, () => [])
+    places: number[][] = Array.from({ length: part.twin.count }, () => [])
   for (const i of new Set(I)) places[id[i]].push(i)
-  const tone = (i) => {
+  const tone = (i: number) => {
     const c = [0, 0, 0],
       x = Math.floor(U[i * 2] * size),
       y = Math.floor(U[i * 2 + 1] * size)
     for (let b = -REACH; b <= REACH; b++)
       for (let a = -REACH; a <= REACH; a++) {
-        const k = (Math.min(size - 1, Math.max(0, y + b)) * size + Math.min(size - 1, Math.max(0, x + a))) * 4
+        const k = (clamp(y + b, 0, size - 1) * size + clamp(x + a, 0, size - 1)) * 4
         for (let j = 0; j < 3; j++) c[j] += (data[k + j] / 255) ** 2.2
       }
     return c.map((v) => v / (REACH * 2 + 1) ** 2 + 1e-4)
@@ -36,14 +43,15 @@ export function mendSeams(part, { data, size }) {
       fixed[i] = 1
     })
   }
-  const near = Array.from({ length: n }, () => new Set())
+  const near = Array.from({ length: n }, () => new Set<number>())
   for (let t = 0; t < I.length; t += 3)
     for (let k = 0; k < 3; k++) {
       near[I[t + k]].add(I[t + ((k + 1) % 3)])
       near[I[t + k]].add(I[t + ((k + 2) % 3)])
     }
+  const old = new Float32Array(out.length)
   for (let r = 0; r < ROUNDS; r++) {
-    const old = out.slice()
+    old.set(out)
     for (let i = 0; i < n; i++)
       if (!fixed[i] && near[i].size)
         for (let j = 0; j < 3; j++) {

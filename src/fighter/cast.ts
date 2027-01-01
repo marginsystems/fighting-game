@@ -5,14 +5,10 @@ import type { TakeState } from '../anim/mocap/choose.ts'
 import type { Gait, Wardrobe } from '../anim/roam/gait.ts'
 import type { Stride } from '../anim/stride.ts'
 import type { Stage } from '../stage/index.ts'
-import type { createFighter } from './create.ts'
-type Fighter = Awaited<ReturnType<typeof createFighter>>
+import type { Fighter } from './create.ts'
 import type { RosterManifest } from './roster.ts'
 import { isRecord, finite } from '../data.ts'
 import type { Actor } from './recording.ts'
-import type { RenderBody } from './create.ts'
-import type { Xray } from './shared/xray.ts'
-import type { Skeleton } from 'three'
 import { coat } from './shared/craft.ts'
 import { loadActor, MocapBody } from './mixamo.ts'
 import { Player } from '../anim/mocap/player.ts'
@@ -62,35 +58,14 @@ interface Performer extends Stride {
   primed?: number
 }
 
-type RecordedBody = MocapBody & RenderBody & { skeleton: Skeleton; inside: Xray }
-function prepared(body: MocapBody): body is RecordedBody {
-  return (
-    'skeleton' in body &&
-    'inside' in body &&
-    'group' in body &&
-    'shade' in body &&
-    'lamps' in body &&
-    'u' in body &&
-    'bones' in body &&
-    'parts' in body &&
-    'meshes' in body &&
-    'craft' in body &&
-    'act' in body &&
-    'wounds' in body &&
-    'fire' in body &&
-    'pose' in body &&
-    body.pose instanceof Float32Array &&
-    'who' in body
-  )
-}
 export interface RecordedMember extends Performer, Omit<TakeState, 'anim' | 'body'> {
   mocap: true
-  body: RecordedBody & BodyState
+  body: MocapBody & BodyState
   anim: Player
   balls: Balls
   roams?: { gait: Gait; wear: Wardrobe; w: number; went: number } | null
   choose: typeof chooseTake
-  bone(name: string): number[]
+  bone: (name: string) => number[]
   tape?: never
 }
 export interface FreeMember extends Performer {
@@ -98,7 +73,7 @@ export interface FreeMember extends Performer {
   body: Fighter & BodyState
   anim: Animator
   choose: typeof chooseClip
-  bone(name: string): number[]
+  bone: (name: string) => number[]
   roams?: RigWalk | null
   balls?: never
   tape?: never
@@ -129,8 +104,8 @@ const local = () =>
     : (list ||= fetch(BASE + 'local/manifest.json')
         .then(async (r) => (r.ok ? manifest(await r.json()) : null))
         .catch(() => null))
-export const availableFighters = async () => installedRoster(await local())
-export const isRecorded = async (ids: string[]) => {
+export const availableFighters = async (): Promise<string[]> => installedRoster(await local())
+export const isRecorded = async (ids: string[]): Promise<boolean> => {
   const own = (await local())?.fighters
   return ids.every((id) => !!(own?.[id] || own?.[styleOf(id)]))
 }
@@ -152,7 +127,7 @@ function fetchBytes(url: string | URL | Request) {
   }
 }
 
-export async function fetchFighter(id: string) {
+export async function fetchFighter(id: string): Promise<void> {
   const fighters = (await local())?.fighters,
     own = fighters?.[id] || fighters?.[styleOf(id)]
   if (!own || id === 'ranger') return
@@ -204,7 +179,6 @@ async function create(
     const anim = new Player(actor.bones, actor.takes, SCORE[skin] || SCORE[who])
     await breath()
     const body = await MocapBody.make(skin, actor, anim, outfit)
-    if (!prepared(body)) throw new Error('Recorded fighter preparation incomplete for ' + skin)
     return {
       ...h,
       mocap: true,

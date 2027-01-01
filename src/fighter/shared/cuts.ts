@@ -1,9 +1,8 @@
-// @ts-nocheck
 export const MOST = 3,
   NEVER = 1e4
 
 const TOP = (
-  kind,
+  kind: string,
 ) => `uniform int uCutOn; uniform vec3 uShow, uLine, uInside, uSide; uniform vec4 uCutAt[${MOST}], uEdge, uSoak, uBone[${MOST * 3}]; uniform vec2 uRag; uniform mat4 uHome; vec3 homeAt = vec3(0.); float rag = 0.;
 float cutNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = vec4(0., 1., 57., 58.) + dot(i, vec3(1., 57., 113.)); vec4 a = fract(sin(h) * 43758.5453), b = fract(sin(h + 113.) * 43758.5453); vec4 m = mix(a, b, f.z); vec2 n = mix(m.xz, m.yw, f.x); return mix(n.x, n.y, f.y); }
 float cutFar(int i) { return dot(vWorldAt, uCutAt[i].xyz) + uCutAt[i].w; }
@@ -20,7 +19,7 @@ vec3 capLight(vec3 n, vec3 V, vec3 col, float gloss) { vec3 d = vec3(.17, .165, 
 vec2 boneOf(vec3 at, int k) { vec2 b = vec2(9., .01); for (int i = 0; i < 3; i++) { vec4 B = uBone[k * 3 + i]; float d = distance(at, B.xyz); if (B.w > 0. && d - B.w < b.x - b.y) b = vec2(d, B.w); } return b; }`
 }`
 
-const CUT = (kind) => `
+const CUT = (kind: string) => `
   if (uCutOn > 0) {
     homeAt = (uHome * vec4(vWorldAt, 1.)).xyz; rag = ((cutNoise(homeAt * uRag.y) - .5) * 2. + (cutNoise(homeAt * uRag.y * 3.7) - .5) * .9) * uRag.x;
     for (int i = 0; i < ${MOST}; i++) if (uCutAt[i].w < 5e3 && cutFar(i) + rag * uSide[i] < 0.) discard;
@@ -35,7 +34,7 @@ const LIQUID = `
 const EDGE = `
     float width = uEdge.y * (.12 + 1.5 * cutNoise(homeAt * 46.) * cutNoise(homeAt * 13. + 5.)), line = 1. - smoothstep(width * .25, width, near); c = mix(c, uLine * uEdge.w, line * uEdge.x);
     { float k = uSoak.w * (1. - smoothstep(.0, .085, ripped + (cutNoise(homeAt * 27.) - .4) * .10 + (cutNoise(homeAt * 95.) - .5) * .03)); c = mix(c, c * .16 + uSoak.rgb, k); }`
-const FACE = (kind) => `
+const FACE = (kind: string) => `
     if (uCutOn > 1) { float ray = length(fwidth(vViewPosition.xy / vViewPosition.z)) * .7; vec3 R = vWorldAt - cameraPosition; vec2 cap = gl_FrontFacing ? vec2(0., -1.) : capOf(R); if (cap.y > -.5) {
       int k = int(cap.y + .5); vec3 at = (uHome * vec4(cameraPosition + R * cap.x, 1.)).xyz, V = normalize(vViewPosition), n = -(viewMatrix * vec4(uCutAt[k].xyz, 0.)).xyz; vec2 bone = boneOf(at, k); float dot_ = ray * abs(vViewPosition.z * cap.x) / max(abs(dot(n, V)), .25), sharp = 1. - smoothstep(.0016, .0050, dot_), clear = 1. - smoothstep(.005, .014, dot_), big = cutNoise(at * 34.), mid = mix(.5, cutNoise(at * 120.), clear), fine = mix(.5, cutNoise(at * 420.), sharp);
       ${
@@ -49,10 +48,10 @@ const FACE = (kind) => `
       }
       c = capLight(n, V, f, gloss);`
       } } }`
-const END = (kind) => `
+const END = (kind: string) => `
   if (uCutOn > 0) {
     float near = 9., ripped = 9.; for (int i = 0; i < ${MOST}; i++) if (uCutAt[i].w < 5e3) { float d = cutFar(i) + rag * uSide[i]; ripped = min(ripped, d); near = min(near, d + (1. - uShow[i]) * 9.); }${kind === 'steel' ? LIQUID : EDGE}${kind === 'hair' ? '' : FACE(kind)}
   }`
 
-const drawn = (f) => (kind) => `#ifndef CASTER\n${f(kind)}\n#endif`
+const drawn = (f: (kind: string) => string) => (kind: string) => `#ifndef CASTER\n${f(kind)}\n#endif`
 export const CUTS = { top: drawn(TOP), cut: drawn(CUT), end: drawn(END) }

@@ -1,4 +1,17 @@
-// @ts-nocheck
+import type { ProbeUniforms } from '../../uniforms.ts'
+import type { Chapter } from './glsl.ts'
+import type {
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderTarget,
+  WebGLRenderer,
+  DirectionalLight,
+  SpotLight,
+  PointLight,
+  Object3D,
+} from 'three'
 import * as THREE from 'three'
 import { MOVE, bind } from './glsl.ts'
 import { compares } from './depth.ts'
@@ -8,9 +21,12 @@ const CAST = {
   far: `varying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = vec4(gl_FragCoord.z, 0., 0., 1.); }`,
   packed: `#include <packing>\nvarying vec2 vMap; varying vec3 vRest; varying vec4 vFlesh; uniform sampler2D tMap; uniform float uCut;\n#define CASTER\n//TOP\nvoid main() { if (vFlesh.w > .5 || (uCut > .5 && texture2D(tMap, vMap).a < .5)) discard;\n//CUT\ngl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`,
 }
-type Slot = 'vtop' | 'vertex' | 'top' | 'cut' | 'hurt' | 'end'
-type Chapter = Partial<Record<Slot, string | ((kind: string) => string)>>
-export const caster = (u, kind, packed, chapters: readonly Chapter[] = []) =>
+export const caster = (
+  u: Record<string, THREE.IUniform<unknown>>,
+  kind: string,
+  packed: boolean,
+  chapters: readonly Chapter[] = [],
+): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } },
     vertexShader: bind(CAST.vertex, chapters, kind),
@@ -18,7 +34,7 @@ export const caster = (u, kind, packed, chapters: readonly Chapter[] = []) =>
     side: kind === 'skin' || kind === 'metal' ? THREE.FrontSide : THREE.DoubleSide,
   })
 
-export const noField = () => {
+export const noField = (): ProbeUniforms<null> => {
   const three = () => ({ value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] })
   return {
     tField: { value: null },
@@ -30,58 +46,84 @@ export const noField = () => {
   }
 }
 
-const root = (o) => {
+interface Caster {
+  shade: Object3D
+  group: Object3D
+  marks(): Iterable<number[]>
+}
+type Key = SpotLight | DirectionalLight
+type Bank = { low?: Lamps; high?: Lamps }
+const root = (o: Object3D): Object3D => {
   while (o.parent) o = o.parent
   return o
 }
-const all = new WeakMap(),
+const all = new WeakMap<WebGLRenderer, Bank>(),
   v = new THREE.Vector3(),
   m4 = new THREE.Matrix4(),
-  bright = (l) => l.intensity * (l.color.r * 0.2126 + l.color.g * 0.7152 + l.color.b * 0.0722)
+  bright = (l: Key) => l.intensity * (l.color.r * 0.2126 + l.color.g * 0.7152 + l.color.b * 0.0722)
 const SOFT = [
     { wide: 0.04, tall: 1 },
     { wide: 0.03, tall: 3.2 },
     { wide: 0.018, tall: 1 },
   ],
-  three = (f) => [f(), f(), f()]
+  three = <T>(f: () => T) => [f(), f(), f()]
+type LampUniforms = {
+  uKeyDir: THREE.IUniform<number>
+  uKeySpot: THREE.IUniform<number>
+  uBackDir: THREE.IUniform<number>
+  tOwn: THREE.IUniform<THREE.Texture | null>
+  tOwnFar: THREE.IUniform<THREE.Texture | null>
+  uOwn: THREE.IUniform<THREE.Matrix4[]>
+  uOwnK: THREE.IUniform<THREE.Vector4[]>
+  uOwnP: THREE.IUniform<THREE.Vector4[]>
+}
 export class Lamps {
-  static of(renderer, quality) {
-    const of = all.get(renderer) || {},
+  declare readonly r: WebGLRenderer
+  readonly bodies = new Set<Caster>()
+  private readonly hooked = new WeakSet<Scene>()
+  private due = false
+  declare readonly low: boolean
+  declare readonly blind: boolean
+  declare private readonly scene: Scene
+  private size = 2048
+  age = 999
+  declare private readonly cams: (OrthographicCamera | PerspectiveCamera)[]
+  private map: WebGLRenderTarget | null = null
+  points: PointLight[] = []
+  private found: (Key | null)[] = []
+  declare private scenes?: Scene
+  declare readonly u: LampUniforms
+  static of(renderer: WebGLRenderer, quality: string): Lamps {
+    const of: Bank = all.get(renderer) || {},
       k = quality === 'low' ? 'low' : 'high'
     all.set(renderer, of)
     return (of[k] ||= new Lamps(renderer, quality))
   }
-  constructor(renderer, quality) {
+  constructor(renderer: WebGLRenderer, quality: string) {
     this.r = renderer
-    this.bodies = new Set()
-    this.hooked = new WeakSet()
-    this.due = false
     this.low = quality === 'low'
     this.blind = !this.low && !compares(renderer)
     this.scene = new THREE.Scene()
     this.scene.matrixWorldAutoUpdate = true
-    this.size = 2048
-    this.age = 999
-    this.points = []
-    this.found = [null, null, null]
     this.cams = [
       new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10),
       new THREE.PerspectiveCamera(20, 1, 1, 20),
       new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10),
     ]
-    const four = (...a) => three(() => new THREE.Vector4(...a))
+    const four = (...a: [number, number, number, number]) => three(() => new THREE.Vector4(...a))
+    const empty = (): THREE.IUniform<THREE.Texture | null> => ({ value: null })
     this.u = {
       uKeyDir: { value: -1 },
       uKeySpot: { value: -1 },
       uBackDir: { value: -1 },
-      tOwn: { value: null },
-      tOwnFar: { value: null },
+      tOwn: empty(),
+      tOwnFar: empty(),
       uOwn: { value: three(() => new THREE.Matrix4()) },
       uOwnK: { value: four(1 / this.size, 6, 0.015, 0) },
       uOwnP: { value: four(0, 0, 1, 0) },
     }
   }
-  make() {
+  make(): WebGLRenderTarget<THREE.Texture> {
     this.size = Math.min(this.size, Math.floor(this.r.capabilities.maxTextureSize / 3))
     const w = this.size * 3,
       h = this.size,
@@ -97,30 +139,32 @@ export class Lamps {
     })
     this.u.tOwn.value = d
     this.u.tOwnFar.value = this.map.texture
+    return this.map
   }
-  add(body) {
+  add(body: Caster): void {
     if (!this.map && !this.low) this.make()
     this.bodies.add(body)
     this.scene.add(body.shade)
   }
-  remove(body) {
+  remove(body: Caster): void {
     this.bodies.delete(body)
     this.scene.remove(body.shade)
     if (!this.bodies.size && this.map) {
       this.map.dispose()
-      this.map.depthTexture.dispose()
+      this.map.depthTexture?.dispose()
+      this.u.tOwn.value = this.u.tOwnFar.value = null
       this.map = null
       for (const k of this.u.uOwnK.value) k.w = 0
     }
   }
-  ready(body) {
+  ready(body: Caster): void {
     this.due = true
     const scene = root(body.group)
-    if (!scene.isScene || this.hooked.has(scene)) return
-    const before = scene.onBeforeRender
+    if (!(scene instanceof THREE.Scene) || this.hooked.has(scene)) return
+    const before = scene.onBeforeRender.bind(scene)
     this.hooked.add(scene)
     scene.onBeforeRender = (...a) => {
-      before.apply(scene, a)
+      before(...a)
       if (this.due) {
         this.due = false
         this.draw(scene)
@@ -128,17 +172,18 @@ export class Lamps {
     }
   }
 
-  look(scene) {
-    const dir = [],
-      spot = []
+  look(scene: Scene): void {
+    const dir: DirectionalLight[] = [],
+      spot: SpotLight[] = []
     this.points = []
     scene.traverseVisible((o) => {
-      if (o.isDirectionalLight) dir.push(o)
-      else if (o.isSpotLight) spot.push(o)
-      else if (o.isPointLight && o.userData.fx) this.points.push(o)
+      if (o instanceof THREE.DirectionalLight) dir.push(o)
+      else if (o instanceof THREE.SpotLight) spot.push(o)
+      else if (o instanceof THREE.PointLight && o.userData.fx) this.points.push(o)
     })
-    const order = (a, b) => (b.castShadow ? 2 : 0) + (b.map ? 1 : 0) - (a.castShadow ? 2 : 0) - (a.map ? 1 : 0),
-      best = (list, strong) => {
+    const priority = (l: Key) => (l.castShadow ? 2 : 0) + (l instanceof THREE.SpotLight && l.map ? 1 : 0),
+      order = (a: Key, b: Key) => priority(b) - priority(a),
+      best = <T extends Key>(list: T[], strong: (l: T) => number) => {
         list.sort(order)
         let i = -1,
           top = 0
@@ -160,15 +205,16 @@ export class Lamps {
     this.u.uBackDir.value = b
     this.scenes = scene
   }
-  draw(scene) {
+  draw(scene: Scene): void {
     if (++this.age > 40 || this.scenes !== scene) {
       this.look(scene)
       this.age = 0
     }
     const K = this.u.uOwnK.value
     for (const k of K) k.w = 0
-    if (this.low) return
-    const spots = []
+    const map = this.map
+    if (this.low || !map) return
+    const spots: number[][] = []
     for (const b of this.bodies) {
       const here = b.group.visible && root(b.group) === scene
       b.shade.visible = here
@@ -180,9 +226,9 @@ export class Lamps {
     }
     if (!spots.length) return
     const mid = new THREE.Vector3()
-    for (const p of spots) mid.add(v.set(...p))
+    for (const p of spots) mid.add(v.fromArray(p))
     mid.divideScalar(spots.length)
-    const on = this.found.map((l, i) => !!l && this.fit(i, l, spots, mid))
+    const on = this.found.map((l, i: number) => !!l && this.fit(i, l, spots, mid))
     if (!on.includes(true)) return
     const r = this.r,
       old = r.getRenderTarget(),
@@ -192,32 +238,35 @@ export class Lamps {
       ca = r.getClearAlpha(),
       xr = r.xr.enabled,
       n = this.size
-    r.shadowMap.autoUpdate = false
-    r.xr.enabled = false
-    r.autoClear = false
-    r.setClearColor(0xffffff, 1)
-    this.map.scissorTest = false
-    r.setRenderTarget(this.map)
-    r.clear()
-    this.map.scissorTest = true
-    on.forEach((yes, i) => {
-      if (!yes) return
-      this.map.viewport.set(i * n, 0, n, n)
-      this.map.scissor.set(i * n, 0, n, n)
-      r.setRenderTarget(this.map)
-      r.render(this.scene, this.cams[i])
-      K[i].w = 1
-    })
-    this.map.scissorTest = false
-    r.setRenderTarget(old)
-    r.setClearColor(cc, ca)
-    r.autoClear = auto
-    r.shadowMap.autoUpdate = sh
-    r.xr.enabled = xr
+    try {
+      r.shadowMap.autoUpdate = false
+      r.xr.enabled = false
+      r.autoClear = false
+      r.setClearColor(0xffffff, 1)
+      map.scissorTest = false
+      r.setRenderTarget(map)
+      r.clear()
+      map.scissorTest = true
+      on.forEach((yes, i: number) => {
+        if (!yes) return
+        map.viewport.set(i * n, 0, n, n)
+        map.scissor.set(i * n, 0, n, n)
+        r.setRenderTarget(map)
+        r.render(this.scene, this.cams[i])
+        K[i].w = 1
+      })
+    } finally {
+      map.scissorTest = false
+      r.setRenderTarget(old)
+      r.setClearColor(cc, ca)
+      r.autoClear = auto
+      r.shadowMap.autoUpdate = sh
+      r.xr.enabled = xr
+    }
   }
-  fit(i, l, spots, mid) {
+  fit(i: number, l: Key, spots: number[][], mid: Vector3): boolean {
     const cam = this.cams[i],
-      near_ = i === 1,
+      near_ = cam instanceof THREE.PerspectiveCamera,
       from = l.getWorldPosition(new THREE.Vector3()),
       way = near_ ? mid.clone().sub(from) : l.target.getWorldPosition(new THREE.Vector3()).sub(from),
       box = new THREE.Box3(),
@@ -238,7 +287,7 @@ export class Lamps {
         far = 0,
         side = 0
       for (const p of spots) {
-        v.set(...p).applyMatrix4(m4)
+        v.fromArray(p).applyMatrix4(m4)
         const d = Math.max(0.6, -v.z)
         near = Math.min(near, d)
         far = Math.max(far, d)
@@ -253,7 +302,7 @@ export class Lamps {
       K.set(1 / this.size, 0, SOFT[i].wide / ((2 * side * (near + far)) / 2), 0)
       P.set(cam.near, cam.far, SOFT[i].tall, 0)
     } else {
-      for (const p of spots) box.expandByPoint(v.set(...p).applyMatrix4(m4))
+      for (const p of spots) box.expandByPoint(v.fromArray(p).applyMatrix4(m4))
       const w = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) + pad * 2,
         cell = w / this.size,
         cx = Math.round((box.max.x + box.min.x) / 2 / cell) * cell,

@@ -1,7 +1,7 @@
 import { STYLE } from '../sim/moves.ts'
 
 export const ROSTER = Object.freeze(Object.keys(STYLE))
-export function styleOf(id: string) {
+export function styleOf(id: string): string {
   if (!Object.hasOwn(STYLE, id)) throw new RangeError('Unknown fighter')
   return STYLE[id]
 }
@@ -12,7 +12,7 @@ export interface RosterManifest {
 
 export function installedRoster(
   manifest?: { fighters: Record<string, Partial<RosterManifest['fighters'][string]>> } | null,
-) {
+): string[] {
   return ROSTER.filter((id) => id === 'ranger' || styleOf(id) === id || manifest?.fighters?.[id]?.file)
 }
 
@@ -23,10 +23,10 @@ interface Loadable {
 interface LoaderOptions {
   keep?: number
   most?: number
-  fetch?(id: string): void
+  fetch?: (id: string) => void
   ahead?: boolean
-  hurry?(waiting: boolean): void
-  lost?(): boolean
+  hurry?: (waiting: boolean) => void
+  lost?: () => boolean
 }
 type Apply = () => boolean
 interface Job<T> {
@@ -43,11 +43,20 @@ interface Request<T> {
   answer?: Promise<Apply>
   go: Apply | null
   quiet: boolean
-  again?(): void
-  over?(): void
+  again?: () => void
+  over?: () => void
 }
 type Pending<T> = Pick<Request<T>, 'jobs'> | null
 
+interface PairLoader {
+  preparePair: (ids: string[]) => Promise<Apply>
+  cancel: () => void
+  forget: (shown?: ((apply: Apply) => void) | null) => void
+  soon: (ids: string[]) => void
+  thin: (room?: number) => void
+  hold: (on: boolean) => void
+  waiting: () => string[]
+}
 export function pairLoader<T extends Loadable>(
   cast: T[],
   load: (id: string) => T | Promise<T>,
@@ -55,7 +64,7 @@ export function pairLoader<T extends Loadable>(
   ready: ((bodies: T['body'][], wanted: () => boolean, free?: () => Promise<void>) => Promise<void>) | null = null,
   settle = 250,
   { keep = 0, most = Infinity, fetch, ahead = true, hurry = () => {}, lost }: LoaderOptions = {},
-) {
+): PairLoader {
   let current: Request<T> | null = null
   const spare: Job<T>[] = [],
     waits: (() => void)[] = []
@@ -206,7 +215,7 @@ export function pairLoader<T extends Loadable>(
         away,
         Promise.all(
           seats.map((h, i) => {
-            if (typeof h !== 'string') return h
+            if (typeof h !== 'string') return Promise.resolve(h)
             if (!seat[i]) jobs.push((seat[i] = job(h)))
             return seat[i].actor
           }),
@@ -226,7 +235,7 @@ export function pairLoader<T extends Loadable>(
           j.fit = run
         }
       }
-      if (current === mine) await Promise.race([away, Promise.all(seat.map((j) => j?.fit))])
+      if (current === mine) await Promise.race([away, Promise.all(seat.map((j) => Promise.resolve(j?.fit)))])
       if (cut()) return null
       return () => {
         if (current !== mine) return false

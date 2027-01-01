@@ -1,8 +1,16 @@
-// @ts-nocheck
+import { type BodyPart, indices } from './load.ts'
+import { requiredJoint } from './joints.ts'
+import { materialDefines } from './uniforms.ts'
+import type { Chapter } from './glsl.ts'
+import type { Vec3 } from '../../math.ts'
+import type { Vector4 } from 'three'
+import type { MocapBody } from '../mixamo.ts'
+import type { Fighter } from '../create.ts'
 import * as THREE from 'three'
 import { add, sub, mad, rot, qinv, len, dot, clamp, lerp } from '../../math.ts'
 
-const LINKS = [
+type Link = [name: string, parent?: string]
+const LINKS: Link[] = [
   ['pelvis'],
   ['spine_01', 'pelvis'],
   ['spine_02', 'spine_01'],
@@ -10,17 +18,19 @@ const LINKS = [
   ['neck_01', 'spine_03'],
   ['Head', 'neck_01'],
   ...['_r', '_l'].flatMap((s) =>
-    [
-      ['clavicle', 'spine_03', 1],
-      ['upperarm', 'clavicle'],
-      ['lowerarm', 'upperarm'],
-      ['hand', 'lowerarm'],
-      ['middle_02', 'hand'],
-      ['thigh', 'pelvis', 1],
-      ['calf', 'thigh'],
-      ['foot', 'calf'],
-      ['ball', 'foot'],
-    ].map(([a, b, mid]) => [a + s, mid ? b : b + s]),
+    (
+      [
+        ['clavicle', 'spine_03', 1],
+        ['upperarm', 'clavicle'],
+        ['lowerarm', 'upperarm'],
+        ['hand', 'lowerarm'],
+        ['middle_02', 'hand'],
+        ['thigh', 'pelvis', 1],
+        ['calf', 'thigh'],
+        ['foot', 'calf'],
+        ['ball', 'foot'],
+      ] as const
+    ).map<Link>(([a, b, mid]) => [a + s, mid ? b : b + s]),
   ),
 ]
 const COUNT = LINKS.length + 2,
@@ -73,7 +83,7 @@ vec3 fireRise(float h, vec3 N) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vVie
 vec3 fireEdge(float x, float jag, float px) { float hot = smoothstep(.47, .68, jag), a = max(.0010, px * .8), b = max(.0036, px), c = max(.0006, px * .6); return (fireGlow(mix(.60, 1.03, hot)) * (x > 0. ? exp(-x / a) : exp(x / c)) * sqrt(.0010 / a) + fireGlow(.60) * (x > 0. ? exp(-x / b) : exp(x / c)) * .55) * smoothstep(.20, .46, jag); }
 #endif
 `
-const crust = (leather) => `
+const crust = (leather: boolean) => `
 #ifdef BURN
 {
   float b = fireB, heat = uFire.y, now = uFire.z, px = length(fwidth(vRest)), x = b / clamp(length(fireRise(b, S.N0)), .5, 6.), fine = 1. - smoothstep(.0007, .0024, px);
@@ -113,7 +123,7 @@ ${
 }
 #endif
 `
-const HURT = {
+const HURT: Record<string, string> = {
   skin: crust(false),
   leather: crust(true),
   cloth: `
@@ -161,27 +171,46 @@ const HURT = {
 }
 
 const glsl = {
-  vtop: (kind) =>
+  vtop: (kind: string) =>
     `#ifdef BURN\nuniform vec4 uFire, uFireAt[${COUNT}]; varying float vHeat;${kind === 'cloth' ? ' attribute float bare; varying float vBare;' : ''}\n#endif`,
-  vertex: (kind) =>
+  vertex: (kind: string) =>
     `#ifdef BURN\n{ float d = 99.; for (int i = 0; i < ${COUNT}; i++) d = min(d, uFireAt[i].w + distance(position, uFireAt[i].xyz)); vHeat = uFire.x - d;${kind === 'cloth' ? ' vBare = bare;' : ''}${kind === 'skin' ? ' transformed -= objectNormal * smoothstep(.0, .22, vHeat) * min(.0048, .20 / max(flesh.x, 1.));' : ''} }\n#endif`,
   top: () => `${TOP}\n#ifndef CASTER\n${LOOK}\n#endif`,
-  cut: (kind) =>
+  cut: (kind: string) =>
     kind === 'cloth' || kind === 'hair'
       ? `#ifdef BURN\nfireB = fireBehind(vRest) + ${AHEAD[kind].toFixed(2)}; fireG = fireGone(vRest, fireB);${kind === 'cloth' ? ' if (fireG > -.2) fireG = min(fireG, fireKept(vRest));' : ''} if (fireG > 0.) discard;\n#endif`
       : kind === 'skin' || kind === 'leather'
         ? '#if defined(BURN) && !defined(CASTER)\nfireB = fireBehind(vRest);\n#endif'
         : '',
-  hurt: (kind) => HURT[kind] || '',
-  end: (kind) =>
+  hurt: (kind: string) => HURT[kind] || '',
+  end: (kind: string) =>
     `#ifdef BURN\n${kind === 'eyes' ? 'c = mix(c, S.col * RECIPROCAL_PI * lightD, fireDull * .94);' : ''} c += fireOut;\n#endif`,
-}
+} satisfies Chapter
 
-const box = (a, b, c) => ((a + 512) * 1024 + b + 512) * 1024 + c + 512
+const box = (a: number, b: number, c: number) => ((a + 512) * 1024 + b + 512) * 1024 + c + 512
+type Origin = string | number[] | THREE.Vector3
+type BurnUniforms = {
+  uFire: THREE.IUniform<Vector4>
+  uFireAt: THREE.IUniform<Vector4[]>
+  uFireMouth: THREE.IUniform<Vector4>
+  uFireKeep: THREE.IUniform<Vector4[]>
+}
 export class Burn {
-  declare on: boolean
+  declare nodes: { i: number; p: Vec3; near: number[] }[]
+  declare spots: { part: BodyPart; i: number; s: number }[]
+  declare under?: Map<number, Vec3[]>
   declare building?: boolean
-  constructor(body) {
+  declare body: MocapBody | Fighter
+  declare drawn: boolean
+  declare on: boolean
+  declare amount: number
+  declare calm: number
+  declare near: number
+  declare far: number
+  declare time: number
+  declare u: BurnUniforms
+  declare glsl: typeof glsl
+  constructor(body: MocapBody | Fighter) {
     this.body = body
     this.on = this.drawn = false
     this.amount = 0
@@ -190,7 +219,7 @@ export class Burn {
     this.far = 1
     this.time = 0
     const B = body.bones,
-      ix = (n) => body.index.get(n),
+      ix = (n: string) => requiredJoint(body.index, n),
       links = LINKS.map(([a, b]) => [ix(a), b === undefined ? -1 : LINKS.findIndex((l) => l[0] === b)]),
       head = ix('Head')
     this.nodes = links.map(([i, u]) => ({ i, p: B[i].p, near: u < 0 ? [] : [u] }))
@@ -211,13 +240,15 @@ export class Burn {
     const eyes = body.parts.find((p) => p.kind === 'eyes')
     if (eyes) {
       eyes.geometry.computeBoundingBox()
-      const c = eyes.geometry.boundingBox.getCenter(new THREE.Vector3())
+      const bounds = eyes.geometry.boundingBox
+      if (!bounds) throw new Error('Cannot measure fighter eyes')
+      const c = bounds.getCenter(new THREE.Vector3())
       this.u.uFireMouth.value.set(c.x + 0.02, c.y - 0.078, 0, 0.058)
     }
     this.glsl = glsl
   }
 
-  own(part) {
+  own(part: BodyPart): null {
     if (part.kind !== 'cloth' || part.geometry.attributes.bare) return null
     const CELL = 0.03,
       p = part.geometry.attributes.position.array,
@@ -242,24 +273,26 @@ export class Burn {
     part.geometry.setAttribute('bare', new THREE.BufferAttribute(out, 1))
     return null
   }
-  inner(CELL) {
-    const id = new Map(),
-      at = [],
-      edge = new Map(),
-      grid = new Map()
+  inner(CELL: number): Map<number, Vec3[]> {
+    const id = new Map<string, number>(),
+      at: Vec3[] = [],
+      edge = new Map<number, number>(),
+      grid = new Map<number, Vec3[]>()
     for (const part of this.body.parts) {
       if (part.kind !== 'skin') continue
       const p = part.geometry.attributes.position.array,
-        ix = part.geometry.index.array,
+        ix = indices(part.geometry),
         of = new Int32Array(p.length / 3)
       for (let v = 0; v < of.length; v++) {
-        const q = [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]],
-          key = q.map((x) => Math.round(x * 2e4)).join(' ')
-        if (!id.has(key)) {
+        const q: Vec3 = [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]],
+          key = q.map((x: number) => Math.round(x * 2e4)).join(' ')
+        const old = id.get(key)
+        if (old !== undefined) of[v] = old
+        else {
+          of[v] = at.length
           id.set(key, at.length)
           at.push(q)
         }
-        of[v] = id.get(key)
       }
       for (let i = 0; i < ix.length; i += 3)
         for (let e = 0; e < 3; e++) {
@@ -269,7 +302,7 @@ export class Burn {
           if (a !== b) edge.set(key, (edge.get(key) || 0) + 1)
         }
     }
-    const rim = new Set()
+    const rim = new Set<number>()
     for (const [key, n] of edge)
       if (n === 1) {
         rim.add(Math.floor(key / 1e6))
@@ -277,22 +310,23 @@ export class Burn {
       }
     at.forEach((q, i) => {
       if (rim.has(i)) return
-      const key = box(...q.map((x) => Math.floor(x / CELL)))
-      if (!grid.has(key)) grid.set(key, [])
-      grid.get(key).push(q)
+      const key = box(Math.floor(q[0] / CELL), Math.floor(q[1] / CELL), Math.floor(q[2] / CELL)),
+        cell = grid.get(key)
+      if (cell) cell.push(q)
+      else grid.set(key, [q])
     })
     return grid
   }
 
-  home(at) {
-    if (at.isVector3) at = at.toArray()
+  home(source: number[] | THREE.Vector3): [Vec3, [number, number]] {
+    const at = source instanceof THREE.Vector3 ? source.toArray() : source
     const { P, D, bones, group, facing } = this.body,
       g = group.position,
       q = [(at[0] - g.x) * facing, at[1] - g.y, at[2] - g.z]
-    let best = null,
-      low = 9
-    this.nodes.forEach((n, k) => {
-      if (!n.near.length || k === this.nodes.length - 1) return
+    let best: [Vec3, [number, number]] | null = null,
+      low = Infinity
+    for (const [k, n] of this.nodes.entries()) {
+      if (!n.near.length || k === this.nodes.length - 1) continue
       const u = n.near[0],
         o = this.nodes[u].i,
         a = P[o],
@@ -303,16 +337,17 @@ export class Burn {
         low = d
         best = [add(bones[o].p, rot(qinv(D[o]), sub(q, a))), [u, k]]
       }
-    })
+    }
+    if (!best) throw new Error('No bone for burn origin')
     return best
   }
 
-  start(from) {
+  start(from?: Origin): void {
     const N = this.nodes,
       d = N.map(() => 99),
       at = this.u.uFireAt.value,
       last = at[COUNT - 1],
-      spot = (name) => LINKS.findIndex((l) => l[0] === name)
+      spot = (name: string) => LINKS.findIndex((l) => l[0] === name)
     last.set(0, -9, 0, 99)
     if (from) {
       const [p, near] = this.home(typeof from === 'string' ? this.body.where(from) : from)
@@ -353,19 +388,20 @@ export class Burn {
         const s = this.way(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
         near = Math.min(near, s)
         far = Math.max(far, s)
-        if (part.kind === 'skin' || (this.body.under && part.kind === 'cloth')) this.spots.push({ part, i, s })
+        if (part.kind === 'skin' || ('under' in this.body && this.body.under && part.kind === 'cloth'))
+          this.spots.push({ part, i, s })
       }
     }
     this.near = near - 0.42
     this.far = far + TAIL
   }
-  way(x, y, z) {
+  way(x: number, y: number, z: number): number {
     let d = 99
     for (const a of this.u.uFireAt.value) d = Math.min(d, a.w + Math.hypot(x - a.x, y - a.y, z - a.z))
     return d
   }
 
-  set(amount = 0, { from } = {}) {
+  set(amount = 0, { from }: { from?: Origin } = {}): void {
     amount = clamp(amount)
     if (!(amount > 0)) {
       this.reset()
@@ -382,15 +418,15 @@ export class Burn {
     this.show(true)
   }
 
-  points(n = 6) {
+  points(n = 6): Vec3[] {
     if (!this.on) return []
     const { P, D, bones, group, facing } = this.body,
       front = this.u.uFire.value.x,
       g = group.position,
-      out = []
+      out: Vec3[] = []
     const hit = this.spots
       .filter((s) => Math.abs(front - s.s) < 0.05)
-      .map(({ part, i }) => {
+      .map(({ part, i }): { at: Vec3; far: number } => {
         const a = part.geometry.attributes,
           p = [a.position.getX(i), a.position.getY(i), a.position.getZ(i)],
           q = [0, 0, 0]
@@ -412,37 +448,45 @@ export class Burn {
     return out
   }
 
-  show(on) {
+  show(on: boolean): void {
     if (this.drawn === on || !this.body.meshes || (on && this.building)) return
     this.drawn = on
-    const all = [
-      ...this.body.meshes.flatMap((m) => [m.material, m.customDepthMaterial]),
-      ...this.body.shade.children.filter((c) => c.material).map((c) => c.material),
-      ...(this.body.cutter?.programs || []),
-    ]
-    for (const m of all) {
-      const d = m.userData.soft?.defines || m.defines
+    const set = (m?: THREE.Material) => {
+      if (!m) return
+      const d = materialDefines(m)
+      if (!d) return
       if (on) d.BURN = ''
       else delete d.BURN
       m.needsUpdate = true
     }
+    for (const m of this.body.meshes) {
+      set(m.material)
+      set(m.customDepthMaterial)
+    }
+    for (const child of this.body.shade.children) {
+      if (!(child instanceof THREE.Mesh)) continue
+      const material: unknown = child.material
+      if (material instanceof THREE.Material) set(material)
+      else if (Array.isArray(material)) for (const m of material) if (m instanceof THREE.Material) set(m)
+    }
+    if ('cutter' in this.body) for (const m of this.body.cutter?.programs || []) set(m)
   }
-  warm(on) {
+  warm(on: boolean): void {
     if (!this.on) this.show(on)
   }
 
-  update(dt) {
+  update(dt: number): void {
     if (!this.on) return
     this.time += dt
     this.calm += dt
     this.u.uFire.value.y = 0.62 + 0.38 * Math.exp(-Math.max(0, this.calm - 1.5) / 5)
     this.u.uFire.value.z = this.time
   }
-  reset() {
+  reset(): void {
     this.on = false
     this.amount = 0
     this.u.uFire.value.x = -9
     this.show(false)
   }
-  dispose() {}
+  dispose(): void {}
 }

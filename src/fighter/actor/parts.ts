@@ -1,9 +1,39 @@
-// @ts-nocheck
+import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, TypedArray } from 'three'
+import type { Actor } from '../recording.ts'
+import type { BodyPart, PartKind } from '../shared/load.ts'
+import type { Refinement } from '../shared/refine.ts'
+import type { Eye } from '../shared/face.ts'
+import type { PaintActor } from './paint.ts'
 import * as THREE from 'three'
-import { numbering, weld } from '../shared/load.ts'
+import { indices, KINDS, numbering, weld } from '../shared/load.ts'
 import { refine } from '../shared/refine.ts'
 
-const KIND = ['skin', 'cloth', 'leather', 'metal'],
+type Island = number[] | number[][]
+export interface PartPlan {
+  joints?: string[]
+  round?: Refinement | null
+  off?: Island[]
+  eyes?: Island[]
+  hair?: Island[]
+  only?: Partial<Record<PartKind, Island[]>>
+  loose?: Island[]
+  tress?: number
+}
+type Surface = Pick<BodyPart, 'geometry'>
+interface ActorSurfaces extends Pick<Actor, 'who' | 'index'> {
+  parts: Surface[]
+}
+interface Bag {
+  kind: PartKind
+  part: Surface
+  list: number[]
+}
+interface Triangle {
+  k: number
+  t: number
+  edges: number[]
+}
+const KIND: PartKind[] = ['skin', 'cloth', 'leather', 'metal'],
   GRID = [
     [0.333, 0.333],
     [0.05, 0.05],
@@ -16,18 +46,23 @@ const KIND = ['skin', 'cloth', 'leather', 'metal'],
     [0.6, 0.2],
     [0.2, 0.2],
   ]
-const within = (P, u, v) => {
+const within = (P: number[][], u: number, v: number) => {
   let c = false
   for (let i = 0, j = P.length - 1; i < P.length; j = i++)
     if (P[i][1] > v !== P[j][1] > v && u < ((P[j][0] - P[i][0]) * (v - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c
   return c
 }
-const inside = (boxes, u, v) =>
-  boxes?.some((b) => (Array.isArray(b[0]) ? within(b, u, v) : u >= b[0] && v >= b[1] && u <= b[2] && v <= b[3]))
+const polygon = (b: Island): b is number[][] => Array.isArray(b[0])
+const inside = (boxes: Island[] | undefined, u: number, v: number) =>
+  boxes?.some((b) => (polygon(b) ? within(b, u, v) : u >= b[0] && v >= b[1] && u <= b[2] && v <= b[3]))
 
-export function* splitActor(actor, plan, zone) {
+export function* splitActor(
+  actor: ActorSurfaces,
+  plan: PartPlan,
+  zone: PaintActor['shares'],
+): Generator<undefined, BodyPart[], unknown> {
   const drop = new Set((plan.joints || []).map((n) => actor.index.get(n)).filter((i) => i !== undefined)),
-    bags = [],
+    bags: Bag[] = [],
     D = zone.data,
     N = zone.size
   const gone =
@@ -42,11 +77,11 @@ export function* splitActor(actor, plan, zone) {
         })
       : null
   yield
-  const solid = []
+  const solid: Surface[] = []
   for (const [k, part] of actor.parts.entries()) {
     const g = new THREE.BufferGeometry(),
-      ix = part.geometry.index.array,
-      keep = []
+      ix = indices(part.geometry),
+      keep: number[] = []
     for (let t = 0; t < ix.length; t += 3) if (!gone?.[k][t / 3]) keep.push(ix[t], ix[t + 1], ix[t + 2])
     for (const n of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'])
       g.setAttribute(n, plain(part.geometry.attributes[n]))
@@ -56,16 +91,20 @@ export function* splitActor(actor, plan, zone) {
     )
     yield
   }
-  const only = Object.entries(plan.only || {}),
-    found = [],
-    see = (kind) => {
+  const only: [PartKind, Island[]][] = []
+  for (const [key, boxes] of Object.entries(plan.only ?? {})) {
+    const kind = key === 'under' ? 'under' : KINDS.find((k) => k === key)
+    if (kind) only.push([kind, boxes])
+  }
+  const found: PartKind[] = [],
+    see = (kind: PartKind) => {
       if (!found.includes(kind)) found.push(kind)
     }
   for (const part of solid) {
     const g = part.geometry,
       { array: U } = plain(g.attributes.uv),
-      ix = g.index.array,
-      own = new Map()
+      ix = indices(g),
+      own = new Map<PartKind, Bag>()
     for (let t = 0; t < ix.length; t += 3) {
       if (t % 9000 === 0) yield
       const a = ix[t],
@@ -103,12 +142,13 @@ export function* splitActor(actor, plan, zone) {
       }
     }
   }
-  const kinds = new Map()
+  const kinds = new Map<PartKind, Bag[]>()
   for (const b of bags) {
-    if (!kinds.has(b.kind)) kinds.set(b.kind, [])
-    kinds.get(b.kind).push(b)
+    const group = kinds.get(b.kind) ?? []
+    group.push(b)
+    kinds.set(b.kind, group)
   }
-  const out = []
+  const out: BodyPart[] = []
   for (const [kind, list] of kinds) {
     yield
     const geometry = gather(list)
@@ -128,7 +168,7 @@ export function* splitActor(actor, plan, zone) {
   return out
 }
 
-function puff(g, by) {
+function puff(g: BufferGeometry, by: number) {
   const P = g.attributes.position.array,
     N = g.attributes.normal.array,
     { id, count } = weld(P),
@@ -141,7 +181,7 @@ function puff(g, by) {
   }
 }
 
-function plain(a) {
+function plain(a: BufferAttribute | InterleavedBufferAttribute) {
   const w = a.itemSize,
     whole = a.array instanceof Uint16Array && !a.normalized,
     out = new (whole ? Uint16Array : Float32Array)(a.count * w)
@@ -149,21 +189,24 @@ function plain(a) {
   return new THREE.BufferAttribute(out, w)
 }
 
-function* holes(actor, off) {
-  const parts = actor.parts.map((p) => p.geometry),
-    most = parts.reduce((n, g) => n + g.index.count, 0),
-    points = numbering(parts.reduce((n, g) => n + g.attributes.position.count, 0)),
+function* holes(
+  actor: ActorSurfaces,
+  off: (part: Surface, tri: number[], u: number, v: number) => boolean | undefined,
+) {
+  const corners = actor.parts.map((p) => indices(p.geometry)),
+    most = corners.reduce((n, ix) => n + ix.length, 0),
+    points = numbering(actor.parts.reduce((n, p) => n + p.geometry.attributes.position.count, 0)),
     edges = numbering(most),
     kept = new Uint8Array(most),
-    gone = parts.map((g) => new Uint8Array(g.index.count / 3)),
-    all = [],
-    of = new Map(),
-    edge = (a, b) => edges.of(Math.min(a, b), Math.max(a, b), 0)
+    gone = corners.map((ix) => new Uint8Array(ix.length / 3)),
+    all: Triangle[] = [],
+    of = new Map<number, Triangle[]>(),
+    edge = (a: number, b: number) => edges.of(Math.min(a, b), Math.max(a, b), 0)
   for (const [k, part] of actor.parts.entries()) {
     const p = part.geometry.attributes.position.array,
       uv = part.geometry.attributes.uv,
-      ix = part.geometry.index.array,
-      name = (i) =>
+      ix = corners[k],
+      name = (i: number) =>
         points.of(Math.round(p[i * 3] * 20000), Math.round(p[i * 3 + 1] * 20000), Math.round(p[i * 3 + 2] * 20000))
     for (let t = 0; t < ix.length; t += 3) {
       if (t % 9000 === 0) yield
@@ -187,12 +230,13 @@ function* holes(actor, off) {
       gone[k][one.t] = 1
       all.push(one)
       for (const e of round) {
-        if (!of.has(e)) of.set(e, [])
-        of.get(e).push(one)
+        const shared = of.get(e) ?? []
+        shared.push(one)
+        of.set(e, shared)
       }
     }
   }
-  const seen = new Set()
+  const seen = new Set<Triangle>()
   for (const first of all) {
     if (seen.has(first)) continue
     const group = [first]
@@ -200,21 +244,21 @@ function* holes(actor, off) {
     for (let i = 0; i < group.length; i++)
       for (const e of group[i].edges)
         if (!kept[e])
-          for (const o of of.get(e))
+          for (const o of of.get(e) ?? [])
             if (!seen.has(o)) {
               seen.add(o)
               group.push(o)
             }
-    if (group.length <= 6 && group.every((o) => o.edges.every((e) => kept[e] || of.get(e).length > 1)))
+    if (group.length <= 6 && group.every((o) => o.edges.every((e) => kept[e] || (of.get(e)?.length ?? 0) > 1)))
       for (const o of group) gone[o.k][o.t] = 0
   }
   return gone
 }
 
-function gather(list) {
+function gather(list: Bag[]) {
   const X = new Uint32Array(list.reduce((n, b) => n + b.list.length, 0)),
     from = new Uint32Array(X.length),
-    ends = []
+    ends: number[] = []
   let n = 0,
     at = 0
   for (const { part, list: tri } of list) {
@@ -255,7 +299,7 @@ function gather(list) {
     }
   }
   const g = new THREE.BufferGeometry(),
-    put = (name, data, size) => g.setAttribute(name, new THREE.BufferAttribute(data, size))
+    put = (name: string, data: TypedArray, size: number) => g.setAttribute(name, new THREE.BufferAttribute(data, size))
   put('position', P, 3)
   put('normal', N, 3)
   put('uv', U, 2)
@@ -265,7 +309,7 @@ function gather(list) {
   return g
 }
 
-export function ball(p, own) {
+export function ball(p: TypedArray, own: number[]): Eye {
   const m = [0, 0, 0]
   for (const i of own) for (let c = 0; c < 3; c++) m[c] += p[i * 3 + c] / own.length
   const A = [

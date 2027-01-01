@@ -1,14 +1,28 @@
-// @ts-nocheck
 import * as THREE from 'three'
 
-const known = new WeakMap(),
-  VERT = (where) => `out vec2 at; void main() { at = uv; gl_Position = vec4(${where}, 1.); }`
-export function compares(renderer) {
-  if (!known.has(renderer)) known.set(renderer, ask(renderer))
-  return known.get(renderer)
+export interface DepthRenderer extends Pick<THREE.WebGLRenderer, 'autoClear' | 'getRenderTarget' | 'render'> {
+  setRenderTarget(target: ReturnType<THREE.WebGLRenderer['getRenderTarget']>): void
+  shadowMap: Pick<THREE.WebGLRenderer['shadowMap'], 'autoUpdate'>
+  readRenderTargetPixels(
+    target: THREE.WebGLRenderTarget,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    pixels: Uint8Array,
+  ): void
+}
+const known = new WeakMap<DepthRenderer, boolean>(),
+  VERT = (where: string) => `out vec2 at; void main() { at = uv; gl_Position = vec4(${where}, 1.); }`
+export function compares(renderer: DepthRenderer): boolean {
+  const previous = known.get(renderer)
+  if (previous !== undefined) return previous
+  const result = ask(renderer)
+  known.set(renderer, result)
+  return result
 }
 
-function ask(r) {
+function ask(r: DepthRenderer) {
   const depth = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType)
   depth.compareFunction = THREE.LessEqualCompare
   depth.minFilter = depth.magFilter = THREE.LinearFilter
@@ -17,7 +31,7 @@ function ask(r) {
     px = new Uint8Array(16),
     cam = new THREE.Camera(),
     plane = new THREE.PlaneGeometry(2, 2)
-  const make = (where, body) =>
+  const make = (where: string, body: string) =>
     new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       uniforms: { tDepth: { value: depth } },
@@ -33,17 +47,20 @@ function ask(r) {
   const old = r.getRenderTarget(),
     auto = r.autoClear,
     sh = r.shadowMap.autoUpdate
-  r.shadowMap.autoUpdate = false
-  r.autoClear = true
-  r.setRenderTarget(far)
-  r.render(scene, cam)
-  mesh.material = read
-  r.setRenderTarget(out)
-  r.render(scene, cam)
-  r.readRenderTargetPixels(out, 0, 0, 2, 2, px)
-  r.setRenderTarget(old)
-  r.autoClear = auto
-  r.shadowMap.autoUpdate = sh
-  for (const x of [far, depth, out, plane, near, read]) x.dispose()
-  return px[0] < 90 && px[4] > 165
+  try {
+    r.shadowMap.autoUpdate = false
+    r.autoClear = true
+    r.setRenderTarget(far)
+    r.render(scene, cam)
+    mesh.material = read
+    r.setRenderTarget(out)
+    r.render(scene, cam)
+    r.readRenderTargetPixels(out, 0, 0, 2, 2, px)
+    return px[0] < 90 && px[4] > 165
+  } finally {
+    r.setRenderTarget(old)
+    r.autoClear = auto
+    r.shadowMap.autoUpdate = sh
+    for (const x of [far, depth, out, plane, near, read]) x.dispose()
+  }
 }

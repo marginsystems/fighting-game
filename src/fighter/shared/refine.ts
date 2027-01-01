@@ -1,35 +1,49 @@
-// @ts-nocheck
+import { arrayLike } from './arrays.ts'
+import type { BufferAttribute, InterleavedBufferAttribute } from 'three'
+import type { TypedArray } from 'three'
+import type { BodyPart, PartKind } from './load.ts'
 import * as THREE from 'three'
-import { weld } from './load.ts'
+import { weld, indices } from './load.ts'
 
 const deg = Math.PI / 180
 
-const ROUND = {
+type Region = (x: number, y: number, z: number) => boolean
+type Surface = Pick<BodyPart, 'geometry' | 'twin'>
+type Fill = (out: TypedArray, i: number, a: number, b: number, edge: number) => void
+export interface Refinement {
+  turn?: number
+  least?: number
+  rounds?: number
+  most?: number
+  still?: Region | null
+  only?: Region | null
+}
+const ROUND: Partial<Record<PartKind, Refinement>> = {
   skin: { turn: 9, least: 0.006, most: 3 },
   cloth: { turn: 13, least: 0.012, most: 2 },
   leather: { turn: 16, least: 0.012, most: 1.8, rounds: 1 },
 }
 
-export function roundBody(parts) {
+export function roundBody(parts: BodyPart[]): void {
   const near = clothes(parts)
   for (const part of parts)
     if (ROUND[part.kind]) refine(part, { ...ROUND[part.kind], still: part.kind === 'skin' ? near : null })
 }
 
 const CELL = 0.012,
-  cellOf = (x, y, z) =>
+  cellOf = (x: number, y: number, z: number) =>
     ((Math.floor(x / CELL) + 512) * 1024 + Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512
-function clothes(parts) {
-  const full = new Set()
+function clothes(parts: BodyPart[]) {
+  const full = new Set<number>()
   for (const { kind, geometry } of parts) {
     if (kind !== 'cloth' && kind !== 'leather' && kind !== 'metal') continue
     const p = geometry.attributes.position.array,
-      ix = geometry.index.array
+      ix = indices(geometry)
     for (let t = 0; t < ix.length; t += 3) {
       const a = ix[t] * 3,
         b = ix[t + 1] * 3,
         c = ix[t + 2] * 3,
-        far = (u, v) => Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]),
+        far = (u: number, v: number) => Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]),
         n = Math.min(40, Math.ceil(Math.max(far(a, b), far(b, c), far(c, a)) / CELL)) || 1
       for (let i = 0; i <= n; i++)
         for (let j = 0; j <= n - i; j++) {
@@ -46,7 +60,7 @@ function clothes(parts) {
         }
     }
   }
-  return (x, y, z) => {
+  return (x: number, y: number, z: number) => {
     for (let i = -1; i < 2; i++)
       for (let j = -1; j < 2; j++)
         for (let k = -1; k < 2; k++) if (full.has(cellOf(x + i * CELL, y + j * CELL, z + k * CELL))) return true
@@ -54,19 +68,22 @@ function clothes(parts) {
   }
 }
 
-export function refine(part, { turn = 9, least = 0.006, rounds = 2, most = 3, still = null, only = null } = {}) {
-  const limit = part.geometry.index.count * most
+export function refine(
+  part: Surface,
+  { turn = 9, least = 0.006, rounds = 2, most = 3, still = null, only = null }: Refinement = {},
+): Surface {
+  const limit = indices(part.geometry).length * most
   for (let r = 0; r < rounds; r++)
-    if (part.geometry.index.count >= limit || !split(part, Math.cos(turn * deg), least * least, still, only)) break
+    if (indices(part.geometry).length >= limit || !split(part, Math.cos(turn * deg), least * least, still, only)) break
   return part
 }
 
-function split(part, flat, short, still, only) {
+function split(part: Surface, flat: number, short: number, still: Region | null, only: Region | null) {
   const g = part.geometry,
     at = g.attributes,
     p = at.position.array,
     nr = at.normal.array,
-    ix = g.index.array,
+    ix = indices(g),
     { id, count } = part.twin,
     n = p.length / 3
   const W = new Float32Array(count * 3),
@@ -85,12 +102,12 @@ function split(part, flat, short, still, only) {
     W[j * 3 + 2] /= l
   }
 
-  const edges = new Map(),
-    middles = new Map(),
-    from = [],
-    place = [],
+  const edges = new Map<number, number>(),
+    middles = new Map<number, number>(),
+    from: number[] = [],
+    place: number[] = [],
     span = 67108864
-  const cuts = (a, b) => {
+  const cuts = (a: number, b: number) => {
     let i = id[a],
       j = id[b]
     if (i === j) return -1
@@ -128,7 +145,7 @@ function split(part, flat, short, still, only) {
     edges.set(key, e)
     return e
   }
-  const middle = (a, b, e) => {
+  const middle = (a: number, b: number, e: number) => {
     const lo = Math.min(a, b),
       hi = Math.max(a, b),
       key = lo * span + hi
@@ -167,15 +184,15 @@ function split(part, flat, short, still, only) {
 
   const total = n + more,
     ends = new Float32Array(3),
-    grown = (a, size, fill) => {
+    grown = (a: BufferAttribute | InterleavedBufferAttribute, size: number, fill: Fill) => {
       const old = a.array,
-        now = new old.constructor(total * size)
+        now = arrayLike(old, total * size)
       now.set(old)
       for (let i = 0; i < more; i++) fill(now, n + i, from[i * 3], from[i * 3 + 1], from[i * 3 + 2])
       const b = new THREE.BufferAttribute(now, size, a.normalized)
       return b
     }
-  const mean = (size) => (o, i, a, b) => {
+  const mean = (size: number) => (o: TypedArray, i: number, a: number, b: number) => {
     for (let k = 0; k < size; k++) o[i * size + k] = (o[a * size + k] + o[b * size + k]) / 2
   }
   const next = new THREE.BufferGeometry()
@@ -183,18 +200,18 @@ function split(part, flat, short, still, only) {
   for (const [name, a] of Object.entries(at)) {
     if (name === 'skinIndex' || name === 'skinWeight') continue
     const size = a.itemSize,
-      plain = a.isInterleavedBufferAttribute || a.array.length !== n * size ? a.clone() : a
+      plain = a instanceof THREE.InterleavedBufferAttribute || a.array.length !== n * size ? a.clone() : a
     next.setAttribute(
       name,
       grown(
         plain,
         size,
         name === 'position'
-          ? (o, i, a1, b1, e) => {
-              for (let k = 0; k < 3; k++) o[i * 3 + k] = place[e + k]
+          ? (o, i, ...edge) => {
+              for (let k = 0; k < 3; k++) o[i * 3 + k] = place[edge[2] + k]
             }
           : name === 'normal'
-            ? (o, i, a1, b1) => {
+            ? (o, i: number, a1: number, b1: number) => {
                 let dot = 0,
                   far = 1e-12
                 for (let k = 0; k < 3; k++) {
@@ -224,15 +241,15 @@ function split(part, flat, short, still, only) {
   }
   const si = at.skinIndex.array,
     sw = at.skinWeight.array,
-    SI = new si.constructor(total * 4),
+    SI = arrayLike(si, total * 4),
     SW = new Float32Array(total * 4)
   SI.set(si)
   SW.set(sw)
   for (let i = 0; i < more; i++) {
     const a = from[i * 3],
       b = from[i * 3 + 1],
-      js = [],
-      ws = []
+      js: number[] = [],
+      ws: number[] = []
     for (const v of [a, b])
       for (let k = 0; k < 4; k++) {
         const w = sw[v * 4 + k] / 2
@@ -259,7 +276,7 @@ function split(part, flat, short, still, only) {
   next.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4))
   next.morphTargetsRelative = g.morphTargetsRelative
   for (const [name, list] of Object.entries(g.morphAttributes))
-    next.morphAttributes[name] = list.map((a) => grown(a, a.itemSize, mean(a.itemSize)))
+    Object.assign(next.morphAttributes, { [name]: list.map((a) => grown(a, a.itemSize, mean(a.itemSize))) })
   g.dispose()
   part.geometry = next
   part.twin = weld(next.attributes.position.array)

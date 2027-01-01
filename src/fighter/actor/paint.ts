@@ -1,6 +1,6 @@
-// @ts-nocheck
+import type { WebGLRenderer } from 'three'
 import * as THREE from 'three'
-import { aside, built, bytes, rows, sent } from './steps.ts'
+import { aside, built, bytes, rows, sent, type BuildSteps } from './steps.ts'
 
 const TOOLS = `
 precision highp float; precision highp sampler2D;
@@ -30,7 +30,21 @@ const blank = () => {
   return t
 }
 
-export function* paintActor(renderer, src, recipe, { size = 2048, green = 1, tools = '' } = {}) {
+type SourceMaps = Record<'map' | 'spec' | 'gloss' | 'normal' | 'glow', THREE.Texture | null | undefined>
+export interface PaintActor extends Pick<SourceMaps, 'glow' | 'normal'> {
+  target: THREE.WebGLRenderTarget
+  map: THREE.Texture
+  orm: THREE.Texture
+  mask: THREE.Texture
+  zone: THREE.Texture
+  shares: { data: Uint8Array<ArrayBuffer>; size: number }
+}
+export function* paintActor(
+  renderer: WebGLRenderer,
+  src: SourceMaps,
+  recipe: string,
+  { size = 2048, green = 1, tools = '' }: { size?: number; green?: number; tools?: string } = {},
+): BuildSteps<PaintActor> {
   const none = blank(),
     target = new THREE.WebGLRenderTarget(size, size, {
       count: 4,
@@ -76,27 +90,33 @@ export function* paintActor(renderer, src, recipe, { size = 2048, green = 1, too
         'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: 'uniform sampler2D t; varying vec2 at; void main() { gl_FragColor = texture2D(t, at); }',
     })
-  yield* built(renderer, [quad, scene, cam, [m, copy]])
-  for (const t of new Set([src.map, src.spec, src.gloss, src.normal, src.glow])) if (t) yield* sent(renderer, t)
-  yield* rows(renderer, target, () =>
+  let complete = false
+  try {
+    yield* built(renderer, [quad, scene, cam, [m, copy]])
+    for (const t of new Set([src.map, src.spec, src.gloss, src.normal, src.glow])) if (t) yield* sent(renderer, t)
+    yield* rows(renderer, target, () =>
+      aside(renderer, () => {
+        quad.material = m
+        renderer.setRenderTarget(target)
+        renderer.render(scene, cam)
+      }),
+    )
     aside(renderer, () => {
-      quad.material = m
-      renderer.setRenderTarget(target)
+      quad.material = copy
+      renderer.setRenderTarget(small)
       renderer.render(scene, cam)
-    }),
-  )
-  aside(renderer, () => {
-    quad.material = copy
-    renderer.setRenderTarget(small)
-    renderer.render(scene, cam)
-  })
-  yield
-  const data = yield* bytes(renderer, small, few)
-  small.dispose()
-  copy.dispose()
-  m.dispose()
-  quad.geometry.dispose()
-  none.dispose()
-  const [map, orm, mask, zone] = target.textures
-  return { target, map, orm, mask, zone, shares: { data, size: few } }
+    })
+    yield
+    const data = yield* bytes(renderer, small, few)
+    const [map, orm, mask, zone] = target.textures
+    complete = true
+    return { target, map, orm, mask, zone, glow: src.glow, normal: src.normal, shares: { data, size: few } }
+  } finally {
+    if (!complete) target.dispose()
+    small.dispose()
+    copy.dispose()
+    m.dispose()
+    quad.geometry.dispose()
+    none.dispose()
+  }
 }

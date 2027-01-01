@@ -32,12 +32,18 @@ const BALLS: Ball<string>[] = ['R', 'L']
     ['neck', 'head', 1.6, 0.11],
   ])
 
+type GroundUniforms = {
+  uBall: THREE.IUniform<THREE.Vector4[]>
+  uDark: THREE.IUniform<number>
+  uMid: THREE.IUniform<THREE.Vector2>
+}
+
 export class Ground {
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
-  readonly body: ShadowBody
-  readonly root: number
-  readonly list: Ball<number>[]
-  readonly u
+  declare readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  declare readonly body: ShadowBody
+  declare readonly root: number
+  declare readonly list: Ball<number>[]
+  declare readonly u: GroundUniforms
   constructor(body: ShadowBody) {
     this.body = body
     const at = (name: string) => body.actor.index.get(jointOf(name))

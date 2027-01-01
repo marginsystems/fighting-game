@@ -1,23 +1,22 @@
-// @ts-nocheck
+import type { Vec3 } from '../../math.ts'
+import type { BodyPart } from '../shared/load.ts'
+import type { Eye, Lids } from '../shared/face.ts'
+import type { BufferAttribute, TypedArray } from 'three'
 import * as THREE from 'three'
-import { weld, smoothNormals } from '../shared/load.ts'
+import { indices, weld, smoothNormals } from '../shared/load.ts'
 import { refine } from '../shared/refine.ts'
-import { LIDS, WIDE } from '../shared/hair.ts'
-import { clamp, smooth, lerp } from '../../math.ts'
+import { lidAt } from '../shared/hair_skin.ts'
+import { SHAPES } from '../shared/face.ts'
+import { clamp, smooth, lerp, mix3 as mix } from '../../math.ts'
 
-const NAMES = [
-    'blinkL',
-    'blinkR',
-    'jaw',
-    'smile',
-    'snarl',
-    'brow_up',
-    'brow_down',
-    'cheek_puff',
-    'mouth_wide',
-    'lips_tight',
-  ],
-  MOUTH = ['jaw', 'smile', 'snarl', 'mouth_wide', 'lips_tight']
+interface ToothColumn {
+  s: number
+  k: number
+  j: number
+  u: number
+}
+type Movements = Record<string, number[]>
+const MOUTH = ['jaw', 'smile', 'snarl', 'mouth_wide', 'lips_tight']
 const OPEN = 0.235,
   REST = 0.115
 const UPPER = {
@@ -44,13 +43,13 @@ const SIDE = [
   [-0.6, -5.5],
 ]
 
-function lipsOf(at, tri, eyes, e) {
-  const seen = new Map(),
-    next = new Map(),
+function lipsOf(at: (i: number) => Vec3, tri: number[], eyes: Eye[], e: number) {
+  const seen = new Map<string, number>(),
+    next = new Map<number, number[]>(),
     mid = (eyes[0].mid[2] + eyes[1].mid[2]) / 2,
     y = eyes[0].mid[1],
     x = eyes[0].mid[0]
-  const near = (i) => {
+  const near = (i: number) => {
     const p = at(i)
     return p[0] > x - e && p[1] < y - 1.2 * e && p[1] > y - 3 * e && Math.abs(p[2] - mid) < 1.4 * e
   }
@@ -71,15 +70,15 @@ function lipsOf(at, tri, eyes, e) {
       ])
         next.set(i, [...(next.get(i) || []), j])
     }
-  let best = null
-  const done = new Set()
+  let best: number[] | null = null
+  const done = new Set<number>()
   for (const first of next.keys()) {
     if (done.has(first)) continue
     const ring = [first]
     done.add(first)
     let here = first
     for (;;) {
-      const to = next.get(here).find((j) => !done.has(j))
+      const to = next.get(here)?.find((j) => !done.has(j))
       if (to === undefined) break
       done.add(to)
       ring.push(to)
@@ -94,36 +93,45 @@ function lipsOf(at, tri, eyes, e) {
   const hi = best.map((i) => at(i)[2]).reduce((m, v, i, all) => (v > all[m] ? i : m), 0)
   const one = best.slice(1, hi),
     two = best.slice(hi + 1),
-    high = (l) => l.reduce((s, i) => s + at(i)[1], 0) / Math.max(1, l.length)
+    high = (l: number[]) => l.reduce((s, i) => s + at(i)[1], 0) / Math.max(1, l.length)
+  if (!one.length || !two.length) return null
+  const firstAbove = high(one) > high(two)
   return {
     ring: best,
-    upper: high(one) > high(two) ? one : two,
-    lower: high(one) > high(two) ? two : one,
+    upper: firstAbove ? one : two,
+    lower: firstAbove ? two : one,
     left: best[0],
     right: best[hi],
   }
 }
 
-export function* faceOf(parts, eyes, lids, head, name) {
+export function* faceOf(
+  parts: BodyPart[],
+  eyes: Eye[],
+  lids: (Lids | null)[],
+  head: number | undefined,
+  name: string,
+): Generator<undefined, BodyPart | null> {
   const skin = parts.find((p) => p.kind === 'skin')
-  if (!skin || eyes.length < 2) return null
+  if (!skin || eyes.length < 2 || head === undefined || eyes[0].mid[2] === eyes[1].mid[2]) return null
   if (lids.every(Boolean))
     refine(skin, {
       turn: 0,
       least: 0.0011,
       rounds: 2,
-      only: (x, y, z) =>
+      only: (x: number, y: number, z: number) =>
         eyes.some(({ mid, r }) => x > mid[0] - 0.1 * r && Math.hypot(x - mid[0], y - mid[1], z - mid[2]) < 1.8 * r),
     })
   yield
   const g = skin.geometry,
     P = g.attributes.position.array,
-    ix = g.index.array,
+    ix = indices(g),
     n = P.length / 3,
     w = weld(P),
     first = new Int32Array(w.count).fill(-1)
+  if (!(P instanceof Float32Array)) throw new TypeError('Expected float positions for the face')
   for (let i = 0; i < n; i++) if (first[w.id[i]] < 0) first[w.id[i]] = i
-  const at = (j) => {
+  const at = (j: number): Vec3 => {
       const i = first[j] * 3
       return [P[i], P[i + 1], P[i + 2]]
     },
@@ -132,7 +140,8 @@ export function* faceOf(parts, eyes, lids, head, name) {
     lips = lipsOf(at, tri, eyes, e)
   if (!lips) return null
   const z0 = (at(lips.left)[2] + at(lips.right)[2]) / 2,
-    middle = (l) => at(l.reduce((m, i) => (Math.abs(at(i)[2] - z0) < Math.abs(at(m)[2] - z0) ? i : m))),
+    middle = (l: number[]) =>
+      at(l.reduce((m: number, i: number) => (Math.abs(at(i)[2] - z0) < Math.abs(at(m)[2] - z0) ? i : m))),
     up = middle(lips.upper),
     low = middle(lips.lower),
     y0 = (up[1] + low[1]) / 2,
@@ -146,9 +155,9 @@ export function* faceOf(parts, eyes, lids, head, name) {
     if (Math.abs(P[i * 3 + 2] - z0) < 0.15 * e && Math.abs(P[i * 3 + 1] - y0) < 0.4 * e) x0 = Math.max(x0, P[i * 3])
   const side = corner[2] / e,
     drop = (corner[1] - y0) / e,
-    here = (p) => [Math.abs(p[2] - z0) / e, (p[1] - y0) / e, (p[0] - x0) / e],
+    here = (p: number[]) => [Math.abs(p[2] - z0) / e, (p[1] - y0) / e, (p[0] - x0) / e],
     hinge = [x0 - 3.1 * e, y0 + 0.9 * e]
-  const turn = (p, k = 1) => {
+  const turn = (p: number[], k = 1) => {
     const c = Math.cos(OPEN) - 1,
       s = Math.sin(OPEN),
       x = p[0] - hinge[0],
@@ -158,7 +167,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
 
   const own = new Float32Array(w.count).fill(0.5),
     fixed = new Uint8Array(w.count),
-    ways = Array.from({ length: w.count }, () => []),
+    ways: number[][] = Array.from({ length: w.count }, () => []),
     inside = new Uint8Array(w.count)
   for (let j = 0; j < w.count; j++) {
     const [a, v, f] = here(at(j))
@@ -193,7 +202,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
       if (a !== b && inside[a]) ways[a].push(b)
       if (a !== b && inside[b]) ways[b].push(a)
     }
-  const loose = []
+  const loose: number[] = []
   for (let j = 0; j < w.count; j++) if (!fixed[j] && ways[j].length) loose.push(j)
   for (let r = 0; r < 260; r++) {
     if (r % 40 === 0) yield
@@ -206,12 +215,12 @@ export function* faceOf(parts, eyes, lids, head, name) {
 
   const si = g.attributes.skinIndex,
     sw = g.attributes.skinWeight,
-    held = (i) => {
+    held = (i: number) => {
       let k = 0
       for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === head) k += sw.getComponent(i, c)
       return smooth(0.15, 0.7, k)
     },
-    jawOf = (i, v, f) =>
+    jawOf = (i: number, v: number, f: number) =>
       own[w.id[i]] * lerp(smooth(-2.4, -1.15, f), smooth(-3.2, -2.2, f), smooth(-1.5, -0.97, v)) * held(i)
   for (let i = 0; i < n; i++) {
     const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]],
@@ -223,8 +232,9 @@ export function* faceOf(parts, eyes, lids, head, name) {
   }
 
   const nr = g.attributes.normal.array,
-    P0 = (i, d) => (nr[i * 3] * d[0] + nr[i * 3 + 1] * d[1] + nr[i * 3 + 2] * d[2]) / Math.hypot(...d),
-    D = Object.fromEntries(NAMES.map((s) => [s, new Float32Array(n * 3)]))
+    P0 = (i: number, d: number[]) =>
+      (nr[i * 3] * d[0] + nr[i * 3 + 1] * d[1] + nr[i * 3 + 2] * d[2]) / Math.hypot(...d),
+    D = Object.fromEntries(SHAPES.map((s) => [s, new Float32Array(n * 3)]))
   for (let i = 0; i < n; i++) {
     if (i % 2000 === 0) yield
     const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]],
@@ -236,8 +246,8 @@ export function* faceOf(parts, eyes, lids, head, name) {
     const L = own[w.id[i]],
       U = 1 - L,
       s = clamp((p[2] - z0) / (0.25 * e), -1, 1),
-      G = (a1, v1, ra, rv) => Math.exp(-(((a - a1) / ra) ** 2) - ((v - v1) / rv) ** 2),
-      put = (shape, x, y, z) => {
+      G = (a1: number, v1: number, ra: number, rv: number) => Math.exp(-(((a - a1) / ra) ** 2) - ((v - v1) / rv) ** 2),
+      put = (shape: string, x: number, y: number, z: number) => {
         const d = D[shape],
           m = hold * e
         d[i * 3] += x * m
@@ -249,13 +259,11 @@ export function* faceOf(parts, eyes, lids, head, name) {
       if (!l) continue
       const d = [p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]],
         far = Math.hypot(...d)
-      if (far > 2.1 * r || d[0] < -0.1 * r) continue
+      if (!far || far > 2.1 * r || d[0] < -0.1 * r) continue
       const way = Math.sign(mid[2]) || 1,
         aside = Math.atan2(d[2] * way, d[0]),
         lift = Math.asin(d[1] / far),
-        x = clamp(((aside / WIDE + 1) / 2) * (LIDS - 1), 0, LIDS - 1.001),
-        c = Math.floor(x),
-        [lo, hi] = [0, 1].map((m) => lerp(l.edges[c][m], l.edges[c + 1][m], x - c)),
+        [lo, hi] = lidAt(l, aside),
         line = lerp(lo, hi, 0.14),
         on =
           smooth(l.from - 0.3, l.from - 0.02, aside) *
@@ -263,7 +271,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
           smooth(0.02, 0.24, hi - lo)
       const inner = P0(i, d) < -0.05,
         fold = 0.4
-      let to = lift,
+      let to: number,
         out = far
       if (lift > (lo + hi) / 2) {
         const t = clamp((lift - hi) / fold)
@@ -322,7 +330,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
     )
   }
   const base = smoothNormals(P, ix, w),
-    shape = (d) => {
+    shape = (d: Float32Array) => {
       const q = new Float32Array(n * 3)
       for (let i = 0; i < q.length; i++) q[i] = P[i] + d[i]
       const N = smoothNormals(q, ix, w)
@@ -331,24 +339,24 @@ export function* faceOf(parts, eyes, lids, head, name) {
     }
   wear(
     skin,
-    NAMES,
-    NAMES.map((s) => D[s]),
-    NAMES.map((s) => shape(D[s])),
+    SHAPES,
+    SHAPES.map((s) => D[s]),
+    SHAPES.map((s) => shape(D[s])),
   )
 
-  const V = [],
-    T = [],
-    I = [],
-    M = Object.fromEntries(MOUTH.map((s) => [s, []])),
-    B = [],
-    add = (p, uv, moves = {}, bone = null) => {
+  const V: number[] = [],
+    T: number[] = [],
+    I: number[] = [],
+    M: Movements = Object.fromEntries(MOUTH.map((s) => [s, []])),
+    B: (number | null)[] = [],
+    add = (p: number[], uv: number[], moves: Movements = {}, bone: number | null = null) => {
       V.push(...p)
       T.push(...uv)
       for (const s of MOUTH) M[s].push(...(moves[s] || [0, 0, 0]))
       B.push(bone)
       return V.length / 3 - 1
     }
-  const net = (rows, cols, id, closed = false) => {
+  const net = (rows: number, cols: number, id: (row: number, column: number) => number, closed = false) => {
     for (let r = 0; r + 1 < rows; r++)
       for (let c = 0; c + (closed ? 0 : 1) < cols; c++) {
         const d = (c + 1) % cols,
@@ -356,13 +364,13 @@ export function* faceOf(parts, eyes, lids, head, name) {
         I.push(q[0], q[1], q[2], q[0], q[2], q[3])
       }
   }
-  const facing = (from, want, front = () => true) => {
+  const facing = (from: number, want: (point: number[]) => number[], front: (i: number) => boolean = () => true) => {
     let s = 0
     for (let t = from; t < I.length; t += 3) {
       if (!front(I[t]) || !front(I[t + 1]) || !front(I[t + 2])) continue
-      const [a, b, c] = [I[t], I[t + 1], I[t + 2]].map((i) => V.slice(i * 3, i * 3 + 3)),
-        u = b.map((x, k) => x - a[k]),
-        v = c.map((x, k) => x - a[k]),
+      const [a, b, c] = [I[t], I[t + 1], I[t + 2]].map((i: number) => V.slice(i * 3, i * 3 + 3)),
+        u = b.map((x: number, k) => x - a[k]),
+        v = c.map((x: number, k) => x - a[k]),
         N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
         o = want(a)
       s += N[0] * o[0] + N[1] * o[1] + N[2] * o[2]
@@ -376,7 +384,15 @@ export function* faceOf(parts, eyes, lids, head, name) {
   }
   const m1 = e / 31,
     bite = y0 - 1.2 * m1
-  const arch = (set, front, deep, wide, edge, way, moves) => {
+  const arch = (
+    set: typeof UPPER,
+    front: number,
+    deep: number,
+    wide: number,
+    edge: number,
+    way: number,
+    moves: (q: number[]) => Movements,
+  ) => {
     const len = [0],
       pts = 400
     let q = [0, 0]
@@ -386,7 +402,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
       len.push(len[i - 1] + Math.hypot(r[0] - q[0], r[1] - q[1]))
       q = r
     }
-    const on = (s) => {
+    const on = (s: number) => {
       const l = Math.min(Math.abs(s), len[pts])
       let i = 1
       while (i < pts && len[i] < l) i++
@@ -398,10 +414,10 @@ export function* faceOf(parts, eyes, lids, head, name) {
       return { p: [front - deep * (1 - c), wide * t * Math.sign(s)], out: [N[0] / k, (N[1] / k) * Math.sign(s)] }
     }
     const STEP = 6,
-      cols = [],
+      cols: ToothColumn[] = [],
       teeth = set.wide.length
     for (const side of [-1, 1]) {
-      const list = []
+      const list: ToothColumn[] = []
       let s0 = 0
       for (let k = 0; k < teeth; k++) {
         for (let j = k ? 1 : 0; j <= STEP; j++)
@@ -434,15 +450,15 @@ export function* faceOf(parts, eyes, lids, head, name) {
       }
     }
     const R = SIDE.length
-    net(cols.length, R, (c, r) => start + c * R + r)
+    net(cols.length, R, (c: number, r) => start + c * R + r)
     facing(
       from,
       (a) => [a[0] - (front - deep), 0, a[2] - z0],
-      (i) => (i - start) % R < 5,
+      (i: number) => (i - start) % R < 5,
     )
   }
   const still = () => ({}),
-    jaw = (q) => ({ jaw: turn(q) }),
+    jaw = (q: number[]) => ({ jaw: turn(q) }),
     gum = Math.min(up[0], low[0]) - 2.2 * m1
   arch(UPPER, gum, 41 * m1, 24.4 * m1, bite - 2.2 * m1, -1, still)
   arch(LOWER, gum - 2.6 * m1, 39 * m1, 22.4 * m1, bite - 0.6 * m1, 1, jaw)
@@ -459,7 +475,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
     ],
     from = I.length,
     start = V.length / 3
-  const place = loop.map((j) => {
+  const place = loop.map((j: number) => {
     const p = at(j),
       r = clamp((p[2] - z0) / corner[2], -1, 1),
       f = Math.acos(r) * (lips.lower.includes(j) ? -1 : 1)
@@ -481,7 +497,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
       add(q, [0.02 + (0.94 * (k + 1)) / RINGS.length, 0.6], moves)
     }
   })
-  net(RINGS.length + 1, loop.length, (r, c) => start + r * loop.length + c, true)
+  net(RINGS.length + 1, loop.length, (r: number, c) => start + r * loop.length + c, true)
   facing(from, (a) => [0, y0 - a[1], z0 - a[2]])
   {
     const from = I.length,
@@ -508,7 +524,7 @@ export function* faceOf(parts, eyes, lids, head, name) {
           ]
         add(q, [r / (R - 1), 0.8 + (0.16 * c) / (C - 1)], jaw(q))
       }
-    net(R, C, (r, c) => start + r * C + c)
+    net(R, C, (r: number, c) => start + r * C + c)
     facing(from, (a) => [a[0] - mid[0], a[1] - mid[1] + 0.02, 0])
   }
 
@@ -517,13 +533,14 @@ export function* faceOf(parts, eyes, lids, head, name) {
     S = new Uint16Array(count * 4),
     W = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
-    if (B[i] === null) {
+    const source = B[i]
+    if (source === null) {
       S[i * 4] = head
       W[i * 4] = 1
     } else
       for (let c = 0; c < 4; c++) {
-        S[i * 4 + c] = si.getComponent(B[i], c)
-        W[i * 4 + c] = sw.getComponent(B[i], c)
+        S[i * 4 + c] = si.getComponent(source, c)
+        W[i * 4 + c] = sw.getComponent(source, c)
       }
   }
   const pos = new Float32Array(V),
@@ -535,12 +552,15 @@ export function* faceOf(parts, eyes, lids, head, name) {
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(S, 4))
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4))
   geo.setIndex(I)
-  const part = {
+  const part: BodyPart = {
     name: 'teeth_' + name,
     kind: 'teeth',
     geometry: geo,
     twin: all,
-    src: {},
+    src: { map: null, color: null },
+    shapes: null,
+    dict: null,
+    extras: {},
     map: picture(),
     tooth: [gum, bite],
   }
@@ -552,23 +572,22 @@ export function* faceOf(parts, eyes, lids, head, name) {
   )
   return part
 }
-function wear(part, names, places, normals) {
+function wear(part: BodyPart, names: string[], places: Float32Array[], normals: BufferAttribute[]) {
   const g = part.geometry
   g.morphTargetsRelative = true
-  g.morphAttributes.position = places.map((d) => new THREE.BufferAttribute(d, 3))
+  g.morphAttributes.position = places.map((d: TypedArray) => new THREE.BufferAttribute(d, 3))
   g.morphAttributes.normal = normals
   part.shapes = names
   part.dict = Object.fromEntries(names.map((s, i) => [s, i]))
 }
 
-let painted = null
+let painted: Uint8Array<ArrayBuffer> | null = null
 function picture() {
   const W = 1024,
     H = 128,
     d = painted || new Uint8Array(W * H * 4),
-    mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k),
     GUM = [150, 74, 68],
-    rand = (i) => {
+    rand = (i: number) => {
       const x = Math.sin(i * 91.7) * 4373.3
       return x - Math.floor(x)
     }
@@ -577,7 +596,7 @@ function picture() {
       for (let x = 0; x < W; x++) {
         const u = (x + 0.5) / W,
           v = (y + 0.5) / H
-        let c
+        let c: number[]
         if (v < 0.5) {
           const t = u * 14,
             k = Math.floor(t),

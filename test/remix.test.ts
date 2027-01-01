@@ -1,9 +1,10 @@
-// @ts-nocheck
+import { validIndex } from '../src/audio/bank.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 
-const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'),
+const read = (f: string) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'),
   guide = read('REMIX.md')
 const NEW = [...guide.matchAll(/^```ts (src\/\S+)$/gm)].map((m) => m[1])
 const prose = guide.replace(/^```[\s\S]*?^```$/gm, ''),
@@ -36,7 +37,7 @@ test('every value in the table of numbers is in the file it names', () => {
   assert.ok(rows.length > 12)
   for (const row of rows) {
     const [, names, where] = row.split('|'),
-      code = read(/`([^`]+)`/.exec(where)[1])
+      code = read(present(/`([^`]+)`/.exec(where))[1])
     for (const [, n] of names.matchAll(/`([^`]+)`/g))
       assert.match(code, new RegExp(`\\b${n}\\b`), `${n} is not in ${where.trim()}`)
   }
@@ -66,7 +67,9 @@ test('the constants and functions the guide sends people to are where it says', 
       assert.ok(guide.includes(n.replace(/^'|'$|:$/g, '')), `the guide does not name ${n}`)
     }
   }
-  const { sounds } = JSON.parse(read('public/audio/bank.json'))
+  const bank: unknown = JSON.parse(read('public/audio/bank.json'))
+  assert.ok(validIndex(bank))
+  const { sounds } = bank
   for (const n of [
     'call_mako',
     'chant_mako',
@@ -92,7 +95,11 @@ test('the constants and functions the guide sends people to are where it says', 
 
 test('what the worked example replaces is in the code, once and word for word', () => {
   const AT = {
-    'src/fighter/create.ts': ['look = {} }) {', "if (quality !== 'low') roundBody(body.meshes)"],
+    'src/fighter/create.ts': [
+      "Omit<FighterModel, 'url'>",
+      'look = {},',
+      "if (quality !== 'low') roundBody(body.meshes)",
+    ],
     'src/fighter/mako/index.ts': ["look: LOOK[quality === 'low' ? 'low' : 'high'],"],
     'src/fighter/sable/index.ts': ['look: LOOK })'],
     'src/sim/kits/mako.ts': ["name: 'MAKO',"],

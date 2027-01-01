@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isMesh } from '../../geometry.ts'
+import type { ColorRepresentation, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 
 export const BASE = import.meta.env?.BASE_URL ?? '/'
@@ -16,38 +17,47 @@ export const LAYERS = [
 ]
 export const TILE = { cloth_canvas: 0.04, cloth_knit: 0.012, cloth_plain: 0.02, leather: 0.1, metal: 0.08 }
 
-const kits = new WeakMap()
-export function kitOf(renderer: THREE.WebGLRenderer, quality: string): ReturnType<typeof make> {
-  const of = kits.get(renderer) || {},
+export type Kit = Awaited<ReturnType<typeof make>>
+type QualityKits = Partial<Record<'low' | 'high', Promise<Kit>>>
+const kits = new WeakMap<WebGLRenderer, QualityKits>()
+export function kitOf(renderer: WebGLRenderer, quality: string): Promise<Kit> {
+  const of: QualityKits = kits.get(renderer) || {},
     k = quality === 'low' ? 'low' : 'high'
   kits.set(renderer, of)
   return (of[k] ||= make(renderer, quality))
 }
 
-async function make(renderer, quality) {
-  const flat = (r, g, b, a = 255) => {
+async function make(renderer: WebGLRenderer, quality: string) {
+  const flat = (r: number, g: number, b: number, a = 255) => {
     const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1)
     t.needsUpdate = true
     return t
   }
+  let studio: THREE.Texture | null = null
   return {
     white: flat(255, 255, 255),
     black: flat(0, 0, 0, 0),
     up: flat(128, 128, 255),
     scatter: scatterTable(),
     detail: await tiles(quality === 'low' ? 512 : 1024),
-    studio: null,
+    get studio() {
+      return studio
+    },
+    set studio(value: THREE.Texture | null) {
+      studio = value
+    },
     env() {
-      return (this.studio ||= studioLight(renderer))
+      return (studio ||= studioLight(renderer))
     },
   }
 }
 
-async function tiles(size) {
+async function tiles(size: number) {
   const data = new Uint8Array(size * size * 4 * LAYERS.length),
     cv = document.createElement('canvas')
   cv.width = cv.height = size
   const c = cv.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })
+  if (!c) throw new Error('Fighter material canvas is unavailable')
   await Promise.all(
     LAYERS.map(async (name, i) => {
       try {
@@ -64,7 +74,7 @@ async function tiles(size) {
         data.set(c.getImageData(0, 0, size, size).data, i * size * size * 4)
         pic.close()
       } catch (e) {
-        console.warn('no detail tile', name, e.message)
+        console.warn('no detail tile', name, e instanceof Error ? e.message : String(e))
         for (let k = i * size * size * 4; k < (i + 1) * size * size * 4; k += 4) {
           data[k] = data[k + 1] = 128
           data[k + 2] = data[k + 3] = 255
@@ -93,12 +103,12 @@ function scatterTable(w = 128, h = 64, wide = 1.45) {
       [0.078, 0, 0],
     ],
     out = new Uint16Array(w * h * 4),
-    half = THREE.DataUtils.toHalfFloat,
+    half = THREE.DataUtils.toHalfFloat.bind(THREE.DataUtils),
     n = 72
   for (let y = 0; y < h; y++) {
     const r = 11 / Math.max(0.02, (y + 0.5) / h),
-      S = [],
-      R = [[], [], []],
+      S: number[] = [],
+      R: number[][] = [[], [], []],
       sum = [0, 0, 0]
     for (let i = 0; i < n; i++) {
       const u = ((i + 0.5) / n) * 2 - 1,
@@ -130,9 +140,9 @@ function scatterTable(w = 128, h = 64, wide = 1.45) {
   return t
 }
 
-function studioLight(renderer) {
+function studioLight(renderer: WebGLRenderer) {
   const s = new THREE.Scene(),
-    add = (w, h, x, y, z, c, k) => {
+    add = (w: number, h: number, x: number, y: number, z: number, c: ColorRepresentation, k: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide }),
@@ -153,8 +163,10 @@ function studioLight(renderer) {
     t = p.fromScene(s, 0.02).texture
   p.dispose()
   s.traverse((o) => {
-    o.geometry?.dispose()
-    o.material?.dispose()
+    if (isMesh(o)) {
+      o.geometry.dispose()
+      if (o.material instanceof THREE.Material) o.material.dispose()
+    }
   })
   return t
 }

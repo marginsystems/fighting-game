@@ -1,9 +1,35 @@
-// @ts-nocheck
+import type { Quat, Vec3 } from '../../math.ts'
+import type { Human, SolvedPose } from '../../anim/bones.ts'
+import type { BodyUniforms } from './uniforms.ts'
+import { type BodyJoint, type BodyPart, indices } from './load.ts'
+import { requiredJoint } from './joints.ts'
 import * as THREE from 'three'
 import { add, sub, rot, qinv, len, unit, clamp, smooth, damp, dot, Q0 } from '../../math.ts'
 import { jointName } from '../pack.ts'
 
-const PAIRED = [
+type Region = [name: string, bone: string, centre: Vec3, radius: Vec3, amplitude: number]
+interface Muscle {
+  name: string
+  bone: string
+  at: number[]
+  c: Vec3
+  r: Vec3
+  amp: number
+}
+interface Spring {
+  i: number
+  k: number
+  off: number[]
+  x: number[]
+  v: number[]
+  t: Vec3
+  fresh: boolean
+}
+interface Rest {
+  P: number[][]
+  D: Quat[]
+}
+const PAIRED: Region[] = [
   ['biceps', 'arm', [0.026, 0.56, 0.002], [0.05, 0.25, 0.055], 0.0105],
   ['triceps', 'arm', [-0.036, 0.46, 0.004], [0.05, 0.3, 0.055], 0.0075],
   ['deltoid', 'arm', [0.004, 0.12, 0.034], [0.085, 0.28, 0.06], 0.006],
@@ -13,16 +39,16 @@ const PAIRED = [
   ['ham', 'thigh', [-0.06, 0.55, 0], [0.075, 0.32, 0.085], 0.007],
   ['calf', 'shin', [-0.05, 0.28, 0], [0.065, 0.22, 0.07], 0.008],
 ]
-const TRUNK = [
+const TRUNK: Region[] = [
   ['pec', 'chest', [0.105, 0.185, 0.105], [0.09, 0.085, 0.11], 0.0065],
   ['trap', 'chest', [-0.03, 0.315, 0.075], [0.08, 0.07, 0.09], 0.007],
   ['lat', 'chest', [-0.08, 0.08, 0.15], [0.1, 0.15, 0.08], 0.0065],
 ]
-const MIDDLE = [
+const MIDDLE: Region[] = [
   ['abs', 'waist', [0.12, 0.08, 0], [0.09, 0.2, 0.12], 0.003],
   ['neck', 'neck', [0.03, 0.05, 0], [0.09, 0.08, 0.09], 0.003],
 ]
-const SOFT = {
+const SOFT: Record<string, number> = {
   root: 0.85,
   waist: 1,
   spine: 0.9,
@@ -39,7 +65,7 @@ const SOFT = {
   toe: 0,
 }
 
-const LATE = {
+const LATE: Record<string, number> = {
   pelvis: 0.7,
   spine_01: 0.9,
   spine_02: 0.8,
@@ -57,7 +83,7 @@ const LATE = {
   thigh: 0.3,
   calf: 0.8,
 }
-const LATE_AT = {
+const LATE_AT: Record<string, [string, number]> = {
   upperarm_top: ['lowerarm', 0.1],
   upperarm_mid: ['lowerarm', 0.46],
   upperarm: ['lowerarm', 0.9],
@@ -69,7 +95,7 @@ const LATE_AT = {
   thigh: ['calf', 0.9],
   calf: ['foot', 0.3],
 }
-const FRONT = {
+const FRONT: Record<string, Vec3> = {
   pelvis: [-0.05, 0, 0],
   spine_01: [0.08, 0.04, 0],
   spine_02: [0.08, 0.04, 0],
@@ -78,14 +104,30 @@ const FRONT = {
 }
 
 export class Flesh {
-  constructor(skeleton, bones, index, home) {
+  declare s: Pick<Human, 'index'>
+  declare bones: BodyJoint[]
+  declare home: Rest
+  declare head: number
+  declare muscles: Muscle[]
+  declare mass: Spring[] | null
+  declare index: Record<string, number>
+  declare fast: Record<string, number>
+  declare work: Float32Array
+  declare push?: number
+  declare side: number
+  declare u: BodyUniforms
+  declare swell: Float32Array
+  declare effort: number
+  declare heat: number
+  declare slot: number
+  constructor(skeleton: Pick<Human, 'index'>, bones: BodyJoint[], index: ReadonlyMap<string, number>, home: Rest) {
     this.s = skeleton
     this.bones = bones
     this.home = home
-    const at = (n) => index.get(jointName(n)),
-      far = (a, b) => len(sub(home.P[at(a)], home.P[at(b)])),
+    const at = (n: string) => requiredJoint(index, jointName(n)),
+      far = (a: string, b: string) => len(sub(home.P[at(a)], home.P[at(b)])),
       size = home.P[at('root')][1]
-    this.length = {
+    const lengths: Record<string, number> = {
       arm: far('armR', 'foreR'),
       fore: far('foreR', 'handR'),
       thigh: far('thighR', 'shinR'),
@@ -96,8 +138,8 @@ export class Flesh {
     for (const [name, bone, c, r, amp] of [...PAIRED, ...TRUNK])
       for (const s of ['R', 'L']) {
         const one = PAIRED.some((m) => m[0] === name),
-          L = one ? this.length[bone] : size,
-          g = one ? this.length.arm / 0.29 : 1
+          L = one ? lengths[bone] : size,
+          g = one ? lengths.arm / 0.29 : 1
         this.muscles.push({
           name: name + s,
           bone: one ? bone + s : bone,
@@ -112,7 +154,6 @@ export class Flesh {
     this.index = Object.fromEntries(this.muscles.map((m, i) => [m.name, i]))
     this.work = new Float32Array(this.muscles.length)
     this.swell = new Float32Array(24)
-    this.last = null
     this.fast = {}
     this.effort = 0
     this.heat = 0
@@ -120,24 +161,22 @@ export class Flesh {
     this.side = 0
   }
 
-  mark(mesh) {
+  mark(mesh: BodyPart): void {
     for (const _ of this.marking(mesh));
   }
-  *marking(mesh) {
+  *marking(mesh: BodyPart): Generator<undefined> {
     const g = mesh.geometry,
       p = g.attributes.position.array,
       nr = g.attributes.normal.array,
       si = g.attributes.skinIndex.array,
       sw = g.attributes.skinWeight.array,
       n = p.length / 3,
-      ix = g.index.array,
+      ix = indices(g),
       { id, count } = mesh.twin,
       B = this.bones
     const k = new Float32Array(count),
-      c = new Float32Array(count),
-      one = new Uint32Array(count)
-    for (let i = 0; i < n; i++) one[id[i]] = i
-    const edge = (a, b) => {
+      c = new Float32Array(count)
+    const edge = (a: number, b: number) => {
       const A = a * 3,
         D = b * 3,
         x = p[D] - p[A],
@@ -177,14 +216,14 @@ export class Flesh {
       stem = B.map((x) => (x.sim || !x.ours ? '' : x.ours.replace(/[RL]$/, ''))),
       soft = B.map((x, i) => (x.sim ? 0 : (SOFT[stem[i]] ?? 0.02))),
       isHead = B.map((x, i) => (stem[i] === 'head' || x.eye ? 1 : stem[i] === 'neck' ? 0.35 : 0)),
-      shin = B.map((x, i) => stem[i] === 'shin'),
+      shin = stem.map((name) => name === 'shin'),
       sim = B.map((x) => !!x.sim),
       { P, D } = this.home,
       up = B.map((x, i) => (i < P.length ? i : x.up)),
-      none = [0, 0, 0],
-      home = B.map((x, i) => P[up[i]] || none),
-      turn = B.map((x, i) => D[up[i]] || Q0),
-      rest = B.map((x, i) => B[up[i]]?.p || none),
+      none: Vec3 = [0, 0, 0],
+      home = up.map((i) => P[i] || none),
+      turn = up.map((i) => D[i] || Q0),
+      rest = up.map((i) => B[i]?.p || none),
       head = P[this.head],
       names = [...new Set(B.map((x) => x.ours))],
       called = B.map((x) => names.indexOf(x.ours)),
@@ -273,15 +312,15 @@ export class Flesh {
     g.setAttribute('muscle', new THREE.BufferAttribute(mus, 4))
   }
 
-  tense(rig, dt) {
-    const q = (n) => rig.q[this.s.index.get(n)],
-      down = (n) => rot(q(n), [0, -1, 0]),
-      up = (n) => rot(q(n), [0, 1, 0]),
-      bend = (a, b) => Math.acos(clamp(dot(a, b), -1, 1)),
+  tense(rig: Pick<SolvedPose, 'q'>, dt: number): void {
+    const q = (n: string) => rig.q[requiredJoint(this.s.index, n)],
+      down = (n: string) => rot(q(n), [0, -1, 0]),
+      up = (n: string) => rot(q(n), [0, 1, 0]),
+      bend = (a: Vec3, b: Vec3) => Math.acos(clamp(dot(a, b), -1, 1)),
       chest = q('chest'),
-      want = {},
+      want: Record<string, number> = {},
       h = Math.max(dt, 1e-3)
-    const pace = (name, value) => {
+    const pace = (name: string, value: number) => {
       const old = this.fast[name] ?? value,
         v = dt > 0 ? (value - old) / h : 0
       if (dt > 0) this.fast[name] = value
@@ -325,19 +364,19 @@ export class Flesh {
     })
   }
 
-  wave(at, way, power) {
+  wave(at: Vec3, way: Vec3, power: number): void {
     const i = (this.slot = ((this.slot ?? -1) + 1) % 3),
       { uWaveAt, uWaveGo, uWaveDir } = this.u,
-      d = len(way) > 1e-3 ? unit(way) : [0, 0, 0]
+      d: Vec3 = len(way) > 1e-3 ? unit(way) : [0, 0, 0]
     uWaveAt.value[i].set(...at, 0.0042 + 0.0085 * power)
     uWaveGo.value[i].set(0, 1.35 + 0.5 * power, 0.085 + 0.035 * power, 0.085 + 0.1 * power)
     uWaveDir.value[i].set(...d, 0)
   }
-  still() {
+  still(): void {
     this.mass = null
     if (this.u) for (const w of this.u.uWaveAt.value) w.w = 0
   }
-  follow(P, D, pose, dt, real, side) {
+  follow(P: Vec3[], D: Quat[], pose: Float32Array, dt: number, real: number, side: number): void {
     const n = this.bones.length,
       time = clamp(dt > 0 ? dt : real * 0.3, 0, 0.05),
       { uWaveAt, uWaveGo } = this.u
@@ -355,21 +394,20 @@ export class Flesh {
       this.mass =
         place ||
         this.bones
-          .map((b, i) => {
-            const m = /^(.*?)(_[rl])?(_top|_mid|_end)?$/.exec(b.name),
-              stem = m[1] + (m[3] || ''),
+          .map((b, i): Spring | null => {
+            const m = /^(.*?)(_[rl])?(_top|_mid|_end)?$/.exec(b.name)
+            if (!m) return null
+            const stem = m[1] + (m[3] || ''),
               k = LATE[stem]
             if (!k) return null
             const to = LATE_AT[stem],
               src = b.helper ? b.up : i,
-              off = to
-                ? sub(this.bones.find((x) => x.name === to[0] + (m[2] || '')).p, this.bones[src].p).map(
-                    (x) => x * to[1],
-                  )
-                : FRONT[stem] || [0, 0.05, 0]
+              next = to && this.bones.find((x) => x.name === to[0] + (m[2] || ''))
+            if (to && !next) throw new Error('Missing muscle attachment for ' + b.name)
+            const off = to && next ? sub(next.p, this.bones[src].p).map((x) => x * to[1]) : FRONT[stem] || [0, 0.05, 0]
             return { i, k, off, x: [0, 0, 0], v: [0, 0, 0], t: [0, 0, 0], fresh: true }
           })
-          .filter(Boolean)
+          .filter((m) => m !== null)
       for (const m of this.mass) m.fresh = true
     }
     const steps = Math.max(1, Math.ceil(time * 300)),

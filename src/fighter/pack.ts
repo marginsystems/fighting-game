@@ -31,9 +31,17 @@ const NAMES: Record<string, string> = {
 for (const f of FINGERS) for (const i of [1, 2, 3]) SIDED[f + i] = `${f}_0${i}`
 export const jointName = (bone: string): string =>
   NAMES[bone] || `${SIDED[bone.slice(0, -1)]}_${bone.slice(-1).toLowerCase()}`
-export const FACE = qy(Math.PI / 2)
+const FACE = qy(Math.PI / 2)
 
-export function fitPack(skeleton: Human, joints: Joint[]) {
+export interface FitPack {
+  rest: BoneTransform[]
+  place: (p: Numbers) => Vec3
+  turn: (q: Numbers) => Quat
+  index: Map<string, number>
+  pose(rig: SolvedPose, positions: Vec3[], rotations: Quat[]): void
+}
+
+export function fitPack(skeleton: Human, joints: Joint[]): FitPack {
   const k = skeleton.size,
     place = (p: Numbers): Vec3 => {
       const v = rot(FACE, p)
@@ -85,4 +93,3 @@ export function fitPack(skeleton: Human, joints: Joint[]) {
     },
   }
 }
-export type FitPack = ReturnType<typeof fitPack>

@@ -24,7 +24,7 @@ export function aside<T>(renderer: WebGLRenderer, step: () => T): T {
 const line: (() => void)[] = [],
   bell = globalThis.document && globalThis.MessageChannel ? new MessageChannel() : null
 if (bell) bell.port1.onmessage = () => line.shift()?.()
-export const breath = () =>
+export const breath = (): Promise<void> =>
   new Promise<void>((go) => {
     if (bell) {
       line.push(go)
@@ -55,7 +55,15 @@ export async function through<T, R>(steps: Generator<PromiseLike<T> | void, R, T
   return s.value
 }
 
-export function* bytes(renderer: WebGLRenderer, target: WebGLRenderTarget, size: number, which = 0) {
+export type BuildSteps<R = void> = Generator<Promise<void> | Promise<THREE.TypedArray> | undefined, R, unknown>
+type RenderSteps = Generator<Promise<void> | undefined, void, unknown>
+
+export function* bytes(
+  renderer: WebGLRenderer,
+  target: WebGLRenderTarget,
+  size: number,
+  which = 0,
+): Generator<Promise<THREE.TypedArray>, Uint8Array<ArrayBuffer>, unknown> {
   const gl = renderer.getContext(),
     data = new Uint8Array(size * size * 4),
     read = renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size, data, undefined, which)
@@ -66,15 +74,15 @@ export function* bytes(renderer: WebGLRenderer, target: WebGLRenderTarget, size:
 
 let shown = false,
   wanted = 0
-export const showing = (on = true) => {
+export const showing = (on = true): void => {
   shown = on
 }
-export const hurry = (on: boolean) => {
+export const hurry = (on: boolean): void => {
   wanted = Math.max(0, wanted + (on ? 1 : -1))
 }
 const calm = () => shown && !wanted
-export const pause = (short = 16, long = 120) => (calm() ? long : short)
-export const next = () =>
+export const pause = (short = 16, long = 120): number => (calm() ? long : short)
+export const next = (): Promise<void> | undefined =>
   calm() && typeof globalThis.requestAnimationFrame === 'function'
     ? new Promise<void>((go) => {
         let on = true
@@ -98,7 +106,7 @@ function uploaded(renderer: WebGLRenderer, t: THREE.Texture): WebGLTexture | nul
   const texture = properties.__webglTexture
   return typeof WebGLTexture !== 'undefined' && texture instanceof WebGLTexture ? texture : null
 }
-export function* sent(renderer: WebGLRenderer, t: THREE.Texture) {
+export function* sent(renderer: WebGLRenderer, t: THREE.Texture): RenderSteps {
   const image: unknown = t.image,
     source = t.source,
     pixels = isRecord(image) && finite(image.width) && finite(image.height) ? image.width * image.height : 0,
@@ -160,7 +168,12 @@ export function* sent(renderer: WebGLRenderer, t: THREE.Texture) {
   yield next()
 }
 
-export function* rows(_renderer: WebGLRenderer, target: WebGLRenderTarget, draw: (last: boolean) => void, parts = 3) {
+export function* rows(
+  _renderer: WebGLRenderer,
+  target: WebGLRenderTarget,
+  draw: (last: boolean) => void,
+  parts = 3,
+): RenderSteps {
   const all = calm() ? parts : 1,
     { height, width, scissor, scissorTest, textures } = target,
     was = scissor.clone(),
@@ -220,7 +233,7 @@ function building(value: unknown): value is Building {
   )
 }
 type BuildSet<S, C, M> = [mesh: { material: M }, scene: S, camera: C, materials: M[]]
-export function* built<S, C, M>(renderer: Compiler<S, C, M>, ...sets: BuildSet<S, C, M>[]) {
+export function* built<S, C, M>(renderer: Compiler<S, C, M>, ...sets: BuildSet<S, C, M>[]): RenderSteps {
   const all: Building[] = []
   for (const [mesh, scene, cam, materials] of sets) {
     const own = mesh.material

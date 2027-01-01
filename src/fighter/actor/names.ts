@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { BoneTransform } from '../../anim/bones.ts'
 import { FINGERS } from '../../anim/bones.ts'
 import { jointOf } from '../../anim/mocap/joints.ts'
 import { jointName } from '../pack.ts'
@@ -17,18 +17,21 @@ const OURS = [
 ]
 const own = new Map(OURS.map((b) => [jointOf(b), b]))
 
-export function nameBones(joints) {
+export function nameBones(joints: BoneTransform[]): {
+  bones: (BoneTransform & { ours: string })[]
+  index: Map<string, number>
+} {
   const bones = joints.map((j) => ({
-    name: own.has(j.name) ? jointName(own.get(j.name)) : 'x_' + j.name,
+    name: own.has(j.name) ? jointName(own.get(j.name) ?? 'root') : 'x_' + j.name,
     up: j.up,
     p: j.p,
     q: j.q,
-    ours: null,
+    ours: 'root',
   }))
   for (let i = 0; i < bones.length; i++) {
     let u = i
     while (u >= 0 && !own.has(joints[u].name)) u = joints[u].up
-    bones[i].ours = u >= 0 ? own.get(joints[u].name) : 'root'
+    bones[i].ours = u >= 0 ? (own.get(joints[u].name) ?? 'root') : 'root'
   }
   return { bones, index: new Map(bones.map((b, i) => [b.name, i])) }
 }

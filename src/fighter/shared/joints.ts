@@ -1,12 +1,13 @@
-// @ts-nocheck
+import type { BodyJoint, BodyPart } from './load.ts'
+import type { Quat, Vec3 } from '../../math.ts'
 import { sub, rot, dot, cross, unit, len, qmul, qinv, qunit, qaxis, smooth } from '../../math.ts'
 
-export const turnTo = (a, b) => {
+export const turnTo = (a: Vec3, b: number[]): Quat => {
   const c = cross(a, b),
     w = 1 + dot(a, b)
   return w < 1e-5 ? [1, 0, 0, 0] : qunit([c[0], c[1], c[2], w])
 }
-const apart = (r, axis) => {
+const apart = (r: Quat, axis: Vec3): [Quat, number] => {
   const s = turnTo(axis, rot(r, axis)),
     t = qmul(qinv(s), r)
   let a = 2 * Math.atan2(t[0] * axis[0] + t[1] * axis[1] + t[2] * axis[2], t[3])
@@ -15,12 +16,30 @@ const apart = (r, axis) => {
   return [s, a]
 }
 
+export function requiredJoint(index: ReadonlyMap<string, number>, name: string): number {
+  const i = index.get(name)
+  if (i === undefined) throw new Error('Missing fighter joint ' + name)
+  return i
+}
+
+interface Twist {
+  i: number
+  up: number
+  end?: number
+  axis: Vec3
+  long: number
+  stops: Vec3
+  to: [number, number, number]
+}
 export class Joints {
-  constructor(bones, index) {
+  declare bones: BodyJoint[]
+  declare list: Twist[]
+  declare of: Map<number, Twist>
+  constructor(bones: BodyJoint[], index: Map<string, number>) {
     this.bones = bones
     this.list = []
     this.of = new Map()
-    const more = (name, i) => {
+    const more = (name: string, i: number) => {
       const b = bones[i],
         k = bones.length
       bones.push({ name, up: i, p: b.p, q: b.q, ours: b.ours, helper: true })
@@ -33,14 +52,14 @@ export class Joints {
         ['thigh', 'calf'],
         ['lowerarm', 'hand', 'hand'],
       ]) {
-        const i = index.get(name + e),
-          way = sub(bones[index.get(next + e)].p, bones[i].p),
+        const i = requiredJoint(index, name + e),
+          way = sub(bones[requiredJoint(index, next + e)].p, bones[i].p),
           top = more(name + e + '_top', i),
           other = more(name + e + (last ? '_end' : '_mid'), i)
-        const one = {
+        const one: Twist = {
           i,
           up: bones[i].up,
-          end: last && index.get(last + e),
+          end: last ? requiredJoint(index, last + e) : undefined,
           axis: unit(way),
           long: len(way),
           stops: last ? [0.05, 0.5, 0.96] : [0.08, 0.46, 0.92],
@@ -51,20 +70,20 @@ export class Joints {
       }
   }
 
-  share(mesh) {
+  share(mesh: Pick<BodyPart, 'geometry'>): void {
     const g = mesh.geometry,
       p = g.attributes.position.array,
       si = g.attributes.skinIndex.array,
       sw = g.attributes.skinWeight.array,
       n = p.length / 3,
-      big = new Map(),
-      put = (b, w) => {
+      big = new Map<number, number>(),
+      put = (b: number, w: number) => {
         if (w > 1e-4) big.set(b, (big.get(b) || 0) + w)
       }
     for (let v = 0; v < n; v++) {
-      let any = false
-      for (let j = 0; j < 4; j++) if (sw[v * 4 + j] > 0 && this.of.has(si[v * 4 + j])) any = true
-      if (!any) continue
+      let influenced = false
+      for (let j = 0; j < 4; j++) if (sw[v * 4 + j] > 0 && this.of.has(si[v * 4 + j])) influenced = true
+      if (!influenced) continue
       big.clear()
       const at = [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
       for (let j = 0; j < 4; j++) {
@@ -93,7 +112,7 @@ export class Joints {
     }
   }
 
-  solve(P, D) {
+  solve(P: Vec3[], D: Quat[]): void {
     for (const o of this.list) {
       const [s, a] = apart(qmul(qinv(D[o.up]), D[o.i]), o.axis),
         base = qmul(D[o.up], s),

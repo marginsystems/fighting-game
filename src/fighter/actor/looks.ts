@@ -1,4 +1,10 @@
-// @ts-nocheck
+import type { Wardrobe } from '../shared/wardrobe.ts'
+import type { Chapter } from '../shared/glsl.ts'
+import type { Moods } from '../shared/face.ts'
+import type { SwingPlan } from './swing.ts'
+import type { Strands } from './strands.ts'
+import type { PartPlan } from './parts.ts'
+import type { Vec3 } from '../../math.ts'
 import { STRAND } from './strands.ts'
 import { smooth } from '../../math.ts'
 
@@ -48,9 +54,9 @@ const HAIR = [
   [112, 425],
   [121, 387],
 ]
-const outline = (name, P) =>
+const outline = (name: string, P: number[][]) =>
   `float ${name}() { const vec2 P[${P.length}] = vec2[${P.length}](${P.map((p) => `vec2(${p[0]}., ${p[1]}.)`).join(', ')}); vec2 g = at * 1400.; bool c = false; for (int i = 0, j = ${P.length - 1}; i < ${P.length}; j = i++) if ((P[i].y > g.y) != (P[j].y > g.y) && g.x < (P[j].x - P[i].x) * (g.y - P[i].y) / (P[j].y - P[i].y) + P[i].x) c = !c; return c ? 1. : 0.; }`
-const shape = (name, P) =>
+const shape = (name: string, P: number[][]) =>
   `float ${name}(vec2 g) { const vec2 P[${P.length}] = vec2[${P.length}](${P.map((p) => `vec2(${p[0]}., ${p[1]}.)`).join(', ')}); float d = 1e6; bool c = false; for (int i = 0, j = ${P.length - 1}; i < ${P.length}; j = i++) { vec2 e = P[j] - P[i], w = g - P[i]; d = min(d, length(w - e * clamp(dot(w, e) / dot(e, e), 0., 1.))); if ((P[i].y > g.y) != (P[j].y > g.y) && g.x < e.x * w.y / e.y + P[i].x) c = !c; } return c ? -d : d; }`
 const GUARD = [
   [-9, 1184],
@@ -184,7 +190,26 @@ const PLACES = {
   ],
 }
 
-export const LOOKS = {
+export interface Look {
+  green: number
+  rim?: Vec3[]
+  fill: number
+  edge: Vec3
+  front: [number, number, number, number]
+  glow?: number
+  seams?: boolean
+  swing?: SwingPlan
+  moods?: Moods
+  relief?: string
+  strands?: Strands
+  level?: number | true
+  shape?: (p: Vec3, n: Vec3, u: number, v: number) => Vec3
+  plan: PartPlan
+  tools?: string
+  recipe: string
+  look: Wardrobe
+}
+export const LOOKS: Record<string, Look> = {
   sable: {
     green: 1,
     rim: [
@@ -300,7 +325,7 @@ export const LOOKS = {
     front: [0.75, 0.5, 0.7, 1.9],
     relief:
       'vec2 g = at * 1400.; float cap = max(step(min(length(g - vec2(502., 1152.)), length(g - vec2(716., 1152.))), 88.), step(abs(g.x - 610.), 134.) * step(abs(g.y - 1195.), 136.)); keep = mix(1., .22, cap); soft = max(z.r * .5, cap * .9); brawn = 1.15 * (1. - .55 * max(z.b, z.a)); lift = vec4(0., 0., .9, .35); deep = 1.1; if (uFlat < .5) flat_ = smoothstep(-.1, -.5, vN.x) * smoothstep(.11, .05, abs(vP.z)) * smoothstep(.95, 1.05, vP.y) * .85;',
-    shape(p, n, u, v) {
+    shape(p, n, u: number, v: number) {
       if (u > 420 && u < 606 && v > 696 && v < 850) return p
       const z = Math.abs(p[2]),
         up =
@@ -367,13 +392,13 @@ uniform sampler2D tZone, tGlow; float gLamp = 0.; float lampOf(vec2 at) { vec2 p
 vec3 rise(float h, vec3 N) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, N), b = cross(N, px); float d = dot(px, a); d = abs(d) < 1e-14 ? 1e-14 : d; return (a * dFdx(h) + b * dFdy(h)) / d; }
 `
 const SHADE = 'baked = texture2D(tNormal, vMap); S.ao *= mix(1., baked.a, .9);'
-const edge = (N, tint) => `
+const edge = (N: string, tint: string) => `
 { float e = pow(1. - saturate(dot(${N}, S.V)) + 1e-4, uBrim.z) * S.ao;
   c += (pourCol * uBrim.x * smoothstep(-.05, .65, dot(${N}, fromPour.xyz)) * fromPour.w + backCol * uBrim.y * smoothstep(-.05, .65, dot(${N}, fromBack.xyz)) * fromBack.w) * e * ${tint}; }`
 const EDGE = edge('S.N', '(.30 + .70 * S.col)'),
   CLOTH_EDGE = edge('S.N', '(.07 + 1.3 * S.col)'),
   HAIR_EDGE = edge('S.N0', '(.05 + 1.6 * S.col)')
-const FRONT = (kind) => `
+const FRONT = (kind: string) => `
 { vec3 d = (viewMatrix * vec4(uPour, 1.)).xyz - (viewMatrix * vec4(uMid, 1.)).xyz, l = normalize(vec3(-clamp(d.x / max(length(d), 1e-3) * 7., -1., 1.) * uFront.x, uFront.y, uFront.z)); float k = uFront.w * mix(.78, 1., smoothstep(.6, 1.8, vNear))${kind === 'skin' || kind === 'eyes' ? ' * (1. + .55 * smoothstep(.4, .9, vFlesh.z))' : ''};
   lightD = vec3(0.); lightS = vec3(0.); shine(S, l, vec3(1., .93, .85) * k * mix(.45, 1., S.ao), 1., vec3(1., 1., 9.)); c += S.col * RECIPROCAL_PI * lightD * ${kind === 'eyes' ? 'S.ao' : '1.'} + soften(lightS, 1.1) * ${kind === 'eyes' ? 'smoothstep(.1, .6, S.ao)' : '1.'}; }`
 const CALM = 'float room = luminance(amb); if (room > uCalm) c *= (uCalm + (room - uCalm) * .25) / room;'
@@ -383,30 +408,30 @@ const MEND = {
   top: '#ifndef CASTER\nvarying vec3 vMend;\n#endif\n',
 }
 const NEAR = {
-  vtop: (kind) =>
+  vtop: (kind: string) =>
     '#ifndef CASTER\nvarying float vNear;\n#endif\n' +
     (kind === 'hair' ? STRAND.vtop : kind === 'skin' ? MEND.vtop : ''),
-  vertex: (kind) =>
+  vertex: (kind: string) =>
     '#ifndef CASTER\nvNear = projectionMatrix[1][1] / max(length((modelViewMatrix * vec4(transformed, 1.)).xyz), .1);\n#endif\n' +
     (kind === 'hair' ? STRAND.vertex : kind === 'skin' ? MEND.vertex : ''),
 }
 const MOUTH =
   'if (vMap.y > .5) { S.rough = .58; S.film = .12; S.cav = .22; S.ao = max(S.ao, .30 * uMouth); S.thin = .5; S.col *= vec3(1.5, 1.15, 1.1); }'
-const LID = (skin) => `
+const LID = (skin: string) => `
 { float shut = saturate(uLid), gap = (mix(e.y + .10, e.x - .06, shut) - tall) * uEye.x, over = shut < .02 ? 0. : smoothstep(.10, -.10, gap); if (over > 0. && !rim) {
   float fold = smoothstep(0., 3.4, (e.y + .06 - tall) * uEye.x), lash = smoothstep(-1.1, -.15, gap); vec3 lid_ = ${skin} * (.84 + .32 * noise3(vRest * 1100.));
   S.col = mix(S.col, mix(lid_, lid_ * .10, lash), over); S.ao = mix(S.ao, mix(.42, .92, fold), over); S.N = S.Nw = normalize(mix(S.Nw, S.N0, over)); S.cav = mix(S.cav, .20, over); tear = mix(tear, .8, over); eyeIn *= 1. - over; inside *= 1. - over; if (over > .5) rim = true; } }`
-const SHARE = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
-export const CHAPTER = {
+const SHARE: Record<string, string> = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
+const baseChapters = {
   sable: {
     ...NEAR,
-    top: (kind) =>
+    top: (kind: string): string =>
       `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
-    cut: (kind) =>
+    cut: (kind: string): string =>
       SHARE[kind]
         ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif`
         : '',
-    hurt: (kind) =>
+    hurt: (kind: string): string =>
       (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) +
       (kind === 'skin'
         ? `if (vRest.y < .3) {
@@ -437,15 +462,15 @@ export const CHAPTER = {
   vec3 t = gu * cos(a) + gv * sin(a); t -= S.N * dot(t, S.N); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : t / max(length(t), 1e-4); strand = one;
   S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }`
               : ''),
-    end: (kind) =>
+    end: (kind: string): string =>
       CALM +
       FRONT(kind) +
       (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' || kind === 'leather' ? CLOTH_EDGE : EDGE),
   },
   mako: {
     ...NEAR,
-    top: () => `#ifndef CASTER\n${TOP}\n#endif`,
-    hurt: (kind) =>
+    top: (): string => `#ifndef CASTER\n${TOP}\n#endif`,
+    hurt: (kind: string): string =>
       (kind === 'eyes'
         ? 'S.ao = mix(S.ao, 1., .45);' + LID('vec3(.052, .036, .030)')
         : SHADE.replace('.9)', kind === 'cloth' ? '.35)' : '.9)')) +
@@ -466,7 +491,7 @@ export const CHAPTER = {
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }`
         : ''),
-    end: (kind) =>
+    end: (kind: string): string =>
       CALM +
       FRONT(kind) +
       (kind === 'cloth' || kind === 'metal'
@@ -476,6 +501,7 @@ export const CHAPTER = {
   },
 }
 
+export const CHAPTER: Record<string, Chapter> = baseChapters
 const BATTERED = `{
   vec4 w = texture2D(tHurt, vWear); if (w.r > .03) {
     vec4 z = texture2D(tZone, vMap); vec2 m = vMap * uMetre; float hard = saturate(max(z.b, z.a) * 1.6), n = noise3(vRest * 38.) * .55 + noise3(vRest * 130.) * .30 + noise3(vRest * 420.) * .15, fine = noise3(vRest * 240.), k = w.r * 1.7 * (.40 + 1.2 * n);
@@ -493,9 +519,11 @@ const BATTERED = `{
     S.f0 = mix(vec3(.045), S.col, S.metal);
   }
 }`
-export const AFTER = { mako: { hurt: (kind) => (kind === 'cloth' ? BATTERED : '') } }
+export const AFTER: Partial<Record<string, Chapter>> = {
+  mako: { hurt: (kind: string) => (kind === 'cloth' ? BATTERED : '') },
+}
 
-const suit = (face, eyes, glow, iris) => ({
+const suit = (face: number[][], eyes: number[] | number[][], glow: number, iris: number): Look => ({
   green: 1,
   fill: 1.22,
   front: [0.72, 0.52, 0.78, 2.25],
@@ -558,16 +586,16 @@ LOOKS.flint = suit(
 CHAPTER.vesper = CHAPTER.sable
 CHAPTER.flint = {
   ...CHAPTER.sable,
-  end: (kind) =>
-    CHAPTER.sable.end(kind) +
+  end: (kind: string) =>
+    baseChapters.sable.end(kind) +
     (kind === 'cloth' || kind === 'metal'
       ? 'c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);'
       : ''),
 }
 
-const TRESS = (kind) =>
+const TRESS = (kind: string) =>
   kind === 'skin'
-    ? CHAPTER.sable.cut(kind)
+    ? baseChapters.sable.cut(kind)
     : kind === 'hair'
       ? '#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif'
       : SHARE[kind]
@@ -735,8 +763,8 @@ LOOKS.bram = {
     cloth: { fine: 'cloth_canvas', depth: 0.9, tint: 0.45, fuzz: [0.022, 0.02, 0.018], fuzzR: 0.5 },
   },
 }
-const DUSTY = (kind) => {
-  const t = CHAPTER.sable.hurt(kind)
+const DUSTY = (kind: string) => {
+  const t = baseChapters.sable.hurt(kind)
   return kind === 'skin'
     ? t
         .replace('smoothstep(.45, .66, big)', '.6 * smoothstep(.42, .84, big)')

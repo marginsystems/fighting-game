@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { BodyPart } from '../shared/load.ts'
+import type { Vec3 } from '../../math.ts'
+import type { PaintActor } from './paint.ts'
+import type { MeshBasicMaterial, ShaderMaterial, WebGLRenderer, WebGLRenderTarget } from 'three'
 import * as THREE from 'three'
 import { aside, built, next, rows } from './steps.ts'
 import { compares } from '../shared/depth.ts'
@@ -34,25 +37,34 @@ vec2 muscles(vec3 p, vec3 n) {
 `
 const VERT = `uniform vec2 uShift; out vec2 at; out vec3 vP, vN; void main() { at = uv; vP = position; vN = normal; gl_Position = vec4((uv + uShift) * 2. - 1., 0., 1.); }`
 
+interface Bake extends Pick<PaintActor, 'normal' | 'zone' | 'mask'> {
+  green?: number
+  relief?: string
+  size?: number
+  rays?: number
+}
 export function* bakeActor(
-  renderer,
-  parts,
-  joints,
-  { normal, zone, mask, green = 1, relief = '', size = 2048, rays = 72 },
-) {
+  renderer: WebGLRenderer,
+  parts: BodyPart[],
+  joints: Vec3[],
+  { normal, zone, mask, green = 1, relief = '', size = 2048, rays = 72 }: Bake,
+): Generator<Promise<void> | undefined, WebGLRenderTarget> {
+  if (joints.length !== 10) throw new Error('The relief shader needs ten joints')
   const own = parts.filter((p) => p.kind !== 'eyes'),
     scene = new THREE.Scene(),
     cam = new THREE.OrthographicCamera(-1.12, 1.12, 1.12, -1.12, 0.1, 5),
     flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1),
     group = new THREE.Group()
   scene.add(group)
+  if (!own.length) throw new Error('No surface for the fighter bake')
+  const cast = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
   const meshes = own.map((p) => {
-      const m = new THREE.Mesh(p.geometry)
+      const m = new THREE.Mesh<THREE.BufferGeometry, MeshBasicMaterial | ShaderMaterial>(p.geometry, cast)
       m.frustumCulled = false
       group.add(m)
       return m
     }),
-    wear = (mat) => {
+    wear = (mat: MeshBasicMaterial | ShaderMaterial) => {
       for (const m of meshes) m.material = mat
     }
   const can = compares(renderer),
@@ -66,7 +78,8 @@ export function* bakeActor(
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     })
-  const cast = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }),
+  const to = new THREE.Matrix4(),
+    dir = new THREE.Vector3(),
     gather = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       side: THREE.DoubleSide,
@@ -79,8 +92,8 @@ export function* bakeActor(
       blendDst: THREE.OneFactor,
       uniforms: {
         tDepth: { value: depth },
-        uTo: { value: new THREE.Matrix4() },
-        uDir: { value: new THREE.Vector3() },
+        uTo: { value: to },
+        uDir: { value: dir },
         uShift: { value: new THREE.Vector2() },
       },
       vertexShader: VERT,
@@ -107,7 +120,7 @@ void main() { vec3 n = normalize(vN); float w = max(dot(n, uDir), 0.); if (w <= 
     uShift: { value: new THREE.Vector2() },
     uFlat: { value: 1 },
   }
-  const make = (vertexShader) =>
+  const make = (vertexShader: string) =>
     new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       side: THREE.DoubleSide,
@@ -142,83 +155,88 @@ void main() {
   quad.frustumCulled = false
   const page = new THREE.Scene()
   page.add(quad)
-  yield* built(renderer, [meshes[0], scene, flatCam, [cast, gather, skin]], [quad, page, flatCam, [whole]])
-  const draw = (f) =>
-      aside(renderer, () => {
-        renderer.autoClear = false
-        f()
-      }),
-    mid = new THREE.Vector3(0, joints[6][1] * 0.98, 0)
-  draw(() => {
-    renderer.setRenderTarget(sum)
-    renderer.setClearColor(0, 0)
-    renderer.clear(true, false, false)
-  })
-  for (let from = 0; from < rays; from += 12) {
+  let complete = false
+  try {
+    yield* built(renderer, [meshes[0], scene, flatCam, [cast, gather, skin]], [quad, page, flatCam, [whole]])
+    const draw = (f: () => void) =>
+        aside(renderer, () => {
+          renderer.autoClear = false
+          f()
+        }),
+      mid = new THREE.Vector3(0, joints[6][1] * 0.98, 0)
     draw(() => {
+      renderer.setRenderTarget(sum)
       renderer.setClearColor(0, 0)
-      for (let i = from; i < Math.min(rays, from + 12); i++) {
-        const y = 1 - ((i + 0.5) / rays) * 2,
-          a = i * 2.399963,
-          r = Math.sqrt(1 - y * y),
-          d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)
-        cam.position.copy(mid).addScaledVector(d, 2.4)
-        cam.up.set(0, 1, 0)
-        if (Math.abs(y) > 0.97) cam.up.set(1, 0, 0)
-        cam.lookAt(mid)
-        cam.updateMatrixWorld()
-        wear(cast)
-        renderer.setRenderTarget(far)
-        renderer.clear(true, true, false)
-        renderer.render(scene, cam)
-        gather.uniforms.uTo.value
-          .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
-          .multiply(cam.projectionMatrix)
-          .multiply(cam.matrixWorldInverse)
-        gather.uniforms.uDir.value.copy(d)
-        wear(gather)
-        renderer.setRenderTarget(sum)
-        renderer.render(scene, flatCam)
-      }
+      renderer.clear(true, false, false)
     })
-    yield next()
-  }
-  out.texture.generateMipmaps = false
-  yield* rows(
-    renderer,
-    out,
-    () =>
+    for (let from = 0; from < rays; from += 12) {
       draw(() => {
+        renderer.setClearColor(0, 0)
+        for (let i = from; i < Math.min(rays, from + 12); i++) {
+          const y = 1 - ((i + 0.5) / rays) * 2,
+            a = i * 2.399963,
+            r = Math.sqrt(1 - y * y),
+            d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)
+          cam.position.copy(mid).addScaledVector(d, 2.4)
+          cam.up.set(0, 1, 0)
+          if (Math.abs(y) > 0.97) cam.up.set(1, 0, 0)
+          cam.lookAt(mid)
+          cam.updateMatrixWorld()
+          wear(cast)
+          renderer.setRenderTarget(far)
+          renderer.clear(true, true, false)
+          renderer.render(scene, cam)
+          to.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+            .multiply(cam.projectionMatrix)
+            .multiply(cam.matrixWorldInverse)
+          dir.copy(d)
+          wear(gather)
+          renderer.setRenderTarget(sum)
+          renderer.render(scene, flatCam)
+        }
+      })
+      yield next()
+    }
+    out.texture.generateMipmaps = false
+    yield* rows(
+      renderer,
+      out,
+      () =>
+        draw(() => {
+          renderer.setRenderTarget(out)
+          renderer.render(page, flatCam)
+        }),
+      2,
+    )
+    wear(skin)
+    share.uFlat.value = 0
+    for (const [x, y] of [
+      [2, 0],
+      [-2, 0],
+      [0, 2],
+      [0, -2],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+      [0, 0],
+    ]) {
+      out.texture.generateMipmaps = !x && !y
+      draw(() => {
+        share.uShift.value.set(x / size, y / size)
         renderer.setRenderTarget(out)
-        renderer.render(page, flatCam)
-      }),
-    2,
-  )
-  wear(skin)
-  share.uFlat.value = 0
-  for (const [x, y] of [
-    [2, 0],
-    [-2, 0],
-    [0, 2],
-    [0, -2],
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-    [0, 0],
-  ]) {
-    out.texture.generateMipmaps = !x && !y
-    draw(() => {
-      share.uShift.value.set(x / size, y / size)
-      renderer.setRenderTarget(out)
-      renderer.render(scene, flatCam)
-    })
-    if (x === 0 || x === -1) yield next()
+        renderer.render(scene, flatCam)
+      })
+      if (x === 0 || x === -1) yield next()
+    }
+    complete = true
+    return out
+  } finally {
+    if (!complete) out.dispose()
+    far.dispose()
+    depth.dispose()
+    sum.dispose()
+    for (const m of [cast, gather, whole, skin]) m.dispose()
+    quad.geometry.dispose()
   }
-  far.dispose()
-  depth.dispose()
-  sum.dispose()
-  for (const m of [cast, gather, whole, skin]) m.dispose()
-  quad.geometry.dispose()
-  return out
 }

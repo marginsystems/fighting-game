@@ -1,26 +1,74 @@
-// @ts-nocheck
+import type { PaintActor } from './paint.ts'
+import type { TypedArray } from 'three'
+import type { BodyPart } from '../shared/load.ts'
+import type { Vec3 } from '../../math.ts'
 import * as THREE from 'three'
-import { weld } from '../shared/load.ts'
+import { indices, weld } from '../shared/load.ts'
 import { add, sub, mad, dot, cross, unit, len, clamp, lerp, smooth, chance } from '../../math.ts'
+
+export interface Strands {
+  top?: number
+  locks?: number
+  thin?: number
+  slim?: number
+  down?: number
+  fly?: number
+  ears?: [x: number, y: number, z: number, radius: number]
+  seed?: number
+  joint?: number
+}
+export interface GrowStrands {
+  locks: number
+  thin: number
+  down: number
+  fly: number
+}
+interface Sample {
+  t: number
+  u: number
+  v: number
+  p: Vec3
+  n: Vec3
+  free?: number
+}
+interface Edge {
+  many: number
+  t: number
+  a: number
+  b: number
+  c: number
+}
+interface Bend {
+  sink?: number
+  turn?: number
+  out?: number
+}
 
 const GRID = 1024,
   STEP = 0.004,
   DOWN = [0, -1, 0]
 
-export function growStrands(part, way, head, o = {}) {
+export function growStrands(
+  part: Pick<BodyPart, 'geometry' | 'twin'>,
+  way: PaintActor['shares'],
+  head: number[],
+  o: Strands = {},
+): GrowStrands {
   const { top = 0.15, locks = 3, thin = 520, slim = 1, down = 0, fly = 760, ears = null, seed = 7 } = o,
     g = part.geometry,
     P = g.attributes.position.array,
     N = g.attributes.normal.array,
     U = g.attributes.uv.array,
-    I = g.index.array,
+    I = indices(g),
     rnd = chance(seed),
     id = part.twin.id
-  const at = (A, i, w = 3) => (w === 3 ? [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]] : [A[i * 2], A[i * 2 + 1]]),
+  if (!(locks > 0)) throw new RangeError('Hair lock spacing must be positive')
+  const at = (A: TypedArray, i: number, w = 3) =>
+      w === 3 ? [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]] : [A[i * 2], A[i * 2 + 1]],
     bell = () => (rnd() + rnd() + rnd()) / 1.5 - 1
 
   const grid = new Int32Array(GRID * GRID).fill(-1)
-  const share = (t, u, v) => {
+  const share = (t: number, u: number, v: number) => {
     const [a, b, c] = [0, 1, 2].map((k) => at(U, I[t + k], 2)),
       d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]) || 1e-12,
       x = ((b[1] - c[1]) * (u - c[0]) + (c[0] - b[0]) * (v - c[1])) / d,
@@ -29,33 +77,33 @@ export function growStrands(part, way, head, o = {}) {
   }
   for (let t = 0; t < I.length; t += 3) {
     const [a, b, c] = [0, 1, 2].map((k) => at(U, I[t + k], 2)),
-      lo = (k) => Math.max(0, Math.floor(Math.min(a[k], b[k], c[k]) * GRID)),
-      hi = (k) => Math.min(GRID - 1, Math.ceil(Math.max(a[k], b[k], c[k]) * GRID))
+      lo = (k: number) => Math.max(0, Math.floor(Math.min(a[k], b[k], c[k]) * GRID)),
+      hi = (k: number) => Math.min(GRID - 1, Math.ceil(Math.max(a[k], b[k], c[k]) * GRID))
     for (let y = lo(1); y <= hi(1); y++)
       for (let x = lo(0); x <= hi(0); x++) {
         const w = share(t, (x + 0.5) / GRID, (y + 0.5) / GRID)
         if (Math.min(...w) > -0.02) grid[y * GRID + x] = t
       }
   }
-  const spot = (t, u, v) => {
+  const spot = (t: number, u: number, v: number): Sample => {
     let w = share(t, u, v).map((x) => Math.max(x, 0))
     const s = w[0] + w[1] + w[2]
     w = w.map((x) => x / s)
-    let p = [0, 0, 0],
-      n = [0, 0, 0]
+    let p: Vec3 = [0, 0, 0],
+      n: Vec3 = [0, 0, 0]
     for (let k = 0; k < 3; k++) {
       p = mad(p, at(P, I[t + k]), w[k])
       n = mad(n, at(N, I[t + k]), w[k])
     }
     return { t, u, v, p, n: unit(n) }
   }
-  const find = (u, v) => {
+  const find = (u: number, v: number) => {
     const x = Math.floor(u * GRID),
       y = Math.floor(v * GRID),
       t = x < 0 || y < 0 || x >= GRID || y >= GRID ? -1 : grid[y * GRID + x]
     return t < 0 ? null : spot(t, u, v)
   }
-  const along = ({ t, u, v }) => {
+  const along = ({ t, u, v }: Sample) => {
     const x = clamp(Math.floor(u * way.size), 0, way.size - 1),
       y = clamp(Math.floor(v * way.size), 0, way.size - 1),
       k = (y * way.size + x) * 4
@@ -75,7 +123,7 @@ export function growStrands(part, way, head, o = {}) {
       pv = mad([0, 0, 0], sub(mad([0, 0, 0], e2, s1), mad([0, 0, 0], e1, s2)), q)
     return { d, way: add(mad([0, 0, 0], pu, d[0]), mad([0, 0, 0], pv, d[1])) }
   }
-  function trace(from, first, long) {
+  function trace(from: Sample, first: Vec3, long: number) {
     const out = [from]
     let now = from,
       last = first
@@ -93,11 +141,11 @@ export function growStrands(part, way, head, o = {}) {
     }
     return out
   }
-  function fall(path, long, { sink = 0.5, turn = 0, out = 0.12 } = {}, rows = 4) {
+  function fall(path: Sample[], long: number, { sink = 0.5, turn = 0, out = 0.12 }: Bend = {}, rows = 4) {
     const n = path.length,
       end = path[n - 1],
       pace = Math.min(1, (n - 1) / rows),
-      there = (x) => {
+      there = (x: number) => {
         const i = Math.min(n - 2, Math.floor(x)),
           a = path[i],
           b = path[i + 1]
@@ -120,13 +168,16 @@ export function growStrands(part, way, head, o = {}) {
     return list
   }
 
-  const V = { p: [], n: [], u: [], s: [], i: [] },
+  const V: Record<'p' | 'n' | 'u' | 's' | 'i', number[]> = { p: [], n: [], u: [], s: [], i: [] },
     base = P.length / 3
-  function lock(all, half, lift) {
+  function joinStrip(edge: number) {
+    V.i.push(edge - 2, edge, edge - 1, edge - 1, edge, edge + 1)
+  }
+  function lock(all: Sample[], half: number, lift: number) {
     const n = Math.min(all.length, 9),
       path = Array.from({ length: n }, (_, k) => all[Math.round((k * (all.length - 1)) / (n - 1))]),
       first = base + V.p.length / 3
-    path.forEach((q, k) => {
+    path.forEach((q: Sample, k) => {
       const a = path[Math.max(0, k - 1)].p,
         b = path[Math.min(n - 1, k + 1)].p,
         d = unit(sub(b, a)),
@@ -149,13 +200,10 @@ export function growStrands(part, way, head, o = {}) {
         V.u.push(u, v)
         V.s.push(0, 0, 0, 0)
       }
-      if (k) {
-        const [a0, a1, b0, b1] = [first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1]
-        V.i.push(a0, b0, a1, a1, b0, b1)
-      }
+      if (k) joinStrip(first + k * 2)
     })
   }
-  function strand(all, half, rank, lift, off = [0, 0, 0], most = 7) {
+  function strand(all: Sample[], half: number, rank: number, lift: (x: number) => number, off = [0, 0, 0], most = 7) {
     const n = Math.min(all.length, most),
       path = Array.from({ length: n }, (_, k) => all[Math.round((k * (all.length - 1)) / (n - 1))]),
       first = base + V.p.length / 3
@@ -172,14 +220,11 @@ export function growStrands(part, way, head, o = {}) {
         V.u.push(q.u, q.v)
         V.s.push(...d, w * s)
       }
-      if (k) {
-        const [a0, a1, b0, b1] = [first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1]
-        V.i.push(a0, b0, a1, a1, b0, b1)
-      }
+      if (k) joinStrip(first + k * 2)
     })
   }
 
-  const edges = new Map()
+  const edges = new Map<number, Edge>()
   for (let t = 0; t < I.length; t += 3)
     for (let k = 0; k < 3; k++) {
       const a = I[t + k],
@@ -202,14 +247,14 @@ export function growStrands(part, way, head, o = {}) {
       return { ...e, l, out, y: (a[1] + b[1]) / 2 - head[1] }
     })
     .filter((e) => e.l > 1e-4 && e.y < top)
-  const onEdge = (e, x) => {
+  const onEdge = (e: (typeof rim)[number], x: number) => {
     const a = at(U, e.a, 2),
       b = at(U, e.b, 2),
       c = at(U, e.c, 2),
       k = 0.03
     return spot(e.t, lerp(lerp(a[0], b[0], x), c[0], k), lerp(lerp(a[1], b[1], x), c[1], k))
   }
-  const over = (e, x, inner, free, how, least = 0.35) => {
+  const over = (e: (typeof rim)[number], x: number, inner: number, free: number, how: Bend, least = 0.35) => {
     const q = onEdge(e, x),
       w = along(q)
     if (!w) return null
@@ -220,7 +265,7 @@ export function growStrands(part, way, head, o = {}) {
     return back.length < 3 ? null : fall(back, free, how)
   }
 
-  const short = (e, x, inner, free, how, least) => {
+  const short = (e: (typeof rim)[number], x: number, inner: number, free: number, how: Bend, least: number) => {
     const path = over(e, x, inner, free, how, least)
     return path &&
       ears &&
@@ -234,8 +279,8 @@ export function growStrands(part, way, head, o = {}) {
       : path
   }
 
-  let left = 0,
-    count = { locks: 0, thin: 0, down: 0, fly: 0 }
+  let left = 0
+  const count = { locks: 0, thin: 0, down: 0, fly: 0 }
   for (const e of rim)
     for (left += e.l; left > 0; left -= locks * 0.001 * (0.6 + 0.8 * rnd())) {
       const path = short(
@@ -252,7 +297,7 @@ export function growStrands(part, way, head, o = {}) {
       }
     }
   const whole = rim.reduce((s, e) => s + e.l, 0),
-    any = () => {
+    pickEdge = () => {
       let x = rnd() * whole
       for (const e of rim) {
         if ((x -= e.l) <= 0) return e
@@ -261,7 +306,7 @@ export function growStrands(part, way, head, o = {}) {
     }
   for (let k = 0; rim.length && k < thin; k++) {
     const path = short(
-      any(),
+      pickEdge(),
       rnd(),
       0.02 + rnd() * 0.03,
       0.006 + 0.026 * rnd() ** 2,
@@ -272,7 +317,7 @@ export function growStrands(part, way, head, o = {}) {
     const many = 1 + Math.floor(rnd() ** 2 * 3.5),
       up = 0.0006 + rnd() * 0.0018
     for (let j = 0; j < many; j++) {
-      strand(path, 0.00018 + rnd() * 0.0002, rnd(), (x) => lerp(-0.0006, up, smooth(0, 0.5, x)), [
+      strand(path, 0.00018 + rnd() * 0.0002, rnd(), (x: number) => lerp(-0.0006, up, smooth(0, 0.5, x)), [
         bell() * 0.002,
         bell() * 0.002,
         bell() * 0.002,
@@ -282,7 +327,7 @@ export function growStrands(part, way, head, o = {}) {
   }
   for (let k = 0; rim.length && k < down; k++) {
     const path = short(
-      any(),
+      pickEdge(),
       rnd(),
       0.012 + rnd() * 0.012,
       0.004 + 0.009 * rnd() ** 1.4,
@@ -294,7 +339,7 @@ export function growStrands(part, way, head, o = {}) {
       count.down++
     }
   }
-  const size = []
+  const size: number[] = []
   let sum = 0
   for (let t = 0; t < I.length; t += 3) {
     sum += len(cross(sub(at(P, I[t + 1]), at(P, I[t])), sub(at(P, I[t + 2]), at(P, I[t]))))
@@ -322,7 +367,7 @@ export function growStrands(part, way, head, o = {}) {
     if (path.length < 5) continue
     const high = 0.0012 + 0.01 * rnd() ** 2.6,
       end = rnd() < 0.45 ? 1.5 : 2.6
-    strand(path, 0.00016 + rnd() * 0.00016, rnd(), (s) => -0.0005 + high * Math.sin(s * end), [
+    strand(path, 0.00016 + rnd() * 0.00016, rnd(), (s: number) => -0.0005 + high * Math.sin(s * end), [
       bell() * 0.001,
       0,
       bell() * 0.001,
@@ -331,9 +376,14 @@ export function growStrands(part, way, head, o = {}) {
   }
 
   const more = V.p.length / 3,
-    joint = o.joint,
+    joint = o.joint ?? 0,
     A = g.attributes,
-    join = (name, w, extra, Kind = Float32Array) => {
+    join = (
+      name: string,
+      w: number,
+      extra: ArrayLike<number>,
+      Kind: Float32ArrayConstructor | Uint16ArrayConstructor = Float32Array,
+    ) => {
       const old = A[name]?.array,
         out = new Kind((base + more) * w)
       if (old) out.set(old)
@@ -350,8 +400,8 @@ export function growStrands(part, way, head, o = {}) {
   join('normal', 3, V.n)
   join('uv', 2, V.u)
   join('strand', 4, V.s)
-  const si = [],
-    sw = []
+  const si: number[] = [],
+    sw: number[] = []
   for (let i = 0; i < more; i++) {
     si.push(joint, 0, 0, 0)
     sw.push(1, 0, 0, 0)

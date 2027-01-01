@@ -1,10 +1,10 @@
 # Remix Last Rites
 
-Last Rites is a fighting game seen from the side: the player picks SABLE or MAKO, climbs a ladder of eight computer opponents, or fights a friend on one keyboard, and ends a match with a finisher that uses the machines of a steel foundry. There are two fighters, so the opponent is always the one the player did not pick: usually Mako. It is built with TypeScript, Three.js (WebGL 2) and Vite, and the rules in `src/sim/` run without any picture.
+Last Rites is a side-view fighting game. Choose Sable, Mako or Dawn Mage. Climb the ladder against the computer or play a friend on one keyboard. In the foundry, you can use the machinery for a finisher. This guide turns Mako into a cat and uses Sable as the opponent. The game uses TypeScript, Three.js (WebGL 2) and Vite. The rules in `src/sim/` run without graphics.
 
 ## Start here
 
-Node 22.18 or later. No key, no Blender, no other download.
+Node 22.20 or later. No key, no Blender, no other download.
 
 ```bash
 npm ci
@@ -42,7 +42,7 @@ There is no config file. Each value lives in one place; change it there. Times a
 | `LENS`, `NEAR` | `src/view/camera.ts` | angle of the camera, how close it stands | 28 to 40, 4 to 7 |
 | `DEFAULTS` | `src/game/settings.ts` | first settings: `blood`, `camera`, volumes | on or off, 0 to 1 |
 
-- Every fighter has a file of their own in `src/sim/kits/`, `src/sim/kits/sable.ts` and `src/sim/kits/mako.ts` for the two free ones. `SEEN` in `src/sim/kits/free.ts` replaces some numbers for the free bodies: `wide`, `front`, `throwReach`, `chin`, Mako's `tall`, `low` and `hp`, and the reach and frames of many blows. **If a value is in `SEEN`, change it there**, the one in the fighter's file does nothing in a remix. `FIGHTERS` in `src/sim/moves.ts` puts them all together.
+- Every fighter has a file of their own in `src/sim/kits/`, `src/sim/kits/sable.ts` and `src/sim/kits/mako.ts` for the two fighters used here. `SEEN` in `src/sim/kits/free.ts` replaces some numbers for the free bodies: `wide`, `front`, `throwReach`, `chin`, Mako's `tall`, `low` and `hp`, and the reach and frames of many blows. **If a value is in `SEEN`, change it there**, the one in the fighter's file does nothing in a remix. `FIGHTERS` in `src/sim/moves.ts` puts them all together.
 - A move's letters: A, B, C light, medium, heavy; S special; T super; G throw; before it d low, j in the air, f forward, b back; `+` after it is the version that costs a bar.
 - The blow of a move is timed to its animation. Change `dmg`, `stop`, `stun`, speeds freely; change `total` and the frames of a hit only together with the clip in `src/anim/sable.ts` or `src/anim/mako.ts`.
 - **Some tests hold the balance of the original**, so even a moderate change (Mako's `walk` from 1.65 to 2.2) turns lines red in `test/cup.test.ts`, `test/ai.test.ts`, `test/first.test.ts`, or `test/flow.test.ts` where it expects the health of the first opponent. "Mako wins 59%", "only 23% beat the fourth" or a combo that does not connect is your new balance, not a broken game: widen that limit to your result, for the tables `free` and `recorded` alike. Anything else that turns red is a real mistake.
@@ -57,10 +57,10 @@ There is no config file. Each value lives in one place; change it there. Times a
 | The crowd | clothes `JACKET`, `SHIRT`, `SCARF` in `src/stage/workers.ts` | none | `cheer`, `gasp`, `ooh`, `boo` |
 | The machines | `src/stage/gears.ts`, `src/stage/hammer.ts`, `src/stage/furnace.ts`, `src/stage/crane.ts`, shapes in `public/stage/stage.glb` | finisher names in `FINISHERS`, `src/sim/kits/scenes.ts` | in `src/audio/scene.ts` |
 
-- **Colours**: `LOOK` at the top of both `index.ts` files has eyes and hair. Clothes: `for (const m of body.meshes) if (m.name === 'cloth_trousers') m.src.color.set(0x334466)` in a `change` function as in the example. It tints the picture of the cloth. Mako's parts are `skin`, `skin_head`, `cloth_trousers`, `cloth_wraps`, `leather_belt`, `leather_boots`, `leather_knees`, `metal_chain`; Sable's `skin_body`, `skin_head`, `cloth_top`, `cloth_leggings`, `cloth_wraps`, `leather_gloves`, `leather_boots`, `leather_guards`.
+- **Colours**: `LOOK` at the top of both `index.ts` files has eyes and hair. Clothes: `for (const m of body.meshes) if (m.name === 'cloth_trousers') m.src.color?.set(0x334466)` in a `change` function as in the example. It tints the picture of the cloth. Mako's parts are `skin`, `skin_head`, `cloth_trousers`, `cloth_wraps`, `leather_belt`, `leather_boots`, `leather_knees`, `metal_chain`; Sable's `skin_body`, `skin_head`, `cloth_top`, `cloth_leggings`, `cloth_wraps`, `leather_gloves`, `leather_boots`, `leather_guards`.
 - **Add things to a body** (hats, horns, tails, armour): the function `part` of the example. Everything that is a part of the body is moved, lit, cut, burned and seen in the x-ray like the rest.
 - **A whole new body**: replace the `.glb` under the same name. It must have the 65 joints of the Quaternius Universal Base Characters with the same names, look along +z, stand at y = 0 with the arms out, and name its materials `skin_*`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `leather_*`, `metal_*`: `tools/fighters/shared/README.md`. Keep it under 100,000 triangles and 14 MB. A body with other joints does not work: clips, rules and finishers count on them. That is why the example keeps the body and changes what one sees.
-- **Keep the ids** `mako` and `sable` in the code. Only names and looks change. The public build ships two fighters. The optional Arcade roster maps two additional bodies to the same styles in `src/fighter/roster.ts`.
+- **Keep the ids** `mako` and `sable` in the code. Only names and looks change. The public build ships three fighters. The optional Arcade roster maps four additional bodies to the same styles in `src/fighter/roster.ts`.
 
 ### Example: turn Mako into a cat
 
@@ -74,42 +74,18 @@ There is no config file. Each value lives in one place; change it there. Times a
 ```ts src/fighter/cat.ts
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { weld } from './shared/load.ts'
+import { weld, type Body, type BodyPart, type PartKind } from './shared/load.ts'
+import { requiredJoint } from './shared/joints.ts'
+import type { Vec3 as Point } from '../math.ts'
 
-type Point = [x: number, y: number, z: number]
 type Ends = [first: number, second: number, share: number]
 type Joints = (point: THREE.Vector3) => Ends
-type Fur = THREE.MeshStandardMaterial & { map: THREE.Texture | null }
 
 interface Coat {
   fur?: number
   pale?: number
   dark?: number
   iris?: number
-}
-interface Part {
-  name: string
-  kind: string
-  geometry: THREE.BufferGeometry
-  src: Fur
-  map?: THREE.Texture | null
-  twin?: ReturnType<typeof weld>
-  shapes?: null
-  dict?: null
-  extras?: Record<string, never>
-}
-interface Bone {
-  name: string
-  up: number
-  p: Point
-  q: [x: number, y: number, z: number, w: number]
-  ours: string
-  sim?: { piece: string; row: number; col: number }
-}
-export interface Body {
-  meshes: Part[]
-  bones: Bone[]
-  index: Map<string, number>
 }
 
 const ROWS = 7
@@ -118,7 +94,7 @@ const BOTH = [1, -1] as const
 const ball = (at: Point, r: number, squash: Point = [1, 1, 1]): THREE.BufferGeometry =>
   new THREE.SphereGeometry(r, 28, 20).scale(...squash).translate(...at)
 
-function part(name: string, kind: string, color: number, shapes: THREE.BufferGeometry[], joints: Joints): Part {
+function part(name: string, kind: PartKind, color: number, shapes: THREE.BufferGeometry[], joints: Joints): BodyPart {
   const geometry = mergeGeometries(shapes.map((s) => s.toNonIndexed())),
     points = new Float32Array(geometry.getAttribute('position').array),
     count = points.length / 3,
@@ -136,30 +112,24 @@ function part(name: string, kind: string, color: number, shapes: THREE.BufferGeo
   return { name, kind, geometry, twin: weld(points), shapes: null, dict: null, src, extras: {} }
 }
 
-function jointOf(body: Body, name: string): number {
-  const joint = body.index.get(name)
-  if (joint === undefined) throw new Error(`The body has no joint ${name}`)
-  return joint
-}
-
 function paint(body: Body, fur: number): void {
   body.meshes = body.meshes.filter((m) => !/^(hair|metal_ring)/.test(m.name))
   for (const m of body.meshes) {
     if (m.kind !== 'skin') continue
     m.map = m.src.map = null
-    m.src.color.set(fur).multiplyScalar(0.8)
+    m.src.color?.set(fur).multiplyScalar(0.8)
   }
 }
 
 function addHead(body: Body, { fur = 0xc8641e, pale = 0xf0dcc0, dark = 0x6b2c0c, iris = 0x9fd23a }: Coat): void {
-  const head = jointOf(body, 'Head'),
+  const head = requiredJoint(body.index, 'Head'),
     skull = body.meshes.find((m) => m.name === 'skin_head')
   if (!skull) throw new Error('The body has no head')
-  const { min, max } = new THREE.Box3().setFromBufferAttribute(
-      skull.geometry.getAttribute('position') as THREE.BufferAttribute,
-    ),
+  const position = skull.geometry.getAttribute('position')
+  if (!(position instanceof THREE.BufferAttribute)) throw new Error('Expected a position buffer')
+  const { min, max } = new THREE.Box3().setFromBufferAttribute(position),
     at = (x: number, y: number, z: number): Point => [(min.x + max.x) / 2 - 0.012 + x, max.y - 0.135 + y, z],
-    add = (name: string, kind: string, color: number, shapes: THREE.BufferGeometry[]): void => {
+    add = (name: string, kind: PartKind, color: number, shapes: THREE.BufferGeometry[]): void => {
       body.meshes.push(part(name, kind, color, shapes, () => [head, head, 0]))
     },
     ear = (s: number, k: number, x: number): THREE.BufferGeometry =>
@@ -203,7 +173,7 @@ function addHead(body: Body, { fur = 0xc8641e, pale = 0xf0dcc0, dark = 0x6b2c0c,
 }
 
 function addTail(body: Body, fur: number): void {
-  const hip = jointOf(body, 'pelvis'),
+  const hip = requiredJoint(body.index, 'pelvis'),
     [x0, y0, z0] = body.bones[hip].p,
     way = new THREE.CatmullRomCurve3(
       [
@@ -250,25 +220,22 @@ export function turnIntoCat(body: Body, coat: Coat = {}): void {
 ```
 
 2. Let the fighter through it:
-   - in `src/fighter/create.ts`, in the first line of `createFighter`, replace `look = {} }) {` with `look = {}, change = null }) {`, and directly above the line `if (quality !== 'low') roundBody(body.meshes)` add the line `change?.(body)`;
+   - In `src/fighter/create.ts` add `change?: (body: Body) => void` to `FighterModel`. In `Construction` replace `Omit<FighterModel, 'url'>` with `Omit<FighterModel, 'url' | 'change'>`.
+   - In `createFighter` add `change,` on the line after `look = {},`. Add `change?.(body)` immediately above `if (quality !== 'low') roundBody(body.meshes)`.
    - in `src/fighter/mako/index.ts` add `import { turnIntoCat } from '../cat.ts'` at the top, and in `createMako` replace `look: LOOK[quality === 'low' ? 'low' : 'high'],` with `look: { ...LOOK[quality === 'low' ? 'low' : 'high'], sim: { tail: { shape: 60, g: 1.5 } } }, change: turnIntoCat,`;
    - both fighters cats? In `createSable` in `src/fighter/sable/index.ts` replace `look: LOOK })` with `look: { ...LOOK, sim: { ...LOOK.sim, tail: { shape: 60, g: 1.5 } } }, change: (body) => turnIntoCat(body, { fur: 0x555a63, iris: 0xf0b429 }) })`, with the same import.
 3. Change the words a player reads:
    - in `src/sim/kits/mako.ts` replace `name: 'MAKO',` with `name: 'TOMCAT',`;
    - in `src/ui/facts.ts`, in `LINES`, give `mako` the line `'Nine lives and two fists. Never touch the belly.'` and the role `'Alley cat'`;
-   - in `test/flow.test.ts` change `['Mako', 'Sable']` to `['Tomcat', 'Sable']`. Other tests go on saying "Mako" in their messages.
+   - in `test/flow.test.ts` replace every `Mako` with `Tomcat`. This changes `['Mako', 'Sable']` to `['Tomcat', 'Sable']` and updates the expected messages after a loss, a timeout or a deciding hit. Keep the fighter id `mako` in lowercase.
+   - The checksums in `test/kits.test.ts` include display names. For this exact remix only, replace `af7a8b8177059386` with `cccf130cb9c8579e` for `FIGHTERS` and `6dcd20a1e93fd5ec` with `eed91ad3ed164939` for `FREE`. Keep all eight replay traces and revision 8 unchanged. A different result means more than the display name changed.
 4. Give him a voice with the new file `src/audio/meow.ts`. It is made in code and takes the place of the recorded cries. Each cry is its length in seconds, the pitch in Hz at the start, in the middle and at the end, and how rough it is. The mouth opens and closes: "mee" lies high, "ow" lies low.
 
 ```ts src/audio/meow.ts
 type Cry = [seconds: number, start: number, middle: number, end: number, rough: number]
 
-export interface Sound {
-  buffer: AudioBuffer
-  start: number
-  length: number
-  loop: boolean
-  word: number
-}
+import type { Take as Sound } from './bank.ts'
+import { ease } from '../math.ts'
 
 const CRIES: Record<string, Cry> = {
   effort_light: [0.22, 520, 700, 560, 0.1],
@@ -282,8 +249,6 @@ const CRIES: Record<string, Cry> = {
   win: [1.1, 430, 640, 380, 0],
   breath: [0.9, 27, 27, 25, 1],
 }
-
-const ease = (k: number): number => k * k * (3 - 2 * k)
 
 function cry([seconds, start, middle, end, rough]: Cry, rate: number, turn: number): Sound {
   const length = Math.round(seconds * rate),
@@ -308,7 +273,7 @@ function cry([seconds, start, middle, end, rough]: Cry, rate: number, turn: numb
     top = Math.max(top, Math.abs(out[i]))
   }
   for (let i = 0; i < length; i++) out[i] *= 0.5 / top
-  return { buffer, start: 0, length: seconds, loop: false, word: seconds }
+  return { file: 'meow', buffer, start: 0, length: seconds, loop: false, word: seconds }
 }
 
 export function catVoice(sounds: Record<string, Sound[]>, who: string, rate: number): void {
@@ -318,7 +283,7 @@ export function catVoice(sounds: Record<string, Sound[]>, who: string, rate: num
 }
 ```
 
-   In `src/audio/bank.ts` add `import { catVoice } from './meow.ts'` at the top, and directly above `return { sounds, files }` the line `catVoice(sounds, 'mako', rate)`. The announcer and the crowd now leave out the name Mako: the code asks first whether a sound is there.
+   In `src/audio/bank.ts` add `import { catVoice } from './meow.ts'` at the top, and directly above `return { sounds, files }` the line `if (typeof AudioBuffer !== 'undefined' && Object.hasOwn(sounds, 'mako_win')) catVoice(sounds, 'mako', rate)`. This leaves small test banks and environments without Web Audio alone. The announcer and crowd skip Mako’s name when the cat replaces him.
 5. The loading picture still shows the free Sable and Mako. See "First picture" below.
 
 ## Change the look, the sound and the levels

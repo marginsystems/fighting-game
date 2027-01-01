@@ -2,7 +2,20 @@ import { isRecord } from '../../data.ts'
 import * as THREE from 'three'
 import { noField } from './lamps.ts'
 
-export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array) {
+type BodyLights = ReturnType<typeof noField> & {
+  uPose: THREE.IUniform<THREE.DataTexture>
+  uDqs: THREE.IUniform<number>
+  uSwell: THREE.IUniform<Float32Array>
+  uWork: THREE.IUniform<Float32Array>
+  uTime: THREE.IUniform<number>
+  uWet: THREE.IUniform<number>
+  uSweat: THREE.IUniform<number>
+  uField: THREE.IUniform<THREE.Vector4>
+  uFlashAt: THREE.IUniform<THREE.Vector4[]>
+  uFlashCol: THREE.IUniform<THREE.Vector3[]>
+  uRim: THREE.IUniform<THREE.Vector4[]>
+} & Record<'uWaveAt' | 'uWaveGo' | 'uWaveDir', THREE.IUniform<THREE.Vector4[]>>
+export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array): BodyLights {
   const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
   return {
     uPose: { value: pose },
@@ -22,8 +35,8 @@ export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array) {
     uRim: { value: [new THREE.Vector4(-0.72, 0.38, -0.8, 1), new THREE.Vector4(0.8, 0.22, -0.72, 1)] },
   }
 }
-export type BodyUniforms = ReturnType<typeof bodyUniforms> & {
-  uRimCol: { value: THREE.Vector3[] }
+export type BodyUniforms = BodyLights & {
+  uRimCol: THREE.IUniform<THREE.Vector3[]>
 }
 export type SkinMesh = THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>
 

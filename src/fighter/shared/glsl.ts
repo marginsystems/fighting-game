@@ -1,4 +1,5 @@
-// @ts-nocheck
+type Slot = 'vtop' | 'vertex' | 'top' | 'cut' | 'hurt' | 'end'
+export type Chapter = Partial<Record<Slot, string | ((kind: string) => string)>>
 export const NOISE = `
 float hash1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x) {
@@ -336,8 +337,8 @@ const TAIL = `
   #endif
 `
 
-export function bind(glsl, chapters, kind) {
-  const all = (name) =>
+export function bind(glsl: string, chapters: readonly Chapter[], kind: string): string {
+  const all = (name: Slot) =>
     chapters
       .map((c) => {
         const t = c[name]
@@ -355,7 +356,7 @@ export function bind(glsl, chapters, kind) {
 }
 
 export const FRAGMENT = {
-  skin: () => `${HEAD}${LAMPS}${TOOLS}${SHINE.skin}
+  skin: (): string => `${HEAD}${LAMPS}${TOOLS}${SHINE.skin}
 uniform vec4 uSkin; uniform vec3 uTone;
 uniform vec4 uSock[2];
 float dots(vec3 p, float many, float share, float size) { p *= many; vec3 c = floor(p), f = p - c - .5; float h = hash1(c + 3.7); vec3 o = (vec3(hash1(c), hash1(c + 7.3), hash1(c + 13.1)) - .5) * (1. - 2. * size); return h > share ? 0. : smoothstep(1., .35, length(f - o) / (size * (.45 + .55 * hash1(c + 21.)))) * (.4 + .6 * hash1(c + 31.)); }
@@ -409,7 +410,7 @@ void main() {
   #include <fog_fragment>
 }`,
 
-  solid: () =>
+  solid: (): string =>
     `${HEAD}${LAMPS}${TOOLS}${SHINE.solid}
 uniform vec4 uFine;
 //TOP
@@ -468,7 +469,7 @@ void main() {
       'uniform vec4 uFine; uniform vec3 uPlainOrm; uniform float uMouth; uniform vec2 uTooth;',
     ),
 
-  rock: () => `${HEAD}${TOOLS}${SHINE.solid}
+  rock: (): string => `${HEAD}${TOOLS}${SHINE.solid}
 uniform vec4 uFine;
 //TOP
 void main() {
@@ -489,7 +490,7 @@ void main() {
   #include <fog_fragment>
 }`,
 
-  hair: () => `${HEAD}${LAMPS}${TOOLS}${SHINE.hair}
+  hair: (): string => `${HEAD}${LAMPS}${TOOLS}${SHINE.hair}
 uniform vec4 uHair; uniform vec2 uGrey;
 #ifdef GROWN
 varying vec4 vAlong, vHair; varying vec3 vFlow; uniform vec2 uPix;
@@ -529,7 +530,7 @@ void main() {
   #include <fog_fragment>
 }`,
 
-  eyes: () => `${HEAD}varying vec3 vBall, vBallV, vHead, vHeadV;
+  eyes: (): string => `${HEAD}varying vec3 vBall, vBallV, vHead, vHeadV;
 ${LAMPS}${TOOLS}
 uniform vec3 uIris, uIris2, uWhite; uniform float uPupil, uLid; uniform vec4 uLids[24]; uniform vec4 uEye;
 vec2 eyeQ = vec2(0.); float eyeIn = 0., tear = 0.;
@@ -580,7 +581,7 @@ void main() {
 }`,
 }
 
-export function titled(text) {
+export function titled(text: string): string {
   let a = 0xdeadbeef,
     b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
@@ -592,10 +593,10 @@ export function titled(text) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
   return `${text.length} ${(b >>> 0).toString(36)}${(a >>> 0).toString(36)}`
 }
-export function naming(start, body, text) {
-  let was = null,
+export function naming(start: string, body: { key: string }, text: () => string) {
+  let was: string | null = null,
     name = ''
-  return () => {
+  return (): string => {
     if (was !== body.key) {
       was = body.key
       name = start + titled(text())

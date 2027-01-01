@@ -1,12 +1,16 @@
-// @ts-nocheck
-import type { ModelOptions } from '../create.ts'
+import type { ModelOptions, Fighter } from '../create.ts'
+import { isMesh } from '../../geometry.ts'
+import type { Chapter } from '../shared/glsl.ts'
+import { indices, weld, type BodyPart } from '../shared/load.ts'
+import { shrink } from '../shared/images.ts'
+import { uniforms } from '../shared/uniforms.ts'
 import * as THREE from 'three'
 import { skeleton } from './skeleton.ts'
 import { createFighter } from '../create.ts'
 import { refine } from '../shared/refine.ts'
-import { dress } from '../shared/materials.ts'
+import { dress, whole } from '../shared/materials.ts'
 import { caster } from '../shared/lamps.ts'
-import { chance, add, sub, mad, dot, cross, unit, len } from '../../math.ts'
+import { clamp, chance, add, sub, mad, dot, cross, unit, len } from '../../math.ts'
 
 const HAIR = { colour: 0x1d1714, strands: 7, rough: 0.15, shades: 0.8 }
 const TONE = [1, 0.935, 1.07]
@@ -36,7 +40,7 @@ const LOOK = {
   sim: { braid: { shape: 7, drag: 3.2 } },
 }
 
-const ROOM = {
+const ROOM: Record<string, [number, number, number]> = {
   skin_head: [4096, 4096, 2048],
   skin_body: [2048, 4096, 1024],
   skin_nails: [512, 512, 256],
@@ -57,37 +61,8 @@ const ROOM = {
   metal_guards: [1024, 1024, 1024],
   metal_blades: [512, 512, 512],
 }
-async function shrink(parts, low) {
-  const done = new Set(),
-    work = []
-  for (const { name, kind, map, normalMap, orm } of parts)
-    for (const [i, t] of [map, normalMap, orm].entries()) {
-      if (!t?.image?.width || done.has(t)) continue
-      done.add(t)
-      const full = (ROOM[name] || ROOM.hair_cap)[i],
-        most = low ? Math.min(full / 2, kind === 'skin' ? 2048 : 1024) : full,
-        { image } = t,
-        k = most / image.width
-      if (k >= 1) continue
-      work.push(
-        createImageBitmap(image, {
-          resizeWidth: most,
-          resizeHeight: Math.round(image.height * k),
-          resizeQuality: 'high',
-          premultiplyAlpha: 'none',
-          colorSpaceConversion: 'none',
-        }).then((small) => {
-          t.dispose()
-          t.image = small
-          t.needsUpdate = true
-          image.close?.()
-        }),
-      )
-    }
-  await Promise.all(work)
-}
 
-function round(fighter) {
+function round(fighter: Fighter) {
   for (const part of fighter.parts) {
     if (!LONG.test(part.name)) continue
     const old = part.geometry,
@@ -96,15 +71,15 @@ function round(fighter) {
     if (bend) bend(part.geometry)
     fighter.flesh.mark(part)
     for (const m of [...fighter.meshes, ...fighter.shade.children, ...(fighter.look.parts || [])])
-      if (m.geometry === old) m.geometry = part.geometry
+      if (isMesh(m) && m.geometry === old) m.geometry = part.geometry
   }
 }
 
 const LONG = /^hair_(cards|braid|cap)$/
-function ways({ geometry, twin: { id, count } }) {
+function ways({ geometry, twin: { id, count } }: BodyPart) {
   const p = geometry.attributes.position.array,
     uv = geometry.attributes.uv.array,
-    ix = geometry.index.array,
+    ix = indices(geometry),
     n = p.length / 3,
     sum = new Float32Array(count * 3),
     out = new Float32Array(n * 4)
@@ -132,10 +107,10 @@ const COMBED = {
   S.T = v_ - S.N * dot(v_, S.N); S.T /= max(length(S.T), 1e-4); }`,
 }
 
-function strands(geometry) {
+function strands(geometry: THREE.BufferGeometry) {
   const p = geometry.attributes.position.array,
     uv = geometry.attributes.uv.array,
-    ix = geometry.index.array,
+    ix = indices(geometry),
     n = p.length / 3,
     slope = [0, 1].map(() => new Float32Array(n * 4)),
     all = new Float32Array(n),
@@ -146,7 +121,7 @@ function strands(geometry) {
     b.fromArray(p, j * 3).sub(a)
     c.fromArray(p, k * 3).sub(a)
     const area = d.crossVectors(b, c).length()
-    if (area < 0.02 * b.length() * c.length()) continue
+    if (!area || area < 0.02 * b.length() * c.length()) continue
     x.crossVectors(c, d).divideScalar(area)
     y.crossVectors(d, b).divideScalar(area)
     for (const v of [i, j, k]) {
@@ -168,7 +143,7 @@ function strands(geometry) {
     }
   geometry.setAttribute('straight', geometry.attributes.position.clone())
   slope.forEach((g, e) => geometry.setAttribute('slope' + e, new THREE.BufferAttribute(g, 4)))
-  return (split) => {
+  return (split: THREE.BufferGeometry) => {
     const { straight, slope0, slope1, uv: to } = split.attributes,
       q = straight.array
     for (const [e, { array: g }] of [slope0, slope1].entries())
@@ -179,26 +154,31 @@ function strands(geometry) {
   }
 }
 
-const FAR = { hair_brow: 0.25, hair_lash: 0.4 }
-function finer(material, keep) {
-  const width = material.userData.u.uPix.value,
-    own = material.onBeforeRender
+const FAR: Record<string, number> = { hair_brow: 0.25, hair_lash: 0.4 }
+type Draw = THREE.MeshPhysicalMaterial['onBeforeRender']
+function finer(material: THREE.MeshPhysicalMaterial, keep: number) {
+  const own = material.onBeforeRender.bind(material),
+    all = whole(material)
+  if (!all) return
+  const u: unknown = material.userData.u
+  const width = uniforms(u) ? u.uPix?.value : undefined
+  if (!(width instanceof THREE.Vector2)) return
   const soft =
-    (set) =>
+    (set: Draw): Draw =>
     (...x) => {
-      own.whole(...x)
+      all(...x)
       const wide = width.y
       set(...x)
       width.y *= (1 + (wide - 1) * keep) / wide
     }
-  material.onBeforeRender = Object.assign(soft(own), { whole: soft(own.whole) })
+  material.onBeforeRender = Object.assign(soft(own), { whole: soft(all) })
 }
 
 const STEPS = 7
-function loose(fighter, quality) {
+function loose(fighter: Fighter, quality: string) {
   const braid = fighter.parts.find((p) => p.name === 'hair_braid'),
     like = fighter.meshes.find((m) => m.name === 'hair_braid')
-  if (!braid) return
+  if (!braid || !like) return
   const {
       position: { array: P },
       normal: { array: N },
@@ -208,13 +188,13 @@ function loose(fighter, quality) {
       muscle: { array: M },
       along: { array: A },
     } = braid.geometry.attributes,
-    ix = braid.geometry.index.array,
+    ix = indices(braid.geometry),
     rand = chance(77),
     count = quality === 'low' ? 150 : 1000
-  const at = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]],
+  const at = (a: THREE.TypedArray, i: number) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]],
     sum = [0]
   for (let t = 0; t < ix.length; t += 3)
-    sum.push(sum.at(-1) + len(cross(sub(at(P, ix[t + 1]), at(P, ix[t])), sub(at(P, ix[t + 2]), at(P, ix[t])))))
+    sum.push(sum[sum.length - 1] + len(cross(sub(at(P, ix[t + 1]), at(P, ix[t])), sub(at(P, ix[t + 2]), at(P, ix[t])))))
   const n = count * STEPS * 2,
     a = {
       position: [new Float32Array(n * 3), 3],
@@ -226,10 +206,10 @@ function loose(fighter, quality) {
       skinWeight: [new Float32Array(n * 4), 4],
       flesh: [new Float32Array(n * 4), 4],
       muscle: [new Float32Array(n * 4), 4],
-    },
-    index = []
+    } as const,
+    index: number[] = []
   for (let h = 0, v = 0; h < count;) {
-    const x = rand() * sum.at(-1)
+    const x = rand() * sum[sum.length - 1]
     let lo = 0,
       hi = sum.length - 1
     while (hi - lo > 1) {
@@ -241,7 +221,7 @@ function loose(fighter, quality) {
       r = Math.sqrt(rand()),
       s = rand(),
       w = [1 - r, r * (1 - s), r * s],
-      mix = (q, size = 3) =>
+      mix = (q: THREE.TypedArray, size = 3) =>
         [0, 1, 2].map((c) => q[i * size + c] * w[0] + q[j * size + c] * w[1] + q[k * size + c] * w[2]),
       root = [i, j, k][w.indexOf(Math.max(...w))]
     const out = unit(mix(N))
@@ -273,7 +253,7 @@ function loose(fighter, quality) {
           [a.skinWeight, W],
           [a.flesh, F],
           [a.muscle, M],
-        ])
+        ] as const)
           for (let c = 0; c < 4; c++) to[0][v * 4 + c] = from[root * 4 + c]
         v++
       }
@@ -284,19 +264,26 @@ function loose(fighter, quality) {
     h++
   }
   const g = new THREE.BufferGeometry()
-  for (const name in a) g.setAttribute(name, new THREE.BufferAttribute(...a[name]))
+  for (const [name, [data, size, normalized]] of Object.entries(a))
+    g.setAttribute(name, new THREE.BufferAttribute(data, size, normalized))
   g.setIndex(index)
-  const part = {
+  const part: BodyPart = {
       name: 'hair_loose',
       kind: 'hair',
       style: 'loose',
       geometry: g,
-      src: { color: new THREE.Color(0xffffff) },
+      src: { map: null, color: new THREE.Color(0xffffff) },
+      twin: weld(a.position[0]),
+      extras: {},
+      shapes: null,
+      dict: null,
       grown: { coat: 0, per: (STEPS - 1) * 6, count },
     },
     material = dress(part, fighter, fighter.kit, quality, LOOK)
-  const { whole } = material.onBeforeRender
-  material.onBeforeRender = Object.assign((...x) => whole(...x), { whole })
+  const all = whole(material)
+  if (!all) throw new Error('Missing loose-hair material')
+  const draw: Draw = (...x) => all(...x)
+  material.onBeforeRender = Object.assign(draw, { whole: all })
   material.depthWrite = false
   const m = new THREE.SkinnedMesh(g, material)
   m.name = part.name
@@ -306,7 +293,9 @@ function loose(fighter, quality) {
   m.frustumCulled = false
   m.renderOrder = 2
   m.userData.casts = false
-  m.customDepthMaterial = caster(material.userData.u, part.kind, true, fighter.chapters)
+  const u: unknown = material.userData.u
+  if (!uniforms(u)) throw new Error('Missing loose-hair uniforms')
+  m.customDepthMaterial = caster(u, part.kind, true, fighter.chapters)
   m.onBeforeRender = () => {
     if (material.envMap !== like.material.envMap) {
       material.envMap = like.material.envMap
@@ -320,12 +309,12 @@ function loose(fighter, quality) {
 }
 
 const ROPE = { root: 1.4, bend: 0.73, rub: 8, top: 13 }
-function heavy({ sim }) {
-  const { step } = sim,
+function heavy({ sim }: Fighter) {
+  const step = sim.step.bind(sim),
     braid = sim.pieces.find((p) => p.name === 'braid'),
     way = [0, 0, 0]
   if (!braid) return
-  const keep = (x, i, a, most) => {
+  const keep = (x: Float64Array, i: number, a: number, most: number) => {
     let l = 0,
       m = 0,
       d = 0
@@ -343,8 +332,8 @@ function heavy({ sim }) {
     const s = Math.sin(most) / Math.sqrt(Math.max(1e-6, 1 - d * d))
     for (let c = 0; c < 3; c++) x[i + c] = x[a + c] + ((m * way[c]) / l) * (cos - d * s) + (x[i + c] - x[a + c]) * s
   }
-  sim.step = function (p, h, u) {
-    step.call(this, p, h, u)
+  sim.step = function (p, h: number, u) {
+    step(p, h, u)
     if (p !== braid) return
     const { x, v, o, to, order, above, down, row } = p,
       carry = 1 - Math.exp(-ROPE.rub * h)
@@ -393,17 +382,17 @@ const MIRRORED = {
 #define softBox windowFar`,
   hurt: 'float far_ = length(fwidth(b)), lampFar = sqrt(.0009 + far_ * far_ * .6) - .030; tear = max(tear, saturate(lampFar / .12)); S.cav *= mix(1., .69, saturate(lampFar / .04));',
 }
-function own(fighter) {
-  const lines = new Map(),
+function own(fighter: Fighter) {
+  const lines = new Map<THREE.Material, Chapter>(),
     { cutter } = fighter,
-    { paint } = cutter
+    paint = cutter.paint.bind(cutter)
   for (const [i, { name, kind }] of fighter.parts.entries()) {
     const line =
       kind === 'eyes' ? MIRRORED : LONG.test(name) ? COMBED : kind === 'skin' && name !== 'skin_nails' ? TURNED : null
     if (!line) continue
     const { material } = fighter.meshes[i],
-      build = material.onBeforeCompile,
-      key = material.customProgramCacheKey
+      build = material.onBeforeCompile.bind(material),
+      key = material.customProgramCacheKey.bind(material)
     lines.set(material, line)
     material.onBeforeCompile = (...x) => {
       const all = fighter.chapters
@@ -414,33 +403,46 @@ function own(fighter) {
         fighter.chapters = all
       }
     }
-    material.customProgramCacheKey = () => key.call(material) + ' sable'
+    material.customProgramCacheKey = () => key() + ' sable'
   }
   cutter.paint = (kind, old, chapters, cap) => {
     const line = !cap && lines.get(old),
-      made = paint.call(cutter, kind, old, line ? [...chapters.slice(0, -1), line, chapters.at(-1)] : chapters, cap),
-      key = made.mat.customProgramCacheKey
-    if (line) made.mat.customProgramCacheKey = () => key.call(made.mat) + ' sable'
+      made = paint(kind, old, line ? [...chapters.slice(0, -1), line, chapters[chapters.length - 1]] : chapters, cap),
+      key = made.mat.customProgramCacheKey.bind(made.mat)
+    if (line) made.mat.customProgramCacheKey = () => key() + ' sable'
     return made
   }
 }
 
-export async function createSable({ renderer, quality, url = 'fighters/sable/sable.glb' }: ModelOptions = {}) {
+export async function createSable({
+  renderer,
+  quality = 'high',
+  url = 'fighters/sable/sable.glb',
+}: ModelOptions): Promise<Fighter> {
   const fighter = await createFighter({ who: 'sable', url, skeleton, renderer, quality, look: LOOK })
-  await shrink(fighter.parts, quality === 'low')
+  await shrink(fighter.parts, ({ name, kind }, channel) => {
+    const full = (ROOM[name] || ROOM.hair_cap)[channel]
+    if (!full) return
+    return quality === 'low' ? Math.min(full / 2, kind === 'skin' ? 2048 : 1024) : full
+  })
   for (const part of fighter.parts) if (LONG.test(part.name)) ways(part)
   if (quality !== 'low') round(fighter)
   loose(fighter, quality)
   own(fighter)
   heavy(fighter)
-  for (const m of fighter.meshes) if (m.name === 'teeth') m.material.userData.u.uTooth.value.set(0.085, 0)
+  for (const m of fighter.meshes)
+    if (m.name === 'teeth') {
+      const u: unknown = m.material.userData.u
+      const tooth = uniforms(u) ? u.uTooth?.value : undefined
+      if (tooth instanceof THREE.Vector2) tooth.set(0.085, 0)
+    }
   for (const m of fighter.meshes) if (m.name === 'hair_brow') m.material.depthWrite = false
   for (const m of fighter.meshes)
-    if (m.name in FAR && m.material.onBeforeRender.whole) finer(m.material, quality === 'low' ? 0.5 : FAR[m.name])
-  const aim = fighter.aim
+    if (Object.hasOwn(FAR, m.name)) finer(m.material, quality === 'low' ? 0.5 : FAR[m.name])
+  const aim = fighter.aim.bind(fighter)
   fighter.aim = function () {
-    const [side, up] = aim.call(this)
-    return [Math.max(-0.3, Math.min(0.3, side)), Math.min(up, 0.16)]
+    const [side, up] = aim()
+    return [clamp(side, -0.3, 0.3), Math.min(up, 0.16)]
   }
   return fighter
 }
