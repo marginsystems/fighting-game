@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createUI } from '../src/ui/index.ts'
@@ -7,12 +6,18 @@ import { FIGHTERS } from '../src/sim/moves.ts'
 import { fallDown } from '../src/sim/ending.ts'
 import { IN } from '../src/sim/limits.ts'
 import { clay } from './clay.ts'
+import { frameSeconds, canvasOf, element, controls, silent, report } from './page.ts'
+
+interface Start {
+  x?: number
+  gap?: number
+  show?: boolean
+}
 
 const ask = new URLSearchParams(location.search),
   events = createEvents(),
-  silent = new Proxy({}, { get: (_, n) => (n === 'muted' ? true : () => {}) }),
-  RULES = { lastlight: 'T', steelmill: 'T', throwSable: 'G', throwMako: 'G' },
-  WHO = {
+  RULES: Partial<Record<string, 'T' | 'G'>> = { lastlight: 'T', steelmill: 'T', throwSable: 'G', throwMako: 'G' },
+  WHO: Record<string, string> = {
     cuts: 'sable',
     gears: 'sable',
     breaker: 'mako',
@@ -23,7 +28,7 @@ const ask = new URLSearchParams(location.search),
     win_mako: 'mako',
   }
 window.ready = (async () => {
-  const world = await createWorld({ canvas: document.getElementById('view'), quality: ask.get('quality') || 'high' }),
+  const world = await createWorld({ canvas: canvasOf(), quality: ask.get('quality') || 'high' }),
     draw = world.render.bind(world),
     keys = [0, 0]
   if (ask.has('clay')) clay(world)
@@ -31,24 +36,30 @@ window.ready = (async () => {
     const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js'),
       THREE = await import('three'),
       pm = new THREE.PMREMGenerator(world.gl)
-    world.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
+    const room = new RoomEnvironment()
+    try {
+      world.scene.environment = pm.fromScene(room, 0.04).texture
+    } finally {
+      room.dispose()
+      pm.dispose()
+    }
     world.scene.environmentIntensity = 0.55
   }
   const game = createGame({
       world,
-      ui: createUI(document.getElementById('ui'), {}),
+      ui: createUI(element('ui')),
       audio: silent,
       events,
-      input: { read: (i) => keys[i], label: () => '', dispose() {} },
+      input: controls(keys),
     }),
-    say = document.getElementById('say')
+    say = element('say')
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5))
   fit()
   addEventListener('resize', fit)
   let on = !ask.has('still'),
-    now = [ask.get('scene') || 'lastlight', +(ask.get('side') || 0)]
+    now: [string, number] = [ask.get('scene') || 'lastlight', +(ask.get('side') || 0)]
   let seen = false
-  const tick = (show, real = 1 / 60) => {
+  const tick = (show: boolean, real = 1 / 60) => {
     world.render = show ? draw : () => {}
     if (show && !seen) world.post?.motion?.cut?.()
     seen = show
@@ -58,7 +69,11 @@ window.ready = (async () => {
       ? `${s.id} ${s.t.toFixed(1)} / ${s.len}   shot ${s.shot + 1}   ${s.real.toFixed(2)} s`
       : game.match?.phase
   }
-  function start(id, side = 0, { x = +(ask.get('x') ?? -0.6), gap = +(ask.get('gap') ?? 1.2), show = false } = {}) {
+  function start(
+    id: string,
+    side = 0,
+    { x = +(ask.get('x') ?? -0.6), gap = +(ask.get('gap') ?? 1.2), show = false }: Start = {},
+  ) {
     now = [id, side]
     const who =
         WHO[id] ||
@@ -96,30 +111,29 @@ window.ready = (async () => {
         fallDown(m, o, face, 1.6)
         for (let k = 0; k < 110; k++) tick(false)
       }
-      game.cinema.play(id, by, m)
+      game.cinema.play(id, by, m).catch(report)
     }
     return game.cinema.active
   }
   const blur = +(ask.get('blur') || 1)
-  window.start = start
-  window.film = (n = 1) => {
+  const film = (n = 1) => {
     for (let k = 0; k < n; k++) tick(k > n - 1 - blur)
     return where()
   }
-  window.step = (sec) => film(Math.max(1, Math.round(sec * 60)))
+  const step = (sec: number) => film(Math.max(1, Math.round(sec * 60)))
   const where = () => {
     const s = game.cinema.now()
     return s
       ? [s.id, +s.t.toFixed(1), 'shot', s.shot + 1, +s.real.toFixed(2)]
       : [game.match?.phase, game.match?.f.map((f) => f.state)]
   }
-  window.at = (id, frame = 0, side = now[1], o) => {
+  const at = (id: string, frame = 0, side = now[1], o?: Start) => {
     const s = game.cinema.now()
     if (!s || s.id !== id || s.t > frame || o || now[1] !== side) start(id, side, o)
-    for (let k = 0; k < 3000 && game.cinema.now() && game.cinema.now().t < frame; k++) tick(false)
+    for (let k = 0; k < 3000 && (game.cinema.now()?.t ?? Infinity) < frame; k++) tick(false)
     return film(1)
   }
-  Object.assign(window, { world, game, events })
+  Object.assign(window, { world, game, events, start, film, step, at })
   addEventListener('keydown', (e) => {
     if (e.code === 'Space') on = !on
     if (e.code === 'ArrowRight') film(1)
@@ -130,8 +144,8 @@ window.ready = (async () => {
   film(1)
   if (ask.has('still')) return true
   let last = performance.now()
-  const loop = (t) => {
-    if (on) tick(true, Math.min(0.05, (t - last) / 1000))
+  const loop = (t: number) => {
+    if (on) tick(true, frameSeconds(t, last))
     last = t
     requestAnimationFrame(loop)
   }

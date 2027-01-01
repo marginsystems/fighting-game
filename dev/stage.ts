@@ -1,4 +1,8 @@
-// @ts-nocheck
+import { frameSeconds, canvasOf, immediate } from './page.ts'
+import type { Vec3 } from '../src/math.ts'
+import type { Stage, StageFlash } from '../src/stage/options.ts'
+type StageView = { a: number; b: number; ya?: number } | [from: Vec3, to: Vec3, lens: number]
+const page: Window & { sparks?: StageFlash[] } = window
 import * as THREE from 'three'
 import { createStage } from '../src/stage/index.ts'
 import { Lamps } from '../src/fighter/shared/lamps.ts'
@@ -6,8 +10,14 @@ import { Post } from '../src/view/post.ts'
 import { Director } from '../src/view/camera.ts'
 
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
-  gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+  running = ask.has('run'),
+  canvas = canvasOf(),
+  gl = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: !running,
+  })
 gl.toneMapping = THREE.NoToneMapping
 gl.outputColorSpace = THREE.LinearSRGBColorSpace
 gl.shadowMap.enabled = true
@@ -16,7 +26,7 @@ gl.setPixelRatio(1)
 const scene = new THREE.Scene(),
   post = new Post(gl, { quality: ask.get('quality') || 'high' }),
   director = new Director(),
-  VIEWS = {
+  VIEWS: Record<string, StageView> = {
     fight: { a: -1.3, b: 1.3 },
     left: { a: -4.4, b: -2.6 },
     right: { a: 2.6, b: 4.4 },
@@ -40,8 +50,8 @@ const scene = new THREE.Scene(),
   }
 let time = 0,
   view = 'fight',
-  stage,
-  dolls = []
+  stage: Stage,
+  dolls: THREE.Group[] = []
 const size = () => {
   const w = innerWidth,
     h = innerHeight
@@ -81,15 +91,15 @@ function draw(dt = 0, real = dt) {
   dolls.forEach((d, i) => {
     d.position.set(s[i].x, s[i].y, 0)
   })
-  stage.update(dt, real, { camera: c, fighters: s, flashes: window.sparks || [] })
+  stage.update(dt, real, { camera: c, fighters: s, flashes: page.sparks || [] })
   post.u.uTime.value = time
   post.render(scene, c, { ground: stage.ground, real: real || 1 / 60 })
 }
-function doll(h, face) {
+function doll(h: number, face: number) {
   const g = new THREE.Group(),
     m = new THREE.MeshStandardMaterial({ color: 0x8a6f5e, roughness: 0.55 }),
     k = h / 1.8,
-    put = (r, l, x, y, z = 0, rx = 0, rz = 0) => {
+    put = (r: number, l: number, x: number, y: number, z = 0, rx = 0, rz = 0) => {
       const o = new THREE.Mesh(new THREE.CapsuleGeometry(r * k, l * k, 6, 16), m)
       o.position.set(x * k, y * k, z * k)
       o.rotation.set(rx, 0, rz)
@@ -110,23 +120,24 @@ function doll(h, face) {
   g.scale.x = face
   return g
 }
-window.aim = (from, to, lens = 40) => {
+const aim = (from: Vec3, to: Vec3, lens = 40) => {
   VIEWS.own = [from, to, lens]
   return look('own')
 }
-window.look = async (name, steps = 1) => {
-  view = name
-  draw(0)
-  for (let i = 0; i < steps; i++) draw(1 / 60)
-  return view
-}
-window.pan = (x) => {
+const look = (name: string, steps = 1) =>
+  immediate(() => {
+    view = name
+    draw(0)
+    for (let i = 0; i < steps; i++) draw(1 / 60)
+    return view
+  })
+const pan = (x: number) => {
   VIEWS.pan = { a: x - 1.3, b: x + 1.3 }
   view = 'pan'
   draw(0)
   return x
 }
-window.go = (sec) => {
+const go = (sec: number) => {
   for (let i = Math.round(sec * 60); i > 1; i--) {
     time += 1 / 60
     stage.update(1 / 60, 1 / 60, { camera: director.cam, fighters: spots() })
@@ -134,7 +145,7 @@ window.go = (sec) => {
   draw(1 / 60)
   return time
 }
-window.slow = (sec, rate = 0.15) => {
+const slow = (sec: number, rate = 0.15) => {
   for (let i = Math.round(sec * 60); i > 1; i--) {
     time += rate / 60
     stage.update(rate / 60, 1 / 60, { camera: director.cam, fighters: spots() })
@@ -142,17 +153,21 @@ window.slow = (sec, rate = 0.15) => {
   draw(rate / 60, 1 / 60)
   return time
 }
-window.film = (n = 1) => {
+const film = (n = 1) => {
   for (let i = 0; i < n; i++) draw(1 / 60)
 }
+Object.assign(window, { look, aim, pan, slow, go, film })
 window.ready = (async () => {
   if (ask.has('fast')) post.optics.main.samples = post.optics.mirror.samples = 0
   const lamps = Lamps.of(gl, ask.get('quality') || 'high')
-  if (!lamps.map && !lamps.low) {
-    lamps.make()
-    gl.setRenderTarget(lamps.map)
-    gl.clear()
-    gl.setRenderTarget(null)
+  if (!lamps.u.tOwnFar.value && !lamps.low) {
+    const target = gl.getRenderTarget()
+    try {
+      gl.setRenderTarget(lamps.make())
+      gl.clear()
+    } finally {
+      gl.setRenderTarget(target)
+    }
   }
   stage = await createStage({ renderer: gl, quality: ask.get('quality') || 'high', reflection: post.reflection })
   scene.add(stage.group)
@@ -162,7 +177,11 @@ window.ready = (async () => {
     scene.add(...dolls)
   }
   size()
-  addEventListener('resize', size)
+  addEventListener('resize', () => {
+    if (canvas.width === innerWidth && canvas.height === innerHeight) return
+    size()
+    if (!running) draw(0)
+  })
   Object.assign(window, {
     stage,
     scene,
@@ -172,10 +191,10 @@ window.ready = (async () => {
     info: () => ({ calls: gl.info.render.calls, tris: gl.info.render.triangles }),
   })
   draw(0)
-  if (ask.has('run')) {
+  if (running) {
     let last = performance.now()
-    const loop = (t) => {
-      draw(Math.min(0.05, (t - last) / 1000))
+    const loop = (t: number) => {
+      draw(frameSeconds(t, last))
       last = t
       requestAnimationFrame(loop)
     }

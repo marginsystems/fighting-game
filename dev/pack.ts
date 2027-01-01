@@ -1,9 +1,10 @@
-// @ts-nocheck
+import { element } from './page.ts'
+import { isRecord, finite } from '../src/data.ts'
 import { loadActor } from '../src/fighter/mixamo.ts'
 import { pack, unpack } from '../src/anim/mocap/pack.ts'
 
-const log = (t) => {
-    document.getElementById('log').textContent += t + '\n'
+const log = (t: string) => {
+    element('log').textContent += t + '\n'
   },
   text = Object.values(
     import.meta.glob(['../src/cinema/recorded*.ts', '../src/anim/mocap/*.ts'], {
@@ -13,9 +14,12 @@ const log = (t) => {
     }),
   ).join('\n'),
   words = new Set([...text.matchAll(/'([a-zA-Z0-9_]+)'/g)].map((m) => m[1])),
-  full = await (await fetch('/raw/full.json')).json()
+  full: unknown = await (await fetch('/raw/full.json')).json()
+if (!isRecord(full) || !isRecord(full.fighters)) throw new Error('Invalid fighter manifest')
 for (const [who, own] of Object.entries(full.fighters)) {
-  const a = await loadActor('/raw/' + own.file, own),
+  if (!isRecord(own) || typeof own.file !== 'string' || (own.tall !== undefined && !finite(own.tall)))
+    throw new Error('Invalid fighter ' + who)
+  const a = await loadActor('/raw/' + own.file, { tall: own.tall }),
     joints = a.bones.map((b) => b.name),
     names = Object.keys(a.takes).filter((n) => words.has(n) || (/^[av]_/.test(n) && words.has(n.slice(2)))),
     bin = pack(a.takes, joints, names),
@@ -31,4 +35,4 @@ for (const [who, own] of Object.entries(full.fighters)) {
   )
   log(names.join(' '))
 }
-window.done = true
+Object.assign(window, { done: true })

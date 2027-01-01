@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { frameSeconds, canvasOf } from './page.ts'
+import { RAD, clamp, type Vec3 } from '../src/math.ts'
+import type { ClipDraft, HandShape } from '../src/anim/pose.ts'
+import type { Fighter } from '../src/fighter/create.ts'
 import * as THREE from 'three'
 import { createSable } from '../src/fighter/sable/index.ts'
 import { Animator } from '../src/anim/animator.ts'
@@ -6,8 +9,7 @@ import * as SABLE from '../src/anim/sable.ts'
 import { Post } from '../src/view/post.ts'
 
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
-  RAD = Math.PI / 180
+  canvas = canvasOf()
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
 gl.toneMapping = THREE.NoToneMapping
 gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -20,14 +22,16 @@ const scene = new THREE.Scene(),
 scene.background = new THREE.Color(0.055, 0.056, 0.058)
 
 function hall() {
+  const walls: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = []
   const s = new THREE.Scene(),
-    box = (x, y, z, w, h, d, c, k) => {
+    box = (x: number, y: number, z: number, w: number, h: number, d: number, c: Vec3, k: number) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(k), side: THREE.DoubleSide }),
       )
       m.position.set(x, y, z)
       s.add(m)
+      walls.push(m)
     }
   box(0, 4, 0, 24, 12, 24, [0.05, 0.055, 0.065], 1)
   box(0, -1.9, 0, 24, 0.1, 24, [0.035, 0.03, 0.026], 1)
@@ -36,14 +40,20 @@ function hall() {
   box(-10, 2, -5, 0.3, 3, 6, [0.5, 0.68, 1], 5)
   box(3, 9.2, 4, 5, 0.2, 1.4, [1, 0.92, 0.8], 10)
   box(9, 5, 8, 2, 3, 0.2, [1, 0.85, 0.66], 5)
-  const p = new THREE.PMREMGenerator(gl),
-    t = p.fromScene(s, 0.03).texture
-  p.dispose()
-  return t
+  const p = new THREE.PMREMGenerator(gl)
+  try {
+    return p.fromScene(s, 0.03).texture
+  } finally {
+    p.dispose()
+    for (const m of walls) {
+      m.geometry.dispose()
+      m.material.dispose()
+    }
+  }
 }
 scene.environment = hall()
 scene.environmentIntensity = 0.8
-const sun = (c, k, map = 0) => {
+const sun = (c: number, k: number, map = 0) => {
   const l = new THREE.DirectionalLight(c, k)
   if (map) {
     l.castShadow = true
@@ -68,7 +78,10 @@ const floor = new THREE.Mesh(
 floor.receiveShadow = true
 scene.add(floor)
 
-const LOOKS = {
+const LOOKS: Record<
+  string,
+  [angle: number, pitch: number, distance: number, fov: number, bone: string | null, offset: number]
+> = {
   front: [0, 3, 6.2, 18, 'root', -0.1],
   side: [90, 3, 6.2, 18, 'root', -0.1],
   back: [180, 3, 6.2, 18, 'root', -0.1],
@@ -94,7 +107,7 @@ const LOOKS = {
   bootsB: [200, 12, 1.5, 20, 'footR', 0.06],
   game: [90, 2.2, 7.4, 24, null, 1.0],
 }
-const shape = (h, tw = 0) => ({
+const shape = (h: HandShape, tw = 0): ClipDraft => ({
     loop: true,
     keys: [
       [0, { from: 'stance', aL: [0.62, 2, -16, 30], hL: [h, tw, 0, 0], aR: [0.58, 10, 40, 40], hR: [h, tw, 0, 0] }],
@@ -111,17 +124,24 @@ const shape = (h, tw = 0) => ({
       claw: shape('claw', 40),
     },
   }
-let her,
-  anim,
-  now = { yaw: 30, pitch: 3, d: 6.2, fov: 18, at: [0, 0.95, 0] },
+interface View {
+  yaw: number
+  pitch: number
+  d: number
+  fov: number
+  at: Vec3
+}
+let her: Fighter,
+  anim: Animator,
+  now: View = { yaw: 30, pitch: 3, d: 6.2, fov: 18, at: [0, 0.95, 0] },
   time = 0,
   faceOf = 1
-const at = (clip, t, blend = 0, df = 1, dt = 1 / 60, x = 0, y = 0) => {
+const at = (clip: string, t: number, blend = 0, df = 1, dt = 1 / 60, x = 0, y = 0) => {
   anim.play({ name: clip, t, key: clip, blend, df, dt, x, y })
   her.setPose(anim.rig, faceOf, dt)
   her.update(dt, dt)
 }
-function aim(v) {
+function aim(v: View) {
   const y = v.yaw * RAD,
     p = v.pitch * RAD,
     a = v.at
@@ -135,7 +155,7 @@ function aim(v) {
   cam.aspect = innerWidth / innerHeight
   cam.updateProjectionMatrix()
   cam.updateMatrixWorld()
-  const put = (l, side, up, front, far = 4) => {
+  const put = (l: THREE.DirectionalLight, side: number, up: number, front: number, far = 4) => {
     const r = [Math.sin(y), -Math.cos(y)],
       f = [Math.cos(y), Math.sin(y)]
     l.target.position.set(...her.where('chest'))
@@ -162,13 +182,13 @@ function draw() {
   post.lens = { focus: now.d, open: now.d < 2.6 ? 9 : 0 }
   post.render(scene, cam, { real: 1 / 60 })
 }
-const view = (name) => {
+const view = (name: string) => {
   const [yaw, pitch, d, fov, bone, up] = LOOKS[name],
     c = bone ? her.where(bone) : [0, 0, 0]
   now = { yaw, pitch, d, fov, at: [c[0], c[1] + up, c[2]] }
 }
 
-window.look = (name = 'front', clip = 'idle', t = 0, face = 'neutral', amount = 1) => {
+const look = (name = 'front', clip = 'idle', t = 0, face = 'neutral', amount = 1) => {
   her.reset()
   anim.cut()
   her.face(face, amount)
@@ -178,7 +198,7 @@ window.look = (name = 'front', clip = 'idle', t = 0, face = 'neutral', amount = 
   draw()
   return name
 }
-window.pose = (clip, t, name = 'game', from = 0) => {
+const pose = (clip: string, t: number, name = 'game', from = 0) => {
   her.reset()
   anim.cut()
   for (let i = 0; i < 20; i++) at(anim.clips[clip].loop ? clip : 'idle', 0)
@@ -192,7 +212,7 @@ window.pose = (clip, t, name = 'game', from = 0) => {
   draw()
   return clip + ' ' + t
 }
-window.mirror = (on = true) => {
+const mirror = (on = true) => {
   faceOf = on ? -1 : 1
   return faceOf
 }
@@ -201,10 +221,10 @@ window.ready = (async () => {
   her = await createSable({ renderer: gl, quality: ask.get('quality') || 'high', url: ask.get('file') || undefined })
   scene.add(her.group)
   anim = new Animator(her.skeleton, LIB)
-  Object.assign(window, { her, anim, scene, THREE, LOOKS, draw, now: () => now })
+  Object.assign(window, { her, anim, scene, THREE, LOOKS, draw, look, pose, mirror, now: () => now })
   look('three')
   if (ask.has('still')) return true
-  let drag = null,
+  let drag: [number, number] | null = null,
     last = performance.now()
   addEventListener('pointerdown', (e) => {
     drag = [e.clientX, e.clientY]
@@ -215,11 +235,11 @@ window.ready = (async () => {
   addEventListener('pointermove', (e) => {
     if (!drag) return
     now.yaw += (e.clientX - drag[0]) * 0.3
-    now.pitch = Math.max(-10, Math.min(80, now.pitch + (e.clientY - drag[1]) * 0.2))
+    now.pitch = clamp(now.pitch + (e.clientY - drag[1]) * 0.2, -10, 80)
     drag = [e.clientX, e.clientY]
   })
   addEventListener('wheel', (e) => {
-    now.d = Math.max(0.5, Math.min(12, now.d * Math.exp(e.deltaY * 0.001)))
+    now.d = clamp(now.d * Math.exp(e.deltaY * 0.001), 0.5, 12)
   })
   const names = Object.keys(anim.clips)
   let n = Math.max(0, names.indexOf(ask.get('clip') || 'idle')),
@@ -233,8 +253,8 @@ window.ready = (async () => {
       t = 0
     }
   })
-  const loop = (ms) => {
-    const dt = Math.min(0.05, (ms - last) / 1000)
+  const loop = (ms: number) => {
+    const dt = frameSeconds(ms, last)
     last = ms
     time += dt
     t += dt * 60

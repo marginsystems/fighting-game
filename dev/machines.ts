@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { canvasOf } from './page.ts'
+import type { Vec3 } from '../src/math.ts'
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { Match } from '../src/sim/match.ts'
@@ -8,9 +9,9 @@ import { Hammer, Pedal, Porthole, Crane } from '../src/cinema/machines.ts'
 const ask = new URLSearchParams(location.search),
   who = ask.get('who') || 'mako',
   side = +(ask.get('side') || 0)
-window.ready = (async () => {
+const ready = (async () => {
   const world = await createWorld({
-      canvas: document.getElementById('view'),
+      canvas: canvasOf(),
       quality: 'high',
       pair: who === 'mako' ? ['mako', 'sable'] : ['sable', 'mako'],
     }),
@@ -25,10 +26,10 @@ window.ready = (async () => {
   for (const o of Object.values(all)) world.scene.add(o.group)
   for (let i = 0; i < 30; i++) world.update(m, 1, 1, 1 / 60, 1 / 60)
   const P = piecesOf(world.cast[side])
-  let eye = [1.1, 1.3, 2.6],
-    at = [0, 0.95, 0],
+  let eye: Vec3 = [1.1, 1.3, 2.6],
+    at: Vec3 = [0, 0.95, 0],
     fov = 36,
-    now = null
+    now: (typeof all)[keyof typeof all] | undefined
   const draw = () => {
     const c = world.director.cam
     c.position.set(...eye)
@@ -46,27 +47,27 @@ window.ready = (async () => {
     P,
     world,
     all,
-    look: (e, a, f = 36) => {
+    look: (e: Vec3, a: Vec3, f = 36) => {
       eye = e
       at = a
       fov = f
       return draw()
     },
-    show: (n) => {
+    show: (n?: keyof typeof all) => {
       for (const h of world.cast) h.body.group.visible = !n
       for (const [k, o] of Object.entries(all)) o.group.visible = k === n
-      now = all[n]
+      now = n ? all[n] : undefined
       return draw()
     },
-    run: (s, f) => {
+    run: (s: number, f?: (t: number) => void) => {
       for (let i = 0; i < Math.round(s * 60); i++) {
-        now?.update?.(1 / 60, 1 / 60)
+        if (now && 'update' in now) now.update(1 / 60, 1 / 60)
         P.step(1 / 60)
         f?.(i / 60)
       }
       return draw()
     },
-    lines: (k, g) => {
+    lines: (k?: number, g?: number) => {
       for (const n of P.names) P.cut(n, k, g)
       return draw()
     },
@@ -86,3 +87,4 @@ window.ready = (async () => {
   })
   return draw()
 })()
+Object.assign(window, { ready })

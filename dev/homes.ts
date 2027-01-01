@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Player } from '../src/anim/mocap/player.ts'
+import type { RecordedClip } from '../src/anim/mocap/types.ts'
+import type { HOME } from '../src/anim/mocap/home.ts'
 import { freeOf } from '../src/anim/mocap/choose.ts'
 
 const POINTS = ['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand', 'Head'],
@@ -8,11 +10,47 @@ const COST = { twice: 1, hang: 0.45, other: 0.3, late: 0.35, early: 0.3, slide: 
 const LATE = 9,
   EARLY = 6
 
-function way(anim, c, from, { at, melt, clock }, stance, steps, high) {
+interface Choice {
+  at: number
+  melt: number
+  clock: number
+}
+interface Scored extends Choice {
+  cost: number
+}
+export interface RecoveryRules {
+  last?: number
+  high?: number[]
+}
+interface Recovery {
+  V: number[][] | null
+  id: string
+  stance: string
+  was: number
+  cost: number
+  end: number
+  first: number
+  way: NonNullable<(typeof HOME)[string][string][number]>
+}
+
+function way(
+  anim: Player,
+  c: RecordedClip,
+  from: number,
+  { at, melt, clock }: Choice,
+  stance: string,
+  steps: number,
+  high: number[],
+) {
   anim.cut()
-  const V = POINTS.map(() => []),
-    planted = []
-  let old = null
+  const V: number[][] = POINTS.map(() => []),
+    planted: number[][] = [],
+    indices = POINTS.map((n) => {
+      const i = anim.index.get(n)
+      if (i === undefined) throw new Error('Missing joint ' + n)
+      return i
+    })
+  let old: number[][] = []
   for (let i = -LEAD; i < steps; i++) {
     const t = from + i
     if (t < 0) continue
@@ -28,8 +66,8 @@ function way(anim, c, from, { at, melt, clock }, stance, steps, high) {
         y: high[Math.round(t)] || 0,
       })
     else anim.play({ name: stance, key: 'home', t: clock + t - at, blend: melt, df: 1, contact: true, free: EASY })
-    const now = POINTS.map((n) => anim.P[anim.index.get(n)].slice())
-    if (old && i >= 0) {
+    const now = indices.map((i) => anim.P[i].slice())
+    if (old.length && i >= 0) {
       now.forEach((p, k) => V[k].push(Math.hypot(p[0] - old[k][0], p[1] - old[k][1], p[2] - old[k][2]) * 100))
       planted.push(
         [0, 1].map((s) =>
@@ -45,12 +83,12 @@ function way(anim, c, from, { at, melt, clock }, stance, steps, high) {
   }
   return { V, planted }
 }
-const round = (v) =>
+const round = (v: number[]) =>
   v.map((_, i) => {
     const w = v.slice(Math.max(0, i - 1), i + 2)
     return w.reduce((a, b) => a + b, 0) / w.length
   })
-export function twice(v) {
+function twice(v: number[]): number {
   let up = 0,
     top = 0
   for (let i = 1; i < v.length; i++) {
@@ -59,7 +97,7 @@ export function twice(v) {
   }
   return Math.max(0, up - Math.max(0, top - v[0]))
 }
-export function hangs(v, n) {
+function hangs(v: number[], n: number): number {
   let top = 0
   for (let i = 1; i < n; i++) if (v[i] > v[top]) top = i
   let sum = 0,
@@ -70,7 +108,7 @@ export function hangs(v, n) {
   }
   return sum
 }
-function faults(r, strikes, end, choice, first) {
+function faults(r: ReturnType<typeof way>, strikes: string[], end: number, choice: Choice, first: number) {
   const arrive = choice.at + choice.melt,
     n = Math.max(4, Math.round(Math.max(arrive, end) - first + 3))
   let sum = 0
@@ -92,7 +130,13 @@ function faults(r, strikes, end, choice, first) {
   return sum + Math.max(0, arrive - end - LATE) * COST.late + Math.max(0, end - EARLY - arrive) * COST.early
 }
 
-export function homes(anim, id, stance = 'idle', at_ = null, { last = null, high = [] } = {}) {
+function homes(
+  anim: Player,
+  id: string,
+  stance = 'idle',
+  at_: number | null = null,
+  { last, high = [] }: RecoveryRules = {},
+): Recovery | null {
   const c = anim.clips[id],
     rest = anim.clips[stance]
   if (!c?.strikes?.length || !c.keys || c.keys.length < 3 || !rest) return null
@@ -106,18 +150,18 @@ export function homes(anim, id, stance = 'idle', at_ = null, { last = null, high
         (n === 'RightHand' && s === 'RightForeArm'),
     ),
   )
-  const first = last ?? c.keys.at(-2)[0],
+  const first = last ?? c.keys[c.keys.length - 2][0],
     land = Math.max(first + 2, high.findLastIndex((y) => y > 0.02) + 2),
     end = c.end,
     lap = (rest.take.n - 1) / (rest.rate ?? 0.5),
     steps = Math.ceil(end - first) + 34,
-    rate = (o) => faults(way(anim, c, first, o, stance, steps, high), strikes, end, o, first)
+    rate = (o: Choice) => faults(way(anim, c, first, o, stance, steps, high), strikes, end, o, first)
   const old = { at: end, melt: Math.min(20, 13 + (c.rest || 0) * 1.3), clock: 0 }
   let was = 0
   for (let k = 0; k < 6; k++) was += rate({ ...old, clock: (k * lap) / 6 }) / 6
-  let best = { cost: Infinity }
-  const tops = {},
-    look = (o) => {
+  let best: Scored = { ...old, cost: Infinity }
+  const tops: Record<number, Scored> = {},
+    look = (o: Choice) => {
       if ((at_ !== null && o.at !== at_) || o.at < land || o.at > end - 1 || o.melt < 8 || o.melt > 30) return
       const cost = rate(o)
       if (cost < best.cost) best = { ...o, cost }
@@ -146,6 +190,10 @@ export function homes(anim, id, stance = 'idle', at_ = null, { last = null, high
     }
     if (near.cost < best.cost) best = near
   }
+  if (!Number.isFinite(best.cost)) {
+    anim.cut()
+    return null
+  }
   const V =
     at_ === null ? null : way(anim, c, first, best, stance, steps, high).V.map((v) => v.map((x) => +x.toFixed(1)))
   anim.cut()
@@ -158,6 +206,11 @@ export function homes(anim, id, stance = 'idle', at_ = null, { last = null, high
     end,
     first,
     way: [Math.round(best.at), Math.round(best.melt), Math.round(best.clock)],
+  }
+}
+declare global {
+  interface Window {
+    homes: typeof homes
   }
 }
 window.homes = homes

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { canvasOf, immediate } from './page.ts'
+import type { Vec3 } from '../src/math.ts'
 import * as THREE from 'three'
 import { Post } from '../src/view/post.ts'
 import { U, AIR, LIT } from '../src/stage/shade.ts'
@@ -9,7 +10,7 @@ import * as Air from '../src/stage/air.ts'
 const ask = new URLSearchParams(location.search),
   only = ask.get('only'),
   quality = ask.get('q') || 'high',
-  canvas = document.getElementById('view')
+  canvas = canvasOf()
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false })
 gl.toneMapping = THREE.NoToneMapping
 gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -20,7 +21,7 @@ const post = new Post(gl),
   cam = new THREE.PerspectiveCamera(24, 16 / 9, 0.1, 400)
 scene.background = new THREE.Color(0, 0, 0)
 
-const plain = (colour, rough = 0.6, metal = 0) =>
+const plain = (colour: Vec3, rough = 0.6, metal = 0) =>
   new THREE.ShaderMaterial({
     uniforms: {
       ...U,
@@ -32,7 +33,7 @@ const plain = (colour, rough = 0.6, metal = 0) =>
       'varying vec3 vP, vN; void main() { vec4 p = modelMatrix * vec4(position, 1.); vP = p.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `${AIR} ${LIT} uniform vec3 uC; uniform vec2 uR; varying vec3 vP, vN; void main() { vec3 n = normalize(vN), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.) n = -n; gl_FragColor = vec4(air(lit(vP, n, v, uC, uR.x, uR.y, 1.), vP), 1.); }`,
   })
-const put = (g, m, x = 0, y = 0, z = 0) => {
+const put = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
     const o = new THREE.Mesh(g, m)
     o.position.set(x, y, z)
     scene.add(o)
@@ -77,7 +78,7 @@ put(
   const face = (27 * Math.PI) / 180,
     dip = ((L.ladle.tilt + 6) * Math.PI) / 180 - Math.atan2(0.33, 0.63),
     spout = new THREE.Group()
-  spout.position.set(...L.pour.lip)
+  spout.position.fromArray(L.pour.lip)
   spout.rotation.y = -face
   const floor_ = new THREE.Group()
   floor_.rotation.z = -dip
@@ -165,7 +166,7 @@ function size() {
   cam.aspect = w / h
   cam.updateProjectionMatrix()
 }
-function step(real) {
+function step(real: number) {
   const dt = real * speed
   U.uTime.value += dt
   pour?.update(dt, real)
@@ -176,10 +177,9 @@ function step(real) {
 function draw() {
   gl.info.reset()
   post.render(scene, cam)
-  window.calls = gl.info.render.calls
-  window.triangles = gl.info.render.triangles
+  Object.assign(window, { calls: gl.info.render.calls, triangles: gl.info.render.triangles })
 }
-const from = (p, at, fov) => {
+const from = (p: Vec3, at: Vec3, fov: number) => {
     cam.fov = fov
     cam.position.set(...p)
     cam.up.set(0, 1, 0)
@@ -187,7 +187,7 @@ const from = (p, at, fov) => {
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
   },
-  [hx, hy, hz] = L.pour.hit
+  [hx, , hz] = L.pour.hit
 if (ask.has('warm')) {
   U.uPourCol.value.set(30, 12, 3.4)
   U.uFogHot.value.set(0.3, 0.095, 0.022)
@@ -211,97 +211,123 @@ const VIEW = {
   scale: () => from([0, 9.2, 1.5], [0, 9.2, -3], 38),
   close: () => from([0.35, 1.0, hz + 1.15], [hx, 0.8, hz], 34),
 }
-window.film = async (n = 1) => {
-  for (let i = 0; i < n; i++) step(1 / 60)
-  draw()
-}
-window.look = async (name, n = 1) => {
+const film = (n = 1) =>
+  immediate(() => {
+    for (let i = 0; i < n; i++) step(1 / 60)
+    draw()
+  })
+const look = async (name: keyof typeof VIEW, n = 1) => {
   if (VIEW[name]) VIEW[name]()
-  await window.film(n)
+  await film(n)
 }
-window.slow = (k) => {
+const slow = (k: number) => {
   speed = k
 }
-window.men = (on) => {
+const showMen = (on: boolean) => {
   men.visible = on
 }
-window.stage = { gl, scene, cam, post, pour, air, U, wet, hotColour, THREE, from, draw }
-window.fill = async (name) => {
-  VIEW[name]?.()
-  step(1 / 60)
-  const w = 480,
-    h = 270,
-    rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }),
-    px = new Float32Array(w * h * 4),
-    all = [...(pour?.group.children || []), ...(air?.group.children || [])],
-    out = {}
-  let sum = 0
-  for (const m of all) m.visible = false
-  for (const m of all) {
-    const real = m.material,
-      flat = new THREE.ShaderMaterial({
-        uniforms: real.uniforms,
-        vertexShader: real.vertexShader,
-        fragmentShader: 'void main() { gl_FragColor = vec4(1.); }',
-        side: real.side,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneFactor,
+const stage = { gl, scene, cam, post, pour, air, U, wet, hotColour, THREE, from, draw }
+const fill = (name: keyof typeof VIEW) =>
+  immediate(() => {
+    VIEW[name]?.()
+    step(1 / 60)
+    const w = 480,
+      h = 270,
+      rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }),
+      px = new Float32Array(w * h * 4),
+      all = [...(pour?.group.children || []), ...(air?.group.children || [])],
+      out: Record<string, number> = {},
+      target = gl.getRenderTarget(),
+      visible = all.map((o) => o.visible)
+    let sum = 0
+    try {
+      for (const m of all) m.visible = false
+      for (const m of all) {
+        if (!(m instanceof THREE.Mesh) || !(m.material instanceof THREE.ShaderMaterial))
+          throw new Error('Expected a shader mesh: ' + m.name)
+        const real: THREE.ShaderMaterial = m.material,
+          flat = new THREE.ShaderMaterial({
+            uniforms: real.uniforms,
+            vertexShader: real.vertexShader,
+            fragmentShader: 'void main() { gl_FragColor = vec4(1.); }',
+            side: real.side,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.CustomBlending,
+            blendSrc: THREE.OneFactor,
+            blendDst: THREE.OneFactor,
+          })
+        let a = 0,
+          b = 0
+        try {
+          gl.setRenderTarget(rt)
+          gl.clear()
+          gl.render(scene, cam)
+          gl.readRenderTargetPixels(rt, 0, 0, w, h, px)
+          for (let i = 3; i < px.length; i += 4) a += px[i]
+          m.visible = true
+          m.material = flat
+          gl.clear()
+          gl.render(scene, cam)
+          gl.readRenderTargetPixels(rt, 0, 0, w, h, px)
+          for (let i = 3; i < px.length; i += 4) b += px[i]
+        } finally {
+          m.visible = false
+          m.material = real
+          flat.dispose()
+        }
+        out[m.name] = +((b - a) / (w * h)).toFixed(3)
+        sum += (b - a) / (w * h)
+      }
+    } finally {
+      all.forEach((m, i) => {
+        m.visible = visible[i]
       })
-    gl.setRenderTarget(rt)
-    gl.clear()
-    gl.render(scene, cam)
-    gl.readRenderTargetPixels(rt, 0, 0, w, h, px)
-    let a = 0
-    for (let i = 3; i < px.length; i += 4) a += px[i]
-    m.visible = true
-    m.material = flat
-    gl.clear()
-    gl.render(scene, cam)
-    gl.readRenderTargetPixels(rt, 0, 0, w, h, px)
-    let b = 0
-    for (let i = 3; i < px.length; i += 4) b += px[i]
-    m.visible = false
-    m.material = real
-    flat.dispose()
-    out[m.name] = +((b - a) / (w * h)).toFixed(3)
-    sum += (b - a) / (w * h)
-  }
-  for (const m of all) m.visible = true
-  rt.dispose()
-  draw()
-  return { ...out, sum: +sum.toFixed(2), calls: window.calls }
-}
-window.mirror = async (name) => {
-  VIEW[name]()
-  step(1 / 60)
-  for (const g of ground) g.visible = false
-  const v = cam.clone()
-  v.layers.set(0)
-  v.position.y *= -1
-  const at = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(cam.position)
-  at.y *= -1
-  v.up.set(0, -1, 0)
-  v.lookAt(at)
-  v.updateMatrixWorld()
-  gl.setRenderTarget(post.main)
-  gl.clear()
-  gl.render(scene, v)
-  post.finish(v, null, 1 / 60, null)
-  for (const g of ground) g.visible = true
-}
+      gl.setRenderTarget(target)
+      rt.dispose()
+    }
+    draw()
+    return { ...out, sum: +sum.toFixed(2), calls: gl.info.render.calls }
+  })
+const mirror = (name: keyof typeof VIEW) =>
+  immediate(() => {
+    VIEW[name]()
+    step(1 / 60)
+    const visible = ground.map((g) => g.visible),
+      target = gl.getRenderTarget()
+    try {
+      for (const g of ground) g.visible = false
+      const v = cam.clone()
+      v.layers.set(0)
+      v.position.y *= -1
+      const at = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(cam.position)
+      at.y *= -1
+      v.up.set(0, -1, 0)
+      v.lookAt(at)
+      v.updateMatrixWorld()
+      gl.setRenderTarget(post.main)
+      gl.clear()
+      gl.render(scene, v)
+      post.finish(v, null, 1 / 60, null)
+    } finally {
+      ground.forEach((g, i) => {
+        g.visible = visible[i]
+      })
+      gl.setRenderTarget(target)
+    }
+  })
 addEventListener('resize', size)
 size()
 VIEW.fight()
-window.ready = (async () => {
+Object.assign(window, { film, look, slow, men: showMen, stage, fill, mirror })
+window.ready = immediate(() => {
   for (let i = 0; i < 90; i++) step(1 / 60)
   draw()
-})()
+  return true
+})
 if (ask.has('live')) {
   let t = performance.now()
-  const go = (now) => {
+  const go = (now: number) => {
     const real = Math.min((now - t) / 1000, 0.05)
     t = now
     step(real)

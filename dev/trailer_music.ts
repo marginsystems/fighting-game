@@ -1,15 +1,15 @@
-// @ts-nocheck
+import type { PlayOptions } from '../src/audio/mixer.ts'
 import { load } from '../src/audio/index.ts'
 import { createRecord } from '../src/audio/record.ts'
 import { ORDER, PIECES, BAR } from './trailer.ts'
 
 const LOUD = 4.5,
   PIC = 1 / 60,
-  bars = (n) => n * BAR * PIC
-export const STARTS = Object.fromEntries(
+  bars = (n: number) => n * BAR * PIC
+export const STARTS: Record<string, number> = Object.fromEntries(
   (() => {
     let t = 0
-    return ORDER.map((n) => {
+    return ORDER.map((n): [string, number] => {
       const at = t
       t += PIECES[n].len * PIC
       return [n, at]
@@ -18,12 +18,12 @@ export const STARTS = Object.fromEntries(
 )
 export const LENGTH = ORDER.reduce((t, n) => t + PIECES[n].len * PIC, 0)
 
-export async function score() {
+export async function score(): Promise<string> {
   const f = createRecord(await load({ small: false }), { seconds: LENGTH + 1, seed: 11 }),
     M = f.M,
     S = STARTS,
-    at = (piece, picture = 0) => S[piece] + picture * PIC
-  const song = (t0, t1, from, loud, fall = 0.05) =>
+    at = (piece: string, picture = 0) => S[piece] + picture * PIC
+  const song = (t0: number, t1: number, from: number, loud: number[], fall = 0.05) =>
     loud.map((v, i) => {
       if (!v) return null
       const h = M.play(`fight_${i + 1}`, {
@@ -37,8 +37,10 @@ export async function score() {
       M.stop(h, t1, fall)
       return h
     })
-  const hit = (name, t, db = 0, o = {}) => M.play(name, { at: Math.max(0, t), group: 'cue', db, ...o }),
-    room = (name, t, db, last, o = {}) => M.play(name, { at: t, group: 'crowd', db, last, fall: 0.8, rise: 0.5, ...o })
+  const hit = (name: string, t: number, db = 0, o: PlayOptions = {}) =>
+      M.play(name, { at: Math.max(0, t), group: 'cue', db, ...o }),
+    room = (name: string, t: number, db: number, last: number, o: PlayOptions = {}) =>
+      M.play(name, { at: t, group: 'crowd', db, last, fall: 0.8, rise: 0.5, ...o })
 
   hit('boom', at('hook', 4), 0)
   hit('hit_super', at('hook', 4), -3)
@@ -66,7 +68,7 @@ export async function score() {
   hit('hit_round', at('end', 200), 0)
   hit('boom', at('end', 200), -2)
 
-  const say = (name, t, take = -1, db = 0) => M.play(name, { at: t, group: 'call', take, db })
+  const say = (name: string, t: number, take = -1, db = 0) => M.play(name, { at: t, group: 'call', take, db })
   say('call_rites', at('title', 6), 0)
   say('call_sable', at('sable', 2), 0)
   say('call_mako', at('mako', 2), 1)
@@ -93,8 +95,9 @@ export async function score() {
   room('roar', at('furnace', 190), -4, 6)
   room('chant', at('end', 20), -9, 4)
   f.t = LENGTH
-  const wav = await f.done(),
-    bytes = new Uint8Array(await new Response(wav).arrayBuffer())
+  const wav = await f.done()
+  if (!(wav instanceof ArrayBuffer)) throw new Error('Missing score')
+  const bytes = new Uint8Array(wav)
   let s = ''
   for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768))
   return btoa(s)

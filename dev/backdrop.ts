@@ -1,16 +1,16 @@
-// @ts-nocheck
+import { context } from './page.ts'
 import { chance } from '../src/math.ts'
-export function paint(canvas, w, h, { bright = 1 } = {}) {
+export function paint(canvas: HTMLCanvasElement, w: number, h: number, { bright = 1 } = {}): void {
   canvas.width = w
   canvas.height = h
-  const c = canvas.getContext('2d'),
+  const c = context(canvas),
     r = chance(12),
     floor = h * 0.7
-  const fill = (g) => {
+  const fill = (g: CanvasGradient) => {
       c.fillStyle = g
       c.fillRect(0, 0, w, h)
     },
-    soft = (x, y, s, col, a) => {
+    soft = (x: number, y: number, s: number, col: string, a: number) => {
       const g = c.createRadialGradient(x, y, 0, x, y, s)
       g.addColorStop(0, col)
       g.addColorStop(1, 'transparent')
@@ -86,14 +86,14 @@ export function paint(canvas, w, h, { bright = 1 } = {}) {
   c.restore()
   c.globalCompositeOperation = 'source-over'
   c.filter = 'none'
-  const body = (x, k, tall, dark, lit) => {
+  const body = (x: number, k: number, tall: number, dark: string, lit: string) => {
     c.save()
     c.translate(x, h * 0.9)
     c.scale(k * tall, tall)
     c.lineCap = 'round'
     c.lineJoin = 'round'
     const u = h * 0.1
-    const limb = (pts, t, col) => {
+    const limb = (pts: [number, number][], t: number, col: string) => {
       c.strokeStyle = col
       c.lineWidth = t * u
       c.beginPath()
@@ -103,7 +103,7 @@ export function paint(canvas, w, h, { bright = 1 } = {}) {
     for (const [dx, col] of [
       [0, dark],
       [0.07, lit],
-    ]) {
+    ] satisfies [number, string][]) {
       const t = dx ? 0.72 : 1
       c.save()
       c.translate(dx * u, -dx * u * 0.6)

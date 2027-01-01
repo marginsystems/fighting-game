@@ -1,4 +1,10 @@
-// @ts-nocheck
+import type { Vec3 } from '../src/math.ts'
+import type { RecordedMember } from '../src/fighter/cast.ts'
+import type { TakePlan } from '../src/cinema/takes.ts'
+import type { MocapRig } from '../src/anim/mocap/rig.ts'
+import type { EventMap } from '../src/events.ts'
+import type { Span } from '../src/sim/types.ts'
+import { canvasOf, context, controls, hiddenUI, silent, recorded, where as joint, report } from './page.ts'
 import { beginMove } from '../src/sim/attack.ts'
 import { startDaze } from '../src/sim/ending.ts'
 import { createEvents } from '../src/events.ts'
@@ -8,22 +14,62 @@ import { press } from '../src/anim/mocap/apart.ts'
 import { keysOf } from '../src/sim/frames.ts'
 
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
-  sheet = document.getElementById('sheet'),
-  pen = sheet.getContext('2d'),
+  canvas = canvasOf(),
+  sheet = canvasOf('sheet'),
+  pen = context(sheet),
   events = createEvents()
-const none = new Proxy(function () {}, { get: () => none, apply: () => none })
+interface Setup {
+  gap?: number
+  x?: number
+  y?: number
+  hp?: number
+}
+interface Exchange extends Setup {
+  by?: number
+  move?: string
+  block?: string | number | boolean
+  from?: number
+  every?: number
+  then?: [step: number, side: number, key: string | number][]
+  jump?: number
+  ahead?: number
+  scene?: string
+}
+interface Strip {
+  n?: number
+  every?: number
+  zoom?: number
+  h?: number
+}
+type Grip = Record<string, string[]>
+type Fit = [score: number, x: number, z: number, heading: number]
+type Pair = [name: string, a: string, v: string, grip: Grip, from: number, to: number, own?: Fit]
+type Role = [name: string, plan: TakePlan]
+interface Duo {
+  a: Role
+  v?: Role
+  from: number
+  to: number
+  track?: boolean
+  look?: Vec3
+  d?: number
+  up?: number
+  yaw?: number
+  fix?: (a: MocapRig, v: MocapRig, time: number) => void
+}
 const world = await createWorld({ canvas, quality: ask.get('quality') || 'high' }),
-  game = createGame({ world, ui: none, audio: none, events, input: { read: () => 0, together: false } })
+  game = createGame({ world, ui: hiddenUI(), audio: silent, events, input: controls() })
 world.listen(events)
 let keys = [0, 0]
 game.begin({ who: world.cast.map((c) => c.who), hands: [0, 1].map((i) => ({ read: () => keys[i] })) })
 const m = game.match
 Object.assign(window, { world, game, events, m })
-const log = []
-for (const n of ['hit', 'block', 'parry', 'miss', 'wall', 'land', 'slam']) events.on(n, (e) => log.push([n, m.tick, e]))
+const names = ['hit', 'block', 'parry', 'miss', 'wall', 'land', 'slam'] as const
+type Contact = (typeof names)[number]
+const log: [Contact, number, EventMap[Contact]][] = []
+for (const n of names) events.on(n, (e) => log.push([n, m.tick, e]))
 
-function set({ gap = 1, y = 0, x = -0.2, foe = 'idle', hp }) {
+function set({ gap = 1, y = 0, x = -0.2, hp }: Setup) {
   m.start(1)
   m.fight()
   const [p, q] = m.f
@@ -40,24 +86,23 @@ function set({ gap = 1, y = 0, x = -0.2, foe = 'idle', hp }) {
     p.vy = 0
   }
   if (hp) q.hp = hp
-  void foe
   keys = [0, 0]
   game.tick(1 / 60)
   game.tick(1 / 60)
 }
 const deep = () => {
-  const [a, b] = world.cast,
+  const [a, b] = world.cast.map(recorded),
     x = world.cast.map((h) => h.body.group.position.x)
   a.balls.put(x[0], a.face)
   b.balls.put(x[1], b.face)
   return Math.round(press(a.balls, b.balls, x[1] > x[0] ? 1 : -1) * 100)
 }
-window.exchange = async (rows, { n = 12, every = 3, zoom = 1.5, h: tall } = {}) => {
+const exchange = (rows: Exchange[], { n = 12, every = 3, zoom = 1.5, h: tall }: Strip = {}) => {
   const W = innerWidth,
     H = innerHeight,
     h = tall || H / rows.length,
     w = W / n,
-    info = []
+    info: string[] = []
   sheet.width = W
   sheet.height = H
   pen.fillStyle = '#101214'
@@ -72,8 +117,8 @@ window.exchange = async (rows, { n = 12, every = 3, zoom = 1.5, h: tall } = {}) 
     const f = m.f[side],
       o = m.f[1 - side]
     if (move) beginMove(m, f, move)
-    const worst = [],
-      cuts = []
+    const worst: number[] = [],
+      cuts: string[] = []
     let t = 0
     for (let i = 0; i < n; i++) {
       const at = from + i * e
@@ -104,17 +149,21 @@ window.exchange = async (rows, { n = 12, every = 3, zoom = 1.5, h: tall } = {}) 
     info.push(
       `${f.who} ${move}: deep ${worst.join(' ')} | ${log
         .filter((x) => x[0] !== 'land')
-        .map((x) => x[0] + (x[2].dmg ? x[2].dmg : ''))
+        .map((x) => x[0] + ('dmg' in x[2] && x[2].dmg ? x[2].dmg : ''))
         .join(' ')} | ${cuts.join(' ')}`,
     )
   })
-  return info
+  return Promise.resolve(info)
 }
-window.ready = true
+window.ready = Promise.resolve(true)
 
 const { TakeTrack } = await import('../src/cinema/takes.ts'),
-  side = (who) => world.cast.findIndex((c) => c.who === (who === 'K' ? 'sable' : 'mako'))
-const still = (h, take, f) => {
+  performer = (who: string) => {
+    const found = world.cast.find((c) => c.who === (who === 'K' ? 'sable' : 'mako'))
+    if (!found) throw new Error('Missing performer ' + who)
+    return recorded(found)
+  }
+const still = (h: RecordedMember, take: string, f: number) => {
   const p = h.anim
   p.sample(p.takes[take], f, p.q, p.hip, false)
   for (const k in p.push) p.push[k].fill(0)
@@ -128,17 +177,17 @@ const still = (h, take, f) => {
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, r]
   })
 }
-window.fit = (aw, at, vw, vt, first, grip, { x = 0.9, z = 0, h = 180, core = 4 } = {}) => {
-  const A = world.cast[side(aw)],
-    V = world.cast[side(vw)],
-    hips = (c, take) => {
+const fit = (aw: string, at: string, vw: string, vt: string, first: number, grip: Grip, { core = 4 } = {}) => {
+  const A = performer(aw),
+    V = performer(vw),
+    hips = (c: RecordedMember, take: string) => {
       const p = c.anim
       p.sample(p.takes[take], first, p.q, p.hip, false)
       return p.hip.slice()
     },
     oa = hips(A, at),
     ov = hips(V, vt),
-    NAME = {
+    NAME: Record<string, string> = {
       handR: 'RightHand',
       handL: 'LeftHand',
       footR: 'RightFoot',
@@ -154,7 +203,7 @@ window.fit = (aw, at, vw, vt, first, grip, { x = 0.9, z = 0, h = 180, core = 4 }
     v: still(V, vt, +f).map((b) => [b[0] - ov[0], b[1], b[2] - ov[2], b[3]]),
     parts: parts.map((n) => A.balls.list.map((l, i) => (l[4] === NAME[n] ? i : -1)).filter((i) => i >= 0)),
   }))
-  const score = (x, z, h) => {
+  const score = (x: number, z: number, h: number) => {
     const c = Math.cos((h * Math.PI) / 180),
       s = Math.sin((h * Math.PI) / 180)
     let sum = 0
@@ -177,30 +226,32 @@ window.fit = (aw, at, vw, vt, first, grip, { x = 0.9, z = 0, h = 180, core = 4 }
     }
     return sum / F.length
   }
-  const list = []
+  const list: Fit[] = []
   for (let X = -2; X <= 2.01; X += 0.2)
     for (let Z = -2; Z <= 2.01; Z += 0.2) for (let H = 0; H < 360; H += 30) list.push([score(X, Z, H), X, Z, H])
   list.sort((p, q) => p[0] - q[0])
-  const out = []
+  const out: Fit[] = []
   for (const first of list.slice(0, 60)) {
     let best = first,
       step = [0.1, 0.1, 12]
     for (let k = 0; k < 80; k++) {
-      let any = false
+      let improved = false
       for (let i = 0; i < 3; i++)
         for (const d of [-1, 1]) {
-          const p = best.slice(1)
+          const p: Vec3 = [best[1], best[2], best[3]]
           p[i] += d * step[i]
           const s = score(...p)
           if (s < best[0]) {
             best = [s, ...p]
-            any = true
+            improved = true
           }
         }
-      if (!any) step = step.map((q) => q / 2)
+      if (!improved) step = step.map((q) => q / 2)
       if (step[0] < 0.002) break
     }
-    best = best.map((q) => +q.toFixed(3))
+    best.forEach((q, i) => {
+      best[i] = +q.toFixed(3)
+    })
     if (
       !out.some(
         (o) => Math.hypot(o[1] - best[1], o[2] - best[2]) < 0.15 && Math.abs(((o[3] - best[3] + 540) % 360) - 180) < 20,
@@ -208,12 +259,9 @@ window.fit = (aw, at, vw, vt, first, grip, { x = 0.9, z = 0, h = 180, core = 4 }
     )
       out.push(best)
   }
-  void x
-  void z
-  void h
   return out.sort((p, q) => p[0] - q[0]).slice(0, 4)
 }
-window.duo = async (rows, { n = 12, zoom = 1 } = {}) => {
+const duo = (rows: Duo[], { n = 12, zoom = 1 } = {}) => {
   const W = innerWidth,
     H = innerHeight,
     h = H / rows.length,
@@ -225,11 +273,11 @@ window.duo = async (rows, { n = 12, zoom = 1 } = {}) => {
   world.size(W, H, 1)
   set({ gap: 2 })
   rows.forEach((r, j) => {
-    const A = world.cast[side(r.a[0])],
-      V = r.v && world.cast[side(r.v[0])],
+    const A = performer(r.a[0]),
+      V = r.v && performer(r.v[0]),
       O = world.cast.find((c) => c !== A && c !== V)
     A.anim.tracks.lab = new TakeTrack(A.anim, r.a[1])
-    if (V) V.anim.tracks.lab = new TakeTrack(V.anim, r.v[1])
+    if (V && r.v) V.anim.tracks.lab = new TakeTrack(V.anim, r.v[1])
     A.anim.cut()
     V?.anim.cut()
     if (O) O.body.group.visible = false
@@ -245,7 +293,7 @@ window.duo = async (rows, { n = 12, zoom = 1 } = {}) => {
           if (!i && !last) c.anim.play({ name: 'lab', t, key: 'lab', blend: 0, df: 1 })
           c.face = 1
           c.body.put(0)
-          c.body.setPose(null, 1)
+          c.body.setPose(c.anim.rig, 1)
           c.body.update(1 / 60, 1 / 60)
         }
       if (r.fix && V) {
@@ -254,11 +302,11 @@ window.duo = async (rows, { n = 12, zoom = 1 } = {}) => {
         r.fix(A.anim.rig, V.anim.rig, t)
         A.anim.rig.close()
         V.anim.rig.close()
-        A.body.setPose(null, 1)
-        V.body.setPose(null, 1)
+        A.body.setPose(A.anim.rig, 1)
+        V.body.setPose(V.anim.rig, 1)
       }
-      const mid = r.track ? [A, V].map((c) => c.anim.P[0]) : null,
-        at = mid ? [(mid[0][0] + mid[1][0]) / 2, 1, (mid[0][2] + mid[1][2]) / 2] : r.look || [0.5, 1, 0],
+      const mid = r.track && V ? [A.anim.P[0], V.anim.P[0]] : null,
+        at: Vec3 = mid ? [(mid[0][0] + mid[1][0]) / 2, 1, (mid[0][2] + mid[1][2]) / 2] : r.look || [0.5, 1, 0],
         d = (r.d || 5) / zoom,
         yaw = ((r.yaw || 0) * Math.PI) / 180
       cam.position.set(at[0] + Math.sin(yaw) * d, at[1] + (r.up || 0.15), at[2] + Math.cos(yaw) * d)
@@ -274,25 +322,25 @@ window.duo = async (rows, { n = 12, zoom = 1 } = {}) => {
         ch = ((cw * h) / w) * 1
       pen.drawImage(canvas, (W - cw) / 2, (H - Math.min(H, ch)) / 2, cw, Math.min(H, ch), i * w, j * h, w - 1, h - 1)
       const b = document.createElement('b')
-      b.textContent = Math.round(t)
+      b.textContent = String(Math.round(t))
       b.style.left = i * w + 3 + 'px'
       b.style.top = j * h + 2 + 'px'
       document.body.append(b)
     }
     if (O) O.body.group.visible = true
   })
+  return Promise.resolve()
 }
-window.pairs = async (list, { n = 9, d = 5.2, pick = 0, up = 0.15 } = {}) => {
-  const out = {},
-    rows = list.map(([name, a, v, grip, from, to, own]) => {
+const pairs = async (list: Pair[], { n = 9, d = 5.2, pick = 0, up = 0.15 } = {}) => {
+  const out: Record<string, string[]> = {},
+    rows = list.map<Duo>(([name, a, v, grip, from, to, own]) => {
       const all = own ? [own] : fit(a, 'a_' + name, v, 'v_' + name, 0, grip),
-        [s, X, Z, H] = all[Math.min(pick, all.length - 1)],
+        [, X, Z, H] = all[Math.min(pick, all.length - 1)],
         turn = (-Math.atan2(Z, X) * 180) / Math.PI,
         r = Math.hypot(X, Z)
       out[name + a] = all.map((q) => q.join(' '))
-      void s
-      const N = world.cast[0].anim.takes['a_' + name].n,
-        keys = [
+      const N = recorded(world.cast[0]).anim.takes['a_' + name].n,
+        keys: Span[] = [
           [0, 0],
           [N * 2 - 2, N - 1],
         ]
@@ -310,7 +358,7 @@ window.pairs = async (list, { n = 9, d = 5.2, pick = 0, up = 0.15 } = {}) => {
   return JSON.stringify(out)
 }
 
-window.show = async (r, { n = 20, cols = 5 } = {}) => {
+const show = (r: Exchange, { n = 20, cols = 5 } = {}) => {
   const W = innerWidth,
     H = innerHeight,
     w = W / cols,
@@ -337,11 +385,10 @@ window.show = async (r, { n = 20, cols = 5 } = {}) => {
     m.phase = 'finisher'
     for (let k = 0; k < 20; k++) game.tick(1 / 60)
     game.cinema.stop(0)
-    game.cinema.play(r.scene, r.by || 0, m)
+    game.cinema.play(r.scene, r.by || 0, m).catch(report)
   }
   let t = 0
-  const deepest = [],
-    where = []
+  const where: string[] = []
   for (let i = 0; i < n; i++) {
     const at = (r.from || 0) + i * (r.every || 6)
     while (t < at) {
@@ -356,16 +403,15 @@ window.show = async (r, { n = 20, cols = 5 } = {}) => {
     b.style.top = Math.floor(i / cols) * h + 2 + 'px'
     document.body.append(b)
     const P = world.cast.map((c) => {
-      const q = c.body.where('waist')
+      const q = joint(c, 'waist')
       return [+q[0].toFixed(2), +q[2].toFixed(2)]
     })
     where.push(`${at}:${P.join(' ')}|${m.f.map((x) => x.x.toFixed(2)).join(' ')}`)
-    void deepest
   }
-  return where.join('\n') + '\n' + log.map((x) => x[0]).join(' ')
+  return Promise.resolve(where.join('\n') + '\n' + log.map((x) => x[0]).join(' '))
 }
 
-window.view = async (list, cols = 4, before) => {
+const view = (list: [eye: Vec3, at: Vec3, fov?: number][], cols = 4, before?: () => void) => {
   const W = innerWidth,
     H = innerHeight,
     w = W / cols,
@@ -382,14 +428,24 @@ window.view = async (list, cols = 4, before) => {
     for (let k = 0; k < 4; k++) game.tick(1 / 60)
     pen.drawImage(canvas, 0, 0, W, H, (i % cols) * w, Math.floor(i / cols) * h, w - 1, h - 1)
     const b = document.createElement('b')
-    b.textContent = `${eye.map((x) => +x.toFixed(2))} > ${at.map((x) => +x.toFixed(2))}`
+    b.textContent = `${eye.map((x) => +x.toFixed(2)).join(',')} > ${at.map((x) => +x.toFixed(2)).join(',')}`
     b.style.left = (i % cols) * w + 3 + 'px'
     b.style.top = Math.floor(i / cols) * h + 2 + 'px'
     document.body.append(b)
   })
   world.director.stop(0)
+  return Promise.resolve()
 }
-window.poses = (list, { turn = 90, look = [0.1, 1.2, 0], d = 3.4, n = 12 } = {}) =>
+interface PoseOptions {
+  turn?: number
+  look?: Vec3
+  d?: number
+  n?: number
+}
+const poses = (
+  list: [string, string, number, number][],
+  { turn = 90, look = [0.1, 1.2, 0], d = 3.4, n = 12 }: PoseOptions = {},
+) =>
   duo(
     list.map(([w, take, a, b]) => ({
       a: [w, [[0, { take, at: [0, 0, turn] }]]],
@@ -401,3 +457,5 @@ window.poses = (list, { turn = 90, look = [0.1, 1.2, 0], d = 3.4, n = 12 } = {})
     })),
     { n },
   )
+
+Object.assign(window, { exchange, fit, duo, pairs, show, view, poses })

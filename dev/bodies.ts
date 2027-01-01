@@ -1,47 +1,36 @@
-// @ts-nocheck
+import type { Lids } from '../src/fighter/shared/face.ts'
 import { createEvents } from '../src/events.ts'
-import { createWorld } from '../src/view/world.ts'
-import { createGame } from '../src/game/game.ts'
+import { createWorld, type World } from '../src/view/world.ts'
+import { createGame, type Game } from '../src/game/game.ts'
 import { beginMove } from '../src/sim/attack.ts'
 import { IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 
+import { canvasOf, controls, hiddenUI, silent, where } from './page.ts'
+import { inspect, initial, type View } from './inspection.ts'
+
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
+  canvas = canvasOf(),
   events = createEvents(),
-  held = [0, 0],
-  RAD = Math.PI / 180
-const quiet = new Proxy(function () {}, {
-  get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : quiet),
-  apply: () => undefined,
-})
-let world,
-  game,
-  ids = ask.get('pair')?.split(',') || ['sable', 'mako'],
-  seen = null
-const VIEWS = {
-  face: ['head', [0.02, 0.08, 0], 0.62, 30],
-  head: ['head', [0, 0.06, 0], 0.95, 30],
-  chest: ['chest', [0, 0.05, 0], 1.25, 32],
-  back: ['chest', [0, 0.05, 0], 1.3, 32],
-  waist: ['root', [0, 0.05, 0], 1.2, 32],
-  hands: ['handR', [0, 0, 0], 0.6, 30],
-  legs: ['shinR', [0, 0.12, 0], 1.5, 32],
-  boots: ['footR', [0, 0.08, 0], 0.8, 30],
-  body: ['root', [0, -0.02, 0], 3.4, 32],
-}
+  held = [0, 0]
+
+let world: World,
+  game: Game,
+  ids = ask.get('pair')?.split(',') || ['sable', 'mako']
 
 function film(n = 1, seen = 2) {
   const draw = world.render
-  for (let i = 0; i < n; i++) {
-    world.render = i < n - seen ? () => {} : draw
-    game.tick(1 / 60)
+  try {
+    for (let i = 0; i < n; i++) {
+      world.render = i < n - seen ? () => {} : draw
+      game.tick(1 / 60)
+    }
+  } finally {
+    world.render = draw
   }
-  world.render = draw
   return game.match.f.map((f) => `${f.state} ${f.move || ''} ${Math.round(f.hp)}`)
 }
 function fresh(gap = 1.3) {
-  seen = null
   world.director.stop?.(0)
   game.cinema.stop(0)
   Math.random = chance(5)
@@ -60,38 +49,45 @@ function fresh(gap = 1.3) {
   world.reset(m)
   return m
 }
-function strike(side, move, { guard = 0, after = 1, gap } = {}) {
-  const run = (n) => {
+function strike(
+  side: number,
+  move: string,
+  { guard = 0, after = 1, gap }: { guard?: number; after?: number; gap?: number } = {},
+) {
+  const run = (n?: number) => {
     let hit = false
     const m = fresh(1),
       f = m.f[side],
       o = m.f[1 - side],
       box = f.d.moves[move].hits[0]?.box,
-      off = ['hit', 'block'].map((e) =>
+      off = (['hit', 'block'] as const).map((e) =>
         events.on(e, () => {
           hit = true
         }),
       ),
-      wide = gap ?? Math.max(0.75, box[2] * 0.82)
-    m.f.forEach((g, i) => {
-      g.x = g.prevX = ((i ? 1 : -1) * wide) / 2
-    })
-    film(24, 0)
-    beginMove(m, f, move)
-    let k = 0
-    for (; n === undefined ? !hit && k < 90 : k < n; k++) {
-      if (guard) held[1 - side] = o.face > 0 ? IN.L : IN.R
-      film(1, 0)
+      wide = gap ?? Math.max(0.75, (box?.[2] ?? 1) * 0.82)
+    try {
+      m.f.forEach((g, i) => {
+        g.x = g.prevX = ((i ? 1 : -1) * wide) / 2
+      })
+      film(24, 0)
+      beginMove(m, f, move)
+      let k = 0
+      for (; n === undefined ? !hit && k < 90 : k < n; k++) {
+        if (guard) held[1 - side] = o.face > 0 ? IN.L : IN.R
+        film(1, 0)
+      }
+      return k
+    } finally {
+      off.forEach((x) => x())
+      held[1 - side] = 0
     }
-    off.forEach((x) => x())
-    held[1 - side] = 0
-    return k
   }
   const lands = run()
   run(lands)
   return film(after + 1)
 }
-const POSES = {
+const POSES: Record<string, (s: number, t?: number) => string[] | string | [string, number]> = {
   idle: () => {
     fresh()
     return film(60)
@@ -123,7 +119,7 @@ const POSES = {
     film(1, 0)
     held[s] = 0
     for (let k = 0; k < 200 && !game.cinema.active; k++) film(1, 0)
-    for (let k = 0; k < 2000 && game.cinema.now() && game.cinema.now().t < t; k++) film(1, 0)
+    for (let k = 0; k < 2000 && (game.cinema.now()?.t ?? Infinity) < t; k++) film(1, 0)
     const now = game.cinema.now()
     film(2)
     return now ? [now.id, +now.t.toFixed(1)] : 'no scene'
@@ -131,13 +127,15 @@ const POSES = {
 }
 POSES.taken = (s, t) => POSES.super(1 - s, t)
 
-function near(
-  side,
-  view = 'body',
-  { yaw = 0, pitch = 4, d, fov, clip = 'idle', t = 40, pic, face, x = 3, hurt = 0, wet = 0 } = {},
-) {
-  const [bone, off, dist, lens] = VIEWS[view],
-    m = fresh(),
+interface Near extends View {
+  face?: [string, number?]
+  x?: number
+  hurt?: number
+  wet?: number
+}
+function near(side: number, view = 'body', options: Near = {}) {
+  const { clip = 'idle', t = 40, pic, face, x = 3, hurt = 0, wet = 0 } = options
+  const m = fresh(),
     h = world.cast[side],
     over = [0, 1].map((i) => ({
       name: 'idle',
@@ -148,21 +146,21 @@ function near(
       x: i === side ? 0 : (i ? 1 : -1) * x,
       ...(i === side ? { name: clip, t, key: 'near' + clip + t, ...(pic === undefined ? {} : { pic }) } : {}),
     }))
-  const place = (n) => {
+  const place = (n: number) => {
     m.f.forEach((f, i) => {
       f.x = f.prevX = over[i].x
     })
     for (let k = 0; k < n; k++) {
-      if (face) h.body.face(...face)
+      if (face && !h.tape) h.body.face(...face)
       world.update(m, 1, 1, 1 / 60, 1 / 60, over)
     }
   }
-  seen = { eye: [0, 1, 5], at: [0, 1, 0], fov: 32, roll: 0 }
+  let seen = initial()
   world.director.film(() => seen, 0)
   place(8)
   for (let k = 0; k < hurt; k++) {
     const b = ['head', 'chest', 'head', 'chest', 'chest'][k % 5],
-      p = h.body.where(b)
+      p = where(h, b)
     h.body.hurt({
       at: [p[0], p[1] + [0.02, 0.1, -0.04, -0.06, 0.02][k % 5], p[2] + [0.05, 0.08, -0.05, -0.1, 0.02][k % 5]],
       dir: -h.face,
@@ -172,39 +170,26 @@ function near(
     place(14)
   }
   if (hurt) place(150)
-  if (wet) {
+  if (wet && !h.tape) {
     h.body.soak(wet)
     place(2)
   }
-  const p = h.body.where(bone),
-    a = [p[0] + off[0] * h.face, p[1] + off[1], p[2] + off[2]],
-    D = d || dist,
-    X = yaw * RAD,
-    Y = pitch * RAD
-  seen = {
-    eye: [
-      a[0] + Math.sin(X) * Math.cos(Y) * D * h.face,
-      Math.max(0.05, a[1] + Math.sin(Y) * D),
-      a[2] + Math.cos(X) * Math.cos(Y) * D,
-    ],
-    at: a,
-    fov: fov || lens,
-    roll: 0,
-  }
+  const { shot, point } = inspect(h, view, options)
+  seen = shot
   place(2)
   world.post.motion?.cut()
   world.render()
   world.render()
-  return p.map((q) => +q.toFixed(3))
+  return point
 }
 window.ready = (async () => {
   world = await createWorld({ canvas, quality: ask.get('quality') || 'high', pair: ids })
   game = createGame({
     world,
-    ui: quiet,
-    audio: quiet,
+    ui: hiddenUI(),
+    audio: silent,
     events,
-    input: { read: (i) => held[i], keys: () => ({}), label: () => '' },
+    input: controls(held),
   })
   world.size(innerWidth, innerHeight, 1)
   fresh()
@@ -214,28 +199,43 @@ window.ready = (async () => {
     game,
     film,
     near,
-    pose: (name, side = 0, t) => POSES[name](side, t),
-    pair: async (a, b) => {
+    pose: (name: string, side = 0, t?: number) => POSES[name](side, t),
+    pair: async (a: string, b: string) => {
       const apply = await world.preparePair([a, b])
-      if (!apply()) throw new Error('another pair came in between')
+      if (!apply?.()) throw new Error('another pair came in between')
       ids = [a, b]
       fresh()
       film(2)
       return ids
     },
     facts: () => ({
-      programs: world.gl.info.programs.length,
+      programs: world.gl.info.programs?.length ?? 0,
       own: ids.map(
         (id) =>
-          world.gl.info.programs.filter((p) => p.cacheKey.includes('fighter ') && p.cacheKey.includes(' ' + id)).length,
+          world.gl.info.programs?.filter((p) => p.cacheKey.includes('fighter ') && p.cacheKey.includes(' ' + id))
+            .length ?? 0,
       ),
-      bodies: world.cast.map((h) => ({
-        id: h.id,
-        parts: h.body.parts.map((p) => `${p.name}:${p.geometry.index.count / 3}`).join(' '),
-        eyes: h.body.eyes.map((e) => [...e.mid, e.r].map((v) => +v.toFixed(4))),
-        lids: h.body.lids.map((l) => (l ? `${l.from.toFixed(2)}..${l.to.toFixed(2)}` : 'none')).join(),
-        joints: h.body.count,
-      })),
+      bodies: world.cast.map((h) =>
+        h.tape
+          ? {
+              id: h.id,
+              parts: h.body.meshes.map((p) => p.name).join(' '),
+              eyes: [],
+              lids: '',
+              joints: h.tape.index.size,
+            }
+          : {
+              id: h.id,
+              parts: h.body.parts
+                .map((p) => `${p.name}:${(p.geometry.index?.count ?? p.geometry.attributes.position.count) / 3}`)
+                .join(' '),
+              eyes: h.body.eyes.map((e) => [...e.mid, e.r].map((v) => +v.toFixed(4))),
+              lids: (h.body.lids ?? [])
+                .map((l: Lids | null) => (l ? `${l.from.toFixed(2)}..${l.to.toFixed(2)}` : 'none'))
+                .join(),
+              joints: h.mocap ? h.body.count : h.body.bones.length,
+            },
+      ),
     }),
   })
   return true

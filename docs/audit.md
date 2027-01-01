@@ -72,7 +72,7 @@ Combat and drawing now share the scalar clamp. Interpolation, easing and vector 
 
 ## Tests and development
 
-Several test doubles relied on values that the game never receives. The audio fixture now includes the pack's synchronization marker. Flow, recorded motion and skill cases are grouped by the behavior they cover. Helpers shared by suites live outside their test entry points. The replay checks still pin the original tables and button traces.
+Several test doubles relied on values that the game never receives. The audio fixture now includes the pack's synchronization marker and the sound monitor checks the names of the cues it plays. Flow, recorded motion and skill cases are grouped by the behavior they cover. Helpers shared by suites live outside their test entry points. The replay checks still pin the original tables and button traces.
 
 ## Visual invariants
 
@@ -80,4 +80,4 @@ A recorded fighter facing left turns around. A free fighter keeps the mirrored r
 
 ## Further work
 
-Development tools and release scripts need the same checks as the runtime.
+Release scripts need the same checks as the runtime.

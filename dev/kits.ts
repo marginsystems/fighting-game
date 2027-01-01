@@ -1,4 +1,11 @@
-// @ts-nocheck
+import type { World } from '../src/view/world.ts'
+import type { Game } from '../src/game/game.ts'
+import type { Move } from '../src/sim/types.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
+import type { Match } from '../src/sim/match.ts'
+import type { CastMember } from '../src/fighter/cast.ts'
+import type { CameraShot } from '../src/cinema/shots.ts'
+import { canvasOf, context, controls, hiddenUI, silent, recorded } from './page.ts'
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
@@ -9,26 +16,48 @@ import { nearest } from '../src/anim/mocap/apart.ts'
 import { limbs } from '../src/anim/mocap/aim.ts'
 
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
-  sheet = document.getElementById('sheet'),
-  pen = sheet.getContext('2d'),
+  canvas = canvasOf(),
+  sheet = canvasOf('sheet'),
+  pen = context(sheet),
   events = createEvents(),
   held = [0, 0]
-const quiet = new Proxy(function () {}, {
-  get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : quiet),
-  apply: () => undefined,
-})
-let world,
-  game,
-  ids = [],
-  view = null,
+interface Setup {
+  wall?: boolean | number
+  guard?: boolean | number
+  gap?: number
+  side?: number
+  cell?: number
+}
+interface Blows extends Setup {
+  keep?: boolean
+  at?: number[]
+}
+interface Whole extends Setup {
+  every?: number
+  cols?: number
+  rows?: number
+}
+type Each = (step: number, m: Match, before?: boolean) => number | boolean | undefined
+type Gap = [number, number] | null
+interface Timing {
+  lands: number[]
+  over: number
+}
+interface Hits extends Timing {
+  gaps: Gap[]
+  feet: number
+}
+let world: World,
+  game: Game,
+  ids: string[] = [],
+  view: CameraShot,
   near = 0,
-  eye = { yaw: 0, d: 4.6, y: 0.97 },
   CELL = 260
-const LAND = [-4, -1, 0, 3, 8, 14],
+const eye = { yaw: 0, d: 4.6, y: 0.97 },
+  LAND = [-4, -1, 0, 3, 8, 14],
   STEP = 4
 
-async function pair(a, b) {
+async function pair(a: string, b: string) {
   if (ids[0] === a && ids[1] === b) return
   const apply = await world.preparePair([a, b])
   if (!apply()) throw new Error('another pair came in between')
@@ -40,7 +69,7 @@ function look() {
     a = (eye.yaw * Math.PI) / 180
   view = { eye: [x + Math.sin(a) * eye.d, eye.y + 0.25, Math.cos(a) * eye.d], at: [x, eye.y, 0], fov: 32, roll: 0 }
 }
-function step(draw) {
+function step(draw = false) {
   const f = world.render
   if (!draw) world.render = () => {}
   look()
@@ -51,7 +80,7 @@ function step(draw) {
     world.render()
   }
 }
-function fresh(side, wall, gap) {
+function fresh(side: number, wall: Setup['wall'], gap: number) {
   near = side
   world.director.stop?.(0)
   game.cinema.stop(0)
@@ -78,27 +107,32 @@ function fresh(side, wall, gap) {
   for (let i = 0; i < 30; i++) step()
   return m
 }
-function far(f, o, d) {
+function far(o: Fighter, d: Move) {
   let x = (d.step || 0) + (d.hits[0]?.box[2] ?? d.reach ?? 1.2) + o.d.wide * 0.6
   const end = d.hits[0]?.to ?? d.at?.[1] ?? 0
   for (const [a, b, v] of d.drive || []) x += (Math.max(0, Math.min(b, end) - a) * v) / 60
   return Math.min(2.6, Math.max(0.8, x * 0.88))
 }
-const measure = (m, side) => {
+const measure = (m: Match, side: number): Gap => {
   const h = world.cast[side],
-    e = world.cast[1 - side],
-    c = h.anim.clips[h.clip]
-  if (!c?.strikes?.length || !h.balls) return null
+    e = world.cast[1 - side]
+  if (!h.mocap || !e.mocap || !h.clip) return null
+  const c = h.anim.clips[h.clip]
+  if (!c?.strikes?.length) return null
   for (const x of [h, e]) x.balls.put(x.body.group.position.x, x.face)
   const n = nearest(h.balls, e.balls, m.f[side].face, limbs(c, m.f[side].hitDone - 1))
   return n ? [+n[0].toFixed(3), +n[1].toFixed(3)] : null
 }
-const feet = (h) =>
-  +Math.min(
-    ...['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'].map((b) => h.anim.P[h.anim.index.get(b)][1]),
-  ).toFixed(3)
-
-function put(col, row, text) {
+function feet(h: CastMember) {
+  const { anim } = recorded(h)
+  const heights = ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'].map((b) => {
+    const i = anim.index.get(b)
+    if (i === undefined) throw new Error(h.who + ' lacks ' + b)
+    return anim.P[i][1]
+  })
+  return +Math.min(...heights).toFixed(3)
+}
+function put(col: number, row: number, text: string) {
   const s = Math.min(canvas.width, canvas.height)
   pen.drawImage(
     canvas,
@@ -117,14 +151,14 @@ function put(col, row, text) {
   pen.fillStyle = '#fff'
   pen.fillText(text, col * CELL + 4, row * CELL + 12)
 }
-function run(side, id, { wall, guard, gap }, each) {
+function run(side: number, id: string, { wall, guard, gap }: Setup, each?: Each): Timing {
   const m0 = game.match,
     d = m0.f[side].d.moves[id],
-    m = fresh(side, wall, gap ?? far(m0.f[side], m0.f[1 - side], d)),
+    m = fresh(side, wall, gap ?? far(m0.f[1 - side], d)),
     f = m.f[side],
     o = m.f[1 - side],
-    lands = [],
-    off = ['hit', 'block', 'throw'].map((n) =>
+    lands: number[] = [],
+    off = (['hit', 'block', 'throw'] as const).map((n) =>
       events.on(n, () => {
         if (lands.at(-1) !== t) lands.push(t)
       }),
@@ -147,13 +181,14 @@ function run(side, id, { wall, guard, gap }, each) {
   off.forEach((x) => x?.())
   return { lands, over }
 }
-const label = (kit, id, side, o, t) => `${kit} ${id}${side ? ' left' : ''}${o.wall ? ' wall' : ''} ${t}`
-async function ready(kit, foe, side) {
-  await pair(...(side ? [foe, kit] : [kit, foe]))
+const label = (kit: string, id: string, side: number, o: Setup, t: string) =>
+  `${kit} ${id}${side ? ' left' : ''}${o.wall ? ' wall' : ''} ${t}`
+async function ready(kit: string, foe: string, side: number) {
+  await pair(side ? foe : kit, side ? kit : foe)
   game.begin({ who: ids })
 }
 let row = 0
-const clear = (rows, cols, cell) => {
+const clear = (rows: number, cols: number, cell: number) => {
   CELL = cell
   sheet.width = cols * CELL
   sheet.height = rows * CELL
@@ -162,10 +197,15 @@ const clear = (rows, cols, cell) => {
   row = 0
 }
 
-window.blows = async (kit, foe, list, { side = 0, keep = false, at = LAND, cell = 260, ...o } = {}) => {
-  const out = {}
+const blows = async (
+  kit: string,
+  foe: string,
+  list: string[],
+  { side = 0, keep = false, at = LAND, cell = 260, ...o }: Blows = {},
+) => {
+  const out: Record<string, Hits> = {}
   await ready(kit, foe, side)
-  const jobs = list.map((id) => [id, run(side, id, o)])
+  const jobs = list.map<[string, Timing]>((id) => [id, run(side, id, o)])
   if (!keep)
     clear(
       jobs.reduce((n, [, r]) => n + Math.max(1, r.lands.length), 0),
@@ -174,7 +214,8 @@ window.blows = async (kit, foe, list, { side = 0, keep = false, at = LAND, cell 
     )
   for (const [id, r] of jobs) {
     const moments = r.lands.length ? r.lands : [Math.round(r.over / 2)],
-      said = (out[id] = { lands: r.lands, over: r.over, gaps: [], feet: 9 })
+      said: Hits = { lands: r.lands, over: r.over, gaps: [], feet: 9 }
+    out[id] = said
     run(side, id, o, (t, m, before) => {
       const hits = moments.flatMap((l, i) => at.flatMap((x, c) => (l + x === t ? [[i, c, x]] : [])))
       if (before) return hits.length
@@ -187,8 +228,13 @@ window.blows = async (kit, foe, list, { side = 0, keep = false, at = LAND, cell 
   }
   return out
 }
-window.whole = async (kit, foe, list, { side = 0, every = STEP, cols = 9, rows = 2, cell = 173, ...o } = {}) => {
-  const out = {}
+const whole = async (
+  kit: string,
+  foe: string,
+  list: string[],
+  { side = 0, every = STEP, cols = 9, rows = 2, cell = 173, ...o }: Whole = {},
+) => {
+  const out: Record<string, Timing & { low: number }> = {}
   await ready(kit, foe, side)
   clear(list.length * rows, cols, cell)
   for (const id of list) {
@@ -205,17 +251,17 @@ window.whole = async (kit, foe, list, { side = 0, every = STEP, cols = 9, rows =
   }
   return out
 }
-window.eye = (o) => Object.assign(eye, o)
+Object.assign(window, { blows, whole, eye: (o: Partial<typeof eye>) => Object.assign(eye, o) })
 window.ready = (async () => {
   const first = (ask.get('pair') || 'sable,mako').split(',')
   world = await createWorld({ canvas, quality: ask.get('quality') || 'high', pair: first })
   ids = first
   game = createGame({
     world,
-    ui: quiet,
-    audio: quiet,
+    ui: hiddenUI(),
+    audio: silent,
     events,
-    input: { read: (i) => held[i], keys: () => ({}), label: () => '' },
+    input: controls(held),
   })
   world.size(400, 400, 1)
   game.begin({ who: ids })

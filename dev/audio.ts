@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { EventName, HitEvent } from '../src/events.ts'
+import type { AudioEvents } from '../src/audio/contracts.ts'
+import type { Force } from '../src/sim/types.ts'
+import type { Mixer } from '../src/audio/mixer.ts'
 import { beginMove } from '../src/sim/attack.ts'
 import { createAudio, load } from '../src/audio/index.ts'
 import { createEvents } from '../src/events.ts'
@@ -11,32 +14,53 @@ const events = createEvents(),
   main = document.querySelector('main'),
   note = document.getElementById('note'),
   keys = '1234567890qwertyuiopasdfghjklzxcvbnm'.split('')
-const row = (title) => {
+if (!main || !note) throw new Error('Missing audio controls')
+
+interface CueOptions {
+  time?: number
+}
+type Cue = [seconds: number, name: string, more?: CueOptions]
+type Moment<K extends EventName = EventName> = {
+  [E in K]: [ms: number, name: E, data: AudioEvents[E] & { who?: string; time?: number; by?: number }]
+}[K]
+type Recorded = [ms: number, name: EventName, data: AudioEvents[EventName]]
+
+const row = (title: string) => {
   const s = document.createElement('section')
   s.innerHTML = `<h2>${title}</h2><div class="row"></div>`
   main.append(s)
-  return s.lastChild
+  const target = s.querySelector('.row')
+  if (!target) throw new Error('Missing button row')
+  return target
 }
-const button = (to, label, fn, key = '', shift = false) => {
+const button = (to: Element, label: string, fn: () => void | Promise<void>, key = '', shift = false) => {
   const b = document.createElement('button'),
     run = async () => {
       b.classList.add('on')
       audio.wake()
       await audio.ready
-      fn()
+      await fn()
       setTimeout(() => b.classList.remove('on'), 140)
     }
   b.innerHTML = (key ? `<i>${shift ? 'Shift ' : ''}${key}</i>` : '') + label
-  b.onclick = run
+  const activate = () => {
+    void run().catch((e: unknown) => {
+      b.classList.remove('on')
+      console.error(e)
+    })
+  }
+  b.onclick = activate
   if (key)
     addEventListener('keydown', (e) => {
-      if (e.code === (/\d/.test(key) ? 'Digit' : 'Key') + key.toUpperCase() && e.shiftKey === shift && !e.repeat) run()
+      if (e.code === (/\d/.test(key) ? 'Digit' : 'Key') + key.toUpperCase() && e.shiftKey === shift && !e.repeat)
+        activate()
     })
   to.append(b)
   return b
 }
-const send = (list) => () => list.forEach(([ms, name, data]) => setTimeout(() => events.send(name, data), ms))
-const hit = (kind, side = 1, more = {}) => [
+const send = (list: Recorded[]) => () =>
+  list.forEach(([ms, name, data]) => setTimeout(() => events.send(name, data), ms))
+const hit = (kind: Force, side = 1, more: Partial<HitEvent> = {}): ['hit', HitEvent] => [
   'hit',
   {
     x: side ? 0.6 : -0.6,
@@ -45,33 +69,45 @@ const hit = (kind, side = 1, more = {}) => [
     side,
     by: 1 - side,
     kind,
+    combo: 1,
     dir: side ? 1 : -1,
     level: 'mid',
     ...more,
   },
 ]
-const swing = (who, move, side = 0) => [
+const swing = (who: string, move: 'A' | 'B' | 'C', side = 0): ['swing', AudioEvents['swing']] => [
   'swing',
-  { who, side, move, x: side ? 0.6 : -0.6, y: 1, level: { A: 'light', B: 'solid', C: 'heavy' }[move], special: false },
+  {
+    who,
+    kit: who,
+    id: move,
+    hot: false,
+    side,
+    move,
+    x: side ? 0.6 : -0.6,
+    y: 1,
+    level: ({ A: 'light', B: 'solid', C: 'heavy' } as const)[move],
+    special: false,
+  },
 ]
-const real = (side, move, gap) => {
+const real = (side: number, move: string, gap: number) => {
   const events = createEvents(),
-    list = [],
-    steps = [],
+    list: Recorded[] = [],
+    steps: [number, number][] = [],
     game = silentGame({ who: ['sable', 'mako'], events }),
     m = game.match
   let t = 0,
     began = 0,
     end = 0
   for (let i = 0; i < 400 && m.phase !== 'fight'; i++) game.tick(1 / 60)
-  const clock = (s) => {
+  const clock = (s: number) => {
     let i = steps.findIndex((k) => k[0] > s)
     if (i < 0) i = steps.length - 1
     const p = steps[Math.max(0, i - 1)],
       q = steps[i]
     return q[0] > p[0] ? p[1] + (q[1] - p[1]) * Math.min(1, (s - p[0]) / (q[0] - p[0])) : q[1]
   }
-  events.on('*', (e, name) => {
+  events.on('*', (...[e, name]) => {
     if (name === 'cinema') began = t
     if (name === 'cinemaEnd') end = t
     list.push([t * 1000, name, name === 'cinema' ? { ...e, clock } : { ...e }])
@@ -89,20 +125,20 @@ const real = (side, move, gap) => {
   }
   return list
 }
-const last = (id, who, name, list) => {
+const last = (id: string, who: string, name: string, list: Cue[]): Moment[] => {
   const events = createEvents(),
-    out = [[0, 'finisher', { id, who, side: 0, name }]],
+    out: Moment[] = [[0, 'finisher', { id, who, side: 0, name }]],
     game = silentGame({ who: who === 'sable' ? ['sable', 'mako'] : ['mako', 'sable'], events })
   let t = 0
   for (let i = 0; i < 400 && game.match.phase !== 'fight'; i++) game.tick(1 / 60)
   if (!game.cinema?.has?.(id))
     return [
       ...out,
-      ...list.map(([s, n, more]) => [s * 1000, 'cue', { name: n, x: 0.6, ...more }]),
-      [(list.at(-1)[0] + 2.5) * 1000, 'win', { side: 0, who, perfect: false }],
+      ...list.map<Moment<'cue'>>(([s, n, more]) => [s * 1000, 'cue', { name: n, x: 0.6, ...more }]),
+      [(list[list.length - 1][0] + 2.5) * 1000, 'win', { side: 0, who, perfect: false }],
     ]
   events.on('cue', (e) => out.push([t * 1000, 'cue', { ...e }]))
-  game.cinema.play(id, 0, game.match)
+  void game.cinema.play(id, 0, game.match).catch(console.error)
   while (t < 30 && game.cinema.active) {
     t += 1 / 60
     game.tick(1 / 60)
@@ -113,13 +149,20 @@ const last = (id, who, name, list) => {
     [t * 1000 + 100, 'win', { side: 0, who, perfect: false }],
   ]
 }
-const taken = (id, side, end, list) => [
-  [0, 'finisher', { id, side, recorded: true }],
-  ...list.map(([s, n]) => [s * 1000, 'cue', { name: n, x: side ? -0.6 : 0.6 }]),
+const taken = (id: string, side: number, end: number, list: Cue[]): Moment[] => [
+  [0, 'finisher', { id, side, name: id, recorded: true }],
+  ...list.map<Moment<'cue'>>(([s, n]) => [s * 1000, 'cue', { name: n, x: side ? -0.6 : 0.6 }]),
   [end * 1000, 'cinemaEnd', { id, side, own: true }],
-  [end * 1000 + 100, 'win', { side }],
+  [end * 1000 + 100, 'win', { side, perfect: false }],
 ]
-const takenSuper = (id, side, len, end, hits, cues) => {
+const takenSuper = (
+  id: string,
+  side: number,
+  len: number,
+  end: number,
+  hits: [seconds: number, frame: number, kind: Force, hold: number][],
+  cues: Cue[],
+) => {
   const on = 300,
     steps = [
       [0, 0],
@@ -129,7 +172,7 @@ const takenSuper = (id, side, len, end, hits, cues) => {
       ]),
       [end, len],
     ],
-    clock = (s) => {
+    clock = (s: number) => {
       const i = Math.max(
           1,
           steps.findIndex((k) => k[0] > s),
@@ -138,10 +181,11 @@ const takenSuper = (id, side, len, end, hits, cues) => {
         q = steps[i] || p
       return q[0] > p[0] ? p[1] + (q[1] - p[1]) * Math.min(1, (s - p[0]) / (q[0] - p[0])) : q[1]
     }
-  return [
-    [0, 'super', { who: side ? 'mako' : 'sable', side, x: 0 }],
+  const who = side ? 'mako' : 'sable'
+  const sequence: Moment[] = [
+    [0, 'super', { who, kit: who, side, x: 0 }],
     [on, 'cinema', { id, side, x: 0, face: 1, len, clock }],
-    ...hits.map(([s, , kind], n) => [
+    ...hits.map<Moment<'hit'>>(([s, , kind], n) => [
       on + s * 1000,
       'hit',
       {
@@ -151,6 +195,7 @@ const takenSuper = (id, side, len, end, hits, cues) => {
         side: 1 - side,
         by: side,
         kind,
+        combo: 1,
         dir: 1,
         level: 'mid',
         scene: id,
@@ -158,11 +203,12 @@ const takenSuper = (id, side, len, end, hits, cues) => {
         last: n === hits.length - 1,
       },
     ]),
-    ...cues.map(([s, n]) => [on + s * 1000, 'cue', { name: n, x: 0.5 }]),
+    ...cues.map<Moment<'cue'>>(([s, n]) => [on + s * 1000, 'cue', { name: n, x: 0.5 }]),
     [on + end * 1000, 'cinemaEnd', { id, side }],
-  ].sort((a, b) => a[0] - b[0])
+  ]
+  return sequence.sort((a, b) => a[0] - b[0])
 }
-export const moments = {
+const openers: Record<string, Moment[]> = {
   'light blow': [
     [0, ...swing('sable', 'A')],
     [83, ...hit('light', 1, { level: 'high' })],
@@ -186,35 +232,35 @@ export const moments = {
   ],
   blocked: [
     [0, ...swing('sable', 'B')],
-    [133, 'block', { x: 0.5, y: 1.2, side: 1, by: 0, kind: 'solid', dir: 1 }],
+    [133, 'block', { move: null, x: 0.5, y: 1.2, side: 1, by: 0, kind: 'solid', dir: 1 }],
   ],
   'heavy blocked': [
     [0, ...swing('mako', 'C')],
-    [333, 'block', { x: 0.5, y: 1.2, side: 1, by: 0, kind: 'heavy', dir: 1 }],
+    [333, 'block', { move: null, x: 0.5, y: 1.2, side: 1, by: 0, kind: 'heavy', dir: 1 }],
   ],
   parry: [
     [0, ...swing('mako', 'B')],
     [200, 'parry', { x: 0.4, y: 1.3, side: 1 }],
   ],
   'chain lash': [
-    [0, 'swing', { who: 'mako', side: 0, move: 'S', x: -0.8, special: true }],
+    [0, 'swing', { who: 'mako', kit: 'mako', hot: false, y: 1, id: 'S', side: 0, move: 'S', x: -0.8, special: true }],
     [280, ...hit('lash')],
     [380, ...hit('lash')],
     [480, ...hit('lash')],
     [580, ...hit('lash')],
   ],
   'throwing knife': [
-    [0, 'swing', { who: 'sable', side: 0, move: 'S', x: -1.4, special: true }],
-    [233, 'shot', { x: -1, y: 1.2, side: 0, look: 'knife' }],
+    [0, 'swing', { who: 'sable', kit: 'sable', hot: false, y: 1, id: 'S', side: 0, move: 'S', x: -1.4, special: true }],
+    [233, 'shot', { hot: false, signature: false, dir: 1, x: -1, y: 1.2, side: 0, look: 'knife' }],
     [520, ...hit('solid', 1, { move: 'shot' })],
   ],
   'floor wave': [
-    [0, 'swing', { who: 'mako', side: 0, move: 'dS', x: -1.4, special: true }],
+    [0, 'swing', { who: 'mako', kit: 'mako', hot: false, y: 1, id: 'dS', side: 0, move: 'dS', x: -1.4, special: true }],
     [316, 'slam', { x: -1, y: 0, power: 1, side: 0 }],
-    [333, 'shot', { x: -0.6, y: 0.1, side: 0, look: 'wave' }],
+    [333, 'shot', { hot: false, signature: false, dir: 1, x: -0.6, y: 0.1, side: 0, look: 'wave' }],
   ],
   'jump and land': [
-    [0, 'jump', { side: 0, x: -1 }],
+    [0, 'jump', { wall: false, side: 0, x: -1 }],
     [740, 'land', { side: 0, x: -0.6 }],
   ],
   dash: [[0, 'dash', { side: 0, x: -1.5, dir: 1 }]],
@@ -234,10 +280,8 @@ export const moments = {
     [0, 'round', { n: 3, final: true }],
     [1900, 'fight', {}],
   ],
-  'super, Last Light': real(0, 'T', 1.2),
-  'super, Steel Mill': real(1, 'T', 1.2),
-  'throw, Sable': real(0, 'G', 0.85),
-  'throw, Mako': real(1, 'G', 1),
+}
+const finales: Record<string, Moment[]> = {
   time: [[0, 'timeup', { by: 0, match: false }]],
   'time, a draw': [[0, 'timeup', { by: -1, match: false }]],
   'last rites': [[0, 'finish', { side: 1, by: 0 }]],
@@ -389,9 +433,36 @@ export const moments = {
     [0, ...swing('mako', 'C')],
     [333, ...hit('crush', 1, { dead: true })],
     [333, 'slow', { why: 'ko' }],
-    [333, 'ko', { side: 1, by: 0, x: 0.5, y: 1, match: false }],
+    [333, 'ko', { fallen: [1], double: false, side: 1, by: 0, x: 0.5, y: 1, match: false }],
     [1700, 'land', { x: 1.6, side: 1, heavy: true, fall: true }],
   ],
+}
+export const moments: Record<string, Recorded[]> = {
+  ...openers,
+  'super, Last Light': real(0, 'T', 1.2),
+  'super, Steel Mill': real(1, 'T', 1.2),
+  'throw, Sable': real(0, 'G', 0.85),
+  'throw, Mako': real(1, 'G', 1),
+  ...finales,
+}
+async function renderMoment(key: string, only: string[] | null) {
+  const tape = createEvents()
+  tape.tape(true)
+  for (const [ms, name, data] of moments[key]) {
+    tape.at(0.2 + ms / 1000)
+    tape.send(name, data)
+  }
+  const end = tape.log.at(-1)
+  if (!end) throw new Error('Empty audio moment ' + key)
+  return toWav(await renderTape(tape.log, { seconds: end.t + 3, beds: false, only }))
+}
+
+declare global {
+  interface Window {
+    moments: typeof moments
+    renderMoment: typeof renderMoment
+    renderMatch: typeof renderMatch
+  }
 }
 const first = row('Moments')
 Object.entries(moments).forEach(([n, list], i) => button(first, n, send(list), keys[i], true))
@@ -402,16 +473,18 @@ for (const k of ['master', 'hits', 'voices', 'crowd', 'place', 'music']) {
   const d = document.createElement('div')
   d.className = 'bar'
   d.innerHTML = `<span>${k}</span><b style="--v:100%"></b>`
-  d.lastChild.onpointerdown = (e) => {
+  const bar = d.querySelector('b')
+  if (!bar) throw new Error('Missing volume bar')
+  bar.onpointerdown = (e) => {
     const v = Math.max(0, Math.min(1, e.offsetX / 92))
-    d.lastChild.style.setProperty('--v', v * 100 + '%')
+    bar.style.setProperty('--v', v * 100 + '%')
     audio.volume(k, v)
   }
   vol.append(d)
 }
 const files = row('Write a file')
 button(files, 'demo match, 60 s', async () => save(await renderMatch(1, { seconds: 60 }), 'match.wav'))
-const save = (raw, name) => {
+const save = (raw: ArrayBuffer, name: string) => {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([raw], { type: 'audio/wav' }))
   a.download = name
@@ -421,7 +494,7 @@ const save = (raw, name) => {
 }
 window.ready = load().then((bank) => {
   const names = Object.keys(bank.sounds),
-    kinds = [
+    kinds: [string, RegExp][] = [
       ['Blows', /^(blow|skin|cloth|leather|steel|block|parry|tech)/],
       ['Air', /^(whoosh|blade_air|chain_air|throw)/],
       ['Bodies', /^(step|splash|grate|scuff|move|jump|land|fall|slam|wall|quake|chain$|blade_stop|debris)/],
@@ -430,7 +503,7 @@ window.ready = load().then((bank) => {
       ['Voices', /^(call|mako|sable)_/],
       ['The rest', /./],
     ],
-    used = new Set()
+    used = new Set<string>()
   let k = 0
   for (const [title, rule] of kinds) {
     const list = names.filter((n) => !used.has(n) && rule.test(n))
@@ -438,7 +511,7 @@ window.ready = load().then((bank) => {
     const to = row(title)
     for (const n of list) {
       used.add(n)
-      let h = null
+      let h: ReturnType<Mixer['play']> = null
       button(
         to,
         `${n} ${bank.sounds[n].length > 1 ? bank.sounds[n].length : ''}`,
@@ -458,4 +531,4 @@ window.ready = load().then((bank) => {
   note.textContent = `${names.length} names, ${names.reduce((a, n) => a + bank.sounds[n].length, 0)} sounds`
   return true
 })
-Object.assign(window, { audio, events, renderMatch, renderTape, renderSound, toWav, moments })
+Object.assign(window, { audio, events, renderMoment, renderMatch, renderTape, renderSound, toWav, moments })

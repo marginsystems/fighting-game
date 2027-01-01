@@ -1,10 +1,10 @@
-// @ts-nocheck
+import type { View } from './fighter.ts'
 const at = new URL(location.href)
 at.searchParams.set('who', 'mako')
 history.replaceState(null, '', at)
-await import('./fighter.ts')
+const { views } = await import('./fighter.ts')
 
-const LOOK = {
+const LOOK: Record<string, View> = {
   face: ['head', [0.02, 0.065, 0], [0.92, 0.02, 0.55], 20],
   front: ['head', [0.02, 0.065, 0], [1.08, 0.02, 0.1], 20],
   profile: ['head', [0.02, 0.065, 0], [0.1, 0.02, 1.08], 20],
@@ -23,7 +23,7 @@ const LOOK = {
   foreL: ['foreL', [0, -0.12, 0], [0.6, 0.3, -0.7], 22],
   boots: ['footR', [0.08, 0.02, -0.1], [1.25, 0.4, 1.25], 24],
 }
-const FIGHT = [
+const FIGHT: [string, number][] = [
   ['A', 8],
   ['B', 11],
   ['C', 20],
@@ -36,14 +36,14 @@ const FIGHT = [
   ['down', 30],
 ]
 Object.assign(window, {
-  look(name, clip = 'idle', frame = 0, settle = 2) {
-    pose(clip, frame, settle)
-    shot(LOOK[name])
+  look(name: string, clip = 'idle', frame = 0, settle = 2) {
+    views.pose(clip, frame, settle)
+    views.shot(LOOK[name])
     return name
   },
-  fight(i, from = 'body') {
-    pose(...FIGHT[i], 3)
-    shot(from)
+  fight(i: number, from = 'body') {
+    views.pose(...FIGHT[i], 3)
+    views.shot(from)
     return FIGHT[i].join(' ')
   },
 })

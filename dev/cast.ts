@@ -1,21 +1,29 @@
-// @ts-nocheck
+import { isMesh, isBone } from '../src/geometry.ts'
 import * as THREE from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { studio, materials } from './studio.ts'
+import { isRecord, finite } from '../src/data.ts'
 
-const gl = new THREE.WebGLRenderer({
-  canvas: document.getElementById('view'),
-  antialias: true,
-  preserveDrawingBuffer: true,
-})
+interface Sheet {
+  yaw?: number[]
+  h?: number
+  d?: number
+  fov?: number
+  cols?: number
+}
+interface Model {
+  g: THREE.Group
+  info: string[]
+  bones: number
+}
+
+function width(texture: THREE.Texture | null): number {
+  const image: unknown = texture?.image
+  return isRecord(image) && finite(image.width) ? image.width : 0
+}
+const { gl, scene } = studio(0x1c1e21, 0.55)
 gl.shadowMap.enabled = true
 gl.shadowMap.type = THREE.PCFSoftShadowMap
-gl.toneMapping = THREE.ACESFilmicToneMapping
-gl.autoClear = false
-const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x1c1e21)
-scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
-scene.environmentIntensity = 0.55
 const key = new THREE.DirectionalLight(0xfff0e0, 3.2)
 key.position.set(2.5, 4, 3.5)
 key.castShadow = true
@@ -33,23 +41,23 @@ floor.rotation.x = -Math.PI / 2
 floor.receiveShadow = true
 scene.add(floor)
 const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 60),
-  who = {},
+  who: Record<string, Model> = {},
   loader = new FBXLoader()
 
-window.load = async (n) => {
+const load = async (n: string) => {
   if (who[n]) return who[n]
   const g = await loader.loadAsync(`/raw/raw/bodies/${n}.fbx`),
-    info = []
+    info: string[] = []
   const box = new THREE.Box3().setFromObject(g),
     h = box.max.y - box.min.y,
     s = 1.8 / h
   g.scale.multiplyScalar(s)
   g.visible = false
   g.traverse((o) => {
-    if (!o.isMesh) return
+    if (!isMesh(o)) return
     o.castShadow = o.receiveShadow = true
     o.frustumCulled = false
-    const list = [].concat(o.material).map((m) => {
+    const list = materials(o).map((m) => {
       const p = new THREE.MeshStandardMaterial({
         name: m.name,
         map: m.map,
@@ -62,12 +70,9 @@ window.load = async (n) => {
         side: THREE.DoubleSide,
       })
       if (m.map) {
-        m.map.colorSpace = THREE.SRGBColorSpace
         m.map.anisotropy = 8
       }
-      info.push(
-        `${o.name}/${m.name} ${m.map?.image?.width || 0}px n${m.normalMap?.image?.width || 0} s${m.specularMap?.image?.width || 0}`,
-      )
+      info.push(`${o.name}/${m.name} ${width(m.map)}px n${width(m.normalMap)} s${width(m.specularMap)}`)
       return p
     })
     o.material = Array.isArray(o.material) ? list : list[0]
@@ -80,16 +85,16 @@ window.load = async (n) => {
     bones: (() => {
       let k = 0
       g.traverse((o) => {
-        if (o.isBone) k++
+        if (isBone(o)) k++
       })
       return k
     })(),
   })
 }
-window.show = async (names, { yaw = [0], h = 0.95, d = 6.2, fov = 22, cols } = {}) => {
-  const list = []
+const show = async (names: string[], { yaw = [0], h = 0.95, d = 6.2, fov = 22, cols }: Sheet = {}) => {
+  const list: [string, number][] = []
   for (const n of names) {
-    await window.load(n)
+    await load(n)
     for (const y of yaw) list.push([n, y])
   }
   gl.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -126,4 +131,4 @@ window.show = async (names, { yaw = [0], h = 0.95, d = 6.2, fov = 22, cols } = {
   })
   return names.map((n) => [n, who[n].bones, who[n].info.join('; ')])
 }
-window.ready = true
+Object.assign(window, { load, show, ready: true })

@@ -1,4 +1,10 @@
-// @ts-nocheck
+import type { Wardrobe } from '../src/fighter/shared/wardrobe.ts'
+import type { Fighter } from '../src/fighter/create.ts'
+import type { Vec3 } from '../src/math.ts'
+import type { Play } from '../src/anim/animator.ts'
+import { isRecord, isList, finite } from '../src/data.ts'
+import { readBake } from '../src/stage/bake.ts'
+import { frameSeconds, canvasOf } from './page.ts'
 import { createLight } from '../src/stage/light.ts'
 import * as THREE from 'three'
 import { createFighter } from '../src/fighter/create.ts'
@@ -16,8 +22,8 @@ const ask = new URLSearchParams(location.search),
   facing = +(ask.get('face') || 1),
   quality = ask.get('quality') || 'high',
   still = ask.has('still')
-const canvas = document.getElementById('view'),
-  gl = new THREE.WebGLRenderer({ canvas, antialias: false })
+const canvas = canvasOf(),
+  gl = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: still })
 gl.toneMapping = THREE.NoToneMapping
 gl.outputColorSpace = THREE.LinearSRGBColorSpace
 gl.shadowMap.enabled = true
@@ -42,16 +48,19 @@ const wall = new THREE.Mesh(
   }),
 )
 scene.add(floor, wall)
-let field = null
+let field = false
 async function hall() {
-  const get = (n, how) =>
-      fetch(`stage/${n}`)
-        .then((r) => (r.ok ? r[how]() : null))
-        .catch(() => null),
-    [raw, bake] = await Promise.all([get('field.bin', 'arrayBuffer'), get('bake.json', 'json')])
+  const get = <T>(n: string, read: (r: Response) => Promise<T>) =>
+    fetch('stage/' + n)
+      .then((r) => (r.ok ? read(r) : null))
+      .catch(() => null)
+  const [raw, bake] = await Promise.all([
+    get('field.bin', (r) => r.arrayBuffer()),
+    get('bake.json', async (r) => readBake(await r.json())),
+  ])
   return createLight({ raw, bake }).field
 }
-const LIGHT = {
+const LIGHT: Record<string, () => THREE.Light[]> = {
   film() {
     const key = lamp(0xfffaf4, 5.4, [2.4 * facing, 4.4, 4.4], true),
       back = lamp(0xffc79c, 1.6, [3.6 * facing, 2.2, -4.4]),
@@ -70,7 +79,7 @@ const LIGHT = {
     return [lamp(0xfff6ea, 6, [2.6 * facing, 2.2, -3.6], true), new THREE.HemisphereLight(0x8a97a8, 0x4a3324, 0.25)]
   },
 }
-function lamp(c, k, at, shadow) {
+function lamp(c: number, k: number, at: Vec3, shadow = false) {
   const l = new THREE.DirectionalLight(c, k)
   l.position.set(...at)
   if (shadow) {
@@ -84,10 +93,11 @@ function lamp(c, k, at, shadow) {
 }
 for (const l of LIGHT[ask.get('light') || 'film']()) {
   scene.add(l)
-  if (l.target) scene.add(l.target)
+  if (l instanceof THREE.DirectionalLight) scene.add(l.target)
 }
 
-const VIEWS = {
+export type View = [bone: string | null, at: Vec3, from: Vec3, fov: number]
+const VIEWS: Record<string, View> = {
   body: [null, [0, 1.02, 0], [2.6, 1.25, 5.2], 24],
   side: [null, [0, 1.02, 0], [0, 1.2, 6], 24],
   back: [null, [0, 1.02, 0], [-3.4, 1.4, 4.6], 24],
@@ -105,22 +115,36 @@ const VIEWS = {
   legs: ['shinR', [0, 0, 0], [1.4, 0.3, 2.0], 24],
   feet: ['footR', [0, 0, 0], [1.0, 0.45, 1.2], 24],
 }
-function own() {
+function wardrobe(value: unknown): value is Wardrobe {
+  if (!isRecord(value)) return false
+  return Object.entries(value).every(([name, part]) => {
+    if (!isRecord(part)) return false
+    if (name === 'sim') return Object.values(part).every((v) => isRecord(v) && Object.values(v).every(finite))
+    return Object.entries(part).every(([k, v]) => {
+      if (k === 'grow') return typeof v === 'boolean'
+      if (k === 'fine') return typeof v === 'string'
+      if (['fade', 'orm', 'fuzz', 'tone', 'tip'].includes(k)) return isList(v) && v.every(finite)
+      return finite(v)
+    })
+  })
+}
+function own(): Wardrobe {
   try {
-    return JSON.parse(ask.get('look') || '{}')
+    const data: unknown = JSON.parse(ask.get('look') || '{}')
+    if (!wardrobe(data)) throw new TypeError('Invalid clothing options')
+    return data
   } catch (e) {
-    console.error('look= is not JSON:', e.message)
+    console.error('Invalid look options', e)
     return {}
   }
 }
-let fighter,
-  anim,
-  now = { name: 'idle', t: 0, key: 'idle' },
-  x = 0,
+let fighter: Fighter,
+  anim: Animator,
+  now: Play & { live?: boolean } = { name: 'idle', t: 0, key: 'idle' },
   view = 'body',
-  custom = null
+  custom: View | null = null
 window.ready = (async () => {
-  const make = { mako: createMako, sable: createSable }[who]
+  const make = who === 'mako' ? createMako : who === 'sable' ? createSable : undefined
   fighter = make
     ? await make({ renderer: gl, quality })
     : await createFighter({
@@ -139,12 +163,15 @@ window.ready = (async () => {
   step(1 / 60)
   draw()
   Object.assign(window, { fighter, anim, scene, gl, post, cam, THREE })
+  addEventListener('resize', () => {
+    size()
+    if (still) draw()
+  })
   if (!still) {
     let last = performance.now()
-    const loop = (t) => {
-      step(Math.min(0.05, (t - last) / 1000))
+    const loop = (t: number) => {
+      step(frameSeconds(t, last))
       last = t
-      now.t += 0
       draw()
       requestAnimationFrame(loop)
     }
@@ -159,18 +186,17 @@ function size() {
   post.size(w, h)
   cam.aspect = w / h
 }
-addEventListener('resize', size)
-function step(dt, real = dt) {
+function step(dt: number, real = dt) {
   if (now.live) now.t += dt * 60
-  anim.play({ blend: 0, df: dt * 60, x: x * facing, y: now.y || 0, dt, ...now })
+  anim.play({ blend: 0, df: dt * 60, x: 0, y: now.y || 0, dt, ...now })
   fighter.setPose(anim.rig, facing, dt)
   fighter.update(dt, real)
   post.u.uTime.value += real
 }
 function draw() {
   const [bone, at, from, fov] = custom || VIEWS[view],
-    b = bone ? fighter.where(bone, [0, 0, 0]) : [x, 0, 0],
-    q = [b[0] + at[0] * facing, b[1] + at[1], b[2] + at[2]]
+    b = bone ? fighter.where(bone, [0, 0, 0]) : [0, 0, 0],
+    q: Vec3 = [b[0] + at[0] * facing, b[1] + at[1], b[2] + at[2]]
   cam.fov = fov
   cam.position.set(q[0] + from[0] * facing, bone ? q[1] + from[1] : from[1], q[2] + from[2])
   cam.lookAt(...q)
@@ -179,8 +205,8 @@ function draw() {
   post.motion?.cut()
   post.render(scene, cam)
 }
-Object.assign(window, {
-  shot(name, settle = 0) {
+export const views = {
+  shot(name: string | View, settle = 0): void {
     if (Array.isArray(name)) custom = name
     else {
       view = name
@@ -189,29 +215,29 @@ Object.assign(window, {
     for (let i = 0; i < settle; i++) step(1 / 60)
     draw()
   },
-  pose(name, t = 0, settle = 1) {
+  pose(name: string, t = 0, settle = 1): void {
     now = { name, t, key: name + t }
     for (let i = 0; i < settle; i++) step(1 / 60)
     draw()
   },
-  play(name, frames, from = 0) {
+  play(name: string, frames: number, from = 0): number {
     now = { name, t: from, key: name, live: true }
     for (let i = 0; i < frames; i++) step(1 / 60)
     draw()
     now.live = false
     return +now.t.toFixed(1)
   },
-  run(frames, dt = 1 / 60, real = dt) {
+  run(frames: number, dt = 1 / 60, real = dt): void {
     now.live = true
     for (let i = 0; i < frames; i++) step(dt, real)
     now.live = false
     draw()
   },
-  peek(e) {
+  peek(e?: string): void {
     fighter.peek(e)
     draw()
   },
-  time(n = 20) {
+  time(n = 20): string {
     const t = performance.now()
     for (let i = 0; i < n; i++) {
       step(1 / 60)
@@ -220,16 +246,26 @@ Object.assign(window, {
     gl.getContext().finish()
     return ((performance.now() - t) / n).toFixed(1) + ' ms'
   },
-})
-window.wound = (bone, off, kind, R, drops = 0, amp = [1, 1, 1, 1], t = [0, 0.3, 1]) => {
+}
+const wound = (
+  bone: string,
+  off: number[],
+  kind: number,
+  R: number,
+  drops = 0,
+  amp = [1, 1, 1, 1],
+  t = [0, 0.3, 1],
+) => {
   const w = fighter.wounds,
     p = fighter.where(bone, off),
     m = w.meet(p, -facing, 'solid')
+  if (!m) throw new Error('Wound misses ' + bone)
   w.stamp(kind, m.at, m.n, t, R, amp)
   if (drops) w.well(m.s, m.at, drops, 1)
   return m.at.map((x) => +x.toFixed(3))
 }
-window.strike = (bone = 'head', power = 1, kind = 'heavy', off = [0, 0.06, 0]) => {
+const strike = (bone = 'head', power = 1, kind = 'heavy', off = [0, 0.06, 0]) => {
   const p = fighter.where(bone, off)
   fighter.hurt({ at: p, dir: -facing, power, kind })
 }
+Object.assign(window, views, { wound, strike })

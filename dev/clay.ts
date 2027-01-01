@@ -1,16 +1,17 @@
-// @ts-nocheck
+import { isSkinnedMesh } from '../src/geometry.ts'
+import type { World } from '../src/view/world.ts'
 import * as THREE from 'three'
 
 const LOOK = {
   sable: { skin: 0xd9a88a, cloth: 0x2f6f96, top: 1.455, arm: 0.185 },
   mako: { skin: 0xc98f6a, cloth: 0x8a4a22, top: 1.17, arm: 9 },
 }
-export function clay(world, { stage = false } = {}) {
+export function clay(world: World, { stage = false } = {}): void {
   const { scene, cast } = world
   for (const h of cast)
     h.body.group.traverse((o) => {
-      if (!o.isSkinnedMesh || /eye|hair/i.test(o.material.name)) return
-      const L = LOOK[h.who],
+      if (!isSkinnedMesh(o) || !(o.material instanceof THREE.Material) || /eye|hair/i.test(o.material.name)) return
+      const L = LOOK[h.who === 'mako' ? 'mako' : 'sable'],
         p = o.geometry.attributes.position,
         c = new Float32Array(p.count * 3),
         skin = new THREE.Color(L.skin),

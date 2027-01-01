@@ -1,28 +1,44 @@
-// @ts-nocheck
+import { keysOf } from './trailer-round.ts'
 import { startDaze } from '../src/sim/ending.ts'
 import { beginMove } from '../src/sim/attack.ts'
-import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
-import { CINEMA_RECORDED } from '../src/sim/moves.ts'
-import { createAI } from '../src/game/ai.ts'
 import { version } from '../package.json'
+
+type Display = 'none' | 'hud' | 'title'
+export type Cut = [from: number, to: number]
+interface Piece {
+  len: number
+  see: Display
+  cuts?: Cut[]
+  start(): void | Promise<void>
+  rate?(frame: number): number
+  each?(frame: number): void
+}
+interface Playback {
+  P: Piece
+  cuts: Cut[]
+  cut: number
+  i: number
+  at: number
+  late: number
+}
+await window.ready
+const { game, world } = window
 
 export const PIC = 1 / 60,
   BAR = 100
-const view = document.getElementById('view'),
-  ui = document.getElementById('ui'),
-  look = document.head.appendChild(document.createElement('style'))
+const look = document.head.appendChild(document.createElement('style'))
 const wake = () => {
   if (game.paused) game.flow.resume()
 }
-const waitFor = async (what, most = 200) => {
+const waitFor = async (what: () => boolean, most = 200) => {
   for (let i = 0; i < most && !what(); i++) {
-    film(2)
+    window.film(2)
     await new Promise((r) => setTimeout(r, 15))
   }
   return what()
 }
-const show = (what) => {
+const show = (what: Display) => {
   look.textContent =
     {
       none: '#ui{opacity:0!important}',
@@ -30,7 +46,7 @@ const show = (what) => {
       title: '#ui .menu,#ui .speaker,#ui .hint,#ui .note{opacity:0!important}',
     }[what] || ''
 }
-const quiet = (n, rate = 1) => {
+const quiet = (n: number, rate = 1) => {
   const draw = world.render
   world.render = () => {}
   for (let i = 0; i < n; i++) {
@@ -39,7 +55,7 @@ const quiet = (n, rate = 1) => {
   }
   world.render = draw
 }
-const place = (x0, x1, meter = 3) => {
+const place = (x0: number, x1: number, meter = 3) => {
   game.begin({ who: ['sable', 'mako'], hands: [null, null], rules: {} })
   const m = game.match
   m.start(1)
@@ -55,26 +71,11 @@ const place = (x0, x1, meter = 3) => {
   return m
 }
 
-function keysOf(seed, levels) {
-  const m = new Match('sable', 'mako', { send() {} }, { finishers: false, scenes: CINEMA_RECORDED }),
-    P = createAI({ who: 'sable', level: levels[0], seed: seed * 2 + 1 }),
-    Q = createAI({ who: 'mako', level: levels[1], seed: seed * 7 + 3 }),
-    keys = []
-  m.start(1)
-  m.fight()
-  for (let i = 0; i < 4200 && m.phase === 'fight'; i++) {
-    const a = P.read(m.f[0], m.f[1], m),
-      b = Q.read(m.f[1], m.f[0], m)
-    keys.push([a, b])
-    m.step(a, b)
-  }
-  return keys
-}
-function replay(seed, levels, from, lead = 80) {
+function replay(seed: number, levels: [number, number], from: number, lead = 80) {
   if (game.free) throw new Error('Trailer replays need the recorded cast. See docs/MOCAP.md.')
   const keys = keysOf(seed, levels)
   let i = 0
-  const hand = (s) => ({
+  const hand = (s: number) => ({
     read: () => {
       const k = keys[i]?.[s] ?? 0
       if (s) i++
@@ -93,8 +94,8 @@ function replay(seed, levels, from, lead = 80) {
   wake()
   quiet(lead)
 }
-async function finisher(side, pick, x0 = -0.9, x1 = 0.9) {
-  await Promise.all(world.cast.map((h) => h.body.inside?.preload?.()))
+async function finisher(side: number, pick: number, x0 = -0.9, x1 = 0.9) {
+  await Promise.all(world.cast.flatMap((h) => (h.mocap ? [h.body.inside.preload()] : [])))
   game.begin({ who: ['sable', 'mako'], hands: [null, null], rules: {} })
   const m = game.match
   m.start(3)
@@ -116,7 +117,7 @@ async function titled() {
   await waitFor(() => game.flow.place === 'title', 40)
   quiet(10)
 }
-const spring = (t, f = 2.2, z = 0.82) => {
+const spring = (t: number, f = 2.2, z = 0.82) => {
   if (t <= 0) return 0
   const w = 6.2832 * f,
     d = w * Math.sqrt(1 - z * z)
@@ -124,25 +125,27 @@ const spring = (t, f = 2.2, z = 0.82) => {
 }
 const box = document.body.appendChild(document.createElement('div'))
 box.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;color:#f1f0ed'
-const text = (id, css) =>
-  box.querySelector(`#${id}`) ||
-  Object.assign(box.appendChild(document.createElement('div')), {
-    id,
-    style: `position:absolute;white-space:nowrap;${css}`,
-  })
-const at = (e, words, t, from) => {
+function text(id: string, css: string): HTMLElement {
+  const existing = box.querySelector('#' + id)
+  if (existing instanceof HTMLElement) return existing
+  const node = box.appendChild(document.createElement('div'))
+  node.id = id
+  node.style.cssText = 'position:absolute;white-space:nowrap;' + css
+  return node
+}
+const at = (e: HTMLElement, words: string, t: number, from: [number, number]) => {
   const k = spring(t)
   e.textContent = words
-  e.style.opacity = Math.max(0, Math.min(1, t * 9))
+  e.style.opacity = String(Math.max(0, Math.min(1, t * 9)))
   e.style.transform = `translate(${from[0] * (1 - k)}vw, ${from[1] * (1 - k)}vw)`
 }
 const BIG = 'font:800 8.6vw/1 "LR Display",sans-serif;letter-spacing:.005em;text-shadow:0 .1vw .5vw #0009',
   SMALL = 'font:560 1.7vw/1.25 "LR Text",sans-serif;text-shadow:0 .1vw .4vw #000c'
-function tag(name, line, i) {
+function tag(name: string, line: string, i: number) {
   at(text('name', `left:4.4vw;bottom:7.6vw;${BIG}`), name, (i - 3) * PIC, [-5, 0])
   at(text('line', `left:4.7vw;bottom:4.8vw;${SMALL};font-size:2vw`), line, (i - 9) * PIC, [-4, 0])
 }
-function lines(i) {
+function lines(i: number) {
   at(
     text('one', `left:4.6vw;bottom:12.4vw;font:700 4.4vw/1 "LR Display",sans-serif;text-shadow:0 .1vw .5vw #0009`),
     'Play it free in your browser',
@@ -162,7 +165,7 @@ function lines(i) {
     [0, 1.6],
   )
 }
-export const PIECES = {
+export const PIECES: Record<string, Piece> = {
   hook: {
     len: 1.5 * BAR,
     see: 'none',
@@ -312,35 +315,39 @@ export const ORDER = [
   'end',
 ]
 
-let now = null
+let playing: Playback | null = null
+function current() {
+  if (!playing) throw new Error('Begin a trailer piece before playing it')
+  return playing
+}
 const RING = 0.5
-window.trailer = {
+const trailer = {
   ORDER,
   PIECES,
   BAR,
-  async begin(name) {
-    const P = PIECES[name],
-      cuts = P.cuts || [[0, P.len]]
+  async begin(name: string) {
+    const P = PIECES[name]
+    if (!Object.hasOwn(PIECES, name)) throw new Error('Unknown trailer piece ' + name)
+    const cuts: Cut[] = P.cuts || [[0, P.len]]
     show(P.see)
-    await P.start?.()
-    now = { P, name, cuts, cut: 0, i: 0, at: 0, late: 0 }
+    await P.start()
+    playing = { P, cuts, cut: 0, i: 0, at: cuts[0][0], late: 0 }
     if (cuts[0][0]) quiet(cuts[0][0])
-    now.at = cuts[0][0]
     await this.listen()
     return cuts.reduce((n, [a, b]) => n + b - a, 0)
   },
   listen: () => {
-    now.late = 0
+    current().late = 0
     return window.sound.record({ seconds: 16, without: ['music'] })
   },
   async heard() {
-    const wav = await window.sound.recorded({ tail: now.late + RING })
-    return btoa(
-      [...new Uint8Array(await new Response(wav).arrayBuffer())].reduce((s, b) => s + String.fromCharCode(b), ''),
-    )
+    const wav = await window.sound.recorded({ tail: current().late + RING })
+    if (!(wav instanceof ArrayBuffer)) throw new Error('Missing trailer sound')
+    return btoa([...new Uint8Array(wav)].reduce((s, b) => s + String.fromCharCode(b), ''))
   },
   next() {
-    const { P, cuts } = now
+    const now = current(),
+      { P, cuts } = now
     if (now.at >= cuts[now.cut][1]) return true
     wake()
     P.each?.(now.i)
@@ -352,7 +359,8 @@ window.trailer = {
     return false
   },
   async jump() {
-    const c = now.cuts[++now.cut]
+    const now = current(),
+      c = now.cuts[++now.cut]
     if (!c) return false
     quiet(c[0] - now.at)
     now.at = c[0]
@@ -360,5 +368,10 @@ window.trailer = {
     return true
   },
 }
-await window.ready
+declare global {
+  interface Window {
+    trailer: typeof trailer
+  }
+}
+window.trailer = trailer
 wake()

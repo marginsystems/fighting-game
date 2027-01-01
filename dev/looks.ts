@@ -1,42 +1,39 @@
-// @ts-nocheck
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
 
+import { canvasOf, context, controls, hiddenUI, recorded, silent } from './page.ts'
+import { inspect, initial, type View } from './inspection.ts'
+import type { SceneClip } from '../src/cinema/overrides.ts'
+
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
-  paper = document.getElementById('sheet'),
-  pen = paper.getContext('2d'),
-  events = createEvents(),
-  none = new Proxy(function () {}, { get: () => none, apply: () => none }),
-  RAD = Math.PI / 180
+  canvas = canvasOf(),
+  paper = canvasOf('sheet'),
+  pen = context(paper),
+  events = createEvents()
+
 const world = await createWorld({ canvas, quality: ask.get('quality') || 'high' }),
-  game = createGame({ world, ui: none, audio: none, events, input: { read: () => 0, together: false } })
+  game = createGame({ world, ui: hiddenUI(), audio: silent, events, input: controls() })
 world.listen(events)
 game.begin({ who: world.cast.map((c) => c.who), hands: [0, 1].map(() => ({ read: () => 0 })) })
 const m = game.match
 m.start(1)
 m.fight()
-const VIEWS = {
-  face: ['head', [0.02, 0.08, 0], 0.62, 30],
-  head: ['head', [0, 0.06, 0], 0.95, 30],
-  chest: ['chest', [0, 0.05, 0], 1.25, 32],
-  back: ['chest', [0, 0.05, 0], 1.3, 32],
-  waist: ['root', [0, 0.05, 0], 1.2, 32],
-  handR: ['handR', [0, 0, 0], 0.55, 30],
-  handL: ['handL', [0, 0, 0], 0.55, 30],
-  legs: ['shinR', [0, 0.12, 0], 1.5, 32],
-  foot: ['footR', [0, 0.08, 0], 0.8, 30],
-  body: ['root', [0, -0.02, 0], 3.4, 32],
-  fight: [null, [0, 1.05, 0], 5, 32],
+interface Placement {
+  x?: number[]
+  poses?: Partial<SceneClip>[]
+  steps?: number
+  turn?: boolean
 }
-let seen = null,
-  clock = 0
+interface Shot extends View, Omit<Placement, 'poses'> {
+  alone?: boolean
+}
+let seen = initial()
 world.director.film(() => seen, 0)
-function place({ x = [-0.65, 0.65], poses = [], steps = 6, turn = false }) {
+function place({ x = [-0.65, 0.65], poses = [], steps = 6, turn = false }: Placement) {
   const over = [0, 1].map((i) => ({
     name: 'idle',
-    t: 40 + i * 50 + clock,
+    t: 40 + i * 50,
     key: 'looks' + i,
     blend: 0,
     y: 0,
@@ -50,40 +47,22 @@ function place({ x = [-0.65, 0.65], poses = [], steps = 6, turn = false }) {
   })
   for (let k = 0; k < steps; k++) world.update(m, 1, 1, 1 / 60, 1 / 60, over)
 }
-window.shot = (
-  who,
-  view = 'body',
-  { yaw = 0, pitch = 4, d, fov, clip, t, pic, alone = true, x, at: off, steps = 6, turn = false } = {},
-) => {
-  const [bone, o, dist, lens] = VIEWS[view],
-    h = world.cast[who],
-    poses = []
+const shot = (who: number, view = 'body', options: Shot = {}) => {
+  const { clip, t, pic, alone = true, x, steps = 6, turn = false } = options
+  const h = world.cast[who],
+    poses: Partial<SceneClip>[] = []
   if (clip) poses[who] = { name: clip, t: t ?? 0, ...(pic === undefined ? {} : { pic }) }
   const spot = x || (alone ? (who ? [-6, 0] : [0, 6]) : [-0.65, 0.65]).map((v) => (turn ? -v : v))
-  seen ||= { eye: [0, 1, 5], at: [0, 1, 0], fov: 32, roll: 0 }
   place({ x: spot, poses, steps, turn })
-  const p = bone ? h.body.where(bone) : [(spot[0] + spot[1]) / 2, 0, 0],
-    a = [p[0] + (off || o)[0] * h.face, p[1] + (off || o)[1], p[2] + (off || o)[2]],
-    D = d || dist,
-    X = yaw * RAD,
-    Y = pitch * RAD
-  seen = {
-    eye: [
-      a[0] + Math.sin(X) * Math.cos(Y) * D * h.face,
-      Math.max(0.05, a[1] + Math.sin(Y) * D),
-      a[2] + Math.cos(X) * Math.cos(Y) * D,
-    ],
-    at: a,
-    fov: fov || lens,
-    roll: 0,
-  }
+  const result = inspect(h, view, options, (spot[0] + spot[1]) / 2)
+  seen = result.shot
   place({ x: spot, poses, steps: 2, turn })
   world.post.motion?.cut()
   world.render()
   world.render()
-  return p.map((q) => +q.toFixed(3))
+  return result.point
 }
-window.sheet = (list, { cols = 4, crop = 1 } = {}) => {
+const sheet = (list: Parameters<typeof shot>[], { cols = 4, crop = 1 } = {}) => {
   const W = innerWidth,
     H = innerHeight,
     rows = Math.ceil(list.length / cols),
@@ -107,14 +86,14 @@ window.sheet = (list, { cols = 4, crop = 1 } = {}) => {
   })
   return list.length
 }
-window.plain = () => {
+const plain = () => {
   paper.style.display = 'none'
   document.querySelectorAll('b').forEach((b) => b.remove())
 }
-window.cost = async (n = 12, rounds = 14) => {
+const cost = async (n = 12, rounds = 14) => {
   const gl = world.gl.getContext(),
     px = new Uint8Array(4),
-    show = (on) => {
+    show = (on: boolean) => {
       for (const h of world.cast) h.body.group.visible = on
     },
     run = () => {
@@ -126,20 +105,28 @@ window.cost = async (n = 12, rounds = 14) => {
       return (performance.now() - t) / n
     },
     best = [99, 99]
-  for (let r = 0; r < rounds; r++)
-    for (const k of [0, 1]) {
-      show(!k)
-      world.render()
-      best[k] = Math.min(best[k], run())
-      await new Promise((f) => setTimeout(f, 30))
-    }
-  show(true)
+  const visible = world.cast.map((h) => h.body.group.visible)
+  try {
+    for (let r = 0; r < rounds; r++)
+      for (const k of [0, 1]) {
+        show(!k)
+        world.render()
+        best[k] = Math.min(best[k], run())
+        await new Promise((f) => setTimeout(f, 30))
+      }
+  } finally {
+    world.cast.forEach((h, i) => {
+      h.body.group.visible = visible[i]
+    })
+  }
   return { all: +best[0].toFixed(2), withoutFighters: +best[1].toFixed(2), fighters: +(best[0] - best[1]).toFixed(2) }
 }
-window.swap = async (who, url) => {
-  const h = world.cast[who],
+const swap = async (who: number, url: string) => {
+  const h = recorded(world.cast[who]),
     old = h.body,
-    { loadActor, MocapBody } = await import('../src/fighter/mixamo.ts'),
+    parent = old.group.parent
+  if (!parent) throw new Error('Fighter missing from the scene')
+  const { loadActor, MocapBody } = await import('../src/fighter/mixamo.ts'),
     { dressActor } = await import('../src/fighter/outfit.ts'),
     start = performance.now()
   const actor = await loadActor('/' + url, { tall: old.actor.tall, takes: () => h.anim.takes }),
@@ -150,14 +137,14 @@ window.swap = async (who, url) => {
       h.anim,
       await dressActor({ who: h.who, renderer: world.gl, quality: old.quality }),
     )
-  old.group.parent.add(body.group)
+  parent.add(body.group)
   world.post.motion?.drop(old.group)
   old.dispose()
   h.body = body
+  h.bone = (name) => body.where(name)
   world.post.motion?.add(body.group)
   return { read: Math.round(read - start), made: Math.round(performance.now() - read), joints: actor.bones.length }
 }
 world.size(innerWidth, innerHeight, 1)
 shot(0, 'fight', { alone: false })
-Object.assign(window, { world, game, m, THREE: await import('three') })
-window.ready = true
+Object.assign(window, { world, game, m, THREE: await import('three'), shot, sheet, plain, cost, swap, ready: true })

@@ -1,4 +1,9 @@
-// @ts-nocheck
+import { isMesh } from '../src/geometry.ts'
+import { frameSeconds, canvasOf, element, context, controls, hiddenUI, silent, immediate, shortcut } from './page.ts'
+import type { EventName } from '../src/events.ts'
+import type { World } from '../src/view/world.ts'
+import type { Game } from '../src/game/game.ts'
+import type { Vec3 } from '../src/math.ts'
 import * as THREE from 'three'
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
@@ -8,22 +13,19 @@ import { IN } from '../src/sim/limits.ts'
 import { fireBench } from './fire.ts'
 
 const ask = new URLSearchParams(location.search),
-  canvas = document.getElementById('view'),
+  canvas = canvasOf(),
   events = createEvents(),
-  held = [0, 0]
-const quiet = new Proxy(function () {}, {
-  get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : quiet),
-  apply: () => undefined,
-})
-let world,
-  game,
   pair = ask.get('pair')?.split(',') || ['mako', 'sable'],
+  held = [0, 0]
+let fire: ReturnType<typeof fireBench>,
+  world: World,
+  game: Game,
   slowest = 1
 
 function hall() {
   const g = new THREE.Group(),
     c = document.createElement('canvas'),
-    k = c.getContext('2d')
+    k = context(c)
   c.width = c.height = 1024
   k.fillStyle = '#4b4b4d'
   k.fillRect(0, 0, 1024, 1024)
@@ -71,7 +73,7 @@ function hall() {
   )
   floor.receiveShadow = true
   const w = document.createElement('canvas'),
-    o = w.getContext('2d')
+    o = context(w)
   w.width = 1024
   w.height = 512
   o.fillStyle = '#232324'
@@ -124,7 +126,7 @@ function hall() {
   return g
 }
 
-function place(a, b, gap = 1.1, at = 0) {
+function place(_a: number, _b: number, gap = 1.1, at = 0) {
   game.begin({ who: pair })
   const m = game.match
   m.start(1)
@@ -154,15 +156,29 @@ const dot = new Uint8Array(4),
     return game.match.f.map((f) => [f.state, f.move, Math.round(f.hp)])
   }
 
-async function strike(who, move, how = {}) {
-  const n = act(who, move, how, 0)
-  return act(who, move, how, n)
+interface Strike {
+  gap?: number
+  at?: number
+  guard?: 'back' | 'parry'
+  dead?: boolean
+  counter?: boolean
+  air?: boolean
+  until?: EventName[]
+  ahead?: number
+  max?: number
+}
+function strike(who: string, move: string, how: Strike = {}) {
+  return immediate(() => {
+    const n = act(who, move, how, 0)
+    if (typeof n !== 'number') throw new Error('Contact timing unavailable')
+    return act(who, move, how, n)
+  })
 }
 function act(
-  who,
-  move,
-  { gap, at = 0, guard, dead, counter, air, until = ['hit', 'block', 'parry'], ahead = 0, max = 90 },
-  known,
+  who: string,
+  move: string,
+  { gap, at = 0, guard, dead, counter, air, until = ['hit', 'block', 'parry'], ahead = 0, max = 90 }: Strike,
+  known: number,
 ) {
   const side = pair.indexOf(who),
     d = game.match.f[side].d.moves[move],
@@ -217,36 +233,40 @@ const alone = (on = true) => {
   return on
 }
 
-const look = (at, d = 3, yaw = 0, pitch = 2) => {
+const look = (at: Vec3 | null, d = 3, yaw = 0, pitch = 2) => {
   const c = world.director
   if (at) c.play([[0, { at, d, yaw, pitch }]])
   else c.stop(0)
 }
 
+let mask: HTMLCanvasElement | undefined
 const cover = () => {
-  const c = (cover.c ??= Object.assign(document.createElement('canvas'), { width: 192, height: 108 })),
-    k = c.getContext('2d', { willReadFrequently: true }),
-    see = (on) => {
-      world.fx.group.traverse((o) => {
-        if (o.isMesh) {
-          if (on) o.layers.mask = o.userData.see
-          else {
-            o.userData.see = o.layers.mask
-            o.layers.set(31)
-          }
+  const c = (mask ??= Object.assign(document.createElement('canvas'), { width: 192, height: 108 })),
+    k = c.getContext('2d', { willReadFrequently: true })
+  if (!k) throw new Error('2D context unavailable')
+  const layers = new Map<THREE.Mesh, number>(),
+    powers = new Map<THREE.PointLight, number>()
+  const see = (on: boolean) => {
+    world.fx.group.traverse((o) => {
+      if (isMesh(o)) {
+        if (on) o.layers.mask = layers.get(o) ?? o.layers.mask
+        else {
+          layers.set(o, o.layers.mask)
+          o.layers.set(31)
         }
-        if (o.isPointLight) {
-          if (on) o.intensity = o.userData.was
-          else {
-            o.userData.was = o.intensity
-            o.intensity = 0
-          }
+      }
+      if (o instanceof THREE.PointLight) {
+        if (on) o.intensity = powers.get(o) ?? o.intensity
+        else {
+          powers.set(o, o.intensity)
+          o.intensity = 0
         }
-      })
-      world.render()
-      k.drawImage(canvas, 0, 0, 192, 108)
-      return k.getImageData(0, 0, 192, 108).data
-    }
+      }
+    })
+    world.render()
+    k.drawImage(canvas, 0, 0, 192, 108)
+    return k.getImageData(0, 0, 192, 108).data
+  }
   const a = see(false),
     b = see(true)
   let n = 0
@@ -255,8 +275,11 @@ const cover = () => {
   return +(n / (192 * 108)).toFixed(3)
 }
 
-const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
-  KEYS = {
+let chain = false,
+  rain = 0,
+  gore = 0
+const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' } as const,
+  KEYS: Record<string, [string, () => unknown]> = {
     1: ['light', () => strike('sable', 'A')],
     2: ['solid', () => strike('mako', 'A')],
     3: ['heavy', () => strike('mako', 'B')],
@@ -273,7 +296,7 @@ const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
     a: ['armour', () => world.fx.hit({ ...POINT, kind: 'heavy', armor: true })],
     k: ['blades', () => strike('sable', 'S', { until: ['shot'] })],
     w: ['floor wave', () => strike('mako', 'dS', { gap: 2.6, until: ['shot'] })],
-    u: ['burst', () => world.fx.burst({ x: 0, y: 1.2 })],
+    u: ['burst', () => world.fx.burst({ x: 0, y: 1.2, look: '' })],
     l: ['land', () => world.fx.dust({ x: 0, power: 1, kind: 'land' })],
     d: ['dash', () => world.fx.dust({ x: 0, dir: -1, power: 0.6, kind: 'dash' })],
     q: ['blood', () => world.fx.blood({ at: [0.3, 1.4, 0.1], dir: 1, power: 1 })],
@@ -281,8 +304,8 @@ const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
     v: [
       'chain, off',
       () => {
-        KEYS.v.n = !KEYS.v.n
-        world.fx.lash(KEYS.v.n, [-0.8, 1.25, 0.2], [1.2, 1.15, 0.1])
+        chain = !chain
+        world.fx.lash(chain, [-0.8, 1.25, 0.2], [1.2, 1.15, 0.1])
       },
     ],
     m: ['beam', () => world.fx.beam([-1.4, 0.4, 0], [1.2, 1.9, 0])],
@@ -292,7 +315,7 @@ const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
     r: [
       'rain, hangs, off',
       () => {
-        const n = (KEYS.r.n = ((KEYS.r.n || 0) + 1) % 3)
+        const n = (rain = ((rain || 0) + 1) % 3)
         if (n) world.fx.rain(n - 1, { amount: 1, red: 0 })
         else world.fx.rain(false)
       },
@@ -300,12 +323,12 @@ const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
     g: [
       'blood on, low, off',
       () => {
-        const n = (KEYS.g.n = ((KEYS.g.n || 0) + 1) % 3)
-        world.fx.gore = ['full', 'low', 'off'][n]
+        const n = (gore = ((gore || 0) + 1) % 3)
+        world.fx.gore = (['full', 'low', 'off'] as const)[n]
       },
     ],
-    h: ['ball of fire', () => window.throwFire('sable')],
-    j: ['two balls meet', () => window.throwFire('sable', { both: true })],
+    h: ['ball of fire', () => fire.throwFire('sable')],
+    j: ['two balls meet', () => fire.throwFire('sable', { both: true })],
     x: ['clean', () => world.fx.clear(true)],
   }
 window.ready = (async () => {
@@ -317,16 +340,17 @@ window.ready = (async () => {
   }
   game = createGame({
     world,
-    ui: quiet,
-    audio: quiet,
+    ui: hiddenUI(),
+    audio: silent,
     events,
-    input: { read: (i) => held[i], keys: () => ({}), label: () => '' },
+    input: controls(held),
   })
   game.begin({ who: pair })
   const fit = () => world.size(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5))
   fit()
   addEventListener('resize', fit)
   place(0, 0, 1.3)
+  fire = fireBench({ game, world, place, film, held })
   Object.assign(
     window,
     {
@@ -340,24 +364,24 @@ window.ready = (async () => {
       alone,
       look,
       cover,
-      call: (k) => KEYS[k][1](),
+      call: (k: string) => KEYS[k][1](),
       fx: world.fx,
       info: () => {
         const n = world.gl.info
         let calls = 0
         world.fx.group.traverse((o) => {
-          if (o.isMesh && o.visible) calls++
+          if (isMesh(o) && o.visible) calls++
         })
-        return { calls, all: n.render.calls, programs: n.programs.length }
+        return { calls, all: n.render.calls, programs: n.programs?.length ?? 0 }
       },
     },
-    fireBench({ game, world, place, film, held }),
+    fire,
   )
   if (ask.has('still')) {
     film(2)
     return true
   }
-  document.getElementById('keys').innerHTML =
+  element('keys').innerHTML =
     Object.entries(KEYS)
       .map(([k, v]) => `<b>${k}</b> ${v[0]}`)
       .join(' &nbsp; ') + ' &nbsp; <b>Space</b> slower'
@@ -367,11 +391,11 @@ window.ready = (async () => {
       slowest = slowest > 0.2 ? slowest / 2 : 1
       return
     }
-    KEYS[e.key.toLowerCase()]?.[1]()
+    shortcut(KEYS[e.key.toLowerCase()]?.[1])
   })
   let t0 = performance.now()
-  const loop = (t) => {
-    game.tick(Math.min(0.05, (t - t0) / 1000) * slowest)
+  const loop = (t: number) => {
+    game.tick(frameSeconds(t, t0) * slowest)
     t0 = t
     requestAnimationFrame(loop)
   }

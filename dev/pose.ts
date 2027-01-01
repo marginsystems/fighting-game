@@ -1,6 +1,9 @@
-// @ts-nocheck
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import type { Pose } from '../src/anim/pose.ts'
+import type { Fighter } from '../src/fighter/create.ts'
+import { RAD, type Vec3 } from '../src/math.ts'
+import { studio } from './studio.ts'
+import { report } from './page.ts'
 import { Animator } from '../src/anim/animator.ts'
 import { Clip } from '../src/anim/clip.ts'
 import * as MAKO from '../src/anim/mako.ts'
@@ -9,16 +12,27 @@ import { createMako } from '../src/fighter/mako/index.ts'
 import { createSable } from '../src/fighter/sable/index.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
 
-const canvas = document.getElementById('view'),
-  gl = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+interface View {
+  from?: string
+  x?: number
+  y?: number
+  yaw?: number
+  pitch?: number
+  d?: number
+  on?: string
+  h?: number
+  fov?: number
+  cols?: number
+  n?: number
+  at?: number[]
+  views?: number[]
+}
+type Frame = [who: string, clip: string, t: number, view?: View]
+type Label = [x: number, y: number, text: string]
+const { gl, scene } = studio(0x3a3d41, 0.45)
 gl.shadowMap.enabled = true
 gl.shadowMap.type = THREE.PCFSoftShadowMap
 gl.toneMapping = THREE.NeutralToneMapping
-gl.autoClear = false
-const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x3a3d41)
-scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
-scene.environmentIntensity = 0.45
 const sun = new THREE.DirectionalLight(0xffffff, 2.6)
 sun.position.set(2.5, 5, 4)
 sun.castShadow = true
@@ -36,13 +50,15 @@ scene.add(floor)
 const grid = new THREE.GridHelper(12, 48, 0x222426, 0x4a4d51)
 grid.position.y = 0.001
 scene.add(grid)
-const cast = {},
+const cast: Record<string, { body: Fighter; anim: Animator }> = {},
   LIB = { mako: MAKO, sable: SABLE }
 window.ready = Promise.all(
-  [
-    ['mako', createMako],
-    ['sable', createSable],
-  ].map(async ([who, make]) => {
+  (
+    [
+      ['mako', createMako],
+      ['sable', createSable],
+    ] as const
+  ).map(async ([who, make]) => {
     const body = await make({ renderer: gl, quality: 'high' })
     body.group.visible = false
     scene.add(body.group)
@@ -50,7 +66,7 @@ window.ready = Promise.all(
   }),
 ).then(() => true)
 
-function pose(who, clip, t, { from = 'right', x = 0, y = 0 } = {}) {
+function pose(who: string, clip: string, t: number, { from = 'right', x = 0, y = 0 }: View = {}) {
   const c = cast[who]
   c.anim.cut()
   c.anim.play({ name: clip, t, key: clip, x, y, slide: true })
@@ -66,7 +82,7 @@ const hitBox = new THREE.LineSegments(
 hitBox.renderOrder = 9
 hitBox.visible = false
 scene.add(hitBox)
-function showBox(who, clip, t, side) {
+function showBox(who: string, clip: string, t: number, side: number) {
   const m = FIGHTERS[who].moves[clip],
     h = m?.hits?.find((x) => t >= x.from - 1.01 && t <= x.to + 0.01)
   hitBox.visible = !!h
@@ -76,13 +92,13 @@ function showBox(who, clip, t, side) {
     hitBox.scale.set(Math.max(0.01, c - a), Math.max(0.01, d - b), 1)
   }
 }
-function draw(who, clip, t, box, o = {}) {
+function draw(who: string, clip: string, t: number, box: [number, number, number, number], o: View = {}) {
   const c = pose(who, clip, t, o)
   for (const k in cast) cast[k].body.group.visible = k === who
-  const yaw = ((o.yaw || 0) * Math.PI) / 180,
-    pitch = ((o.pitch ?? 3) * Math.PI) / 180,
+  const yaw = (o.yaw || 0) * RAD,
+    pitch = (o.pitch ?? 3) * RAD,
     d = o.d ?? 7.6,
-    at = o.on ? c.body.where(o.on) : [0, o.h ?? 1.02, 0]
+    at: Vec3 = o.on ? c.body.where(o.on) : [0, o.h ?? 1.02, 0]
   cam.fov = o.fov ?? 20
   cam.aspect = box[2] / box[3]
   cam.position.set(
@@ -106,7 +122,7 @@ function size() {
   gl.setClearColor(0x26282b)
   gl.clear()
 }
-const tag = (list) => {
+const tag = (list: Label[]) => {
   document.querySelectorAll('b').forEach((b) => b.remove())
   for (const [x, y, s] of list) {
     const b = document.createElement('b')
@@ -116,14 +132,14 @@ const tag = (list) => {
   }
 }
 
-window.board = async (list, o = {}) => {
+const board = async (list: Frame[], o: View = {}) => {
   await window.ready
   size()
   const cols = o.cols || Math.min(6, list.length),
     rows = Math.ceil(list.length / cols),
     w = Math.floor(innerWidth / cols),
     h = Math.floor(innerHeight / rows),
-    tags = []
+    tags: Label[] = []
   list.forEach(([who, clip, t, more], i) => {
     const cx = i % cols,
       cy = Math.floor(i / cols)
@@ -133,16 +149,20 @@ window.board = async (list, o = {}) => {
   tag(tags)
   return list.length
 }
-window.sheet = async (who, clip, o = {}) => {
+const sheet = async (who: string, clip: string, o: View = {}) => {
   await window.ready
   const end = cast[who].anim.clips[clip].end,
     n = o.n || 12
   return board(
-    (o.at || Array.from({ length: n }, (_, i) => +((end * i) / (n - 1)).toFixed(1))).map((t) => [who, clip, t]),
+    (o.at || Array.from({ length: n }, (_, i) => +((end * i) / Math.max(1, n - 1)).toFixed(1))).map((t) => [
+      who,
+      clip,
+      t,
+    ]),
     o,
   )
 }
-window.test = async (who, defs, o = {}) => {
+const test = async (who: string, defs: Pose[], o: View = {}) => {
   await window.ready
   const a = cast[who].anim,
     views = o.views || [0]
@@ -158,15 +178,15 @@ window.test = async (who, defs, o = {}) => {
         },
         a.poses,
       )
-      return views.map((yaw) => [who, 'try' + i, 0, { yaw }])
+      return views.map((yaw): Frame => [who, 'try' + i, 0, { yaw }])
     }),
     o,
   )
 }
-window.rows = async (who, names, o = {}) => {
+const rows = async (who: string, names: string[], o: View = {}) => {
   await window.ready
   const n = o.n || 8,
-    list = names.flatMap((clip) => {
+    list = names.flatMap((clip): Frame[] => {
       const end = cast[who].anim.clips[clip].end,
         h = FIGHTERS[who].moves[clip]?.hits?.[0],
         even = Array.from(
@@ -189,6 +209,6 @@ window.rows = async (who, names, o = {}) => {
     })
   return board(list, { cols: n, d: 8.6, ...o })
 }
-window.clips = (who) => Object.fromEntries(Object.entries(cast[who].anim.clips).map(([n, c]) => [n, c.end]))
-window.cast = cast
-window.ready.then(() => sheet('mako', 'idle', { n: 3 }))
+const clips = (who: string) => Object.fromEntries(Object.entries(cast[who].anim.clips).map(([n, c]) => [n, c.end]))
+Object.assign(window, { board, sheet, test, rows, clips, cast })
+sheet('mako', 'idle', { n: 3 }).catch(report)

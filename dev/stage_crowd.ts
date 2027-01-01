@@ -1,15 +1,29 @@
-// @ts-nocheck
+import { canvasOf } from './page.ts'
+import { isRecord, isList } from '../src/data.ts'
+import type { Vec3 } from '../src/math.ts'
+import type { Stage } from '../src/stage/options.ts'
+type Crowd = Pick<Awaited<ReturnType<typeof createCrowd>>, 'group' | 'people' | 'clips' | 'update'>
+type Person = Crowd['people'][number]
+function isCrowd(c: unknown): c is Crowd {
+  return (
+    isRecord(c) &&
+    c.group instanceof THREE.Group &&
+    isList(c.people) &&
+    isList(c.clips) &&
+    typeof c.update === 'function'
+  )
+}
+const page: Window & { home?: Person[] | null } = window
 import * as THREE from 'three'
 import { Post } from '../src/view/post.ts'
 import { Director } from '../src/view/camera.ts'
 import { U, AIR, LIT } from '../src/stage/shade.ts'
-import L from '../src/stage/layout.json'
 import { createCrowd } from '../src/stage/crowd.ts'
 import { createStage } from '../src/stage/index.ts'
 
 const real = location.search.includes('stage')
-let stage
-const canvas = document.getElementById('c'),
+let stage: Stage | undefined
+const canvas = canvasOf('c'),
   gl = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true })
 gl.toneMapping = THREE.NoToneMapping
 gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -17,12 +31,12 @@ gl.setPixelRatio(1)
 gl.shadowMap.enabled = true
 gl.shadowMap.type = THREE.PCFSoftShadowMap
 const scene = new THREE.Scene(),
-  post = new Post(gl, { samples: 4 }),
-  dir = new Director()
-let crowd,
-  cam = dir.cam,
+  post = new Post(gl),
+  dir = new Director(),
+  cam = dir.cam
+let crowd: Crowd,
   x = 0
-const stand = (colour, rough, metal = 0) =>
+const stand = (colour: THREE.ColorRepresentation, rough: number, metal = 0) =>
   new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: { ...U, c: { value: new THREE.Color(colour) }, r: { value: rough }, me: { value: metal } },
@@ -31,7 +45,7 @@ const stand = (colour, rough, metal = 0) =>
       'out vec3 vAt, vN; void main() { vec4 p = modelMatrix * vec4(position, 1.); vAt = p.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `precision highp float; in vec3 vAt, vN; out vec4 o; uniform vec3 c; uniform float r, me; ${AIR}${LIT} void main() { vec3 v = normalize(cameraPosition - vAt), n = normalize(vN); if (dot(n, v) < 0.) n = -n; o = vec4(air(lit(vAt, n, v, c, r, me, .8), vAt), 1.); }`,
   })
-const box = (w, h, d, x, y, z, m) => {
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     if (real) return null
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)
     b.position.set(x, y, z)
@@ -84,7 +98,7 @@ function draw() {
   gl.setClearColor(0x020202, 1)
   post.render(scene, cam)
 }
-const aim = (from, to, fov) => {
+const aim = (from: Vec3, to: Vec3, fov: number) => {
   cam.fov = fov
   cam.position.set(...from)
   cam.up.set(0, 1, 0)
@@ -92,7 +106,7 @@ const aim = (from, to, fov) => {
   cam.updateProjectionMatrix()
   cam.updateMatrixWorld()
 }
-window.VIEWS = {
+const VIEWS: Record<string, (...args: number[]) => void> = {
   fight: () => fight(0),
   left: () => fight(-3.2),
   right: () => fight(3.2),
@@ -111,39 +125,42 @@ window.VIEWS = {
     aim([m.x + Math.sin(m.yaw) * d, m.y + up, m.z + Math.cos(m.yaw) * d], [m.x, m.y + 0.98, m.z], 46)
   },
 }
-function fight(mid, gap = 1.5) {
+function fight(mid: number, gap = 1.5) {
   x = mid
   men.forEach((g, i) => g.position.setX(mid + ((i ? 1 : -1) * gap) / 2))
   dir.reset({ x: mid - gap / 2, y: 0 }, { x: mid + gap / 2, y: 0 })
   dir.update(1 / 60, { x: mid - gap / 2, y: 0 }, { x: mid + gap / 2, y: 0 })
 }
-window.run = (s) => {
+const run = (s: number) => {
   for (let t = 0; t < s; t += 1 / 30) {
     U.uTime.value += 1 / 30
     crowd.update(1 / 30, 1 / 30, { x })
   }
 }
-window.look = (name = 'fight', ...a) => {
+const look = (name = 'fight', ...a: number[]) => {
   men.forEach((g) => {
     g.visible = ['fight', 'left', 'right', 'wide'].includes(name)
   })
   VIEWS[name](...a)
   draw()
 }
-window.film = (name, s = 0.5, ...a) => {
+const film = (name: string, s = 0.5, ...a: number[]) => {
   run(s)
   look(name, ...a)
 }
-window.studio = (move, t = 0, view = 0, zoom = null) => {
+const studio = (move: string, t = 0, view = 0, zoom: [number, number, number, number?] | null = null) => {
   const p = crowd.people,
     list = [0, 1, 2, 3, 4].map((k) =>
       [p.findIndex((m) => m.type === k && m.near), p.findIndex((m) => m.type === k)].find((i) => i >= 0),
     )
-  if (!window.home) window.home = p.map((m) => ({ ...m }))
+  for (const i of list)
+    if (i === undefined || !crowd.clips[p[i].type][move]) throw new Error('Missing crowd take: ' + move)
+  if (!page.home) page.home = p.map((m) => ({ ...m }))
   p.forEach((m) => {
     m.y = -50
   })
   list.forEach((i, k) => {
+    if (i === undefined) throw new Error('Missing worker ' + k)
     const m = p[i]
     Object.assign(m, {
       x: (k - 2) * 1.05,
@@ -165,46 +182,57 @@ window.studio = (move, t = 0, view = 0, zoom = null) => {
     })
   })
   const k = U.uAmbUp.value.clone(),
-    d = U.uAmbDown.value.clone()
-  U.uAmbUp.value.set(0.16, 0.17, 0.19)
-  U.uAmbDown.value.set(0.08, 0.07, 0.06)
-  U.uFlashAt.value[0].set(3.2, 3.6, 5.5, 40)
-  U.uFlashCol.value[0].set(150, 142, 130)
-  crowd.update(0, 0, { x: 0 })
-  men.forEach((g) => {
-    g.visible = false
-  })
-  if (zoom) aim([zoom[0], zoom[1] + 0.06, zoom[2]], [zoom[0], zoom[1], 0], zoom[3] || 30)
-  else aim([0, 1.15, 9], [0, 1.02, 0], 16.5)
-  draw()
-  draw()
-  U.uFlashAt.value[0].set(0, -50, 0, 1)
-  U.uAmbUp.value.copy(k)
-  U.uAmbDown.value.copy(d)
+    d = U.uAmbDown.value.clone(),
+    at = U.uFlashAt.value[0].clone(),
+    colour = U.uFlashCol.value[0].clone()
+  try {
+    U.uAmbUp.value.set(0.16, 0.17, 0.19)
+    U.uAmbDown.value.set(0.08, 0.07, 0.06)
+    U.uFlashAt.value[0].set(3.2, 3.6, 5.5, 40)
+    U.uFlashCol.value[0].set(150, 142, 130)
+    crowd.update(0, 0, { x: 0 })
+    men.forEach((g) => {
+      g.visible = false
+    })
+    if (zoom) aim([zoom[0], zoom[1] + 0.06, zoom[2]], [zoom[0], zoom[1], 0], zoom[3] || 30)
+    else aim([0, 1.15, 9], [0, 1.02, 0], 16.5)
+    draw()
+    draw()
+  } finally {
+    U.uFlashAt.value[0].copy(at)
+    U.uFlashCol.value[0].copy(colour)
+    U.uAmbUp.value.copy(k)
+    U.uAmbDown.value.copy(d)
+  }
 }
-window.back = () => {
+const back = () => {
+  const home = page.home
+  if (!home) return
   crowd.people.forEach((m, i) => {
-    const { pose, ...o } = window.home[i]
-    Object.assign(m, o)
+    Object.assign(m, home[i], { pose: m.pose })
   })
-  window.home = null
+  page.home = null
 }
-window.U = U
-window.ready = (
+Object.assign(window, { VIEWS, run, look, film, studio, back, U })
+const ready = (
   real
     ? createStage({ renderer: gl, quality: 'high' }).then((s) => {
-        stage = window.stage = s
+        stage = s
+        Object.assign(window, { stage })
         scene.add(s.group)
         if (s.env) scene.environment = s.env
-        let c
+        let c: Crowd | undefined
         s.group.traverse((o) => {
-          c = c || o.userData.crowd
+          const candidate: unknown = o.userData.crowd
+          if (!c && isCrowd(candidate)) c = candidate
         })
+        if (!c) throw new Error('No crowd in this stage')
         return c
       })
     : createCrowd({ renderer: gl, quality: new URLSearchParams(location.search).get('q') || 'high' })
 ).then((c) => {
-  crowd = window.crowd = c
+  crowd = c
+  Object.assign(window, { crowd })
   if (!real) scene.add(c.group)
   size()
   addEventListener('resize', size)
@@ -212,7 +240,7 @@ window.ready = (
   look('fight')
   if (!location.search.includes('still')) {
     let was = performance.now()
-    const tick = (now) => {
+    const tick = (now: number) => {
       run(Math.min(0.1, (now - was) / 1000))
       was = now
       draw()
@@ -222,3 +250,4 @@ window.ready = (
   }
   return { people: c.people.length, calls: gl.info.render.calls, triangles: gl.info.render.triangles }
 })
+Object.assign(window, { ready })

@@ -47,6 +47,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## dev/fighter.ts
 
+- Register the resize handler after the first pose. A still frame needs a redraw at the new size without advancing the pose.
 - Test page for the fighter code: film light, close cameras, any move on any frame. dev/fighter.html?who=pack|packf|mako|sable&light=film|flat|back|probes&face=1|-1&quality=low pack and packf are the plain bodies in public/fighters/base, any other file: url=... For the picture tool: await shot('face'), await play('heavy', 14), await run(30) ... see the end of this file.
 
 ### A corner of a dark hall
@@ -69,6 +70,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - The loading screen alone, in the order of the real page: picture, first.ts, then everything else. The load is made up and slow. ?time=5 seconds for all files ?fail one file does not arrive ?bare without a picture ?hold stays at a third
 - the live picture, and a stand-in for public/first/*.jpg: the same view
+
+## dev/page.ts
+
+- The first animation timestamp can predate the end of model loading. A negative time step drives facial damping backwards and can stretch skin across the frame. As in the game, each preview advances by at most 50 ms and never goes backwards.
+- A shortcut runs in the current input event. The effects and interface pages both report a thrown error or a rejected promise. An unmapped key does nothing.
 
 ## dev/fx.ts
 
@@ -179,6 +185,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `play`: a real fight in real time for so many seconds: the time between two pictures, and every one that came late with what was going on
 
 ## dev/stage.ts
+
+- A still view keeps its drawing buffer for later inspection. Changing the canvas size clears it. Redraw the same camera at zero elapsed time after a resize. With `?run` the next animation frame supplies the picture.
 
 - Looks at the stage alone: await look('fight'), look('left'), look('floor'), film(30). ?free lets the mouse turn the picture, ?dolls puts two dark figures in
 - any place: await aim([x, y, z] of the eye, [x, y, z] it looks at, angle of the lens)
