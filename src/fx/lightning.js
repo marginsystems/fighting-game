@@ -193,8 +193,13 @@ export function createLightning(group, light, flash) {
     flash.add(FAN,x-d*.03,y,z+.12,-d*.8,.25,0,.05+.03*force,.10+.10*force,.55*force,.7,.16,.59,1,.5)
     light(x-d*.12,y,z+.4,blue,1.1+1.5*force,2.6,16)
   }
-  function crackle({x,y,z,d,force,t,life,seed}) {
+  function crackle({x,y,z,d,force,t,life,seed,back}) {
     const k=1-t/life, now=seed+Math.floor(t*30)*5, far=(.13+.17*force)*(.7+.6*t/life)
+    if(back) {          // the storm is ready: two arcs run from the fist down the arm to the shoulder, one after the other
+      const sx=-d*.52, sy=Math.max(-.55,Math.min(.55,1.34-y)), u=Math.min(t/life*1.5,.72)
+      for(const sign of [-1,1]) { const a=sign*.045+.03*Math.sin(now*1.3+sign), p=Math.max(u-(sign>0?.18:0),0); arc(x+sx*p,y+sy*p+a,z,sx*.42,sy*.42-a*1.6,.03,10,.036,.055,now+sign*3,1.2*Math.sqrt(k)) }
+      return
+    }
     // over the body, away from the fist
     for(const [ax,ay] of [[.55,.84],[.93,.24],[.62,-.78]]) {
       const turn=.35*Math.sin(now*1.7+ay*9), c=Math.cos(turn), n=Math.sin(turn)
@@ -258,19 +263,17 @@ export function createLightning(group, light, flash) {
   // hand during hit stop. The warm strike itself stays visible between them.
   function ready(x,y,dir) {
     const d=Math.sign(dir)||1
-    for(const sign of [-1,1]) {
-      flash.add(FAN,x-d*.15,y,.24,-d,sign*.43,0,.18,.16,.66,.86,.1,.57,1)
-    }
+    if(met.length>3) met.shift()
+    met.push({x,y,z:.24,d,force:1,t:0,life:.30,seed:met.length*3+Math.round(x*50),back:true})
     light(x-d*.24,y,.38,blue,2.8,3.1,12)
     light(x-d*.24,.14,.06,bounce,.5,2.1,12)
   }
 
   function discharge({x,y,dir=1},force=1) {
     const d=Math.sign(dir)||1
-    flash.add(CORE,x,y,.23,d,0,0,.095,.31,.66,1.35*force,.45,.88,1)
-    for(const sign of [-1,1])
-      flash.add(FAN,x,y,.17,-d*.63,sign*.77,0,.12,.44,.94,force,.16,.59,1)
-    if(force>1) flash.add(FAN,x,y,.17,d*.13,1,0,.15,.24,.96,force,1,.58,.12)
+    flash.add(CORE,x,y,.23,d,0,0,.075,.20,.34,1.35*force,.45,.80,1)
+    // one fan, back the way it came. Several of them around one point are a star
+    flash.add(FAN,x,y,.17,-d*.95,.30,0,.09,.36,.72,force,.16,.59,1)
     light(x-d*.15,y,.44,blue,3.8*force,4.5,14)
     light(x,.16,.06,bounce,.7*force,2.8,14)
   }
