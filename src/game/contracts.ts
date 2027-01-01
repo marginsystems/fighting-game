@@ -88,6 +88,7 @@ export interface GameWorld
       | 'light'
       | 'harden'
       | 'kindle'
+      | 'open'
       | 'preparePair'
       | 'cancelPair'
       | 'soon'

@@ -86,6 +86,7 @@ export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'h
   roster: string[]
   harden(): Promise<void>
   kindle(black?: Black): boolean
+  open(): boolean
   melt(seconds?: number): void
   arrive(id: string, wanted?: () => boolean, said?: (fraction: number) => void): Promise<Stage | null>
   enter(next: Stage, id: string): void
@@ -219,7 +220,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
   let nook: WebGLRenderTarget | null = null
   const tiny = () => (nook ||= new THREE.WebGLRenderTarget(8, 8))
   const dressing = createDressing(() => world, tiny),
-    { dress, harden, kindle } = dressing
+    { dress, harden, kindle, open } = dressing
   const loader = pairLoader(
     cast,
     load,
@@ -506,6 +507,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     roster,
     harden,
     kindle,
+    open,
     preparePair: loader.preparePair,
     cancelPair: () => loader.cancel(),
     soon: loader.soon,

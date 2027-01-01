@@ -119,6 +119,7 @@ test('on the names one surface of the scenes is drawn in a turn, and a broken on
     assert.deepEqual([dressing.kindle(), dressing.kindle(), debts.length], [true, true, 1])
     assert.equal(dressing.kindle(), false)
     assert.equal(debts.length, 0)
+    assert.equal(dressing.open(), false, 'nobody stands there')
   } finally {
     console.warn = warn
     dressing.dispose()

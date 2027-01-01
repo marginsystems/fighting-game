@@ -302,7 +302,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createGame.match.free`: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
 - `createGame.start`: called once by main.ts
 - `createGame.begin`: a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
-- `createGame.warm`: behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
+- `createGame.warm`: behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, effects and bodies are only prepared and not drawn as well, the wait is long enough there
 - `createGame.rehearse.breath`: room: view/line.ts, until the card is no more than one portion behind. Without it only a moment for the page
 - `createGame.rehearse.looked`: the bones for the look inside of both fighters, 1.4 s of arithmetic on a slow phone, most of it on a second core (src/aside). Without one they are fitted while the card builds the shaders, from fit() on, when the page has nothing else to do. Their own shaders are asked for as soon as they fit. Before, everything waited for them
 - `createGame.rehearse.letters`: the same for the words in steel, 1.5 s. Observe failure as soon as the work starts. If it fails during shader preparation, report the failure to the caller after the interface has warmed.
@@ -311,6 +311,9 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - first without drawing: all shaders start to build at the same time, and what the processor has to prepare is done meanwhile (view/ahead.ts)
   - the page has nothing to do while the shaders are built: time for the interface
   - then for real, because a graphics card also has to see each of them once. In small portions, and the page waits for the card in between without standing still: in one piece it was deaf for 3 to 6.6 s, and a tap on the loading picture was answered after that
+  - a computer draws the effects, all in the air at once, and the look inside both bodies. It used to play every scene for real as well, sixty pictures: without them a first visit is .9 s shorter and a later one .4 s. What only a scene shows is drawn on the names now, one surface after the other (view/dress.ts)
+- `createGame.rehearse.early`: what was noted before the scenes comes after them: a super needs its own surfaces first, and most of the rest has been on the screen by then
+- `createGame.rehearse.dry`: noted: whether what comes up is written down for the names (`Ahead.debts`). Not for the look inside the bodies, which has its own turn
 - `createGame.alone`: when the others in the hall have jumped back up. Their bodies make room for two new ones
 - `createGame.tap`: a finger on a name instead of keys
 - `createGame.tick`:

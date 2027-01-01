@@ -33,6 +33,7 @@ interface Dressing {
   dress(this: void, bodies: DressBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
   harden(this: void): Promise<void>
   kindle(this: void, black?: Black): boolean
+  open(this: void): boolean
   beforeRender(draw: (real: number) => void): void
   dispose(): void
 }
@@ -250,15 +251,14 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
   function played(draw: () => void, black?: Black) {
     const { ahead, cast, scene } = current()
     try {
-      if (ahead.debts?.length) {
-        if (!known) ahead.met(scene)
-        known = true
-        if (ahead.pay?.(draw)) return true
+      if (black && cast.some((h) => !inked.has(h.body)) && black(draw)) {
+        for (const h of cast) inked.add(h.body)
+        return true
       }
-      if (!black || cast.every((h) => inked.has(h.body))) return false
-      if (!black(draw)) return false
-      for (const h of cast) inked.add(h.body)
-      return true
+      if (!ahead.debts?.length) return false
+      if (!known) ahead.met(scene)
+      known = true
+      return !!ahead.pay?.(draw)
     } catch (e) {
       ahead.debts?.splice(0)
       for (const h of cast) inked.add(h.body)
@@ -266,21 +266,29 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
       return false
     }
   }
+  function small() {
+    const { gl, post, scene, director, stage, fx } = current(),
+      old = gl.getRenderTarget(),
+      target = tiny()
+    return {
+      draw: () => post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real: 0, target }),
+      back: () => gl.setRenderTarget(old),
+    }
+  }
   function kindle(black?: Black) {
-    const world = current(),
-      { cast, gl, post, scene, director, fx, ahead } = world
-    if (over || cast.some((h) => 'fire' in h.body && h.body.fire.on)) return false
-    const old = gl.getRenderTarget(),
-      nook = tiny(),
-      draw = () =>
-        post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: nook }),
+    if (over || current().cast.some((h) => 'fire' in h.body && h.body.fire.on)) return false
+    const { draw, back } = small(),
       first = played(draw, black)
-    gl.setRenderTarget(old)
-    if (first) return true
+    back()
+    return first || open()
+  }
+  function open() {
+    const { cast, scene, ahead } = current()
     const b = cast
       .map((h) => h.body)
       .find((b) => !b.kindled && 'inside' in b && !DEEP.some((k) => building(effect(b, k))))
-    if (!b) return false
+    if (!b || over) return false
+    const { draw, back } = small()
     if (lit !== b) {
       lit = b
       ahead.met(scene)
@@ -303,9 +311,9 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
       b.kindled = true
       console.warn('a finisher will stop for a moment:', e)
     } finally {
-      gl.setRenderTarget(old)
+      back()
     }
-    return false
+    return true
   }
   function beforeRender(draw: (real: number) => void) {
     const one = wear[0]
@@ -329,5 +337,5 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
     over = true
     for (const one of wear.splice(0)) one.go(false)
   }
-  return { dress, harden, kindle, beforeRender, dispose }
+  return { dress, harden, kindle, open, beforeRender, dispose }
 }

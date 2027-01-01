@@ -34,6 +34,8 @@ interface Rehearsal {
   room?: Room | null
 }
 
+const MOST = 60,
+  AT_ONCE = 8
 const ROLES: Record<string, string[]> = { ladder: ['YOU', 'CPU'], training: ['YOU', 'CPU'], versus: ['P1', 'P2'] }
 const POWER = { light: 0.35, solid: 0.6, heavy: 1, crush: 1.2, lash: 0.4 }
 const safe = <T>(fn: () => T): T | undefined => {
@@ -250,7 +252,7 @@ export function createGame({
           world.render()
         },
         ahead = world.ahead,
-        dry = (f: () => void | Promise<void>, noted?: () => boolean) => safe(() => ahead?.dry(f, noted))
+        dry = (f: () => void | Promise<void>, noted = () => true) => safe(() => ahead?.dry(f, noted))
       let n = 0
       const effects = () => world.gl && world.fx.warm?.(world.gl, world.scene, world.director.cam),
         marks = () =>
@@ -268,7 +270,7 @@ export function createGame({
             })
             inside.warm(true)
             try {
-              await dry(draw)
+              await dry(draw, () => false)
             } finally {
               inside.warm(false)
             }
@@ -284,6 +286,7 @@ export function createGame({
       await dry(marks)
       await dry(effects)
       said(0.07)
+      const early = ahead?.debts?.splice(0) ?? []
       await dry(
         () =>
           cinema.warm?.(match(), async (k: number) => {
@@ -293,8 +296,9 @@ export function createGame({
               await breath()
             }
           }),
-        () => !!brief && !!cinema.now(),
+        () => !!cinema.now(),
       )
+      ahead?.debts?.push(...early)
       said(0.12)
       await room?.(0)
       await safe(() => ui.rest?.(false))
@@ -331,14 +335,15 @@ export function createGame({
         if (one.status === 'rejected') console.warn('a finisher without a look inside:', one.reason)
       await safe(() => ahead?.ready(null, null, 16))
       if (!brief) {
-        await safe(() =>
-          cinema.warm?.(match(), async (k: number) => {
-            draw()
-            said(0.68 + 0.24 * k)
-            await breath()
-          }),
-        )
-        for (const h of world.cast) h.body.kindled = true
+        for (let i = 0; i < 8; i++) {
+          await Promise.resolve(safe(effects))
+          if (!safe(() => ahead?.some(draw, AT_ONCE)) && !ahead?.behind) break
+          await breath()
+        }
+        for (let i = 0; i < MOST && safe(() => world.open?.()); i++) {
+          said(0.68 + (0.24 * i) / MOST)
+          await breath()
+        }
       }
       await ready
       await shown
@@ -388,7 +393,7 @@ export function createGame({
         !still &&
         !flow.net &&
         !this.paused &&
-        ++quiet % (world.light ? 2 : 5) === 0 &&
+        ++quiet % 2 === 0 &&
         (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))
       )
         safe(() => world.kindle?.((draw) => !!cinema.blot?.(draw)))

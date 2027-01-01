@@ -120,12 +120,18 @@ function format(gl: Pick<AheadRenderer, 'getRenderTarget'>): string {
   const t = gl.getRenderTarget()
   return t ? [t.textures.length, t.texture.format, t.texture.type, t.samples].join() : ''
 }
+function amount(geometry: Pick<THREE.BufferGeometry, 'drawRange'>, object: Object3D) {
+  const many = geometry instanceof THREE.InstancedBufferGeometry ? geometry : null,
+    each = object instanceof THREE.InstancedMesh ? object : null
+  return { many, each, range: geometry.drawRange.count, copies: many?.instanceCount ?? 1, count: each?.count ?? 1 }
+}
+function empty(geometry: unknown, object: Object3D): boolean {
+  if (!(geometry instanceof THREE.BufferGeometry)) return false
+  const { range, copies, count } = amount(geometry, object)
+  return !range || !copies || !count
+}
 function something(geometry: THREE.BufferGeometry, object: Object3D): () => void {
-  const range = geometry.drawRange.count,
-    many = geometry instanceof THREE.InstancedBufferGeometry ? geometry : null,
-    each = object instanceof THREE.InstancedMesh ? object : null,
-    copies = many?.instanceCount ?? 0,
-    count = each?.count ?? 0
+  const { many, each, range, copies, count } = amount(geometry, object)
   if (!range) geometry.drawRange.count = 3
   if (many && !copies) many.instanceCount = 1
   if (each && !count) each.count = 1
@@ -286,7 +292,7 @@ export class Ahead {
     gl.renderBufferDirect = (cam, scene, geometry, material, object, group) => {
       if (n >= most) return
       const p = active(gl, material)
-      if (!p || this.used(p, material)) return
+      if (!p || this.used(p, material) || empty(geometry, object)) return
       if (late.has(p) || !readyProgram(p)) {
         late.add(p)
         this.behind++
@@ -356,6 +362,7 @@ export class Ahead {
   }
   met(scene: Object3D): void {
     scene.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh && empty(o.geometry, o)) return
       const list: unknown = 'material' in o ? o.material : undefined
       const values: unknown[] = Array.isArray(list) ? list : [list]
       for (const m of [...values, o.customDepthMaterial]) {

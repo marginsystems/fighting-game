@@ -584,3 +584,29 @@ test('what only a scene shows is noted in the dry run and drawn once, in the kin
   assert.equal(log.length, 2)
   assert.equal(ahead.used(programs.get(late) ?? {}, late), false, 'and it does not count as drawn')
 })
+
+test('a shower without a single drop has not been drawn, until there is one', () => {
+  const program = {},
+    material = new THREE.ShaderMaterial(),
+    drops = new THREE.InstancedBufferGeometry(),
+    splash = new THREE.Mesh(drops, material),
+    scene = new THREE.Scene().add(splash)
+  let drawn = 0
+  const gl: AheadRenderer = {
+      ...renderer(),
+      properties: { get: () => ({ currentProgram: program }) },
+      renderBufferDirect() {
+        drawn++
+      },
+    },
+    ahead = new Ahead(gl),
+    some = () => ahead.some(() => gl.renderBufferDirect(new THREE.Camera(), scene, drops, material, splash, null))
+  drops.instanceCount = 0
+  ahead.met(scene)
+  assert.equal(some(), 0)
+  assert.equal(ahead.used(program, material), false)
+  drops.instanceCount = 5
+  assert.equal(some(), 1)
+  assert.equal(some(), 0)
+  assert.equal(drawn, 1)
+})
