@@ -254,7 +254,7 @@ export function turnIntoCat(body: Body, coat: Coat = {}): void {
    - in `src/fighter/mako/index.ts` add `import { turnIntoCat } from '../cat.ts'` at the top, and in `createMako` replace `look: LOOK[quality === 'low' ? 'low' : 'high'],` with `look: { ...LOOK[quality === 'low' ? 'low' : 'high'], sim: { tail: { shape: 60, g: 1.5 } } }, change: turnIntoCat,`;
    - both fighters cats? In `createSable` in `src/fighter/sable/index.ts` replace `look: LOOK })` with `look: { ...LOOK, sim: { ...LOOK.sim, tail: { shape: 60, g: 1.5 } } }, change: (body) => turnIntoCat(body, { fur: 0x555a63, iris: 0xf0b429 }) })`, with the same import.
 3. Change the words a player reads:
-   - in `src/sim/moves.ts` add the line `FIGHTERS.mako.name = 'TOMCAT'` directly above the line `export const FREE = Object.fromEntries(`. Do not change the name inside `FIGHTERS`: the loop before that line still needs the old one;
+   - in `src/sim/moves.ts` add the line `FIGHTERS.mako.name = 'TOMCAT'` directly above the line `export const FREE: Kits = Object.fromEntries(`. Do not change the name inside `FIGHTERS`: the loop before that line still needs the old one;
    - in `src/ui/facts.ts`, in `LINES`, give `mako` the line `'Nine lives and two fists. Never touch the belly.'` and the role `'Alley cat'`;
    - in `test/flow.test.ts` change `['Mako', 'Sable']` to `['Tomcat', 'Sable']`. Other tests go on saying "Mako" in their messages.
 4. Give him a voice with the new file `src/audio/meow.ts`. It is made in code and takes the place of the recorded cries. Each cry is its length in seconds, the pitch in Hz at the start, in the middle and at the end, and how rough it is. The mouth opens and closes: "mee" lies high, "ow" lies low.

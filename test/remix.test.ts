@@ -93,7 +93,7 @@ test('what the worked example replaces is in the code, once and word for word', 
     'src/fighter/create.ts': ['look = {} }) {', "if (quality !== 'low') roundBody(body.meshes)"],
     'src/fighter/mako/index.ts': ["look: LOOK[quality === 'low' ? 'low' : 'high'],"],
     'src/fighter/sable/index.ts': ['look: LOOK })'],
-    'src/sim/moves.ts': ['export const FREE = Object.fromEntries('],
+    'src/sim/moves.ts': ['export const FREE: Kits = Object.fromEntries('],
     'src/audio/bank.ts': ['return { sounds, files }'],
     'test/flow.test.ts': ["['Mako', 'Sable']"],
   }

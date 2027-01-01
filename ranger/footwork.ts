@@ -1,31 +1,34 @@
-// @ts-nocheck
+import type { ClipDraft, PoseKey } from '../src/anim/pose.ts'
+import { clamp } from '../src/math.ts'
 import { transfer, phase } from './neural/predict.ts'
+
 export const FOOTWORK_SPEED = Object.freeze({ walk: 2.18, back: 1.82, start: 5, dash: 5.6, dashF: 13, backF: 16 })
 
-const clamp = (n) => Math.max(0, Math.min(1, n))
 export const WALK_TICKS = 15
-function travel(forward, quick, ticks) {
+function travel(forward: boolean, quick: boolean, ticks: number): number[] {
   const speed = FOOTWORK_SPEED,
-    x = [0]
+    track = [0]
+  let x = 0
   for (let i = 1; i <= ticks; ++i) {
     const t = i / ticks
     let v = forward ? speed.walk : -speed.back
     if (quick && forward)
       v = speed.dash * (t < 0.15 ? 0.5 + t * 3.33 : t < 0.6 ? 1 : 1 - 0.88 * ((t - 0.6) / 0.4) ** 1.15)
     if (quick && !forward) v = -speed.dash * 0.92 * Math.min(1, 0.55 + t * 4) * Math.max(0, 1 - t * 1.15)
-    x.push(x.at(-1) + v / 60)
+    x += v / 60
+    track.push(x)
   }
-  return x
+  return track
 }
 
-function step(forward, quick) {
+function step(forward: boolean, quick: boolean): ClipDraft {
   const ticks = quick ? (forward ? FOOTWORK_SPEED.dashF : FOOTWORK_SPEED.backF) : WALK_TICKS
   const track = travel(forward, quick, ticks),
-    span = track.at(-1)
-  const [first, last] = forward ? ['advancelead', 'advancerear'] : ['retreatrear', 'retreatlead']
+    span = track[ticks]
+  const [first, last] = forward ? (['advancelead', 'advancerear'] as const) : (['retreatrear', 'retreatlead'] as const)
   const torso = forward ? 'advanceback' : 'retreatback'
   const middle = quick && forward ? track.findIndex((x) => x >= span / 2) : ticks
-  const keys = track.map((x, tick) => {
+  const keys = track.map((x, tick): PoseKey => {
     const start = tick <= middle ? 0 : middle,
       end = tick <= middle ? middle : ticks
     const split = start + Math.round((end - start) * (forward ? 27 / 57 : 33 / 63))
@@ -41,7 +44,7 @@ function step(forward, quick) {
       sway = lag * envelope
     const lead = forward ? a : b,
       rear = forward ? b : a
-    const lift = (s) => (s === 0 || s === 1 ? 0 : Math.sin(Math.PI * s))
+    const lift = (s: number) => (s === 0 || s === 1 ? 0 : Math.sin(Math.PI * s))
     const l = lift(forward ? u : v),
       r = lift(forward ? v : u)
     const stride = a - b,

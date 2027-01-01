@@ -1,8 +1,23 @@
-// @ts-nocheck
+import type { Box, FighterId, Finisher, Hit, Kit, KitDraft, Kits, Move, MoveId, ScenePlans, Span } from './types.ts'
 import { createMage } from '../../ranger/rules.ts'
 
-const H = (from, to, box, o) => ({ from, to, box, level: 'mid', kind: 'solid', push: 1.6, ...o })
-const RUSH = (reach, end) =>
+type Blow = Pick<Hit, 'dmg' | 'stop' | 'stun' | 'guard'> & Partial<Hit>
+interface Bend extends Partial<Pick<Move, 'step' | 'total' | 'pace'>> {
+  to?: number[]
+  box?: Box
+  at?: Span
+  fit?: Hit['fit']
+}
+const H = (from: number, to: number, box: Box, o: Blow): Hit => ({
+  from,
+  to,
+  box,
+  level: 'mid',
+  kind: 'solid',
+  push: 1.6,
+  ...o,
+})
+const RUSH = (reach: number, end: Blow) =>
   [18, 23, 28, 33].map((f, i) =>
     H(
       f,
@@ -815,9 +830,9 @@ export const FIGHTERS = {
       },
     },
   },
-}
+} satisfies Record<FighterId, KitDraft> as Record<FighterId, KitDraft> as Kits
 
-export const STYLE = {
+export const STYLE: Record<FighterId, string> = {
   sable: 'sable',
   mako: 'mako',
   vesper: 'sable',
@@ -826,7 +841,7 @@ export const STYLE = {
   bram: 'mako',
   ranger: 'sable',
 }
-const from = (id) => JSON.parse(JSON.stringify(FIGHTERS[id])),
+const from = (id: FighterId): Kit => JSON.parse(JSON.stringify(FIGHTERS[id])) as Kit,
   SABLE = from('sable'),
   MAKO = from('mako')
 FIGHTERS.vesper = {
@@ -1080,7 +1095,7 @@ FIGHTERS.vesper = {
     jS: { ...SABLE.moves.jS, name: 'DOWNFALL' },
     'jS+': { ...SABLE.moves['jS+'], name: 'DOWNFALL' },
   },
-}
+} satisfies KitDraft as KitDraft as Kit
 FIGHTERS.flint = {
   ...MAKO,
   name: 'FLINT',
@@ -1262,7 +1277,7 @@ FIGHTERS.flint = {
     'jS+': { ...MAKO.moves['jS+'], name: 'ANVIL' },
     fG: { ...MAKO.moves.fG, reach: 1.8 },
   },
-}
+} satisfies KitDraft as KitDraft as Kit
 FIGHTERS.wren = {
   ...SABLE,
   name: 'WREN',
@@ -1560,7 +1575,7 @@ FIGHTERS.wren = {
     jS: { ...SABLE.moves.jS, name: 'NOSEDIVE' },
     'jS+': { ...SABLE.moves['jS+'], name: 'NOSEDIVE' },
   },
-}
+} satisfies KitDraft as KitDraft as Kit
 FIGHTERS.bram = {
   ...MAKO,
   name: 'BRAM',
@@ -1756,10 +1771,10 @@ FIGHTERS.bram = {
     'jS+': { ...MAKO.moves['jS+'], name: 'LANDSLIDE' },
     G: { ...MAKO.moves.G, reach: 1.3, dmg: 134 },
   },
-}
+} satisfies KitDraft as KitDraft as Kit
 delete FIGHTERS.bram.moves.fG
 
-export const CINEMA = {
+export const CINEMA: ScenePlans = {
   lastlight: {
     len: 214,
     hits: [
@@ -1800,7 +1815,7 @@ export const CINEMA = {
   },
   throwMako: { len: 86, hits: [[52, 1]], end: { gap: 1.35, fall: [1.4, 3.0], y: 0.1 }, tech: 9 },
 }
-export const CINEMA_RECORDED = {
+export const CINEMA_RECORDED: ScenePlans = {
   lastlight: {
     len: 300,
     hits: [
@@ -1826,7 +1841,7 @@ export const CINEMA_RECORDED = {
   throwSable: { len: 92, hits: [[67, 1]], end: { own: 0.6, gap: -1.38, lie: true }, tech: 9 },
   throwMako: { len: 96, hits: [[79, 1]], end: { own: 0.03, gap: 1.63, lie: true }, tech: 9 },
 }
-export const FINISHERS = {
+export const FINISHERS: Record<string, Finisher[]> = {
   sable: [
     { id: 'cuts', name: 'THOUSAND CUTS', keys: ['down', 'down', 'S'] },
     { id: 'gears', name: 'INTO THE GEARS', keys: ['back', 'fwd', 'C'] },
@@ -1836,7 +1851,7 @@ export const FINISHERS = {
     { id: 'breaker', name: 'BONEBREAKER', keys: ['back', 'fwd', 'C'] },
   ],
 }
-const MEET = {
+const MEET: Record<FighterId, Record<MoveId, number[]>> = {
   sable: {
     A: [1.32],
     B: [1.14],
@@ -1896,7 +1911,7 @@ for (const f of Object.values(FIGHTERS))
     })
   }
 
-const SEEN = {
+const SEEN: Record<FighterId, [body: Partial<Kit>, moves: Record<MoveId, Bend>]> = {
   sable: [
     { wide: 0.3, front: 0.13, throwReach: 1.0, chin: 1.17 },
     {
@@ -1943,18 +1958,18 @@ const SEEN = {
     },
   ],
 }
-const bend = (m, { to, box, at, fit, ...rest } = {}) => ({
+const bend = (m: Move, { to, box, at, fit, ...rest }: Bend = {}): Move => ({
   ...m,
   ...rest,
   hits: m.hits.map((h, i) => ({
     ...h,
     ...(at && { from: at[0], to: at[1] }),
-    box: box || (to ? [h.box[0], h.box[1], to[i], h.box[3]] : h.box),
+    box: box || (to ? [h.box[0], h.box[1], to[i]!, h.box[3]] : h.box),
     meet: undefined,
     ...(fit !== undefined && { fit }),
   })),
 })
-export const FREE = Object.fromEntries(
+export const FREE: Kits = Object.fromEntries(
   Object.entries(SEEN).map(([who, [body, moves]]) => [
     who,
     {

@@ -1,4 +1,29 @@
-// @ts-nocheck
+import type { EventMap, EventName, Sender } from '../events.ts'
+import type {
+  Box,
+  Coals,
+  Drop,
+  Facing,
+  FighterId,
+  FighterState,
+  Finisher,
+  Force,
+  Hit,
+  Impact,
+  Kit,
+  Kits,
+  Level,
+  LiveDrop,
+  LiveShot,
+  MatchOptions,
+  Move,
+  MoveId,
+  Phase,
+  RunningScene,
+  ScenePlans,
+  Statue,
+  Stroke,
+} from './types.ts'
 import { FIGHTERS, STYLE, CINEMA, FINISHERS } from './moves.ts'
 
 export const REVISION = 8
@@ -8,7 +33,17 @@ export const DT = 1 / 60,
   FAR = 5.1,
   BARS = 3
 export const IN = { L: 1, R: 2, U: 4, D: 8, A: 16, B: 32, C: 64, S: 128, T: 256, G: 512, X: 1024, Y: 2048 }
-const BUTTONS = [
+type ButtonKey = 'A' | 'B' | 'C' | 'S' | 'T' | 'G'
+type Press = [key: ButtonKey, at: number, held: number]
+type Thrown = Pick<LiveShot, 'dir'> & Partial<Pick<LiveShot, 'hot' | 'source' | 'signature' | 'ball'>>
+interface Fallen {
+  f: Fighter
+  o: Fighter
+  x: number
+  y: number
+  dir: number
+}
+const BUTTONS: [key: ButtonKey, bit: number][] = [
     ['T', IN.T],
     ['G', IN.G],
     ['S', IN.S],
@@ -20,16 +55,16 @@ const BUTTONS = [
     [IN.L, -1],
     [IN.R, 1],
   ]
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
-  sign = (x) => (x < 0 ? -1 : 1)
-const COST = { light: 1.2, solid: 1.6, lash: 0.4, heavy: 1.8, crush: 2.2 },
+const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x),
+  sign = (x: number) => (x < 0 ? -1 : 1)
+const COST: Record<Force, number> = { light: 1.2, solid: 1.6, lash: 0.4, heavy: 1.8, crush: 2.2 },
   SCALE = [1, 0.95, 0.87, 0.78, 0.69, 0.61, 0.53, 0.46, 0.4, 0.35, 0.31, 0.28]
-const scale = (n) => {
+const scale = (n: number) => {
   const i = Math.min(SCALE.length - 1, Math.floor(n)),
     j = Math.min(SCALE.length - 1, i + 1)
   return SCALE[i] + (SCALE[j] - SCALE[i]) * (n - Math.floor(n))
 }
-function typed(trail, keys, now, guided) {
+function typed(trail: Fighter['trail'], keys: string[], now: number, guided: boolean) {
   if (guided) {
     const start = trail.length - keys.length
     return start >= 0 && keys.every((key, i) => trail[start + i][0] === key)
@@ -53,26 +88,102 @@ const LIES = 0.95
 export const RISE = 32
 const EASY = 0.65
 export const STATUE = { wide: 0.34, tall: 1.76, over: 0.55, room: 0.84, slide: 0.09 }
-const lag = (f, o, h) => Math.max(0, Math.abs(o.x - f.x) - h.haul),
+const lag = (f: Fighter, o: Fighter, h: Impact) => Math.max(0, Math.abs(o.x - f.x) - h.haul!),
   DRAG = (60 * 0.14) / 0.86,
   HALF = (60 * 0.16) / 0.84 / 2
 export const CRANE = { high: 2.3, tall: 0.9 }
-export const reaches = (fall, tall) => fall * Math.sqrt(Math.max(0, 1 - tall / CRANE.high))
-export const footing = (f) => Math.min(0.3, f.d.wide + 0.06)
-const LOST = new Set(['hit', 'float', 'wall', 'down', 'held'])
+export const reaches = (fall: number, tall: number) => fall * Math.sqrt(Math.max(0, 1 - tall / CRANE.high))
+export const footing = (f: Fighter) => Math.min(0.3, f.d.wide + 0.06)
+const LOST = new Set<FighterState>(['hit', 'float', 'wall', 'down', 'held'])
 const JUGGLE = 8
 
-export const comesOut = (f, o) => {
-  const x = o.x - o.face * f.def.behind
-  return Math.abs(x) > EDGE ? o.x + o.face * f.def.behind : x
+export const comesOut = (f: Fighter, o: Fighter) => {
+  const x = o.x - o.face * f.def!.behind!
+  return Math.abs(x) > EDGE ? o.x + o.face * f.def!.behind! : x
 }
-export const away = (f) => {
+export const away = (f: Fighter) => {
   const g = f.state === 'attack' && f.def?.gone
   return !!g && f.f >= g[0] && f.f < g[1]
 }
 
 export class Fighter {
-  constructor(id, side, table = FIGHTERS) {
+  declare who: FighterId
+  declare kit: FighterId
+  declare side: number
+  declare d: Kit
+  declare wins: number
+  declare meter: number
+  declare count: number
+  declare home: number
+  declare turned: boolean
+  declare x: number
+  declare y: number
+  declare vx: number
+  declare vy: number
+  declare vy0: number
+  declare top: number
+  declare prevX: number
+  declare prevY: number
+  declare face: Facing
+  declare state: FighterState
+  declare f: number
+  declare pf: number
+  declare seen: number
+  declare move: string | null
+  declare id: MoveId | null
+  declare hp: number
+  declare max: number
+  declare ghost: number
+  declare stun: number
+  declare stunAll: number
+  declare dealt: number
+  declare worn: number
+  declare comboDamage: number
+  declare easy: boolean
+  declare juggle: number
+  declare hitDone: number
+  declare landed: 'hit' | 'block' | false
+  declare used: Record<string, number>
+  declare carry: number
+  declare stall: number
+  declare lag: number
+  declare links: number
+  declare kept: boolean
+  declare stroke: Stroke | null
+  declare stone: boolean
+  declare stoned: boolean
+  declare buf: Press[]
+  declare trail: [key: string, at: number][]
+  declare input: number
+  declare press: string | null
+  declare taps: [left: number, right: number]
+  declare tap: number
+  declare tapT: number
+  declare backAt: number
+  declare backTap: number
+  declare armorLeft: number
+  declare invincible: number
+  declare safe: number
+  declare wallable: boolean
+  declare walled: boolean
+  declare launched: number
+  declare bounced: boolean
+  declare bounceV: number
+  declare kicked: boolean
+  declare hitDir: number
+  declare level: Level
+  declare heavy: number
+  declare crouched: boolean
+  declare kick: boolean
+  declare spun: boolean
+  declare off: boolean
+  declare hard: boolean
+  declare dead: boolean
+  declare beaten: boolean
+  declare jumpX: number
+  declare walkDir: number
+  declare speed: number
+  constructor(id: FighterId, side: number, table: Kits = FIGHTERS) {
     this.who = STYLE[id] ?? id
     this.kit = table[id] ? id : this.who
     this.side = side
@@ -160,11 +271,11 @@ export class Fighter {
   get free() {
     return this.state === 'idle' || this.state === 'walk' || this.state === 'crouch'
   }
-  get def() {
+  get def(): Move | null {
     const d = this.id ? this.d.moves[this.id] : null
     return this.links === 4 && d?.charged ? d.charged : d
   }
-  go(state, extra) {
+  go(state: FighterState, extra?: Partial<Fighter>) {
     this.state = state
     this.f = 0
     this.pf = 0
@@ -181,10 +292,45 @@ export class Fighter {
 }
 
 export class Match {
+  declare guidedFinish: boolean
+  declare f: [Fighter, Fighter]
+  declare fighters: Kits
+  declare meets: boolean
+  declare near: { by: number; gap: number } | null
+  declare ev: Sender
+  declare need: number
+  declare limit: number
+  declare training: boolean
+  declare heals: boolean
+  declare full: boolean
+  declare hpScale: [number, number]
+  declare finishers: boolean
+  declare scenes: ScenePlans
+  declare hasMage: boolean
+  declare round: number
+  declare tick: number
+  declare beat: number
+  declare time: number
+  declare shots: LiveShot[]
+  declare drops: LiveDrop[]
+  declare statues: [Statue | null, Statue | null]
+  declare coals: [Coals | null, Coals | null]
+  declare fallen: Fallen[]
+  declare cinema: RunningScene | null
+  declare stop: number
+  declare phase: Phase
+  declare p: number
+  declare next: number
+  declare winner: number
+  declare match: boolean
+  declare done: boolean
+  declare sudden: boolean
+  declare late: boolean
+  declare finisher: string | null
   constructor(
-    a,
-    b,
-    events,
+    a: FighterId,
+    b: FighterId,
+    events: Sender,
     {
       rounds = 2,
       time = 99,
@@ -195,7 +341,7 @@ export class Match {
       scenes = CINEMA,
       fighters = FIGHTERS,
       meets = false,
-    } = {},
+    }: MatchOptions = {},
   ) {
     this.guidedFinish = guidedFinish === true
     this.f = [new Fighter(a, 0, fighters), new Fighter(b, 1, fighters)]
@@ -229,7 +375,7 @@ export class Match {
     this.done = false
     this.finisher = null
   }
-  send(name, data) {
+  send<K extends EventName>(name: K, data: EventMap[K]) {
     this.ev.send(name, data)
   }
   start(n = 1, stay = false) {
@@ -284,7 +430,7 @@ export class Match {
     }
     if (ready || this.p > 480) this.start(this.round + 1, true)
   }
-  homeward(f) {
+  homeward(f: Fighter) {
     if (this.phase !== 'between') return 0
     const d = f.home - f.x,
       v = f.state === 'walk' ? f.speed : 0
@@ -297,7 +443,7 @@ export class Match {
     this.send('fight', {})
   }
 
-  step(a, b) {
+  step(a: number, b: number): void {
     const [p, q] = this.f
     this.tick++
     this.p++
@@ -339,8 +485,8 @@ export class Match {
         this.stop > 0 &&
         this.phase === 'fight' &&
         f.state === 'attack' &&
-        f.def.hits.length > 1 &&
-        f.hitDone < f.def.hits.length
+        f.def!.hits.length > 1 &&
+        f.hitDone < f.def!.hits.length
       ) {
         this.send('swingPause', { side: f.side, frame: f.f, next: f.hitDone, wait: this.stop + f.stall })
       }
@@ -359,13 +505,13 @@ export class Match {
         if (this.full && f.free) f.meter = BARS
       }
   }
-  pace(f) {
+  pace(f: Fighter) {
     const d = f.def
     if (d?.pace) for (const [a, b, v] of d.pace) if (f.f >= a && f.f <= b) return v
     return 1
   }
 
-  read(f, input) {
+  read(f: Fighter, input: number) {
     if ((input & 3) === 3) input &= ~3
     if ((input & 12) === 12) input &= ~IN.D
     const press = input & ~f.input,
@@ -404,12 +550,12 @@ export class Match {
     }
     if (!ordered) while (f.buf.length && now - f.buf[0][1] > BUFFER) f.buf.shift()
   }
-  readString(f, press) {
+  readString(f: Fighter, press: number) {
     const ready = f.free || f.state === 'dash' || (f.state === 'attack' && !f.stall)
     const queue = f.buf
     if (!ready && f.state !== 'guard' && f.state !== 'land') queue.length = 0
     while (queue.length && this.beat - queue[0][1] > (ready ? 36 : BUFFER)) queue.shift()
-    for (const n of ['A', 'B', 'C', 'S', 'T', 'G'])
+    for (const n of ['A', 'B', 'C', 'S', 'T', 'G'] as ButtonKey[])
       if (press & IN[n]) {
         if (n === 'G' || !ready) queue.length = 0
         const tail = queue.at(-1)
@@ -418,10 +564,13 @@ export class Match {
         if (queue.length < (f.state === 'attack' ? 2 : 3) || end) queue.push([n, this.beat, f.input])
       }
   }
-  holds(f, d) {
-    return !!(f.input & (d === 'fwd' ? (f.face > 0 ? IN.R : IN.L) : d === 'back' ? (f.face > 0 ? IN.L : IN.R) : IN[d]))
+  holds(f: Fighter, d: string) {
+    return !!(
+      f.input &
+      (d === 'fwd' ? (f.face > 0 ? IN.R : IN.L) : d === 'back' ? (f.face > 0 ? IN.L : IN.R) : IN[d as keyof typeof IN])
+    )
   }
-  named(f, n, held) {
+  named(f: Fighter, n: string, held: number) {
     const fwd = held & (f.face > 0 ? IN.R : IN.L),
       down = held & IN.D,
       back = !fwd && held & (IN.L | IN.R),
@@ -433,14 +582,14 @@ export class Match {
     if (n === 'S') return down ? 'dS' : fwd ? 'fS' : f.d.moves.bS && back ? 'bS' : 'S'
     return down ? 'd' + n : fwd && f.state !== 'attack' && f.d.moves['f' + n] ? 'f' + n : n
   }
-  wish(f, ok) {
+  wish(f: Fighter, ok: (d: Move, id: MoveId, key: string) => unknown): MoveId | null {
     const ordered = f.kit === 'ranger' && !f.air && this.phase === 'fight'
     if (!f.buf.length) return null
     for (let i = ordered ? 0 : f.buf.length - 1; i >= 0; i--) {
       const [n, , held] = f.buf[i]
       let id = this.named(f, n, held)
       if (ordered && id === 'A' && f.id === 'A' && f.f <= 16) id = 'AA'
-      let d
+      let d: Move
       while ((d = f.d.moves[id])?.one && this.flies(f, d)) id = d.one
       if (d && ok(d, id, n)) {
         if (ordered) f.buf.shift()
@@ -452,10 +601,10 @@ export class Match {
     }
     return null
   }
-  flies(f, d) {
+  flies(f: Fighter, d: Move) {
     return this.shots.some((s) => s.side === f.side && !s.gone && (!d.each || !!s.ball === !!d.shots[0].ball))
   }
-  begin(f, id) {
+  begin(f: Fighter, id: MoveId) {
     const prev = f.def,
       at = f.f
     let links = 0
@@ -467,7 +616,7 @@ export class Match {
       if (id === 'C' && f.id === 'B' && f.buf[0]?.[0] === 'S') f.buf[0][1] = this.beat
     }
     f.go('attack', { id, links, kept: !!(f.input & IN.S) })
-    const d = f.def
+    const d = f.def!
     f.move = d.clip
     f.seen = -1
     f.hitDone = 0
@@ -476,10 +625,10 @@ export class Match {
     if (d.hand) {
       const hand = d.hand,
         linked = !!prev?.hand
-      const open = linked ? (prev.hits[0]?.from ?? 14) + (hand === prev.hand ? 5 : 3) : 0
+      const open = linked ? (prev!.hits[0]?.from ?? 14) + (hand === prev!.hand ? 5 : 3) : 0
       const entry =
-        linked && ((prev.hand === -1 && hand === 3) || (prev.hand === 1 && hand === -1))
-          ? clamp((prev.total - at) / (prev.total - open), 0, 1)
+        linked && ((prev!.hand === -1 && hand === 3) || (prev!.hand === 1 && hand === -1))
+          ? clamp((prev!.total - at) / (prev!.total - open), 0, 1)
           : 0
       const foe = this.f[1 - f.side]
       const span = d.step ? clamp(f.face * (foe.x - f.x) - this.apart(f, d.hits[0], foe), 0, d.step) : 0
@@ -512,12 +661,12 @@ export class Match {
       hot: d.hot,
     })
   }
-  ground(f) {
+  ground(f: Fighter) {
     const all = this.phase === 'fight'
     return this.wish(f, (d) => !d.air && (all || !(d.super || d.grab)))
   }
 
-  act(f, o) {
+  act(f: Fighter, o: Fighter) {
     const live = this.phase === 'fight' || (this.phase === 'daze' && f.side === this.winner)
     switch (f.state) {
       case 'idle':
@@ -695,7 +844,7 @@ export class Match {
         break
     }
   }
-  dropped(attacker) {
+  dropped(attacker: Fighter) {
     if (attacker.dealt || attacker.comboDamage) this.send('combo', { side: attacker.side, hits: 0 })
     attacker.dealt = 0
     attacker.worn = 0
@@ -706,20 +855,20 @@ export class Match {
     victim.bounceV = 0
   }
 
-  grow(f, at, id) {
+  grow(f: Fighter, at: number, id: MoveId) {
     if (f.seen < at && f.f >= at && !this.flies(f, f.d.moves[id])) {
       f.id = id
       this.send('grow', { kit: f.kit, side: f.side, id, x: f.x, y: f.y + 1 })
     }
   }
-  attack(f, o, live) {
+  attack(f: Fighter, o: Fighter, live: boolean) {
     if (f.kept && !(f.input & IN.S)) f.kept = false
-    if (f.kept && f.def.keep) this.grow(f, ...f.def.keep)
-    const d = f.def,
+    if (f.kept && f.def!.keep) this.grow(f, ...f.def!.keep)
+    const d = f.def!,
       was = f.seen,
       t = f.f,
       first = d.hits[0],
-      at = (x) => was < x && t >= x
+      at = (x: number) => was < x && t >= x
     if (f.stall > 0) {
       f.stall--
       f.vx *= 0.86
@@ -848,7 +997,7 @@ export class Match {
       if (t >= d.total && !d.dive && !d.quake) f.go('jump', { f: 40 })
     } else if (t >= d.total && f.y <= 0) f.go(f.input & IN.D ? 'crouch' : 'idle')
   }
-  follows(f, d, n, e, easy) {
+  follows(f: Fighter, d: Move, n: MoveId, e: Move, easy?: boolean) {
     if (n === f.id || (e.cost && f.meter < e.cost) || (this.phase !== 'fight' && (e.super || e.grab))) return false
     if (d.hand && d.hits.length) {
       const delay = n === 'AA' ? 5 : e.hand === d.hand ? 9 : e.hand ? 3 : 4
@@ -862,9 +1011,10 @@ export class Match {
     return !!d.chain?.includes(n)
   }
 
-  hands(p, q) {
-    const on = (f) => f.state === 'attack' && f.def.grab && !f.hitDone && f.f >= f.def.at[0] && f.f <= f.def.at[1]
-    const got = (f, o) => {
+  hands(p: Fighter, q: Fighter): void {
+    const on = (f: Fighter) =>
+      f.state === 'attack' && f.def!.grab && !f.hitDone && f.f >= f.def!.at![0] && f.f <= f.def!.at![1]
+    const got = (f: Fighter, o: Fighter) => {
       if (
         !on(f) ||
         !(o.free || o.state === 'attack' || o.state === 'dash' || o.state === 'backdash' || o.state === 'land')
@@ -876,7 +1026,7 @@ export class Match {
         this.loose(o) ||
         o.invincible ||
         o.safe ||
-        Math.abs(o.x - f.x) > (f.def.reach || f.d.throwReach)
+        Math.abs(o.x - f.x) > (f.def!.reach || f.d.throwReach)
       )
         return false
       return !(o.def?.super || (o.def?.invulnerable && o.f <= o.def.invulnerable[1]))
@@ -884,13 +1034,13 @@ export class Match {
     const a = got(p, q),
       b = got(q, p)
     if (!a && !b) return
-    const same = a && b && !!p.def.firm === !!q.def.firm,
-      [f, o] = a && b ? (p.def.firm ? [p, q] : [q, p]) : a ? [p, q] : [q, p],
-      d = f.def
+    const same = a && b && !!p.def!.firm === !!q.def!.firm,
+      [f, o] = a && b ? (p.def!.firm ? [p, q] : [q, p]) : a ? [p, q] : [q, p],
+      d = f.def!
     f.hitDone = 1
     if (same || (!d.firm && o.buf.some((x) => x[0] === 'G'))) return this.tear(f, o)
     if (this.hasMage) {
-      const dmg = Math.round(d.dmg * Math.max(0.5, scale(f.worn)))
+      const dmg = Math.round(d.dmg! * Math.max(0.5, scale(f.worn)))
       f.landed = 'hit'
       f.dealt++
       f.vx = o.vx = f.carry = o.carry = 0
@@ -919,10 +1069,10 @@ export class Match {
         last: o.hp <= 0,
       })
       if (o.hp <= 0) this.fallen.push({ f, o, x: o.x, y: 1.1, dir: f.face })
-    } else this.play(d.cinema, f, o, d.dmg, d.firm)
+    } else this.play(d.cinema!, f, o, d.dmg!, d.firm)
     this.send('throw', { side: f.side, x: o.x, y: 1.1 })
   }
-  tear(f, o) {
+  tear(f: Fighter, o: Fighter) {
     if (this.cinema) {
       this.send('cinemaEnd', { id: this.cinema.id, side: this.cinema.by, tech: true })
       this.cinema = null
@@ -937,7 +1087,7 @@ export class Match {
     this.stop = 10
     this.send('parry', { x: (f.x + o.x) / 2, y: 1.2, side: o.side, tech: true })
   }
-  play(id, f, o, dmg, firm) {
+  play(id: string, f: Fighter, o: Fighter, dmg: number, firm?: boolean) {
     this.sweep()
     const c = this.scenes[id]
     o.go('held')
@@ -963,8 +1113,8 @@ export class Match {
     }
     this.send('cinema', { id, side: f.side, x: f.x, face: f.face, len: c.len })
   }
-  scene() {
-    const s = this.cinema,
+  scene(): void {
+    const s = this.cinema!,
       c = this.scenes[s.id],
       f = this.f[s.by],
       o = this.f[1 - s.by]
@@ -1014,10 +1164,10 @@ export class Match {
       o.vx = o.vy = 0
     } else {
       o.go('float')
-      o.y = e.y
+      o.y = e.y!
       o.prevY = o.y
-      o.vx = f.face * e.fall[0]
-      o.vy = o.vy0 = e.fall[1]
+      o.vx = f.face * e.fall![0]
+      o.vy = o.vy0 = e.fall![1]
       o.top = o.y
       o.hitDir = f.face
       o.juggle = 9
@@ -1030,7 +1180,7 @@ export class Match {
     }
   }
 
-  move(f) {
+  move(f: Fighter) {
     if (f.state === 'cinema' || f.state === 'held' || f.state === 'wall') return
     if ((f.y > 0 || f.vy > 0) && f.state !== 'squat') {
       const dive = f.def?.dive && f.f >= f.def.dive[0]
@@ -1055,7 +1205,7 @@ export class Match {
       this.send('wall', { x: s * (EDGE + f.d.wide), y: f.y + 1, side: f.side, dir: s })
     }
   }
-  touch(f) {
+  touch(f: Fighter) {
     const v = -f.vy
     f.y = 0
     f.vy = 0
@@ -1081,7 +1231,7 @@ export class Match {
       return
     }
     if (f.state === 'attack') {
-      const d = f.def
+      const d = f.def!
       this.send('land', { side: f.side, x: f.x, heavy: !!d.quake })
       if (d.quake) this.send('slam', { x: f.x + f.face * 0.2, y: 0, power: d.hot ? 1.2 : 1.1, side: f.side })
       f.vx = 0
@@ -1092,22 +1242,23 @@ export class Match {
     f.go('land', { lag: 3, hard: false })
     this.send('land', { side: f.side, x: f.x })
   }
-  apart(f, h, o) {
-    const at = h.fit?.[o.who] ?? (typeof h.fit === 'number' ? h.fit : h.box[2])
+  apart(f: Fighter, h: Hit, o: Fighter): number {
+    const at =
+      (h.fit as Record<FighterId, number> | undefined)?.[o.who] ?? (typeof h.fit === 'number' ? h.fit : h.box[2])
     return at ? at + (o.d.front ?? o.d.wide * 0.5) - DEEP : 0
   }
-  room(f, o) {
+  room(f: Fighter, o: Fighter) {
     const d = f.state === 'attack' && f.y <= 0 ? f.def : null,
-      h = d && (d.hits[f.hitDone] || (f.f <= d.hits.at(-1)?.to ? d.hits.at(-1) : null))
+      h = d && (d.hits[f.hitDone] || (f.f <= d.hits.at(-1)?.to! ? d.hits.at(-1) : null))
     if (!h || f.f > h.to || f.face * (o.x - f.x) <= 0) return 0
     const k = f.hitDone ? 1 : clamp(f.f / h.from, 0, 1),
       base = f.d.wide + o.d.wide
     return Math.max(0, this.apart(f, h, o) - base) * k * k * (3 - 2 * k)
   }
-  close(f, o, h, shot) {
+  close(f: Fighter, o: Fighter, h: Impact, shot?: Thrown | null) {
     if (!this.meets) return
     const now = f.face * (o.x - f.x),
-      want = shot || now <= 0 ? 0 : this.apart(f, h, o),
+      want = shot || now <= 0 ? 0 : this.apart(f, h as Hit, o),
       was = this.stop > 0 ? this.near : null
     if (!want) return
     this.near = { by: was && was.by !== f.side ? -1 : f.side, gap: Math.max(want, now - 0.2, was ? was.gap : 0) }
@@ -1133,12 +1284,12 @@ export class Match {
       }
     if (this.stop <= 0) this.near = null
   }
-  push(p, q) {
+  push(p: Fighter, q: Fighter) {
     if (this.cinema) return
-    const solid = (f) => f.state !== 'down' && f.state !== 'rise' && !f.dead && !away(f)
+    const solid = (f: Fighter) => f.state !== 'down' && f.state !== 'rise' && !f.dead && !away(f)
     if (solid(p) && solid(q)) {
-      const top = (f) => f.y + (f.air ? f.d.tall * 0.85 : f.d.tall),
-        foot = (f) => f.y + (f.air ? 0.35 : 0)
+      const top = (f: Fighter) => f.y + (f.air ? f.d.tall * 0.85 : f.d.tall),
+        foot = (f: Fighter) => f.y + (f.air ? 0.35 : 0)
       const room = this.meets ? Math.max(this.room(p, q), this.room(q, p)) : 0,
         need = p.d.wide + q.d.wide + room,
         d = q.x - p.x,
@@ -1176,9 +1327,10 @@ export class Match {
   }
 
   burn() {
-    const past = (f, k) => f.state === 'attack' && !!f.def.gone && f.pf < f.def.gone[k] && f.f >= f.def.gone[k]
+    const past = (f: Fighter, k: 0 | 1) =>
+      f.state === 'attack' && !!f.def!.gone && f.pf < f.def!.gone[k] && f.f >= f.def!.gone[k]
     const to = this.f.map((f, i) => {
-      if (past(f, 0)) this.send('vanish', { side: f.side, x: f.x, dir: f.face, hot: f.def.hot })
+      if (past(f, 0)) this.send('vanish', { side: f.side, x: f.x, dir: f.face, hot: f.def!.hot })
       if (!past(f, 1)) return null
       return comesOut(f, this.f[1 - i])
     })
@@ -1190,15 +1342,15 @@ export class Match {
       if (x === null) return
       const f = this.f[i]
       f.face = sign(this.f[1 - i].x - x)
-      this.send('appear', { side: i, x, from: was[i], dir: f.face, hot: f.def.hot })
+      this.send('appear', { side: i, x, from: was[i], dir: f.face, hot: f.def!.hot })
     })
   }
 
-  raise(f, d) {
-    if (this.statues[f.side]) this.crumble(this.statues[f.side], 'old')
+  raise(f: Fighter, d: Move) {
+    if (this.statues[f.side]) this.crumble(this.statues[f.side]!, 'old')
     const lack = Math.max(0, STATUE.room - (EDGE + f.face * f.x))
     this.statues[f.side] = {
-      ...d.statue,
+      ...d.statue!,
       side: f.side,
       x: f.x,
       prevX: f.x,
@@ -1210,7 +1362,7 @@ export class Match {
     }
     this.send('statue', { side: f.side, x: f.x, face: f.face, hot: d.hot })
   }
-  crumble(s, why) {
+  crumble(s: Statue, why: string) {
     if (this.statues[s.side] !== s) return
     this.statues[s.side] = null
     this.send('crumble', { side: s.side, x: s.x, face: s.face, why, hot: s.hot })
@@ -1220,7 +1372,7 @@ export class Match {
     for (const s of this.statues) if (s) this.crumble(s, 'end')
     for (const s of this.coals) if (s) this.quench(s, 'end')
   }
-  sure(f) {
+  sure(f: Fighter) {
     const d = f.def
     return !!d && (!!d.super || (!!d.invulnerable && f.f >= d.invulnerable[0] && f.f <= d.invulnerable[1]))
   }
@@ -1265,10 +1417,10 @@ export class Match {
       }
     }
   }
-  struckStone(f, o) {
+  struckStone(f: Fighter, o: Fighter) {
     const s = this.statues[o.side]
     if (!s || this.phase !== 'fight' || f.state !== 'attack' || f.stall > 0) return null
-    const h = f.def.hits.find((e, i) => i >= f.hitDone && f.f >= e.from && f.f <= e.to)
+    const h = f.def!.hits.find((e, i) => i >= f.hitDone && f.f >= e.from && f.f <= e.to)
     if (!h) return null
     const a = this.blowBox(f, h)
     if (
@@ -1284,7 +1436,7 @@ export class Match {
     }
     return s
   }
-  petrify(f, o, s) {
+  petrify(f: Fighter, o: Fighter, s: Statue) {
     this.crumble(s, 'touched')
     if (o.stoned) return
     o.go('hit', {
@@ -1307,7 +1459,7 @@ export class Match {
     this.send('petrify', { side: o.side, by: f.side, x: o.x, y: o.y, from: s.x, time: s.stun / 60, hot: s.hot })
   }
 
-  clear(a, b) {
+  clear(a: Fighter, b: Fighter) {
     if ((a.state !== 'down' && a.state !== 'rise') || b.state === 'down' || b.state === 'rise' || b.y > 0.5 || away(b))
       return
     const d = b.x - a.x,
@@ -1324,17 +1476,17 @@ export class Match {
     }
   }
 
-  loose(f) {
-    return f.state === 'attack' && f.y <= 0 ? f.def.loose?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
+  loose(f: Fighter) {
+    return f.state === 'attack' && f.y <= 0 ? f.def!.loose?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
   }
-  duck(f) {
-    return f.state === 'attack' && f.y <= 0 ? f.def.duck?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
+  duck(f: Fighter) {
+    return f.state === 'attack' && f.y <= 0 ? f.def!.duck?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
   }
-  under(h, o) {
-    return h.level === 'low' && this.loose(o)?.[2] > 0
+  under(h: Pick<Partial<Impact>, 'level'>, o: Fighter) {
+    return h.level === 'low' && this.loose(o)?.[2]! > 0
   }
-  hurtBox(f, shot) {
-    const w = this.meets ? f.d.front + NEAR : f.d.wide * 1.15,
+  hurtBox(f: Fighter, shot?: boolean): Box | null {
+    const w = this.meets ? f.d.front! + NEAR : f.d.wide * 1.15,
       t = f.d.tall,
       fly = this.meets ? w * 1.3 : f.d.wide * 1.5
     if (
@@ -1356,14 +1508,14 @@ export class Match {
       ((f.state === 'guard' || f.state === 'hit') && f.crouched)
     return [f.x - w, this.loose(f)?.[2] ?? 0, f.x + w, this.duck(f)?.[2] ?? (low ? f.d.low : t)]
   }
-  blowBox(f, h) {
+  blowBox(f: Fighter, h: Hit): Box {
     const x0 = f.x + f.face * h.box[0],
       x1 = f.x + f.face * h.box[2]
     return [Math.min(x0, x1), f.y + h.box[1], Math.max(x0, x1), f.y + h.box[3]]
   }
-  touches(f, o) {
+  touches(f: Fighter, o: Fighter) {
     if (f.state !== 'attack' || f.stall > 0) return null
-    const d = f.def
+    const d = f.def!
     while (d.hits[f.hitDone] && f.f > d.hits[f.hitDone].to) f.hitDone++
     const h = d.hits[f.hitDone]
     if (!h || f.f < h.from) return null
@@ -1383,7 +1535,7 @@ export class Match {
         : clamp((Math.max(a[1], b[1]) + Math.min(a[3], b[3])) / 2, b[1], b[3]),
     }
   }
-  strike(p, q) {
+  strike(p: Fighter, q: Fighter): void {
     if (this.cinema) return
     const m = this.struckStone(p, q),
       n = this.struckStone(q, p),
@@ -1401,16 +1553,24 @@ export class Match {
     } else if (a) this.contact(p, q, a.h, a.x, a.y)
     else if (b) this.contact(q, p, b.h, b.x, b.y)
   }
-  tow(f, o, by) {
+  tow(f: Fighter, o: Fighter, by: number) {
     this.send('tow', { side: f.side, from: Math.abs(o.x - f.x), by })
   }
-  gain(f, x) {
+  gain(f: Fighter, x: number) {
     f.meter = Math.min(BARS, f.meter + x)
   }
-  freeze(n) {
+  freeze(n: number) {
     this.stop = Math.max(this.stop, Math.round(n))
   }
-  contact(f, o, h, x, y, shot, trade) {
+  contact(
+    f: Fighter,
+    o: Fighter,
+    h: Impact,
+    x: number,
+    y: number,
+    shot?: Thrown | null,
+    trade?: { def: Move | null; move: string | null },
+  ) {
     const guardedBy = o.def,
       { def, move } = trade || f
     if (
@@ -1438,7 +1598,7 @@ export class Match {
         if (!shot) {
           f.vx = -from * 2.4
           f.stall = 16
-          f.f = Math.max(f.f, h.to + 1)
+          f.f = Math.max(f.f, (h as Hit).to + 1)
           f.landed = false
           f.turned = true
         }
@@ -1496,7 +1656,8 @@ export class Match {
       counter =
         swinging &&
         o.f <
-          (guardedBy.hits[0]?.from ?? guardedBy.at?.[1] ?? guardedBy.shots[0]?.at ?? guardedBy.drops?.[0].at ?? 0) + 2,
+          (guardedBy!.hits[0]?.from ?? guardedBy!.at?.[1] ?? guardedBy!.shots[0]?.at ?? guardedBy!.drops?.[0].at ?? 0) +
+            2,
       punish = (swinging && !counter && o.f > lastBlow) || (o.state === 'land' && o.lag > 5),
       n = f.dealt
     if (h.cinema && this.hasMage) h = { ...h, cinema: null, trip: [4.6, 4.2] }
@@ -1536,7 +1697,7 @@ export class Match {
       tired = Math.max(0, n - 3) * 2.5,
       k = Math.max(0.5, 1 - o.juggle * 0.06)
     const again = h.launch && o.launched && o.launched !== f.count,
-      air = again ? [h.launch[0], 3.6] : h.launch || (wasAir ? [1.35, 3.6] : h.trip)
+      air = again ? [h.launch![0], 3.6] : h.launch || (wasAir ? [1.35, 3.6] : h.trip)
     if (h.launch && !again) o.launched = f.count
     if (h.slam) {
       o.go('float')
@@ -1612,7 +1773,7 @@ export class Match {
     else if (this.phase === 'daze') this.fall(o, from, 2)
     return 'hit'
   }
-  hurt(f, o, dmg, h, hits = f.dealt) {
+  hurt(f: Fighter, o: Fighter, dmg: number, h: { noKill?: boolean }, hits = f.dealt) {
     if (this.phase !== 'fight') return
     f.comboDamage += dmg
     o.hp = Math.max(h.noKill || this.training ? Math.min(o.hp, 1) : 0, o.hp - dmg)
@@ -1648,7 +1809,7 @@ export class Match {
         s.y - s.r < b[3] &&
         !this.under(s, o)
       ) {
-        if (this.contact(f, o, { level: 'mid', ...s }, s.x, Math.max(s.y, 0.15), s)) s.gone = true
+        if (this.contact(f, o, { level: 'mid', ...s } as Impact, s.x, Math.max(s.y, 0.15), s)) s.gone = true
         else s.past = true
       }
       for (const e of this.shots)
@@ -1677,11 +1838,11 @@ export class Match {
     if (this.shots.some((s) => s.gone)) this.shots = this.shots.filter((s) => !s.gone)
   }
 
-  hover(s, f, o) {
-    if ((s.x - f.x) * s.dir < s.ahead && f.face === s.dir && !LOST.has(f.state)) s.x = f.x + s.dir * s.ahead
-    const met = (a) =>
+  hover(s: LiveShot, f: Fighter, o: Fighter) {
+    if ((s.x - f.x) * s.dir < s.ahead! && f.face === s.dir && !LOST.has(f.state)) s.x = f.x + s.dir * s.ahead!
+    const met = (a: Fighter) =>
       a.state === 'attack' &&
-      a.def.hits.some((h) => {
+      a.def!.hits.some((h) => {
         if (a.f < h.from || a.f > h.to) return false
         const b = this.blowBox(a, h)
         return b[0] < s.x + s.r && b[2] > s.x - s.r && b[1] < s.y + s.r && b[3] > s.y - s.r
@@ -1707,8 +1868,8 @@ export class Match {
     }
   }
 
-  hang(f, o, d, s) {
-    const q = {
+  hang(f: Fighter, o: Fighter, d: Move, s: Drop) {
+    const q: LiveDrop = {
       ...s,
       side: f.side,
       who: f.who,
@@ -1725,7 +1886,7 @@ export class Match {
     this.drops.push(q)
     this.send('mark', { side: f.side, x: q.x, id: q.id, hot: d.hot })
   }
-  letGo(f, s) {
+  letGo(f: Fighter, s: Drop) {
     const q = this.drops.find((e) => e.side === f.side && e.of === s && e.by === f.count && e.k < 0)
     if (q) {
       q.k = 0
@@ -1744,7 +1905,7 @@ export class Match {
         continue
       }
       s.y = Math.max(0, CRANE.high * (1 - (++s.k / s.fall) ** 2))
-      const crash = (on) => {
+      const crash = (on: string) => {
         s.gone = true
         this.send('crash', { side: s.side, x: s.x, y: s.y, id: s.id, hot: s.hot, on })
         if (on === 'floor') this.send('slam', { x: s.x, y: 0, power: s.hot ? 1.1 : 1, side: s.side })
@@ -1774,19 +1935,19 @@ export class Match {
     if (this.drops.some((s) => s.gone)) this.drops = this.drops.filter((s) => !s.gone)
   }
 
-  lay(f, d) {
-    const c = d.coals,
+  lay(f: Fighter, d: Move) {
+    const c = d.coals!,
       a = f.x + f.face * c.from,
       b = f.x + f.face * c.to,
       x0 = Math.max(Math.min(a, b), -EDGE - 0.25),
       x1 = Math.min(Math.max(a, b), EDGE + 0.25)
-    if (this.coals[f.side]) this.quench(this.coals[f.side], 'old')
+    if (this.coals[f.side]) this.quench(this.coals[f.side]!, 'old')
     if (x1 - x0 > 0.4) {
       this.coals[f.side] = { ...c, side: f.side, hot: d.hot, x0, x1, t: 0, left: c.touches, wait: 0 }
       this.send('coals', { side: f.side, x0, x1, face: f.face, hot: d.hot, lit: c.lit / 60, time: c.life / 60 })
     }
   }
-  quench(s, why) {
+  quench(s: Coals, why: string) {
     if (this.coals[s.side] !== s) return
     this.coals[s.side] = null
     this.send('quench', { side: s.side, x0: s.x0, x1: s.x1, hot: s.hot, why })
@@ -1858,7 +2019,7 @@ export class Match {
     }
   }
 
-  settle() {
+  settle(): void {
     if (!this.fallen.length) return
     const all = this.fallen,
       { f, o, x, y, dir } = all[0],
@@ -1886,14 +2047,14 @@ export class Match {
     this.send('slow', { why: this.match && this.finishers ? 'last' : 'ko' })
     this.send('ko', { side: o.side, by: f.side, fallen: [o.side], x, y, match: this.match, double: false })
   }
-  over(w) {
+  over(w: Fighter | null) {
     this.phase = 'ending'
     this.p = 0
     this.winner = w ? w.side : -1
     if (w) w.wins++
     this.match = !!w && w.wins >= this.need
   }
-  draw(at) {
+  draw(at?: { x: number; y: number }) {
     for (const f of this.f) f.wins = Math.min(this.need - 1, f.wins + 1)
     this.over(null)
     if (at) {
@@ -1935,7 +2096,7 @@ export class Match {
       now = this.beat,
       list = FINISHERS[w.who],
       pressed = w.trail.at(-1)
-    let pick = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
+    let pick: Finisher | null | undefined = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
     if (!pick && pressed && pressed[1] === now)
       pick = list.find(({ keys }) => typed(w.trail, keys, now, this.guidedFinish))
     if (pick) {
@@ -1954,7 +2115,7 @@ export class Match {
       return 0
     })
   }
-  fall(o, dir, hard = 1) {
+  fall(o: Fighter, dir: number, hard = 1) {
     if (o.state !== 'float') {
       o.go('float')
       o.vx = dir * 1.1 * hard
@@ -1978,7 +2139,7 @@ export class Match {
     o.go('down')
     o.y = o.vx = o.vy = 0
   }
-  daze(x0, x1) {
+  daze(x0?: number | null, x1?: number) {
     if (this.winner < 0) this.winner = 0
     const w = this.f[this.winner],
       o = this.f[1 - this.winner]
@@ -1994,7 +2155,7 @@ export class Match {
     w.y = 0
     if (x0 != null) {
       w.x = w.prevX = x0
-      o.x = o.prevX = x1
+      o.x = o.prevX = x1!
     }
     w.face = sign(o.x - w.x)
     o.face = -w.face
@@ -2002,16 +2163,16 @@ export class Match {
     this.drops = []
   }
 
-  boxes(side) {
+  boxes(side: number) {
     const f = this.f[side],
       d = f.def,
-      hits = []
+      hits: Box[] = []
     if (d) for (const h of d.hits) if (f.f >= h.from && f.f <= h.to) hits.push(this.blowBox(f, h))
     return {
       hurt: this.hurtBox(f),
       hits,
       grab:
-        d?.grab && f.f >= d.at[0] && f.f <= d.at[1]
+        d?.grab && f.f >= d.at![0] && f.f <= d.at![1]
           ? [
               Math.min(f.x, f.x + f.face * (d.reach || f.d.throwReach)),
               0.6,
@@ -2024,7 +2185,7 @@ export class Match {
         ...this.drops
           .filter((s) => s.side === side && s.k >= 0)
           .map((s) => [s.x - s.wide, s.y, s.x + s.wide, s.y + CRANE.tall]),
-        ...this.coals.filter((s) => s?.side === side && s.t >= s.lit).map((s) => [s.x0, 0, s.x1, 0.12]),
+        ...this.coals.filter((s) => s?.side === side && s.t >= s.lit).map((s) => [s!.x0, 0, s!.x1, 0.12]),
       ],
     }
   }

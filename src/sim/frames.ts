@@ -1,12 +1,35 @@
-// @ts-nocheck
 import { Match, IN } from './match.ts'
 import { FIGHTERS, STYLE, FINISHERS } from './moves.ts'
+import type { FighterId, Kits, Level, MoveId, Rules } from './types.ts'
 
-export function keysOf(id, face = 1) {
+type Button = keyof typeof IN
+export interface PlayRules extends Rules {
+  f?: readonly { kit: FighterId }[]
+}
+export interface FrameData {
+  id: MoveId
+  name: string | null
+  clip: string
+  start: number
+  active: number | null
+  total: number | null
+  hit: number | null
+  block: number | null
+  damage: number
+  hits: number
+  down: boolean
+  level: Level | 'grab'
+  cost: number
+  armor: boolean
+  invulnerable: boolean
+}
+export type MoveEntry = ReturnType<typeof moveList>['moves'][number]
+
+export function keysOf(id: MoveId, face = 1): number {
   const fwd = face > 0 ? IN.R : IN.L,
     name = id.replace('+', ''),
     hot = id.endsWith('+')
-  if (name === 'T' || name === 'G') return IN[name]
+  if (name === 'T' || name === 'G') return IN[name as Button]
   if (name === 'fG') return fwd | IN.G
   const b = name.at(-1),
     dir =
@@ -21,12 +44,17 @@ export function keysOf(id, face = 1) {
                 ? IN.L
                 : IN.R
               : 0
-  return dir | (hot ? IN.T : IN[b])
+  return dir | (hot ? IN.T : IN[b as Button])
 }
 
 const none = { send() {} },
-  cache = new Map()
-function trial(who, foe, id, { block = 0, gap, rules }) {
+  cache = new Map<string, FrameData>()
+function trial(
+  who: FighterId,
+  foe: FighterId,
+  id: MoveId,
+  { block = 0, gap, rules }: { block?: number; gap: number; rules: Rules },
+) {
   const m = new Match(who, foe, none, { training: true, ...rules }),
     [p, q] = m.f,
     d = p.d.moves[id]
@@ -75,17 +103,21 @@ function trial(who, foe, id, { block = 0, gap, rules }) {
   return { first, adv: first && pf && qf ? qf - pf : null, damage, hits, down }
 }
 
-let table = {}
-export const playWith = (rules) => {
+let table: PlayRules = {}
+export const playWith = (rules: PlayRules) => {
   table = rules
 }
-const kitIn = (fighters, id) => (fighters[id] ? id : STYLE[id])
+const kitIn = (fighters: Kits, id: FighterId) => (fighters[id] ? id : STYLE[id])
 
-export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair } = table) {
+export function frameData(
+  kit: FighterId,
+  id: MoveId,
+  { fighters = FIGHTERS, meets = false, f: pair }: PlayRules = table,
+): FrameData {
   const who = kitIn(fighters, kit),
     foe = pair?.find((f) => f.kit !== who)?.kit ?? (STYLE[who] === 'mako' ? 'sable' : 'mako')
   const key = who + foe + id + (fighters === FIGHTERS ? '' : '~') + (meets ? '=' : '')
-  if (cache.has(key)) return cache.get(key)
+  if (cache.has(key)) return cache.get(key)!
   const rules = { fighters, meets },
     d = fighters[who].moves[id],
     blows = d.hits,
@@ -95,7 +127,7 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
     start = 0,
     active = 0,
     total = 0
-  const pace = (x) => {
+  const pace = (x: number) => {
     for (const [a, b, v] of d.pace || []) if (x >= a && x <= b) return v
     return 1
   }
@@ -103,9 +135,9 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
     f += steps ? pace(f) : 1
     steps++
     const on =
-      (d.evade && d.duck.some(([a, b]) => f >= a && f <= b)) ||
+      (d.evade && d.duck!.some(([a, b]) => f >= a && f <= b)) ||
       blows.some((h) => f >= h.from && f <= h.to) ||
-      (d.grab && f >= d.at[0] && f <= d.at[1]) ||
+      (d.grab && f >= d.at![0] && f <= d.at![1]) ||
       (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)) ||
       (d.statue && f >= d.statue.at && f < d.statue.at + 1) ||
       d.drops?.some((s) => f >= s.at && f < s.at + 1)
@@ -118,7 +150,7 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
   const hit = trial(who, foe, id, { gap, rules }),
     blocked = d.grab ? null : trial(who, foe, id, { gap, rules, block: Math.max(1, hit.first - 4) }),
     late = d.air && !d.special
-  const out = {
+  const out: FrameData = {
     id,
     name: d.name || null,
     clip: d.clip,
@@ -139,7 +171,7 @@ export function frameData(kit, id, { fighters = FIGHTERS, meets = false, f: pair
   return out
 }
 
-const TITLE = {
+const TITLE: Record<MoveId, string> = {
   A: 'Quick blow',
   AA: 'Second quick blow',
   B: 'Strong blow',
@@ -179,9 +211,9 @@ const ORDER = [
   'jS+',
   'T',
 ]
-export function moveList(kit) {
+export function moveList(kit: FighterId) {
   const who = kitIn(table.fighters ?? FIGHTERS, kit)
-  const words = (id) => {
+  const words = (id: MoveId) => {
       const n = id.replace('+', ''),
         b = id.endsWith('+') ? 'T' : n.at(-1)
       return [
@@ -199,7 +231,7 @@ export function moveList(kit) {
         b,
       ]
     },
-    kept = (id) => (Object.values(FIGHTERS[who].moves).some((m) => m.keep?.[1] === id) ? ['hold'] : [])
+    kept = (id: MoveId) => (Object.values(FIGHTERS[who].moves).some((m) => m.keep?.[1] === id) ? ['hold'] : [])
   const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => {
     const d = FIGHTERS[who].moves[id]
     return {
@@ -208,12 +240,12 @@ export function moveList(kit) {
       hot: d.hot,
       special: !!(d.special || d.super),
       keys: [...words(id).slice(0, -1), ...kept(id), ...words(id).slice(-1)],
-      ...frameData(who, id),
+      ...(frameData(who, id) as Omit<FrameData, 'id'>),
     }
   })
   return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }
 }
-export const STRINGS = {
+export const STRINGS: Record<FighterId, string[][]> = {
   ranger: [
     ['A', 'B', 'dB'],
     ['A', 'B', 'C'],
