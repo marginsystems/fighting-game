@@ -2,6 +2,7 @@ import type { First } from './ui/first.ts'
 import type { Visit } from './game/visits.ts'
 import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.ts'
+import { helping } from './aside/index.ts'
 import { createWorld, FIRST } from './view/world.ts'
 import { showing } from './fighter/actor/steps.ts'
 import { createLine, createRoom } from './view/line.ts'
@@ -62,6 +63,9 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
     canvas.style.opacity = '0'
     ui.dark()
     ui.warm(room).catch(() => {})
+    void helping()
+      .then((yes) => (yes ? ui.letters() : undefined))
+      .catch((e: unknown) => console.warn('letters', e))
   }
   const world = await making
   mark('world')

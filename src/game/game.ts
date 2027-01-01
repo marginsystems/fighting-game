@@ -2,6 +2,7 @@ import type { GameSession, GameInput } from './contracts.ts'
 import type { Memory } from './settings.ts'
 import type { Action } from '../ui/contracts.ts'
 import type { Cinema } from '../cinema/index.ts'
+import { helping } from '../aside/index.ts'
 import type { Room } from '../view/line.ts'
 import type { Arenas } from './arenas.ts'
 import type { Walker } from './roam.ts'
@@ -262,7 +263,9 @@ export function createGame({
           world.cast.map(async ({ body }) => {
             if (!('inside' in body) || !body.inside?.preload) return
             const { inside } = body
-            await inside.preload(12, () => turn)
+            await inside.preload(12, async () => {
+              if (!(await helping())) await turn
+            })
             inside.warm(true)
             try {
               await dry(draw)

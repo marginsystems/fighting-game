@@ -1,6 +1,8 @@
 import { clamp, type Vec3 } from '../math.ts'
 import type { LOGO } from './logo.ts'
 import type { Springs } from './spring.ts'
+import { aside, helping } from '../aside/index.ts'
+import { distances } from '../aside/distances.ts'
 import { DISPLAY } from './fonts.ts'
 import { springs, loop, picture } from './spring.ts'
 
@@ -64,65 +66,6 @@ const EMBER = `#version 300 es
 precision highp float; in vec2 vQ; in float vK; out vec4 o; uniform float uFade;
 void main() { float l = 1. - smoothstep(.25, 1., abs(vQ.x)), w = exp(-vQ.y * vQ.y * 5.); float heat = 1. - vK; vec3 c = mix(vec3(.95, .16, .02), vec3(1., .86, .58), smoothstep(.25, .95, heat)) * (.35 + 1.1 * heat); o = vec4(c * l * w * smoothstep(1., .7, vK) * uFade, 0.); }`
 
-function distances(alpha: ImageDataArray, w: number, h: number, soft: number) {
-  const big = 1e20,
-    out = new Float32Array(w * h),
-    n = Math.max(w, h),
-    f = new Float64Array(n),
-    v = new Int32Array(n),
-    z = new Float64Array(n + 1),
-    a = new Float64Array(w * h),
-    b = new Float64Array(w * h)
-  for (let i = 0; i < w * h; i++) {
-    const c = alpha[i * 4 + 3] / 255
-    a[i] = c >= 1 ? 0 : c <= 0 ? big : Math.max(0, 0.5 - c) ** 2
-    b[i] = c >= 1 ? big : c <= 0 ? 0 : Math.max(0, c - 0.5) ** 2
-  }
-  const line = (g: Float64Array, at: number, step: number, len: number) => {
-    for (let q = 0; q < len; q++) f[q] = g[at + q * step]
-    let k = 0
-    v[0] = 0
-    z[0] = -big
-    z[1] = big
-    for (let q = 1; q < len; q++) {
-      let s: number
-      do {
-        const r = v[k]
-        s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2
-      } while (s <= z[k] && --k > -1)
-      k++
-      v[k] = q
-      z[k] = s
-      z[k + 1] = big
-    }
-    k = 0
-    for (let q = 0; q < len; q++) {
-      while (z[k + 1] < q) k++
-      const r = v[k]
-      g[at + q * step] = f[r] + (q - r) * (q - r)
-    }
-  }
-  for (const g of [a, b]) {
-    for (let x = 0; x < w; x++) line(g, x, w, h)
-    for (let y = 0; y < h; y++) line(g, y * w, 1, w)
-  }
-  for (let i = 0; i < w * h; i++) out[i] = Math.sqrt(b[i]) - Math.sqrt(a[i])
-  const even = new Float32Array(w * h),
-    mix = (g: Float32Array, r: Float32Array, step: number, len: number, from: number) => {
-      for (let i = 0; i < len; i++) {
-        const k = from + i * step,
-          l = i ? k - step : k,
-          m = i < len - 1 ? k + step : k
-        r[k] = (g[l] + 2 * g[k] + g[m]) / 4
-      }
-    }
-  for (let n = 0; n < soft; n++) {
-    for (let y = 0; y < h; y++) mix(out, even, 1, w, y * w)
-    for (let x = 0; x < w; x++) mix(even, out, w, h, x)
-  }
-  return out
-}
-
 type Pair = [number, number]
 export type Text = string | string[]
 export type WordStyle = Partial<Omit<typeof LOGO, 'text'>> & {
@@ -154,6 +97,18 @@ interface Sparks extends Origin {
   dir?: number
 }
 
+interface Word {
+  text: Text
+  made: WordSpec
+  t: WebGLTexture | null
+  d: WebGLTexture | null
+  w: number
+  h: number
+  px: number
+  inner: Pair
+  foot?: ReturnType<typeof LOGO.foot>
+  free(): void
+}
 function createForge(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
@@ -228,7 +183,7 @@ function createForge(canvas: HTMLCanvasElement) {
       gl.texParameteri(gl.TEXTURE_2D, k, v)
     return t
   }
-  const done = (
+  const drawn = (
     text: Text,
     made: WordSpec,
     w: number,
@@ -244,35 +199,90 @@ function createForge(canvas: HTMLCanvasElement) {
     small.height = sh
     dot.imageSmoothingQuality = 'high'
     dot.drawImage(pen, 0, 0, sw, sh)
-    const far = distances(
-      dot.getImageData(0, 0, sw, sh).data,
-      sw,
-      sh,
-      Math.round(Math.max(2, Math.min(9, px / q / 16))),
-    )
-    for (let i = 0; i < far.length; i++) far[i] *= q
-    const t = texture()
+    const { data } = dot.getImageData(0, 0, sw, sh),
+      soft = Math.round(Math.max(2, Math.min(9, px / q / 16))),
+      t = texture()
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, pen)
-    const d = texture()
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sw, sh, 0, gl.RED, gl.FLOAT, far)
+    const finish = (far: Float32Array): Word => {
+      for (let i = 0; i < far.length; i++) far[i] *= q
+      const d = texture()
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sw, sh, 0, gl.RED, gl.FLOAT, far)
+      return {
+        text,
+        made,
+        t,
+        d,
+        w,
+        h,
+        px,
+        inner,
+        foot,
+        free() {
+          gl.deleteTexture(t)
+          gl.deleteTexture(d)
+        },
+      }
+    }
     return {
-      text,
-      made,
-      t,
-      d,
-      w,
-      h,
-      px,
-      inner,
-      foot,
-      free() {
-        gl.deleteTexture(t)
-        gl.deleteTexture(d)
+      now: () => finish(distances(data, sw, sh, soft)),
+      async soon() {
+        return finish((await aside('distances', data, sw, sh, soft)) ?? distances(data, sw, sh, soft))
       },
     }
+  }
+  const draw = (text: Text, made: WordSpec) => {
+    let { px, weight = 850, gap = 0, wide = 1e9, lead = 0.11 } = made
+    px *= ratio
+    const lines = Array.isArray(text) ? text : [text],
+      font = (n: number) => {
+        ink.font = `${weight} ${n.toFixed(1)}px ${DISPLAY}, sans-serif`
+        if ('letterSpacing' in ink) ink.letterSpacing = `${(gap * n).toFixed(2)}px`
+      },
+      measure = (t: string, n: number) => {
+        font(n)
+        return ink.measureText(t).width - gap * n
+      }
+    if (made.plan && made.draw) {
+      const p = made.plan(),
+        s = Math.min(px, (wide * ratio) / p.w),
+        pad = Math.ceil(s * 0.54),
+        w = Math.ceil(p.w * s) + pad * 2,
+        h = Math.ceil(p.h * s) + pad * 2
+      pen.width = w
+      pen.height = h
+      ink.fillStyle = '#fff'
+      ink.textBaseline = 'alphabetic'
+      made.draw(ink, s, pad, pad)
+      return drawn(text, made, w, h, s, [(p.w * s) / 2, (p.h * s) / 2], made.foot?.(s))
+    }
+    const full = Math.min(wide * ratio, Math.max(...lines.map((t) => measure(t, px)))),
+      size = lines.map((t) => {
+        const m = measure(t, px)
+        return lines.length > 1 || m > full ? (px * full) / m : px
+      }),
+      caps = size.map((n: number) => n * 0.8),
+      air = lead * px,
+      tall = caps.reduce((x, y) => x + y, 0) + air * (lines.length - 1)
+    px = size.reduce((x, y) => x + y, 0) / size.length
+    const pad = Math.ceil(px * 0.5),
+      w = Math.ceil(full) + pad * 2,
+      h = Math.ceil(tall) + pad * 2
+    pen.width = w
+    pen.height = h
+    ink.fillStyle = '#fff'
+    ink.textBaseline = 'alphabetic'
+    let y = pad
+    lines.forEach((t, i) => {
+      font(size[i])
+      y += caps[i]
+      ink.fillText(t, pad + (full - measure(t, size[i])) / 2, y)
+      y += air
+    })
+    return drawn(text, made, w, h, px, [full / 2, tall / 2])
   }
   return {
     gl,
@@ -294,62 +304,14 @@ function createForge(canvas: HTMLCanvasElement) {
         canvas.height = H
       }
     },
-    cast(text: Text, made: WordSpec) {
-      let { px, weight = 850, gap = 0, wide = 1e9, lead = 0.11 } = made
-      px *= ratio
-      const lines = Array.isArray(text) ? text : [text],
-        font = (n: number) => {
-          ink.font = `${weight} ${n.toFixed(1)}px ${DISPLAY}, sans-serif`
-          if ('letterSpacing' in ink) ink.letterSpacing = `${(gap * n).toFixed(2)}px`
-        },
-        measure = (t: string, n: number) => {
-          font(n)
-          return ink.measureText(t).width - gap * n
-        }
-      if (made.plan && made.draw) {
-        const p = made.plan(),
-          s = Math.min(px, (wide * ratio) / p.w),
-          pad = Math.ceil(s * 0.54),
-          w = Math.ceil(p.w * s) + pad * 2,
-          h = Math.ceil(p.h * s) + pad * 2
-        pen.width = w
-        pen.height = h
-        ink.fillStyle = '#fff'
-        ink.textBaseline = 'alphabetic'
-        made.draw(ink, s, pad, pad)
-        return done(text, made, w, h, s, [(p.w * s) / 2, (p.h * s) / 2], made.foot?.(s))
-      }
-      const full = Math.min(wide * ratio, Math.max(...lines.map((t) => measure(t, px)))),
-        size = lines.map((t) => {
-          const m = measure(t, px)
-          return lines.length > 1 || m > full ? (px * full) / m : px
-        }),
-        caps = size.map((n: number) => n * 0.8),
-        air = lead * px,
-        tall = caps.reduce((x, y) => x + y, 0) + air * (lines.length - 1)
-      px = size.reduce((x, y) => x + y, 0) / size.length
-      const pad = Math.ceil(px * 0.5),
-        w = Math.ceil(full) + pad * 2,
-        h = Math.ceil(tall) + pad * 2
-      pen.width = w
-      pen.height = h
-      ink.fillStyle = '#fff'
-      ink.textBaseline = 'alphabetic'
-      let y = pad
-      lines.forEach((t, i) => {
-        font(size[i])
-        y += caps[i]
-        ink.fillText(t, pad + (full - measure(t, size[i])) / 2, y)
-        y += air
-      })
-      return done(text, made, w, h, px, [full / 2, tall / 2])
-    },
+    draw,
+    cast: (text: Text, made: WordSpec) => draw(text, made).now(),
     clear() {
       gl.viewport(0, 0, W, H)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
     },
-    word(w: ReturnType<typeof done>, s: DrawState) {
+    word(w: Word, s: DrawState) {
       if (lost) return
       const { p, u } = steel
       gl.useProgram(p)
@@ -391,10 +353,7 @@ function createForge(canvas: HTMLCanvasElement) {
       gl.uniform1f(u.uBend, (0.3 * w.px) / Math.max(w.px, w.inner[1] * 1.6))
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
-    sparks(
-      w: ReturnType<typeof done>,
-      { t, n = 90, power = 1, seed = 0, x = 0, y = 0, fade = 1, dir = 0, box = w.inner }: Sparks,
-    ) {
+    sparks(w: Word, { t, n = 90, power = 1, seed = 0, x = 0, y = 0, fade = 1, dir = 0, box = w.inner }: Sparks) {
       if (lost || t > 1.4) return
       const { p, u } = spark
       gl.useProgram(p)
@@ -426,7 +385,6 @@ const rest = {
   x: 0,
   y: 0,
 }
-type Word = ReturnType<NonNullable<ReturnType<typeof createForge>>['cast']>
 export type Start = Partial<typeof rest>
 
 interface Burst extends Required<Pick<Sparks, 'n' | 'power' | 'dir' | 'x' | 'y' | 'seed'>> {
@@ -565,21 +523,33 @@ export function createFoundry(canvas: HTMLCanvasElement): Foundry | null {
     },
     async keep(list: WordSpec[], bite = 0, step: () => Promise<unknown> = picture) {
       const todo = new Map(list.map((o) => [name(o), o])),
-        mine = ++keeping
-      let since = performance.now()
+        mine = ++keeping,
+        coming: Promise<void>[] = [],
+        alone = !(await helping())
+      let since = performance.now(),
+        first = true
       for (const [k, o] of todo) {
         if (kept.has(k)) continue
-        const w = forge.cast(o.text, o)
-        kept.set(k, w)
-        if (!slots.length) {
-          forge.word(w, { heat: 1, crust: 0.5, fade: 0 })
-          forge.sparks(w, { t: 0.1, n: 4, fade: 0 })
-        }
+        const one = forge
+          .draw(o.text, o)
+          .soon()
+          .then((w) => {
+            if (mine !== keeping || kept.has(k)) return w.free()
+            kept.set(k, w)
+            if (!first || slots.length) return
+            first = false
+            forge.word(w, { heat: 1, crust: 0.5, fade: 0 })
+            forge.sparks(w, { t: 0.1, n: 4, fade: 0 })
+          })
+        coming.push(one)
+        if (alone) await one
         if (performance.now() - since < bite) continue
         await step()
         if (mine !== keeping) return
         since = performance.now()
       }
+      await Promise.all(coming)
+      if (mine !== keeping) return
       for (const [k, w] of [...kept])
         if (!todo.has(k)) {
           kept.delete(k)

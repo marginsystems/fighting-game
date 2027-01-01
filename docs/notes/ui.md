@@ -100,13 +100,12 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `room`: what the steel mirrors: one big soft light above and a little to the left, a dark room below, a grey floor
 - `lean`: the face is a hardly bent plate, the chamfers lean hard, the blade of the logo has a ridge
 - `c`: hot steel shines by itself; what it mirrors comes back only when it is cold
-- `distances`: how far every point is from the edge of the letters (positive inside), Felzenszwalb and Huttenlocher
-- `distances.even`: a little smoothing takes the wobble of single points out
-- `createForge.done`: the drawn letters become two pictures on the graphics card: the letters and the distance to their edges
+- `createForge.drawn`: the drawn letters become two pictures on the graphics card: the letters, and the distance to their edges (src/aside/distances.ts). now() works the distance out here, for a word that is wanted at once. soon() hands it to the second core
 - `createForge.back`: the graphics card was away and came back: every word has to be cast again
-- `createForge.cast`: a word (or a block of lines that all get the same width) as two pictures: its letters and the distance to their edges. px: height of the type on screen, wide: the most it may take, lead: space between lines as a share of the type
+- `createForge.draw`: a word (or a block of lines that all get the same width) as two pictures: its letters and the distance to their edges. px: height of the type on screen, wide: the most it may take, lead: space between lines as a share of the type
 - `createForge.word.s`: { heat, pour, sweep, fade, scale, x, y, cut, slide, open, light, dark, hot, t, seed }, places in css px from the middle of the canvas, y up
 - `createFoundry`: The foundry holds every word that is on screen right now, each with its own springs, and draws them together. put({ text, px, wide, weight, gap, x, y, cut }, start) -> slot: { v (springs), t (seconds), spark(n, power), free() } keep([{ text, px, wide, ... }]) casts words ahead of time, one in each picture, so that no fight waits for a word
+- `createFoundry.keep.alone`: without a second core one word after the other, each in its own piece of work
 - `createFoundry.keep.bite`: ms of work in one picture. Without it one word each, so that nothing jumps while somebody plays
 - `createFoundry.keep`: the words of an older size go, unless one is on screen right now
 
