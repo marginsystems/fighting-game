@@ -611,10 +611,11 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
     ux /= l
     uy /= l
     const final = !!e.dead || (!!e.last && e.kind === 'crush'),
-      quiet = lesson || known || move === 'T6'
+      quiet = lesson || known || move === 'T6',
+      dry = e.what === 'hull'
     plain({ ...e, kind: 'light', counter: false, dead: false, last: false })
-    if (base > 0.5 && !quiet) out.sweat(x + ux * 0.06, y, z, ux, uy + 0.1, Math.round(60 * p), 6 + p * 6)
-    const blood = quiet && !final ? 0 : final ? 14 : Math.round((BLOW[e.kind]?.blood ?? 4) * 0.7)
+    if (base > 0.5 && !quiet && !dry) out.sweat(x + ux * 0.06, y, z, ux, uy + 0.1, Math.round(60 * p), 6 + p * 6)
+    const blood = dry || (quiet && !final) ? 0 : final ? 14 : Math.round((BLOW[e.kind]?.blood ?? 4) * 0.7)
     if (blood >= 1 && (out.gore !== 'off' || base > 0.9))
       out.blood(x + ux * 0.05, y, z + 0.06, ux, uy + 0.12, blood, 4 + p * 8, final ? 1.8 : 1 + Math.min(p, 1.2) * 0.6)
     if (final && move !== 'T6') {

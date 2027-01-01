@@ -687,4 +687,4 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/fx/blows.ts
 
-- `hullOf`: Grok's recorded body is a machine. Blows on him throw more sparks and neither sweat nor blood, also at a knock-out, in its replay and in scenes, where blood becomes sparks.
+- `hullOf`: Grok's recorded body is a machine. Blows on him throw more sparks and neither sweat nor blood, also at a knock-out, in its replay, when another Grok strikes him and in scenes, where blood becomes sparks. `wet` in src/cinema/finish_helpers.ts is false for him, so that THOUSAND CUTS, INTO THE GEARS and BONEBREAKER draw no blood from him either.

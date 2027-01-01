@@ -257,6 +257,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/audio/machine.ts
 
 - `hum`: Grok is a machine, so in place of Mako's grunts and cries he answers with a motor (`crane`, its pitch gliding) and with sparks. The levels were matched to Mako's cries by measurement. Blows on him ring on steel (`WEAR.grok`), and the announcer does not call Mako the winner when Grok wins.
+- `wreck`: in scenes against him `gore` and `spill` become torn steel and sparks, and blows in them land on steel.
 
 ## src/audio/horizon.ts
 

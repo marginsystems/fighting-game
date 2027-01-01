@@ -21,7 +21,9 @@ export function furnace(s: Scene): RecordedSpec {
     home = clearing(s.world, [-2.6, 2.8], [-7.5, -5]),
     E = 1.02,
     G = staging(recorded(s.A.h), h, C(0.12, 0, Z + 0.12), E - 0.05),
-    [M, H, N] = [G.mid[0] - 0.5, G.mid[1] - 1.85, G.mid[2]]
+    [M, Y, N] = G.mid,
+    far = (Y + 0.4) * 1.7,
+    mid = Y / 2 + 0.3
   return {
     len: 390,
     stay: true,
@@ -210,9 +212,9 @@ export function furnace(s: Scene): RecordedSpec {
         ({ t }) =>
           flow(
             [
-              [UP, cam([0.35 + M, 1.15, 3.1 + N], [0.45 + M, 1.2, N], 38, 0)],
-              [84, cam([0.85 + M, 0.6, 3.0 + N], [0.5 + M, 1.45 + H, N], 44, -5)],
-              [POUR, cam([0.95 + M, 0.55, 2.9 + N], [0.5 + M, 1.5 + H, N], 44, -6)],
+              [UP, cam([M - 0.3, 1.15, 3.3 + N], [M - 0.05, 1.12, N], 40, 0)],
+              [84, cam([M + 0.1, 0.85, far + N], [M, mid, N], 42, -3)],
+              [POUR, cam([M + 0.25, 0.8, far - 0.05 + N], [M, mid + 0.02, N], 42, -4)],
             ],
             t,
           ),

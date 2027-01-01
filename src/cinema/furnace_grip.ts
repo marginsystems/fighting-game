@@ -449,10 +449,11 @@ function dangle(b: Body, w: Frame, t: number, tuck: number, free = 1, st: Stance
       out = s ? -1 : 1,
       kick = Math.sin(t * 0.22 + s * Math.PI) * live,
       hip = b.p[l.a],
-      fwd = 0.08 + 0.08 * kick + (s ? 0.04 : 0) + tuck * 0.6,
-      drop = 0.955 - 0.07 * (0.5 - 0.5 * kick) * live - (s ? 0.04 : 0) - tuck / L,
-      hang = add(hip, dirIn(w, fwd * L, -drop * L, out * 0.03 * L)),
-      pole = dirIn(w, -1, 0.1, out * 0.35),
+      pull = (0.5 - 0.5 * kick) * live,
+      fwd = 0.1 + 0.08 * kick + (s ? 0.04 : 0) + tuck * 0.6,
+      drop = 0.89 - 0.1 * pull - (s ? 0.05 : 0) - tuck / L,
+      hang = add(hip, dirIn(w, fwd * L, -drop * L, out * (0.04 + 0.07 * pull) * L)),
+      pole = dirIn(w, -1, 0.1, out * (0.35 + 0.3 * pull)),
       point = qmul(spin(cross(UP, face), 0.75 + 0.15 * kick), faceTo(unit(mad(face, w.s, out * 0.2)))),
       toe = b.an.feet.legs[s].toe
     if (!st) {
@@ -587,6 +588,7 @@ function clutch(b: Body, a: Body, w: Frame, k: number, loose: number) {
 }
 
 const TURN = 30,
+  OPEN = 10,
   ASIDE = -0.14,
   POLES = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6]
 
@@ -595,6 +597,15 @@ function spread(sh: Vec3, w: Frame, off: Vec3, y: number, side: number, want: nu
     ds = side + dot(off, w.s) - dot(sh, w.s),
     d = Math.sqrt(Math.max(0.06, want * want - dy * dy - ds * ds)) - dot(off, w.f)
   return mad(mad([0, y, 0], w.f, dot(sh, w.f) + d), w.s, side)
+}
+
+function swingOf(a: Body, to: Vec3, pole: Vec3): number {
+  const l = a.arms[1],
+    sh = a.p[l.a],
+    u = unit(sub(to, sh)),
+    own = across(sub(a.p[l.b], mix3(sh, a.p[l.c], 0.5)), u),
+    want = across(pole, u)
+  return Math.atan2(dot(cross(own, want), u), dot(own, want))
 }
 
 type Ball = [at: Vec3, r: number]
@@ -658,14 +669,14 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     a.stand(st)
     return a
   }
-  const aPlan = one(BEAT.up, 'a_choke', CHOKE, [0, 0, TURN]),
+  const aPlan = one(BEAT.up, 'a_choke', CHOKE, [0, 0, OPEN]),
     bPlan = (at: number[]) => one(BEAT.up, 'v_strangle', HELD, at),
     feetA = draft(A, aPlan, BEAT.up).stance(),
-    highest = (a: Body) => a.p[arm.a][1] + long * 0.62 - off0[1],
-    short = hang + 0.3 - highest(posed(aPlan, w0, BEAT.top, feetA))
+    highest = (a: Body) => a.p[arm.a][1] + long * 0.68 - off0[1],
+    short = hang + 0.4 - highest(posed(aPlan, w0, BEAT.top, feetA))
   if (short > 0) {
-    push.rise = Math.min(0.06, short * 0.5)
-    push.shrug = 0.3 + Math.min(0.3, short * 2)
+    push.rise = Math.min(0.07, short * 0.5)
+    push.shrug = 0.3 + Math.min(0.35, short * 2)
     push.tuck = clamp(short * 0.6, 0, 0.12)
   }
 
@@ -696,7 +707,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
   trunk(st0, w0, mood(BEAT.grab))
   st0.lower(feet0, 0.97)
   const t0 = throat(st0),
-    to = place(g1, w0, BEAT.top - 10, 250, Math.max(t0[1] + 0.34, hang + 0.34), 0.9),
+    to = place(g1, w0, BEAT.top - 10, 250, Math.max(t0[1] + 0.42, hang + 0.44), 0.9),
     off = sub(gripOn(st0, grip).at, t0)
   let from = spread(g0.p[arm.a], w0, off, t0[1], to[2], long * 0.86)
   for (const t of [BEAT.grab + 4, BEAT.grab + 8]) {
@@ -767,7 +778,11 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
         worst = Math.min(worst, foreRoom(b, z, ma, e, c))
         score += 0.1 * dot(unit(sub(c, e)), inHand(hand, g.q, [1, 0, 0]))
       }
-      score += Math.min(0.015, worst) * 30
+      score += Math.min(0.02, worst) * 40
+      if (hd === lift) {
+        const turn = Math.abs(swingOf(g0, add(from, off), pole))
+        score -= 0.15 * turn + 3 * smooth(1.8, 2.6, turn)
+      }
       if (score > best) {
         best = score
         hd.pole = pole
@@ -797,7 +812,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
         w,
         t,
         push.tuck,
-        smooth(BEAT.grab + 8, BEAT.grab + 28, t),
+        smooth(BEAT.grab + 6, BEAT.grab + 32, t),
         feetB,
         0.6 * smooth(BEAT.grab, BEAT.grab + 14, t),
       )

@@ -10,6 +10,7 @@ import { silentWorld } from '../dev/audio/silent.ts'
 import { Player } from '../src/anim/mocap/player.ts'
 import { SCORE } from '../src/anim/mocap/score.ts'
 import { createCinema } from '../src/cinema/index.ts'
+import { wet } from '../src/cinema/finish_helpers.ts'
 import { RECORDED } from '../src/audio/scene.ts'
 import { createStageSound } from '../src/audio/conductor.ts'
 import { createEvents } from '../src/events.ts'
@@ -143,6 +144,21 @@ test('EVENT HORIZON needs the recorded body of Grok and is rehearsed from his si
   }, ['horizon'])
   assert.deepEqual([...sides], [1])
   assert.equal(staging.side, -1)
+})
+
+test('finishers draw blood from people and none from the machine', (t) => {
+  t.mock.method(console, 'warn', () => {})
+  const bleeds = (foe: string) => {
+    const { cinema, m } = stage(['grok', foe])
+    void cinema.play('horizon', 0, m)
+    const now = cinema.now()
+    assert.ok(now)
+    const is = wet(now)
+    cinema.stop(0)
+    return is
+  }
+  assert.equal(bleeds('mako'), true)
+  assert.equal(bleeds('grok'), false)
 })
 
 test('EVENT HORIZON takes the loser away, speaks known words and cleans up after itself', (t) => {

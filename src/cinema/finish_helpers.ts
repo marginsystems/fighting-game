@@ -5,6 +5,7 @@ import type { RecordedMember } from '../fighter/cast.ts'
 import type { CameraShot } from './shots.ts'
 import { cam, go, out, wide } from './shots.ts'
 import { add, RAD } from '../math.ts'
+import { hullOf } from '../fx/blows.ts'
 
 const ROOM = 2.4,
   FLOOR = -0.45
@@ -64,7 +65,7 @@ const PARTS: Span[][] = [
   ],
 ]
 const high = (s: Scene, shot: CameraShot, tall: CameraShot): CameraShot => go(shot, tall, 1 - wide(s))
-const wet = (s: Scene): boolean => s.world.blood !== false,
+const wet = (s: Scene): boolean => s.world.blood !== false && !hullOf(s.B.h),
   rnd = (k = 1): number => (Math.random() - 0.5) * 2 * k
 
 export { CUT, ROOM, FLOOR, way, face, CUTS, PARTS, high, wet, rnd }

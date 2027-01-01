@@ -6,6 +6,7 @@ import type { Fight } from './fight.ts'
 import type { Voice } from './voice.ts'
 import { CINEMA } from '../sim/moves.ts'
 import { HORIZON, horizonSounds } from './horizon.ts'
+import { isMachine, wreck, wrecks } from './machine.ts'
 
 interface Effect extends Pick<PlayOptions, 'db' | 'rate' | 'last' | 'from' | 'low'> {
   time?: number
@@ -631,7 +632,8 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
       o: Mix = { at: t, group: 'scene', db: e.db || 0, rate: 0.97 + M.r() * 0.06, pan }
     if (e.last) o.last = e.last
     if (e.from) o.from = e.from
-    SOUNDS[name](o, e, t, name)
+    if (wrecks(fight.kits[loser], name)) wreck(M, name, o)
+    else SOUNDS[name](o, e, t, name)
     if (loser < 0) return
     const p = rules ? e : { ...PEOPLE[name], ...e },
       dead = rules && (match?.f?.[loser]?.hp ?? 1) <= 0
@@ -732,7 +734,8 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
       wake(t)
       back(t, db, hold, 0.6)
       M.play(`blow_${k}`, { ...o, pan: o.pan * 0.5 })
-      M.play(e.level === 'high' || fight.cast[loser] === 'mako' ? 'skin' : 'cloth', { ...o, db: o.db - 5 })
+      const worn = e.level === 'high' || fight.cast[loser] === 'mako' ? 'skin' : 'cloth'
+      M.play(isMachine(fight.kits[loser]) ? 'steel' : worn, { ...o, db: o.db - 5 })
       M.play('leather', { ...o, db: o.db - 9, rate: 0.85 })
     },
     floor(o) {

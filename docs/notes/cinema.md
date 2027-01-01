@@ -178,11 +178,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `knockAt`: draw: the wind-up. hit: six frames out, faster and faster, one frame on the face, then back. back: what swings on
 - `rock`: radians the casting leans away after the knock, and its hum before it bursts
 - `trunk`: `v_strangle` was performed standing and sways 30 cm. Hung by the neck, the body keeps 15 % of that and the chin goes up to make room for the hand
-- `dangle`: heels come up first, the toes leave the floor upward before the feet swing in under the hips
+- `dangle`: heels come up first, the toes leave the floor upward before the feet swing in under the hips. The knees stay a little bent and kick in turn, so that the floor shows under the feet
 - `fit`: the hand cups the throat from the front, a little from the side, thumb up. Of several turns the one is taken that lets the palm lie closest while the wrist stays off the chest. A broad hand on a thin neck sits lower and further round
 - `clutch`: each hand on its own side of the forearm, one at the wrist and one further down. They let go between 122 and 152 into the pose the casting keeps
-- `staging`: worked out once for the pair. He is turned 30 degrees toward her. She hangs where his arm is 90 % stretched and their legs stay 4 cm apart, feet about 30 cm over the floor. Where his arm is too short for a tall one he stands straighter, lifts the shoulder and her knees bend
-- `staging.choose`: the elbow points where the forearm stays furthest out of her chest
+- `staging`: worked out once for the pair. He is turned 10 degrees toward her in the lift (`OPEN`), so that the camera sees his side and the arm, and 30 degrees under the stream. She hangs where his arm is 90 % stretched and their legs stay 4 cm apart, feet 40 to 50 cm over the floor. Where his arm is too short for a tall one he stands straighter, lifts the shoulder and her knees bend
+- `staging.choose`: the elbow points where the forearm stays furthest out of her chest. In the lift it must not swing half a turn on the way there, or it would flip to the other side
 - `staging.statue`: both soles flat. A tall casting crouches a little, so that the fist need not go steeply up
 
 ## src/cinema/gears.ts
@@ -386,6 +386,7 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `gears.each`: right at the wheels the air is clear, or he would hang there like a ghost
 - `furnace`: FURNACE. He lifts her by the throat into the falling steel. What he sets down is a casting; he knocks on it once
 - `furnace.fix`: both bodies are posed by furnace_grip.ts. She hangs 12 cm in front of the middle of the stream: the rim of the mould below is 0.72 m high and 0.66 m wide, so her legs would sink deeper into it any further in
+- `furnace.shots`: the lift is framed from just over the floor to over her head, inside the black bars, so that her feet are seen leaving the floor
 - `furnace.each`: after the knock the whole casting rocks about its feet. Its pieces move as one, so that the cuts stay where they are on it
 - `furnace.each.U`: tongues of steel run ahead of the front, what is under them still burns
 - `furnace.each`: whole until the new pose stands, then ready to break

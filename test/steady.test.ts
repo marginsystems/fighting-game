@@ -7,6 +7,7 @@ import { calmed, replants } from '../src/anim/mocap/steady.ts'
 import { crownSize } from '../src/cinema/recorded_crown.ts'
 import { TakeTrack } from '../src/cinema/takes.ts'
 import { createStageSound } from '../src/audio/conductor.ts'
+import { CINEMA_RECORDED } from '../src/sim/moves.ts'
 import { body, cue, danced, fixture, joint } from './take-fixtures.ts'
 import { desk, fighting, impact } from './sound.ts'
 import { present } from './present.ts'
@@ -94,6 +95,27 @@ test('Grok sounds like a machine and nobody calls him Mako', () => {
   show.hear('win', { side: 1, perfect: false }, 10)
   assert.ok(!M.played.some((n) => n.startsWith('mako_') || n === 'call_makowins'), M.played.join())
   assert.ok(M.played.includes('crane'))
+})
+
+test('scenes against Grok tear steel and spill no blood', () => {
+  const heard = (foe: string) => {
+    const M = desk(),
+      show = createStageSound(M),
+      m = fighting(foe)
+    m.scenes = CINEMA_RECORDED
+    show.update(m, 1)
+    show.hear('finisher', { id: 'gears', name: 'gears', side: 0 }, 2)
+    M.played.length = 0
+    show.hear('cue', { name: 'whip', x: 0 }, 3)
+    show.hear('cue', { name: 'gore', x: 0 }, 4)
+    show.scene.update(m, 8)
+    return M.played
+  }
+  const flesh = heard('mako'),
+    steel = heard('grok')
+  assert.ok(flesh.includes('gore') && flesh.includes('splash') && flesh.includes('skin'), flesh.join())
+  assert.ok(!steel.some((n) => n === 'gore' || n === 'splash' || n === 'skin'), steel.join())
+  assert.ok(steel.includes('steel') && steel.includes('debris'), steel.join())
 })
 
 test('the small black hole of the victory opens over the hand and is gone when the fist closes', () => {

@@ -418,7 +418,7 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
       if (ball) {
         fire.split(x, y, z, dir, ball.r, ball.hot)
         out.squeeze(x, y, z, dir, hard * 0.7)
-        out.sweat(x + dir * 0.1, y + 0.04, z, dir * 0.55, 0.6, 14, 5)
+        if (e.what !== 'hull') out.sweat(x + dir * 0.1, y + 0.04, z, dir * 0.55, 0.6, 14, 5)
         return
       }
       out.shower(

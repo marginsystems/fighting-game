@@ -57,3 +57,17 @@ export function hum(M: Desk, kind: string, at: number, db: number, pan: number):
   if (sound.also) play(sound.also)
   return { h, until: at + sound.last / (sound.rate * near) }
 }
+
+type Mixed = PlayOptions & Required<Pick<PlayOptions, 'at' | 'db' | 'rate'>>
+
+export const wrecks = (kit: string | undefined, name: string): boolean =>
+  isMachine(kit) && (name === 'gore' || name === 'spill')
+
+export function wreck(M: Desk, name: string, o: Mixed): void {
+  const spill = name === 'spill',
+    db = o.db - (spill ? 8 : 2)
+  M.play('steel', { ...o, rate: o.rate * (spill ? 1.1 : 0.75), db })
+  M.play('latch', { ...o, at: o.at + 0.04, rate: o.rate * 0.8, db: db - 9 })
+  M.play('sparks', { ...o, at: o.at + 0.02, db: db + 4, last: 0.6, fall: 0.3 })
+  if (spill) M.play('debris', { ...o, at: o.at + 0.06, db: db + 2 })
+}
