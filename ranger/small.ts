@@ -1,9 +1,34 @@
-// @ts-nocheck
-const NEAR = /face|head|eye|lash|brow|lip|teeth|hair/i
-export const sizeOf = (names, cutout) => (NEAR.test(names) || cutout ? 1024 : 512)
+import { ImageBitmapLoader } from 'three'
+import type { GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 
-const PLAIN = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
-export async function shrink(image, most) {
+interface TextureUse {
+  index: number
+}
+
+interface TextureFile {
+  meshes?: { name?: string; primitives: { material?: number }[] }[]
+  materials?: {
+    name?: string
+    alphaMode?: string
+    pbrMetallicRoughness?: { baseColorTexture?: TextureUse; metallicRoughnessTexture?: TextureUse }
+    normalTexture?: TextureUse
+    occlusionTexture?: TextureUse
+    emissiveTexture?: TextureUse
+  }[]
+  textures?: { source?: number; extensions?: Record<string, { source?: number }> }[]
+}
+
+interface PictureParser extends Pick<GLTFParser, 'loadImageSource'> {
+  json: TextureFile
+}
+const NEAR = /face|head|eye|lash|brow|lip|teeth|hair/i
+export const sizeOf = (names: string, cutout: boolean): number => (NEAR.test(names) || cutout ? 1024 : 512)
+
+const PLAIN: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
+export async function shrink<T extends HTMLImageElement | ImageBitmap>(
+  image: T,
+  most: number,
+): Promise<T | ImageBitmap> {
   if (image.width <= most) return image
   try {
     const small = await createImageBitmap(image, {
@@ -12,15 +37,15 @@ export async function shrink(image, most) {
       resizeQuality: 'high',
       ...PLAIN,
     })
-    image.close?.()
+    if ('close' in image) image.close()
     return small
   } catch {
     return image
   }
 }
 
-export function sizes({ meshes = [], materials = [], textures = [] }) {
-  const all = new Map(),
+export function sizes({ meshes = [], materials = [], textures = [] }: TextureFile): Map<number, number> {
+  const all = new Map<number, number>(),
     names = materials.map((m) => m.name || '')
   for (const { name = '', primitives } of meshes)
     for (const { material: k } of primitives) if (k !== undefined) names[k] += ' ' + name
@@ -37,26 +62,36 @@ export function sizes({ meshes = [], materials = [], textures = [] }) {
       if (!use) continue
       const t = textures[use.index],
         source = Object.values(t.extensions || {}).find((e) => e.source !== undefined)?.source ?? t.source
-      all.set(source, Math.max(all.get(source) || 0, most))
+      if (source !== undefined) all.set(source, Math.max(all.get(source) || 0, most))
     }
   })
   return all
 }
 
 let line = Promise.resolve()
-export function smallPictures(parser) {
+export function smallPictures(parser: PictureParser): GLTFLoaderPlugin {
   const want = sizes(parser.json),
     load = parser.loadImageSource
-  const one = (most) => ({
-    isImageBitmapLoader: true,
-    load(url, done, progress, fail) {
+  const one = (most: number) => {
+    const bitmap = new ImageBitmapLoader()
+    bitmap.load = (url, done, _progress, fail) => {
       line = line
-        .then(async () => done(await shrink(await createImageBitmap(await (await fetch(url)).blob(), PLAIN), most)))
-        .catch(fail)
-    },
-  })
+        .then(async () => {
+          const response = await fetch(url)
+          const image = await createImageBitmap(await response.blob(), PLAIN)
+          const scaled = await shrink(image, most)
+          done?.(scaled)
+        })
+        .catch((error: unknown) => fail?.(error))
+    }
+    return bitmap
+  }
   parser.loadImageSource = function (i, loader) {
-    return load.call(this, i, loader.isImageBitmapLoader ? one(want.get(i) || 512) : loader)
+    return load.call(
+      this,
+      i,
+      'isImageBitmapLoader' in loader && loader.isImageBitmapLoader ? one(want.get(i) || 512) : loader,
+    )
   }
   return { name: 'small-pictures' }
 }

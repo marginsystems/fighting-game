@@ -1,5 +1,5 @@
 import type { FighterId, Kit, KitDraft, Kits } from './types.ts'
-import { createMage } from '../../ranger/rules.ts'
+import { createMage } from './kits/ranger.ts'
 import { bram } from './kits/bram.ts'
 import { flint } from './kits/flint.ts'
 import { freeKits } from './kits/free.ts'

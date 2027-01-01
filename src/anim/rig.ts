@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { Human, SolvedPose } from './bones.ts'
+import { FINGERS } from './bones.ts'
+import type { Pose } from './pose.ts'
+import type { Quat, Vec3 } from '../math.ts'
 import {
   RAD,
   clamp,
@@ -25,12 +28,13 @@ import {
 import { SHAPES } from './hands.ts'
 
 const NAMES = Object.keys(SHAPES),
-  ALSO = { blade: 'flat', snap: 'half', cup: 'grip' }
-export const HANDS = Object.fromEntries(
+  SHAPE = Object.values(SHAPES),
+  ALSO: Record<string, keyof typeof SHAPES> = { blade: 'flat', snap: 'half', cup: 'grip' }
+export const HANDS = Object.fromEntries<number[]>(
   [...NAMES, ...Object.keys(ALSO)].map((n) => [n, NAMES.map((m) => (m === (ALSO[n] || n) ? 1 : 0))]),
 )
-const JOINTS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((i) => f + i))
-function shapeOf(k, w) {
+const JOINTS = FINGERS.flatMap((f) => [1, 2, 3].map((i) => f + i))
+function shapeOf(k: number, w: number[]): Quat {
   let x = 0,
     y = 0,
     z = 0,
@@ -38,7 +42,7 @@ function shapeOf(k, w) {
   for (let i = 0; i < w.length; i++) {
     const u = w[i]
     if (u <= 0) continue
-    const q = SHAPES[NAMES[i]][k]
+    const q = SHAPE[i][k]
     x += q[0] * u
     y += q[1] * u
     z += q[2] * u
@@ -48,9 +52,12 @@ function shapeOf(k, w) {
   return l > 1e-6 ? [x / l, y / l, z / l, r / l] : Q0
 }
 
+export const SIDES = ['R', 'L'] as const
+type Side = (typeof SIDES)[number]
+
 const ARM = ['ar', 'ap', 'ay', 'as', 'tw', 'hf', 'hd'],
   LEG = ['fx', 'fy', 'fz', 'fp', 'ft', 'ks', 'tb', 'km', 'kr', 'kp', 'ky']
-export const CH = [
+const CH = [
   'x',
   'y',
   'z',
@@ -72,17 +79,13 @@ export const CH = [
   'shake',
   'spin',
   'tip',
-  ...['R', 'L'].flatMap((s) => [
-    ...ARM.map((c) => c + s),
-    ...NAMES.map((_, i) => `f${i}${s}`),
-    ...LEG.map((c) => c + s),
-  ]),
+  ...SIDES.flatMap((s) => [...ARM.map((c) => c + s), ...NAMES.map((_, i) => `f${i}${s}`), ...LEG.map((c) => c + s)]),
 ]
 export const N = CH.length
-export const IX = Object.fromEntries(CH.map((c, i) => [c, i]))
+export const IX = Object.fromEntries<number>(CH.map((c, i) => [c, i]))
 
-export function write(v, d) {
-  const s = (c, x) => {
+export function write(v: Float32Array, d: Pose): Float32Array {
+  const s = (c: string, x: number | undefined) => {
     if (x !== undefined && x !== null) v[IX[c]] = x
   }
   if (d.root) {
@@ -117,12 +120,12 @@ export function write(v, d) {
   }
   s('spin', d.spin)
   s('tip', d.tip)
-  for (const S of ['R', 'L']) {
-    const a = d['a' + S]
+  for (const S of SIDES) {
+    const a = d[`a${S}`]
     if (a) ['ar', 'ap', 'ay', 'as'].forEach((c, i) => s(c + S, a[i]))
-    const h = d['h' + S]
+    const h = d[`h${S}`]
     if (h) {
-      const [name, tw, hf, hd] = Array.isArray(h) ? h : [h]
+      const [name, tw, hf, hd] = typeof h === 'string' ? [h] : h
       if (name) {
         const f = HANDS[name]
         if (!f) throw new Error('no hand ' + name)
@@ -134,35 +137,60 @@ export function write(v, d) {
       s('hf' + S, hf)
       s('hd' + S, hd)
     }
-    const p = d['p' + S]
+    const p = d[`p${S}`]
     if (p) {
       ;['fx', 'fz', 'ft', 'fy', 'fp', 'ks'].forEach((c, i) => s(c + S, p[i] ?? (i > 2 ? 0 : undefined)))
       v[IX['km' + S]] = 0
     }
-    const k = d['k' + S]
+    const k = d[`k${S}`]
     if (k) {
       ;['kr', 'kp', 'ky', 'fp', 'ks']
         .slice(0, d.stand ? 3 : 5)
         .forEach((c, i) => s(c + S, k[i] ?? (i > 2 ? 0 : undefined)))
       v[IX['km' + S]] = d.stand ? 0 : 1
     }
-    s('tb' + S, d['t' + S])
+    s('tb' + S, d[`t${S}`])
   }
   return v
 }
 
-const dir = (up, side) => [
+const dir = (up: number, side: number): Vec3 => [
   Math.cos(up * RAD) * Math.cos(side * RAD),
   Math.sin(up * RAD),
   Math.cos(up * RAD) * Math.sin(side * RAD),
 ]
-const perp = (v, d) => unit(mad(v, d, -dot(v, d)))
+const perp = (v: Vec3, d: Vec3) => unit(mad(v, d, -dot(v, d)))
 
-export class Rig {
-  constructor(art) {
+interface LimbLengths {
+  arm: number
+  fore: number
+  thigh: number
+  shin: number
+}
+
+interface FootTarget {
+  km: number
+  fq: Quat
+  ankle: Vec3
+  hipAt: Vec3
+}
+
+type LegPose = [reach: number, up: number, side: number, x: number, y: number, z: number]
+
+export class Rig implements SolvedPose {
+  declare bones: Human['bones']
+  declare ix: Human['index']
+  declare len: LimbLengths
+  declare toe: Vec3
+  declare stand: number
+  declare sole: number
+  declare p: Vec3[]
+  declare q: Quat[]
+  declare w: number[]
+  constructor(art: Human) {
     this.bones = art.bones
     this.ix = art.index
-    const at = (n) => art.bones[art.index.get(n)].at
+    const at = (n: string) => art.bones[this.index(n)].at
     this.len = { arm: -at('foreR')[1], fore: -at('handR')[1], thigh: -at('shinR')[1], shin: -at('footR')[1] }
     this.toe = at('toeR')
     this.stand = at('root')[1]
@@ -171,14 +199,19 @@ export class Rig {
     this.q = art.bones.map(() => Q0)
     this.w = NAMES.map(() => 0)
   }
-  set(name, q, p) {
+  index(name: string): number {
     const i = this.ix.get(name)
-    this.q[i] = q
-    if (p) this.p[i] = p
+    if (i === undefined) throw new Error('Unknown rig joint ' + name)
     return i
   }
-  child(name, local = Q0) {
-    const i = this.ix.get(name),
+  set(name: string, q: Quat, p: Vec3): number {
+    const i = this.index(name)
+    this.q[i] = q
+    this.p[i] = p
+    return i
+  }
+  child(name: string, local: Quat = Q0): number {
+    const i = this.index(name),
       b = this.bones[i],
       u = b.up
     this.p[i] = add(this.p[u], rot(this.q[u], b.at))
@@ -186,28 +219,27 @@ export class Rig {
     return i
   }
 
-  solve(v, x0 = 0, y0 = 0) {
-    const g = (c) => v[IX[c]],
+  solve(v: Float32Array, x0 = 0, y0 = 0): this {
+    const g = (c: string) => v[IX[c]],
       S = this
     const lean = qmul(qz(-g('pitch') * RAD), qx(g('roll') * RAD))
-    let hips = qmul(qmul(qz(-g('tip') * RAD), qy(-g('spin') * RAD)), qmul(lean, qy(-g('yaw') * RAD)))
-    const root = [x0 + g('x'), y0 + S.stand + g('y'), g('z')]
-    S.set('root', hips, root)
-    const feet = {}
-    for (const s of ['R', 'L']) {
+    const hips = qmul(qmul(qz(-g('tip') * RAD), qy(-g('spin') * RAD)), qmul(lean, qy(-g('yaw') * RAD)))
+    const root: Vec3 = [x0 + g('x'), y0 + S.stand + g('y'), g('z')]
+    const foot = (s: Side): FootTarget => {
       const km = smooth(0, 1, g('km' + s)),
         sgn = s === 'R' ? 1 : -1
-      const hipAt = S.bones[S.ix.get('thigh' + s)].at
+      const hipAt = S.bones[S.index('thigh' + s)].at
       const fq = qmul(qy(-g('ft' + s) * RAD), qz(-g('fp' + s) * RAD))
       const toe = [S.toe[0], S.toe[1], S.toe[2] * sgn],
         ball = [x0 + g('fx' + s), y0 + g('fy' + s) + S.sole + S.toe[1], g('fz' + s)]
       const ankle = sub(ball, rot(fq, toe))
-      feet[s] = { km, fq, ankle, hipAt, sgn }
+      return { km, fq, ankle, hipAt }
     }
+    const feet = { R: foot('R'), L: foot('L') }
     const reach = (S.len.thigh + S.len.shin) * 0.992
     for (let k = 0; k < 6; k++) {
       let down = 0
-      for (const s of ['R', 'L']) {
+      for (const s of SIDES) {
         const f = feet[s]
         if (f.km > 0.4) continue
         const hip = add(root, rot(hips, f.hipAt)),
@@ -217,11 +249,11 @@ export class Rig {
         if (d[1] > want) down = Math.max(down, d[1] - want)
       }
       if (down < 1e-4) break
-      root[1] -= down * (1 - 0)
+      root[1] -= down
     }
     S.set('root', hips, root)
-    const bend = (name, y, p, r) => {
-      const u = S.q[S.bones[S.ix.get(name)].up],
+    const bend = (name: string, y: number, p: number, r: number) => {
+      const u = S.q[S.bones[S.index(name)].up],
         world = qmul(qz(-p * RAD), qx(r * RAD))
       const i = S.child(name)
       S.q[i] = qmul(qmul(world, u), qy(-y * RAD))
@@ -231,7 +263,7 @@ export class Rig {
     for (const [n, k] of [
       ['spine', 0.55],
       ['chest', 0.45],
-    ])
+    ] as const)
       bend(n, g('cy') * k, g('cp') * k, g('cr') * k)
     bend('neck', g('ny'), g('np'), g('nr'))
     const nk = S.child('head'),
@@ -240,10 +272,10 @@ export class Rig {
     S.q[nk] = nlerp(S.q[nk], qmul(up, face), 0.86)
 
     const frame = up
-    for (const s of ['R', 'L']) {
+    for (const s of SIDES) {
       const sgn = s === 'R' ? 1 : -1
       const c = S.child('collar' + s),
-        i = S.ix.get('arm' + s),
+        i = S.index('arm' + s),
         chestQ = S.q[c],
         out = rot(chestQ, S.bones[i].at),
         tall = rot(chestQ, [0, 1, 0])
@@ -298,7 +330,6 @@ export class Rig {
       if (l > far) {
         e = mad([0, 0, 0], e, far / l)
         l = far
-        if (f.km > 0.4) ankle = add(hip, e)
       }
       l = Math.max(l, Math.abs(T - H) + 0.12)
       const u = unit(e)
@@ -322,10 +353,10 @@ export class Rig {
     }
     return this
   }
-  leg(s, v) {
-    const g = (c) => v[IX[c + s]],
-      hip = this.p[this.ix.get('thigh' + s)],
-      ankle = this.p[this.ix.get('foot' + s)],
+  leg(s: Side, v: Float32Array): LegPose {
+    const g = (c: string) => v[IX[c + s]],
+      hip = this.p[this.index('thigh' + s)],
+      ankle = this.p[this.index('foot' + s)],
       frame = qmul(qz(-v[IX.tip] * RAD), qy(-v[IX.spin] * RAD)),
       d = rot([-frame[0], -frame[1], -frame[2], frame[3]], sub(ankle, hip)),
       l = len(d)
@@ -348,8 +379,8 @@ export class Rig {
       ball[2],
     ]
   }
-  at(name, off = [0, 0, 0]) {
-    const i = this.ix.get(name)
+  at(name: string, off: Vec3 = [0, 0, 0]): Vec3 {
+    const i = this.index(name)
     return add(this.p[i], rot(this.q[i], off))
   }
 }

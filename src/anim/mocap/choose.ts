@@ -1,11 +1,54 @@
-// @ts-nocheck
+import type { Fighter } from '../../sim/fighter.ts'
+import type { Match } from '../../sim/match.ts'
+import type { FighterState, Move } from '../../sim/types.ts'
+import type { Player } from './player.ts'
+import type { Stride } from '../stride.ts'
+import type { Freedom, PlayTake, Score } from './types.ts'
 import { clamp, lerp, smooth } from '../../math.ts'
 import { IN, RISE } from '../../sim/limits.ts'
-import { walkDistance } from '../stride.ts'
-import { WALL, UPRIGHT } from '../../view/driver.ts'
+import { walkDistance, WALL, UPRIGHT } from '../stride.ts'
 import { HOME } from './home.ts'
 
-const MELT = {
+export interface TakeState extends Stride {
+  anim: Pick<Player, 'clips' | 'score' | 'takes'>
+  clock: number
+  cycle: number
+  body?: { where(bone: string): number[] }
+  stateKey?: string
+  out?: FighterState | null
+  was?: FighterState
+  last?: string
+  lastId?: string | null
+  freshIdle?: boolean
+  entry?: number
+  tuck?: boolean
+  compass?: boolean
+  rose?: boolean
+  high?: boolean
+  rest?: number
+  homing?: number
+  stood?: boolean
+  again?: boolean
+  hop?: { t: number; all: number } | null
+  from?: number
+  give?: number
+  fell?: 'floatDown' | 'floatSpin' | 'floatTrip' | 'float' | 'thrown'
+  bounce?: number
+  walkClip?: string
+  land?: Pick<PlayTake, 'name' | 'key' | 't'>
+  enter?: number
+  cheers?: boolean
+  won?: number
+  champion?: boolean
+}
+
+export interface Choose extends PlayTake {
+  blend: number
+  reactionStep?: number
+  gone?: number
+}
+
+const MELT: Partial<Record<FighterState, number>> = {
   idle: 10,
   walk: 8,
   crouch: 9,
@@ -23,8 +66,8 @@ const MELT = {
   daze: 14,
   attack: 3,
 }
-const EASY = [0.8, 1, 1, 1],
-  FREE = {
+const EASY: Freedom = [0.8, 1, 1, 1],
+  FREE: Record<string, Freedom | null> = {
     walk: [0.5, 1, 1, 1],
     squat: [0, 0.5, 1, 1],
     jump: [0.5, 1, 1, 1],
@@ -38,32 +81,41 @@ const EASY = [0.8, 1, 1, 1],
     held: null,
     cinema: null,
   }
-export function freeOf(s, f, C, t) {
+export function freeOf(s: FighterState, f?: Pick<Fighter, 'def' | 'move'>, C?: Player['clips'], t = 0): Freedom | null {
   if (s !== 'attack') return s in FREE ? FREE[s] : EASY
-  if (t > first(f.def) + 1) return f.def?.hits?.length > 1 && t < f.def.hits.at(-1).to ? FREE.guard : EASY
+  if (!f || !C || !f.move) return EASY
+  const hits = f.def?.hits
+  if (t > first(f.def) + 1) return hits && hits.length > 1 && t < hits[hits.length - 1].to ? FREE.guard : EASY
   const strikes = C[f.move]?.strikes || [],
-    arm = (side) => (strikes.length && !strikes.some((n) => n.startsWith(side) && /Hand|Arm/.test(n)) ? 0.8 : 0)
+    arm = (side: string) =>
+      strikes.length && !strikes.some((n: string) => n.startsWith(side) && /Hand|Arm/.test(n)) ? 0.8 : 0
   return [0, 0.5, arm('Left'), arm('Right')]
 }
-export function cheers(m, i, again, scenes = true) {
+type Round = Pick<Match, 'phase' | 'winner' | 'match' | 'late' | 'p' | 'done'> & { f: Pick<Fighter, 'state' | 'f'>[] }
+export function cheers(m: Round, i: number, again?: { due: boolean } | null, scenes = true): boolean {
   if (m.winner !== i || again?.due) return false
   const o = m.f[1 - i]
   if (m.match) return !scenes && m.phase === 'ending' && m.done && m.p > (m.late ? 60 : 100)
   return m.phase === 'between' || (m.phase === 'ending' && (o.state === 'down' ? o.f > 12 : m.late && m.p > 30))
 }
-const pickOne = (list, n) => (Array.isArray(list) ? n % list.length : 0)
+const pickOne = (list: Score[string], n: number) => (Array.isArray(list) ? n % list.length : 0)
 
-export function choose(h, f, a, df, foe, freeze = 0) {
+function available(player: TakeState['anim'], name: string): boolean {
+  const cue = player.score[name]
+  return !!cue && !Array.isArray(cue) && !!player.takes[cue.take]
+}
+
+export function choose(h: TakeState, f: Fighter, a: number, df: number, _foe?: Fighter, freeze = 0): Choose {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1),
     s = f.state,
     C = h.anim.clips,
-    out = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' },
+    out: Choose = { name: 'idle', t, key: s, blend: MELT[s] ?? 5, how: 'floor' },
     x = lerp(f.prevX, f.x, a)
   let y = lerp(f.prevY, f.y, a),
     low = 0
   h.clock += df
   if (h.stateKey !== s + f.count) {
-    const attack = s === 'attack' ? C[f.move] : null
+    const attack = s === 'attack' && f.move ? C[f.move] : null
     const follow =
       (h.out === 'hit' && s === 'crouch') ||
       (h.out === 'rise' && (s === 'walk' || attack?.afterRise)) ||
@@ -82,7 +134,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       if (h.out === 'jump' || h.out === 'squat') h.entry = attack.afterJump
     }
     h.rose = s === 'idle' && h.high && (h.was === 'jump' || h.was === 'attack')
-    h.rest = h.was === 'attack' && h.homing === undefined ? C[h.last]?.rest || 0 : 0
+    h.rest = h.was === 'attack' && h.homing === undefined && h.last ? C[h.last]?.rest || 0 : 0
     h.homing = undefined
     h.stood = h.was === 'cinema'
     h.again = s === 'float' && h.was === 'float'
@@ -107,10 +159,10 @@ export function choose(h, f, a, df, foe, freeze = 0) {
           : h.fell
   }
   if (s === 'idle') h.freshIdle = f.f <= 1
-  const gone = (x - h.from) * f.face
+  const gone = (x - (h.from ?? f.prevX)) * f.face
   if (freeze > 0 && (s === 'guard' || s === 'hit' || s === 'float')) {
     const guard = s === 'guard'
-    h.give = lerp(h.give, guard ? 5 : 2.7, 1 - Math.exp(-freeze * (guard ? 30 : 24)))
+    h.give = lerp(h.give ?? 0, guard ? 5 : 2.7, 1 - Math.exp(-freeze * (guard ? 30 : 24)))
     out.reactionStep = freeze * (guard ? 60 : 36)
     out.contact = true
     if (guard) out.blend = 2.5
@@ -172,19 +224,21 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       out.t = (t / all) * c.end
       break
     }
-    case 'attack':
+    case 'attack': {
+      if (!f.move) break
       if (f.stall > 0 && (freeze > 0 || df === 0)) {
-        h.give += freeze
+        h.give = (h.give ?? 0) + freeze
         out.t = lerp(f.seen, t, smooth(0.025, 0.15, h.give))
         out.reactionStep = freeze * 30
       }
       out.name = f.move
       out.key = f.move + f.count
       out.blend = clamp(first(f.def) * 0.62, h.was === 'attack' ? 4 : 3.2, 8)
-      if (C[f.move]?.recover && t >= C[f.move].recover) {
+      const recover = C[f.move]?.recover
+      if (recover && t >= recover && f.def) {
         out.name = out.key = 'idle'
         out.t = h.clock
-        out.blend = f.def.total - C[f.move].recover
+        out.blend = f.def.total - recover
         out.contact = true
         break
       }
@@ -193,14 +247,14 @@ export function choose(h, f, a, df, foe, freeze = 0) {
           on = h.homing === f.count,
           to = f.def?.air || y > 0.02 || f.stall > 0 ? null : HOME[f.kit]?.[f.move]?.[deep]
         if (on || (to && t >= to[0])) {
-          if (!on) {
+          if (!on && to) {
             h.homing = f.count
             h.clock = to[2] + t - to[0]
           }
           out.name = deep ? 'crouchIdle' : 'idle'
           out.key = deep ? 'crouch' : 'idle'
           out.t = h.clock
-          out.blend = on ? HOMING : to[1]
+          out.blend = on || !to ? HOMING : to[1]
           out.contact = true
           break
         }
@@ -215,6 +269,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
         }
       }
       break
+    }
     case 'guard':
       out.t += early
       out.name = f.crouched ? 'guardLow' : 'guard'
@@ -226,18 +281,18 @@ export function choose(h, f, a, df, foe, freeze = 0) {
           : f.level === 'low'
             ? 'hitLow'
             : f.level === 'high'
-              ? f.rising
-                ? 'hitUp'
-                : f.heavy > 1
-                  ? 'hitHigh2'
-                  : 'hitHigh'
+              ? f.heavy > 1
+                ? 'hitHigh2'
+                : 'hitHigh'
               : f.heavy > 1
                 ? 'hitMid2'
                 : 'hitMid',
         all = Math.max(8, f.stunAll || 20)
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count)
       out.key = 'hit' + f.count
-      const [from, full, end] = C[out.name].hit,
+      const hit = C[out.name].hit
+      if (!hit) throw new Error(`Missing reaction frames for ${out.name}`)
+      const [from, full, end] = hit,
         peak = f.heavy ? full : lerp(from, full, 0.62)
       const u = t + early
       out.pic =
@@ -249,7 +304,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       break
     }
     case 'float': {
-      out.name = h.fell
+      out.name = h.fell ?? 'float'
       out.key = 'float' + f.count
       const pull = f.d.gravity * (0.92 + Math.min(0.6, (f.juggle || 0) * 0.06)),
         vy = f.vy + (pull * (1 - a)) / 60,
@@ -315,13 +370,19 @@ export function choose(h, f, a, df, foe, freeze = 0) {
         out.t = h.land.t + 1 + t
         break
       }
-      if (h.enter !== undefined && C.enter && h.enter <= C.enter.end && h.anim.takes[h.anim.score.enter.take]) {
+      if (h.enter !== undefined && C.enter && h.enter <= C.enter.end && available(h.anim, 'enter')) {
         out.name = out.key = 'enter'
         out.t = h.enter
         h.cheers = true
         return out
       }
-      if (h.won > 0 && C.won && (h.champion || h.won <= C.won.end) && h.anim.takes[h.anim.score.won.take]) {
+      if (
+        h.won !== undefined &&
+        h.won > 0 &&
+        C.won?.stay &&
+        (h.champion || h.won <= C.won.end) &&
+        available(h.anim, 'won')
+      ) {
         const [from, to] = C.won.stay
         out.name = 'won'
         out.key = 'won' + f.count
@@ -333,7 +394,7 @@ export function choose(h, f, a, df, foe, freeze = 0) {
       out.t = h.clock
   }
   if (s !== 'attack' && (out.key === 'idle' || s === 'walk' || s === 'crouch')) {
-    if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + h.rest * 1.3)
+    if (h.out === 'attack') out.blend = Math.min(20, out.blend + 3 + (h.rest ?? 0) * 1.3)
     else if (h.out === 'hit' || h.out === 'guard') out.blend += 4
     else if (h.out === 'dash' || h.out === 'backdash') out.blend += 6
     else if (h.out === 'land') out.blend += 4
@@ -372,19 +433,17 @@ export function choose(h, f, a, df, foe, freeze = 0) {
   out.how = c.how || (y > 0.02 ? 'air' : 'floor')
   out.y = y
   out.gone = gone
-  if (c.way?.rules) out.gone = gone
   h.was = s
   h.high = y > 0.02
-  if (s === 'attack') h.last = f.move
-  void foe
+  if (s === 'attack' && f.move) h.last = f.move
   return out
 }
 const HOMING = 12
 const ROLL = 14
-const lying = (h, f) =>
+const lying = (h: TakeState, f: Fighter) =>
   h.body?.where && (h.body.where('head')[0] - h.body.where('root')[0]) * f.face > -0.3 ? 'thrown' : 'float'
-const first = (d) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6
-const arc = (f, y) =>
+const first = (d: Move | null) => d?.hits?.[0]?.from ?? d?.at?.[1] ?? d?.shots?.[0]?.at ?? 6
+const arc = (f: Fighter, y: number) =>
   clamp(
     f.vy > 0
       ? 50 * (1 - f.vy / f.d.jump)
@@ -392,8 +451,8 @@ const arc = (f, y) =>
     0,
     100,
   )
-const landing = (f) => (f.hard || f.lag > 8 ? 'landHard' : 'land')
-const falls = (f, y, t) =>
+const landing = (f: Fighter) => (f.hard || f.lag > 8 ? 'landHard' : 'land')
+const falls = (f: Fighter, y: number, t: number) =>
   y > 0 &&
   f.vy < 0 &&
   f.def?.air &&
@@ -401,4 +460,4 @@ const falls = (f, y, t) =>
   !f.def.quake &&
   !f.def.rise &&
   t > (f.def.hits?.at(-1)?.to ?? f.def.shots?.at(-1)?.at ?? Infinity)
-const left = (f, y) => ((f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity) * 60
+const left = (f: Fighter, y: number) => ((f.vy + Math.sqrt(f.vy * f.vy + 2 * f.d.gravity * y)) / f.d.gravity) * 60

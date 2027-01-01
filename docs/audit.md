@@ -1,0 +1,27 @@
+# Last Rites code audit
+
+## Fight rules
+
+The match class had 80 methods. A single reset assembled a fighter by assigning fields over an existing object, so `turned` and `home` could survive into another round. A fresh round now starts from one typed state. Wall correction, chip damage and the invulnerability test each have one implementation. A move's contact height used to depend on a lookup by its displayed name followed by mutation of a shared table. The simulation now builds the tables by move ID, one fighter at a time.
+
+The free bodies keep their previous contact heights, including an absent `meet` when the free table has no height. A throw still ignores the lower bound of an invulnerability interval such as `[1, n]`. A change to that rule would affect which throws connect. Evaluate it separately with a new replay revision.
+
+Revision 8 and the rules identifier `1xgjnpg` are unchanged. The deterministic check covers 49 pairings over 677,475 steps. The expected hash is `9ade3320d965390e0655866f`. This check can catch a change in combat. It cannot detect a misplaced hand or a broken material.
+
+## Animation and fighter rigs
+
+Clip selection used to live in the view, although both the fighter and the cinema needed it. The animation layer now chooses a clip from fighter state. The view supplies elapsed time. Animation and the body share a skeleton contract. The rig reports a missing joint by name and no longer places the root twice or writes a discarded ankle value.
+
+The old clip library inferred timing from the spelling of a clip. Mako and Sable now specify the timing of walks, jumps, reactions and recovery. Attacks and reactions have separate files. A resampled kick clears the previous slopes before calculating new ones. A comparison against the previous implementation covered 87 clips, 7,873 poses and 2,800 walking frames without a difference.
+
+Recorded motion uses a shared score for the original pair. Grip selection and quaternion sampling are independent of the playback clock. The loader checks the signature, frame counts, joint names and stationary channels before it hands a take to the player. Joint order may differ between a pack and a body. Tests exercise reordering, constant rotations, interpolation and malformed data.
+
+Dawn Mage's move numbers and step speed now belong to the simulation. Reading the moves no longer loads the pose library. Punches, rolls and slips share the decoder's frame format. The rig separates its reference pose from the live joints. Contact offsets, recoil during hit stop and gait timing remain visual. The simulation alone decides damage.
+
+## Visual invariants
+
+A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
+
+## Further work
+
+Check boundaries between game state, menus, audio and arena selection as each subsystem is typed. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.

@@ -1,7 +1,55 @@
-// @ts-nocheck
+import type { Group } from 'three'
+import type { Hand } from '../../src/sim/kits/dawn.ts'
 import { moves } from './moves.ts'
 import { Quaternion, Vector3, AnimationClip, VectorKeyframeTrack, QuaternionKeyframeTrack } from 'three'
-export function generate(w, { hand, y, z, entry = 0 }) {
+
+export interface Decoder {
+  center: number[]
+  scale: number[]
+  layers: { w: number[][]; b: number[]; activation: string }[]
+  mean: number[]
+  basis: number[][]
+  bones: string[]
+}
+
+export interface Target {
+  hand: Hand
+  y: number
+  z: number
+  entry?: number
+}
+
+export interface Frame {
+  p: Vector3
+  q: Quaternion[]
+}
+
+interface Variation {
+  dx: number
+  dy: number
+  index: number
+  pitch: number
+  yaw: number
+  roll: number
+  flex: number
+}
+
+export interface Motion extends Required<Target> {
+  frames: Frame[]
+  bones: string[]
+  length: number
+  impact: number
+  ticks: (index: number) => number
+  sample: (tick: number) => number
+  defense?: boolean
+  clipName?: string
+  compact?: boolean
+  seed?: number
+  spread?: number
+  variation?: Variation
+}
+
+export function generate(w: Decoder, { hand, y, z, entry = 0 }: Target): Motion {
   if (
     ![1, -1].includes(hand) ||
     !Number.isFinite(y + z + entry) ||
@@ -13,8 +61,8 @@ export function generate(w, { hand, y, z, entry = 0 }) {
     entry > 1
   )
     throw RangeError('Target outside trained bounds')
-  let x = [hand, y, z, entry].map((n, i) => (n - w.center[i]) / w.scale[i])
-  function dot(y, A) {
+  let x = [hand, y, z, entry].map((n: number, i) => (n - w.center[i]) / w.scale[i])
+  function dot<T extends number[] | Float64Array>(y: T, A: number[][]): T {
     for (let i = 0; i < x.length; i++) {
       const v = x[i],
         row = A[i]
@@ -30,23 +78,27 @@ export function generate(w, { hand, y, z, entry = 0 }) {
   const count = w.bones.length,
     stride = 3 + count * 4
   if (values.length !== stride * 33 || values.some((v) => !Number.isFinite(v))) throw Error('Invalid trajectory')
-  const frames = []
+  const frames: Frame[] = []
   for (let i = 0; i < 33; i++) {
     const o = i * stride,
-      q = []
+      q: Quaternion[] = []
     for (let j = 0; j < count; j++) q.push(new Quaternion().fromArray(values, o + 3 + 4 * j).normalize())
     frames.push({ p: new Vector3().fromArray(values, o), q })
   }
   const { impact, length } = moves[hand]
-  const sample = (f) => (f < impact ? (12 * f) / impact : 12 + (20 * (f - impact)) / (length - impact))
-  const ticks = (i) => (i <= 12 ? (i * impact) / 12 : impact + ((i - 12) * (length - impact)) / 20)
+  const sample = (f: number) => (f < impact ? (12 * f) / impact : 12 + (20 * (f - impact)) / (length - impact))
+  const ticks = (i: number) => (i <= 12 ? (i * impact) / 12 : impact + ((i - 12) * (length - impact)) / 20)
   return { hand, y, z, entry, frames, impact, length, ticks, sample, bones: w.bones }
 }
-export function bind(root, w) {
+export function bind(root: Group, w: Decoder): (motion: Motion, tick: number) => void {
   const pelvis = root.getObjectByName('pelvis')
-  const nodes = w.bones.map((name) => root.getObjectByName(name))
-  if (nodes.some((n) => !n) || !pelvis) throw Error('Expected the fitted Ranger skeleton')
-  return (motion, f) => {
+  if (!pelvis) throw Error('Expected the fitted Ranger skeleton')
+  const nodes = w.bones.map((name) => {
+    const node = root.getObjectByName(name)
+    if (!node) throw Error('Missing Ranger bone ' + name)
+    return node
+  })
+  return (motion: Motion, f: number) => {
     const t = motion.sample(Math.max(0, Math.min(motion.length, f))),
       i = Math.floor(t)
     const a = motion.frames[i],
@@ -56,7 +108,7 @@ export function bind(root, w) {
     root.updateMatrixWorld(true)
   }
 }
-export function toClip(m) {
+export function toClip(m: Motion): AnimationClip {
   const times = m.frames.map((p, i) => m.ticks(i) / 60)
   const tracks = [
     new VectorKeyframeTrack(
@@ -65,7 +117,7 @@ export function toClip(m) {
       m.frames.flatMap((f) => f.p.toArray()),
     ),
   ]
-  m.bones.forEach((key, j) =>
+  m.bones.forEach((key: string, j) =>
     tracks.push(
       new QuaternionKeyframeTrack(
         key + '.quaternion',
@@ -75,7 +127,11 @@ export function toClip(m) {
     ),
   )
   const kind = m.clipName ?? (m.compact ? 'DoubleJab' : moves[m.hand].name.replaceAll(' ', ''))
-  const suffix = m.spread ? '_' + m.seed.toString(36) : ''
+  let suffix = ''
+  if (m.spread) {
+    if (m.seed === undefined) throw Error('Missing Ranger variation seed')
+    suffix = '_' + m.seed.toString(36)
+  }
   return new AnimationClip(
     kind + '_' + Math.round(m.y * 1000) + '_' + Math.round(m.z * 1000) + suffix,
     m.length / 60,

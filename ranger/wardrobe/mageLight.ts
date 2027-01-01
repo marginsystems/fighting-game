@@ -1,10 +1,10 @@
-// @ts-nocheck
+import type { MeshStandardMaterial, WebGLProgramParametersWithUniforms } from 'three'
 const map = '#include <map_fragment>'
 const normal = '#include <normal_fragment_maps>'
 const sum = '#include <aomap_fragment>'
 const luma = 'vec3(.2126,.7152,.0722)'
 
-function ceiling(knee, room) {
+function ceiling(knee: number, room: number) {
   return `{
     float received = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, ${luma})
                    / max(.0001,dot(diffuseColor.rgb,${luma}));
@@ -14,7 +14,7 @@ function ceiling(knee, room) {
   }`
 }
 
-function hair(shader) {
+function hair(shader: WebGLProgramParametersWithUniforms) {
   const varying = 'varying vec3 vHairRest;\nvarying vec3 vCrownNormal;\n'
   shader.vertexShader =
     varying +
@@ -95,7 +95,7 @@ function hair(shader) {
       )
 }
 
-function face(shader, portrait) {
+function face(shader: WebGLProgramParametersWithUniforms, portrait: boolean) {
   if (portrait) {
     const varying = 'varying float vMageFront;\n'
     shader.vertexShader =
@@ -117,7 +117,7 @@ function face(shader, portrait) {
   shader.fragmentShader = shader.fragmentShader.replace(sum, `${sum}\n${lift}\n${ceiling(0.45, 0.5)}`)
 }
 
-export function mageLight(mat) {
+export function mageLight(mat: MeshStandardMaterial): void {
   if (mat.name === 'hair' && mat.map) {
     mat.onBeforeCompile = hair
     mat.customProgramCacheKey = () => 'mage-crown'

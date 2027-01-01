@@ -2,7 +2,7 @@ import type { ClipDraft, PoseKey } from '../src/anim/pose.ts'
 import { clamp } from '../src/math.ts'
 import { transfer, phase } from './neural/predict.ts'
 
-export const FOOTWORK_SPEED = Object.freeze({ walk: 2.18, back: 1.82, start: 5, dash: 5.6, dashF: 13, backF: 16 })
+import { FOOTWORK_SPEED } from '../src/sim/kits/dawn.ts'
 
 export const WALK_TICKS = 15
 function travel(forward: boolean, quick: boolean, ticks: number): number[] {

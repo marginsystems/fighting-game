@@ -1,12 +1,12 @@
-// @ts-nocheck
+import type { Curve, RecordedClip, Take, Travel } from './types.ts'
 import { clamp } from '../../math.ts'
 
-export function curve(keys) {
+export function curve(keys: number[][]): Curve {
   const n = keys.length
   if (n === 1) return () => keys[0][1]
-  const h = [],
-    d = [],
-    m = []
+  const h: number[] = [],
+    d: number[] = [],
+    m: number[] = []
   for (let i = 0; i < n - 1; i++) {
     h[i] = keys[i + 1][0] - keys[i][0]
     d[i] = (keys[i + 1][1] - keys[i][1]) / h[i]
@@ -18,7 +18,7 @@ export function curve(keys) {
       d[i - 1] * d[i] <= 0
         ? 0
         : (3 * (h[i - 1] + h[i])) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i])
-  return (x) => {
+  return (x: number) => {
     if (x <= keys[0][0]) return keys[0][1]
     if (x >= keys[n - 1][0]) return keys[n - 1][1]
     let i = 0
@@ -35,7 +35,7 @@ export function curve(keys) {
   }
 }
 
-function soft(p, n, k, wide) {
+function soft(p: Float32Array, n: number, k: number, wide: number) {
   const out = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     let s = 0,
@@ -51,7 +51,8 @@ function soft(p, n, k, wide) {
   return out
 }
 
-export function wayOf(take, c) {
+type TravelSource = Pick<RecordedClip, 'loop' | 'go' | 'soft' | 'map' | 'end'>
+export function wayOf(take: Pick<Take, 'n' | 'p'>, c: TravelSource): Travel {
   const n = take.n,
     p = take.p
   if (c.loop) {
@@ -67,7 +68,7 @@ export function wayOf(take, c) {
     z /= n - 1
     return {
       long: L,
-      at: (f) => {
+      at: (f: number) => {
         const u = (((f % (n - 1)) + n - 1) % (n - 1)) / (n - 1)
         return [x + L * u, z + Z * u]
       },
@@ -78,7 +79,7 @@ export function wayOf(take, c) {
   const wide = c.soft ?? 3,
     X = soft(p, n, 0, wide),
     Z = soft(p, n, 2, wide),
-    get = (a, f) => {
+    get = (a: Float32Array, f: number) => {
       f = clamp(f, 0, n - 1)
       const i = Math.min(n - 2, Math.floor(f))
       return a[i] + (a[i + 1] - a[i]) * (f - i)
@@ -86,16 +87,16 @@ export function wayOf(take, c) {
   if (c.go === 'home') {
     const a = c.map(0),
       b = c.map(c.end),
-      run = (A) => {
+      run = (A: Float32Array) => {
         const s = get(A, a),
           l = get(A, b) - s
-        return (f) => s + l * clamp((f - a) / Math.max(1e-6, b - a), 0, 1)
+        return (f: number) => s + l * clamp((f - a) / Math.max(1e-6, b - a), 0, 1)
       },
       x = run(X),
       z = run(Z)
-    return { long: 0, at: (f) => [x(f), z(f)], steps: [] }
+    return { long: 0, at: (f: number) => [x(f), z(f)], steps: [] }
   }
-  const steps = []
+  const steps: number[] = []
   for (let t = 0; t <= c.end; t++) steps.push(+(get(X, c.map(t)) - get(X, c.map(0))).toFixed(3))
-  return { long: steps.at(-1), at: (f) => [get(X, f), get(Z, f)], steps }
+  return { long: steps[steps.length - 1], at: (f: number) => [get(X, f), get(Z, f)], steps }
 }

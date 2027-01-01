@@ -1,8 +1,20 @@
-// @ts-nocheck
+import type { Player } from './player.ts'
+import type { Curve, Take, Takes } from './types.ts'
+import type { Quat, Vec3 } from '../../math.ts'
+import type { AnimationClip, Matrix4, KeyframeTrack } from 'three'
 import * as THREE from 'three'
 import { nlerp, qinv, qmul } from '../../math.ts'
 
-export function narrow(take, k) {
+export function alignTurns(q: Float32Array, bones: number): void {
+  const stride = bones * 4
+  for (let k = stride; k < q.length; k += 4) {
+    const j = k - stride
+    if (q[k] * q[j] + q[k + 1] * q[j + 1] + q[k + 2] * q[j + 2] + q[k + 3] * q[j + 3] < 0)
+      for (let c = 0; c < 4; c++) q[k + c] *= -1
+  }
+}
+
+export function narrow(take: Take, k: number): Take {
   const { n } = take,
     w = take.q.length / n,
     q = new Float32Array(take.q.length),
@@ -24,13 +36,13 @@ export function narrow(take, k) {
     }
   return { ...take, q, p }
 }
-export function legs(player, take, other, pic, on) {
+export function legs(player: Player, take: Take, other: Take, pic: Curve, on: Curve): Take {
   const { n: B, bones, index } = player,
     N = take.n,
     q = take.q.slice(),
     p = take.p.slice(),
     Q = new Float32Array(B * 4),
-    hip = [0, 0, 0],
+    hip: Vec3 = [0, 0, 0],
     roots = ['LeftUpLeg', 'RightUpLeg'].map((b) => index.get(b)),
     under = bones.map((_, b) => {
       for (let k = b; k >= 0; k = bones[k].up) if (roots.includes(k)) return true
@@ -40,7 +52,7 @@ export function legs(player, take, other, pic, on) {
     const w = on(i)
     if (w <= 0) continue
     player.sample(other, pic(i), Q, hip, false)
-    const at = (b) => {
+    const at = (b: number): Quat => {
         const k = (i * B + b) * 4
         return [q[k], q[k + 1], q[k + 2], q[k + 3]]
       },
@@ -57,14 +69,10 @@ export function legs(player, take, other, pic, on) {
     q.set(S, i * B * 4)
     p[i * 3 + 1] += (hip[1] - p[i * 3 + 1]) * w
   }
-  for (let k = B * 4; k < q.length; k += 4) {
-    const j = k - B * 4
-    if (q[k] * q[j] + q[k + 1] * q[j + 1] + q[k + 2] * q[j + 2] + q[k + 3] * q[j + 3] < 0)
-      for (let c = 0; c < 4; c++) q[k + c] *= -1
-  }
+  alignTurns(q, B)
   return { ...take, q, p }
 }
-export function stiff({ n: B, bones, index, home, rest }, take, k) {
+export function stiff({ n: B, bones, index, home, rest }: Player, take: Take, k: number): Take {
   const q = take.q.slice()
   for (const s of ['LeftToeBase', 'RightToeBase']) {
     const b = index.get(s)
@@ -77,18 +85,18 @@ export function stiff({ n: B, bones, index, home, rest }, take, k) {
   }
   return { ...take, q }
 }
-export function mirrored({ n: B, bones, home, rest, pair }, take) {
+export function mirrored({ n: B, bones, home, rest, pair }: Player, take: Take): Take {
   const { n } = take,
     q = new Float32Array(take.q.length),
     p = take.p.slice(),
-    R = [],
-    W = []
+    R: Quat[] = [],
+    W: Quat[] = []
   for (let i = 0; i < n; i++) p[i * 3 + 2] *= -1
   for (let i = 0; i < n; i++) {
-    const at = (b) => (i * B + b) * 4
+    const at = (b: number) => (i * B + b) * 4
     for (let b = 0; b < B; b++) {
       const k = at(b),
-        l = [take.q[k], take.q[k + 1], take.q[k + 2], take.q[k + 3]],
+        l: Quat = [take.q[k], take.q[k + 1], take.q[k + 2], take.q[k + 3]],
         up = bones[b].up
       R[b] = up < 0 ? l : qmul(R[up], l)
     }
@@ -106,15 +114,23 @@ export function mirrored({ n: B, bones, home, rest, pair }, take) {
   }
   return { ...take, q, p }
 }
-export const clean = (name) => name.replace(/^mixamorig\d*:?/, '')
+export const clean = (name: string): string => name.replace(/^mixamorig\d*:?/, '')
 
-export function readTakes(clips, holder, index, rest) {
+function interpolant(track: KeyframeTrack): THREE.Interpolant {
+  if ('createInterpolant' in track && typeof track.createInterpolant === 'function') {
+    const reader: unknown = track.createInterpolant()
+    if (reader instanceof THREE.Interpolant) return reader
+  }
+  throw new Error(`Cannot sample track ${track.name}`)
+}
+
+export function readTakes(clips: AnimationClip[], holder: Matrix4, index: Map<string, number>, rest: Quat[]): Takes {
   const at = new THREE.Vector3(),
     turn = new THREE.Quaternion(),
     size = new THREE.Vector3(),
     v = new THREE.Vector3(),
     r = new THREE.Quaternion(),
-    out = {},
+    out: Takes = {},
     B = rest.length
   holder.decompose(at, turn, size)
   for (const c of clips) {
@@ -127,10 +143,11 @@ export function readTakes(clips, holder, index, rest) {
         b = index.get(clean(t.name.slice(0, dot))),
         kind = t.name.slice(dot + 1)
       if (b === undefined || (kind === 'position' && b !== 0) || kind === 'scale') continue
-      const get = t.createInterpolant ? t.createInterpolant() : null,
+      const get = interpolant(t),
         wide = t.getValueSize()
       for (let i = 0; i < n; i++) {
-        const x = get.evaluate(Math.min(i / 30, c.duration))
+        const x: unknown = get.evaluate(Math.min(i / 30, c.duration))
+        if (!(x instanceof Float32Array)) throw new Error(`Invalid samples in ${t.name}`)
         if (kind === 'position') {
           v.set(x[0], x[1], x[2]).applyMatrix4(holder)
           p[i * 3] = v.x
@@ -143,13 +160,7 @@ export function readTakes(clips, holder, index, rest) {
         }
       }
     }
-    for (let i = 1; i < n; i++)
-      for (let b = 0; b < B; b++) {
-        const a = ((i - 1) * B + b) * 4,
-          d = (i * B + b) * 4
-        if (q[a] * q[d] + q[a + 1] * q[d + 1] + q[a + 2] * q[d + 2] + q[a + 3] * q[d + 3] < 0)
-          for (let k = 0; k < 4; k++) q[d + k] *= -1
-      }
+    alignTurns(q, B)
     out[c.name] = { name: c.name, n, q, p }
   }
   return out

@@ -1,23 +1,22 @@
-// @ts-nocheck
-import {
-  add,
-  sub,
-  mad,
-  mix3,
-  dot,
-  cross,
-  len,
-  unit,
-  qaxis,
-  clamp,
-  lerp,
-  qmul,
-  qinv,
-  nlerp,
-  rot,
-  smooth,
-  RAD,
-} from '../../math.ts'
+import type { Quat, Vec3 } from '../../math.ts'
+import type { Span } from '../../sim/types.ts'
+import type { BoneTransform } from '../bones.ts'
+import type { Knock } from '../animator.ts'
+import type {
+  Cue,
+  Freedom,
+  Placement,
+  PlayTake,
+  RecordedClip,
+  SavedPose,
+  Score,
+  Take,
+  TakePlayerTrack,
+  Takes,
+} from './types.ts'
+import { add, sub, clamp, lerp, qmul, qinv, nlerp, rot, smooth, RAD } from '../../math.ts'
+import { PUNCH, gripOf } from './grip.ts'
+import { exp, log, mulTo, sample } from './sample.ts'
 import { curve, wayOf } from './way.ts'
 import { MocapRig } from './rig.ts'
 import { Feet } from './feet.ts'
@@ -26,7 +25,7 @@ import { low } from './low.ts'
 import { shapeArms } from './arms.ts'
 
 const HALF = [0, 1, 0, 0]
-const TRAIL = [
+const TRAIL: [parent: string, child: string, weight: number][] = [
   ['LeftArm', 'LeftForeArm', 0.62],
   ['RightArm', 'RightForeArm', 0.44],
   ['LeftForeArm', 'LeftHand', 0.34],
@@ -37,19 +36,8 @@ const TRAIL = [
   ['RightLeg', 'RightFoot', 0.22],
   ['Neck', 'Head', 0.16],
 ]
-const PUNCH = {
-  jab: 'LR',
-  cross2: 'LR',
-  right_hook: 'LR',
-  hook_body: 'LR',
-  uppercut: 'LR',
-  a_uppercut: 'LR',
-  a_brutal: 'LR',
-  combo_quad: 'LR',
-  roar: 'LR',
-  win_box: 'LR',
-}
-const SPRINGS = {
+type Spring = [bones: string[], stiffness: number, damping: number]
+const SPRINGS: Record<string, Spring> = {
   root: [[], 0.3, 0.5],
   turn: [['Hips'], 0.29, 0.36],
   waist: [['Spine'], 0.34, 0.32],
@@ -60,7 +48,7 @@ const SPRINGS = {
   rear: [['RightForeArm'], 0.48, 0.52],
 }
 
-const LOOSE = [
+const LOOSE: [joints: RegExp, group: number, melt: number, delay: number, body?: number][] = [
   [/^(Left|Right)Hand/, 2, 1.75, 2.3],
   [/ForeArm$/, 2, 1.6, 1.7],
   [/^(Left|Right)Arm$/, 2, 1.4, 1.1, 1.5],
@@ -83,31 +71,117 @@ const DRAG = 0.46,
   SETTLE = 0.56,
   FAR = 0.24
 
+interface Tempo {
+  group: number
+  melt: number
+  late: number
+  body: number
+}
+
+interface Stoop {
+  to: number
+  now: number
+  rate: number
+  bone: number
+  sink: number
+  tilt: number
+}
+
+type Recoil = Knock & { lead?: number[]; rear?: number[] }
+type Point = [bone: number, radius: number]
+
 export class Player {
-  constructor(bones, takes, score) {
+  declare score: Score
+  declare bones: BoneTransform[]
+  declare n: number
+  declare takes: Takes
+  declare clips: Record<string, RecordedClip>
+  declare P: Vec3[]
+  declare R: Quat[]
+  declare D: Quat[]
+  declare t: Vec3[]
+  declare home: Quat[]
+  declare rest: Quat[]
+  declare tall: number
+  declare pair: number[]
+  declare key: string | null
+  declare lane: number
+  declare push: Record<string, Vec3>
+  declare fast: Record<string, Vec3>
+  declare extra: Map<number, [key: string, weight: number]>
+  declare tempo: (Tempo | null)[]
+  declare late: number[]
+  declare top: number
+  declare sole: number[]
+  declare tracks: Record<string, TakePlayerTrack>
+  declare fingers: number[][]
+  declare turned?: Takes
+  declare shaped?: Map<string, Take>
+  declare grip?: Map<number, Quat>
+  declare clip: RecordedClip
+  declare pic: number
+  declare tilt: number
+  declare off0: number
+  declare falls: { from: number; to: number; u: number } | null
+  declare soles?: Point[]
+  declare lying?: Map<RecordedClip, number>
+  declare eyes: (number | undefined)[]
+  declare index: Map<string, number>
+  declare q: Float32Array
+  declare raw: Float32Array
+  declare next: Float32Array
+  declare off: Float32Array
+  declare vel: Float32Array
+  declare spin: Float32Array
+  declare hip: Vec3
+  declare rawHip: Vec3
+  declare nextHip: Vec3
+  declare hipOff: Vec3
+  declare hipVel: Vec3
+  declare hipSpin: Vec3
+  declare age: number
+  declare blend: number
+  declare look: number
+  declare low: Stoop
+  declare trail: Map<number, [bone: number, weight: number]>
+  declare wind: number[]
+  declare lean: number
+  declare heft: { a: number; v: number; was: number | null }
+  declare carry: Map<number, number>
+  declare loose: number[]
+  declare own: number[]
+  declare drag: Float32Array
+  declare dragV: Float32Array
+  declare was: Quat
+  declare sway: Vec3
+  declare step: number
+  declare feet: Feet
+  declare soleOff: number[]
+  declare footing: number
+  declare fist: number[]
+  declare told?: Set<string>
+  declare view: MocapRig
+  declare how: NonNullable<PlayTake['how']>
+  declare y: number
+  declare old: Float32Array
+  declare lifted: number
+  constructor(bones: BoneTransform[], takes: Takes, score: Score) {
     const n = (this.n = bones.length)
     this.bones = bones
     this.takes = takes
     this.index = new Map(bones.map((b, i) => [b.name, i]))
     this.clips = {}
-    this.t = bones.map((b) =>
-      b.up < 0
-        ? [0, 0, 0]
-        : rot(
-            qinv(bones[b.up].q),
-            [0, 1, 2].map((k) => b.p[k] - bones[b.up].p[k]),
-          ),
-    )
+    this.t = bones.map((b) => (b.up < 0 ? [0, 0, 0] : rot(qinv(bones[b.up].q), sub(b.p, bones[b.up].p))))
     this.home = bones.map((b) => qinv(b.q))
     this.rest = bones.map((b) => b.q)
     this.tall = bones[0].p[1]
-    this.pair = bones.map((b) => {
+    this.pair = bones.map((b, i) => {
       const m = b.name.startsWith('Left')
         ? 'Right' + b.name.slice(4)
         : b.name.startsWith('Right')
           ? 'Left' + b.name.slice(5)
           : b.name
-      return this.index.get(m) ?? this.index.get(b.name)
+      return this.index.get(m) ?? i
     })
     this.q = new Float32Array(n * 4)
     this.raw = new Float32Array(n * 4)
@@ -121,8 +195,8 @@ export class Player {
     this.hipOff = [0, 0, 0]
     this.hipVel = [0, 0, 0]
     this.hipSpin = [0, 0, 0]
-    this.P = bones.map((b) => b.p.slice())
-    this.R = bones.map((b) => b.q.slice())
+    this.P = bones.map((b) => [...b.p])
+    this.R = bones.map((b) => [...b.q])
     this.D = bones.map(() => [0, 0, 0, 1])
     this.key = null
     this.age = 1
@@ -138,20 +212,24 @@ export class Player {
     }
     this.extra = new Map()
     for (const [k, [list]] of Object.entries(SPRINGS))
-      for (const b of list) if (this.index.has(b)) this.extra.set(this.index.get(b), [k, 1 / list.length])
-    this.trail = new Map(
-      TRAIL.map(([a, b, k]) => [this.index.get(a), [this.index.get(b), k]]).filter(
-        ([a, [b]]) => a !== undefined && b !== undefined,
-      ),
-    )
+      for (const b of list) {
+        const i = this.index.get(b)
+        if (i !== undefined) this.extra.set(i, [k, 1 / list.length])
+      }
+    this.trail = new Map()
+    for (const [from, to, k] of TRAIL) {
+      const a = this.index.get(from),
+        b = this.index.get(to)
+      if (a !== undefined && b !== undefined) this.trail.set(a, [b, k])
+    }
     this.wind = [0, 0]
     this.lean = 0
     this.heft = { a: 0, v: 0, was: null }
-    this.carry = new Map(
-      Object.entries(HEFT.on)
-        .map(([name, k]) => [this.index.get(name), k])
-        .filter(([b]) => b !== undefined),
-    )
+    this.carry = new Map()
+    for (const [name, k] of Object.entries(HEFT.on)) {
+      const b = this.index.get(name)
+      if (b !== undefined) this.carry.set(b, k)
+    }
     this.tempo = bones.map((b) => {
       const x = LOOSE.find(([r]) => r.test(b.name))
       return x
@@ -182,33 +260,44 @@ export class Player {
     this.fingers = ['Left', 'Right'].map((s) =>
       bones
         .map((b, i) => (new RegExp(`^${s}Hand(Thumb|Index|Middle|Ring|Pinky)[123]$`).test(b.name) ? i : -1))
-        .filter((i) => i >= 0),
+        .filter((i: number) => i >= 0),
     )
     this.fist = [0, 0]
-    for (const [name, d] of Object.entries(score))
-      (Array.isArray(d) ? d.map((x, i) => [`${name}:${i}`, x]) : [[name, d]]).forEach(([id, x]) => {
-        this.clips[id] = this.prepare(id, x, this.take(x.take))
-      })
+    for (const [name, d] of Object.entries(score)) {
+      if (Array.isArray(d))
+        d.forEach((cue, i) => {
+          const id = `${name}:${i}`
+          this.clips[id] = this.prepare(id, cue, this.take(cue.take))
+        })
+      else this.clips[name] = this.prepare(name, d, this.take(d.take))
+    }
   }
-  take(name) {
+  take(name: string): Take {
     if (name.endsWith('~')) return ((this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))))
     const t = this.takes[name]
-    if (t) return ((this.shaped ||= Object.create(null))[name] ||= shapeArms(this, t))
+    if (t) {
+      const cache = (this.shaped ??= new Map<string, Take>())
+      const known = cache.get(name)
+      if (known) return known
+      const shaped = shapeArms(this, t)
+      cache.set(name, shaped)
+      return shaped
+    }
     const told = (this.told ||= new Set())
     if (!told.has(name)) {
       told.add(name)
       console.warn('this pack has no take', name)
     }
     const [idle] = [this.score.idle].flat(),
-      stance = this.takes[idle?.take] || Object.values(this.takes)[0]
+      stance = (idle && this.takes[idle.take]) || Object.values(this.takes)[0]
     if (!stance) throw new Error('a pack without a single take')
     return stance
   }
-  prepare(name, d, take) {
+  prepare(name: string, d: Cue, take: Take): RecordedClip {
     if (d.narrow) take = narrow(take, d.narrow)
     if (d.low) take = low(this, take, d.low)
     if (d.stiff) take = stiff(this, take, d.stiff)
-    const keys = d.keys || [
+    const keys: Span[] = d.keys || [
       [0, 0],
       [(take.n - 1) * 2, take.n - 1],
     ]
@@ -216,9 +305,9 @@ export class Player {
       const map = curve(keys),
         pic = curve(d.legs.keys),
         on = curve(d.legs.on || [[0, 1]]),
-        step = (i) => {
+        step = (i: number) => {
           let a = 0,
-            b = keys.at(-1)[0]
+            b = keys[keys.length - 1][0]
           for (let k = 0; k < 16; k++) {
             const m = (a + b) / 2
             if (map(m) < i) a = m
@@ -230,25 +319,25 @@ export class Player {
         this,
         take,
         this.take(d.legs.take),
-        (i) => pic(step(i)),
-        (i) => on(step(i)),
+        (i: number) => pic(step(i)),
+        (i: number) => on(step(i)),
       )
     }
-    const c = {
+    const timing = {
       name,
       strikes: [],
       ...d,
       take,
       map: curve(keys),
-      end: keys.at(-1)[0],
+      end: keys[keys.length - 1][0],
       rise: d.rise && curve(d.rise),
       turn: d.turn && curve(d.turn),
       tip: d.tip && curve(d.tip),
     }
-    c.way = wayOf(take, c)
+    const c: RecordedClip = { ...timing, way: wayOf(take, timing) }
     if (d.strikes && keys.length > 3 && !d.how && d.go !== true) {
-      const [t0, p0] = keys.at(-2),
-        [t1, p1] = keys.at(-1),
+      const [t0, p0] = keys[keys.length - 2],
+        [t1, p1] = keys[keys.length - 1],
         to = Math.min(p1, p0 + CALM * (t1 - t0))
       if (to < p1 - 0.5) {
         c.calm = curve([...keys.slice(0, -1), [t1, to]])
@@ -258,88 +347,13 @@ export class Player {
     return c
   }
 
-  get rig() {
+  get rig(): MocapRig {
     return (this.view ||= new MocapRig(this))
   }
-  get closed() {
-    if (this.grip) return this.grip
-    const { n, fingers, bones, rest } = this,
-      q = new Float32Array(n * 4),
-      hip = [0, 0, 0],
-      best = [0, 0]
-    this.grip = new Map()
-    if (!fingers[0].length) return this.grip
-    const home = bones.map((b, i) => (b.up < 0 ? rest[i] : qmul(qinv(rest[b.up]), rest[i])))
-    for (const name of [...Object.keys(PUNCH), 'idle_box', 'idle_mma']) {
-      const take = this.takes[name]
-      if (!take) continue
-      for (let f = 0; f < take.n; f += 4) {
-        this.sample(take, f, q, hip, false)
-        fingers.forEach((list, s) => {
-          let sum = 0
-          for (const i of list)
-            if (!bones[i].name.includes('Thumb')) {
-              const h = home[i],
-                k = i * 4
-              sum +=
-                2 * Math.acos(Math.min(1, Math.abs(h[0] * q[k] + h[1] * q[k + 1] + h[2] * q[k + 2] + h[3] * q[k + 3])))
-            }
-          if (sum > best[s]) {
-            best[s] = sum
-            for (const i of list) this.grip.set(i, [q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]])
-          }
-        })
-      }
-    }
-    let way = null
-    for (const list of fingers)
-      for (const i of list) {
-        const g = this.grip.get(i)
-        if (!g) continue
-        const thumb = bones[i].name.includes('Thumb'),
-          k = +bones[i].name.at(-1),
-          d = qmul(g, qinv(home[i])),
-          s = d[3] < 0 ? -1 : 1,
-          l = Math.hypot(d[0], d[1], d[2]),
-          a = (2 * Math.atan2(l, Math.abs(d[3]))) / RAD,
-          to = thumb ? (k === 3 ? 58 : 0) : [0, 82, 106, 76][k]
-        let u = l > 0.02 ? [(d[0] * s) / l, (d[1] * s) / l, (d[2] * s) / l] : null
-        if (thumb && k === 3 && a < 40) u = way
-        way = u
-        if (u && a < to) {
-          const h = (to * RAD) / 2,
-            r = Math.sin(h)
-          this.grip.set(i, qmul([u[0] * r, u[1] * r, u[2] * r, Math.cos(h)], home[i]))
-        }
-      }
-    for (const s of ['LeftHand', 'RightHand']) {
-      const H = this.index.get(s),
-        at = (name) => {
-          const chain = []
-          for (let i = this.index.get(s + name); i !== H; i = bones[i].up) chain.unshift(i)
-          let p = [0, 0, 0],
-            r = [0, 0, 0, 1]
-          for (const b of chain) {
-            p = add(p, rot(r, this.t[b]))
-            r = qmul(r, this.grip.get(b) || home[b])
-          }
-          return p
-        }
-      if (!['Thumb1', 'Thumb4', 'Index1', 'Middle2', 'Middle3'].every((x) => this.index.has(s + x))) continue
-      const root = this.index.get(s + 'Thumb1'),
-        a = at('Thumb1'),
-        m = mix3(at('Middle2'), at('Middle3'), 0.5),
-        goal = mad(m, unit(sub(m, mix3([0, 0, 0], at('Index1'), 0.55))), 0.02)
-      const x = unit(sub(at('Thumb4'), a)),
-        y = unit(sub(goal, a)),
-        c = cross(x, y),
-        l = len(c),
-        w = Math.min(0.95, Math.atan2(l, dot(x, y)))
-      if (l > 0.01 && this.grip.has(root)) this.grip.set(root, qmul(qaxis(...unit(c), w), this.grip.get(root)))
-    }
-    return this.grip
+  get closed(): Map<number, Quat> {
+    return (this.grip ??= gripOf(this))
   }
-  cut() {
+  cut(): void {
     this.key = null
     this.heft.a = this.heft.v = 0
     this.heft.was = null
@@ -362,23 +376,23 @@ export class Player {
       this.fast[k].fill(0)
     }
   }
-  kick(parts) {
+  kick(parts: Recoil): void {
     for (const [k, list] of Object.entries(parts)) {
       const s = SPRINGS[k]
       if (s)
-        list.forEach((a, i) => {
+        list.forEach((a: number, i) => {
           if (a) this.fast[k][i] += a * s[1] * Math.exp(s[2] * 1.3)
         })
     }
   }
-  brace(power, parry) {
+  brace(power: number, parry: boolean): void {
     this.kick(
       parry
         ? { lead: [14, 8, 18], rear: [-4, -4, -5] }
         : { lead: [0, -9 * power, 3 * power], rear: [0, -7 * power, -3 * power] },
     )
   }
-  slow(b, tuck) {
+  slow(b: number, tuck: boolean): number {
     if (tuck) {
       const name = this.bones[b].name
       if (name === 'LeftUpLeg') return 4
@@ -387,14 +401,16 @@ export class Player {
     const t = this.tempo[b]
     return t ? 1 + (t.melt - 1) * this.own[t.group] : 1
   }
-  trails(free, df) {
+  trails(free: Freedom | null, df: number): void {
     const { loose, late, tempo, spin, drag, dragV } = this
     for (let g = 0; g < 4; g++) {
       const to = free ? free[g] : 0
       loose[g] += (to - loose[g]) * (1 - Math.exp(-(to < loose[g] ? 0.9 : 0.22) * df))
     }
     for (const b of late) {
-      const { group, late: steps, body } = tempo[b],
+      const timing = tempo[b]
+      if (!timing) continue
+      const { group, late: steps, body } = timing,
         j = b * 3
       let x = -steps * loose[group] * spin[j],
         y = -steps * loose[group] * spin[j + 1],
@@ -418,7 +434,7 @@ export class Player {
       }
     }
   }
-  weigh(speed, free, df) {
+  weigh(speed: number | null, free: Freedom | null, df: number): void {
     const h = this.heft
     if (!free || speed === null) {
       h.was = null
@@ -426,7 +442,7 @@ export class Player {
     }
     const dv = speed === null || h.was === null ? 0 : speed - h.was
     h.was = speed
-    if (dv) {
+    if (dv && free && speed !== null) {
       const on = free[0],
         same = Math.abs(speed) < Math.abs(speed - dv)
       h.v -= dv * (same ? HEFT.stop : HEFT.start) * on
@@ -437,7 +453,7 @@ export class Player {
       h.a += h.v * u
     }
   }
-  swing(df) {
+  swing(df: number): void {
     for (let left = df; left > 1e-4; left -= 0.5) {
       const h = Math.min(0.5, left)
       for (const k in SPRINGS) {
@@ -452,89 +468,25 @@ export class Player {
     }
   }
 
-  sample(take, f, q, hip, loop) {
-    const N = take.n,
-      B = this.n,
-      Q = take.q,
-      P = take.p,
-      last = N - 1
-    let i, a, b, c, d
-    if (loop) {
-      f = ((f % last) + last) % last
-      i = Math.floor(f)
-      a = (i - 1 + last) % last
-      b = i
-      c = (i + 1) % last
-      d = (i + 2) % last
-    } else {
-      f = clamp(f, 0, last)
-      i = Math.min(last - 1, Math.floor(f))
-      a = Math.max(0, i - 1)
-      b = i
-      c = i + 1
-      d = Math.min(last, i + 2)
-    }
-    const ga = loop && i < 1 ? -1 : 0,
-      gc = loop && i + 1 >= last ? 1 : 0,
-      gd = loop && i + 2 >= last ? 1 : 0,
-      u = f - i,
-      u2 = u * u,
-      u3 = u2 * u,
-      wa = -0.5 * u3 + u2 - 0.5 * u,
-      wb = 1.5 * u3 - 2.5 * u2 + 1,
-      wc = -1.5 * u3 + 2 * u2 + 0.5 * u,
-      wd = 0.5 * u3 - 0.5 * u2
-    a *= B * 4
-    b *= B * 4
-    c *= B * 4
-    d *= B * 4
-    for (let k = 0; k < B * 4; k += 4) {
-      const s = (x) =>
-          Q[b + k] * Q[x + k] +
-            Q[b + k + 1] * Q[x + k + 1] +
-            Q[b + k + 2] * Q[x + k + 2] +
-            Q[b + k + 3] * Q[x + k + 3] <
-          0
-            ? -1
-            : 1,
-        sa = wa * s(a),
-        sc = wc * s(c),
-        sd = wd * s(d)
-      const x = Q[a + k] * sa + Q[b + k] * wb + Q[c + k] * sc + Q[d + k] * sd,
-        y = Q[a + k + 1] * sa + Q[b + k + 1] * wb + Q[c + k + 1] * sc + Q[d + k + 1] * sd,
-        z = Q[a + k + 2] * sa + Q[b + k + 2] * wb + Q[c + k + 2] * sc + Q[d + k + 2] * sd,
-        w = Q[a + k + 3] * sa + Q[b + k + 3] * wb + Q[c + k + 3] * sc + Q[d + k + 3] * sd,
-        l = 1 / Math.hypot(x, y, z, w)
-      q[k] = x * l
-      q[k + 1] = y * l
-      q[k + 2] = z * l
-      q[k + 3] = w * l
-    }
-    a = (a / B / 4) * 3
-    b = (b / B / 4) * 3
-    c = (c / B / 4) * 3
-    d = (d / B / 4) * 3
-    for (let k = 0; k < 3; k++) {
-      const L = k === 1 ? 0 : P[last * 3 + k] - P[k]
-      hip[k] = (P[a + k] + ga * L) * wa + P[b + k] * wb + (P[c + k] + gc * L) * wc + (P[d + k] + gd * L) * wd
-    }
+  sample(take: Take, f: number, q: Float32Array, hip: number[], loop: boolean): void {
+    sample(this.n, take, f, q, hip, loop)
   }
-  picture(c, t) {
+  picture(c: RecordedClip, t: number): number {
     return c.loop
       ? t * (c.rate ?? 0.5)
       : c.swing
         ? lerp(c.swing[0], c.swing[1], 0.5 - 0.5 * Math.cos((t * 6.2832) / c.swing[2]))
         : (c.calm || c.map)(clamp(t, 0, c.end))
   }
-  read(c, f, q, hip) {
-    this.sample(c.take, f, q, hip, c.loop)
+  read(c: RecordedClip, f: number, q: Float32Array, hip: number[]): void {
+    this.sample(c.take, f, q, hip, !!c.loop)
     const w = c.way.at(f)
     hip[0] -= w[0]
     hip[2] -= w[1]
     if (c.turn) this.stand(q, hip, [0, 0, c.turn(f), 0, 0])
   }
 
-  stoop(deep, strikes = null, n = 9) {
+  stoop(deep: number, strikes: string[] | null = null, n = 9): void {
     const s = this.low
     s.to = deep
     s.rate = deep ? 3.2 / Math.max(3, n) : 0.11
@@ -549,7 +501,7 @@ export class Player {
         ) ?? -1
   }
 
-  stand(q, hip, [x, z, h, ox, oz]) {
+  stand(q: Float32Array, hip: number[], [x, z, h, ox, oz]: Placement): void {
     const c = Math.cos(h * RAD),
       s = Math.sin(h * RAD),
       a = hip[0] - ox,
@@ -557,7 +509,7 @@ export class Player {
     hip[0] = x + a * c - b * s
     hip[2] = z + a * s + b * c
     if (!h) return
-    const o = [0, 0, 0, 1]
+    const o: Quat = [0, 0, 0, 1]
     mulTo([0, Math.sin((-h * RAD) / 2), 0, Math.cos((h * RAD) / 2)], q, o)
     q[0] = o[0]
     q[1] = o[1]
@@ -581,7 +533,7 @@ export class Player {
     wind = null,
     free = null,
     fell = 0,
-  }) {
+  }: PlayTake): this {
     const g = this.tracks[name]?.at(t),
       c = g ? g.clip : this.clips[name] || this.clips.idle,
       n = this.n,
@@ -589,7 +541,7 @@ export class Player {
       f = g ? g.pic : (pic ?? this.picture(c, t)),
       f2 = g ? g.pic2 : pic === undefined ? this.picture(c, t + 0.5) : pic + 0.25
     if (g) {
-      if (key + g.key !== this.key && this.key?.startsWith?.(key)) blend = g.melt
+      if (key + g.key !== this.key && this.key?.startsWith(key)) blend = g.melt
       key += g.key
       how = g.how
       y = g.y
@@ -692,7 +644,7 @@ export class Player {
     {
       const [vx, vy] = c.drag && wind ? wind : [0, 0],
         v = Math.hypot(vx, vy),
-        k = v > 0.01 ? (-c.drag * Math.min(1, v / 5)) / v : 0,
+        k = v > 0.01 && c.drag ? (-c.drag * Math.min(1, v / 5)) / v : 0,
         m = 1 - Math.exp(-0.16 * df)
       this.wind[0] += (vx * k - this.wind[0]) * m
       this.wind[1] += (vy * k - this.wind[1]) * m
@@ -720,7 +672,7 @@ export class Player {
     return this
   }
 
-  show([a, b, w]) {
+  show([a, b, w]: [SavedPose, SavedPose, number]): void {
     const { P, D, n } = this
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 3; k++) P[i][k] = a.P[i * 3 + k] + (b.P[i * 3 + k] - a.P[i * 3 + k]) * w
@@ -736,7 +688,7 @@ export class Player {
     }
   }
 
-  solve() {
+  solve(): void {
     const { n, q, P, R, D, bones, t, home, extra, push, wind, fist } = this,
       w = push.root,
       blows = Math.abs(wind[0]) + Math.abs(wind[1]) > 0.01,
@@ -745,7 +697,7 @@ export class Player {
       const up = bones[b].up,
         k = b * 4,
         o = R[b]
-      let l = [q[k], q[k + 1], q[k + 2], q[k + 3]]
+      let l: Quat = [q[k], q[k + 1], q[k + 2], q[k + 3]]
       if (this.tempo[b]?.late) {
         const j = b * 3
         exp(this.drag[j], this.drag[j + 1], this.drag[j + 2], l, l, 0)
@@ -854,13 +806,13 @@ export class Player {
     this.lifted = lift
     this.feet.plant(this.sole, this.footing)
   }
-  lies(c) {
+  lies(c: RecordedClip): number {
     const known = (this.lying ||= new Map()).get(c)
     if (known !== undefined) return known
     const { n, bones, rest, t } = this,
       q = new Float32Array(n * 4),
-      P = [],
-      R = [],
+      P: Vec3[] = [],
+      R: Quat[] = [],
       turn = (-(c.tip ? c.tip(c.end) : c.tilt || 0) * RAD) / 2
     this.read(c, this.picture(c, c.end), q, [0, 0, 0])
     for (let b = 0; b < n; b++) {
@@ -883,7 +835,7 @@ export class Player {
     this.lying.set(c, -low)
     return -low
   }
-  points() {
+  points(): Point[] {
     const r = {
         Hips: 0.13,
         Spine2: 0.13,
@@ -896,7 +848,7 @@ export class Player {
         Leg: 0.055,
         Arm: 0.07,
       },
-      out = []
+      out: Point[] = []
     for (const [n, x] of Object.entries(r))
       for (const s of ['', 'Left', 'Right']) {
         const i = this.index.get(s + n)
@@ -905,10 +857,10 @@ export class Player {
     return out
   }
 
-  flip() {
+  flip(): void {
     const { n, bones, rest } = this,
-      D = [],
-      W = []
+      D: Quat[] = [],
+      W: Quat[] = []
     turned(this, [], D)
     for (let b = 0; b < n; b++) W[b] = qmul(D[b], rest[b])
     for (let b = 0; b < n; b++) {
@@ -932,68 +884,15 @@ export class Player {
   }
 }
 
-export function turned({ n, P: from, D: turns, pair }, P, D) {
+export function turned(
+  { n, P: from, D: turns, pair }: Pick<Player, 'n' | 'P' | 'D' | 'pair'>,
+  P: Vec3[],
+  D: Quat[],
+): void {
   for (let b = 0; b < n; b++) {
     const p = from[pair[b]],
       d = turns[pair[b]]
     P[b] = [-p[0], p[1], p[2]]
     D[b] = qmul([d[0], -d[1], -d[2], d[3]], HALF)
   }
-}
-
-function mulTo(a, b, o) {
-  const x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
-  o[0] = x
-  o[1] = y
-  o[2] = z
-  o[3] = w
-}
-function log(A, B, k, o, j) {
-  const ax = A[k],
-    ay = A[k + 1],
-    az = A[k + 2],
-    aw = A[k + 3],
-    bx = -B[k],
-    by = -B[k + 1],
-    bz = -B[k + 2],
-    bw = B[k + 3]
-  let x = aw * bx + ax * bw + ay * bz - az * by,
-    y = aw * by - ax * bz + ay * bw + az * bx,
-    z = aw * bz + ax * by - ay * bx + az * bw,
-    w = aw * bw - ax * bx - ay * by - az * bz
-  if (w < 0) {
-    x = -x
-    y = -y
-    z = -z
-    w = -w
-  }
-  const s = Math.hypot(x, y, z),
-    m = s < 1e-6 ? 2 : (2 * Math.atan2(s, w)) / s
-  o[j] = x * m
-  o[j + 1] = y * m
-  o[j + 2] = z * m
-}
-function exp(x, y, z, B, o, k) {
-  const a = Math.hypot(x, y, z),
-    s = a < 1e-6 ? 0.5 : Math.sin(a / 2) / a,
-    w = Math.cos(a / 2)
-  x *= s
-  y *= s
-  z *= s
-  const bx = B[k],
-    by = B[k + 1],
-    bz = B[k + 2],
-    bw = B[k + 3]
-  const X = w * bx + x * bw + y * bz - z * by,
-    Y = w * by - x * bz + y * bw + z * bx,
-    Z = w * bz + x * by - y * bx + z * bw,
-    W = w * bw - x * bx - y * by - z * bz,
-    l = 1 / Math.hypot(X, Y, Z, W)
-  o[k] = X * l
-  o[k + 1] = Y * l
-  o[k + 2] = Z * l
-  o[k + 3] = W * l
 }

@@ -1,4 +1,4 @@
-// Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.
+// @license Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.
 export const SHAPES = {
   open: [
     [0, 0, 0, 1],

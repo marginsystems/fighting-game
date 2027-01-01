@@ -64,12 +64,6 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Director.update.sx`: rx, rz: to the right of the lens. by: the whole picture moves over
 - `Director.toScreen`: where a place of the world is on the screen, 0..1
 
-## src/view/driver.ts
-
-- From the state of the rules to a clip and a frame. a: how far we are between two steps (0..1).
-- `WALL`: A body that flies into the wall: so many steps until it is upright, and so much lower it is drawn then. The rules count the height of a lying body, and the hips of one that stands are that much higher over the same point. So they are level when it hits, and level again when it lets go and lies in the air
-- `choose`: h: { anim, clock, cycle } f: fighter of the match df: steps since the last picture
-
 ## src/view/feel.ts
 
 - What a blow does beyond its clip: bodies snap and spring back, the picture jolts for a moment. Only looks, no rules.

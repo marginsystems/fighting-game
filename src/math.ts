@@ -5,9 +5,10 @@ export type Numbers = Readonly<ArrayLike<number>> & Iterable<number>
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
 export const sign = (x: number) => (x < 0 ? -1 : 1)
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+export const ease = (t: number): number => t * t * (3 - 2 * t)
 export const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a))
-  return t * t * (3 - 2 * t)
+  return ease(t)
 }
 export const RAD = Math.PI / 180
 export const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt))

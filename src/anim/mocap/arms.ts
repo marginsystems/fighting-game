@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Player } from './player.ts'
+import type { Take } from './types.ts'
+import type { Quat, Vec3 } from '../../math.ts'
 import { cross, mad, nlerp, qbetween, qinv, qmul, rot, smooth, sub, unit } from '../../math.ts'
 
 const TURNS = new Map([
@@ -7,7 +9,7 @@ const TURNS = new Map([
   ['round_kick', [12, 21, 31, 44]],
 ])
 
-function tuck({ bones, index, t }, [shoulder, arm, elbow, hand], pose) {
+function tuck({ bones, index, t }: Player, [shoulder, arm, elbow, hand]: number[], pose: Float32Array) {
   const chest = bones[shoulder].up,
     right = index.get('RightArm'),
     neck = index.get('Neck')
@@ -16,13 +18,14 @@ function tuck({ bones, index, t }, [shoulder, arm, elbow, hand], pose) {
   const left = rot(local, unit(sub(bones[arm].p, bones[right].p)))
   const up = rot(local, unit(sub(bones[neck].p, bones[chest].p)))
   const face = unit(cross(left, up))
-  const along = (x, y, z) => unit(mad(mad(mad([0, 0, 0], face, x), up, y), left, z))
-  const joint = (b) => pose.subarray(b * 4, b * 4 + 4)
-  let parent = joint(shoulder)
-  for (const [b, end, to] of [
+  const along = (x: number, y: number, z: number) => unit(mad(mad(mad([0, 0, 0], face, x), up, y), left, z))
+  const joint = (b: number) => pose.subarray(b * 4, b * 4 + 4)
+  let parent: Float32Array | Quat = joint(shoulder)
+  const goals: [bone: number, end: number, target: Vec3][] = [
     [arm, elbow, along(0.18, -0.96, 0.23)],
     [elbow, hand, along(0.59, 0.66, -0.47)],
-  ]) {
+  ]
+  for (const [b, end, to] of goals) {
     const aim = rot(qinv(parent), to),
       q = joint(b)
     const swing = qbetween(unit(rot(q, t[end])), aim)
@@ -31,7 +34,7 @@ function tuck({ bones, index, t }, [shoulder, arm, elbow, hand], pose) {
   }
 }
 
-export function shapeArms(player, take) {
+export function shapeArms(player: Player, take: Take): Take {
   const salute = take.name === 'win_box',
     turn = TURNS.get(take.name)
   if (!salute && !turn) return take
@@ -39,16 +42,19 @@ export function shapeArms(player, take) {
   const guard = takes.idle_box
   if (!guard || guard.n < 2) return take
   const chain = ['LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand'].map((b) => index.get(b))
-  if (chain.some((b) => b === undefined)) return take
-  const wrists = ['Left', 'Right']
-    .map((side) => [index.get(side + 'Hand'), index.get(side + 'HandMiddle1')])
-    .filter(([hand, knuckle]) => hand !== undefined && knuckle !== undefined && bones[knuckle].up === hand)
+  if (!chain.every((b) => b !== undefined)) return take
+  const wrists: [hand: number, knuckle: number][] = []
+  for (const side of ['Left', 'Right']) {
+    const hand = index.get(side + 'Hand'),
+      knuckle = index.get(side + 'HandMiddle1')
+    if (hand !== undefined && knuckle !== undefined && bones[knuckle].up === hand) wrists.push([hand, knuckle])
+  }
   const q = take.q.slice(),
     stride = 4 * n,
     pose = new Float32Array(stride),
     hip = [0, 0, 0]
   for (let i = 0; i < take.n; i++) {
-    const w = salute ? smooth(3, 15, i) : smooth(turn[0], turn[1], i) * (1 - smooth(turn[2], turn[3], i))
+    const w = !turn ? smooth(3, 15, i) : smooth(turn[0], turn[1], i) * (1 - smooth(turn[2], turn[3], i))
     const start = i * stride
     if (w) {
       player.sample(guard, i * 0.45, pose, hip, true)

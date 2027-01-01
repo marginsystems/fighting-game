@@ -1,31 +1,34 @@
-// @ts-nocheck
-import { N, IX, write } from './rig.ts'
+import type { ClipDef, ClipLibrary, Ease, Flow } from './pose.ts'
+import { clamp, ease as easeInOut, lerp } from '../math.ts'
+import { N, IX, SIDES, write } from './rig.ts'
 
 const E = {
-  lin: (t) => t,
+  lin: (t: number) => t,
   io: null,
   soft: null,
-  out: (t) => 1 - (1 - t) ** 2.4,
-  snap: (t) => 1 - (1 - t) ** 4.5,
-  in: (t) => t ** 2.1,
-  whip: (t) => t ** 3.4,
-  back: (t) => {
+  out: (t: number) => 1 - (1 - t) ** 2.4,
+  snap: (t: number) => 1 - (1 - t) ** 4.5,
+  in: (t: number) => t ** 2.1,
+  whip: (t: number) => t ** 3.4,
+  back: (t: number) => {
     const c = 1.9,
       u = t - 1
     return 1 + (c + 1) * u * u * u + c * u * u
   },
-  hold: (t) => (t < 1 ? 0 : 1),
+  hold: (t: number) => (t < 1 ? 0 : 1),
 }
-const arms = (s) => ['ar', 'ap', 'ay', 'as', 'tw'].map((c) => c + s),
-  hand = (s) => ['hf', 'hd'].map((c) => c + s),
-  kick = (s) => ['km', 'kr', 'kp', 'ky'].map((c) => c + s),
-  foot = (s) => ['fx', 'fy', 'fz', 'fp', 'ft', 'ks', 'tb'].map((c) => c + s)
+const arms = (s: string) => ['ar', 'ap', 'ay', 'as', 'tw'].map((c) => c + s),
+  hand = (s: string) => ['hf', 'hd'].map((c) => c + s),
+  kick = (s: string) => ['km', 'kr', 'kp', 'ky'].map((c) => c + s),
+  foot = (s: string) => ['fx', 'fy', 'fz', 'fp', 'ft', 'ks', 'tb'].map((c) => c + s)
 const HIPS = ['x', 'y', 'z', 'yaw', 'pitch', 'roll'],
   WAIST = ['wy', 'wp', 'wr'],
   CHEST = ['cy', 'cp', 'cr'],
   NECK = ['ny', 'np', 'nr'],
   HEAD = ['hy', 'hp', 'hr']
-const FLOW = {
+type Timing = 'hips' | 'waist' | 'chest' | 'neck' | 'head' | 'arm' | 'free' | 'hand' | 'leg' | 'foot'
+type Leads = Partial<Record<Timing, number>>
+const FLOW: Record<Flow, Leads> = {
   strike: { hips: 1.5, waist: 1.1, chest: 0.7, neck: 0, head: -0.8, arm: 0, free: -1.4, hand: -0.6, leg: 0, foot: 1.2 },
   react: {
     hips: -1.4,
@@ -44,59 +47,66 @@ const FLOW = {
   air: { hips: 2, waist: 1, chest: 0, neck: 0, head: -2, arm: -5, free: -5, hand: -8, leg: 0, foot: 0 },
   none: {},
 }
-const spot = (v, s, k) => {
+const LIMBS = ['R', 'L', 'kR', 'kL'] as const
+export type Limb = (typeof LIMBS)[number]
+const spot = (v: Float32Array, s: string, k: boolean) => {
   const r = v[IX[(k ? 'kr' : 'ar') + s]],
     a = (v[IX[(k ? 'kp' : 'ap') + s]] * Math.PI) / 180,
     b = (v[IX[(k ? 'ky' : 'ay') + s]] * Math.PI) / 180
   return [r * Math.cos(a) * Math.cos(b), r * Math.sin(a), r * Math.cos(a) * Math.sin(b), r]
 }
 
-export function makePoses(defs) {
-  const out = {}
+export type Poses = Record<string, Float32Array>
+export function makePoses(defs: ClipLibrary['POSES']): Poses {
+  const out: Poses = {}
   for (const [name, d] of Object.entries(defs)) out[name] = write(d.from ? out[d.from].slice() : new Float32Array(N), d)
   return out
 }
 
+interface Key {
+  f: number
+  v: Float32Array
+  m: Float32Array
+  e: ((t: number) => number) | null
+  ease: Ease
+}
+
+interface ChannelGroup {
+  lead: number
+  list: number[]
+}
+
 export class Clip {
-  constructor(def, poses) {
-    this.name = def.name
+  declare keys: Key[]
+  declare end: number
+  declare loop: boolean
+  declare strikes: Limb[]
+  declare groups: ChannelGroup[]
+  constructor(def: ClipDef, poses: Poses) {
     this.loop = !!def.loop
-    this.def = def
     let v = poses[def.base || 'stance']
     this.keys = def.keys.map(([f, d, ease = 'io']) => {
       if (!(ease in E)) throw new Error('ease ' + ease)
       v = write((d.from ? poses[d.from] : v).slice(), d)
-      return { f, v, e: E[ease], ease }
+      return { f, v, m: new Float32Array(N), e: E[ease], ease }
     })
-    if (this.keys[0].f > 0) this.keys.unshift({ f: 0, v: poses[def.base || 'stance'], e: null, ease: 'io' })
-    this.end = this.keys.at(-1).f
+    if (this.keys[0].f > 0)
+      this.keys.unshift({ f: 0, v: poses[def.base || 'stance'], m: new Float32Array(N), e: null, ease: 'io' })
+    this.end = this.keys[this.keys.length - 1].f
     this.slopes()
-    this.parts(
-      def.flow ||
-        (this.loop
-          ? /^walk/.test(def.name)
-            ? 'walk'
-            : 'loop'
-          : /^hit/.test(def.name)
-            ? 'react'
-            : /^(jump|float)/.test(def.name)
-              ? 'air'
-              : /^(down|rise|wall)/.test(def.name)
-                ? 'none'
-                : 'strike'),
-    )
+    this.parts(def.flow ?? (this.loop ? 'loop' : 'strike'))
   }
-  slopes() {
+  slopes(): void {
     const k = this.keys,
       n = k.length
-    k.forEach((key, i) => {
-      const m = (key.m = new Float32Array(N)),
-        before = i > 0 ? k[i] : this.loop ? k[n - 1] : null,
-        a = i > 0 ? k[i - 1] : this.loop ? k[n - 2] : null,
-        here = i > 0 ? key : this.loop ? k[n - 1] : null,
-        b = i < n - 1 ? k[i + 1] : this.loop ? k[1] : null,
-        from = i < n - 1 ? key : this.loop ? k[0] : null
-      if (!a || !b || before.e || b.e) return
+    k.forEach((key, i: number) => {
+      const m = key.m.fill(0)
+      if (!this.loop && (i === 0 || i === n - 1)) return
+      const a = i > 0 ? k[i - 1] : k[n - 2],
+        here = i > 0 ? key : k[n - 1],
+        b = i < n - 1 ? k[i + 1] : k[1],
+        from = i < n - 1 ? key : k[0]
+      if (!a || !b || here.e || b.e) return
       const h0 = here.f - a.f,
         h1 = b.f - from.f
       if (h0 <= 0 || h1 <= 0) return
@@ -111,14 +121,14 @@ export class Clip {
       }
     })
   }
-  parts(kind) {
+  parts(kind: Flow): void {
     const far = { R: 0, L: 0, kR: 0, kL: 0 },
       k = this.keys
     if (kind === 'strike')
-      k.forEach((key, i) => {
+      k.forEach((key, i: number) => {
         if (!i || (key.ease !== 'snap' && key.ease !== 'whip')) return
-        for (const id in far) {
-          const s = id.at(-1),
+        for (const id of LIMBS) {
+          const s = id.slice(-1),
             leg = id.length > 1
           if (leg && key.v[IX['km' + s]] < 0.5) continue
           const a = spot(k[i - 1].v, s, leg),
@@ -128,45 +138,48 @@ export class Clip {
         }
       })
     const top = Math.max(...Object.values(far)),
-      hits = (id) => top <= 0 || far[id] > top * 0.7,
+      hits = (id: Limb) => top <= 0 || far[id] > top * 0.7,
       F = FLOW[kind],
-      groups = new Map(),
-      put = (list, lead = 0) => {
-        if (!groups.has(lead)) groups.set(lead, [])
-        for (const c of list) groups.get(lead).push(IX[c])
+      groups = new Map<number, number[]>(),
+      group = (lead: number) => {
+        let list = groups.get(lead)
+        if (!list) {
+          list = []
+          groups.set(lead, list)
+        }
+        return list
       },
-      seen = new Set()
-    this.kind = kind
-    this.strikes = Object.keys(far).filter((id) => top > 0 && far[id] > top * 0.7)
+      put = (list: string[], lead = 0) => {
+        const channels = group(lead)
+        for (const c of list) channels.push(IX[c])
+      },
+      seen = new Set<number>()
+    this.strikes = LIMBS.filter((id) => top > 0 && far[id] > top * 0.7)
     put(HIPS, F.hips)
     put(WAIST, F.waist)
     put(CHEST, F.chest)
     put(NECK, F.neck)
     put(HEAD, F.head)
-    for (const s of ['R', 'L']) {
+    for (const s of SIDES) {
       put(arms(s), hits(s) ? F.arm : F.free)
       put(hand(s), F.hand)
       put(kick(s), F.leg)
       put(foot(s), F.foot)
     }
     for (const l of groups.values()) for (const c of l) seen.add(c)
-    for (let c = 0; c < N; c++)
-      if (!seen.has(c)) {
-        if (!groups.has(0)) groups.set(0, [])
-        groups.get(0).push(c)
-      }
+    for (let c = 0; c < N; c++) if (!seen.has(c)) group(0).push(c)
     this.groups = [...groups].map(([lead, list]) => ({ lead, list }))
   }
-  at(t, out) {
+  at(t: number, out: Float32Array): Float32Array {
     for (const g of this.groups)
       this.part(t + g.lead * (t <= 0 && !this.loop ? 0 : Math.min(1, this.loop ? 1 : t / 2)), g.list, out)
     return out
   }
-  part(t, list, out) {
+  part(t: number, list: number[], out: Float32Array): void {
     const k = this.keys
     if (this.loop) t = ((t % this.end) + this.end) % this.end
     if (t >= this.end) {
-      const v = k.at(-1).v
+      const v = k[k.length - 1].v
       for (const c of list) out[c] = v[c]
       return
     }
@@ -175,17 +188,17 @@ export class Clip {
     const a = k[i - 1],
       b = k[i],
       h = b.f - a.f,
-      u = h > 0 ? Math.max(0, Math.min(1, (t - a.f) / h)) : 1
+      u = h > 0 ? clamp((t - a.f) / h) : 1
     if (b.e) {
       const w = b.e(u)
-      for (const c of list) out[c] = a.v[c] + (b.v[c] - a.v[c]) * w
+      for (const c of list) out[c] = lerp(a.v[c], b.v[c], w)
       return
     }
     const s = 1 - u,
-      h01 = u * u * (3 - 2 * u),
+      h01 = easeInOut(u),
       h10 = u * s * s * h,
       h11 = -u * u * s * h
-    for (const c of list) out[c] = a.v[c] + (b.v[c] - a.v[c]) * h01 + a.m[c] * h10 + b.m[c] * h11
+    for (const c of list) out[c] = lerp(a.v[c], b.v[c], h01) + a.m[c] * h10 + b.m[c] * h11
   }
 }
-export const ease = { ...E, io: (t) => t * t * (3 - 2 * t), soft: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t) }
+export const ease = { ...E, io: easeInOut, soft: (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t) }

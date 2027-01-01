@@ -1,12 +1,14 @@
-// @ts-nocheck
-import { N, IX, Rig } from './rig.ts'
+import type { Poses } from './clip.ts'
+import type { Human } from './bones.ts'
+import type { ClipLibrary } from './pose.ts'
+import { N, IX, Rig, SIDES } from './rig.ts'
 import { Clip, makePoses } from './clip.ts'
-import { clamp, lerp, smooth } from '../math.ts'
+import { clamp, damp, lerp, smooth } from '../math.ts'
 
 const ROUND = ['yaw', 'spin', 'tip', 'hy', 'cy', 'wy', 'ftR', 'ftL', 'ayR', 'ayL', 'kyR', 'kyL'].map((c) => IX[c])
-const near = (d) => d - Math.round(d / 360) * 360
-const SPRING = new Map()
-const spring = (list, k, z) => {
+const near = (d: number) => d - Math.round(d / 360) * 360
+const SPRING = new Map<number, [stiffness: number, damping: number]>()
+const spring = (list: string[], k: number, z: number) => {
   for (const c of list) SPRING.set(IX[c], [k, z])
 }
 spring(['x'], 0.3, 0.5)
@@ -57,7 +59,37 @@ const PART = {
   legs: ['kpR', 'kpL'],
   hands: ['hfR', 'hfL'],
 }
-const F = ['R', 'L'].map((s) => ({
+export type Knock = Partial<Record<keyof typeof PART, number[]>>
+
+export interface Play {
+  name: string
+  t: number
+  key: string
+  blend?: number
+  df?: number
+  dt?: number
+  x?: number
+  y?: number
+  slide?: boolean
+  look?: number
+  tune?: (pose: Float32Array, channels: typeof IX) => void
+  contact?: boolean
+  punch?: boolean
+  reactionStep?: number
+}
+
+interface Plant {
+  on: boolean
+  x: number
+  z: number
+  step: number
+  fx: number
+  fz: number
+  time: number
+}
+
+const channels: Record<string, string[]> = PART
+const F = SIDES.map((s) => ({
   s,
   x: IX['fx' + s],
   y: IX['fy' + s],
@@ -69,16 +101,32 @@ const F = ['R', 'L'].map((s) => ({
 }))
 
 export class Animator {
-  constructor(art, lib) {
+  declare key: string | null
+  declare rig: Rig
+  declare poses: Poses
+  declare clips: Record<string, Clip>
+  declare v: Float32Array
+  declare raw: Float32Array
+  declare off: Float32Array
+  declare sum: Float32Array
+  declare push: Float32Array
+  declare fast: Float32Array
+  declare look: number
+  declare age: number
+  declare blend: number
+  declare bx: number
+  declare by: number
+  declare feet: Plant[]
+  declare px: number
+  declare py: number
+  constructor(art: Human, lib: ClipLibrary) {
     this.rig = new Rig(art)
     this.poses = makePoses(lib.POSES)
-    this.lib = lib
     this.clips = {}
     for (const [n, d] of Object.entries(lib.CLIPS)) this.clips[n] = new Clip({ name: n, ...d }, this.poses)
     this.raw = new Float32Array(N)
     this.v = new Float32Array(this.poses.stance)
     this.off = new Float32Array(N)
-    this.was = new Float32Array(N)
     this.sum = new Float32Array(N)
     this.push = new Float32Array(N)
     this.fast = new Float32Array(N)
@@ -88,9 +136,9 @@ export class Animator {
     this.blend = 1
     this.bx = 0
     this.by = 0
-    this.feet = [0, 1].map(() => ({ on: false, x: 0, z: 0, step: 0, fx: 0, fz: 0 }))
+    this.feet = [0, 1].map(() => ({ on: false, x: 0, z: 0, step: 0, fx: 0, fz: 0, time: 0 }))
   }
-  cut() {
+  cut(): void {
     this.key = null
     for (const f of this.feet) f.on = false
     this.off.fill(0)
@@ -98,16 +146,16 @@ export class Animator {
     this.fast.fill(0)
     this.look = 0
   }
-  kick(parts) {
+  kick(parts: Knock): void {
     for (const [part, list] of Object.entries(parts))
-      list.forEach((a, i) => {
+      list.forEach((a: number, i) => {
         if (!a) return
-        const c = IX[PART[part][i]],
+        const c = IX[channels[part][i]],
           [k, z] = SPRING.get(c) || [0.3, 0.4]
         this.fast[c] += a * k * Math.exp(z * 1.3)
       })
   }
-  swing(df) {
+  swing(df: number): void {
     for (let left = df; left > 1e-4; left -= 0.5) {
       const h = Math.min(0.5, left)
       for (const [c, [k, z]] of SPRING) {
@@ -118,7 +166,7 @@ export class Animator {
       }
     }
   }
-  flip() {
+  flip(): void {
     const v = this.v
     for (const c of ['yaw', 'hy', 'ftR', 'ftL', 'ayR', 'ayL', 'kyR', 'kyL']) v[IX[c]] = 180 - v[IX[c]]
     for (const c of ['x', 'fxR', 'fxL', 'spin', 'tip', 'pitch']) v[IX[c]] *= -1
@@ -132,7 +180,7 @@ export class Animator {
     this.key = 'flip'
   }
 
-  play({ name, t, key, blend = 5, df = 1, x = 0, y = 0, slide = false, look = 0, tune, contact = false }) {
+  play({ name, t, key, blend = 5, df = 1, x = 0, y = 0, slide = false, look = 0, tune, contact = false }: Play): Rig {
     const clip = this.clips[name]
     if (!clip) throw new Error(`no clip ${name}`)
     clip.at(t, this.raw)
@@ -164,7 +212,7 @@ export class Animator {
     this.plant(x, y, df, slide)
     const o = this.sum
     o.set(this.v)
-    this.look += (look - this.look) * (1 - Math.exp(-0.16 * df))
+    this.look = damp(this.look, look, 0.16, df)
     o[IX.hp] -= this.look * 0.62
     o[IX.np] -= this.look * 0.3
     o[IX.cp] -= this.look * 0.12
@@ -174,7 +222,7 @@ export class Animator {
     this.py = y
     return this.rig.solve(o, x, y)
   }
-  lift(x, y) {
+  lift(x: number, y: number): void {
     const { off, raw, v } = this
     for (const c of F) {
       const free = v[c.km] > 0.5
@@ -191,11 +239,11 @@ export class Animator {
       }
     }
   }
-  again() {
+  again(): Rig {
     return this.rig.solve(this.sum, this.px, this.py)
   }
 
-  plant(x, y, df, slide) {
+  plant(x: number, y: number, df: number, slide: boolean): void {
     const v = this.v
     F.forEach((c, k) => {
       const f = this.feet[k],

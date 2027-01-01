@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Makes src/anim/roam/strides.ts out of the Universal Animation Library by Quaternius (CC0 1.0): how somebody stands, walks, runs and dances when nobody fights.
+// @license Makes src/anim/roam/strides.ts out of the Universal Animation Library by Quaternius (CC0 1.0): how somebody stands, walks, runs and dances when nobody fights.
 import fs from 'node:fs'
 import { add, cross, dot, len, qinv, qmul, qy, rot, sub, unit } from '../../src/math.ts'
 
@@ -271,5 +271,5 @@ const calm = pose(clip('Idle_Loop'), 0),
   )
 fs.writeFileSync(
   new URL('../../src/anim/roam/strides.ts', import.meta.url),
-  `// Made by tools/roam/strides.ts from the Universal Animation Library by Quaternius (CC0 1.0). Do not change it by hand.\nexport const BONES = ${JSON.stringify(Object.keys(BONES))}\nexport const FINGERS = ${JSON.stringify(fingers)}\nexport const STRIDES = ${JSON.stringify(out, null, 1)}\n`,
+  `// @license Made by tools/roam/strides.ts from the Universal Animation Library by Quaternius (CC0 1.0). Do not change it by hand.\nexport const BONES = ${JSON.stringify(Object.keys(BONES))}\nexport const FINGERS = ${JSON.stringify(fingers)}\nexport const STRIDES = ${JSON.stringify(out, null, 1)}\n`,
 )

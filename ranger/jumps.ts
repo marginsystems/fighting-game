@@ -1,8 +1,8 @@
-// @ts-nocheck
-const fists = { hL: ['fist', 21, 0, 0], hR: ['fist', 25, 0, 0] }
-const legs = { stand: true, pL: [0.247, -0.172, -7, 0, 0, -2], pR: [-0.304, 0.269, 35, 0, 6, 3] }
-const take = (...keys) => ({ flow: 'none', keys })
-const touch = {
+import type { ClipDraft, PoseKey, Pose } from '../src/anim/pose.ts'
+const fists: Pose = { hL: ['fist', 21, 0, 0], hR: ['fist', 25, 0, 0] }
+const legs: Pose = { stand: true, pL: [0.247, -0.172, -7, 0, 0, -2], pR: [-0.304, 0.269, 35, 0, 6, 3] }
+const take = (...keys: PoseKey[]): ClipDraft => ({ flow: 'none', keys })
+const touch: Pose = {
   root: [-0.1, -0.035, 0],
   turn: [23, 5, 0],
   waist: [2, 5, 0],
@@ -15,7 +15,7 @@ const touch = {
   kL: [0.955, -74, -9, 26, 3],
   kR: [0.965, -107, 4, 34, 6],
 }
-const start = {
+const start: Pose = {
   ...touch,
   root: [-0.09, -0.02, 0],
   turn: [24, 9, 0],

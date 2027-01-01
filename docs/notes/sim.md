@@ -258,3 +258,23 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `complete`: every move has a list of blows, a list of shots, the name of its clip and its own name
 - Dawn Mage uses one procedural rig in both casts, with its own contact data.
+
+## src/sim/kits/ranger.ts
+
+- `strike`: The simulation knows the ticks of contact. Animation sampling never decides damage.
+- `createMage`:
+  - Keep the first contact sharp. Give a blocked double jab or hook enough recovery to punish, and let opponents recognise repeated jabs.
+  - The down-medium is the same low kick, available in a normal string.
+  - Down + meter casts an uppercut. Down + special remains the roll. Match.named and keysOf use dS+ for this input on every fighter.
+  - The game records button IDs for drills, AI, audio and replays. Keep the sampled motion name separate so the two jabs remain distinct.
+  - one cast, whichever of the two comes out of it
+  - The inherited jumps use the free-body rig and the recorded contact heights. Keep these copies separate from Sable's unchanged tables.
+- `BALL`: Whoever keeps the button down through the cast (`keep`) lets go of a slow ball instead. It rises to the height of a head and floats across, so it is there to be ducked, blocked or struck: nobody can jump it. ball: any blow of the other one bursts it, and it goes out when she is struck herself. climb: how high it rises, and how fast (metres per step). sent: what it becomes when she strikes it on herself Without a bar it has to grow first: from the step on where the bolt would nearly be gone she holds it between her palms for a moment longer
+- `FULL_BALL`: One bar: at once, bigger, it goes on through the first shot it meets, and its current holds whoever it catches for long enough to be struck again
+- `stormbreak`: Recover 0.68 m, more than one walk step (about 0.545 m), before firing. The charged shot travels faster so it catches a moving opponent before the lead hook's stun runs out.
+- `TEMPEST`: The three-bar cast has its own hit and recovery on the stage.
+
+## src/sim/kits/dawn.ts
+
+- `moves`: Numeric IDs keep the first two releases' runtime API intact.
+- `FOOTWORK_SPEED`: Ranger's in-place boxing steps. The Last Rites match owns travel and facing. Foot targets in a CLIP are the balls of the feet. The held ball stays still in the world as the step removes the same metres the rules advance.

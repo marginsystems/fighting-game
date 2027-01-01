@@ -521,3 +521,5 @@ export async function createStage({ renderer, quality = 'high', reflection = nul
   stage.update(0, 0)
   return stage
 }
+
+export type Stage = Awaited<ReturnType<typeof createStage>>

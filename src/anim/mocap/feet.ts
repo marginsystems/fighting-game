@@ -1,12 +1,38 @@
-// @ts-nocheck
+import type { Quat, Vec3 } from '../../math.ts'
+import type { RecordedClip, Take } from './types.ts'
+import type { Player } from './player.ts'
 import { clamp, qmul, rot, smooth, sub } from '../../math.ts'
+
+interface Leg {
+  hip: number
+  knee: number
+  foot: number
+  toe: number
+  soles: [bone: number, offset: Vec3][]
+  tail: number[]
+  shin: number[]
+  thigh: number[]
+}
+interface Anchor {
+  was: Vec3[] | null
+  x: number
+  z: number
+  up: number
+}
+interface Steps {
+  off: Float32Array
+  firm: Float32Array
+  n: number
+  round: number
+  loop: boolean
+}
 
 const SIDES = ['Left', 'Right'],
   REACH = 0.9994,
   LET = 0.2,
   MOST = 0.22
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-const between = (a, b) => {
+const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+const between = (a: Vec3, b: Vec3): Quat => {
   const l = Math.hypot(...a) * Math.hypot(...b) || 1,
     w = 1 + (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / l,
     x = (a[1] * b[2] - a[2] * b[1]) / l,
@@ -17,10 +43,16 @@ const between = (a, b) => {
 }
 
 export class Feet {
-  constructor(player) {
+  declare player: Player
+  declare held: Anchor[]
+  declare legs: Leg[]
+  declare ok: boolean
+  declare known: WeakMap<Take, Steps>[]
+  declare spot: [x: number, z: number] | null
+  constructor(player: Player) {
     const { bones, index } = player
     this.player = player
-    this.legs = SIDES.map((s) => {
+    this.legs = SIDES.map((s): Leg | null => {
       const [hip, knee, foot, toe] = ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((n) => index.get(s + n)),
         end = index.get(s + 'Toe_End')
       if (hip === undefined || knee === undefined || foot === undefined || toe === undefined) return null
@@ -29,11 +61,11 @@ export class Feet {
         l = Math.hypot(T[0] - F[0], T[2] - F[2]) || 1,
         f = [(T[0] - F[0]) / l, (T[2] - F[2]) / l],
         e = end === undefined ? 0.06 : Math.hypot(bones[end].p[0] - T[0], bones[end].p[2] - T[2])
-      const point = (b, along, side) => [
+      const point = (b: number, along: number, side: number): [number, Vec3] => [
           b,
           sub([F[0] + f[0] * along - f[1] * side, 0, F[2] + f[1] * along + f[0] * side], bones[b].p),
         ],
-        under = (b, top) => {
+        under = (b: number, top: number) => {
           for (let k = bones[b].up; k >= 0; k = bones[k].up) if (k === top) return true
           return false
         },
@@ -52,36 +84,37 @@ export class Feet {
         shin: all.filter((b) => under(b, knee) && b !== foot && !under(b, foot)),
         thigh: all.filter((b) => under(b, hip) && b !== knee && !under(b, knee)),
       }
-    })
-    this.ok = this.legs.every(Boolean)
+    }).filter((leg) => leg !== null)
+    this.ok = this.legs.length === SIDES.length
     this.known = [new WeakMap(), new WeakMap()]
     this.held = SIDES.map(() => ({ was: null, x: 0, z: 0, up: 0 }))
     this.spot = null
   }
 
-  steps(take, loop) {
+  steps(take: Take, loop: boolean): Steps {
     const known = this.known[loop ? 1 : 0]
-    if (known.has(take)) return known.get(take)
+    const cached = known.get(take)
+    if (cached) return cached
     const { player: M, legs } = this,
       N = take.n,
       B = M.n,
       off = new Float32Array(N * 2),
       firm = new Float32Array(N * 2),
       round = loop ? N - 1 : N,
-      at = (i) => (loop ? ((i % round) + round) % round : clamp(i, 0, N - 1))
+      at = (i: number) => (loop ? ((i % round) + round) % round : clamp(i, 0, N - 1))
     legs.forEach((leg, s) => {
-      const chain = []
+      const chain: number[] = []
       for (let b = leg.toe; b >= 0; b = M.bones[b].up) chain.unshift(b)
-      const spots = [],
+      const spots: Vec3[][] = [],
         h = new Float32Array(N)
       for (let i = 0; i < N; i++) {
-        const P = {},
-          D = {}
-        let up = null,
-          Rup = null
+        const P: Vec3[] = [],
+          D: Quat[] = []
+        let up: number | null = null,
+          Rup: Quat = [0, 0, 0, 1]
         for (const b of chain) {
           const o = (i * B + b) * 4,
-            l = [take.q[o], take.q[o + 1], take.q[o + 2], take.q[o + 3]]
+            l: Quat = [take.q[o], take.q[o + 1], take.q[o + 2], take.q[o + 3]]
           if (up === null) {
             P[b] = [take.p[i * 3], take.p[i * 3 + 1], take.p[i * 3 + 2]]
             Rup = l
@@ -94,7 +127,7 @@ export class Feet {
           D[b] = qmul(Rup, M.home[b])
           up = b
         }
-        const pts = leg.soles.map(([b, o]) => {
+        const pts = leg.soles.map(([b, o]): Vec3 => {
           const v = rot(D[b], o)
           return [P[b][0] + v[0], P[b][1] + v[1], P[b][2] + v[2]]
         })
@@ -123,7 +156,7 @@ export class Feet {
           on[i] = 1
       }
       for (let i = 0; i < round; i++) if (on[i] && !on[at(i - 1)] && !on[at(i + 1)] && round > 3) on[i] = 0
-      const list = []
+      const list: number[] = []
       for (let i = 0; i < round; i++) if (on[i]) list.push(i)
       for (let i = 0; i < round; i++) {
         firm[i * 2 + s] = (on[at(i - 1)] + 2 * on[i] + on[at(i + 1)]) / 4
@@ -134,12 +167,13 @@ export class Feet {
         let a = list.filter((k) => k < i).at(-1),
           b = list.find((k) => k > i)
         if (loop) {
-          if (a === undefined) a = list.at(-1) - round
+          if (a === undefined) a = list[list.length - 1] - round
           if (b === undefined) b = list[0] + round
         } else {
           a ??= b
           b ??= a
         }
+        if (a === undefined || b === undefined) continue
         off[i * 2 + s] = a === b ? h[at(a)] : h[at(a)] + (h[at(b)] - h[at(a)]) * smooth(0, 1, (i - a) / (b - a))
       }
       if (loop) {
@@ -151,7 +185,7 @@ export class Feet {
     known.set(take, r)
     return r
   }
-  read(c, f, o) {
+  read(c: Pick<RecordedClip, 'take' | 'loop'>, f: number, o: number[]): number[] {
     const r = this.steps(c.take, !!c.loop)
     if (r.loop) f = ((f % r.round) + r.round) % r.round
     else f = clamp(f, 0, r.n - 1)
@@ -165,13 +199,13 @@ export class Feet {
     return o
   }
 
-  sole(leg) {
+  sole(leg: Leg): number {
     const { P, D } = this.player
     let low = Infinity
     for (const [b, o] of leg.soles) low = Math.min(low, P[b][1] + rot(D[b], o)[1])
     return low
   }
-  plant(foot, k) {
+  plant(foot: number[], k: number): void {
     const { P } = this.player,
       hips = P[0][1] / this.player.tall
     k *= smooth(0.3, 0.44, hips)
@@ -200,7 +234,7 @@ export class Feet {
       this.bend(l, off[s] - down + sink * (1 - foot[2 + s]))
     })
   }
-  hold(foot, on, df) {
+  hold(foot: number[], on: number, df: number): void {
     if (!this.ok) return
     const { P, D } = this.player,
       old = this.spot
@@ -209,22 +243,23 @@ export class Feet {
     on *= smooth(0.3, 0.44, P[0][1] / this.player.tall)
     this.legs.forEach((l, s) => {
       const h = this.held[s],
-        pts = l.soles.map(([b, o]) => {
+        pts = l.soles.map(([b, o]): Vec3 => {
           const v = rot(D[b], o)
           return [P[b][0] + v[0], P[b][1] + v[1], P[b][2] + v[2]]
         }),
         low = Math.min(...pts.map((p) => p[1])),
         k = on * clamp(foot[2 + s], 0, 1)
       let fast = 0
-      if (h.was) {
+      const previous = h.was
+      if (previous) {
         let x = 0,
           z = 0,
           all = 0
         pts.forEach((p, i) => {
           const w = clamp(1 - (p[1] - low) / 0.02, 0, 1)
           all += w
-          x += (p[0] - h.was[i][0]) * w
-          z += (p[2] - h.was[i][2]) * w
+          x += (p[0] - previous[i][0]) * w
+          z += (p[2] - previous[i][2]) * w
         })
         x /= all
         z /= all
@@ -255,14 +290,14 @@ export class Feet {
       this.bend(l, -h.up, h.x, h.z)
     })
   }
-  drop() {
+  drop(): void {
     for (const h of this.held) {
       h.was = null
       h.x = h.z = h.up = 0
     }
     this.spot = null
   }
-  bend(l, d, x_ = 0, z_ = 0) {
+  bend(l: Leg, d: number, x_ = 0, z_ = 0): void {
     const { P, D, R } = this.player,
       A = P[l.hip].slice(),
       K = P[l.knee].slice(),
@@ -302,11 +337,11 @@ export class Feet {
       F2 = [0, 1, 2].map((i) => A[i] + u[i] * c),
       q1 = between(k, sub(K2, A)),
       q2 = between(sub(F, K), sub(F2, K2))
-    const turn = (i, q) => {
+    const turn = (i: number, q: Quat) => {
         D[i] = put(D[i], qmul(q, D[i]))
         R[i] = put(R[i], qmul(q, R[i]))
       },
-      go = (i, from, to, q) => {
+      go = (i: number, from: number[], to: number[], q: Quat) => {
         const r = rot(q, sub(P[i], from))
         for (let j = 0; j < 3; j++) P[i][j] = to[j] + r[j]
       }
@@ -327,7 +362,7 @@ export class Feet {
     }
   }
 }
-const put = (o, v) => {
+const put = (o: Quat, v: Quat) => {
   for (let i = 0; i < 4; i++) o[i] = v[i]
   return o
 }

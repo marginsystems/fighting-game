@@ -51,7 +51,7 @@ test('Sable and Mako have the numbers they always had', () => {
   assert.equal(sum(FIGHTERS), 'af7a8b8177059386')
   assert.equal(sum(FREE), '6dcd20a1e93fd5ec')
 })
-test('and fight as they always did. When this fails on purpose, raise REVISION in src/sim/match.ts, or old tapes and players online would not notice', () => {
+test('and fight as they always did. When this fails on purpose, raise REVISION in src/sim/limits.ts, or old tapes and players online would not notice', () => {
   assert.equal(REVISION, 8)
   const was = {
     recorded: {

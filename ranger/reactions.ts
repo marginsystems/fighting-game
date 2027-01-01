@@ -1,5 +1,6 @@
-// @ts-nocheck
-const guard = {
+import type { ClipDraft, PoseKey, Pose } from '../src/anim/pose.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
+const guard: Pose = {
   root: [-0.11, -0.113, -0.006],
   turn: [20, 5, 0],
   waist: [2, 6, 3],
@@ -13,8 +14,8 @@ const guard = {
   pL: [0.247, -0.172, -7, 0, 0, -2],
   pR: [-0.304, 0.269, 35, 0, 6, 3],
 }
-const take = (...keys) => ({ flow: 'none', keys })
-const ready = (frame) => [frame, guard]
+const take = (...keys: PoseKey[]): ClipDraft => ({ flow: 'none', keys })
+const ready = (frame: number): PoseKey => [frame, guard]
 export const REACTIONS = {
   hitHigh: take(
     [0, { ...guard, head: [13, 6, 2] }],
@@ -252,7 +253,7 @@ export const REACTIONS = {
   ),
 }
 
-const loose = { hL: ['relax', 60, 0, 0], hR: ['relax', 60, 0, 0] }
+const loose: Pose = { hL: ['relax', 60, 0, 0], hR: ['relax', 60, 0, 0] }
 export const FALLS = {
   float: take(
     [
@@ -525,4 +526,5 @@ export const FALLS = {
     ],
   ),
 }
-export const fallOf = (f) => (f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.vy0 < 4.7 ? 'floatTrip' : 'float')
+export const fallOf = (f: Pick<Fighter, 'kick' | 'spun' | 'vy0'>): keyof typeof FALLS =>
+  f.kick ? 'floatDown' : f.spun ? 'floatSpin' : f.vy0 < 4.7 ? 'floatTrip' : 'float'

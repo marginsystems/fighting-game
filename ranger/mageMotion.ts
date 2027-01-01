@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { Bone, Object3D } from 'three'
 import { createBoneDynamics } from './dynamics/bone-dynamics.ts'
 import profile from './dynamics/hero-mage.json' with { type: 'json' }
 
@@ -20,8 +20,17 @@ const outfit = {
   ],
 }
 
-export function createMageMotion(mageRoot) {
+interface MageMotion {
+  chains: Bone[][]
+  joints: Bone[]
+  restore: () => void
+  reset: () => void
+  update: (seconds: number) => void
+}
+
+export function createMageMotion(mageRoot: Object3D): MageMotion {
   const physics = createBoneDynamics(mageRoot, outfit)
+  if (!physics) throw new Error('Dawn Mage has no motion chains')
   const chains = physics.active()
   if (chains.length !== outfit.chains.length) throw new Error('Incomplete Dawn Mage dynamics')
   const joints = chains.flat()
@@ -30,7 +39,7 @@ export function createMageMotion(mageRoot) {
     joints,
     restore: physics.restore,
     reset: physics.reset,
-    update(seconds) {
+    update(seconds: number) {
       if (!Number.isFinite(seconds) || seconds > 0.2) {
         physics.reset()
         seconds = 0

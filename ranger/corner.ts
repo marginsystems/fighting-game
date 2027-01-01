@@ -1,8 +1,9 @@
-// @ts-nocheck
+import type { ClipDraft, Pose } from '../src/anim/pose.ts'
+import type { SceneFrame } from '../src/cinema/shots.ts'
 import { cam, go, ease, wide } from '../src/cinema/shots.ts'
 import { FOOTWORK } from './footwork.ts'
 const guard = FOOTWORK.walkF.keys[0][1]
-const cover = {
+const cover: Pose = {
   ...guard,
   root: [-0.132, -0.142, -0.006],
   turn: [24, 6, 0],
@@ -11,7 +12,7 @@ const cover = {
   aL: [0.48, 14, 6, 18],
   aR: [0.53, 14, 5, 12],
 }
-export const COVER = {
+export const COVER: ClipDraft = {
   flow: 'none',
   keys: [
     [0, cover],
@@ -20,7 +21,17 @@ export const COVER = {
   ],
 }
 
-export function enter_ranger(s) {
+export interface Entrance {
+  len: number
+  stay: boolean
+  enter: number
+  leave?: number
+  melt: number
+  a: ClipDraft & { breath?: number }
+  shots: [start: number, move: (frame: { u: number }) => ReturnType<typeof go>][]
+}
+
+export function enter_ranger(): Entrance {
   return {
     len: 112,
     stay: true,
@@ -56,19 +67,20 @@ export function enter_ranger(s) {
     shots: [
       [
         0,
-        ({ u }) =>
+        ({ u }: { u: number }) =>
           go(cam([1.4, 1.22, 1.62], [0.02, 1.35, 0], 31), cam([1.24, 1.54, 0.93], [0.08, 1.47, 0], 30), ease(u)),
       ],
       [
         46,
-        ({ u }) => go(cam([1.52, 0.98, 2.62], [0.16, 1.12, 0], 34), cam([0.6, 1.14, 3.1], [0.15, 1, 0], 38), ease(u)),
+        ({ u }: { u: number }) =>
+          go(cam([1.52, 0.98, 2.62], [0.16, 1.12, 0], 34), cam([0.6, 1.14, 3.1], [0.15, 1, 0], 38), ease(u)),
       ],
     ],
   }
 }
 
-export function win_ranger(s) {
-  const stand = {
+export function win_ranger(s: SceneFrame): Entrance {
+  const stand: Pose = {
     ...guard,
     root: [-0.085, -0.055, 0],
     turn: [15, 2, 0],
@@ -79,7 +91,7 @@ export function win_ranger(s) {
     aL: [0.88, -66, 12, 18],
     aR: [0.72, -28, 11, 35],
   }
-  const high = { ...stand, turn: [12, 0, -3], aR: [0.94, 76, 15, 16], hR: ['fist', 36, 0, 0], head: [-5, -4, 0] }
+  const high: Pose = { ...stand, turn: [12, 0, -3], aR: [0.94, 76, 15, 16], hR: ['fist', 36, 0, 0], head: [-5, -4, 0] }
   const shift = 0.43 * s.face * wide(s)
   return {
     len: 250,
@@ -103,12 +115,12 @@ export function win_ranger(s) {
     shots: [
       [
         0,
-        ({ u }) =>
+        ({ u }: { u: number }) =>
           go(cam([1.82, 1.04, 2.45], [0.1, 1.17, 0], 38), cam([1.46, 0.95, 2.12], [0.07, 1.37, 0], 40), ease(u)),
       ],
       [
         152,
-        ({ u }) =>
+        ({ u }: { u: number }) =>
           go(
             cam([1.37 - shift, 1.16, 1.4], [0.12 - shift, 1.39, 0], 36),
             cam([1.06 - shift, 1.46, 1.16], [0.12 - shift, 1.47, 0], 36),

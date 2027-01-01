@@ -1,7 +1,8 @@
-// @ts-nocheck
-const lead = [0.247, -0.172, -7, 0, 0, 6]
-const rear = [-0.31, 0.267, 35, 0, 6, 8]
-const guard = {
+import type { ClipDraft, Pose, Planted } from '../src/anim/pose.ts'
+import type { Animator } from '../src/anim/animator.ts'
+const lead: Planted = [0.247, -0.172, -7, 0, 0, 6]
+const rear: Planted = [-0.31, 0.267, 35, 0, 6, 8]
+const guard: Pose = {
   from: 'stance',
   root: [-0.115, -0.099, -0.008],
   turn: [21, 4, 0],
@@ -16,7 +17,7 @@ const guard = {
   pL: lead,
   pR: rear,
 }
-export const KICKS = {
+export const KICKS: Record<'frontKick' | 'roundKick', ClipDraft> = {
   frontKick: {
     keys: [
       [0, guard],
@@ -240,7 +241,7 @@ export const KICKS = {
   },
 }
 
-export function prepareKicks(anim, animIx) {
+export function prepareKicks(anim: Animator, animIx: Record<string, number>): Animator {
   for (const [name, side] of [
     ['frontKick', 'L'],
     ['roundKick', 'R'],
@@ -248,7 +249,7 @@ export function prepareKicks(anim, animIx) {
     const clip = anim.clips[name]
     const leg = clip.keys.filter((k) => k.v[animIx['km' + side]] === 1)
     const a = leg[0],
-      b = leg.at(-1)
+      b = leg[leg.length - 1]
     for (const k of clip.keys) {
       const target = k.f < a.f ? a : k.f > b.f ? b : null
       if (!target) continue

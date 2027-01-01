@@ -1,9 +1,11 @@
-// @ts-nocheck
-import { qmul, qinv, rot } from '../../math.ts'
+import type { Bone } from '../bones.ts'
+import type { Player } from './player.ts'
+import type { Vec3, Quat } from '../../math.ts'
+import { qmul, qinv, rot, sub } from '../../math.ts'
 import { jointOf } from './joints.ts'
 
 const H = Math.SQRT1_2,
-  DOWN = { R: [-H, 0, 0, H], L: [H, 0, 0, H] },
+  DOWN: Record<string, Quat> = { R: [-H, 0, 0, H], L: [H, 0, 0, H] },
   ARM = /^(Right|Left)(Arm|ForeArm|Hand)/
 const NAMES = ['root', 'waist', 'spine', 'chest', 'neck', 'head']
 for (const s of ['R', 'L']) {
@@ -12,7 +14,14 @@ for (const s of ['R', 'L']) {
 }
 
 export class MocapRig {
-  constructor(player) {
+  declare player: Player
+  declare ix: Map<string, number>
+  declare bones: Pick<Bone, 'name' | 'up' | 'at'>[]
+  declare stand: number
+  declare down: (Quat | null)[]
+  declare up: (Quat | null)[]
+  declare q: Quat[]
+  constructor(player: Player) {
     this.player = player
     this.ix = new Map()
     for (const n of NAMES) {
@@ -22,7 +31,7 @@ export class MocapRig {
     this.bones = player.bones.map((b) => ({
       name: b.name,
       up: b.up,
-      at: b.up < 0 ? b.p : [0, 1, 2].map((k) => b.p[k] - player.bones[b.up].p[k]),
+      at: b.up < 0 ? b.p : sub(b.p, player.bones[b.up].p),
     }))
     this.stand = player.tall
     this.down = player.bones.map((b) => {
@@ -30,31 +39,37 @@ export class MocapRig {
       return m ? DOWN[m[1][0]] : null
     })
     this.up = this.down.map((d) => d && qinv(d))
-    this.q = player.D.map((d) => d.slice())
+    this.q = player.D.map((d) => [...d])
   }
-  get p() {
+  get p(): Vec3[] {
     return this.player.P
   }
-  open() {
-    const { D } = this.player
-    for (let i = 0; i < D.length; i++) this.q[i] = this.down[i] ? qmul(D[i], this.down[i]) : D[i].slice()
-    return this
-  }
-  close() {
+  open(): this {
     const { D } = this.player
     for (let i = 0; i < D.length; i++) {
-      const q = this.up[i] ? qmul(this.q[i], this.up[i]) : this.q[i]
+      const down = this.down[i]
+      this.q[i] = down ? qmul(D[i], down) : [...D[i]]
+    }
+    return this
+  }
+  close(): void {
+    const { D } = this.player
+    for (let i = 0; i < D.length; i++) {
+      const up = this.up[i],
+        q = up ? qmul(this.q[i], up) : this.q[i]
       D[i][0] = q[0]
       D[i][1] = q[1]
       D[i][2] = q[2]
       D[i][3] = q[3]
     }
   }
-  at(bone, off) {
-    const i = this.ix.get(bone),
-      p = this.p[i]
-    if (!off) return p.slice()
-    const v = rot(this.player.D[i], this.down[i] ? rot(this.down[i], off) : off)
+  at(bone: string, off?: number[]): Vec3 {
+    const i = this.ix.get(bone)
+    if (i === undefined) throw new Error(`No recorded joint for ${bone}`)
+    const p = this.p[i],
+      down = this.down[i]
+    if (!off) return [...p]
+    const v = rot(this.player.D[i], down ? rot(down, off) : off)
     return [p[0] + v[0], p[1] + v[1], p[2] + v[2]]
   }
 }

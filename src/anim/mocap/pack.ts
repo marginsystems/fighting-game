@@ -1,12 +1,59 @@
-// @ts-nocheck
-const ONE = 32767,
-  pad = (n, k) => (k - (n % k)) % k
+import type { BoneTransform } from '../bones.ts'
+import type { Take, Takes } from './types.ts'
+import { clamp } from '../../math.ts'
 
-export function pack(takes, joints, names) {
-  const list = [],
-    bits = []
+interface PackedTake {
+  name: string
+  n: number
+  still: number[]
+}
+interface Header {
+  joints: string[]
+  takes: PackedTake[]
+}
+
+const listOf = (value: unknown): value is unknown[] => Array.isArray(value)
+function validTake(value: unknown, width: number): value is PackedTake {
+  if (!value || typeof value !== 'object' || !('name' in value) || typeof value.name !== 'string') return false
+  if (!('n' in value) || typeof value.n !== 'number' || !Number.isSafeInteger(value.n) || value.n <= 0) return false
+  if (!('still' in value) || !listOf(value.still)) return false
+  const indices = value.still
+  return (
+    indices.every((i) => typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < width) &&
+    new Set(indices).size === indices.length
+  )
+}
+
+function readHeader(buffer: ArrayBuffer, length: number): Header {
+  if (length % 4 || length > buffer.byteLength - 8) throw new Error('Invalid TAKE header length')
+  const data: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length)))
+  if (!data || typeof data !== 'object' || !('joints' in data) || !('takes' in data))
+    throw new Error('Invalid TAKE header')
+  const { joints, takes } = data
+  if (
+    !listOf(joints) ||
+    !joints.every((name) => typeof name === 'string') ||
+    !joints.length ||
+    new Set(joints).size !== joints.length
+  )
+    throw new Error('Invalid TAKE joints')
+  if (
+    !listOf(takes) ||
+    !takes.every((take): take is PackedTake => validTake(take, joints.length)) ||
+    new Set(takes.map((t) => t.name)).size !== takes.length
+  )
+    throw new Error('Invalid TAKE entries')
+  return { joints, takes }
+}
+
+const ONE = 32767,
+  pad = (n: number, k: number) => (k - (n % k)) % k
+
+export function pack(takes: Takes, joints: string[], names: string[]): Uint8Array<ArrayBuffer> {
+  const list: PackedTake[] = [],
+    bits: Uint8Array[] = []
   let size = 0
-  const put = (a) => {
+  const put = (a: Int16Array | Float32Array) => {
       const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
       bits.push(b)
       size += b.length
@@ -19,7 +66,7 @@ export function pack(takes, joints, names) {
     B = joints.length
   for (const name of names) {
     const { n, q, p } = takes[name],
-      still = []
+      still: number[] = []
     for (let b = 0; b < B; b++) {
       let far = 0
       for (let i = 1; i < n && far < 4e-4; i++)
@@ -27,11 +74,11 @@ export function pack(takes, joints, names) {
       if (far < 4e-4) still.push(b)
     }
     const calm = new Set(still),
-      out = []
+      out: number[] = []
     for (let i = 0; i < n; i++)
       for (let b = 0; b < B; b++)
         if (!i || !calm.has(b))
-          for (let k = 0; k < 4; k++) out.push(Math.round(Math.max(-1, Math.min(1, q[(i * B + b) * 4 + k])) * ONE))
+          for (let k = 0; k < 4; k++) out.push(Math.round(clamp(q[(i * B + b) * 4 + k], -1, 1) * ONE))
     list.push({ name, n, still })
     put(new Float32Array(p))
     put(new Int16Array(out))
@@ -50,16 +97,18 @@ export function pack(takes, joints, names) {
   return all
 }
 
-export function unpack(buffer, bones) {
+export function unpack(buffer: ArrayBuffer, bones: Pick<BoneTransform, 'name'>[]): Takes {
+  if (buffer.byteLength < 8 || new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== 'TAKE')
+    throw new Error('Missing TAKE signature')
   const v = new DataView(buffer),
     long = v.getUint32(4, true),
-    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, long))),
+    head = readHeader(buffer, long),
     from = head.joints,
     B = bones.length,
-    to = from.map((n) => bones.findIndex((b) => b.name === n)),
-    out = {}
+    to = from.map((n: string) => bones.findIndex((b) => b.name === n)),
+    out = new Map<string, Take>()
   let at = 8 + long
-  if (to.some((i) => i < 0) || from.length !== B) throw new Error('these takes belong to another body')
+  if (to.some((i: number) => i < 0) || from.length !== B) throw new Error('these takes belong to another body')
   for (const { name, n, still } of head.takes) {
     const p = new Float32Array(buffer, at, n * 3).slice()
     at += n * 12
@@ -91,7 +140,7 @@ export function unpack(buffer, bones) {
         q[d + 2] = z / l
         q[d + 3] = w / l
       }
-    out[name] = { name, n, q, p }
+    out.set(name, { name, n, q, p })
   }
-  return out
+  return Object.fromEntries(out)
 }

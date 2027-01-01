@@ -70,7 +70,7 @@ def hands(R):
                 palm = limb(turn(R[f'hand_{s}'][1], UP), UP if s == 'r' else -UP); C = mul(inv(palm), R[joint][1]); r = mul(mul(C, bend), inv(C)); r = r if s == 'r' else r * [-1, -1, 1, 1]      # the same, seen from the hand; a left hand is mirrored
                 qs.append(r / np.linalg.norm(r) * (1 if r[3] >= 0 else -1))
         rows.append(f"  {name}: [{', '.join(num(q) for q in qs)}],")
-    open(f'{ROOT}/src/anim/hands.ts', 'w').write('// Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\nexport const SHAPES = {\n' + '\n'.join(rows) + '\n}\n'); print('hands', list(HANDS))
+    open(f'{ROOT}/src/anim/hands.ts', 'w').write('// @license Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\nexport const SHAPES = {\n' + '\n'.join(rows) + '\n}\n'); print('hands', list(HANDS))
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { choose } from '../src/anim/mocap/choose.ts'
-import { choose as chooseFree } from '../src/view/driver.ts'
+import { choose as chooseFree } from '../src/anim/choose.ts'
 
 function walker() {
   const clip = (name, n, long) => ({ name, take: { n }, way: { long } })

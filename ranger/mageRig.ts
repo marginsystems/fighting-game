@@ -1,4 +1,13 @@
-// @ts-nocheck
+import type { Object3D, Quaternion, Vector3 } from 'three'
+import type { Joint } from '../src/fighter/pack.ts'
+import type { SolvedPose } from '../src/anim/bones.ts'
+import type { SavedPose } from '../src/anim/mocap/types.ts'
+import type { MeetTarget } from '../src/anim/mocap/aim.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
+import type { Quat, Vec3 } from '../src/math.ts'
+import { clamp as unit, ease } from '../src/math.ts'
+import type { WeightState } from './blow.ts'
+import type { Mage } from './mageWardrobe.ts'
 import { Group, Bone, Vector3 as V, Quaternion as Q } from 'three'
 import { fitPack, jointName } from '../src/fighter/pack.ts'
 import { boxer, driver } from './ranger.ts'
@@ -10,20 +19,55 @@ import { jointOf } from '../src/anim/mocap/joints.ts'
 import { Balls } from '../src/anim/mocap/apart.ts'
 import { Weight, Jolt, mark, lead, punchOf, kickOf } from './blow.ts'
 
+interface Calibration {
+  name: string
+  matrix?: number[]
+  rotation?: number[]
+  translation?: number[]
+  scale?: number[]
+  children?: Calibration[]
+}
+
+interface JointPose {
+  at: Vector3
+  delta: Quaternion
+}
+
+interface NativeJoint extends JointPose {
+  b: Object3D
+  p: Vector3
+  q: Quaternion
+  turn: Quaternion
+}
+
+interface ReferenceJoint extends JointPose {
+  index: number
+  rest: Vector3
+  inv: Quaternion
+}
+
+interface MageFrame extends SavedPose {
+  L: Float32Array
+  S: Float32Array
+  shift: number
+  x: number
+  y: number
+}
+type Side = 'L' | 'R'
+type Bend = Partial<WeightState> & { roll?: number }
+
 const axis = new V(0, 1, 0),
   forward = new Q().setFromAxisAngle(axis, Math.PI / 2)
 const lateral = new V(0, 0, 1)
 const HEAD = 0.86
 const BENT = 0.025,
   AIR = 0.022
-const soft = (x, most) => most * Math.tanh(x / most)
-const unit = (t) => Math.max(0, Math.min(1, t))
-const ease = (t) => t * t * (3 - 2 * t)
-const sub = (p, q) => p.clone().sub(q)
+const soft = (x: number, most: number) => most * Math.tanh(x / most)
+const sub = (p: Vector3, q: Vector3) => p.clone().sub(q)
 function reference() {
   const root = new Group(),
-    joints = []
-  function put(parent, r, up) {
+    joints: Joint[] = []
+  function put(parent: Bone | Group, r: Calibration, up: number) {
     const bone = new Bone()
     bone.name = r.name
     if (r.matrix) bone.matrix.fromArray(r.matrix).decompose(bone.position, bone.quaternion, bone.scale)
@@ -45,7 +89,12 @@ function reference() {
   return { fit, anim: boxer({ fit }, root) }
 }
 
-export function mageRig({ scene, bones }) {
+export type MageRig = ReturnType<typeof buildRig>
+export function mageRig(mage: Mage): MageRig {
+  return buildRig(mage)
+}
+
+function buildRig({ scene, bones }: Mage) {
   const { fit, anim } = reference(),
     group = new Group()
   group.add(scene)
@@ -53,8 +102,8 @@ export function mageRig({ scene, bones }) {
   scene.scale.setScalar(scale)
   scene.quaternion.copy(forward)
   group.updateMatrixWorld(true)
-  const nodes = {},
-    side = ['L', 'R'],
+  const nodes: Record<string, NativeJoint> = {},
+    side: Side[] = ['L', 'R'],
     fingers = ['index', 'middle', 'ring', 'pinky', 'thumb']
   const v = new V(),
     quat = new Q(),
@@ -73,11 +122,12 @@ export function mageRig({ scene, bones }) {
   for (const k of ['spine006', ...strands]) nodes[k].b.scale.setScalar(HEAD)
   group.updateMatrixWorld(true)
   const motion = createMageMotion(scene),
-    P = []
-  const mapping = {},
-    byName = new Map()
+    P: Vec3[] = []
+  const mapping: Record<string, ReferenceJoint> = {},
+    byName = new Map<string, number>()
   for (const { name } of skeleton.bones) {
     const index = fit.index.get(jointName(name))
+    if (index === undefined) throw Error('Missing calibration joint ' + name)
     mapping[name] = {
       index,
       rest: new V().fromArray(fit.rest[index].p),
@@ -90,56 +140,68 @@ export function mageRig({ scene, bones }) {
   const shadow = new Ground({ group, P, actor: { index: byName } })
   const actor = driver('ranger', anim, { where: (n) => mapping[n]?.at.toArray() })
   const frame = nodes.spine
-  const named = (s, n, i) => (n === 'thumb' ? '' : 'f_') + n + '0' + i + s
-  function set(key, p, d) {
+  const named = (s: string, n: string, i: number) => (n === 'thumb' ? '' : 'f_') + n + '0' + i + s
+  function set(key: string, p: Vector3, d: Quaternion) {
     const o = nodes[key],
       parent = o.b.parent
     o.at.copy(p)
     o.delta.copy(d)
     o.turn.multiplyQuaternions(o.delta, o.q)
-    const up = parent === base ? null : nodes[parent.name.substring(4)]
+    const up = !parent || parent === base ? null : nodes[parent.name.substring(4)]
     const inv = up ? quat.copy(up.turn).invert() : back
     o.b.position.copy(p)
     if (up) o.b.position.sub(up.at)
     o.b.position.applyQuaternion(inv).multiplyScalar(1 / scale)
     o.b.quaternion.multiplyQuaternions(inv, o.turn).normalize()
   }
-  const follow = (key, piece, d = piece.delta) => {
+  const follow = (key: string, piece: NativeJoint, d = piece.delta) => {
     const p = sub(nodes[key].p, piece.p).applyQuaternion(piece.delta).add(piece.at)
     set(key, p, d)
   }
-  const distance = (a, b) => nodes[a].p.distanceTo(nodes[b].p)
-  const chains = side.flatMap((s) => [
-    { s, arm: true, n: ['upper_arm', 'forearm', 'hand'], ref: ['arm', 'fore', 'hand'] },
-    { s, arm: false, n: ['thigh', 'shin', 'foot'], ref: ['thigh', 'shin', 'foot'] },
-  ])
-  for (const c of chains) {
-    c.n = c.n.map((k) => k + c.s)
-    c.ref = c.ref.map((k) => mapping[k + c.s])
-    const [a, b, e] = c.n
-    c.end = c.arm ? named(c.s, 'middle', 1) : 'toe' + c.s
-    c.tip = c.arm ? 1.2 : 1
-    for (const k of ['goal', 'home', 'to', 'off', 'slip']) c[k] = new V()
-    c.count = c.last = -1
-    c.a = distance(a, b)
-    c.b = distance(b, e)
-    c.dir = [sub(nodes[b].p, nodes[a].p).normalize(), sub(nodes[e].p, nodes[b].p).normalize()]
-    c.corr = c.dir.map((d, i) => new Q().setFromUnitVectors(d, sub(c.ref[i + 1].rest, c.ref[i].rest).normalize()))
-    if (c.arm) {
-      const index = named(c.s, 'middle', 1)
-      c.palm = new Q().setFromUnitVectors(
-        sub(nodes[index].p, nodes[e].p).normalize(),
-        sub(mapping['middle1' + c.s].rest, c.ref[2].rest).normalize(),
+  const distance = (a: string, b: string) => nodes[a].p.distanceTo(nodes[b].p)
+  function chain(s: Side, arm: boolean) {
+    const n = (arm ? ['upper_arm', 'forearm', 'hand'] : ['thigh', 'shin', 'foot']).map((k) => k + s)
+    const ref = (arm ? ['arm', 'fore', 'hand'] : ['thigh', 'shin', 'foot']).map((k) => mapping[k + s])
+    const [a, b, e] = n
+    const end = arm ? named(s, 'middle', 1) : 'toe' + s
+    const dir = [sub(nodes[b].p, nodes[a].p).normalize(), sub(nodes[e].p, nodes[b].p).normalize()]
+    const corr = dir.map((d, i) => new Q().setFromUnitVectors(d, sub(ref[i + 1].rest, ref[i].rest).normalize()))
+    const palm = new Q()
+    if (arm)
+      palm.setFromUnitVectors(
+        sub(nodes[end].p, nodes[e].p).normalize(),
+        sub(mapping['middle1' + s].rest, ref[2].rest).normalize(),
       )
+    return {
+      s,
+      arm,
+      n,
+      ref,
+      end,
+      tip: arm ? 1.2 : 1,
+      goal: new V(),
+      home: new V(),
+      to: new V(),
+      off: new V(),
+      slip: new V(),
+      count: -1,
+      last: -1,
+      a: distance(a, b),
+      b: distance(b, e),
+      dir,
+      corr,
+      palm,
     }
   }
+  type Chain = ReturnType<typeof chain>
+  const chains = side.flatMap((s) => [chain(s, true), chain(s, false)])
   let ready = 1,
     shift = 0,
     lane = 0,
-    aim = null,
-    weight = null,
+    aim: { c: Chain; at: Vector3; along: number } | null = null,
+    weight: WeightState | null = null,
     peak = -1
-  function stance(dt) {
+  function stance(dt: number) {
     if (actor.roams) return
     ready = unit(ready + dt * (actor.clip === 'idle' ? 5 : -16))
     if (!ready) return
@@ -177,7 +239,7 @@ export function mageRig({ scene, bones }) {
       }
     }
   }
-  function retreat(t, distance) {
+  function retreat(t: number, distance: number) {
     if (t < 0 || t >= 13) return
     const u = unit(t / 13),
       air = 4 * u * (1 - u)
@@ -198,13 +260,13 @@ export function mageRig({ scene, bones }) {
   const turned = new Q(),
     part = new Q(),
     pivot = new V()
-  const twist = (q, yaw, lean, roll) =>
+  const twist = (q: Quaternion, yaw: number, lean: number, roll: number) =>
     q
       .setFromAxisAngle(axis, (yaw * Math.PI) / 180)
       .multiply(quat.setFromAxisAngle(lateral, (-lean * Math.PI) / 180))
       .multiply(quat.setFromAxisAngle(ahead, (roll * Math.PI) / 180))
   const ahead = new V(1, 0, 0)
-  const TRUNK = [
+  const TRUNK: [string, number][] = [
     ['root', 0.22],
     ['waist', 0.5],
     ['spine', 0.75],
@@ -215,7 +277,7 @@ export function mageRig({ scene, bones }) {
   ]
   const swing = new Q(),
     free = new V()
-  function bend({ yaw = 0, lean = 0, roll = 0, x = 0, y = 0, ...hands }, head) {
+  function bend({ yaw = 0, lean = 0, roll = 0, x = 0, y = 0, ...hands }: Bend, head: Vec3 | null) {
     const m = mapping
     if (!yaw && !lean && !roll && !x && !y && !head) return
     for (const [k, w] of TRUNK) m[k].delta.premultiply(twist(part, yaw * w, lean * w, roll * w))
@@ -228,14 +290,14 @@ export function mageRig({ scene, bones }) {
     for (const s of side)
       for (const k of ['arm', 'fore', 'hand']) {
         const o = m[k + s],
-          own = (k === 'hand' && hands['own' + s]) || 0
+          own = (k === 'hand' && hands[`own${s}`]) || 0
         free.copy(o.at)
         swing.identity()
         if (own) {
-          swing.setFromAxisAngle(axis, ((hands['sweep' + s] || 0) * Math.PI) / 180)
+          swing.setFromAxisAngle(axis, ((hands[`sweep${s}`] || 0) * Math.PI) / 180)
           free.sub(pivot).applyQuaternion(swing).add(pivot)
           free.x += x
-          free.y += hands['rise' + s] || 0
+          free.y += hands[`rise${s}`] || 0
         }
         o.at.sub(pivot).applyQuaternion(turned).add(pivot)
         o.at.x += x
@@ -256,7 +318,7 @@ export function mageRig({ scene, bones }) {
         }
       }
   }
-  function solve(c) {
+  function solve(c: Chain) {
     const {
       s,
       arm,
@@ -270,7 +332,7 @@ export function mageRig({ scene, bones }) {
       tip = new V(),
       middle = new V(),
       end = new V()
-    let upper, lower
+    let upper: Quaternion | undefined, lower: Quaternion | undefined
     if (arm) {
       const shoulder = nodes['shoulder' + s]
       start.copy(nodes[a].p).sub(shoulder.p).applyQuaternion(shoulder.delta).add(shoulder.at)
@@ -290,8 +352,7 @@ export function mageRig({ scene, bones }) {
       goal.y = Math.max(goal.y, 0.068)
       if (E.at.y > 0.16) goal.lerp(E.at, 0.65)
     }
-    const free = goal.clone(),
-      turn0 = endTurn.clone(),
+    const turn0 = endTurn.clone(),
       along = arm ? Math.max(unit(weight?.[s] || 0), landing?.along || 0) : 0
     for (let pass = landing ? 0 : 1; pass < 2; pass++) {
       if (landing) {
@@ -323,7 +384,7 @@ export function mageRig({ scene, bones }) {
         .addScaledVector(dir, x)
         .addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, c.a * c.a - x * x)))
       end.copy(start).addScaledVector(dir, length)
-      const orient = (i, source, from, to) => {
+      const orient = (i: number, source: ReferenceJoint, from: Vector3, to: Vector3) => {
         const q = source.delta.clone().multiply(c.corr[i])
         return q.premultiply(new Q().setFromUnitVectors(c.dir[i].clone().applyQuaternion(q), sub(to, from).normalize()))
       }
@@ -336,6 +397,7 @@ export function mageRig({ scene, bones }) {
             new Q().slerp(lower.clone().multiply(part.copy(B.delta).multiply(c.corr[1]).invert()), 0.85 * along),
           )
     }
+    if (!upper || !lower) throw Error('Unsolved Mage limb')
     set(a, start, upper)
     set(a + '001', v.lerpVectors(start, middle, 0.5), upper)
     set(b, middle, lower)
@@ -356,9 +418,9 @@ export function mageRig({ scene, bones }) {
       }
     }
   }
-  function dress(rig, w, shaken, extra) {
-    const p = [],
-      q = []
+  function dress(rig: SolvedPose, w: WeightState | null, shaken: Jolt | null, extra?: () => void) {
+    const p: Vec3[] = [],
+      q: Quat[] = []
     fit.pose(rig, p, q)
     for (const r of Object.values(mapping)) {
       r.at.fromArray(p[r.index])
@@ -420,8 +482,8 @@ export function mageRig({ scene, bones }) {
   ]
   const index = new Map(HER.map(([n], i) => [n, i]))
   index.set('HeadTop_End', HER.length)
-  const outline = () => [...HER.map(() => [0, 0, 0]), [0, 0, 0]]
-  function trace(out, x0) {
+  const outline = (): Vec3[] => Array.from({ length: HER.length + 1 }, (): Vec3 => [0, 0, 0])
+  function trace(out: Vec3[], x0: number) {
     HER.forEach(([, k], i) => {
       const p = nodes[k].at
       out[i][0] = p.x - x0
@@ -429,7 +491,7 @@ export function mageRig({ scene, bones }) {
       out[i][2] = p.z + lane
     })
     const up = new V(0, 0.19 * HEAD, 0).applyQuaternion(nodes.spine006.delta),
-      h = out[index.get('Head')],
+      h = out[index.get('Head')!],
       t = out[HER.length]
     t[0] = h[0] + up.x
     t[1] = h[1] + up.y
@@ -450,7 +512,7 @@ export function mageRig({ scene, bones }) {
       c.count = c.last = -1
     }
   }
-  function pose(f, facing, a, dt, df, frozen, scene) {
+  function pose(f: Fighter, facing: number, a: number, dt: number, df: number, frozen: number, scene: boolean) {
     if (replayed) {
       replayed = false
       motion.reset()
@@ -474,10 +536,10 @@ export function mageRig({ scene, bones }) {
       jolt.clear()
       calm()
     }
-    const blow = !scene && f.state === 'attack' && f.def.hits.length ? f.count : -1
+    const blow = !scene && f.state === 'attack' && f.def?.hits.length ? f.count : -1
     if (blow !== stroke) {
       stroke = blow
-      if (blow >= 0) {
+      if (blow >= 0 && f.def) {
         dress(anim.peek(f.def), effort.peak(f), null)
         trace(ghost.p.P, 0)
         for (const c of chains) c.goal.copy(nodes[c.end].at)
@@ -489,17 +551,17 @@ export function mageRig({ scene, bones }) {
     P.push(
       ...dress(
         anim.rig,
-        scene ? null : effort.step(f, punchOf(f) ? lead(f.def, t) : t, df, frozen),
+        scene ? null : effort.step(f, f.def && punchOf(f) ? lead(f.def, t) : t, df, frozen),
         jolt.alive ? jolt : null,
         () => {
           stance(dt)
-          if (f.id === 'bS' && f.def?.signature) retreat(t, f.def.retreat)
+          if (f.id === 'bS' && f.def?.signature && f.def.retreat !== undefined) retreat(t, f.def.retreat)
         },
       ),
     )
     trace(balls.p.P, x0)
   }
-  function meet(f, B, dir, { x, n, guarded }) {
+  function meet(f: Fighter, B: Balls, dir: number, { x, n, guarded }: MeetTarget) {
     const c = striking(f)
     if (!c || f.y > 0 || f.hitDone || peak !== f.count) return 0
     const p = c.goal,
@@ -509,7 +571,7 @@ export function mageRig({ scene, bones }) {
     if (!at) return 0
     const way = v.set((at[0] - x) * group.scale.x - p.x - AIR, at[1] - y, at[2] - z),
       short = -way.x - BENT
-    const bent = c.arm && !punchOf(f).reach ? 0.45 : 1
+    const bent = c.arm && !punchOf(f)?.reach ? 0.45 : 1
     way.set(soft(way.x, way.x < 0 ? BENT * 1.4 : 0.03), soft(way.y, 0.12 * bent), soft(way.z, 0.1 * bent))
     if (c.count !== f.count) {
       c.count = f.count
@@ -519,7 +581,7 @@ export function mageRig({ scene, bones }) {
     } else c.to.lerp(way, 0.5)
     return Math.max(0, short)
   }
-  const striking = (f) => {
+  const striking = (f: Fighter) => {
     const p = punchOf(f),
       k = p ? null : kickOf(f),
       s = p ? p.side : k
@@ -527,7 +589,7 @@ export function mageRig({ scene, bones }) {
   }
   const from = new V(),
     span = new V()
-  function land(f, df) {
+  function land(f: Fighter, df: number) {
     const now = striking(f),
       x0 = actor.place * group.scale.x
     let moved = false
@@ -555,9 +617,9 @@ export function mageRig({ scene, bones }) {
     }
     if (moved) trace(balls.p.P, x0)
   }
-  const joints = []
+  const joints: Object3D[] = []
   scene.traverse((o) => {
-    if (o.isBone || o === base) joints.push(o)
+    if (o instanceof Bone || o === base) joints.push(o)
   })
   const names = new Map(index)
   names.set('Spine2', HER.length + 1)
@@ -566,14 +628,16 @@ export function mageRig({ scene, bones }) {
     showing = false
   const tape = {
     index: names,
-    slot: () => ({
+    slot: (): MageFrame => ({
       L: new Float32Array(joints.length * 7),
       S: new Float32Array(fit.rest.length * 3),
       P: new Float32Array(seen.length * 3),
       D: new Float32Array(seen.length * 4),
       shift: 0,
+      x: 0,
+      y: 0,
     }),
-    keep(o) {
+    keep(o: MageFrame) {
       joints.forEach((b, i) => {
         b.position.toArray(o.L, i * 7)
         b.quaternion.toArray(o.L, i * 7 + 3)
@@ -591,7 +655,7 @@ export function mageRig({ scene, bones }) {
       o.x = actor.place + shift
       o.y = 0
     },
-    show([a, b, w], face) {
+    show([a, b, w]: [MageFrame, MageFrame, number], face: number) {
       if (group.scale.x !== face) group.scale.x = face
       joints.forEach((j, i) => {
         i *= 7
@@ -599,17 +663,18 @@ export function mageRig({ scene, bones }) {
         j.quaternion.fromArray(a.L, i + 3).slerp(quat.fromArray(b.L, i + 3), w)
       })
       P.length = 0
-      for (let i = 0; i < a.S.length; i += 3) P.push([0, 1, 2].map((k) => a.S[i + k] + (b.S[i + k] - a.S[i + k]) * w))
+      const component = (i: number) => a.S[i] + (b.S[i] - a.S[i]) * w
+      for (let i = 0; i < a.S.length; i += 3) P.push([component(i), component(i + 1), component(i + 2)])
       shift = a.shift + (b.shift - a.shift) * w
       const x0 = (a.x + (b.x - a.x) * w - shift) * face,
-        mix = (o, i) => a[o][i] + (b[o][i] - a[o][i]) * w
+        mix = (o: keyof SavedPose, i: number) => a[o][i] + (b[o][i] - a[o][i]) * w
       seen.forEach(([, k], i) => {
         nodes[k].at.set(mix('P', i * 3) + x0, mix('P', i * 3 + 1), mix('P', i * 3 + 2) - lane)
       })
       replayed = showing = true
     },
   }
-  function finish(dt, elapsed) {
+  function finish(dt: number, elapsed: number) {
     if (showing) {
       showing = false
       scene.updateMatrixWorld(true)
@@ -621,12 +686,12 @@ export function mageRig({ scene, bones }) {
     for (const s of side) for (const k of ['toe', 'foot', 'shin']) P[mapping[k + s].index] = nodes[k + s].at.toArray()
     shadow.update()
   }
-  function put(x) {
+  function put(x: number) {
     if (!showing) shift = x - actor.place
     group.position.x = shift
     group.position.z = lane
   }
-  const HERS = {
+  const HERS: Record<string, string> = {
     root: 'spine',
     waist: 'spine001',
     spine: 'spine002',
@@ -642,9 +707,9 @@ export function mageRig({ scene, bones }) {
       ]),
     ),
   }
-  const where = (k) => {
+  const where = (k: string): Vec3 | undefined => {
     const p = (nodes[HERS[k] || k] || mapping[k])?.at
-    if (!p) return p
+    if (!p) return undefined
     const h = group.rotation.y,
       x = p.x * group.scale.x
     if (!h && !actor.roams) return [x + shift, p.y, p.z + lane]
@@ -667,7 +732,7 @@ export function mageRig({ scene, bones }) {
     actor.stepDir = 0
     actor.walkX = null
   }
-  const setLane = (z) => {
+  const setLane = (z: number) => {
     lane = z
   }
   return { group, actor, where, pose, meet, land, finish, put, reset, jolt, balls, ghost, setLane, tape }

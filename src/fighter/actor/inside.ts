@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { sub, qmul, qinv, Q0 } from '../../math.ts'
 import { jointOf } from '../../anim/mocap/joints.ts'
-import { FINGERS } from '../skeleton.ts'
+import { FINGERS } from '../../anim/bones.ts'
 
 const UP = {
   waist: 'root',

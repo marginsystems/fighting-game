@@ -1,8 +1,22 @@
-// @ts-nocheck
+import type { Fighter } from '../sim/fighter.ts'
 import { lerp, clamp } from '../math.ts'
-import { walkDistance } from '../anim/stride.ts'
+import type { FighterState } from '../sim/types.ts'
+import type { Play } from './animator.ts'
+import type { Stride } from './stride.ts'
+import { walkDistance } from './stride.ts'
 
-const blend = {
+export interface ClipState extends Stride {
+  clock: number
+  cycle: number
+  anim: { clips: Record<string, { end: number }> }
+}
+
+export interface ClipChoice extends Play {
+  blend: number
+  slide: boolean
+}
+
+const blend: Partial<Record<FighterState, number>> = {
   idle: 9,
   walk: 6,
   crouch: 6,
@@ -20,15 +34,11 @@ const blend = {
   daze: 14,
   attack: 2.5,
 }
-export const WALL = 7,
-  UPRIGHT = 0.7
-const HOLD = (f) => f.state + (f.move || '')
-
-export function choose(h, f, a, df) {
+export function choose(h: ClipState, f: Fighter, a: number, df: number): ClipChoice {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1),
     s = f.state
   h.clock += df
-  const out = { name: 'idle', t, key: s, blend: blend[s] ?? 4, slide: false }
+  const out: ClipChoice = { name: 'idle', t, key: s, blend: blend[s] ?? 4, slide: false }
   const distance = walkDistance(h, f, lerp(f.prevX, f.x, a), df)
   switch (s) {
     case 'walk': {
@@ -60,8 +70,9 @@ export function choose(h, f, a, df) {
       out.name = 'backdash'
       break
     case 'attack':
+      if (!f.move) throw new Error('Attacking fighter has no move')
       out.name = f.move
-      out.key = f.move + f.count
+      out.key = out.name + f.count
       break
     case 'guard':
       out.name = f.crouched ? 'guardLow' : 'guard'
@@ -114,10 +125,9 @@ export function choose(h, f, a, df) {
   }
   return out
 }
-function rise(f, a) {
+function rise(f: Fighter, a: number): number {
   const v = f.vy,
     v0 = f.d.jump,
     y = lerp(f.prevY, f.y, a)
   return clamp(v > 0 ? 50 * (1 - v / v0) : 50 + 50 * (1 - y / Math.max(f.top, 0.3)), 0, 100)
 }
-export { HOLD }

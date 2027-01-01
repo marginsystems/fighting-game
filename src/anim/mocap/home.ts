@@ -1,4 +1,6 @@
-export const HOME = {
+type Recovery = [step: number, blend: number, target: number] | null
+type Returns = Record<string, [standing: Recovery, crouching: Recovery]>
+export const HOME: Record<string, Returns> = {
   wren: {
     bS: [
       [44, 16, 131],

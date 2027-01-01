@@ -1,8 +1,41 @@
-// @ts-nocheck
+import type { Fighter } from '../../sim/fighter.ts'
+import type { Animator } from '../animator.ts'
+import type { Player } from './player.ts'
+import type { RecordedClip } from './types.ts'
+import type { Vec3, Quat } from '../../math.ts'
+import type { Apart } from './apart.ts'
+import type { Match } from '../../sim/match.ts'
 import { BACK, Balls, gap, nearest, press, room, split } from './apart.ts'
 import { clamp, qmul, rot, RAD } from '../../math.ts'
 import { hurtBox, blowBox } from '../../sim/boxes.ts'
 import { EDGE, DT } from '../../sim/limits.ts'
+
+export interface MeetTarget {
+  x: number
+  n: number
+  guarded: boolean
+}
+interface ContactBody {
+  balls: Balls
+  face: number
+  clip?: string
+  through?(f: Fighter, o: Fighter): boolean
+  raise?(g: Balls, other: Balls, f: Fighter): void
+}
+interface RecordedBody extends ContactBody {
+  anim: Player
+  strikes?: never
+  ghost?: never
+  body?: { meet?: never; where(bone: string): number[] }
+}
+interface CustomBody extends ContactBody {
+  anim: Pick<Animator, 'clips'> & { stoop?: Player['stoop'] }
+  strikes(f: Fighter): string[]
+  ghost(f: Fighter): Balls
+  body?: { meet(f: Fighter, other: Balls, dir: number, target: MeetTarget): number }
+}
+type AimBody = RecordedBody | CustomBody
+type Position = [x: number, y: number, time: number]
 
 const LEAD = 12,
   FAR = 0.9,
@@ -10,14 +43,17 @@ const LEAD = 12,
   HIGH = 0.35,
   SOFT = 0.05
 
-export const limbs = (c, n) => c?.each?.[n] || c?.strikes || []
-export const blows = (h, f, n) => (h.strikes ? h.strikes(f) : h.clip === f.move ? limbs(h.anim.clips[h.clip], n) : [])
-export const behind = (h, f, o, balls) => (h.through?.(f, o) ? balls.core : balls.list.length)
+export const limbs = (c: Pick<RecordedClip, 'each' | 'strikes'> | undefined, n: number): string[] =>
+  c?.each?.[n] || c?.strikes || []
+export const blows = (h: AimBody, f: Fighter, n: number): string[] =>
+  h.strikes ? h.strikes(f) : h.clip && h.clip === f.move ? limbs(h.anim.clips[h.clip], n) : []
+const behind = (h: ContactBody, f: Fighter, o: Fighter, balls: Balls): number =>
+  h.through?.(f, o) ? balls.core : balls.list.length
 
 const ROOM = 0.22,
   STEP = 0.045,
   FLESH = 0.04
-function make(apart, i, face, deep, n, df, places) {
+function make(apart: Apart, i: number, face: number, deep: number, n: number, df: number, places: number[]) {
   if (deep <= 0) return
   const go = Math.min(Math.min(deep, ROOM) * Math.min(1, df / n), STEP * df),
     dir = i ? -face : face,
@@ -28,32 +64,38 @@ function make(apart, i, face, deep, n, df, places) {
 }
 
 export class Aim {
-  constructor(cast) {
+  declare cast: AimBody[]
+  declare known: Map<AimBody, Map<string, Balls>>
+  declare at: (Vec3 | null)[]
+  constructor(cast: AimBody[]) {
     this.cast = cast
     this.known = new Map(cast.map((h) => [h, new Map()]))
     this.clear()
   }
-  clear() {
+  clear(): void {
     this.at = [null, null]
   }
 
-  ghost(i, id, t) {
+  ghost(i: number, id: string, t: number): Balls {
     const key = id + ':' + t,
-      known = this.known.get(this.cast[i])
-    if (known.has(key)) return known.get(key)
-    const M = this.cast[i].anim,
+      actor = this.cast[i],
+      known = this.known.get(actor)
+    if (!known || actor.ghost) throw new Error('Missing recorded fighter')
+    const cached = known.get(key)
+    if (cached) return cached
+    const M = actor.anim,
       c = M.clips[id],
       q = new Float32Array(M.n * 4),
-      hip = [0, 0, 0],
-      P = [],
-      R = []
+      hip: Vec3 = [0, 0, 0],
+      P: Vec3[] = [],
+      R: Quat[] = []
     M.read(c, M.picture(c, t), q, hip)
     hip[2] += M.lane || 0
     if (c.how === 'air') hip[1] = M.tall * 0.985 + (c.lift || 0) + (c.rise ? c.rise(clamp(t, 0, c.end)) : 0)
     for (let b = 0; b < M.n; b++) {
       const up = M.bones[b].up,
         k = b * 4,
-        l = [q[k], q[k + 1], q[k + 2], q[k + 3]],
+        l: Quat = [q[k], q[k + 1], q[k + 2], q[k + 3]],
         h = (-(c.tilt || 0) * RAD) / 2
       if (up < 0) {
         P[b] = hip
@@ -69,17 +111,17 @@ export class Aim {
     return g
   }
 
-  path(f) {
+  path(f: Fighter): Position[] {
     const d = f.state === 'attack' ? f.def : null,
       first = d?.hits[0],
-      out = []
+      out: Position[] = []
     let { x, y, vx, vy, carry = 0 } = f,
       was = f.seen ?? 0,
       t = f.f
     for (let k = 0; k < LEAD; k++) {
       if (d) {
         const old = was,
-          at = (e) => old < e && t >= e
+          at = (e: number) => old < e && t >= e
         was = t
         if (!d.air && !d.rise) vx = 0
         vx += carry
@@ -114,7 +156,7 @@ export class Aim {
     return out
   }
 
-  update(m, apart, df) {
+  update(m: Match, apart: Apart, df: number): void {
     apart.going.fill(false)
     apart.ahead.fill(false)
     for (let i = 0; i < 2; i++) {
@@ -122,42 +164,53 @@ export class Aim {
         o = m.f[1 - i],
         h = this.cast[i],
         e = this.cast[1 - i],
-        b = f.state === 'attack' && f.def.hits[f.hitDone]
+        move = f.state === 'attack' ? f.def : null,
+        b = move?.hits[f.hitDone]
       this.at[i] = null
       if (
         (!h.strikes && h.clip !== f.move) ||
         f.state !== 'attack' ||
-        (f.hitDone && f.f > (f.def.hits[f.hitDone - 1]?.to ?? 0) + 5)
+        (f.hitDone && f.f > (move?.hits[f.hitDone - 1]?.to ?? 0) + 5)
       )
         h.anim.stoop?.(0)
-      if (!b || f.def.quakeAt || b.from - f.f > LEAD || !blows(h, f, f.hitDone).length || (o.x - f.x) * f.face <= 0)
+      if (
+        !move ||
+        !b ||
+        move.quakeAt ||
+        b.from - f.f > LEAD ||
+        !blows(h, f, f.hitDone).length ||
+        (o.x - f.x) * f.face <= 0
+      )
         continue
       const mine = this.path(f),
         his = this.path(o),
         was = [f.x, f.y, o.x, o.y]
       let n = 0,
         blow = f.hitDone
-      for (let k = 0; k < LEAD && !n; k++) {
-        const t = mine[k][2],
-          b = f.def.hits.find((h, j) => j >= f.hitDone && t <= h.to)
-        if (!b) break
-        blow = f.def.hits.indexOf(b)
-        if (t < b.from) continue
-        ;[f.x, f.y] = mine[k]
-        ;[o.x, o.y] = his[k]
-        const box = hurtBox(m, o),
-          a = blowBox(f, b)
-        if (
-          box &&
-          a[2] >= box[0] &&
-          a[0] <= box[2] &&
-          a[3] >= box[1] &&
-          a[1] <= box[3] &&
-          !(b.level === 'high' && box[3] < f.y + b.box[1] + 0.05)
-        )
-          n = k + 1
+      try {
+        for (let k = 0; k < LEAD && !n; k++) {
+          const t = mine[k][2],
+            b = move.hits.find((h, j) => j >= f.hitDone && t <= h.to)
+          if (!b) break
+          blow = move.hits.indexOf(b)
+          if (t < b.from) continue
+          ;[f.x, f.y] = mine[k]
+          ;[o.x, o.y] = his[k]
+          const box = hurtBox(m, o),
+            a = blowBox(f, b)
+          if (
+            box &&
+            a[2] >= box[0] &&
+            a[0] <= box[2] &&
+            a[3] >= box[1] &&
+            a[1] <= box[3] &&
+            !(b.level === 'high' && box[3] < f.y + b.box[1] + 0.05)
+          )
+            n = k + 1
+        }
+      } finally {
+        ;[f.x, f.y, o.x, o.y] = was
       }
-      ;[f.x, f.y, o.x, o.y] = was
       if (!n) {
         if (!f.hitDone) h.anim.stoop?.(0)
         continue
@@ -166,11 +219,13 @@ export class Aim {
         parts = behind(h, f, o, e.balls),
         [ax, ay, t] = mine[n - 1],
         [bx, by] = his[n - 1],
-        side = (k) => apart.off[k] + apart.reach[k],
-        up = (g, y) => {
+        side = (k: number) => apart.off[k] + apart.reach[k],
+        up = (g: Balls, y: number) => {
           if (y) for (let k = 1; k < g.xyz.length; k += 4) g.xyz[k] += y
         }
-      const g = (h.ghost ? h.ghost(f) : this.ghost(i, h.clip, t)).put(ax + side(i), h.face)
+      const ghost = h.ghost ? h.ghost(f) : h.clip && this.ghost(i, h.clip, t)
+      if (!ghost) continue
+      const g = ghost.put(ax + side(i), h.face)
       up(g, apart.high(i, ay))
       e.balls.put(bx + side(1 - i), e.face)
       up(e.balls, apart.high(1 - i, by) - apart.high(1 - i, o.y))
@@ -182,7 +237,7 @@ export class Aim {
         const way = nearest(g, e.balls, f.face, strikes)
         if (!way || Math.abs(way[0]) > FAR) continue
         const k = Math.min(1, df / n),
-          shift = (s, v) => {
+          shift = (s: number, v: number) => {
             const l = clamp(clamp(v, -HIGH - apart.lift[s], HIGH - apart.lift[s]) * k, -SOFT * df, SOFT * df)
             apart.lift[s] += l
             apart.going[s] = true
@@ -216,7 +271,7 @@ export class Aim {
         if (!(left < FAR)) continue
       }
       if (left < -0.01) {
-        const push = (g, v) => {
+        const push = (g: Balls, v: number) => {
             for (let k = 0; k < g.xyz.length; k += 4) g.xyz[k] += v
           },
           give = split(
@@ -234,7 +289,7 @@ export class Aim {
           push(e.balls, f.face * most * give[1 - i])
         }
         at = gap(g, e.balls, f.face, strikes, 0.75, parts).at || at
-        if (!h.raise && f.def.hits.length === 1)
+        if (!h.raise && move.hits.length === 1)
           make(
             apart,
             i,
@@ -252,9 +307,9 @@ export class Aim {
       const close = h.body?.meet?.(f, e.balls, f.face, {
         x: ax + side(i) + f.face * (all > 0.004 ? all : left < -0.01 && gone > 0 ? -Math.min(-left, gone) : 0),
         n,
-        guarded: !h.through(f, o),
+        guarded: !h.through?.(f, o),
       })
-      if (close > 0)
+      if (close !== undefined && close > 0)
         make(
           apart,
           i,

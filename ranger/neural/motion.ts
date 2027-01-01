@@ -1,19 +1,22 @@
-// @ts-nocheck
+import type { Stroke } from '../../src/sim/types.ts'
+import type { KICKS } from '../kicks.ts'
+import type { Animator } from '../../src/anim/animator.ts'
+import type { Rig } from '../../src/anim/rig.ts'
 import { phase, transfer } from './predict.ts'
 import { IX } from '../../src/anim/rig.ts'
-import { clamp, mad, sub, unit, len, dot, qmul, qbetween } from '../../src/math.ts'
+import { ease, clamp, mad, sub, unit, len, dot, qmul, qbetween } from '../../src/math.ts'
 
-const smooth = (u) => u * u * (3 - 2 * u)
-function kick(id, t, end, v) {
+type Kick = keyof typeof KICKS
+function kick(id: Kick, t: number, end: number, v: Float32Array) {
   const front = id === 'frontKick',
     side = front ? 'L' : 'R',
     hit = front ? 17 : 22
-  const envelope = smooth(clamp(t / 6)) * smooth(clamp((end - t) / 9))
+  const envelope = ease(clamp(t / 6)) * ease(clamp((end - t) / 9))
   if (!envelope) return
   const [knee, lean, elevation, rise] = phase(id, t / end)
-  const weight = envelope * smooth(clamp(Math.abs(t - hit) / 5))
+  const weight = envelope * ease(clamp(Math.abs(t - hit) / 5))
   const air = clamp(v[IX['km' + side]])
-  const mix = (k, x, w, limit) => {
+  const mix = (k: string, x: number, w: number, limit: number) => {
     v[IX[k]] += w * clamp(x - v[IX[k]], -limit, limit)
   }
   const bend = clamp(120 + 60 * knee, 65, 175)
@@ -24,14 +27,14 @@ function kick(id, t, end, v) {
   mix('cp', -2 * lean, envelope * 0.55, 4)
   mix('y', -0.098 + 0.085 * rise, weight * 0.42, 0.042)
 }
-const proxy = { hitHigh: 'short', hitHigh2: 'turn', hitMid: 'cover', hitMid2: 'cover' }
-function reaction(id, t, end, v) {
+const proxy = { hitHigh: 'short', hitHigh2: 'turn', hitMid: 'cover', hitMid2: 'cover' } as const
+function reaction(id: keyof typeof proxy, t: number, end: number, v: Float32Array) {
   const track = proxy[id],
     u = t / end
   if (u <= 0 || u >= 1) return
   const [relX, relY, shoulder, drop] = phase(track, u)
-  const w = Math.min(1, t / 2) * smooth(clamp((1 - u) * 2.1))
-  const mod = (k, z) => {
+  const w = Math.min(1, t / 2) * ease(clamp((1 - u) * 2.1))
+  const mod = (k: string, z: number) => {
     v[IX[k]] += w * z
   }
   const strength = id.endsWith('2') ? 1 : 0.7
@@ -50,25 +53,26 @@ function reaction(id, t, end, v) {
   mod('x', -0.022 * strength * shoulder)
   mod('apL', -3.5 * drop)
 }
-export function drive(anim) {
-  for (const id of ['frontKick', 'roundKick', ...Object.keys(proxy)]) {
+export function drive(anim: Animator): Animator {
+  function tune<K extends string>(id: K, apply: (id: K, t: number, end: number, v: Float32Array) => void) {
     const clip = anim.clips[id],
       at = clip.at.bind(clip)
-    const fn = proxy[id] ? reaction : kick
     clip.at = (t, out) => {
       at(t, out)
-      fn(id, t, clip.end, out)
+      apply(id, t, clip.end, out)
       return out
     }
   }
+  for (const id of ['frontKick', 'roundKick'] as const) tune(id, kick)
+  for (const id of ['hitHigh', 'hitHigh2', 'hitMid', 'hitMid2'] as const) tune(id, reaction)
   return anim
 }
-export function kickTime(id, impact, total, t) {
+export function kickTime(id: Kick, impact: number, total: number, t: number): number {
   const [hit, end] = id === 'frontKick' ? [17, 41] : [22, 51]
   return t <= impact ? (t * hit) / impact : hit + ((t - impact) * (end - hit)) / (total - impact)
 }
 
-export function stepIn(rig, stroke, t, x) {
+export function stepIn(rig: Rig, stroke: Stroke | null | undefined, t: number, x: number): void {
   if (!stroke || stroke.span < 0.035 || t <= 0 || t >= stroke.impact + 4) return
   const travel = clamp(x - stroke.origin, 0, stroke.span)
   const impact = stroke.impact
@@ -77,14 +81,14 @@ export function stepIn(rig, stroke, t, x) {
     const u = clamp(lead ? (t - 0.5) / (impact - 0.5) : (t - impact * 0.36) / (impact * 0.64 + 4))
     const gain = Math.min(1, stroke.span / 0.37)
     const progress = transfer(lead ? 'advancelead' : 'advancerear', u, true)
-    const envelope = smooth(clamp((impact + 4 - t) / 4)) * smooth(clamp(t / 2))
+    const envelope = ease(clamp((impact + 4 - t) / 4)) * ease(clamp(t / 2))
     const dx = clamp(progress * stroke.span - travel, -0.185, 0.145) * envelope
     const lift = (lead ? 0.066 : 0.055) * Math.sin(Math.PI * u) * gain
     if (Math.abs(dx) + Math.abs(lift) < 1e-6) continue
-    const hi = rig.ix.get('thigh' + s),
-      ki = rig.ix.get('shin' + s),
-      ai = rig.ix.get('foot' + s),
-      ti = rig.ix.get('toe' + s)
+    const hi = rig.index('thigh' + s),
+      ki = rig.index('shin' + s),
+      ai = rig.index('foot' + s),
+      ti = rig.index('toe' + s)
     const hip = rig.p[hi],
       knee = rig.p[ki],
       ankle = rig.p[ai]

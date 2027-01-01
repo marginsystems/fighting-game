@@ -1,9 +1,10 @@
-// @ts-nocheck
+import type { MageMesh, Fabrics } from '../mageWardrobe.ts'
+import type { Object3D } from 'three'
 import { Group, Mesh, MeshStandardMaterial, OctahedronGeometry, TorusGeometry } from 'three'
 
-export function stormSilk(mesh, cloth) {
+export function stormSilk(mesh: MageMesh, cloth: Fabrics): void {
   const m = mesh.material,
-    part = mesh.userData.garment
+    part: unknown = mesh.userData.garment
   const waist = part === 'Mage_Halter' && m.name === 'skin'
   const yoke = mesh.name === 'body_2'
   const net = m.name === 'netted_skin'
@@ -63,8 +64,8 @@ export function stormSilk(mesh, cloth) {
   `
   const lit = m.onBeforeCompile,
     litKey = m.customProgramCacheKey
-  m.onBeforeCompile = (shader) => {
-    lit(shader)
+  m.onBeforeCompile = (shader, renderer) => {
+    lit.call(m, shader, renderer)
     shader.vertexShader =
       varying + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStormSeam=position;')
     shader.fragmentShader =
@@ -73,7 +74,8 @@ export function stormSilk(mesh, cloth) {
   m.customProgramCacheKey = () => (yoke ? 'dawn-yoke' : waist ? 'dawn-sash' : 'dawn-braid') + '|' + litKey.call(m)
 }
 
-export function dawnPin(head) {
+export function dawnPin(head: Object3D | undefined): void {
+  if (!head) throw Error('Missing Mage skull')
   const brooch = new Group()
   brooch.name = 'Daystar'
   brooch.position.set(-0.09, 0.113, 0.017)
@@ -82,7 +84,17 @@ export function dawnPin(head) {
   const gold = new MeshStandardMaterial({ color: 0xffbf55, metalness: 0.69, roughness: 0.32, emissive: 0x613000 })
   const crystal = new MeshStandardMaterial({ color: 0x7ceaff, metalness: 0.26, roughness: 0.18, emissive: 0x117da4 })
   const gem = new OctahedronGeometry(1)
-  function set(geometry, material, x, y, z, w = 1, h = 1, d = 1, angle = 0) {
+  function set(
+    geometry: TorusGeometry | OctahedronGeometry,
+    material: MeshStandardMaterial,
+    x: number,
+    y: number,
+    z: number,
+    w = 1,
+    h = 1,
+    d = 1,
+    angle = 0,
+  ) {
     const obj = new Mesh(geometry, material)
     obj.position.set(x, y, z)
     obj.scale.set(w, h, d)

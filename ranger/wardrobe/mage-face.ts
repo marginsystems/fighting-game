@@ -1,3 +1,4 @@
+import { clamp, ease } from '../../src/math.ts'
 import type { Object3D } from 'three'
 import { Mesh } from 'three'
 
@@ -107,7 +108,7 @@ function settle(face: Eased, target: number, dt: number): void {
     face.value += face.velocity * step
     left -= step
   }
-  write(face.targets, Math.min(1, Math.max(0, face.value)))
+  write(face.targets, clamp(face.value))
 }
 
 function begin<Entry extends { readonly seconds: number }>(entries: readonly [Entry, ...Entry[]]): Cycle<Entry> {
@@ -131,7 +132,7 @@ function lidAmount(elapsed: number): number {
     0,
     Math.min(1, elapsed / MAGE_FACE.blinkClose, 1 - (elapsed - opening) / MAGE_FACE.blinkOpen),
   )
-  return phase * phase * (3 - 2 * phase)
+  return ease(phase)
 }
 
 function easedFaces(model: Object3D): readonly Eased[] {

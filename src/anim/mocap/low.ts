@@ -1,9 +1,31 @@
-// @ts-nocheck
+import type { Take, Crouch } from './types.ts'
+import { alignTurns } from './takes.ts'
+import type { Vec3, Quat } from '../../math.ts'
+import type { Player } from './player.ts'
 import { RAD, clamp, cross, dot, len, qaxis, qbasis, qbetween, qinv, qmul, rot, smooth, sub, unit } from '../../math.ts'
 
-const pitch = (deg) => qaxis(0, 0, 1, -deg * RAD),
-  frame = (down, hinge) => {
-    const y = unit(down.map((v) => -v)),
+interface CrouchedLeg {
+  hip: number
+  knee: number
+  foot: number
+  toe: number
+  a: number
+  b: number
+  thigh: Quat
+  shin: Quat
+  ahead: Vec3
+  now?: LegPose
+}
+interface LegPose {
+  thigh: Quat
+  shin: Quat
+  foot: Quat
+  toe: Quat
+}
+
+const pitch = (deg: number) => qaxis(0, 0, 1, -deg * RAD),
+  frame = (down: Vec3, hinge: Vec3) => {
+    const y = unit(down.map((v: number) => -v)),
       z = unit(
         sub(
           hinge,
@@ -13,19 +35,23 @@ const pitch = (deg) => qaxis(0, 0, 1, -deg * RAD),
     return qbasis(cross(y, z), y, z)
   }
 
-export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = 0.05, arms = 0.55 } = {}) {
+export function low(
+  player: Player,
+  take: Take,
+  { top = 1.2, tilt = 18, bow = 16, back = 0.05, arms = 0.55 }: Crouch = {},
+): Take {
   const { bones, index, t, rest, home, n: B } = player,
     N = take.n,
-    id = (x) => index.get(x),
+    id = (x: string) => index.get(x),
     q = new Float32Array(take.q.length),
     p = new Float32Array(take.p.length)
   const spine = ['Spine', 'Spine1', 'Spine2'].map(id),
     neck = [id('Neck'), id('Head')],
     arm = [id('LeftArm'), id('RightArm')],
     crown = id('HeadTop_End') ?? id('Head')
-  const legs = ['Left', 'Right'].map((s) => {
+  const legs = ['Left', 'Right'].map((s): CrouchedLeg | null => {
     const [hip, knee, foot, toe] = ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((n) => id(s + n))
-    if ([hip, knee, foot, toe].includes(undefined)) return null
+    if (hip === undefined || knee === undefined || foot === undefined || toe === undefined) return null
     return {
       hip,
       knee,
@@ -38,18 +64,18 @@ export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = 0.05,
       ahead: unit([bones[toe].p[0] - bones[foot].p[0], 0, bones[toe].p[2] - bones[foot].p[2]]),
     }
   })
-  if (!legs.every(Boolean)) return take
-  const pose = (i, drop) => {
-    const P = [],
-      R = [],
-      P0 = [],
-      R0 = [],
-      L = (b) => {
+  if (crown === undefined || !legs.every((l) => l !== null)) return take
+  const pose = (i: number, drop: number) => {
+    const P: Vec3[] = [],
+      R: Quat[] = [],
+      P0: Vec3[] = [],
+      R0: Quat[] = [],
+      L = (b: number): Quat => {
         const k = (i * B + b) * 4
         return [take.q[k], take.q[k + 1], take.q[k + 2], take.q[k + 3]]
       },
-      hold = [take.p[i * 3], take.p[i * 3 + 1], take.p[i * 3 + 2]]
-    const put = (b, P, R, l, start) => {
+      hold: Vec3 = [take.p[i * 3], take.p[i * 3 + 1], take.p[i * 3 + 2]]
+    const put = (b: number, P: Vec3[], R: Quat[], l: Quat, start: Vec3) => {
       const up = bones[b].up
       if (up < 0) {
         P[b] = start
@@ -76,20 +102,20 @@ export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = 0.05,
           A = P[b]
         let lift = 0,
           F = P0[l.foot],
-          K,
-          h
+          K: number[] = F,
+          h: Vec3 = [0, 0, 1]
         const high = smooth(0.16, 0.3, F[1]),
           along = unit(sub(F, P0[b])),
-          own =
-            high &&
-            [l.hip, l.knee].reduce(
-              (s, k) => {
-                const v = rot(qmul(R0[k], home[k]), [1, 0, 0])
-                return s.map((x, j) => x + v[j])
-              },
-              [0, 0, 0],
-            ),
-          front = high && unit(own.map((x, j) => x - along[j] * dot(own, along)))
+          own = high
+            ? [l.hip, l.knee].reduce<number[]>(
+                (s, k) => {
+                  const v = rot(qmul(R0[k], home[k]), [1, 0, 0])
+                  return s.map((x, j) => x + v[j])
+                },
+                [0, 0, 0],
+              )
+            : d,
+          front = high ? unit(own.map((x: number, j) => x - along[j] * dot(own, along))) : d
         for (let k = 0; k < 6; k++) {
           const v = sub(F, A),
             c = clamp(len(v), Math.abs(l.a - l.b) + 0.02, (l.a + l.b) * 0.998),
@@ -120,6 +146,7 @@ export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = 0.05,
         R[b] = l.now.thigh
       }
       for (const l of legs) {
+        if (!l.now) continue
         if (b === l.knee) R[b] = l.now.shin
         if (b === l.foot) R[b] = l.now.foot
         if (b === l.toe) R[b] = l.now.toe
@@ -143,12 +170,6 @@ export function low(player, take, { top = 1.2, tilt = 18, bow = 16, back = 0.05,
       q.set(up < 0 ? R[b] : qmul(qinv(R[up]), R[b]), (i * B + b) * 4)
     }
   }
-  for (let i = 1; i < N; i++)
-    for (let b = 0; b < B; b++) {
-      const k = (i * B + b) * 4,
-        j = k - B * 4
-      if (q[k] * q[j] + q[k + 1] * q[j + 1] + q[k + 2] * q[j + 2] + q[k + 3] * q[j + 3] < 0)
-        for (let c = 0; c < 4; c++) q[k + c] *= -1
-    }
+  alignTurns(q, B)
   return { ...take, q, p }
 }

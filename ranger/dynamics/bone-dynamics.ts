@@ -1,4 +1,4 @@
-/*! The Lost Storm, f78a9a59c, src/render/bone-dynamics.ts, sim/content/rig-types.ts.
+/* @license The Lost Storm, f78a9a59c, src/render/bone-dynamics.ts, sim/content/rig-types.ts.
 Adapted for Last Rites. Local types, mesh enumeration, reset, frame interval compensation.
 MIT License
 
@@ -22,8 +22,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, Object3D, SkinnedMesh } from 'three'
-import { Bone, Matrix3, Matrix4, PropertyBinding, Quaternion, Vector3 } from 'three'
+import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, Object3D } from 'three'
+import { Bone, SkinnedMesh, Matrix3, Matrix4, PropertyBinding, Quaternion, Vector3 } from 'three'
 interface RigChain {
   readonly bones: readonly string[]
   readonly stiffness: number
@@ -53,7 +53,7 @@ export interface RigDynamics {
 function skinnedMeshes(root: Object3D): SkinnedMesh[] {
   const found: SkinnedMesh[] = []
   root.traverse((object) => {
-    if ((object as SkinnedMesh).isSkinnedMesh) found.push(object as SkinnedMesh)
+    if (object instanceof SkinnedMesh) found.push(object)
   })
   return found
 }

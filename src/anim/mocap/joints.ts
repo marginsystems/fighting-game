@@ -1,5 +1,4 @@
-// @ts-nocheck
-const SIDED = {
+const SIDED: Record<string, string> = {
   collar: 'Shoulder',
   arm: 'Arm',
   fore: 'ForeArm',
@@ -9,8 +8,15 @@ const SIDED = {
   foot: 'Foot',
   toe: 'ToeBase',
 }
-const NAMES = { root: 'Hips', waist: 'Spine', spine: 'Spine1', chest: 'Spine2', neck: 'Neck', head: 'Head' }
-export const jointOf = (bone) => {
+const NAMES: Record<string, string> = {
+  root: 'Hips',
+  waist: 'Spine',
+  spine: 'Spine1',
+  chest: 'Spine2',
+  neck: 'Neck',
+  head: 'Head',
+}
+export const jointOf = (bone: string): string => {
   if (NAMES[bone]) return NAMES[bone]
   const s = bone.endsWith('R') ? 'Right' : 'Left',
     stem = bone.slice(0, -1)

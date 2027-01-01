@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { FINGERS } from '../skeleton.ts'
+import { FINGERS } from '../../anim/bones.ts'
 import { jointOf } from '../../anim/mocap/joints.ts'
 import { jointName } from '../pack.ts'
 

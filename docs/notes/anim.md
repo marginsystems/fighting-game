@@ -15,9 +15,19 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Animator.lift`: a foot that leaves the floor with this clip, or comes back to it, goes on from the place where it is now
 - `Animator.plant`: a foot that stands stays where it is. When the body moves on, the foot takes a small step after it
 
+## src/anim/bones.ts
+
+Human names the joints shared by the rig, actor and animation solver. The rig resolves a bone once by name. Missing required joints stop loading at the point of lookup.
+
+## src/anim/choose.ts
+
+- From the state of the rules to a clip and a frame. a: how far we are between two steps (0..1).
+- `choose`: h: { anim, clock, cycle } f: fighter of the match df: steps since the last picture
+
 ## src/anim/clip.ts
 
 - Clips: a few strong keys on exact frames, each with its own way of arriving. Unwritten parts carry on from the key before. Between plain keys the movement flows on like a drawn curve, it only rests where it turns round. The parts of the body do not move at the same moment: hips start a blow, the fist ends it, the other arm comes after.
+- Movement and reaction clips set their timing explicitly. A clip may be renamed without changing its timing. Rebuilding slopes clears every channel first because the mage can replace kick keys.
 - `FLOW`: how many frames each part runs ahead (+) or behind (-)
 - `Clip.slopes`: the speed at which the curve passes each key: none where it turns round, never past the next key (like an auto-clamped curve in any animation tool)
 - `Clip.parts`: which limb strikes, and from that who goes first
@@ -41,9 +51,13 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `walk`: heavy steps: each foot is lifted late and put down hard, the shoulders roll over it
 - `idle`: a slow, heavy breath: the chest fills and lifts the shoulders, then everything sinks and the weight rolls to the other foot
 
-### Special moves
+## src/anim/mako_attacks.ts
 
 - `S`: the chain off his forearm: across, back, across again, and one from above that he puts his whole weight behind
+
+## src/anim/mako_reactions.ts
+
+Mako's hit reactions, falls and recovery use his own stance and weight.
 
 ## src/anim/mocap/aim.ts
 
@@ -192,6 +206,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/anim/mocap/pack.ts
 
+A pack must identify itself with TAKE and match the joints in the body. Joint order may differ. Constant rotations address unique indices in that joint list.
+
 - `ONE`: Recorded takes as one small file: turns as 16 bit numbers, joints that stand still only once. pack() is used by dev/pack.html, unpack() by the game. The file: 4 letters TAKE, length of the head, the head as JSON { joints, takes: [{ name, n, still }] }, then for every take its hips (float) and turns.
 - `unpack`: joints: the names of the body in its own order. A joint the file does not know keeps the turn it rests in
 
@@ -246,6 +262,18 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - The pose of a recorded fighter in the words of the game: bones by their names, arms measured from hanging down. Scenes use it to let hands and feet reach a place.
 - `MocapRig.open`: open: read the pose of this picture, close: give the changed one back
+
+## src/anim/mocap/sample.ts
+
+Rotations stay on the same quaternion hemisphere between samples. The player uses the interpolated pose for drawing while the simulation keeps its own tick count.
+
+## src/anim/mocap/grip.ts
+
+The grip follows the selected hand during a recorded move.
+
+## src/anim/mocap/base-score.ts
+
+Mako and Sable share cue definitions with the other recorded fighters through the base score.
 
 ## src/anim/mocap/score.ts
 
@@ -356,9 +384,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `idle`: two light bounces that are not alike, then the weight goes back
 - `jumpN`: jumps run on the height of the arc: 0 take-off, 50 the top, 100 about to land
 
-### Special moves
+## src/anim/sable_attacks.ts
 
 - `bS`: folds up until the ash has taken her (12), stands over the other one when it lets go of her (30), and cuts down (37)
+
+## src/anim/sable_reactions.ts
 
 ### Being hit: frame 0 is the blow itself, held during the hit stop
 
@@ -367,4 +397,5 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/anim/stride.ts
 
+- `WALL`: A body that flies into the wall: so many steps until it is upright, and so much lower it is drawn then. The rules count the height of a lying body, and the hips of one that stands are that much higher over the same point. So they are level when it hits, and level again when it lets go and lies in the air
 - `walkDistance`: A picture can span several simulation ticks or only part of one. Count the ground actually covered between pictures, including the first step from rest.

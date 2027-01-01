@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Group, Object3D, Quaternion, Vector3 } from 'three'
+import type { Decoder, Frame, Motion, Target } from './model.ts'
+import { RAD as rad, ease } from '../../src/math.ts'
 import { Quaternion as Q, Vector3 as V, Matrix4 } from 'three'
 import { generate } from './model.ts'
 import { moves, targetFor, sideOf } from './moves.ts'
@@ -6,15 +8,25 @@ import skills from './skills.json' with { type: 'json' }
 import slips from './slip.json' with { type: 'json' }
 import timing from './rhythm.json' with { type: 'json' }
 
-const rad = Math.PI / 180
-const ease = (u) => u * u * (3 - 2 * u)
-const sample = (frames, f) => {
+interface Link {
+  key: number
+  index: number
+  position: Vector3
+  rotation: Quaternion
+  scale: Vector3
+  pelvis: boolean
+}
+interface TakeTarget extends Target {
+  seed?: number
+  spread?: number
+}
+const sample = (frames: Frame[], f: number): Frame => {
   const k = Math.min(31, Math.floor(f)),
     a = frames[k],
     b = frames[k + 1]
   return { p: a.p.clone().lerp(b.p, f - k), q: a.q.map((q, i) => q.clone().slerp(b.q[i], f - k)) }
 }
-function randomSeries(seed) {
+function randomSeries(seed: number) {
   let state = seed >>> 0
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
@@ -23,12 +35,12 @@ function randomSeries(seed) {
     return ((n ^ (n >>> 14)) >>> 0) / 4294967296
   }
 }
-function slip(w, { hand, y, z, seed = 0 }) {
+function slip(w: Decoder, { hand, y, z, seed = 0 }: TakeTarget): Motion {
   if (slips.bones.length !== w.bones.length || slips.bones.some((k, i) => k !== w.bones[i]))
     throw Error('Incompatible guard')
   const frames = (hand === 2 ? slips.left : slips.right).map((row) => ({
     p: new V().fromArray(row),
-    q: w.bones.map((_, j) => new Q().fromArray(row, 3 + 4 * j).normalize()),
+    q: w.bones.map((_, j: number) => new Q().fromArray(row, 3 + 4 * j).normalize()),
   }))
   const impact = 10,
     length = 25
@@ -43,14 +55,14 @@ function slip(w, { hand, y, z, seed = 0 }) {
     bones: w.bones,
     impact,
     length,
-    sample: (t) => (t <= 10 ? (12 * t) / 10 : 12 + (20 * (t - 10)) / 15),
-    ticks: (i) => (i <= 12 ? (10 * i) / 12 : 10 + (15 * (i - 12)) / 20),
+    sample: (t: number) => (t <= 10 ? (12 * t) / 10 : 12 + (20 * (t - 10)) / 15),
+    ticks: (i: number) => (i <= 12 ? (10 * i) / 12 : 10 + (15 * (i - 12)) / 20),
   }
 }
-function arm(root, w, side) {
+function arm(root: Group, w: Decoder, side: string) {
   const names = ['upperarm', 'lowerarm', 'hand', 'middle_01'].map((n) => n + '_' + side)
-  const links = []
-  for (let node = root.getObjectByName(names[3]); node; node = node.parent) {
+  const links: Link[] = []
+  for (let node: Object3D | null | undefined = root.getObjectByName(names[3]); node; node = node.parent) {
     links.unshift({
       key: names.indexOf(node.name),
       index: w.bones.indexOf(node.name),
@@ -62,11 +74,11 @@ function arm(root, w, side) {
     if (node === root) break
   }
   if (names.some((n) => !root.getObjectByName(n))) throw Error('Incomplete arm chain')
-  return (frame) => {
+  return (frame: Frame) => {
     const m = new Matrix4(),
       local = new Matrix4(),
-      points = [],
-      parents = []
+      points: Vector3[] = [],
+      parents: Quaternion[] = []
     for (const bone of links) {
       if (bone.key >= 0) parents.push(new Q().setFromRotationMatrix(new Matrix4().extractRotation(m)))
       m.multiply(local.compose(bone.pelvis ? frame.p : bone.position, frame.q[bone.index] ?? bone.rotation, bone.scale))
@@ -75,10 +87,10 @@ function arm(root, w, side) {
     return { points, parents }
   }
 }
-function localChange(parent, worldChange) {
+function localChange(parent: Quaternion, worldChange: Quaternion) {
   return parent.clone().invert().multiply(worldChange).multiply(parent).normalize()
 }
-function predict(w, { hand, y, z, entry }) {
+function predict(w: Decoder, { hand, y, z, entry }: Required<Target>): Motion {
   if (Math.abs(hand) === 1) return generate(w, { hand, y, z, entry })
   const model = skills.find((b) => b.ids.includes(hand))
   if (!model) throw RangeError('Unknown move')
@@ -89,13 +101,13 @@ function predict(w, { hand, y, z, entry }) {
     impact,
     length,
     defense,
-    sample: (f) => (f < impact ? (12 * f) / impact : 12 + (20 * (f - impact)) / (length - impact)),
-    ticks: (i) => (i <= 12 ? (i * impact) / 12 : impact + ((i - 12) * (length - impact)) / 20),
+    sample: (f: number) => (f < impact ? (12 * f) / impact : 12 + (20 * (f - impact)) / (length - impact)),
+    ticks: (i: number) => (i <= 12 ? (i * impact) / 12 : impact + ((i - 12) * (length - impact)) / 20),
   })
 }
-export function createTakes(root, w) {
+export function createTakes(root: Group, w: Decoder): (target: TakeTarget) => Motion {
   const arms = [arm(root, w, 'l'), arm(root, w, 'r')]
-  return ({ hand, y, z, entry = 0, seed = 0, spread = 0 }) => {
+  return ({ hand, y, z, entry = 0, seed = 0, spread = 0 }: TakeTarget) => {
     if (Math.abs(hand) === 2) return slip(w, { hand, y, z, seed })
     if (!Number.isFinite(spread) || spread < 0 || spread > 0.04) throw RangeError('Spread must be between 0 and 40 mm')
     if (!spread || hand === 5) return Object.assign(predict(w, { hand, y, z, entry }), { seed, spread })

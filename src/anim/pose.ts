@@ -41,3 +41,14 @@ export interface ClipDraft {
   flow?: Flow
   base?: string
 }
+
+export interface ClipDef extends ClipDraft {
+  name: string
+}
+
+export interface ClipLibrary {
+  POSES: Record<string, Pose>
+  CLIPS: Record<string, ClipDraft>
+}
+
+export const back: Pose = { from: 'stance' }

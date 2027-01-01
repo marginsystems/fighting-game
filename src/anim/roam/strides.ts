@@ -1,4 +1,4 @@
-// Made by tools/roam/strides.ts from the Universal Animation Library by Quaternius (CC0 1.0). Do not change it by hand.
+// @license Made by tools/roam/strides.ts from the Universal Animation Library by Quaternius (CC0 1.0). Do not change it by hand.
 export const BONES = [
   'root',
   'waist',

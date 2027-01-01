@@ -1,10 +1,26 @@
-// @ts-nocheck
-import { BufferAttribute, Color, SkinnedMesh } from 'three'
+import type { BufferGeometry, ColorRepresentation, Object3D, Skeleton } from 'three'
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { Bone, BufferAttribute, Color, Mesh, MeshStandardMaterial, SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { stormSilk, dawnPin } from './wardrobe/stormSilk.ts'
 import { mageLight } from './wardrobe/mageLight.ts'
 
-const outfits = {
+export type MageMesh = SkinnedMesh<BufferGeometry, MeshStandardMaterial>
+export type Fabrics = Partial<Record<string, MeshStandardMaterial>>
+export interface Mage {
+  scene: Object3D
+  meshes: MageMesh[]
+  bones: Map<string, Bone>
+  skeleton: Skeleton
+}
+
+function isMageMesh(node: Object3D): node is MageMesh {
+  if (!(node instanceof SkinnedMesh)) return false
+  if (!(node.material instanceof MeshStandardMaterial)) throw Error('Expected one Mage material on ' + node.name)
+  return true
+}
+
+const outfits: Record<string, Record<string, [region: string, tint?: ColorRepresentation]>> = {
   default: {
     Mage_Halter: ['chest'],
     Mage_Sleeves: ['arms'],
@@ -24,7 +40,7 @@ const outfits = {
 export const magePaths = ['dawn-mage', ...Object.keys(outfits)].map((f) => 'mage/' + f + '.glb')
 const skinTint = new Color('#edd0ba')
 
-function fit(piece, anchor, index) {
+function fit(piece: MageMesh, anchor: MageMesh, index: Map<string, number>): MageMesh {
   const geometry = piece.geometry.clone()
   const joints = geometry.getAttribute('skinIndex'),
     weights = geometry.getAttribute('skinWeight')
@@ -47,11 +63,12 @@ function fit(piece, anchor, index) {
   mesh.quaternion.copy(anchor.quaternion)
   mesh.scale.copy(anchor.scale)
   mesh.bind(anchor.skeleton, anchor.bindMatrix)
+  if (!anchor.parent) throw Error('Detached Mage body')
   anchor.parent.add(mesh)
   return mesh
 }
 
-function finish(mesh, tint, cloth) {
+function finish(mesh: MageMesh, tint: ColorRepresentation | undefined, cloth: Fabrics) {
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   const mat = (mesh.material = mesh.material.clone())
@@ -81,6 +98,7 @@ function finish(mesh, tint, cloth) {
     mat.normalScale.copy(cloth.hose.normalScale)
     const diamond = mat.map
     mat.map = cloth.hose.map
+    if (!diamond) throw Error('Missing Mage stocking pattern')
     diamond.anisotropy = 16
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uDiamond = { value: diamond }
@@ -109,41 +127,42 @@ function finish(mesh, tint, cloth) {
   }
 }
 
-export async function loadMage(load) {
+export async function loadMage(load: (path: string) => Promise<Pick<GLTF, 'scene'>>): Promise<Mage> {
   const [base, ...wardrobe] = await Promise.all(magePaths.map((path) => load(path)))
   const scene = cloneSkinned(base.scene)
-  const meshes = [],
-    bones = new Map(),
-    cloth = {}
+  const meshes: MageMesh[] = [],
+    bones = new Map<string, Bone>(),
+    cloth: Fabrics = {}
   scene.getObjectByName('hair_hood')?.removeFromParent()
   scene.traverse((node) => {
-    if (node.isBone) bones.set(node.name, node)
-    if (node.isSkinnedMesh) meshes.push(node)
+    if (node instanceof Bone) bones.set(node.name, node)
+    if (isMageMesh(node)) meshes.push(node)
   })
   const anchor = meshes.find((m) => m.name.startsWith('body'))
   if (!anchor) throw new Error('Dawn Mage has no skinned body')
   const index = new Map(anchor.skeleton.bones.map((bone, i) => [bone.name, i]))
   for (const { scene: root } of wardrobe) {
     root.traverse((node) => {
-      if (node.isMesh && node.material.name) cloth[node.material.name] = node.material
+      if (node instanceof Mesh && node.material instanceof MeshStandardMaterial && node.material.name)
+        cloth[node.material.name] = node.material
     })
   }
   for (const node of meshes) {
     if (node.name === 'hair' || node.name === 'hair_crown') {
       const collar = node.morphTargetDictionary?.MageHairCollar
-      if (collar === undefined) throw new Error('Missing collar morph on ' + node.name)
+      if (collar === undefined || !node.morphTargetInfluences) throw new Error('Missing collar morph on ' + node.name)
       node.morphTargetInfluences.fill(0)
       node.morphTargetInfluences[collar] = 1
     }
-    finish(node, null, cloth)
+    finish(node, undefined, cloth)
   }
   wardrobe.forEach(({ scene: root }, i) => {
     const selected = Object.values(outfits)[i]
     const pending = new Set(Object.keys(selected))
     root.traverse((node) => {
-      if (!node.isSkinnedMesh) return
+      if (!isMageMesh(node)) return
       const key = Object.hasOwn(selected, node.name) ? node.name : node.parent?.name
-      if (!Object.hasOwn(selected, key)) return
+      if (!key || !Object.hasOwn(selected, key)) return
       pending.delete(key)
       const [region, tint] = selected[key]
       const mesh = fit(node, anchor, index)

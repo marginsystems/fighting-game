@@ -1,13 +1,16 @@
-// @ts-nocheck
-import { clamp } from '../../math.ts'
+import type { Player } from './player.ts'
+import type { Vec3 } from '../../math.ts'
+type Segment = [from: string, to: string, base: number, tip: number, count: number, start?: number]
+type Contact = [from: number, to: number, t: number, radius: number, name: string]
+type Target = [forward: number, up: number, touch: Vec3]
 
-const BODY = [
+const BODY: Segment[] = [
   ['Head', 'HeadTop_End', 0.095, 0.085, 2, 0.35],
   ['Neck', 'Head', 0.062, 0.062, 1],
   ['Spine1', 'Neck', 0.135, 0.115, 3],
   ['Hips', 'Spine1', 0.135, 0.125, 3],
 ]
-const LIMB = [
+const LIMB: Segment[] = [
   ['Shoulder', 'Arm', 0.07, 0.066, 2],
   ['Arm', 'ForeArm', 0.056, 0.045, 3],
   ['ForeArm', 'Hand', 0.044, 0.036, 3],
@@ -42,10 +45,15 @@ const DENT = 0.02,
   OUT = 0.06
 
 export class Balls {
-  constructor(player, big = 1) {
+  declare xyz: Float32Array
+  declare core: number
+  declare list: Contact[]
+  declare past?: string[] | null
+  declare p: Pick<Player, 'index' | 'P'>
+  constructor(player: Balls['p'], big = 1) {
     this.p = player
     const ix = player.index,
-      add = (a, b, r0, r1, n, up = 0) => {
+      add = (a: string, b: string, r0: number, r1: number, n: number, up = 0) => {
         const i = ix.get(a),
           j = ix.get(b)
         if (i === undefined || j === undefined) return
@@ -60,10 +68,10 @@ export class Balls {
     for (const s of ['Left', 'Right']) for (const [a, b, ...r] of LIMB) add(s + a, s + b, ...r)
     this.xyz = new Float32Array(this.list.length * 4)
   }
-  put(x, face) {
+  put(x: number, face: number): this {
     const P = this.p.P,
       o = this.xyz
-    this.list.forEach(([i, j, t, r], k) => {
+    this.list.forEach(([i, j, t, r], k: number) => {
       const a = P[i],
         b = P[j]
       k *= 4
@@ -76,7 +84,7 @@ export class Balls {
   }
 }
 
-export function press(a, b, dir) {
+export function press(a: Balls, b: Balls, dir: number): number {
   const A = a.xyz,
     B = b.xyz,
     ca = a.core * 4,
@@ -99,16 +107,23 @@ export function press(a, b, dir) {
     }
   return most
 }
-export function gap(a, b, dir, only, deep = 0.75, n = b.list.length) {
+export function gap(
+  a: Balls,
+  b: Balls,
+  dir: number,
+  only: string[],
+  deep = 0.75,
+  n = b.list.length,
+): { gap: number; at: Vec3 | null } {
   const A = a.xyz,
     B = b.xyz,
     end = n * 4
   let best = Infinity,
-    at = null
+    at: Vec3 | null = null
   for (let i = 0; i < A.length; i += 4) {
     if (!only.includes(a.list[i / 4][4])) continue
     for (let j = 0; j < end; j += 4) {
-      const r = A[i + 3] + B[j + 3] * 1.0,
+      const r = A[i + 3] + B[j + 3],
         y = A[i + 1] - B[j + 1],
         z = (A[i + 2] - B[j + 2]) * deep,
         h = r * r - y * y - z * z
@@ -125,11 +140,11 @@ export function gap(a, b, dir, only, deep = 0.75, n = b.list.length) {
 
 export const BACK = 0.05
 
-export function nearest(a, b, dir, strikes) {
+export function nearest(a: Balls, b: Balls, dir: number, strikes: string[]): Target | null {
   const A = a.xyz,
     B = b.xyz
   let best = Infinity,
-    out = null
+    out: Target | null = null
   for (let i = 0; i < A.length; i += 4) {
     if (!strikes.includes(a.list[i / 4][4])) continue
     for (let j = 0; j < B.length; j += 4) {
@@ -150,15 +165,15 @@ export function nearest(a, b, dir, strikes) {
   return out
 }
 
-export function reached(b, dir) {
+export function reached(b: Balls, dir: number): Vec3 | null {
   const B = b.xyz
-  let at = null
+  let at: Vec3 | null = null
   for (let i = 0; i < B.length; i += 4)
     if (/Foot$/.test(b.list[i / 4][4]) && (!at || (B[i] - at[0]) * dir < 0)) at = [B[i], B[i + 1], B[i + 2]]
   return at
 }
 
-export function room(a, b, dir, strikes, n = b.list.length) {
+export function room(a: Balls, b: Balls, dir: number, strikes: string[], n = b.list.length): number {
   const A = a.xyz,
     B = b.xyz,
     end = n * 4
@@ -178,12 +193,18 @@ export function room(a, b, dir, strikes, n = b.list.length) {
   return best
 }
 
-export const split = (share, at, dir, edge) => {
-  const wall = (i) => Math.abs(at[i]) > edge - 0.02 && Math.sign(at[i]) === (i ? dir : -dir)
+export const split = (share: number[], at: number[], dir: number, edge: number): number[] => {
+  const wall = (i: number) => Math.abs(at[i]) > edge - 0.02 && Math.sign(at[i]) === (i ? dir : -dir)
   return wall(1) ? [1, 0] : wall(0) ? [0, 1] : share
 }
 
 export class Apart {
+  declare land: number[]
+  declare off: number[]
+  declare reach: number[]
+  declare lift: number[]
+  declare going: boolean[]
+  declare ahead: boolean[]
   constructor() {
     this.off = [0, 0]
     this.reach = [0, 0]
@@ -192,14 +213,14 @@ export class Apart {
     this.ahead = [false, false]
     this.land = [Infinity, Infinity]
   }
-  clear() {
+  clear(): void {
     this.off.fill(0)
     this.reach.fill(0)
     this.lift.fill(0)
     this.going.fill(false)
     this.ahead.fill(false)
   }
-  fade(df) {
+  fade(df: number): void {
     for (let i = 0; i < 2; i++) {
       if (!this.ahead[i]) this.off[i] *= Math.exp(-0.13 * df)
       if (this.going[i]) continue
@@ -208,10 +229,10 @@ export class Apart {
       this.lift[i] *= Math.max(0, Math.min(Math.exp(-0.12 * df), 1 - df / this.land[i]))
     }
   }
-  solve(x, face, balls, share, df, edge) {
+  solve(x: number[], face: number[], balls: Balls[], share: number[], df: number, edge: number): number[] {
     const dir = x[1] >= x[0] ? 1 : -1
     this.fade(df)
-    const at = (i) => x[i] + this.off[i] + this.reach[i]
+    const at = (i: number) => x[i] + this.off[i] + this.reach[i]
     balls[0].put(at(0), face[0])
     balls[1].put(at(1), face[1])
     const most = press(balls[0], balls[1], dir)
@@ -223,7 +244,7 @@ export class Apart {
     }
     return [at(0), at(1)]
   }
-  freeze(x, face, balls, attacking, lying, edge) {
+  freeze(x: number[], face: number[], balls: Balls[], attacking: boolean[], lying: boolean[], edge: number): number[] {
     const at = x.map((v, i) => v + this.off[i] + this.reach[i])
     if (lying[0] && lying[1]) return at
     balls.forEach((b, i) => b.put(at[i], face[i]))
@@ -239,7 +260,7 @@ export class Apart {
     const shift = this.out(at, balls, share, edge)
     return at.map((v, i) => v + shift[i])
   }
-  out(x, balls, share, edge) {
+  out(x: number[], balls: Balls[], share: number[], edge: number): number[] {
     const dir = x[1] >= x[0] ? 1 : -1,
       most = press(balls[0], balls[1], dir) - DENT
     if (most <= 0) return [0, 0]
@@ -250,8 +271,7 @@ export class Apart {
     this.off[1] += way[1]
     return way
   }
-  high(i, y) {
+  high(i: number, y: number): number {
     return y > 0 ? Math.max(0.001, y + this.lift[i]) : y
   }
 }
-export { clamp }
