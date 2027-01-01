@@ -61,7 +61,7 @@ export function sash(b: Builder, { x, width }: CoachWindow, paint: number, low: 
   }
   const divisions = low ? 4 : 8
   for (let i = 0; i < divisions; i++) {
-    const tint = [0x82512d, 0x254748, 0x512b20, 0x995723][(i * 3) % 4]
+    const tint = [0x6e4a2c, 0x2c4446, 0x4e2c22, 0x7d5a30][(i * 3) % 4]
     const left = i / divisions
     sheet('lens', tint, width / divisions, 0.22, 3, 1, (u, v) => {
       const t = left + u / divisions

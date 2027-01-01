@@ -1,6 +1,7 @@
 import type { Post } from '../../view/post.ts'
 import type { Stage, Lights } from '../options.ts'
 import * as T from 'three'
+import { SUN } from './sun.ts'
 
 interface Daylight {
   lights: Lights
@@ -28,7 +29,10 @@ export function daylight(group: T.Group, low: boolean): Daylight {
     lights,
     update(hot: number, cool: number, rim: number) {
       key.target.position.set(0, 0.87, 0)
-      key.position.set(-0.72564, 0.58269, 0.36595).multiplyScalar(14).add(key.target.position)
+      key.position
+        .set(...SUN)
+        .multiplyScalar(14)
+        .add(key.target.position)
       key.intensity = 5.65 * hot
       moon.intensity = 0.63 * cool * rim
       door.intensity = 1.17 * hot * rim

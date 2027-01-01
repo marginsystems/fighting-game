@@ -9,13 +9,11 @@ type Rect = [number, number, number, number]
 export type Finish = keyof Finishes
 
 function recess(mat: Finish, y: number, z: number) {
-  if (mat === 'pane' || mat === 'lens' || y < 0.84 || y > 2.64) return 1
+  if (mat === 'pane' || mat === 'lens' || mat === 'vista' || y < 0.84 || y > 2.64) return 1
   const { smoothstep } = THREE.MathUtils
   const eave = 1 - 0.63 * smoothstep(y, 2.33, 2.63)
-  if (z >= 1.33) return eave
-  const reveal = 0.31 + 0.69 * smoothstep(z, 0.71, 1.38)
-  const shadow = 1 - 0.64 * smoothstep(y, 1.55, 2.13)
-  return eave * reveal * shadow
+  if (z >= 1.33 || z < 1.305) return z < 1.305 ? 1 : eave
+  return eave * 0.8
 }
 
 export interface Builder {
@@ -99,7 +97,8 @@ export function builder(group: THREE.Group, materials: Finishes): Builder {
         const exposure = shade * recess(mat, y, z)
         rgb.push(tint.r * exposure, tint.g * exposure, tint.b * exposure)
         if (mat === 'pane') rgb.push(opacity)
-        if (rect) uv.push((rect[0] + tu * rect[2]) / 1024, 1 - (rect[1] + (1 - tv) * rect[3]) / 256)
+        if (mat === 'vista') uv.push(tu, tv)
+        else if (rect) uv.push((rect[0] + tu * rect[2]) / 1024, 1 - (rect[1] + (1 - tv) * rect[3]) / 256)
         else uv.push((u * w + (base % 19) * 0.15) / tile, (v * h + (base % 23) * 0.09) / tile)
         if (i && j) {
           const a = base + (j - 1) * (cols + 1) + i - 1,

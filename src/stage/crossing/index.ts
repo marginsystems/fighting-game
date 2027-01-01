@@ -2,6 +2,7 @@ import type { Stage, StageFrame, StageOptions } from '../options.ts'
 import { change, disposeGroup, disposeLighting, flashesAt, stageMood, tune } from '../frame.ts'
 import { clamp } from '../../math.ts'
 import { loadPassengers, passengers } from './passengers.ts'
+import { cabinLight } from './cabinLight.ts'
 import { daylight, focusPull } from './daylight.ts'
 import { deckLight } from './deckLight.ts'
 import { createRoute } from './route.ts'
@@ -13,6 +14,7 @@ import { createExpress } from './express.ts'
 import { createFreight } from './freight.ts'
 import { createBridge } from './bridge.ts'
 import { createCanyon } from './canyon.ts'
+import { boulders } from './canyon-talus.ts'
 import { createWind } from './wind.ts'
 
 const moods = {
@@ -25,7 +27,7 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
   const low = quality === 'low' || !!globalThis.matchMedia?.('(pointer: coarse)').matches
   const group = new T.Group()
   group.name = 'The Crossing'
-  const [{ textures, bake, raw, wood, metal, rock }, riders] = await Promise.all([
+  const [{ textures, bake, raw, cabin: glow, boulders: stones, wood, metal, rock }, riders] = await Promise.all([
     loadCrossing(renderer, low),
     loadPassengers(low),
   ])
@@ -41,18 +43,20 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
   }
   const pmrem = sky(group, renderer, textures.sky, uniforms)
   const opts = { low, wood, metal, rock, blue: uniforms.blue, gain: uniforms.gain }
+  const indoors = cabinLight(glow, uniforms)
+  indoors.cabinPhoto.value = textures.sky
   const freight = createFreight(opts),
-    express = createExpress(opts),
+    express = createExpress({ ...opts, cabin: indoors }),
     bridge = createBridge(opts)
   deckLight(freight.deck, textures, uniforms)
-  const canyon = createCanyon(opts),
+  const canyon = createCanyon({ ...opts, sunlight: uniforms.sunlight, rocks: boulders(stones, low) }),
     route = createRoute()
   group.add(freight.group, express, bridge.group, canyon.group)
   const wind = createWind({ group, ...opts })
   const sun = daylight(group, low),
     lights = sun.lights,
     focus = focusPull(low)
-  const cabin = passengers(express, riders, uniforms)
+  const cabin = passengers(express, renderer, riders, indoors)
   const lighting = stageMood(moods),
     now = lighting.now
   const settings = { dust: 0.78, wind: 0.75, speed: 0.72, sun: 1 },
@@ -94,6 +98,7 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
       sun.update(hot, cool, now.rim)
       const a = fighters[0],
         b = fighters[1]
+      indoors.cabinTravel.value = distance
       cabin.update(dt, ((a?.x ?? 0) + (b?.x ?? 0)) * 0.5, 1.2 + Math.max(a?.y ?? 0, b?.y ?? 0))
       for (let i = 0; i < 2; i++) {
         const f = fighters[i]
@@ -144,6 +149,7 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
       group.removeFromParent()
       disposeGroup(group)
       cabin.dispose()
+      indoors.cabinField.value.dispose()
       disposeLighting(textures, lights)
       wind.dispose()
       light.dispose()

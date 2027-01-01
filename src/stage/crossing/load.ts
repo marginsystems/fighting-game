@@ -15,6 +15,8 @@ interface CrossingFiles {
   textures: Record<string, THREE.Texture>
   bake: Bake
   raw: ArrayBuffer
+  cabin: ArrayBuffer
+  boulders: ArrayBuffer
   wood: SurfaceMaps
   metal: SurfaceMaps
   rock: SurfaceMaps
@@ -27,9 +29,11 @@ export async function loadCrossing(renderer: Device, simple: boolean): Promise<C
     return r
   }
   const suffix = simple ? '-s.webp' : '.webp'
-  const [bake, raw] = await Promise.all([
+  const [bake, raw, cabin, boulders] = await Promise.all([
     get(root + 'bake.json').then(async (r) => readBake(await r.json())),
     get(root + 'field.bin').then((r) => r.arrayBuffer()),
+    get(root + 'cabin.bin').then((r) => r.arrayBuffer()),
+    get(root + 'boulders.bin').then((r) => r.arrayBuffer()),
     ...['light-sky', 'light-warm'].map((k) => image(k, root + k + suffix)),
     ...['rock', 'wood', 'metal'].flatMap((k) =>
       ['', '-n', '-arm'].map((part) => image(k + part, root + k + part + suffix, !part, true)),
@@ -39,7 +43,7 @@ export async function loadCrossing(renderer: Device, simple: boolean): Promise<C
   function pbr(name: string) {
     return { map: textures[name], normalMap: textures[name + '-n'], roughnessMap: textures[name + '-arm'] }
   }
-  return { textures, bake, raw, wood: pbr('wood'), metal: pbr('metal'), rock: pbr('rock') }
+  return { textures, bake, raw, cabin, boulders, wood: pbr('wood'), metal: pbr('metal'), rock: pbr('rock') }
 }
 
 export function sky(

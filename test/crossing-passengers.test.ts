@@ -4,13 +4,16 @@ import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { createExpress } from '../src/stage/crossing/express.ts'
 import { coachWindows, carLength } from '../src/stage/crossing/coachLayout.ts'
-import { passengerRig } from '../src/stage/crossing/passengerRig.ts'
+import { CAST, passengerRig } from '../src/stage/crossing/passengerRig.ts'
+import { inflate } from '../src/stage/crossing/passengerFile.ts'
 import { seating } from '../src/stage/crossing/seating.ts'
 import { passengerMotion } from '../src/stage/crossing/passengerMotion.ts'
 import { createWind } from '../src/stage/crossing/wind.ts'
 
 const read = (key: string) =>
-  new Uint8Array(readFileSync(new URL('../public/stage/' + key + '.bin', import.meta.url))).buffer
+  inflate(new Uint8Array(readFileSync(new URL('../public/crossing/rider-' + key + '.bin', import.meta.url))).buffer)
+const full = passengerRig(await Promise.all(CAST.map((c) => read(c))))
+const light = passengerRig(await Promise.all(CAST.map((c) => read(c + '-s'))))
 
 for (const low of [false, true]) {
   test('coach windows open onto the passenger seats, low=' + low, () => {
@@ -40,16 +43,16 @@ for (const low of [false, true]) {
     }
   })
   test('travellers follow the bout, respond to a slam and return to their seats, low=' + low, () => {
-    const rig = passengerRig(read('crowd'), low ? null : read('crowd_near'))
+    const rig = low ? light : full
     const people = seating(rig)
-    assert.equal(new Set(people.map((p) => p.type)).size, 5)
+    assert.equal(new Set(people.map((p) => p.type)).size, CAST.length)
     assert.ok(new Set(people.map((p) => p.idle.name)).size >= 4)
     const a = passengerMotion(rig, people),
       b = passengerMotion(rig, people)
     const bone = (p: number, j: number) =>
-      new T.Matrix4().fromArray(a.texture.image.data, (p * rig.count + j) * 16).transpose()
+      new T.Matrix4().fromArray(a.texture.image.data, (p * a.stride + j) * 16).transpose()
     const seat = people.reduce((prev, p) => (Math.abs(p.x - 38) < Math.abs(prev.x - 38) ? p : prev))
-    const head = () => rig.joints[seat.type][rig.head].clone().applyMatrix4(bone(seat.index, rig.head))
+    const head = () => rig.models[seat.type].joints[rig.head].clone().applyMatrix4(bone(seat.index, rig.head))
     a.update(0, -38)
     const before = head()
     assert.ok(before.y > 1.33 && before.y < 1.92)
@@ -66,7 +69,7 @@ for (const low of [false, true]) {
       previous = pos
     }
     assert.ok(!initial.equals(bone(seat.index, rig.head)))
-    const wrist = (seat.index * rig.count + 9) * 16
+    const wrist = (seat.index * a.stride + 9) * 16
     const delta = Array.from(a.texture.image.data.slice(wrist, wrist + 12)).some(
       (v, i) => Math.abs(v - b.texture.image.data[wrist + i]) > 0.001,
     )
@@ -103,10 +106,10 @@ for (const low of [false, true]) {
 }
 
 test('every seat stays continuous as the passenger flinches and settles', () => {
-  const rig = passengerRig(read('crowd'), read('crowd_near'))
+  const rig = full
   for (const person of seating(rig)) {
     const clip = passengerMotion(rig, [{ ...person, index: 0 }])
-    const skull = rig.joints[person.type][rig.head]
+    const skull = rig.models[person.type].joints[rig.head]
     const matrix = new T.Matrix4()
     const point = () => skull.clone().applyMatrix4(matrix.fromArray(clip.texture.image.data, rig.head * 16).transpose())
     clip.update(0, -person.x)
@@ -126,20 +129,21 @@ test('every seat stays continuous as the passenger flinches and settles', () => 
 })
 
 test('a speaking passenger leaves room for a neighbour with folded arms', () => {
-  const rig = passengerRig(read('crowd'), read('crowd_near'))
+  const rig = full
   const seats = seating(rig)
-  const hand = [9, 13, ...Array.from({ length: rig.count - 22 }, (_, i) => i + 22)]
+  const hand = rig.names.flatMap((name, j) => (/^(hand|index|middle|ring|pinky|thumb)_/.test(name) ? [j] : []))
+  assert.equal(hand.length, 32)
   const matrix = new T.Matrix4()
   let pairs = 0
   for (const [k, left] of seats.entries()) {
     const right = seats[k + 1]
-    if (!right || right.x - left.x >= 1) continue
+    if (!right || left.partner !== right.index) continue
     pairs++
     const people = [left, right].map((p, index) => ({ ...p, index }))
     const motion = passengerMotion(rig, people)
     const at = (row: number, joint: number) => {
-      matrix.fromArray(motion.texture.image.data, (row * rig.count + joint) * 16).transpose()
-      return rig.joints[people[row].type][joint].clone().applyMatrix4(matrix)
+      matrix.fromArray(motion.texture.image.data, (row * motion.stride + joint) * 16).transpose()
+      return rig.models[people[row].type].joints[joint].clone().applyMatrix4(matrix)
     }
     for (let i = 0; i < 142; i++) {
       motion.update(1 / 30, -left.x)

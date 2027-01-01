@@ -1,101 +1,84 @@
-import {
-  BufferAttribute,
-  Color,
-  Group,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  TextureLoader,
-} from 'three'
-import type { Texture } from 'three'
-import { passengerRig } from './passengerRig.ts'
-import type { Model, PassengerRig } from './passengerRig.ts'
-import { passengerLight } from './passengerLight.ts'
-import type { CabinLight } from './passengerLight.ts'
+import * as T from 'three'
+import { instances } from '../frame.ts'
+import { sunWay } from './sun.ts'
+import type { CabinUniforms } from './cabinLight.ts'
+import { CAST, passengerRig } from './passengerRig.ts'
+import type { BodyMesh, PassengerRig } from './passengerRig.ts'
+import { passengerLight, shapeTexture } from './passengerLight.ts'
+import type { Shared, Skin } from './passengerLight.ts'
+import { inflate } from './passengerFile.ts'
 import { seating } from './seating.ts'
 import type { Traveller } from './seating.ts'
 import { passengerMotion } from './passengerMotion.ts'
-import { hats } from './passengerHats.ts'
 
 const base = import.meta.env?.BASE_URL || './'
-const visible = new Set([0, 1, 2, 3, 4, 9, 10, 14])
+const root = base + 'crossing/'
 
 interface PassengerFiles {
   rig: PassengerRig
-  maps: Record<string, Texture>
-}
-export async function loadPassengers(low: boolean): Promise<PassengerFiles> {
-  const root = base + 'stage/'
-  const loader = new TextureLoader()
-  const maps: Record<string, Texture> = {}
-  async function portrait(key: string) {
-    const t = await loader.loadAsync((low ? base + 'phone/' : root) + 'crowd_' + key + '.webp')
-    t.flipY = false
-    if (key === 'color') t.colorSpace = 'srgb'
-    t.anisotropy = 4
-    maps[key] = t
-  }
-  async function read(name: string) {
-    const res = await fetch(root + name + '.bin')
-    if (!res.ok) throw Error('Passenger asset unavailable ' + name)
-    return res.arrayBuffer()
-  }
-  const [source, detail] = await Promise.all([
-    read('crowd'),
-    low ? null : read('crowd_near'),
-    ...['color', 'normal', 'mask'].map(portrait),
-  ])
-  return { rig: passengerRig(source, detail), maps }
+  skins: Skin[]
+  strands: T.Texture
+  low: boolean
 }
 
-function body(model: Model, seats: Traveller[]) {
-  const g = new InstancedBufferGeometry()
-  const { vertices, uv, bones, weights, part, index } = model
-  let crown = 0
-  for (let j = 0; j < part.length; j++) if (part[j] === 0) crown = Math.max(crown, vertices[3 * j + 1])
-  const faces = []
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i],
-      b = index[i + 1],
-      c = index[i + 2]
-    if (visible.has(part[a]) && visible.has(part[b]) && visible.has(part[c])) faces.push(a, b, c)
+async function read(name: string) {
+  const res = await fetch(root + name)
+  if (!res.ok) throw Error('Passenger asset unavailable ' + name)
+  return res.arrayBuffer()
+}
+
+export async function loadPassengers(low: boolean): Promise<PassengerFiles> {
+  const loader = new T.TextureLoader()
+  const tail = low ? '-s' : ''
+  const picture = async (name: string, srgb = false) => {
+    const t = await loader.loadAsync(root + name + tail + '.webp')
+    t.flipY = false
+    if (srgb) t.colorSpace = T.SRGBColorSpace
+    t.anisotropy = 8
+    return t
   }
-  g.setIndex(faces)
-  g.setAttribute('position', new BufferAttribute(vertices, 3))
-  g.setAttribute('uv', new BufferAttribute(uv, 2, true))
-  g.setAttribute('bones', new BufferAttribute(bones, 4))
-  g.setAttribute('weights', new BufferAttribute(weights, 4, true))
-  g.setAttribute('part', new BufferAttribute(part, 1))
-  const streams: { attribute: InstancedBufferAttribute; values: Float32Array }[] = []
-  const attr = (key: string, width: number, get: (p: Traveller) => number[]) => {
-    const values = new Float32Array(seats.flatMap(get))
-    const attribute = new InstancedBufferAttribute(values.slice(), width)
-    streams.push({ attribute, values })
-    g.setAttribute(key, attribute)
-  }
-  attr('row', 1, (p) => [p.index])
-  attr('crown', 1, () => [crown])
-  attr('skin', 4, (p) => [...new Color(p.skin).toArray(), p.timing])
-  attr('coat', 4, (p) => [...new Color(p.coat).toArray(), p.timing])
-  attr('locks', 4, (p) => [...new Color(p.hair).toArray(), Number(p.hat)])
-  let start = -1
-  let stop = -1
-  function windowAt(tail: number) {
-    let a = 0
-    while (a < seats.length && seats[a].x + tail <= -24) a++
-    let b = a
-    while (b < seats.length && seats[b].x + tail < 24) b++
-    if (a === start && b === stop) return
-    start = a
-    stop = b
-    g.instanceCount = b - a
-    if (!g.instanceCount) return
-    for (const { attribute, values } of streams) {
-      attribute.array.set(values.subarray(a * attribute.itemSize, b * attribute.itemSize))
-      attribute.needsUpdate = true
-    }
-  }
-  return { g, crown, windowAt }
+  const [files, skins, strands] = await Promise.all([
+    Promise.all(CAST.map(async (c) => inflate(await read(`rider-${c}${tail}.bin`)))),
+    Promise.all(
+      CAST.map(async (c) => {
+        const [colour, relief, finish] = await Promise.all([
+          picture(`rider-${c}`, true),
+          picture(`rider-${c}-n`),
+          picture(`rider-${c}-orm`),
+        ])
+        return { colour, relief, finish }
+      }),
+    ),
+    picture('rider-strands'),
+  ])
+  return { rig: passengerRig(files), skins, strands, low }
+}
+
+function geometry(m: BodyMesh) {
+  const g = new T.BufferGeometry()
+  g.setIndex(new T.BufferAttribute(m.index, 1))
+  g.setAttribute('position', new T.BufferAttribute(m.position, 3))
+  g.setAttribute('facing', new T.BufferAttribute(m.normal, 4, true))
+  g.setAttribute('along', new T.BufferAttribute(m.tangent, 4, true))
+  g.setAttribute('uv', new T.BufferAttribute(m.uv, 2, true))
+  g.setAttribute('bones', new T.BufferAttribute(m.joints, 4))
+  g.setAttribute('weights', new T.BufferAttribute(m.weights, 4, true))
+  g.setAttribute('extra', new T.BufferAttribute(m.extra, 4, true))
+  g.setAttribute('slot', new T.BufferAttribute(m.slot, 1))
+  return g
+}
+
+export function reach(x: number, z: number, into: T.Sphere): T.Sphere {
+  const throwX = (-sunWay.x / sunWay.z) * 0.5
+  into.center.set(x + throwX, 1.4, z)
+  into.radius = 0.9 + Math.abs(throwX)
+  return into
+}
+
+interface Batch {
+  seats: Traveller[]
+  rows: T.InstancedBufferAttribute
+  parts: T.InstancedBufferGeometry[]
 }
 
 interface Passengers {
@@ -104,47 +87,169 @@ interface Passengers {
   reset: () => void
   dispose(): void
 }
-export function passengers(train: Group, { maps, rig }: PassengerFiles, light: CabinLight): Passengers {
+
+export function passengers(
+  train: T.Group,
+  renderer: T.WebGLRenderer,
+  { rig, skins, strands, low }: PassengerFiles,
+  cabin: CabinUniforms,
+): Passengers {
   const seats = seating(rig)
-  const group = new Group()
+  const group = new T.Group()
   group.name = 'Sunwake passengers'
   train.add(group)
   const motion = passengerMotion(rig, seats)
-  const material = passengerLight(motion.texture, maps, light)
-  const batches: ((tail: number) => void)[] = []
-  const crowns: number[] = []
-  for (const [type, model] of rig.models.entries()) {
-    const { g, crown, windowAt } = body(
-      model,
-      seats.filter((p) => p.type === type),
-    )
-    crowns.push(crown)
-    const mesh = new Mesh(g, material)
-    mesh.name = 'Travellers ' + model.name
-    mesh.frustumCulled = false
-    group.add(mesh)
-    batches.push((tail) => {
-      windowAt(tail)
-      mesh.visible = g.instanceCount > 0
-    })
+  const shared: Shared = {
+    poses: { value: motion.texture },
+    strands: { value: strands },
+    extraAt: { value: rig.count * 4 },
+    origin: { value: new T.Vector3() },
   }
-  const hatsAt = hats(group, seats, crowns, rig, motion.texture.image.data)
-  return {
-    update(dt: number, focus: number, height: number) {
-      motion.update(dt, train.position.x, focus, height)
-      group.visible = train.position.x < 19 && train.position.x > -126
-      if (group.visible) {
-        for (const updateBatch of batches) updateBatch(train.position.x)
-        hatsAt(train.position.x)
+  const casters = new T.Scene()
+  const owned: { dispose(): void }[] = [motion.texture, strands]
+  const batches: Batch[] = []
+  const part = (g: T.InstancedBufferGeometry, mat: T.Material, name: string, into: T.Object3D, order = 0) => {
+    const mesh = new T.Mesh(g, mat)
+    mesh.name = name
+    mesh.frustumCulled = false
+    mesh.renderOrder = order
+    into.add(mesh)
+    owned.push(g, mat)
+    return mesh
+  }
+  for (const [type, model] of rig.models.entries()) {
+    const mine = seats.filter((p) => p.type === type)
+    const skin = skins[type]
+    owned.push(skin.colour, skin.relief, skin.finish)
+    if (!mine.length) continue
+    const shapes = shapeTexture(model)
+    owned.push(shapes)
+    const looks = passengerLight(model, skin, shapes, shared, cabin, low)
+    const whole = geometry(model.mesh)
+    const rows = new T.InstancedBufferAttribute(new Float32Array(mine.map((p) => p.index)), 1)
+    rows.setUsage(T.DynamicDrawUsage)
+    const make = () => {
+      const g = instances(whole)
+      g.setAttribute('row', rows)
+      g.instanceCount = 1
+      return g
+    }
+    const body = make(),
+      veil = make()
+    veil.setDrawRange(model.mesh.solid * 3, model.mesh.index.length - model.mesh.solid * 3)
+    part(body, looks.solid, 'Travellers ' + model.name, group)
+    part(veil, looks.veil, 'Travellers ' + model.name + ' hair', group, -2)
+    part(body, looks.cast, 'Shade ' + model.name, casters)
+    batches.push({ seats: mine, rows, parts: [body, veil] })
+  }
+
+  const size = low ? new T.Vector2(1024, 512) : new T.Vector2(4096, 1024)
+  const shade = new T.WebGLRenderTarget(size.x, size.y, {
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
+    generateMipmaps: false,
+    depthBuffer: true,
+  })
+  cabin.cabinShade.value = shade.texture
+  owned.push(shade)
+  const eye = new T.OrthographicCamera()
+  const view = new T.Frustum(),
+    m4 = new T.Matrix4(),
+    ball = new T.Sphere(new T.Vector3(), 0.75),
+    box = new T.Box3(),
+    corner = new T.Vector3(),
+    kept = new T.Color(),
+    mid = new T.Vector3()
+
+  function fit(from: number, to: number) {
+    mid.set((from + to) / 2, 1.4, 0.8)
+    eye.position.copy(mid).addScaledVector(sunWay, 10)
+    eye.up.set(0, 1, 0)
+    eye.lookAt(mid)
+    eye.updateMatrixWorld()
+    box.makeEmpty()
+    for (const x of [from, to])
+      for (const y of [0.8, 2.05])
+        for (const z of [0.3, 1.3]) box.expandByPoint(corner.set(x, y, z).applyMatrix4(eye.matrixWorldInverse))
+    const texel = Math.max(box.max.x - box.min.x, 2.5) / size.x
+    eye.left = (box.min.x + box.max.x - texel * size.x) / 2
+    eye.right = eye.left + texel * size.x
+    eye.bottom = box.min.y
+    eye.top = box.max.y
+    eye.near = -box.max.z - 0.5
+    eye.far = -box.min.z + 3
+    eye.updateProjectionMatrix()
+    cabin.cabinShadeAt.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
+    const spread = 0.0016 / texel
+    cabin.cabinShadeTexel.value.set(spread / size.x, 0.0016 / (eye.top - eye.bottom), 0.004 / (eye.far - eye.near), 1)
+  }
+
+  function draw(camera: T.Camera) {
+    train.updateWorldMatrix(true, false)
+    const o = shared.origin.value.setFromMatrixPosition(train.matrixWorld)
+    cabin.cabinTail.value = o.x
+    view.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    let from = Infinity,
+      to = -Infinity
+    for (const b of batches) {
+      let n = 0
+      for (const p of b.seats) {
+        if (Math.abs(p.x + o.x) >= 24) continue
+        if (!view.intersectsSphere(reach(p.x + o.x, p.z + o.z, ball))) continue
+        b.rows.setX(n++, p.index)
+        from = Math.min(from, p.x - 0.7)
+        to = Math.max(to, p.x + 0.7)
       }
+      b.rows.needsUpdate = true
+      for (const g of b.parts) g.instanceCount = n
+    }
+    if (from > to) {
+      cabin.cabinShadeAt.value.makeScale(0, 0, 0).setPosition(0, 0, 9)
+      return
+    }
+    fit(from, to)
+    const was = renderer.getRenderTarget(),
+      auto = renderer.autoClear,
+      shadows = renderer.shadowMap.autoUpdate,
+      alpha = renderer.getClearAlpha()
+    renderer.getClearColor(kept)
+    try {
+      renderer.shadowMap.autoUpdate = false
+      renderer.autoClear = false
+      renderer.setRenderTarget(shade)
+      renderer.setClearColor(0xffffff, 1)
+      renderer.clear()
+      renderer.render(casters, eye)
+    } finally {
+      renderer.setRenderTarget(was)
+      renderer.setClearColor(kept, alpha)
+      renderer.autoClear = auto
+      renderer.shadowMap.autoUpdate = shadows
+    }
+  }
+
+  const hook = new T.Mesh(
+    new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)),
+    new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }),
+  )
+  hook.name = 'Passenger shade'
+  hook.frustumCulled = false
+  hook.renderOrder = -1000
+  hook.onBeforeRender = (_r, _s, camera) => draw(camera)
+  group.add(hook)
+
+  return {
+    update(dt, focus, height) {
+      motion.update(dt, train.position.x, focus, height)
+      cabin.cabinTail.value = train.position.x
+      group.visible = seats.some((p) => Math.abs(p.x + train.position.x) < 24)
     },
-    startle(x: number, power: number) {
+    startle(x, power) {
       motion.startle(train.position.x, x, power)
     },
     reset: motion.reset,
     dispose() {
-      motion.texture.dispose()
-      for (const t of Object.values(maps)) t.dispose()
+      for (const o of owned) o.dispose()
     },
   }
 }

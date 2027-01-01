@@ -84,7 +84,7 @@ export function createWind({ group, low, blue, gain }: WindOptions): Wind {
           #ifdef PLUME
             size=vec2(4.3+3.*seed.w,.64+seed.y*1.42);
             if(seed.z<.17){z=seed.w*2.-1.;y=.07+.1*wave;size*=vec2(.81,.28);}
-            alpha*=.074+rush*.177;
+            alpha*=.05+rush*.13;
           #else
             z=1.44-seed.y*6.;
             y=seed.w*seed.w*3.+.09+wave*.065;
@@ -105,10 +105,10 @@ export function createWind({ group, low, blue, gain }: WindOptions): Wind {
         void main(){
           #ifdef PLUME
             float a=texture2D(cloud,st).a;
-            vec3 tint=vec3(1.04,.52,.204);
+            vec3 tint=vec3(.86,.6,.42);
           #else
             float a=sin(st.x*3.14159);
-            vec3 tint=vec3(2.9,1.84,.85);
+            vec3 tint=vec3(2.2,1.7,1.1);
           #endif
           gl_FragColor=vec4(tint*blue*gain,a*alpha*density);
         }`,
@@ -157,7 +157,7 @@ export function createWind({ group, low, blue, gain }: WindOptions): Wind {
         p.visible = t < 1
         p.position.set(o.x + t * (o.vx - t * 5 * air.wind), 0.08 + o.vy * t, o.z)
         p.scale.set(o.size * (0.65 + 1.91 * t), o.size * (0.3 + 0.91 * t), 1)
-        p.material.color.setRGB(1.51, 0.93, 0.46).multiplyScalar(gain.value * blue.value)
+        p.material.color.setRGB(1.25, 0.95, 0.68).multiplyScalar(gain.value * blue.value)
         p.material.opacity = T.MathUtils.smoothstep(t, 0, 0.075) * (1 - t) ** 2 * air.dust
       }
     },

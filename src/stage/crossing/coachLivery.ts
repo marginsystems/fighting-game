@@ -2,23 +2,26 @@ import type { RailMaterials } from './deck-joinery.ts'
 import * as THREE from 'three'
 import type { MeshStandardMaterialParameters } from 'three'
 import { coachNames } from './coachLayout.ts'
+import type { CabinUniforms } from './cabinLight.ts'
+import { glaze, shadeCabin, vista } from './cabinShade.ts'
 
-const peacock = 0x0c5960
-export const red = 0xb73920
-export const cream = 0xc2b7a2
-export const brass = 0xc39764
-export const bronze = 0x825634
+const peacock = 0x0a4a58
+const oxblood = 0x6a1214
+export const red = 0x7a1a16
+export const cream = 0xb9b0a0
+export const brass = 0xb08a58
+export const bronze = 0x6e4c30
 export const iron = 0x373436
 export const shadow = 0x0c171b
 export const black = 0x1d1819
 
 const livery = [
-  { paint: peacock, belt: red, curtain: 0xb52516 },
-  { paint: 0x872017, belt: 0x01474a, curtain: 0x145753 },
-  { paint: 0x064347, belt: red, curtain: 0x9e1a12 },
-  { paint: 0x015343, belt: 0x983421, curtain: 0x892119 },
-  { paint: 0x8b2a1c, belt: 0x024748, curtain: 0x065050 },
-  { paint: peacock, belt: 0x922719, curtain: 0x862021 },
+  { paint: peacock, belt: oxblood, curtain: 0x6e1c1a },
+  { paint: oxblood, belt: 0x0a4250, curtain: 0x1d4a4c },
+  { paint: 0x0a3c46, belt: oxblood, curtain: 0x6a1e1a },
+  { paint: 0x0d4440, belt: 0x6a1c16, curtain: 0x7a5a34 },
+  { paint: 0x66181a, belt: 0x0a3a44, curtain: 0x1f4650 },
+  { paint: peacock, belt: 0x6a1a16, curtain: 0x64201c },
 ]
 
 interface Colours {
@@ -53,7 +56,7 @@ function lettering(low: boolean) {
   return map
 }
 
-export type CoachOptions = RailMaterials
+export type CoachOptions = RailMaterials & { cabin?: CabinUniforms }
 
 export interface Finishes {
   metal: THREE.MeshStandardMaterial
@@ -64,8 +67,9 @@ export interface Finishes {
   pane: THREE.MeshStandardMaterial
   signs: THREE.MeshStandardMaterial | null
   lens: THREE.MeshBasicMaterial
+  vista: THREE.ShaderMaterial
 }
-export function finishes({ metal, wood, low }: CoachOptions): Finishes {
+export function finishes({ metal, wood, low, cabin }: CoachOptions): Finishes {
   const map = lettering(low)
   const standard = (options: MeshStandardMaterialParameters) =>
     new THREE.MeshStandardMaterial({ vertexColors: true, ...options })
@@ -73,19 +77,19 @@ export function finishes({ metal, wood, low }: CoachOptions): Finishes {
     metal: standard({ ...metal, normalScale: new THREE.Vector2(0.34, 0.34), metalness: 0.5, roughness: 0.84 }),
     enamel: standard({
       ...metal,
-      normalScale: new THREE.Vector2(0.195, 0.195),
-      metalness: 0.26,
-      roughness: 0.49,
-      envMapIntensity: 0.46,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      metalness: 0.18,
+      roughness: 0.42,
+      envMapIntensity: 0.5,
     }),
     wood: standard({ ...wood, normalScale: new THREE.Vector2(0.44, 0.44), roughness: 0.9, envMapIntensity: 0.31 }),
     brass: standard({
       normalMap: metal.normalMap ?? null,
       roughnessMap: metal.roughnessMap ?? null,
       normalScale: new THREE.Vector2(0.086, 0.086),
-      metalness: 0.8,
-      roughness: 0.42,
-      envMapIntensity: 0.81,
+      metalness: 0.85,
+      roughness: 0.5,
+      envMapIntensity: 0.7,
     }),
     velvet: standard({ roughness: 0.98, envMapIntensity: 0.22 }),
     pane: standard({
@@ -101,7 +105,15 @@ export function finishes({ metal, wood, low }: CoachOptions): Finishes {
     }),
     signs: map && standard({ map, alphaTest: 0.35, emissiveMap: map, emissive: 0x442b13, roughness: 0.42 }),
     lens: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    vista: vista(cabin),
   }
   for (const [name, mat] of Object.entries(materials)) if (mat) mat.name = 'Express ' + name
+  if (cabin) {
+    for (const mat of [materials.metal, materials.enamel, materials.wood]) shadeCabin(mat, cabin, low, 'plain')
+    shadeCabin(materials.brass, cabin, low, 'patina')
+    shadeCabin(materials.velvet, cabin, low, 'weave')
+    Object.assign(materials.pane, { roughness: 0.12, envMapIntensity: 1, opacity: 1 })
+    glaze(materials.pane, cabin)
+  }
   return materials
 }

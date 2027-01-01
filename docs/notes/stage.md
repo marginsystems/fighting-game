@@ -89,25 +89,41 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `createCrossing` holds the fight lane still. Travel in metres drives the passing train, bridge and canyon. A slam or wall hit throws up dust and startles nearby travellers.
 - `route.ts` advances the tail by 0.44 m per metre travelled. The train wraps after 271 m of relative travel, with both ends out of view. `reveal` resets both the tail and the scenery for the same pass.
-- `load.ts` selects the surface maps and loads the Cycles field. The sky and its PMREM share a panorama and orientation. `daylight.ts` places the live lights and keeps the lens focused on the fight.
+- `load.ts` selects the surface maps and loads the Cycles fields. The sky and its PMREM share a panorama and orientation. `daylight.ts` places the live lights and keeps the lens focused on the fight.
+- `sun.ts` is the one sun for the deck, the cabin and the canyon. It keeps the elevation of the photograph (35.6°) and stands 36° off the front of the train. At the earlier 63° the light grazed the coach wall and never reached a face. Turning it means turning `sky.webp` and baking `field.bin`, the floor maps and `cabin.bin` again.
 
 ## src/stage/crossing/express.ts
 
 - `createExpress` assembles six 18 m coaches. `coachLayout.ts` gives the sashes, furnishings and travellers the same window centres and widths. The observation platform takes space in the first car.
 - `coachBuilder.ts` batches surfaces by finish within each coach so whole cars can leave the view. `coachLivery.ts` defines enamel, trim and lettering.
-- `coachFrame.ts` builds the canopy, chassis and observation deck. `coachSash.ts` frames the openings. `coachSalon.ts` places benches, curtains, lamps and rear windows behind them.
+- `coachFrame.ts` builds the canopy, chassis and observation deck. `coachSash.ts` frames the openings. `coachSalon.ts` places facing seats, a ledge with a small table, curtains, sconces and rear windows. Cups stand only where no hand rests.
+- `seatAt` shifts every compartment 7 cm away from the sun, so that the traveller on the left is not hidden behind the jamb shadow.
+
+## src/stage/crossing/cabinLight.ts
+
+- `cabin.bin` holds 8 × 8 × 12 probes for one bay, baked in Cycles at 256 samples. Each probe stores six directions of skylight and six of sun bounce as `sqrt(v / 4)`. Every bay reuses it, stretched to its width. `cabinMix` scales skylight, bounce and direct sun.
+- `cabinThrough` finds where a ray to the sun crosses the glass and tests the arched opening, the curtains and the transom bar. The transom lets light through, otherwise the beam ends below the faces.
+- `cabinCast` reads the shadow map that `passengers.ts` draws for the visible travellers, 4096 × 1024 on desktop and 1024 × 512 on phones, with depth packed in RGB.
+- `cabinShade.ts` replaces the outdoor light inside the coach (|z| < 1.305, y from 0.15 to 2.3), rolls off highlights outside, adds weave and patina, and draws the glass and the view through the rear windows.
 
 ## src/stage/crossing/passengers.ts
 
-- `passengerLayout.ts` checks the headers before binding the skeleton to the geometry. `passengerRig.ts` reads meshes, joints and moves from the shared crowd files. Desktop adds the near meshes. Keep their body order and joint counts aligned with the base rig.
-- `seating.ts` assigns empty bays, single travellers and pairs. All 59 travellers keep a stable pose texture row as the renderer selects nearby seats. The order along the train matters for culling.
-- `passengerMotion.ts` reduces the standing recoil to fit a seated passenger. The motion test checks every seat for head jumps over 5.6 cm in a sixtieth of a second. It samples the idle clips at individual phases, turns heads towards the fight and blends in a delayed reaction by distance from the impact. `passengerLight.ts` skins the instanced bodies and shades them in window and cabin light. `passengerHats.ts` follows the same head transforms.
+- Six travellers made for this stage, 35,000 to 42,000 triangles each on desktop and 12,000 to 15,000 on phones. Desktop always uses the full meshes. Colour and normal maps are 2048², the packed map 1024² (occlusion, roughness, dye mask).
+- `passengerFile.ts` unpacks the gzip files. Each stream is stored as differences, byte plane by byte plane; indices count back from the highest one seen. Positions are kept to 0.2 mm. Tangents are rebuilt on load. These files add about 6.5 MB, so `tools/build-budget.json` went from 125 to 130. `passengerRig.ts` checks the header. All six share 56 bones; the shader expects `Head` at index 5.
+- The fourth normal byte is the surface: 0 skin, 1 cloth, 2 leather, 3 eye, 4 hair, 5 mouth, 6 metal, 7 felt. Hair triangles follow the solid ones and are drawn twice, cut out and then blended.
+- `seating.ts` assigns empty bays, single travellers and 15 pairs. Each pair has a bond, two activities and one shared beat. The first appearance of a pair keeps the authored colours; only repeats are dyed. All 59 travellers keep a stable pose texture row. The pair in Juniper, bay 6, is staged for the opening second.
+- `passengerMotion.ts` computes every pose from the clock alone, so a replay repeats exactly. The head follows the gaze 0.16 s after the eyes. Reactions start later with distance and by seat. The motion test checks every seat for head jumps over 5.6 cm in a sixtieth of a second.
+- `passengerActs.ts` holds twelve activities and four reactions. Hand targets are given in seat, chest or head space. `passengerPose.ts` solves the limbs and shares wrist twist with a helper bone. `passengerHold.ts` lays folded arms on each other. `keep` holds hands out of the glass and off the partner's half.
+- `passengerLight.ts` skins the instanced bodies, applies seven face shapes and breathing, and shades each surface. The brim also blocks skylight from above.
+- A hidden mesh in the same group, drawn first, picks the travellers in view and renders their shadows. `reach` covers the body and the shadow it throws away from the sun, so a traveller just outside the view still casts into it. Travellers beyond 24 m from the lane centre are neither posed nor drawn.
 
 ## src/stage/crossing/canyon.ts
 
 - `canyon-ridges.ts` lays out five layers with different travel rates. The arch and its supports repeat once per train pass. `canyon-arch.ts` slopes the crown above an opening onto the far towers.
-- `canyon-bluffs.ts` builds fractured cliffs and scree. `canyon-stone.ts` gives the two UV endpoints of each ring one shared normal to keep the seam closed under displacement.
-- The packed Cliff Side map stores occlusion in red, roughness in green and relief in blue. Haze increases with distance and below the rim.
+- `canyon-bluffs.ts` builds cliffs from ribs, three tiers with ledges and a talus skirt. `column` draws as many random numbers as the earlier generator did, which keeps the layout of the later layers.
+- `canyon-stone.ts` gives the two UV endpoints of each ring one shared normal. `shade` marches from each vertex toward the sun through a coarse radial field of the nearby cliffs.
+- `canyon-talus.ts` reads three scanned boulders, each in a desktop and a phone version.
+- `canyon-sand.ts` projects the Cliff Side maps on three axes and lights the rock itself, because the scene environment ignores `envMapIntensity` and flattened the shadows. The terminator is tightened so that walls facing the camera split into light and shade. The packed map stores occlusion in red and roughness in green. Its blue displacement channel is unused, because the ledges are real geometry now. Haze increases with distance and below the rim.
 
 ## src/stage/crossing/freight.ts
 
