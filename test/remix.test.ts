@@ -44,7 +44,9 @@ test('every value in the table of numbers is in the file it names', () => {
 
 test('the constants and functions the guide sends people to are where it says', () => {
   const AT = {
-    'src/sim/moves.ts': ['FIGHTERS', 'SEEN', 'FINISHERS'],
+    'src/sim/moves.ts': ['FIGHTERS'],
+    'src/sim/kits/free.ts': ['SEEN'],
+    'src/sim/kits/scenes.ts': ['FINISHERS'],
     'src/fighter/mako/index.ts': ['createMako', 'LOOK'],
     'src/fighter/sable/index.ts': ['createSable', 'LOOK'],
     'src/ui/facts.ts': ['LINES'],
@@ -93,7 +95,7 @@ test('what the worked example replaces is in the code, once and word for word', 
     'src/fighter/create.ts': ['look = {} }) {', "if (quality !== 'low') roundBody(body.meshes)"],
     'src/fighter/mako/index.ts': ["look: LOOK[quality === 'low' ? 'low' : 'high'],"],
     'src/fighter/sable/index.ts': ['look: LOOK })'],
-    'src/sim/moves.ts': ['export const FREE = Object.fromEntries('],
+    'src/sim/kits/mako.ts': ["name: 'MAKO',"],
     'src/audio/bank.ts': ['return { sounds, files }'],
     'test/flow.test.ts': ["['Mako', 'Sable']"],
   }

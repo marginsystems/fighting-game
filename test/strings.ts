@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { Match, IN } from '../src/sim/match.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { FIGHTERS, STYLE } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
 

@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { beginMove } from '../src/sim/attack.ts'
+import { startDaze } from '../src/sim/ending.ts'
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
@@ -69,7 +71,7 @@ window.exchange = async (rows, { n = 12, every = 3, zoom = 1.5, h: tall } = {}) 
     set({ gap, y, hp: r.hp })
     const f = m.f[side],
       o = m.f[1 - side]
-    if (move) m.begin(f, move)
+    if (move) beginMove(m, f, move)
     const worst = [],
       cuts = []
     let t = 0
@@ -328,10 +330,10 @@ window.show = async (r, { n = 20, cols = 5 } = {}) => {
     f.go('squat')
     for (let k = 0; k < r.jump; k++) game.tick(1 / 60)
   }
-  if (r.move) m.begin(f, r.move)
+  if (r.move) beginMove(m, f, r.move)
   if (r.scene) {
     m.winner = r.by || 0
-    m.daze(m.f[0].x, m.f[1].x)
+    startDaze(m, m.f[0].x, m.f[1].x)
     m.phase = 'finisher'
     for (let k = 0; k < 20; k++) game.tick(1 / 60)
     game.cinema.stop(0)

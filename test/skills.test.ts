@@ -2,7 +2,14 @@
 import * as THREE from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, IN, EDGE, STATUE, CRANE, away } from '../src/sim/match.ts'
+import { hurtBox } from '../src/sim/boxes.ts'
+import { playScene } from '../src/sim/throws.ts'
+import { petrify } from '../src/sim/statues.ts'
+import { clearProps } from '../src/sim/props.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN, EDGE, STATUE, CRANE } from '../src/sim/limits.ts'
+import { away } from '../src/sim/fighter.ts'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
 import { keysOf, frameData, moveList } from '../src/sim/frames.ts'
 import { createAI } from '../src/game/ai.ts'
@@ -107,7 +114,7 @@ both('she burns up, is gone, and cuts into their back', (side) => {
     r.ev.of('vanish').map((e) => [e.side, e.x]),
     [[side, was]],
   )
-  assert.equal(r.m.hurtBox(r.me), null)
+  assert.equal(hurtBox(r.m, r.me), null)
   const n = until(r, () => !away(r.me))
   assert.equal(n, to - from)
   assert.equal(r.ev.of('appear').length, 1)
@@ -402,7 +409,7 @@ both('with the wall at his back he shoves it on, and nobody stands in anybody', 
 })
 test('scenes, supers, a new round and the end of one leave no stone standing', () => {
   const r = stand(0, 'mako', { gap: 1.6 })
-  r.m.play('throwMako', r.o, r.me, 10)
+  playScene(r.m, 'throwMako', r.o, r.me, 10)
   assert.deepEqual(r.m.statues, [null, null])
   const t = stand(0, 'mako', { gap: 1.7 })
   t.o.meter = 3
@@ -425,7 +432,7 @@ test('stone in the air comes down like a block and stays one', () => {
   r.o.go('jump')
   r.o.y = r.o.top = 0.5
   r.o.vy = 1
-  r.m.petrify(r.me, r.o, r.m.statues[0])
+  petrify(r.m, r.me, r.o, r.m.statues[0])
   assert.ok(r.o.air)
   until(r, () => r.o.y <= 0)
   assert.ok(r.o.stone && r.o.state === 'hit')
@@ -562,7 +569,7 @@ test('a new round and a scene leave nothing in the air. After the last blow it s
   n.m.start(2)
   assert.deepEqual(n.m.drops, [])
   const s = hang()
-  s.m.play('throwMako', s.me, s.o, 10)
+  playScene(s.m, 'throwMako', s.me, s.o, 10)
   assert.deepEqual(s.m.drops, [])
   const k = hang()
   k.o.hp = 0
@@ -1024,7 +1031,7 @@ both('with fire it is longer and burns twice, one strip at a time, and nothing i
   two.press('bS')
   until(two, () => two.ev.of('coals').length === 2)
   assert.equal(two.ev.of('quench')[0].why, 'old')
-  two.m.sweep()
+  clearProps(two.m)
   assert.deepEqual(two.m.coals, [null, null])
   assert.equal(two.ev.of('quench')[1].why, 'end')
 })
@@ -1372,7 +1379,7 @@ test('a body that a finisher took apart, or an entrance hides, stays hidden. Who
     assert.equal(cast[1].body.shade.visible, false)
   }
   cast[1].body.group.visible = true
-  m.begin(me, 'bS')
+  beginMove(m, me, 'bS')
   let went = false
   for (let i = 0; i < 80; i++) {
     step()

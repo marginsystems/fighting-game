@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { BUFFER, IN } from '../sim/match.ts'
+import { BUFFER, IN } from '../sim/limits.ts'
 import { FREE, STYLE } from '../sim/moves.ts'
 
 export const LESSONS = {

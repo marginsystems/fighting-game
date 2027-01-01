@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 
 const BODY = [
   ['head', 'head', 0.095, 0.09, 0.095],

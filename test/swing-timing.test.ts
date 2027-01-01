@@ -2,7 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFight } from '../src/audio/fight.ts'
-import { IN, Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
+import { Match } from '../src/sim/match.ts'
 
 function recorder() {
   const sounds = []

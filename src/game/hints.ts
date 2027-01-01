@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { BARS, IN } from '../sim/match.ts'
+import { BARS, IN } from '../sim/limits.ts'
 import { plain } from '../ui/facts.ts'
 
 const { L, R, D } = IN

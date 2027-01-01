@@ -2,7 +2,8 @@
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
-import { EDGE, IN } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { EDGE, IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 import { nearest } from '../src/anim/mocap/apart.ts'
 import { limbs } from '../src/anim/mocap/aim.ts'
@@ -131,7 +132,7 @@ function run(side, id, { wall, guard, gap }, each) {
   let t = 0,
     over = 0
   each?.(0, m)
-  m.begin(f, id)
+  beginMove(m, f, id)
   for (t = 1; t < 220; t++) {
     if (guard) {
       held[1 - side] = o.face > 0 ? IN.L : IN.R

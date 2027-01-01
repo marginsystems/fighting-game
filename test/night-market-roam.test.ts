@@ -1,7 +1,7 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { clear, createRoam, floorAt, standOn, Trace } from '../src/game/roam.ts'
 
 function market(t) {

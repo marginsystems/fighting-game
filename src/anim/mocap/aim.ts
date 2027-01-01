@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { BACK, Balls, gap, nearest, press, room, split } from './apart.ts'
 import { clamp, qmul, rot, RAD } from '../../math.ts'
-import { EDGE, DT } from '../../sim/match.ts'
+import { hurtBox, blowBox } from '../../sim/boxes.ts'
+import { EDGE, DT } from '../../sim/limits.ts'
 
 const LEAD = 12,
   FAR = 0.9,
@@ -144,8 +145,8 @@ export class Aim {
         if (t < b.from) continue
         ;[f.x, f.y] = mine[k]
         ;[o.x, o.y] = his[k]
-        const box = m.hurtBox(o),
-          a = m.blowBox(f, b)
+        const box = hurtBox(m, o),
+          a = blowBox(f, b)
         if (
           box &&
           a[2] >= box[0] &&

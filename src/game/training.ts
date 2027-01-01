@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { IN } from '../sim/match.ts'
+import { allBoxes } from '../sim/boxes.ts'
+import { IN } from '../sim/limits.ts'
 import { createAI } from './ai.ts'
 
 export const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
@@ -83,7 +84,7 @@ export function createBoxes(toScreen, doc = globalThis.document) {
         g.stroke()
       }
       for (const i of [0, 1]) {
-        const b = m.boxes(i)
+        const b = allBoxes(m, i)
         box(b.hurt, LOOK.hurt)
         b.hits.forEach((x) => box(x, LOOK.hits))
         b.shots.forEach((x) => box(x, LOOK.hits))

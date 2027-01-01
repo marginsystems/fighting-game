@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { beginMove } from '../src/sim/attack.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
@@ -131,7 +132,7 @@ for (const [side, id] of [
     assert.equal(m.phase, 'fight')
     f.x = f.prevX = o.x + (side ? 1.2 : -1.2)
     f.meter = 3
-    m.begin(f, 'T')
+    beginMove(m, f, 'T')
     let time = 0
     for (let i = 0; i < 60 * 12 && !log.some(([n]) => n === 'cinemaEnd'); i++) {
       game.tick(1 / 60)

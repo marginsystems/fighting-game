@@ -1,9 +1,26 @@
-// @ts-nocheck
 import { BALL, BOLT, FULL_BALL, stormbreak, TEMPEST } from './lightning.ts'
 import { moves } from './runtime/moves.ts'
 import { FOOTWORK_SPEED } from './footwork.ts'
+import type { Hand } from './runtime/moves.ts'
+import type { Force, Hit, Kit, Level, Move, MoveDraft, MoveId } from '../src/sim/types.ts'
 
-const strike = (clip, name, total, from, reach, height, level, kind, dmg, stop, stun, push, step, more = {}) => ({
+type Draft = MoveDraft & Pick<Move, 'hits' | 'shots'>
+const strike = (
+  clip: string,
+  name: string,
+  total: number,
+  from: number,
+  reach: number,
+  height: number,
+  level: Level,
+  kind: Force,
+  dmg: number,
+  stop: number,
+  stun: number,
+  push: number,
+  step: number,
+  more: Partial<Move> = {},
+): Draft => ({
   clip,
   name,
   total,
@@ -26,7 +43,18 @@ const strike = (clip, name, total, from, reach, height, level, kind, dmg, stop, 
   ],
   ...more,
 })
-function punch(hand, reach, y, kind, dmg, stop, stun, push, step, chain) {
+function punch(
+  hand: Hand,
+  reach: number,
+  y: number,
+  kind: Force,
+  dmg: number,
+  stop: number,
+  stun: number,
+  push: number,
+  step: number,
+  chain: MoveId[],
+) {
   const { id, name, length, impact } = moves[hand]
   return strike(
     id,
@@ -45,7 +73,7 @@ function punch(hand, reach, y, kind, dmg, stop, stun, push, step, chain) {
     { hand, chain },
   )
 }
-export function createMage(base, recorded) {
+export function createMage(base: Kit, recorded: Kit): Kit {
   const string = ['AA', 'B', 'C', 'dA', 'dB', 'dC']
   const kit = {
     bS: { ...BOLT },
@@ -74,7 +102,7 @@ export function createMage(base, recorded) {
       shots: [],
       hits: [],
     },
-  }
+  } satisfies Record<MoveId, Draft> as Record<MoveId, Draft>
   Object.assign(kit.AA, { name: 'Quick second jab', total: 16, again: true })
   Object.assign(kit.AA.hits[0], { from: 5, to: 7 })
   kit.A.next = 'AA'
@@ -94,7 +122,7 @@ export function createMage(base, recorded) {
     special: false,
     hits: [{ ...kit.fS.hits[0], from: 14, to: 16, dmg: 81 }],
   }
-  function armoredKick(move, hit) {
+  function armoredKick(move: Draft, hit: Partial<Hit>): Draft {
     return { ...move, hot: true, cost: 1, armor: [3, move.hits[0].from - 2, 1], hits: [{ ...move.hits[0], ...hit }] }
   }
   kit['S+'] = armoredKick(kit.S, { wall: true, push: 5, dmg: 126 })
@@ -116,7 +144,7 @@ export function createMage(base, recorded) {
     d.clip = id.replace('+', '')
   }
   kit.bSS.clip = 'bS'
-  kit.bS.charged = stormbreak(kit.bS)
+  kit.bS.charged = stormbreak(kit.bS as Move)
   for (const id of ['jA', 'jB', 'jC', 'jS', 'jS+']) {
     const air = base.moves[id]
     kit[id] = { ...air, hits: air.hits.map((h, i) => ({ ...h, meet: recorded.moves[id].hits[i].meet })) }
@@ -132,6 +160,6 @@ export function createMage(base, recorded) {
     wide: 0.34,
     chin: 1.41,
     hp: 1060,
-    moves: { ...base.moves, ...kit },
+    moves: { ...base.moves, ...(kit as Record<MoveId, Move>) },
   }
 }

@@ -1,26 +1,59 @@
-// @ts-nocheck
-import model from './motion.json' with { type: 'json' }
-export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
-export const smooth = (u) => u * u * (3 - 2 * u)
-function predict(params, x) {
-  for (let i = 0; i < params.length; i += 2) {
-    const w = params[i],
-      z = params[i + 1].slice()
+import { clamp } from '../../src/math.ts'
+import json from './motion.json' with { type: 'json' }
+
+const ACTIONS = [
+  'advancelead',
+  'advancerear',
+  'advanceback',
+  'retreatlead',
+  'retreatrear',
+  'retreatback',
+  'frontKick',
+  'roundKick',
+  'short',
+  'turn',
+  'cover',
+] as const
+export type Action = (typeof ACTIONS)[number]
+
+interface Layer {
+  weights: number[][]
+  bias: number[]
+}
+
+const layers = (parts: (number[] | number[][])[]): Layer[] => {
+  const out: Layer[] = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const weights = parts[i].filter((row) => Array.isArray(row)),
+      bias = parts[i + 1].filter((value) => typeof value === 'number')
+    if (!weights.length || weights.some((row) => row.length !== bias.length)) throw Error(`motion.json: layer ${i / 2}`)
+    out.push({ weights, bias })
+  }
+  return out
+}
+if (json.actions.join() !== ACTIONS.join()) throw Error('motion.json was made for other actions')
+const PHASE = layers(json.phase),
+  BRIDGE = layers(json.bridge)
+
+function predict(network: Layer[], input: number[]): number[] {
+  let x = input
+  network.forEach(({ weights, bias }, i) => {
+    const z = bias.slice()
     for (let j = 0; j < x.length; j++) {
       const a = x[j],
-        r = w[j]
+        r = weights[j]
       for (let k = 0; k < z.length; k++) z[k] += a * r[k]
     }
-    x = i + 2 === params.length ? z : z.map(Math.tanh)
-  }
+    x = i + 1 === network.length ? z : z.map(Math.tanh)
+  })
   return x
 }
-const selectors = new Map(model.actions.map((k, i) => [k, model.actions.map((_, j) => +(j === i))]))
-export function phase(name, t) {
-  t = clamp(t)
-  const a = t * Math.PI
-  return predict(model.phase, [
-    ...selectors.get(name),
+
+export function phase(action: Action, at: number): number[] {
+  const t = clamp(at),
+    a = t * Math.PI
+  return predict(PHASE, [
+    ...ACTIONS.map((name) => (name === action ? 1 : 0)),
     2 * t - 1,
     Math.sin(a),
     Math.cos(a),
@@ -28,7 +61,14 @@ export function phase(name, t) {
     Math.cos(2 * a),
   ])
 }
-export function momentum(previous, current, goal, duration, df) {
+
+export function momentum(
+  previous: ArrayLike<number> | null | undefined,
+  current: ArrayLike<number>,
+  goal: ArrayLike<number>,
+  duration: number,
+  df: number,
+): number {
   if (!previous || df <= 0) return 0
   let along = 0,
     norm = 0
@@ -39,17 +79,20 @@ export function momentum(previous, current, goal, duration, df) {
   }
   return norm < 1e-7 ? 0 : clamp((along * duration) / (df * norm), -1, 3)
 }
-export function bridge(u, speed) {
+
+export function bridge(u: number, speed: number): number {
   if (u <= 0 || u >= 1) return clamp(u)
-  const r = predict(model.bridge, [2 * u - 1, (clamp(speed, -1, 3) - 1) / 2])[0]
+  const [r] = predict(BRIDGE, [2 * u - 1, (clamp(speed, -1, 3) - 1) / 2])
   return clamp(u + u * (1 - u) * r)
 }
-const endpoints = new Map()
-export function transfer(id, t, quick = false) {
+
+const endpoints = new Map<Action, [start: number, end: number]>()
+export function transfer(action: Action, t: number, quick = false): number {
   if (t <= 0 || t >= 1) return clamp(t)
-  if (!endpoints.has(id)) endpoints.set(id, [phase(id, 0)[0], phase(id, 1)[0]])
-  const [a, b] = endpoints.get(id)
-  const displacement = clamp((phase(id, t)[0] - a) / (b - a))
+  const ends = endpoints.get(action) ?? [phase(action, 0)[0], phase(action, 1)[0]]
+  endpoints.set(action, ends)
+  const [a, b] = ends
+  const displacement = clamp((phase(action, t)[0] - a) / (b - a))
   const gain = quick ? 0.25 : 0.82
   return gain * displacement + (1 - gain) * t
 }

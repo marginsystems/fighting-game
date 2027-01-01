@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { bodyOf, gap, open } from '../src/cinema/best_view.ts'
 import { CINEMA_RECORDED, CINEMA, FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { styleOf } from '../src/fighter/roster.ts'
 
 const LIMBS = {

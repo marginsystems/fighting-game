@@ -1,8 +1,9 @@
-// @ts-nocheck
 import { FOOTWORK } from './footwork.ts'
+import type { Move, MoveDraft } from '../src/sim/types.ts'
 
+type Draft = MoveDraft & Pick<Move, 'hits' | 'shots'>
 const guard = FOOTWORK.walkF.keys[0][1]
-export const BOLT = {
+export const BOLT: Draft = {
   name: 'Lightning Bolt',
   clip: 'lightning',
   total: 44,
@@ -31,7 +32,7 @@ export const BOLT = {
   ],
 }
 
-export const BALL = {
+export const BALL: Draft = {
   name: 'Ball Lightning',
   clip: 'lightning',
   total: 44,
@@ -66,7 +67,7 @@ export const BALL = {
     },
   ],
 }
-export const FULL_BALL = {
+export const FULL_BALL: Draft = {
   name: 'Ball Lightning',
   clip: 'lightning',
   total: 42,
@@ -112,10 +113,14 @@ export const FULL_BALL = {
   ],
 }
 
-export function stormbreak(bolt) {
+export function stormbreak(bolt: Move): Move {
   const retreat = 0.68,
-    x = (t) => retreat * t * t * (3 - 2 * t)
-  const drive = Array.from({ length: 13 }, (_, i) => [i + 1, i + 1, 60 * (x(i / 13) - x((i + 1) / 13))])
+    x = (t: number) => retreat * t * t * (3 - 2 * t)
+  const drive = Array.from({ length: 13 }, (_, i): [number, number, number] => [
+    i + 1,
+    i + 1,
+    60 * (x(i / 13) - x((i + 1) / 13)),
+  ])
   return {
     ...bolt,
     keep: null,
@@ -127,7 +132,7 @@ export function stormbreak(bolt) {
   }
 }
 
-export const TEMPEST = {
+export const TEMPEST: Draft = {
   name: 'Tempest',
   clip: 'lightning',
   total: 44,

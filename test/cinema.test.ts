@@ -14,7 +14,9 @@ import { Director } from '../src/view/camera.ts'
 import { choose } from '../src/view/driver.ts'
 import { Animator } from '../src/anim/animator.ts'
 import { IX } from '../src/anim/rig.ts'
-import { Match, DT, EDGE } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { Match } from '../src/sim/match.ts'
+import { DT, EDGE } from '../src/sim/limits.ts'
 import { JUMPS } from '../ranger/jumps.ts'
 import * as MAKO from '../src/anim/mako.ts'
 import * as SABLE from '../src/anim/sable.ts'
@@ -133,7 +135,7 @@ function stage(id, side, x, fps = 60, props = null) {
     director.update(real, spots[0], spots[1])
   }
   if (move) {
-    m.begin(f, move)
+    beginMove(m, f, move)
     for (let i = 0; i < 400 && !cinema.active; i++) tick(1 / fps)
   } else cinema.play(id, side, m)
   return { cinema, cast, m, tick, director, face, f, o, slams }

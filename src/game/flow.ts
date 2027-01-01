@@ -4,7 +4,8 @@ import { duel, roomCode } from './online.ts'
 import { createFloor } from './floor.ts'
 import { createRoam, spot } from './roam.ts'
 import { FINISHERS } from '../sim/moves.ts'
-import { IN, CHOOSE } from '../sim/match.ts'
+import { endFinisher, fallDown, typedKeys } from '../sim/ending.ts'
+import { IN, CHOOSE } from '../sim/limits.ts'
 import { frameData } from '../sim/frames.ts'
 import { NAME as name } from '../ui/facts.ts'
 import { createAI } from './ai.ts'
@@ -964,11 +965,11 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
       bars(false)
     } else if (what === 'fight') m.fight()
     else if (what === 'again') m.again()
-    else if (what === 'finished') m.finished()
+    else if (what === 'finished') endFinisher(m)
     else if (what === 'fall') {
       const w = m.f[m.winner],
         o = m.f[1 - m.winner]
-      m.fall(o, w.face, 2.4)
+      fallDown(m, o, w.face, 2.4)
     }
   }
   function step(m, a, b) {
@@ -1133,7 +1134,7 @@ export function createFlow({ game, ui, audio, events, input, memory, shots, boxe
   }
   function choice(m) {
     safe(() => ui.finishers?.remaining?.((CHOOSE - m.p) / CHOOSE))
-    const n = m.typed(),
+    const n = typedKeys(m),
       best = n[1] > n[0] ? 1 : 0,
       now = best + ' ' + n[best]
     if (now !== lit) {

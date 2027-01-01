@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { IN } from '../src/sim/match.ts'
+import { startDaze } from '../src/sim/ending.ts'
+import { IN } from '../src/sim/limits.ts'
 
 const wake = () => {
   if (game.paused) game.flow.resume()
@@ -48,7 +49,7 @@ Object.assign(window, {
     m.fight()
     m.f[win].wins = 2
     m.winner = win
-    m.daze(win === 0 ? x0 : x1, win === 0 ? x1 : x0)
+    startDaze(m, win === 0 ? x0 : x1, win === 0 ? x1 : x0)
     m.send('finish', { side: win })
     wake()
     film(30)

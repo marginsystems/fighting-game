@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { DEFAULT_KEYS, keyToShow } from './keys.ts'
 export { DEFAULT_KEYS } from './keys.ts'
-import { IN } from '../sim/match.ts'
+import { IN } from '../sim/limits.ts'
 
 const KEEP = 'last-rites-controls',
   VERSION = 1

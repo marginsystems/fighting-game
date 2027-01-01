@@ -15,7 +15,7 @@ npm run build     # the finished game in dist/, all paths relative
 
 **A remix can be hosted on the arcade as it is**: `dist/` is about 65 MB zipped, some 110 files. The standalone download has no server; the hosted Arcade edition uses the Last Rites match service for online play (the limits are 150 MB zipped, 500 MB unpacked, 100 MB a file, 3,000 files). To publish, follow `https://openwebarcade.com/games/last-rites/remix.md`.
 
-The Arcade build has six characters, each with moves of their own (`FIGHTERS` in `src/sim/moves.ts`). It uses characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
+The Arcade build has six characters, each with moves of their own (`src/sim/kits/`). It uses characters from Adobe Mixamo that may not be passed on. They are not in this repository: a clone, and so every remix, uses the free fighters in `public/fighters/`. Everything below is about those. The game asks for `local/manifest.json` to find that out, so a 404 for it in the console is normal (some servers give none).
 
 The files in `docs/` are for the team that builds this game. To remix you need none of their working rules, no account and no extra repository.
 
@@ -25,24 +25,24 @@ There is no config file. Each value lives in one place; change it there. Times a
 
 | Value | File | What a player notices | Sensible range |
 | --- | --- | --- | --- |
-| `walk`, `back`, `dash` | `src/sim/moves.ts` | speed forward, backward, of a dash (metres a second) | 1.2 to 4, 1 to 3, 4 to 9 |
-| `jump`, `gravity` | `src/sim/moves.ts` | how high and how floaty a jump is | 5 to 8, 12 to 24 |
-| `hp` | `src/sim/moves.ts` | health; for Mako the one in `SEEN` counts, see below | 600 to 1600 |
-| `dmg` | `src/sim/moves.ts` | what each blow takes off | 20 to 150, a super up to 400 |
-| `stop`, `stun` | `src/sim/moves.ts` | freeze when a blow lands, how long the other one reels | 4 to 14, 12 to 36 |
-| `shots`, `v`, `life` | `src/sim/moves.ts` | blades and shock waves: when, speed, seconds they live | v 4 to 12, life 0.5 to 2 |
-| `gone`, `behind` | `src/sim/moves.ts` | Sable's VANISH (`bS`): between which steps she is ash, how far behind them she comes out | 8 to 30 steps apart, 0.8 to 1.6 |
-| `statue` | `src/sim/moves.ts` | Flint's HEADSTONE (`bS`): `life` and `stun` in steps, `tough` how many shots more than one it stops | life 60 to 400, stun 30 to 90 |
-| `cost` | `src/sim/moves.ts` | bars a hot move or a super costs | 0 to 3 |
+| `walk`, `back`, `dash` | `src/sim/kits/mako.ts` | speed forward, backward, of a dash (metres a second) | 1.2 to 4, 1 to 3, 4 to 9 |
+| `jump`, `gravity` | `src/sim/kits/mako.ts` | how high and how floaty a jump is | 5 to 8, 12 to 24 |
+| `hp` | `src/sim/kits/mako.ts` | health; for Mako the one in `SEEN` counts, see below | 600 to 1600 |
+| `dmg` | `src/sim/kits/mako.ts` | what each blow takes off | 20 to 150, a super up to 400 |
+| `stop`, `stun` | `src/sim/kits/mako.ts` | freeze when a blow lands, how long the other one reels | 4 to 14, 12 to 36 |
+| `shots`, `v`, `life` | `src/sim/kits/sable.ts` | blades and shock waves: when, speed, seconds they live | v 4 to 12, life 0.5 to 2 |
+| `gone`, `behind` | `src/sim/kits/sable.ts` | Sable's VANISH (`bS`): between which steps she is ash, how far behind them she comes out | 8 to 30 steps apart, 0.8 to 1.6 |
+| `statue` | `src/sim/kits/flint.ts` | Flint's HEADSTONE (`bS`): `life` and `stun` in steps, `tough` how many shots more than one it stops | life 60 to 400, stun 30 to 90 |
+| `cost` | `src/sim/kits/mako.ts` | bars a hot move or a super costs | 0 to 3 |
 | `RUNGS` | `src/game/ladder.ts` | the levels of this game, one row for each opponent: `level` 1 to 5, `style`, share of health `hp`, `name` under the versus screen | hp 0.5 to 1.5 |
 | `LEVELS`, `STYLES` | `src/game/ai.ts` | how clever each level is (`delay` in steps, `guard` 0 to 1), and habits: even, rush, far, grab, wall, air | delay 10 to 40 |
 | `BENDS` | `src/game/pace.ts` | bullet time: `k` speed of time, `hold` and `back` in seconds | k 0.1 to 0.8 |
 | `ladder`, `rules` | `src/game/flow.ts` | rules of a ladder fight, in `FIGHT`; add `time: 60` (seconds) or `rounds: 1` (wins needed) next to `hp` | time 30 to 99, rounds 1 or 2 |
-| `CHOOSE` | `src/sim/match.ts` | steps the winner has to enter a finisher | 180 to 600 |
+| `CHOOSE` | `src/sim/limits.ts` | steps the winner has to enter a finisher | 180 to 600 |
 | `LENS`, `NEAR` | `src/view/camera.ts` | angle of the camera, how close it stands | 28 to 40, 4 to 7 |
 | `DEFAULTS` | `src/game/settings.ts` | first settings: `blood`, `camera`, volumes | on or off, 0 to 1 |
 
-- `FIGHTERS` in `src/sim/moves.ts` holds both fighters. Further down, `SEEN` replaces some numbers for the free bodies: `wide`, `front`, `throwReach`, `chin`, Mako's `tall`, `low` and `hp`, and the reach and frames of many blows. **If a value is in `SEEN`, change it there**, the one in `FIGHTERS` does nothing in a remix.
+- Every fighter has a file of their own in `src/sim/kits/`, `src/sim/kits/sable.ts` and `src/sim/kits/mako.ts` for the two free ones. `SEEN` in `src/sim/kits/free.ts` replaces some numbers for the free bodies: `wide`, `front`, `throwReach`, `chin`, Mako's `tall`, `low` and `hp`, and the reach and frames of many blows. **If a value is in `SEEN`, change it there**, the one in the fighter's file does nothing in a remix. `FIGHTERS` in `src/sim/moves.ts` puts them all together.
 - A move's letters: A, B, C light, medium, heavy; S special; T super; G throw; before it d low, j in the air, f forward, b back; `+` after it is the version that costs a bar.
 - The blow of a move is timed to its animation. Change `dmg`, `stop`, `stun`, speeds freely; change `total` and the frames of a hit only together with the clip in `src/anim/sable.ts` or `src/anim/mako.ts`.
 - **Some tests hold the balance of the original**, so even a moderate change (Mako's `walk` from 1.65 to 2.2) turns lines red in `test/cup.test.ts`, `test/ai.test.ts`, `test/first.test.ts`, or `test/flow.test.ts` where it expects the health of the first opponent. "Mako wins 59%", "only 23% beat the fourth" or a combo that does not connect is your new balance, not a broken game: widen that limit to your result, for the tables `free` and `recorded` alike. Anything else that turns red is a real mistake.
@@ -53,9 +53,9 @@ There is no config file. Each value lives in one place; change it there. Times a
 | --- | --- | --- | --- |
 | Mako | `createMako` in `src/fighter/mako/index.ts`, body `public/fighters/mako/mako.glb` | see step 3 of the example | `mako_*`, `call_mako`, `chant_mako` in `public/audio/bank.json` |
 | Sable | `createSable` in `src/fighter/sable/index.ts`, body `public/fighters/sable/sable.glb` | the same places | `sable_*`, `call_sable`, `chant_sable` |
-| Her blades, his chain | `src/fx/steel.ts`, in scenes `src/cinema/blade.ts` and `src/cinema/props.ts` | move names in `src/sim/moves.ts` | `throw_blade`, `chain` |
+| Her blades, his chain | `src/fx/steel.ts`, in scenes `src/cinema/blade.ts` and `src/cinema/props.ts` | move names in `src/sim/kits/sable.ts` and `src/sim/kits/mako.ts` | `throw_blade`, `chain` |
 | The crowd | clothes `JACKET`, `SHIRT`, `SCARF` in `src/stage/workers.ts` | none | `cheer`, `gasp`, `ooh`, `boo` |
-| The machines | `src/stage/gears.ts`, `src/stage/hammer.ts`, `src/stage/furnace.ts`, `src/stage/crane.ts`, shapes in `public/stage/stage.glb` | finisher names in `FINISHERS`, `src/sim/moves.ts` | in `src/audio/scene.ts` |
+| The machines | `src/stage/gears.ts`, `src/stage/hammer.ts`, `src/stage/furnace.ts`, `src/stage/crane.ts`, shapes in `public/stage/stage.glb` | finisher names in `FINISHERS`, `src/sim/kits/scenes.ts` | in `src/audio/scene.ts` |
 
 - **Colours**: `LOOK` at the top of both `index.ts` files has eyes and hair. Clothes: `for (const m of body.meshes) if (m.name === 'cloth_trousers') m.src.color.set(0x334466)` in a `change` function as in the example. It tints the picture of the cloth. Mako's parts are `skin`, `skin_head`, `cloth_trousers`, `cloth_wraps`, `leather_belt`, `leather_boots`, `leather_knees`, `metal_chain`; Sable's `skin_body`, `skin_head`, `cloth_top`, `cloth_leggings`, `cloth_wraps`, `leather_gloves`, `leather_boots`, `leather_guards`.
 - **Add things to a body** (hats, horns, tails, armour): the function `part` of the example. Everything that is a part of the body is moved, lit, cut, burned and seen in the x-ray like the rest.
@@ -254,7 +254,7 @@ export function turnIntoCat(body: Body, coat: Coat = {}): void {
    - in `src/fighter/mako/index.ts` add `import { turnIntoCat } from '../cat.ts'` at the top, and in `createMako` replace `look: LOOK[quality === 'low' ? 'low' : 'high'],` with `look: { ...LOOK[quality === 'low' ? 'low' : 'high'], sim: { tail: { shape: 60, g: 1.5 } } }, change: turnIntoCat,`;
    - both fighters cats? In `createSable` in `src/fighter/sable/index.ts` replace `look: LOOK })` with `look: { ...LOOK, sim: { ...LOOK.sim, tail: { shape: 60, g: 1.5 } } }, change: (body) => turnIntoCat(body, { fur: 0x555a63, iris: 0xf0b429 }) })`, with the same import.
 3. Change the words a player reads:
-   - in `src/sim/moves.ts` add the line `FIGHTERS.mako.name = 'TOMCAT'` directly above the line `export const FREE = Object.fromEntries(`. Do not change the name inside `FIGHTERS`: the loop before that line still needs the old one;
+   - in `src/sim/kits/mako.ts` replace `name: 'MAKO',` with `name: 'TOMCAT',`;
    - in `src/ui/facts.ts`, in `LINES`, give `mako` the line `'Nine lives and two fists. Never touch the belly.'` and the role `'Alley cat'`;
    - in `test/flow.test.ts` change `['Mako', 'Sable']` to `['Tomcat', 'Sable']`. Other tests go on saying "Mako" in their messages.
 4. Give him a voice with the new file `src/audio/meow.ts`. It is made in code and takes the place of the recorded cries. Each cry is its length in seconds, the pitch in Hz at the start, in the middle and at the end, and how rough it is. The mouth opens and closes: "mee" lies high, "ow" lies low.
@@ -409,7 +409,7 @@ run(120)
 show()
 ```
 
-   Take `public/first/wide.jpg` and `public/first/tall.jpg` after the first `show()` (the words are hidden by opacity, `display: none` would not do), the two names after the second, the finisher after the third and the result after the last. `show` draws four pictures, because a single one is smeared by the jump in time. `bot` plays for you: 1 is left, 2 right, 16 light, 64 heavy (`IN` in `src/sim/match.ts`). Sable's finishers are `cuts` and `gears`, Mako's `furnace` and `breaker`.
+   Take `public/first/wide.jpg` and `public/first/tall.jpg` after the first `show()` (the words are hidden by opacity, `display: none` would not do), the two names after the second, the finisher after the third and the result after the last. `show` draws four pictures, because a single one is smeared by the jump in time. `bot` plays for you: 1 is left, 2 right, 16 light, 64 heavy (`IN` in `src/sim/limits.ts`). Sable's finishers are `cuts` and `gears`, Mako's `furnace` and `breaker`.
 
 4. Get the uploader outside the repository and let it check the build. It sends nothing:
 

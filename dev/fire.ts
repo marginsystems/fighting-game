@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { Clip } from '../src/anim/clip.ts'
 import { FREE } from '../src/sim/moves.ts'
-import { IN } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { IN } from '../src/sim/limits.ts'
 
 const SHOT = { at: 20, x: 0.7, y: 1.15, v: 5.6, r: 0.26, life: 1.6, look: 'fire' },
   HOT = { ...SHOT, v: 7.2, r: 0.34 }
@@ -84,8 +85,8 @@ export function fireBench({ game, world, place, film, held }) {
         i = side(who),
         id = hot ? 'fireHot' : 'fire'
       give()
-      m.begin(m.f[i], id)
-      if (both) m.begin(m.f[1 - i], both === 'hot' ? 'fireHot' : 'fire')
+      beginMove(m, m.f[i], id)
+      if (both) beginMove(m, m.f[1 - i], both === 'hot' ? 'fireHot' : 'fire')
       return id
     },
     guard(i, on = true) {
