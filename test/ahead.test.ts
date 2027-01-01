@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Ahead, PART, Turns, type AheadRenderer } from '../src/view/ahead.ts'
 import { naming, titled } from '../src/fighter/shared/glsl.ts'
+import { mixes, solid } from '../src/fighter/shared/materials.ts'
 
 function renderer(programs: NonNullable<AheadRenderer['info']['programs']> = []): AheadRenderer {
   return {
@@ -492,4 +493,30 @@ test('until the start is over nothing is left out because it lies beside the pic
     [near, far, own].map((o) => o.frustumCulled),
     [true, true, false],
   )
+})
+
+const film = () => solid(new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false }), true)
+
+test('on a phone the film over a body needs nothing the body has not been drawn with', () => {
+  const ahead = new Ahead(renderer()),
+    program = {}
+  ahead.used(program, solid(new THREE.MeshPhysicalMaterial(), true), true)
+  assert.equal(ahead.used(program, film()), true)
+})
+
+test('a body that is drawn without mixing leaves the film to be drawn ahead', () => {
+  const ahead = new Ahead(renderer()),
+    program = {}
+  ahead.used(program, solid(new THREE.MeshPhysicalMaterial()), true)
+  assert.equal(ahead.used(program, film()), false)
+})
+
+test('whoever wears the programs of a body can take over its way of mixing', () => {
+  for (const mixed of [true, false]) {
+    const body = solid(new THREE.MeshPhysicalMaterial(), mixed),
+      double = solid(new THREE.MeshPhysicalMaterial(), mixes(body))
+    assert.equal(mixes(body), mixed)
+    assert.equal(double.blending, body.blending)
+    assert.equal(double.transparent, false)
+  }
 })

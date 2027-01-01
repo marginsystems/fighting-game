@@ -63,8 +63,15 @@ export const socketsOf = (eyes: Eye[] = []): THREE.Vector4[] =>
       : new THREE.Vector4(0, -9, 0, 9)
   })
 
-export const solid = (m: MeshPhysicalMaterial): MeshPhysicalMaterial =>
-  Object.assign(m, { blending: THREE.NoBlending, premultipliedAlpha: true })
+export const solid = (m: MeshPhysicalMaterial, mixed = false): MeshPhysicalMaterial =>
+  Object.assign(m, {
+    blending: mixed ? THREE.CustomBlending : THREE.NoBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    premultipliedAlpha: true,
+  })
+
+export const mixes = (m: Pick<MeshPhysicalMaterial, 'blending'>): boolean => m.blending === THREE.CustomBlending
 
 export function dress(
   mesh: BodyPart,

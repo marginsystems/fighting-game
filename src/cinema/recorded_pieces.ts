@@ -7,7 +7,7 @@ import type { WebGLProgramParametersWithUniforms } from 'three'
 import type { Color, Vector2, Vector4, WebGLRenderer } from 'three'
 import * as THREE from 'three'
 import { CUTS, MOST, NEVER } from '../fighter/shared/cuts.ts'
-import { solid } from '../fighter/shared/materials.ts'
+import { mixes, solid } from '../fighter/shared/materials.ts'
 
 const X = new THREE.Vector3(),
   Y = new THREE.Vector3(),
@@ -169,6 +169,7 @@ export class Pieces {
               transparent: base.transparent,
               depthWrite: base.depthWrite,
             }),
+            mixes(base),
           )
       if (this.steel) c.side = THREE.DoubleSide
       else c.defines = { ...base.defines }

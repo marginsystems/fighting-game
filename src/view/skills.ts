@@ -25,7 +25,7 @@ import type { Match } from '../sim/match.ts'
 import * as THREE from 'three'
 import { FIGHTERS } from '../sim/moves.ts'
 import { away, comesOut } from '../sim/fighter.ts'
-import { solid } from '../fighter/shared/materials.ts'
+import { mixes, solid } from '../fighter/shared/materials.ts'
 import { caster } from '../fighter/shared/lamps.ts'
 import { harden, SHARDS } from '../fighter/shared/craft.ts'
 import { clamp, lerp, smooth } from '../math.ts'
@@ -125,6 +125,7 @@ class Statue {
       if (('grown' in part && part.grown) || part.kind === 'teeth') return
       const c = solid(
         new THREE.MeshPhysicalMaterial({ side: base.side, transparent: base.transparent, depthWrite: base.depthWrite }),
+        mixes(base),
       )
       c.name = base.name
       const defines = { ...materialDefines(base) }

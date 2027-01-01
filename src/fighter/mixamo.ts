@@ -259,7 +259,7 @@ export class MocapBody extends SkinnedBody {
       }
       const material = dress(part, this, kit, quality, look.look)
       material.alphaToCoverage = false
-      solid(material)
+      solid(material, quality === 'low' && part.kind !== 'hair')
       if (part.kind === 'cloth') material.side = THREE.DoubleSide
       this.meshes.push(this.bindPart(part, material, this.skeleton))
     }

@@ -13,6 +13,7 @@ import { FINGER, LIMB, NEXT, fitBones, load, required } from './xray_fit.ts'
 import { BONE, FLESH, CHAPTERS, LAYERS, SHELL } from './xray_glsl.ts'
 import { jointName } from '../pack.ts'
 import { quiet } from './quiet.ts'
+import { solid } from './materials.ts'
 import { uniforms } from './uniforms.ts'
 import * as THREE from 'three'
 import { add, sub, mad, rot, dot, cross, unit, len, qmul, qinv, qaxis, qz, clamp, smooth, chance } from '../../math.ts'
@@ -255,12 +256,10 @@ export class Xray {
       }
       for (const pass of [2, 1]) {
         if (part.kind === 'hair' && pass === 2 && !body.under) continue
-        const c = new THREE.MeshPhysicalMaterial({
-          side: base.side,
-          transparent: true,
-          premultipliedAlpha: true,
-          depthWrite: pass === 2,
-        })
+        const c = solid(
+          new THREE.MeshPhysicalMaterial({ side: base.side, transparent: true, depthWrite: pass === 2 }),
+          true,
+        )
         c.name = base.name + (pass === 2 ? ' lid' : ' film')
         c.defines = { ...base.defines }
         c.forceSinglePass = true
