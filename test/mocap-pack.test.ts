@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AnimationClip, Matrix4, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three'
+import { later } from '../src/anim/mocap/later.ts'
 import { pack, unpack } from '../src/anim/mocap/pack.ts'
 import { readTakes } from '../src/anim/mocap/takes.ts'
 import type { Take } from '../src/anim/mocap/types.ts'
@@ -22,6 +23,31 @@ test('take packs keep moving and stationary joints in the order requested by the
   assert.deepEqual(swapped.q, new Float32Array([...Q0, ...Q0, 0, 0, 1, 0, ...Q0]))
   assert.deepEqual(swapped.p, motion.p)
   assert.throws(() => unpack(buffer, [{ name: 'Hips' }]), /another body/)
+})
+
+test('a take is worked out once, when somebody asks for it, and a short file still fails at once', () => {
+  const made: string[] = [],
+    one = (name: string) => {
+      made.push(name)
+      return { name }
+    },
+    all = later([
+      ['wave', () => one('wave')],
+      ['bow', () => one('bow')],
+    ])
+  assert.deepEqual(Object.keys(all), ['wave', 'bow'])
+  assert.equal('jump' in all, false)
+  assert.equal(all.jump, undefined)
+  assert.deepEqual(made, [])
+  assert.equal(all.bow, all.bow)
+  assert.deepEqual(made, ['bow'])
+  all.wave = { name: 'own' }
+  assert.equal(all.wave.name, 'own')
+  assert.deepEqual(made, ['bow'])
+  const { buffer } = packed(),
+    takes = unpack(buffer, actor)
+  assert.equal(takes.wave, takes.wave)
+  assert.throws(() => unpack(buffer.slice(0, -4), actor), RangeError)
 })
 
 test('take packs reject a missing signature and corrupt joint and frame tables', () => {

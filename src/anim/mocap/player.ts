@@ -25,6 +25,7 @@ import { Feet } from './feet.ts'
 import { legs, mirrored, narrow, stiff } from './takes.ts'
 import { low } from './low.ts'
 import { shapeArms } from './arms.ts'
+import { later } from './later.ts'
 
 const HALF = [0, 1, 0, 0]
 const TRAIL: [parent: string, child: string, weight: number][] = [
@@ -174,7 +175,7 @@ export class Player {
     this.bones = bones
     this.takes = takes
     this.index = new Map(bones.map((b, i) => [b.name, i]))
-    this.clips = {}
+    const clips: [string, () => RecordedClip][] = []
     this.t = bones.map((b) => (b.up < 0 ? [0, 0, 0] : rot(qinv(bones[b.up].q), sub(b.p, bones[b.up].p))))
     this.home = bones.map((b) => qinv(b.q))
     this.rest = bones.map((b) => b.q)
@@ -272,11 +273,15 @@ export class Player {
       if (Array.isArray(d))
         d.forEach((cue, i) => {
           const id = `${name}:${i}`
-          this.clips[id] = this.prepare(id, cue, this.take(cue.take))
+          clips.push([id, () => this.prepare(id, cue, this.take(cue.take))])
         })
-      else this.clips[name] = this.prepare(name, d, this.take(d.take))
+      else clips.push([name, () => this.prepare(name, d, this.take(d.take))])
     }
+    this.clips = later(clips)
     this.tread = this.clips.idle?.steady ? new Footing() : null
+  }
+  *ripen(): Generator<undefined, void, unknown> {
+    for (const all of [this.takes, this.clips]) for (const name in all) if (all[name]) yield
   }
   take(name: string): Take {
     if (name.endsWith('~')) return ((this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))))

@@ -331,6 +331,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `MocapBody.update.s`: sweat builds up with time, work and blows
 - `MocapBody.hide`: the named parts of the body and all that hangs on them
 - `MocapBody.xray`: a look at the bones: amount 0..1, bone: a name, a place in the world, or nothing for the whole body. crack breaks a bone in there, burn sets the body on fire: see shared/xray.ts and burn.ts
+- `MocapBody.ripen`: what the body can do without while it only stands there: takes, clips, and what the fire needs to know. In small steps
 - `MocapBody.reset.keep`: the next round of the same match, so wounds and sweat stay
 
 ## src/fighter/outfit.ts
@@ -433,7 +434,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - Fire that eats across a body: a thin hot edge runs away from the place where it starts. Behind it skin blisters and turns to cracked char with embers in the seams, cloth and hair burn away in holes, leather chars, steel glows dull, eyes go blind. All patterns lie on the resting body, so nothing swims when the fighter moves. body.burn(.4, { from: 'handR' }) from: a point in the world, a bone, or nothing (up from the feet, hands and head follow). It counts when the fire starts body.fire.points(6) places on the burning edge right now, for flames, smoke and light
 - metres the edge has come, heat that is left, time, height of the shoulders; places where cloth chars but stays
 - metres behind the edge, before it gets ragged
-- metres from this piece of cloth to skin that lies under it
+- metres from this piece of cloth to skin that lies under it. Only the burning drawing reads it, so `own` lays an empty list down and `ripen` fills it later: on a slow phone .065 s less before a fighter appears. Cut pieces share the same list and get the numbers as well. `show` finishes what is left before anything burns
 - `LINKS`: the fire runs along the bones, so it never jumps through the air from a leg to an arm: [joint, joint above it]
 - `COUNT`: plus the crown of the head and the place where it starts; how far the edge runs on after the last point, so that everything gets time to char
 - `AHEAD`: thin things catch fire earlier, metres before the skin

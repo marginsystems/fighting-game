@@ -199,6 +199,7 @@ export class Burn {
   declare nodes: { i: number; p: Vec3; near: number[] }[]
   declare spots: { part: BodyPart; i: number; s: number }[]
   declare under?: Map<number, Vec3[]>
+  private cloth: BodyPart[] = []
   declare building?: boolean
   declare body: MocapBody | Fighter
   declare drawn: boolean
@@ -249,13 +250,29 @@ export class Burn {
   }
 
   own(part: BodyPart): null {
-    if (part.kind !== 'cloth' || part.geometry.attributes.bare) return null
+    const { attributes } = part.geometry
+    if (part.kind !== 'cloth' || attributes.bare) return null
+    part.geometry.setAttribute('bare', new THREE.BufferAttribute(new Float32Array(attributes.position.count), 1))
+    this.cloth.push(part)
+    return null
+  }
+  *ripen(): Generator<undefined, void, unknown> {
+    for (const part of [...this.cloth]) {
+      const { bare } = part.geometry.attributes
+      bare.array.set(yield* this.bare(part))
+      bare.needsUpdate = true
+      this.cloth = this.cloth.filter((p) => p !== part)
+      yield
+    }
+  }
+  private *bare(part: BodyPart): Generator<undefined, Float32Array, unknown> {
     const CELL = 0.03,
       p = part.geometry.attributes.position.array,
       n = p.length / 3,
       out = new Float32Array(n).fill(0.06),
-      grid = (this.under ||= this.inner(CELL))
+      grid = (this.under ||= yield* this.inner(CELL))
     for (let v = 0; v < n; v++) {
+      if (v % 500 === 499) yield
       const x = p[v * 3],
         y = p[v * 3 + 1],
         z = p[v * 3 + 2],
@@ -270,10 +287,9 @@ export class Burn {
               best = Math.min(best, (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2)
       out[v] = Math.sqrt(best)
     }
-    part.geometry.setAttribute('bare', new THREE.BufferAttribute(out, 1))
-    return null
+    return out
   }
-  inner(CELL: number): Map<number, Vec3[]> {
+  private *inner(CELL: number): Generator<undefined, Map<number, Vec3[]>, unknown> {
     const id = new Map<string, number>(),
       at: Vec3[] = [],
       edge = new Map<number, number>(),
@@ -284,6 +300,7 @@ export class Burn {
         ix = indices(part.geometry),
         of = new Int32Array(p.length / 3)
       for (let v = 0; v < of.length; v++) {
+        if (v % 2000 === 1999) yield
         const q: Vec3 = [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]],
           key = q.map((x: number) => Math.round(x * 2e4)).join(' ')
         const old = id.get(key)
@@ -294,20 +311,24 @@ export class Burn {
           at.push(q)
         }
       }
-      for (let i = 0; i < ix.length; i += 3)
+      for (let i = 0; i < ix.length; i += 3) {
+        if (i % 12000 === 11997) yield
         for (let e = 0; e < 3; e++) {
           const a = of[ix[i + e]],
             b = of[ix[i + ((e + 1) % 3)]],
             key = a < b ? a * 1e6 + b : b * 1e6 + a
           if (a !== b) edge.set(key, (edge.get(key) || 0) + 1)
         }
+      }
     }
+    yield
     const rim = new Set<number>()
     for (const [key, n] of edge)
       if (n === 1) {
         rim.add(Math.floor(key / 1e6))
         rim.add(key % 1e6)
       }
+    yield
     at.forEach((q, i) => {
       if (rim.has(i)) return
       const key = box(Math.floor(q[0] / CELL), Math.floor(q[1] / CELL), Math.floor(q[2] / CELL)),
@@ -451,6 +472,7 @@ export class Burn {
   show(on: boolean): void {
     if (this.drawn === on || !this.body.meshes || (on && this.building)) return
     this.drawn = on
+    if (on) for (const _ of this.ripen());
     const set = (m?: THREE.Material) => {
       if (!m) return
       const d = materialDefines(m)

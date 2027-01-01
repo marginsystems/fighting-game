@@ -78,6 +78,43 @@ test('the look inside a body waits while somebody else has been chosen and is no
   }
 })
 
+test('what a fighter was spared is worked out once he stands there, once, and not while another is awaited', async () => {
+  let steps = 0
+  const world = { ...bare(), awaited: true },
+    body = {
+      group: new THREE.Group(),
+      update() {},
+      *ripen() {
+        for (let i = 0; i < 5; i++) {
+          steps++
+          yield
+        }
+      },
+      inside: { building: false, gone: false, warm() {}, async preload() {} },
+    },
+    dressing = createDressing(
+      () => world,
+      () => new THREE.WebGLRenderTarget(8, 8),
+    )
+  try {
+    await dressing.dress([body], () => true)
+    await new Promise((go) => setTimeout(go, 200))
+    assert.ok(steps <= 1)
+    world.awaited = false
+    while (world.laying) await new Promise((go) => setTimeout(go, 5))
+    assert.equal(steps, 5)
+    await dressing.dress([body], () => true)
+    while (world.laying) await new Promise((go) => setTimeout(go, 5))
+    assert.equal(steps, 5)
+    const left = { ...body, inside: { ...body.inside, gone: true } }
+    await dressing.dress([left], () => true)
+    while (world.laying) await new Promise((go) => setTimeout(go, 5))
+    assert.equal(steps, 6, 'nobody works for a fighter who has left')
+  } finally {
+    dressing.dispose()
+  }
+})
+
 test('the surfaces of a body are drawn in stone one at a time, with ordinary pictures in between', () => {
   const turn = apart(['skin', 'cloth', 'metal']),
     at: [number, string][] = []

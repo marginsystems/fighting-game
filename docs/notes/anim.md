@@ -204,15 +204,22 @@ Mako's hit reactions, falls and recovery use his own stance and weight.
 - `low.pose.high`: a foot that kicks points up and round, and the knee would swing with it. Its own front, and that of the shin, say where it was
 - `low.a`: how far the hips have to come down for the crown to be where it should
 
+## src/anim/mocap/later.ts
+
+- `later`: a list of things by name, each made when somebody asks for it for the first time, and kept. A name that is not there gives nothing, as in any other list.
+
 ## src/anim/mocap/pack.ts
 
 A pack must identify itself with TAKE and match the joints in the body. Joint order may differ. Constant rotations address unique indices in that joint list.
 
 - `ONE`: Recorded takes as one small file: turns as 16 bit numbers, joints that stand still only once. pack() is used by dev/pack.html, unpack() by the game. The file: 4 letters TAKE, length of the head, the head as JSON { joints, takes: [{ name, n, still }] }, then for every take its hips (float) and turns.
-- `unpack`: joints: the names of the body in its own order. A joint the file does not know keeps the turn it rests in
+- `unpack`: joints: the names of the body in its own order. A joint the file does not know keeps the turn it rests in. The whole file is measured at once, so a short one still fails while loading. The turns of a take are only worked out when somebody plays it: a fighter brings about 65 takes and 6,400 pictures, and standing in the lobby needs one
+- `turns`: the turns of one take for every joint of the body, each of length one
 
 ## src/anim/mocap/player.ts
 
+- `Player.clips`: a clip is prepared (arms, legs, crouch, way over the floor) when it is played for the first time. All of them together with unpacking kept a slow phone busy for .16 s before anybody stood there
+- `Player.ripen`: works out what nobody has asked for yet, one take or one clip per step, so that no blow has to wait for its own. `createDressing` does it once the fighter stands there
 - Plays recorded takes exactly as they were performed: any take at any time, one melting into the next with the speed it had. The place in the ring belongs to the rules: a take gives its way over the floor to them (see way.ts) and keeps only the sway around it.
 - `TRAIL`: limbs of a body that flies: [bone, the bone it points to, how far it follows the wind, in radians]. Left and right differ, nobody flies like a mirror
 - `PUNCH`: recordings of blows with the bare hand. Not everybody closed the hand for them, so the player does it

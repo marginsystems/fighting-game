@@ -273,6 +273,9 @@ export abstract class SkinnedBody {
     this.tPose.needsUpdate = true
   }
 
+  *ripen(): Generator<undefined, void, unknown> {
+    yield* this.fire.ripen()
+  }
   burn(...a: Parameters<Burn['set']>): void {
     this.fire.set(...a)
   }

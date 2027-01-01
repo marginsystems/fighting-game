@@ -97,6 +97,7 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
     const deep = async (go: () => boolean, rest: Rest) => {
       for (const b of bodies) {
         await rest()
+        await ripen(b)
         if ('inside' in b) await b.inside.preload(5, rest)
       }
       for (const part of DEEP) {
@@ -175,6 +176,29 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
   }
   const wear: Waiting[] = []
   let over = false
+  const ripening = new WeakMap<DressBody, Promise<void>>()
+  async function ripe(b: DressBody) {
+    if (!('ripen' in b)) return
+    const world = current()
+    let from = 0
+    world.laying = (world.laying || 0) + 1
+    try {
+      for (const _ of b.ripen()) {
+        if (performance.now() - from < 3) continue
+        while (world.awaited && !over) await new Promise((go) => setTimeout(go, 150))
+        await (next() ?? breath())
+        if (over || ('inside' in b && b.inside.gone)) return
+        from = performance.now()
+      }
+    } finally {
+      world.laying--
+    }
+  }
+  function ripen(b: DressBody) {
+    const known = ripening.get(b) ?? ripe(b)
+    ripening.set(b, known)
+    return known
+  }
   const inRing = (b: FighterBody) => !over && current().cast.find((h) => h.body === b),
     double = (b: FighterBody) => current().skills.statue.find((s) => s?.body === b),
     inStone = (b: Wearing) => new Set([...b.craft.of(), ...(double(b)?.shadows() || [])])
@@ -204,6 +228,7 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
   async function harden() {
     const world = current(),
       { cast, gl, post, scene, director, fx } = world
+    for (const h of cast) ripen(h.body).catch(warn)
     if (over || !cast.some((h) => leaves(h.id))) return
     const { ahead } = world,
       todo = cast.map((h) => h.body).filter((b): b is Wearing => !!b.craft && !b.craft.ready && !b.craft.building)

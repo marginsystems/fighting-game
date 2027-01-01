@@ -275,6 +275,10 @@ export class MocapBody extends SkinnedBody {
     this.lamps.add(this)
     this.reset()
   }
+  override *ripen(): Generator<undefined, void, unknown> {
+    yield* this.player.ripen()
+    yield* super.ripen()
+  }
   charge(full: number, dt: number): void {
     const o = this.u.uOwn2.value
     o.y += (full - o.y) * Math.min(1, dt * 5)

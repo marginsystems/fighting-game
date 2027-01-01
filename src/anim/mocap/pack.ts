@@ -1,6 +1,7 @@
 import type { BoneTransform } from '../bones.ts'
 import type { Take, Takes } from './types.ts'
 import { clamp } from '../../math.ts'
+import { later } from './later.ts'
 
 interface PackedTake {
   name: string
@@ -97,6 +98,34 @@ export function pack(takes: Takes, joints: string[], names: string[]): Uint8Arra
   return all
 }
 
+function turns(s: Int16Array, n: number, still: number[], to: number[]): Float32Array {
+  const calm = new Set(still),
+    F = to.length,
+    q = new Float32Array(n * F * 4)
+  let k = 0
+  for (let i = 0; i < n; i++)
+    for (let b = 0; b < F; b++) {
+      const d = (i * F + to[b]) * 4
+      if (i && calm.has(b)) {
+        q[d] = q[to[b] * 4]
+        q[d + 1] = q[to[b] * 4 + 1]
+        q[d + 2] = q[to[b] * 4 + 2]
+        q[d + 3] = q[to[b] * 4 + 3]
+        continue
+      }
+      const x = s[k++] / ONE,
+        y = s[k++] / ONE,
+        z = s[k++] / ONE,
+        w = s[k++] / ONE,
+        l = Math.hypot(x, y, z, w) || 1
+      q[d] = x / l
+      q[d + 1] = y / l
+      q[d + 2] = z / l
+      q[d + 3] = w / l
+    }
+  return q
+}
+
 export function unpack(buffer: ArrayBuffer, bones: Pick<BoneTransform, 'name'>[]): Takes {
   if (buffer.byteLength < 8 || new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== 'TAKE')
     throw new Error('Missing TAKE signature')
@@ -106,41 +135,18 @@ export function unpack(buffer: ArrayBuffer, bones: Pick<BoneTransform, 'name'>[]
     from = head.joints,
     B = bones.length,
     to = from.map((n: string) => bones.findIndex((b) => b.name === n)),
-    out = new Map<string, Take>()
+    out: [string, () => Take][] = []
   let at = 8 + long
   if (to.some((i: number) => i < 0) || from.length !== B) throw new Error('these takes belong to another body')
   for (const { name, n, still } of head.takes) {
-    const p = new Float32Array(buffer, at, n * 3).slice()
+    const way = new Float32Array(buffer, at, n * 3)
     at += n * 12
-    const calm = new Set(still),
-      F = from.length,
+    const F = from.length,
       many = (F + (n - 1) * (F - still.length)) * 4,
-      s = new Int16Array(buffer, at, many),
-      q = new Float32Array(n * B * 4)
+      s = new Int16Array(buffer, at, many)
     at += many * 2
     at += pad(at, 4)
-    let k = 0
-    for (let i = 0; i < n; i++)
-      for (let b = 0; b < F; b++) {
-        const d = (i * B + to[b]) * 4
-        if (i && calm.has(b)) {
-          q[d] = q[to[b] * 4]
-          q[d + 1] = q[to[b] * 4 + 1]
-          q[d + 2] = q[to[b] * 4 + 2]
-          q[d + 3] = q[to[b] * 4 + 3]
-          continue
-        }
-        const x = s[k++] / ONE,
-          y = s[k++] / ONE,
-          z = s[k++] / ONE,
-          w = s[k++] / ONE,
-          l = Math.hypot(x, y, z, w) || 1
-        q[d] = x / l
-        q[d + 1] = y / l
-        q[d + 2] = z / l
-        q[d + 3] = w / l
-      }
-    out.set(name, { name, n, q, p })
+    out.push([name, () => ({ name, n, q: turns(s, n, still, to), p: way.slice() })])
   }
-  return Object.fromEntries(out)
+  return later(out)
 }
