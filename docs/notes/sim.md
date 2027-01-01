@@ -63,7 +63,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `moveFor`:
   - what a button means right now: place, held direction and meter decide. T is the special button with fire in it
   - forward and a button is a move of its own only for who has one, and only from the stand: in a string everybody holds forward
-- `nextMove`: the newest wish in the buffer that is allowed right now
+- `nextMove`: the newest wish in the buffer that is allowed right now. Dawn Mage on the ground in a fight is the exception: the oldest one wins there, so a chain comes out in the order it was pressed
 - `hasShotOut`: is an own shot in the air that keeps this move from beginning?
 - `nextGroundMove`: on the ground anything may start. While the loser sways only plain blows, the finishers have their own keys
 
@@ -252,7 +252,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/sim/kits/free.ts
 
 - `SEEN`: The free bodies strike with clips made by hand: the same moves, but fists and feet end elsewhere. Only what differs, measured on the picture (test/contact.test.ts). to: how far each blow reaches, up to a body that already gives way box: the whole box at: the frames it hits on front: how thick the body is, seen from the side fit: another distance to meet at, also { mako: .. } for one of them only, 0 when no limb meets the body (a stamp, a scene)
-- `bend`: meet is measured on the recorded takes
+- `bend`: meet is measured on the recorded takes, so the free bodies go without it on purpose: their blows meet in the middle of the box, as before the split
 
 ## src/sim/moves.ts
 
