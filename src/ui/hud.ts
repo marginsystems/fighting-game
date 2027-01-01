@@ -411,29 +411,27 @@ export function createHud(): Hud {
         wait = async (n: number) => {
           for (let i = 0; i < n; i++) await picture()
         }
-      for (let round = 0; round < 2; round++) {
-        look(false, true)
-        await picture()
-        look(true)
-        for (const [time, p1, p2, hits] of ACT) {
-          put({ time, p1: side(a, p1), p2: side(b, p2) })
-          if (hits)
-            for (const i of [0, 1]) {
-              combos[i].set(hits, hits * 37)
-              if (hits & 1) tags[i].say('Counter')
-            }
-          await wait(4)
-          if (time === 87 || time === 10) {
-            sides.forEach((s) => s.drain())
-            await wait(8)
+      look(false, true)
+      await picture()
+      look(true)
+      for (const [time, p1, p2, hits] of ACT) {
+        put({ time, p1: side(a, p1), p2: side(b, p2) })
+        if (hits)
+          for (const i of [0, 1]) {
+            combos[i].set(hits, hits * 37)
+            if (hits & 1) tags[i].say('Counter')
           }
+        await wait(4)
+        if (time === 87 || time === 10) {
+          sides.forEach((s) => s.drain())
+          await wait(8)
         }
-        await wait(8)
-        put({ time: 88, p1: side(a, [1, 0, 0]), p2: side(b, [1, 0, 0]) })
-        clean()
-        tags.forEach((t) => t.clear())
-        await picture()
       }
+      await wait(8)
+      put({ time: 88, p1: side(a, [1, 0, 0]), p2: side(b, [1, 0, 0]) })
+      clean()
+      tags.forEach((t) => t.clear())
+      await picture()
       look(false, true)
       shown = null
       busy = false

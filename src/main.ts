@@ -3,7 +3,7 @@ import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.ts'
 import { createWorld, FIRST } from './view/world.ts'
 import { showing } from './fighter/actor/steps.ts'
-import { createLine } from './view/line.ts'
+import { createLine, createRoom } from './view/line.ts'
 import { availableFighters, isRecorded } from './fighter/cast.ts'
 import { createUI } from './ui/index.ts'
 import { createAudio } from './audio/index.ts'
@@ -12,7 +12,9 @@ import { createGame } from './game/game.ts'
 import { createMemory, createBookmark } from './game/settings.ts'
 import { createInput } from './game/input.ts'
 import { opening } from './game/hints.ts'
+import { introduced } from './ui/facts.ts'
 import { keyed } from './ui/glyphs.ts'
+import { el } from './ui/dom.ts'
 import { fonts } from './ui/fonts.ts'
 import { playLog } from './game/play-log.ts'
 import { group } from './game/reward.ts'
@@ -36,13 +38,26 @@ export async function start(first, visit) {
     })
   making.catch(() => {})
   if (first)
-    Promise.all([input.ready, fonts()]).then(() =>
-      first.tell(opening({ label: (a) => input.label(0, a), memory }).map(keyed)),
-    )
+    Promise.all([availableFighters(), input.ready, fonts()]).then(([roster]) => {
+      if (!memory.settings.hints) return
+      const label = (a) => input.label(0, a)
+      first.tell([
+        opening({ label, memory }).map(keyed),
+        ...introduced(roster, label, Math.random()).map(({ name, line, odd }) => [
+          [el('b', name), line],
+          ...(odd ? [keyed(odd)] : []),
+        ]),
+      ])
+    })
   const [roster, recorded] = await Promise.all([availableFighters(), isRecorded(FIRST)]),
     host = recorded ? arcadeHost() : null,
     ui = createUI(document.getElementById('ui'), { roster, online: !!host, account: !!host?.profile })
-  if (first) ui.warm().catch(() => {})
+  const room = first ? createRoom(canvas.getContext('webgl2')) : null
+  if (first) {
+    canvas.style.opacity = 0
+    ui.dark()
+    ui.warm(room).catch(() => {})
+  }
   const world = await making
   mark('world')
   const audio = createAudio(events, { muted: ask.has('muted') }),
@@ -79,13 +94,16 @@ export async function start(first, visit) {
       first.at(0.66 + 0.32 * k)
       mark('warm ' + k.toFixed(2))
     },
-    { brief: touch },
+    { brief: touch, room },
   )
   mark('done')
   fit()
   addEventListener('resize', fit)
   game.start()
   game.tick(1 / 60)
+  await room(0)
+  canvas.style.opacity = ''
+  ui.dark(false)
   const line = createLine(world.gl)
   showing()
   first.done(() => {

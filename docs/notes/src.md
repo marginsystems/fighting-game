@@ -21,9 +21,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - Phones and tablets, told by touch, get the light version: the full one asks for more than a gigabyte, and Safari closes the page for that. A computer gets it only when its player has chosen it in the settings
   - what goes wrong there is told below
 - `start`:
-  - The interface does not need the place and the bodies, only who there is. Its rehearsal is two hundred pictures long, one after the other: while the files come nobody waits for them, after everything else it was half of the wait
+  - The interface does not need the place and the bodies, only who there is. Its rehearsal is a good hundred pictures long, one after the other: while the files come nobody waits for them, after everything else it was half of the wait
+  - canvas and interface are see-through until the first full picture is done on the card: as long as the browser has them in its pictures, each of these waits for all that the card still has to do for the game, and the loading line stands still (ui/first.ts)
   - for pictures: ?still runs nothing by itself. film(n) moves the game n pictures of 1/60 s on
   - everything that shows up later is drawn once now, small and unseen
+- `start.room`: the renderer is made in the first line of createWorld, so its context can be asked for right after
 - `start.fit`: every dot of the screen, up to two per point (one and a half on a phone) and as many as a 4K screen has. What the machine cannot hold at 60 pictures a second, quality.ts takes back
 - `start.line`: as many pictures as the card can take, each with the keys of the last moment (view/line.ts)
 

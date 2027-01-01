@@ -17,7 +17,7 @@ const view = document.getElementById('view'),
 paint(view, W, H)
 if (!q.has('bare')) {
   paint(still, W, H)
-  document.getElementById('first').style.backgroundImage = `url(${still.toDataURL('image/jpeg', 0.9)})`
+  document.querySelector('.f-scene').style.backgroundImage = `url(${still.toDataURL('image/jpeg', 0.9)})`
 }
 const ui = (window.ui = createUI(document.getElementById('ui'), { onAction() {} })),
   manager = new THREE.LoadingManager(),

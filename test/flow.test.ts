@@ -1817,3 +1817,15 @@ test('a rival who is still loading is announced under the big word until they ar
   const c = await wait(false, true)
   assert.deepEqual(c.t.lines, [], 'nobody waits, nothing to say')
 })
+test('a start that breaks off gives the interface back what it was doing', async () => {
+  const asked = [],
+    t = table()
+  Object.assign(t.world, {
+    ahead: { everywhere: () => () => {}, dry: async () => Promise.reject(new Error('broken')) },
+  })
+  t.ui.rest = async (on) => {
+    asked.push(on)
+  }
+  await assert.rejects(t.g.warm(), /broken/)
+  assert.deepEqual(asked, [true, false])
+})

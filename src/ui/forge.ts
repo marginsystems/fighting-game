@@ -455,7 +455,7 @@ export interface Foundry {
   readonly slots: Slot[]
   size(w: number, h: number): void
   put(options: WordSpec, start?: Start): Slot
-  keep(list: WordSpec[], bite?: number): Promise<void>
+  keep(list: WordSpec[], bite?: number, step?: () => Promise<unknown>): Promise<void>
 }
 
 export function createFoundry(canvas: HTMLCanvasElement): Foundry | null {
@@ -563,7 +563,7 @@ export function createFoundry(canvas: HTMLCanvasElement): Foundry | null {
       stop ||= loop(draw)
       return s
     },
-    async keep(list: WordSpec[], bite = 0) {
+    async keep(list: WordSpec[], bite = 0, step: () => Promise<unknown> = picture) {
       const todo = new Map(list.map((o) => [name(o), o])),
         mine = ++keeping
       let since = performance.now()
@@ -576,7 +576,7 @@ export function createFoundry(canvas: HTMLCanvasElement): Foundry | null {
           forge.sparks(w, { t: 0.1, n: 4, fade: 0 })
         }
         if (performance.now() - since < bite) continue
-        await picture()
+        await step()
         if (mine !== keeping) return
         since = performance.now()
       }

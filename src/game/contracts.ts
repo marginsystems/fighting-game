@@ -44,6 +44,7 @@ export interface GameUI extends Support<
   'open' | 'lobby' | 'result' | 'versus',
   | 'onAction'
   | 'warm'
+  | 'rest'
   | 'arena'
   | 'set'
   | 'rate'

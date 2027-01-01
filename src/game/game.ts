@@ -1,5 +1,6 @@
 import type { Action } from '../ui/contracts.ts'
 import type { Cinema } from './services.ts'
+import type { Room } from '../view/line.ts'
 import type { Arenas } from './arenas.ts'
 import type { Walker } from './roam.ts'
 import type { Bout, Controller, GameOptions } from './contracts.ts'
@@ -210,16 +211,20 @@ export function createGame({
       safe(() => ui.hud.fresh?.())
       input.clear?.()
     },
-    async warm(said: (share: number) => void, how: { brief?: boolean } = {}) {
+    async warm(said: (share: number) => void, how: { brief?: boolean; room?: Room | null } = {}) {
       const back = safe(() => world.ahead?.everywhere?.(world.scene))
       try {
         return await this.rehearse(said, how)
       } finally {
         back?.()
+        safe(() => ui.rest?.(false))
       }
     },
-    async rehearse(said: (share: number) => void = () => {}, { brief = false }: { brief?: boolean } = {}) {
-      const breath = () => new Promise((go) => setTimeout(go)),
+    async rehearse(
+      said: (share: number) => void = () => {},
+      { brief = false, room }: { brief?: boolean; room?: Room | null } = {},
+    ) {
+      const breath = () => room?.() ?? new Promise<void>((go) => setTimeout(go)),
         draw = () => {
           world.update(match(), 1, 1, 1 / 60, 1 / 60, cinema.over)
           world.render()
@@ -235,6 +240,7 @@ export function createGame({
       this.begin({ who: world.cast.map((c) => c.who) })
       match().start(1)
       size(480, 270, 1, 0.9)
+      await safe(() => ui.rest?.(true))
       await dry(draw)
       said(0.04)
       await breath()
@@ -255,14 +261,15 @@ export function createGame({
         }),
       )
       said(0.12)
+      await room?.(0)
+      safe(() => ui.rest?.(false))
       const shown = safe(() => ui.warm?.())
       let alone = false
-      const ready = Promise.resolve(shown).then(
-        () => {
+      const ready = Promise.resolve(shown)
+        .catch(() => {})
+        .then(() => {
           alone = true
-        },
-        () => {},
-      )
+        })
       safe(() => ahead?.lamps(world.scene, world.director.cam))
       await safe(() =>
         ahead?.ready(
@@ -273,6 +280,7 @@ export function createGame({
             if (!alone) return false
             draw()
           },
+          room,
         ),
       )
       await safe(draw)

@@ -1,4 +1,4 @@
-import { plain } from '../names.ts'
+import { NAME, plain } from '../names.ts'
 import type { Kit, Move } from '../sim/types.ts'
 import { FIGHTERS, STYLE, FINISHERS } from '../sim/moves.ts'
 import { frameData, STRINGS } from '../sim/frames.ts'
@@ -76,6 +76,19 @@ interface MoveRow extends MoveLabel {
 export const oddOne = (who: string): MoveLabel | null => {
   const id = ['bSS', 'bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name)
   return id ? { id, name: titled(who, id), steps: presses(id) } : null
+}
+export const introduced = (ids: string[], label: (action: string) => string, first = 0) => {
+  const known = ids.filter((id) => LINES[id] && FIGHTERS[id]),
+    at = Math.floor(first * known.length)
+  return [...known.slice(at), ...known.slice(0, at)].map((id) => {
+    const o = oddOne(id),
+      back = o && o.id !== 'S' ? `[${label('L')}] + ` : ''
+    return {
+      name: NAME(id),
+      line: LINES[id].line,
+      odd: o ? `${back}[${label('S')}] ${o.id === 'bSS' ? 'Hold: ' : ''}${o.name}` : '',
+    }
+  })
 }
 const signed = (n: number | null) => (n == null ? '' : n > 0 ? '+' + n : n < 0 ? '−' + -n : '0')
 const all = (m: Move) => [...m.hits, ...m.shots],

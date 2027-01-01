@@ -48,6 +48,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `strengths`: four strengths, 0 to 1, measured against the other fighters who can be chosen
 - `button`: what to press for a move. A name with + is the version with fire, it has its own button
 - `oddOne`: the odd one of a fighter, on back and special. Who has none shows what the special button does
+- `introduced`: every fighter with one line and their odd move, for the pages of the loading picture. first: 0 to 1, with whom it begins, so that it is not always the same one. label: how a button is called here
 - `SAYS`: what a skill does, in a few plain words. They come from the data of the move, the first line that fits says it, so a new skill has its words at once. A move nothing fits stays without
 - `says`: the version with fire says only what the plain one does not
 - `combos`: strings worth learning, from easy to hard: for each blow what to press. ^ is a jump, in the air nobody has to press up again
@@ -55,12 +56,25 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/ui/first.ts
 
-- `at`: The first thing one sees: the game's own picture and a thin line of real progress, until the live picture stands behind it. No imports, so it is there before everything else. first = createFirst(element) first.at(share) work done, 0 to 1, never back first.count(manager, { files, to }) the files of a THREE.LoadingManager first.tell(lines) what is worth knowing while one waits: each line is a list of nodes. It stands above the progress line and goes with it first.done(begin) the line ends, begin() is called, the picture fades and goes first.fail(text, again) something did not arrive Every movement is a spring that is worked out ahead and handed to the browser, so line and fade go on while the page is busy unpacking.
+- The first thing one sees: the game's own picture, a thin line of real progress, and the fire of the pour: its light flickers, embers rise. It stays until the live picture stands behind it. No imports, so it is there before everything else.
+- Nothing here may ever stand still, and the page is busy for seconds while it is up. So every movement is worked out ahead and handed to the browser as an animation of transform or opacity only: the browser's own thread carries it on. That alone is not enough. A picture of the browser waits for everything in it that the graphics card still has to paint, and the card is busy with the game: one letter that changed, or the game's own canvas under this picture, held the line up for 1.6 s. So
+  - nothing here is painted again once it stands. The pages that take turns are all there from the first moment and only fade. Embers and sparks are plain rectangles of one colour: the browser does not have to paint those at all
+  - main.ts keeps the canvas and the interface out of the browser's pictures until the game is ready, see `createUI.dark`
+- first = createFirst(element) first.at(share) work done, 0 to 1, never back first.count(manager, { files, to }) the files of a THREE.LoadingManager first.tell(pages) what is worth knowing while one waits: each page is a list of lines, each line a list of nodes first.done(begin) the line ends, begin() is called, the picture fades and goes first.fail(text, again) something did not arrive
+- `POUR`: width and height of the two pictures, and where the steel meets the mould in them, as shares
+- `HOLD`: ms one page stands, FADE: ms in which it comes and goes
+- `createFirst.tell.page`: a screen reader says the first page when it comes and finds the others beside it, also those that are faded out right now
+- `turned`: where the clock of the pages goes when somebody taps: to the moment the page that stands there begins to leave. While it leaves a tap brings the next one at once
+- `pageLook`: all pages have the same clock, and each has its own part of it
+- `flight`: a spark as a throw with air in its way: it lies along its path and is longer the faster it is
 - `run.from`: the moment it counts from, otherwise from the first picture that shows it
 - `cover`: the same picture comes over the game before the page is loaded again, so the next page begins with what already stands there
+- `createFire.strike`: a tap, a click or a key: sparks fly from there and the picture takes a small blow. The elements are there from the start and are used in turn
+- `createFire.fit`: the picture fills the screen and is cut at the edges, so the pour lies elsewhere on every screen
 - `createFirst.go`: from where the line is, as fast as it is, to the goal. Then it creeps on, slower and slower, towards a point it does not reach
 - `createFirst.go.place`: nothing was heard for so long: on from here
 - `createFirst.count`: files: at least so many will come, so the first one alone is not all of it. to: the share that is reached with the last one
+- `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on
 
 ## src/ui/floor.ts
 
@@ -102,6 +116,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `WAYS`: a sign for one step of an input: 'back', 'down', 'A' ... labels: what is written on the five buttons right now
 - `keyed`: 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
 
+## src/ui/hold.ts
+
+- `createHold`: set(true) stops whoever comes to wait(), also somebody who starts only later: the letters may arrive after the game has asked for the pause
+
 ## src/ui/hud.ts
 
 - The display during a fight: health with a trailing loss, meter, rounds won, time, names, combo count, short calls. Its sign for "this just changed" is heat: new things are white-hot and cool down to pale steel.
@@ -121,7 +139,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createHud.gone`: out of sight at once, as if nobody had asked for it yet
 - `createHud.rehearse`:
   - A short fight behind the loading picture (index.ts makes all of it too faint to be seen); afterwards it is as if nobody had touched it, also when the pictures drawn for the shaders had brought the display already. What was asked for in the meantime comes right after: the game prepares its first match meanwhile and announces it, and a rehearsal that gave way to that would leave out nearly everything. It has to move: a browser builds one drawing program for every mixture of shape, gradient and half light, and stands still for up to a third of a second when it meets one for the first time. So flash, loss, meter and count run here as they do after a blow
-  - twice: only when a bar changes on a surface that has been drawn before does the browser take the way it takes in a fight
+  - once. It ran twice for a while, so that every bar changes on a surface that has been drawn before. Measured with a new browser in January 2027, phone and computer: after one round the first blows of the first fight hold no picture up either, and the title is there half a second sooner on every later visit
   - in a fight the loss begins to go half a second after the blow, when the flash has almost cooled. That is a drawing of its own
 
 ## src/ui/index.ts
@@ -139,7 +157,9 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createUI.line`: another hint while one is still to be seen: the old line goes up, the new one comes from below, and the cross glides to where the new one ends
 - `createUI.spot`: the hint stands as long as it is wanted. Only where a note needs its place it steps aside and comes back the places are those of the layout, where both come to rest, not where a spring holds them right now
 - `createUI.plays`: For a rehearsal the interface lies over the loading picture, far too faint to be seen: a browser does not draw what is covered, and would meet every bar and gradient for the first time in the middle of a fight
-- `createUI.warm`: builds and draws every screen once, casts every word and plays a short fight on the display, in small pieces, one a picture. The display and the rest go on side by side, two seconds in all. Start it as early as you can: once the shaders are built there are hardly any pictures. Wait for it before the first screen
+- `createUI.dark`: while the game loads nothing of the interface is part of the browser's pictures, except in its own rehearsal: what is in there and not yet painted holds up the loading line with it (first.ts). Opacity 0 and not hidden: everything keeps its size and can be measured
+- `createUI.rest`: the rehearsal stops for a moment and what it has shown last is on the screen: the game asks for all its shaders now, and a picture of the browser would wait for them
+- `createUI.warm`: builds and draws every screen once, casts every word and plays a short fight on the display, in small pieces, one a picture. The display and the rest go on side by side, a good second in all. Start it as early as you can: once the shaders are built there are hardly any pictures. Wait for it before the first screen. room: gives the card time when it is more than three pictures behind. Always waiting until it is done made the rehearsal three seconds longer, and the game waits for it
 - `createUI.update`: only for pages that make their pictures one by one (?still): moves everything on by so many seconds
 - `createUI.hush`: the big words go away at once
 - `createUI.letterbox`: black bars for a scene; the fight display and the thumbs step aside and come back

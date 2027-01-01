@@ -2,6 +2,7 @@ import type { Material, Mesh, Scene, Object3D, WebGLRenderer } from 'three'
 import { isRecord } from '../data.ts'
 import * as THREE from 'three'
 import { known, pause } from '../fighter/actor/steps.ts'
+import type { Room } from './line.ts'
 
 type Program = Parameters<typeof known>[0][number]
 export interface AheadRenderer extends Pick<
@@ -25,6 +26,7 @@ function isDirect3D(gl: AheadRenderer) {
 }
 
 const DONE = 0x91b1
+export const PART = 8
 interface Linker<P> {
   linkProgram(program: P): void
   getProgramParameter(program: P, what: number): unknown
@@ -323,13 +325,33 @@ export class Ahead {
     only: Program[] | null = null,
     every = pause(),
     draw: (() => boolean | void) | null = null,
+    room: Room | null = null,
   ): Promise<void> {
     const done = new Set<Program>(),
       here = (p: Program) => this.gl.info.programs?.includes(p),
       mine = () => (only || this.gl.info.programs || []).filter((p) => !done.has(p) && here(p))
     let left = mine(),
-      seen = 0
-    const all = left.length
+      seen = 0,
+      far = 0
+    const all = left.length,
+      some = async () => {
+        if (!draw) return 0
+        try {
+          const n = this.some(draw, room ? PART : Infinity)
+          if (room) await room()
+          return n
+        } catch (e) {
+          draw = null
+          console.warn('nothing is drawn ahead:', e)
+          return 0
+        }
+      },
+      tell = () => {
+        const built = 1 - left.length / all,
+          drawn = (this.gl.info.programs ?? []).filter((p) => this.drawn.has(p)).length / all
+        far = Math.min(1, Math.max(far, room ? built * 0.3 + drawn * 0.7 : built))
+        said?.(far)
+      }
     if (every > 50 && left.length) await new Promise((go) => setTimeout(go, every))
     for (;;) {
       while (left.length && (!here(left[0]) || readyProgram(left[0]))) {
@@ -341,16 +363,18 @@ export class Ahead {
         if (!left.length) break
         continue
       }
-      said?.(Math.max(0, 1 - left.length / all))
+      tell()
       await new Promise((go) => setTimeout(go, every))
-      if (draw && done.size > seen)
-        try {
-          const now = done.size
-          if (this.some(draw) !== false) seen = now
-        } catch (e) {
-          draw = null
-          console.warn('nothing is drawn ahead:', e)
-        }
+      if (draw && done.size > seen) {
+        const now = done.size,
+          n = await some()
+        if (n !== false && !(room && n === PART)) seen = now
+      }
+    }
+    for (let n: number | false = 1; draw && room && n !== 0;) {
+      n = await some()
+      if (n === false) await new Promise((go) => setTimeout(go, every))
+      tell()
     }
     await known([...done].filter(here))
   }

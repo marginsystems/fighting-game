@@ -1,7 +1,7 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLine } from '../src/view/line.ts'
+import { createLine, createRoom } from '../src/view/line.ts'
 
 const card = (cost, hz = 60) => {
   let now = 0,
@@ -154,4 +154,47 @@ test('a card that is taken away does not stop the game, and nothing is left lyin
   const old = createLine({})
   old.sent()
   assert.ok(!old.full())
+})
+test('while the game is built the page waits for the card without holding anything up', async () => {
+  let now = 0,
+    lost = false
+  const way = [],
+    c = {
+      SYNC_STATUS: 2,
+      UNSIGNALED: 3,
+      fenceSync: () => (lost ? null : (way.push({ done: false }), way.at(-1))),
+      getSyncParameter: (m) => (lost ? null : m.done ? 4 : 3),
+      deleteSync() {},
+      flush() {},
+    },
+    room = createRoom({ getContext: () => c }, { clock: () => now, later: (go) => setImmediate(go) }),
+    asked = async (most) => {
+      let over = false
+      const wait = room(most).then(() => {
+        over = true
+      })
+      await new Promise((go) => setImmediate(go))
+      await new Promise((go) => setImmediate(go))
+      return { wait, over: () => over }
+    }
+  assert.ok((await asked(1)).over(), 'one may always be on its way, so the card never runs dry')
+  const second = await asked(1)
+  assert.ok(!second.over(), 'not two')
+  way[0].done = true
+  await second.wait
+  const all = await asked(0)
+  way[1].done = true
+  await new Promise((go) => setImmediate(go))
+  assert.ok(!all.over(), 'everything has to be done')
+  way[2].done = true
+  await all.wait
+  const silent = await asked(0)
+  assert.ok(!silent.over())
+  now += 10001
+  await silent.wait
+  const away = await asked(0)
+  lost = true
+  await away.wait
+  await room(0)
+  await createRoom({})(0)
 })

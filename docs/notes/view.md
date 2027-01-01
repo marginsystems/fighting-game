@@ -8,6 +8,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `DONE`:
   - Chrome builds the shaders of a page on a few threads, and on the same ones what it needs itself to draw the page. While a new pair keeps all of them busy and the page shows something it has not shown before, such as a notice, the whole page stands still until the last shader is done: 15 s on a machine with four cores. So while somebody plays one thread stays free, and the programs wait here for their turn. room: how many may be built at the same time. One that is needed at once is built at once. rush: what is asked for now goes before all the others that wait, in its own order.
   - COMPLETION_STATUS_KHR
+- `PART`: programs that are drawn with for the first time in one portion behind the loading picture. 4 left the card waiting for the page on a computer, without a limit the page waited for the card up to 6.6 s
 - `Turns.forget`: the card was away: nothing of what waited or was being built is there any more
 - `Ahead.decimals`: Whole numbers that a shader reads as decimals (the joints of a skin, small texture places) make Direct3D build the vertex shader once more, inside the first picture that shows them: .1 to .2 s each time. The same numbers as decimals need no second one. three.js itself decides the same way which columns it hands over like that
 - `Ahead.playing`: from now on somebody plays. Chrome has one thread less than the processor, but at least three
@@ -21,6 +22,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Ahead.rush`: what draw() asks for is built before everything that waits already
 - `Ahead.only`: Draws for real, but nothing except what wears one of these materials
 - `Ahead`: said(share): how much is built. only: these programs and no others. One that is thrown away meanwhile is not waited for. draw: a picture whose parts are drawn as soon as they can be
+- `Ahead.ready.room`: waits for the card after each portion (createRoom in line.ts). Without it everything that is done is drawn at once. With it the last ones are drawn here too, and said() counts what has been drawn with more than what is built: that is where the time goes
+- `Ahead.ready.far`: more programs may be asked for while one waits, the share that was told never goes back
 - `Ahead.ready.done`: each question waits for the answer of the graphics process, and it answers late while it builds: so only the first one that is not done is asked again, not all of them sixty times a second
 - `Ahead.ready`:
   - pictures are shown: the first question comes when there may be an answer
@@ -110,6 +113,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/view/line.ts
 
 - `MOST`: How many pictures wait in line in front of the graphics card. A browser lets a page send picture after picture to a card that is busy, on a Mac five of them at 25 a second: what a button does was seen a fifth of a second later, and whoever asks the card something (is this program there?) stands behind all of them. With three in the line the card never runs dry, and the picture shows what was pressed much sooner. full() true: leave this one out, the next one shows more recent keys. Asked once before every picture. Twice as many are too many for anybody: not every browser holds a page back by itself sent() after every picture
+- `LOST`: ms after which nobody waits for a card that does not answer
+- `createRoom`: for the time behind the loading picture: room(most) marks what has been sent so far and comes back as soon as no more than so many marks are still on their way. The page asks with a timer and is free meanwhile. One on its way (most 1) keeps the card busy while the next portion is prepared
 - `SLOW`: ms from picture to picture, on the whole, from where on the line is kept short. A machine that holds 60 has three there for a moment now and then, and gets no picture less for that.
 - `createLine.full.count`: A lost card returns null. A slow one still owns each picture until its mark answers.
 - `createLine.full`: Even a card that takes seconds per picture should finish before we try again.

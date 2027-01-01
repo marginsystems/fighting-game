@@ -25,12 +25,14 @@ import type { HudControls } from './hud.ts'
 import type { Screens } from './screens.ts'
 import type { WordSpec } from './forge.ts'
 import type { Motion } from './spring.ts'
+import type { Room } from '../view/line.ts'
 import { cover } from './first.ts'
 import './ui.css'
 import { move, drive, later, picture, still, wheels, SNAP, SOFT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { fonts } from './fonts.ts'
 import { createFoundry } from './forge.ts'
+import { createHold } from './hold.ts'
 import { createHud } from './hud.ts'
 import { createCalls } from './calls.ts'
 import { createNav } from './nav.ts'
@@ -66,7 +68,9 @@ export interface UI {
   onAction: Act
   onScreen?: () => void
   lockMenu(on: boolean): void
-  warm(): Promise<void>
+  warm(room?: Room | null): Promise<void>
+  dark(on?: boolean): void
+  rest(on: boolean): Promise<void>
   hud: HudControls
   update(real: number): void
   call(name: string, data?: CallData | number): Promise<void>
@@ -242,15 +246,22 @@ export function createUI(
     kit.size()
     versus.size()
   }
+  let free: Room | null = null
+  const hold = createHold(),
+    step = async () => {
+      await picture()
+      await free?.(3)
+      await hold.wait()
+    }
   const cast = async (bite?: number) => {
     const mine = ++casts,
       list: WordSpec[] = []
     for (const job of [calls.words, versus.words, ...kit.words([choose])]) {
       list.push(...job())
-      await picture()
+      await step()
       if (mine !== casts) return
     }
-    await foundry?.keep(list, bite)
+    await foundry?.keep(list, bite, step)
   }
   const report = (error: unknown): void => console.warn('UI', error)
   const fit = () => {
@@ -334,13 +345,15 @@ export function createUI(
     e.stopPropagation()
     if (!e.repeat) leave()
   })
-  let plays = 0
+  let plays = 0,
+    dark = false
   const over = async (play: () => Promise<void>) => {
+    await hold.wait()
     if (!plays++) Object.assign(root.style, { zIndex: 10, opacity: 0.004 })
     try {
       await play()
     } finally {
-      if (!--plays) Object.assign(root.style, { zIndex: '', opacity: '' })
+      if (!--plays) Object.assign(root.style, { zIndex: '', opacity: dark ? '0' : '' })
     }
   }
   const ui: UI = {
@@ -356,20 +369,34 @@ export function createUI(
       box.inert = on
       nav.set(on ? null : kit.now)
     },
-    warm: () =>
+    dark(on = true) {
+      dark = on
+      if (!plays) root.style.opacity = on ? '0' : ''
+    },
+    async rest(on: boolean) {
+      hold.set(on)
+      if (!on || !plays) return
+      for (let i = 0; i < 2; i++) await picture()
+      await free?.(0)
+    },
+    warm: (room: Room | null = null) =>
       (warm ||= (async () => {
+        free = room
         await ready
         await Promise.all([
-          over(() => hud.rehearse(picture)),
+          over(() => hud.rehearse(step)),
           (async () => {
             for (const w of roster) {
               moveList(w)
-              await picture()
+              await step()
             }
-            await over(() => kit.rehearse(picture, [choose]))
+            await over(() => kit.rehearse(step, [choose]))
             await cast(24)
           })(),
         ])
+        for (let i = 0; i < 2; i++) await picture()
+        await room?.(0)
+        free = null
       })()),
     hud: {
       show: (on = true) => hud.show(on),

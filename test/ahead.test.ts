@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Ahead, Turns, type AheadRenderer } from '../src/view/ahead.ts'
+import { Ahead, PART, Turns, type AheadRenderer } from '../src/view/ahead.ts'
 import { naming, titled } from '../src/fighter/shared/glsl.ts'
 
 function renderer(programs: NonNullable<AheadRenderer['info']['programs']> = []): AheadRenderer {
@@ -293,6 +293,75 @@ test('while others are still being built, what is done is drawn with once, and o
   } finally {
     console.warn = warn
   }
+})
+
+test('behind the loading picture everything is drawn with in small portions, and the card is waited for after each', async () => {
+  const pairs = Array.from(
+      { length: PART * 2 + 3 },
+      () => [new THREE.MeshBasicMaterial(), { isReady: () => true, getUniforms() {}, getAttributes() {} }] as const,
+    ),
+    programs = new Map<THREE.Material, (typeof pairs)[number][1]>(pairs),
+    drawn = new Set<THREE.Material>(),
+    portions: number[] = [],
+    said: number[] = []
+  let here = 0,
+    early = 3
+  const gl: AheadRenderer = {
+      ...renderer([...programs.values()]),
+      properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
+      renderBufferDirect(_cam, _scene, _g, m) {
+        here++
+        drawn.add(m)
+      },
+    },
+    draw = () => {
+      if (early-- > 0) return false
+      for (const m of programs.keys()) drawMesh(gl, m)
+    }
+  await new Ahead(gl).ready(
+    (k) => said.push(k),
+    null,
+    1,
+    draw,
+    async () => {
+      if (here) portions.push(here)
+      here = 0
+    },
+  )
+  assert.deepEqual(portions, [PART, PART, 3])
+  assert.equal(drawn.size, programs.size)
+  assert.equal(said.at(-1), 1)
+  assert.ok(
+    said.every((k, i) => !i || k >= said[i - 1]) && new Set(said).size > 3,
+    'the line goes on with every portion',
+  )
+})
+
+test('the line never goes back, also when more programs are asked for while one waits', async () => {
+  const now = new Set(['soon']),
+    made = (when: string) => ({ isReady: () => now.has(when), getUniforms() {}, getAttributes() {} }),
+    list = ['soon', 'late', 'late'].map(made),
+    said: number[] = []
+  let looks = 0
+  await new Ahead(renderer(list)).ready(
+    (k) => {
+      said.push(k)
+      if (said.length === 3) list.push(...Array.from({ length: 6 }, () => made('last')))
+      if (said.length === 6) now.add('late')
+      if (said.length === 10) now.add('last')
+    },
+    null,
+    1,
+    () => {
+      looks++
+    },
+    async () => {},
+  )
+  assert.ok(looks > 0 && said.length >= 10)
+  assert.ok(
+    said.every((k, i) => k >= 0 && k <= 1 && (!i || k >= said[i - 1])),
+    said.join(),
+  )
 })
 
 test('what is left is drawn with bit by bit: so many for each picture, and once for each way it is mixed with what lies behind', () => {
