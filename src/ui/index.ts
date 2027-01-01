@@ -71,6 +71,7 @@ export interface UI {
   warm(room?: Room | null): Promise<void>
   dark(on?: boolean): void
   rest(on: boolean): Promise<void>
+  letters(): Promise<void>
   hud: HudControls
   update(real: number): void
   call(name: string, data?: CallData | number): Promise<void>
@@ -215,6 +216,8 @@ export function createUI(
     turn = 0,
     driven = false,
     warm: Promise<void> | null = null,
+    letters: Promise<void> | null = null,
+    left = false,
     casts = 0,
     told = '',
     noted = false
@@ -253,15 +256,16 @@ export function createUI(
       await free?.(3)
       await hold.wait()
     }
-  const cast = async (bite?: number) => {
+  const cast = async (bite?: number, next: () => Promise<unknown> = step) => {
     const mine = ++casts,
       list: WordSpec[] = []
     for (const job of [calls.words, versus.words, ...kit.words([choose])]) {
       list.push(...job())
-      await step()
-      if (mine !== casts) return
+      await next()
+      if (mine !== casts) return false
     }
-    await foundry?.keep(list, bite, step)
+    await foundry?.keep(list, bite, next)
+    return mine === casts
   }
   const report = (error: unknown): void => console.warn('UI', error)
   const fit = () => {
@@ -391,12 +395,16 @@ export function createUI(
               await step()
             }
             await over(() => kit.rehearse(step, [choose]))
-            await cast(24)
           })(),
         ])
         for (let i = 0; i < 2; i++) await picture()
         await room?.(0)
         free = null
+      })()),
+    letters: () =>
+      (letters ||= (async () => {
+        await ready
+        while (!left && !(await cast(12, () => new Promise((go) => setTimeout(go)))));
       })()),
     hud: {
       show: (on = true) => hud.show(on),
@@ -591,6 +599,7 @@ export function createUI(
       kit.refresh()
     },
     dispose() {
+      left = true
       casts++
       removeEventListener('resize', fit)
       removeEventListener('keydown', enter)

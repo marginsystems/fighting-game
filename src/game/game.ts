@@ -256,6 +256,21 @@ export function createGame({
           world.cast.forEach(({ body }) => {
             if ('wounds' in body) body.wounds?.warm?.(true)
           })
+      let fit = () => {}
+      const turn = new Promise<void>((go) => (fit = go)),
+        looked = Promise.allSettled(
+          world.cast.map(async ({ body }) => {
+            if (!('inside' in body) || !body.inside?.preload) return
+            const { inside } = body
+            await inside.preload(12, () => turn)
+            inside.warm(true)
+            try {
+              await dry(draw)
+            } finally {
+              inside.warm(false)
+            }
+          }),
+        )
       this.begin({ who: world.cast.map((c) => c.who) })
       match().start(1)
       size(480, 270, 1, 0.9)
@@ -263,12 +278,6 @@ export function createGame({
       await dry(draw)
       said(0.04)
       await breath()
-      await safe(() =>
-        Promise.all(
-          world.cast.map(({ body }) => Promise.resolve('inside' in body ? body.inside?.preload?.(60) : undefined)),
-        ),
-      )
-      said(0.06)
       await dry(marks)
       await dry(effects)
       said(0.07)
@@ -284,7 +293,9 @@ export function createGame({
       said(0.12)
       await room?.(0)
       await safe(() => ui.rest?.(false))
-      const shown = safe(() => ui.warm?.())
+      const shown = safe(() => ui.warm?.()),
+        letters = safe(() => ui.letters?.())
+      fit()
       let alone = false
       const ready = Promise.resolve(shown)
         .catch(() => {})
@@ -311,6 +322,9 @@ export function createGame({
       await Promise.resolve(safe(effects))
       said(0.68)
       await breath()
+      for (const one of await looked)
+        if (one.status === 'rejected') console.warn('a finisher without a look inside:', one.reason)
+      await safe(() => ahead?.ready(null, null, 16))
       if (!brief) {
         await safe(() =>
           cinema.warm?.(match(), async (k: number) => {
@@ -323,6 +337,7 @@ export function createGame({
       }
       await ready
       await shown
+      await letters
       safe(() => ui.hud.gone?.())
       said(1)
       ahead?.playing?.()

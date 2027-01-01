@@ -25,7 +25,8 @@ function isDirect3D(gl: AheadRenderer) {
   }
 }
 
-const DONE = 0x91b1
+const DONE = 0x91b1,
+  ENOUGH = new Error('the planes are set')
 export const PART = 8
 interface Linker<P> {
   linkProgram(program: P): void
@@ -125,17 +126,11 @@ export class Ahead {
     this.turns = this.d3d && c && c.getExtension('KHR_parallel_shader_compile') ? new Turns(c) : null
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
-    this.dot = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        vertexShader: 'void main() { gl_Position = vec4(2.); }',
-        fragmentShader: 'void main() { discard; }',
-        depthTest: false,
-        depthWrite: false,
-        colorWrite: false,
-      }),
-    )
+    this.dot = new THREE.Mesh(g, new THREE.ShaderMaterial())
     this.dot.frustumCulled = false
+    this.dot.material.customProgramCacheKey = () => {
+      throw ENOUGH
+    }
   }
   decimals(g: THREE.BufferGeometry): void {
     for (const k in g.attributes) {
@@ -206,7 +201,12 @@ export class Ahead {
         const m = dot.material
         m.clippingPlanes = material.clippingPlanes
         m.clipShadows = material.clipShadows
-        real.call(gl, cam, scene, dot.geometry, m, dot, null)
+        m.needsUpdate = true
+        try {
+          real.call(gl, cam, scene, dot.geometry, m, dot, null)
+        } catch (e) {
+          if (e !== ENOUGH) throw e
+        }
       }
       const target = scene || (now instanceof THREE.Scene ? now : box),
         kind = `${cuts} ${material.version} ${material.side} ${object instanceof THREE.SkinnedMesh} ${object instanceof THREE.InstancedMesh} ${object instanceof THREE.InstancedMesh && !!object.instanceColor} ${geometry.morphAttributes.position?.length || 0} ${geometry.attributes.color?.itemSize || 0} ${!!target.environment} ${gl.getRenderTarget()?.samples || 0}`
@@ -230,7 +230,8 @@ export class Ahead {
     }
     this.on = true
     try {
-      return await draw()
+      const got = draw()
+      return got instanceof Promise ? await got : got
     } finally {
       this.on = false
       gl.renderBufferDirect = real

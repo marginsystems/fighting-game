@@ -406,6 +406,45 @@ test('what is left is drawn with bit by bit: so many for each picture, and once 
   assert.equal(ahead.behind, 0)
 })
 
+test('a dry run takes the planes of a cut over without building or drawing anything, and waits for no card', async () => {
+  const cut = new THREE.MeshBasicMaterial({ clippingPlanes: [new THREE.Plane(), new THREE.Plane()] }),
+    whole = new THREE.MeshBasicMaterial(),
+    broken = new THREE.MeshBasicMaterial(),
+    built: string[] = []
+  let planes = 0,
+    drawn = 0
+  const gl: AheadRenderer = {
+      ...renderer(),
+      renderBufferDirect(_cam, _scene, _g, m) {
+        planes = m.clippingPlanes?.length ?? 0
+        m.customProgramCacheKey()
+        drawn++
+      },
+      compile(scene) {
+        scene.traverse((o) => {
+          if (o instanceof THREE.Mesh) built.push(`${o.material === cut ? 'cut' : 'whole'} ${planes}`)
+        })
+      },
+    },
+    ahead = new Ahead(gl)
+  const real = gl.renderBufferDirect
+  await ahead.dry(() => {
+    drawMesh(gl, cut)
+    drawMesh(gl, whole)
+    drawMesh(gl, cut)
+  })
+  assert.deepEqual(built, ['cut 2', 'whole 0'])
+  assert.equal(drawn, 0)
+  assert.equal(gl.renderBufferDirect, real, 'without a wait the renderer is itself again at once')
+  gl.compile = () => {
+    throw new Error('something else')
+  }
+  await assert.rejects(
+    ahead.dry(() => drawMesh(gl, broken)),
+    /something else/,
+  )
+  assert.equal(gl.renderBufferDirect, real)
+})
 test('until the start is over nothing is left out because it lies beside the picture', () => {
   const near = new THREE.Mesh(),
     far = new THREE.Mesh(),

@@ -45,6 +45,7 @@ export interface GameUI extends Support<
   | 'onAction'
   | 'warm'
   | 'rest'
+  | 'letters'
   | 'arena'
   | 'set'
   | 'rate'
