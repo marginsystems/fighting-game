@@ -115,8 +115,9 @@ export function createBattle(
   }
 
   const pose = (what: string, f: Fighter, blend = 0) => {
-    const id = `${what}_${f.d?.presentation ?? f.who}`,
-      own = !!cinema.has?.(id)
+    const mine = `${what}_${f.kit}`,
+      id = f.kit === 'grok' && cinema.has?.(mine) ? mine : `${what}_${f.d?.presentation ?? f.who}`,
+      own = !(what === 'enter' && f.kit === 'grok' && id !== mine) && !!cinema.has?.(id)
     fresh()
     if (own) Promise.resolve(cinema.play(id, f.side, game.match)).catch(report)
     else {
@@ -608,15 +609,16 @@ export function createBattle(
       s.damage += e.dmg
       s.combo = Math.max(s.combo, e.combo || 1)
     }
-    if (e.counter) say('counter', { side: e.by })
-    else if (e.punish) say('punish', { side: e.by })
+    if (e.counter) {
+      if (!game.match.f[e.by]?.def?.answers) say('counter', { side: e.by })
+    } else if (e.punish) say('punish', { side: e.by })
     else if (first && e.dmg && !e.last && state.kind !== 'training') say('first', { side: e.by })
     if (e.dmg) first = false
     learn('hit', e)
   })
   events.on('parry', (e) => {
     if (!e.tech && sums[e.side]) sums[e.side].parries++
-    say(e.tech ? 'tech' : 'parry', { side: e.side })
+    say(e.read === 'known' ? 'known' : e.read ? 'read' : e.tech ? 'tech' : 'parry', { side: e.side })
   })
   events.on('wall', (e) => say('wall', { side: 1 - e.side }))
   events.on('swing', (e) => learn('swing', e))

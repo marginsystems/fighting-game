@@ -662,6 +662,65 @@ HABITS.ranger = {
   landed: 'B',
   wake: 'dC',
 }
+ROUTES.grok = {
+  A: [
+    [1, 0, 'AA B'],
+    [2, 0, 'AA B'],
+    [3, 0, 'AA B S'],
+    [4, 0, 'B dC ^ jA jS'],
+    [5, 0, 'AA dC ^ jA jB jS'],
+    [4, 1, 'AA B fS+'],
+  ],
+  B: [...follow(), [4, 1, 'C S+']],
+  C: [
+    [2, 0, 'S'],
+    [4, 1, 'fS+'],
+  ],
+  dA: [
+    [1, 0, 'dB'],
+    [3, 0, 'B S'],
+    [4, 0, 'B dC ^ jA jS'],
+  ],
+  dB: [[4, 0, 'dC ^ jS']],
+  ...airSpecial(),
+  S: [],
+  fS: [],
+  dS: [],
+  bS: [],
+  jS: [],
+}
+PLAY.grok = [
+  ['walk', 3.2, 1.5, 9],
+  ['dash', 1.6, 1.8, 4.4],
+  ['jump', 0.7, 1.3, 2.3],
+  ['strike', 1.2, 1.8, 2.8, 'fS'],
+  ['strike', 1.6, 1.3, 2.2, 'S'],
+  ['strike', 0.8, 0.9, 1.7, 'dS'],
+  ['strike', 2.0, 0.9, 1.75, 'B'],
+  ['strike', 1.0, 1.1, 1.9, 'C'],
+  ['strike', 1.0, 0.6, 1.7, 'dB'],
+  ['strike', 1.4, 0.6, 1.4, 'dA'],
+  ['strike', 1.8, 0.6, 1.45, 'A'],
+  ['strike', 0.5, 0.6, 1.4, 'dC'],
+  ['throw', 1.2, 0.6, 1.4, 'G'],
+  ['back', 0.5, 0.6, 1.5],
+  ['hover', 0.9, 1.6, 3.2],
+  ['wait', 0.7, 0.6, 2.2],
+  ['skill', 1.4, 0.9, 1.7, 'bS'],
+]
+HABITS.grok = {
+  ...HABITS.mako,
+  answer: ['C', 'dC', 'B', 'S', 'G', 'A', 'dA'],
+  turn: ['B', 'A', 'dA', 'dB'],
+  punish: ['C', 'S', 'B', 'dB', 'A'],
+  stop: ['B', 'S', 'C'],
+  cancel: 0.88,
+  far: null,
+  reads: true,
+  through: [['bS', 1.2, 9, 0.8]],
+  wake: 'dC',
+}
+LEAN.grok = [0, 0.43, 0.33, 0.34, 0.38, 0.67]
 LEAN.ranger = LEAN_FREE.ranger = [0, 0.08, -0.06, -0.15, -0.34, -0.45]
 export function skill(level: number, who: string, lean: typeof LEAN_FREE, style: string): LevelSettings {
   const z = LEVELS[level]!,

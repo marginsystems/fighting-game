@@ -5,6 +5,7 @@ import { footing } from '../sim/fighter.ts'
 import { chance } from '../math.ts'
 import { PLAY, SHORTER, ROUTES, STYLES, type Choice } from './ai-profiles.ts'
 import { createSenses, type Arena } from './ai-senses.ts'
+import { Hunch, readable } from './ai-seer.ts'
 
 export { LEVELS, ROUTES, SHORTER, HABITS, STYLES, LEAN } from './ai-profiles.ts'
 
@@ -86,8 +87,23 @@ function createPlans(
     const k = r()
     yield* strike(step > 2 && k < 0.4 ? 'C' : k < 0.7 ? 'B' : 'A', true)
   }
+  const hunch = new Hunch(seed, step)
+  function* foresee(): Plan {
+    const { me } = c
+    hunch.used(c.now)
+    for (let i = 0; i < 40 && c.danger && c.danger.t > 18; i++) yield c.danger.shot ? c.back : 0
+    if (!(yield* press('bS'))) return
+    while (me.def?.reads) yield 0
+    while (me.def?.then) yield 0
+    if (me.def?.answers && (yield* lands(me.def.id)) === 'hit') {
+      if (c.foe.state === 'hit') yield* strike('B')
+      else if (me.def?.chase) yield* follow(['^', 'jA', 'jB'])
+    }
+    while (me.state === 'attack') yield c.back
+  }
   function* skillful(id: string): Plan {
     stone.used = c.now
+    if (move(c.me, id).reads) return yield* LYING.includes(c.seen.state) || c.foe.y > 0 ? wait() : foresee()
     const n = c.me.meter > 1.8 && r() < Z.fire * 0.25 && move(c.me, id + '+') ? id + '+' : id
     yield* move(c.me, n).hits[0]?.haul ? reel(n) : move(c.me, n).shots[0]?.ball ? shoot(n) : strike(n)
   }
@@ -174,6 +190,8 @@ function createPlans(
         t = due() || (hands ? 14 : 0),
         far = hands || move(foe, c.rut).hits.length ? range(foe, me, c.rut) : 1.1,
         list = calm > 0 && !hands ? [] : openings(t)
+      if (me.d.moves.bS?.reads && t >= 4 && t < 16 && c.gap < Math.min(2.2, far) && readable(move(foe, c.rut)))
+        if (r() < hunch.odds * 0.5) return yield* foresee()
       if (list.length) {
         yield* counter(list)
         return
@@ -380,7 +398,7 @@ function createPlans(
           (!on || (c.danger && c.danger.t >= on[0] && c.danger.t <= on[1])),
       )
     if (way && r() < way[3]) {
-      yield* strike(way[0])
+      yield* move(me, way[0]).reads ? foresee() : strike(way[0])
       return
     }
     for (let i = 0; i < 40 && c.danger?.shot; i++) {
@@ -847,7 +865,10 @@ function createPlans(
         if (r() < Z.guard) take('off', off(1.8))
       }
       const d = c.danger
-      if (
+      if (!wise && !onIt() && hunch.feels(me, foe, c.now, met, (id) => range(foe, me, id))) {
+        judged = foe.count
+        take('foresee', foresee())
+      } else if (
         d &&
         d.key !== judged &&
         !(wise && !d.air && !d.shot && !d.drop) &&
@@ -860,6 +881,19 @@ function createPlans(
           if (guards && me.free) take('slip', slip(d.id))
         } else if (d.air && !d.shot && r() < Z.air + habit.jump * 0.4 * Z.learn && me.free) {
           take('air', antiAir())
+        } else if (
+          me.free &&
+          me.d.moves.bS?.reads &&
+          !d.floor &&
+          !d.drop &&
+          !d.haul &&
+          !d.shot?.ball &&
+          d.t >= 4 &&
+          d.shot &&
+          !foe.def?.super &&
+          r() < Z.guard * 0.4
+        ) {
+          take('foresee', foresee())
         } else if (d.drop) {
           if (me.free && d.t > 8)
             if (r() < 0.3 + Z.guard * 0.7) take('aside', aside(d.drop))

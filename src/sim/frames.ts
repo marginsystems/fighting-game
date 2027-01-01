@@ -153,6 +153,7 @@ export function frameData(
       blows.some((h) => f >= h.from && f <= h.to) ||
       (d.grab && f >= d.at![0] && f <= d.at![1]) ||
       (!blows.length && d.shots.some((s) => f >= s.at && f < s.at + 1)) ||
+      (d.reads && f >= d.reads[0] && f <= d.reads[1]) ||
       (d.statue && f >= d.statue.at && f < d.statue.at + 1) ||
       d.drops?.some((s) => f >= s.at && f < s.at + 1)
     if (on) {
@@ -300,6 +301,13 @@ export const STRINGS: Record<FighterId, string[][]> = {
     ['dC', '^', 'jA', 'jB', 'jC'],
     ['A', 'B', 'C', 'fS'],
     ['A', 'AA', 'dC', '^', 'jA', 'jC', 'jS'],
+  ],
+  grok: [
+    ['A', 'AA', 'B'],
+    ['A', 'B', 'C', 'S'],
+    ['dA', 'B', 'fS'],
+    ['dC', '^', 'jA', 'jB'],
+    ['A', 'AA', 'B', 'dC', '^', 'jA', 'jB', 'jS'],
   ],
   bram: [
     ['dA', 'dB'],

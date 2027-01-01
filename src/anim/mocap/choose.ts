@@ -8,6 +8,7 @@ import { clamp, lerp, smooth } from '../../math.ts'
 import { IN, RISE } from '../../sim/limits.ts'
 import { walkDistance, WALL, UPRIGHT } from '../stride.ts'
 import { HOME } from './home.ts'
+import { caught, carryOn, chained } from './carry.ts'
 
 export interface TakeState extends Stride {
   anim: Pick<Player, 'clips' | 'score' | 'takes'>
@@ -32,6 +33,8 @@ export interface TakeState extends Stride {
   hop?: { t: number; all: number } | null
   from?: number
   give?: number
+  carried?: number
+  overrun?: number
   fell?: 'floatDown' | 'floatSpin' | 'floatTrip' | 'float' | 'thrown'
   bounce?: number
   walkClip?: string
@@ -105,7 +108,7 @@ function available(player: TakeState['anim'], name: string): boolean {
   return !!cue && !Array.isArray(cue) && !!player.takes[cue.take]
 }
 
-export function choose(h: TakeState, f: Fighter, a: number, df: number, _foe?: Fighter, freeze = 0): Choose {
+export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fighter, freeze = 0): Choose {
   const t = Math.max(0, lerp(f.pf, f.f, a) - 1),
     s = f.state,
     C = h.anim.clips,
@@ -145,6 +148,7 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, _foe?: F
     h.stateKey = s + f.count
     h.from = f.prevX
     h.give = 0
+    h.carried = h.overrun = 0
     h.fell =
       s === 'float'
         ? f.kick
@@ -231,8 +235,15 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, _foe?: F
         out.t = lerp(f.seen, t, smooth(0.025, 0.15, h.give))
         out.reactionStep = freeze * 30
       }
+      if (caught(f, foe)) out.t = carryOn(h, f, t, out.t, df)
+      else if (h.carried) out.t = Math.max(out.t, h.carried)
       out.name = f.move
       out.key = f.move + f.count
+      if (f.def?.then && !f.def.hits.length && freeze > 0) {
+        h.give = (h.give ?? 0) + freeze * 12
+        out.reactionStep = freeze * 40
+      }
+      if (f.def?.then && !f.def.hits.length) out.t = t + (h.give || 0) * (1 - clamp(t / f.def.then[0]))
       out.blend = clamp(first(f.def) * 0.62, h.was === 'attack' ? 4 : 3.2, 8)
       const recover = C[f.move]?.recover
       if (recover && t >= recover && f.def) {
@@ -276,17 +287,19 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, _foe?: F
       out.key = 'guard' + f.count
       break
     case 'hit': {
-      const kind = f.crouched
-          ? 'hitCrouch'
-          : f.level === 'low'
-            ? 'hitLow'
-            : f.level === 'high'
-              ? f.heavy > 1
-                ? 'hitHigh2'
-                : 'hitHigh'
-              : f.heavy > 1
-                ? 'hitMid2'
-                : 'hitMid',
+      const kind = chained(f, foe)
+          ? 'hitHigh'
+          : f.crouched
+            ? 'hitCrouch'
+            : f.level === 'low'
+              ? 'hitLow'
+              : f.level === 'high'
+                ? f.heavy > 1
+                  ? 'hitHigh2'
+                  : 'hitHigh'
+                : f.heavy > 1
+                  ? 'hitMid2'
+                  : 'hitMid',
         all = Math.max(8, f.stunAll || 20)
       out.name = kind + ':' + pickOne(h.anim.score[kind], f.count)
       out.key = 'hit' + f.count

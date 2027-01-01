@@ -13,6 +13,7 @@ import { clamp, lerp, smooth } from '../math.ts'
 import { FLAME, WISP } from './smoke.ts'
 import { CORE, BEAM } from './flash.ts'
 import { PUNCH, BREATH } from './warp.ts'
+import { createForesight, type Foresight } from './foresight.ts'
 import { SIZE } from './fire.ts'
 import { SOOT, STEAM } from './material.ts'
 
@@ -24,6 +25,7 @@ interface GoreControl {
 export interface Fx extends Impacts, FlightMethods, MotionMethods {
   lash(on: boolean, from: number[], to: number[]): void
   beam(from: number[], to: number[], options?: Beam): void
+  foresight?: Foresight
   lamp(at: number[], colour?: number[], power?: number, radius?: number, key?: number): void
   fire(at: number[], options?: { size?: number; seconds?: number; power?: number }): Job | null
   steam(at: number[], dir?: number[], options?: { amount?: number; seconds?: number; size?: number }): Job | null
@@ -111,8 +113,10 @@ export function createFx(options: FxOptions = {}): Fx {
     level.level = out.gore
   }
   level.level = out.gore
+  const foresight = createForesight(ctx, (e) => impacts.hit(e))
   const fx = {
     group,
+    foresight,
     warp: warp.group,
     lamps: lamps.group,
     flashes: lamps.flashes,
@@ -120,6 +124,10 @@ export function createFx(options: FxOptions = {}): Fx {
     ...motion.methods,
     ...flights.methods,
     ...impacts,
+    hit(e: Hit) {
+      if (e.seer && foresight.strike(e)) return
+      impacts.hit(e)
+    },
     lash(on: boolean, from: number[], to: number[]) {
       if (on && from && to) lash = { a: from, b: to, on: true }
       else if (lash) lash.on = false
@@ -187,6 +195,7 @@ export function createFx(options: FxOptions = {}): Fx {
 
     update(dt: number, camera: PerspectiveCamera, real = dt) {
       lightning.pass(real)
+      foresight.update(dt, real)
       if (awake === 1 || awake === 2) guest ||= thrown() !== woke || jobs.some((j) => j.left > 0 && j.x < 900)
       if (awake === 2) {
         awake = 3
@@ -315,6 +324,7 @@ export function createFx(options: FxOptions = {}): Fx {
       deck.clear()
       coals.clear()
       lightning.clear()
+      foresight.clear()
       for (const s of sent) s.look = ''
       for (const j of jobs) j.left = 0
       shots.clear()
@@ -331,6 +341,7 @@ export function createFx(options: FxOptions = {}): Fx {
       warp.dispose()
       lamps.dispose()
       lightning.dispose()
+      foresight.dispose()
       group.removeFromParent()
     },
   }
@@ -362,6 +373,7 @@ export function createFx(options: FxOptions = {}): Fx {
     const x = 1000,
       e: Hit = { x, y: 1.1, dir: 1, kind: 'crush', level: 'high', who: 'mako', dead: true }
     fx.hit(e)
+    foresight.warm()
     fx.block(e)
     fx.slam({ x, power: 1 })
     fx.wall({ x, y: 1.1, dir: 1 })

@@ -242,7 +242,7 @@ test('hit stop: light 4 to 6, heavy 9 to 12, counter and last hit 16 to 22', () 
 test('every move starts from plain button input', () => {
   for (const who of KITS)
     for (const [id, d] of Object.entries(FIGHTERS[who].moves))
-      for (const side of d.again ? [] : [0, 1]) {
+      for (const side of d.again || d.follows ? [] : [0, 1]) {
         const m = setup(side ? 'sable' : who, side ? who : 'mako', 3),
           f = m.f[side],
           give = (k: number) => m.step(side ? 0 : k, side ? k : 0)
@@ -633,17 +633,17 @@ test('frame data and the move list tell what the rules do', () => {
           [data.damage, data.hits, data.start, data.active, data.total, data.hit, data.block],
           [0, 0, 6, 18, 34, null, null],
         )
-      } else if (FIGHTERS[who].moves[id].statue)
+      } else if (FIGHTERS[who].moves[id].statue || FIGHTERS[who].moves[id].reads)
         assert.deepEqual(
           [data.damage, data.hits, data.hit, data.block],
           [0, 0, null, null],
           `${who} ${id} leaves a double and does not strike`,
         )
-      else assert.ok(data.damage > 0, `${who} ${id} does damage`)
+      else if (!FIGHTERS[who].moves[id].follows) assert.ok(data.damage > 0, `${who} ${id} does damage`)
     }
   for (const who of KITS)
     for (const [id, m] of Object.entries(FIGHTERS[who].moves))
-      if (!m.grab && !m.evade && !m.statue && (!m.air || m.special))
+      if (!m.grab && !m.evade && !m.statue && !m.reads && !m.follows && (!m.air || m.special))
         assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
   assert.ok(
     -present(frameData('mako', 'dC').block) > frameData('sable', 'A').start,

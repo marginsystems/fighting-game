@@ -15,6 +15,7 @@ export interface VisibleImpact {
   power?: number
   again?: boolean
   stormReady?: boolean
+  seer?: boolean
 }
 type Contact = Pick<EventMap['hit'], 'x' | 'y' | 'kind' | 'dir'> & VisibleImpact
 export type Hit = Contact & Partial<EventMap['hit']>

@@ -142,8 +142,12 @@ export class Feel {
       this.split = Math.max(this.split, 0.16)
       this.zoom = Math.max(this.zoom, 0.3)
       const guard = cast[e.side]?.anim
-      if (!e.tech && guard && 'brace' in guard) guard.brace(1, true)
-      cast[e.side]?.anim.kick({ chest: [10, 4, 0], root: [0.03, -0.02], arms: [18, 10], armsL: [18, -10] })
+      if (e.read) {
+        this.lines = Math.max(this.lines, e.read === 'known' ? 0.8 : 0.45)
+        this.split = Math.max(this.split, 0.3)
+      }
+      if (!e.tech && !e.read && guard && 'brace' in guard) guard.brace(1, true)
+      if (!e.read) cast[e.side]?.anim.kick({ chest: [10, 4, 0], root: [0.03, -0.02], arms: [18, 10], armsL: [18, -10] })
       if (e.move !== 'shot')
         cast[1 - e.side]?.anim.kick({
           chest: [-14, -14, 0],

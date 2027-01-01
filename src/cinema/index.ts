@@ -18,6 +18,7 @@ import type { Running, Flash, Fallen } from './runner.ts'
 import type { Post } from '../view/post.ts'
 import { install, hush, fitsCast } from './runner.ts'
 import { opener } from './opener.ts'
+import { Lesson } from './lesson.ts'
 export { quietFx } from './runner.ts'
 import type { Match } from '../sim/match.ts'
 import { arenaOnly, needsMachine } from '../stage/choice.ts'
@@ -234,6 +235,7 @@ export function createCinema({
 
   function available(id: string, m: Match | null) {
     if (world.hasMage || !fitsCast(cast) || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
+    if (id.endsWith('_grok') && !cast.some((h) => h.mocap && 'id' in h && h.id === 'grok')) return false
     if (!arenaOnly(world.stage?.place || '')) return true
     if (needsMachine(id) || list[id] === win_mako) return false
     return !(world.mocap && id.startsWith('win_') && needsMachine(m?.finisher || ''))
@@ -390,6 +392,7 @@ export function createCinema({
     }
   }
   function cancel(quiet?: boolean) {
+    lesson.clear()
     if (run) finish(run, 0)
     if (flash) {
       flash = null
@@ -470,6 +473,25 @@ export function createCinema({
   }
 
   const again = (world.again = createAgain({ world, events, lens, grade, keep, cutBlur, edge: EDGE }))
+  const lesson = new Lesson(world, events, {
+    keep: () => {
+      keep()
+      dark = 0
+      armed = 0
+    },
+    grade,
+    free: () => {
+      grade({}, 0)
+      rest = null
+    },
+    ink: (sec) => {
+      if (!world.hasMage) inkLeft = sec
+    },
+    cut,
+    lens,
+    blur: cutBlur,
+    mood,
+  })
   const d0 = (s: Running) => s.d.stay && s.over
   function overs(s: Running): SceneOverrides {
     const o: SceneOverrides = [0, 1].map((i) =>
@@ -678,7 +700,10 @@ export function createCinema({
     },
     update(dt: number, real: number, m = match, a: number | undefined = 1) {
       match = m
-      if (!run && !flash && m && again.ready(m, dt, real)) again.start()
+      if (!run && !flash && m && again.ready(m, dt, real)) {
+        lesson.clear()
+        again.start()
+      }
       if (again.on) {
         again.update(dt)
         if (again.on) {
@@ -718,10 +743,12 @@ export function createCinema({
       }
       if (flash) this.flashing(real, m)
       const s = run
+      lesson.update(real, m, !!s || !!flash)
       if (!s) {
-        this.pace = 1
+        this.pace = flash ? 1 : lesson.pace
         const a = director.arc
-        if (!flash) lens(real, a ? { eye: director.now.eye, at: director.now.at, open: 5.5 * a.w } : null)
+        if (!flash && !lesson.filming)
+          lens(real, a ? { eye: director.now.eye, at: director.now.at, open: 5.5 * a.w } : null)
         return
       }
       s.real += real
@@ -830,7 +857,13 @@ export function createCinema({
     const h = cast[e.side],
       taken = world.mocap || h.mocap,
       mage = e.kit === 'ranger',
-      make = mage ? flashMage : !world.mocap && taken ? RECORDED.FLASH[e.who] : flashes[e.who]
+      make = mage
+        ? flashMage
+        : taken && e.kit === 'grok' && 'id' in h && h.id === 'grok'
+          ? RECORDED.FLASH[e.kit]
+          : !world.mocap && taken
+            ? RECORDED.FLASH[e.who]
+            : flashes[e.who]
     if (!make || run) return
     const face = h.face || 1,
       body = new Touch(h, taken ? 0 : e.x, face, 1),
@@ -840,7 +873,7 @@ export function createCinema({
     keep()
     dark = 0
     flash = { side: e.side, t: 0, d, key: `flash${++serial}` }
-    mood('super', world.recorded || mage ? 0.5 : 1)
+    mood('super', e.kit === 'grok' && taken ? 1 : world.recorded || mage ? 0.5 : 1)
     const foe = cast[1 - e.side].body,
       reach = () =>
         ['handL', 'handR', 'foreL', 'foreR'].map((b) => {

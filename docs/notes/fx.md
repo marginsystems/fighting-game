@@ -658,3 +658,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Warp.update`:
   - places: [{ at, size, power }, ...], what glows in the hall right now
   - the steel is cold or the hall is gone: its hot air goes with it
+
+## src/fx/foresight.ts
+
+- `createForesight`: Grok's glass and light. Both shaders are built in `warm`. Without Grok in the fight `update` returns at once. `FUSE_TIME` is the wait before the last blow of his super breaks, shared with `src/cinema/lesson.ts`.
+
+## src/fx/foresight-glass.ts
+
+- `TURN`: the mirror in the shards turns half a radian a second, so `uNow` starts again after one whole turn and nothing jumps. The shaking of shards and motes runs on a clock that never starts again.

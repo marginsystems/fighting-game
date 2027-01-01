@@ -15,6 +15,8 @@ interface Pace {
 
 const BENDS: Partial<Record<string, Bend>> = {
   counter: { k: 0.3, hold: 0.16, back: 0.24 },
+  read: { k: 0.3, hold: 0.2, back: 0.28 },
+  known: { k: 0.24, hold: 0.3, back: 0.32 },
   super: { k: 0.55, hold: 0.05, back: 0.35 },
   ko: { k: 0.13, hold: 0.85, back: 0.75 },
   last: { k: 0.15, hold: 0.5, back: 0.45 },

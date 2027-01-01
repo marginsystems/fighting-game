@@ -33,6 +33,8 @@ const SMALL: Record<string, string> = {
   counter: 'Counter',
   punish: 'Punish',
   parry: 'Parry',
+  read: 'Read',
+  known: 'Seen it before',
   armor: 'Armour',
   armour: 'Armour',
   tech: 'Broken',

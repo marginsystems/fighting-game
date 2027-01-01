@@ -10,6 +10,8 @@ import { COST, DRAG, EASY, EDGE, HALF, IN, JUST, comboScale } from './limits.ts'
 import { closeGap } from './motion.ts'
 import { petrify, struckStatue } from './statues.ts'
 import { breakThrow, playScene } from './throws.ts'
+import { catchBlow, catches } from './foresight.ts'
+import { setDown } from './lesson.ts'
 
 export type Thrown = Pick<LiveShot, 'dir'> & Partial<Pick<LiveShot, 'hot' | 'source' | 'signature' | 'ball'>>
 type Answer = 'parry' | 'block' | 'armor' | 'hit'
@@ -61,6 +63,10 @@ export function applyContact(match: Match, contact: Contact): Answer | false {
   }
   const blow: Blow = { ...contact, dir: shot ? shot.dir : f.face, by: trade ?? { def: f.def, move: f.move } }
   if (match.phase === 'fight') {
+    if (!contact.shot && !trade && catches(f, o, contact.h)) {
+      catchBlow(match, f, o, contact.h, x, y)
+      return 'parry'
+    }
     if (isGuarded(blow)) return match.beat - o.backAt <= JUST ? parry(match, blow) : block(match, blow)
     if (isArmored(blow)) return shrugOff(match, blow)
   }
@@ -158,7 +164,8 @@ function openScene(match: Match, { f, o, h, x, y, dir }: Blow, scene: string): A
   return 'hit'
 }
 
-function timingOf({ o, h, trade }: Blow): Timing {
+function timingOf({ o, h, trade, by, shot }: Blow): Timing {
+  if (!shot && by.def?.answers) return { counter: true, punish: false }
   const d = o.state === 'attack' && !trade && h.level !== 'floor' ? o.def : null,
     counter = !!d && o.f < firstDanger(d) + 2,
     late = !!d && !counter && o.f > (d.hits.at(-1)?.to ?? 99)
@@ -235,7 +242,10 @@ function land(match: Match, blow: Blow): Answer {
     { counter, punish } = timing,
     cost = h.j ?? COST[h.kind],
     dmg = Math.round(h.dmg * comboScale(f.worn) * (counter ? 1.2 : 1) * (f.easy && !shot ? EASY : 1)),
-    wasAir = o.y > 0 || o.state === 'float' || o.state === 'wall' || !!liftOf(o)
+    aloft = o.y > 0 || o.state === 'float' || o.state === 'wall' || !!liftOf(o),
+    taught = aloft && !shot && !blow.trade && !!by.def?.super && !!by.def.then,
+    wasAir = aloft && !taught
+  if (taught) setDown(f, o)
   f.dealt++
   f.worn += cost
   if (!shot) f.landed = 'hit'
@@ -272,7 +282,7 @@ function land(match: Match, blow: Blow): Answer {
     ...(shot?.ball && { ball: true }),
     ...(h.level === 'floor' && { floor: true }),
   })
-  if (counter && o.heavy > 1 && o.hp > 0) match.send('slow', { why: 'counter' })
+  if (counter && o.heavy > 1 && o.hp > 0 && !by.def?.answers) match.send('slow', { why: 'counter' })
   if (gone) match.fallen.push({ f, o, x, y, dir })
   else if (match.phase === 'daze') fallDown(match, o, dir, 2)
   return 'hit'

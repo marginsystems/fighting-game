@@ -148,7 +148,7 @@ export class MocapBody extends SkinnedBody {
         mask: this.painted.mask,
         green: look.green,
         relief: look.relief,
-        size: quality === 'low' ? 1024 : 2048,
+        size: quality === 'low' ? 1024 : (look.size ?? 2048),
       },
     )
     if (this.painted.normal) put(this.painted.normal)
@@ -339,7 +339,7 @@ export class MocapBody extends SkinnedBody {
           glow: s.emissiveMap,
         },
         look.recipe,
-        { size: this.quality === 'low' ? 1024 : 2048, green: look.green, tools: look.tools },
+        { size: this.quality === 'low' ? 1024 : (look.size ?? 2048), green: look.green, tools: look.tools },
       )
     for (const p of actor.parts)
       for (const t of [

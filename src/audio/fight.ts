@@ -9,6 +9,7 @@ import type { Move, Shot } from '../sim/types.ts'
 import { FIGHTERS } from '../sim/moves.ts'
 import { activeStage, arenaOnly } from '../stage/choice.ts'
 import { outdoors } from './place.ts'
+import { seerSwing, seerCaught, seerHit } from './seer.ts'
 
 const F = 1 / 60,
   PEAK = { whoosh_light: 0.092, whoosh_heavy: 0.162, whoosh_huge: 0.295, blade_air: 0.088, chain_air: 0.17 }
@@ -161,7 +162,7 @@ export function createFight(M: Desk): Fight {
         f += v
         n++
       }
-    return n + (m.super ? 33 : 0)
+    return n + (m.super && m.cost ? 33 : 0)
   }
   const known = (s: Swing, who: string) => {
     const { moves } = FIGHTERS[s.kit] || FIGHTERS[who] || {}
@@ -375,6 +376,7 @@ export function createFight(M: Desk): Fight {
       quiet(e.side, t)
       const current: Swing = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }
       swings[e.side] = current
+      if (e.kit === 'grok') current.list.push(...seerSwing(M, e, t, pan(e.x)))
       air(e.side, t)
       if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(0.04), pan: pan(e.x) })
       if ((e.level && HARD[e.level] >= 2) || e.special)
@@ -467,6 +469,7 @@ export function createFight(M: Desk): Fight {
         M.play(WEAR[by].tool, { at: t + 0.002, db: -10, rate: near(0.08) * 0.9, pan: p })
       if (e.armor) M.play('steel', { at: t, db: -2, rate: 0.8 * near(0.05), pan: p })
       accent(e, t, by, p)
+      if (s?.kit === 'grok') seerHit(M, e, s.id, t, p)
       if (e.dead && !e.scene)
         M.play('blow_crush', { at: t, db: h === 3 ? -5 : -1.5, rate: 0.86 * near(0.03), pan: p * 0.5 })
       if (kind === 'lash') M.play('chain', { at: t + 0.03, db: -5, rate: near(0.08), pan: p, group: 'body' })
@@ -509,6 +512,7 @@ export function createFight(M: Desk): Fight {
     parry(e, t: number) {
       if (electric(e)) crackle(e, t, true)
       back('heavy', t, ['body'])
+      if (e.read) seerCaught(M, e, t, pan(e.x))
       M.play(e.tech ? 'tech' : 'parry', { at: t, db: e.tech ? 1 : 0, rate: near(0.03), pan: pan(e.x) })
       M.play('scuff', { at: t + 0.06, db: -3, rate: near(0.1), pan: pan(e.x), group: 'body' })
     },

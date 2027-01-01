@@ -537,3 +537,13 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `Track.steps`: A planted foot never slides. When it stands somewhere else in the next key it is lifted, carried over and put down, one foot after the other, the one that is behind first. Only a body that is struck ('snap') may skid
 - `walk`: Steps along a path, as keys. path(k) gives [x, z] for 0..1, from and to are frames, step the length of one step. pose(p, foot, k) gives the body for the phase p of a step (0 contact, .5 passing). mid: the body stays between its feet, for long steps. Returns the keys
 - `curve`: a smooth way through places [x, z], walked at even speed: k 0..1 gives the place
+
+## src/cinema/lesson.ts
+
+- `Lesson`: camera, grade, slow motion and x-ray for Grok's catches and his super, which runs live in the fight. It takes the camera only when nobody else films and the player allows camera moves.
+- `Lesson.burst`: the last blow of the super breaks 0.35 s after it lands, together with `FUSE_TIME` in `src/fx/foresight.ts`.
+- `Lesson.struck`: no ink frame against Dawn Mage. Her materials are never prepared for it and would be built in the middle of the fight.
+
+## src/cinema/recorded_grok.ts
+
+- `enter_grok`: orders for afterimages go through `src/view/staging.ts` to `Seeing`, which owns them.

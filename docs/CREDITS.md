@@ -44,4 +44,8 @@ The game uses the following assets, recordings and software. The [sound credits]
 | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) by Rob Tuytel, Poly Haven | CC0 1.0 | The Crossing rails, coaches and bridge |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
 
-The Open Web Arcade edition uses recorded bodies and moves from Adobe [Mixamo](https://www.mixamo.com) for Sable, Mako, Vesper, Flint, Wren and Bram. The public repository and download exclude those files. See [recorded fighters](MOCAP.md).
+The Open Web Arcade edition uses recorded bodies and moves from Adobe [Mixamo](https://www.mixamo.com) for Sable, Mako, Vesper, Flint, Wren and Bram, and some of Grok's moves. The public repository and download exclude those files. See [recorded fighters](MOCAP.md).
+
+Grok's own moves are adapted from the [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) by ACCAD at The Ohio State University, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+His clothes use the [Poly Haven](https://polyhaven.com) scans rough_linen, quatrefoil_jacquard_fabric, denim_fabric_06, brown_leather and fabric_leather_02, CC0 1.0.
+His face is derived from the light model of [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit), Copyright (c) 2020 USC Institute for Creative Technologies, MIT, joined to a body derived from [MHR](https://github.com/facebookresearch/MHR), Copyright (c) Meta Platforms, Inc. and affiliates, Apache 2.0. The rest of his body is adapted from the Quaternius models above.

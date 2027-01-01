@@ -343,3 +343,22 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createWorld.update.o`: the last blow once more: kept poses instead of clips. What the body did before waits and goes on
 - `createWorld.wander`: The hall while nobody fights: I walk around in it, and so does everybody else. The match m only plays my blows, the one it needs across from me is not there. me: my place now (src/game/roam.ts)
 - `createWorld.back`: The hall paints its pictures again by itself (stage/index.ts), the bodies are made again from their files. Until then nobody is drawn, for half of a body is a horror. The new ones melt into the picture
+
+## src/view/seer.ts
+
+- `Seeing`: everything Grok's Foresight shows on and around his body. It feeds `src/fx/foresight.ts` and drives `uOwn2` of his shader: y charge, z a surge after a catch or a landed answer, w how many moves he remembers (1 at four).
+- `Seeing.owns`: in a fight only `Seeing` writes Grok's charge, `MocapBody.charge` is left out for him. A full meter alone gives 0.6, so that a stance, a catch or the super can still go up to 1. In the open world `Seeing` rests and `charge` lets the glow fade.
+- `Seeing.caught`: the event arrives before the body moves on, so the shell that breaks still holds the pose he stood in.
+
+## src/view/echo.ts
+
+- `shaped`: the copy is made in pieces of about 4 ms over several pictures and kept with the body. In one go it held a picture for up to 160 ms when Grok was picked.
+- `merging`: one lighter copy of the whole body. Vertices on the border of two cells are doubled and every cell hangs on one bone, so the pieces part cleanly when the copy breaks.
+
+## src/view/omen.ts
+
+- `Omen.watch`: when the opponent begins a move Grok remembers, a red copy shows where that blow will arrive.
+
+## src/view/fracture.ts
+
+- `FRACTURE`: `uStill` drains and darkens only what lies behind the fighters (the alpha of the joined picture), `uSplit` breaks that background into shifted panes, `uBars` closes cinema bars.

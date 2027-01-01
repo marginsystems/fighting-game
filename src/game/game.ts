@@ -274,7 +274,7 @@ export function createGame({
             }
           }),
         )
-      this.begin({ who: world.cast.map((c) => c.who) })
+      this.begin({ who: asked.has('pair') ? game.pair : world.cast.map((c) => c.who) })
       match().start(1)
       size(480, 270, 1, 0.9)
       await safe(() => ui.rest?.(true))
@@ -629,6 +629,7 @@ export function createGame({
     world.fx.hit({
       ...e,
       stormReady,
+      seer: attacker?.kit === 'grok' && !e.scene && e.move !== 'shot',
       z: e.z ?? 0.1,
       power: p,
       who: m.f[e.side].d.presentation ?? m.f[e.side].who,

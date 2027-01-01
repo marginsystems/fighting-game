@@ -8,6 +8,8 @@ import type { Match } from '../../sim/match.ts'
 import { BACK, Balls, gap, nearest, press, room, split } from './apart.ts'
 import { clamp, qmul, rot, RAD } from '../../math.ts'
 import { hurtBox, blowBox } from '../../sim/boxes.ts'
+import { bowOf, caught } from './carry.ts'
+import { arrived } from '../../sim/lesson.ts'
 import { EDGE, DT } from '../../sim/limits.ts'
 
 export interface MeetTarget {
@@ -48,7 +50,7 @@ export const limbs = (c: Pick<RecordedClip, 'each' | 'strikes'> | undefined, n: 
 export const blows = (h: AimBody, f: Fighter, n: number): string[] =>
   h.strikes ? h.strikes(f) : h.clip && h.clip === f.move ? limbs(h.anim.clips[h.clip], n) : []
 const behind = (h: ContactBody, f: Fighter, o: Fighter, balls: Balls): number =>
-  h.through?.(f, o) ? balls.core : balls.list.length
+  h.through?.(f, o) || caught(o, f) ? balls.core : balls.list.length
 
 const ROOM = 0.22,
   STEP = 0.045,
@@ -111,7 +113,7 @@ export class Aim {
     return g
   }
 
-  path(f: Fighter): Position[] {
+  path(f: Fighter, o?: Fighter): Position[] {
     const d = f.state === 'attack' ? f.def : null,
       first = d?.hits[0],
       out: Position[] = []
@@ -127,7 +129,9 @@ export class Aim {
         vx += carry
         carry *= 0.86
         if (d.step && first && t >= 2 && t <= first.from) vx += (f.face * d.step * 60) / (first.from - 1)
-        for (const [a, b, v] of d.drive || []) if (t >= a && t <= b) vx = f.face * v
+        const ahead = o ? (o.x - x) * f.face : 0,
+          there = !!o && arrived(d, ahead, o.y)
+        if (!there) for (const [a, b, v] of d.drive || []) if (t >= a && t <= b) vx = f.face * v
         if (d.rise && at(d.rise[0])) {
           vy = d.rise[1]
           vx = f.face * d.rise[2]
@@ -182,7 +186,7 @@ export class Aim {
         (o.x - f.x) * f.face <= 0
       )
         continue
-      const mine = this.path(f),
+      const mine = this.path(f, f.kit === 'grok' ? o : undefined),
         his = this.path(o),
         was = [f.x, f.y, o.x, o.y]
       let n = 0,
@@ -262,7 +266,7 @@ export class Aim {
           if (strikes.includes(g.list[k / 4][4]) && (tip < 0 || (A[k] - A[tip]) * f.face > 0)) tip = k
         for (let k = 0; k < B.length; k += 4) top = Math.max(top, B[k + 1] + B[k + 3])
         if (A[tip + 1] < 0.5) continue
-        const deep = clamp(A[tip + 1] - top + 0.13, 0, 0.38)
+        const deep = bowOf(f, clamp(A[tip + 1] - top + 0.13, 0, 0.38))
         h.anim.stoop(deep, strikes, n)
         for (let k = 0; k < A.length; k += 4) if (strikes.includes(g.list[k / 4][4])) A[k + 1] -= deep
         const again = gap(g, e.balls, f.face, strikes, 0.3, parts)

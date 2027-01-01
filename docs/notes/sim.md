@@ -278,3 +278,19 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `moves`: Numeric IDs keep the first two releases' runtime API intact.
 - `FOOTWORK_SPEED`: Ranger's in-place boxing steps. The Last Rites match owns travel and facing. Foot targets in a CLIP are the balls of the feet. The held ball stays still in the world as the step removes the same metres the rules advance.
+
+## src/sim/foresight.ts
+
+- `reads`: Grok's stance catches a blow between the two steps of `reads`. A blow he caught before in this round is caught from the first step on and 14 steps longer.
+- `catches`: throws, supers, pulls and blows along the floor go through. So does a blow from further than 2.4 m, where the answer would not arrive.
+- `catchBlow`: the attacker is held for 40 steps, longer than dodge and answer need. The answer counts as a counter hit but sends no second slow motion, because `src/cinema/lesson.ts` has its own.
+
+## src/sim/lesson.ts
+
+- `drawDown`, `setDown`: a foe in the air is drawn down while Grok's super winds up, and the first blow sets them on their feet, so the other five land as on the ground. Before, Grok drove on underneath and the chain broke after the first blow. Held in the air instead, the foe lay flat across his blows.
+- `arrived`: the drive of this super stops in front of a foe at any height. A foe up to half a metre behind Grok stops it too: that is how far back `drawDown` reaches, and driving on would leave them behind. A foe further back, after VANISH for example, does not stop it. `Aim.path` asks the same function.
+
+## src/sim/kits/grok.ts
+
+- `answer`: four versions of each dodge and answer: plain, `+` with a bar, `!` for a remembered blow, `!+` for both.
+- `LINK`: the first five blows of the super cannot end the round, so the last one always lands.

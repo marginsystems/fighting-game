@@ -30,7 +30,7 @@ Up to four others have a body on a computer, two when it is slow, one on a phone
 
 ## Client and server
 
-The source download includes Sable, Mako and offline play. The Arcade build adds Vesper, Flint, Wren and Bram, each with their own moves. Both players need the same build: whoever does not have the body of the other one is asked to reload (builds from before Wren and Bram say "Connection lost"). Its match server and recorded character files are separate from this repository.
+The source download includes Sable, Mako and offline play. The Arcade build adds Vesper, Flint, Wren, Bram and Grok, each with their own moves. Both players need the same build: whoever does not have the body of the other one is asked to reload (builds from before Wren and Bram say "Connection lost"). Its match server and recorded character files are separate from this repository.
 
 The embedded client asks its parent for a short-lived ticket. It accepts a matching response from an Arcade host and connects to the Last Rites WebSocket endpoint. Account credentials stay in the parent. A local preview can supply a loopback fixture.
 

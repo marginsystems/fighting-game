@@ -2,6 +2,7 @@ import type { FighterId, Kit, KitDraft, Kits, Move } from './types.ts'
 import { createMage } from './kits/ranger.ts'
 import { bram } from './kits/bram.ts'
 import { flint } from './kits/flint.ts'
+import { grok } from './kits/grok.ts'
 import { freeKits } from './kits/free.ts'
 import { HEIGHTS } from './kits/heights.ts'
 import { mako } from './kits/mako.ts'
@@ -18,6 +19,7 @@ export const STYLE: Record<FighterId, string> = {
   flint: 'mako',
   wren: 'sable',
   bram: 'mako',
+  grok: 'mako',
   ranger: 'sable',
 }
 
@@ -37,6 +39,7 @@ const PEOPLE: Kits = {
   flint: complete(flint, HEIGHTS.flint),
   wren: complete(wren, HEIGHTS.wren),
   bram: complete(bram, HEIGHTS.bram),
+  grok: complete(grok, HEIGHTS.grok),
 }
 const FREED = freeKits(PEOPLE)
 const mage = createMage(FREED.sable, PEOPLE.sable)

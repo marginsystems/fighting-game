@@ -21,6 +21,7 @@ import * as THREE from 'three'
 import { createStage } from '../stage/index.ts'
 import { mountChoice } from '../stage/choice.ts'
 import { createFx } from '../fx/index.ts'
+import { Seeing } from './seer.ts'
 import { Post } from './post.ts'
 import { Director } from './camera.ts'
 import { kitOf } from '../fighter/shared/kit.ts'
@@ -31,7 +32,8 @@ import { cheers } from '../anim/mocap/choose.ts'
 import { pairLoader, needsStage } from '../fighter/roster.ts'
 import { touch } from '../anim/contact.ts'
 import { Apart, LANE, reached } from '../anim/mocap/apart.ts'
-import { Aim, blows } from '../anim/mocap/aim.ts'
+import { Aim, blows, limbs } from '../anim/mocap/aim.ts'
+import { caught, slipped } from '../anim/mocap/carry.ts'
 import { EDGE, BARS } from '../sim/limits.ts'
 import { away } from '../sim/fighter.ts'
 import { Feel } from './feel.ts'
@@ -207,7 +209,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
           original: unknown = mesh.userData.originalColor
         if (original instanceof THREE.Color) color.copy(original)
         else mesh.userData.originalColor = color.clone()
-        if (mirror) color.setRGB(0.24 * color.r, 1.6 * color.g, 2.4 * color.b)
+        if (mirror && h.id === 'grok') color.setRGB(0.62 * color.r, 0.2 * color.g, 0.16 * color.b)
+        else if (mirror) color.setRGB(0.24 * color.r, 1.6 * color.g, 2.4 * color.b)
       }
     })
   }
@@ -222,6 +225,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     load,
     (next, retired, made, kept) => {
       world.releaseCast?.()
+      seeing.dispose()
       for (const h of retired) {
         post.motion?.drop(h.body.group)
         h.body.dispose()
@@ -260,7 +264,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     last = 1 / 60,
     feel: Feel | null = null,
     spares = false
-  const skills = new Skills({ scene, fx, cast, quality })
+  const skills = new Skills({ scene, fx, cast, quality }),
+    seeing = new Seeing({ scene, fx, cast, quality })
   let veil: HTMLCanvasElement | null = null,
     fade: Animation | null = null
   function melt(seconds = 0.3) {
@@ -430,6 +435,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       const f = m.f[i],
         o = m.f[1 - i]
       h.balls.past = !h.mocap && h.through(f, o) ? blows(h, f, 0) : null
+      h.balls.slipped = h.mocap && f.move && caught(f, o) ? slipped(limbs(h.anim.clips[f.move], 0)) : null
     })
     const lying = m.f.map((f) => LIES.test(f.state)),
       [a, b] = lying
@@ -548,6 +554,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       })
       moods.clear()
       skills.clear()
+      seeing.clear()
       apart.clear()
       aim?.clear()
       fx.clear()
@@ -591,6 +598,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       feel.listen(events)
       moods.listen(events)
       skills.listen(events)
+      seeing.listen(events)
     },
     update(m: Match, a: number, df: number, dt: number, real: number, over: SceneOverrides = []) {
       time += real
@@ -670,13 +678,14 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       cast.forEach((h, i) => {
         if ('watch' in h.body) h.body.watch(targets[1 - i])
         h.body.update(dt, real)
-        if (h.mocap) h.body.charge(m.f[i].meter / BARS, real)
+        if (h.mocap && !seeing.owns(i)) h.body.charge(m.f[i].meter / BARS, real)
         fx.follow?.(i, h.bone, dt, over[i] ? over.by === i : m.f[i].state === 'attack')
         if (!over[i]) gather(i, h, m.f[i], still)
         else if (h.primed && over[i]?.name === 'flash') fx.arc?.(i, h.bone, h.primed, h.face, true)
       })
       fx.bolts?.(m.shots, still)
       skills.update(m, still, dt, real, over)
+      seeing.update(m, still, dt, real, over)
       if (!over[0]) world.again?.record(df, m.stop > 0 ? real : 0)
       const view = director.update(real, ...skills.eyes(m, still, spots))
       post.behind.x = Math.hypot(
@@ -698,6 +707,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
         f = m.f[0]
       if (!strolls) {
         strolls = true
+        seeing.clear()
         h.roams = null
         eyes_.cut(me)
         director.base = eyes_.look
@@ -740,6 +750,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       guests.drop()
       world.releaseCast?.()
       skills.dispose()
+      seeing.dispose()
       for (const h of cast) h.body.dispose()
       fx.dispose()
       stage.dispose()

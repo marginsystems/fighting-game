@@ -462,6 +462,8 @@ export function createSenses(
         d.cost ||
         d.shots[0]?.ball ||
         d.statue ||
+        d.reads ||
+        d.follows ||
         d.gone ||
         d.drops ||
         intoIt(d) ||

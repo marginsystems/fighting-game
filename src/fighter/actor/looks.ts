@@ -7,6 +7,8 @@ import type { PartPlan } from './parts.ts'
 import type { Vec3 } from '../../math.ts'
 import { STRAND } from './strands.ts'
 import { smooth } from '../../math.ts'
+import { GROK_LOOK } from './grok-look.ts'
+import { grokChapter, GROK_AFTER } from './grok-shade.ts'
 
 const SKIN = `
 vec3 skinAround(float r) { vec3 c = vec3(0.); float w = 0.; for (int i = 0; i < 72; i++) { float a = float(i) * 2.39996, d = sqrt((float(i) + .5) / 72.) * r; vec3 p = textureLod(tMap, at + vec2(cos(a), sin(a)) * d / uSize, 2.5).rgb; float k = skinness(p); c += p * k; w += k; } return c / max(w, .5); }
@@ -202,6 +204,7 @@ export interface Look {
   edge: Vec3
   front: [number, number, number, number]
   glow?: number
+  size?: number
   seams?: boolean
   swing?: SwingPlan
   moods?: Moods
@@ -762,3 +765,6 @@ LOOKS.bram = {
   },
 }
 CHAPTER.wren = CHAPTER.bram = CHAPTER.sable
+LOOKS.grok = GROK_LOOK
+CHAPTER.grok = grokChapter(family)
+AFTER.grok = GROK_AFTER

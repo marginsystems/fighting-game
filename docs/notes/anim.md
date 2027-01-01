@@ -399,3 +399,13 @@ Mako and Sable share cue definitions with the other recorded fighters through th
 
 - `WALL`: A body that flies into the wall: so many steps until it is upright, and so much lower it is drawn then. The rules count the height of a lying body, and the hips of one that stands are that much higher over the same point. So they are level when it hits, and level again when it lets go and lies in the air
 - `walkDistance`: A picture can span several simulation ticks or only part of one. Count the ground actually covered between pictures, including the first step from rest.
+
+## src/anim/mocap/carry.ts
+
+- `carryOn`: a swing Grok caught drifts on for at most 2.5 steps. Held completely still it looked frozen; with 10 steps the attacker drew back and the answer missed by 8 to 9 cm.
+- `slipped`: the limb of a caught blow passes beside Grok, and his answer aims at the trunk. While that limb held both bodies apart, a knee once stopped 36 cm short.
+- `chained`: during Grok's super the foe reacts with the head. Doubled over, the foe made Grok stoop 20 cm for the rest of the chain. `bowOf` limits that stoop to 10 cm.
+
+## src/anim/mocap/grok-score.ts
+
+- `GROK_SCORE`: `rHop` with `rLow` and `T4` with `T5` each share one take, so the second move goes on where the first one ends. `Aim.path` respects `near` for Grok's drives: without it the push kick was aimed past the foe and stopped 14 cm short.

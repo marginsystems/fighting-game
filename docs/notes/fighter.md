@@ -1028,3 +1028,7 @@ The fighter loads the skeleton through `Xray.preload`. The world no longer start
 
 - `FINGERS`: The bones every fighter has: one for every joint of the pack body (Quaternius). Written for the right side; the left side is its mirror. Bone space: +x is the front, +y up, +z the character's own right. Limbs hang along -y in the rest pose. Metres.
 - `human`: size: real size over pack size. ankle: height of the ankle when standing in shoes. sole: thickness of the sole under the bare foot
+
+## src/fighter/actor/grok-look.ts
+
+- `GROK_LOOK`: Grok's atlas is 4096 wide on computers (`size`), phones keep 1024. `grokChapter` in `grok-shade.ts` lights his channels from `uOwn2`, which `src/view/seer.ts` fills.

@@ -70,7 +70,7 @@ export interface EventMap {
   grow: OfSide & At & { kit: FighterId; id: MoveId }
   hit: HitEvent
   block: At & OfSide & { by: number; kind: Force; dir: number; move: string | null }
-  parry: At & OfSide & { by?: number; move?: string | null; tech?: boolean }
+  parry: At & OfSide & { by?: number; move?: string | null; tech?: boolean; read?: 'new' | 'known' }
   miss: At & OfSide
   throw: At & OfSide
   combo: OfSide & { hits: number; dmg?: number }

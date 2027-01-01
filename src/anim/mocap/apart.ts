@@ -49,6 +49,7 @@ export class Balls {
   declare core: number
   declare list: Contact[]
   declare past?: string[] | null
+  declare slipped?: string[] | null
   declare p: Pick<Player, 'index' | 'P'>
   constructor(player: Balls['p'], big = 1) {
     this.p = player
@@ -89,10 +90,14 @@ export function press(a: Balls, b: Balls, dir: number): number {
     B = b.xyz,
     ca = a.core * 4,
     cb = b.core * 4,
-    past = a.past || b.past
+    past = a.past || b.past,
+    sa = a.slipped,
+    sb = b.slipped
   let most = 0
-  for (let i = 0; i < A.length; i += 4)
+  for (let i = 0; i < A.length; i += 4) {
+    if (sa && i >= ca && sa.includes(a.list[i / 4][4])) continue
     for (let j = 0; j < B.length; j += 4) {
+      if (sb && j >= cb && sb.includes(b.list[j / 4][4])) continue
       if (past && ((j >= cb && a.past?.includes(a.list[i / 4][4])) || (i >= ca && b.past?.includes(b.list[j / 4][4]))))
         continue
       const r = A[i + 3] + B[j + 3],
@@ -105,6 +110,7 @@ export function press(a: Balls, b: Balls, dir: number): number {
       const go = Math.min(Math.sqrt(h) - x, (r - Math.sqrt(x * x + s)) * (i < ca || j < cb ? TRUNK : LIMBS))
       if (go > most) most = go
     }
+  }
   return most
 }
 export function gap(

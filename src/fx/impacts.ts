@@ -557,6 +557,7 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
         a = 0.32 + r() * 0.3,
         dx = dir * Math.cos(a),
         dy = Math.sin(a)
+      if (e.read) return
       if (electric(e)) lightning.discharge({ x, y, dir }, 0.8)
       if (ball) fire.split(x, y, z, -dir, ball.r, ball.hot)
       flash.add(CORE, x, y, z, dx, dy, 0, 0.085, 0.26 * k, 0.44 * k, 1.15, 0.88, 0.94, 1, 0.6, bell() * 0.4)

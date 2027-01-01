@@ -48,8 +48,11 @@ test('only installed bodies are listed, while combat always uses the two origina
     'flint',
     'ranger',
   ])
-  assert.deepEqual(installedRoster({ fighters: { ...old, wren: { file: 'e' }, bram: { file: 'f' } } }), [...ROSTER])
-  assert.deepEqual(ROSTER.map(styleOf), ['sable', 'mako', 'sable', 'mako', 'sable', 'mako', 'sable'])
+  assert.deepEqual(
+    installedRoster({ fighters: { ...old, wren: { file: 'e' }, bram: { file: 'f' }, grok: { file: 'g' } } }),
+    [...ROSTER],
+  )
+  assert.deepEqual(ROSTER.map(styleOf), ['sable', 'mako', 'sable', 'mako', 'sable', 'mako', 'mako', 'sable'])
   assert.throws(() => styleOf('constructor'), RangeError)
 })
 

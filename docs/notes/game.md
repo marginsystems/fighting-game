@@ -570,3 +570,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - omitted
 - `createVisit.send`: Play continues when the host goes away.
 - `createVisit.input`: Called on a confirmed tick only, from the local seat.
+
+## src/game/ai-seer.ts
+
+- `Hunch`: the computer reacts after 13 to 27 steps, too late for most blows. For Grok it sometimes senses a wind-up after 3 steps, more often for blows it has seen, with a rest of 6 to 10 seconds. That gives one and a half to two catches a match.

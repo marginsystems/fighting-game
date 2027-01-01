@@ -1,5 +1,6 @@
 import type { Cue, Score } from './types.ts'
 import { BASE, DEEP } from './base-score.ts'
+import { GROK_SCORE } from './grok-score.ts'
 
 const BOX_WIN = {
   take: 'win_box',
@@ -28,6 +29,7 @@ const SECOND_ARROW = {
 
 export const SCORE: Record<string, Score> = {
   ...BASE,
+  grok: GROK_SCORE,
   vesper: {
     ...BASE.sable,
     dA: {

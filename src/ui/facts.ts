@@ -9,6 +9,7 @@ export const LINES: Record<string, { line: string; role: string }> = {
   flint: { line: 'Walks through a blow and gets hold of you.', role: 'Brawler' },
   wren: { line: 'Dances around you, then sweeps the floor.', role: 'Footwork' },
   bram: { line: 'Takes a blow to land a bigger one. Then he grabs.', role: 'Wrestler' },
+  grok: { line: 'Watches once. The second time, he is waiting.', role: 'Counter-fighter' },
   mako: { line: 'Fists like hammers. One mistake is enough.', role: 'Heavyweight' },
   ranger: { line: 'Jab, cross, hook. Finish with lightning.', role: 'Storm boxer' },
 }
@@ -102,6 +103,10 @@ const all = (m: Move) => [...m.hits, ...m.shots],
   over = (m: Move) => m.hits.some((h) => h.level === 'over'),
   runs = (m: Move) => !!m.drive?.some((d) => d[2] > 2)
 const SAYS: [fits: (move: Move) => boolean, text: string][] = [
+  [(m) => Boolean(m.reads && m.hot), 'Waits longer for the blow.'],
+  [(m) => Boolean(m.reads), 'Answers a blow and remembers it.'],
+  [(m) => Boolean(m.super && m.then), 'Six blows. Nothing hits harder.'],
+  [(m) => Boolean(m.follows && !m.hits.length), 'Slips the blow.'],
   [(m) => Boolean(m.gone), 'Gone, then behind them.'],
   [(m) => Boolean(m.statue), 'Leaves a stone trap behind.'],
   [(m) => Boolean(m.drops), 'Iron falls where they stand.'],
@@ -188,6 +193,7 @@ export const basics = (who: string): BasicMove[] => [
   who === 'ranger'
     ? ['String', ['A', 'B', 'C'], 'Jab, cross, hook. Then back + special.']
     : ['String', ['A', 'A', 'A'], 'Keep pressing while your blows land.'],
+  ...(who === 'grok' ? ([['Foresight', ['back', 'S'], 'Just before a blow. He answers it.']] as BasicMove[]) : []),
   ['Dash', ['fwd', 'fwd'], 'Backwards too.'],
   ['Escape a throw', ['G'], 'As soon as you are grabbed.'],
   ['Parry', ['back'], 'Tap it just before the blow lands.'],

@@ -14,6 +14,7 @@ import type {
 import * as THREE from 'three'
 import { Optics } from './optics.ts'
 import { Motion } from './motion.ts'
+import { FRACTURE, FRACTURE_BEND, FRACTURE_TONE, FRACTURE_BARS } from './fracture.ts'
 
 const QUAD = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
 const HEAD = 'precision highp float; in vec2 vUv; out vec4 o;\n#define tap(t, uv) textureLod(t, uv, 0.)\n'
@@ -125,6 +126,7 @@ vec3 scene(vec2 uv) {
   if (fringe > .0005) { vec2 d = (uv - .5) * fringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
   return c;
 }
+${FRACTURE}
 void main() {
   vec2 uv = vUv; float asp = uRes.x / uRes.y, edge = 0., gap = 0.;
   if (uWarpOn > .5) { vec2 q = tap(tWarp, uv).rg - .5; uv += q * step(vec2(.006), abs(q)) * .14; }
@@ -134,7 +136,9 @@ void main() {
     gap = 1. - smoothstep(0., 1.6 / uRes.y, abs(s) - uCut.z + jag); edge = exp(-max(abs(s) - uCut.z, 0.) * 90.) * uCut.w;
     p -= t * side * uCut.y + n * side * uCut.z; uv = p / vec2(asp, 1.) + uAt;
   }
+${FRACTURE_BEND}
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
+${FRACTURE_TONE}
   vec3 gl = tap(tGlow, uv).rgb * uGlow; c += gl / (1. + 2.4 * max(max(gl.r, max(gl.g, gl.b)) - .15, 0.));
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
   float lines = uLines + uBlow.z;
@@ -150,6 +154,7 @@ void main() {
   }
   c = mix(c, vec3(.02), gap); c += vec3(1., .90, .74) * edge;
   c += (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain;
+${FRACTURE_BARS}
   o = vec4(clamp(c, 0., 1.) * (1. - uFade), 1.);
 }`
 const LARGE = `${HEAD}uniform sampler2D tSrc; uniform float uSharp; const float A = -.75;
@@ -216,6 +221,10 @@ function controls() {
     uCut: { value: new THREE.Vector4(0, 0, 0, 0) },
     uBlow: { value: new THREE.Vector4(0, 0, 0, 0) },
     uBlowAt: v2(0.5, 0.5),
+    uStill: { value: new THREE.Vector4() },
+    uSplit: { value: new THREE.Vector4() },
+    uSplitAt: v2(0.5, 0.5),
+    uBars: n(0),
   }
 }
 

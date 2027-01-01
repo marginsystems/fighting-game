@@ -90,6 +90,7 @@ function freshRound(side: number, hp: number): RoundState {
     walkDir: 0,
     speed: 0,
     turned: false,
+    learned: [],
   }
 }
 
@@ -170,6 +171,7 @@ export class Fighter {
   declare jumpX: number
   declare walkDir: number
   declare speed: number
+  declare learned: MoveId[]
   constructor(id: FighterId, side: number, table: Kits = FIGHTERS) {
     this.who = STYLE[id] ?? id
     this.kit = table[id] ? id : this.who

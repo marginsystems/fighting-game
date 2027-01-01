@@ -30,6 +30,8 @@ function knows(e: AnyEvent): e is Speaker {
 const SLOW: Record<string, [pace: number, hold: number, back: number]> = {
   ko: [0.13, 0.85, 0.75],
   counter: [0.2, 0.42, 0.32],
+  read: [0.3, 0.2, 0.28],
+  known: [0.24, 0.3, 0.32],
   super: [0.55, 0.05, 0.35],
   last: [0.15, 0.5, 0.45],
   finish: [0.3, 0.5, 0.6],

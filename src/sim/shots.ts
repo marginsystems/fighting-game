@@ -5,6 +5,7 @@ import { DT, EDGE, STATUE } from './limits.ts'
 import { passesUnder, hurtBox, blowBox } from './boxes.ts'
 import { applyContact } from './contact.ts'
 import { crumbleStatue } from './props.ts'
+import { catchShot, reads, shotKey } from './foresight.ts'
 
 const LOST = new Set<FighterState>(['hit', 'float', 'wall', 'down', 'held'])
 
@@ -37,7 +38,10 @@ export function updateShots(match: Match): void {
       s.y - s.r < b[3] &&
       !passesUnder(s, o)
     ) {
-      if (applyContact(match, { f, o, h: { level: 'mid', ...s }, x: s.x, y: Math.max(s.y, 0.15), shot: s }))
+      if (match.phase === 'fight' && !(f.def?.super && s.source) && reads(o, shotKey(s), s.dir)) {
+        s.gone = true
+        catchShot(match, f, o, s, { level: 'mid', ...s })
+      } else if (applyContact(match, { f, o, h: { level: 'mid', ...s }, x: s.x, y: Math.max(s.y, 0.15), shot: s }))
         s.gone = true
       else s.past = true
     }

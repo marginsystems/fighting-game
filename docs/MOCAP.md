@@ -19,7 +19,8 @@ The recorded bodies and takes come from [Mixamo](https://www.mixamo.com) (Adobe)
   "vesper": { "file": "vesper-body.glb", "takes": "vesper-takes.bin", "tall": 1.72 },
   "flint": { "file": "flint-body.glb", "takes": "flint-takes.bin", "tall": 1.90, "big": 1.08 },
   "wren": { "file": "wren-body.glb", "takes": "wren-takes.bin", "tall": 1.70 },
-  "bram": { "file": "bram-body.glb", "takes": "bram-takes.bin", "tall": 1.94, "big": 1.12 }
+  "bram": { "file": "bram-body.glb", "takes": "bram-takes.bin", "tall": 1.94, "big": 1.12 },
+  "grok": { "file": "grok-body.glb", "takes": "grok-takes.bin", "tall": 1.835 }
 } }
 ```
 
@@ -27,16 +28,19 @@ Everybody but Sable and Mako is optional: who has no `file` in the manifest is s
 
 | Fighter | Mixamo model | Style | Takes | Atlas size |
 | --- | --- | --- | ---: | ---: |
-| Vesper | Eve by J. Gonzales | Sable | 66 | 2048 × 2048 |
-| Flint | Ely by K. Atienza | Mako | 66 | 1024 × 1024 |
-| Wren | Lola B Styperek | Sable | 103 | 2048 × 2048 |
-| Bram | Brute | Mako | 64 | 2048 × 2048 |
+| Vesper | Eve by J. Gonzales | Sable | 67 | 2048 × 2048 |
+| Flint | Ely by K. Atienza | Mako | 67 | 1024 × 1024 |
+| Wren | Lola B Styperek | Sable | 104 | 2048 × 2048 |
+| Bram | Brute | Mako | 65 | 2048 × 2048 |
+| Grok | our own, see [credits](CREDITS.md) | Mako | 89 | 4096 × 4096 |
 
 The game builds use the original diffuse and tangent normal maps and pack roughness and metalness derived from each suit's specular map. Flint also has an emissive map. The takes in these two packs were fitted to each rig using the world rotations of the joints and their parents in the bind pose. Hip height scales with leg length while horizontal travel stays in metres for throws and paired scenes. Keep the takes with the body they were fitted to.
 
 Wren and Bram were put together again: one mesh, one picture. Bram came as eight meshes with five sets of pictures; his axe, the bag of his mouth and the legs of the trousers inside the boots are gone, the rest moved to free places of his skin picture. Wren's pieces were packed anew so that her face gets four times as many dots. What lies where is read from the picture by the recipes in `src/fighter/actor/looks.ts`. Their hair is painted across triangles that also show skin: with `tress` in the plan these are drawn as both, and every dot belongs to one of them.
 
-Wren's pack has Sable's 64 takes and 39 capoeira takes of her own (names with `c_`). Bram's has Mako's 63 and `hook_lead`. In 20 of his takes (stance, steps, guard, jumps, blows) both hands are closed: the pack holds the grip that `Player.closed` finds for every fighter who strikes, because his bare hands stood half open in the guard.
+Wren's pack has Sable's 65 takes and 39 capoeira takes of her own (names with `c_`). Bram's has Mako's 64 and `hook_lead`. In 20 of his takes (stance, steps, guard, jumps, blows) both hands are closed: the pack holds the grip that `Player.closed` finds for every fighter who strikes, because his bare hands stood half open in the guard.
+
+Grok's pack has Mako's 64 takes and 25 of his own (names with `g_`), most of them from the Open Motion Project of ACCAD. He shares Mako's style for voice, throws and finishers. His entrance, victory and super flash (`src/cinema/recorded_grok.ts`) are picked by his ID, and only while his body is in the fight.
 
 ## One more fighter
 

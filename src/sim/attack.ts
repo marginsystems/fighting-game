@@ -5,6 +5,7 @@ import { clamp } from './scalar.ts'
 import { IN } from './limits.ts'
 import { hasShotOut, nextMove, wants } from './input.ts'
 import { reachOf } from './motion.ts'
+import { arrived, drawDown } from './lesson.ts'
 import { dropCasting, hangCasting, layCoals, quenchCoals, raiseStatue } from './props.ts'
 
 interface Moment {
@@ -59,7 +60,7 @@ export function beginMove(match: Match, f: Fighter, id: MoveId): void {
   f.armorLeft = d.armor?.[2] ?? 0
   if (d.hand) f.stroke = strokeOf(f, match.f[1 - f.side], d, prev, at)
   if (d.cost) f.meter = Math.max(0, f.meter - d.cost)
-  if (d.super) match.send('super', { who: f.who, kit: f.kit, side: f.side, x: f.x, name: d.name })
+  if (d.super && d.cost) match.send('super', { who: f.who, kit: f.kit, side: f.side, x: f.x, name: d.name })
   if (d.air) f.used[d.clip] = 1
   match.send('swing', {
     who: f.who,
@@ -95,11 +96,13 @@ export function runAttack(match: Match, f: Fighter, o: Fighter, live: boolean): 
     now: Moment = { d, t, at: (x) => was < x && t >= x }
   if (live && linkPunch(match, f, now)) return
   f.seen = t
-  if (d.super && now.at(1)) {
+  if (d.then && now.at(d.then[0]) && (!d.hits.length || f.landed === 'hit')) return beginMove(match, f, d.then[1])
+  if (d.super && d.cost && now.at(1)) {
     match.stop = 34
     match.send('slow', { why: 'super', side: f.side })
   }
   carryBody(f, o, now)
+  drawDown(f, o)
   fireShots(match, f, now)
   if (match.phase === 'fight') placeProps(match, f, o, now)
   for (const s of d.drops ?? []) if (now.at(s.at)) dropCasting(match, f, s)
@@ -136,8 +139,8 @@ function carryBody(f: Fighter, o: Fighter, { d, t, at }: Moment): void {
     if (d.hand) f.vx = f.face * Math.min(f.vx * f.face, Math.max(0, f.face * (o.x - f.x) - reachOf(first, o)) * 60)
   }
   const spent = f.landed && !d.hits.at(-1)?.hold && f.hitDone >= d.hits.length,
-    arrived = d.near && o.y < 1 && ahead > 0 && ahead < d.near
-  if (!spent && !arrived) for (const [from, to, v] of d.drive ?? []) if (t >= from && t <= to) f.vx = f.face * v
+    there = arrived(d, ahead, o.y)
+  if (!spent && !there) for (const [from, to, v] of d.drive ?? []) if (t >= from && t <= to) f.vx = f.face * v
   if (d.rise && at(d.rise[0])) {
     f.vy = d.rise[1]
     f.vx = f.face * d.rise[2]

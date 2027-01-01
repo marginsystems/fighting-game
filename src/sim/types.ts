@@ -150,6 +150,10 @@ export interface Move {
   duck?: [from: number, to: number, height: number][]
   drops?: Drop[]
   statue?: StatuePlan
+  reads?: Span
+  then?: [at: number, id: MoveId]
+  answers?: boolean
+  follows?: boolean
   coals?: CoalsPlan
   rise?: [at: number, up: number, forward: number]
   dive?: [at: number, forward: number, down: number]
