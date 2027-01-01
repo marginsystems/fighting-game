@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { Match, DT, IN } from '../sim/match.ts'
+import { Match } from '../sim/match.ts'
+import { DT, IN } from '../sim/limits.ts'
 import { createInput } from './input.ts'
 import { createMemory, createBookmark } from './settings.ts'
 import { createPace } from './pace.ts'

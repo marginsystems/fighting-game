@@ -1,7 +1,7 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { table } from './table.ts'
 
 const all = ['walk', 'block', 'strike', 'special', 'throw']

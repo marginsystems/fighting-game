@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createInput, ACTIONS } from '../src/game/input.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 
 const { L, R, U, D, A, B, C, S, T, G } = IN
 function desk({ kept = {}, ...more } = {}) {

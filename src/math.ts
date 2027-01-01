@@ -3,6 +3,7 @@ export type Quat = [x: number, y: number, z: number, w: number]
 export type Numbers = Readonly<ArrayLike<number>> & Iterable<number>
 
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
+export const sign = (x: number) => (x < 0 ? -1 : 1)
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a))

@@ -1,7 +1,11 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, IN, EDGE } from '../src/sim/match.ts'
+import { endFinisher } from '../src/sim/ending.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { updateShots } from '../src/sim/shots.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN, EDGE } from '../src/sim/limits.ts'
 import { FIGHTERS, STYLE, FINISHERS, FREE_RULES } from '../src/sim/moves.ts'
 import { keysOf, frameData, moveList, STRINGS } from '../src/sim/frames.ts'
 import { search } from './search.ts'
@@ -82,7 +86,7 @@ function play(seed, { a = 'sable', b = 'mako', watch = () => {}, limit = 60 * 70
     if (i % 7 === 0) kb = KEYS[Math.floor(r() * KEYS.length)]
     m.step(ka, kb)
     watch(m, i)
-    if (m.phase === 'finisher' && m.p > 5) m.finished()
+    if (m.phase === 'finisher' && m.p > 5) endFinisher(m)
     if (m.phase === 'ending' && m.p > 90 && (!m.match || m.done)) {
       if (m.match) return { m, steps: i }
       m.start(m.round + 1)
@@ -452,7 +456,7 @@ test('no blow lands any more once the time is up', () => {
       h = FIGHTERS.sable.moves.A.hits[0]
     q.hp -= 100
     m.time = time
-    m.begin(p, 'A')
+    beginMove(m, p, 'A')
     p.f = h.from - 1
     hold(m, 0, 0, 12)
     return { phase: m.phase, hits: m.heard('hit').length }
@@ -481,7 +485,7 @@ test('a blade in the air passes harmlessly once the round is decided', () => {
     const m = setup('sable', 'mako', 2)
     m.phase = phase
     m.shots.push(shot())
-    for (let i = 0; i < 30; i++) m.flyShots()
+    for (let i = 0; i < 30; i++) updateShots(m)
     return m.heard('hit').length
   }
   assert.equal(run('fight'), 1)
@@ -549,7 +553,7 @@ test('the end of a match: the loser sways, keys or a direct pick choose a finish
     press(m, f.keys)
     assert.equal(m.phase, 'finisher')
     assert.equal(m.finisher, f.id)
-    m.finished()
+    endFinisher(m)
     hold(m, 0, 0, 10)
     assert.ok(m.done && m.f[1].dead)
   }

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { cpus } from 'node:os'
 import { isMainThread } from 'node:worker_threads'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { CINEMA_RECORDED, FREE_RULES, STYLE } from '../src/sim/moves.ts'
 import { createAI } from '../src/game/ai.ts'
 import { RUNGS, against, first } from '../src/game/ladder.ts'

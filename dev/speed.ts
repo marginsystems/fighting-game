@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { createAI } from '../src/game/ai.ts'
 
 const gl = world.gl,

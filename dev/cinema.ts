@@ -4,7 +4,8 @@ import { createWorld } from '../src/view/world.ts'
 import { createUI } from '../src/ui/index.ts'
 import { createGame } from '../src/game/game.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
-import { IN } from '../src/sim/match.ts'
+import { fallDown } from '../src/sim/ending.ts'
+import { IN } from '../src/sim/limits.ts'
 import { clay } from './clay.ts'
 
 const ask = new URLSearchParams(location.search),
@@ -92,7 +93,7 @@ window.ready = (async () => {
     } else {
       if (id.startsWith('win_')) {
         m.winner = by
-        m.fall(o, face, 1.6)
+        fallDown(m, o, face, 1.6)
         for (let k = 0; k < 110; k++) tick(false)
       }
       game.cinema.play(id, by, m)

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as THREE from 'three'
 import { FIGHTERS } from '../sim/moves.ts'
-import { away, comesOut } from '../sim/match.ts'
+import { away, comesOut } from '../sim/fighter.ts'
 import { solid } from '../fighter/shared/materials.ts'
 import { caster } from '../fighter/shared/lamps.ts'
 import { harden, SHARDS } from '../fighter/shared/craft.ts'

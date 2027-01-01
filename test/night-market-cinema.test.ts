@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCinema } from '../src/cinema/index.ts'
 import { createEvents } from '../src/events.ts'
-import { Match, IN } from '../src/sim/match.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { table } from './table.ts'
 
 const machines = ['gears', 'furnace', 'breaker']

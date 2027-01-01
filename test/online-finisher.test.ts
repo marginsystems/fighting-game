@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.ts'
 import { silentWorld } from '../src/audio/silent.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 
 const code = 'KRB4XP3D'
 const roster = ['sable', 'mako']

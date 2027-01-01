@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { ROSTER, styleOf } from '../fighter/roster.ts'
 import { FIGHTERS, FREE } from '../sim/moves.ts'
-import { REVISION } from '../sim/match.ts'
+import { REVISION } from '../sim/limits.ts'
 
 export const RULES = (() => {
   let h = 7

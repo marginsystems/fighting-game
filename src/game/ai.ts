@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { IN, EDGE, NEAR, RISE, STATUE, reaches, footing } from '../sim/match.ts'
+import { IN, EDGE, NEAR, RISE, STATUE, reaches } from '../sim/limits.ts'
+import { footing } from '../sim/fighter.ts'
 import { keysOf, frameData } from '../sim/frames.ts'
 import { chance } from '../math.ts'
 

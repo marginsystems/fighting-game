@@ -2,7 +2,7 @@
 import { move, SNAP, SOFT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { icon, arrow, FLAME } from './glyphs.ts'
-import { IN } from '../sim/match.ts'
+import { IN } from '../sim/limits.ts'
 
 const PLACES = [
   ['A', 'Light', 2.45, 0.28],

@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
-import { IN } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { IN } from '../src/sim/limits.ts'
 import { fireBench } from './fire.ts'
 
 const ask = new URLSearchParams(location.search),
@@ -189,10 +190,10 @@ function act(
       done = true
     }),
   )
-  m.begin(f, move)
+  beginMove(m, f, move)
   film(1, 0)
   if (counter) {
-    m.begin(o, 'C')
+    beginMove(m, o, 'C')
     o.f = 0
   }
   const from = d.hits?.[0]?.from ?? 14,

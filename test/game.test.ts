@@ -9,7 +9,7 @@ import { createHints, createAdvice, opening } from '../src/game/hints.ts'
 import { createInput } from '../src/game/input.ts'
 import { createTape, readTape } from '../src/game/replay.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { table } from './table.ts'
 
 const shelf = (kept = {}) => ({
