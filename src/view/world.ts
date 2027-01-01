@@ -676,6 +676,8 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       moods.update(m, over, real)
       cast.forEach((h, i) => {
         h.x = spots[i].x
+        if (h.mocap && over.fix && h.anim.tread?.anchored && h.place !== undefined) h.body.put(h.place)
+        if (h.mocap) h.anim.tread?.follow(h.anim, h.body.group.position.x, h.face, df, over[i] ? null : m.f[i].state)
         if (h.mocap) return h.body.setPose(h.anim.rig, h.face, dt)
         if (!h.tape) return h.body.setPose(h.anim.rig, h.face, dt)
         const f = m.f[i]

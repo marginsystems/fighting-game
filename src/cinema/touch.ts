@@ -1,8 +1,15 @@
 import type { CinemaMember } from './scene.ts'
 import type { MocapRig } from '../anim/mocap/rig.ts'
 import type { Quat, Vec3 } from '../math.ts'
+import type { RecordedMember } from '../fighter/cast.ts'
+import type { Player } from '../anim/mocap/player.ts'
+import type { TakePlan } from './takes.ts'
 
 import { add, sub, mad, mix3, dot, cross, len, unit, qmul, qinv, qaxis, nlerp, rot, clamp } from '../math.ts'
+import { qbetween, smooth, Q0 } from '../math.ts'
+import { recorded } from './scene.ts'
+import { TakeTrack } from './takes.ts'
+import { PUNCH } from '../anim/mocap/grip.ts'
 
 type Target = [joint: string, offset: number[] | undefined, to: number[]]
 interface Contact {
@@ -230,5 +237,197 @@ export class Touch {
       w = full > 1e-4 ? Math.min(1, (most * Math.PI) / 180 / full) * k : 0
     if (w > 0) this.carry(i, this.rig.p[i], nlerp(q, qmul(qarc(a, b), q), w))
     return this
+  }
+}
+
+interface Limb {
+  a: number
+  b: number
+  c: number
+  l1: number
+  l2: number
+}
+export interface Stance {
+  at: Vec3
+  q: Quat
+  toe: Vec3
+  tq: Quat
+  knee: Vec3
+}
+export const across = (v: number[], n: number[]): Vec3 => unit(mad(v, n, -dot(v, n)))
+export const spin = (axis: number[], a: number): Quat => qaxis(...unit(axis), a)
+export const full = (l: Limb): number => l.l1 + l.l2
+
+export function soften(d: number, most: number, give = 0.04): number {
+  const from = most * (1 - give),
+    span = most - from
+  return d <= from ? d : from + span * (1 - Math.exp((from - d) / span))
+}
+
+export function elbow(s: Vec3, to: Vec3, l: Limb, pole: number[], give = 0): [Vec3, Vec3] {
+  const d = sub(to, s),
+    most = full(l) * 0.995,
+    far = clamp(give ? soften(len(d), most, give) : len(d), Math.abs(l.l1 - l.l2) + 0.05, most),
+    u = unit(d),
+    x = (l.l1 * l.l1 + far * far - l.l2 * l.l2) / (2 * far),
+    y = Math.sqrt(Math.max(0, l.l1 * l.l1 - x * x))
+  return [mad(mad(s, u, x), across(pole, u), y), mad(s, u, far)]
+}
+
+function limbOf(t: Touch, a: string, b: string, c: string): Limb {
+  const [i, j, k] = [t.index(a), t.index(b), t.index(c)]
+  return { a: i, b: j, c: k, l1: len(t.rig.bones[j].at), l2: len(t.rig.bones[k].at) }
+}
+
+export function sketch(h: RecordedMember, plan: TakePlan, time: number): Poser {
+  const an = h.anim,
+    g = new TakeTrack(an, plan).at(time),
+    raw = new Float32Array(an.n * 4),
+    hip: Vec3 = [0, 0, 0],
+    R: Quat[] = [],
+    p: Vec3[] = [],
+    q: Quat[] = [],
+    shut = PUNCH[g.take] ? an.closed : null
+  an.read(g.clip, g.pic, raw, hip)
+  an.stand(raw, hip, g.go)
+  for (let b = 0; b < an.n; b++) {
+    const up = an.bones[b].up,
+      o = b * 4,
+      l: Quat = shut?.get(b) ?? [raw[o], raw[o + 1], raw[o + 2], raw[o + 3]],
+      down = an.rig.down[b]
+    R[b] = up < 0 ? l : qmul(R[up], l)
+    p[b] = up < 0 ? [hip[0], hip[1], hip[2]] : add(p[up], rot(R[up], an.t[b]))
+    const d = qmul(R[b], an.home[b])
+    q[b] = down ? qmul(d, down) : d
+  }
+  const t = new Touch(h, 0, 1, 1)
+  t.rig = { ix: an.rig.ix, stand: an.rig.stand, bones: an.rig.bones, p, q }
+  const b = new Poser(t)
+  t.shift([0, -Math.min(b.sole(0), b.sole(1)), 0])
+  return b
+}
+
+export class Poser {
+  declare t: Touch
+  declare an: Player
+  declare p: Vec3[]
+  declare q: Quat[]
+  declare arms: Limb[]
+  declare legs: Limb[]
+  constructor(t: Touch) {
+    this.t = t
+    this.an = recorded(t.h).anim
+    this.p = t.rig.p
+    this.q = t.rig.q
+    this.arms = ['L', 'R'].map((s) => limbOf(t, 'arm' + s, 'fore' + s, 'hand' + s))
+    this.legs = ['L', 'R'].map((s) => limbOf(t, 'thigh' + s, 'shin' + s, 'foot' + s))
+  }
+  j(n: string): number {
+    return this.t.index(n)
+  }
+  set(i: number, q: Quat): void {
+    this.t.carry(i, this.p[i], q)
+  }
+  turn(i: number, q: Quat): void {
+    this.t.carry(i, this.p[i], qmul(q, this.q[i]))
+  }
+  aim(i: number, c: number, to: number[]): void {
+    this.turn(i, qbetween(unit(sub(this.p[c], this.p[i])), unit(to)))
+  }
+  on(i: number, rest: number[]): Vec3 {
+    return add(this.p[i], rot(this.q[i], sub(rest, this.an.bones[i].p)))
+  }
+  reach(l: Limb, to: Vec3, pole: number[], end?: Quat, twist = 0, give = 0): void {
+    const [e, w] = elbow(this.p[l.a], to, l, pole, give),
+      keep = end ?? this.q[l.c]
+    this.aim(l.a, l.b, sub(e, this.p[l.a]))
+    this.aim(l.b, l.c, sub(w, this.p[l.b]))
+    if (twist) {
+      const u = unit(sub(w, e)),
+        d = qmul(keep, qinv(this.q[l.c])),
+        a = 2 * Math.atan2(dot(d, u), d[3]),
+        c = Math.atan2(Math.sin(a), Math.cos(a))
+      this.turn(l.b, spin(u, c * twist * (1 - smooth(2.2, 3.1, Math.abs(c)))))
+    }
+    this.set(l.c, keep)
+  }
+  glide(l: Limb, to: Vec3, pole: Vec3, q: Quat, k: number, arc: Vec3 = [0, 0, 0]): void {
+    if (k <= 0) return
+    if (k >= 1) return this.reach(l, to, pole, q, 0.5)
+    const now = this.p[l.c],
+      goal = mad(mix3(now, to, k), arc, Math.sin(k * Math.PI)),
+      u = unit(sub(goal, this.p[l.a])),
+      own = across(mad(sub(this.p[l.b], mix3(this.p[l.a], now, 0.5)), unit(pole), 0.03), u),
+      want = across(pole, u),
+      a = Math.atan2(dot(cross(own, want), u), dot(own, want))
+    this.reach(l, goal, rot(spin(u, a * k), own), nlerp(this.q[l.c], q, k), 0.5 * k)
+  }
+  blend(top: number, k: number, pose: () => void): void {
+    if (k <= 0) return
+    if (k >= 1) return pose()
+    const { p, q, an } = this,
+      list = [...this.t.kids[top]].sort((a, b) => a - b),
+      local = () => list.map((i) => qmul(qinv(q[an.bones[i].up]), q[i])),
+      was = local()
+    pose()
+    const now = local()
+    list.forEach((i, n) => {
+      const up = an.bones[i].up,
+        v = this.t.rig.bones[i].at,
+        down = an.rig.down[up]
+      q[i] = qmul(q[up], nlerp(was[n], now[n], k))
+      p[i] = add(p[up], rot(q[up], down ? rot(qinv(down), v) : v))
+    })
+  }
+  curl(s: number, k: number, w = 1): void {
+    if (w <= 0) return
+    const { an, q } = this,
+      shut = an.closed,
+      real = (i: number): Quat => qmul(qmul(q[i], an.rig.up[i] ?? Q0), an.rest[i])
+    for (const i of an.fingers[s]) {
+      const g = shut.get(i),
+        up = an.bones[i].up,
+        down = an.rig.down[i]
+      if (!g || !down) continue
+      const R = real(up),
+        open = qmul(qinv(an.rest[up]), an.rest[i]),
+        now = qmul(qinv(R), real(i))
+      this.set(i, qmul(qmul(qmul(R, nlerp(now, nlerp(open, g, k), w)), an.home[i]), down))
+    }
+  }
+  sole(s: number): number {
+    let low = Infinity
+    for (const [i, o] of this.an.feet.legs[s].soles) low = Math.min(low, this.p[i][1] + rot(this.q[i], o)[1])
+    return low
+  }
+  stance(): Stance[] {
+    const { p, q } = this
+    return this.an.feet.legs.map((l, s) => {
+      const y = this.sole(s)
+      return {
+        at: add(p[l.foot], [0, -y, 0]),
+        q: q[l.foot],
+        toe: add(p[l.toe], [0, -y, 0]),
+        tq: q[l.toe],
+        knee: mad(sub(p[l.knee], mix3(p[l.hip], p[l.foot], 0.5)), rot(q[l.knee], [1, 0, 0]), 0.08),
+      }
+    })
+  }
+  lower(st: Stance[], most = 0.985): void {
+    let drop = 0
+    st.forEach((x, s) => {
+      const l = this.legs[s],
+        d = sub(this.p[l.a], x.at),
+        r = full(l) * most
+      drop = Math.max(drop, d[1] - Math.sqrt(Math.max(0, r * r - d[0] * d[0] - d[2] * d[2])))
+    })
+    if (drop > 0) this.t.shift([0, -drop, 0])
+  }
+  stand(st: Stance[]): void {
+    this.lower(st)
+    st.forEach((x, s) => {
+      this.reach(this.legs[s], x.at, x.knee, x.q)
+      this.set(this.an.feet.legs[s].toe, x.tq)
+    })
   }
 }

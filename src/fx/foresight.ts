@@ -11,6 +11,7 @@ import { createLessons } from './foresight-super.ts'
 import { createSweeps } from './foresight-swing.ts'
 import { createAirs } from './foresight-air.ts'
 import { createMoves, watcher } from './foresight-follow.ts'
+import { createHorizon, type Horizon } from './foresight-horizon.ts'
 import { CATCH, LESSON, STANCE, GATHER, FREE } from './foresight-bits.ts'
 import { MOTE, DROP } from './foresight-motes.ts'
 import { SHOCK, BREATH } from './warp.ts'
@@ -48,6 +49,7 @@ export interface Seer {
 export type Caught = EventMap['parry'] & { z?: number }
 
 export interface Foresight {
+  horizon?: Horizon
   follow(s: Seer, dt: number, real: number): void
   caught(e: Caught, how: string): void
   strike(e: Hit): boolean
@@ -89,6 +91,7 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
     mood.edge = on ? EDGE : 0
     S.walled = M.walled = on
   }
+  const H = createHorizon(K, B, () => wake(false))
   const stir = (w: Watcher, long = 1.2) => {
     w.awake = Math.max(w.awake, long)
   }
@@ -679,15 +682,17 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
       K.spare.uSpareA.value.set(w.hip[0], w.hip[1], w.hip[2], guard.k)
       K.spare.uSpareB.value.set(w.crown[0], w.crown[1] + 0.1, w.crown[2], 0.42)
     }
+    H.update(step, real)
     K.glass.update(step, real)
     K.motes.update(step, real)
-    if (!S.n && !M.n && guard.long <= 0 && W[0].fuse < 0 && W[1].fuse < 0) {
+    if (!S.n && !H.live() && !M.n && guard.long <= 0 && W[0].fuse < 0 && W[1].fuse < 0) {
       live = false
       stopped = 0
     }
   }
 
   function clear() {
+    H.clear()
     K.glass.clear()
     K.motes.clear()
     for (let i = 0; i < 2; i++) W[i] = watcher(i)
@@ -701,6 +706,7 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
   }
 
   return {
+    horizon: H,
     follow,
     caught,
     strike,
@@ -709,6 +715,7 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
     warm() {
       const x = 1000
       wake(false)
+      H.warm()
       K.shards(x, 1, 0, { n: 4, hold: 0.5 })
       K.dust(x, 1, 0, { n: 4, hold: 0.5 })
       K.dust(x, 1, 0, { n: 2, hold: 0.5 }, DROP)
@@ -721,6 +728,7 @@ export function createForesight(ctx: Effects, plain: (e: Hit) => void): Foresigh
     clear,
     dispose() {
       clear()
+      H.dispose()
       K.glass.dispose()
       K.motes.dispose()
     },

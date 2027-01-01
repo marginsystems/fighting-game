@@ -3,7 +3,7 @@ import type { Match } from './match.ts'
 import type { Finisher } from './types.ts'
 import { sign } from './scalar.ts'
 import { IN, CHOOSE } from './limits.ts'
-import { FINISHERS } from './moves.ts'
+import { finishersOf } from './moves.ts'
 
 function isTyped(trail: Fighter['trail'], keys: string[], now: number, guided: boolean) {
   if (guided) {
@@ -95,10 +95,13 @@ export function offerFinisher(match: Match): void {
   }
 }
 
+export const finishersIn = (match: Match, can?: (id: string) => boolean, side = match.winner): Finisher[] =>
+  finishersOf(match.f[side].kit, match.f[1 - side].kit, can)
+
 export function chooseFinisher(match: Match): void {
   const w = match.f[match.winner],
     now = match.beat,
-    list = FINISHERS[w.who],
+    list = finishersIn(match),
     pressed = w.trail.at(-1)
   let pick: Finisher | null | undefined = w.input & IN.X ? list[0] : w.input & IN.Y ? list[1] : null
   if (!pick && pressed && pressed[1] === now)
@@ -115,7 +118,7 @@ export function chooseFinisher(match: Match): void {
 
 export function typedKeys(match: Match): number[] {
   const w = match.f[match.winner]
-  return FINISHERS[w.who].map(({ keys }) => {
+  return finishersIn(match).map(({ keys }) => {
     for (let n = keys.length; n > 0; n--)
       if (isTyped(w.trail, keys.slice(0, n), match.beat, match.guidedFinish)) return n
     return 0

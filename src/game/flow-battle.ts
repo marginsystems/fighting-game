@@ -4,8 +4,7 @@ import type { GameEvent } from '../events.ts'
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
 import { NAME as name } from '../names.ts'
-import { FINISHERS } from '../sim/moves.ts'
-import { endFinisher, fallDown, typedKeys } from '../sim/ending.ts'
+import { endFinisher, fallDown, finishersIn, typedKeys } from '../sim/ending.ts'
 import { IN, CHOOSE } from '../sim/limits.ts'
 import { frameData } from '../sim/frames.ts'
 import type { CallData, Result, Training } from '../ui/contracts.ts'
@@ -393,6 +392,7 @@ export function createBattle(
     })
     later(seconds, go)
   }
+  const offered = (m: Match, side = m.winner) => finishersIn(m, (id) => !!cinema.has?.(id), side)
   function choice(m: Match) {
     safe(() => ui.finishers?.remaining?.((CHOOSE - m.p) / CHOOSE))
     const n = typedKeys(m),
@@ -400,7 +400,7 @@ export function createBattle(
       now = best + ' ' + n[best]
     if (now !== lit) {
       lit = now
-      safe(() => ui.finishers?.step?.(FINISHERS[m.f[m.winner].who][best].id, n[best]))
+      safe(() => ui.finishers?.step?.(offered(m)[best].id, n[best]))
     }
   }
   const offer = (m: Match, restore = false) => {
@@ -408,7 +408,7 @@ export function createBattle(
       time = m.phase === 'daze' ? (CHOOSE - m.p) / 60 : 0
     if (!human(w.side)) return
     present(() =>
-      ui.finishers?.(time > 0 ? FINISHERS[w.who] : [], {
+      ui.finishers?.(time > 0 ? offered(m) : [], {
         time,
         face: w.face,
         player: state.kind === 'online' ? 0 : w.side,
@@ -450,7 +450,7 @@ export function createBattle(
       )
     }
     song('victory')
-    if (cinema.now()) return then(0.9, side)
+    if (cinema.now() && !(m.finisher === 'horizon' && cinema.has('win_grok'))) return then(0.9, side)
     then(pose('win', w, 1.1) ? 3.4 : 1.5, side)
   }
   function result(side: number) {
@@ -634,7 +634,9 @@ export function createBattle(
     if (on) safe(() => ui.hush?.())
     bars(on)
   })
-  events.on('finisher', ({ id, side }) => {
+  events.on('finisher', ({ id: chosen, side }) => {
+    const slot = finishersIn(game.match, undefined, side).findIndex((f) => f.id === chosen),
+      id = offered(game.match, side)[slot]?.id ?? chosen
     if (human(side)) {
       hints.done('rites')
       safe(() => ui.finishers?.step?.(id, 9, true))

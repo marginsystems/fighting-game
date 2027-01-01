@@ -1,3 +1,4 @@
+import { hullOf } from '../fx/blows.ts'
 import type { Events, HitEvent } from '../events.ts'
 import type { Vec3 } from '../math.ts'
 import type { Span } from '../sim/types.ts'
@@ -338,7 +339,7 @@ export function createAgain({ world, events, lens, grade, keep, cutBlur, edge }:
       if (!run.hit && !c.fall && run.t >= 0) {
         run.hit = true
         const { e } = blow
-        world.fx.hit({ ...e, z: 0.1, power: 1.1, who: cast[e.side].who, again: true })
+        world.fx.hit({ ...e, z: 0.1, power: 1.1, who: cast[e.side].who, what: hullOf(cast[e.side]), again: true })
         director.quake(0.45)
         events.send('cue', { name: c.cue, x: blow.x, again: true })
       }

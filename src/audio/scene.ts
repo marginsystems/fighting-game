@@ -5,6 +5,7 @@ import type { SoundEvent } from './contracts.ts'
 import type { Fight } from './fight.ts'
 import type { Voice } from './voice.ts'
 import { CINEMA } from '../sim/moves.ts'
+import { HORIZON, horizonSounds } from './horizon.ts'
 
 interface Effect extends Pick<PlayOptions, 'db' | 'rate' | 'last' | 'from' | 'low'> {
   time?: number
@@ -309,6 +310,7 @@ export const PLANS: Record<string, Moment[]> = {
 }
 export const RECORDED: { cues: typeof CUES; plans: typeof PLANS; first: Record<string, number> } = {
   cues: {
+    ...HORIZON,
     'enter_sable.whip': [['huge', { db: -3 }]],
     'enter_sable.stomp': [['alight'], ['boom', { db: -13 }], ['cheer', { wait: 0.8 }]],
     'enter_mako.hook': [['hiss', { db: -2 }], ['chain']],
@@ -465,7 +467,7 @@ export const RECORDED: { cues: typeof CUES; plans: typeof PLANS; first: Record<s
       [1.05, 'huge'],
     ],
   },
-  first: { gears: 1.35, breaker: 1.35 },
+  first: { gears: 1.35, breaker: 1.35, horizon: 0.6 },
 }
 const PEOPLE: Record<string, Effect> = {
   hook: { cry: 'pain_heavy' },
@@ -654,6 +656,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
       M.play(name, { ...o, db: o.db + up, pan: o.pan * 0.4 })
     }
   const SOUNDS: Record<string, Sound> = {
+    ...horizonSounds(M),
     whip(o) {
       side = -side
       M.play('whip', { ...o, pan: -0.75 * side, to: 0.75 * side })
@@ -903,6 +906,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
         id = e.id
         own = true
         taken = e.recorded ?? recorded()
+        if (id === 'horizon' && !taken) id = 'furnace'
         plan = taken ? RECORDED.plans[id] || null : null
         began = t
         loser = 1 - e.side

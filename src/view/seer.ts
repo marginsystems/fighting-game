@@ -11,6 +11,7 @@ import { Echoes, shaped, type Echo } from './echo.ts'
 import { staging } from './staging.ts'
 import { Omen } from './omen.ts'
 import { Doubles } from './doubles.ts'
+import { RiteDoubles } from './horizon-doubles.ts'
 
 const LIMBS: Record<string, string> = {
   LeftHand: 'handL',
@@ -47,6 +48,7 @@ interface Side {
   echoes: Echoes | null
   omen: Omen | null
   doubles: Doubles | null
+  rite: RiteDoubles | null
   fuse: number
   due: EventMap['parry'] | null
   of: CastMember | null
@@ -64,6 +66,7 @@ const fresh = (): Side => ({
   echoes: null,
   omen: null,
   doubles: null,
+  rite: null,
   fuse: 0,
   due: null,
   of: null,
@@ -130,6 +133,7 @@ export class Seeing {
     const o = this.sides[i],
       h = this.cast[i]
     if (o.of !== h || (o.echoes && h.mocap && o.echoes.body !== h.body)) {
+      o.rite?.dispose()
       o.echoes?.dispose()
       o.omen?.dispose()
       Object.assign(o, fresh(), { of: h })
@@ -286,6 +290,16 @@ export class Seeing {
       }
       this.fx.foresight?.follow(s, dt, real)
       if (staged) this.perform(o)
+      const rite = staged ? staging.rite : null
+      if (!o.rite && o.echoes) o.rite = new RiteDoubles(h, o.echoes)
+      o.rite?.update(
+        rite,
+        other.mocap ? other : null,
+        dt,
+        real,
+        this.fx.foresight?.horizon,
+        !!this.scene.overrideMaterial,
+      )
       const live = !clip && h.body.group.visible,
         want = staged
           ? staging.glow
@@ -325,11 +339,13 @@ export class Seeing {
       o.echoes?.clear()
       o.omen?.clear()
       o.doubles?.clear()
-      Object.assign(o, fresh(), { echoes: o.echoes, omen: o.omen, doubles: o.doubles, of: o.of })
+      o.rite?.clear()
+      Object.assign(o, fresh(), { echoes: o.echoes, omen: o.omen, doubles: o.doubles, rite: o.rite, of: o.of })
     }
   }
   dispose(): void {
     for (const o of this.sides) {
+      o.rite?.dispose()
       o.echoes?.dispose()
       o.omen?.dispose()
       Object.assign(o, fresh())

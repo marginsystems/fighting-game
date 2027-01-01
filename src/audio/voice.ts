@@ -2,6 +2,8 @@ import type { Match } from '../sim/match.ts'
 import type { SoundEvent } from './contracts.ts'
 import type { Desk, Handle } from './mixer.ts'
 import type { Fight } from './fight.ts'
+import { hum, isMachine } from './machine.ts'
+import { CINEMA } from '../sim/moves.ts'
 interface Line {
   h: Handle
   until: number
@@ -65,7 +67,8 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     said: Line[] = [],
     done = false,
     mute = false,
-    crown = false
+    crown = false,
+    classic = false
   function cry(
     side: number,
     kind: string,
@@ -73,14 +76,23 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     { db = 0, odds = 1, rank = 1, wait = 0, still = 0.12, low = 0 }: Cry = {},
   ) {
     if (M.r() > odds) return null
-    const name = `${fight.cast[side]}_${kind}`
-    if (!M.has(name)) return null
+    const name = `${fight.cast[side]}_${kind}`,
+      machine = isMachine(fight.kits[side])
+    if (!machine && !M.has(name)) return null
     const old = now[side],
       at = t + wait
     if (old && at < old.until) {
       if (rank <= old.rank) return null
       M.stop(old.h, at, 0.05)
     } else if (at < rest[side]) return null
+    if (machine) {
+      const said = hum(M, kind, at, db, fight.at(side))
+      if (!said) return null
+      now[side] = { ...said, rank }
+      rest[side] = said.until + still
+      breath[side] = said.until + 1.5
+      return said.h
+    }
     const h = M.play(name, {
       at,
       group: 'voice',
@@ -235,10 +247,12 @@ export function createVoice(M: Desk, fight: Fight): Voice {
           call('rites', t, { wait: 0.5 })
           break
         case 'finisher':
-          call(e.id, t, { wait: 0.2 })
+          call(e.id === 'horizon' && (e.recorded === undefined ? classic : !e.recorded) ? 'furnace' : e.id, t, {
+            wait: 0.2,
+          })
           break
         case 'win': {
-          const who = fight.cast[e.side],
+          const who = isMachine(fight.kits[e.side]) ? fight.kits[e.side] : fight.cast[e.side],
             at = e.perfect ? 1.5 : 0
           if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: 0.2 })
           end = { side: e.side, who, t, at, name: call(`${who}wins`, t, { wait: 0.3 + at }) }
@@ -249,6 +263,7 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     },
     update(m: Match | null, t: number) {
       if (m) crown = !!m.finishers
+      if (m) classic = m.scenes === CINEMA
       if (!m || m.phase !== 'fight') return
       m.f.forEach((f, i: number) => {
         const left = f.hp / (f.max || 1)

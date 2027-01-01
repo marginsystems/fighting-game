@@ -20,6 +20,7 @@ import { growStrands } from './actor/strands.ts'
 import { mendSeams } from './actor/seams.ts'
 import { Ground } from './actor/ground.ts'
 import { splitActor, ball } from './actor/parts.ts'
+import { steady } from './actor/grok-rigid.ts'
 import { paintActor } from './actor/paint.ts'
 import { bytes, through, type BuildSteps } from './actor/steps.ts'
 import { bakeActor } from './actor/bake.ts'
@@ -240,6 +241,7 @@ export class MocapBody extends SkinnedBody {
     this.skeleton.computeBoneTexture()
     yield
     yield* this.flesh.marking(this.under)
+    steady(who, this)
     this.joints.share(this.under)
     for (const part of this.parts) {
       yield

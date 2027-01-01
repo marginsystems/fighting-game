@@ -417,3 +417,11 @@ Mako and Sable share cue definitions with the other recorded fighters through th
 ## src/anim/mocap/settle.ts
 
 - `Settle`: when Grok starts or stops walking, a foot that has to travel more than 5 cm into the next pose is lifted up to 7 cm on the way. Over the measured walk the feet slid 156 cm before and 49 cm with this and `gait`; in quick changes of direction 238 and 30 cm.
+
+## src/anim/mocap/steady.ts
+
+- `steady` on the idle cue marks a fighter whose takes share one stance. Grok's feet stand on the same two spots at both ends of every move made in place, and a foot that has to travel takes one step. Before, each foot of his stance turned by 20 degrees and the toes wandered 7 cm: 20 cm of travel a second while standing, where Mako has 1.5.
+- `calmed`: Grok keeps 60 % of the trailing of head and arms. A machine follows through less than a body.
+- `Footing`: the rules carry a fighter forward during a blow, 20 cm in a jab, and the whole body slid along. A planted foot now stays on its spot and steps after the body once it is 8 cm behind, one foot at a time. It runs after `stand` in `src/view/world.ts`, because only there the final place of the body is known. Walking, dashing and moves with `go: true` are left alone: their feet already travel with the body. In a kick the kicking leg is free and the other one does not hop after the body, because holding the kicking foot back made the knee snap. Over 44 measured moves the toes slid 72 m before and 36 m now, and the summed peak jolts fell from 369 to 327. In three fights the sliding fell by 38 %.
+- `brake`: after a dash or a walk the legs keep 30 % of their speed on the way into the stance. With all of it the front foot swung 20 cm past its spot and came back.
+- `Footing.anchored`: a scene with only one actor put the body where its hips were, so every step of the hips counted twice and the feet slid. Grok's planted scenes keep the body on the spot of the scene, where camera and effects expect it.

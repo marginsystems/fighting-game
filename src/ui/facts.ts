@@ -1,6 +1,6 @@
 import { NAME, plain } from '../names.ts'
 import type { Kit, Move } from '../sim/types.ts'
-import { FIGHTERS, STYLE, FINISHERS } from '../sim/moves.ts'
+import { FIGHTERS, finishersOf } from '../sim/moves.ts'
 import { frameData, STRINGS } from '../sim/frames.ts'
 
 export const LINES: Record<string, { line: string; role: string }> = {
@@ -9,7 +9,7 @@ export const LINES: Record<string, { line: string; role: string }> = {
   flint: { line: 'Walks through a blow and gets hold of you.', role: 'Brawler' },
   wren: { line: 'Dances around you, then sweeps the floor.', role: 'Footwork' },
   bram: { line: 'Takes a blow to land a bigger one. Then he grabs.', role: 'Wrestler' },
-  grok: { line: 'Watches once. The second time, he is waiting.', role: 'Counter-fighter' },
+  grok: { line: 'Watches once. The second time, he is waiting.', role: 'Oracle machine' },
   mako: { line: 'Fists like hammers. One mistake is enough.', role: 'Heavyweight' },
   ranger: { line: 'Jab, cross, hook. Finish with lightning.', role: 'Storm boxer' },
 }
@@ -185,7 +185,7 @@ export const combos = (who: string): string[][][] =>
     return out
   })
 export const endings = (who: string): MoveLabel[] =>
-  (FINISHERS[STYLE[who]] || []).map((f) => ({ id: f.id, name: plain(f.name), steps: f.keys }))
+  finishersOf(who).map((f) => ({ id: f.id, name: plain(f.name), steps: f.keys }))
 export type BasicMove = [name: string, steps: string[], advice: string]
 export const basics = (who: string): BasicMove[] => [
   ['Block', ['back'], 'Hold it. Crouch against low blows.'],

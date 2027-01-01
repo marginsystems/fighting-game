@@ -1,3 +1,4 @@
+import { hullOf } from '../fx/blows.ts'
 import type { GameSession, GameInput } from './contracts.ts'
 import type { Memory } from './settings.ts'
 import type { Action } from '../ui/contracts.ts'
@@ -637,6 +638,7 @@ export function createGame({
       ...e,
       stormReady,
       seer: attacker?.kit === 'grok' && !e.scene && e.move !== 'shot',
+      what: hullOf(world.cast[e.side]),
       z: e.z ?? 0.1,
       power: p,
       who: m.f[e.side].d.presentation ?? m.f[e.side].who,
@@ -651,6 +653,7 @@ export function createGame({
     const m = match()
     world.fx.block({
       ...e,
+      what: hullOf(world.cast[e.side]),
       who: m.f[e.side].d.presentation ?? m.f[e.side].who,
       presentation: m.f[e.by]?.d.presentation,
     })

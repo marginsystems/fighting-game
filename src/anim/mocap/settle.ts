@@ -27,21 +27,24 @@ export class Settle {
   private readonly from = [0, 0]
   private readonly now = [0, 0]
   private age = LONG
-  begin(M: Player, on: boolean): void {
+  private long = LONG
+  begin(M: Player, on: boolean, blend = LONG): void {
     this.age = 0
+    this.long = clamp(blend, LONG * 0.75, LONG * 1.6)
     M.feet.legs.forEach((l, s) => {
       this.from[s] = this.now[s]
       this.high[s] = 0
       if (!on) return
       const was = M.P[l.foot],
         to = ankle(M, l.foot)
-      this.high[s] = HIGH * smooth(LEAST, FULL, Math.hypot(to[0] - was[0], to[2] - was[2]))
+      const held = M.tread?.feet[s].off ?? 0
+      this.high[s] = HIGH * smooth(LEAST, FULL, Math.hypot(to[0] - was[0] + held, to[2] - was[2]))
     })
   }
   step(M: Player, df: number): void {
     if (!M.feet.ok) return
-    this.age = Math.min(LONG, this.age + df)
-    const u = this.age / LONG
+    this.age = Math.min(this.long, this.age + df)
+    const u = this.age / this.long
     M.feet.legs.forEach((l, s) => {
       const up = Math.max(this.from[s] * (1 - smooth(0, 0.6, u)), this.high[s] * Math.sin(Math.PI * clamp(u)))
       this.now[s] = up
@@ -49,7 +52,7 @@ export class Settle {
     })
   }
   drop(): void {
-    this.age = LONG
+    this.age = this.long
     this.high.fill(0)
     this.from.fill(0)
     this.now.fill(0)

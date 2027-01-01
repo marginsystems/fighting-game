@@ -32,7 +32,7 @@ Everybody but Sable and Mako is optional: who has no `file` in the manifest is s
 | Flint | Ely by K. Atienza | Mako | 67 | 1024 × 1024 |
 | Wren | Lola B Styperek | Sable | 104 | 2048 × 2048 |
 | Bram | Brute | Mako | 65 | 2048 × 2048 |
-| Grok | our own, see [credits](CREDITS.md) | Mako | 94 | 4096 × 4096 |
+| Grok | our own machine, see [credits](CREDITS.md) | Mako | 97 | 2048 × 2048 |
 
 The game builds use the original diffuse and tangent normal maps and pack roughness and metalness derived from each suit's specular map. Flint also has an emissive map. The takes in these two packs were fitted to each rig using the world rotations of the joints and their parents in the bind pose. Hip height scales with leg length while horizontal travel stays in metres for throws and paired scenes. Keep the takes with the body they were fitted to.
 
@@ -40,7 +40,7 @@ Wren and Bram were put together again: one mesh, one picture. Bram came as eight
 
 Wren's pack has Sable's 65 takes and 39 capoeira takes of her own (names with `c_`). Bram's has Mako's 64 and `hook_lead`. In 20 of his takes (stance, steps, guard, jumps, blows) both hands are closed: the pack holds the grip that `Player.closed` finds for every fighter who strikes, because his bare hands stood half open in the guard.
 
-Grok's pack has Mako's 64 takes and 30 of his own (names with `g_`), most of them from the Open Motion Project of ACCAD. He shares Mako's style for voice, throws and finishers. His entrance, victory and super flash (`src/cinema/recorded_grok.ts`) are picked by his ID, and only while his body is in the fight.
+Grok is a machine built for this game on the same 65 joints. His pack has Mako's 64 takes and 33 of his own (names with `g_`), most of them from the Open Motion Project of ACCAD, a few generated with NVIDIA Kimodo. Every move he makes in place starts and ends with the feet on the same two spots. He shares Mako's style for throws. His sounds are those of a machine (`src/audio/machine.ts`). His entrance, victory, super flash (`src/cinema/recorded_grok.ts`, `recorded_crown.ts`) and his finisher EVENT HORIZON (`src/cinema/recorded_horizon.ts`) are picked by his ID, and only while his body is in the fight. `finishersOf` in `src/sim/moves.ts` gives him his own list of finishers; where his scene cannot play he gets Mako's.
 
 ## One more fighter
 

@@ -14,4 +14,5 @@ export const OWNER: Record<string, string> = Object.fromEntries<string>([
   ['gears', 'sable'],
   ['furnace', 'mako'],
   ['breaker', 'mako'],
+  ['horizon', 'grok'],
 ])

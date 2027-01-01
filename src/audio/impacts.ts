@@ -67,6 +67,7 @@ export const WEAR: Record<string, Materials> = {
     stepDb: 0,
   },
 }
+WEAR.grok = { ...WEAR.mako, high: 'steel', mid: 'steel', low: 'steel', step: [24, 24], deep: 1.02, stepDb: -2 }
 export const soundOf = (f: Performer): string =>
   f.kit === 'ranger' || f.presentation === 'ranger' || f.d?.presentation === 'ranger' ? 'ranger' : f.who || ''
 export const HARD = { light: 0, lash: 1, solid: 1, heavy: 2, crush: 3 }

@@ -10,6 +10,7 @@ import { FIGHTERS } from '../sim/moves.ts'
 import { activeStage, arenaOnly } from '../stage/choice.ts'
 import { outdoors } from './place.ts'
 import { seerSwing, seerCaught, seerHit } from './seer.ts'
+import { isMachine } from './machine.ts'
 
 const F = 1 / 60,
   PEAK = { whoosh_light: 0.092, whoosh_heavy: 0.162, whoosh_huge: 0.295, blade_air: 0.088, chain_air: 0.17 }
@@ -88,6 +89,7 @@ export interface Fight {
   steps: (m: Match, t: number, stage?: SoundStage) => void
   lay: () => void
   cast: string[]
+  kits: string[]
   pan: (x?: number) => number
   health: number[]
   at: (side: number) => number
@@ -96,6 +98,8 @@ export interface Fight {
 
 export function createFight(M: Desk): Fight {
   const cast = ['mako', 'sable'],
+    kits = ['', ''],
+    worn = (i: number) => (isMachine(kits[i]) ? WEAR.grok : WEAR[cast[i]]),
     swings: (Swing | null)[] = [null, null],
     feet: Foot[] = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })),
     threw = ['', ''],
@@ -373,14 +377,15 @@ export function createFight(M: Desk): Fight {
     },
     swing(e, t) {
       cast[e.side] = soundOf(e) || cast[e.side]
+      kits[e.side] = e.kit || kits[e.side]
       quiet(e.side, t)
       const current: Swing = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }
       swings[e.side] = current
       if (e.kit === 'grok') current.list.push(...seerSwing(M, e, t, pan(e.x)))
       air(e.side, t)
-      if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(0.04), pan: pan(e.x) })
+      if (e.hot) M.play('flare', { at: t, rate: worn(e.side).deep * near(0.04), pan: pan(e.x) })
       if ((e.level && HARD[e.level] >= 2) || e.special)
-        M.play('move', { at: t, db: -2, rate: WEAR[cast[e.side]].deep * near(0.08), pan: pan(e.x), group: 'body' })
+        M.play('move', { at: t, db: -2, rate: worn(e.side).deep * near(0.08), pan: pan(e.x), group: 'body' })
       const m = known(current, cast[e.side]),
         ball = burns(m),
         bolt = m?.shots?.find((s) => s.look === 'lightning')
@@ -404,7 +409,7 @@ export function createFight(M: Desk): Fight {
           if (!i || s.look === 'arrow') gather(e.side, t, current, m, s, i ? until(m, m.shots[i - 1].at + 3) * F : 0)
         })
       if (m?.step && t)
-        M.play(WEAR[cast[e.side]].foot, {
+        M.play(worn(e.side).foot, {
           at: t + Math.max(0, (m.hits[0]?.from ?? 6) - 4) * F,
           db: -2,
           rate: near(0.05),
@@ -443,7 +448,7 @@ export function createFight(M: Desk): Fight {
         h = HARD[kind],
         who = cast[e.side],
         by = cast[e.by],
-        w = WEAR[who],
+        w = worn(e.side),
         p = pan(e.x),
         extra = e.counter ? 1.5 : 0
       quiet(e.side, t)
@@ -466,7 +471,7 @@ export function createFight(M: Desk): Fight {
         pan: p,
       })
       if (h >= 2 && by && !fire && !bolt)
-        M.play(WEAR[by].tool, { at: t + 0.002, db: -10, rate: near(0.08) * 0.9, pan: p })
+        M.play(worn(e.by).tool, { at: t + 0.002, db: -10, rate: near(0.08) * 0.9, pan: p })
       if (e.armor) M.play('steel', { at: t, db: -2, rate: 0.8 * near(0.05), pan: p })
       accent(e, t, by, p)
       if (s?.kit === 'grok') seerHit(M, e, s.id, t, p)
@@ -486,7 +491,7 @@ export function createFight(M: Desk): Fight {
     },
     block(e, t) {
       const h = HARD[e.kind] ?? 1,
-        w = WEAR[cast[e.side]],
+        w = worn(e.side),
         p = pan(e.x)
       back(h >= 2 ? 'solid' : 'light', t)
       const s = swings[e.by]
@@ -517,7 +522,7 @@ export function createFight(M: Desk): Fight {
       M.play('scuff', { at: t + 0.06, db: -3, rate: near(0.1), pan: pan(e.x), group: 'body' })
     },
     dash(e, t) {
-      const w = WEAR[cast[e.side]],
+      const w = worn(e.side),
         p = pan(e.x)
       M.play('scuff', { at: t, db: 2, rate: w.deep * near(0.08), pan: p, group: 'body' })
       M.play(w.foot, { at: t + 0.015, db: 1, rate: near(0.05), pan: p, group: 'body' })
@@ -526,7 +531,7 @@ export function createFight(M: Desk): Fight {
       M.play(w.foot, { at: t + 0.23, db: -1, rate: near(0.05), pan: p + e.dir * 0.15, group: 'body' })
     },
     jump(e, t) {
-      const w = WEAR[cast[e.side]]
+      const w = worn(e.side)
       M.play(w.jump, { at: t, db: -8, rate: near(0.05), pan: pan(e.x), group: 'body' })
       M.play('whoosh_light', { at: t + 0.03, db: -11, rate: 0.74 * w.deep, pan: pan(e.x) })
       if (e.wall) {
@@ -535,7 +540,7 @@ export function createFight(M: Desk): Fight {
       }
     },
     land(e, t) {
-      const w = WEAR[cast[e.side]],
+      const w = worn(e.side),
         p = pan(e.x)
       if (e.fall) {
         M.play('fall', {
@@ -719,7 +724,7 @@ export function createFight(M: Desk): Fight {
       }
       M.play('flare', { at: t, db: -3, rate: 1.36 * near(0.04), pan: p, last: 0.5, fall: 0.25 })
       M.play('sparks', { at: t, db: -9, rate: 1.2 * near(0.05), pan: p, high: 900, last: 0.3, fall: 0.15 })
-      M.play(WEAR[cast[e.side]].foot, { at: t + 0.01, db: 0, rate: near(0.05), pan: p, group: 'body' })
+      M.play(worn(e.side).foot, { at: t + 0.01, db: 0, rate: near(0.05), pan: p, group: 'body' })
     },
     mark(e, t) {
       const p = pan(swings[e.side]?.x ?? e.x)
@@ -895,8 +900,9 @@ export function createFight(M: Desk): Fight {
     fly(m, t)
     m.f.forEach((f, i) => {
       cast[i] = soundOf(f)
+      kits[i] = f.kit
       const s = feet[i],
-        w = WEAR[cast[i]]
+        w = worn(i)
       health[i] = f.hp / (f.max || 1)
       if (f.state === 'walk' && s.x !== null) {
         const fwd = f.walkDir > 0,
@@ -944,6 +950,7 @@ export function createFight(M: Desk): Fight {
     steps,
     lay,
     cast,
+    kits,
     pan,
     health,
     at: (side: number) => pan(feet[side].x ?? (side ? 1 : -1)),

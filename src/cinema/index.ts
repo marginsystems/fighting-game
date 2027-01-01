@@ -1,3 +1,4 @@
+import { hullOf } from '../fx/blows.ts'
 import type { SceneOverrides } from './overrides.ts'
 import type { Events, HitEvent } from '../events.ts'
 import type { Vec3 } from '../math.ts'
@@ -236,7 +237,11 @@ export function createCinema({
 
   function available(id: string, m: Match | null) {
     if (world.hasMage || !fitsCast(cast) || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
-    if (id.endsWith('_grok') && !cast.some((h) => h.mocap && 'id' in h && h.id === 'grok')) return false
+    if (
+      (id.endsWith('_grok') || RECORDED.OWNER[id] === 'grok') &&
+      !cast.some((h) => h.mocap && 'id' in h && h.id === 'grok')
+    )
+      return false
     if (!arenaOnly(world.stage?.place || '')) return true
     if (needsMachine(id) || list[id] === win_mako) return false
     return !(world.mocap && id.startsWith('win_') && needsMachine(m?.finisher || ''))
@@ -254,7 +259,8 @@ export function createCinema({
       F = face ?? (Math.sign(o.x - f.x) || f.face),
       X = x ?? f.x,
       A = new Touch(cast[side], world.mocap ? 0 : X, F, 1),
-      B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1)
+      B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1),
+      hull = hullOf(B.h)
     const w = (p: number[]): Vec3 => [s.x + s.face * p[0], p[1], p[2]],
       way = (d: number[]): Vec3 => [s.face * d[0], d[1], d[2]]
     const scene: Scene = {
@@ -291,11 +297,24 @@ export function createCinema({
       },
       cue: (name, x = 0.6, more) => events.send('cue', { name, x: s.x + s.face * x, ...more }),
       mood,
-      sweat: (p, d, power = 1) => world.fx.sweat?.({ at: w(p), dir: way(d), power }),
-      blood: (p, d, power = 1) => world.fx.blood?.({ at: w(p), dir: way(d), power }),
+      sweat: (p, d, power = 1) => {
+        if (!hull) world.fx.sweat?.({ at: w(p), dir: way(d), power })
+      },
+      blood: (p, d, power = 1) =>
+        hull ? world.fx.sparks?.(w(p), way(d), power, 0.3) : world.fx.blood?.({ at: w(p), dir: way(d), power }),
       sparks: (p, d, amount = 1, sec = 0.3) => world.fx.sparks?.(w(p), way(d), amount, sec),
       hit: (p, kind = 'solid', power = 0.6, dir = 1) =>
-        world.fx.hit({ x: w(p)[0], y: p[1], z: p[2], dir: s.face * dir, kind, power, who: s.foe, scene: id }),
+        world.fx.hit({
+          x: w(p)[0],
+          y: p[1],
+          z: p[2],
+          dir: s.face * dir,
+          kind,
+          power,
+          who: s.foe,
+          what: hull,
+          scene: id,
+        }),
       dust: (p, power = 0.6, dir = 0) =>
         world.fx.dust({ x: w(p)[0], z: p[2] || 0, dir: s.face * dir, power, kind: 'land' }),
       slam: (p, power = 1) => {
@@ -656,7 +675,13 @@ export function createCinema({
       let n = 0
       try {
         for (const id of all) {
-          const s = begin(id, cast[0].who === (RECORDED.OWNER[id] || 'sable') ? 0 : 1, m, { own: true })
+          const owner = RECORDED.OWNER[id] || 'sable',
+            s = begin(
+              id,
+              (owner === 'grok' ? 'id' in cast[0] && cast[0].id === owner : cast[0].who === owner) ? 0 : 1,
+              m,
+              { own: true },
+            )
           if (!s) continue
           hush(s)
           const cues = s.d.cues || []

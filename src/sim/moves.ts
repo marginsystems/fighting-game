@@ -1,4 +1,4 @@
-import type { FighterId, Kit, KitDraft, Kits, Move } from './types.ts'
+import type { FighterId, Finisher, Kit, KitDraft, Kits, Move } from './types.ts'
 import { createMage } from './kits/ranger.ts'
 import { bram } from './kits/bram.ts'
 import { flint } from './kits/flint.ts'
@@ -9,6 +9,7 @@ import { mako } from './kits/mako.ts'
 import { sable } from './kits/sable.ts'
 import { vesper } from './kits/vesper.ts'
 import { wren } from './kits/wren.ts'
+import { FINISHERS } from './kits/scenes.ts'
 
 export { CINEMA, CINEMA_RECORDED, FINISHERS } from './kits/scenes.ts'
 
@@ -21,6 +22,12 @@ export const STYLE: Record<FighterId, string> = {
   bram: 'mako',
   grok: 'mako',
   ranger: 'sable',
+}
+
+export const finishersOf = (kit: FighterId, foe?: FighterId, can?: (id: string) => boolean): Finisher[] => {
+  const shared = FINISHERS[STYLE[kit]] ?? [],
+    own = foe !== 'ranger' && Object.hasOwn(FINISHERS, kit) ? FINISHERS[kit] : shared
+  return can && own.some((f) => !shared.some((g) => g.id === f.id) && !can(f.id)) ? shared : own
 }
 
 function complete(draft: KitDraft, heights: Record<string, readonly number[] | undefined>): Kit {

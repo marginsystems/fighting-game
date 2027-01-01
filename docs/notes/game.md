@@ -577,3 +577,8 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 ## src/game/ai-seer.ts
 
 - `Hunch`: the computer reacts after 13 to 27 steps, too late for most blows. For Grok it sometimes senses a wind-up after 3 steps, more often for blows it has seen, with a rest of 6 to 10 seconds. That gives one and a half to two catches a match.
+
+## src/game/flow-battle.ts
+
+- `offered`: the finishers shown to the player. Where the cinema cannot play a finisher that only one kit has, the list of the style is offered and the choice is mapped to the same slot of it. The match keeps its own choice.
+- `finish`: after EVENT HORIZON the loser is gone and `win_grok` follows, which keeps the loser hidden.

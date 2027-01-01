@@ -23,6 +23,7 @@ export interface Impacts {
     again: boolean | undefined,
     face: boolean,
     volt?: boolean,
+    dry?: boolean,
   ): void
   block(e: Block): void
   parry(e: EventMap['parry'] & VisibleImpact): void
@@ -131,11 +132,11 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
     if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
     if (p > 0.9)
       out.grind(x + dx * 0.04, y + dy * 0.04, z + 0.06, dx, dy, 130 * p * s.sparks * c, 0.15 * p, 24, s.cold, 0.13)
-    out.sweat(x + dx * 0.06, y, z, dx, dy + 0.1, Math.round(b.sweat * s.sweat * c), 5 + p * 8)
+    if (s.sweat) out.sweat(x + dx * 0.06, y, z, dx, dy + 0.1, Math.round(b.sweat * s.sweat * c), 5 + p * 8)
     if (s.sweat > 0.5 && p > 0.5)
       out.mist(x, y, z, dx * (0.5 + p * 0.5), dy, Math.round(1 + p * 2), 0.16 + p * 0.16, 0.05)
     if (head) {
-      if (p > 0.5) mouth(head, dx, p, false)
+      if (p > 0.5 && what !== 'hull') mouth(head, dx, p, false)
     } else if (b.blood * s.blood >= 1)
       out.blood(x + dx * 0.05, y, z + 0.06, dx, dy + 0.12, Math.round(b.blood * s.blood), 3 + p * p * 10, 1 + p * 0.65)
     if (b.dust) out.floor(x + dx * 0.25, 0, dx, b.dust, 0.16 + p * 0.3, 1.0 + p * 3.2, 0.36 + p * 0.34, PALE)
@@ -237,7 +238,8 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
       struck(e.side ?? -1)
       driven(e, dir)
       const what = e.what && STUFF[e.what] ? e.what : (e.who && e.level && WEARS[e.who]?.[e.level]) || 'skin',
-        head = below(x, y, e.side ?? -1)
+        head = below(x, y, e.side ?? -1),
+        dry = what === 'hull'
       if (e.scene || e.again) aside(x, z, dir)
       blow(x, y, z, dx, dy, b, what, head, volt)
       if (ball) fire.splash(x, y, z, dir, ball.r, ball.hot)
@@ -263,10 +265,10 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
           0.5,
         )
         out.shower(x, y, z, dx, dy, b, { n: 0.7, spread: 1.3 })
-        if (b.power > 0.8) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z))
+        if (b.power > 0.8 && !dry) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z))
       }
-      if (e.scene && !final && b.power >= 0.6) out.hang(x, y, z, dx, dy, 0.5 * b.power * room(x, y, z))
-      if (final) this.ko(x, y, z, dx, dy, heads[e.side ?? -1], e.again, !head, volt)
+      if (e.scene && !final && !dry && b.power >= 0.6) out.hang(x, y, z, dx, dy, 0.5 * b.power * room(x, y, z))
+      if (final) this.ko(x, y, z, dx, dy, heads[e.side ?? -1], e.again, !head, volt, dry)
       flown()
       smoke.volt = sparks.volt = false
     },
@@ -280,16 +282,20 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
       again: boolean | undefined,
       face: boolean,
       volt = false,
+      dry = false,
     ) {
       const b = BLOW.crush,
         c = room(x, y, z)
       out.shower(x, y, z, dx, dy, b, { n: 0.7, fork: 0.4, spread: 1.2 })
       if (!volt) out.slag(x, y, z, dx, dy, 1.3, 26)
       out.rags(x, y, z, dx, dy, 14, 1.5, 0.5)
-      out.sweat(x, y, z, dx, dy + 0.15, 90 * c, 13)
-      out.hang(x, y, z, dx, dy, c)
-      if (head && head[1] > -1) mouth(head, dx, 1.2, true)
-      if (face) out.blood(x, y, z + 0.05, dx, dy + 0.2, 22, 14, 1.9)
+      if (dry) out.embers(x, y, z, dx, dy, 70, 0.42)
+      else {
+        out.sweat(x, y, z, dx, dy + 0.15, 90 * c, 13)
+        out.hang(x, y, z, dx, dy, c)
+      }
+      if (!dry && head && head[1] > -1) mouth(head, dx, 1.2, true)
+      if (face && !dry) out.blood(x, y, z + 0.05, dx, dy + 0.2, 22, 14, 1.9)
       flash.add(
         FAN,
         x,
@@ -516,7 +522,8 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
             1,
           )
       out.embers(x, y, z, -dir / l, up / l, 20 + 70 * hard, 0.34 + hard * 0.4, 0.3)
-      out.sweat(x + dir * 0.1, y + 0.04, z, dir * 0.55, 0.6, Math.round(16 + 44 * hard), 4 + hard * 5)
+      if (e.what !== 'hull')
+        out.sweat(x + dir * 0.1, y + 0.04, z, dir * 0.55, 0.6, Math.round(16 + 44 * hard), 4 + hard * 5)
       out.squeeze(x, y, z, dir, hard + top * 0.35)
       if (top > 0.3) {
         for (const q of [1, -1]) {

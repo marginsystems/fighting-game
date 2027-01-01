@@ -8,6 +8,7 @@ import { clamp, lerp, smooth } from '../../math.ts'
 import { IN, RISE } from '../../sim/limits.ts'
 import { walkDistance, WALL, UPRIGHT } from '../stride.ts'
 import { HOME } from './home.ts'
+import { calmed, replants } from './steady.ts'
 import { caught, carryOn, chained, reels, reelOf, LEAVING, drawn, drawnTo, RISING } from './carry.ts'
 
 export interface TakeState extends Stride {
@@ -446,6 +447,7 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
   }
   if (C.walkF?.gait && ((s === 'walk' && h.out === 'idle') || (out.key === 'idle' && h.out === 'walk')))
     out.steps = true
+  if (C.idle?.steady && replants(out.key, h.out)) out.steps = true
   if (h.tuck) out.tuck = true
   if (h.compass && out.name === f.move && out.t < first(f.def)) {
     out.pic = c.map((first(f.def) + out.t) / 2)
@@ -464,7 +466,7 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
   if (h.cheers && out.name !== 'won') out.blend = Math.max(out.blend, 16)
   h.cheers = out.name === 'won'
   if (low) y = Math.max(0, y - low)
-  out.free = freeOf(s, f, C, t)
+  out.free = calmed(freeOf(s, f, C, t), C.idle?.steady)
   out.wind = [f.vx * f.face, f.vy]
   out.how = c.how || (y > 0.02 ? 'air' : 'floor')
   out.y = y

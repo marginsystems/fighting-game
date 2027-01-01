@@ -24,7 +24,7 @@ import type { FlowOptions } from './contracts.ts'
 import type { ReturnPlace } from './settings.ts'
 import { styleOf } from '../fighter/roster.ts'
 import { NAME as name } from '../names.ts'
-import { FINISHERS } from '../sim/moves.ts'
+import { finishersIn } from '../sim/ending.ts'
 import { IN } from '../sim/limits.ts'
 import { createAI } from './ai.ts'
 import { createBattle } from './flow-battle.ts'
@@ -805,7 +805,7 @@ export function createFlow(options: FlowOptions): Flow {
         break
       case 'finisher':
         if (m.phase === 'daze' && human(m.winner))
-          game.tap(m.winner, FINISHERS[m.f[m.winner].who].findIndex((f) => f.id === d.id) === 1 ? IN.Y : IN.X)
+          game.tap(m.winner, [finishersIn(m), finishersIn(m, () => false)].some((l) => l[1]?.id === d.id) ? IN.Y : IN.X)
         break
       case 'touch':
         input.touch(d.held)

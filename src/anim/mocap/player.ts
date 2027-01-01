@@ -19,6 +19,7 @@ import { PUNCH, gripOf } from './grip.ts'
 import { exp, log, mulTo, sample } from './sample.ts'
 import { curve, wayOf } from './way.ts'
 import { Settle } from './settle.ts'
+import { Footing, brake } from './steady.ts'
 import { MocapRig } from './rig.ts'
 import { Feet } from './feet.ts'
 import { legs, mirrored, narrow, stiff } from './takes.ts'
@@ -158,6 +159,7 @@ export class Player {
   declare step: number
   declare feet: Feet
   declare settle: Settle | null
+  declare tread: Footing | null
   declare soleOff: number[]
   declare footing: number
   declare fist: number[]
@@ -274,6 +276,7 @@ export class Player {
         })
       else this.clips[name] = this.prepare(name, d, this.take(d.take))
     }
+    this.tread = this.clips.idle?.steady ? new Footing() : null
   }
   take(name: string): Take {
     if (name.endsWith('~')) return ((this.turned ||= {})[name] ||= mirrored(this, this.take(name.slice(0, -1))))
@@ -358,6 +361,7 @@ export class Player {
   }
   cut(): void {
     this.key = null
+    this.tread?.drop()
     this.heft.a = this.heft.v = 0
     this.heft.was = null
     this.lean = 0
@@ -568,10 +572,11 @@ export class Player {
     }
     const sole = this.feet.ok ? this.feet.read(c, f, [0, 0, 0, 0]) : [0, 0, 0, 0],
       firm = how === 'air' || y > 0.02 ? 0 : 1
+    if (this.tread && !g && this.key?.startsWith('scene')) steps = true
     if (steps) this.settle ??= new Settle()
     if (key !== this.key) {
       const melt = this.key !== null && blend > 0
-      this.settle?.begin(this, steps && melt && firm > 0)
+      this.settle?.begin(this, steps && melt && firm > 0, blend)
       for (let i = 0; i < 4; i++) this.soleOff[i] = melt ? this.sole[i] - sole[i] : 0
       if (!melt) this.footing = firm
     }
@@ -599,6 +604,7 @@ export class Player {
           this.hipOff[i] = this.hip[i] - this.rawHip[i]
           this.hipVel[i] = clamp(this.hipSpin[i] - (this.nextHip[i] - this.rawHip[i]) * 2, -0.05, 0.05)
         }
+        if (this.tread && steps && !g && (this.tread.ran || this.key.startsWith('scene'))) brake(this)
         this.age = contact ? df : 0
         this.blend = blend
       } else {
@@ -677,6 +683,7 @@ export class Player {
     else this.settle?.step(this, df)
     if (g?.planted) this.feet.hold(this.sole, this.footing, df)
     else this.feet.drop()
+    this.tread?.posed(!!g?.planted, !g && c.go === true && !c.strikes.length)
     return this
   }
 

@@ -26,6 +26,7 @@ export interface Cue {
   stay?: Span
   loop?: boolean
   gait?: [start: number, back: number]
+  steady?: number
   rate?: number
   swing?: [from: number, to: number, steps: number]
   go?: boolean | 'home'

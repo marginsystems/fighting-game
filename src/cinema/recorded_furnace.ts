@@ -4,7 +4,8 @@ import { recorded } from './scene.ts'
 import { cam, go, ease, out, flow } from './shots.ts'
 import { Pieces, clearing } from './recorded_pieces.ts'
 import { lerp, smooth, clamp, add, sub } from '../math.ts'
-import { ROOM, FLOOR, face, CUTS, PARTS, high, rnd } from './finish_helpers.ts'
+import { BEAT, staging, rock } from './furnace_grip.ts'
+import { ROOM, face, CUTS, PARTS, high, rnd } from './finish_helpers.ts'
 
 export function furnace(s: Scene): RecordedSpec {
   s.x = clamp(s.x, -ROOM, ROOM)
@@ -16,13 +17,11 @@ export function furnace(s: Scene): RecordedSpec {
     K = s.kit,
     P = (K.skin ||= new Pieces(s.world, h, { count: 1 })),
     F = (K.steel ||= new Pieces(s.world, h, { count: 7, steel: true })),
-    UP = 36,
-    POUR = 100,
-    BACK = 196,
-    KNOCK = 250,
-    BURST = 322,
+    { up: UP, pour: POUR, back: BACK, knock: KNOCK, burst: BURST } = BEAT,
     home = clearing(s.world, [-2.6, 2.8], [-7.5, -5]),
-    E = 1.02
+    E = 1.02,
+    G = staging(recorded(s.A.h), h, C(0.12, 0, Z + 0.12), E - 0.05),
+    [M, H, N] = [G.mid[0] - 0.5, G.mid[1] - 1.85, G.mid[2]]
   return {
     len: 390,
     stay: true,
@@ -44,48 +43,7 @@ export function furnace(s: Scene): RecordedSpec {
           melt: 0,
         },
       ],
-      [
-        UP,
-        {
-          take: 'a_choke',
-          keys: [
-            [UP, 30],
-            [52, 42],
-            [80, 74],
-            [POUR, 84],
-          ],
-          at: [0, 0, 0],
-          melt: 0,
-        },
-      ],
-      [
-        POUR,
-        {
-          take: 'a_choke',
-          keys: [
-            [POUR, 84],
-            [150, 100],
-            [BACK, 112],
-          ],
-          at: [X, Z + 0.92, 270],
-          y: FLOOR,
-          melt: 0,
-        },
-      ],
-      [
-        BACK,
-        {
-          take: 'jab',
-          keys: [
-            [BACK, 4],
-            [236, 10],
-            [KNOCK, 17],
-            [264, 24],
-          ],
-          at: [0.12, 0, 0],
-          melt: 0,
-        },
-      ],
+      ...G.a,
       [
         276,
         {
@@ -113,45 +71,7 @@ export function furnace(s: Scene): RecordedSpec {
           melt: 0,
         },
       ],
-      [
-        UP,
-        {
-          take: 'v_strangle',
-          keys: [
-            [UP, 226],
-            [58, 238],
-            [POUR, 268],
-          ],
-          at: [0.85, 0, 180],
-          melt: 0,
-        },
-      ],
-      [
-        POUR,
-        {
-          take: 'v_strangle',
-          keys: [
-            [POUR, 268],
-            [124, 290],
-            [150, 300],
-            [390, 300],
-          ],
-          at: [X, Z, 90],
-          melt: 0,
-        },
-      ],
-      [
-        BACK,
-        {
-          take: 'v_strangle',
-          keys: [
-            [BACK, 300],
-            [390, 300],
-          ],
-          at: [E, 0, 180],
-          melt: 0,
-        },
-      ],
+      ...G.b,
     ],
     pace: [
       [0, 1],
@@ -177,29 +97,7 @@ export function furnace(s: Scene): RecordedSpec {
       [BURST, 0.16],
     ],
     fix(q, t: number) {
-      if (t >= POUR && t < BACK) q.A.hand('R', C(0.09, 1.84, -9.97), { k: 1 })
-      if (t >= 50 && t < BACK) {
-        const palm = q.A.at('handR', [0.02, -0.09, 0]),
-          k = smooth(50, 60, t)
-        q.B.hang(
-          'neck',
-          add(palm, [t < POUR ? 0.05 : 0, 0.015, t < POUR ? 0 : -0.05]),
-          [0.03, 0.02, 0],
-          t < POUR ? k : 1,
-        )
-        if (t < 128) {
-          const w = q.A.at('foreR', [0, -0.2, 0])
-          q.B.hand('R', add(w, [0, 0, 0.04]), { k: k * 0.95 })
-          q.B.hand('L', add(w, [0, 0.02, -0.05]), { k: k * 0.95 })
-        }
-        if (t >= POUR) q.A.look(q.B.at('head'), 0.85, 62)
-      }
-      if (t >= BACK) {
-        const low = Math.min(q.B.at('footR')[1], q.B.at('footL')[1])
-        q.B.shift([0, 0.085 - low, 0])
-        const k = smooth(KNOCK - 10, KNOCK, t) * (1 - smooth(KNOCK + 5, KNOCK + 16, t))
-        if (k > 0) q.A.hand('L', add(q.B.at('head'), [-0.15, 0.06, 0.02]), { k })
-      }
+      G.fix(q.A, q.B, t)
     },
     each(q, t: number, real: number) {
       const U = F.u,
@@ -241,6 +139,18 @@ export function furnace(s: Scene): RecordedSpec {
         const p = W('chest')
         q.world.fx.lamp?.([p[0], p[1] - 0.05, p[2]], [1, 0.46, 0.13], 5.5 * warm, 4.5)
       }
+      if (t >= BACK && t < BURST && F.on && !F.free && !K.wait) {
+        const r = rock(t),
+          c = q.w(G.pivot)
+        for (const x of F.list) {
+          const dx = x.mid.x - c[0],
+            dy = x.mid.y - c[1],
+            a = -r * q.face
+          x.q.set(0, 0, Math.sin(a / 2), Math.cos(a / 2))
+          x.at.set(c[0] + dx * Math.cos(a) - dy * Math.sin(a), c[1] + dx * Math.sin(a) + dy * Math.cos(a), x.mid.z)
+          F.place(x)
+        }
+      }
       if (t >= BACK) {
         hot(lerp(0.66, 0.13, smooth(BACK, KNOCK - 6, t) ** 0.7))
         const c = smooth(KNOCK, KNOCK + 24, t)
@@ -254,6 +164,10 @@ export function furnace(s: Scene): RecordedSpec {
       }
       if (t >= BURST && !F.free) {
         if (!F.on) F.cut(CUTS(h), PARTS)
+        for (const x of F.list) {
+          x.q.identity()
+          x.at.copy(x.mid)
+        }
         const m0 = W('spine')
         F.push((i: number, m) => {
           const v = sub(m, m0),
@@ -296,9 +210,9 @@ export function furnace(s: Scene): RecordedSpec {
         ({ t }) =>
           flow(
             [
-              [UP, cam([0.35, 1.15, 3.1], [0.45, 1.2, 0], 38, 0)],
-              [84, cam([0.85, 0.55, 2.8], [0.5, 1.45, 0], 44, -5)],
-              [POUR, cam([0.95, 0.5, 2.7], [0.5, 1.5, 0], 44, -6)],
+              [UP, cam([0.35 + M, 1.15, 3.1 + N], [0.45 + M, 1.2, N], 38, 0)],
+              [84, cam([0.85 + M, 0.6, 3.0 + N], [0.5 + M, 1.45 + H, N], 44, -5)],
+              [POUR, cam([0.95 + M, 0.55, 2.9 + N], [0.5 + M, 1.5 + H, N], 44, -6)],
             ],
             t,
           ),
@@ -333,8 +247,8 @@ export function furnace(s: Scene): RecordedSpec {
         BACK,
         ({ u, r }) =>
           go(
-            cam([0.5, 1.3, 3.2], [0.6, 1.1, 0], 36, 0),
-            cam([0.6, 1.42, 2.4], [0.62, 1.3, 0], 32, 0),
+            cam([0.55, 1.3, 3.3], [0.6, 1.1, 0], 36, 0),
+            cam([0.62, 1.4, 2.7], [0.64, 1.25, 0], 33, 0),
             ease(u) + r * 0.02,
           ),
         'both',

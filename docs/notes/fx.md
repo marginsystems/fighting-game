@@ -670,3 +670,21 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/fx/foresight-bits.ts
 
 - `Bits.step`: each shard meets the wall up to half a metre earlier than the next and bounces its own way, so that bursts in a corner do not pile up in one line.
+
+## src/fx/foresight-well.ts
+
+- `Well`: the black hole of EVENT HORIZON. Each pixel follows a ray bent by gravity through a tilted disc, so the far side of the disc arches over and under the black core. The quad always faces the camera and the tilt is relative to the eye, so every shot shows the same figure.
+- `grains`: the noise of the disc is made once, in `warm`, together with the three shaders.
+- `VEIL`: darkens the arena behind the fighters. `uStill` drained the colour of the hole too, and a depth stand-in left a visible disc. It stands just behind the fighting line so that machinery close behind the fighters darkens as well.
+- `LENS_FRAG`: bends the background around the hole. The core and the inner disc are left out, or the warp would smear the hole itself.
+
+## src/fx/foresight-horizon.ts
+
+- `createHorizon`: the effects of EVENT HORIZON. The scene hands over the state of the hole in every picture. If none comes for half a second everything is cleared.
+- `ORBIT`: shards and motes with this tag spiral into the hole on the plane of its disc.
+- `hush`: during the close-up of the fist the hole and loose shards are hidden and a warm light stands behind the hand. `lit` gives Grok a fill and a rim light of his own in the wide shots.
+- `warm`: the shaders stay out until they have been drawn once, 20 s at most.
+
+## src/fx/blows.ts
+
+- `hullOf`: Grok's recorded body is a machine. Blows on him throw more sparks and neither sweat nor blood, also at a knock-out, in its replay and in scenes, where blood becomes sparks.

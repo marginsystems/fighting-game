@@ -43,13 +43,13 @@ export const GROK_SCORE: Score = {
     ],
     stay: [70, 104],
   },
-  idle: { take: 'g_idle', loop: true },
+  idle: { take: 'g_idle', loop: true, steady: 0.6 },
   squat: {
     take: 'g_jump',
     keys: [
-      [0, 19],
-      [2, 18],
-      [4, 21.5],
+      [0, 17],
+      [2, 18.5],
+      [4, 21],
     ],
   },
   jumpN: JUMP,
@@ -131,7 +131,6 @@ export const GROK_SCORE: Score = {
   },
   guard: {
     take: 'g_guard',
-    go: true,
     keys: [
       [0, 7],
       [5, 13],
@@ -141,13 +140,12 @@ export const GROK_SCORE: Score = {
   crouchIdle: { take: 'g_idle', loop: true, low: { top: 1.36, tilt: 16, bow: 14, back: 0.07, arms: 0.9 } },
   guardLow: {
     take: 'g_guard',
-    go: true,
     keys: [
       [0, 7],
       [5, 13],
       [30, 27],
     ],
-    low: { top: 1.36, tilt: 16, bow: 14, back: 0.07, arms: 0.9 },
+    low: { top: 1.41, tilt: 16, bow: 14, back: 0.07, arms: 0.9 },
   },
   hitCrouch: [
     { take: 'hit_head_s1', hit: [3, 8, 32], low: { top: 1.36, tilt: 16, bow: 14, back: 0.07, arms: 0.9 } },
@@ -235,6 +233,7 @@ export const GROK_SCORE: Score = {
       [44, 36],
     ],
     strikes: ['LeftFoot', 'LeftLeg'],
+    blend: 10,
   },
   fS: {
     take: 'g_spinkick',
@@ -262,7 +261,6 @@ export const GROK_SCORE: Score = {
   },
   bS: {
     take: 'g_ready',
-    go: true,
     keys: [
       [0, 2],
       [7, 10],
@@ -272,7 +270,6 @@ export const GROK_SCORE: Score = {
   },
   rDuck: {
     take: 'g_duck',
-    go: true,
     keys: [
       [0, 10],
       [4, 14],
@@ -282,7 +279,6 @@ export const GROK_SCORE: Score = {
   },
   rSlip: {
     take: 'g_slip',
-    go: true,
     keys: [
       [0, 7],
       [4, 12],
@@ -321,6 +317,7 @@ export const GROK_SCORE: Score = {
       [30, 42],
     ],
     strikes: ['RightLeg', 'RightUpLeg'],
+    blend: 6,
   },
   rLow: {
     take: 'g_hopkick',
@@ -335,7 +332,6 @@ export const GROK_SCORE: Score = {
   },
   rBack: {
     take: 'g_deflect',
-    go: true,
     keys: [
       [0, 9],
       [5, 13],

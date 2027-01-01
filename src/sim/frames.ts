@@ -1,8 +1,8 @@
 import { beginMove } from './attack.ts'
 import { Match } from './match.ts'
 import { IN } from './limits.ts'
-import { FIGHTERS, STYLE, FINISHERS } from './moves.ts'
-import type { FighterId, Kits, Level, MoveId, Rules } from './types.ts'
+import { FIGHTERS, STYLE, finishersOf } from './moves.ts'
+import type { FighterId, Finisher, Kits, Level, MoveId, Rules } from './types.ts'
 
 type Button = keyof typeof IN
 interface PlayRules extends Rules {
@@ -35,7 +35,7 @@ interface MoveList {
   who: FighterId
   name: string
   moves: MoveEntry[]
-  finishers: (typeof FINISHERS)[string]
+  finishers: Finisher[]
   strings: string[][]
 }
 
@@ -257,7 +257,7 @@ export function moveList(kit: FighterId): MoveList {
       ...frameData(who, id),
     }
   })
-  return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }
+  return { who, name: FIGHTERS[who].name, moves, finishers: finishersOf(who), strings: STRINGS[who] }
 }
 export const STRINGS: Record<FighterId, string[][]> = {
   ranger: [

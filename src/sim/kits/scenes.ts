@@ -76,4 +76,8 @@ export const FINISHERS: Record<string, Finisher[]> = {
     { id: 'furnace', name: 'FURNACE', keys: ['down', 'down', 'S'] },
     { id: 'breaker', name: 'BONEBREAKER', keys: ['back', 'fwd', 'C'] },
   ],
+  grok: [
+    { id: 'horizon', name: 'EVENT HORIZON', keys: ['down', 'down', 'S'] },
+    { id: 'furnace', name: 'FURNACE', keys: ['back', 'fwd', 'C'] },
+  ],
 }

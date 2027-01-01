@@ -169,6 +169,22 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `furnace.beats`: palms and a head behind the glass
 - `furnace.knock`: where the knuckles land: on the raised arm of the casting
 
+## src/cinema/furnace_grip.ts
+
+- How the one who lifts and the one who is lifted touch in FURNACE. Everything follows from the frame alone, so a skipped or warmed scene shows the same picture. Before, the neck hung on the hand of `a_choke`, whose forearm stands upright over the elbow: the arm went 20 to 26 cm through the chest, the hands let go in one frame at 128, and the casting stood 3 to 10 cm in the floor.
+- `buildOf`: the outline of a body in slices of 15 mm about the neck, read once from its surface without hair. A body without a surface gets the sizes of apart.ts
+- `throatOf`: the deepest place between chest and chin. It lies 5 to 10 cm in front of the joint of the neck
+- `heave`: how far up, 0 to 1. Slow at first, highest at 84, then it sags a little
+- `knockAt`: draw: the wind-up. hit: six frames out, faster and faster, one frame on the face, then back. back: what swings on
+- `rock`: radians the casting leans away after the knock, and its hum before it bursts
+- `trunk`: `v_strangle` was performed standing and sways 30 cm. Hung by the neck, the body keeps 15 % of that and the chin goes up to make room for the hand
+- `dangle`: heels come up first, the toes leave the floor upward before the feet swing in under the hips
+- `fit`: the hand cups the throat from the front, a little from the side, thumb up. Of several turns the one is taken that lets the palm lie closest while the wrist stays off the chest. A broad hand on a thin neck sits lower and further round
+- `clutch`: each hand on its own side of the forearm, one at the wrist and one further down. They let go between 122 and 152 into the pose the casting keeps
+- `staging`: worked out once for the pair. He is turned 30 degrees toward her. She hangs where his arm is 90 % stretched and their legs stay 4 cm apart, feet about 30 cm over the floor. Where his arm is too short for a tall one he stands straighter, lifts the shoulder and her knees bend
+- `staging.choose`: the elbow points where the forearm stays furthest out of her chest
+- `staging.statue`: both soles flat. A tall casting crouches a little, so that the fist need not go steeply up
+
 ## src/cinema/gears.ts
 
 - Sable's finisher INTO THE GEARS. She looks at the loser, looks at the wheels behind them, and has an idea. One kick carries them over the rail and across the hall, onto the place where the two wheels meet. The teeth take a leg, pull, slow down and jam. For a moment there is hope. Then she snaps her fingers, and the machine wins, one tooth at a time. She does not turn round for the boot.
@@ -369,7 +385,8 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `gears.fix.k`: caught by the left arm, the right hand tears at it, the legs kick
 - `gears.each`: right at the wheels the air is clear, or he would hang there like a ghost
 - `furnace`: FURNACE. He lifts her by the throat into the falling steel. What he sets down is a casting; he knocks on it once
-- `furnace.fix`: the arm stretched out, so that she hangs in the stream itself
+- `furnace.fix`: both bodies are posed by furnace_grip.ts. She hangs 12 cm in front of the middle of the stream: the rim of the mould below is 0.72 m high and 0.66 m wide, so her legs would sink deeper into it any further in
+- `furnace.each`: after the knock the whole casting rocks about its feet. Its pieces move as one, so that the cuts stay where they are on it
 - `furnace.each.U`: tongues of steel run ahead of the front, what is under them still burns
 - `furnace.each`: whole until the new pose stands, then ready to break
 - `furnace.each.warm`: what glows like this lights whoever stands next to it
@@ -527,6 +544,14 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `Touch.grip`: the turn of a hand whose fingers point along dir and whose palm looks along palm. The palm of the right hand looks along its own -z
 - `Touch.foot`: the sole (or the ankle) goes to a place. dir: where the toes point
 - `Touch.look`: the head turns to a place. At most `most` degrees from where the pose had it
+- `Poser`: the same work on a recorded body, by the numbers of its joints and in its own space. Limbs and feet count 0 left, 1 right
+- `sketch`: the pose a plan of takes will have at a frame, without touching the body that plays. Feet on the floor
+- `soften`: a limb eases into its last stretch, so that the elbow or knee does not snap
+- `Poser.reach`: twist: how much of the turn of the hand the forearm takes. Near half a turn it lets go, or the forearm would flip
+- `Poser.glide`: from where the take has the limb to a place. The elbow swings round the limb, and `arc` bows the way
+- `Poser.blend`: the same, mixed joint by joint
+- `Poser.curl`: fingers between open (0) and the fist of grip.ts (1)
+- `Poser.stand`: both feet held where `stance` found them. The hips come down as far as the legs need
 
 ## src/cinema/track.ts
 
@@ -547,4 +572,25 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 
 ## src/cinema/recorded_grok.ts
 
+- `enter_grok`: orders for afterimages go through `src/view/staging.ts` to `Seeing`, which owns them. Both scenes keep the feet planted. The entrance is laid out backwards from the stance of the fight: `KICK` holds where the feet of `g_spinkick` stand at its start and end, so the kick lands exactly where the fight begins and nobody slides afterwards.
+
+## src/cinema/recorded_crown.ts
+
+- `crown`: Grok's victory since he is a machine. He lifts a small black hole over his palm and crushes it in his fist. `g_k_crown` joins two clips generated with NVIDIA Kimodo, with the chest opened toward the hand and the hand kept at shoulder height so that the hole stays clear of the head. A pack without that take plays the earlier victory.
 - `enter_grok`: orders for afterimages go through `src/view/staging.ts` to `Seeing`, which owns them.
+
+## src/cinema/recorded_horizon.ts
+
+- `horizon`: EVENT HORIZON, Grok's own finisher. It plays on the fighting floor near the middle of the arena and needs no machine, so it works in every arena and from either corner. Grok never touches the loser: only his doubles strike, so no limb of his can pass through the other body.
+- `fx`: `quietFx` replaces every effect while a scene is rehearsed or skipped, so each call on `foresight.horizon` is optional.
+- `own`: a pack without the `g_rite_*` takes falls back to Grok's stance and idle.
+- `OWNER`: `horizon` belongs to `grok` and not to his style `mako`, so `available` asks for his recorded body and `warm` rehearses it from his side.
+
+## src/cinema/horizon_beats.ts
+
+- `BEATS`: six blows of Grok's doubles, each with the reaction of the loser and a short freeze. Times are in steps of the scene, `hit` is the step of the clip on which the blow lands.
+- `BEATS` reactions: each one snaps to its peak and eases back to its first picture before the next blow, so every blow meets an upright body. Played on, `hit_stomach` and `hit_head_r3` folded the head down onto the next double.
+- `facing`: the loser turns once, between the third and the fourth blow, to meet the doubles that come from behind. `turned` takes out the 36 degrees the reaction takes stand sideways and opens the chest a little to the camera.
+- `struggle`, `dangle`: the legs kick while the loser hangs and fall loose once the blows begin.
+- `spread`: the arms leave the guard, so that the blows reach the body and not the forearms.
+- `reel`: bends spine and neck away from each blow.

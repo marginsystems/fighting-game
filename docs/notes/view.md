@@ -371,3 +371,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/view/fracture.ts
 
 - `FRACTURE`: `uStill` drains and darkens only what lies behind the fighters (the alpha of the joined picture), `uSplit` breaks that background into shifted panes, `uBars` closes cinema bars.
+
+## src/view/horizon-doubles.ts
+
+- `RiteDoubles`: the golden doubles of EVENT HORIZON. Orders come through `staging.rite`.
+- `RiteDoubles.aim`: the doubles strike from the floor, lifted 10 cm at most. Until the blow lands the double is moved every picture so that fist or foot meets whatever part of the loser is at that height, with 1 cm of give, measured with the same balls as in the fight. `miss` keeps that gap. For this the loser sinks to about 20 cm over the floor before the blows begin.
+- `RiteDoubles.overlap`: in every picture the double is pushed back out of the body: 1 cm of give against head and trunk, 4 cm against arms and legs. `sunk` keeps the deepest overlap with head and trunk.
+- `RiteDoubles.prepare`: the golden shell of the loser is made beside the `Omen` and kept, so that nothing is built in the middle of the scene.

@@ -181,8 +181,11 @@ export const STUFF = {
   skin: { sparks: 0.75, slag: 0.8, sweat: 1, blood: 1, cold: 0, tint: DUSTY },
   leather: { sparks: 0.85, slag: 1, sweat: 0.35, blood: 0.3, cold: 0, tint: HIDE },
   steel: { sparks: 1.35, slag: 1.3, sweat: 0.3, blood: 0, cold: 0.55, tint: GREY },
+  hull: { sparks: 1.5, slag: 1.4, sweat: 0, blood: 0, cold: 0.3, tint: GREY },
 }
 export type Surface = keyof typeof STUFF
+export const hullOf = (h: { id?: string; mocap?: unknown } | undefined): Surface | undefined =>
+  h?.mocap && h.id === 'grok' ? 'hull' : undefined
 export const WEARS: Record<string, Partial<Record<Level, Surface>>> = {
   ranger: { high: 'skin', mid: 'skin', low: 'leather' },
   mako: { high: 'skin', mid: 'skin', low: 'leather' },

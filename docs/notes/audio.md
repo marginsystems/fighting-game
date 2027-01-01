@@ -253,3 +253,13 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/audio/wav.ts
 
 - `toWav`: An AudioBuffer as the bytes of a wav file, 16 bit.
+
+## src/audio/machine.ts
+
+- `hum`: Grok is a machine, so in place of Mako's grunts and cries he answers with a motor (`crane`, its pitch gliding) and with sparks. The levels were matched to Mako's cries by measurement. Blows on him ring on steel (`WEAR.grok`), and the announcer does not call Mako the winner when Grok wins.
+
+## src/audio/horizon.ts
+
+- `HORIZON`: the sounds of EVENT HORIZON, made from existing ones. Each of the first five blows has a chime one step higher and is a little louder than the one before. The loudest 400 ms measure -11.7 dB, FURNACE -11.4 and THOUSAND CUTS -11.3.
+- `horizonSounds`: chime, glass and rumble are the bell, the debris, the boom and the quake, pitched and filtered.
+- The announcer has no line for this finisher. With the classic bodies the scene of FURNACE is shown instead, so `createScene` and `createVoice` treat it as FURNACE there.

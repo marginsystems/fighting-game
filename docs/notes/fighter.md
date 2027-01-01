@@ -1036,5 +1036,9 @@ The fighter loads the skeleton through `Xray.preload`. The world no longer start
 
 ## src/fighter/actor/grok-look.ts
 
-- `GROK_LOOK`: Grok's atlas is 4096 wide on computers (`size`), phones keep 1024. `grokChapter` in `grok-shade.ts` lights his channels from `uOwn2`, which `src/view/seer.ts` fills.
-- On phones (`uSize` under 2000) the base of his hair is opaque, so the smaller atlas does not cut holes into it.
+- `GROK_LOOK`: Grok is a machine. His whole body is one `metal` part, so he has no skin, eyes or hair and takes no wounds. His atlas is 2048 wide on computers (`size`), phones keep 1024. The top sixteenth of the atlas is reserved: the head orb, the chest core and the ring around the head. `grokChapter` in `grok-shade.ts` lights his channels from `uOwn2`, which `src/view/seer.ts` fills. The glow map holds seams in the lower half of red, steady light in the upper half, learned marks in green and their order in blue. The alpha of the base colour carries the clear coat.
+- `gFace`: in a fight the camera sees his head from the side and often from behind, so the slit and the ring around the head turn to face the viewer. The ring is stored shrunk to stay under the height of the mesh and is left out of the shadow maps.
+
+## src/fighter/actor/grok-rigid.ts
+
+- `steady`: Grok's plates are rigid. Muscles do not swell them and the twist helpers do not bend them. A plate may ride one helper whole: its vertices name the helper in the unused fourth skin slot (`PICKS`). His x-ray shows steel and brass, and cuts on him take no blood. For the same reason blows on him throw sparks only (`hullOf` in `src/fx/blows.ts`).
