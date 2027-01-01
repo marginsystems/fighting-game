@@ -1,27 +1,48 @@
-// @ts-nocheck
+import type { Act, Matchup, Selection, VersusPlayer } from './contracts.ts'
+import type { Profile } from '../game/online.ts'
+import type { Screens } from './screens.ts'
+import type { Nav } from './nav.ts'
+import type { Sheet } from './sheet.ts'
+import type { Foundry, WordSpec } from './forge.ts'
 import { first } from '../game/ladder.ts'
 import { move, later, SNAP, SOFT, HIT } from './spring.ts'
 import { el } from './dom.ts'
 import { words, turning } from './controls.ts'
 import { arrow, cap } from './glyphs.ts'
-import { casting, unseen } from './screens.ts'
+import { casting, unseen } from './casting.ts'
 import { LINES, NAME, WHO, oddOne, strengths } from './facts.ts'
 import { marker } from './mark.ts'
 import { fonts } from './fonts.ts'
 
-export function createSelect({ kit, foundry, nav, act, roster: ids, online = false }) {
+interface SelectOptions {
+  kit: Screens
+  foundry: Foundry | null
+  nav: Nav
+  act: Act
+  roster?: string[]
+  online?: boolean
+}
+
+export function createSelect({
+  kit,
+  foundry,
+  nav,
+  act,
+  roster: ids,
+  online = false,
+}: SelectOptions): Sheet & { profile(p: Profile | null): void } {
   const s = kit.sheet('select', { label: 'Choose your fighter', scrim: 'both' })
+  const with_ = ['', '']
   let mode = 'ladder',
     mirror = false,
-    with_ = ['', ''],
     at = [0, 1],
     done = [false, false],
     ended = false,
     shown = false,
     last = 0
   const WHO = ids || ['sable', 'mako'],
-    facts = WHO.map((id) => strengths(id, WHO))
-  let profile = null
+    facts = WHO.map((id: string) => strengths(id, WHO))
+  let profile: Profile | null = null
   const save = el('button', { type: 'button', onclick: () => act('saveFighter', { fighter: WHO[at[0]] }) })
   const edit = el('button', { type: 'button', onclick: () => act('editProfile') })
   const account = el('div.save-pick', { hidden: !online }, save, edit)
@@ -30,7 +51,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   })
   s.box.append(account)
   s.put(account, { x: 0, y: -14 })
-  s.profile = (p) => {
+  const setProfile = (p: Profile | null) => {
     profile = p
     const fighter = WHO[at[0]]
     save.textContent =
@@ -77,7 +98,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
       cast: casting(foundry, name, '', { px: 'high', align: i ? 'right' : 'left', gap: 0.005 }, { heat: 1.2, pour: 0 }),
     }
   })
-  const names = WHO.map((w, k) =>
+  const names = WHO.map((w: string, k: number) =>
       el(
         'div.name_',
         {
@@ -103,7 +124,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
       ),
     )
   const now = () => (done[0] && mode !== 'ladder' ? 1 : 0),
-    side = (way, text, by) =>
+    side = (way: string, text: string, by: number) =>
       el('span.nudge', { role: 'button', 'aria-label': text, onclick: () => turn(now(), by) }, arrow(way)),
     roster = el(
       'div.roster' + (WHO.length > 4 ? '.many' : ''),
@@ -114,7 +135,13 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   s.box.append(roster)
   s.put(roster, { x: 0, y: 30, wait: 0.1 })
 
-  const GO = { ladder: 'Fight', training: 'Train', school: 'Learn', online: 'Join', versus: 'Lock in' },
+  const GO: Record<string, string> = {
+      ladder: 'Fight',
+      training: 'Train',
+      school: 'Learn',
+      online: 'Join',
+      versus: 'Lock in',
+    },
     goes = words('goes', GO.ladder),
     glow = el('i.hot'),
     key = turning('by'),
@@ -124,19 +151,19 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     heat = move(glow, { o: 0 })
   s.box.append(go)
   s.put(go, { x: 0, y: 30, wait: 0.16 })
-  const lit = (on) => press_.to({ s: on ? 1.05 : 1 }, SNAP)
+  const lit = (on: string | boolean) => press_.to({ s: on ? 1.05 : 1 }, SNAP)
   for (const [name, on] of [
     ['focus', true],
     ['pointerenter', true],
     ['blur', false],
     ['pointerleave', false],
-  ])
+  ] as const)
     plate.addEventListener(name, () => lit(on))
 
-  const press = (i) => {
+  const press = (i: number) => {
     return nav.device === 'touch' ? '' : `, press ${with_[i] === 'pad' ? 'A' : i ? 'Enter' : 'J'}`
   }
-  const skills = (i) => {
+  const skills = (i: number) => {
     const o = oddOne(WHO[at[i]]),
       mine = i === 0 || mode === 'versus',
       L = kit.labels(i)
@@ -149,7 +176,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     ])
   }
   const tags = () => {
-    s.profile(profile)
+    setProfile(profile)
     sides.forEach((d, i) => {
       const seat =
         mode === 'versus'
@@ -169,13 +196,14 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     plate.setAttribute('aria-label', goes.text)
     key.set(mode === 'versus' ? '' : by, () => (by && mode !== 'versus' ? [cap(by)] : []))
   }
-  const mark = (now) =>
+  const mark = (now?: boolean) =>
     marks.forEach((m, i) => {
       m.to(at[i], now, at[0] === at[1] ? [i / 2, (i + 1) / 2] : [0, 1])
       m.show(i === 0 || mode === 'versus')
     })
-  const narrow = (box) => {
+  const narrow = (box: HTMLElement) => {
     for (const w of box.children) {
+      if (!(w instanceof HTMLElement)) continue
       w.style.fontStretch = ''
       for (const n of [84, 78, 72, 66, 62]) {
         if (!w.textContent || w.scrollHeight <= box.clientHeight + 1) break
@@ -183,7 +211,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
       }
     }
   }
-  const show = (i, now) => {
+  const show = (i: number, now?: boolean) => {
     if (i === 1 && mode === 'online') {
       sides[i].cast.hide()
       return
@@ -194,7 +222,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     d.name.setAttribute('aria-label', NAME(w))
     d.line.set(LINES[w]?.line || '')
     narrow(d.line.box)
-    d.stats.forEach((q, k) => {
+    d.stats.forEach((q, k: number) => {
       const v = facts[at[i]][k][1]
       q.m.to({ sx: v }, { f: 2.6, z: 0.74 }, now ? 0.25 + k * 0.05 : k * 0.03)
       q.e.setAttribute('aria-label', `${q.label} ${Math.round(v * 10)} of 10`)
@@ -218,7 +246,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
         if (kit.now === s && !s.box.contains(document.activeElement)) aim(again - 1)
       })
   }
-  const turn = (i, by) => {
+  const turn = (i: number, by: number) => {
     if (done[i] || ended || !by) return
     const n = WHO.length
     if (!mirror && n === 2 && done[1 - i]) return marks[i].nudge(Math.sign(by))
@@ -232,7 +260,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     aim()
     act('hover', { p1: WHO[at[0]], p2: WHO[at[1]], side: i })
   }
-  const lock = (i) => {
+  const lock = (i: number) => {
     if (done[i] || ended) return
     done[i] = true
     marks[i].flash()
@@ -259,7 +287,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
   nav.watch(() => {
     if (kit.now === s) tags()
   })
-  s.on = (cmd, { player = 0, device } = {}) => {
+  s.on = (cmd, { player = 0, device }) => {
     const i = mode === 'versus' ? (player < 0 ? 0 : player > 1 ? 1 : player) : done[0] ? 1 : 0
     if (device && device !== with_[i]) {
       with_[i] = device
@@ -280,12 +308,12 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     }
     return true
   }
-  s.fill = (d = {}) => {
+  s.fill = (d: Selection = {}) => {
     mode = d.mode || 'ladder'
     mirror = !!d.mirror
     s.box.classList.toggle('online-choice', mode === 'online')
-    const a = WHO.indexOf(d.p1),
-      b = WHO.indexOf(d.p2)
+    const a = WHO.indexOf(d.p1 ?? ''),
+      b = WHO.indexOf(d.p2 ?? '')
     at = [a < 0 ? 0 : a, b < 0 ? (a === 1 ? 0 : 1) : b]
     if (!mirror && at[0] === at[1]) at[1] = (at[0] + 1) % WHO.length
     done = [false, false]
@@ -296,18 +324,20 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
     account.inert = false
     marks.forEach((m) => m.size())
     mark(true)
-    fonts().then(() => {
-      if (kit.now !== s) return
-      shown = true
-      sides.forEach((q) => {
-        q.cast.text = ''
-      })
-      later(0.12, () => {
+    fonts()
+      .then(() => {
         if (kit.now !== s) return
-        show(0, true)
-        show(1, true)
+        shown = true
+        sides.forEach((q) => {
+          q.cast.text = ''
+        })
+        later(0.12, () => {
+          if (kit.now !== s) return
+          show(0, true)
+          show(1, true)
+        })
       })
-    })
+      .catch((error: unknown) => console.warn('Select', error))
     later(0.2, () => {
       if (kit.now === s) aim()
     })
@@ -321,7 +351,7 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
       q.stats.forEach((t) => t.m.to({ sx: 0.1 }, SNAP))
     })
   }
-  s.words = () => WHO.flatMap((w) => sides.map((d) => d.cast.spec(NAME(w).toUpperCase())))
+  s.words = () => WHO.flatMap((w: string) => sides.map((d) => d.cast.spec(NAME(w).toUpperCase())))
   s.fit = () => {
     marks.forEach((m) => m.size())
     mark(true)
@@ -330,32 +360,44 @@ export function createSelect({ kit, foundry, nav, act, roster: ids, online = fal
       narrow(q.line.box)
     })
   }
-  return s
+  return Object.assign(s, { profile: setProfile })
 }
 
-export function createVersus({ layer, foundry }) {
+interface Versus {
+  size(): void
+  words: () => WordSpec[]
+  readonly on: boolean
+  clear(): void
+  show(a: VersusPlayer, b: VersusPlayer, options?: Matchup): Promise<boolean>
+}
+
+export function createVersus({ layer, foundry }: { layer: HTMLElement; foundry: Foundry | null }): Versus {
   const number = el('span'),
     notches = el('div.rungs', { 'aria-hidden': 'true' }),
     progress = el('div.ladder', number, notches)
   const rise = move(progress, { y: -14, o: 0 })
   const over = el('i.half.a'),
     under = el('i.half.b'),
-    one = el('div.one', el('h2.cast'), words('lead', '').box),
-    two = el('div.two', el('h2.cast'), words('lead', '').box),
+    nameA = el('h2.cast'),
+    nameB = el('h2.cast'),
+    leadA = words('lead'),
+    leadB = words('lead'),
+    one = el('div.one', nameA, leadA.box),
+    two = el('div.two', nameB, leadB.box),
     box = el('section.versus', { role: 'status', hidden: true }, el('div.slash', over, under), progress, one, two)
   layer.append(box)
   const m = {
     over: move(over, { xp: -30, yp: -46, o: 0 }),
     under: move(under, { xp: 30, yp: 46, o: 0 }),
-    a: move(one.lastChild, { x: -40, o: 0 }),
-    b: move(two.lastChild, { x: 40, o: 0 }),
+    a: move(leadA.box, { x: -40, o: 0 }),
+    b: move(leadB.box, { x: 40, o: 0 }),
   }
-  let casts = [],
+  let casts: ReturnType<typeof casting>[] = [],
     turn = 0,
-    done = null
-  const info = (p) => {
-    const who = typeof p === 'string' ? p : p?.who
-    return { name: (p?.name || NAME(who)).toUpperCase(), role: p?.line || LINES[who]?.role || '' }
+    done: ((shown: boolean) => void) | null = null
+  const info = (p: VersusPlayer) => {
+    const { who, name, line } = typeof p === 'string' ? { who: p, name: '', line: '' } : p
+    return { name: (name || NAME(who)).toUpperCase(), role: line || LINES[who]?.role || '' }
   }
   const leave = () => {
     rise.to({ y: -14, o: 0 }, SNAP)
@@ -382,9 +424,7 @@ export function createVersus({ layer, foundry }) {
     words: () =>
       unseen(box, () =>
         WHO.flatMap((w) =>
-          [one, two].map((p) =>
-            casting(foundry, p.firstChild, NAME(w).toUpperCase(), { px: 'high', weight: 900 }).spec(),
-          ),
+          [nameA, nameB].map((p) => casting(foundry, p, NAME(w).toUpperCase(), { px: 'high', weight: 900 }).spec()),
         ),
       ),
     get on() {
@@ -393,15 +433,15 @@ export function createVersus({ layer, foundry }) {
     clear() {
       if (done) leave()
     },
-    show(a, b, { hold = 1.7, ladder } = {}) {
+    show(a: VersusPlayer, b: VersusPlayer, { hold = 1.7, ladder }: Matchup = {}) {
       this.clear()
       const mine = ++turn,
         A = info(a),
         B = info(b)
       box.hidden = false
       box.setAttribute('aria-label', `${A.name} against ${B.name}`)
-      one.lastChild.firstChild.textContent = A.role
-      two.lastChild.firstChild.textContent = B.role
+      leadA.now.textContent = A.role
+      leadB.now.textContent = B.role
       progress.hidden = !ladder
       if (ladder) {
         const { fight, total } = ladder,
@@ -414,19 +454,19 @@ export function createVersus({ layer, foundry }) {
       }
       return fonts().then(
         () =>
-          new Promise((go) => {
+          new Promise<boolean>((go) => {
             if (mine !== turn) return go(false)
             done = go
             const still = () => mine === turn && done === go
             for (const [w, d] of [
               [m.over, -1],
               [m.under, 1],
-            ]) {
+            ] as const) {
               w.set({ xp: 30 * d, yp: 46 * d })
               w.to({ xp: 0, yp: 0 }, { f: 2.1, z: 0.92 })
               w.to({ o: 1 }, { f: 4, z: 1 })
             }
-            const come = (place, text, side) => {
+            const come = (place: HTMLElement, text: string, side: number) => {
               const c = casting(
                 foundry,
                 place,
@@ -445,8 +485,8 @@ export function createVersus({ layer, foundry }) {
               casts.push(c)
               return c
             }
-            come(one.firstChild, A.name, -1)
-            later(0.09, () => still() && come(two.firstChild, B.name, 1))
+            come(nameA, A.name, -1)
+            later(0.09, () => still() && come(nameB, B.name, 1))
             m.a.set({ x: -40 })
             m.b.set({ x: 40 })
             later(0.34, () => still() && m.a.to({ x: 0, o: 1 }, SOFT))

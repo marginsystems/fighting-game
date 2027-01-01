@@ -1,16 +1,27 @@
-// @ts-nocheck
+import type { Act, Lobby } from './contracts.ts'
+import type { Screens } from './screens.ts'
 import { el } from './dom.ts'
 import { NAME } from './facts.ts'
 import { inviteLink, roomCode } from '../game/online.ts'
 
-export function createOnline({ kit, act }) {
+export function createOnline({ kit, act }: { kit: Screens; act: Act }): (lobby: Lobby) => void {
   const s = kit.sheet('online', { label: 'Online fight' })
   const body = el('div.duel-menu')
   s.box.append(body)
   s.put(body)
-  let back, focus, buttons
-  const button = (text, go, tone = '') => el('button.duel-action' + tone, { type: 'button', onclick: go }, text)
-  function fill({ fighter, profile, status, code, invite, message, leaving, friend }) {
+  let back: () => void, focus: number, buttons: HTMLButtonElement[]
+  const button = (text: string, go: () => void | Promise<void>, tone = '') =>
+    el(
+      'button.duel-action' + tone,
+      {
+        type: 'button',
+        onclick: () => {
+          Promise.resolve(go()).catch((error: unknown) => console.warn('Online menu', error))
+        },
+      },
+      text,
+    )
+  function fill({ fighter, profile, status, code, invite, message, leaving, friend }: Lobby) {
     const label = el(
       'div.duel-label',
       leaving ? 'Match in progress' : NAME(fighter) + '  /  ' + (profile?.handle || 'Guest'),
@@ -32,8 +43,11 @@ export function createOnline({ kit, act }) {
           readonly: true,
           'aria-label': 'Room code',
           value: code,
-          onclick: (e) => e.target.select(),
+          onclick: (e) => {
+            if (e.currentTarget instanceof HTMLInputElement) e.currentTarget.select()
+          },
         })
+        if (!(box instanceof HTMLInputElement)) throw new Error('Missing room code input')
         const copy = button(
           'Copy invite link',
           async () => {
@@ -65,7 +79,8 @@ export function createOnline({ kit, act }) {
         maxlength: '8',
         value: invite,
       })
-      function join() {
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing invitation input')
+      const join = () => {
         const code = roomCode(input.value)
         if (!code) {
           note.textContent = 'Enter the eight characters from your invite.'
@@ -100,10 +115,10 @@ export function createOnline({ kit, act }) {
       b.onfocus = () => {
         focus = i
       }
-    if (kit.now === s) s.came()
+    if (kit.now === s) s.came?.()
   }
   s.came = () => buttons[focus].focus({ preventScroll: true })
-  s.on = (cmd) => {
+  s.on = (cmd: string) => {
     if (cmd === 'back') back()
     else if (cmd === 'ok') buttons[focus].click()
     else {
@@ -115,7 +130,7 @@ export function createOnline({ kit, act }) {
   s.went = () => {
     body.inert = true
   }
-  return (d) => {
+  return (d: Lobby) => {
     body.inert = false
     fill(d)
     if (kit.now !== s) kit.open(s)

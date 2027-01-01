@@ -1,21 +1,37 @@
-// @ts-nocheck
+import type { Act, FloorDisplay, FloorTag, Labels } from './contracts.ts'
+import type { Device } from '../game/keys.ts'
+import type { Motion } from './spring.ts'
 import { move, SNAP, SOFT, HIT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { words } from './controls.ts'
 
 const LIFT = 1.05,
-  FREE = { wide: 0.05, tall: 0.07, low: 0.125, mini: 0.19 }
+  FREE: Record<string, number> = { wide: 0.05, tall: 0.07, low: 0.125, mini: 0.19 }
 
-const TIP = {
-  walk: (L, device) =>
+const TIP: Record<string, (labels: Labels, device: Device) => string> = {
+  walk: (L, device: string) =>
     device === 'touch'
       ? 'Move with the stick · Tap ↑ to jump'
       : `${device === 'pad' ? 'Left stick' : 'WASD or arrows'} to move · ${L.T} to jump`,
   play: (L) => `Hit with ${L.A} ${L.B} ${L.C}, dance with ${L.S}`,
 }
 
-export function createFloorSigns({ root, act, labels, free = () => true }) {
-  const tags = new Map(),
+interface FloorOptions {
+  root: HTMLElement
+  act: Act
+  labels: (device: Device) => Labels
+  free?: (left: number, top: number, right: number, bottom: number) => boolean
+}
+
+interface FloorSigns {
+  box: HTMLElement
+  set(display: FloorDisplay | null, device: Device, w: number, h: number): void
+  clear(): void
+}
+
+export function createFloorSigns({ root, act, labels, free = () => true }: FloorOptions): FloorSigns {
+  type Tag = ReturnType<typeof tag>
+  const tags = new Map<string, Tag>(),
     layer = el('div.heads'),
     head = words('head_', 'Open world'),
     line = el('div.meet-line', { role: 'status' }),
@@ -25,10 +41,10 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
   root.append(box)
   let on = false,
     key = '',
-    now = null,
+    now: { e: HTMLElement; m: Motion } | null = null,
     last = 0
 
-  function tag(g) {
+  function tag(g: FloorTag) {
     const hot = el('b.hot', { 'aria-hidden': 'true' }, g.name),
       inner = el('span.peer_', g.name, hot),
       e = el(
@@ -45,10 +61,10 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
         inner,
       )
     layer.append(e)
-    let was = null,
+    let was: number[] | null = null,
       ox = 0,
       oy = 0
-    const go = (x, y, far, calm) => {
+    const go = (x: number, y: number, far: number, calm: number) => {
       if (was && Math.hypot(x - was[0], y - was[1]) > far) {
         ox += was[0] - x
         oy += was[1] - y
@@ -61,27 +77,30 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
     return {
       e,
       go,
+      dead: false,
+      was: false,
+      look: '',
       hot: move(hot, { o: 0 }),
       m: move(inner, { y: 10, o: 0, s: 0.9 }),
       w: inner.offsetWidth + 14,
       h: inner.offsetHeight,
     }
   }
-  const leave = (id, t) => {
+  const leave = (id: string, t: Tag) => {
     tags.delete(id)
     t.e.style.pointerEvents = 'none'
-    t.m.to({ y: -14, o: 0, s: 0.9 }, SOFT).then(() => t.e.remove())
+    t.m.to({ y: -14, o: 0, s: 0.9 }, SOFT, 0, () => t.e.remove())
   }
-  function names(list, w, h) {
+  function names(list: FloorTag[], w: number, h: number) {
     const shape = root.dataset.shape || 'wide',
       top = h * FREE[shape],
       time = performance.now(),
       calm = Math.exp(-(time - last) / 110)
     last = time
     const here = new Set(list.map((g) => g.id)),
-      put = []
+      put: { x: number; y: number; half: number }[] = []
     for (const [id, t] of [...tags]) if (!here.has(id)) leave(id, t)
-    for (const g of [...list].sort((a, b) => b.hot - a.hot || b.near - a.near)) {
+    for (const g of [...list].sort((a, b) => Number(b.hot) - Number(a.hot) || Number(b.near) - Number(a.near))) {
       if (!g.at) continue
       let t = tags.get(g.id)
       if (!t) tags.set(g.id, (t = tag(g)))
@@ -116,8 +135,8 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
     }
   }
 
-  const cap = (text) => text && el('span.key', text),
-    button = (name, go, sign, text) =>
+  const cap = (text: string) => text && el('span.key', text),
+    button = (name: string, go: () => void, sign: string | HTMLElement, text: string) =>
       el(
         'button.' + name,
         {
@@ -125,18 +144,18 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
           tabindex: '-1',
           onclick: (e) => {
             e.stopPropagation()
-            e.currentTarget.blur()
+            if (e.currentTarget instanceof HTMLElement) e.currentTarget.blur()
             go()
           },
         },
         sign,
         el('span', text),
       )
-  function fill({ what, action, name, id, text }, device) {
+  function fill({ what, action, name, id, text }: FloorDisplay, device: Device) {
     const yes = cap(device === 'touch' ? '' : device === 'pad' ? 'View' : 'Space'),
       no = cap(device === 'keys' ? 'Back' : ''),
-      go = (word) => button('meet-go', () => act('meet', { id }), yes, word),
-      back = (word) => button('meet-no', () => act('refuse'), no, word)
+      go = (word: string) => button('meet-go', () => act('meet', { id }), yes, word),
+      back = (word: string) => button('meet-no', () => act('refuse'), no, word)
     if (what === 'asked') return [el('b', name), el('span.does', 'wants to fight'), go('Fight'), back('Not now')]
     if (what === 'wait') return [el('span.does', 'Waiting for'), el('b', name), back('Take back')]
     if (what === 'near') return [go(`Fight ${name}`)]
@@ -144,7 +163,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
       return [button('meet-go', () => act('find'), yes, action === 'find' ? 'Find opponent' : 'Cancel search')]
     return [el('span', what === 'off' ? text : 'Nobody else is here yet. Look around until somebody drops in.')]
   }
-  function say(d, device) {
+  function say(d: FloorDisplay, device: Device) {
     const next = [d.what, d.action, d.id, d.text, device].join()
     if (next === key) return
     key = next
@@ -152,7 +171,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
       const { e, m } = now
       e.inert = true
       e.style.pointerEvents = 'none'
-      m.to({ y: -12, o: 0 }, SNAP).then(() => e.remove())
+      m.to({ y: -12, o: 0 }, SNAP, 0, () => e.remove())
     }
     const e = el('div.meet-say', fill(d, device))
     e.dataset.what = d.what
@@ -164,7 +183,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }) {
 
   return {
     box,
-    set(d, device, w, h) {
+    set(d: FloorDisplay | null, device: Device, w: number, h: number) {
       if (!!d !== on) {
         on = !!d
         box.toggleAttribute('data-on', on)

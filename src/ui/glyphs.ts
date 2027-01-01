@@ -1,7 +1,7 @@
-// @ts-nocheck
+import type { Labels } from './contracts.ts'
 import { el } from './dom.ts'
 const NS = 'http://www.w3.org/2000/svg'
-export function icon(d, cls = '', box = 24) {
+export function icon(d: string, cls = '', box = 24): SVGSVGElement {
   const s = document.createElementNS(NS, 'svg'),
     p = document.createElementNS(NS, 'path')
   s.setAttribute('viewBox', `0 0 ${box} ${box}`)
@@ -13,7 +13,7 @@ export function icon(d, cls = '', box = 24) {
   return s
 }
 const ARROW = 'M12 3.6 20 12.6H14.6V20.4H9.4V12.6H4Z',
-  TURN = {
+  TURN: Record<string, number> = {
     up: 0,
     upfwd: 45,
     fwd: 90,
@@ -25,7 +25,7 @@ const ARROW = 'M12 3.6 20 12.6H14.6V20.4H9.4V12.6H4Z',
     left: 270,
     upback: 315,
   }
-export function arrow(way) {
+export function arrow(way: string): SVGSVGElement {
   const i = icon(ARROW, 'arrow')
   i.style.transform = `rotate(${TURN[way] ?? 0}deg)`
   return i
@@ -39,7 +39,7 @@ export const SPEAKER = 'M3.5 9h3.8L12.4 4.6V19.4L7.3 15H3.5Z',
   CROSS =
     'M15 8.9 16.2 7.7 18.6 10.1 21 7.7 22.2 8.9 19.8 11.3 22.2 13.7 21 14.9 18.6 12.5 16.2 14.9 15 13.7 17.4 11.3Z'
 
-const NAMES = {
+const NAMES: Record<string, string> = {
   Space: 'Space',
   Enter: 'Enter',
   Escape: 'Esc',
@@ -69,19 +69,28 @@ const NAMES = {
   NumpadSubtract: 'Num -',
   NumpadDecimal: 'Num .',
 }
-export const keyName = (code) =>
+export const keyName = (code: string): string =>
   NAMES[code] ||
   String(code ?? '')
     .replace(/^Key|^Digit/, '')
     .replace(/^Numpad/, 'Num ')
-const WAYS = { L: 'left', R: 'right', U: 'up', D: 'down', '←': 'left', '→': 'right', '↑': 'up', '↓': 'down' }
-export function cap(step, labels = {}) {
+const WAYS: Record<string, string> = {
+  L: 'left',
+  R: 'right',
+  U: 'up',
+  D: 'down',
+  '←': 'left',
+  '→': 'right',
+  '↑': 'up',
+  '↓': 'down',
+}
+export function cap(step: string, labels: Labels = {}): HTMLElement {
   const way = TURN[step] !== undefined ? step : WAYS[step]
   if (way) return el('span.key.way', { role: 'img', 'aria-label': way }, arrow(way))
   const sign = labels[step] ?? step
   return sign === FLAME ? el('span.key.way', { role: 'img', 'aria-label': 'Super' }, icon(FLAME)) : el('span.key', sign)
 }
-export const keyed = (text) =>
+export const keyed = (text: string): (string | HTMLElement)[] =>
   String(text)
     .split(/(\[[^\]]+\])/)
     .filter(Boolean)

@@ -1,8 +1,7 @@
-// @ts-nocheck
 import { el } from './dom.ts'
 
-export const MAKER = 'https://mergestorm.ai/?utm_source=last-rites&utm_medium=game&utm_campaign=built-by'
-export function createMaker() {
+const MAKER = 'https://mergestorm.ai/?utm_source=last-rites&utm_medium=game&utm_campaign=built-by'
+export function createMaker(): HTMLElement {
   const line = el('a.maker', { id: 'maker', href: MAKER, target: '_blank', rel: 'noopener' }, 'Built by Mergestorm')
   line.addEventListener('click', (e) => {
     const site = globalThis.window?.OWA

@@ -1,4 +1,30 @@
-// @ts-nocheck
+import type { Device } from '../game/keys.ts'
+import type { Profile } from '../game/online.ts'
+import type { Finisher } from '../sim/types.ts'
+import type {
+  Act,
+  ArenaState,
+  CallData,
+  Coach,
+  CornerRow,
+  DrillProgress,
+  FinisherOptions,
+  FloorDisplay,
+  Lobby,
+  Matchup,
+  Pause,
+  Result,
+  School,
+  Selection,
+  TrainingFrame,
+  UIConfig,
+  VersusPlayer,
+} from './contracts.ts'
+import type { Touch } from './touch.ts'
+import type { HudControls } from './hud.ts'
+import type { Screens } from './screens.ts'
+import type { WordSpec } from './forge.ts'
+import type { Motion } from './spring.ts'
 import { cover } from './first.ts'
 import './ui.css'
 import { move, drive, later, picture, still, wheels, SNAP, SOFT } from './spring.ts'
@@ -17,12 +43,83 @@ import { createCorners } from './corners.ts'
 import { createTouch } from './touch.ts'
 import { moveList, WHO } from './facts.ts'
 import { icon, keyed, SHUT } from './glyphs.ts'
-export { keyed }
 
-export function createUI(root, { onAction = () => {}, roster = WHO, online = false, account = false } = {}) {
-  const config = { ...defaults(), online },
-    canvas = el('canvas.forge', { 'aria-hidden': 'true' }),
-    foundry = createFoundry(canvas),
+interface UIOptions {
+  onAction?: Act
+  roster?: string[]
+  online?: boolean
+  account?: boolean
+}
+
+interface Visibility {
+  hud: boolean
+  touch: boolean
+}
+
+export interface UI {
+  box: HTMLElement
+  ready: Promise<void>
+  config: UIConfig
+  readonly open: string | null
+  speaker: Screens['speaker']
+  touch: Touch
+  onAction: Act
+  onScreen?: () => void
+  lockMenu(on: boolean): void
+  warm(): Promise<void>
+  hud: HudControls
+  update(real: number): void
+  call(name: string, data?: CallData | number): Promise<void>
+  hush(): void
+  letterbox(on?: boolean): Promise<void>
+  corners(side: number, rows: CornerRow[]): void
+  prompt(text: string): Promise<void>
+  toast(text: string, seconds?: number): Promise<void>
+  title(data?: { best?: number }): void
+  school(data?: School): void
+  opponent(state: 'idle' | 'ready' | 'search'): void
+  coach(data: Coach | null): void
+  arena(state: ArenaState): void
+  lobby(data: Lobby): void
+  profile(profile: Profile | null): void
+  select(data?: Selection): void
+  versus: {
+    (a: VersusPlayer, b: VersusPlayer, options?: Matchup): Promise<boolean>
+    skip(): void
+  }
+  skip(on: boolean, device?: Device): void
+  pause(data?: Pause): void
+  moves(who: string): void
+  settings(values?: Partial<UIConfig>): void
+  options(values?: Partial<UIConfig>): void
+  result(data: Partial<Result>): void
+  resultLine(text: string): void
+  set(values: Partial<UIConfig>): void
+  rate(n: number | null): void
+  drill(progress: DrillProgress | null): void
+  floor(display: FloorDisplay | null, device: Device): void
+  training(data: boolean | TrainingFrame): void
+  finishers: {
+    (items?: Finisher[], options?: FinisherOptions): Promise<void>
+    remaining(fraction: number): void
+    step(id: string, n: number, done?: boolean): void
+  }
+  cover(): Promise<void>
+  close(): Promise<void>
+  sound(state: boolean | { on: boolean }): void
+  dispose(): void
+}
+
+export function createUI(
+  root: HTMLElement | null,
+  { onAction = () => {}, roster = WHO, online = false, account = false }: UIOptions = {},
+): UI {
+  if (!root) throw new Error('Missing UI root')
+  const config: UIConfig = { ...defaults(), online },
+    canvas = document.createElement('canvas')
+  canvas.className = 'forge'
+  canvas.setAttribute('aria-hidden', 'true')
+  const foundry = createFoundry(canvas),
     hud = createHud(),
     calls = createCalls({ hud, foundry, roster }),
     up = el('i'),
@@ -35,15 +132,14 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     help = el('div.prompt', say),
     news = el('div.toast', { role: 'status' }),
     box = el('div.ui', film, hud.box, calls.box)
-  const ui = {},
-    act = (name, data = {}) => ui.onAction(name, data),
+  const act: Act = (...args) => ui.onAction(...args),
     nav = createNav()
   root.replaceChildren(box)
   const OVER = ['pause', 'moves', 'settings', 'options']
-  let lent = null
-  const changed = (name) => {
+  let lent: Visibility | null = null
+  const changed = (name: string | null) => {
     ui.onScreen?.()
-    if (name) ui.rate?.(null)
+    if (name) ui.rate(null)
     ui.speaker.show(!!name)
     kit.exit.show(name)
     if (!name) {
@@ -52,7 +148,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       lent = null
       return
     }
-    lent = OVER.includes(name) ? lent || { hud: hud.shown, touch: touch.on } : null
+    lent = OVER.includes(name) ? lent || { hud: !!hud.shown, touch: touch.on } : null
     hud.show(false)
     touch.show(false)
   }
@@ -60,12 +156,11 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     clean = () => {
       calls.clear()
       versus.clear()
-      ui.finishers()
-      ui.prompt('')
+      ui.finishers().catch(report)
+      ui.prompt('').catch(report)
     }
   const kit = createScreens({ root: box, foundry, nav, act, config, changed, roster })
   box.append(canvas, news)
-  ui.speaker = kit.speaker
   const corners = createCorners(box)
   const touch = createTouch({ root: box, act, config })
   const signs = createFloorSigns({ root: box, act, free: touch.free, labels: (device) => kit.labels(0, device) })
@@ -101,7 +196,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     gone = move(next, { y: 8, o: 0 })
   let passing = false
   box.append(next)
-  const enter = (e) => {
+  const enter = (e: KeyboardEvent) => {
     if (!/^(Enter|NumpadEnter|Space)$/.test(e.code) || e.repeat || kit.now || !(passing || versus.on)) return
     e.preventDefault()
     act('skip')
@@ -112,10 +207,10 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     digits = wheels(count, 3, { how: { f: 6, z: 1 }, align: 'right' }),
     rated = move(rate, { y: 6, o: 0 })
   box.append(rate)
-  let wide = null,
+  let wide: Visibility | null = null,
     turn = 0,
     driven = false,
-    warm = null,
+    warm: Promise<void> | null = null,
     casts = 0,
     told = '',
     noted = false
@@ -147,9 +242,9 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     kit.size()
     versus.size()
   }
-  const cast = async (bite) => {
+  const cast = async (bite?: number) => {
     const mine = ++casts,
-      list = []
+      list: WordSpec[] = []
     for (const job of [calls.words, versus.words, ...kit.words([choose])]) {
       list.push(...job())
       await picture()
@@ -157,31 +252,34 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     }
     await foundry?.keep(list, bite)
   }
+  const report = (error: unknown): void => console.warn('UI', error)
   const fit = () => {
     size()
     if (told) hinting()
     if (!warm) return
     const mine = ++casts
-    later(0.6, () => mine === casts && cast())
+    later(0.6, () => {
+      if (mine === casts) cast().catch(report)
+    })
   }
   addEventListener('resize', fit)
   size()
   const ready = fonts().then(size),
     quiet = () => Promise.resolve()
-  const lit = (on) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : 0.74 }, SNAP),
+  const lit = (on: boolean) => cross.to({ s: on ? 1.3 : 1, o: on ? 1 : 0.74 }, SNAP),
     leave = () => {
-      ui.prompt('')
+      ui.prompt('').catch(report)
       act('hint')
     }
-  let line = null
-  const spell = (text) => {
+  let line: { text: string; box: HTMLElement; at: Motion } | null = null
+  const spell = (text: string) => {
     if (line?.text === text) return
     const old = line,
       seen = old && hint.at('o') > 0.05,
       a = seen && spot(say),
       box = el('span.hint_', keyed(text))
     line = { text, box, at: move(box, seen ? { y: 14, o: 0 } : { y: 0, o: 1 }) }
-    if (!seen) {
+    if (!a || !old) {
       tip.replaceChildren(box)
       glide.set({ x: 0 })
       return
@@ -191,39 +289,43 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     old.box.classList.add('old')
     tip.append(box)
     const b = spot(say)
-    for (const gone of tip.querySelectorAll('.old'))
+    for (const gone of tip.querySelectorAll<HTMLElement>('.old'))
       gone.style.left = (parseFloat(gone.style.left) || 0) + a.l - b.l + 'px'
-    old.at.to({ y: -14, o: 0 }, SNAP).then(() => old.box.remove())
+    old.at.to({ y: -14, o: 0 }, SNAP, 0, () => old.box.remove())
     line.at.to({ y: 0, o: 1 }, SNAP)
     glide.set({ x: x + a.r - b.r })
     glide.to({ x: 0 }, SNAP)
   }
-  const spot = (e) => {
+  const spot = (e: HTMLElement) => {
     let l = 0,
       t = 0
-    for (let n = e; n && n !== box; n = n.offsetParent) {
+    for (let n: Element | null = e; n instanceof HTMLElement && n !== box; n = n.offsetParent) {
       l += n.offsetLeft
       t += n.offsetTop
     }
     return { l, t, r: l + e.offsetWidth, b: t + e.offsetHeight }
   }
-  const meet = (a, b, air = 8) => a.l < b.r + air && b.l < a.r + air && a.t < b.b + air && b.t < a.b + air
-  const hinting = () => {
-    const on = !!told && !(noted && [help.firstChild, shut].some((e) => meet(spot(news.firstChild), spot(e))))
+  type Bounds = ReturnType<typeof spot>
+  const meet = (a: Bounds, b: Bounds, air = 8) =>
+    a.l < b.r + air && b.l < a.r + air && a.t < b.b + air && b.t < a.b + air
+  const hinting = (done?: () => void) => {
+    const content = news.firstChild
+    const on =
+      !!told && !(noted && content instanceof HTMLElement && [say, shut].some((e) => meet(spot(content), spot(e))))
     shut.style.pointerEvents = on ? 'auto' : 'none'
     nav.aside(on ? leave : null)
     if (!on) {
       shut.blur()
       lit(false)
     }
-    return hint.to(on ? { y: 0, o: 1 } : { y: 14, o: 0 }, SNAP)
+    hint.to(on ? { y: 0, o: 1 } : { y: 14, o: 0 }, SNAP, 0, done)
   }
   for (const [name, on] of [
     ['focus', true],
     ['pointerenter', true],
     ['blur', false],
     ['pointerleave', false],
-  ])
+  ] as const)
     shut.addEventListener(name, () => lit(on))
   shut.addEventListener('click', leave)
   shut.addEventListener('keydown', (e) => {
@@ -232,9 +334,8 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     e.stopPropagation()
     if (!e.repeat) leave()
   })
-  Object.defineProperty(ui, 'open', { get: () => kit.now?.name ?? null })
   let plays = 0
-  const over = async (play) => {
+  const over = async (play: () => Promise<void>) => {
     if (!plays++) Object.assign(root.style, { zIndex: 10, opacity: 0.004 })
     try {
       await play()
@@ -242,7 +343,11 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       if (!--plays) Object.assign(root.style, { zIndex: '', opacity: '' })
     }
   }
-  Object.assign(ui, {
+  const ui: UI = {
+    get open() {
+      return kit.now?.name ?? null
+    },
+    speaker: kit.speaker,
     box,
     ready,
     onAction,
@@ -273,7 +378,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       tag: (side, word) => {
         if (!away()) hud.tag(side, word)
       },
-      combo: (side, hits, damage) => {
+      combo: (side, hits, damage = 0) => {
         if (!away()) hud.combo(side, hits, damage)
       },
       set(s) {
@@ -283,11 +388,11 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
         if (p) touch.ready(p.meter)
       },
     },
-    update(real) {
+    update(real: number) {
       driven = true
       drive(real)
     },
-    call(name, data) {
+    call(name: string, data) {
       if (away()) return quiet()
       if (/^(round|final|fight)/i.test(name)) hud.show(true)
       return calls.call(name, data)
@@ -302,30 +407,31 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
         hud.show(false)
         touch.show(false)
       } else {
-        if (wide.hud) hud.show(true)
-        if (wide.touch) touch.show(true)
+        if (wide?.hud) hud.show(true)
+        if (wide?.touch) touch.show(true)
         wide = null
       }
       bars[0].to({ yp: on ? 0 : -101 }, SOFT)
-      return bars[1].to({ yp: on ? 0 : 101 }, SOFT)
+      return new Promise<void>((done) => bars[1].to({ yp: on ? 0 : 101 }, SOFT, 0, done))
     },
     corners,
     prompt(text) {
       told = text || ''
       if (told) spell(told)
-      return hinting()
+      return new Promise<void>(hinting)
     },
-    toast(text, seconds = 1.8) {
+    toast(text: string, seconds = 1.8) {
       const mine = ++turn,
         from = wide ? 1 : -1
       news.classList.toggle('low', !!wide)
-      news.replaceChildren(el('span', keyed(text)))
+      const content = el('span', keyed(text))
+      news.replaceChildren(content)
       noted = true
       if (told) hinting()
-      touch.calm(!!text && touch.on && meet(spot(news.firstChild), spot(touch.stop), 2), 'note')
+      touch.calm(!!text && touch.on && meet(spot(content), spot(touch.stop), 2), 'note')
       toast.set({ y: from * 10 })
       toast.to({ y: 0, o: 1 }, SNAP)
-      return new Promise((go) =>
+      return new Promise<void>((go) =>
         later(seconds, () => {
           if (mine === turn) {
             noted = false
@@ -346,7 +452,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       kit.show('school', d)
     },
     opponent(state) {
-      if (kit.now?.name === 'result') kit.now.opponent(state)
+      if (kit.now?.name === 'result') kit.now.opponent?.(state)
     },
     coach(d) {
       coach.hidden = !d
@@ -370,12 +476,12 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       clean()
       choose.fill(d || {})
       if (kit.now !== choose) kit.open(choose)
-      else choose.came()
+      else choose.came?.()
     },
     versus: Object.assign(
-      (a, b, o) => {
+      (a: VersusPlayer, b: VersusPlayer, o?: Matchup) => {
         clean()
-        kit.close()
+        kit.close().catch(report)
         hud.show(false)
         touch.show(false)
         return versus.show(a, b, o)
@@ -411,7 +517,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       kit.show('result', d)
     },
     resultLine(text) {
-      if (kit.now?.name === 'result') kit.now.say(text)
+      if (kit.now?.name === 'result') kit.now.say?.(text)
     },
     set(values) {
       Object.assign(config, values)
@@ -435,7 +541,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       if (d && d !== true) kit.panel.set(d)
     },
     finishers: Object.assign(
-      (items, o) => {
+      (items: Finisher[] = [], o?: FinisherOptions) => {
         const on = !!items?.length
         touch.calm(on)
         if (on) hud.show(false)
@@ -444,7 +550,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       },
       {
         remaining: kit.finish.remaining,
-        step(id, n, done) {
+        step(id: string, n: number, done = false) {
           if (done) calls.clear('finish')
           kit.finish.step(id, n, done)
         },
@@ -454,7 +560,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     close: () => kit.close(),
     touch,
     sound(state) {
-      config.sound = !!(state?.on ?? state)
+      config.sound = typeof state === 'boolean' ? state : state.on
       kit.refresh()
     },
     dispose() {
@@ -465,6 +571,6 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       touch.dispose()
       root.replaceChildren()
     },
-  })
+  }
   return ui
 }

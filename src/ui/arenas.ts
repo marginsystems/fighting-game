@@ -1,12 +1,19 @@
-// @ts-nocheck
 import { springs, SNAP } from './spring.ts'
-import { el } from './dom.ts'
+import type { ArenaState } from './contracts.ts'
+import type { ARENAS } from '../stage/choice.ts'
+import { el, clamp } from './dom.ts'
 
 const GLIDE = { f: 4.2, z: 0.92 },
   OK = ['Enter', 'NumpadEnter', 'Space'],
-  px = (n) => n.toFixed(2) + 'px'
+  px = (n: number) => n.toFixed(2) + 'px'
 
-export function createArenaTabs({ arenas, pick }) {
+interface ArenaTabs {
+  box: HTMLElement
+  set(state: Partial<ArenaState>): void
+  size(): void
+}
+
+export function createArenaTabs({ arenas, pick }: { arenas: typeof ARENAS; pick: (id: string) => void }): ArenaTabs {
   const here = el('i.here', { 'aria-hidden': 'true' }),
     way = el('i.way', { 'aria-hidden': 'true' })
   const tabs = arenas.map(({ id, name }) =>
@@ -15,7 +22,7 @@ export function createArenaTabs({ arenas, pick }) {
       {
         type: 'button',
         onclick: (e) => {
-          if (e.detail) e.currentTarget.blur()
+          if (e.detail && e.currentTarget instanceof HTMLElement) e.currentTarget.blur()
           pick(id)
         },
         onkeydown: (e) => {
@@ -42,19 +49,19 @@ export function createArenaTabs({ arenas, pick }) {
   })
   const line = springs({ x: 0, y: 0, w: 0, p: 0, o: 0 }, ({ x, y, w, p, o }) => {
     way.style.transform = `translate3d(${px(x)},${px(y)},0) scaleX(${Math.max(0, w * p).toFixed(3)})`
-    way.style.opacity = Math.max(0, Math.min(1, o)).toFixed(3)
+    way.style.opacity = clamp(o).toFixed(3)
   })
-  let now = { here: arenas[0].id, wish: null, share: 0 },
+  let now: ArenaState = { here: arenas[0].id, wish: null, share: 0 },
     placed = false
-  const tab = (id) => tabs[arenas.findIndex((a) => a.id === id)],
-    spot = (t) => ({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight }),
-    foot = (t) => {
+  const tab = (id: string) => tabs[arenas.findIndex((a) => a.id === id)],
+    spot = (t: HTMLElement) => ({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight }),
+    foot = (t: HTMLElement) => {
       const { x, y, w, h } = spot(t)
       return { x, y: y + h - 2, w }
     }
   const me = {
     box,
-    set(next) {
+    set(next: Partial<ArenaState>) {
       const was = now
       now = { ...now, ...next }
       tabs.forEach((t, i) => {

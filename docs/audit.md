@@ -36,10 +36,16 @@ The shader queue needs to call browser timers with their original receiver. The 
 
 The high quality post-processing path still requests four samples. The lighter path requests two. These are requested settings. The graphics driver determines what is available.
 
+## Menus and fight displays
+
+The game controller used its own description of the interface. The screen, HUD and touch factories now own their return types, and the controller imports those types. Menu actions carry the arguments for the selected command. A screen that requires a list checks for one before it changes focus.
+
+One module used to position text, animate sheets, show moves, track a training combo and run the finisher countdown. The text placement code now restores hidden elements even if measurement fails. Sheets own their entry and exit animations, the move list owns its scroll position, and panels own training and finisher feedback. The screen controller still routes focus and back actions. Keyboard, gamepad and touch share the same menu commands.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Check the menu and audio implementations against their controller interfaces. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.
+Check the audio implementation against its controller interface. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.

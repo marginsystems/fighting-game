@@ -1,4 +1,6 @@
-// @ts-nocheck
+import { clamp, type Vec3 } from '../math.ts'
+import type { LOGO } from './logo.ts'
+import type { Springs } from './spring.ts'
 import { DISPLAY } from './fonts.ts'
 import { springs, loop, picture } from './spring.ts'
 
@@ -62,7 +64,7 @@ const EMBER = `#version 300 es
 precision highp float; in vec2 vQ; in float vK; out vec4 o; uniform float uFade;
 void main() { float l = 1. - smoothstep(.25, 1., abs(vQ.x)), w = exp(-vQ.y * vQ.y * 5.); float heat = 1. - vK; vec3 c = mix(vec3(.95, .16, .02), vec3(1., .86, .58), smoothstep(.25, .95, heat)) * (.35 + 1.1 * heat); o = vec4(c * l * w * smoothstep(1., .7, vK) * uFade, 0.); }`
 
-function distances(alpha, w, h, soft) {
+function distances(alpha: ImageDataArray, w: number, h: number, soft: number) {
   const big = 1e20,
     out = new Float32Array(w * h),
     n = Math.max(w, h),
@@ -76,14 +78,14 @@ function distances(alpha, w, h, soft) {
     a[i] = c >= 1 ? 0 : c <= 0 ? big : Math.max(0, 0.5 - c) ** 2
     b[i] = c >= 1 ? big : c <= 0 ? 0 : Math.max(0, c - 0.5) ** 2
   }
-  const line = (g, at, step, len) => {
+  const line = (g: Float64Array, at: number, step: number, len: number) => {
     for (let q = 0; q < len; q++) f[q] = g[at + q * step]
     let k = 0
     v[0] = 0
     z[0] = -big
     z[1] = big
     for (let q = 1; q < len; q++) {
-      let s
+      let s: number
       do {
         const r = v[k]
         s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2
@@ -106,7 +108,7 @@ function distances(alpha, w, h, soft) {
   }
   for (let i = 0; i < w * h; i++) out[i] = Math.sqrt(b[i]) - Math.sqrt(a[i])
   const even = new Float32Array(w * h),
-    mix = (g, r, step, len, from) => {
+    mix = (g: Float32Array, r: Float32Array, step: number, len: number, from: number) => {
       for (let i = 0; i < len; i++) {
         const k = from + i * step,
           l = i ? k - step : k,
@@ -121,7 +123,38 @@ function distances(alpha, w, h, soft) {
   return out
 }
 
-export function createForge(canvas) {
+type Pair = [number, number]
+export type Text = string | string[]
+export type WordStyle = Partial<Omit<typeof LOGO, 'text'>> & {
+  gap?: number
+  weight?: number
+  wide?: number
+  lead?: number
+  x?: number
+  y?: number
+  dark?: number
+  cut?: number
+}
+export interface WordSpec extends WordStyle {
+  text: Text
+  px: number
+}
+type DrawState = Partial<typeof rest> & { hot?: Vec3; cut?: number; seed?: number; t?: number; dark?: number }
+interface Origin {
+  x?: number
+  y?: number
+  box?: Pair
+}
+interface Sparks extends Origin {
+  t: number
+  n?: number
+  power?: number
+  seed?: number
+  fade?: number
+  dir?: number
+}
+
+function createForge(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     premultipliedAlpha: true,
@@ -131,28 +164,31 @@ export function createForge(canvas) {
     powerPreference: 'high-performance',
   })
   if (!gl) return null
-  const make = (vs, fs) => {
+  const make = (vs: string, fs: string) => {
     const p = gl.createProgram()
+    if (!p) throw new Error('Unable to allocate title shader program')
     for (const [t, s] of [
       [gl.VERTEX_SHADER, vs],
       [gl.FRAGMENT_SHADER, fs],
-    ]) {
+    ] as const) {
       const h = gl.createShader(t)
+      if (!h) throw new Error('Unable to allocate title shader')
       gl.shaderSource(h, s)
       gl.compileShader(h)
       if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(h))
       gl.attachShader(p, h)
+      gl.deleteShader(h)
     }
     gl.linkProgram(p)
-    const u = {}
-    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < n; i++) {
-      const { name } = gl.getActiveUniform(p, i)
-      u[name] = gl.getUniformLocation(p, name)
+    const u: Record<string, WebGLUniformLocation | null> = {}
+    for (let i = 0, n = Number(gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)); i < n; i++) {
+      const uniform = gl.getActiveUniform(p, i)
+      if (uniform) u[uniform.name] = gl.getUniformLocation(p, uniform.name)
     }
     return { p, u }
   }
-  let steel,
-    spark,
+  let steel: ReturnType<typeof make>,
+    spark: ReturnType<typeof make>,
     W = 1,
     H = 1,
     ratio = 1,
@@ -169,7 +205,8 @@ export function createForge(canvas) {
     ink = pen.getContext('2d', { willReadFrequently: true }),
     small = document.createElement('canvas'),
     dot = small.getContext('2d', { willReadFrequently: true })
-  const again = new Set()
+  if (!ink || !dot) return null
+  const again = new Set<() => void>()
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
@@ -191,7 +228,15 @@ export function createForge(canvas) {
       gl.texParameteri(gl.TEXTURE_2D, k, v)
     return t
   }
-  const done = (text, made, w, h, px, inner, foot) => {
+  const done = (
+    text: Text,
+    made: WordSpec,
+    w: number,
+    h: number,
+    px: number,
+    inner: Pair,
+    foot?: ReturnType<typeof LOGO.foot>,
+  ) => {
     const q = Math.max(1, Math.min(2, px / 90)),
       sw = Math.ceil(w / q),
       sh = Math.ceil(h / q)
@@ -237,10 +282,10 @@ export function createForge(canvas) {
     get lost() {
       return lost
     },
-    back(f) {
+    back(f: () => void) {
       again.add(f)
     },
-    size(w, h, r) {
+    size(w: number, h: number, r: number) {
       ratio = r
       W = Math.max(1, Math.round(w * r))
       H = Math.max(1, Math.round(h * r))
@@ -249,20 +294,20 @@ export function createForge(canvas) {
         canvas.height = H
       }
     },
-    cast(text, made) {
+    cast(text: Text, made: WordSpec) {
       let { px, weight = 850, gap = 0, wide = 1e9, lead = 0.11 } = made
       px *= ratio
-      const lines = [].concat(text),
-        font = (n) => {
+      const lines = Array.isArray(text) ? text : [text],
+        font = (n: number) => {
           ink.font = `${weight} ${n.toFixed(1)}px ${DISPLAY}, sans-serif`
           if ('letterSpacing' in ink) ink.letterSpacing = `${(gap * n).toFixed(2)}px`
         },
-        measure = (t, n) => {
+        measure = (t: string, n: number) => {
           font(n)
           return ink.measureText(t).width - gap * n
         }
-      if (made.plan) {
-        const p = made.plan(ink),
+      if (made.plan && made.draw) {
+        const p = made.plan(),
           s = Math.min(px, (wide * ratio) / p.w),
           pad = Math.ceil(s * 0.54),
           w = Math.ceil(p.w * s) + pad * 2,
@@ -279,7 +324,7 @@ export function createForge(canvas) {
           const m = measure(t, px)
           return lines.length > 1 || m > full ? (px * full) / m : px
         }),
-        caps = size.map((n) => n * 0.8),
+        caps = size.map((n: number) => n * 0.8),
         air = lead * px,
         tall = caps.reduce((x, y) => x + y, 0) + air * (lines.length - 1)
       px = size.reduce((x, y) => x + y, 0) / size.length
@@ -304,7 +349,7 @@ export function createForge(canvas) {
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
     },
-    word(w, s) {
+    word(w: ReturnType<typeof done>, s: DrawState) {
       if (lost) return
       const { p, u } = steel
       gl.useProgram(p)
@@ -328,11 +373,11 @@ export function createForge(canvas) {
       gl.uniform1f(u.uHeat, Math.max(0, s.heat || 0))
       gl.uniform1f(u.uPour, s.pour ?? 1)
       gl.uniform1f(u.uSweep, ((s.sweep ?? -9) * w.w) / 2)
-      gl.uniform1f(u.uFade, Math.max(0, Math.min(1, s.fade ?? 1)))
+      gl.uniform1f(u.uFade, clamp(s.fade ?? 1))
       gl.uniform1f(u.uTime, s.t || 0)
       gl.uniform1f(u.uSeed, s.seed || 0)
       gl.uniform1f(u.uDark, s.dark ?? 1)
-      gl.uniform1f(u.uCrust, Math.max(0, Math.min(1, s.crust || 0)))
+      gl.uniform1f(u.uCrust, clamp(s.crust || 0))
       gl.uniform4f(
         u.uCut,
         s.cut || 0,
@@ -346,7 +391,10 @@ export function createForge(canvas) {
       gl.uniform1f(u.uBend, (0.3 * w.px) / Math.max(w.px, w.inner[1] * 1.6))
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
-    sparks(w, { t, n = 90, power = 1, seed = 0, x = 0, y = 0, fade = 1, dir = 0, box = w.inner }) {
+    sparks(
+      w: ReturnType<typeof done>,
+      { t, n = 90, power = 1, seed = 0, x = 0, y = 0, fade = 1, dir = 0, box = w.inner }: Sparks,
+    ) {
       if (lost || t > 1.4) return
       const { p, u } = spark
       gl.useProgram(p)
@@ -364,33 +412,65 @@ export function createForge(canvas) {
   }
 }
 
-export function createFoundry(canvas) {
-  const forge = createForge(canvas),
-    rest = {
-      heat: 0,
-      pour: 1,
-      sweep: -1.6,
-      fade: 1,
-      scale: 1,
-      slide: 0,
-      open: 0,
-      light: 0,
-      crust: 0,
-      keep: 0,
-      x: 0,
-      y: 0,
-    }
-  const kept = new Map()
-  let slots = [],
-    stop = null,
+const rest = {
+  heat: 0,
+  pour: 1,
+  sweep: -1.6,
+  fade: 1,
+  scale: 1,
+  slide: 0,
+  open: 0,
+  light: 0,
+  crust: 0,
+  keep: 0,
+  x: 0,
+  y: 0,
+}
+type Word = ReturnType<NonNullable<ReturnType<typeof createForge>>['cast']>
+export type Start = Partial<typeof rest>
+
+interface Burst extends Required<Pick<Sparks, 'n' | 'power' | 'dir' | 'x' | 'y' | 'seed'>> {
+  at: number
+  box?: Pair
+}
+export interface Slot {
+  o: WordSpec
+  word: Word
+  v: Springs
+  t: number
+  x: number
+  y: number
+  cut: number
+  dark: number
+  seed: number
+  bursts: Burst[]
+  done: boolean
+  each?: (slot: Slot, dt: number) => void
+  spark(n: number, power?: number, dir?: number, origin?: Origin): void
+  recast(more?: Partial<WordSpec>): void
+  free: () => void
+}
+export interface Foundry {
+  forge: NonNullable<ReturnType<typeof createForge>>
+  readonly slots: Slot[]
+  size(w: number, h: number): void
+  put(options: WordSpec, start?: Start): Slot
+  keep(list: WordSpec[], bite?: number): Promise<void>
+}
+
+export function createFoundry(canvas: HTMLCanvasElement): Foundry | null {
+  const forge = createForge(canvas)
+  const kept = new Map<string, Word>()
+  let slots: Slot[] = [],
+    stop: (() => boolean) | null = null,
     seed = 3,
     bursts = 0,
     keeping = 0
   canvas.style.visibility = 'hidden'
   if (!forge) return null
-  const name = (o) =>
+  const name = (o: WordSpec) =>
     [
-      [].concat(o.text).join('/'),
+      Array.isArray(o.text) ? o.text.join('/') : o.text,
       Math.round(o.px),
       Math.round(Math.min(o.wide ?? 1e5, 1e5)),
       o.weight,
@@ -398,11 +478,11 @@ export function createFoundry(canvas) {
       o.lead,
       forge.ratio.toFixed(3),
     ].join('|')
-  const cast = (o) => kept.get(name(o)) || forge.cast(o.text, o),
-    drop = (w) => {
+  const cast = (o: WordSpec) => kept.get(name(o)) || forge.cast(o.text, o),
+    drop = (w: Word) => {
       if (![...kept.values()].includes(w)) w.free()
     }
-  const draw = (dt) => {
+  const draw = (dt: number) => {
     forge.clear()
     const gone = slots.filter((s) => s.done)
     if (gone.length) {
@@ -449,11 +529,11 @@ export function createFoundry(canvas) {
     get slots() {
       return slots
     },
-    size(w, h) {
+    size(w: number, h: number) {
       forge.size(w, h, Math.min(devicePixelRatio || 1, 2, Math.sqrt(5.5e6 / (w * h))))
     },
-    put({ x = 0, y = 0, cut = -0.17, dark = 1, ...o }, start = {}) {
-      const s = {
+    put({ x = 0, y = 0, cut = -0.17, dark = 1, ...o }: WordSpec, start: Start = {}): Slot {
+      const s: Slot = {
         o,
         word: cast(o),
         v: springs({ ...rest, ...start }, () => {}),
@@ -483,7 +563,7 @@ export function createFoundry(canvas) {
       stop ||= loop(draw)
       return s
     },
-    async keep(list, bite = 0) {
+    async keep(list: WordSpec[], bite = 0) {
       const todo = new Map(list.map((o) => [name(o), o])),
         mine = ++keeping
       let since = performance.now()

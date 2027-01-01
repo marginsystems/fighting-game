@@ -1,13 +1,13 @@
-// @ts-nocheck
+import type { CornerRow } from './contracts.ts'
 import { el } from './dom.ts'
 import { cap } from './glyphs.ts'
 import { turning } from './controls.ts'
 import { move, SOFT } from './spring.ts'
 
 const names = { walk: 'Walk', block: 'Hold back to block', strike: 'Strike', special: 'Special', throw: 'Throw' }
-const key = (k) => (/^[←→↑↓]$/.test(k) ? cap(k) : el('span.key', k))
+const key = (k: string) => (/^[←→↑↓]$/.test(k) ? cap(k) : el('span.key', k))
 
-export function createCorners(root) {
+export function createCorners(root: HTMLElement): (side: number, rows: CornerRow[]) => void {
   const sides = [0, 1].map((side) => {
     const box = el('div.lessons.p' + (side + 1), { role: 'group', 'aria-label': 'Player ' + (side + 1) + ' controls' })
     root.append(box)
@@ -18,7 +18,7 @@ export function createCorners(root) {
       box.append(line)
       return { id, keys, motion: move(line, { x: out, yp: 0, o: 0 }) }
     })
-    return (remaining) => {
+    return (remaining: CornerRow[]) => {
       for (const { id, keys, motion } of rows) {
         const index = remaining.findIndex((row) => row.id === id)
         if (index < 0) {
@@ -33,5 +33,5 @@ export function createCorners(root) {
       }
     }
   })
-  return (side, remaining) => sides[side](remaining)
+  return (side: number, remaining: CornerRow[]) => sides[side](remaining)
 }

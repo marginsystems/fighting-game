@@ -1,10 +1,11 @@
-// @ts-nocheck
+import type { HudPlayer, HudState, Seat } from './contracts.ts'
 import { move, wheels, later, loop, SNAP, SOFT, HIT, COOL } from './spring.ts'
-import { el, clamp } from './dom.ts'
+import { el, clamp, element } from './dom.ts'
 import { cap, icon, FLAME } from './glyphs.ts'
 import { FIGHTERS } from '../sim/moves.ts'
 
-const ACT = [
+type Score = [hp: number, meter: number, wins: number]
+const ACT: [time: number, p1: Score, p2: Score, hits?: number][] = [
   [88, [1, 0, 0], [1, 0.4, 0]],
   [87, [0.96, 0.3, 0], [0.93, 0.7, 0], 2],
   [86, [0.88, 0.9, 0], [0.9, 1.2, 0], 3],
@@ -19,7 +20,7 @@ const FAST = { f: 7, z: 1 },
   DRAIN = { f: 0.95, z: 1 },
   QUICKCOOL = { f: 1.6, z: 1 }
 
-function createSide(i) {
+function createSide(i: number) {
   const loss = el('i.loss', el('i.white')),
     life = el('i.life', el('i.low'), el('i.white')),
     tip = el('i.tip'),
@@ -42,13 +43,16 @@ function createSide(i) {
     hold: move(hold, { x: 0, y: 0 }),
     loss: move(loss, { xp: 0 }),
     life: move(life, { xp: 0 }),
-    lossHot: move(loss.firstChild, { o: 0 }),
-    lifeHot: move(life.lastChild, { o: 0 }),
-    low: move(life.firstChild, { o: 0 }),
+    lossHot: move(element(loss.firstChild), { o: 0 }),
+    lifeHot: move(element(life.lastChild), { o: 0 }),
+    low: move(element(life.firstChild), { o: 0 }),
     tip: move(tip, { x: 0, o: 0 }),
     ready: move(ready, { x: i ? 8 : -8, o: 0 }),
-    cells: cells.map((c) => ({ fill: move(c.firstChild, { xp: -101 }), hot: move(c.firstChild.firstChild, { o: 0 }) })),
-    marks: marks.map((k) => move(k.firstChild, { s: 1.6, o: 0 })),
+    cells: cells.map((c) => ({
+      fill: move(element(c.firstChild), { xp: -101 }),
+      hot: move(element(c.firstChild?.firstChild ?? null), { o: 0 }),
+    })),
+    marks: marks.map((k) => move(element(k.firstChild), { s: 1.6, o: 0 })),
   }
   let hp = 1,
     meterAt = 0,
@@ -56,18 +60,18 @@ function createSide(i) {
     wait = 0,
     wide = 1,
     who = '',
-    idle = null,
+    idle: (() => boolean) | null = null,
     full = false,
     key = ''
   const watch = () => {
-    idle ||= loop((dt) => {
+    idle ||= loop((dt: number) => {
       if ((wait -= dt) > 0) return true
       m.loss.to({ xp: (1 - hp) * 100 }, DRAIN)
       idle = null
       return false
     })
   }
-  const place = (how) => m.tip.to({ x: (1 - hp) * wide }, how)
+  const place = (how: typeof SNAP) => m.tip.to({ x: (1 - hp) * wide }, how)
   return {
     box,
     m,
@@ -75,7 +79,7 @@ function createSide(i) {
       wide = bar.clientWidth || 1
       m.tip.set({ x: (1 - hp) * wide })
     },
-    set(p) {
+    set(p: HudPlayer) {
       if (p.who !== who || p.name !== name.textContent) {
         who = p.who
         name.textContent = p.name
@@ -147,13 +151,13 @@ function createSide(i) {
       m.low.to({ o: 0 }, SOFT)
       place(SOFT)
     },
-    show(on, now) {
+    show(on: boolean, now: boolean | undefined) {
       m.box[now ? 'set' : 'to']({ x: on ? 0 : i ? 60 : -60, o: on ? 1 : 0 }, on ? SOFT : SNAP)
     },
   }
 }
 
-function createCombo(i) {
+function createCombo(i: number) {
   const num = el('span.num'),
     word = el('span.word', 'hits'),
     top = el('div.top', num, word),
@@ -187,7 +191,7 @@ function createCombo(i) {
       h.size()
       d.size()
     },
-    set(count, damage) {
+    set(count: number, damage: number) {
       if (count < 2) {
         if (on) {
           on = false
@@ -219,7 +223,7 @@ function createCombo(i) {
       m.num.kick({ s: 2.6 }, HIT)
       m.hot.set({ o: 1 }).to({ o: 0 }, QUICKCOOL)
     },
-    clear(now) {
+    clear(now?: boolean) {
       on = false
       turn++
       m.box[now ? 'set' : 'to']({ x: out, o: 0 }, SNAP)
@@ -227,7 +231,7 @@ function createCombo(i) {
   }
 }
 
-function createTags(i) {
+function createTags(i: number) {
   const box = el('div.tags.' + (i ? 'p2' : 'p1'), { 'aria-hidden': 'true' }),
     pool = [0, 1, 2].map(() => {
       const hot = el('span.hot'),
@@ -251,7 +255,7 @@ function createTags(i) {
         t.h.set({ o: 0 })
       }
     },
-    say(word) {
+    say(word: string) {
       const t = pool[next++ % pool.length],
         mine = ++t.turn
       for (const o of pool) if (o !== t && o.live) o.m.to({ y: o.m.goal('y') + high }, SNAP)
@@ -269,7 +273,23 @@ function createTags(i) {
   }
 }
 
-export function createHud() {
+export interface HudControls {
+  show(on?: boolean): void
+  fresh: () => void
+  gone: () => void
+  tag(side: Seat, word: string): void
+  combo(side: Seat, hits: number, damage?: number): void
+  set(state: HudState): void
+}
+
+export interface Hud extends HudControls {
+  box: HTMLElement
+  readonly shown: boolean | null
+  size(): void
+  rehearse(picture: () => Promise<void>): Promise<void>
+}
+
+export function createHud(): Hud {
   const label = el('span.round'),
     endless = icon(
       'M12 10.1C9.7 7.4 8.1 6 5.8 6a6 6 0 0 0 0 12c2.3 0 3.9-1.4 6.2-4.1 2.3 2.7 3.9 4.1 6.2 4.1a6 6 0 0 0 0-12c-2.3 0-3.9 1.4-6.2 4.1ZM10.4 12c-2 2.5-3.2 3.6-4.6 3.6a3.6 3.6 0 0 1 0-7.2c1.4 0 2.6 1.1 4.6 3.6Zm3.2 0c2-2.5 3.2-3.6 4.6-3.6a3.6 3.6 0 0 1 0 7.2c-1.4 0-2.6-1.1-4.6-3.6Z',
@@ -299,13 +319,13 @@ export function createHud() {
       dark: move(shade, { o: 0 }),
       digits: move(digits, { o: 1 }),
     }
-  let shown = null,
-    seconds = null,
+  let shown: boolean | null = null,
+    seconds: number | null = null,
     hot = false,
     busy = false,
-    wish = null
-  const side = (s) => (s === 'p2' || s === 1 ? 1 : 0)
-  const look = (on, now) => {
+    wish: boolean | null = null
+  const side = (s: Seat) => (s === 'p2' || s === 1 ? 1 : 0)
+  const look = (on: boolean, now?: boolean) => {
     const go = now ? 'set' : 'to'
     shown = on
     sides.forEach((s) => s.show(on, now))
@@ -316,7 +336,7 @@ export function createHud() {
       tags.forEach((t) => t.clear())
     }
   }
-  const put = ({ time, p1, p2, round = 1, training = false }) => {
+  const put = ({ time, p1, p2, round = 1, training = false }: HudState) => {
     const caption = training ? 'Training' : 'Round ' + round
     if (label.textContent !== caption) {
       label.textContent = caption
@@ -355,16 +375,16 @@ export function createHud() {
       if (busy) wish = on
       else if (on !== shown) look(on)
     },
-    set(s) {
+    set(s: HudState) {
       if (hud.shown === null) hud.show(true)
       put(s)
     },
-    combo(s, hits, damage) {
+    combo(s: Seat, hits: number, damage = 0) {
       const i = side(s)
       combos[i].set(hits, damage)
       if (hits > 1 && !busy) combos[1 - i].clear()
     },
-    tag(s, word) {
+    tag(s: Seat, word: string) {
       tags[side(s)].say(word)
     },
     fresh() {
@@ -381,14 +401,14 @@ export function createHud() {
     size() {
       for (const p of [...sides, ...combos, ...tags]) p.size()
     },
-    async rehearse(picture) {
+    async rehearse(picture: () => Promise<unknown>) {
       if (busy) return
       clean()
       busy = true
       wish = null
-      const side = (who, [hp, meter, wins]) => ({ who, name: who.toUpperCase(), hp, meter, wins }),
+      const side = (who: string, [hp, meter, wins]: Score) => ({ who, name: who.toUpperCase(), hp, meter, wins }),
         [a, b] = Object.keys(FIGHTERS),
-        wait = async (n) => {
+        wait = async (n: number) => {
           for (let i = 0; i < n; i++) await picture()
         }
       for (let round = 0; round < 2; round++) {

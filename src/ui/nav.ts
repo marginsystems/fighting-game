@@ -1,7 +1,20 @@
-// @ts-nocheck
+import type { Device } from '../game/keys.ts'
 import { loop } from './spring.ts'
 
-const KEYS = {
+export type Source = Device | 'mouse'
+export type Command = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back'
+export interface Navigation {
+  player: number
+  device: Source
+  repeat: boolean
+}
+interface Target {
+  name: string
+  on(cmd: Command, info: Navigation): void
+}
+type Grab = (code: string | null) => void
+type Watch = (source: Source) => void
+const KEYS: Record<string, [Command, number]> = {
   KeyW: ['up', 0],
   KeyS: ['down', 0],
   KeyA: ['left', 0],
@@ -22,24 +35,34 @@ const KEYS = {
 }
 const KEPT =
   /^(Tab|F\d+|(Meta|OS|Control|Alt)(Left|Right)?|ContextMenu|CapsLock|NumLock|ScrollLock|PrintScreen|Pause|Fn.*|Power|Sleep|WakeUp|(Audio|Browser|Launch|Media).*|Unidentified|)$/
-export function createNav() {
-  let top = null,
-    stop = null,
-    grab = null,
-    side = null,
-    device = 'keys',
+export interface Nav {
+  readonly device: Source
+  readonly typed: boolean
+  watch(fn: Watch): void
+  use(source: Source): void
+  set(screen: Target | null): void
+  aside(fn: (() => void) | null): void
+  next(fn: Grab): void
+  dispose(): void
+}
+export function createNav(): Nav {
+  let top: Target | null = null,
+    stop: (() => boolean) | null = null,
+    grab: Grab | null = null,
+    side: (() => void) | null = null,
+    device: Source = 'keys',
     since = 0,
     typed = false
-  const held = new Map(),
-    pressed = new Map(),
-    said = new Set()
-  const tell = (d) => {
+  const held = new Map<number, Record<string, number | null>>(),
+    pressed = new Map<string, number>(),
+    said = new Set<Watch>()
+  const tell = (d: Source) => {
     if (d !== device) {
       device = d
       for (const f of said) f(d)
     }
   }
-  const send = (cmd, player, from, repeat = false) => {
+  const send = (cmd: Command, player: number, from: Source, repeat = false) => {
     tell(from)
     if (grab) {
       drop()
@@ -53,11 +76,11 @@ export function createNav() {
     grab = null
     g?.(null)
   }
-  const down = (e) => {
+  const down = (e: KeyboardEvent) => {
     if (!e.repeat) pressed.set(e.code, e.timeStamp)
     typed ||= !!e.code
     if (e.timeStamp < since) return
-    if (e.repeat && (grab || (top && !(pressed.get(e.code) >= since)))) return e.preventDefault()
+    if (e.repeat && (grab || (top && (pressed.get(e.code) ?? -1) < since))) return e.preventDefault()
     if (grab) {
       if (KEPT.test(e.code)) return void (e.code === 'Tab' && e.preventDefault())
       const g = grab
@@ -72,13 +95,19 @@ export function createNav() {
     e.preventDefault()
     send(k[0], k[1], 'keys', e.repeat)
   }
-  const here = () => [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected !== false)
-  const seat = (p, all) => (all.length === 1 ? 1 : all.indexOf(p))
-  const pads = (first) => {
+  const here = (): Gamepad[] => {
+    try {
+      return [...(navigator.getGamepads?.() || [])].filter((p): p is Gamepad => !!p && p.connected !== false)
+    } catch {
+      return []
+    }
+  }
+  const seat = (p: Gamepad, all: Gamepad[]) => (all.length === 1 ? 1 : all.indexOf(p))
+  const pads = (first: boolean) => {
     const all = here()
     for (const i of [...held.keys()]) if (!all.some((p) => p.index === i)) held.delete(i)
     for (const p of all) {
-      const b = (i) => !!p.buttons[i]?.pressed,
+      const b = (i: number) => !!p.buttons[i]?.pressed,
         [x = 0, y = 0] = p.axes,
         now = {
           up: b(12) || y < -0.6,
@@ -91,7 +120,7 @@ export function createNav() {
           view: b(8),
         },
         was = held.get(p.index) || {}
-      for (const c in now) {
+      for (const c of ['up', 'down', 'left', 'right', 'ok', 'start', 'back', 'view'] as const) {
         if (!now[c]) was[c] = null
         else if (first) was[c] = 1e9
         else if (was[c] == null) {
@@ -104,15 +133,15 @@ export function createNav() {
       held.set(p.index, was)
     }
   }
-  const who = (i) => {
+  const who = (i: number) => {
     const all = here(),
       p = all.find((q) => q.index === i)
     return p ? seat(p, all) : 0
   }
-  const poll = (dt) => {
+  const poll = (dt: number) => {
     pads(false)
     for (const [i, was] of held)
-      for (const c of ['up', 'down', 'left', 'right'])
+      for (const c of ['up', 'down', 'left', 'right'] as const)
         if (was[c] != null && (was[c] -= dt) <= 0) {
           was[c] = 0.085
           send(c, who(i), 'pad', true)
@@ -122,7 +151,7 @@ export function createNav() {
       return false
     }
   }
-  const point = (e) => {
+  const point = (e: PointerEvent) => {
     drop()
     tell(e.pointerType === 'touch' ? 'touch' : 'mouse')
   }
@@ -135,11 +164,11 @@ export function createNav() {
     get typed() {
       return typed
     },
-    watch(f) {
+    watch(f: Watch) {
       said.add(f)
     },
     use: tell,
-    set(screen) {
+    set(screen: Target | null) {
       drop()
       top = screen
       since = performance.now()
@@ -148,21 +177,23 @@ export function createNav() {
         stop ||= loop(poll)
       }
     },
-    aside(fn) {
+    aside(fn: (() => void) | null) {
       side = fn
       if (fn && !top) {
         pads(true)
         stop ||= loop(poll)
       }
     },
-    next(fn) {
+    next(fn: Grab) {
       grab = fn
     },
     dispose() {
       drop()
       removeEventListener('keydown', down)
       removeEventListener('pointerdown', point, true)
-      top = null
+      stop?.()
+      stop = side = top = null
+      said.clear()
     },
   }
 }

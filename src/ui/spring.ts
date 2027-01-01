@@ -1,6 +1,20 @@
-// @ts-nocheck
-const live = new Set(),
-  waits = new Set()
+import { clamp } from '../math.ts'
+
+type Tick = (dt: number) => boolean | void
+type Done = () => void
+type Values = Record<string, number>
+
+interface Spring {
+  f: number
+  z: number
+  x: number
+  v: number
+  to: number
+  n?: number
+}
+
+const live = new Set<{ step: Tick }>(),
+  waits = new Set<{ t: number; go: Done }>()
 let raf = 0,
   last = 0
 export const still = typeof location !== 'undefined' && new URLSearchParams(location.search).has('still')
@@ -10,7 +24,7 @@ const wake = () => {
     raf = requestAnimationFrame(turn)
   }
 }
-function turn(t) {
+function turn(t: number) {
   raf = requestAnimationFrame(turn)
   const dt = Math.min(0.05, Math.max(0, (t - last) / 1000))
   last = t
@@ -20,7 +34,7 @@ function turn(t) {
     raf = 0
   }
 }
-function tick(dt) {
+function tick(dt: number) {
   for (const w of [...waits])
     if ((w.t -= dt) <= 1e-6) {
       waits.delete(w)
@@ -28,30 +42,29 @@ function tick(dt) {
     }
   for (const a of [...live]) if (a.step(dt) === false) live.delete(a)
 }
-export function drive(dt) {
+export function drive(dt: number): void {
   if (still) tick(dt)
 }
-export const loop = (step) => {
+export const loop = (step: Tick): (() => boolean) => {
   const a = { step }
   live.add(a)
   wake()
   return () => live.delete(a)
 }
-export const later = (seconds, go) => {
+export const later = (seconds: number, go: Done): void => {
   waits.add({ t: seconds, go })
   wake()
 }
-export const after = (seconds) => new Promise((go) => later(seconds, go))
-export const picture = () =>
-  new Promise((go) => (still || document.hidden ? setTimeout(go) : requestAnimationFrame(() => go())))
+export const after = (seconds: number): Promise<void> => new Promise<void>((go) => later(seconds, go))
+export const picture = (): Promise<void> =>
+  new Promise<void>((go) => (still || document.hidden ? setTimeout(go) : requestAnimationFrame(() => go())))
 
 export const SNAP = { f: 6.5, z: 0.82 },
   SOFT = { f: 3.2, z: 0.95 },
-  SLOW = { f: 1.5, z: 1 },
   HIT = { f: 9, z: 0.55 },
   COOL = { f: 0.75, z: 1 }
 
-export function advance(s, t) {
+function advance(s: Spring, t: number): void {
   const w = s.f * 6.283185,
     d = s.x - s.to,
     v = s.v
@@ -73,19 +86,31 @@ export function advance(s, t) {
 }
 
 let order = 0
-const FINE = { x: 0.04, y: 0.04, xp: 0.01, yp: 0.01, r: 0.01, k: 0.01 }
-export function springs(at, write) {
-  const s = {}
+const FINE: Values = { x: 0.04, y: 0.04, xp: 0.01, yp: 0.01, r: 0.01, k: 0.01 }
+export interface Springs {
+  now(): Values
+  at(name: string): number
+  goal(name: string): number
+  set(values: Values): Springs
+  to(values: Values, how?: typeof SNAP, wait?: number, done?: Done): void
+  kick(values: Values, how?: typeof HIT): Springs
+  stop(): void
+}
+export interface Motion extends Springs {
+  el: HTMLElement | SVGSVGElement
+}
+export function springs(at: Values, write: (state: Values) => void): Springs {
+  const s: Record<string, Spring> = {}
   let on = false,
-    held = []
+    held: Done[] = []
   for (const n in at) s[n] = { x: at[n], to: at[n], v: 0, ...SNAP }
   const now = () => {
-    const o = {}
+    const o: Values = {}
     for (const n in s) o[n] = s[n].x
     return o
   }
   const me = {
-    step(dt) {
+    step(dt: number) {
       let busy = false
       for (const n in s) {
         const a = s[n]
@@ -116,11 +141,11 @@ export function springs(at, write) {
   }
   const api = {
     now,
-    at: (n) => s[n].x,
-    goal: (n) => s[n].to,
-    set(v) {
+    at: (n: string) => s[n].x,
+    goal: (n: string) => s[n].to,
+    set(v: Values) {
       for (const n in v) {
-        const a = (s[n] ||= { ...SNAP })
+        const a = (s[n] ||= { ...SNAP, x: v[n], to: v[n], v: 0 })
         a.x = a.to = v[n]
         a.v = 0
         a.n = ++order
@@ -128,26 +153,27 @@ export function springs(at, write) {
       write(now())
       return api
     },
-    to(v, how = SNAP, wait = 0) {
+    to(v: Values, how = SNAP, wait = 0, done?: Done) {
       const mine = ++order
       for (const n in v) (s[n] ||= { x: v[n], to: v[n], v: 0, ...SNAP }).n = mine
-      const begin = (go) => {
-        let any = false
+      const begin = () => {
+        let active = false
         for (const n in v) {
           const a = s[n]
           if (a.n !== mine) continue
           a.to = v[n]
           a.f = how.f
           a.z = how.z
-          any = true
+          active = true
         }
-        if (!any) return go()
-        held.push(go)
+        if (!active) return done?.()
+        if (done) held.push(done)
         start()
       }
-      return new Promise((go) => (wait > 0 ? later(wait, () => begin(go)) : begin(go)))
+      if (wait > 0) later(wait, begin)
+      else begin()
     },
-    kick(v, how) {
+    kick(v: Values, how?: typeof HIT) {
       for (const n in v) {
         s[n].v += v[n]
         if (how) {
@@ -167,10 +193,10 @@ export function springs(at, write) {
   return api
 }
 
-export function move(el, at = {}) {
+export function move(el: HTMLElement | SVGSVGElement, at: Values = {}): Motion {
   let t0 = '',
     o0 = -1,
-    hid = null
+    hid: boolean | null = null
   return Object.assign(
     springs(at, (v) => {
       let t = ''
@@ -185,9 +211,10 @@ export function move(el, at = {}) {
       if (v.s !== undefined || v.sx !== undefined || v.sy !== undefined) t += `scale(${sx.toFixed(4)},${sy.toFixed(4)})`
       if (t !== t0) el.style.transform = t0 = t
       if (v.o !== undefined) {
-        const o = Math.max(0, Math.min(1, v.o)),
+        const o = clamp(v.o),
           a = o < 0.004
-        if (Math.abs(o - o0) > 0.0015 || (o === 0 && o0) || (o === 1 && o0 !== 1)) el.style.opacity = o0 = +o.toFixed(3)
+        if (Math.abs(o - o0) > 0.0015 || (o === 0 && o0) || (o === 1 && o0 !== 1))
+          el.style.opacity = String((o0 = +o.toFixed(3)))
         if (a !== hid) {
           hid = a
           el.style.visibility = a ? 'hidden' : ''
@@ -198,20 +225,35 @@ export function move(el, at = {}) {
   )
 }
 
-export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, align = '', air = 0 } = {}) {
+interface WheelOptions {
+  how?: typeof SNAP
+  lead?: boolean
+  align?: string
+  air?: number
+}
+interface Wheels {
+  size(): void
+  set(n: number, now?: boolean): number
+}
+export function wheels(
+  box: HTMLElement,
+  places: number,
+  { how = { f: 5, z: 0.72 }, lead = false, align = '', air = 0 }: WheelOptions = {},
+): Wheels {
   const cells = Array.from({ length: places }, () => {
     const c = document.createElement('span'),
       strip = document.createElement('i')
     c.className = 'wheel'
     for (let d = 0; d <= 10; d++) {
       const g = document.createElement('b')
-      g.textContent = d % 10
+      g.textContent = String(d % 10)
       strip.append(g)
     }
     c.append(strip)
     box.append(c)
     return {
       c,
+      strip,
       light: move(c, { o: 0, x: 0 }),
       roll: springs({ p: 0 }, ({ p }) => {
         strip.style.transform = `translateY(${((-(((p % 10) + 10) % 10) / 11) * 100).toFixed(3)}%)`
@@ -219,11 +261,12 @@ export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, ali
       at: 0,
     }
   })
-  let was = null,
+  let was: number | null = null,
     W = 0,
-    wide = null
+    wide: number[] | null = null
   const me = {
     cells,
+    slack: 0,
     size() {
       if (!align) return
       const c = cells[0].c,
@@ -231,7 +274,7 @@ export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, ali
         r = document.createRange()
       W = c.offsetWidth
       const k = c.getBoundingClientRect().width / W || 1
-      wide = Array.from(c.firstChild.children)
+      wide = Array.from(cells[0].strip.children)
         .slice(0, 10)
         .map((b) => {
           r.selectNodeContents(b)
@@ -243,7 +286,7 @@ export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, ali
         me.set(n, true)
       }
     },
-    set(n, now = false) {
+    set(n: number, now: boolean | undefined = false) {
       if (n === was) return me.slack || 0
       const text = String(Math.max(0, Math.round(n)))
           .padStart(lead ? places : 1, '0')
@@ -252,10 +295,11 @@ export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, ali
         how2 = now ? 'set' : 'to'
       was = n
       let run = 0
+      const widths = wide
       const spot =
-        wide &&
+        widths &&
         [...text].map((g) => {
-          const a = wide[+g],
+          const a = widths[+g],
             x = run + (a - W) / 2
           run += a
           return x
@@ -278,7 +322,8 @@ export function wheels(box, places, { how = { f: 5, z: 0.72 }, lead = false, ali
         if (by > 5) by -= 10
         if (by < -5) by += 10
         cell.at += by
-        now ? cell.roll.set({ p: cell.at }) : cell.roll.to({ p: cell.at }, how)
+        if (now) cell.roll.set({ p: cell.at })
+        else cell.roll.to({ p: cell.at }, how)
       })
       return me.slack
     },

@@ -201,19 +201,28 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `createOnline`: Keep keyboard/gamepad navigation on the same controls a finger can tap.
 
-## src/ui/screens.ts
+## src/ui/casting.ts
 
-- Title, pause, move list, settings, training, finisher prompt and result. Each screen knows how to come and how to leave; the flow of the game decides when.
-- `AWAY`: what leaves is gone before the next thing stands there
 - `unseen`: measures something that is not shown: it gets its place in the layout for a moment, but no picture is made of it
 - `casting`: a word cast in steel that stands where an element of the page stands. A list of words becomes one line, or, up to two words, a block with lines of the same width where the style says --block: 1
 - `casting.spec`: what the foundry will be asked for, so it can be cast ahead of time
 - `casting.hide`: leaves cut in two, or slides away (x)
+
+## src/ui/sheet.ts
+
+- `AWAY`: what leaves is gone before the next thing stands there
+- `createSheet`: the frame every screen shares: a dark side that keeps text readable, a heading, a body
+- `createSheet.cut`: away at once, as if it had never been there
+
+## src/ui/screens.ts
+
+- Title, pause, move list, settings, training, finisher prompt and result. Each screen knows how to come and how to leave; the flow of the game decides when.
 - `createScreens.layer`: front lies over the thumbs, so a finger can choose a finisher by its name
 - `createScreens.labels`: what is written on the buttons of a player right now, and the signs for a row of steps. Fingers have no button for the throw: it is light and medium together
-- `createScreens.sheet`: the frame every screen shares: a dark side that keeps text readable, a heading, a body
-- `createScreens.sheet.cut`: away at once, as if it had never been there
 - `createScreens.seen`: it may be asked for in the middle of its rehearsal
+
+- `createScreens`: a keyboard has come since: with its keys
+- `createScreens.words`: for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone
 
 ### Title
 
@@ -233,7 +242,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createScreens.settings.rate`: what the last fight really had
 - `createScreens.thirdDrill`: what the dummy does and what training shows
 
-### Move list
+### Fight school
 
 - `createScreens.school`: Use the same focus, back, touch and pad handling as the pause menu.
 
@@ -248,24 +257,28 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - the line under the big word says something else, as long as it takes
 - `createScreens.result.room`: a line that is longer than the column takes two rows, and everything under it makes room
 
-### Finisher prompt: two ways to end it, with their keys and the time that is left
+## src/ui/panels.ts
 
-- `createScreens.show`:
+### Finisher choices, keys and time remaining
+
+- `createPanels.show`:
   - face -1: the winner looks to the left, so forward is the left arrow. player: whose keys are shown, 0 or 1. teach: say how it is done
   - There may be only a few steps left after a pause. Allow a tap at once.
-- `createScreens.step`: how many keys of which finisher are already right; done = this one happens: it goes to the middle, the other one and the time leave
+- `createPanels.step`: how many keys of which finisher are already right; done = this one happens: it goes to the middle, the other one and the time leave
 
 ### Numbers of the last move, in training
 
-- `createScreens.rows`: the combo to learn. A row has every key three times, one over the other: to come, next, landed. So nothing changes its place and only light moves
-- `createScreens.p`: it comes with the first move, not empty, and makes room for every screen
+- `createPanels.rows`: the combo to learn. A row has every key three times, one over the other: to come, next, landed. So nothing changes its place and only light moves
+- `createPanels.p`: it comes with the first move, not empty, and makes room for every screen
+
+## src/ui/moves.ts
+
+The move list keeps focus on the selected fighter as the cards change. The scrollbar is shared with other long menus.
 
 ### The way back, for a finger or a mouse. Without it a phone could only leave a screen through the page around the game
 
-- `createScreens.scrollbar`: a thin line that shows how far a list is scrolled; the browser's own bar is hidden
-- `createScreens.scrollbar.look`: places at rest count: rows that still glide in would make every list look longer. The air at both ends belongs only to a list that goes on
-- `createScreens`: a keyboard has come since: with its keys
-- `createScreens.words`: for the warm-up. words: a list of jobs, each gives what one screen casts at this size. rehearse: every screen is built and drawn once, too faint to be seen. What is in use already is left alone
+- `scrollbar`: a thin line that shows how far a list is scrolled; the browser's own bar is hidden
+- `scrollbar.look`: places at rest count: rows that still glide in would make every list look longer. The air at both ends belongs only to a list that goes on
 
 ## src/ui/select.ts
 

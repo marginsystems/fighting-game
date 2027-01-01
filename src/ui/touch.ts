@@ -1,10 +1,10 @@
-// @ts-nocheck
+import type { Act, UIConfig } from './contracts.ts'
 import { move, SNAP, SOFT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { icon, arrow, FLAME } from './glyphs.ts'
 import { IN } from '../sim/limits.ts'
 
-const PLACES = [
+const PLACES: [button: keyof typeof IN, label: string, x: number, y: number][] = [
   ['A', 'Light', 2.45, 0.28],
   ['B', 'Medium', 1.28, 0.6],
   ['C', 'Heavy', 0.16, 1.03],
@@ -18,7 +18,21 @@ const UPRIGHT = [
   [1.78, 1.41],
   [0.62, 1.41],
 ]
-export function createTouch({ root, act, config }) {
+export interface Touch {
+  readonly usable: boolean
+  readonly on: boolean
+  read(): number
+  show(want?: boolean, force?: boolean): void
+  free: (left: number, top: number, right: number, bottom: number) => boolean
+  stop: HTMLElement
+  calm(on?: boolean, reason?: string): void
+  hall(value: boolean): void
+  ready(bars?: number | true): void
+  size(w: number, h: number): void
+  dispose(): void
+}
+
+export function createTouch({ root, act, config }: { root: HTMLElement; act: Act; config: UIConfig }): Touch {
   const base = el('i.base'),
     knob = el('i.knob_'),
     stick = el(
@@ -45,8 +59,8 @@ export function createTouch({ root, act, config }) {
       pads.map((p) => p.e),
       stop,
     )
-  let spot = null
-  const held = (l, t, r, b) => {
+  let spot: number[] | null = null
+  const held = (l: number, t: number, r: number, b: number) => {
     if (!spot) {
       const o = box.getBoundingClientRect(),
         p = stop.getBoundingClientRect()
@@ -57,7 +71,8 @@ export function createTouch({ root, act, config }) {
     }
     return l < spot[2] && r > spot[0] && t < spot[3] && b > spot[1]
   }
-  const quiet = new Set()
+  type Pad = (typeof pads)[number]
+  const quiet = new Set<string>()
   root.append(box)
   const m = {
     box: move(box, { o: 0 }),
@@ -73,11 +88,11 @@ export function createTouch({ root, act, config }) {
     size = 62,
     home = [0, 0],
     center = [0, 0],
-    thumb = null,
+    thumb: { id: number; fixed: boolean; bits: number } | null = null,
     bits = 0,
     ready = 0,
     tall = false
-  const fingers = new Map(),
+  const fingers = new Map<number, Pad[]>(),
     usable = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
   const glow = () => (hall ? 0 : ready >= 3 ? 0.62 : ready >= 1 ? 0.26 : 0)
   const tell = () => {
@@ -88,7 +103,8 @@ export function createTouch({ root, act, config }) {
     bits = b
     act('touch', { held: b })
   }
-  const aim = (x, y) => {
+  const aim = (x: number, y: number) => {
+    if (!thumb) return
     let dx = (x - center[0]) / R,
       dy = (y - center[1]) / R
     const l = Math.hypot(dx, dy)
@@ -102,17 +118,17 @@ export function createTouch({ root, act, config }) {
     m.knob.to({ x: dx * k * R * 0.72, y: dy * k * R * 0.72 }, { f: 16, z: 1 })
     thumb.bits = l < 0.3 ? 0 : (dx > 0.36 ? IN.R : dx < -0.36 ? IN.L : 0) | (dy < -0.44 ? IN.U : dy > 0.4 ? IN.D : 0)
   }
-  const under = (x, y) => {
+  const under = (x: number, y: number) => {
     const near = pads
-      .map((p) => [Math.hypot(x - p.x, y - p.y) / size, p])
+      .map((p) => [Math.hypot(x - p.x, y - p.y) / size, p] as const)
       .filter(([d]) => d < 0.74)
       .sort((a, b) => a[0] - b[0])
     if (!near.length) return null
     const [a, b] = near
     return b && 'AB'.includes(a[1].k) && 'AB'.includes(b[1].k) && b[0] - a[0] < 0.16 ? [a[1], b[1]] : [a[1]]
   }
-  const same = (a, b) => a.length === b.length && a.every((p) => b.includes(p))
-  const press = (p, by) => {
+  const same = (a: Pad[], b: Pad[]) => a.length === b.length && a.every((p) => b.includes(p))
+  const press = (p: Pad, by: number) => {
     p.held += by
     if (p.held === 1 && by > 0) {
       p.m.to({ s: 0.9 }, { f: 9, z: 0.7 })
@@ -123,11 +139,11 @@ export function createTouch({ root, act, config }) {
       p.hot.to({ o: p.k === 'T' ? glow() : 0 }, { f: 3, z: 1 })
     }
   }
-  const down = (e) => {
+  const down = (e: PointerEvent) => {
     if (!on || (e.pointerType === 'mouse' && !box.dataset.force)) return
     const x = e.clientX,
       y = e.clientY
-    if (e.target.closest?.('.hold_')) return act('pause')
+    if (e.target instanceof Element && e.target.closest('.hold_')) return act('pause')
     const p = under(x, y)
     if (p) {
       fingers.set(e.pointerId, p)
@@ -142,15 +158,15 @@ export function createTouch({ root, act, config }) {
     e.preventDefault()
     tell()
   }
-  const slide = (e) => {
+  const slide = (e: PointerEvent) => {
     if (thumb?.id === e.pointerId) {
       aim(e.clientX, e.clientY)
       tell()
       return
     }
-    if (!fingers.has(e.pointerId)) return
-    const was = fingers.get(e.pointerId),
-      p = under(e.clientX, e.clientY)
+    const was = fingers.get(e.pointerId)
+    if (!was) return
+    const p = under(e.clientX, e.clientY)
     if (p && !same(p, was)) {
       for (const q of p) press(q, 1)
       for (const q of was) press(q, -1)
@@ -158,7 +174,7 @@ export function createTouch({ root, act, config }) {
       tell()
     }
   }
-  const up = (e) => {
+  const up = (e: PointerEvent) => {
     if (thumb?.id === e.pointerId) {
       thumb = null
       m.knob.to({ x: 0, y: 0 }, { f: 5, z: 0.55 })
@@ -170,7 +186,7 @@ export function createTouch({ root, act, config }) {
   }
   box.addEventListener('pointerdown', down)
   addEventListener('pointermove', slide, { passive: true })
-  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, up)
+  for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, up)
   const drop = () => {
     if (thumb) {
       m.knob.to({ x: 0, y: 0 }, { f: 5, z: 0.55 })
@@ -186,7 +202,7 @@ export function createTouch({ root, act, config }) {
     tell()
   }
   addEventListener('blur', drop)
-  const none = (e) => {
+  const none = (e: TouchEvent) => {
       if (!e.touches.length && (thumb || fingers.size)) drop()
     },
     away = () => document.hidden && drop()
@@ -215,7 +231,7 @@ export function createTouch({ root, act, config }) {
         if (v) p.m.set({ y: 40 }).to({ y: 0 }, { f: 3, z: 0.8 }, i * 0.03)
       })
     },
-    free(l, t, r, b) {
+    free(l: number, t: number, r: number, b: number) {
       return (
         !on ||
         (!(l < W * 0.46 && b > H * 0.55) &&
@@ -228,16 +244,16 @@ export function createTouch({ root, act, config }) {
       quiet[on ? 'add' : 'delete'](why)
       m.stop.to({ o: quiet.size ? 0 : 1 }, SNAP)
     },
-    hall(value) {
+    hall(value: boolean) {
       if (hall === value) return
       hall = value
       const t = pads[4]
       t.e.setAttribute('aria-label', hall ? 'Jump' : 'Fire')
-      t.e.lastElementChild.replaceChildren(icon(hall ? 'M12 2 2 12l3 3 5-5v11h4V10l5 5 3-3Z' : FLAME))
+      t.e.lastElementChild?.replaceChildren(icon(hall ? 'M12 2 2 12l3 3 5-5v11h4V10l5 5 3-3Z' : FLAME))
       stick.setAttribute('aria-label', hall ? 'Move' : 'Move, jump and crouch')
       if (!t.held) t.hot.to({ o: glow() }, SOFT)
     },
-    ready(bars = 3) {
+    ready(bars: number | true = 3) {
       bars = bars === true ? 3 : Math.floor(bars) || 0
       if (bars === ready) return
       const more = bars > ready && bars >= 3
@@ -246,7 +262,7 @@ export function createTouch({ root, act, config }) {
       if (!t.held) t.hot.to({ o: glow() }, SOFT)
       if (more) t.m.kick({ s: 2.2 }, { f: 4, z: 0.4 })
     },
-    size(w, h) {
+    size(w: number, h: number) {
       spot = null
       if (tall !== h > w) drop()
       W = w
@@ -256,7 +272,7 @@ export function createTouch({ root, act, config }) {
       R = size * (tall ? 1.05 : 0.92)
       box.style.setProperty('--pad', size + 'px')
       pads.forEach(({ e }, i) => {
-        const [x, y] = tall ? UPRIGHT[i] : PLACES[i].slice(2)
+        const [x, y] = tall ? UPRIGHT[i] : [PLACES[i][2], PLACES[i][3]]
         e.style.right = `calc(${Math.round(size * x) + 10}px + var(--safe-r))`
         e.style.bottom = `calc(${Math.round(size * y) + 8}px + var(--safe-b))`
       })
@@ -269,8 +285,9 @@ export function createTouch({ root, act, config }) {
       }
     },
     dispose() {
+      box.removeEventListener('pointerdown', down)
       removeEventListener('pointermove', slide)
-      for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up)
+      for (const n of ['pointerup', 'pointercancel'] as const) removeEventListener(n, up)
       removeEventListener('blur', drop)
       removeEventListener('touchend', none)
       removeEventListener('touchcancel', none)

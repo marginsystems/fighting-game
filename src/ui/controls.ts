@@ -1,10 +1,24 @@
-// @ts-nocheck
+import type { Command, Nav, Navigation } from './nav.ts'
+import type { Motion, Springs } from './spring.ts'
 import { move, springs, wheels, later, SNAP, SOFT } from './spring.ts'
-import { el, clamp } from './dom.ts'
+import { el, clamp, element } from './dom.ts'
 import { keyName } from './glyphs.ts'
 import { marker } from './mark.ts'
 
-export function words(className, first = '') {
+export interface Words {
+  box: HTMLElement
+  readonly text: string
+  readonly now: HTMLElement
+  set: (text: string) => void
+}
+
+type Fragment = (Node | string)[] | Node | string
+interface Turning {
+  box: HTMLElement
+  set(name: string, make: () => Fragment): void
+}
+
+export function words(className: string, first = ''): Words {
   const a = el('span.w', first),
     b = el('span.w'),
     box = el('span.words.' + className, a, b),
@@ -19,7 +33,7 @@ export function words(className, first = '') {
     get now() {
       return on ? b : a
     },
-    set(text) {
+    set(text: string) {
       if (text === was) return
       was = text
       m[on].to({ y: -8, o: 0 }, SNAP)
@@ -30,12 +44,12 @@ export function words(className, first = '') {
   }
 }
 
-export function turning(className) {
+export function turning(className: string): Turning {
   const box = el('span.turning.' + className)
-  let now = null
+  let now: { name: string; e: HTMLElement; m: Motion } | null = null
   return {
     box,
-    set(name, make) {
+    set(name: string, make: () => Fragment) {
       if (now?.name === name) return
       const old = now,
         e = el('span.turn', make()),
@@ -45,14 +59,14 @@ export function turning(className) {
       if (!old) return
       old.e.classList.add('gone')
       old.e.setAttribute('aria-hidden', 'true')
-      old.m.to({ y: -8, o: 0 }, SNAP).then(() => old.e.remove())
+      old.m.to({ y: -8, o: 0 }, SNAP, 0, () => old.e.remove())
       m.to({ y: 0, o: 1 }, SNAP)
     },
   }
 }
 
 let mouse = ''
-const spot = (e) => e.screenX + ',' + e.screenY
+const spot = (e: PointerEvent) => e.screenX + ',' + e.screenY
 addEventListener(
   'pointermove',
   (e) => {
@@ -61,8 +75,83 @@ addEventListener(
   { passive: true },
 )
 
+type Value = string | boolean | number | string[]
+interface ItemBase {
+  text: string
+  name?: string
+  fold?: boolean
+}
+interface Link extends ItemBase {
+  kind?: 'act'
+  note?: string
+  role?: string
+  go(): void
+  why?: string
+}
+interface Toggle extends ItemBase {
+  kind: 'switch'
+  value: boolean
+  change(value: boolean): void
+}
+interface Range extends ItemBase {
+  kind: 'slide'
+  value: number
+  change(value: number): void
+}
+interface Choice extends ItemBase {
+  kind: 'pick'
+  value: string
+  options: [value: string, label: string | HTMLElement][]
+  change(value: string): void
+}
+interface Binding extends ItemBase {
+  kind: 'keys'
+  values: string[]
+  change(index: number, code: string): void
+}
+interface Head extends ItemBase {
+  kind: 'head'
+  cells?: string[]
+}
+
+export type Item = Link | Toggle | Range | Choice | Binding | Head
+export type Items = (Item | false | null | undefined | '')[]
+
+interface ListOptions {
+  label: string
+  items: Items
+  nav: Nav
+  onBack?: () => void
+  role?: string
+  focus?: number
+  dx?: number
+  moved?: () => void
+}
+
+interface Control {
+  box: HTMLElement
+  dead?: boolean
+  size?(): void
+  light?(on: boolean): void
+  target?(): HTMLElement
+  say?(note: string): void
+  set?(value: Value): void
+  ok?(): void
+  left?(): void
+  right?(): void
+}
+
+interface Row extends Control {
+  name?: string
+  fold: boolean
+  shut: boolean
+  m: Motion
+  dim?: Motion
+  high?: Springs
+}
+
 const kinds = {
-  act(o) {
+  act(o: Link) {
     const box = el(
       'div.row.act' + (o.fold ? '.fold_' : ''),
       { role: o.role || 'menuitem', tabindex: '-1' },
@@ -71,7 +160,7 @@ const kinds = {
     )
     return { box, ok: () => o.go?.() }
   },
-  switch(o) {
+  switch(o: Toggle) {
     const knob = el('i.knob'),
       hot = el('i.hot'),
       note = words('note'),
@@ -85,9 +174,15 @@ const kinds = {
       m = move(knob, { x: 0 }),
       h = move(hot, { o: 0 })
     let v = !!o.value
-    const put = (now) => {
+    const put = (now?: boolean) => {
       const x = v ? 1 : 0
-      now ? (m.set({ x: x * me.far }), h.set({ o: x })) : (m.to({ x: x * me.far }, SNAP), h.to({ o: x }, SOFT))
+      if (now) {
+        m.set({ x: x * me.far })
+        h.set({ o: x })
+      } else {
+        m.to({ x: x * me.far }, SNAP)
+        h.to({ o: x }, SOFT)
+      }
       say.set(v ? 'On' : 'Off')
       box.setAttribute('aria-checked', String(v))
     }
@@ -104,19 +199,19 @@ const kinds = {
         ok: () => turn(),
         left: () => turn(false),
         right: () => turn(true),
-        set(to) {
+        set(to: Value) {
           v = !!to
           put()
         },
         size() {
-          me.far = knob.parentNode.clientWidth - knob.offsetWidth - 4
+          me.far = element(knob.parentNode).clientWidth - knob.offsetWidth - 4
           put(true)
         },
       }
     put(true)
     return me
   },
-  slide(o) {
+  slide(o: Range) {
     const fill = el('i.sfill'),
       grip = el('i.grip'),
       rail = el('span.track', el('span.rail', fill), grip),
@@ -132,21 +227,27 @@ const kinds = {
       g = move(grip, { x: 0 })
     let v = clamp(o.value ?? 1),
       wide = 120
-    const put = (now) => {
+    const put = (now?: boolean) => {
       const a = { xp: (v - 1) * 100 },
         b = { x: v * wide }
-      now ? (f.set(a), g.set(b)) : (f.to(a, SNAP), g.to(b, SNAP))
+      if (now) {
+        f.set(a)
+        g.set(b)
+      } else {
+        f.to(a, SNAP)
+        g.to(b, SNAP)
+      }
       n.set(Math.round(v * 100), now)
-      box.setAttribute('aria-valuenow', Math.round(v * 100))
+      box.setAttribute('aria-valuenow', String(Math.round(v * 100)))
     }
-    const turn = (to) => {
+    const turn = (to: number) => {
         to = Math.round(clamp(to) * 100) / 100
         if (to === v) return
         v = to
         put()
         o.change?.(v)
       },
-      at = (e) => {
+      at = (e: PointerEvent) => {
         const r = rail.getBoundingClientRect()
         turn((e.clientX - r.left) / r.width)
       }
@@ -164,7 +265,8 @@ const kinds = {
       box,
       left: () => turn(v - 0.05),
       right: () => turn(v + 0.05),
-      set(to) {
+      set(to: Value) {
+        if (typeof to !== 'number') return
         v = clamp(to)
         put()
       },
@@ -175,12 +277,13 @@ const kinds = {
       },
     }
   },
-  pick(o) {
+  pick(o: Choice) {
     const plate = el('i.plate'),
       note = words('note'),
       opts = o.options.map(([value, label]) =>
         el('span.opt', { role: 'radio', 'aria-checked': 'false', tabindex: '-1' }, label ?? value),
       ),
+      lights = opts.map((q) => move(q, { o: 0.58 })),
       set = el('span.opts', { role: 'radiogroup', 'aria-label': o.text }, plate, opts),
       box = el('div.row' + (opts.length > 4 ? '.broad' : ''), el('span.label', o.text), el('span.rt', note.box, set)),
       p = springs({ x: 0, y: 0, w: 1 }, ({ x, y, w }) => {
@@ -190,15 +293,15 @@ const kinds = {
       0,
       o.options.findIndex(([v]) => v === o.value),
     )
-    const put = (now) => {
+    const put = (now?: boolean) => {
       const e = opts[i]
       opts.forEach((q, k) => {
         q.setAttribute('aria-checked', String(k === i))
-        ;(q.light ||= move(q, { o: 0.58 }))[now ? 'set' : 'to']({ o: k === i ? 1 : 0.58 })
+        lights[k][now ? 'set' : 'to']({ o: k === i ? 1 : 0.58 })
       })
       p[now ? 'set' : 'to']({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth }, SNAP)
     }
-    const turn = (to) => {
+    const turn = (to: number) => {
       to = clamp(to, 0, opts.length - 1)
       if (to === i) return
       i = to
@@ -206,7 +309,7 @@ const kinds = {
       if (document.activeElement?.closest?.('.opts') === set) opts[i].focus({ preventScroll: true })
       o.change?.(o.options[i][0])
     }
-    opts.forEach((e, k) =>
+    opts.forEach((e, k: number) =>
       e.addEventListener('click', (ev) => {
         ev.stopPropagation()
         turn(k)
@@ -219,7 +322,7 @@ const kinds = {
       ok: () => turn((i + 1) % opts.length),
       left: () => turn(i - 1),
       right: () => turn(i + 1),
-      set(v) {
+      set(v: Value) {
         const k = o.options.findIndex(([q]) => q === v)
         if (k >= 0) {
           i = k
@@ -231,7 +334,7 @@ const kinds = {
       },
     }
   },
-  keys(o, list) {
+  keys(o: Binding, nav: Nav) {
     const caps = o.values.map((v) => words('cap', keyName(v))),
       cells = caps.map((c, i) =>
         el(
@@ -241,15 +344,15 @@ const kinds = {
         ),
       ),
       box = el('div.row', el('span.label', o.text), el('span.rt', cells)),
-      light = cells.map((c) => move(c, { o: 0.8 }))
+      light = cells.map((c: SVGSVGElement | HTMLSpanElement) => move(c, { o: 0.8 }))
     let i = 0,
       busy = false
-    const put = () => light.forEach((l, k) => l.to({ o: k === i && me.on ? 1 : 0.8 })),
-      face = (k) => {
+    const put = () => light.forEach((l, k: number) => l.to({ o: k === i && me.on ? 1 : 0.8 })),
+      face = (k: number) => {
         caps[k].set(keyName(o.values[k]))
         cells[k].setAttribute('aria-label', `${o.text}, player ${k + 1}: ${keyName(o.values[k])}`)
       }
-    const turn = (k) => {
+    const turn = (k: number) => {
       k = clamp(k, 0, cells.length - 1)
       if (k === i || busy) return
       i = k
@@ -261,7 +364,7 @@ const kinds = {
       busy = true
       const k = i
       caps[k].set('Press a key')
-      list.nav.next((code) => {
+      nav.next((code) => {
         busy = false
         if (code) {
           o.values[k] = code
@@ -288,18 +391,19 @@ const kinds = {
       ok: ask,
       left: () => turn(i - 1),
       right: () => turn(i + 1),
-      light(on) {
+      light(on: boolean) {
         me.on = on
         put()
       },
-      set(v) {
+      set(v: Value) {
+        if (!Array.isArray(v)) return
         o.values = [...v]
-        if (!busy) o.values.forEach((_, k) => face(k))
+        if (!busy) o.values.forEach((_, k: number) => face(k))
       },
     }
     return me
   },
-  head(o) {
+  head(o: Head) {
     return {
       box: el(
         'h3.head',
@@ -315,12 +419,45 @@ const kinds = {
   },
 }
 
-export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx = -22, moved }) {
-  const me = { nav, side: 1 },
-    rows = items
-      .filter(Boolean)
-      .map((o) => Object.assign(kinds[o.kind || 'act'](o, me), { name: o.name, fold: !!o.fold, shut: !!o.fold })),
-    box = el(
+function control(item: Item, nav: Nav): Control {
+  switch (item.kind) {
+    case 'switch':
+      return kinds.switch(item)
+    case 'slide':
+      return kinds.slide(item)
+    case 'pick':
+      return kinds.pick(item)
+    case 'head':
+      return kinds.head(item)
+    case 'keys':
+      return kinds.keys(item, nav)
+    default:
+      return kinds.act(item)
+  }
+}
+
+export interface Menu {
+  box: HTMLElement
+  rows: Row[]
+  side: number
+  readonly at: number
+  pick(index: number, by?: string): void
+  on(command: Command, info?: Partial<Navigation>): boolean
+  size(): void
+  enter(wait?: number): void
+  leave(): void
+  unfold(name: string, on: boolean): void
+  value(name: string, value: Value): void
+}
+
+export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx = -22, moved }: ListOptions): Menu {
+  const rows: Row[] = []
+  for (const item of items) {
+    if (!item) continue
+    const row = control(item, nav)
+    rows.push({ ...row, name: item.name, fold: !!item.fold, shut: !!item.fold, m: move(row.box, { x: dx, o: 0 }) })
+  }
+  const box = el(
       'div.list',
       { role, 'aria-label': label },
       rows.map((r) => r.box),
@@ -330,11 +467,9 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
     open = false,
     turn = 0
   rows.forEach((r) => {
-    r.m = move(r.box, { x: dx, o: 0 })
     if (r.dead) return
-    r.l = r.box.querySelector('.label')
-    r.q = r.box.querySelector('.rt')
-    if (r.q) r.dim = move(r.q, { o: 0.84 })
+    const q = r.box.querySelector<HTMLElement>('.rt')
+    if (q) r.dim = move(q, { o: 0.84 })
   })
   for (const r of rows)
     if (r.fold) {
@@ -350,12 +485,12 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
     }
   const plate = marker(
       box,
-      go.map((r) => r.l),
+      go.map((r) => r.box.querySelector('.label')),
     ),
     scroll = springs({ y: 0 }, ({ y }) => {
-      if (box.parentNode?.classList.contains('scroll') && open) box.parentNode.scrollTop = y
+      if (box.parentElement?.classList.contains('scroll') && open) box.parentElement.scrollTop = y
     })
-  const pick = (i, by = 'nav') => {
+  const pick = (i: number, by = 'nav') => {
     const old = go[at]
     at = i
     const r = go[at]
@@ -370,7 +505,7 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
     for (const q of go) (q.target?.() || q.box).tabIndex = q === r ? 0 : -1
     const t = r.target?.() || r.box
     if (by !== 'focus' && document.activeElement !== t) t.focus({ preventScroll: true })
-    const s = box.parentNode
+    const s = box.parentElement
     if ((by === 'nav' || by === 'now') && s?.classList.contains('more')) {
       const y = r.box.offsetTop,
         h = r.box.offsetHeight,
@@ -384,12 +519,12 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       }
     }
   }
-  const press = (r) => {
+  const press = (r: Row) => {
     plate.flash()
     r?.ok?.()
   }
-  go.forEach((r, i) => {
-    r.box.addEventListener('pointermove', (e) => {
+  go.forEach((r, i: number) => {
+    r.box.addEventListener('pointermove', (e: PointerEvent) => {
       if (e.pointerType !== 'touch' && at !== i && open && mouse && mouse !== spot(e)) pick(i, 'mouse')
     })
     r.box.addEventListener('focusin', () => {
@@ -401,7 +536,9 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       press(r)
     })
   })
-  return Object.assign(me, {
+  const me = {
+    nav,
+    side: 1,
     box,
     rows,
     plate,
@@ -409,7 +546,7 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       return at
     },
     pick,
-    on(cmd, { repeat } = {}) {
+    on(cmd: Command, { repeat }: Partial<Navigation> = {}) {
       const r = go[at]
       if (cmd === 'up' || cmd === 'down') {
         const by = cmd === 'up' ? -1 : 1
@@ -440,7 +577,7 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       const mine = ++turn
       open = true
       me.size()
-      rows.forEach((r, i) => {
+      rows.forEach((r, i: number) => {
         r.m.set({ x: dx * me.side })
         r.m.to({ x: 0, o: r.shut ? 0 : 1 }, SOFT, wait + Math.min(i, 14) * 0.022)
       })
@@ -456,11 +593,11 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       turn++
       open = false
       plate.show(false)
-      rows.forEach((r, i) => r.m.to({ x: dx * 0.6 * me.side, o: 0 }, { f: 9, z: 1 }, Math.min(i, 8) * 0.005))
+      rows.forEach((r, i: number) => r.m.to({ x: dx * 0.6 * me.side, o: 0 }, { f: 9, z: 1 }, Math.min(i, 8) * 0.005))
     },
-    unfold(name, on) {
+    unfold(name: string, on: boolean) {
       const r = rows.find((q) => q.name === name)
-      if (!r || r.shut === !on) return
+      if (!r?.high || r.shut === !on) return
       const { style } = r.box
       r.shut = !on
       if (!open) {
@@ -475,8 +612,9 @@ export function list({ label, items, onBack, nav, role = 'group', focus = 0, dx 
       } else r.high.set({ h: r.box.offsetHeight }).to({ h: 0 }, SOFT)
       r.m.to({ x: 0, o: on ? 1 : 0 }, SOFT)
     },
-    value(name, v) {
+    value(name: string, v: Value) {
       rows.find((r) => r.name === name)?.set?.(v)
     },
-  })
+  }
+  return me
 }
