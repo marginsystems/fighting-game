@@ -4,7 +4,7 @@ Source: BodyParts3D, (c) The Database Center for Life Science, licensed under CC
 Licence:  https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 Download: https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/ (partof_BP3D_4.0_obj_99.zip, and isa_BP3D_4.0_obj_99.zip for the teeth)
 
-  node -e "import('./src/fighter/mako/skeleton.js').then(m => console.log(JSON.stringify(m.skeleton.bones)))" > joints.json
+  node -e "import('./src/fighter/mako/skeleton.ts').then(m => console.log(JSON.stringify(m.skeleton.bones)))" > joints.json
   python tools/fighters/shared/bones.py <folder with the unpacked .obj files> joints.json [out.glb]      (needs numpy, scipy and bpy)
 
 Every place comes from the joints in joints.json. The skull rests on the spine at the `head` joint and is made for a head 0.235 m high.

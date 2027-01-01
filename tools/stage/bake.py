@@ -293,7 +293,7 @@ def probes(meta):
     vols = [dict(L[n]) for n in ('probes', 'hall_probes')]; sets = []
     for g in vols: nx, ny, nz = g['counts']; z, y, x = np.meshgrid(np.arange(nz), np.arange(ny), np.arange(nx), indexing='ij'); sets.append(np.array(g['origin']) + np.stack([x, y, z], -1).reshape(-1, 3) * np.array(g['spacing']))
     apart = {}; places = np.concatenate(sets); cool, hot, _ = arrive(places, apart=apart); out, at = [], 0
-    # how much of the light on the fighters is the bounce of a lamp that changes by itself: the game gives this share the strength of its lamp (src/stage/index.js)
+    # how much of the light on the fighters is the bounce of a lamp that changes by itself: the game gives this share the strength of its lamp (src/stage/index.ts)
     near = np.arange(len(places)) < len(sets[0]); near &= (np.abs(places[:, 0]) < 4) & (places[:, 1] > .2) & (places[:, 1] < 1.9) & (np.abs(places[:, 2]) < .5); lum = np.array([.2126, .7152, .0722]); part = lambda a, b: round(float((a[near] @ lum).sum() / (b[near] @ lum).sum()), 4); share = dict(key=part(apart['key'], cool), pour=part(apart['pour'], hot), furnace=part(apart['furnace'], hot)); say('bounce of the key in the cold light, of the pour and the furnace in the hot:', share)
     for g, p in zip(vols, sets):
         # a point inside a post or a pipe sees nothing: it takes the light of its neighbours

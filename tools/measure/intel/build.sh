@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds what count.mjs needs: Intel's shader compiler without an Intel chip. About five minutes the first time, on Ubuntu 24.04 with nothing but a processor.
+# Builds what count.ts needs: Intel's shader compiler without an Intel chip. About five minutes the first time, on Ubuntu 24.04 with nothing but a processor.
 #   bash tools/measure/intel/build.sh [folder]        default: /tmp/intel-count
 # Mesa ships the real compiler for Intel chips in its driver. A small library of the same project (the no-op shim) pretends that such a chip is there, so the driver runs, compiles and says what came out of it.
 # The driver itself comes with the system. The shim has to be of the same version, so it is built from the source of that version.

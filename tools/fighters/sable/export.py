@@ -10,7 +10,7 @@ import pack as body
 
 OUT = os.environ.get('OUT') or os.path.join(ROOT, 'public/fighters/sable/sable.glb')
 ORDER = ['head', 'skin', 'nails', 'eyes', 'teeth', 'hair_cap', 'stubble', 'brows', 'lashes', 'hair', 'hair_braid', 'hair_ring', 'top', 'leggings', 'wraps', 'gloves', 'strap', 'blades', 'boots', 'soles', 'guards', 'guards_metal']
-# material: (longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal). Body and eyes are twice as wide as tall, the braid twice as tall as wide. As large as somebody can see it on her: src/fighter/sable/index.js makes the smallest ones smaller still, but under 1024 check_glb.py complains
+# material: (longest side in pixels of colour, normal, orm, mask, webp quality of colour, normal). Body and eyes are twice as wide as tall, the braid twice as tall as wide. As large as somebody can see it on her: src/fighter/sable/index.ts makes the smallest ones smaller still, but under 1024 check_glb.py complains
 SIZES = {
     'skin_head': (4096, 4096, 2048, 1024, 93, 88), 'skin_body': (2048, 4096, 2048, 1024, 92, 90), 'skin_nails': (1024, 1024, 1024, 0, 86, 84), 'eyes': (2048, 2048, 2048, 0, 86, 84), 'teeth': (1024, 1024, 1024, 0, 84, 82),
     'hair_cards': (2048, 1024, 1024, 0, 84, 82), 'hair_cap': (1024, 1024, 1024, 0, 80, 78), 'hair_shaved': (1024, 1024, 1024, 0, 60, 78), 'hair_braid': (2048, 2048, 2048, 0, 80, 78), 'metal_ring': (1024, 1024, 1024, 0, 84, 82),

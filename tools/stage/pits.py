@@ -1,6 +1,6 @@
 """The four heating furnaces under the gallery behind the fight: brick fronts with arched mouths, cast doors that hang on chains, hot bars on a rack, billets, tools at the wall. Shots that turn the camera look at them.
 They are nodes of their own, one for each half: the page draws them only when a camera looks that way. All of it is lit per vertex, so the light maps stay as they are.
-What comes out of the mouths is not baked, the page makes that light (pits() in src/stage/shade.js). Places, sizes and how far each door is up: layout.json, pits.
+What comes out of the mouths is not baked, the page makes that light (pits() in src/stage/shade.ts). Places, sizes and how far each door is up: layout.json, pits.
 Each furnace is built in a frame of its own: zero is on the ground in the middle of its front, x to the right, y up, z out of the wall to whoever looks at it."""
 import math
 import numpy as np

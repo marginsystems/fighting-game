@@ -1,0 +1,117 @@
+// @ts-nocheck
+import { DefaultLoadingManager } from 'three'
+import { createEvents } from './events.ts'
+import { createWorld, FIRST } from './view/world.ts'
+import { showing } from './fighter/actor/steps.ts'
+import { createLine } from './view/line.ts'
+import { availableFighters, isRecorded } from './fighter/cast.ts'
+import { createUI } from './ui/index.ts'
+import { createAudio } from './audio/index.ts'
+import { arcadeHost } from './game/online.ts'
+import { createGame } from './game/game.ts'
+import { createMemory, createBookmark } from './game/settings.ts'
+import { createInput } from './game/input.ts'
+import { opening } from './game/hints.ts'
+import { keyed } from './ui/glyphs.ts'
+import { fonts } from './ui/fonts.ts'
+import { playLog } from './game/play-log.ts'
+import { group } from './game/reward.ts'
+import { goldBars } from './ui/reward.ts'
+
+const mark = (name) => performance.mark('start: ' + name)
+
+export async function start(first, visit) {
+  const ask = new URLSearchParams(location.search),
+    canvas = document.getElementById('view'),
+    events = createEvents()
+  first?.count(DefaultLoadingManager, { files: 60, to: 0.62 })
+  const touch = matchMedia('(pointer: coarse)').matches,
+    bookmark = createBookmark(),
+    memory = createMemory(),
+    input = createInput(),
+    making = createWorld({
+      canvas,
+      pair: bookmark.was?.pair || FIRST,
+      quality: ask.get('quality') || (touch || memory.settings.quality === 'light' ? 'low' : 'high'),
+    })
+  making.catch(() => {})
+  if (first)
+    Promise.all([input.ready, fonts()]).then(() =>
+      first.tell(opening({ label: (a) => input.label(0, a), memory }).map(keyed)),
+    )
+  const [roster, recorded] = await Promise.all([availableFighters(), isRecorded(FIRST)]),
+    host = recorded ? arcadeHost() : null,
+    ui = createUI(document.getElementById('ui'), { roster, online: !!host, account: !!host?.profile })
+  if (first) ui.warm().catch(() => {})
+  const world = await making
+  mark('world')
+  const audio = createAudio(events, { muted: ask.has('muted') }),
+    game = createGame({ world, ui, audio, events, host, bookmark, memory, input, visit })
+  const fit = () =>
+    world.size(
+      innerWidth,
+      innerHeight,
+      Math.min(
+        devicePixelRatio || 1,
+        touch ? 1.5 : 2,
+        Math.sqrt((3840 * 2160) / Math.max(1, innerWidth * innerHeight)),
+      ),
+    )
+  addEventListener('pointerdown', () => audio.wake())
+  addEventListener('keydown', () => audio.wake())
+  Object.assign(window, { game, world, events })
+  game.demo = ask.has('demo')
+  window.film = (n = 1) => {
+    for (let i = 0; i < n; i++) game.tick(1 / 60)
+    return game.match.f.map((f) => [f.state, f.move, f.hp])
+  }
+  if (!first) {
+    fit()
+    addEventListener('resize', fit)
+    game.start()
+    film(1)
+    return true
+  }
+  first.at(0.66)
+  world.size(480, 270, 1)
+  await game.warm(
+    (k) => {
+      first.at(0.66 + 0.32 * k)
+      mark('warm ' + k.toFixed(2))
+    },
+    { brief: touch },
+  )
+  mark('done')
+  fit()
+  addEventListener('resize', fit)
+  game.start()
+  game.tick(1 / 60)
+  const line = createLine(world.gl)
+  showing()
+  first.done(() => {
+    visit?.ready()
+    const version = group(location)
+    const log =
+      !game.demo && host && window.OWA ? playLog(version, (data) => window.parent.postMessage(data, '*')) : null
+    if (!game.demo && version === 'h5-test') goldBars(game, ui, audio, (event) => log?.record(event))
+    let last = performance.now()
+    document.addEventListener('visibilitychange', () => {
+      last = performance.now()
+      log?.report()
+    })
+    const loop = (t) => {
+      if (!line.full()) {
+        const gap = Math.max(0, (t - last) / 1000)
+        last = t
+        if (!ui.box.inert) {
+          if (!document.hidden) log?.frame(gap, game, ui.open)
+          game.tick(Math.min(0.05, gap), gap)
+          line.sent()
+        }
+      }
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  })
+  return true
+}

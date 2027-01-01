@@ -1,4 +1,4 @@
-/* The look of the interface: thin dark steel, pale text, heat for everything that just changed. Movement comes from spring.js, never from here. */
+/* The look of the interface: thin dark steel, pale text, heat for everything that just changed. Movement comes from spring.ts, never from here. */
 .ui { --t: 1; --d: 1; --bone: #f1f0ed; --dim: rgba(241, 240, 237, .70); --hot: #ffb968; --ember: #e2601d; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; color: var(--bone); font: 500 13px/1.35 "LR Text", system-ui, sans-serif; font-stretch: 90%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box }
@@ -180,7 +180,7 @@
 .exit { position: absolute; z-index: 3; font-size: calc(1em * var(--t)); right: calc(2em / var(--t) + var(--safe-r)); top: calc(1.7em / var(--t) + var(--safe-t)); display: flex; align-items: center; gap: .5em; height: 2.3em; padding: 0 .6em; cursor: pointer; pointer-events: auto; font-stretch: 88%; text-shadow: 0 1px 2px rgba(0, 0, 0, .7) }
 .exit .icon { width: 1.2em; height: 1.2em } @media (pointer: coarse) { .exit { min-width: 44px; height: 44px } }
 
-/* ---- the arenas on the title (arenas.js) ---- */
+/* ---- the arenas on the title (arenas.ts) ---- */
 .tabs.arenas { position: absolute; z-index: 3; top: calc(12px + var(--safe-t)); right: calc(14px + var(--safe-r)); align-items: center; margin: 0; gap: 0; background: rgba(13, 11, 11, .85); border: 1px solid rgba(240, 231, 204, .24) }
 .arenas .what { font: 600 clamp(10px, 1.25vmin, 14px) Archivo, sans-serif; letter-spacing: .15em; text-transform: uppercase; color: var(--dim); padding: 0 1.2em }
 .arenas .tab { appearance: none; display: flex; align-items: center; min-height: 44px; margin: 0; padding: 0 clamp(5px, 1.45vw, .8em); border: 0; border-left: 1px solid rgba(255, 255, 255, .16); border-radius: 0; background: none; color: var(--bone); font-size: clamp(15px, 2.35vmin, 28px); letter-spacing: .03em; outline: none; transition: color .3s, background-color .2s; -webkit-tap-highlight-color: transparent }

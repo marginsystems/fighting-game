@@ -12,10 +12,10 @@ python check.py hits --like --sheet work/hits.png                          numbe
 python pack.py                                                             public/audio/*.webm and bank.json
 python shrine.py                                                           the Shrine: place_shrine*.webm and shrine.json, read on top of bank.json
 python sources.py > ../../public/audio/CREDITS.md                          who recorded what
-node render.mjs work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
+node render.ts work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
 python mixcheck.py work/match.wav                                          loudness and peaks of the mix, also as a small speaker plays it
 ```
 
-The names a scene can send as `cue` stand at the top of `src/audio/scene.js`, each one is on a key in `dev/audio.html`.
+The names a scene can send as `cue` stand at the top of `src/audio/scene.ts`, each one is on a key in `dev/audio.html`.
 
-`AUDIO_WORK` moves the work folder, `CHROME` names the browser for `render.mjs`. `dev/audio.html` has every sound on a key.
+`AUDIO_WORK` moves the work folder, `CHROME` names the browser for `render.ts`. `dev/audio.html` has every sound on a key.

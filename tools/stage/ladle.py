@@ -202,7 +202,7 @@ def mouth(S):
     for s in (-1, 1):                                                         # crust on both edges of the spout. It ends in a nose that hangs over the corner of the lip
         ts = np.append(np.linspace(.05, 1., 8), 1.07); pts = [A + ax * ln * t + up * (.225 - low(t) + .012 * math.sin(9 * t + s) - .085 * (t > 1.01)) for t in ts]; r = np.array([.055, .07, .062, .085, .07, .092, .082, .080, .012]) * .95; q = tube([(p_[0], p_[1], s * .272 * (1 - .26 * t)) for p_, t in zip(pts, ts)], r, 9); q = warp(q, .022, 6, 2); q.c[:, 2] = .50; S.add('molten', put(q.tint()))
     S.add('steel', put(join([box(.03, .30, .02, .003, (R + .12, H - .20, s * .31), rot(z=-20), lit=False) for s in (-1, 1)] + [box(.30, .02, .025, .003, (R + .16, H - .17, s * z), rot(z=28), lit=False) for s in (-1, 1) for z in (.10, .20)]).glow(.35).grime(.6)))
-    # steel: the level pool inside, a little lower than the stream that src/stage/molten.js draws from the root of the spout on
+    # steel: the level pool inside, a little lower than the stream that src/stage/molten.ts draws from the root of the spout on
     y0 = world((A[0], A[1], 0))[1] + .045; top = lambda x: (y0 - ZERO[1] - T[1, 0] * x) / T[1, 1]; rows = []
     for x in np.linspace(IN - .03, -IN + .03, 7): hw = math.sqrt(max((IN - .02) ** 2 - x * x, 1e-4)); rows.append([(x, max(min(top(x), H - .02), .32), z) for z in np.linspace(hw, -hw, 5)])
     S.add('molten', put(sheet(rows)).glow(1.0))

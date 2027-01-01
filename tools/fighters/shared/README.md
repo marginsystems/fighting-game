@@ -1,18 +1,18 @@
 # The file of a fighter
 
-One GLB per fighter in `public/fighters/<who>/`. `src/fighter/create.js` loads it, moves it and draws it:
+One GLB per fighter in `public/fighters/<who>/`. `src/fighter/create.ts` loads it, moves it and draws it:
 
 ```js
-import { skeleton } from './skeleton.js'
-import { createFighter } from '../create.js'
+import { skeleton } from './skeleton.ts'
+import { createFighter } from '../create.ts'
 export const createMako = ({ renderer, quality }) => createFighter({ who: 'mako', url: 'fighters/mako/mako.glb', skeleton, renderer, quality })
 ```
 
 `look` (optional) tunes a material by its name or its kind: `look: { skin: { pores: .85, veins: .0011 }, eyes: { iris: 0x4a6272, iris2: 0x7d6136 }, cloth_top: { fine: 'cloth_knit', depth: .8 }, hair: { tip: [1.2, 1.1, 1] } }`.
 
 ## Body
-- A body of the pack (`Superhero_Male_FullBody`, `Superhero_Female_FullBody`) with its 65 joints as they are: names, parents, places, resting T pose, weights. Metres, y up, in the size of the pack. The loader turns it into the axes of the game and to the size in `skeleton.js` of the fighter.
-- `src/fighter/pack.js` moves those joints. The bare foot stands `sole` metres above the floor (`skeleton.js`), so a shoe goes down to `-sole / size` in the numbers of the pack.
+- A body of the pack (`Superhero_Male_FullBody`, `Superhero_Female_FullBody`) with its 65 joints as they are: names, parents, places, resting T pose, weights. Metres, y up, in the size of the pack. The loader turns it into the axes of the game and to the size in `skeleton.ts` of the fighter.
+- `src/fighter/pack.ts` moves those joints. The bare foot stands `sole` metres above the floor (`skeleton.ts`), so a shoe goes down to `-sole / size` in the numbers of the pack.
 - Up to four weights per vertex. A mesh without a skin sticks to the joint it hangs under.
 - The twist of upper arm, forearm and thigh is spread along the limb by the drawing code. Add no twist joints.
 - Extra joints for everything that swings: `sim_<piece>_<row>_<column>`. Row 0 is the fixed end and hangs under a joint of the body, every next row hangs under the row above it. A braid or a chain has one column and 5 to 9 rows. A piece whose name holds `braid`, `hair`, `tail`, `lock` or `beard` moves like hair, `chain` like steel, everything else like a strap.
@@ -35,6 +35,6 @@ export const createMako = ({ renderer, quality }) => createFighter({ who: 'mako'
 Morph targets on `skin` (also on `teeth` for the jaw, on beard, brows and lashes if they are separate): `blinkL blinkR jaw smile snarl brow_up brow_down cheek_puff mouth_wide lips_tight`, names in `mesh.extras.targetNames`, positions relative. Normals are worked out by the loader.
 
 ## Look at it
-`dev/fighter.html?who=mako` (or `sable`, or `pack` and `packf` for the bare bodies after `bash tools/fighters/shared/fetch.sh`). Pictures: `node tools/shoot.mjs shots/x.jpg --url 'dev/fighter.html?still&who=mako' --js 'shot("face")' --js 'pose("C", 14); shot("body")'`. Views: `body side back front face profile eyes mouth ear chest shoulder arm hand belly legs feet`. `&face=-1` shows the mirrored fighter.
+`dev/fighter.html?who=mako` (or `sable`, or `pack` and `packf` for the bare bodies after `bash tools/fighters/shared/fetch.sh`). Pictures: `node tools/shoot.ts shots/x.jpg --url 'dev/fighter.html?still&who=mako' --js 'shot("face")' --js 'pose("C", 14); shot("body")'`. Views: `body side back front face profile eyes mouth ear chest shoulder arm hand belly legs feet`. `&face=-1` shows the fighter who looks left.
 
 `bones.py` makes the skeleton inside, `details.py` the fine tiles.

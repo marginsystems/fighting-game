@@ -1,0 +1,202 @@
+// @ts-nocheck
+import * as THREE from 'three'
+
+const EDGES = [-5.5, -9, -12.4],
+  HOME = 5.2,
+  LEAST = 0.1
+const STEP = 0.5,
+  STEPS = 128,
+  TURN = [-0.8, -0.6, -0.5, -0.4],
+  UNDER = -0.02,
+  DEEP = -0.1,
+  EYE = 1.2
+export const FLOOR = -0.7
+
+const stepOf = (z, near) => Math.min(STEPS - 1, Math.max(0, Math.floor((near - z) / STEP + 1e-3)))
+
+const zoneOf = (z) => {
+  let e = 0
+  while (e < EDGES.length && z < EDGES[e]) e++
+  return e
+}
+const turnOf = (e, z) => {
+  const near = e ? EDGES[e - 1] : HOME
+  return TURN[e] + 0.08 * Math.min(1, Math.max(0, (near - z) / (near - (EDGES[e] ?? -20))))
+}
+
+export function sorted(ix, keys, many) {
+  const n = keys.length,
+    at = new Uint32Array(many + 1),
+    out = new ix.constructor(ix.length),
+    now = new keys.constructor(n)
+  for (let i = 0; i < n; i++) at[keys[i] + 1]++
+  for (let i = 1; i <= many; i++) at[i] += at[i - 1]
+  for (let i = 0, o = 0; i < n; i++, o += 3) {
+    const j = at[keys[i]]++,
+      q = j * 3
+    now[j] = keys[i]
+    out[q] = ix[o]
+    out[q + 1] = ix[o + 1]
+    out[q + 2] = ix[o + 2]
+  }
+  return { ix: out, keys: now }
+}
+
+function row(g, m, r) {
+  const p = g.attributes.position,
+    d = p.isInterleavedBufferAttribute ? p.data.array : p.array,
+    step = p.isInterleavedBufferAttribute ? p.data.stride : p.itemSize,
+    from = p.offset || 0,
+    k = p.normalized
+      ? 1 / { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 }[d.constructor.name]
+      : 1,
+    e = m.elements,
+    a = e[r] * k,
+    b = e[r + 4] * k,
+    c = e[r + 8] * k,
+    w = e[r + 12],
+    out = new Float32Array(p.count)
+  for (let i = 0, o = from; i < out.length; i++, o += step) out[i] = d[o] * a + d[o + 1] * b + d[o + 2] * c + w
+  return out
+}
+
+export function zones(mesh, fine = true) {
+  const g = mesh.geometry,
+    count = g.attributes.position.count
+  if (!g.index)
+    g.setIndex(
+      new THREE.BufferAttribute(
+        Uint32Array.from({ length: count }, (_, i) => i),
+        1,
+      ),
+    )
+  mesh.updateWorldMatrix(true, false)
+  const [x, y, z] = [0, 1, 2].map((r) => row(g, mesh.matrixWorld, r)),
+    old = g.index.array,
+    n = old.length / 3,
+    keys = new Uint16Array(n),
+    size = TURN.map(() => 0),
+    many = TURN.map(() => 0),
+    faces = TURN.map(() => 0),
+    deep = TURN.map(() => 0),
+    [e0, e1, e2] = EDGES
+  let near = -Infinity
+  if (fine) for (let i = 0; i < z.length; i++) if (z[i] > near) near = z[i]
+  for (let i = 0, o = 0; i < n; i++, o += 3) {
+    const u = old[o],
+      v = old[o + 1],
+      w = old[o + 2],
+      far = Math.min(z[u], z[v], z[w]),
+      high = Math.max(y[u], y[v], y[w]),
+      e =
+        far < e2
+          ? 3
+          : far < e1
+            ? 2
+            : far < e0 || high < UNDER || (high < 0.001 && Math.min(y[u], y[v], y[w]) < DEEP)
+              ? 1
+              : 0
+    many[e]++
+    keys[i] = e * STEPS + (fine ? stepOf(Math.max(z[u], z[v], z[w]), near) : 0)
+    if (far < HOME) {
+      const a = x[v] - x[u],
+        b = y[v] - y[u],
+        c = z[v] - z[u],
+        d = x[w] - x[u],
+        f = y[w] - y[u],
+        h = z[w] - z[u],
+        way = Math.max(1, HOME - far),
+        X = b * h - c * f,
+        Y = c * d - a * h,
+        Z = a * f - b * d
+      size[e] += Math.sqrt(X * X + Y * Y + Z * Z) / 2 / way / way
+      const seen = Math.max(0, Y * (EYE - y[u]) + Z * (HOME - z[u]) - X * x[u]) / way / way / way
+      faces[e] += seen
+      deep[e] += seen * far
+    }
+  }
+  const goes = [0, 1, 2, 3]
+  for (let e = 0, has = many.filter(Boolean).length; e < 4 && has > 1; e++)
+    if (many[e] && size[e] < LEAST) {
+      let to = e + 1
+      while (to < 4 && !many[to]) to++
+      if (to > 3) {
+        to = e - 1
+        while (!many[to]) to--
+      }
+      many[to] += many[e]
+      size[to] += size[e]
+      faces[to] += faces[e]
+      deep[to] += deep[e]
+      many[e] = 0
+      has--
+      for (let k = 0; k < 4; k++) if (goes[k] === e) goes[k] = to
+    }
+  for (let i = 0; i < n; i++) keys[i] = goes[keys[i] >> 7] * STEPS + (keys[i] & 127)
+  const live = [0, 1, 2, 3].filter((e) => many[e]),
+    at = (e) => turnOf(e, faces[e] ? deep[e] / faces[e] : -20)
+  mesh.renderOrder = at(live[0])
+  old.set(sorted(old, keys, 4 * STEPS).ix)
+  if (live.length < 2) return []
+  if (!g.boundingSphere) g.computeBoundingSphere()
+  let from = 0
+  return live
+    .map((e, k) => {
+      const one = k ? mesh.clone() : mesh,
+        own = new THREE.BufferGeometry()
+      for (const name in g.attributes) own.setAttribute(name, g.attributes[name])
+      own.setIndex(g.index)
+      own.setDrawRange(from * 3, many[e] * 3)
+      own.boundingSphere = g.boundingSphere
+      from += many[e]
+      one.geometry = own
+      one.renderOrder = at(e)
+      if (k) {
+        one.updateMatrix()
+        one.matrixAutoUpdate = false
+        one.onBeforeRender = mesh.onBeforeRender
+        mesh.parent.add(one)
+      }
+      return one
+    })
+    .slice(1)
+}
+
+export function turn(mesh, z) {
+  mesh.renderOrder = turnOf(zoneOf(z), z)
+}
+
+const solid = (o) => o.isMesh && !o.isInstancedMesh && !o.material.transparent && o.material.depthWrite
+export function arrange({ ground, still, moving = [] }) {
+  const parts = still.flatMap((s) => s.children.filter((o) => solid(o) && o !== ground)),
+    at = new THREE.Vector3()
+  ground.renderOrder = FLOOR
+  for (const m of moving)
+    m.traverse((o) => {
+      if (solid(o) && !parts.includes(o)) turn(o, o.getWorldPosition(at).z)
+    })
+  for (const o of parts) zones(o)
+}
+
+const ROWS = [-6, -9]
+export function inRows(all, deep) {
+  const out = []
+  for (const i of [...all].sort((a, b) => deep(b) - deep(a))) {
+    const r = ROWS.filter((z) => deep(i) < z).length
+    ;(out[r] ||= []).push(i)
+  }
+  return out.filter(Boolean).map((mine) => ({ mine, z: deep(mine[mine.length - 1]) }))
+}
+
+export function frontFirst(g) {
+  const p = g.attributes.position.array,
+    ix = g.index.array,
+    n = ix.length / 3,
+    keys = new Uint8Array(n)
+  for (let i = 0, o = 0; i < n; i++, o += 3)
+    keys[i] = Math.min(
+      63,
+      Math.max(0, 32 - Math.max(p[ix[o] * 3 + 2], p[ix[o + 1] * 3 + 2], p[ix[o + 2] * 3 + 2]) / 0.03),
+    )
+  ix.set(sorted(ix, keys, 64).ix)
+}

@@ -1,6 +1,6 @@
 """Works out the flames of the stage: a small fluid simulation of burning gas, drawn as a flip-book that runs in a loop.
   python3 tools/stage/fire.py [out=public/stage/tex/fire.webp] [only=wide,tongue] [cells=1.0] [look=folder]     needs numpy, scipy, numba, pillow. Ten minutes on four cores; cells=.5 is a quick look
-Two fires: wide (a bed of burning gas, 1.1 m across, in a picture of 1.5 m) and tongue (one flame over a vent). The numbers of the book stand in src/stage/fire.json, which this program writes and src/stage/fire.js reads.
+Two fires: wide (a bed of burning gas, 1.1 m across, in a picture of 1.5 m) and tongue (one flame over a vent). The numbers of the book stand in src/stage/fire.json, which this program writes and src/stage/fire.ts reads.
 The picture is grey: how bright the fire is, stored as a square root. Under the pictures of a fire stand small ones that say how far the fire moves until the next picture, to the right and up, so that slow motion stays smooth."""
 import json, os, sys, time
 import numpy as np

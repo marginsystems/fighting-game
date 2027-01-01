@@ -148,7 +148,7 @@ COUNT = 24
 THICK, DARK, WHITE = 40, 80, 1.5
 
 
-def window(i): return .30 + .62 * (i / (COUNT - 1)) ** .68      # early pictures are drawn closer, so that they use their whole place. src/fx/smoke.js has the same line
+def window(i): return .30 + .62 * (i / (COUNT - 1)) ** .68      # early pictures are drawn closer, so that they use their whole place. src/fx/smoke.ts has the same line
 
 
 @njit(parallel=True, fastmath=True, cache=True)

@@ -1,5 +1,5 @@
 {
-  "about": "Dimension sheet of the crane in front: metres. The bridge runs along z on its own rails, the trolley along x on the bridge, the hook hangs from the trolley. Read by crane.js, tools/stage/crane.py and tools/stage/clearance_furnace_crane.py. Change numbers here only.",
+  "about": "Dimension sheet of the crane in front: metres. The bridge runs along z on its own rails, the trolley along x on the bridge, the hook hangs from the trolley. Read by crane.ts, tools/stage/crane.py and tools/stage/clearance_furnace_crane.py. Change numbers here only.",
   "runway": { "x": 8.52, "y": 7.42 },
   "bridge": { "z": 0.95, "low": 6.72, "high": 7.38, "end": 8.2 },
   "trolley": { "y": 7.49, "half": [1.0, 1.02], "top": 0.68, "sheave": -0.35 },

@@ -1,4 +1,4 @@
-"""Her short hair: a thin sheet over the skin that shows the game where to grow it (src/fighter/shared/hair.js). It covers the shaved side, and as a narrow band the end of the long hair at her neck, where fine short hairs stand
+"""Her short hair: a thin sheet over the skin that shows the game where to grow it (src/fighter/shared/hair.ts). It covers the shaved side, and as a narrow band the end of the long hair at her neck, where fine short hairs stand
 below it. The sheet is never drawn itself, low quality shows the painted hair on the skin. The loader reads two things: hair grows where the picture is solid, and the middle size of the separate pieces gives its length.
 One sheet alone would get the hair of a whole head, so a few specks lie beside it and bring it down to three to five millimetres. Run after head.py and hair.py."""
 import trimesh

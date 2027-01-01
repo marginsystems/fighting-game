@@ -1,6 +1,6 @@
 """The furnace on the right: riveted front with buckstays, brick arch, a deep glowing chamber with a bath of steel, and a lifting door on chains with a counterweight.
 All dimensions of the moving parts come from src/stage/furnace.json, in the furnace's own frame: zero = middle of the door opening, x right, y up, z out to the hall.
-Nodes: furnace_door and furnace_weight slide along y, furnace_shaft turns around x, furnace_chain and furnace_chain_b are links that src/stage/furnace.js moves on and cuts to length."""
+Nodes: furnace_door and furnace_weight slide along y, furnace_shaft turns around x, furnace_chain and furnace_chain_b are links that src/stage/furnace.ts moves on and cuts to length."""
 import json, math, os
 import numpy as np
 import kit as K
@@ -185,7 +185,7 @@ def pipes(S):
     P(S, 'steel', box(.62, .42, .03, .006, (2.22, -.12, .12)).grime(.3), box(.05, .05, .14, .004, (2.0, -.12, .05), lit=False)); [P(S, k, m) for x, r in ((2.05, .085), (2.25, .085), (2.42, .06)) for k, m in gauge((x, -.06, .1355), r).items()]
     P(S, 'steel', *[tube([(x, -.15, .145), (x, -.30, .15), (x - .06, -.42, .15), (x - .06, -.56, .40)], .008, 5, round_=.04) for x in (2.05, 2.25, 2.42)])
     for x, y in ((1.96, .98), (-1.50, -1.25)): P(S, 'steel', lathe([(.036, .0), (.036, .05), (.05, .06), (.095, .06), (.105, .05), (.105, 0)], 18, (x, y, .004), rot(x=90)).grime(.4)); P(S, 'molten', cyl(.037, .01, 12, .001, (x, y, .02), rot(x=90)).glow(.62).wet(1))   # peep holes
-    # platform in front of the sill, steps at its right end. The finisher stands on it: its top is DECK in src/cinema/furnace.js, .35 over the fighting floor
+    # platform in front of the sill, steps at its right end. The finisher stands on it: its top is DECK in src/cinema/furnace.ts, .35 over the fighting floor
     y = -HT - .36; x0, x1, z0, z1 = -1.16, 2.35, .46, 1.46; P(S, 'tread', box(x1 - x0, .026, z1 - z0, .004, ((x0 + x1) / 2, y, (z0 + z1) / 2)).tint(.2).grime(.62), density=1.4); P(S, 'steel', box(x1 - x0, .14, .012, .003, ((x0 + x1) / 2, y - .075, z1 + .006)).grime(.45), bolts([(x, y - .075, z1 + .012) for x in np.arange(x0 + .12, x1, .54)], (0, 0, 1), .016, .012))
     P(S, 'steel', *[beam((x0, y - .125, q), (x1, y - .125, q), .10, .20, .012).grime(.35) for q in (z0 + .06, z1 - .07)], *[beam((x, GND, q), (x, y - .23, q), .10, .10, .010, up=(0, 0, 1), lit=False).grime(.4) for x in (x0 + .1, .6, x1 - .1) for q in (z0 + .06, z1 - .07)])
     n = 4; dy = (y - GND) / n; P(S, 'tread', *[box(.27, .02, .92, .003, (x1 + .14 + (i - 1) * .25, y - i * dy, (z0 + z1) / 2), lit=False).grime(.3) for i in range(1, n)])

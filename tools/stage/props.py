@@ -116,7 +116,7 @@ def build(S, sheets=True):
     out = []
     for c in PLACE:
         n, x, z, t, y = c[:5]; m = lib[n, kept(c)].move((x, y, z), K.rot(y=t)); m.c[:, 1] = K.rng.random(); h = m.p[:, 1] - y; m.c[:, 0] = np.clip(.5 - h * 1.2, 0, .5); out.append(m)
-        if n == 'barrel_stove': inside = seen_from_axis(m, x, z); m.c[inside, 2] = np.clip((.80 - h[inside]) * 1.1, 0, .46); m.c[:, 0] = np.clip(.62 + .9 * np.clip(h - .60, 0, .26) + .6 * noise(m.p, 5.), 0, .95)          # the fire in it (flames.js) keeps its wall red and has blackened the rest
+        if n == 'barrel_stove': inside = seen_from_axis(m, x, z); m.c[inside, 2] = np.clip((.80 - h[inside]) * 1.1, 0, .46); m.c[:, 0] = np.clip(.62 + .9 * np.clip(h - .60, 0, .26) + .6 * noise(m.p, 5.), 0, .95)          # the fire in it (flames.ts) keeps its wall red and has blackened the rest
     S.add('props', *out)
     if sheets: os.makedirs(f'{K.CACHE}/tex', exist_ok=True); [im.save(f'{K.CACHE}/tex/props_{k}.png') for im, k in zip(pics, ('colour', 'normal', 'arm'))]
     S.lamp('fire', 'point', (FIRE[0], LOW + 1.05, FIRE[1]), (1, .42, .12), 130, 'hot', size=.15); return {f'{n} {keep}': len(m.f) for (n, keep), m in lib.items()}

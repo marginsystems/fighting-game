@@ -1,5 +1,5 @@
 """Listens to finished mixes with numbers: peak, loudness, and what every kind of moment reaches.
-python mixcheck.py match.wav [--sheet out.png]      match.json beside it, the list of events from render.mjs, is read if it is there"""
+python mixcheck.py match.wav [--sheet out.png]      match.json beside it, the list of events from render.ts, is read if it is there"""
 import json, os, sys
 from dsp import *
 from check import sheet

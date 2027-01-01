@@ -308,8 +308,8 @@ def follow(p, w):
 
 @functools.lru_cache(None)
 def fist():
-    """how far the three joints of each finger close in the shape `fist` of src/anim/hands.js, in radians: {finger: (first, second, third)}"""
-    s = open(os.path.join(C.ROOT, 'src', 'anim', 'hands.js')).read(); q = np.array(re.findall(r'-?\d*\.?\d+', re.search(r'\bfist: \[(.+?)\]\]', s).group(1)), float).reshape(15, 4); return {f: 2 * np.arccos(np.abs(q[3 + 3 * i:6 + 3 * i, 3])) for i, f in enumerate(FOUR)}
+    """how far the three joints of each finger close in the shape `fist` of src/anim/hands.ts, in radians: {finger: (first, second, third)}"""
+    s = open(os.path.join(C.ROOT, 'src', 'anim', 'hands.ts')).read(); q = np.array(re.findall(r'-?\d*\.?\d+', re.search(r'\bfist: \[(.+?)\],?\s*\]', s, re.S).group(1)), float).reshape(15, 4); return {f: 2 * np.arccos(np.abs(q[3 + 3 * i:6 + 3 * i, 3])) for i, f in enumerate(FOUR)}
 
 
 def clench(v, w):

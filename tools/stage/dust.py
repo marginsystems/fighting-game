@@ -2,7 +2,7 @@
   python3 tools/stage/dust.py [out=public/stage/tex/dust.webp] [only=fall|steam] [cells=1.0] [look=folder] [kept=folder]     needs numpy, scipy, numba, pillow. A quarter of an hour on four cores; cells=.5 is a quick look
 fall: dust from a beam after a slam. Grains fall by themselves, pull the air along and leave fine dust behind, which rolls up, spreads on the floor and thins out. Plays once.
 steam: leaves a hot grate in gusts, rises, curls and is gone where it has mixed with dry air. Runs in a loop.
-Every picture holds how thick the cloud is (as a square root), at half size how much light gets in from the side and from above, at quarter size how far it moves until the next picture. The numbers of the book stand in src/stage/dust.json, which this program writes and src/stage/air.js reads.
+Every picture holds how thick the cloud is (as a square root), at half size how much light gets in from the side and from above, at quarter size how far it moves until the next picture. The numbers of the book stand in src/stage/dust.json, which this program writes and src/stage/air.ts reads.
 look= keeps the finished clouds, kept= writes the book from them again without working them out."""
 import json, os, sys, time
 import numpy as np

@@ -57,7 +57,7 @@ A solo result offers a drill or the lesson list. **Find opponent** on the same s
 
 ## Run it
 
-You need Node 20.19 or later.
+You need Node 22.18 or later: it runs the TypeScript files of the tests and tools as they are.
 
 ```bash
 npm install
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5251. `npm test` runs the rules without a browser, `npm run build` writes the finished page to `dist`.
+Open http://localhost:5251. `npm run check` runs types, lint, format and tests, `npm test` only the tests (no browser needed), `npm run build` writes the finished page to `dist`.
 
 The [download](https://github.com/marginsystems/fighting-game/releases/latest) is already built: unzip it, run `npx serve` in the folder and open the address it prints.
 
@@ -83,11 +83,11 @@ The source build includes Dawn Mage alongside the free Sable and Mako rigs. Her 
 
 - **The rules run by themselves.** `src/sim` counts 60 steps a second, knows nothing about drawing and gives the same fight for the same keys, so a match can be replayed from its inputs and the computer can play thousands of rounds against itself in the tests. That is how both fighters are balanced.
 - **Hit stop.** A blow that lands freezes both fighters for 4 to 12 steps. Camera, sparks and cloth go on, and the body that was hit already gives way inside the stop.
-- **Bodies meet.** Every limb has a chain of balls. When two bodies touch they step apart in the same picture, and a blow that lands closes the last gap, so the fist is on the jaw in the picture that freezes ([src/anim/mocap/apart.js](src/anim/mocap/apart.js)).
+- **Bodies meet.** Every limb has a chain of balls. When two bodies touch they step apart in the same picture, and a blow that lands closes the last gap, so the fist is on the jaw in the picture that freezes ([src/anim/mocap/apart.ts](src/anim/mocap/apart.ts)).
 - **Bullet time** slows the clock of the rules, not the picture: everything keeps its 60 pictures a second.
 - **Light.** The hall is lit by light baked in Blender, the bounced light of every lamp, the molten steel and the furnace. The fighters read it from a field of light that knows for every 20 cm what arrives from six sides, so a face is lit by the steel that pours beside it and a back by the cold window. Three lamps throw real shadows, sharp at the foot and softer with distance, and four quick lamps follow the sparks.
-- **Feet stand.** Every recorded step is read once to find where a sole stands. In the game the legs bend by the last centimetre, so nobody floats or sinks ([src/anim/mocap/feet.js](src/anim/mocap/feet.js)).
-- **The last blow again.** The poses of the last seconds are kept, so a knock-out can run once more in bullet time from other places, with Dawn Mage too ([src/cinema/again.js](src/cinema/again.js)).
+- **Feet stand.** Every recorded step is read once to find where a sole stands. In the game the legs bend by the last centimetre, so nobody floats or sinks ([src/anim/mocap/feet.ts](src/anim/mocap/feet.ts)).
+- **The last blow again.** The poses of the last seconds are kept, so a knock-out can run once more in bullet time from other places, with Dawn Mage too ([src/cinema/again.ts](src/cinema/again.ts)).
 - **One pass for the floor.** The wet steel mirrors the hall from a second picture whose near plane lies in the floor.
 
 The Three.js parts of this come from our free [Three.js skills](https://github.com/marginsystems/threejs-game-rendering) for AI agents: light field, wet ground, film camera and character animation.

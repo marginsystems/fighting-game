@@ -11,7 +11,7 @@ TEX = os.path.join(CACHE, 'tex')
 BONES, IX = joints()
 # picture quality (WebP) and largest size, by material and kind
 QUALITY = {'colour': 84, 'normal': 86, 'orm': 80, 'mask': 74, 'skin_colour': 88, 'skin_normal': 87, 'skin_head_colour': 88, 'skin_head_normal': 87}
-SIZE = {'skin_orm': 2048, 'skin_mask': 1024, 'skin_head_orm': 2048, 'skin_head_mask': 1024, 'leather_boots_orm': 1024, 'cloth_trousers_orm': 1024}          # 1024 is the least that check_glb.py takes; the game makes the small ones smaller still, see src/fighter/mako/index.js
+SIZE = {'skin_orm': 2048, 'skin_mask': 1024, 'skin_head_orm': 2048, 'skin_head_mask': 1024, 'leather_boots_orm': 1024, 'cloth_trousers_orm': 1024}          # 1024 is the least that check_glb.py takes; the game makes the small ones smaller still, see src/fighter/mako/index.ts
 SHINE = {'skin': dict(roughness=1, metal=0), 'eyes': dict(roughness=1, metal=0), 'teeth': dict(roughness=1, metal=0)}
 CUTOUT = ('hair_',)          # materials whose colour picture carries an outline
 

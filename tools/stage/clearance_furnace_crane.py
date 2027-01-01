@@ -96,7 +96,7 @@ def door():
     down = -up; at = np.array([F.WX, D['weight']['y'], D['weight']['z']]); W = W + at; del still['chain of the weight']; still['door, both on their way'] = (np.concatenate([A, A + up]), np.concatenate([am, am]))
     for k, (B, bm) in still.items():
         d, i, j = closest(W, down, B); clock(); report('counterweight / ' + k + ', whole travel', d, .003, 'more than 60 mm everywhere' if i is None else '%s against %s at %s' % (wm[i], bm[j], place(B[j].mean(0))))
-    # chains: they hang still in shape. In the game both meshes only ever move up, by 0 to 2 links, and start again (run() in src/stage/furnace.js folds every travel, up or down, into that range):
+    # chains: they hang still in shape. In the game both meshes only ever move up, by 0 to 2 links, and start again (run() in src/stage/furnace.ts folds every travel, up or down, into that range):
     # so both are swept upwards, and `way` only names the chain in the report
     for name, way in (('furnace_chain', 1), ('furnace_chain_b', -1)):
         q = links(S, name)
@@ -113,7 +113,7 @@ def points(T, step):
 
 
 def links(S, name):
-    """A chain as src/stage/furnace.js moves it: up by one link, then the same without the link that has reached the wheel."""
+    """A chain as src/stage/furnace.ts moves it: up by one link, then the same without the link that has reached the wheel."""
     Q, _ = triangles(S, name); n = round((D['chain']['top'] - D['chain']['doorEnd' if name == 'furnace_chain' else 'weightEnd']) / F.PITCH); return [Q, Q[len(Q) // n:] + [0, F.PITCH, 0]]
 
 
@@ -154,7 +154,7 @@ def crane():
         g = np.linalg.norm(np.maximum(np.maximum(Q.min(1) - hi, lo - Q.max(1)), 0), axis=1); return g.min(), g.argmin()
     lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); lo, hi = lo + [R['x'][0], E['trolley']['y'], R['z'][0]], hi + [R['x'][1], E['trolley']['y'], R['z'][1]]
     for k, (Q, qm) in house.items(): d, j = boxes(T, lo, hi, small(Q)); report('trolley / ' + k + ', whole range', d, .05, 'within the box x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f' % (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
-    # the hook block: it leans with the ropes and turns around its own axis, so its reach is a ring; swing as far as crane.js allows at each height
+    # the hook block: it leans with the ropes and turns around its own axis, so its reach is a ring; swing as far as crane.ts allows at each height
     r = np.hypot(Hk[..., 0], Hk[..., 2]).max(); y0, y1 = Hk[..., 1].min(), Hk[..., 1].max(); piv = E['trolley']['y'] + E['trolley']['sheave']; worst = {}
     still = {k: small(q[0]) for k, q in house.items() if k != 'its own runway'}; mine = {'bridge with its cable': small(B), 'trolley': small(T + [0, E['trolley']['y'], 0])}; steps = np.linspace(*R['y'], 28)
     for y, y2 in zip(steps[:-1], steps[1:]):

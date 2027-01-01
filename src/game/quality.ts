@@ -1,0 +1,164 @@
+// @ts-nocheck
+const SLOW = 1 / 55,
+  FINE = 1 / 58.5,
+  STEP = 0.9,
+  LEAST = 0.5,
+  REST = 20,
+  LOOK = 12,
+  CRAWL = 1 / 40,
+  FEW = 10,
+  STOP = 0.05
+
+export function createQuality(apply, { sample = 45, told = () => {}, weak = () => {} } = {}) {
+  let k = 1,
+    fixed = null,
+    times = [],
+    rest = REST,
+    slow = 0,
+    calm = 0,
+    room = 12,
+    trial = false,
+    last = 0,
+    useless = 0,
+    good = 1,
+    back = 0,
+    sleep = 0,
+    young = 0,
+    spoken = false,
+    given = false,
+    look = LOOK,
+    bare = [],
+    pace = 0,
+    dull = 0,
+    sum = 0,
+    crawls = false
+  const empty = () => {
+    times = []
+    dull = sum = 0
+  }
+  const set = (to) => {
+    to = Math.round(Math.max(LEAST, Math.min(1, to)) * 1000) / 1000
+    empty()
+    slow = calm = 0
+    rest = trial ? 4 : crawls ? 5 : REST
+    if (to === k) return false
+    k = to
+    apply(k)
+    return true
+  }
+  const mean = () => {
+    const s = times.map((t) => (crawls ? t : Math.min(t, STOP))).sort((a, b) => a - b),
+      n = Math.ceil(s.length * (crawls ? 0.75 : 0.92))
+    let all = 0
+    for (let i = 0; i < n; i++) all += s[i]
+    empty()
+    return all / n
+  }
+  const tell = (time) => {
+    if (!given && time > 1 / 45) {
+      given = true
+      weak()
+    }
+  }
+  return {
+    get k() {
+      return k
+    },
+    get auto() {
+      return fixed == null
+    },
+    get looking() {
+      return look > 0
+    },
+    choose(choice) {
+      fixed = choice === 'auto' || choice === 'light' ? null : choice === 'full' ? 1 : Number(choice) || 1
+      trial = false
+      last = useless = sleep = back = young = 0
+      good = 1
+      room = 12
+      set(fixed ?? 1)
+    },
+    tick(real, free = true, busy = false) {
+      if (look > 0) {
+        look--
+        if (real > 0) bare.push(real)
+        if (!look && bare.length > 5) pace = bare.sort((a, b) => a - b)[2]
+        return
+      }
+      if (fixed != null || !(real > 0)) return
+      if (busy) {
+        empty()
+        slow = 0
+        crawls = false
+        rest = Math.max(rest, REST)
+        return
+      }
+      if (back && free) {
+        const to = back
+        back = 0
+        set(to)
+        return
+      }
+      if (young > 0) young--
+      if (sleep > 0) {
+        sleep--
+        return
+      }
+      if (rest > 0) {
+        rest--
+        return
+      }
+      times.push(Math.min(real, 1))
+      sum += real
+      if (real > CRAWL) dull++
+      crawls = dull >= FEW && dull > times.length * 0.8
+      if (times.length < (trial ? 10 : sample) && !(crawls && sum >= sample / 60)) return
+      const time = mean()
+      if (time > Math.max(SLOW, pace * 1.12)) {
+        calm = 0
+        if (trial) {
+          trial = false
+          room = Math.min(160, room * 2)
+          last = 0
+          set(k * STEP)
+          return
+        }
+        if (++slow < 2) return
+        if (last && time > last * 0.95) {
+          if (++useless >= 2 && k <= LEAST) {
+            useless = 0
+            last = 0
+            sleep = 7200
+            back = good
+            tell(time)
+            return
+          }
+        } else {
+          useless = 0
+          good = k
+        }
+        if (young > 0) {
+          young = 0
+          room = Math.min(160, room * 2)
+        }
+        last = time
+        if (k <= LEAST) tell(time)
+        set(k * STEP ** (time > 1 / 25 ? 3 : time > 1 / 40 ? 2 : 1))
+      } else if (time < Math.max(FINE, pace * 1.05)) {
+        if (k < 1 && !spoken) {
+          spoken = true
+          told(k)
+        }
+        slow = 0
+        useless = 0
+        last = 0
+        trial = false
+        if (k < 1 && ++calm >= room && free) {
+          trial = true
+          young = 1500
+          set(k / STEP)
+        }
+      } else slow = 0
+    },
+  }
+}

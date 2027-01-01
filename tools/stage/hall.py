@@ -31,7 +31,7 @@ def floor(S):
         # what splashed on the far wall froze there and glows on. From the place of the fight one looks under the bars at just this
         m = grid((a, SLAG - .02, c + .014), (dx, 0, 0), (0, -SLAG - .03, 0), 24, 3).dots(); h = (m.p[:, 1] - SLAG) / -SLAG; e = noise(m.p + a + 1, 2.6, 3); m.p[:, 2] += .010 * noise(m.p + 3, 9.0, 2) + .035 * (1 - h) ** 2; m.c[:, 2] = np.clip(.70 - .16 * h + .46 * e, .18, .80); S.add('molten', m)
         S.lamp(f'grate_{a:.0f}', 'area', ((a + b) / 2, SLAG + .05, (c + d) / 2), (1, .46, .16), 150, 'hot', aim_=((a + b) / 2, 5, (c + d) / 2), wide=(dx * .95, dz * .9))
-    # tram rails sunk into the plates, they lead the eye to the pour. The floor and the bridge draw them themselves (src/stage/track.js), only their bolts are built
+    # tram rails sunk into the plates, they lead the eye to the pour. The floor and the bridge draw them themselves (src/stage/track.ts), only their bolts are built
     for s in (-1, 1): rng.random(6); S.add('steel', bolts([(s * (GAUGE + .085), .001, z) for z in np.arange(ZB - 2.6, ZF, .62)], (0, 1, 0), .017, .007))          # six numbers for the two bars that lay here once: everything built after them stays as it was
     S.nodes['static']['parts'].setdefault('black', [])                         # the order of the materials decides who lies where in the light map: black comes before yellow and paint
     # edge of the platform: channel, worn yellow nosing, brackets
@@ -209,7 +209,7 @@ def small_lamps(S):
 
 
 def work_light(S):
-    """The floodlight on the walkway, behind the great wheel. Only the lamp itself: its light goes through turning spokes, so the page makes it (src/stage/flood.js) and not the bake."""
+    """The floodlight on the walkway, behind the great wheel. Only the lamp itself: its light goes through turning spokes, so the page makes it (src/stage/flood.ts) and not the bake."""
     dice = rng.bit_generator.state                                             # everything built after it keeps its random numbers, and with them its light map
     at = np.array(L['flood']['at'], float); d = np.array(L['gears']['list'][0]['at']) - at; d /= np.linalg.norm(d); T = np.stack([np.cross(-d, (0, 0, 1)), -d, (0, 0, 0)], 1); T[:, 0] /= np.linalg.norm(T[:, 0]); T[:, 2] = np.cross(T[:, 0], T[:, 1])
     x, y, z = at; front = L['walk']['z'] + L['walk']['deep'] / 2; side = .262

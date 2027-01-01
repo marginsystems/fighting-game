@@ -1,5 +1,5 @@
 {
-  "about": "Dimension sheet of the furnace door and its lift: metres and radians in the furnace's own frame (zero = middle of the closed door opening, x right, y up, z out to the hall). Read by furnace.js, tools/stage/furnace.py and tools/stage/clearance_furnace_crane.py. Change numbers here only.",
+  "about": "Dimension sheet of the furnace door and its lift: metres and radians in the furnace's own frame (zero = middle of the closed door opening, x right, y up, z out to the hall). Read by furnace.ts, tools/stage/furnace.py and tools/stage/clearance_furnace_crane.py. Change numbers here only.",
   "opening": { "rise": 0.17, "brick": 0.335, "brickOut": 0.078 },
   "door": { "half": 1.235, "low": -1.045, "high": 1.15, "back": 0.2, "lining": 0.105, "shoe": 1.41, "lug": 0.8, "pin": 1.31, "over": 1.03, "sway": 0.008 },
   "guide": { "web": 1.466, "webDeep": 0.15, "lip": 1.436, "lipZ": 0.345, "wall": 0.022 },

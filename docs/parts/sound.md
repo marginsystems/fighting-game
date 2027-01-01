@@ -1,6 +1,6 @@
 # Sound and music
 
-You make everything one hears: `src/audio/`, `public/audio/`, `tools/audio/`, with the calls listed in `docs/PLAN.md` under Sound. It listens to the events in `src/events.js`. Read `docs/WORKING.md` first and follow it: skills, checklist, PRs, clock.
+You make everything one hears: `src/audio/`, `public/audio/`, `tools/audio/`, with the calls listed in `docs/PLAN.md` under Sound. It listens to the events in `src/events.ts`. Read `docs/WORKING.md` first and follow it: skills, checklist, PRs, clock.
 
 - **Hits you feel:** air of the limb, contact (skin, leather or steel, by fighter and place), bone or crack for heavy ones, a deep body, the tail of the hall. Light, solid, heavy, crushing, blocked and parried are clearly different; at least six variations each. The loudest moment is a crushing blow, and everything else steps back for it.
 - **Bodies:** steps by weight and floor (steel plate, puddle, grate), boots, falls, slams, wall, the chain, the blades.

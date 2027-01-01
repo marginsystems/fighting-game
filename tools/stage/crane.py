@@ -1,6 +1,6 @@
 """The overhead crane in front: runway rails on brackets, bridge girders with end trucks, a trolley with rope drum, and the big hook with its sheave block.
 All dimensions that move come from src/stage/crane.json. The whole crane stays under the lower chords of the roof trusses (y 8.36) and inside the columns.
-Nodes: crane_bridge (moves along z), crane_trolley (moves along x and z, zero = height of its rails), crane_hook (zero = the inside of the hook, where something hangs). The ropes between them are drawn by src/stage/crane.js."""
+Nodes: crane_bridge (moves along z), crane_trolley (moves along x and z, zero = height of its rails), crane_hook (zero = the inside of the hook, where something hangs). The ropes between them are drawn by src/stage/crane.ts."""
 import json, math, os
 import numpy as np
 from scipy.interpolate import CubicSpline

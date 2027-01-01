@@ -1,6 +1,6 @@
 """Reads the Quaternius bodies and clips and writes what the game needs from them:
-  src/fighter/<who>/skeleton.js   where every joint sits in the rest pose, at the fighter's real size
-  src/anim/hands.js               the hands (fist, grip, pinch, loose ...) taken from the clips
+  src/fighter/<who>/skeleton.ts   where every joint sits in the rest pose, at the fighter's real size
+  src/anim/hands.ts               the hands (fist, grip, pinch, loose ...) taken from the clips
 Run: uv run --with numpy python tools/anim/pack.py"""
 import json, os, struct
 import numpy as np
@@ -19,7 +19,7 @@ def inv(q): return np.array([-q[0], -q[1], -q[2], q[3]])
 def turn(q, v): u = np.asarray(q[:3]); v = np.asarray(v, float); return v + 2 * np.cross(u, np.cross(u, v) + q[3] * v)
 def basis(x, y, z):
     m = np.stack([x, y, z], 1); K = np.array([[m[0, 0] - m[1, 1] - m[2, 2], 0, 0, 0], [m[0, 1] + m[1, 0], m[1, 1] - m[0, 0] - m[2, 2], 0, 0], [m[0, 2] + m[2, 0], m[1, 2] + m[2, 1], m[2, 2] - m[0, 0] - m[1, 1], 0], [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m.trace()]]) / 3; w, v = np.linalg.eigh(K); return v[:, -1]
-def limb(down, z): y = -np.asarray(down) / np.linalg.norm(down); x = np.cross(y, z); x /= np.linalg.norm(x); return basis(x, y, np.cross(x, y))      # the same as qlimb in src/math.js
+def limb(down, z): y = -np.asarray(down) / np.linalg.norm(down); x = np.cross(y, z); x /= np.linalg.norm(x); return basis(x, y, np.cross(x, y))      # the same as qlimb in src/math.ts
 
 
 # the pack looks along +z with its right hand at -x; a fighter looks along +x with the right hand at +z
@@ -41,16 +41,16 @@ FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky']; UP = np.array([0, 1., 0
 num = lambda v, n=4: '[' + ', '.join(('%.*f' % (n, x)).rstrip('0').rstrip('.').replace('-0.', '-.').replace('0.', '.', 1) if abs(x) < 1 else ('%.*f' % (n, x)).rstrip('0').rstrip('.') for x in (np.round(np.asarray(v, float), n) + 0.)) + ']'
 
 
-def skeleton(who, body, tall, sole, line):
+def skeleton(who, body, tall, sole):
     j, b = gltf(f'{PACKS}/bodies/body/{body}.gltf'); R = rest(j); top = max(read(j, b, p['attributes']['POSITION'])[:, 1].max() for m in j['meshes'] for p in m['primitives']); k = tall / top; P = lambda n: R[n][0]; d = lambda a, c: (P(a) - P(c)) * k
-    hand = limb(turn(R['hand_r'][1], UP), UP); out = [f'// {line}', "import { human } from '../skeleton.js'", '// Made by tools/anim/pack.py from the pack body: metres at real size, right side. size: real size over pack size. sole: thickness of the sole under the bare foot.', 'export const skeleton = human({']
+    hand = limb(turn(R['hand_r'][1], UP), UP); out = ["import { human } from '../skeleton.ts'", 'export const skeleton = human({']
     size = lambda a, c: float(np.linalg.norm(d(a, c)))
     out.append(f"  size: {k:.5f}, sole: {sole}, root: {P('pelvis')[1] * k:.4f}, ankle: {P('foot_r')[1] * k:.4f},")
     out.append('  ' + ', '.join(f'{n}: {num(d(a, c))}' for n, a, c in (('waist', 'spine_01', 'pelvis'), ('spine', 'spine_02', 'spine_01'), ('chest', 'spine_03', 'spine_02'), ('neck', 'neck_01', 'spine_03'), ('head', 'Head', 'neck_01'))) + ',')
     out.append(f"  collar: {num(d('clavicle_r', 'spine_03'))}, shoulder: {num(d('upperarm_r', 'clavicle_r'))}, arm: {size('lowerarm_r', 'upperarm_r'):.4f}, fore: {size('hand_r', 'lowerarm_r'):.4f},")
     out.append(f"  hip: {num(d('thigh_r', 'pelvis'))}, thigh: {size('calf_r', 'thigh_r'):.4f}, shin: {size('foot_r', 'calf_r'):.4f}, toe: {num(d('ball_r', 'foot_r'))},")
     out.append('  hand: { ' + ', '.join(f"{f}: [{', '.join(num(turn(inv(hand), d(f'{f}_0{i}_r', 'hand_r' if i == 1 else f'{f}_0{i - 1}_r'))) for i in (1, 2, 3))}]" for f in FINGERS) + ' },'); out.append('})')
-    open(f'{ROOT}/src/fighter/{who}/skeleton.js', 'w').write('\n'.join(out) + '\n')
+    open(f'{ROOT}/src/fighter/{who}/skeleton.ts', 'w').write('\n'.join(out) + '\n')
     even = max(np.abs(P(n) * [1, 1, -1] - P(n[:-2] + '_l')).max() for n in R if n.endswith('_r')); print(who, 'size %.4f' % k, 'left and right differ by %.4f' % even); return R
 
 
@@ -70,8 +70,8 @@ def hands(R):
                 palm = limb(turn(R[f'hand_{s}'][1], UP), UP if s == 'r' else -UP); C = mul(inv(palm), R[joint][1]); r = mul(mul(C, bend), inv(C)); r = r if s == 'r' else r * [-1, -1, 1, 1]      # the same, seen from the hand; a left hand is mirrored
                 qs.append(r / np.linalg.norm(r) * (1 if r[3] >= 0 else -1))
         rows.append(f"  {name}: [{', '.join(num(q) for q in qs)}],")
-    open(f'{ROOT}/src/anim/hands.js', 'w').write('// Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\n// Per hand 15 turns against the open rest hand, seen from the right hand: thumb, index, middle, ring, pinky, three joints each.\nexport const SHAPES = {\n' + '\n'.join(rows) + '\n}\n'); print('hands', list(HANDS))
+    open(f'{ROOT}/src/anim/hands.ts', 'w').write('// Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.\nexport const SHAPES = {\n' + '\n'.join(rows) + '\n}\n'); print('hands', list(HANDS))
 
 
 if __name__ == '__main__':
-    R = skeleton('mako', 'Superhero_Male_FullBody', 1.96, .022, 'Mako: 1.96 m, 118 kg.'); skeleton('sable', 'Superhero_Female_FullBody', 1.74, .012, 'Sable: 1.74 m, 64 kg.'); hands(R)
+    R = skeleton('mako', 'Superhero_Male_FullBody', 1.96, .022); skeleton('sable', 'Superhero_Female_FullBody', 1.74, .012); hands(R)

@@ -18,7 +18,7 @@ from kit import rot, box, lathe, cyl, tube, quad, extrude, join, aim
 
 a = argparse.ArgumentParser(); a.add_argument('--wide', type=int, default=4096); a.add_argument('--samples', type=int, default=48); a.add_argument('--out', default=f'{K.OUT}/works.webp'); a.add_argument('--threads', type=int, default=0); a.add_argument('--clear', action='store_true'); a.add_argument('--air', action='store_true'); a.add_argument('--window', default=''); ARG = a.parse_args()
 SPAN, LOW, HIGH = 45, -3.0, 22.3; TALL = int(round(ARG.wide * (HIGH - LOW) / (2 * SPAN) / 4)) * 4; T0 = time.time(); say = lambda *x: print('[works %5.1fs]' % (time.time() - T0), *x, flush=True)
-rng = np.random.default_rng(11); parts, lights, CLOUDS = {}, [], []; NIGHT, BRIGHT, ROOM = .42, 1.8, 2.5          # how much of the sky picture is left over the works; how much brighter the works stand in the window; the picture holds light up to so many times more than sky.webp (uWorks in sky.js)
+rng = np.random.default_rng(11); parts, lights, CLOUDS = {}, [], []; NIGHT, BRIGHT, ROOM = .42, 1.8, 2.5          # how much of the sky picture is left over the works; how much brighter the works stand in the window; the picture holds light up to so many times more than sky.webp (uWorks in sky.ts)
 WARM, SODIUM, WHITE, RED = (1, .74, .46), (1, .60, .26), (.92, .96, 1), (1, .05, .02)
 
 
@@ -245,7 +245,7 @@ def finish(a, far_, sky):
     """Night sky behind, mist between the layers, glow around the lamps. Gives light in the measure of the stage."""
     h, w, k = TALL, ARG.wide, ARG.wide / 4096; el = (HIGH - (np.arange(h) + .5) / h * (HIGH - LOW))[:, None, None]; az = ((np.arange(w) + .5) / w * 2 * SPAN - SPAN)[None, :, None]; lum = lambda c: (c @ np.array([.2126, .7152, .0722]))[..., None]; blur = lambda c, r: nd.gaussian_filter(c, (r * k, r * k, 0), mode='nearest')
     # the sky fades into the one of sky.webp at the edges of this picture
-    edge = np.clip((el - 13) / 8.5, 0, 1); edge = np.maximum(edge * edge * (3 - 2 * edge), np.clip((abs(az) - 35) / 9, 0, 1)); sky = lum(sky) * .4 + sky * .6; night = sky * (NIGHT + (1 - NIGHT) * edge)          # the same grey as in sky.js
+    edge = np.clip((el - 13) / 8.5, 0, 1); edge = np.maximum(edge * edge * (3 - 2 * edge), np.clip((abs(az) - 35) / 9, 0, 1)); sky = lum(sky) * .4 + sky * .6; night = sky * (NIGHT + (1 - NIGHT) * edge)          # the same grey as in sky.ts
     cover = a[..., 3:]; c = a[..., :3]; metres = np.where(cover > .01, far_[..., :1] / np.maximum(far_[..., 3:], .02), 2000); spill = blur(np.minimum(c, 6), 120) * .55 + blur(np.minimum(c, 6), 300) * .75
     mist = .030 * np.array([1.0, .93, .84]) * np.exp(-np.maximum(el, 0) / 6) + spill; thin = lambda m: np.exp(-m * .0021 * np.exp(-np.maximum(el, 0) / 9)); t = thin(metres); out = c * t + mist * (1 - t) * cover + (1 - cover) * (night * thin(900) + mist * (1 - thin(900)))
     hot = np.maximum(np.minimum(c, 24) - .9, 0) * t; out = out + blur(hot, 2.2) * .10 + blur(hot, 7) * .11 + blur(hot, 22) * .10 + blur(hot, 64) * .07; edge = np.clip(np.maximum((el - 14) / 8, (abs(az) - 38) / 6.5), 0, 1); edge = edge * edge * (3 - 2 * edge)

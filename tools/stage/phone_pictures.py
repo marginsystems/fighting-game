@@ -1,6 +1,6 @@
 # The pictures of the stage once more, small, for phones and tablets: public/stage -> public/phone.
 # A phone that shrinks the big ones itself has to fetch and unpack them first, 64 MB for each of the largest, and Safari closes a page that asks for too much.
-# Every channel is shrunk by itself, because the fourth one holds numbers. Which files stay as they are stands in src/stage/pictures.js as well (SAME).
+# Every channel is shrunk by itself, because the fourth one holds numbers. Which files stay as they are stands in src/stage/pictures.ts as well (SAME).
 #   python3 tools/stage/phone_pictures.py        needs Pillow
 import re
 from pathlib import Path

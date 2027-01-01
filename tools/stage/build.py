@@ -74,7 +74,7 @@ def textures():
 
 def plates(out):
     """The casting floor, 5 x 2.5 m: four steel plates of 2.5 x 1.25 m, one of them tread plate. Scanned steel, cut to plates: open joints along, weld beads across, countersunk screws.
-    floor.js shifts, tilts and tones every plate by its own number, so the pattern never repeats on the whole floor."""
+    floor.ts shifts, tilts and tones every plate by its own number, so the pattern never repeats on the whole floor."""
     w, h = SIZE * 4, SIZE * 2; px = w / 5.; r = np.random.default_rng(21); f32 = np.float32; raw = lambda n, k, m: np.asarray(Image.open(f'{K.CACHE}/tex/{n}_{k}.jpg').convert(m).resize((big[n], big[n]), Image.LANCZOS), f32) / 255.; big = dict(steel=int(round(1.2 * px)), tread=int(round(1.0 * px)))
     grey = lambda a: (a ** 2.2) @ np.array([.2126, .7152, .0722], f32); src = {}
     for n in big:

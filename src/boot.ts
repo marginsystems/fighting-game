@@ -1,0 +1,19 @@
+// @ts-nocheck
+import { createFirst } from './ui/first.ts'
+import './audio/heard.ts'
+import { createVisit } from './game/visits.ts'
+
+const still = new URLSearchParams(location.search).has('still'),
+  first = still ? null : createFirst(document.getElementById('first'))
+const visit = still || new URLSearchParams(location.search).has('demo') ? null : createVisit()
+const go = async () => {
+  try {
+    const { start } = await import('./main.ts')
+    return await start(first, visit)
+  } catch (e) {
+    console.error(e)
+    first?.fail('The game did not load.', () => location.reload())
+    throw e
+  }
+}
+window.ready = go()

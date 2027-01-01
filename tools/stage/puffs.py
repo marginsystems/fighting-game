@@ -11,7 +11,7 @@ S, D, C, R = 96, 34, 3, 2          # dots across, layers deep, clouds beside and
 
 
 def chance(seed):
-    """The same dice as chance() in src/math.js."""
+    """The same dice as chance() in src/math.ts."""
     s, M = seed, 0xffffffff
     while True:
         s = (s + 0x6d2b79f5) & M; t = ((s ^ s >> 15) * (1 | s)) & M; t = ((t + ((t ^ t >> 7) * (61 | t) & M)) & M) ^ t; yield (t ^ t >> 14) / 4294967296

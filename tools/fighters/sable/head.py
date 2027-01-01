@@ -447,7 +447,7 @@ def brows(H, rng, n=210, rise=1.):
 
 
 def stencils(H):
-    """where the game grows her brows and lashes (src/fighter/shared/hair.js): one patch a brow and one strip an eye, a hair's breadth over the skin. They are never drawn themselves,
+    """where the game grows her brows and lashes (src/fighter/shared/hair.ts): one patch a brow and one strip an eye, a hair's breadth over the skin. They are never drawn themselves,
     and the hairs follow the face shapes of the skin under them. Returns two lists of (places, faces, directions)"""
     from scipy.interpolate import PchipInterpolator
     f, _ = H.tri(np.arange(QF)); skin = H.v[:NF]; hair, lash = [], []; rows = np.linspace(1, -1, 5); u = np.linspace(0, 1, 5)

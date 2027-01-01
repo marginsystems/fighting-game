@@ -1,4 +1,4 @@
-"""Supers and finishers: what the camera is close to. src/audio/scene.js plays them on the named cues of a scene.
+"""Supers and finishers: what the camera is close to. src/audio/scene.ts plays them on the named cues of a scene.
 
   time      swell (rises, ends on the blow), boom, whip (a limb crosses the camera), freeze (the world stops), release (it goes on), heart (loop), ring
   blades    draw, slide and sheathe (the guard closes), line (a thin cut), cut (the last quiet one), open (all cuts at once), gore, drops (hanging rain she walks through)
