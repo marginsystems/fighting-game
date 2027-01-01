@@ -1,7 +1,7 @@
 import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ROSTER, styleOf, installedRoster, pairLoader, needsStage } from '../src/fighter/roster.ts'
+import { ROSTER, bulk, styleOf, installedRoster, pairLoader, needsStage } from '../src/fighter/roster.ts'
 
 const actor = (id: string) => ({
   id,
@@ -269,6 +269,29 @@ test('a finished fighter waits unseen and comes back without being made again', 
     r.cast.some((h) => h.body === bodies[1]),
     'one of them is the body that already stood there',
   )
+})
+
+test('a heavy fighter is made ahead only where there is room for all, and leaves before the others', async () => {
+  const takes = bulk,
+    others = ['grok', 'vesper', 'flint', 'wren', 'bram', 'ranger'],
+    light = ['bram', 'flint', 'ranger', 'vesper', 'wren'],
+    fill = async (keep: number, ids: string[]) => {
+      const r = kept({ keep, takes })
+      r.soon(ids)
+      for (let i = 0; i < 12; i++) await r.calm()
+      return r
+    }
+  const small = await fill(6, others)
+  assert.deepEqual(small.waiting().sort(), light)
+  assert.ok(!small.asked.includes('grok'))
+  assert.ok(await small.go('grok', 'mako'))
+  assert.equal(small.stand(), 'grok mako')
+  assert.ok(await small.go('vesper', 'mako'))
+  assert.ok(!small.waiting().includes('grok'), 'he makes room again')
+  assert.ok(small.waiting().includes('flint'))
+  assert.deepEqual((await fill(6, ['grok'])).waiting(), ['grok'], 'the next one of a ladder comes all the same')
+  assert.deepEqual((await fill(10, others)).waiting().sort(), [...others].sort())
+  assert.deepEqual((await fill(2, ['grok'])).waiting(), [], 'two units are never enough for him')
 })
 
 test('those who may be chosen next are made one after the other, and a choice comes first', async () => {

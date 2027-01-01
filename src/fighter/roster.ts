@@ -11,6 +11,7 @@ export interface RosterManifest {
 }
 
 export const needsStage = (id: string): boolean => id === 'ranger'
+export const bulk = (id: string): number => (id === 'grok' ? 4 : id === 'ranger' ? 2 : 1)
 
 export function installedRoster(
   manifest?: { fighters: Record<string, Partial<RosterManifest['fighters'][string]>> } | null,
@@ -27,6 +28,7 @@ interface LoaderOptions {
   most?: number
   fetch?: (id: string) => void
   ahead?: boolean
+  takes?: (id: string) => number
   hurry?: (waiting: boolean) => void
   lost?: () => boolean
 }
@@ -65,7 +67,7 @@ export function pairLoader<T extends Loadable>(
   swap: (pair: T[], removed: T[], made: T[], kept: T[]) => void,
   ready: ((bodies: T['body'][], wanted: () => boolean, free?: () => Promise<void>) => Promise<void>) | null = null,
   settle = 250,
-  { keep = 0, most = Infinity, fetch, ahead = true, hurry = () => {}, lost }: LoaderOptions = {},
+  { keep = 0, most = Infinity, fetch, ahead = true, takes = () => 1, hurry = () => {}, lost }: LoaderOptions = {},
 ): PairLoader {
   let current: Request<T> | null = null
   const spare: Job<T>[] = [],
@@ -116,10 +118,12 @@ export function pairLoader<T extends Loadable>(
       )
       .catch((error: unknown) => console.warn('Releasing fighter', error))
   }
+  const filled = () => spare.reduce((sum, j) => sum + takes(j.id), 0)
   const trim = (room = places) => {
-    while (spare.length > Math.max(0, room)) {
-      const twin = spare.findIndex((j, i) => spare.some((k, n) => n > i && k.id === j.id))
-      end(spare.splice(Math.max(0, twin), 1)[0])
+    while (spare.length && filled() > room) {
+      const twin = spare.findIndex((j, i) => spare.some((k, n) => n > i && k.id === j.id)),
+        most = Math.max(...spare.map((j) => takes(j.id)))
+      end(spare.splice(twin < 0 ? spare.findIndex((j) => takes(j.id) === most) : twin, 1)[0])
     }
   }
   const rest = (jobs: Job<T>[]) => {
@@ -323,9 +327,11 @@ export function pairLoader<T extends Loadable>(
       if (id) fetch?.(id)
       return
     }
+    let room = keep
     wishes = ids
       .filter((id: string, i) => ROSTER.includes(id) && ids.indexOf(id) === i && !cast.some((h) => h.id === id))
-      .slice(0, keep)
+      .sort((a, b) => takes(a) - takes(b))
+      .filter((id) => (room -= takes(id)) >= 0)
     round = wishes.slice()
     work().catch((error: unknown) => console.warn('Preparing fighters', error))
   }
@@ -336,15 +342,15 @@ export function pairLoader<T extends Loadable>(
       while (wishes.length && !current && !closed && !held) {
         const id = wishes.shift()
         if (!id || here(id)) continue
-        const full = Math.min(keep, most - cast.length) - 1
-        while (spare.length > full && spare.some((j) => !round.includes(j.id)))
+        const full = Math.min(keep, most - cast.length) - takes(id)
+        while (filled() > full && spare.some((j) => !round.includes(j.id)))
           end(
             spare.splice(
               spare.findIndex((j) => !round.includes(j.id)),
               1,
             )[0],
           )
-        if (spare.length > full) break
+        if (filled() > full) break
         const j = (early = job(id)),
           then = wishes.find((k: string) => !here(k))
         if (then) fetch?.(then)

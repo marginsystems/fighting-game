@@ -29,7 +29,7 @@ import { Lamps } from '../fighter/shared/lamps.ts'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.ts'
 import { breath, hurry, next, sent, through } from '../fighter/actor/steps.ts'
 import { cheers } from '../anim/mocap/choose.ts'
-import { pairLoader, needsStage } from '../fighter/roster.ts'
+import { bulk, pairLoader, needsStage } from '../fighter/roster.ts'
 import { touch } from '../anim/contact.ts'
 import { Apart, LANE, reached } from '../anim/mocap/apart.ts'
 import { Aim, blows, limbs } from '../anim/mocap/aim.ts'
@@ -69,6 +69,7 @@ interface Capacity {
   keep: number
   most?: number
   ahead?: boolean
+  takes?: (id: string) => number
 }
 export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'hold' | 'waiting'> {
   cancelPair: Loader['cancel']
@@ -116,7 +117,7 @@ export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'h
 }
 
 export const waiting = (quality: string, memory = globalThis.navigator?.deviceMemory ?? 8): Capacity =>
-  quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory >= 8 ? 6 : 2 }
+  quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory > 8 ? 10 : memory === 8 ? 6 : 2, takes: bulk }
 
 export const FIRST = ['sable', 'mako']
 
