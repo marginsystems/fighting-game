@@ -89,7 +89,8 @@ void lamp(vec3 at, vec3 c, float size, vec3 p, vec3 n, vec3 v, float a, inout ve
   vec3 l = at - p; float d2 = dot(l, l) + size; l *= inversesqrt(d2); float nl = max(dot(n, l), 0.); if (nl <= 0.) return; vec3 e = c * (nl / d2); dif += e; spe += e * min(spec(n, v, l, a), 40.);
 }
 vec3 flashes(vec3 p, vec3 n, vec3 v, float a, inout vec3 spe) {
-  vec3 dif = vec3(0.); for (int i = 0; i < 4; i++) { float r = uFlashAt[i].w, d = distance(uFlashAt[i].xyz, p); if (d < r) { float w = 1. - d / r; lamp(uFlashAt[i].xyz, uFlashCol[i] * w * w, .04, p, n, v, a, dif, spe); } } return dif;
+  vec3 dif = vec3(0.); if (uFlashAt[0].w + uFlashAt[1].w + uFlashAt[2].w + uFlashAt[3].w <= 0.) return dif;
+  for (int i = 0; i < 4; i++) { float r = uFlashAt[i].w, d = distance(uFlashAt[i].xyz, p); if (d < r) { float w = 1. - d / r; lamp(uFlashAt[i].xyz, uFlashCol[i] * w * w, .04, p, n, v, a, dif, spe); } } return dif;
 }
 void pits(vec3 p, vec3 n, vec3 v, vec3 r, float rough, float size, inout vec3 dif, inout vec3 mirrored) {
   vec3 none = vec3(0.); float blur = rough * rough;

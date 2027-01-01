@@ -460,6 +460,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/stage/night-market/light.ts
 
+- `flashLight`: the same question first as in shade.ts, .2 ms of 4.8 on a phone. index.ts sets the reach of a dark flash to 0 for it
 - `local`: The field includes the steady diffuse contribution. Replace part of that broad warm lobe with the twelve nearby pendulums at their live pose.
 - `ray`: The carp's diffuse lobe is already in the field. Add the moving highlight where it catches damp timber and the brass around the door.
 - `clothWind`: Also sampled by the eave droplets at the instant they leave the cloth.
@@ -552,6 +553,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `uHot`: warm light: pour, furnace, grates. Flickers around 1
 - `uNight`: how much of the baked light the built place keeps: cold red, green, blue, and warm. The people and the fighters keep theirs
 - `uShaft`: moonlight in the dust under the broken roof
+- `flashes`: most of the time no flash burns, and then one question for the whole picture is enough. Asked for each of the four at every dot it cost .4 ms of a phone picture (9.4 in all) and .7 of a computer's (23.1). A loop that ends at the first dark one is no better, and one with `while` costs 2.3 ms more. So whoever puts a flash out has to set its reach to 0 (`flashesAt` with `clearRadius`, fx/lamps.ts)
 - `uDoor`: how far the furnace door is open, 0..1
 - `uSat`: colour left in the stage
 - `uGain`: brightness of the whole stage

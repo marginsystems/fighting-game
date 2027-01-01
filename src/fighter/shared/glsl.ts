@@ -125,7 +125,7 @@ uniform int uKeyDir, uKeySpot, uBackDir;
 ${OWN}
 #endif
 uniform highp sampler3D tField, tHall; uniform vec3 uFieldAt[2], uFieldStep[2], uFieldN[2]; uniform vec2 uWarm; uniform vec4 uField;
-uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4];
+uniform vec4 uFlashAt[4]; uniform vec3 uFlashCol[4]; uniform float uBurning;
 uniform vec4 uRim[2]; uniform vec3 uRimCol[2]; vec4 fromBack = vec4(0.), fromPour = vec4(0.); vec3 backCol = vec3(0.), pourCol = vec3(0.);
 bool wanted = true;
 vec3 ownShadow(int i, vec3 at, vec3 n, float nl) {
@@ -182,6 +182,7 @@ const EACH_LAMP = `
   const int LAMPS_ = RIMS + 2;
   #endif
   for ( int i = 0; i < LAMPS_; i ++ ) {
+    if ( i >= POINTS && i < RIMS && uBurning < .5 ) continue;
     float far = 1.; vec3 own = vec3( 1., 1., 9. ); int who = -1; lamp.visible = true;
     #if NUM_DIR_LIGHTS > 0
     if ( i < SPOTS ) { getDirectionalLightInfo( directionalLights[ i ], lamp ); if ( i < NUM_DIR_LIGHT_SHADOWS ) far = hallDir[ min( i, 3 ) ]; who = i == uBackDir ? 2 : i == uKeyDir ? 0 : -1; }

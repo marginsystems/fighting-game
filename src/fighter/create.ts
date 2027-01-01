@@ -146,7 +146,7 @@ class Fighter extends SkinnedBody {
     this.tPose.needsUpdate = true
     this.flesh = new Flesh(skeleton, this.bones, this.index, home)
     this.u = {
-      ...bodyUniforms(this.tPose, this.flesh.swell),
+      ...bodyUniforms(this.tPose, this.flesh.swell, () => this.lamps.points),
       uRimCol: { value: [new THREE.Vector3(1.65, 2.0, 2.5), new THREE.Vector3(3.0, 1.75, 0.95)] },
     }
     const [e0, e1 = e0] = this.eyes

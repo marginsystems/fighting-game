@@ -17,6 +17,7 @@ vec3 mist(vec3 c,vec3 p){
 }
 vec3 flashLight(vec3 p, vec3 n) {
   vec3 f=vec3(0.);
+  if (uFlashAt[0].w + uFlashAt[1].w + uFlashAt[2].w + uFlashAt[3].w <= 0.) return f;
   for(int i=0;i<4;i++) {
     vec3 l=uFlashAt[i].xyz-p;
     float d=dot(l,l)+.08;

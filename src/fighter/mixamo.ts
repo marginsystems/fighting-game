@@ -186,7 +186,7 @@ export class MocapBody extends SkinnedBody {
     this.tPose.needsUpdate = true
     this.flesh = new Flesh(this.ours, this.bones, this.index, home)
     this.u = {
-      ...bodyUniforms(this.tPose, this.flesh.swell),
+      ...bodyUniforms(this.tPose, this.flesh.swell, () => this.lamps.points),
       uRimCol: {
         value: (
           look.rim || [

@@ -13,10 +13,21 @@ type BodyLights = ReturnType<typeof noField> & {
   uField: THREE.IUniform<THREE.Vector4>
   uFlashAt: THREE.IUniform<THREE.Vector4[]>
   uFlashCol: THREE.IUniform<THREE.Vector3[]>
+  uBurning: THREE.IUniform<number>
   uRim: THREE.IUniform<THREE.Vector4[]>
 } & Record<'uWaveAt' | 'uWaveGo' | 'uWaveDir', THREE.IUniform<THREE.Vector4[]>>
-export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array): BodyLights {
-  const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0))
+type Lit = Pick<THREE.PointLight, 'intensity'>
+export function burning(at: THREE.Vector4[], points: () => Lit[]): THREE.IUniform<number> {
+  return {
+    get value() {
+      const own = points()
+      return !own.length || own.some((l) => l.intensity > 0) || at.some((a) => a.w > 0) ? 1 : 0
+    },
+  }
+}
+export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array, points: () => Lit[] = () => []): BodyLights {
+  const four = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)),
+    flashes = [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0))
   return {
     uPose: { value: pose },
     uDqs: { value: 0.82 },
@@ -30,7 +41,8 @@ export function bodyUniforms(pose: THREE.DataTexture, swell: Float32Array): Body
     uSweat: { value: 0 },
     uField: { value: new THREE.Vector4(0, 1, 1, 1) },
     ...noField(),
-    uFlashAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
+    uFlashAt: { value: flashes },
+    uBurning: burning(flashes, points),
     uFlashCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
     uRim: { value: [new THREE.Vector4(-0.72, 0.38, -0.8, 1), new THREE.Vector4(0.8, 0.22, -0.72, 1)] },
   }

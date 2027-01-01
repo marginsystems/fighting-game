@@ -119,7 +119,7 @@ export async function createNightMarket({
       moon.intensity = 4.4 * cool * now.rim
       pour.intensity = 2.67 * hot
       door.intensity = 6.7 * hot * now.rim
-      flashesAt(uniforms, flashes)
+      flashesAt(uniforms, flashes, true)
       for (const w of rails) {
         const n = Math.max(1, Math.ceil(dt / 0.008)),
           h = dt / n

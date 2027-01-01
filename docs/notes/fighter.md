@@ -595,6 +595,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `around`: soft: how far each colour creeps round the edge
 - `EACH_LAMP`: Every lamp goes through one loop, so that the own shadow and the answer of the material stand in the program once. With a copy for each lamp the driver needed half as long again to build it. Nothing in the loop may read a picture with a level it finds by itself: neighbouring pixels can see different lamps
 - `int`: the lamps of the stage by kind, then four flashes, then two soft lamps from behind
+- `uBurning`: 0 when no flash burns, neither one of ours nor a lamp of the effects. Then the loop leaves all eight of them out: .9 ms of a computer's picture. Asked for each lamp on its own it costs more than it saves (+.35 ms)
+- `burning`: worked out when the card asks for it, from the lamps as they are then, so that no flash is missing in its first picture, in whatever order the world is updated. Without lamps of the effects it says 1
 - `far`: who: which of the own shadows belongs to it
 - `dbg`: what comes back: through the material, and off its surface
 - `grad`: on the skin: which way the three axes of the resting body run, and which way the picture runs
