@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { MatchOptions } from '../src/sim/types.ts'
 import { createHash } from 'node:crypto'
 import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
@@ -35,7 +35,11 @@ const KEYS = [
   IN.D | IN.L,
   IN.D | IN.R,
 ]
-export function trace(a, b, { fights = 12, steps = 2600, rules = {} } = {}) {
+export function trace(
+  a: string,
+  b: string,
+  { fights = 12, steps = 2600, rules = {} }: { fights?: number; steps?: number; rules?: MatchOptions } = {},
+): string {
   const sum = createHash('sha256')
   for (let s = 1; s <= fights; s++) {
     const r = chance(s * 977 + 5),
@@ -45,7 +49,9 @@ export function trace(a, b, { fights = 12, steps = 2600, rules = {} } = {}) {
         {
           send(name, e) {
             if (name === 'hit' || name === 'block' || name === 'parry' || name === 'burst')
-              sum.update(`${name} ${e.move} ${e.dmg} ${e.combo};`)
+              sum.update(
+                `${name} ${'move' in e ? e.move : undefined} ${'dmg' in e ? e.dmg : undefined} ${'combo' in e ? e.combo : undefined};`,
+              )
           },
         },
         { finishers: false, ...rules },

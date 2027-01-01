@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { silentWorld } from '../dev/audio/silent.ts'
+import type { SceneList } from '../src/cinema/scene.ts'
+import type { TapeData } from '../src/game/replay.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCinema } from '../src/cinema/index.ts'
@@ -10,10 +13,11 @@ import { table } from './table.ts'
 const machines = ['gears', 'furnace', 'breaker']
 const arena = ['cuts', 'steelmill', 'lastlight', 'throwSable', 'throwMako', 'enter_sable', 'enter_mako']
 
-function director(mocap, list) {
+function director(mocap: boolean, list?: SceneList) {
   const events = createEvents()
-  const cast = ['sable', 'mako'].map((who) => ({ who, body: {}, anim: { rig: { bones: [] } } }))
-  const world = { mocap, cast, stage: { place: 'night-market' }, director: { film() {}, stop() {} }, fx: {} }
+  const world = silentWorld(['sable', 'mako'])
+  world.mocap = mocap
+  world.stage.place = 'night-market'
   const cinema = createCinema({ world, events, list })
   const match = new Match('sable', 'mako', events)
   match.start()
@@ -50,7 +54,7 @@ for (const mocap of [false, true]) {
 
   test('Night Market warmup and event playback skip machinery for the ' + cast + ' cast', async () => {
     const make = () => ({ len: 60, shots: [] })
-    const list = { cuts: make, lastlight: make }
+    const list: SceneList = { cuts: make, lastlight: make }
     for (const id of machines) list[id] = () => assert.fail('built a machine for ' + id)
     const { cinema, events, match } = director(mocap, list)
     const warmed = new Set()
@@ -63,17 +67,17 @@ for (const mocap of [false, true]) {
     })
     assert.deepEqual([...warmed], ['cuts', 'lastlight'])
     assert.equal(progress, 1)
-    events.send('cinema', { id: 'lastlight', side: 0 })
+    events.send('cinema', { id: 'lastlight', side: 0, x: 0, face: 1, len: 60 })
     assert.equal(cinema.active, 'lastlight')
     for (const id of machines) {
-      events.send('cinema', { id, side: 1 })
+      events.send('cinema', { id, side: 1, x: 0, face: -1, len: 60 })
       await cinema.play(id, 1, match)
       assert.equal(cinema.active, 'lastlight', 'a rejected request leaves the current shot alone')
     }
   })
 }
 
-function choice(side, tape) {
+function choice(side: number, tape?: TapeData) {
   const { g, world } = table({ cinema: undefined })
   world.stage.place = 'night-market'
   if (tape) assert.ok(g.flow.watch(tape))
@@ -89,7 +93,7 @@ function choice(side, tape) {
   return g
 }
 
-function step(game, left = 0, right = 0) {
+function step(game: ReturnType<typeof choice>, left = 0, right = 0) {
   const { flow, match, cinema } = game
   flow.step(match, left, right)
   if (flow.player) [left, right] = flow.player.keys()
@@ -104,7 +108,7 @@ for (const [id, side, key] of [
   ['gears', 0, IN.Y],
   ['furnace', 1, IN.X],
   ['breaker', 1, IN.Y],
-]) {
+] as const) {
   test('selecting ' + id + ' records and replays an arena fall', () => {
     const game = choice(side)
     const m = game.match
@@ -113,14 +117,14 @@ for (const [id, side, key] of [
     assert.equal(m.finisher, id)
     assert.ok(m.done)
     assert.equal(m.f[1 - side].state, 'float')
-    const tape = game.flow.tape
+    const tape = present(game.flow.tape)
     assert.deepEqual(
       tape.marks.map(([, what]) => what),
       ['fall'],
     )
     const replay = choice(side, tape)
     for (let i = 0; i < tape.steps; i++) step(replay)
-    const result = (m) => [m.phase, m.done, m.finisher, m.winner, ...m.f.map((f) => [f.state, f.x, f.y])]
+    const result = (m: Match) => [m.phase, m.done, m.finisher, m.winner, ...m.f.map((f) => [f.state, f.x, f.y])]
     assert.deepEqual(result(replay.match), result(m))
   })
 }
@@ -132,7 +136,7 @@ test('online choices and tapes with a finished mark still settle on the confirme
   assert.equal(game.match.finisher, 'gears')
   step(game)
   assert.ok(game.match.done)
-  const tape = game.flow.tape
+  const tape = present(game.flow.tape)
   assert.deepEqual(tape.marks, [[1, 'finished']])
   const replay = choice(0, tape)
   step(replay)

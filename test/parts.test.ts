@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { splitActor } from '../src/fighter/actor/parts.ts'
-import { weld } from '../src/fighter/shared/load.ts'
+import { indices, weld } from '../src/fighter/shared/load.ts'
 
 const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
@@ -48,7 +48,7 @@ function split(off: number[][] | undefined) {
   const steps = splitActor(sheet(), { off }, { data, size })
   for (;;) {
     const s = steps.next()
-    if (s.done) return s.value as { kind: string; geometry: THREE.BufferGeometry; twin: { count: number } }[]
+    if (s.done) return s.value
   }
 }
 const triangles = (parts: ReturnType<typeof split>, kind: string) =>
@@ -64,7 +64,7 @@ test('a body is sorted into its materials, and lies whole under them', () => {
   assert.equal(triangles(parts, 'under'), all)
   assert.equal(triangles(parts, 'skin') + triangles(parts, 'cloth'), all)
   for (const { geometry: g, twin } of parts) {
-    const ix = g.index!.array,
+    const ix = indices(g),
       p = g.attributes.position
     assert.equal(twin.count, p.count)
     assert.equal(Math.max(...ix), p.count - 1, 'every corner is used')

@@ -1,12 +1,22 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { early, frontsFirst, nearFirst } from '../src/view/fronts.ts'
 
 function renderer() {
-  const log = [],
-    r = {
+  const log: (string | number)[][] = [],
+    r: Parameters<typeof frontsFirst>[0] & {
+      log: typeof log
+      cull: boolean
+      face: THREE.CullFace
+      near: THREE.DepthModes
+    } = {
+      near: THREE.LessEqualDepth,
+      renderBufferDirect(_cam, _scene, _g, m, o) {
+        r.state.setMaterial(m, false, 0)
+        log.push([o.name, r.cull ? r.face : THREE.CullFaceNone, ...(r.near === THREE.LessDepth ? ['only nearer'] : [])])
+        if (o.userData.broken) throw new Error('broken')
+      },
       log,
       cull: true,
       face: THREE.CullFaceBack,
@@ -28,14 +38,9 @@ function renderer() {
         },
       },
     }
-  r.renderBufferDirect = (cam, scene, g, m, o) => {
-    r.state.setMaterial(m, false)
-    log.push([o.name, r.cull ? r.face : THREE.CullFaceNone, ...(r.near === THREE.LessDepth ? ['only nearer'] : [])])
-    if (o.broken) throw new Error('broken')
-  }
   return r
 }
-const mesh = (name, o = {}) =>
+const mesh = (name: string, o: THREE.MeshBasicMaterialParameters = {}) =>
   Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(o)), { name })
 const body = () => {
   const g = new THREE.Group(),
@@ -66,7 +71,8 @@ test('a body is drawn before the hall, but what shines through and what has a pl
 test('two-sided parts: first what looks here, then the rest. Everything else once, and the side three.js expects comes back', () => {
   const r = renderer(),
     hall = mesh('window', { side: THREE.DoubleSide }),
-    draw = (m) => r.renderBufferDirect(null, null, m.geometry, m.material, m, null)
+    draw = (m: ReturnType<typeof mesh>) =>
+      r.renderBufferDirect(new THREE.Camera(), null, m.geometry, m.material, m, null)
   frontsFirst(r)
   const [skin, cloth, strands, hair] = body()
   for (const m of [skin, cloth, strands, hair, hall, skin]) draw(m)
@@ -81,9 +87,9 @@ test('two-sided parts: first what looks here, then the rest. Everything else onc
     ['window', none],
     ['skin', back],
   ])
-  cloth.broken = true
+  cloth.userData.broken = true
   assert.throws(() => draw(cloth))
-  cloth.broken = false
+  cloth.userData.broken = false
   r.log.length = 0
   draw(skin)
   draw(hall)
@@ -103,7 +109,7 @@ test('the side of a body at the camera comes before the far one: the same triang
   )
   g.setIndex(new THREE.BufferAttribute(old, 1))
   nearFirst(g)
-  const now = g.index.array
+  const now = g.index?.array
   assert.ok(now instanceof Uint16Array)
   assert.deepEqual(
     [0, 3, 6, 9, 12].map((i) => at[now[i] / 3]),
@@ -137,3 +143,4 @@ test('the side of a body at the camera comes before the far one: the same triang
   early(group, true)
   assert.notEqual(g.index, kept)
 })
+export type Renderer = ReturnType<typeof renderer>

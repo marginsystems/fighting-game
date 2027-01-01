@@ -1,152 +1,33 @@
-// @ts-nocheck
+import { Script } from 'node:vm'
 import test from 'node:test'
+import type { CinemaWorld } from '../src/cinema/scene.ts'
+import type { Vec3 } from '../src/math.ts'
+import { isList, isRecord } from '../src/data.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { createEvents } from '../src/events.ts'
 import { createCinema, quietFx } from '../src/cinema/index.ts'
+import { stage, make, RULES, ENDS, OWN, fx, apart } from './cinema-stage.ts'
+import { renderer } from './render-callbacks.ts'
 import { Touch } from '../src/cinema/touch.ts'
 import { upright } from '../src/cinema/shots.ts'
-import { piecesOf, worn } from '../src/cinema/pieces.ts'
+import { castMetal, piecesOf, worn } from '../src/cinema/pieces.ts'
 import { Drops } from '../src/cinema/drops.ts'
 import { quiet } from '../src/fighter/shared/quiet.ts'
 import { Director } from '../src/view/camera.ts'
-import { choose } from '../src/anim/choose.ts'
-import { Animator } from '../src/anim/animator.ts'
 import { IX } from '../src/anim/rig.ts'
-import { beginMove } from '../src/sim/attack.ts'
 import { Match } from '../src/sim/match.ts'
-import { DT, EDGE } from '../src/sim/limits.ts'
+import { EDGE } from '../src/sim/limits.ts'
 import { JUMPS } from '../ranger/jumps.ts'
-import * as MAKO from '../src/anim/mako.ts'
-import * as SABLE from '../src/anim/sable.ts'
-import * as SK from '../src/fighter/sable/skeleton.ts'
-import * as MK from '../src/fighter/mako/skeleton.ts'
-
-const art = (m) => Object.values(m).find((x) => x?.bones && x?.index),
-  any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
-const RULES = {
-  lastlight: ['sable', 'T', 1.2],
-  steelmill: ['mako', 'T', 1.2],
-  throwSable: ['sable', 'G', 0.85],
-  throwMako: ['mako', 'G', 1],
-}
-const ENDS = { cuts: 'sable', breaker: 'mako', furnace: 'mako', gears: 'sable' },
-  OWN = { ...ENDS, enter_sable: 'sable', enter_mako: 'mako', win_sable: 'sable', win_mako: 'mako' }
-
-function stage(id, side, x, fps = 60, props = null) {
-  const cutter = () => {
-    const body = {
-      group: new THREE.Group(),
-      where: () => [0, 1, 0],
-      cuts: null,
-      slice(planes) {
-        return (body.cuts = planes?.length
-          ? {
-              planes,
-              opened: false,
-              line() {
-                return this
-              },
-              open() {
-                this.opened = true
-                return this
-              },
-              heal() {
-                body.cuts = null
-              },
-            }
-          : null)
-      },
-    }
-    return body
-  }
-  const events = createEvents(),
-    make = (who) => ({
-      who,
-      anim: new Animator(who === 'sable' ? art(SK) : art(MK), who === 'sable' ? SABLE : MAKO),
-      clock: 0,
-      cycle: 0,
-      face: 0,
-      body: cutter(),
-    })
-  const [who, move, gap] = RULES[id] || [OWN[id], null, 1.6],
-    first = who || 'sable',
-    cast = side
-      ? [make(first === 'sable' ? 'mako' : 'sable'), make(first)]
-      : [make(first), make(first === 'sable' ? 'mako' : 'sable')],
-    director = new Director(),
-    scene = new THREE.Scene()
-  const slams = [],
-    world = {
-      cast,
-      director,
-      scene,
-      stage: new Proxy(
-        {},
-        { get: (_, k) => (k === 'slam' ? (e) => slams.push(e) : k === 'props' && props ? props : any()) },
-      ),
-      fx: any(),
-      post: null,
-    },
-    m = new Match(cast[0].who, cast[1].who, events),
-    cinema = createCinema({ world, events })
-  m.start(1)
-  m.fight()
-  const f = m.f[side],
-    o = m.f[1 - side],
-    face = side ? -1 : 1
-  f.x = f.prevX = x * face
-  o.x = o.prevX = Math.min(x + gap, EDGE) * face
-  f.face = face
-  o.face = -face
-  f.meter = 3
-  let left = 0
-  const tick = (real) => {
-    const pace = m.stop > 0 ? 1 : cinema.pace
-    left = Math.min(left + real * pace, DT * 5)
-    while (left >= DT) {
-      left -= DT
-      if (cinema.own) continue
-      m.step(0, 0)
-    }
-    const a = left / DT,
-      dt = m.stop > 0 ? 0 : real * pace,
-      over = (cinema.update(dt, real, m, a), cinema.over),
-      still = m.stop > 0 ? 1 : a,
-      spots = []
-    cast.forEach((h, i) => {
-      const q = m.f[i]
-      if (q.face !== h.face) {
-        if (h.face) h.anim.flip()
-        h.face = q.face
-      }
-      const p = {
-        x: q.prevX + (q.x - q.prevX) * still,
-        y: q.prevY + (q.y - q.prevY) * still,
-        df: dt * 60,
-        dt,
-        ...(over[i] || choose(h, q, still, dt * 60)),
-      }
-      h.anim.play({ ...p, x: p.x * q.face })
-      spots.push({ x: p.x, y: p.y, vx: q.vx, vy: q.vy })
-    })
-    over.fix?.(cast, spots)
-    director.update(real, spots[0], spots[1])
-  }
-  if (move) {
-    beginMove(m, f, move)
-    for (let i = 0; i < 400 && !cinema.active; i++) tick(1 / fps)
-  } else cinema.play(id, side, m)
-  return { cinema, cast, m, tick, director, face, f, o, slams }
-}
 
 test('a finisher stops on fractional contact frames while cues and the camera keep their own clocks', () => {
   for (const fps of [30, 60, 120]) {
     const g = stage('cuts', 0, -0.6, fps),
       s = g.cinema.now(),
-      cues = [],
+      cues: number[] = [],
       at = 108.5
+    assert.ok(s)
     s.d.holds = [[at, 0.11]]
     s.d.cues = [
       [at, (q) => cues.push(q.t)],
@@ -155,7 +36,9 @@ test('a finisher stops on fractional contact frames while cues and the camera ke
     s.d.pace = [[0, 0.85]]
     for (let i = 0; i < 4 * fps && !s.held; i++) g.tick(1 / fps)
     assert.deepEqual(cues, [at])
-    assert.equal(g.cinema.over[0].t, at)
+    const pose = g.cinema.over[0]
+    assert.ok(pose && !pose.tape)
+    assert.equal(pose.t, at)
     const start = s.real,
       camera = s.r
     for (let i = 0; i < fps && s.hold > 0; i++) {
@@ -175,6 +58,7 @@ test('a finisher stops on fractional contact frames while cues and the camera ke
 test('skipping during a finisher hold reaches the last pose without waiting on later hits', () => {
   const g = stage('breaker', 0, -0.6),
     s = g.cinema.now()
+  assert.ok(s)
   for (let i = 0; i < 600 && !s.held; i++) g.tick(1 / 60)
   assert.ok(s.hold > 0)
   g.cinema.skip()
@@ -188,9 +72,21 @@ test('a slam is felt where it lands: the door of the furnace shuts in the back o
   const g = stage('furnace', 1, -0.6)
   for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60)
   assert.equal(g.slams[0].z, 0)
-  assert.ok(g.slams.at(-1).z < -3, `the last one at ${JSON.stringify(g.slams.at(-1))}`)
+  const last = g.slams.at(-1)
+  assert.ok(last?.z !== undefined && last.z < -3, `the last one at ${JSON.stringify(g.slams.at(-1))}`)
   assert.ok(g.slams.every((e) => [e.x, e.z, e.power].every(Number.isFinite)))
 })
+
+interface Frame {
+  b: number[][][]
+  y: { R: number; L: number }[]
+}
+interface ErrorAt {
+  d: number
+  t?: number
+  who?: string
+  bone?: string
+}
 
 for (const id of [...Object.keys(RULES), ...Object.keys(OWN)])
   for (const [side, x, fps] of [
@@ -203,17 +99,18 @@ for (const id of [...Object.keys(RULES), ...Object.keys(OWN)])
     test(`${id}, side ${side}, from ${x.toFixed(1)}, ${fps} pictures a second`, () => {
       const g = stage(id, side, x, fps)
       assert.equal(g.cinema.active, id)
-      let last = null,
+      let last: Frame | null = null,
         shot = -1,
-        slide = [0, 0],
-        worst = { d: 0 },
-        miss = { d: 0 },
+        worst: ErrorAt = { d: 0 },
+        miss: ErrorAt = { d: 0 },
         at = 0
-      const fast = [],
-        two = Touch.prototype.two
+      const slide = [0, 0],
+        fast: string[] = [],
+        source: { two: Touch['two'] } = Touch.prototype,
+        two = source.two
       Touch.prototype.two = function (a, b, c, to, k, pole) {
         const far = two.call(this, a, b, c, to, k, pole)
-        if (k > 0.999 && far > miss.d) miss = { d: far, who: this.h.who, c, t: at }
+        if (k > 0.999 && far > miss.d) miss = { d: far, who: this.h.who, bone: c, t: at }
         return far
       }
       try {
@@ -222,29 +119,31 @@ for (const id of [...Object.keys(RULES), ...Object.keys(OWN)])
           const s = g.cinema.now()
           g.tick(1 / fps)
           if (!g.cinema.now()) break
+          assert.ok(s)
           at = s.t
           const now = g.cast.map((h) => h.anim.rig.p.map((p) => p.slice()))
           now.forEach((b, k) =>
             b.forEach((p, j) => assert.ok(p.every(Number.isFinite), `${g.cast[k].who} bone ${j} at ${at}`)),
           )
           const dash = s.d.dash && at > s.d.dash[0] && at < s.d.dash[1]
-          if (last && s.shot === shot && !dash)
+          const before: Frame | null = last
+          if (before && s.shot === shot && !dash)
             now.forEach((b, k) => {
               const r = g.cast[k].anim.rig,
                 v = g.cast[k].anim.raw
               b.forEach((p, j) => {
                 const d =
-                  (Math.hypot(p[0] - last.b[k][j][0], p[1] - last.b[k][j][1], p[2] - last.b[k][j][2]) * fps) / 60
+                  (Math.hypot(p[0] - before.b[k][j][0], p[1] - before.b[k][j][1], p[2] - before.b[k][j][2]) * fps) / 60
                 if (d > 0.55) fast.push(`${at.toFixed(1)} ${g.cast[k].who} ${r.bones[j].name} ${d.toFixed(2)}`)
                 if (d > worst.d) worst = { d, who: g.cast[k].who, bone: r.bones[j].name, t: at }
               })
               if (k === side)
-                for (const q of ['R', 'L']) {
+                for (const q of ['R', 'L'] as const) {
                   const y = v[IX['fy' + q]],
-                    j = r.ix.get('toe' + q),
+                    j = r.index('toe' + q),
                     n = b[j],
-                    o = last.b[k][j]
-                  if (v[IX['km' + q]] < 0.1 && y < 0.004 && last.y[k][q] < 0.004 && v[IX['fp' + q]] < 40)
+                    o = before.b[k][j]
+                  if (v[IX['km' + q]] < 0.1 && y < 0.004 && before.y[k][q] < 0.004 && v[IX['fp' + q]] < 40)
                     slide[q === 'R' ? 0 : 1] += Math.hypot(n[0] - o[0], n[2] - o[2])
                 }
             })
@@ -280,15 +179,14 @@ for (const id of [...Object.keys(RULES), ...Object.keys(OWN)])
           miss,
         )
       assert.ok(worst.d < (fps > 60 ? 1 : 0.8), `a limb jumps: ${JSON.stringify(worst)}`)
-      assert.ok(Math.max(...slide) < 0.32, `feet slide ${slide.map((n) => n.toFixed(2))}`)
+      assert.ok(Math.max(...slide) < 0.32, `feet slide ${slide.map((n) => n.toFixed(2)).join(',')}`)
       assert.ok(miss.d < 0.03, `a hand does not reach: ${JSON.stringify(miss)}`)
       for (const q of g.m.f) assert.ok(Math.abs(q.x) <= EDGE + 0.001)
     })
 
-const apart = (id, h) => (id === 'cuts' ? !!h.body.cuts?.opened : piecesOf(h).open)
 for (const id of Object.keys(OWN))
   test(`${id}, skipped, ends like the whole scene`, () => {
-    const run = (side, skip) => {
+    const run = (side: number, skip: number) => {
       const g = stage(id, side, -0.6)
       for (let i = 0; i < 3000 && g.cinema.active; i++) {
         if (i === skip) g.cinema.skip()
@@ -306,6 +204,7 @@ for (const id of Object.keys(OWN))
         const g = run(side, skip),
           b = g.cinema.now(),
           where = `skipped at ${skip}, side ${side}`
+        assert.ok(a && b)
         assert.equal(b.cued, a.cued, `all cues, ${where}`)
         assert.ok(Math.abs(a.x - b.x) < 0.001, `same place, ${where}`)
         assert.equal(apart(id, g.cast[1 - side]), parts, `the loser, ${where}`)
@@ -333,7 +232,7 @@ for (const id of ['win_sable', 'win_mako'])
           for (let i = 0; i < 1200 && g.cinema.active; i++) g.tick(1 / 60)
           for (let i = 0; i < 30; i++) g.tick(1 / 60)
           const h = g.cast[side],
-            p = h.anim.rig.p[h.anim.rig.ix.get('head')],
+            p = h.anim.rig.at('head'),
             [u, v] = g.director.toScreen(p[0] * h.face, p[1] + 0.08, p[2])
           assert.ok(
             u > lo && u < hi && v > 0.05 && v < 0.95,
@@ -345,15 +244,15 @@ for (const id of ['win_sable', 'win_mako'])
 test('furnace: his soles are on the plate while the door is open', () => {
   for (const side of [0, 1]) {
     const g = stage('furnace', side, -0.6, 60, {
-        furnace: { at: { x: 5.5, y: 1.75, z: -9.6 }, open: 1, door() {}, heat() {} },
+        furnace: { at: new THREE.Vector3(5.5, 1.75, -9.6), open: 1, door() {}, heat() {} },
       }),
-      low = []
+      low: number[] = []
     for (let i = 0; i < 3000 && g.cinema.active; i++) {
       g.tick(1 / 60)
       const s = g.cinema.now()
       if (s && s.t > 197 && s.t < 214) {
         const r = g.cast[side].anim.rig
-        low.push(r.p[r.ix.get('toeL')][1] - r.sole - r.toe[1])
+        low.push(r.at('toeL')[1] - r.sole - r.toe[1])
       }
     }
     assert.ok(
@@ -380,9 +279,13 @@ test('furnace: at the glass nothing of him below the chest is in the picture', (
 
 test('furnace: the casting keeps its clothes, and the lens keeps to the face and the hands', () => {
   for (const who of ['sable', 'mako']) {
-    const b = readFileSync(new URL(`../public/fighters/${who}/${who}.glb`, import.meta.url)),
-      { materials } = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))),
-      names = materials.map((m) => m.name)
+    const b = readFileSync(new URL(`../public/fighters/${who}/${who}.glb`, import.meta.url))
+    const file: unknown = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString())
+    assert.ok(isRecord(file) && isList(file.materials))
+    const names = file.materials.map((m) => {
+      assert.ok(isRecord(m) && typeof m.name === 'string')
+      return m.name
+    })
     assert.deepEqual(
       names.filter(worn),
       names.filter((n) => /^(cloth|leather)_/.test(n)),
@@ -393,19 +296,16 @@ test('furnace: the casting keeps its clothes, and the lens keeps to the face and
       g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3))
     const P = piecesOf(stage('furnace', who === 'mako' ? 1 : 0, -0.6).cast[1]),
-      iron = (name) => {
+      iron = (name: string) => {
         const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ name }))
         m.bind(new THREE.Skeleton(bones))
-        const sh = {
-          uniforms: {},
-          vertexShader: '',
-          fragmentShader: '#include <color_fragment>\n#include <roughnessmap_fragment>',
-        }
-        P.dress(m).material.onBeforeCompile(sh)
-        return [
-          +sh.fragmentShader.match(/diffuseColor\.rgb, vec3\(([.\d]+)/)[1],
-          +sh.fragmentShader.match(/mix\(roughnessFactor, ([.\d]+)/)[1],
-        ]
+        const dressed: unknown = P.dress(m).material.userData.dressed
+        assert.ok(typeof dressed === 'boolean')
+        const fragment = castMetal('#include <color_fragment>\n#include <roughnessmap_fragment>', dressed)
+        const color = fragment.match(/diffuseColor\.rgb, vec3\(([.\d]+)/)
+        const rough = fragment.match(/mix\(roughnessFactor, ([.\d]+)/)
+        assert.ok(color && rough)
+        return [Number(color[1]), Number(rough[1])]
       }
     const skin = names.filter((n) => /^skin/.test(n)).map(iron)
     for (const n of names.filter(worn)) {
@@ -421,7 +321,7 @@ test('furnace: the casting keeps its clothes, and the lens keeps to the face and
       const s = g.cinema.now()
       if (!s || !((s.t > 362 && s.t < 387) || (s.t > 462 && s.t < 525))) continue
       n++
-      const at = (b) => g.director.toScreen(...s.w(s.B.at(b))),
+      const at = (b: string) => g.director.toScreen(...s.w(s.B.at(b))),
         [, hv] = at('head'),
         [, rv] = at('root')
       assert.ok(
@@ -452,15 +352,16 @@ test('in the corner the lens stays out of the rails', () => {
 })
 
 test('on an upright screen both fighters are in the picture, on a wide one nothing changes', () => {
-  const off = (v, p, aspect) => {
+  type View = Parameters<typeof upright>[0]
+  const off = (v: View, p: Vec3, aspect: number) => {
       const c = new THREE.PerspectiveCamera(v.fov, aspect, 0.1, 100)
       c.position.set(...v.eye)
       c.lookAt(...v.at)
       c.updateMatrixWorld()
       return new THREE.Vector3(...p).project(c).x
     },
-    view = () => ({ eye: [0.4, 1.1, 3.2], at: [0.2, 1, 0], fov: 40 }),
-    two = [
+    view = (): View => ({ eye: [0.4, 1.1, 3.2], at: [0.2, 1, 0], fov: 40 }),
+    two: Vec3[] = [
       [-0.9, 1.6, 0],
       [-0.8, 0.4, 0.1],
       [1.3, 1.7, 0],
@@ -478,11 +379,11 @@ test('on an upright screen both fighters are in the picture, on a wide one nothi
     )
     assert.ok(upright(v, two, aspect))
     for (const p of two)
-      assert.ok(Math.abs(off(v, p, aspect)) < 1, `${p} at ${off(v, p, aspect).toFixed(2)}, screen ${aspect}`)
+      assert.ok(Math.abs(off(v, p, aspect)) < 1, `${p.join(',')} at ${off(v, p, aspect).toFixed(2)}, screen ${aspect}`)
     assert.ok(v.eye[2] <= 5.81, 'behind the front edge')
     assert.ok(v.eye[1] >= 0.09, 'above the floor')
   }
-  const low = { eye: [0.4, 0.3, 2.6], at: [0.2, 1.3, 0], fov: 40 }
+  const low: View = { eye: [0.4, 0.3, 2.6], at: [0.2, 1.3, 0], fov: 40 }
   upright(low, two, 0.46)
   assert.ok(low.eye[1] >= 0.09, `not under the floor: ${low.eye[1].toFixed(2)}`)
   const near = view(),
@@ -509,11 +410,14 @@ test('pieces: each place of the body belongs to the right piece', () => {
   }
   const P = piecesOf(stage('cuts', 0, 0).cast[1]),
     names = P.parts.map((q) => q.name),
-    cell = new Function(
-      'p',
-      `const abs = Math.abs; ${P.shader.slice(P.shader.indexOf('int cell(vec3 p) {') + 18).replace(/}\s*$/, '')}`,
+    cell = new Script(
+      `function cell(p) { const abs=Math.abs;${P.shader.slice(P.shader.indexOf('int cell(vec3 p) {') + 18)}\ncell(p)`,
     )
-  for (const [name, [x, y, z]] of Object.entries(at)) assert.equal(names[cell({ x, y, z })], name)
+  for (const [name, [x, y, z]] of Object.entries(at)) {
+    const index: unknown = cell.runInNewContext({ p: { x, y, z } })
+    assert.ok(typeof index === 'number' && Number.isInteger(index))
+    assert.equal(names[index], name)
+  }
 })
 
 test('gears: the boot lands in the picture', () => {
@@ -528,7 +432,7 @@ test('gears: the boot lands in the picture', () => {
       const s = g.cinema.now()
       if (!s || s.t < 404) continue
       const p = P.where(boot),
-        [u, v] = g.director.toScreen(...p)
+        [u, v] = g.director.toScreen(p[0], p[1], p[2])
       if (u > 0.03 && u < 0.97 && v > 0.02 && v < 0.98) {
         seen++
         if (p[1] < 0.3) still++
@@ -538,12 +442,38 @@ test('gears: the boot lands in the picture', () => {
   }
 })
 
+test('failed warmup restores the fighters and the scene even during the ink pass', async () => {
+  const g = stage('cuts', 0, -0.6)
+  const scene = g.cinema.now()?.world.scene
+  assert.ok(scene)
+  const { background, overrideMaterial } = scene
+  g.cinema.stop(0)
+  for (const ink of [false, true]) {
+    await assert.rejects(
+      g.cinema.warm(
+        g.m,
+        () => {
+          if (ink === !g.cinema.active) throw new Error('draw failed')
+        },
+        ['cuts'],
+      ),
+      /draw failed/,
+    )
+    assert.equal(g.cinema.now(), null)
+    assert.equal(g.cinema.active, null)
+    assert.deepEqual(g.cinema.over, [])
+    assert.equal(scene.background, background)
+    assert.equal(scene.overrideMaterial, overrideMaterial)
+    for (const h of g.cast) assert.equal(h.body.group.visible, true)
+  }
+})
+
 test('warm: each finisher shows its pieces once and puts them away', async () => {
   const g = stage('cuts', 0, -0.6),
-    open = new Set()
+    open = new Set<string>()
   g.cinema.stop(0)
   let n = 0
-  await g.cinema.warm(g.m, async () => {
+  await g.cinema.warm(g.m, () => {
     n++
     const s = g.cinema.now()
     if (s && s.id in ENDS && (s.id === 'cuts' ? apart(s.id, s.B.h) : piecesOf(s.B.h).shown)) open.add(s.id)
@@ -564,13 +494,13 @@ for (const id of Object.keys(ENDS))
   test(`${id}: no black bar over the head of the winner`, () => {
     for (const side of [0, 1]) {
       const g = stage(id, side, -0.6),
-        seen = []
+        seen: number[] = []
       g.director.cam.aspect = 16 / 9
       g.director.cam.updateProjectionMatrix()
       for (let i = 0; i < 3000 && g.cinema.active; i++) {
         g.tick(1 / 60)
         const h = g.cast[side],
-          p = h.anim.rig.p[h.anim.rig.ix.get('head')]
+          p = h.anim.rig.at('head')
         seen.push(g.director.toScreen(p[0] * h.face, p[1] + 0.24, p[2])[1])
       }
       for (const v of seen.slice(-25))
@@ -582,7 +512,7 @@ for (const id of Object.keys(ENDS))
   test(`${id}: in the last pictures no hand is inside the hips`, () => {
     for (const side of [0, 1]) {
       const g = stage(id, side, -0.6),
-        seen = []
+        seen: [string, number, number, number][] = []
       for (let i = 0; i < 3000 && g.cinema.active; i++) {
         g.tick(1 / 60)
         const s = g.cinema.now()
@@ -611,9 +541,9 @@ for (const id of Object.keys(ENDS))
   test(`${id}: the last picture leaves room for the result`, () => {
     for (const side of [0, 1])
       for (const [aspect, ok, say] of [
-        [16 / 9, (u) => (u > 0.12 && u < 0.38) || (u > 0.6 && u < 0.88), 'on one side'],
-        [0.5, (u) => u > 0.3 && u < 0.7, 'in the middle'],
-      ]) {
+        [16 / 9, (u: number) => (u > 0.12 && u < 0.38) || (u > 0.6 && u < 0.88), 'on one side'],
+        [0.5, (u: number) => u > 0.3 && u < 0.7, 'in the middle'],
+      ] as const) {
         const g = stage(id, side, -0.6)
         g.director.cam.aspect = aspect
         g.director.cam.updateProjectionMatrix()
@@ -622,7 +552,7 @@ for (const id of Object.keys(ENDS))
           g.tick(1 / 60)
           if (i < 30 || i % 30) continue
           const h = g.cast[side],
-            p = h.anim.rig.p[h.anim.rig.ix.get('head')],
+            p = h.anim.rig.at('head'),
             u = g.director.toScreen(p[0] * h.face, p[1] + 0.08, p[2])[0],
             v = g.director.toScreen(p[0] * h.face, p[1] + 0.2, p[2])[1]
           assert.ok(
@@ -634,8 +564,12 @@ for (const id of Object.keys(ENDS))
   })
 
 test('effects of a scene nobody sees: every name can be called, only the rain is passed on', () => {
-  const rain = [],
-    fx = quietFx({ rain: (...a) => rain.push(a), dust: () => assert.fail('nobody sees this') }),
+  type Rain = NonNullable<CinemaWorld['fx']['rain']>
+  const rain: Parameters<Rain>[] = [],
+    fx: Record<string, Rain> = quietFx({
+      rain: (...a: Parameters<Rain>) => rain.push(a),
+      dust: () => assert.fail('nobody sees this'),
+    }),
     text = ['cuts', 'gears', 'furnace', 'breaker']
       .map((id) => readFileSync(new URL(`../src/cinema/recorded_${id}.ts`, import.meta.url), 'utf8'))
       .join('\n')
@@ -647,8 +581,9 @@ test('effects of a scene nobody sees: every name can be called, only the rain is
 
 test('a scene keeps its two fighters when the players change sides', () => {
   const g = stage('breaker', 0, -0.6),
-    s = g.cinema.now(),
-    a = s.body('a'),
+    s = g.cinema.now()
+  assert.ok(s)
+  const a = s.body('a'),
     b = s.body('b')
   assert.notEqual(a, b)
   g.cast.reverse()
@@ -659,7 +594,7 @@ test('a scene keeps its two fighters when the players change sides', () => {
 test('hanging drops tell the lens how far away they are, falling ones do not, and those in front of the lens fade', () => {
   const d = new Drops(4),
     scene = new THREE.Scene(),
-    box = [[[0, 1], [1, 2], [0, 1], 4]]
+    box: Parameters<Drops['start']>[1] = [[[0, 1], [1, 2], [0, 1], 4]]
   d.start(scene, box)
   d.update(1 / 60, 1)
   assert.equal(d.mat.depthWrite, true)
@@ -682,40 +617,36 @@ test('quiet: left out where movement is measured. In the black and white picture
   for (const [ink, drawn] of [
     [true, 0],
     [false, 9],
-  ]) {
+  ] as const) {
     let own = 0
-    const g = { drawRange: { count: 9 } },
-      o = quiet(
-        {
-          onBeforeRender() {
-            own++
-          },
-          onAfterRender() {},
-        },
-        ink,
-      ),
-      draw = (m) => {
-        o.onBeforeRender(0, 0, 0, g, m)
-        const n = g.drawRange.count
-        o.onAfterRender(0, 0, 0, g, m)
-        assert.equal(g.drawRange.count, 9)
-        return n
-      }
-    assert.equal(draw({ uniforms: { tWas: {} } }), 0)
+    const g = new THREE.BufferGeometry()
+    g.setDrawRange(0, 9)
+    const mesh = new THREE.Mesh(g)
+    mesh.onBeforeRender = () => {
+      own++
+    }
+    const o = quiet(mesh, ink),
+      stageScene = new THREE.Scene(),
+      camera = new THREE.PerspectiveCamera(),
+      group = new THREE.Group()
+    const draw = (m: THREE.Material) => {
+      o.onBeforeRender(renderer, stageScene, camera, g, m, group)
+      const n = g.drawRange.count
+      o.onAfterRender(renderer, stageScene, camera, g, m, group)
+      assert.equal(g.drawRange.count, 9)
+      return n
+    }
+    assert.equal(draw(new THREE.ShaderMaterial({ uniforms: { tWas: { value: null } } })), 0)
     assert.equal(own, 0)
-    assert.equal(draw({ name: 'ink' }), drawn)
-    assert.equal(draw({ name: 'skin' }), 9)
+    assert.equal(draw(new THREE.MeshBasicMaterial({ name: 'ink' })), drawn)
+    assert.equal(draw(new THREE.MeshBasicMaterial({ name: 'skin' })), 9)
     assert.equal(own, ink ? 1 : 2)
   }
 })
 
 test('a super gets its close-up with Dawn Mage in the ring too, and the body in it moves although the rules stand still', () => {
-  const events = createEvents(),
-    body = () => ({ group: new THREE.Group(), where: () => [1.6, 1.4, 0] })
-  const cast = [
-      { who: 'sable', id: 'ranger', face: 1, anim: new Animator(art(SK), SABLE), body: body() },
-      { who: 'mako', id: 'mako', face: -1, anim: new Animator(art(MK), MAKO), body: body() },
-    ],
+  const events = createEvents()
+  const cast = [make('sable', 'ranger', 1, [1.6, 1.4, 0]), make('mako', 'mako', -1, [1.6, 1.4, 0])],
     director = new Director()
   cast[0].anim.play({ name: 'idle', t: 0, key: 'a' })
   cast[1].anim.play({ name: 'idle', t: 0, key: 'a' })
@@ -726,26 +657,31 @@ test('a super gets its close-up with Dawn Mage in the ring too, and the body in 
       mocap: false,
       recorded: false,
       scene: new THREE.Scene(),
-      stage: any(),
-      fx: any(),
+      stage: { props: {} },
+      fx,
       post: null,
     },
     cinema = createCinema({ world, events }),
-    m = { stop: 34, f: [{ x: 0 }, { x: 1.6 }], phase: 'fight' }
+    m = new Match('sable', 'mako', events)
+  m.start(1)
+  m.fight()
+  m.stop = 34
+  m.f[0].x = 0
+  m.f[1].x = 1.6
   events.send('super', { who: 'sable', kit: 'ranger', side: 0, x: 0 })
   let grown = 0
   for (let i = 1; i <= 30; i++) {
     cinema.update(0, 1 / 60, m, 1)
     const o = cinema.over[0]
     assert.equal(o?.name, 'flash')
-    assert.ok(o.reactionStep > 0.9, 'its blend goes on in real steps')
-    assert.ok(cast[0].primed >= grown)
+    assert.ok(o && o.reactionStep !== undefined && o.reactionStep > 0.9, 'its blend goes on in real steps')
+    assert.ok(cast[0].primed !== undefined && cast[0].primed >= grown)
     grown = cast[0].primed
     assert.ok(director.shot, 'the lens is on her')
   }
   assert.ok(grown > 0.5, 'the storm has come between her hands')
   for (let i = 0; i < 6; i++) cinema.update(0, 1 / 60, m, 1)
   assert.ok(!cinema.over[0])
-  assert.equal(JUMPS.flash.keys.at(-1)[0], 33)
+  assert.equal(JUMPS.flash.keys.at(-1)?.[0], 33)
   assert.equal(cinema.has('win_sable'), false)
 })

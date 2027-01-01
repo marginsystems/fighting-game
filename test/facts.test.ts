@@ -1,11 +1,12 @@
-// @ts-nocheck
+import type { Move } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FIGHTERS } from '../src/sim/moves.ts'
 import { basics, moveList, says, WHO } from '../src/ui/facts.ts'
 
-const blows = (m) => [...m.hits, ...m.shots],
-  first = (who) => Object.entries(FIGHTERS[who].moves).filter(([id, m]) => (m.special || m.super) && !id.endsWith('+'))
+const blows = (m: Move) => [...m.hits, ...m.shots],
+  first = (who: string) =>
+    Object.entries(FIGHTERS[who].moves).filter(([id, m]) => (m.special || m.super) && !id.endsWith('+'))
 
 test('every skill of every fighter says what it does, and only what is true', () => {
   for (const who of WHO)

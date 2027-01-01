@@ -227,7 +227,7 @@ export function turnIntoCat(body: Body, coat: Coat = {}): void {
 3. Change the words a player reads:
    - in `src/sim/kits/mako.ts` replace `name: 'MAKO',` with `name: 'TOMCAT',`;
    - in `src/ui/facts.ts`, in `LINES`, give `mako` the line `'Nine lives and two fists. Never touch the belly.'` and the role `'Alley cat'`;
-   - in `test/flow.test.ts` replace every `Mako` with `Tomcat`. This changes `['Mako', 'Sable']` to `['Tomcat', 'Sable']` and updates the expected messages after a loss, a timeout or a deciding hit. Keep the fighter id `mako` in lowercase.
+   - in `test/flow.test.ts` and `test/flow-return.test.ts` replace every `Mako` with `Tomcat`. This changes `['Mako', 'Sable']` to `['Tomcat', 'Sable']` and updates the expected messages after a loss, a timeout or a deciding hit. Keep the fighter id `mako` in lowercase.
    - The checksums in `test/kits.test.ts` include display names. For this exact remix only, replace `af7a8b8177059386` with `cccf130cb9c8579e` for `FIGHTERS` and `6dcd20a1e93fd5ec` with `eed91ad3ed164939` for `FREE`. Keep all eight replay traces and revision 8 unchanged. A different result means more than the display name changed.
 4. Give him a voice with the new file `src/audio/meow.ts`. It is made in code and takes the place of the recorded cries. Each cry is its length in seconds, the pitch in Hz at the start, in the middle and at the end, and how rough it is. The mouth opens and closes: "mee" lies high, "ow" lies low.
 

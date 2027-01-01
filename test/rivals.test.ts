@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../src/sim/match.ts'
@@ -7,7 +7,7 @@ import { createAI, LEVELS } from '../src/game/ai.ts'
 import { CINEMA_RECORDED } from '../src/sim/moves.ts'
 import { duel } from './duel.ts'
 
-function setup(who, level, seed) {
+function setup(who: string, level: number, seed: number) {
   const m = new Match(who === 'sable' ? 'mako' : 'sable', who, { send() {} })
   m.start()
   m.fight()
@@ -48,7 +48,10 @@ test('late rivals leave space between throws even after a dash or a jump', () =>
             watch(m) {
               const f = m.f[1]
               if (!f.def?.grab || f.count === seen) return
-              assert.ok(m.tick - last >= LEVELS[level].calm, `${who} attempted grabs ${m.tick - last} steps apart`)
+              assert.ok(
+                m.tick - last >= present(LEVELS[level]).calm,
+                `${who} attempted grabs ${m.tick - last} steps apart`,
+              )
               seen = f.count
               last = m.tick
               tries++
@@ -62,7 +65,7 @@ test('late rivals leave space between throws even after a dash or a jump', () =>
 
 test('rivals chase a deficit late and respect the same health fractions as the clock', () => {
   for (const who of ['mako', 'sable']) {
-    function passive(level, health, seconds, sudden = false) {
+    function passive(level: number, health: number, seconds: number, sudden = false) {
       let n = 0
       for (let seed = 1; seed <= 128; seed++) {
         const { m, cpu, player, read, ai } = setup(who, level, seed)
@@ -87,7 +90,7 @@ test('rivals chase a deficit late and respect the same health fractions as the c
 
 test('a repeated standing guard draws more lows than a repeated crouching guard', () => {
   for (const who of ['mako', 'sable']) {
-    function lows(crouched) {
+    function lows(crouched: boolean) {
       let n = 0
       for (let seed = 1; seed <= 96; seed++) {
         const { ai, cpu, player, read } = setup(who, 5, seed)

@@ -1,15 +1,17 @@
-// @ts-nocheck
+import type { TestContext } from 'node:test'
+import type { Walker } from '../src/game/roam.ts'
+import { Fighter } from '../src/sim/fighter.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { IN } from '../src/sim/limits.ts'
 import { clear, createRoam, floorAt, standOn, Trace } from '../src/game/roam.ts'
 
-function market(t) {
+function market(t: TestContext) {
   standOn('night-market')
   t.after(() => standOn('foundry'))
 }
 
-function onStreet({ x, z, y }) {
+function onStreet({ x, z, y }: Walker) {
   assert.equal(y, 0)
   assert.ok(Math.abs(x) <= 4.8 && z >= -0.7 && z <= 3.6, `off the street at ${x}, ${z}`)
 }
@@ -25,9 +27,11 @@ test('Night Market entry and walking stay level between the rails and clear of s
   }
   const roam = createRoam(() => 0.5),
     { me } = roam,
-    f = { state: 'idle' }
+    f = new Fighter('sable', 0)
+  f.go('idle')
+  f.prevX = f.x = 0
   roam.enter()
-  function go(keys, steps) {
+  function go(keys: number, steps: number) {
     for (let i = 0; i < steps; i++) {
       roam.step(keys, f)
       onStreet(me)
@@ -49,8 +53,10 @@ test('Night Market entry and walking stay level between the rails and clear of s
 
 test('Night Market visitors keep their original samples while the picture stays on the paving', (t) => {
   market(t)
-  const a = Object.freeze([12, -4, 0, 0, 1]),
-    b = Object.freeze([12, 1, 0, 0, 0])
+  const a = [12, -4, 0, 0, 1],
+    b = [12, 1, 0, 0, 0]
+  Object.freeze(a)
+  Object.freeze(b)
   const trace = new Trace(a)
   onStreet(trace.now)
   trace.hear(a, 1, 3)

@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Sim } from '../src/fighter/shared/sim.ts'
@@ -6,10 +6,10 @@ import { LOOKS } from '../src/fighter/actor/looks.ts'
 
 const COLS = 12,
   ROWS = [0.95, 0.87, 0.79, 0.71],
-  FEEL = LOOKS.sable.swing.skirt,
+  FEEL = present(LOOKS.sable.swing).skirt,
   UP = [0, 0, 0, 1]
 function hips() {
-  const bones = [{ name: 'pelvis', up: -1, p: [0, 0.95, 0] }]
+  const bones: Sim['bones'] = [{ name: 'pelvis', up: -1, p: [0, 0.95, 0] }]
   ROWS.forEach((y, row) => {
     for (let col = 0; col < COLS; col++) {
       const a = (col / COLS) * Math.PI * 2,
@@ -24,7 +24,7 @@ function hips() {
   })
   return new Sim(bones, null, [], { skirt: FEEL })
 }
-function off(sim, at) {
+function off(sim: Sim, at: number[]) {
   const p = sim.pieces[0]
   let far = 0,
     inward = 0,
@@ -39,7 +39,7 @@ function off(sim, at) {
   }
   return { far, inward, x }
 }
-const step = (sim, at, dt = 1 / 60) => sim.update([[at[0], 0.95 + at[1], at[2]]], [UP], dt, 1 / 60)
+const step = (sim: Sim, at: number[], dt = 1 / 60) => sim.update([[at[0], 0.95 + at[1], at[2]]], [UP], dt, 1 / 60)
 
 test('the skirt is late when the body starts, swings past when it stops, and comes to rest', () => {
   const sim = hips(),
@@ -77,8 +77,8 @@ test('the skirt never leaves its place far and never sinks into the body', () =>
     at[1] = Math.abs(Math.sin(i / 14)) * 1.4
     step(sim, at)
     const o = off(sim, at)
-    assert.ok(o.far <= FEEL.most + 1e-6, `step ${i}: ${o.far}`)
-    assert.ok(o.inward <= FEEL.back + 1e-6, `step ${i}: ${o.inward} inward`)
+    assert.ok(o.far <= present(FEEL.most) + 1e-6, `step ${i}: ${o.far}`)
+    assert.ok(o.inward <= present(FEEL.back) + 1e-6, `step ${i}: ${o.inward} inward`)
   }
 })
 test('the skirt holds still in a hit stop', () => {
@@ -95,7 +95,7 @@ test('the skirt holds still in a hit stop', () => {
 })
 
 test('a strap on one side stays on its bone when the fighter turns round', () => {
-  const bones = [{ name: 'pelvis', up: -1, p: [0.3, 0.95, 0.2] }]
+  const bones: Sim['bones'] = [{ name: 'pelvis', up: -1, p: [0.3, 0.95, 0.2] }]
   for (let row = 0; row < 3; row++)
     bones.push({
       name: `sim_strap_${row}_0`,

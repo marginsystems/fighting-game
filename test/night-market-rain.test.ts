@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { shader } from './mesh.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -11,7 +11,7 @@ for (const simple of [false, true])
     const group = new THREE.Group()
     const wake = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }
     weather(group, {}, simple, wake, hems)
-    const spray = group.getObjectByName('Spindrift')
+    const spray = shader(group.getObjectByName('Spindrift'))
     assert.equal(spray.material.uniforms.wake, wake)
     assert.equal(spray.material.defines.WAKES, wake.value.length)
     const { seed, hit } = spray.geometry.attributes
@@ -39,11 +39,12 @@ for (const simple of [false, true])
 
 test('market rain fits the current render target or drawing buffer', () => {
   const group = new THREE.Group()
-  weather(group, {}, false)
-  const rain = group.getObjectByName('Rain')
+  const fit = weather(group, {}, false)
+  const rain = shader(group.getObjectByName('Rain'))
+  assert.ok(rain.onBeforeRender === fit)
   const height = rain.material.uniforms.pixelHeight
-  rain.onBeforeRender({ getRenderTarget: () => ({ height: 720 }) })
+  fit({ getRenderTarget: () => ({ height: 720 }), getDrawingBufferSize: () => assert.fail('expected target height') })
   assert.equal(height.value, 720)
-  rain.onBeforeRender({ getRenderTarget: () => null, getDrawingBufferSize: (s) => s.set(1200, 675) })
+  fit({ getRenderTarget: () => null, getDrawingBufferSize: (s) => s.set(1200, 675) })
   assert.equal(height.value, 675)
 })

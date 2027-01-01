@@ -1,15 +1,17 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { WebGLRenderTarget } from 'three'
+import { renderer as unusedRenderer } from './render-callbacks.ts'
+import { present } from './present.ts'
 import { built, hurry, known, next, rows, showing, through } from '../src/fighter/actor/steps.ts'
 
 test('a step gets what it waited for, and the end gives the result', async () => {
-  const at = []
+  const at: number[] = []
   assert.equal(
     await through(
-      (function* () {
+      (function* (): Generator<Promise<number> | undefined, number, number | undefined> {
         yield
-        at.push(yield Promise.resolve(7))
+        at.push(present(yield Promise.resolve(7)))
         return at[0] + 1
       })(),
     ),
@@ -50,11 +52,14 @@ test('when what a step waits for fails, it can clean up, and the failure goes on
 
 test('while pictures are shown the card is asked rarely, and for all programs in the same moment', async () => {
   const start = performance.now(),
-    asked = [],
-    made = []
+    asked: number[] = [],
+    made: Timed[] = []
   let turn = 0
   const beat = setInterval(() => turn++, 1)
-  const program = (ms) => ({
+  type Timed = { ms: number }
+  type Sample = { mesh: { material: Timed | string } }
+  type SetSpec = Parameters<typeof built<Sample, null, Timed | string>>[1]
+  const program = (ms: number) => ({
       isReady() {
         asked.push(turn)
         return performance.now() - start >= ms
@@ -64,16 +69,17 @@ test('while pictures are shown the card is asked rarely, and for all programs in
       },
       getAttributes() {},
     }),
-    of = new Map()
+    of = new Map<Timed | string, { currentProgram: ReturnType<typeof program> }>()
   const renderer = {
-      compile(scene) {
+      compile(scene: Sample) {
         const m = scene.mesh.material
+        assert.ok(typeof m !== 'string')
         of.set(m, { currentProgram: program(m.ms) })
         made.push(m)
       },
-      properties: { get: (m) => of.get(m) },
+      properties: { get: (m: Timed | string) => of.get(m) },
     },
-    set = (...ms) => {
+    set = (...ms: number[]): SetSpec => {
       const mesh = { material: 'own' }
       return [mesh, { mesh }, null, ms.map((x) => ({ ms: x }))]
     }
@@ -100,7 +106,8 @@ test('while pictures are shown the card is asked rarely, and for all programs in
 test('programs that take long to tell about themselves do not hold up the page in one piece', async () => {
   let now = 0,
     turns = 0
-  const real = performance.now,
+  const clock: { now: Performance['now'] } = performance,
+    real = clock.now,
     tick = setInterval(() => turns++, 0)
   performance.now = () => now
   try {
@@ -129,39 +136,38 @@ test('programs that take long to tell about themselves do not hold up the page i
 
 test('a target is filled in a few pieces while pictures are shown, in one when somebody waits, and is left as it was', async () => {
   const run = async () => {
-    const at = [],
-      box = {
-        set(...v) {
-          this.v = v
-        },
-        clone: () => ({ v: [0, 0, 64, 64] }),
-        copy(b) {
-          this.v = b.v
-        },
-      },
-      target = {
-        height: 64,
-        width: 64,
-        scissor: box,
-        scissorTest: false,
-        textures: [{ generateMipmaps: true }, { generateMipmaps: false }],
-      }
+    const at: [number, number, number, number, boolean, boolean, boolean, boolean][] = []
+    const target = new WebGLRenderTarget(64, 64, { count: 2 })
+    const box = target.scissor
+    target.textures[0].generateMipmaps = true
+    target.textures[1].generateMipmaps = false
     await through(
       rows(
-        {},
+        unusedRenderer,
         target,
-        (last) => at.push([...box.v, target.scissorTest, last, ...target.textures.map((t) => t.generateMipmaps)]),
+        (last) =>
+          at.push([
+            box.x,
+            box.y,
+            box.z,
+            box.w,
+            target.scissorTest,
+            last,
+            target.textures[0].generateMipmaps,
+            target.textures[1].generateMipmaps,
+          ]),
         3,
       ),
     )
     assert.deepEqual(
-      [box.v, target.scissorTest, ...target.textures.map((t) => t.generateMipmaps)],
+      [box.toArray(), target.scissorTest, ...target.textures.map((t) => t.generateMipmaps)],
       [[0, 0, 64, 64], false, true, false],
     )
+    target.dispose()
     return at
   }
   const frame = globalThis.requestAnimationFrame
-  globalThis.requestAnimationFrame = (f) => setTimeout(f, 1)
+  globalThis.requestAnimationFrame = (f) => Number(setTimeout(() => f(performance.now()), 1))
   try {
     assert.equal((await run()).length, 1, 'behind the loading picture')
     showing()
@@ -183,10 +189,15 @@ test('a target is filled in a few pieces while pictures are shown, in one when s
     )
     assert.ok(at.every((a) => a[7] === false))
     hurry(true)
-    assert.equal(next(), undefined)
-    assert.equal((await run()).length, 1, 'somebody waits for this one')
-    hurry(false)
-    assert.ok(next()?.then)
+    try {
+      assert.equal(next(), undefined)
+      assert.equal((await run()).length, 1, 'somebody waits for this one')
+    } finally {
+      hurry(false)
+    }
+    const tick = next()
+    assert.ok(tick)
+    await tick
   } finally {
     showing(false)
     globalThis.requestAnimationFrame = frame
@@ -203,7 +214,7 @@ test('a program that went with its graphics card is not waited for', async () =>
     info = { programs: [never] },
     mesh = { material: 'own' }
   const renderer = { info, compile() {}, properties: { get: () => ({ currentProgram: never }) } },
-    end = through(built(renderer, [mesh, {}, null, [{}]]))
+    end = through(built(renderer, [mesh, {}, null, ['building']]))
   await new Promise((go) => setTimeout(go, 20))
   info.programs = []
   await end

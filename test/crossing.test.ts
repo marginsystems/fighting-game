@@ -1,3 +1,4 @@
+import { isMesh } from '../src/geometry.ts'
 import { desk } from './sound.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -50,7 +51,7 @@ test('the last car clears the frame before the train wraps, including on replay'
 })
 
 function geometry(object: T.Object3D | undefined): T.BufferGeometry {
-  assert.ok(object instanceof T.Mesh && object.geometry instanceof T.BufferGeometry)
+  assert.ok(isMesh(object) && object.geometry instanceof T.BufferGeometry)
   return object.geometry
 }
 
@@ -132,11 +133,11 @@ for (const low of [false, true]) {
       files.push(name)
       return readFileSync(new URL('../public/crossing/' + name, import.meta.url))
     }
-    t.mock.method(T.TextureLoader.prototype, 'loadAsync', async (url: string) => {
+    t.mock.method(T.TextureLoader.prototype, 'loadAsync', (url: string) => {
       assert.ok(read(url).length > 0)
-      return new T.Texture()
+      return Promise.resolve(new T.Texture())
     })
-    t.mock.method(globalThis, 'fetch', async (url: string) => new Response(new Uint8Array(read(url))))
+    t.mock.method(globalThis, 'fetch', (url: string) => Promise.resolve(new Response(new Uint8Array(read(url)))))
     const { bake, raw } = await loadCrossing({ capabilities: { getMaxAnisotropy: () => 16 } }, low)
     const volumes: readonly { counts: readonly number[] }[] = bake.field.volumes
     assert.equal(volumes.length, 2)

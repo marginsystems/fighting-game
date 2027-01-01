@@ -1,9 +1,8 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLine, createRoom } from '../src/view/line.ts'
 
-const card = (cost, hz = 60) => {
+const card = (cost: number, hz = 60) => {
   let now = 0,
     free = 0,
     marks = 0,
@@ -22,7 +21,7 @@ const card = (cost, hz = 60) => {
       marks++
       return { at: free }
     },
-    getSyncParameter(m) {
+    getSyncParameter(m: { at: number }) {
       return lost ? null : m.at <= now ? 4 : 3
     },
   }
@@ -39,7 +38,7 @@ const card = (cost, hz = 60) => {
         lost = false
         free = now
       },
-      run(ms) {
+      run(ms: number) {
         const end = now + ms,
           lag = []
         let sent = 0,
@@ -112,7 +111,7 @@ test('one stop does not make a slow machine, and three in the line for a moment 
       { fenceSync: () => ({}), getSyncParameter: () => (deaf ? 3 : 4), deleteSync() {}, flush() {}, UNSIGNALED: 3 },
       { clock: () => now },
     ),
-    run = (n, ms) => {
+    run = (n: number, ms: number) => {
       let out = 0
       for (let i = 0; i < n; i++) {
         now += ms
@@ -158,17 +157,25 @@ test('a card that is taken away does not stop the game, and nothing is left lyin
 test('while the game is built the page waits for the card without holding anything up', async () => {
   let now = 0,
     lost = false
-  const way = [],
+  interface Fence {
+    done: boolean
+  }
+  const way: Fence[] = [],
     c = {
       SYNC_STATUS: 2,
       UNSIGNALED: 3,
-      fenceSync: () => (lost ? null : (way.push({ done: false }), way.at(-1))),
-      getSyncParameter: (m) => (lost ? null : m.done ? 4 : 3),
+      fenceSync: () => {
+        if (lost) return null
+        const mark = { done: false }
+        way.push(mark)
+        return mark
+      },
+      getSyncParameter: (m: Fence) => (lost ? null : m.done ? 4 : 3),
       deleteSync() {},
       flush() {},
     },
     room = createRoom({ getContext: () => c }, { clock: () => now, later: (go) => setImmediate(go) }),
-    asked = async (most) => {
+    asked = async (most: number) => {
       let over = false
       const wait = room(most).then(() => {
         over = true

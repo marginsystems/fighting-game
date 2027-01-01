@@ -1,9 +1,13 @@
-// @ts-nocheck
+import type { TestContext } from 'node:test'
+import type { At, HitEvent } from '../src/events.ts'
+import type { Quat, Vec3 } from '../src/math.ts'
+import { recordedActor } from './recorded-actor.ts'
+import { silentWorld } from '../dev/audio/silent.ts'
+import { present } from './present.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Player } from '../src/anim/mocap/player.ts'
 import { SCORE } from '../src/anim/mocap/score.ts'
-import { jointOf } from '../src/anim/mocap/joints.ts'
 import { choose } from '../src/anim/mocap/choose.ts'
 import { createCinema } from '../src/cinema/index.ts'
 import { createEvents } from '../src/events.ts'
@@ -12,9 +16,8 @@ import { Match } from '../src/sim/match.ts'
 import { DT } from '../src/sim/limits.ts'
 import { CINEMA_RECORDED } from '../src/sim/moves.ts'
 
-const one = [0, 0, 0, 1],
-  any = () => new Proxy(() => {}, { get: (_, k) => (k === 'then' ? undefined : any()), apply: () => undefined })
-const LIST = [
+const one: Quat = [0, 0, 0, 1]
+const LIST: [string, number, Vec3][] = [
   ['Hips', -1, [0, 1, 0]],
   ['Spine', 0, [0, 1.1, 0]],
   ['Spine1', 1, [0, 1.2, 0]],
@@ -25,7 +28,7 @@ const LIST = [
 for (const [s, z] of [
   ['Left', -0.1],
   ['Right', 0.1],
-]) {
+] as const) {
   let n = LIST.length
   LIST.push(
     [s + 'Shoulder', 3, [0, 1.45, z * 0.5]],
@@ -42,47 +45,42 @@ for (const [s, z] of [
   )
 }
 const bones = LIST.map(([name, up, p]) => ({ name, up, p, q: one })),
-  still = (n) => {
+  still = (name: string, n: number) => {
     const q = new Float32Array(n * bones.length * 4),
       p = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) {
       p[i * 3 + 1] = 1
       for (let b = 0; b < bones.length; b++) q[(i * bones.length + b) * 4 + 3] = 1
     }
-    return { n, q, p }
+    return { name, n, q, p }
   }
 
-function ring(t, id, side, x, gap) {
+function ring(t: TestContext, id: string, side: number, x: number, gap: number) {
   t.mock.method(console, 'warn', () => {})
   const who = id === 'lastlight' ? ['sable', 'mako'] : ['mako', 'sable']
   if (side) who.reverse()
   const cast = who.map((w) => {
-    const anim = new Player(bones, { [[SCORE[w].idle].flat()[0].take]: still(60) }, SCORE[w]),
-      h = { who: w, id: w, anim, clock: 0, cycle: 0, face: 0 },
-      group = { position: { x: 0, y: 0, z: 0 } }
-    h.body = new Proxy(
-      {
-        group,
-        where: (b) => {
-          const p = anim.P[anim.index.get(jointOf(b))]
-          return [p[0] * h.face + group.position.x, p[1], p[2]]
-        },
-      },
-      { get: (o, k) => (k in o ? o[k] : any()) },
-    )
-    return h
+    const idle = present([SCORE[w].idle].flat()[0].take)
+    const anim = new Player(bones, { [idle]: still(idle, 60) }, SCORE[w])
+    return recordedActor(w, anim)
   })
-  const log = [],
+  const log: string[] = [],
     events = createEvents(),
-    director = new Proxy(
-      { film: () => log.push(cinema.active ? 'film' : 'flash'), lean: () => log.push('lean') },
-      { get: (o, k) => (k in o ? o[k] : any()) },
-    ),
-    world = { mocap: true, cast, director, scene: any(), stage: any(), fx: any(), post: null },
-    cinema = createCinema({ world, events }),
-    hits = []
+    world = silentWorld(who)
+  world.cast = cast
+  world.mocap = true
+  const cinema = createCinema({ world, events }),
+    hits: HitEvent[] = []
+  const film = world.director.film.bind(world.director)
+  world.director.film = (...args) => {
+    log.push(cinema.active ? 'film' : 'flash')
+    return film(...args)
+  }
+  world.director.lean = () => {
+    log.push('lean')
+  }
   events.on('hit', (e) => hits.push({ ...e }))
-  const m = new Match(...who, events, { scenes: CINEMA_RECORDED }),
+  const m = new Match(who[0], who[1], events, { scenes: CINEMA_RECORDED }),
     F = side ? -1 : 1,
     f = m.f[side],
     o = m.f[1 - side]
@@ -95,7 +93,7 @@ function ring(t, id, side, x, gap) {
   f.meter = 3
   beginMove(m, f, 'T')
   let left = 0
-  const tick = (real) => {
+  const tick = (real: number) => {
     const held = m.stop > 0
     left += real * (held ? 1 : cinema.pace)
     while (left >= DT - 1e-9) {
@@ -105,7 +103,7 @@ function ring(t, id, side, x, gap) {
     const dt = m.stop > 0 ? 0 : real * cinema.pace
     cinema.update(dt, real, m, left / DT)
     const over = cinema.over,
-      spots = []
+      spots: At[] = []
     cast.forEach((h, i) => {
       const q = m.f[i],
         face = over[i]?.face ?? q.face
@@ -113,7 +111,9 @@ function ring(t, id, side, x, gap) {
         if (h.face) h.anim.flip()
         h.face = face
       }
-      const p = { x: q.x, y: q.y, ...(over[i] || choose(h, q, 1, dt * 60, m.f[1 - i])) }
+      const clip = over[i]
+      assert.ok(!clip?.tape)
+      const p = { x: q.x, y: q.y, ...(clip || choose(h, q, 1, dt * 60, m.f[1 - i])) }
       h.clip = p.name
       h.anim.play({ ...p, df: p.reactionStep ?? dt * 60 })
       spots[i] = { x: p.x, y: p.y }
@@ -133,15 +133,15 @@ for (const id of ['lastlight', 'steelmill'])
         for (let i = 0; i < 200 && !g.cinema.active; i++) g.tick(1 / fps)
         assert.equal(g.cinema.active, id)
         assert.ok(g.m.stop > 0)
-        const seen = []
         let real = 0
         for (let i = 0; i < 60 && !g.log.includes('film'); i++) {
           const over = g.cinema.over
-          seen.push(over[side].name)
-          assert.equal(over[side].name, 'T', 'the one who strikes is still in the blow')
-          assert.match(over[1 - side].name, /^hitHigh/)
-          assert.equal(over[side].x, g.f.x)
-          assert.equal(over[1 - side].x, g.o.x)
+          const strike = present(over[side]),
+            hurt = present(over[1 - side])
+          assert.equal(strike.name, 'T', 'the one who strikes is still in the blow')
+          assert.match(present(hurt.name), /^hitHigh/)
+          assert.equal(strike.x, g.f.x)
+          assert.equal(hurt.x, g.o.x)
           assert.equal(over.by, side)
           g.tick(1 / fps)
           real += 1 / fps
@@ -151,12 +151,12 @@ for (const id of ['lastlight', 'steelmill'])
           g.log.filter((x) => x !== 'flash'),
           ['lean', 'film'],
         )
-        assert.equal(g.cinema.over[side].name, 'scene')
-        const e = g.hits.find((h) => h.opener),
+        assert.equal(g.cinema.over[side]?.name, 'scene')
+        const e = present(g.hits.find((h) => h.opener)),
           head = g.o.x
         assert.ok(
           e.placed && Math.abs(e.x - head) < 0.25 && e.y > 1.5,
-          `the sparks fly at his head: ${[e.x - head, e.y]}`,
+          `the sparks fly at his head: ${[e.x - head, e.y].join(',')}`,
         )
-        assert.ok(g.cinema.now().t < 2, 'the scene starts at its beginning')
+        assert.ok(present(g.cinema.now()).t < 2, 'the scene starts at its beginning')
       })

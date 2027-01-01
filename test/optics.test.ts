@@ -1,17 +1,32 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene } from 'three'
-import { Optics } from '../src/view/optics.ts'
+import { Optics, type OpticalRenderer } from '../src/view/optics.ts'
+
+function renderer(samples: (format: number) => readonly number[], seen: boolean[] = []): OpticalRenderer {
+  return {
+    getContext: () => ({
+      RGBA16F: 1,
+      DEPTH_COMPONENT24: 2,
+      RENDERBUFFER: 3,
+      SAMPLES: 4,
+      getInternalformatParameter: (_target, format) => samples(format),
+      drawElements() {},
+      drawArrays() {},
+    }),
+    shadowMap: { autoUpdate: true },
+    info: { render: { triangles: 0 } },
+    setRenderTarget() {},
+    clear() {},
+    render(scene) {
+      seen.push(scene.matrixWorldAutoUpdate)
+    },
+  }
+}
 
 test('the floor mirror follows the main image through resize, with MSAA or supersampling', () => {
   for (const supported of [true, false]) {
-    const context = {
-      RGBA16F: 1,
-      DEPTH_COMPONENT24: 2,
-      getInternalformatParameter: (_, f) => (supported || f === 1 ? [4] : []),
-    }
-    const optics = new Optics({ getContext: () => context })
+    const optics = new Optics(renderer((format) => (supported || format === 1 ? [4] : [])))
     for (const [w, h] of [
       [1280, 720],
       [393, 851],
@@ -31,9 +46,9 @@ test('phones: the mirror is half as wide and high, and nothing is drawn larger t
     [[2, 4], 2],
     [[4], 0],
     [[], 0],
-  ]) {
+  ] as const) {
     const optics = new Optics(
-      { getContext: () => ({ RGBA16F: 1, DEPTH_COMPONENT24: 2, getInternalformatParameter: () => has }) },
+      renderer(() => has),
       { samples: 2, light: true },
     )
     optics.size(645, 1397)
@@ -44,9 +59,7 @@ test('phones: the mirror is half as wide and high, and nothing is drawn larger t
 })
 
 test('a computer that cannot hold the full picture mirrors half as much, any other one everything', () => {
-  const optics = new Optics({
-      getContext: () => ({ RGBA16F: 1, DEPTH_COMPONENT24: 2, getInternalformatParameter: () => [4] }),
-    }),
+  const optics = new Optics(renderer(() => [4])),
     size = () => [optics.main.width, optics.main.height, optics.mirror.width, optics.mirror.height]
   optics.size(1920, 1080)
   assert.deepEqual(size(), [1920, 1080, 1920, 1080])
@@ -58,19 +71,10 @@ test('a computer that cannot hold the full picture mirrors half as much, any oth
 })
 
 test('the main picture does not work out again where everything stands, the mirror has just done it', () => {
-  const optics = new Optics({
-      getContext: () => ({ RGBA16F: 1, DEPTH_COMPONENT24: 2, getInternalformatParameter: () => [4] }),
-    }),
-    seen = [],
-    scene = { matrixWorldAutoUpdate: true },
-    cam = new PerspectiveCamera(),
-    gl = {
-      shadowMap: { autoUpdate: true },
-      setRenderTarget() {},
-      clear() {},
-      render: (s) => seen.push(s.matrixWorldAutoUpdate),
-    }
-  optics.gl = gl
+  const seen: boolean[] = [],
+    optics = new Optics(renderer(() => [4], seen)),
+    scene = new Scene(),
+    cam = new PerspectiveCamera()
   cam.position.y = 1
   cam.updateMatrixWorld()
   optics.draw(scene, cam, { visible: true })
@@ -84,21 +88,9 @@ test('the main picture does not work out again where everything stands, the mirr
 
 test('phones: two pictures of the film share a mirror, one that was only prepared shares nothing', () => {
   const drawn: string[] = []
-  const gl = {
-    getContext: () => ({
-      RGBA16F: 1,
-      DEPTH_COMPONENT24: 2,
-      RENDERBUFFER: 3,
-      SAMPLES: 4,
-      getInternalformatParameter: () => [4],
-    }),
-    shadowMap: { autoUpdate: true },
-    info: { render: { triangles: 0 } },
-    setRenderTarget(target: unknown) {
-      drawn.push(target === optics.mirror ? 'mirror' : 'main')
-    },
-    clear() {},
-    render() {},
+  const gl = renderer(() => [4])
+  gl.setRenderTarget = (target) => {
+    drawn.push(target === optics.mirror ? 'mirror' : 'main')
   }
   const optics = new Optics(gl, { samples: 0, light: true })
   const scene = new Scene()

@@ -1,15 +1,27 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { choose } from '../src/anim/mocap/choose.ts'
 import { choose as chooseFree } from '../src/anim/choose.ts'
 
+import type { TakeState } from '../src/anim/mocap/choose.ts'
+import { present } from './present.ts'
+import { Player } from '../src/anim/mocap/player.ts'
+import { bones, fixture, take } from './take-fixtures.ts'
+
+function gait(): TakeState {
+  const anim = new Player(
+    bones,
+    { idle: take(90), walkF: take(29), walkB: take(25) },
+    { idle: { take: 'idle' }, walkF: { take: 'walkF' }, walkB: { take: 'walkB' } },
+  )
+  anim.clips.walkF.way.long = 0.8
+  anim.clips.walkB.way.long = -0.5
+  return { anim, clock: 0, cycle: 0 }
+}
 function walker() {
-  const clip = (name, n, long) => ({ name, take: { n }, way: { long } })
-  const clips = { idle: clip('idle', 90, 0), walkF: clip('walkF', 29, 0.8), walkB: clip('walkB', 25, -0.5) }
-  const h = { anim: { clips }, clock: 0, cycle: 0 }
-  const f = { count: 0, f: 0, pf: 0, x: 0, y: 0, prevY: 0, vx: 0, vy: 0, face: 1 }
-  return (dir, distance, df = 1) => {
+  const h = gait(),
+    f = fixture({ x: 0, face: 1, count: 0 })
+  return (dir: number, distance: number, df = 1) => {
     if (dir !== f.walkDir) f.count++
     f.state = dir ? 'walk' : 'idle'
     f.walkDir = dir
@@ -19,7 +31,8 @@ function walker() {
   }
 }
 
-const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} differs from ${b}`)
+const close = (a: number | undefined, b: number) =>
+  assert.ok(a !== undefined && Math.abs(a - b) < 1e-8, `${a} differs from ${b}`)
 
 test('reversing after any number of forward strides finds the same supporting foot', () => {
   for (const strides of [0, 1, 3, 7]) {
@@ -28,7 +41,7 @@ test('reversing after any number of forward strides finds the same supporting fo
     const back = step(-1, 0.025)
     assert.equal(back.name, 'walkB')
     close(back.pic, (1 + 13 / 168 - 0.25 + 0.05) * 24)
-    close(step(-1, 0.025).pic, back.pic + 1.2)
+    close(step(-1, 0.025).pic, present(back.pic) + 1.2)
   }
 })
 
@@ -39,7 +52,7 @@ test('reversing twice at rest preserves the pose, and idle starts a fresh stride
   const forward = step(1, 0)
   assert.equal(forward.name, 'walkF')
   close(forward.pic, (1 + 13 / 168 - 0.4) * 28)
-  close(step(-1, 0).pic, initial.pic)
+  close(step(-1, 0).pic, present(initial.pic))
   step(0, 0)
   close(step(1, 0.04).pic, 0.05 * 28)
 })
@@ -55,25 +68,10 @@ test('stride phase follows distance across different frame rates', () => {
 test('both casts follow the displayed distance through acceleration and braking', () => {
   const x = [0, 0.005, 0.018, 0.04, 0.08, 0.12, 0.14, 0.15, 0.15]
   for (const frames of [[2], [1], [0.5], [0.3, 1.8, 0.6, 2.1]]) {
-    const h = {
-      clock: 0,
-      cycle: 0,
-      anim: { clips: { idle: {}, walkF: { name: 'walkF', take: { n: 29 }, way: { long: 0.8 } } } },
-    }
-    const free = { clock: 0, cycle: 0 }
-    const f = {
-      state: 'idle',
-      d: { walk: 2.4 },
-      walkDir: 1,
-      face: 1,
-      count: 1,
-      prevX: 0,
-      x: 0,
-      y: 0,
-      prevY: 0,
-      f: 0,
-      pf: 0,
-    }
+    const h = gait()
+    const free = { clock: 0, cycle: 0, anim: { clips: {} } }
+    const f = fixture({ state: 'idle', walkDir: 1, face: 1, count: 1, x: 0, prevX: 0 })
+    f.d = { ...f.d, walk: 2.4 }
     choose(h, f, 1, 1, f)
     chooseFree(free, f, 1, 1)
     f.state = 'walk'

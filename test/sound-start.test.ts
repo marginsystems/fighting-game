@@ -1,61 +1,92 @@
-// @ts-nocheck
+import type { createAudio } from '../src/audio/index.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const told = [],
-  own = globalThis.addEventListener
-globalThis.addEventListener = (n, f) => {
-  if (n === 'message') told.push(f)
+import { createEvents } from '../src/events.ts'
+import { isRecord } from '../src/data.ts'
+
+type Volume = { source: object; data: unknown }
+interface StartOptions {
+  phone?: boolean
+  inside?: boolean
+  first?: boolean | null
 }
-const { heard } = await import('../src/audio/heard.ts')
-globalThis.addEventListener = own
-let nth = 0
-async function start({ phone = true, inside = true, first = null } = {}) {
-  const asked = [],
-    listen = () => {},
-    parent = {},
-    win = {}
-  const old = {}
-  const put = (k, v) => {
-    old[k] = Object.getOwnPropertyDescriptor(globalThis, k)
-    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+const told: ((message: Volume) => void)[] = []
+function globals() {
+  const old = new Map<string, PropertyDescriptor | undefined>()
+  return {
+    put: (k: string, v: unknown) => {
+      old.set(k, Object.getOwnPropertyDescriptor(globalThis, k))
+      Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    },
+    end: () => {
+      for (const [k, desc] of old) {
+        if (desc) Object.defineProperty(globalThis, k, desc)
+        else Reflect.deleteProperty(globalThis, k)
+      }
+      old.clear()
+    },
   }
-  win.parent = inside ? parent : win
-  put('window', win)
-  put('addEventListener', listen)
-  put('matchMedia', () => ({ matches: phone }))
-  put('location', { search: '' })
-  put('requestAnimationFrame', undefined)
-  put('document', {
-    hidden: false,
-    baseURI: 'http://game/',
-    getElementById: (id) => (id === 'first' ? {} : null),
-    addEventListener() {},
+}
+async function listenForVolume() {
+  const { put, end } = globals()
+  put('addEventListener', (name: string, fn: (message: Volume) => void) => {
+    if (name === 'message') told.push(fn)
   })
-  put('fetch', (url) => {
-    asked.push(url)
-    return new Promise(() => {})
-  })
-  win.AudioContext = class {
+  try {
+    return (await import('../src/audio/heard.ts')).heard
+  } finally {
+    end()
+  }
+}
+function audioModule(v: unknown): v is { createAudio: typeof createAudio } {
+  return isRecord(v) && typeof v.createAudio === 'function'
+}
+const heard = await listenForVolume()
+let nth = 0
+async function start({ phone = true, inside = true, first = null }: StartOptions = {}) {
+  const asked: string[] = [],
+    parent = {},
+    { put, end } = globals()
+  class AudioContext {
     state = 'suspended'
     resume() {}
     suspend() {}
   }
-  heard.quiet = first
-  heard.wakers.clear()
-  const { createAudio } = await import(`../src/audio/index.ts?${++nth}`),
-    audio = createAudio(null)
-  return {
-    asked,
-    audio,
-    say: (data) => {
-      for (const f of told) f({ source: parent, data })
-    },
-    end: () => {
-      for (const [k, d] of Object.entries(old))
-        if (d) Object.defineProperty(globalThis, k, d)
-        else delete globalThis[k]
-    },
+  const win = { parent, AudioContext }
+  try {
+    win.parent = inside ? parent : win
+    put('window', win)
+    put('addEventListener', () => {})
+    put('matchMedia', () => ({ matches: phone }))
+    put('location', { search: '' })
+    put('requestAnimationFrame', undefined)
+    put('document', {
+      hidden: false,
+      baseURI: 'http://game/',
+      getElementById: (id: string) => (id === 'first' ? {} : null),
+      addEventListener() {},
+    })
+    put('fetch', (url: string) => {
+      asked.push(url)
+      return new Promise(() => {})
+    })
+    heard.quiet = first
+    heard.wakers.clear()
+    const mod: unknown = await import(`../src/audio/index.ts?${++nth}`)
+    assert.ok(audioModule(mod))
+    const audio = mod.createAudio(createEvents())
+    return {
+      asked,
+      audio,
+      say: (data: unknown) => {
+        for (const f of told) f({ source: parent, data })
+      },
+      end,
+    }
+  } catch (error) {
+    end()
+    throw error
   }
 }
 
@@ -77,7 +108,7 @@ test('what the page said before the code of the sounds was there counts as well'
   for (const [first, n] of [
     [true, 0],
     [false, 1],
-  ]) {
+  ] as const) {
     const g = await start({ first })
     try {
       g.audio.wake()

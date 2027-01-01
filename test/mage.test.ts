@@ -1,4 +1,8 @@
-// @ts-nocheck
+import { ear } from './ring.ts'
+import { present } from './present.ts'
+import type { ClipChoice } from '../src/anim/choose.ts'
+import type { At } from '../src/events.ts'
+import type { FighterState } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../src/sim/match.ts'
@@ -15,15 +19,15 @@ import { JUMPS } from '../ranger/jumps.ts'
 const { A, B, C, L, R, D, S, T, G } = IN
 function fight({ side = 0, foe = 'mako', gap = 1.1, rules = {} } = {}) {
   const pair = side ? [foe, 'ranger'] : ['ranger', foe]
-  const events = [],
-    m = new Match(...pair, { send: (name, data) => events.push([name, data]) }, rules)
+  const events = ear(),
+    m = new Match(pair[0], pair[1], events, rules)
   m.start()
   m.fight()
   m.f.forEach((f, i) => {
     f.x = f.prevX = (i ? 0.5 : -0.5) * gap
   })
   const step = (a = 0, b = 0) => (side ? m.step(b, a) : m.step(a, b))
-  const heard = (name) => events.filter(([key]) => key === name).map(([, data]) => data)
+  const heard = events.of.bind(events)
   return { m, p: m.f[side], q: m.f[1 - side], step, heard }
 }
 
@@ -69,6 +73,7 @@ test('the string ends in the charged bolt as well when the button is kept down o
           ...p.d.moves.bSS.shots[0],
           side,
           who: p.who,
+          hot: false,
           x: side ? 3 : -3,
           prevX: 0,
           y: 1.6,
@@ -103,7 +108,7 @@ test('jab repeats from partial recovery, holding a key never repeats and a parry
     hits.map((e) => e.move),
     ['A', 'AA'],
   )
-  assert.ok(short.compact && short.linked && short.at >= 11 && hits[1].dmg < hits[0].dmg)
+  assert.ok(short && short.compact && short.linked && short.at >= 11 && hits[1].dmg < hits[0].dmg)
   assert.equal(held.heard('swing').length, 1)
   assert.equal(parry.heard('parry').length, 1)
   assert.equal(parry.heard('swing').length, 1)
@@ -111,7 +116,7 @@ test('jab repeats from partial recovery, holding a key never repeats and a parry
 
 test('back casts, forward kicks, down rolls and simultaneous lightning cancels in a mirror', () => {
   const list = moveList('ranger')
-  assert.deepEqual(list.moves.find((m) => m.id === 'bS').keys, ['back', 'S'])
+  assert.deepEqual(list.moves.find((m) => m.id === 'bS')?.keys, ['back', 'S'])
   for (const side of [0, 1]) {
     const back = side ? R : L,
       forward = side ? L : R
@@ -195,26 +200,26 @@ test('down + special rolls and down + meter launches with Dawn’s uppercut on b
       const roll = fight({ side, rules })
       roll.p.meter = 1
       roll.step(D | S)
-      assert.equal(roll.p.def.motion, 'roll')
+      assert.equal(roll.p.def?.motion, 'roll')
       assert.equal(roll.p.meter, 1)
       const launch = fight({ side, rules })
       launch.p.meter = 1
       launch.step(D | T)
       assert.equal(launch.p.id, 'dS+')
-      assert.equal(launch.p.def.motion, 'upper')
-      assert.equal(launch.p.def.hits[0].dmg, 122)
+      assert.equal(launch.p.def?.motion, 'upper')
+      assert.equal(launch.p.def?.hits[0].dmg, 122)
       assert.equal(launch.p.meter, 0)
       assert.ok(moveList('ranger').moves.some((m) => m.id === 'dS+' && m.title === 'Rising uppercut'))
     }
 })
 
 test('late in a match her knees still go on giving after a landing', () => {
-  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: c.end ?? c.keys.at(-1)[0] }]))
+  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: present(c.keys.at(-1))[0] }]))
   for (const wait of [0, 400]) {
     const { m, p, q, step } = fight({ gap: 3 }),
       h = driver(0, { clips }, {}),
-      seen = []
-    const go = (key, n) => {
+      seen: [FighterState, ClipChoice][] = []
+    const go = (key: number, n: number) => {
       for (let i = 0; i < n; i++) {
         step(key)
         seen.push([p.state, h.choose(h, p, 1, 1, q)])
@@ -234,12 +239,12 @@ test('late in a match her knees still go on giving after a landing', () => {
       assert.ok(o.t > last && o.t < last + 2.01, `${last} to ${o.t}`)
       last = o.t
     }
-    assert.equal(seen.at(-1)[1].name, 'idle')
+    assert.equal(present(seen.at(-1))[1].name, 'idle')
   }
 })
 
 test('a computer that draws every fourth step still shows her landing', () => {
-  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: c.end ?? c.keys.at(-1)[0] }]))
+  const clips = Object.fromEntries(Object.entries(JUMPS).map(([name, c]) => [name, { end: present(c.keys.at(-1))[0] }]))
   for (let late = 0; late < 4; late++) {
     const { p, q, step } = fight({ gap: 3 }),
       h = driver(0, { clips }, {}),
@@ -257,7 +262,7 @@ test('off the floor again she lies in the air as she lay on it, and against the 
   const clips = Object.fromEntries(
     ['float', 'floatDown', 'floatSpin', 'floatTrip', 'wall', 'down', 'idle'].map((name) => [name, { end: 100 }]),
   )
-  const fly = (set) => {
+  const fly = (set: At & { vx: number; vy: number; bounceV?: number; wallable?: boolean; walled?: boolean }) => {
     const { p, q, step } = fight({ gap: 3 }),
       h = driver(0, { clips }, {}),
       seen = []
@@ -282,7 +287,7 @@ test('off the floor again she lies in the air as she lay on it, and against the 
   )
   assert.ok(wall.length > 10)
   assert.ok(wall[0].blend > 5)
-  for (const o of wall) assert.ok(Math.abs(o.y - Math.max(0, o.rules - 0.7)) < 1e-9, `${o.y} for ${o.rules}`)
+  for (const o of wall) assert.ok(Math.abs(present(o.y) - Math.max(0, o.rules - 0.7)) < 1e-9, `${o.y} for ${o.rules}`)
   const { p, q } = fight({ gap: 3 }),
     h = driver(0, { clips }, {})
   p.go('float')
@@ -290,7 +295,7 @@ test('off the floor again she lies in the air as she lay on it, and against the 
   h.choose(h, p, 1, 1, q)
   p.go('wall')
   Object.assign(p, { y: 1, prevY: 1.2 })
-  assert.ok(Math.abs(h.choose(h, p, 0.5, 1, q).y - 0.4) < 1e-9, 'halfway between two steps she is halfway')
+  assert.ok(Math.abs(present(h.choose(h, p, 0.5, 1, q).y) - 0.4) < 1e-9, 'halfway between two steps she is halfway')
 })
 
 test('the flip flows out of an airborne kick and reaches its own pose before hit stop', () => {
@@ -298,7 +303,7 @@ test('the flip flows out of an airborne kick and reaches its own pose before hit
     const { p, q } = fight()
     const anim = new Animator(skeleton, base),
       h = driver(0, anim, {})
-    function show(move, frame, step = df) {
+    function show(move: string, frame: number, step = df) {
       if (p.move !== move) p.go('attack', { id: move, move, y: 1, prevY: 1, vy: 1 })
       Object.assign(p, { pf: frame - 1, f: frame })
       const pose = h.choose(h, p, 1, step, q)

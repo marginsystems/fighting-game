@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { connection } from './connection.ts'
+import { present } from './present.ts'
+import { isRecord } from '../src/data.ts'
+import type { ParentReply } from '../src/game/visits.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcadeHost, duel, frameStream, roomCode } from '../src/game/online.ts'
@@ -12,32 +15,23 @@ const players = [
   { name: 'Cadet', fighter: 'mako' },
 ]
 function arcade() {
-  const sent = [],
-    rooms = [],
-    saved = []
-  let socket
+  const link = connection('ticket')
+  const rooms: string[] = [],
+    saved: string[] = []
   const host = {
-    room: (room) => rooms.push(room),
-    connect: async () => {
-      socket = {
-        readyState: 1,
-        send: (s) => sent.push(JSON.parse(s)),
-        close() {
-          this.readyState = 3
-        },
-      }
-      return { socket, ticket: 'ticket' }
-    },
-    profile: async (action, fighter) => {
+    room: (room: string) => rooms.push(room),
+    connect: link.connect,
+    profile: (action: string, fighter?: string) => {
       saved.push(action)
-      return fighter ? { handle: 'Cadet', fighter } : null
+      return Promise.resolve(fighter ? { handle: 'Cadet', fighter } : null)
     },
   }
   const t = table({ host })
-  t.g.preparePair = async (ids) => () => {
-    if (t.g.pair[0] !== ids[0]) t.world.cast.reverse()
-    return true
-  }
+  t.g.preparePair = (ids) =>
+    Promise.resolve(() => {
+      if (t.g.pair[0] !== ids[0]) t.world.cast.reverse()
+      return true
+    })
   t.ui.lobby = (d) => {
     t.ui.open = 'lobby'
     t.sent.lobby = d
@@ -45,27 +39,34 @@ function arcade() {
   return {
     ...t,
     get socket() {
-      return socket
+      return link.socket
     },
     saved,
     host,
     rooms,
-    packets: sent,
-    receive: (msg) => socket.onmessage({ data: JSON.stringify(msg) }),
+    packets: link.packets,
+    receive: link.receive,
+    open: link.open,
   }
 }
 
 test('an invite carries only a room code and the parent must be the Arcade', async () => {
   assert.equal(roomCode(' xya8k3dp '), code)
   assert.equal(roomCode('bad/room'), '')
-  let listener, req
+  let listener: (reply: ParentReply) => void = () => assert.fail('No listener'),
+    req: Record<string, unknown> = {}
   const parent = {
-    postMessage(d) {
+    postMessage(d: unknown) {
+      assert.ok(isRecord(d))
       req = d
     },
   }
   const WebSocket = class {
-    constructor(url) {
+    readyState = 1
+    declare url: string
+    close() {}
+    send() {}
+    constructor(url: string) {
       this.url = url
     }
   }
@@ -73,12 +74,12 @@ test('an invite carries only a room code and the parent must be the Arcade', asy
     parent,
     WebSocket,
     location: { hostname: 'games.example' },
-    addEventListener(k, f) {
+    addEventListener(_k: string, f: (reply: ParentReply) => void) {
       listener = f
     },
     removeEventListener() {},
   }
-  const request = arcadeHost(win).connect()
+  const request = present(arcadeHost(win)).connect()
   const data = { ...req, ok: true, ticket: 'untrusted', server: 'wss://example.com' }
   listener({ source: parent, origin: 'https://example.com', data })
   listener({ source: {}, origin: 'https://openwebarcade.com', data })
@@ -92,7 +93,7 @@ test('an invite carries only a room code and the parent must be the Arcade', asy
 
 test('stream tolerates duplicate and overlapping frames, rejects gaps and bounded backlog overflow', () => {
   const q = frameStream(),
-    result = []
+    result: number[][] = []
   const block = {
     tick: 0,
     frames: [
@@ -124,7 +125,7 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
     await a.friend(players[side].fighter)
     a.g.act('connect', { mode: side ? 'join' : 'create', code: side ? code : undefined })
     await a.soon()
-    a.socket.onopen()
+    a.open()
     assert.equal(a.packets[0].fighter, players[side].fighter)
     if (!side) {
       a.receive({ t: 'waiting', code })
@@ -133,15 +134,17 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
     a.receive({ t: 'match', side, players })
     assert.equal(a.packets.length, 1)
     await a.soon()
-    assert.equal(a.packets.at(-1).t, 'ready')
-    assert.match(a.sent.versus[0].line, /X @captain/)
+    assert.equal(present(a.packets.at(-1)).t, 'ready')
+    const player = present(a.sent.versus)[0]
+    assert.ok(typeof player !== 'string')
+    assert.match(present(player.line), /X @captain/)
     a.receive({ t: 'start' })
     a.run(0.1)
     assert.equal(a.g.match.phase, 'off')
     a.g.tap(side, IN.A)
     a.run(1 / 60)
-    assert.equal(a.packets.at(-1).keys, IN.A)
-    assert.equal(a.ui.last.localSide, side)
+    assert.equal(present(a.packets.at(-1)).keys, IN.A)
+    assert.equal(a.ui.last?.localSide, side)
     a.g.act('pause')
     assert.equal(a.g.paused, false)
     a.g.act('continueOnline')
@@ -164,15 +167,15 @@ test('private rooms support both seats, delayed loads and confirmed combat acros
     assert.equal(a.g.flow.kind, 'world')
     assert.equal(a.g.pair[0], players[a === seats[0] ? 0 : 1].fighter)
     await a.soon()
-    a.socket.onopen()
-    assert.equal(a.packets.at(-1).mode, 'world')
+    a.open()
+    assert.equal(present(a.packets.at(-1)).mode, 'world')
   }
 })
 
 test('rematch waits for a fresh ready exchange and rejects a missing first tick', async () => {
   const a = arcade()
   let starts = 0,
-    ended
+    ended = ''
   const d = duel(
     a.host,
     { roster: ['sable', 'mako'], mode: 'create', fighter: 'sable' },
@@ -187,20 +190,20 @@ test('rematch waits for a fresh ready exchange and rejects a missing first tick'
     },
   )
   await a.soon()
-  a.socket.onopen()
+  a.open()
   assert.equal(a.packets[0].rules, RULES)
   assert.ok(RULES.length <= 16)
   for (let n = 0; n < 2; n++) {
     if (n) {
       d.result()
       d.rematch()
-      assert.equal(a.packets.at(-1).t, 'rematch')
+      assert.equal(present(a.packets.at(-1)).t, 'rematch')
     }
     a.receive({ t: 'match', side: 0, players })
     await a.soon()
     a.receive({ t: 'start' })
     d.input(IN.A)
-    assert.equal(a.packets.at(-1).seq, 0)
+    assert.equal(present(a.packets.at(-1)).seq, 0)
   }
   assert.equal(starts, 2)
   a.receive({ t: 'frames', tick: 1, frames: [[1, 2]] })
@@ -218,10 +221,10 @@ test('a build with Wren and Bram meets them, one without them asks for a reload'
   ]) {
     const a = arcade()
     let loads = 0,
-      ended
+      ended = ''
     const d = duel(
       a.host,
-      { roster, mode: 'create', fighter: roster.at(-1) },
+      { roster, mode: 'create', fighter: present(roster.at(-1)) },
       {
         load() {
           loads++
@@ -232,11 +235,11 @@ test('a build with Wren and Bram meets them, one without them asks for a reload'
       },
     )
     await a.soon()
-    a.socket.onopen()
+    a.open()
     a.receive({ t: 'match', side: 1, players: pair })
     await a.soon()
     assert.equal(loads, roster.length > 2 ? 1 : 0)
-    if (roster.length > 2) assert.equal(a.packets.at(-1).t, 'ready')
+    if (roster.length > 2) assert.equal(present(a.packets.at(-1)).t, 'ready')
     else assert.match(ended, /Reload/)
     d.close()
   }
@@ -297,9 +300,7 @@ test('replay reports a missing pair synchronously and waits for the browser load
   const tape = { ...g.flow.tape, pair: ['mako', 'sable'], who: ['mako', 'sable'] }
   assert.equal(g.flow.watch(tape), false)
   const prepare = g.preparePair
-  g.preparePair = async () => {
-    throw Error('unavailable')
-  }
+  g.preparePair = () => Promise.reject(new Error('unavailable'))
   assert.equal(await g.flow.loadReplay(tape), false)
   g.preparePair = prepare
   assert.equal(await g.flow.loadReplay(JSON.stringify(tape)), true)

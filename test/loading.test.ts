@@ -53,7 +53,7 @@ test('a spark starts where it was struck, falls in the end and goes out', () => 
   assert.ok(way.every((k) => !/NaN|Infinity/.test(String(k.transform))))
 })
 test('while the game loads every fighter who can be chosen is told of once, each time another one first', () => {
-  const ids = Object.keys(LINES) as (keyof typeof LINES)[],
+  const ids = Object.keys(LINES),
     label = (a: string) => a.toLowerCase(),
     told = introduced([...ids, 'nobody'], label, 0.5)
   assert.deepEqual(told.map((t) => t.line).sort(), ids.map((id) => LINES[id].line).sort())

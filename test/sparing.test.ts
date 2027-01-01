@@ -43,7 +43,7 @@ function card() {
 type Card = ReturnType<typeof card>
 interface UniformAPI {
   new (gl: Card, program: object): object
-  upload(gl: Card, seq: unknown[], values: Record<string, { value: unknown }>, textures: null): void
+  upload: (gl: Card, seq: unknown[], values: Record<string, { value: unknown }>, textures: null) => void
   spares?: boolean
 }
 function hasUpload(v: unknown): v is UniformAPI {
@@ -74,8 +74,7 @@ test('a list is sent only when it changed, and the program always holds what thr
   }
   const a = new WebGLUniforms(plain, {}),
     b = new WebGLUniforms(saving, {}),
-    uniforms: { upload: typeof WebGLUniforms.upload } = WebGLUniforms,
-    old = uniforms.upload,
+    old = WebGLUniforms.upload,
     steps: number[] = []
   for (let i = 0; i < 400; i++) steps.push(rand())
   const move = (k: number) => {
@@ -96,10 +95,10 @@ test('a list is sent only when it changed, and the program always holds what thr
     const program = { isReady: () => true, getUniforms: () => b }
     assert.equal(sparing({ info: { programs: [] } }), false)
     assert.equal(sparing({ info: { programs: [program] } }), true)
-    assert.notEqual(uniforms.upload, old)
-    const mine = uniforms.upload
+    assert.notEqual(WebGLUniforms.upload, old)
+    const mine = WebGLUniforms.upload
     sparing({ info: { programs: [program] } })
-    assert.equal(uniforms.upload, mine)
+    assert.equal(WebGLUniforms.upload, mine)
     for (const k of steps) {
       move(k)
       old(plain, sequence(a), values, null)

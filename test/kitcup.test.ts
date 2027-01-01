@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cup, mash, overall, KITS, PAIRS } from './kits.ts'
@@ -22,7 +21,7 @@ test('no button of the new ones alone beats a good rival more often than the bes
   const ids = ['A', 'B', 'C', 'S', 'T', 'fS'],
     rows = KITS.flatMap((a) => ids.map((id) => ({ a, id }))),
     won = await mash(rows, 40, [3, 5]),
-    best = (from, to, l) => Math.max(...won.slice(from, to).map((x) => x[l]))
+    best = (from: number, to: number, l: number) => Math.max(...won.slice(from, to).map((x) => x[l]))
   for (const l of [0, 1])
     for (let k = 2; k < KITS.length; k++) {
       const own = best(k * 6, k * 6 + 6, l),

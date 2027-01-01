@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { MatchOptions } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { offerFinisher, typedKeys } from '../src/sim/ending.ts'
@@ -6,7 +6,7 @@ import { Match } from '../src/sim/match.ts'
 import { CHOOSE, IN } from '../src/sim/limits.ts'
 import { FINISHERS } from '../src/sim/moves.ts'
 
-function prompt(side = 0, rules = { guidedFinish: true }) {
+function prompt(side = 0, rules: MatchOptions = { guidedFinish: true }) {
   const m = new Match('sable', 'mako', { send() {} }, rules)
   m.start()
   m.winner = side
@@ -14,8 +14,8 @@ function prompt(side = 0, rules = { guidedFinish: true }) {
   m.f[1 - side].go('daze', { beaten: true })
   offerFinisher(m)
   assert.deepEqual(typedKeys(m), [0, 0])
-  const press = (key) => m.step(side ? 0 : key, side ? key : 0)
-  const wait = (frames) => {
+  const press = (key: number) => m.step(side ? 0 : key, side ? key : 0)
+  const wait = (frames: number) => {
     for (let i = 0; i < frames; i++) press(0)
   }
   return { m, press, wait, moves: FINISHERS[m.f[side].who] }
@@ -28,7 +28,7 @@ for (const side of [0, 1]) {
     for (const [index, steps] of [
       [0, [IN.D, IN.D, IN.S]],
       [1, [back, forward, IN.C]],
-    ]) {
+    ] as const) {
       const { m, press, wait, moves } = prompt(side)
       press(steps[0])
       wait(120)

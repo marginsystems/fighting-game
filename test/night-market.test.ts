@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { mesh, posesOf } from './mesh.ts'
+import { readBake } from '../src/stage/bake.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,8 +12,8 @@ import { hangLanterns, lanterns } from '../src/stage/night-market/lanterns.ts'
 import { createStreet } from '../src/stage/night-market/street.ts'
 import { makeRails } from '../src/stage/night-market/rail.ts'
 
-const read = (name) => readFileSync(new URL('../public/' + name, import.meta.url))
-const binary = (name) => new Uint8Array(read(name)).buffer
+const read = (name: string) => readFileSync(new URL('../public/' + name, import.meta.url))
+const binary = (name: string) => new Uint8Array(read(name)).buffer
 
 test('Night Market is opt-in and survives unrelated options', () => {
   assert.equal(stageChoice('?muted&stage=night-market&quality=low'), 'night-market')
@@ -29,12 +30,14 @@ test('equipment removal never splices corners of different triangles together', 
 
 test('a missing close crowd mesh still leaves the base spectators available', async (t) => {
   const raw = binary('stage/crowd.bin')
-  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture())
-  t.mock.method(globalThis, 'fetch', async (url) => ({
-    ok: !url.endsWith('crowd_near.bin'),
-    json: async () => ({}),
-    arrayBuffer: async () => raw,
-  }))
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', () => Promise.resolve(new THREE.Texture()))
+  t.mock.method(globalThis, 'fetch', (url: string) =>
+    Promise.resolve({
+      ok: !url.endsWith('crowd_near.bin'),
+      json: () => Promise.resolve({}),
+      arrayBuffer: () => Promise.resolve(raw),
+    }),
+  )
   const { file, near, textures } = await loadMarket({ capabilities: { getMaxAnisotropy: () => 4 } }, false)
   assert.equal(near, null)
   assert.equal(file, raw)
@@ -45,7 +48,10 @@ test('a missing close crowd mesh still leaves the base spectators available', as
 })
 
 test('cool and warm probes can be faded independently at both walls and mid-lane', () => {
-  const light = createLight({ raw: binary('night-market/field.bin'), bake: JSON.parse(read('night-market/bake.json')) })
+  const light = createLight({
+    raw: binary('night-market/field.bin'),
+    bake: readBake(JSON.parse(read('night-market/bake.json').toString())),
+  })
   assert.ok(light.baked)
   for (const x of [-5, 0, 5]) {
     const at = () => light.field.at([x, 1, 0], [0, 1, 0])
@@ -69,7 +75,7 @@ for (const simple of [true, false])
     )
     createStreet({ group, materials, simple })
     assert.equal(group.children.length, 8)
-    for (const o of group.children) assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
+    for (const o of group.children) assert.ok(mesh(o).geometry.attributes.position.array.every(Number.isFinite))
     const walls = makeRails(group, materials)
     for (const w of walls) assert.ok(Math.abs(w.rail.position.x) > 5)
     const uniforms = { clock: { value: 0 }, sources: { value: lanterns.slice(0, 12).map(() => new THREE.Vector3()) } }
@@ -90,8 +96,8 @@ for (const simple of [true, false])
       file: binary('stage/crowd.bin'),
       near: simple ? null : binary('stage/crowd_near.bin'),
     })
-    const poses = audience.group.children[0].material.uniforms.poses.value.image.data
-    function play(hit) {
+    const poses = posesOf(audience.group.children[0]).data
+    function play(hit: boolean) {
       audience.reset()
       if (hit) audience.slam({ x: 3.5, power: 1.2 })
       for (let i = 0; i < 18; i++) audience.update(1 / 60, 1 / 60, { x: 1 })

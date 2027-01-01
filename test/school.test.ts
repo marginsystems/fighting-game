@@ -1,35 +1,44 @@
-// @ts-nocheck
+import type { ArcadeHost, GameSocket } from '../src/game/online.ts'
+import type { ParentReply } from '../src/game/visits.ts'
+import { isRecord } from '../src/data.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { table } from './table.ts'
+import { table, type TableOptions, type Table } from './table.ts'
 import { IN } from '../src/sim/limits.ts'
 import { createVisit } from '../src/game/visits.ts'
 
+interface VisitLog {
+  at: string
+  s: number
+  steps: Record<string, number | undefined>
+  n: Record<string, number | undefined>
+}
+
 function hostPage(arm = 'guide') {
   let t = 0
-  const logs = [],
-    on = {},
+  let message: ((event: ParentReply) => void) | undefined
+  const logs: VisitLog[] = [],
     origin = 'https://last-rites.openwebarcade.com'
   const parent = {
-    postMessage(m, target) {
+    postMessage(m: { log: VisitLog }, target?: string | WindowPostMessageOptions) {
       assert.equal(target, origin)
       logs.push(m.log)
     },
   }
   const win = {
     location: { hostname: 'play.openwebarcade.com', ancestorOrigins: [origin] },
-    document: {
-      hidden: false,
-      addEventListener(k, f) {
-        on[k] = f
-      },
-    },
+    document: Object.assign(new EventTarget(), { hidden: false }),
     parent,
-    addEventListener(k, f) {
-      on[k] = f
+    addEventListener(k: 'message' | 'pagehide', f: (event: ParentReply) => void) {
+      if (k === 'message') message = f
     },
   }
-  const visit = createVisit(win, () => t)
+  const on = {
+    message: (event: ParentReply) => present(message)(event),
+    visibilitychange: () => win.document.dispatchEvent(new Event('visibilitychange')),
+  }
+  const visit = present(createVisit(win, () => t))
   const group = { source: parent, origin, data: { owa: 'school-1', arm } }
   on.message({ ...group, origin: 'https://example.org' })
   on.message({ ...group, source: {} })
@@ -42,13 +51,13 @@ function hostPage(arm = 'guide') {
     win,
     on,
     group,
-    advance: (ms) => {
+    advance: (ms: number) => {
       t += ms
     },
   }
 }
 
-function gameWithSchool(options = {}) {
+function gameWithSchool(options: TableOptions & { arm?: string } = {}) {
   const { visit, logs } = hostPage(options.arm)
   const t = table({ ...options, visit })
   t.ui.school = (d) => {
@@ -65,10 +74,10 @@ function gameWithSchool(options = {}) {
     t.ui.open = 'lobby'
     t.sent.lobby = d
   }
-  return { ...t, logs, last: () => logs.at(-1) }
+  return { ...t, logs, last: () => present(logs.at(-1)) }
 }
 
-async function result(t, victory = false) {
+async function result(t: Table, victory = false) {
   await t.enter('ladder')
   for (let round = 1; round <= 2; round++) {
     t.until(() => t.g.match.phase === 'fight' && t.g.match.round === round, 9)
@@ -93,18 +102,18 @@ test('school starts in the tutorial, pauses, resumes and saves three real anti-a
   assert.equal(t.ui.open, 'school')
   g.act('lesson', { id: 'air' })
   run(1)
-  assert.match(sent.coach.line, /\[P\]/i)
+  assert.match(present(sent.coach).line, /\[P\]/i)
   assert.equal(g.match.phase, 'fight')
-  assert.equal(g.flow.lesson.speed, 0.55)
+  assert.equal(present(g.flow.lesson).speed, 0.55)
   assert.equal(t.last().n.airTry, undefined)
   g.act('pause')
   assert.equal(sent.coach, null)
-  assert.equal(sent.school.resume, true)
+  assert.equal(present(sent.school).resume, true)
   const still = g.match.p
   run(1)
   assert.equal(g.match.p, still)
   g.act('resumeDrill')
-  assert.equal(sent.coach.id, 'air')
+  assert.equal(present(t.sent.coach).id, 'air')
   let jump = -1
   t.events.on('jump', () => {
     jump = g.match.p
@@ -121,11 +130,11 @@ test('school starts in the tutorial, pauses, resumes and saves three real anti-a
     t.key('KeyP', hit)
     run(1 / 60)
   }
-  assert.deepEqual(sent.school.passed, { id: 'air', attempts: 3 })
+  assert.deepEqual(present(sent.school).passed, { id: 'air', attempts: 3 })
   assert.equal(t.last().n.airClear, 1)
   assert.deepEqual(gameWithSchool({ kept }).memory.data.skills, ['air'])
   assert.equal(t.last().steps.again, undefined)
-  assert.deepEqual(sent.school.applied, [])
+  assert.deepEqual(present(sent.school).applied, [])
   t.key('KeyS', false)
   t.key('KeyP', false)
   g.act('applyLesson')
@@ -135,17 +144,17 @@ test('school starts in the tutorial, pauses, resumes and saves three real anti-a
   t.tap('KeyA')
   assert.equal(t.last().steps.again, undefined)
   assert.equal(t.last().n.airUse, undefined)
-  t.events.send('jump', { side: 1 })
-  t.events.send('hit', { by: 0, side: 1, move: 'dC', dmg: 30, combo: 1, air: true })
+  t.events.send('jump', { side: 1, x: 0, wall: false })
+  t.events.send('hit', { x: 0, y: 1, dir: 1, kind: 'solid', by: 0, side: 1, move: 'dC', dmg: 30, combo: 1, air: true })
   assert.equal(t.last().n.airUse, 1)
   const next = gameWithSchool({ kept })
   next.g.start()
   next.g.act('school')
-  assert.deepEqual(next.sent.school.applied, ['air'])
+  assert.deepEqual(present(next.sent.school).applied, ['air'])
   assert.equal(next.last().n.airUse, undefined)
 })
 
-test('free training from school retains the saved skills and offers a return to the lessons', async () => {
+test('free training from school retains the saved skills and offers a return to the lessons', () => {
   const t = gameWithSchool(),
     { g, sent } = t
   t.memory.data.skills = ['air']
@@ -155,7 +164,7 @@ test('free training from school retains the saved skills and offers a return to 
   t.until(() => g.flow.kind === 'training', 4)
   g.act('pause')
   g.act('school')
-  assert.deepEqual(sent.school.cleared, ['air'])
+  assert.deepEqual(present(sent.school).cleared, ['air'])
   g.act('title')
   assert.equal(g.flow.place, 'title')
 })
@@ -165,9 +174,9 @@ test('suggestion versus menu, practice never counts as a second fight and a win 
     const t = gameWithSchool({ arm }),
       { g, sent } = t
     await result(t, true)
-    const run = g.flow.run
+    const run = present(g.flow.run)
     assert.equal(run.streak, 1)
-    assert.equal(!!sent.result.lesson, arm === 'guide')
+    assert.equal(!!present(sent.result).lesson, arm === 'guide')
     assert.equal(t.last().n.ends, 1)
     g.act('school')
     if (arm === 'menu') {
@@ -192,35 +201,38 @@ test('suggestion versus menu, practice never counts as a second fight and a win 
 })
 
 function withRelay() {
-  const rooms = [],
-    sockets = [],
-    messages = []
-  const host = {
+  const rooms: string[] = [],
+    sockets: GameSocket[] = [],
+    messages: Record<string, unknown>[] = []
+  const host: ArcadeHost = {
     room(code) {
       rooms.push(code)
     },
-    profile: async () => null,
-    connect: async () => {
+    profile: () => Promise.resolve(null),
+    connect: () => {
       const socket = {
         readyState: 1,
-        send(s) {
-          messages.push(JSON.parse(s))
+        send(s: string) {
+          const data: unknown = JSON.parse(s)
+          assert.ok(isRecord(data))
+          messages.push(data)
         },
         close() {
           this.readyState = 3
         },
       }
       sockets.push(socket)
-      return { socket, ticket: 'dev' }
+      return Promise.resolve({ socket, ticket: 'dev' })
     },
   }
   const t = gameWithSchool({ host })
-  t.g.preparePair = async () => () => true
-  const receive = (d) => sockets.at(-1).onmessage({ data: JSON.stringify(d) })
-  const hello = async (mode) => {
+  t.g.preparePair = () => Promise.resolve(() => true)
+  const receive = (d: object) =>
+    present(present(sockets.at(-1)).onmessage)(new MessageEvent('message', { data: JSON.stringify(d) }))
+  const hello = async (mode: string) => {
     await t.soon()
-    sockets.at(-1).onopen()
-    assert.equal(messages.at(-1).mode, mode)
+    present(present(sockets.at(-1)).onopen)(new Event('open'))
+    assert.equal(present(messages.at(-1)).mode, mode)
   }
   return { ...t, rooms, sockets, messages, receive, hello }
 }
@@ -246,13 +258,13 @@ test('watching never seats the player, search can be cancelled or hidden, and st
   assert.equal(stale.readyState, 3)
   assert.equal(t.last().steps.cancel, 0)
   await hello('watch')
-  stale.onmessage({ data: JSON.stringify({ t: 'match', side: 0, players: [] }) })
+  present(stale.onmessage)(new MessageEvent('message', { data: JSON.stringify({ t: 'match', side: 0, players: [] }) }))
   assert.equal(g.flow.place, 'result')
   g.act('find')
   await hello('quick')
   t.page.hidden = true
   t.page.listeners.visibilitychange.forEach((f) => f())
-  assert.equal(sockets.at(-1).readyState, 3)
+  assert.equal(present(sockets.at(-1)).readyState, 3)
   t.page.hidden = false
   t.page.listeners.visibilitychange.forEach((f) => f())
   await hello('watch')
@@ -294,7 +306,7 @@ test('an empty hall can search, keep moving and return to the hall on cancel or 
   g.act('find')
   await hello('quick')
   g.flow.hide()
-  assert.equal(sockets.at(-1).readyState, 3)
+  assert.equal(present(sockets.at(-1)).readyState, 3)
   g.flow.wake()
   await hello('world')
   receive({ t: 'floor', id: 'me', players: [] })
@@ -311,7 +323,7 @@ test('the title opens the four lessons in one action and still permits a fighter
   assert.equal(g.flow.place, 'select')
   g.act('pick', { p1: 'mako' })
   await soon()
-  assert.equal(sent.school.who, 'mako')
+  assert.equal(present(sent.school).who, 'mako')
   g.act('lesson', { id: 'punish' })
   assert.equal(g.match.f[0].kit, 'mako')
 })
@@ -319,23 +331,23 @@ test('the title opens the four lessons in one action and still permits a fighter
 test('a stage change finishes before school pauses the title and cannot take over a later choice', async () => {
   const t = gameWithSchool(),
     { g } = t
-  let arrive
+  let arrive: (() => void) | undefined
   g.start()
   g.arenas.settled = () =>
-    new Promise((resolve) => {
+    new Promise<void>((resolve) => {
       arrive = resolve
     })
   g.act('school')
   assert.equal(g.paused, false)
   assert.equal(g.flow.place, 'title')
-  arrive()
+  present(arrive)()
   await t.soon()
   assert.equal(g.flow.place, 'school')
   assert.equal(g.paused, true)
   g.act('title')
   g.act('school')
   g.act('play', { mode: 'ladder' })
-  arrive()
+  present(arrive)()
   await t.soon()
   assert.equal(g.flow.place, 'select')
 })
@@ -345,17 +357,17 @@ for (const reason of ['failed download', 'cancel while loading', 'leave after re
     const t = withRelay(),
       { g, hello, receive } = t
     await result(t, true)
-    const run = g.flow.run,
+    const run = present(g.flow.run),
       ending = t.sent.result
     assert.equal(run.streak, 1)
     await hello('watch')
     g.act('find')
     await hello('quick')
-    let finish
+    let finish: (() => void) | undefined
     g.preparePair = async (ids) => {
       if (reason === 'failed download') throw new Error('Download failed')
       if (reason === 'cancel while loading')
-        await new Promise((resolve) => {
+        await new Promise<void>((resolve) => {
           finish = resolve
         })
       return () => {
@@ -376,9 +388,9 @@ for (const reason of ['failed download', 'cancel while loading', 'leave after re
     await t.soon()
     if (reason === 'cancel while loading') {
       g.act('cancelOnline')
-      finish()
+      present(finish)()
     } else if (reason === 'leave after ready') {
-      assert.equal(t.messages.at(-1).t, 'ready')
+      assert.equal(present(t.messages.at(-1)).t, 'ready')
       receive({ t: 'leave' })
     }
     await t.soon()
@@ -391,12 +403,13 @@ for (const reason of ['failed download', 'cancel while loading', 'leave after re
     assert.equal(t.last().steps.duel, undefined)
     assert.equal(t.last().steps.again, undefined)
     await hello('watch')
-    g.preparePair = async (ids) => () => {
-      t.world.cast.forEach((actor, i) => {
-        actor.id = ids[i]
+    g.preparePair = (ids) =>
+      Promise.resolve(() => {
+        t.world.cast.forEach((actor, i) => {
+          actor.id = ids[i]
+        })
+        return true
       })
-      return true
-    }
     g.act('rematch')
     await t.soon()
     t.run(0.6)
@@ -426,7 +439,7 @@ test('only an opted-in match transfers the ladder to a public duel', async () =>
     ],
   })
   await t.soon()
-  assert.equal(t.messages.at(-1).t, 'ready')
+  assert.equal(present(t.messages.at(-1)).t, 'ready')
   assert.ok(g.flow.run)
   receive({ t: 'start' })
   assert.equal(g.flow.run, null)
@@ -459,12 +472,12 @@ test('the visit clock excludes background time, and skill use requires a clear f
   on.visibilitychange()
   visit.result(true)
   visit.use('air')
-  assert.equal(logs.at(-1).s, 2)
-  assert.equal(logs.at(-1).n.active, 2)
-  assert.equal(logs.at(-1).n.airUse, undefined)
+  assert.equal(present(logs.at(-1)).s, 2)
+  assert.equal(present(logs.at(-1)).n.active, 2)
+  assert.equal(present(logs.at(-1)).n.airUse, undefined)
   visit.start('air')
   for (let i = 0; i < 3; i++) visit.rep('air', true, i === 2)
   visit.use('air')
-  assert.equal(logs.at(-1).n.airUse, 1)
-  assert.equal(logs.at(-1).steps.applied, 2)
+  assert.equal(present(logs.at(-1)).n.airUse, 1)
+  assert.equal(present(logs.at(-1)).steps.applied, 2)
 })

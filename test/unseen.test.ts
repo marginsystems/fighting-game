@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Drawer } from '../src/view/patches.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -38,7 +39,7 @@ function pose(far = 0.4) {
   }
   return T
 }
-function corner(g, i, T, world) {
+function corner(g: THREE.BufferGeometry, i: number, T: Float32Array, world: THREE.Matrix4) {
   const p = new THREE.Vector3().fromBufferAttribute(g.attributes.position, i),
     out = new THREE.Vector3(),
     q = new THREE.Quaternion()
@@ -58,7 +59,7 @@ function corner(g, i, T, world) {
   return out.applyMatrix4(world)
 }
 
-function reach(list, T, world, plane) {
+function reach(list: Float32Array, T: Float32Array, world: THREE.Matrix4, plane: THREE.Plane) {
   let far = -Infinity
   for (let i = 0; i < list.length; i += 5) {
     const j = list[i],
@@ -108,7 +109,7 @@ test('only bodies bent on the card are looked at, one that breaks is drawn whole
   cam.position.set(0, 0, 6)
   cam.updateMatrixWorld()
   cam.layers.set(0)
-  const make = (y, u = { uPose: { value: { image: { data: T } } } }) => {
+  const make = (y: number, u = { uPose: { value: { image: { data: T } } } }) => {
       const m = new THREE.SkinnedMesh(part(40, 0.2, [0, y, 0]), new THREE.MeshBasicMaterial())
       m.material.userData.u = u
       body.add(m)
@@ -122,10 +123,13 @@ test('only bodies bent on the card are looked at, one that breaks is drawn whole
   deep.layers.set(3)
   scene.add(body, new THREE.Mesh())
   const all = [foot, head, plain, deep],
-    gl = { sent: [], renderBufferDirect: (cam, scene, g, material, o) => gl.sent.push(o) }
+    gl: { sent: THREE.Object3D[]; renderBufferDirect: NonNullable<Drawer['renderBufferDirect']> } = {
+      sent: [],
+      renderBufferDirect: (_cam, _scene, _g, _material, o) => gl.sent.push(o),
+    }
   witness(gl)
   const drawn = () => {
-      let l
+      let l: boolean[] = []
       unseen(scene, cam, () => {
         l = all.map((m) => m.layers.test(cam.layers))
         all.forEach((m, i) => {
@@ -152,9 +156,12 @@ test('only bodies bent on the card are looked at, one that breaks is drawn whole
   body.position.y = -4
   assert.deepEqual(drawn(), [false, true, true, false])
   body.position.y = 0
-  head.material.userData.u.uBreak = { value: new THREE.Vector3(0.1, 0, 1) }
+  const uniforms: unknown = head.material.userData.u
+  assert.ok(uniforms && typeof uniforms === 'object')
+  const uBreak = { value: new THREE.Vector3(0.1, 0, 1) }
+  Object.assign(uniforms, { uBreak })
   assert.deepEqual(drawn(), [true, true, true, false])
-  head.material.userData.u.uBreak.value.x = 0
+  uBreak.value.x = 0
   head.castShadow = true
   assert.deepEqual(drawn(), [true, true, true, false])
   head.castShadow = false
@@ -172,17 +179,23 @@ test('the shadows let go of the pictures of an arena that is gone, and only of t
     mine = new THREE.MeshDepthMaterial(),
     paint = new THREE.MeshStandardMaterial(),
     wood = new THREE.Texture(),
-    held = new Map([own, mine, paint].map((m) => [m, { uniforms: { map: { value: wood } } }]))
-  const gl = { properties: { get: (m) => held.get(m) }, renderBufferDirect() {} }
+    held = new Map<THREE.Material, { uniforms: { map: { value: THREE.Texture | null } } }>(
+      [own, mine, paint].map((m) => [m, { uniforms: { map: { value: wood } } }]),
+    )
+  const gl = {
+    properties: { get: (m: THREE.Material) => held.get(m) },
+    renderBufferDirect(..._args: Parameters<NonNullable<Drawer['renderBufferDirect']>>) {},
+  }
   witness(gl)
-  const thing = new THREE.Mesh(),
+  const cam = new THREE.Camera(),
+    thing = new THREE.Mesh(),
     body = new THREE.Mesh()
   body.customDepthMaterial = mine
-  gl.renderBufferDirect(null, null, null, own, thing, null)
-  gl.renderBufferDirect(null, null, null, mine, body, null)
-  gl.renderBufferDirect(null, null, null, paint, thing, null)
+  gl.renderBufferDirect(cam, null, thing.geometry, own, thing, null)
+  gl.renderBufferDirect(cam, null, thing.geometry, mine, body, null)
+  gl.renderBufferDirect(cam, null, thing.geometry, paint, thing, null)
   forget(gl)
-  assert.equal(held.get(own).uniforms.map.value, null)
-  assert.equal(held.get(mine).uniforms.map.value, wood)
-  assert.equal(held.get(paint).uniforms.map.value, wood)
+  assert.equal(present(held.get(own)).uniforms.map.value, null)
+  assert.equal(present(held.get(mine)).uniforms.map.value, wood)
+  assert.equal(present(held.get(paint)).uniforms.map.value, wood)
 })

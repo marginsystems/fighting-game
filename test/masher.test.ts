@@ -1,20 +1,21 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
-import { createAI, LEVELS } from '../src/game/ai.ts'
+import { type AI, createAI, LEVELS } from '../src/game/ai.ts'
 import { FREE_RULES, STYLE } from '../src/sim/moves.ts'
 import { against } from '../src/game/ladder.ts'
-import { MASHERS, bout, masher, mixed, table } from './mashers.ts'
+import { type Cell, type Hand, MASHERS, bout, masher, mixed, table } from './mashers.ts'
 import { duel } from './duel.ts'
 
 const WHO = ['sable', 'mako'],
-  other = (who) => (who === 'sable' ? 'mako' : 'sable'),
+  other = (who: string) => (who === 'sable' ? 'mako' : 'sable'),
   HANDS = Object.keys(MASHERS),
-  percent = (x) => Math.round(x * 100) + '%',
-  caught = (ai) => /^(outwit|answer)/.test(ai.plan)
-const cells = (hands, rungs, n, more) =>
+  percent = (x: number) => Math.round(x * 100) + '%',
+  caught = (ai: AI) => /^(outwit|answer)/.test(ai.plan)
+type Result = Cell & { won: number }
+const cells = (hands: string[], rungs: number[], n: number, more: Pick<Cell, 'alert'> = {}): Cell[] =>
     WHO.flatMap((who) => hands.flatMap((hand) => rungs.map((rung) => ({ who, hand, rung, n, ...more })))),
   PEOPLE = ['computer 1', 'computer 2', 'mixed'],
   NEW = Object.keys(STYLE).filter((who) => !WHO.includes(who)),
@@ -52,21 +53,22 @@ const PLAN = {
   before: cells(PEOPLE, [0, 1, 2], 40, { alert: false }),
 }
 const all = table(Object.values(PLAN).flat(), 4),
-  played = async (part) => {
+  played = async (part: keyof typeof PLAN): Promise<Result[]> => {
     let at = 0
     for (const [name, list] of Object.entries(PLAN)) {
       if (name === part) return (await all).slice(at, at + list.length).map((won, i) => ({ won, ...list[i] }))
       at += list.length
     }
+    throw new Error('Unknown tournament group')
   }
-const most = (list, limit) => {
+const most = (list: Result[], limit: number) => {
   for (const { won, who, hand, rung } of list)
     assert.ok(won <= limit, `${who}, ${hand}: wins ${percent(won)} against rung ${rung + 1}`)
 }
 
 test('one button wins the first fight about one time in four', async () => {
   const first = await played('first'),
-    slow = (x) => x.hand.endsWith('slowly')
+    slow = (x: Cell) => x.hand.endsWith('slowly')
   most(
     first.filter((x) => !slow(x)),
     0.45,
@@ -131,7 +133,7 @@ test('two computers fight the same fight with it and without it', () => {
   for (const rules of [{}, FREE_RULES])
     for (let level = 1; level <= 5; level++)
       for (let seed = 1; seed <= 10; seed++, n++) {
-        const run = (alert) => {
+        const run = (alert: boolean) => {
           let sum = 7
           duel(
             { who: WHO[seed % 2], level, seed: seed * 2 + 1, alert },
@@ -169,14 +171,14 @@ test('the weak ones catch on later, within some seconds, only the first one miss
           n++
         } else missed++
       }
-      assert.ok(answers.size >= 4, `against ${who} rung ${rung + 1} only knows ${[...answers]}`)
+      assert.ok(answers.size >= 4, `against ${who} rung ${rung + 1} only knows ${[...answers].join(',')}`)
     }
     assert.ok(missed <= (rung ? 0 : 18), `rung ${rung + 1} never catches on in ${missed} of 72 fights`)
     return sum / n / 60
   })
   assert.ok(
     when[0] > when[1] + 1.5 && when[0] > when[2] + 0.5 && when[0] < 15,
-    `after ${when.map((s) => s.toFixed(1))} seconds`,
+    `after ${when.map((s) => s.toFixed(1)).join(',')} seconds`,
   )
 })
 test('it lets go as soon as the player does something else', () => {
@@ -188,13 +190,13 @@ test('it lets go as soon as the player does something else', () => {
       for (let seed = 1; seed <= 8; seed++) {
         const hammer = masher(() => IN.A, { walk: true })(seed),
           plays = mixed(seed),
-          hand = () => (me, foe, m) => (m.tick < 900 ? hammer : plays)(me, foe, m)
+          hand: Hand = () => (me, foe, m) => (m.tick < 900 ? hammer : plays)(me, foe, m)
         bout({ hand, who, rung, seed }, (m, ai) => {
           if (m.phase !== 'fight') return
-          if (m.tick < 900) during += caught(ai)
+          if (m.tick < 900) during += Number(caught(ai))
           else if (m.tick >= 1080) {
             n++
-            after += caught(ai)
+            after += Number(caught(ai))
           }
         })
       }
@@ -276,7 +278,7 @@ test('strings that end or break off do not confuse it', () => {
   assert.ok(broken > 60, `only ${broken} strings broke off`)
 })
 test('that somebody stops hammering is seen only after the reaction time', () => {
-  const touched = (f) => ['hit', 'guard', 'float', 'held', 'wall'].includes(f.state)
+  const touched = (f: Match['f'][number]) => ['hit', 'guard', 'float', 'held', 'wall'].includes(f.state)
   let seen = 0
   for (const who of WHO)
     for (let level = 1; level <= 5; level++)
@@ -306,12 +308,12 @@ test('that somebody stops hammering is seen only after the reaction time', () =>
             break
           }
           if (apart >= 0) same++
-          a.m.step(a.hand(p, a.m.f[1]), ka)
-          b.m.step(i < at ? b.hand(q, b.m.f[1]) : 0, kb)
+          a.m.step(a.hand(p, a.m.f[1], a.m), ka)
+          b.m.step(i < at ? b.hand(q, b.m.f[1], b.m) : 0, kb)
         }
         if (knew) seen++
         assert.ok(
-          !knew || same >= LEVELS[level].delay - 2,
+          !knew || same >= present(LEVELS[level]).delay - 2,
           `${who} level ${level} seed ${seed} knew it after ${same} steps`,
         )
       }

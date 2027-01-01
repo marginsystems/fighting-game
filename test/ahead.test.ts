@@ -323,9 +323,10 @@ test('behind the loading picture everything is drawn with in small portions, and
     null,
     1,
     draw,
-    async () => {
+    () => {
       if (here) portions.push(here)
       here = 0
+      return Promise.resolve()
     },
   )
   assert.deepEqual(portions, [PART, PART, 3])

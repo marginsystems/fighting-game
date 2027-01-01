@@ -1,23 +1,27 @@
-// @ts-nocheck
+import { shader, posesOf } from './mesh.ts'
+import { openCrowd } from '../src/stage/people.ts'
+import type { StageFighter } from '../src/stage/options.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { createAudience } from '../src/stage/night-market/audience.ts'
 
-const read = (name) => new Uint8Array(readFileSync(new URL('../public/stage/' + name, import.meta.url))).buffer
+const read = (name: string) => new Uint8Array(readFileSync(new URL('../public/stage/' + name, import.meta.url))).buffer
 const file = read('crowd.bin'),
   close = read('crowd_near.bin')
-const rig = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, new DataView(file).getUint32(0, true))))
+const rig = openCrowd(file)
 
-function palms(mesh, row) {
-  const { data, width } = mesh.material.uniforms.poses.value.image
+function palms(mesh: ReturnType<typeof shader>, row: number) {
+  const { data, width } = posesOf(mesh)
   const { position, part, weights, bones } = mesh.geometry.attributes
-  const bind = rig.types.find((t) => mesh.name === 'market-spectators-' + t.name).joints
+  const kind = rig.types.find((t) => mesh.name === 'market-spectators-' + t.name)
+  assert.ok(kind)
+  const bind = kind.joints
   const left = rig.bones.indexOf('hand_l'),
     right = rig.bones.indexOf('hand_r')
   const [wrist, , centre] = bind[left],
-    pads = [[], []]
+    pads: { p: THREE.Vector3; i: number }[][] = [[], []]
   for (let i = 0; i < position.count; i++) {
     if (part.getX(i) !== rig.parts.indexOf('hand')) continue
     const p = new THREE.Vector3().fromBufferAttribute(position, i)
@@ -36,7 +40,7 @@ function palms(mesh, row) {
     scratch = new THREE.Vector3(),
     axis = new THREE.Vector3()
   const fingertips = ['middle_03_l', 'middle_03_r'].map((name) => rig.bones.indexOf(name))
-  const previous = fingertips.map(() => null)
+  const previous: (THREE.Vector3 | null)[] = fingertips.map(() => null)
   return () => {
     matrices.forEach((m, j) => m.fromArray(data, row * width * 4 + j * 16).transpose())
     axis.setFromMatrixColumn(matrices[left], 1).normalize()
@@ -76,7 +80,7 @@ for (const simple of [false, true]) {
     })
     t.after(() => audience.dispose())
     const people = []
-    for (const mesh of audience.group.children.filter((o) => o.name.startsWith('market-spectators-'))) {
+    for (const mesh of audience.group.children.filter((o) => o.name.startsWith('market-spectators-')).map(shader)) {
       for (const row of mesh.geometry.attributes.guest.array) {
         people.push({ row, sample: palms(mesh, row), min: Infinity, step: 0, hits: 0, open: false })
       }
@@ -115,12 +119,12 @@ for (const simple of [false, true]) {
     })
     t.after(() => audience.dispose())
     const body = audience.group.children.find((o) => o.name.startsWith('market-spectators-'))
-    const hats = audience.group.getObjectByName('River reed hats')
-    const poses = body.material.uniforms.poses.value
+    const hats = shader(audience.group.getObjectByName('River reed hats'))
+    const { texture: poses, data, width, height } = posesOf(body)
     assert.equal(hats.material.uniforms.poses.value, poses)
     assert.equal(hats.material.defines.HEAD, 4 * rig.bones.indexOf('Head'))
     for (const a of Object.values(hats.geometry.attributes)) assert.ok(a.array.every(Number.isFinite))
-    for (const mesh of audience.group.children.filter((o) => o.name.startsWith('market-spectators-'))) {
+    for (const mesh of audience.group.children.filter((o) => o.name.startsWith('market-spectators-')).map(shader)) {
       const { part, fit, position } = mesh.geometry.attributes
       const lowest = [Infinity, Infinity]
       for (let i = 0; i < part.count; i++)
@@ -130,13 +134,12 @@ for (const simple of [false, true]) {
         }
       assert.deepEqual(lowest, [0, 0])
     }
-    const { data, width, height } = poses.image
-    const row = (frame, i) => frame.subarray(i * width * 4, (i + 1) * width * 4)
-    const joint = (frame, name) => {
+    const row = (frame: Float32Array, i: number) => frame.subarray(i * width * 4, (i + 1) * width * 4)
+    const joint = (frame: Float32Array, name: string) => {
       const at = rig.bones.indexOf(name) * 16
       return frame.subarray(at, at + 12)
     }
-    function step(frames, fighters) {
+    function step(frames: number, fighters?: StageFighter[]) {
       for (let i = 0; i < frames; i++) audience.update(1 / 60, 1 / 60, { fighters })
       assert.ok(data.every(Number.isFinite))
       return data.slice()
@@ -152,7 +155,7 @@ for (const simple of [false, true]) {
       for (const foot of ['foot_l', 'foot_r', 'ball_l', 'ball_r']) assert.deepEqual(joint(a, foot), joint(b, foot))
     }
 
-    function play(hit, cheer = true) {
+    function play(hit: boolean, cheer = true) {
       audience.reset()
       audience.mood('chant')
       step(36)

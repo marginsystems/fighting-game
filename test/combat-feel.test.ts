@@ -1,9 +1,13 @@
-// @ts-nocheck
+import { Vector4, Vector2 } from 'three'
+import type { BoneTransform } from '../src/anim/bones.ts'
+import type { TakeState } from '../src/anim/mocap/choose.ts'
+import type { Score, Takes } from '../src/anim/mocap/types.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.ts'
 import { IN } from '../src/sim/limits.ts'
-import { FIGHTERS } from '../src/sim/moves.ts'
+import { Fighter } from '../src/sim/fighter.ts'
 import { createEvents } from '../src/events.ts'
 import { createPace } from '../src/game/pace.ts'
 import { Feel } from '../src/view/feel.ts'
@@ -49,12 +53,27 @@ test('a heavy counter returns control to normal speed in under half a second aft
   }
 })
 
-function actor(state) {
-  const anim = { clips: { ...SCORE.sable, 'hitHigh:0': SCORE.sable.hitHigh[0] }, score: SCORE.sable }
-  const h = { anim, clock: 0 }
-  const f = {
+function actor(state: Fighter['state']) {
+  const score: Score = {},
+    takes: Takes = {}
+  for (const id of ['idle', 'A', 'guard', 'guardLow', 'hitHigh', 'float']) {
+    const move = SCORE.sable[id]
+    score[id] = move
+    for (const { take } of [move].flat()) {
+      const n = 120
+      takes[take] = {
+        name: take,
+        n,
+        p: Float32Array.from({ length: n * 3 }, (_, i) => Number(i % 3 === 1)),
+        q: Float32Array.from({ length: n * 4 }, (_, i) => Number(i % 4 === 3)),
+      }
+    }
+  }
+  const anim = new Player([{ name: 'Hips', up: -1, p: [0, 1, 0], q: [0, 0, 0, 1] }], takes, score)
+  const h: TakeState = { anim, clock: 0, cycle: 0 }
+  const f = new Fighter('sable', 0)
+  Object.assign(f, {
     state,
-    d: FIGHTERS.sable,
     count: 0,
     pf: 1,
     f: 1,
@@ -66,8 +85,8 @@ function actor(state) {
     vy: 1,
     vy0: 1,
     level: 'high',
-  }
-  return { f, h, pose: (freeze) => choose(h, f, 1, freeze ? 0 : 1, null, freeze) }
+  })
+  return { f, h, pose: (freeze: number) => choose(h, f, 1, freeze ? 0 : 1, undefined, freeze) }
 }
 
 test('both guard heights start on the first frozen frame, settle at equal times and never rewind', () => {
@@ -81,7 +100,7 @@ test('both guard heights start on the first frozen frame, settle at equal times 
         const p = pose(1 / hz)
         first ??= p.t
         assert.equal(p.name, low ? 'guardLow' : 'guard')
-        assert.ok(p.t > last && p.contact && p.reactionStep > 0)
+        assert.ok(p.t > last && p.contact && present(p.reactionStep) > 0)
         last = p.t
       }
       assert.ok(Math.abs(last - 5 * (1 - Math.exp(-3))) < 1e-6)
@@ -100,10 +119,10 @@ test('both guard heights start on the first frozen frame, settle at equal times 
 })
 
 test('the first freeze frame drives both hurt reactions and a parried limb stays on its mark before recovery', () => {
-  for (const state of ['hit', 'float']) {
+  for (const state of ['hit', 'float'] as const) {
     const { pose, h } = actor(state)
     const p = pose(1 / 60)
-    assert.ok(p.contact && h.give > 0 && p.reactionStep > 0)
+    assert.ok(p.contact && present(h.give) > 0 && present(p.reactionStep) > 0)
   }
   const { pose, f } = actor('attack')
   Object.assign(f, { move: 'A', seen: 5, f: 9, stall: 16 })
@@ -120,7 +139,7 @@ test('the first freeze frame drives both hurt reactions and a parried limb stays
 })
 
 test('recorded hands compress on block and sweep on parry, without kicking a distant projectile owner', () => {
-  const bones = ['Hips', 'LeftForeArm', 'LeftHand', 'RightForeArm', 'RightHand'].map((name, i) => ({
+  const bones: BoneTransform[] = ['Hips', 'LeftForeArm', 'LeftHand', 'RightForeArm', 'RightHand'].map((name, i) => ({
     name,
     up: [-1, 0, 1, 0, 3][i],
     p: [0, 1 + (i ? (i % 2 ? 0.25 : 0.55) : 0), 0],
@@ -132,13 +151,13 @@ test('recorded hands compress on block and sweep on parry, without kicking a dis
     face,
     anim: new Player(
       bones,
-      { idle: { n, p: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), q } },
+      { idle: { name: 'idle', n, p: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), q } },
       { idle: { take: 'idle' } },
     ),
   }))
   const events = createEvents()
-  new Feel({ cast, post: { u: {} } }).listen(events)
-  for (const name of ['block', 'parry']) {
+  new Feel({ cast, post: { u: { uBlow: { value: new Vector4() }, uBlowAt: { value: new Vector2() } } } }).listen(events)
+  for (const name of ['block', 'parry'] as const) {
     const a = cast[0].anim,
       b = cast[1].anim
     b.cut()

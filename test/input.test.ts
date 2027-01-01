@@ -1,60 +1,38 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createInput, ACTIONS } from '../src/game/input.ts'
 import { IN } from '../src/sim/limits.ts'
 
 const { L, R, U, D, A, B, C, S, T, G } = IN
-function desk({ kept = {}, ...more } = {}) {
-  const on = {},
-    target = {
-      addEventListener: (n, f) => {
-        on[n] = f
-      },
-      removeEventListener: (n) => {
-        delete on[n]
-      },
-    },
-    page = {
-      hidden: false,
-      addEventListener: (n, f) => {
-        on[n] = f
-      },
-      removeEventListener() {},
-    }
+type Extra = Pick<KeyboardEventInit, 'key' | 'ctrlKey' | 'repeat'>
+function desk({ kept = {}, ...more }: { kept?: Record<string, string>; touch?: boolean } = {}) {
+  const target = new EventTarget()
+  const page = Object.assign(new EventTarget(), { hidden: false })
   const store = {
-      getItem: (k) => kept[k] ?? null,
-      setItem: (k, v) => {
-        kept[k] = v
-      },
+    getItem: (k: string) => kept[k] ?? null,
+    setItem: (k: string, v: string) => {
+      kept[k] = v
     },
-    list = [null, null, null, null],
-    input = createInput(target, { store, pads: () => list, page, ...more })
-  const key = (type, code, extra) => {
-    const e = {
-      code,
-      key: code,
-      repeat: false,
-      stopped: false,
-      preventDefault() {
-        this.stopped = true
-      },
-      ...extra,
-    }
-    on[type](e)
-    return e
   }
-  const plug = (i) => {
+  const list: (ReturnType<typeof plug> | null)[] = [null, null, null, null]
+  const input = createInput(target, { store, pads: () => list, page, ...more })
+  const key = (type: string, code: string, extra?: Extra) => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { code, key: code, repeat: false, ...extra })
+    target.dispatchEvent(e)
+    return { stopped: e.defaultPrevented }
+  }
+  function plug(i: number) {
+    const shaken: GamepadEffectParameters[] = []
     const p = {
       index: i,
       id: 'pad ' + i,
       connected: true,
       axes: [0, 0, 0, 0],
       buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
-      shaken: [],
+      shaken,
       vibrationActuator: {
-        playEffect(kind, o) {
-          p.shaken.push(o)
+        playEffect(_kind: string, o: GamepadEffectParameters) {
+          shaken.push(o)
           return Promise.resolve()
         },
       },
@@ -64,14 +42,15 @@ function desk({ kept = {}, ...more } = {}) {
   }
   return {
     input,
-    on,
     page,
     kept,
     list,
     plug,
-    down: (c, x) => key('keydown', c, x),
-    up: (c, x) => key('keyup', c, x),
-    blur: () => on.blur({}),
+    down: (c: string, x?: Extra) => key('keydown', c, x),
+    up: (c: string, x?: Extra) => key('keyup', c, x),
+    blur: () => target.dispatchEvent(new Event('blur')),
+    focus: () => target.dispatchEvent(new Event('focus')),
+    visibility: () => page.dispatchEvent(new Event('visibilitychange')),
   }
 }
 
@@ -92,7 +71,7 @@ test('both halves of the keyboard: apart for two players, together for one', () 
 })
 test('where a finger is the main pointer the thumbs are named first, until a key is used', () => {
   const d = desk({ touch: true }),
-    told = []
+    told: string[] = []
   d.input.on('device', (n) => told.push(n))
   assert.equal(d.input.device, 'touch')
   assert.equal(d.input.label(0, 'L'), '←')
@@ -100,15 +79,18 @@ test('where a finger is the main pointer the thumbs are named first, until a key
   assert.equal(d.input.device, 'keys')
   assert.equal(d.input.label(0, 'L'), 'A')
   assert.deepEqual(told, ['keys'])
-  const was = globalThis.matchMedia
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
   try {
     for (const matches of [true, false]) {
-      globalThis.matchMedia = (q) => ({ matches: matches && q === '(pointer: coarse)' })
+      Object.defineProperty(globalThis, 'matchMedia', {
+        configurable: true,
+        value: (q: string) => ({ matches: matches && q === '(pointer: coarse)' }),
+      })
       assert.equal(desk().input.device, matches ? 'touch' : 'keys')
     }
   } finally {
-    if (was) globalThis.matchMedia = was
-    else delete globalThis.matchMedia
+    if (was) Object.defineProperty(globalThis, 'matchMedia', was)
+    else Reflect.deleteProperty(globalThis, 'matchMedia')
   }
   assert.equal(desk().input.device, 'keys', 'nobody to ask')
 })
@@ -134,7 +116,7 @@ test('two whole taps between two steps are two, also in slow motion when steps a
       d.down('KeyJ')
       d.up('KeyJ')
     },
-    reads = (n) => Array.from({ length: n }, () => (d.input.read(0) & A ? 1 : 0)).join('')
+    reads = (n: number) => Array.from({ length: n }, () => (d.input.read(0) & A ? 1 : 0)).join('')
   tap()
   tap()
   assert.equal(reads(5), '10100')
@@ -226,7 +208,7 @@ test('a button held while the page was away does not strike again', () => {
   d.blur()
   d.input.touch(B)
   for (let i = 0; i < 5; i++) assert.equal(now(), 0, 'nobody walks while the page has lost the focus')
-  d.on.focus({})
+  d.focus()
   assert.equal(now(), R, 'back again only the direction that is really held counts at once')
   p.buttons[2].pressed = false
   d.input.touch(0)
@@ -259,7 +241,7 @@ test('nothing keeps walking: lost focus, hidden page, command key, lifted finger
   assert.equal(d.input.read(0), 0)
   d.down('KeyD')
   d.page.hidden = true
-  d.on.visibilitychange()
+  d.visibility()
   assert.equal(d.input.read(0), 0)
   d.down('KeyD')
   d.down('MetaLeft', { key: 'Meta' })
@@ -292,10 +274,10 @@ test('one of two keys for the same thing may be let go', () => {
 test('gamepad: buttons, stick with eight directions and a dead middle, seats, start pauses', () => {
   const d = desk(),
     p = d.plug(0),
-    press = (n, on = true) => {
+    press = (n: number, on = true) => {
       p.buttons[n].pressed = on
     },
-    at = (x, y) => {
+    at = (x: number, y: number) => {
       p.axes[0] = x
       p.axes[1] = y
       d.input.update()
@@ -426,7 +408,7 @@ test('keys can be changed, change places when they are taken, are remembered and
 })
 test('the ways of a gamepad and of the thumbs are arrows, like in the list of moves', () => {
   const { input } = desk()
-  for (const on of ['pad', 'touch'])
+  for (const on of ['pad', 'touch'] as const)
     assert.equal(['L', 'R', 'U', 'D'].map((a) => input.label(0, a, on)).join(''), '←→↑↓')
 })
 test('keys have names a person knows', () => {
@@ -441,7 +423,7 @@ test('the second player sees the laptop keys, both sets still play and a single 
   const d = desk(),
     { input } = d
   input.together = false
-  const label = (a) => input.label(1, a, 'keys')
+  const label = (a: string) => input.label(1, a, 'keys')
   assert.deepEqual(['A', 'B', 'C', 'S', 'T', 'G'].map(label), [',', '.', '/', ';', "'", 'Shift'])
   for (const key of ['Semicolon', 'Numpad4']) {
     d.down(key)
@@ -463,7 +445,7 @@ test('a second player on a pad keeps the right super key when the first player m
   p.buttons[2].pressed = true
   d.input.update()
   d.down('KeyD')
-  const label = (i) => d.input.label(i, 'T', d.input.deviceFor(i))
+  const label = (i: number) => d.input.label(i, 'T', d.input.deviceFor(i))
   assert.deepEqual([label(0), label(1)], ['I', 'RT'])
   p.connected = false
   d.input.update()
@@ -500,7 +482,7 @@ test('player two can change strike keys mid-hold or release and tap the other', 
 })
 test('a letter on a key counts where its place has nothing to do: the A, W and M of a French keyboard, and nothing else changes', () => {
   const d = desk(),
-    held = (code, key) => {
+    held = (code: string, key: string) => {
       d.down(code, { key })
       const bits = d.input.read(0)
       d.up(code, { key: key.toUpperCase() })
@@ -529,7 +511,7 @@ test('a letter on a key counts where its place has nothing to do: the A, W and M
     ['KeyF', 'ф'],
     ['KeyG', 'Dead'],
     ['KeyG', undefined],
-  ]) {
+  ] as const) {
     assert.equal(e.down(code, { key }).stopped, false, code)
     assert.equal(e.input.read(0), 0)
   }

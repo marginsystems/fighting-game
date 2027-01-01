@@ -1,4 +1,8 @@
-// @ts-nocheck
+import { renderer } from './render-callbacks.ts'
+import { isMesh } from '../src/geometry.ts'
+import type { Projectile } from '../src/fx/emission.ts'
+import type { Vec3 } from '../src/math.ts'
+import { present } from './present.ts'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,6 +10,17 @@ import * as THREE from 'three'
 import { createFx } from '../src/fx/index.ts'
 import { createLightning } from '../src/fx/lightning.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
+
+function attributes(mesh: THREE.Mesh) {
+  const a = mesh.geometry.attributes.iA
+  assert.ok(a instanceof THREE.InterleavedBufferAttribute)
+  return a.data
+}
+function find(group: THREE.Group, name: string): THREE.Mesh {
+  const obj = group.getObjectByName(name)
+  assert.ok(isMesh(obj))
+  return obj
+}
 
 test('warm shows the effects once, as often as it is called, and then puts them away', async () => {
   const warn = console.warn
@@ -17,9 +32,9 @@ test('warm shows the effects once, as often as it is called, and then puts them 
       fx.bolts([])
     },
     visible = () => {
-      const all = []
+      const all: THREE.Mesh[] = []
       fx.group.traverse((m) => {
-        if (m.isMesh && m.visible) all.push(m)
+        if (isMesh(m) && m.visible) all.push(m)
       })
       return all
     }
@@ -36,7 +51,11 @@ test('warm shows the effects once, as often as it is called, and then puts them 
       seen.some((m) => /lightning/.test(m.name)),
       `for ${time} the lightning of the Dawn Mage is there`,
     )
-    for (const m of seen) m.onAfterRender()
+    const scene = new THREE.Scene()
+    for (const m of seen) {
+      const material = Array.isArray(m.material) ? m.material[0] : m.material
+      m.onAfterRender(renderer, scene, cam, m.geometry, material, fx.group)
+    }
     next()
     assert.equal(visible().length, 0, `after ${time} nothing is left`)
   }
@@ -47,14 +66,14 @@ test('warm shows the effects once, as often as it is called, and then puts them 
 test('a slam throws everything up where it lands: the same slam in the back of the hall is the one of the ring, only further back', () => {
   const warn = console.warn
   console.warn = () => {}
-  const seen = new Map()
+  const seen = new Map<string, number>()
   const [ring, back] = [undefined, -4].map((z) => {
     const fx = createFx({ base: '' }),
-      all = []
+      all: [string, THREE.TypedArray][] = []
     fx.slam({ x: 1, z, power: 1 })
     fx.group.traverse((m) => {
-      const d = m.geometry?.attributes.iA?.data
-      if (d) all.push([m.name, d.array])
+      if (isMesh(m) && m.geometry.attributes.iA instanceof THREE.InterleavedBufferAttribute)
+        all.push([m.name, attributes(m).array])
     })
     return all
   })
@@ -72,23 +91,20 @@ test('a slam throws everything up where it lands: the same slam in the back of t
     ['fx stones', 10],
     ['fx smoke', 10],
     ['fx marks', 2],
-  ])
-    assert.ok(seen.get(name) >= least, `${name}: ${seen.get(name)}`)
+  ] as const)
+    assert.ok(present(seen.get(name)) >= least, `${name}: ${seen.get(name)}`)
 })
 
 test('only the one who strikes leaves a smear: not who gets up or falls, nobody whose whole body is carried along, and whoever is struck loses it at once', () => {
-  const trail = (swings, hit, flash) => {
+  const trail = (swings: boolean, hit = false, flash = false) => {
     const fx = createFx({ base: '' }),
       cam = new THREE.PerspectiveCamera()
     cam.position.set(0, 1, 5)
     let x = 0
-    const at = { head: [0, 1.6, 0], shinR: [0, 0.5, 0], footR: [0, 0.1, 0], toeR: [0.1, 0.1, 0] },
-      where = (n) => at[n],
+    const at: Record<string, Vec3> = { head: [0, 1.6, 0], shinR: [0, 0.5, 0], footR: [0, 0.1, 0], toeR: [0.1, 0.1, 0] },
+      where = (n: string) => at[n],
       seen = []
-    let mesh
-    fx.group.traverse((m) => {
-      if (m.name === 'fx trails') mesh = m
-    })
+    const mesh = find(fx.group, 'fx trails')
     const strong = () => {
       const w = mesh.geometry.attributes.way.array
       let k = 0
@@ -113,7 +129,7 @@ test('only the one who strikes leaves a smear: not who gets up or falls, nobody 
     rise = trail(false),
     struck = trail(true, true),
     flash = trail(true, false, true)
-  assert.ok(Math.max(...kick) > 0.3 && kick.at(-1) > 0.3, 'a kick shows its way')
+  assert.ok(Math.max(...kick) > 0.3 && present(kick.at(-1)) > 0.3, 'a kick shows its way')
   assert.equal(Math.max(...rise), 0, 'getting up shows none')
   assert.equal(Math.max(...flash), 0, 'a flash step of the whole body shows none')
   assert.ok(struck[7] > 0.3, 'the kick was seen until the blow')
@@ -121,17 +137,18 @@ test('only the one who strikes leaves a smear: not who gets up or falls, nobody 
 })
 
 const SHOT = { x: -1, y: 1.15, v: 5.6, r: 0.26, life: 1.6, look: 'fire', dir: 1, side: 0 }
+type Flight = typeof SHOT & Projectile & { prevX: number }
 function ring(quality = 'high') {
   const fx = createFx({ base: '', quality }),
     cam = new THREE.PerspectiveCamera()
   cam.position.set(0, 1.2, 5)
   let id = 1
-  const list = [],
-    mesh = {}
+  const list: Flight[] = [],
+    mesh: Record<string, THREE.Mesh> = {}
   fx.group.traverse((m) => {
-    if (m.isMesh) mesh[m.name] = m
+    if (isMesh(m)) mesh[m.name] = m
   })
-  const flash = mesh['fx flash'].geometry.attributes.iA.data
+  const flash = attributes(mesh['fx flash'])
   const burning = () => {
     const all = []
     for (let i = 0; i < 14; i++) {
@@ -150,7 +167,7 @@ function ring(quality = 'high') {
     }
     return all
   }
-  const next = (n = 1, each, dt = 1 / 60) => {
+  const next = (n = 1, each?: (i: number) => void, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) {
       each?.(i)
       fx.update(dt, cam, dt)
@@ -167,15 +184,15 @@ function ring(quality = 'high') {
     mesh,
     burning,
     next,
-    add: (o = {}) => {
-      const s = { ...SHOT, id: id++, ...o }
+    add: (o: Partial<Flight> = {}) => {
+      const s = { ...SHOT, id: id++, prevX: SHOT.x, ...o }
       s.prevX = s.x
       list.push(s)
       return s
     },
   }
 }
-const silent = (fn) => () => {
+const silent = (fn: () => void) => () => {
   const warn = console.warn
   console.warn = () => {}
   try {
@@ -217,7 +234,7 @@ test(
   silent(() => {
     const { fx, list, burning, next, add } = ring()
     let was = 0,
-      x = null
+      x: number | null = null
     add()
     const look = () => {
       const q = burning()[0],
@@ -247,9 +264,9 @@ test(
   silent(() => {
     const { fx, burning, next, add } = ring()
     add({ v: 1 })
-    next(12, null, 0.05)
+    next(12, undefined, 0.05)
     assert.ok(burning().length === 1 && burning()[0].tear < 0.01, 'twenty pictures a second')
-    next(30, null, 0)
+    next(30, undefined, 0)
     assert.ok(burning().length === 1 && burning()[0].tear < 0.01, 'a pause')
     fx.dispose()
   }),
@@ -258,7 +275,7 @@ test(
 test(
   'a larger, hot ball is larger in the picture',
   silent(() => {
-    const size = (o) => {
+    const size = (o: Partial<Flight>) => {
       const { fx, burning, next, add } = ring()
       add(o)
       next(30)
@@ -274,7 +291,7 @@ test(
   'fire that gathers between the hands goes over into the shot, and goes out when the throw is stopped',
   silent(() => {
     const { fx, burning, next, add } = ring(),
-      charge = (i) => fx.charge(0, [-1.3, 1, 0.2], [-1.2, 1, 0.3], i / 20, 0.26, false, 1)
+      charge = (i: number) => fx.charge(0, [-1.3, 1, 0.2], [-1.2, 1, 0.3], i / 20, 0.26, false, 1)
     next(20, charge)
     const [a] = burning()
     assert.equal(burning().length, 1)
@@ -301,7 +318,7 @@ test(
   'the hands are found by their bones, whoever throws',
   silent(() => {
     const { fx, burning, next } = ring(),
-      at = { foreL: [0, 1, 0], handL: [0.2, 1, 0], foreR: [0, 0.9, 0], handR: [0.2, 0.9, 0] }
+      at: Record<string, Vec3> = { foreL: [0, 1, 0], handL: [0.2, 1, 0], foreR: [0, 0.9, 0], handR: [0.2, 0.9, 0] }
     next(8, (i) => fx.gather(0, (b) => at[b], i / 20, 0.26, false, 1))
     const [q] = burning()
     assert.ok(Math.abs(q.x - 0.29) < 0.02 && Math.abs(q.y - 0.95) < 0.02)
@@ -312,12 +329,12 @@ test(
 test(
   'two balls that meet blow out together, one that dies alone does not, and a hot one that survives burns on',
   silent(() => {
-    const count = (both) => {
+    const count = (both: boolean) => {
       const { fx, list, mesh, next, add } = ring()
       add({ x: -0.5 })
       if (both) add({ x: 0.5, dir: -1, side: 1 })
       next(4)
-      const d = mesh['fx sparks'].geometry.attributes.iA.data,
+      const d = attributes(mesh['fx sparks']),
         n = () => {
           let k = 0
           for (let i = 96; i < d.count; i++) if (d.array[i * d.stride + 8]) k++
@@ -348,10 +365,10 @@ test(
 test(
   'a throw right in front of a body bursts as well, although no picture has shown the ball, and then goes out',
   silent(() => {
-    const flames = (look, quality) => {
+    const flames = (look: string, quality: string) => {
       const { fx, burning, next } = ring(quality)
       next(2)
-      fx.shoot({ side: 0, look })
+      fx.shoot({ side: 0, look, dir: 1, x: 0, y: 1.1 })
       fx.hit({ x: 0, y: 1.1, side: 1, by: 0, dir: 1, kind: 'solid', level: 'mid', move: 'shot' })
       next(2)
       const n = burning().length
@@ -400,12 +417,10 @@ test('a flash that has died has no reach either, here and in the hall: nobody wo
 })
 
 test('where the floor is stone, slabs of stone come up, and steel stays steel everywhere else', () => {
-  const plates = (paved) => {
+  const plates = (paved?: string) => {
     const fx = createFx({ base: '', paved })
-    let m
-    fx.group.traverse((o) => {
-      if (o.name === 'fx floor plates') m = o
-    })
+    const m = find(fx.group, 'fx floor plates')
+    assert.ok(m.material instanceof THREE.ShaderMaterial)
     const d = m.material.defines
     fx.dispose()
     return d
@@ -421,9 +436,10 @@ test('the ball of lightning stays up where one can crouch under it, bursts when 
   const group = new THREE.Group(),
     l = createLightning(group, () => {}, { add() {} }),
     ball = { ...FIGHTERS.ranger.moves['bS+'].shots[0], id: 4, side: 0, dir: 1, prevX: 0, x: 0, y: 1.62 },
-    mesh = group.children[0],
-    { position, color } = mesh.geometry.attributes
-  const seen = (shots, dt = 1 / 60) => {
+    mesh = group.children[0]
+  assert.ok(isMesh(mesh))
+  const { position, color } = mesh.geometry.attributes
+  const seen = (shots: Parameters<typeof l.draw>[0], dt = 1 / 60) => {
     l.draw(shots)
     const n = mesh.visible ? mesh.geometry.drawRange.count / 6 : 0
     let low = 9,
@@ -443,10 +459,10 @@ test('the ball of lightning stays up where one can crouch under it, bursts when 
     assert.ok(light > 5, `step ${t}`)
     assert.ok(low > 1, `step ${t}: down to ${low}`)
   }
-  assert.ok(l.near(0.2, 1.6).left > 0.1)
+  assert.ok(present(l.near(0.2, 1.6)).left > 0.1)
   assert.equal(l.near(2, 1.6), undefined)
   seen([{ ...ball, t: ball.life * 60 }])
-  assert.ok(l.near(0, 1.62).left < 0.1, 'at its end one knows that it only goes out')
+  assert.ok(present(l.near(0, 1.62)).left < 0.1, 'at its end one knows that it only goes out')
   seen([])
   assert.equal(l.near(0, 1.62), undefined, 'a bolt that ends there later is no ball')
   l.pop(0, 1.62, 0.25, 1)
@@ -457,7 +473,7 @@ test('the ball of lightning stays up where one can crouch under it, bursts when 
 
 test('an effect sends the places it has used since it was empty, not all it has', async () => {
   const { Pool, quad } = await import('../src/fx/pool.ts'),
-    p = new Pool({ count: 40, rows: 1, base: quad(), material: null }),
+    p = new Pool({ count: 40, rows: 1, base: quad(), material: new THREE.ShaderMaterial() }),
     count = () => p.geometry.instanceCount
   p.flush(0)
   assert.equal(count(), 0)

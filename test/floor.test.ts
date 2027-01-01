@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { present } from './present.ts'
+import type { FloorAction, FloorPosition, GameSocket } from '../src/game/online.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
+import { isRecord } from '../src/data.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFloor, createRecorder, Shadow } from '../src/game/floor.ts'
@@ -7,13 +10,28 @@ import { IN } from '../src/sim/limits.ts'
 import { clear, createReport, createRoam, floorAt, near, spot, standOn, Trace, RUN } from '../src/game/roam.ts'
 import { table } from './table.ts'
 
+type SimSocket = Omit<GameSocket, 'onclose' | 'readyState'> & { readyState: number; onclose?(): void }
+interface Peer {
+  id: string
+  name: string
+  open: boolean
+  on: boolean
+  hello: Record<string, unknown>
+  at?: unknown
+  asks?: Peer
+  rival?: Peer
+  ready?: boolean
+  socket: SimSocket
+}
+
 function server() {
-  const all = []
-  const tell = (p, d) => p.open && p.socket.onmessage({ data: JSON.stringify(d) }),
-    here = (but) => all.filter((q) => q !== but && q.open && q.on)
-  const card = (p) => ({ id: p.id, name: p.name, x: null, fighter: p.hello.fighter, at: p.at })
-  function hear(p, d) {
-    p.sent.push(d)
+  const all: Peer[] = []
+  const tell = (p: Peer, d: object) =>
+      p.open && present(p.socket.onmessage)(new MessageEvent('message', { data: JSON.stringify(d) })),
+    here = (but: Peer) => all.filter((q) => q !== but && q.open && q.on)
+  const card = (p: Peer) => ({ id: p.id, name: p.name, x: null, fighter: p.hello.fighter, at: p.at })
+  function hear(p: Peer, d: unknown) {
+    assert.ok(isRecord(d))
     const other = all.find((q) => q.id === d.to && q.on)
     if (d.t === 'hello') {
       p.hello = d
@@ -26,12 +44,13 @@ function server() {
       p.at = d.p
       for (const q of here(p)) tell(q, { ...d, id: p.id })
     } else if (d.t === 'do') for (const q of here(p)) tell(q, { ...d, id: p.id })
-    else if (d.t === 'ask' && other.hello.rules !== p.hello.rules) tell(p, { t: 'no', id: d.to, version: true })
+    else if (d.t === 'ask' && present(other).hello.rules !== p.hello.rules)
+      tell(p, { t: 'no', id: d.to, version: true })
     else if (d.t === 'ask') {
       p.asks = other
-      tell(other, { t: 'ask', id: p.id, ms: 20000 })
-    } else if (d.t === 'no') tell(other, { t: 'no', id: p.id })
-    else if (d.t === 'unask') tell(p.asks, { t: 'unask', id: p.id })
+      tell(present(other), { t: 'ask', id: p.id, ms: 20000 })
+    } else if (d.t === 'no') tell(present(other), { t: 'no', id: p.id })
+    else if (d.t === 'unask') tell(present(p.asks), { t: 'unask', id: p.id })
     else if (d.t === 'yes' && other?.asks === p) {
       const pair = [other, p],
         players = pair.map((q) => ({ name: q.name, x: null, fighter: q.hello.fighter }))
@@ -42,46 +61,53 @@ function server() {
       })
     } else if (d.t === 'ready') {
       p.ready = true
-      if (p.rival.ready) for (const q of [p, p.rival]) tell(q, { t: 'start' })
+      if (p.rival?.ready) for (const q of [p, p.rival]) tell(q, { t: 'start' })
     }
   }
-  function leave(p) {
+  function leave(p: Peer) {
     if (!p.on) return
     p.on = false
     for (const q of here(p)) tell(q, { t: 'gone', id: p.id })
   }
-  function join(name) {
-    const lines = [],
+  function join(name: string) {
+    const lines: Peer[] = [],
       host = {
         room() {},
-        connect: async () => {
-          const p = { id: name + lines.length, name, sent: [], open: true, on: false }
-          p.socket = {
-            readyState: 1,
-            send: (s) => p.open && hear(p, JSON.parse(s)),
-            close() {
-              this.readyState = 3
-              p.open = false
-              leave(p)
-              if (p.rival?.open) {
-                tell(p.rival, { t: 'leave' })
-              }
+        connect: () => {
+          const p: Peer = {
+            id: name + lines.length,
+            name,
+            hello: {},
+            open: true,
+            on: false,
+            socket: {
+              readyState: 1,
+              send: (s) => p.open && hear(p, JSON.parse(s)),
+              close() {
+                this.readyState = 3
+                p.open = false
+                leave(p)
+                if (p.rival?.open) {
+                  tell(p.rival, { t: 'leave' })
+                }
+              },
             },
           }
           all.push(p)
           lines.push(p)
-          setImmediate(() => p.open && p.socket.onopen?.())
-          return { socket: p.socket, ticket: 't' }
+          setImmediate(() => p.open && p.socket.onopen?.(new Event('open')))
+          return Promise.resolve({ socket: p.socket, ticket: 't' })
         },
       }
     const t = table({ host }),
       wait = async () => {
         for (let i = 0; i < 6; i++) await t.soon()
       }
-    t.g.preparePair = async (ids) => () => {
-      if (t.g.pair[0] !== ids[0]) t.world.cast.reverse()
-      return true
-    }
+    t.g.preparePair = (ids) =>
+      Promise.resolve(() => {
+        if (t.g.pair[0] !== ids[0]) t.world.cast.reverse()
+        return true
+      })
     t.ui.lobby = (d) => {
       t.ui.open = 'lobby'
       t.sent.lobby = d
@@ -94,16 +120,20 @@ function server() {
       lines,
       wait,
       get line() {
-        return lines.at(-1)
+        return present(lines.at(-1))
+      },
+      get panel() {
+        return present(t.ui.signs)
       },
       get signs() {
         return t.ui.signs
       },
       break: () => {
-        const p = lines.at(-1)
+        const p = present(lines.at(-1))
         p.open = false
         leave(p)
-        p.socket.onclose()
+        assert.equal(typeof p.socket.onclose, 'function')
+        p.socket.onclose?.()
       },
       async into(p1 = 'sable') {
         await t.enter('online', p1)
@@ -122,8 +152,8 @@ test('what somebody does looks the same in the other browsers, also over an unev
   mine.full = true
   mine.fight()
   const shadow = new Shadow('sable', [mine.f[0].x, mine.f[1].x], 'mako'),
-    post = [],
-    record = createRecorder((d) => post.push(JSON.parse(JSON.stringify(d))))
+    post: FloorAction[] = [],
+    record = createRecorder((d) => post.push(structuredClone(d)))
   record.reset()
   const plan = [
       [40, IN.R],
@@ -140,10 +170,10 @@ test('what somebody does looks the same in the other browsers, also over an unev
       [3, IN.S],
       [120, 0],
     ],
-    keys = plan.flatMap(([n, k]) => Array(n).fill(k))
-  const did = [[], []],
-    note = (list, f) => {
-      if (f.def && list.at(-1) !== f.id + f.count) list.push(f.id + f.count)
+    keys = plan.flatMap(([n, k]) => Array<number>(n).fill(k))
+  const did: string[][] = [[], []],
+    note = (list: string[], f: Fighter) => {
+      if (f.def && list.at(-1) !== present(f.id) + f.count) list.push(present(f.id) + f.count)
     }
   let most = 0,
     n = 0,
@@ -205,7 +235,7 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
   dice = 0.99
   await ann.into('sable')
   assert.equal(ann.line.hello.mode, 'world')
-  assert.equal(ann.signs.what, 'alone')
+  assert.equal(ann.panel.what, 'alone')
   assert.equal(ann.g.flow.place, 'fight')
   assert.equal(ann.g.flow.kind, 'world')
   assert.equal(ann.ui.bars, false)
@@ -220,8 +250,8 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
     ann.g.flow.others.map((g) => g.name),
     ['Bob', 'Cid'],
   )
-  assert.equal(ann.signs.what, 'near')
-  assert.equal(ann.signs.tags.length, 2)
+  assert.equal(ann.panel.what, 'near')
+  assert.equal(ann.panel.tags.length, 2)
   const him = ann.g.flow.others[0],
     from = him.trace.now.x,
     was = bob.g.flow.me.x
@@ -243,23 +273,23 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
   ann.g.act('meet', { id: ann.g.flow.others[1].id })
   ann.run(0.05)
   cid.run(0.05)
-  assert.equal(ann.signs.what, 'wait')
-  assert.equal(cid.signs.what, 'asked')
-  assert.equal(cid.signs.name, 'Ann')
+  assert.equal(ann.panel.what, 'wait')
+  assert.equal(cid.panel.what, 'asked')
+  assert.equal(cid.panel.name, 'Ann')
   cid.key('Backspace')
   ann.run(0.05)
-  assert.match(ann.signs.head, /not now/)
-  assert.equal(ann.signs.what, 'near')
+  assert.match(ann.panel.head, /not now/)
+  assert.equal(ann.panel.what, 'near')
   ann.g.act('meet', { id: him.id })
   bob.run(0.05)
-  assert.equal(bob.signs.what, 'asked')
+  assert.equal(bob.panel.what, 'asked')
   ann.key('Backspace')
   bob.run(0.05)
-  assert.equal(bob.signs.what, 'near')
+  assert.equal(bob.panel.what, 'near')
   ann.g.act('meet', { id: him.id })
   ann.run(0.05)
   bob.run(0.05)
-  assert.equal(ann.signs.name, 'Bob')
+  assert.equal(ann.panel.name, 'Bob')
   bob.key('Space')
   await ann.wait()
   await bob.wait()
@@ -280,15 +310,15 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
   await ann.wait()
   await bob.wait()
   for (const p of [ann, bob, cid]) p.run(0.1)
-  assert.match(bob.signs.text, /left/)
-  assert.equal(bob.signs.what, 'off')
+  assert.match(bob.panel.text, /left/)
+  assert.equal(bob.panel.what, 'off')
   assert.equal(bob.g.flow.kind, 'world')
   assert.equal(bob.g.pair[0], 'mako')
   assert.equal(ann.g.pair[0], 'sable')
   assert.equal(cid.g.flow.others.length, 2)
   assert.equal(bob.g.flow.others.length, 2)
   bob.run(3.2)
-  assert.equal(bob.signs.what, 'near', 'then the line offers a fight again')
+  assert.equal(bob.panel.what, 'near', 'then the line offers a fight again')
 })
 
 test('without a connection one goes on walking, and finds the others again by itself', async () => {
@@ -304,8 +334,8 @@ test('without a connection one goes on walking, and finds the others again by it
   ann.run(0.1)
   assert.equal(ann.g.match, m)
   assert.equal(ann.g.flow.place, 'fight')
-  assert.equal(ann.signs.what, 'off')
-  assert.equal(ann.signs.text, 'Reconnecting…')
+  assert.equal(ann.panel.what, 'off')
+  assert.equal(ann.panel.text, 'Reconnecting…')
   assert.deepEqual(ann.g.flow.others, [])
   Object.assign(ann.g.flow.me, { x: 1, z: 2.5 })
   Object.assign(bob.g.flow.me, { x: -3, z: 0 })
@@ -342,7 +372,7 @@ test('a page that is looked at again does not wait for its next try', async () =
   await ann.wait()
   assert.equal(ann.lines.length, 2)
   ann.run(0.1)
-  assert.equal(ann.signs.what, 'alone')
+  assert.equal(ann.panel.what, 'alone')
 })
 
 test('a challenge in the pause is told and can be answered afterwards, and one that runs out is over on both sides', async () => {
@@ -355,18 +385,18 @@ test('a challenge in the pause is told and can be answered afterwards, and one t
   bob.run(0.1)
   bob.g.act('pause')
   ann.key('Space')
-  assert.match(bob.ui.toasted, /Ann wants to fight/)
+  assert.match(present(bob.ui.toasted), /Ann wants to fight/)
   assert.equal(bob.signs?.what, 'near')
   bob.run(0.1)
   assert.equal(bob.signs, null)
   bob.g.act('resume')
   bob.run(0.1)
-  assert.equal(bob.signs.what, 'asked')
+  assert.equal(bob.panel.what, 'asked')
   bob.run(21)
-  assert.equal(bob.signs.what, 'near')
+  assert.equal(bob.panel.what, 'near')
   s.tell(ann.line, { t: 'no', id: bob.line.id, late: true })
   ann.run(0.1)
-  assert.match(ann.signs.head, /did not answer/)
+  assert.match(ann.panel.head, /did not answer/)
 })
 
 test('somebody with an older version is seen, and a challenge says what is wrong', async () => {
@@ -377,33 +407,38 @@ test('somebody with an older version is seen, and a challenge says what is wrong
   await bob.into('mako')
   bob.line.hello.rules = 'older'
   ann.run(0.1)
-  assert.equal(ann.signs.what, 'near')
+  assert.equal(ann.panel.what, 'near')
   ann.key('Space')
   ann.run(0.05)
-  assert.match(ann.signs.head, /another version. Reload/)
-  assert.equal(ann.signs.what, 'near')
+  assert.match(ann.panel.head, /another version. Reload/)
+  assert.equal(ann.panel.what, 'near')
 })
 
 test('the nearest one is challenged, and who sends nothing any more is not', () => {
-  const said = [],
-    floor = createFloor({ net: { say() {}, ask: (id) => said.push(id) }, ring() {}, partner: () => 'mako' }),
-    at = (id, x) => ({ id, name: id, fighter: 'sable', at: [x, 1, 0, 0, 0] }),
-    me = { x: 0, z: 1, yaw: 0, speed: 0 }
-  floor.enter({ players: [at('near', 0.5), at('far', 4)] })
+  const said: string[] = [],
+    floor = createFloor({
+      net: { say() {}, unask() {}, yes() {}, no() {}, ask: (id) => said.push(id) },
+      ring() {},
+      partner: () => 'mako',
+    }),
+    at = (id: string, x: number) => ({ id, name: id, fighter: 'sable', at: [x, 1, 0, 0, 0] }),
+    me = { x: 0, z: 1, y: 0, vy: 0, yaw: 0, speed: 0, turn: 0, dance: false }
+  floor.enter({ id: 'me', players: [at('near', 0.5), at('far', 4)] })
   floor.update(0.1, me)
-  assert.equal(floor.near.id, 'near')
+  assert.equal(present(floor.near).id, 'near')
   assert.equal(floor.look().head, '3 fighters here')
   for (let i = 0; i < 80; i++) {
     floor.at({ id: 'far', p: [4, 1, 0, 0, 0], s: i / 10 })
     floor.update(0.1, me)
   }
-  assert.equal(floor.near.id, 'far')
+  assert.equal(present(floor.near).id, 'far')
   floor.meet()
   assert.deepEqual(said, ['far'])
 })
 
-const still = () => ({ state: 'idle', x: -3, prevX: -3 }),
-  go = (roam, keys, n, f = still(), people) => {
+type Step = Parameters<ReturnType<typeof createRoam>['step']>
+const still = (): Step[1] => ({ air: false, state: 'idle', x: -3, prevX: -3 }),
+  go = (roam: ReturnType<typeof createRoam>, keys: number, n: number, f = still(), people?: Step[2]) => {
     for (let i = 0; i < n; i++) roam.step(keys, f, people)
   }
 test('one walks the way one presses, turns into it, and stands still again', () => {
@@ -509,7 +544,7 @@ test('a blow goes the way one looks, and walking waits for its end', () => {
 test('the others are seen where they are, smoothly, over an uneven line', () => {
   const roam = createRoam(() => 0.5),
     { me } = roam,
-    post = [],
+    post: FloorPosition[] = [],
     report = createReport((d) => post.push(d))
   roam.enter()
   Object.assign(me, { x: -4, z: 0, yaw: 0 })
@@ -519,7 +554,7 @@ test('the others are seen where they are, smoothly, over an uneven line', () => 
     n = 0,
     seed = 3
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
-    line = []
+    line: [number, FloorPosition][] = []
   for (let i = 0; i < 60 * 8; i++) {
     const t = i / 60
     roam.step(i < 90 ? IN.R : i < 200 ? IN.D : i < 330 ? IN.L : 0, still())
@@ -529,7 +564,7 @@ test('the others are seen where they are, smoothly, over an uneven line', () => 
       line.push([Math.max(line.at(-1)?.[0] || 0, t + 0.06 + chance() * 0.09), d])
     }
     while (line.length && line[0][0] <= t) {
-      const [, d] = line.shift()
+      const [, d] = present(line.shift())
       trace.hear(d.p, d.s, t)
     }
     const { x, z } = trace.now
@@ -553,9 +588,9 @@ test('a message with an endless run fills no memory', () => {
 })
 
 test('who only stands there still gives a sign of life every two seconds', () => {
-  const sent = [],
+  const sent: FloorPosition[] = [],
     r = createReport((d) => sent.push(d)),
-    me = { x: 1, z: 2, yaw: 0, speed: 0 }
+    me = { x: 1, z: 2, yaw: 0, speed: 0, dance: false }
   for (let i = 0; i < 60 * 7; i++) r.step(1 / 60, me, i / 60)
   assert.equal(sent.length, 4)
   assert.deepEqual(sent[0].p, [1, 2, 0, 0, 0])
@@ -607,5 +642,5 @@ test('a running jump is seen once on both screens, and walking up still moves in
   a.g.act('touch', { held: 0 })
   for (let i = 0; i < 14; i++) tick()
   assert.ok(me.y > 0)
-  assert.equal(a.signs.what, 'near')
+  assert.equal(a.panel.what, 'near')
 })

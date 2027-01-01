@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { createFx } from '../src/fx/index.ts'
+import type { At } from '../src/events.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -10,7 +11,7 @@ import { Skills } from '../src/view/skills.ts'
 import { createAI } from '../src/game/ai.ts'
 
 const v = new THREE.Vector3(),
-  on = (d, x, y) => {
+  on = (d: Director, x: number, y: number) => {
     v.set(x, y, 0).project(d.cam)
     return [v.x, v.y]
   }
@@ -50,11 +51,16 @@ for (const aspect of [16 / 9, 2.16, 0.5])
     [5, 11],
     [21, 34],
   ])
-    test(`nobody leaves the picture in a match at ${aspect.toFixed(2)}, computers ${seed}`, () => {
+    test(`nobody leaves the picture in a match at ${aspect.toFixed(2)}, computers ${seed.join(',')}`, (t) => {
       const m = new Match('sable', 'mako', { send() {} }),
         d = new Director(aspect),
-        skills = new Skills({ cast: [] }),
+        fx = createFx({ base: '' }),
+        skills = new Skills({ cast: [], scene: new THREE.Scene(), quality: 'high', fx }),
         brains = seed.map((n) => createAI(n))
+      t.after(() => {
+        skills.dispose()
+        fx.dispose()
+      })
       m.start(1)
       m.fight()
       d.reset(m.f[0], m.f[1])
@@ -102,7 +108,7 @@ test('beside the logo of the title the fight takes the rest of the picture, and 
     const d = new Director(aspect),
       a = { x: -1, y: 0 },
       b = { x: 0.9, y: 0 },
-      run = (n) => {
+      run = (n: number) => {
         for (let i = 0; i < n; i++) d.update(1 / 60, a, b)
         return [on(d, a.x, 1)[0], on(d, b.x, 1)[0]]
       }
@@ -222,11 +228,11 @@ test('a heavy counter swings the picture around the blow once, keeps both in it,
 for (const aspect of [16 / 9, 2.16, 0.5])
   test(`around a counter and a knock-out both stay in the picture from head to foot at ${aspect.toFixed(2)}`, () => {
     let worst = 0
-    const look = (d, a, b, tall) => {
+    const look = (d: Director, a: At, b: At, tall: number) => {
       for (const [f, h] of [
         [a, HEAD],
         [b, tall],
-      ])
+      ] as const)
         for (const y of [0, h]) worst = Math.max(worst, ...on(d, f.x, f.y + y).map(Math.abs))
     }
     for (const far of [0.7, 1.5, 2.6, 3.8])

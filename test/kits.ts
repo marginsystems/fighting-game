@@ -1,6 +1,8 @@
-// @ts-nocheck
+import { isRecord, isList, finite } from '../src/data.ts'
+import type { Hand } from './duel.ts'
 import { cpus } from 'node:os'
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { startWorker } from './threads.ts'
+import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { FIGHTERS, STYLE } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
 import { IN } from '../src/sim/limits.ts'
@@ -11,7 +13,7 @@ export const KITS = Object.keys(FIGHTERS),
   PAIRS = KITS.flatMap((a, i) => KITS.slice(i + 1).map((b) => [a, b])),
   BUTTONS = ['A', 'B', 'C', 'S', 'T', 'dA', 'dB', 'dC', 'fS', 'dS', 'G']
 export const hammer =
-  (id, walk = false) =>
+  (id: string, walk = false): Hand =>
   (seed) => {
     const r = chance(seed * 17 + 3)
     let hold = 0,
@@ -24,8 +26,39 @@ export const hammer =
       return keysOf(id, me.face)
     }
   }
+interface Pair {
+  a: string
+  b: string
+  level: number
+  n: number
+}
+interface Hammer {
+  a: string
+  id: string
+  walk?: boolean
+}
+type Job = Pair & ({ job: 'pair' } | ({ job: 'hammer' } & Hammer))
+type Part = Job & { from: number; k: number }
+function chunk(part: unknown): part is Part {
+  if (
+    !isRecord(part) ||
+    typeof part.a !== 'string' ||
+    typeof part.b !== 'string' ||
+    !finite(part.level) ||
+    !finite(part.n) ||
+    !finite(part.from) ||
+    !finite(part.k)
+  )
+    return false
+  return (
+    part.job === 'pair' ||
+    (part.job === 'hammer' &&
+      typeof part.id === 'string' &&
+      (part.walk === undefined || typeof part.walk === 'boolean'))
+  )
+}
 const JOBS = {
-  pair({ a, b, level, from, n }) {
+  pair({ a, b, level, from, n }: Part) {
     let w = 0
     for (let i = from; i < from + n; i++) {
       const turn = i % 2,
@@ -35,47 +68,65 @@ const JOBS = {
     }
     return w
   },
-  hammer({ a, b, level, id, walk, from, n }) {
+  hammer({ a, b, level, id, walk, from, n }: Extract<Part, { job: 'hammer' }>) {
     let w = 0
     for (let i = from; i < from + n; i++)
       if (duel({ who: a, play: hammer(id, walk)(i) }, { who: b, level, seed: i * 7 + 3 }).winner === 0) w++
     return w
   },
 }
-export async function play(jobs, threads = cpus().length) {
+export async function play(jobs: Job[], threads = cpus().length): Promise<number[]> {
   const parts = jobs.flatMap((job, k) => {
-      const out = []
+      const out: Part[] = []
       for (let from = 0; from < job.n; from += 20) out.push({ ...job, k, from, n: Math.min(20, job.n - from) })
       return out
     }),
     sum = jobs.map(() => 0)
   let next = 0
-  await Promise.all(
-    Array.from(
-      { length: Math.min(threads, parts.length) },
-      () =>
-        new Promise((done, fail) => {
-          const w = new Worker(new URL(import.meta.url), { workerData: { kits: true } }),
-            give = () => {
-              if (next < parts.length) w.postMessage(parts[next++])
-              else {
-                w.terminate()
-                done()
-              }
-            }
-          w.on('message', ([k, v]) => {
-            sum[k] += v
-            give()
-          })
-          w.on('error', fail)
-          give()
-        }),
-    ),
+  const workers = Array.from({ length: Math.min(threads, parts.length) }, () =>
+    startWorker(new URL(import.meta.url), { kits: true }),
   )
+  try {
+    await Promise.all(
+      workers.map(
+        (w) =>
+          new Promise<void>((done, fail) => {
+            const give = () => {
+              if (next < parts.length) w.postMessage(parts[next++])
+              else done()
+            }
+            w.on('message', (reply: unknown) => {
+              if (
+                !isList(reply) ||
+                reply.length !== 2 ||
+                !reply.every(finite) ||
+                !Number.isInteger(reply[0]) ||
+                reply[0] < 0 ||
+                reply[0] >= sum.length
+              ) {
+                fail(new TypeError('Invalid tournament result'))
+                return
+              }
+              const [k, v] = reply
+              sum[k] += v
+              give()
+            })
+            w.once('error', fail)
+            w.once('exit', (code) => fail(new Error('Tournament worker stopped early (' + code + ')')))
+            give()
+          }),
+      ),
+    )
+  } finally {
+    await Promise.all(workers.map((w) => w.terminate()))
+  }
   return sum.map((v, k) => v / jobs[k].n)
 }
-export async function cup(n, { pairs = PAIRS, levels = [1, 2, 3, 4, 5] } = {}) {
-  const jobs = pairs.flatMap(([a, b]) => levels.map((level) => ({ job: 'pair', a, b, level, n }))),
+export async function cup(
+  n: number,
+  { pairs = PAIRS, levels = [1, 2, 3, 4, 5] } = {},
+): Promise<Record<string, number[]>> {
+  const jobs = pairs.flatMap(([a, b]) => levels.map((level) => ({ job: 'pair' as const, a, b, level, n }))),
     all = await play(jobs)
   return Object.fromEntries(
     pairs.map(([a, b], i) => {
@@ -84,7 +135,7 @@ export async function cup(n, { pairs = PAIRS, levels = [1, 2, 3, 4, 5] } = {}) {
     }),
   )
 }
-export const overall = (table) =>
+export const overall = (table: Record<string, number[]>): Record<string, number> =>
   Object.fromEntries(
     KITS.map((k) => {
       const own = Object.entries(table).flatMap(([name, [all]]) => {
@@ -94,10 +145,10 @@ export const overall = (table) =>
       return [k, own.reduce((x, y) => x + y, 0) / own.length]
     }),
   )
-export const rivals = (kit) => KITS.filter((k) => STYLE[k] !== STYLE[kit])
-export async function mash(rows, n, levels = [1, 2, 3, 4, 5]) {
+export const rivals = (kit: string): string[] => KITS.filter((k) => STYLE[k] !== STYLE[kit])
+export async function mash(rows: Hammer[], n: number, levels = [1, 2, 3, 4, 5]): Promise<number[][]> {
   const jobs = rows.flatMap((row, i) =>
-      levels.flatMap((level, l) => rivals(row.a).map((b) => ({ job: 'hammer', ...row, b, level, n, i, l }))),
+      levels.flatMap((level, l) => rivals(row.a).map((b) => ({ job: 'hammer' as const, ...row, b, level, n, i, l }))),
     ),
     all = await play(jobs)
   return rows.map((_, i) =>
@@ -108,15 +159,20 @@ export async function mash(rows, n, levels = [1, 2, 3, 4, 5]) {
   )
 }
 
-if (!isMainThread && workerData?.kits)
-  parentPort.on('message', (part) => parentPort.postMessage([part.k, JOBS[part.job](part)]))
-else if (isMainThread && process.argv[1]?.endsWith('kits.ts')) {
+if (!isMainThread && isRecord(workerData) && workerData.kits) {
+  const port = parentPort
+  if (!port) throw new Error('Tournament worker has no parent')
+  port.on('message', (part: unknown) => {
+    if (!chunk(part)) throw new TypeError('Invalid tournament request')
+    port.postMessage([part.k, part.job === 'hammer' ? JOBS.hammer(part) : JOBS.pair(part)])
+  })
+} else if (isMainThread && process.argv[1]?.endsWith('kits.ts')) {
   const args = process.argv.slice(2),
-    show = (v) => (v * 100).toFixed(1).padStart(7),
+    show = (v: number) => (v * 100).toFixed(1).padStart(7),
     t = Date.now()
   if (args[0] === 'hammer') {
     const n = +args[1] || 40,
-      named = (all) => {
+      named = (all: string[]) => {
         const some = args.slice(2).filter((x) => all.includes(x))
         return some.length ? some : all
       },

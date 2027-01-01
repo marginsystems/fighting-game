@@ -4,12 +4,20 @@ import { CHAPTER, LOOKS } from '../src/fighter/actor/looks.ts'
 import { FRAGMENT, VERTEX, bind } from '../src/fighter/shared/glsl.ts'
 
 const FAMILY = ['sable', 'vesper', 'flint', 'wren', 'bram'] as const,
-  KINDS = { skin: 'skin', eyes: 'eyes', hair: 'hair', cloth: 'solid', leather: 'solid', metal: 'solid', teeth: 'solid' }
+  KINDS = {
+    skin: 'skin',
+    eyes: 'eyes',
+    hair: 'hair',
+    cloth: 'solid',
+    leather: 'solid',
+    metal: 'solid',
+    teeth: 'solid',
+  } as const
 
 test('the fighters of one family bring no shader of their own, so looking at another one builds nothing new', () => {
   for (const [kind, chapter] of Object.entries(KINDS)) {
     const text = (who: (typeof FAMILY)[number]) =>
-        bind(VERTEX, [CHAPTER[who]], kind) + bind(FRAGMENT[chapter as keyof typeof FRAGMENT](), [CHAPTER[who]], kind),
+        bind(VERTEX, [CHAPTER[who]], kind) + bind(FRAGMENT[chapter](), [CHAPTER[who]], kind),
       first = text('sable')
     for (const who of FAMILY) assert.equal(text(who), first, `${kind} of ${who}`)
   }

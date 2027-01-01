@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -8,9 +7,9 @@ import { mendSeams } from '../src/fighter/actor/seams.ts'
 const SIZE = 128,
   ROWS = 6
 function skin() {
-  const P = [],
-    U = [],
-    I = []
+  const P: number[] = [],
+    U: number[] = [],
+    I: number[] = []
   for (const side of [-1, 1]) {
     const first = P.length / 3
     for (let y = 0; y <= ROWS; y++)
@@ -30,14 +29,17 @@ function skin() {
   geometry.setIndex(I)
   return { geometry, twin: weld(geometry.attributes.position.array) }
 }
-const picture = (left, right) => {
+const picture = (left: number[], right: number[]) => {
   const data = new Uint8Array(SIZE * SIZE * 4)
   for (let y = 0; y < SIZE; y++)
     for (let x = 0; x < SIZE; x++) data.set([...(x < SIZE / 2 ? left : right), 255], (y * SIZE + x) * 4)
   return { data, size: SIZE }
 }
-const light = (c) => c.map((v) => (v / 255) ** 2.2),
-  at = (m, side, x, y = 3) => Array.from(m.slice(((side ? (ROWS + 1) ** 2 : 0) + y * (ROWS + 1) + x) * 3).slice(0, 3))
+const light = (c: number[]) => c.map((v) => (v / 255) ** 2.2),
+  at = (m: Float32Array, side: number, x: number, y = 3) => {
+    const start = ((side ? (ROWS + 1) ** 2 : 0) + y * (ROWS + 1) + x) * 3
+    return Array.from(m.subarray(start, start + 3))
+  }
 
 test('both sides of a seam get the same tone, and it fades out', () => {
   const a = [180, 120, 90],

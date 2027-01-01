@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { stage } from './cinema-stage.ts'
+import { present } from './present.ts'
+import type { Cinema } from '../src/cinema/index.ts'
+import type { Match } from '../src/sim/match.ts'
 import { endFinisher } from '../src/sim/ending.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -24,32 +27,40 @@ const KEYS = [
   'Numpad1',
   'Numpad2',
 ]
-const scenes = (seconds, all) => {
+const scenes = (seconds: number, all: boolean) => {
+  let running: ReturnType<Cinema['now']> = null
   let left = 0,
-    m = null
-  const c = {
+    m: Match | null = null
+  const c: Cinema = {
+    active: null,
+    gore: 1,
     own: false,
     pace: 1,
     over: [],
     has: (id) => /cuts|gears|furnace|breaker/.test(id) || (all && /^(enter|win)_/.test(id)),
-    play(id, side, match) {
+    play(id, _side, match) {
       c.own = true
-      c.on = id
+      c.active = id
       left = seconds
       m = match
+      return Promise.resolve()
     },
     stop() {
       c.own = false
-      c.on = null
+      c.active = null
     },
-    now: () => c.on,
+    now() {
+      if (!c.active) return null
+      running ??= present(stage('cuts', 0, -0.6).cinema.now())
+      return Object.assign(running, { id: c.active })
+    },
     skip() {
       left = 0
     },
     update(real) {
       if (c.own && (left -= real) <= 0) {
         c.own = false
-        if (m.phase === 'finisher') endFinisher(m)
+        if (m?.phase === 'finisher') endFinisher(m)
       }
     },
   }
@@ -59,18 +70,19 @@ const scenes = (seconds, all) => {
 for (let seed = 1; seed <= 12; seed++)
   test(`a monkey cannot get the game stuck, run ${seed}`, async () => {
     const r = chance(seed * 31),
-      pick = (list) => list[Math.floor(r() * list.length)],
+      pick = <const T>(list: readonly T[]) => list[Math.floor(r() * list.length)],
       t = table({ camera: seed % 3 === 0, cinema: seed % 2 ? scenes(1 + r() * 4, seed % 4 === 1) : null }),
       { g } = t,
-      held = new Set(),
-      wrong = [],
+      held = new Set<string>(),
+      wrong: string[] = [],
       [error, warn] = [console.error, console.warn],
-      page = (hidden) => {
+      page = (hidden: boolean) => {
         t.page.hidden = hidden
         for (const f of t.page.listeners.visibilitychange || []) f()
       }
-    console.error = console.warn = (...a) => wrong.push(a.map((x) => x?.stack || x).join(' '))
-    const DO = [
+    console.error = console.warn = (...a: unknown[]) =>
+      wrong.push(a.map((x) => (x instanceof Error ? x.stack || x.message : x)).join(' '))
+    const DO: [number, () => void][] = [
       [
         0.34,
         () => {
@@ -138,7 +150,10 @@ for (let seed = 1; seed <= 12; seed++)
         await t.soon()
         t.run(0.25)
         there =
-          g.flow.place === 'fight' && !g.paused && g.match.phase === 'fight' && !['demo', 'show'].includes(g.flow.kind)
+          g.flow.place === 'fight' &&
+          !g.paused &&
+          g.match.phase === 'fight' &&
+          !['demo', 'show'].includes(g.flow.kind ?? '')
       }
       assert.ok(there, `stuck in ${g.flow.place}, ${g.flow.kind}, ${g.match?.phase}`)
       const f = g.match.f[0]

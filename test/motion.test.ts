@@ -1,37 +1,46 @@
-// @ts-nocheck
+import { isMesh } from '../src/geometry.ts'
+import type { MotionRenderer } from '../src/view/motion.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
+import { renderer } from './render-callbacks.ts'
 import { Motion } from '../src/view/motion.ts'
 import { quiet } from '../src/fighter/shared/quiet.ts'
 
+type Order = (meshes: THREE.Mesh[]) => THREE.Mesh[]
+const forward: Order = (list) => list
 function card() {
-  const seen = new Map()
-  let order = (list) => list
-  const gl = {
+  const seen = new Map<THREE.Mesh, THREE.Matrix4>()
+  const group = new THREE.Group()
+  let order = forward
+  const gl: MotionRenderer = {
     autoClear: true,
     setRenderTarget() {},
     clear() {},
     render(scene, cam) {
-      const list = [],
+      const list: THREE.Mesh[] = [],
         mat = scene.overrideMaterial
-      let program = null,
-        there = null
+      assert.ok(mat instanceof THREE.ShaderMaterial)
+      let program: boolean | null = null,
+        there: THREE.Matrix4 | null = null
       for (const c of scene.children) c.updateMatrixWorld(true)
       for (const c of scene.children)
         c.traverseVisible((m) => {
-          if (m.isMesh) list.push(m)
+          if (isMesh(m)) list.push(m)
         })
       for (const m of order(list)) {
-        m.onBeforeRender(gl, scene, cam, m.geometry, mat, null)
-        mat.onBeforeRender(gl, scene, cam, m.geometry, m, null)
-        if (mat.uniformsNeedUpdate || program !== !!m.isSkinnedMesh) {
-          there = mat.uniforms.uWasModel.value.clone()
+        m.onBeforeRender(renderer, scene, cam, m.geometry, mat, group)
+        mat.onBeforeRender(renderer, scene, cam, m.geometry, m, group)
+        if (mat.uniformsNeedUpdate || program !== m instanceof THREE.SkinnedMesh) {
+          const previous: unknown = mat.uniforms.uWasModel.value
+          assert.ok(previous instanceof THREE.Matrix4)
+          there = previous.clone()
           mat.uniformsNeedUpdate = false
-          program = !!m.isSkinnedMesh
+          program = m instanceof THREE.SkinnedMesh
         }
+        assert.ok(there)
         if (m.geometry.drawRange.count) seen.set(m, there)
-        m.onAfterRender(gl, scene, cam, m.geometry, mat, null)
+        m.onAfterRender(renderer, scene, cam, m.geometry, mat, group)
       }
     },
   }
@@ -39,7 +48,7 @@ function card() {
     motion = new Motion(gl)
   return {
     motion,
-    draw(turn = (list) => list) {
+    draw: (turn: Order = forward) => {
       order = turn
       seen.clear()
       motion.draw(cam, null, () => {})
@@ -47,7 +56,7 @@ function card() {
     },
   }
 }
-function body(x) {
+function body(x: number) {
   const group = new THREE.Group(),
     bone = new THREE.Bone(),
     m = new THREE.SkinnedMesh(new THREE.BoxGeometry())
@@ -59,16 +68,19 @@ function body(x) {
   group.updateMatrixWorld(true)
   return { group, skin: m }
 }
-const thing = (x) => {
+const thing = (x: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry())
     m.position.x = x
     return m
   },
-  at = (m) => new THREE.Vector3().setFromMatrixPosition(m).x,
-  back = (list) => [...list].reverse()
+  at = (m: THREE.Matrix4 | undefined) => {
+    assert.ok(m)
+    return new THREE.Vector3().setFromMatrixPosition(m).x
+  },
+  back: Order = (list) => [...list].reverse()
 
 test('a knife in a fist smears by its own way, whoever is drawn before it', () => {
-  for (const turn of [(list) => list, back]) {
+  for (const turn of [forward, back]) {
     const { motion, draw } = card(),
       a = body(-1),
       b = body(1),
@@ -131,13 +143,13 @@ test('what keeps out of the blur stays out, and what is gone is forgotten', () =
   assert.ok(!seen.has(shade))
   assert.ok(seen.has(knife))
   assert.equal(shade.geometry.drawRange.count, Infinity)
-  assert.equal(motion.things.size, 2)
+  assert.equal(motion.tracked, 2)
   motion.drop(group)
   draw()
-  assert.equal(motion.things.size, 0)
+  assert.equal(motion.tracked, 0)
 })
 test('a twin that lies on a mesh of the body still smears as that mesh does', () => {
-  for (const turn of [(list) => list, back]) {
+  for (const turn of [forward, back]) {
     const { motion, draw } = card(),
       { group, skin } = body(1),
       twin = new THREE.SkinnedMesh(skin.geometry)

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isRecord } from '../src/data.ts'
+import { ImageBitmapLoader, Texture, type Loader } from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sizes, smallPictures } from '../ranger/small.ts'
@@ -28,13 +29,13 @@ test('eyes, hair and cut-out cloth of Dawn Mage stay large on phones, the rest i
 })
 
 test('her pictures are unpacked one after the other, and no large one stays open', async (t) => {
-  const old = [globalThis.fetch, globalThis.createImageBitmap]
+  const old = [globalThis.fetch, globalThis.createImageBitmap] as const
   t.after(() => {
     ;[globalThis.fetch, globalThis.createImageBitmap] = old
   })
   let open = 0,
     most = 0
-  const picture = (width) => {
+  const picture = (width: number): ImageBitmap => {
     const large = width > 1024
     if (large) most = Math.max(most, ++open)
     return {
@@ -45,26 +46,32 @@ test('her pictures are unpacked one after the other, and no large one stays open
       },
     }
   }
-  globalThis.fetch = async (url) => {
-    if (url === 'lost') throw new Error('lost')
-    return { blob: async () => 'blob' }
+  globalThis.fetch = (url) => {
+    if (url === 'lost') return Promise.reject(new Error('lost'))
+    return Promise.resolve(new Response('blob'))
   }
-  globalThis.createImageBitmap = async (from, how) => {
+  globalThis.createImageBitmap = async (_from: ImageBitmapSource, how?: ImageBitmapOptions | number) => {
     await new Promise((go) => setTimeout(go, 2))
-    return picture(how.resizeWidth || 2048)
+    return picture(typeof how === 'number' ? 2048 : how?.resizeWidth || 2048)
   }
   const parser = {
     json: file,
-    loadImageSource(i, loader) {
-      return new Promise((done, fail) => loader.load(i === 2 ? 'lost' : 'blob:' + i, done, undefined, fail))
+    loadImageSource(i: number, loader: Loader) {
+      assert.ok(loader instanceof ImageBitmapLoader)
+      return new Promise<Texture>((done, fail) =>
+        loader.load(i === 2 ? 'lost' : 'blob:' + i, (bitmap) => done(new Texture(bitmap)), undefined, fail),
+      )
     },
   }
   smallPictures(parser)
-  const got = await Promise.allSettled(
-    [0, 1, 2, 3].map((i) => parser.loadImageSource(i, { isImageBitmapLoader: true })),
-  )
+  const got = await Promise.allSettled([0, 1, 2, 3].map((i) => parser.loadImageSource(i, new ImageBitmapLoader())))
   assert.deepEqual(
-    got.map((g) => g.value?.width),
+    got.map((g) => {
+      if (g.status === 'rejected') return undefined
+      const image: unknown = g.value.image
+      assert.ok(isRecord(image))
+      return image.width
+    }),
     [512, 1024, undefined, 1024],
     'a lost picture does not stop the ones behind it',
   )

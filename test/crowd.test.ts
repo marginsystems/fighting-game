@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isMesh } from '../src/geometry.ts'
+import type { Mesh } from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,20 +13,24 @@ register(
 )
 const { createCrowd } = await import('../src/stage/crowd.ts')
 
-const build = async (o) => {
+const build = async (o: Parameters<typeof createCrowd>[0]) => {
   const was = globalThis.fetch
-  globalThis.fetch = async (url) =>
-    new Response(readFileSync(new URL(`../public/stage/${String(url).split('/').pop()}`, import.meta.url)))
+  globalThis.fetch = (url) => {
+    const file = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
+    return Promise.resolve(
+      new Response(readFileSync(new URL(`../public/stage/${file.split('/').pop()}`, import.meta.url))),
+    )
+  }
   try {
     return await createCrowd(o)
   } finally {
     globalThis.fetch = was
   }
 }
-const kinds = (crowd) => {
-  const all = {}
+const kinds = (crowd: Awaited<ReturnType<typeof createCrowd>>) => {
+  const all: Record<string, Mesh[]> = {}
   crowd.group.traverse((m) => {
-    if (m.isMesh && m.name.startsWith('crowd ')) (all[m.name] ||= []).push(m)
+    if (isMesh(m) && m.name.startsWith('crowd ')) (all[m.name] ||= []).push(m)
   })
   return all
 }

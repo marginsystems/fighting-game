@@ -1,4 +1,7 @@
-// @ts-nocheck
+import { present } from './present.ts'
+import type { Visit } from '../src/game/visits.ts'
+import type { Coach, Passed } from '../src/ui/contracts.ts'
+import type { GameEvent } from '../src/events.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { IN } from '../src/sim/limits.ts'
@@ -7,25 +10,34 @@ import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
 import { createEvents } from '../src/events.ts'
 import { first } from '../src/game/ladder.ts'
 import { createReads } from '../src/game/reads.ts'
-import { createLesson, LESSONS } from '../src/game/lessons.ts'
+import { createLesson, LESSONS, isLesson } from '../src/game/lessons.ts'
 
 const { L, D, A, B, C } = IN
-function play(who, free, id, drive, rand = 0.9) {
+type Lesson = keyof typeof LESSONS
+interface Input {
+  age: number
+  b: number
+  h: number
+  j: number
+  cue: string
+}
+type Drive = (state: Input) => number
+function play(who: string, free: boolean, id: Lesson, drive: Drive, rand = 0.9) {
   const events = createEvents(),
     m = new Match(who, first(who), events, { training: true, ...(free && FREE_RULES) })
-  const used = [],
+  const used: string[] = [],
     reads = createReads(m, 0, { use: (id) => used.push(id) })
-  const shown = [],
-    won = [],
-    speeds = [],
-    rep = [],
-    seen = []
-  let finished,
+  const shown: Coach[] = [],
+    won: string[] = [],
+    speeds: number[] = [],
+    rep: Parameters<Visit['rep']>[] = [],
+    seen: unknown[][] = []
+  let finished: Passed | undefined,
     t = 0,
-    contact,
-    jumped,
-    blocked,
-    age
+    contact = -1,
+    jumped = -1,
+    blocked = -1,
+    age = -1
   events.on('round', () => {
     contact = jumped = blocked = age = -1
   })
@@ -38,24 +50,49 @@ function play(who, free, id, drive, rand = 0.9) {
     },
     visit: { start: (k) => assert.equal(k, id), rep: (...args) => rep.push(args) },
   })
+  const observe = (...event: GameEvent) => {
+    reads.hear(...event)
+    drill.hear(...event)
+  }
   events.on('*', (e, type) => {
     if (type === 'block' || type === 'parry') blocked = t
     if (type === 'hit' && e.by === 0 && e.combo === 1) contact = t
     if (type === 'jump') jumped = t
-    if (['hit', 'block', 'parry', 'swing'].includes(type)) seen.push([t, type, e.side, e.move, e.punish])
-    reads.hear(type, e)
-    drill.hear(type, e)
+    if (type === 'hit' || type === 'block' || type === 'parry' || type === 'swing')
+      seen.push([t, type, e.side, e.move, 'punish' in e && e.punish])
+    switch (type) {
+      case 'round':
+        return observe(type, e)
+      case 'jump':
+        return observe(type, e)
+      case 'land':
+        return observe(type, e)
+      case 'swing':
+        return observe(type, e)
+      case 'block':
+        return observe(type, e)
+      case 'parry':
+        return observe(type, e)
+      case 'hit':
+        return observe(type, e)
+    }
   })
   for (; t < 1200 && !finished && rep.length < 5; t++) {
-    const elapsed = (at) => (at < 0 ? -1 : t - at)
-    const a = drive({ age, b: elapsed(blocked), h: elapsed(contact), j: elapsed(jumped), cue: shown.at(-1).state })
+    const elapsed = (at: number) => (at < 0 ? -1 : t - at)
+    const a = drive({
+      age,
+      b: elapsed(blocked),
+      h: elapsed(contact),
+      j: elapsed(jumped),
+      cue: present(shown.at(-1)).state,
+    })
     if (age === 0) speeds.push(drill.speed)
     age++
     const pair = drill.inputs(a)
     reads.input(pair[0])
     m.step(...pair)
     drill.after()
-    if (rep.length > won.length) won.push(shown.at(-1).line)
+    if (rep.length > won.length) won.push(present(shown.at(-1)).line)
   }
   return { rep, speeds, won, finished, seen, used }
 }
@@ -63,7 +100,8 @@ for (const who of Object.keys(FIGHTERS))
   for (const free of [false, true]) {
     test(who + (free ? ' fallback' : ' shipped') + ' can earn all four lessons with actual match inputs', () => {
       for (const id in LESSONS) {
-        const runs = {
+        assert.ok(isLesson(id))
+        const runs: Record<Lesson, Drive> = {
           punish: ({ b }) => (b < 0 ? L | D : b === 22 ? D | A : D),
           space: ({ age }) => (age < 21 ? L : age === 21 ? (who === 'ranger' ? D | B : B) : 0),
           air: ({ j }) => (j === 16 ? D | C : D),
@@ -101,7 +139,7 @@ test('a buffered medium, mashing on block and guessing ahead of a jump cannot ea
     ['air', () => D | C, 0.6],
     ['punish', () => D | L | A, 0.6],
     ['space', ({ age }) => (age === 1 ? B : L), 0.6],
-  ]) {
+  ] satisfies [Lesson, Drive, number][]) {
     const x = play('sable', false, id, drive, rand)
     assert.equal(x.finished, undefined)
     assert.ok(x.rep.every(([, ok]) => !ok))

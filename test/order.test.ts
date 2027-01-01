@@ -1,12 +1,12 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { zones, turn, frontFirst, inRows, sorted, FLOOR, arrange } from '../src/stage/order.ts'
 
-const walls = (depths, size = 6) => {
-  const p = [],
-    ix = []
+const walls = (depths: number[], size = 6) => {
+  const p: number[] = [],
+    ix: number[] = []
   depths.forEach((z, i) => {
     p.push(-size, 0, z, size, 0, z, size, size, z, -size, size, z)
     ix.push(...[0, 1, 2, 0, 2, 3].map((k) => k + i * 4))
@@ -18,16 +18,16 @@ const walls = (depths, size = 6) => {
   new THREE.Group().add(m)
   return m
 }
-const drawn = (m) => {
+const drawn = (m: THREE.Mesh) => {
     const { start, count } = m.geometry.drawRange,
-      ix = m.geometry.index.array
+      ix = present(m.geometry.index).array
     return Array.from(ix.subarray(start, Math.min(ix.length, start + count)))
   },
-  depth = (m) =>
+  depth = (m: THREE.Mesh) =>
     drawn(m)
       .filter((_, i) => i % 3 === 0)
       .map((i) => m.geometry.attributes.position.getZ(i)),
-  threes = (l) => {
+  threes = (l: number[]) => {
     const o = []
     for (let i = 0; i < l.length; i += 3) o.push(l.slice(i, i + 3).join())
     return o.sort()
@@ -42,7 +42,7 @@ test('triangles with the same key keep their order, and none turns round', () =>
 
 test('a mesh that stands in several zones comes in pieces, the nearest first, nothing is lost or drawn twice', () => {
   const m = walls([-15, -7, -2, 0, -10, -7.2]),
-    all = threes([...m.geometry.index.array]),
+    all = threes([...present(m.geometry.index).array]),
     group = m.parent,
     corners = m.geometry.attributes.position
   m.layers.set(3)
@@ -72,7 +72,7 @@ test('a mesh that stands in several zones comes in pieces, the nearest first, no
 test('inside of a zone the nearest corner counts, in steps of half a metre: things that the file holds twice stay as they were, however they are cut into triangles, and painted steel keeps its whole list', () => {
   const make = () => {
     const m = walls([-3, -1, -1.1, 0]),
-      ix = m.geometry.index.array,
+      ix = present(m.geometry.index).array,
       p = m.geometry.attributes.position
     for (const i of [4, 5, 6, 7, 8, 9, 10, 11]) {
       p.setX(i, 2)
@@ -108,7 +108,7 @@ test('what lies under the floor of the ring comes after it', () => {
 })
 
 test('the walls of the drain end where the floor begins and come after it, a strip on the floor comes before', () => {
-  const pair = (low, high) => {
+  const pair = (low: number, high: number) => {
     const m = walls([0, 1]),
       p = m.geometry.attributes.position
     for (const i of [4, 5]) p.setY(i, low)
@@ -121,14 +121,14 @@ test('the walls of the drain end where the floor begins and come after it, a str
 })
 
 test('in the same zone the mesh whose visible sides stand nearer comes first, and what is turned away does not count', () => {
-  const at = (...d) => {
+  const at = (...d: number[]) => {
       const m = walls(d)
       zones(m)
       return m.renderOrder
     },
     turned = () => {
       const m = walls([-8, -6]),
-        ix = m.geometry.index.array
+        ix = present(m.geometry.index).array
       for (const i of [6, 9]) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]
       zones(m)
       return m.renderOrder
@@ -142,9 +142,9 @@ test('what hardly covers anything gets no draw of its own', () => {
   const small = walls([-15, 0], 1),
     p = small.geometry.attributes.position
   for (const i of [4, 5, 6, 7]) p.setX(i, p.getX(i) * 0.05)
-  const was = [...small.geometry.index.array]
+  const was = [...present(small.geometry.index).array]
   assert.deepEqual(zones(small), [])
-  assert.deepEqual(threes([...small.geometry.index.array]), threes(was))
+  assert.deepEqual(threes([...present(small.geometry.index).array]), threes(was))
   assert.ok(small.renderOrder > FLOOR)
 })
 
@@ -172,10 +172,10 @@ test('whole numbers of a file and a turned mesh are read where they stand in the
 test('a moving part gets the turn of the depth where its machine stands, and its triangles stay as they are: the chain of the furnace shows only the first links', () => {
   const near = walls([-1]),
     far = walls([-9, -8]),
-    was = [...far.geometry.index.array]
+    was = [...present(far.geometry.index).array]
   turn(near, -1)
   turn(far, -8.5)
-  assert.deepEqual([...far.geometry.index.array], was)
+  assert.deepEqual([...present(far.geometry.index).array], was)
   assert.ok(near.renderOrder < FLOOR && FLOOR < far.renderOrder)
   const behind = far.renderOrder
   turn(far, -8)
@@ -192,7 +192,7 @@ test('the crowd is drawn row by row, everybody once, from near to far, and someb
     { mine: [2], z: -6.4 },
     { mine: [4, 0], z: -12.3 },
   ])
-  const at = (z) => {
+  const at = (z: number) => {
       const m = walls([0])
       turn(m, z)
       return m.renderOrder
@@ -229,17 +229,19 @@ test('the shrine: what stands still goes into zones, a moving part goes by where
   wheel.add(door)
   mill.add(wheel)
   root.add(ground, stones, water, plants, mill)
-  const was = [...door.geometry.index.array]
+  const was = [...present(door.geometry.index).array]
   arrange({ ground, still: [root, mill], moving: [mill] })
   assert.equal(ground.renderOrder, FLOOR)
   assert.equal(water.renderOrder, 0)
   assert.equal(plants.renderOrder, 0)
   assert.ok(door.renderOrder > FLOOR)
-  assert.deepEqual([...door.geometry.index.array], was)
+  assert.deepEqual([...present(door.geometry.index).array], was)
   assert.deepEqual(mill.children, [wheel])
-  const pieces = root.children.filter((o) => o.material === stones.material),
+  const pieces = root.children.filter(
+      (o): o is THREE.Mesh => o instanceof THREE.Mesh && o.material === stones.material,
+    ),
     drawn = pieces.flatMap((o) =>
-      [...o.geometry.index.array].slice(
+      [...present(o.geometry.index).array].slice(
         o.geometry.drawRange.start,
         o.geometry.drawRange.start + o.geometry.drawRange.count,
       ),

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isDrawing, isMesh } from '../src/geometry.ts'
+import { readBake } from '../src/stage/bake.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,8 +11,8 @@ import { scan } from '../src/stage/shrine/scans.ts'
 import { createLife } from '../src/stage/shrine/life.ts'
 import { undergrowth } from '../src/stage/shrine/undergrowth.ts'
 
-const read = (n) => readFileSync(new URL('../public/shrine/' + n, import.meta.url))
-const model = (tag) => scan(new Uint8Array(read(tag + '.bin')).buffer)
+const read = (n: string) => readFileSync(new URL('../public/shrine/' + n, import.meta.url))
+const model = (tag: string) => scan(new Uint8Array(read(tag + '.bin')).buffer)
 
 test('the shrine needs an explicit selection', () => {
   for (const [search, expected] of [
@@ -24,7 +25,7 @@ test('the shrine needs an explicit selection', () => {
 })
 
 test('both fields have six sides of daylight and six sides of independent bounce', () => {
-  const bake = JSON.parse(read('bake.json')),
+  const bake = readBake(JSON.parse(read('bake.json').toString('utf8'))),
     raw = new Uint8Array(read('field.bin')).buffer
   const light = createLight({ raw, bake })
   assert.equal(light.baked, true)
@@ -63,7 +64,8 @@ for (const simple of [false, true])
       leaves: material,
     })
     assert.equal(walls.length, 2)
-    assert.ok(group.getObjectByName('Lichen outcrops')?.geometry.attributes.position.count > 0)
+    const outcrops = group.getObjectByName('Lichen outcrops')
+    assert.ok(isMesh(outcrops) && outcrops.geometry.attributes.position.count > 0)
     assert.ok(mask.getObjectByName('Sleeping guardian'))
     for (let i = -10; i <= 10; i++) assert.ok(Math.abs(height(i / 10)) < 0.00001)
     assert.equal(height(-7.5), -0.45)
@@ -78,7 +80,7 @@ for (const simple of [false, true])
       fern: model('fern'),
       textures: {},
     })
-    const life = createLife({ group, simple, uniforms, onLanding: plants.slam })
+    const life = createLife({ group, simple, uniforms, onLanding: (hit) => plants.slam(hit) })
     life.slam({ power: 1.3 })
     life.wall({ side: -1, power: 2 })
     life.ko()
@@ -95,7 +97,7 @@ for (const simple of [false, true])
     }
     group.updateMatrixWorld(true)
     group.traverse((o) => {
-      if (!o.geometry) return
+      if (!isDrawing(o)) return
       assert.ok(o.geometry.attributes.position.array.every(Number.isFinite), o.name)
       assert.ok(o.matrixWorld.elements.every(Number.isFinite), o.name)
     })
@@ -103,7 +105,9 @@ for (const simple of [false, true])
     plants.reset()
     life.dispose()
     plants.dispose()
-    group.traverse((o) => o.geometry?.dispose())
+    group.traverse((o) => {
+      if (isDrawing(o)) o.geometry.dispose()
+    })
     material.dispose()
     rock.dispose()
     boulder.dispose()

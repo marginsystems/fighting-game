@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { mesh } from './mesh.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -14,7 +14,8 @@ const controls = () => ({
   sources: { value: lanterns.slice(0, 12).map(() => new THREE.Vector3()) },
 })
 const material = new THREE.MeshBasicMaterial()
-const close = (a, b) => assert.ok(a.distanceTo(b) < 1e-5, `${a.toArray()} expected ${b.toArray()}`)
+const close = (a: THREE.Vector3, b: THREE.Vector3) =>
+  assert.ok(a.distanceTo(b) < 1e-5, `${a.toArray().join(',')} expected ${b.toArray().join(',')}`)
 
 test('the tips stay tied to the cables when a rail takes a hit', () => {
   const group = new THREE.Group(),
@@ -22,6 +23,7 @@ test('the tips stay tied to the cables when a rail takes a hit', () => {
   const lights = hangLanterns({ group, uniforms, materials: { metal: material }, simple: false })
   const strings = group.getObjectByName('Pendant cords')
   const caps = group.getObjectByName('Finials and tassels')
+  assert.ok(strings instanceof THREE.InstancedMesh && caps instanceof THREE.InstancedMesh)
   const m = new THREE.Matrix4(),
     frame = new THREE.Matrix4()
   lights.shake(1.68, 1.65)
@@ -64,9 +66,9 @@ for (const simple of [false, true])
     const group = new THREE.Group(),
       uniforms = controls()
     const carp = hangCarp({ group, uniforms, textures: {}, simple })
-    const fish = group.getObjectByName('Silk carp')
+    const fish = mesh(group.getObjectByName('Silk carp'))
     for (const a of Object.values(fish.geometry.attributes)) assert.ok(a.array.every(Number.isFinite))
-    assert.ok(fish.geometry.index.array.every((i) => i < fish.geometry.attributes.position.count))
+    assert.ok(fish.geometry.index?.array.every((i) => i < fish.geometry.attributes.position.count))
     carp.update(0)
     const start = uniforms.koiAt.value.clone(),
       pivot = fish.position.clone()
@@ -81,7 +83,7 @@ for (const simple of [false, true])
     assert.ok(fish.getVertexPosition(tip, new THREE.Vector3()).distanceTo(rest) > 0.01)
     const p = fish.getVertexPosition(tip, new THREE.Vector3())
     const radius = fish.geometry.boundingSphere
-    assert.ok(radius.containsPoint(p))
+    assert.ok(radius?.containsPoint(p))
     assert.ok(Math.abs(pivot.distanceTo(start) - pivot.distanceTo(uniforms.koiAt.value)) < 1e-6)
     carp.reset()
     carp.update(0)
@@ -101,13 +103,19 @@ test('each grounded fighter displaces water at their own stride, including after
     runoff: runoff(drips),
   })
   const { wake, stream } = floor.ground.material.uniforms
-  assert.equal(stream.value.length, 4)
-  const step = (x, z = 0, y = 0, dt = 1 / 60) =>
+  const vectors: unknown = wake.value,
+    lines: unknown = stream.value
+  assert.ok(
+    Array.isArray(vectors) && vectors.every((item: unknown): item is THREE.Vector4 => item instanceof THREE.Vector4),
+  )
+  assert.ok(Array.isArray(lines))
+  assert.equal(lines.length, 4)
+  const step = (x: number, z = 0, y = 0, dt = 1 / 60) =>
     floor.update(dt, [
       { x, y, vx: 0.03 },
       { x: 2, z },
     ])
-  const live = () => wake.value.filter((p) => p.w > 0)
+  const live = () => vectors.filter((p) => p.w > 0)
   step(0)
   step(0.3)
   step(0.3, 0, 0, 0)

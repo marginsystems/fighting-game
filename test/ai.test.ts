@@ -1,24 +1,27 @@
-// @ts-nocheck
+import { present } from './present.ts'
+import type { Rules } from '../src/sim/types.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
 import { createAI, STYLES, LEVELS, ROUTES, SHORTER } from '../src/game/ai.ts'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
-import { duel } from './duel.ts'
+import { duel, type Contestant } from './duel.ts'
 import { mixed } from './mashers.ts'
 import { apart } from './threads.ts'
 import { rhythm } from './strings.ts'
 
 const { L, R, U, D, A, B, C, G, S } = IN,
-  foe = (who) => (who === 'sable' ? 'mako' : 'sable')
+  foe = (who: string) => (who === 'sable' ? 'mako' : 'sable')
 const STEPS = ['sable', 'mako'].flatMap((who) => [2, 3, 4, 5].map((level) => ({ who, level, n: 160 }))),
   climbs = STEPS.map((x) => apart('wins', x))
 
-for (const [name, rules] of [
+const rulesets: [string, Rules][] = [
   ['recorded', {}],
   ['free', FREE_RULES],
-])
+]
+for (const [name, rules] of rulesets)
   test(`it only goes for combos that connect (${name})`, () => {
     for (const who of Object.keys(rules.fighters ?? FIGHTERS))
       for (const [from, list] of Object.entries(ROUTES[who]))
@@ -28,14 +31,14 @@ for (const [name, rules] of [
         }
   })
 test('a plain number is a seed, and it plays without being told about the match', () => {
-  const keys = (...o) => {
+  const keys = (options: Parameters<typeof createAI>[0], noMatch = false) => {
     const m = new Match('sable', 'mako', { send() {} }),
-      ai = createAI(...o),
+      ai = createAI(options),
       out = []
     m.start(1)
     m.fight()
     for (let i = 0; i < 1500 && m.phase === 'fight'; i++) {
-      const k = o[1] ? ai.read(m.f[0], m.f[1]) : ai.read(m.f[0], m.f[1], m)
+      const k = noMatch ? ai.read(m.f[0], m.f[1]) : ai.read(m.f[0], m.f[1], m)
       out.push(k)
       m.step(k, i % 5 < 2 ? A : i % 160 < 40 ? L : 0)
     }
@@ -46,7 +49,7 @@ test('a plain number is a seed, and it plays without being told about the match'
   assert.notDeepEqual(keys(9), keys(10))
 })
 test('the same seed plays the same fight, another seed another one', () => {
-  const run = (seed) => {
+  const run = (seed: number) => {
     let sum = 7
     duel(
       { who: 'sable', level: 4, seed },
@@ -63,8 +66,8 @@ test('the same seed plays the same fight, another seed another one', () => {
   assert.notEqual(run(3), run(4))
 })
 test('it understands what it sees only after a human reaction time', () => {
-  const PRESS = { special: S, grab: G, blade: 0, often: S },
-    press = (sight, who) => PRESS[sight] | (PRESS[sight] === S && foe(who) === 'mako' ? IN.D : 0)
+  const PRESS: Record<string, number> = { special: S, grab: G, blade: 0, often: S },
+    press = (sight: string, who: string) => PRESS[sight] | (PRESS[sight] === S && foe(who) === 'mako' ? IN.D : 0)
   let seen = 0
   for (const sight of Object.keys(PRESS))
     for (const who of ['sable', 'mako'])
@@ -102,6 +105,8 @@ test('it understands what it sees only after a human reaction time', () => {
             }
             if (i === at && sudden)
               b.m.shots.push({
+                hot: false,
+                at: 0,
                 side: 0,
                 who: foe(who),
                 look: 'blade',
@@ -128,7 +133,7 @@ test('it understands what it sees only after a human reaction time', () => {
           }
           if (!felt) seen++
           assert.ok(
-            felt || same >= Math.max(9, LEVELS[level].delay - 2),
+            felt || same >= Math.max(9, present(LEVELS[level]).delay - 2),
             `${sight}: ${who} level ${level} seed ${seed} knew it after ${same} steps`,
           )
         }
@@ -140,8 +145,8 @@ test('below level 4 nobody is thrown over and over: after a grab it does somethi
     for (const who of ['sable', 'mako'])
       for (const style of Object.keys(STYLES))
         for (let seed = 1; seed <= 2; seed++) {
-          const at = [],
-            calm = LEVELS[level].calm / (STYLES[style].throw ?? 1)
+          const at: number[] = [],
+            calm = present(LEVELS[level]).calm / (STYLES[style].throw ?? 1)
           let count = -1
           duel(
             { who: foe(who), play: () => 0 },
@@ -210,7 +215,7 @@ test('an old friend is not known before it was seen', () => {
           },
           a = world(),
           b = world(),
-          walk = (i) => (i % 26 < 13 ? R : L),
+          walk = (i: number) => (i % 26 < 13 ? R : L),
           id = foe(who) === 'mako' ? IN.D | S : S,
           at = 6 + seed
         for (let i = 0; i < 900; i++)
@@ -235,7 +240,10 @@ test('an old friend is not known before it was seen', () => {
           a.m.step(i < at ? walk(i) : i === at ? G : 0, ka)
           b.m.step(i < at ? walk(i) : i === at ? id : 0, kb)
         }
-        assert.ok(same >= LEVELS[level].delay - 2, `${who} level ${level} seed ${seed} knew it after ${same} steps`)
+        assert.ok(
+          same >= present(LEVELS[level]).delay - 2,
+          `${who} level ${level} seed ${seed} knew it after ${same} steps`,
+        )
       }
 })
 test('a higher level wins, with either fighter', async () => {
@@ -253,8 +261,8 @@ test('every way to play ends its matches', () => {
       }
 })
 
-const TRICKS = {
-  jump: (me, o, t, f) => (me.y > 0 ? (me.vy < 1 && t % 3 === 0 ? C : 0) : me.free ? U | f : 0),
+const TRICKS: Record<string, (me: Fighter, o: Fighter, t: number, f: number, b: number) => number> = {
+  jump: (me, _o, t, f) => (me.y > 0 ? (me.vy < 1 && t % 3 === 0 ? C : 0) : me.free ? U | f : 0),
   sweep: (me, o, t, f) => (Math.abs(o.x - me.x) > 1.6 ? f : t % 3 === 0 ? D | B : D),
   rush: (me, o, t, f) => (t % 4 === 0 ? f | S : Math.abs(o.x - me.x) > 2.2 ? f : 0),
   throw: (me, o, t, f) => (Math.abs(o.x - me.x) > me.d.throwReach - 0.05 ? f : t % 3 === 0 ? G : 0),
@@ -262,7 +270,7 @@ const TRICKS = {
   mash: (me, o, t, f) => (Math.abs(o.x - me.x) > 1.5 ? f : t % 5 < 2 ? A : 0),
   heavy: (me, o, t, f) => (Math.abs(o.x - me.x) > 2.1 ? f : t % 5 < 2 ? C : 0),
 }
-const player = (trick, who) => ({
+const player = (trick: string, who: string): Contestant => ({
   who,
   play: (me, o, m) => {
     const f = o.x > me.x ? R : L
@@ -279,7 +287,7 @@ test('level 5 beats every one-trick player', () => {
     }
 })
 test('level 1 lets a beginner win who mixes blows, blocks and throws, but not one who only knows one button', () => {
-  const wins = (who, play) => {
+  const wins = (who: string, play: (i: number) => Contestant) => {
     let w = 0
     for (let i = 0; i < 12; i++) if (duel(play(i), { who: foe(who), level: 1, seed: i * 7 + 1 }).winner === 0) w++
     return w

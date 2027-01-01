@@ -1,19 +1,17 @@
-// @ts-nocheck
+import { createEvents, type HitEvent, type EventMap } from '../src/events.ts'
+import type { Rules } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
 import { CINEMA, CINEMA_RECORDED, FREE_RULES } from '../src/sim/moves.ts'
 
-function sequence(who, rules, first) {
-  const hits = [],
-    counts = [],
-    events = {
-      send(name, e) {
-        if (name === 'hit') hits.push(e)
-        if (name === 'combo') counts.push(e)
-      },
-    }
+function sequence(who: string, rules: Rules, first: number) {
+  const hits: HitEvent[] = [],
+    counts: EventMap['combo'][] = [],
+    events = createEvents()
+  events.on('hit', (e) => hits.push(e))
+  events.on('combo', (e) => counts.push(e))
   const m = new Match(who, who === 'sable' ? 'mako' : 'sable', events, rules)
   m.start()
   m.fight()
@@ -43,7 +41,7 @@ function sequence(who, rules, first) {
 for (const [cast, rules] of [
   ['arcade', { scenes: CINEMA_RECORDED }],
   ['free', { ...FREE_RULES, scenes: CINEMA }],
-]) {
+] as const) {
   for (const who of ['sable', 'mako']) {
     test(`${cast} ${who} throws count the impacts without an extra hit for the grab`, () => {
       const scene = who === 'sable' ? 'throwSable' : 'throwMako'

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { BoneTransform } from '../src/anim/bones.ts'
+import type { Take } from '../src/anim/mocap/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Player } from '../src/anim/mocap/player.ts'
@@ -20,13 +21,13 @@ const names = [
   'RightHandMiddle1',
   'RightFoot',
 ]
-const bones = names.map((name, i) => ({
+const bones: BoneTransform[] = names.map((name, i) => ({
   name,
   up: [1, 6, 11].includes(i) ? 0 : i - 1,
   p: [0, 1 + i * 0.1, 0],
   q: [0, 0, 0, 1],
 }))
-function motion(name) {
+function motion(name: string): Take {
   const n = 80,
     p = new Float32Array(n * 3),
     q = new Float32Array(n * bones.length * 4)
@@ -39,14 +40,15 @@ function motion(name) {
   }
   return { name, n, q, p }
 }
-const at = (take, t, b) => take.q.slice((t * bones.length + b) * 4, (t * bones.length + b + 1) * 4)
+const at = (take: Take, t: number, b: number) =>
+  take.q.slice((t * bones.length + b) * 4, (t * bones.length + b + 1) * 4)
 test('the free arm tucks in during a turn without changing the strike or the travel', () => {
   for (const [name, contact] of [
     ['sweep_360b', 32],
     ['spin_back', 51],
     ['round_kick', 28],
     ['win_box', 30],
-  ]) {
+  ] as const) {
     const raw = motion(name),
       original = raw.q.slice()
     const p = new Player(bones, { [name]: raw, idle_box: motion('idle_box') }, {})
@@ -69,7 +71,7 @@ test('the free arm tucks in during a turn without changing the strike or the tra
 })
 test('the salute keeps one fist over the chest and the free elbow below its shoulder', () => {
   const frame = bones.map((b) => ({ ...b }))
-  const points = [
+  const points: BoneTransform['p'][] = [
     [0, 1, 0],
     [0, 1, -0.1],
     [0, 1, -0.2],
@@ -111,14 +113,15 @@ test('the finisher stays in the ring and travels almost a full turn, including t
   const foundry = { director: { calm: 1, cam: { aspect: 16 / 9 } }, stage: {} }
   assert.ok(canCircle(foundry, false))
   assert.ok(!canCircle(foundry, true))
-  for (const place of ['shrine', 'night-market']) assert.ok(!canCircle({ ...foundry, stage: { place } }, false))
+  for (const place of ['shrine', 'night-market'] as const)
+    assert.ok(!canCircle({ ...foundry, stage: { place } }, false))
   foundry.director.cam.aspect = 0.6
   assert.ok(!canCircle(foundry, false))
   foundry.director.cam.aspect = 2
   foundry.director.calm = 0
   assert.ok(!canCircle(foundry, false))
   let turn = 0,
-    last
+    last = 0
   for (let i = 0; i <= 162; i++) {
     const {
       eye: [x, y, z],
@@ -137,3 +140,4 @@ test('the finisher stays in the ring and travels almost a full turn, including t
   assert.ok(Math.abs(turn - 324) < 0.01)
   assert.ok(passes(1.2, 1.3, false).eye[2] > 2)
 })
+export type Motion = ReturnType<typeof motion>

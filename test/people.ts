@@ -1,24 +1,24 @@
-// @ts-nocheck
 import { IN } from '../src/sim/limits.ts'
-import { chance } from '../src/math.ts'
+import type { Hand } from './duel.ts'
+import { chance, type Chance } from '../src/math.ts'
 
 const { U, D, A, B, C, S, G } = IN
-function finger(r, rhythm, choose) {
+function finger(r: Chance, rhythm: [number, number], choose: () => number) {
   let wait = 20 + r() * 30,
     hold = 0,
     key = 0
-  return (o) => {
+  return () => {
     if (hold-- > 0) return key
     if (wait-- > 0) return 0
-    key = choose(o)
+    key = choose()
     hold = 3 + r() * 4
     wait = rhythm[0] + r() * (rhythm[1] - rhythm[0])
     return key
   }
 }
-const pick = (r, list) => list[Math.floor(r() * list.length)]
+const pick = (r: Chance, list: number[]) => list[Math.floor(r() * list.length)]
 
-export const PEOPLE = {
+export const PEOPLE: Record<string, Hand> = {
   one(seed) {
     const r = chance(seed),
       hit = finger(r, [6, 14], () => A)

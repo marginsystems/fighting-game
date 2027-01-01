@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { MatchOptions } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { duel } from './duel.ts'
@@ -8,8 +8,8 @@ import { rung } from '../src/game/ladder.ts'
 import { STRINGS } from '../src/sim/frames.ts'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
 
-const other = (who) => (who === 'sable' ? 'mako' : 'sable')
-function evening(kind, who, foe, seed) {
+const other = (who: string) => (who === 'sable' ? 'mako' : 'sable')
+function evening(kind: string, who: string, foe: Partial<ReturnType<typeof rung>>, seed: number) {
   let first = Infinity
   const m = duel(
     { who, play: PEOPLE[kind](seed) },
@@ -23,7 +23,7 @@ function evening(kind, who, foe, seed) {
   )
   return { won: m.winner === 0, first }
 }
-const share = (list, fn) => list.filter(fn).length / list.length
+const share = <T>(list: T[], fn: (entry: T) => boolean) => list.filter(fn).length / list.length
 const CURIOUS = Object.keys(PEOPLE).filter((kind) => kind !== 'one')
 
 test('a newcomer lands a blow within five seconds and wins the first fight', () => {
@@ -41,7 +41,7 @@ test('a newcomer lands a blow within five seconds and wins the first fight', () 
   assert.ok(soon >= 0.9, `only ${soon} hit something within five seconds`)
 })
 test('the ladder has steps, no wall: the fourth opponent is harder than the second, but a newcomer beats them now and then at the first try', () => {
-  const wins = (n) =>
+  const wins = (n: number) =>
       share(
         CURIOUS.flatMap((kind) =>
           ['sable', 'mako'].flatMap((who) => Array.from({ length: 30 }, (_, i) => evening(kind, who, rung(n), i + 1))),
@@ -53,7 +53,7 @@ test('the ladder has steps, no wall: the fourth opponent is harder than the seco
   assert.ok(two > four + 0.15, `${Math.round(two * 100)}% beat the second, ${Math.round(four * 100)}% the fourth`)
 })
 test('one button wins the first fight now and then, and never further up', () => {
-  const wins = (level, n = 40) =>
+  const wins = (level: number, n = 40) =>
       ['sable', 'mako'].map((who) =>
         share(
           Array.from({ length: n }, (_, i) => evening('one', who, { level }, i + 1)),
@@ -80,7 +80,7 @@ test('one button wins the first fight now and then, and never further up', () =>
 for (const [name, rules] of [
   ['recorded', {}],
   ['free', FREE_RULES],
-])
+] satisfies [string, MatchOptions][])
   test(`every combo of the move list works, with time for every press (${name})`, () => {
     for (const who of Object.keys(rules.fighters ?? FIGHTERS)) {
       assert.equal(STRINGS[who].length, 5)

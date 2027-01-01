@@ -1,11 +1,13 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cheers } from '../src/anim/mocap/choose.ts'
 import { SCORE } from '../src/anim/mocap/score.ts'
 import { JUMPS } from '../ranger/jumps.ts'
 
-const round = (o = {}) => ({
+type Round = Parameters<typeof cheers>[0]
+const round = (o: Partial<Round> = {}): Round => ({
+  done: false,
   phase: 'ending',
   winner: 0,
   match: false,
@@ -61,20 +63,22 @@ test('the cheer waits for the replay and leaves the end of the match to its scen
 })
 test('every fighter has a gesture that fits between the replay and the walk back', () => {
   for (const [who, s] of Object.entries(SCORE)) {
-    const k = s.won?.keys
+    assert.ok(s.won && !Array.isArray(s.won) && s.won.stay, who)
+    const k = s.won.keys
     assert.ok(k, who)
-    assert.ok(k.at(-1)[0] >= 60 && k.at(-1)[0] <= 110, who)
-    assert.ok(s.won.stay[0] < s.won.stay[1] && s.won.stay[1] <= k.at(-1)[0], who)
+    assert.ok(present(k.at(-1))[0] >= 60 && present(k.at(-1))[0] <= 110, who)
+    assert.ok(s.won.stay[0] < s.won.stay[1] && s.won.stay[1] <= present(k.at(-1))[0], who)
     k.slice(1).forEach((x, i) => assert.ok(x[0] > k[i][0] && x[1] > k[i][1], who))
   }
   assert.ok(JUMPS.won && JUMPS.champion)
 })
 test('every fighter has a move for the camera before the match, no longer than the camera stays', () => {
   for (const [who, s] of Object.entries(SCORE)) {
-    const k = s.enter?.keys
+    assert.ok(s.enter && !Array.isArray(s.enter), who)
+    const k = s.enter.keys
     assert.ok(k, who)
     assert.equal(k[0][0], 0)
-    assert.ok(k.at(-1)[0] <= 76, who)
+    assert.ok(present(k.at(-1))[0] <= 76, who)
     k.slice(1).forEach((x, i) => assert.ok(x[0] > k[i][0] && x[1] > k[i][1], who))
   }
   assert.ok(JUMPS.enter)

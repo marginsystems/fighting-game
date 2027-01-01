@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { MatchOptions } from '../src/sim/types.ts'
 import { Match } from '../src/sim/match.ts'
 import { Fighter } from '../src/sim/fighter.ts'
 import { IN } from '../src/sim/limits.ts'
@@ -6,25 +6,51 @@ import { STYLE } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
 
 const quiet = { send() {} }
-export function copy(m) {
-  const c = Object.assign(Object.create(Match.prototype), m)
+function shadow<T extends object>(base: T, ctor: (abstract new (...args: never[]) => T) & { prototype: T }): T {
+  const target: unknown = Object.create(ctor.prototype)
+  if (!(target instanceof ctor)) throw new TypeError('Invalid search branch')
+  return Object.assign(target, base)
+}
+
+export function copy(m: Match): Match {
+  const c = shadow(m, Match)
   c.ev = quiet
   c.shots = m.shots.map((s) => ({ ...s }))
   c.fallen = []
   c.cinema = m.cinema && { ...m.cinema }
-  c.f = m.f.map((f) => {
-    const g = Object.assign(Object.create(Fighter.prototype), f)
-    g.buf = f.buf.map((b) => b.slice())
+  const branch = (f: Fighter) => {
+    const g = shadow(f, Fighter)
+    g.buf = f.buf.map((b) => [...b])
     g.trail = []
-    g.taps = f.taps.slice()
+    g.taps = [...f.taps]
     g.used = { ...f.used }
     return g
-  })
+  }
+  c.f = [branch(m.f[0]), branch(m.f[1])]
   return c
 }
-const flat = (m) => m.stop > 0 || !!m.cinema
+interface Path {
+  route: string[]
+  damage: number
+  hits: number
+}
+interface Branch extends Path {
+  m: Match
+}
+interface SearchOptions {
+  x?: number
+  meter?: number
+  wide?: number
+  deep?: number
+  supers?: boolean
+  foe?: string
+  gap?: number
+  air?: boolean
+  rules?: MatchOptions
+}
+const flat = (m: Match) => m.stop > 0 || !!m.cinema
 export function search(
-  who,
+  who: string,
   {
     x = 0,
     meter = 0,
@@ -35,8 +61,8 @@ export function search(
     gap = 0.95,
     air = false,
     rules = {},
-  } = {},
-) {
+  }: SearchOptions = {},
+): { best: Path; most: Path; open: number } {
   const base = new Match(who, foe, quiet, { training: true, ...rules }),
     [p, q] = base.f,
     moves = p.d.moves
@@ -54,26 +80,24 @@ export function search(
     p.vx = 1
     p.top = 1.4
   }
-  let states = [{ m: base, route: [], damage: 0, hits: 0 }],
-    best = { damage: 0, hits: 0, route: [] },
+  let states: Branch[] = [{ m: base, route: [], damage: 0, hits: 0 }],
+    best: Path = { damage: 0, hits: 0, route: [] },
     most = best
   const ids = Object.keys(moves).filter((id) => supers || id !== 'T')
   for (let depth = 0; depth < deep && states.length; depth++) {
-    const next = []
+    const next: Branch[] = []
     for (const s of states) {
       const f = s.m.f[0],
         choices = ids
           .filter((id) => !!moves[id].air === f.air && (moves[id].cost || 0) <= f.meter)
-          .map((id) => [id, keysOf(id, f.face), 0])
+          .map<[string, number, number]>((id) => [id, keysOf(id, f.face), 0])
       if (f.landed === 'hit' && f.def?.chase) choices.push(['^', IN.U, 0])
       if (f.free) for (const n of [4, 9]) choices.push(['>' + n, f.face > 0 ? IN.R : IN.L, n])
       for (const [id, keys, walk] of choices) {
         const m = copy(s.m),
-          a = m.f[0],
-          b = m.f[1]
+          a = m.f[0]
         a.buf.length = 0
         a.input = 0
-        let seen = 0
         const count = a.count
         m.step(keys, 0)
         for (let i = 1; i < walk; i++) m.step(keys, 0)
@@ -91,15 +115,13 @@ export function search(
             if (s.hits > 0 || t > 90) break
           }
           if (flat(m)) continue
-          if (a.dealt > seen) {
-            seen = a.dealt
-          }
           const may =
             a.free ||
             (a.state === 'jump' && a.count !== started) ||
             (a.state === 'jump' && id === '^') ||
             (a.state === 'attack' &&
               a.landed &&
+              a.def &&
               a.seen > ((a.def.whole ? a.def.hits.at(-1) : a.def.hits[a.hitDone - 1])?.from ?? 99) &&
               a.count === started)
           if (may) {
@@ -114,9 +136,9 @@ export function search(
         if (!ended) next.push(e)
       }
     }
-    const seen = new Set(),
-      pick = []
-    const add = (list, n) => {
+    const seen = new Set<string>(),
+      pick: Branch[] = []
+    const add = (list: Branch[], n: number) => {
       let k = 0
       for (const e of list) {
         if (k >= n) break
@@ -158,7 +180,7 @@ if (process.argv[1]?.endsWith('search.ts')) {
     ['middle', { x: 0 }],
     ['wall', { x: 3.4 }],
     ['from the air', { x: 0, air: true }],
-  ]) {
+  ] as const) {
     const t = Date.now(),
       r = search(who, { ...o, meter: +meter })
     console.log(

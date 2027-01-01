@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { ClipDraft } from '../src/anim/pose.ts'
+import type { Rules, MatchOptions, LiveShot, Phase } from '../src/sim/types.ts'
+import { createEvents, type EventName, type TapedEvent, type EventMap } from '../src/events.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { endFinisher } from '../src/sim/ending.ts'
@@ -48,7 +51,7 @@ const KEYS = [
   D | L,
   D | R,
 ]
-const TABLES = { recorded: {}, free: FREE_RULES }
+const TABLES: Record<string, Rules> = { recorded: {}, free: FREE_RULES }
 const KITS = Object.keys(FIGHTERS),
   PAIRS = [
     ['sable', 'mako'],
@@ -60,22 +63,38 @@ const KITS = Object.keys(FIGHTERS),
     ['mako', 'vesper'],
     ['flint', 'flint'],
   ]
-const other = (k) => (k & ~3) | (k & L ? R : 0) | (k & R ? L : 0)
-const setup = (a = 'sable', b = 'mako', gap = 1, options = {}) => {
-  const heard = [],
-    m = new Match(a, b, { send: (n, d) => heard.push([n, d]) }, options)
+const other = (k: number) => (k & ~3) | (k & L ? R : 0) | (k & R ? L : 0)
+const setup = (a = 'sable', b = 'mako', gap = 1, options: MatchOptions = {}) => {
+  const events = createEvents(),
+    m = new Match(a, b, events, options)
+  events.tape(true)
   m.start(1)
   m.fight()
   m.f[0].x = m.f[0].prevX = -gap / 2
   m.f[1].x = m.f[1].prevX = gap / 2
-  m.heard = (n) => heard.filter((e) => e[0] === n).map((e) => e[1])
-  return m
+  return Object.assign(m, {
+    heard<K extends EventName>(name: K): EventMap[K][] {
+      return events.log
+        .filter((event): event is TapedEvent & { data: EventMap[K] } => event.name === name)
+        .map((event) => event.data)
+    },
+  })
 }
-const hold = (m, a, b, n = 1) => {
+const hold = (m: Match, a: number, b: number, n = 1) => {
   for (let i = 0; i < n; i++) m.step(a, b)
 }
 
-function play(seed, { a = 'sable', b = 'mako', watch = () => {}, limit = 60 * 700, options } = {}) {
+interface PlayOptions {
+  a?: string
+  b?: string
+  watch?: (m: Match, i: number) => void
+  limit?: number
+  options?: MatchOptions
+}
+function play(
+  seed: number,
+  { a = 'sable', b = 'mako', watch = () => {}, limit = 60 * 700, options }: PlayOptions = {},
+) {
   const r = chance(seed),
     m = setup(a, b, 2.5, options)
   let ka = 0,
@@ -98,7 +117,7 @@ function play(seed, { a = 'sable', b = 'mako', watch = () => {}, limit = 60 * 70
 const digest = () => {
   let sum = 7
   return {
-    add(m) {
+    add(m: Match) {
       for (const f of m.f)
         sum =
           (Math.imul(sum, 31) +
@@ -145,12 +164,12 @@ for (const [name, options] of Object.entries(TABLES))
           assert.ok(m.stop < 40)
         },
       })
-      assert.ok(!stuck, `match ${s} never ended: ${m.phase} ${m.f.map((f) => f.state)}`)
+      assert.ok(!stuck, `match ${s} never ended: ${m.phase} ${m.f.map((f) => f.state).join(',')}`)
       assert.equal(m.f[m.winner].wins, 2)
     }
   })
 test('the same input gives the same fight', () => {
-  const run = (options) => {
+  const run = (options: MatchOptions) => {
     const d = digest()
     play(9, { options, watch: (m) => d.add(m) })
     return d.value
@@ -226,7 +245,7 @@ test('every move starts from plain button input', () => {
       for (const side of d.again ? [] : [0, 1]) {
         const m = setup(side ? 'sable' : who, side ? who : 'mako', 3),
           f = m.f[side],
-          give = (k) => m.step(side ? 0 : k, side ? k : 0)
+          give = (k: number) => m.step(side ? 0 : k, side ? k : 0)
         f.meter = id === 'T' ? 3 : id.endsWith('+') ? 1 : 0
         if (id[0] === 'j') {
           give(U)
@@ -254,9 +273,9 @@ test('one button gives a first combo', () => {
   for (const [who, foe, want] of [
     ['sable', 'mako', ['A', 'B', 'dB']],
     ['mako', 'sable', ['A', 'B', 'C']],
-  ]) {
+  ] as const) {
     const m = setup(who, foe, 1),
-      seen = []
+      seen: string[] = []
     for (let t = 0; t < 110; t++) {
       m.step(t % 8 < 3 ? A : 0, 0)
       if (m.f[0].id && m.f[0].id !== seen.at(-1)) seen.push(m.f[0].id)
@@ -280,7 +299,7 @@ for (const [name, rules] of Object.entries(TABLES))
   })
 
 test('blocking: high and low count, a tap just in time is a parry, hammering is not', () => {
-  const blow = (id, dir, foe = 'mako') => {
+  const blow = (id: string, dir: number, foe = 'mako') => {
     const m = setup(foe === 'mako' ? 'sable' : 'mako', foe, 1)
     hold(m, 0, R | dir, 12)
     m.step(keysOf(id), R | dir)
@@ -304,7 +323,7 @@ test('blocking: high and low count, a tap just in time is a parry, hammering is 
   assert.ok(n.heard('hit').length + n.heard('block').length > 0)
 })
 test('two throws tear loose when each has hold of the other', () => {
-  const both = (keys, safe) => {
+  const both = (keys: number, safe: number) => {
     const m = setup('mako', 'mako', 1)
     m.f[1].safe = safe
     m.step(R | keys, L | keys)
@@ -345,7 +364,7 @@ test('every combo gets its one real launch', () => {
   assert.ok(Math.abs(first - second) < 1e-9, `${first} then ${second}`)
 })
 test('a throw can be escaped before and shortly after the grab, the command grab cannot', () => {
-  const grab = (keys, late) => {
+  const grab = (keys: number, late: number) => {
     const m = setup('mako', 'sable', 1)
     m.step(keys, 0)
     while (!m.cinema && m.tick < 40) m.step(0, 0)
@@ -450,7 +469,7 @@ test('the loser of a round gets up again and can strike in the next one', () => 
   assert.equal(m.heard('hit').length, hits + 1)
 })
 test('no blow lands any more once the time is up', () => {
-  const run = (time) => {
+  const run = (time: number) => {
     const m = setup('sable', 'mako', 0.9),
       [p, q] = m.f,
       h = FIGHTERS.sable.moves.A.hits[0]
@@ -465,7 +484,13 @@ test('no blow lands any more once the time is up', () => {
   assert.deepEqual(run(1), { phase: 'ending', hits: 0 })
 })
 test('a blade in the air passes harmlessly once the round is decided', () => {
-  const shot = () => ({
+  const shot = (): LiveShot => ({
+    who: 'sable',
+    hot: false,
+    prevX: 0,
+    id: 1,
+    look: 'blade',
+    at: 0,
     side: 0,
     x: 0,
     y: 1.2,
@@ -481,7 +506,7 @@ test('a blade in the air passes harmlessly once the round is decided', () => {
     stop: 6,
     kind: 'light',
   })
-  const run = (phase) => {
+  const run = (phase: Phase) => {
     const m = setup('sable', 'mako', 2)
     m.phase = phase
     m.shots.push(shot())
@@ -492,7 +517,7 @@ test('a blade in the air passes harmlessly once the round is decided', () => {
   assert.equal(run('ending'), 0)
 })
 test('a jump clears a blade, standing in its way does not', () => {
-  const run = (key) => {
+  const run = (key: number) => {
     const m = setup('sable', 'mako', 3)
     m.step(keysOf('S'), 0)
     hold(m, 0, 0, 14)
@@ -509,7 +534,7 @@ test('steps start and stop with weight: speed grows, brakes and turns without a 
       most = f.d.walk / 60
     let x = f.x,
       v = 0
-    const go = (keys, n) => {
+    const go = (keys: number, n: number) => {
       for (let i = 0; i < n; i++) {
         m.step(keys, 0)
         const w = f.x - x
@@ -541,10 +566,11 @@ test('the end of a match: the loser sways, keys or a direct pick choose a finish
     return m
   }
   for (const blow of [B, D | C, D | B]) end(blow)
-  const press = (m, list) => {
+  const press = (m: Match, list: string[]) => {
     for (const k of list) {
       const f = m.f[0].face > 0
-      hold(m, { down: D, up: U, fwd: f ? R : L, back: f ? L : R }[k] ?? IN[k], 0, 3)
+      const keys: Record<string, number> = { ...IN, down: D, up: U, fwd: f ? R : L, back: f ? L : R }
+      hold(m, present(keys[k]), 0, 3)
       hold(m, 0, 0, 3)
     }
   }
@@ -574,7 +600,7 @@ test('off the wall: only Sable kicks herself away from it', () => {
   for (const [who, want] of [
     ['sable', 1],
     ['mako', 0],
-  ]) {
+  ] as const) {
     const m = setup(who, 'mako', 3)
     m.f[0].x = -4.2
     m.f[1].x = -2.4
@@ -619,7 +645,10 @@ test('frame data and the move list tell what the rules do', () => {
     for (const [id, m] of Object.entries(FIGHTERS[who].moves))
       if (!m.grab && !m.evade && !m.statue && (!m.air || m.special))
         assert.equal(typeof frameData(who, id).block, 'number', `${who} ${id} on block`)
-  assert.ok(-frameData('mako', 'dC').block > frameData('sable', 'A').start, 'a blocked launcher can be punished')
+  assert.ok(
+    -present(frameData('mako', 'dC').block) > frameData('sable', 'A').start,
+    'a blocked launcher can be punished',
+  )
   const d = frameData('sable', 'A')
   assert.equal(d.damage, 34)
   assert.equal(d.start, 5)
@@ -636,12 +665,13 @@ test('every move has an animation that solves to real numbers', () => {
   for (const [who, lib, body] of [
     ['mako', M, mako],
     ['sable', S, sable],
-  ]) {
+  ] as const) {
     const poses = makePoses(lib.POSES),
       rig = new Rig(body),
       v = new Float32Array(poses.stance.length)
-    for (const d of Object.values(FIGHTERS[who].moves)) assert.ok(lib.CLIPS[d.clip], `${who} has no clip for ${d.id}`)
-    for (const [n, d] of Object.entries(lib.CLIPS)) {
+    for (const d of Object.values(FIGHTERS[who].moves))
+      assert.ok(Object.hasOwn(lib.CLIPS, d.clip), `${who} has no clip for ${d.id}`)
+    for (const [n, d] of Object.entries<ClipDraft>(lib.CLIPS)) {
       const c = new Clip({ name: n, ...d }, poses)
       for (let t = 0; t <= c.end; t += Math.max(0.5, c.end / 24)) {
         rig.solve(c.at(t, v), 0, 0)

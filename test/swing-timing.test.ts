@@ -1,38 +1,36 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFight } from '../src/audio/fight.ts'
 import { IN } from '../src/sim/limits.ts'
 import { Match } from '../src/sim/match.ts'
 
+import type { AudioEvents, Handlers } from '../src/audio/contracts.ts'
+import type { EventName } from '../src/events.ts'
+import { createEvents } from '../src/events.ts'
+import { desk } from './sound.ts'
+
 function recorder() {
-  const sounds = []
-  const { on } = createFight({
-    r: () => 0.5,
-    duck() {},
-    play(name, options) {
-      const h = { name, ...options }
-      sounds.push(h)
-      return h
-    },
-    stop(h, at) {
-      h.stopped = at
-    },
-  })
-  return { sounds, on }
+  const M = desk()
+  return { sounds: M.sounds, on: createFight(M).on }
 }
 
-function rush(answer, hot = false) {
+type Contact = { name: 'hit' | 'block' | 'parry'; counter?: boolean; dead?: boolean }
+
+function rush(answer: string, hot = false) {
   const { sounds, on } = recorder(),
-    contacts = [],
-    blows = []
+    contacts: Contact[] = [],
+    blows: number[] = []
   let tick = 0
-  const m = new Match('mako', 'sable', {
-    send(name, e) {
-      on[name]?.(e, tick / 60)
-      if (e.by === 0 && ['hit', 'block', 'parry'].includes(name)) contacts.push({ name, ...e })
-    },
+  const events = createEvents()
+  const handlers: Handlers = on
+  function dispatch<K extends EventName>(name: K, e: AudioEvents[K]) {
+    handlers[name]?.(e, tick / 60)
+  }
+  events.on('*', (...[e, name]) => {
+    dispatch(name, e)
+    if ((name === 'hit' || name === 'block' || name === 'parry') && e.by === 0) contacts.push({ name, ...e })
   })
+  const m = new Match('mako', 'sable', events)
   m.start()
   m.fight()
   const [a, b] = m.f
@@ -41,12 +39,12 @@ function rush(answer, hot = false) {
   if (hot) a.meter = 1
   if (answer === 'ko') b.hp = 1
   for (; tick < 110 && m.phase === 'fight'; tick++) {
-    if (!m.stop && !a.stall && a.def?.hits[blows.length]?.from <= a.f) blows.push(tick)
+    if (!m.stop && !a.stall && (a.def?.hits[blows.length]?.from ?? Infinity) <= a.f) blows.push(tick)
     const guard = answer === 'block' || (answer === 'parry' && tick === 18)
     const counter = answer === 'counter' && tick === 16
     m.step(tick ? 0 : hot ? IN.T : IN.S, guard ? IN.R : counter ? IN.A : 0)
   }
-  const knocks = sounds.filter((h) => h.own && h.stopped == null).map((h) => (h.at + 0.006) * 60)
+  const knocks = sounds.filter((h) => h.own && h.stop == null).map((h) => (h.at + 0.006) * 60)
   assert.equal(knocks.length, blows.length)
   knocks.forEach((tick, i) =>
     assert.ok(Math.abs(tick - blows[i]) < 0.001, `knock ${i + 1} at ${tick}, expected ${blows[i]}`),
@@ -72,12 +70,12 @@ test('an early knockout cancels all remaining swings', () => {
   const { contacts, blows, sounds } = rush('ko')
   assert.ok(contacts[0].dead)
   assert.equal(blows.length, 1)
-  assert.ok(!sounds.some((s) => s.at > blows[0] / 60 && (s.own || s.name.startsWith('whoosh_')) && s.stopped == null))
+  assert.ok(!sounds.some((s) => s.at > blows[0] / 60 && (s.own || s.name.startsWith('whoosh_')) && s.stop == null))
 })
 
 test('Blackout reschedules only the remaining slash when contact is late', () => {
   const { on, sounds } = recorder()
-  on.swing({ side: 0, who: 'sable', move: 'fS', special: true }, 0)
+  on.swing({ side: 0, who: 'sable', kit: 'sable', move: 'fS', id: 'fS', x: 0, y: 0, hot: false, special: true }, 0)
   on.swingPause({ side: 0, frame: 19, next: 2, wait: 4 }, 3)
   const tail = sounds.filter((h) => h.at >= 3)
   assert.deepEqual(

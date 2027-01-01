@@ -1,4 +1,8 @@
-// @ts-nocheck
+import type { ClipLibrary } from '../src/anim/pose.ts'
+import { ear } from './ring.ts'
+import { present } from './present.ts'
+import { silentWorld } from '../dev/audio/silent.ts'
+import type { Kits, MatchOptions } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -19,24 +23,24 @@ import { against, first } from '../src/game/ladder.ts'
 import { table } from './table.ts'
 import { trace } from './trace.ts'
 
+const sable: ClipLibrary['CLIPS'] = CLIPS
 const { L, R, U, D, A, B, C, S, T, G } = IN,
   KITS = Object.keys(FIGHTERS)
-const setup = (a, b, gap = 1, options = {}) => {
-  const heard = [],
-    m = new Match(a, b, { send: (n, d) => heard.push([n, d]) }, options)
+const setup = (a: string, b: string, gap = 1, options: MatchOptions = {}) => {
+  const e = ear(),
+    m = new Match(a, b, e, options)
   m.start(1)
   m.fight()
   m.f[0].x = m.f[0].prevX = -gap / 2
   m.f[1].x = m.f[1].prevX = gap / 2
-  m.heard = (n) => heard.filter((e) => e[0] === n).map((e) => e[1])
-  return m
+  return Object.assign(m, { heard: e.of.bind(e) })
 }
-const hold = (m, a, b, n = 1) => {
+const hold = (m: Match, a: number, b: number, n = 1) => {
   for (let i = 0; i < n; i++) m.step(a, b)
 }
 
 test('Sable and Mako have the numbers they always had', () => {
-  const sum = (t) =>
+  const sum = (t: Kits) =>
     createHash('sha256')
       .update(
         JSON.stringify(
@@ -67,13 +71,17 @@ test('and fight as they always did. When this fails on purpose, raise REVISION i
       'mako mako': '7477deac4ab3425b',
     },
   }
-  const kept = [FIGHTERS, FREE].flatMap((t) => [t.sable, t.mako].map((f) => [f, f.moves]))
+  const kept = [FIGHTERS, FREE].flatMap((t) => [t.sable, t.mako].map((f) => [f, f.moves] as const))
   for (const [k, moves] of kept)
     k.moves = Object.fromEntries(Object.entries(moves).filter(([id]) => !id.startsWith('bS')))
   try {
     for (const [name, list] of Object.entries(was))
       for (const [pair, sum] of Object.entries(list))
-        assert.equal(trace(...pair.split(' '), { rules: name === 'free' ? FREE_RULES : {} }), sum, `${pair} (${name})`)
+        assert.equal(
+          trace(pair.split(' ')[0], pair.split(' ')[1], { rules: name === 'free' ? FREE_RULES : {} }),
+          sum,
+          `${pair} (${name})`,
+        )
   } finally {
     for (const [k, moves] of kept) k.moves = moves
   }
@@ -105,28 +113,31 @@ test('a kit is complete: numbers, takes, plans, strings and words', () => {
     for (const list of [ROUTES, HABITS, LEAN, STRINGS, LINES]) assert.ok(list[id], id)
     if (id !== 'ranger') assert.ok(SCORE[id], id)
     for (const [k, m] of Object.entries(FIGHTERS[id].moves)) {
-      assert.ok(m.super || m.hits.every((h) => h.meet > 0), `${id} ${k} has no height to land at`)
+      assert.ok(m.super || m.hits.every((h) => (h.meet ?? 0) > 0), `${id} ${k} has no height to land at`)
       if (id === 'ranger') {
         if (m.hand) {
-          const take = moves[m.hand]
+          const take = present(Object.entries(moves).find(([k]) => Number(k) === m.hand))[1]
           assert.equal(m.motion, take.id)
           assert.equal(m.total, m.again ? 16 : take.length)
           if (!take.defense) assert.equal(m.hits[0].from, m.again ? 5 : take.impact)
         } else {
           const clip = m.motion || m.clip
-          const take = KICKS[clip] ?? CLIPS[clip] ?? (clip === 'lightning' && LIGHTNING)
+          const take =
+            clip === 'frontKick' || clip === 'roundKick'
+              ? KICKS[clip]
+              : (sable[clip] ?? (clip === 'lightning' ? LIGHTNING : undefined))
           assert.ok(take?.keys?.length || m.grab, `${id} ${clip} has no take`)
-          if (clip === 'lightning') assert.ok(take.keys.some(([t]) => t === m.shots[0].at))
+          if (clip === 'lightning') assert.ok(present(take).keys.some(([t]) => t === m.shots[0].at))
         }
         continue
       }
       const s = SCORE[id][m.clip]
       if (!s) assert.ok(m.grab, `${id} ${m.clip} has no take`)
-      if (!s?.keys) continue
+      if (Array.isArray(s) || !s?.keys) continue
       for (let i = 1; i < s.keys.length; i++)
         assert.ok(s.keys[i][0] > s.keys[i - 1][0] && s.keys[i][1] >= s.keys[i - 1][1], `${id} ${m.clip} runs forward`)
       if (id !== 'sable' && id !== 'mako' && m.special && !m.air)
-        assert.equal(s.keys.at(-1)[0], m.total, `${id} ${m.clip} is as long as the move`)
+        assert.equal(present(s.keys.at(-1))[0], m.total, `${id} ${m.clip} is as long as the move`)
     }
     for (const [, v] of strengths(id)) assert.ok(v > 0 && v <= 1)
     assert.equal(endings(id).length, 2)
@@ -167,12 +178,22 @@ test('only one own ball of fire flies at a time: until it is gone the button giv
   while (!n.shots.length) n.step(0, 0)
   while (!p.free) n.step(0, 0)
   hold(n, 0, 0, 30)
-  n.shots.push({ ...FIGHTERS.sable.moves.S.shots[0], side: 0, dir: -1, x: -4, prevX: -4, t: 0, id: 900 })
+  n.shots.push({
+    ...FIGHTERS.sable.moves.S.shots[0],
+    hot: false,
+    who: 'sable',
+    side: 0,
+    dir: -1,
+    x: -4,
+    prevX: -4,
+    t: 0,
+    id: 900,
+  })
   n.step(S, 0)
   assert.equal(p.id, 'S')
 })
 test('two balls that meet are both gone, the one with fire goes through the first', () => {
-  const meet = (a, b, who = 'vesper') => {
+  const meet = (a: number, b: number, who = 'vesper') => {
     const m = setup('vesper', who, 5)
     m.f.forEach((f) => {
       f.meter = 2
@@ -207,7 +228,7 @@ test('two balls that meet are both gone, the one with fire goes through the firs
 test('the ball hits, is blocked, parried and jumped over, from both sides, in the open and at the wall', () => {
   for (const side of [0, 1])
     for (const wall of [false, true]) {
-      const run = (act, id = 'S') => {
+      const run = (act: (step: { away: number; back: number }) => number, id = 'S') => {
           const m = setup(side ? 'mako' : 'vesper', side ? 'vesper' : 'mako', 2.8),
             p = m.f[side],
             o = m.f[1 - side],
@@ -218,7 +239,7 @@ test('the ball hits, is blocked, parried and jumped over, from both sides, in th
             o.x = o.prevX = EDGE * face
             p.x = p.prevX = o.x - 2.8 * face
           }
-          const both = (a, b) => m.step(side ? b : a, side ? a : b)
+          const both = (a: number, b: number) => m.step(side ? b : a, side ? a : b)
           both(keysOf(id, face), 0)
           let t = 0
           while (t++ < 160 && !(m.shots.length === 0 && t > 40)) {
@@ -250,7 +271,7 @@ test('the ball hits, is blocked, parried and jumped over, from both sides, in th
     }
 })
 
-const mid = (kit, id, f, foe, gap = 3) => {
+const mid = (kit: string, id: string, f: number, foe: string, gap = 3) => {
   const m = setup(kit, foe, gap),
     p = m.f[0]
   p.meter = 2
@@ -263,14 +284,14 @@ test('while the legs are off the floor a low blow and a floor wave pass under th
     ['vesper', 'fS', 14],
     ['flint', 'fS', 17],
     ['wren', 'fS', 14],
-  ]) {
-    const strike = (foe, move, from = at) => {
+  ] as const) {
+    const strike = (foe: string, move: string, from: number = at) => {
       const m = mid(kit, id, from, foe),
         [p, q] = m.f
       q.x = q.prevX = p.x + 0.8
       const d = q.d.moves[move]
       beginMove(m, q, move)
-      q.f = (d.hits[0]?.from ?? d.at[0]) - 1
+      q.f = (d.hits[0]?.from ?? present(d.at)[0]) - 1
       const hp = p.hp
       hold(m, 0, 0, 3)
       return { p, lost: hp - p.hp }
@@ -292,7 +313,7 @@ test('while the legs are off the floor a low blow and a floor wave pass under th
     const m = mid(kit, id, at, 'mako'),
       wave = FIGHTERS.mako.moves.dS.shots[0],
       x = m.f[0].x + 0.5
-    m.shots.push({ ...wave, side: 1, who: 'mako', dir: -1, x, prevX: x, t: 0, id: 900 })
+    m.shots.push({ ...wave, side: 1, hot: false, who: 'mako', dir: -1, x, prevX: x, t: 0, id: 900 })
     hold(m, 0, 0, 8)
     assert.equal(m.f[0].hp, m.f[0].max, `the wave passes under ${kit}`)
   }
@@ -314,13 +335,23 @@ test('who lands on their own back can be hit there, but not grabbed', () => {
 
 test('under Compass there is nothing to hit up high: a ball, a knife and a blow to the head pass over her', () => {
   const { duck } = FIGHTERS.wren.moves.S,
-    [[a, b, high]] = duck
+    [[a, b, high]] = present(duck)
   assert.ok(high < FIGHTERS.wren.low)
-  const shot = (foe, at) => {
+  const shot = (foe: string, at: number) => {
     const m = mid('wren', 'S', at, foe),
       p = m.f[0],
       x = p.x + 0.7
-    m.shots.push({ ...FIGHTERS[foe].moves.S.shots[0], side: 1, who: STYLE[foe], dir: -1, x, prevX: x, t: 0, id: 900 })
+    m.shots.push({
+      ...FIGHTERS[foe].moves.S.shots[0],
+      side: 1,
+      hot: false,
+      who: STYLE[foe],
+      dir: -1,
+      x,
+      prevX: x,
+      t: 0,
+      id: 900,
+    })
     hold(m, 0, 0, 12)
     return p.max - p.hp
   }
@@ -328,7 +359,7 @@ test('under Compass there is nothing to hit up high: a ball, a knife and a blow 
     assert.equal(shot(foe, a), 0, foe)
     assert.ok(shot(foe, b + 1) > 0, `${foe}: she stands again`)
   }
-  const strike = (foe, move) => {
+  const strike = (foe: string, move: string) => {
     const m = mid('wren', 'S', a, foe),
       [p, q] = m.f
     q.x = q.prevX = p.x + 0.8
@@ -347,7 +378,7 @@ test('Wren and Bram have a second blow on the light button, and it counts in ful
   for (const kit of ['wren', 'bram', 'sable', 'vesper']) {
     const m = setup(kit, 'mako', 0.9),
       p = m.f[0],
-      seen = []
+      seen: string[] = []
     m.step(A, 0)
     for (let i = 0; i < 120 && seen.length < 3; i++) {
       m.step(i % 6 < 3 ? 0 : A, 0)
@@ -360,7 +391,7 @@ test('Wren and Bram have a second blow on the light button, and it counts in ful
     )
     if (!FIGHTERS[kit].moves.AA) continue
     const { AA } = FIGHTERS[kit].moves,
-      second = m.heard('hit').find((e) => e.move === 'AA')
+      second = present(m.heard('hit').find((e) => e.move === 'AA'))
     assert.ok(second.dmg > AA.hits[0].dmg * 0.85, `${kit}: ${second.dmg} of ${AA.hits[0].dmg}`)
     assert.ok(p.easy, 'what comes after it by itself is the easy string')
   }
@@ -387,11 +418,11 @@ test('Cartwheel has to be blocked standing, Windfall low', () => {
   for (const [id, wrong, right] of [
     ['fS', R | D, R],
     ['dS', R, R | D],
-  ])
+  ] as const)
     for (const [keys, state] of [
       [wrong, 'hit'],
       [right, 'block'],
-    ]) {
+    ] as const) {
       const m = setup('wren', 'mako', 1.3),
         [p, q] = m.f
       hold(m, 0, keys, 1)
@@ -404,7 +435,7 @@ test('Cartwheel has to be blocked standing, Windfall low', () => {
     }
 })
 test('no guard helps against Bearhug, but a jump, a blow and the throw button do', () => {
-  const run = (act, id = 'fS') => {
+  const run = (act: (step: { t: number; m: Match; q: Match['f'][number] }) => number, id = 'fS') => {
     const m = setup('bram', 'sable', 1.5),
       [p, q] = m.f
     p.meter = 1
@@ -429,13 +460,13 @@ test('no guard helps against Bearhug, but a jump, a blow and the throw button do
   assert.ok(hot.m.heard('hit').some((e) => e.armor))
   assert.equal(hot.m.heard('throw').length, 1, 'with fire he walks through one blow')
   assert.ok(
-    FIGHTERS.bram.moves.fS.total - FIGHTERS.bram.moves.fS.at[1] >= 28,
+    FIGHTERS.bram.moves.fS.total - present(FIGHTERS.bram.moves.fS.at)[1] >= 28,
     'and who sees it coming has all the time in the world',
   )
 })
 test('Bram takes one blow on the way to a bigger one, and Groundbreaker throws them up for more', () => {
   for (const id of ['C', 'S']) {
-    const m = mid('bram', id, FIGHTERS.bram.moves[id].armor[0] + 1, 'sable', 1.1),
+    const m = mid('bram', id, present(FIGHTERS.bram.moves[id].armor)[0] + 1, 'sable', 1.1),
       [, q] = m.f
     beginMove(m, q, 'A')
     hold(m, 0, 0, 60)
@@ -473,7 +504,7 @@ test('Vesper has two kicks on one button, and nothing goes between them', () => 
   assert.equal(p.id, 'C')
 })
 test('the ball keeps her safe from afar only: who stands close may answer a blocked one', () => {
-  assert.ok(-frameData('vesper', 'S').block > 5)
+  assert.ok(-present(frameData('vesper', 'S').block) > 5)
   const m = setup('vesper', 'flint', 4.5)
   m.step(S, 0)
   while (!m.heard('block').length) m.step(0, R)
@@ -484,7 +515,7 @@ test('Updraft beats a jump from its first steps, but only the one with fire is a
   const { dS, 'dS+': hot } = FIGHTERS.vesper.moves
   assert.deepEqual(dS.invulnerable, [1, 7])
   assert.ok(dS.hits[0].from >= dS.invulnerable[1])
-  assert.ok(hot.invulnerable[0] === 0 && hot.invulnerable[1] > hot.hits[1].to - 1)
+  assert.ok(hot.invulnerable && hot.invulnerable[0] === 0 && hot.invulnerable[1] > hot.hits[1].to - 1)
   const m = setup('vesper', 'mako', 1.7),
     [p, q] = m.f
   m.step(0, U | L)
@@ -504,33 +535,32 @@ test('Flint walks through a light answer with Deadbolt, and pays for a blocked o
   assert.ok(m.heard('hit').some((e) => e.by === 0 && e.move === 'S'))
   assert.ok(p.hp < p.max)
   const d = frameData('flint', 'S')
-  assert.ok(d.hit >= 10, 'it leaves them dazed')
-  assert.ok(-d.block >= frameData('sable', 'C').start, 'long enough for a heavy blow')
-  assert.ok(frameData('flint', 'S+').block > 0, 'with fire it breaks the guard open')
-  assert.ok(-frameData('flint', 'fS').block > 25, 'Wrecking Ball is a gift when it is blocked')
-  assert.ok(-frameData('flint', 'dS').block > 8)
+  assert.ok(present(d.hit) >= 10, 'it leaves them dazed')
+  assert.ok(-present(d.block) >= frameData('sable', 'C').start, 'long enough for a heavy blow')
+  assert.ok(present(frameData('flint', 'S+').block) > 0, 'with fire it breaks the guard open')
+  assert.ok(-present(frameData('flint', 'fS').block) > 25, 'Wrecking Ball is a gift when it is blocked')
+  assert.ok(-present(frameData('flint', 'dS').block) > 8)
 })
 
-const everybody = async (who) => {
+const everybody = async (who: string) => {
   const t = table(),
-    body = (id) => ({ id, who: STYLE[id], body: { hurt() {} } }),
-    loads = []
-  t.world.cast.splice(0, 2, body('sable'), body('mako'))
+    loads: string[] = []
+  function body(id: string) {
+    const member = silentWorld([STYLE[id]]).cast[0]
+    return Object.assign(member, { id, body: Object.assign(member.body, { dispose() {} }) })
+  }
+  const cast = [body('sable'), body('mako')]
+  t.world.cast = cast
   t.world.mocap = true
   const own = pairLoader(
-    t.world.cast,
-    async (id) => {
+    cast,
+    (id) => {
       loads.push(id)
-      const b = body(id)
-      b.body.dispose = () => {}
-      return b
+      return body(id)
     },
-    (next) => t.world.cast.splice(0, 2, ...next),
+    (next) => cast.splice(0, 2, ...next),
   )
-  t.world.cast.forEach((h) => {
-    h.body.dispose = () => {}
-  })
-  Object.assign(t.g, { preparePair: own.preparePair, cancelPair: own.cancel })
+  Object.assign(t.g, { preparePair: own.preparePair.bind(own), cancelPair: own.cancel.bind(own) })
   t.g.roster.push(...KITS.slice(2))
   t.audio.setMuted(true)
   t.g.start()
@@ -555,7 +585,7 @@ test('the rungs of the ladder go through all the others, the first one is who it
     met.forEach((id, n) => assert.notEqual(id, met[n + 1]))
   }
   const t = await everybody('vesper'),
-    { g, ui, until, soon, win, run } = t,
+    { g, ui, until, soon, run } = t,
     met = []
   for (let n = 0; n < 6; n++) {
     until(() => g.match.phase === 'fight', 12)
@@ -580,7 +610,7 @@ test('the rungs of the ladder go through all the others, the first one is who it
     await soon()
     await soon()
     assert.equal(ui.open, null)
-    assert.equal(g.flow.run.rung, n + 1)
+    assert.equal(present(g.flow.run).rung, n + 1)
   }
   assert.deepEqual(
     met,

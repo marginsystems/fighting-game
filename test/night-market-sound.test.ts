@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { desk } from './sound.ts'
+import { isRecord } from '../src/data.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPlace, outdoors } from '../src/audio/place.ts'
@@ -6,29 +7,11 @@ import { createStageSound } from '../src/audio/conductor.ts'
 import { activeStage, mountChoice } from '../src/stage/choice.ts'
 import { readFileSync } from 'node:fs'
 
-const sounds = JSON.parse(readFileSync('public/audio/bank.json', 'utf8')).sounds
-
 function listen() {
-  const calls = [],
-    levels = []
-  const M = {
-    r: () => 0.5,
-    has: (name) => name in sounds,
-    stop() {},
-    free() {},
-    duck() {},
-    length: () => 1,
-    play(name, opts) {
-      assert.ok(name in sounds, name)
-      const source = { name, ...opts }
-      calls.push(source)
-      return source
-    },
-    level(source, value, at, seconds) {
-      levels.push({ name: source.name, value, at, seconds })
-    },
-  }
-  return { M, calls, levels }
+  const bank: unknown = JSON.parse(readFileSync('public/audio/bank.json', 'utf8'))
+  assert.ok(isRecord(bank) && isRecord(bank.sounds))
+  const M = desk(new Set(Object.keys(bank.sounds)))
+  return { M, calls: M.sounds, levels: M.levels }
 }
 
 test('the market keeps rain and spectators while the foundry machines are silent', (t) => {
@@ -51,7 +34,7 @@ test('the market keeps rain and spectators while the foundry machines are silent
   show.place.rain(0, 181)
   show.place.rain(1, 183)
   assert.deepEqual(
-    levels.slice(-2).map((s) => [s.name, s.value]),
+    levels.slice(-2).map((s) => [s.name, s.v]),
     [
       ['rain', 0],
       ['rain', 1],
@@ -64,7 +47,7 @@ test('a failed market download starts the actual Foundry ambience even on the ma
   const old = Object.getOwnPropertyDescriptor(globalThis, 'location')
   t.after(() => {
     if (old) Object.defineProperty(globalThis, 'location', old)
-    else delete globalThis.location
+    else Reflect.deleteProperty(globalThis, 'location')
     mountChoice(before)
   })
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?stage=night-market' } })
@@ -88,7 +71,7 @@ test('market falls keep the gasp and music but never call or play a machine, liv
     for (const recorded of [false, true]) {
       const { M, calls } = listen(),
         show = createStageSound(M)
-      show.hear('finisher', { id, side: 0, recorded }, 1)
+      show.hear('finisher', { id, name: id, side: 0, recorded }, 1)
       for (let n = 0; n <= 120; n++) show.scene.update(null, 1 + n / 10)
       assert.equal(show.scene.runs, false)
       assert.deepEqual(
@@ -103,7 +86,7 @@ test('market falls keep the gasp and music but never call or play a machine, liv
     mountChoice(place)
     const { M, calls } = listen(),
       show = createStageSound(M)
-    show.hear('finisher', { id, side: 0, recorded: true }, 1)
+    show.hear('finisher', { id, name: id, side: 0, recorded: true }, 1)
     assert.equal(show.scene.on, true)
     assert.ok(calls.some((s) => s.name === 'call_' + id))
   }
@@ -119,7 +102,7 @@ test('Bram pulls up wet stone in the market and steel in the hall', (t) => {
     mountChoice(place)
     const { M, calls } = listen(),
       show = createStageSound(M)
-    show.hear('crash', { x: 2, on: 'floor' }, 0)
+    show.hear('crash', { x: 2, y: 0, id: 1, hot: false, side: 0, on: 'floor' }, 0)
     const fragments = calls.filter((s) => s.name === 'steel' || s.name === 'debris')
     assert.deepEqual(
       fragments.map((s) => s.name),

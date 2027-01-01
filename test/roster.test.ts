@@ -1,9 +1,9 @@
-// @ts-nocheck
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ROSTER, styleOf, installedRoster, pairLoader } from '../src/fighter/roster.ts'
 
-const actor = (id) => ({
+const actor = (id: string) => ({
   id,
   body: {
     disposed: 0,
@@ -12,7 +12,11 @@ const actor = (id) => ({
     },
   },
 })
-function ring(load = actor, ready) {
+type Actor = ReturnType<typeof actor>
+type Load = (id: string) => Actor | Promise<Actor>
+type Pair = Parameters<typeof pairLoader<Actor>>
+type Ready = NonNullable<Pair[3]>
+function ring(load: Load = actor, ready?: Ready) {
   const cast = ['sable', 'mako'].map(actor)
   const loader = pairLoader(
     cast,
@@ -76,18 +80,20 @@ test('all pairings are independent, change atomically and reuse live bodies on e
 test('late downloads and unapplied requests can never replace the newest pair', async () => {
   const slow = actor('flint'),
     fast = actor('vesper')
-  let finish
-  const { cast, preparePair, cancel } = ring((id) =>
+  let finish: ((actor: Actor) => void) | undefined
+  const setup = ring((id) =>
     id === 'flint'
       ? new Promise((resolve) => {
           finish = resolve
         })
       : fast,
   )
+  const { cast, preparePair } = setup,
+    cancel = setup.cancel.bind(setup)
   const pending = preparePair(['vesper', 'flint'])
   const fresh = await preparePair(['mako', 'sable'])
   assert.ok(fresh())
-  finish(slow)
+  present(finish)(slow)
   assert.equal((await pending)(), false)
   assert.equal(slow.body.disposed, 1)
   assert.equal(fast.body.disposed, 1)
@@ -103,9 +109,9 @@ test('late downloads and unapplied requests can never replace the newest pair', 
 test('a failed load leaves the active cast playable and the failed slot can be retried', async () => {
   const spare = actor('vesper')
   let offline = true
-  const { cast, preparePair } = ring(async (id) => {
-    if (offline && id === 'flint') throw new Error('network')
-    return offline ? spare : actor(id)
+  const { cast, preparePair } = ring((id) => {
+    if (offline && id === 'flint') return Promise.reject(new Error('network'))
+    return Promise.resolve(offline ? spare : actor(id))
   })
   await assert.rejects(preparePair(['vesper', 'flint']), /network/)
   assert.equal(spare.body.disposed, 1)
@@ -119,8 +125,8 @@ test('a failed load leaves the active cast playable and the failed slot can be r
 })
 
 test('newcomers are made ready while the live pair goes on, and a choice that was given up does not come', async () => {
-  const asked = []
-  let go
+  const asked: [number, () => boolean][] = []
+  let go: (() => void) | undefined
   const { cast, preparePair } = ring(actor, (bodies, wanted) => {
     asked.push([bodies.length, wanted])
     return new Promise((done) => {
@@ -139,7 +145,7 @@ test('newcomers are made ready while the live pair goes on, and a choice that wa
   assert.equal(asked[0][1](), false)
   assert.ok((await next)())
   assert.equal(asked.length, 1)
-  go()
+  present(go)()
   assert.equal((await pending)(), false)
   assert.deepEqual(
     cast.map((h) => h.id),
@@ -148,7 +154,7 @@ test('newcomers are made ready while the live pair goes on, and a choice that wa
 })
 
 test('who is on the way already is not loaded twice, and running past names loads only the last one', async () => {
-  const asked = [],
+  const asked: string[] = [],
     { cast, preparePair } = ring((id) => {
       asked.push(id)
       return actor(id)
@@ -181,7 +187,7 @@ test('who is on the way already is not loaded twice, and running past names load
 
 test('a body that is given up while it is made ready is thrown away only afterwards', async () => {
   const vesper = actor('vesper')
-  let go
+  let go: (() => void) | undefined
   const { cast, preparePair } = ring(
       (id) => (id === 'vesper' ? vesper : actor(id)),
       () =>
@@ -195,7 +201,7 @@ test('a body that is given up while it is made ready is thrown away only afterwa
   assert.ok((await preparePair(['mako', 'sable']))())
   await soon()
   assert.equal(vesper.body.disposed, 0, 'still in the hands of ready()')
-  go()
+  present(go)()
   assert.equal((await given)(), false)
   await soon()
   assert.equal(vesper.body.disposed, 1)
@@ -205,16 +211,16 @@ test('a body that is given up while it is made ready is thrown away only afterwa
   )
 })
 
-const kept = (opts, load = actor, ready = null) => {
+const kept = (opts: Pair[5], load: Load = actor, ready: Pair[3] = null) => {
   const cast = [actor('sable'), actor('mako')],
     all = [...cast],
-    asked = []
+    asked: string[] = []
   const loader = pairLoader(
     cast,
     (id) => {
       asked.push(id)
       const h = load(id)
-      Promise.resolve(h).then(
+      void Promise.resolve(h).then(
         (h) => all.push(h),
         () => {},
       )
@@ -237,7 +243,7 @@ const kept = (opts, load = actor, ready = null) => {
     calm: async () => {
       for (let i = 0; i < 40; i++) await new Promise((done) => setTimeout(done))
     },
-    go: async (...ids) => (await loader.preparePair(ids))(),
+    go: async (...ids: string[]) => (await loader.preparePair(ids))(),
     ...loader,
   }
 }
@@ -263,11 +269,11 @@ test('a finished fighter waits unseen and comes back without being made again', 
 })
 
 test('those who may be chosen next are made one after the other, and a choice comes first', async () => {
-  const doors = {},
+  const doors: Record<string, () => void> = {},
     r = kept(
       { keep: 6 },
       (id) =>
-        new Promise((done) => {
+        new Promise<Actor>((done) => {
           doors[id] = () => done(actor(id))
         }),
     )
@@ -293,7 +299,7 @@ test('those who may be chosen next are made one after the other, and a choice co
 })
 
 test('a phone makes nobody ahead, never has more than three bodies for one choice, and none waits during a fight', async () => {
-  const files = [],
+  const files: string[] = [],
     r = kept({ keep: 1, most: 3, ahead: false, fetch: (id) => files.push(id) })
   let top = 0
   for (const ids of [
@@ -327,9 +333,9 @@ test('a phone makes nobody ahead, never has more than three bodies for one choic
 
 test('one who cannot be made ahead is asked for again when somebody wants him, and a closed ring keeps nobody', async () => {
   let offline = true
-  const r = kept({ keep: 6 }, async (id) => {
-    if (offline) throw new Error('offline')
-    return actor(id)
+  const r = kept({ keep: 6 }, (id) => {
+    if (offline) return Promise.reject(new Error('offline'))
+    return Promise.resolve(actor(id))
   })
   r.soon(['vesper'])
   await r.calm()
@@ -345,16 +351,17 @@ test('one who cannot be made ahead is asked for again when somebody wants him, a
 })
 
 test('nobody is made ahead while somebody fights, one who is half done waits, and a choice does not wait for the end of the fight', async () => {
-  const doors = {},
+  const doors: Record<string, () => void> = {},
     dressed = [],
     r = kept(
       { keep: 6 },
       (id) =>
-        new Promise((done) => {
+        new Promise<Actor>((done) => {
           doors[id] = () => done(actor(id))
         }),
-      async (bodies) => {
+      (bodies) => {
         dressed.push(bodies.length)
+        return Promise.resolve()
       },
     )
   r.soon(['vesper', 'flint', 'wren'])
@@ -396,8 +403,8 @@ test('nobody is made ahead while somebody fights, one who is half done waits, an
 })
 
 test('shaders that were begun before the fight stop between two steps, and go on at once for whoever is chosen', async () => {
-  const steps = [],
-    ready = async (bodies, wanted, free) => {
+  const steps: number[] = [],
+    ready: Ready = async (_bodies, _wanted, free) => {
       for (let i = 0; i < 6; i++) {
         steps.push(i)
         await new Promise((done) => setTimeout(done, 1))
@@ -405,7 +412,7 @@ test('shaders that were begun before the fight stop between two steps, and go on
       }
     },
     r = kept({ keep: 6 }, actor, ready),
-    some = async (n) => {
+    some = async (n: number) => {
       while (steps.length < n) await new Promise((done) => setTimeout(done))
     }
   r.soon(['vesper'])
@@ -463,8 +470,8 @@ test('after a lost card everybody is made again: who stands there, who waits, an
 })
 test('a choice that is on its way when the card goes starts over by itself, also when the card is still away', async () => {
   let away = false,
-    stuck = null
-  const made = [],
+    stuck: Promise<void> | null = null
+  const made: Actor[] = [],
     cast = ['sable', 'mako'].map(actor)
   const loader = pairLoader(
     cast,
@@ -567,12 +574,12 @@ test('a card lost between the answer and the change, and a choice that is given 
   assert.equal(shown, 1)
 })
 test('somebody waits only for the choice that counts now, also when an older one never arrives', async () => {
-  const said = [],
-    doors = {},
+  const said: boolean[] = [],
+    doors: Record<string, () => void> = {},
     cast = ['sable', 'mako'].map(actor),
     rest = () => new Promise((go) => setTimeout(go, 5)),
-    load = (id) =>
-      new Promise((go) => {
+    load: Load = (id) =>
+      new Promise<Actor>((go) => {
         doors[id] = () => go(actor(id))
       })
   const p = pairLoader(
@@ -585,7 +592,7 @@ test('somebody waits only for the choice that counts now, also when an older one
     0,
     { keep: 6, hurry: (on) => said.push(on) },
   )
-  p.preparePair(['vesper', 'mako'])
+  const prior = p.preparePair(['vesper', 'mako'])
   await rest()
   assert.deepEqual(said, [true])
   const go = p.preparePair(['flint', 'mako'])
@@ -594,17 +601,19 @@ test('somebody waits only for the choice that counts now, also when an older one
   doors.flint()
   assert.ok((await go)())
   assert.deepEqual(said, [true, false], 'vesper still hangs, and nobody waits for her')
-  p.preparePair(['wren', 'mako']).catch(() => {})
+  const cancelled = p.preparePair(['wren', 'mako'])
   await rest()
   p.cancel()
   assert.deepEqual(said, [true, false, true, false])
   doors.wren?.()
   doors.vesper()
+  assert.equal((await prior)(), false)
+  assert.equal((await cancelled)(), false)
   await rest()
   assert.equal(said.length, 4)
 })
 test('after a lost card the fighters come as fast as they can, and then nobody waits any more', async () => {
-  const said = [],
+  const said: boolean[] = [],
     r = kept({ keep: 2, hurry: (on) => said.push(on) })
   r.forget()
   assert.deepEqual(said, [true])

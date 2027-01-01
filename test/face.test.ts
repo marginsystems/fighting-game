@@ -1,5 +1,5 @@
-// @ts-nocheck
 import test from 'node:test'
+import type { Glance } from '../src/view/gaze.ts'
 import assert from 'node:assert/strict'
 import { Face } from '../src/fighter/shared/face.ts'
 import { LOOKS } from '../src/fighter/actor/looks.ts'
@@ -7,7 +7,7 @@ import { LOOKS } from '../src/fighter/actor/looks.ts'
 test('a fighter can show a mood in a way of its own, and Sable keeps her mouth shut when she is angry or strains', () => {
   const common = new Face([], 3),
     own = new Face([], 3, LOOKS.sable.moods),
-    wait = (f, name) => {
+    wait = (f: Face, name: string) => {
       f.reset()
       f.set(name)
       for (let i = 0; i < 60; i++) f.update(1 / 60, [0, 0], 0)
@@ -24,7 +24,7 @@ test('a fighter can show a mood in a way of its own, and Sable keeps her mouth s
 
 test('eye contact follows the ring position, facing and height of both fighters', async () => {
   const { eye, pitch } = await import('../src/view/gaze.ts')
-  const fighter = (x, y, face) => ({
+  const fighter = (x: number, y: number, face: number): Glance => ({
     seen: true,
     mocap: true,
     face,

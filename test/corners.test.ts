@@ -1,21 +1,27 @@
-// @ts-nocheck
+import type { CornerRow } from '../src/ui/contracts.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { IN } from '../src/sim/limits.ts'
-import { table } from './table.ts'
+import { table, type Table, type TableOptions } from './table.ts'
 
 const all = ['walk', 'block', 'strike', 'special', 'throw']
-function watch(options) {
+function watch(options?: TableOptions) {
   const t = table(options),
-    rows = [[], []],
+    rows: CornerRow[][] = [[], []],
     calls = [0, 0]
   t.ui.corners = (i, list) => {
     rows[i] = list
     calls[i]++
   }
-  return { ...t, calls, ids: (i) => rows[i].map((r) => r.id), keys: (i, id) => rows[i].find((r) => r.id === id)?.keys }
+  return {
+    ...t,
+    calls,
+    ids: (i: number) => rows[i].map((r) => r.id),
+    keys: (i: number, id: string) => rows[i].find((r) => r.id === id)?.keys,
+  }
 }
-async function start(t, mode = 'versus') {
+async function start(t: Table, mode = 'versus') {
   await t.enter(mode)
   t.until(() => t.g.match.phase === 'fight', 9)
 }
@@ -26,7 +32,7 @@ for (const side of [0, 1])
       { g, run, ids } = t
     t.memory.data.taught.push(...all)
     await start(t)
-    const check = (...left) => {
+    const check = (...left: string[]) => {
       assert.deepEqual(ids(side), left)
       assert.deepEqual(ids(1 - side), all)
     }
@@ -36,7 +42,7 @@ for (const side of [0, 1])
     check('block', 'strike', 'special', 'throw')
     g.tap(side, IN.G)
     run(1)
-    t.events.send('parry', { side, tech: true })
+    t.events.send('parry', { side, tech: true, x: 0, y: 1 })
     run(0.05)
     check('block', 'strike', 'special', 'throw')
     g.tap(side, IN.A)
@@ -45,7 +51,7 @@ for (const side of [0, 1])
     g.tap(side, IN.S)
     run(2)
     check('block', 'throw')
-    t.events.send('block', { side, by: 1 - side })
+    t.events.send('block', { side, by: 1 - side, x: 0, y: 1, dir: 1, kind: 'solid', move: null })
     run(0.05)
     check('throw')
     t.until(() => g.match.f.every((f) => f.free && !f.safe && !f.air) && !g.match.stop, 4)
@@ -66,7 +72,7 @@ test('a super leaves both strike and special to learn', async () => {
   t.g.match.f[0].meter = 3
   t.g.tap(0, IN.T)
   t.run(0.05)
-  assert.equal(t.g.match.f[0].def.super, true)
+  assert.equal(present(t.g.match.f[0].def).super, true)
   assert.deepEqual(t.ids(0), all)
 })
 
@@ -131,7 +137,7 @@ test('both corners leave at the end of round one and stay away for the rematch',
 test('no corners for solo play, touch controls or hints switched off', async () => {
   for (const mode of ['training', 'ladder', 'touch', 'thumbs', 'off']) {
     const t = watch({ touch: mode === 'touch' })
-    if (mode === 'thumbs') t.ui.touch = { on: true }
+    if (mode === 'thumbs') t.ui.touch = { on: true, show() {} }
     if (mode === 'off') t.memory.set('hints', false)
     await start(t, mode === 'training' || mode === 'ladder' ? mode : 'versus')
     t.run(0.5)

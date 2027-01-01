@@ -1,31 +1,41 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createMaker } from '../src/ui/maker.ts'
 
 const LINK = 'https://mergestorm.ai/?utm_source=last-rites&utm_medium=game&utm_campaign=built-by'
-function page(OWA) {
-  const heard = {},
+interface KeyEvent {
+  code?: string
+  repeat?: boolean
+  preventDefault(): void
+  stopPropagation(): void
+}
+function page(OWA?: { open?(url: string): void }) {
+  const heard: Record<string, (e: KeyEvent) => void> = {},
+    attrs: Record<string, string> = {},
     line = {
       text: '',
-      set: {},
-      append(t) {
+      set: attrs,
+      tag: '',
+      append(t: string) {
         this.text += t
       },
-      setAttribute(k, v) {
+      setAttribute(k: string, v: string) {
         this.set[k] = v
       },
-      addEventListener(name, fn) {
+      addEventListener(name: string, fn: (e: KeyEvent) => void) {
         heard[name] = fn
       },
     }
-  globalThis.document = { createElement: (tag) => Object.assign(line, { tag }) }
-  globalThis.window = { OWA }
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: (tag: string) => Object.assign(line, { tag }) },
+  })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { OWA } })
   createMaker()
   return {
     line,
-    send(name, data = {}) {
+    send(name: string, data: Partial<KeyEvent> = {}) {
       const e = {
         kept: false,
         stopped: false,
@@ -43,8 +53,8 @@ function page(OWA) {
   }
 }
 test.afterEach(() => {
-  delete globalThis.document
-  delete globalThis.window
+  Reflect.deleteProperty(globalThis, 'document')
+  Reflect.deleteProperty(globalThis, 'window')
 })
 
 test('the credit names Mergestorm and links to it in a new tab', () => {
@@ -64,14 +74,15 @@ test('the credit stands on the title and is out of reach as soon as the title le
   assert.match(title, /s\.went = \(\) => \{ maker\.inert = true/)
 })
 test('on Open Web Arcade the site opens the link, everywhere else the browser does', () => {
-  const opened = [],
+  const opened: string[] = [],
     there = page({ open: (url) => opened.push(url) })
   assert.ok(there.send('click').kept)
   assert.deepEqual(opened, [LINK])
   for (const site of [undefined, {}]) assert.ok(!page(site).send('click').kept)
 })
 test('Enter and Space on the credit never reach the menu, all other keys do', () => {
-  const { send } = page()
+  const target = page(),
+    send = target.send.bind(target)
   for (const code of ['Enter', 'NumpadEnter']) {
     const e = send('keydown', { code })
     assert.ok(e.stopped && !e.kept, 'the browser follows the link')

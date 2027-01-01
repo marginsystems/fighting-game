@@ -70,10 +70,14 @@ The controller chooses an arena and the stage supplies the available machinery. 
 
 Combat and drawing now share the scalar clamp. Interpolation, easing and vector mixing live in the math library. A clamped smooth step, a cubic ease and a quintic curve still have separate names because they differ outside the unit interval or have different endpoint derivatives.
 
+## Tests and development
+
+Several test doubles relied on values that the game never receives. The audio fixture now includes the pack's synchronization marker. Flow, recorded motion and skill cases are grouped by the behavior they cover. Helpers shared by suites live outside their test entry points. The replay checks still pin the original tables and button traces.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Tests, development tools and release scripts need the same checks as the runtime.
+Development tools and release scripts need the same checks as the runtime.

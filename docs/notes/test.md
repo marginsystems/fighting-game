@@ -110,6 +110,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## test/cup.test.ts
 
+- Let the test runner finish connecting its own output before counting listeners. Each table starts five workers. They forward their own output with backpressure so they do not each install a set of pipe listeners on the test runner. Check both immediately after launch and after all results arrive.
+
 - The tournament: 2000 matches at equal level with each of the two tables of numbers, half of them with swapped sides. Neither fighter may win more than 55 percent.
 - 400 matches of two equals scatter by 2.5 percent: one level alone may be three times that away from the middle. The seeds are fixed, so the answer is always the same
 - `LEVELS`: all levels play at the same time. No match is played twice
@@ -397,9 +399,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## test/patches.test.ts
 
-- On a phone only what lies in a picture, or throws a shadow into it, is sent to the card (src/view/patches.ts), and never less than that.
-- `hall`: a hall: heaps of small triangles that stand all over the place, one heap after the other in the list
-- `card`: a card that only writes down what it is told to draw, and the least of three.js around it
+- On phones the renderer must keep everything visible to the camera and everything that casts a shadow into the picture. See [patch selection](../../src/view/patches.ts).
+- `hall` lays out clusters of small triangles. `card` records what the renderer would send to the graphics card.
 
 ## test/people.ts
 
@@ -412,7 +413,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## test/rate.test.ts
 
-- What the settings say about the frame rate of the last fight (src/game/rate.ts).
+- The settings page reports the frame rate of the last fight using [the rate tracker](../../src/game/rate.ts).
 
 ## test/remix.test.ts
 
@@ -453,6 +454,14 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `search`: x: where the attacker stands, meter: bars, wide: how many states are kept, deep: moves in a row at most returns { damage, hits, route } of the most damage and of the most hits
 - `search.count`: press, then wait for the next moment to decide
 - `search.seen`: keep the strongest and the longest, drop states that look the same
+
+## test/ring.ts
+
+- `until` checks the condition before taking a step. An event on the final allowed step succeeds. An unmet condition must fail before the helper can advance another step.
+
+## test/skills-view.test.ts
+
+- A replay can hide a body. When that override ends the body returns. If an entrance hides it separately, the effects update must leave it hidden and turn off its shadow.
 
 ## test/skills.test.ts
 
@@ -555,6 +564,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `table`: screens: false is an interface that only knows its first calls and has no screens yet. ui.open is the screen that lies over the game, as in src/ui/index.ts camera: the real one, otherwise nothing moves. touch: a phone
 - `table.enter`: through the title and the choice into a fight. Online there is no choice, one walks in with the own fighter
 - `table.friend`: the way to a private room: into the open world, and from its pause to the lobby
+
+## test/takes-recovery.test.ts
+
+- During a bounce the landing pose stays near the end of the flight. A new hit changes the hit count, so the next flight leaves that final part of the pose.
 
 ## test/takes.test.ts
 

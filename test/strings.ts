@@ -1,47 +1,60 @@
-// @ts-nocheck
+import type { MatchOptions } from '../src/sim/types.ts'
+import { createEvents, type Sender, type HeardEvent } from '../src/events.ts'
 import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
 import { FIGHTERS, STYLE } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
 
-const other = (who) => (STYLE[who] === 'mako' ? 'sable' : 'mako')
+interface Result {
+  ok: boolean
+  landed: (string | null | undefined)[]
+  damage: number
+  bars: number
+}
+interface Room extends Result {
+  waits: number[]
+  room: number[]
+}
+interface PlayOptions {
+  gap?: number
+  from?: number
+  meter?: number
+  rules?: MatchOptions
+  hear?: Sender['send']
+}
+const other = (who: string) => (STYLE[who] === 'mako' ? 'sable' : 'mako')
 export function play(
-  who,
-  ids,
-  waits,
+  who: string,
+  ids: readonly string[],
+  waits: readonly number[],
   {
     gap = ids[0][0] === 'j' ? 2.1 : ids[0][0] === 'S' ? (FIGHTERS[who].moves.S.step ? 1.3 : 1.8) : 0.85,
     from = 0,
     meter = ids.includes('T') ? 3 : 2,
     rules = {},
     hear,
-  } = {},
-) {
-  const clip = (id) => FIGHTERS[who].moves[id].clip,
+  }: PlayOptions = {},
+): Result {
+  const clip = (id: string) => FIGHTERS[who].moves[id].clip,
     leap = ids[0][0] === 'j',
-    landed = []
+    landed: (string | null | undefined)[] = []
   let t = 0,
     last = -1,
     hits = 0,
     broke = false,
     damage = 0
-  const m = new Match(
-    who,
-    other(who),
-    {
-      send(n, d) {
-        hear?.(n, d)
-        if (n === 'hit' && d.by === 0 && !d.scene) {
-          if (hits && d.combo <= hits) broke = true
-          hits = d.combo
-          last = t
-          const now = d.opener ? 'T' : d.move === 'shot' ? (d.source ?? 'S') : d.move
-          if (landed.at(-1) !== now) landed.push(now)
-        }
-      },
-    },
-    { training: true, ...rules },
-  )
+  const events = createEvents()
+  events.on('*', (...[d, n]: HeardEvent) => {
+    hear?.(n, d)
+    if (n === 'hit' && d.by === 0 && !d.scene) {
+      if (hits && d.combo <= hits) broke = true
+      hits = d.combo
+      last = t
+      const now = d.opener ? 'T' : d.move === 'shot' ? (d.source ?? 'S') : d.move
+      if (landed.at(-1) !== now) landed.push(now)
+    }
+  })
+  const m = new Match(who, other(who), events, { training: true, ...rules })
   m.heals = false
   m.start(1)
   m.fight()
@@ -53,8 +66,7 @@ export function play(
   let i = 0,
     hold = 0,
     key = 0,
-    off = -1,
-    done = 0
+    off = -1
   for (; t < 480 && !broke; t++) {
     let k = 0
     if (leap && t < 3) k = IN.U | IN.R
@@ -81,7 +93,6 @@ export function play(
     } else if (t - last > 70 && !m.cinema) break
     m.step(k, 0)
     damage = Math.max(damage, p.comboDamage)
-    if (i === ids.length && !done) done = t
   }
   const want = ids.filter((x) => x !== '^').map(clip)
   return {
@@ -91,17 +102,12 @@ export function play(
     bars: Math.max(0, meter - Math.floor(p.meter)),
   }
 }
-export function rhythm(who, ids, o) {
+export function rhythm(who: string, ids: readonly string[], o?: PlayOptions): number[] | null {
   const tries = [2, 7, 12, 17, 22, 27, 32, 37]
-  let base = null
-  const go = (w) => {
-    if (base) return
+  const go = (w: number[]): number[] | null => {
     const i = w.length
-    if (i && ids[i - 1] !== '^' && !play(who, ids.slice(0, i), w, o).ok) return
-    if (i === ids.length) {
-      base = w
-      return
-    }
+    if (i && ids[i - 1] !== '^' && !play(who, ids.slice(0, i), w, o).ok) return null
+    if (i === ids.length) return w
     for (const d of i === 0
       ? ids[0][0] === 'j'
         ? [14, 18, 22, 24, 26, 28, 30, 32]
@@ -110,13 +116,15 @@ export function rhythm(who, ids, o) {
         ? [2]
         : ids[i - 1] === '^'
           ? [0, 4, 8, 12, 16]
-          : tries)
-      go([...w, d])
+          : tries) {
+      const found = go([...w, d])
+      if (found) return found
+    }
+    return null
   }
-  go([])
-  return base
+  return go([])
 }
-export function room(who, ids, o) {
+export function room(who: string, ids: readonly string[], o?: PlayOptions): Room | null {
   const base = rhythm(who, ids, o)
   if (!base) return null
   return {

@@ -1,4 +1,9 @@
-// @ts-nocheck
+import type { Vec3 } from '../src/math.ts'
+import type { Rig } from '../src/anim/rig.ts'
+import type { Fighter } from '../src/sim/fighter.ts'
+import { present } from './present.ts'
+import { createEvents } from '../src/events.ts'
+import { clamp } from '../src/math.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { reachOf } from '../src/sim/motion.ts'
@@ -13,9 +18,12 @@ import * as SABLE from '../src/anim/sable.ts'
 import * as SK from '../src/fighter/sable/skeleton.ts'
 import * as MK from '../src/fighter/mako/skeleton.ts'
 
-const art = (m) => Object.values(m).find((x) => x?.bones && x?.index),
-  PARTS = { sable: [art(SK), SABLE], mako: [art(MK), MAKO] }
-const BODY = [
+const PARTS: Record<string, ConstructorParameters<typeof Animator>> = {
+  sable: [SK.skeleton, SABLE],
+  mako: [MK.skeleton, MAKO],
+}
+type Capsule = [from: number[], to: number[], radius: number]
+const BODY: [string, string, number][] = [
   ['neck', 'chest', 0.13],
   ['chest', 'waist', 0.13],
   ['waist', 'root', 0.13],
@@ -34,36 +42,31 @@ const LIMBS = [
   ['shinR', 'footR', 'toeR'],
   ['shinL', 'footL', 'toeL'],
 ]
-const flat = (rig, f) => (name, off) => {
-  const p = off ? rig.at(name, off) : rig.p[rig.ix.get(name)]
+const flat = (rig: Rig, f: Fighter) => (name: string, off?: Vec3) => {
+  const p = rig.at(name, off)
   return [f.x + (p[0] - f.x * f.face) * f.face, p[1]]
 }
-const near = (p, a, b) => {
+const near = (p: number[], a: number[], b: number[]) => {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
     l = dx * dx + dy * dy,
-    t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0
+    t = l ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l, 0, 1) : 0
   return [Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t), a[0] + dx * t]
 }
 
-export function land(who, foe, id, gap) {
+function land(who: string, foe: string, id: string, gap: number) {
   let hits = 0
-  const m = new Match(
-    who,
-    foe,
-    {
-      send: (k, e) => {
-        if (k === 'hit' && e.by === 0 && e.move !== 'shot') hits++
-      },
-    },
-    { training: true, ...FREE_RULES },
-  )
+  const events = createEvents()
+  events.on('hit', (e) => {
+    if (e.by === 0 && e.move !== 'shot') hits++
+  })
+  const m = new Match(who, foe, events, { training: true, ...FREE_RULES })
   m.start(1)
   m.fight()
   const [p, q] = m.f,
     out = []
   const cast = m.f.map((f) => ({ who: f.who, anim: new Animator(...PARTS[f.who]), clock: 0, cycle: 0, face: f.face }))
-  const step = (keys) => {
+  const step = (keys: number) => {
     m.step(keys, 0)
     cast.forEach((h, i) => {
       const f = m.f[i]
@@ -81,12 +84,14 @@ export function land(who, foe, id, gap) {
     step(t < 2 ? keysOf(id, p.face) : 0)
     if (hits === seen) continue
     seen = hits
-    const h = (list || p.def.hits)[p.hitDone - 1],
+    const active = list ?? p.def?.hits
+    assert.ok(active)
+    const h = active[p.hitDone - 1],
       want = reachOf(h, q),
-      most = h.box[2] + q.d.front + NEAR
+      most = h.box[2] + present(q.d.front) + NEAR
     while (m.stop > 1) step(0)
     const over = Math.sign(q.x - p.x),
-      side = (f) => (n, off) => {
+      side = (f: Fighter) => (n: string, off?: Vec3) => {
         const [x, y] = flat(cast[f.side].anim.rig, f)(n, off)
         return [x * over, y]
       }
@@ -94,7 +99,10 @@ export function land(who, foe, id, gap) {
       b = side(q),
       thick = foe === 'mako' ? 1.35 : 1,
       limb = LIMBS.map((l) => l.map((n) => a(n))).sort((x, y) => y[2][0] - x[2][0])[0],
-      all = [...BODY.map(([x, y, r]) => [b(x), b(y), r * thick]), [b('head'), b('head', [0.02, 0.14, 0]), 0.1 * thick]]
+      all: Capsule[] = [
+        ...BODY.map(([x, y, r]): Capsule => [b(x), b(y), r * thick]),
+        [b('head'), b('head', [0.02, 0.14, 0]), 0.1 * thick],
+      ]
     let air = 9,
       past = 0
     for (const [x, y, r] of all)
@@ -118,7 +126,7 @@ for (const who of ['sable', 'mako'])
     for (const foe of ['sable', 'mako'])
       for (const [id, d] of Object.entries(FREE[who].moves)) {
         if (!d.hits.length || d.air || d.rise || d.hits[0].fit === 0) continue
-        const edge = Math.max(...d.hits.map((h) => h.box[2])) + (d.step || 0) + FREE[foe].front + 0.1
+        const edge = Math.max(...d.hits.map((h) => h.box[2])) + (d.step || 0) + present(FREE[foe].front) + 0.1
         for (const gap of [0.8, 1.1, Math.min(edge, 2)]) {
           const list = land(who, foe, id, gap)
           assert.ok(list.length, `${who} ${id} does not reach ${foe} from ${gap.toFixed(2)}`)
@@ -140,7 +148,7 @@ for (const who of ['sable', 'mako'])
   })
 test('in the corner the attacker gives way, and nobody leaves the stage', () => {
   for (const who of ['sable', 'mako']) {
-    const m = new Match(who, 'sable', { send() {} }, { training: true, ...FREE_RULES })
+    const m = new Match(who, 'sable', createEvents(), { training: true, ...FREE_RULES })
     m.start(1)
     m.fight()
     const [p, q] = m.f
@@ -150,7 +158,7 @@ test('in the corner the attacker gives way, and nobody leaves the stage', () => 
       inside = () =>
         assert.ok(
           m.f.every((f) => Math.abs(f.x) <= EDGE + 0.0001),
-          `${who} drives somebody off the stage: ${m.f.map((f) => f.x.toFixed(2))}`,
+          `${who} drives somebody off the stage: ${m.f.map((f) => f.x.toFixed(2)).join(',')}`,
         )
     m.step(keysOf('A', p.face), 0)
     let n = 0
@@ -166,7 +174,7 @@ test('in the corner the attacker gives way, and nobody leaves the stage', () => 
     assert.ok(Math.abs(q.x - p.x - reachOf(h, q)) < 0.03, `${who} stands ${(q.x - p.x).toFixed(2)} away`)
     assert.ok(
       q.x > EDGE - 0.01 && p.x < EDGE - 0.75,
-      `${who} pushes instead of giving way: ${m.f.map((f) => f.x.toFixed(2))}`,
+      `${who} pushes instead of giving way: ${m.f.map((f) => f.x.toFixed(2)).join(',')}`,
     )
   }
 })

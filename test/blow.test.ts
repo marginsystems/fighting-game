@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { Vec3 } from '../src/math.ts'
+import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Weight, Jolt, effort, mark, strikes } from '../ranger/blow.ts'
@@ -12,7 +13,7 @@ import { CLIPS } from '../src/anim/sable.ts'
 
 const kit = FIGHTERS.ranger.moves,
   punches = Object.entries(kit).filter(([, d]) => d.hand && d.hits.length)
-const JOINTS = {
+const JOINTS: Record<string, Vec3> = {
   Hips: [0, 0.95, 0],
   Spine1: [0, 1.16, 0],
   Neck: [0, 1.42, 0],
@@ -22,7 +23,7 @@ const JOINTS = {
 for (const [s, z] of [
   ['Left', -1],
   ['Right', 1],
-])
+] as const)
   Object.assign(JOINTS, {
     [s + 'Shoulder']: [0, 1.38, 0.05 * z],
     [s + 'Arm']: [0, 1.38, 0.16 * z],
@@ -34,9 +35,12 @@ for (const [s, z] of [
     [s + 'Foot']: [0, 0.09, 0.11 * z],
     [s + 'ToeBase']: [0.13, 0.03, 0.11 * z],
   })
-const person = (change = {}) => {
+const person = (change: Record<string, Vec3> = {}) => {
   const names = Object.keys(JOINTS)
-  return new Balls({ index: new Map(names.map((n, i) => [n, i])), P: names.map((n) => [...(change[n] || JOINTS[n])]) })
+  return new Balls({
+    index: new Map(names.map((n, i) => [n, i])),
+    P: names.map<Vec3>((n) => [...(change[n] || JOINTS[n])]),
+  })
 }
 
 test('every punch is fully behind the fist at contact and gone before she is free', () => {
@@ -54,7 +58,7 @@ test('every punch is fully behind the fist at contact and gone before she is fre
 
 test('the body leans into a jab at contact, presses on in the freeze and rests afterwards', () => {
   const w = new Weight(),
-    f = { state: 'attack', def: kit.A, count: 5 },
+    f = { state: 'attack', def: kit.A, count: 5 } as const,
     at = kit.A.hits[0].from
   for (let t = 0; t <= at; t++) w.step(f, t, 1, 0)
   const hit = { ...w.now }
@@ -63,7 +67,7 @@ test('the body leans into a jab at contact, presses on in the freeze and rests a
   assert.ok(w.now.yaw < hit.yaw && w.now.lean > hit.lean)
   for (let t = at + 1; t <= kit.A.total; t++) w.step(f, t, 1, 0)
   for (let i = 0; i < 12; i++) w.step({ state: 'idle', count: 6 }, 0, 1, 0)
-  for (const k of ['yaw', 'lean', 'x', 'y', 'L']) assert.ok(Math.abs(w.now[k]) < 1e-3, k)
+  for (const k of ['yaw', 'lean', 'x', 'y', 'L'] as const) assert.ok(Math.abs(w.now[k]) < 1e-3, k)
 })
 
 test('one punch runs into the next without throwing a hand', () => {
@@ -75,35 +79,36 @@ test('one punch runs into the next without throwing a hand', () => {
   ]) {
     const w = new Weight()
     let last = { ...w.now }
-    const go = (f, to) => {
+    const go = (f: Parameters<Weight['step']>[0], to: number) => {
       for (let t = 0; t <= to; t++) {
         w.step(f, t, 1, 0)
-        for (const k of ['ownL', 'ownR'])
+        for (const k of ['ownL', 'ownR'] as const)
           assert.ok(Math.abs(w.now[k] - last[k]) < 0.45 && w.now[k] >= 0 && w.now[k] <= 1, `${one} ${two} ${k} at ${t}`)
-        for (const k of ['sweepL', 'sweepR']) assert.ok(Math.abs(w.now[k] - last[k]) < 14, `${one} ${two} ${k} at ${t}`)
+        for (const k of ['sweepL', 'sweepR'] as const)
+          assert.ok(Math.abs(w.now[k] - last[k]) < 14, `${one} ${two} ${k} at ${t}`)
         last = { ...w.now }
       }
     }
     go({ state: 'attack', def: kit[one], count: 1 }, kit[one].hits[0].from + 9)
     go({ state: 'attack', def: kit[two], count: 2 }, kit[two].hits[0].from)
     const side = w.now.ownL > w.now.ownR ? 'L' : 'R'
-    assert.ok(w.now['own' + side] > 0.99 && w.now[side] > -1e-6, `${two} does not lead its own fist`)
+    assert.ok(w.now[`own${side}`] > 0.99 && w.now[side] > -1e-6, `${two} does not lead its own fist`)
   }
 })
 
 test('a fist ends on the head, a blocked one on the arms, a body blow on the belly', () => {
   for (const dir of [1, -1]) {
     const foe = person().put(0.8 * dir, -dir),
-      f = (id) => ({ state: 'attack', def: kit[id], face: dir })
-    const head = mark(foe, dir, f('A'), 1.5, 0, false),
+      f = (id: string) => ({ state: 'attack', def: kit[id], face: dir })
+    const head = present(mark(foe, dir, f('A'), 1.5, 0, false)),
       far = Math.hypot(head[0] - foe.xyz[0], head[1] - foe.xyz[1], head[2] - foe.xyz[2])
     assert.ok(far < foe.xyz[3] + 0.005 && far > foe.xyz[3] - 0.03, `${far} from the middle of the head`)
     assert.ok((foe.xyz[0] - head[0]) * dir > 0, 'on the side she strikes from')
-    const arms = mark(foe, dir, f('A'), 1.4, -0.07, true)
+    const arms = present(mark(foe, dir, f('A'), 1.4, -0.07, true))
     assert.ok((head[0] - arms[0]) * dir > 0.15, 'the guard is in front of the face')
     const belly = mark(foe, dir, f('dA'), 1.1, 0, false)
     assert.ok(belly && Math.abs(belly[1] - 1.1) < 0.02 && (foe.xyz[0] - belly[0]) * dir > 0.05)
-    const chin = mark(foe, dir, f('dC'), 1.45, 0, false)
+    const chin = present(mark(foe, dir, f('dC'), 1.45, 0, false))
     assert.ok(chin[1] < foe.xyz[1])
   }
   assert.deepEqual(strikes({ state: 'attack', def: kit.B }), ['RightHand', 'RightForeArm'])
@@ -150,33 +155,38 @@ test('a blow throws her at once, a second one adds without end to nothing, and s
 
 test('she sinks on the way down and arrives where lying begins', () => {
   const lie = CLIPS.down.keys[0][1]
+  assert.ok('root' in lie && 'tip' in lie)
   for (const [name, { keys }] of Object.entries(FALLS)) {
-    const roots = keys.map(([, d]) => d.root[1]),
-      tips = keys.map(([, d]) => d.tip)
+    const roots = keys.map(([, d]) => present(d.root)[1]),
+      tips = keys.map(([, d]) => present(d.tip))
     for (let i = 1; i < keys.length; i++) assert.ok(roots[i] < roots[i - 1] && tips[i] < tips[i - 1], name)
-    assert.ok(Math.abs(roots.at(-1) - lie.root[1]) < 0.05 && Math.abs(tips.at(-1) - lie.tip) < 8, name)
-    assert.equal(keys.at(-1)[0], 100)
+    assert.ok(
+      Math.abs(present(roots.at(-1)) - lie.root[1]) < 0.05 && Math.abs(present(tips.at(-1)) - lie.tip) < 8,
+      name,
+    )
+    assert.equal(present(keys.at(-1))[0], 100)
   }
-  assert.deepEqual([{ kick: true, spun: true }, { spun: true }, { vy0: 3.8 }, { vy0: 6.75 }].map(fallOf), [
-    'floatDown',
-    'floatSpin',
-    'floatTrip',
-    'float',
-  ])
-  for (const name of ['hitHigh2', 'hitMid2'])
+  assert.deepEqual(
+    [{ kick: true, spun: true }, { spun: true }, { vy0: 3.8 }, { vy0: 6.75 }].map((f) =>
+      fallOf({ kick: f.kick ?? false, spun: f.spun ?? false, vy0: f.vy0 ?? 0 }),
+    ),
+    ['floatDown', 'floatSpin', 'floatTrip', 'float'],
+  )
+  for (const name of ['hitHigh2', 'hitMid2'] as const)
     assert.deepEqual(
-      REACTIONS[name].keys.at(-1)[1],
-      REACTIONS.hitHigh.keys.at(-1)[1],
+      present(REACTIONS[name].keys.at(-1))[1],
+      present(REACTIONS.hitHigh.keys.at(-1))[1],
       'every reaction ends in her guard',
     )
 })
 
 test('a blow from too close makes its room before the contact', () => {
   for (const side of [0, 1]) {
-    const m = new Match(...(side ? ['mako', 'ranger'] : ['ranger', 'mako']), { send() {} }, {})
+    const m = new Match(side ? 'mako' : 'ranger', side ? 'ranger' : 'mako', { send() {} }, {})
     m.start()
     m.fight()
-    const cast = [0, 1].map(() => ({
+    const cast = [0, 1].map((i) => ({
+      face: i ? -1 : 1,
       anim: { clips: {} },
       balls: person(),
       strikes: () => ['LeftHand', 'LeftForeArm'],
@@ -193,7 +203,7 @@ test('a blow from too close makes its room before the contact', () => {
     let before = 0,
       most = 0
     for (let t = 0; t < 30 && !f.landed; t++) {
-      m.step(...(side ? [0, t ? 0 : IN.A] : [t ? 0 : IN.A, 0]))
+      m.step(side || t ? 0 : IN.A, !side || t ? 0 : IN.A)
       if (f.landed) break
       apart.solve(
         m.f.map((q) => q.x),

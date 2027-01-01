@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { declared, listed, strip, type Note } from '../tools/typescript/notes.ts'
+import { declared, listed, strip, type Note } from './notes.ts'
 
 const read = (code: string): { notes: string[]; code: string } => {
   const notes: Note[] = []
