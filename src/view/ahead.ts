@@ -36,6 +36,13 @@ interface Linker<P> {
   deleteProgram(program: P | null): void
 }
 type Delay = (run: () => void, ms: number) => void
+interface Debt {
+  geometry: THREE.BufferGeometry
+  material: Material
+  object: Object3D
+  group: unknown
+  at: string
+}
 
 export class Turns<P = WebGLProgram> {
   room = Infinity
@@ -109,6 +116,26 @@ function active(gl: AheadRenderer, material: Material): object | null {
   return isRecord(properties) && isRecord(properties.currentProgram) ? properties.currentProgram : null
 }
 
+function format(gl: Pick<AheadRenderer, 'getRenderTarget'>): string {
+  const t = gl.getRenderTarget()
+  return t ? [t.textures.length, t.texture.format, t.texture.type, t.samples].join() : ''
+}
+function something(geometry: THREE.BufferGeometry, object: Object3D): () => void {
+  const range = geometry.drawRange.count,
+    many = geometry instanceof THREE.InstancedBufferGeometry ? geometry : null,
+    each = object instanceof THREE.InstancedMesh ? object : null,
+    copies = many?.instanceCount ?? 0,
+    count = each?.count ?? 0
+  if (!range) geometry.drawRange.count = 3
+  if (many && !copies) many.instanceCount = 1
+  if (each && !count) each.count = 1
+  return () => {
+    geometry.drawRange.count = range
+    if (many) many.instanceCount = copies
+    if (each) each.count = count
+  }
+}
+
 export class Ahead {
   declare readonly gl: AheadRenderer
   declare d3d: boolean
@@ -117,6 +144,7 @@ export class Ahead {
   declare turns: Turns | null
   declare dot: Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   behind = 0
+  debts: Debt[] = []
   whole = new WeakMap<THREE.BufferAttribute, THREE.BufferAttribute>()
   seen = new WeakMap<Material, Set<string>>()
   drawn = new WeakMap<object, Set<string>>()
@@ -179,7 +207,7 @@ export class Ahead {
       for (const o of all.splice(0)) o.frustumCulled = true
     }
   }
-  async dry<T>(draw: () => T | Promise<T>): Promise<T> {
+  async dry<T>(draw: () => T | Promise<T>, noted?: () => boolean): Promise<T> {
     if (this.on) return draw()
     const { gl, dot, box, seen } = this,
       real = gl.renderBufferDirect,
@@ -197,7 +225,7 @@ export class Ahead {
         state = ''
       }
     }
-    gl.renderBufferDirect = (cam, scene, geometry, material, object) => {
+    gl.renderBufferDirect = (cam, scene, geometry, material, object, group: unknown) => {
       if (this.d3d) this.decimals(geometry)
       const cuts = `${scene ? 1 : 0} ${gl.clippingPlanes.length} ${material.clippingPlanes?.length || 0} ${material.clipShadows}`
       if (cuts !== state) {
@@ -226,6 +254,8 @@ export class Ahead {
       box.children = [object]
       try {
         gl.compile(box, cam, target)
+        if (scene && !(material instanceof THREE.MeshPhysicalMaterial) && noted?.())
+          this.debts.push({ geometry, material, object, group, at: format(gl) })
       } finally {
         object.material = own
         object.children = kids
@@ -294,6 +324,35 @@ export class Ahead {
     if (!ways) this.drawn.set(p, (ways = new Set()))
     ways.add(way)
     return true
+  }
+  owes({ material }: Debt): boolean {
+    const own: unknown = this.gl.properties.get(material),
+      all = isRecord(own) && own.programs instanceof Map ? Array.from<unknown>(own.programs.values()) : []
+    return all.some((p) => isRecord(p) && !this.used(p, material))
+  }
+  pay(draw: () => void): boolean {
+    const { gl, debts } = this,
+      real = gl.renderBufferDirect
+    let debt = debts.shift()
+    while (debt && !this.owes(debt)) debt = debts.shift()
+    if (!debt) return false
+    const { geometry, material, object, group, at } = debt,
+      back = something(geometry, object)
+    let paid = false
+    gl.renderBufferDirect = (cam, scene) => {
+      if (paid || !scene || format(gl) !== at) return
+      paid = true
+      real.call(gl, cam, scene, geometry, material, object, group)
+    }
+    try {
+      draw()
+    } finally {
+      gl.renderBufferDirect = real
+      back()
+    }
+    const p = paid && active(gl, material)
+    if (p) this.used(p, material, true)
+    return paid
   }
   met(scene: Object3D): void {
     scene.traverseVisible((o) => {

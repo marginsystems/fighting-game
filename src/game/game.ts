@@ -250,7 +250,7 @@ export function createGame({
           world.render()
         },
         ahead = world.ahead,
-        dry = (f: () => void | Promise<void>) => safe(() => ahead?.dry(f))
+        dry = (f: () => void | Promise<void>, noted?: () => boolean) => safe(() => ahead?.dry(f, noted))
       let n = 0
       const effects = () => world.gl && world.fx.warm?.(world.gl, world.scene, world.director.cam),
         marks = () =>
@@ -284,14 +284,16 @@ export function createGame({
       await dry(marks)
       await dry(effects)
       said(0.07)
-      await dry(() =>
-        cinema.warm?.(match(), async (k: number) => {
-          draw()
-          if (++n % 6 === 0) {
-            said(0.07 + 0.05 * k)
-            await breath()
-          }
-        }),
+      await dry(
+        () =>
+          cinema.warm?.(match(), async (k: number) => {
+            draw()
+            if (++n % 6 === 0) {
+              said(0.07 + 0.05 * k)
+              await breath()
+            }
+          }),
+        () => !!brief && !!cinema.now(),
       )
       said(0.12)
       await room?.(0)
@@ -386,10 +388,10 @@ export function createGame({
         !still &&
         !flow.net &&
         !this.paused &&
-        ++quiet % 5 === 0 &&
+        ++quiet % (world.light ? 2 : 5) === 0 &&
         (flow.place === 'names' || (flow.place === 'fight' && m?.phase === 'between'))
       )
-        safe(() => world.kindle?.())
+        safe(() => world.kindle?.((draw) => !!cinema.blot?.(draw)))
       if (tired && this.flow?.place === 'title') {
         tired = false
         safe(() => ui.toast?.('Slow? Settings has a light picture', 4))?.catch((error: unknown) =>

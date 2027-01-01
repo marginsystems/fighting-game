@@ -685,3 +685,27 @@ test('a super gets its close-up with Dawn Mage in the ring too, and the body in 
   assert.equal(JUMPS.flash.keys.at(-1)?.[0], 33)
   assert.equal(cinema.has('win_sable'), false)
 })
+
+test('the black picture of a super can be drawn ahead, and leaves the scene as it was', () => {
+  const g = stage('cuts', 0, -0.6),
+    scene = g.cinema.now()?.world.scene,
+    seen: (string | undefined)[] = []
+  assert.ok(scene)
+  const { background, overrideMaterial } = scene
+  const done = g.cinema.blot(() => {
+    seen.push(scene.overrideMaterial?.name)
+    assert.equal(
+      g.cinema.blot(() => seen.push('twice')),
+      false,
+    )
+  })
+  assert.equal(done, true)
+  assert.throws(() =>
+    g.cinema.blot(() => {
+      throw new Error('lost')
+    }),
+  )
+  assert.deepEqual(seen, ['ink'])
+  assert.equal(scene.overrideMaterial, overrideMaterial)
+  assert.equal(scene.background, background)
+})

@@ -117,6 +117,7 @@ interface Projection {
   now(): Running | null
   play(id: string, side: number, m: Match): Promise<void>
   warm(m: Match, draw: (fraction: number) => void | Promise<void>, only?: string[] | null): Promise<void>
+  blot(draw: () => void): boolean
   settle(): void
   skip(): void
   stop(blendOut?: number): void
@@ -681,6 +682,16 @@ export function createCinema({
         world.reset?.(m)
       }
     },
+    blot(draw: () => void) {
+      if (before || !world.scene) return false
+      ink(true)
+      try {
+        draw()
+      } finally {
+        ink(false)
+      }
+      return true
+    },
     settle() {
       cancel()
       if (sharp && post) {
@@ -913,5 +924,5 @@ export function createCinema({
   return cinema
 }
 
-export type Cinema = Omit<Projection, 'clock' | 'warm' | 'scenes' | 'settle' | 'flashing'> &
-  Partial<Pick<Projection, 'clock' | 'warm' | 'scenes' | 'settle' | 'flashing'>>
+export type Cinema = Omit<Projection, 'clock' | 'warm' | 'scenes' | 'blot' | 'settle' | 'flashing'> &
+  Partial<Pick<Projection, 'clock' | 'warm' | 'scenes' | 'blot' | 'settle' | 'flashing'>>

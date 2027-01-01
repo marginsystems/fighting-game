@@ -244,6 +244,7 @@ The scene holds both actors through the final cut, even after the world reverses
   - a take with keys behind the end of the scene comes to rest on the floor
 - `createCinema.leap`: skipped: the scene runs to its last picture within one step, both bodies with it, so that everything that should have happened has happened. Nothing of it is heard, no sparks fly
 - `createCinema.play`: finishers, entrances and win poses. The promise is kept when the scene is over or skipped; the last picture then stays until stop()
+- `createCinema.blot`: the black picture of a super for one drawing, for whoever wants it ready before (view/dress.ts)
 - `createCinema.warm`: every scene once, a few of its pictures, drawn small and unseen, with everything its cues bring in: pieces, castings, machines. draw(share) draws one of them only: these and no others, when an arena comes in which they can be played for the first time
 - `createCinema.settle`: another arena comes: whatever still glides back is at home at once, so what its lens and its colours were is not taken for those of the next one
 - `createCinema.update`:

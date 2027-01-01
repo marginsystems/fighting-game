@@ -520,3 +520,67 @@ test('whoever wears the programs of a body can take over its way of mixing', () 
     assert.equal(double.transparent, false)
   }
 })
+
+test('what only a scene shows is noted in the dry run and drawn once, in the kind of target it belongs to', async () => {
+  const drops = new THREE.ShaderMaterial({ name: 'drops' }),
+    steel = new THREE.MeshStandardMaterial({ name: 'steel' }),
+    stone = new THREE.MeshStandardMaterial({ name: 'stone' }),
+    skin = new THREE.MeshPhysicalMaterial({ name: 'skin' }),
+    late = new THREE.ShaderMaterial({ name: 'late' }),
+    programs = new Map<THREE.Material, object>([drops, steel, stone, skin, late].map((m) => [m, {}])),
+    picture = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }),
+    shadow = new THREE.WebGLRenderTarget(8, 8),
+    many = new THREE.InstancedBufferGeometry(),
+    log: string[] = []
+  many.instanceCount = 0
+  let target = picture
+  const gl: AheadRenderer = {
+      ...renderer(),
+      properties: {
+        get(m) {
+          const p = programs.get(m)
+          return p && { currentProgram: p, programs: new Map([['', p]]) }
+        },
+      },
+      getRenderTarget: () => target,
+      renderBufferDirect(_cam, _scene, g, m) {
+        m.customProgramCacheKey()
+        const copies = g instanceof THREE.InstancedBufferGeometry ? ` x${g.instanceCount}` : ''
+        log.push(`${m.name}${copies} in ${target === picture ? 'picture' : 'shadow'}`)
+      },
+    },
+    ahead = new Ahead(gl),
+    put = (m: THREE.Material, g = new THREE.BufferGeometry()) =>
+      gl.renderBufferDirect(new THREE.Camera(), new THREE.Scene(), g, m, new THREE.Mesh(g, m), null),
+    all = () => {
+      put(drops, many)
+      for (const m of [steel, stone, skin]) put(m)
+    },
+    draw = () => {
+      for (target of [shadow, picture]) for (let i = 0; i < 3; i++) put(skin)
+    }
+  await new Ahead(gl).dry(all)
+  let scene = false
+  await ahead.dry(
+    () => {
+      put(skin)
+      scene = true
+      all()
+    },
+    () => scene,
+  )
+  assert.deepEqual(log, [])
+  assert.equal(ahead.debts.length, 3, 'a body is no matter of a scene')
+  ahead.used(programs.get(stone) ?? {}, stone, true)
+  assert.equal(ahead.pay(draw), true)
+  assert.deepEqual(log, ['drops x1 in picture'])
+  assert.equal(many.instanceCount, 0)
+  assert.equal(ahead.pay(draw), true)
+  assert.deepEqual(log.slice(1), ['steel in picture'])
+  assert.equal(ahead.pay(draw), false, 'the stone has been on the screen already')
+  assert.equal(log.length, 2)
+  ahead.debts.push({ geometry: many, material: late, object: new THREE.Mesh(), group: null, at: 'elsewhere' })
+  assert.equal(ahead.pay(draw), false, 'no target of its kind in this picture')
+  assert.equal(log.length, 2)
+  assert.equal(ahead.used(programs.get(late) ?? {}, late), false, 'and it does not count as drawn')
+})

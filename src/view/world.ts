@@ -7,7 +7,7 @@ import type { CameraTarget } from './camera.ts'
 import type { RenderOptions } from './post.ts'
 import type { Guests } from './guests.ts'
 import { pictures } from './resources.ts'
-import { createDressing } from './dress.ts'
+import { createDressing, type Black } from './dress.ts'
 import { isMageFrame } from './replay.ts'
 import { isRecord } from '../data.ts'
 import type { SceneOverrides } from '../cinema/overrides.ts'
@@ -85,7 +85,7 @@ export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'h
   skills: Skills
   roster: string[]
   harden(): Promise<void>
-  kindle(): boolean
+  kindle(black?: Black): boolean
   melt(seconds?: number): void
   arrive(id: string, wanted?: () => boolean, said?: (fraction: number) => void): Promise<Stage | null>
   enter(next: Stage, id: string): void

@@ -7,10 +7,12 @@ import { leaves } from './skills.ts'
 import { pictures } from './resources.ts'
 
 type Rest = () => Promise<void>
+export type Black = (draw: () => void) => boolean
 type Wearing = FighterBody & { craft: NonNullable<FighterBody['craft']> }
 interface DressingWorld extends Pick<World, 'cast' | 'scene' | 'room' | 'laying' | 'awaited'> {
   gl: THREE.WebGLRenderer
-  ahead: Pick<World['ahead'], 'dry' | 'ready' | 'rush' | 'met' | 'some' | 'behind' | 'only'>
+  ahead: Pick<World['ahead'], 'dry' | 'ready' | 'rush' | 'met' | 'some' | 'behind' | 'only'> &
+    Partial<Pick<World['ahead'], 'debts' | 'pay'>>
   director: Pick<World['director'], 'cam'>
   stage: Pick<World['stage'], 'ground'>
   fx: Pick<World['fx'], 'warp'>
@@ -30,7 +32,7 @@ interface Waiting {
 interface Dressing {
   dress(this: void, bodies: DressBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
   harden(this: void): Promise<void>
-  kindle(this: void): boolean
+  kindle(this: void, black?: Black): boolean
   beforeRender(draw: (real: number) => void): void
   dispose(): void
 }
@@ -242,21 +244,47 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
     }
     if (fine) void harden().catch(warn)
   }
-  let lit: FighterBody | null = null
-  function kindle() {
+  let lit: FighterBody | null = null,
+    known = false
+  const inked = new WeakSet<FighterBody>()
+  function played(draw: () => void, black?: Black) {
+    const { ahead, cast, scene } = current()
+    try {
+      if (ahead.debts?.length) {
+        if (!known) ahead.met(scene)
+        known = true
+        if (ahead.pay?.(draw)) return true
+      }
+      if (!black || cast.every((h) => inked.has(h.body))) return false
+      if (!black(draw)) return false
+      for (const h of cast) inked.add(h.body)
+      return true
+    } catch (e) {
+      ahead.debts?.splice(0)
+      for (const h of cast) inked.add(h.body)
+      console.warn('a scene will stop for a moment:', e)
+      return false
+    }
+  }
+  function kindle(black?: Black) {
     const world = current(),
-      { cast, gl, post, scene, director, fx } = world
+      { cast, gl, post, scene, director, fx, ahead } = world
+    if (over || cast.some((h) => 'fire' in h.body && h.body.fire.on)) return false
+    const old = gl.getRenderTarget(),
+      nook = tiny(),
+      draw = () =>
+        post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: nook }),
+      first = played(draw, black)
+    gl.setRenderTarget(old)
+    if (first) return true
     const b = cast
       .map((h) => h.body)
       .find((b) => !b.kindled && 'inside' in b && !DEEP.some((k) => building(effect(b, k))))
-    if (!b || over || cast.some((h) => 'fire' in h.body && h.body.fire.on)) return false
-    const { ahead } = world,
-      old = gl.getRenderTarget()
+    if (!b) return false
     if (lit !== b) {
       lit = b
       ahead.met(scene)
     }
-    const nook = tiny()
     let behind = 0
     try {
       for (const part of DEEP) {
@@ -264,14 +292,7 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
         if (!layer) continue
         layer.warm(true)
         try {
-          if (
-            ahead.some(
-              () =>
-                post.render(scene, director.cam, { ground: world.stage.ground, warp: fx.warp, real: 0, target: nook }),
-              1,
-            )
-          )
-            return true
+          if (ahead.some(draw, 1)) return true
           behind += ahead.behind
         } finally {
           layer.warm(false)

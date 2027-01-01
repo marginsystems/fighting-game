@@ -19,32 +19,34 @@ function preview() {
   })
 }
 
+const bare = () => ({
+  room: 2,
+  laying: 0,
+  awaited: false,
+  scene: new THREE.Scene(),
+  director: { cam: new THREE.PerspectiveCamera() },
+  stage: { ground: null },
+  fx: { warp: new THREE.Group() },
+  post: { motion: null, render() {} },
+  gl: preview(),
+  cast: [],
+  skills: { statue: [] },
+  ahead: {
+    dry: async <T>(draw: () => T | Promise<T>) => draw(),
+    ready: async () => {},
+    rush: <T>(draw: () => T) => draw(),
+    met() {},
+    some: () => 0,
+    behind: 0,
+    only() {},
+  },
+})
+
 test('the look inside a body waits while somebody else has been chosen and is not there yet', async () => {
   const asked: string[] = [],
     warmed: boolean[] = [],
     room = () => new THREE.WebGLRenderTarget(8, 8),
-    world = {
-      room: 2,
-      laying: 0,
-      awaited: true,
-      scene: new THREE.Scene(),
-      director: { cam: new THREE.PerspectiveCamera() },
-      stage: { ground: null },
-      fx: { warp: new THREE.Group() },
-      post: { motion: null, render() {} },
-      gl: preview(),
-      cast: [],
-      skills: { statue: [] },
-      ahead: {
-        dry: async <T>(draw: () => T | Promise<T>) => draw(),
-        ready: async () => {},
-        rush: <T>(draw: () => T) => draw(),
-        met() {},
-        some: () => 0,
-        behind: 0,
-        only() {},
-      },
-    },
+    world = { ...bare(), awaited: true },
     body = {
       group: new THREE.Group(),
       update() {},
@@ -90,4 +92,35 @@ test('the surfaces of a body are drawn in stone one at a time, with ordinary pic
     apart<string>([])(() => assert.fail('nothing to draw')),
     true,
   )
+})
+
+test('on the names one surface of the scenes is drawn in a turn, and a broken one ends it', () => {
+  const left = [1, 2],
+    mesh = new THREE.Mesh(),
+    world = bare(),
+    debts = [{ geometry: mesh.geometry, material: new THREE.ShaderMaterial(), object: mesh, group: null, at: '' }],
+    { warn } = console,
+    dressing = createDressing(
+      () => ({
+        ...world,
+        ahead: {
+          ...world.ahead,
+          debts,
+          pay() {
+            if (!left.length) throw new Error('lost')
+            return !!left.pop()
+          },
+        },
+      }),
+      () => new THREE.WebGLRenderTarget(8, 8),
+    )
+  console.warn = () => {}
+  try {
+    assert.deepEqual([dressing.kindle(), dressing.kindle(), debts.length], [true, true, 1])
+    assert.equal(dressing.kindle(), false)
+    assert.equal(debts.length, 0)
+  } finally {
+    console.warn = warn
+    dressing.dispose()
+  }
 })
