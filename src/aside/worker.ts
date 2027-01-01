@@ -1,29 +1,24 @@
-import type { Answer, Asked } from './index.ts'
+import type { Asked } from './index.ts'
 import { distances } from './distances.ts'
-import { press, type Press } from './press.ts'
+import { press } from './press.ts'
 
-const JOBS = {
-  distances,
-  press(job: Press): Float32Array {
-    const steps = press(job)
+function run(task: Asked['task']): Float32Array {
+  if (task[0] === 'press') {
+    const steps = press(task[1])
     while (!steps.next().done);
-    return job.p
-  },
+    return task[1].p
+  }
+  const [, ...given] = task
+  return distances(...given)
 }
-export type Jobs = typeof JOBS
-
-const answer = (a: Answer, made?: Float32Array) => postMessage(a, { transfer: made ? [made.buffer] : [] })
 
 addEventListener('message', ({ data }: MessageEvent<Asked>) => {
-  const { id } = data
+  const { id, task } = data
   try {
-    const made =
-      data.job === 'press'
-        ? JOBS.press(...(data as Asked<'press'>).given)
-        : JOBS.distances(...(data as Asked<'distances'>).given)
-    answer({ id, made }, made)
+    const made = run(task)
+    postMessage({ id, made }, { transfer: [made.buffer] })
   } catch (e) {
-    answer({ id, error: String(e) })
+    postMessage({ id, error: String(e) })
   }
 })
-answer({ id: 0 })
+postMessage({ id: 0 })

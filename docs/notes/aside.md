@@ -10,11 +10,13 @@ What goes here: numbers in, numbers out. No document, no graphics card, no three
 
 - `createAside`: aside(job, ...given) gives a promise of the result, or of null when there is no second core: then whoever asked does it on their own. That happens where a browser has no workers, where a page is not allowed to start one, when its file does not arrive, when the job fails there, and when it breaks off in the middle. What is given is copied and not handed over, so it is still there then. late: ms after which nobody waits for a worker that does not come, silent: ms without an answer while somebody waits for one. The longest job takes one and a half seconds on a slow phone
 - `createAside.helping`: whether there is one. Work that the page has to do alone has its place later, in the wait for the card
+- `createAside.aside` keeps the job name and its arguments together. If the page cannot send a job, it stops the worker and releases everyone waiting. A reply for a finished job cannot extend the wait for another one.
+- `result` expects a finite float for every pixel of a letter or every coordinate of a bone. A wrong type, size or value sends that job back to the page before it can spoil a texture or a pose.
 - `aside`: the address of the worker has to stand there exactly like this, vite finds the file by it
 
 ## src/aside/worker.ts
 
-- The first message says that it is there. Results are handed over and not copied
+- The first message carries id zero. The worker transfers the buffer it made. The page still has the original inputs if it needs to repeat the work.
 
 ## src/aside/distances.ts
 

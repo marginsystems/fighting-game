@@ -1,4 +1,4 @@
-export function distances(alpha: ArrayLike<number>, w: number, h: number, soft: number) {
+export function distances(alpha: ArrayLike<number>, w: number, h: number, soft: number): Float32Array {
   const big = 1e20,
     out = new Float32Array(w * h),
     n = Math.max(w, h),

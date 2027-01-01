@@ -44,7 +44,7 @@ function cells(at: Float64Array | Float32Array, use: Int32Array | null) {
   }
   return { find, order }
 }
-export const side = (k: string) => bit(k)
+export const side = (k: string): number => bit(k)
 
 export function* press({
   p,

@@ -14,8 +14,8 @@ function helper() {
       postMessage: (a) => asked.push(a),
       terminate: () => w.ended++,
     },
-    say = (data: { id: number; made?: unknown; error?: string }) => w.onmessage?.({ data } as MessageEvent)
-  return { w, asked, say, fail: () => w.onerror?.({} as ErrorEvent) }
+    say = (data: unknown) => w.onmessage?.(new MessageEvent('message', { data }))
+  return { w, asked, say, fail: () => w.onerror?.(new Event('error')) }
 }
 
 test('each answer of the second core finds the one who asked, also out of order', async () => {
@@ -29,12 +29,13 @@ test('each answer of the second core finds the one who asked, also out of order'
   assert.equal(await a.helping(), true)
   await tick()
   assert.deepEqual(
-    h.asked.map((x) => x.job),
+    h.asked.map((x) => x.task[0]),
     ['distances', 'distances'],
   )
-  const [x, y] = h.asked
-  h.say({ id: y.id, made: 'second' })
-  assert.equal(await two, 'second')
+  const [x, y] = h.asked,
+    made = Float32Array.of(-1)
+  h.say({ id: y.id, made })
+  assert.equal(await two, made)
   const { warn } = console,
     told: unknown[] = []
   console.warn = (...x) => told.push(x.join(' '))
@@ -45,6 +46,47 @@ test('each answer of the second core finds the one who asked, also out of order'
     console.warn = warn
   }
   assert.match(String(told), /no ink/)
+})
+test('a broken message cannot supply a distance field or a fitted skeleton', async () => {
+  const h = helper(),
+    a = createAside(() => h.w),
+    ready = a.helping()
+  h.say({ id: 0 })
+  assert.equal(await ready, true)
+  for (const made of ['words', new Float32Array(2), Float32Array.of(NaN), Float32Array.of(Infinity)]) {
+    const work = a.aside('distances', [0, 0, 0, 0], 1, 1, 2)
+    await tick()
+    h.say({ id: h.asked[h.asked.length - 1].id, made })
+    assert.equal(await work, null)
+  }
+  const p = Float32Array.of(1, 2, 3),
+    work = a.aside('press', {
+      p,
+      nodes: [],
+      skin: new Float64Array(),
+      ways: new Float64Array(),
+      kin: new Int32Array(),
+      tall: 1,
+      mouth: [0, 1, 0],
+    })
+  await tick()
+  h.say({ id: h.asked[h.asked.length - 1].id, made: Float32Array.of(1, 2) })
+  assert.equal(await work, null)
+  assert.deepEqual(p, Float32Array.of(1, 2, 3))
+})
+test('a failed post releases every pending job and leaves later work on the page', async () => {
+  const h = helper(),
+    a = createAside(() => h.w),
+    first = a.aside('distances', [0, 0, 0, 0], 1, 1, 2)
+  h.say({ id: 0 })
+  await tick()
+  h.w.postMessage = () => {
+    throw new Error('cannot copy')
+  }
+  const second = a.aside('distances', [0, 0, 0, 0], 1, 1, 2)
+  assert.deepEqual(await Promise.all([first, second]), [null, null])
+  assert.equal(await a.helping(), false)
+  assert.equal(h.w.ended, 1)
 })
 test('without a second core everybody is told to do it alone, and nobody waits for ever', async () => {
   assert.equal(await helping(), false, 'here is no worker')
