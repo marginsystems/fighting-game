@@ -1,7 +1,9 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, CHOOSE, IN } from '../src/sim/match.ts'
+import { offerFinisher, typedKeys } from '../src/sim/ending.ts'
+import { Match } from '../src/sim/match.ts'
+import { CHOOSE, IN } from '../src/sim/limits.ts'
 import { FINISHERS } from '../src/sim/moves.ts'
 
 function prompt(side = 0, rules = { guidedFinish: true }) {
@@ -10,8 +12,8 @@ function prompt(side = 0, rules = { guidedFinish: true }) {
   m.winner = side
   m.f[side].trail.push(['down', m.beat])
   m.f[1 - side].go('daze', { beaten: true })
-  m.wake()
-  assert.deepEqual(m.typed(), [0, 0])
+  offerFinisher(m)
+  assert.deepEqual(typedKeys(m), [0, 0])
   const press = (key) => m.step(side ? 0 : key, side ? key : 0)
   const wait = (frames) => {
     for (let i = 0; i < frames; i++) press(0)
@@ -30,13 +32,13 @@ for (const side of [0, 1]) {
       const { m, press, wait, moves } = prompt(side)
       press(steps[0])
       wait(120)
-      assert.deepEqual(m.typed(), index ? [0, 1] : [1, 0])
+      assert.deepEqual(typedKeys(m), index ? [0, 1] : [1, 0])
       press(steps[1])
       wait(CHOOSE - m.p - 1)
-      assert.deepEqual(m.typed(), index ? [0, 2] : [2, 0])
+      assert.deepEqual(typedKeys(m), index ? [0, 2] : [2, 0])
       press(steps[2])
       assert.equal(m.finisher, moves[index].id)
-      assert.equal(m.typed()[index], 3)
+      assert.equal(typedKeys(m)[index], 3)
     }
   })
 }
@@ -45,12 +47,12 @@ test('a wrong direction breaks the command and a fresh suffix works', () => {
   const { m, press, wait } = prompt()
   press(IN.D)
   press(IN.R)
-  assert.deepEqual(m.typed(), [0, 0])
+  assert.deepEqual(typedKeys(m), [0, 0])
   press(IN.D)
-  assert.deepEqual(m.typed(), [1, 0])
+  assert.deepEqual(typedKeys(m), [1, 0])
   wait(1)
   press(IN.D)
-  assert.deepEqual(m.typed(), [2, 0])
+  assert.deepEqual(typedKeys(m), [2, 0])
   press(IN.S)
   assert.equal(m.finisher, 'cuts')
 })
@@ -62,7 +64,7 @@ test('interrupted commands cannot skip an unrelated press to finish', () => {
   press(IN.D)
   press(IN.S)
   assert.equal(m.finisher, null)
-  assert.deepEqual(m.typed(), [0, 0])
+  assert.deepEqual(typedKeys(m), [0, 0])
 })
 
 test('a partial command cannot extend the deadline or block a direct choice', () => {
@@ -81,9 +83,9 @@ test('old tapes retain the 50-step window and allow intervening directions', () 
     const { m, press, wait } = prompt(0, settings)
     press(IN.D)
     wait(50)
-    assert.deepEqual(m.typed(), [1, 0])
+    assert.deepEqual(typedKeys(m), [1, 0])
     wait(1)
-    assert.deepEqual(m.typed(), [0, 0])
+    assert.deepEqual(typedKeys(m), [0, 0])
     press(IN.D)
     press(IN.R)
     press(IN.D)

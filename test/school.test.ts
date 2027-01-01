@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { createVisit } from '../src/game/visits.ts'
 
 function hostPage(arm = 'guide') {

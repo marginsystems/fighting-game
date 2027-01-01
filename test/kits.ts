@@ -3,7 +3,7 @@ import { cpus } from 'node:os'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { FIGHTERS, STYLE } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 import { duel } from './duel.ts'
 

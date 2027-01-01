@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcadeHost, duel, frameStream, roomCode } from '../src/game/online.ts'
 import { RULES } from '../src/game/replay.ts'
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { table } from './table.ts'
 
 const code = 'XYA8K3DP'

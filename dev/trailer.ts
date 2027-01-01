@@ -1,5 +1,8 @@
 // @ts-nocheck
-import { Match, IN } from '../src/sim/match.ts'
+import { startDaze } from '../src/sim/ending.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { CINEMA_RECORDED } from '../src/sim/moves.ts'
 import { createAI } from '../src/game/ai.ts'
 import { version } from '../package.json'
@@ -98,7 +101,7 @@ async function finisher(side, pick, x0 = -0.9, x1 = 0.9) {
   m.fight()
   m.f[side].wins = 2
   m.winner = side
-  m.daze(side ? x1 : x0, side ? x0 : x1)
+  startDaze(m, side ? x1 : x0, side ? x0 : x1)
   m.send('finish', { side })
   wake()
   quiet(30)
@@ -194,7 +197,7 @@ export const PIECES = {
     start() {
       place(-0.4, 0.4)
       quiet(20)
-      game.match.begin(game.match.f[0], 'G')
+      beginMove(game.match, game.match.f[0], 'G')
       quiet(4)
     },
   },
@@ -205,7 +208,7 @@ export const PIECES = {
     start() {
       place(-0.45, 0.45)
       quiet(20)
-      game.match.begin(game.match.f[1], 'G')
+      beginMove(game.match, game.match.f[1], 'G')
       quiet(4)
     },
   },
@@ -220,7 +223,7 @@ export const PIECES = {
     start() {
       place(-0.7, 0.7)
       quiet(20)
-      game.match.begin(game.match.f[0], 'T')
+      beginMove(game.match, game.match.f[0], 'T')
     },
   },
   steelmill: {
@@ -234,7 +237,7 @@ export const PIECES = {
     start() {
       place(-0.7, 0.7)
       quiet(20)
-      game.match.begin(game.match.f[1], 'T')
+      beginMove(game.match, game.match.f[1], 'T')
     },
   },
   ko: {

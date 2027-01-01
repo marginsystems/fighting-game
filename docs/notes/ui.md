@@ -51,7 +51,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `SAYS`: what a skill does, in a few plain words. They come from the data of the move, the first line that fits says it, so a new skill has its words at once. A move nothing fits stays without
 - `says`: the version with fire says only what the plain one does not
 - `combos`: strings worth learning, from easy to hard: for each blow what to press. ^ is a jump, in the air nobody has to press up again
-- `basics`: what every fighter can do, in one line each, in the order a new player needs it (the rules are in src/sim/match.ts)
+- `basics`: what every fighter can do, in one line each, in the order a new player needs it (the rules are in src/sim)
 
 ## src/ui/first.ts
 

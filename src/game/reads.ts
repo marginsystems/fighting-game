@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { IN } from '../sim/match.ts'
+import { IN } from '../sim/limits.ts'
 
 export function createReads(m, side, visit, firstUse) {
   const me = m.f[side],

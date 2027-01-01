@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { IN } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 
 const { U, D, A, B, C, S, G } = IN

@@ -2,7 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { Match, IN, EDGE, REVISION } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN, EDGE, REVISION } from '../src/sim/limits.ts'
 import { FIGHTERS, FREE, FREE_RULES, STYLE } from '../src/sim/moves.ts'
 import { keysOf, frameData, moveList, STRINGS } from '../src/sim/frames.ts'
 import { SCORE } from '../src/anim/mocap/score.ts'
@@ -252,7 +254,7 @@ const mid = (kit, id, f, foe, gap = 3) => {
   const m = setup(kit, foe, gap),
     p = m.f[0]
   p.meter = 2
-  m.begin(p, id)
+  beginMove(m, p, id)
   while (p.f < f) m.step(0, 0)
   return m
 }
@@ -267,7 +269,7 @@ test('while the legs are off the floor a low blow and a floor wave pass under th
         [p, q] = m.f
       q.x = q.prevX = p.x + 0.8
       const d = q.d.moves[move]
-      m.begin(q, move)
+      beginMove(m, q, move)
       q.f = (d.hits[0]?.from ?? d.at[0]) - 1
       const hp = p.hp
       hold(m, 0, 0, 3)
@@ -299,13 +301,13 @@ test('who lands on their own back can be hit there, but not grabbed', () => {
   const m = mid('flint', 'fS', 40, 'sable'),
     [p, q] = m.f
   q.x = q.prevX = p.x + 0.8
-  m.begin(q, 'dA')
+  beginMove(m, q, 'dA')
   hold(m, 0, 0, 7)
   assert.ok(p.hp < p.max)
   assert.equal(p.state, 'float')
   const n = mid('flint', 'fS', 40, 'mako')
   n.f[1].x = n.f[1].prevX = n.f[0].x + 0.8
-  n.begin(n.f[1], 'G')
+  beginMove(n, n.f[1], 'G')
   hold(n, 0, 0, 12)
   assert.notEqual(n.f[0].state, 'held')
 })
@@ -331,7 +333,7 @@ test('under Compass there is nothing to hit up high: a ball, a knife and a blow 
       [p, q] = m.f
     q.x = q.prevX = p.x + 0.8
     q.face = -1
-    m.begin(q, move)
+    beginMove(m, q, move)
     q.f = q.d.moves[move].hits[0].from - 1
     hold(m, 0, 0, 3)
     return p.max - p.hp
@@ -393,7 +395,7 @@ test('Cartwheel has to be blocked standing, Windfall low', () => {
       const m = setup('wren', 'mako', 1.3),
         [p, q] = m.f
       hold(m, 0, keys, 1)
-      m.begin(p, id)
+      beginMove(m, p, id)
       for (let i = 0; i < 60 && !m.heard('hit').length && !m.heard('block').length; i++) {
         q.backAt = -99
         m.step(0, keys)
@@ -435,7 +437,7 @@ test('Bram takes one blow on the way to a bigger one, and Groundbreaker throws t
   for (const id of ['C', 'S']) {
     const m = mid('bram', id, FIGHTERS.bram.moves[id].armor[0] + 1, 'sable', 1.1),
       [, q] = m.f
-    m.begin(q, 'A')
+    beginMove(m, q, 'A')
     hold(m, 0, 0, 60)
     assert.ok(
       m.heard('hit').some((e) => e.armor && e.by === 1),

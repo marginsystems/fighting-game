@@ -23,9 +23,7 @@ export interface Impact {
   slam?: Span
   wall?: boolean
   spin?: boolean
-  cinema?: string | null
   noKill?: boolean
-  fit?: number | Record<FighterId, number>
 }
 
 export interface Hit extends Impact {
@@ -34,6 +32,8 @@ export interface Hit extends Impact {
   box: Box
   meet?: number
   hold?: boolean
+  cinema?: string | null
+  fit?: number | Record<FighterId, number>
 }
 
 export interface Shot extends Omit<Impact, 'level'> {

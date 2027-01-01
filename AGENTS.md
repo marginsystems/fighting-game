@@ -47,7 +47,7 @@ Node 22.18 or later runs the `.ts` files of tests and tools directly. There is n
 
 ## What must not change by accident
 
-- **The fight.** The same input gives the same fight. When a change to `src/sim` can end a fight another way, raise `REVISION` in `src/sim/match.ts`, or old replays and online play break. Damage, timing and input windows only change on purpose.
+- **The fight.** The same input gives the same fight. When a change to `src/sim` can end a fight another way, raise `REVISION` in `src/sim/limits.ts`, or old replays and online play break. Damage, timing and input windows only change on purpose.
 - **A picture never changes a match.** `src/view`, `src/fx`, `src/cinema` and `src/audio` read it.
 - **Desktop quality.** Lighter files and passes are for phones and tablets, decided by touch.
 - **Shaders.** A new program variant can freeze the game for seconds on Windows. Build it ahead of time (`src/view/ahead.ts`).

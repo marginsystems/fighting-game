@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { createHash } from 'node:crypto'
-import { Match, IN } from '../src/sim/match.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 
 const KEYS = [

@@ -1,7 +1,9 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, EDGE, NEAR } from '../src/sim/match.ts'
+import { reachOf } from '../src/sim/motion.ts'
+import { Match } from '../src/sim/match.ts'
+import { EDGE, NEAR } from '../src/sim/limits.ts'
 import { FREE, FREE_RULES } from '../src/sim/moves.ts'
 import { keysOf } from '../src/sim/frames.ts'
 import { Animator } from '../src/anim/animator.ts'
@@ -80,7 +82,7 @@ export function land(who, foe, id, gap) {
     if (hits === seen) continue
     seen = hits
     const h = (list || p.def.hits)[p.hitDone - 1],
-      want = m.apart(p, h, q),
+      want = reachOf(h, q),
       most = h.box[2] + q.d.front + NEAR
     while (m.stop > 1) step(0)
     const over = Math.sign(q.x - p.x),
@@ -161,7 +163,7 @@ test('in the corner the attacker gives way, and nobody leaves the stage', () => 
       m.step(0, 0)
       inside()
     }
-    assert.ok(Math.abs(q.x - p.x - m.apart(p, h, q)) < 0.03, `${who} stands ${(q.x - p.x).toFixed(2)} away`)
+    assert.ok(Math.abs(q.x - p.x - reachOf(h, q)) < 0.03, `${who} stands ${(q.x - p.x).toFixed(2)} away`)
     assert.ok(
       q.x > EDGE - 0.01 && p.x < EDGE - 0.75,
       `${who} pushes instead of giving way: ${m.f.map((f) => f.x.toFixed(2))}`,

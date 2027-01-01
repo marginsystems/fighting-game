@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { endFinisher } from '../src/sim/ending.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.ts'
@@ -48,7 +49,7 @@ const scenes = (seconds, all) => {
     update(real) {
       if (c.own && (left -= real) <= 0) {
         c.own = false
-        if (m.phase === 'finisher') m.finished()
+        if (m.phase === 'finisher') endFinisher(m)
       }
     },
   }

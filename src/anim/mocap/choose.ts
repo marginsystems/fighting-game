@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { clamp, lerp, smooth } from '../../math.ts'
-import { IN, RISE } from '../../sim/match.ts'
+import { IN, RISE } from '../../sim/limits.ts'
 import { walkDistance } from '../stride.ts'
 import { WALL, UPRIGHT } from '../../view/driver.ts'
 import { HOME } from './home.ts'

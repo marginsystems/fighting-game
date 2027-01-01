@@ -42,7 +42,7 @@ Wren's pack has Sable's 64 takes and 39 capoeira takes of her own (names with `c
 
 A fighter with moves of their own is data only. `test/kits.test.ts` fails until all of it is there:
 
-- `src/sim/moves.ts`: the ID with its style in `STYLE`, the numbers in `FIGHTERS` (a copy of the style's moves with what differs) and the heights at which the blows land in `MEET`. The roster follows from `STYLE`.
+- `src/sim/moves.ts`: the ID with its style in `STYLE` and its name in `PEOPLE`, the numbers in a file of its own in `src/sim/kits/` (a copy of the style's moves with what differs) and the heights at which the blows land in `MEET`. The roster follows from `STYLE`.
   Beside the moves everybody has there may be a second blow on the light button (`AA`, reached by `next`) and another heavy one with forward (`fC`). The words a move can carry (armour, a body that is low or off the floor, a grab on the run) stand at the top of the file.
 - `src/sim/frames.ts`: five combos in `STRINGS`. `node test/strings.ts vesper "A B S"` tells whether one connects and how much time each press has.
 - `src/anim/mocap/score.ts`: the takes of the moves that are not those of the style.

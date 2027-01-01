@@ -7,7 +7,9 @@ import { jointOf } from '../src/anim/mocap/joints.ts'
 import { choose } from '../src/anim/mocap/choose.ts'
 import { createCinema } from '../src/cinema/index.ts'
 import { createEvents } from '../src/events.ts'
-import { Match, DT } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { Match } from '../src/sim/match.ts'
+import { DT } from '../src/sim/limits.ts'
 import { CINEMA_RECORDED } from '../src/sim/moves.ts'
 
 const one = [0, 0, 0, 1],
@@ -91,7 +93,7 @@ function ring(t, id, side, x, gap) {
   f.face = F
   o.face = -F
   f.meter = 3
-  m.begin(f, 'T')
+  beginMove(m, f, 'T')
   let left = 0
   const tick = (real) => {
     const held = m.stop > 0

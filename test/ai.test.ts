@@ -1,7 +1,8 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, IN } from '../src/sim/match.ts'
+import { Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
 import { createAI, STYLES, LEVELS, ROUTES, SHORTER } from '../src/game/ai.ts'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
 import { duel } from './duel.ts'

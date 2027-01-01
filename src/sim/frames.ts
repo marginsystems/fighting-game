@@ -1,4 +1,6 @@
-import { Match, IN } from './match.ts'
+import { beginMove } from './attack.ts'
+import { Match } from './match.ts'
+import { IN } from './limits.ts'
 import { FIGHTERS, STYLE, FINISHERS } from './moves.ts'
 import type { FighterId, Kits, Level, MoveId, Rules } from './types.ts'
 
@@ -70,7 +72,7 @@ function trial(
     p.go('jump')
     p.vy = 0
   }
-  m.begin(p, id)
+  beginMove(m, p, id)
   q.backAt = -99
   let own = 0,
     pf = 0,

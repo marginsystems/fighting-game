@@ -2,7 +2,8 @@
 import { createEvents } from '../src/events.ts'
 import { createWorld } from '../src/view/world.ts'
 import { createGame } from '../src/game/game.ts'
-import { IN } from '../src/sim/match.ts'
+import { beginMove } from '../src/sim/attack.ts'
+import { IN } from '../src/sim/limits.ts'
 import { chance } from '../src/math.ts'
 
 const ask = new URLSearchParams(location.search),
@@ -76,7 +77,7 @@ function strike(side, move, { guard = 0, after = 1, gap } = {}) {
       g.x = g.prevX = ((i ? 1 : -1) * wide) / 2
     })
     film(24, 0)
-    m.begin(f, move)
+    beginMove(m, f, move)
     let k = 0
     for (; n === undefined ? !hit && k < 90 : k < n; k++) {
       if (guard) held[1 - side] = o.face > 0 ? IN.L : IN.R

@@ -1,7 +1,9 @@
 // @ts-nocheck
 import * as THREE from 'three'
 import { Director, HEAD } from '../../src/view/camera.ts'
-import { Match, DT, away } from '../../src/sim/match.ts'
+import { Match } from '../../src/sim/match.ts'
+import { DT } from '../../src/sim/limits.ts'
+import { away } from '../../src/sim/fighter.ts'
 import { Skills } from '../../src/view/skills.ts'
 import { createAI } from '../../src/game/ai.ts'
 

@@ -1,7 +1,8 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { IN, Match } from '../src/sim/match.ts'
+import { IN } from '../src/sim/limits.ts'
+import { Match } from '../src/sim/match.ts'
 import { FIGHTERS, FREE_RULES } from '../src/sim/moves.ts'
 import { createEvents } from '../src/events.ts'
 import { first } from '../src/game/ladder.ts'

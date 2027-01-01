@@ -557,13 +557,14 @@ function duel(a, b, { x = [0, 0.6], strikes, each, def = {}, one = {}, two = {} 
         man(x[0], 1, {
           state: 'attack',
           move: 'C',
-          def: { hits: [{ from: 6, to: 8, box: [0, 1, 1, 0.5], level: 'mid' }], ...def },
+          def: {
+            ...def,
+            hits: (def.hits ?? [{ from: 6, to: 8 }]).map((h) => ({ level: 'mid', box: [0, 0, 2, 3], ...h })),
+          },
           ...one,
         }),
         man(x[1], -1, { state: 'idle', ...two }),
       ],
-      hurtBox: (f) => [f.x - 0.2, 0, f.x + 0.2, 3],
-      blowBox: (f) => [f.x, 0, f.x + 2, 3],
     },
   }
 }

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { beginMove } from '../src/sim/attack.ts'
 import { createAudio, load } from '../src/audio/index.ts'
 import { createEvents } from '../src/events.ts'
 import { renderMatch, renderTape, renderSound, toWav } from '../src/audio/render.ts'
@@ -80,7 +81,7 @@ const real = (side, move, gap) => {
   f.x = f.prevX = side ? 0.6 : -0.6
   o.x = o.prevX = f.x + (side ? -gap : gap)
   f.meter = 3
-  m.begin(f, move)
+  beginMove(m, f, move)
   while (t < 14 && !(end && t > end + 0.3)) {
     t += 1 / 60
     game.tick(1 / 60)

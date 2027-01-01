@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { Match, DT } from '../sim/match.ts'
+import { Match } from '../sim/match.ts'
+import { DT } from '../sim/limits.ts'
 import { CINEMA_RECORDED } from '../sim/moves.ts'
 import { createReport, Trace } from './roam.ts'
 

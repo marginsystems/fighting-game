@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { table } from './table.ts'
 import { FINISHERS, FIGHTERS, FREE, FREE_RULES } from '../src/sim/moves.ts'
-import { CHOOSE, IN } from '../src/sim/match.ts'
+import { drawRound } from '../src/sim/ending.ts'
+import { CHOOSE, IN } from '../src/sim/limits.ts'
 import { frameData } from '../src/sim/frames.ts'
 import { createEvents } from '../src/events.ts'
 import { createHall } from '../src/game/hall.ts'
@@ -1741,7 +1742,7 @@ test('a round that no last blow has decided says who gets it and why', async () 
     'two people at one game are called by name',
   )
   t = await start('ladder')
-  t.g.match.draw({ x: 0, y: 1 })
+  drawRound(t.g.match, { x: 0, y: 1 })
   t.run(0.5)
   assert.equal(t.said.at(-1), 'double')
   assert.equal(t.lines.length, 0, 'the fall belongs to the picture')
