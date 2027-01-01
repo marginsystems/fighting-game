@@ -15,6 +15,8 @@ export const LAYERS = [
   'leather',
   'metal',
 ]
+const LARGE = ['skin_face', 'skin_body', 'sweat', 'grunge', 'cloth_canvas', 'leather', 'metal']
+export const patternOf = (name: string, size: number) => (size < 1024 && LARGE.includes(name) ? `phone/${name}` : name)
 export const TILE = { cloth_canvas: 0.04, cloth_knit: 0.012, cloth_plain: 0.02, leather: 0.1, metal: 0.08 }
 
 export type Kit = Awaited<ReturnType<typeof make>>
@@ -61,7 +63,7 @@ async function tiles(size: number) {
   await Promise.all(
     LAYERS.map(async (name, i) => {
       try {
-        const blob = await (await fetch(`${BASE}fighters/shared/${name}.webp`)).blob(),
+        const blob = await (await fetch(`${BASE}fighters/shared/${patternOf(name, size)}.webp`)).blob(),
           pic = await createImageBitmap(blob, {
             premultiplyAlpha: 'none',
             colorSpaceConversion: 'none',

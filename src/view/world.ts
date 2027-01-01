@@ -24,7 +24,6 @@ import { createFx } from '../fx/index.ts'
 import { Post } from './post.ts'
 import { Director } from './camera.ts'
 import { kitOf } from '../fighter/shared/kit.ts'
-import { load as bones } from '../fighter/shared/xray.ts'
 import { Lamps } from '../fighter/shared/lamps.ts'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.ts'
 import { breath, hurry, next, sent, through } from '../fighter/actor/steps.ts'
@@ -140,7 +139,6 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
   canvas.addEventListener?.('webglcontextrestored', given)
   for (const id of pair) fetchFighter(id).catch(warn)
   kitOf(gl, quality).catch(() => {})
-  bones().catch(() => {})
   const scene = new THREE.Scene(),
     post = new Post(gl, { quality }),
     plain = { ...post.lens, glow: post.u.uGlow.value }

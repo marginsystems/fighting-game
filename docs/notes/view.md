@@ -295,6 +295,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - waits unseen, clean, until somebody chooses it again
   - The cinematic director and event listeners retain this exact array.
 - `createWorld.begun`: the fighters do not wait for the place, except the one who takes something of it (`needsStage`). Its files take five seconds on a line of 40 Mbit, theirs are there earlier, and making two of them is one to two seconds in which the page had nothing to do but wait
+- The bones for the look inside, 1 MB, are not asked for here. They come while the card builds the shaders (game.ts, rehearse), before that they only take the line away from what everybody waits for
 - `createWorld.back`: The browser may take the card away and give it back empty. Whatever comes before everybody is there is made up for at the end
 - `createWorld.solid`: both have a body of balls, so blows end on it and nobody stands in the other one. Only the plain free figures have none
 - `createWorld.gather`: Windups track the casting hands up to the simulation's release frame.
