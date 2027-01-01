@@ -161,7 +161,7 @@ class Fighter extends SkinnedBody {
     this.fire = new Burn(this)
     this.cutter = new Slice(this, kit, renderer, quality)
     this.look = new Xray(this)
-    this.craft = new Craft(this, who === 'sable')
+    this.craft = new Craft(this, () => who === 'sable')
     this.extras = [this.wounds, this.fire, this.craft, this.cutter, this.look].filter(Boolean)
     for (const e of this.extras) Object.assign(this.u, e.u)
     this.plainBones = this.makeSkeleton()

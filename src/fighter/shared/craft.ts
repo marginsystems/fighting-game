@@ -48,11 +48,11 @@ if (uStone.x > 0.) {
 const END = 'if (stoneK > 0.) c = mix(c, stoneLit + S.col * RECIPROCAL_PI * lightD, stoneK);'
 const GLOW = `
 if (uAsh.x > 0.) { float black = 1. - smoothstep(.02, .17, ashLeft), hot = 1. - smoothstep(0., .055, ashLeft), flick = .55 + .9 * craftNoise(vRest * 60. + uAsh.x * 9.); c = mix(c, vec3(.016, .013, .011), black * .92); c += (vec3(3.2, .86, .13) * hot * hot + vec3(2.4, 1.5, .55) * pow(hot, 7.)) * flick * uAsh.y; }`
-const glsl = (burns: boolean) => ({
-  top: () => (burns ? `${TOP}\n${NOISE}` : TOP),
-  cut: () => (burns ? CUT : ''),
+const glsl = (burns: (kind: string) => boolean) => ({
+  top: (kind: string) => (burns(kind) ? `${TOP}\n${NOISE}` : TOP),
+  cut: (kind: string) => (burns(kind) ? CUT : ''),
   hurt: GREY,
-  end: () => END + (burns ? GLOW : ''),
+  end: (kind: string) => END + (burns(kind) ? GLOW : ''),
 })
 const LIT = {
   end: (kind: string) =>
@@ -180,8 +180,13 @@ class Hard {
 export class Craft extends Hard {
   declare readonly glsl: ReturnType<typeof glsl>
   declare lit: { glsl: typeof LIT }
+  declare readonly whole: boolean
   declare u: { uAsh: { value: Vector2 }; uStone: { value: Vector2 }; uBreak: { value: Vector3 } }
-  constructor(body: { meshes: Pick<SkinMesh, 'material'>[] }, burns = false) {
+  constructor(
+    body: { meshes: Pick<SkinMesh, 'material'>[] },
+    burns: (kind: string) => boolean = () => false,
+    whole = true,
+  ) {
     const u = {
       uAsh: { value: new THREE.Vector2(0, 1) },
       uStone: { value: new THREE.Vector2(0, 0) },
@@ -198,11 +203,12 @@ export class Craft extends Hard {
       u.uStone,
     )
     this.glsl = glsl(burns)
+    this.whole = whole
     this.lit = { glsl: LIT }
     this.u = u
   }
   override ash(k: number, heat = 1): void {
-    this.u.uAsh.value.set(k, heat)
+    if (this.whole) this.u.uAsh.value.set(k, heat)
   }
 }
 

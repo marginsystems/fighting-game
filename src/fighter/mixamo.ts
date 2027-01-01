@@ -199,7 +199,7 @@ export class MocapBody extends SkinnedBody {
       tGlow: { value: this.painted.glow || kit.black },
       uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) },
       uBlush: { value: this.blush() },
-      uKin: { value: new THREE.Vector4(look.sock ?? 0.3, look.sure ?? 0, look.mane ? 1 : 0, 0) },
+      uKin: { value: new THREE.Vector4(look.sock ?? 0.3, look.sure ?? 0, look.mane ? 1 : 0, look.apart ? 1 : 0) },
       uGrimy: { value: new THREE.Vector3(...(look.soot ?? [1, 0.45, 0.66])) },
       uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) },
       uBrim: { value: new THREE.Vector3(...(look.edge || [0.1, 0.2, 3])) },
@@ -222,7 +222,7 @@ export class MocapBody extends SkinnedBody {
     this.wounds = new Hurt(this, kit, renderer, quality)
     this.fire = new Burn(this)
     this.inside = new Xray(insideOf(this, home))
-    this.craft = new Craft(this, who !== 'mako')
+    this.craft = new Craft(this, (kind) => !look.apart || kind !== 'cloth', !look.apart)
     this.extras = [
       { glsl: style.glsl },
       this.wounds,
@@ -234,7 +234,7 @@ export class MocapBody extends SkinnedBody {
       { glsl: CUTS, u: { uCutOn: { value: 0 } } },
     ]
     for (const e of this.extras) Object.assign(this.u, e.u)
-    this.shares = !!style.glsl.cut
+    this.shares = !look.apart
     this.openness = (kind: string) => (who === 'mako' && kind === 'cloth' ? 0.35 : 0.9)
     this.skeleton = this.makeSkeleton()
     this.skeleton.computeBoneTexture()

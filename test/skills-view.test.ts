@@ -18,7 +18,7 @@ test('a surface wears stone only while there is stone to see, never before it is
     lids = look({ SKIN: '', BALLS: '' }),
     ball = look({ EYES: '', BALLS: '' }),
     hairs = look({ HAIR: '', GROWN: '' }),
-    craft = new Craft({ meshes: [skin, cloth, hairs, lids, ball].map((material) => ({ material })) }, true),
+    craft = new Craft({ meshes: [skin, cloth, hairs, lids, ball].map((material) => ({ material })) }, () => true),
     hard = () => [skin, cloth, hairs].map(isRock)
   craft.stone(1)
   assert.deepEqual(hard(), [false, false, false], 'not built yet: plain grey')
@@ -88,7 +88,7 @@ test('a body with ordinary materials gets twins of stone, which stand on the sam
 test('only who burns carries the ash, and nobody carries the stone', () => {
   const text = (c: Craft) => (['top', 'cut', 'hurt', 'end'] as const).map((k) => c.glsl[k]('skin')).join('\n'),
     body = { meshes: [] },
-    burns = text(new Craft(body, true)),
+    burns = text(new Craft(body, () => true)),
     other = text(new Craft(body))
   assert.match(burns, /ashLeft < 0/)
   assert.doesNotMatch(other, /craftNoise/)

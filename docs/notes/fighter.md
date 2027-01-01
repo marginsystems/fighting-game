@@ -131,7 +131,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ### Wren (Lola B Styperek) and Bram (Brute): one picture each, put together from what their maker painted, everything on it by its place
 
-- `CHAPTER`: Sable, Vesper, Flint, Wren and Bram are one family: the same text for all of them, and what makes them different comes as numbers (`uKin`, `uGrimy` in mixamo.ts). A card needs .2 to .4 s for each text it has not seen, one after the other, so a fighter with a text of their own made a new player wait again at every name they looked at. Only what a number cannot say belongs into the text. Mako is another suit with another way of wearing it
+- `CHAPTER`: Sable, Vesper, Flint, Wren and Bram are one family: the same text for all of them, and what makes them different comes as numbers (`uKin`, `uGrimy` in mixamo.ts). A card needs .2 to .4 s for each text it has not seen, one after the other, so a fighter with a text of their own made a new player wait again at every name they looked at. Only what a number cannot say belongs into the text. Mako (`look.apart`, `uKin.w`) shares skin, eyes and metal with them, two programs of a quarter of a second less on a first visit, and the card time of a picture stays the same. His suit is a text of its own. No part of him is cut by the picture of shares, so none of him wears stone by it either (`MocapBody.shares`)
+- `LAMP`: the painted lamps of his suit and its buckles: embers, brighter the fuller the meter
 - `look.mane`: Hair and skin meet inside of triangles: those are drawn as both, the hair stands off the skin and ends where the painting says. A dot without a share is hair. sure: how large a share has to be before a material is drawn there at all
 - `look.sock`: metres above the floor below which Sable, Vesper and Flint wear cloth, -1: bare skin down to the feet
 - `WREN`: her face, from the neck up to the fringe and around the ears

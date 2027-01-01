@@ -196,6 +196,7 @@ export interface Look {
   sure?: number
   mane?: boolean
   soot?: Vec3
+  apart?: boolean
   rim?: Vec3[]
   fill: number
   edge: Vec3
@@ -319,6 +320,7 @@ export const LOOKS: Record<string, Look> = {
   },
   mako: {
     green: -1,
+    apart: true,
     rim: [
       [0.6, 0.76, 1.0],
       [1.4, 0.74, 0.36],
@@ -426,21 +428,26 @@ const LID = (skin: string) => `
   float fold = smoothstep(0., 3.4, (e.y + .06 - tall) * uEye.x), lash = smoothstep(-1.1, -.15, gap); vec3 lid_ = ${skin} * (.84 + .32 * noise3(vRest * 1100.));
   S.col = mix(S.col, mix(lid_, lid_ * .10, lash), over); S.ao = mix(S.ao, mix(.42, .92, fold), over); S.N = S.Nw = normalize(mix(S.Nw, S.N0, over)); S.cav = mix(S.cav, .20, over); tear = mix(tear, .8, over); eyeIn *= 1. - over; inside *= 1. - over; if (over > .5) rim = true; } }`
 const SHARE: Record<string, string> = { skin: 'r', cloth: 'g', leather: 'b', metal: 'a' }
-const baseChapters = {
-  sable: {
-    ...NEAR,
-    top: (kind: string): string =>
-      `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt; uniform vec4 uKin; uniform vec3 uGrimy;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
-    cut: (kind: string): string =>
-      kind === 'hair'
-        ? '#ifndef CASTER\nif (uKin.z > 0.) { vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif'
-        : SHARE[kind]
-          ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(max(z.r, z.g), max(z.b, z.a)), ${kind === 'skin' ? '0.' : 'uKin.y'}) - .002) discard; }\n#endif`
-          : '',
-    hurt: (kind: string): string =>
-      (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) +
-      (kind === 'skin'
-        ? `if (vRest.y < uKin.x) {
+const LAMP = (lamp: string) =>
+  `{ float hot = uOwn2.y * uOwn2.y, lamp = ${lamp}; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * smoothstep(.08, .34, lamp) * uOwn2.x * 7.7 * hot * (.86 + .14 * sin(uTime * 7.)); }`
+const family = {
+  ...NEAR,
+  top: (kind: string): string =>
+    `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt; uniform vec4 uKin; uniform vec3 uGrimy;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
+  cut: (kind: string): string =>
+    kind === 'hair'
+      ? '#ifndef CASTER\nif (uKin.z > 0.) { vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif'
+      : SHARE[kind]
+        ? `#ifndef CASTER\n${kind === 'skin' || kind === 'metal' ? 'if (uKin.w < .5) ' : ''}{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(max(z.r, z.g), max(z.b, z.a)), ${kind === 'skin' ? '0.' : 'uKin.y'}) - .002) discard; }\n#endif`
+        : '',
+  hurt: (kind: string): string =>
+    (kind === 'eyes'
+      ? `if (uKin.w > .5) { S.ao = mix(S.ao, 1., .45); ${LID('vec3(.052, .036, .030)')} } else { S.ao = mix(S.ao, 1., .5); S.col *= 1.25; }`
+      : kind === 'teeth'
+        ? MOUTH
+        : SHADE) +
+    (kind === 'skin'
+      ? `if (uKin.w < .5) { if (vRest.y < uKin.x) {
   float turn = fract(vRest.y * 62. + vRest.x * 9. - vRest.z * 7. + .5 * noise3(vRest * 21.)), edge = smoothstep(0., .22, turn) * (1. - .45 * smoothstep(.7, 1., turn)), weave = noise3(vRest * vec3(900., 1500., 900.));
   S.col = vec3(.020, .023, .036) * (.62 + .76 * weave) * mix(.35, 1., edge); S.rough = .93; S.ao *= mix(.5, 1., edge); S.cav *= .5;
 } else {
@@ -455,42 +462,30 @@ const baseChapters = {
   vec3 q = vRest * vec3(1., .42, 1.); float big = noise3(q * 11. + 3.) * .60 + noise3(q * 29. + 11.) * .28 + noise3(vRest * 85.) * .12, grit = noise3(vRest * 340.) * .6 + noise3(vRest * 760.) * .4;
   float soot = uGrimy.x * smoothstep(uGrimy.y, uGrimy.z, big) * mix(1., .22, head), dust = smoothstep(.38, .66, noise3(q * 17. + 21.) * .7 + noise3(vRest * 60. + 5.) * .3) * (1. - .7 * head); soot *= (.35 + 1.25 * grit) * (1. - .45 * S.film);
   S.col = mix(S.col * mix(vec3(1.), vec3(.84, .80, .76), dust * .8), vec3(.050, .045, .042) + S.col * .16, clamp(soot, 0., 1.) * .70); S.rough = mix(S.rough, .74, clamp(soot * .85 + dust * .35, 0., .9)); S.cav *= 1. - .45 * clamp(soot, 0., 1.);
-  S.rough *= mix(1., .82 + .42 * (noise3(vRest * 48. + 2.) * .6 + grit * .4), close); }`
-        : kind === 'leather'
-          ? 'S.f0 *= .5;'
-          : kind === 'cloth'
-            ? 'if (side < 0.) { S.col *= .42; S.ao *= .45; S.cav *= .25; S.rough = max(S.rough, .92); }'
-            : kind === 'hair'
-              ? `{
+  S.rough *= mix(1., .82 + .42 * (noise3(vRest * 48. + 2.) * .6 + grit * .4), close); } }`
+      : kind === 'leather'
+        ? 'S.f0 *= .5;'
+        : kind === 'cloth'
+          ? 'if (side < 0.) { S.col *= .42; S.ao *= .45; S.cav *= .25; S.rough = max(S.rough, .92); }'
+          : kind === 'hair'
+            ? `{
   if (vStrand.w > .001) S.N0 = S.N = S.Nw = normalize(vNormal);
   vec4 f = texture2D(tMask, vMap); vec2 w = f.xy * 2. - 1.; float a = .5 * atan(w.y, w.x), one = baked.b, fat = length(fwidth(vMap)) * 2048.;
   if (fat < 1.6 && vStrand.w <= .001) { vec2 go = vec2(cos(a), sin(a)) / 2048.; float sum = one, low = f.z; for (int i = 1; i < 6; i++) { vec2 o = go * float(i) * 1.15; sum += texture2D(tNormal, vMap + o).b + texture2D(tNormal, vMap - o).b; low += texture2D(tMask, vMap + o).z + texture2D(tMask, vMap - o).z; } float k = smoothstep(1.6, .8, fat); one = mix(one, saturate((sum / 11. - .5) * 1.7 + .5), k); f.z = mix(f.z, low / 11., k); }
   vec3 t = gu * cos(a) + gv * sin(a); t -= S.N * dot(t, S.N); S.T = vStrand.w > .001 ? normalize(vStrand.xyz) : t / max(length(t), 1e-4); strand = one;
   S.col = texture2D(tMap, vMap).rgb * mix(.45, 1.55, one) * mix(.8, 1.2, f.z) * mix(1., .55, saturate(uWet + uSweat * .4)); S.cav = mix(.14, .95, one * one) * mix(.6, 1., f.z); S.ao = texture2D(tOrm, vMap).r * baked.a; loose = .62; melt = smoothstep(.00022, .00080, length(fwidth(vRest)) * .7); S.k1 = mix(.135, .085, wet); if (vStrand.w > .001) { S.ao = mix(S.ao, 1., .75); S.cav = max(S.cav, .5); S.col *= 1.35; loose = 1.; } }`
-              : ''),
-    end: (kind: string): string =>
-      CALM +
-      FRONT(kind) +
-      (kind === 'eyes'
-        ? ''
-        : kind === 'hair'
-          ? HAIR_EDGE
-          : kind === 'cloth' || kind === 'leather'
-            ? CLOTH_EDGE
-            : EDGE) +
-      (kind === 'cloth' || kind === 'metal'
-        ? 'if (uOwn2.x > 0.) c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);'
-        : ''),
-  },
-  mako: {
-    ...NEAR,
-    top: (): string => `#ifndef CASTER\n${TOP}\n#endif`,
-    hurt: (kind: string): string =>
-      (kind === 'eyes'
-        ? 'S.ao = mix(S.ao, 1., .45);' + LID('vec3(.052, .036, .030)')
-        : SHADE.replace('.9)', kind === 'cloth' ? '.35)' : '.9)')) +
-      (kind === 'cloth'
-        ? `{
+            : ''),
+  end: (kind: string): string =>
+    CALM +
+    FRONT(kind) +
+    (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' || kind === 'leather' ? CLOTH_EDGE : EDGE) +
+    (kind === 'metal' ? `if (uKin.w > .5) ${LAMP('lampOf(vMap)')} else ` : '') +
+    (kind === 'cloth' || kind === 'metal'
+      ? 'if (uOwn2.x > 0.) c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);'
+      : ''),
+}
+
+const SUIT = `{
   vec4 z = texture2D(tZone, vMap); vec2 m = vMap * uMetre; vec3 plainN = S.N0; { vec2 s = slopeOf(baked.xy) * uBump; plainN = normalize(S.N0 + gu * s.x - gv * s.y); }
   float even = smoothstep(.55, .9, min(z.r, z.a)), paint = even * step(.5, S.rough); z.r *= 1. - even;
   float hard = max(z.b, z.a); S.N = normalize(mix(mix(S.N, plainN, hard), S.N0, even)); S.cav = mix(S.cav, 1., hard); S.col = mix(S.col, texture2D(tMap, vMap).rgb, hard); S.wet = max(S.wet, hard) * (1. - paint); S.col *= 1. - .38 * baked.b * (1. - hard); S.col *= min(pow(max(baked.a, .25), -1.7), 3.2);
@@ -505,18 +500,14 @@ const baseChapters = {
   gLamp = lampOf(vMap) * (1. - paint); { float glass = smoothstep(.06, .20, gLamp); S.col = mix(S.col, vec3(.040, .0125, .0035), glass); S.rough = mix(S.rough, .13, glass); S.metal *= 1. - glass; S.N = normalize(mix(S.N, S.N0, glass)); S.wet = max(S.wet, glass); S.ao = mix(S.ao, 1., glass * .6); }
   S.f0 = mix(vec3(.045), S.col, S.metal);
 }`
-        : ''),
-    end: (kind: string): string =>
-      CALM +
-      FRONT(kind) +
-      (kind === 'cloth' || kind === 'metal'
-        ? `{ float hot = uOwn2.y * uOwn2.y, lamp = ${kind === 'metal' ? 'lampOf(vMap)' : 'gLamp'}; c += mix(vec3(1., .20, .03), vec3(1., .44, .13), hot) * smoothstep(.08, .34, lamp) * uOwn2.x * 7.7 * hot * (.86 + .14 * sin(uTime * 7.)); }`
-        : '') +
-      (kind === 'eyes' ? '' : EDGE),
-  },
+const mako: Chapter = {
+  ...NEAR,
+  top: (kind) => (kind === 'cloth' ? `#ifndef CASTER\n${TOP}\n#endif` : family.top(kind)),
+  cut: (kind) => (kind === 'cloth' ? '' : family.cut(kind)),
+  hurt: (kind) => (kind === 'cloth' ? SHADE.replace('.9)', '.35)') + SUIT : family.hurt(kind)),
+  end: (kind) => (kind === 'cloth' ? CALM + FRONT(kind) + LAMP('gLamp') + EDGE : family.end(kind)),
 }
-
-export const CHAPTER: Record<string, Chapter> = baseChapters
+export const CHAPTER: Record<string, Chapter> = { sable: family, mako }
 const BATTERED = `{
   vec4 w = texture2D(tHurt, vWear); if (w.r > .03) {
     vec4 z = texture2D(tZone, vMap); vec2 m = vMap * uMetre; float hard = saturate(max(z.b, z.a) * 1.6), n = noise3(vRest * 38.) * .55 + noise3(vRest * 130.) * .30 + noise3(vRest * 420.) * .15, fine = noise3(vRest * 240.), k = w.r * 1.7 * (.40 + 1.2 * n);
