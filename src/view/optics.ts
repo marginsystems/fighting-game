@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Plane, Scene, Vector3, Vector4, WebGLRenderer, 
 import * as THREE from 'three'
 import { patches, type Drawer, type Patches } from './patches.ts'
 import { unseen, witness } from './unseen.ts'
+import { HeldMirror } from './slip.ts'
 
 export const NO_MIRROR = 3
 
@@ -19,6 +20,7 @@ export interface OpticalRenderer extends Drawer, Pick<WebGLRenderer, 'clear' | '
 export class Optics {
   declare gl: OpticalRenderer
   declare patches: Patches | null
+  declare held: HeldMirror | null
   declare samples: number
   declare light: boolean
   declare scale: number
@@ -40,7 +42,7 @@ export class Optics {
           const samples: unknown = c.getInternalformatParameter(c.RENDERBUFFER, format, c.SAMPLES)
           return (samples instanceof Int32Array || Array.isArray(samples)) && samples.includes(n)
         })
-    this.samples = samples && can(samples) ? samples : light && can(4) ? 4 : 0
+    this.samples = samples && can(samples) ? samples : 0
     this.light = light
     this.scale = samples && !this.samples && !light ? 2 : 1
     const o = {
@@ -57,6 +59,7 @@ export class Optics {
     this.mirror = new THREE.WebGLRenderTarget(4, 4, o)
     this.mirror.resolveDepthBuffer = false
     this.patches = light ? patches(gl) : null
+    this.held = light ? new HeldMirror() : null
     this.eye = new THREE.PerspectiveCamera()
     this.dir = new THREE.Vector3()
     this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.002)
@@ -68,12 +71,14 @@ export class Optics {
     this.main.setSize(w * this.scale, h * this.scale)
     const k = this.light || slow ? 2 : 1
     this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k))
+    this.held?.forget()
   }
-  draw(scene: Scene, cam: PerspectiveCamera, ground: { visible: boolean } | null): void {
+  draw(scene: Scene, cam: PerspectiveCamera, ground: { visible: boolean } | null, steady = false): void {
     const gl = this.gl
     cam.layers.enable(NO_MIRROR)
     try {
-      if (ground) {
+      if (ground && steady && this.held?.again(cam, ground)) this.plain(scene, cam, [this.eye, cam])
+      else if (ground) {
         const e = this.eye,
           seen = ground.visible,
           auto = gl.shadowMap.autoUpdate
@@ -88,6 +93,7 @@ export class Optics {
         e.up.z *= -1
         e.lookAt(this.dir.add(e.position))
         this.lean(e)
+        this.held?.forget()
         this.patches?.before([e, cam])
         ground.visible = false
         try {
@@ -108,16 +114,21 @@ export class Optics {
           gl.shadowMap.autoUpdate = auto
           scene.matrixWorldAutoUpdate = moves
         }
+        if (steady) this.held?.drawn(cam, ground)
       } else {
-        cam.updateMatrixWorld()
-        this.patches?.before([cam])
-        gl.setRenderTarget(this.main)
-        gl.clear()
-        gl.render(scene, cam)
+        this.held?.forget()
+        this.plain(scene, cam, [cam])
       }
     } finally {
       this.patches?.after()
     }
+  }
+  plain(scene: Scene, cam: PerspectiveCamera, eyes: PerspectiveCamera[]): void {
+    cam.updateMatrixWorld()
+    this.patches?.before(eyes)
+    this.gl.setRenderTarget(this.main)
+    this.gl.clear()
+    this.gl.render(scene, cam)
   }
   lean(e: PerspectiveCamera): void {
     e.updateMatrixWorld()

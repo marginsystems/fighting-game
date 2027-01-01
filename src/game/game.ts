@@ -312,6 +312,7 @@ export function createGame({
       tapped[side] |= bit
     },
     act: (...args: Action) => flow.act(...args),
+    beat: (real: number) => quality.beat(real),
     tick(real: number, gap = real) {
       if (!m) return
       const { place, kind } = flow

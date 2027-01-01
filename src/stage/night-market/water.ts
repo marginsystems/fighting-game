@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { Lamps } from '../../fighter/shared/lamps.ts'
 import { OWN } from '../../fighter/shared/glsl.ts'
+import { slip } from '../../view/slip.ts'
 import { rainCell } from './rain.ts'
 import { streetLight } from './light.ts'
 
@@ -47,7 +48,7 @@ uniform sampler2D paving, reliefMap, armMap, skyMap, warmMap, pool;
 uniform vec4 wake[6], stream[4];
 uniform vec3 stand[2];
 uniform float rain;
-uniform vec2 size;
+uniform vec2 size,uSlip;
 varying vec3 at;
 
 ${rainCell}
@@ -122,7 +123,7 @@ void main(){
   }
   vec3 c=stone*arm.r*(.44-.27*wet)*contact*(lit+flashLight(at,n));
   float fresnel=.047+.903*pow(1.-nv,4.);
-  vec2 mirrored=vec2(0.,1.)+gl_FragCoord.xy/size*vec2(1.,-1.);
+  vec2 mirrored=vec2(0.,1.)+(gl_FragCoord.xy/size+uSlip)*vec2(1.,-1.);
   vec3 projected=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
   vec2 warp=vec2(projected.x,projected.z)*vec2(size.y/size.x,1.)*.19;
   vec2 border=min(mirrored,1.-mirrored);
@@ -169,6 +170,7 @@ export function paving({ group, renderer, quality, reflection, simple, uniforms,
       stream: { value: runoff },
       stand: { value: stand },
       size: { value: size },
+      uSlip: slip,
       wake: { value: wake },
       paving: { value: textures.paving },
       reliefMap: { value: textures['paving-n'] },

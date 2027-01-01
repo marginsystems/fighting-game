@@ -176,6 +176,7 @@ export interface RenderOptions {
   warp?: Group | null
   real?: number
   target?: WebGLRenderTarget | null
+  steady?: boolean
 }
 
 const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) })
@@ -280,7 +281,7 @@ export class Post {
   constructor(renderer: WebGLRenderer, { quality = 'high' }: { quality?: string } = {}) {
     const high = (this.high = quality !== 'low')
     this.r = renderer
-    this.optics = new Optics(renderer, { samples: high ? 4 : 2, light: !high })
+    this.optics = new Optics(renderer, { samples: high ? 4 : 0, light: !high })
     this.motion = high ? new Motion(renderer) : null
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     this.scene = new THREE.Scene()
@@ -384,10 +385,10 @@ export class Post {
   render(
     scene: Scene,
     cam: PerspectiveCamera,
-    { ground = null, warp = null, real = 1 / 60, target = null }: RenderOptions = {},
+    { ground = null, warp = null, real = 1 / 60, target = null, steady = false }: RenderOptions = {},
   ): void {
     cam.updateMatrixWorld()
-    this.optics.draw(scene, cam, ground)
+    this.optics.draw(scene, cam, ground, steady)
     this.finish(cam, warp, real, target)
   }
   finish(cam: PerspectiveCamera, warp: Group | null, real: number, target: WebGLRenderTarget | null): void {

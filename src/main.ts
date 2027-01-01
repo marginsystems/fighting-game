@@ -99,7 +99,10 @@ export async function start(first, visit) {
       last = performance.now()
       log?.report()
     })
+    let turn = last
     const loop = (t) => {
+      game.beat((t - turn) / 1000)
+      turn = t
       if (!line.full()) {
         const gap = Math.max(0, (t - last) / 1000)
         last = t

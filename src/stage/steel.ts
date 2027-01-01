@@ -6,6 +6,7 @@ import PLACE from './layout.json'
 import { trackCode } from './track.ts'
 import { opened, split } from './light.ts'
 import { loadPicture } from './pictures.ts'
+import { slip } from '../view/slip.ts'
 import D from './furnace.json'
 
 const LOOK = {
@@ -210,7 +211,7 @@ uniform sampler2D tWords;
 #endif
 uniform vec3 uFireAt, uFireCol; uniform vec4 uFireOut; uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #ifdef LEVEL
-uniform sampler2D mirrorMap; uniform vec2 uMain; uniform float uMirror;
+uniform sampler2D mirrorMap; uniform vec2 uMain, uSlip; uniform float uMirror;
 ${trackCode(PLACE.rails)}
 #endif
 #if defined(MAPPED)
@@ -313,7 +314,7 @@ void main() {
   if (uFireCol.r > .01) { vec3 w = vP - uFireAt; float out_ = dot(w.xz, uFireOut.xy), side = dot(w.xz, vec2(uFireOut.y, -uFireOut.x)); vec2 hole = vec2(side, w.y) * min(uFireOut.z / max(out_, .01), 1.); float free = out_ < uFireOut.z ? 1. : smoothstep(1.35, 1.0, abs(hole.x)) * smoothstep(1.55, 1.2, hole.y) * smoothstep(-.80, -.62, hole.y); vec3 e2 = vec3(0.), s2 = vec3(0.); lamp(uFireAt, uFireCol * uHot, .5, vP, n, v, max(a, .1), e2, s2); dif += e2 * free * m.r; spe += min(s2, vec3(3.)) * free; }
   vec3 r = reflect(-v, n), mirror = (around(vP, r, rough) * mix(uCool, uHot, .5) * clamp(lum * 9., .05, 1.6) + fires) * m.r;
 #ifdef LEVEL
-  float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5, blur = rough * rough + rough * .25; vec2 pane = gl_FragCoord.xy / uMain; alb = mix(alb, vec3(.040, .037, .033) * (.5 + cloud), rail.y); f0 = mix(vec3(.045), alb * 1.5 + .05, metal);
+  float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5, blur = rough * rough + rough * .25; vec2 pane = gl_FragCoord.xy / uMain + uSlip; alb = mix(alb, vec3(.040, .037, .033) * (.5 + cloud), rail.y); f0 = mix(vec3(.045), alb * 1.5 + .05, metal);
   if (level) { mirror = streaks(mirrorMap, vec2(pane.x, 1. - pane.y) + vec2(n.x, -n.z) * .035 + (d2.rg - .5) * .006, blur * .105, clamp(log2(1. + blur * uMirror * .055) - 1.2, 0., 5.), j) * m.r * (1. - .8 * rail.y); spe *= .16; }
 #endif
   col = alb * (1. - metal * .6) * (arrive + dif / 3.14159) + (f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - rough) * .5) * spe + fres(f0, rough, nv) * mirror * shut + alb * metal * arrive * .35;
@@ -402,6 +403,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
     mirror = {
       mirrorMap: { value: blank },
       uMain: { value: new THREE.Vector2(64, 64) },
+      uSlip: slip,
       uMirror: { value: 64 },
       uLens: { value: new THREE.Vector2(1, 1.7) },
     },

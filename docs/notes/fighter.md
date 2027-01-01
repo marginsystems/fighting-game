@@ -794,6 +794,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Lamps.fit`: points the lamp's camera at everybody and closes the frame around them
 - `Lamps.fit.near`: as the lamp sees them: everything is measured one metre in front of it
 
+## src/fighter/shared/lighten.ts
+
+- Suits with more than HEAVY triangles are brought down to ENOUGH on phones, where a fighter is about 400 dots high. Every part is drawn for the shadow, the mirror and the picture, so Mako's suit alone was 76,000 triangles and 12 % of a picture. Skin stays as it is: it bends and its face moves.
+
 ## src/fighter/shared/load.ts
 
 - Reads a fighter GLB on the pack skeleton and brings every mesh into one shape: resting body at the size of the fighter and in our axes (looking along +x, own right hand toward +z), all joints in one list. Extra joints named sim_<piece>_<row>_<col> swing. Forgiving: rigid meshes, other joint orders and missing pictures are fine.

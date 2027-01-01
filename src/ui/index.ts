@@ -376,10 +376,10 @@ export function createUI(
       fresh: hud.fresh,
       gone: hud.gone,
       tag: (side, word) => {
-        if (!away()) hud.tag(side, word)
+        if (hud.shown && !away()) hud.tag(side, word)
       },
       combo: (side, hits, damage = 0) => {
-        if (!away()) hud.combo(side, hits, damage)
+        if (hud.shown && !away()) hud.combo(side, hits, damage)
       },
       set(s) {
         if (still && !driven) drive(1 / 60)

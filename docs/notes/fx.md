@@ -173,6 +173,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/fx/index.ts
 
 - Hit effects: what a blow looks like. Every layer lives in its own fixed pool on the graphics card; this file says which layers make which blow, how big they are and when they come.
+- `createFx.deep`: the copies that only write how far away an effect is (layer 3) let the grey and the dark of a scene tell it from the hall behind it. A phone does without them: 6 % of a picture, and nobody could tell the two apart
 - `BLOW`: core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 - `fire`: a ball of fire: little steel in it, much that burns. The flames that flow around the body come from fire.ts
 - `THIN`: many blows in one scene: the smoke of each stays small, or the next one is not seen. But a scene holds a hard one up to half a second, three times as long as a fight does: its fire burns longer. The rules call all of them solid but the last one, so solid is hardly thinner there

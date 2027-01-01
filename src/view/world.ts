@@ -726,10 +726,10 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       feel?.update(real, director.cam)
     },
     render(target = null) {
-      const draw = (real: number) =>
-        post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target })
+      const draw = (real: number, steady = false) =>
+        post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target, steady })
       dressing.beforeRender(draw)
-      draw(last)
+      draw(last, !target)
       spares ||= sparing(gl)
     },
     dispose() {

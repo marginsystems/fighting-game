@@ -24,6 +24,8 @@ import { Lamps, caster, noField } from './shared/lamps.ts'
 import { dress, solid } from './shared/materials.ts'
 import { CUTS } from './shared/cuts.ts'
 import { Craft } from './shared/craft.ts'
+import { lighten } from './shared/lighten.ts'
+import { simplifierReady } from '../view/fewer.ts'
 import { Swing } from './actor/swing.ts'
 import { add, sub, rot, qmul, qinv, qx, Q0, clamp, smooth, unit } from '../math.ts'
 import LAYOUT from '../stage/layout.json'
@@ -222,8 +224,10 @@ export class MocapBody {
     }
     yield
     this.meshes = []
+    if (quality === 'low') yield simplifierReady()
     for (const part of this.parts) {
       yield
+      if (quality === 'low') lighten(part)
       this.joints.share(part)
       this.swing.share(part)
       if (part.kind === 'metal') {

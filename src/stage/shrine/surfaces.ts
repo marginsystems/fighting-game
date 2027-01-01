@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { Lamps } from '../../fighter/shared/lamps.ts'
 import { OWN } from '../../fighter/shared/glsl.ts'
+import { slip } from '../../view/slip.ts'
 import { air, dapple } from './dapple.ts'
 import { guardianEyes } from './guardian.ts'
 import { height } from './forest.ts'
@@ -63,7 +64,7 @@ ${guardianEyes}
 uniform sampler2D surfaceMap, detailMap, tSky, tBounce, tPool, tStone;
 uniform vec4 wake[4], uFlashAt[4];
 uniform vec3 stand[2], uFlashCol[4];
-uniform vec2 size;
+uniform vec2 size, uSlip;
 uniform float cool;
 uniform vec3 dye;
 uniform highp sampler3D tHall;
@@ -199,7 +200,7 @@ void main() {
     vec3 direct = vec3(1.,.714,.391)*2.674*nl*sunlight*shade;
     vec3 c = base*(fill+bounce*sunlight) + (base+min(2.,vis*D*F))*direct;
     #ifdef GROUND
-      vec2 mirror = vec2(0.,1.) + gl_FragCoord.xy / size * vec2(1.,-1.) + slope*.12;
+      vec2 mirror = vec2(0.,1.) + (gl_FragCoord.xy / size + uSlip) * vec2(1.,-1.) + slope*.12;
       vec3 reflection = texture2D(tPool,clamp(mirror,.002,.998)).rgb;
       c = mix(c,reflection,wet*(.08+.74*pow(1.-min(1.,nv),3.)));
     #endif
@@ -248,6 +249,7 @@ export function surfaces({ renderer, uniforms, textures, quality, simple, group,
         tBounce: { value: textures.bounce },
         tStone: { value: textures.stone },
         size: { value: size },
+        uSlip: slip,
         tPool: { value: reflection?.texture },
         stand: { value: stand },
         wake: { value: wake },

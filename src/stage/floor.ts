@@ -7,9 +7,10 @@ import { trackCode, parted } from './track.ts'
 import { wetGround } from './kit/road.ts'
 import { OWN } from '../fighter/shared/glsl.ts'
 import { Lamps } from '../fighter/shared/lamps.ts'
+import { slip } from '../view/slip.ts'
 
 const HEAD = `
-uniform sampler2D tDirt, tMask, atlasHot; uniform vec2 uRange, uMain; uniform vec3 uStand[2]; uniform float uRain, uMirror;
+uniform sampler2D tDirt, tMask, atlasHot; uniform vec2 uRange, uMain, uSlip; uniform vec3 uStand[2]; uniform float uRain, uMirror;
 vec3 fresnel(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 k = vec2(-1.04, 1.04) * a + r.zw; return max(f0 * k.x + k.y, 0.); }
 vec2 drops(vec2 p) {
   vec2 s = vec2(0.); for (int k = 0; k < 2; k++) { vec2 g = p * (k == 0 ? 2.3 : 3.7) + float(k) * 7.3, c = floor(g), f = fract(g) - .5; float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), t = uTime * .8 + h * 9.7, a = fract(t); vec2 o = (fract(vec2(h * 57.3 + floor(t) * .37, h * 91.7 + floor(t) * .73)) - .5) * .5, d = f - o; float r = length(d), q = (r - a * .42) * 16.; s += d / max(r, .01) * sin(q * 3.75) * exp(-q * q) * (1. - a) * step(.62, fract(h * 13.7 + floor(t) * .29)); }
@@ -123,10 +124,10 @@ const SWAP = [
   [
     'if(wet>.001){\n vec2 distortion',
     `{ vec3 nw = normal * mat3(viewMatrix); float rr = roughnessFactor, nv = max(dot(normalize(cameraPosition - streetPos), nw), .03), blur = rr * rr + rr * .25, lod = clamp(log2(1. + blur * uMirror * .055) - 1.2, 0., 5.), reach = blur * .105, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
-   vec2 at = gl_FragCoord.xy / uMain, q = vec2(at.x, 1. - at.y) + vec2(nw.x - sag.x, sag.y - nw.z) * .035 + vec2(sag.x, -sag.y) * 1.7 + (d2.rg - .5) * .006;
+   vec2 at = gl_FragCoord.xy / uMain + uSlip, q = vec2(at.x, 1. - at.y) + vec2(nw.x - sag.x, sag.y - nw.z) * .035 + vec2(sag.x, -sag.y) * 1.7 + (d2.rg - .5) * .006;
    outgoingLight += streaks(mirrorMap, q, reach, lod, j) * fresnel(mix(vec3(.045), diffuseColor.rgb * 1.5 + .05, metalnessFactor), rr, nv) * (1. - wet); outgoingLight *= 1. - .85 * rail.y * (1. - wet);
    if (steel > .002) outgoingLight = mix(outgoingLight, rails(mirrorMap, pt, gx * vec2(5., -2.5), gy * vec2(5., -2.5), at, baked * RECIPROCAL_PI, normalize(cameraPosition - streetPos), rail, j), steel); }
- vec2 bent = vec2(gl_FragCoord.x / uMain.x, 1. - gl_FragCoord.y / uMain.y) + vec2(slope.x * (.08 + normalize(cameraPosition - streetPos).y), -slope.y) * .31 + vec2(-lean.x, lean.y) * lip * .05, bendX = dFdx(bent), bendY = dFdy(bent);
+ vec2 bent = vec2(gl_FragCoord.x / uMain.x + uSlip.x, 1. - gl_FragCoord.y / uMain.y - uSlip.y) + vec2(slope.x * (.08 + normalize(cameraPosition - streetPos).y), -slope.y) * .31 + vec2(-lean.x, lean.y) * lip * .05, bendX = dFdx(bent), bendY = dFdy(bent);
  if(wet>.001){\n vec2 distortion`,
   ],
   [' vec2 distortion=vec2(slope.x,-slope.y)*.31;', ''],
@@ -188,6 +189,7 @@ export async function createFloor({ steel, bake, reflection, renderer, quality }
         atlasHot: { value: hot },
         uRange: steel.shared.uRange,
         uMain: { value: main },
+        uSlip: slip,
         uMirror: mirrorHigh,
         uLens: steel.mirror.uLens,
         uStand: { value: stand },

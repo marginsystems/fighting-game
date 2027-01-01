@@ -133,16 +133,29 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/view/optics.ts
 
-- The camera's film: a target with 4x anti-aliasing, checked and not just asked for, and the picture that the wet floor mirrors. Both work the way the owner's kit does it (threejs-skills, src/optics.js): the floor is hidden, everything under it is cut away.
+- The camera's film: a target with 4x anti-aliasing in the full picture, checked and not just asked for, and with none in the light one (every phone, and a computer whose player chose it), and the picture that the wet floor mirrors. Both work the way the owner's kit does it (threejs-skills, src/optics.js): the floor is hidden, everything under it is cut away.
 - `NO_MIRROR`: meshes on this layer are left out of the mirror picture
 - `Optics.constructor.light`: for phones. The mirror picture is half as wide and high, nothing is ever drawn larger than the screen, and of the hall only what lies in the picture or throws a shadow into it is sent to the card
-- `Optics.constructor.samples`: no 4x on this card: draw twice as large instead
+- `Optics.constructor.samples`: no 4x on this card: draw twice as large instead. The light picture is drawn without any: two samples cost 15 % of a picture on Apple's card (Foundry, 585x1051, Jan 1 2027) and the pass that smooths edges runs anyway. Both targets need the same number: one sample in the mirror alone made a picture slower, 4.6 against 3.0 ms
+- `Optics.held`: the light picture has its mirror drawn for every second picture only (slip.ts). steady in draw() says that this is the next picture of the same film; warm-ups, and pictures that go somewhere else, always get a new mirror and never leave theirs to the next one: fighters may be dressed in something else for them
 - `Optics.size.slow`: this machine cannot hold the full picture and draws a smaller one already. Half a mirror is then what the wavy floor misses least
 - `Optics.draw`:
   - ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   - one set of shadows serves both pictures
 - `Optics.draw.moves`: nothing has moved since the mirror
 - `Optics.lean`: The near end of the camera lies in the floor, so nothing from below it gets into the mirror (Lengyel, "Oblique View Frustum Depth Projection and Clipping"). A clipping plane would do the same, but then three.js needs a second program for every surface there is
+
+## src/view/slip.ts
+
+- A mirror picture that serves two pictures, for phones. Everything in it costs as much as in the picture itself: a quarter of the whole.
+- `slip`: how far the held mirror is looked up beside its place, in parts of the picture. Every floor that shows the mirror adds it (uSlip): steel.ts, floor.ts, shrine/surfaces.ts, night-market/water.ts. A new wet floor has to do the same, or its reflections shake on phones while the camera moves
+- `AHEAD`, `DEEP`: the camera has moved since, so what it saw stands elsewhere. One point stands for all of it: ten metres ahead and below the floor, where the mirrored hall is. Measured against a new mirror for 3, 5, 8, 12 and 20 metres: 8 to 12 are the closest in all three arenas, about half the error of no offset when the camera goes sideways, a sixth when it turns
+- `MOST`: further than this is a cut or a whip of the camera: a new mirror
+
+## src/view/fewer.ts
+
+- Fewer triangles for the same corners, worked out while loading, for phones. off: how far the shape may move, in its own units. allowed: how far a look may be off where the shape does not move at all. The corners stay, only the list gets shorter, so weights, wounds and cuts go on working.
+- Tried for the walls of the Foundry as well: 440,000 to 413,000 triangles a picture, 2 % of its time, and the signs on the walls blurred. Not worth it
 
 ## src/view/patches.ts
 

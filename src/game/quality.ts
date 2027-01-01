@@ -11,6 +11,7 @@ export interface PictureQuality {
   readonly k: number
   readonly auto: boolean
   readonly looking: boolean
+  beat(real: number): void
   choose(choice: Quality | number | `${number}`): void
   tick(real: number, free?: boolean, busy?: boolean): void
 }
@@ -23,13 +24,15 @@ const SLOW = 1 / 55,
   LOOK = 12,
   CRAWL = 1 / 40,
   FEW = 10,
-  STOP = 0.05
+  STOP = 0.05,
+  QUICKER = 0.8
 
 export function createQuality(
   apply: (k: number) => void,
   { sample = 45, told, weak }: QualityOptions = {},
 ): PictureQuality {
   const bare: number[] = []
+  let beats: number[] = []
   let k = 1,
     fixed: number | null = null,
     times: number[] = [],
@@ -88,6 +91,17 @@ export function createQuality(
     },
     get looking() {
       return look > 0
+    },
+    beat(real) {
+      if (look > 0 || !(real > 0)) return
+      beats.push(real)
+      if (beats.length < LOOK) return
+      const usual = beats.sort((a, b) => a - b)[LOOK >> 1]
+      beats = []
+      if (usual > pace * QUICKER) return
+      pace = usual
+      empty()
+      slow = calm = last = useless = sleep = back = 0
     },
     choose(choice) {
       fixed = choice === 'auto' || choice === 'light' ? null : choice === 'full' ? 1 : Number(choice) || 1

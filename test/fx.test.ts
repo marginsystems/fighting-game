@@ -186,24 +186,27 @@ const silent = (fn) => () => {
 }
 
 test(
-  'a ball of fire burns only while it flies: one card and its depth, nothing before and nothing after',
+  'a ball of fire burns only while it flies: one card, its depth in the full picture, nothing before and nothing after',
   silent(() => {
     for (const quality of ['high', 'low']) {
-      const { fx, list, mesh, burning, next, add } = ring(quality)
+      const { fx, list, mesh, burning, next, add } = ring(quality),
+        depth = () => !!mesh['fx flash depth']?.visible
+      assert.equal('fx flash depth' in mesh, quality === 'high')
       next(5)
       assert.equal(mesh['fx flash'].visible, false)
-      assert.equal(mesh['fx flash depth'].visible, false, 'no ball, no draw call')
+      assert.equal(depth(), false, 'no ball, no draw call')
       add()
       next(12)
       assert.equal(burning().length, 1)
-      assert.ok(mesh['fx flash'].visible && mesh['fx flash depth'].visible)
+      assert.ok(mesh['fx flash'].visible)
+      assert.equal(depth(), quality === 'high')
       assert.ok(Math.abs(burning()[0].x - list[0].x) < 0.2, 'it is where the rules have it')
       list.length = 0
       next(1)
       assert.equal(burning().length, 1, 'nothing vanishes in one picture')
       next(60)
       assert.equal(burning().length, 0)
-      assert.equal(mesh['fx flash depth'].visible, false)
+      assert.equal(depth(), false)
       fx.dispose()
     }
   }),

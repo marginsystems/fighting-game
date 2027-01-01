@@ -461,6 +461,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createQuality.mean`: single stops do not count, and among good pictures none counts for more than STOP. Where all are slow they count as they are: cut to the same length, .09 s and .06 s would look as if a smaller size had not helped
 - `createQuality.tell`: below 45 a second and nothing left to try
 - `createQuality.looking`: true for the first few pictures: draw nothing now, the time between them is the time of the screen
+- `createQuality.beat`: the time between two turns of the page, drawn or not. Safari gives a page inside a frame of another site 30 turns a second until somebody taps into it, and that is when the screen is measured: an iPhone with a 60 Hz page counted 30 as all it can do, so the picture never got smaller. When most of twelve turns are a fifth shorter than the pace, that is the new pace. It only ever gets quicker
 - `createQuality.choose`: choice: auto, full or a number
 - `createQuality.tick`:
   - real: true seconds since the last picture, however long. free: nothing happens right now that a stop would disturb busy: a fighter who was chosen is being made, or gets his bones. That slows every machine down for a second or two and says nothing about it: a phone that holds 60 began its fight with half of the picture

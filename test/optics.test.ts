@@ -1,7 +1,7 @@
 // @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Scene } from 'three'
 import { Optics } from '../src/view/optics.ts'
 
 test('the floor mirror follows the main image through resize, with MSAA or supersampling', () => {
@@ -29,7 +29,7 @@ test('the floor mirror follows the main image through resize, with MSAA or super
 test('phones: the mirror is half as wide and high, and nothing is drawn larger than the screen', () => {
   for (const [has, samples] of [
     [[2, 4], 2],
-    [[4], 4],
+    [[4], 0],
     [[], 0],
   ]) {
     const optics = new Optics(
@@ -79,5 +79,42 @@ test('the main picture does not work out again where everything stands, the mirr
   seen.length = 0
   optics.draw(scene, cam, null)
   assert.deepEqual(seen, [true])
+  optics.dispose()
+})
+
+test('phones: two pictures of the film share a mirror, one that was only prepared shares nothing', () => {
+  const drawn: string[] = []
+  const gl = {
+    getContext: () => ({
+      RGBA16F: 1,
+      DEPTH_COMPONENT24: 2,
+      RENDERBUFFER: 3,
+      SAMPLES: 4,
+      getInternalformatParameter: () => [4],
+    }),
+    shadowMap: { autoUpdate: true },
+    info: { render: { triangles: 0 } },
+    setRenderTarget(target: unknown) {
+      drawn.push(target === optics.mirror ? 'mirror' : 'main')
+    },
+    clear() {},
+    render() {},
+  }
+  const optics = new Optics(gl, { samples: 0, light: true })
+  const scene = new Scene()
+  const cam = new PerspectiveCamera()
+  const ground = { visible: true }
+  const picture = (steady: boolean) => {
+    drawn.length = 0
+    optics.draw(scene, cam, ground, steady)
+    return drawn.join(' ')
+  }
+  cam.position.y = 1
+  assert.equal(picture(true), 'mirror main')
+  assert.equal(picture(true), 'main')
+  assert.equal(picture(true), 'mirror main')
+  assert.equal(picture(false), 'mirror main')
+  assert.equal(picture(true), 'mirror main', 'what was prepared is not shown')
+  assert.equal(picture(true), 'main')
   optics.dispose()
 })

@@ -200,6 +200,29 @@ test('a screen that only shows 30 or 50 pictures keeps the full size, and a fixe
   m.run(20)
   assert.ok(m.k < 1)
 })
+test('Safari shows a page in a frame thirty times a second until the first tap: the game asks for more afterwards', () => {
+  const m = machine(0.024, 30)
+  for (let i = 0; i < 12; i++) {
+    m.q.tick(1 / 30)
+    m.q.beat(1 / 30)
+  }
+  m.run(6)
+  assert.equal(m.k, 1, 'thirty is all the page gets')
+  for (let i = 0; i < 40; i++) m.q.beat(1 / 60)
+  for (let t = 0; t < 30;) {
+    const real = Math.max(1, Math.ceil(0.024 * (0.2 + 0.8 * m.k * m.k) * 60 - 1e-6)) / 60
+    m.q.tick(real, real < 1 / 50)
+    t += real
+  }
+  assert.ok(m.k < 1, String(m.k))
+})
+test('a screen that stutters is not taken for a quicker one', () => {
+  const m = machine(0.012)
+  m.run(2)
+  for (let i = 0; i < 60; i++) m.q.beat(i % 3 ? 1 / 30 : 1 / 200)
+  m.run(10)
+  assert.equal(m.k, 1)
+})
 test('a machine no size is small enough for is told about the light picture, once', () => {
   const tell = (cost) => {
     let n = 0,

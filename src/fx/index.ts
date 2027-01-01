@@ -197,6 +197,7 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
   const v3 = () => new THREE.Vector3(),
     r = chance(4711),
     few = quality === 'low' ? 0.5 : 1,
+    deep = quality !== 'low',
     group = new THREE.Group()
   group.name = 'fx'
   const shared = {
@@ -233,12 +234,11 @@ export function createFx({ renderer, quality = 'high', base, paved }: FxOptions 
     embers = new Coals(shared),
     parts = [sparks, smoke, flash, liquid, splash, marks, stones, trails, steel, rain, strokes, iron, plates, embers]
   for (const p of parts) {
-    group.add(...p.meshes)
+    group.add(...p.meshes.filter((m) => deep || m !== p.far))
     for (const m of p.meshes) if (m.renderOrder >= 20) m.renderOrder += 20
   }
   const thin = [sparks.pool.mesh, liquid.pool.mesh, splash.pool.mesh, rain.mesh, steel.blades].map((m) => [m, firm(m)])
-  for (const [, d] of thin) group.add(d)
-  group.add(flash.far, strokes.far)
+  if (deep) group.add(...thin.map(([, d]) => d), flash.far, strokes.far)
   group.add(lamps.group)
   for (const m of [
     ...smoke.meshes,
