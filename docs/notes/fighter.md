@@ -166,6 +166,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `puff`: a shell moves outward. Points in one place stay together
 - `plain`: numbers as they are meant, however the file has packed them
 - `holes`: The triangles that are left out. A few of them that touch nothing but the body around them would only tear a hole into it: those stay
+- `gather`: every corner once, in the order the triangles need it
 - `ball`: the middle and the size of the ball that points lie on
 
 ## src/fighter/actor/seams.ts
@@ -541,6 +542,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Flesh.constructor`: home: places and turns of the joints when the body stands with hanging arms, the rest pose of skeleton.ts. All muscle places are written for that stance
 - `Flesh.mark`: two extra attributes: flesh = [roundness 1/m, softness, how much head, 0], muscle = [number, share, number, share]
 - `Flesh.marking`: light creeps into a narrow hollow as well as around an edge
+- `Flesh.marking.muscles`: forty thousand corners and two dozen muscles: everything that is the same for all corners is looked up before, and nothing is made anew for each. A muscle further away than 1.2 of its size in one direction counts nothing
 - `Flesh.tense`: how hard each muscle works: bent joints, fists, and limbs that are being thrown
 
 ### What blows and quick moves do to it
@@ -805,6 +807,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `loadBody.fit`: from the numbers of the file to the fighter; every joint knows the bone of ours that moves it
 - `loadBody.to`: the way from the numbers in the file to the resting body
 - `loadBody.M`: face shapes
+- `numbering`: gives three whole numbers the same number whenever they come again, counted from 0. A plain table and no text as a key: on a slow phone the texts for the corners and edges of a body took a fifth of the time it needs. most: no more than so many different ones will come
 - `weld`: vertices at the same place (split by a seam) get one number
 
 ## src/fighter/shared/materials.ts

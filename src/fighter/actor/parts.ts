@@ -1,6 +1,6 @@
 // @ts-nocheck
 import * as THREE from 'three'
-import { weld } from '../shared/load.ts'
+import { numbering, weld } from '../shared/load.ts'
 import { refine } from '../shared/refine.ts'
 
 const KIND = ['skin', 'cloth', 'leather', 'metal'],
@@ -27,29 +27,27 @@ const inside = (boxes, u, v) =>
 
 export function* splitActor(actor, plan, zone) {
   const drop = new Set((plan.joints || []).map((n) => actor.index.get(n)).filter((i) => i !== undefined)),
-    bags = new Map(),
+    bags = [],
     D = zone.data,
     N = zone.size
-  const share = (u, v) => {
-    const x = Math.min(N - 1, Math.max(0, Math.floor(u * N))),
-      y = Math.min(N - 1, Math.max(0, Math.floor(v * N)))
-    return (y * N + x) * 4
-  }
-  const { gone } = yield* holes(actor, (part, tri, mu, mv) => {
-    const { skinIndex: si, skinWeight: sw } = part.geometry.attributes
-    return (
-      inside(plan.off, mu, mv) ||
-      (drop.size > 0 &&
-        tri.some((i) => [0, 1, 2, 3].some((j) => sw.getComponent(i, j) > 0.2 && drop.has(si.array[i * 4 + j]))))
-    )
-  })
+  const gone =
+    plan.off || drop.size
+      ? yield* holes(actor, (part, tri, mu, mv) => {
+          const { skinIndex: si, skinWeight: sw } = part.geometry.attributes
+          return (
+            inside(plan.off, mu, mv) ||
+            (drop.size > 0 &&
+              tri.some((i) => [0, 1, 2, 3].some((j) => sw.getComponent(i, j) > 0.2 && drop.has(si.array[i * 4 + j]))))
+          )
+        })
+      : null
   yield
   const solid = []
   for (const [k, part] of actor.parts.entries()) {
     const g = new THREE.BufferGeometry(),
       ix = part.geometry.index.array,
       keep = []
-    for (let t = 0; t < ix.length; t += 3) if (!gone.has(k + ':' + t)) keep.push(ix[t], ix[t + 1], ix[t + 2])
+    for (let t = 0; t < ix.length; t += 3) if (!gone?.[k][t / 3]) keep.push(ix[t], ix[t + 1], ix[t + 2])
     for (const n of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'])
       g.setAttribute(n, plain(part.geometry.attributes[n]))
     g.setIndex(keep)
@@ -58,41 +56,55 @@ export function* splitActor(actor, plan, zone) {
     )
     yield
   }
-  for (const [k, part] of solid.entries()) {
+  const only = Object.entries(plan.only || {}),
+    found = [],
+    see = (kind) => {
+      if (!found.includes(kind)) found.push(kind)
+    }
+  for (const part of solid) {
     const g = part.geometry,
-      uv = g.attributes.uv,
-      ix = g.index.array
+      { array: U } = plain(g.attributes.uv),
+      ix = g.index.array,
+      own = new Map()
     for (let t = 0; t < ix.length; t += 3) {
       if (t % 9000 === 0) yield
-      const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]],
-        u = [uv.getX(a), uv.getX(b), uv.getX(c)],
-        v = [uv.getY(a), uv.getY(b), uv.getY(c)],
-        mu = ((u[0] + u[1] + u[2]) / 3) * 1400,
-        mv = ((v[0] + v[1] + v[2]) / 3) * 1400
-      let kinds = null
-      if (inside(plan.eyes, mu, mv)) kinds = ['eyes']
-      else if (inside(plan.hair, mu, mv)) kinds = ['hair']
-      else for (const [kind, boxes] of Object.entries(plan.only || {})) if (inside(boxes, mu, mv)) kinds = [kind]
-      if (!kinds) {
-        const seen = new Set()
+      const a = ix[t],
+        b = ix[t + 1],
+        c = ix[t + 2],
+        u0 = U[a * 2],
+        v0 = U[a * 2 + 1],
+        u1 = U[b * 2],
+        v1 = U[b * 2 + 1],
+        u2 = U[c * 2],
+        v2 = U[c * 2 + 1],
+        mu = ((u0 + u1 + u2) / 3) * 1400,
+        mv = ((v0 + v1 + v2) / 3) * 1400
+      found.length = 0
+      if (inside(plan.eyes, mu, mv)) found.push('eyes')
+      else if (inside(plan.hair, mu, mv)) found.push('hair')
+      else for (const [kind, boxes] of only) if (inside(boxes, mu, mv)) found[0] = kind
+      if (!found.length)
         for (const [p, q] of GRID) {
-          const o = share(u[0] + (u[1] - u[0]) * p + (u[2] - u[0]) * q, v[0] + (v[1] - v[0]) * p + (v[2] - v[0]) * q)
+          const x = Math.min(N - 1, Math.max(0, Math.floor((u0 + (u1 - u0) * p + (u2 - u0) * q) * N))),
+            y = Math.min(N - 1, Math.max(0, Math.floor((v0 + (v1 - v0) * p + (v2 - v0) * q) * N))),
+            o = (y * N + x) * 4
           let best = 0
           for (let j = 1; j < 4; j++) if (D[o + j] > D[o + best]) best = j
-          seen.add(plan.tress !== undefined && D[o + best] < 99 ? 'hair' : KIND[best])
+          see(plan.tress !== undefined && D[o + best] < 99 ? 'hair' : KIND[best])
         }
-        kinds = [...seen]
-      }
-      if (kinds[0] !== 'eyes' && kinds[0] !== 'hair' && !inside(plan.loose, mu, mv)) kinds.push('under')
-      for (const kind of kinds) {
-        const id = kind + ':' + k
-        if (!bags.has(id)) bags.set(id, { kind, part, list: [] })
-        bags.get(id).list.push(a, b, c)
+      if (found[0] !== 'eyes' && found[0] !== 'hair' && !inside(plan.loose, mu, mv)) found.push('under')
+      for (const kind of found) {
+        let bag = own.get(kind)
+        if (!bag) {
+          own.set(kind, (bag = { kind, part, list: [] }))
+          bags.push(bag)
+        }
+        bag.list.push(a, b, c)
       }
     }
   }
   const kinds = new Map()
-  for (const b of bags.values()) {
+  for (const b of bags) {
     if (!kinds.has(b.kind)) kinds.set(b.kind, [])
     kinds.get(b.kind).push(b)
   }
@@ -138,24 +150,28 @@ function plain(a) {
 }
 
 function* holes(actor, off) {
-  const gone = new Set(),
-    kept = new Set(),
+  const parts = actor.parts.map((p) => p.geometry),
+    most = parts.reduce((n, g) => n + g.index.count, 0),
+    points = numbering(parts.reduce((n, g) => n + g.attributes.position.count, 0)),
+    edges = numbering(most),
+    kept = new Uint8Array(most),
+    gone = parts.map((g) => new Uint8Array(g.index.count / 3)),
     all = [],
-    of = new Map()
+    of = new Map(),
+    edge = (a, b) => edges.of(Math.min(a, b), Math.max(a, b), 0)
   for (const [k, part] of actor.parts.entries()) {
     const p = part.geometry.attributes.position.array,
       uv = part.geometry.attributes.uv,
       ix = part.geometry.index.array,
-      name = (i) => [0, 1, 2].map((c) => Math.round(p[i * 3 + c] * 20000)).join()
+      name = (i) =>
+        points.of(Math.round(p[i * 3] * 20000), Math.round(p[i * 3 + 1] * 20000), Math.round(p[i * 3 + 2] * 20000))
     for (let t = 0; t < ix.length; t += 3) {
       if (t % 9000 === 0) yield
       const tri = [ix[t], ix[t + 1], ix[t + 2]],
-        n = tri.map(name),
-        edges = [
-          [0, 1],
-          [1, 2],
-          [2, 0],
-        ].map(([a, b]) => (n[a] < n[b] ? n[a] + '|' + n[b] : n[b] + '|' + n[a]))
+        a = name(tri[0]),
+        b = name(tri[1]),
+        c = name(tri[2]),
+        round = [edge(a, b), edge(b, c), edge(c, a)]
       if (
         !off(
           part,
@@ -164,13 +180,13 @@ function* holes(actor, off) {
           ((uv.getY(tri[0]) + uv.getY(tri[1]) + uv.getY(tri[2])) / 3) * 1400,
         )
       ) {
-        for (const e of edges) kept.add(e)
+        for (const e of round) kept[e] = 1
         continue
       }
-      const one = { id: k + ':' + t, edges }
-      gone.add(one.id)
+      const one = { k, t: t / 3, edges: round }
+      gone[k][one.t] = 1
       all.push(one)
-      for (const e of edges) {
+      for (const e of round) {
         if (!of.has(e)) of.set(e, [])
         of.get(e).push(one)
       }
@@ -183,55 +199,69 @@ function* holes(actor, off) {
     seen.add(first)
     for (let i = 0; i < group.length; i++)
       for (const e of group[i].edges)
-        if (!kept.has(e))
+        if (!kept[e])
           for (const o of of.get(e))
             if (!seen.has(o)) {
               seen.add(o)
               group.push(o)
             }
-    if (group.length <= 6 && group.every((o) => o.edges.every((e) => kept.has(e) || of.get(e).length > 1)))
-      for (const o of group) gone.delete(o.id)
+    if (group.length <= 6 && group.every((o) => o.edges.every((e) => kept[e] || of.get(e).length > 1)))
+      for (const o of group) gone[o.k][o.t] = 0
   }
-  return { gone }
+  return gone
 }
 
 function gather(list) {
-  const P = [],
-    N = [],
-    U = [],
-    S = [],
-    W = [],
-    X = []
+  const X = new Uint32Array(list.reduce((n, b) => n + b.list.length, 0)),
+    from = new Uint32Array(X.length),
+    ends = []
+  let n = 0,
+    at = 0
   for (const { part, list: tri } of list) {
-    const g = part.geometry,
-      a = g.attributes,
-      own = new Map()
+    const own = new Int32Array(part.geometry.attributes.position.count).fill(-1)
     for (const i of tri) {
-      let k = own.get(i)
-      if (k === undefined) {
-        k = P.length / 3
-        own.set(i, k)
-        P.push(a.position.getX(i), a.position.getY(i), a.position.getZ(i))
-        N.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i))
-        U.push(a.uv.getX(i), a.uv.getY(i))
-        let s = 0
-        for (let j = 0; j < 4; j++) s += a.skinWeight.getComponent(i, j)
-        for (let j = 0; j < 4; j++) {
-          S.push(a.skinIndex.getComponent(i, j))
-          W.push(s > 0 ? a.skinWeight.getComponent(i, j) / s : j ? 0 : 1)
-        }
+      if (own[i] < 0) {
+        from[n] = i
+        own[i] = n++
       }
-      X.push(k)
+      X[at++] = own[i]
+    }
+    ends.push(n)
+  }
+  const P = new Float32Array(n * 3),
+    N = new Float32Array(n * 3),
+    U = new Float32Array(n * 2),
+    S = new Uint16Array(n * 4),
+    W = new Float32Array(n * 4)
+  let k = 0
+  for (const [x, { part }] of list.entries()) {
+    const { position: p, normal, uv, skinIndex, skinWeight: w } = part.geometry.attributes
+    for (; k < ends[x]; k++) {
+      const i = from[k]
+      P[k * 3] = p.getX(i)
+      P[k * 3 + 1] = p.getY(i)
+      P[k * 3 + 2] = p.getZ(i)
+      N[k * 3] = normal.getX(i)
+      N[k * 3 + 1] = normal.getY(i)
+      N[k * 3 + 2] = normal.getZ(i)
+      U[k * 2] = uv.getX(i)
+      U[k * 2 + 1] = uv.getY(i)
+      let s = 0
+      for (let j = 0; j < 4; j++) s += w.getComponent(i, j)
+      for (let j = 0; j < 4; j++) {
+        S[k * 4 + j] = skinIndex.getComponent(i, j)
+        W[k * 4 + j] = s > 0 ? w.getComponent(i, j) / s : j ? 0 : 1
+      }
     }
   }
   const g = new THREE.BufferGeometry(),
-    put = (n, data, w) => g.setAttribute(n, new THREE.BufferAttribute(data, w))
-  put('position', new Float32Array(P), 3)
-  put('normal', new Float32Array(N), 3)
-  put('uv', new Float32Array(U), 2)
-  put('skinIndex', new Uint16Array(S), 4)
-  put('skinWeight', new Float32Array(W), 4)
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(X), 1))
+    put = (name, data, size) => g.setAttribute(name, new THREE.BufferAttribute(data, size))
+  put('position', P, 3)
+  put('normal', N, 3)
+  put('uv', U, 2)
+  put('skinIndex', S, 4)
+  put('skinWeight', W, 4)
+  g.setIndex(new THREE.BufferAttribute(X, 1))
   return g
 }
 

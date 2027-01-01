@@ -84,7 +84,7 @@ export function createDressing(current: () => World, tiny: () => THREE.WebGLRend
     }
     const after = async () => {
       const rest = async () => {
-        while (world.room === 0 && !over) await new Promise((go) => setTimeout(go, 150))
+        while ((world.room === 0 || world.awaited) && !over) await new Promise((go) => setTimeout(go, 150))
         if (world.room === 1) await next()
       }
       world.laying = (world.laying || 0) + 1

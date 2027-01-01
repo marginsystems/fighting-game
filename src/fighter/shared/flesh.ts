@@ -177,50 +177,97 @@ export class Flesh {
       stem = B.map((x) => (x.sim || !x.ours ? '' : x.ours.replace(/[RL]$/, ''))),
       soft = B.map((x, i) => (x.sim ? 0 : (SOFT[stem[i]] ?? 0.02))),
       isHead = B.map((x, i) => (stem[i] === 'head' || x.eye ? 1 : stem[i] === 'neck' ? 0.35 : 0)),
+      shin = B.map((x, i) => stem[i] === 'shin'),
+      sim = B.map((x) => !!x.sim),
       { P, D } = this.home,
-      wide = /pec|trap|lat|deltoid/
+      up = B.map((x, i) => (i < P.length ? i : x.up)),
+      none = [0, 0, 0],
+      home = B.map((x, i) => P[up[i]] || none),
+      turn = B.map((x, i) => D[up[i]] || Q0),
+      rest = B.map((x, i) => B[up[i]]?.p || none),
+      head = P[this.head],
+      names = [...new Set(B.map((x) => x.ours))],
+      called = B.map((x) => names.indexOf(x.ours)),
+      muscles = this.muscles.map((m) => ({
+        at: m.at,
+        c: m.c,
+        r: m.r,
+        bone: names.indexOf(m.bone),
+        wide: /pec|trap|lat|deltoid/.test(m.name),
+      }))
     for (let i = 0; i < n; i++) {
       if (i % 2000 === 1999) yield
-      const v = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
-        at = [0, 0, 0]
-      let s = 0,
+      const px = p[i * 3],
+        py = p[i * 3 + 1],
+        pz = p[i * 3 + 2]
+      let ax = 0,
+        ay = 0,
+        az = 0,
+        s = 0,
         h = 0,
         free = 0
       for (let j = 0; j < 4; j++) {
         const b = si[i * 4 + j],
           w = sw[i * 4 + j]
         if (!w) continue
-        const u = b < P.length ? b : B[b].up,
-          q = add(P[u] || [0, 0, 0], rot(D[u] || Q0, sub(v, B[u].p)))
-        for (let c = 0; c < 3; c++) at[c] += q[c] * w
+        const o = rest[b],
+          t = turn[b],
+          m = home[b],
+          x = px - o[0],
+          y = py - o[1],
+          z = pz - o[2],
+          tx = 2 * (t[1] * z - t[2] * y),
+          ty = 2 * (t[2] * x - t[0] * z),
+          tz = 2 * (t[0] * y - t[1] * x),
+          qx = m[0] + (x + t[3] * tx + t[1] * tz - t[2] * ty)
+        ax += qx * w
+        ay += (m[1] + (y + t[3] * ty + t[2] * tx - t[0] * tz)) * w
+        az += (m[2] + (z + t[3] * tz + t[0] * ty - t[1] * tx)) * w
         s += soft[b] * w
         h += isHead[b] * w
-        if (B[b].sim) free += w
-        if (stem[b] === 'shin') s += w * 0.55 * smooth(0, 0.05, -(q[0] - P[u][0]))
+        if (sim[b]) free += w
+        if (shin[b]) s += w * 0.55 * smooth(0, 0.05, -(qx - m[0]))
       }
-      if (h > 0.5) {
-        const q = sub(at, P[this.head])
-        s = Math.max(s, 0.8 * smooth(0.02, 0.06, Math.abs(q[2])) * smooth(0.12, 0.05, q[1]) * smooth(-0.02, 0.04, q[0]))
-      }
+      if (h > 0.5)
+        s = Math.max(
+          s,
+          0.8 *
+            smooth(0.02, 0.06, Math.abs(az - head[2])) *
+            smooth(0.12, 0.05, ay - head[1]) *
+            smooth(-0.02, 0.04, ax - head[0]),
+        )
       flesh[i * 4] = Math.min(300, k[id[i]] > 0 ? k[id[i]] : -k[id[i]] * 0.8)
       flesh[i * 4 + 1] = s * (1 - free)
       flesh[i * 4 + 2] = h
-      let a = [0, 0],
-        b = [0, 0]
+      let a = 0,
+        much = 0,
+        b = 0,
+        less = 0
       if (free < 0.5)
-        this.muscles.forEach((m, x) => {
+        for (let x = 0; x < muscles.length; x++) {
+          const m = muscles[x]
           let w = 0
-          for (let j = 0; j < 4; j++) if (B[si[i * 4 + j]].ours === m.bone) w += sw[i * 4 + j]
-          if (w < 0.05 && !wide.test(m.name)) return
-          const q = sub(at, m.at),
-            d = Math.hypot((q[0] - m.c[0]) / m.r[0], (q[1] - m.c[1]) / m.r[1], (q[2] - m.c[2]) / m.r[2]),
-            e = smooth(1.15, 0.1, d) * Math.min(1, w * 1.6 + (wide.test(m.name) ? 0.3 : 0))
-          if (e > a[1]) {
+          for (let j = 0; j < 4; j++) if (called[si[i * 4 + j]] === m.bone) w += sw[i * 4 + j]
+          if (w < 0.05 && !m.wide) continue
+          const ex = (ax - m.at[0] - m.c[0]) / m.r[0],
+            ey = (ay - m.at[1] - m.c[1]) / m.r[1],
+            ez = (az - m.at[2] - m.c[2]) / m.r[2]
+          if (Math.abs(ex) > 1.2 || Math.abs(ey) > 1.2 || Math.abs(ez) > 1.2) continue
+          const e = smooth(1.15, 0.1, Math.hypot(ex, ey, ez)) * Math.min(1, w * 1.6 + (m.wide ? 0.3 : 0))
+          if (e > much) {
             b = a
-            a = [x, e]
-          } else if (e > b[1]) b = [x, e]
-        })
-      mus.set([a[0], a[1], b[0], b[1]], i * 4)
+            less = much
+            a = x
+            much = e
+          } else if (e > less) {
+            b = x
+            less = e
+          }
+        }
+      mus[i * 4] = a
+      mus[i * 4 + 1] = much
+      mus[i * 4 + 2] = b
+      mus[i * 4 + 3] = less
     }
     g.setAttribute('flesh', new THREE.BufferAttribute(flesh, 4))
     g.setAttribute('muscle', new THREE.BufferAttribute(mus, 4))

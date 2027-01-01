@@ -222,21 +222,45 @@ function plain(t) {
   return c
 }
 
+export function numbering(most: number) {
+  let size = 16
+  while (size < most * 2) size *= 2
+  const table = new Int32Array(size),
+    known = new Int32Array(most * 3)
+  let count = 0
+  return {
+    get count() {
+      return count
+    },
+    of(x: number, y: number, z: number) {
+      x |= 0
+      y |= 0
+      z |= 0
+      let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)
+      h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
+      h ^= h >>> 13
+      for (let i = h & (size - 1); ; i = (i + 1) & (size - 1)) {
+        const j = table[i]
+        if (!j) {
+          known[count * 3] = x
+          known[count * 3 + 1] = y
+          known[count * 3 + 2] = z
+          table[i] = ++count
+          return count - 1
+        }
+        const k = (j - 1) * 3
+        if (known[k] === x && known[k + 1] === y && known[k + 2] === z) return j - 1
+      }
+    },
+  }
+}
 export function weld(p, step = 5e-5) {
   const n = p.length / 3,
     id = new Uint32Array(n),
-    seen = new Map()
-  let count = 0
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.round(p[i * 3] / step)},${Math.round(p[i * 3 + 1] / step)},${Math.round(p[i * 3 + 2] / step)}`
-    let j = seen.get(k)
-    if (j === undefined) {
-      j = count++
-      seen.set(k, j)
-    }
-    id[i] = j
-  }
-  return { id, count }
+    all = numbering(n)
+  for (let i = 0; i < n; i++)
+    id[i] = all.of(Math.round(p[i * 3] / step), Math.round(p[i * 3 + 1] / step), Math.round(p[i * 3 + 2] / step))
+  return { id, count: all.count }
 }
 export function smoothNormals(p, ix, { id, count }) {
   const s = new Float32Array(count * 3),
