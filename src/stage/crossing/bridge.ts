@@ -1,107 +1,18 @@
-// @ts-nocheck
 import * as THREE from 'three'
+import type { RailMaterials } from './deck-joinery.ts'
+import type { Fabrication, Point } from './trestle-parts.ts'
+import { fabrication, span } from './trestle-parts.ts'
 
-const span = 24,
-  rail = -1.1
-const iron = 0x373338,
-  oxide = 0x774433,
-  red = 0x9f4124,
-  zinc = 0xb1a693
-const cedar = 0xaf764e,
-  oak = 0x905f44,
-  yellow = 0xedb74d
+const rail = -1.1
+const iron = 0x332f30,
+  oxide = 0x783b27,
+  red = 0xb83d1f,
+  zinc = 0xb9b7ab
+const cedar = 0x996740,
+  oak = 0x845035,
+  yellow = 0xf2b23a
 
-function fabrication({ metal, wood, low }) {
-  const steel = new THREE.MeshStandardMaterial({
-    ...metal,
-    vertexColors: true,
-    metalness: 0.49,
-    roughness: 0.86,
-    normalScale: new THREE.Vector2(0.56, 0.56),
-  })
-  const timber = new THREE.MeshStandardMaterial({
-    ...wood,
-    vertexColors: true,
-    roughness: 0.94,
-    normalScale: new THREE.Vector2(0.74, 0.74),
-  })
-  const amber = new THREE.MeshBasicMaterial({ vertexColors: true })
-  steel.name = 'Trestle metal'
-  timber.name = 'Trestle wood'
-  amber.name = 'Trestle signal'
-  const parts = new Map()
-  const cube = new THREE.BoxGeometry()
-  const round = new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 8).rotateZ(-Math.PI / 2)
-  const x = new THREE.Vector3(),
-    y = new THREE.Vector3(),
-    z = new THREE.Vector3()
-  const point = new THREE.Vector3(),
-    start = new THREE.Vector3(),
-    colour = new THREE.Color()
-  const tint = new THREE.Color(5.4, 7.3, 9.2)
-
-  function beam(mat, hex, from, to, height, depth = height, primitive = cube) {
-    if (!parts.has(mat)) parts.set(mat, { pos: [], uv: [], rgb: [], index: [] })
-    const { pos, uv, rgb, index } = parts.get(mat)
-    const offset = pos.length / 3
-    const { position, normal, uv: tex } = primitive.attributes
-    start.fromArray(from)
-    x.fromArray(to).sub(start)
-    const length = x.length()
-    start.addScaledVector(x, 0.5)
-    if (Math.abs(x.y) > length * 0.95) y.set(0, 0, 1)
-    else y.set(0, 1, 0)
-    z.crossVectors(x, y).setLength(depth)
-    y.crossVectors(z, x).setLength(height)
-    colour.set(hex)
-    if (mat === steel) colour.multiply(tint)
-    if (mat === timber) colour.multiplyScalar(3.65)
-    const tile = mat === timber ? 1.4 : 2
-    for (let i = 0; i < position.count; i++) {
-      point
-        .copy(start)
-        .addScaledVector(x, position.getX(i))
-        .addScaledVector(y, position.getY(i))
-        .addScaledVector(z, position.getZ(i))
-      pos.push(point.x, point.y, point.z)
-      const end = Math.abs(normal.getX(i)) > 0.9,
-        top = Math.abs(normal.getY(i)) > 0.9
-      const w = primitive === round ? Math.PI * depth : end ? depth : length
-      const h = primitive === round ? (end ? height : length) : top ? depth : height
-      uv.push((tex.getX(i) * w + (offset % 17) * 0.123) / tile, (tex.getY(i) * h + (offset % 23) * 0.149) / tile)
-      const ao = normal.getY(i) < -0.75 ? 0.67 : 1
-      rgb.push(colour.r * ao, colour.g * ao, colour.b * ao)
-    }
-    for (const i of primitive.index.array) index.push(offset + i)
-  }
-  function block(mat, hex, x, y, z, w, h, d) {
-    beam(mat, hex, [x - w / 2, y, z], [x + w / 2, y, z], h, d)
-  }
-  function rod(mat, hex, a, b, diameter) {
-    beam(mat, hex, a, b, diameter, diameter, round)
-  }
-  function assemble(group) {
-    cube.dispose()
-    round.dispose()
-    const transform = new THREE.Matrix4()
-    for (const [mat, { pos, uv, rgb, index }] of parts) {
-      const geometry = new THREE.BufferGeometry()
-      geometry.setIndex(index)
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3))
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      geometry.computeVertexNormals()
-      const mesh = new THREE.InstancedMesh(geometry, mat, 5)
-      mesh.name = mat.name
-      mesh.receiveShadow = true
-      for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, transform.makeTranslation((i - 2) * span, 0, 0))
-      group.add(mesh)
-    }
-  }
-  return { steel, timber, amber, beam, block, rod, assemble }
-}
-
-function deck({ steel, timber, beam, block, rod }, low) {
+function deck({ steel, timber, beam, block, rod }: Fabrication, low: boolean) {
   for (const dir of [-1, 1]) {
     const z = dir * 0.749
     block(steel, zinc, 12, rail - 0.022, z, span, 0.044, 0.082)
@@ -148,7 +59,7 @@ function deck({ steel, timber, beam, block, rod }, low) {
     block(steel, oxide, x, -1.021, -1.981, 0.068, 0.882, 0.074)
     block(steel, yellow, x, -0.627, -1.981, 0.076, 0.087, 0.079)
     for (let j = 0; j < 4; j++) {
-      const height = (a) => -0.688 - 0.031 * a * (4 - a)
+      const height = (a: number) => -0.688 - 0.031 * a * (4 - a)
       beam(steel, iron, [x + j, height(j), -1.981], [x + j + 1, height(j + 1), -1.981], 0.026)
     }
   }
@@ -157,24 +68,24 @@ function deck({ steel, timber, beam, block, rod }, low) {
   }
 }
 
-function lineside({ steel, timber, amber, beam, rod, block }, low) {
+function lineside({ steel, timber, amber, beam, rod, block }: Fabrication, low: boolean) {
   const pole = 16,
     post = -2.079
-  rod(timber, cedar, [pole, -1.634, post], [pole, 3.379, post], 0.183)
-  for (const y of [-1.51, -1.169, -0.279, 2.524, 3.142]) {
+  rod(timber, cedar, [pole, -1.634, post], [pole, 5.239, post], 0.183)
+  for (const y of [-1.51, -1.169, -0.279, 4.384, 5.002]) {
     rod(steel, iron, [pole, y, post], [pole, y + 0.069, post], 0.215)
   }
-  block(timber, oak, pole, 2.968, post, 0.149, 0.154, 1.011)
+  block(timber, oak, pole, 4.828, post, 0.149, 0.154, 1.011)
   for (const side of [-1, 1]) {
     const z = post + side * 0.378
-    beam(steel, iron, [pole, 2.502, post], [pole, 2.913, z], 0.041)
-    rod(steel, zinc, [pole, 3.034, z], [pole, 3.268, z], 0.05)
-    for (const y of [3.099, 3.192]) rod(steel, 0x7eada1, [pole, y, z], [pole, y + 0.054, z], 0.136)
-    const point = (t) => [pole + t * span, 3.153 - 1.948 * t * (1 - t), z]
+    beam(steel, iron, [pole, 4.362, post], [pole, 4.773, z], 0.041)
+    rod(steel, zinc, [pole, 4.894, z], [pole, 5.128, z], 0.05)
+    for (const y of [4.959, 5.052]) rod(steel, 0x7eada1, [pole, y, z], [pole, y + 0.054, z], 0.136)
+    const point = (t: number): Point => [pole + t * span, 5.013 - 1.948 * t * (1 - t), z]
     const steps = low ? 8 : 16
     for (let j = 0; j < steps; j++) beam(steel, iron, point(j / steps), point((j + 1) / steps), 0.017)
   }
-  const x = 8
+  const x = 14
   block(steel, iron, x, -0.424, post, 0.123, 2.212, 0.129)
   block(steel, oxide, x, -0.673, post, 0.546, 0.742, 0.294)
   block(steel, iron, x, -0.651, -1.927, 0.46, 0.63, 0.042)
@@ -190,10 +101,20 @@ function lineside({ steel, timber, amber, beam, rod, block }, low) {
   rod(steel, red, [x, 0.901, post], [x, 0.975, post], 0.396)
   rod(steel, iron, [x, 0.96, post], [x, 1.059, post], 0.172)
   rod(steel, zinc, [x, 0.737, post + 0.065], [x, 0.737, post + 0.234], 0.252)
+  if (!low) {
+    rod(steel, iron, [x, 0.737, post + 0.229], [x, 0.737, post + 0.248], 0.221)
+    rod(steel, zinc, [x, 0.944, post], [x, 0.98, post], 0.277)
+    for (const side of [-1, 1]) {
+      const dx = x + 0.132 * side
+      rod(steel, zinc, [dx, 0.545, post + 0.112], [dx, 0.916, post + 0.112], 0.028)
+      block(steel, iron, x + 0.224 * side, -0.652, post + 0.179, 0.044, 0.127, 0.035)
+    }
+  }
   rod(amber, new THREE.Color(2.76, 0.792, 0.087), [x, 0.737, post + 0.227], [x, 0.737, post + 0.256], 0.185)
+  if (!low) rod(amber, new THREE.Color(3.5, 1.67, 0.31), [x, 0.737, post + 0.254], [x, 0.737, post + 0.261], 0.125)
 }
 
-export function createBridge({ metal, wood, low }) {
+export function createBridge({ metal, wood, low }: RailMaterials) {
   const group = new THREE.Group()
   group.name = 'Canyon trestle'
   group.position.z = -6.6
@@ -203,7 +124,7 @@ export function createBridge({ metal, wood, low }) {
   b.assemble(group)
   return {
     group,
-    update(distance) {
+    update(distance: number) {
       group.position.x = -THREE.MathUtils.euclideanModulo(distance, span)
     },
   }

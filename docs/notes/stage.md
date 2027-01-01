@@ -85,63 +85,40 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createCrane.sway`: pushes the hook (metres per second), gives back how far it swings now (metres)
 - `createCrane.shake`: a slam on the floor or a wall: the load jumps on its ropes and starts to swing
 
-## src/stage/crossing/bridge.ts
+## src/stage/crossing/index.ts
 
-- One repeating deck span. All diagonal work stays below the tracks, with only the maintenance walk and telegraph line above the far deck edge.
-- `fabrication.beam`: Stamp solids into one indexed batch per finish. Grain follows the beam regardless of its angle. Match the same scan scale as the passing cars.
-- `deck`:
-  - Rail head, web, foot and plate. The wheel treads run at y = -1.10.
-  - Narrow maintenance walk with a dropped cable to preserve the sightline.
-- `lineside.pole`: A single pole carries the two wires. Their sag ends on the same pair of ceramic insulators on the following span, including at the wrap point.
-- `lineside.x`: Cast service box, porcelain fuse and a screened amber oil lamp.
-- `createBridge.update`: Use absolute metres, so seeking a replay does not lose the track phase.
-
-## src/stage/crossing/canyon.ts
-
-- `outcrop`: Cross sections through scree, the exposed cliff, undercut ledges and hard cap. Each column of vertices follows the same vertical fault through all strata.
-- `createCanyon.sandstone`: Fill the far side of the canyon with scattered light. Haze increases below the rim, preserving the deep blue sky above the sunlit towers.
-- `createCanyon.belt`: Repeat each belt beyond both edges of the widest supported lens.
-- `rockWindow`: Sculpt both the underside of the arch and its eroded crown. The opening frames the next ridge when the observation platform clears the camera.
-- `rockWindow.a`: Keep the same random sequence for later rings, even at the UV seam.
-- `rockWindow.normal`: Separate UV endpoints share one shading normal around the rock.
+- `createCrossing` holds the fight lane still. Travel in metres drives the passing train, bridge and canyon. A slam or wall hit throws up dust and startles nearby travellers.
+- `route.ts` advances the tail by 0.44 m per metre travelled. The train wraps after 271 m of relative travel, with both ends out of view. `reveal` resets both the tail and the scenery for the same pass.
+- `load.ts` selects the surface maps and loads the Cycles field. The sky and its PMREM share a panorama and orientation. `daylight.ts` places the live lights and keeps the lens focused on the fight.
 
 ## src/stage/crossing/express.ts
 
-- The Sunwake Limited. The observation platform is at x=0 and the consist moves as one piece. Keep batches local to a car for camera frustum culling.
-- `atlas`: A single sheet for warm cabin glass, hand-painted signs and coach names. Insets leave room for the mip chain. No DOM is needed by the scene exporter.
-- `atlas.traveller`: Passenger profiles behind frosted glass. Vary hats, hair, shoulders, facing and seat height so neighbouring compartments tell separate stories.
-- `builder.metalGain`: Neutralise the dark oxide in metal_plate_02 before tinting the enamel.
-- `builder.sheet`: Each strip is indexed. Neighbouring strips can have hard edges or different surface finishes. UV dimensions are in metres except the atlas.
-- `builder.sheet.a`: Disc centres, roof ends and the tips of sun rays collapse to points.
-- `coachwork`:
-  - A continuous sealed saloon behind the recessed sash frames. The joinery sits proud of the glazing, casting the lintel into deeper shade.
-  - Vestibule with a glazed varnished door, handles, chutes and brass treads.
-- `coachwork.sash`: The transom, stepped brass reveal and adjacent fascia share one curve.
-- `coachwork.z`: Domed rivets catch the light along each vertical plate lap.
-- `canopy.sections`: Rolled zinc sheets over a curved overhang, standing seams and ventilators.
-- `veranda`:
-  - Aft door opening onto the observation deck.
-  - Railings wrap all three open edges. Bright ferrules and collars interrupt the dark balusters. The two corner lamps carry side and rear lenses.
-- `veranda.badge`: Winged sun tail boards. The medallion is legible even in the side shot.
+- `createExpress` assembles six 18 m coaches. `coachLayout.ts` gives the sashes, furnishings and travellers the same window centres and widths. The observation platform takes space in the first car.
+- `coachBuilder.ts` batches surfaces by finish within each coach so whole cars can leave the view. `coachLivery.ts` defines enamel, trim and lettering.
+- `coachFrame.ts` builds the canopy, chassis and observation deck. `coachSash.ts` frames the openings. `coachSalon.ts` places benches, curtains, lamps and rear windows behind them.
+
+## src/stage/crossing/passengers.ts
+
+- `passengerLayout.ts` checks the headers before binding the skeleton to the geometry. `passengerRig.ts` reads meshes, joints and moves from the shared crowd files. Desktop adds the near meshes. Keep their body order and joint counts aligned with the base rig.
+- `seating.ts` assigns empty bays, single travellers and pairs. All 59 travellers keep a stable pose texture row as the renderer selects nearby seats. The order along the train matters for culling.
+- `passengerMotion.ts` reduces the standing recoil to fit a seated passenger. The motion test checks every seat for head jumps over 5.6 cm in a sixtieth of a second. It samples the idle clips at individual phases, turns heads towards the fight and blends in a delayed reaction by distance from the impact. `passengerLight.ts` skins the instanced bodies and shades them in window and cabin light. `passengerHats.ts` follows the same head transforms.
+
+## src/stage/crossing/canyon.ts
+
+- `canyon-ridges.ts` lays out five layers with different travel rates. The arch and its supports repeat once per train pass. `canyon-arch.ts` slopes the crown above an opening onto the far towers.
+- `canyon-bluffs.ts` builds fractured cliffs and scree. `canyon-stone.ts` gives the two UV endpoints of each ring one shared normal to keep the seam closed under displacement.
+- The packed Cliff Side map stores occlusion in red, roughness in green and relief in blue. Haze increases with distance and below the rim.
 
 ## src/stage/crossing/freight.ts
 
-- `createFreight.box`: Grain follows the longest axis of each timber, in metres, including end grain.
-- `createFreight`: Recessed splice plates. No rail or upright in front of the fighters.
-
-## src/stage/crossing/index.ts
-
-- `deckLight`: The direct sun is live and shadowed. The floor receives skylight and the sun's diffuse bounce independently, both measured on this wagon in Cycles.
-- `createRoute.tail`: The visible tail passes the camera at 38 metres. Wrap only when both ends of the 108 m train are well outside the view.
-
-## src/stage/crossing/load.ts
-
-- `sky`: Keep the photographed horizon, PMREM and the sun in the same frame.
+- `deck-joinery.ts` aligns grain with each timber. Keep the running surface at y = 0 and the chain behind the fighters. `deck-cargo.ts` groups the crates at each end so they can rock together on impact.
+- `deckLight.ts` mixes baked skylight and indirect sunlight independently of the live sun and its shadows.
+- `bridge.ts` moves the trestle by travel modulo the 24 m span. `trestle-parts.ts` batches the beams, rails and fittings by finish.
 
 ## src/stage/crossing/wind.ts
 
-- `plumeMap`: Keep the grain in the dust coherent as each wisp expands and shears.
-- `streamers`: Frayed warning cloth tied below the clevis on two of the chain posts. Deform the free end around a fixed knot as the other train's wake arrives.
+- `plumeMap` puts the noise and edge falloff in alpha. White RGB preserves the tint of the impact sprites. The wind shader reads the same alpha for drifting dust.
+- `streamers.ts` holds the warning cloth at its knots while the free ends follow the wind and the passing train’s wake.
 
 ## src/stage/crowd.ts
 

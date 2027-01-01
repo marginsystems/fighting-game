@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -49,11 +48,16 @@ test('the last car clears the frame before the train wraps, including on replay'
   assert.equal(a.tail, -38)
 })
 
+function geometry(object: T.Object3D | undefined): T.BufferGeometry {
+  assert.ok(object instanceof T.Mesh && object.geometry instanceof T.BufferGeometry)
+  return object.geometry
+}
+
 for (const low of [false, true]) {
   const props = { low, metal: {}, wood: {} }
   test('wind arch closes every ring across the texture seam, low=' + low, () => {
     const { group } = createCanyon({ low, rock: {} })
-    const { position, color, normal, uv } = group.getObjectByName('Wind arch').geometry.attributes
+    const { position, color, normal, uv } = geometry(group.getObjectByName('Wind arch')).attributes
     const sides = low ? 16 : 30
     assert.equal(position.count, (low ? 47 : 100) * (sides + 1))
     for (let first = 0; first < position.count; first += sides + 1) {
@@ -66,15 +70,16 @@ for (const low of [false, true]) {
       }
       assert.ok(Math.abs(new T.Vector3().fromBufferAttribute(normal, first).length() - 1) < 1e-6)
       assert.equal(uv.getX(first), uv.getX(last))
-      assert.equal(uv.getY(last) - uv.getY(first), 2)
+      assert.equal(uv.getY(last), uv.getY(first))
     }
   })
 
   test('freight floor meets the feet and leaves a clear loading gauge, low=' + low, () => {
     const { group, walls, deck } = createFreight(props)
-    const planks = group.children.find((o) => o.material === deck)
-    planks.geometry.computeBoundingBox()
-    const box = planks.geometry.boundingBox
+    const planks = geometry(group.children.find((o) => o instanceof T.Mesh && o.material === deck))
+    planks.computeBoundingBox()
+    const box = planks.boundingBox
+    assert.ok(box)
     assert.ok(Math.abs(box.max.y) < 1e-5)
     assert.ok(box.min.z < -1.8 && box.max.z > 1.8)
     for (const { wall } of walls) {
@@ -93,27 +98,49 @@ for (const low of [false, true]) {
     assert.equal(bridge.group.position.x, x)
   })
 
+  test('deck boards have intact normals and correctly packed wear maps, low=' + low, () => {
+    const oak = new T.Texture()
+    const iron = new T.Texture()
+    const { group, deck } = createFreight({ low, wood: { roughnessMap: oak }, metal: { roughnessMap: iron } })
+    assert.equal(deck.aoMap, oak)
+    assert.equal(deck.metalnessMap, null)
+    const steel = group.children.find(
+      (o) => o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial && o.material.name === 'Ironwork',
+    )
+    assert.ok(steel instanceof T.Mesh && steel.material instanceof T.MeshStandardMaterial)
+    assert.equal(steel.material.aoMap, iron)
+    assert.equal(steel.material.metalnessMap, iron)
+    const planks = geometry(group.children.find((o) => o instanceof T.Mesh && o.material === deck))
+    const { normal, uv } = planks.attributes
+    const n = new T.Vector3()
+    let bevel = false
+    for (let i = 0; i < normal.count; i++) {
+      n.fromBufferAttribute(normal, i)
+      assert.ok(Math.abs(n.length() - 1) < 1e-5)
+      assert.ok(Number.isFinite(uv.getX(i)) && Number.isFinite(uv.getY(i)))
+      if (n.y > 0 && n.y < 1) bevel = true
+    }
+    if (!low) assert.ok(bevel)
+  })
+
   test('the shipped maps match the device and both volumes contain light, low=' + low, async (t) => {
-    const files = []
-    function read(url) {
+    const files: string[] = []
+    function read(url: string) {
       const name = url.split('/').at(-1)
+      assert.ok(name)
       files.push(name)
       return readFileSync(new URL('../public/crossing/' + name, import.meta.url))
     }
-    t.mock.method(T.TextureLoader.prototype, 'loadAsync', async (url) => {
+    t.mock.method(T.TextureLoader.prototype, 'loadAsync', async (url: string) => {
       assert.ok(read(url).length > 0)
       return new T.Texture()
     })
-    t.mock.method(globalThis, 'fetch', async (url) => ({
-      ok: true,
-      json: async () => JSON.parse(read(url)),
-      arrayBuffer: async () => new Uint8Array(read(url)).buffer,
-    }))
+    t.mock.method(globalThis, 'fetch', async (url: string) => new Response(new Uint8Array(read(url))))
     const { bake, raw } = await loadCrossing({ capabilities: { getMaxAnisotropy: () => 16 } }, low)
-    assert.equal(
-      bake.field.volumes.reduce((n, v) => n + v.counts.reduce((k, x) => k * x, 36), 0),
-      raw.byteLength,
-    )
+    const volumes: readonly { counts: readonly number[] }[] = bake.field.volumes
+    assert.equal(volumes.length, 2)
+    const bytes = volumes.reduce((n, v) => n + v.counts.reduce((k, x) => k * x, 36), 0)
+    assert.equal(bytes, raw.byteLength)
     assert.ok(files.includes('sky.webp'))
     const maps = files.filter((f) => f.endsWith('.webp') && f !== 'sky.webp')
     assert.equal(maps.length, 11)
@@ -126,7 +153,7 @@ for (const low of [false, true]) {
         [0, 1],
       ]) {
         light.mix(sky, bounce)
-        const rgb = light.field.at([x, 1, 0], [0, -1, 0])
+        const rgb: readonly number[] = light.field.at([x, 1, 0], [0, -1, 0])
         assert.ok(rgb.every(Number.isFinite) && rgb.some((v) => v > 0), [x, sky, bounce, ...rgb].join(','))
       }
     light.dispose()
@@ -134,16 +161,19 @@ for (const low of [false, true]) {
 }
 
 test('wheel pairs keep their spacing across irregular audio updates', (t) => {
-  const previous = activeStage(),
-    plays = []
+  const previous = activeStage()
+  const plays: { name: string; at: number }[] = []
   t.after(() => mountChoice(previous))
   mountChoice('crossing')
-  const bank = JSON.parse(readFileSync('public/audio/bank.json', 'utf8')).sounds
+  const catalog: unknown = JSON.parse(readFileSync('public/audio/bank.json', 'utf8'))
+  assert.ok(catalog && typeof catalog === 'object' && 'sounds' in catalog)
+  const bank = catalog.sounds
+  assert.ok(bank && typeof bank === 'object')
   const place = createPlace({
-    has: (id) => id in bank,
-    play: (name, opts) => {
+    has: (id: string) => id in bank,
+    play: (name: string, { at }: { at: number }) => {
       assert.ok(name in bank, name)
-      plays.push({ name, ...opts })
+      plays.push({ name, at })
     },
   })
   place.start(2)
@@ -157,15 +187,21 @@ test('wheel pairs keep their spacing across irregular audio updates', (t) => {
 test('freight entry and remote walking stay on the deck without changing the wire samples', (t) => {
   standOn('crossing')
   t.after(() => standOn('foundry'))
-  function onDeck({ x, y, z }) {
-    assert.ok(Math.abs(x) <= 4.68 && Math.abs(z) <= 1.32 && y === 0)
+  function onDeck(position: unknown) {
+    assert.ok(position && typeof position === 'object' && 'x' in position && 'y' in position && 'z' in position)
+    const { x, y, z } = position
+    assert.ok(typeof x === 'number' && Math.abs(x) <= 4.68)
+    assert.ok(typeof z === 'number' && Math.abs(z) <= 1.32)
+    assert.equal(y, 0)
   }
   for (const edge of [-1, 1]) {
     const player = createRoam(() => (edge < 0 ? 0 : 1))
     player.enter()
     onDeck(player.me)
-    const p = Object.freeze([edge * 12, 8, 0, 3, 0])
+    const p = [edge * 12, 8, 0, 3, 0]
+    Object.freeze(p)
     const trace = new Trace(p)
+    assert.ok('now' in trace)
     onDeck(trace.now)
     trace.hear(p, 0, 0)
     onDeck(trace.step(0.25, 0.04))

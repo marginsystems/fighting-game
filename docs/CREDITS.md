@@ -8,9 +8,9 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Big Shoulders](https://github.com/xotypeco/big_shoulders) by Patric King, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | strong typeface of the interface, `public/fonts/big-shoulders-display.woff2`. The words on the long walls of the foundry are painted with it (`public/stage/tex/words_mask.webp`) |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | quiet typeface of the interface, `public/fonts/archivo.woff2` |
 | [threejs-skills](https://github.com/marginsystems/threejs-game-rendering) | MIT | light probes, wet floor, lens, bake |
-| [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters and the crowd |
-| [Modular Character Outfits: Fantasy](https://quaternius.com) by Quaternius | CC0 1.0 | clothes of the crowd |
-| [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd, base movements, and how everybody walks, runs and dances in the open world |
+| [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters, the crowd and the passengers on The Crossing |
+| [Modular Character Outfits: Fantasy](https://quaternius.com) by Quaternius | CC0 1.0 | clothes of the crowd and train passengers |
+| [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd, train passenger gestures, base movements, and how everybody walks, runs and dances in the open world |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) by USC Institute for Creative Technologies | MIT | Mako's head: face, expressions, teeth, lashes. Start of Sable's face and her face shapes. Licence text: `public/fighters/mako/LICENSE-ICT-FaceKit.txt` |
 | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html), (c) The Database Center for Life Science | CC BY 4.0 | the skeleton inside the fighters (`public/fighters/shared/bones.glb`), fitted and reduced |
 | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) by Rob Tuytel, Poly Haven | CC0 1.0 | Night Market paving, stone and weathered tiles. The height map controls puddle edges. |
@@ -37,7 +37,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Poly Haven](https://polyhaven.com) scans and models: Barrel 01, Barrel Stove, Portable Welding Cart, Utility Box 01 and 02, Metal Tool Chest, Tool Cart, Old Military Compressor, Sledgehammer 01, Small LPG Tank, Drill Press 01, Worn Metal Rack, Old Tyre, Wooden Crate 01, Concrete Road Barrier, Industrial Wall Lamp, Crowbar 01, Power Box 01, Oil Tin, Bench Vice 01, Rusted Wheel Rim 01, Metal Stool 01, Hand Truck, Metal Jerrycan | CC0 1.0 | things that stand around on the stage |
 | [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky) by Greg Zaal and Jarod Guest, Poly Haven | CC0 1.0 | Foundry windows and lighting. Night Market uses a separate 4096 × 2048 version turned 180 pixels east and graded blue for the sky, reflections and Cycles world |
 | [Kiara 4 Mid Morning](https://polyhaven.com/a/kiara_4_mid-morning) by Greg Zaal, Poly Haven | CC0 1.0 | The Crossing sky and Cycles lighting, 4096 × 2048, shifted 1267 pixels |
-| [Cliff Side](https://polyhaven.com/a/cliff_side) by James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven | CC0 1.0 | The Crossing canyon walls |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) by James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven | CC0 1.0 | The Crossing canyon walls, 4096 × 4096 base color, OpenGL normal and packed occlusion, roughness and displacement on desktop. The landforms are original meshes. |
 | [Worn Planks](https://polyhaven.com/a/worn_planks) by Dimitrios Savva, Poly Haven | CC0 1.0 | The Crossing decking and timber |
 | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) by Rob Tuytel, Poly Haven | CC0 1.0 | The Crossing rails, coaches and bridge |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
