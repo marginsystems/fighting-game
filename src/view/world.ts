@@ -117,7 +117,7 @@ export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'h
 }
 
 export const waiting = (quality: string, memory = globalThis.navigator?.deviceMemory ?? 8): Capacity =>
-  quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory > 8 ? 10 : memory === 8 ? 6 : 2, takes: bulk }
+  quality === 'low' ? { keep: 1, most: 3, ahead: false } : { keep: memory > 8 ? 10 : memory === 8 ? 7 : 2, takes: bulk }
 
 export const FIRST = ['sable', 'mako']
 

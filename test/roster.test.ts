@@ -1,6 +1,7 @@
 import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { LOOKS } from '../src/fighter/actor/looks.ts'
 import { ROSTER, bulk, styleOf, installedRoster, pairLoader, needsStage } from '../src/fighter/roster.ts'
 
 const actor = (id: string) => ({
@@ -272,7 +273,7 @@ test('a finished fighter waits unseen and comes back without being made again', 
 })
 
 test('a heavy fighter is made ahead only where there is room for all, and leaves before the others', async () => {
-  const takes = bulk,
+  const takes = (id: string) => (id === 'grok' ? 4 : bulk(id)),
     others = ['grok', 'vesper', 'flint', 'wren', 'bram', 'ranger'],
     light = ['bram', 'flint', 'ranger', 'vesper', 'wren'],
     fill = async (keep: number, ids: string[]) => {
@@ -292,6 +293,16 @@ test('a heavy fighter is made ahead only where there is room for all, and leaves
   assert.deepEqual((await fill(6, ['grok'])).waiting(), ['grok'], 'the next one of a ladder comes all the same')
   assert.deepEqual((await fill(10, others)).waiting().sort(), [...others].sort())
   assert.deepEqual((await fill(2, ['grok'])).waiting(), [], 'two units are never enough for him')
+})
+
+test('the weight of a fighter follows the size of his pictures, and a computer with 8 GB has room for all', () => {
+  for (const [id, { size = 2048 }] of Object.entries(LOOKS)) assert.equal(bulk(id), (size / 2048) ** 2, id)
+  const resting = ROSTER.filter((id) => !['sable', 'mako'].includes(id) && (id === 'ranger' || id in LOOKS))
+  assert.ok(resting.includes('grok'))
+  assert.equal(
+    resting.reduce((sum, id) => sum + bulk(id), 0),
+    7,
+  )
 })
 
 test('those who may be chosen next are made one after the other, and a choice comes first', async () => {

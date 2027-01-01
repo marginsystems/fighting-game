@@ -11,7 +11,7 @@ export interface RosterManifest {
 }
 
 export const needsStage = (id: string): boolean => id === 'ranger'
-export const bulk = (id: string): number => (id === 'grok' ? 4 : id === 'ranger' ? 2 : 1)
+export const bulk = (id: string): number => (id === 'ranger' ? 2 : 1)
 
 export function installedRoster(
   manifest?: { fighters: Record<string, Partial<RosterManifest['fighters'][string]>> } | null,
