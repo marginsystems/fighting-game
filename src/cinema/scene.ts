@@ -1,14 +1,7 @@
 import type { CastMember, RecordedMember, FreeMember } from '../fighter/cast.ts'
 import type { Director } from '../view/camera.ts'
 import type { Post } from '../view/post.ts'
-import type { SoundStage } from '../audio/place.ts'
-import type { EventMap } from '../events.ts'
-import type { Group } from 'three'
-import type { createGears } from '../stage/gears.ts'
-import type { createFurnace } from '../stage/furnace.ts'
-import type { createHammer } from '../stage/hammer.ts'
-import type { createFlood } from '../stage/flood.ts'
-import type { createCrane } from '../stage/crane.ts'
+import type { Stage } from '../stage/index.ts'
 import type { Fx } from '../fx/index.ts'
 import type { Scene as StageScene, WebGLRenderer } from 'three'
 import type { Again } from './again.ts'
@@ -32,23 +25,7 @@ interface Voice extends Omit<FreeMember, 'body'> {
 }
 export type CinemaMember = CastMember | Voice
 export type CinemaFx = Partial<Fx> & Pick<Fx, 'hit' | 'slam' | 'dust'>
-interface Props {
-  gears?: NonNullable<ReturnType<typeof createGears>>['api']
-  hammer?: NonNullable<ReturnType<typeof createHammer>>['api']
-  furnace?: NonNullable<ReturnType<typeof createFurnace>>['api']
-  crane?: NonNullable<ReturnType<typeof createCrane>>['api']
-  flood?: NonNullable<ReturnType<typeof createFlood>>['api']
-}
-interface CinemaStage extends Omit<SoundStage, 'props'> {
-  place?: string
-  mood?(name?: string, amount?: number): void
-  group?: Group
-  props: Props
-  crowd?(name: string, amount: number): void
-  reset?(): void
-  slam(e: Omit<EventMap['slam'], 'side'> & { z?: number }): void
-  wall(e: { side: number; y: number; power: number }): void
-}
+type CinemaStage = Partial<Stage> & Pick<Stage, 'props'>
 export interface CinemaWorld {
   scene: StageScene
   director: Director

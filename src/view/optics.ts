@@ -4,7 +4,7 @@ import { patches, type Drawer, type Patches } from './patches.ts'
 import { unseen, witness } from './unseen.ts'
 import { HeldMirror } from './slip.ts'
 
-export const NO_MIRROR = 3
+const NO_MIRROR = 3
 
 interface Formats {
   RGBA16F: number

@@ -1,6 +1,7 @@
 import type { BufferGeometry, ColorRepresentation, Object3D, Skeleton } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
-import { Bone, BufferAttribute, Color, Mesh, MeshStandardMaterial, SkinnedMesh } from 'three'
+import { isBone } from '../src/geometry.ts'
+import { type Bone, BufferAttribute, Color, Mesh, MeshStandardMaterial, SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { stormSilk, dawnPin } from './wardrobe/stormSilk.ts'
 import { mageLight } from './wardrobe/mageLight.ts'
@@ -37,7 +38,7 @@ const outfits: Record<string, Record<string, [region: string, tint?: ColorRepres
     Mage_Uniform_Maid_Heels_Button: ['feet', '#f6b956'],
   },
 }
-export const magePaths = ['dawn-mage', ...Object.keys(outfits)].map((f) => 'mage/' + f + '.glb')
+const magePaths = ['dawn-mage', ...Object.keys(outfits)].map((f) => 'mage/' + f + '.glb')
 const skinTint = new Color('#edd0ba')
 
 function fit(piece: MageMesh, anchor: MageMesh, index: Map<string, number>): MageMesh {
@@ -135,7 +136,7 @@ export async function loadMage(load: (path: string) => Promise<Pick<GLTF, 'scene
     cloth: Fabrics = {}
   scene.getObjectByName('hair_hood')?.removeFromParent()
   scene.traverse((node) => {
-    if (node instanceof Bone) bones.set(node.name, node)
+    if (isBone(node)) bones.set(node.name, node)
     if (isMageMesh(node)) meshes.push(node)
   })
   const anchor = meshes.find((m) => m.name.startsWith('body'))

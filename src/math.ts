@@ -1,18 +1,18 @@
+import { clamp } from './sim/scalar.ts'
+export { clamp } from './sim/scalar.ts'
 export type Vec3 = [x: number, y: number, z: number]
 export type Quat = [x: number, y: number, z: number, w: number]
 export type Numbers = Readonly<ArrayLike<number>> & Iterable<number>
 
-export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
-export const sign = (x: number) => (x < 0 ? -1 : 1)
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 export const ease = (t: number): number => t * t * (3 - 2 * t)
 export const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10)
-export const smooth = (a: number, b: number, x: number) => {
+export const smooth = (a: number, b: number, x: number): number => {
   const t = clamp((x - a) / (b - a))
   return ease(t)
 }
 export const RAD = Math.PI / 180
-export const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt))
+export const damp = (a: number, b: number, rate: number, dt: number): number => a + (b - a) * (1 - Math.exp(-rate * dt))
 
 export const add = (a: Numbers, b: Numbers): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 export const sub = (a: Numbers, b: Numbers): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -22,13 +22,13 @@ export const mix3 = (a: Numbers, b: Numbers, t: number): Vec3 => [
   lerp(a[1], b[1], t),
   lerp(a[2], b[2], t),
 ]
-export const dot = (a: Numbers, b: Numbers) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const dot = (a: Numbers, b: Numbers): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 export const cross = (a: Numbers, b: Numbers): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ]
-export const len = (a: Numbers) => Math.hypot(a[0], a[1], a[2])
+export const len = (a: Numbers): number => Math.hypot(a[0], a[1], a[2])
 export const unit = (a: Numbers): Vec3 => {
   const l = len(a) || 1
   return [a[0] / l, a[1] / l, a[2] / l]
@@ -127,27 +127,4 @@ export function chance(seed: number): Chance {
     range: (a: number, b: number) => a + (b - a) * f(),
     sign: () => (f() < 0.5 ? -1 : 1),
   })
-}
-
-export class Spring {
-  declare x: number
-  declare v: number
-  declare f: number
-  declare z: number
-  constructor(x = 0, freq = 4, damping = 0.6) {
-    this.x = x
-    this.v = 0
-    this.f = freq
-    this.z = damping
-  }
-  to(target: number, dt: number) {
-    const w = this.f * 6.2832,
-      n = Math.max(1, Math.ceil((dt * w) / 0.5)),
-      h = dt / n
-    for (let i = 0; i < n; i++) {
-      this.v += (w * w * (target - this.x) - 2 * this.z * w * this.v) * h
-      this.x += this.v * h
-    }
-    return this.x
-  }
 }

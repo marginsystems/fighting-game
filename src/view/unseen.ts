@@ -1,3 +1,4 @@
+import { isSkinnedMesh } from '../geometry.ts'
 import type { Object3D, BufferGeometry, Material, Matrix4, PerspectiveCamera, Plane, Scene } from 'three'
 import type { Drawer } from './patches.ts'
 import { isRecord } from '../data.ts'
@@ -18,36 +19,35 @@ export function ballsOf(g: BufferGeometry): Float32Array {
     n = at.position.count,
     box: Float64Array[] = [],
     out: number[] = []
-  for (let i = 0; i < n; i++) {
-    const x = p[i * 3],
-      y = p[i * 3 + 1],
-      z = p[i * 3 + 2]
-    for (let k = i * 4; k < i * 4 + 4; k++)
-      if (W[k] > 0) {
-        const o = (box[J[k]] ||= new Float64Array([x, y, z, x, y, z, 0]))
-        if (x < o[0]) o[0] = x
-        else if (x > o[3]) o[3] = x
-        if (y < o[1]) o[1] = y
-        else if (y > o[4]) o[4] = y
-        if (z < o[2]) o[2] = z
-        else if (z > o[5]) o[5] = z
-      }
+  function visit(point: (joint: number, x: number, y: number, z: number) => void) {
+    for (let i = 0; i < n; i++) {
+      const x = p[i * 3],
+        y = p[i * 3 + 1],
+        z = p[i * 3 + 2]
+      for (let k = i * 4; k < i * 4 + 4; k++)
+        if (W[k] > 0) {
+          point(J[k], x, y, z)
+        }
+    }
   }
+  visit((joint, x, y, z) => {
+    const o = (box[joint] ||= new Float64Array([x, y, z, x, y, z, 0]))
+    if (x < o[0]) o[0] = x
+    else if (x > o[3]) o[3] = x
+    if (y < o[1]) o[1] = y
+    else if (y > o[4]) o[4] = y
+    if (z < o[2]) o[2] = z
+    else if (z > o[5]) o[5] = z
+  })
   for (const o of box) if (o) for (let k = 0; k < 3; k++) o[k] = (o[k] + o[k + 3]) / 2
-  for (let i = 0; i < n; i++) {
-    const x = p[i * 3],
-      y = p[i * 3 + 1],
-      z = p[i * 3 + 2]
-    for (let k = i * 4; k < i * 4 + 4; k++)
-      if (W[k] > 0) {
-        const o = box[J[k]],
-          a = x - o[0],
-          c = y - o[1],
-          e = z - o[2],
-          d = a * a + c * c + e * e
-        if (d > o[6]) o[6] = d
-      }
-  }
+  visit((joint, x, y, z) => {
+    const o = box[joint],
+      a = x - o[0],
+      c = y - o[1],
+      e = z - o[2],
+      d = a * a + c * c + e * e
+    if (d > o[6]) o[6] = d
+  })
   box.forEach((o, i) => {
     if (o) out.push(i, o[0], o[1], o[2], Math.sqrt(o[6]))
   })
@@ -143,13 +143,7 @@ export function unseen(scene: Scene, cam: PerspectiveCamera, draw: () => void): 
     let world: Matrix4 | null = null
     if (body.visible)
       for (const child of body.children) {
-        if (
-          !(child instanceof THREE.SkinnedMesh) ||
-          !child.visible ||
-          child.castShadow ||
-          !child.layers.test(cam.layers)
-        )
-          continue
+        if (!isSkinnedMesh(child) || !child.visible || child.castShadow || !child.layers.test(cam.layers)) continue
         const m: THREE.SkinnedMesh = child
         if (Array.isArray(m.material) || met.get(m) !== m.material || versions.get(m) !== m.material.version) continue
         const pose = poseFor(m.material)

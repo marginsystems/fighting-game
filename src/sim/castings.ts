@@ -1,11 +1,11 @@
 import type { Match } from './match.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { STATUE, CRANE } from './limits.ts'
 import { hurtBox } from './boxes.ts'
 import { applyContact } from './contact.ts'
 import { crumbleStatue } from './props.ts'
 
-export function updateCastings(match: Match) {
+export function updateCastings(match: Match): void {
   for (const s of match.drops) {
     const f = match.f[s.side],
       o = match.f[1 - s.side],

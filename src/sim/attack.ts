@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { MoveId, Move } from './types.ts'
-import { clamp } from '../math.ts'
+import { clamp } from './scalar.ts'
 import { IN } from './limits.ts'
 import { hasShotOut, nextMove, wants } from './input.ts'
 import { reachOf } from './motion.ts'
@@ -231,7 +231,7 @@ function endMove(f: Fighter, { d, t }: Moment): void {
   } else if (!d.dive && !d.quake) f.go('jump', { f: 40 })
 }
 
-export function canFollow(match: Match, f: Fighter, d: Move, n: MoveId, e: Move, easy?: boolean) {
+function canFollow(match: Match, f: Fighter, d: Move, n: MoveId, e: Move, easy?: boolean): boolean {
   if (n === f.id || (e.cost && f.meter < e.cost) || (match.phase !== 'fight' && (e.super || e.grab))) return false
   if (d.hand && d.hits.length) {
     const delay = n === 'AA' ? 5 : e.hand === d.hand ? 9 : e.hand ? 3 : 4

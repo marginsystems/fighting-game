@@ -12,7 +12,7 @@ interface LineOptions {
   most?: number
   clock?: () => number
 }
-export interface RenderLine {
+interface RenderLine {
   full(): boolean
   sent(): void
   readonly long: number

@@ -2,8 +2,8 @@ import type { Memory } from './settings.ts'
 import { chance } from '../math.ts'
 import { STYLE } from '../sim/moves.ts'
 
-export const first = (who: string) => (STYLE[who] === 'sable' ? 'mako' : 'sable')
-export const against = (who: string, n: number, roster: readonly string[]) => {
+export const first = (who: string): 'mako' | 'sable' => (STYLE[who] === 'sable' ? 'mako' : 'sable')
+export const against = (who: string, n: number, roster: readonly string[]): string => {
   const all = [first(who), ...roster.filter((id) => id !== who && id !== first(who))]
   return all[n % all.length]
 }
@@ -22,7 +22,16 @@ const EASE = 0.08,
   TRIES = 3
 const HABITS = ['even', 'rush', 'far', 'grab', 'wall', 'air']
 
-export function rung(n: number, seed = 7) {
+export interface Rival {
+  level: number
+  style: string
+  hp: number
+  name: string
+  n: number
+  last: boolean
+  endless: boolean
+}
+export function rung(n: number, seed = 7): Rival {
   if (n < RUNGS.length) return { n, last: n === RUNGS.length - 1, endless: false, ...RUNGS[n] }
   const more = n - RUNGS.length + 1,
     r = chance(seed + n * 13)
@@ -37,7 +46,6 @@ export function rung(n: number, seed = 7) {
   }
 }
 
-export type Rival = ReturnType<typeof rung>
 interface RunOptions {
   memory: Memory
   from?: number
@@ -46,7 +54,20 @@ interface RunOptions {
   score?: (value: number) => void
 }
 
-export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () => {} }: RunOptions) {
+export interface Run {
+  rung: number
+  streak: number
+  falls: number
+  over: boolean
+  best: number
+  news: boolean
+  readonly foe: Rival
+  won(): void
+  lost(): void
+  end(): void
+  again(): void
+}
+export function createRun({ memory, from = 0, streak = 0, falls = 0, score = (): void => {} }: RunOptions): Run {
   const run = {
     rung: from,
     streak,
@@ -85,9 +106,8 @@ export function createRun({ memory, from = 0, streak = 0, falls = 0, score = () 
   }
   return run
 }
-export const arcade = (value: number) => {
+export const arcade = (value: number): void => {
   try {
     globalThis.window?.OWA?.score?.(value, { unit: 'wins', board: 'streak' })
   } catch {}
 }
-export type Run = ReturnType<typeof createRun>

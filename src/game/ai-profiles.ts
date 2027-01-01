@@ -1,6 +1,6 @@
 import type { Span } from '../sim/types.ts'
 
-interface LevelSettings {
+export interface LevelSettings {
   delay: number
   pause: number[]
   guard: number
@@ -19,13 +19,13 @@ type Recognition = [need: number, probability: number, most: number, often?: num
 type Combo = [level: number, bars: number, line: string]
 type Approach = 'walk' | 'dash' | 'jump' | 'hover' | 'back' | 'wait'
 type Attack = 'throw' | 'strike' | 'skill' | 'shoot'
-export type Tactic = Approach | Attack
+type Tactic = Approach | Attack
 export type Choice = [sum: number, plan: Approach, id?: undefined] | [sum: number, plan: Attack, id: string]
 type Play =
   | [plan: Approach, weight: number, from: number, to: number, id?: undefined]
   | [plan: Attack, weight: number, from: number, to: number, id: string]
 export type PickList = [chance: number, id: string][]
-interface Behaviors {
+export interface Behaviors {
   answer: string[]
   turn: string[]
   punish: string[]
@@ -125,7 +125,64 @@ export const CATCH: (Recognition | null)[] = [
   [4, 0.98, 9],
 ]
 
-export const ROUTES: Record<string, Record<string, Combo[]>> = {
+type Routes = Record<string, Combo[]>
+const aerialChain = (): Routes => ({
+  dB: [
+    [4, 0, 'dC ^ jB jC'],
+    [3, 0, ''],
+  ],
+  dC: [
+    [2, 0, '^ jA jB'],
+    [3, 0, '^ jA jB jC'],
+    [5, 0, '^ jA jB jC jS'],
+    [5, 1, '^ jA jS+'],
+  ],
+  jA: [
+    [2, 0, 'jB'],
+    [3, 0, 'jB jC'],
+  ],
+  jB: [[3, 0, 'jC']],
+  jC: [],
+})
+const airSpecial = (): Routes => ({
+  dC: [
+    [2, 0, '^ jA jB'],
+    [4, 0, '^ jA jS'],
+    [5, 0, '^ jB jS'],
+  ],
+  jA: [
+    [2, 0, 'jB'],
+    [3, 0, 'jB jS'],
+  ],
+  jB: [[3, 0, 'jS']],
+  jC: [],
+})
+const lowChain = (): Combo[] => [
+  [1, 0, 'dB'],
+  [3, 0, 'B S'],
+  [4, 0, 'B dC ^ jA jB jC'],
+]
+const launch = (): Combo[] => [
+  [4, 0, 'B dC ^ jA jS'],
+  [5, 0, 'dA B dC ^ jA jB jS'],
+  [4, 1, 'B C fS+'],
+]
+const follow = (): Combo[] => [
+  [2, 0, 'C'],
+  [3, 0, 'C fS'],
+  [4, 0, 'dC ^ jA jS'],
+  [5, 0, 'dC ^ jB jS'],
+]
+
+const intoAir = (medium: string): Combo[] => [
+  [2, 0, 'C'],
+  [3, 0, medium],
+  [4, 0, 'dC ^ jA jB jC'],
+  [5, 0, 'dC ^ jB jC jS'],
+  [4, 1, 'C S+'],
+]
+
+export const ROUTES: Record<string, Routes> = {
   sable: {
     A: [
       [1, 0, 'B'],
@@ -153,43 +210,15 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [4, 0, 'B dC ^ jA jB jC'],
       [5, 0, 'B dB dC ^ jA jB jC'],
     ],
-    dB: [
-      [4, 0, 'dC ^ jB jC'],
-      [3, 0, ''],
-    ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [3, 0, '^ jA jB jC'],
-      [5, 0, '^ jA jB jC jS'],
-      [5, 1, '^ jA jS+'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jC'],
-    ],
-    jB: [[3, 0, 'jC']],
-    jC: [],
+    ...aerialChain(),
     S: [],
     fS: [[5, 1, 'S+']],
     dS: [],
     jS: [],
   },
   mako: {
-    A: [
-      [1, 0, 'B'],
-      [2, 0, 'B C'],
-      [3, 0, 'B fS'],
-      [4, 0, 'B dC ^ jA jS'],
-      [5, 0, 'dA B dC ^ jA jB jS'],
-      [4, 1, 'B C fS+'],
-    ],
-    B: [
-      [2, 0, 'C'],
-      [3, 0, 'C fS'],
-      [4, 0, 'dC ^ jA jS'],
-      [5, 0, 'dC ^ jB jS'],
-      [4, 1, 'C fS S+'],
-    ],
+    A: [[1, 0, 'B'], [2, 0, 'B C'], [3, 0, 'B fS'], ...launch()],
+    B: [...follow(), [4, 1, 'C fS S+']],
     C: [
       [2, 0, 'fS'],
       [4, 1, 'fS+'],
@@ -203,17 +232,7 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [4, 0, 'dC ^ jS'],
       [3, 0, 'fS'],
     ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [4, 0, '^ jA jS'],
-      [5, 0, '^ jB jS'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jS'],
-    ],
-    jB: [[3, 0, 'jS']],
-    jC: [],
+    ...airSpecial(),
     S: [[5, 1, 'fS+']],
     'S+': [
       [3, 0, 'dC ^ jA jS'],
@@ -232,40 +251,15 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [5, 0, 'B dC ^ jA jC jS'],
       [4, 1, 'B C S+'],
     ],
-    B: [
-      [2, 0, 'C'],
-      [3, 0, 'C fS'],
-      [4, 0, 'dC ^ jA jB jC'],
-      [5, 0, 'dC ^ jB jC jS'],
-      [4, 1, 'C S+'],
-    ],
+    B: intoAir('C fS'),
     C: [
       [2, 0, 'S'],
       [3, 0, 'fS'],
       [4, 1, 'S+'],
       [5, 1, 'fS+'],
     ],
-    dA: [
-      [1, 0, 'dB'],
-      [3, 0, 'B S'],
-      [4, 0, 'B dC ^ jA jB jC'],
-    ],
-    dB: [
-      [4, 0, 'dC ^ jB jC'],
-      [3, 0, ''],
-    ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [3, 0, '^ jA jB jC'],
-      [5, 0, '^ jA jB jC jS'],
-      [5, 1, '^ jA jS+'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jC'],
-    ],
-    jB: [[3, 0, 'jC']],
-    jC: [],
+    dA: lowChain(),
+    ...aerialChain(),
     S: [],
     fS: [[5, 1, 'S+']],
     dS: [],
@@ -280,13 +274,7 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [5, 0, 'AA dC ^ jA jC jS'],
       [4, 1, 'AA B S+'],
     ],
-    B: [
-      [2, 0, 'C'],
-      [3, 0, 'C S'],
-      [4, 0, 'dC ^ jA jB jC'],
-      [5, 0, 'dC ^ jB jC jS'],
-      [4, 1, 'C S+'],
-    ],
+    B: intoAir('C S'),
     C: [
       [2, 0, 'S'],
       [3, 0, 'fS'],
@@ -294,27 +282,8 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [5, 1, 'dS+'],
     ],
     fC: [],
-    dA: [
-      [1, 0, 'dB'],
-      [3, 0, 'B S'],
-      [4, 0, 'B dC ^ jA jB jC'],
-    ],
-    dB: [
-      [4, 0, 'dC ^ jB jC'],
-      [3, 0, ''],
-    ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [3, 0, '^ jA jB jC'],
-      [5, 0, '^ jA jB jC jS'],
-      [5, 1, '^ jA jS+'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jC'],
-    ],
-    jB: [[3, 0, 'jC']],
-    jC: [],
+    dA: lowChain(),
+    ...aerialChain(),
     S: [],
     fS: [],
     dS: [],
@@ -348,17 +317,7 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [4, 0, 'dC ^ jS'],
       [3, 0, ''],
     ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [4, 0, '^ jA jS'],
-      [5, 0, '^ jB jS'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jS'],
-    ],
-    jB: [[3, 0, 'jS']],
-    jC: [],
+    ...airSpecial(),
     S: [],
     dS: [
       [2, 0, 'B'],
@@ -368,21 +327,8 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
     jS: [],
   },
   flint: {
-    A: [
-      [1, 0, 'B'],
-      [2, 0, 'B C'],
-      [3, 0, 'B S'],
-      [4, 0, 'B dC ^ jA jS'],
-      [5, 0, 'dA B dC ^ jA jB jS'],
-      [4, 1, 'B C fS+'],
-    ],
-    B: [
-      [2, 0, 'C'],
-      [3, 0, 'C fS'],
-      [4, 0, 'dC ^ jA jS'],
-      [5, 0, 'dC ^ jB jS'],
-      [4, 1, 'C S+'],
-    ],
+    A: [[1, 0, 'B'], [2, 0, 'B C'], [3, 0, 'B S'], ...launch()],
+    B: [...follow(), [4, 1, 'C S+']],
     C: [
       [2, 0, 'fS'],
       [4, 1, 'fS+'],
@@ -396,17 +342,7 @@ export const ROUTES: Record<string, Record<string, Combo[]>> = {
       [4, 0, 'dC ^ jS'],
       [3, 0, 'S'],
     ],
-    dC: [
-      [2, 0, '^ jA jB'],
-      [4, 0, '^ jA jS'],
-      [5, 0, '^ jB jS'],
-    ],
-    jA: [
-      [2, 0, 'jB'],
-      [3, 0, 'jB jS'],
-    ],
-    jB: [[3, 0, 'jS']],
-    jC: [],
+    ...airSpecial(),
     S: [
       [2, 0, 'A B'],
       [3, 0, 'B C fS'],

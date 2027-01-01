@@ -17,7 +17,7 @@ export interface PlayReport {
   steps: Steps
 }
 
-export interface PlayLog {
+interface PlayLog {
   frame(gap: number, game: PlayState, screen: string | null): void
   record(event: RewardEvent): void
   report(): void

@@ -14,7 +14,7 @@ const ACTIONS = [
   'turn',
   'cover',
 ] as const
-export type Action = (typeof ACTIONS)[number]
+type Action = (typeof ACTIONS)[number]
 
 interface Layer {
   weights: number[][]

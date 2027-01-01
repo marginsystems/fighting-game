@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { Hit, Impact, LiveShot, Move } from './types.ts'
-import { clamp } from '../math.ts'
+import { clamp } from './scalar.ts'
 import { findHit, isInvulnerable, liftOf } from './boxes.ts'
 import { chip, freeze, gainMeter, takeHealth, tow } from './damage.ts'
 import { fallDown } from './ending.ts'
@@ -12,7 +12,7 @@ import { petrify, struckStatue } from './statues.ts'
 import { breakThrow, playScene } from './throws.ts'
 
 export type Thrown = Pick<LiveShot, 'dir'> & Partial<Pick<LiveShot, 'hot' | 'source' | 'signature' | 'ball'>>
-export type Answer = 'parry' | 'block' | 'armor' | 'hit'
+type Answer = 'parry' | 'block' | 'armor' | 'hit'
 type Attack = Pick<Fighter, 'def' | 'move'>
 
 interface Meeting {

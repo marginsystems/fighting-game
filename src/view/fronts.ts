@@ -1,3 +1,4 @@
+import { isMesh } from '../geometry.ts'
 import type { BufferGeometry, Group, WebGLState, CullFace } from 'three'
 import type { Drawer } from './patches.ts'
 import * as THREE from 'three'
@@ -15,7 +16,7 @@ const TURNS: Partial<Record<string, number>> = { leather: 0, metal: 0, hair: 0, 
   touch = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches
 export function early(group: Group, sort = !touch()): void {
   group.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return
+    if (!isMesh(o)) return
     const mesh: THREE.Mesh = o
     const material = mesh.material
     if (!Array.isArray(material) && material.transparent) return

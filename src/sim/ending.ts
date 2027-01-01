@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { Finisher } from './types.ts'
-import { sign } from '../math.ts'
+import { sign } from './scalar.ts'
 import { IN, CHOOSE } from './limits.ts'
 import { FINISHERS } from './moves.ts'
 
@@ -47,7 +47,7 @@ export function settleRound(match: Match): void {
   match.send('ko', { side: o.side, by: f.side, fallen: [o.side], x, y, match: match.match, double: false })
 }
 
-export function endRound(match: Match, w: Fighter | null) {
+function endRound(match: Match, w: Fighter | null): void {
   match.phase = 'ending'
   match.p = 0
   match.winner = w ? w.side : -1
@@ -55,7 +55,7 @@ export function endRound(match: Match, w: Fighter | null) {
   match.match = !!w && w.wins >= match.need
 }
 
-export function drawRound(match: Match, at?: { x: number; y: number }) {
+export function drawRound(match: Match, at?: { x: number; y: number }): void {
   for (const f of match.f) f.wins = Math.min(match.need - 1, f.wins + 1)
   endRound(match, null)
   if (at) {
@@ -64,7 +64,7 @@ export function drawRound(match: Match, at?: { x: number; y: number }) {
   } else match.send('timeup', { by: -1, match: false })
 }
 
-export function runClock(match: Match) {
+export function runClock(match: Match): void {
   const [p, q] = match.f,
     a = p.hp / p.max,
     b = q.hp / q.max
@@ -82,7 +82,7 @@ export function runClock(match: Match) {
   }
 }
 
-export function offerFinisher(match: Match) {
+export function offerFinisher(match: Match): void {
   const w = match.f[match.winner],
     o = match.f[1 - match.winner]
   if (match.finishers && o.beaten && o.state === 'daze' && w.free) {
@@ -95,7 +95,7 @@ export function offerFinisher(match: Match) {
   }
 }
 
-export function chooseFinisher(match: Match) {
+export function chooseFinisher(match: Match): void {
   const w = match.f[match.winner],
     now = match.beat,
     list = FINISHERS[w.who],
@@ -113,7 +113,7 @@ export function chooseFinisher(match: Match) {
   } else if (match.p >= CHOOSE) fallDown(match, match.f[1 - match.winner], w.face)
 }
 
-export function typedKeys(match: Match) {
+export function typedKeys(match: Match): number[] {
   const w = match.f[match.winner]
   return FINISHERS[w.who].map(({ keys }) => {
     for (let n = keys.length; n > 0; n--)
@@ -122,7 +122,7 @@ export function typedKeys(match: Match) {
   })
 }
 
-export function fallDown(match: Match, o: Fighter, dir: number, hard = 1) {
+export function fallDown(match: Match, o: Fighter, dir: number, hard = 1): void {
   if (o.state !== 'float') {
     o.go('float')
     o.vx = dir * 1.1 * hard
@@ -137,7 +137,7 @@ export function fallDown(match: Match, o: Fighter, dir: number, hard = 1) {
   match.done = true
 }
 
-export function endFinisher(match: Match) {
+export function endFinisher(match: Match): void {
   const o = match.f[1 - match.winner]
   match.phase = 'ending'
   match.p = 0
@@ -148,7 +148,7 @@ export function endFinisher(match: Match) {
   o.y = o.vx = o.vy = 0
 }
 
-export function startDaze(match: Match, x0?: number | null, x1?: number) {
+export function startDaze(match: Match, x0?: number | null, x1?: number): void {
   if (match.winner < 0) match.winner = 0
   const w = match.f[match.winner],
     o = match.f[1 - match.winner]

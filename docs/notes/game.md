@@ -305,7 +305,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createGame.warm`: behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, the scenes are only prepared and not drawn as well, the wait is long enough there
 - `createGame.rehearse.breath`: room: view/line.ts, until the card is no more than one portion behind. Without it only a moment for the page
 - `createGame.rehearse.looked`: the bones for the look inside of both fighters, 1.4 s of arithmetic on a slow phone. They are fitted while the card builds the shaders, from fit() on, when the page has nothing else to do. Their own shaders are asked for as soon as they fit. Before, everything waited for them
-- `createGame.rehearse.letters`: the same for the words in steel, 1.5 s
+- `createGame.rehearse.letters`: the same for the words in steel, 1.5 s. Observe failure as soon as the work starts. If it fails during shader preparation, report the failure to the caller after the interface has warmed.
 - `createGame.rehearse.effects`: smaller than the canvas, so that the step that enlarges it is built too
 - `createGame.rehearse`:
   - first without drawing: all shaders start to build at the same time, and what the processor has to prepare is done meanwhile (view/ahead.ts)

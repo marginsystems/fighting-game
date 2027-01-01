@@ -28,21 +28,28 @@ const { L, R, U, D, A, B, C, S, T, G } = IN,
 const pace = [0.55, 0.8, 1]
 
 interface LessonOptions {
-  label(action: string): string
-  show(coach: Coach): void
+  label: (action: string) => string
+  show: (coach: Coach) => void
   visit?: Pick<Visit, 'start' | 'rep'> | null
-  done(result: Passed): void
+  done: (result: Passed) => void
   random?: () => number
 }
 export function isLesson(id: string): id is keyof typeof LESSONS {
   return Object.hasOwn(LESSONS, id)
 }
 
+export interface Lesson {
+  inputs: (a: number) => [number, number]
+  hear: (...[event, e]: GameEvent) => void
+  after: () => void
+  refresh(): void
+  readonly speed: number
+}
 export function createLesson(
   id: keyof typeof LESSONS,
   m: Match,
   { label, show, visit, done, random = Math.random }: LessonOptions,
-) {
+): Lesson {
   const { name, why } = LESSONS[id],
     [p, q] = m.f
   const mage = p.kit === 'ranger',
@@ -280,4 +287,3 @@ export function createLesson(
     },
   }
 }
-export type Lesson = ReturnType<typeof createLesson>

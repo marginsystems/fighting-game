@@ -10,8 +10,8 @@ import type {
   MatchOptions,
   RunningScene,
 } from './types.ts'
-import type { EventMap, EventName, Sender } from '../events.ts'
-import { clamp } from '../math.ts'
+import type { EventMap, EventName, Sender } from './events.ts'
+import { clamp } from './scalar.ts'
 import { BARS } from './limits.ts'
 import { Fighter } from './fighter.ts'
 import { act } from './act.ts'
@@ -28,7 +28,7 @@ import { updateStatues } from './statues.ts'
 import { tryThrows, runScene } from './throws.ts'
 import { FIGHTERS, CINEMA } from './moves.ts'
 
-export interface Fallen {
+interface Fallen {
   f: Fighter
   o: Fighter
   x: number
@@ -163,10 +163,10 @@ export class Match {
     this.done = false
     this.finisher = null
   }
-  send<K extends EventName>(name: K, data: EventMap[K]) {
+  send<K extends EventName>(name: K, data: EventMap[K]): void {
     this.ev.send(name, data)
   }
-  start(n = 1, stay = false) {
+  start(n = 1, stay = false): void {
     Object.assign(this, freshRound(n, this.limit))
     this.f.forEach((f, i) => {
       const { x, face, count } = f
@@ -176,7 +176,7 @@ export class Match {
     })
     this.send('round', { n, final: this.need > 1 && this.f.every((f) => f.wins === this.need - 1) })
   }
-  again() {
+  again(): void {
     const [p, q] = this.f,
       mid = clamp((p.x + q.x) * 0.2, -1.6, 1.6),
       s = p.x <= q.x ? 1.25 : -1.25
@@ -191,7 +191,7 @@ export class Match {
     this.shots = []
     clearProps(this)
   }
-  closing() {
+  closing(): void {
     let ready = this.p > 40
     for (const f of this.f) {
       f.hp = f.ghost = Math.min(f.max, f.hp + Math.ceil(f.max / 80))
@@ -199,7 +199,7 @@ export class Match {
     }
     if (ready || this.p > 480) this.start(this.round + 1, true)
   }
-  fight() {
+  fight(): void {
     this.phase = 'fight'
     this.p = 0
     for (const f of this.f) if (!f.free) f.go('idle')

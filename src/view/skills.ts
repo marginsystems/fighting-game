@@ -14,8 +14,7 @@ import type {
 } from 'three'
 import type { CastMember, RecordedMember, FreeMember, MageMember } from '../fighter/cast.ts'
 import type { Vec3 } from '../math.ts'
-import type { createFx } from '../fx/index.ts'
-type Fx = ReturnType<typeof createFx>
+import type { Fx } from '../fx/index.ts'
 import type { SceneOverrides } from '../cinema/overrides.ts'
 import type { CameraTarget } from './camera.ts'
 import type { LiveDrop } from '../sim/types.ts'
@@ -64,7 +63,10 @@ export const leaves = (id: string | number): boolean => Object.values(FIGHTERS[i
 
 type StoneBody = (RecordedMember | FreeMember)['body']
 type Double = SkinnedMesh<BufferGeometry, MeshPhysicalMaterial>
-export class Statue {
+type StoneUniforms = Pick<StoneBody['u'], 'uPose' | 'uSwell' | 'uWork' | 'uWaveAt' | 'uWet' | 'uSweat'> &
+  Record<'uMid' | 'uBreak', THREE.IUniform<THREE.Vector3>> &
+  Record<'uAsh' | 'uStone', THREE.IUniform<THREE.Vector2>>
+class Statue {
   declare readonly body: StoneBody
   declare readonly pose: Float32Array
   readonly meshes: Double[] = []
@@ -72,7 +74,7 @@ export class Statue {
   private readonly casters: THREE.ShaderMaterial[] = []
   private points: Vec3[] = []
   declare private rock?: boolean
-  readonly u
+  declare readonly u: StoneUniforms
   rich = false
   x = 0
   declare tPose: DataTexture
@@ -289,10 +291,7 @@ interface Condition {
   was: boolean
   ash: number
   still: Choice | null
-  since: number
-  left?: number | null
-  lag?: number | null
-  seen?: number | null
+
   gone?: boolean
 }
 interface SkillActor extends Pick<CastMember, 'id' | 'bone'> {
@@ -308,16 +307,63 @@ interface StageCast {
 
 type Falling = Pick<LiveDrop, 'id' | 'x' | 'y' | 'k' | 'fall' | 'wide' | 'hot'> & { age: number }
 
+interface Follow {
+  since: number
+  left?: number | null
+  lag?: number | null
+  seen?: number | null
+}
+export class SkillCamera {
+  private readonly eye: [CameraTarget, CameraTarget] = [
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ]
+  private readonly one: Follow[] = [{ since: 0 }, { since: 0 }]
+  reset(): void {
+    for (const o of this.one) {
+      o.left = null
+      o.seen = null
+      o.lag = null
+      o.since = 0
+    }
+  }
+  eyes(m: Match, a: number, spots: CameraTarget[]): [CameraTarget, CameraTarget] {
+    const now = m.tick + a
+    for (let i = 0; i < 2; i++) {
+      const f = m.f[i],
+        o = this.one[i],
+        e = this.eye[i],
+        s = spots[i],
+        g = f.def?.gone
+      Object.assign(e, s)
+      if (g && away(f)) {
+        e.x = lerp(o.left ?? s.x, comesOut(f, m.f[1 - i]), smooth(g[0], g[1], lerp(f.pf, f.f, a)))
+        o.seen = e.x
+        o.lag = null
+        continue
+      }
+      if (o.seen != null) {
+        o.lag = o.seen - s.x
+        o.since = now
+        o.seen = null
+      }
+      o.left = s.x
+      if (o.lag) {
+        const k = 1 - smooth(0, ARRIVE, now - o.since)
+        if (k > 0) e.x += o.lag * k
+        else o.lag = null
+      }
+    }
+    return this.eye
+  }
+}
 export class Skills {
   declare private readonly scene: Scene
   declare private readonly fx: Fx
   declare private readonly cast: SkillActor[]
   declare private readonly quality: string
   private readonly held: Falling[] = []
-  private readonly eye: [CameraTarget, CameraTarget] = [
-    { x: 0, y: 0 },
-    { x: 0, y: 0 },
-  ]
+  private readonly camera = new SkillCamera()
   private readonly of: (SkillActor | null)[] = [null, null]
   private readonly one: Condition[] = [0, 1].map(() => ({
     x: null,
@@ -325,7 +371,6 @@ export class Skills {
     was: false,
     ash: 0,
     still: null,
-    since: 0,
   }))
   private readonly raised: (EventMap['statue'] | null)[] = [null, null]
   readonly statue: (Statue | null)[] = [null, null]
@@ -385,33 +430,7 @@ export class Skills {
     return o.still
   }
   eyes(m: Match, a: number, spots: CameraTarget[]): [CameraTarget, CameraTarget] {
-    const now = m.tick + a
-    for (let i = 0; i < 2; i++) {
-      const f = m.f[i],
-        o = this.one[i],
-        e = this.eye[i],
-        s = spots[i],
-        g = f.def?.gone
-      Object.assign(e, s)
-      if (g && away(f)) {
-        e.x = lerp(o.left ?? s.x, comesOut(f, m.f[1 - i]), smooth(g[0], g[1], lerp(f.pf, f.f, a)))
-        o.seen = e.x
-        o.lag = null
-        continue
-      }
-      if (o.seen != null) {
-        o.lag = o.seen - s.x
-        o.since = now
-        o.seen = null
-      }
-      o.left = s.x
-      if (o.lag) {
-        const k = 1 - smooth(0, ARRIVE, now - o.since)
-        if (k > 0) e.x += o.lag * k
-        else o.lag = null
-      }
-    }
-    return this.eye
+    return this.camera.eyes(m, a, spots)
   }
   update(m: Match, a: number, dt: number, real: number, over: SceneOverrides): void {
     if (!over[0]) this.crane(m, a, dt)
@@ -508,6 +527,7 @@ export class Skills {
     return !!o.gone
   }
   clear(): void {
+    this.camera.reset()
     this.raised.fill(null)
     for (const o of this.one)
       Object.assign(o, {
@@ -517,9 +537,6 @@ export class Skills {
         ash: 0,
         still: null,
         gone: false,
-        left: null,
-        seen: null,
-        lag: null,
       })
     for (const s of this.statue) s?.hide()
     for (const h of this.cast) {

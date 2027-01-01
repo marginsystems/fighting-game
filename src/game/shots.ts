@@ -9,7 +9,7 @@ interface Pan {
   pair: Pair
   calm?: boolean
 }
-export interface Shots {
+interface Shots {
   readonly on: boolean
   readonly at: number
   readonly name: string
@@ -23,7 +23,7 @@ const lens = 30,
   OUT = 0.15,
   IN = 0.42,
   FAR = 1.2
-export const SHOTS: Record<string, CameraKey[]> = {
+const SHOTS: Record<string, CameraKey[]> = {
   sable: [
     [0, { at: [0.05, 1.18, 0], yaw: 62, pitch: -7, d: 2.5, fov: lens }],
     [1.35, { at: [0.02, 1.42, 0], yaw: 44, pitch: -3, d: 1.75, fov: lens }, 'io'],
@@ -45,7 +45,7 @@ export const SHOTS: Record<string, CameraKey[]> = {
     [14, { at: [0, 1, 0], yaw: 9, pitch: -1.5, d: 5.6, fov: lens }, 'out'],
   ],
 }
-export const TALL: Partial<Record<string, CameraKey[]>> = {
+const TALL: Partial<Record<string, CameraKey[]>> = {
   win: [
     [0, { at: [0.1, 0.74, 0], yaw: 30, pitch: 1, d: 6, fov: lens }],
     [7, { at: [0.08, 0.86, 0], yaw: 42, pitch: 0, d: 5, fov: lens }, 'out'],

@@ -1,17 +1,17 @@
 import * as THREE from 'three'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 
-export type Allowed = Readonly<Record<string, number>>
+type Allowed = Readonly<Record<string, number>>
 
-export interface Limits {
+interface Limits {
   enough: number
   off: number
   allowed: Allowed
 }
 
-export const simplifierReady = () => MeshoptSimplifier.ready
+export const simplifierReady = (): Promise<void> => MeshoptSimplifier.ready
 
-export function fewer(geometry: THREE.BufferGeometry, { enough, off, allowed }: Limits) {
+export function fewer(geometry: THREE.BufferGeometry, { enough, off, allowed }: Limits): boolean {
   const { index, attributes } = geometry
   const { position } = attributes
   if (!index || !position || !MeshoptSimplifier.supported) return false

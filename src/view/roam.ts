@@ -82,7 +82,7 @@ type Follow = Pick<Walker, 'x' | 'y' | 'z'> & { vx?: number; vz?: number }
 interface Eye {
   cut(man: Follow): void
   follow(man: Follow): void
-  look(real: number): CameraShot
+  look(this: void, real: number): CameraShot
 }
 export function createEye(cam: Pick<PerspectiveCamera, 'aspect'>): Eye {
   const X = { x: 0, v: 0 },

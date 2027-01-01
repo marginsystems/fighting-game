@@ -1,7 +1,7 @@
 import type { SavedPose } from '../anim/mocap/types.ts'
 import type { MageMember } from '../fighter/cast.ts'
 
-export type MageFrame = ReturnType<MageMember['tape']['slot']>
+type MageFrame = ReturnType<MageMember['tape']['slot']>
 
 export function isMageFrame(frame: SavedPose): frame is MageFrame {
   return (

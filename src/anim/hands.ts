@@ -1,4 +1,5 @@
 // @license Hands from the Universal Animation Library (Quaternius, CC0). Made by tools/anim/pack.py.
+import type { Quat } from '../math.ts'
 export const SHAPES = {
   open: [
     [0, 0, 0, 1],
@@ -153,21 +154,5 @@ export const SHAPES = {
     [0.3532, -0.0321, 0.0066, 0.935],
     [0.354, -0.0117, 0, 0.9352],
   ],
-  spread: [
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 1],
-  ],
-}
+  spread: Array.from({ length: 15 }, (): Quat => [0, 0, 0, 1]),
+} satisfies Record<string, Quat[]>

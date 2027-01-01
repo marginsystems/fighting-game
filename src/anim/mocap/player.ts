@@ -725,22 +725,14 @@ export class Player {
         P[b][2] = P[up][2] + v[2]
       }
       if (b === this.low.bone && this.low.tilt > 1e-4) {
-        const h = -this.low.tilt / 2,
-          r = qmul([0, 0, Math.sin(h), Math.cos(h)], o)
-        o[0] = r[0]
-        o[1] = r[1]
-        o[2] = r[2]
-        o[3] = r[3]
+        const h = -this.low.tilt / 2
+        mulTo([0, 0, Math.sin(h), Math.cos(h)], o, o)
       }
       const l2 = blows && this.trail.get(b)
       if (l2) {
         const d = rot(o, t[l2[0]]),
-          h = (l2[1] * (d[0] * wind[1] - d[1] * wind[0])) / (Math.hypot(...d) || 1) / 2,
-          r = qmul([0, 0, Math.sin(h), Math.cos(h)], o)
-        o[0] = r[0]
-        o[1] = r[1]
-        o[2] = r[2]
-        o[3] = r[3]
+          h = (l2[1] * (d[0] * wind[1] - d[1] * wind[0])) / (Math.hypot(...d) || 1) / 2
+        mulTo([0, 0, Math.sin(h), Math.cos(h)], o, o)
       }
       const e = extra.get(b)
       if (e) {
@@ -752,22 +744,14 @@ export class Player {
           z = -a[1] * s + this.look * eye * RAD,
           m = Math.hypot(x, y, z)
         if (m > 1e-5) {
-          const h = Math.sin(m / 2) / m,
-            r = qmul([x * h, y * h, z * h, Math.cos(m / 2)], o)
-          o[0] = r[0]
-          o[1] = r[1]
-          o[2] = r[2]
-          o[3] = r[3]
+          const h = Math.sin(m / 2) / m
+          mulTo([x * h, y * h, z * h, Math.cos(m / 2)], o, o)
         }
       }
       const c = this.carry.get(b)
       if (c && Math.abs(this.heft.a) > 0.01) {
-        const h = (-HEFT.most * Math.tanh(this.heft.a / HEFT.most) * c * RAD) / 2,
-          r = qmul([0, 0, Math.sin(h), Math.cos(h)], o)
-        o[0] = r[0]
-        o[1] = r[1]
-        o[2] = r[2]
-        o[3] = r[3]
+        const h = (-HEFT.most * Math.tanh(this.heft.a / HEFT.most) * c * RAD) / 2
+        mulTo([0, 0, Math.sin(h), Math.cos(h)], o, o)
       }
       mulTo(o, home[b], D[b])
     }
@@ -807,7 +791,7 @@ export class Player {
     this.feet.plant(this.sole, this.footing)
   }
   lies(c: RecordedClip): number {
-    const known = (this.lying ||= new Map()).get(c)
+    const known = (this.lying ||= new Map<RecordedClip, number>()).get(c)
     if (known !== undefined) return known
     const { n, bones, rest, t } = this,
       q = new Float32Array(n * 4),

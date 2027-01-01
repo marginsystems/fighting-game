@@ -1,14 +1,14 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { Statue } from './types.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { EDGE, STATUE, COST } from './limits.ts'
 import { away } from './fighter.ts'
 import { isUnstoppable, blowBox } from './boxes.ts'
 import { gainMeter, freeze } from './damage.ts'
 import { crumbleStatue } from './props.ts'
 
-export function updateStatues(match: Match) {
+export function updateStatues(match: Match): void {
   for (const s of match.statues) {
     if (!s) continue
     if (++s.t > s.life || match.phase !== 'fight') {
@@ -49,7 +49,7 @@ export function updateStatues(match: Match) {
   }
 }
 
-export function struckStatue(match: Match, f: Fighter, o: Fighter) {
+export function struckStatue(match: Match, f: Fighter, o: Fighter): Statue | null {
   const s = match.statues[o.side]
   if (!s || match.phase !== 'fight' || f.state !== 'attack' || f.stall > 0) return null
   const h = f.def!.hits.find((e, i) => i >= f.hitDone && f.f >= e.from && f.f <= e.to)
@@ -69,7 +69,7 @@ export function struckStatue(match: Match, f: Fighter, o: Fighter) {
   return s
 }
 
-export function petrify(match: Match, f: Fighter, o: Fighter, s: Statue) {
+export function petrify(match: Match, f: Fighter, o: Fighter, s: Statue): void {
   crumbleStatue(match, s, 'touched')
   if (o.stoned) return
   o.go('hit', {

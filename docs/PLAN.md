@@ -1,6 +1,6 @@
 # How this game is built
 
-One browser game, nine parts, one owner per folder. The fighters on screen are recorded ones, see [MOCAP.md](MOCAP.md); the bodies described below are the free cast every clone can run. Read [WORKING.md](WORKING.md) first (the owner's skills come before any code), then [LOOK.md](LOOK.md) and [CHECKLIST.md](CHECKLIST.md).
+The public edition includes Sable, Mako and Dawn Mage. The Arcade edition also loads recorded fighters as described in [MOCAP.md](MOCAP.md). The combat rules run independently of the graphics and sound.
 
 ## Who owns what
 
@@ -17,20 +17,20 @@ Change only files in your own folders. If you need something from another part, 
 | Combat and game flow | `src/sim/`, `src/game/`, `test/` |
 | Interface | `src/ui/`, `public/fonts/` |
 | Sound and music | `src/audio/`, `public/audio/` |
-| Lead | `index.html`, `src/main.ts`, `src/math.ts`, `src/events.ts`, `src/anim/`, the rest of `src/view/` (world, driver, post, anti-aliasing, light probes), `tools/bake/`, `tools/shoot.ts`, `docs/`, `package.json` |
+| Lead | `index.html`, `src/main.ts`, `src/math.ts`, `src/events.ts`, `src/anim/`, the rest of `src/view/` (world, camera, post, anti-aliasing, light probes), `tools/bake/`, `tools/shoot.ts`, `docs/`, `package.json` |
 
 Test pages go into `dev/<your part>.html` and `dev/<your part>.ts`.
 
 ## The world
 
 - Metres. `x` runs along the fight, `y` is up, `z` points to the camera. The fight happens at `z = 0`, walls at `x = +-5.1`, fighters stay within `x = +-4.55`.
-- `src/sim` holds the rules: 60 fixed steps a second, no pictures, no `Math.random`, no clock. Same input, same fight. It tells the rest what happened through `src/events.ts`; read that file, it is the full list.
+- `src/sim` advances combat at 60 fixed steps per second without rendering, wall time or random input. The event catalog is in `src/sim/events.ts`. The runtime imports it through `src/events.ts`.
 - A picture reads the match and never changes it. During a hit stop the rules stand still while camera, sparks, cloth and sweat go on. Bullet time is a time scale: `dt` is slowed time, `real` is true time.
-- Poses come from `src/anim`: a pose solver (`rig.ts`), clips as keys on move frames (`clip.ts`), one file of clips per fighter. A move's pose depends only on the move and its frame.
+- `src/anim` selects clips and solves poses. Attacks, reactions and named poses are separate modules for Sable and Mako. The cinema reuses those poses for throws and finishers.
 
 ## The calls between the parts
 
-The game runs from the first day on plain stand-ins (`src/fighter/body.ts`, `src/stage/index.ts`, `src/fx/index.ts`, `src/ui/index.ts`, `src/audio/index.ts`). They only hold what the running game calls today; the list below is what each part must offer in the end, and `src/cinema/` starts empty. Guard calls to another part's newer functions with `?.` until they land. Replace the inside, keep the calls. New optional calls are welcome.
+The factories define their return types next to their implementations. The controller in `src/game` uses a subset of each through `contracts.ts`. An offline soundtrack can use stand-in bodies and a silent interface. See [the audit](audit.md) for the dependency changes.
 
 ### Fighter: `createMako(opts)`, `createSable(opts)` (async)
 `opts = { renderer, quality: 'high' | 'low' }`, returns
@@ -60,7 +60,7 @@ Meshes are named by material (`skin`, `eyes`, `teeth`, `hair_*`, `cloth_*`, `lea
 The game draws one picture in this order: floor mirror, scene with checked 4x anti-aliasing (`optics.ts`), dark creases where surfaces meet, lens blur, motion blur of fast limbs (`motion.ts`), glow, film tone (ACES), grade, clean edges. So: no glow, vignette, fog of light, blur, ambient occlusion pass or tone curve in any other part, and colours are linear light (white cloth in full light about 1, sparks 4 to 20, glow starts at 1.1).
 - `world.post.u` for scenes: `uAt` (the blow on screen, 0..1), `uZoom`, `uPan`, `uLines`, `uInk`, `uWhite`, `uFlash`, `uFlashCol`, `uFade`, `uFringe`, `uTint`, `uCut` (angle, slide, gap, edge light), `uExp`. `world.post.lens = { focus: metres, open: blur of a far point in pixels at 1080p }`: 0 to 4 in the fight, 10 to 24 in close-ups.
 - `world.post.motion.cut()` after every hard camera cut, otherwise the cut smears.
-- On phones only what lies in a picture, or throws a shadow into it, is sent to the card (`src/view/patches.ts`): the big meshes of an arena are looked at in patches of 128 triangles, and plants or lanterns one by one. The picture is the same to the dot in Shrine and Night Market, and at most 8 dots differ in the Foundry. A mesh whose list of corners changes is drawn whole. An instanced mesh with `frustumCulled = false` needs `userData.strewn = true` to be looked at.
+- The phone rendering path uses `src/view/patches.ts` to cull large static meshes in patches of 128 triangles. Meshes with changing vertices stay whole. Plants and lanterns can be culled one instance at a time when they do not cast shadows. For an instanced mesh with `frustumCulled = false`, set `userData.strewn = true` to opt in. See [the Night Market lanterns](../src/stage/night-market/lanterns.ts).
 - Layer 3 (`object.layers.set(3)`) is left out of the floor mirror: smoke, tiny things. Parts of a body that lie outside of the mirror are left out by themselves (`src/view/unseen.ts`). It knows the pose and allows 22 cm more: a shader that moves corners farther than that away from the pose has to say so there, like the bodies that fall apart. `userData.noBlur = true` on a skinned mesh keeps it out of the motion blur.
 - `fx.warp` (optional): a group that bends the picture (hot air, the push of a heavy blow). It is drawn alone on grey: red and green say how far to push right and up, .5 is still.
 

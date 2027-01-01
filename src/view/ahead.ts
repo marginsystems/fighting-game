@@ -96,8 +96,11 @@ export class Turns<P = WebGLProgram> {
   }
 }
 
+function polling(program: object): program is { isReady(): unknown } {
+  return 'isReady' in program && typeof program.isReady === 'function'
+}
 export function readyProgram(program: object): boolean {
-  return !('isReady' in program) || typeof program.isReady !== 'function' || program.isReady() === true
+  return !polling(program) || program.isReady() === true
 }
 
 function active(gl: AheadRenderer, material: Material): object | null {

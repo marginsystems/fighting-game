@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { Box, Impact, Hit } from './types.ts'
-import { clamp } from '../math.ts'
+import { clamp } from './scalar.ts'
 import { NEAR, CRANE, JUGGLE } from './limits.ts'
 import { away } from './fighter.ts'
 
@@ -12,16 +12,16 @@ export function isInvulnerable(f: Fighter): boolean {
 
 export const isUnstoppable = (f: Fighter): boolean => !!f.def?.super || isInvulnerable(f)
 
-export function liftOf(f: Fighter) {
+export function liftOf(f: Fighter): [from: number, to: number, height: number] | undefined {
   return f.state === 'attack' && f.y <= 0 ? f.def!.loose?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
 }
 
-export function duckOf(f: Fighter) {
+function duckOf(f: Fighter): [from: number, to: number, height: number] | undefined {
   return f.state === 'attack' && f.y <= 0 ? f.def!.duck?.find(([a, b]) => f.f >= a && f.f <= b) : undefined
 }
 
-export function passesUnder(h: Pick<Partial<Impact>, 'level'>, o: Fighter) {
-  return h.level === 'low' && liftOf(o)?.[2]! > 0
+export function passesUnder(h: Pick<Partial<Impact>, 'level'>, o: Fighter): boolean {
+  return h.level === 'low' && (liftOf(o)?.[2] ?? 0) > 0
 }
 
 export function hurtBox(match: Match, f: Fighter, shot?: boolean): Box | null {
@@ -54,7 +54,7 @@ export function blowBox(f: Fighter, h: Hit): Box {
   return [Math.min(x0, x1), f.y + h.box[1], Math.max(x0, x1), f.y + h.box[3]]
 }
 
-export function findHit(match: Match, f: Fighter, o: Fighter) {
+export function findHit(match: Match, f: Fighter, o: Fighter): { h: Hit; x: number; y: number } | null {
   if (f.state !== 'attack' || f.stall > 0) return null
   const d = f.def!
   while (d.hits[f.hitDone] && f.f > d.hits[f.hitDone].to) f.hitDone++
@@ -77,7 +77,13 @@ export function findHit(match: Match, f: Fighter, o: Fighter) {
   }
 }
 
-export function allBoxes(match: Match, side: number) {
+interface CombatBoxes {
+  hurt: Box | null
+  hits: Box[]
+  grab: Box | null
+  shots: Box[]
+}
+export function allBoxes(match: Match, side: number): CombatBoxes {
   const f = match.f[side],
     d = f.def,
     hits: Box[] = []
@@ -95,11 +101,11 @@ export function allBoxes(match: Match, side: number) {
           ]
         : null,
     shots: [
-      ...match.shots.filter((s) => s.side === side).map((s) => [s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r]),
+      ...match.shots.filter((s) => s.side === side).map((s): Box => [s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r]),
       ...match.drops
         .filter((s) => s.side === side && s.k >= 0)
-        .map((s) => [s.x - s.wide, s.y, s.x + s.wide, s.y + CRANE.tall]),
-      ...match.coals.filter((s) => s?.side === side && s.t >= s.lit).map((s) => [s!.x0, 0, s!.x1, 0.12]),
+        .map((s): Box => [s.x - s.wide, s.y, s.x + s.wide, s.y + CRANE.tall]),
+      ...match.coals.filter((s) => s?.side === side && s.t >= s.lit).map((s): Box => [s!.x0, 0, s!.x1, 0.12]),
     ],
   }
 }

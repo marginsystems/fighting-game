@@ -65,7 +65,7 @@ const LESSONS: Hint[] = [
 ]
 const lesson = (id: string) => LESSONS.find((l) => l.id === id)!
 const PRACTICE = ['walk', 'strike', 'special', 'skill', 'throw', 'super'].map(lesson)
-export function opening({ label, memory }: HintOptions) {
+export function opening({ label, memory }: HintOptions): string[] {
   if (!memory.settings.hints) return []
   const starters = { walk, strike, block: (k: Label) => block(k, 'L') }
   return Object.entries(starters)
@@ -83,11 +83,16 @@ const goesLow = (f: Fighter, e: EventMap['hit'] | EventMap['block']) => {
 const stands = (f: Fighter) => !!(f.input & (f.face > 0 ? L : R)) && !(f.input & D)
 const tooFar = (f: Fighter, foe: Fighter) => !!f.def && Math.abs(foe.x - f.x) > f.def.hits[0].box[2] + ROOM
 
+export interface Corners {
+  step(): void
+  hear(...[name, e]: HintEvent): void
+  update(on: boolean): void
+}
 export function createCorners(
   match: Match,
   input: Pick<Input, 'label' | 'deviceFor'>,
   show: (side: number, rows: CornerRow[]) => void,
-) {
+): Corners {
   const seats: Seat[] = [0, 1].map(() => ({ left: new Set(['walk', 'block', 'strike', 'special', 'throw']), shown: 0 }))
   const live = () => match.round === 1 && match.phase === 'fight'
   function draw(side: number, visible: boolean) {
@@ -141,7 +146,18 @@ export function createCorners(
   }
 }
 
-export function createHints({ say, label, memory }: HintOptions & { say(text: string): void }) {
+export interface Hints {
+  on: boolean | 'practice'
+  basics: (f: Fighter) => boolean
+  readonly left: number
+  close(): void
+  wants: (id: string) => boolean
+  done: (id: string) => void
+  again(): void
+  hear(...[name, e]: HintEvent): void
+  update(real: number, m: Match, away?: boolean): void
+}
+export function createHints({ say, label, memory }: HintOptions & { say: (text: string) => void }): Hints {
   let now: Hint | null = null,
     on = false,
     alone = false,
@@ -237,7 +253,10 @@ export function createHints({ say, label, memory }: HintOptions & { say(text: st
         stopped = stopped.filter((t: number) => time - t < SOON)
         if (stopped.push(time) > 1) need('throw')
       }
-      if (name === 'throw') e.side === 0 ? learn('throw') : need('tech')
+      if (name === 'throw') {
+        if (e.side === 0) learn('throw')
+        else need('tech')
+      }
       if (name === 'parry' && e.tech && e.side === 0) learn('tech')
       if (name === 'super' && e.side === 0) learn('super')
       if (name === 'grow' && e.side === 0) learn('skill')
@@ -386,7 +405,13 @@ const TIPS: Tip[] = [
     why: () => 'You did not use it in this fight',
   },
 ]
-export function createAdvice({ label }: Pick<HintOptions, 'label'>) {
+interface Coaching {
+  start(match?: Match | null): void
+  hear(...[name, e]: HintEvent): void
+  update(real: number): void
+  tell(foe: string): Advice | null
+}
+export function createAdvice({ label }: Pick<HintOptions, 'label'>): Coaching {
   let c: FightStats | null = null,
     m: Match | null = null,
     last = '',
@@ -437,7 +462,10 @@ export function createAdvice({ label }: Pick<HintOptions, 'label'>) {
         c[cause].dmg += e.dmg
       }
       if (name === 'hit' && e.side === 1 && !e.scene && !(e.combo > 1)) c.landed++
-      if (name === 'block') e.side === 0 ? c.blocked++ : c.walls++
+      if (name === 'block') {
+        if (e.side === 0) c.blocked++
+        else c.walls++
+      }
       if (name === 'throw' && e.side === 1) c.thrown++
       if (name === 'super' && e.side === 0) c.supers++
       if (name === 'super' && e.side === 1) cause = 'super'
@@ -472,4 +500,3 @@ export function createAdvice({ label }: Pick<HintOptions, 'label'>) {
     },
   }
 }
-export type Corners = ReturnType<typeof createCorners>

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { First } from './ui/first.ts'
+import type { Visit } from './game/visits.ts'
 import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.ts'
 import { createWorld, FIRST } from './view/world.ts'
@@ -20,12 +21,13 @@ import { playLog } from './game/play-log.ts'
 import { group } from './game/reward.ts'
 import { goldBars } from './ui/reward.ts'
 
-const mark = (name) => performance.mark('start: ' + name)
+const mark = (name: string) => performance.mark('start: ' + name)
 
-export async function start(first, visit) {
+export async function start(first: First | null, visit: Visit | null): Promise<boolean> {
   const ask = new URLSearchParams(location.search),
     canvas = document.getElementById('view'),
     events = createEvents()
+  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas')
   first?.count(DefaultLoadingManager, { files: 60, to: 0.62 })
   const touch = matchMedia('(pointer: coarse)').matches,
     bookmark = createBookmark(),
@@ -38,23 +40,26 @@ export async function start(first, visit) {
     })
   making.catch(() => {})
   if (first)
-    Promise.all([availableFighters(), input.ready, fonts()]).then(([roster]) => {
-      if (!memory.settings.hints) return
-      const label = (a) => input.label(0, a)
-      first.tell([
-        opening({ label, memory }).map(keyed),
-        ...introduced(roster, label, Math.random()).map(({ name, line, odd }) => [
-          [el('b', name), line],
-          ...(odd ? [keyed(odd)] : []),
-        ]),
-      ])
-    })
+    Promise.all([availableFighters(), input.ready, fonts()])
+      .then(([roster]) => {
+        if (!memory.settings.hints) return
+        const label = (a: string) => input.label(0, a)
+        first.tell([
+          opening({ label, memory }).map(keyed),
+          ...introduced(roster, label, Math.random()).map(({ name, line, odd }) => [
+            [el('b', name), line],
+            ...(odd ? [keyed(odd)] : []),
+          ]),
+        ])
+      })
+      .catch((error: unknown) => console.warn('Loading hints', error))
   const [roster, recorded] = await Promise.all([availableFighters(), isRecorded(FIRST)]),
     host = recorded ? arcadeHost() : null,
     ui = createUI(document.getElementById('ui'), { roster, online: !!host, account: !!host?.profile })
-  const room = first ? createRoom(canvas.getContext('webgl2')) : null
+  const gl = first ? canvas.getContext('webgl2') : null
+  const room = gl && createRoom(gl)
   if (first) {
-    canvas.style.opacity = 0
+    canvas.style.opacity = '0'
     ui.dark()
     ui.warm(room).catch(() => {})
   }
@@ -84,13 +89,13 @@ export async function start(first, visit) {
     fit()
     addEventListener('resize', fit)
     game.start()
-    film(1)
+    window.film(1)
     return true
   }
   first.at(0.66)
   world.size(480, 270, 1)
   await game.warm(
-    (k) => {
+    (k: number) => {
       first.at(0.66 + 0.32 * k)
       mark('warm ' + k.toFixed(2))
     },
@@ -101,12 +106,12 @@ export async function start(first, visit) {
   addEventListener('resize', fit)
   game.start()
   game.tick(1 / 60)
-  await room(0)
+  await room?.(0)
   canvas.style.opacity = ''
   ui.dark(false)
   const line = createLine(world.gl)
   showing()
-  first.done(() => {
+  await first.done(() => {
     visit?.ready()
     const version = group(location)
     const log =
@@ -118,7 +123,7 @@ export async function start(first, visit) {
       log?.report()
     })
     let turn = last
-    const loop = (t) => {
+    const loop = (t: number) => {
       game.beat((t - turn) / 1000)
       turn = t
       if (!line.full()) {

@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { Drop, LiveDrop, Statue, Coals, Move } from './types.ts'
-import { clamp } from '../math.ts'
+import { clamp } from './scalar.ts'
 import { EDGE, STATUE, CRANE } from './limits.ts'
 
 export function raiseStatue(match: Match, f: Fighter, d: Move, plan: NonNullable<Move['statue']>): void {
@@ -22,19 +22,19 @@ export function raiseStatue(match: Match, f: Fighter, d: Move, plan: NonNullable
   match.send('statue', { side: f.side, x: f.x, face: f.face, hot: d.hot })
 }
 
-export function crumbleStatue(match: Match, s: Statue, why: string) {
+export function crumbleStatue(match: Match, s: Statue, why: string): void {
   if (match.statues[s.side] !== s) return
   match.statues[s.side] = null
   match.send('crumble', { side: s.side, x: s.x, face: s.face, why, hot: s.hot })
 }
 
-export function clearProps(match: Match) {
+export function clearProps(match: Match): void {
   match.drops = []
   for (const s of match.statues) if (s) crumbleStatue(match, s, 'end')
   for (const s of match.coals) if (s) quenchCoals(match, s, 'end')
 }
 
-export function hangCasting(match: Match, f: Fighter, o: Fighter, d: Move, s: Drop) {
+export function hangCasting(match: Match, f: Fighter, o: Fighter, d: Move, s: Drop): void {
   const q: LiveDrop = {
     ...s,
     side: f.side,
@@ -53,7 +53,7 @@ export function hangCasting(match: Match, f: Fighter, o: Fighter, d: Move, s: Dr
   match.send('mark', { side: f.side, x: q.x, id: q.id, hot: d.hot })
 }
 
-export function dropCasting(match: Match, f: Fighter, s: Drop) {
+export function dropCasting(match: Match, f: Fighter, s: Drop): void {
   const q = match.drops.find((e) => e.side === f.side && e.of === s && e.by === f.count && e.k < 0)
   if (q) {
     q.k = 0
@@ -74,7 +74,7 @@ export function layCoals(match: Match, f: Fighter, d: Move, c: NonNullable<Move[
   }
 }
 
-export function quenchCoals(match: Match, s: Coals, why: string) {
+export function quenchCoals(match: Match, s: Coals, why: string): void {
   if (match.coals[s.side] !== s) return
   match.coals[s.side] = null
   match.send('quench', { side: s.side, x0: s.x0, x1: s.x1, hot: s.hot, why })

@@ -6,7 +6,7 @@ import { chance } from '../math.ts'
 import { PLAY, SHORTER, ROUTES, STYLES, type Choice } from './ai-profiles.ts'
 import { createSenses, type Arena } from './ai-senses.ts'
 
-export { LEVELS, CATCH, ROUTES, SHORTER, HABITS, STYLES, LEAN, LEAN_FREE } from './ai-profiles.ts'
+export { LEVELS, ROUTES, SHORTER, HABITS, STYLES, LEAN } from './ai-profiles.ts'
 
 interface AIOptions {
   seed?: number
@@ -63,38 +63,11 @@ function createPlans(
 ): AI {
   const r = chance(seed),
     S = STYLES[style] || STYLES.even
-  const {
-    Z,
-    W,
-    c,
-    works,
-    habit,
-    met,
-    keys,
-    move,
-    data,
-    pick,
-    between,
-    skin,
-    range,
-    look,
-    stone,
-    fire,
-    onIt,
-    barred,
-    goesOver,
-    intoIt,
-    rut,
-    wit,
-    out,
-    flies,
-    due,
-    goes,
-    facing,
-    openings,
-    tidy,
-    over,
-  } = createSenses(initial, opponent, arena, seed, step, style, alert, r)
+  const senses = createSenses(initial, opponent, arena, seed, step, style, alert, r)
+  const { Z, W, c, habit, met, works, rut, wit } = senses
+  const { keys, move, data, pick, between, skin, range, look } = senses
+  const { stone, fire, onIt, barred, goesOver, intoIt, over } = senses
+  const { out, flies, due, goes, facing, openings, tidy } = senses
   let plan: Plan | null = null,
     name = '',
     start: { me: number; foe: number } | null = null,

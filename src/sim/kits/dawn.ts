@@ -1,7 +1,7 @@
 export const FOOTWORK_SPEED = Object.freeze({ walk: 2.18, back: 1.82, start: 5, dash: 5.6, dashF: 13, backF: 16 })
 
 export type Hand = 1 | -1 | 2 | -2 | 3 | -3 | 4 | 5
-export interface Punch {
+interface Punch {
   name: string
   id: string
   impact: number

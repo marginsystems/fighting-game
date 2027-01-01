@@ -6,7 +6,7 @@ interface Bend {
   back: number
 }
 
-export interface Pace {
+interface Pace {
   readonly k: number
   bend(why: string | Bend): void
   update(real: number): number

@@ -3,7 +3,7 @@ import type { Action, Device, KeyMap } from './keys.ts'
 import { isList, isRecord, readStored, safe } from '../data.ts'
 import type { SaveStore } from '../data.ts'
 import { IN } from '../sim/limits.ts'
-export { ACTIONS, DEFAULT_KEYS } from './keys.ts'
+export { ACTIONS } from './keys.ts'
 
 interface InputEvents {
   pause: { by: 'keys' | 'pad'; seat?: number }
@@ -93,8 +93,8 @@ const PAD: Record<number, number> = {
   DEAD = 0.42,
   BITS = Object.values(IN),
   WAYS = IN.L | IN.R | IN.U | IN.D
-export const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: '←', R: '→', U: '↑', D: '↓' }
-export const TOUCH_NAMES = { A: 'L', B: 'M', C: 'H', S: 'S', T: 'Fire', G: 'L] [M', L: '←', R: '→', U: '↑', D: '↓' }
+const PAD_NAMES = { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB', L: '←', R: '→', U: '↑', D: '↓' }
+const TOUCH_NAMES = { A: 'L', B: 'M', C: 'H', S: 'S', T: 'Fire', G: 'L] [M', L: '←', R: '→', U: '↑', D: '↓' }
 const SIGNS: Record<string, string> = {
   ArrowLeft: '←',
   ArrowRight: '→',

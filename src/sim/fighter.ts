@@ -3,14 +3,14 @@ import { EDGE } from './limits.ts'
 import { FIGHTERS, STYLE } from './moves.ts'
 
 export type ButtonKey = 'A' | 'B' | 'C' | 'S' | 'T' | 'G'
-export type Press = [key: ButtonKey, at: number, held: number]
+type Press = [key: ButtonKey, at: number, held: number]
 
-export const footing = (f: Fighter) => Math.min(0.3, f.d.wide + 0.06)
-export const comesOut = (f: Fighter, o: Fighter) => {
+export const footing = (f: Fighter): number => Math.min(0.3, f.d.wide + 0.06)
+export const comesOut = (f: Fighter, o: Fighter): number => {
   const x = o.x - o.face * f.def!.behind!
   return Math.abs(x) > EDGE ? o.x + o.face * f.def!.behind! : x
 }
-export const away = (f: Fighter) => {
+export const away = (f: Fighter): boolean => {
   const g = f.state === 'attack' && f.def?.gone
   return !!g && f.f >= g[0] && f.f < g[1]
 }
@@ -184,17 +184,17 @@ export class Fighter {
   reset(): void {
     Object.assign(this, freshRound(this.side, this.d.hp))
   }
-  get air() {
+  get air(): boolean {
     return this.y > 0 || this.state === 'jump' || this.state === 'float'
   }
-  get free() {
+  get free(): boolean {
     return this.state === 'idle' || this.state === 'walk' || this.state === 'crouch'
   }
   get def(): Move | null {
     const d = this.id ? this.d.moves[this.id] : null
     return this.links === 4 && d?.charged ? d.charged : d
   }
-  go(state: FighterState, extra?: Partial<Fighter>) {
+  go(state: FighterState, extra?: Partial<Fighter>): this {
     this.state = state
     this.f = 0
     this.pf = 0

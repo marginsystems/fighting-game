@@ -62,16 +62,16 @@ export function stormSilk(mesh: MageMesh, cloth: Fabrics): void {
     float braid = 1.-smoothstep(.0016,.0016+max(.0007,fwidth(edge)),abs(edge));
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.7,.31,.085),braid*.86);
   `
-  const lit = m.onBeforeCompile,
-    litKey = m.customProgramCacheKey
+  const lit = m.onBeforeCompile.bind(m),
+    litKey = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, renderer) => {
-    lit.call(m, shader, renderer)
+    lit(shader, renderer)
     shader.vertexShader =
       varying + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStormSeam=position;')
     shader.fragmentShader =
       varying + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{' + panel + '}')
   }
-  m.customProgramCacheKey = () => (yoke ? 'dawn-yoke' : waist ? 'dawn-sash' : 'dawn-braid') + '|' + litKey.call(m)
+  m.customProgramCacheKey = () => (yoke ? 'dawn-yoke' : waist ? 'dawn-sash' : 'dawn-braid') + '|' + litKey()
 }
 
 export function dawnPin(head: Object3D | undefined): void {

@@ -2,11 +2,11 @@ import type { Fighter } from './fighter.ts'
 import type { Contact } from './contact.ts'
 import type { Match } from './match.ts'
 import type { Hit } from './types.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { DT, EDGE, FAR, DEEP, LIES } from './limits.ts'
 import { comesOut, away } from './fighter.ts'
 
-export function moveFighter(match: Match, f: Fighter) {
+export function moveFighter(match: Match, f: Fighter): void {
   if (f.state === 'cinema' || f.state === 'held' || f.state === 'wall') return
   if ((f.y > 0 || f.vy > 0) && f.state !== 'squat') {
     const dive = f.def?.dive && f.f >= f.def.dive[0]
@@ -32,7 +32,7 @@ export function moveFighter(match: Match, f: Fighter) {
   }
 }
 
-export function touchDown(match: Match, f: Fighter) {
+function touchDown(match: Match, f: Fighter): void {
   const v = -f.vy
   f.y = 0
   f.vy = 0
@@ -75,7 +75,7 @@ export function reachOf(h: Hit, o: Fighter): number {
   return at ? at + (o.d.front ?? o.d.wide * 0.5) - DEEP : 0
 }
 
-export function roomFor(f: Fighter, o: Fighter) {
+function roomFor(f: Fighter, o: Fighter): number {
   const d = f.state === 'attack' && f.y <= 0 ? f.def : null,
     last = d?.hits.at(-1),
     h = d?.hits[f.hitDone] ?? (last && f.f <= last.to ? last : null)
@@ -103,7 +103,7 @@ function keepInside(a: Fighter, b: Fighter): void {
   b.x -= by
 }
 
-export function meetBodies(match: Match) {
+export function meetBodies(match: Match): void {
   const n = match.near
   if (!n) return
   const [p, q] = match.f,
@@ -117,7 +117,7 @@ export function meetBodies(match: Match) {
   if (match.stop <= 0) match.near = null
 }
 
-export function pushApart(match: Match, p: Fighter, q: Fighter) {
+export function pushApart(match: Match, p: Fighter, q: Fighter): void {
   if (match.cinema) return
   const solid = (f: Fighter) => f.state !== 'down' && f.state !== 'rise' && !f.dead && !away(f)
   if (solid(p) && solid(q)) {
@@ -148,7 +148,7 @@ export function pushApart(match: Match, p: Fighter, q: Fighter) {
   }
 }
 
-export function vanish(match: Match) {
+export function vanish(match: Match): void {
   const past = (f: Fighter, k: 0 | 1) =>
     f.state === 'attack' && !!f.def!.gone && f.pf < f.def!.gone[k] && f.f >= f.def!.gone[k]
   const to = match.f.map((f, i) => {
@@ -168,7 +168,7 @@ export function vanish(match: Match) {
   })
 }
 
-export function stepOff(a: Fighter, b: Fighter) {
+function stepOff(a: Fighter, b: Fighter): void {
   if ((a.state !== 'down' && a.state !== 'rise') || b.state === 'down' || b.state === 'rise' || b.y > 0.5 || away(b))
     return
   const d = b.x - a.x,

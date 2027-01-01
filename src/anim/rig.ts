@@ -220,23 +220,22 @@ export class Rig implements SolvedPose {
   }
 
   solve(v: Float32Array, x0 = 0, y0 = 0): this {
-    const g = (c: string) => v[IX[c]],
-      S = this
+    const g = (c: string) => v[IX[c]]
     const lean = qmul(qz(-g('pitch') * RAD), qx(g('roll') * RAD))
     const hips = qmul(qmul(qz(-g('tip') * RAD), qy(-g('spin') * RAD)), qmul(lean, qy(-g('yaw') * RAD)))
-    const root: Vec3 = [x0 + g('x'), y0 + S.stand + g('y'), g('z')]
+    const root: Vec3 = [x0 + g('x'), y0 + this.stand + g('y'), g('z')]
     const foot = (s: Side): FootTarget => {
       const km = smooth(0, 1, g('km' + s)),
         sgn = s === 'R' ? 1 : -1
-      const hipAt = S.bones[S.index('thigh' + s)].at
+      const hipAt = this.bones[this.index('thigh' + s)].at
       const fq = qmul(qy(-g('ft' + s) * RAD), qz(-g('fp' + s) * RAD))
-      const toe = [S.toe[0], S.toe[1], S.toe[2] * sgn],
-        ball = [x0 + g('fx' + s), y0 + g('fy' + s) + S.sole + S.toe[1], g('fz' + s)]
+      const toe = [this.toe[0], this.toe[1], this.toe[2] * sgn],
+        ball = [x0 + g('fx' + s), y0 + g('fy' + s) + this.sole + this.toe[1], g('fz' + s)]
       const ankle = sub(ball, rot(fq, toe))
       return { km, fq, ankle, hipAt }
     }
     const feet = { R: foot('R'), L: foot('L') }
-    const reach = (S.len.thigh + S.len.shin) * 0.992
+    const reach = (this.len.thigh + this.len.shin) * 0.992
     for (let k = 0; k < 6; k++) {
       let down = 0
       for (const s of SIDES) {
@@ -251,12 +250,12 @@ export class Rig implements SolvedPose {
       if (down < 1e-4) break
       root[1] -= down
     }
-    S.set('root', hips, root)
+    this.set('root', hips, root)
     const bend = (name: string, y: number, p: number, r: number) => {
-      const u = S.q[S.bones[S.index(name)].up],
+      const u = this.q[this.bones[this.index(name)].up],
         world = qmul(qz(-p * RAD), qx(r * RAD))
-      const i = S.child(name)
-      S.q[i] = qmul(qmul(world, u), qy(-y * RAD))
+      const i = this.child(name)
+      this.q[i] = qmul(qmul(world, u), qy(-y * RAD))
       return i
     }
     bend('waist', g('wy'), g('wp'), g('wr'))
@@ -266,30 +265,30 @@ export class Rig implements SolvedPose {
     ] as const)
       bend(n, g('cy') * k, g('cp') * k, g('cr') * k)
     bend('neck', g('ny'), g('np'), g('nr'))
-    const nk = S.child('head'),
+    const nk = this.child('head'),
       face = qmul(qmul(qz(-g('hp') * RAD), qx(g('hr') * RAD)), qy(-g('hy') * RAD)),
       up = qmul(qz(-g('tip') * RAD), qy(-g('spin') * RAD))
-    S.q[nk] = nlerp(S.q[nk], qmul(up, face), 0.86)
+    this.q[nk] = nlerp(this.q[nk], qmul(up, face), 0.86)
 
     const frame = up
     for (const s of SIDES) {
       const sgn = s === 'R' ? 1 : -1
-      const c = S.child('collar' + s),
-        i = S.index('arm' + s),
-        chestQ = S.q[c],
-        out = rot(chestQ, S.bones[i].at),
+      const c = this.child('collar' + s),
+        i = this.index('arm' + s),
+        chestQ = this.q[c],
+        out = rot(chestQ, this.bones[i].at),
         tall = rot(chestQ, [0, 1, 0])
       const r = clamp(g('ar' + s), 0.06, 1.09),
         long = Math.max(1, r),
         d = rot(frame, dir(g('ap' + s), g('ay' + s)))
-      S.p[i] = mad(
-        mad(add(S.p[c], out), d, 0.03 * S.stand * smooth(0.72, 1, r)),
+      this.p[i] = mad(
+        mad(add(this.p[c], out), d, 0.03 * this.stand * smooth(0.72, 1, r)),
         tall,
-        0.046 * S.stand * smooth(-0.15, 1, dot(d, tall)),
+        0.046 * this.stand * smooth(-0.15, 1, dot(d, tall)),
       )
-      S.q[c] = qmul(qbetween(unit(out), unit(sub(S.p[i], S.p[c]))), chestQ)
-      const A = S.len.arm * long,
-        B = S.len.fore * long,
+      this.q[c] = qmul(qbetween(unit(out), unit(sub(this.p[i], this.p[c]))), chestQ)
+      const A = this.len.arm * long,
+        B = this.len.fore * long,
         L = (r / long) * (A + B) * 0.9985
       let pole = rot(frame, [-0.42, -1, 0])
       pole = perp(pole, d)
@@ -297,25 +296,25 @@ export class Rig implements SolvedPose {
       const ca = clamp((A * A + L * L - B * B) / (2 * A * L), -1, 1),
         sa = Math.sqrt(1 - ca * ca)
       const el = add(
-          S.p[i],
+          this.p[i],
           add([d[0] * A * ca, d[1] * A * ca, d[2] * A * ca], [pole[0] * A * sa, pole[1] * A * sa, pole[2] * A * sa]),
         ),
-        wr = mad(S.p[i], d, L)
+        wr = mad(this.p[i], d, L)
       const hinge = cross(pole, d),
         tw = g('tw' + s) * RAD * sgn
-      S.q[i] = qlimb(sub(el, S.p[i]), hinge)
+      this.q[i] = qlimb(sub(el, this.p[i]), hinge)
       const fq = qlimb(sub(wr, el), hinge)
-      S.set('fore' + s, qmul(fq, qy(-tw * 0.5)), el)
-      S.set('hand' + s, qmul(qmul(fq, qy(-tw)), qmul(qx(g('hf' + s) * RAD * sgn), qz(g('hd' + s) * RAD))), wr)
-      for (let k = 0; k < S.w.length; k++) S.w[k] = g(`f${k}${s}`)
+      this.set('fore' + s, qmul(fq, qy(-tw * 0.5)), el)
+      this.set('hand' + s, qmul(qmul(fq, qy(-tw)), qmul(qx(g('hf' + s) * RAD * sgn), qz(g('hd' + s) * RAD))), wr)
+      for (let k = 0; k < this.w.length; k++) this.w[k] = g(`f${k}${s}`)
       JOINTS.forEach((n, k) => {
-        const q = shapeOf(k, S.w)
-        S.child(n + s, sgn > 0 ? q : [-q[0], -q[1], q[2], q[3]])
+        const q = shapeOf(k, this.w)
+        this.child(n + s, sgn > 0 ? q : [-q[0], -q[1], q[2], q[3]])
       })
       const f = feet[s],
-        t = S.child('thigh' + s),
-        hip = S.p[t],
-        { thigh: T, shin: H } = S.len
+        t = this.child('thigh' + s),
+        hip = this.p[t],
+        { thigh: T, shin: H } = this.len
       let ankle = f.ankle,
         pl = rot(f.fq, [1, 0, 0])
       pl = [pl[0], 0, pl[2]]
@@ -343,13 +342,13 @@ export class Rig implements SolvedPose {
         ),
         an = mad(hip, u, l)
       const hz = cross(u, po)
-      S.q[t] = qlimb(sub(kn, hip), hz)
+      this.q[t] = qlimb(sub(kn, hip), hz)
       const sq = qlimb(sub(an, kn), hz)
-      S.set('shin' + s, sq, kn)
+      this.set('shin' + s, sq, kn)
       const kickFoot = qmul(sq, qz(-g('fp' + s) * RAD))
-      S.set('foot' + s, f.km > 0 ? nlerp(f.fq, kickFoot, f.km) : f.fq, an)
+      this.set('foot' + s, f.km > 0 ? nlerp(f.fq, kickFoot, f.km) : f.fq, an)
       const lift = f.km > 0.5 ? 0 : clamp(g('fp' + s), 0, 70)
-      S.child('toe' + s, qz((lift + g('tb' + s)) * RAD))
+      this.child('toe' + s, qz((lift + g('tb' + s)) * RAD))
     }
     return this
   }

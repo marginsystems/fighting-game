@@ -3,12 +3,17 @@ import type { Visit } from './visits.ts'
 import type { GameEvent } from '../events.ts'
 import { IN } from '../sim/limits.ts'
 
+export interface Reads {
+  input: (keys: number) => void
+  hear: (...[type, e]: GameEvent) => void
+  suggest(cleared: readonly string[]): string
+}
 export function createReads(
   m: Match,
   side: number,
   visit?: Pick<Visit, 'use'> | null,
   firstUse?: (id: string) => void,
-) {
+): Reads {
   const me = m.f[side],
     other = m.f[1 - side]
   const needs: Record<string, number> = { punish: 0, space: 0, air: 0, confirm: 0 }
@@ -82,4 +87,3 @@ export function createReads(
     },
   }
 }
-export type Reads = ReturnType<typeof createReads>

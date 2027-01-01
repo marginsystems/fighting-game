@@ -77,7 +77,12 @@ export const oddOne = (who: string): MoveLabel | null => {
   const id = ['bSS', 'bS', 'S'].find((k) => FIGHTERS[who]?.moves[k]?.name)
   return id ? { id, name: titled(who, id), steps: presses(id) } : null
 }
-export const introduced = (ids: string[], label: (action: string) => string, first = 0) => {
+interface Introduction {
+  name: string
+  line: string
+  odd: string
+}
+export const introduced = (ids: string[], label: (action: string) => string, first = 0): Introduction[] => {
   const known = ids.filter((id) => LINES[id] && FIGHTERS[id]),
     at = Math.floor(first * known.length)
   return [...known.slice(at), ...known.slice(0, at)].map((id) => {

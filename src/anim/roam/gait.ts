@@ -147,9 +147,9 @@ const TRUNK = new Set([
 
 interface WardrobeBones {
   up: number[]
-  name(i: number): string | undefined
+  name: (i: number) => string | undefined
   place: Vec3[]
-  rest(i: number): Vec3
+  rest: (i: number) => Vec3
 }
 
 type Joint = { b: string } | { finger: number[]; hand: string } | null

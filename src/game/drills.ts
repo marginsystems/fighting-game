@@ -7,13 +7,17 @@ import { FIGHTERS } from '../sim/moves.ts'
 
 type Student = Pick<Fighter, 'kit' | 'face'>
 
-export const DRILLS: Record<string, number> = { ground: 1, sweep: 0, air: 2 }
+const DRILLS: Record<string, number> = { ground: 1, sweep: 0, air: 2 }
 
 const name = (e: HitEvent) => (e.move === 'shot' ? (e.source ?? 'S') : e.move)
 const fits = (who: string, id: string, e: HitEvent) =>
   !!id && id !== '^' && name(e) === FIGHTERS[who].moves[id].clip && (!id.endsWith('+') || !!e.hot)
 
-export function createDrill(events: Events, show: (progress: DrillProgress | null) => void) {
+export interface Drill {
+  start(fighter: Student, drill: string, using?: Device): void
+  update(real: number, fighter: Student, using?: Device): void
+}
+export function createDrill(events: Events, show: (progress: DrillProgress | null) => void): Drill {
   let route: string[],
     index: number,
     who: string,

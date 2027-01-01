@@ -1,4 +1,5 @@
 import type { FighterBody } from '../fighter/cast.ts'
+import type { Xray } from '../fighter/shared/xray.ts'
 import type { World } from './world.ts'
 import { breath, next, sent, through } from '../fighter/actor/steps.ts'
 import * as THREE from 'three'
@@ -7,28 +8,41 @@ import { pictures } from './resources.ts'
 
 type Rest = () => Promise<void>
 type Wearing = FighterBody & { craft: NonNullable<FighterBody['craft']> }
+interface DressingWorld extends Pick<World, 'cast' | 'scene' | 'room' | 'laying' | 'awaited'> {
+  gl: THREE.WebGLRenderer
+  ahead: Pick<World['ahead'], 'dry' | 'ready' | 'rush' | 'met' | 'some' | 'behind' | 'only'>
+  director: Pick<World['director'], 'cam'>
+  stage: Pick<World['stage'], 'ground'>
+  fx: Pick<World['fx'], 'warp'>
+  post: Pick<World['post'], 'motion' | 'render'>
+  skills: Pick<World['skills'], 'statue'>
+}
+interface Inside extends Pick<Xray, 'gone' | 'warm'> {
+  preload(...args: Parameters<Xray['preload']>): Promise<unknown>
+}
+type DressBody = FighterBody | (Pick<FighterBody, 'group' | 'update'> & { inside: Inside })
 interface Waiting {
   b: Wearing
   go(ready: boolean): void
   stop(error: unknown): void
 }
 interface Dressing {
-  dress(bodies: FighterBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
-  harden(): Promise<void>
-  kindle(): boolean
+  dress(this: void, bodies: DressBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
+  harden(this: void): Promise<void>
+  kindle(this: void): boolean
   beforeRender(draw: (real: number) => void): void
   dispose(): void
 }
 type Layer = 'inside' | 'fire' | 'wounds'
 const DEEP: Layer[] = ['inside', 'fire']
-function effect(b: FighterBody, part: Layer) {
+function effect(b: DressBody, part: Layer) {
   if (part === 'inside') return 'inside' in b ? b.inside : null
   return 'fire' in b ? b[part] : null
 }
 const building = (layer: ReturnType<typeof effect>) => !!layer && 'building' in layer && !!layer.building
 const warn = (e: unknown) => console.warn('fighter preparation', e)
-export function createDressing(current: () => World, tiny: () => THREE.WebGLRenderTarget): Dressing {
-  async function dress(bodies: FighterBody[], wanted: () => boolean, free: Rest | null = null) {
+export function createDressing(current: () => DressingWorld, tiny: () => THREE.WebGLRenderTarget): Dressing {
+  async function dress(bodies: DressBody[], wanted: () => boolean, free: Rest | null = null) {
     const world = current(),
       { ahead, gl, scene, director, post, fx } = world,
       pause = async () => {

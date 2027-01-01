@@ -201,4 +201,4 @@ export class Clip {
     for (const c of list) out[c] = lerp(a.v[c], b.v[c], h01) + a.m[c] * h10 + b.m[c] * h11
   }
 }
-export const ease = { ...E, io: easeInOut, soft: (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t) }
+export const ease = { ...E, io: easeInOut, soft: (t: number): number => 0.5 - 0.5 * Math.cos(Math.PI * t) }

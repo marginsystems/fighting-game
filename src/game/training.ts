@@ -4,9 +4,14 @@ import { allBoxes } from '../sim/boxes.ts'
 import { IN } from '../sim/limits.ts'
 import { createAI } from './ai.ts'
 
-export const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
+const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
 
-export function createPartner(seed = 3) {
+interface TrainingPartner {
+  level: number
+  does: string
+  read(me: Fighter, foe: Fighter, m: Match): number
+}
+export function createPartner(seed = 3): TrainingPartner {
   let does = 'stand',
     hurt = -99,
     t = 0
@@ -43,7 +48,11 @@ const LOOK = {
   hits: ['rgba(255,86,24,.26)', 'rgba(255,146,82,.95)'],
   grab: ['rgba(255,255,255,.16)', 'rgba(255,255,255,.9)'],
 }
-export function createBoxes(toScreen: (x: number, y: number) => number[], doc = globalThis.document) {
+interface TrainingBoxes {
+  on: boolean
+  draw(m: Match): void
+}
+export function createBoxes(toScreen: (x: number, y: number) => number[], doc = globalThis.document): TrainingBoxes {
   let c: HTMLCanvasElement | null = null,
     g: CanvasRenderingContext2D | null = null,
     on = false

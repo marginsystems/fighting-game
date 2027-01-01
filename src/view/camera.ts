@@ -86,7 +86,7 @@ interface Bounds {
   air: number
 }
 
-export interface SpringAxis {
+interface SpringAxis {
   x: number
   v: number
 }

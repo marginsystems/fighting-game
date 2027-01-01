@@ -1,6 +1,6 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { EDGE, JUGGLE, comboScale } from './limits.ts'
 import { away } from './fighter.ts'
 import { liftOf } from './boxes.ts'
@@ -71,7 +71,7 @@ export function tryThrows(match: Match, p: Fighter, q: Fighter): void {
   match.send('throw', { side: f.side, x: o.x, y: 1.1 })
 }
 
-export function breakThrow(match: Match, f: Fighter, o: Fighter) {
+export function breakThrow(match: Match, f: Fighter, o: Fighter): void {
   if (match.cinema) {
     match.send('cinemaEnd', { id: match.cinema.id, side: match.cinema.by, tech: true })
     match.cinema = null
@@ -87,7 +87,7 @@ export function breakThrow(match: Match, f: Fighter, o: Fighter) {
   match.send('parry', { x: (f.x + o.x) / 2, y: 1.2, side: o.side, tech: true })
 }
 
-export function playScene(match: Match, id: string, f: Fighter, o: Fighter, dmg: number, firm?: boolean) {
+export function playScene(match: Match, id: string, f: Fighter, o: Fighter, dmg: number, firm?: boolean): void {
   clearProps(match)
   const c = match.scenes[id]
   o.go('held')

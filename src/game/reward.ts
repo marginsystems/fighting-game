@@ -31,18 +31,18 @@ interface Request {
   muted: boolean
 }
 interface RewardOptions {
-  eligible(): boolean
-  storage(): SaveStore
+  eligible: () => boolean
+  storage: () => SaveStore
   audio: { readonly muted: boolean; setMuted(on: boolean): void }
-  draw(state: AdState | 'hidden' | 'idle', message?: string): void
-  lock(on: boolean): void
-  grant(): void
-  record(event: RewardEvent): void
-  load?(sound: RewardSound): Promise<AdBreak>
-  reset?(): void
+  draw: (state: AdState | 'hidden' | 'idle', message?: string) => void
+  lock: (on: boolean) => void
+  grant: () => void
+  record: (event: RewardEvent) => void
+  load?: (sound: RewardSound) => Promise<AdBreak>
+  reset?: () => void
 }
 
-export interface TitleReward {
+interface TitleReward {
   tap(): Promise<void> | void
   cancel(): void
 }
@@ -56,7 +56,7 @@ export function group(location: Location | URL): PreviewMode {
 }
 
 let ready: Promise<void> | undefined
-export function googleReward(sound: RewardSound): Promise<AdBreak> {
+function googleReward(sound: RewardSound): Promise<AdBreak> {
   if (!ready)
     ready = new Promise<void>((resolve, reject) => {
       const tag = document.createElement('script')

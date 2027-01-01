@@ -1,3 +1,5 @@
+import type { Hints } from './hints.ts'
+import type { Drill } from './drills.ts'
 import type { GameEvent } from '../events.ts'
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
@@ -30,10 +32,10 @@ interface BattleOptions extends Pick<Bout, 'hands' | 'rules' | 'free'> {
   tune?: string
 }
 interface BattleActions {
-  title(): void
-  show(): void
-  bring(): void
-  rematch(): void
+  title: () => void
+  show: () => void
+  bring: () => void
+  rematch: () => void
 }
 interface Totals {
   damage: number
@@ -42,12 +44,35 @@ interface Totals {
   parries: number
 }
 
+interface Battle {
+  begin: (what: string, options?: BattleOptions) => void
+  bars: (on: boolean) => void
+  hints: Hints
+  drill: Drill
+  training: Training
+  teaches: () => boolean | 'practice'
+  practise: () => void
+  shut: () => void
+  fresh: () => void
+  stranger: (f: Fighter) => boolean
+  step: (m: Match, a: number, b: number) => void
+  after: (m: Match) => void
+  update: (real: number) => void
+  hurry: (keys: number, real: number) => void
+  leave: () => void
+  hop: () => void
+  offer: (m: Match, restore?: boolean) => void
+  clock: (real: number) => void
+  playing: () => boolean
+  human: (i: number) => boolean
+  cancel(): void
+}
 export function createBattle(
   { game, ui, audio, input, memory, events, boxes, shots, cinema, face }: FlowOptions,
   state: FlowState,
   network: ReturnType<typeof createNetwork>,
   { title, show, bring, rematch }: BattleActions,
-) {
+): Battle {
   const { host, roster, visit } = game
   const { settings, data } = memory
   const { together, listen } = network

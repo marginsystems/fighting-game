@@ -1,4 +1,8 @@
-export function createHold() {
+interface Hold {
+  set(on: boolean): void
+  wait(): Promise<void>
+}
+export function createHold(): Hold {
   let over: Promise<void> | null = null,
     go = () => {}
   return {

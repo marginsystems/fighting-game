@@ -23,7 +23,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, Object3D } from 'three'
-import { Bone, SkinnedMesh, Matrix3, Matrix4, PropertyBinding, Quaternion, Vector3 } from 'three'
+import { isBone, isSkinnedMesh } from '../../src/geometry.ts'
+import { type Bone, type SkinnedMesh, Matrix3, Matrix4, PropertyBinding, Quaternion, Vector3 } from 'three'
 interface RigChain {
   readonly bones: readonly string[]
   readonly stiffness: number
@@ -38,7 +39,7 @@ interface RigChain {
   readonly hangs?: boolean
 }
 
-export interface RigCollider {
+interface RigCollider {
   readonly from: string
   readonly to: string
   readonly radius: number
@@ -53,12 +54,12 @@ export interface RigDynamics {
 function skinnedMeshes(root: Object3D): SkinnedMesh[] {
   const found: SkinnedMesh[] = []
   root.traverse((object) => {
-    if (object instanceof SkinnedMesh) found.push(object)
+    if (isSkinnedMesh(object)) found.push(object)
   })
   return found
 }
 
-export const BONE_DYNAMICS = {
+const BONE_DYNAMICS = {
   gravity: 9.81,
   substep: 1 / 120,
   longestFrame: 1 / 20,
@@ -143,7 +144,7 @@ interface Capsule {
   readonly b: Vector3
 }
 
-export interface BoneDynamics {
+interface BoneDynamics {
   restore(this: void): void
   reset(this: void): void
   active(this: void): Bone[][]
@@ -188,7 +189,7 @@ const LAIN: Lain = new WeakMap<RigChain, Rest>()
 function namedBone(model: Object3D, name: string): Bone | null {
   const node: Object3D | undefined =
     model.getObjectByName(PropertyBinding.sanitizeNodeName(name)) ?? model.getObjectByName(name)
-  return node instanceof Bone ? node : null
+  return isBone(node) ? node : null
 }
 
 function shareOf(list: MorphShare[], influences: number[], index: number): MorphShare {

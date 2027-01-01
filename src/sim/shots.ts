@@ -8,7 +8,7 @@ import { crumbleStatue } from './props.ts'
 
 const LOST = new Set<FighterState>(['hit', 'float', 'wall', 'down', 'held'])
 
-export function updateShots(match: Match) {
+export function updateShots(match: Match): void {
   for (const s of match.shots) {
     s.t++
     s.x += s.dir * s.v * DT
@@ -67,7 +67,7 @@ export function updateShots(match: Match) {
   if (match.shots.some((s) => s.gone)) match.shots = match.shots.filter((s) => !s.gone)
 }
 
-export function hoverBall(match: Match, s: LiveShot, f: Fighter, o: Fighter) {
+function hoverBall(match: Match, s: LiveShot, f: Fighter, o: Fighter): void {
   if ((s.x - f.x) * s.dir < s.ahead! && f.face === s.dir && !LOST.has(f.state)) s.x = f.x + s.dir * s.ahead!
   const met = (a: Fighter) =>
     a.state === 'attack' &&

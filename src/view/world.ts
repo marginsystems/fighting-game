@@ -1,10 +1,7 @@
-interface Again {
-  due: boolean
-  record(df: number, held?: number): void
-}
+import type { Again } from '../cinema/again.ts'
 import type { CameraShot } from '../cinema/shots.ts'
 import type { Stage } from '../stage/index.ts'
-type Fx = ReturnType<typeof createFx>
+import type { Fx } from '../fx/index.ts'
 import type { Walker } from '../game/roam.ts'
 import type { CameraTarget } from './camera.ts'
 import type { RenderOptions } from './post.ts'
@@ -112,7 +109,7 @@ export interface World extends Pick<Loader, 'preparePair' | 'soon' | 'thin' | 'h
   listen(events: Events): void
   update(m: Match, a: number, df: number, dt: number, real: number, over?: SceneOverrides): CameraShot
   wander(m: Match, me: Walker & { vx?: number }, a: number, df: number, dt: number, real: number): void
-  render(target?: WebGLRenderTarget | null): void
+  render: (target?: WebGLRenderTarget | null) => void
   dispose(): void
 }
 
@@ -249,7 +246,9 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     undefined,
     {
       ...waiting(quality),
-      fetch: fetchFighter,
+      fetch: (id) => {
+        fetchFighter(id).catch(warn)
+      },
       hurry: (on: boolean) => {
         hurry(on)
         world.awaited = on
@@ -502,7 +501,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     harden,
     kindle,
     preparePair: loader.preparePair,
-    cancelPair: loader.cancel,
+    cancelPair: () => loader.cancel(),
     soon: loader.soon,
     thin: loader.thin,
     hold: loader.hold,

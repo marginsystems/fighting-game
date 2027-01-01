@@ -1,3 +1,26 @@
+import type { FrameData } from '../sim/frames.ts'
+import type { LevelSettings, Behaviors } from './ai-profiles.ts'
+interface Habits {
+  jump: number
+  low: number
+  throw: number
+  block: number
+  crouch: number
+  shoot: number
+  on: number
+  press: number
+}
+interface StoneRead {
+  of: Statue | null
+  minds: boolean
+  judged: number
+  used: number
+}
+interface FireRead {
+  of: Coals | null
+  minds: boolean
+  left: Coals | null
+}
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
 import type { Coals, CoalsPlan, Hit, Level, LiveDrop, Move, Shot, Span, Statue } from '../sim/types.ts'
@@ -73,6 +96,38 @@ const SLOW = 0.015,
 const HASTE = 16,
   REST = 60
 
+interface Senses {
+  Z: LevelSettings
+  W: Behaviors
+  c: Situation
+  works: Record<string, number>
+  habit: Habits
+  met: Record<string, number>
+  keys: (id: string) => number
+  move: (f: Fighter, id: string) => Move
+  data: (f: Fighter, id: string) => FrameData
+  pick: (list: PickList) => string
+  between: (a: number, b: number) => number
+  skin: (f: Fighter) => number
+  range: (f: Fighter, o: Fighter, id: string) => number
+  look: (me: Fighter, foe: Fighter, m: Arena) => void
+  stone: StoneRead
+  fire: FireRead
+  onIt: () => boolean
+  barred: () => boolean
+  goesOver: () => boolean
+  intoIt: (d: Move) => boolean
+  rut: Repetition
+  wit: () => boolean
+  out: (d: Move) => number
+  flies: (d: Move) => number
+  due: () => number
+  goes: (id: string) => string | null
+  facing: (id: string) => number
+  openings: (t: number, id?: string) => string[]
+  tidy: (k: number) => number
+  over: (id: string, low?: boolean) => boolean | undefined
+}
 export function createSenses(
   me: Fighter,
   foe: Fighter,
@@ -82,7 +137,7 @@ export function createSenses(
   style: string,
   alert: boolean,
   r: Chance,
-) {
+): Senses {
   const own = chance(seed + 77),
     Z = skill(step, me.kit, m.meets ? LEAN_FREE : LEAN, style),
     W = HABITS[me.kit],
@@ -230,15 +285,15 @@ export function createSenses(
       hunch.count = foe.count
       hunch.fwd = c.fwd
       const dir = c.fwd === IN.R ? 1 : -1,
-        room = EDGE + dir * me.x > foe.def!.behind!
+        room = EDGE + dir * me.x > foe.def.behind!
       hunch.knows = !room || own() < Math.min(0.94, 0.08 + 0.13 * step + 0.09 * (met.bS || 0) * Z.learn)
     }
     if (foe.f < g[0] || foe.f >= g[1] + c.late) return
-    const same = !hunch.knows || EDGE + (hunch.fwd === IN.R ? 1 : -1) * me.x <= foe.def!.behind!
+    const same = !hunch.knows || EDGE + (hunch.fwd === IN.R ? 1 : -1) * me.x <= foe.def.behind!
     c.fwd = same ? hunch.fwd : IN.L + IN.R - hunch.fwd
     c.back = IN.L + IN.R - c.fwd
   }
-  const stone: { of: Statue | null; minds: boolean; judged: number; used: number } = {
+  const stone: StoneRead = {
     of: null,
     minds: false,
     judged: -1,
@@ -258,7 +313,7 @@ export function createSenses(
     const knows = s.t > c.late || (c.seen.state === 'attack' && move(foe, c.seen.id!).statue && c.seen.f > 1)
     if (stone.minds && knows && d > 0 && d < c.gap) c.ahead = d
   }
-  const fire: { of: Coals | null; minds: boolean; left: Coals | null } = { of: null, minds: false, left: null }
+  const fire: FireRead = { of: null, minds: false, left: null }
   function embers() {
     const { me, foe, m } = c,
       s = m?.coals?.[1 - me.side] || null,

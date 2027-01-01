@@ -17,7 +17,7 @@ export class FlowState {
   mode = 'ladder'
   run: Run | null = null
   ending: Result | null = null
-  pair: string[]
+  declare pair: string[]
   sets = [0, 0]
   turn = 0
   loading = 0
@@ -57,11 +57,11 @@ export const safe = <T>(fn: () => T): T | undefined => {
     console.warn('flow', e)
   }
 }
-export function report(error: unknown) {
+export function report(error: unknown): void {
   console.warn('flow', error)
 }
 
-export function present(fn: () => Promise<void> | void) {
+export function present(fn: () => Promise<void> | void): void {
   const pending = safe(fn)
   if (pending instanceof Promise) pending.catch(report)
 }

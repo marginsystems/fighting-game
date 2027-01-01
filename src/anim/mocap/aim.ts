@@ -69,7 +69,7 @@ export class Aim {
   declare at: (Vec3 | null)[]
   constructor(cast: AimBody[]) {
     this.cast = cast
-    this.known = new Map(cast.map((h) => [h, new Map()]))
+    this.known = new Map(cast.map((h) => [h, new Map<string, Balls>()]))
     this.clear()
   }
   clear(): void {

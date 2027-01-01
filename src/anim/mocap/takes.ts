@@ -116,8 +116,11 @@ export function mirrored({ n: B, bones, home, rest, pair }: Player, take: Take):
 }
 export const clean = (name: string): string => name.replace(/^mixamorig\d*:?/, '')
 
+function canSample(track: KeyframeTrack): track is KeyframeTrack & { createInterpolant(): unknown } {
+  return 'createInterpolant' in track && typeof track.createInterpolant === 'function'
+}
 function interpolant(track: KeyframeTrack): THREE.Interpolant {
-  if ('createInterpolant' in track && typeof track.createInterpolant === 'function') {
+  if (canSample(track)) {
     const reader: unknown = track.createInterpolant()
     if (reader instanceof THREE.Interpolant) return reader
   }

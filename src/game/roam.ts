@@ -1,10 +1,15 @@
+interface RoamingWalker extends Walker {
+  vx: number
+  vz: number
+  was: Pick<Walker, 'x' | 'z' | 'y' | 'yaw'>
+}
 import type { Fighter } from '../sim/fighter.ts'
 import type { FloorMessage, FloorPosition } from './online.ts'
 import { DT, IN } from '../sim/limits.ts'
 import { clamp } from '../math.ts'
 
-export const LOW = -0.45,
-  RUN = 3.5
+const LOW = -0.45
+export const RUN = 3.5
 const R = 0.32,
   WAYS = IN.L | IN.R | IN.U | IN.D,
   PLAY = IN.A | IN.B | IN.C,
@@ -73,17 +78,17 @@ const GROUNDS: Record<string, Ground> = {
   'night-market': { floors: [STREET], lane: STREET, top: () => true, things: [] },
 }
 let ground = GROUNDS.foundry
-export const standOn = (place: string) => {
+export const standOn = (place: string): void => {
   ground = GROUNDS[place] || GROUNDS.foundry
 }
-export const floorAt = (x: number, z: number) => (ground.top(x, z) ? 0 : LOW)
+export const floorAt = (x: number, z: number): 0 | -0.45 => (ground.top(x, z) ? 0 : LOW)
 const inside = (x: number, z: number) => ground.floors.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)
-export const near = (a: number, b: number) => {
+export const near = (a: number, b: number): number => {
   const d = (b - a) % (Math.PI * 2)
   return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d
 }
 
-export function clear(x: number, z: number, was: number[], people: Pedestrian[] = []) {
+export function clear(x: number, z: number, was: number[], people: Pedestrian[] = []): number[] {
   for (const [cx, cz, a, b] of ground.things) {
     const dx = x - cx,
       dz = z - cz
@@ -120,7 +125,7 @@ export function clear(x: number, z: number, was: number[], people: Pedestrian[] 
   if (inside(was[0], z)) return [was[0], z]
   return was
 }
-export function rise(man: Pick<Walker, 'x' | 'z' | 'y' | 'vy'>, dt: number) {
+function rise(man: Pick<Walker, 'x' | 'z' | 'y' | 'vy'>, dt: number): number {
   const to = floorAt(man.x, man.z)
   if (man.y < to) {
     man.y = Math.min(to, man.y + dt * 2.7)
@@ -133,7 +138,14 @@ export function rise(man: Pick<Walker, 'x' | 'z' | 'y' | 'vy'>, dt: number) {
   return man.y
 }
 
-export function createRoam(random = Math.random) {
+export interface Roam {
+  me: RoamingWalker
+  readonly placed: boolean
+  enter(): void
+  rest(): void
+  step(keys: number, f: Pick<Fighter, 'state' | 'x' | 'prevX' | 'air'>, people?: Pedestrian[]): number
+}
+export function createRoam(random = Math.random): Roam {
   const me = {
     x: 0,
     z: 0,
@@ -254,7 +266,7 @@ export class Trace {
     this.now = { x, z, y: floorAt(x, z), vy: 0, yaw: p[2], speed: 0, turn: 0, dance: !!p[4] }
     this.last = { s: 0, p }
   }
-  hear(p: number[], s: number, now: number) {
+  hear(p: number[], s: number, now: number): void {
     const d = now - s
     this.shift =
       this.shift === null || Math.abs(d - this.shift) > 2
@@ -270,7 +282,7 @@ export class Trace {
     this.list.push({ s, p })
     if (this.list.length > 40) this.list.shift()
   }
-  step(now: number, dt: number) {
+  step(now: number, dt: number): Walker {
     const { list, now: m } = this
     if (!(dt > 0)) return m
     if (list.length && this.shift !== null) {
@@ -311,8 +323,18 @@ export class Trace {
   }
 }
 const round = (v: number, k = 100) => Math.round(v * k) / k
-export const spot = (me: Travel) => [round(me.x), round(me.z), round(me.yaw), round(me.speed), me.dance ? 1 : 0]
-export function createReport(say: (message: Extract<FloorMessage, { t: 'at' }>) => void) {
+export const spot = (me: Travel): number[] => [
+  round(me.x),
+  round(me.z),
+  round(me.yaw),
+  round(me.speed),
+  me.dance ? 1 : 0,
+]
+interface RoamReport {
+  reset(): void
+  step(dt: number, me: Travel, now: number): void
+}
+export function createReport(say: (message: Extract<FloorMessage, { t: 'at' }>) => void): RoamReport {
   let last: number[] | null = null,
     due = 0,
     quiet = 0

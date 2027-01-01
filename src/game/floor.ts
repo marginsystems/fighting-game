@@ -52,30 +52,30 @@ export class Shadow {
     this.gone = false
     this.stand(x, d)
   }
-  stand(x: number, d: number) {
+  stand(x: number, d: number): void {
     const { f, foe } = this
     f.x = f.prevX = x
     foe.x = foe.prevX = d
     if (plain(f)) f.face = d < x ? -1 : 1
   }
-  ghost() {
+  ghost(): Shadow {
     const s = new Shadow(this.kit, [this.f.x, this.foe.x])
     s.f.y = s.f.prevY = this.f.y
     s.f.face = this.f.face
     return s
   }
-  drop(y = HIGH) {
+  drop(y = HIGH): void {
     this.f.go('jump', { y, prevY: y, vx: 0, vy: 0, vy0: 0, top: HIGH, jumpX: 0 })
     this.falls = true
   }
-  leap() {
+  leap(): void {
     this.line.length = 0
     this.falls = true
     this.up = true
     this.f.go('jump', { y: Math.max(this.f.y, 0.01), vx: 0, vy: Math.sqrt(2.3 * this.f.d.gravity * HIGH), jumpX: 0 })
     this.f.vy0 = this.f.vy
   }
-  hear({ x, d, k }: FloorAction) {
+  hear({ x, d, k }: FloorAction): void {
     if (this.up) return
     let first = true
     for (let i = 0; i < k.length; i += 2)
@@ -85,7 +85,7 @@ export class Shadow {
       }
     if (this.line.length > 300) this.line.splice(0, this.line.length - 60)
   }
-  one([keys, x, d]: InputFrame) {
+  one([keys, x, d]: InputFrame): void {
     const { f, foe } = this
     if (x !== undefined && d !== undefined) {
       const off = x - f.x
@@ -96,11 +96,11 @@ export class Shadow {
     }
     this.count(keys)
   }
-  count(keys: number) {
+  count(keys: number): void {
     this.foe.invincible = 9
     this.m.step(keys, 0)
   }
-  step(real: number) {
+  step(real: number): void {
     this.left += real
     let n = Math.floor(this.left / DT + 1e-6)
     this.left -= n * DT
@@ -142,7 +142,11 @@ export class Shadow {
   }
 }
 
-export function createRecorder(send: (message: Extract<FloorMessage, { t: 'do' }>) => void) {
+interface FloorRecorder {
+  step(keys: number, m: Match): void
+  reset(): void
+}
+export function createRecorder(send: (message: Extract<FloorMessage, { t: 'do' }>) => void): FloorRecorder {
   let x = 0,
     d = 0,
     k: number[] = [],
@@ -193,22 +197,45 @@ export interface Guest {
   asks: number
   away: boolean
 }
-interface FloorOptions {
-  net: {
-    say(message: FloorMessage): void
-    ask(id: string): void
-    unask(): void
-    yes(id: string): void
-    no(id: string): void
-  }
-  ring(guest: Guest): void
-  partner(kit: string): string
+interface FloorTransport {
+  say(message: FloorMessage): void
+  ask(id: string): void
+  unask(): void
+  yes(id: string): void
+  no(id: string): void
 }
-interface FloorView extends FloorDisplay {
+interface FloorOptions {
+  net: FloorTransport
+  ring: (guest: Guest) => void
+  partner: (kit: string) => string
+}
+export interface FloorView extends FloorDisplay {
   tags: (FloorTag & { g: Guest })[]
 }
 
-export function createFloor({ net, ring, partner }: FloorOptions) {
+export interface Floor {
+  guests: Map<string, Guest>
+  readonly asked: Guest | null | undefined
+  readonly near: Guest | null | undefined
+  readonly asking: Guest | null
+  enter(state: FloorState): void
+  clear(): void
+  again(): void
+  came: (p: FloorPlayer) => void
+  gone: (id: string) => void
+  at: (d: FloorPosition & { id: string }) => void
+  did: (d: FloorAction & { id: string }) => void
+  askedBy: (id: string, ms: number) => void
+  unasked: (id: string) => void
+  refused: (id: string, why: string) => void
+  meet(id?: string): 'yes' | 'ask' | null
+  refuse(): boolean
+  step: (keys: number, m: Match) => void
+  readonly people: Walker[]
+  look(off?: string): FloorView
+  update(real: number, me: Walker): void
+}
+export function createFloor({ net, ring, partner }: FloorOptions): Floor {
   const guests = new Map<string, Guest>()
   let gone = 0,
     told = 0,

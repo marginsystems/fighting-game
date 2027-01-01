@@ -1,3 +1,4 @@
+import { isSkinnedMesh } from '../geometry.ts'
 import type { DepthTexture, Object3D } from 'three'
 import type { Group, Matrix4, PerspectiveCamera, Scene, ShaderMaterial, WebGLRenderTarget } from 'three'
 import * as THREE from 'three'
@@ -139,14 +140,18 @@ export class Motion {
     if (this.actors.some((a) => a.group === group)) return
     const list: Part[] = []
     group.traverse((m) => {
-      if (!(m instanceof THREE.SkinnedMesh) || m.userData.noBlur) return
-      const before = m.onBeforeRender
+      if (!isSkinnedMesh(m) || m.userData.noBlur) return
+      const previous = Object.getOwnPropertyDescriptor(m, 'onBeforeRender'),
+        before = m.onBeforeRender.bind(m)
       const part: Part = {
         m,
         model: new THREE.Matrix4(),
         old: null,
         release() {
-          if (m.onBeforeRender === capture) m.onBeforeRender = before
+          if (m.onBeforeRender === capture) {
+            if (previous) Object.defineProperty(m, 'onBeforeRender', previous)
+            else Reflect.deleteProperty(m, 'onBeforeRender')
+          }
           part.old?.dispose()
         },
       }
@@ -155,7 +160,7 @@ export class Motion {
           this.skin.uniforms.uWasModel.value = part.model
           this.skin.uniforms.tWas.value = part.old
           this.skin.uniformsNeedUpdate = true
-        } else before.apply(m, args)
+        } else before(...args)
       }
       m.onBeforeRender = capture
       list.push(part)

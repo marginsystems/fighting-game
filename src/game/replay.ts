@@ -30,7 +30,12 @@ export interface TapeData extends Pick<TapeOptions, 'who' | 'pair' | 'free'> {
   marks: Mark[]
 }
 
-export function createTape({ who, pair, rules, name, free = false }: TapeOptions) {
+export interface TapeRecorder {
+  data: TapeData
+  step(a: number, b: number): void
+  mark(what: string): void
+}
+export function createTape({ who, pair, rules, name, free = false }: TapeOptions): TapeRecorder {
   const data: TapeData = {
       v: 1,
       rules: RULES,
@@ -111,7 +116,14 @@ function validTape(data: unknown): data is TapeData {
   )
 }
 
-export function readTape(source: unknown) {
+export interface Tape {
+  data: TapeData
+  old: boolean
+  readonly over: boolean
+  marks(): string[]
+  keys(): [number, number]
+}
+export function readTape(source: unknown): Tape {
   const data: unknown = typeof source === 'string' ? JSON.parse(source) : source
   if (!validTape(data)) throw new Error('this is not a tape of a fight')
   let step = 0,
@@ -141,5 +153,3 @@ export function readTape(source: unknown) {
     },
   }
 }
-export type TapeRecorder = ReturnType<typeof createTape>
-export type Tape = ReturnType<typeof readTape>

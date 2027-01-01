@@ -1,3 +1,22 @@
+import type { Hints } from './hints.ts'
+import type { Duel } from './online.ts'
+import type { Guest, FloorView } from './floor.ts'
+import type { Run } from './ladder.ts'
+import type { Tape, TapeData } from './replay.ts'
+import type { Lesson } from './lessons.ts'
+import type { Roam } from './roam.ts'
+import type { KeyMap } from './keys.ts'
+import type { Settings } from './settings.ts'
+interface FlowValues extends Settings {
+  size: number
+  keys: KeyMap[]
+  drill: string
+  dummy: string
+  refill: boolean
+  meter: boolean
+  boxes: boolean
+  numbers: boolean
+}
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
 import type { Action, Passed } from '../ui/contracts.ts'
@@ -18,7 +37,49 @@ import { readTape } from './replay.ts'
 
 export { FINGER } from './flow-battle.ts'
 
-export function createFlow(options: FlowOptions) {
+interface Flow {
+  connectArcade: (room: string | null) => void
+  readonly side: number
+  readonly connected: boolean
+  readonly net: Duel | null
+  title: () => void
+  show: () => void
+  watch: (what?: unknown) => boolean
+  loadReplay: (what?: unknown) => Promise<boolean>
+  go: (what: string) => void
+  comeBack: (was: ReturnPlace | null) => boolean
+  act: (...[what, d]: Action) => void
+  step: (m: Match, a: number, b: number) => void
+  after: (m: Match) => void
+  update: (real: number) => void
+  clock: (real: number) => void
+  hurry: (keys: number, real: number) => void
+  leave: () => void
+  pause: () => boolean
+  resume: () => void
+  hints: Hints
+  teaches: () => boolean | 'practice'
+  tell: () => void | undefined
+  values: () => FlowValues
+  record: (a: number, b: number) => void
+  readonly atTitle: boolean
+  wake: () => void
+  hide: () => void
+  readonly lesson: Lesson | null
+  readonly strolls: boolean
+  me: Roam['me']
+  stroll(keys: number): number
+  readonly others: Guest[]
+  readonly meets: boolean
+  look: () => FloorView
+  readonly tape: TapeData | null
+  readonly player: Tape | null
+  readonly place: string
+  readonly kind: string | null
+  readonly run: Run | null
+  readonly playing: boolean
+}
+export function createFlow(options: FlowOptions): Flow {
   const { game, ui, audio, input, memory, shots, boxes, score = arcade } = options
   const { host, roster, visit } = game
   const { settings, data } = memory,

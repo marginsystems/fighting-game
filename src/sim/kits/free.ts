@@ -60,7 +60,7 @@ const bend = (m: Move, { to, box, at, fit, ...rest }: Bend = {}): Move => ({
   hits: m.hits.map((h, i) => ({
     ...h,
     ...(at && { from: at[0], to: at[1] }),
-    box: box || (to ? [h.box[0], h.box[1], to[i]!, h.box[3]] : h.box),
+    box: box || (to ? [h.box[0], h.box[1], to[i], h.box[3]] : h.box),
     meet: undefined,
     ...(fit !== undefined && { fit }),
   })),

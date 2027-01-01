@@ -1,3 +1,5 @@
+import type { Floor, FloorView } from './floor.ts'
+import type { Roam } from './roam.ts'
 import { NAME as name } from '../names.ts'
 import type { Connection, Lobby } from '../ui/contracts.ts'
 import type { FlowOptions } from './contracts.ts'
@@ -8,25 +10,47 @@ import { duel, roomCode, type Duel, type DuelCallbacks, type DuelOptions, type P
 import { createRoam, spot } from './roam.ts'
 
 interface Navigation {
-  quit(): void
-  arrived(): void
-  shut(): void
-  settled(ready: () => void): void
-  swap(change: () => void): void
-  startWorld(): void
-  tellComing(ids: string[]): void
-  select(mode: string): void
-  stand(): void
-  begin(mode: string): void
+  quit: () => void
+  arrived: () => void
+  shut: () => void
+  settled: (ready: () => void) => void
+  swap: (change: () => void) => void
+  startWorld: () => void
+  tellComing: (ids: string[]) => void
+  select: (mode: string) => void
+  stand: () => void
+  begin: (mode: string) => void
 }
 
 type Callbacks = Omit<DuelCallbacks, 'end'> & { lost?: DuelCallbacks['end'] }
 
+interface Network {
+  update: (real: number) => void
+  hide: () => void
+  floor: Floor
+  roam: Roam
+  together: () => boolean
+  meets: () => boolean
+  join: () => void
+  wake: () => void
+  openWorld: () => void
+  challenge: (id?: string) => void
+  connectArcade: (room: string | null) => void
+  account: (action: string, fighter?: string) => Promise<void>
+  backToResult: (message?: string) => void
+  listen: () => void
+  stopSearch: () => void
+  find: () => void
+  disconnect: () => void
+  lobby: (options?: Lobby) => void
+  connect: (connection: Connection) => void
+  look: () => FloorView
+}
 export function createNetwork(
   { game, ui, input, events, memory }: FlowOptions,
   state: FlowState,
   navigation: Navigation,
-) {
+): Network {
   const { host, roster, visit } = game
   const { data } = memory
   const { quit, arrived, shut, settled, swap, startWorld, tellComing, select, stand, begin } = navigation

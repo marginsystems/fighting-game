@@ -6,13 +6,13 @@ type Voice = Reaction | 'chant' | 'idle'
 
 interface HallOptions {
   events: Pick<Events, 'on'>
-  crowd(name: Voice, amount: number): void
+  crowd: (name: Voice, amount: number) => void
 }
 interface HallMatch {
   phase: string
   f: Pick<Fighter, 'hp' | 'max'>[]
 }
-export interface Hall {
+interface Hall {
   readonly now: Reaction | 'chant' | ''
   reset(): void
   update(real: number, match: HallMatch | null): void

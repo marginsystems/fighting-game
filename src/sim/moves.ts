@@ -1,4 +1,4 @@
-import type { FighterId, Kit, KitDraft, Kits } from './types.ts'
+import type { FighterId, Kit, KitDraft, Kits, Move } from './types.ts'
 import { createMage } from './kits/ranger.ts'
 import { bram } from './kits/bram.ts'
 import { flint } from './kits/flint.ts'
@@ -22,7 +22,7 @@ export const STYLE: Record<FighterId, string> = {
 }
 
 function complete(draft: KitDraft, heights: Record<string, readonly number[] | undefined>): Kit {
-  const moves = Object.entries(draft.moves).map(([id, m]) => {
+  const moves = Object.entries(draft.moves).map<[string, Move]>(([id, m]) => {
     const clip = m.clip || id,
       hits = (m.hits ?? []).map((h, i) => ({ ...h, meet: heights[clip]?.[i] }))
     return [id, { ...m, id, clip, hits, shots: m.shots ?? [], hot: id.endsWith('+') }]

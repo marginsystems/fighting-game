@@ -21,7 +21,7 @@ export const COVER: ClipDraft = {
   ],
 }
 
-export interface Entrance {
+interface Entrance {
   len: number
   stay: boolean
   enter: number
@@ -67,13 +67,12 @@ export function enter_ranger(): Entrance {
     shots: [
       [
         0,
-        ({ u }: { u: number }) =>
+        ({ u }) =>
           go(cam([1.4, 1.22, 1.62], [0.02, 1.35, 0], 31), cam([1.24, 1.54, 0.93], [0.08, 1.47, 0], 30), ease(u)),
       ],
       [
         46,
-        ({ u }: { u: number }) =>
-          go(cam([1.52, 0.98, 2.62], [0.16, 1.12, 0], 34), cam([0.6, 1.14, 3.1], [0.15, 1, 0], 38), ease(u)),
+        ({ u }) => go(cam([1.52, 0.98, 2.62], [0.16, 1.12, 0], 34), cam([0.6, 1.14, 3.1], [0.15, 1, 0], 38), ease(u)),
       ],
     ],
   }
@@ -115,12 +114,12 @@ export function win_ranger(s: SceneFrame): Entrance {
     shots: [
       [
         0,
-        ({ u }: { u: number }) =>
+        ({ u }) =>
           go(cam([1.82, 1.04, 2.45], [0.1, 1.17, 0], 38), cam([1.46, 0.95, 2.12], [0.07, 1.37, 0], 40), ease(u)),
       ],
       [
         152,
-        ({ u }: { u: number }) =>
+        ({ u }) =>
           go(
             cam([1.37 - shift, 1.16, 1.4], [0.12 - shift, 1.39, 0], 36),
             cam([1.06 - shift, 1.46, 1.16], [0.12 - shift, 1.47, 0], 36),

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createFirst } from './ui/first.ts'
 import './audio/heard.ts'
 import { createVisit } from './game/visits.ts'

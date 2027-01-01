@@ -1,8 +1,7 @@
 import type { Scene, WebGLRenderer } from 'three'
 import type { Guest } from '../game/floor.ts'
 import type { Stage } from '../stage/index.ts'
-import type { createFx } from '../fx/index.ts'
-type Fx = ReturnType<typeof createFx>
+import type { Fx } from '../fx/index.ts'
 import type { CastMember, FighterBody } from '../fighter/cast.ts'
 import type { Vec3 } from '../math.ts'
 import { pictures } from './resources.ts'
@@ -27,9 +26,9 @@ interface Actor<P extends Puppet> extends Visitor {
 interface GuestOptions<P extends Puppet> {
   gl: Pick<WebGLRenderer, 'initTexture'>
   scene: Pick<Scene, 'add' | 'remove'>
-  load(kit: string): Promise<P>
-  dress(bodies: P['body'][], wanted: () => boolean): Promise<void>
-  light?(): Pick<Stage, 'field' | 'steel'> & Pick<Fx, 'flashes'>
+  load(this: void, kit: string): Promise<P>
+  dress(this: void, bodies: P['body'][], wanted: () => boolean): Promise<void>
+  light?(this: void): Pick<Stage, 'field' | 'steel'> & Pick<Fx, 'flashes'>
   most: number
 }
 

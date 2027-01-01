@@ -1,7 +1,7 @@
 import type { Fighter } from './fighter.ts'
 import type { Match } from './match.ts'
 import type { FighterState } from './types.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { EDGE, IN, SAFE, RISE } from './limits.ts'
 import { away } from './fighter.ts'
 import { beginMove, runAttack } from './attack.ts'

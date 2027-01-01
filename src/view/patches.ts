@@ -1,3 +1,4 @@
+import { isMesh, isInstancedMesh, isGeometry } from '../geometry.ts'
 import * as THREE from 'three'
 
 export const PATCH = 128
@@ -314,7 +315,7 @@ export interface Patches {
 const IDLE: Patches = { take() {}, before() {}, after() {} }
 
 export function patches(gl: Drawer): Patches {
-  const draw = gl.renderBufferDirect
+  const draw = gl.renderBufferDirect?.bind(gl)
   const card = gl.getContext?.()
   if (!draw || !card) return IDLE
   const all = new Map<THREE.Object3D, Measured>()
@@ -330,24 +331,25 @@ export function patches(gl: Drawer): Patches {
   let starts = new Int32Array(64)
   let counts = new Int32Array(64)
   let bytes = new Int32Array(64)
-  const { drawElements, drawArrays } = card
+  const drawElements = card.drawElements.bind(card),
+    drawArrays = card.drawArrays.bind(card)
   const inOneCall = () => (runs > 1 ? gl.extensions?.get('WEBGL_multi_draw') : null)
 
   card.drawElements = (mode, count, type, offset) => {
-    if (!runs) return drawElements.call(card, mode, count, type, offset)
+    if (!runs) return drawElements(mode, count, type, offset)
     const wide = type === 5125 ? 4 : type === 5123 ? 2 : 1
     const call = inOneCall()
     for (let i = 0; i < runs; i++) {
       bytes[i] = starts[i] * wide
-      if (!call) drawElements.call(card, mode, counts[i], type, bytes[i])
+      if (!call) drawElements(mode, counts[i], type, bytes[i])
     }
     call?.multiDrawElementsWEBGL(mode, counts, 0, type, bytes, 0, runs)
   }
   card.drawArrays = (mode, first, count) => {
-    if (!runs) return drawArrays.call(card, mode, first, count)
+    if (!runs) return drawArrays(mode, first, count)
     const call = inOneCall()
     if (call) call.multiDrawArraysWEBGL(mode, starts, 0, counts, 0, runs)
-    else for (let i = 0; i < runs; i++) drawArrays.call(card, mode, starts[i], counts[i])
+    else for (let i = 0; i < runs; i++) drawArrays(mode, starts[i], counts[i])
   }
 
   const measure = (mesh: THREE.Mesh) => {
@@ -397,7 +399,7 @@ export function patches(gl: Drawer): Patches {
     const it = on ? all.get(object) : undefined
     const wires = 'wireframe' in material && material.wireframe === true
     if (!it || group || wires || !object.frustumCulled || !isAsMeasured(it, geometry))
-      return draw.call(gl, camera, scene, geometry, material, object, group)
+      return draw(camera, scene, geometry, material, object, group)
     const seen = seenFrom(pictureOf(camera), object.matrixWorld, sides)
     const shade = scene ? null : shadesFor(camera, object.matrixWorld)
     const found = stretches(it.boxes, seen, it.from, it.count, starts, counts, shade)
@@ -406,7 +408,7 @@ export function patches(gl: Drawer): Patches {
     const was = info.triangles
     runs = found
     try {
-      draw.call(gl, camera, scene, geometry, material, object, group)
+      draw(camera, scene, geometry, material, object, group)
     } finally {
       runs = 0
     }
@@ -418,10 +420,10 @@ export function patches(gl: Drawer): Patches {
   }
 
   const sort = (object: THREE.Object3D) => {
-    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh || object.morphTargetInfluences) return
+    if (!isMesh(object) || object instanceof THREE.SkinnedMesh || object.morphTargetInfluences) return
     const geometry: unknown = object.geometry
-    if (!(geometry instanceof THREE.BufferGeometry) || !geometry.attributes.position || moves(geometry)) return
-    if (object instanceof THREE.InstancedMesh) {
+    if (!isGeometry(geometry) || !geometry.attributes.position || moves(geometry)) return
+    if (isInstancedMesh(object)) {
       if ((object.frustumCulled || object.userData.strewn) && !object.castShadow) strewn.push(new Strewn(object))
       return
     }

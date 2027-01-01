@@ -15,7 +15,7 @@ export class HeldMirror {
   private ground: object | null = null
   private used = true
 
-  drawn(camera: THREE.Camera, ground: object) {
+  drawn(camera: THREE.Camera, ground: object): void {
     this.eye.copy(camera.matrixWorldInverse)
     this.lens.copy(camera.projectionMatrix)
     this.ground = ground
@@ -23,12 +23,12 @@ export class HeldMirror {
     slip.value.set(0, 0)
   }
 
-  forget() {
+  forget(): void {
     this.ground = null
     slip.value.set(0, 0)
   }
 
-  again(camera: THREE.Camera, ground: object) {
+  again(camera: THREE.Camera, ground: object): boolean {
     if (this.used || this.ground !== ground) return false
     camera.getWorldDirection(seen).multiplyScalar(AHEAD)
     was.setFromMatrixPosition(camera.matrixWorld)

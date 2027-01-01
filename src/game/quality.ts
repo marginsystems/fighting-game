@@ -7,7 +7,7 @@ interface QualityOptions {
   weak?: () => void
 }
 
-export interface PictureQuality {
+interface PictureQuality {
   readonly k: number
   readonly auto: boolean
   readonly looking: boolean

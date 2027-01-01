@@ -76,7 +76,7 @@ export interface GameUI extends Support<
   touch?: Pick<UI['touch'], 'show' | 'on'>
 }
 
-type GameStage = Omit<CinemaWorld['stage'], 'crowd'>
+type GameStage = Omit<CinemaWorld['stage'], 'crowd'> & Pick<World['stage'], 'slam' | 'wall'>
 
 export interface GameWorld
   extends

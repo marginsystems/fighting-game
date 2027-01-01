@@ -36,11 +36,11 @@ interface Cycle<Entry> {
   left: number
 }
 
-export interface MageFace {
+interface MageFace {
   step(dt: number, reduced: boolean, busy: boolean): void
 }
 
-export const MAGE_FACE = {
+const MAGE_FACE = {
   blinkEvery: [2.8, 4.6, 3.7, 5.3, 2.4],
   blinkClose: 0.072,
   blinkHold: 0.027,
@@ -54,18 +54,18 @@ export const MAGE_FACE = {
   focusWander: 0.3,
 } as const
 
-export const REST_LOOKS: readonly [HeldLook, ...HeldLook[]] = [
+const REST_LOOKS: readonly [HeldLook, ...HeldLook[]] = [
   { look: { mouth_smile_01: 0.7 }, seconds: 6.5 },
   { look: { mouth_smile_01: 0.85, eyes_happy: 0.1 }, seconds: 3.6 },
   { look: { mouth_smile_01: 0.6 }, seconds: 5.2 },
   { look: { mouth_smile_01: 1, eyes_happy: 0.24 }, seconds: 3.8 },
 ]
 
-export const FOCUS_LOOK: FaceLook = { serious: 0.4, mouth_smile_01: 0.2 }
+const FOCUS_LOOK: FaceLook = { serious: 0.4, mouth_smile_01: 0.2 }
 
 const AHEAD: Glance = { across: 0, up: 0, seconds: 2.7 }
 
-export const GLANCES: readonly [Glance, ...Glance[]] = [
+const GLANCES: readonly [Glance, ...Glance[]] = [
   AHEAD,
   { across: 0.32, up: 0.04, seconds: 0.9 },
   { across: 0, up: 0, seconds: 3.6 },

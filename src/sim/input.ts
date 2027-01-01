@@ -16,7 +16,7 @@ const SIDES = [
   [IN.R, 1],
 ]
 
-export function readInput(match: Match, f: Fighter, input: number) {
+export function readInput(match: Match, f: Fighter, input: number): void {
   if ((input & 3) === 3) input &= ~3
   if ((input & 12) === 12) input &= ~IN.D
   const press = input & ~f.input,
@@ -56,7 +56,7 @@ export function readInput(match: Match, f: Fighter, input: number) {
   if (!ordered) while (f.buf.length && now - f.buf[0][1] > BUFFER) f.buf.shift()
 }
 
-export function readChain(match: Match, f: Fighter, press: number) {
+function readChain(match: Match, f: Fighter, press: number): void {
   const ready = f.free || f.state === 'dash' || (f.state === 'attack' && !f.stall)
   const queue = f.buf
   if (!ready && f.state !== 'guard' && f.state !== 'land') queue.length = 0
@@ -76,7 +76,7 @@ export const holds = (f: Fighter, way: 'fwd' | 'back'): boolean =>
 
 export const wants = (f: Fighter, button: string): boolean => f.buf.some(([key]) => key === button)
 
-export function moveFor(f: Fighter, n: string, held: number) {
+function moveFor(f: Fighter, n: string, held: number): string {
   const fwd = held & (f.face > 0 ? IN.R : IN.L),
     down = held & IN.D,
     back = !fwd && held & (IN.L | IN.R),
@@ -109,11 +109,11 @@ export function nextMove(match: Match, f: Fighter, ok: (d: Move, id: MoveId, key
   return null
 }
 
-export function hasShotOut(match: Match, f: Fighter, d: Move) {
+export function hasShotOut(match: Match, f: Fighter, d: Move): boolean {
   return match.shots.some((s) => s.side === f.side && !s.gone && (!d.each || !!s.ball === !!d.shots[0].ball))
 }
 
-export function nextGroundMove(match: Match, f: Fighter) {
+export function nextGroundMove(match: Match, f: Fighter): string | null {
   const all = match.phase === 'fight'
   return nextMove(match, f, (d) => !d.air && (all || !(d.super || d.grab)))
 }

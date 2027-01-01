@@ -5,7 +5,7 @@ import { FIGHTERS, STYLE, FINISHERS } from './moves.ts'
 import type { FighterId, Kits, Level, MoveId, Rules } from './types.ts'
 
 type Button = keyof typeof IN
-export interface PlayRules extends Rules {
+interface PlayRules extends Rules {
   f?: readonly { kit: FighterId }[]
 }
 export interface FrameData {
@@ -25,7 +25,19 @@ export interface FrameData {
   armor: boolean
   invulnerable: boolean
 }
-export type MoveEntry = ReturnType<typeof moveList>['moves'][number]
+interface MoveEntry extends FrameData {
+  title: string
+  hot: boolean
+  special: boolean
+  keys: (string | undefined)[]
+}
+interface MoveList {
+  who: FighterId
+  name: string
+  moves: MoveEntry[]
+  finishers: (typeof FINISHERS)[string]
+  strings: string[][]
+}
 
 export function keysOf(id: MoveId, face = 1): number {
   const fwd = face > 0 ? IN.R : IN.L,
@@ -106,7 +118,7 @@ function trial(
 }
 
 let table: PlayRules = {}
-export const playWith = (rules: PlayRules) => {
+export const playWith = (rules: PlayRules): void => {
   table = rules
 }
 const kitIn = (fighters: Kits, id: FighterId) => (fighters[id] ? id : STYLE[id])
@@ -213,7 +225,7 @@ const ORDER = [
   'jS+',
   'T',
 ]
-export function moveList(kit: FighterId) {
+export function moveList(kit: FighterId): MoveList {
   const who = kitIn(table.fighters ?? FIGHTERS, kit)
   const words = (id: MoveId) => {
       const n = id.replace('+', ''),
@@ -237,12 +249,11 @@ export function moveList(kit: FighterId) {
   const moves = ORDER.filter((id) => FIGHTERS[who].moves[id]).map((id) => {
     const d = FIGHTERS[who].moves[id]
     return {
-      id,
       title: d.name || TITLE[id],
       hot: d.hot,
       special: !!(d.special || d.super),
       keys: [...words(id).slice(0, -1), ...kept(id), ...words(id).slice(-1)],
-      ...(frameData(who, id) as Omit<FrameData, 'id'>),
+      ...frameData(who, id),
     }
   })
   return { who, name: FIGHTERS[who].name, moves, finishers: FINISHERS[STYLE[who]], strings: STRINGS[who] }

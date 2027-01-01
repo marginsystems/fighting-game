@@ -294,7 +294,7 @@ export function createGame({
       await room?.(0)
       await safe(() => ui.rest?.(false))
       const shown = safe(() => ui.warm?.()),
-        letters = safe(() => ui.letters?.())
+        letters = Promise.allSettled([safe(() => ui.letters?.())])
       fit()
       let alone = false
       const ready = Promise.resolve(shown)
@@ -337,7 +337,8 @@ export function createGame({
       }
       await ready
       await shown
-      await letters
+      const [words] = await letters
+      if (words.status === 'rejected') throw words.reason
       safe(() => ui.hud.gone?.())
       said(1)
       ahead?.playing?.()

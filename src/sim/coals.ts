@@ -1,6 +1,6 @@
 import type { Match } from './match.ts'
 import type { Impact } from './types.ts'
-import { clamp, sign } from '../math.ts'
+import { clamp, sign } from './scalar.ts'
 import { EDGE, COST, comboScale, DRAG } from './limits.ts'
 import { footing, away } from './fighter.ts'
 import { isInvulnerable, liftOf } from './boxes.ts'
@@ -8,7 +8,7 @@ import { applyContact } from './contact.ts'
 import { takeHealth } from './damage.ts'
 import { quenchCoals } from './props.ts'
 
-export function updateCoals(match: Match) {
+export function updateCoals(match: Match): void {
   for (const s of match.coals) {
     if (!s) continue
     if (++s.t > s.life || match.phase !== 'fight') {

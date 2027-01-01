@@ -4,7 +4,7 @@ import { transfer, phase } from './neural/predict.ts'
 
 import { FOOTWORK_SPEED } from '../src/sim/kits/dawn.ts'
 
-export const WALK_TICKS = 15
+const WALK_TICKS = 15
 function travel(forward: boolean, quick: boolean, ticks: number): number[] {
   const speed = FOOTWORK_SPEED,
     track = [0]

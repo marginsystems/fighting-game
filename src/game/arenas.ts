@@ -8,15 +8,21 @@ import { isRecord } from '../data.ts'
 import { activeStage, arenaName, arenaOnly, needsMachine, remember } from '../stage/choice.ts'
 
 const MACHINES = ['gears', 'furnace', 'breaker'].filter(needsMachine)
-interface ArenaOptions {
-  world: Pick<World, 'enter' | 'update'> & Partial<Pick<World, 'arrive' | 'hasMage' | 'sketch' | 'ahead'>>
+type Arrived = Pick<Stage, 'dispose'>
+interface ArenaOptions<S extends Arrived> {
+  world: Partial<Pick<World, 'hasMage' | 'sketch'>> & {
+    arrive?(...args: Parameters<World['arrive']>): Promise<S | null>
+    enter(next: S, id: string): void
+    update(...args: Parameters<World['update']>): void
+    ahead?: Pick<World['ahead'], 'dry'>
+  }
   cinema: Pick<Cinema, 'over'> & Partial<Pick<Cinema, 'warm' | 'settle'>>
   audio: Partial<Pick<Audio, 'ahead' | 'arena'>>
   ui: Partial<Pick<UI, 'arena' | 'toast'>>
-  free(): boolean
-  match(): Match | null
-  keep?(id: string): void
-  later?(ms: number, go: () => void): () => void
+  free: () => boolean
+  match: () => Match | null
+  keep?: (id: string) => void
+  later?: (ms: number, go: () => void) => () => void
 }
 
 export interface Arenas {
@@ -38,7 +44,7 @@ const safe = (fn: () => void | Promise<unknown>) => {
   }
 }
 
-export function createArenas({
+export function createArenas<S extends Arrived = Stage>({
   world,
   cinema,
   audio,
@@ -50,11 +56,11 @@ export function createArenas({
     const t = setTimeout(go, ms)
     return () => clearTimeout(t)
   },
-}: ArenaOptions): Arenas {
+}: ArenaOptions<S>): Arenas {
   const waits: (() => void)[] = []
   let here = activeStage() ?? 'foundry',
     wish: string | null = null,
-    ready: { id: string; stage: Stage } | null = null,
+    ready: { id: string; stage: S } | null = null,
     busy = false,
     told = false,
     machines = !arenaOnly(here)

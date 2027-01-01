@@ -7,7 +7,7 @@ export interface Ran {
   low: number
 }
 
-export interface PictureRate {
+interface PictureRate {
   tick(real: number, plays: boolean): number | null
   readonly ran: Ran | null
   clear(): void

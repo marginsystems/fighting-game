@@ -1,5 +1,6 @@
 import type { Color, Material, MeshStandardMaterial, Source, WebGLProgramParametersWithUniforms } from 'three'
-import { Mesh, SkinnedMesh, Texture } from 'three'
+import { Texture } from 'three'
+import { isMesh, isSkinnedMesh } from '../src/geometry.ts'
 import type { Fighter } from '../src/sim/fighter.ts'
 import type { Stage } from '../src/stage/index.ts'
 import type { coat } from '../src/fighter/shared/craft.ts'
@@ -70,12 +71,12 @@ const shown = ({ field, steel }: Lighting) => ({
   uFlashCol: steel.shared.uFlashCol,
 })
 function addLight(lit: Lighting, worn: Set<Uniforms>, mat: MeshStandardMaterial) {
-  const compile = mat.onBeforeCompile,
+  const compile = mat.onBeforeCompile.bind(mat),
     key = mat.customProgramCacheKey()
   mat.envMapIntensity = 0.54
   mat.customProgramCacheKey = () => key + '-dawn-foundry'
   mat.onBeforeCompile = (shader, renderer) => {
-    compile.call(mat, shader, renderer)
+    compile(shader, renderer)
     Object.assign(shader.uniforms, shown(lit))
     worn.add(shader.uniforms)
     shader.vertexShader =
@@ -193,9 +194,9 @@ export async function createDawn(
     dispose() {
       const resources = new Set<{ dispose(): void }>()
       group.traverse((node) => {
-        if (!(node instanceof Mesh)) return
+        if (!isMesh(node)) return
         resources.add(node.geometry)
-        if (node instanceof SkinnedMesh) resources.add(node.skeleton)
+        if (isSkinnedMesh(node)) resources.add(node.skeleton)
         for (const material of [node.material].flat()) {
           resources.add(material)
           for (const t of maps(material)) resources.add(t)

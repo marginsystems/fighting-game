@@ -68,10 +68,12 @@ Creating emitters, following shots, producing impacts and moving debris used to 
 
 The controller chooses an arena and the stage supplies the available machinery. A stage can omit a prop, so a scene checks for the equipment it uses. Packed textures, shader inputs, level geometry and positions each have a defined representation. The controller, camera and sound system can read the active arena without creating the renderer.
 
+Combat and drawing now share the scalar clamp. Interpolation, easing and vector mixing live in the math library. A clamped smooth step, a cubic ease and a quintic curve still have separate names because they differ outside the unit interval or have different endpoint derivatives.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.
+Tests, development tools and release scripts need the same checks as the runtime.

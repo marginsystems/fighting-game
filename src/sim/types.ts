@@ -212,7 +212,7 @@ export interface Kit<M = Move> {
 export type KitDraft = Kit<MoveDraft>
 export type Kits = Record<FighterId, Kit>
 
-export interface SceneEnd {
+interface SceneEnd {
   own?: number
   gap: number
   lie?: boolean

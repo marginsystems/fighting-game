@@ -25,7 +25,7 @@ const at = import.meta.env?.BASE_URL ?? './',
 const fall = (w: number, t: number) => (1 + w * t) * Math.exp(-w * t),
   some = (from: number, to: number) => from + Math.random() * (to - from)
 
-export const turned = (now: number, pages: number, hold = HOLD, fade = FADE) => {
+export const turned = (now: number, pages: number, hold = HOLD, fade = FADE): number => {
   const whole = pages * hold,
     t = ((now % whole) + whole) % whole,
     end = (Math.floor(t / hold) + 1) * hold
@@ -47,7 +47,7 @@ export const pageLook = (i: number, pages: number, still: boolean, hold = HOLD, 
     { ...look(hold, 0, -7), offset: 1 },
   ]
 }
-export const flight = (x: number, y: number, angle: number, speed: number, life: number, weight: number) =>
+export const flight = (x: number, y: number, angle: number, speed: number, life: number, weight: number): Keyframe[] =>
   Array.from({ length: 9 }, (_, i): Keyframe => {
     const t = (i / 8) * life,
       drag = (1 - Math.exp(-2.6 * t)) / 2.6,
@@ -86,7 +86,7 @@ const dress = () => {
   dressed = true
 }
 
-export function cover() {
+export function cover(): Promise<void> {
   dress()
   const el = make('div', 'f-page', document.body)
   el.style.opacity = '0'
