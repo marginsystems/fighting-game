@@ -1,14 +1,28 @@
-// @ts-nocheck
+import type { Match } from '../sim/match.ts'
+import type { SoundEvent } from './contracts.ts'
+import type { Desk, Handle } from './mixer.ts'
 const BAR = 80000 / 48000,
   LAYERS = 5
 const RISE = 1.6
 
-export function createMusic(M) {
-  let song = null,
+export interface Music {
+  first: number
+  ask(name: string | null, t: number): void
+  idle(m: Match | null, t: number): void
+  readonly song: string | null
+  bar: number
+  nextBar: (t: number, bars?: number) => number
+  readonly began: number
+  hear(...[name, e, t]: SoundEvent): void
+  update(m: Match | null, t: number): void
+}
+
+export function createMusic(M: Desk): Music {
+  let song: string | null = null,
     asked = false,
     began = 0,
-    layers = [],
-    solo = [],
+    layers: (Handle | null)[] = [],
+    solo: (Handle | null)[] = [],
     heat = -1,
     health = 1,
     round = 1,
@@ -20,17 +34,17 @@ export function createMusic(M) {
   let driveUntil = 0,
     rushUntil = 0,
     closing = false,
-    pulse = null
-  const nextBar = (t, bars = 1) => began + Math.ceil((t - began) / (BAR * bars) - 1e-6) * BAR * bars
-  const drop = (list, t, fall) => {
+    pulse: Handle | null = null
+  const nextBar = (t: number, bars = 1) => began + Math.ceil((t - began) / (BAR * bars) - 1e-6) * BAR * bars
+  const drop = (list: (Handle | null)[], t: number, fall: number) => {
     for (const h of list) M.stop(h, t, fall)
   }
-  function hush(t) {
+  function hush(t: number) {
     if (pulse) M.stop(pulse, t, 0.06)
     pulse = null
     closing = false
   }
-  function begin(name, t) {
+  function begin(name: string | null, t: number) {
     if (name === song) return
     hush(t)
     drop(layers, t, song === 'fight' ? 0.8 : 1.2)
@@ -53,13 +67,13 @@ export function createMusic(M) {
     } else if (name === 'victory') layers = [M.play('victory', { at: began + 0.38, group: 'music' })]
     else layers = [M.play(name === 'tension' ? name : 'menu', { at: began, group: 'music', loop: true, rise: 1.2 })]
   }
-  function wanted(t) {
+  function wanted(t: number) {
     if (extra || closing || health < 0.2) return 4
     const floor = final ? 3 : round > 1 || health < 0.65 || t - busy > 12 ? 2 : 1
     if (t < rushUntil || health < 0.38 || t - busy > 45) return 3
     return Math.min(3, floor + (t < driveUntil ? 1 : 0))
   }
-  function settle(t) {
+  function settle(t: number) {
     if (song !== 'fight' || over) return
     const k = wanted(t)
     if (k === heat) return
@@ -67,7 +81,7 @@ export function createMusic(M) {
     heat = k
     layers.forEach((h, i) => M.level(h, i <= k ? 1 : 0, at, i <= k ? (i ? 0.12 : 0.02) : 0.8))
   }
-  function countdown(m, t) {
+  function countdown(m: Match | null, t: number) {
     if (m?.phase !== 'fight' || m.training || !(m.time > 0 && m.time <= 600)) {
       hush(t)
       return
@@ -87,16 +101,16 @@ export function createMusic(M) {
       high: 145,
     })
   }
-  const sting = (name, t, db = 0, from = 0) => M.play(name, { at: t, group: 'cue', db, from })
+  const sting = (name: string, t: number, db = 0, from = 0) => M.play(name, { at: t, group: 'cue', db, from })
   return {
     first: RISE,
-    ask(name, t) {
+    ask(name: string | null, t: number) {
       asked = true
       if (name === 'fight') {
         if (song !== 'fight' || over) begin('tension', t)
       } else begin(name, t)
     },
-    idle(m, t) {
+    idle(m: Match | null, t: number) {
       if (asked) return
       const on = m && m.phase !== 'off'
       if (on) alone = t
@@ -111,7 +125,7 @@ export function createMusic(M) {
     get began() {
       return began
     },
-    hear(name, e, t) {
+    hear(...[name, e, t]: SoundEvent) {
       if (asked && song === 'menu') return
       if (name === 'round') {
         extra = false
@@ -147,7 +161,7 @@ export function createMusic(M) {
         for (const h of solo) M.level(h, 0.4, t, 1)
       } else if (name === 'win') begin('victory', t)
     },
-    update(m, t) {
+    update(m: Match | null, t: number) {
       if (song === 'victory' && t > began + M.length('victory') + 0.8) begin('menu', t)
       if (song === 'tension' && m?.phase === 'fight') {
         round = m.round || round

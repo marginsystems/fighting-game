@@ -1,7 +1,7 @@
 import type { RewardEvent } from '../game/play-log.ts'
 import type { Game } from '../game/game.ts'
 import type { UI } from './index.ts'
-import type { Audio } from '../game/services.ts'
+import type { Audio } from '../audio/index.ts'
 import { titleReward } from '../game/reward.ts'
 import { el } from './dom.ts'
 

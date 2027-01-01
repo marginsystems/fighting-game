@@ -1,4 +1,3 @@
-// @ts-nocheck
 const OK = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'Numpad1']),
   BACK = new Set(['Escape', 'Backspace', 'KeyK', 'Numpad2']),
   PRESS = '[role=menuitem],[role=switch],[role=radio],[role=button],[role=tab],.row'
@@ -9,7 +8,18 @@ const WATCH = {
   attributeFilter: ['hidden', 'aria-checked', 'aria-valuenow', 'aria-selected', 'data-who'],
 }
 
-export function createMenus(root, tell) {
+export interface MenuData {
+  name?: string
+  names?: string[]
+  who?: string
+}
+
+interface Menus {
+  readonly open: string | null
+  update(): void
+}
+
+export function createMenus(root: HTMLElement | null, tell: (what: string, d?: MenuData) => void): Menus {
   if (!root || typeof MutationObserver === 'undefined')
     return {
       get open() {
@@ -20,19 +30,19 @@ export function createMenus(root, tell) {
   let calm = 0,
     last = -1e9,
     hand = -1e9,
-    focus = null,
-    wait = null
-  const pads = new Map(),
+    focus: EventTarget | null = null,
+    wait: ReturnType<typeof setTimeout> | undefined
+  const pads = new Map<number, { ok: boolean; back: boolean }>(),
     now = () => performance.now(),
     screen = () => root.querySelector('.screen:not([hidden])'),
-    nameOf = (e) => [...e.classList].find((c) => c !== 'screen') || ''
-  const say = (what, gap = 55) => {
+    nameOf = (e: Element) => [...e.classList].find((c: string) => c !== 'screen') || ''
+  const say = (what: string, gap = 55) => {
     const t = now()
     if (t - last < gap || t - hand > 300) return
     last = t
     tell(what)
   }
-  const press = (what) => {
+  const press = (what: string) => {
     last = now()
     tell(what)
   }
@@ -53,7 +63,7 @@ export function createMenus(root, tell) {
   root.addEventListener(
     'click',
     (e) => {
-      if (screen() && e.target.closest?.(PRESS)) press('ok')
+      if (screen() && e.target instanceof Element && e.target.closest(PRESS)) press('ok')
     },
     true,
   )
@@ -69,10 +79,11 @@ export function createMenus(root, tell) {
     let moved = false,
       who = ''
     for (const { target: e, attributeName: a, oldValue } of list) {
+      if (!(e instanceof HTMLElement) || !a) continue
       if (a !== 'hidden') {
         if (oldValue !== null && e.getAttribute(a) !== oldValue) {
           moved = true
-          if (a === 'data-who') who ||= e.dataset.who
+          if (a === 'data-who') who ||= e.dataset.who || ''
         }
         continue
       }
@@ -102,7 +113,7 @@ export function createMenus(root, tell) {
     update() {
       for (const p of navigator.getGamepads?.() || []) {
         if (!p) continue
-        const b = (i) => !!p.buttons[i]?.pressed,
+        const b = (i: number) => !!p.buttons[i]?.pressed,
           ok = b(0) || b(9),
           back = b(1),
           was = pads.get(p.index) || { ok: true, back: true }

@@ -1,8 +1,62 @@
-// @ts-nocheck
-import { cut } from './bank.ts'
+import { cut, type Bank } from './bank.ts'
+import { clamp, dice } from '../math.ts'
 
-const gain = (db) => 10 ** (db / 20),
-  clamp = (x, a, b) => (x < a ? a : x > b ? b : x)
+interface Channel {
+  into: GainNode
+  step: AudioParam
+  own: AudioParam
+  bend: number
+  depth: number
+  until: number
+}
+interface Bag {
+  left: number[]
+  last: number
+}
+
+export interface PlayOptions {
+  at?: number
+  db?: number
+  rate?: number
+  pan?: number
+  to?: number | null
+  group?: string
+  from?: number
+  last?: number
+  rise?: number
+  low?: number
+  high?: number
+  loop?: boolean
+  fall?: number
+  take?: number
+}
+export interface Handle {
+  src: { playbackRate: { setTargetAtTime(target: number, at: number, timeConstant: number): void } }
+  name: string
+  group: string
+  at: number
+  loop: boolean
+  word: number
+  end: number
+  own?: boolean
+}
+interface Playing extends Handle {
+  src: AudioBufferSourceNode
+  amp: GainNode
+  side: AudioParam | null
+  v: number
+  old?: number
+  over?: boolean
+}
+export interface Desk extends Pick<Mixer, 'r' | 'duck' | 'free' | 'away' | 'pace' | 'length' | 'has'> {
+  live: ReadonlySet<Handle>
+  play(name: string, options?: PlayOptions): Handle | null
+  stop(h: Handle | null | undefined, at?: number, fall?: number): void
+  move(h: Handle | null | undefined, pan: number, at?: number, time?: number): void
+  level(h: Handle | null | undefined, v: number, at?: number, time?: number): void
+}
+
+const gain = (db: number) => 10 ** (db / 20)
 const GROUPS = {
   hits: [0, 1, 0.16],
   body: [0, 1, 0.22],
@@ -15,7 +69,7 @@ const GROUPS = {
   cue: [-2, 0, 0],
   ui: [0, 0, 0],
 }
-const USER = {
+const USER: Record<string, string[]> = {
   hits: ['hits', 'body', 'scene', 'ui'],
   voices: ['voice', 'call'],
   crowd: ['crowd'],
@@ -23,28 +77,77 @@ const USER = {
   music: ['music', 'cue'],
 }
 
-export function dice(seed) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) | 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+interface ReverbGain {
+  cancelScheduledValues(time: number): void
+  setTargetAtTime(target: number, start: number, constant: number): void
+}
+
+export function createReverb(
+  ctx: Pick<BaseAudioContext, 'sampleRate' | 'currentTime' | 'createBuffer'>,
+  hall: Pick<ConvolverNode, 'buffer'>,
+  gain: ReverbGain,
+  bank: Bank,
+) {
+  let room = bank.sounds.hall?.[0],
+    change: ReturnType<typeof setTimeout> | undefined
+  if (room) hall.buffer = cut(ctx, room)
+  return (next: Bank): void => {
+    const other = next.sounds.hall?.[0] || room,
+      t = ctx.currentTime
+    clearTimeout(change)
+    if (!other) return
+    gain.cancelScheduledValues(t)
+    if (other.buffer === room?.buffer && other.start === room.start) {
+      gain.setTargetAtTime(1, t, 0.12)
+      return
+    }
+    gain.setTargetAtTime(0, t, 0.06)
+    change = setTimeout(() => {
+      room = other
+      hall.buffer = cut(ctx, other)
+      gain.setTargetAtTime(1, ctx.currentTime, 0.12)
+    }, 300)
   }
 }
 
-export function createMixer(ctx, bank, { seed = 7 } = {}) {
+export interface Mixer {
+  swap(next: Bank): void
+  ctx: BaseAudioContext
+  bank: Bank
+  groups: Record<string, Channel>
+  r: () => number
+  live: Set<Playing>
+  hall: ConvolverNode
+  has: (name: string) => boolean
+  readonly now: number
+  length: (name: string, nth?: number) => number
+  play(name: string, options?: PlayOptions): Playing | null
+  stop(h: Playing | null | undefined, at?: number, fall?: number): void
+  move(h: Playing | null | undefined, pan: number, at?: number, time?: number): void
+  level(h: Playing | null | undefined, v: number, at?: number, time?: number): void
+  duck(name: string, db: number, at: number, hold: number, back: number, speech?: boolean): void
+  free(name: string, at: number, back: number): void
+  pace(k: number, at?: number, time?: number): void
+  bent: boolean
+  volume(kind: string, v: number, at?: number): void
+  still(on: boolean, at?: number): void
+  away(on: boolean, at?: number): void
+  mute(on: boolean, at?: number): void
+  out: GainNode
+}
+
+export function createMixer(ctx: BaseAudioContext, bank: Bank, { seed = 7 }: { seed?: number } = {}): Mixer {
   const r = dice(seed),
-    groups = {},
-    bags = {},
-    live = new Set()
-  const G = (v, to) => {
+    groups: Record<string, Channel> = {},
+    bags: Record<string, Bag> = {},
+    live = new Set<Playing>()
+  const G = (v: number, to: AudioNode) => {
     const g = ctx.createGain()
     g.gain.value = v
     if (to) g.connect(to)
     return g
   }
-  const F = (type, f, to, q = 0.7) => {
+  const F = (type: BiquadFilterType, f: number, to: AudioNode, q = 0.7) => {
     const n = ctx.createBiquadFilter()
     n.type = type
     n.frequency.value = f
@@ -66,11 +169,20 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
   edge.curve = curve
   edge.oversample = '4x'
   edge.connect(out)
-  const squeeze = (threshold, ratio, attack, release, kneeDb, to) => {
+  const squeeze = (
+    threshold: number,
+    ratio: number,
+    attack: number,
+    release: number,
+    kneeDb: number,
+    to: AudioNode,
+  ) => {
     const c = ctx.createDynamicsCompressor()
-    Object.entries({ threshold, ratio, attack, release, knee: kneeDb }).forEach(([k, v]) => {
-      c[k].value = v
-    })
+    c.threshold.value = threshold
+    c.ratio.value = ratio
+    c.attack.value = attack
+    c.release.value = release
+    c.knee.value = kneeDb
     c.connect(to)
     return c
   }
@@ -88,13 +200,9 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     song = F('lowpass', 20000, pane, 0.6),
     hall = ctx.createConvolver(),
     wet = G(1, world)
-  let room = bank.sounds.hall?.[0],
-    change = 0
-  if (room) {
-    hall.normalize = true
-    hall.buffer = cut(ctx, room)
-    hall.connect(wet)
-  }
+  if (bank.sounds.hall?.[0]) hall.normalize = true
+  const changeRoom = createReverb(ctx, hall, wet.gain, bank)
+  if (bank.sounds.hall?.[0]) hall.connect(wet)
 
   const pitch = ctx.createConstantSource()
   pitch.offset.value = 0
@@ -108,9 +216,9 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     groups[name] = { into, step: step.gain, own: own.gain, bend, depth: 1, until: -1 }
   }
 
-  function take(name, nth) {
+  function take(name: string, nth: number) {
     const takes = bank.sounds[name]
-    if (!takes) return null
+    if (!takes?.length) return null
     if (takes.length === 1) return takes[0]
     if (nth >= 0) return takes[Math.min(nth, takes.length - 1)]
     const bag = (bags[name] ||= { left: [], last: -1 })
@@ -121,28 +229,14 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
         ;[bag.left[i], bag.left[j]] = [bag.left[j], bag.left[i]]
       }
     }
-    return takes[(bag.last = bag.left.pop())]
+    return takes[(bag.last = bag.left.pop()!)]
   }
   const M = {
-    swap(next) {
+    swap(next: Bank) {
       if (next === bank) return
       bank = M.bank = next
       for (const k in bags) delete bags[k]
-      const other = next.sounds.hall?.[0] || room,
-        t = ctx.currentTime
-      clearTimeout(change)
-      if (!other) return
-      wet.gain.cancelScheduledValues(t)
-      if (other.buffer === room?.buffer && other.start === room.start) {
-        wet.gain.setTargetAtTime(1, t, 0.12)
-        return
-      }
-      wet.gain.setTargetAtTime(0, t, 0.06)
-      change = setTimeout(() => {
-        room = other
-        hall.buffer = cut(ctx, other)
-        wet.gain.setTargetAtTime(1, ctx.currentTime, 0.12)
-      }, 300)
+      changeRoom(next)
     },
     ctx,
     bank,
@@ -150,13 +244,13 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
     r,
     live,
     hall,
-    has: (name) => !!bank.sounds[name],
+    has: (name: string) => !!bank.sounds[name],
     get now() {
       return ctx.currentTime
     },
-    length: (name, nth = 0) => bank.sounds[name]?.[nth]?.length ?? 0,
+    length: (name: string, nth = 0) => bank.sounds[name]?.[nth]?.length ?? 0,
     play(
-      name,
+      name: string,
       {
         at = ctx.currentTime,
         db = 0,
@@ -172,7 +266,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
         loop = false,
         fall = 0.03,
         take: nth = -1,
-      } = {},
+      }: PlayOptions = {},
     ) {
       const s = take(name, nth)
       if (!s) return null
@@ -184,8 +278,8 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
         amp = ctx.createGain(),
         g = groups[group],
         v = gain(db)
-      let node = src,
-        side = null
+      let node: AudioNode = src,
+        side: AudioParam | null = null
       src.buffer = s.buffer
       src.playbackRate.value = rate
       if (low) {
@@ -219,7 +313,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
         amp.gain.linearRampToValueAtTime(v, at + (rise || 0.004))
       } else amp.gain.value = v
       const bend = g.bend && pitch,
-        h = {
+        h: Playing = {
           src,
           amp,
           side,
@@ -256,7 +350,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       }
       return h
     },
-    stop(h, at = ctx.currentTime, fall = 0.03) {
+    stop(h: Playing | null | undefined, at = ctx.currentTime, fall = 0.03) {
       if (!h || h.over) return
       h.over = true
       if (at <= h.at) {
@@ -267,18 +361,18 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       h.amp.gain.setTargetAtTime(0, at, fall / 3)
       h.src.stop(at + fall * 2)
     },
-    move(h, pan, at = ctx.currentTime, time = 0.05) {
+    move(h: Playing | null | undefined, pan: number, at = ctx.currentTime, time = 0.05) {
       if (!h?.side || h.over) return
       h.side.cancelScheduledValues(at)
       h.side.setTargetAtTime(clamp(pan, -1, 1), at, time / 3)
     },
-    level(h, v, at = ctx.currentTime, time = 0.3) {
+    level(h: Playing | null | undefined, v: number, at = ctx.currentTime, time = 0.3) {
       if (!h) return
       h.v = v
       h.amp.gain.cancelScheduledValues(at)
       h.amp.gain.setTargetAtTime(v, at, time / 3)
     },
-    duck(name, db, at, hold, back, speech = false) {
+    duck(name: string, db: number, at: number, hold: number, back: number, speech = false) {
       if (backdrop && name === 'music' && !speech) return
       const g = groups[name]
       let v = gain(db),
@@ -293,14 +387,14 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       g.step.setTargetAtTime(v, at, 0.005)
       g.step.setTargetAtTime(1, until, back / 3)
     },
-    free(name, at, back) {
+    free(name: string, at: number, back: number) {
       const g = groups[name]
       g.until = at
       g.depth = 1
       g.step.cancelScheduledValues(at)
       g.step.setTargetAtTime(1, at, back / 3)
     },
-    pace(k, at = ctx.currentTime, time = 0.08) {
+    pace(k: number, at = ctx.currentTime, time = 0.08) {
       const c = 1200 * Math.log2(Math.max(0.28, k)),
         open = clamp((k - 0.1) / 0.9, 0, 1),
         f = 650 * (20000 / 650) ** (open ** 0.8),
@@ -311,7 +405,7 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
         [world, 1],
         [world2, 1.3],
         [song, 1.4],
-      ]) {
+      ] as const) {
         if (backdrop && node === song) continue
         node.frequency.cancelScheduledValues(at)
         node.frequency.setTargetAtTime(clamp(f * m, 200, 20000), at, t)
@@ -324,21 +418,21 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
           }
     },
     bent: typeof AudioBufferSourceNode !== 'undefined' && 'detune' in AudioBufferSourceNode.prototype,
-    volume(kind, v, at = ctx.currentTime) {
+    volume(kind: string, v: number, at = ctx.currentTime) {
       const x = clamp(v, 0, 1) ** 1.6
       if (kind === 'master' || kind === 'all') user.gain.setTargetAtTime(x, at, 0.02)
       for (const g of USER[kind] || []) groups[g].own.setTargetAtTime(x, at, 0.02)
     },
-    still(on, at = ctx.currentTime) {
+    still(on: boolean, at = ctx.currentTime) {
       for (const [p, v] of [
         [pane.frequency, on ? 420 : 20000],
         [glass.gain, on ? 0.45 : 1],
-      ]) {
+      ] as const) {
         p.cancelScheduledValues(at)
         p.setTargetAtTime(v, at, on ? 0.06 : 0.09)
       }
     },
-    away(on, at = ctx.currentTime) {
+    away(on: boolean, at = ctx.currentTime) {
       backdrop = on
       if (on) {
         M.free('music', at, 0.2)
@@ -348,12 +442,12 @@ export function createMixer(ctx, bank, { seed = 7 } = {}) {
       for (const [p, v] of [
         [haze.frequency, on ? 520 : 20000],
         [far.gain, on ? 0.5 : 1],
-      ]) {
+      ] as const) {
         p.cancelScheduledValues(at)
         p.setTargetAtTime(v, at, on ? 0.25 : 0.12)
       }
     },
-    mute(on, at = ctx.currentTime) {
+    mute(on: boolean, at = ctx.currentTime) {
       out.gain.cancelScheduledValues(at)
       out.gain.setTargetAtTime(on ? 0 : 1, at, 0.015)
     },

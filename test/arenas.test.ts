@@ -295,6 +295,7 @@ test('the sounds both arenas have are not loaded twice', async (t) => {
         sounds: { jab: [['blows', 0, 1]], ooh: [['crowd2', 0, 1]] },
       },
       'shrine.json': {
+        mark: 0,
         without: ['crowd2'],
         files: [{ name: 'place', url: 'p', v: '1', bytes: 1 }],
         sounds: { bird: [['place', 0, 1]] },

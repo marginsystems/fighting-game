@@ -1,4 +1,4 @@
-import type { Audio } from './services.ts'
+import type { Audio } from '../audio/index.ts'
 import type { SceneWorld as CinemaWorld } from './services.ts'
 import type { Cinema } from './services.ts'
 import type { Events } from '../events.ts'

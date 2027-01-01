@@ -42,10 +42,16 @@ The game controller used its own description of the interface. The screen, HUD a
 
 One module used to position text, animate sheets, show moves, track a training combo and run the finisher countdown. The text placement code now restores hidden elements even if measurement fails. Sheets own their entry and exit animations, the move list owns its scroll position, and panels own training and finisher feedback. The screen controller still routes focus and back actions. Keyboard, gamepad and touch share the same menu commands.
 
+## Sound and offline playback
+
+The mixer, arena ambience and announcer used unrelated descriptions of a playing sound. The mixer now owns each handle and its timing. Sound events pair the event name with its payload. The bank reader validates file metadata, optional exclusions and sample slices before it queues any decoding. Impact sounds share one table of surfaces, armour and hit strengths.
+
+The browser used to carry helpers that constructed a game to produce a soundtrack. The offline renderer now lives in `dev/audio`. It uses the same combat clock with a silent controller and stand-in bodies. The real-time mixer has no runtime dependency on the game controller. A shared seeded generator still permits zero for audio, while the fighter and stage callers keep their existing seed defaults.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.
 
 ## Further work
 
-Check the audio implementation against its controller interface. Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.
+Consolidate math helpers only where their domains and endpoint behavior agree. Tests, development tools and release scripts need the same checks as the runtime.

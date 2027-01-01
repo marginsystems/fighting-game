@@ -1,3 +1,4 @@
+import { desk } from './sound.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -162,20 +163,15 @@ for (const low of [false, true]) {
 
 test('wheel pairs keep their spacing across irregular audio updates', (t) => {
   const previous = activeStage()
-  const plays: { name: string; at: number }[] = []
   t.after(() => mountChoice(previous))
   mountChoice('crossing')
   const catalog: unknown = JSON.parse(readFileSync('public/audio/bank.json', 'utf8'))
   assert.ok(catalog && typeof catalog === 'object' && 'sounds' in catalog)
   const bank = catalog.sounds
   assert.ok(bank && typeof bank === 'object')
-  const place = createPlace({
-    has: (id: string) => id in bank,
-    play: (name: string, { at }: { at: number }) => {
-      assert.ok(name in bank, name)
-      plays.push({ name, at })
-    },
-  })
+  const audio = desk(new Set(Object.keys(bank)))
+  const plays = audio.sounds
+  const place = createPlace(audio)
   place.start(2)
   for (const time of [2.28, 2.53, 2.56, 3.5]) place.run(time)
   const pairs = plays.filter((p) => p.name === 'latch')

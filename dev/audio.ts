@@ -2,8 +2,8 @@
 import { beginMove } from '../src/sim/attack.ts'
 import { createAudio, load } from '../src/audio/index.ts'
 import { createEvents } from '../src/events.ts'
-import { renderMatch, renderTape, renderSound, toWav } from '../src/audio/render.ts'
-import { silentGame } from '../src/audio/silent.ts'
+import { renderMatch, renderTape, renderSound, toWav } from './audio/render.ts'
+import { silentGame } from './audio/silent.ts'
 import { NAMES } from '../src/audio/scene.ts'
 
 const events = createEvents(),

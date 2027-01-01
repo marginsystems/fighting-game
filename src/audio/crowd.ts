@@ -1,23 +1,40 @@
-// @ts-nocheck
+import type { Match } from '../sim/match.ts'
+import type { SoundEvent } from './contracts.ts'
+import type { Desk, Handle } from './mixer.ts'
+import type { Music } from './music.ts'
 import { soundOf } from './fight.ts'
 
-export function createCrowd(M, music) {
+export interface Crowd {
+  start(t: number): void
+  say: (name: string, t: number, options?: Cheer) => void
+  readonly mood: number
+  readonly singing: number
+  hear(...[name, e, t]: SoundEvent): void
+  update(m: Match | null, t: number): void
+}
+interface Cheer {
+  db?: number
+  wait?: number
+  rest?: number
+  odds?: number
+}
+export function createCrowd(M: Desk, music: Music): Crowd {
   let mood = 0,
     last = 0,
-    murmur = null,
-    chant = null,
+    murmur: Handle | null = null,
+    chant: Handle | null = null,
     singing = 0,
-    free = {},
+    free: Record<string, number> = {},
     chain = 0,
     hurt = 1,
     open = true,
     bed = 0,
     called = '',
     turned = 0
-  const say = (name, t, { db = 0, wait = 0.16, rest = 1.6, odds = 1 } = {}) => {
-    if (t < (free[name] || 0) || t < (free.any || 0) || M.r() > odds) return
+  const say = (name: string, t: number, { db = 0, wait = 0.16, rest = 1.6, odds = 1 }: Cheer = {}) => {
+    if (t < (free[name] || 0) || t < (free.all || 0) || M.r() > odds) return
     free[name] = t + rest
-    free.any = t + 0.55
+    free.all = t + 0.55
     const p = (M.r() - 0.5) * 0.5
     M.play(name, {
       at: t + wait + M.r() * 0.09,
@@ -27,11 +44,11 @@ export function createCrowd(M, music) {
       pan: p,
     })
   }
-  const stir = (v, t) => {
+  const stir = (v: number, t: number) => {
     mood = Math.min(1, mood + v)
     last = t
   }
-  const hush = (t) => {
+  const hush = (t: number) => {
     if (chant) {
       M.stop(chant, t, 0.7)
       chant = null
@@ -39,7 +56,7 @@ export function createCrowd(M, music) {
     singing = 0
   }
   return {
-    start(t) {
+    start(t: number) {
       murmur = M.play('murmur', { at: t, group: 'crowd', loop: true, rise: 1.8, from: M.r() * 12 })
     },
     say,
@@ -49,7 +66,7 @@ export function createCrowd(M, music) {
     get singing() {
       return singing
     },
-    hear(name, e, t) {
+    hear(...[name, e, t]: SoundEvent) {
       switch (name) {
         case 'round':
           hush(t)
@@ -88,7 +105,7 @@ export function createCrowd(M, music) {
           break
         case 'super':
           stir(0.5, t)
-          free.any = 0
+          free.all = 0
           say('gasp', t, { db: 0, wait: 0.12, rest: 2 })
           break
         case 'cinemaEnd':
@@ -134,7 +151,7 @@ export function createCrowd(M, music) {
           break
       }
     },
-    update(m, t) {
+    update(m: Match | null, t: number) {
       const past = Math.min(0.5, Math.max(0, t - last))
       last = t
       mood = Math.max(0, mood - past / 9)
@@ -144,7 +161,7 @@ export function createCrowd(M, music) {
       if (murmur && Math.abs(v - bed) > 0.05) M.level(murmur, (bed = v), t, 0.8)
       const k = open && hurt < 0.33 && music.song !== 'menu' ? 0.35 + 0.65 * (1 - hurt / 0.33) : 0
       const share = m?.f?.map((f) => f.hp / (f.max || 1)),
-        ahead = share && Math.abs(share[0] - share[1]) > 0.08 ? soundOf(m.f[share[0] > share[1] ? 0 : 1]) : '',
+        ahead = m && share && Math.abs(share[0] - share[1]) > 0.08 ? soundOf(m.f[share[0] > share[1] ? 0 : 1]) : '',
         call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
       if (k && (!chant || (call !== called && t > turned)) && M.has(call)) {
         const at = music.song === 'fight' ? music.nextBar(t, 2) : t

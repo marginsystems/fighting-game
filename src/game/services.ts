@@ -1,28 +1,13 @@
-import type { EventMap, Events } from '../events.ts'
+import type { EventMap } from '../events.ts'
 import type { Match } from '../sim/match.ts'
 import type { LiveShot } from '../sim/types.ts'
+import type { CastMember, FreeMember } from '../fighter/cast.ts'
+import type { SoundStage } from '../audio/place.ts'
 import type { World } from '../view/world.ts'
 import type { SceneOverrides } from '../cinema/overrides.ts'
 export type { World }
 import type { Director } from '../view/camera.ts'
 import type * as THREE from 'three'
-
-export interface Audio {
-  readonly muted: boolean
-  readonly ready: Promise<void>
-  readonly context: AudioContext | null
-  wake(): void
-  setMuted(on: boolean): void
-  volume(kind: string, amount: number): void
-  music(name?: string | null): void
-  pause(on?: boolean): void
-  say(name: string): void
-  duck(amount?: number, seconds?: number): void
-  slow(k: number): void
-  update(match: Match | null, real: number, stage?: GameStage): void
-  ahead(id: string): void
-  arena(id: string): Promise<void>
-}
 
 interface Projection {
   active: string | null
@@ -48,7 +33,7 @@ export type Cinema = Omit<Projection, 'clock' | 'warm' | 'scenes' | 'settle' | '
 export interface Stage {
   dispose(): void
 }
-interface GameStage {
+interface GameStage extends SoundStage {
   slam(e: EventMap['slam']): void
   wall(e: { side: number; y: number; power: number }): void
   reset?(): void
@@ -71,11 +56,18 @@ interface Effects {
   shoot?(e: EventMap['shot']): void
   gore?: boolean
 }
+type FreeBody = FreeMember['body']
+type StandIn = Partial<FreeBody> & Pick<FreeBody, 'group' | 'where' | 'hurt'>
+interface Voice extends Omit<FreeMember, 'body'> {
+  body: StandIn
+}
+export type CinemaMember = CastMember | Voice
 export interface SceneWorld {
   scene: THREE.Scene
   gl?: THREE.WebGLRenderer
   director: Director
-  cast: World['cast']
+  cast: CinemaMember[]
+  post?: World['post'] | null
   stage: GameStage
   fx: Effects
   mocap: boolean

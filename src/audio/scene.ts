@@ -1,6 +1,36 @@
-// @ts-nocheck
+import type { Desk, Handle, PlayOptions } from './mixer.ts'
+import type { Match } from '../sim/match.ts'
+import type { Crowd } from './crowd.ts'
+import type { SoundEvent } from './contracts.ts'
+import type { Fight } from './fight.ts'
+import type { Voice } from './voice.ts'
 import { CINEMA } from '../sim/moves.ts'
-const WORDS = [
+
+interface Effect extends Pick<PlayOptions, 'db' | 'rate' | 'last' | 'from' | 'low'> {
+  time?: number
+  cry?: string
+  crowd?: string
+  wait?: number
+  steps?: number
+  every?: number
+  at?: number[]
+  odds?: number
+  kind?: 'heavy' | 'light' | 'crush' | 'shout'
+  quiet?: number
+  after?: number
+  x?: number
+  level?: string
+}
+type Cue = [name: string, effect?: Effect]
+type Moment = [at: number, name: string, effect?: Effect]
+interface Delayed {
+  at: number
+  name: string
+  e: Effect
+}
+type Mix = PlayOptions & Required<Pick<PlayOptions, 'at' | 'db' | 'rate' | 'pan'>>
+type Sound = (options: Mix, effect: Effect, time: number, name: string) => void
+const WORDS: [RegExp, string][] = [
   [/hammer.*(rise|raise|up|wind)|(rise|raise|wind).*hammer/, 'rise'],
   [/hammer.*releas|latch|lever/, 'latch'],
   [/press|hammer|crush/, 'press'],
@@ -40,7 +70,7 @@ const WORDS = [
   [/boom|impact|slam|hit|land|blow/, 'boom'],
   [/chain/, 'chain'],
 ]
-export const CUES = {
+export const CUES: Record<string, Cue[]> = {
   'lastlight.in': [['whip'], ['swell', { time: 1.05, db: -6 }]],
   'lastlight.quiet': [['freeze', { rate: 1.7, db: -3 }], ['heart']],
   'lastlight.draw': [['whip', { db: -3 }]],
@@ -237,12 +267,12 @@ export const CUES = {
     ['effort', { kind: 'shout', wait: 0.12 }],
   ],
 }
-export const PLANS = {
+export const PLANS: Record<string, Moment[]> = {
   lastlight: [
     [2, 'lastlight.in'],
-    ...[26, 38, 50, 60, 69, 77].map((f) => [f - 3, 'line']),
+    ...[26, 38, 50, 60, 69, 77].map((f): Moment => [f - 3, 'line']),
     [84, 'snap', { db: -7 }],
-    ...[90, 95, 100, 104].map((f) => [f - 3, 'line']),
+    ...[90, 95, 100, 104].map((f): Moment => [f - 3, 'line']),
     [106, 'lastlight.quiet'],
     [141, 'draw'],
     [148, 'lastlight.draw'],
@@ -277,7 +307,7 @@ export const PLANS = {
     [52, 'throw.break'],
   ],
 }
-export const RECORDED = {
+export const RECORDED: { cues: typeof CUES; plans: typeof PLANS; first: Record<string, number> } = {
   cues: {
     'enter_sable.whip': [['huge', { db: -3 }]],
     'enter_sable.stomp': [['alight'], ['boom', { db: -13 }], ['cheer', { wait: 0.8 }]],
@@ -437,7 +467,7 @@ export const RECORDED = {
   },
   first: { gears: 1.35, breaker: 1.35 },
 }
-const PEOPLE = {
+const PEOPLE: Record<string, Effect> = {
   hook: { cry: 'pain_heavy' },
   snap: { cry: 'pain_heavy', crowd: 'gasp', odds: 0.8 },
   jam: { cry: 'pain_heavy', after: 0.3 },
@@ -450,7 +480,12 @@ const PEOPLE = {
   gore: { crowd: 'ooh', odds: 0.6 },
 }
 
-const ENTERS = { swell: 'enter_sable', whip: 'enter_sable', chain: 'enter_mako', hook: 'enter_mako' }
+const ENTERS: Record<string, string> = {
+  swell: 'enter_sable',
+  whip: 'enter_sable',
+  chain: 'enter_mako',
+  hook: 'enter_mako',
+}
 
 export const NAMES = [
   'whip',
@@ -507,17 +542,27 @@ export const NAMES = [
   'gasp',
   'finger',
 ]
-export const sense = (word) => {
-  const text = String(word).toLowerCase().split('.').pop()
+export const sense = (word: string): string | undefined => {
+  const text = String(word).toLowerCase().split('.').pop() || ''
   return NAMES.includes(text) ? text : WORDS.find(([k]) => k.test(text))?.[1]
 }
 
-export function createScene(M, fight, voice, crowd) {
-  let plan = null,
+interface SceneSound {
+  cue: (word: string, e: Effect, t: number) => void
+  names: string[]
+  readonly on: boolean
+  readonly runs: boolean
+  readonly first: number
+  hear(...[name, e, t]: SoundEvent): boolean
+  update(m: Match | null, t: number): void
+}
+
+export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Crowd, 'say'>): SceneSound {
+  let plan: Moment[] | null = null,
     next = 0,
-    id = null,
-    beat = null,
-    wheels = null,
+    id: string | null = null,
+    beat: Handle | null = null,
+    wheels: Handle | null = null,
     cued = false,
     told = false,
     rules = false,
@@ -527,39 +572,40 @@ export function createScene(M, fight, voice, crowd) {
     stopped = false,
     began = 0,
     loser = -1,
-    match = null,
-    clock = null,
-    count = {},
-    queue = [],
+    match: Match | null = null,
+    clock: ((t: number) => number) | undefined,
+    count: Record<string, number> = {},
+    queue: Delayed[] = [],
     pose = '',
-    last = ['', -1]
+    last: [string, number, Effect?] = ['', -1]
   const AROUND = ['music', 'crowd', 'place', 'body', 'cue'],
-    back = (t, db, hold, home) => {
+    back = (t: number, db: number, hold: number, home: number) => {
       for (const g of AROUND) M.duck(g, db, t, hold, home)
     }
-  const calm = (t, fall = 0.25) => {
+  const calm = (t: number, fall = 0.25) => {
     M.stop(beat, t, fall)
     beat = null
   }
-  const wake = (t, home = 0.5) => {
+  const wake = (t: number, home = 0.5) => {
     if (!stopped) return
     stopped = false
     for (const g of AROUND) M.free(g, t, home)
   }
   const recorded = () => !!match?.scenes && match.scenes !== CINEMA
-  const later = (at, name, e) => {
+  const later = (at: number, name: string, e: Effect) => {
     queue.push({ at, name, e })
     queue.sort((a, b) => a.at - b.at)
   }
-  function entry(word) {
+  function entry(word: string): Cue[] {
     const at = id || pose,
       key = word.includes('.') || !at ? word : `${at}.${word}`,
       n = (count[key] = (count[key] || 0) + 1)
     for (const table of taken ? [RECORDED.cues, CUES] : [CUES])
       for (const k of [`${key}.${n}`, key, word]) if (table[k]) return table[k]
-    return [[sense(word)]]
+    const fallback = sense(word)
+    return fallback ? [[fallback]] : []
   }
-  function cue(word, e, t) {
+  function cue(word: string, e: Effect, t: number) {
     if (word === last[0] && Math.abs(t - last[1]) < 0.02) return
     last = [word, t, e]
     if (!id && !pose) {
@@ -574,19 +620,19 @@ export function createScene(M, fight, voice, crowd) {
     for (const [name, more] of entry(word))
       if (name) {
         const all = { ...more, ...e, db: (more?.db || 0) + (e.db || 0), x: more?.x ?? e.x }
-        if (more?.wait > 0.02) later(t + more.wait, name, all)
+        if (more?.wait && more.wait > 0.02) later(t + more.wait, name, all)
         else sound(name, all, t)
       }
   }
-  function sound(name, e, t) {
+  function sound(name: string, e: Effect, t: number) {
     const pan = fight.pan(e.x ?? fight.centre),
-      o = { at: t, group: 'scene', db: e.db || 0, rate: 0.97 + M.r() * 0.06, pan }
+      o: Mix = { at: t, group: 'scene', db: e.db || 0, rate: 0.97 + M.r() * 0.06, pan }
     if (e.last) o.last = e.last
     if (e.from) o.from = e.from
     SOUNDS[name](o, e, t, name)
     if (loser < 0) return
     const p = rules ? e : { ...PEOPLE[name], ...e },
-      dead = rules && match?.f?.[loser]?.hp <= 0
+      dead = rules && (match?.f?.[loser]?.hp ?? 1) <= 0
     if (p.cry)
       voice.cry(loser, dead ? 'ko' : p.cry, t, {
         rank: dead ? 6 : 5,
@@ -598,8 +644,8 @@ export function createScene(M, fight, voice, crowd) {
     if (p.crowd) crowd.say(p.crowd, t, { odds: p.odds ?? 1, wait: 0.3, rest: 1.5 })
   }
   const hard =
-    (db, hold, home, up = 0) =>
-    (o, e, t, name) => {
+    (db: number, hold: number, home: number, up = 0): Sound =>
+    (o, _e, t, name) => {
       calm(t)
       wake(t)
       back(t, db, hold, home)
@@ -607,7 +653,7 @@ export function createScene(M, fight, voice, crowd) {
         if (h.group === 'scene' && !h.loop && h.name !== 'release' && h.at < t && h.end > t + 0.2) M.stop(h, t, 0.3)
       M.play(name, { ...o, db: o.db + up, pan: o.pan * 0.4 })
     }
-  const SOUNDS = {
+  const SOUNDS: Record<string, Sound> = {
     whip(o) {
       side = -side
       M.play('whip', { ...o, pan: -0.75 * side, to: 0.75 * side })
@@ -630,23 +676,23 @@ export function createScene(M, fight, voice, crowd) {
       M.play('freeze', { ...o, pan: 0, rate: e.rate || 1 })
       M.play('ring', { ...o, at: t + 0.7 / (e.rate || 1), db: -4, pan: 0, rate: 1 })
     },
-    release(o, e, t) {
+    release(o, _e, t: number) {
       calm(t)
       wake(t + 0.16)
       M.play('release', { ...o, pan: 0 })
     },
-    silence(o, e, t) {
+    silence(_o, e, t) {
       back(t, -34, e.time || 0.8, 0.5)
       for (const h of M.live) if (h.group === 'scene' && h !== beat && h.at < t && h.end > t + 0.2) M.stop(h, t, 0.22)
       wheels = null
     },
-    heart(o, e, t) {
+    heart(o, e) {
       if (!beat) beat = M.play('heart', { ...o, loop: true, rise: 0.02, pan: 0, rate: e.rate || 1 })
     },
     gears(o) {
       if (!wheels) wheels = M.play('gears', { ...o, loop: true, rise: 0.25 })
     },
-    jam(o, e, t) {
+    jam(o, _e, t) {
       if (wheels) {
         wheels.src.playbackRate.setTargetAtTime(0.45, t, 0.5)
         M.stop(wheels, t + 0.3, 1.6)
@@ -659,7 +705,7 @@ export function createScene(M, fight, voice, crowd) {
       M.play('chain', { ...o, group: 'body' })
       M.play('chain_air', { ...o, db: o.db - 3 })
     },
-    cut(o, e, t) {
+    cut(o, _e, t: number) {
       calm(t, 0.08)
       M.play('cut', { ...o, pan: 0 })
     },
@@ -676,8 +722,8 @@ export function createScene(M, fight, voice, crowd) {
     huge(o) {
       M.play('whoosh_huge', o)
     },
-    blow(o, e, t) {
-      const k = e.kind || 'heavy',
+    blow(o, e, t: number) {
+      const k = e.kind === 'light' || e.kind === 'crush' ? e.kind : 'heavy',
         [db, hold] = { light: [-4, 0.1], heavy: [-11, 0.25], crush: [-17, 0.35] }[k]
       calm(t)
       wake(t)
@@ -699,14 +745,15 @@ export function createScene(M, fight, voice, crowd) {
       M.play('scuff', { ...o, at: o.at + 0.06, db: o.db - 5 })
     },
     tour(o, e) {
-      for (let i = 0; i < e.steps; i++) later(o.at + 0.02 + i * e.every, 'tread', { x: e.x, db: i % 2 ? -1 : -2 })
+      for (let i = 0; i < (e.steps ?? 0); i++)
+        later(o.at + 0.02 + i * (e.every ?? 0), 'tread', { x: e.x, db: i % 2 ? -1 : -2 })
     },
     tread(o) {
       M.play('step_sable', o)
       M.play('drops', { ...o, at: o.at + 0.05 + M.r() * 0.2, db: o.db + 1, pan: (M.r() - 0.5) * 1.2 })
     },
     strokes(o, e) {
-      for (const s of e.at) {
+      for (const s of e.at || []) {
         later(o.at + s - 0.06, 'air', { x: e.x, db: 1 })
         later(o.at + s, 'line', { x: e.x, db: 10 })
       }
@@ -727,7 +774,8 @@ export function createScene(M, fight, voice, crowd) {
       M.play('splash', { ...o, at: o.at + 0.05, db: o.db - 5 })
     },
     march(o, e) {
-      for (let i = 0; i < e.steps; i++) later(o.at + 0.02 + i * e.every, 'heavy', { x: e.x, db: i % 2 ? 1 : 0 })
+      for (let i = 0; i < (e.steps ?? 0); i++)
+        later(o.at + 0.02 + i * (e.every ?? 0), 'heavy', { x: e.x, db: i % 2 ? 1 : 0 })
     },
     heavy(o) {
       M.play(`step_${fight.cast[1 - loser] || 'mako'}`, { ...o, db: o.db + 2 })
@@ -736,7 +784,8 @@ export function createScene(M, fight, voice, crowd) {
       M.play('splash', o)
     },
     walk(o, e) {
-      for (let i = 0; i < e.steps; i++) later(o.at + i * e.every, 'boots', { x: e.x, db: o.db + 4 - (i % 2) })
+      for (let i = 0; i < (e.steps ?? 0); i++)
+        later(o.at + i * (e.every ?? 0), 'boots', { x: e.x, db: o.db + 4 - (i % 2) })
     },
     boots(o) {
       M.play(`step_${pose.split('_')[1] || 'sable'}`, o)
@@ -767,14 +816,14 @@ export function createScene(M, fight, voice, crowd) {
     tick(o) {
       M.play('latch', { ...o, rate: 1.45 + M.r() * 0.4, pan: (M.r() - 0.5) * 0.8 })
     },
-    effort(o, e, t) {
+    effort(_o, e, t: number) {
       const who = id ? 1 - loser : fight.cast.indexOf(pose.split('_')[1])
       if (who >= 0) voice.cry(who, e.kind || 'effort_heavy', t, { rank: 4 })
     },
-    cheer(o, e, t) {
+    cheer(_o, _e, t) {
       crowd.say('cheer', t, { wait: 0.05, rest: 2 })
     },
-    gasp(o, e, t) {
+    gasp(_o, _e, t) {
       crowd.say('gasp', t, { wait: 0.05, rest: 2 })
     },
   }
@@ -802,7 +851,7 @@ export function createScene(M, fight, voice, crowd) {
     'debris',
   ])
     SOUNDS[n] = (o) => M.play(n, o)
-  const over = (t) => {
+  const over = (t: number) => {
     calm(t)
     wake(t)
     if (cued) M.free('cue', t, 0.4)
@@ -828,9 +877,9 @@ export function createScene(M, fight, voice, crowd) {
       return !!id || !!pose
     },
     get first() {
-      return (taken && RECORDED.first[id]) || 1.6
+      return (taken && id && RECORDED.first[id]) || 1.6
     },
-    hear(name, e, t) {
+    hear(...[name, e, t]: SoundEvent) {
       if (name === 'cue') {
         if (rules && plan && !told) {
           plan = plan.slice(next).filter(([, w]) => !w.includes('.'))
@@ -859,7 +908,7 @@ export function createScene(M, fight, voice, crowd) {
         loser = 1 - e.side
         if (t - early[1] < 0.02) {
           last = ['', -1]
-          cue(early[0], early[2], t)
+          cue(early[0], early[2] || {}, t)
         }
       } else if (name === 'cinemaEnd' || name === 'win' || name === 'round') {
         over(t)
@@ -871,10 +920,10 @@ export function createScene(M, fight, voice, crowd) {
       } else if (name === 'hit' && e.scene && e.last && id === 'lastlight') return true
       return false
     },
-    update(m, t) {
+    update(m: Match | null, t: number) {
       match = m
       while (queue.length && queue[0].at <= t + 0.02) {
-        const { at, name, e } = queue.shift()
+        const { at, name, e } = queue.shift()!
         sound(name, e, Math.max(at, t))
       }
       const now = own

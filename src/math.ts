@@ -111,17 +111,21 @@ export interface Chance {
   range(a: number, b: number): number
   sign(): number
 }
-export function chance(seed: number): Chance {
-  let s = seed >>> 0 || 1
-  const f = () => {
+export function dice(seed: number): () => number {
+  let s = seed >>> 0
+  return (): number => {
     s = (s + 0x6d2b79f5) >>> 0
     let t = Math.imul(s ^ (s >>> 15), 1 | s)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-  f.range = (a: number, b: number) => a + (b - a) * f()
-  f.sign = () => (f() < 0.5 ? -1 : 1)
-  return f
+}
+export function chance(seed: number): Chance {
+  const f = dice(seed >>> 0 || 1)
+  return Object.assign(f, {
+    range: (a: number, b: number) => a + (b - a) * f(),
+    sign: () => (f() < 0.5 ? -1 : 1),
+  })
 }
 
 export class Spring {

@@ -1,9 +1,8 @@
-// @ts-nocheck
-export function toWav(buffer) {
+export function toWav(buffer: AudioBuffer): ArrayBuffer {
   const n = buffer.length,
     ch = buffer.numberOfChannels,
     v = new DataView(new ArrayBuffer(44 + n * ch * 2)),
-    s = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0))),
+    s = (p: number, t: string) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0))),
     d = [...Array(ch).keys()].map((c) => buffer.getChannelData(c))
   s(0, 'RIFF')
   v.setUint32(4, 36 + n * ch * 2, true)

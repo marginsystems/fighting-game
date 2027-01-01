@@ -1,4 +1,4 @@
-import type { Audio } from './services.ts'
+import type { Audio } from '../audio/index.ts'
 import type { Cinema } from './services.ts'
 import type { Match } from '../sim/match.ts'
 import type { Stage } from './services.ts'

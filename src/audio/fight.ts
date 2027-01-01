@@ -1,97 +1,121 @@
-// @ts-nocheck
+import type { Match } from '../sim/match.ts'
+import type { Force } from '../sim/types.ts'
+import { clamp } from '../math.ts'
+import type { AudioEvents, Handlers } from './contracts.ts'
+import type { Desk, Handle } from './mixer.ts'
+import type { SoundStage } from './place.ts'
+import { HARD, DUCK, WEAR, soundOf, water } from './impacts.ts'
+import type { Move, Shot } from '../sim/types.ts'
 import { FIGHTERS } from '../sim/moves.ts'
 import { activeStage, arenaOnly } from '../stage/choice.ts'
 import { outdoors } from './place.ts'
 
 const F = 1 / 60,
   PEAK = { whoosh_light: 0.092, whoosh_heavy: 0.162, whoosh_huge: 0.295, blade_air: 0.088, chain_air: 0.17 }
-const WEAR = {
-  ranger: {
-    high: 'skin',
-    mid: 'cloth',
-    low: 'leather',
-    guard: 'leather',
-    foot: 'step_sable',
-    jump: 'jump_sable',
-    land: 'land_light',
-    landDb: -1,
-    tool: 'leather',
-    step: [30, 32],
-    deep: 1.13,
-    stepDb: -1,
-  },
-  mako: {
-    high: 'skin',
-    mid: 'skin',
-    low: 'cloth',
-    guard: 'steel',
-    foot: 'step_mako',
-    jump: 'jump_mako',
-    land: 'land_heavy',
-    landDb: -7,
-    tool: 'steel',
-    step: [40, 42],
-    deep: 0.94,
-    stepDb: 0,
-  },
-  sable: {
-    high: 'skin',
-    mid: 'cloth',
-    low: 'leather',
-    guard: 'leather',
-    foot: 'step_sable',
-    jump: 'jump_sable',
-    land: 'land_light',
-    landDb: 0,
-    tool: 'leather',
-    step: [30, 32],
-    deep: 1.05,
-    stepDb: 0,
-  },
+
+export { soundOf, water }
+
+interface Foot {
+  x: number | null
+  cycle: number
+  last: number
+  walking: boolean
+  state?: string
 }
-export const soundOf = (f) =>
-  f.kit === 'ranger' || f.presentation === 'ranger' || f.d?.presentation === 'ranger' ? 'ranger' : f.who
-const HARD = { light: 0, lash: 1, solid: 1, heavy: 2, crush: 3 }
-const DUCK = {
-  light: [-2, 0.05, 0.12],
-  lash: [-3, 0.05, 0.14],
-  solid: [-6, 0.1, 0.22],
-  heavy: [-11, 0.22, 0.38],
-  crush: [-17, 0.34, 0.6],
+interface Swing extends Pick<AudioEvents['swing'], 'kit' | 'move' | 'id' | 'hot' | 'x'> {
+  list: (Handle | null)[]
+  passed?: number
+}
+interface Flying {
+  seen: boolean
+  x: number
+  side: number
+  ball: boolean
+  fire: boolean
+  h: Handle | null
+  more?: Handle | null
+  due?: number
+  left: number
+}
+type Contact = AudioEvents['hit'] | AudioEvents['block']
+type Impact = Contact | AudioEvents['parry']
+const stepsOfCombo: Record<number, number> = { 2: 0, 3: 1, 5: 2, 8: 3 }
+const menuSounds: Record<string, string> = {
+  move: 'ui_move',
+  pick: 'ui_ok',
+  ok: 'ui_ok',
+  yes: 'ui_ok',
+  back: 'ui_back',
+  no: 'ui_no',
+  start: 'ui_start',
 }
 
-export const water = (stage, x) =>
-  Math.max(
-    0,
-    ...(stage?.layout?.pools || [])
-      .map(([px, pz, w, d]) => 1.6 - Math.hypot((x - px) / w, Math.max(0, Math.abs(pz) - 0.16) / d))
-      .map((v) => Math.min(1, v / 0.6)),
-  )
+type FightEvent =
+  | 'round'
+  | 'swing'
+  | 'grow'
+  | 'swingPause'
+  | 'hit'
+  | 'block'
+  | 'parry'
+  | 'dash'
+  | 'jump'
+  | 'land'
+  | 'slam'
+  | 'wall'
+  | 'throw'
+  | 'charge'
+  | 'shot'
+  | 'ko'
+  | 'burst'
+  | 'vanish'
+  | 'appear'
+  | 'mark'
+  | 'drop'
+  | 'haul'
+  | 'crash'
+  | 'statue'
+  | 'petrify'
+  | 'chip'
+  | 'crumble'
+  | 'coals'
+  | 'scorch'
+  | 'quench'
+  | 'ui'
+export interface Fight {
+  on: Required<Pick<Handlers, FightEvent>>
+  steps: (m: Match, t: number, stage?: SoundStage) => void
+  lay: () => void
+  cast: string[]
+  pan: (x?: number) => number
+  health: number[]
+  at: (side: number) => number
+  readonly centre: number
+}
 
-export function createFight(M) {
+export function createFight(M: Desk): Fight {
   const cast = ['mako', 'sable'],
-    swings = [null, null],
-    feet = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })),
-    grip = [null, null],
+    swings: (Swing | null)[] = [null, null],
+    feet: Foot[] = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })),
     threw = ['', ''],
-    flying = new Map(),
-    burning = [[], []]
-  let centre = 0,
-    health = [1, 1]
-  let plate
+    flying = new Map<number, Flying>(),
+    burning: (Handle | null)[][] = [[], []]
+  let centre = 0
+  const health = [1, 1]
+  let plate: string
   const lay = () => {
-    plate = outdoors(M) || arenaOnly(activeStage()) ? 'debris' : 'steel'
+    plate = outdoors(M) || arenaOnly(activeStage() ?? 'foundry') ? 'debris' : 'steel'
   }
   lay()
-  const pan = (x = 0) => Math.max(-1, Math.min(1, (x - centre) / 3.1)) * 0.55,
-    near = (a) => 1 + (M.r() - 0.5) * 2 * a
-  const back = (kind, t, but = []) => {
+  const pan = (x = 0) => clamp((x - centre) / 3.1, -1, 1) * 0.55,
+    near = (a: number) => 1 + (M.r() - 0.5) * 2 * a
+  const back = (kind: Force, t: number, but: string[] = []) => {
     const [db, hold, home] = DUCK[kind]
     for (const g of ['music', 'place', 'crowd', 'body'])
       if (!but.includes(g)) M.duck(g, g === 'music' ? db * 0.55 : db, t, hold, home)
   }
 
-  function accent(e, t, by, p) {
+  function accent(e: AudioEvents['hit'], t: number, by: string, p: number) {
     if (e.dead || e.armor || e.scene || e.opener) return
     if (e.punish) {
       M.play('snap', { at: t + 0.018, db: -5, rate: 1.12, high: 180, pan: p, last: 0.32, fall: 0.09 })
@@ -99,7 +123,7 @@ export function createFight(M) {
     } else if (e.counter) {
       M.play('tech', { at: t, db: e.kind === 'light' ? -6 : -4, rate: 0.72 * near(0.04), pan: p })
     } else {
-      const step = { 2: 0, 3: 1, 5: 2, 8: 3 }[e.combo]
+      const step = stepsOfCombo[e.combo]
       if (step === undefined || !by || (by === 'sable' && e.move === 'shot') || fiery(e) || electric(e)) return
       if (by === 'ranger') {
         M.play('sparks', {
@@ -126,7 +150,7 @@ export function createFight(M) {
     }
   }
 
-  const until = (m, frame) => {
+  const until = (m: Move, frame: number) => {
     let f = 0,
       n = 0
     if (!m.pace) n = frame
@@ -139,14 +163,15 @@ export function createFight(M) {
       }
     return n + (m.super ? 33 : 0)
   }
-  const known = (s, who) => {
+  const known = (s: Swing, who: string) => {
     const { moves } = FIGHTERS[s.kit] || FIGHTERS[who] || {}
     return moves?.[s.id] || moves?.[s.move + (s.hot ? '+' : '')] || moves?.[s.move]
   }
-  const burns = (move) => move?.shots?.find((s) => /^(fire|arrow)$/.test(s.look)),
-    fiery = (e) => e.move === 'shot' && /^(fire|arrow)$/.test(e.look ?? threw[e.by])
-  const electric = (e) => e.move === 'shot' && (e.look ?? threw[e.by]) === 'lightning'
-  function crackle(e, t, guarded) {
+  const burns = (move: Move) => move?.shots?.find((s) => /^(fire|arrow)$/.test(s.look)),
+    fiery = (e: Contact) => e.move === 'shot' && /^(fire|arrow)$/.test(e.look ?? threw[e.by])
+  const electric = (e: Impact) =>
+    e.move === 'shot' && (e.look ?? (e.by !== undefined ? threw[e.by] : undefined)) === 'lightning'
+  function crackle(e: Impact, t: number, guarded: boolean) {
     const p = pan(e.x),
       power = e.kind === 'crush' ? 2 : e.kind === 'heavy' ? 1 : 0
     M.play('sparks', {
@@ -169,7 +194,7 @@ export function createFight(M) {
         fall: 0.25,
       })
   }
-  function gather(side, now, s, move, shot, begin = 0) {
+  function gather(side: number, now: number, s: Swing, move: Move, shot: Shot, begin = 0) {
     const t = now + begin,
       secs = Math.max(0.12, until(move, shot.at) * F - begin),
       p = pan(s.x),
@@ -200,14 +225,22 @@ export function createFight(M) {
       }),
     )
   }
-  const wide = (x) => Math.max(-0.9, Math.min(0.9, pan(x) * 1.5))
-  function fly(m, t) {
+  const wide = (x: number) => clamp(pan(x) * 1.5, -0.9, 0.9)
+  function fly(m: Match, t: number) {
     for (const q of flying.values()) q.seen = false
     for (const s of m.shots || []) {
       if (s.look === 'lightning') threw[s.side] = s.look
       let q = flying.get(s.id)
       if (!q) {
-        q = { seen: true, x: s.x, side: s.side, ball: !!s.ball, fire: s.look === 'fire' || s.look === 'arrow', h: null }
+        q = {
+          seen: true,
+          left: 0,
+          x: s.x,
+          side: s.side,
+          ball: !!s.ball,
+          fire: s.look === 'fire' || s.look === 'arrow',
+          h: null,
+        }
         flying.set(s.id, q)
         if (s.ball) {
           const p = wide(s.x)
@@ -241,7 +274,7 @@ export function createFight(M) {
       q.ball = !!s.ball
       q.left = s.life - s.t / 60
       if (q.h) M.move(q.h, wide(s.x), t)
-      if (q.due <= t) {
+      if (q.due !== undefined && q.due <= t) {
         q.due = t + 1.3
         q.more = M.play('sparks', {
           at: t,
@@ -261,18 +294,19 @@ export function createFight(M) {
         flying.delete(id)
       }
   }
-  const smother = (side, t, fall = 0.1) => {
+  const smother = (side: number, t: number, fall = 0.1) => {
     for (const h of burning[side]) if (h) M.stop(h, t, fall)
     burning[side] = []
   }
-  const met = (e) => {
+  const met = (e: AudioEvents['burst']) => {
     let sides = 0
     for (const q of flying.values()) if (Math.abs(q.x - e.x) < 1) sides |= 1 << q.side
     return sides === 3
   }
-  function air(side, t, from = 0) {
-    const s = swings[side],
-      who = cast[side],
+  function air(side: number, t: number, from = 0) {
+    const s = swings[side]
+    if (!s) return
+    const who = cast[side],
       move = known(s, who)
     if (!move) return
     move.hits.forEach((h, i) => {
@@ -318,7 +352,7 @@ export function createFight(M) {
         s.list.push(M.play('chain_air', { at, db: -9, rate: near(0.06) * 0.92, pan: pan(s.x) }))
     })
   }
-  const quiet = (side, t) => {
+  const quiet = (side: number, t: number) => {
     const s = swings[side]
     if (!s) return
     for (const h of s.list) if (h && h.at > t - 0.5 && !(h.own && h.at <= t)) M.stop(h, t, 0.02)
@@ -326,7 +360,7 @@ export function createFight(M) {
   }
 
   const on = {
-    round(e, t) {
+    round(_e, t) {
       for (const q of flying.values()) if (q.h) M.stop(q.h, t, 0.1)
       flying.clear()
       smother(0, t)
@@ -339,17 +373,18 @@ export function createFight(M) {
     swing(e, t) {
       cast[e.side] = soundOf(e) || cast[e.side]
       quiet(e.side, t)
-      swings[e.side] = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }
+      const current: Swing = { kit: e.kit, move: e.move, id: e.id, hot: e.hot, x: e.x, list: [] }
+      swings[e.side] = current
       air(e.side, t)
       if (e.hot) M.play('flare', { at: t, rate: WEAR[cast[e.side]].deep * near(0.04), pan: pan(e.x) })
-      if (HARD[e.level] >= 2 || e.special)
+      if ((e.level && HARD[e.level] >= 2) || e.special)
         M.play('move', { at: t, db: -2, rate: WEAR[cast[e.side]].deep * near(0.08), pan: pan(e.x), group: 'body' })
-      const m = known(swings[e.side], cast[e.side]),
+      const m = known(current, cast[e.side]),
         ball = burns(m),
         bolt = m?.shots?.find((s) => s.look === 'lightning')
       if (bolt) {
         const secs = until(m, bolt.at) * F
-        swings[e.side].list.push(
+        current.list.push(
           M.play('sparks', {
             at: t,
             db: m.super ? -7 : -10,
@@ -364,8 +399,7 @@ export function createFight(M) {
       }
       if (ball)
         m.shots.forEach((s, i) => {
-          if (!i || s.look === 'arrow')
-            gather(e.side, t, swings[e.side], m, s, i ? until(m, m.shots[i - 1].at + 3) * F : 0)
+          if (!i || s.look === 'arrow') gather(e.side, t, current, m, s, i ? until(m, m.shots[i - 1].at + 3) * F : 0)
         })
       if (m?.step && t)
         M.play(WEAR[cast[e.side]].foot, {
@@ -436,7 +470,7 @@ export function createFight(M) {
       if (e.dead && !e.scene)
         M.play('blow_crush', { at: t, db: h === 3 ? -5 : -1.5, rate: 0.86 * near(0.03), pan: p * 0.5 })
       if (kind === 'lash') M.play('chain', { at: t + 0.03, db: -5, rate: near(0.08), pan: p, group: 'body' })
-      if (bolt) crackle(e, t, e.armor)
+      if (bolt) crackle(e, t, !!e.armor)
       else if (fire) {
         M.play('flare', { at: t, db: e.hot ? 1 : -1, rate: (e.hot ? 0.74 : 0.86) * near(0.04), pan: p })
         M.play('blaze', { at: t + 0.02, db: e.hot ? -3 : -6, rate: 0.92 * near(0.05), pan: p, last: 0.95, fall: 0.5 })
@@ -472,7 +506,7 @@ export function createFight(M) {
       if (e.kind === 'lash') M.play('chain', { at: t + 0.02, db: -5, rate: near(0.08), pan: p })
       M.play('scuff', { at: t + 0.03, db: h >= 2 ? 0 : -5, rate: near(0.1) * w.deep, pan: p, group: 'body' })
     },
-    parry(e, t) {
+    parry(e, t: number) {
       if (electric(e)) crackle(e, t, true)
       back('heavy', t, ['body'])
       M.play(e.tech ? 'tech' : 'parry', { at: t, db: e.tech ? 1 : 0, rate: near(0.03), pan: pan(e.x) })
@@ -518,7 +552,7 @@ export function createFight(M) {
       })
       if (w.tool === 'steel') M.play('chain', { at: t + 0.03, db: -10, rate: near(0.08), pan: p, group: 'body' })
     },
-    slam(e, t) {
+    slam(e, t: number) {
       const p = pan(e.x) * 0.7,
         db = Math.min(1, (e.power - 1) * 4)
       back('crush', t, ['body'])
@@ -526,14 +560,14 @@ export function createFight(M) {
       M.play('debris', { at: t + 0.32 + M.r() * 0.2, db: 0, rate: near(0.08), pan: p - 0.2, group: 'body' })
       M.play('debris', { at: t + 0.6 + M.r() * 0.35, db: -6, rate: near(0.08), pan: p + 0.25, group: 'body' })
     },
-    wall(e, t) {
+    wall(e, t: number) {
       const p = pan(e.x) * 0.9
       back('crush', t, ['body'])
       M.play('wall', { at: t, rate: near(0.04), pan: p })
       M.play('blow_solid', { at: t, db: -4, rate: 0.85 * near(0.04), pan: p })
       M.play('debris', { at: t + 0.3 + M.r() * 0.2, db: -3, rate: near(0.08), pan: p, group: 'body' })
     },
-    throw(e, t) {
+    throw(e, t: number) {
       const p = pan(e.x)
       back('solid', t)
       M.play('leather', { at: t, db: 1, rate: 0.8 * near(0.05), pan: p })
@@ -612,7 +646,7 @@ export function createFight(M) {
         M.play('throw_blade', { at: t, db: 2, rate: near(0.05), pan: p, to: p + dir * 0.6 })
       }
     },
-    ko(e, t) {
+    ko(_e, t) {
       for (const [s, db] of [
         [0.42, -2],
         [0.8, -6],
@@ -660,7 +694,7 @@ export function createFight(M) {
         pan: pan(e.x),
       })
     },
-    vanish(e, t) {
+    vanish(e, t: number) {
       quiet(e.side, t)
       const p = pan(e.x)
       M.play('flare', { at: t, db: e.hot ? 2 : 0, rate: (e.hot ? 0.92 : 1.12) * near(0.04), pan: p })
@@ -668,13 +702,13 @@ export function createFight(M) {
       M.play('blaze', { at: t + 0.02, db: -7, rate: 1.3 * near(0.05), pan: p, last: 0.7, fall: 0.5 })
       M.play('cloth', { at: t, db: 0, rate: 0.9 * near(0.06), pan: p, group: 'body' })
     },
-    appear(e, t) {
+    appear(e, t: number) {
       const p = pan(e.x),
         s = swings[e.side]
       if (s) {
         s.x = e.x
         const m = known(s, cast[e.side])
-        if (m) {
+        if (m?.gone) {
           s.passed = until(m, m.gone[1])
           air(e.side, t)
         }
@@ -763,7 +797,7 @@ export function createFight(M) {
       M.play('debris', { at: t + 0.02, db: -5, rate: 1.2 * near(0.06), pan: p, last: 0.6, fall: 0.3, group: 'body' })
       M.play('scuff', { at: t, db: 2, rate: 0.66 * near(0.06), pan: p, group: 'body' })
     },
-    petrify(e, t) {
+    petrify(e, t: number) {
       quiet(e.side, t)
       const p = pan(e.x)
       back('solid', t, ['body'])
@@ -783,7 +817,7 @@ export function createFight(M) {
       M.play('block_heavy', { at: t, db: 0, rate: 0.82 * near(0.05), pan: p })
       M.play('debris', { at: t + 0.04, db: -6, rate: 1.35 * near(0.08), pan: p, last: 0.7, fall: 0.4, group: 'body' })
     },
-    crumble(e, t) {
+    crumble(e, t: number) {
       if (e.why === 'old') return
       const p = pan(e.x),
         struck = e.why !== 'time' && e.why !== 'end'
@@ -847,15 +881,12 @@ export function createFight(M) {
         M.play('debris', { at: t, db: -4, rate: 1.4 * near(0.08), pan: p, last: 0.5, fall: 0.3, group: 'body' })
     },
     ui(e, t) {
-      const n =
-        { move: 'ui_move', pick: 'ui_ok', ok: 'ui_ok', yes: 'ui_ok', back: 'ui_back', no: 'ui_no', start: 'ui_start' }[
-          e.name
-        ] || (M.has('ui_' + e.name) ? 'ui_' + e.name : 'ui_move')
+      const n = menuSounds[e.name] || (M.has('ui_' + e.name) ? 'ui_' + e.name : 'ui_move')
       M.play(n, { at: t, group: 'ui', rate: near(0.03) })
     },
-  }
+  } satisfies Handlers
 
-  function steps(m, t, stage) {
+  function steps(m: Match, t: number, stage?: SoundStage) {
     centre += ((m.f[0].x + m.f[1].x) / 2 - centre) * 0.2
     fly(m, t)
     m.f.forEach((f, i) => {
@@ -911,10 +942,9 @@ export function createFight(M) {
     cast,
     pan,
     health,
-    at: (side) => pan(feet[side].x ?? (side ? 1 : -1)),
+    at: (side: number) => pan(feet[side].x ?? (side ? 1 : -1)),
     get centre() {
       return centre
     },
-    grip,
   }
 }

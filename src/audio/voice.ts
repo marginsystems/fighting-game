@@ -1,5 +1,25 @@
-// @ts-nocheck
-const CALLS = {
+import type { Match } from '../sim/match.ts'
+import type { SoundEvent } from './contracts.ts'
+import type { Desk, Handle } from './mixer.ts'
+import type { Fight } from './fight.ts'
+interface Line {
+  h: Handle
+  until: number
+}
+interface Win {
+  side: number
+  who: string
+  t: number
+  at: number
+  name: Handle | null
+}
+interface Announce {
+  wait?: number
+  db?: number
+  gap?: number
+  room?: [hold: number, release: number]
+}
+const CALLS: Record<string, string> = {
   round1: 'call_round1',
   round2: 'call_round2',
   final: 'call_round3',
@@ -19,17 +39,39 @@ const CALLS = {
   extra: 'call_extra',
 }
 
-export function createVoice(M, fight) {
-  const now = [null, null],
+export interface Voice {
+  cry: (side: number, kind: string, t: number, options?: Cry) => Handle | null
+  call: (name: string, t: number, options?: Announce) => Handle | null
+  mute(on: boolean): void
+  names(list: string[], t: number): void
+  posed(t: number): void
+  hear(...[name, e, t]: SoundEvent): void
+  update(m: Match | null, t: number): void
+}
+interface Cry {
+  db?: number
+  odds?: number
+  rank?: number
+  wait?: number
+  still?: number
+  low?: number
+}
+export function createVoice(M: Desk, fight: Fight): Voice {
+  const now: ((Line & { rank: number }) | null)[] = [null, null],
     rest = [0, 0],
     breath = [0, 0]
-  let desk = null,
-    end = null,
-    said = [],
+  let desk: Line | null = null,
+    end: Win | null = null,
+    said: Line[] = [],
     done = false,
     mute = false,
     crown = false
-  function cry(side, kind, t, { db = 0, odds = 1, rank = 1, wait = 0, still = 0.12, low = 0 } = {}) {
+  function cry(
+    side: number,
+    kind: string,
+    t: number,
+    { db = 0, odds = 1, rank = 1, wait = 0, still = 0.12, low = 0 }: Cry = {},
+  ) {
     if (M.r() > odds) return null
     const name = `${fight.cast[side]}_${kind}`
     if (!M.has(name)) return null
@@ -53,7 +95,7 @@ export function createVoice(M, fight) {
     breath[side] = h.end + 1.5
     return h
   }
-  function announce(name, t, { wait = 0, db = 0, gap = 0.1, room = [] } = {}) {
+  function announce(name: string, t: number, { wait = 0, db = 0, gap = 0.1, room }: Announce = {}) {
     const id = CALLS[name] || (M.has('call_' + name) ? 'call_' + name : name)
     if (!M.has(id)) return null
     const at = Math.max(t + wait, desk ? Math.min(desk.until + gap, t + wait + 1.2) : 0)
@@ -67,31 +109,31 @@ export function createVoice(M, fight) {
       ['crowd', -7],
       ['place', -8],
       ['voice', -4],
-    ])
-      M.duck(g, d, at, room[0] ?? Math.max(0.2, (h.word ?? h.end) - at + 0.1), room[1] ?? 0.7, true)
+    ] as const)
+      M.duck(g, d, at, room?.[0] ?? Math.max(0.2, (h.word ?? h.end) - at + 0.1), room?.[1] ?? 0.7, true)
     return h
   }
-  const hush = (side, t) => {
+  const hush = (side: number, t: number) => {
     const o = now[side]
     if (o && t < o.until) M.stop(o.h, t, 0.05)
     now[side] = null
     rest[side] = 0
   }
-  const drop = (t) => {
+  const drop = (t: number) => {
     hush(0, t)
     hush(1, t)
     for (const l of said) if (t < l.until) M.stop(l.h, t, 0.05)
-    if (said.includes(desk)) desk = null
+    if (desk && said.includes(desk)) desk = null
     said = []
     end = null
   }
   return {
     cry,
     call: announce,
-    mute(on) {
+    mute(on: boolean) {
       mute = on
     },
-    names(list, t) {
+    names(list: string[], t: number) {
       drop(t)
       let at = t
       for (const n of list) {
@@ -104,23 +146,23 @@ export function createVoice(M, fight) {
       }
       M.duck('music', -6, t, 1.7, 0.8, true)
     },
-    posed(t) {
+    posed(t: number) {
       if (!end) return
       const { side, who, name, t: began } = end
       let at = end.at
       end = null
       hush(side, t)
-      if (who === 'mako' && at && name?.at > t) {
+      if (who === 'mako' && at && name && name.at > t) {
         M.stop(name, t, 0.02)
         said = said.filter((l) => l.h !== name)
         if (desk?.h === name) desk = null
         at = 3
         announce(`${who}wins`, began, { wait: 0.3 + at })
       }
-      cry(side, 'win', began, { wait: Math.max(2.1 + at, { sable: 3.2, mako: 4.1 }[who] || 0), rank: 2 })
+      cry(side, 'win', began, { wait: Math.max(2.1 + at, who === 'sable' ? 3.2 : who === 'mako' ? 4.1 : 0), rank: 2 })
     },
-    hear(name, e, t) {
-      const call = (...a) => (mute ? null : announce(...a))
+    hear(...[name, e, t]: SoundEvent) {
+      const call = (...a: Parameters<typeof announce>) => (mute ? null : announce(...a))
       switch (name) {
         case 'round':
           done = false
@@ -178,7 +220,7 @@ export function createVoice(M, fight) {
         case 'ko':
           done = true
           for (const s of e.fallen || [e.side])
-            if (now[s] !== undefined && !(now[s]?.rank >= 6)) cry(s, 'ko', t, { rank: 6, wait: 0.05 })
+            if (now[s] !== undefined && (now[s]?.rank ?? 0) < 6) cry(s, 'ko', t, { rank: 6, wait: 0.05 })
           if (e.double) call('double', t, { wait: 0.95 })
           else if (!e.match || !crown) call('ko', t, { wait: 0.95 })
           break
@@ -205,10 +247,10 @@ export function createVoice(M, fight) {
         }
       }
     },
-    update(m, t) {
+    update(m: Match | null, t: number) {
       if (m) crown = !!m.finishers
       if (!m || m.phase !== 'fight') return
-      m.f.forEach((f, i) => {
+      m.f.forEach((f, i: number) => {
         const left = f.hp / (f.max || 1)
         if (left < 0.55 && f.free && t > breath[i]) {
           cry(i, 'breath', t, { rank: 0, db: -9 + (1 - left) * 6 })

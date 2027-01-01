@@ -4,6 +4,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/audio/bank.ts
 
+- Treat the response as untrusted until the file records and cue timing arrays have passed `validIndex`. A malformed optional arena bank falls back to the base bank.
+
 - Loads the packed sounds: a few files, all at once, each tried again when a connection breaks. bank.json says where every sound lies.
 - `loadBank`: rate: samples a second the sounds are kept at. small: for phones, music, beds and voices take half the memory, blows two thirds, what surrounds the fight is mixed into one channel, and one file is decoded after the other, so there is never room needed for all of them at once from: a bank that is there already. The files both of them have are taken from it and not loaded again also: the list of an arena with sounds of its own. A name that is in both comes from there, and what it has under `without` is not loaded at all. If it cannot be read, the arena sounds like the first one
 - `loadBank.decoder`: an offline context may decode before the first click, and brings the sound to its own rate
@@ -175,7 +177,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - Writes down what the page plays while somebody films it picture by picture. The clock is the time the game counts, so it does not matter how long a picture takes, and it works with ?muted too: await sound.record({ seconds: 120 }); film(60 * 40); const wav = await sound.recorded() seconds: the longest it can become. without: groups that stay silent (music, call, crowd ...), only: groups that are heard
 - `createRecord.done`: as long as the pictures, `tail` seconds longer if the hall may ring on. wav: false gives the AudioBuffer
 
-## src/audio/render.ts
+## dev/audio/render.ts
 
 - Writes the sound of a whole match into a wav file, in step with the pictures: for the trailer and for checking.
 - `renderSound`: runs `play(show, M)` against a silent film of `seconds` and returns the sound as an AudioBuffer
@@ -219,7 +221,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - a word in the same picture as the start belongs to the scene
 - `createScene.update`: a super follows the clock of the rules, so slow motion moves its sounds too. Without a match the event may bring one: seconds in, steps out. A finisher has a clock of its own
 
-## src/audio/silent.ts
+## dev/audio/silent.ts
 
 - A match without a picture, for sound that is written into a file: the real rules, the real scenes with their own pace and cues, two bodies nobody draws.
 - `hammer`: the steam hammer runs by itself and always the same way, so its blows come when they come in the picture. Node cannot read its numbers without help

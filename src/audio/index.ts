@@ -1,4 +1,10 @@
-// @ts-nocheck
+import type { Events } from '../events.ts'
+import type { Mixer } from './mixer.ts'
+import type { StageSound } from './conductor.ts'
+import type { Recording, RecordOptions, OutputOptions } from './record.ts'
+import type { Match } from '../sim/match.ts'
+import type { SoundStage } from './place.ts'
+import type { Bank } from './bank.ts'
 import { loadBank } from './bank.ts'
 import { createMixer } from './mixer.ts'
 import { createStageSound } from './conductor.ts'
@@ -9,20 +15,25 @@ import { activeStage } from '../stage/choice.ts'
 
 const env = import.meta.env || {},
   HOME = () => new URL((env.BASE_URL || './') + 'audio/', document.baseURI).href
-const held = {},
+type BankLoad = Promise<Bank>
+interface LoadOptions {
+  small?: boolean
+  onProgress?: (progress: number) => void
+}
+const held: Partial<Record<number, BankLoad | null>> = {},
   touched = () => matchMedia('(pointer: coarse)').matches,
-  listOf = (arena) => (arena === 'shrine' ? 'shrine.json' : null)
-let also = listOf(activeStage())
-export const load = ({ small = touched(), onProgress } = {}) => {
-  const mine = (held[small] ||= loadBank({ base: HOME(), also, small, onProgress }).catch((e) => {
-    if (held[small] === mine) delete held[small]
+  listOf = (arena: string) => (arena === 'shrine' ? 'shrine.json' : null)
+let also = listOf(activeStage() ?? 'foundry')
+export const load = ({ small = touched(), onProgress }: LoadOptions = {}): BankLoad => {
+  const mine: BankLoad = (held[Number(small)] ||= loadBank({ base: HOME(), also, small, onProgress }).catch((e) => {
+    if (held[Number(small)] === mine) delete held[Number(small)]
     throw e
   }))
   return mine
 }
-const other = (arena, small = touched()) => {
+const other = (arena: string, small = touched()) => {
   const next = listOf(arena),
-    was = held[small]
+    was = held[Number(small)]
   return next === also
     ? load({ small })
     : Promise.resolve(was)
@@ -40,23 +51,43 @@ if (page) {
   else heard.wakers.add(ahead)
 }
 
-export function createAudio(events, { muted = false } = {}) {
-  const volumes = {},
-    wish = { song: undefined }
-  let next = null,
-    ctx = null,
-    bank = null,
-    M = null,
-    show = null,
+export interface Audio {
+  readonly muted: boolean
+  readonly ready: Promise<void>
+  readonly context: AudioContext | null
+  readonly mixer: Mixer | null
+  wake(): void
+  setMuted(on: boolean): void
+  volume(kind: string, amount: number): void
+  music(name?: string | null): void
+  pause(on?: boolean): void
+  say(name: string): void
+  duck(amount?: number, seconds?: number): void
+  slow(k: number): void
+  update(match: Match | null, real: number, stage?: SoundStage): void
+  ahead(id: string): void
+  arena(id: string): Promise<void>
+  record(options?: RecordOptions): Promise<void>
+  recorded(options?: OutputOptions): Promise<AudioBuffer | ArrayBuffer | undefined>
+}
+
+export function createAudio(events: Events, { muted = false }: { muted?: boolean } = {}): Audio {
+  const volumes: Record<string, number> = {},
+    wish: { song?: string | null } = {}
+  let next: { id: string; bank: BankLoad } | null = null,
+    ctx: AudioContext | null = null,
+    bank: BankLoad | null = null,
+    M: Mixer | null = null,
+    show: StageSound | null = null,
     woken = false,
     fed = -1e9,
     told = false,
     building = false,
     still = false,
-    off = 0,
-    film = null
-  const fetchAll = () => {
-      const mine = (bank ||= load().catch((e) => {
+    off: ReturnType<typeof setTimeout> | undefined,
+    film: Recording | null = null
+  const fetchAll = (): BankLoad => {
+      const mine: BankLoad = (bank ||= load().catch((e) => {
         if (bank === mine) bank = null
         console.warn('sound could not be loaded', e)
         throw e
@@ -78,7 +109,7 @@ export function createAudio(events, { muted = false } = {}) {
     heard.wakers.add(() => {
       if (woken) A.wake()
     })
-  const safe = (fn) => {
+  const safe = (fn: () => void) => {
     try {
       return fn()
     } catch (e) {
@@ -88,10 +119,18 @@ export function createAudio(events, { muted = false } = {}) {
       }
     }
   }
-  const tape = (fn) => {
-    if (film) safe(() => fn(film.show, film.t))
+  type Play = (show: StageSound, at: number) => void
+  const tape = (fn: Play) => {
+    const recording = film
+    if (recording) safe(() => fn(recording.show, recording.t))
   }
-  const build = (b) => {
+  const live = (fn: Play) => {
+    const output = show,
+      audio = ctx
+    if (output && audio) safe(() => fn(output, audio.currentTime))
+  }
+  const build = (b: Bank) => {
+    if (!ctx) return
     M = createMixer(ctx, b, { seed: (Date.now() & 0xffff) | 1 })
     show = createStageSound(M)
     for (const [k, v] of Object.entries(volumes)) M.volume(k, v)
@@ -104,7 +143,7 @@ export function createAudio(events, { muted = false } = {}) {
     }, 600)
   }
 
-  const A = {
+  const A: Audio = {
     get muted() {
       return muted
     },
@@ -145,6 +184,7 @@ export function createAudio(events, { muted = false } = {}) {
           .finally(() => {
             building = false
           })
+          .catch((error: unknown) => console.warn('sound', error))
       }
       if (ctx.state !== 'running') ctx.resume()?.catch?.(() => {})
     },
@@ -155,16 +195,19 @@ export function createAudio(events, { muted = false } = {}) {
       if (!muted) {
         if (woken) A.wake()
         else if (!waits()) fetchAll().catch(() => {})
-      } else if (ctx) off = setTimeout(() => ctx.suspend(), 120)
+      } else if (ctx)
+        off = setTimeout(() => {
+          ctx?.suspend()?.catch(() => {})
+        }, 120)
     },
-    volume(kind, amount) {
+    volume(kind: string, amount: number) {
       volumes[kind] = amount
       if (M) M.volume(kind, amount)
     },
     music(name) {
-      wish.song = name || null
-      if (show) safe(() => show.song(wish.song, ctx.currentTime))
-      tape((s, t) => s.song(wish.song, t))
+      const song = (wish.song = name || null)
+      live((s, t) => s.song(song, t))
+      tape((s, t) => s.song(song, t))
     },
     pause(on = true) {
       if (M && still !== !!on) {
@@ -172,34 +215,34 @@ export function createAudio(events, { muted = false } = {}) {
         M.still(still)
       }
     },
-    say(name) {
-      if (show) safe(() => show.say(name, ctx.currentTime))
+    say(name: string) {
+      live((s, t) => s.say(name, t))
       tape((s, t) => s.say(name, t))
     },
     duck(amount = 0.5, seconds = 0.5) {
-      if (M)
+      if (M && ctx)
         for (const g of ['music', 'place', 'crowd', 'body', 'hits'])
           M.duck(g, -22 * amount, ctx.currentTime, seconds, 0.4)
     },
-    slow(k) {
-      if (show) safe(() => show.slow(k, ctx.currentTime))
+    slow(k: number) {
+      live((s, t) => s.slow(k, t))
       tape((s, t) => s.slow(k, t))
     },
     update(match, real, stage) {
       fed = performance.now()
-      if (show && ctx.state === 'running') safe(() => show.update(match, ctx.currentTime, stage))
+      if (show && ctx?.state === 'running') live((s, t) => s.update(match, t, stage))
       if (film) {
         film.t += real || 0
         tape((s, t) => s.update(match, t, stage))
       }
     },
-    ahead(id) {
+    ahead(id: string) {
       next = null
       if (!bank) return
       const mine = (next = { id, bank: other(id) })
       mine.bank.catch(() => {})
     },
-    async arena(id) {
+    async arena(id: string) {
       const mine = next?.id === id ? next.bank : bank && other(id),
         small = touched(),
         old = bank,
@@ -207,30 +250,31 @@ export function createAudio(events, { muted = false } = {}) {
       next = null
       also = listOf(id)
       if (!mine) {
-        delete held[small]
+        delete held[Number(small)]
         return
       }
-      held[small] = bank = mine
+      held[Number(small)] = bank = mine
       try {
         const b = await mine
         if (bank !== mine || !M) return
-        safe(() => {
-          M.swap(b)
-          show.arena(ctx.currentTime)
+        const mixer = M
+        live((s, t) => {
+          mixer.swap(b)
+          s.arena(t)
         })
       } catch (e) {
         console.warn('the sounds of this arena do not come', e)
         if (bank !== mine) return
-        held[small] = bank = old
+        held[Number(small)] = bank = old
         also = had
-        if (M) safe(() => show.arena(ctx.currentTime))
+        if (M) live((s, t) => s.arena(t))
       }
     },
     async record(o) {
       const f = createRecord(await load({ small: false }), o)
       f.show.start(0)
       if (wish.song !== undefined) f.show.song(wish.song, 0)
-      f.show.update(window.game?.match, 0, window.world?.stage)
+      f.show.update(window.game?.current ?? null, 0, window.world?.stage)
       film = f
     },
     async recorded(o) {
@@ -243,38 +287,40 @@ export function createAudio(events, { muted = false } = {}) {
   const early = () => wish.song === undefined && !!window.game?.flow
   events?.on('*', (data, name) => {
     if (early()) return
-    if (show && ctx.state === 'running') safe(() => show.hear(name, data, ctx.currentTime))
+    if (show && ctx?.state === 'running') live((s, t) => s.hear(name, data, t))
     tape((s, t) => s.hear(name, data, t))
   })
   for (const n of ['pointerup', 'touchend', 'click', 'keydown'])
     addEventListener(
       n,
       () => {
-        if (!M || ctx.state !== 'running') A.wake()
+        if (!M || ctx?.state !== 'running') A.wake()
       },
       { passive: true, capture: true },
     )
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return
-    if (document.hidden) ctx.suspend()
+    if (document.hidden) ctx.suspend()?.catch(() => {})
     else if (!muted) ctx.resume()?.catch?.(() => {})
   })
-  addEventListener('pagehide', () => ctx?.suspend())
+  addEventListener('pagehide', () => {
+    ctx?.suspend()?.catch(() => {})
+  })
   const menus = createMenus(globalThis.document?.getElementById('ui'), (what, d) => {
-    if (show && ctx.state === 'running') safe(() => show.menu(what, d, ctx.currentTime))
+    if (show && ctx?.state === 'running') live((s, t) => s.menu(what, d, t))
     tape((s, t) => s.menu(what, d, t))
   })
   const follow = () => {
     requestAnimationFrame(follow)
     safe(() => menus.update())
     if (early()) return
-    if (show && ctx.state === 'running')
-      safe(() => {
-        show.music.idle(window.game?.match, ctx.currentTime)
+    if (show && ctx?.state === 'running')
+      live((s, t) => {
+        s.music.idle(window.game?.current ?? null, t)
         if (window.game) A.pause(window.game.paused)
       })
-    if (show && performance.now() - fed > 400 && ctx.state === 'running')
-      safe(() => show.update(window.game?.paused ? null : window.game?.match, ctx.currentTime, window.world?.stage))
+    if (show && performance.now() - fed > 400 && ctx?.state === 'running')
+      live((s, t) => s.update(window.game?.paused ? null : (window.game?.current ?? null), t, window.world?.stage))
   }
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(follow)
   return A

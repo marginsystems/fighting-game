@@ -1,11 +1,10 @@
-// @ts-nocheck
-const str = (s) => [...s].map((c) => c.charCodeAt(0))
+const str = (s: string) => [...s].map((c) => c.charCodeAt(0))
 
-export function toCaf(raw) {
+export function toCaf(raw: ArrayBuffer): ArrayBuffer {
   const b = new Uint8Array(raw),
-    packets = []
-  let head = null
-  const id = (p) => {
+    packets: Uint8Array[] = []
+  const codec: { head?: Uint8Array } = {}
+  const id = (p: number) => {
     let n = 1,
       m = 128
     while (n < 5 && !(b[p] & m)) {
@@ -16,7 +15,7 @@ export function toCaf(raw) {
     for (let i = 0; i < n; i++) v = v * 256 + b[p + i]
     return [v, n]
   }
-  const size = (p) => {
+  const size = (p: number) => {
     let n = 1,
       m = 128
     while (n < 9 && !(b[p] & m)) {
@@ -31,14 +30,14 @@ export function toCaf(raw) {
     }
     return [open ? Infinity : v, n]
   }
-  const walk = (p, end) => {
+  const walk = (p: number, end: number) => {
     while (p < end) {
       const [k, a] = id(p),
         [len, c] = size(p + a),
         at = p + a + c,
         stop = Math.min(end, at + len)
       if ([0x18538067, 0x1654ae6b, 0xae, 0x1f43b675, 0xa0].includes(k)) walk(at, stop)
-      else if (k === 0x63a2) head = b.subarray(at, stop)
+      else if (k === 0x63a2) codec.head = b.subarray(at, stop)
       else if (k === 0xa3 || k === 0xa1) {
         const [, n] = size(at)
         packets.push(b.subarray(at + n + 3, stop))
@@ -47,11 +46,12 @@ export function toCaf(raw) {
     }
   }
   walk(0, b.length)
+  const { head } = codec
   if (!head || !packets.length) throw new Error('no Opus in this file')
   const channels = head[9],
     skip = head[10] + head[11] * 256,
     frame = 960,
-    lens = []
+    lens: number[] = []
   for (const p of packets) {
     const n = p.length
     let k = 4
@@ -63,19 +63,19 @@ export function toCaf(raw) {
     out = new Uint8Array(8 + 12 + 32 + 12 + 24 + lens.length + 12 + 4 + data),
     v = new DataView(out.buffer)
   let p = 0
-  const text = (s) => {
+  const text = (s: string) => {
       out.set(str(s), p)
       p += 4
     },
-    u16 = (x) => {
+    u16 = (x: number) => {
       v.setUint16(p, x)
       p += 2
     },
-    u32 = (x) => {
+    u32 = (x: number) => {
       v.setUint32(p, x)
       p += 4
     },
-    long = (x) => {
+    long = (x: number) => {
       v.setBigInt64(p, BigInt(x))
       p += 8
     }
