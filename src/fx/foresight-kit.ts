@@ -2,7 +2,7 @@ import type { Effects } from './context.ts'
 import type { Chance } from '../math.ts'
 import { chance } from '../math.ts'
 import { Glass, sparing } from './foresight-glass.ts'
-import { Motes, MOTE, GLINT, CRACK, SPIKE, HAZE } from './foresight-motes.ts'
+import { Motes, MOTE, GLINT, CRACK, SPIKE, HAZE, BLADE } from './foresight-motes.ts'
 import { FREE, type Bit, type Bits } from './foresight-bits.ts'
 
 export const PLATINUM = [1, 0.93, 0.82],
@@ -35,7 +35,7 @@ interface Throw {
   form: number
 }
 
-const MIX = [0, 1, 2, 4, 5, 1, 0, 2, 3, 4, 5, 2]
+const MIX = [0, 1, 2, 4, 5, 1, 0, 2, 5, 4, 5, 2]
 
 const BASE: Throw = {
   n: 20,
@@ -110,31 +110,40 @@ function kit(ctx: Effects) {
     b.dy = Math.sin(a)
     b.dz = dz
     const fit = room(x, b.dx, o.reach * k + o.from + 0.01)
+    let depth = dz
     if (fit < 1) {
-      b.dy += (1 - fit) * (r() < 0.7 ? 0.6 + r() : -0.5)
-      b.dx *= 0.3 + fit * 0.7
+      const side = Math.sign(b.dx),
+        pickd = r(),
+        up = pickd < 0.35 ? 0.8 + r() * 0.7 : pickd < 0.75 ? 0.05 + r() * 0.7 : -0.25 - r() * 0.6,
+        turn = 1 - fit * 0.6,
+        nx = side * Math.cos(up),
+        ny = Math.sin(up)
+      b.dx += (nx - b.dx) * turn
+      b.dy += (ny - b.dy) * turn
+      depth = dz - (1 - fit) * (0.3 + r() * 0.9)
+      b.dz = depth
     }
-    const f = o.from * (0.3 + r()) * fit
+    const f = o.from * (0.3 + r()) * (0.5 + 0.5 * fit)
     b.x = x + b.dx * f
     b.y = Math.max(0.03, y + b.dy * f)
-    b.z = z + dz * f
+    b.z = z + depth * f
     b.ox = x
     b.oy = y
     b.oz = z
     b.vx = b.dx
     b.vy = b.dy
-    b.vz = dz
-    const v = o.kick * (0.4 + r() * 0.9) * (0.6 + k * 0.5)
+    b.vz = depth
+    const v = o.kick * (0.4 + r() * 0.9) * (0.6 + k * 0.5) * (0.5 + 0.5 * fit)
     b.kx = b.dx * v
     b.ky = b.dy * v
-    b.kz = dz * v
+    b.kz = depth * v
     b.drop = o.drop
     b.wait = o.wait * r() + o.late
     b.quick = o.quick
     b.free = o.free || mood.free
     b.heat = o.heat * (0.75 + r() * 0.3)
     b.keep = o.keep * (0.7 + r() * 0.6)
-    return k * (0.7 + 0.3 * fit)
+    return fit < 1 ? (0.5 + 0.65 * r()) * (0.75 + 0.25 * fit) : k
   }
   function launch(bits: Bits, b: Bit, k: number) {
     const hold = o.hold > 0 ? o.hold * (o.tag ? 1 : 0.7 + r() * 0.6) : 0
@@ -181,8 +190,8 @@ function kit(ctx: Effects) {
     b.wide /= Math.sqrt(stretch)
     b.size *= Math.sqrt(stretch)
     const tone = r()
-    b.glass = tone < 0.65 ? 0.8 + r() * 0.2 : tone < 0.85 ? 0.5 + r() * 0.2 : 0.15 + r() * 0.15
-    const lean = 0.35 + r() * 0.7
+    b.glass = tone < 0.8 ? 0.85 + r() * 0.15 : 0.45 + r() * 0.25
+    const lean = 0.25 + r() * 0.65
     b.turn = (r() < 0.5 ? lean : -lean) + (r() < 0.5 ? 0 : 3.14)
     b.spin = (r() < 0.5 ? -1 : 1) * (2.5 + r() * 6)
     b.tilt = (r() < 0.5 ? -1 : 1) * (0.15 + r() * 0.55)
@@ -203,11 +212,17 @@ function kit(ctx: Effects) {
     form = -1,
     drag = 13,
   ): Bit {
-    if (mood.edge && Math.abs(tx) > mood.edge - 0.5) {
+    if (mood.edge && Math.abs(tx) > mood.edge - 0.6) {
       const side = Math.sign(tx),
-        over = Math.abs(tx) - (mood.edge - 0.5)
-      tx = side * (mood.edge - 0.5 + over * 0.3) - side * over * r() * 0.8
-      ty += over * (0.4 + r() * 0.8)
+        over = Math.abs(tx) - (mood.edge - 0.6)
+      if (r() < 0.6) {
+        tx = side * (mood.edge - 0.6) - side * (over * 0.5 + r() * 1.2)
+        ty = 1.7 + r() * 0.3
+      } else {
+        tx = side * (mood.edge - 0.5 - r() * 0.6)
+        ty = 0.3 + r() * 0.6
+      }
+      tz -= r() * 0.5
     }
     ty = Math.max(ty, size + 0.05)
     const dx = tx - x,
@@ -234,7 +249,7 @@ function kit(ctx: Effects) {
   }
   function shards(x: number, y: number, z: number, p: Partial<Throw>) {
     aim(p)
-    const count = some(o.n * 0.36),
+    const count = some(o.n * 0.36 * (0.8 + 0.2 * room(x, Math.cos(o.a), o.reach + o.from + 0.01))),
       first = (r() * 6) | 0
     for (let i = 0; i < count; i++) {
       const big = i === 0 ? 0.8 + r() * 0.2 : i < count * 0.35 ? 0.4 + r() * 0.35 : r() * 0.35,
@@ -374,6 +389,49 @@ function kit(ctx: Effects) {
       )
       b.wait = r() * 0.03
     }
+  }
+  function blade(x: number, y: number, z: number, a: number, len: number, w: number, life: number, power = 1): Bit {
+    const c = Math.cos(a),
+      s = Math.sin(a),
+      l = len * room(x, c, len),
+      b = M.add(x, Math.max(y, 0.04), z, 0, 0, 0, w, life)
+    b.kind = BLADE
+    b.dx = c * l
+    b.dy = Math.max(s * l, 0.04 - b.y)
+    b.dz = 0
+    b.drop = 0
+    b.heat = 1.1
+    b.keep = 0.7
+    b.power = power
+    b.grow = 0.04
+    b.fade = 0.6
+    b.free = 1
+    return b
+  }
+  function snap(x: number, y: number, z: number, a: number, spread: number, n: number, len: number, k = 1) {
+    const count = some(n),
+      lean = bell() * spread * 0.4
+    for (let i = 0; i < count; i++) {
+      const u = count > 1 ? (i + r()) / count - 0.5 : 0,
+        t = a + lean + u * 2 * spread + bell() * spread * 0.5,
+        main = i % 3 === 1,
+        l = len * (main ? 0.75 + r() * 0.3 : 0.3 + r() * 0.35) * (1 - Math.abs(u) * 0.6),
+        f = len * (0.1 + r() * (main ? 0.1 : 0.3))
+      const b = blade(
+        x + Math.cos(t) * f,
+        y + Math.sin(t) * f,
+        z,
+        t,
+        l,
+        (main ? 0.03 : 0.015 + r() * 0.01) * k,
+        (main ? 0.15 : 0.1) + r() * 0.05,
+        main ? 1.0 : 0.8,
+      )
+      b.heat = main ? 1.2 : 0.9 + r() * 0.2
+    }
+    const g = glint(x, y, z + 0.05, len * 0.8, 0.12, 1.1, a + 0.25)
+    g.grow = 0.012
+    g.free = 1
   }
   function glint(x: number, y: number, z: number, size: number, life: number, power = 1, turn = 0): Bit {
     const b = M.add(x, y, z, 0, 0, 0, size, life)
@@ -549,6 +607,8 @@ function kit(ctx: Effects) {
     streak,
     spikes,
     glint,
+    blade,
+    snap,
     haze,
     crack,
     web,

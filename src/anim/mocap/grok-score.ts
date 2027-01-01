@@ -1,5 +1,25 @@
-import type { Score } from './types.ts'
+import type { Cue, Score } from './types.ts'
 import { BASE } from './base-score.ts'
+
+const JUMP: Cue = {
+  take: 'g_jump',
+  keys: [
+    [0, 20.5],
+    [2.4, 22.1],
+    [7, 23.5],
+    [50, 32.5],
+    [100, 41.7],
+  ],
+  how: 'air',
+  rise: [
+    [0, -0.2],
+    [3, -0.19],
+    [12, -0.12],
+    [50, 0],
+    [80, 0],
+    [100, -0.09],
+  ],
+}
 
 export const GROK_SCORE: Score = {
   ...BASE.mako,
@@ -24,8 +44,75 @@ export const GROK_SCORE: Score = {
     stay: [70, 104],
   },
   idle: { take: 'g_idle', loop: true },
-  walkF: { take: 'g_walk', loop: true, go: true },
-  walkB: { take: 'g_back', loop: true, go: true },
+  squat: {
+    take: 'g_jump',
+    keys: [
+      [0, 19],
+      [2, 18],
+      [4, 21.5],
+    ],
+  },
+  jumpN: JUMP,
+  jumpB: JUMP,
+  jumpF: { ...JUMP, take: 'g_jumpf' },
+  land: {
+    take: 'g_jump',
+    keys: [
+      [0, 41.7],
+      [3, 44],
+      [8, 50],
+      [16, 64],
+    ],
+  },
+  landHard: {
+    take: 'g_slam',
+    keys: [
+      [0, 0],
+      [5, 4],
+      [12, 9],
+      [26, 25],
+    ],
+    blend: 6,
+  },
+  reach: {
+    take: 'g_jump',
+    keys: [
+      [0, 34],
+      [9, 41.7],
+    ],
+    how: 'air',
+    rise: [
+      [0, 0],
+      [5, -0.02],
+      [9, -0.09],
+    ],
+  },
+  jA: {
+    take: 'g_airknee',
+    go: true,
+    keys: [
+      [0, 19],
+      [7, 25],
+      [13, 28],
+      [34, 40],
+    ],
+    how: 'air',
+    strikes: ['RightLeg', 'RightUpLeg'],
+  },
+  jB: {
+    take: 'g_airkick',
+    go: true,
+    keys: [
+      [0, 5],
+      [10, 12],
+      [16, 14],
+      [38, 21],
+    ],
+    how: 'air',
+    strikes: ['LeftFoot', 'LeftLeg'],
+  },
+  walkF: { take: 'g_walk', loop: true, go: true, gait: [0.66, 0] },
+  walkB: { take: 'g_back', loop: true, go: true, gait: [0.66, 0] },
   dash: {
     take: 'g_dash',
     go: true,
@@ -164,7 +251,9 @@ export const GROK_SCORE: Score = {
     take: 'g_axe',
     go: true,
     keys: [
-      [0, 4],
+      [0, 7],
+      [6, 13.5],
+      [16, 20.5],
       [22, 25],
       [26, 27.5],
       [50, 42],

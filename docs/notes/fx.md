@@ -666,3 +666,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/fx/foresight-glass.ts
 
 - `TURN`: the mirror in the shards turns half a radian a second, so `uNow` starts again after one whole turn and nothing jumps. The shaking of shards and motes runs on a clock that never starts again.
+
+## src/fx/foresight-bits.ts
+
+- `Bits.step`: each shard meets the wall up to half a metre earlier than the next and bounces its own way, so that bursts in a corner do not pile up in one line.

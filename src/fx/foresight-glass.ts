@@ -70,29 +70,30 @@ vec3 build(float id, float ring, float kind, float s) {
   if (kind < .5) {
     vec2 A = vec2(1.05, -.3 + .5 * a), B = vec2(-.2 + .5 * b, .8 + .2 * c), C = vec2(-1., .3 + .5 * d), D = vec2(-.6 + .6 * e, -.9);
     p[0] = A; p[1] = mix(A, B, .7) + vec2(.05, .06); p[2] = B; p[3] = C; p[4] = mix(C, D, .75) - vec2(.08, .04); p[5] = D;
-    inset = vec2(.9, .86); wall = .1; top = .14; slope = .05 * (a - .5); lean = vec2(b - .5, c - .5) * .12;
+    inset = vec2(.94, .92); wall = .08; top = .1; slope = .02 * (a - .5); lean = vec2(b - .5, c - .5) * .06;
   } else if (kind < 1.5) {
-    p[0] = vec2(1.15, (a - .5) * .3); p[1] = vec2(.3 + .25 * b, .8 + .2 * c); p[2] = vec2(-.55 - .2 * d, .7 + .25 * e);
-    p[3] = vec2(-.75 - .3 * a, .1 + (c - .5) * .7); p[4] = vec2(-.85 + .4 * e, -.6 - .35 * b); p[5] = vec2(.25 + .3 * d, -.8 - .2 * a);
-    inset = vec2(.6, .22); wall = .08; top = .28; lean = vec2(-.12, (e - .5) * .2); lift = .03;
+    vec2 A = vec2(1.2, (a - .5) * .5), B = vec2(-.5 - .4 * b, .7 + .3 * c), C = vec2(-.9 + .5 * d, -.8 - .2 * e);
+    p[0] = A; p[1] = mix(A, B, .6) + vec2(.02, .08); p[2] = B; p[3] = mix(B, C, .4) - vec2(.15 * e, 0.);
+    p[4] = C; p[5] = mix(C, A, .5) - vec2(0., .06);
+    inset = vec2(.93, .9); wall = .1; top = .13; taper = .3;
   } else if (kind < 2.5) {
     p[0] = vec2(1.1, -.4 + .5 * a); p[1] = vec2(.6 + .2 * b, .05 + .3 * a); p[2] = vec2(-.15 + .2 * c, .6 + .2 * d);
     p[3] = vec2(-.85, .85 + .15 * e); p[4] = vec2(-1. + .25 * d, -.45 - .35 * b); p[5] = vec2(.1 + .2 * e, -.65 - .1 * c);
-    inset = vec2(.88, .82); wall = .12; top = .2; taper = .8; lean = vec2(-.15, 0.);
+    inset = vec2(.93, .9); wall = .12; top = .15; taper = .7; lean = vec2(-.05, 0.);
   } else if (kind < 3.5) {
     p[0] = vec2(1.05, .0 + .35 * b); p[1] = vec2(.3 + .3 * c, .7 + .3 * d); p[2] = vec2(-.4 - .3 * e, .6 + .35 * a);
     p[3] = vec2(-1., .2 - .4 * c); p[4] = vec2(-.4 - .25 * d, -.7 - .3 * e); p[5] = vec2(.35 + .3 * a, -.65 - .3 * c);
-    inset = vec2(.5 + .2 * b, .45 + .2 * d); wall = .12; top = .36; lift = .12 * e; slope = .14 * (c - .5); rough = .08;
-    lean = vec2(a - .5, e - .5) * .35;
+    inset = vec2(.8, .78); wall = .14; top = .22; lift = .05 * e; slope = .08 * (c - .5); rough = .04;
+    lean = vec2(a - .5, e - .5) * .15;
   } else if (kind < 4.5) {
     p[0] = vec2(1.15, .1 + .3 * a); p[1] = vec2(.4 + .2 * b, .7 + .3 * c); p[2] = vec2(-.3 - .2 * d, .75 + .25 * e);
     p[3] = vec2(-1.05, .3 + .4 * b); p[4] = vec2(-.7 - .2 * c, -.5 - .3 * d); p[5] = vec2(.2 + .3 * e, -.35 - .3 * a);
-    inset = vec2(.7, .3); wall = .05; top = .18; taper = .5; lift = .04; lean = vec2(-.1, .1);
+    inset = vec2(.9, .8); wall = .08; top = .12; taper = .5; lean = vec2(-.05, .03);
   } else {
     vec2 A = vec2(1.05, -.2 + .5 * a), B = vec2(-.5 - .4 * b, .9), C = vec2(-.9 + .5 * c, -.9 + .2 * d);
     p[0] = A; p[1] = mix(A, B, .55) + vec2(.06, .1 + .12 * e); p[2] = B; p[3] = mix(B, C, .3) - vec2(.1, 0.);
     p[4] = C; p[5] = mix(C, A, .45) + vec2(.05, -.08 - .12 * b);
-    inset = vec2(.9, .88); wall = .09; top = .12; taper = .3; slope = .04;
+    inset = vec2(.94, .92); wall = .08; top = .1; taper = .3; slope = .02;
   }
   vec2 mid = (p[0] + p[1] + p[2] + p[3] + p[4] + p[5]) / 6.;
   float sgn = ring < 1.5 || (ring > 3.5 && ring < 4.5) ? 1. : -1.;
@@ -152,79 +153,76 @@ float box(vec3 d, vec3 at, vec2 size, float soft) {
 vec3 hall(vec3 d, float turn) {
   float ct = cos(turn), st = sin(turn);
   d = vec3(d.x * ct - d.z * st, d.y, d.x * st + d.z * ct);
-  vec3 c = mix(vec3(.01, .009, .008), vec3(.09, .088, .085), smoothstep(-.1, 1., d.y));
-  c += PLAT * box(d, normalize(vec3(-.35, .9, .25)), vec2(.45, .22), .04) * 2.2;
-  c += PLAT * box(d, normalize(vec3(.85, .25, .45)), vec2(.09, .7), .03) * 2.0;
-  c += PLAT * box(d, normalize(vec3(-.8, .15, .55)), vec2(.12, .55), .04) * 1.3;
-  c += PLAT * box(d, normalize(vec3(.2, .35, -.9)), vec2(.6, .1), .04) * 1.8;
-  c += PLAT * box(d, normalize(vec3(-.5, .45, -.75)), vec2(.12, .5), .04) * 1.5;
-  c += PLAT * box(d, normalize(vec3(.1, .2, 1.)), vec2(.5, .08), .04) * 1.2;
-  c += GOLD * box(d, normalize(vec3(.4, -.45, -.8)), vec2(.55, .2), .1) * 1.1;
-  c += GOLD * box(d, normalize(vec3(-.6, -.5, .6)), vec2(.4, .18), .1) * .8;
+  vec3 c = mix(vec3(.0), vec3(.05, .05, .05), smoothstep(0., 1., d.y));
+  c += PLAT * box(d, normalize(vec3(-.35, .9, .25)), vec2(.45, .12), .02) * 1.8;
+  c += PLAT * box(d, normalize(vec3(.85, .25, .45)), vec2(.05, .7), .015) * 2.2;
+  c += PLAT * box(d, normalize(vec3(-.8, .15, .55)), vec2(.06, .55), .02) * 1.6;
+  c += PLAT * box(d, normalize(vec3(.2, .35, -.9)), vec2(.6, .05), .015) * 2.0;
+  c += PLAT * box(d, normalize(vec3(-.5, .45, -.75)), vec2(.06, .5), .02) * 1.8;
+  c += PLAT * box(d, normalize(vec3(.1, .2, 1.)), vec2(.5, .04), .015) * 1.6;
+  c += GOLD * box(d, normalize(vec3(.4, -.45, -.8)), vec2(.5, .08), .03) * 1.3;
+  c += GOLD * box(d, normalize(vec3(-.6, -.5, .6)), vec2(.35, .07), .03) * 1.;
   return c;
 }
 void main() {
   float heat = vHow.x, fade = vHow.y, glass = vHow.z, seed = vHow.w, fc = vFace.x, fd = vFace.y, type = vFace.z;
   vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos), dFdy(vPos));
   vec2 fw = max(fwidth(vAt), vec2(1e-4));
+  float ang = seed * 40.;
+  vec2 cutA = vec2(cos(ang), sin(ang)), cutB = vec2(cos(ang + 2.1), sin(ang + 2.1));
+  float lw = max(fwidth(vLoc.x) + fwidth(vLoc.y), 1e-4);
   if (fade < .02) discard;
   f *= inversesqrt(max(dot(f, f), 1e-24)); if (dot(f, eye) < 0.) f = -f;
   float table = step(type, .5), bevel = step(.5, type) * step(type, 1.5), wall = step(1.5, type);
   float turn = seed * 6.283 + uNow * .5;
-  vec3 bendN = vec3(vLoc.x, vLoc.y, vLoc.x * .7 - vLoc.y * .4) * (.22 + .15 * fc);
+  vec3 bendN = vec3(vLoc.x, vLoc.y, vLoc.x * .7 - vLoc.y * .4) * .35;
   vec3 fn = normalize(f + bendN);
-  float ndv = clamp(dot(f, eye), 0., 1.), fres = .08 + .92 * pow(1. - ndv, 3.);
-  vec3 R = reflect(-eye, fn);
-  vec3 outer = hall(R, turn);
+  float ndv = clamp(dot(f, eye), 0., 1.), fres = .05 + .95 * pow(1. - ndv, 4.);
+  vec3 outer = hall(reflect(-eye, fn), turn);
 
   vec3 lv = normalize(vEye);
-  vec2 deep = vLoc.xy - lv.xy / (abs(lv.z) + .35) * .25;
-  float ang = seed * 40.;
-  vec2 cutA = vec2(cos(ang), sin(ang)), cutB = vec2(cos(ang + 2.1), sin(ang + 2.1));
+  vec2 deep = vLoc.xy - lv.xy / (abs(lv.z) + .35) * .2;
   float pa = dot(deep, cutA) - .1, pb = dot(deep, cutB) + .15;
-  vec3 inner = normalize(f * vec3(-1., 1., -1.) + vec3(cutA * sign(pa) * .6, cutB.x * sign(pb) * .5) + bendN * 1.5);
-  vec3 T = reflect(refract(-eye, fn, .66), inner);
-  vec3 through = hall(normalize(T + vec3(0., .2, 0.)), turn + 1.7);
+  float sw = dot(vLoc.xy, cutA) + (fract(seed * 9.1) - .5) * .9 + sin(uNow * .5 + seed * 20.) * .35;
+  float sheen = smoothstep(.1, .085, abs(sw)) * smoothstep(-.1, .09, sw);
+  float hair = 1. - smoothstep(lw * .3, lw * 1., abs(sw - .17));
 
   vec3 key = normalize(vec3(-.45, .8, .4)), rimL = normalize(vec3(.7, .35, -.6));
   float lam = max(dot(f, key), 0.), rim = max(dot(f, rimL), 0.);
-  vec3 lamp = shine(vPos, fn, eye, 60.) * .04;
-  lamp /= 1. + max(lamp.r, max(lamp.g, lamp.b)) * .8;
+  vec3 lamp = shine(vPos, fn, eye, 160.) * .01;
+  lamp /= 1. + max(lamp.r, max(lamp.g, lamp.b)) * 2.;
 
-  float h = min(heat, 1.4), burn = h * h * 2.4;
-  vec3 ember = gilt(h * .72);
-  vec3 tint = mix(vec3(.9, .88, .85), vec3(1., .78, .5), smoothstep(.3, 1., fract(seed * 13.7)));
-  vec3 body = mix(vec3(.012, .011, .01), vec3(.03, .027, .024), glass);
-  float half_ = step(0., pa) * .6 + step(0., pb) * .4;
-  body += tint * through * mix(.25, .75, glass) * (.5 + .7 * half_);
-  body += tint * (.02 + .06 * half_) * (.4 + lam) * glass;
-  body += gilt(.55) * (.015 + .05 * half_) * h;
-  float seamIn = (1. - smoothstep(0., .025, abs(pa))) * table;
-  body += PLAT * seamIn * .25 * glass;
-  float refl = mix(.7, .4 + .8 * fres, glass) + bevel * .45 + wall * .15;
-  vec3 c = body + outer * refl + lamp;
-  c += PLAT * bevel * pow(lam, 3.) * .5 + PLAT * rim * rim * (bevel + wall) * .35;
+  float h = min(heat, 1.3), burn = h * h * 1.9;
+  vec3 ember = gilt(h * .62);
+  vec3 tint = mix(vec3(.86, .9, .92), vec3(1., .82, .58), smoothstep(.5, 1., fract(seed * 13.7)));
+  float half_ = step(0., pa);
+  float grad = clamp(.5 + dot(vLoc.xy, cutB) * .6, 0., 1.);
+  vec3 c = tint * (.01 + .05 * half_ * grad * grad + .015 * grad) * table;
+  c += tint * (sheen * .5 + hair * .6) * table * (.4 + .6 * fract(seed * 3.3));
+  c += outer * (mix(.5, .22 + .8 * fres, glass) + (bevel + wall) * .3) + lamp;
+  c += PLAT * (bevel + wall) * pow(lam, 6.) * .5 + PLAT * pow(rim, 5.) * (bevel + wall) * .4;
+  c += tint * wall * (.04 + .14 * fc);
 
-  float some = smoothstep(.55, .72, fd + (h - .85) * .5);
+  float some = smoothstep(.6, .72, fd + (h - .85) * .4);
   float along = smoothstep(.0, .9, fract(fd * 7.) > .5 ? vAt.x : 1. - vAt.x) * .85 + .15;
   float rimD = table > .5 ? vAt.y : min(vAt.y, 1. - vAt.y);
-  float line = 1. - smoothstep(fw.y * .6, fw.y * 2. + .04, rimD);
-  float facing = clamp(.35 + lam + rim * .8, 0., 1.4);
-  c += PLAT * line * facing * facing * mix(.8, .5, table) * (.15 + 1.1 * fd * fd + .3 * fc);
-  c += mix(ember, gilt(h), .4) * burn * some * along * (wall * (.6 + .4 * (1. - abs(vAt.y * 2. - 1.))) + bevel * .75 * (1. - vAt.y * .6));
-  float bleed = exp(-vAt.y * 5.5) * table;
-  c += ember * burn * some * along * bleed * .8;
-  c += gilt(h) * line * some * along * burn * .6 * table;
-  float vein = abs(pb + (noise(deep * 5. + seed * 50.) - .5) * .25);
-  float veined = step(.5, fract(seed * 5.3)) * table;
-  c += mix(ember, gilt(h), .5) * burn * veined * (exp(-vein * 45.) * 1.1 + exp(-vein * 10.) * .1) * smoothstep(1.2, .2, length(vLoc.xy));
-  float tip = smoothstep(.45, 1.1, vLoc.x) * step(.55, fract(seed * 7.));
-  c += ember * tip * tip * burn * .8;
-  c += gilt(.65) * smoothstep(1., 1.5, heat) * (.04 + .12 * lam) * (.4 + half_);
+  float thin = min(fw.y, .12);
+  float line = (1. - smoothstep(thin * .4, thin * 1.2 + .005, rimD)) * mix(.45, 1., table);
+  float facing = clamp(.5 + lam + rim * .8, 0., 1.4);
+  float pickE = smoothstep(.25, .7, fd);
+  c += PLAT * line * facing * 1.25 * (.2 + 1. * pickE) * (.35 + .65 * along) * (1. - some * .6);
+  c += ember * burn * some * along * (wall * (.7 + .3 * (1. - abs(vAt.y * 2. - 1.))) + bevel * .8);
+  c += ember * burn * some * along * exp(-vAt.y * 14.) * table * .6;
+  c += gilt(h * .85) * line * some * along * burn * .7 * table;
+  float zig = pb + (abs(fract(dot(deep, cutA) * 2.2 + seed * 5.) - .5) - .25) * .18;
+  float veined = step(.6, fract(seed * 5.3)) * table * step(-.3, pa);
+  c += ember * burn * veined * (1. - smoothstep(lw * .3, lw * 1.1, abs(zig))) * .9;
+  c += tint * (1. - smoothstep(lw * .3, lw * 1., abs(pa))) * table * .18 * (1. - veined);
+  c += ember * smoothstep(1.1, 1.5, heat) * exp(-vAt.y * 10.) * table * .35;
 
-  c = tame(max(c, 0.), 1.4, 3.2);
-  float glowA = clamp(max(c.r, c.g) * 1.2, 0., 1.);
-  float cover = mix(.9, .36 + .45 * fres + .2 * (bevel + wall), glass);
+  c = tame(max(c, 0.), 1.2, 2.7);
+  float glowA = clamp(max(c.r, c.g) * 1.1, 0., 1.);
+  float cover = mix(.45, .16 + .35 * fres, glass) + .25 * (bevel + wall) + .14 * half_ * table;
   cover = clamp(max(cover, glowA), 0., 1.);
   o = vec4(c * fade, cover * fade);
 }`

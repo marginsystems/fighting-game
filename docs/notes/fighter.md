@@ -1037,3 +1037,4 @@ The fighter loads the skeleton through `Xray.preload`. The world no longer start
 ## src/fighter/actor/grok-look.ts
 
 - `GROK_LOOK`: Grok's atlas is 4096 wide on computers (`size`), phones keep 1024. `grokChapter` in `grok-shade.ts` lights his channels from `uOwn2`, which `src/view/seer.ts` fills.
+- On phones (`uSize` under 2000) the base of his hair is opaque, so the smaller atlas does not cut holes into it.

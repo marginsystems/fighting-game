@@ -8,7 +8,7 @@ import { clamp, lerp, smooth } from '../../math.ts'
 import { IN, RISE } from '../../sim/limits.ts'
 import { walkDistance, WALL, UPRIGHT } from '../stride.ts'
 import { HOME } from './home.ts'
-import { caught, carryOn, chained } from './carry.ts'
+import { caught, carryOn, chained, reels, reelOf, LEAVING, drawn, drawnTo, RISING } from './carry.ts'
 
 export interface TakeState extends Stride {
   anim: Pick<Player, 'clips' | 'score' | 'takes'>
@@ -35,6 +35,9 @@ export interface TakeState extends Stride {
   give?: number
   carried?: number
   overrun?: number
+  reeled?: number
+  left?: number
+  drawn?: number
   fell?: 'floatDown' | 'floatSpin' | 'floatTrip' | 'float' | 'thrown'
   bounce?: number
   walkClip?: string
@@ -124,6 +127,7 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
       (h.out === 'rise' && (s === 'walk' || attack?.afterRise)) ||
       (h.out === 'attack' && h.last === 'dA' && attack?.afterLow)
     if (h.seen === false) h.out = null
+    if (h.seen === false) h.reeled = h.left = h.drawn = undefined
     else if (h.was !== 'idle' || !h.freshIdle || !follow) h.out = h.was
     h.entry = undefined
     h.tuck = s === 'squat' && h.out === 'attack' && h.lastId === 'dC' && f.kit === 'sable' && df >= 1.5
@@ -177,8 +181,8 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
   switch (s) {
     case 'walk': {
       const c = C[f.walkDir > 0 ? 'walkF' : 'walkB']
-      if (h.was !== 'walk' || h.seen === false) h.cycle = 0
-      else if (h.walkClip !== c.name) h.cycle = 1 + 13 / 168 - h.cycle
+      if (h.was !== 'walk' || h.seen === false) h.cycle = c.gait?.[0] ?? 0
+      else if (h.walkClip !== c.name) h.cycle = 1 + (c.gait?.[1] ?? 13 / 168) - h.cycle
       h.walkClip = c.name
       h.cycle = (h.cycle + distance / Math.max(0.05, Math.abs(c.way.long))) % 1
       out.name = c.name
@@ -317,6 +321,22 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
       break
     }
     case 'float': {
+      if (reels(h, f, foe, t, freeze)) {
+        out.name = 'hitHigh2:' + pickOne(h.anim.score.hitHigh2, f.count)
+        out.key = 'reel' + f.count
+        const hit = C[out.name]?.hit
+        if (hit) out.pic = lerp(hit[0], hit[1], reelOf(h.give ?? 0))
+        y = 0
+        break
+      }
+      if (drawn(h, f, foe, freeze)) {
+        out.name = 'hitHigh:' + pickOne(h.anim.score.hitHigh, f.count)
+        out.key = 'drawn' + f.count
+        out.pic = C[out.name]?.hit?.[1]
+        out.blend = RISING
+        y = drawnTo(foe, y)
+        break
+      }
       out.name = h.fell ?? 'float'
       out.key = 'float' + f.count
       const pull = f.d.gravity * (0.92 + Math.min(0.6, (f.juggle || 0) * 0.06)),
@@ -336,6 +356,7 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
         }
       }
       out.t = clamp(out.t + early * 2.4, 0, 100)
+      if (h.reeled === f.count) out.blend = LEAVING
       if (h.again) {
         out.t = lerp(40, 100, out.t / 100)
         out.blend = 3
@@ -423,6 +444,8 @@ export function choose(h: TakeState, f: Fighter, a: number, df: number, foe?: Fi
     out.blend = C.rise.settle
     out.contact = true
   }
+  if (C.walkF?.gait && ((s === 'walk' && h.out === 'idle') || (out.key === 'idle' && h.out === 'walk')))
+    out.steps = true
   if (h.tuck) out.tuck = true
   if (h.compass && out.name === f.move && out.t < first(f.def)) {
     out.pic = c.map((first(f.def) + out.t) / 2)

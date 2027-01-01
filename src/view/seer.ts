@@ -167,7 +167,7 @@ export class Seeing {
     if (!o.echoes || !DODGE.test(how)) return
     o.shell?.release()
     const back = how === 'rSlip' ? 0.45 : how === 'rHop' ? 0.35 : 0.25
-    o.shell = o.echoes.leave({ alpha: 0.85, fill: 0.45, heat: 0.6, stay: true, dx: -dir * back, dz: -0.3 })
+    o.shell = o.echoes.leave({ alpha: 0.95, fill: 0.5, heat: 0.6, stay: true, dx: -dir * back, dz: -0.3 })
     o.shell.shatter(o.shell.x + dir * 0.25, e.y, -dir, known ? 0.9 : 0.7)
   }
   private drop(o: Side): void {

@@ -18,6 +18,7 @@ import { add, sub, clamp, lerp, qmul, qinv, nlerp, rot, smooth, RAD } from '../.
 import { PUNCH, gripOf } from './grip.ts'
 import { exp, log, mulTo, sample } from './sample.ts'
 import { curve, wayOf } from './way.ts'
+import { Settle } from './settle.ts'
 import { MocapRig } from './rig.ts'
 import { Feet } from './feet.ts'
 import { legs, mirrored, narrow, stiff } from './takes.ts'
@@ -156,6 +157,7 @@ export class Player {
   declare sway: Vec3
   declare step: number
   declare feet: Feet
+  declare settle: Settle | null
   declare soleOff: number[]
   declare footing: number
   declare fist: number[]
@@ -251,6 +253,7 @@ export class Player {
     this.sway = [0, 0, 0]
     this.step = 0
     this.feet = new Feet(this)
+    this.settle = null
     this.sole = [0, 0, 0, 0]
     this.soleOff = [0, 0, 0, 0]
     this.footing = 0
@@ -533,6 +536,7 @@ export class Player {
     wind = null,
     free = null,
     fell = 0,
+    steps = false,
   }: PlayTake): this {
     const g = this.tracks[name]?.at(t),
       c = g ? g.clip : this.clips[name] || this.clips.idle,
@@ -564,8 +568,10 @@ export class Player {
     }
     const sole = this.feet.ok ? this.feet.read(c, f, [0, 0, 0, 0]) : [0, 0, 0, 0],
       firm = how === 'air' || y > 0.02 ? 0 : 1
+    if (steps) this.settle ??= new Settle()
     if (key !== this.key) {
       const melt = this.key !== null && blend > 0
+      this.settle?.begin(this, steps && melt && firm > 0)
       for (let i = 0; i < 4; i++) this.soleOff[i] = melt ? this.sole[i] - sole[i] : 0
       if (!melt) this.footing = firm
     }
@@ -667,6 +673,8 @@ export class Player {
       s.tilt = Math.asin(clamp((s.now - s.sink) / 0.75, 0, 0.45))
     }
     this.solve()
+    if (g || !firm) this.settle?.drop()
+    else this.settle?.step(this, df)
     if (g?.planted) this.feet.hold(this.sole, this.footing, df)
     else this.feet.drop()
     return this

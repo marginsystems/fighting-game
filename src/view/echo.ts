@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { clamp, dice, type Vec3 } from '../math.ts'
 import { fewer, simplifierReady } from './fewer.ts'
 
-const CELL = 0.2,
+const CELL = 0.13,
   PARK = -40
 
 const NOISE = `
@@ -17,7 +17,7 @@ float en(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
 const VERT = `
 uniform highp sampler2D uPose; uniform vec4 uBreak, uFrom, uLook;
 attribute vec4 skinIndex, skinWeight, cell; attribute vec2 hair;
-varying vec3 vRest, vN, vAt; varying vec2 vUv; varying vec4 vCell;
+varying vec3 vRest, vN, vAt; varying vec2 vUv; varying vec4 vCell; varying vec4 vBit;
 ${NOISE}
 vec3 turn(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
@@ -26,32 +26,64 @@ void main() {
   vec3 t0 = texelFetch(uPose, ivec2(b.x, 1), 0).xyz, t1 = texelFetch(uPose, ivec2(b.y, 1), 0).xyz, t2 = texelFetch(uPose, ivec2(b.z, 1), 0).xyz, t3 = texelFetch(uPose, ivec2(b.w, 1), 0).xyz;
   vec3 p = (turn(q0, position) + t0) * w.x + (turn(q1, position) + t1) * w.y + (turn(q2, position) + t2) * w.z + (turn(q3, position) + t3) * w.w;
   vec3 n = turn(q0, normal) * w.x + turn(q1, normal) * w.y + turn(q2, normal) * w.z + turn(q3, normal) * w.w;
-  vRest = position; vUv = uv; vCell = vec4(cell.w, 0., hair.x, 0.);
+  vRest = position; vUv = uv; vCell = vec4(cell.w, 0., hair.x, 0.); vBit = vec4(0.);
   if (uBreak.x > 0.) {
     int own = int(hair.y + .5); vec4 qc = texelFetch(uPose, ivec2(own, 0), 0); vec3 tc = texelFetch(uPose, ivec2(own, 1), 0).xyz;
     vec3 mid = turn(qc, cell.xyz) + tc, h = eh3(cell.xyz * 37. + 3.), off = mid - uFrom.xyz; float far = length(off.xy);
-    float t = max(uBreak.x - far * .1, 0.), hang = (1. - exp(-t * 8.)) / 8. + t * .015, fall = max(uBreak.w - h.x * .12, 0.);
+    float t = max(uBreak.x - far * .1, 0.), hang = (1. - exp(-t * 8.)) / 8. + t * .015, fall = max(uBreak.w - h.x * .08, 0.);
     float close = exp(-far * 2.4);
     vec3 away = off / max(length(off), .05);
-    vec3 v = (away * (.5 + 1.2 * h.y) + vec3(uBreak.y * (1. + 3.5 * h.z), .3 * (h.x - .3), (h.x - .5) * 2.)) * uBreak.z * (.08 + 1.6 * close * close);
-    vec3 go = v * hang + (vec3(uBreak.y * (.8 + 1.8 * h.z), .3 + .9 * h.y, (h.x - .5) * 2.) + away * .8) * fall * (.6 + .5 * uBreak.z) + vec3(0., -2.6 * fall * fall, 0.);
-    float a = (hang * 10. * (.05 + close) + fall * 7.) * (h.y - .5) * 1.8, k = 1. - smoothstep(.1, .55, fall + h.z * .2);
+    vec3 v = (away * (.5 + 1.2 * h.y) + vec3(uBreak.y * (1. + 3. * h.z), .3 * (h.x - .3), (h.x - .5) * 2.)) * uBreak.z * (.08 + 1.5 * close * close);
+    float drag = (1. - exp(-fall * 4.)) / 4.;
+    vec3 go = v * hang + (vec3(uBreak.y * (1. + 2.6 * h.z), .4 + 1.4 * h.y, (h.x - .7) * 2.4) + away * 1.2) * drag * (.6 + .5 * uBreak.z) + vec3(0., -3.2 * fall * fall, 0.);
+    float a = (hang * 10. * (.05 + close) + fall * 6.) * (h.y - .5) * 1.8;
     vec3 ax = normalize(h - .5 + vec3(.01, .02, .03)); vec4 r = vec4(ax * sin(a), cos(a));
     float firm = smoothstep(0., .04, t + fall);
-    p = mix(p, mid + turn(r, (turn(qc, position) + tc - mid) * k), firm) + go; p.y = max(p.y, .01); n = turn(r, mix(n, turn(qc, normal), firm));
+    float loose = clamp(max(close * 1.3 - .15, 0.) * firm + fall * 8., 0., 1.);
     vCell.y = firm; vCell.w = h.x;
+    if (hair.x > 1.5) {
+      float gone = clamp(fall / (.3 + .2 * h.z), 0., 1.);
+      float big = h.y * h.y;
+      float k = smoothstep(0., .05, fall) * (1. - gone * gone) * (.04 + .09 * big);
+      float c = hair.x - 2., w = .28 + .4 * h.z * h.z;
+      vec2 q = c < .5 ? vec2(1.35, (h.x - .5) * .3) : c < 1.5 ? vec2(-.4 - .8 * h.x, w) : vec2(-1. + .9 * fract(h.z * 7.), -w * (.5 + h.x));
+      float roll = atan(go.y + .3, go.x + 1e-3) + (h.z - .5) * 4. + fall * (h.x - .5) * 12., cr = cos(roll), sr = sin(roll);
+      float tilt = (h.x - .5) * 1.6 + fall * 7. * (fract(h.y * 5.) - .5);
+      vec3 o = vec3(q.x, q.y * cos(tilt), q.y * sin(tilt));
+      o.xy = vec2(o.x * cr - o.y * sr, o.x * sr + o.y * cr);
+      vec3 more = vec3((h.y - .5) * 2.4, (h.z - .5) * 1.8, (h.x - .5) * 1.5) * drag;
+      p = mid + o * k + go * (1.3 - .6 * big) + more; p.y = max(p.y, .01);
+      n = vec3(0., -sin(tilt), cos(tilt));
+      vBit = vec4(c < .5 ? 1. : 0., c > .5 && c < 1.5 ? 1. : 0., c > 1.5 ? 1. : 0., gone);
+    } else {
+      float gone = clamp(fall / (.06 + .06 * h.y), 0., 1.);
+      p = mix(p, mid + turn(r, (turn(qc, position) + tc - mid) * (1. - gone)), firm) + go; p.y = max(p.y, .01); n = turn(r, mix(n, turn(qc, normal), firm));
+      vBit = vec4(position - cell.xyz, loose + gone);
+    }
   }
   vec4 at = modelMatrix * vec4(p, 1.); vAt = at.xyz; vN = mat3(modelMatrix) * n;
   gl_Position = projectionMatrix * viewMatrix * at;
 }`
 const CUT = `
 uniform sampler2D tMap; uniform vec4 uLook, uBreak, uFrom;
-varying vec3 vRest, vN, vAt; varying vec2 vUv; varying vec4 vCell;
+varying vec3 vRest, vN, vAt; varying vec2 vUv; varying vec4 vCell; varying vec4 vBit;
 ${NOISE}
+float chip() {
+  if (vBit.w <= .001) return 1.;
+  float a = vCell.x * 6.2832, ca = cos(a), sa = sin(a);
+  vec2 q = vec2(vBit.x + vBit.z * .7, vBit.y);
+  q = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca) / .13;
+  q.y *= 1.6 + vCell.w * 1.4;
+  float d = max(max(dot(q, vec2(.35, .94)), dot(q, vec2(.3, -.95))), -q.x * 1.3 + q.y * .4) - .42;
+  float open = clamp(vBit.w, 0., 1.), fade = clamp(vBit.w - 1., 0., 1.);
+  return mix(.9, 0., open) - d - fade * .5;
+}
 float worn(vec4 m) {
+  if (vCell.z > 1.5) return 1.;
   if (vCell.z > .5 && m.a < .45) discard;
+  if (chip() < 0.) discard;
   vec3 q = vRest * vec3(2.5, 4., 2.5);
-  float n = en(q) * .65 + en(q * 2.3 + 4.) * .25 + en(q * 5.1 + 9.) * .1;
+  float n = en(q) * .7 + en(q * 2.3 + 4.) * .3;
   float e = clamp((n - .5) * 1.6 + .5, 0., 1.) * .7 + .15 + (1. - vRest.y / 1.9) * .15 - uLook.y * 1.1 + .05;
   if (e < 0.) discard;
   return e;
@@ -61,39 +93,60 @@ void main() { worn(texture2D(tMap, vUv)); gl_FragColor = vec4(0.); }`
 const FRAG = `${CUT}
 uniform sampler2D tRelief, tGlow; uniform float uTime; uniform vec4 uTint;
 void main() {
+  vec3 px = dFdx(vAt), py = dFdy(vAt); vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+  vec3 bw = max(fwidth(vBit.xyz), vec3(1e-4));
+  if (vCell.z > 1.5) {
+    vec3 gold = uTint.rgb, white = mix(vec3(1., .93, .8), uTint.rgb, uTint.a * .8);
+    vec3 d = vBit.xyz / bw;
+    float e1 = 1. - smoothstep(.4, 1.5, d.z), e2 = 1. - smoothstep(.3, 1.3, d.y), e3 = 1. - smoothstep(.3, 1.2, d.x);
+    float run = smoothstep(.0, .8, vBit.x);
+    float edge = max(e1 * (.5 + .5 * run), max(e2 * .55 * (1. - run * .5), e3 * .35));
+    float split = step(.5, vBit.y / max(vBit.y + vBit.z, 1e-3));
+    float face = abs(normalize(vN).z);
+    float glint = pow(max(sin(vCell.x * 90. + uTime * 11.), 0.), 16.);
+    float along = vBit.x * vBit.x;
+    vec3 c = gold * (.07 + .2 * split * (1. - along * .6) + .4 * along) + mix(gold, white, .5) * glint * split * .9;
+    c += mix(gold, white, .45) * edge * (1.3 + 1.1 * vCell.w);
+    float cover = clamp(.3 + .2 * split + edge + glint * split + .2 * (1. - face), 0., 1.) * uLook.x;
+    gl_FragColor = vec4(c * uLook.x, cover);
+    return;
+  }
   vec4 m = texture2D(tMap, vUv); float e = worn(m);
   vec4 rel = texture2D(tRelief, vUv);
-  vec3 N = normalize(vN + vec3(0., 1e-5, 0.)), V = normalize(cameraPosition - vAt);
-  if (dot(N, V) < 0.) N = -N;
+  vec3 G = normalize(vN + vec3(0., 1e-5, 0.)), V = normalize(cameraPosition - vAt);
+  if (dot(G, V) < 0.) G = -G;
+  vec3 N = G;
   vec2 s = rel.xy * 2. - 1.;
-  vec3 px = dFdx(vAt), py = dFdy(vAt); vec2 ux = dFdx(vUv), uy = dFdy(vUv);
   vec3 a = cross(py, N), b = cross(N, px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
   float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
-  N = normalize(N + (T * s.x - B * s.y) * inv * 1.2);
-  float l = dot(m.rgb, vec3(.3, .59, .11)), ao = mix(.5, 1., rel.a);
-  float face = clamp(dot(N, V), 0., 1.), rim = pow(1. - face + 1e-4, 2.4), soft = pow(1. - face + 1e-4, 1.2);
+  N = normalize(N + (T * s.x - B * s.y) * inv * .55);
+  float l = dot(m.rgb, vec3(.3, .59, .11)), ao = mix(.6, 1., rel.a);
+  float face = clamp(dot(mix(G, N, .35), V), 0., 1.), rim = pow(1. - face + 1e-4, 3.6), soft = pow(1. - face + 1e-4, 1.8);
   vec3 R = reflect(-V, N);
-  float sky = smoothstep(-.1, .8, R.y), band = smoothstep(.75, .98, sin(R.y * 6. + R.x * 3.) * .5 + .5) * smoothstep(-.4, .3, R.y);
-  vec3 key = normalize(vec3(.45, .75, .5)); float lit = max(dot(N, key), 0.), spec = pow(max(dot(N, normalize(key + V)), 0.), 60.);
+  float sky = smoothstep(-.2, .9, R.y), band = smoothstep(.88, .97, sin(R.y * 5. + R.x * 2.5) * .5 + .5) * smoothstep(-.3, .3, R.y);
+  vec3 key = normalize(vec3(.45, .75, .5)); float lit = max(dot(N, key), 0.), spec = pow(max(dot(N, normalize(key + V)), 0.), 80.);
   vec3 gold = uTint.rgb, white = mix(vec3(1., .93, .8), uTint.rgb, uTint.a * .8);
-  float flow = en(vRest * vec3(6., 3., 6.) + vec3(0., -uTime * 1.6, 0.)) * .6 + en(vRest * vec3(16., 7., 16.) + vec3(0., -uTime * 2.6, 0.)) * .4;
-  float vein = smoothstep(.55, .8, flow);
-  float tone = clamp(sqrt(l) * 1.5, .1, 1.);
-  vec3 deep = mix(vec3(.02, .014, .01), gold * .55, tone * (.25 + .75 * lit * lit)) * ao;
-  vec3 body = deep + mix(vec3(.03, .025, .02), gold * .7, sky) * (.05 + .4 * soft) * ao;
-  body += white * (band * .16 * ao + spec * 1.8);
-  body += mix(gold, white, rim * .6) * rim * (2.4 + 1.6 * uLook.z) * (.7 + .6 * flow);
-  body += gold * vein * (.18 + .5 * soft) * (.5 + tone);
+  float flow = en(vRest * vec3(3., 1.6, 3.) + vec3(0., -uTime * 1.2, 0.));
+  float sweep = smoothstep(.12, 0., abs(fract(vRest.y * .45 + vRest.x * .2 - uTime * .5) - .5));
+  float tone = clamp(sqrt(l) * 1.4, .15, 1.);
+  float form = smoothstep(.05, .9, lit);
+  vec3 deep = mix(vec3(.01, .008, .006), gold * .5, (.3 + .7 * tone) * (.1 + .9 * form * form)) * ao;
+  vec3 body = deep + mix(vec3(.015, .012, .01), gold * .6, sky) * (.03 + .25 * soft) * ao;
+  body += white * (band * .12 * ao + spec * 1.4);
+  float edgeLit = .55 + .7 * smoothstep(-.5, .6, dot(G, key) + G.y * .3);
+  body += mix(gold, white, rim * .55) * rim * (3.2 + 1.2 * uLook.z) * edgeLit * (.85 + .3 * flow);
+  body += gold * sweep * (.06 + .3 * soft);
   vec3 g = texture2D(tGlow, vUv).rgb; body += (g.r + g.g + g.b) * gold;
-  float seam = (1. - smoothstep(0., .05, e)) * step(.001, uLook.y);
-  body += mix(gold, white, .4) * seam * 2.;
-  body += mix(gold, white, .4) * uLook.z * (.1 + .45 * tone) * (.4 + soft);
-  float shard = vCell.y;
-  vec3 glass = deep * (1. + vCell.w) + gold * .08 * vCell.w;
-  glass += mix(gold, white, .3) * 2.6 * rim + white * (band * .4 + spec * 2.);
-  body = mix(body, glass, shard * .6);
-  body += white * shard * 2.5 * pow(max(sin(vCell.w * 40. + uTime * 7.), 0.), 16.) * (.3 + rim);
-  float alpha = uLook.x * mix(uLook.w, 1., clamp(rim * 1.6 + seam + shard * .1 + uLook.z * .3 + spec, 0., 1.));
+  float seam = (1. - smoothstep(0., .04, e)) * step(.001, uLook.y);
+  body += mix(gold, white, .3) * seam * 1.6;
+  body += mix(gold, white, .25) * uLook.z * (.04 + .2 * tone) * (.15 + soft + form * .4);
+  float shard = clamp(vBit.w, 0., 1.), cut = 1. - smoothstep(0., .09, chip());
+  vec3 glass = deep * .35 + gold * .05 * vCell.w;
+  glass += mix(gold, white, .3) * 1.6 * rim + white * (band * .5 + spec * 1.8);
+  glass += mix(gold, white, .35) * cut * (.7 + 1. * vCell.w);
+  body = mix(body, glass, shard * .85);
+  body += white * shard * 1.6 * pow(max(sin(vCell.w * 40. + uTime * 7.), 0.), 24.) * (.2 + rim + cut);
+  float alpha = uLook.x * mix(uLook.w * (.75 + .5 * form), 1., clamp(rim * 2. + seam + shard * cut + uLook.z * .2 + spec, 0., 1.));
   gl_FragColor = vec4(body * alpha, alpha);
 }`
 
@@ -147,7 +200,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
         d = Infinity
       for (let i = 0; i < 8; i++) {
         const s = seed(cx + (i & 1) * ox, cy + ((i >> 1) & 1) * oy, cz + ((i >> 2) & 1) * oz),
-          q = (s[0] - x) ** 2 + ((s[1] - y) * 0.8) ** 2 + (s[2] - z) ** 2
+          q = (s[0] - x) ** 2 + ((s[1] - y) * 0.7) ** 2 + (s[2] - z) ** 2
         if (q < d) {
           d = q
           best = s
@@ -155,7 +208,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
       }
       return best
     }
-  const total = lists.reduce((n, l) => n + l.length, 0),
+  const total = lists.reduce((n, l) => n + l.length, 0) + 3 * 600,
     P = new Float32Array(total * 3),
     N = new Float32Array(total * 3),
     U = new Float32Array(total * 2),
@@ -204,6 +257,21 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
         }
         index[at++] = o
       }
+    }
+  }
+  const chips = new Set<number>()
+  for (let o = 0, all = made; o < all && chips.size < 600; o++) {
+    if (H[o * 2] > 0 || C[o * 4 + 3] < 0.82 || chips.has(C[o * 4 + 3])) continue
+    chips.add(C[o * 4 + 3])
+    for (let j = 0; j < 3; j++) {
+      P.copyWithin(made * 3, o * 3, o * 3 + 3)
+      N.copyWithin(made * 3, o * 3, o * 3 + 3)
+      I.copyWithin(made * 4, o * 4, o * 4 + 4)
+      W.copyWithin(made * 4, o * 4, o * 4 + 4)
+      C.copyWithin(made * 4, o * 4, o * 4 + 4)
+      H[made * 2] = 2 + j
+      H[made * 2 + 1] = H[o * 2 + 1]
+      index[at++] = made++
     }
   }
   const g = new THREE.BufferGeometry(),

@@ -25,6 +25,7 @@ export interface Cue {
   hit?: [start: number, peak: number, end: number]
   stay?: Span
   loop?: boolean
+  gait?: [start: number, back: number]
   rate?: number
   swing?: [from: number, to: number, steps: number]
   go?: boolean | 'home'
@@ -84,6 +85,7 @@ export interface PlayTake extends Pick<Play, 'name' | 'key' | 't' | 'df' | 'blen
   wind?: [forward: number, vertical: number] | null
   free?: Freedom | null
   fell?: number
+  steps?: boolean
 }
 
 export type Placement = [x: number, z: number, heading: number, originX: number, originZ: number]

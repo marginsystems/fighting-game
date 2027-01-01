@@ -405,7 +405,15 @@ Mako and Sable share cue definitions with the other recorded fighters through th
 - `carryOn`: a swing Grok caught drifts on for at most 2.5 steps. Held completely still it looked frozen; with 10 steps the attacker drew back and the answer missed by 8 to 9 cm.
 - `slipped`: the limb of a caught blow passes beside Grok, and his answer aims at the trunk. While that limb held both bodies apart, a knee once stopped 36 cm short.
 - `chained`: during Grok's super the foe reacts with the head. Doubled over, the foe made Grok stoop 20 cm for the rest of the chain. `bowOf` limits that stoop to 10 cm.
+- `lastBlow`, `reels`: the last blow of Grok's super aims past the arms (`ARMS`) at the trunk, and while the fight stands still the foe only gives way a little on their feet. Before, the foe was thrown flat inside the stop and the frozen picture showed the foot 10 cm short of Mako.
+- `drawn`: a foe that `draws` in `src/sim/lesson.ts` pulls down gets up over the last nine steps of the wind-up. Before, they hung flat in the air and stood in the next picture.
 
 ## src/anim/mocap/grok-score.ts
 
 - `GROK_SCORE`: `rHop` with `rLow` and `T4` with `T5` each share one take, so the second move goes on where the first one ends. `Aim.path` respects `near` for Grok's drives: without it the push kick was aimed past the foe and stopped 14 cm short.
+- `gait`: where a walk of one's own begins and how its phase turns round. Grok's two walks share one path of the feet, 0.8 m a cycle, the backward one played in reverse, so a change of direction keeps the standing foot. With the shared offset his ankles were 24 cm off on average. Without `gait` nothing changes.
+- `jumpN`: Grok jumps and lands in his own stance with the guard up. `g_jump` keeps the frames of `jump_place`. `jA` and `jB` keep the legs of the shared takes and calmer arms.
+
+## src/anim/mocap/settle.ts
+
+- `Settle`: when Grok starts or stops walking, a foot that has to travel more than 5 cm into the next pose is lifted up to 7 cm on the way. Over the measured walk the feet slid 156 cm before and 49 cm with this and `gait`; in quick changes of direction 238 and 30 cm.

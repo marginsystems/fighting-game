@@ -10,7 +10,27 @@ export type Airs = ReturnType<typeof airs>
 export const createAirs = (K: Kit, B: Blows, W: Sweeps): Airs => airs(K, B, W)
 
 function airs(K: Kit, { core, punch, lamp, way, quake }: Blows, { trace }: Sweeps) {
-  const { ctx, r, bell, some, mood, S, M, both, shape, place, shards, dust, spike, streak, glint, haze, web } = K,
+  const {
+      ctx,
+      r,
+      bell,
+      some,
+      mood,
+      S,
+      M,
+      both,
+      place,
+      shards,
+      dust,
+      spike,
+      streak,
+      glint,
+      haze,
+      web,
+      snap,
+      blade,
+      crack,
+    } = K,
     { warp, out } = ctx
 
   function hang(x: number, y: number, z: number, a: number, n: number, reach: number) {
@@ -251,51 +271,58 @@ function airs(K: Kit, { core, punch, lamp, way, quake }: Blows, { trace }: Sweep
   }
 
   function grip(x: number, y: number, z: number, dir: number, side: number, hold: number) {
-    const n = some(6),
+    const n = some(7),
       tag = HOLD + side
-    glint(x, y, z + 0.2, 0.3, 0.14, 0.8, 0.4 * dir)
-    web(x, y, z + 0.1, way(dir, 0.3), 1.4, 3, 0.3, 0.005, 0.14, 1, 1, 0.7)
+    snap(x, y, z + 0.3, way(dir, 0.5), 1.0, 5, 0.5, 0.8)
+    web(x, y, z + 0.2, way(dir, 0.3), 1.6, 4, 0.45, 0.007, 0.2, 1, 1, 1)
     for (let i = 0; i < n; i++) {
-      const t = way(dir, -0.6 + (i / Math.max(1, n - 1)) * 2.6),
+      const t = way(dir, -0.7 + (i / Math.max(1, n - 1)) * 3.0 + bell() * 0.15),
         c = Math.cos(t),
         s = Math.sin(t),
-        d = 0.55 + r() * 0.2,
+        d = 0.5 + r() * 0.25,
+        depth = (i % 3 === 0 ? 0.35 : -0.45) + bell() * 0.2,
         b = place(
-          x + c * (d + 0.5),
-          y + s * (d + 0.5),
-          -0.6,
+          x + c * (d + 0.6),
+          y + s * (d + 0.6),
+          z + depth,
           x + c * d,
           y + s * d,
-          -0.4 - r() * 0.25,
-          i % 2 ? 0.09 : 0.14,
+          z + depth,
+          i % 3 ? 0.08 + r() * 0.03 : 0.13 + r() * 0.03,
           hold,
           tag,
-          [0, 1, 5, 2][i % 4],
+          [0, 1, 5, 2, 4][i % 5],
           10,
         )
       b.ox = c * d
       b.oy = s * d
-      b.oz = -0.4 - r() * 0.25
+      b.oz = depth
       b.grow = 0.1
-      b.wait = i * 0.03
-      b.spin *= 0.4
-      b.heat = 1.25
-      b.keep = 0.9
+      b.wait = i * 0.025
+      b.spin *= 0.6
+      b.heat = 1.35
+      b.keep = 0.95
       b.kx = c * 2
       b.ky = s * 2
     }
   }
 
   function carry(x: number, y: number, z: number, side: number, dt: number) {
-    const k = Math.min(1, dt * 9),
+    const k = Math.min(1, dt * 10),
       tag = HOLD + side
     for (let i = 0; i < S.n; i++) {
       const b = S.list[i]
       if (b.tag !== tag || b.age < 0.15) continue
-      b.x += (x + b.ox - b.x) * k
-      b.y += (Math.max(0.15, y + b.oy) - b.y) * k
-      b.z += (z + b.oz - b.z) * k
-      b.shake = Math.min(0.012, b.age * 0.008)
+      const turn = b.age * 0.9,
+        c = Math.cos(turn),
+        s = Math.sin(turn),
+        ox = b.ox * c - b.oz * s,
+        oz = b.ox * s + b.oz * c
+      b.x += (x + ox - b.x) * k
+      b.y += (Math.max(0.2, y + b.oy) - b.y) * k
+      b.z += (z + oz - b.z) * k
+      b.shake = Math.min(0.014, b.age * 0.01)
+      if (dt > 0 && r() < dt * 5) trailDown(b.x, b.y, b.z + 0.3, 0, 1)
     }
   }
 
@@ -307,14 +334,14 @@ function airs(K: Kit, { core, punch, lamp, way, quake }: Blows, { trace }: Sweep
       vx * 0.2,
       vy * 0.2,
       0,
-      0.006 + r() * 0.006,
-      0.3 + r() * 0.2,
+      0.008 + r() * 0.008,
+      0.3 + r() * 0.25,
     )
     m.slip = 5
     m.drop = 2
     m.tail = 0.04
-    m.heat = 1
-    m.power = 0.9
+    m.heat = 1.15
+    m.power = 1.2
     m.thick = 1
   }
 
@@ -375,47 +402,73 @@ function airs(K: Kit, { core, punch, lamp, way, quake }: Blows, { trace }: Sweep
     both(HOLD + side, (b) => {
       b.tag = FREE
       b.hold = b.age + 1e-4
-      b.kx = (b.x - x) * 6 + bell()
-      b.ky = 3 + r() * 3
-      b.kz = -1
+      b.kx = (b.x - x) * 5 + bell() * 1.5
+      b.ky = 2.5 + r() * 2.5
+      b.kz = (b.z - z) * 2
       b.drop = 12
-      b.life = 0.5
-      b.free = 0.5
-      b.heat = 1.1
+      b.slip = 3.5
+      b.life = 0.6
+      b.free = 0.6
+      b.heat = 1.35
     })
-    mood.free = 0.5
-    for (let s = -1; s <= 1; s += 2) {
-      for (let i = some(4); i > 0; i--) {
-        const b = S.add(
-          x + s * (0.3 + r() * 0.3),
-          0.15,
-          z - 0.3 - r() * 0.4,
-          s * (2 + r() * 3.5),
-          3 + r() * 3.5,
-          -r(),
-          0.09 + r() * 0.08,
-          0.5 + r() * 0.2,
-        )
-        shape(b, 1, [2, 0, 1, 5][i % 4])
-        b.drop = 13
-        b.slip = 1.5
-        b.free = 0.5
-        b.heat = 1.3
-        b.keep = 0.85
+    mood.free = 0.6
+    snap(x, 0.2, z + 0.35, Math.PI / 2 - dir * 0.3, 1.0, 7, 0.8, 1.0)
+    for (let i = 0; i < 5; i++) {
+      let t = (i / 5) * 6.283 + bell() * 0.4,
+        px = x,
+        pz = z
+      for (let j = 0; j < 4; j++) {
+        t += bell() * 0.6
+        const l = 0.2 + r() * 0.2,
+          c = crack(px, 0.02, pz, Math.cos(t) * l * 1.3, 0, Math.sin(t) * l, 0.012 * (1 - j * 0.18), 0.7, j * 0.02, 1.1)
+        c.cool = 2.5
+        px += c.dx
+        pz += c.dz
       }
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      shards(x + s * 0.3, 0.2, z, {
+        n: 20,
+        a: way(s, 0.6),
+        spread: 0.45,
+        reach: 0.85,
+        size: 0.13,
+        hold: 0.12,
+        kick: 3.5,
+        life: 0.65,
+        drop: 12,
+        from: 0.25,
+        heat: 1.35,
+        keep: 0.85,
+        even: 0.4,
+      })
       dust(
         x,
         0.1,
-        z - 0.2,
-        { n: 50, a: way(s, 0.4), spread: 0.35, reach: 1.3, size: 0.008, hold: 0, life: 0.45, drag: 9, drop: 6 },
+        z,
+        {
+          n: 80,
+          a: way(s, 0.5),
+          spread: 0.45,
+          reach: 1.7,
+          size: 0.01,
+          hold: 0,
+          life: 0.55,
+          drag: 9,
+          drop: 6,
+          heat: 1.3,
+        },
         MOTE,
-        0.04,
+        0.05,
+        1.25,
       )
-      streak(x + s * 0.3, 0.12, z - 0.4, s * 1.0, 0.35, 0.016, 0.2, 0.9, s * 0.12)
+      blade(x + s * 0.4, 0.1, z - 0.3, way(s, 0.15), 0.9, 0.035, 0.2, 1).wait = 0.02
+      blade(x + s * 0.3, 0.12, z + 0.3, way(s, 0.45), 0.6, 0.025, 0.16, 0.9).wait = 0.03
     }
+    haze(x, 0.4, z - 0.4, 1.0, 0.22, 0.7, 0, 0.5)
     mood.free = 0
-    warp.add(SHOCK, x, 0.2, z, dir * 0.3, 1, 0, 0.2, 0.3, 1.5, 0.7)
-    lamp(x, 0.5, z, dir, 0.7)
+    warp.add(SHOCK, x, 0.2, z, dir * 0.3, 1, 0, 0.24, 0.3, 2.0, 1.0)
+    lamp(x, 0.6, z, dir, 1.1)
   }
 
   return { knee, kick, hammer, charge, dive, verdict, land, grip, carry, trailDown, toss, slam }

@@ -271,14 +271,21 @@ export class Bits {
         b.turn += b.spin * s
         b.heat += (b.keep * 0.7 - b.heat) * (1 - Math.exp(-b.cool * 0.6 * s))
       }
-      if (this.walled && (b.x > WALL || b.x < -WALL)) {
+      const wall = WALL - b.seed * 0.5
+      if (this.walled && (b.x > wall || b.x < -wall)) {
         const side = b.x > 0 ? 1 : -1
-        b.x = side * WALL
+        b.x = side * wall
         if (b.vx * side > 0) {
-          b.vx *= -0.25
-          b.vy += 0.6
+          const hit = Math.abs(b.vx)
+          b.vx = -side * hit * (0.15 + b.seed * 0.35)
+          b.vy += hit * (((b.seed * 7) % 1) * 0.6 - 0.2)
+          b.vz -= hit * 0.3
+          if (b.after >= 0) b.after = Math.max(b.after, b.life * 0.5)
         }
-        if (b.kx * side > 0) b.kx *= -0.2
+        if (b.kx * side > 0) {
+          b.ky += Math.abs(b.kx) * (((b.seed * 7) % 1) * 0.5 - 0.15)
+          b.kx *= -0.3
+        }
       }
       if (floor) {
         const rest = b.form < 0 ? 0.015 : Math.max(0.02, b.size * (0.25 + 0.6 * Math.abs(b.dy)))

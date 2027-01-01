@@ -47,7 +47,7 @@ export class Doubles {
     this.poser.set(part.clip, hit + 1, 1)
     const reach = this.poser.at(limb)[0]
     const echo = this.echoes.leave(
-      { stay: true, life: 0.3, alpha: 0.7, fill: 0.35, heat: 0.6 },
+      { stay: true, life: 0.3, alpha: 0.85, fill: 0.32, heat: 0.45 },
       this.poser.set(part.clip, Math.max(0, hit - wait), 1),
     )
     this.live.push({ echo, clip: part.clip, limb, t: hit - wait, hit, turn: part.turn, reach, struck: false, last })
@@ -79,7 +79,7 @@ export class Doubles {
       else d.t += dt * 60 * (d.struck ? 0.5 : 1)
       if (!d.struck && d.t >= d.hit) {
         d.struck = true
-        d.echo.heat = 1
+        d.echo.heat = 0.7
       }
       if (d.struck && d.t > d.hit + (d.last ? 30 : 5)) d.echo.release()
       d.echo.wear(this.poser.set(d.clip, Math.max(0, d.t), 1))

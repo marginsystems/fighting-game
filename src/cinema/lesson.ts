@@ -40,7 +40,7 @@ const ORBITS: Record<string, Beat> = {
   rHop: { from: [-14, -2, 4.0, 34, -2, 1.1], to: [-30, -8, 3.5, 36, -4, 1.2], over: 1.1, pace: 1 },
 }
 const SEES: Record<string, string> = { rHigh: 'head', rMid: 'waist', rLow: 'chest' }
-const SLANT: Record<string, number> = { rHigh: 1.15, rMid: 0.5, rLow: -1.1, T6: 0.62 }
+const SLANT: Record<string, number> = { rHigh: 1.15, rMid: 0.5, rLow: -1.1 }
 
 export class Lesson {
   private readonly w: CinemaWorld
@@ -133,8 +133,9 @@ export class Lesson {
       d = this.w.director
     this.depth = known ? 1 : 0.85
     this.hold = 1.1
-    this.crack(e.x, e.y, known ? 1 : 0.8, known ? 1.2 : 0.85, known ? 0.8 : 0.6)
-    this.punch = 0.5
+    this.crack(e.x, e.y, known ? 1 : 0.9, known ? 1.2 : 0.95, known ? 0.8 : 0.85)
+    this.reach = this.reachTo * 0.5
+    this.punch = known ? 0.5 : 0.65
     this.white = 0
     this.rays = known ? 0.4 : 0.25
     if (e.move !== 'shot') {
@@ -205,7 +206,11 @@ export class Lesson {
         this.after = 0
         this.fuse = 0.35
         this.bend(0.08, 0.2, 0.1)
-      } else if (move === 'T' || move === 'T4') this.crack(e.x, e.y, 0.6, 0.8, 0.8)
+      } else if (move === 'T') {
+        this.crack(e.x, e.y, 0.85, 1.0, 1.1)
+        this.punch = 0.9
+        this.rays = 0.45
+      } else if (move === 'T4') this.crack(e.x, e.y, 0.6, 0.8, 0.8)
       return
     }
     if (d?.special) {
@@ -219,8 +224,7 @@ export class Lesson {
   private burst(): void {
     const [x, y] = this.at,
       cam = this.w.director
-    this.crack(x, y, 1.1, 2.0, 1.1)
-    this.slice(x, y, 'T6', this.face, 1.3)
+    this.crack(x, y, 1.1, 2.0, 0.95)
     this.punch = 1
     this.white = 0.05
     this.rays = 0.5

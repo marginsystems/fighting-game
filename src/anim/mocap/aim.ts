@@ -8,7 +8,7 @@ import type { Match } from '../../sim/match.ts'
 import { BACK, Balls, gap, nearest, press, room, split } from './apart.ts'
 import { clamp, qmul, rot, RAD } from '../../math.ts'
 import { hurtBox, blowBox } from '../../sim/boxes.ts'
-import { bowOf, caught } from './carry.ts'
+import { bowOf, caught, lastBlow } from './carry.ts'
 import { arrived } from '../../sim/lesson.ts'
 import { EDGE, DT } from '../../sim/limits.ts'
 
@@ -50,7 +50,7 @@ export const limbs = (c: Pick<RecordedClip, 'each' | 'strikes'> | undefined, n: 
 export const blows = (h: AimBody, f: Fighter, n: number): string[] =>
   h.strikes ? h.strikes(f) : h.clip && h.clip === f.move ? limbs(h.anim.clips[h.clip], n) : []
 const behind = (h: ContactBody, f: Fighter, o: Fighter, balls: Balls): number =>
-  h.through?.(f, o) || caught(o, f) ? balls.core : balls.list.length
+  h.through?.(f, o) || caught(o, f) || lastBlow(o, f) ? balls.core : balls.list.length
 
 const ROOM = 0.22,
   STEP = 0.045,

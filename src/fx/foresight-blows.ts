@@ -9,7 +9,7 @@ import { PALE, GREY } from './material.ts'
 const PI = Math.PI,
   SOFT: LightOptions = { flick: 0.08 },
   DEEP: LightOptions = { flick: 0.12 },
-  FORMS = [0, 1, 2, 4, 5, 3, 1, 0, 2, 4, 5, 1]
+  FORMS = [0, 1, 2, 4, 5, 0, 1, 0, 2, 4, 5, 1]
 
 export type Blows = ReturnType<typeof blows>
 export const createBlows = (K: Kit): Blows => blows(K)
@@ -34,6 +34,7 @@ function blows(K: Kit) {
       streak,
       spikes,
       glint,
+      snap,
       haze,
       crack,
       web,
@@ -229,8 +230,9 @@ function blows(K: Kit) {
       low = how === 'rHop'
     const back = way(-dir, low ? 1.0 : 0.75),
       fwd = way(dir, low ? 1.1 : 0.6)
-    web(x, y, z + 0.12, PI / 2, PI, known ? 6 : 4, 0.6 * k, 0.0065 * k, 0.16, low ? 1.4 : 0.75, low ? 0.6 : 1.2, 0.85)
-    glint(x, y, z + 0.3, 0.75 * k, 0.14, 1.1, 0.12 * dir)
+    web(x, y, z + 0.2, PI / 2, PI, known ? 6 : 5, 0.65 * k, 0.007 * k, 0.16, low ? 1.4 : 0.75, low ? 0.6 : 1.2, 1)
+    snap(x, y, z + 0.3, PI / 2 - dir * 0.25, low ? 1.3 : 0.95, 7, 0.85 * k, 1.05 * k)
+    if (!low) snap(x, y, z + 0.3, -PI / 2 + dir * 0.3, 0.5, 3, 0.45 * k, 0.8 * k)
     haze(x, y, z - 0.3, 0.5 * k, 0.12, 0.8, PI / 2, 0.6).heat = 0.8
     spikes(x, y, z - 0.15, back, 0.8, 13 * k, 0.9 * k, 0.017, 0.14, 1.1)
     spikes(x, y, z - 0.15, fwd, 0.8, 11 * k, 0.8 * k, 0.016, 0.13, 1.1)
@@ -292,7 +294,7 @@ function blows(K: Kit) {
         ty = top + 0.25 - v * (low ? 1.5 : 1.3) + bell() * 0.2
       }
       const tz = -0.3 - r() * 0.5 - (hero ? 0.1 : 0),
-        lead = low ? 0.5 : 0.25,
+        lead = low ? 0.5 : 0.3,
         b = place(
           x + (tx - x) * lead,
           y + (ty - y) * lead,
@@ -306,9 +308,9 @@ function blows(K: Kit) {
           FORMS[(i + shift) % 12],
           15 + r() * 5,
         )
-      b.wait = r() * 0.03
-      b.grow = 0.03
-      b.heat = known ? 1.35 : 1.2
+      b.wait = 0
+      b.grow = 0.015
+      b.heat = known ? 1.35 : 1.25
       b.keep = keep * (hero ? 1 : 0.7 + r() * 0.4)
       b.spin *= 0.6
       b.ox = (own + foe) / 2
@@ -387,8 +389,9 @@ function blows(K: Kit) {
         b.life = 0.3 + r() * 0.2
         b.fade = 0.9
       } else {
-        b.kx = dir * v * (1 - Math.abs(up) * 0.5)
-        b.ky = up * v * 0.8 + (b.y - 1.1) * 1.5 + bell()
+        const free = K.room(b.x, dir, v * 0.25)
+        b.kx = dir * v * (1 - Math.abs(up) * 0.5) * (0.4 + 0.6 * free)
+        b.ky = up * v * 0.8 * free + (b.y - 1.1) * 1.5 * (free < 1 && b.y > 1.1 ? 0.4 : 1) + bell()
         b.drop = 5
         b.life = 0.4 + r() * 0.3
       }

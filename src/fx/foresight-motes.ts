@@ -13,7 +13,8 @@ export const MOTE = 0,
   GLINT = 2,
   CRACK = 3,
   SPIKE = 4,
-  HAZE = 5
+  HAZE = 5,
+  BLADE = 6
 
 const VERT =
   HEAD +
@@ -26,7 +27,7 @@ void main() {
   float px = uPix * max(-mv.z, .1), gain = spare(mv.xyz) * (1. + .15 * far_);
   if (kind < 1.5) gain *= mix(1., bodies(mv.xyz, .1), .6);
   vAt = at; vMore = iD;
-  if ((kind > 1.5 && kind < 2.5) || kind > 4.5) {
+  if ((kind > 1.5 && kind < 2.5) || (kind > 4.5 && kind < 5.5)) {
     if (kind < 4.5) w *= slim(mv.xyz) * .6 + .4 * clamp(-mv.z / 4., .4, 1.);
     float c = cos(iB.x), s = sin(iB.x); vec2 q = at * vec2(1., kind > 4.5 ? iB.y : .6);
     mv.xy += vec2(q.x * c - q.y * s, q.x * s + q.y * c) * w; vAt = q;
@@ -103,6 +104,14 @@ void main() {
     float facet = mix(.55, 1.15, smoothstep(-.4, .2, y / max(prof, .05))) * (.7 + .5 * noise(vec2(u * 9., s + 4.)));
     float brk = smoothstep(.25, .55, noise(vec2(u * 4.5 + s, 1.)) + .5 - vMore.z);
     c = gilt(h * (.7 + .4 * t) + .15 * prof) * body * facet * (1. + 2.2 * h) * (.4 + .6 * prof) * step(from, u) * brk;
+  } else if (kind > 5.5) {
+    float u = vAt.x, from = vMore.x, t = clamp((u - from) / max(1. - from, .05), 0., 1.);
+    float prof = t < .18 ? .35 + .65 * t / .18 : pow(max(1. - (t - .18) / .82, 0.), 1.3);
+    float y = vAt.y / max(prof, .02), aa = clamp(fwidth(vAt.y) / max(prof, .05), .02, .6);
+    float body = 1. - smoothstep(1. - aa, 1. + aa * .5, abs(y));
+    float side = step(0., vAt.y + prof * .2), spine = exp(-abs(vAt.y + prof * .2) * 5.);
+    vec3 col = mix(gilt(.55 + .3 * h * (1. - t)), gilt(.95 + .35 * h), side * .8 + spine * .3);
+    c = col * body * (mix(.55, 1.5, side) + spine * .8) * (1.15 - .5 * t) * step(from, u) * step(.001, prof);
   } else {
     vec2 q = vAt; float r = length(q);
     float n = fbm(q * vec2(2.2, 3.5) + s + vMore.x), m = noise(q * vec2(1.5, 9.) + s * 2.);
@@ -110,7 +119,7 @@ void main() {
     c = gilt(h) * k;
   }
   c = tame(max(c, 0.) * p, 1.5, 3.4);
-  o = vec4(c, kind > 4.5 ? 0. : clamp(max(c.r, c.g) * 1.2, 0., 1.));
+  o = vec4(c, kind > 4.5 && kind < 5.5 ? 0. : clamp(max(c.r, c.g) * 1.2, 0., 1.));
 }`
 
 function ribbon(): THREE.BufferGeometry {
@@ -214,6 +223,14 @@ export class Motes {
         ez = u * 0.8
         size *= 1 - u * 0.5
         power = b.power * Math.min(1, v * 1.4) * Math.min(1, 0.3 + g)
+      } else if (b.kind === BLADE) {
+        const reach = 0.7 + 0.3 * (1 - (1 - g) * (1 - g))
+        d[o + 4] = b.dx * reach
+        d[o + 5] = Math.max(b.dy * reach, 0.02 - y)
+        d[o + 6] = b.dz * reach
+        ex = u * u * 0.95
+        size *= 1 - u * 0.6
+        power = b.power * Math.min(1, v * 1.5)
       } else {
         d[o + 4] = b.turn
         d[o + 5] = b.wide
@@ -229,7 +246,7 @@ export class Motes {
       d[o + 8] = b.heat
       d[o + 9] = Math.max(0, power) * b.solid
       d[o + 10] = b.seed
-      d[o + 11] = b.kind === GLINT ? 0.4 : b.kind === CRACK ? 0.2 : 0.12
+      d[o + 11] = b.kind === BLADE ? 0.9 : b.kind === GLINT ? 0.4 : b.kind === CRACK ? 0.2 : 0.12
       d[o + 12] = ex
       d[o + 13] = ey
       d[o + 14] = ez

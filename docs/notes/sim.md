@@ -288,6 +288,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/sim/lesson.ts
 
 - `drawDown`, `setDown`: a foe in the air is drawn down while Grok's super winds up, and the first blow sets them on their feet, so the other five land as on the ground. Before, Grok drove on underneath and the chain broke after the first blow. Held in the air instead, the foe lay flat across his blows.
+- `draws`: whether `drawDown` pulls this foe. The picture asks it too.
 - `arrived`: the drive of this super stops in front of a foe at any height. A foe up to half a metre behind Grok stops it too: that is how far back `drawDown` reaches, and driving on would leave them behind. A foe further back, after VANISH for example, does not stop it. `Aim.path` asks the same function.
 
 ## src/sim/kits/grok.ts

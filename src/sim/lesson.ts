@@ -27,12 +27,17 @@ export function setDown(f: Fighter, o: Fighter): void {
   }
 }
 
+export function draws(f: Fighter, o: Fighter): boolean {
+  const d = f.def
+  if (!d || !teaches(d) || f.landed || o.state !== 'float' || o.dead) return false
+  const ahead = (o.x - f.x) * f.face
+  return f.f <= d.hits[0].from && ahead <= REACH && ahead >= BEHIND
+}
+
 export function drawDown(f: Fighter, o: Fighter): void {
   const d = f.def
-  if (!d || !teaches(d) || f.landed || o.state !== 'float' || o.dead) return
-  const left = d.hits[0].from - f.f,
-    ahead = (o.x - f.x) * f.face
-  if (left < 0 || ahead > REACH || ahead < BEHIND) return
+  if (!d || !draws(f, o)) return
+  const left = d.hits[0].from - f.f
   const pull = o.d.gravity * (0.92 + Math.min(0.6, o.juggle * 0.06)),
     time = Math.max(2, left) * DT
   o.vy = clamp((0.15 - o.y) / time, -MOST, MOST) + pull * DT

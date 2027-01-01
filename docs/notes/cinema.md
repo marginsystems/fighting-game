@@ -542,7 +542,7 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 ## src/cinema/lesson.ts
 
 - `Lesson`: camera, grade, slow motion and x-ray for Grok's catches and his super, which runs live in the fight. It takes the camera only when nobody else films and the player allows camera moves.
-- `Lesson.burst`: the last blow of the super breaks 0.35 s after it lands, together with `FUSE_TIME` in `src/fx/foresight.ts`.
+- `Lesson.burst`: the last blow of the super breaks 0.35 s after it lands, together with `FUSE_TIME` in `src/fx/foresight.ts`. It has no cut across the whole picture: short wedges along the same angle in `src/fx/foresight-super.ts` took its place.
 - `Lesson.struck`: no ink frame against Dawn Mage. Her materials are never prepared for it and would be built in the middle of the fight.
 
 ## src/cinema/recorded_grok.ts

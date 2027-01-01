@@ -33,7 +33,7 @@ import { bulk, pairLoader, needsStage } from '../fighter/roster.ts'
 import { touch } from '../anim/contact.ts'
 import { Apart, LANE, reached } from '../anim/mocap/apart.ts'
 import { Aim, blows, limbs } from '../anim/mocap/aim.ts'
-import { caught, slipped } from '../anim/mocap/carry.ts'
+import { ARMS, caught, lastBlow, slipped } from '../anim/mocap/carry.ts'
 import { EDGE, BARS } from '../sim/limits.ts'
 import { away } from '../sim/fighter.ts'
 import { Feel } from './feel.ts'
@@ -437,7 +437,12 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       const f = m.f[i],
         o = m.f[1 - i]
       h.balls.past = !h.mocap && h.through(f, o) ? blows(h, f, 0) : null
-      h.balls.slipped = h.mocap && f.move && caught(f, o) ? slipped(limbs(h.anim.clips[f.move], 0)) : null
+      h.balls.slipped =
+        h.mocap && f.move && caught(f, o)
+          ? slipped(limbs(h.anim.clips[f.move], 0))
+          : h.mocap && lastBlow(f, o) && (f.state === 'hit' || f.state === 'float')
+            ? ARMS
+            : null
     })
     const lying = m.f.map((f) => LIES.test(f.state)),
       [a, b] = lying

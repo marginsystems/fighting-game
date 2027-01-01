@@ -18,7 +18,7 @@ type Lessons = ReturnType<typeof lessons>
 export const createLessons = (K: Kit, B: Blows): Lessons => lessons(K, B)
 
 function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
-  const { ctx, r, bell, many, mood, S, M, both, shards, dust, spike, spikes, glint, haze, fling } = K,
+  const { ctx, r, bell, many, mood, S, M, both, shards, dust, spike, spikes, glint, haze, fling, snap, blade, web } = K,
     { light, warp, out } = ctx
 
   function lesson(
@@ -38,7 +38,33 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
       tag = LESSON + side,
       quick = { free: 0.8, quick: 1 }
     core(x, y, z, a, 1.1)
-    glint(x, y, z + 0.25, 0.75, 0.12, 1.2, a + 0.3)
+    if (i === 0) {
+      snap(x, y, z + 0.4, a + dir * 0.15, 0.85, 8, 0.95, 1.2)
+      blade(x - dir * 0.05, y + 0.08, z + 0.4, way(dir, 1.9), 0.35, 0.025, 0.12, 0.8)
+      web(x, y, z + 0.35, a, 2.2, 5, 0.6, 0.007, 0.16, 1, 1, 1.1)
+      dust(
+        x,
+        y,
+        z + 0.3,
+        {
+          ...quick,
+          n: 90,
+          from: 0.25,
+          a,
+          spread: 1.3,
+          reach: 1.3,
+          size: 0.01,
+          hold: 0,
+          life: 0.3,
+          drag: 12,
+          heat: 1.3,
+        },
+        MOTE,
+        0.05,
+        1.3,
+      )
+    } else if (!clear) snap(x, y, z + 0.3, a, 0.65, 5, 0.7, 1)
+    else glint(x, y, z + 0.25, 0.75, 0.12, 1.2, a + 0.3)
     haze(x + dx * 0.2, y + dy * 0.2, z - 0.3, 0.5, 0.09, 1.0, a, 0.6).heat = 0.85
     for (let j = many(7); j > 0; j--) {
       const t = a + bell() * 0.85,
@@ -115,10 +141,10 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
         kick: 6,
         life: 0.6,
         heat: 1.1,
-        keep: 0.68 + i * 0.03,
-        deep: 0.8,
+        keep: 0.62 + i * 0.03,
+        deep: 0.5,
         clumps: 5,
-        long: 1.3,
+        long: 1.0,
         drag: 14,
         even: 0.5,
       }
@@ -126,18 +152,20 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
     mood.back = 0.35
     shards(fx, fy, z, {
       ...held,
-      n: 14,
+      n: 11,
       a: way(dir, AIMS[i % 5]),
       spread: 0.8,
       reach: 1.5,
-      size: 0.14,
+      size: 0.13,
       from: 0.3,
     })
     shards(fx, fy, z, { ...held, n: 7, a: PI / 2, spread: 1.3, reach: 1.35, size: 0.1, from: 0.3 })
     for (let j = before; j < S.n; j++) {
       const b = S.list[j]
-      b.z = Math.min(b.z, -0.4) - r() * 0.6
-      b.vz = Math.min(b.vz, 0)
+      b.z = Math.min(b.z, -0.35) - r() * 0.3
+      b.vz = Math.min(b.vz, 0) * 0.4
+      b.glass = 0.9 + r() * 0.1
+      b.wide *= 1.25
     }
     dust(
       fx,
@@ -209,7 +237,7 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
       keep: 0.8,
       long: 1.6,
       clumps: 6,
-      even: 0.45,
+      even: 0.3,
       deep: 0.8,
     })
     dust(
@@ -299,7 +327,23 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
     both(tag, aimAt)
     fling(tag, dir, 0.2, 3, 9, 0.08, 0.55)
     const go = { free: 0.6, drop: 5 }
-    glint(x + dir * 0.5, y + 0.15, z - 0.8, 1.2, 0.18, 0.9, 0.1)
+    glint(x + dir * 0.5, y + 0.15, z - 0.8, 0.9, 0.16, 0.7, 0.1)
+    const cut = way(dir, 0.62)
+    for (let s = 0; s < 2; s++) {
+      const t = cut + s * PI,
+        far = s ? 0.45 : 0.4
+      blade(x + Math.cos(t) * far, y + Math.sin(t) * far, z + 0.4, t, s ? 0.7 : 1.15, s ? 0.035 : 0.055, 0.22, 1.1)
+      blade(
+        x + Math.cos(t) * 0.6 - Math.sin(t) * 0.12,
+        y + Math.sin(t) * 0.6 + Math.cos(t) * 0.12,
+        z + 0.35,
+        t,
+        s ? 0.35 : 0.6,
+        0.02,
+        0.18,
+        0.8,
+      ).wait = 0.03
+    }
     for (let i = 0; i < 6; i++) {
       const t = way(dir, -0.4 + i * 0.55 + bell() * 0.3),
         far = 0.7 + r() * 0.3
@@ -308,7 +352,7 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
     const before = S.n
     shards(x, y, z, {
       ...go,
-      n: 50,
+      n: 40,
       a,
       spread: 1.1,
       reach: 2.6,
@@ -320,7 +364,7 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
       keep: 0.75,
       deep: 0.8,
       clumps: 7,
-      long: 1.6,
+      long: 1.25,
       from: 0.7,
       wait: 0.06,
       drag: 12,
@@ -328,7 +372,7 @@ function lessons(K: Kit, { core, lamp, way, quake }: Blows) {
     })
     shards(x, y, z, {
       ...go,
-      n: 26,
+      n: 20,
       a: PI / 2,
       spread: 1.8,
       reach: 2.3,

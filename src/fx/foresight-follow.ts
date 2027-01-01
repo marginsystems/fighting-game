@@ -228,7 +228,8 @@ function moves(K: Kit, A: Airs) {
     if (w.grip !== 1) return
     A.carry(f[0], f[1], f[2], w.side, dt)
     const h = Math.min(w.hip[1], f[1])
-    if (dt > 0 && was - h > dt * 1.2 && r() < 0.7 * K.few) A.trailDown(f[0], f[1], f[2], 0, (h - was) / dt)
+    if (dt > 0 && was - h > dt * 1.0)
+      for (let i = r(); i < 180 * dt * K.few; i++) A.trailDown(f[0], f[1], f[2] + 0.3, 0, (h - was) / dt)
     if ((w.hip[1] < 0.3 && f[1] < 0.4) || s.clock > 82) {
       w.grip = 2
       A.slam((w.hip[0] + f[0]) / 2, f[2], Math.sign(f[0] - w.chest[0]) || w.dir, w.side)

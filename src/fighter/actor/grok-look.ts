@@ -79,7 +79,7 @@ export const GROK_LOOK: Look = {
   if (cloth > .5) { colour = p * mix(1., 0.90, smoothstep(.3, .7, l) * (1. - g.b)); orm = vec4(g, 1.); }
   if (leather > .5) orm = vec4(g, 1.);
   if (metal > .5) orm = vec4(g, 1.);
-  if (isHair() > .5) { zone = vec4(0.); mask = vec4(0., .5, g.g, .5); orm = vec4(g.r, .45, g.b, 1.); }
+  if (isHair() > .5) { if (uSize < 2000. && at.x * 1400. > 240. && at.y * 1400. < 1260.) cut = 1.; zone = vec4(0.); mask = vec4(0., .5, g.g, .5); orm = vec4(g.r, .45, g.b, 1.); }
 `,
   look: {
     skin: { pores: 1.1, tone: [1, 0.96, 1.08], veins: 0.0016 },

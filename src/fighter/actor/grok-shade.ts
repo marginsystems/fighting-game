@@ -43,7 +43,7 @@ const IRIS_LIGHT = `if (!rim) {
 const HAIR = `if (vMap.y < .9) {
   if (a < .35) discard; a = 1.;
   vec3 own = texture2D(tMap, vMap).rgb, o = texture2D(tOrm, vMap).rgb; float one = texture2D(tMask, vMap).b;
-  vec3 bend = S.N - S.N0; S.N0 = normalize(vNormal + 1e-6); S.N = S.Nw = normalize(S.N0 + bend * .4);
+  vec3 bend = S.N - S.N0; S.N0 = normalize(vNormal + 1e-6); S.N = S.Nw = normalize(S.N0 + bend * .7);
   float lock = noise3(vRest * vec3(40., 120., 160.));
   S.col = own * mix(.80, 1.12, strand) * mix(.84, 1.06, lock) * .88; S.ao = o.r * mix(1., max(baked.a, .5), .3);
   strand = mix(strand, one, .6); S.cav = mix(.35, 1., strand) * mix(.3, 1., smoothstep(.0, .4, o.b)); S.k1 = mix(.15, .10, wet); loose = .8;
