@@ -747,6 +747,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - tone.a: the cold floodlight behind the great wheel
 - old glass: every pane is a little crooked and wavy, so what stands outside breaks from pane to pane. Dirt scatters its lamps
 - the wind took most panes of the middle window
+- `uSort`: what else a surface does: 1 plain, without pictures, 2 rust under paint, 3 rust that runs down, 4 the sheets of the walls, 5 wet in its hollows (sort.ts). It is a number and not a #define, because every text of its own is a program of its own, .06 s each on a card that builds one after the other: on a first visit 12 of them fewer bring the title 1.3 s sooner on a phone. The picture costs the same (9.38 and 9.38 ms on a phone, 23.4 and 23.3 on a computer). Tread plates stay a #define: as a number they made every picture 3.7% dearer, their pictures are read with slopes of their own
 - `LOOK`: metres per repeat, how strongly the edges are worn, the bare metal below, colour multiplier, how rough at least, bump, how much of the colour stays (greys must be grey)
 - `scale`:
   - iron that is white hot again and again: dark scale

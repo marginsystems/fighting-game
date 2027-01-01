@@ -1,3 +1,4 @@
+import { sortOf } from './sort.ts'
 import type { Bake } from './bake.ts'
 import type { StageLight } from './light.ts'
 import type { createSky } from './sky.ts'
@@ -232,9 +233,7 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = `
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; centroid varying vec3 vWay; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
-#ifdef SHEET
-uniform sampler2D tWords;
-#endif
+uniform sampler2D tWords; uniform int uSort;
 uniform vec3 uFireAt, uFireCol; uniform vec4 uFireOut; uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #ifdef LEVEL
 uniform sampler2D mirrorMap; uniform vec2 uMain, uSlip; uniform float uMirror;
@@ -263,16 +262,16 @@ void main() {
 #else
   #define PICTURE(t) texture2D(t, uv)
 #endif
-#ifdef PLAIN
-  alb = uTint; vec3 n = n0;
-#else
+  vec3 pic = vec3(0.), n = n0; float pale = 0., cover = 1.;
+  if (uSort == 1) alb = uTint;
+  else {
   #ifdef CUT
-  m = texture2D(tM, uv).rgb; vec2 px = fwidth(uv) * 512.; float cover = mix(clamp((m.r - .4) / max(fwidth(m.r), .001) + .5, 0., 1.), m.r, smoothstep(.5, 1.5, max(px.x, px.y))); if (cover < .02) discard;
+  m = texture2D(tM, uv).rgb; vec2 px = fwidth(uv) * 512.; cover = mix(clamp((m.r - .4) / max(fwidth(m.r), .001) + .5, 0., 1.), m.r, smoothstep(.5, 1.5, max(px.x, px.y))); if (cover < .02) discard;
   #else
   m = PICTURE(tM).rgb;
   #endif
-  vec3 pic = PICTURE(tC).rgb; float pale = dot(pic, vec3(.2126, .7152, .0722)); alb = mix(vec3(pale), pic, uGrey) * uTint; vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); vec3 n = bump(n0, uv, t);
-#endif
+  pic = PICTURE(tC).rgb; pale = dot(pic, vec3(.2126, .7152, .0722)); alb = mix(vec3(pale), pic, uGrey) * uTint; vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); n = bump(n0, uv, t);
+  }
   
 #ifdef MOVING
   vec3 an = abs(normalize(vRn)), at = vR;
@@ -280,18 +279,17 @@ void main() {
   vec3 an = abs(n0), at = vP;
 #endif
   vec2 q = an.y > .6 ? at.xz : an.x > an.z ? at.zy : at.xy; vec4 d = texture2D(tDirt, q * .21), d2 = texture2D(tDirt, q * 1.13 + .37);
-#ifdef FLAKES
+  if (uSort == 2) {
   alb = mix(mix(vec3(pale), pic, .88) * 1.2, alb * mix(.82, .48, smoothstep(.25, .75, d.r * .7 + d2.b * .3)), smoothstep(.045, .125, pale));
-#endif
+  }
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
   alb *= (.70 + .60 * cloud) * (.80 + .40 * tone.g); float grime = smoothstep(.70 - tone.r * .9, 1.45 - tone.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
-#ifdef RUNS
+  if (uSort == 3)
   { float up = 1. - smoothstep(.25, .60, an.y), sway = (texture2D(tDirt, q * vec2(.37, .9)).r - .5), run = 0.; for (int i = 0; i < 2; i++) { vec2 size = i == 0 ? vec2(.150, 1.70) : vec2(.062, .74), c = q / size + vec2(sway * .5, 0.); c.y += fract(sin(floor(c.x) * 12.9898 + float(i) * 4.1) * 437.585) * 9.; vec3 h = fract(vec3(floor(c), float(i) + 1.).xyx * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   vec2 f = fract(c); float long_ = mix(.22, .95, h.y * h.y), t = (mix(long_, 1., h.x) - f.y) / long_, wide = mix(.20, .05, t) * (.6 + .8 * h.z), soft = max(fwidth(q.x) / size.x, .05); run = max(run, step(0., t) * step(t, 1.) * step(h.z, .62) * smoothstep(0., .04, t) * (1. - t) * smoothstep(wide + soft, max(wide - soft, 0.), abs(f.x - .5 + (h.x - .5) * .4)) * min(1., (wide * 2.) / soft)); }
   float rust = clamp(run * (1.1 + .9 * (cloud - .5)), 0., 1.) * .8 * up, old = smoothstep(.36, .62, texture2D(tDirt, q * vec2(.9, .22) + .13).r * .6 + d2.r * .4) * up;
   alb *= mix(.80, 1.10, old); alb = mix(alb, vec3(.100, .052, .030) * (.6 + .7 * d2.b), rust); rough = mix(rough, .88, rust); metal *= 1. - rust; }
-#endif
-#ifdef SHEET
+  if (uSort == 4)
   { const vec2 SIZE = vec2(2.6, .92); float wall = max(step(15. - abs(vP.x), .2) * step(.7, an.x), step(min(15. - vP.z, vP.z + 18.5), .2) * step(.7, an.z)); vec2 s = q / SIZE, px = fwidth(q); s.x += .5 * mod(floor(s.y), 2.); vec2 w = fract(s); vec3 h = fract(floor(s.xyx) * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   float down = (1. - w.y) * SIZE.y, side = min(w.x, 1. - w.x) * SIZE.x, run = texture2D(tDirt, vec2(q.x * 1.9 + h.x, q.y * .05 + h.y)).r * .55 + texture2D(tDirt, vec2(q.x * 5.3 + h.y, q.y * .13)).r * .45; run = smoothstep(.46, .62, run + .08 * h.z) * (.25 + .75 * exp(-down * 2.6)) * .9 * wall;
   alb *= mix(1., mix(.45, 1.05, .5 * (h.x + h.y)), wall); alb = mix(alb, mix(vec3(.045, .031, .025), vec3(.092, .056, .036), smoothstep(.25, .75, cloud * .7 + d2.b * .4)), smoothstep(.72, .82, h.z) * smoothstep(.22, .50, cloud + .25 * d2.g) * .9 * wall);
@@ -300,21 +298,20 @@ void main() {
   alb = mix(alb, vec3(.085, .043, .024) * (.7 + .6 * d2.b), run); rough = mix(rough, .9, run); metal *= 1. - run;
   alb *= 1. - .55 * wall * smoothstep(3.4, .4, abs(vP.x - .4)) * smoothstep(4.4, 6.6, vP.y) * step(vP.z, -17.) * smoothstep(.2, .7, cloud + .25);
   alb *= 1. - .65 * wall * max(max(smoothstep(.030 + px.y, 0., down), smoothstep(px.y * 1.5, 0., SIZE.y - down)) * min(1., .030 / max(px.y, .001)), smoothstep(.012 + px.x, 0., side) * min(1., .012 / max(px.x, .001))); }
-#endif
   float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), knock = smoothstep(.42, .72, d.r * .55 + d2.r * .45), wear = uWear.a * smoothstep(.013, .001, edge + (d2.r - .30) * .022) * (.12 + .88 * knock) * (1. - grime * .6) + uWear.a * .30 * smoothstep(.35, .9, d2.b) * smoothstep(.40, .75, d.r);
   alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r));
-#ifdef PLAIN
-  float fat = tone.a, bare = 0.; rough = mix(rough, .45, fat);
-#else
-  float mark = tone.r + .34 * (cloud - .5), fat = tone.a * smoothstep(.30, .62, mark), bare = tone.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
+  float fat = tone.a, bare = 0.;
+  if (uSort == 1) rough = mix(rough, .45, fat);
+  else {
+  float mark = tone.r + .34 * (cloud - .5); fat = tone.a * smoothstep(.30, .62, mark); bare = tone.a * (1. - smoothstep(.12, .42, mark + .22 * (d2.b - .5))) * (1. - .55 * smoothstep(.5, .8, d2.r)); n = normalize(mix(n, n0, .5 * fat));
   alb = mix(alb, uWear.rgb * (.25 + .25 * d2.b) + alb * .8, bare * .9); rough = mix(rough, .22 + .22 * d.g + .10 * m.g, bare * .9); metal = mix(metal, 1., bare); alb = mix(alb, vec3(.014, .013, .012), min(1.1 * fat, 1.)); rough = mix(rough, .28 + .40 * d2.r, fat); metal *= 1. - fat;
-#endif
+  }
 #ifdef LEVEL
   float seep = smoothstep(.40, .62, texture2D(tDirt, q * .33 + .21).r * .7 + d2.r * .3); if (level) { alb *= 1. - .25 * seep; rough = mix(rough * .85, .24, seep * .7); }
 #endif
-#ifdef WET
+  if (uSort == 5) {
   float low = texture2D(tDirt, q * .083 + .43).r * .5 + texture2D(tDirt, q * .31 + .17).r * .32 + d2.r * .18, water = smoothstep(4.6, 6., vP.z) * step(.9, n0.y) * smoothstep(.50, .58, low), damp = smoothstep(.15, .8, water); alb *= 1. - .55 * damp; rough = mix(rough, .09 + .10 * d2.r, water); n = normalize(mix(n, n0 + vec3(d2.r - .5, 0., d2.b - .5) * .05, water * .95));
-#endif
+  }
   float scale = smoothstep(.06, .40, tone.b); alb *= 1. - .82 * scale; rough = mix(rough, .85, scale * .7);
   vec3 tx = dFdx(vN), ty = dFdy(vN); float twist = min((dot(tx, tx) + dot(ty, ty)) * .35, .5); rough = sqrt(sqrt(min(rough * rough * rough * rough + twist, 1.)));
   float shut = 1. - .75 * fat, a = max(rough * rough, .015), nv = clamp(dot(n, v), .02, 1.);
@@ -521,19 +518,15 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
         defines: {
           ...define,
           ...defs,
-          ...(L.plain ? { PLAIN: '' } : {}),
           ...(L.cut ? { CUT: '' } : {}),
-          ...(L.flakes ? { FLAKES: '' } : {}),
-          ...(name === 'sheet' ? { SHEET: '' } : {}),
-          ...(name === 'steel' && !/^gear/.test(node) ? { RUNS: '' } : {}),
-          ...(name === 'concrete' && kind === 'mapped' ? { WET: '' } : {}),
           ...(name === 'tread' ? { PLATES: '' } : {}),
           ...(kind === 'level' ? { LEVEL: '' } : {}),
         },
         uniforms: {
           ...shared,
           ...(kind === 'moving' ? measured(node) : {}),
-          ...(name === 'sheet' ? { tWords: { value: words } } : {}),
+          tWords: { value: name === 'sheet' ? words : blank },
+          uSort: { value: sortOf(name, kind, node, L) },
           ...(kind === 'level' ? { ...mirror } : {}),
           tC: { value: tex[p + 'c'] || blank },
           tN: { value: tex[p + 'n'] || blank },
