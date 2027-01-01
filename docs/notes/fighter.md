@@ -131,13 +131,15 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ### Wren (Lola B Styperek) and Bram (Brute): one picture each, put together from what their maker painted, everything on it by its place
 
-- `TRESS`: Hair and skin meet inside of triangles: those are drawn as both, the hair stands off the skin and ends where the painting says. A dot without a share is hair
+- `CHAPTER`: Sable, Vesper, Flint, Wren and Bram are one family: the same text for all of them, and what makes them different comes as numbers (`uKin`, `uGrimy` in mixamo.ts). A card needs .2 to .4 s for each text it has not seen, one after the other, so a fighter with a text of their own made a new player wait again at every name they looked at. Only what a number cannot say belongs into the text. Mako is another suit with another way of wearing it
+- `look.mane`: Hair and skin meet inside of triangles: those are drawn as both, the hair stands off the skin and ends where the painting says. A dot without a share is hair. sure: how large a share has to be before a material is drawn there at all
+- `look.sock`: metres above the floor below which Sable, Vesper and Flint wear cloth, -1: bare skin down to the feet
 - `WREN`: her face, from the neck up to the fringe and around the ears
 - heavy cotton, washed a hundred times: the orange has lost its fire, the white is the white of old bandages. Dust of the mill in the folds and along the hems
 - `ink`:
   - the ink of his tattoos has gone blue and grey with the years
   - blood under the skin comes and goes from hand to hand, sun and years left spots on the shoulders
-- `DUSTY`: dust and soot lie thinner on them, and without an edge: on so much bare skin the marks of Sable's would look like a rash
+- `look.soot`: how strong the soot is, and where its edge begins and ends. On Wren and Bram it lies thinner and without an edge: on so much bare skin the marks of Sable's would look like a rash
 
 ## src/fighter/actor/names.ts
 

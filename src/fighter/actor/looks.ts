@@ -192,6 +192,10 @@ const PLACES = {
 
 export interface Look {
   green: number
+  sock?: number
+  sure?: number
+  mane?: boolean
+  soot?: Vec3
   rim?: Vec3[]
   fill: number
   edge: Vec3
@@ -426,15 +430,17 @@ const baseChapters = {
   sable: {
     ...NEAR,
     top: (kind: string): string =>
-      `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
+      `#ifndef CASTER\n${TOP}\nuniform vec4 uBlush[10], uFace, uFaceAt; uniform vec4 uKin; uniform vec3 uGrimy;\n#endif\n${kind === 'hair' ? STRAND.top : kind === 'skin' ? MEND.top : ''}`,
     cut: (kind: string): string =>
-      SHARE[kind]
-        ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(z.r, z.g), max(z.b, z.a)) - .002) discard; }\n#endif`
-        : '',
+      kind === 'hair'
+        ? '#ifndef CASTER\nif (uKin.z > 0.) { vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif'
+        : SHARE[kind]
+          ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(max(z.r, z.g), max(z.b, z.a)), ${kind === 'skin' ? '0.' : 'uKin.y'}) - .002) discard; }\n#endif`
+          : '',
     hurt: (kind: string): string =>
       (kind === 'eyes' ? 'S.ao = mix(S.ao, 1., .5); S.col *= 1.25;' : kind === 'teeth' ? MOUTH : SHADE) +
       (kind === 'skin'
-        ? `if (vRest.y < .3) {
+        ? `if (vRest.y < uKin.x) {
   float turn = fract(vRest.y * 62. + vRest.x * 9. - vRest.z * 7. + .5 * noise3(vRest * 21.)), edge = smoothstep(0., .22, turn) * (1. - .45 * smoothstep(.7, 1., turn)), weave = noise3(vRest * vec3(900., 1500., 900.));
   S.col = vec3(.020, .023, .036) * (.62 + .76 * weave) * mix(.35, 1., edge); S.rough = .93; S.ao *= mix(.5, 1., edge); S.cav *= .5;
 } else {
@@ -447,7 +453,7 @@ const baseChapters = {
     vec3 g = rise(h, S.N0); S.N = normalize(S.N - g); S.Nw = normalize(S.Nw - g); S.col *= mix(vec3(1.), vec3(.72, .56, .50), deep * .8); S.ao *= 1. - .4 * deep; S.cav *= 1. - .6 * deep;
   }
   vec3 q = vRest * vec3(1., .42, 1.); float big = noise3(q * 11. + 3.) * .60 + noise3(q * 29. + 11.) * .28 + noise3(vRest * 85.) * .12, grit = noise3(vRest * 340.) * .6 + noise3(vRest * 760.) * .4;
-  float soot = smoothstep(.45, .66, big) * mix(1., .22, head), dust = smoothstep(.38, .66, noise3(q * 17. + 21.) * .7 + noise3(vRest * 60. + 5.) * .3) * (1. - .7 * head); soot *= (.35 + 1.25 * grit) * (1. - .45 * S.film);
+  float soot = uGrimy.x * smoothstep(uGrimy.y, uGrimy.z, big) * mix(1., .22, head), dust = smoothstep(.38, .66, noise3(q * 17. + 21.) * .7 + noise3(vRest * 60. + 5.) * .3) * (1. - .7 * head); soot *= (.35 + 1.25 * grit) * (1. - .45 * S.film);
   S.col = mix(S.col * mix(vec3(1.), vec3(.84, .80, .76), dust * .8), vec3(.050, .045, .042) + S.col * .16, clamp(soot, 0., 1.) * .70); S.rough = mix(S.rough, .74, clamp(soot * .85 + dust * .35, 0., .9)); S.cav *= 1. - .45 * clamp(soot, 0., 1.);
   S.rough *= mix(1., .82 + .42 * (noise3(vRest * 48. + 2.) * .6 + grit * .4), close); }`
         : kind === 'leather'
@@ -465,7 +471,16 @@ const baseChapters = {
     end: (kind: string): string =>
       CALM +
       FRONT(kind) +
-      (kind === 'eyes' ? '' : kind === 'hair' ? HAIR_EDGE : kind === 'cloth' || kind === 'leather' ? CLOTH_EDGE : EDGE),
+      (kind === 'eyes'
+        ? ''
+        : kind === 'hair'
+          ? HAIR_EDGE
+          : kind === 'cloth' || kind === 'leather'
+            ? CLOTH_EDGE
+            : EDGE) +
+      (kind === 'cloth' || kind === 'metal'
+        ? 'if (uOwn2.x > 0.) c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);'
+        : ''),
   },
   mako: {
     ...NEAR,
@@ -583,24 +598,8 @@ LOOKS.flint = suit(
   0.5,
   0x39231a,
 )
-CHAPTER.vesper = CHAPTER.sable
-CHAPTER.flint = {
-  ...CHAPTER.sable,
-  end: (kind: string) =>
-    baseChapters.sable.end(kind) +
-    (kind === 'cloth' || kind === 'metal'
-      ? 'c += texture2D(tGlow, vMap).rgb * uOwn2.x * (.45 + 3.5 * uOwn2.y * uOwn2.y);'
-      : ''),
-}
+CHAPTER.vesper = CHAPTER.flint = CHAPTER.sable
 
-const TRESS = (kind: string) =>
-  kind === 'skin'
-    ? baseChapters.sable.cut(kind)
-    : kind === 'hair'
-      ? '#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.r + z.g + z.b + z.a > .5) discard; }\n#endif'
-      : SHARE[kind]
-        ? `#ifndef CASTER\n{ vec4 z = texture2D(tZone, vMap); if (z.${SHARE[kind]} < max(max(max(z.r, z.g), max(z.b, z.a)), .5) - .002) discard; }\n#endif`
-        : ''
 const WREN = [
   [31, 485],
   [40, 391],
@@ -680,6 +679,10 @@ const WREN = [
 ]
 LOOKS.wren = {
   green: 1,
+  sock: -1,
+  sure: 0.5,
+  mane: true,
+  soot: [0.6, 0.42, 0.84],
   rim: [
     [1.2, 1.5, 1.9],
     [2.5, 1.4, 0.7],
@@ -718,6 +721,10 @@ LOOKS.wren = {
 }
 LOOKS.bram = {
   green: 1,
+  sock: -1,
+  sure: 0.5,
+  mane: true,
+  soot: [0.6, 0.42, 0.84],
   rim: [
     [1.1, 1.4, 1.8],
     [2.4, 1.35, 0.68],
@@ -763,13 +770,4 @@ LOOKS.bram = {
     cloth: { fine: 'cloth_canvas', depth: 0.9, tint: 0.45, fuzz: [0.022, 0.02, 0.018], fuzzR: 0.5 },
   },
 }
-const DUSTY = (kind: string) => {
-  const t = baseChapters.sable.hurt(kind)
-  return kind === 'skin'
-    ? t
-        .replace('smoothstep(.45, .66, big)', '.6 * smoothstep(.42, .84, big)')
-        .replace('if (vRest.y < .3)', 'if (false)')
-    : t
-}
-CHAPTER.wren = { ...CHAPTER.sable, cut: TRESS, hurt: DUSTY }
-CHAPTER.bram = { ...CHAPTER.sable, cut: TRESS, hurt: DUSTY }
+CHAPTER.wren = CHAPTER.bram = CHAPTER.sable

@@ -67,6 +67,8 @@ export class MocapBody extends SkinnedBody {
     tGlow: { value: THREE.Texture }
     uOwn2: { value: THREE.Vector4 }
     uBlush: { value: ReturnType<MocapBody['blush']> }
+    uKin: THREE.IUniform<THREE.Vector4>
+    uGrimy: THREE.IUniform<THREE.Vector3>
     uPour: { value: THREE.Vector3 }
     uBrim: { value: THREE.Vector3 }
     uFront: { value: THREE.Vector4 }
@@ -197,6 +199,8 @@ export class MocapBody extends SkinnedBody {
       tGlow: { value: this.painted.glow || kit.black },
       uOwn2: { value: new THREE.Vector4(look.glow ?? 0, 0, 0, 0) },
       uBlush: { value: this.blush() },
+      uKin: { value: new THREE.Vector4(look.sock ?? 0.3, look.sure ?? 0, look.mane ? 1 : 0, 0) },
+      uGrimy: { value: new THREE.Vector3(...(look.soot ?? [1, 0.45, 0.66])) },
       uPour: { value: new THREE.Vector3(...LAYOUT.pour.hit) },
       uBrim: { value: new THREE.Vector3(...(look.edge || [0.1, 0.2, 3])) },
       uFront: { value: new THREE.Vector4(...(look.front || [0.75, 0.5, 0.7, 1.6])) },
