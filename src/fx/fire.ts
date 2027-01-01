@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { Flame } from './emission.ts'
 import { clamp, lerp, smooth } from '../math.ts'
 import { BURST, WISP } from './smoke.ts'
 import { PUNCH, BREATH } from './warp.ts'
@@ -11,10 +11,56 @@ const GLOW = [1, 0.5, 0.17],
   EDGE = 4.9
 const DEPTH = 0.1
 
-export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, few, low }) {
+export interface FireState {
+  fires: Ball[]
+  charge(side: number, a: number[], b: number[], k: number, radius?: number, hot?: boolean, dir?: number): void
+  born(id: number, side: number, x: number, y: number, dir: number, radius: number, hot: boolean, v: number): void
+  fly(id: number, x: number, y: number, moved: number, v: number): void
+  gone(id: number, went: number, v: number): void
+  splash(x: number, y: number, z: number, dir: number, R: number, hot: boolean): void
+  split(x: number, y: number, z: number, dir: number, R: number, hot: boolean): void
+  meet(x: number, y: number, z: number, R: number, hot: boolean): void
+  fade(x: number, y: number, z: number, dir: number, R: number): void
+  update(clock: number, t: number): void
+  clear(): void
+}
+interface Ball {
+  state: number
+  i: number
+  id: number
+  side: number
+  at: number[]
+  off: number[]
+  v: number[]
+  way: number[]
+  r: number
+  hot: boolean
+  size: number
+  tear: number
+  run: number
+  heat: number
+  seed: number
+  lit: number
+  near: number
+  come: number
+  dirt: number
+  idle: number
+  left: number
+  long: number
+  rest: number
+  grow: number
+  shines: boolean
+  dir: number
+  step: number
+  owed: number
+  soot: number
+  lamp: { key: number; flick: number }
+  back: { key: number; flick: number }
+}
+export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, few, low }: Flame): FireState {
   const bell = out.bell,
     round = () => r() * 6.283,
-    facing = (dx, dy) => {
+    facing = (dx: number, dy: number) => {
       const f = dx < 0 ? -1 : 1
       return Math.atan2(dy * f, dx * f)
     }
@@ -51,6 +97,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
     lamp: { key: 4000 + i, flick: 0.1 },
     back: { key: 4100 + i, flick: 0.14 },
   }))
+  type Fire = (typeof fires)[number]
   const tongue = { drag: 3.2, lift: 0.5, grow: 7, from: 0, long: 1.3, near: 0, flip: false, wait: 0 },
     rag = { drag: 2.6, lift: 0.7, grow: 3, from: 2, near: 0, flip: false }
   let now = 0
@@ -62,15 +109,15 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
     }
     return best
   }
-  const held = (side) => {
+  const held = (side: number) => {
     for (const f of fires) if (f.state === 1 && f.side === side) return f
     return null
   }
-  const flying = (id) => {
+  const flying = (id: number) => {
     for (const f of fires) if (f.state === 2 && f.id === id) return f
     return null
   }
-  function start(f, state, side, dir, radius, hot) {
+  function start(f: Fire, state: number, side: number, dir: number, radius: number, hot: boolean) {
     f.state = state
     f.side = side
     f.dir = dir
@@ -86,7 +133,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
     f.shines = true
     return f
   }
-  function die(f, secs, vx, vy) {
+  function die(f: Fire, secs: number, vx: number, vy: number) {
     f.state = 3
     f.left = f.long = secs
     f.rest = 0.15
@@ -95,7 +142,20 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
     f.v[1] = vy
     f.v[2] = 0
   }
-  function stream(x, y, z, dx, dy, dz, v, R, size, pull, secs, near) {
+  function stream(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    v: number,
+    R: number,
+    size: number,
+    pull: number,
+    secs: number,
+    near: number,
+  ) {
     const f = start(free(), 3, -1, dx < 0 ? -1 : 1, R, false),
       l = Math.hypot(dx, dy, dz) || 1
     f.at[0] = x
@@ -117,7 +177,24 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
     f.dirt = 0.22
     f.shines = false
   }
-  function flame(x, y, z, vx, vy, vz, life, s0, s1, solid, heat, lean = 0, wait = 0, from = 0, near = 0, drag = 3.2) {
+  function flame(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    s0: number,
+    s1: number,
+    solid: number,
+    heat: number,
+    lean = 0,
+    wait = 0,
+    from = 0,
+    near = 0,
+    drag = 3.2,
+  ) {
     tongue.flip = vx < 0
     tongue.wait = wait
     tongue.from = from
@@ -144,7 +221,17 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       tongue,
     )
   }
-  function dark(x, y, z, vx, vy, life, s0, s1, solid) {
+  function dark(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    life: number,
+    s0: number,
+    s1: number,
+    solid: number,
+  ) {
     rag.flip = r() < 0.5
     rag.from = (r() * 4) | 0
     smoke.add(
@@ -168,12 +255,20 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       rag,
     )
   }
-  function ember(x, y, z, vx, vy, vz, life, fat = 1) {
+  function ember(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, fat = 1) {
     sparks.add(x, y, z, vx, vy, vz, life, (0.0015 + r() ** 3 * 0.0042) * fat, 2.4, 0.028, 0.78 + r() * 0.3, 0, 0, 2.4)
   }
-  const shine = (x, y, z, power, radius, fade, more) => light(x, Math.max(y, 0.55), z, GLOW, power, radius, fade, more)
+  const shine = (
+    x: number,
+    y: number,
+    z: number,
+    power: number,
+    radius: number,
+    fade: number,
+    more: { key: number; flick: number } | undefined,
+  ) => light(x, Math.max(y, 0.55), z, GLOW, power, radius, fade, more)
 
-  function shed(f, x, y, v) {
+  function shed(f: Fire, x: number, y: number, v: number) {
     const R = f.r,
       d = f.dir
     f.soot++
@@ -207,7 +302,15 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
 
   return {
     fires,
-    charge(side, a, b, k, radius = SIZE, hot = false, dir = 1) {
+    charge(
+      side: number,
+      a: number[],
+      b: number[],
+      k: number,
+      radius: number | undefined = SIZE,
+      hot: boolean | undefined = false,
+      dir: number | undefined = 1,
+    ) {
       let f = held(side)
       if (!f) {
         if (!(k < 1)) return
@@ -231,7 +334,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       f.way[2] = 0
       f.near = 0.06
     },
-    born(id, side, x, y, dir, radius, hot, v) {
+    born(id: number, side: number, x: number, y: number, dir: number, radius: number, hot: boolean, v: number) {
       const R = radius,
         had = held(side),
         f = had || start(free(), 2, side, dir, R, hot)
@@ -292,7 +395,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
         )
       }
     },
-    fly(id, x, y, moved, v) {
+    fly(id: number, x: number, y: number, moved: number, v: number) {
       const f = flying(id)
       if (!f) return
       f.idle = 0
@@ -307,7 +410,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       }
       if (f.step > each) f.step = 0
     },
-    gone(id, went, v) {
+    gone(id: number, went: number, v: number) {
       const f = flying(id)
       if (!f) return
       if (went > 0) die(f, 0.17, f.dir * v * 0.55, 0.2)
@@ -315,7 +418,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       else die(f, 0.42, f.dir * v * 0.4, 0.5)
     },
 
-    splash(x, y, z, dir, R, hot) {
+    splash(x: number, y: number, z: number, dir: number, R: number, hot: boolean) {
       const n = low ? 1 : 2,
         p = hot ? 1.2 : 1
       for (let i = 0; i < 4; i++) {
@@ -393,7 +496,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       if (!low) shine(x + dir * R * 2.5, y + 0.4, z - 0.8, 13 * b, 8, 4.5, undefined)
       warp.add(BREATH, x + dir * R * 1.5, y + R * 1.5, z - 0.5, 0, 1, 0, 0.8, R * 1.8, R * 3.4, 0.8, 1)
     },
-    split(x, y, z, dir, R, hot) {
+    split(x: number, y: number, z: number, dir: number, R: number, hot: boolean) {
       const p = hot ? 1.2 : 1
       for (let i = 0; i < (low ? 3 : 5); i++) {
         const a = [1.4, 0.62, -0.7, 2.05, 1.05][i] + bell() * 0.16,
@@ -462,7 +565,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       if (!low) shine(x - dir * 0.2, y + 0.8, z - 0.7, 8 * b, 7, 5, undefined)
       warp.add(PUNCH, x, y + R, z, 0, 1, 0, 0.14, R, R * 2, 0.8, 1)
     },
-    meet(x, y, z, R, hot) {
+    meet(x: number, y: number, z: number, R: number, hot: boolean) {
       const p = hot ? 1.2 : 1,
         s = r() < 0.5 ? -1 : 1
       for (let i = 0; i < (low ? 3 : 5); i++) {
@@ -506,7 +609,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       warp.add(PUNCH, x, y, z, 0, 1, 0, 0.16, R * 1.4, R * 3, 0.9, 1)
       warp.add(BREATH, x, y + R * 2, z - 0.4, 0, 1, 0, 0.9, R * 2, R * 4, 0.8, 1)
     },
-    fade(x, y, z, dir, R, hot) {
+    fade(x: number, y: number, z: number, dir: number, R: number) {
       const wall = Math.abs(x) > EDGE
       if (wall)
         for (let i = 0; i < 3; i++) {
@@ -565,7 +668,7 @@ export function createFire({ flash, smoke, sparks, warp, marks, out, light, r, f
       shine(x, y + 0.2, z + 0.5, ((wall ? 1.8 : 1.1) * R) / SIZE, 4.5, 5, undefined)
     },
 
-    update(clock, t) {
+    update(clock: number, t: number) {
       now = clock
       let air = 0
       for (const f of fires) {

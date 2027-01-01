@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { FxUniforms } from './uniforms.ts'
+import type { Mesh } from 'three'
+import type { Chance } from '../math.ts'
 import { HEAD, SHARED, NOISE, LIT } from './glsl.ts'
 import { Pool, strip, layer } from './pool.ts'
 
@@ -65,11 +67,11 @@ void main() {
   o = wet(vHow.x, vPos, n, eye, vHow.x < .5 ? 2. : (1. - .72 * r * r) * vStar.y, a) * vHow.z;
   if (vStar.x > 0.) { vec3 c = uSky; for (int i = 0; i < 3; i++) c += uLampCol[i] * pow(max(dot(-eye, uLampDir[i]) * .5 + .5, 0.), 2.); for (int i = 0; i < 4; i++) { vec3 l = uFlashAt[i].xyz - vPos; c += uFlashCol[i] * .5 / (dot(l, l) + .25); } c /= 1. + .22 * (c.r + c.g + c.b); float s = e * 1.6; o.rgb += c * vStar.x * a * exp(-dot(vec2(vAt.y, x), vec2(vAt.y, x)) / (s * s + .02)) * mix(.32, 1.3, smoothstep(.15, .80, e)); }
 }`
-const height = (y, vy, t) => {
+const height = (y: number, vy: number, t: number) => {
   const e = (1 - Math.exp(-DRAG * t)) / DRAG
   return y + vy * e - (FALL * (t - e)) / DRAG
 }
-export function land(y, vy) {
+export function land(y: number, vy: number): number {
   let a = 0,
     b = 0.02
   while (height(y, vy, b) > 0.003 && b < 4) {
@@ -83,10 +85,18 @@ export function land(y, vy) {
   }
   return b
 }
-export const flown = (t) => (1 - Math.exp(-DRAG * t)) / DRAG
+export const flown = (t: number): number => (1 - Math.exp(-DRAG * t)) / DRAG
 
 export class Liquid {
-  constructor(shared, rnd, { count = 1100 } = {}) {
+  declare meshes: Mesh[]
+  declare last: number
+  declare onland:
+    ((x: number, z: number, vx: number, vy: number, vz: number, width: number, kind: number) => void) | null
+  declare r: Chance
+  declare now: number
+  declare pool: Pool
+  declare when: Float64Array
+  constructor(shared: FxUniforms, rnd: Chance, { count = 1100 }: { count?: number } = {}) {
     this.r = rnd
     this.now = 0
     this.pool = new Pool({
@@ -102,7 +112,24 @@ export class Liquid {
     this.last = -1
     this.onland = null
   }
-  add(kind, x, y, z, hx, hy, hz, tx, ty, tz, width, life, tear = 3, wait = 0, mark = false, curl = 0.5) {
+  add(
+    kind: number,
+    x: number,
+    y: number,
+    z: number,
+    hx: number,
+    hy: number,
+    hz: number,
+    tx: number,
+    ty: number,
+    tz: number,
+    width: number,
+    life: number,
+    tear = 3,
+    wait = 0,
+    mark = false,
+    curl = 0.5,
+  ): void {
     const t = this.now + wait,
       r = this.r
     let end = t + life
@@ -135,7 +162,7 @@ export class Liquid {
     d[i + 14] = tear
     d[i + 15] = curl
   }
-  update(now) {
+  update(now: number): void {
     this.now = now
     if (this.last < 0 || !this.onland) return
     const d = this.pool.data
@@ -158,15 +185,15 @@ export class Liquid {
     }
     if (now >= this.last) this.last = -1
   }
-  flush(now) {
+  flush(now: number): void {
     this.pool.flush(now)
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.when.fill(Infinity)
     this.last = -1
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
   }
 }

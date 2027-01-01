@@ -60,6 +60,10 @@ Free and recorded bodies each set up skinning, depth materials and shader unifor
 
 A recorded fighter turns in space to face left. Mirroring that body would also swap the weapon hand. Free bodies still mirror their rig. The Tomcat exercise uses the existing Mako skeleton in an isolated build. It changes a display name, which changes both kit checksums. All eight revision 8 replay traces remain the same.
 
+## Hit effects
+
+Creating emitters, following shots, producing impacts and moving debris used to share one long routine. A common effects context now owns the pools and random sequence. Impacts, flights and movement each consume that context. The same ordered draws matter because adding a draw for one impact changes later particles. A seeded comparison sampled 960 frames and found no difference across 82,560 checks.
+
 ## Visual invariants
 
 A recorded fighter facing left turns around. A free fighter keeps the mirrored rig, and its attachments follow their own anchors. The camera may keep moving during a frozen beat. These choices are intentional. The stone shader now reads its cache key from the material that owns it.

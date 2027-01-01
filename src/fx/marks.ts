@@ -1,5 +1,7 @@
-// @ts-nocheck
-import * as THREE from 'three'
+import type { FxUniforms } from './uniforms.ts'
+import type { Mesh } from 'three'
+import type { Chance } from '../math.ts'
+import type * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.ts'
 import { Pool, quad, layer } from './pool.ts'
 
@@ -77,7 +79,11 @@ void main() {
 }`
 
 export class Marks {
-  constructor(shared, rnd, book, count = 480) {
+  declare meshes: Mesh[]
+  declare r: Chance
+  declare now: number
+  declare pool: Pool
+  constructor(shared: FxUniforms, rnd: Chance, book: { value: THREE.Texture | null }, count = 480) {
     this.r = rnd
     this.now = 0
     this.pool = new Pool({
@@ -97,7 +103,18 @@ export class Marks {
     })
     this.meshes = [this.pool.mesh]
   }
-  add(kind, x, z, angle, size, stretch, life, strong = 1, heat = 0, wait = 0) {
+  add(
+    kind: number,
+    x: number,
+    z: number,
+    angle: number,
+    size: number,
+    stretch: number,
+    life: number,
+    strong = 1,
+    heat = 0,
+    wait = 0,
+  ): void {
     const t = this.now + wait,
       i = this.pool.take(t + life),
       d = this.pool.data
@@ -114,16 +131,16 @@ export class Marks {
     d[i + 10] = heat
     d[i + 11] = 0
   }
-  update(now) {
+  update(now: number): void {
     this.now = now
   }
-  flush(now) {
+  flush(now: number): void {
     this.pool.flush(now)
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
   }
 }

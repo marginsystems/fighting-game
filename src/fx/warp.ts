@@ -1,12 +1,14 @@
-// @ts-nocheck
+import type { FxUniforms } from './uniforms.ts'
+import type { Texture, Group, WebGLRenderTarget, Vector3 } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE } from './glsl.ts'
 import { Pool, grid } from './pool.ts'
 
 export const SHOCK = 0,
   PUNCH = 1,
-  HAZE = 2,
   BREATH = 3
+const HAZE = 2
 const DEEP = `
 uniform highp sampler2D tDeep; uniform float uDeep;
 float deep(vec2 uv, vec2 eye) {
@@ -52,8 +54,22 @@ void main() {
 
 const STEEL = 2,
   HELD = 2
+export interface HotSpot {
+  at: Vector3 | null
+  size: number
+  power: number
+}
 export class Warp {
-  constructor(shared, rnd, count = 42) {
+  declare u: FxUniforms & { tDeep: { value: Texture | null }; uDeep: { value: number } }
+  declare end: number
+  declare r: Chance
+  declare now: number
+  declare real: number
+  declare group: Group
+  declare pool: Pool
+  declare steel: boolean
+  declare held: number
+  constructor(shared: FxUniforms, rnd: Chance, count = 42) {
     this.r = rnd
     this.now = 0
     this.real = 0
@@ -82,37 +98,54 @@ export class Warp {
     this.steel = false
     this.held = 0
   }
-  see(target) {
+  see(target: WebGLRenderTarget | null): void {
     const t = target?.depthTexture
     if (t && t !== this.u.tDeep.value) {
       this.u.tDeep.value = t
       this.u.uDeep.value = 1
     }
   }
-  put(i, kind, x, y, z, dx, dy, dz, t, life, s0, s1, power, matter) {
+  put(
+    i: number,
+    kind: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    t: number,
+    life: number,
+    s0: number,
+    s1: number,
+    power: number,
+    matter: number,
+  ): void {
     const d = this.pool.data
-    d[i] = x
-    d[i + 1] = y
-    d[i + 2] = z
-    d[i + 3] = t
-    d[i + 4] = dx
-    d[i + 5] = dy
-    d[i + 6] = dz
-    d[i + 7] = life
-    d[i + 8] = s0
-    d[i + 9] = s1
-    d[i + 10] = power
-    d[i + 11] = kind
+    this.pool.glow(i, x, y, z, t, dx, dy, dz, life, s0, s1, power, kind)
     d[i + 13] = matter
   }
-  add(kind, x, y, z, dx, dy, dz, life, s0, s1, power, matter = 0) {
+  add(
+    kind: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    life: number,
+    s0: number,
+    s1: number,
+    power: number,
+    matter = 0,
+  ): void {
     const t = matter ? this.now : this.real,
       i = this.pool.take(matter ? -1 : t + life)
     if (matter && t + life > this.end) this.end = t + life
     this.put(i, kind, x, y, z, dx, dy, dz, t, life, s0, s1, power, matter)
     this.pool.data[i + 12] = this.r()
   }
-  hold(i, x, y, z, size, power) {
+  hold(i: number, x: number, y: number, z: number, size: number, power: number): void {
     const n = (STEEL + i) * this.pool.stride,
       d = this.pool.data
     if (power > 0.02) {
@@ -125,7 +158,7 @@ export class Warp {
     } else return
     this.pool.mark(STEEL + i)
   }
-  update(now, real, places) {
+  update(now: number, real: number, places: HotSpot[] | null): void {
     this.now = now
     this.real = real
     this.steel = false
@@ -135,7 +168,7 @@ export class Warp {
       const p = places?.[i],
         n = i * this.pool.stride,
         k = p?.power || 0
-      if (k > 0.02) {
+      if (p?.at && k > 0.02) {
         this.put(n, HAZE, p.at.x, p.at.y + p.size * 0.3, p.at.z, 0, 1, 0, now - 5e4, 1.2e5, p.size, p.size, k, 1)
         d[n + 12] = 0.2 + i * 0.5
         this.pool.mark(i)
@@ -146,15 +179,15 @@ export class Warp {
       }
     }
   }
-  flush() {
+  flush(): void {
     this.pool.flush(this.real, this.now <= this.end || this.steel || this.held > 0)
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.end = -1
     this.held = 0
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
     this.group.removeFromParent()
   }

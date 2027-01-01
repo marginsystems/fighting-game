@@ -1,4 +1,8 @@
-// @ts-nocheck
+import type { Debris } from './emission.ts'
+import type { FxUniforms, FadingMesh } from './uniforms.ts'
+import type { Deck } from './deck.ts'
+import type { Forge } from './forge.ts'
+import type { EventMap } from '../events.ts'
 import * as THREE from 'three'
 import { irons, lump } from './forge.ts'
 import { WISP, BURST, FLAME } from './smoke.ts'
@@ -16,32 +20,34 @@ const M = new THREE.Matrix4(),
   S = new THREE.Vector3(),
   E = new THREE.Euler()
 
-import type { EventMap } from '../events.ts'
 export class Coals {
-  constructor(shared) {
+  declare meshes: FadingMesh[]
+  declare lumps: FadingMesh
+  declare n: number
+  constructor(shared: FxUniforms) {
     this.lumps = irons(shared, lump(), MANY * 2, 2.6, 'fx coals')
     this.meshes = [this.lumps]
     this.n = 0
   }
-  begin() {
+  begin(): void {
     this.n = 0
   }
-  put(x, y, z, a, b, size, heat, seed) {
+  put(x: number, y: number, z: number, a: number, b: number, size: number, heat: number, seed: number): void {
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(a, b, 0)), S.setScalar(size))
     this.lumps.setMatrixAt(this.n, M)
     this.lumps.fade.setXYZW(this.n++, 0.95, heat, seed, 0)
   }
-  flush() {
+  flush(): void {
     const { lumps } = this
     lumps.count = this.n
     lumps.visible = this.n > 0
     if (this.n) lumps.instanceMatrix.needsUpdate = lumps.fade.needsUpdate = true
   }
-  clear() {
+  clear(): void {
     this.n = 0
     this.lumps.visible = false
   }
-  dispose() {
+  dispose(): void {
     const m = this.lumps
     m.geometry.dispose()
     m.material.dispose()
@@ -50,7 +56,23 @@ export class Coals {
   }
 }
 
-export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, out, light, r, few, low }) {
+export interface CoalsState {
+  strike(side: number, at: number[], face: number, hot: boolean, t: number): void
+  lay(side: number, e: Heat): void
+  hold(side: number, steps: number): void
+  scorch(e: EventMap['scorch']): void
+  quench(side: number, why: string, x: number): void
+  update(t: number): void
+  forget(far: number): void
+  clear(): void
+}
+type Heat = Omit<EventMap['coals'], 'side'>
+export function createCoals(
+  coals: Coals,
+  beds: Deck['beds'],
+  toss: Forge['toss'],
+  { smoke, sparks, stones, warp, out, light, r, few, low }: Debris,
+): CoalsState {
   const bell = out.bell,
     round = () => r() * 6.283,
     flame = { drag: 1.6, lift: 1.5, grow: 2.6, from: 1, long: 1.7, flip: false },
@@ -86,7 +108,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
       hop: 0,
     })),
   }))
-  const tongue = (x, y, z, up, size, heat, life) => {
+  const tongue = (x: number, y: number, z: number, up: number, size: number, heat: number, life: number) => {
     flame.flip = r() < 0.5
     flame.from = r() * 4
     const b = bell()
@@ -113,7 +135,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
   }
 
   return {
-    strike(side, at, face, hot, t) {
+    strike(side: number, at: number[], face: number, hot: boolean, t: number) {
       const q = rows[side]
       for (let i = 0; i < 3; i++) q.heel[i] = at[i]
       q.heel[1] = Math.max(0.04, q.heel[1] - 0.06)
@@ -147,7 +169,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
         )
       light(at[0], 0.3, 0.5, [1, 0.62, 0.28], hot ? 2.6 : 2.0, 2.6, 16, { key: 4430 + side, flick: 0.3 })
     },
-    lay(side, { x0, x1, face, hot, lit, time }) {
+    lay(side: number, { x0, x1, face, hot, lit, time }: Heat) {
       const q = rows[side],
         wide = x1 - x0
       Object.assign(q, {
@@ -214,7 +236,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
           r() * 0.05,
         )
     },
-    hold(side, steps) {
+    hold(side: number, steps: number) {
       const q = rows[side]
       if (q.on && q.end < 0) {
         q.t = Math.max(q.t, steps / 60)
@@ -278,7 +300,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
       light(x, 0.45, 0.55, [1, 0.6, 0.26], 3.8 * p, 4, 7, { flick: 0.16 })
       warp.add(SHOCK, x, 0.2, 0, 0, 1, 0, 0.16, 0.15, 0.8, 0.5 * p)
     },
-    quench(side, why, x) {
+    quench(side: number, why: string, x: number) {
       const q = rows[side]
       if (!q.on || q.end >= 0) return
       q.end = 0
@@ -330,7 +352,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
         )
       }
     },
-    update(t) {
+    update(t: number) {
       coals.begin()
       rows.forEach((q, side) => {
         const bed = beds[side]
@@ -458,7 +480,7 @@ export function createCoals(coals, beds, toss, { smoke, sparks, stones, warp, ou
       })
       coals.flush()
     },
-    forget(far) {
+    forget(far: number) {
       for (const q of rows) if (q.on && q.x0 > far) q.on = false
     },
     clear() {

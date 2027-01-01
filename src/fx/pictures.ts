@@ -1,29 +1,16 @@
-// @ts-nocheck
+import { again, support } from '../pictures.ts'
+import type { WebGLRenderer } from 'three'
+import type { Texture } from 'three'
 import * as THREE from 'three'
 
-const WISHES = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }
-let can = null
-const beside = () =>
-  (can ??=
-    typeof createImageBitmap === 'function' &&
-    Object.keys(WISHES).every((wish) => {
-      let read = false
-      try {
-        createImageBitmap(new ImageData(1, 1), {
-          get [wish]() {
-            read = true
-          },
-        })?.catch?.(() => {})
-      } catch {}
-      return read
-    }))
-
-async function fetched(url) {
+const WISHES: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }
+const beside = support(WISHES)
+async function fetched(url: string) {
   const all = THREE.DefaultLoadingManager
   all.itemStart(url)
   try {
     const r = await fetch(url)
-    if (!r.ok) throw new Error(r.status)
+    if (!r.ok) throw new Error(String(r.status))
     return await r.blob()
   } catch (e) {
     all.itemError(url)
@@ -32,22 +19,21 @@ async function fetched(url) {
     all.itemEnd(url)
   }
 }
-const again = (load, times = 2) =>
-  load().catch((e) => {
-    if (!times) throw e
-    return new Promise((go) => setTimeout(go, 300)).then(() => again(load, times - 1))
-  })
-const usual = async (url) => (await new THREE.TextureLoader().loadAsync(url)).image
+const usual = async (url: string) => new THREE.ImageLoader().loadAsync(url)
 
-export function picture(gl, url, use) {
+export function picture(
+  gl: WebGLRenderer | undefined,
+  url: string,
+  use: (t: Texture) => void,
+): { ready: Promise<boolean>; dispose(): void } {
   if (!gl) return { ready: Promise.resolve(false), dispose() {} }
   const t = new THREE.Texture(),
     card = gl.domElement
   t.format = THREE.RedFormat
   t.generateMipmaps = false
   t.minFilter = THREE.LinearFilter
-  let file = null,
-    image = null,
+  let file: Blob | null = null,
+    image: HTMLImageElement | null = null,
     over = false
   const get = async () => {
     if (image) return image
@@ -61,7 +47,7 @@ export function picture(gl, url, use) {
   }
   const lay = async () => {
     const it = await get(),
-      own = typeof it.close === 'function'
+      own = 'close' in it
     if (over) {
       if (own) it.close()
       return false
@@ -81,8 +67,8 @@ export function picture(gl, url, use) {
     }
     return true
   }
-  const missing = (e) => {
-      console.warn(`effects: ${url} did not load`, e?.message || '')
+  const missing = (e: unknown) => {
+      console.warn(`effects: ${url} did not load`, e instanceof Error ? e.message : '')
       return false
     },
     back = () => {

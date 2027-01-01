@@ -1,7 +1,9 @@
-// @ts-nocheck
+import type { Debris } from './emission.ts'
+import type { FxUniforms, FadingMesh, FxMesh } from './uniforms.ts'
+import type { InstancedBufferAttribute } from 'three'
 import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE } from './glsl.ts'
-import { quad } from './pool.ts'
+import { quad, releaseMeshes } from './pool.ts'
 import { irons } from './forge.ts'
 import { WISP, BURST } from './smoke.ts'
 import { SHOCK, PUNCH, BREATH } from './warp.ts'
@@ -58,7 +60,14 @@ const M = new THREE.Matrix4(),
   E = new THREE.Euler()
 
 export class Deck {
-  constructor(shared, stone) {
+  declare meshes: (FxMesh | FadingMesh)[]
+  declare plates: FadingMesh
+  declare spot: InstancedBufferAttribute
+  declare how: InstancedBufferAttribute
+  declare bed: FxMesh
+  declare n: number
+  declare beds: { x: number; wide: number; deep: number; heat: number; crust: number; seed: number }[]
+  constructor(shared: FxUniforms, stone: boolean) {
     this.plates = irons(shared, plate(), PLATES * 2, 4.2, 'fx floor plates', {
       PLATE: 1,
       HALF: `vec2(${(LONG / 2).toFixed(3)}, ${(DEEP / 2).toFixed(3)})`,
@@ -98,26 +107,36 @@ export class Deck {
     this.n = 0
     this.beds = [0, 1, 2, 3].map(() => ({ x: 0, wide: 0, deep: DEEP / 2 - 0.02, heat: 0, crust: 0, seed: 0.3 }))
   }
-  get stone() {
+  get stone(): boolean {
     return 'FLAG' in this.plates.material.defines
   }
-  set stone(on) {
+  set stone(on: boolean) {
     const m = this.plates.material
     if (on === this.stone) return
     if (on) m.defines.FLAG = 1
     else delete m.defines.FLAG
     m.needsUpdate = true
   }
-  begin() {
+  begin(): void {
     this.n = 0
   }
-  put(x, y, z, turn, tilt, roll, heat, seed, long = 1) {
+  put(
+    x: number,
+    y: number,
+    z: number,
+    turn: number,
+    tilt: number,
+    roll: number,
+    heat: number,
+    seed: number,
+    long = 1,
+  ): void {
     if (this.n >= PLATES * 2) return
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(roll, turn, tilt)), S.set(long, 1, 1))
     this.plates.setMatrixAt(this.n, M)
     this.plates.fade.setXYZW(this.n++, 0.7, heat, seed, 0)
   }
-  flush() {
+  flush(): void {
     const { plates, beds } = this
     plates.count = this.n
     plates.visible = this.n > 0
@@ -131,21 +150,25 @@ export class Deck {
     if (on || this.bed.visible) this.spot.needsUpdate = this.how.needsUpdate = true
     this.bed.visible = on
   }
-  clear() {
+  clear(): void {
     this.n = 0
     for (const m of this.meshes) m.visible = false
   }
-  dispose() {
-    for (const m of this.meshes) {
-      m.geometry.dispose()
-      m.material.dispose()
-      m.dispose?.()
-      m.removeFromParent()
-    }
+  dispose(): void {
+    releaseMeshes(this.meshes)
   }
 }
 
-export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, few, low }) {
+export interface DeckState {
+  warm(side: number, x: number, face: number, long: number, k: number, hot: boolean): void
+  pull(side: number, x: number, face: number, long: number, hot: boolean): void
+  tow(side: number, d: number, by: number): void
+  hold(side: number, steps: number): void
+  update(t: number, real: number): void
+  clear(): void
+}
+
+export function createDeck(deck: Deck, { smoke, sparks, stones, warp, out, light, r, few, low }: Debris): DeckState {
   const bell = out.bell,
     puff = { drag: 4.2, lift: 0.7, grow: 6, from: 1, near: 0, flip: false },
     wisp = { drag: 2.2, lift: 1.1, grow: 3, from: 1, near: 0, flip: false }
@@ -166,15 +189,16 @@ export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, f
       held: false,
     })),
     { beds } = deck
-  const reach = (q, long) => {
+  type Row = (typeof rows)[number]
+  const reach = (q: Row, long: number) => {
       q.n = Math.min(PLATES, Math.max(3, Math.round((long - START) / LONG)))
     },
-    even = (q) => Math.min((q.n - 1) & ~1, Math.max(2, Math.round((q.far + STACK) / LONG / 2) * 2))
-  const come = (q) => (q.t < 0 ? 0 : q.far * (1 - Math.exp(-q.t * 60 * 0.151)))
-  const piece = (q) => (q.t < 0 ? LONG : (q.far + STACK) / q.folds)
+    even = (q: Row) => Math.min((q.n - 1) & ~1, Math.max(2, Math.round((q.far + STACK) / LONG / 2) * 2))
+  const come = (q: Row) => (q.t < 0 ? 0 : q.far * (1 - Math.exp(-q.t * 60 * 0.151)))
+  const piece = (q: Row) => (q.t < 0 ? LONG : (q.far + STACK) / q.folds)
 
   return {
-    warm(side, x, face, long, k, hot) {
+    warm(side: number, x: number, face: number, long: number, k: number, hot: boolean) {
       const q = rows[side]
       if (q.t >= 0 && k < 0.5) q.on = false
       if (!q.on) {
@@ -188,7 +212,7 @@ export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, f
       reach(q, long)
       q.warm = Math.max(q.warm, k)
     },
-    pull(side, x, face, long, hot) {
+    pull(side: number, x: number, face: number, long: number, hot: boolean) {
       const q = rows[side]
       if (!q.on) Object.assign(q, { on: true, seed: r() })
       Object.assign(q, { t: 0, x, face, hot, warm: 1, far: 1.15, shut: false, left: 0 })
@@ -293,19 +317,19 @@ export function createDeck(deck, { smoke, sparks, stones, warp, out, light, r, f
       warp.add(PUNCH, h, 0.3, 0.1, face, 0.3, 0, 0.1, 0.3, 0.7, 0.8 * p)
       warp.add(SHOCK, h, 0.2, 0, face, 0.15, 0, 0.18, 0.2, 1.3, 0.7 * p)
     },
-    tow(side, d, by) {
+    tow(side: number, d: number, by: number) {
       const q = rows[side]
       q.far = Math.max(0.35, by)
       q.folds = even(q)
     },
-    hold(side, steps) {
+    hold(side: number, steps: number) {
       const q = rows[side]
       if (q.on && q.t >= 0) {
         q.t = steps / 60
         q.held = true
       }
     },
-    update(t, real) {
+    update(t: number, real: number) {
       deck.begin()
       rows.forEach((q, side) => {
         const bed = beds[side]

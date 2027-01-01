@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { FxUniforms, FxMesh } from './uniforms.ts'
+import type { PerspectiveCamera } from 'three'
+import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, Mesh, Vector3 } from 'three'
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE, LIT } from './glsl.ts'
 import { layer } from './pool.ts'
@@ -41,18 +43,53 @@ void main() {
   }
   k *= vWay.w; if (vLook.w <= 0.) k = k / (1. + k * .9); o = vec4(vLook.rgb * vLight * k, min(k * cover, 1.));
 }`
+const newTrail = (key: number | null = null) => ({
+  key,
+  n: 0,
+  p: new Float32Array(KEEP * 3),
+  q: new Float32Array(KEEP * 3),
+  t: new Float64Array(KEEP),
+  s: new Float32Array(KEEP),
+  e: new Float32Array(KEEP),
+  d: new Float32Array(KEEP),
+  wide: 0.06,
+  life: 0.16,
+  gone: 1,
+  hard: 0,
+  broad: 0.15,
+  seed: 0,
+  r: 1,
+  g: 1,
+  b: 1,
+  last: -9,
+})
 export class Trails {
-  constructor(shared) {
+  declare list: ReturnType<typeof newTrail>[]
+  declare meshes: Mesh[]
+  declare now: number
+  declare geometry: BufferGeometry
+  declare all: (BufferAttribute | InterleavedBufferAttribute)[]
+  declare mesh: FxMesh
+  declare data: Record<string, Float32Array>
+  declare count: number
+  declare cam: Vector3
+  declare T: Float32Array
+  declare N: Float32Array
+  declare R: Float32Array
+  declare C: Float32Array
+  declare W: Float32Array
+  declare Y: Float32Array
+  constructor(shared: FxUniforms) {
     const n = WAYS * ROWS * 2,
       g = (this.geometry = new THREE.BufferGeometry()),
-      index = []
+      index: number[] = []
     this.data = {}
     for (const [k, s] of [
       ['at', 3],
       ['way', 4],
       ['look', 4],
       ['dice', 3],
-    ])
+    ] as const)
       g.setAttribute(
         k,
         new THREE.BufferAttribute((this.data[k] = new Float32Array(n * s)), s).setUsage(THREE.DynamicDrawUsage),
@@ -70,26 +107,7 @@ export class Trails {
     this.mesh.name = 'fx trails'
     this.mesh.visible = false
     this.meshes = [this.mesh]
-    this.list = Array.from({ length: WAYS }, () => ({
-      key: '',
-      n: 0,
-      p: new Float32Array(KEEP * 3),
-      q: new Float32Array(KEEP * 3),
-      t: new Float64Array(KEEP),
-      s: new Float32Array(KEEP),
-      e: new Float32Array(KEEP),
-      d: new Float32Array(KEEP),
-      wide: 0.06,
-      life: 0.16,
-      gone: 1,
-      hard: 0,
-      broad: 0.15,
-      seed: 0,
-      r: 1,
-      g: 1,
-      b: 1,
-      last: -9,
-    }))
+    this.list = Array.from({ length: WAYS }, () => newTrail())
     this.now = 0
     this.count = 0
     this.cam = new THREE.Vector3()
@@ -100,12 +118,27 @@ export class Trails {
     this.W = new Float32Array(ROWS)
     this.Y = new Float32Array(ROWS)
   }
-  add(key, x, y, z, strong, wide, life, hard, r, g, b, inner = null, slow = 1, broad = 0.15) {
+  add(
+    key: number,
+    x: number,
+    y: number,
+    z: number,
+    strong: number,
+    wide: number,
+    life: number,
+    hard: number,
+    r: number,
+    g: number,
+    b: number,
+    inner: number[] | null = null,
+    slow = 1,
+    broad: number = 0.15,
+  ): void {
     let w = null,
       from = null
     for (const q of this.list) if (q.key === key) w = q
     if (w && w.n && this.now - w.last > 0.12) {
-      w.key = ''
+      w.key = null
       w = null
     }
     if (w && w.n > 1) {
@@ -119,7 +152,7 @@ export class Trails {
         bz = p[k + 2] - p[k + 5]
       if (ax * bx + ay * by + az * bz < 0.5 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) {
         from = w
-        w.key = ''
+        w.key = null
         w = null
       }
     }
@@ -183,14 +216,14 @@ export class Trails {
     w.s[0] = strong
     w.e[0] = strong * slow
   }
-  drop(first, last) {
+  drop(first: number, last: number): void {
     for (const w of this.list)
-      if (w.n && w.key >= first && w.key <= last) {
-        w.key = ''
+      if (w.n && w.key !== null && w.key >= first && w.key <= last) {
+        w.key = null
         w.gone = Math.min(w.gone, 0.8)
       }
   }
-  shape(w) {
+  shape(w: ReturnType<typeof newTrail>): number {
     const { T, N, R, C } = this,
       p = w.p,
       o = w.q,
@@ -222,10 +255,10 @@ export class Trails {
         ex = c.x - p[a],
         ey = c.y - p[a + 1],
         ez = c.z - p[a + 2]
-      let sx = ty * ez - tz * ey,
+      const sx = ty * ez - tz * ey,
         sy = tz * ex - tx * ez,
-        sz = tx * ey - ty * ex,
-        l = Math.hypot(sx, sy, sz) || 1
+        sz = tx * ey - ty * ex
+      let l = Math.hypot(sx, sy, sz) || 1
       if (i && sx * N[a - 3] + sy * N[a - 2] + sz * N[a - 1] < 0) l = -l
       N[a] = sx / l
       N[a + 1] = sy / l
@@ -255,7 +288,7 @@ export class Trails {
     }
     return turn
   }
-  trim(k) {
+  trim(k: number): void {
     const { at, way, dice } = this.data,
       { W, Y } = this,
       c = this.cam,
@@ -327,7 +360,7 @@ export class Trails {
       way[g + 7] *= smooth(0.05, 0.75, b / most)
     }
   }
-  update(now, camera, real = 0) {
+  update(now: number, camera: PerspectiveCamera, real = 0): void {
     this.now = now
     camera.getWorldPosition(this.cam)
     const c = this.cam,
@@ -341,7 +374,7 @@ export class Trails {
         p = w.p,
         end = w.n - 1
       if (on) live = true
-      else if (w.key === '') w.n = 0
+      else if (w.key === null) w.n = 0
       const turn = on ? this.shape(w) : 1
       for (let i = 0; i < ROWS; i++) {
         const v = (k * ROWS + i) * 2
@@ -420,15 +453,15 @@ export class Trails {
     if (live || this.mesh.visible) for (const a of this.all) a.needsUpdate = true
     this.mesh.visible = live
   }
-  clear() {
+  clear(): void {
     for (const w of this.list) {
-      w.key = ''
+      w.key = null
       w.n = 0
       w.last = -9
     }
     this.mesh.visible = false
   }
-  dispose() {
+  dispose(): void {
     this.geometry.dispose()
     this.mesh.material.dispose()
     this.mesh.removeFromParent()

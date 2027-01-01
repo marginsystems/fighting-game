@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { FxUniforms, FxMesh } from './uniforms.ts'
+import type { PerspectiveCamera } from 'three'
+import type { InstancedBufferGeometry, Mesh, Vector3, Vector4 } from 'three'
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE } from './glsl.ts'
 import { strip, layer } from './pool.ts'
@@ -30,7 +32,16 @@ void main() {
 }`
 
 export class Rain {
-  constructor(shared, count = 1400) {
+  declare meshes: Mesh[]
+  declare to: number
+  declare want: number
+  declare geometry: InstancedBufferGeometry
+  declare count: number
+  declare u: { uRain: { value: Vector4 }; uTint: { value: Vector3 }; uMid: { value: Vector3 } }
+  declare mesh: FxMesh
+  declare freeze: number
+  declare amount: number
+  constructor(shared: FxUniforms, count = 1400) {
     const b = strip(1),
       g = (this.geometry = new THREE.InstancedBufferGeometry())
     g.setIndex(b.index)
@@ -63,12 +74,12 @@ export class Rain {
     this.amount = 0
     this.want = 0
   }
-  set(freeze, amount, red) {
+  set(freeze: number, amount: number, red: number): void {
     this.to = freeze
     this.want = amount
     this.u.uTint.value.set(1, 1 - red * 0.93, 1 - red * 0.95)
   }
-  update(dt, real, camera) {
+  update(dt: number, real: number, camera: PerspectiveCamera): void {
     this.freeze += (this.to - this.freeze) * (1 - Math.exp(-real * 7))
     this.amount += (this.want - this.amount) * (1 - Math.exp(-real * 4))
     const r = this.u.uRain.value
@@ -79,11 +90,11 @@ export class Rain {
     this.u.uMid.value.x = camera.position.x * 0.6
     this.mesh.visible = this.amount > 0.01
   }
-  clear() {
+  clear(): void {
     this.to = this.freeze = this.want = this.amount = 0
     this.mesh.visible = false
   }
-  dispose() {
+  dispose(): void {
     this.geometry.dispose()
     this.mesh.material.dispose()
     this.mesh.removeFromParent()

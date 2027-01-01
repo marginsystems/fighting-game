@@ -1,12 +1,14 @@
-// @ts-nocheck
+import type { FxUniforms, FxMesh } from './uniforms.ts'
+import type { Mesh } from 'three'
+import type { Chance } from '../math.ts'
 import { HEAD, SHARED, HEAT, NOISE } from './glsl.ts'
 import { Pool, quad, layer, firm } from './pool.ts'
 
 export const CORE = 0,
   FAN = 1,
   GLINT = 2,
-  BEAM = 3,
-  FIRE = 4
+  BEAM = 3
+const FIRE = 4
 const VERT =
   HEAD +
   SHARED +
@@ -87,7 +89,15 @@ void main() {
 
 export const KEPT = 14
 export class Flash {
-  constructor(shared, rnd, { count = 48, low = false } = {}) {
+  declare far: FxMesh
+  declare end: number
+  declare meshes: Mesh[]
+  declare r: Chance
+  declare now: number
+  declare real: number
+  declare lit: number
+  declare pool: Pool
+  constructor(shared: FxUniforms, rnd: Chance, { count = 48, low = false }: { count?: number; low?: boolean } = {}) {
     this.r = rnd
     this.now = 0
     this.real = 0
@@ -106,7 +116,20 @@ export class Flash {
     this.far = firm(this.pool.mesh)
     this.far.renderOrder = 69
   }
-  burn(i, at, way, radius, tear, run, heat, power, seed, near, lit, dirt = 1) {
+  burn(
+    i: number,
+    at: number[],
+    way: number[],
+    radius: number,
+    tear: number,
+    run: number,
+    heat: number,
+    power: number,
+    seed: number,
+    near: number,
+    lit: number,
+    dirt = 1,
+  ): void {
     const d = this.pool.data,
       k = i * this.pool.stride
     d[k] = at[0]
@@ -132,29 +155,38 @@ export class Flash {
     this.pool.mark(i)
     this.lit |= 1 << i
   }
-  cool(i) {
+  cool(i: number): void {
     if (!((this.lit >> i) & 1)) return
     this.pool.data[i * this.pool.stride + 7] = 0
     this.pool.mark(i)
     this.lit &= ~(1 << i)
   }
-  add(kind, x, y, z, dx, dy, dz, life, s0, s1, power, r, g, b, near = 0.5, turn = 0, matter = 0, wait = 0, bare = 0) {
+  add(
+    kind: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    life: number,
+    s0: number,
+    s1: number,
+    power: number,
+    r: number,
+    g: number,
+    b: number,
+    near = 0.5,
+    turn = 0,
+    matter = 0,
+    wait = 0,
+    bare = 0,
+  ): void {
     const t = (matter ? this.now : this.real) + wait,
       i = this.pool.take(matter ? -1 : t + life),
       d = this.pool.data
     if (matter && t + life > this.end) this.end = t + life
-    d[i] = x
-    d[i + 1] = y
-    d[i + 2] = z
-    d[i + 3] = t
-    d[i + 4] = dx
-    d[i + 5] = dy
-    d[i + 6] = dz
-    d[i + 7] = life
-    d[i + 8] = s0
-    d[i + 9] = s1
-    d[i + 10] = power
-    d[i + 11] = kind
+    this.pool.glow(i, x, y, z, t, dx, dy, dz, life, s0, s1, power, kind)
     d[i + 12] = r
     d[i + 13] = g
     d[i + 14] = b
@@ -164,21 +196,21 @@ export class Flash {
     d[i + 18] = matter
     d[i + 19] = bare
   }
-  update(now, real) {
+  update(now: number, real: number): void {
     this.now = now
     this.real = real
   }
-  flush() {
+  flush(): void {
     this.pool.flush(this.real, this.now <= this.end || this.lit > 0)
     this.far.visible = this.lit > 0
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.end = -1
     this.lit = 0
     this.far.visible = false
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
     this.far.material.dispose()
   }

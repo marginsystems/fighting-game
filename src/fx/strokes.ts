@@ -1,5 +1,5 @@
-// @ts-nocheck
-import * as THREE from 'three'
+import type { FxUniforms, FxMesh } from './uniforms.ts'
+import type { Mesh } from 'three'
 import { HEAD, SHARED, HEAT, NOISE } from './glsl.ts'
 import { Pool, strip, layer, firm } from './pool.ts'
 
@@ -38,7 +38,12 @@ void main() {
 }`
 
 export class Strokes {
-  constructor(shared) {
+  declare far: FxMesh
+  declare meshes: Mesh[]
+  declare mesh: FxMesh
+  declare n: number
+  declare pool: Pool
+  constructor(shared: FxUniforms) {
     this.n = 0
     this.pool = new Pool({
       count: MOST,
@@ -52,10 +57,18 @@ export class Strokes {
     this.far = firm(this.mesh)
     this.meshes = [this.mesh]
   }
-  begin() {
+  begin(): void {
     this.n = 0
   }
-  add(a, m, b, w0, w1, heat, { flow = 1, kind = 0, seed = 0 } = {}) {
+  add(
+    a: number[],
+    m: number[],
+    b: number[],
+    w0: number,
+    w1: number,
+    heat: number,
+    { flow = 1, kind = 0, seed = 0 }: { flow?: number; kind?: number; seed?: number } = {},
+  ): void {
     if (this.n >= MOST || !(heat > 0.01)) return
     const d = this.pool.data,
       i = this.n++ * 16
@@ -76,7 +89,7 @@ export class Strokes {
     d[i + 14] = kind
     d[i + 15] = seed
   }
-  flush() {
+  flush(): void {
     const p = this.pool
     if (!this.n && !this.mesh.visible) {
       this.far.visible = false
@@ -90,12 +103,12 @@ export class Strokes {
     p.flush(0)
     this.far.visible = this.mesh.visible
   }
-  update() {}
-  clear() {
+  update(): void {}
+  clear(): void {
     this.n = 0
     this.pool.clear()
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
     this.far.material.dispose()
   }

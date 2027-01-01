@@ -1,9 +1,11 @@
-// @ts-nocheck
+import type { FxUniforms, FxMesh, Projection } from './uniforms.ts'
+import type { InstancedBufferGeometry, Mesh } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE } from './glsl.ts'
-import { Pool, strip, quad, layer } from './pool.ts'
+import { Pool, strip, quad, layer, FLOOR_BLEND } from './pool.ts'
 
-export const SLAG = 96
+const SLAG = 96
 const FALL = 9.8
 const ROW = 20,
   COOL = 2.6,
@@ -73,7 +75,20 @@ in vec3 vAt; in vec3 vCol; out vec4 o;
 void main() { float q = dot(vAt.xy, vAt.xy) / (vAt.z * vAt.z), r = min(.12 + vAt.z * 1.5, .8), e = pow(1. + q, -1.5) * smoothstep(1., .55, length(vAt.xy) / r); o = vec4(vCol * e, 0.); }`
 
 export class Sparks {
-  constructor(shared, rnd, { count = 1800 } = {}) {
+  declare slagEnd: number
+  declare r: Chance
+  declare now: number
+  declare meshes: Mesh[]
+  declare lag: number
+  declare pool: Pool
+  declare under: InstancedBufferGeometry
+  declare floor: FxMesh
+  declare onland: ((x: number, z: number, heat: number, hit: number, width: number) => void) | null
+  declare slag: number
+  declare next: Float64Array
+  declare left: Uint8Array
+  declare volt: boolean
+  constructor(shared: FxUniforms, rnd: Chance, { count = 1800 }: { count?: number } = {}) {
     this.r = rnd
     this.now = 0
     this.lag = 0
@@ -100,14 +115,7 @@ export class Sparks {
         vertexShader: FLOOR_V,
         fragmentShader: FLOOR_F,
         uniforms: shared,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.DstColorFactor,
-        blendDst: THREE.OneFactor,
-        blendSrcAlpha: THREE.ZeroFactor,
-        blendDstAlpha: THREE.OneFactor,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -4,
+        ...FLOOR_BLEND,
       }),
     )
     this.floor.frustumCulled = false
@@ -122,36 +130,29 @@ export class Sparks {
     this.onland = null
   }
   put(
-    i,
-    x,
-    y,
-    z,
-    t,
-    vx,
-    vy,
-    vz,
-    end,
-    width,
-    drag,
-    fall,
-    tail,
-    heat,
-    cold,
-    born,
+    i: number,
+    x: number,
+    y: number,
+    z: number,
+    t: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    end: number,
+    width: number,
+    drag: number,
+    fall: number,
+    tail: number,
+    heat: number,
+    cold: number,
+    born: number,
     lag = this.lag,
     cool = 0,
     held = 1,
     gone = 0,
-  ) {
+  ): void {
     const d = this.pool.data
-    d[i] = x
-    d[i + 1] = y
-    d[i + 2] = z
-    d[i + 3] = t
-    d[i + 4] = vx
-    d[i + 5] = vy
-    d[i + 6] = vz
-    d[i + 7] = end
+    this.pool.particle(i, x, y, z, t, vx, vy, vz, end)
     d[i + 8] = width
     d[i + 9] = drag
     d[i + 10] = fall
@@ -165,13 +166,41 @@ export class Sparks {
     d[i + 18] = held
     d[i + 19] = gone
   }
-  add(x, y, z, vx, vy, vz, life, width, drag, tail, heat, cold = 0, wait = 0, fall = FALL, held = HANG) {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    width: number,
+    drag: number,
+    tail: number,
+    heat: number,
+    cold = 0,
+    wait = 0,
+    fall: number | undefined = FALL,
+    held = HANG,
+  ): void {
     if (this.volt) cold = this.r() < 0.72 ? -1 : 0
     const t = this.now + wait,
       i = this.pool.take(t + life)
     this.put(i, x, y, z, t, vx, vy, vz, t + life, width, drag, fall, tail, heat, cold, t, this.lag, 0, held)
   }
-  fork(x, y, z, vx, vy, vz, life, drag, n, heat, cold) {
+  fork(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    drag: number,
+    n: number,
+    heat: number,
+    cold: number,
+  ): void {
     const r = this.r
     for (let i = 0; i < n; i++) {
       const t = life * (0.72 + r() * 0.25),
@@ -201,7 +230,19 @@ export class Sparks {
       )
     }
   }
-  drop(x, y, z, vx, vy, vz, life, width, heat = 1.05, wait = 0, bounces = 3) {
+  drop(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    width: number,
+    heat = 1.05,
+    wait = 0,
+    bounces = 3,
+  ): void {
     const k = this.slag
     this.slag = (k + 1) % SLAG
     const t = this.now + wait
@@ -232,17 +273,17 @@ export class Sparks {
     this.left[k] = bounces
     this.next[k] = t + this.land(k * ROW)
   }
-  swing(q, from, slag) {
+  swing(q: Projection, from: number, slag: number): void {
     this.pool.swing(q, from)
     this.pool.swing(q, slag, 0, this.slag, 0, SLAG)
   }
-  height(i, t) {
+  height(i: number, t: number): number {
     const d = this.pool.data,
       k = d[i + 9],
       e = (1 - Math.exp(-k * t)) / k
     return d[i + 1] + d[i + 5] * e - (d[i + 10] * (t - e)) / k
   }
-  warmth(i, t) {
+  warmth(i: number, t: number): number {
     const d = this.pool.data,
       a = Math.max(this.lag - d[i + 16], 0) * d[i + 18],
       u = Math.min(1, Math.max(0, (t - d[i + 15]) / Math.max(d[i + 7] - d[i + 15], 1e-3) + a * 2.6))
@@ -250,7 +291,7 @@ export class Sparks {
       d[i + 12] * (1 - u ** 1.25 * 0.82) * Math.exp(-a * 3.4) * (0.36 + 0.64 * Math.exp(-d[i + 17] * (t - d[i + 15])))
     )
   }
-  land(i) {
+  land(i: number): number {
     let a = 0,
       b = 0.02
     while (this.height(i, b) > 0.008 && b < 4) {
@@ -264,7 +305,7 @@ export class Sparks {
     }
     return b
   }
-  update(now, real) {
+  update(now: number, real: number): void {
     this.now = now
     this.lag = real - now
     const d = this.pool.data,
@@ -367,17 +408,17 @@ export class Sparks {
         }
     if (now > this.slagEnd) this.slagEnd = -1
   }
-  flush(now) {
+  flush(now: number): void {
     this.pool.flush(now)
     this.floor.visible = now <= this.slagEnd
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.next.fill(Infinity)
     this.slagEnd = -1
     this.floor.visible = false
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
     this.under.dispose()
     this.floor.material.dispose()

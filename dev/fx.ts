@@ -301,7 +301,7 @@ const POINT = { x: 0.3, y: 1.35, dir: 1, side: 1, by: 0, level: 'high' },
       'blood on, low, off',
       () => {
         const n = (KEYS.g.n = ((KEYS.g.n || 0) + 1) % 3)
-        world.fx.gore(['full', 'low', 'off'][n])
+        world.fx.gore = ['full', 'low', 'off'][n]
       },
     ],
     h: ['ball of fire', () => window.throwFire('sable')],

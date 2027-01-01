@@ -1,7 +1,13 @@
-// @ts-nocheck
+import { chainAxis } from './chain.ts'
+import type { Debris, Flame } from './emission.ts'
+import type { FxUniforms, FadingMesh, FxMesh } from './uniforms.ts'
+import type { LiveDrop } from '../sim/types.ts'
+import type { EventMap } from '../events.ts'
+import type { Chance } from '../math.ts'
+import type { BufferGeometry, InstancedBufferAttribute } from 'three'
 import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.ts'
-import { quad } from './pool.ts'
+import { quad, releaseMeshes, FLOOR_BLEND } from './pool.ts'
 import { Oval } from './steel.ts'
 import { WISP, BURST, FLAME } from './smoke.ts'
 import { SHOCK, PUNCH, BREATH } from './warp.ts'
@@ -97,8 +103,8 @@ function casting() {
       [0.68, 0.13, 0.115],
       [0.77, 0.11, 0.1],
     ],
-    v = [],
-    corner = (x, z, c) => [
+    v: number[] = [],
+    corner = (x: number, z: number, c: number) => [
       [x - c, z],
       [x, z - c],
       [x, -z + c],
@@ -109,7 +115,7 @@ function casting() {
       [-x + c, z],
     ]
   const at = rings.map(([y, x, z]) => corner(x, z, Math.min(x, z) * 0.3).map(([a, b]) => [a, y, b])),
-    tri = (...p) => p.forEach((q) => v.push(...q))
+    tri = (...p: number[][]) => p.forEach((q) => v.push(...q))
   for (let i = 0; i + 1 < at.length; i++)
     for (let k = 0; k < 8; k++) {
       const a = at[i][k],
@@ -120,14 +126,15 @@ function casting() {
     }
   for (const [ring, y] of [
     [at[0], 0],
-    [at.at(-1), rings.at(-1)[0]],
-  ])
+    [at[at.length - 1], rings[rings.length - 1][0]],
+  ] as const)
     for (let k = 0; k < 8; k++) tri(ring[k], ring[(k + 1) % 8], [0, y, 0])
   const eye = new THREE.TorusGeometry(0.075, 0.026, 7, 18).translate(0, 0.84, 0).toNonIndexed(),
     g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
   g.computeVertexNormals()
-  const join = (k) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...eye.attributes[k].array], 3),
+  const join = (k: string) =>
+      new THREE.Float32BufferAttribute([...g.attributes[k].array, ...eye.attributes[k].array], 3),
     out = new THREE.BufferGeometry()
   out.setAttribute('position', join('position'))
   out.setAttribute('normal', join('normal'))
@@ -135,11 +142,11 @@ function casting() {
   eye.dispose()
   return out
 }
-export function lump() {
+export function lump(): THREE.IcosahedronGeometry {
   const g = new THREE.IcosahedronGeometry(0.5, 2),
     p = g.attributes.position,
-    sum = new Map(),
-    key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join()
+    sum = new Map<string, number[]>(),
+    key = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join()
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       y = p.getY(i),
@@ -157,7 +164,7 @@ export function lump() {
     sum.set(key(i), s)
   }
   for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = sum.get(key(i)),
+    const [x, y, z] = sum.get(key(i)) ?? [0, 0, 0],
       k = 1 / Math.hypot(x, y, z)
     n.setXYZ(i, lerp(x * k, n.getX(i), 0.25), lerp(y * k, n.getY(i), 0.25), lerp(z * k, n.getZ(i), 0.25))
   }
@@ -168,13 +175,17 @@ const M = new THREE.Matrix4(),
   Q = new THREE.Quaternion(),
   P = new THREE.Vector3(),
   S = new THREE.Vector3(1, 1, 1),
-  X = new THREE.Vector3(),
-  Y = new THREE.Vector3(),
-  Z = new THREE.Vector3(),
-  V = new THREE.Vector3(0.12, 0.2, 1),
+  orient = chainAxis(0.12, 0.2),
   E = new THREE.Euler()
 
-export function irons(shared, g, n, grain, name, defines) {
+export function irons(
+  shared: FxUniforms,
+  g: BufferGeometry,
+  n: number,
+  grain: number,
+  name: string,
+  defines?: Record<string, string | number>,
+): FadingMesh {
   const m = new THREE.InstancedMesh(
       g,
       new THREE.ShaderMaterial({
@@ -189,18 +200,56 @@ export function irons(shared, g, n, grain, name, defines) {
     ),
     f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)
   g.setAttribute('iFade', f)
-  m.fade = f
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   m.frustumCulled = false
   m.castShadow = true
   m.visible = false
   m.name = name
   m.count = 0
-  return m
+  return Object.assign(m, { fade: f })
 }
 
+const makeLump = () => ({
+  left: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  a: 0,
+  b: 0,
+  va: 0,
+  vb: 0,
+  size: 0.1,
+  heat: 1,
+  cool: 0.5,
+  seed: 0,
+  rest: false,
+})
 export class Forge {
-  constructor(shared) {
+  declare bits: ReturnType<typeof makeLump>[]
+  declare meshes: (FxMesh | FadingMesh)[]
+  declare iron: FadingMesh
+  declare lumps: FadingMesh
+  declare links: FadingMesh
+  declare spot: InstancedBufferAttribute
+  declare how: InstancedBufferAttribute
+  declare floor: FxMesh
+  declare place: {
+    id: number | null
+    x: number
+    heat: number
+    tight: number
+    wide: number
+    left: number
+    fire: number
+    seed: number
+  }[]
+  declare next: number
+  declare n: number
+  declare m: number
+  constructor(shared: FxUniforms) {
     this.iron = irons(shared, casting(), CASTINGS, 5.5, 'fx casting', { CASTING: 1 })
     this.lumps = irons(shared, lump(), LUMPS, 2.6, 'fx lumps')
     this.links = irons(
@@ -229,14 +278,7 @@ export class Forge {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.DstColorFactor,
-        blendDst: THREE.OneFactor,
-        blendSrcAlpha: THREE.ZeroFactor,
-        blendDstAlpha: THREE.OneFactor,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -4,
+        ...FLOOR_BLEND,
       }),
     )
     this.floor.frustumCulled = false
@@ -255,49 +297,22 @@ export class Forge {
       fire: 0,
       seed: 0,
     }))
-    this.bits = Array.from({ length: LUMPS }, () => ({
-      left: 0,
-      x: 0,
-      y: 0,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      a: 0,
-      b: 0,
-      va: 0,
-      vb: 0,
-      size: 0.1,
-      heat: 1,
-      cool: 0.5,
-      seed: 0,
-      rest: false,
-    }))
+    this.bits = Array.from({ length: LUMPS }, () => makeLump())
     this.next = 0
     this.n = this.m = 0
   }
-  begin() {
+  begin(): void {
     this.n = this.m = 0
   }
-  link(ax, ay, az, bx, by, bz, i, heat) {
+  link(ax: number, ay: number, az: number, bx: number, by: number, bz: number, i: number, heat: number): void {
     if (this.m >= this.links.instanceMatrix.count) return
-    X.set(bx - ax, by - ay, bz - az)
-    const l = X.length() || 1
-    X.divideScalar(l)
-    Z.crossVectors(X, V).normalize()
-    Y.crossVectors(Z, X)
-    if (i % 2) {
-      P.copy(Y)
-      Y.copy(Z)
-      Z.copy(P).negate()
-    }
-    M.makeBasis(X, Y, Z)
+    const l = orient(M, i, bx - ax, by - ay, bz - az)
     M.scale(S.set((SIZE * l) / PITCH, SIZE, SIZE))
     M.setPosition((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2)
     this.links.setMatrixAt(this.m, M)
     this.links.fade.setXYZW(this.m++, 0.75, heat, 0.3, 0)
   }
-  hang(x, y, z, turn, lean, heat, seed, torn) {
+  hang(x: number, y: number, z: number, turn: number, lean: number, heat: number, seed: number, torn: number): void {
     if (this.n >= CASTINGS) return
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, turn, lean)), S.setScalar(1))
     this.iron.setMatrixAt(this.n, M)
@@ -321,11 +336,21 @@ export class Forge {
       const w = Math.sin(i * 0.9 - torn * 5 + seed * 9) * 0.05 * Math.max(0, 1 - i / 12),
         bx = x - lean + w,
         by = ay + PITCH
-      this.link((ax = x - lean + w * 0.7), ay, z, bx, by, z, i, heat * Math.max(0, 0.5 - i / 6))
+      this.link(x - lean + w * 0.7, ay, z, bx, by, z, i, heat * Math.max(0, 0.5 - i / 6))
       ay = by
     }
   }
-  toss(x, y, z, vx, vy, vz, size, heat, r) {
+  toss(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    heat: number,
+    r: Chance,
+  ): void {
     const q = this.bits[this.next]
     this.next = (this.next + 1) % LUMPS
     Object.assign(q, {
@@ -347,7 +372,7 @@ export class Forge {
       rest: false,
     })
   }
-  move(dt, land) {
+  move(dt: number, land: (q: ReturnType<typeof makeLump>, hard: number) => void): void {
     let n = 0
     for (const q of this.bits) {
       if (q.left <= 0) continue
@@ -392,11 +417,11 @@ export class Forge {
     this.lumps.visible = n > 0
     if (n) this.lumps.instanceMatrix.needsUpdate = this.lumps.fade.needsUpdate = true
   }
-  flush() {
+  flush(): void {
     for (const [m, n] of [
       [this.iron, this.n],
       [this.links, this.m],
-    ]) {
+    ] as const) {
       m.count = n
       m.visible = n > 0
       if (n) m.instanceMatrix.needsUpdate = m.fade.needsUpdate = true
@@ -410,7 +435,7 @@ export class Forge {
     if (on || this.floor.visible) this.spot.needsUpdate = this.how.needsUpdate = true
     this.floor.visible = on
   }
-  clear() {
+  clear(): void {
     this.n = this.m = 0
     for (const q of this.bits) q.left = 0
     for (const q of this.place) {
@@ -419,17 +444,27 @@ export class Forge {
     }
     for (const m of this.meshes) m.visible = false
   }
-  dispose() {
-    for (const m of this.meshes) {
-      m.geometry.dispose()
-      m.material.dispose()
-      m.dispose?.()
-      m.removeFromParent()
-    }
+  dispose(): void {
+    releaseMeshes(this.meshes)
   }
 }
 
-export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, out, light, r, few, low }) {
+export interface ForgeState {
+  haul(side: number, hand: number[]): void
+  loose(side: number, _x: number): void
+  fall(
+    list: (Pick<LiveDrop, 'id' | 'x' | 'y' | 'k' | 'fall' | 'wide'> & { age: number; hot?: boolean })[],
+    t: number,
+  ): void
+  crash(e: Pick<EventMap['crash'], 'x' | 'y' | 'on'> & Partial<Pick<EventMap['crash'], 'id' | 'hot'>>): void
+  update(t: number, real: number): void
+  clear(): void
+}
+
+export function createForge(
+  iron: Forge,
+  { smoke, sparks, stones, flash, warp, marks, out, light, r, few, low }: Debris & Flame,
+): ForgeState {
   const bell = out.bell,
     round = () => r() * 6.283,
     wisp = { drag: 2.2, lift: 0.9, grow: 3, from: 1, near: 0, flip: false },
@@ -449,10 +484,10 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
       jerk: 0,
       time: 0,
     })),
-    shown = [],
-    falling = []
+    shown: number[] = [],
+    falling: { x: number; y: number; u: number; seed: number; lean: number; torn: number }[] = []
   let many = 0
-  const spot = (id) => {
+  const spot = (id: number) => {
     let q = iron.place.find((p) => p.id === id)
     if (!q) {
       q =
@@ -463,7 +498,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
   }
 
   const forge = {
-    haul(side, hand) {
+    haul(side: number, hand: number[]) {
       const q = chains[side]
       if (!q.on) {
         q.on = true
@@ -476,7 +511,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
       q.seen = 0
       for (let i = 0; i < 3; i++) q.hand[i] = hand[i]
     },
-    loose(side, x) {
+    loose(side: number, _x: number) {
       const q = chains[side]
       q.jerk = 1
       const h = q.hand
@@ -507,7 +542,10 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
           { flat: 0.15, rust: true, steel: 1 },
         )
     },
-    fall(list, t) {
+    fall(
+      list: (Pick<LiveDrop, 'id' | 'x' | 'y' | 'k' | 'fall' | 'wide'> & { age: number; hot?: boolean })[],
+      t: number,
+    ) {
       shown.length = 0
       for (const s of list) {
         shown.push(s.id)
@@ -575,7 +613,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
               6,
             )
         }
-        const f = (falling[many++] ||= {})
+        const f = (falling[many++] ||= { x: 0, y: 0, u: 0, seed: 0, lean: 0, torn: 0 })
         f.x = s.x + sway
         f.y = y0
         f.u = u
@@ -641,7 +679,13 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
           q.left = 0
         }
     },
-    crash({ x, y, id, on, hot }) {
+    crash({
+      x,
+      y,
+      id,
+      on,
+      hot,
+    }: Pick<EventMap['crash'], 'x' | 'y' | 'on'> & Partial<Pick<EventMap['crash'], 'id' | 'hot'>>) {
       const p = hot ? 1.15 : 1,
         floor = on === 'floor',
         h = Math.max(y, 0.02),
@@ -653,8 +697,8 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
       const n = low ? 9 : 15
       for (let i = 0; i < n; i++) {
         const s = i % 2 ? 1 : -1,
-          big = i < 5,
-          u = (i + r()) / n
+          big = i < 5
+        r()
         iron.toss(
           x + s * r() * 0.3,
           h + 0.1 + r() * 0.6,
@@ -753,14 +797,14 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
       warp.add(BREATH, x, h + 0.8, -0.3, 0, 1, 0, 1.5, 0.5, 1.0, 0.9, 1)
       if (floor) marks.add(BURN, x, bell() * 0.05, round(), 0.5, 1.3, 40, 0.9, 1)
     },
-    update(t, real) {
+    update(t: number, real: number) {
       iron.begin()
       for (let i = 0; i < many; i++) {
         const { x, y, u, seed, lean, torn } = falling[i]
         iron.hang(x, y, 0, 0.35 + seed * 0.4, lean, 0.56 + 0.1 * u, seed, torn)
       }
       many = 0
-      chains.forEach((q, i) => {
+      chains.forEach((q) => {
         q.seen += real * 60
         if (q.seen > 2.5) q.on = false
         if (!q.on && q.out >= HIGH) return
@@ -781,7 +825,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
         q.tail = clamp(q.tail + q.vt * t, -0.6, 0.6)
         const end = h[1] + q.out,
           first = Math.ceil((end - h[1]) / PITCH),
-          at = (k) => {
+          at = (k: number) => {
             const y = h[1] + k * PITCH,
               u = Math.max(0, k * PITCH) / Math.max(HIGH - h[1], 0.5),
               low_ = Math.max(0, -k * PITCH),
@@ -809,7 +853,7 @@ export function createForge(iron, { smoke, sparks, stones, flash, warp, marks, o
           q.heat *= Math.exp(-t * 3.4)
           if (q.heat < 0.01) q.heat = 0
         }
-      iron.move(t, (q, hard) => {
+      iron.move(t, (q, hard: number) => {
         if (q.size > 0.09 || r() < 0.4) {
           for (let i = 0; i < 3 + hard * 2; i++)
             sparks.add(

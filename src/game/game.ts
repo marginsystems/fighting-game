@@ -602,7 +602,7 @@ export function createGame({
       else if (key === 'hints') flow.hints.on = settings.hints && flow.teaches()
       else if (key === 'blood') {
         world.blood = settings.blood
-        if (world.fx) world.fx.gore = settings.blood
+        world.fx?.gore?.(settings.blood)
         cinema.gore = settings.blood ? 1 : 0
       }
     }

@@ -1,4 +1,6 @@
-// @ts-nocheck
+import { chainAxis } from './chain.ts'
+import type { FxUniforms, FadingMesh } from './uniforms.ts'
+import type { BufferGeometry, ShaderMaterial, TubeGeometry } from 'three'
 import * as THREE from 'three'
 import { HEAD, SHARED, HEAT, NOISE, LIT } from './glsl.ts'
 
@@ -38,7 +40,13 @@ void main() {
 #endif
   float h = heat * (.72 + .5 * worn); c = (c + gleam) * (1. - .6 * min(heat, 1.)) + glow(h) * h * (1.2 + 7. * h * h * h); o = vec4(c * a, a);
 }`
-const mat = (shared, rust, more) =>
+interface Blade {
+  transparent: boolean
+  premultipliedAlpha: boolean
+  depthWrite: boolean
+  defines: { BLADE: number }
+}
+const mat = (shared: FxUniforms, rust: number, more?: Blade) =>
   new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: VERT,
@@ -56,10 +64,10 @@ function blade() {
       [-0.02, 0.006],
       [-0.052, 0.0055],
     ],
-    v = [],
+    v: number[] = [],
     n = out.length - 1,
     h = 0.0032,
-    tri = (a, b, c) => v.push(...a, ...b, ...c)
+    tri = (a: number[], b: number[], c: number[]) => v.push(...a, ...b, ...c)
   for (const s of [1, -1])
     for (const z of [1, -1])
       for (let i = 0; i < n; i++) {
@@ -76,7 +84,7 @@ function blade() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
   g.computeVertexNormals()
   const ring = new THREE.TorusGeometry(0.0125, 0.0032, 6, 16).translate(-0.0645, 0, 0).toNonIndexed(),
-    join = (k) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...ring.attributes[k].array], 3),
+    join = (k: string) => new THREE.Float32BufferAttribute([...g.attributes[k].array, ...ring.attributes[k].array], 3),
     out2 = new THREE.BufferGeometry()
   out2.setAttribute('position', join('position'))
   out2.setAttribute('normal', join('normal'))
@@ -84,8 +92,12 @@ function blade() {
   ring.dispose()
   return out2
 }
-export class Oval extends THREE.Curve {
-  getPoint(t, p = new THREE.Vector3()) {
+export class Oval extends THREE.Curve<THREE.Vector3> {
+  constructor() {
+    super()
+  }
+
+  override getPoint(t: number, p = new THREE.Vector3()): THREE.Vector3 {
     const a = t * Math.PI * 2,
       s = 0.017
     return p.set(
@@ -101,13 +113,39 @@ const M = new THREE.Matrix4(),
   P = new THREE.Vector3(),
   S = new THREE.Vector3(1, 1, 1),
   X = new THREE.Vector3(),
-  Y = new THREE.Vector3(),
   Z = new THREE.Vector3(),
-  V = new THREE.Vector3(0, 0.3, 1)
+  orient = chainAxis(0, 0.3)
 
+const spentBlade = () => ({
+  left: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  angle: 0,
+  turn: 0,
+  tilt: 0,
+  roll: 0,
+  size: 1,
+  heat: 0,
+})
 export class Steel {
-  constructor(shared) {
-    const make = (g, n, m, name) => {
+  declare spent: ReturnType<typeof spentBlade>[]
+  declare n: number
+  declare thrown: number
+  declare meshes: FadingMesh[]
+  declare blades: FadingMesh
+  declare chain: FadingMesh
+  declare next: number
+  declare line: Float32Array
+  declare old: Float32Array
+  declare out: number
+  declare time: number
+  declare fresh: boolean
+  constructor(shared: FxUniforms) {
+    const make = (g: BufferGeometry | TubeGeometry, n: number, m: ShaderMaterial, name: string) => {
       const i = new THREE.InstancedMesh(g, m, n)
       i.frustumCulled = false
       i.name = name
@@ -118,8 +156,7 @@ export class Steel {
         4,
       ).setUsage(THREE.DynamicDrawUsage)
       g.setAttribute('iFade', f)
-      i.fade = f
-      return i
+      return Object.assign(i, { fade: f })
     }
     this.blades = make(
       blade(),
@@ -132,31 +169,30 @@ export class Steel {
     this.chain.castShadow = true
     this.meshes = [this.blades, this.chain]
     this.n = this.thrown = this.next = 0
-    this.spent = Array.from({ length: SPENT }, () => ({
-      left: 0,
-      x: 0,
-      y: 0,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      angle: 0,
-      turn: 0,
-      tilt: 0,
-      roll: 0,
-      size: 1,
-      heat: 0,
-    }))
+    this.spent = Array.from({ length: SPENT }, () => spentBlade())
     this.line = new Float32Array(LINKS * 3 + 3)
     this.old = new Float32Array(LINKS * 3 + 3)
     this.out = 0
     this.time = 0
     this.fresh = true
   }
-  begin() {
+  begin(): void {
     this.n = this.thrown = 0
   }
-  fly(x, y, z, wx, wy, wz, angle, turn, tilt, size = 1.5, heat = 0, whole = 1) {
+  fly(
+    x: number,
+    y: number,
+    z: number,
+    wx: number,
+    wy: number,
+    wz: number,
+    angle: number,
+    turn: number,
+    tilt: number,
+    size = 1.5,
+    heat = 0,
+    whole = 1,
+  ): void {
     const n = Math.min(GHOSTS, 1 + Math.ceil((Math.abs(turn) * 0.11 + Math.hypot(wx, wy, wz) / size) * 140)),
       soft = 1 - Math.pow(0.02, 1 / n)
     if (this.n + n > PLACES) return
@@ -170,7 +206,19 @@ export class Steel {
       this.n++
     }
   }
-  drop(x, y, z, vx, vy, vz, angle, turn, tilt, size, heat) {
+  drop(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    angle: number,
+    turn: number,
+    tilt: number,
+    size: number,
+    heat: number,
+  ): void {
     const q = this.spent[this.next]
     this.next = (this.next + 1) % SPENT
     q.left = 3.2
@@ -187,7 +235,7 @@ export class Steel {
     q.size = size
     q.heat = heat
   }
-  loose(dt, shut, ring) {
+  loose(dt: number, shut: number, ring: (x: number, y: number, z: number, hard: number) => void): void {
     this.n = this.thrown
     for (const q of this.spent) {
       if (q.left <= 0) continue
@@ -239,7 +287,7 @@ export class Steel {
       )
     }
   }
-  lash(on, a, b, dt) {
+  lash(on: boolean, a: number[], b: number[], dt: number): void {
     if (on && this.fresh) this.out = Math.max(this.out, 0.45)
     this.out = on ? Math.min(1, this.out + dt * 24) : Math.max(0, this.out - dt * 7)
     this.time += dt
@@ -269,17 +317,7 @@ export class Steel {
     }
     if (first) this.old.set(L)
     for (let i = 0; i < n; i++) {
-      X.set(L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2])
-      const l = X.length() || 1
-      X.divideScalar(l)
-      Z.crossVectors(X, V).normalize()
-      Y.crossVectors(Z, X)
-      if (i % 2) {
-        P.copy(Y)
-        Y.copy(Z)
-        Z.copy(P).negate()
-      }
-      M.makeBasis(X, Y, Z)
+      const l = orient(M, i, L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2])
       M.scale(S.set(Math.max(0.75, l / 0.04), 1.75, 1.75))
       M.setPosition((L[i * 3] + L[i * 3 + 3]) / 2, (L[i * 3 + 1] + L[i * 3 + 4]) / 2, (L[i * 3 + 2] + L[i * 3 + 5]) / 2)
       this.chain.setMatrixAt(i, M)
@@ -288,11 +326,11 @@ export class Steel {
     this.chain.instanceMatrix.needsUpdate = true
     this.chain.fade.needsUpdate = true
   }
-  strike() {
+  strike(): void {
     if (!this.fresh || this.out > 0) this.out = 1
     else this.out = 0.97
   }
-  flush() {
+  flush(): void {
     this.blades.visible = this.n > 0
     if (this.n) {
       this.blades.count = this.n
@@ -300,14 +338,14 @@ export class Steel {
       this.blades.fade.needsUpdate = true
     }
   }
-  clear() {
+  clear(): void {
     this.n = this.thrown = 0
     for (const q of this.spent) q.left = 0
     this.out = 0
     this.fresh = true
     this.blades.visible = this.chain.visible = false
   }
-  dispose() {
+  dispose(): void {
     for (const m of this.meshes) {
       m.geometry.dispose()
       m.material.dispose()

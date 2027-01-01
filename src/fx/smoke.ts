@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { FxUniforms, FxMesh, Projection } from './uniforms.ts'
+import type { Mesh, PerspectiveCamera, Texture, WebGLRenderer } from 'three'
+import type { DataTexture, WebGLRenderTarget } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
 import { lerp, smooth } from '../math.ts'
 import { HEAD, SHARED } from './glsl.ts'
@@ -91,7 +94,7 @@ float at(float i) { float x = uIn.x > 1.5 ? i : 0., y = uIn.x > 1.5 ? uRow : i; 
 void main() { o = vec4(at(0.), at(1.), uIn.x > 1.5 ? at(2.) : 0., 1.); }`
 const FULL = 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
 
-function grain(r, n = 128) {
+function grain(r: (v: unknown, k: number) => number, n = 128) {
   const d = new Uint8Array(n * n * 4),
     sum = [0, 1, 2].map(() => new Float32Array(n * n))
   for (const f of sum)
@@ -130,14 +133,57 @@ function grain(r, n = 128) {
   return t
 }
 
+interface SmokeOptions {
+  renderer?: WebGLRenderer
+  quality: string
+  count?: number
+  base: string
+}
+interface Puff {
+  drag?: number
+  lift?: number
+  near?: number
+  real?: boolean
+  low?: boolean
+  flip?: boolean
+  wait?: number
+  grow?: number
+  from?: number
+  long?: number
+  hold?: boolean
+}
+type Direct = { renderBufferDirect: WebGLRenderer['renderBufferDirect'] }
 export class Smoke {
-  constructor(shared, rnd, { renderer, quality, count = 128, base }) {
+  declare meshes: Mesh[]
+  declare r: Chance
+  declare now: number
+  declare real: number
+  declare far: FxMesh
+  declare rows: Float32Array
+  declare full: boolean
+  declare book: WebGLRenderTarget[]
+  declare pool: Pool
+  declare grain: DataTexture
+  declare keys: Float32Array
+  declare order: Uint16Array
+  declare files: { ready: Promise<boolean>; dispose: () => void }[]
+  declare ready: Promise<void>
+  declare volt?: boolean
+  declare draw?: WebGLRenderer['renderBufferDirect']
+  declare u: FxUniforms & {
+    uFar: { value: number }
+    tSolid: { value: Texture }
+    tLitA: { value: Texture }
+    tLitB: { value: Texture }
+    tN: { value: DataTexture }
+  }
+  constructor(shared: FxUniforms, rnd: Chance, { renderer, quality, count = 128, base }: SmokeOptions) {
     this.r = rnd
     this.now = 0
     this.real = 0
     const low = quality === 'low',
       wide = low ? 2048 : 4096
-    const target = (w, format) => {
+    const target = (w: number, format: THREE.PixelFormat) => {
       const t = new THREE.WebGLRenderTarget(w, w / 2, {
         depthBuffer: false,
         format,
@@ -191,10 +237,11 @@ export class Smoke {
     this.order = new Uint16Array(count)
     this.rows = new Float32Array(this.pool.data.length)
     this.full = false
-    this.draw = renderer?.renderBufferDirect
+    const direct: Direct | undefined = renderer
+    this.draw = direct?.renderBufferDirect
     this.files = ['', '-light'].map((n, i) =>
       picture(renderer, `${base}${low ? 'small' : 'smoke'}${n}.webp`, (t) => {
-        this.pack(renderer, t, i)
+        if (renderer) this.pack(renderer, t, i)
         t.dispose()
       }),
     )
@@ -202,12 +249,13 @@ export class Smoke {
       this.full = there.every(Boolean)
     })
   }
-  pack(gl, file, from) {
-    const m = new THREE.ShaderMaterial({
+  pack(gl: WebGLRenderer, file: Texture, from: number): void {
+    const tiles = new THREE.Vector2(1, 2),
+      m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
         vertexShader: FULL,
         fragmentShader: PACK,
-        uniforms: { tSrc: { value: null }, uIn: { value: new THREE.Vector2(1, 2) }, uRow: { value: 0 } },
+        uniforms: { tSrc: { value: null }, uIn: { value: tiles }, uRow: { value: 0 } },
         depthTest: false,
         depthWrite: false,
       }),
@@ -219,12 +267,13 @@ export class Smoke {
     q.frustumCulled = false
     s.add(q)
     gl.toneMapping = THREE.NoToneMapping
-    const way = gl.renderBufferDirect
-    gl.renderBufferDirect = this.draw
+    const direct: Direct = gl,
+      way = direct.renderBufferDirect
+    if (this.draw) gl.renderBufferDirect = this.draw
     m.uniforms.tSrc.value = file
-    m.uniforms.uIn.value.set(from ? 3 : 1, 2)
+    tiles.set(from ? 3 : 1, 2)
     try {
-      this.book.forEach((t, i) => {
+      this.book.forEach((t, i: number) => {
         if (!!i !== !!from) return
         m.uniforms.uRow.value = Math.max(0, i - 1)
         gl.setRenderTarget(t)
@@ -239,22 +288,22 @@ export class Smoke {
     m.dispose()
   }
   add(
-    kind,
-    x,
-    y,
-    z,
-    vx,
-    vy,
-    vz,
-    life,
-    s0,
-    s1,
-    turn,
-    spin,
-    solid,
-    tr,
-    tg,
-    tb,
+    kind: typeof BURST | typeof ROLL | typeof FLAME | typeof WISP,
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    s0: number,
+    s1: number,
+    turn: number,
+    spin: number,
+    solid: number,
+    tr: number,
+    tg: number,
+    tb: number,
     heat = 0,
     {
       drag = 3.2,
@@ -268,8 +317,8 @@ export class Smoke {
       from = 0,
       long = 1,
       hold = true,
-    } = {},
-  ) {
+    }: Puff = {},
+  ): void {
     if (!heat) {
       solid *= 0.62
       life *= 0.8
@@ -282,14 +331,7 @@ export class Smoke {
     const t = (real ? this.real : this.now) + wait,
       i = this.pool.take(this.now + wait + life + (real ? 1 : 0)),
       d = this.pool.data
-    d[i] = x
-    d[i + 1] = y
-    d[i + 2] = z
-    d[i + 3] = t
-    d[i + 4] = vx
-    d[i + 5] = vy
-    d[i + 6] = vz
-    d[i + 7] = life
+    this.pool.particle(i, x, y, z, t, vx, vy, vz, life)
     d[i + 8] = s0
     d[i + 9] = s1
     d[i + 10] = turn
@@ -309,11 +351,11 @@ export class Smoke {
     d[i + 24] = this.real - this.now
     d[i + 25] = long
   }
-  update(now, real) {
+  update(now: number, real: number): void {
     this.now = now
     this.real = real
   }
-  flush(now, camera) {
+  flush(now: number, camera: PerspectiveCamera): void {
     const p = this.pool,
       d = p.data,
       n = p.count,
@@ -357,7 +399,7 @@ export class Smoke {
       this.u.uFar.value = back + 0.25
     } else p.mesh.visible = this.far.visible = false
   }
-  swing(q, from) {
+  swing(q: Projection, from: number): void {
     const p = this.pool,
       d = p.data
     p.swing(q, from)
@@ -369,11 +411,11 @@ export class Smoke {
         d[i + 19] += d[i + 19] & 4 ? -4 : 4
       }
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.far.visible = false
   }
-  dispose() {
+  dispose(): void {
     for (const f of this.files) f.dispose()
     this.pool.dispose()
     this.far.material.dispose()

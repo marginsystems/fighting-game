@@ -1,4 +1,8 @@
-// @ts-nocheck
+import type { FxUniforms, Projection } from './uniforms.ts'
+import type { Mesh } from 'three'
+import type { PerspectiveCamera, WebGLRenderer } from 'three'
+import type { Vector3 } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE, LIT } from './glsl.ts'
 import { Pool, grid, layer } from './pool.ts'
@@ -57,7 +61,22 @@ void main() {
 }`
 
 export class Splash {
-  constructor(shared, rnd, { renderer, base, count = 48 } = {}) {
+  declare onland: ((x: number, z: number, dx: number, dz: number, size: number, wait: number) => void) | null
+  declare view?: Projection
+  declare u: FxUniforms & { tBook: { value: THREE.Texture | null } }
+  declare meshes: Mesh[]
+  declare r: Chance
+  declare now: number
+  declare ready: Promise<boolean>
+  declare full: boolean
+  declare eye: Vector3
+  declare pool: Pool
+  declare file: { ready: Promise<boolean>; dispose: () => void }
+  constructor(
+    shared: FxUniforms,
+    rnd: Chance,
+    { renderer, base, count = 48 }: { renderer?: WebGLRenderer; base?: string; count?: number } = {},
+  ) {
     this.r = rnd
     this.now = 0
     this.full = false
@@ -80,23 +99,33 @@ export class Splash {
       t.generateMipmaps = true
       t.minFilter = THREE.LinearMipmapLinearFilter
       t.anisotropy = 2
-      renderer.initTexture(t)
+      renderer?.initTexture(t)
       this.u.tBook.value = t
       this.full = true
     })
     this.ready = this.file.ready
   }
   add(
-    kind,
-    x,
-    y,
-    z,
-    dx,
-    dy,
-    dz,
-    speed,
-    { wide = 1, which = -1, bend, wait = 0, life = 0.9, pace = 1, thick = 1, stain = 0, turn = 1 } = {},
-  ) {
+    kind: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    speed: number,
+    {
+      wide = 1,
+      which = -1,
+      bend,
+      wait = 0,
+      life = 0.9,
+      pace = 1,
+      thick = 1,
+      stain = 0,
+      turn = 1,
+    }: Partial<Record<'wide' | 'which' | 'bend' | 'wait' | 'life' | 'pace' | 'thick' | 'stain' | 'turn', number>> = {},
+  ): void {
     const r = this.r,
       e = this.eye,
       q = this.view
@@ -175,18 +204,18 @@ export class Splash {
       this.onland(x + dx * o, z + dz * o, dx, dz, stain, wait + fall)
     }
   }
-  update(now, camera) {
+  update(now: number, camera: PerspectiveCamera): void {
     this.now = now
     camera.getWorldPosition(this.eye)
   }
-  flush(now) {
+  flush(now: number): void {
     this.pool.flush(now)
     if (!this.full) this.pool.mesh.visible = false
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
   }
-  dispose() {
+  dispose(): void {
     this.file.dispose()
     this.pool.dispose()
   }

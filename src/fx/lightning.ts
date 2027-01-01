@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { FxLight, Locate } from './uniforms.ts'
+import type { LiveShot } from '../sim/types.ts'
+import type { Group } from 'three'
+import type { Flash } from './flash.ts'
 import * as THREE from 'three'
 import { CORE, FAN } from './flash.ts'
 import { lerp } from '../math.ts'
@@ -28,16 +31,74 @@ const sun = [
 const dawn = [1, 0.7, 0.36],
   RISE = 15,
   BORN = 1.25
-export function createLightning(group, light, flash) {
+interface Strike {
+  x: number
+  y: number
+  z: number
+  d: number
+  force: number
+  t: number
+  life: number
+  seed: number
+  back?: boolean
+}
+type Bolt = Pick<LiveShot, 'id' | 'side' | 'x' | 'y' | 'dir' | 'look' | 't' | 'r' | 'v' | 'life'> &
+  Partial<Pick<LiveShot, 'prevX' | 'signature' | 'ball' | 'sent'>>
+export interface Lightning {
+  charge: (
+    side: number,
+    l: number[],
+    r: number[],
+    k: number,
+    dir: number,
+    signature: boolean,
+    round?: number,
+    from?: number,
+  ) => void
+  draw: (shots: readonly Bolt[], alpha?: number) => void
+  discharge: (e: { x: number; y: number; dir?: number }, force?: number) => void
+  ready: (x: number, y: number, dir: number) => void
+  strike: (x: number, y: number, z: number, dir: number, force: number) => void
+  pass: (seconds: number) => void
+  shock: (side: number, seconds: number) => void
+  follow: (side: number, where: Locate) => void
+  pop: (x: number, y: number, radius: number, force: number) => void
+  leave: (x: number, dir: number, radius: number) => void
+  near: (x: number, y: number) => LastBolt | undefined
+  clear(): void
+  dispose(): void
+}
+interface LastBolt {
+  x: number
+  y: number
+  r: number
+  left: number
+}
+interface Burst {
+  x: number
+  y: number
+  radius: number
+  force: number
+  t: number
+  life: number
+  seed: number
+}
+interface Arc {
+  t: number
+  life: number
+  seed: number
+  at: number[][]
+}
+export function createLightning(group: Group, light: FxLight, flash: Pick<Flash, 'add'>): Lightning {
   const geom = new THREE.BufferGeometry()
-  const attr = (name) => {
+  const attr = (name: string) => {
     const b = new THREE.BufferAttribute(new Float32Array(capacity * width * 3), 3)
     geom.setAttribute(name, b.setUsage(THREE.DynamicDrawUsage))
     return b
   }
   const p = attr('position'),
     c = attr('color'),
-    indices = []
+    indices: number[] = []
   for (let i = 1; i < capacity; ++i)
     for (let j = 1; j < width; ++j) {
       const k = i * width + j
@@ -62,7 +123,19 @@ export function createLightning(group, light, flash) {
   group.add(mesh)
 
   let used = 0
-  function arc(x, y, z, dx, dy, dz, steps, thick, wobble, seed, power) {
+  function arc(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    steps: number,
+    thick: number,
+    wobble: number,
+    seed: number,
+    power: number,
+  ) {
     if (used + (steps + 1) * width > p.count) return
     const length = Math.hypot(dx, dy) || 1,
       nx = -dy / length,
@@ -84,12 +157,12 @@ export function createLightning(group, light, flash) {
       }
     }
   }
-  function cast(x, y, z, side, power) {
+  function cast(x: number, y: number, z: number, side: number, power: number) {
     light(x, y, z + 0.16, blue, power, 3.2, 32, { key: 1410 + side })
     light(x, 0.13, z + 0.08, bounce, 0.18 * power, 1.85, 32, { key: 1420 + side })
   }
 
-  function seal(x, y, z, dir, radius, phase, gain) {
+  function seal(x: number, y: number, z: number, dir: number, radius: number, phase: number, gain: number) {
     for (let layer = 0; layer < 2; layer++)
       for (let n = 0; n < 4; n++) {
         const steps = 12
@@ -110,7 +183,7 @@ export function createLightning(group, light, flash) {
       }
   }
 
-  function globe(x, y, z, radius, seed, power) {
+  function globe(x: number, y: number, z: number, radius: number, seed: number, power: number) {
     const steps = 26
     if (used + (steps + 3) * width > p.count) return
     for (let i = -1; i <= steps + 1; ++i) {
@@ -126,7 +199,17 @@ export function createLightning(group, light, flash) {
       }
     }
   }
-  const crawl = (x, y, z, radius, seed, from, long, thick, power) =>
+  const crawl = (
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    seed: number,
+    from: number,
+    long: number,
+    thick: number,
+    power: number,
+  ) =>
     hoop(
       x,
       y,
@@ -141,7 +224,20 @@ export function createLightning(group, light, flash) {
       0.1 * Math.sin(seed * 3.7 + 2),
       false,
     )
-  function hoop(x, y, z, radius, tip, lean, from, long, thick, power, rough, gold) {
+  function hoop(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    tip: number,
+    lean: number,
+    from: number,
+    long: number,
+    thick: number,
+    power: number,
+    rough: number,
+    gold: boolean,
+  ) {
     const steps = 12
     if (used + (steps + 1) * width > p.count) return
     const ct = Math.cos(tip),
@@ -172,7 +268,16 @@ export function createLightning(group, light, flash) {
       }
     }
   }
-  function ball(x, y, z, radius, dir, now, power, ring) {
+  function ball(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    dir: number,
+    now: number,
+    power: number,
+    ring: boolean,
+  ) {
     const seed = Math.floor(now / 3),
       slow = Math.floor(now / 7)
     globe(x, y, z, radius, seed, power)
@@ -224,13 +329,13 @@ export function createLightning(group, light, flash) {
           true,
         )
   }
-  function shine(x, y, side, power) {
+  function shine(x: number, y: number, side: number, power: number) {
     light(x, y + 0.12, 1.05, dawn, power * 5.6, 5.5, 32, { key: 1430 + side })
     light(x, 0.42, 0.5, dawn, 1.5 * power, 2.6, 32, { key: 1440 + side })
   }
 
-  const burst = []
-  function pop(x, y, radius, force) {
+  const burst: Burst[] = []
+  function pop(x: number, y: number, radius: number, force: number) {
     if (burst.length > 3) burst.shift()
     burst.push({ x, y, radius, force, t: 0, life: 0.13 + 0.09 * force, seed: burst.length * 5 + Math.round(x * 40) })
     flash.add(CORE, x, y, 0.2, 0, 1, 0, 0.09, radius * 0.9, radius * 2.5 * force, 1.5 * force, 1, 0.8, 0.46)
@@ -238,12 +343,12 @@ export function createLightning(group, light, flash) {
     light(x, 0.16, 0.1, dawn, 0.9 * force, 3, 13)
   }
   const last = [0, 1].map(() => ({ x: 99, y: 0, r: 0, left: 0 }))
-  const near = (x, y) => last.find((q) => Math.abs(q.x - x) < 0.4 && Math.abs(q.y - y) < 0.4)
-  function leave(x, dir, radius) {
+  const near = (x: number, y: number) => last.find((q) => Math.abs(q.x - x) < 0.4 && Math.abs(q.y - y) < 0.4)
+  function leave(x: number, dir: number, radius: number) {
     flash.add(CORE, x, BORN, 0.2, dir, 0.3, 0, 0.08, radius * 0.8, radius * 1.7, 0.8, 1, 0.8, 0.46)
     light(x, BORN, 0.5, dawn, 2.4, 4, 12)
   }
-  function scatter({ x, y, radius, force, t, life, seed }) {
+  function scatter({ x, y, radius, force, t, life, seed }: Burst) {
     const k = 1 - t / life,
       far = radius * (1.1 + 1.4 * (1 - k * k)) * force,
       now = seed + Math.floor(t * 30) * 3,
@@ -279,7 +384,16 @@ export function createLightning(group, light, flash) {
     }
   }
 
-  function charge(side, l, r, k, dir, signature, round = 0, from = 0) {
+  function charge(
+    side: number,
+    l: number[],
+    r: number[],
+    k: number,
+    dir: number,
+    signature: boolean,
+    round = 0,
+    from = 0,
+  ) {
     if (k < 0.12) return
     if (round) {
       const x = (l[0] + r[0]) / 2 + dir * 0.05,
@@ -334,8 +448,8 @@ export function createLightning(group, light, flash) {
     arc(x, y - 0.11 * k, z, dir * 0.064, 0.22 * k, 0.03, 8, 0.048, 0.055 * k, seed, k)
   }
 
-  const met = []
-  function strike(x, y, z, dir, force) {
+  const met: Strike[] = []
+  function strike(x: number, y: number, z: number, dir: number, force: number) {
     const d = Math.sign(dir) || 1
     if (met.length > 3) met.shift()
     met.push({ x, y, z: z + 0.08, d, force, t: 0, life: 0.1 + 0.15 * force, seed: met.length * 3 + Math.round(x * 50) })
@@ -358,7 +472,7 @@ export function createLightning(group, light, flash) {
     )
     light(x - d * 0.12, y, z + 0.4, blue, 1.1 + 1.5 * force, 2.6, 16)
   }
-  function crackle({ x, y, z, d, force, t, life, seed, back }) {
+  function crackle({ x, y, z, d, force, t, life, seed, back }: Strike) {
     const k = 1 - t / life,
       now = seed + Math.floor(t * 30) * 5,
       far = (0.13 + 0.17 * force) * (0.7 + (0.6 * t) / life)
@@ -447,7 +561,7 @@ export function createLightning(group, light, flash) {
     [3, 14],
   ]
   const held = [0, 1].map(() => ({ t: 9, life: 1, seed: 0, at: parts.map(() => [0, -9, 0]) }))
-  function shock(side, seconds) {
+  function shock(side: number, seconds: number) {
     const h = held[side]
     if (h) {
       h.t = 0
@@ -456,7 +570,7 @@ export function createLightning(group, light, flash) {
       for (const p of h.at) p[1] = -9
     }
   }
-  function follow(side, where) {
+  function follow(side: number, where: Locate) {
     const h = held[side]
     if (h.t < h.life)
       parts.forEach((n, i) => {
@@ -464,7 +578,7 @@ export function createLightning(group, light, flash) {
         if (p) for (let k = 0; k < 3; k++) h.at[i][k] = p[k]
       })
   }
-  function current(h, side) {
+  function current(h: Arc, side: number) {
     const k = 1 - (h.t / h.life) ** 2,
       now = h.seed + Math.floor(h.t * 30),
       n = Math.round(2 + 5 * k)
@@ -494,7 +608,7 @@ export function createLightning(group, light, flash) {
     }
   }
 
-  function draw(shots, alpha = 1) {
+  function draw(shots: readonly Bolt[], alpha = 1) {
     for (const m of met) crackle(m)
     for (const q of last) q.x = 99
     held.forEach((h, side) => {
@@ -540,7 +654,7 @@ export function createLightning(group, light, flash) {
     used = 0
   }
 
-  function ready(x, y, dir) {
+  function ready(x: number, y: number, dir: number) {
     const d = Math.sign(dir) || 1
     if (met.length > 3) met.shift()
     met.push({ x, y, z: 0.24, d, force: 1, t: 0, life: 0.3, seed: met.length * 3 + Math.round(x * 50), back: true })
@@ -548,7 +662,7 @@ export function createLightning(group, light, flash) {
     light(x - d * 0.24, 0.14, 0.06, bounce, 0.5, 2.1, 12)
   }
 
-  function discharge({ x, y, dir = 1 }, force = 1) {
+  function discharge({ x, y, dir = 1 }: { x: number; y: number; dir?: number }, force = 1) {
     const d = Math.sign(dir) || 1
     flash.add(CORE, x, y, 0.23, d, 0, 0, 0.075, 0.2, 0.34, 1.35 * force, 0.45, 0.8, 1)
     flash.add(FAN, x, y, 0.17, -d * 0.95, 0.3, 0, 0.09, 0.36, 0.72, force, 0.16, 0.59, 1)
@@ -556,7 +670,7 @@ export function createLightning(group, light, flash) {
     light(x, 0.16, 0.06, bounce, 0.7 * force, 2.8, 14)
   }
 
-  function pass(seconds) {
+  function pass(seconds: number) {
     for (const h of held) h.t += seconds
     for (let i = burst.length - 1; i >= 0; i--) if ((burst[i].t += seconds) >= burst[i].life) burst.splice(i, 1)
     for (let i = met.length - 1; i >= 0; i--) if ((met[i].t += seconds) >= met[i].life) met.splice(i, 1)

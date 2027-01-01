@@ -275,7 +275,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFx.rain`:
   - freeze 0: it falls, 1: every drop hangs in the air. amount 0 ends it, red 0..1 is how much blood is in it
   - under a blue sky no drops of water hang in the air, drops of blood still do
-- `createFx.gore`: how much blood: 'full', 'low' or 'off', which throws sparks and dark dust instead. The settings of the game know only true and false. It is a property: `fx.gore = 'off'` and `fx.gore = false` do the same
+- `createFx.gore`: how much blood: 'full', 'low' or 'off', which throws sparks and dark dust instead. The settings of the game know only true and false. `fx.gore('off')`, `fx.gore = 'off'` and `fx.gore = false` all turn blood off. `fx.gore.level` reports the current setting.
 - `createFx.update`:
   - dt: slowed seconds, real: true seconds. During a hit stop dt is 0: the bodies stand still, but matter shoots out and then creeps, so that the blow hangs in the air until time runs on
   - whatever flies up between two updates was not thrown by the warm-up

@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { Craft, Projectile } from './emission.ts'
+import type { Locate } from './uniforms.ts'
+import type { Vec3 } from '../math.ts'
 import { BURST, WISP, ROLL } from './smoke.ts'
 import { PUNCH, BREATH } from './warp.ts'
 import { CORE } from './flash.ts'
@@ -10,8 +12,8 @@ export const ARROW = 0.15
 const GLOW = [1, 0.5, 0.17],
   DEPTH = 0.1,
   LONG = 0.92,
-  STONE = [0.205, 0.197, 0.182]
-const PARTS = [
+  STONE: Vec3 = [0.205, 0.197, 0.182]
+const PARTS: [string, number][] = [
   ['head', 1],
   ['chest', 1.6],
   ['root', 1.5],
@@ -25,9 +27,38 @@ const PARTS = [
   ['footL', 0.6],
 ]
 
-const CLOUD = [0.15, 0.138, 0.124]
+const CLOUD: Vec3 = [0.15, 0.138, 0.124]
 
-export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks, out, light, r, few, low }) {
+export interface CraftState {
+  ashes(where: Locate, t: number, k: number, come: boolean, dir: number): void
+  vanish(where: Locate, dir: number, hot: boolean): void
+  appear(x: number, dir: number, hot: boolean): void
+  draw(side: number, a: number[], b: number[], k: number, dir: number): void
+  born(s: Projectile): void
+  fly(id: number, x: number, y: number, moved: number, v: number): void
+  gone(id: number): void
+  statue(x: number, _dir: number): void
+  crumble(x: number, dir: number, p: number, struck: boolean): void
+  chip(x: number, y: number, dir: number): void
+  crust(where: Locate, p: number, dir: number): void
+  update(t: number, real: number): void
+  clear(): void
+}
+
+export function createCraft({
+  strokes,
+  smoke,
+  sparks,
+  stones,
+  flash,
+  warp,
+  marks,
+  out,
+  light,
+  r,
+  few,
+  low,
+}: Craft): CraftState {
   const bell = out.bell,
     round = () => r() * 6.283
   const bows = [0, 1].map((side) => ({
@@ -36,6 +67,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
     k: 0,
     asked: 9,
     dir: 1,
+    way: [1, 0],
     grip: [0, 0, 0],
     nock: [0, 0, 0],
     tip: [0, 0, 0],
@@ -45,8 +77,8 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
     owed: 0,
     lamp: { key: 4200 + side, flick: 0.12 },
   }))
-  const arrows = Array.from({ length: 6 }, (_, i) => ({
-    id: null,
+  const arrow = (i: number, id: number | null = null) => ({
+    id,
     side: 0,
     x: 0,
     y: 0,
@@ -62,15 +94,37 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
     head: [0, 0, 0],
     lamp: { key: 4210 + i, flick: 0.12 },
     back: { key: 4220 + i, flick: 0.14 },
-  }))
+  })
+  const arrows = Array.from({ length: 6 }, (_, i) => arrow(i))
   const A = [0, 0, 0],
     B = [0, 0, 0],
     C = [0, 0, 0],
     rag = { drag: 2.4, lift: 0.8, grow: 3, from: 2, near: 0, flip: false },
     dusty = { drag: 3.6, lift: 0.1, grow: 5, from: 0, near: 0, flip: false, low: true }
-  const ember = (x, y, z, vx, vy, vz, life, fat = 1, fall = 1.6) =>
+  const ember = (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    fat = 1,
+    fall = 1.6,
+  ) =>
     sparks.add(x, y, z, vx, vy, vz, life, (0.0015 + r() ** 3 * 0.0042) * fat, 2.2, 0.026, 0.74 + r() * 0.32, 0, 0, fall)
-  const dark = (x, y, z, vx, vy, life, s0, s1, solid, tint = SOOT) => {
+  const dark = (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    life: number,
+    s0: number,
+    s1: number,
+    solid: number,
+    tint: number[] = SOOT,
+  ) => {
     rag.flip = r() < 0.5
     rag.from = (r() * 4) | 0
     smoke.add(
@@ -94,7 +148,18 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       rag,
     )
   }
-  const dust = (x, y, z, vx, vy, life, s0, s1, solid, tint = PALE) => {
+  const dust = (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    life: number,
+    s0: number,
+    s1: number,
+    solid: number,
+    tint: number[] = PALE,
+  ) => {
     dusty.flip = r() < 0.5
     dusty.from = (r() * 3) | 0
     dusty.low = y < 0.3
@@ -119,11 +184,20 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       dusty,
     )
   }
-  const chunk = (x, y, z, vx, vy, vz, size, life, flat = 0.5) =>
-    stones.add(x, y, z, vx, vy, vz, size, life, { flat: flat + r() * 0.35 })
+  const chunk = (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    life: number,
+    flat = 0.5,
+  ) => stones.add(x, y, z, vx, vy, vz, size, life, { flat: flat + r() * 0.35 })
 
   return {
-    ashes(where, t, k, come, dir) {
+    ashes(where: Locate, t: number, k: number, come: boolean, dir: number) {
       const n = t * 60 * (0.4 + 0.6 * k)
       for (const [bone, share] of PARTS) {
         const p = where(bone)
@@ -185,7 +259,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       const c = where('chest')
       if (c) light(c[0], c[1], c[2] + 0.5, GLOW, 1.7 * (come ? k : 1), 4.2, 9)
     },
-    vanish(where, dir, hot) {
+    vanish(where: Locate, dir: number, hot: boolean) {
       let x = 0,
         y = 0
       for (const [bone, share] of PARTS) {
@@ -276,7 +350,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       warp.add(PUNCH, x, y, 0.1, 0, 1, 0, 0.16, 0.5, 0.25, 0.9, 1)
       warp.add(BREATH, x, y + 0.5, -0.3, 0, 1, 0, 0.8, 0.4, 0.8, 0.8, 1)
     },
-    appear(x, dir, hot) {
+    appear(x: number, dir: number, hot: boolean) {
       for (let i = 0; i < (low ? 3 : 7); i++) {
         const y = 0.25 + r() * 1.4
         dark(
@@ -314,7 +388,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       warp.add(PUNCH, x, 1, 0.1, dir, 0, 0, 0.14, 0.2, 0.7, 1, 1)
     },
 
-    draw(side, a, b, k, dir) {
+    draw(side: number, a: number[], b: number[], k: number, dir: number) {
       const q = bows[side],
         lead = (a[0] - b[0]) * dir >= 0 ? a : b,
         rear = lead === a ? b : a
@@ -336,23 +410,32 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
         dx /= l
         dy /= l
       }
-      q.way ??= [dir, 0]
       q.way[0] = dx
       q.way[1] = dy
       q.up[0] = -dy * dir
       q.up[1] = dx * dir
       q.up[2] = -0.2
     },
-    born(s) {
-      let q = arrows.find((o) => o.id === null) || arrows.reduce((o, p) => (p.flown > o.flown ? p : o))
+    born(s: Projectile) {
+      const q = arrows.find((o) => o.id === null) || arrows.reduce((o, p) => (p.flown > o.flown ? p : o))
       const w = bows[s.side],
         held = w.asked < 5,
         x = s.prevX ?? s.x
-      Object.assign(q, { id: s.id, side: s.side, x, y: s.y, dir: s.dir, v: s.v, flown: 0, gone: 0, step: 0, seed: r() })
+      Object.assign(q, {
+        id: s.id,
+        side: s.side,
+        x,
+        y: s.y,
+        dir: s.dir,
+        v: s.v ?? 9,
+        flown: 0,
+        gone: 0,
+        step: 0,
+        seed: r(),
+      })
       q.off[0] = 0
-      q.off[1] = held ? w.grip[1] + (w.way?.[1] || 0) * 0.3 - s.y : 0
+      q.off[1] = held ? w.grip[1] + (w.way[1] || 0) * 0.3 - s.y : 0
       q.off[2] = held ? w.grip[2] - DEPTH : 0
-      q.slope = held ? w.way[1] : 0
       w.loose = 0
       const hx = held ? w.grip[0] : x,
         hy = held ? w.grip[1] : s.y
@@ -360,7 +443,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       flash.add(CORE, hx + s.dir * 0.1, hy, 0.14, s.dir, 0, 0, 0.05, 0.14, 0.26, 1, 1, 0.84, 0.52, 0.5, 0)
       light(hx + s.dir * 0.2, hy, 0.5, GLOW, 2.0, 4.5, 9)
       for (let i = 0; i < 26 * few; i++) {
-        const v = s.v * (0.15 + r() ** 1.6 * 0.8)
+        const v = q.v * (0.15 + r() ** 1.6 * 0.8)
         ember(
           hx,
           hy + bell() * 0.05,
@@ -372,7 +455,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
         )
       }
     },
-    fly(id, x, y, moved, v) {
+    fly(id: number, x: number, y: number, moved: number, v: number) {
       const q = arrows.find((o) => o.id === id)
       if (!q) return
       q.x = x
@@ -423,7 +506,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
           0.26,
         )
     },
-    gone(id) {
+    gone(id: number) {
       const q = arrows.find((o) => o.id === id)
       if (q) {
         q.id = null
@@ -431,7 +514,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       }
     },
 
-    statue(x, dir) {
+    statue(x: number, _dir: number) {
       for (let i = 0; i < (low ? 4 : 9); i++)
         dust(
           x + bell() * 0.2,
@@ -457,7 +540,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
         )
       marks.add(DUST, x, 0, round(), 0.5, 1.2, 14, 0.5)
     },
-    crumble(x, dir, p, struck) {
+    crumble(x: number, dir: number, p: number, struck: boolean) {
       for (let i = 0; i < (low ? 9 : 16); i++) {
         const h = 0.55 + r() * 0.95
         chunk(
@@ -510,7 +593,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
         warp.add(PUNCH, x, y, 0.1, dir || 1, 0, 0, 0.12, 0.15, 0.6, 0.9)
       }
     },
-    chip(x, y, dir) {
+    chip(x: number, y: number, dir: number) {
       for (let i = 0; i < 16; i++)
         chunk(
           x,
@@ -525,7 +608,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       for (let i = 0; i < 4; i++)
         dust(x, y + bell() * 0.1, 0.05, -dir * (0.6 + r()), 0.2, 0.4 + r() * 0.3, 0.1, 0.34 + r() * 0.16, 0.5)
     },
-    crust(where, p, dir) {
+    crust(where: Locate, p: number, dir: number) {
       for (const [bone, share] of PARTS) {
         const q = where(bone)
         if (!q) continue
@@ -546,7 +629,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
       }
     },
 
-    update(t, real) {
+    update(t: number, real: number) {
       for (const q of bows) {
         q.asked += real * 60
         if (q.loose < 9) q.loose += t
@@ -559,7 +642,7 @@ export function createCraft({ strokes, smoke, sparks, stones, flash, warp, marks
           pull = smooth(0.22, 0.88, q.k),
           hum = q.loose < 0.4 ? Math.sin(q.loose * 95) * Math.exp(-q.loose * 13) * 0.05 : 0,
           heat = (want ? 0.55 + 0.45 * smooth(0.1, 0.8, q.k) : q.on) * (was > 0 ? 1 : 0.5),
-          [wx, wy] = q.way || [q.dir, 0],
+          [wx, wy] = q.way,
           S = 0.66 * (1 - 0.1 * pull)
         for (const s of [1, -1]) {
           const back = 0.1 + 0.2 * pull,

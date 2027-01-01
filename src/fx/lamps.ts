@@ -1,5 +1,7 @@
-// @ts-nocheck
+import type { FxUniforms, LightOptions } from './uniforms.ts'
+import type { Group, PointLight, Vector3 } from 'three'
 import type { Vec3 } from '../math.ts'
+import { isList, isRecord } from '../data.ts'
 import * as THREE from 'three'
 
 export interface FlashLight {
@@ -8,7 +10,37 @@ export interface FlashLight {
   power: number
   radius: number
 }
-
+interface Source extends FlashLight, Required<LightOptions> {
+  fade: number
+  taken?: boolean
+}
+type StaticLight = THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight
+interface Hall {
+  uPourAt: THREE.IUniform<Vector3>
+  uDoorAt: THREE.IUniform<Vector3>
+  uHot: THREE.IUniform<number>
+  uDoor: THREE.IUniform<number>
+}
+interface Room {
+  a: THREE.Vector4[]
+  c: Vector3[]
+}
+function hall(u: Record<string, THREE.IUniform<unknown>>): u is Hall & Record<string, THREE.IUniform<unknown>> {
+  return (
+    u.uPourAt?.value instanceof THREE.Vector3 &&
+    u.uDoorAt?.value instanceof THREE.Vector3 &&
+    typeof u.uHot?.value === 'number' &&
+    typeof u.uDoor?.value === 'number'
+  )
+}
+const value = (slot: unknown) => (isRecord(slot) ? slot.value : undefined)
+function fieldVector(slot: unknown) {
+  const v = value(slot)
+  return isList(v) && v[0] instanceof THREE.Vector3 ? v[0] : undefined
+}
+function field(uniforms: unknown) {
+  return isRecord(uniforms) && value(uniforms.tField) instanceof THREE.Data3DTexture ? uniforms : null
+}
 const v = new THREE.Vector3(),
   w = new THREE.Vector3(),
   c = new THREE.Color(),
@@ -29,8 +61,28 @@ const SPARE = [
 ]
 
 export class Lamps {
-  constructor(shared) {
+  declare best: (StaticLight | null)[]
+  declare u: FxUniforms
+  declare found: StaticLight[]
+  declare sky: (THREE.HemisphereLight | THREE.AmbientLight)[]
+  declare rooms: Room[]
+  declare hall: Hall | null
+  declare field: ReturnType<typeof field>
+  declare look: (o: THREE.Object3D) => void
+  declare flashes: FlashLight[]
+  declare time: number
+  declare age: number
+  declare up: Vector3
+  declare down: Vector3
+  declare open: number
+  declare tries: number
+  declare wet: boolean
+  declare src: Source[]
+  declare group: Group
+  declare points: PointLight[]
+  constructor(shared: FxUniforms) {
     this.u = shared
+    this.time = 0
     this.found = []
     this.best = [null, null, null]
     this.sky = []
@@ -42,14 +94,14 @@ export class Lamps {
     this.open = this.tries = 0
     this.wet = false
     this.look = (o) => {
-      const u = o.material?.uniforms
-      this.room(u)
-      if (typeof u?.rain?.value === 'number') this.wet = true
-      if (!this.field && o.material?.userData?.u?.tField?.value?.image) this.field = o.material.userData.u
-      if (o.isLight && !o.userData.fx) {
-        if (o.isHemisphereLight || o.isAmbientLight) this.sky.push(o)
-        else if (!o.isRectAreaLight && !o.isLightProbe) this.found.push(o)
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) {
+        if (o.material instanceof THREE.ShaderMaterial) this.room(o.material.uniforms)
+        if (!this.field) this.field = field(o.material.userData.u)
       }
+      if (o.userData.fx) return
+      if (o instanceof THREE.HemisphereLight || o instanceof THREE.AmbientLight) this.sky.push(o)
+      else if (o instanceof THREE.DirectionalLight || o instanceof THREE.PointLight || o instanceof THREE.SpotLight)
+        this.found.push(o)
     }
     this.src = Array.from({ length: 12 }, () => ({
       at: [0, 1, 0],
@@ -72,20 +124,23 @@ export class Lamps {
       return p
     })
   }
-  measure() {
+  measure(): void {
     this.up.set(0, 0, 0)
     this.down.set(0, 0, 0)
     this.open = 0
-    const f = this.field,
-      d = f?.tField.value?.image?.data,
-      o = f?.uFieldAt?.value?.[0],
-      s = f?.uFieldStep?.value?.[0],
-      n = f?.uFieldN?.value?.[0]
-    if (!d || !o || !s || !n) return
-    const place = (p, a, b, m) => Math.max(0, Math.min(m - 1, Math.round((p - a) / b))),
+    if (!this.field) return
+    const texture = value(this.field.tField),
+      o = fieldVector(this.field.uFieldAt),
+      s = fieldVector(this.field.uFieldStep),
+      n = fieldVector(this.field.uFieldN),
+      weights = value(this.field.uWarm)
+    if (!(texture instanceof THREE.Data3DTexture) || !o || !s || !n) return
+    const warm = weights instanceof THREE.Vector2 ? weights : null,
+      d = texture.image.data
+    if (!d) return
+    const place = (p: number, a: number, b: number, m: number) => Math.max(0, Math.min(m - 1, Math.round((p - a) / b))),
       many = n.x * n.y * n.z,
-      at = place(0, o.x, s.x, n.x) + place(0.4, o.y, s.y, n.y) * n.x + place(0, o.z, s.z, n.z) * n.x * n.y,
-      warm = f.uWarm?.value
+      at = place(0, o.x, s.x, n.x) + place(0.4, o.y, s.y, n.y) * n.x + place(0, o.z, s.z, n.z) * n.x * n.y
     if (d.length < many * 48) return
     for (let k = 0; k < 6; k++)
       for (let j = 0; j < 3; j++) {
@@ -104,23 +159,24 @@ export class Lamps {
       THREE.MathUtils.smoothstep(this.up.z, 0.3, 0.6) *
       THREE.MathUtils.smoothstep(this.up.z / Math.max(this.up.x, 1e-3), 1.4, 2.2)
   }
-  room(u) {
-    if (u?.uPourAt?.value?.isVector3 && u.uDoorAt?.value?.isVector3 && u.uHot && u.uDoor) this.hall = u
-    const a = u?.uFlashAt,
-      c = u?.uFlashCol
+  room(u: Record<string, THREE.IUniform<unknown>>): void {
+    if (hall(u)) this.hall = u
+    if (typeof u.rain?.value === 'number') this.wet = true
+    const a = u.uFlashAt?.value,
+      c = u.uFlashCol?.value
     if (
-      a &&
-      c &&
-      a !== this.u.uFlashAt &&
-      a.value?.length === 4 &&
-      a.value[0]?.isVector4 &&
-      c.value?.length === 4 &&
-      c.value[0]?.isVector3 &&
-      !this.rooms.some((q) => q.c === c.value)
+      u.uFlashAt !== this.u.uFlashAt &&
+      isList(a) &&
+      a.length === 4 &&
+      a.every((v) => v instanceof THREE.Vector4) &&
+      isList(c) &&
+      c.length === 4 &&
+      c.every((v) => v instanceof THREE.Vector3) &&
+      !this.rooms.some((q) => q.c === c)
     )
-      this.rooms.push({ a: a.value, c: c.value })
+      this.rooms.push({ a, c })
   }
-  read(scene) {
+  read(scene: THREE.Object3D | null): void {
     this.found.length = 0
     this.sky.length = 0
     this.rooms.length = 0
@@ -141,9 +197,9 @@ export class Lamps {
       this.best[i] = k < 0 ? null : this.found.splice(k, 1)[0]
     }
   }
-  power(l) {
+  power(l: StaticLight): number {
     l.getWorldPosition(v)
-    if (l.isDirectionalLight) {
+    if (l instanceof THREE.DirectionalLight) {
       l.target.getWorldPosition(w)
       v.sub(w).normalize()
       return l.visible ? l.intensity : 0
@@ -153,7 +209,7 @@ export class Lamps {
     v.divideScalar(d || 1)
     let p = l.visible ? l.intensity / Math.max(d ** (l.decay ?? 2), 0.01) : 0
     if (l.distance > 0) p *= Math.max(0, 1 - (d / l.distance) ** 4) ** 2
-    if (l.isSpotLight) {
+    if (l instanceof THREE.SpotLight) {
       l.target.getWorldPosition(w)
       l.getWorldPosition(c0)
       w.sub(c0).normalize()
@@ -164,9 +220,20 @@ export class Lamps {
     }
     return p
   }
-  cast(x, y, z, r, g, b, power, radius, fade, { real = true, key = 0, flick = 0 } = {}) {
+  cast(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    g: number,
+    b: number,
+    power: number,
+    radius: number,
+    fade: number,
+    { real = true, key = 0, flick = 0 }: LightOptions = {},
+  ): void {
     if (!Number.isFinite(x + y + z + power)) return
-    let s = null
+    let s: Source | null = null
     if (key) for (const q of this.src) if (q.key === key) s = q
     if (!s) {
       s = this.src[0]
@@ -185,7 +252,7 @@ export class Lamps {
     s.key = key
     s.flick = flick
   }
-  update(scene, dt, real) {
+  update(scene: THREE.Object3D | null, dt: number, real: number): void {
     this.age += real
     if (this.age > 2 || (!this.field && this.tries++ < 40)) this.read(scene)
     this.measure()
@@ -204,7 +271,7 @@ export class Lamps {
         k.fromArray(SPARE[i][1])
       }
     }
-    this.time = (this.time ?? 0) + real
+    this.time += real
     const s = u.uSky.value.set(0.1, 0.12, 0.16),
       g = u.uGround.value.set(0.08, 0.06, 0.045),
       most = Math.max(this.up.x, this.up.y, this.up.z),
@@ -221,7 +288,7 @@ export class Lamps {
       s.x += c.r * l.intensity
       s.y += c.g * l.intensity
       s.z += c.b * l.intensity
-      if (l.groundColor) c.copy(l.groundColor)
+      if (l instanceof THREE.HemisphereLight) c.copy(l.groundColor)
       g.x += c.r * l.intensity
       g.y += c.g * l.intensity
       g.z += c.b * l.intensity
@@ -238,7 +305,7 @@ export class Lamps {
       q.taken = false
     }
     for (let i = 0; i < 4; i++) {
-      let b = null
+      let b: Source | null = null
       for (const q of this.src) if (!q.taken && q.power > 0 && (!b || q.power > b.power)) b = q
       const p = this.points[i],
         at = u.uFlashAt.value[i],
@@ -268,7 +335,7 @@ export class Lamps {
       }
     }
   }
-  clear() {
+  clear(): void {
     for (const q of this.src) {
       q.power = 0
       q.key = 0
@@ -276,7 +343,7 @@ export class Lamps {
     this.age = 1e9
     this.tries = 0
   }
-  dispose() {
+  dispose(): void {
     for (const p of this.points) p.dispose()
     this.group.removeFromParent()
   }

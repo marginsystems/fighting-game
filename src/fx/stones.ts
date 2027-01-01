@@ -1,4 +1,6 @@
-// @ts-nocheck
+import type { FxUniforms } from './uniforms.ts'
+import type { Mesh } from 'three'
+import type { Chance } from '../math.ts'
 import * as THREE from 'three'
 import { HEAD, SHARED, NOISE, LIT } from './glsl.ts'
 import { Pool } from './pool.ts'
@@ -27,8 +29,22 @@ in vec3 vN, vPos; in vec4 vCol; out vec4 o;
 void main() { vec3 eye = normalize(cameraPosition - vPos), f = cross(dFdx(vPos), dFdy(vPos)); f *= inversesqrt(max(dot(f, f), 1e-20)); if (dot(f, eye) < 0.) f = -f; vec3 n = normalize(normalize(vN) + f * 2.);
   vec3 c = vCol.rgb * lit(vPos, n, .1) * .46 + shine(vPos, n, eye, 24.) * vCol.a * .10; o = vec4(c / (1. + 1.6 * max(c.r, max(c.g, c.b))), 1.); }`
 
+interface Shards {
+  flat?: number
+  steel?: number
+  rust?: boolean
+  wait?: number
+}
 export class Stones {
-  constructor(shared, rnd, count = 96) {
+  declare last: number
+  declare meshes: Mesh[]
+  declare r: Chance
+  declare now: number
+  declare wood: boolean
+  declare next: Float64Array
+  declare left: Uint8Array
+  declare pool: Pool
+  constructor(shared: FxUniforms, rnd: Chance, count = 96) {
     this.r = rnd
     this.now = 0
     this.wood = false
@@ -53,7 +69,17 @@ export class Stones {
     })
     this.meshes = [this.pool.mesh]
   }
-  add(x, y, z, vx, vy, vz, size, life, { flat = 0.7, steel = 0, rust = false, wait = 0 } = {}) {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    life: number,
+    { flat = 0.7, steel = 0, rust = false, wait = 0 }: Shards = {},
+  ): void {
     const k = this.pool.at,
       t = this.now + wait,
       i = this.pool.take(t + life),
@@ -88,12 +114,12 @@ export class Stones {
     this.next[k] = t + this.land(i)
     if (t + life > this.last) this.last = t + life
   }
-  height(i, t) {
+  height(i: number, t: number): number {
     const d = this.pool.data,
       e = (1 - Math.exp(-0.25 * t)) / 0.25
     return d[i + 1] + d[i + 5] * e - (FALL * (t - e)) / 0.25
   }
-  land(i) {
+  land(i: number): number {
     let a = 0,
       b = 0.02
     while (this.height(i, b) > 0.012 && b < 4) {
@@ -107,7 +133,7 @@ export class Stones {
     }
     return b
   }
-  update(now) {
+  update(now: number): void {
     this.now = now
     if (this.last < 0) return
     const d = this.pool.data,
@@ -141,15 +167,15 @@ export class Stones {
       }
     if (now > this.last) this.last = -1
   }
-  flush(now) {
+  flush(now: number): void {
     this.pool.flush(now)
   }
-  clear() {
+  clear(): void {
     this.pool.clear()
     this.next.fill(Infinity)
     this.last = -1
   }
-  dispose() {
+  dispose(): void {
     this.pool.dispose()
   }
 }
