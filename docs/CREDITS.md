@@ -1,6 +1,6 @@
 # Credits
 
-Everything in this repo is ours or free to share. Each outside source, its licence and where it is used:
+The game uses the following assets, recordings and software. The [sound credits](../public/audio/CREDITS.md) list individual recordings and generated sounds.
 
 | Source | Licence | Used for |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Big Shoulders](https://github.com/xotypeco/big_shoulders) by Patric King, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | strong typeface of the interface, `public/fonts/big-shoulders-display.woff2`. The words on the long walls of the foundry are painted with it (`public/stage/tex/words_mask.webp`) |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org) | SIL Open Font Licence 1.1 | quiet typeface of the interface, `public/fonts/archivo.woff2` |
 | [threejs-skills](https://github.com/marginsystems/threejs-game-rendering) | MIT | light probes, wet floor, lens, bake |
+| [3D Anime Female Mage](https://dawn-to-dusk-games.itch.io/3d-anime-female-mage-character) by Dawn to Dusk Games | CC0 1.0 | [Dawn Mage](../ranger/Mage-Credits.md), adapted from The Lost Storm with a new suit, hairpin and tuning. See also the [motion credits](../ranger/boxing-credits.md). |
 | [Universal Base Characters](https://quaternius.com) by Quaternius | CC0 1.0 | bodies, skeleton, skin weights, hair of the fighters, the crowd and the passengers on The Crossing |
 | [Modular Character Outfits: Fantasy](https://quaternius.com) by Quaternius | CC0 1.0 | clothes of the crowd and train passengers |
 | [Universal Animation Library 1 and 2](https://quaternius.com) by Quaternius | CC0 1.0 | hands, crowd, train passenger gestures, base movements, and how everybody walks, runs and dances in the open world |
@@ -43,4 +44,4 @@ Everything in this repo is ours or free to share. Each outside source, its licen
 | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) by Rob Tuytel, Poly Haven | CC0 1.0 | The Crossing rails, coaches and bridge |
 | [ambientCG](https://ambientcg.com): MetalPlates013, Metal021, MetalWalkway012, Fence008A | CC0 1.0 | floor plates, steel, grates and wire mesh of the stage |
 
-The game as we publish it also shows two characters and their motion capture from [Mixamo](https://www.mixamo.com) by Adobe. Their files are not part of this repository, see [MOCAP.md](MOCAP.md).
+The Open Web Arcade edition uses recorded bodies and moves from Adobe [Mixamo](https://www.mixamo.com) for Sable, Mako, Vesper, Flint, Wren and Bram. The public repository and download exclude those files. See [recorded fighters](MOCAP.md).

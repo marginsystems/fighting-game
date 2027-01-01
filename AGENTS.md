@@ -14,7 +14,7 @@ A fighting game for the browser: Three.js, Vite, strict TypeScript, no framework
 | `npm test` | all tests, no browser needed. One file: `node --test test/kits.test.ts` |
 | `npm run build` | the finished page in `dist` |
 
-Node 22.18 or later runs the `.ts` files of tests and tools directly. There is no build step for them.
+Node 22.20 or later runs the `.ts` files of tests and tools directly. There is no build step for them.
 
 ## Where things are
 

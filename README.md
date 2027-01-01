@@ -12,6 +12,8 @@
 
 Seven fighters in a steel foundry.
 
+We published Last Rites as plain JavaScript. That was the wrong way to ship it to other developers, and we apologize. The game, tests and tools now use strict TypeScript. Our merge checks cover types, lint, formatting, file length, tests and the production build. The [code audit](docs/audit.md) explains what changed and which parts of combat we kept intact.
+
 Last Rites is an open-source fighting game for the browser, built with **Three.js** and WebGL 2. It is played from the side like the classics, but everything in it is real 3D: the fighters, the crowd, the molten steel and the wet floor that mirrors them.
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/last-rites). Choose **Open world** to walk around among everybody else who is online and challenge them with Space, or share a private room. Play as a guest, or save your fighter to an Arcade account. Keyboard, touch and gamepads work. [How online matches work](docs/ONLINE.md)
@@ -57,7 +59,7 @@ A solo result offers a drill or the lesson list. **Find opponent** on the same s
 
 ## Run it
 
-You need Node 22.18 or later: it runs the TypeScript files of the tests and tools as they are.
+Use Node 22.20 or later to run the TypeScript tests and tools directly.
 
 ```bash
 npm install
@@ -67,7 +69,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5251. `npm run check` runs types, lint, format and tests, `npm test` only the tests (no browser needed), `npm run build` writes the finished page to `dist`.
+Open [localhost:5251](http://localhost:5251). Run `npm run check` for the full suite, including the production build and its size budget. `npm test` runs just the tests without a browser. `npm run build` writes the game to `dist`.
 
 The [download](https://github.com/marginsystems/fighting-game/releases/latest) is already built: unzip it, run `npx serve` in the folder and open the address it prints.
 
@@ -94,4 +96,4 @@ The Three.js parts of this come from our free [Three.js skills](https://github.c
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). Every model, texture, sound and typeface in this repository is CC0, CC BY, MIT or OFL; [docs/CREDITS.md](docs/CREDITS.md) names each of them.
+The code is under the [MIT licence](LICENSE). See the [asset credits](docs/CREDITS.md) and [sound credits](public/audio/CREDITS.md) for the sources, licences and generated recordings used in the game.

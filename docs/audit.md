@@ -6,7 +6,9 @@ The match class had 80 methods. A single reset assembled a fighter by assigning 
 
 The free bodies keep their previous contact heights, including an absent `meet` when the free table has no height. A throw still ignores the lower bound of an invulnerability interval such as `[1, n]`. A change to that rule would affect which throws connect. Evaluate it separately with a new replay revision.
 
-Revision 8 and the rules identifier `1xgjnpg` are unchanged. The deterministic check covers 49 pairings over 677,475 steps. The expected hash is `9ade3320d965390e0655866f`. This check can catch a change in combat. It cannot detect a misplaced hand or a broken material.
+Revision 8 and the rules identifier `1xgjnpg` are unchanged. The repository checks eight Sable and Mako replay traces in [test/kits.test.ts](../test/kits.test.ts), four for the recorded cast and four for the free cast. These traces exclude moves with the `bS` prefix. Each trace compares a 16-digit hexadecimal digest from [test/trace.ts](../test/trace.ts). The test runs as part of `npm run check`.
+
+Maintainers run a separate `golden.ts` release check outside CI. It runs 49 pairings over 677,475 steps and expects `9ade3320d965390e0655866f`. This check can catch a change in combat. It cannot detect a misplaced hand or a broken material.
 
 ## Animation and fighter rigs
 
@@ -73,6 +75,12 @@ Combat and drawing now share the scalar clamp. Interpolation, easing and vector 
 ## Tests and development
 
 Several test doubles relied on values that the game never receives. The audio fixture now includes the pack's synchronization marker and the sound monitor checks the names of the cues it plays. Flow, recorded motion and skill cases are grouped by the behavior they cover. Helpers shared by suites live outside their test entry points. The replay checks still pin the original tables and button traces.
+
+The standalone fighter preview measured its first frame from the end of loading. When the browser supplied an earlier timestamp, facial animation ran backwards and parts of the body disappeared. The preview now bounds each step between zero and 50 milliseconds, as the game does. A still image redraws after a resize without advancing its pose. Preview shortcuts report both immediate exceptions and rejected promises.
+
+## Loading work on a second thread
+
+The loader asks a worker to compute letter outlines and fit bones under the skin. A type assertion used to tell the caller that a reply matched its request. Each job now carries its own argument types. The caller checks the request ID, array type, length and finite values before using a result. If the worker fails, the page can repeat the same calculation locally with the original input. The tests include reversed reply order, invalid results and a failed send.
 
 ## Visual invariants
 
