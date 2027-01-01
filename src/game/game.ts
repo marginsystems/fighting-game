@@ -4,6 +4,7 @@ import { createInput } from './input.ts'
 import { createMemory, createBookmark } from './settings.ts'
 import { createPace } from './pace.ts'
 import { createQuality } from './quality.ts'
+import { createRate } from './rate.ts'
 import { createShots } from './shots.ts'
 import { createHall } from './hall.ts'
 import { createBoxes } from './training.ts'
@@ -97,19 +98,20 @@ export function createGame({
     tired = false
   const lasts = memory.lasts && bookmark.works
   safe(() => ui.set?.({ light: !!world.light, lasts }))
-  const quality = createQuality(
-    (k) => {
-      if (want) size(want[0], want[1], want[2], k)
-      dirty = true
-      safe(() => ui.set?.({ size: k }))
-    },
-    {
-      weak: () => {
-        tired = !world.light
-        if (tired && lasts) safe(() => ui.set?.({ slow: true }))
+  const rate = createRate(),
+    quality = createQuality(
+      (k) => {
+        if (want) size(want[0], want[1], want[2], k)
+        dirty = true
+        safe(() => ui.set?.({ size: k }))
       },
-    },
-  )
+      {
+        weak: () => {
+          tired = !world.light
+          if (tired && lasts) safe(() => ui.set?.({ slow: true }))
+        },
+      },
+    )
   world.size = (w, h, ratio = 1) => {
     want = [w, h, ratio]
     size(w, h, ratio, quality.k)
@@ -309,6 +311,12 @@ export function createGame({
         tired = false
         safe(() => ui.toast?.('Slow? Settings has a light picture', 4))
       }
+      if (!still) {
+        const n = rate.tick(gap, !this.paused && flow.place === 'fight')
+        if (n != null) safe(() => ui.set?.({ ran: rate.ran }))
+        if (n != null && settings.rate) safe(() => ui.rate?.(n))
+        if (flow.place === 'names') rate.clear()
+      }
       visit?.tick(!this.paused && flow.playing && m?.phase === 'fight')
       if (this.paused) {
         finger = 0
@@ -496,7 +504,9 @@ export function createGame({
       if (LOUD[key]) for (const group of LOUD[key]) safe(() => audio.volume?.(group, settings[key]))
       else if (key === 'camera') world.director.calm = settings.camera
       else if (key === 'quality') quality.choose(settings.quality)
-      else if (key === 'rumble') input.rumble = settings.rumble
+      else if (key === 'rate') {
+        if (!settings.rate) safe(() => ui.rate?.(null))
+      } else if (key === 'rumble') input.rumble = settings.rumble
       else if (key === 'hints') flow.hints.on = settings.hints && flow.teaches()
       else if (key === 'blood') {
         world.blood = settings.blood

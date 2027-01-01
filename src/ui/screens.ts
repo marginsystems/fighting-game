@@ -23,6 +23,8 @@ export const defaults = () => ({
   camera: 1,
   quality: 'auto',
   size: 1,
+  rate: false,
+  ran: null,
   light: false,
   slow: false,
   lasts: false,
@@ -440,6 +442,13 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
   }
   const coarse = () => matchMedia('(pointer: coarse)').matches,
     glass = () => !nav.typed && coarse() && !matchMedia('(any-pointer: fine)').matches
+  const pads = () => {
+    try {
+      return [...navigator.getGamepads()].some(Boolean)
+    } catch {
+      return false
+    }
+  }
   const settings = () => {
     const c = config,
       key = (k) => ({
@@ -473,11 +482,14 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
         },
       },
       { text: 'Reload now', name: 'renew', role: 'button', fold: true, note: ' ', go: () => act('renew') },
+      { kind: 'switch', text: 'Frame rate', name: 'rate', value: c.rate, change: tell('rate') },
       { kind: 'slide', text: 'Camera shake', name: 'camera', value: c.camera, change: tell('camera') },
       { kind: 'switch', text: 'Blood', name: 'blood', value: c.blood, change: tell('blood') },
       { kind: 'head', text: 'Play' },
       { kind: 'switch', text: 'Hints', name: 'hints', value: c.hints, change: tell('hints') },
-      { kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') },
+      ...(glass() && !pads()
+        ? []
+        : [{ kind: 'switch', text: 'Gamepad rumble', name: 'rumble', value: c.rumble, change: tell('rumble') }]),
       ...(glass()
         ? []
         : [{ kind: 'head', text: 'Keys', cells: ['Player 1', 'Player 2'] }, ...Object.keys(BUTTON).map(key)]),
@@ -490,6 +502,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       row('renew').box.querySelector('.note').textContent = before.some((b) => b.name === 'pause')
         ? 'The fight starts again'
         : ''
+      row('rate').say(config.ran ? `${config.ran.mean} fps, lowest ${config.ran.low}` : '')
     }
     s.glass = glass()
     s.fill = () => {
@@ -500,6 +513,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
         'effects',
         'voices',
         'quality',
+        'rate',
         'camera',
         'blood',
         'hints',

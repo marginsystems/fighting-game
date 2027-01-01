@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { cover } from './first.ts'
 import './ui.css'
-import { move, drive, later, picture, still, SNAP, SOFT } from './spring.ts'
+import { move, drive, later, picture, still, wheels, SNAP, SOFT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { fonts } from './fonts.ts'
 import { createFoundry } from './forge.ts'
@@ -43,6 +43,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
   let lent = null
   const changed = (name) => {
     ui.onScreen?.()
+    if (name) ui.rate?.(null)
     ui.speaker.show(!!name)
     kit.exit.show(name)
     if (!name) {
@@ -106,6 +107,11 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     act('skip')
   }
   addEventListener('keydown', enter)
+  const count = el('span.value'),
+    rate = el('div.rate', { 'aria-hidden': 'true' }, count, el('span', 'fps')),
+    digits = wheels(count, 3, { how: { f: 6, z: 1 }, align: 'right' }),
+    rated = move(rate, { y: 6, o: 0 })
+  box.append(rate)
   let wide = null,
     turn = 0,
     driven = false,
@@ -135,6 +141,7 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
     )
     foundry?.size(w, h)
     hud.size()
+    digits.size()
     calls.size(w, h)
     touch.size(w, h)
     kit.size()
@@ -410,6 +417,11 @@ export function createUI(root, { onAction = () => {}, roster = WHO, online = fal
       Object.assign(config, values)
       if (values.keys) config.keys = values.keys.map((k) => ({ ...k }))
       kit.refresh()
+    },
+    rate(n) {
+      if (n == null) return rated.to({ y: 6, o: 0 }, SNAP)
+      digits.set(n, rated.at('o') < 0.05)
+      rated.to({ y: 0, o: 1 }, SNAP)
     },
     drill: kit.panel.drill,
     floor(d, device) {

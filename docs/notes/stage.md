@@ -706,6 +706,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/stage/shrine/scans.ts
 
 - `scan`: Position, normal and UV are signed fixed point with 14 fractional bits. Keep the scanned meshes indexed, including the seams of the fronds.
+- `loadGrove`: The cliff is one scan, used 28 times and seen from five metres and more. On a phone it was a third of all triangles, so phones get it with 1410 instead of 4700 of them. No corner lies more than 15 mm off the scan.
 
 ## src/stage/shrine/sedges.ts
 

@@ -67,6 +67,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     director = new Director()
   standOn(stage.place)
   scene.add(stage.group, fx.group)
+  post.hall(stage.group)
   if (stage.env) scene.environment = stage.env
   const load = (id) => createFighterOf(id, { renderer: gl, quality, stage })
   const cast = await Promise.all(pair.map(load)),
@@ -528,6 +529,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }) {
     scene.remove(old.group)
     scene.add(next.group)
     world.stage = stage = next
+    post.hall(next.group)
     scene.environment = next.env || null
     mountChoice(id)
     standOn(next.place)

@@ -147,8 +147,7 @@ export class Warp {
     }
   }
   flush() {
-    this.pool.flush(this.real)
-    if (this.now <= this.end || this.steel || this.held) this.pool.mesh.visible = true
+    this.pool.flush(this.real, this.now <= this.end || this.steel || this.held > 0)
   }
   clear() {
     this.pool.clear()

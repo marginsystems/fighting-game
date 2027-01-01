@@ -464,6 +464,13 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - the larger picture only held as long as nobody fought
 - `createQuality.tick.calm`: more was too much: back, and try again much later
 
+## src/game/rate.ts
+
+- How many pictures a second a fight really has. The settings say it afterwards, and whoever wants to see it all the time gets it beside the fight.
+- `STOOD`: a page that stood still for a moment (another tab, a call, a phone that is looked at through a computer) says nothing about the machine. A longer gap than this ends the piece it lies in without a word.
+- `createRate.tick`: real: seconds since the last picture. plays: somebody fights or walks right now, for menus draw less often. Gives the number every half second, otherwise null.
+- `createRate.ran`: what the whole fight had, once there is enough of it: the average and the slowest half second.
+
 ## src/game/reads.ts
 
 - Coach only the local seat, from confirmed fight events. Inputs never leave the match. The visit counts a use only after that lesson was passed.
@@ -518,6 +525,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - What the player likes: sound, blood, camera, picture. Kept in this browser and checked when it is read, so a broken memory never breaks the game.
 - `sound`: volumes 0 to 1
 - `camera`: how much it moves with a blow, 0 to 1
+- `rate`: how many pictures a second there are, beside the fight
 - `quality`: auto: as large as the machine holds at 60 pictures a second. full: always the whole picture. light: the version phones get, for a computer with a weak graphics chip. Only the player chooses it, and it needs a new start
 - `createMemory`: one small memory for the whole game: settings, how far the ladder went, what was taught. store: something like localStorage. It may be missing or full, then things are kept until the page closes
 - `createMemory.lasts`: whether anything is still there after a reload. A browser may refuse to keep it

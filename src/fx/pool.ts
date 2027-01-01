@@ -81,6 +81,7 @@ export class Pool {
     this.lo = count
     this.hi = -1
     this.range = { start: 0, count: 0 }
+    this.top = 0
     this.buffer = new THREE.InstancedInterleavedBuffer(this.data, this.stride, 1).setUsage(THREE.DynamicDrawUsage)
     const g = (this.geometry = new THREE.InstancedBufferGeometry())
     g.setIndex(base.index)
@@ -119,11 +120,17 @@ export class Pool {
     }
   }
   mark(i) {
+    if (i >= this.top) this.top = i + 1
     if (i < this.lo) this.lo = i
     if (i > this.hi) this.hi = i
   }
-  flush(now) {
-    this.mesh.visible = now <= this.until
+  flush(now, more = false) {
+    const live = (this.mesh.visible = now <= this.until || more)
+    if (!live) {
+      this.at = this.from
+      this.top = 0
+    }
+    this.geometry.instanceCount = this.top
     if (this.hi < 0) return
     let a = this.lo * this.stride,
       b = (this.hi + 1) * this.stride
@@ -145,6 +152,7 @@ export class Pool {
     this.data.fill(0)
     this.at = this.from
     this.until = -1
+    this.top = 0
     this.lo = 0
     this.hi = this.count - 1
     this.mesh.visible = false

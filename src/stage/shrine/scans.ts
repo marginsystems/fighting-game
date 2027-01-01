@@ -62,7 +62,7 @@ export async function loadGrove(renderer, simple) {
   if (!simple) maps.push('fernNR', 'grassNR', 'meadowNR')
   const herbs = ['celandine', 'vinca', 'nettle', 'dock']
   const [rock, boulder, grass, fern, raw, meta, meadow] = await Promise.all([
-    ...['rock', 'cliff', 'grass', 'fern'].map((n) => read(n + '.bin').then(scan)),
+    ...['rock', simple ? 'cliff-s' : 'cliff', 'grass', 'fern'].map((n) => read(n + '.bin').then(scan)),
     read('field.bin'),
     read('bake.json'),
     Promise.all(herbs.map((n) => read(n + '.bin').then(scan))),

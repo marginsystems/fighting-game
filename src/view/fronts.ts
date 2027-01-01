@@ -13,7 +13,7 @@ export function early(group, sort = !touch()) {
       o.renderOrder = -1 + (TURNS[kind] ?? 2) * STEP
       if (sort && SORTED.includes(kind)) nearFirst(o.geometry)
     }
-    if (o.material.side === THREE.DoubleSide) o.material.userData.fronts = true
+    if (sort && o.material.side === THREE.DoubleSide) o.material.userData.fronts = true
   })
 }
 

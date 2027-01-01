@@ -1,5 +1,6 @@
 // @ts-nocheck
 import * as THREE from 'three'
+import { patches } from './patches.ts'
 import { unseen, witness } from './unseen.ts'
 
 export const NO_MIRROR = 3
@@ -29,6 +30,7 @@ export class Optics {
     })
     this.mirror = new THREE.WebGLRenderTarget(4, 4, o)
     this.mirror.resolveDepthBuffer = false
+    this.patches = light ? patches(gl) : null
     this.eye = new THREE.PerspectiveCamera()
     this.dir = new THREE.Vector3()
     this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.002)
@@ -59,6 +61,7 @@ export class Optics {
       e.up.z *= -1
       e.lookAt(this.dir.add(e.position))
       this.lean(e)
+      this.patches?.before([e, cam])
       ground.visible = false
       gl.setRenderTarget(this.mirror)
       gl.clear()
@@ -73,10 +76,13 @@ export class Optics {
       gl.shadowMap.autoUpdate = auto
       scene.matrixWorldAutoUpdate = moves
     } else {
+      cam.updateMatrixWorld()
+      this.patches?.before([cam])
       gl.setRenderTarget(this.main)
       gl.clear()
       gl.render(scene, cam)
     }
+    this.patches?.after()
   }
   lean(e) {
     e.updateMatrixWorld()

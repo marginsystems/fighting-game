@@ -81,6 +81,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/view/fronts.ts
 
 - What stands in front is drawn first, so the card never works out a point that something else covers afterwards. The picture is the same: solid things hide each other whatever comes first. early(group) a body goes before the hall behind it: boots, belts and guards first, then cloth, then the skin that lies under them. Of each part the side at the camera comes before the far side: a resting body looks along +x and stands sideways in the fight, its right (+z) at the camera. Of the free fighters the one who looks left is its mirror image, so one order serves both. The recorded ones are turned round instead: their order is the other way about for the side that looks left, which costs a little time and changes nothing in the picture. The two-sided parts are marked for the second step frontsFirst(renderer) cloth shows both of its sides, and its triangles lie in the file in any order: up to half of the work went into the inside of sleeves and trousers that the outside covered a moment later. The same mesh in two goes, first the sides that look here, then the others: they show only where one really sees into it. It is the same program and the same target
+- `early.sort`: not on touch devices: their chips leave out hidden dots by themselves, and every corner of a suit was worked out twice for it, in the picture and in the mirror
 - `TURNS`: skin and everything else: 2
 - `early`: metal covers so few dots that it keeps its list, and hair its turn and its list. Nameless are the copies for shadows and movement, which share the shape of their part
 - `BANDS`: The triangles of a resting body by how far they lie to its right (z), in steps of 3 cm: arm and leg at the camera, trunk, arm and leg behind it. A new list: wounds and cuts go on with the old one, whose order they know. Phones keep the old list alone, for its memory
@@ -140,7 +141,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - The camera's film: a target with 4x anti-aliasing, checked and not just asked for, and the picture that the wet floor mirrors. Both work the way the owner's kit does it (threejs-skills, src/optics.js): the floor is hidden, everything under it is cut away.
 - `NO_MIRROR`: meshes on this layer are left out of the mirror picture
-- `Optics.constructor.light`: for phones. The mirror picture is half as wide and high, and nothing is ever drawn larger than the screen
+- `Optics.constructor.light`: for phones. The mirror picture is half as wide and high, nothing is ever drawn larger than the screen, and of the hall only what lies in the picture or throws a shadow into it is sent to the card
 - `Optics.constructor.samples`: no 4x on this card: draw twice as large instead
 - `Optics.size.slow`: this machine cannot hold the full picture and draws a smaller one already. Half a mirror is then what the wavy floor misses least
 - `Optics.draw`:
@@ -148,6 +149,22 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - one set of shadows serves both pictures
 - `Optics.draw.moves`: nothing has moved since the mirror
 - `Optics.lean`: The near end of the camera lies in the floor, so nothing from below it gets into the mirror (Lengyel, "Oblique View Frustum Depth Projection and Clipping"). A clipping plane would do the same, but then three.js needs a second program for every surface there is
+
+## src/view/patches.ts
+
+- Only what lies in a picture, or throws a shadow into it, is sent to the card for it. three.js leaves out a mesh that lies beside the picture as a whole, but the hall came out of its file as one mesh for each material, each as long as the hall. A phone held upright sees a narrow strip of it: of 362,000 triangles 94,000 lay in the picture of a usual fight, and all of them were worked out twice, for the wet floor mirrors them as well. On a phone that is most of the work, whatever size the picture has.
+- Triangles per picture in a fight at 390 x 701 and phone quality. The build before this change and the one with it (Jan 1 2027): Foundry 892,889 and 484,527, Shrine 1,209,953 and 626,413. Night Market had other guests in the two builds, so it was counted in one build with the patches off and on: 587,000 and 424,000. The pictures are the same to the dot in Shrine and Night Market, and at most 8 dots differ in the Foundry.
+- `PATCH`: triangles in a patch, as they follow each other in the file. What belongs together stands together there, so a patch is small. The list itself stays as it is: surfaces that lie on each other keep their order.
+- `LEAST`: a smaller mesh is not worth a look. `ROOM`: metres that a leaf or a rope may swing out of its box. `BUSY`: triangles that are measured between two pictures, not more. `LONG`: metres from a thing to its shadow, at the most.
+- `boxesOf`: middle and half size of the box around each patch, in the numbers of the mesh itself. A mesh without a list of corners has them in a row.
+- `sidesOf`: five sides, four numbers each: how many metres inside of it a place lies. Left, right, bottom, top, and near: in the mirror that one is the floor, and what lies below it never shows.
+- `seenFrom`: the same sides as a mesh sees them that stands at world, still in metres.
+- `reaches`: does a box reach over all five sides? far: how much nearer to each side its shadow may lie.
+- `stretches`: which patches show, as stretches of the list, in corners. One patch between two that show goes along, that is cheaper than a stretch of its own. shades: for a shadow, the pictures that it may fall into.
+- `Strewn`: a plant or a lantern that is there many times. Those beside the picture are left out, one by one. `after()` gives the hall its own lists back, for it moves its lanterns by their numbers. A hall that sets `frustumCulled = false` on them says `userData.strewn = true`.
+- `patches`: `take(group)`: this hall stands in the picture from now on. `before(cameras)` and `after()` stand around each picture, with all cameras that look at the hall for it. Without an `after()` the last picture broke off half way.
+- `patches.inOneCall`: three.js says what it wants to draw of the mesh, and the card gets the stretches of it instead. Safari and Chrome take them all in one call.
+- `patches.isAsMeasured`: what has got another shape or another list meanwhile is drawn whole. So is everything with `frustumCulled = false`, which is how the programs are made ahead (`ahead.ts`).
 
 ## src/view/post.ts
 
@@ -190,6 +207,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - sharper within the range of the neighbours: an edge gets steeper and never a halo
 - `Post.constructor.lens`: focus: metres, open: radius of a far point in pixels at 1080p
 - `Post.constructor.soft`: metres to the fighters, how much darker and how much greyer the hall behind them is
+- `Post.hall`: the hall that stands in the picture from now on
 - `Post.size`: w, h: dots that are drawn, W, H: dots of the canvas
 - `Post.render`: The whole picture. ground: mesh with the mirror picture. warp: group that bends the picture. real: seconds since the last picture
 - `Post.finish`: the shutter stays open equally long at every frame rate

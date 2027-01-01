@@ -169,8 +169,7 @@ export class Flash {
     this.real = real
   }
   flush() {
-    this.pool.flush(this.real)
-    if (this.now <= this.end || this.lit) this.pool.mesh.visible = true
+    this.pool.flush(this.real, this.now <= this.end || this.lit > 0)
     this.far.visible = this.lit > 0
   }
   clear() {

@@ -8,6 +8,7 @@ export const DEFAULTS = {
   voices: 1,
   blood: true,
   camera: 1,
+  rate: false,
   quality: 'auto',
   rumble: true,
   hints: true,

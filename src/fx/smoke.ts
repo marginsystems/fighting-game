@@ -347,11 +347,11 @@ export class Smoke {
       const to = this.rows
       for (let m = 0; m < live; m++) for (let a = o[m] * s, b = m * s, end = b + s; b < end;) to[b++] = d[a++]
       p.buffer.array = this.rows
-      p.geometry.instanceCount = Math.max(live, 1)
       p.lo = 0
       p.hi = Math.max(live, 1) - 1
       if (!live) this.rows.fill(0, 0, s)
       p.flush(now)
+      p.geometry.instanceCount = Math.max(live, 1)
       p.mesh.visible = live > 0
       this.far.visible = back > 0
       this.u.uFar.value = back + 0.25

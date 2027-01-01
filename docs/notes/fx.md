@@ -455,6 +455,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `firm`: The same things once more, but only how far away they are. The lens melts the hall, and the grade greys it: without this, whatever flies in front of the hall is taken for a part of it, and a clear drop becomes a blurred star. Only their firm middle counts, and it comes after everything else, so it hides nothing
 - `Pool.take`: the place in `data` where the next one is written. ends: the moment after which nobody sees it
 - `Pool.swing`: lays what was thrown from place `from` on out anew around q.x, q.z: what went to the side now goes along q.ux, q.uz, what went into the depth along q.vx, q.vz. tail: where the speed of a second end is written
+- `Pool.flush`: more: something shows although the clock of the pool has run out. Only the places that were used since it was empty go to the card, and an empty one starts at the front again
 - `Pool.flush.a`: the last picture was not drawn: its numbers still wait
 
 ## src/fx/rain.ts

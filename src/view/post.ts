@@ -57,8 +57,11 @@ void main() {
       }
     }
   }
+  float l = max(c.r, max(c.g, c.b));
+#ifndef LIGHT
   for (int i = 0; i < 4; i++) { vec2 q = tap(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
-  float k = mix(1., s / w, uDark); float l = max(c.r, max(c.g, c.b)); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));
+  float k = mix(1., s / w, uDark); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));
+#endif
   float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
   c = mix(c + rest, soft, a);
   o = vec4(min(c, vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, deep));
@@ -198,19 +201,23 @@ export class Post {
       uKeep: keep,
     })
     this.fill = mat(FILL, this.soft.uniforms)
-    this.join = mat(JOIN, {
-      tDepth: depth,
-      uNear: near,
-      tSrc: tex(),
-      tCrease: tex(),
-      tSoft: tex(),
-      uTexel: v2(),
-      uOpen: n(0),
-      uFocus: n(7),
-      uKeep: keep,
-      uDark: n(0.9),
-      uBehind: { value: (this.behind = new THREE.Vector3(7, 0.26, 0.14)) },
-    })
+    this.join = mat(
+      JOIN,
+      {
+        tDepth: depth,
+        uNear: near,
+        tSrc: tex(),
+        tCrease: tex(),
+        tSoft: tex(),
+        uTexel: v2(),
+        uOpen: n(0),
+        uFocus: n(7),
+        uKeep: keep,
+        uDark: n(0.9),
+        uBehind: { value: (this.behind = new THREE.Vector3(7, 0.26, 0.14)) },
+      },
+      high ? {} : { defines: { LIGHT: 1 } },
+    )
     this.down = mat(DOWN, { tSrc: tex(), uTexel: v2(), uFirst: n(0) })
     this.up = mat(UP, { tSrc: tex(), uTexel: v2(), uK: n(1) }, { blending: THREE.AdditiveBlending, transparent: true })
     const u = (this.u = {
@@ -277,6 +284,9 @@ export class Post {
   }
   get reflection() {
     return this.optics.mirror
+  }
+  hall(group) {
+    this.optics.patches?.take(group)
   }
   size(w, h, W = w, H = h) {
     this.grow = W !== w || H !== h

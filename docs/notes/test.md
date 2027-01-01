@@ -395,6 +395,12 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - the shoulder slides with the arm on purpose
 - `jointsOf`: the joints of a GLB in its rest pose, in its own space
 
+## test/patches.test.ts
+
+- On a phone only what lies in a picture, or throws a shadow into it, is sent to the card (src/view/patches.ts), and never less than that.
+- `hall`: a hall: heaps of small triangles that stand all over the place, one heap after the other in the list
+- `card`: a card that only writes down what it is told to draw, and the least of three.js around it
+
 ## test/people.ts
 
 - People who play for the first time, as well as a script can be one. They press late, unevenly and without a plan. The same seed gives the same person.
@@ -403,6 +409,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `one`: walks up and hammers one button
 - `wild`: tries every button there is, in any order, and wanders about
 - `jump`: jumps in and kicks, again and again
+
+## test/rate.test.ts
+
+- What the settings say about the frame rate of the last fight (src/game/rate.ts).
 
 ## test/remix.test.ts
 

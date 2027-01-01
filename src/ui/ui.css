@@ -156,8 +156,10 @@
 .sfill { position: absolute; inset: 0; background: #ebe9e5 } .grip { position: absolute; left: -2.5px; top: 50%; width: 5px; height: round(1.2em, 2px); margin-top: calc(round(1.2em, 2px) / -2); border-radius: 1px; background: #fbfaf8 }
 .value { display: flex; font-weight: 600 } .value .wheel { width: .62em; height: round(1.2em, 2px) } .value .wheel b { height: round(1.2em, 2px); line-height: round(1.2em, 2px) }
 .flick { position: relative; display: block; width: 2.5em; height: round(1.2em, 2px) } .flick .rail { position: absolute; inset: 0; height: auto; border-radius: 2px } .flick .hot { position: absolute; inset: 0; background: #ff9a3d }
+.rate { position: absolute; z-index: 2; left: calc(14px + var(--safe-l)); bottom: calc(6px + var(--safe-b)); display: flex; gap: .35em; font-size: 12px; line-height: round(1.2em, 2px); color: rgba(241, 240, 237, .8); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); pointer-events: none }
 .knob { position: absolute; left: 2px; top: 2px; bottom: 2px; width: 1em; border-radius: 1px; background: #fbfaf8 } .state { min-width: 1.7em; text-align: right }
 .opts { position: relative; display: flex; margin-right: -.62em } .opt { position: relative; height: round(1.75em, 2px); padding: 0 .62em; line-height: round(1.75em, 2px); font-weight: 600; cursor: pointer }
+@media (pointer: coarse) { .opt { min-width: 44px; text-align: center } .opt::after { content: ''; position: absolute; inset: -11px 0 } }          /* the words stay as small as they are, what a thumb may hit is 44 px */
 .plate { position: absolute; left: 0; top: 0; width: 100px; height: 100%; transform-origin: 0 0; background: rgba(241, 240, 237, .20); border-radius: 2px }
 .icon { display: block; width: 1.25em; height: 1.25em } .key.way { padding: 0; min-width: 1.65em } .key.way .icon { width: 1em; height: 1em }
 
@@ -289,8 +291,8 @@
 [data-shape=mini][data-thumbs] .numbers { left: auto; right: calc(13px + var(--safe-r)); bottom: auto; top: calc(50px + var(--safe-t)); gap: .2em } [data-shape=mini][data-thumbs] .numbers::before { inset: -8px -20px -10px; background: radial-gradient(closest-side, rgba(6, 6, 6, .7), rgba(6, 6, 6, .42) 56%, transparent) } [data-shape=mini][data-thumbs] :is(.c-active, .c-recover, .c-hit) { display: none }
 
 /* ---- a phone held upright ---- */
-/* a choice with many answers takes two lines where one is too short */
-:is([data-shape=tall], [data-shape=mini]) .row.broad { height: auto; padding-top: var(--many, .5em); padding-bottom: var(--many, .5em); align-items: flex-start } :is([data-shape=tall], [data-shape=mini]) .broad .opts { flex-wrap: wrap; justify-content: flex-end } :is([data-shape=tall], [data-shape=mini]) .broad .label { line-height: round(1.75em, 2px) } :is([data-shape=tall], [data-shape=mini]) .broad .plate { height: round(1.75em, 2px) } [data-shape=mini] .row.broad { --many: .3em }
+/* a choice with many answers stands below its name */
+:is([data-shape=tall], [data-shape=mini]) .row.broad { height: auto; padding-top: var(--many, .5em); padding-bottom: var(--many, .5em); flex-direction: column; align-items: stretch; gap: 4px } :is([data-shape=tall], [data-shape=mini]) .broad .label { align-self: flex-start } :is([data-shape=tall], [data-shape=mini]) .broad .rt { gap: 0 } :is([data-shape=tall], [data-shape=mini]) .broad .opts { flex: 1; flex-wrap: wrap; gap: 0 2px; margin: 0 -.62em } :is([data-shape=tall], [data-shape=mini]) .broad .opt { min-width: 0 } :is([data-shape=tall], [data-shape=mini]) .broad .label { line-height: round(1.75em, 2px) } :is([data-shape=tall], [data-shape=mini]) .broad .plate { height: round(1.75em, 2px) } [data-shape=mini] .row.broad { --many: .3em }
 [data-shape=tall] .row { --h: 2.75em } [data-shape=tall] .spot_ { width: 6em } [data-shape=tall] .col, [data-shape=tall] .lock { left: calc(1.8em + var(--safe-l)); right: calc(1.8em + var(--safe-r)); width: auto } [data-shape=tall] .lock { top: calc(1.6em + var(--safe-t)); bottom: calc(3.4em + var(--safe-b)); justify-content: flex-end } [data-shape=tall] .logo { width: min(22em, 100%, 42vh); height: auto; aspect-ratio: 1.1 }
 [data-shape=tall] .menu .row, [data-shape=tall] .pause .row { --h: max(44px, 2.75em) }
 [data-shape=tall] .name_ { display: flex; align-items: center; min-height: 44px }
@@ -361,6 +363,7 @@
 [data-shape=tall] .select .names, [data-shape=tall] .select .roster { gap: .2em }
 /* Keep multiword names together under the moving selection plates. */
 .name_ span, .tab span { white-space: nowrap }
+@media (pointer: coarse) { :is([data-shape=mini], [data-shape=low]) .name_ { padding-block: 4px 10px; margin-block: -4px -10px } }          /* more for a thumb to hit, nothing moves */
 .moves .tabs { flex-wrap: wrap; justify-content: flex-end; row-gap: .3em }
 [data-shape=tall] .moves .tabs { justify-content: flex-start; row-gap: 0 }
 [data-shape=mini] .moves .tab { font-size: 1.4em }

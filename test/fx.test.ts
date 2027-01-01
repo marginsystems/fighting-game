@@ -451,3 +451,30 @@ test('the ball of lightning stays up where one can crouch under it, bursts when 
   for (let i = 0; i < 20; i++) seen([])
   assert.equal(seen([]).light, 0)
 })
+
+test('an effect sends the places it has used since it was empty, not all it has', async () => {
+  const { Pool, quad } = await import('../src/fx/pool.ts'),
+    p = new Pool({ count: 40, rows: 1, base: quad(), material: null }),
+    count = () => p.geometry.instanceCount
+  p.flush(0)
+  assert.equal(count(), 0)
+  for (let i = 0; i < 5; i++) p.take(2)
+  p.flush(1)
+  assert.deepEqual([count(), p.mesh.visible], [5, true])
+  p.take(4)
+  p.flush(3)
+  assert.equal(count(), 6)
+  p.flush(5)
+  assert.equal(p.mesh.visible, false)
+  p.take(9)
+  p.flush(6)
+  assert.deepEqual([count(), p.at], [1, 1])
+  for (let i = 0; i < 45; i++) p.take(9)
+  p.flush(7)
+  assert.equal(count(), 40)
+  p.flush(20, true)
+  assert.deepEqual([count(), p.mesh.visible], [40, true])
+  p.clear()
+  p.flush(0)
+  assert.equal(count(), 0)
+})

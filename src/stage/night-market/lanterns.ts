@@ -171,6 +171,7 @@ export function hangLanterns({ group, materials, uniforms, simple }) {
   caps.name = 'Finials and tassels'
   for (const mesh of [shades, caps, strings]) {
     mesh.frustumCulled = false
+    mesh.userData.strewn = true
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     group.add(mesh)
   }

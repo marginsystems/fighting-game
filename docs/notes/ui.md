@@ -132,6 +132,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createUI.away`: title, choice and result lie over a fight that nobody plays: what it wants to say is not shown
 - `createUI.touch`: the hint lies above the thumbs, so its cross can be reached
 - `createUI.skill`: Skip. Enter and Space do it too, for the names as well
+- `createUI.count`: pictures a second, for whoever wants to see them (src/game/rate.ts). The digits roll
 - `createUI.size.d`: reading text never gets smaller than 12 px. In a smaller window the logo, the names and the room around them go on with the window: --d
 - `createUI.cast`: casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
 - `createUI.lit`: the cross: mouse, finger, the View button of a gamepad, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do
@@ -149,6 +150,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createUI.versus`: versus.skip() lets the names go at once
 - `createUI.skip`: a press goes on: says so in the lower bar, with the key of the device
 - `createUI.set`: the interface shows these values; the game keeps them. size: the share of the picture size that is drawn right now. Same names as in the 'set', 'train' and 'bind' actions, keys: [input.keys(0), input.keys(1)] as src/game/input.ts gives them
+- `createUI.rate`: the number beside the fight, null takes it away
 - `createUI.drill`: training: numbers of the last move, as frameData() of src/sim/frames.ts gives them ({ id, name, start, active, total, damage, hit, block }, with who), or false to hide them
 - `createUI.floor`: the open world: createFloor().look() of src/game/floor.ts with a place in the picture for every name, or null
 - `createUI.finishers`: finishers(FINISHERS[who], { face: -1 when the winner looks to the left, player: whose keys, restore: skip entrance after a pause }) finishers.remaining(fraction), finishers.step(id, n, done), finishers() hides them the fight display makes room for them; the next round or hud.show(true) brings it back
@@ -226,7 +228,9 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ### Settings
 
 - `createScreens.coarse`: only glass and no keyboard was ever touched: then there are no keys to choose
+- `createScreens.pads`: a gamepad beside the phone. Some pages do not let a game ask
 - `createScreens.settings.picture`: a phone has the light picture anyway. A computer gets it with the next start, because every texture and shader is another one
+- `createScreens.settings.rate`: what the last fight really had
 - `createScreens.thirdDrill`: what the dummy does and what training shows
 
 ### Move list

@@ -74,12 +74,13 @@ const kinds = {
   switch(o) {
     const knob = el('i.knob'),
       hot = el('i.hot'),
+      note = words('note'),
       say = words('state', o.value ? 'On' : 'Off'),
       box = el(
         'div.row',
         { role: 'switch', tabindex: '-1', 'aria-checked': String(!!o.value), 'aria-label': o.text },
         el('span.label', o.text),
-        el('span.rt', say.box, el('span.flick', el('span.rail', hot), knob)),
+        el('span.rt', note.box, say.box, el('span.flick', el('span.rail', hot), knob)),
       ),
       m = move(knob, { x: 0 }),
       h = move(hot, { o: 0 })
@@ -99,6 +100,7 @@ const kinds = {
       me = {
         box,
         far: 14,
+        say: note.set,
         ok: () => turn(),
         left: () => turn(false),
         right: () => turn(true),
