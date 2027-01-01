@@ -1,8 +1,9 @@
 // @ts-nocheck
-import { phase, clamp, smooth, transfer } from './predict.ts'
+import { phase, transfer } from './predict.ts'
 import { IX } from '../../src/anim/rig.ts'
-import { mad, sub, unit, len, dot, qmul, qbetween } from '../../src/math.ts'
+import { clamp, mad, sub, unit, len, dot, qmul, qbetween } from '../../src/math.ts'
 
+const smooth = (u) => u * u * (3 - 2 * u)
 function kick(id, t, end, v) {
   const front = id === 'frontKick',
     side = front ? 'L' : 'R',
