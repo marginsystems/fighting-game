@@ -361,7 +361,7 @@ export async function createCrowd({
       ),
     )
     g.setIndex(new THREE.BufferAttribute(read(Uint16Array, t.index, t.triangles * 3), 1))
-    if (sort) frontFirst(g)
+    frontFirst(g)
     for (const { mine, z } of sort && !near ? inRows(all, (i) => people[i].z) : [{ mine: all, z: -1 }]) {
       const own = new THREE.InstancedBufferGeometry(),
         torch = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 4), 4).setUsage(

@@ -211,16 +211,97 @@ export function inRows<T>(all: Iterable<T>, deep: (item: T) => number): { mine: 
   return out.filter(Boolean).map((mine) => ({ mine, z: deep(mine[mine.length - 1]) }))
 }
 
+const CACHE = 20,
+  SMALL = 24
+export function tidy(ix: TypedArray, corners: number): TypedArray {
+  const n = ix.length / 3,
+    left = new Uint32Array(corners),
+    from = new Uint32Array(corners + 1),
+    out = ix.slice()
+  for (const v of ix) left[v]++
+  for (let i = 0; i < corners; i++) from[i + 1] = from[i] + left[i]
+  const of = new Uint32Array(ix.length),
+    next = from.slice(0, corners),
+    used = new Uint32Array(corners),
+    done = new Uint8Array(n),
+    before: number[] = []
+  for (let t = 0; t < ix.length; t++) of[next[ix[t]]++] = (t / 3) | 0
+  const open = (list: number[]) => {
+    while (list.length) {
+      const v = list.pop()
+      if (v !== undefined && left[v]) return v
+    }
+    return -1
+  }
+  let o = 0,
+    time = CACHE + 1,
+    rest = 0,
+    v = ix.length ? ix[0] : -1
+  while (v >= 0) {
+    let best = -1,
+      most = -1
+    const near: number[] = []
+    for (let q = from[v]; q < from[v + 1]; q++) {
+      const t = of[q]
+      if (done[t]) continue
+      done[t] = 1
+      for (let j = 0; j < 3; j++) {
+        const c = ix[t * 3 + j]
+        out[o++] = c
+        before.push(c)
+        near.push(c)
+        left[c]--
+        if (time - used[c] > CACHE) used[c] = time++
+      }
+    }
+    for (const c of near) {
+      if (!left[c]) continue
+      const age = time - used[c],
+        worth = age + 2 * left[c] <= CACHE ? age : 0
+      if (worth > most) {
+        most = worth
+        best = c
+      }
+    }
+    if (best < 0) best = open(before)
+    while (best < 0 && rest < corners) {
+      if (left[rest]) best = rest
+      rest++
+    }
+    v = best
+  }
+  return out
+}
+function pieces(ix: TypedArray): number[] {
+  const held = new Int32Array(CACHE).fill(-1),
+    least = Math.min(SMALL * 3, ix.length / 16),
+    at = [0]
+  let next = 0
+  for (let i = 0; i < ix.length; i += 3) {
+    let fresh = 0
+    for (let j = 0; j < 3; j++)
+      if (!held.includes(ix[i + j])) {
+        held[next] = ix[i + j]
+        next = (next + 1) % CACHE
+        fresh++
+      }
+    if (fresh === 3 && i - at[at.length - 1] > least) at.push(i)
+  }
+  return [...at, ix.length]
+}
 export function frontFirst(g: InstancedBufferGeometry | BufferGeometry): void {
   if (!g.index) return
   const p = g.attributes.position.array,
-    ix = g.index.array,
-    n = ix.length / 3,
-    keys = new Uint8Array(n)
-  for (let i = 0, o = 0; i < n; i++, o += 3)
-    keys[i] = Math.min(
-      63,
-      Math.max(0, 32 - Math.max(p[ix[o] * 3 + 2], p[ix[o + 1] * 3 + 2], p[ix[o + 2] * 3 + 2]) / 0.03),
-    )
-  ix.set(sorted(ix, keys, 64).ix)
+    ix = tidy(g.index.array, g.attributes.position.count),
+    at = pieces(ix),
+    parts = at.slice(1).map((end, k) => {
+      let z = 0
+      for (let i = at[k]; i < end; i++) z += p[ix[i] * 3 + 2]
+      return { own: ix.subarray(at[k], end), z: z / (end - at[k]) }
+    })
+  let o = 0
+  for (const { own } of parts.sort((a, b) => b.z - a.z)) {
+    g.index.array.set(own, o)
+    o += own.length
+  }
 }

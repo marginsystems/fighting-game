@@ -2,7 +2,7 @@ import { present } from './present.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { zones, turn, frontFirst, inRows, sorted, FLOOR, arrange } from '../src/stage/order.ts'
+import { zones, turn, frontFirst, inRows, sorted, tidy, FLOOR, arrange } from '../src/stage/order.ts'
 
 const walls = (depths: number[], size = 6) => {
   const p: number[] = [],
@@ -212,6 +212,48 @@ test('the chest of a worker is drawn before his back', () => {
     [...new Set(depth(m))].map((z) => +z.toFixed(2)),
     [0.3, 0.1, -0.05, -0.2],
   )
+})
+
+test('a worker keeps every triangle, and a corner is hardly worked out twice', () => {
+  const g = new THREE.SphereGeometry(1, 40, 24),
+    index = present(g.index),
+    ix = index.array,
+    { count } = g.attributes.position,
+    { array: at } = g.attributes.position,
+    faces = (l: ArrayLike<number>) =>
+      Array.from({ length: l.length / 3 }, (_, t) => {
+        const f = [l[t * 3], l[t * 3 + 1], l[t * 3 + 2]],
+          k = f.indexOf(Math.min(...f))
+        return [...f.slice(k), ...f.slice(0, k)].join()
+      }).sort(),
+    worked = (l: ArrayLike<number>) => {
+      const held: number[] = []
+      let n = 0
+      for (let i = 0; i < l.length; i++)
+        if (!held.includes(l[i])) {
+          held.push(l[i])
+          if (held.length > 20) held.shift()
+          n++
+        }
+      return n
+    }
+  for (let t = ix.length / 3 - 1; t > 0; t--)
+    for (let j = 0, o = ((t * 7919) % (t + 1)) * 3; j < 3; j++) [ix[t * 3 + j], ix[o + j]] = [ix[o + j], ix[t * 3 + j]]
+  const was = faces(ix)
+  assert.ok(worked(ix) > count * 4, 'scattered to begin with')
+  frontFirst(g)
+  assert.deepEqual(faces(ix), was, 'the same triangles, none of them turned over')
+  assert.ok(worked(ix) < count * 1.25)
+  const middle = (from: number, to: number) => {
+    let z = 0
+    for (let i = from; i < to; i++) z += at[ix[i] * 3 + 2]
+    return z / (to - from)
+  }
+  assert.ok(
+    middle(0, ix.length / 4) > middle((ix.length * 3) / 4, ix.length) + 0.5,
+    'what looks at the eye comes first',
+  )
+  assert.equal(tidy(new Uint16Array(0), 0).length, 0)
 })
 
 test('the shrine: what stands still goes into zones, a moving part goes by where it stands, water and plants are left alone', () => {
