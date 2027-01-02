@@ -170,7 +170,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/ui/index.ts
 
 - The interface: fight display, announcements and every screen. It shows what it is told and sends wishes through onAction(name, data). No rules of the game in here.
-- onAction gets play { mode: 'ladder' | 'versus' | 'training' } chosen on the title hover { p1, p2, side } the fighters looked at in the choice skip {} a press on Skip, or Enter or Space while the names or an entrance are seen light, renew the light picture, or the one chosen in the settings: the page is loaded again, no data pick { p1, p2, mode } both fighters are chosen resume, restart, select, title, rematch from pause and result, no data set { name, value } sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full' bind { player, button, code } a key was changed train { name, value } dummy, refill, meter, boxes, numbers finisher { id } chosen with mouse or finger pause {} the touch button touch { held } the bits of the thumbs, the same as ui.touch.read() back { from } moves, settings, options, select moves, settings {} were opened arena { id } another arena was chosen on the title hint {} the cross at the hint that prompt(text) shows was pressed result(data) takes { who, names, rounds, rows, streak, best, line, next } and, when known, at: where the winner's face stands in the picture, 0 left to 1 right. The column then stands on the other side of it
+- onAction gets play { mode: 'ladder' | 'versus' | 'training' } chosen on the title hover { p1, p2, side } the fighters looked at in the choice skip {} a press on Skip, or Enter or Space while the names or an entrance are seen light, renew the light picture, or the one chosen in the settings: the page is loaded again, no data pick { p1, p2, mode } both fighters are chosen resume, restart, select, title, rematch from pause and result, no data set { name, value } sound, master, music, effects, voices, blood, camera, rumble, hints, quality 'auto' | 'full' bind { player, button, code } a key was changed train { name, value } dummy, guard, drill, refill, meter, boxes, numbers record, reset in the training, no data finisher { id } chosen with mouse or finger pause {} the touch button touch { held } the bits of the thumbs, the same as ui.touch.read() back { from } moves, settings, options, select moves, settings {} were opened arena { id } another arena was chosen on the title hint {} the cross at the hint that prompt(text) shows was pressed result(data) takes { who, names, rounds, rows, streak, best, line, next } and, when known, at: where the winner's face stands in the picture, 0 left to 1 right. The column then stands on the other side of it
 - `createUI.OVER`: a screen over the fight borrows the place of the fight display and of the thumbs, and gives it back when it closes
 - `createUI.away`: title, choice and result lie over a fight that nobody plays: what it wants to say is not shown. Settings and moves count as lying over a real fight, also when they were opened from the title: hits and words ask in addition whether the fight display is there
 - `createUI.touch`: the hint lies above the thumbs, so its cross can be reached
@@ -288,7 +288,6 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createScreens.pads`: a gamepad beside the phone. Some pages do not let a game ask
 - `createScreens.settings.picture`: a phone has the light picture anyway. A computer gets it with the next start, because every texture and shader is another one
 - `createScreens.settings.rate`: what the last fight really had
-- `createScreens.thirdDrill`: what the dummy does and what training shows
 
 ### Fight school
 
@@ -317,8 +316,18 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ### Numbers of the last move, in training
 
+- `verdict` (`facts.ts`): the number behind "On block" as a sentence, for somebody who has never read one. Measured at 0.8 and 1.0 m with every pair of fighters: what is called safe was never hit back, what is called risky was hit back in more than half of all cases. The rest is pushed out of reach, so the sentence says "up close".
+- `fastest`: the quickest ground blow of this opponent. The same move can be safe against one and risky against another.
+- While a search for an opponent runs, the numbers make room for its line: one line down when upright, out of the window in the smallest one, where no other place is free.
+- In the smallest window and upright the sentence stands under the numbers, because the combo drill or the top of the window is above them.
+
 - `createPanels.rows`: the combo to learn. A row has every key three times, one over the other: to come, next, landed. So nothing changes its place and only light moves
 - `createPanels.p`: it comes with the first move, not empty, and makes room for every screen
+
+## src/ui/practice.ts
+
+- The training page: what the partner does, when they block, and what is shown. One word for each choice, because six of them stand in one row at 793x446.
+- The combos are numbers from 1 to 5, as in the drill itself. Names like sweep or air were wrong for fighters whose second or third combo is another one. One that was done has a tick.
 
 ## src/ui/moves.ts
 

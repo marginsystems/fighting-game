@@ -24,7 +24,7 @@ for (const who of ['sable', 'mako'])
       until(() => g.match.phase === 'fight', 3)
       const m = g.match,
         [a, b] = m.f
-      if (response === 'block') g.act('train', { name: 'dummy', value: 'block' })
+      if (response === 'block') g.act('train', { name: 'guard', value: 'always' })
       a.x = a.prevX = -0.4
       b.x = b.prevX = 0.4
       g.tap(0, IN.D | IN.C)

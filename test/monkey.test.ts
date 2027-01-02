@@ -112,8 +112,8 @@ for (let seed = 1; seed <= 12; seed++)
         0.01,
         () =>
           g.act('train', {
-            name: pick(['dummy', 'boxes', 'refill', 'meter']),
-            value: pick([true, false, 'stand', 'block', 'jump']),
+            name: pick(['dummy', 'guard', 'boxes', 'refill', 'meter']),
+            value: pick([true, false, 'stand', 'always', 'mixed', 'throw', 'replay', 'jump']),
           }),
       ],
       [0.005, () => page(!t.page.hidden)],

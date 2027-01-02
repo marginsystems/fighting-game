@@ -212,3 +212,18 @@ test('a mirror match gives its time to the fighter once, and a fight ends once',
   assert.deepEqual(tally.report().o, { grok: { n: 1, l: 1 } })
   assert.deepEqual(tally.report().a, { shrine: 2 })
 })
+
+test('moving the partner for a recording is play, what they repeat alone is not', async () => {
+  const t = counted()
+  await t.enter('training')
+  t.fights('training')
+  t.g.act('record')
+  t.key('KeyA')
+  t.run(0.1)
+  t.pass(2)
+  t.key('KeyA', false)
+  assert.deepEqual(t.read().play.m, { train: 2 })
+  t.tap('Space')
+  t.pass(20)
+  assert.ok((t.read().play.m.train ?? 0) <= 10)
+})

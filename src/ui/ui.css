@@ -245,6 +245,10 @@
 [data-thumbs][data-shape=low] .finish::before { left: 16%; right: 20%; background: radial-gradient(50% 62% at 50% 60%, rgba(7, 7, 7, .84), rgba(7, 7, 7, .60) 48%, rgba(7, 7, 7, .20) 80%, transparent) }
 
 /* ---- training numbers ---- */
+/* what the numbers mean, in words: whose turn it is after a block */
+.combo-no { display: inline-flex; align-items: center; gap: .22em } .combo-no .icon { width: .82em; height: .82em; color: var(--hot) } .combo-no .icon[hidden] { display: none }
+.numbers .turning.verdict { position: absolute; left: 0; right: 0; bottom: calc(100% + .5em); text-align: center; font-size: 1.06em; font-weight: 600 } .verdict .turn { justify-content: center } .verdict .turn.gone { right: 0 } .verdict .safe { color: #b9f0b2 } .verdict .risky { color: #ffb79a }
+:is([data-shape=mini][data-thumbs], [data-shape=tall]) .numbers .turning.verdict { bottom: auto; top: calc(100% + .3em) } [data-shape=mini][data-thumbs] .verdict .turn { justify-content: flex-end }
 [data-thumbs][data-shape=low] .numbers { left: calc(166px + var(--safe-l)); right: calc(232px + var(--safe-r)); gap: .5em } [data-thumbs][data-shape=low] .numbers .nm { display: none }
 .numbers::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: -3.4em; bottom: calc(-2em - var(--safe-b)); background: linear-gradient(0deg, rgba(7, 7, 7, .84), rgba(7, 7, 7, .62) 50%, transparent) }
 .numbers { position: absolute; left: 0; right: 0; bottom: calc(2em + var(--safe-b)); display: flex; justify-content: center; align-items: flex-end; gap: 1.7em; font-size: calc(1em * var(--t)); text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 10px rgba(0, 0, 0, .6) } .numbers .nm { font: 700 1.7em/1 "LR Display", sans-serif; min-width: 6em; text-align: right } .numbers .nm .w + .w { left: auto; right: 0 }
@@ -552,7 +556,8 @@
 .seek-time { display: flex; align-items: center; color: var(--dim); font-variant-numeric: tabular-nums } .seek-time > span, .seek-left { display: flex } .seek .wheel { width: .56em; height: 1.2em } .seek .wheel b { height: 1.2em; line-height: 1.2em; max-width: none; overflow: visible; color: inherit; font-weight: inherit } .seek-left { color: var(--hot); font-weight: 740 }
 .seek-min .wheel:first-child { margin-left: -.56em }
 .seek-shut { display: flex } .seek-shut .icon { width: .78em; height: .78em; opacity: .74 } .seek:hover .icon { opacity: 1 }
-.seeking, .toast, .prompt, .drill { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } .seeking { transition-property: translate, top }
+.seeking, .toast, .prompt, .drill, .numbers { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } .seeking { transition-property: translate, top }
+[data-seek][data-thumbs][data-shape=tall] .numbers { translate: 0 30px } [data-seek][data-thumbs][data-shape=mini] .numbers { translate: 60vw 0 }
 [data-thumbs] .seeking { top: calc(var(--under) + 4px) } [data-floor][data-thumbs] .seeking { translate: 0 calc(-7.9em * var(--u, 1)) }
 [data-shape=mini] .seeking { left: 50%; justify-content: flex-start; translate: -54px 0 } [data-thumbs][data-shape=mini] .seeking { translate: 12px -36px } [data-floor][data-thumbs][data-shape=mini] .seeking { translate: -52px -14px } [data-shape=mini] .seek-long { display: none } [data-shape=mini] .seek-face b { max-width: 5.5em }
 .coach:not([inert]) ~ .seeking { top: calc(7.7 * clamp(15px, 1.3vw, 24px) + var(--safe-t)) }

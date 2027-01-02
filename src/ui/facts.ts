@@ -151,6 +151,21 @@ export function* lessons(roster: string[]): Generator<undefined, void, unknown> 
         yield
       }
 }
+const fastest = (who: string): number =>
+  Math.min(...['A', 'dA', 'B', 'dB'].filter((id) => FIGHTERS[who]?.moves[id]).map((id) => frameData(who, id).start))
+
+export function verdict(
+  { block, level }: { block?: number | null; level?: string },
+  foe = 'mako',
+): { line: string; good: boolean } {
+  if (level === 'grab') return { line: 'Goes through every block', good: true }
+  if (block == null) return { line: '', good: true }
+  if (block > 0) return { line: 'Blocked: you act first', good: true }
+  if (!block) return { line: 'Blocked: both act at once', good: true }
+  return -block >= fastest(foe)
+    ? { line: 'Blocked: up close they strike first', good: false }
+    : { line: 'Blocked: safe, their turn', good: true }
+}
 export const moveList = (who: string): (readonly [group: string, moves: MoveRow[]])[] =>
   GROUPS.map(
     ([group, ids]) =>

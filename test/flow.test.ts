@@ -385,7 +385,7 @@ test('training: the partner, the boxes and the numbers can be changed from the p
   assert.equal(ui.numbers, true)
   tap('KeyJ')
   run(0.6)
-  assert.deepEqual(ui.numbers, { who: 'sable', ...frameData('sable', 'A') })
+  assert.deepEqual(ui.numbers, { who: 'sable', foe: 'mako', ...frameData('sable', 'A') })
   q.hp = 200
   run(2)
   assert.equal(q.hp, q.max)

@@ -564,9 +564,7 @@ export function createGame({
         flow.step(m, 0, 0)
         ;[a, b] = player.keys()
       } else {
-        a = controls(0)
-        b = controls(1)
-        if (flow.lesson) [a, b] = flow.lesson.inputs(a)
+        ;[a, b] = flow.inputs(controls(0), controls(1))
         if (flow.strolls) {
           a = flow.stroll(a)
           b = 0

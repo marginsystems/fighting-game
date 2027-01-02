@@ -7,7 +7,9 @@ import type { Nav, Source } from './nav.ts'
 import type { Sheet, ScreenData } from './sheet.ts'
 import { casting, unseen } from './casting.ts'
 import { createSheet } from './sheet.ts'
-import { createPanels, thirdDrill } from './panels.ts'
+import { createPanels } from './panels.ts'
+import { practiceScreen } from './practice.ts'
+import { practiceFrom } from '../game/practice.ts'
 import { move, wheels, later, SNAP, SOFT } from './spring.ts'
 import { el, element } from './dom.ts'
 import { list, turning, words } from './controls.ts'
@@ -39,16 +41,13 @@ export const defaults = (): Omit<UIConfig, 'online'> => ({
   lasts: false,
   rumble: true,
   hints: true,
-  dummy: 'stand',
-  drill: 'all',
-  refill: true,
-  meter: false,
-  boxes: false,
-  numbers: true,
+  ...practiceFrom(null),
+  combos: [],
   keys: DEFAULT_KEYS.map((k) => ({ ...k })),
   pad: { A: 'X', B: 'Y', C: 'B', S: 'A', T: 'RT', G: 'LB' },
   touch: { A: 'L', B: 'M', C: 'H', S: 'S', T: FLAME },
 })
+const RESET: Record<string, string> = { keys: 'Space', pad: 'View', touch: '' }
 const BUTTON: Record<Button, string> = {
   U: 'Jump',
   D: 'Crouch',
@@ -312,6 +311,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
               act('resume')
             },
           },
+          d.training && { text: 'Reset positions', note: RESET[nav.device], go: () => act('reset') },
           !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'),
           {
             text: 'Moves',
@@ -338,11 +338,11 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
             },
           },
           d.online && { text: 'Invite a friend', go: () => act('friend') },
-          !d.online && { text: 'Restart', go: () => act('restart') },
+          !d.online && !d.training && { text: 'Restart', go: () => act('restart') },
           { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') },
           { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') },
         ],
-        kind = `${!!d.training} ${!!d.online} ${config.slow} ${!!d.searching} ${!!d.room}`
+        kind = `${!!d.training} ${!!d.online} ${config.slow} ${!!d.searching} ${!!d.room} ${nav.device}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') })
@@ -483,66 +483,20 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
     }
     return s
   }
-  const options = () => {
-    const route = el('span')
-    const s = paged('options', 'Training', [
-      {
-        kind: 'pick',
-        text: 'Dummy',
-        name: 'dummy',
-        value: config.dummy,
-        options: [
-          ['stand', 'Stand'],
-          ['crouch', 'Crouch'],
-          ['jump', 'Jump'],
-          ['block', 'Block'],
-          ['after', 'After a hit'],
-          ['fight', 'Fight'],
-        ],
-        change: train('dummy'),
+  const options = () =>
+    practiceScreen({
+      paged,
+      config: config satisfies Training,
+      done: () => config.combos,
+      act,
+      changed: () => panel.look(),
+      who: () => all.pause?.who,
+      moves() {
+        screens.moves().fill({ who: all.pause?.who })
+        open(screens.moves(), true)
+        act('moves')
       },
-      {
-        kind: 'pick',
-        text: 'Combo drill',
-        name: 'drill',
-        value: config.drill,
-        options: [
-          ['all', 'In turn'],
-          ['sweep', 'Sweep'],
-          ['ground', 'Chain'],
-          ['air', route],
-          ['off', 'Off'],
-        ],
-        change: train('drill'),
-      },
-      { kind: 'switch', text: 'Refill health', name: 'refill', value: config.refill, change: train('refill') },
-      { kind: 'switch', text: 'Full meter', name: 'meter', value: config.meter, change: train('meter') },
-      { kind: 'switch', text: 'Hit boxes', name: 'boxes', value: config.boxes, change: train('boxes') },
-      { kind: 'switch', text: 'Numbers', name: 'numbers', value: config.numbers, change: train('numbers') },
-      {
-        text: 'Moves',
-        role: 'button',
-        go: () => {
-          screens.moves().fill({ who: all.pause?.who })
-          open(screens.moves(), true)
-          act('moves')
-        },
-      },
-    ])
-    s.fill = () => {
-      route.textContent = thirdDrill(all.pause?.who)
-      for (const n of ['dummy', 'drill', 'refill', 'meter', 'boxes', 'numbers'] as const) menuOf(s).value(n, config[n])
-    }
-    return s
-  }
-  const train =
-    <K extends keyof Training>(name: K) =>
-    (value: Training[K]) => {
-      const current: Training = config
-      current[name] = value
-      panel.look()
-      act('train', { name, value })
-    }
+    })
 
   const moves = () =>
     moveScreen(sheet('moves', { label: 'Moves', scrim: 'wide' }), {

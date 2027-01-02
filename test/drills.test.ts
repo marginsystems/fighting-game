@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { table, type Table } from './table.ts'
 import { createEvents } from '../src/events.ts'
 import { createDrill } from '../src/game/drills.ts'
+import { createMemory } from '../src/game/settings.ts'
 import { IN } from '../src/sim/limits.ts'
 import { STRINGS } from '../src/sim/frames.ts'
 import { FIGHTERS } from '../src/sim/moves.ts'
@@ -30,7 +31,7 @@ for (const who of ['sable', 'mako'])
     b.x = b.prevX = 0.425
     assert.equal(cue().of, 5)
     assert.equal(cue().index, 0, 'training starts with the easiest')
-    g.act('train', { name: 'drill', value: 'ground' })
+    g.act('train', { name: 'drill', value: '2' })
     assert.equal(cue().at, 0)
     assert.equal(cue().of, 0)
     for (const [i, key] of [IN.A, IN.B, IN.C, IN.R | IN.S].entries()) {
@@ -53,7 +54,7 @@ test('air chase waits for a jump and a dropped combo cannot resume halfway', () 
   const drill = createDrill(events, (d) => {
     shown = d
   })
-  drill.start(f, 'air', 'keys')
+  drill.start(f, '3', 'keys')
   const hit = (move: string, combo: number) => events.send('hit', { ...impact, dmg: 30, by: 0, move, combo })
   hit('dC', 1)
   assert.equal(cue().at, 1)
@@ -70,7 +71,7 @@ test('air chase waits for a jump and a dropped combo cannot resume halfway', () 
   assert.equal(cue().face, -1)
   assert.equal(cue().device, 'pad')
   assert.equal(cue().note, '')
-  drill.start(f, 'sweep', 'pad')
+  drill.start(f, '1', 'pad')
   hit('dA', 1)
   events.send('block', { ...impact, by: 0, move: 'dA' })
   assert.equal(cue().note, 'Blocked')
@@ -144,6 +145,57 @@ test('the way through the combos goes on where it was, another fighter starts at
   assert.equal(cue().index, 1)
   drill.start({ kit: 'mako', face: 1 }, 'all', 'keys')
   assert.equal(cue().index, 0)
+})
+
+test('every combo can be chosen alone, and its name is its place in the list', () => {
+  for (const who of Object.keys(STRINGS)) {
+    let shown: DrillProgress | null = null
+    const drill = createDrill(createEvents(), (d) => {
+      shown = d
+    })
+    for (const [i, route] of STRINGS[who].entries()) {
+      drill.start({ kit: who, face: 1 }, `${i + 1}`, 'keys')
+      assert.deepEqual([present<DrillProgress>(shown).index, present<DrillProgress>(shown).of], [i, 0])
+      assert.equal(STRINGS[who][present<DrillProgress>(shown).index], route)
+    }
+    assert.equal(STRINGS[who].length, 5)
+  }
+})
+
+test('a combo that was done is kept, and the way through them begins at the first that was not', () => {
+  const events = createEvents(),
+    done: string[] = ['sable2'],
+    sable = { kit: 'sable', face: 1 }
+  let shown: DrillProgress | null = null,
+    saves = 0
+  const show = (d: DrillProgress | null) => {
+      shown = d
+    },
+    cue = () => present<DrillProgress>(shown),
+    kept = { done, save: () => saves++ }
+  const drill = createDrill(events, show, kept)
+  drill.start(sable, 'all', 'keys')
+  assert.equal(cue().index, 0)
+  for (let n = 0; n < 2; n++) {
+    drill.start(sable, '1', 'keys')
+    for (const [i, move] of ['dA', 'dB'].entries())
+      events.send('hit', { ...impact, dmg: 30, by: 0, move, combo: i + 1 })
+  }
+  assert.deepEqual(done, ['sable2', 'sable1'])
+  assert.equal(saves, 1)
+  createDrill(createEvents(), show, kept).start(sable, 'all', 'keys')
+  assert.equal(cue().index, 2)
+  const box: Record<string, string> = {},
+    store = {
+      getItem: (key: string) => box[key] ?? null,
+      setItem: (key: string, value: string) => {
+        box[key] = value
+      },
+    }
+  const memory = createMemory(store)
+  memory.data.combos.push('sable1', 'sable9', 'nobody1')
+  memory.save()
+  assert.deepEqual(createMemory(store).data.combos, ['sable1'])
 })
 
 test('a hot blow only counts when it is hot', () => {
@@ -261,7 +313,7 @@ test('the cross skips one, and with the hints switched off or a combo picked the
   assert.match(t.ui.text, /Strike/)
   assert.equal(t.combo(), null)
   t.g.act('pause')
-  t.g.act('train', { name: 'drill', value: 'ground' })
+  t.g.act('train', { name: 'drill', value: '2' })
   t.g.act('resume')
   t.run(1.5)
   assert.equal(t.ui.text, '')

@@ -7,7 +7,7 @@ import { FIGHTERS } from '../sim/moves.ts'
 
 type Student = Pick<Fighter, 'kit' | 'face'>
 
-const DRILLS: Record<string, number> = { ground: 1, sweep: 0, air: 2 }
+export const comboId = (who: string, index: number): string => who + (index + 1)
 
 const name = (e: HitEvent) => (e.move === 'shot' ? (e.source ?? 'S') : e.move)
 const fits = (who: string, id: string, e: HitEvent) =>
@@ -17,7 +17,15 @@ export interface Drill {
   start(fighter: Student, drill: string, using?: Device): void
   update(real: number, fighter: Student, using?: Device): void
 }
-export function createDrill(events: Events, show: (progress: DrillProgress | null) => void): Drill {
+interface Kept {
+  done: string[]
+  save: () => void
+}
+export function createDrill(
+  events: Events,
+  show: (progress: DrillProgress | null) => void,
+  { done, save }: Kept = { done: [], save: () => {} },
+): Drill {
   let route: string[],
     index: number,
     who: string,
@@ -42,8 +50,14 @@ export function createDrill(events: Events, show: (progress: DrillProgress | nul
   function lose(reason: string) {
     if (route && at && at < route.length) set(0, reason)
   }
-  const land = () =>
+  function land() {
+    const id = comboId(who, index)
+    if (at + 1 === route.length && !done.includes(id)) {
+      done.push(id)
+      save()
+    }
     set(at + 1, at + 1 < route.length ? '' : all && index === STRINGS[who].length - 1 ? 'All done' : 'Complete')
+  }
   function next() {
     way.n = index = (index + 1) % STRINGS[who].length
     route = STRINGS[who][index]
@@ -75,8 +89,15 @@ export function createDrill(events: Events, show: (progress: DrillProgress | nul
       face = fighter.face
       device = using
       all = drill === 'all'
-      if (all && way.who !== who) way = { who, n: 0 }
-      index = all ? way.n : DRILLS[drill]
+      if (all && way.who !== who)
+        way = {
+          who,
+          n: Math.max(
+            0,
+            STRINGS[who].findIndex((_, i) => !done.includes(comboId(who, i))),
+          ),
+        }
+      index = all ? way.n : Number(drill) - 1
       route = STRINGS[who]?.[index]
       last = null
       set(0)

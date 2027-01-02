@@ -1,52 +1,118 @@
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
+import type { Training } from '../ui/contracts.ts'
+import { dice } from '../math.ts'
 import { allBoxes } from '../sim/boxes.ts'
 import { IN } from '../sim/limits.ts'
 import { createAI } from './ai.ts'
 
-const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
+const SIDES = IN.L | IN.R,
+  LONGEST = 600,
+  BREATH = 50,
+  PATIENCE = 45,
+  NEAR = 3
 
 interface TrainingPartner {
   level: number
-  does: string
+  does: Training['dummy']
+  guard: Training['guard']
+  readonly tape: readonly number[]
   reset(): void
+  again(): void
+  record(keys: number, face: number): boolean
+  erase(): void
   read(me: Fighter, foe: Fighter, m: Match): number
 }
+const back = (f: Fighter) => (f.face > 0 ? IN.L : IN.R),
+  turned = (keys: number, face: number) =>
+    face > 0 || !(keys & SIDES) ? keys : (keys & ~SIDES) | (keys & IN.L ? IN.R : 0) | (keys & IN.R ? IN.L : 0)
+
 export function createPartner(seed = 3): TrainingPartner {
-  let does = 'stand',
-    hurt = -99,
+  let hurt = -99,
     t = 0,
+    at = 0,
+    rest = BREATH,
+    blow = -1,
+    holds = false,
+    roll = dice(seed),
     fighter = createAI({ seed, level: 3 })
-  return {
+  const tape: number[] = []
+
+  function guards(me: Fighter, foe: Fighter, m: Match) {
+    if (partner.guard === 'never') return 0
+    if (partner.guard === 'after' && !(hurt > 0 && t - hurt < PATIENCE)) return 0
+    const height = coming(foe, m, me)
+    if (!height) return 0
+    if (partner.guard === 'mixed') {
+      if (me.free && foe.count !== blow) {
+        blow = foe.count
+        holds = roll() < 0.5
+      }
+      if (!holds) return 0
+    }
+    me.input |= back(me)
+    return back(me) | (height === 'low' || (partner.does === 'crouch' && height !== 'over') ? IN.D : 0)
+  }
+  function grabs(me: Fighter, foe: Fighter) {
+    if (me.state === 'attack' || !me.free) return 0
+    if (rest-- > 0) return 0
+    if (Math.abs(foe.x - me.x) > me.d.throwReach - 0.06) return me.face > 0 ? IN.R : IN.L
+    rest = BREATH + Math.floor(roll() * 70)
+    return IN.G
+  }
+  const partner: TrainingPartner = {
     level: 0,
-    get does() {
-      return does
-    },
-    set does(v: string) {
-      if (PARTNER.includes(v)) does = v
-    },
+    does: 'stand',
+    guard: 'never',
+    tape,
     reset() {
       hurt = -99
       t = 0
+      blow = -1
+      roll = dice(seed)
       fighter = createAI({ seed, level: 3 })
+      partner.again()
     },
-    read(me: Fighter, foe: Fighter, m: Match) {
+    again() {
+      at = 0
+      rest = BREATH
+    },
+    record(keys, face) {
+      if (tape.length < LONGEST) tape.push(turned(keys, face))
+      return tape.length < LONGEST
+    },
+    erase() {
+      tape.length = 0
+    },
+    read(me, foe, m) {
       t++
-      if (me.state === 'hit' || me.state === 'float' || me.state === 'down' || me.state === 'rise') hurt = t
+      if (['hit', 'float', 'down', 'rise'].includes(me.state)) hurt = t
+      const { does } = partner
       if (does === 'fight') return fighter.read(me, foe, m)
+      if (does === 'replay' && tape.length) {
+        if (at >= tape.length + PATIENCE) at = 0
+        return turned(tape[at++] ?? 0, me.face)
+      }
+      const guard = guards(me, foe, m)
+      if (guard) return guard
       if (does === 'crouch') return IN.D
       if (does === 'jump') return me.free && me.f > 24 ? IN.U : 0
-      if (does === 'block' || (does === 'after' && t - hurt < 45 && hurt > 0))
-        return (me.face > 0 ? IN.L : IN.R) | (low(foe, m, me) ? IN.D : 0)
-      return 0
+      return does === 'throw' ? grabs(me, foe) : 0
     },
   }
+  return partner
 }
-function low(foe: Fighter, m: Match, me: Fighter) {
+function coming(foe: Fighter, m: Match, me: Fighter): string {
   const d = foe.def,
-    h = d?.hits.find((e) => e.to >= foe.f)
-  if (h) return h.level === 'low'
-  return m.shots.some((s) => s.side !== me.side && s.level === 'low')
+    h = Math.abs(foe.x - me.x) < NEAR ? d?.hits.find((e) => e.to >= foe.f) : undefined
+  if (h) return h.level ?? 'mid'
+  const shot = m.shots.find((s) => s.side !== me.side && Math.abs(s.x - me.x) < NEAR)
+  if (shot) return shot.level ?? 'mid'
+  return foe.state === 'attack' && d?.shots.length
+    ? (d.shots[0].level ?? 'mid')
+    : me.state === 'guard' && me.stun > 0
+      ? 'mid'
+      : ''
 }
 
 const LOOK = {

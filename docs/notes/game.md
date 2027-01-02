@@ -161,6 +161,7 @@ The planner consumes observations from `ai-senses.ts`. Keep reaction delays and 
 
 ## src/game/drills.ts
 
+- `createDrill.start`: a combo is chosen by its place in `STRINGS`. "In turn" begins at the first one that was never done. What was done is kept in the save as fighter and place, `sable2`.
 - A training route advances on confirmed moves. A multi-hit special fills one step, the jump in an air route counts only once the launcher has actually connected. 'all' leads through every combo of the fighter, from easy to hard: one that is done brings the next. Whoever comes back goes on where they were.
 - `name`: a hit names the clip, not the move: a hot one goes by its plain name, and what flies says where it came from
 - `createDrill.next`: the next one of all, after the last one the first again
@@ -230,6 +231,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createFlow.told`: On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
 - `createFlow.prepare`: A fast second pick or Back cancels the old load. A failure never replaces the visible pair with half of a new one.
 - `createFlow.quickDuel`: this duel came out of a search, from the queue or from a challenge while the queue line was open. A result can observe a waiting public opponent without occupying a seat. Only a deliberate search can graduate into a live match.
+- `createFlow.inputs`: `state.keys` is what the player really holds. A demonstration plays with keys of its own and a recording gives the keys to the partner. The visit counts the play of the person, so it reads only `state.keys`.
 - `createFlow.backToResult`: Finding a partner is provisional. Either client can still fail to get both fighters or leave the ready screen before the relay starts play.
 - `createFlow.find`: starts the search or cancels it. The hall line stays open beside the queue line: the relay does not count a guest of the hall as seated, so one player may hold both. Leaving the hall for the queue hid two lonely players from each other: one searched, the other one walked through an empty hall.
 - `createFlow.hush`: closes only the line that watches the queue (`flow-scout.ts`). The next fight, the school and a rematch use it, so the search survives them. `stopSearch` ends the search as well.
@@ -497,6 +499,10 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `playLog`: Send cumulative checkpoints to the Arcade host. Its beacon keeps only the last report per visit.
 - `playLog.frame.phase`: game.intro records whether the match had an entrance, even after it ends.
 
+## src/game/practice.ts
+
+- What can be chosen on the training page, its first values and the check of what comes out of the save. A recording lives only until the page is loaded again, so `replay` comes back as `stand`.
+
 ## src/game/quality.ts
 
 - `SLOW`: Keeps 60 pictures a second on slow machines: the inner picture gets a little smaller, never the scene poorer (docs/parts/combat.md, "Quality by itself"). A machine that holds 60 always keeps the full picture. So does one whose screen is simply slower: how fast the screen is gets measured first, while nothing is drawn. A new size stops the picture for a moment, so a larger one is only tried while nobody fights. The settings show how large the picture is, and "Full" there switches all this off. It looks at 45 pictures at a time. A machine where nearly every picture is slow gets its answer after three quarters of a second instead: counted in pictures alone, one that draws ten a second played for twenty seconds at the wrong size.
@@ -609,8 +615,11 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 ## src/game/training.ts
 
 - The training partner, and the boxes that show where a blow reaches.
-- `PARTNER`: stand, crouch, jump, block everything, block after the first hit (shows what is a real combo), fight back
-- `low`: must the next blow be blocked low
+- `createPartner.guards`: what the partner does and when they block are two choices. They block only while a blow or a shot is on its way, so they do not walk backwards all the time. "After a hit" shows what is a real combo. "Mixed" is decided once for each move while the partner is free, so a string is either open or closed and the player has to look.
+- The partner holds the direction in the match before the step reads it, so a guard of the partner never counts as the fresh tap of a parry.
+- `createPartner.grabs`: walks up, grabs and then waits about a second. `throwReach` less 6 cm, because both move in the same step.
+- `createPartner.tape`: at most 600 steps, kept as towards and away, so it plays mirrored after the two have changed sides. Three quarters of a second of rest stand between two rounds of it.
+- `coming`: the height of the next blow. A crouching partner stands up against one from above.
 - `LOOK`: thin boxes over the picture: where a fighter can be hit, where a blow reaches, where a grab holds
 
 ## src/game/visits.ts
@@ -662,6 +671,14 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createSearch.hide`: a hidden page draws nothing and cannot answer, so its line is closed. `wake` opens a new one and says whether there was something to resume. The clock runs on, because the player has waited the whole time.
 - `createSearch.fresh`: the press that started the search must not count as the one that leaves for the computer.
 - `createSearch.host`: a private room waits in the same place as a search (`state.seek`), and `state.room` holds its code. It is never renewed: a new room has a new code, and the link that was sent would be dead. For the same reason a hidden page keeps it. It is not the public queue, so no `visit.queue`, `visit.paired` or `visit.cancel` belongs to it.
+
+## src/game/flow-practice.ts
+
+- Free training: the choices of its page, the recording of the partner and the way back to the start positions.
+- `createPractice.record`: the keys of the player move the partner and the player stands still. It ends with the key of the reset, with a pause, or after ten seconds. On glass the message goes away after a moment, because it stands over the pause button it points to.
+- A training is not kept as a replay. A reset, a choice on the page and a recording change the match without a key that a replay could repeat.
+- `createPractice.reset`: Space or View. With a direction held both go into that corner. The meter stays, everything else begins again.
+- `createPractice.meet`: the same key challenges somebody in the hall. There is no hall in the training.
 
 ## src/game/flow-battle.ts
 

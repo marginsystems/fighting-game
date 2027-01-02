@@ -74,7 +74,8 @@ export function createBattle(
   { title, show, bring, rematch }: BattleActions,
 ): Battle {
   const { host, roster, visit } = game
-  const { settings, data } = memory
+  const { settings, data } = memory,
+    { training } = data
   const { together, listen } = network
   let reads: Reads | null = null,
     scene: typeof cinema | null = null,
@@ -83,7 +84,6 @@ export function createBattle(
     seen = -1,
     lit = '',
     held = 0
-  const training: Training = { drill: 'all', dummy: 'stand', refill: true, meter: true, boxes: false, numbers: true }
   const human = (i: number) => (state.kind === 'online' ? i === state.side : !!state.kind && !!PEOPLE[state.kind]?.[i]),
     playing = () => state.place === 'fight' && !state.over && (human(0) || state.kind === 'online')
   const say = (what: string, d?: CallData) => {
@@ -93,7 +93,13 @@ export function createBattle(
     shut = () => {
       if (ui.open) present(() => ui.close?.())
     }
-  const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)))
+  const drill = createDrill(events, (progress) => safe(() => ui.drill?.(progress)), {
+    done: data.combos,
+    save() {
+      memory.save()
+      present(() => ui.set?.({ combos: data.combos }))
+    },
+  })
   let corners: Corners | null = null
   const hints = createHints({
       say: (text) => present(() => ui.prompt?.(text)),
@@ -179,7 +185,7 @@ export function createBattle(
     game.begin({ who: people, hands, rules, free, floor: together() })
     game.match.online = what === 'online'
     state.tape =
-      what === 'world' || what === 'school'
+      what === 'world' || what === 'school' || what === 'training'
         ? null
         : createTape({ who: people.map(styleOf), pair: people, rules, name: foe, free })
     game.paused = false
@@ -274,7 +280,7 @@ export function createBattle(
     if (state.kind === 'training' && !basics && p.def && p.id && p.count !== seen) {
       const id = p.id
       seen = p.count
-      safe(() => ui.training?.({ who: p.kit, ...frameData(p.kit, id, m) }))
+      safe(() => ui.training?.({ who: p.kit, foe: m.f[1].kit, ...frameData(p.kit, id, m) }))
     }
     if (m.phase === 'daze' && human(m.winner)) choice(m)
     else if (lit && m.phase === 'ending') {

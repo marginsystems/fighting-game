@@ -6,9 +6,8 @@ import type { Words } from './controls.ts'
 import { move, SNAP, SOFT, HIT } from './spring.ts'
 import { el, clamp } from './dom.ts'
 import { turning, words } from './controls.ts'
-import { combos, plain, titled } from './facts.ts'
+import { combos, plain, titled, verdict } from './facts.ts'
 
-export const thirdDrill = (who?: string): string => (who === 'ranger' ? 'Double jab' : 'Air')
 interface PanelOptions {
   layer: HTMLElement
   front: HTMLElement
@@ -150,11 +149,13 @@ export function createPanels({ layer, front, act, config, open, labels, signs }:
         return { k, v, e: el('div.c.c-' + k, v.box, el('span.t', text)) }
       }),
       name = words('nm', ''),
+      told = turning('verdict'),
       box = el(
         'div.numbers',
         { 'aria-hidden': 'true' },
         name.box,
         cells.map((c) => c.e),
+        told.box,
       ),
       m = move(box, { y: 20, o: 0 })
     layer.append(box)
@@ -189,7 +190,7 @@ export function createPanels({ layer, front, act, config, open, labels, signs }:
       p.look()
       if (!d) return
       const keys = labels(0, d.device),
-        title = d.of ? `Combo ${d.index + 1} of ${d.of}` : ['Sweep', 'Chain', thirdDrill(d.who)][d.index]
+        title = `Combo ${d.index + 1}` + (d.of ? ` of ${d.of}` : '')
       rows.set([d.who, d.index, d.of, d.face, JSON.stringify(keys)].join(), () => {
         const say = words('dt', title),
           links = combos(d.who)[d.index].map((k) => step(() => signs(k, keys, d.face)))
@@ -232,6 +233,8 @@ export function createPanels({ layer, front, act, config, open, labels, signs }:
         const d = { ...o },
           text = d.name || (d.id && titled(d.who, d.id))
         if (text) name.set(plain(text))
+        const { line, good } = verdict(d, d.foe)
+        told.set(line, () => el('span.' + (good ? 'safe' : 'risky'), line))
         if (d.recover === undefined && d.total != null && d.start != null)
           d.recover = Math.max(0, d.total - d.start + 1 - (d.active || 0))
         for (const c of cells) {

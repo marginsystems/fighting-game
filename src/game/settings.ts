@@ -1,5 +1,8 @@
 import { ROSTER } from '../fighter/roster.ts'
 import { clamp } from '../math.ts'
+import { practiceFrom } from './practice.ts'
+import { comboId } from './drills.ts'
+import { STRINGS } from '../sim/frames.ts'
 import { finite, isList, isRecord, readStored, safe } from '../data.ts'
 import type { SaveStore } from '../data.ts'
 import { LESSON_IDS } from './lessons.ts'
@@ -65,6 +68,10 @@ function progress(old: Record<string, unknown>) {
     fights: count(old.fights) ? old.fights : 0,
     who: fighter(old.who) ? old.who : 'sable',
     taught: isList(old.taught) ? old.taught.filter((x) => typeof x === 'string').slice(0, 20) : [],
+    training: practiceFrom(old.training),
+    combos: Object.entries(STRINGS)
+      .flatMap(([who, routes]) => routes.map((_, i) => comboId(who, i)))
+      .filter((id) => isList(old.combos) && old.combos.includes(id)),
     skills,
     applied: skills.filter((id) => applied.includes(id)),
   }

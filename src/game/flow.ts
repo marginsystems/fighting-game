@@ -34,6 +34,7 @@ import { createRun, against, arcade, RUNGS, type Rival } from './ladder.ts'
 import { createSchool } from './flow-school.ts'
 import { createPartner } from './training.ts'
 import { readTape } from './replay.ts'
+import { createPractice } from './flow-practice.ts'
 
 export { FINGER } from './flow-battle.ts'
 
@@ -66,6 +67,7 @@ interface Flow {
   wake: () => void
   hide: () => void
   readonly lesson: Lesson | null
+  inputs(a: number, b: number): [number, number]
   readonly strolls: boolean
   me: Roam['me']
   stroll(keys: number): number
@@ -82,8 +84,7 @@ interface Flow {
 export function createFlow(options: FlowOptions): Flow {
   const { game, ui, audio, input, memory, shots, boxes, score = arcade } = options
   const { host, roster, visit } = game
-  const { settings, data } = memory,
-    partner = createPartner()
+  const { settings, data } = memory
   if (!roster.includes(data.who)) data.who = roster[0]
   const state = new FlowState([data.who, against(data.who, 0, roster)])
   let seed = 11
@@ -185,9 +186,10 @@ export function createFlow(options: FlowOptions): Flow {
       begin('versus', { intro })
     },
     training() {
+      const { partner } = practice
       partner.reset()
       begin('training', { hands: [null, partner], rules: { training: true, rounds: 1e9, finishers: false } })
-      help()
+      practice.apply()
     },
     world() {
       begin('world', { rules: { training: true, rounds: 1e9, finishers: false } })
@@ -549,6 +551,7 @@ export function createFlow(options: FlowOptions): Flow {
       ui.lobby({ leaving: true })
       return true
     }
+    practice.finish()
     const m = game.match
     game.paused = true
     state.place = 'pause'
@@ -579,20 +582,21 @@ export function createFlow(options: FlowOptions): Flow {
   const values = () => ({
       ...settings,
       ...training,
+      combos: data.combos,
       sound: !audio.muted,
       size: game.size,
       keys: [input.keys(0), input.keys(1)],
     }),
     tell = () => safe(() => ui.set?.(values()))
-  function help() {
-    partner.does = training.dummy
-    boxes.on = state.kind === 'training' && training.boxes
-    const m = game.match
-    if (state.kind === 'training') {
-      m.heals = training.refill
-      m.full = training.meter
-    }
-  }
+  const practice = createPractice(options, state, battle, {
+    partner: createPartner(),
+    resume,
+    tell,
+    outline(on) {
+      boxes.on = on
+    },
+  })
+  input.on?.('meet', () => practice.meet())
   function act(...[what, d]: Action) {
     const m = game.match
     switch (what) {
@@ -699,6 +703,14 @@ export function createFlow(options: FlowOptions): Flow {
         break
       case 'resume':
         resume()
+        practice.remind()
+        break
+      case 'record':
+        practice.record()
+        break
+      case 'reset':
+        if (state.place === 'pause') resume()
+        practice.reset()
         break
       case 'restart':
         if (state.place === 'pause') {
@@ -772,20 +784,7 @@ export function createFlow(options: FlowOptions): Flow {
         if (d.name === 'sound') safe(() => audio.setMuted?.(!d.value))
         break
       case 'train':
-        if (d.name in training) {
-          if (d.name === 'drill' || d.name === 'dummy') {
-            if (typeof d.value !== 'string') break
-            training[d.name] = d.value
-          } else {
-            if (typeof d.value !== 'boolean') break
-            training[d.name] = d.value
-          }
-          help()
-          if (d.name === 'drill' && state.kind === 'training') {
-            hints.on = false
-            practise()
-          }
-        }
+        practice.set(d.name, d.value)
         break
       case 'skip':
         hop()
@@ -828,7 +827,7 @@ export function createFlow(options: FlowOptions): Flow {
     go,
     comeBack,
     act,
-    step,
+    step: (m, a, b) => step(m, state.kind === 'training' ? state.keys : a, b),
     after,
     update,
     clock,
@@ -851,6 +850,10 @@ export function createFlow(options: FlowOptions): Flow {
     hide: network.hide,
     get lesson() {
       return state.lesson
+    },
+    inputs(a, b) {
+      state.keys = a
+      return state.lesson?.inputs(a) ?? practice.inputs(a, b)
     },
     get strolls() {
       return state.kind === 'world' && (state.place === 'fight' || state.place === 'pause')

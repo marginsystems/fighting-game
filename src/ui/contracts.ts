@@ -5,8 +5,9 @@ import type { Setting, Settings } from '../game/settings.ts'
 import type { FrameData } from '../sim/frames.ts'
 
 export interface Training {
-  drill: string
-  dummy: string
+  drill: 'all' | '1' | '2' | '3' | '4' | '5' | 'off'
+  dummy: 'stand' | 'crouch' | 'jump' | 'throw' | 'replay' | 'fight'
+  guard: 'never' | 'after' | 'always' | 'mixed'
   refill: boolean
   meter: boolean
   boxes: boolean
@@ -15,6 +16,7 @@ export interface Training {
 
 export type Labels = Record<string, string>
 export interface UIConfig extends Settings, Training {
+  combos: readonly string[]
   online: boolean
   ran: Ran | null
   size: number
@@ -42,6 +44,8 @@ type Command =
   | 'pause'
   | 'resume'
   | 'restart'
+  | 'reset'
+  | 'record'
   | 'rematch'
   | 'title'
   | 'select'
@@ -226,7 +230,7 @@ export interface FinisherOptions {
   teach?: boolean
 }
 
-export type TrainingFrame = Partial<FrameData> & { who: string; recover?: number }
+export type TrainingFrame = Partial<FrameData> & { who: string; foe?: string; recover?: number }
 
 export interface Advice {
   id: string
