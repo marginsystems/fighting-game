@@ -1,3 +1,5 @@
+import { FIGHTERS } from '../sim/moves.ts'
+
 const OK = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'Numpad1']),
   BACK = new Set(['Escape', 'Backspace', 'KeyK', 'Numpad2']),
   PRESS = '[role=menuitem],[role=switch],[role=radio],[role=button],[role=tab],.row'
@@ -12,6 +14,11 @@ export interface MenuData {
   name?: string
   names?: string[]
   who?: string
+}
+
+export function idOf(label: string): string {
+  const name = label.trim().toLowerCase()
+  return Object.keys(FIGHTERS).find((id) => FIGHTERS[id].name.toLowerCase() === name) ?? name
 }
 
 interface Menus {
@@ -95,8 +102,7 @@ export function createMenus(root: HTMLElement | null, tell: (what: string, d?: M
       } else if (e.classList.contains('versus')) {
         clearTimeout(wait)
         wait = setTimeout(() => {
-          if (!e.hidden)
-            tell('versus', { names: (e.getAttribute('aria-label') || '').toLowerCase().split(' against ') })
+          if (!e.hidden) tell('versus', { names: (e.getAttribute('aria-label') || '').split(' against ').map(idOf) })
         })
       }
     }

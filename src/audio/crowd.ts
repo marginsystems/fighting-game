@@ -2,7 +2,6 @@ import type { Match } from '../sim/match.ts'
 import type { SoundEvent } from './contracts.ts'
 import type { Desk, Handle } from './mixer.ts'
 import type { Music } from './music.ts'
-import { soundOf } from './fight.ts'
 
 export interface Crowd {
   start(t: number): void
@@ -161,7 +160,7 @@ export function createCrowd(M: Desk, music: Music): Crowd {
       if (murmur && Math.abs(v - bed) > 0.05) M.level(murmur, (bed = v), t, 0.8)
       const k = open && hurt < 0.33 && music.song !== 'menu' ? 0.35 + 0.65 * (1 - hurt / 0.33) : 0
       const share = m?.f?.map((f) => f.hp / (f.max || 1)),
-        ahead = m && share && Math.abs(share[0] - share[1]) > 0.08 ? soundOf(m.f[share[0] > share[1] ? 0 : 1]) : '',
+        ahead = m && share && Math.abs(share[0] - share[1]) > 0.08 ? m.f[share[0] > share[1] ? 0 : 1].kit : '',
         call = ahead && M.has('chant_' + ahead) ? 'chant_' + ahead : 'chant'
       if (k && (!chant || (call !== called && t > turned)) && M.has(call)) {
         const at = music.song === 'fight' ? music.nextBar(t, 2) : t

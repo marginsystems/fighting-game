@@ -10,7 +10,7 @@ from dsp import *
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'audio')
 MARK, GAP, ROLL = .05, .06, .12
 #         folders of finished sounds, kbit/s for one and for two channels, quietest end that is kept (dB under the peak)
-PACKS = dict(fight=(['hits', 'bodies', 'ui'], 56, 92, -62), place=(['place'], 40, 50, -52), voice=(['voices'], 46, 64, -58), voice_grok=(['grok'], 46, 64, -58), crowd=(['crowd'], 44, 50, -56), scene=(['scenes'], 48, 70, -48),
+PACKS = dict(fight=(['hits', 'bodies', 'ui'], 56, 92, -62), place=(['place'], 40, 50, -52), voice=(['voices'], 46, 64, -58), voice_grok=(['grok'], 46, 64, -58), voice_calls=(['roster/call_*.wav'], 34, 64, -52), wear=(['wear'], 44, 72, -52), crowd=(['crowd'], 44, 50, -56), scene=(['scenes'], 48, 70, -48),
              music=(['music/fight_?.wav', 'music/tension.wav'], 48, 50, -66), score=(['music/menu.wav', 'music/victory.wav', 'music/hit_*.wav'], 64, 64, -62))      # layers that run together mask each other, so they need fewer bits
 LOOPS = {'furnace', 'rain', 'works', 'murmur', 'chant', 'chant_mako', 'chant_sable', 'menu', 'tension', 'fight_1', 'fight_2', 'fight_3', 'fight_4', 'fight_5', 'heart', 'gears'}
 SKIP = set()

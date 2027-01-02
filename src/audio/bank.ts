@@ -102,6 +102,54 @@ async function get(url: string, kind: 'json' | 'arrayBuffer'): Promise<BankIndex
   }
 }
 
+type Read = (file: SoundFile) => Promise<DecodedFile>
+
+function reader(base: string, mark: number, rate: number, small: boolean): Read {
+  const decoders: Record<string, OfflineAudioContext> = {}
+  let turn: Promise<AudioBuffer | void> = Promise.resolve()
+  const queue = (fn: () => Promise<AudioBuffer>) => (small ? (turn = turn.then(fn, fn)) : fn())
+  const decoder = (r: number) =>
+    (decoders[r] ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, r))
+  const decode = async (raw: ArrayBuffer, r: number) => {
+    const run = (data: ArrayBuffer) =>
+      new Promise<AudioBuffer>((ok, no) => {
+        const p = decoder(r).decodeAudioData(data, ok, no)
+        p?.then?.(ok, no)
+      })
+    try {
+      return await run(raw.slice(0))
+    } catch {
+      return run(toCaf(raw))
+    }
+  }
+  return async (f) => {
+    const raw = await get(`${base}${f.url}?v=${f.v}`, 'arrayBuffer'),
+      buffer = await queue(() =>
+        decode(raw, !small ? rate : /^(place|crowd|music|score|voice)/.test(f.name) ? 24000 : 32000),
+      )
+    const d = buffer.getChannelData(0),
+      n = Math.min(d.length, Math.round(0.14 * buffer.sampleRate))
+    let top = 0,
+      at = 0
+    for (let i = 0; i < n; i++)
+      if (Math.abs(d[i]) > top) {
+        top = Math.abs(d[i])
+        at = i
+      }
+    return {
+      v: f.v,
+      buffer: small && /^(place|crowd)/.test(f.name) ? narrow(buffer, decoder(buffer.sampleRate)) : buffer,
+      shift: top > 0.2 ? at / buffer.sampleRate - mark - 0.0005 : 0,
+    }
+  }
+}
+
+const takesOf = (slices: SoundSlice[], files: Bank['files']): Take[] =>
+  slices.map(([file, start, length, loop, word = length]) => {
+    const { buffer, shift } = files[file]
+    return { file, start: start + shift, length, loop: !!loop, word, buffer }
+  })
+
 export async function loadBank({
   base,
   also = null,
@@ -123,24 +171,8 @@ export async function loadBank({
     sounds: Bank['sounds'] = {},
     files: Bank['files'] = {},
     all = list.files.reduce((n, f) => n + f.bytes, 0),
-    decoders: Record<string, OfflineAudioContext> = {}
-  let done = 0,
-    turn: Promise<AudioBuffer | void> = Promise.resolve()
-  const queue = (fn: () => Promise<AudioBuffer>) => (small ? (turn = turn.then(fn, fn)) : fn())
-  const decoder = (r: number) =>
-    (decoders[r] ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, r))
-  const decode = async (raw: ArrayBuffer, r: number) => {
-    const run = (data: ArrayBuffer) =>
-      new Promise<AudioBuffer>((ok, no) => {
-        const p = decoder(r).decodeAudioData(data, ok, no)
-        p?.then?.(ok, no)
-      })
-    try {
-      return await run(raw.slice(0))
-    } catch {
-      return run(toCaf(raw))
-    }
-  }
+    read = reader(base, list.mark, rate, small)
+  let done = 0
   await Promise.all(
     list.files.map(async (f) => {
       const old = from?.files[f.name]
@@ -149,36 +181,50 @@ export async function loadBank({
         done += f.bytes
         return
       }
-      const raw = await get(`${base}${f.url}?v=${f.v}`, 'arrayBuffer'),
-        buffer = await queue(() =>
-          decode(raw, !small ? rate : /^(place|crowd|music|score|voice)/.test(f.name) ? 24000 : 32000),
-        )
-      const d = buffer.getChannelData(0),
-        n = Math.min(d.length, Math.round(0.14 * buffer.sampleRate))
-      let top = 0,
-        at = 0
-      for (let i = 0; i < n; i++)
-        if (Math.abs(d[i]) > top) {
-          top = Math.abs(d[i])
-          at = i
-        }
-      files[f.name] = {
-        v: f.v,
-        buffer: small && /^(place|crowd)/.test(f.name) ? narrow(buffer, decoder(buffer.sampleRate)) : buffer,
-        shift: top > 0.2 ? at / buffer.sampleRate - list.mark - 0.0005 : 0,
-      }
+      files[f.name] = await read(f)
       done += f.bytes
       onProgress(done / all)
     }),
   )
-  for (const [name, takes] of Object.entries(list.sounds)) {
-    sounds[name] = takes.map(([file, start, length, loop, word = length]) => {
-      const { buffer, shift } = files[file]
-      return { file, start: start + shift, length, loop: !!loop, word, buffer }
-    })
-  }
+  for (const [name, takes] of Object.entries(list.sounds)) sounds[name] = takesOf(takes, files)
   return { sounds, files }
 }
+
+export type Invite = (bank: Bank, kits: readonly string[]) => Promise<void>
+
+export function createCast(base: string, small = false, rate = 48000): Invite {
+  let index: Promise<{ list: BankIndex; read: Read }> | null = null,
+    guests: readonly string[] = []
+  const open = () =>
+    (index ||= get(base + 'cast.json', 'json')
+      .then((list) => ({ list, read: reader(base, list.mark, rate, small) }))
+      .catch((e: unknown) => {
+        index = null
+        throw e
+      }))
+  return async (bank, kits) => {
+    guests = kits
+    const { list, read } = await open(),
+      wanted = (name: string) => guests.some((kit) => name === `voice_${kit}1`),
+      soundsOf = (name: string) => Object.entries(list.sounds).filter(([, takes]) => takes[0][0] === name)
+    if (small)
+      for (const { name } of list.files)
+        if (bank.files[name] && !wanted(name)) {
+          for (const [sound] of soundsOf(name)) delete bank.sounds[sound]
+          delete bank.files[name]
+        }
+    await Promise.all(
+      list.files.map(async (f) => {
+        if (!wanted(f.name) || bank.files[f.name]) return
+        const file = await read(f)
+        if (!wanted(f.name)) return
+        bank.files[f.name] = file
+        for (const [sound, takes] of soundsOf(f.name)) bank.sounds[sound] = takesOf(takes, bank.files)
+      }),
+    )
+  }
+}
+
 export function together(a: BankIndex, b: BankIndex | null): BankIndex {
   if (!b) return a
   const files = [...a.files.filter((f) => !b.without?.includes(f.name)), ...b.files],

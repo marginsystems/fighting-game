@@ -5,7 +5,7 @@ import type { TapeData } from '../../src/game/replay.ts'
 import type { Match } from '../../src/sim/match.ts'
 import { finite, isList, isRecord } from '../../src/data.ts'
 import { readTape } from '../../src/game/replay.ts'
-import { load } from '../../src/audio/index.ts'
+import { host, load } from '../../src/audio/index.ts'
 import { createMixer, type Mixer } from '../../src/audio/mixer.ts'
 import { createStageSound, type StageSound } from '../../src/audio/conductor.ts'
 import { createEvents } from '../../src/events.ts'
@@ -90,34 +90,36 @@ export async function renderMatch(
     tape = isRecord(played) && 'keys' in played ? readTape(played).data : null,
     trial = !tape && played ? recording(played) : null,
     rows = trial?.input,
-    who = tape?.who || trial?.cast || cast,
-    buffer = await renderSound(
-      seconds,
-      (show) => {
-        const events = createEvents(),
-          n = typeof seed === 'number' ? seed : 1,
-          brains = [createAI(n * 2 + 1), createAI(n * 2 + 2)]
-        let t = 0,
-          k = 0
-        const read = (i: number, m: Match) => {
-          if (!rows) return brains[i].read(m.f[i], m.f[1 - i], m)
-          const row = rows[Math.min(k, rows.length - 1)] || [0, 0]
-          if (i) k++
-          return row[i] || 0
-        }
-        if (log) events.tape(true)
-        events.on('*', (e, name) => show.hear(name, e, t))
-        if (beds) show.start(0)
-        const game = silentGame({ who, events, read, tape, audio: { slow: (k) => show.slow(k, t) } })
-        while (t < seconds) {
-          t += 1 / 60
-          if (log) events.at(t)
-          game.tick(1 / 60)
-          show.update(game.match, t, game.stage)
-        }
-        if (log) for (const event of events.log) log.push(event)
-      },
-      { seed: typeof seed === 'number' ? seed : 7, ...opt },
-    )
+    who = tape?.who || trial?.cast || cast
+  bank ||= await load({ small: false })
+  await host(bank, who).catch((e: unknown) => console.warn('own voices missing, the family ones are used', e))
+  const buffer = await renderSound(
+    seconds,
+    (show) => {
+      const events = createEvents(),
+        n = typeof seed === 'number' ? seed : 1,
+        brains = [createAI(n * 2 + 1), createAI(n * 2 + 2)]
+      let t = 0,
+        k = 0
+      const read = (i: number, m: Match) => {
+        if (!rows) return brains[i].read(m.f[i], m.f[1 - i], m)
+        const row = rows[Math.min(k, rows.length - 1)] || [0, 0]
+        if (i) k++
+        return row[i] || 0
+      }
+      if (log) events.tape(true)
+      events.on('*', (e, name) => show.hear(name, e, t))
+      if (beds) show.start(0)
+      const game = silentGame({ who, events, read, tape, audio: { slow: (k) => show.slow(k, t) } })
+      while (t < seconds) {
+        t += 1 / 60
+        if (log) events.at(t)
+        game.tick(1 / 60)
+        show.update(game.match, t, game.stage)
+      }
+      if (log) for (const event of events.log) log.push(event)
+    },
+    { seed: typeof seed === 'number' ? seed : 7, ...opt },
+  )
   return wav ? toWav(buffer) : buffer
 }

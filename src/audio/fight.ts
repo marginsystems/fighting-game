@@ -4,13 +4,13 @@ import { clamp } from '../math.ts'
 import type { AudioEvents, Handlers } from './contracts.ts'
 import type { Desk, Handle } from './mixer.ts'
 import type { SoundStage } from './place.ts'
-import { HARD, DUCK, WEAR, soundOf, water } from './impacts.ts'
+import { HARD, DUCK, soundOf, water } from './impacts.ts'
+import { accent, meet, outfit, partOf, type Outfit } from './wear.ts'
 import type { Move, Shot } from '../sim/types.ts'
-import { FIGHTERS } from '../sim/moves.ts'
+import { CINEMA, FIGHTERS } from '../sim/moves.ts'
 import { activeStage, arenaOnly } from '../stage/choice.ts'
 import { outdoors } from './place.ts'
 import { seerSwing, seerCaught, seerHit } from './seer.ts'
-import { isMachine } from './machine.ts'
 
 const F = 1 / 60,
   PEAK = { whoosh_light: 0.092, whoosh_heavy: 0.162, whoosh_huge: 0.295, blade_air: 0.088, chain_air: 0.17 }
@@ -41,7 +41,6 @@ interface Flying {
 }
 type Contact = AudioEvents['hit'] | AudioEvents['block']
 type Impact = Contact | AudioEvents['parry']
-const stepsOfCombo: Record<number, number> = { 2: 0, 3: 1, 5: 2, 8: 3 }
 const menuSounds: Record<string, string> = {
   move: 'ui_move',
   pick: 'ui_ok',
@@ -90,6 +89,8 @@ export interface Fight {
   lay: () => void
   cast: string[]
   kits: string[]
+  worn: (side: number) => Outfit
+  foot: (side: number) => string
   pan: (x?: number) => number
   health: number[]
   at: (side: number) => number
@@ -99,17 +100,20 @@ export interface Fight {
 export function createFight(M: Desk): Fight {
   const cast = ['mako', 'sable'],
     kits = ['', ''],
-    worn = (i: number) => (isMachine(kits[i]) ? WEAR.grok : WEAR[cast[i]]),
+    worn = (i: number) => outfit(kits[i], cast[i], suited),
     swings: (Swing | null)[] = [null, null],
     feet: Foot[] = [0, 1].map(() => ({ x: null, cycle: 0, last: 0, walking: false })),
     threw = ['', ''],
     flying = new Map<number, Flying>(),
     burning: (Handle | null)[][] = [[], []]
-  let centre = 0
+  let centre = 0,
+    suited = false,
+    open = false
   const health = [1, 1]
   let plate: string
   const lay = () => {
-    plate = outdoors(M) || arenaOnly(activeStage() ?? 'foundry') ? 'debris' : 'steel'
+    open = outdoors(M)
+    plate = open || arenaOnly(activeStage() ?? 'foundry') ? 'debris' : 'steel'
   }
   lay()
   const pan = (x = 0) => clamp((x - centre) / 3.1, -1, 1) * 0.55,
@@ -120,40 +124,7 @@ export function createFight(M: Desk): Fight {
       if (!but.includes(g)) M.duck(g, g === 'music' ? db * 0.55 : db, t, hold, home)
   }
 
-  function accent(e: AudioEvents['hit'], t: number, by: string, p: number) {
-    if (e.dead || e.armor || e.scene || e.opener) return
-    if (e.punish) {
-      M.play('snap', { at: t + 0.018, db: -5, rate: 1.12, high: 180, pan: p, last: 0.32, fall: 0.09 })
-      M.play('steel', { at: t + 0.084, db: -5, rate: 0.71, pan: p })
-    } else if (e.counter) {
-      M.play('tech', { at: t, db: e.kind === 'light' ? -6 : -4, rate: 0.72 * near(0.04), pan: p })
-    } else {
-      const step = stepsOfCombo[e.combo]
-      if (step === undefined || !by || (by === 'sable' && e.move === 'shot') || fiery(e) || electric(e)) return
-      if (by === 'ranger') {
-        M.play('sparks', {
-          at: t + 0.035,
-          db: -9 + step,
-          rate: 1.12 * 2 ** ([0, 3, 7, 12][step] / 12),
-          high: 1250,
-          pan: p,
-          last: 0.23,
-          fall: 0.09,
-        })
-        return
-      }
-      const blade = by === 'sable'
-      M.play(blade ? 'blade_stop' : 'latch', {
-        at: t + 0.035,
-        db: (blade ? -4 : -8) + step,
-        pan: p,
-        rate: (blade ? 0.92 : 0.8) * 2 ** ([0, 3, 7, 12][step] / 12),
-        high: 320,
-        last: 0.28,
-        fall: 0.08,
-      })
-    }
-  }
+  const foot = (i: number) => (open ? worn(i).stone : worn(i).foot)
 
   const until = (m: Move, frame: number) => {
     let f = 0,
@@ -336,13 +307,13 @@ export function createFight(M: Desk): Fight {
           at,
           from: skip,
           db: (i ? -3 : 0) + (move.special ? 1 : 0),
-          rate: WEAR[who].deep * near(0.05),
+          rate: worn(side).deep * near(0.05),
           pan: pan(s.x),
           group: 'hits',
           rise: skip ? 0.012 : 0,
         }),
       )
-      if (who === 'sable' && (move.special || move.super))
+      if (worn(side).air === 'blade_air' && (move.special || move.super))
         s.list.push(M.play('blade_air', { at: at + 0.02, db: -3, rate: near(0.06), pan: pan(s.x) }))
       if (who === 'mako' && move.hits.length > 3) {
         const pin = M.play('steel', {
@@ -353,7 +324,7 @@ export function createFight(M: Desk): Fight {
         })
         if (pin) pin.own = true
         s.list.push(pin)
-      } else if (who === 'mako' && h.kind !== 'lash' && (big || move.special))
+      } else if (worn(side).air === 'chain_air' && h.kind !== 'lash' && (big || move.special))
         s.list.push(M.play('chain_air', { at, db: -9, rate: near(0.06) * 0.92, pan: pan(s.x) }))
     })
   }
@@ -412,7 +383,7 @@ export function createFight(M: Desk): Fight {
           if (!i || s.look === 'arrow') gather(e.side, t, current, m, s, i ? until(m, m.shots[i - 1].at + 3) * F : 0)
         })
       if (m?.step && t)
-        M.play(worn(e.side).foot, {
+        M.play(foot(e.side), {
           at: t + Math.max(0, (m.hits[0]?.from ?? 6) - 4) * F,
           db: -2,
           rate: near(0.05),
@@ -449,10 +420,10 @@ export function createFight(M: Desk): Fight {
     hit(e, t) {
       const kind = HARD[e.kind] === undefined ? 'solid' : e.kind,
         h = HARD[kind],
-        who = cast[e.side],
         by = cast[e.by],
         w = worn(e.side),
         p = pan(e.x),
+        touch = { at: t, pan: p, near },
         extra = e.counter ? 1.5 : 0
       quiet(e.side, t)
       const s = swings[e.by],
@@ -463,20 +434,23 @@ export function createFight(M: Desk): Fight {
       const size = e.dmg ? Math.max(-2.5, Math.min(1.5, (e.dmg - [30, 58, 96, 120][h]) / 40)) : 0
       M.play(`blow_${kind}`, {
         at: t,
-        db: [-0.8, 0.6, 0, 0][h] + size + extra - (e.armor ? 3 : 0),
-        rate: near(0.045) * (who === 'mako' ? 0.96 : 1.03),
+        db: [-0.8, 0.6, 0, 0][h] + size + extra - (e.armor ? 3 : 0) + w.flesh[partOf(e.level)].db,
+        low: w.flesh[partOf(e.level)].low,
+        rate: near(0.045) * w.mass,
         pan: p,
       })
-      M.play(e.level === 'high' ? w.high : e.level === 'low' ? w.low : w.mid, {
-        at: t,
-        db: [-3, -4, -6, -8][h],
-        rate: near(0.07),
-        pan: p,
-      })
+      meet(M, w, e.level, h, touch)
       if (h >= 2 && by && !fire && !bolt)
         M.play(worn(e.by).tool, { at: t + 0.002, db: -10, rate: near(0.08) * 0.9, pan: p })
       if (e.armor) M.play('steel', { at: t, db: -2, rate: 0.8 * near(0.05), pan: p })
-      accent(e, t, by, p)
+      if (!e.dead && !e.armor && !e.scene && !e.opener)
+        accent(
+          M,
+          worn(e.by),
+          e,
+          !!by && !fire && !bolt && !(e.move === 'shot' && worn(e.by).air === 'blade_air'),
+          touch,
+        )
       if (s?.kit === 'grok') seerHit(M, e, s.id, t, p)
       if (e.dead && !e.scene)
         M.play('blow_crush', { at: t, db: h === 3 ? -5 : -1.5, rate: 0.86 * near(0.03), pan: p * 0.5 })
@@ -485,7 +459,8 @@ export function createFight(M: Desk): Fight {
       else if (fire) {
         M.play('flare', { at: t, db: e.hot ? 1 : -1, rate: (e.hot ? 0.74 : 0.86) * near(0.04), pan: p })
         M.play('blaze', { at: t + 0.02, db: e.hot ? -3 : -6, rate: 0.92 * near(0.05), pan: p, last: 0.95, fall: 0.5 })
-      } else if (e.move === 'shot' && by === 'sable') M.play('blade_stop', { at: t, db: -4, rate: near(0.05), pan: p })
+      } else if (e.move === 'shot' && worn(e.by).air === 'blade_air')
+        M.play('blade_stop', { at: t, db: -4, rate: near(0.05), pan: p })
       if (e.stone) {
         M.play('wall', { at: t, db: -7, rate: 1.3 * near(0.05), pan: p })
         M.play('debris', { at: t + 0.05, db: -2, rate: 1.1 * near(0.08), pan: p, group: 'body' })
@@ -510,7 +485,7 @@ export function createFight(M: Desk): Fight {
       M.play(h >= 2 ? 'block_heavy' : 'block_light', {
         at: t,
         db: h === 3 ? 1.5 : 0,
-        rate: near(0.05) * (cast[e.side] === 'mako' ? 0.92 : 1.06),
+        rate: near(0.05) * w.mass ** 2,
         pan: p,
       })
       M.play(w.guard, { at: t, db: -5, rate: near(0.08), pan: p })
@@ -528,17 +503,17 @@ export function createFight(M: Desk): Fight {
       const w = worn(e.side),
         p = pan(e.x)
       M.play('scuff', { at: t, db: 2, rate: w.deep * near(0.08), pan: p, group: 'body' })
-      M.play(w.foot, { at: t + 0.015, db: 1, rate: near(0.05), pan: p, group: 'body' })
+      M.play(foot(e.side), { at: t + 0.015, db: 1, rate: near(0.05), pan: p, group: 'body' })
       M.play('move', { at: t + 0.02, db: 0, rate: w.deep * near(0.08), pan: p, group: 'body' })
       M.play('whoosh_light', { at: t + 0.02, db: -5, rate: 0.8 * w.deep * near(0.06), pan: p, to: p + e.dir * 0.2 })
-      M.play(w.foot, { at: t + 0.23, db: -1, rate: near(0.05), pan: p + e.dir * 0.15, group: 'body' })
+      M.play(foot(e.side), { at: t + 0.23, db: -1, rate: near(0.05), pan: p + e.dir * 0.15, group: 'body' })
     },
     jump(e, t) {
       const w = worn(e.side)
       M.play(w.jump, { at: t, db: -8, rate: near(0.05), pan: pan(e.x), group: 'body' })
       M.play('whoosh_light', { at: t + 0.03, db: -11, rate: 0.74 * w.deep, pan: pan(e.x) })
       if (e.wall) {
-        M.play(w.foot, { at: t, db: 5, rate: 1.05, pan: pan(e.x) })
+        M.play(foot(e.side), { at: t, db: 5, rate: 1.05, pan: pan(e.x) })
         M.play('steel', { at: t, db: -9, rate: 0.7 * near(0.05), pan: pan(e.x) })
       }
     },
@@ -548,7 +523,7 @@ export function createFight(M: Desk): Fight {
       if (e.fall) {
         M.play('fall', {
           at: t,
-          db: (cast[e.side] === 'mako' ? -3 : -5) + (health[e.side] <= 0 ? 4 : 0),
+          db: (w.mass < 1 ? -3 : -5) + (health[e.side] <= 0 ? 4 : 0),
           rate: w.deep * near(0.05),
           pan: p,
           group: 'body',
@@ -562,7 +537,7 @@ export function createFight(M: Desk): Fight {
         pan: p,
         group: 'body',
       })
-      if (w.tool === 'steel') M.play('chain', { at: t + 0.03, db: -10, rate: near(0.08), pan: p, group: 'body' })
+      if (w.loose === 'chain') M.play('chain', { at: t + 0.03, db: -10, rate: near(0.08), pan: p, group: 'body' })
     },
     slam(e, t: number) {
       const p = pan(e.x) * 0.7,
@@ -727,7 +702,7 @@ export function createFight(M: Desk): Fight {
       }
       M.play('flare', { at: t, db: -3, rate: 1.36 * near(0.04), pan: p, last: 0.5, fall: 0.25 })
       M.play('sparks', { at: t, db: -9, rate: 1.2 * near(0.05), pan: p, high: 900, last: 0.3, fall: 0.15 })
-      M.play(worn(e.side).foot, { at: t + 0.01, db: 0, rate: near(0.05), pan: p, group: 'body' })
+      M.play(foot(e.side), { at: t + 0.01, db: 0, rate: near(0.05), pan: p, group: 'body' })
     },
     mark(e, t) {
       const p = pan(swings[e.side]?.x ?? e.x)
@@ -900,6 +875,7 @@ export function createFight(M: Desk): Fight {
 
   function steps(m: Match, t: number, stage?: SoundStage) {
     centre += ((m.f[0].x + m.f[1].x) / 2 - centre) * 0.2
+    suited = m.scenes !== CINEMA
     fly(m, t)
     m.f.forEach((f, i) => {
       cast[i] = soundOf(f)
@@ -916,7 +892,7 @@ export function createFight(M: Desk): Fight {
           s.last = n
           const p = pan(f.x),
             wet = water(stage, f.x)
-          M.play(w.foot, {
+          M.play(foot(i), {
             at: t,
             db: w.stepDb - (fwd ? 0 : 1.5) - (n % 2 ? 0 : 0.8),
             rate: near(0.05),
@@ -925,9 +901,9 @@ export function createFight(M: Desk): Fight {
           })
           if (wet) M.play('splash', { at: t, db: wet * 9 - 9, rate: w.deep * near(0.08), pan: p, group: 'body' })
           if (M.r() < 0.3)
-            M.play(f.who === 'mako' ? 'chain' : 'move', {
+            M.play(w.loose, {
               at: t + 0.05,
-              db: f.who === 'mako' ? -13 : -5,
+              db: w.looseDb,
               rate: near(0.1),
               pan: p,
               group: 'body',
@@ -942,7 +918,7 @@ export function createFight(M: Desk): Fight {
         const p = pan(f.x)
         M.play('move', { at: t + 0.05, db: 3, rate: w.deep * 0.9, pan: p, group: 'body' })
         M.play('scuff', { at: t + 0.12, db: 0, rate: w.deep, pan: p, group: 'body' })
-        M.play(w.foot, { at: t + 0.3, db: 0, pan: p, group: 'body' })
+        M.play(foot(i), { at: t + 0.3, db: 0, pan: p, group: 'body' })
       }
       s.x = f.x
       s.state = f.state
@@ -954,6 +930,8 @@ export function createFight(M: Desk): Fight {
     lay,
     cast,
     kits,
+    worn,
+    foot,
     pan,
     health,
     at: (side: number) => pan(feet[side].x ?? (side ? 1 : -1)),

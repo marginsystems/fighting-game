@@ -8,66 +8,6 @@ interface Performer {
   d?: Pick<Kit, 'presentation'>
 }
 
-interface Materials {
-  high: string
-  mid: string
-  low: string
-  guard: string
-  foot: string
-  jump: string
-  land: string
-  landDb: number
-  tool: string
-  step: [number, number]
-  deep: number
-  stepDb: number
-}
-
-export const WEAR: Record<string, Materials> = {
-  ranger: {
-    high: 'skin',
-    mid: 'cloth',
-    low: 'leather',
-    guard: 'leather',
-    foot: 'step_sable',
-    jump: 'jump_sable',
-    land: 'land_light',
-    landDb: -1,
-    tool: 'leather',
-    step: [30, 32],
-    deep: 1.13,
-    stepDb: -1,
-  },
-  mako: {
-    high: 'skin',
-    mid: 'skin',
-    low: 'cloth',
-    guard: 'steel',
-    foot: 'step_mako',
-    jump: 'jump_mako',
-    land: 'land_heavy',
-    landDb: -7,
-    tool: 'steel',
-    step: [40, 42],
-    deep: 0.94,
-    stepDb: 0,
-  },
-  sable: {
-    high: 'skin',
-    mid: 'cloth',
-    low: 'leather',
-    guard: 'leather',
-    foot: 'step_sable',
-    jump: 'jump_sable',
-    land: 'land_light',
-    landDb: 0,
-    tool: 'leather',
-    step: [30, 32],
-    deep: 1.05,
-    stepDb: 0,
-  },
-}
-WEAR.grok = { ...WEAR.mako, high: 'steel', mid: 'steel', low: 'steel', step: [24, 24], deep: 1.02, stepDb: -2 }
 export const soundOf = (f: Performer): string =>
   f.kit === 'ranger' || f.presentation === 'ranger' || f.d?.presentation === 'ranger' ? 'ranger' : f.who || ''
 export const HARD = { light: 0, lash: 1, solid: 1, heavy: 2, crush: 3 }

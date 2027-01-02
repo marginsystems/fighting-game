@@ -9,6 +9,6 @@ You make everything one hears: `src/audio/`, `public/audio/`, `tools/audio/`, wi
 - **Music:** our own, percussion-led, dark, physical, modern; menu, a fight piece in layers that rise with the match, hits for knock-out and finisher, one short victory piece. Seamless loops.
 - **Slow motion** bends the world down in pitch and dulls it; hit stop holds the breath; supers and finishers have their own designed sound on the named cues.
 - **Mix:** groups (hits, voices, crowd, place, music) with separate volumes, ducking, a limiter, nothing ever distorts, pleasant on small laptop speakers and phones and deep on headphones. Left and right follow the fight.
-- Under 8 MB, a format every current browser plays (Safari on phones too), decoded behind the loading picture, no hitch during a fight. Silent until the first key, click or touch; quiet when the player leaves the page; `?muted` stays silent.
+- Under 8.5 MB for the first load (a fighter's own voice comes later, about 100 KB), a format every current browser plays (Safari on phones too), decoded behind the loading picture, no hitch during a fight. Silent until the first key, click or touch; quiet when the player leaves the page; `?muted` stays silent.
 - You cannot hear, so measure like an engineer: spectrograms (look at them), loudness in LUFS, peaks, attack, decay, similarity between variations, loop seams. Check every file for clicks, noise, clipping and thin sound.
 - **Check** in `dev/audio.html` with every sound on a key, plus `renderMatch(seed or replay) -> wav` in step with the pictures, for the trailer.

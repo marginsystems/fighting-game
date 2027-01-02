@@ -47,12 +47,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - Blows and bodies: turns what happens in the match into layered sound. Every call takes the time `t`, so a film renders exactly like a live fight.
 - `F`: where each swing is loudest
-- `WEAR`: what a blow meets at each height, and what they strike and step with
 - `soundOf`: The mage shares a rules style with Sable, but has her own sound identity.
 - `DUCK`: how far each group steps back for a blow, and for how long (seconds of hold, seconds to come back)
 - `water`: how wet the floor is under the feet, 0 to 1. The stage lays its pools as [x, z, half its width, half its depth], in metres, and the steel around them is damp
 - `createFight.cast`: what Bram tears out of the floor
-- `createFight.accent`: Leave the first transient clear. Sable's blade skips up, Mako's ratchet locks.
 - `createFight.until`: steps until a move reaches a frame. Hot moves play parts of the clip faster, a super draws breath first
 
 ### A ball of fire: gas that is lit and roars. No steel in any of it
@@ -266,3 +264,21 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `HORIZON`: the sounds of EVENT HORIZON, made from existing ones. Each of the first five blows has a chime one step higher and is a little louder than the one before. The loudest 400 ms measure -11.7 dB, FURNACE -11.4 and THOUSAND CUTS -11.3.
 - `horizonSounds`: chime, glass and rumble are the bell, the debris, the boom and the quake, pitched and filtered.
 - The announcer has no line for this finisher. With the classic bodies the scene of FURNACE is shown instead, so `createScene` and `createVoice` treat it as FURNACE there.
+
+## `src/audio/wear.ts`
+
+- `WEAR`: what each fighter wears, as it sounds: what a blow meets at head, body and legs, what guards, steps, lands and rattles. Grok was the example: a blow on him rings on steel, so you hear whom you hit. Now Mako answers in thick rubber under a hard mask, Flint in composite armour, Bram on bare skin, Vesper in a padded flight jacket, Wren in wound cotton, Dawn Mage in satin. The sounds come from `tools/audio/wear.py`.
+- `big`: a hard blow is not a louder small one. It has takes of its own, deeper and longer.
+- `giant`: the free Mako fights bare-chested. Only the recorded one wears the suit (`suited`).
+- `flesh`: armour swallows part of the blow on the body below it, so plates take some highs out of `blow_*`.
+- `outfit`: by kit and not by family. Flint and Bram move like Mako, Vesper, Wren and Dawn Mage like Sable, and for a long time they also sounded like them. The family is the answer until the first frame tells the kit.
+- `edge`: the bright ring that everybody liked on Grok from the first day. It is as loud as it was, and his hollow body comes in under it.
+- `createCrowd.update.ahead`: by kit. `chant_mako` and `chant_sable` shout those two names, so the crowd must not use them for Flint or Wren; everybody without a chant of their own gets "Hey!".
+- `accent`: leave the first transient clear. The accent of a combo comes 35 ms later and climbs with the count.
+- Measured: normal takes at -14.5 to -15.5 LUFS, heavy ones at -10.5 to -11.5, no peak over -1 dB. Two takes of one family differ by at least 2 dB, 4 to 8 dB on average. An audio model (CLAP) that did not know the files put 102 of 112 takes next to another take of the same family.
+
+## Voices that come with their fighter
+
+- `createCast`: `public/audio/cast.json` lists one file for each of Flint, Bram, Vesper, Wren and Dawn Mage, about 100 KB each. It is fetched when that fighter plays. Until it is there they borrow the cries of their family, and a phone lets go of a voice when its fighter leaves, because unpacked sound is what makes the page large.
+- `call_<kit>`, `call_<kit>wins`: the announcer used to call Mako the winner when Flint or Bram won, and Sable when it was Vesper or Wren. The lines are in `voice_calls1.webm`, made by `tools/audio/roster.py` with the same voice as the others. A speech recognizer wrote each of them down correctly.
+- `idOf`: the versus picture says Dawn Mage, the sounds are filed under `ranger`.

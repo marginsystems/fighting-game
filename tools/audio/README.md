@@ -12,6 +12,8 @@ python check.py hits --like --sheet work/hits.png                          numbe
 python pack.py                                                             public/audio/*.webm and bank.json
 python shrine.py                                                           the Shrine: place_shrine*.webm and shrine.json, read on top of bank.json
 python grok.py                                                             the announcer's lines for Grok: voice_grok1.webm, added to bank.json
+python wear.py                                                             what each fighter wears when a blow meets it: wear1.webm, added to bank.json
+python roster.py                                                           voices of Flint, Bram, Vesper, Wren and Dawn Mage (cast.json) and the announcer's lines for them (voice_calls1.webm, added to bank.json)
 python sources.py > ../../public/audio/CREDITS.md                          who recorded what
 node render.ts work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
 python mixcheck.py work/match.wav                                          loudness and peaks of the mix, also as a small speaker plays it

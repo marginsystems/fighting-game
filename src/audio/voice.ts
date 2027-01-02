@@ -11,6 +11,7 @@ interface Line {
 interface Win {
   side: number
   who: string
+  line: string
   t: number
   at: number
   name: Handle | null
@@ -69,6 +70,11 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     mute = false,
     crown = false,
     classic = false
+  const spoken = (kit: string, family: string, kind: string) => {
+    const names = [kit, family, 'sable'].filter(Boolean).map((who) => `${who}_${kind}`)
+    return names.find((name) => M.has(name)) ?? names[0]
+  }
+  const same = () => (fight.kits[0] || fight.cast[0]) === (fight.kits[1] || fight.cast[1])
   function cry(
     side: number,
     kind: string,
@@ -76,9 +82,7 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     { db = 0, odds = 1, rank = 1, wait = 0, still = 0.12, low = 0 }: Cry = {},
   ) {
     if (M.r() > odds) return null
-    const own = `${fight.cast[side]}_${kind}`,
-      fallback = `sable_${kind}`,
-      name = M.has(own) ? own : M.has(fallback) ? fallback : own,
+    const name = spoken(fight.kits[side], fight.cast[side], kind),
       machine = isMachine(fight.kits[side])
     if (!machine && !M.has(name)) return null
     const old = now[side],
@@ -100,7 +104,7 @@ export function createVoice(M: Desk, fight: Fight): Voice {
       group: 'voice',
       db,
       low,
-      rate: (0.97 + M.r() * 0.06) * (side && fight.cast[0] === fight.cast[1] ? 0.93 : 1),
+      rate: (0.97 + M.r() * 0.06) * (side && same() ? 0.93 : 1),
       pan: fight.at(side),
     })
     if (!h) return null
@@ -162,7 +166,7 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     },
     posed(t: number) {
       if (!end) return
-      const { side, who, name, t: began } = end
+      const { side, who, line, name, t: began } = end
       let at = end.at
       end = null
       hush(side, t)
@@ -171,7 +175,7 @@ export function createVoice(M: Desk, fight: Fight): Voice {
         said = said.filter((l) => l.h !== name)
         if (desk?.h === name) desk = null
         at = 3
-        announce(`${who}wins`, began, { wait: 0.3 + at })
+        announce(line, began, { wait: 0.3 + at })
       }
       cry(side, 'win', began, { wait: Math.max(2.1 + at, who === 'sable' ? 3.2 : who === 'mako' ? 4.1 : 0), rank: 2 })
     },
@@ -254,10 +258,12 @@ export function createVoice(M: Desk, fight: Fight): Voice {
           })
           break
         case 'win': {
-          const who = isMachine(fight.kits[e.side]) ? fight.kits[e.side] : fight.cast[e.side],
+          const own = fight.kits[e.side],
+            who = isMachine(own) ? own : fight.cast[e.side],
+            line = `${own || who}wins`,
             at = e.perfect ? 1.5 : 0
           if (e.perfect) call(M.has('call_untouched') ? 'untouched' : 'perfect', t, { wait: 0.2 })
-          end = { side: e.side, who, t, at, name: call(`${who}wins`, t, { wait: 0.3 + at }) }
+          end = { side: e.side, who, line, t, at, name: call(line, t, { wait: 0.3 + at }) }
           cry(e.side, 'win', t, { wait: 2.1 + at, rank: 2 })
           break
         }

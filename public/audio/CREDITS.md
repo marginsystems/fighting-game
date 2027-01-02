@@ -4,7 +4,7 @@ Everything one hears is built by the scripts in `tools/audio/`: recordings are c
 
 | By | Recordings | Licence |
 | --- | --- | --- |
-| ElevenLabs | the waterfall, the water wheel, birds, leaves, the temple bell and the footsteps on stone in the Shrine, generated from the descriptions in `tools/audio/shrine.py` | generated for this game |
+| ElevenLabs | the waterfall, the water wheel, birds, leaves, the temple bell and the footsteps on stone in the Shrine, generated from the descriptions in `tools/audio/shrine.py`; what the fighters wear when they are hit and the steps in it, from `tools/audio/wear.py`; the grunts and shouts of Flint, Bram, Vesper, Wren and Dawn Mage, from `tools/audio/roster.py` | generated for this game |
 | Qwen team | every spoken word, the names the crowd calls and some cries of Sable: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), voices designed from a written description, nobody was cloned | Apache 2.0 |
 | Masanori Morise | [WORLD](https://github.com/mmorise/World), takes a voice apart and builds it again | modified BSD |
 | Karoryfer Samples | [karoryfer.big-rusty-drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums), instrument samples | CC0 |

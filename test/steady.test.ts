@@ -91,7 +91,7 @@ test('Grok sounds like a machine and nobody calls him Mako', () => {
   show.update(m, 1)
   M.played.length = 0
   show.hear('hit', impact({ kind: 'heavy', level: 'mid' }), 2)
-  assert.ok(M.played.includes('steel') && M.played.includes('sparks'), M.played.join())
+  for (const n of ['hull_big', 'steel', 'sparks']) assert.ok(M.played.includes(n), M.played.join())
   show.hear('win', { side: 1, perfect: false }, 10)
   assert.ok(!M.played.some((n) => n.startsWith('mako_') || n === 'call_makowins'), M.played.join())
   assert.ok(M.played.includes('crane'))
@@ -113,9 +113,9 @@ test('scenes against Grok tear steel and spill no blood', () => {
   }
   const flesh = heard('mako'),
     steel = heard('grok')
-  assert.ok(flesh.includes('gore') && flesh.includes('splash') && flesh.includes('skin'), flesh.join())
-  assert.ok(!steel.some((n) => n === 'gore' || n === 'splash' || n === 'skin'), steel.join())
-  assert.ok(steel.includes('steel') && steel.includes('debris'), steel.join())
+  assert.ok(flesh.includes('gore') && flesh.includes('splash') && flesh.includes('rubber_big'), flesh.join())
+  assert.ok(!steel.some((n) => n === 'gore' || n === 'splash' || n === 'rubber_big'), steel.join())
+  assert.ok(steel.includes('hull_big') && steel.includes('debris'), steel.join())
 })
 
 test('the small black hole of the victory opens over the hand and is gone when the fist closes', () => {

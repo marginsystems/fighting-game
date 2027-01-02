@@ -4,8 +4,8 @@ import type { StageSound } from './conductor.ts'
 import type { Recording, RecordOptions, OutputOptions } from './record.ts'
 import type { Match } from '../sim/match.ts'
 import type { SoundStage } from './place.ts'
-import type { Bank } from './bank.ts'
-import { loadBank } from './bank.ts'
+import type { Bank, Invite } from './bank.ts'
+import { createCast, loadBank } from './bank.ts'
 import { createMixer } from './mixer.ts'
 import { createStageSound } from './conductor.ts'
 import { createMenus } from './menus.ts'
@@ -30,6 +30,7 @@ export const load = ({ small = touched(), onProgress }: LoadOptions = {}): BankL
   }))
   return mine
 }
+export const host = (bank: Bank, kits: readonly string[]): Promise<void> => createCast(HOME())(bank, kits)
 const other = (arena: string, small = touched()) => {
   const next = listOf(arena),
     was = held[Number(small)]
@@ -84,7 +85,18 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     building = false,
     still = false,
     off: ReturnType<typeof setTimeout> | undefined,
-    film: Recording | null = null
+    film: Recording | null = null,
+    invite: Invite | null = null,
+    guests = '',
+    hosted: Bank | null = null
+  const welcome = (kits: readonly string[]) => {
+    const key = kits.join()
+    if (!M || !key || (key === guests && M.bank === hosted)) return
+    guests = key
+    hosted = M.bank
+    invite ||= createCast(HOME(), touched())
+    invite(hosted, kits).catch((e: unknown) => console.warn('these fighters keep the voices they had', e))
+  }
   const fetchAll = (): BankLoad => {
       const mine: BankLoad = (bank ||= load().catch((e) => {
         if (bank === mine) bank = null
@@ -229,6 +241,7 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     },
     update(match, real, stage) {
       fed = performance.now()
+      if (match) welcome(match.f.map((f) => f.kit))
       if (show && ctx?.state === 'running') live((s, t) => s.update(match, t, stage))
       if (film) {
         film.t += real || 0
@@ -271,7 +284,10 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     },
     async record(o) {
       const { createRecord } = await import('./record.ts')
-      const f = createRecord(await load({ small: false }), o)
+      const whole = await load({ small: false }),
+        kits = window.game?.current?.f.map((f) => f.kit) ?? []
+      await host(whole, kits).catch(() => {})
+      const f = createRecord(whole, o)
       f.show.start(0)
       if (wish.song !== undefined) f.show.song(wish.song, 0)
       f.show.update(window.game?.current ?? null, 0, window.world?.stage)
@@ -307,6 +323,7 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     ctx?.suspend()?.catch(() => {})
   })
   const menus = createMenus(globalThis.document?.getElementById('ui'), (what, d) => {
+    if (what === 'versus') welcome(d?.names ?? [])
     if (show && ctx?.state === 'running') live((s, t) => s.menu(what, d, t))
     tape((s, t) => s.menu(what, d, t))
   })

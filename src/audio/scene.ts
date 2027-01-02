@@ -6,7 +6,8 @@ import type { Fight } from './fight.ts'
 import type { Voice } from './voice.ts'
 import { CINEMA } from '../sim/moves.ts'
 import { HORIZON, horizonSounds } from './horizon.ts'
-import { isMachine, wreck, wrecks } from './machine.ts'
+import { wreck, wrecks } from './machine.ts'
+import { partOf } from './wear.ts'
 
 interface Effect extends Pick<PlayOptions, 'db' | 'rate' | 'last' | 'from' | 'low'> {
   time?: number
@@ -580,6 +581,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
     count: Record<string, number> = {},
     queue: Delayed[] = [],
     pose = '',
+    winner = 0,
     last: [string, number, Effect?] = ['', -1]
   const AROUND = ['music', 'crowd', 'place', 'body', 'cue'],
     back = (t: number, db: number, hold: number, home: number) => {
@@ -594,6 +596,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
     stopped = false
     for (const g of AROUND) M.free(g, t, home)
   }
+  const poser = () => (pose.startsWith('win_') ? winner : Math.max(0, fight.cast.indexOf(pose.split('_')[1])))
   const recorded = () => !!match?.scenes && match.scenes !== CINEMA
   const later = (at: number, name: string, e: Effect) => {
     queue.push({ at, name, e })
@@ -734,9 +737,10 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
       wake(t)
       back(t, db, hold, 0.6)
       M.play(`blow_${k}`, { ...o, pan: o.pan * 0.5 })
-      const worn = e.level === 'high' || fight.cast[loser] === 'mako' ? 'skin' : 'cloth'
-      M.play(isMachine(fight.kits[loser]) ? 'steel' : worn, { ...o, db: o.db - 5 })
-      M.play('leather', { ...o, db: o.db - 9, rate: 0.85 })
+      const w = fight.worn(loser),
+        part = partOf(e.level)
+      M.play(k === 'light' ? w[part] : w.big[part], { ...o, db: o.db - (k === 'light' ? 5 : 4) })
+      M.play(fight.worn(1 - loser).tool, { ...o, db: o.db - 9, rate: 0.85 })
     },
     floor(o) {
       M.play('slam', { ...o, pan: o.pan * 0.6 })
@@ -784,7 +788,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
         later(o.at + 0.02 + i * (e.every ?? 0), 'heavy', { x: e.x, db: i % 2 ? 1 : 0 })
     },
     heavy(o) {
-      M.play(`step_${fight.cast[1 - loser] || 'mako'}`, { ...o, db: o.db + 2 })
+      M.play(fight.foot(loser < 0 ? poser() : 1 - loser), { ...o, db: o.db + 2 })
     },
     puddle(o) {
       M.play('splash', o)
@@ -794,7 +798,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
         later(o.at + i * (e.every ?? 0), 'boots', { x: e.x, db: o.db + 4 - (i % 2) })
     },
     boots(o) {
-      M.play(`step_${pose.split('_')[1] || 'sable'}`, o)
+      M.play(fight.foot(poser()), o)
     },
     steel(o) {
       M.play('steel', o)
@@ -823,7 +827,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
       M.play('latch', { ...o, rate: 1.45 + M.r() * 0.4, pan: (M.r() - 0.5) * 0.8 })
     },
     effort(_o, e, t: number) {
-      const who = id ? 1 - loser : fight.cast.indexOf(pose.split('_')[1])
+      const who = id ? 1 - loser : poser()
       if (who >= 0) voice.cry(who, e.kind || 'effort_heavy', t, { rank: 4 })
     },
     cheer(_o, _e, t) {
@@ -922,6 +926,7 @@ export function createScene(M: Desk, fight: Fight, voice: Voice, crowd: Pick<Cro
         loser = -1
         if (name === 'win' && fight.cast[e.side] !== 'ranger') {
           pose = `win_${fight.cast[e.side]}`
+          winner = e.side
           taken = recorded()
         }
       } else if (name === 'hit' && e.scene && e.last && id === 'lastlight') return true
