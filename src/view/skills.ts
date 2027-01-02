@@ -23,6 +23,7 @@ import type { ClipChoice } from '../anim/choose.ts'
 import type { Choose } from '../anim/mocap/choose.ts'
 import type { Match } from '../sim/match.ts'
 import * as THREE from 'three'
+import { bodyMesh } from '../geometry.ts'
 import { FIGHTERS } from '../sim/moves.ts'
 import { away, comesOut } from '../sim/fighter.ts'
 import { mixes, solid } from '../fighter/shared/materials.ts'
@@ -139,7 +140,7 @@ class Statue {
       }
       c.customProgramCacheKey = () => base.customProgramCacheKey.call(c)
       const original: unknown = base.userData.u
-      const o = new THREE.SkinnedMesh(part.geometry, c),
+      const o = bodyMesh(part.geometry, c),
         u = { ...(uniforms(original) ? original : {}), ...this.u }
       o.name = 'statue ' + m.name
       if (m.morphTargetInfluences) {

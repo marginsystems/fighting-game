@@ -129,11 +129,12 @@ function scatterTable(w = 128, h = 64, wide = 1.45) {
     for (let x = 0; x < w; x++) {
       const a = Math.acos(((x + 0.5) / w) * 2 - 1),
         o = (y * w + x) * 4
-      for (let c = 0; c < 3; c++) {
-        let t = 0
-        for (let i = 0; i < n; i++) t += Math.max(0, Math.cos(a + S[i])) * R[c][i]
-        out[o + c] = half(t / sum[c])
+      const t = [0, 0, 0]
+      for (let i = 0; i < n; i++) {
+        const light = Math.max(0, Math.cos(a + S[i]))
+        for (let c = 0; c < 3; c++) t[c] += light * R[c][i]
       }
+      for (let c = 0; c < 3; c++) out[o + c] = half(t[c] / sum[c])
       out[o + 3] = half(1)
     }
   }

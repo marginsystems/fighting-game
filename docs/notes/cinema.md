@@ -36,7 +36,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/cinema/blade.ts
 
 - her throwing blade: a dark forged body, two bright ground edges, a grip wound with cord, a ring at the end
-- `look`: three pictures for all blades: colour, how rough, and the fine lines of the grinding stone. Along: from the grip to the tip. Up: from the ridge to the edge
+- `look`: three pictures for all blades: colour, how rough, and the fine lines of the grinding stone. Along: from the grip to the tip. Up: from the ridge to the edge. It is painted while the game loads. What only depends on the column or the row is worked out once, and a scratch only visits the dots it can touch: the same bytes in a quarter of the time
 - `leaf`: the leaf: ridge, shoulder and edge, on both faces and both sides
 - `cord`: cord wound tightly round the grip
 - `blade`: it lies along +x of the hand, out of the thumb side of the fist

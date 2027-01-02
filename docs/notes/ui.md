@@ -45,6 +45,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - What the screens say about fighters and moves. The numbers come from the rules (src/sim/frames.ts plays every move once and counts), so they are always true.
 - `plain`: THOUSAND CUTS as it is written in a line of text
+- `lessons`: plays the moves of everybody once, one per step, so that the list of moves opens without a wait. Loading does not wait for it: `createUI.dark(false)` starts it when the game is there. Before, the loading picture stayed .2 s longer for it on a slow phone
 - `strengths`: four strengths, 0 to 1, measured against the other fighters who can be chosen
 - `button`: what to press for a move. A name with + is the version with fire, it has its own button
 - `oddOne`: the odd one of a fighter, on back and special. Who has none shows what the special button does

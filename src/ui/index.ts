@@ -43,7 +43,7 @@ import { createFloorSigns } from './floor.ts'
 import { createSelect, createVersus } from './select.ts'
 import { createCorners } from './corners.ts'
 import { createTouch } from './touch.ts'
-import { moveList, WHO } from './facts.ts'
+import { lessons, WHO } from './facts.ts'
 import { icon, keyed, SHUT } from './glyphs.ts'
 
 interface UIOptions {
@@ -268,6 +268,9 @@ export function createUI(
     return mine === casts
   }
   const report = (error: unknown): void => console.warn('UI', error)
+  const learn = async () => {
+    for (const _ of lessons(roster)) await step()
+  }
   const fit = () => {
     size()
     if (told) hinting()
@@ -376,6 +379,7 @@ export function createUI(
     dark(on = true) {
       dark = on
       if (!plays) root.style.opacity = on ? '0' : ''
+      if (!on) learn().catch(report)
     },
     async rest(on: boolean) {
       hold.set(on)
@@ -387,16 +391,7 @@ export function createUI(
       (warm ||= (async () => {
         free = room
         await ready
-        await Promise.all([
-          over(() => hud.rehearse(step)),
-          (async () => {
-            for (const w of roster) {
-              moveList(w)
-              await step()
-            }
-            await over(() => kit.rehearse(step, [choose]))
-          })(),
-        ])
+        await Promise.all([over(() => hud.rehearse(step)), over(() => kit.rehearse(step, [choose]))])
         for (let i = 0; i < 2; i++) await picture()
         await room?.(0)
         free = null

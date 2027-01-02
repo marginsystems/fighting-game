@@ -143,6 +143,14 @@ const GROUPS: [group: string, ids: string[]][] = [
   ['Blows', ['A', 'AA', 'B', 'C', 'fC', 'G', 'fG', 'dA', 'dB', 'dC', 'jA', 'jB', 'jC']],
 ]
 const GUARD: Record<string, string> = { low: 'Low', over: 'High', grab: 'Throw' }
+export function* lessons(roster: string[]): Generator<undefined, void, unknown> {
+  for (const who of roster)
+    for (const id of GROUPS.flatMap(([, ids]) => ids))
+      if (FIGHTERS[who].moves[id]) {
+        frameData(who, id)
+        yield
+      }
+}
 export const moveList = (who: string): (readonly [group: string, moves: MoveRow[]])[] =>
   GROUPS.map(
     ([group, ids]) =>

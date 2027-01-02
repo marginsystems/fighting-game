@@ -6,6 +6,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - The first lines that run: the loading picture is up at once, the game comes behind it.
 
+## src/geometry.ts
+
+- `bodyMesh`: a mesh that hangs on the bones of a fighter. three.js asks every such mesh for the ball around it, only to sort what is drawn, and works it out with every point through the bones. The bones of a fighter rest until the card moves them, so the ball is the one of the shape. Stone, the look inside, the statue and the cut pieces share the shape of the body and now also its ball: 139 meshes with 358,000 points at the start of the game, about a dozen shapes. `ball` knows a shape by its list of places, because cut pieces bring a geometry of their own around the same list. Whoever wants such a mesh left out when it is out of sight has to work out a ball of his own
+
 ## src/sim/events.ts
 
 `src/events.ts` re-exports this catalog for runtime consumers.

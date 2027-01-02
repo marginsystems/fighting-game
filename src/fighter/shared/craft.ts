@@ -9,6 +9,7 @@ import { materialDefines, type SkinMesh } from './uniforms.ts'
 import type { MageMesh } from '../../../ranger/mageWardrobe.ts'
 import { isRecord } from '../../data.ts'
 import * as THREE from 'three'
+import { bodyMesh } from '../../geometry.ts'
 import { FRAGMENT, bind } from './glsl.ts'
 
 const TOP = 'uniform vec2 uAsh, uStone; float ashLeft = 9., stoneK = 0.; vec3 stoneLit = vec3(0.);'
@@ -349,7 +350,7 @@ material.sheenColor *= 1. - rockK;
       )
       s.fragmentShader = bind(FRAGMENT.rock(), TWIN, 'rock')
     }
-    const t = new THREE.SkinnedMesh(mesh.geometry, rock)
+    const t = bodyMesh(mesh.geometry, rock)
     t.name = rock.name
     t.bind(mesh.skeleton, mesh.bindMatrix)
     t.morphTargetInfluences = mesh.morphTargetInfluences

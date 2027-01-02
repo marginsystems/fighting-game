@@ -6,6 +6,7 @@ import type { Group, Plane, Matrix4, Vector3, Quaternion } from 'three'
 import type { WebGLProgramParametersWithUniforms } from 'three'
 import type { Color, Vector2, Vector4, WebGLRenderer } from 'three'
 import * as THREE from 'three'
+import { bodyMesh } from '../geometry.ts'
 import { CUTS, MOST, NEVER } from '../fighter/shared/cuts.ts'
 import { mixes, solid } from '../fighter/shared/materials.ts'
 
@@ -181,7 +182,7 @@ export class Pieces {
         Object.assign(s.uniforms, this.u, cut)
       }
       c.customProgramCacheKey = () => (this.steel ? 'casting' : base.customProgramCacheKey())
-      const o = new THREE.SkinnedMesh(m.geometry, c)
+      const o = bodyMesh(m.geometry, c)
       if (m.morphTargetInfluences) {
         o.morphTargetInfluences = m.morphTargetInfluences
         o.morphTargetDictionary = m.morphTargetDictionary

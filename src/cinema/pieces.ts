@@ -15,6 +15,7 @@ import type {
   WebGLProgramParametersWithUniforms,
 } from 'three'
 import * as THREE from 'three'
+import { bodyMesh } from '../geometry.ts'
 import { caster } from '../fighter/shared/lamps.ts'
 import { add, sub, rot, len, unit, cross, dot, mad, clamp } from '../math.ts'
 
@@ -434,7 +435,7 @@ class Pieces {
     mat: MeshStandardMaterial | MeshPhysicalMaterial,
     depth: MeshDepthMaterial | ShaderMaterial,
   ): Surface {
-    const o = new THREE.SkinnedMesh(g, mat)
+    const o = bodyMesh(g, mat)
     o.bindMode = m.bindMode
     o.bind(m.skeleton, m.bindMatrix.clone())
     o.castShadow = o.receiveShadow = true
@@ -537,7 +538,7 @@ class Pieces {
         )
     }
     mat.customProgramCacheKey = () => 'cutlines' + this.h.who
-    const o = new THREE.SkinnedMesh(m.geometry, mat)
+    const o = bodyMesh(m.geometry, mat)
     o.bindMode = m.bindMode
     o.bind(m.skeleton, m.bindMatrix.clone())
     o.frustumCulled = false

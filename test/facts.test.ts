@@ -2,7 +2,7 @@ import type { Move } from '../src/sim/types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FIGHTERS } from '../src/sim/moves.ts'
-import { basics, moveList, says, WHO } from '../src/ui/facts.ts'
+import { basics, lessons, moveList, says, WHO } from '../src/ui/facts.ts'
 
 const blows = (m: Move) => [...m.hits, ...m.shots],
   first = (who: string) =>
@@ -85,4 +85,10 @@ test('no move is lost on the way into the list', () => {
     ])
       assert.equal(ids.includes(id), !!FIGHTERS[who].moves[id], `${who} ${id}`)
   }
+})
+
+test('the lessons play every listed move of the chosen fighters once, in small steps', () => {
+  const listed = WHO.flatMap((who) => moveList(who).flatMap(([, moves]) => moves)).length
+  assert.equal([...lessons(WHO)].length, listed)
+  assert.equal([...lessons([])].length, 0)
 })

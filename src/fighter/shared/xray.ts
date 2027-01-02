@@ -16,6 +16,7 @@ import { quiet } from './quiet.ts'
 import { solid } from './materials.ts'
 import { uniforms } from './uniforms.ts'
 import * as THREE from 'three'
+import { bodyMesh } from '../../geometry.ts'
 import { add, sub, mad, rot, dot, cross, unit, len, qmul, qinv, qaxis, qz, clamp, smooth, chance } from '../../math.ts'
 
 interface Region {
@@ -268,7 +269,7 @@ export class Xray {
           s.uniforms.uXpass = { value: pass }
         }
         c.customProgramCacheKey = () => base.customProgramCacheKey.call(c)
-        const o = like(new THREE.SkinnedMesh(m.geometry, c))
+        const o = like(bodyMesh(m.geometry, c))
         o.bindMode = THREE.DetachedBindMode
         o.bind(body.plainBones, new THREE.Matrix4())
         put(o, pass === 2 ? -3 : part.kind === 'hair' ? -1 : -2)

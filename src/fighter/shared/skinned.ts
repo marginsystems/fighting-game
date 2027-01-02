@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { DataTexture, Group } from 'three'
-import { isMesh } from '../../geometry.ts'
+import { bodyMesh, isMesh } from '../../geometry.ts'
 import { add, sub, rot, qinv, clamp, unit, type Quat, type Vec3 } from '../../math.ts'
 import type { Ground } from '../actor/ground.ts'
 import type { Burn } from './burn.ts'
@@ -104,7 +104,7 @@ export abstract class SkinnedBody {
     shadow = true,
   ): SkinMesh {
     const kit = this.kit,
-      m = new THREE.SkinnedMesh(part.geometry, material)
+      m = bodyMesh(part.geometry, material)
     m.name = part.name
     m.bindMode = THREE.DetachedBindMode
     m.bind(skeleton, new THREE.Matrix4())

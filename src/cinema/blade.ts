@@ -25,34 +25,47 @@ function look() {
   const stone = Float32Array.from({ length: W + H }, rnd),
     satin = Float32Array.from({ length: H }, rnd),
     grid = Float32Array.from({ length: 65 * 9 }, rnd)
-  const cloud = (x: number, y: number) => {
-    const i = Math.floor(x),
-      j = Math.floor(y),
-      u = smooth(0, 1, x - i),
-      v = smooth(0, 1, y - j),
-      g = (a: number, b: number) => grid[(b % 9) * 65 + (a % 65)]
-    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v
+  const cloud = (wide: number, tall: number) => {
+    const across = Array.from({ length: W }, (_, x) => smooth(0, 1, x / wide - Math.floor(x / wide)))
+    return (x: number, y: number) => {
+      const i = Math.floor(x / wide),
+        j = Math.floor(y / tall),
+        u = across[x],
+        v = smooth(0, 1, y / tall - j),
+        a = (j % 9) * 65,
+        b = ((j + 1) % 9) * 65,
+        l = i % 65,
+        r = (i + 1) % 65
+      return (grid[a + l] * (1 - u) + grid[a + r] * u) * (1 - v) + (grid[b + l] * (1 - u) + grid[b + r] * u) * v
+    }
   }
-  const nicks = Array.from({ length: 26 }, () => [
-    rnd() * W,
-    rnd() * H,
-    20 + rnd() * 90,
-    (rnd() - 0.5) * 0.5,
-    0.4 + rnd() * 0.6,
-  ])
-  for (let y = 0; y < H; y++)
+  const broad = cloud(16, 32),
+    fine = cloud(5, 14),
+    nicks = Array.from({ length: 26 }, () => [
+      rnd() * W,
+      rnd() * H,
+      20 + rnd() * 90,
+      (rnd() - 0.5) * 0.5,
+      0.4 + rnd() * 0.6,
+    ]),
+    cuts = new Float64Array(W * H)
+  for (const [a, b, long, tilt, deep] of nicks)
+    for (let x = Math.floor(a) + 1; x < Math.min(W, a + long); x++) {
+      const at = b + (x - a) * tilt
+      for (let y = Math.max(0, Math.floor(at - 1)); y < Math.min(H, at + 2); y++)
+        if (Math.abs(y - b - (x - a) * tilt) < 0.9) cuts[y * W + x] = Math.max(cuts[y * W + x], deep)
+    }
+  const worn = Array.from({ length: W }, (_, x) => 0.6 * smooth(0.1, 0, x / W))
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1),
+      ground = smooth(SHOULDER - 0.015, SHOULDER + 0.015, v),
+      edge = smooth(0.93, 1, v),
+      soil = Math.exp(-(((v - SHOULDER) / 0.035) ** 2))
     for (let x = 0; x < W; x++) {
-      const v = y / (H - 1),
-        ground = smooth(SHOULDER - 0.015, SHOULDER + 0.015, v),
-        line = stone[Math.floor(x + y * 0.22)],
-        fog = cloud(x / 16, y / 32) * 0.6 + cloud(x / 5, y / 14) * 0.4,
-        dirt = Math.exp(-(((v - SHOULDER) / 0.035) ** 2)) + 0.6 * smooth(0.1, 0, x / W),
-        edge = smooth(0.93, 1, v)
-      let cut = 0
-      for (const [a, b, long, tilt, deep] of nicks) {
-        const d = x - a
-        if (d > 0 && d < long && Math.abs(y - b - d * tilt) < 0.9) cut = Math.max(cut, deep)
-      }
+      const line = stone[Math.floor(x + y * 0.22)],
+        fog = broad(x, y) * 0.6 + fine(x, y) * 0.4,
+        dirt = soil + worn[x],
+        cut = cuts[y * W + x]
       const i = (y * W + x) * 4,
         body = 62 + 40 * fog + 10 * satin[y],
         bright = 176 + 26 * line + 30 * edge,
@@ -75,6 +88,7 @@ function look() {
       rough[i + 3] = 255
       high[y * W + x] = line * 0.55 * ground + satin[y] * 0.25 * (1 - ground) + fog * 0.8 * (1 - ground) - cut * 0.9
     }
+  }
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4,
