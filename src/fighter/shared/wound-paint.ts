@@ -69,8 +69,9 @@ type StampUniforms = {
 type Brush = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
 export interface Painted extends Skin {
   size: number
-  target: THREE.WebGLRenderTarget
-  cover: THREE.WebGLRenderTarget
+  target: THREE.WebGLRenderTarget | null
+  cover: THREE.WebGLRenderTarget | null
+  tHurt: THREE.IUniform<THREE.Texture>
   index: THREE.BufferAttribute
   stamp: Brush
   uniforms: StampUniforms
@@ -87,18 +88,11 @@ export function painted(skin: Skin): skin is Painted {
 export function paint(
   side: Skin,
   size: number,
-  target: THREE.WebGLRenderTarget,
+  tHurt: THREE.IUniform<THREE.Texture>,
   quad: THREE.BufferGeometry,
   black: THREE.Texture,
 ): Painted {
   const g = side.part.geometry
-  const cover = new THREE.WebGLRenderTarget(size, size, {
-    type: THREE.UnsignedByteType,
-    format: THREE.RedFormat,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    depthBuffer: false,
-  })
   const shape = new THREE.InstancedBufferGeometry()
   shape.setAttribute('position', g.attributes.position)
   shape.setAttribute('normal', g.attributes.normal)
@@ -163,8 +157,9 @@ export function paint(
 
   return Object.assign(side, {
     size,
-    target,
-    cover,
+    target: null,
+    cover: null,
+    tHurt,
     index,
     stamp,
     uniforms,

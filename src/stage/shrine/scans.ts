@@ -1,7 +1,7 @@
 import type { Textures } from '../options.ts'
 import { readBake, type Bake } from '../bake.ts'
 import * as THREE from 'three'
-import { again } from '../pictures.ts'
+import { again, pictureBank, type PictureBank } from '../pictures.ts'
 
 export function scan(raw: ArrayBuffer): THREE.BufferGeometry {
   const n = new DataView(raw).getUint32(0, true)
@@ -33,7 +33,15 @@ interface GroveFiles {
   raw: ArrayBuffer
   bake: Bake
 }
-export async function loadGrove(renderer: THREE.WebGLRenderer, simple: boolean): Promise<GroveFiles> {
+const SHRINE_ALPHA = new Set(['fern', 'grass', 'meadow', 'sprig'])
+const SHRINE_SRGB = new Set(['bark', 'stone', 'cliff', 'masonry', 'ground', 'fern', 'grass', 'meadow', 'sprig'])
+const SHRINE_CLAMP = new Set(['skyLight', 'bounce', 'sprig', 'grass', 'fern', 'meadow'])
+
+export async function loadGrove(
+  renderer: THREE.WebGLRenderer,
+  simple: boolean,
+  bank?: PictureBank,
+): Promise<GroveFiles> {
   const base = (import.meta.env?.BASE_URL || './') + 'shrine/'
   const read = (file: string) =>
     again(async () => {
@@ -41,7 +49,7 @@ export async function loadGrove(renderer: THREE.WebGLRenderer, simple: boolean):
       if (!res.ok) throw Error('Shrine: ' + file + ' ' + res.status)
       return res.arrayBuffer()
     })
-  const loader = new THREE.TextureLoader(),
+  const own = bank ?? pictureBank(renderer, simple),
     textures: Textures = {}
   const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy())
   const maps = [
@@ -62,13 +70,14 @@ export async function loadGrove(renderer: THREE.WebGLRenderer, simple: boolean):
   async function picture(name: string) {
     const shared = ['morning', 'canopy'].includes(name)
     const file = name.replace('NR', '-nr') + (simple && !shared ? '-s' : '') + '.webp'
-    const t = (textures[name] = await again(() => loader.loadAsync(base + file)))
-    if (['bark', 'stone', 'cliff', 'masonry', 'ground', 'fern', 'grass', 'meadow', 'sprig'].includes(name))
-      t.colorSpace = THREE.SRGBColorSpace
+    const t = (textures[name] = await own.load(base + file, {
+      srgb: SHRINE_SRGB.has(name),
+      wrap: !SHRINE_CLAMP.has(name),
+      aniso,
+      four: SHRINE_ALPHA.has(name),
+      flip: true,
+    }))
     t.name = file
-    t.anisotropy = aniso
-    if (!['skyLight', 'bounce', 'sprig', 'grass', 'fern', 'meadow'].includes(name))
-      t.wrapS = t.wrapT = THREE.RepeatWrapping
   }
   maps.push('groundNR', 'barkNR', 'stoneNR', 'cliffNR', 'masonryNR')
   if (!simple) maps.push('fernNR', 'grassNR', 'meadowNR')

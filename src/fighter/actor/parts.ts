@@ -3,7 +3,7 @@ import type { Actor } from '../recording.ts'
 import type { BodyPart, PartKind } from '../shared/load.ts'
 import type { Refinement } from '../shared/refine.ts'
 import type { Eye } from '../shared/face.ts'
-import type { PaintActor } from './paint.ts'
+import type { PaintShares } from './paint.ts'
 import * as THREE from 'three'
 import { indices, KINDS, numbering, weld } from '../shared/load.ts'
 import { refine } from '../shared/refine.ts'
@@ -59,7 +59,7 @@ const inside = (boxes: Island[] | undefined, u: number, v: number) =>
 export function* splitActor(
   actor: ActorSurfaces,
   plan: PartPlan,
-  zone: PaintActor['shares'],
+  zone: PaintShares,
 ): Generator<undefined, BodyPart[], unknown> {
   const drop = new Set((plan.joints || []).map((n) => actor.index.get(n)).filter((i) => i !== undefined)),
     bags: Bag[] = [],

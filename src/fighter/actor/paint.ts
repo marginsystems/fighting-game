@@ -31,13 +31,17 @@ const blank = () => {
 }
 
 type SourceMaps = Record<'map' | 'spec' | 'gloss' | 'normal' | 'glow', THREE.Texture | null | undefined>
+export interface PaintShares {
+  data: Uint8Array<ArrayBuffer>
+  size: number
+}
 export interface PaintActor extends Pick<SourceMaps, 'glow' | 'normal'> {
   target: THREE.WebGLRenderTarget
   map: THREE.Texture
   orm: THREE.Texture
   mask: THREE.Texture
   zone: THREE.Texture
-  shares: { data: Uint8Array<ArrayBuffer>; size: number }
+  shares?: PaintShares
 }
 export function* paintActor(
   renderer: WebGLRenderer,

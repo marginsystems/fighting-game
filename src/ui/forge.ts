@@ -196,16 +196,22 @@ function createForge(canvas: HTMLCanvasElement) {
     const q = Math.max(1, Math.min(2, px / 90)),
       sw = Math.ceil(w / q),
       sh = Math.ceil(h / q)
-    small.width = sw
-    small.height = sh
-    dot.imageSmoothingQuality = 'high'
-    dot.drawImage(pen, 0, 0, sw, sh)
-    const { data } = dot.getImageData(0, 0, sw, sh),
-      soft = Math.round(Math.max(2, Math.min(9, px / q / 16))),
+    let data: Uint8ClampedArray<ArrayBufferLike>, t: WebGLTexture | null
+    try {
+      small.width = sw
+      small.height = sh
+      dot.imageSmoothingQuality = 'high'
+      dot.drawImage(pen, 0, 0, sw, sh)
+      data = dot.getImageData(0, 0, sw, sh).data
       t = texture()
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, pen)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, pen)
+    } finally {
+      pen.width = pen.height = 0
+      small.width = small.height = 0
+    }
+    const soft = Math.round(Math.max(2, Math.min(9, px / q / 16)))
     const finish = (far: Float32Array): Word => {
       for (let i = 0; i < far.length; i++) far[i] *= q
       const d = texture()

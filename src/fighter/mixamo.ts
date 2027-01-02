@@ -38,6 +38,7 @@ import { dress, solid, socketsOf } from './shared/materials.ts'
 import { CUTS } from './shared/cuts.ts'
 import { Craft } from './shared/craft.ts'
 import { lighten } from './shared/lighten.ts'
+import { disposeTexture } from './shared/images.ts'
 import { simplifierReady } from '../view/fewer.ts'
 import { Swing } from './actor/swing.ts'
 import { add, sub, rot, qmul, qinv, qx, Q0, smooth, unit } from '../math.ts'
@@ -45,11 +46,7 @@ import LAYOUT from '../stage/layout.json' with { type: 'json' }
 
 export { loadActor } from './recording.ts'
 
-const put = (t: THREE.Texture) => {
-  t.dispose()
-  const image: unknown = t.image
-  if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close()
-}
+const put = (t: THREE.Texture, closed?: Set<ImageBitmap>) => disposeTexture(t, closed)
 
 const BLUSH: [string, Vec3, number][] = [
   ['shinR', [0.05, 0.02, 0], 0.05],
@@ -127,11 +124,10 @@ export class MocapBody extends SkinnedBody {
     yield
     this.painted = yield* this.paint(actor, look)
     yield
-    const all = yield* splitActor(
-      actor,
-      quality === 'low' ? { ...look.plan, round: null } : look.plan,
-      this.painted.shares,
-    )
+    const shares = this.painted.shares
+    if (!shares) throw new Error('Recorded model is missing its surface shares')
+    const all = yield* splitActor(actor, quality === 'low' ? { ...look.plan, round: null } : look.plan, shares)
+    this.painted.shares = undefined
     const under = all.find((p) => p.kind === 'under')
     if (!under) throw new Error('Recorded model is missing its base mesh')
     this.under = under
@@ -152,7 +148,19 @@ export class MocapBody extends SkinnedBody {
         size: quality === 'low' ? 1024 : (look.size ?? 2048),
       },
     )
-    if (this.painted.normal) put(this.painted.normal)
+    const closed = new Set<ImageBitmap>()
+    const usedNormal = this.painted.normal
+    if (usedNormal) {
+      put(usedNormal, closed)
+      this.painted.normal = null
+    }
+    for (const p of actor.parts) {
+      for (const t of [p.src.emissiveMap, p.src.aoMap, p.src.alphaMap])
+        if (t && t !== this.painted.glow && t !== usedNormal) put(t, closed)
+      p.geometry.dispose()
+      p.src.dispose()
+    }
+    actor.parts.length = 0
     for (const p of this.parts)
       Object.assign(p, {
         map: this.painted.map,
@@ -582,8 +590,8 @@ export class MocapBody extends SkinnedBody {
     this.under?.geometry.dispose()
     this.painted.target.dispose()
     this.relief.dispose()
-    this.painted.glow?.dispose()
-    for (const p of this.parts) if (p.tooth) p.map?.dispose()
+    if (this.painted.glow) put(this.painted.glow)
+    for (const p of this.parts) if (p.tooth && p.map) put(p.map)
     this.tPose.dispose()
     this.skeleton.dispose()
   }

@@ -150,6 +150,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Optics.constructor.samples`: no 4x on this card: draw twice as large instead. The light picture is drawn without any: two samples cost 15 % of a picture on Apple's card (Foundry, 585x1051, Jan 1 2027) and the pass that smooths edges runs anyway. Both targets need the same number: one sample in the mirror alone made a picture slower, 4.6 against 3.0 ms
 - `Optics.held`: the light picture has its mirror drawn for every second picture only (slip.ts). steady in draw() says that this is the next picture of the same film; warm-ups, and pictures that go somewhere else, always get a new mirror and never leave theirs to the next one: fighters may be dressed in something else for them
 - `Optics.size.slow`: this machine cannot hold the full picture and draws a smaller one already. Half a mirror is then what the wavy floor misses least
+- `Optics.setMirror`: keeps one `mirror` target for the life of the world and toggles its size to `4x4` when the active stage has `ground: null` (The Crossing), restoring full mirror resolution when entering an arena with a reflective floor, invoked in `world.enter()` strictly after `drop(old)` so no live arena's bound mirror is altered
 - `Optics.draw`:
   - ground: the mesh that shows the mirror picture. Without one, no mirror is drawn
   - one set of shadows serves both pictures
@@ -321,6 +322,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `waiting`: How many finished fighters wait unseen for the next choice. One takes about 130 MB of pictures at full quality and 40 MB in the light one. A phone keeps only the one who stood there last, and only while the choice is open (thin). With three made ahead it grew by 430 MB in the seconds after a tap on a name, and Safari closed the page
 - `FIRST`: who stands there when the game starts
 - `createWorld`:
+  - passes `depth: false, stencil: false` to `WebGLRenderer` because all 3D passes render into offscreen targets and only depthless fullscreen quads draw to the default framebuffer
+  - `world.render(target = null)` returns early when the context is lost or `(!target && document.hidden)` so hidden tabs stop GPU submissions while offscreen captures still run
   - the log of every shader costs the start of the built game about a second and a half on Windows
   - What the bodies need comes beside the files of the stage. Asked for only when the place stood, it was a second and a third trip, and the line had nothing to do in between
   - waits unseen, clean, until somebody chooses it again

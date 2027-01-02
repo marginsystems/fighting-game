@@ -1,6 +1,7 @@
 import type { ColorRepresentation, Object3D, Skeleton } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { isBone } from '../src/geometry.ts'
+import { disposeTexture } from '../src/fighter/shared/images.ts'
 import {
   type Bone,
   BufferAttribute,
@@ -148,10 +149,14 @@ function materialTextures(material: Material): Texture[] {
 
 function disposeUnused(roots: (Object3D | undefined)[], kept: MageMesh[]): void {
   const used = new Set<BufferGeometry | Material | Texture>()
+  const usedImages = new Set<unknown>()
   for (const mesh of kept) {
     used.add(mesh.geometry)
     used.add(mesh.material)
-    for (const tex of materialTextures(mesh.material)) used.add(tex)
+    for (const tex of materialTextures(mesh.material)) {
+      used.add(tex)
+      usedImages.add(tex.image)
+    }
   }
   const stale = new Set<{ dispose(): void }>()
   for (const root of roots) {
@@ -165,7 +170,13 @@ function disposeUnused(roots: (Object3D | undefined)[], kept: MageMesh[]): void 
       }
     })
   }
-  for (const resource of stale) resource.dispose()
+  const closed = new Set<ImageBitmap>()
+  for (const resource of stale) {
+    if (resource instanceof Texture) {
+      if (usedImages.has(resource.image)) resource.dispose()
+      else disposeTexture(resource, closed)
+    } else resource.dispose()
+  }
 }
 
 export async function loadMage(load: (path: string) => Promise<Pick<GLTF, 'scene'>>): Promise<Mage> {

@@ -110,22 +110,41 @@ async function tiles(size: number) {
     cv = document.createElement('canvas')
   cv.width = cv.height = size
   const c = cv.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })
-  if (!c) throw new Error('Fighter material canvas is unavailable')
-  await Promise.all(
-    LAYERS.map(async (name, i) => {
+  if (!c) {
+    cv.width = cv.height = 0
+    throw new Error('Fighter material canvas is unavailable')
+  }
+  const fetched = await Promise.all(
+    LAYERS.map(async (name) => {
       try {
-        const blob = await (await fetch(`${BASE}fighters/shared/${patternOf(name, size)}.webp`)).blob(),
-          pic = await createImageBitmap(blob, {
-            premultiplyAlpha: 'none',
-            colorSpaceConversion: 'none',
-            resizeWidth: size,
-            resizeHeight: size,
-            resizeQuality: 'high',
-            imageOrientation: 'flipY',
-          })
-        c.drawImage(pic, 0, 0)
-        data.set(c.getImageData(0, 0, size, size).data, i * size * size * 4)
-        pic.close()
+        const res = await fetch(`${BASE}fighters/shared/${patternOf(name, size)}.webp`)
+        if (!res.ok) throw new Error(String(res.status))
+        return { ok: true as const, blob: await res.blob() }
+      } catch (error) {
+        return { ok: false as const, error }
+      }
+    }),
+  )
+  try {
+    for (let i = 0; i < LAYERS.length; i++) {
+      const name = LAYERS[i],
+        got = fetched[i]
+      try {
+        if (!got.ok) throw got.error
+        const pic = await createImageBitmap(got.blob, {
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+          resizeWidth: size,
+          resizeHeight: size,
+          resizeQuality: 'high',
+          imageOrientation: 'flipY',
+        })
+        try {
+          c.drawImage(pic, 0, 0)
+          data.set(c.getImageData(0, 0, size, size).data, i * size * size * 4)
+        } finally {
+          pic.close()
+        }
       } catch (e) {
         console.warn('no detail tile', name, e instanceof Error ? e.message : String(e))
         for (let k = i * size * size * 4; k < (i + 1) * size * size * 4; k += 4) {
@@ -133,8 +152,10 @@ async function tiles(size: number) {
           data[k + 2] = data[k + 3] = 255
         }
       }
-    }),
-  )
+    }
+  } finally {
+    cv.width = cv.height = 0
+  }
   const t = new THREE.DataArrayTexture(data, size, size, LAYERS.length)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.minFilter = THREE.LinearMipmapLinearFilter

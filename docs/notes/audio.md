@@ -111,7 +111,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createAudio.record`: for films made picture by picture, see record.ts. From here on everything is also written down, as loud as it was mixed, whatever the player has set
 - `createAudio.early`: behind the loading picture the game plays its scenes once to itself. Nobody hears that: the flow asks for its first piece when it is ready
 - `createAudio`: a finger wakes the sound only when it lifts, so listen for that here too
-- `createAudio.follow`: until the game hands over the match itself, follow the running one
+- `createAudio.follow`: until the game hands over the match itself, follow the running one. Pauses its rAF loop while `document.hidden`, restarts on visibility/`pageshow` (resuming `AudioContext` when unmuted), and listens for Safari's `'interrupted'` `statechange` to recover when visible and unmuted
 
 ## src/audio/menus.ts
 

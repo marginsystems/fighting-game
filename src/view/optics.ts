@@ -25,6 +25,8 @@ export class Optics {
   declare samples: number
   declare light: boolean
   declare scale: number
+  slow = false
+  mirrored = true
   declare main: WebGLRenderTarget
   declare mirror: WebGLRenderTarget
   declare eye: PerspectiveCamera
@@ -70,10 +72,24 @@ export class Optics {
     this.far = new THREE.Vector4()
   }
   size(w: number, h: number, slow = false): void {
+    this.slow = slow
     this.main.setSize(w * this.scale, h * this.scale)
-    const k = this.light || slow ? 2 : 1
-    this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k))
+    this.resizeMirror()
     this.held?.forget()
+  }
+  setMirror(active: boolean): void {
+    if (this.mirrored === active) return
+    this.mirrored = active
+    this.resizeMirror()
+    this.held?.forget()
+  }
+  resizeMirror(): void {
+    if (!this.mirrored) {
+      this.mirror.setSize(4, 4)
+      return
+    }
+    const k = this.light || this.slow ? 2 : 1
+    this.mirror.setSize(Math.ceil(this.main.width / k), Math.ceil(this.main.height / k))
   }
   draw(scene: Scene, cam: PerspectiveCamera, ground: { visible: boolean } | null, steady = false): void {
     const gl = this.gl

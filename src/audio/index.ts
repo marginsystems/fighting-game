@@ -182,6 +182,10 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
         } catch {
           ctx = new AC()
         }
+        ctx.addEventListener?.('statechange', () => {
+          if (ctx && !document.hidden && !unheard() && String(ctx.state) === 'interrupted')
+            ctx.resume()?.catch?.(() => {})
+        })
       }
       if (!M && !building) {
         building = true
@@ -314,13 +318,33 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
       },
       { passive: true, capture: true },
     )
+  let followFrame = 0
+  const stopFollow = () => {
+    if (!followFrame) return
+    globalThis.cancelAnimationFrame?.(followFrame)
+    followFrame = 0
+  }
+  const startFollow = () => {
+    if (followFrame || document.hidden || typeof requestAnimationFrame === 'undefined') return
+    followFrame = requestAnimationFrame(follow)
+  }
   document.addEventListener('visibilitychange', () => {
-    if (!ctx) return
-    if (document.hidden) ctx.suspend()?.catch(() => {})
-    else if (!muted) ctx.resume()?.catch?.(() => {})
+    if (document.hidden) {
+      stopFollow()
+      ctx?.suspend()?.catch(() => {})
+    } else {
+      startFollow()
+      if (ctx && !unheard()) ctx.resume()?.catch?.(() => {})
+    }
   })
   addEventListener('pagehide', () => {
+    stopFollow()
     ctx?.suspend()?.catch(() => {})
+  })
+  addEventListener('pageshow', () => {
+    if (document.hidden) return
+    startFollow()
+    if (ctx && !unheard()) ctx.resume()?.catch?.(() => {})
   })
   const menus = createMenus(globalThis.document?.getElementById('ui'), (what, d) => {
     if (what === 'versus') welcome(d?.names ?? [])
@@ -328,17 +352,20 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     tape((s, t) => s.menu(what, d, t))
   })
   const follow = () => {
-    requestAnimationFrame(follow)
+    followFrame = 0
+    if (document.hidden) return
     safe(() => menus.update())
-    if (early()) return
-    if (show && ctx?.state === 'running')
-      live((s, t) => {
-        s.music.idle(window.game?.current ?? null, t)
-        if (window.game) A.pause(window.game.paused)
-      })
-    if (show && performance.now() - fed > 400 && ctx?.state === 'running')
-      live((s, t) => s.update(window.game?.paused ? null : (window.game?.current ?? null), t, window.world?.stage))
+    if (!early()) {
+      if (show && ctx?.state === 'running')
+        live((s, t) => {
+          s.music.idle(window.game?.current ?? null, t)
+          if (window.game) A.pause(window.game.paused)
+        })
+      if (show && performance.now() - fed > 400 && ctx?.state === 'running')
+        live((s, t) => s.update(window.game?.paused ? null : (window.game?.current ?? null), t, window.world?.stage))
+    }
+    if (!document.hidden) followFrame = requestAnimationFrame(follow)
   }
-  if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(follow)
+  startFollow()
   return A
 }

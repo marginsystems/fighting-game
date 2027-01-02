@@ -33,7 +33,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - everything that shows up later is drawn once now, small and unseen
 - `start.room`: the renderer is made in the first line of createWorld, so its context can be asked for right after
 - `start.fit`: every dot of the screen, up to two per point (one and a half on a phone) and as many as a 4K screen has. What the machine cannot hold at 60 pictures a second, quality.ts takes back
-- `start.line`: as many pictures as the card can take, each with the keys of the last moment (view/line.ts)
+- `start.line`: as many pictures as the card can take, each with the keys of the last moment (view/line.ts). Skips `line.sent()` when `document.hidden` or the WebGL context is lost, and pauses the offline rAF loop while hidden (resuming on `visibilitychange`/`pageshow` with reset frame clocks while keeping `game.flow.net` ticking)
 
 ## src/math.ts
 

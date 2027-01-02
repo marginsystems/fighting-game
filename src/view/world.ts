@@ -123,9 +123,18 @@ export const waiting = (quality: string, memory = globalThis.navigator?.deviceMe
 export const FIRST = ['sable', 'mako']
 
 export async function createWorld({ canvas, quality = 'high', pair = FIRST }: WorldOptions): Promise<World> {
-  const gl = Object.assign(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }), {
-    drawn: 2,
-  })
+  const gl = Object.assign(
+    new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance',
+    }),
+    {
+      drawn: 2,
+    },
+  )
   gl.debug.checkShaderErrors = !!(import.meta.env?.DEV ?? true)
   gl.toneMapping = THREE.NoToneMapping
   gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -150,6 +159,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
   const begun = pair.map((id) => (needsStage(id) ? null : createFighterOf(id, { renderer: gl, quality })))
   for (const one of begun) one?.catch(() => {})
   let stage = await createStage({ renderer: gl, quality, reflection: post.reflection })
+  post.optics.setMirror(stage.ground !== null)
   const fx = createFx({ renderer: gl, quality, paved: stage.paved }),
     director = new Director()
   standOn(stage.place)
@@ -410,6 +420,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     post.motion?.cut()
     next.reset?.()
     drop(old)
+    post.optics.setMirror(next.ground !== null)
   }
   const sketch = () => {
     const old = gl.getRenderTarget()
@@ -756,6 +767,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       feel?.update(real, director.cam)
     },
     render(target = null) {
+      if (gl.getContext().isContextLost() || (!target && globalThis.document?.hidden)) return
       const draw = (real: number, steady = false) =>
         post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target, steady })
       dressing.beforeRender(draw)

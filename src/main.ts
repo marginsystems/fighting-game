@@ -121,16 +121,22 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
       !game.demo && host && window.OWA ? playLog(version, (data) => window.parent.postMessage(data, '*')) : null
     if (!game.demo && version === 'h5-test') goldBars(game, ui, audio, (event) => log?.record(event))
     let last = performance.now()
-    document.addEventListener('visibilitychange', () => {
-      last = performance.now()
-      log?.report()
-    })
     let turn = last
     let turns = 0
+    let frame = 0
+    const canSubmit = () => !document.hidden && !world.gl.getContext().isContextLost()
+    const shouldRun = () => !document.hidden || !!game.flow.net
+    const stopLoop = () => {
+      if (!frame) return
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
     const loop = (t: number) => {
+      frame = 0
+      if (!shouldRun()) return
       game.beat((t - turn) / 1000)
       turn = t
-      if (++turns >= game.every && !line.full()) {
+      if (++turns >= game.every && (!canSubmit() || !line.full())) {
         turns = 0
         const gap = Math.max(0, (t - last) / 1000)
         last = t
@@ -139,14 +145,29 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
           const from = performance.now()
           game.tick(Math.min(0.05, gap), gap)
           game.spent.add('code', performance.now() - from)
-          const card = line.took()
-          if (card) game.spent.add('card', card)
-          line.sent()
+          if (canSubmit()) {
+            const card = line.took()
+            if (card) game.spent.add('card', card)
+            line.sent()
+          }
         }
       }
-      requestAnimationFrame(loop)
+      if (shouldRun()) frame = requestAnimationFrame(loop)
     }
-    requestAnimationFrame(loop)
+    const resumeLoop = () => {
+      last = turn = performance.now()
+      if (!frame && shouldRun()) frame = requestAnimationFrame(loop)
+    }
+    document.addEventListener('visibilitychange', () => {
+      last = turn = performance.now()
+      log?.report()
+      if (shouldRun()) resumeLoop()
+      else stopLoop()
+    })
+    addEventListener('pageshow', () => {
+      if (!document.hidden) resumeLoop()
+    })
+    if (shouldRun()) frame = requestAnimationFrame(loop)
   })
   return true
 }

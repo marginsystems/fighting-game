@@ -1,6 +1,7 @@
 import type { Color, Material, MeshStandardMaterial, Source, WebGLProgramParametersWithUniforms } from 'three'
 import { Texture } from 'three'
 import { isMesh, isSkinnedMesh } from '../src/geometry.ts'
+import { disposeTexture } from '../src/fighter/shared/images.ts'
 import type { Fighter } from '../src/sim/fighter.ts'
 import type { Stage } from '../src/stage/index.ts'
 import type { coat } from '../src/fighter/shared/craft.ts'
@@ -205,7 +206,11 @@ export async function createDawn(
           for (const t of maps(material)) resources.add(t)
         }
       })
-      for (const r of resources) r.dispose()
+      const closed = new Set<ImageBitmap>()
+      for (const r of resources) {
+        if (r instanceof Texture) disposeTexture(r, closed)
+        else r.dispose()
+      }
       group.removeFromParent()
     },
   }

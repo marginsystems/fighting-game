@@ -1,4 +1,5 @@
 import { capture, stageImages, type Device, type Reflections } from '../environment.ts'
+import type { PictureBank } from '../pictures.ts'
 import type { Environment } from '../options.ts'
 import type { Group, Texture, WebGLRenderer } from 'three'
 import * as THREE from 'three'
@@ -13,10 +14,10 @@ interface MarketFiles {
   file: ArrayBuffer
   near: ArrayBuffer | null
 }
-export async function loadMarket(renderer: Device, simple: boolean): Promise<MarketFiles> {
+export async function loadMarket(renderer: Device, simple: boolean, bank?: PictureBank): Promise<MarketFiles> {
   const actors = base + 'stage/'
   const portrait = simple ? base + 'phone/' : actors
-  const { textures, image } = stageImages(renderer)
+  const { textures, image } = stageImages(renderer, simple, bank)
   async function request(url: string) {
     const r = await fetch(url)
     if (!r.ok) throw Error('Night Market file unavailable ' + url)
@@ -29,7 +30,9 @@ export async function loadMarket(renderer: Device, simple: boolean): Promise<Mar
     get(root + 'field.bin'),
     get(actors + 'crowd.bin'),
     simple ? null : get(actors + 'crowd_near.bin').catch(() => null),
-    ...['color', 'normal', 'mask'].map((k) => image(k, portrait + 'crowd_' + k + '.webp', k === 'color', false, true)),
+    ...['color', 'normal', 'mask'].map((k) =>
+      image(k, portrait + 'crowd_' + k + '.webp', k === 'color', false, true, k !== 'normal'),
+    ),
     ...['light-sky', 'light-warm'].map((k) => image(k, root + k + suffix)),
     ...['paving', 'timber', 'silk'].flatMap((k) =>
       ['', '-n', '-arm'].map((part) => image(k + part, root + k + part + suffix, !part, true)),
@@ -62,5 +65,5 @@ export function sky(group: Group, renderer: WebGLRenderer, texture: Texture, uni
       }`,
     }),
   )
-  return capture(group, renderer, dome, uniforms.gain, uniforms.blue)
+  return capture(group, renderer, dome, uniforms.gain, uniforms.blue, undefined, texture)
 }

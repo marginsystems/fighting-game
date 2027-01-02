@@ -240,20 +240,49 @@ export class Hurt {
         this.low ? 1024 : 2048,
         Math.max(256, 2 ** Math.round(Math.log2(wide / (part.kind === 'skin' ? 0.001 : 0.0016)))),
       ),
-      target = new THREE.WebGLRenderTarget(size, size, {
-        type: THREE.UnsignedByteType,
-        format: THREE.RGBAFormat,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-        generateMipmaps: true,
-        depthBuffer: false,
-      })
-    target.texture.anisotropy = this.low ? 1 : 4
-    const layer = paint(side, size, target, this.quad, this.kit.black)
+      tHurt: THREE.IUniform<THREE.Texture> = { value: this.kit.black }
+    const layer = paint(side, size, tHurt, this.quad, this.kit.black)
     this.sides.push(layer)
-    this.wipe(layer)
-    layer.uniforms.tCover.value = layer.cover.texture
-    return { tHurt: { value: target.texture }, uHurt: { value: new THREE.Vector2(1 / size, wide / size) } }
+    return { tHurt, uHurt: { value: new THREE.Vector2(1 / size, wide / size) } }
+  }
+  ready(side: Painted): THREE.WebGLRenderTarget {
+    if (side.target) return side.target
+    const target = new THREE.WebGLRenderTarget(side.size, side.size, {
+      type: THREE.UnsignedByteType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+      generateMipmaps: true,
+      depthBuffer: false,
+    })
+    target.texture.anisotropy = this.low ? 1 : 4
+    const cover = new THREE.WebGLRenderTarget(side.size, side.size, {
+      type: THREE.UnsignedByteType,
+      format: THREE.RedFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: false,
+    })
+    side.target = target
+    side.cover = cover
+    side.uniforms.tCover.value = cover.texture
+    side.tHurt.value = target.texture
+    this.draw(target, null, true)
+    this.bakeCover(side, cover)
+    return target
+  }
+  bakeCover(side: Painted, cover: THREE.WebGLRenderTarget): void {
+    if (side.covered) return
+    side.covered = true
+    const g = side.part.geometry,
+      u = side.uniforms
+    side.index.array.set(indices(g))
+    side.index.needsUpdate = true
+    side.stamp.geometry.setDrawRange(0, side.index.count)
+    side.stamp.geometry.instanceCount = 1
+    u.uKind.value = 9
+    this.draw(cover, side.stamp, true)
+    side.stamp.geometry.instanceCount = BLUR.length
   }
   draw(target: THREE.WebGLRenderTarget, what: Mesh | null, clear?: boolean): void {
     const r = this.r,
@@ -279,20 +308,11 @@ export class Hurt {
     }
   }
   wipe(side: Painted): void {
-    this.draw(side.target, null, true)
     side.at = 0
-    if (!side.covered) {
-      side.covered = true
-      const g = side.part.geometry,
-        u = side.uniforms
-      side.index.array.set(indices(g))
-      side.index.needsUpdate = true
-      side.stamp.geometry.setDrawRange(0, side.index.count)
-      side.stamp.geometry.instanceCount = 1
-      u.uKind.value = 9
-      this.draw(side.cover, side.stamp, true)
-      side.stamp.geometry.instanceCount = BLUR.length
-    }
+    side.used = false
+    if (!side.target) return
+    this.draw(side.target, null, true)
+    if (side.cover) this.bakeCover(side, side.cover)
   }
   stamp(kind: number, at: Vec3, n: number[], t: number[], R: number, amp: number[], seed = this.rnd() * 50): void {
     t = sub(
@@ -312,13 +332,23 @@ export class Hurt {
           z = p[i * 3 + 2] - at[2]
         return x * x + y * y + z * z < r2
       }
+      if (!s.target) {
+        let hit = false
+        for (let i = 0; i < ix.length; i += 3)
+          if (near(ix[i]) || near(ix[i + 1]) || near(ix[i + 2])) {
+            hit = true
+            break
+          }
+        if (!hit) continue
+        this.ready(s)
+      }
       for (let i = 0; i < ix.length; i += 3)
         if (near(ix[i]) || near(ix[i + 1]) || near(ix[i + 2])) {
           out[k++] = ix[i]
           out[k++] = ix[i + 1]
           out[k++] = ix[i + 2]
         }
-      if (!k) continue
+      if (!k || !s.target) continue
       s.index.clearUpdateRanges()
       s.index.addUpdateRange(0, k)
       s.index.needsUpdate = true
@@ -332,6 +362,7 @@ export class Hurt {
       u.uAmp.value.fromArray(amp)
       u.uSeed.value = seed
       this.draw(s.target, s.stamp)
+      s.used = true
     }
   }
 
@@ -757,19 +788,20 @@ export class Hurt {
     this.drops = this.drops.filter((d) => d.size > 0)
     for (const s of this.sides)
       if (s.at > 0) {
+        const target = this.ready(s)
         for (const a of Object.values(s.ink)) {
           a.clearUpdateRanges()
           a.addUpdateRange(0, s.at * a.itemSize)
           a.needsUpdate = true
         }
         s.stroke.geometry.instanceCount = s.at
-        this.draw(s.target, s.stroke)
+        this.draw(target, s.stroke)
         s.at = 0
         s.used = true
       }
     if (this.clock - this.dryAt > 0.6) {
       this.dryAt = this.clock
-      if (this.count || sweat > 0.3) for (const s of this.sides) this.draw(s.target, this.dry)
+      if (this.count || sweat > 0.3) for (const s of this.sides) if (s.used && s.target) this.draw(s.target, this.dry)
     }
   }
   reset(keep = false): void {
@@ -784,7 +816,15 @@ export class Hurt {
     if (dirty) for (const s of this.sides) this.wipe(s)
   }
   warm(on: boolean): void {
-    if (on)
+    if (!on || !this.sides.length) return
+    const temp = new THREE.WebGLRenderTarget(4, 4, {
+      type: THREE.UnsignedByteType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    })
+    try {
       for (const s of this.sides) {
         s.index.array.set(indices(s.part.geometry).subarray(0, 3))
         s.index.clearUpdateRanges()
@@ -793,17 +833,22 @@ export class Hurt {
         s.stamp.geometry.setDrawRange(0, 3)
         s.uniforms.uKind.value = 0
         s.uniforms.uAmp.value.set(0, 0, 0, 0)
-        this.draw(s.target, s.stamp)
+        this.draw(temp, s.stamp)
         s.stroke.geometry.instanceCount = 1
-        this.draw(s.target, s.stroke)
-        this.draw(s.target, this.dry)
-        this.draw(s.target, null, true)
+        this.draw(temp, s.stroke)
+        this.draw(temp, this.dry)
       }
+    } finally {
+      temp.dispose()
+    }
   }
   dispose(): void {
     for (const s of this.sides) {
-      s.target.dispose()
-      s.cover.dispose()
+      s.target?.dispose()
+      s.cover?.dispose()
+      s.target = null
+      s.cover = null
+      s.tHurt.value = this.kit.black
       s.stamp.geometry.dispose()
       s.stamp.material.dispose()
       s.stroke.geometry.dispose()

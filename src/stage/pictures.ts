@@ -10,16 +10,32 @@ import * as THREE from 'three'
 
 const BASE = import.meta.env?.BASE_URL || './',
   pic = new THREE.TextureLoader(new THREE.LoadingManager()),
-  AS_IT_IS: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
-interface Card {
+  AS_IT_IS: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
+  FLIPPED: ImageBitmapOptions = { ...AS_IT_IS, imageOrientation: 'flipY' }
+export interface PictureCard {
   initTexture: WebGLRenderer['initTexture']
   domElement?: EventTarget
 }
-let card: Card | null = null,
+interface SavedPicture {
+  file: Blob
+  flip: boolean
+  card: () => PictureCard | null
+  small: () => boolean
+  there: Set<Texture>
+}
+interface LoadTarget {
+  card: () => PictureCard | null
+  small: () => boolean
+  there: Set<Texture>
+  alive: () => boolean
+  track?: (t: Texture) => void
+}
+let card: PictureCard | null = null,
   less = false,
   open = 0,
   owner = 0
-const files = new WeakMap<Texture, Blob>(),
+const files = new WeakMap<Texture, SavedPicture>(),
+  pending = new WeakMap<Texture, Promise<Texture>>(),
   there = new Set<Texture>(),
   queue: (() => void)[] = []
 
@@ -38,13 +54,14 @@ const plain = (name: string, e: unknown) => {
   )
 }
 
-const back = () => {
-  for (const t of there)
+const restoreAll = (list: Set<Texture>) => {
+  for (const t of list)
     fresh(t).catch((e: unknown) =>
       console.warn('stage: a picture did not come back', e instanceof Error ? e.message : String(e)),
     )
 }
-export function pictures(renderer: Card | null, small = false): () => void {
+const back = () => restoreAll(there)
+export function pictures(renderer: PictureCard | null, small = false): () => void {
   const token = ++owner
   card?.domElement?.removeEventListener?.('webglcontextrestored', back)
   there.clear()
@@ -56,9 +73,10 @@ export function pictures(renderer: Card | null, small = false): () => void {
   }
 }
 
-const beside = support(AS_IT_IS)
-const turn = async <T>(job: () => Promise<T>): Promise<T> => {
-  if (open < (less ? 2 : 6)) open++
+const beside = support(AS_IT_IS),
+  besideFlipped = support(FLIPPED)
+const turn = async <T>(job: () => Promise<T>, small = less): Promise<T> => {
+  if (open < (small ? 2 : 6)) open++
   else await new Promise<void>((go) => queue.push(go))
   try {
     return await job()
@@ -82,15 +100,17 @@ const one = (t: Texture) => {
   return t
 }
 
-function lay(t: Texture, image: ImageBitmap | HTMLImageElement) {
+function lay(target: PictureCard | null, t: Texture, image: ImageBitmap | HTMLImageElement, flip = false) {
+  const own = 'close' in image && !!image.close
   t.image = image
+  t.flipY = flip && !own
   t.source.dataReady = true
   t.needsUpdate = true
-  if (!card) return t
+  if (!target) return t
   try {
-    card.initTexture(t)
+    target.initTexture(t)
   } finally {
-    if ('close' in image && image.close) {
+    if (own) {
       t.image = { width: image.width, height: image.height }
       t.source.dataReady = false
       image.close()
@@ -98,17 +118,24 @@ function lay(t: Texture, image: ImageBitmap | HTMLImageElement) {
   }
   return t
 }
-const unpack = (file: ImageBitmapSource) => createImageBitmap(file, AS_IT_IS)
+const unpack = (file: ImageBitmapSource, flip = false) => createImageBitmap(file, flip ? FLIPPED : AS_IT_IS)
 export const fresh = (t: Texture): Promise<Texture> => {
-  const file = files.get(t)
-  if (!file) return Promise.resolve(t)
-  there.add(t)
-  return turn(async () => {
-    const image = await unpack(file)
-    if (there.has(t)) lay(t, image)
+  const saved = files.get(t)
+  if (!saved || !saved.card()) return Promise.resolve(t)
+  const active = pending.get(t)
+  if (active) return active
+  saved.there.add(t)
+  const run = turn(async () => {
+    const image = await unpack(saved.file, saved.flip)
+    const renderer = saved.card()
+    if (renderer && saved.there.has(t)) lay(renderer, t, image, saved.flip)
     else image.close()
     return t
+  }, saved.small()).finally(() => {
+    if (pending.get(t) === run) pending.delete(t)
   })
+  pending.set(t, run)
+  return run
 }
 
 interface PictureOptions {
@@ -118,53 +145,138 @@ interface PictureOptions {
   single?: boolean
   four?: boolean
   mips?: boolean
+  flip?: boolean
+}
+export interface PictureBank {
+  load(url: string, options?: PictureOptions): Promise<Texture>
+  dispose(release?: boolean): void
 }
 
-export async function loadPicture(
-  name: string,
-  { srgb = false, wrap = true, aniso = 8, single = false, four = false, mips = true }: PictureOptions = {},
+function dressPicture(t: Texture, options: PictureOptions, flipY: boolean) {
+  const { srgb = false, wrap = true, aniso = 8, single = false, mips = true } = options
+  if (single) one(t)
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = aniso
+  t.flipY = flipY
+  t.generateMipmaps = mips
+  t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
+  return t
+}
+
+const isElement = (v: unknown): v is HTMLImageElement =>
+  typeof HTMLImageElement !== 'undefined' && v instanceof HTMLImageElement
+
+async function fetchPicture(
+  url: string,
+  label: string,
+  target: LoadTarget,
+  options: PictureOptions,
+  requireImage: boolean,
 ): Promise<Texture> {
-  const url = `${BASE}${less && !SAME.test(name) ? 'phone' : 'stage'}/${name}`,
-    all = THREE.DefaultLoadingManager
-  const dress = (t: Texture) => {
-    if (single) one(t)
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
-    if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.anisotropy = aniso
-    t.flipY = false
-    t.generateMipmaps = mips
-    t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
-    return t
-  }
+  const { four = false, flip = false } = options
   const usual = async () => {
     const t = await again(() => pic.loadAsync(url))
+    if (!target.alive()) {
+      t.dispose()
+      return t
+    }
     const image: unknown = t.image
-    if (!(image instanceof HTMLImageElement)) throw new Error('A stage texture needs a decoded image')
-    return lay(dress(t), image)
+    if (requireImage && !isElement(image)) {
+      t.dispose()
+      throw new Error('A stage texture needs a decoded image')
+    }
+    dressPicture(t, options, flip)
+    target.track?.(t)
+    return isElement(image) ? lay(target.card(), t, image, flip) : t
   }
+  const canBitmap = !four && (!requireImage ? !!target.card() : true) && (flip ? besideFlipped() : beside())
+  if (!canBitmap) return await usual()
+  const file = await again(() =>
+    fetch(url).then((r) => {
+      if (!r.ok) throw new Error(String(r.status))
+      return r.blob()
+    }),
+  )
+  if (!target.alive()) return dressPicture(new THREE.Texture(), options, flip)
+  return await turn(async () => {
+    if (!target.alive()) return dressPicture(new THREE.Texture(), options, flip)
+    const image = await unpack(file, flip)
+    if (!target.alive()) {
+      image.close()
+      return dressPicture(new THREE.Texture(), options, flip)
+    }
+    const t = dressPicture(new THREE.Texture(), options, false)
+    files.set(t, { file, flip, card: target.card, small: target.small, there: target.there })
+    target.there.add(t)
+    t.addEventListener('dispose', () => target.there.delete(t))
+    target.track?.(t)
+    return lay(target.card(), t, image, flip)
+  }, target.small()).catch((e: unknown) => {
+    if (!target.alive()) return dressPicture(new THREE.Texture(), options, flip)
+    console.warn('stage: unpacked by the upload', label, e instanceof Error ? e.message : String(e))
+    return usual()
+  })
+}
+
+export function pictureBank(renderer: PictureCard | null, small = false): PictureBank {
+  const owned = new Set<Texture>()
+  const loaded = new Set<Texture>()
+  let disposed = false
+  const restore = () => {
+    if (!disposed) restoreAll(owned)
+  }
+  renderer?.domElement?.addEventListener?.('webglcontextrestored', restore)
+  const target: LoadTarget = {
+    card: () => (disposed ? null : renderer),
+    small: () => small,
+    there: owned,
+    alive: () => !disposed,
+    track(t: Texture) {
+      loaded.add(t)
+      t.addEventListener('dispose', () => loaded.delete(t))
+    },
+  }
+  return {
+    async load(url: string, options: PictureOptions = {}): Promise<Texture> {
+      const all = THREE.DefaultLoadingManager
+      all.itemStart(url)
+      try {
+        return await fetchPicture(url, url, target, options, false)
+      } catch (e) {
+        all.itemError(url)
+        throw e
+      } finally {
+        all.itemEnd(url)
+      }
+    },
+    dispose(release = false) {
+      if (disposed) return
+      disposed = true
+      renderer?.domElement?.removeEventListener?.('webglcontextrestored', restore)
+      owned.clear()
+      if (release) for (const t of [...loaded]) t.dispose()
+      loaded.clear()
+    },
+  }
+}
+
+const foundryTarget: LoadTarget = {
+  card: () => card,
+  small: () => less,
+  there,
+  alive: () => true,
+}
+
+export async function loadPicture(name: string, options: PictureOptions = {}): Promise<Texture> {
+  const url = `${BASE}${less && !SAME.test(name) ? 'phone' : 'stage'}/${name}`,
+    all = THREE.DefaultLoadingManager
   all.itemStart(url)
   try {
-    if (four || !beside()) return await usual()
-    const file = await again(() =>
-      fetch(url).then((r) => {
-        if (!r.ok) throw new Error(String(r.status))
-        return r.blob()
-      }),
-    )
-    return await turn(async () => {
-      const image = await unpack(file),
-        t = dress(new THREE.Texture())
-      files.set(t, file)
-      there.add(t)
-      t.addEventListener('dispose', () => there.delete(t))
-      return lay(t, image)
-    }).catch((e: unknown) => {
-      console.warn('stage: unpacked by the upload', name, e instanceof Error ? e.message : String(e))
-      return usual()
-    })
+    return await fetchPicture(url, name, foundryTarget, options, true)
   } catch (e) {
     all.itemError(url)
-    const t = dress(plain(name, e))
+    const t = dressPicture(plain(name, e), options, false)
     t.needsUpdate = true
     return t
   } finally {

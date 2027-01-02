@@ -1,4 +1,4 @@
-import type { PaintActor } from './paint.ts'
+import type { PaintShares } from './paint.ts'
 import type { TypedArray } from 'three'
 import type { BodyPart } from '../shared/load.ts'
 import type { Vec3 } from '../../math.ts'
@@ -50,7 +50,7 @@ const GRID = 1024,
 
 export function growStrands(
   part: Pick<BodyPart, 'geometry' | 'twin'>,
-  way: PaintActor['shares'],
+  way: PaintShares,
   head: number[],
   o: Strands = {},
 ): GrowStrands {

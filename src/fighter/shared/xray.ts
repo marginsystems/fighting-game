@@ -733,13 +733,19 @@ export class Xray {
     this.gone = true
     if (!this.geometry) return
     this.heal()
-    for (const m of this.pool.values()) m.geometry.dispose()
+    for (const m of this.pool.values()) {
+      m.geometry.setIndex(null)
+      for (const k of Object.keys(m.geometry.attributes)) m.geometry.deleteAttribute(k)
+      m.geometry.dispose()
+    }
     this.pool.clear()
     for (const m of this.parts) {
       m.removeFromParent()
       m.material.dispose()
     }
     this.broken.dispose()
+    this.geometry.setIndex(null)
+    this.geometry.deleteAttribute('tint')
     this.geometry.dispose()
     this.shards.dispose()
     this.tBones.dispose()

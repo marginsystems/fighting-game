@@ -1,6 +1,16 @@
 import type { Texture } from 'three'
 import type { BodyPart } from './load.ts'
 
+export function disposeTexture(t: Texture | null | undefined, closed?: Set<ImageBitmap>): void {
+  if (!t) return
+  t.dispose()
+  const image: unknown = t.image
+  if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap && !closed?.has(image)) {
+    closed?.add(image)
+    image.close()
+  }
+}
+
 export function flatImage(v: unknown): v is HTMLImageElement | ImageBitmap | HTMLCanvasElement | OffscreenCanvas {
   return (
     (typeof HTMLImageElement !== 'undefined' && v instanceof HTMLImageElement) ||

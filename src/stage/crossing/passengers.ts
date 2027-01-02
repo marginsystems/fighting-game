@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { instances } from '../frame.ts'
+import { pictureBank, type PictureBank } from '../pictures.ts'
 import { sunWay } from './sun.ts'
 import type { CabinUniforms } from './cabinLight.ts'
 import { CAST, passengerRig } from './passengerRig.ts'
@@ -27,16 +28,11 @@ async function read(name: string) {
   return res.arrayBuffer()
 }
 
-export async function loadPassengers(low: boolean): Promise<PassengerFiles> {
-  const loader = new T.TextureLoader()
+export async function loadPassengers(low: boolean, bank?: PictureBank): Promise<PassengerFiles> {
+  const own = bank ?? pictureBank(null, low)
   const tail = low ? '-s' : ''
-  const picture = async (name: string, srgb = false) => {
-    const t = await loader.loadAsync(root + name + tail + '.webp')
-    t.flipY = false
-    if (srgb) t.colorSpace = T.SRGBColorSpace
-    t.anisotropy = 8
-    return t
-  }
+  const picture = (name: string, srgb = false) =>
+    own.load(root + name + tail + '.webp', { srgb, wrap: false, aniso: 8, flip: false })
   const [files, skins, strands] = await Promise.all([
     Promise.all(CAST.map(async (c) => inflate(await read(`rider-${c}${tail}.bin`)))),
     Promise.all(
@@ -79,6 +75,8 @@ interface Batch {
   seats: Traveller[]
   rows: T.InstancedBufferAttribute
   parts: T.InstancedBufferGeometry[]
+  meshes: T.Mesh[]
+  count: number
 }
 
 interface Passengers {
@@ -137,10 +135,10 @@ export function passengers(
     const body = make(),
       veil = make()
     veil.setDrawRange(model.mesh.solid * 3, model.mesh.index.length - model.mesh.solid * 3)
-    part(body, looks.solid, 'Travellers ' + model.name, group)
-    part(veil, looks.veil, 'Travellers ' + model.name + ' hair', group, -2)
-    part(body, looks.cast, 'Shade ' + model.name, casters)
-    batches.push({ seats: mine, rows, parts: [body, veil] })
+    const solid = part(body, looks.solid, 'Travellers ' + model.name, group)
+    const hair = part(veil, looks.veil, 'Travellers ' + model.name + ' hair', group, -2)
+    const cast = part(body, looks.cast, 'Shade ' + model.name, casters)
+    batches.push({ seats: mine, rows, parts: [body, veil], meshes: [solid, hair, cast], count: -1 })
   }
 
   const size = low ? new T.Vector2(1024, 512) : new T.Vector2(4096, 1024)
@@ -193,15 +191,24 @@ export function passengers(
       to = -Infinity
     for (const b of batches) {
       let n = 0
+      let changed = false
       for (const p of b.seats) {
         if (Math.abs(p.x + o.x) >= 24) continue
         if (!view.intersectsSphere(reach(p.x + o.x, p.z + o.z, ball))) continue
-        b.rows.setX(n++, p.index)
+        if (b.rows.getX(n) !== p.index) {
+          b.rows.setX(n, p.index)
+          changed = true
+        }
+        n++
         from = Math.min(from, p.x - 0.7)
         to = Math.max(to, p.x + 0.7)
       }
-      b.rows.needsUpdate = true
-      for (const g of b.parts) g.instanceCount = n
+      if (changed || n !== b.count) {
+        if (changed) b.rows.needsUpdate = true
+        b.count = n
+        for (const g of b.parts) g.instanceCount = n
+        for (const m of b.meshes) m.visible = n > 0
+      }
     }
     if (from > to) {
       cabin.cabinShadeAt.value.makeScale(0, 0, 0).setPosition(0, 0, 9)

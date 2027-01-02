@@ -1,5 +1,5 @@
 import type { BodyPart } from '../shared/load.ts'
-import type { PaintActor } from './paint.ts'
+import type { PaintShares } from './paint.ts'
 import { indices } from '../shared/load.ts'
 import { clamp } from '../../math.ts'
 
@@ -8,10 +8,7 @@ const ROUNDS = 14,
   MOST = 0.45,
   REACH = 2
 
-export function mendSeams(
-  part: Pick<BodyPart, 'geometry' | 'twin'>,
-  { data, size }: PaintActor['shares'],
-): Float32Array {
+export function mendSeams(part: Pick<BodyPart, 'geometry' | 'twin'>, { data, size }: PaintShares): Float32Array {
   const g = part.geometry,
     U = g.attributes.uv.array,
     I = indices(g),

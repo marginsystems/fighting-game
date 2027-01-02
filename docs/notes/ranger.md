@@ -42,7 +42,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `lighten`: What small.ts could not know before unpacking, or could not do in an old browser
 - `lighten.all`: A picture that several parts share gets the size of the one that needs most
 - `createDawn`:
-  - Byte buffers are cached by cast.ts. Each seat owns a fresh skeleton, textures, expression channels and secondary motion, even in mirror matches.
+  - Byte buffers are cached by cast.ts. Each seat owns a fresh skeleton, textures, expression channels and secondary motion, even in mirror matches. `DawnBody.dispose()` closes any `ImageBitmap` backing disposed textures immediately via `disposeTexture`.
   - her body at the moment of contact, with the fist already as high as the place it is meant for
   - a clean blow goes to the body behind the arms, a blocked one ends on them
 - `createDawn.shape`: one picture: solve the pose, stand at a place, let the blow end on the other body, then hair, cloth and shadow
@@ -134,7 +134,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - The source shadeFarNet softens the high-frequency lattice when distant.
 - `finish.diamond`: The knit carries the base colour. Keep the original repeating diamond mask as a detail layer, in the same UV space, and record it on `material.userData.extraTextures` so `DawnBody.dispose()` releases it.
 - `loadMage`:
-  - The helmet lining is an alternate fringe. Keep only the open style, and dispose removed `hair_hood` and unselected wardrobe GLB resources after extracting the kept garments.
+  - The helmet lining is an alternate fringe. Keep only the open style, and dispose removed `hair_hood` and unselected wardrobe GLB resources (including closing discarded `ImageBitmap`s without touching live kept images) after extracting the kept garments.
   - Preserve authored primitive names and every material on multi-part garments.
 
 ## ranger/neural/motion.ts

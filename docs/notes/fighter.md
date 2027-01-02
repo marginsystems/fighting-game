@@ -302,7 +302,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/fighter/mixamo.ts
 
 - A fighter from Mixamo: the body, its joints and (in the same file or in a second one) every recorded take. Brings all of it into the space of a fighter (metres, looking along +x, own right toward +z), dresses it with the shared skin, cloth, leather, metal, hair and eyes, and lets it follow the pose of the player. The files are not part of this repository, see docs/MOCAP.md. What a fighter is made of stands in actor/looks.ts.
-- `put`: a picture of the file that is painted over: off the card, and its unpacked copy, 16 MB for a large one, out of the memory
+- `put`: a picture of the file that is painted over: off the card, and its unpacked copy, 16 MB for a large one, out of the memory (shared via `disposeTexture` in `shared/images.ts` with `Fighter.dispose()` and Dawn Mage so `ImageBitmap.close()` runs immediately on dispose). After `splitActor` and `bakeActor`, `MocapBody.rise` also drops `painted.shares`, disposes raw `actor.parts` geometries/materials/unused maps, and clears `actor.parts`
 - `MocapBody.async`: actor: from loadActor, player: moves it (places P and turns D of every joint), style: from outfit.ts It takes a second to put a body together. Step by step, so that a game that is running goes on drawing
 - `MocapBody.rise`: only Sable burns, but the others with her kind of look share her programs as long as the text is the same to the letter
 - `MocapBody.rise.shares`: for the stone, as in actor/looks.ts
@@ -771,7 +771,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Hurt.line`: the stroke a drop leaves between two places inside one triangle
 - `Hurt.dust`: whatever lies on the floor picks up its dust: a way (on the resting body) and an amount for every joint, in the last row of the pose
 - `Hurt.update`: sweat gathers on the brow, the chest and the back, and runs
-- `Hurt.warm`: one triangle, one stroke and one drying of each picture, wiped away again. A draw of nothing does not count: the card builds the program for a picture only when something lands in it
+- `Hurt.own`: initializes `tHurt` to `kit.black` without allocating `target` or `cover` until the first actual write in `stamp()` (`k > 0`) or `update()` (`s.at > 0`); `update()` skips `dry` while `!s.used || !s.target`
+- `Hurt.warm`: one triangle, one stroke and one drying pass into a temporary `4x4` target disposed immediately so shaders compile ahead without allocating full wound targets before combat
 - `metres`: how many metres one full picture width covers, on average
 - `shared`: do two parts of the body lie on the same place of the picture? Counts how often a coarse grid is covered
 - `surface`: triangles with their neighbours, for everything that walks over the body
@@ -791,6 +792,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - What all fighters of one renderer share: fine detail tiles, the table of light under the skin, blank pictures, and a small studio light in case the stage brings none.
 - `patternOf`: a phone keeps 512 dots of each pattern, so it also fetches no more: 2.5 MB less, half a second at 40 Mbit and close to two at 12. The small ones lie in `public/fighters/shared/phone`, made from the large ones with cwebp -q 92 -alpha_q 100 -exact -m 6 -sharp_yuv -resize 512 512. In a fight the picture is .003 of 255 steps away from the one before
+- `tiles`: fetches all layer blobs in parallel, decodes them sequentially with `createImageBitmap` + `close()` to avoid concurrent decode spikes, and zeroes its scratch 2D canvas in `finally`
 - `TILE`: metres per tile
 - `scatterTable`: How much light arrives on round flesh, for every angle of the light (across) and every roundness (up). Six blurs of red, green and blue as measured on real skin.
 - `studioLight`: a dark hall with a hot gate behind and cold windows above. The returned PMREM render target is retained on the kit and disposed on studio reset or `releaseKit(renderer)` during world teardown.
@@ -1025,7 +1027,7 @@ The fighter loads the skeleton through `Xray.preload`. The world no longer start
 - `Xray.crack`:
   - a long bone snaps across, with a wedge on the side of the blow
   - a flat bone breaks into plates around the blow, everything else stays one piece
-- `Xray.crack.mesh`: the mesh stays for the next break of this bone: its buffers belong to the whole skeleton and must not be thrown away with it
+- `Xray.crack.mesh`: the mesh stays for the next break of this bone: its buffers belong to the whole skeleton and must not be thrown away with it. `Xray.dispose()` detaches shared singleton `BoneFile.index`/`BoneFile.tint` and borrowed attributes on `pool` wrapper geometries before calling `.dispose()`
 
 ### Long thin slivers that shoot out of the break and slow down in the flesh
 

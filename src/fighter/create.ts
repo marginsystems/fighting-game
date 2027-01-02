@@ -26,6 +26,7 @@ import { dress } from './shared/materials.ts'
 import { Burn } from './shared/burn.ts'
 import { Craft } from './shared/craft.ts'
 import { kitOf, BASE } from './shared/kit.ts'
+import { disposeTexture } from './shared/images.ts'
 import { growHair } from './shared/hair.ts'
 import { Ground } from './actor/ground.ts'
 import { jointOf } from '../anim/mocap/joints.ts'
@@ -389,7 +390,8 @@ class Fighter extends SkinnedBody {
   dispose(): void {
     this.gone = true
     this.release()
-    for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) t?.dispose()
+    const closed = new Set<ImageBitmap>()
+    for (const p of this.parts) for (const t of [p.map, p.normalMap, p.orm, p.mask]) disposeTexture(t, closed)
     this.tPose.dispose()
     this.plainBones.dispose()
   }

@@ -1,4 +1,5 @@
 import { capture, stageImages, type Device, type Reflections } from '../environment.ts'
+import type { PictureBank } from '../pictures.ts'
 import { readBake, type Bake } from '../bake.ts'
 import type { Environment } from '../options.ts'
 import * as THREE from 'three'
@@ -21,8 +22,8 @@ interface CrossingFiles {
   metal: SurfaceMaps
   rock: SurfaceMaps
 }
-export async function loadCrossing(renderer: Device, simple: boolean): Promise<CrossingFiles> {
-  const { textures, image } = stageImages(renderer)
+export async function loadCrossing(renderer: Device, simple: boolean, bank?: PictureBank): Promise<CrossingFiles> {
+  const { textures, image } = stageImages(renderer, simple, bank)
   async function get(url: string) {
     const r = await fetch(url)
     if (!r.ok) throw Error('The Crossing file unavailable ' + url)
@@ -77,5 +78,5 @@ export function sky(
       }`,
     }),
   )
-  return capture(group, renderer, dome, uniforms.gain, uniforms.blue, haze)
+  return capture(group, renderer, dome, uniforms.gain, uniforms.blue, haze, texture)
 }
