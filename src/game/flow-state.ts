@@ -18,6 +18,7 @@ export class FlowState {
   run: Run | null = null
   ending: Result | null = null
   declare pair: string[]
+  offered: string[] = []
   sets = [0, 0]
   turn = 0
   loading = 0

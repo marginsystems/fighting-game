@@ -1,4 +1,5 @@
 import { isRecord, safe } from '../data.ts'
+import { createTally, type Seats } from './tally.ts'
 
 interface FrameLocation {
   hostname: string
@@ -53,9 +54,12 @@ export interface Visit {
   readonly guide: boolean
   mark(name: Step): void
   ready(): void
-  begin(kind: string, quick?: boolean): void
+  begin(kind: string, seats?: Seats): void
   input(kind: string): void
-  tick(inPlay: boolean): void
+  tick(inPlay: boolean, inMenu?: boolean): void
+  choose(fighters: string[]): void
+  count(what: 'supers' | 'finishers'): void
+  finish(won: boolean): void
   result(offer: boolean): void
   queue(): void
   paired(): void
@@ -83,7 +87,8 @@ export function createVisit(win: VisitFrame = globalThis.window, now = () => per
   if (target && !origins.includes(target)) return null
   const start = now(),
     steps: Partial<Record<Step, number>> = { boot: 0 },
-    n: Partial<Record<string, number>> = { active: 0 }
+    n: Partial<Record<string, number>> = { active: 0 },
+    tally = createTally()
   let at: Screen = 'boot',
     arm: 'guide' | 'menu' | null = null,
     last = start,
@@ -110,7 +115,10 @@ export function createVisit(win: VisitFrame = globalThis.window, now = () => per
     if (!target && !boot) return
     safe(() => {
       win.parent.postMessage(
-        { owa: 'play-log', log: { v: 'school-1', at, arm, s, n: { ...n }, steps: { ...steps } } },
+        {
+          owa: 'play-log',
+          log: { v: 'school-1', at, arm, s, n: { ...n }, steps: { ...steps }, play: tally.report() },
+        },
         target || '*',
       )
     })
@@ -148,9 +156,10 @@ export function createVisit(win: VisitFrame = globalThis.window, now = () => per
       at = 'menu'
       mark('ready')
     },
-    begin(kind: string, quick = false) {
+    begin(kind: string, seats: Seats = {}) {
       played = false
-      publicDuel = quick
+      publicDuel = !!seats.quick
+      tally.sit(kind, seats)
       lastPlay = -Infinity
       at = modes[kind] || 'menu'
     },
@@ -159,6 +168,7 @@ export function createVisit(win: VisitFrame = globalThis.window, now = () => per
       lastPlay = now()
       if (played) return
       played = true
+      tally.start()
       mark('play')
       if (kind === 'ladder') {
         add('solos')
@@ -167,15 +177,22 @@ export function createVisit(win: VisitFrame = globalThis.window, now = () => per
       if (kind === 'online' && publicDuel && matched) mark('duel')
       if (steps.result !== undefined && (kind === 'ladder' || kind === 'online')) mark('again')
     },
-    tick(inPlay: boolean) {
+    tick(inPlay: boolean, inMenu = false) {
       const previous = last,
-        s = time()
+        s = time(),
+        step = Math.min(250, last - previous)
       if (!hidden && inPlay && last - lastPlay <= 8000) {
-        active += Math.min(250, last - previous)
+        active += step
         n.active = Math.min(s, Math.floor(active / 1000))
-      }
+        tally.spend(step)
+      } else if (!hidden && inMenu && steps.ready !== undefined) tally.rest(step)
       if (!hidden && s - update >= 5) send()
     },
+    choose: tally.choose,
+    count(what: 'supers' | 'finishers') {
+      if (tally.fighting) add(what)
+    },
+    finish: tally.finish,
     result(offer: boolean) {
       at = 'result'
       if (played) {

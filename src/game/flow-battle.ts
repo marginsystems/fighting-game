@@ -184,7 +184,12 @@ export function createBattle(
     game.paused = false
     if (what === 'ladder' || what === 'online')
       reads = createReads(game.match, what === 'online' ? state.side : 0, visit, recognise)
-    visit?.begin(what, what === 'online' && state.quickDuel)
+    visit?.begin(what, {
+      quick: what === 'online' && state.quickDuel,
+      mine: game.match.f.filter((f) => human(f.side)).map((f) => f.kit),
+      foe: game.match.f.find((f) => !human(f.side))?.kit,
+      arena: game.arenas?.here,
+    })
     const on = human(0) || what === 'online'
     if (on) shut()
     hints.on = teaches()
@@ -434,6 +439,7 @@ export function createBattle(
     const side = m.winner,
       w = m.f[side],
       perfect = w.hp >= w.max
+    visit?.finish(side === (state.kind === 'online' ? state.side : 0))
     events.send('win', { side, perfect, ...(w.d?.presentation && { presentation: w.d.presentation }) })
     if (perfect) say('untouched')
     state.last = state.tape?.data || state.last
@@ -626,7 +632,10 @@ export function createBattle(
   events.on('block', (e) => learn('block', e))
   events.on('parry', (e) => learn('parry', e))
   events.on('throw', (e) => learn('throw', e))
-  events.on('super', (e) => learn('super', e))
+  events.on('super', (e) => {
+    if (playing() && human(e.side)) visit?.count('supers')
+    learn('super', e)
+  })
   events.on('finish', () => {
     say('finish')
     offer(game.match)
@@ -639,6 +648,7 @@ export function createBattle(
     const slot = finishersIn(game.match, undefined, side).findIndex((f) => f.id === chosen),
       id = offered(game.match, side)[slot]?.id ?? chosen
     if (human(side)) {
+      if (playing()) visit?.count('finishers')
       hints.done('rites')
       safe(() => ui.finishers?.step?.(id, 9, true))
       later(0.5, () => present(() => ui.finishers?.([])))

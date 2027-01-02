@@ -351,6 +351,7 @@ export function createFlow(options: FlowOptions): Flow {
     if (state.mode !== 'online') state.invite = ''
     if (state.mode !== 'versus' || state.pair[0] === state.pair[1])
       state.pair = [data.who, against(data.who, 0, roster)]
+    state.offered = state.pair
     state.place = 'select'
     input.active = false
     game.paused = false
@@ -702,6 +703,7 @@ export function createFlow(options: FlowOptions): Flow {
             if (!switched && !game.match.f.every((f, i) => f.who === styleOf(ids[i]))) swap(() => stand())
             return
           }
+          visit?.choose(ids.slice(0, state.mode === 'versus' ? 2 : 1).filter((id, i) => id !== state.offered[i]))
           data.who = state.pair[0]
           memory.save()
           if (state.mode === 'online' && state.invite) {

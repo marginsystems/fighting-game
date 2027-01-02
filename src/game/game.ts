@@ -431,7 +431,7 @@ export function createGame({
         }
         if (flow.place === 'names') rate.clear()
       }
-      visit?.tick(!this.paused && flow.playing && m?.phase === 'fight')
+      visit?.tick(!this.paused && flow.playing && m?.phase === 'fight', this.paused || flow.place !== 'fight')
       if (this.paused) {
         finger = 0
         keep(() => flow.update(real))

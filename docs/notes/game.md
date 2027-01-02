@@ -583,6 +583,17 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - omitted
 - `createVisit.send`: Play continues when the host goes away.
 - `createVisit.input`: Called on a confirmed tick only, from the local seat.
+- `createVisit.tick`: `inMenu` is every place without a running fight, a pause included. It is kept apart from play: a page left open on the title would otherwise look like the favourite mode.
+- `createVisit.choose`: the fighters somebody moved to, compared with what the choice offered (`state.offered`). Confirming the offered one is no choice. In two players both seats can choose, elsewhere the second name is the opponent.
+
+## src/game/tally.ts
+
+- `createTally`:
+  - What a visit was spent on, sent as `play` beside the funnel: `m` seconds per mode, `f` fighters of this player (`n` fights, `s` seconds, `w` wins, `l` losses, `c` chosen), `o` opponents (`n` fights, `l` lost to them), `a` fights per arena. Zeros are left out. The Arcade keeps fixed lists of these names (`src/site/last-rites.ts` there), so a new fighter, arena or mode has to be added there too.
+  - Only ids of kits and arenas, never a name, a room or an input.
+- `createTally.start`: the first input in a fight, like `solos`. A fight nobody touched is no fight. Demo fights and replays have no mode and end here.
+- `createTally.finish`: two people on one keyboard always win and lose together, so their fights have no result. A fight that was left has none either, so wins and losses can be fewer than fights.
+- `createTally.spend`: both fighters of two players get the time, a mirror match counts once.
 
 ## src/game/ai-seer.ts
 

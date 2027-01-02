@@ -7,12 +7,14 @@ import assert from 'node:assert/strict'
 import { table, type TableOptions, type Table } from './table.ts'
 import { IN } from '../src/sim/limits.ts'
 import { createVisit } from '../src/game/visits.ts'
+import type { Played } from '../src/game/tally.ts'
 
 interface VisitLog {
   at: string
   s: number
   steps: Record<string, number | undefined>
   n: Record<string, number | undefined>
+  play: Played
 }
 
 function hostPage(arm = 'guide') {
@@ -454,6 +456,12 @@ test('only an opted-in match transfers the ladder to a public duel', async () =>
   g.flow.step(m, 0, IN.A)
   assert.equal(t.last().steps.duel, 0)
   assert.equal(t.last().steps.again, 0)
+  assert.deepEqual(t.last().play, {
+    m: {},
+    f: { sable: { n: 1, l: 1 }, mako: { n: 1 } },
+    o: { mako: { n: 1, l: 1 }, sable: { n: 1 } },
+    a: { foundry: 2 },
+  })
   g.act('title')
 })
 
