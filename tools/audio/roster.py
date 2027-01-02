@@ -5,6 +5,8 @@ listed in cast.json and loaded when that fighter plays, so nobody waits for voic
 python roster.py            shapes work/roster_raw/*.mp3 and packs
 python roster.py look       shapes only
 
+Each of those files also carries <kit>_air: what rides on the whoosh of a heavy swing, loudest REACH seconds after its start. Its raw takes are work/air_raw/*.mp3.
+
 The raw grunts were generated with ElevenLabs sound effects from the words in WHO and KIND, two recordings of each. No voice was cloned.
 PICKS says which ones are used: recording and number of the cry in it. What a fighter jumps and lands with is taken from the same cries."""
 import json, os, subprocess, sys
@@ -22,6 +24,9 @@ PICKS = dict(
     vesper=dict(effort_light='20 13 11 22 21', effort_heavy='12 22 23 11 21', pain_light='10 21 11 20 12', pain_heavy='23 22 10 21 11', shout='20 10', ko='20 10', win='20'),
     wren=dict(effort_light='21 12 22 20 23', effort_heavy='12 13 11 22 20', pain_light='11 13 12 10 21', pain_heavy='21 23 22 10 20', shout='20 10', ko='20 10', win='20'),
     ranger=dict(effort_light='23 11 10 21 20', effort_heavy='12 23 24 11 10', pain_light='11 12 22 10 23', pain_heavy='21 20 13 22 11', shout='10 20', ko='10 20', win='20'))
+AIR = dict(flint=('1-2 1-1 3-1 4-5', -19, dict(cut=300, top=10000)), bram=('1-0 4-2 4-1 3-3', -15, dict(cut=50, top=2600, rate=.72)), vesper=('1-3 4-3 1-0 3-2', -18.5, dict(cut=220, top=11000)),
+           wren=('4-2 2-1 2-3 2-10', -19, dict(cut=380, top=12000)), ranger=('4-4 2-6 1-1 2-3', -19.5, dict(cut=500, top=13000, rate=1.06)))
+REACH = .09
 LONGEST = dict(effort_light=.42, effort_heavy=.62, pain_light=.42, pain_heavy=.8, shout=1.25, ko=1.7, win=1.5)
 TAPE = dict(flint=.93, bram=.8, vesper=.94, wren=1.03, ranger=.99)
 CALLS = dict(vesper=('vesper', 6), vesperwins=('vesperwins', 3), flint=('flint', 2), flintwins=('flintwins', 5), wren=('wren', 6), wrenwins=('wrenwins', 4), bram=('bram', 5), bramwins=('bramwins', 3), ranger=('dawnmage', 1), rangerwins=('dawnmagewins', 3))
@@ -39,6 +44,13 @@ def cries(who, kind, n):
     return _cut[k]
 
 
+def swing(who, pick, cut, top, rate=1.):
+    """one swing of a raw take, cut so that its loudest moment lies REACH seconds after the start"""
+    n, k = pick.split('-'); r = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{HOME}/air_raw/{who}-{n}.mp3', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-'], capture_output=True, check=True).stdout
+    x = hp(np.frombuffer(r, np.float32).astype(np.float64), 60); a, b = hits_in(x, gap=.12, thr=-20)[int(k)]; at = a + int(follow(x, .008, .03)[a:b].argmax()); x = speed(x[max(0, at - n_of(.2)):at + n_of(.34)], rate); x = lp(hp(x, cut), top)
+    at = int(follow(x, .008, .03).argmax()); x = np.r_[np.zeros(max(0, n_of(REACH) - at)), x[max(0, at - n_of(REACH)):]][:n_of(.36)]; return fade(x, .02, .12)
+
+
 def shape():
     os.makedirs(TO, exist_ok=True); made = set()
     for who, kinds in PICKS.items():
@@ -47,6 +59,8 @@ def shape():
                 x = cries(who, kind, int(p[0]))[int(p[1])]; far = LONGEST[kind]; e = np.abs(x); i = int(np.nonzero(e > e.max() * gain(-27 if kind in ('ko', 'shout', 'win') else -13))[0][0]); x = x[max(0, i - n_of(.004)):]
                 y = body(x, 0, far * TAPE[who], TAPE[who], drive=3, end=.3 if kind in ('ko', 'win') else .14 if kind in ('shout', 'pain_heavy') else .07, beast=-9 if who == 'bram' and kind != 'win' else None)
                 f = f'{who}_{kind}_{n}.wav'; made.add(f); save(os.path.join(TO, f), to_loud(y, LEVEL[kind], top=-1.2))
+    for who, (picks, loud, how) in AIR.items():
+        for n, p in enumerate(picks.split(), 1): f = f'{who}_air_{n}.wav'; made.add(f); save(os.path.join(TO, f), to_loud(swing(who, p, **how), loud, top=-3))
     for k, (line, n) in CALLS.items(): f = f'call_{k}_1.wav'; made.add(f); save(os.path.join(TO, f), even(announce(take('call', line, n))))
     left = set(os.listdir(TO)) - made; assert not left, f'from an earlier run: {left}'
 

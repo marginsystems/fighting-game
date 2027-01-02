@@ -274,6 +274,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `outfit`: by kit and not by family. Flint and Bram move like Mako, Vesper, Wren and Dawn Mage like Sable, and for a long time they also sounded like them. The family is the answer until the first frame tells the kit.
 - `edge`: the bright ring that everybody liked on Grok from the first day. It is as loud as it was, and his hollow body comes in under it.
 - `createCrowd.update.ahead`: by kit. `chant_mako` and `chant_sable` shout those two names, so the crowd must not use them for Flint or Wren; everybody without a chant of their own gets "Hey!".
+- `swing`: what rides on the whoosh of a heavy swing (`<kit>_air`). It is part of the fighter's own voice file, so it costs nothing in the first download; until that file is there only the whoosh plays. Its loudest moment is 0.09 s after its start (`REACH` in `fight.ts` and in `tools/audio/roster.py`, change both).
+- `land` and `throw`: a fall adds `big.mid` of the one who falls, Grok's 5 dB louder than the others; a throw sounds like what the thrown one wears.
 - `accent`: leave the first transient clear. The accent of a combo comes 35 ms later and climbs with the count.
 - Measured: normal takes at -14.5 to -15.5 LUFS, heavy ones at -10.5 to -11.5, no peak over -1 dB. Two takes of one family differ by at least 2 dB, 4 to 8 dB on average. An audio model (CLAP) that did not know the files put 102 of 112 takes next to another take of the same family.
 

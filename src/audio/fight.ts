@@ -13,6 +13,7 @@ import { outdoors } from './place.ts'
 import { seerSwing, seerCaught, seerHit } from './seer.ts'
 
 const F = 1 / 60,
+  REACH = 0.09,
   PEAK = { whoosh_light: 0.092, whoosh_heavy: 0.162, whoosh_huge: 0.295, blade_air: 0.088, chain_air: 0.17 }
 
 export { soundOf, water }
@@ -279,6 +280,24 @@ export function createFight(M: Desk): Fight {
     for (const q of flying.values()) if (Math.abs(q.x - e.x) < 1) sides |= 1 << q.side
     return sides === 3
   }
+  function ride(side: number, s: Swing, now: number, contact: number, db: number | null, nth: number) {
+    const { swing } = worn(side)
+    if (db === null || !swing || !M.has(swing)) return
+    const begin = contact - REACH - 0.012,
+      at = Math.max(now, begin),
+      late = at - begin
+    if (late > REACH) return
+    s.list.push(
+      M.play(swing, {
+        at,
+        from: late,
+        rise: late ? 0.012 : 0,
+        db: db - (nth ? 2 : 0),
+        rate: near(0.05),
+        pan: pan(s.x),
+      }),
+    )
+  }
   function air(side: number, t: number, from = 0) {
     const s = swings[side]
     if (!s) return
@@ -326,6 +345,14 @@ export function createFight(M: Desk): Fight {
         s.list.push(pin)
       } else if (worn(side).air === 'chain_air' && h.kind !== 'lash' && (big || move.special))
         s.list.push(M.play('chain_air', { at, db: -9, rate: near(0.06) * 0.92, pan: pan(s.x) }))
+      ride(
+        side,
+        s,
+        t,
+        t + (until(move, h.from) - (s.passed || 0)) * F,
+        big ? 2 : HARD[h.kind] >= 2 || move.special ? 0 : null,
+        i,
+      )
     })
   }
   const quiet = (side: number, t: number) => {
@@ -528,6 +555,7 @@ export function createFight(M: Desk): Fight {
           pan: p,
           group: 'body',
         })
+        M.play(w.big.mid, { at: t + 0.012, db: w.edge ? -7 : -12, rate: 0.84 * near(0.05), pan: p, group: 'body' })
         return
       }
       M.play(e.heavy ? 'land_heavy' : w.land, {
@@ -557,8 +585,9 @@ export function createFight(M: Desk): Fight {
     throw(e, t: number) {
       const p = pan(e.x)
       back('solid', t)
-      M.play('leather', { at: t, db: 1, rate: 0.8 * near(0.05), pan: p })
-      M.play('cloth', { at: t + 0.03, db: 1, rate: 0.8 * near(0.05), pan: p })
+      const w = worn(1 - e.side)
+      M.play('leather', { at: t, db: -1, rate: 0.8 * near(0.05), pan: p })
+      M.play(w.mid, { at: t + 0.03, db: -1, rate: 0.84 * near(0.05), pan: p })
       M.play('move', { at: t + 0.05, db: 4, rate: 0.8, pan: p, group: 'body' })
       M.play('scuff', { at: t + 0.12, db: 2, rate: 0.8, pan: p, group: 'body' })
     },

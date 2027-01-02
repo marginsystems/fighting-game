@@ -15,6 +15,7 @@ export interface Outfit extends Record<Part, string> {
   flesh: Record<Part, { db: number; low?: number }>
   edge?: string
   air: string | null
+  swing?: string
   guard: string
   foot: string
   stone: string
@@ -112,6 +113,7 @@ export const WEAR = {
     big: { high: 'flesh_big', mid: 'quilt_big', low: 'quilt_big' },
     guard: 'quilt',
     foot: 'step_heel',
+    swing: 'vesper_air',
     tool: 'leather',
     ring: { name: 'sparks', db: -11, rate: 0.9, high: 900 },
   },
@@ -124,6 +126,7 @@ export const WEAR = {
     flesh: { high: FULL, mid: SHELL, low: SHELL },
     guard: 'plate',
     foot: 'step_plate',
+    swing: 'flint_air',
     loose: 'plate',
     looseDb: -20,
     tool: 'plate',
@@ -138,6 +141,7 @@ export const WEAR = {
     guard: 'cotton',
     foot: 'step_wrap',
     stone: 'step_wrap',
+    swing: 'wren_air',
     tool: 'cotton',
     ring: { name: 'cotton', db: -4, rate: 1 },
     deep: 1.1,
@@ -149,6 +153,7 @@ export const WEAR = {
     low: 'leather',
     big: { ...all('flesh_big'), low: 'quilt_big' },
     guard: 'flesh',
+    swing: 'bram_air',
     tool: 'flesh',
     ring: { name: 'flesh', db: -6, rate: 0.86 },
     deep: 0.88,
@@ -181,6 +186,7 @@ export const WEAR = {
     big: { high: 'flesh_big', mid: 'silk_big', low: 'silk_big' },
     guard: 'silk',
     foot: 'step_heel',
+    swing: 'ranger_air',
     tool: 'leather',
     ring: { name: 'sparks', db: -9, rate: 1.12, high: 1250 },
     landDb: -1,
