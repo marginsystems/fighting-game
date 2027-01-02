@@ -1,4 +1,4 @@
-import { hullOf } from '../fx/blows.ts'
+import { hullOf, surfaceOf } from '../fx/blows.ts'
 import type { GameSession, GameInput } from './contracts.ts'
 import type { Memory } from './settings.ts'
 import type { Action } from '../ui/contracts.ts'
@@ -663,7 +663,7 @@ export function createGame({
       ...e,
       stormReady,
       seer: attacker?.kit === 'grok' && !e.scene && e.move !== 'shot',
-      what: hullOf(world.cast[e.side]),
+      what: surfaceOf(world.cast[e.side], e.level),
       z: e.z ?? 0.1,
       power: p,
       who: m.f[e.side].d.presentation ?? m.f[e.side].who,

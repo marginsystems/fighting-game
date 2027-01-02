@@ -177,7 +177,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `BLOW`: core, fan, jet, bend: metres. fine, long, slag, embers, sweat, blood, rags, dust: how many. speed: metres a second, life: how long its sparks live. lamp: candela, fade: how fast it dies
 - `fire`: a ball of fire: little steel in it, much that burns. The flames that flow around the body come from fire.ts
 - `THIN`: many blows in one scene: the smoke of each stays small, or the next one is not seen. But a scene holds a hard one up to half a second, three times as long as a fight does: its fire burns longer. The rules call all of them solid but the last one, so solid is hardly thinner there
-- `STUFF`: what flies depends on what was struck: how much of each, how cold its sparks are, the colour of its dust
+- `STUFF`: what flies depends on what was struck: how much of each, how cold its sparks are, torn: how much torn dust, the colour of its dust. A touch device never gets more dust than before (its puffs are large, and they cover each other). Cloth gives three times the dust and far fewer sparks: all pieces together, no blow throws more than the same one on Grok (test/blood.test.ts counts them)
+- `BODY`: what each recorded body wears at the head, the body and the legs. The same split as in src/audio/wear.ts, so that picture and sound say the same. A new fighter gets a line here and one there
+- `surfaceOf`: a blow from above meets the head, one on somebody who lies there the body. Bodies that are not recorded have no line and keep `WEARS`, which goes by the family they move like. Dawn Mage has one body only and it is never recorded, so her line is the same in both
+- `createFx.ko`: where plate or steel was struck no blood comes out, but the mouth still bleeds: there is a man in it. Only the hull is dry altogether. The last blow bleeds more than the others: the root of `blood`, so cloth gives 16 drops of 22 and rubber 10
+- `LINT`: no place changes this colour: it comes off the cloth and not off the floor, so it is not `PALE`
 - `AIR`: how bright torn dust shows in the light that falls on it
 - `LIMBS`: what sweeps the air: its end, the joint before it, and the tip behind its end (a bone, or metres), how many metres it usually sweeps, how thick it is. Legs first: while a leg strikes, the arms only keep the balance
 - `LOW`: a hip lower than that lies on the floor

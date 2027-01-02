@@ -23,7 +23,7 @@ export interface Impacts {
     again: boolean | undefined,
     face: boolean,
     volt?: boolean,
-    dry?: boolean,
+    what?: Surface,
   ): void
   block(e: Block): void
   parry(e: EventMap['parry'] & VisibleImpact): void
@@ -128,7 +128,18 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
     if (!volt) out.slag(x, y, z, dx, dy, p, Math.round(b.slag * s.slag))
     if (b.embers) out.embers(x, y, z, dx, dy, Math.round(b.embers * s.sparks * c * c), 0.5 + p * 0.5, s.cold * 0.5)
     out.jet(x, y, z, dx, dy, b.jet, b.heat, 0.56 + p * 0.4, s.tint, 0, b.stay)
-    if (b.rags) out.rags(x, y, z, dx, dy, b.rags, b.jet * 0.95, 0.5, s.tint)
+    if (b.rags)
+      out.rags(
+        x,
+        y,
+        z,
+        dx,
+        dy,
+        Math.round(b.rags * (few < 1 ? Math.min(1, s.torn) : s.torn)),
+        b.jet * 0.95,
+        0.5,
+        s.tint,
+      )
     if (b.lick) out.lick(x, y, z, dx, dy, b.lick, b.lick * 1.25, b.heat * 1.15)
     if (p > 0.9)
       out.grind(x + dx * 0.04, y + dy * 0.04, z + 0.06, dx, dy, 130 * p * s.sparks * c, 0.15 * p, 24, s.cold, 0.13)
@@ -268,7 +279,7 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
         if (b.power > 0.8 && !dry) out.hang(x, y, z, dx, dy, STUFF[what].sweat * room(x, y, z))
       }
       if (e.scene && !final && !dry && b.power >= 0.6) out.hang(x, y, z, dx, dy, 0.5 * b.power * room(x, y, z))
-      if (final) this.ko(x, y, z, dx, dy, heads[e.side ?? -1], e.again, !head, volt, dry)
+      if (final) this.ko(x, y, z, dx, dy, heads[e.side ?? -1], e.again, !head, volt, what)
       flown()
       smoke.volt = sparks.volt = false
     },
@@ -282,20 +293,23 @@ export function createImpacts(ctx: Effects, motion: Motion, flights: Flights): I
       again: boolean | undefined,
       face: boolean,
       volt = false,
-      dry = false,
+      what: Surface = 'skin',
     ) {
       const b = BLOW.crush,
-        c = room(x, y, z)
+        c = room(x, y, z),
+        dry = what === 'hull',
+        bare = STUFF[what].blood > 0,
+        wet = bare ? 1 : STUFF[what].sweat
       out.shower(x, y, z, dx, dy, b, { n: 0.7, fork: 0.4, spread: 1.2 })
       if (!volt) out.slag(x, y, z, dx, dy, 1.3, 26)
       out.rags(x, y, z, dx, dy, 14, 1.5, 0.5)
       if (dry) out.embers(x, y, z, dx, dy, 70, 0.42)
       else {
-        out.sweat(x, y, z, dx, dy + 0.15, 90 * c, 13)
-        out.hang(x, y, z, dx, dy, c)
+        out.sweat(x, y, z, dx, dy + 0.15, Math.round(90 * c * wet), 13)
+        out.hang(x, y, z, dx, dy, c * wet)
       }
       if (!dry && head && head[1] > -1) mouth(head, dx, 1.2, true)
-      if (face && !dry) out.blood(x, y, z + 0.05, dx, dy + 0.2, 22, 14, 1.9)
+      if (face && bare) out.blood(x, y, z + 0.05, dx, dy + 0.2, Math.round(22 * Math.sqrt(STUFF[what].blood)), 14, 1.9)
       flash.add(
         FAN,
         x,

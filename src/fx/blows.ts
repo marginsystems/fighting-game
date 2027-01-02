@@ -1,7 +1,7 @@
 import type { EventMap } from '../events.ts'
 import type { Level } from '../sim/types.ts'
 import type { Shower } from './material.ts'
-import { DUSTY, HIDE, GREY } from './material.ts'
+import { DUSTY, GREY, HIDE, LINT, SWEATY } from './material.ts'
 
 export interface VisibleImpact {
   what?: Surface
@@ -178,16 +178,33 @@ export const THIN: Record<string, Blow> = Object.fromEntries(
   ]),
 )
 export const STUFF = {
-  skin: { sparks: 0.75, slag: 0.8, sweat: 1, blood: 1, cold: 0, tint: DUSTY },
-  leather: { sparks: 0.85, slag: 1, sweat: 0.35, blood: 0.3, cold: 0, tint: HIDE },
-  steel: { sparks: 1.35, slag: 1.3, sweat: 0.3, blood: 0, cold: 0.55, tint: GREY },
-  hull: { sparks: 1.5, slag: 1.4, sweat: 0, blood: 0, cold: 0.3, tint: GREY },
+  skin: { sparks: 0.75, slag: 0.8, sweat: 1, blood: 1, cold: 0, torn: 1, tint: DUSTY },
+  leather: { sparks: 0.85, slag: 1, sweat: 0.35, blood: 0.3, cold: 0, torn: 1, tint: HIDE },
+  cloth: { sparks: 0.65, slag: 0.5, sweat: 0.55, blood: 0.5, cold: 0, torn: 3, tint: LINT },
+  rubber: { sparks: 0.7, slag: 0.7, sweat: 1.5, blood: 0.2, cold: 0, torn: 0.6, tint: SWEATY },
+  plate: { sparks: 1.4, slag: 1.4, sweat: 0.1, blood: 0, cold: 0.45, torn: 1, tint: GREY },
+  steel: { sparks: 1.35, slag: 1.3, sweat: 0.3, blood: 0, cold: 0.55, torn: 1, tint: GREY },
+  hull: { sparks: 1.5, slag: 1.4, sweat: 0, blood: 0, cold: 0.3, torn: 1, tint: GREY },
 }
 export type Surface = keyof typeof STUFF
-export const hullOf = (h: { id?: string; mocap?: unknown } | undefined): Surface | undefined =>
-  h?.mocap && h.id === 'grok' ? 'hull' : undefined
+type Worn = Record<'high' | 'mid' | 'low', Surface>
+type Struck = { id?: string; mocap?: unknown } | undefined
+export const BODY: Record<string, Worn> = {
+  sable: { high: 'skin', mid: 'cloth', low: 'leather' },
+  mako: { high: 'rubber', mid: 'rubber', low: 'rubber' },
+  vesper: { high: 'skin', mid: 'leather', low: 'leather' },
+  flint: { high: 'skin', mid: 'plate', low: 'plate' },
+  wren: { high: 'skin', mid: 'cloth', low: 'cloth' },
+  bram: { high: 'skin', mid: 'skin', low: 'cloth' },
+  grok: { high: 'hull', mid: 'hull', low: 'hull' },
+  ranger: { high: 'skin', mid: 'cloth', low: 'cloth' },
+}
+const PLACE: Record<Level, keyof Worn> = { high: 'high', over: 'high', mid: 'mid', floor: 'mid', low: 'low' }
+export const surfaceOf = (h: Struck, level: Level | undefined): Surface | undefined =>
+  h?.mocap && h.id ? BODY[h.id]?.[PLACE[level ?? 'mid']] : undefined
+export const hullOf = (h: Struck): Surface | undefined => (h?.mocap && h.id === 'grok' ? 'hull' : undefined)
 export const WEARS: Record<string, Partial<Record<Level, Surface>>> = {
-  ranger: { high: 'skin', mid: 'skin', low: 'leather' },
+  ranger: BODY.ranger,
   mako: { high: 'skin', mid: 'skin', low: 'leather' },
   sable: { high: 'skin', mid: 'skin', low: 'steel' },
 }
