@@ -142,7 +142,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     else missed = true
   }
   canvas.addEventListener?.('webglcontextrestored', given)
-  for (const id of pair) fetchFighter(id).catch(warn)
+  for (const id of pair) fetchFighter(id, quality).catch(warn)
   kitOf(gl, quality).catch(() => {})
   const scene = new THREE.Scene(),
     post = new Post(gl, { quality }),
@@ -254,7 +254,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     {
       ...waiting(quality),
       fetch: (id) => {
-        fetchFighter(id).catch(warn)
+        fetchFighter(id, quality).catch(warn)
       },
       hurry: (on: boolean) => {
         hurry(on)

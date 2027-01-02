@@ -52,7 +52,7 @@ A fighter with moves of their own is data only. `test/kits.test.ts` fails until 
 - `src/anim/mocap/score.ts`: the takes of the moves that are not those of the style.
 - `src/game/ai.ts`: `ROUTES`, `PLAY`, `HABITS` and `LEAN`, how the computer plays them.
 - `src/ui/facts.ts`: one line in `LINES`.
-- `public/local/manifest.json`: the body and the takes. Who has no entry there is not offered.
+- `public/local/manifest.json`: the body and the takes. Who has no entry there is not offered. An entry may also name a `light` body, which phones and tablets load instead of `file`: the same file with the surface picture at 1024 x 1024, since a phone paints its fighters at that size.
 
 `node test/kits.ts 200` lets all of them fight each other at every level, `node test/kits.ts hammer 40` shows how far one button gets, `node test/mashers.ts 40 kits worst` how far up the ladder. The free bodies have numbers for the two styles only (`FREE`).
 

@@ -7,8 +7,10 @@ export function styleOf(id: string): string {
 }
 
 export interface RosterManifest {
-  fighters: Record<string, { file: string; takes?: string; tall?: number; big?: number }>
+  fighters: Record<string, { file: string; light?: string; takes?: string; tall?: number; big?: number }>
 }
+export const bodyFile = (own: RosterManifest['fighters'][string], quality: string): string =>
+  (quality === 'low' && own.light) || own.file
 
 export const needsStage = (id: string): boolean => id === 'ranger'
 export const bulk = (id: string): number => (id === 'ranger' ? 2 : 1)

@@ -24,7 +24,7 @@ import * as SABLE from '../anim/sable.ts'
 import { createMako } from './mako/index.ts'
 import { createSable } from './sable/index.ts'
 import { dressActor } from './outfit.ts'
-import { installedRoster, styleOf, needsStage } from './roster.ts'
+import { bodyFile, installedRoster, styleOf, needsStage } from './roster.ts'
 import { breath } from './actor/steps.ts'
 
 const BASE = import.meta.env?.BASE_URL ?? '/',
@@ -90,6 +90,7 @@ function manifest(data: unknown): RosterManifest | null {
     if (!isRecord(entry) || typeof entry.file !== 'string' || !entry.file) continue
     fighters[id] = {
       file: entry.file,
+      light: typeof entry.light === 'string' ? entry.light : undefined,
       takes: typeof entry.takes === 'string' ? entry.takes : undefined,
       tall: finite(entry.tall) ? entry.tall : undefined,
       big: finite(entry.big) ? entry.big : undefined,
@@ -128,11 +129,11 @@ function fetchBytes(url: string | URL | Request) {
   }
 }
 
-export async function fetchFighter(id: string): Promise<void> {
+export async function fetchFighter(id: string, quality: string): Promise<void> {
   const fighters = (await local())?.fighters,
     own = fighters?.[id] || fighters?.[styleOf(id)]
   if (!own || id === 'ranger') return
-  for (const file of [own.file, own.takes]) if (file) fetchBytes(BASE + 'local/' + file).catch(() => {})
+  for (const file of [bodyFile(own, quality), own.takes]) if (file) fetchBytes(BASE + 'local/' + file).catch(() => {})
 }
 
 export async function createFighterOf(id: string, how: CastOptions): Promise<CastMember> {
@@ -164,7 +165,7 @@ async function create(
   }
   if (own) {
     const skin = fighters?.[id] ? id : who
-    const url = BASE + 'local/' + own.file,
+    const url = BASE + 'local/' + bodyFile(own, quality),
       takes = own.takes && BASE + 'local/' + own.takes
     const [data, bin, outfit] = await Promise.all([
       bytes(url),
