@@ -159,9 +159,13 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
     if (what === 'asked') return [el('b', name), el('span.does', 'wants to fight'), go('Fight'), back('Not now')]
     if (what === 'wait') return [el('span.does', 'Waiting for'), el('b', name), back('Take back')]
     if (what === 'near') return [go(`Fight ${name}`)]
+    if (action === 'find') return [button('meet-go', () => act('find'), yes, 'Find opponent')]
     if (action)
-      return [button('meet-go', () => act('find'), yes, action === 'find' ? 'Find opponent' : 'Cancel search')]
-    return [el('span', what === 'off' ? text : 'Nobody else is here yet. Look around until somebody drops in.')]
+      return [
+        button('meet-go', () => act('spar'), yes, 'Fight the computer'),
+        button('meet-no', () => act('find'), no, 'Cancel search'),
+      ]
+    return [el('span', what === 'off' ? text : 'Nobody else is here yet.')]
   }
   function say(d: FloorDisplay, device: Device) {
     const next = [d.what, d.action, d.id, d.text, device].join()
@@ -191,7 +195,9 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
         shown.to({ o: on ? 1 : 0 }, on ? SOFT : SNAP)
       }
       if (!d) return
-      head.set(d.action === 'search' ? 'Searching for an opponent…' : TIP[d.tip]?.(labels(device), device) || d.head)
+      head.set(
+        d.action === 'search' ? 'The search goes on while you fight' : TIP[d.tip]?.(labels(device), device) || d.head,
+      )
       say(d, device)
       names(d.tags, w, h)
     },

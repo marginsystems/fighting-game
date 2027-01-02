@@ -98,6 +98,11 @@ export function createFlow(options: FlowOptions): Flow {
     select,
     stand: () => stand(),
     begin: (mode) => begin(mode),
+    halt: () => {
+      battle.cancel()
+      forgetLesson()
+    },
+    climb: (from) => prepareFight(true, from),
   })
   const {
     floor,
@@ -110,9 +115,9 @@ export function createFlow(options: FlowOptions): Flow {
     challenge,
     connectArcade,
     account,
-    backToResult,
     listen,
     stopSearch,
+    hush,
     find,
     disconnect,
     lobby,
@@ -250,7 +255,7 @@ export function createFlow(options: FlowOptions): Flow {
     state.coming = load
   }
   function onward() {
-    stopSearch()
+    hush()
     const load = (bring(), state.coming),
       start = (change?: ApplyPair | null) => {
         state.coming = null
@@ -282,6 +287,7 @@ export function createFlow(options: FlowOptions): Flow {
       state.run.end()
       state.run = null
     }
+    state.kept = null
   }
   function title() {
     forgetLesson()
@@ -398,7 +404,7 @@ export function createFlow(options: FlowOptions): Flow {
         arrived()
         if (state.place !== from) return
         if (from === 'result') listen()
-        if (from === 'school' || from === 'result')
+        if (from === 'school' || from === 'result' || from === 'fight')
           return present(() => ui.toast?.('Fighter could not load. Try again.'))
         state.pair = game.pair
         showSelection()
@@ -410,7 +416,7 @@ export function createFlow(options: FlowOptions): Flow {
     ui.coach?.(null)
   }
   function schoolMenu(passed: Passed | null = null) {
-    stopSearch()
+    hush()
     ++state.turn
     ++state.loading
     state.coming = null
@@ -476,11 +482,17 @@ export function createFlow(options: FlowOptions): Flow {
   }
   function prepareFight(fight = false, from = 'school') {
     if (state.place !== from) return
-    const ids = [data.who, against(data.who, state.run?.rung ?? 0, roster)]
+    const ids = [data.who, against(data.who, (state.run ?? state.kept)?.rung ?? 0, roster)]
     tellComing(ids)
     prepare(
       ids,
       () => {
+        const { kept } = state
+        if (!state.run && kept) {
+          state.run = createRun({ memory, score, from: kept.rung, streak: kept.streak, falls: kept.falls })
+          state.kept = null
+        }
+        network.stepOut()
         forgetLesson()
         state.pair = ids
         if (!state.run && !fight) return go('training')
@@ -593,10 +605,6 @@ export function createFlow(options: FlowOptions): Flow {
       schoolMenu()
       return true
     }
-    if (together() && state.searching) {
-      stopSearch()
-      join()
-    }
     if (state.kind === 'online') {
       state.leaving = true
       input.active = false
@@ -613,6 +621,7 @@ export function createFlow(options: FlowOptions): Flow {
         who: m.f[0].kit,
         training: state.kind === 'training',
         online: together(),
+        searching: state.searching,
         device: input.deviceFor?.(0),
       }),
     )
@@ -674,7 +683,13 @@ export function createFlow(options: FlowOptions): Flow {
         resumeDrill()
         break
       case 'continueFight':
-        if (state.run) prepareFight()
+        if (state.place === 'result' && state.kept) {
+          disconnect()
+          prepareFight(true, 'result')
+        } else if (state.run) prepareFight()
+        break
+      case 'spar':
+        if (meets()) prepareFight(true, 'fight')
         break
       case 'freePractice':
         if (!state.run) prepareFight()
@@ -726,13 +741,7 @@ export function createFlow(options: FlowOptions): Flow {
         connect(d)
         break
       case 'cancelOnline':
-        if (state.place === 'lobby') {
-          if (state.soloPair) backToResult()
-          else {
-            disconnect()
-            lobby()
-          }
-        }
+        if (state.place === 'lobby') network.giveUp()
         break
       case 'continueOnline':
         if (state.leaving && state.kind === 'online') {
@@ -763,7 +772,7 @@ export function createFlow(options: FlowOptions): Flow {
         break
       case 'rematch':
         if (state.place === 'result') {
-          stopSearch()
+          hush()
           if (state.kind === 'online') {
             if (!state.session) openWorld()
             else {
@@ -795,7 +804,7 @@ export function createFlow(options: FlowOptions): Flow {
         challenge(d.id)
         break
       case 'refuse':
-        if (meets()) floor.refuse()
+        network.refuse()
         break
       case 'select':
         if (state.place === 'pause' || state.place === 'result' || state.place === 'lobby') select(state.mode)

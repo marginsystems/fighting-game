@@ -16,6 +16,7 @@ import type {
   Pause,
   Result,
   School,
+  SearchSign,
   Selection,
   TrainingFrame,
   UIConfig,
@@ -41,6 +42,7 @@ import { createScreens, defaults } from './screens.ts'
 import { turning } from './controls.ts'
 import { createOnline } from './online.ts'
 import { createFloorSigns } from './floor.ts'
+import { createSearchStrip } from './search.ts'
 import { createSelect, createVersus } from './select.ts'
 import { createCorners } from './corners.ts'
 import { createTouch } from './touch.ts'
@@ -85,6 +87,7 @@ export interface UI {
   school(data?: School): void
   opponent(state: 'idle' | 'ready' | 'search'): void
   coach(data: Coach | null): void
+  search(sign: SearchSign | null): void
   arena(state: ArenaState): void
   lobby(data: Lobby): void
   profile(profile: Profile | null): void
@@ -171,6 +174,7 @@ export function createUI(
   const touch = createTouch({ root: box, act, config })
   const signs = createFloorSigns({ root: box, act, free: touch.free, labels: (device) => kit.labels(0, device) })
   box.append(help, kit.front)
+  const strip = createSearchStrip({ root: box, act })
   const lobby = createOnline({ kit, act }),
     choose = createSelect({ kit, foundry, nav, act, roster, online: account }),
     versus = createVersus({ layer: kit.layer, foundry }),
@@ -492,6 +496,9 @@ export function createUI(
     },
     opponent(state) {
       if (kit.now?.name === 'result') kit.now.opponent?.(state)
+    },
+    search(sign) {
+      strip.set(sign)
     },
     coach(d) {
       coach.hidden = !d

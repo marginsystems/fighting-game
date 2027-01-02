@@ -1,12 +1,14 @@
 # Online fights
 
-After a solo match, choose **Find opponent** to play someone online with your current fighter. **Opponent waiting** means another player with compatible rules is already looking for a public fight. They can still leave or match with someone else. You only join when you choose to search. You can cancel, practise or take the next solo fight while you are still waiting. If the other player leaves before the duel starts or a fighter cannot load, you return to the same solo result. The run ends when the online fight starts.
+After a solo match, choose **Find opponent** to play someone online with your current fighter. **Opponent waiting** means another player with compatible rules is already looking for a public fight. They can still leave or match with someone else. You only join when you choose to search.
 
-You can also choose **Open world**. Up to 24 people share a hall. You see the others walk around with their names over their heads. If you are alone, **Find opponent** searches the same public queue while you move around. Cancel the search to rejoin the hall.
+The search goes on while you play. Take the next solo fight, practise or walk around the open world: a line under the clock shows how long you have been searching, and a tap on it cancels. When an opponent is found, the line says who it is and counts three seconds down before the fight you are in makes room. If the other player leaves before the duel starts, you are back where you were and the search goes on. If a fighter cannot load, you are back where you were. After the online fight **Back to the ladder** continues the run at the same fight with the same streak.
+
+You can also choose **Open world**. Up to 24 people share a hall. You see the others walk around with their names over their heads. If you are alone, **Find opponent** searches the same public queue while you stay in the hall, so somebody who comes in can still challenge you. While the search runs, **Fight the computer** takes you to the next ladder fight.
 
 - **WASD**, the arrows, the left stick or your thumb walk in any direction. `J`, `K` and `L` throw a blow at the air, `U` dances. Press `I` (the Fire binding), a trigger or shoulder button on a gamepad, or the ↑ button on the right on touch to jump. Keep moving for a running jump. In a duel use Up to jump.
 - **Space** (View on a gamepad, or a tap on the name) challenges the player who is nearest. They have 20 seconds.
-- When the hall is empty, **Space**, View or the button on screen starts or cancels a public search.
+- When the hall is empty, **Space**, View or the button on screen starts a public search. Press it again to fight the computer meanwhile. **Backspace** cancels the search.
 - When somebody challenges you, **Space** accepts and **Backspace** says not now. An accepted challenge starts a fight.
 - After the fight both can ask for a rematch or go back to the open world. When your rival leaves, you are back there by yourself.
 - Another fighter is one step away: pause, then **Change fighter**.

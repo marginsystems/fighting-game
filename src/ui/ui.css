@@ -525,3 +525,17 @@
   [data-shape=tall] .result.solo .table, [data-shape=tall] .result.solo .tip_ { margin-bottom: .75em }
   [data-shape=tall] .result.solo .cast { height: 3.6em }
 }
+
+/* ---- the search for an opponent, over whatever is played meanwhile ---- */
+.seeking { position: absolute; left: 0; right: 0; top: calc(98px * var(--u, 1) + var(--safe-t)); display: flex; justify-content: center }
+.seek { position: relative; display: block; height: 32px; padding: 0 .5em; border: 0; background: none; color: var(--bone); font: 560 max(13px, calc(16px * var(--u, 1)))/32px "LR Text", sans-serif; font-stretch: 90%; text-shadow: 0 1px 2px rgba(0, 0, 0, .8), 0 0 9px rgba(0, 0, 0, .6); white-space: nowrap; cursor: pointer; outline: none; touch-action: manipulation }
+.seek::before { content: ''; position: absolute; z-index: -1; left: 50%; width: 19em; translate: -50% 0; top: -.5em; bottom: -.5em; background: radial-gradient(closest-side, rgba(6, 6, 6, .7), rgba(6, 6, 6, .46) 52%, rgba(6, 6, 6, .13) 82%, transparent) }
+.seek-face { display: grid; justify-items: center } .seek-face .turn { grid-area: 1 / 1; position: static; display: flex; align-items: center; gap: .42em }
+.seek-face b { font-weight: 740; color: var(--hot); max-width: 9em; overflow: hidden; text-overflow: ellipsis }
+.seek-time { display: flex; align-items: center; color: var(--dim); font-variant-numeric: tabular-nums } .seek-time > span, .seek-left { display: flex } .seek .wheel { width: .56em; height: 1.2em } .seek .wheel b { height: 1.2em; line-height: 1.2em; max-width: none; overflow: visible; color: inherit; font-weight: inherit } .seek-left { color: var(--hot); font-weight: 740 }
+.seek-min .wheel:first-child { margin-left: -.56em }
+.seek-shut { display: flex } .seek-shut .icon { width: .78em; height: .78em; opacity: .74 } .seek:hover .icon { opacity: 1 }
+.seeking, .toast, .prompt, .drill { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) }
+[data-thumbs] .seeking { top: calc(var(--under) + 4px) } [data-floor][data-thumbs] .seeking { translate: 0 calc(-7.9em * var(--u, 1)) }
+[data-thumbs][data-shape=mini] .seeking { left: 50%; justify-content: flex-start; translate: 12px -36px } [data-floor][data-thumbs][data-shape=mini] .seeking { translate: -52px -14px } [data-shape=mini] .seek-long { display: none } [data-shape=mini] .seek-face b { max-width: 5.5em }
+[data-seek] .toast:not(.low) { translate: 0 36px } [data-seek][data-thumbs][data-shape=tall] :is(.prompt, .drill) { translate: 0 30px }

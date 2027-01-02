@@ -4,6 +4,7 @@ import { NAME as name } from '../names.ts'
 import type { Connection, Lobby } from '../ui/contracts.ts'
 import type { FlowOptions } from './contracts.ts'
 import { createFloor } from './floor.ts'
+import { createSearch } from './flow-search.ts'
 import { present, report, safe, type FlowState } from './flow-state.ts'
 import { against } from './ladder.ts'
 import { duel, roomCode, type Duel, type DuelCallbacks, type DuelOptions, type Profile } from './online.ts'
@@ -20,6 +21,8 @@ interface Navigation {
   select: (mode: string) => void
   stand: () => void
   begin: (mode: string) => void
+  halt: () => void
+  climb: (from: string) => void
 }
 
 type Callbacks = Omit<DuelCallbacks, 'end'> & { lost?: DuelCallbacks['end'] }
@@ -35,11 +38,15 @@ interface Network {
   wake: () => void
   openWorld: () => void
   challenge: (id?: string) => void
+  refuse: () => void
+  stepOut: () => void
+  giveUp: () => void
   connectArcade: (room: string | null) => void
   account: (action: string, fighter?: string) => Promise<void>
   backToResult: (message?: string) => void
   listen: () => void
   stopSearch: () => void
+  hush: () => void
   find: () => void
   disconnect: () => void
   lobby: (options?: Lobby) => void
@@ -53,7 +60,7 @@ export function createNetwork(
 ): Network {
   const { host, roster, visit } = game
   const { data } = memory
-  const { quit, arrived, shut, settled, swap, startWorld, tellComing, select, stand, begin } = navigation
+  const { quit, arrived, shut, settled, swap, startWorld, tellComing, select, stand, begin, halt, climb } = navigation
   let scout: Duel | null = null,
     profile: Profile | null = null,
     saving = false
@@ -80,6 +87,7 @@ export function createNetwork(
       if (game.paused) present(() => ui.toast?.(`${g.name} wants to fight. Resume to answer`, 4))
     },
   })
+  const search = createSearch({ state, dial: () => open({ mode: 'quick' }, { wait: () => search.waiting() }) })
   const together = () => state.kind === 'world' && !!host,
     meets = () => together() && state.place === 'fight' && !game.paused
   function join() {
@@ -113,6 +121,7 @@ export function createNetwork(
     )
   }
   function wake() {
+    if (search.wake()) visit?.queue()
     if (state.place === 'result' && state.kind === 'ladder') listen()
     if (together() && !state.session && retry > 0) {
       tries = 0
@@ -120,8 +129,10 @@ export function createNetwork(
     }
   }
   function openWorld() {
+    const { kept } = state
     disconnect()
     quit()
+    state.kept = kept
     state.coming = null
     state.mode = 'online'
     state.sets = [0, 0]
@@ -155,16 +166,16 @@ export function createNetwork(
   }
   function challenge(id?: string) {
     if (!meets()) return
-    if (!id && !floor.guests.size && !off && (state.searching || saying <= 0)) find()
-    else floor.meet(id)
+    if (id || floor.guests.size) floor.meet(id)
+    else if (!state.searching) {
+      if (!off && saying <= 0) find()
+    } else if (!search.fresh) climb('fight')
+  }
+  function refuse() {
+    if (meets() && !floor.refuse() && state.searching) find()
   }
   input.on?.('meet', () => challenge())
-  input.on?.('refuse', () => {
-    if (meets()) {
-      if (state.searching) find()
-      else floor.refuse()
-    }
-  })
+  input.on?.('refuse', refuse)
   function connectArcade(room: string | null) {
     if (!host) return
     state.invite = roomCode(room)
@@ -223,6 +234,7 @@ export function createNetwork(
     if (message) present(() => ui.toast?.(message))
   }
   function listen() {
+    if (state.searching && state.place === 'result' && state.kind === 'ladder') return ui.opponent?.('search')
     if (
       !host?.connect ||
       state.session ||
@@ -249,46 +261,51 @@ export function createNetwork(
       },
     ))
   }
-  function stopSearch() {
+  function hush() {
     scout?.close()
     scout = null
+  }
+  const screen = () => {
+    if (together()) return 'world'
+    if (state.place === 'result') return 'result'
+    return state.kind === 'ladder' ? 'solo' : state.kind === 'school' || state.kind === 'training' ? 'practice' : 'menu'
+  }
+  function stopSearch() {
+    hush()
     if (state.searching) {
-      state.searching = false
-      state.session?.close()
-      state.session = null
-      state.quickDuel = false
-      visit?.cancel(together() ? 'world' : 'result')
+      search.stop()
+      visit?.cancel(screen())
     }
     if (state.kind === 'ladder' && state.place === 'result') ui.opponent?.('idle')
   }
   function find() {
-    const hall = meets()
-    if (!host?.connect || (!hall && (state.place !== 'result' || state.kind !== 'ladder'))) return
+    if (!host?.connect) return
     if (state.searching) {
       stopSearch()
-      if (hall) join()
-      else listen()
+      listen()
       return
     }
-    if (hall) {
-      if (!state.session?.roams || floor.guests.size || off) return
-      disconnect()
-    } else {
-      if (state.session) return
-      stopSearch()
-      ++state.loading
-      state.coming = null
-      arrived()
-      ui.opponent?.('search')
-    }
-    ++state.turn
-    state.searching = true
+    if (state.seek || (meets() ? !state.session?.roams : state.session)) return
+    if (!meets() && (state.place !== 'result' || state.kind !== 'ladder')) return
+    hush()
     visit?.queue()
-    open({ mode: 'quick' }, { wait() {} })
+    search.start()
+    listen()
+  }
+  function stepOut() {
+    hush()
+    if (state.session?.roams || together()) {
+      state.session?.close()
+      state.session = null
+    }
+    retry = tries = saying = 0
+    off = ''
+    floor.clear()
   }
 
   function disconnect() {
     stopSearch()
+    search.settled()
     state.quickDuel = false
     state.soloPair = null
     state.session?.close()
@@ -320,24 +337,24 @@ export function createNetwork(
     if (!host) return
     const shared = options.mode === 'world',
       quick = options.mode === 'quick'
-    state.quickDuel = quick
-    let met = false
-    const own = (state.session = duel(
+    let met = false,
+      started = false
+    const current = () => own === (quick && !met ? state.seek : state.session)
+    const own = duel(
       host,
       { fighter: data.who, roster, ...options },
       {
         ...more,
         async load(d) {
-          if (state.session !== own) return
+          if (!current()) return
           const found = quick && !met
-          if (found) {
-            state.searching = false
+          if (found || (shared && !met)) state.quickDuel = quick || state.searching
+          if (found) await meet(d.players[1 - d.side].name)
+          else if (state.searching) {
+            search.stop()
             visit?.paired()
-            if (state.run) state.soloPair = state.pair
-            state.loading++
-            state.coming = null
-            arrived()
           }
+          if (state.session !== own) return
           met = true
           state.turn++
           state.side = d.side
@@ -347,8 +364,12 @@ export function createNetwork(
           floor.clear()
           lobby({
             status: shared ? 'Challenge accepted' : 'Opponent found',
-            message: shared ? 'You fight ' + state.players[1 - state.side].name : 'Loading fighters…',
+            message: 'You fight ' + state.players[1 - state.side].name + '. Loading fighters…',
           })
+          if (found && !state.soloPair && state.kind !== 'world')
+            swap(() => {
+              if (state.session === own && state.place === 'lobby') stand()
+            })
           await game.alone?.()
           if (state.session !== own) return
           await game.arenas?.settled(5)
@@ -367,26 +388,32 @@ export function createNetwork(
         },
         start() {
           if (state.session !== own) return
-          if (state.soloPair) {
+          started = true
+          if (state.mode !== 'online' || state.run) {
+            const { run } = state,
+              kept = run && { rung: run.rung, streak: run.over ? 0 : run.streak, falls: run.falls }
             state.soloPair = null
             quit()
+            state.kept = kept
             state.mode = 'online'
             state.sets = [0, 0]
           }
           begin('online')
         },
         end(message, code?: string) {
-          if (state.session !== own) return
-          state.session = null
-          state.leaving = false
-          if (state.soloPair) return backToResult(message)
+          if (!current()) return
           if (quick && !met) {
+            if (search.ended(code)) return
             stopSearch()
-            if (together()) join()
-            else if (code !== 'busy') listen()
+            visit?.cancel(screen())
+            if (code !== 'busy') listen()
             present(() => ui.toast?.(message))
             return
           }
+          state.session = null
+          state.leaving = false
+          search.settled()
+          if (quick && !started) return fellThrough(message, code)
           if (shared && !met) return more.lost?.(message, code)
           if (state.place === 'result' && state.ending) {
             const latest = (state.ending = { ...state.ending, alone: true })
@@ -403,9 +430,66 @@ export function createNetwork(
           lobby({ message })
         },
       },
-    ))
+    )
+    if (quick) state.seek = own
+    else state.session = own
+
+    async function meet(name: string) {
+      met = true
+      const hall = state.session
+      state.session = own
+      state.seek = null
+      hall?.close()
+      floor.clear()
+      retry = 0
+      visit?.paired()
+      const calm = state.place === 'result' && state.kind === 'ladder'
+      ui.opponent?.('idle')
+      const notice = search.found(name)
+      if (!calm) await notice
+      if (state.session !== own) return
+      search.settled()
+      if (calm && state.run) state.soloPair = state.pair
+      state.loading++
+      state.coming = null
+      arrived()
+      halt()
+    }
+  }
+  function fellThrough(message: string, code?: string) {
+    const again = code === 'left',
+      said_ = again ? 'Your opponent left. Still searching' : message
+    if (state.soloPair) backToResult(said_)
+    else if (state.place === 'lobby') {
+      if (state.run) {
+        lobby({ status: 'Back to the ladder', message: said_ + (again ? '…' : '') })
+        climb('lobby')
+      } else {
+        openWorld()
+        said = said_
+        saying = 3
+      }
+    } else {
+      if (together()) join()
+      present(() => ui.toast?.(said_))
+    }
+    if (!again) return
+    hush()
+    visit?.queue()
+    search.start()
+    listen()
+  }
+  function giveUp() {
+    if (state.soloPair) return backToResult()
+    const quick = state.quickDuel
+    disconnect()
+    if (state.run) climb('lobby')
+    else if (quick) openWorld()
+    else lobby()
   }
   function update(real: number) {
+    search.update(real)
+    ui.search?.(['title', 'select', 'lobby', 'off'].includes(state.place) ? null : search.sign())
     if (retry > 0 && (retry -= real) <= 0) join()
     if (together() && (state.place === 'fight' || state.place === 'pause')) {
       floor.update(real, roam.me)
@@ -413,8 +497,10 @@ export function createNetwork(
     }
   }
   function hide() {
-    if (together() && state.searching) retry = 0.3
-    stopSearch()
+    hush()
+    if (!state.searching) return
+    search.hide()
+    visit?.cancel(screen())
   }
 
   return {
@@ -428,19 +514,26 @@ export function createNetwork(
     wake,
     openWorld,
     challenge,
+    refuse,
+    stepOut,
+    giveUp,
     connectArcade,
     account,
     backToResult,
     listen,
     stopSearch,
+    hush,
     find,
     disconnect,
     lobby,
     connect,
     look: () => {
-      const d = floor.look(saying > 0 ? said : off)
-      if (state.searching) d.action = 'search'
-      else if (d.what === 'alone' && state.session?.roams && !d.tags.length) d.action = 'find'
+      const found = search.sign()?.what === 'found',
+        d = floor.look(found ? 'Get ready' : saying > 0 ? said : off)
+      if (d.what === 'alone' && !d.tags.length) {
+        if (state.searching) d.action = 'search'
+        else if (state.session?.roams) d.action = 'find'
+      }
       return d
     },
   }

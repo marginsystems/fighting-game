@@ -269,15 +269,20 @@ test('watching never seats the player, search can be cancelled or hidden, and st
   assert.equal(present(sockets.at(-1)).readyState, 3)
   t.page.hidden = false
   t.page.listeners.visibilitychange.forEach((f) => f())
-  await hello('watch')
-  g.act('find')
   await hello('quick')
+  assert.equal(sent.opponent, 'search')
   g.act('rematch')
-  assert.ok(sockets.every((s) => s.readyState === 3))
+  assert.deepEqual(
+    sockets.map((s) => s.readyState),
+    sockets.map((_, i) => (i === sockets.length - 1 ? 1 : 3)),
+    'the next fight leaves the search alone',
+  )
   assert.deepEqual(t.rooms, [])
   await t.soon()
   t.until(() => g.match.phase === 'fight', 10)
   assert.equal(g.flow.kind, 'ladder')
+  g.act('title')
+  assert.ok(sockets.every((s) => s.readyState === 3))
 })
 
 test('an empty hall can search, keep moving and return to the hall on cancel or hide', async () => {
@@ -292,7 +297,7 @@ test('an empty hall can search, keep moving and return to the hall on cancel or 
   t.tap('KeyW')
   assert.equal(t.last().steps.play, 0)
   t.tap('Space')
-  assert.equal(sockets[0].readyState, 3)
+  assert.equal(sockets[0].readyState, 1, 'who searches still stands in the hall')
   await hello('quick')
   receive({ t: 'waiting' })
   assert.equal(g.flow.look().action, 'search')
@@ -303,17 +308,18 @@ test('an empty hall can search, keep moving and return to the hall on cancel or 
   assert.notEqual(g.flow.me.z, before)
   g.act('find')
   assert.equal(t.last().at, 'world')
-  await hello('world')
-  receive({ t: 'floor', id: 'me', players: [] })
+  assert.equal(present(sockets.at(-1)).readyState, 3)
+  assert.equal(g.flow.look().action, 'find')
   g.act('find')
   await hello('quick')
   g.flow.hide()
   assert.equal(present(sockets.at(-1)).readyState, 3)
   g.flow.wake()
-  await hello('world')
-  receive({ t: 'floor', id: 'me', players: [] })
-  assert.equal(g.flow.look().action, 'find')
+  await hello('quick')
+  assert.equal(g.flow.look().action, 'search')
+  assert.equal(sockets[0].readyState, 1)
   g.act('title')
+  assert.ok(sockets.every((s) => s.readyState === 3))
 })
 
 test('the title opens the four lessons in one action and still permits a fighter change', async () => {
@@ -404,7 +410,7 @@ for (const reason of ['failed download', 'cancel while loading', 'leave after re
     assert.equal(run.rung, 1)
     assert.equal(t.last().steps.duel, undefined)
     assert.equal(t.last().steps.again, undefined)
-    await hello('watch')
+    await hello(reason === 'leave after ready' ? 'quick' : 'watch')
     g.preparePair = (ids) =>
       Promise.resolve(() => {
         t.world.cast.forEach((actor, i) => {

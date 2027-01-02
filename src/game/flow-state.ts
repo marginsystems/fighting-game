@@ -25,12 +25,14 @@ export class FlowState {
   coming: Coming | null = null
   lesson: Lesson | null = null
   session: Duel | null = null
+  seek: Duel | null = null
   side = 0
   invite = ''
   changed = false
   searching = false
   quickDuel = false
   soloPair: string[] | null = null
+  kept: Pick<Run, 'rung' | 'streak' | 'falls'> | null = null
   leaving = false
   players: Opponent[] = []
   over = false

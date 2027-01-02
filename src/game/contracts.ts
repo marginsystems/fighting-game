@@ -67,6 +67,7 @@ export interface GameUI extends Support<
   | 'prompt'
   | 'resultLine'
   | 'school'
+  | 'search'
   | 'select'
   | 'skip'
   | 'title'

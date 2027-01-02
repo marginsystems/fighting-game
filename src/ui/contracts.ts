@@ -58,6 +58,7 @@ type Command =
   | 'applyLesson'
   | 'changeStudent'
   | 'find'
+  | 'spar'
   | 'world'
   | 'friend'
   | 'refuse'
@@ -127,6 +128,12 @@ export interface FloorTag {
   at?: number[]
 }
 
+export interface SearchSign {
+  what: 'search' | 'lost' | 'found'
+  name: string
+  seconds: number
+}
+
 export interface FloorDisplay {
   head: string
   tip: string
@@ -176,6 +183,7 @@ export interface Pause {
   who?: string
   training?: boolean
   online?: boolean
+  searching?: boolean
   device?: Device
 }
 
@@ -228,6 +236,7 @@ export interface Result {
   online?: boolean
   alone?: boolean
   public?: boolean
+  ladder?: string
   next?: string
   note?: string
   lesson?: string

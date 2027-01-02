@@ -230,9 +230,14 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createFlow.told`: On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
 - `createFlow.prepare`: A fast second pick or Back cancels the old load. A failure never replaces the visible pair with half of a new one.
 - `createFlow.forgetLesson`: Lessons borrow the selected fighter. A ladder waits on its current rung.
-- `createFlow.quickDuel`: A result can observe a waiting public opponent without occupying a seat. Only a deliberate search can graduate into a live match.
+- `createFlow.quickDuel`: this duel came out of a search, from the queue or from a challenge while the queue line was open. A result can observe a waiting public opponent without occupying a seat. Only a deliberate search can graduate into a live match.
 - `createFlow.backToResult`: Finding a partner is provisional. Either client can still fail to get both fighters or leave the ready screen before the relay starts play.
-- `createFlow.find`: Keep walking, but never occupy both the hall and a quick seat.
+- `createFlow.find`: starts the search or cancels it. The hall line stays open beside the queue line: the relay does not count a guest of the hall as seated, so one player may hold both. Leaving the hall for the queue hid two lonely players from each other: one searched, the other one walked through an empty hall.
+- `createFlow.hush`: closes only the line that watches the queue. The next fight, the school and a rematch use it, so the search survives them. `stopSearch` ends the search as well.
+- `createFlow.meet`: the queue line becomes the session. Over a fight or a lesson the name stands there for three seconds first. On a result nothing is interrupted, so the lobby comes at once.
+- `createFlow.fellThrough`: the duel ended before it started. Back to the result, to the same rung of the ladder, or to the hall. Only when the other one left does the search start again: a fighter that cannot load fails the next time too.
+- `createFlow.kept`: rung, streak and falls of the ladder run an online duel pushed aside. Taken before `quit` ends the run. `prepareFight` picks it up again once both fighters are loaded, `quit` drops it. It is always the player's own run: a second online fight from the hall still offers the way back to it.
+- `createFlow.screen`: the word `visit.cancel` gets for where the player was.
 - `createFlow.open`: One line to the server, for a private room or for the open world. Both end in the same duel.
 - `createFlow.open.load`:
   - The others jump back up to the walkway before two new bodies need their memory.
@@ -598,6 +603,14 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 ## src/game/ai-seer.ts
 
 - `Hunch`: the computer reacts after 13 to 27 steps, too late for most blows. For Grok it sometimes senses a wind-up after 3 steps, more often for blows it has seen, with a rest of 6 to 10 seconds. That gives one and a half to two catches a match.
+
+## src/game/flow-search.ts
+
+- The search for a public opponent, apart from what is played meanwhile. It owns the clock on the strip and the tries, `flow-network.ts` owns the line itself (`state.seek`).
+- `createSearch.ended`: true when it tries again by itself. The relay closes a waiting line after five minutes with `timeout`: that one is renewed at once and the clock runs on. A lost line backs off from half a second to eight. `busy` is tried twice, because the relay needs a moment to notice that the old line of the same player is gone. `version` ends the search.
+- `createSearch.found`: three seconds between the name and the duel. The relay allows 120 seconds for loading, so the notice costs nothing there.
+- `createSearch.hide`: a hidden page draws nothing and cannot answer, so its line is closed. `wake` opens a new one and says whether there was something to resume. The clock runs on, because the player has waited the whole time.
+- `createSearch.fresh`: the press that started the search must not count as the one that leaves for the computer.
 
 ## src/game/flow-battle.ts
 

@@ -305,6 +305,13 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       s.who = d.who
       const items = [
           { text: 'Resume', go: () => act('resume') },
+          d.searching && {
+            text: 'Cancel search',
+            go: () => {
+              act('find')
+              act('resume')
+            },
+          },
           !(d.online && root.dataset.shape === 'mini') && lighter('The fight starts again'),
           {
             text: 'Moves',
@@ -335,7 +342,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
           { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') },
           { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') },
         ],
-        kind = `${!!d.training} ${!!d.online} ${config.slow}`
+        kind = `${!!d.training} ${!!d.online} ${config.slow} ${!!d.searching}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') })
@@ -620,7 +627,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       headline = '',
       rows: { wheel: ReturnType<typeof wheels>; goal: number }[] = []
     const next = (d: Partial<Result> = {}) => {
-      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson}`
+      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson} ${d.ladder}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({
@@ -635,6 +642,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
             go: () => act('school'),
           },
           !d.online && lighter('Runs smoother'),
+          d.ladder && { text: 'Back to the ladder', note: d.ladder, go: () => act('continueFight') },
           d.online && { text: 'Open world', go: () => act('world') },
           { text: 'Choose fighters', go: () => act('select') },
           { text: 'Leave', go: () => act('title') },

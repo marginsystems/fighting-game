@@ -97,6 +97,13 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `createFloorSigns.set`: d: what createFloor().look() gives, with at: [x, y] of every name in the picture (0 to 1, y up), or null while there is nothing to show
 
+## src/ui/search.ts
+
+- One line under the clock while a search for an opponent runs, over whatever is played meanwhile: how long it has taken, whether the line is lost, and who was found. A tap cancels. It is not in the order of the menus: the pause menu has **Cancel search** for keys and gamepads.
+- `createSearchStrip.set`: words change through `turning`, digits through `wheels`. Only a found opponent gives it a push.
+- On touch it stands below the pause button (`--under`), in the smallest box beside it, and in the hall, where the pause button goes up, it goes up as well. Messages and prompts make room for it while `data-seek` is set.
+- `dial`: the first wheel of the minutes is empty below ten and takes no room there
+
 ## src/ui/forge.ts
 
 - Casts words in steel: white-hot when they arrive, cooling from the edges in, cut in two when they leave, with sparks. One small WebGL canvas for the announcements and the logo. It draws only while a word is there.

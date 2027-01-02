@@ -485,6 +485,7 @@ export function createBattle(
       state.sets[side]++
       d.line = state.players[side].name + ' · ' + d.rounds.join(' to ')
       d.online = true
+      if (state.kept) d.ladder = `Fight ${state.kept.rung + 1}`
       d.alone = !state.session
     } else if (state.kind === 'versus') {
       state.sets[side]++

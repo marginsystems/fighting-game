@@ -226,6 +226,11 @@ const errors: Record<string, string> = {
   version: 'Reload Last Rites for the latest version.',
   rate: 'Too many requests. Try again in a moment.',
 }
+const met: Record<string, string> = { ...errors, timeout: 'Loading took too long. Search again.' }
+const reasons: Partial<Record<DuelOptions['mode'], Record<string, string>>> = {
+  quick: met,
+  world: { ...met, busy: 'You are already here in three other windows.' },
+}
 export function duel(host: ArcadeHost, options: DuelOptions, callbacks: DuelCallbacks): Duel {
   let socket: GameSocket | undefined,
     closed = false,
@@ -263,15 +268,10 @@ export function duel(host: ArcadeHost, options: DuelOptions, callbacks: DuelCall
     if (!isRecord(d)) return lost()
     if (d.t === 'error') {
       const code = typeof d.code === 'string' ? d.code : ''
-      const message =
-        options.mode === 'world' && code === 'busy'
-          ? 'You are already here in three other windows.'
-          : Object.hasOwn(errors, code)
-            ? errors[code]
-            : 'Could not join. Try again.'
-      return close(message, code)
+      const reason = reasons[options.mode] ?? errors
+      return close(Object.hasOwn(reason, code) ? reason[code] : 'Could not join. Try again.', code)
     }
-    if (d.t === 'leave') return close('Your opponent left.')
+    if (d.t === 'leave') return close('Your opponent left.', 'left')
     if (options.mode === 'watch') {
       if (d.t !== 'available' || typeof d.waiting !== 'boolean') return lost()
       if (stage === 'connecting') {

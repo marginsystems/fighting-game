@@ -170,6 +170,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `dice`: everybody comes in somewhere by chance: here Ann on the right and Cid on the left, out of the way that Bob walks
 - `him`: Bob walks, and Ann sees him walk
 
+## test/flow-search.test.ts
+
+- The search for an opponent against a small relay made of arrays. Time is set by hand, so the three seconds of the notice and the five minutes of the queue take no time.
+- What it guards: the hall line stays open beside the queue, a ladder fight goes on under the search, a found opponent is announced before the fight makes room, the run is there again after the duel, an opponent who leaves too early starts the search again, and `queue`, `paired` and `cancel` are told once each. A fight against the computer is never told as a found opponent.
+
 ## test/flow.test.ts
 
 - The way through the game: every screen can be reached and left, rounds go over into each other, one press is a rematch, a tape plays the same fight again.
