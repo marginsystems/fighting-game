@@ -959,6 +959,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `Slice.reset`: also between two rounds of a match: nobody starts the next one in two halves
 - `toward`: the shortest turn from one way to another
 
+## src/fighter/shared/slight.ts
+
+- Gives every part of a fighter on a phone its shorter lists (src/view/lesser.ts), one part at a time with a breath between them. `USES`: by the name of the part
+
 ## src/fighter/shared/xray.ts
 
 The fighter loads the skeleton through `Xray.preload`. The world no longer starts a separate request on the way into a match.

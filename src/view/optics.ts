@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { patches, type Drawer, type Patches } from './patches.ts'
 import { unseen, witness } from './unseen.ts'
 import { HeldMirror } from './slip.ts'
-
-const NO_MIRROR = 3
+import { MIRROR_ONLY, NO_MIRROR } from './layers.ts'
+import { lesser, type Lesser } from './lesser.ts'
 
 interface Formats {
   RGBA16F: number
@@ -21,6 +21,7 @@ export class Optics {
   declare gl: OpticalRenderer
   declare patches: Patches | null
   declare held: HeldMirror | null
+  declare lesser: Lesser | null
   declare samples: number
   declare light: boolean
   declare scale: number
@@ -60,6 +61,7 @@ export class Optics {
     this.mirror.resolveDepthBuffer = false
     this.patches = light ? patches(gl) : null
     this.held = light ? new HeldMirror() : null
+    this.lesser = light ? lesser(gl) : null
     this.eye = new THREE.PerspectiveCamera()
     this.dir = new THREE.Vector3()
     this.floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.002)
@@ -76,6 +78,7 @@ export class Optics {
   draw(scene: Scene, cam: PerspectiveCamera, ground: { visible: boolean } | null, steady = false): void {
     const gl = this.gl
     cam.layers.enable(NO_MIRROR)
+    this.lesser?.picture(cam, this.main.height)
     try {
       if (ground && steady && this.held?.again(cam, ground)) this.plain(scene, cam, [this.eye, cam])
       else if (ground) {
@@ -84,6 +87,7 @@ export class Optics {
           auto = gl.shadowMap.autoUpdate
         e.copy(cam, false)
         e.layers.set(0)
+        e.layers.enable(MIRROR_ONLY)
         cam.getWorldPosition(e.position)
         e.position.y *= -1
         cam.getWorldDirection(this.dir)
@@ -99,7 +103,9 @@ export class Optics {
         try {
           gl.setRenderTarget(this.mirror)
           gl.clear()
-          unseen(scene, e, () => gl.render(scene, e))
+          const mirrored = () => unseen(scene, e, () => gl.render(scene, e))
+          if (this.lesser) this.lesser.mirror(mirrored)
+          else mirrored()
         } finally {
           ground.visible = seen
         }
@@ -121,6 +127,7 @@ export class Optics {
       }
     } finally {
       this.patches?.after()
+      this.lesser?.picture(null)
     }
   }
   plain(scene: Scene, cam: PerspectiveCamera, eyes: PerspectiveCamera[]): void {

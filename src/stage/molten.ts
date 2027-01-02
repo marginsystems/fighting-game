@@ -403,6 +403,7 @@ interface Melt {
   crust?: number
   scale?: number
   vertexHeat?: boolean
+  light?: boolean
 }
 export function moltenMaterial({
   heat = 1,
@@ -410,6 +411,7 @@ export function moltenMaterial({
   crust = 0.5,
   scale = 1,
   vertexHeat = false,
+  light = false,
 }: Melt = {}): THREE.ShaderMaterial {
   const uHeat = { value: heat },
     m = new THREE.ShaderMaterial({
@@ -421,7 +423,7 @@ export function moltenMaterial({
         uCrust: { value: crust },
         uScale: { value: scale },
       },
-      defines: vertexHeat ? { VERTEX_HEAT: 1 } : {},
+      defines: { ...(vertexHeat ? { VERTEX_HEAT: 1 } : {}), ...(light ? { LIGHT: '' } : {}) },
       side: THREE.DoubleSide,
       vertexShader: `varying vec3 vP, vN;
       #ifdef VERTEX_HEAT
@@ -446,7 +448,12 @@ vec4 sides(vec3 p, float k, vec3 w, vec3 dx, vec3 dy) { p *= k; return pick(p.xz
 vec3 toss(vec3 q) { q = fract(q * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yxx) * q.zyx); }
 vec4 lumps(vec3 p, out float gap) {
   vec3 i = floor(p), f = p - i, near = vec3(0.); float a = 9., b = 9.;
-  for (int k = 0; k < 27; k++) { vec3 o = vec3(k % 3, k / 3 % 3, k / 9) - 1., r = o + .5 + .8 * (toss(i + o) - .5) - f; float d = dot(r, r); if (d < a) { b = a; a = d; near = r; } else b = min(b, d); }
+#ifdef LIGHT
+  vec3 to = step(.5, f) * 2. - 1.; for (int k = 0; k < 8; k++) { vec3 o = vec3(k & 1, k >> 1 & 1, k >> 2) * to,
+#else
+  for (int k = 0; k < 27; k++) { vec3 o = vec3(k % 3, k / 3 % 3, k / 9) - 1.,
+#endif
+    r = o + .5 + .8 * (toss(i + o) - .5) - f; float d = dot(r, r); if (d < a) { b = a; a = d; near = r; } else b = min(b, d); }
   gap = sqrt(b) - sqrt(a); return vec4(2. * near, 1. - a);
 }
 #endif

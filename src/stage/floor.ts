@@ -35,6 +35,7 @@ const PLATE = `
  vec2 cell = vec2(floor(streetPos.z / 1.25), 0.); cell.y = floor(place.x * 2. - (mod(cell.x, 2.) > .5 ? 0. : .5)); vec4 own = fract(sin(vec4(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)), dot(cell, vec2(74.7, 246.1)))) * 43758.5453);
  vec3 relief = textureGrad(normalMap, place, gx, gy).xyz * 2. - 1., metalPic = textureGrad(roughnessMap, place, gx, gy).rgb; float calm = clamp(length(relief), .5, 1.); vec4 sampledDiffuseColor = textureGrad(map, place, gx, gy); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= .52 + .22 * own.x;
 `
+const DIRECTIONAL = /getDirectionalLightInfo\([^]*?RE_Direct\([^;]*;/
 const SWAP = [
   ['#include <map_fragment>', PLATE],
   [
@@ -225,6 +226,7 @@ export async function createFloor({
       ? 'float underKey = uKeyDir < 0 ? 1. : under(0, streetPos), underBack = uBackDir < 0 ? 0. : under(2, streetPos);\n'
       : ''
     let f = s.fragmentShader.replace('#include <lights_fragment_begin>', lit + THREE.ShaderChunk.lights_fragment_begin)
+    if (!own) f = `#define TAPS 3\n${f.replace(DIRECTIONAL, '#if UNROLLED_LOOP_INDEX == 0\n$&\n#endif')}`
     for (const [a, b] of SWAP) {
       if (!f.includes(a)) console.warn('stage floor: line not found', a.slice(0, 60))
       f = f.replace(a, () => b)

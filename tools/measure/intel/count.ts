@@ -67,6 +67,7 @@ const opt = {
     port: '5260',
     out: '',
     before: '',
+    touch: 0,
   },
   args = process.argv.slice(2)
 parseOptions(args, opt)
@@ -98,7 +99,7 @@ async function capture() {
       })
     try {
       const [width, height] = opt.size.split('x').map(Number),
-        page = await browser.newPage({ viewport: { width, height } })
+        page = await browser.newPage({ viewport: { width, height }, hasTouch: !!opt.touch, isMobile: !!opt.touch })
       page.on('pageerror', (e) => console.log('[pageerror]', e.message))
       await page.addInitScript(installCensus)
       await page.goto(`http://localhost:${server.config.server.port}/index.html?still&muted&${opt.query}`, {

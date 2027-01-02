@@ -166,7 +166,18 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/view/fewer.ts
 
 - Fewer triangles for the same corners, worked out while loading, for phones. off: how far the shape may move, in its own units. allowed: how far a look may be off where the shape does not move at all. The corners stay, only the list gets shorter, so weights, wounds and cuts go on working.
-- Tried for the walls of the Foundry as well: 440,000 to 413,000 triangles a picture, 2 % of its time, and the signs on the walls blurred. Not worth it
+- bend: how the bones pull at a corner counts as a look, so nothing goes where a limb bends. sewn: the edge of a part stays as it is: where two parts met there were dots of the hall between them
+
+## src/view/lesser.ts
+
+- Three lists for every part of a fighter on phones: all of it for a close look, a shorter one for the fight, where a fighter is 400 dots high, and the shortest for the mirror. Before, a fighter of 131,000 triangles was worked out whole for the picture, the mirror and the shadow.
+- `lesser`: puts the list in place right before three.js draws, and the old one back after it. A part that has got another list meanwhile (a cut) is drawn with that one
+- `DOT`: metres that a dot of the screen covers at the fighter. From here on the shorter list is enough
+- `Use`: face and firm get shorter lists. strands stay whole: hair is made of single cards and vanished. small is not in the mirror at all
+
+## src/view/layers.ts
+
+- `NO_MIRROR`: seen by the camera and not by the mirror. `MIRROR_ONLY`: the other way round
 
 ## src/view/patches.ts
 
@@ -218,6 +229,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `blur`: fast limbs smear along their way, still things stay sharp (after McGuire 2012)
 - `half_`: enough looks that they need no noise between them
 - `gl`: soft glow stays as it is, but forty bright sparks side by side never lay a veil over what is behind them
+
+- `seen`: phones have no picture for this step to read: creases and lens are not for them, so the step before this one only made the hall step back a little. That is done here instead, one pass over the whole picture less
 
 ### Stairs that are left at very bright edges, then a touch of sharpness
 

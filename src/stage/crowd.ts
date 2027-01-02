@@ -111,6 +111,7 @@ interface CrowdOptions {
   layout?: typeof L
   light?: WorkerLight
   env?: THREE.Texture
+  round?: THREE.Texture | null
   U?: typeof U
 }
 interface CrowdRow {
@@ -142,6 +143,7 @@ export async function createCrowd({
   layout = L,
   light,
   env,
+  round = null,
   U: shared = U,
 }: CrowdOptions = {}): Promise<Crowd> {
   const get = (n: string) =>
@@ -296,6 +298,7 @@ export async function createCrowd({
       uSoft: { value: 0.35 },
       uTeeth: { value: 0.0036 },
       envMap: { value: env },
+      uRound: { value: round },
       uEnv: { value: env ? 1 : 0 },
       uTorchCol: { value: new THREE.Vector3(1, 0.3, 0.12) },
     },
@@ -305,7 +308,7 @@ export async function createCrowd({
         fragmentShader: FRAG,
         uniforms: u,
         side: THREE.DoubleSide,
-        defines: envDefines(env),
+        defines: { ...envDefines(env), ...(round ? { ROUND: '' } : {}) },
       }),
     ),
     order: CrowdRow[] = []

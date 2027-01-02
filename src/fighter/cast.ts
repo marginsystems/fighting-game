@@ -10,6 +10,7 @@ import type { RosterManifest } from './roster.ts'
 import { isRecord, finite } from '../data.ts'
 import type { Actor } from './recording.ts'
 import { coat } from './shared/craft.ts'
+import { slight } from './shared/slight.ts'
 import { loadActor, MocapBody } from './mixamo.ts'
 import { Player } from '../anim/mocap/player.ts'
 import { SCORE } from '../anim/mocap/score.ts'
@@ -140,7 +141,10 @@ export async function createFighterOf(id: string, how: CastOptions): Promise<Cas
       used.push(url)
       return fetchBytes(url)
     })
-  if (how.quality === 'low') for (const url of used) files.delete(url)
+  if (how.quality === 'low') {
+    for (const url of used) files.delete(url)
+    await slight(h.body.meshes)
+  }
   return h
 }
 async function create(

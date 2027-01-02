@@ -12,6 +12,7 @@ import PLACE from './layout.json'
 import { trackCode } from './track.ts'
 import { opened, split } from './light.ts'
 import { loadPicture } from './pictures.ts'
+import { FAR_VERT, farFragment } from './steel-far.ts'
 import { slip } from '../view/slip.ts'
 import D from './furnace.json'
 
@@ -35,6 +36,7 @@ interface SteelOptions {
   sky: ReturnType<typeof createSky>['uniforms']
   light: StageLight
   quality?: string
+  round?: THREE.Texture | null
 }
 const LOOK: Record<string, Surface> = {
   steel: {
@@ -197,6 +199,9 @@ const LOOK: Record<string, Surface> = {
 }
 
 const VERT = `
+#ifdef LIGHT
+${AIR} varying vec4 vAir;
+#endif
 attribute vec4 _edge, color; varying vec3 vP, vN; centroid varying vec3 vWay; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
 #if defined(MAPPED)
 attribute vec2 uv1; varying vec2 vL;
@@ -215,17 +220,31 @@ void main() {
 #else
   vA = ao; vR = (uRest * vec4(position, 1.)).xyz; vRn = mat3(uRest) * normal;
 #endif
+#ifdef LIGHT
+  float thin = haze(vP); vAir = vec4(airLight(vP, thin), thin);
+#endif
   gl_Position = projectionMatrix * viewMatrix * w;
 }`
 
+const ROUND = `
+uniform samplerCube uRound;
+vec3 roundabout(vec3 q, float rough) { return textureLod(uRound, q, rough < .21 ? 2. + log2(max(rough, .05) / .21) : 2. + (rough - .21) * 2.53).rgb; }
+`
+
 export const REFLECT = `
-uniform sampler2D envMap; uniform float uEnv;
-#define ENVMAP_TYPE_CUBE_UV
+uniform float uEnv;
 #include <common>
+#ifdef ROUND
+${ROUND}
+#else
+uniform sampler2D envMap;
+#define ENVMAP_TYPE_CUBE_UV
 #include <cube_uv_reflection_fragment>
+#define roundabout(q, rough) textureCubeUV(envMap, q, rough).rgb
+#endif
 vec3 around(vec3 p, vec3 r, float rough) {
   vec3 a = (vec3(15., 11., 15.) - p) / r, b = (vec3(-15., -.45, -18.5) - p) / r, m = max(a, b); float t = min(m.x, min(m.y, m.z)); vec3 q = p + r * t - vec3(0., 1.25, 0.);
-  return textureCubeUV(envMap, q, rough).rgb * uEnv;
+  return roundabout(q, rough) * uEnv;
 }
 vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 k = vec2(-1.04, 1.04) * a + r.zw; return max(f0 * k.x + k.y, 0.); }
 `
@@ -233,6 +252,12 @@ vec3 fres(vec3 f0, float rough, float nv) { vec4 r = rough * vec4(-1., -.0275, -
 const FRAG = `
 ${AIR}${LIT}${REFLECT}
 varying vec3 vP, vN; centroid varying vec3 vWay; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC;
+#ifdef LIGHT
+varying vec4 vAir;
+#define AIRED(c) mood((c) * vAir.a + vAir.rgb)
+#else
+#define AIRED(c) air(c, vP)
+#endif
 uniform sampler2D tWords; uniform int uSort;
 uniform vec3 uFireAt, uFireCol; uniform vec4 uFireOut; uniform sampler2D tC, tN, tM, tDirt; uniform float uTile, uBump, uMetal; uniform vec4 uWear; uniform vec3 uTint; uniform vec2 uRough; uniform float uGrey;
 #ifdef LEVEL
@@ -270,7 +295,10 @@ void main() {
   #else
   m = PICTURE(tM).rgb;
   #endif
-  pic = PICTURE(tC).rgb; pale = dot(pic, vec3(.2126, .7152, .0722)); alb = mix(vec3(pale), pic, uGrey) * uTint; vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); n = bump(n0, uv, t);
+  pic = PICTURE(tC).rgb; pale = dot(pic, vec3(.2126, .7152, .0722)); alb = mix(vec3(pale), pic, uGrey) * uTint;
+  #ifndef LIGHT
+  vec3 t = PICTURE(tN).xyz * 2. - 1.; t.xy *= vec2(uBump, -uBump); n = bump(n0, uv, t);
+  #endif
   }
   
 #ifdef MOVING
@@ -284,11 +312,16 @@ void main() {
   }
   float cloud = d.r * .65 + d2.r * .35, rough = clamp(mix(uRough.x, uRough.y, m.g), .05, 1.), metal = m.b * uMetal;
   alb *= (.70 + .60 * cloud) * (.80 + .40 * tone.g); float grime = smoothstep(.70 - tone.r * .9, 1.45 - tone.r * .9, cloud + .35 * d.g * (1. - an.y) + .25); alb = mix(alb, vec3(.046, .043, .040), grime * .66); rough = mix(rough, .92, grime * .7); metal *= 1. - grime * .8;
+#ifdef LIGHT
+  if (uSort == 3) alb *= 1. - .06 * (1. - smoothstep(.25, .60, an.y));
+#else
   if (uSort == 3)
   { float up = 1. - smoothstep(.25, .60, an.y), sway = (texture2D(tDirt, q * vec2(.37, .9)).r - .5), run = 0.; for (int i = 0; i < 2; i++) { vec2 size = i == 0 ? vec2(.150, 1.70) : vec2(.062, .74), c = q / size + vec2(sway * .5, 0.); c.y += fract(sin(floor(c.x) * 12.9898 + float(i) * 4.1) * 437.585) * 9.; vec3 h = fract(vec3(floor(c), float(i) + 1.).xyx * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   vec2 f = fract(c); float long_ = mix(.22, .95, h.y * h.y), t = (mix(long_, 1., h.x) - f.y) / long_, wide = mix(.20, .05, t) * (.6 + .8 * h.z), soft = max(fwidth(q.x) / size.x, .05); run = max(run, step(0., t) * step(t, 1.) * step(h.z, .62) * smoothstep(0., .04, t) * (1. - t) * smoothstep(wide + soft, max(wide - soft, 0.), abs(f.x - .5 + (h.x - .5) * .4)) * min(1., (wide * 2.) / soft)); }
   float rust = clamp(run * (1.1 + .9 * (cloud - .5)), 0., 1.) * .8 * up, old = smoothstep(.36, .62, texture2D(tDirt, q * vec2(.9, .22) + .13).r * .6 + d2.r * .4) * up;
   alb *= mix(.80, 1.10, old); alb = mix(alb, vec3(.100, .052, .030) * (.6 + .7 * d2.b), rust); rough = mix(rough, .88, rust); metal *= 1. - rust; }
+#endif
+#if !defined(LIGHT) || !defined(MOVING)
   if (uSort == 4)
   { const vec2 SIZE = vec2(2.6, .92); float wall = max(step(15. - abs(vP.x), .2) * step(.7, an.x), step(min(15. - vP.z, vP.z + 18.5), .2) * step(.7, an.z)); vec2 s = q / SIZE, px = fwidth(q); s.x += .5 * mod(floor(s.y), 2.); vec2 w = fract(s); vec3 h = fract(floor(s.xyx) * vec3(.1031, .1030, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx);
   float down = (1. - w.y) * SIZE.y, side = min(w.x, 1. - w.x) * SIZE.x, run = texture2D(tDirt, vec2(q.x * 1.9 + h.x, q.y * .05 + h.y)).r * .55 + texture2D(tDirt, vec2(q.x * 5.3 + h.y, q.y * .13)).r * .45; run = smoothstep(.46, .62, run + .08 * h.z) * (.25 + .75 * exp(-down * 2.6)) * .9 * wall;
@@ -298,6 +331,7 @@ void main() {
   alb = mix(alb, vec3(.085, .043, .024) * (.7 + .6 * d2.b), run); rough = mix(rough, .9, run); metal *= 1. - run;
   alb *= 1. - .55 * wall * smoothstep(3.4, .4, abs(vP.x - .4)) * smoothstep(4.4, 6.6, vP.y) * step(vP.z, -17.) * smoothstep(.2, .7, cloud + .25);
   alb *= 1. - .65 * wall * max(max(smoothstep(.030 + px.y, 0., down), smoothstep(px.y * 1.5, 0., SIZE.y - down)) * min(1., .030 / max(px.y, .001)), smoothstep(.012 + px.x, 0., side) * min(1., .012 / max(px.x, .001))); }
+#endif
   float edge = min(vE.z - abs(vE.x), vE.w - abs(vE.y)), knock = smoothstep(.42, .72, d.r * .55 + d2.r * .45), wear = uWear.a * smoothstep(.013, .001, edge + (d2.r - .30) * .022) * (.12 + .88 * knock) * (1. - grime * .6) + uWear.a * .30 * smoothstep(.35, .9, d2.b) * smoothstep(.40, .75, d.r);
   alb = mix(alb, uWear.rgb * (.62 + .5 * d2.b), clamp(wear, 0., 1.)); rough = mix(rough, .36, wear * .8); metal = mix(metal, .9, wear * step(.3, uWear.r));
   float fat = tone.a, bare = 0.;
@@ -354,12 +388,13 @@ void main() {
   vec3 fire = vP - uFireAt; float hot = clamp(vC.b, 0., 1.), ember = max(hot * mix(.62 + .38 * m.r, 1., smoothstep(.70, 1., hot)) - smoothstep(.02, .12, hot) * (1. - smoothstep(.40, .85, hot)) * (.30 * smoothstep(.30, .62, d2.r * .6 + d.g * .4) - .04), 0.) * (.90 + .06 * step(dot(fire, fire), 9.) * min(uFireCol.r * .05, 1.5));
   col += vec3(4.6 * pow(ember, 2.4), 2.2 * pow(ember, 3.6) + 1.35 * pow(ember, 9.), .3 * pow(ember, 5.) + 1.75 * pow(ember, 10.)) * uHot;
   col = max(vec3(0.), col); col *= min(1., 16. / max(max(col.r, col.g), max(col.b, 1e-3)));
-  gl_FragColor = vec4(air(col, vP), 1.);
+  gl_FragColor = vec4(AIRED(col), 1.);
 #ifdef CUT
   gl_FragColor.a = cover;
 #endif
 }`
 
+const FAR_FRAG = farFragment(REFLECT)
 const GLOW = `
 ${AIR}${REFLECT}${SKY}${FLOOD}
 varying vec3 vP, vN; varying vec2 vUv; varying vec4 vE; centroid varying vec4 vC; uniform sampler2D tDirt; uniform float uKind; uniform vec2 uRange;
@@ -410,6 +445,7 @@ export function envDefines(env?: THREE.Texture): EnvDefines {
 
 type Maps = {
   envMap: THREE.IUniform<THREE.Texture>
+  uRound: THREE.IUniform<THREE.Texture | null>
   uEnv: THREE.IUniform<number>
   tDirt: THREE.IUniform<THREE.Texture>
   tCool: THREE.IUniform<THREE.Texture>
@@ -423,7 +459,7 @@ type Mirror = {
   uLens: THREE.IUniform<THREE.Vector2>
 }
 export interface Steel {
-  of: (name: string, kind: string, node?: string) => ShaderMaterial
+  of: (name: string, kind: string, node?: string, far?: boolean) => ShaderMaterial
   places: Record<string, THREE.Vector3>
   tex: Textures
   shared: typeof U & SteelOptions['sky'] & Maps
@@ -435,7 +471,14 @@ export interface Steel {
   defs: EnvDefines
   dispose(): void
 }
-export async function createSteel({ bake, env, sky, light: probes, quality = 'high' }: SteelOptions): Promise<Steel> {
+export async function createSteel({
+  bake,
+  env,
+  sky,
+  light: probes,
+  quality = 'high',
+  round = null,
+}: SteelOptions): Promise<Steel> {
   const aniso = quality === 'low' ? 2 : 8,
     names = [...Object.keys(LOOK).filter((n) => !LOOK[n].plain && !LOOK[n].pic), 'floor'],
     tex: Textures = {},
@@ -469,13 +512,14 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       ...U,
       ...sky,
       envMap: { value: env },
+      uRound: { value: round },
       uEnv: { value: 1 },
       tDirt: { value: dirt },
       tCool: { value: cool },
       tHot: { value: hot },
       uRange: { value: new THREE.Vector2(bake?.range?.cool || 1, bake?.range?.hot || 1) },
     },
-    defs = envDefines(env)
+    defs = { ...envDefines(env), ...(round ? { ROUND: '' } : {}) }
   const places: Record<string, THREE.Vector3> = {},
     lamps = [
       [
@@ -494,15 +538,16 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       uRest: { value: new THREE.Matrix4() },
     }
   }
-  const of = (name: string, kind: string, node = '') => {
-    const key = `${name} ${kind} ${node}`
+  const of = (name: string, kind: string, node = '', far = false) => {
+    const shiny = name === 'lamp' || name === 'glass'
+    const key = `${name} ${kind} ${node}${far && !shiny ? ' far' : ''}`
     const previous = all.get(key)
     if (previous) return previous
     const L = LOOK[name] || LOOK.steel,
       define = kind === 'mapped' || kind === 'level' ? { MAPPED: '' } : kind === 'dots' ? { DOTS: '' } : { MOVING: '' },
       p = L.pic || name
     let m: ShaderMaterial
-    if (name === 'lamp' || name === 'glass')
+    if (shiny)
       m = new THREE.ShaderMaterial({
         vertexShader: VERT,
         fragmentShader: GLOW,
@@ -512,8 +557,8 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
       })
     else
       m = new THREE.ShaderMaterial({
-        vertexShader: VERT,
-        fragmentShader: FRAG,
+        vertexShader: far ? FAR_VERT : VERT,
+        fragmentShader: far ? FAR_FRAG : FRAG,
         side: L.cut ? THREE.DoubleSide : THREE.FrontSide,
         defines: {
           ...define,
@@ -521,6 +566,7 @@ export async function createSteel({ bake, env, sky, light: probes, quality = 'hi
           ...(L.cut ? { CUT: '' } : {}),
           ...(name === 'tread' ? { PLATES: '' } : {}),
           ...(kind === 'level' ? { LEVEL: '' } : {}),
+          ...(round && !far && (kind === 'dots' || kind === 'moving') ? { LIGHT: '' } : {}),
         },
         uniforms: {
           ...shared,

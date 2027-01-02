@@ -475,6 +475,9 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - one slow moment may be anything, two in a row are the machine
   - smaller did not help, down to the smallest (a screen that waits shows no gain until a whole picture is saved): back to the last size that did, as soon as nobody fights
   - the larger picture only held as long as nobody fought
+- `createQuality.every`: turns of the page for one picture. A phone that cannot hold 60 at the smallest size showed 45 pictures of unequal length, and got hot on top of it. It gets every second turn instead: an even 30, and the size it had given up comes back step by step between the fights
+  - `AGAIN`: pictures until 60 is tried once more, between two fights. Each try that fails doubles it
+  - `SURE`: so many good looks in a row, and the 60 stays
 - `createQuality.tick.calm`: more was too much: back, and try again much later
 
 ## src/game/rate.ts

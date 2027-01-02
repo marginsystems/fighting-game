@@ -96,7 +96,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## tools/shoot.ts
 
-- Takes pictures of a page and puts them on one sheet. node tools/shoot.ts shots/name.jpg --url 'index.html?still&muted&demo' --size 960x540 --cols 3 --js 'await look("front")' --js 'await look("side")' Each --js runs in the page, then one picture is taken. window.ready (a promise) is awaited first. One expression prints its value; several statements in one --js print what they `return`. Options: --scale .5 (size on the sheet), --each dir (also keep single pictures), --wait 200 (ms before each picture), --port 5250
+- Takes pictures of a page and puts them on one sheet. node tools/shoot.ts shots/name.jpg --url 'index.html?still&muted&demo' --size 960x540 --cols 3 --js 'await look("front")' --js 'await look("side")' Each --js runs in the page, then one picture is taken. window.ready (a promise) is awaited first. One expression prints its value; several statements in one --js print what they `return`. Options: --scale .5 (size on the sheet), --each dir (also keep single pictures), --wait 200 (ms before each picture), --port 5250, --touch 1 (the page sees a phone: a finger as the main pointer, so the lighter hall and the thumb buttons are there)
 - `box`: a machine without a graphics card needs other flags
 - `server`: a cache for each port: two sheets at a time would throw away each other's
 

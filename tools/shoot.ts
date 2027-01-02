@@ -5,7 +5,18 @@ import { dirname, join } from 'node:path'
 
 const args = process.argv.slice(2),
   out = args[0],
-  opt = { url: '', size: '960x540', cols: 3, js: Array<string>(), scale: 1, wait: 0, port: 5250, each: '', quality: 88 }
+  opt = {
+    url: '',
+    size: '960x540',
+    cols: 3,
+    js: Array<string>(),
+    scale: 1,
+    wait: 0,
+    port: 5250,
+    each: '',
+    quality: 88,
+    touch: 0,
+  }
 parseOptions(args.slice(1), opt)
 if (!opt.js.length) opt.js.push('0')
 const box = process.env.MERGESTORM_BOX === '1' || process.platform === 'linux'
@@ -35,7 +46,11 @@ try {
   })
   try {
     const [w, h] = opt.size.split('x').map(Number)
-    const page = await browser.newPage({ viewport: { width: w, height: h } })
+    const page = await browser.newPage({
+      viewport: { width: w, height: h },
+      hasTouch: !!opt.touch,
+      isMobile: !!opt.touch,
+    })
     let bad = 0,
       seen = 0
     page.on('console', (m) => {

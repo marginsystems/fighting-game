@@ -19,6 +19,8 @@ import { loadPicture, pictures, fresh, again } from './pictures.ts'
 import { createFloor } from './floor.ts'
 import { createSky } from './sky.ts'
 import { createLight, onFighters, opened } from './light.ts'
+import { grow, grown, mirrorTwin, readLists } from './lists.ts'
+import { createRound } from './round.ts'
 import { zones, turn, FLOOR } from './order.ts'
 
 const BASE = import.meta.env?.BASE_URL || './'
@@ -118,37 +120,54 @@ export async function createStage({
   group.name = 'stage'
   const low = quality === 'low',
     bake = await get('bake.json', async (r) => readBake(await r.json()))
-  const [gltf, dots, raw, picture, night, works, molten, air, flood_, crowd_, gears_, hammer_, furnace_, crane_, fire] =
-    await Promise.all([
-      again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch(
-        (e: unknown) => (
-          console.warn('stage: without the built place', e instanceof Error ? e.message : String(e)),
-          null
-        ),
+  const [
+    gltf,
+    dots,
+    raw,
+    lists,
+    picture,
+    night,
+    works,
+    molten,
+    air,
+    flood_,
+    crowd_,
+    gears_,
+    hammer_,
+    furnace_,
+    crane_,
+    fire,
+  ] = await Promise.all([
+    again(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}stage/stage.glb`)).catch(
+      (e: unknown) => (
+        console.warn('stage: without the built place', e instanceof Error ? e.message : String(e)),
+        null
       ),
-      get('dots.bin', (r) => r.arrayBuffer()),
-      get('field.bin', (r) => r.arrayBuffer()),
-      bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null,
-      loadPicture('sky.webp', { aniso: 1, mips: false }),
-      loadPicture('works.webp', { wrap: false, aniso: 4 }),
-      use('molten', import('./molten.ts')),
-      use('air', import('./air.ts'))
-        .then((m) => m.createAir?.({ quality, simple }))
-        .catch(
-          (e: unknown) => (console.warn('stage: without the air', e instanceof Error ? e.message : String(e)), null),
-        ),
-      use('flood', import('./flood.ts')),
-      use('crowd', import('./crowd.ts')),
-      use('gears', import('./gears.ts')),
-      use('hammer', import('./hammer.ts')),
-      use('furnace', import('./furnace.ts')),
-      use('crane', import('./crane.ts')),
-      use('fire', import('./fire.ts'))
-        .then((m) => m.createFire?.())
-        .catch(
-          (e: unknown) => (console.warn('stage: without the flames', e instanceof Error ? e.message : String(e)), null),
-        ),
-    ])
+    ),
+    get('dots.bin', (r) => r.arrayBuffer()),
+    get('field.bin', (r) => r.arrayBuffer()),
+    simple ? get('phone-lists.bin', async (r) => readLists(await r.arrayBuffer())) : null,
+    bake?.env ? loadPicture('env.webp', { aniso: 1 }) : null,
+    loadPicture('sky.webp', { aniso: 1, mips: false }),
+    loadPicture('works.webp', { wrap: false, aniso: 4 }),
+    use('molten', import('./molten.ts')),
+    use('air', import('./air.ts'))
+      .then((m) => m.createAir?.({ quality, simple }))
+      .catch(
+        (e: unknown) => (console.warn('stage: without the air', e instanceof Error ? e.message : String(e)), null),
+      ),
+    use('flood', import('./flood.ts')),
+    use('crowd', import('./crowd.ts')),
+    use('gears', import('./gears.ts')),
+    use('hammer', import('./hammer.ts')),
+    use('furnace', import('./furnace.ts')),
+    use('crane', import('./crane.ts')),
+    use('fire', import('./fire.ts'))
+      .then((m) => m.createFire?.())
+      .catch(
+        (e: unknown) => (console.warn('stage: without the flames', e instanceof Error ? e.message : String(e)), null),
+      ),
+  ])
   if (id && !(gltf && bake && raw && dots && picture)) {
     for (const p of [picture, night, works, air, fire]) p?.dispose?.()
     pictures(null)
@@ -157,13 +176,16 @@ export async function createStage({
   const pmrem = picture
       ? reflections(renderer, picture, bake)
       : blurred(renderer, (gen) => gen.fromScene(new THREE.Scene())),
-    env = pmrem.texture
+    env = pmrem.texture,
+    round = simple ? createRound(renderer) : null
+  round?.draw(env)
   picture?.dispose()
   const redraw = () => {
     if (picture)
       fresh(picture)
         .then(() => {
           reflections(renderer, picture, bake, pmrem)
+          round?.draw(env)
           picture.dispose()
         })
         .catch((e: unknown) =>
@@ -173,7 +195,7 @@ export async function createStage({
   renderer.domElement?.addEventListener?.('webglcontextrestored', redraw)
   const light = createLight({ raw, bake }),
     sky = createSky(night, works),
-    steel = await createSteel({ bake, env, sky: sky.uniforms, light, quality }),
+    steel = await createSteel({ bake, env, sky: sky.uniforms, light, quality, round: round?.texture }),
     floor = await createFloor({ steel, bake, reflection, renderer, quality }),
     nodes: StageNodes = {},
     drop: THREE.Material[] = []
@@ -199,7 +221,8 @@ export async function createStage({
       fixed = node.startsWith('static'),
       at = bake?.dots?.[n],
       count = g.attributes.position.count,
-      ok = at && dots && at[1] === count && at[0] + count * (fixed ? 6 : 1) <= dots.byteLength
+      ok = at && dots && at[1] === count && at[0] + count * (fixed ? 6 : 1) <= dots.byteLength,
+      short = lists?.get(n)
     if (tag && fixed) {
       const a = new Uint8Array(count * 4).fill(ok ? 0 : 90),
         b = new Uint8Array(count * 4).fill(ok ? 0 : 60)
@@ -223,9 +246,11 @@ export async function createStage({
           true,
         ),
       )
+    if (short?.corners === count) grow(g, short)
     if (mat === 'floor') floor.lay(o)
     else if (mat === 'molten' && molten.moltenMaterial) {
-      o.material = drop[0] || (drop[0] = molten.moltenMaterial({ heat: 1, crust: 0.45, vertexHeat: true }))
+      o.material =
+        drop[0] || (drop[0] = molten.moltenMaterial({ heat: 1, crust: 0.45, vertexHeat: true, light: simple }))
     } else o.material = fixed ? steel.of(mat, tag ? 'dots' : 'mapped') : steel.of(mat, 'moving', node)
     if (mat === 'tread' && fixed && !tag) floor.level(o, steel.of(mat, 'level'))
     if (mat === 'mesh') o.renderOrder = 5
@@ -289,7 +314,9 @@ export async function createStage({
   for (const l of [key, pour, door, moon]) group.add(l, l.target)
 
   const stream = molten.createPour?.({ quality }),
-    crowd = await Promise.resolve(crowd_.createCrowd?.({ renderer, quality, light, env, simple, sort: !touch })).catch(
+    crowd = await Promise.resolve(
+      crowd_.createCrowd?.({ renderer, quality, light, env, simple, round: round?.texture, sort: !touch }),
+    ).catch(
       (e: unknown) => (console.warn('stage: without the crowd', e instanceof Error ? e.message : String(e)), null),
     ),
     gears = gears_.createGears?.(nodes),
@@ -299,6 +326,14 @@ export async function createStage({
     crane = crane_.createCrane?.(nodes, U, { material: steel.of('steel', 'moving', 'crane_hook') })
   for (const p of [stream, air, flood, crowd, crane, fire]) if (p?.group) group.add(p.group)
   air?.group?.traverse((o) => o.layers.set(3))
+
+  for (const [o, n] of meshes) {
+    const short = lists?.get(n),
+      [node, mat, tag] = n.split('__')
+    if (!grown(o.geometry, short) || Array.isArray(o.material)) continue
+    const kind = node.startsWith('static') ? (tag ? 'dots' : 'mapped') : 'moving'
+    mirrorTwin(o, short.far, mat === 'molten' ? o.material : steel.of(mat, kind, kind === 'moving' ? node : '', true))
+  }
 
   const lamps = L.lamps.map((l, i) => ({
     node: nodes[`lamp_${i}`],
@@ -491,6 +526,7 @@ export async function createStage({
       drop[0]?.dispose()
       for (const l of [key, pour, door, moon]) l.dispose()
       pmrem.dispose()
+      round?.dispose()
       place.traverse((o) => {
         if (isMesh(o)) o.geometry.dispose()
       })

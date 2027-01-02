@@ -258,6 +258,68 @@ test('a machine no size is small enough for is told about the light picture, onc
   m.run(25)
   assert.ok(m.k < 1, 'the light picture gets smaller by itself as well')
 })
+function phone(cost: number, even = true) {
+  let k = 1
+  const gaps: number[] = []
+  const q = createQuality((v) => (k = v), { even })
+  return {
+    q,
+    get k() {
+      return k
+    },
+    run(seconds: number, c = cost, free = false) {
+      gaps.length = 0
+      for (let t = 0; t < seconds; t += gaps[gaps.length - 1]) {
+        const need = q.looking ? 0 : c * (0.7 + 0.3 * k * k)
+        gaps.push(Math.max(q.every, Math.ceil(need * 60 - 1e-6)) / 60)
+        q.tick(gaps[gaps.length - 1], free)
+      }
+      return gaps
+    },
+  }
+}
+test('a phone that cannot hold 60 shows an even 30 instead, as large as it can', () => {
+  const p = phone(0.03)
+  p.run(20)
+  assert.equal(p.q.every, 2)
+  const gaps = p.run(20)
+  assert.ok(
+    gaps.every((gap) => Math.abs(gap - 1 / 30) < 1e-9),
+    'every picture stands equally long',
+  )
+  for (let i = 0; i < 12; i++) {
+    p.run(6, 0.03, true)
+    p.run(2)
+  }
+  assert.ok(p.k > 0.9, `${p.k}`)
+  const strong = phone(0.014)
+  strong.run(60)
+  assert.deepEqual([strong.q.every, strong.k], [1, 1])
+})
+test('a phone that has cooled down gets its 60 back between two fights, a hot one hardly notices the try', () => {
+  const p = phone(0.03)
+  p.run(20)
+  const hot = p.run(65).concat(p.run(1, 0.03, true), p.run(20))
+  assert.equal(p.q.every, 2)
+  assert.ok(hot.filter((gap) => gap > 0.034).length < 5)
+  p.run(150, 0.012)
+  assert.equal(p.q.every, 2, 'not in the middle of a fight')
+  p.run(2, 0.012, true)
+  p.run(20, 0.012)
+  assert.equal(p.q.every, 1)
+  for (let i = 0; i < 40; i++) p.run(8, 0.012, true)
+  assert.equal(p.k, 1)
+})
+test('a computer is never held at 30, and neither is somebody who chose the size himself', () => {
+  const desk = phone(0.03, false)
+  desk.run(60)
+  assert.equal(desk.q.every, 1)
+  const p = phone(0.03)
+  p.run(20)
+  p.q.choose('full')
+  p.run(20)
+  assert.deepEqual([p.q.every, p.k], [1, 1])
+})
 test('the ladder rises, then goes on for ever, and the streak counts', () => {
   for (let n = 1; n < RUNGS.length; n++) assert.ok(rung(n).level >= rung(n - 1).level)
   assert.equal(rung(0).level, 1)

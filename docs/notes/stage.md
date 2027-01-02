@@ -322,6 +322,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createStage.wall`: a body hits the side barrier. side -1 or 1
 - `createStage.mood`: fight, super (colour and light leave the place), finish (dark and red hot)
 
+- `createStage.round`: on phones the reflections come from a real cube picture (round.ts), the shorter lists of triangles from phone-lists.bin (lists.ts)
+
 ## src/stage/kit/road.ts
 
 - `wetGround.slope`: The two footfalls in each impulse share phase. Sum signed surface gradients before lighting, so crests can reinforce or cancel.
@@ -337,6 +339,13 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createLight.at`: light at a place on a surface that looks along n: the nearest point of the volume it lies in
 - `createLight.cube`: six directions in cold and hot light for one machine part: 12 colours for the shader
 - `createLight.rows`: the same for all workers: a small picture, 12 colours across, one row per worker, light = (value / 255) ^ 2.5 * reach. reach is the brightest light on any of them
+
+## src/stage/lists.ts
+
+- The hall with fewer triangles, for phones. `public/stage/phone-lists.bin` holds two lists for every mesh of the built place: near for the picture, far for the mirror in the puddles. `node tools/stage/phone_lists.ts` writes it again, and has to after every new stage.glb or bake (test/phone-lists.test.ts says so). `LETTERED` is the big wheel: its cast letters stand out by less than the ordinary slack and were flat without a finer one.
+- `ShortList`: corners: how many the mesh has in the file, from: for every new corner whose place and whose turn it takes, charts: its numbers on the pictures (`CHARTS`)
+- `grow`: new corners go behind the old ones, so the baked numbers keep their places
+- `mirrorTwin`: what the mirror sees instead of the mesh. It shares the corners and has its own list and its own material
 
 ## src/stage/molten.ts
 
@@ -549,6 +558,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `lay`: what is on the card is put away here: the texture keeps its size and says that it has nothing more to give
 - `loadPicture`: single: one number per point is enough. four: its fourth channel holds numbers too. Not every browser hands them over unspoilt when it unpacks beside the main thread, so these go the usual way
 
+## src/stage/round.ts
+
+- The blurred reflections as a real cube picture, for phones. three.js keeps them in one flat picture and works out the face, the place and two levels by hand for every look: about 60 steps each, and every wall, fighter and guest looks. A cube is one look. The pictures of both were the same to the eye in the Foundry (585 x 1051, Jan 2 2027).
+- `LEVELS`: how rough each level of the cube is
+
 ## src/stage/shade.ts
 
 - Light, air and colour for everything on the stage: one set of uniforms and one set of shader functions, so that steel, people, steam and sparks all sit in the same light and the same haze.
@@ -588,6 +602,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `LIT`: light for things that move (machines, people): analytic lamps, no light map. lit(place, normal, to the eye, colour, roughness, metal, occlusion) gives the reflected light before air()
 - `pits`: what comes out of the furnaces under the gallery. The deck over them, its front edge at z 12.4, keeps it low: a ray gets out only where it passes that edge below 1.9 m, so the wall and the people above get none. mirrored: what a surface sees of the openings themselves along r, as soft as it is rough
 - `t`: drawn out towards the eye, as on every wet floor
+
+## src/stage/spare.ts
+
+- Shrine and Night Market on phones: a twin with fewer triangles for the mirror of everything heavy. Worked out while loading, so only for the mirror, where nobody checks the coordinates of a picture. skip: what moves its corners itself. unseen: what is too small to be found in a puddle
 
 ## src/stage/shrine/dapple.ts
 
@@ -800,13 +818,24 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createSteel`: all materials share the pictures; ask for (name, kind): kind is 'mapped', 'dots' or 'moving'
 - `createSteel.places`: node: for moving parts, each has its own measuring point of baked light. places: where that is, filled in when the built place is there. The light was baked with the door less open than it hangs in the fight
 
+## src/stage/steel-far.ts
+
+- The hall as the puddles show it on phones: baked light times the average colour of each picture, fog and holes, nothing else
+
+## src/stage/thin.ts
+
+- Fewer triangles for a part of the hall, seen from where a fight is watched. What is further away may be off by more, in the same share of its distance (`eye`).
+- `thin`: corners at one place count as one, or every seam between two pictures would hold its triangles. The short list is then laid back on the real corners: on those whose numbers run on across the new triangle, or on new ones that continue the numbers of the nearest face. Where neither works, the corners are locked and it is done again. Without the check the bricks were smeared and the dial on the wall was gone; with the check but without new corners only an eighth of the triangles went.
+- `loose`: for the mirror: one round, no check
+- `NEAR`, `FAR`: how far a shape may be off, in parts of its distance: .0006 is less than a dot on a phone
+
 ## src/stage/track.ts
 
 - `f`: What lies level with the casting floor: the tram rails that lead the eye to the pour, and damp steel that mirrors in upright streaks. The floor and the plates behind and beside it draw both with the same lines, so nothing changes where one ends and the other begins. The mirrored picture comes from the camera (src/view/optics.ts).
 - `trackCode`: R: rails in layout.json. The text needs tDirt before it. uLens: half the picture in units of its focal length, one over it (from the camera that looks)
 - `trackCode.track`: how much of this pixel is x: the head of a rail, y: the groove beside it, z: the lip that holds the plates. What is narrower than a pixel counts for as much as it covers, so nothing breaks into dots
 - `trackCode.aside`: the light on the floor was measured with rails lying on it: under them it is read from beside them
-- `trackCode.streaks`: damp steel: six looks into the mirrored picture, one above the other. j: another number for each pixel
+- `trackCode.streaks`: damp steel: six looks into the mirrored picture, three on phones, one above the other. j: another number for each pixel
 - `trackCode.leaning`: Where the look goes in the mirrored picture when the ground is not level. n: which way it faces, v: the way to the eye. What stands there is about as far behind the spot as the eye is before it
 - `trackCode.rails`: The wheels have polished the rails. Their heads are a little round and rounder at the corners (300 and 13 mm), so somewhere across a head there is always the line where it mirrors the pour, and that line runs with it to the pour. p: the place on the floor, px, py: how it changes from pixel to pixel, at: the place in the picture, light: what arrives there, rail: what track() said
 - `parted`: The triangles of a mesh in two lists of corners: those that lie level with the floor, and all others. y: the height of a corner in metres

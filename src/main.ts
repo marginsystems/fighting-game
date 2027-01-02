@@ -127,10 +127,12 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
       log?.report()
     })
     let turn = last
+    let turns = 0
     const loop = (t: number) => {
       game.beat((t - turn) / 1000)
       turn = t
-      if (!line.full()) {
+      if (++turns >= game.every && !line.full()) {
+        turns = 0
         const gap = Math.max(0, (t - last) / 1000)
         last = t
         if (!ui.box.inert) {

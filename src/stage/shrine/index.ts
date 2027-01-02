@@ -15,6 +15,7 @@ import { createLife } from './life.ts'
 import { undergrowth } from './undergrowth.ts'
 import { offerings } from './offerings.ts'
 import { createMill } from './mill.ts'
+import { spare } from '../spare.ts'
 
 function sky(group: Group, renderer: WebGLRenderer, morning: THREE.Texture, gain: { value: number }): Reflections {
   const geometry = new THREE.SphereGeometry(76, 48, 24)
@@ -48,6 +49,11 @@ const moods = {
   fight: { gain: 1, sunlight: 1, cool: 1, rim: 1 },
   super: { gain: 0.38, sunlight: 0.86, cool: 0.86, rim: 1.25 },
   finish: { gain: 0.67, sunlight: 0.79, cool: 0.43, rim: 1.16 },
+}
+
+const PHONE = {
+  skip: /^(Pilgrim path|Cascade|Spring foam|Shower|Canopy|Crown shadows)/,
+  unseen: /^(Shrine (meadow|grass|fern)|Sedges|Leaf litter|Kingfishers)/,
 }
 
 export async function createShrine({ renderer, quality, reflection }: StageOptions): Promise<Stage> {
@@ -112,6 +118,7 @@ export async function createShrine({ renderer, quality, reflection }: StageOptio
   const plants = undergrowth({ group, simple, uniforms, fern, grass, meadow, textures })
   const life = createLife({ group, simple, uniforms, onLanding: plants.slam.bind(plants) })
   shade(group, uniforms)
+  if (quality === 'low') await spare(group, PHONE)
 
   const key = new THREE.DirectionalLight(0xffdca8)
   key.castShadow = true

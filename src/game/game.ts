@@ -89,6 +89,7 @@ export interface Game extends GameSession {
   rehearse(said?: (share: number) => void, how?: Rehearsal): Promise<void>
   act: (...args: Action) => void
   beat(real: number): void
+  readonly every: number
   tick(real: number, gap?: number): void
 }
 export function createGame({
@@ -147,6 +148,7 @@ export function createGame({
         safe(() => ui.set?.({ size: k }))
       },
       {
+        even: !!world.light && input.device === 'touch',
         weak: () => {
           tired = !world.light
           if (tired && lasts) safe(() => ui.set?.({ slow: true }))
@@ -370,6 +372,9 @@ export function createGame({
     },
     act: (...args: Action) => flow.act(...args),
     beat: (real: number) => quality.beat(real),
+    get every() {
+      return quality.every
+    },
     tick(real: number, gap = real) {
       if (!m) return
       const { place, kind } = flow

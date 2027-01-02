@@ -14,13 +14,16 @@ export function trackCode(
 ): string {
   return `
 uniform vec2 uLens;
+#ifndef TAPS
+#define TAPS 6
+#endif
 vec3 track(vec2 p) {
   float w = max(fwidth(p.x), 1e-5); vec3 half_ = vec3(${f(half)}, ${f(R.groove / 2)}, ${f(R.lip / 2)}), mid = vec3(0., ${f(-half - R.groove / 2)}, ${f(-half - R.groove - R.lip / 2)});
   return clamp((half_ - abs(abs(p.x) - ${f(R.x)} - mid)) / w + .5, vec3(0.), min(vec3(1.), 2. * half_ / w));
 }
 float aside(float x) { float a = abs(x); return a > ${f(inner)} && a < ${f(outer)} ? sign(x) * (a < ${f(R.x - half)} ? ${f(inner)} : ${f(outer)}) : x; }
 vec3 streaks(sampler2D pic, vec2 q, float reach, float lod, float j) {
-  vec3 c = vec3(0.); for (int i = 0; i < 6; i++) { float k = (float(i) + .5 + j * .8) / 3. - 1.; c += min(textureLod(pic, clamp(q + vec2(k * reach * .10 * (float(i % 2) * 2. - 1.), k * reach), .002, .998), lod).rgb, vec3(7.)); } return c / 6.;
+  vec3 c = vec3(0.); for (int i = 0; i < TAPS; i++) { float k = (float(i) + .5 + j * .8) * 2. / float(TAPS) - 1.; c += min(textureLod(pic, clamp(q + vec2(k * reach * .10 * (float(i % 2) * 2. - 1.), k * reach), .002, .998), lod).rgb, vec3(7.)); } return c / float(TAPS);
 }
 vec2 leaning(vec3 n, vec3 v) {
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(-viewMatrix[0][1], viewMatrix[1][1], -viewMatrix[2][1]), d = 2. * dot(n, v) * n - vec3(0., 2. * v.y, 0.);

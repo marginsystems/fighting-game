@@ -14,11 +14,16 @@ import { makeRails } from './rail.ts'
 import { weather, runoff } from './rain.ts'
 import { paving } from './water.ts'
 import { createAudience } from './audience.ts'
+import { spare } from '../spare.ts'
 
 const moods = {
   fight: { gain: 1, cold: 1, warm: 1, rim: 1 },
   super: { gain: 0.39, cold: 0.83, warm: 0.54, rim: 1.18 },
   finish: { gain: 0.71, cold: 0.48, warm: 1.28, rim: 1.16 },
+}
+const PHONE = {
+  skip: /^(Rain|Silk carp|Spindrift|market-(spectators|foot|street-fabric)|River reed hats|Pendant cords|Strings)/,
+  unseen: /^(Spindrift|River reed hats|market-foot-shadows)/,
 }
 const { damp } = THREE.MathUtils
 
@@ -58,6 +63,7 @@ export async function createNightMarket({
   const audience = createAudience({ group, uniforms, file, near, textures, simple })
   const floor = paving({ group, renderer, quality, reflection, simple, uniforms, textures, runoff: runoff(drips) })
   weather(group, uniforms, simple, floor.wake, drips)
+  if (quality === 'low') await spare(group, PHONE)
 
   const key = new THREE.DirectionalLight(0xbedfff)
   key.castShadow = true

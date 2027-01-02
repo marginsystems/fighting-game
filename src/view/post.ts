@@ -55,7 +55,10 @@ void main() {
   for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, k = sqrt((float(i) + .5) / 12.) * r; vec4 q = tap(tSrc, vUv + vec2(cos(a), sin(a)) * k * uTexel); sum += q.rgb * q.a; w += q.a; }
   o = vec4(sum / w, m.a);
 }`
-const JOIN = `${HEAD}${DIST}${COC}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uDark; uniform vec3 uBehind;
+const BEHIND = `uniform vec3 uBehind;
+vec3 behind(vec3 c, float d) { float l = max(c.r, max(c.g, c.b)), back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); return mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back); }
+`
+const JOIN = `${HEAD}${DIST}${COC}${BEHIND}uniform sampler2D tSrc, tCrease, tSoft; uniform vec2 uTexel; uniform float uDark;
 void main() {
   vec3 c = tap(tSrc, vUv).rgb, soft = vec3(0.), rest = soft; float d = dist(vUv), s = 0., w = 0., a = 0., deep = d; vec2 h = uTexel * 2.;
   if (uOpen > .3) {
@@ -71,11 +74,9 @@ void main() {
     }
   }
   float l = max(c.r, max(c.g, c.b));
-#ifndef LIGHT
   for (int i = 0; i < 4; i++) { vec2 q = tap(tCrease, vUv + (vec2(i & 1, i >> 1) - .5) * h).rg; float g = 1e-3 + max(0., 1. - abs(q.g - d) * 10. / (1. + d * .3)); s += q.r * g; w += g; }
   float k = mix(1., s / w, uDark); k = mix(k, 1., smoothstep(1.2, 5., l)); c *= pow(vec3(k), vec3(.92, 1.04, 1.08));
-#endif
-  float back = smoothstep(uBehind.x + 1.4, uBehind.x + 5.5, d) * (1. - smoothstep(.7, 2.5, l)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - uBehind.z * back) * (1. - uBehind.y * back);
+  c = behind(c, d);
   c = mix(c + rest, soft, a);
   o = vec4(min(c, vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, deep));
 }`
@@ -92,6 +93,11 @@ uniform sampler2D tScene, tGlow, tMove, tAround, tWarp; uniform vec2 uRes, uAt, 
 uniform float uGlow, uZoom, uFringe, uVig, uSat, uCon, uFlash, uFade, uInk, uLines, uTime, uWhite, uExp, uShutter, uWarpOn, uGrain;
 uniform vec4 uCut;
 uniform vec4 uBlow; uniform vec2 uBlowAt;
+#ifdef LIGHT
+${DIST}${BEHIND}vec4 seen(vec2 uv) { float d = dist(uv); return vec4(min(behind(tap(tScene, uv).rgb, d), vec3(60.)), smoothstep(uBehind.x + .7, uBehind.x + 1.7, d)); }
+#else
+#define seen(uv) tap(tScene, uv)
+#endif
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 curve(vec3 x) {
   float m = uToe.x, s0 = m + (1. - m) * uToe.y, k = 1. / (1. - s0); vec3 dark = 1. - smoothstep(0., m, x), top = step(vec3(s0), x);
@@ -100,35 +106,45 @@ vec3 curve(vec3 x) {
 vec3 film(vec3 c) {
   c = max(c, vec3(1e-5)); float hi = max(c.r, max(c.g, c.b)), t = curve(vec3(hi)).x; vec3 each = curve(c), whole = c * (t / hi); whole = mix(whole, vec3(t), smoothstep(1.2, 9., hi) * .85); return clamp(mix(each, whole, uToe.w), 0., 1.);
 }
+#ifdef LIGHT
+vec3 blur(vec2 uv) { return seen(uv).rgb; }
+#else
 float cone(float r, float v) { return clamp(1. - r / max(v, .01), 0., 1.); }
 float cyl(float r, float v) { return 1. - smoothstep(.95 * v, 1.05 * v + .01, r); }
 float smear(vec2 v) { float l = length(v * uShutter * uRes) / uRes.y; return min(l * smoothstep(.006, .020, l), .042) * uRes.y; }
 vec3 blur(vec2 uv) {
-  if (uShutter <= 0.) return tap(tScene, uv).rgb;
-  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 to = tap(tAround, uv + vec2(j, -j) * 14. / uRes).xy; float px = smear(to); if (px < 1.) return tap(tScene, uv).rgb;
-  vec2 way = normalize(to * uRes) * px / uRes; vec3 me = tap(tMove, uv).xyz; float mine = smear(me.xy), w = 1. / max(mine, 1.); vec3 c = tap(tScene, uv).rgb * w;
+  if (uShutter <= 0.) return seen(uv).rgb;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; vec2 to = tap(tAround, uv + vec2(j, -j) * 14. / uRes).xy; float px = smear(to); if (px < 1.) return seen(uv).rgb;
+  vec2 way = normalize(to * uRes) * px / uRes; vec3 me = tap(tMove, uv).xyz; float mine = smear(me.xy), w = 1. / max(mine, 1.); vec3 c = seen(uv).rgb * w;
   int half_ = int(clamp(px / 5., 4., 14.)); float n = float(half_ * 2 + 1); j *= .9 * smoothstep(1.6, 4., px / n);
   for (int i = 0; i < 29; i++) {
     if (i > half_ * 2) break; if (i == half_) continue; float t = (float(i) + j + .5) / n * 2. - 1.; vec2 q = uv + way * t * .5; vec3 s = tap(tMove, q).xyz; float far = abs(t) * px * .5, v = smear(s.xy) * .5, m = mine * .5, front = clamp(1. - (s.z - me.z) * 6., 0., 1.), back = clamp(1. - (me.z - s.z) * 6., 0., 1.);
-    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= n; c += tap(tScene, q).rgb * g; w += g;
+    float g = front * cone(far, v) + back * cone(far, m) + cyl(far, v) * cyl(far, m) * 2.; g /= n; c += seen(q).rgb * g; w += g;
   }
   return c / w;
 }
+#endif
+#ifndef QUIET
 vec3 scene(vec2 uv) {
   vec3 c;
   float zoom = uZoom + uBlow.x, fringe = uFringe + uBlow.y; vec2 to = uBlow.x > uZoom ? uBlowAt : uAt;
   if (zoom > .001 || dot(uPan, uPan) > 1e-7) {
     c = vec3(0.); vec3 w = vec3(0.); float j = hash(gl_FragCoord.xy + uTime), split = min(fringe * 3., .7);
-    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec4 s = tap(tScene, q); vec3 k = (1. - t * .55) * mix(.03, 1., s.a) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += s.rgb * k; w += k; }
-    return mix(blur(uv), c / w, tap(tScene, uv).a);
+    for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; vec2 q = mix(uv, to, t * zoom * .22 * smoothstep(.04, .5, distance(uv, to))) + uPan * (t - .5); vec4 s = seen(q); vec3 k = (1. - t * .55) * mix(.03, 1., s.a) * mix(vec3(1.), vec3(1.5 - t, 1., .5 + t), split); c += s.rgb * k; w += k; }
+    return mix(blur(uv), c / w, seen(uv).a);
   }
   c = blur(uv);
   if (fringe > .0005) { vec2 d = (uv - .5) * fringe * .014; c.r = blur(uv + d).r; c.b = blur(uv - d).b; }
   return c;
 }
 ${FRACTURE}
+#endif
 void main() {
-  vec2 uv = vUv; float asp = uRes.x / uRes.y, edge = 0., gap = 0.;
+  vec2 uv = vUv; float asp = uRes.x / uRes.y;
+#ifdef QUIET
+  vec3 c = blur(uv) * uTint;
+#else
+  float edge = 0., gap = 0.;
   if (uWarpOn > .5) { vec2 q = tap(tWarp, uv).rg - .5; uv += q * step(vec2(.006), abs(q)) * .14; }
   if (uCut.y > 0. || uCut.w > 0.) {
     vec2 n = vec2(-sin(uCut.x), cos(uCut.x)), t = vec2(cos(uCut.x), sin(uCut.x)), p = (uv - uAt) * vec2(asp, 1.); float s = dot(p, n), side = s > 0. ? 1. : -1.;
@@ -139,22 +155,29 @@ void main() {
 ${FRACTURE_BEND}
   vec3 c = scene(clamp(uv, .0005, .9995)) * uTint;
 ${FRACTURE_TONE}
+#endif
   vec3 gl = tap(tGlow, uv).rgb * uGlow; c += gl / (1. + 2.4 * max(max(gl.r, max(gl.g, gl.b)) - .15, 0.));
   float v = length((vUv - .5) * vec2(asp * .72, 1.)); c *= 1. - uVig * smoothstep(.38, 1.08, v);
+#ifndef QUIET
   float lines = uLines + uBlow.z;
   if (lines > .001) {
     vec2 p = (vUv - (uBlow.z > uLines ? uBlowAt : uAt)) * vec2(asp, 1.); float a = atan(p.y, p.x) * 52., r = length(p), f = floor(uTime * 30.), id = floor(a);
     float thin = .5 * (.08 + .30 * hash(vec2(id, f + 3.))), l = (1. - smoothstep(thin * .2, thin, abs(fract(a) - .5))) * step(.72, hash(vec2(id, f))) * smoothstep(.55 + .5 * hash(vec2(id, f + 7.)), 1.4, r);
     c += (c * 1.2 + vec3(.16, .13, .09)) * l * min(lines, 1.);
   }
+#endif
   c = film(c * uExp); float g = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(g), c, uSat * .98), 0.); c = .36 * pow(c / .36, vec3(1. + (uCon - 1.05) * 3.2)); c *= mix(uLow, uHigh, smoothstep(.02, .5, g));
   c = mix(c, uFlashCol, min(uFlash + uBlow.w, 1.)); c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c));
+#ifndef QUIET
   if (uInk > .001) {
     float k = dot(c, vec3(.3, .6, .1)); k = smoothstep(.40, .47, k + (hash(floor(gl_FragCoord.xy / 2.)) - .5) * .05); c = mix(c, vec3(uWhite > .5 ? 1. - k : k) * .95 + .02, uInk);
   }
   c = mix(c, vec3(.02), gap); c += vec3(1., .90, .74) * edge;
+#endif
   c += (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain;
+#ifndef QUIET
 ${FRACTURE_BARS}
+#endif
   o = vec4(clamp(c, 0., 1.) * (1. - uFade), 1.);
 }`
 const LARGE = `${HEAD}uniform sampler2D tSrc; uniform float uSharp; const float A = -.75;
@@ -164,6 +187,15 @@ void main() {
   ivec2 top = textureSize(tSrc, 0) - 1; vec2 p = vUv * vec2(top + 1) - .5, i = floor(p), f = p - i; vec4 x = steep(f.x), y = steep(f.y), u = soft(f.x), v = soft(f.y); vec3 s = vec3(0.), m = s, lo = vec3(9.), hi = s;
   for (int n = 0; n < 4; n++) for (int k = 0; k < 4; k++) { vec3 c = texelFetch(tSrc, clamp(ivec2(i) + ivec2(k - 1, n - 1), ivec2(0), top), 0).rgb; s += c * x[k] * y[n]; m += c * u[k] * v[n]; if ((k == 1 || k == 2) && (n == 1 || n == 2)) { lo = min(lo, c); hi = max(hi, c); } }
   o = vec4(clamp(s + (s - m) * uSharp, lo, hi), 1.);
+}`
+const LARGE_LIGHT = `${HEAD}uniform sampler2D tSrc; uniform float uSharp; const float A = -.75;
+vec4 steep(float f) { float g = 1. - f; return vec4(A * f * g * g, ((A + 2.) * f - (A + 3.)) * f * f + 1., ((A + 2.) * g - (A + 3.)) * g * g + 1., A * g * f * f); }
+vec4 soft(float f) { float g = 1. - f; return vec4(g * g * g, 4. - 6. * f * f + 3. * f * f * f, 4. - 6. * g * g + 3. * g * g * g, f * f * f) / 6.; }
+void main() {
+  vec2 size = vec2(textureSize(tSrc, 0)), p = vUv * size - .5, i = floor(p), f = p - i, t = 1. / size, q = (i + .5) * t; vec4 x = mix(soft(f.x), steep(f.x), 1. + uSharp), y = mix(soft(f.y), steep(f.y), 1. + uSharp);
+  vec3 a = tap(tSrc, q).rgb, b = tap(tSrc, q + vec2(t.x, 0.)).rgb, c = tap(tSrc, q + vec2(0., t.y)).rgb, d = tap(tSrc, q + t).rgb; vec2 mid = vec2(x.y + x.z, y.y + y.z), at = q + vec2(x.z, y.z) / mid * t;
+  vec3 s = (a * x.y + b * x.z) * y.y + (c * x.y + d * x.z) * y.z; s += (tap(tSrc, vec2(q.x - t.x, at.y)).rgb * x.x + tap(tSrc, vec2(q.x + 2. * t.x, at.y)).rgb * x.w) * mid.y + (tap(tSrc, vec2(at.x, q.y - t.y)).rgb * y.x + tap(tSrc, vec2(at.x, q.y + 2. * t.y)).rgb * y.w) * mid.x;
+  s /= mid.x * mid.y + (x.x + x.w) * mid.y + (y.x + y.w) * mid.x; o = vec4(clamp(s, min(min(a, b), min(c, d)), max(max(a, b), max(c, d))), 1.);
 }`
 const EDGE = `${HEAD}uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uStep; vec3 t(vec2 p) { return tap(tSrc, vUv + p * uTexel).rgb; } float l(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 void main() {
@@ -228,6 +260,27 @@ function controls() {
   }
 }
 
+export type Gestures = Record<'uBlow' | 'uCut' | 'uStill' | 'uSplit', { value: THREE.Vector4 }> &
+  Record<'uZoom' | 'uFringe' | 'uLines' | 'uWarpOn' | 'uInk' | 'uBars', { value: number }> & {
+    uPan: { value: Vector2 }
+  }
+
+export function quiet(u: Gestures): boolean {
+  const { x, y, z } = u.uBlow.value
+  const cut = u.uCut.value
+  const still = u.uStill.value
+  return (
+    u.uZoom.value + x <= 0.001 &&
+    u.uFringe.value + y <= 0.0005 &&
+    u.uLines.value + z <= 0.001 &&
+    u.uPan.value.lengthSq() <= 1e-7 &&
+    !u.uWarpOn.value &&
+    cut.y <= 0 &&
+    cut.w <= 0 &&
+    Math.max(still.x, still.z, u.uSplit.value.x, u.uInk.value, u.uBars.value) <= 0.001
+  )
+}
+
 type VectorShader<K extends string = 'uTexel'> = ShaderMaterial & { uniforms: Record<K, { value: Vector2 }> }
 function mat<U extends Record<string, { value: unknown }>>(
   f: string,
@@ -273,6 +326,8 @@ export class Post {
   declare down: VectorShader
   declare up: VectorShader
   declare last: ShaderMaterial
+  declare calm: ShaderMaterial | null
+  met = false
   declare edge: VectorShader
   declare large: ShaderMaterial
   declare warp: Scene
@@ -315,28 +370,28 @@ export class Post {
       uKeep: keep,
     })
     this.fill = mat(FILL, this.soft.uniforms)
-    this.join = mat(
-      JOIN,
-      {
-        tDepth: depth,
-        uNear: near,
-        tSrc: tex(),
-        tCrease: tex(),
-        tSoft: tex(),
-        uTexel: v2(),
-        uOpen: n(0),
-        uFocus: n(7),
-        uKeep: keep,
-        uDark: n(0.9),
-        uBehind: { value: (this.behind = new THREE.Vector3(7, 0.26, 0.14)) },
-      },
-      high ? {} : { defines: { LIGHT: 1 } },
-    )
+    this.behind = new THREE.Vector3(7, 0.26, 0.14)
+    const behind = { value: this.behind }
+    this.join = mat(JOIN, {
+      tDepth: depth,
+      uNear: near,
+      tSrc: tex(),
+      tCrease: tex(),
+      tSoft: tex(),
+      uTexel: v2(),
+      uOpen: n(0),
+      uFocus: n(7),
+      uKeep: keep,
+      uDark: n(0.9),
+      uBehind: behind,
+    })
     this.down = mat(DOWN, { tSrc: tex(), uTexel: v2(), uFirst: n(0) })
     this.up = mat(UP, { tSrc: tex(), uTexel: v2(), uK: n(1) }, { blending: THREE.AdditiveBlending, transparent: true })
-    this.last = mat(LAST, this.u)
+    const deep = { ...this.u, tDepth: depth, uNear: near, uBehind: behind }
+    this.last = high ? mat(LAST, this.u) : mat(LAST, deep, { defines: { LIGHT: 1 } })
+    this.calm = high ? null : mat(LAST, deep, { defines: { LIGHT: 1, QUIET: 1 } })
     this.edge = mat(EDGE, { tSrc: tex(), uTexel: v2(), uSharp: n(high ? 0.55 : 0.3), uStep: n(0.12) })
-    this.large = mat(LARGE, { tSrc: tex(), uSharp: n(0.8) })
+    this.large = mat(high ? LARGE : LARGE_LIGHT, { tSrc: tex(), uSharp: n(0.8) })
     this.warp = new THREE.Scene()
     this.grey = new THREE.Color(0.5, 0.5, 0)
     this.keep = new THREE.Color()
@@ -379,7 +434,7 @@ export class Post {
     this.motion?.size(w, h)
     for (const t of [this.a, this.b, this.half]) t.setSize(c(w, 2), c(h, 2))
     this.bend.setSize(c(w, 3), c(h, 3))
-    this.mid.setSize(w, h)
+    if (this.high) this.mid.setSize(w, h)
     this.ldr.setSize(w, h)
     this.levels.forEach((l, i: number) => l.setSize(c(w, 2 << i), c(h, 2 << i)))
     this.u.uRes.value.set(w, h)
@@ -438,14 +493,17 @@ export class Post {
           full(this.fill, this.b)
         }
       }
-      set(this.join, 'tSrc', this.main.texture)
-      set(this.join, 'tCrease', this.a.texture)
-      set(this.join, 'tSoft', this.b.texture)
-      set(this.join, 'uOpen', open)
-      set(this.join, 'uFocus', this.lens.focus)
-      set(this.join, 'uDark', this.high ? this.dark : 0)
-      this.join.uniforms.uTexel.value.set(1 / w, 1 / h)
-      full(this.join, this.mid)
+      const whole = this.high ? this.mid.texture : this.main.texture
+      if (this.high) {
+        set(this.join, 'tSrc', this.main.texture)
+        set(this.join, 'tCrease', this.a.texture)
+        set(this.join, 'tSoft', this.b.texture)
+        set(this.join, 'uOpen', open)
+        set(this.join, 'uFocus', this.lens.focus)
+        set(this.join, 'uDark', this.dark)
+        this.join.uniforms.uTexel.value.set(1 / w, 1 / h)
+        full(this.join, this.mid)
+      }
       if (this.motion) {
         this.motion.draw(cam, this.main.depthTexture, full)
         this.u.tMove.value = this.motion.map.texture
@@ -471,7 +529,7 @@ export class Post {
         this.u.tWarp.value = this.bend.texture
         this.u.uWarpOn.value = 1
       }
-      let src = this.mid.texture,
+      let src = whole,
         a = w,
         b = h
       L.forEach((l: WebGLRenderTarget, i) => {
@@ -489,9 +547,11 @@ export class Post {
         set(this.up, 'uK', i > 3 ? 0.85 : 0.95)
         full(this.up, L[i - 1])
       }
-      this.u.tScene.value = this.mid.texture
+      this.u.tScene.value = whole
       this.u.tGlow.value = L[0].texture
-      full(this.last, this.ldr)
+      if (this.calm && !this.met) full(this.last, this.ldr)
+      this.met = true
+      full(this.calm && quiet(this.u) ? this.calm : this.last, this.ldr)
       set(this.edge, 'tSrc', this.ldr.texture)
       const grow = this.grow && !target
       full(this.edge, grow ? this.out : target)
@@ -508,6 +568,7 @@ export class Post {
     this.optics.dispose()
     this.motion?.dispose()
     for (const l of [...this.levels, this.a, this.b, this.half, this.mid, this.bend, this.ldr, this.out]) l.dispose()
+    this.calm?.dispose()
     for (const m of [
       this.crease,
       this.smooth,
