@@ -455,34 +455,49 @@
 .result.solo .body { width: min(21em, 100%) }
 .result.solo .row.act { gap: .88em; white-space: nowrap }
 .result.solo .row.act .label { font-size: calc(1.57em / var(--t)) }
-.coach { position: absolute; inset: var(--safe-t) 0 auto; text-align: center; padding: 1em max(6em, var(--safe-l), var(--safe-r)) 2.7em;
+.coach { position: absolute; inset: 0 0 auto; text-align: center; padding: calc(1em + var(--safe-t)) max(7.5em, var(--safe-l), var(--safe-r)) 2.7em;
   font-size: clamp(15px, 1.3vw, 24px); text-shadow: 0 1px 5px #000; background: linear-gradient(#070606ef, #070606a8 56%, transparent) }
-.coach .progress { display: flex; gap: .95em; align-items: baseline; justify-content: center; color: var(--hot); font-variant-numeric: tabular-nums }
-.coach strong { font: 650 1.5em/1 "LR Display", sans-serif; letter-spacing: .035em }
-.coach .cue { line-height: 1.4; font-size: 1.24em; font-weight: 620; margin: .32em auto 0; text-wrap: balance }
-.coach .key { text-shadow: none; vertical-align: middle }
-.coach p { max-width: 46em; margin: .45em auto 0; color: #ddd6cc; text-wrap: balance }
-.coach[data-state=now] .cue { color: #ffd091 }
-.coach[data-state=good] .cue { color: #b1eeac }
-.coach[data-state=retry] .cue { color: #ffbe9b }
-.lesson-exit { position: absolute; top: .7em; left: max(.7em, var(--safe-l)); padding: .6em .85em; border: 1px solid #fff4; border-radius: 2px;
-  background: #100f0cca; color: var(--bone); font: inherit; cursor: pointer; pointer-events: auto }
-.lesson-exit:hover, .lesson-exit:focus-visible { color: var(--hot); border-color: currentColor }
-:is([data-shape=mini], [data-shape=low]) .coach { font-size: 13px; padding: .6em max(5.8em, var(--safe-l), var(--safe-r)) 1.8em }
+.coach .progress { display: flex; gap: .95em; align-items: center; justify-content: center; color: var(--hot) }
+.coach .title { font: 650 1.5em/1.1 "LR Display", sans-serif; letter-spacing: .035em }
+.coach .pace { min-width: 5em; text-align: left; color: #ddd6cc; font-size: .92em }
+.pips { display: flex; gap: .32em; transform: skewX(-14deg) }
+.pip { width: 1.5em; height: .42em; background: #f1f0ed2e; overflow: hidden }
+.pip i { display: block; height: 100%; background: var(--hot); transform-origin: 0 50% }
+.coach .told { min-height: 1.9em; line-height: 1.5; font-size: 1.24em; font-weight: 620; margin: .32em auto 0; text-wrap: balance }
+.coach .cue { display: block; white-space: normal }
+.coach .cue .turn { display: block; width: 100% }
+.coach .say { display: inline-block }
+.coach .key { position: relative; isolation: isolate; text-shadow: none; vertical-align: middle; height: 1.5em }
+.coach .glow { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #a8480f; box-shadow: 0 0 .8em #ff82247a }
+.coach .say > .icon { display: inline-block; vertical-align: -.22em; margin-right: .4em; width: 1.1em; height: 1.1em }
+.coach .now { color: #ffd091 } .coach .good { color: #b1eeac } .coach .retry { color: #ffbe9b }
+.coach p { max-width: 46em; margin: .3em auto 0; color: #ddd6cc; text-wrap: balance }
+.lesson-exit { position: absolute; top: calc(.5em + var(--safe-t)); left: calc(.5em + var(--safe-l)); display: flex; align-items: center; gap: .3em; min-width: 44px; min-height: 44px; padding: 0 .7em;
+  border: 0; background: none; color: var(--bone); font: inherit; text-shadow: inherit; cursor: pointer; pointer-events: auto; outline: none; opacity: .84; transition: opacity .2s, color .2s }
+.lesson-exit:hover, .lesson-exit:focus-visible { color: var(--hot); opacity: 1 }
+.lesson-exit .icon { width: 1.05em; height: 1.05em }
+:is([data-shape=mini], [data-shape=low]) .coach { font-size: 13px; padding: calc(.6em + var(--safe-t)) max(5.8em, var(--safe-l), var(--safe-r)) 1.8em }
 :is([data-shape=mini], [data-shape=low]) .coach p { display: none }
+[data-shape=mini] .coach { font-size: 12px; padding-inline: 10px }
+[data-shape=mini] .coach .progress { height: 2.4em; margin-left: 5.5em; margin-right: 1em; gap: .7em }
+:is([data-shape=mini], [data-shape=tall]) .coach .more { display: none }
+:is([data-shape=mini], [data-shape=tall]) .coach .pace { min-width: 0 }
+[data-shape=mini] .coach .told { min-height: 3em; margin-top: 0 }
+[data-shape=mini] .lesson-exit { top: calc(-4px + var(--safe-t)) }
 :is([data-shape=mini], [data-shape=low]) .school .mastery { margin-bottom: .55em }
 :is([data-shape=mini], [data-shape=low]) .school .reason { margin-top: .55em; font-size: 1.14em; min-height: 2.8em }
 :is([data-shape=mini], [data-shape=low]) .school .row { --h: 2.25em }
 :is([data-shape=mini], [data-shape=low]) .result.solo .row { --h: 2.03em }
-[data-shape=mini] .school .reason { position: absolute; left: 60%; max-width: 37%; top: 35% }
+[data-shape=mini] .school .reason { position: absolute; left: 60%; width: 37%; max-width: 37%; top: 35% }
 [data-shape=mini] .school .body { max-width: 55% }
 [data-shape=mini] .school .big { display: none }
 [data-shape=mini] .result.solo .cast { width: 6.9em }
 [data-shape=mini] .result.solo .row.act { gap: .48em }
 [data-shape=mini] .result.solo .row.act .label { font-size: 1.23em }
-[data-shape=tall] .coach { padding: 1em 1.15em 3em }
-[data-shape=tall] .coach .progress { margin-left: 4.3em; font-size: .9em; gap: .65em }
-[data-shape=tall] .coach .cue { margin-top: 1em }
+[data-shape=tall] .coach { padding: calc(.5em + var(--safe-t)) 1.15em 3em }
+[data-shape=tall] .coach .progress { height: 44px; margin-left: 6em; font-size: .9em; gap: .75em; justify-content: flex-start }
+[data-shape=tall] .coach .told { min-height: 3em }
+[data-shape=tall] .lesson-exit { left: 0 }
 [data-shape=tall] .school .row { --h: max(44px, 2.75em) }
 [data-shape=tall] .result.solo .row { --h: max(40px, 2.6em) }
 [data-shape=tall] .result.solo .scrim { background: linear-gradient(0deg, #090806f7 0%, #090806c9 60%, transparent 90%) }
@@ -538,4 +553,8 @@
 .seeking, .toast, .prompt, .drill { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) }
 [data-thumbs] .seeking { top: calc(var(--under) + 4px) } [data-floor][data-thumbs] .seeking { translate: 0 calc(-7.9em * var(--u, 1)) }
 [data-thumbs][data-shape=mini] .seeking { left: 50%; justify-content: flex-start; translate: 12px -36px } [data-floor][data-thumbs][data-shape=mini] .seeking { translate: -52px -14px } [data-shape=mini] .seek-long { display: none } [data-shape=mini] .seek-face b { max-width: 5.5em }
+.coach:not([inert]) ~ .seeking { top: calc(7.7 * clamp(15px, 1.3vw, 24px) + var(--safe-t)) }
+[data-shape=low] .coach:not([inert]) ~ .seeking { top: calc(70px + var(--safe-t)) }
+[data-shape=tall] .coach:not([inert]) ~ .seeking { top: calc(172px + var(--safe-t)) }
+[data-thumbs][data-shape=mini] .coach:not([inert]) ~ .seeking { top: calc(78px + var(--safe-t)); left: 0; justify-content: center; translate: none }
 [data-seek] .toast:not(.low) { translate: 0 36px } [data-seek][data-thumbs][data-shape=tall] :is(.prompt, .drill) { translate: 0 30px }

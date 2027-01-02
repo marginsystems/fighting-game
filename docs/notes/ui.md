@@ -129,6 +129,14 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `WAYS`: a sign for one step of an input: 'back', 'down', 'A' ... labels: what is written on the five buttons right now
 - `keyed`: 'Press [Enter]' becomes words and a key. Arrows are drawn, the typefaces have none
 
+## src/ui/coach.ts
+
+- `createCoach`: what a lesson shows while it runs. Its own file, because it holds springs for the three marks, the key caps and every line.
+- `createCoach.held`: a cap lights while its button is down, by the player or by the demonstration, so a press that the game did not hear is visible at once. A diagonal arrow needs both of its directions.
+- `createCoach.show`: a right answer and a miss differ by their sign and not only by color. The class names avoid `name` and `said`, which have rules of their own in `ui.css`.
+- The line of a running search stands below the panel during a lesson. For that the panel comes before it in the page (`.coach:not([inert]) ~ .seeking`).
+- On glass the round pause button is away during a lesson (`touch.calm`). "Lessons" in the corner does the same, and the button lay under the text at 390 upright and 366x229.
+
 ## src/ui/hold.ts
 
 - `createHold`: set(true) stops whoever comes to wait(), also somebody who starts only later: the letters may arrive after the game has asked for the pause
@@ -279,7 +287,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ### Fight school
 
-- `createScreens.school`: Use the same focus, back, touch and pad handling as the pause menu.
+- `schoolScreen` (`school.ts`): Use the same focus, back, touch and pad handling as the pause menu. The way back from all lessons finds its row by name (`rowOf`), because the row of the next lesson is gone once all are passed.
+- `schoolScreen.menu`: the next lesson that was not passed stands first and has the focus, so one press goes on. While a lesson is paused, `Resume lesson` stands before it and has the focus instead. The whole list is one step further.
 
 ### Result
 

@@ -135,6 +135,11 @@ function heard(name: EventName, data: AnyEvent): [AnyEvent, EventName] {
   return [data, name]
 }
 
+export function named(...event: HeardEvent): GameEvent
+export function named(data: AnyEvent, name: EventName): [EventName, AnyEvent] {
+  return [name, data]
+}
+
 function entry<K extends EventName>(t: number, name: K, data: EventMap[K]): TapedEvent
 function entry(t: number, name: EventName, data: AnyEvent) {
   return { t, name, data }

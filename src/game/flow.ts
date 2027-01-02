@@ -19,7 +19,7 @@ interface FlowValues extends Settings {
 }
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
-import type { Action, Passed } from '../ui/contracts.ts'
+import type { Action } from '../ui/contracts.ts'
 import type { FlowOptions } from './contracts.ts'
 import type { ReturnPlace } from './settings.ts'
 import { styleOf } from '../fighter/roster.ts'
@@ -31,7 +31,7 @@ import { createBattle } from './flow-battle.ts'
 import { createNetwork } from './flow-network.ts'
 import { FlowState, PEOPLE, present, safe, report, type ApplyPair, type Coming } from './flow-state.ts'
 import { createRun, against, arcade, RUNGS, type Rival } from './ladder.ts'
-import { createLesson, isLesson } from './lessons.ts'
+import { createSchool } from './flow-school.ts'
 import { createPartner } from './training.ts'
 import { readTape } from './replay.ts'
 
@@ -100,7 +100,7 @@ export function createFlow(options: FlowOptions): Flow {
     begin: (mode) => begin(mode),
     halt: () => {
       battle.cancel()
-      forgetLesson()
+      school.forget()
     },
     climb: (from) => prepareFight(true, from),
   })
@@ -133,7 +133,6 @@ export function createFlow(options: FlowOptions): Flow {
     begin,
     bars,
     hints,
-    drill,
     training,
     teaches,
     practise,
@@ -290,7 +289,7 @@ export function createFlow(options: FlowOptions): Flow {
     state.kept = null
   }
   function title() {
-    forgetLesson()
+    school.forget()
     disconnect()
     battle.cancel()
     state.loading++
@@ -349,7 +348,7 @@ export function createFlow(options: FlowOptions): Flow {
       mirror: state.mode === 'versus' && roster.length > 2,
     })
   function select(what: string) {
-    forgetLesson()
+    school.forget()
     disconnect()
     quit()
     state.coming = null
@@ -411,75 +410,12 @@ export function createFlow(options: FlowOptions): Flow {
         present(() => ui.toast?.('Fighter could not load. Choose again.'))
       })
   }
-  function forgetLesson() {
-    state.lesson = null
-    ui.coach?.(null)
-  }
-  function schoolMenu(passed: Passed | null = null) {
-    hush()
-    ++state.turn
-    ++state.loading
-    state.coming = null
-    arrived()
-    state.place = 'school'
-    input.active = false
-    game.paused = true
-    hints.on = false
-    boxes.on = false
-    drill.start(game.match.f[0], 'off')
-    ui.touch?.show?.(false)
-    ui.training?.(false)
-    ui.hud?.show?.(false)
-    ui.coach?.(null)
-    visit?.mark('school')
-    ui.school?.({
-      passed,
-      cleared: data.skills || [],
-      applied: data.applied || [],
-      resume: !!state.lesson,
-      ladder: !!state.run,
-      who: data.who,
-    })
-  }
-  function startLesson(id: string) {
-    if (state.place !== 'school' || !isLesson(id)) return
-    const ids = [data.who, against(data.who, 0, roster)]
-    tellComing(ids)
-    prepare(
-      ids,
-      () => {
-        state.pair = ids
-        state.mode = 'school'
-        begin('school', { rules: { training: true, rounds: 1e9, finishers: false } })
-        state.lesson = createLesson(id, game.match, {
-          label: (a) => input.label(0, a, input.deviceFor?.(0)),
-          show: (d) => ui.coach?.(d),
-          visit,
-          done(passed) {
-            data.skills ||= []
-            if (!data.skills.includes(id)) {
-              data.skills.push(id)
-              memory.save()
-            }
-            state.lesson = null
-            schoolMenu(passed)
-          },
-        })
-      },
-      'school',
-    )
-  }
-  function resumeDrill() {
-    if (!state.lesson || state.place !== 'school') return
-    ++state.loading
-    arrived()
-    shut()
-    state.place = 'fight'
-    game.paused = false
-    input.active = true
-    ui.touch?.show?.(true)
-    state.lesson.refresh()
-  }
+  const school = createSchool(options, state, battle, {
+    hush,
+    arrived,
+    tellComing,
+    prepare: (ids, done, from) => prepare(ids, done, from),
+  })
   function prepareFight(fight = false, from = 'school') {
     if (state.place !== from) return
     const ids = [data.who, against(data.who, (state.run ?? state.kept)?.rung ?? 0, roster)]
@@ -493,7 +429,7 @@ export function createFlow(options: FlowOptions): Flow {
           state.kept = null
         }
         network.stepOut()
-        forgetLesson()
+        school.forget()
         state.pair = ids
         if (!state.run && !fight) return go('training')
         if (!state.run) {
@@ -545,7 +481,7 @@ export function createFlow(options: FlowOptions): Flow {
     state.mode = what
     state.sets = [0, 0]
     if (what === 'ladder') state.run = createRun({ memory, score })
-    if (what === 'school') return schoolMenu()
+    if (what === 'school') return school.menu()
     if (what === 'training') return again()
     if (state.place === 'off') stand()
     names()
@@ -602,7 +538,7 @@ export function createFlow(options: FlowOptions): Flow {
   function pause() {
     if (!playing() || game.paused) return false
     if (state.lesson) {
-      schoolMenu()
+      school.menu()
       return true
     }
     if (state.kind === 'online') {
@@ -629,7 +565,7 @@ export function createFlow(options: FlowOptions): Flow {
     return true
   }
   function resume() {
-    if (state.place === 'school' && state.lesson) return resumeDrill()
+    if (state.place === 'school' && state.lesson) return school.resume()
     if (state.place !== 'pause') return
     shut()
     state.place = 'fight'
@@ -672,15 +608,18 @@ export function createFlow(options: FlowOptions): Flow {
           })
         } else if (state.place === 'result' && state.kind === 'ladder') {
           visit?.mark('invited')
-          schoolMenu()
-          if (state.ending?.lesson) startLesson(state.ending.lesson)
-        } else if (state.place === 'pause' && state.kind === 'training') schoolMenu()
+          school.menu()
+          if (state.ending?.lesson) school.start(state.ending.lesson)
+        } else if (state.place === 'pause' && state.kind === 'training') school.menu()
         break
       case 'lesson':
-        startLesson(d.id)
+        school.start(d.id)
         break
       case 'resumeDrill':
-        resumeDrill()
+        school.resume()
+        break
+      case 'watchLesson':
+        school.resume(true)
         break
       case 'continueFight':
         if (state.place === 'result' && state.kept) {

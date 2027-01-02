@@ -116,6 +116,14 @@ test('school starts in the tutorial, pauses, resumes and saves three real anti-a
   assert.equal(g.match.p, still)
   g.act('resumeDrill')
   assert.equal(present(t.sent.coach).id, 'air')
+  g.act('pause')
+  g.act('watchLesson')
+  assert.equal(present(t.sent.coach).state, 'watch')
+  t.key('KeyP', true)
+  run(0.1)
+  t.key('KeyP')
+  run(0.1)
+  assert.notEqual(present(t.sent.coach).state, 'watch')
   let jump = -1
   t.events.on('jump', () => {
     jump = g.match.p
@@ -133,6 +141,7 @@ test('school starts in the tutorial, pauses, resumes and saves three real anti-a
     run(1 / 60)
   }
   assert.deepEqual(present(sent.school).passed, { id: 'air', attempts: 3 })
+  assert.ok(!t.said.includes('first'), 'a lesson has no first blood')
   assert.equal(t.last().n.airClear, 1)
   assert.deepEqual(gameWithSchool({ kept }).memory.data.skills, ['air'])
   assert.equal(t.last().steps.again, undefined)

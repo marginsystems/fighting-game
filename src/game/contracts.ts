@@ -55,6 +55,7 @@ export interface GameUI extends Support<
   | 'call'
   | 'close'
   | 'coach'
+  | 'held'
   | 'corners'
   | 'cover'
   | 'drill'

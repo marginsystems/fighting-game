@@ -201,9 +201,13 @@ export const basics = (who: string): BasicMove[] => [
   who === 'ranger'
     ? ['String', ['A', 'B', 'C'], 'Jab, cross, hook. Then back + special.']
     : ['String', ['A', 'A', 'A'], 'Keep pressing while your blows land.'],
-  ...(who === 'grok' ? ([['Foresight', ['back', 'S'], 'Just before a blow. He answers it.']] as BasicMove[]) : []),
+  ...(who === 'grok'
+    ? ([['Foresight', ['back', 'S'], 'Just before a blow. Throws and supers go through.']] as BasicMove[])
+    : []),
   ['Dash', ['fwd', 'fwd'], 'Backwards too.'],
-  ['Escape a throw', ['G'], 'As soon as you are grabbed.'],
+  who === 'ranger'
+    ? ['Avoid a throw', ['up'], 'Before they take hold. No one breaks free here.']
+    : ['Escape a throw', ['G'], 'As soon as you are grabbed.'],
   ['Parry', ['back'], 'Tap it just before the blow lands.'],
   ['Air chase', ['up'], 'After a launcher that lands.'],
   ['Break out', ['T'], 'While you block, for one bar.'],

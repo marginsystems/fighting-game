@@ -1,6 +1,6 @@
 import type { Hints } from './hints.ts'
 import type { Drill } from './drills.ts'
-import type { GameEvent } from '../events.ts'
+import { named, type GameEvent } from '../events.ts'
 import type { Fighter } from '../sim/fighter.ts'
 import type { Match } from '../sim/match.ts'
 import { NAME as name } from '../names.ts'
@@ -14,6 +14,7 @@ import type { createNetwork } from './flow-network.ts'
 import { PEOPLE, present, report, safe, type FlowState } from './flow-state.ts'
 import { createHints, createAdvice, createCorners, type Corners, type HintEvent } from './hints.ts'
 import { against, type Rival } from './ladder.ts'
+import { lessonsFor } from './lessons.ts'
 import { createReads, type Reads } from './reads.ts'
 import { createTape } from './replay.ts'
 import { styleOf } from '../fighter/roster.ts'
@@ -43,7 +44,7 @@ interface Totals {
   parries: number
 }
 
-interface Battle {
+export interface Battle {
   begin: (what: string, options?: BattleOptions) => void
   bars: (on: boolean) => void
   hints: Hints
@@ -244,7 +245,7 @@ export function createBattle(
       return
     }
     if (m.phase === 'fight' && playing()) {
-      const local = (state.kind === 'online' && state.side === 1 ? b : a) & ~FINGER
+      const local = (state.lesson?.keys ?? (state.kind === 'online' && state.side === 1 ? b : a)) & ~FINGER
       if (local && state.kind && state.kind !== 'world') visit?.input(state.kind)
       reads?.input(local)
     }
@@ -524,6 +525,7 @@ export function createBattle(
     if (state.kind === 'ladder') {
       d.public = !!host
       d.lesson = visit?.guide === false ? '' : reads?.suggest(data.skills || []) || 'punish'
+      d.practice = lessonsFor(m.f[0].kit, m.f[1].kit).find((topic) => topic.id === d.lesson)?.name
       visit?.result(d.public)
     }
     if (won && state.kind === 'ladder') later(0.9, bring)
@@ -554,24 +556,8 @@ export function createBattle(
     state.lesson?.hear(...event)
     reads?.hear(...event)
   }
-  events.on('*', (e, type) => {
-    if (!state.lesson && !reads) return
-    switch (type) {
-      case 'jump':
-        return observe(type, e)
-      case 'land':
-        return observe(type, e)
-      case 'round':
-        return observe(type, e)
-      case 'swing':
-        return observe(type, e)
-      case 'block':
-        return observe(type, e)
-      case 'parry':
-        return observe(type, e)
-      case 'hit':
-        return observe(type, e)
-    }
+  events.on('*', (...heard) => {
+    if (state.lesson || reads) observe(...named(...heard))
   })
   const calm = () => state.kind === 'school' || state.kind === 'training' || state.kind === 'world'
   events.on('round', ({ n, final }) => {
@@ -620,7 +606,7 @@ export function createBattle(
     if (e.counter) {
       if (!game.match.f[e.by]?.def?.answers) say('counter', { side: e.by })
     } else if (e.punish) say('punish', { side: e.by })
-    else if (first && e.dmg && !e.last && state.kind !== 'training') say('first', { side: e.by })
+    else if (first && e.dmg && !e.last && state.kind !== 'training' && !state.lesson) say('first', { side: e.by })
     if (e.dmg) first = false
     learn('hit', e)
   })

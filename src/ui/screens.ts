@@ -2,7 +2,7 @@ import type { Foundry, WordSpec } from './forge.ts'
 import type { Item, Items, Menu } from './controls.ts'
 import type { Action as Button } from '../game/keys.ts'
 import type { Setting, Settings } from '../game/settings.ts'
-import type { Act, Labels, Pause, Result, School, Training, UIConfig } from './contracts.ts'
+import type { Act, Labels, Pause, Result, Training, UIConfig } from './contracts.ts'
 import type { Nav, Source } from './nav.ts'
 import type { Sheet, ScreenData } from './sheet.ts'
 import { casting, unseen } from './casting.ts'
@@ -14,12 +14,12 @@ import { list, turning, words } from './controls.ts'
 import { arrow, cap, icon, keyed, keyName, FLAME, SPEAKER, WAVES, CROSS } from './glyphs.ts'
 import { NAME, WHO as ALL } from './facts.ts'
 import { fonts } from './fonts.ts'
-import { LESSONS, isLesson } from '../game/lessons.ts'
 import { LOGO } from './logo.ts'
 import { createMaker } from './maker.ts'
 import { DEFAULT_KEYS, keyToShow } from '../game/keys.ts'
 import { moveScreen, scrollbar } from './moves.ts'
 import { createArenaTabs } from './arenas.ts'
+import { schoolScreen } from './school.ts'
 import { ARENAS } from '../stage/choice.ts'
 
 export const defaults = (): Omit<UIConfig, 'online'> => ({
@@ -554,64 +554,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       signs,
     })
 
-  const school = () => {
-    const s = sheet('school', { label: 'Fight school' })
-    const h = el('h2.big', 'Fight school'),
-      progress = el('div.mastery'),
-      why = el('p.reason', { role: 'status' }),
-      body = el('div.body')
-    s.box.append(el('div.col', h, progress, body, why))
-    s.put(h)
-    s.put(progress)
-    s.put(why)
-    s.fill = ({ cleared = [], applied = [], resume, passed, ladder, who }: School = {}) => {
-      const back = () => act(resume ? 'resumeDrill' : ladder ? 'continueFight' : 'title')
-      const items = [
-        resume && { text: 'Resume lesson', go: back, why: 'Return to this attempt.' },
-        ...Object.entries(LESSONS).map(([id, skill]) => ({
-          text: skill.name,
-          why: skill.why,
-          note: applied.includes(id) ? 'Used in a fight' : cleared.includes(id) ? 'Passed' : '',
-          go: () => act('lesson', { id }),
-        })),
-        passed &&
-          !ladder && {
-            text: 'Try it in a fight',
-            go: () => act('applyLesson'),
-            why: 'Start a solo fight with ' + NAME(who) + '. Use the skill once to earn a mark here.',
-          },
-        ladder
-          ? { text: 'Continue run', go: () => act('continueFight'), why: 'Return to the ladder at the same rung.' }
-          : {
-              text: 'Free training',
-              go: () => act('freePractice'),
-              why: 'Practise combos or set up a training partner.',
-            },
-        !ladder && { text: 'Change fighter', go: () => act('changeStudent'), why: 'Pick someone else for practice.' },
-        {
-          text: 'Main menu',
-          go: () => act('title'),
-          why: ladder ? 'Leave the run. Your lessons stay marked.' : 'Return to the title.',
-        },
-      ].filter((item) => !!item)
-      progress.textContent =
-        passed && isLesson(passed.id)
-          ? LESSONS[passed.id].name + ' passed · 3 correct in ' + passed.attempts + ' tries'
-          : (who ? NAME(who) + ' · ' : '') + cleared.length + ' of 4 passed · Get three right to pass'
-      const next = Object.keys(LESSONS).findIndex((id) => !cleared.includes(id))
-      const focus = resume ? 0 : passed ? Object.keys(LESSONS).length : next < 0 ? 0 : next
-      s.list = list({ label: 'Lessons', role: 'menu', nav, items, onBack: back, focus })
-      why.textContent = items[focus].why
-      s.list.rows.forEach((row, i) =>
-        row.box.addEventListener('focusin', () => {
-          why.textContent = items[i].why
-        }),
-      )
-      body.replaceChildren(s.list.box)
-      if (now === s) s.list.enter()
-    }
-    return s
-  }
+  const school = () => schoolScreen(sheet('school', { label: 'Fight school' }), { nav, act, active: (s) => now === s })
 
   const result = () => {
     const s = sheet('result', { label: 'Result', scrim: 'slim' }),
@@ -627,7 +570,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       headline = '',
       rows: { wheel: ReturnType<typeof wheels>; goal: number }[] = []
     const next = (d: Partial<Result> = {}) => {
-      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson} ${d.ladder}`
+      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson} ${d.practice} ${d.ladder}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({
@@ -638,7 +581,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
           !d.alone && { text: 'Rematch', note: ' ', go: () => act('rematch') },
           d.public && { text: 'Find opponent', name: 'find', note: 'Online', go: () => act('find') },
           d.lesson !== undefined && {
-            text: d.lesson && isLesson(d.lesson) ? 'Practise ' + LESSONS[d.lesson].name.toLowerCase() : 'Fight school',
+            text: d.practice ? 'Practise ' + d.practice.toLowerCase() : 'Fight school',
             go: () => act('school'),
           },
           !d.online && lighter('Runs smoother'),

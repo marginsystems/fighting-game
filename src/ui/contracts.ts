@@ -53,6 +53,7 @@ type Command =
   | 'renew'
   | 'light'
   | 'resumeDrill'
+  | 'watchLesson'
   | 'continueFight'
   | 'freePractice'
   | 'applyLesson'
@@ -170,7 +171,14 @@ export interface Coach extends Passed {
   why: string
 }
 
+export interface Topic {
+  id: string
+  name: string
+  why: string
+}
+
 export interface School {
+  lessons?: readonly Topic[]
   passed?: Passed | null
   cleared?: string[]
   applied?: string[]
@@ -240,5 +248,6 @@ export interface Result {
   next?: string
   note?: string
   lesson?: string
+  practice?: string
   tip?: Advice | null
 }

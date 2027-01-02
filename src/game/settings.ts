@@ -2,6 +2,7 @@ import { ROSTER } from '../fighter/roster.ts'
 import { clamp } from '../math.ts'
 import { finite, isList, isRecord, readStored, safe } from '../data.ts'
 import type { SaveStore } from '../data.ts'
+import { LESSON_IDS } from './lessons.ts'
 
 export type Quality = 'auto' | 'full' | 'light'
 
@@ -57,7 +58,7 @@ function assign<K extends Setting>(settings: Settings, key: K, value: unknown) {
 function progress(old: Record<string, unknown>) {
   const learned = isList(old.skills) ? old.skills : [],
     applied = isList(old.applied) ? old.applied : [],
-    skills = ['punish', 'space', 'air', 'confirm'].filter((id) => learned.includes(id))
+    skills = LESSON_IDS.filter((id) => learned.includes(id))
   return {
     best: count(old.best) ? old.best : 0,
     rung: count(old.rung) ? old.rung : 0,

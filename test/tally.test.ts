@@ -132,6 +132,16 @@ test('training and drills add time without a fight', async () => {
   assert.equal(n.supers, undefined)
 })
 
+test('the demonstration of a lesson is not the play of somebody who only watches', async () => {
+  const t = counted()
+  await t.enter('school')
+  t.g.act('lesson', { id: 'guard' })
+  await t.soon()
+  t.fights('school')
+  t.pass(4)
+  assert.deepEqual(t.read().play.m, {})
+})
+
 test('walking alone through the open world counts from the first step, without a fight', async () => {
   const t = counted({ host: { room() {}, connect: () => new Promise(() => {}) } })
   await t.enter('online', 'mako')

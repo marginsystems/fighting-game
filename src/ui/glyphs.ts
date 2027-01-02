@@ -30,6 +30,7 @@ export function arrow(way: string): SVGSVGElement {
   i.style.transform = `rotate(${TURN[way] ?? 0}deg)`
   return i
 }
+export const TICK = 'M9.2 18.6 3 12.4l1.9-1.9 4.3 4.3L19.1 4.9 21 6.8Z'
 export const SHUT = 'M5.6 4 12 10.4 18.4 4 20 5.6 13.6 12 20 18.4 18.4 20 12 13.6 5.6 20 4 18.4 10.4 12 4 5.6Z'
 export const FLAME =
   'M12.4 2.2c.5 3.2 5.6 5.4 5.6 11.1a6 6 0 0 1-12 .2c0-2.6 1.3-4.1 2.5-5.6.3 1.4.9 2.2 1.9 2.6-.4-3.1.2-6 2-8.3Z'

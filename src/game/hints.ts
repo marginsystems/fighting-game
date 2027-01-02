@@ -21,7 +21,7 @@ interface Hint {
   late?: boolean
   urgent?: boolean
   has?(f: Fighter): string | undefined
-  text(k: Label, f: Fighter, back: string, fwd: string, alone: boolean): string
+  text(k: Label, f: Fighter, back: string, fwd: string, alone: boolean, mage: boolean): string
 }
 interface Seat {
   left: Set<string>
@@ -39,6 +39,8 @@ const skill = (f: Fighter) => (kept(f) || f.d?.moves.bS)?.name,
 const walk = (k: Label) => `[${k('L')}] [${k('R')}] Walk`
 const strike = (k: Label) => `[${k('A')}] Strike`
 const block = (k: Label, back: string) => `[${k(back)}] Hold back to block`
+const escape = (k: Label, mage: boolean) =>
+  mage ? `[${k('U')}] Jump before they grab you` : `[${k('G')}] Break free when grabbed`
 const LESSONS: Hint[] = [
   { id: 'walk', text: walk },
   { id: 'strike', text: strike },
@@ -54,7 +56,7 @@ const LESSONS: Hint[] = [
   { id: 'block', text: (k, _f, back) => block(k, back) },
   { id: 'throw', text: (k, _f, _back, _fwd, alone) => `[${k('G')}] ${alone ? 'Throw, up close' : 'Throw a blocker'}` },
   { id: 'low', late: true, text: (k, _f, back) => `[${k('D')}] + [${k(back)}] Block low blows` },
-  { id: 'tech', late: true, text: (k) => `[${k('G')}] Break free when grabbed` },
+  { id: 'tech', late: true, text: (k, _f, _back, _fwd, _alone, mage) => escape(k, mage) },
   { id: 'close', late: true, text: (k, _f, _back, fwd) => `[${k(fwd)}] Too far, step closer` },
   {
     id: 'super',
@@ -303,7 +305,7 @@ export function createHints({ say, label, memory }: HintOptions & { say: (text: 
       }
       now ||= next(f)
       const [back, fwd] = f.face > 0 ? ['L', 'R'] : ['R', 'L']
-      show(now ? now.text(label, f, back, fwd, alone) : '')
+      show(now ? now.text(label, f, back, fwd, alone, m.hasMage) : '')
     },
   }
 }
@@ -328,7 +330,7 @@ interface Tip {
   id: string
   n(stats: Summary): number
   share(stats: Summary): number
-  text(k: Label, f: Fighter): string
+  text(k: Label, f: Fighter, mage: boolean): string
   why(stats: Summary): string
   has?(f: Fighter): string | undefined
 }
@@ -351,7 +353,7 @@ const TIPS: Tip[] = [
     id: 'grab',
     n: (c) => c.thrown,
     share: (c) => c.grab.part,
-    text: (k) => `[${k('G')}] Break free when grabbed`,
+    text: (k, _f, mage) => escape(k, mage),
     why: (c) => `${c.foe} threw you ${c.thrown} times`,
   },
   {
@@ -496,7 +498,7 @@ export function createAdvice({ label }: Pick<HintOptions, 'label'>): Coaching {
         .sort((a, b) => b[1] - a[1])[0]?.[0]
       if (!best) return null
       last = best.id
-      return { id: best.id, text: best.text(label, f), why: best.why(all) }
+      return { id: best.id, text: best.text(label, f, !!m?.hasMage), why: best.why(all) }
     },
   }
 }

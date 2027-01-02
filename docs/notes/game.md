@@ -229,7 +229,6 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createFlow.next`: everybody else, those one step away first, and with each the rival who would stand there
 - `createFlow.told`: On a first visit the picture of a new fighter can take a while to build. Whoever has chosen is told, until the fighter is there or the choice is given up
 - `createFlow.prepare`: A fast second pick or Back cancels the old load. A failure never replaces the visible pair with half of a new one.
-- `createFlow.forgetLesson`: Lessons borrow the selected fighter. A ladder waits on its current rung.
 - `createFlow.quickDuel`: this duel came out of a search, from the queue or from a challenge while the queue line was open. A result can observe a waiting public opponent without occupying a seat. Only a deliberate search can graduate into a live match.
 - `createFlow.backToResult`: Finding a partner is provisional. Either client can still fail to get both fighters or leave the ready screen before the relay starts play.
 - `createFlow.find`: starts the search or cancels it. The hall line stays open beside the queue line: the relay does not count a guest of the hall as seated, so one player may hold both. Leaving the hall for the queue hid two lonely players from each other: one searched, the other one walked through an empty hall.
@@ -436,14 +435,46 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - the arcade site keeps the best win streak
   - the site is not there
 
+## src/game/flow-school.ts
+
+- The way in and out of the fight school: the menu, the start of a lesson, the pause in it and what is kept after a pass. Lessons borrow the selected fighter. A ladder waits on its current rung.
+- `createSchool.topics`: which lessons a fighter has comes from the rule table of this machine. Without the recorded fighters everybody fights with the moves of Sable or Mako, so the lesson of the own skill follows those moves.
+- `createSchool.start`: a lesson that was never passed plays its demonstration first
+
 ## src/game/lessons.ts
 
-- Every repetition uses the match's own inputs, contacts and recovery windows. The first two run more slowly. The last pass always uses match speed.
-- `createLesson.reset.guard`: Require both a hit and a block. A failed branch can recur, in any order.
-- `createLesson.inputs`:
-  - A held button from the menu or previous attempt cannot start the next.
-  - This cue is painted after the current step. The next press has to survive the remaining guard recovery in the real input buffer.
-  - An established standing guard. A fresh back tap here would parry.
+- Every repetition uses the match's own inputs, contacts and recovery windows. The first two run more slowly. The last pass uses match speed, except where a throw has to be seen first.
+- Each fighter has eight lessons: guard, throw, escape (`dodge` with Dawn Mage), the skill on back + special, punish, air, space, confirm. The ids are kept in the save and counted by the visit, so an id never changes its meaning.
+- `throwLesson`: in a match with Dawn Mage a throw ends within the step in which it lands, and only a press two steps after the grab begins would break it. So there the lesson is `dodge`, leave the grab, and everywhere else `escape`, break it. They are two skills with two ids, passing one does not pass the other.
+- `lessonsFor.dodges`: whoever lost to the throws of Dawn Mage is sent to `dodge` with any fighter. Once passed it stays in the list.
+- `createLesson.inputs`: A held button from the menu or previous attempt cannot start the next.
+- `createLesson.begin`: a lesson that waits for the partner begins with a tap on a direction, later repetitions begin by themselves. Without that tap an empty chair would collect misses.
+- `createLesson.watching`: the demonstration uses the same inputs a player would give, so it can never show something that does not work. It counts as no attempt. Any strike skips it, and three misses in a row bring it back, also in a lesson that was passed before.
+- `createLesson.keys`: what the player really holds. The demonstration plays with keys of its own, and those are not the play of anybody, so the visit never counts them.
+- `createLesson.after`: the next repetition waits until the scene of a throw is over
+- `createLesson.conclude`: a miss stays for 130 steps, because its line says why it failed. From step 40 on a new strike goes on at once, so nobody has to wait who has read it.
+- `createLesson.light`: in the demonstration the lit keys are those of the shown fighter. A grab on glass is written as two buttons (`L] [M`), so it lights two.
+
+## src/game/lesson-plan.ts
+
+- `Plan`: one lesson. `starts` is left out where the partner comes to the player. `rest` is what the partner holds while the lesson waits. `demo` is the input of the demonstration and the proof in the tests that every fighter can pass.
+
+## src/game/lesson-answers.ts
+
+- `punish.partner`: This cue is painted after the current step. The next press has to survive the remaining guard recovery in the real input buffer.
+- `confirm.fresh`: Require both a hit and a block. A failed branch can recur, in any order.
+- `confirm.partner`: An established standing guard. A fresh back tap here would parry.
+
+## src/game/lesson-basics.ts
+
+- `guard.leaps`: fighters who move like Sable jump in, those who move like Mako swing from above instead. Mako's short jump misses whoever walks back in time.
+- `escape`: a break works 6 to 16 steps after the grab begins, so the lesson runs at 40, 55 and 75 percent. More than one tap is allowed, as in a fight.
+
+## src/game/lesson-skills.ts
+
+- `SKILLS`: one lesson for each skill on back + special, named like the move. A test compares the names.
+- `drag`: the chain leaves eight steps of advantage and the crouching light needs seven, so only a buffered strike is a combo. A later one that lands still passes, with a line that says so.
+- `foresight`: a new kick, the same kick once it is known, then a throw that goes straight through the stance. The order is the lesson.
 
 ## src/game/online.ts
 
@@ -502,6 +533,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 ## src/game/reads.ts
 
 - Coach only the local seat, from confirmed fight events. Inputs never leave the match. The visit counts a use only after that lesson was passed.
+- `createReads.needs`: what the fight showed a need for. The own skill starts with one point until it was tried once.
 
 ## src/game/replay.ts
 

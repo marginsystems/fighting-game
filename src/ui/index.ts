@@ -44,6 +44,7 @@ import { createOnline } from './online.ts'
 import { createFloorSigns } from './floor.ts'
 import { createSearchStrip } from './search.ts'
 import { createSelect, createVersus } from './select.ts'
+import { createCoach } from './coach.ts'
 import { createCorners } from './corners.ts'
 import { createTouch } from './touch.ts'
 import { lessons, WHO } from './facts.ts'
@@ -88,6 +89,7 @@ export interface UI {
   opponent(state: 'idle' | 'ready' | 'search'): void
   coach(data: Coach | null): void
   search(sign: SearchSign | null): void
+  held(labels: readonly string[]): void
   arena(state: ArenaState): void
   lobby(data: Lobby): void
   profile(profile: Profile | null): void
@@ -174,7 +176,6 @@ export function createUI(
   const touch = createTouch({ root: box, act, config })
   const signs = createFloorSigns({ root: box, act, free: touch.free, labels: (device) => kit.labels(0, device) })
   box.append(help, kit.front)
-  const strip = createSearchStrip({ root: box, act })
   const lobby = createOnline({ kit, act }),
     choose = createSelect({ kit, foundry, nav, act, roster, online: account }),
     versus = createVersus({ layer: kit.layer, foundry }),
@@ -183,20 +184,9 @@ export function createUI(
     cross = move(sign, { s: 1, o: 0.74 }),
     glide = move(shut, { x: 0 }),
     toast = move(news, { y: -10, o: 0 })
-  const skill = el('strong'),
-    reps = el('span'),
-    command = el('div.cue', { role: 'status' }),
-    principle = el('p')
-  const schoolBack = el('button.lesson-exit', { type: 'button', onclick: () => act('pause') }, 'Lessons')
-  const coach = el(
-    'section.coach',
-    { hidden: true, 'aria-label': 'Lesson' },
-    el('div.progress', skill, reps),
-    command,
-    principle,
-    schoolBack,
-  )
-  box.append(coach)
+  const coach = createCoach(() => act('pause'))
+  box.append(coach.box)
+  const strip = createSearchStrip({ root: box, act })
   const pass = turning('pass'),
     next = el(
       'div.skip',
@@ -501,15 +491,10 @@ export function createUI(
       strip.set(sign)
     },
     coach(d) {
-      coach.hidden = !d
-      if (!d) return
-      coach.dataset.state = d.state
-      skill.textContent = d.name
-      reps.textContent =
-        d.wins + ' / 3' + '   ·   ' + (d.speed === 1 ? 'Match speed' : Math.round(d.speed * 100) + '% speed')
-      command.replaceChildren(...keyed(d.line))
-      principle.textContent = d.why
+      coach.show(d)
+      touch.calm(!!d, 'coach')
     },
+    held: (labels) => coach.held(labels),
     arena: (d) => kit.arenas.set(d),
     lobby(d) {
       clean()
