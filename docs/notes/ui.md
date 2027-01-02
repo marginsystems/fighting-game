@@ -101,7 +101,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `room`: what the steel mirrors: one big soft light above and a little to the left, a dark room below, a grey floor
 - `lean`: the face is a hardly bent plate, the chamfers lean hard, the blade of the logo has a ridge
 - `c`: hot steel shines by itself; what it mirrors comes back only when it is cold
-- `createForge.drawn`: the drawn letters become two pictures on the graphics card: the letters, and the distance to their edges (src/aside/distances.ts). now() works the distance out here, for a word that is wanted at once. soon() hands it to the second core
+- `createForge.drawn`: the drawn letters become two pictures on the graphics card: the letters, and the distance to their edges (src/aside/distances.ts). now() works the distance out here, for a word that is wanted at once. soon() hands it to the second core. A word with no room (zero width, so its px comes out 0) keeps px 1 at least: the steel shader divides by uPx, and 0 would fill the fragments with NaN until the word is cast again
 - `createForge.back`: the graphics card was away and came back: every word has to be cast again
 - `createForge.draw`: a word (or a block of lines that all get the same width) as two pictures: its letters and the distance to their edges. px: height of the type on screen, wide: the most it may take, lead: space between lines as a share of the type
 - `createForge.word.s`: { heat, pour, sweep, fade, scale, x, y, cut, slide, open, light, dark, hot, t, seed }, places in css px from the middle of the canvas, y up

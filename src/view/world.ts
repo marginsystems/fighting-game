@@ -273,7 +273,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
     fade: Animation | null = null
   function melt(seconds = 0.3) {
     const c = gl.domElement
-    if (!c.parentNode || !c.animate || !(c.width > 0)) return
+    if (!c.parentNode || !c.animate || !(c.width > 0 && c.height > 0)) return
     world.render()
     if (!veil) {
       veil = document.createElement('canvas')

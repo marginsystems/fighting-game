@@ -218,7 +218,7 @@ function createForge(canvas: HTMLCanvasElement) {
         d,
         w,
         h,
-        px,
+        px: Math.max(1, px),
         inner,
         foot,
         free() {
@@ -250,8 +250,8 @@ function createForge(canvas: HTMLCanvasElement) {
       const p = made.plan(),
         s = Math.min(px, (wide * ratio) / p.w),
         pad = Math.ceil(s * 0.54),
-        w = Math.ceil(p.w * s) + pad * 2,
-        h = Math.ceil(p.h * s) + pad * 2
+        w = Math.max(1, Math.ceil(p.w * s) + pad * 2),
+        h = Math.max(1, Math.ceil(p.h * s) + pad * 2)
       pen.width = w
       pen.height = h
       ink.fillStyle = '#fff'
@@ -269,8 +269,8 @@ function createForge(canvas: HTMLCanvasElement) {
       tall = caps.reduce((x, y) => x + y, 0) + air * (lines.length - 1)
     px = size.reduce((x, y) => x + y, 0) / size.length
     const pad = Math.ceil(px * 0.5),
-      w = Math.ceil(full) + pad * 2,
-      h = Math.ceil(tall) + pad * 2
+      w = Math.max(1, Math.ceil(full) + pad * 2),
+      h = Math.max(1, Math.ceil(tall) + pad * 2)
     pen.width = w
     pen.height = h
     ink.fillStyle = '#fff'
@@ -350,7 +350,8 @@ function createForge(canvas: HTMLCanvasElement) {
       gl.uniform3f(u.uHot, ...(s.hot || [1, 1, 1]))
       gl.uniform1f(u.uKeep, w.foot ? Math.max(0, s.keep || 0) : 0)
       gl.uniform4f(u.uFoot, ...(w.foot || [0, 0, 0, 0]))
-      gl.uniform1f(u.uBend, (0.3 * w.px) / Math.max(w.px, w.inner[1] * 1.6))
+      const span = Math.max(w.px, w.inner[1] * 1.6)
+      gl.uniform1f(u.uBend, span > 0 ? (0.3 * w.px) / span : 0)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
     sparks(w: Word, { t, n = 90, power = 1, seed = 0, x = 0, y = 0, fade = 1, dir = 0, box = w.inner }: Sparks) {
