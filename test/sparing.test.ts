@@ -209,3 +209,39 @@ test('on a phone every sampler points to the slot where its own texture is bound
     delete WebGLUniforms.spares
   }
 })
+
+test('a phone does not tell a program again where a lamp stands that is off', () => {
+  const WebGLUniforms: unknown = uniformClass
+  assert.ok(hasUpload(WebGLUniforms))
+  const names = ['pointLights[0].position', 'pointLights[0].color', 'pointLights[1].position', 'pointLights[1].color']
+  const gl = {
+    ...card(),
+    getProgramParameter: () => names.length,
+    getActiveUniform: (_p: object, i: number) => ({ name: names[i], type: 0x8b51, size: 1 }),
+  }
+  const original = WebGLUniforms.upload
+  const uniforms = new WebGLUniforms(gl, {})
+  const lamps = [0, 1].map(() => ({ position: new THREE.Vector3(1, 2, 3), color: new THREE.Color(0, 0, 0) }))
+  const send = () => {
+    gl.calls.n = 0
+    for (const { position } of lamps) position.x += 1
+    WebGLUniforms.upload(gl, sequence(uniforms), { pointLights: { value: lamps } }, null)
+    return gl.calls.n
+  }
+  try {
+    assert.ok(sparing({ info: { programs: [{ getUniforms: () => uniforms }] } }, true))
+    send()
+    assert.equal(send(), 0)
+    lamps[1].color.setRGB(1, 0.5, 0)
+    assert.equal(send(), 3, 'one lights up: both places and its colour')
+    assert.deepEqual(gl.held['pointLights[1].position'], lamps[1].position.toArray())
+    assert.equal(send(), 2)
+    lamps[1].color.setRGB(0, 0, 0)
+    assert.ok(send() > 0, 'the program has to hear that it went out')
+    assert.deepEqual(gl.held['pointLights[1].color'], [0, 0, 0])
+    assert.equal(send(), 0)
+  } finally {
+    WebGLUniforms.upload = original
+    delete WebGLUniforms.spares
+  }
+})

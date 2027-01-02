@@ -14,6 +14,7 @@ interface UniformList {
 interface Uniform extends UniformList {
   type: number
   id: string
+  off?: boolean
   setValue(gl: GL, value: unknown, textures: unknown): void
 }
 type UniformValues = Record<string, { needsUpdate?: boolean; value: unknown }>
@@ -77,6 +78,10 @@ function array(value: unknown): value is ChannelData {
   return Array.isArray(value) || (ArrayBuffer.isView(value) && 'length' in value)
 }
 
+const lampsOff = (lamps: unknown): boolean =>
+  isList(lamps) &&
+  lamps.every((l) => isRecord(l) && isRecord(l.color) && l.color.r === 0 && l.color.g === 0 && l.color.b === 0)
+
 export function sparing(renderer: Renderer, settled = false): boolean {
   const program = renderer.info.programs?.find(readyProgram)
   if (!program) return false
@@ -94,6 +99,11 @@ export function sparing(renderer: Renderer, settled = false): boolean {
       const u = list[i],
         v = values[u.id]
       if (v.needsUpdate === false) continue
+      if (settled && u.id === 'pointLights') {
+        const off = lampsOff(v.value)
+        if (off && u.off) continue
+        u.off = off
+      }
       const wide = u.size === undefined ? 0 : WIDE[u.type]
       if (wide && array(v.value) && v.value.length && sendList(gl, u, v.value, wide)) continue
       if (u.kept) delete u.kept

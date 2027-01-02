@@ -226,13 +226,15 @@ export function createUI(
     left = false,
     casts = 0,
     told = '',
-    noted = false
+    noted = false,
+    room = [innerWidth, innerHeight]
   const size = () => {
     const w = box.clientWidth || innerWidth,
       h = box.clientHeight || innerHeight,
       k = Math.min(w / 1720, h / 968),
       tall = h > w,
       low = h < 520 && !tall
+    room = [w, h]
     box.dataset.shape = tall ? 'tall' : low ? (w < 560 ? 'mini' : 'low') : 'wide'
     const d = tall || low ? 1 : clamp(k / 0.86, 0.58, 1)
     box.style.setProperty('--d', d.toFixed(4))
@@ -572,7 +574,7 @@ export function createUI(
     floor(d, device) {
       const active = kit.now ? null : d
       touch.hall(!!active)
-      signs.set(active, device, box.clientWidth || innerWidth, box.clientHeight || innerHeight)
+      signs.set(active, device, room[0], room[1])
     },
     training(d) {
       box.toggleAttribute('data-training', d !== false)

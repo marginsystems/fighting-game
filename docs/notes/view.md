@@ -174,7 +174,8 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - All three lists lie in one buffer, and a picture draws a stretch of it. With a buffer for each, three.js described the whole part to the card again whenever the list changed: 200 attributes and 250 buffers a picture
 - `lesser`: puts the list in place right before three.js draws, and the old one back after it. A part that has got another list meanwhile (a cut) is drawn with that one
 - `DOT`: metres that a dot of the screen covers at the fighter. From here on the shorter list is enough
-- `Use`: face and firm get shorter lists. strands stay whole: hair is made of single cards and vanished. small is not in the mirror at all
+- `Use`: face and firm get shorter lists. strands stay whole: hair is made of single cards and vanished. small is not in the mirror at all, also while it draws only some of its strands: brows do, and they used to slip in
+- `TINY`: square metres. Nails, a ring or a plate of a strap are smaller, and in a mirror half as fine as the picture they are a handful of dots. They still throw their shadow
 
 ## src/view/layers.ts
 
@@ -300,6 +301,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - how many numbers one entry has: float, vec2, vec3, vec4, mat4
 - `sendList`: u: the list as three.js knows it ({ addr, size, type }), v: flat numbers, or vectors, colours or matrices. Gives back whether it was sent
 - `sendList.put`: each number is written first and then compared, so that both sides are rounded the same way
+- `lampsOff`: the four lamps for flashes are off in nearly every picture. three.js still told every program of a fighter where each of them stands, as the camera sees it, so once for the picture and once for the mirror. On the light version a program hears it when one lights up, and once more when all are out
 - `sparing`: three.js does not hand out the class that does this, but every program that was built knows it. Returns false as long as there is none
 
 ## src/view/unseen.ts

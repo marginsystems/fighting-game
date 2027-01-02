@@ -151,6 +151,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createUI.touch`: the hint lies above the thumbs, so its cross can be reached
 - `createUI.skill`: Skip. Enter and Space do it too, for the names as well
 - `createUI.count`: pictures a second, for whoever wants to see them (src/game/rate.ts). The digits roll
+- `createUI.room`: the size of the window as it was measured last. To ask for it at every picture makes the browser work out the whole page each time
 - `createUI.size.d`: reading text never gets smaller than 12 px. In a smaller window the logo, the names and the room around them go on with the window: --d
 - `createUI.cast`: casts every word that can come at this size, one in each picture, so nobody ever waits for one. After a change of the window again
 - `createUI.lit`: the cross: mouse, finger, the View button of a gamepad, or Tab and then Enter or Space. It grows and gets lighter while it is pointed at. Its keys never reach the fight, all others do

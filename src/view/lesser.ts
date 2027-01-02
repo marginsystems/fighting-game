@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { Vector3 } from 'three'
 import { listOf, shorter } from './fewer.ts'
 import type { Drawer } from './patches.ts'
 
@@ -29,9 +30,27 @@ const LIMITS = {
   mirror: { off: 0.01, normal: 0.3 },
 }
 const DOT = 0.002
+const TINY = 0.015
+const NONE: Span = { from: 0, many: 0 }
 const known = new WeakMap<THREE.BufferGeometry, Lists>()
 
 export type Use = 'face' | 'firm' | 'strands' | 'small'
+
+export function areaOf({ attributes, index }: THREE.BufferGeometry): number {
+  const a = new Vector3()
+  const b = new Vector3()
+  const c = new Vector3()
+  const { position } = attributes
+  const at = (i: number) => (index ? index.getX(i) : i)
+  let area = 0
+  for (let i = 0, n = index?.count ?? position.count; i < n; i += 3) {
+    a.fromBufferAttribute(position, at(i))
+    b.fromBufferAttribute(position, at(i + 1)).sub(a)
+    c.fromBufferAttribute(position, at(i + 2)).sub(a)
+    area += b.cross(c).length() / 2
+  }
+  return area
+}
 
 export function lessen(geometry: THREE.BufferGeometry, use: Use): void {
   const whole = geometry.index
@@ -47,11 +66,12 @@ export function lessen(geometry: THREE.BufferGeometry, use: Use): void {
   if (few) all.set(few, whole.count)
   const fight = few ? { from: whole.count, many: few.length } : near
   if (far) all.set(far, all.length - far.length)
-  const mirror = far
-    ? { from: all.length - far.length, many: far.length }
-    : use === 'small'
-      ? { from: 0, many: 0 }
-      : fight
+  const mirror =
+    use === 'small' || areaOf(geometry) < TINY
+      ? NONE
+      : far
+        ? { from: all.length - far.length, many: far.length }
+        : fight
   known.set(geometry, { whole, stamp: whole.version, all: listOf(geometry, all), near, fight, mirror })
 }
 
@@ -70,6 +90,7 @@ export function lesser(gl: Drawer): Lesser {
   if (draw)
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
       const lists = known.get(geometry)
+      if (mirrored && scene && lists?.mirror === NONE) return
       const { start, count } = geometry.drawRange
       if (
         !lists ||
@@ -83,7 +104,6 @@ export function lesser(gl: Drawer): Lesser {
         return draw(camera, scene, geometry, material, object, group)
       const { from, many } =
         mirrored && scene ? lists.mirror : dotAt(eye, dots, object.matrixWorld) < DOT ? lists.near : lists.fight
-      if (!many) return
       geometry.index = lists.all
       geometry.setDrawRange(from, many)
       try {
