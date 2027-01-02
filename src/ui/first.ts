@@ -1,4 +1,3 @@
-import type { LoadingManager } from 'three'
 type Look = (t: number) => Keyframe
 type Words = (Node | string)[]
 type Springs = HTMLElement & { run?: Animation }
@@ -30,6 +29,21 @@ export const turned = (now: number, pages: number, hold = HOLD, fade = FADE): nu
     t = ((now % whole) + whole) % whole,
     end = (Math.floor(t / hold) + 1) * hold
   return now - t + (t < end - fade ? end - fade : end)
+}
+export const FILED = 0.8
+export const arrived = (n: number, files: number, from: number, to: number): number =>
+  from + (to - from) * Math.min(1, n / Math.max(1, files))
+type Eye = Pick<PerformanceObserver, 'observe' | 'disconnect'>
+type Eyes = new (see: (list: Pick<PerformanceObserverEntryList, 'getEntries'>) => void) => Eye
+export function watchFiles(
+  tell: (n: number) => void,
+  Eyes: Eyes | undefined = globalThis.PerformanceObserver,
+): () => void {
+  if (!Eyes) return () => {}
+  let n = 0
+  const eye = new Eyes((list) => tell((n += list.getEntries().length)))
+  eye.observe({ type: 'resource', buffered: true })
+  return () => eye.disconnect()
 }
 export const pageLook = (i: number, pages: number, still: boolean, hold = HOLD, fade = FADE): Keyframe[] => {
   const whole = pages * hold,
@@ -169,7 +183,7 @@ function createFire(scene: Springs) {
 
 export interface First {
   at(share: number): void
-  count(manager: LoadingManager, options?: { files?: number; to?: number }): void
+  count(options: { files: number; to: number }): void
   tell(pages: Words[][]): void
   fail(text: string, again?: () => void): void
   done(begin?: () => void): Promise<void>
@@ -196,7 +210,7 @@ export function createFirst(given?: HTMLElement | null): First {
     end = false,
     bad = false,
     pages: Animation[] = [],
-    restoreProgress: (() => void) | null = null
+    rest: () => void = () => {}
   const go = () => {
     due = false
     const now = Number(document.timeline.currentTime ?? 0),
@@ -255,19 +269,10 @@ export function createFirst(given?: HTMLElement | null): First {
         queueMicrotask(go)
       }
     },
-    count(manager: LoadingManager, { files = 1, to = 1 } = {}) {
-      restoreProgress?.()
-      const from = goal,
-        old = manager.onProgress
-      const next: LoadingManager['onProgress'] = (url, n, all) => {
-        first.at(from + ((to - from) * n) / Math.max(n, all, files))
-        old?.(url, n, all)
-      }
-      manager.onProgress = next
-      restoreProgress = () => {
-        if (manager.onProgress === next) manager.onProgress = old
-        restoreProgress = null
-      }
+    count({ files, to }) {
+      rest()
+      const from = goal
+      rest = watchFiles((n) => first.at(arrived(n, files, from, to)))
     },
     tell(list: Words[][]) {
       const all = list.filter((lines) => lines.length)
@@ -307,7 +312,7 @@ export function createFirst(given?: HTMLElement | null): First {
       new Promise<void>((over) => {
         goal = 1
         end = true
-        restoreProgress?.()
+        rest()
         go()
         removeEventListener('keydown', press)
         setTimeout(() => {

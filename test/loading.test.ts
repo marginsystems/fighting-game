@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { flight, pageLook, turned } from '../src/ui/first.ts'
+import { arrived, flight, pageLook, turned, watchFiles } from '../src/ui/first.ts'
 import { introduced, LINES } from '../src/ui/facts.ts'
 import { createHold } from '../src/ui/hold.ts'
 
@@ -88,4 +88,40 @@ test('a pause also holds a rehearsal that starts only after it was asked for', a
   await all
   assert.deepEqual(log, ['one', 'two', 'three'])
   await hold.wait()
+})
+test('the bar follows the files that are there, and more of them than expected make no jump', () => {
+  const way = Array.from({ length: 130 }, (_, n) => arrived(n, 100, 0.1, 0.8))
+  assert.equal(way[0], 0.1)
+  assert.ok(Math.abs(way[50] - 0.45) < 1e-9)
+  assert.ok(way.every((x, n) => !n || x >= way[n - 1]))
+  assert.equal(way[100], 0.8)
+  assert.equal(way[129], 0.8)
+})
+test('files are counted from before the call to the end, and then no longer', () => {
+  const told: number[] = [],
+    asked: PerformanceObserverInit[] = []
+  let give = (_: number) => {},
+    watched = true
+  class Eyes {
+    constructor(see: (list: Pick<PerformanceObserverEntryList, 'getEntries'>) => void) {
+      give = (n) => {
+        if (watched) see({ getEntries: () => Array.from({ length: n }, () => performance.mark('file')) })
+      }
+    }
+    observe(what: PerformanceObserverInit) {
+      asked.push(what)
+    }
+    disconnect() {
+      watched = false
+    }
+  }
+  const stop = watchFiles((n) => told.push(n), Eyes)
+  assert.deepEqual(asked, [{ type: 'resource', buffered: true }])
+  give(9)
+  give(1)
+  give(4)
+  assert.deepEqual(told, [9, 10, 14])
+  stop()
+  give(5)
+  assert.deepEqual(told, [9, 10, 14])
 })

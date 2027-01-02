@@ -61,7 +61,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - Nothing here may ever stand still, and the page is busy for seconds while it is up. So every movement is worked out ahead and handed to the browser as an animation of transform or opacity only: the browser's own thread carries it on. That alone is not enough. A picture of the browser waits for everything in it that the graphics card still has to paint, and the card is busy with the game: one letter that changed, or the game's own canvas under this picture, held the line up for 1.6 s. So
   - nothing here is painted again once it stands. The pages that take turns are all there from the first moment and only fade. Embers and sparks are plain rectangles of one colour: the browser does not have to paint those at all
   - main.ts keeps the canvas and the interface out of the browser's pictures until the game is ready, see `createUI.dark`
-- first = createFirst(element) first.at(share) work done, 0 to 1, never back first.count(manager, { files, to }) the files of a THREE.LoadingManager first.tell(pages) what is worth knowing while one waits: each page is a list of lines, each line a list of nodes first.done(begin) the line ends, begin() is called, the picture fades and goes first.fail(text, again) something did not arrive
+- first = createFirst(element) first.at(share) work done, 0 to 1, never back first.count({ files, to }) the files the browser has finished first.tell(pages) what is worth knowing while one waits: each page is a list of lines, each line a list of nodes first.done(begin) the line ends, begin() is called, the picture fades and goes first.fail(text, again) something did not arrive
 - `POUR`: width and height of the two pictures, and where the steel meets the mould in them, as shares
 - `HOLD`: ms one page stands, FADE: ms in which it comes and goes
 - `createFirst.tell.page`: a screen reader says the first page when it comes and finds the others beside it, also those that are faded out right now
@@ -74,8 +74,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFire.fit`: the picture fills the screen and is cut at the edges, so the pour lies elsewhere on every screen
 - `createFirst.go`: from where the line is, as fast as it is, to the goal. Then it creeps on, slower and slower, towards a point it does not reach
 - `createFirst.go.place`: nothing was heard for so long: on from here
-- `createFirst.count`: files: at least so many will come, so the first one alone is not all of it. to: the share that is reached with the last one
-- `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on. Restores any previous `LoadingManager.onProgress` callback attached via `count()`.
+- `createFirst.count`: files: so many will come, more of them make no jump. to: the share that is reached with the last one. It asks the browser which files are done. The `LoadingManager` of Three.js did that before: it hears of a model only when its loader is done with it, and never of scripts, recorded takes, fonts and sounds, so the bar was told 0 % for the first 7 of 16 seconds
+- `watchFiles`: also the files from before the call. Only how many, never how big: in the arcade the game runs without an origin of its own, and there every size reads 0
+- `FILED`: the share of the bar that belongs to the files, the rest is the rehearsal in front of the graphics card. Measured in the arcade in January 2027 at 25 Mbit/s: 103 files in 15.2 s, and they come evenly: 42 % of them at 40 % of the time, 48 % at 50 %, 67 % at 60 %, 91 % at 80 %. The rehearsal took the last 1.2 s, on a slow card it takes longer
+- `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on. It stops counting files.
 
 ## src/ui/fit.ts
 

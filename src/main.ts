@@ -1,6 +1,5 @@
-import type { First } from './ui/first.ts'
+import { FILED, type First } from './ui/first.ts'
 import type { Visit } from './game/visits.ts'
-import { DefaultLoadingManager } from 'three'
 import { createEvents } from './events.ts'
 import { helping } from './aside/index.ts'
 import { createWorld, FIRST } from './view/world.ts'
@@ -29,7 +28,7 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
     canvas = document.getElementById('view'),
     events = createEvents()
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas')
-  first?.count(DefaultLoadingManager, { files: 60, to: 0.62 })
+  first?.count({ files: 100, to: FILED })
   const touch = matchMedia('(pointer: coarse)').matches,
     bookmark = createBookmark(),
     memory = createMemory(),
@@ -96,11 +95,11 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
     window.film(1)
     return true
   }
-  first.at(0.66)
+  first.at(FILED)
   world.size(480, 270, 1)
   await game.warm(
     (k: number) => {
-      first.at(0.66 + 0.32 * k)
+      first.at(FILED + (0.98 - FILED) * k)
       mark('warm ' + k.toFixed(2))
     },
     { brief: touch, room },
