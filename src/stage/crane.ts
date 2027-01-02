@@ -1,8 +1,8 @@
 import type { StageNodes } from './options.ts'
 import { clamp, smoother } from '../math.ts'
 import * as THREE from 'three'
-import L from './layout.json'
-import D from './crane.json'
+import L from './layout.json' with { type: 'json' }
+import D from './crane.json' with { type: 'json' }
 
 const PARK = L.crane.park,
   G = 9.81,

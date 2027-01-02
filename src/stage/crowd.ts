@@ -6,7 +6,7 @@ import type { WorkerLight } from './workers.ts'
 import type { Wall } from './options.ts'
 import type { DataTexture } from 'three'
 import * as THREE from 'three'
-import L from './layout.json'
+import L from './layout.json' with { type: 'json' }
 import { U, AIR, LIT, FLOOD } from './shade.ts'
 import { REFLECT, envDefines } from './steel.ts'
 import { loadPicture, again } from './pictures.ts'

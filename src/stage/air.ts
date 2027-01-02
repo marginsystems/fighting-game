@@ -1,8 +1,8 @@
 import { disposeGroup } from './frame.ts'
 import type { BufferAttribute, InstancedBufferGeometry, PerspectiveCamera } from 'three'
 import * as THREE from 'three'
-import L from './layout.json'
-import B from './dust.json'
+import L from './layout.json' with { type: 'json' }
+import B from './dust.json' with { type: 'json' }
 import { U, AIR } from './shade.ts'
 import { loadPicture, hasPixels } from './pictures.ts'
 import { HOTCOLOUR } from './molten.ts'

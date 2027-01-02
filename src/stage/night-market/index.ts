@@ -1,6 +1,6 @@
 import { readBake } from '../bake.ts'
 import type { Stage, StageFrame } from '../options.ts'
-import { change, disposeScene, flashesAt, stageFocus, stageMood, tune } from '../frame.ts'
+import { disposeScene, flashesAt, stageFocus, stageMood } from '../frame.ts'
 import { clamp } from '../../math.ts'
 import type { StageOptions } from '../options.ts'
 import * as THREE from 'three'
@@ -84,8 +84,7 @@ export async function createNightMarket({
   for (const l of Object.values(lights)) group.add(l, l.target)
   const lighting = stageMood(moods),
     now = lighting.now
-  const settings = { rain: 1, lanterns: 1, dusk: 0 },
-    air = { ...settings }
+  const air = { rain: 1, lanterns: 1, dusk: 0 }
   let falling = 1
   const focus = stageFocus(simple, 7.3, 0.74, 0.14)
   const stage: Stage = {
@@ -108,7 +107,6 @@ export async function createNightMarket({
       const world = globalThis.window?.world
       focus(stage)
       lighting.update(real)
-      change(air, settings, 6, real)
       const hot = air.lanterns * now.warm,
         cool = (1 + air.dusk * 1.82) * now.cold
       uniforms.clock.value += dt
@@ -141,22 +139,6 @@ export async function createNightMarket({
       audience.update(dt, real, { x, camera, fighters })
       shades.update(dt)
       carp.update(dt)
-    },
-    tapLantern(raycaster) {
-      const hit = raycaster.intersectObjects([shades.mesh, carp.mesh], false)[0]
-      if (!hit) return false
-      if (hit.object === carp.mesh) carp.shake(uniforms.koiAt.value.x, 2)
-      else {
-        const id = hit.instanceId
-        if (id === undefined) return false
-        const centreX = shades.mesh.instanceMatrix.array[id * 16 + 12]
-        shades.tap(id, hit.point.x < centreX ? 1 : -1)
-      }
-      return true
-    },
-    weather(options = {}) {
-      tune(settings, options)
-      if (typeof options.crowd === 'boolean') audience.group.visible = options.crowd
     },
     slam({ x = 0, z = 0, power = 1 }: { x?: number; z?: number; power?: number } = {}) {
       const p = clamp(power, 0, 1.8)

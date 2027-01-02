@@ -469,7 +469,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/fx/smoke.ts
 
-- Smoke, dust, steam and hot gas: pictures of a real fluid simulation (textures/smoke.py) that carry their light from six sides, so the lamps of the stage and every flash light them.
+- Smoke, dust, steam and hot gas: pictures of a real fluid simulation (tools/fx/smoke.py) that carry their light from six sides, so the lamps of the stage and every flash light them.
 - steep, so that a lamp models the billows and does not fill them. In the open the sun goes through dust and comes out of it on every side
 - the barrier stands on a steel kerb: a card that runs through it would end there in a straight line
 - and what rolls over the floor does not get past it: it would lie like a veil over those who stand there
@@ -553,7 +553,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/fx/splash.ts
 
-- A sheet of blood or sweat that a blow tears off: it opens at its weak spots, runs together into threads and breaks into drops. The pictures (textures/liquid.py) show speeds instead of places, so every bit of them flies on its own way like a real drop, and the whole is bent like a bowl.
+- A sheet of blood or sweat that a blow tears off: it opens at its weak spots, runs together into threads and breaks into drops. The pictures (tools/fx/liquid.py) show speeds instead of places, so every bit of them flies on its own way like a real drop, and the whole is bent like a bowl.
 - millimetres
 - every bit flies straight away from where it was torn off, so its picture is drawn out along that way
 - a dot inside its edge: the lens keeps what lies beside something sharp sharp too, and round every drop would stand a dark line

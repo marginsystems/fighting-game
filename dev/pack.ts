@@ -35,4 +35,5 @@ for (const [who, own] of Object.entries(full.fighters)) {
   )
   log(names.join(' '))
 }
+await fetch('http://localhost:5299/done', { method: 'POST' }).catch(() => {})
 Object.assign(window, { done: true })

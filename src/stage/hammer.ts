@@ -1,7 +1,7 @@
 import type { StageNodes } from './options.ts'
 import type { Color, Vector3 } from 'three'
-import L from './layout.json'
-import D from './hammer.json'
+import L from './layout.json' with { type: 'json' }
+import D from './hammer.json' with { type: 'json' }
 
 const DROP = L.hammer.drop,
   STEP = 1 / 240,

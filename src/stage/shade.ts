@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import L from './layout.json' with { type: 'json' }
+export { L }
 
 const v3 = (a: number[]) => new THREE.Vector3(...a),
   col = (a: number[], k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k)

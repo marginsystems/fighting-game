@@ -1,8 +1,8 @@
 import type { Flame } from './flames.ts'
 import * as THREE from 'three'
-import L from './layout.json'
-import D from './furnace.json'
-import B from './fire.json'
+import L from './layout.json' with { type: 'json' }
+import D from './furnace.json' with { type: 'json' }
+import B from './fire.json' with { type: 'json' }
 import { U, AIR } from './shade.ts'
 import { HOTCOLOUR } from './molten.ts'
 import { loadPicture, hasPixels } from './pictures.ts'

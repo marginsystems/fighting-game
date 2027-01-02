@@ -10,7 +10,6 @@ import type {
   PerspectiveCamera,
   Vector3,
   Vector4,
-  Raycaster,
 } from 'three'
 import type { FlashLight } from '../fx/lamps.ts'
 import type { Volume } from './bake.ts'
@@ -118,8 +117,6 @@ export interface Stage {
   gust(hit?: Gust): void
   crowd?(name: string, amount?: number): void
   mood(name?: string, amount?: number): void
-  tapLantern?(raycaster: Raycaster): boolean
-  weather?(options?: Record<string, number | boolean>): void
   reveal?(): void
   reset(): void
   dispose(): void

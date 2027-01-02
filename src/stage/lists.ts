@@ -1,6 +1,6 @@
 import { BufferAttribute, type Mesh } from 'three'
 import * as THREE from 'three'
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { finite, isList, isRecord } from '../data.ts'
 import { isInstancedMesh } from '../geometry.ts'
 import { MIRROR_ONLY, NO_MIRROR } from '../view/layers.ts'

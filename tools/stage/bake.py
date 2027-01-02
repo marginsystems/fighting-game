@@ -15,7 +15,6 @@ Writes into public/stage:
                                     the fight, then the wide one of the hall (layout.json: probes, hall_probes). Key, pour and furnace shine live on the fighters, so only their
                                     bounce is in it. Then one such entry for every moving machine part, for every worker of the crowd and for points on the ways of those
                                     who walk (here with all direct light but the key)
-  grid.json                         where the floor map lies
   env.webp                          a panorama of the place for reflections
   bake.json                         sizes, ranges and the list of what lies where in the .bin files. field.share: how much of the bounce at the fight belongs to key, pour and furnace, so that it goes out with its lamp
 Options: --blend file, --size 1024 (light map), --floor 1024 (floor map), --samples 48, --probes 64 (samples per probe direction), --env 96 (samples),
@@ -167,7 +166,7 @@ def light(meta):
 
 
 def floor(meta):
-    """The casting floor from above, [middle x, middle z, width, depth] as in grid.json. Holes over the grates stay holes."""
+    """The casting floor from above. Its [middle x, middle z, width, depth] is L['atlas'] from layout.json. Holes over the grates stay holes."""
     x, z, w, d = L['atlas']; one = receiver([bpy.data.objects['static__floor']]); me = one.data; u = me.uv_layers.new(name='plan'); v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); i = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', i); v = v.reshape(-1, 3)[i]
     u.data.foreach_set('uv', np.stack([(v[:, 0] - x) / w + .5, (v[:, 1] + z) / d + .5], 1).astype(np.float32).ravel()); run, done = paper(one, FLOOR, 'plan')
     for name, (lamps, more) in dict(cool=(['cool'], ['key']), hot=(['hot', 'furnace'], ['pour'])).items():
@@ -300,7 +299,7 @@ def probes(meta):
         nx, ny, nz = g['counts']; k = len(p); vol = np.concatenate([cool[at:at + k], hot[at:at + k]], 1).reshape(nz, ny, nx, 12, 3); at += k; bright = vol.sum((3, 4)); bad = bright < nd.median_filter(bright, 3, mode='nearest') * .25
         if bad.any(): idx = nd.distance_transform_edt(bad, return_distances=False, return_indices=True); vol = vol[idx[0], idx[1], idx[2]]; say('points inside things:', int(bad.sum()), 'of', k)
         out.append(vol.reshape(k, 12, 3)); mid = vol[nz // 2, min(5, ny - 1), nx // 2].mean(-1); say('%d x %d x %d points, brightest %.2f of %.0f, in the middle from +x -x +y -y +z -z: cool' % (nx, ny, nz, vol.max(), RANGE['probe']), mid[:6].round(3), 'hot', mid[6:].round(3))
-    meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], samples=PSPP, share=share); json.dump(dict(atlas=L['atlas'], range=RANGE['cool'], height=0), open(f'{OUT}/grid.json', 'w'), indent=1); people_only(meta, tight(np.concatenate(out)).tobytes())
+    meta['field'] = dict(volumes=[{k: g[k] for k in ('origin', 'spacing', 'counts')} for g in vols], range=RANGE['probe'], samples=PSPP, share=share); people_only(meta, tight(np.concatenate(out)).tobytes())
 
 
 def env(meta):

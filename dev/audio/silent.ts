@@ -16,7 +16,9 @@ import { skeleton as mako } from '../../src/fighter/mako/skeleton.ts'
 import { skeleton as sable } from '../../src/fighter/sable/skeleton.ts'
 
 const hammer = import.meta.env ? (await import('../../src/stage/hammer.ts')).createHammer : null,
-  layout = import.meta.env ? (await import('../../src/stage/layout.json')).default : undefined
+  layout = import.meta.env
+    ? (await import('../../src/stage/layout.json', { with: { type: 'json' } })).default
+    : undefined
 
 export function silentInput(read: GameInput['read'] = () => 0): GameInput {
   return {

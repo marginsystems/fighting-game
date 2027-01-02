@@ -29,10 +29,6 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `film`: pictures that nobody looks at are not drawn, only the last two: the blur of fast limbs needs the one before
 - `strike`: one side strikes, the picture stops `after` steps behind the moment it lands
 
-## dev/cast.ts
-
-- Looks at downloaded bodies next to each other in one light. Only for choosing, nothing here goes into the game.
-
 ## dev/cinema.ts
 
 - Plays any scene from any frame, for either side. Address: dev/cinema.html?scene=lastlight&side=0&x=-.6&gap=1.2 (add &still for pictures, &clay for bright bodies that show the poses). It never makes a sound Keys: space stops and goes on, arrow left and right one picture, R again, S the other side. In the console and for sheets: at('lastlight', 84), step(.25), film(3)
@@ -152,7 +148,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## dev/pack.ts
 
-- Writes the small files of recorded takes. First start `node tools/anim/takes.ts <folder>`, then open this page: it reads the full bodies named in raw/full.json, keeps the takes the game names anywhere, and hands the files to that small server.
+- Writes the small files of recorded takes. First start `node tools/anim/takes.ts <folder>`, then open this page: it reads the full bodies named in raw/full.json, keeps the takes the game names anywhere, hands the files to that small server, and posts `/done` when finished.
 
 ## dev/pose.ts
 
@@ -217,13 +213,6 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `wake`: the game pauses itself when the window loses the focus
 - `strip`: n pictures, step rule steps apart, as one sheet over the page
 - `ending`: a finisher at once. left: who stands left, win: side of the winner, pick: 0 or 1, the first or second of his two
-
-## dev/takes.ts
-
-- Film strips of motion capture takes from the side, the way the game shows them. For choosing takes and finding the moment of contact.
-- where the tips are in metres: forward from the hips at the start, up. 30 rows a second
-- moment of the farthest reach forward per tip: [frame, reach from the hips, height], the hips travel, the length
-- list: ['K', 'jab', from, to] per row. n pictures per row
 
 ## dev/trailer.ts
 

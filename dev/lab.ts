@@ -59,7 +59,6 @@ interface Duo {
 }
 const world = await createWorld({ canvas, quality: ask.get('quality') || 'high' }),
   game = createGame({ world, ui: hiddenUI(), audio: silent, events, input: controls() })
-world.listen(events)
 let keys = [0, 0]
 game.begin({ who: world.cast.map((c) => c.who), hands: [0, 1].map((i) => ({ read: () => keys[i] })) })
 const m = game.match

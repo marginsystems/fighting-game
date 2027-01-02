@@ -14,7 +14,6 @@ const ask = new URLSearchParams(location.search),
 
 const world = await createWorld({ canvas, quality: ask.get('quality') || 'high' }),
   game = createGame({ world, ui: hiddenUI(), audio: silent, events, input: controls() })
-world.listen(events)
 game.begin({ who: world.cast.map((c) => c.who), hands: [0, 1].map(() => ({ read: () => 0 })) })
 const m = game.match
 m.start(1)

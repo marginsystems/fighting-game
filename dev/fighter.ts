@@ -51,7 +51,7 @@ scene.add(floor, wall)
 let field = false
 async function hall() {
   const get = <T>(n: string, read: (r: Response) => Promise<T>) =>
-    fetch('stage/' + n)
+    fetch('/stage/' + n)
       .then((r) => (r.ok ? read(r) : null))
       .catch(() => null)
   const [raw, bake] = await Promise.all([
@@ -149,7 +149,7 @@ window.ready = (async () => {
     ? await make({ renderer: gl, quality })
     : await createFighter({
         who,
-        url: ask.get('url') || `fighters/base/${who === 'packf' ? 'sable' : 'mako'}.glb`,
+        url: ask.get('url') || `/fighters/base/${who === 'packf' ? 'sable' : 'mako'}.glb`,
         skeleton: who === 'packf' ? sableBones : makoBones,
         renderer: gl,
         quality,

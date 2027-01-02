@@ -1,5 +1,5 @@
 import type { Stage, StageFrame, StageOptions } from '../options.ts'
-import { change, disposeGroup, disposeLighting, flashesAt, stageMood, tune } from '../frame.ts'
+import { disposeGroup, disposeLighting, flashesAt, stageMood } from '../frame.ts'
 import { clamp } from '../../math.ts'
 import { loadPassengers, passengers } from './passengers.ts'
 import { cabinLight } from './cabinLight.ts'
@@ -59,8 +59,7 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
   const cabin = passengers(express, renderer, riders, indoors)
   const lighting = stageMood(moods),
     now = lighting.now
-  const settings = { dust: 0.78, wind: 0.75, speed: 0.72, sun: 1 },
-    air = { ...settings }
+  const air = { dust: 0.78, wind: 0.75, speed: 0.72, sun: 1 }
   let distance = 0
   const stage: Stage = {
     ground: null,
@@ -80,7 +79,6 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
     update(dt = 0, real = dt, { fighters = [], flashes = [] }: StageFrame = {}) {
       focus(stage)
       lighting.update(real)
-      change(air, settings, 6, real)
       const metres = dt * (6 + 25 * air.speed)
       distance += metres
       route.move(metres)
@@ -114,9 +112,6 @@ export async function createCrossing({ renderer, quality = 'high' }: StageOption
         }
         w.wall.rotation.z = -w.side * w.angle
       }
-    },
-    weather(options = {}) {
-      tune(settings, options)
     },
     reveal() {
       distance = (38 - 26.4) / 0.44

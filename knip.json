@@ -2,7 +2,7 @@
   "entry": [
     "src/main.ts",
     "test/**/*.test.ts",
-    "dev/{audio,bodies,cast,cinema,fighter,first,fx,kits,lab,looks,machines,mako,pack,pose,sable,stage,stage_air,stage_crowd,takes,ui}.ts",
+    "dev/{audio,bodies,cinema,fighter,first,fx,kits,lab,looks,machines,mako,pack,pose,sable,stage,stage_air,stage_crowd,ui}.ts",
     "dev/{backdrop,blow_check,fire,grok-film,grok-look,light_check,scene_check,speed,still,trailer,trailer_music}.ts",
     "tools/{anim/{body,homes,takes},audio/render,measure/camera,measure/intel/count,roam/strides,blows,real,rounds,shoot,speed,stage/phone_lists,supers,trailer}.ts"
   ]

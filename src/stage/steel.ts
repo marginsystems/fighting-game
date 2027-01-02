@@ -8,13 +8,14 @@ import type { ShaderMaterial } from 'three'
 import * as THREE from 'three'
 import { U, AIR, LIT, FLOOD } from './shade.ts'
 import { SKY } from './sky.ts'
-import PLACE from './layout.json'
+import PLACE from './layout.json' with { type: 'json' }
 import { trackCode } from './track.ts'
 import { opened, split } from './light.ts'
 import { loadPicture } from './pictures.ts'
 import { FAR_VERT, farFragment } from './steel-far.ts'
 import { slip } from '../view/slip.ts'
-import D from './furnace.json'
+import D from './furnace.json' with { type: 'json' }
+export { D as FURNACE }
 
 interface Surface {
   tile: number

@@ -27,7 +27,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## tools/anim/takes.ts
 
-- Receives the packed takes from dev/pack.html and writes them into a folder outside of this repository: node tools/anim/takes.ts <folder>
+- Receives the packed takes from dev/pack.html and writes them into a folder outside of this repository: node tools/anim/takes.ts <folder> [--count N]. Closes on POST /done or once N files are written.
 
 ## tools/audio/render.ts
 

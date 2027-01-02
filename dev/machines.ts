@@ -25,7 +25,11 @@ const ready = (async () => {
   world.size(innerWidth, innerHeight, 1)
   for (const o of Object.values(all)) world.scene.add(o.group)
   for (let i = 0; i < 30; i++) world.update(m, 1, 1, 1 / 60, 1 / 60)
-  const P = piecesOf(world.cast[side])
+  const P = world.cast[side].mocap || world.cast[side].tape ? null : piecesOf(world.cast[side])
+  const pieces = () => {
+    if (!P) throw new Error('Body pieces require the free cast')
+    return P
+  }
   let eye: Vec3 = [1.1, 1.3, 2.6],
     at: Vec3 = [0, 0.95, 0],
     fov = 36,
@@ -62,26 +66,28 @@ const ready = (async () => {
     run: (s: number, f?: (t: number) => void) => {
       for (let i = 0; i < Math.round(s * 60); i++) {
         if (now && 'update' in now) now.update(1 / 60, 1 / 60)
-        P.step(1 / 60)
+        P?.step(1 / 60)
         f?.(i / 60)
       }
       return draw()
     },
     lines: (k?: number, g?: number) => {
-      for (const n of P.names) P.cut(n, k, g)
+      const p = pieces()
+      for (const n of p.names) p.cut(n, k, g)
       return draw()
     },
     split: () => {
-      P.split((n, c) => [(Math.abs(c[0]) + 0.2) * (n.length % 2 ? 0.4 : -0.3), 0.3, c[2] * 1.2], 0.8)
+      pieces().split((n, c) => [(Math.abs(c[0]) + 0.2) * (n.length % 2 ? 0.4 : -0.3), 0.3, c[2] * 1.2], 0.8)
       return draw()
     },
     steel: (h = 0) => {
-      P.show(true)
-      P.look({ steel: 1, heat: h })
+      const p = pieces()
+      p.show(true)
+      p.look({ steel: 1, heat: h })
       return draw()
     },
     off: () => {
-      P.off()
+      pieces().off()
       return draw()
     },
   })

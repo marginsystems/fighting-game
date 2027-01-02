@@ -2,8 +2,8 @@ import { disposeGroup, instances } from './frame.ts'
 import { RAD } from '../math.ts'
 import type { BufferGeometry, InstancedBufferGeometry } from 'three'
 import * as THREE from 'three'
-import L from './layout.json'
-import D from './hammer.json'
+import L from './layout.json' with { type: 'json' }
+import D from './hammer.json' with { type: 'json' }
 import { U, AIR, LIT } from './shade.ts'
 import { noiseTexture, puffTexture, PUFFS, DICE, SIX, TINT } from './air_puff.ts'
 

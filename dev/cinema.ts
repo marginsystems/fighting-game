@@ -33,7 +33,7 @@ window.ready = (async () => {
     keys = [0, 0]
   if (ask.has('clay')) clay(world)
   if (!world.scene.environment) {
-    const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js'),
+    const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'),
       THREE = await import('three'),
       pm = new THREE.PMREMGenerator(world.gl)
     const room = new RoomEnvironment()

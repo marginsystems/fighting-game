@@ -19,13 +19,3 @@ export function studio(background: number, intensity: number): { gl: THREE.WebGL
   scene.environmentIntensity = intensity
   return { gl, scene }
 }
-
-export function materials(mesh: THREE.Mesh): (THREE.MeshPhongMaterial | THREE.MeshLambertMaterial)[] {
-  const list: unknown[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-  return list.map((m) => {
-    if (!(m instanceof THREE.MeshPhongMaterial || m instanceof THREE.MeshLambertMaterial))
-      throw new Error('Unsupported FBX material on ' + mesh.name)
-    if (m.map) m.map.colorSpace = THREE.SRGBColorSpace
-    return m
-  })
-}

@@ -1,5 +1,5 @@
 # Makes the smoke of the game: small fluid simulations, drawn as a flip-book that carries its own light from six sides.
-#   python3 src/fx/textures/smoke.py [out=public/fx] [only=burst,roll,wisp] [keep=raw.npy] [cells=96]      needs numpy, scipy, numba, pillow. Six minutes on four cores; cells=96 is a quick look
+#   python3 tools/fx/smoke.py [out=public/fx] [only=burst,roll,wisp] [keep=raw.npy] [cells=96]      needs numpy, scipy, numba, pillow. Six minutes on four cores; cells=96 is a quick look
 # The book is 4096 x 2048. Upper three rows: burst, 8 x 3 pictures of 512 (a hot blast along +x). Below: 16 pictures of 256 roll (dust running along a floor), 16 of wisp (thin torn smoke).
 # The files hold grey pictures next to each other, so that lossy packing cannot mix them, stored as square roots:
 #   smoke.webp        how solid the smoke is | heat

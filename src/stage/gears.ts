@@ -1,6 +1,6 @@
 import type { StageNodes } from './options.ts'
-import L from './layout.json'
-import D from './gears.json'
+import L from './layout.json' with { type: 'json' }
+import D from './gears.json' with { type: 'json' }
 
 const G = L.gears,
   A = G.list[0],

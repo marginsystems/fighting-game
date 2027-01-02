@@ -9,7 +9,6 @@ import { loadBank } from './bank.ts'
 import { createMixer } from './mixer.ts'
 import { createStageSound } from './conductor.ts'
 import { createMenus } from './menus.ts'
-import { createRecord } from './record.ts'
 import { heard } from './heard.ts'
 import { activeStage } from '../stage/choice.ts'
 
@@ -271,6 +270,7 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
       }
     },
     async record(o) {
+      const { createRecord } = await import('./record.ts')
       const f = createRecord(await load({ small: false }), o)
       f.show.start(0)
       if (wish.song !== undefined) f.show.song(wish.song, 0)

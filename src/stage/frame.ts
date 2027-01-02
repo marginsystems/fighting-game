@@ -5,7 +5,7 @@ import { isDrawing, isInstancedMesh } from '../geometry.ts'
 import { CanvasTexture, type Material, Sprite, InstancedBufferGeometry, type BufferGeometry } from 'three'
 import type { Group } from 'three'
 import type { FlashUniforms, StageFlash } from './options.ts'
-import { clamp, lerp, damp } from '../math.ts'
+import { lerp, damp } from '../math.ts'
 
 export function flashesAt(uniforms: FlashUniforms, lights: (StageFlash | null)[], clearRadius = false): void {
   for (let i = 0; i < 4; i++) {
@@ -35,12 +35,6 @@ export function change(now: Values, target: Values, speed: number, elapsed: numb
 export function mood(want: Values, moods: Record<string, Values>, name: string, amount: number): void {
   const target = Object.hasOwn(moods, name) ? moods[name] : moods.fight
   for (const k in want) want[k] = lerp(moods.fight[k], target[k], amount)
-}
-export function tune(settings: Values, options: Record<string, number | boolean>): void {
-  for (const key in settings) {
-    const value = options[key]
-    if (typeof value === 'number' && Number.isFinite(value)) settings[key] = clamp(value)
-  }
 }
 export function instances(base: BufferGeometry): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry()

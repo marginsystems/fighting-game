@@ -1,7 +1,7 @@
 import { hasPixels } from './pictures.ts'
 import * as THREE from 'three'
 import { U, AIR } from './shade.ts'
-import L from './layout.json'
+import L from './layout.json' with { type: 'json' }
 
 const WORKS = { wide: 90, low: -3, high: 22.3, light: 2.5 },
   f = (x: number) => Number(x).toFixed(4),

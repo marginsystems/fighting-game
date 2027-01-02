@@ -10,7 +10,7 @@
   <a href="#how-it-works"><b>How it works</b></a>
 </p>
 
-Seven fighters in a steel foundry.
+Eight fighters across four arenas: the Foundry, the Shrine, the Night Market and The Crossing.
 
 We published Last Rites as plain JavaScript. That was the wrong way to ship it to other developers, and we apologize. The game, tests and tools now use strict TypeScript. Our merge checks cover types, lint, formatting, file length, tests and the production build. The [code audit](docs/audit.md) explains what changed and which parts of combat we kept intact.
 

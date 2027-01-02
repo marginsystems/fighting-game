@@ -256,7 +256,6 @@ function guest(x: number, z: number, lane: Area) {
 }
 export class Trace {
   declare now: Walker
-  declare last: FloorPosition
   declare list: FloorPosition[]
   declare shift: number | null
   constructor(p: number[]) {
@@ -264,7 +263,6 @@ export class Trace {
     this.list = []
     this.shift = null
     this.now = { x, z, y: floorAt(x, z), vy: 0, yaw: p[2], speed: 0, turn: 0, dance: !!p[4] }
-    this.last = { s: 0, p }
   }
   hear(p: number[], s: number, now: number): void {
     const d = now - s

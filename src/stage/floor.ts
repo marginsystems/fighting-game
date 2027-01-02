@@ -3,7 +3,7 @@ import type { Steel } from './steel.ts'
 import type { Bake } from './bake.ts'
 import type { Mesh, ShaderMaterial } from 'three'
 import * as THREE from 'three'
-import L from './layout.json'
+import L from './layout.json' with { type: 'json' }
 import { U, AIR, LIT } from './shade.ts'
 import { loadPicture } from './pictures.ts'
 import { trackCode, parted } from './track.ts'

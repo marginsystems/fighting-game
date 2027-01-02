@@ -1,6 +1,6 @@
 import type { BufferGeometry, Group, Material } from 'three'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createGuardian } from './guardian.ts'
 
 const { sin, cos, PI, abs } = Math,

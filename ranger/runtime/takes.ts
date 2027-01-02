@@ -5,7 +5,6 @@ import { Quaternion as Q, Vector3 as V, Matrix4 } from 'three'
 import { generate } from './model.ts'
 import { moves, targetFor, sideOf } from './moves.ts'
 import skills from './skills.json' with { type: 'json' }
-import slips from './slip.json' with { type: 'json' }
 import timing from './rhythm.json' with { type: 'json' }
 
 interface Link {
@@ -33,30 +32,6 @@ function randomSeries(seed: number) {
     let n = Math.imul(state ^ (state >>> 15), 1 | state)
     n ^= n + Math.imul(n ^ (n >>> 7), 61 | n)
     return ((n ^ (n >>> 14)) >>> 0) / 4294967296
-  }
-}
-function slip(w: Decoder, { hand, y, z, seed = 0 }: TakeTarget): Motion {
-  if (slips.bones.length !== w.bones.length || slips.bones.some((k, i) => k !== w.bones[i]))
-    throw Error('Incompatible guard')
-  const frames = (hand === 2 ? slips.left : slips.right).map((row) => ({
-    p: new V().fromArray(row),
-    q: w.bones.map((_, j: number) => new Q().fromArray(row, 3 + 4 * j).normalize()),
-  }))
-  const impact = 10,
-    length = 25
-  return {
-    hand,
-    y,
-    z,
-    seed,
-    entry: 0,
-    defense: true,
-    frames,
-    bones: w.bones,
-    impact,
-    length,
-    sample: (t: number) => (t <= 10 ? (12 * t) / 10 : 12 + (20 * (t - 10)) / 15),
-    ticks: (i: number) => (i <= 12 ? (10 * i) / 12 : 10 + (15 * (i - 12)) / 20),
   }
 }
 function arm(root: Group, w: Decoder, side: string) {
@@ -108,7 +83,6 @@ function predict(w: Decoder, { hand, y, z, entry }: Required<Target>): Motion {
 export function createTakes(root: Group, w: Decoder): (target: TakeTarget) => Motion {
   const arms = [arm(root, w, 'l'), arm(root, w, 'r')]
   return ({ hand, y, z, entry = 0, seed = 0, spread = 0 }: TakeTarget) => {
-    if (Math.abs(hand) === 2) return slip(w, { hand, y, z, seed })
     if (!Number.isFinite(spread) || spread < 0 || spread > 0.04) throw RangeError('Spread must be between 0 and 40 mm')
     if (!spread || hand === 5) return Object.assign(predict(w, { hand, y, z, entry }), { seed, spread })
     const rand = randomSeries(seed)

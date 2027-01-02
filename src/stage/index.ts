@@ -8,13 +8,11 @@ import { clamp } from '../math.ts'
 import type { Mesh } from 'three'
 import type { Box3, WebGLRenderer } from 'three'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { stageChoice, mountChoice, arenaName } from './choice.ts'
-import L from './layout.json'
-import D from './furnace.json'
-import { U } from './shade.ts'
-import { createSteel } from './steel.ts'
+import { L, U } from './shade.ts'
+import { createSteel, FURNACE } from './steel.ts'
 import { loadPicture, pictures, fresh, again } from './pictures.ts'
 import { createFloor } from './floor.ts'
 import { createSky } from './sky.ts'
@@ -347,8 +345,8 @@ export async function createStage({
     w: Math.sqrt(9.81 / l.cord) * 1.5,
   }))
   const walls = {
-    [-1]: { node: nodes.barrier_l, x: 0, v: 0, y: 0, home: nodes.barrier_l?.position.x },
-    1: { node: nodes.barrier_r, x: 0, v: 0, y: 0, home: nodes.barrier_r?.position.x },
+    [-1]: { node: nodes.barrier_l, x: 0, v: 0, home: nodes.barrier_l?.position.x },
+    1: { node: nodes.barrier_r, x: 0, v: 0, home: nodes.barrier_r?.position.x },
   }
   const MOODS = {
       fight: { sat: 1, gain: 1, cool: 1, hot: 1, key: 1, rim: 1, red: 0 },
@@ -359,8 +357,7 @@ export async function createStage({
   let want = MOODS.fight,
     speed = 6,
     time = 0,
-    flash = 1,
-    shake = 0
+    flash = 1
   const cold = key.color.clone(),
     hot = new THREE.Color(0xff9a58)
 
@@ -406,7 +403,7 @@ export async function createStage({
         ...onFighters(now, flash, bake?.field?.share, {
           key: key.intensity / LIVE.key,
           pour: pour.intensity / LIVE.pour,
-          furnace: door.intensity / LIVE.door / (0.5 + opened(D.motion)),
+          furnace: door.intensity / LIVE.door / (0.5 + opened(FURNACE.motion)),
         }),
       )
       let x = 0
@@ -445,7 +442,6 @@ export async function createStage({
         w.node.rotation.x = -w.x
         w.node.position.x = w.home + s * Math.abs(w.x) * 0.1
       }
-      shake = damp(shake, 0, 3, dt)
       gears?.update(dt)
       flood?.update(real)
       hammer?.update(dt)
@@ -466,7 +462,6 @@ export async function createStage({
         l.va += Math.sign(d || 1) * k
         l.vb += k * 0.5
       })
-      shake = Math.max(shake, p)
       crowd?.slam?.({ power: p })
     },
     wall({ side = 1, power = 1 }: { side?: number; y?: number; power?: number } = {}) {

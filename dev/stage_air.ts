@@ -3,7 +3,7 @@ import type { Vec3 } from '../src/math.ts'
 import * as THREE from 'three'
 import { Post } from '../src/view/post.ts'
 import { U, AIR, LIT } from '../src/stage/shade.ts'
-import L from '../src/stage/layout.json'
+import L from '../src/stage/layout.json' with { type: 'json' }
 import { createPour, moltenMaterial, hotColour } from '../src/stage/molten.ts'
 import * as Air from '../src/stage/air.ts'
 

@@ -9,20 +9,19 @@ const recordedOnly: Plugin = {
     return { define: { 'import.meta.env.RECORDED_CAST': existsSync('public/local/manifest.json') } }
   },
   closeBundle() {
+    rmSync('dist/fighters/base', { recursive: true, force: true })
     if (!existsSync('dist/local/manifest.json')) return
     cpSync('recorded/first', 'dist/first', { recursive: true })
     const manifest: unknown = JSON.parse(readFileSync('dist/local/manifest.json', 'utf8'))
     if (!isRecord(manifest) || !isRecord(manifest.fighters)) throw new Error('Invalid fighter manifest')
     const own = Object.keys(manifest.fighters)
     if (own.some((id) => !/^[a-zA-Z0-9_-]+$/.test(id))) throw new Error('Invalid fighter id')
-    for (const who of own)
-      for (const f of [`dist/fighters/${who}`, `dist/fighters/base/${who}.glb`])
-        rmSync(f, { recursive: true, force: true })
+    for (const who of own) rmSync(`dist/fighters/${who}`, { recursive: true, force: true })
   },
 }
 
 export default defineConfig({
   plugins: [recordedOnly],
   build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 },
-  server: { host: '127.0.0.1', fs: { allow: ['.', '../fighting-game-sources'] } },
+  server: { host: '127.0.0.1', fs: { allow: ['.'] } },
 })

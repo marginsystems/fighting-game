@@ -448,7 +448,6 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/stage/night-market/index.ts
 
 - `createNightMarket.update.frozen`: The Cuts finisher animates its own suspended droplets.
-- `createNightMarket.tapLantern`: Viewers can interact with one shade without triggering a fight reaction.
 
 ## src/stage/night-market/koi.ts
 

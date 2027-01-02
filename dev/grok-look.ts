@@ -32,7 +32,6 @@ window.ready = (async () => {
     events = createEvents()
   const world = await createWorld({ canvas: canvasOf(), quality: ask.get('quality') || 'high', pair: ids }),
     game = createGame({ world, ui: hiddenUI(), audio: silent, events, input: controls() })
-  world.listen(events)
   world.size(innerWidth, innerHeight, 1)
   game.begin({ who: ids, hands: [0, 1].map(() => ({ read: () => 0 })) })
   const m = game.match

@@ -3,8 +3,8 @@ import type { StageNodes } from './options.ts'
 import type { U as Lights } from './shade.ts'
 import { clamp } from '../math.ts'
 import * as THREE from 'three'
-import L from './layout.json'
-import D from './furnace.json'
+import L from './layout.json' with { type: 'json' }
+import D from './furnace.json' with { type: 'json' }
 
 const F = L.furnace,
   LIFT = F.door[1],

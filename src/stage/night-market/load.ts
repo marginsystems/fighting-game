@@ -14,8 +14,8 @@ interface MarketFiles {
   near: ArrayBuffer | null
 }
 export async function loadMarket(renderer: Device, simple: boolean): Promise<MarketFiles> {
-  const actors = import.meta.env?.kit ? root : base + 'stage/'
-  const portrait = simple && !import.meta.env?.kit ? base + 'phone/' : actors
+  const actors = base + 'stage/'
+  const portrait = simple ? base + 'phone/' : actors
   const { textures, image } = stageImages(renderer)
   async function request(url: string) {
     const r = await fetch(url)
@@ -24,15 +24,12 @@ export async function loadMarket(renderer: Device, simple: boolean): Promise<Mar
   }
   const get = async (url: string) => (await request(url)).arrayBuffer()
   const suffix = simple ? '-s.webp' : '.webp'
-  const portraitSuffix = simple && import.meta.env?.kit ? '-s.webp' : '.webp'
   const [bake, raw, file, near] = await Promise.all([
     request(root + 'bake.json').then(async (r): Promise<unknown> => r.json()),
     get(root + 'field.bin'),
     get(actors + 'crowd.bin'),
     simple ? null : get(actors + 'crowd_near.bin').catch(() => null),
-    ...['color', 'normal', 'mask'].map((k) =>
-      image(k, portrait + 'crowd_' + k + portraitSuffix, k === 'color', false, true),
-    ),
+    ...['color', 'normal', 'mask'].map((k) => image(k, portrait + 'crowd_' + k + '.webp', k === 'color', false, true)),
     ...['light-sky', 'light-warm'].map((k) => image(k, root + k + suffix)),
     ...['paving', 'timber', 'silk'].flatMap((k) =>
       ['', '-n', '-arm'].map((part) => image(k + part, root + k + part + suffix, !part, true)),

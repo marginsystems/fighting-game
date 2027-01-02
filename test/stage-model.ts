@@ -76,7 +76,7 @@ export function stageModel(b: Buffer): StageModel {
   }
 }
 export async function meshOf(name: string): Promise<DecodedMesh> {
-  const { MeshoptDecoder: D } = await import('three/examples/jsm/libs/meshopt_decoder.module.js')
+  const { MeshoptDecoder: D } = await import('three/addons/libs/meshopt_decoder.module.js')
   await D.ready
   const b = readFileSync(at('stage.glb')),
     n = b.readUInt32LE(12),

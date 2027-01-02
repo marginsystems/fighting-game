@@ -1,5 +1,5 @@
 # Makes the liquid of the game: a sheet that a blow tears off opens at its weak spots, runs together into threads and breaks into drops.
-#   python3 src/fx/textures/liquid.py [out=public/fx] [look=look.png] [only=0,3] [at=0,3,6,11]      needs numpy, scipy, numba, pillow. A minute on four cores; look writes a picture in the light of the hall instead
+#   python3 tools/fx/liquid.py [out=public/fx] [look=look.png] [only=0,3] [at=0,3,6,11]      needs numpy, scipy, numba, pillow. A minute on four cores; look writes a picture in the light of the hall instead
 # Every bit of the liquid keeps the speed it left with, apart from the pull of its own skin. So the pictures show speeds, not places: the game makes them larger with time and what they show stays sharp. +x is the way of the blow.
 # The book is 2048 x 2048 in one grey: 8 x 8 pictures of 256, five splashes of twelve pages. .5 is the edge of the liquid, above it how high it stands, below it how far away it is.
 import os
