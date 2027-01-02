@@ -263,7 +263,7 @@ export function createGame({
       let fit = () => {}
       const turn = new Promise<void>((go) => (fit = go)),
         looked = Promise.allSettled(
-          world.cast.map(async ({ body }) => {
+          (brief ? [] : world.cast).map(async ({ body }) => {
             if (!('inside' in body) || !body.inside?.preload) return
             const { inside } = body
             await inside.preload(12, async () => {
@@ -353,6 +353,7 @@ export function createGame({
       safe(() => ui.hud.gone?.())
       said(1)
       ahead?.playing?.()
+      if (brief) world.deepen?.()
       world.harden?.().catch((error: unknown) => console.warn('Preparing effects', error))
       world.stage.reset?.()
       m = null

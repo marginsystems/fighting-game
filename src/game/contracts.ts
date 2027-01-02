@@ -87,6 +87,7 @@ export interface GameWorld
       | 'roster'
       | 'light'
       | 'harden'
+      | 'deepen'
       | 'kindle'
       | 'open'
       | 'preparePair'

@@ -31,6 +31,7 @@ interface Waiting {
 }
 interface Dressing {
   dress(this: void, bodies: DressBody[], wanted: () => boolean, free?: Rest | null): Promise<void>
+  deepen(this: void): void
   harden(this: void): Promise<void>
   kindle(this: void, black?: Black): boolean
   open(this: void): boolean
@@ -57,13 +58,9 @@ function effect(b: DressBody, part: Layer) {
 const building = (layer: ReturnType<typeof effect>) => !!layer && 'building' in layer && !!layer.building
 const warn = (e: unknown) => console.warn('fighter preparation', e)
 export function createDressing(current: () => DressingWorld, tiny: () => THREE.WebGLRenderTarget): Dressing {
-  async function dress(bodies: DressBody[], wanted: () => boolean, free: Rest | null = null) {
+  function preparing(bodies: DressBody[]) {
     const world = current(),
       { ahead, gl, scene, director, post, fx } = world,
-      pause = async () => {
-        await breath()
-        await free?.()
-      },
       room = new THREE.WebGLRenderTarget(8, 8),
       late = (on: boolean) => {
         for (const b of bodies)
@@ -72,7 +69,6 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
             if (layer) Object.assign(layer, { building: on })
           }
       }
-    let later = false
     const unseen = (part: Layer) =>
       ahead.dry(() => {
         const old = gl.getRenderTarget(),
@@ -130,6 +126,16 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
         room.dispose()
       }
     }
+    return { room, late, unseen, after }
+  }
+  async function dress(bodies: DressBody[], wanted: () => boolean, free: Rest | null = null) {
+    const { ahead, gl } = current(),
+      { room, late, unseen, after } = preparing(bodies),
+      pause = async () => {
+        await breath()
+        await free?.()
+      }
+    let later = false
     try {
       await unseen('wounds')
       const first = (gl.info.programs ?? []).slice()
@@ -362,5 +368,10 @@ export function createDressing(current: () => DressingWorld, tiny: () => THREE.W
     over = true
     for (const one of wear.splice(0)) one.go(false)
   }
-  return { dress, harden, kindle, open, beforeRender, dispose }
+  function deepen() {
+    const { late, after } = preparing(current().cast.map((h) => h.body))
+    late(true)
+    void after().catch(warn)
+  }
+  return { dress, deepen, harden, kindle, open, beforeRender, dispose }
 }

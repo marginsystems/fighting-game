@@ -115,6 +115,37 @@ test('what a fighter was spared is worked out once he stands there, once, and no
   }
 })
 
+test('the two a game starts with get their look inside afterwards, and a finisher leaves it out until then', async () => {
+  const asked: string[] = [],
+    inside = {
+      building: false,
+      gone: false,
+      warm(on: boolean) {
+        if (on) asked.push(this.building ? 'hidden' : 'drawn')
+      },
+      preload() {
+        asked.push('bones')
+        return Promise.resolve()
+      },
+    },
+    body = { group: new THREE.Group(), update() {}, inside },
+    world = Object.assign(bare(), { cast: [{ body }] }),
+    dressing = createDressing(
+      () => world,
+      () => new THREE.WebGLRenderTarget(8, 8),
+    )
+  try {
+    dressing.deepen()
+    assert.equal(inside.building, true)
+    assert.equal(world.laying, 1)
+    while (world.laying) await new Promise((go) => setTimeout(go, 5))
+    assert.deepEqual(asked, ['bones', 'drawn'])
+    assert.equal(inside.building, false)
+  } finally {
+    dressing.dispose()
+  }
+})
+
 test('the surfaces of a body are drawn in stone one at a time, with ordinary pictures in between', () => {
   const turn = apart(['skin', 'cloth', 'metal']),
     at: [number, string][] = []
