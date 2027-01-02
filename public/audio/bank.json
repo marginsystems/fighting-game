@@ -9,7 +9,8 @@
     {"name": "scene1", "url": "scene1.webm", "v": "889d90de", "ch": 1, "sec": 48.214, "bytes": 331115},
     {"name": "scene2", "url": "scene2.webm", "v": "fd326067", "ch": 2, "sec": 47.329, "bytes": 479474},
     {"name": "music2", "url": "music2.webm", "v": "eb23e70b", "ch": 2, "sec": 281.95, "bytes": 2013760},
-    {"name": "score2", "url": "score2.webm", "v": "419986d2", "ch": 2, "sec": 82.318, "bytes": 725735}
+    {"name": "score2", "url": "score2.webm", "v": "419986d2", "ch": 2, "sec": 82.318, "bytes": 725735},
+    {"name": "voice_grok1", "url": "voice_grok1.webm", "v": "0ef2aa97", "ch": 1, "sec": 7.412, "bytes": 43454}
   ],
   "sounds": {
     "bell": [["scene2",0.15,3.78775],["scene2",3.99775,3.684]],
@@ -35,6 +36,9 @@
     "call_fight": [["voice1",14.390771,1.679083,0,0.576],["voice1",16.129854,1.657646,0,0.519]],
     "call_furnace": [["voice1",17.8475,1.945604,0,0.844]],
     "call_gears": [["voice1",19.853104,2.484542,0,1.404]],
+    "call_grok": [["voice_grok1",0.15,1.874542,0,0.725]],
+    "call_grokwins": [["voice_grok1",2.084542,2.731438,0,1.642]],
+    "call_horizon": [["voice_grok1",4.875979,2.475708,0,1.341]],
     "call_ko": [["voice1",22.397646,2.056875,0,1.002],["voice1",24.514521,2.222021,0,1.12]],
     "call_lastlight": [["voice1",26.796542,2.371479,0,1.258]],
     "call_mako": [["voice1",29.228021,2.057271,0,0.937],["voice1",31.345292,1.904979,0,0.773]],

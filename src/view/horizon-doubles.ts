@@ -2,6 +2,7 @@ import type { RecordedMember } from '../fighter/cast.ts'
 import { Echoes, shaped, type Echo } from './echo.ts'
 import type { Horizon } from '../fx/foresight-horizon.ts'
 import { Poser } from './poser.ts'
+import type { Victim } from './victim.ts'
 import { Balls, gap } from '../anim/mocap/apart.ts'
 import { clamp, lerp, smooth, type Vec3 } from '../math.ts'
 
@@ -81,7 +82,7 @@ export class RiteDoubles {
   private readonly own: Balls
   private readonly live: Live[] = []
   private readonly seen = new Set<RiteBlow>()
-  private readonly targets = new WeakMap<RecordedMember, Balls>()
+  private readonly targets = new WeakMap<Victim, Balls>()
   private readonly joints: Vec3[]
   private of: Rite | null = null
   private husk: Echoes | null = null
@@ -97,19 +98,14 @@ export class RiteDoubles {
     this.poser.of.anim.bones.forEach((b, i) => (this.joints[i] = this.poser.at(b.name)))
     return this.own.put(0, 1)
   }
-  private facing(foe: RecordedMember, turn: number, into: Balls): Balls {
-    const g = foe.body.group.position,
-      c = Math.cos(turn),
+  private facing(foe: Victim, turn: number, into: Balls): Balls {
+    const c = Math.cos(turn),
       s = Math.sin(turn),
-      P = foe.anim.P.map((p): Vec3 => {
-        const x = g.x + foe.face * p[0],
-          z = g.z + p[2]
-        return [x * c - z * s, p[1] + g.y, x * s + z * c]
-      })
-    into.p = { index: foe.anim.index, P }
+      { index, P } = foe.joints()
+    into.p = { index, P: P.map(([x, y, z]): Vec3 => [x * c - z * s, y, x * s + z * c]) }
     return into.put(0, 1)
   }
-  private aim(l: Live, foe: RecordedMember, target: Balls, k: number): number | null {
+  private aim(l: Live, foe: Victim, target: Balls, k: number): number | null {
     const { blow } = l,
       strikes = this.poser.of.anim.clips[blow.clip].strikes,
       own = this.measure(blow.clip, blow.hit),
@@ -144,7 +140,7 @@ export class RiteDoubles {
     blow.touch = world(end[0] + from + met.gap + 0.04, end[1] + y, end[2] + z)
     return gap(own, B, 1, strikes, 1, B.core).gap - (l.x - from)
   }
-  private spawn(blow: RiteBlow, foe: RecordedMember, target: Balls, fx?: Horizon): void {
+  private spawn(blow: RiteBlow, foe: Victim, target: Balls, fx?: Horizon): void {
     if (!this.poser.of.anim.clips[blow.clip]?.strikes.length) return
     const echo = this.echoes.leave({ stay: true, life: 0.16, alpha: 0.92, fill: 0.45, heat: 0.6 }),
       l: Live = { blow, echo, x: 0, y: 0, z: 0, back: 0, struck: false, aimed: false }
@@ -172,7 +168,7 @@ export class RiteDoubles {
       }
     return need
   }
-  private prepare(foe: RecordedMember | null, dt: number, real: number, hidden: boolean): void {
+  private prepare(foe: Victim | null, dt: number, real: number, hidden: boolean): void {
     if (this.husk && this.husk.body !== foe?.body) this.shed()
     const scene = this.echoes.group.parent
     if (!this.husk && foe && scene && shaped(foe.body)) this.husk = new Echoes(foe.body, scene, 1)
@@ -182,7 +178,7 @@ export class RiteDoubles {
     this.husk?.dispose()
     this.husk = this.shell = null
   }
-  private gild(rite: Rite, foe: RecordedMember, dt: number, real: number, hidden: boolean): void {
+  private gild(rite: Rite, foe: Victim, dt: number, real: number, hidden: boolean): void {
     const husk = this.husk
     if (!husk) return
     if (rite.shell > 0 && !rite.broken) {
@@ -210,7 +206,7 @@ export class RiteDoubles {
     }
     husk.update(dt, real, hidden)
   }
-  update(rite: Rite | null, foe: RecordedMember | null, dt: number, real: number, fx?: Horizon, hidden = false): void {
+  update(rite: Rite | null, foe: Victim | null, dt: number, real: number, fx?: Horizon, hidden = false): void {
     if (rite !== this.of) {
       this.clear()
       this.of = rite
@@ -219,7 +215,7 @@ export class RiteDoubles {
     if (!rite || !foe) return
     this.gild(rite, foe, dt, real, hidden)
     let target = this.targets.get(foe)
-    if (!target) this.targets.set(foe, (target = new Balls(foe.anim, foe.balls.list[0][3] / 0.095)))
+    if (!target) this.targets.set(foe, (target = new Balls(foe.joints(), foe.size)))
     for (const b of rite.blows)
       if (!this.seen.has(b) && rite.t >= b.at - b.lead) {
         for (const l of this.live) l.echo.release()

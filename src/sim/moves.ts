@@ -24,9 +24,13 @@ export const STYLE: Record<FighterId, string> = {
   ranger: 'sable',
 }
 
+const RITES = FINISHERS.mako.map(({ keys }) => ({ ...FINISHERS.grok[0], keys })),
+  RITE = RITES.slice(0, 1)
+
 export const finishersOf = (kit: FighterId, foe?: FighterId, can?: (id: string) => boolean): Finisher[] => {
-  const shared = FINISHERS[STYLE[kit]] ?? [],
-    own = foe !== 'ranger' && Object.hasOwn(FINISHERS, kit) ? FINISHERS[kit] : shared
+  const shared = FINISHERS[STYLE[kit]] ?? []
+  if (kit === 'grok' && foe === 'ranger') return !can ? RITES : can(RITE[0].id) ? RITE : shared
+  const own = Object.hasOwn(FINISHERS, kit) ? FINISHERS[kit] : shared
   return can && own.some((f) => !shared.some((g) => g.id === f.id) && !can(f.id)) ? shared : own
 }
 

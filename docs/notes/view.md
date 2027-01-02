@@ -406,3 +406,12 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `RiteDoubles.aim`: the doubles strike from the floor, lifted 10 cm at most. Until the blow lands the double is moved every picture so that fist or foot meets whatever part of the loser is at that height, with 1 cm of give, measured with the same balls as in the fight. `miss` keeps that gap. For this the loser sinks to about 20 cm over the floor before the blows begin.
 - `RiteDoubles.overlap`: in every picture the double is pushed back out of the body: 1 cm of give against head and trunk, 4 cm against arms and legs. `sunk` keeps the deepest overlap with head and trunk.
 - `RiteDoubles.prepare`: the golden shell of the loser is made beside the `Omen` and kept, so that nothing is built in the middle of the scene.
+
+## src/view/victim.ts
+
+- `victimOf`: what the golden doubles need to know about the loser, for a recorded body and for Dawn Mage alike: the joints in the world for the balls they aim at, and a body for the golden shell. Her joints already hold her lane, so the z of her group is not added again.
+
+## src/view/mage-husk.ts
+
+- `huskOf`: Dawn Mage as a body the echoes can copy, for the golden shell that breaks. Her skin is baked once into the pose of `MageRig.rest`, scales included (1.24 for the body, 0.86 for the head), so at run time a turn and a place for each bone are enough.
+- `huskOf.sources`: one garment at a time, so that the work spreads over several pictures before the fight. It is made only when she meets the recorded Grok.

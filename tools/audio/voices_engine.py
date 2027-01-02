@@ -30,6 +30,7 @@ LINES = {  # what is said, and how
         'makowins': ('Mako wins.', 'He proclaims the winner, slow, deep, triumphant.'), 'sablewins': ('Sable wins.', 'He proclaims the winner, slow, deep, triumphant.'), 'draw': ('Draw.', 'Slow, deep and grim.'), 'counter': ('Counter.', 'One short, hard, dark command, low, from deep in the chest.'), 'ready': ('Ready.', 'Low and tense, the calm before the blow.'),
         'untouched': ('Untouched.', 'Slow, cold admiration, in the deepest bass, every syllable heavy.'), 'double': ('Both down.', 'He does not shout. Slow, heavy and dark, in the deepest bass, a cold verdict with great power.'), 'extra': ('Ten more seconds.', 'Urgent but calm, low and tense, every word clear, a command that allows no answer.'),
         'mayko': ('Mayko.', 'He names a feared champion, slow and deep, two clear syllables, MAY and KOH, the KOH full and held.'), 'maykowins': ('Mayko... wins.', 'He proclaims the winner, slow, deep, triumphant. The name in two clear syllables, MAY and KOH, the KOH full and held, then a short silence, then the word wins.'),
+        'horizon': ('Event horizon.', 'A death sentence, slow and deep.'), 'grock': ('Grock.', 'He names a feared champion, slow and deep.'), 'grockwins': ('Grock wins.', 'He proclaims the winner, slow, deep, triumphant.'),
         'maykowins2': ('Mayko! Wins!', 'He proclaims the winner, slow, deep and heavy, not high. The name stands alone, MAY and KOH, the KOH full and held. A short silence. Then the word wins.'),
     },
     'mako': {

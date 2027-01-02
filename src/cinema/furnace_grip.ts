@@ -1,324 +1,20 @@
-import type { BufferGeometry } from 'three'
 import type { Quat, Vec3 } from '../math.ts'
 import type { Span } from '../sim/types.ts'
 import type { RecordedMember } from '../fighter/cast.ts'
-import type { Player } from '../anim/mocap/player.ts'
 import type { TakePlan } from './takes.ts'
 import type { Stance } from './touch.ts'
-import { recorded } from './scene.ts'
-import { Touch, Poser, sketch, across, spin, full, soften, elbow } from './touch.ts'
-import { add, sub, mad, mix3, dot, cross, len, unit, clamp, lerp, smooth, smoother } from '../math.ts'
-import { rot, qmul, qinv, qbasis, nlerp, qy, RAD, Q0 } from '../math.ts'
-
-export const BEAT = { up: 36, grab: 50, top: 84, pour: 100, back: 196, knock: 250, roar: 276, burst: 322 }
-
-const UP: Vec3 = [0, 1, 0],
-  LOW = -0.42,
-  STEP = 0.015,
-  ROWS = 54,
-  SIDES = ['Left', 'Right']
-
-interface Palm {
-  frame: Quat
-  long: number
-  thick: number
-  wide: number
-}
-interface Build {
-  neck: Vec3
-  front: number[]
-  rear: number[]
-  half: number[]
-  throat: Vec3
-  brow: Vec3
-  girth: number
-  fore: [number, number, number]
-  palms: Palm[]
-  crown: number
-}
-
-const flat = (v: number[]): Vec3 => unit([v[0], 0, v[2]])
-const scale = (v: number[], k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k]
-const basis = (x: number[], y: number[]): Quat => {
-  const a = unit(x),
-    b = across(y, a)
-  return qbasis(a, b, cross(a, b))
-}
-const rank = (list: number[], k: number, none: number) => {
-  if (list.length < 4) return none
-  list.sort((a, b) => a - b)
-  return list[Math.floor((list.length - 1) * k)]
-}
-const rowAt = (y: number) => clamp(Math.floor((y - LOW) / STEP), 0, ROWS - 1)
-const rowY = (k: number) => LOW + (k + 0.5) * STEP
-
-function throatOf(front: number[], neck: number): number {
-  let best = Infinity,
-    at = rowAt(0)
-  for (let k = rowAt(-0.04); k <= rowAt(neck); k++) {
-    const c = (front[k - 1] + front[k] * 2 + front[k + 1]) / 4 + 0.35 * Math.abs(rowY(k) - neck * 0.2)
-    if (c < best) {
-      best = c
-      at = k
-    }
-  }
-  return rowY(at)
-}
-
-function surfaces(h: RecordedMember): BufferGeometry[] {
-  const body: Partial<RecordedMember['body']> = h.body
-  if (body.under?.geometry) return [body.under.geometry]
-  return (body.actor?.parts || []).map((p) => p.geometry)
-}
-
-type Visit = (x: number, y: number, z: number) => void
-function each(list: BufferGeometry[], near: (x: number, y: number, z: number) => boolean, f: Visit) {
-  for (const g of list) {
-    const P = g.attributes.position
-    if (!P) continue
-    const V = P.array,
-      I = g.index?.array,
-      n = I ? I.length : P.count,
-      stride = n > 60000 ? 6 : 3
-    for (let i = 0; i + 2 < n; i += stride) {
-      const a = (I ? I[i] : i) * 3,
-        x = V[a],
-        y = V[a + 1],
-        z = V[a + 2]
-      if (!near(x, y, z)) continue
-      const b = (I ? I[i + 1] : i + 1) * 3,
-        c = (I ? I[i + 2] : i + 2) * 3,
-        ux = V[b] - x,
-        uy = V[b + 1] - y,
-        uz = V[b + 2] - z,
-        vx = V[c] - x,
-        vy = V[c + 1] - y,
-        vz = V[c + 2] - z,
-        e = Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz)),
-        m = clamp(Math.ceil(e / 0.012), 1, 6)
-      for (let u = 0; u < m; u++)
-        for (let v = 0; v < m - u; v++) {
-          const s = (u + 0.33) / m,
-            t = (v + 0.33) / m
-          f(x + ux * s + vx * t, y + uy * s + vy * t, z + uz * s + vz * t)
-        }
-    }
-  }
-}
-
-const KNOWN = new WeakMap<Player, Build>()
-
-export function buildOf(h: RecordedMember): Build {
-  const known = KNOWN.get(h.anim)
-  if (known) return known
-  const an = h.anim,
-    ix = (n: string) => an.index.get(n) ?? 0,
-    at = (n: string): Vec3 => an.bones[ix(n)].p,
-    neck = at('Neck'),
-    head = sub(at('Head'), neck),
-    crown = an.index.has('HeadTop_End') ? at('HeadTop_End')[1] - neck[1] : head[1] + 0.2,
-    big = (h.balls?.list[0]?.[3] ?? 0.095) / 0.095,
-    skin = surfaces(h),
-    front = new Array<number>(ROWS).fill(-1),
-    rear = new Array<number>(ROWS).fill(1),
-    half = new Array<number>(ROWS).fill(0),
-    shoulder = Math.abs(at('RightArm')[2])
-  each(
-    skin,
-    (x, y, z) => y > neck[1] + LOW - 0.06 && Math.abs(z - neck[2]) < 0.34 && Math.abs(x - neck[0]) < 0.4,
-    (px, py, pz) => {
-      const k = Math.floor((py - neck[1] - LOW) / STEP),
-        x = px - neck[0],
-        z = Math.abs(pz - neck[2])
-      if (k < 0 || k >= ROWS || Math.abs(x) > 0.32) return
-      if (z < 0.035) {
-        front[k] = Math.max(front[k], x)
-        rear[k] = Math.min(rear[k], x)
-      }
-      half[k] = Math.max(half[k], Math.min(z, shoulder * 1.05))
-    },
-  )
-  const guess = (y: number) => (y < -0.05 ? 0.15 : y < head[1] * 0.6 ? 0.08 : 0.14) * big
-  let last = -1
-  for (let k = 0; k < ROWS; k++) {
-    const y = rowY(k)
-    if (front[k] < 0.02 || rear[k] > front[k] - 0.03) {
-      front[k] = last >= 0 && y < crown - 0.04 ? front[last] : guess(y)
-      rear[k] = last >= 0 ? Math.min(rear[last], -0.03) : -0.08 * big
-    } else last = k
-    if (y > head[1]) rear[k] = Math.min(rear[k], front[k] - 0.14 * big * (1 - smooth(crown - 0.08, crown + 0.02, y)))
-    half[k] = clamp(half[k] || 0.08 * big, 0.04, y > head[1] ? 0.11 * big : shoulder)
-  }
-  const ty = throatOf(front, head[1]),
-    by = head[1] + (crown - head[1]) * 0.3
-  let girth = 0
-  for (let k = rowAt(-0.3); k <= rowAt(-0.1); k++) girth = Math.max(girth, front[k])
-  const F = at('RightForeArm'),
-    W = at('RightHand'),
-    fu = unit(sub(W, F)),
-    fl = len(sub(W, F)),
-    K = at('RightHandMiddle1'),
-    hu = unit(sub(K, W)),
-    hl = len(sub(K, W)),
-    hn = across([0, -1, 0], hu),
-    hs = cross(hu, hn),
-    rings: number[][] = [[], [], []],
-    pads: number[] = []
-  each(
-    skin,
-    (x, y, z) => Math.abs(x - W[0]) < fl + 0.1 && Math.abs(y - W[1]) < fl + 0.1 && Math.abs(z - W[2]) < fl + 0.1,
-    (x, y, z) => {
-      const ax = x - F[0],
-        ay = y - F[1],
-        az = z - F[2],
-        s = (ax * fu[0] + ay * fu[1] + az * fu[2]) / fl
-      if (s > 0.1 && s < 1) {
-        const r = Math.sqrt(Math.max(0, ax * ax + ay * ay + az * az - (s * fl) ** 2))
-        if (r < 0.12) rings[s < 0.4 ? 0 : s < 0.75 ? 1 : 2].push(r)
-      } else if (s >= 1) {
-        const w: Vec3 = [x - W[0], y - W[1], z - W[2]],
-          t = dot(w, hu) / hl,
-          o = dot(w, hs),
-          d = dot(w, hn)
-        if (t > 0.5 && t < 0.95 && o > -0.03 && o < 0.012 && Math.abs(d) < 0.07) pads.push(d)
-      }
-    },
-  )
-  const fore: [number, number, number] = [
-      clamp(rank(rings[0], 0.6, 0.044 * big), 0.03, 0.085),
-      clamp(rank(rings[1], 0.6, 0.04 * big), 0.028, 0.08),
-      clamp(rank(rings[2], 0.6, 0.036 * big), 0.024, 0.065),
-    ],
-    thick = clamp(rank(pads, 0.9, 0.024 * big), 0.016, 0.04)
-  const palm = (s: string): Palm => {
-    const d = sub(at(s + 'HandMiddle1'), at(s + 'Hand')),
-      back = qinv(an.rig.down[ix(s + 'Hand')] ?? Q0),
-      i1 = an.index.get(s + 'HandIndex1'),
-      i4 = an.index.get(s + 'HandPinky1'),
-      wide = i1 !== undefined && i4 !== undefined ? len(sub(an.bones[i1].p, an.bones[i4].p)) * 0.6 : 0.04
-    return { frame: basis(rot(back, d), rot(back, [0, -1, 0])), long: len(d), thick, wide: clamp(wide, 0.03, 0.07) }
-  }
-  const made: Build = {
-    neck,
-    front,
-    rear,
-    half,
-    throat: [front[rowAt(ty)], ty, 0],
-    brow: [Math.max(front[rowAt(by)], front[rowAt(by - 0.02)], front[rowAt(by + 0.02)]), by, 0],
-    girth,
-    fore,
-    palms: SIDES.map(palm),
-    crown,
-  }
-  KNOWN.set(an, made)
-  return made
-}
-
-class Body extends Poser {
-  declare m: Build
-  constructor(t: Touch) {
-    super(t)
-    this.m = buildOf(recorded(t.h))
-  }
-  spot(i: number, rest: number[]): Vec3 {
-    return this.on(i, add(this.m.neck, rest))
-  }
-}
-const draft = (h: RecordedMember, plan: TakePlan, t: number) => new Body(sketch(h, plan, t).t)
-
-const hold = (h: Palm, dir: number[], palm: number[]): Quat => qmul(basis(dir, palm), qinv(h.frame))
-const inHand = (h: Palm, q: Quat, v: number[]): Vec3 => rot(qmul(q, h.frame), v)
-const pad = (h: Palm, q: Quat, along = 0.75): Vec3 => inHand(h, q, [h.long * along, h.thick, 0])
-
-interface Zone {
-  from: number
-  to: number
-  wide: number
-  o: Vec3
-  inv: Quat
-}
-function zones(b: Body): Zone[] {
-  const cut = b.m.throat[1] + 0.03,
-    list: [string, number, number, number][] = [
-      ['spine', LOW, -0.24, 0.3],
-      ['chest', -0.24, -0.06, 0.3],
-      ['neck', -0.06, cut, 0.1],
-      ['head', cut, b.m.crown, 0.12],
-    ]
-  return list.map(([n, from, to, wide]) => {
-    const i = b.j(n),
-      inv = qinv(b.q[i])
-    return { from, to, wide, inv, o: sub(sub(b.an.bones[i].p, b.m.neck), rot(inv, b.p[i])) }
-  })
-}
-function room(m: Build, z: Zone[], p: Vec3): number {
-  let best = 1
-  for (const { from, to, wide, o, inv } of z) {
-    const r = add(o, rot(inv, p))
-    if (r[1] < from - 0.1 || r[1] > to + 0.1) continue
-    const k1 = rowAt(Math.min(to, r[1] + 0.09))
-    for (let k = rowAt(Math.max(from, r[1] - 0.09)); k <= k1; k++) {
-      const y = rowY(k)
-      if (y < from || y >= to) continue
-      const cx = (m.front[k] + m.rear[k]) / 2,
-        rx = Math.max(0.02, (m.front[k] - m.rear[k]) / 2),
-        rz = Math.min(m.half[k], wide),
-        dx = r[0] - cx,
-        e = Math.hypot(dx / rx, r[2] / rz),
-        l = Math.hypot(dx, r[2]),
-        side = e < 1e-4 ? -Math.min(rx, rz) : l - l / e,
-        dy = Math.max(0, Math.abs(r[1] - y) - STEP / 2)
-      best = Math.min(best, dy > 0 ? Math.hypot(Math.max(0, side), dy) : side)
-    }
-  }
-  return best
-}
-
-interface Frame {
-  f: Vec3
-  s: Vec3
-}
-const frameOf = (f: Vec3): Frame => ({ f, s: [-f[2], 0, f[0]] })
-const dirIn = (w: Frame, f: number, u: number, s: number): Vec3 => [w.f[0] * f + w.s[0] * s, u, w.f[2] * f + w.s[2] * s]
-const heading = (f: Vec3) => Math.atan2(f[2], f[0]) / RAD
-const into = (w: Frame, v: Vec3): Vec3 => rot(qy(-heading(w.f) * RAD), v)
-const faceTo = (f: Vec3, pitch = 0, roll = 0): Quat => {
-  const x = unit(mad(f, UP, Math.tan(pitch))),
-    y = across(UP, x)
-  return qmul(spin(x, roll), qbasis(x, y, cross(x, y)))
-}
+import type { Build, Frame, Palm, Zone } from './furnace_body.ts'
+import { Touch, across, spin, full, soften, elbow } from './touch.ts'
+import { UP, Body, buildOf, draft, zones, room, rowAt, hold, inHand, pad, scale, flat } from './furnace_body.ts'
+import { frameOf, dirIn, heading, into, faceTo } from './furnace_body.ts'
+import { BEAT, heave, knockAt } from './furnace_beat.ts'
+import { alive, clench, daze, kickAt, mood, opened, trunk } from './furnace_acts.ts'
+import type { Mood } from './furnace_acts.ts'
+import { aside, otherSide, reflected } from './furnace_mirror.ts'
+import { add, sub, mad, mix3, dot, cross, len, unit, clamp, lerp, smooth } from '../math.ts'
+import { rot, qmul, qinv, nlerp, qy, Q0 } from '../math.ts'
 
 const moved = (x: Stance, d: Vec3): Stance => ({ ...x, at: add(x.at, d), toe: add(x.toe, d) })
-export function heave(t: number): number {
-  const u = clamp((t - BEAT.grab - 2) / (BEAT.top - BEAT.grab - 2)),
-    v = 1 - (1 - u) ** 1.5,
-    rise = lerp(smoother(u), v * v * (3 - 2 * v), 0.6),
-    after = clamp((t - BEAT.top + 6) / 18)
-  return rise - 0.08 * (0.5 - 0.5 * Math.cos(after * Math.PI))
-}
-
-interface Knock {
-  draw: number
-  hit: number
-  back: number
-}
-export function knockAt(t: number): Knock {
-  const d = t - BEAT.knock,
-    go = clamp((d + 6) / 6),
-    out = clamp((d - 1) / 15)
-  return {
-    draw: smooth(-32, -11, d) * (1 - smooth(-7, 0, d)),
-    hit: d < 0 ? go * go : (1 - out) ** 2.2,
-    back: d < 0 ? 0 : Math.exp(-d / 8) * Math.sin((d / 20) * Math.PI * 2),
-  }
-}
-export function rock(t: number): number {
-  const d = t - BEAT.knock - 1,
-    e = t - (BEAT.burst - 30),
-    hit = d > 0 ? 0.02 * Math.exp(-d / 9) * (0.6 + 0.4 * Math.cos(d * 0.5)) * smooth(0, 3, d) * smooth(40, 25, d) : 0,
-    hum = e > 0 && t < BEAT.burst ? 0.004 * smooth(0, 30, e) * Math.sin(e * 2.3) : 0
-  return hit + hum
-}
 
 interface Grip {
   at: Vec3
@@ -330,12 +26,14 @@ interface Hold {
   to: Vec3
   a: Stance[]
   pole: Vec3
+  way: number
 }
 interface Staging {
   a: TakePlan
   b: TakePlan
   fix(A: Touch, B: Touch, t: number): void
   mid: Vec3
+  span: [low: number, high: number]
   pivot: Vec3
 }
 
@@ -380,46 +78,6 @@ const still = (t: number, f: number): Span[] => [
   [t + 400, f],
 ]
 
-interface Mood {
-  k: number
-  lean: number
-  chin: number
-  sway: number
-  twist: number
-}
-const CHAIN: [string, number][] = [
-  ['root', 0.5],
-  ['waist', 0.7],
-  ['spine', 0.85],
-  ['chest', 1],
-]
-function trunk(b: Body, w: Frame, o: Mood) {
-  if (o.k <= 0) return
-  const face = scale(w.f, -1),
-    neck = b.j('neck'),
-    head = b.j('head')
-  for (const [n, f] of CHAIN) {
-    const i = b.j(n)
-    b.set(i, nlerp(b.q[i], qmul(qy(o.twist * f), faceTo(face, o.lean * f, o.sway)), 0.85 * o.k))
-  }
-  b.set(neck, nlerp(b.q[neck], faceTo(face, o.lean + o.chin * 0.4, o.sway * 0.5), o.k))
-  b.set(head, nlerp(b.q[head], qmul(qy(o.twist * 1.5), faceTo(face, o.lean + o.chin, o.sway)), 0.92 * o.k))
-}
-
-const alive = (t: number) => 1 - smooth(116, 158, t)
-function mood(t: number): Mood {
-  const live = alive(t) * smooth(BEAT.grab, BEAT.grab + 20, t),
-    ph = t * 0.21,
-    swing = t < BEAT.pour ? -0.06 * Math.sin(clamp((t - BEAT.grab - 6) / 40) * Math.PI) : 0
-  return {
-    k: smooth(BEAT.grab - 8, BEAT.grab + 4, t),
-    lean: 0.08 + swing + 0.02 * Math.sin(ph * 0.7) * live,
-    chin: 0.3,
-    sway: 0.05 * Math.sin(ph * 0.53 + 1) * live + 0.03,
-    twist: 0.1 * Math.sin(ph * 0.61) * live,
-  }
-}
-
 interface Push {
   rise: number
   shrug: number
@@ -447,7 +105,7 @@ function dangle(b: Body, w: Frame, t: number, tuck: number, free = 1, st: Stance
     const l = b.legs[s],
       L = full(l),
       out = s ? -1 : 1,
-      kick = Math.sin(t * 0.22 + s * Math.PI) * live,
+      kick = kickAt(t, s) * live,
       hip = b.p[l.a],
       pull = (0.5 - 0.5 * kick) * live,
       fwd = 0.1 + 0.08 * kick + (s ? 0.04 : 0) + tuck * 0.6,
@@ -545,12 +203,12 @@ function foreRoom(b: Body, z: Zone[], a: Build, e: Vec3, w: Vec3): number {
   return least
 }
 
-function flung(b: Body, w: Frame, s: number): Grip {
+function flung(b: Body, w: Frame, s: number, high = s > 0): Grip {
   const l = b.arms[s],
     h = b.m.palms[s],
     out = s ? -1 : 1,
     L = full(l)
-  return s
+  return high
     ? {
         at: add(b.p[l.a], dirIn(w, -0.45 * L, -0.3 * L, out * 0.4 * L)),
         q: hold(h, dirIn(w, -0.6, 0.7, out * 0.3), dirIn(w, -0.6, -0.5, -out * 0.4)),
@@ -578,7 +236,7 @@ function clutch(b: Body, a: Body, w: Frame, k: number, loose: number) {
       n = unit(mad(scale(side, out), over, s ? -0.45 : -0.2)),
       q = hold(h, unit(mad(across(over, n), u, 0.3)), scale(n, -1)),
       to = sub(mad(mix3(e, c, along), n, r), pad(h, q)),
-      end = flung(b, w, s),
+      end = flung(b, w, s, !s),
       arc = scale(dirIn(w, -0.04, -0.08, out * 0.16), Math.sin(loose * Math.PI))
     b.blend(l.a, k, () => {
       b.reach(l, add(mix3(to, end.at, loose), arc), wing(w, s), nlerp(q, end.q, loose), 0.5, 0.05)
@@ -588,7 +246,6 @@ function clutch(b: Body, a: Body, w: Frame, k: number, loose: number) {
 }
 
 const TURN = 30,
-  OPEN = 10,
   ASIDE = -0.14,
   POLES = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6]
 
@@ -648,7 +305,8 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     neckB = B.anim.rig.ix.get('neck') ?? 0,
     throat = (b: Body) => b.spot(neckB, mb.throat),
     w0 = frameOf([1, 0, 0]),
-    w1 = frameOf([0, 0, -1])
+    w1 = frameOf([0, 0, 1]),
+    fall = aside(stream)
 
   const hung = (w: Frame, t: number, pic: number) => {
     const b = draft(B, one(0, 'v_strangle', still(0, pic), [0, 0, heading(w.f) + 180]), 0)
@@ -669,7 +327,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     a.stand(st)
     return a
   }
-  const aPlan = one(BEAT.up, 'a_choke', CHOKE, [0, 0, OPEN]),
+  const aPlan = one(BEAT.up, 'a_choke', CHOKE, [0, 0, 0]),
     bPlan = (at: number[]) => one(BEAT.up, 'v_strangle', HELD, at),
     feetA = draft(A, aPlan, BEAT.up).stance(),
     highest = (a: Body) => a.p[arm.a][1] + long * 0.68 - off0[1],
@@ -689,7 +347,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     b.t.shift(sub(p, throat(b)))
     let need = 0
     for (const dt of [0, 7, 14, 21]) {
-      dangle(b, w, t + dt, push.tuck)
+      dangle(b, opened(w, mood(t).open), t + dt, push.tuck)
       need = Math.max(need, 0.04 - gapOf(a, b, w))
     }
     const q = mad(p, w.f, need),
@@ -717,16 +375,16 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
   }
   const shiftB: Vec3 = [from[0] - t0[0], 0, from[2] - t0[2]],
     feetB = feet0.map((x) => moved(x, shiftB)),
-    start: Vec3 = [r0[0] + shiftB[0], r0[1] - 0.01, r0[2] + shiftB[2]]
-  const lift: Hold = { w: w0, from, to, a: feetA, pole: UP }
+    start: Vec3 = [r0[0] + shiftB[0] - 0.07, r0[1] - 0.05, r0[2] + shiftB[2]]
+  const lift: Hold = { w: w0, from, to, a: feetA, pole: UP, way: 0 }
 
   const cPlan = (at: number[]) => one(BEAT.pour, 'a_choke', CARRY, at),
     c00 = cPlan([0, 0, heading(w1.f) + TURN]),
     c0 = posed(c00, w1, 130, draft(A, c00, BEAT.pour).stance()),
     rel = place(c0, w1, 104, 270, Math.min(Math.max(to[1], hang + 0.45), 1.9), 0.92),
-    goal: Vec3 = [stream[0] - crown[0], rel[1], stream[2] - crown[2]],
+    goal: Vec3 = [fall[0] - crown[0], rel[1], fall[2] - crown[2]],
     cAt = [goal[0] - rel[0], goal[2] - rel[2], heading(w1.f) + TURN],
-    carry: Hold = { w: w1, from: goal, to: goal, a: draft(A, cPlan(cAt), BEAT.pour).stance(), pole: UP }
+    carry: Hold = { w: w1, from: goal, to: goal, a: draft(A, cPlan(cAt), BEAT.pour).stance(), pole: UP, way: 0 }
 
   const path = (hd: Hold, t: number): Vec3 => {
     const first = t < BEAT.pour,
@@ -745,6 +403,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     )
   }
   const seat = (a: Body, b: Body, hd: Hold, t: number): Grip => {
+    if (hd === lift) daze(b, hd.w, t)
     trunk(b, hd.w, mood(t))
     b.t.shift(sub(path(hd, t), throat(b)))
     const g = gripOn(b, grip),
@@ -781,7 +440,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
       score += Math.min(0.02, worst) * 40
       if (hd === lift) {
         const turn = Math.abs(swingOf(g0, add(from, off), pole))
-        score -= 0.15 * turn + 3 * smooth(1.8, 2.6, turn)
+        score -= 0.15 * turn + 3 * smooth(2, 2.7, turn)
       }
       if (score > best) {
         best = score
@@ -795,6 +454,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     [BEAT.grab + 24, 240],
     [BEAT.top, 250],
   ])
+  lift.way = swingOf(posed(aPlan, w0, BEAT.up + 2, feetA), add(from, off), lift.pole)
   choose(carry, cPlan(cAt), [
     [110, 268],
     [170, STILL],
@@ -809,7 +469,7 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
     if (first)
       dangle(
         b,
-        w,
+        opened(w, mood(t).open),
         t,
         push.tuck,
         smooth(BEAT.grab + 6, BEAT.grab + 32, t),
@@ -818,15 +478,16 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
       )
     else dangle(b, w, t, push.tuck + 0.06)
     const k = first ? smooth(BEAT.up, BEAT.grab, t) : 1
-    a.glide(arm, g.at, hd.pole, g.q, k, dirIn(w, -0.08, -0.04, 0))
+    a.glide(arm, g.at, hd.pole, g.q, k, dirIn(w, -0.08, -0.04, 0), hd.way)
     a.curl(1, lerp(0.2, 0.6, smooth(BEAT.grab - 4, BEAT.grab + 5, t)), k)
     clutch(b, a, w, first ? smooth(BEAT.grab - 2, BEAT.grab + 16, t) : 1, smooth(122, 152, t))
+    clench(a, w, t)
     a.t.look(b.p[b.j('head')], 0.7, 45)
   }
 
   const sPlan = one(BEAT.back, 'v_strangle', still(BEAT.back, STILL), [0, 0, 180]),
     cast = draft(B, sPlan, BEAT.back),
-    castMood: Mood = { k: 1, lean: -0.06, chin: 0.1, sway: 0.05, twist: -0.1 }
+    castMood: Mood = { k: 1, lean: -0.06, chin: 0.1, sway: 0.05, twist: -0.1, open: 0, gaze: 0 }
   trunk(cast, w0, castMood)
   const castFeet: Stance[] = [0, 1].map((s) => {
       const l = cast.legs[s],
@@ -912,20 +573,27 @@ export function staging(A: RecordedMember, B: RecordedMember, stream: Vec3, mark
   }
 
   return {
-    a: [...aPlan, ...cPlan(cAt), ...jPlan(jAt)],
-    b: [...bPlan([shiftB[0], shiftB[2], 180]), ...one(BEAT.pour, 'v_strangle', BURN, [goal[0], goal[2], 90]), ...sPlan],
-    mid: [(to[0] + g1.p[0][0]) / 2 + 0.05, to[1], to[2] * 0.6],
+    a: [...reflected([...aPlan, ...cPlan(cAt)]), ...jPlan(jAt)],
+    b: [
+      ...reflected([
+        ...bPlan([shiftB[0], shiftB[2], 180]),
+        ...one(BEAT.pour, 'v_strangle', BURN, [goal[0], goal[2], heading(w1.f) + 180]),
+      ]),
+      ...sPlan,
+    ],
+    mid: [(to[0] + g1.p[0][0]) / 2 + 0.05, to[1], -to[2] * 0.6],
+    span: [to[1] - hang, to[1] + mb.crown - mb.throat[1]],
     pivot: [base[0], 0, base[2]],
     fix(ta, tb, t) {
       if (t < BEAT.up) return
       const a = new Body(ta),
         b = new Body(tb)
-      if (t < BEAT.pour) carryOn(a, b, lift, t)
-      else if (t < BEAT.back) carryOn(a, b, carry, t)
-      else {
-        statue(b, move)
-        if (t < BEAT.roar) knock(a, t)
+      if (t < BEAT.back) {
+        otherSide([ta, tb], () => carryOn(a, b, t < BEAT.pour ? lift : carry, t))
+        return
       }
+      statue(b, move)
+      if (t < BEAT.roar) knock(a, t)
     },
   }
 }

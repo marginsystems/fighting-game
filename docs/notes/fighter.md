@@ -1042,8 +1042,17 @@ The fighter loads the skeleton through `Xray.preload`. The world no longer start
 ## src/fighter/actor/grok-look.ts
 
 - `GROK_LOOK`: Grok is a machine. His whole body is one `metal` part, so he has no skin, eyes or hair and takes no wounds. His atlas is 2048 wide on computers (`size`), phones keep 1024. The top sixteenth of the atlas is reserved: the head orb, the chest core and the ring around the head. `grokChapter` in `grok-shade.ts` lights his channels from `uOwn2`, which `src/view/seer.ts` fills. The glow map holds seams in the lower half of red, steady light in the upper half, learned marks in green and their order in blue. The alpha of the base colour carries the clear coat.
-- `gFace`: in a fight the camera sees his head from the side and often from behind, so the slit and the ring around the head turn to face the viewer. The ring is stored shrunk to stay under the height of the mesh and is left out of the shadow maps.
+- `gFace`: in a fight the camera sees his head from the side and often from behind, so the slit and the ring around the head turn to face the viewer. The ring is stored shrunk to stay under the height of the mesh, because the loader scales the body by it, and is left out of the far shadow map.
+- `gArmAt`: shoulder, elbow, wrist and knuckles of both arms with their bones. Where an arm comes within 5 cm of the ring, that piece of the ring sinks into the orb instead of cutting through the arm.
 
 ## src/fighter/actor/grok-rigid.ts
 
-- `steady`: Grok's plates are rigid. Muscles do not swell them and the twist helpers do not bend them. A plate may ride one helper whole: its vertices name the helper in the unused fourth skin slot (`PICKS`). His x-ray shows steel and brass, and cuts on him take no blood. For the same reason blows on him throw sparks only (`hullOf` in `src/fx/blows.ts`).
+- `steady`: Grok's plates are rigid. Muscles do not swell them and the twist helpers do not bend them. A plate may ride one helper whole: its vertices name the helper in the unused fourth skin slot (`PICKS`). His x-ray shows steel and brass, and cuts on him take no blood. The shaders of the x-ray are swapped as soon as it is built, so that they are ready before the first blow. For the same reason blows on him throw sparks only (`hullOf` in `src/fx/blows.ts`).
+
+## src/fighter/actor/grok-bones.ts
+
+- `machineOf`: Grok's inside, built from rams, drums, struts and cables. Each part takes the name of a bone and goes through the same fit, so it sits in the right place and breaks like a bone. `firm` skips the tucking into the skin, which would dent the parts. Green in the tint marks what glows.
+
+## src/fighter/actor/grok-ring.ts
+
+- `unfold`: gives the ring its full size once the body is loaded, so that echoes and castings show it too. `under` keeps the shrunk ring, because FURNACE measures the outline of the neck on it.

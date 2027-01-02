@@ -8,7 +8,9 @@ import type { RecordedMember } from '../src/fighter/cast.ts'
 import { Player } from '../src/anim/mocap/player.ts'
 import { Touch, soften } from '../src/cinema/touch.ts'
 import { TakeTrack } from '../src/cinema/takes.ts'
-import { BEAT, buildOf, heave, knockAt, rock, staging } from '../src/cinema/furnace_grip.ts'
+import { staging } from '../src/cinema/furnace_grip.ts'
+import { BEAT, heave, knockAt, rock } from '../src/cinema/furnace_beat.ts'
+import { buildOf } from '../src/cinema/furnace_body.ts'
 import { add, len, sub, qy } from '../src/math.ts'
 import { recordedActor } from './recorded-actor.ts'
 
@@ -184,8 +186,8 @@ for (const [ka, kb, deep] of [
     for (const t of [BEAT.top, 120, 180]) {
       go(t)
       const neck = throat(b, B),
-        hand = a.at('middle1R'),
-        wrist = a.at('handR'),
+        hand = a.at('middle1L'),
+        wrist = a.at('handL'),
         chest = b.at('chest')
       assert.ok(len(sub(hand, neck)) < 0.12, `hand ${len(sub(hand, neck))} from the throat at ${t}`)
       assert.ok(Math.min(...low(B)) > 0.12, `feet ${Math.min(...low(B))} up at ${t}`)
@@ -194,8 +196,8 @@ for (const [ka, kb, deep] of [
       assert.ok(len(sub(a.at('root'), b.at('root'))) > 0.35)
       if (t < 122)
         for (const s of 'LR') {
-          const d = sub(wrist, a.at('foreR')),
-            v = sub(b.at('middle1' + s), a.at('foreR')),
+          const d = sub(wrist, a.at('foreL')),
+            v = sub(b.at('middle1' + s), a.at('foreL')),
             u = Math.min(1, Math.max(0, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / len(d) ** 2)),
             off = len(sub(v, [d[0] * u, d[1] * u, d[2] * u]))
           assert.ok(off > 0.03 && off < 0.14, `hand ${s} is ${off} from the forearm`)

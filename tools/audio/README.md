@@ -11,6 +11,7 @@ python crowd.py && python scenes.py                                        the w
 python check.py hits --like --sheet work/hits.png                          numbers, how much takes differ, pictures
 python pack.py                                                             public/audio/*.webm and bank.json
 python shrine.py                                                           the Shrine: place_shrine*.webm and shrine.json, read on top of bank.json
+python grok.py                                                             the announcer's lines for Grok: voice_grok1.webm, added to bank.json
 python sources.py > ../../public/audio/CREDITS.md                          who recorded what
 node render.ts work/match.wav --seed 1 --seconds 60                       a demo match as a file, in step with the pictures
 python mixcheck.py work/match.wav                                          loudness and peaks of the mix, also as a small speaker plays it

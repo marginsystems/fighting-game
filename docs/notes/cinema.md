@@ -172,18 +172,34 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/cinema/furnace_grip.ts
 
 - How the one who lifts and the one who is lifted touch in FURNACE. Everything follows from the frame alone, so a skipped or warmed scene shows the same picture. Before, the neck hung on the hand of `a_choke`, whose forearm stands upright over the elbow: the arm went 20 to 26 cm through the chest, the hands let go in one frame at 128, and the casting stood 3 to 10 cm in the floor.
-- `buildOf`: the outline of a body in slices of 15 mm about the neck, read once from its surface without hair. A body without a surface gets the sizes of apart.ts
-- `throatOf`: the deepest place between chest and chin. It lies 5 to 10 cm in front of the joint of the neck
-- `heave`: how far up, 0 to 1. Slow at first, highest at 84, then it sags a little
-- `knockAt`: draw: the wind-up. hit: six frames out, faster and faster, one frame on the face, then back. back: what swings on
-- `rock`: radians the casting leans away after the knock, and its hum before it bursts
-- `trunk`: `v_strangle` was performed standing and sways 30 cm. Hung by the neck, the body keeps 15 % of that and the chin goes up to make room for the hand
 - `dangle`: heels come up first, the toes leave the floor upward before the feet swing in under the hips. The knees stay a little bent and kick in turn, so that the floor shows under the feet
 - `fit`: the hand cups the throat from the front, a little from the side, thumb up. Of several turns the one is taken that lets the palm lie closest while the wrist stays off the chest. A broad hand on a thin neck sits lower and further round
 - `clutch`: each hand on its own side of the forearm, one at the wrist and one further down. They let go between 122 and 152 into the pose the casting keeps
-- `staging`: worked out once for the pair. He is turned 10 degrees toward her in the lift (`OPEN`), so that the camera sees his side and the arm, and 30 degrees under the stream. She hangs where his arm is 90 % stretched and their legs stay 4 cm apart, feet 40 to 50 cm over the floor. Where his arm is too short for a tall one he stands straighter, lifts the shoulder and her knees bend
-- `staging.choose`: the elbow points where the forearm stays furthest out of her chest. In the lift it must not swing half a turn on the way there, or it would flip to the other side
+- `staging`: worked out once for the pair. He lifts with the arm away from the camera (see furnace_mirror.ts), so that his chest and the hand on her throat are seen. Across all 24 pairs from both sides the forearm goes 1.8 cm into the chest at most and the feet hang 40 to 48 cm over the floor. She hangs where his arm is 90 % stretched and their legs stay 4 cm apart, feet 40 to 50 cm over the floor. Where his arm is too short for a tall one he stands straighter, lifts the shoulder and her knees bend
+- `staging.choose`: the elbow points where the forearm stays furthest out of her chest. In the lift it must not swing half a turn on the way there, or it would flip to the other side. `way` keeps the direction of that swing for the whole lift (`Poser.glide`): near half a turn its sign changed from one frame to the next
 - `staging.statue`: both soles flat. A tall casting crouches a little, so that the fist need not go steeply up
+
+## src/cinema/furnace_body.ts
+
+- `buildOf`: the outline of a body in slices of 15 mm about the neck, read once from its surface without hair. A body without a surface gets the sizes of apart.ts
+- `throatOf`: the deepest place between chest and chin. It lies 5 to 10 cm in front of the joint of the neck
+
+## src/cinema/furnace_beat.ts
+
+- `heave`: how far up, 0 to 1. Slow at first, highest at 84, then it sags a little
+- `knockAt`: draw: the wind-up. hit: six frames out, faster and faster, one frame on the face, then back. back: what swings on
+- `rock`: radians the casting leans away after the knock, and its hum before it bursts
+
+## src/cinema/furnace_acts.ts
+
+- `trunk`: `v_strangle` was performed standing and sways 30 cm. Hung by the neck, the body keeps 15 % of that and the chin goes up to make room for the hand
+- `mood`: in the lift she turns 18 degrees toward the camera and her face with her. Her struggle and her kicks (`kickAt`) never repeat exactly
+- `daze`: before the grab her head hangs and her arms dangle
+- `clench`: the free arm of the one who lifts is a fist at the hip
+
+## src/cinema/furnace_mirror.ts
+
+- `otherSide`: the right arm of `a_choke` is the one next to the camera and hid the grip. The lift is played with mirrored takes, solved in the mirror and mirrored back, so the far arm lifts and both fighters keep their sides of the screen. Bones without a partner on the other side, such as a weapon, keep their own turn against their parent.
 
 ## src/cinema/gears.ts
 
@@ -386,7 +402,7 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `gears.each`: right at the wheels the air is clear, or he would hang there like a ghost
 - `furnace`: FURNACE. He lifts her by the throat into the falling steel. What he sets down is a casting; he knocks on it once
 - `furnace.fix`: both bodies are posed by furnace_grip.ts. She hangs 12 cm in front of the middle of the stream: the rim of the mould below is 0.72 m high and 0.66 m wide, so her legs would sink deeper into it any further in
-- `furnace.shots`: the lift is framed from just over the floor to over her head, inside the black bars, so that her feet are seen leaving the floor
+- `furnace.shots`: the lift is framed from just over the floor to over her head, inside the black bars, so that her feet are seen leaving the floor. The camera holds at the grab and then closes in on the span from her soles to her crown
 - `furnace.each`: after the knock the whole casting rocks about its feet. Its pieces move as one, so that the cuts stay where they are on it
 - `furnace.each.U`: tongues of steel run ahead of the front, what is under them still burns
 - `furnace.each`: whole until the new pose stands, then ready to break
@@ -586,6 +602,18 @@ The registry points at `recorded_cuts.ts`, `recorded_gears.ts`, `recorded_furnac
 - `fx`: `quietFx` replaces every effect while a scene is rehearsed or skipped, so each call on `foresight.horizon` is optional.
 - `own`: a pack without the `g_rite_*` takes falls back to Grok's stance and idle.
 - `OWNER`: `horizon` belongs to `grok` and not to his style `mako`, so `available` asks for his recorded body and `warm` rehearses it from his side.
+
+## src/cinema/against_mage.ts
+
+- `facesMage`: Dawn Mage moves on a rig of her own, so scenes for two are off while she is in the ring. EVENT HORIZON is the exception, because in it nobody touches the loser. It asks for the recorded Grok and for her, on either side.
+- `allowed`: `win_grok` only after EVENT HORIZON, where she is gone. After any other end she lies in the ring and the plain win shot stays.
+- `standIn`: what a scene may ask of her body. Faces, muscles and the look inside belong to the other bodies and are left out.
+
+## src/cinema/horizon_mage.ts
+
+- `mageTrack`: her part of EVENT HORIZON in keys of her own rig: dazed on the floor, pulled up with the arms wide, then her own reactions from `ranger/reactions.ts`, one for each of the six blows. Place, lean, legs and arms in the air come from `horizon_beats.ts`, the same for everybody.
+- `mageTurn`: she turns as a whole between the third and the fourth blow. `open` keeps her chest 30 degrees toward the camera while she is struck from the front or from behind.
+- `horizon` starts with `anim.cut()` for her: the boxer in `ranger/ranger.ts` melts out of her stance over 11 steps and would slide her 2.8 m across the floor.
 
 ## src/cinema/horizon_beats.ts
 

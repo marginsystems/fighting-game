@@ -25,6 +25,7 @@ import { createBoxes } from './training.ts'
 import { createFlow, FINGER } from './flow.ts'
 import { createArenas } from './arenas.ts'
 import { createCinema } from '../cinema/index.ts'
+import { facesMage } from '../cinema/against_mage.ts'
 import { CINEMA, CINEMA_RECORDED, FIGHTERS, FREE_RULES } from '../sim/moves.ts'
 import { playWith } from '../sim/frames.ts'
 import { near } from './roam.ts'
@@ -227,7 +228,7 @@ export function createGame({
       const own = (o.free ?? game.free) ? FREE_RULES : {}
       playWith(own)
       m = new Match(game.pair[0], game.pair[1], wire, {
-        scenes: world.mocap === true ? CINEMA_RECORDED : CINEMA,
+        scenes: world.mocap === true || facesMage(world.cast) ? CINEMA_RECORDED : CINEMA,
         ...own,
         ...o.rules,
       })

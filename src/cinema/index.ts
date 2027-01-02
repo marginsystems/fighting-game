@@ -18,6 +18,7 @@ import type {
 import type { Running, Flash, Fallen } from './runner.ts'
 import type { Post } from '../view/post.ts'
 import { install, hush, fitsCast } from './runner.ts'
+import { allowed, facesMage, standIn } from './against_mage.ts'
 import { opener } from './opener.ts'
 import { Lesson } from './lesson.ts'
 export { quietFx } from './runner.ts'
@@ -141,7 +142,9 @@ export function createCinema({
     u = world.post?.u,
     black = new THREE.MeshBasicMaterial({ name: 'ink', color: 0x000000, side: THREE.DoubleSide }),
     paper = new THREE.Color(1, 1, 1),
-    scenesList = (): SceneList => customList ?? (world.mocap ? RECORDED.SCENES : SCENES),
+    filmed = () => world.mocap || facesMage(cast),
+    real = (h: Touch['h']) => world.mocap || h.mocap === true,
+    scenesList = (): SceneList => customList ?? (filmed() ? RECORDED.SCENES : SCENES),
     flashList = (): FlashList => customFlashes ?? (world.mocap ? RECORDED.FLASH : FLASH),
     planTable = (): ScenePlans => customTable ?? (world.mocap ? CINEMA_RECORDED : CINEMA)
   let lie: Fallen | null = null,
@@ -239,7 +242,8 @@ export function createCinema({
 
   function available(id: string, m: Match | null) {
     const list = scenesList()
-    if (world.hasMage || !fitsCast(cast) || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
+    if (facesMage(cast) ? !allowed(id, m) : world.hasMage || !fitsCast(cast)) return false
+    if (!Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
     if (
       (id.endsWith('_grok') || RECORDED.OWNER[id] === 'grok') &&
       !cast.some((h) => h.mocap && 'id' in h && h.id === 'grok')
@@ -261,8 +265,9 @@ export function createCinema({
       o = m.f[1 - side],
       F = face ?? (Math.sign(o.x - f.x) || f.face),
       X = x ?? f.x,
-      A = new Touch(cast[side], world.mocap ? 0 : X, F, 1),
-      B = new Touch(cast[1 - side], world.mocap ? 0 : X, F, world.mocap ? 1 : -1),
+      whole = real(cast[1 - side]),
+      A = new Touch(cast[side], real(cast[side]) ? 0 : X, F, 1),
+      B = new Touch(cast[1 - side], whole ? 0 : X, F, whole ? 1 : -1),
       hull = hullOf(B.h)
     const w = (p: number[]): Vec3 => [s.x + s.face * p[0], p[1], p[2]],
       way = (d: number[]): Vec3 => [s.face * d[0], d[1], d[2]]
@@ -295,8 +300,7 @@ export function createCinema({
       p: (q, bone, off) => (q === 'a' ? A : B).at(bone, off),
       body: (q) => {
         const h = (q === 'a' ? A : B).h
-        if (h.tape) throw new Error('A mage cannot act in a two-person scene')
-        return h.body
+        return h.tape ? standIn(h) : h.body
       },
       cue: (name, x = 0.6, more) => events.send('cue', { name, x: s.x + s.face * x, ...more }),
       mood,
@@ -368,7 +372,7 @@ export function createCinema({
       playing.moveAt = d.move ?? d.shots[1]?.[0] ?? 0
       playing.from = playing.x
     }
-    if (own && !world.mocap) {
+    if (own && !filmed()) {
       if (d.near !== undefined) playing.off = playing.gap - d.near
       playing.moveAt = d.shots[1]?.[0] ?? 0
       playing.room = d.room
@@ -383,7 +387,7 @@ export function createCinema({
     cinema.own = own
     playing.open = !own && d.opens && world.mocap && m.stop > 0 ? opener(playing, m, d.opens) : null
     if (!playing.open) playing.film()
-    if (d.mood) mood(d.mood, d.deep ?? (world.mocap ? 0.5 : 1))
+    if (d.mood) mood(d.mood, d.deep ?? (filmed() ? 0.5 : 1))
     scene.body('a').act?.stay?.('focus')
     scene.body('b').act?.stay?.('pain', 0.7)
     d.start?.(s)
@@ -482,7 +486,7 @@ export function createCinema({
   }
 
   function film(s: Scene, { eye, at }: Lens, k: number) {
-    if (!world.mocap || !(k > 0) || !world.fx.lamp) return
+    if (!filmed() || !(k > 0) || !world.fx.lamp) return
     const x = eye[0] - at[0],
       z = eye[2] - at[2],
       l = Math.hypot(x, eye[1] - at[1], z),
@@ -529,14 +533,14 @@ export function createCinema({
             x: s.x,
             y: 0,
             slide: true,
-            ...(world.mocap ? { face: s.face } : {}),
+            ...(real(cast[i]) ? { face: s.face } : cast[i].tape ? { face: -s.face } : {}),
           }
         : undefined,
     )
     o.by = s.side
     o.fix = (_, spots) => {
       for (const b of [s.A, s.B]) {
-        b.o = world.mocap ? 0 : s.face * s.x
+        b.o = real(b.h) ? 0 : s.face * s.x
         b.rig.open?.()
       }
       if (s.off) s.B.shift([s.off, 0, 0])

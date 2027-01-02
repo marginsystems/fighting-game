@@ -396,11 +396,12 @@ export function createBattle(
   function choice(m: Match) {
     safe(() => ui.finishers?.remaining?.((CHOOSE - m.p) / CHOOSE))
     const n = typedKeys(m),
-      best = n[1] > n[0] ? 1 : 0,
+      cards = offered(m),
+      best = cards.length > 1 && n[1] > n[0] ? 1 : 0,
       now = best + ' ' + n[best]
     if (now !== lit) {
       lit = now
-      safe(() => ui.finishers?.step?.(offered(m)[best].id, n[best]))
+      safe(() => ui.finishers?.step?.(cards[best].id, n[best]))
     }
   }
   const offer = (m: Match, restore = false) => {

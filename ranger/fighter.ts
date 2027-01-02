@@ -32,7 +32,7 @@ interface DawnBody extends Pick<MageRig, 'group' | 'where' | 'put' | 'land' | 'm
   dispose(): void
 }
 export type Dawn = MageRig['actor'] &
-  Pick<MageRig, 'balls' | 'tape'> & {
+  Pick<MageRig, 'balls' | 'tape' | 'rest'> & {
     body: DawnBody
     strikes(f: Fighter): string[]
     ghost(): MageRig['ghost']
@@ -214,6 +214,7 @@ export async function createDawn(
     bone: where,
     balls: rig.balls,
     tape: rig.tape,
+    rest: rig.rest,
     strikes: (f: Fighter) => strikes(f, f.def?.motion ? actor.anim.clips[f.def.motion] : undefined),
     ghost: () => rig.ghost,
     raise,

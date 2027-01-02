@@ -351,7 +351,7 @@ export class Poser {
     }
     this.set(l.c, keep)
   }
-  glide(l: Limb, to: Vec3, pole: Vec3, q: Quat, k: number, arc: Vec3 = [0, 0, 0]): void {
+  glide(l: Limb, to: Vec3, pole: Vec3, q: Quat, k: number, arc: Vec3 = [0, 0, 0], way = 0): void {
     if (k <= 0) return
     if (k >= 1) return this.reach(l, to, pole, q, 0.5)
     const now = this.p[l.c],
@@ -359,8 +359,9 @@ export class Poser {
       u = unit(sub(goal, this.p[l.a])),
       own = across(mad(sub(this.p[l.b], mix3(this.p[l.a], now, 0.5)), unit(pole), 0.03), u),
       want = across(pole, u),
-      a = Math.atan2(dot(cross(own, want), u), dot(own, want))
-    this.reach(l, goal, rot(spin(u, a * k), own), nlerp(this.q[l.c], q, k), 0.5 * k)
+      a = Math.atan2(dot(cross(own, want), u), dot(own, want)),
+      turn = a + Math.PI * 2 * Math.round((way - a) / (Math.PI * 2))
+    this.reach(l, goal, rot(spin(u, turn * k), own), nlerp(this.q[l.c], q, k), 0.5 * k)
   }
   blend(top: number, k: number, pose: () => void): void {
     if (k <= 0) return

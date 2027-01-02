@@ -21,19 +21,27 @@ const servo = (db: number, rate: number, last: number, glide: number): Hum => ({
   high: 350,
   low: 5000,
 })
-const crackle = (db: number, last: number): Hum => ({ name: 'sparks', db, rate: 1.1, last, fall: 0.15, high: 900 })
+const crackle = (db: number, last: number): Hum => ({
+  name: 'sparks',
+  db,
+  rate: 1.1,
+  last,
+  fall: 0.15,
+  high: 500,
+  low: 6500,
+})
 
 const HUMS: Record<string, Hum> = {
-  effort_light: servo(-3, 1.7, 0.3, 2.1),
-  effort_heavy: { ...servo(1, 1.3, 0.5, 1.9), also: { name: 'latch', db: -12, rate: 1.2, last: 0.25 } },
-  jump: servo(-2, 1.5, 0.4, 2.2),
-  pain_light: { ...crackle(4, 0.3), also: { name: 'steel', db: -10, rate: 0.8, last: 0.25 } },
-  pain_heavy: { ...crackle(7, 0.7), also: servo(0, 1.6, 0.8, 0.7) },
+  effort_light: servo(0, 1.7, 0.3, 2.1),
+  effort_heavy: { ...servo(3, 1.3, 0.5, 1.9), also: { name: 'latch', db: -12, rate: 1.2, last: 0.25 } },
+  jump: servo(1, 1.5, 0.4, 2.2),
+  pain_light: { ...crackle(1, 0.3), also: { name: 'steel', db: -10, rate: 0.8, last: 0.25 } },
+  pain_heavy: { ...crackle(4, 0.7), also: servo(0, 1.6, 0.8, 0.7) },
   land_hurt: { name: 'steel', db: -6, rate: 0.7, last: 0.25 },
-  ko: { ...servo(4, 1.5, 1.6, 0.35), fall: 0.6, also: crackle(6, 1.2) },
+  ko: { ...servo(3, 1.5, 1.6, 0.35), fall: 0.6, also: crackle(2, 1.2) },
   shout: { ...servo(3, 0.9, 1.2, 2.2), rise: 0.15, fall: 0.3 },
   win: { ...servo(2, 1.6, 1.2, 0.8), rise: 0.1, fall: 0.4, also: { name: 'latch', db: -8, rate: 0.9, last: 0.25 } },
-  breath: crackle(6, 0.6),
+  breath: crackle(-6, 0.6),
 }
 
 interface Hummed {
@@ -48,7 +56,8 @@ export function hum(M: Desk, kind: string, at: number, db: number, pan: number):
     near = 0.94 + M.r() * 0.12
   const play = ({ name, glide, ...o }: Hum) => {
     const rate = o.rate * near,
-      h = M.play(name, { ...o, at, db: o.db + db, rate, pan, group: 'voice' })
+      from = o.from && o.last < 1 ? o.from - 0.2 + M.r() * 1.4 : o.from,
+      h = M.play(name, { ...o, from, at, db: o.db + db, rate, pan, group: 'voice' })
     if (h && glide) h.src.playbackRate.setTargetAtTime(glide * near, at, o.last / rate / 2.5)
     return h
   }

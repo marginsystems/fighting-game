@@ -13,14 +13,38 @@ mat3 gFace(vec3 eye) {
   return mat3(rt, cross(fc, rt), fc);
 }`
 
-const VTOP = `varying vec3 vGEye; ${ORB}`
+const VTOP = `\n#ifndef CASTER
+varying vec3 vGEye;
+#endif
+${ORB}
+const ivec4 gArmAt[8] = ivec4[8](ivec4(-367, 14926, -2008, 8), ivec4(-450, 14946, -4575, 9), ivec4(-364, 14932, -7274, 10), ivec4(-340, 14840, -8520, 20), ivec4(-367, 14926, 2008, 32), ivec4(-450, 14946, 4575, 33), ivec4(-364, 14932, 7274, 34), ivec4(-340, 14840, 8520, 44)); const float gArmR[4] = float[4](.115, .060, .055, .050);`
 const VERT = `{ int gi = int(skinIndex.x + .5); vec4 gq = texelFetch(uPose, ivec2(gi, 0), 0); vec3 gt = texelFetch(uPose, ivec2(gi, 1), 0).xyz;
+  bool gr = uv.y < .0625 && uv.x > .125;
+  #ifndef CASTER
   vGEye = turn(vec4(-gq.xyz, gq.w), (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - gt);
-  if (uv.y < .0625 && uv.x > .125) {
+  #endif
+  if (gr) {
+    #ifdef CASTER
+    transformed = turn(gq, position) + gt;
+    #else
     mat3 gm = gFace(vGEye) * transpose(mat3(vec3(0.93969, 0.00000, -0.34202), vec3(0., 1., 0.), vec3(0.34202, 0.00000, 0.93969)));
-    transformed = turn(gq, gOrb + gm * (position - gOrb) / 0.6088) + gt; objectNormal = turn(gq, gm * normal);
+    transformed = turn(gq, gOrb + gm * (position - gOrb)) + gt; objectNormal = turn(gq, gm * normal);
+    #endif
+    vec3 go = turn(gq, gOrb) + gt, gv = transformed - go; float gd = 1.;
+    for (int s = 0; s < 2; s++) {
+      vec3 ga = vec3(0.);
+      for (int i = 0; i < 4; i++) {
+        int k = s * 4 + i; vec3 gb = turn(texelFetch(uPose, ivec2(gArmAt[k].w, 0), 0), vec3(gArmAt[k].xyz) * 1e-4) + texelFetch(uPose, ivec2(gArmAt[k].w, 1), 0).xyz;
+        if (i > 0) { vec3 d = gb - ga, w = transformed - ga; float h = clamp(dot(w, d) / max(dot(d, d), 1e-6), 0., 1.); gd = min(gd, length(w - d * h) - mix(gArmR[i - 1], gArmR[i], h)); }
+        ga = gb;
+      }
+    }
+    transformed = go + gv * mix(1., 0.0936 / max(length(gv), 1e-4), 1. - smoothstep(0., .05, gd));
   } }`
-const HIDE = `#ifdef CASTER\nif (uv.y < .0625 && uv.x > .125) transformed = vec3(0., -50., 0.);\n#endif\n`
+const HIDE = `\n#if defined(CASTER) && !defined(FLOOR)
+if (uv.y < .0625 && uv.x > .125) transformed = vec3(0., -50., 0.);
+#endif
+`
 
 const TOP = `varying vec3 vGEye; vec4 gGrok = vec4(0.); vec2 gCoat = vec2(0.); vec3 gVoid = vec3(0.); float gKind = 0.; ${ORB}
 const vec3 gCore = vec3(0.1220, 1.4050, 0.0000), gCoreN = vec3(0.9950, 0.0995, 0.0000); const float gCoreR = 0.0560;
@@ -122,8 +146,8 @@ const LIGHT = `{
 
 export const grokChapter = (family: Family): Chapter => ({
   ...family,
-  vtop: (kind) => family.vtop(kind) + (kind === 'metal' ? guard(VTOP) : ''),
-  vertex: (kind) => family.vertex(kind) + (kind === 'metal' ? guard(VERT) + HIDE : ''),
+  vtop: (kind) => family.vtop(kind) + (kind === 'metal' ? VTOP : ''),
+  vertex: (kind) => family.vertex(kind) + (kind === 'metal' ? VERT + HIDE : ''),
   top: (kind) => family.top(kind) + (kind === 'metal' ? guard(TOP) : ''),
   cut: (kind) => (kind === 'metal' ? '' : family.cut(kind)),
   hurt: (kind) => family.hurt(kind) + (kind === 'metal' ? SURFACE : ''),
@@ -133,3 +157,4 @@ export const grokChapter = (family: Family): Chapter => ({
   },
 })
 export const GROK_AFTER: Chapter = {}
+export const ORBIT = { at: [0.02, 1.7271, 0], shrunk: 0.6088 }

@@ -50,8 +50,6 @@ test('Grok has a finisher of his own on the same keys, everybody else keeps the 
 })
 
 test('where the scene cannot be shown Grok falls back to the list of Mako', () => {
-  assert.equal(finishersOf('grok', 'ranger'), FINISHERS.mako)
-  assert.equal(finishersIn(dazed('grok', 'ranger')), FINISHERS.mako)
   const m = dazed('grok', 'sable')
   assert.equal(
     finishersIn(m, () => false),

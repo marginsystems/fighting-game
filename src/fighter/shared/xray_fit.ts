@@ -81,6 +81,7 @@ export interface BoneFile {
   index: THREE.BufferAttribute
   nodes: BoneRange[]
   by: Map<string, number>
+  firm?: boolean
 }
 
 type Binding = [map: (point: Vec3) => Vec3, weights: (height: number) => [joint: number, other: number, weight: number]]
@@ -533,7 +534,7 @@ function* fit(src: BoneFile, body: XrayBody): Steps<Fit> {
       own.set([a, b, Math.round(w * 255), k], i * 4)
     }
   }
-  yield* tuck(src, p, body, rest, R('neck')[1] / 1.6, skull([0.108, -0.03, 0]))
+  if (!src.firm) yield* tuck(src, p, body, rest, R('neck')[1] / 1.6, skull([0.108, -0.03, 0]))
   return { p, n, own, rest, jaw, hinge: skull(HINGE), tall: R('neck')[1] / 1.6 }
 }
 

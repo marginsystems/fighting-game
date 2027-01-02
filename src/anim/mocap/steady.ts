@@ -1,6 +1,7 @@
 import type { Freedom } from './types.ts'
 import type { Player } from './player.ts'
 import { clamp, smooth } from '../../math.ts'
+import { lunge, type Tread } from './lunge.ts'
 
 const FROM = /^(attack|dash|backdash|guard|hit|land|crouch|walk|idle|rise)$/,
   STANDS = /^(idle|crouch|attack|guard|hit|land|daze)$/
@@ -25,15 +26,18 @@ const SLACK = 0.08,
   HIGH = 0.055,
   JUMPS = 0.25
 
-interface Tread {
-  off: number
-  from: number
-  age: number
-  high: number
-  up: number
-}
-
-const still = (): Tread => ({ off: 0, from: 0, age: LONG, high: 0, up: 0 })
+const still = (): Tread => ({
+  off: 0,
+  from: 0,
+  age: LONG,
+  high: 0,
+  up: 0,
+  side: 0,
+  rush: 0,
+  air: false,
+  free: false,
+  was: null,
+})
 
 function within(M: Player, l: Player['feet']['legs'][number], off: number): number {
   const A = M.P[l.hip],
@@ -51,6 +55,7 @@ export class Footing {
   private face = 0
   private pace = 0
   private fresh = false
+  private wide = false
   anchored = false
   ran = false
 
@@ -63,6 +68,7 @@ export class Footing {
     this.feet.forEach((f) => Object.assign(f, still()))
     this.at = null
     this.pace = 0
+    this.wide = false
   }
   follow(M: Player, x: number, face: number, df: number, state: string | null): void {
     if (!this.fresh) return
@@ -75,6 +81,12 @@ export class Footing {
     this.at = x
     this.face = face
     if (df > 0.01) this.pace += (dx / df - this.pace) * (1 - Math.exp(-0.4 * df))
+    if (state === 'attack' && M.clip.go) this.wide = true
+    else if (state !== 'attack' && state !== 'idle') this.wide = false
+    if (this.wide && M.how === 'floor') {
+      for (const f of this.feet) f.age = LONG
+      return lunge(M, this.feet, x * face, df, !!M.clip.loop && !M.clip.go)
+    }
     const on = STANDS.test(state) && M.how === 'floor' && M.footing > 0.5 && M.clip.go !== true,
       legs = M.feet.legs,
       kicks = state === 'attack' ? (M.clip.strikes[0] ?? '') : '',
@@ -82,7 +94,13 @@ export class Footing {
       down = legs.map((l, s) =>
         on && s !== kicked ? smooth(0.07, 0.025, M.feet.sole(l)) * clamp(M.sole[2 + s] * 1.5) : 0,
       )
+    const fade = Math.exp(-0.3 * df)
     this.feet.forEach((f, s) => {
+      f.was = null
+      f.air = f.free = false
+      f.side *= fade
+      f.up *= fade
+      f.rush *= fade
       if (f.age < LONG) {
         f.age = Math.min(LONG, f.age + df)
         const u = f.age / LONG,
@@ -109,7 +127,7 @@ export class Footing {
       }
     }
     this.feet.forEach((f, s) => {
-      if (Math.abs(f.off) + f.up > 5e-4) M.feet.bend(legs[s], -f.up, within(M, legs[s], f.off))
+      if (Math.abs(f.off) + f.up > 5e-4) M.feet.bend(legs[s], -f.up, within(M, legs[s], f.off), f.side)
     })
   }
 }

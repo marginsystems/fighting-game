@@ -36,6 +36,7 @@ import {
   spread,
   reel,
 } from './horizon_beats.ts'
+import { mageTrack, mageTurn } from './horizon_mage.ts'
 
 const BODY = 'chest head root spine neck armL armR foreL foreR handL handR thighL thighR shinL shinR footL footR'.split(
   ' ',
@@ -53,9 +54,9 @@ export function horizon(s: Scene): RecordedSpec {
   const mid = clamp(s.x + s.face * 1.4, -1.2, 1.2)
   s.x = mid - s.face * 1.4
   const me = recorded(s.A.h),
-    foe = recorded(s.B.h),
+    mage = s.B.h.tape !== undefined,
     own = (name: string, other: string) => (me.anim.takes[name] ? name : other),
-    stand = foe.anim.tall * 0.985,
+    stand = mage ? s.B.rig.stand : recorded(s.B.h).anim.tall * 0.985,
     rite: Rite = {
       t: 0,
       shell: 0,
@@ -322,41 +323,43 @@ export function horizon(s: Scene): RecordedSpec {
         },
       ],
     ],
-    b: [
-      [
-        0,
-        {
-          take: 'stunned',
-          keys: [
-            [0, 18],
-            [STOP, 30],
-            [LIFT, 31],
+    b: mage
+      ? mageTrack()
+      : [
+          [
+            0,
+            {
+              take: 'stunned',
+              keys: [
+                [0, 18],
+                [STOP, 30],
+                [LIFT, 31],
+              ],
+              at: [X, 0, 180],
+              melt: 0,
+            },
           ],
-          at: [X, 0, 180],
-          melt: 0,
-        },
-      ],
-      air(
-        LIFT,
-        'v_strangle',
-        [
-          [LIFT, 222],
-          [HANG, 262],
-          [COMBO, 276],
+          air(
+            LIFT,
+            'v_strangle',
+            [
+              [LIFT, 222],
+              [HANG, 262],
+              [COMBO, 276],
+            ],
+            16,
+          ),
+          air(
+            COMBO,
+            BEATS[0].take,
+            [
+              [COMBO, 0],
+              [BEATS[0].at, BEATS[0].keys[0]],
+            ],
+            10,
+          ),
+          ...hurt,
         ],
-        16,
-      ),
-      air(
-        COMBO,
-        BEATS[0].take,
-        [
-          [COMBO, 0],
-          [BEATS[0].at, BEATS[0].keys[0]],
-        ],
-        10,
-      ),
-      ...hurt,
-    ],
     pace: [
       [0, 0.8],
       [STOP - 4, 0.85],
@@ -380,6 +383,7 @@ export function horizon(s: Scene): RecordedSpec {
     holds: [...BEATS.map((b): Span => [b.at, b.hold]), [FIST + 4, 0.08]],
     start(q) {
       stage(q.side, 'rite')
+      if (mage) q.B.h.anim.cut()
       staging.rite = rite
       q.body('b').group.visible = true
     },
@@ -404,6 +408,7 @@ export function horizon(s: Scene): RecordedSpec {
         k = smooth(LIFT, LIFT + 18, t),
         [lean, side] = sway(t)
       q.B.hang('root', at, [0, 0, 0], k)
+      if (mage) mageTurn(q.B, t, k)
       const pivot = q.B.at('root')
       if (lean) q.B.swing([0, 0, 1], -lean * k, pivot)
       if (side) q.B.swing([1, 0, 0], side * k, pivot)

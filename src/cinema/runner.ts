@@ -74,7 +74,7 @@ export function install(
     anim.tracks[name] = track
     return track
   }
-  const anim = classic(h).anim
+  const anim = h.tape === undefined ? classic(h).anim : h.anim
   const track = Array.isArray(plan)
     ? new Track(anim.poses, plan, { m })
     : new Track(anim.poses, plan.keys, { m, ...plan })

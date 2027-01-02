@@ -165,9 +165,9 @@ export type Grade = Partial<
 >
 export type Sequence<T> = [frame: number, value: T, cut?: 'cut'][]
 export type Cue = [frame: number, send: (s: Scene) => void]
-export interface SceneSpec<T = TrackPlan> {
+export interface SceneSpec<T = TrackPlan, B = T> {
   a?: T
-  b?: T
+  b?: B
   len?: number
   level?: Level
   planted?: boolean
@@ -199,7 +199,7 @@ export interface SceneSpec<T = TrackPlan> {
   stand?(s: Scene): number
 }
 
-export type RecordedSpec = SceneSpec<TakePlan>
+export type RecordedSpec = SceneSpec<TakePlan, TakePlan | TrackPlan>
 export type SceneList = Record<string, (s: Scene) => SceneSpec | RecordedSpec>
 
 export interface FlashFrame {

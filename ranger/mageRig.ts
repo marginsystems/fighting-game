@@ -1,4 +1,4 @@
-import type { Object3D, Quaternion, Vector3 } from 'three'
+import type { Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import type { Joint } from '../src/fighter/pack.ts'
 import type { SolvedPose } from '../src/anim/bones.ts'
 import type { SavedPose } from '../src/anim/mocap/types.ts'
@@ -121,6 +121,8 @@ function buildRig({ scene, bones }: Mage) {
   for (const k of strands) nodes[k].b.position.sub(nape).multiplyScalar(HEAD).add(nape)
   for (const k of ['spine006', ...strands]) nodes[k].b.scale.setScalar(HEAD)
   group.updateMatrixWorld(true)
+  const rest = new Map<Object3D, Matrix4>()
+  scene.traverse((o) => rest.set(o, o.matrixWorld.clone()))
   const motion = createMageMotion(scene),
     P: Vec3[] = []
   const mapping: Record<string, ReferenceJoint> = {},
@@ -735,5 +737,5 @@ function buildRig({ scene, bones }: Mage) {
   const setLane = (z: number) => {
     lane = z
   }
-  return { group, actor, where, pose, meet, land, finish, put, reset, jolt, balls, ghost, setLane, tape }
+  return { group, actor, where, pose, meet, land, finish, put, reset, jolt, balls, ghost, setLane, tape, rest }
 }

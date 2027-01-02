@@ -256,7 +256,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/sim/moves.ts
 
-- `finishersOf`: the one place that picks a list of finishers. A kit with a list of its own (Grok) gets that, everybody else the list of their style. Grok's list keeps the keys of Mako's, so the same input ends a match the same way and `REVISION` stays. Against Dawn Mage, or when `can` says that a scene of the own list cannot be shown, the list of the style is used. The match itself never asks `can`, so online play does not depend on what one side can draw.
+- `finishersOf`: the one place that picks a list of finishers. A kit with a list of its own (Grok) gets that, everybody else the list of their style. Grok's list keeps the keys of Mako's, so the same input ends a match the same way and `REVISION` stays. When `can` says that a scene of the own list cannot be shown, the list of the style is used. Against Dawn Mage both inputs of Grok lead to EVENT HORIZON, the only one that can play with her, and one card is offered. Two entries with the old keys keep every input on the tick it always had. The match itself never asks `can`, so online play does not depend on what one side can draw.
 - `complete`: every move has a list of blows, a list of shots, the name of its clip and its own name
 - Dawn Mage uses one procedural rig in both casts, with its own contact data.
 

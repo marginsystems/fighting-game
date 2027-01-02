@@ -4,8 +4,9 @@ import { recorded } from './scene.ts'
 import { cam, go, ease, out, flow } from './shots.ts'
 import { Pieces, clearing } from './recorded_pieces.ts'
 import { lerp, smooth, clamp, add, sub } from '../math.ts'
-import { BEAT, staging, rock } from './furnace_grip.ts'
-import { ROOM, face, CUTS, PARTS, high, rnd } from './finish_helpers.ts'
+import { staging } from './furnace_grip.ts'
+import { BEAT, rock } from './furnace_beat.ts'
+import { ROOM, face, CUTS, PARTS, high as above, rnd } from './finish_helpers.ts'
 
 export function furnace(s: Scene): RecordedSpec {
   s.x = clamp(s.x, -ROOM, ROOM)
@@ -21,9 +22,10 @@ export function furnace(s: Scene): RecordedSpec {
     home = clearing(s.world, [-2.6, 2.8], [-7.5, -5]),
     E = 1.02,
     G = staging(recorded(s.A.h), h, C(0.12, 0, Z + 0.12), E - 0.05),
-    [M, Y, N] = G.mid,
-    far = (Y + 0.4) * 1.7,
-    mid = Y / 2 + 0.3
+    [M, , N] = G.mid,
+    [low, high] = G.span,
+    far = (high - low) * 2.12,
+    mid = (high + low) / 2
   return {
     len: 390,
     stay: true,
@@ -106,8 +108,8 @@ export function furnace(s: Scene): RecordedSpec {
         hot = (a: number, b = 0, y = -99) => U.uHeat.value.set(a, b, y, F.scale),
         W = (n: string) => h.body.where(n),
         top = W('head')[1] + 0.22,
-        low = Math.min(W('footR')[1], W('footL')[1]) - 0.12,
-        front = lerp(top + 0.08, low, smooth(112, 170, t)),
+        sole = Math.min(W('footR')[1], W('footL')[1]) - 0.12,
+        front = lerp(top + 0.08, sole, smooth(112, 170, t)),
         over: [Vec3, Vec3] = [
           [W('root')[0], front + 0.02, Z],
           [0, 1, 0],
@@ -212,8 +214,9 @@ export function furnace(s: Scene): RecordedSpec {
         ({ t }) =>
           flow(
             [
-              [UP, cam([M - 0.3, 1.15, 3.3 + N], [M - 0.05, 1.12, N], 40, 0)],
-              [84, cam([M + 0.1, 0.85, far + N], [M, mid, N], 42, -3)],
+              [UP, cam([M - 0.3, 1.05, 4.05 + N], [M - 0.05, 0.94, N], 40, 0)],
+              [55, cam([M - 0.22, 1.02, 3.95 + N], [M - 0.04, 0.95, N], 40, -0.5)],
+              [86, cam([M + 0.1, 0.85, far + N], [M, mid, N], 42, -3)],
               [POUR, cam([M + 0.25, 0.8, far - 0.05 + N], [M, mid + 0.02, N], 42, -4)],
             ],
             t,
@@ -268,7 +271,7 @@ export function furnace(s: Scene): RecordedSpec {
       [
         346,
         ({ u, r }) =>
-          high(
+          above(
             s,
             go(
               cam([0.5, 0.85, 4.2], [0.4, 1.08, 0], 36, 0),

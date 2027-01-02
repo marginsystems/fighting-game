@@ -431,7 +431,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       on = (f: Fighter) => f.state === 'attack'
     if (scene) {
       apart.clear()
-      cast.forEach((h, i) => h.body.put(mocap || !h.mocap ? (h.place ?? spots[i].x) : spots[i].x))
+      cast.forEach((h, i) => h.body.put(h.place ?? spots[i].x))
       return
     }
     cast.forEach((h, i) => {
@@ -638,7 +638,11 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
         const f = m.f[i],
           way = o?.face ?? f.face,
           mode = o?.key || 'fight',
-          was = h.seen && mode !== h.mode && mocap && h.mocap ? h.body.group.position.x + h.face * h.anim.hip[0] : null
+          calm = h.mocap && h.anim.tread && /flash/.test(mode + h.mode),
+          was =
+            h.seen && mode !== h.mode && mocap && h.mocap && !calm
+              ? h.body.group.position.x + h.face * h.anim.hip[0]
+              : null
         if (way !== h.face) {
           if (h.face) h.anim.flip()
           h.face = way
@@ -664,10 +668,14 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
         h.place = p.x
         h.anim.play({ look, ...p, df: p.reactionStep ?? df, dt, x: p.x * h.face })
         h.seen = true
-        if (h.tape) h.body.shape(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
+        if (h.tape && !(over.fix && over[i])) h.body.shape(f, h.face, still, dt, df, m.stop > 0 ? real : 0, !!over[i])
         return { x: p.x, y: p.y, vx: f.vx, vy: f.vy, face: f.face }
       })
       over.fix?.(cast, spots)
+      if (over.fix)
+        cast.forEach((h, i) => {
+          if (h.tape && over[i]) h.body.shape(m.f[i], h.face, still, dt, df, 0, true)
+        })
       if (solid) stand(solid, m, spots, df, !!(over[0] && over[1]))
       else
         cast.forEach((h, i) => {

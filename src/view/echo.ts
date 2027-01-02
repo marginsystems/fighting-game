@@ -3,6 +3,24 @@ import type { MocapBody } from '../fighter/mixamo.ts'
 import * as THREE from 'three'
 import { clamp, dice, type Vec3 } from '../math.ts'
 import { fewer, simplifierReady } from './fewer.ts'
+import { unfold } from '../fighter/actor/grok-ring.ts'
+
+export interface EchoSource {
+  geometry: BufferGeometry
+  hair: boolean
+  most: number
+}
+export interface Husk {
+  readonly group: THREE.Object3D
+  readonly pose: Float32Array
+  readonly bones: ArrayLike<unknown>
+  readonly quality: string
+  readonly painted: { map: Texture }
+  readonly relief: { texture: Texture }
+  readonly u: { tGlow: THREE.IUniform }
+  sources(most: number): Iterable<EchoSource>
+}
+export type EchoBody = MocapBody | Husk
 
 const CELL = 0.13,
   PARK = -40
@@ -163,12 +181,21 @@ function lighter(g: BufferGeometry, most: number): ArrayLike<number> {
   return copy.index?.array ?? index.array
 }
 
-function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry> {
-  const hair = body.parts.find((p) => p.kind === 'hair' && !p.grown),
-    sources = [body.under.geometry, ...(hair ? [hair.geometry] : [])],
+function sourcesOf(body: EchoBody, most: number): Iterable<EchoSource> {
+  if ('sources' in body) return body.sources(most)
+  const hair = body.parts.find((p) => p.kind === 'hair' && !p.grown)
+  return [
+    { geometry: body.under.geometry, hair: false, most },
+    ...(hair ? [{ geometry: hair.geometry, hair: true, most: most / 4 }] : []),
+  ]
+}
+
+function* merging(body: EchoBody, most: number): Generator<void, BufferGeometry> {
+  const sources: EchoSource[] = [],
     lists: ArrayLike<number>[] = []
-  for (const [i, g] of sources.entries()) {
-    lists.push(lighter(g, i ? most / 4 : most))
+  for (const source of sourcesOf(body, most)) {
+    sources.push(source)
+    lists.push(lighter(source.geometry, source.most))
     yield
   }
   const rand = dice(911),
@@ -219,7 +246,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
     index = new Uint32Array(total)
   let made = 0,
     at = 0
-  for (const [part, g] of sources.entries()) {
+  for (const [part, { geometry: g, hair }] of sources.entries()) {
     const { position, normal, uv, skinIndex, skinWeight } = g.attributes,
       list = lists[part],
       seen = new Map<number, number>()
@@ -252,7 +279,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
             W[o * 4 + c] = skinWeight.getComponent(v, c)
             C[o * 4 + c] = s[c]
           }
-          H[o * 2] = part
+          H[o * 2] = hair ? 1 : 0
           H[o * 2 + 1] = s[5]
         }
         index[at++] = o
@@ -274,6 +301,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
       index[at++] = made++
     }
   }
+  if (!('sources' in body)) unfold(body.who, P, U)
   const g = new THREE.BufferGeometry(),
     put = (name: string, data: Float32Array, n: number) =>
       g.setAttribute(name, new THREE.BufferAttribute(data.slice(0, made * n), n))
@@ -293,13 +321,13 @@ interface Shape {
   done: BufferGeometry | null
   refs: number
 }
-const shapes = new WeakMap<MocapBody, Shape>()
+const shapes = new WeakMap<EchoBody, Shape>()
 let eager = false
 export const eagerEchoes = (): void => {
   eager = true
 }
 
-export function shaped(body: MocapBody, budget = 4): boolean {
+export function shaped(body: EchoBody, budget = 4): boolean {
   let s = shapes.get(body)
   if (!s) shapes.set(body, (s = { steps: merging(body, body.quality === 'low' ? 12000 : 40000), done: null, refs: 0 }))
   const from = performance.now()
@@ -312,14 +340,14 @@ export function shaped(body: MocapBody, budget = 4): boolean {
   }
   return true
 }
-function acquireShape(body: MocapBody): BufferGeometry {
+function acquireShape(body: EchoBody): BufferGeometry {
   shaped(body, Infinity)
   const s = shapes.get(body)
   if (!s?.done) throw new Error('Missing shape of an echo')
   s.refs++
   return s.done
 }
-function releaseShape(body: MocapBody, geometry: BufferGeometry): void {
+function releaseShape(body: EchoBody, geometry: BufferGeometry): void {
   const s = shapes.get(body)
   if (s && s.done === geometry) {
     s.refs--
@@ -411,7 +439,7 @@ export class Echo {
     })
     this.group.position.y = PARK
   }
-  take(body: MocapBody, o: Leave = {}, pose: Float32Array = body.pose): void {
+  take(body: EchoBody, o: Leave = {}, pose: Float32Array = body.pose): void {
     this.pose.set(pose)
     this.map.needsUpdate = true
     const p = body.group.position
@@ -504,13 +532,13 @@ export class Echo {
 export class Echoes {
   readonly group = new THREE.Group()
   readonly all: Echo[]
-  readonly body: MocapBody
+  readonly body: EchoBody
   private readonly shape: BufferGeometry
   private readonly time = { value: 0 }
   private drawn = 0
   private next = 0
   private disposed = false
-  constructor(body: MocapBody, scene: THREE.Object3D, count: number, tint?: Vec3) {
+  constructor(body: EchoBody, scene: THREE.Object3D, count: number, tint?: Vec3) {
     this.body = body
     this.shape = acquireShape(body)
     const shared = {

@@ -301,6 +301,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createGame.soon`: who may be chosen next is made while the choice is open. A phone lets them go again when the fight starts
 - `createGame.match.free`: the free bodies stand there, their limbs end elsewhere than those of the recorded ones
 - `createGame.start`: called once by main.ts
+- `createGame.begin.scenes`: the recorded plans also for the recorded Grok against Dawn Mage. The rules never read them while she is in the ring (`hasMage`), only the sound does, to tell EVENT HORIZON from FURNACE.
 - `createGame.begin`: a new match. who: [left, right], hands: a computer opponent or null for a person. The rules always get the two who stand there, by name: each has numbers of their own
 - `createGame.warm`: behind the loading picture: every scene, effect and screen once, so that nothing has to be built in the middle of a fight. said(share): how far it is. brief: for phones, effects and bodies are only prepared and not drawn as well, the wait is long enough there
 - `createGame.rehearse.breath`: room: view/line.ts, until the card is no more than one portion behind. Without it only a moment for the page

@@ -805,8 +805,10 @@ export function createFlow(options: FlowOptions): Flow {
         if (d.from === 'select' && state.place === 'select') title()
         break
       case 'finisher':
-        if (m.phase === 'daze' && human(m.winner))
-          game.tap(m.winner, [finishersIn(m), finishersIn(m, () => false)].some((l) => l[1]?.id === d.id) ? IN.Y : IN.X)
+        if (m.phase === 'daze' && human(m.winner)) {
+          const at = [finishersIn(m), finishersIn(m, () => false)].map((l) => l.findIndex((f) => f.id === d.id))
+          game.tap(m.winner, at.find((i) => i >= 0) === 1 ? IN.Y : IN.X)
+        }
         break
       case 'touch':
         input.touch(d.held)

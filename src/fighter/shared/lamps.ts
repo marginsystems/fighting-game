@@ -28,6 +28,7 @@ export const caster = (
   chapters: readonly Chapter[] = [],
 ): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
+    defines: packed ? { FLOOR: '' } : {},
     uniforms: { ...u, uCut: { value: kind === 'hair' ? 1 : 0 } },
     vertexShader: bind(CAST.vertex, chapters, kind),
     fragmentShader: bind(packed ? CAST.packed : CAST.far, chapters, kind),

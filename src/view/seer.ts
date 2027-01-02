@@ -12,6 +12,7 @@ import { staging } from './staging.ts'
 import { Omen } from './omen.ts'
 import { Doubles } from './doubles.ts'
 import { RiteDoubles } from './horizon-doubles.ts'
+import { victimOf } from './victim.ts'
 
 const LIMBS: Record<string, string> = {
   LeftHand: 'handL',
@@ -292,14 +293,7 @@ export class Seeing {
       if (staged) this.perform(o)
       const rite = staged ? staging.rite : null
       if (!o.rite && o.echoes) o.rite = new RiteDoubles(h, o.echoes)
-      o.rite?.update(
-        rite,
-        other.mocap ? other : null,
-        dt,
-        real,
-        this.fx.foresight?.horizon,
-        !!this.scene.overrideMaterial,
-      )
+      o.rite?.update(rite, victimOf(other), dt, real, this.fx.foresight?.horizon, !!this.scene.overrideMaterial)
       const live = !clip && h.body.group.visible,
         want = staged
           ? staging.glow
