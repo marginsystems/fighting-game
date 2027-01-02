@@ -283,6 +283,16 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
   - the foot that is further out is the one that scrapes
 - `Skills.state`: what the replay keeps of a body besides its pose
 
+## src/view/slots.ts
+
+- Textures that many materials share keep one slot of the card. three.js counts from 0 for every material, so the room, the light volumes and the shadow pictures of a fighter sat somewhere else for each of some sixty materials and were bound again each time. Counted in the Foundry on the light version, one picture: 564 `bindTexture` and 508 `activeTexture` before, 320 and 270 with it, for 115 `uniform1i` more
+- `places`: the slots above those of three.js. One shader may use 16, the card has at least 32. The last one stays free: three.js works there when it has not bound anything yet
+- `Place.id`: the number of a texture and not the texture itself. Otherwise sixteen pictures of the last arena would stay in the memory of a phone
+- `Known.first`, `second`: the first two materials that used it. The third makes it shared. Whoever lost a slot has to be seen with three of them again
+- `settle`: a slot changes its owner only after `AWAY` materials without it, some eight pictures. So nobody loses a slot in the middle of a material, and the mirror, which is drawn for every second picture, keeps its own
+- `hold`: shadow samplers that compare stay out: a card refuses two kinds of sampler on one slot, and the same picture can be read both ways
+- `allocateTextureUnit`: three.js counts on for a shared texture too. Otherwise the textures after it would move by one and every program would have to be told
+
 ## src/view/sparing.ts
 
 - `WIDE`:

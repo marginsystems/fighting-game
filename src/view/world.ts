@@ -751,7 +751,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
         post.render(scene, director.cam, { ground: stage.ground, warp: fx.warp, real, target, steady })
       dressing.beforeRender(draw)
       draw(last, !target)
-      spares ||= sparing(gl)
+      spares ||= sparing(gl, quality === 'low')
     },
     dispose() {
       dressing.dispose()

@@ -43,7 +43,7 @@ function card() {
 type Card = ReturnType<typeof card>
 interface UniformAPI {
   new (gl: Card, program: object): object
-  upload: (gl: Card, seq: unknown[], values: Record<string, { value: unknown }>, textures: null) => void
+  upload: (gl: Card, seq: unknown[], values: Record<string, { value: unknown }>, textures: unknown) => void
   spares?: boolean
 }
 function hasUpload(v: unknown): v is UniformAPI {
@@ -146,6 +146,64 @@ test('a malformed row falls back to the renderer and invalidates the cached uplo
     assert.equal(delegated, 2)
     send([first, second])
     assert.equal(gl.calls.n, 3)
+  } finally {
+    WebGLUniforms.upload = original
+    delete WebGLUniforms.spares
+  }
+})
+
+test('on a phone every sampler points to the slot where its own texture is bound', () => {
+  const WebGLUniforms: unknown = uniformClass
+  assert.ok(hasUpload(WebGLUniforms))
+  const names = ['tRoom', 'tMap', 'tBake', 'tNormal']
+  const told: Record<string, number> = {}
+  const bound: unknown[] = []
+  let binds = 0
+  let next = 0
+  const gl = {
+    ...card(),
+    getProgramParameter: () => names.length,
+    getActiveUniform: (_p: object, i: number) => ({ name: names[i], type: 0x8b5e, size: 1 }),
+    getParameter: (name: number) => (name === 0x8872 ? 16 : 32),
+    uniform1i: (at: string, unit: number) => (told[at] = unit),
+  }
+  const textures = {
+    allocateTextureUnit: () => next++,
+    setTexture2D(texture: unknown, unit: number) {
+      if (bound[unit] !== texture) binds++
+      bound[unit] = texture
+    },
+  }
+  const original = WebGLUniforms.upload
+  const room = new THREE.Texture()
+  const bake = new THREE.Texture()
+  const looks = Array.from({ length: 6 }, () => ({
+    uniforms: new WebGLUniforms(gl, {}),
+    values: {
+      tRoom: { value: room },
+      tMap: { value: new THREE.Texture() },
+      tBake: { value: bake },
+      tNormal: { value: new THREE.Texture() },
+    },
+  }))
+  const round = () => {
+    for (const { uniforms, values } of looks) {
+      next = 0
+      for (const name of names) delete told[name]
+      const list = sequence(uniforms)
+      for (const u of list) if (isRecord(u)) u.cache = []
+      WebGLUniforms.upload(gl, list, values, textures)
+      for (const [name, { value }] of Object.entries(values)) assert.equal(bound[told[name]], value, name)
+      assert.equal(new Set(Object.values(told)).size, names.length)
+    }
+  }
+  try {
+    assert.ok(sparing({ info: { programs: [{ getUniforms: () => looks[0].uniforms }] } }, true))
+    round()
+    binds = 0
+    round()
+    assert.equal(binds, looks.length * 2, 'only the two textures of its own')
+    assert.ok(told.tRoom >= 16 && told.tBake >= 16)
   } finally {
     WebGLUniforms.upload = original
     delete WebGLUniforms.spares

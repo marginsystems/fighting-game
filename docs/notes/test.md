@@ -506,6 +506,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `drill`: what comes of it when somebody does nothing but this move, again and again, against a rival of this level: [how often, how often it was right]
 
+## test/slots.test.ts
+
+- Which slot of the card a texture gets on a phone (src/view/slots.ts). A wrong one shows as a wall with the picture of somebody's face, so the cases are the ones where two textures could meet: one material, more textures than slots, a slot that changes its owner, two kinds of sampler.
+- `bench`: hands out slots as three.js does, from 0 for every material
+
 ## test/sound-start.test.ts
 
 - When a phone unpacks the sounds: 150 MB that nobody may hear.
@@ -514,6 +519,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## test/sparing.test.ts
 
 - Lists of a shader are sent only when they changed (src/view/sparing.ts). What the program holds afterwards must be the same as with three.js alone.
+- Samplers are the exception: on the light version they follow the table of src/view/slots.ts, not the count of three.js. There it has to be true that every sampler points to the slot where its own texture is bound.
 - a fight: most lists stay as they are from one picture to the next
 - `card`: a card that only remembers what each place of the program was given
 

@@ -1,8 +1,10 @@
 import { isList, isRecord } from '../data.ts'
 import { readyProgram } from './ahead.ts'
+import { slots, type Limits, type Slots } from './slots.ts'
 
 type Channels = 1 | 2 | 3 | 4 | 16
-type GL = Pick<WebGLRenderingContext, 'uniform1fv' | 'uniform2fv' | 'uniform3fv' | 'uniform4fv' | 'uniformMatrix4fv'>
+type GL = Limits &
+  Pick<WebGLRenderingContext, 'uniform1fv' | 'uniform2fv' | 'uniform3fv' | 'uniform4fv' | 'uniformMatrix4fv'>
 type Upload = (gl: GL, at: WebGLUniformLocation, data: Float32Array) => void
 interface UniformList {
   addr: WebGLUniformLocation
@@ -75,12 +77,19 @@ function array(value: unknown): value is ChannelData {
   return Array.isArray(value) || (ArrayBuffer.isView(value) && 'length' in value)
 }
 
-export function sparing(renderer: Renderer): boolean {
+export function sparing(renderer: Renderer, settled = false): boolean {
   const program = renderer.info.programs?.find(readyProgram)
   if (!program) return false
   const kind = program.getUniforms().constructor
   if (!('upload' in kind) || typeof kind.upload !== 'function' || ('spares' in kind && kind.spares)) return true
+  let kept: Slots | null = null,
+    whose: unknown
   const upload = (gl: GL, list: Uniform[], values: UniformValues, textures: unknown) => {
+    if (settled && textures !== whose) {
+      whose = textures
+      kept = slots(gl, textures)
+    }
+    kept?.turn()
     for (let i = 0, n = list.length; i < n; i++) {
       const u = list[i],
         v = values[u.id]
@@ -88,7 +97,9 @@ export function sparing(renderer: Renderer): boolean {
       const wide = u.size === undefined ? 0 : WIDE[u.type]
       if (wide && array(v.value) && v.value.length && sendList(gl, u, v.value, wide)) continue
       if (u.kept) delete u.kept
+      kept?.hold(u.type, v.value, list)
       u.setValue(gl, v.value, textures)
+      kept?.free()
     }
   }
   Object.assign(kind, { spares: true, upload })
