@@ -388,7 +388,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/view/echo.ts
 
-- `shaped`: the copy is made in pieces of about 4 ms over several pictures and kept with the body. In one go it held a picture for up to 160 ms when Grok was picked.
+- `shaped`: the copy is made in pieces of about 4 ms over several pictures and kept with the body. In one go it held a picture for up to 160 ms when Grok was picked. Shared echo geometries are reference-counted across `Echoes` instances and disposed only when the last user releases them.
 - `merging`: one lighter copy of the whole body. Vertices on the border of two cells are doubled and every cell hangs on one bone, so the pieces part cleanly when the copy breaks.
 - `CELL`: pieces of 13 cm. Some cells carry one more triangle, marked by a `hair` value of 2 and up, which is hidden until the copy falls apart and then flies off as a sliver of glass.
 

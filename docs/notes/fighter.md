@@ -793,7 +793,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `patternOf`: a phone keeps 512 dots of each pattern, so it also fetches no more: 2.5 MB less, half a second at 40 Mbit and close to two at 12. The small ones lie in `public/fighters/shared/phone`, made from the large ones with cwebp -q 92 -alpha_q 100 -exact -m 6 -sharp_yuv -resize 512 512. In a fight the picture is .003 of 255 steps away from the one before
 - `TILE`: metres per tile
 - `scatterTable`: How much light arrives on round flesh, for every angle of the light (across) and every roundness (up). Six blurs of red, green and blue as measured on real skin.
-- `studioLight`: a dark hall with a hot gate behind and cold windows above
+- `studioLight`: a dark hall with a hot gate behind and cold windows above. The returned PMREM render target is retained on the kit and disposed on studio reset or `releaseKit(renderer)` during world teardown.
 
 ## src/fighter/shared/lamps.ts
 

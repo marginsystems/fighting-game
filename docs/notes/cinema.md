@@ -218,7 +218,7 @@ The scene holds both actors through the final cut, even after the world reverses
 - The director of the cut scenes: supers, throws, entrances, win poses, finishers. It plays both bodies, lets them touch, cuts from shot to shot, bends time, and gives the picture back. It reads the match and never changes it.
 - `read`: a value from a list of [frame, value] keys, straight between them. 'cut' as third entry jumps
 - `quietFx`: the effects of a scene that nobody sees, because it is skipped or drawn before the first fight: whatever it asks for does nothing. Only the rain listens, its mood stays
-- `createCinema`: list, flashes: the scenes this director knows, by name
+- `createCinema`: list, flashes and table follow `world.mocap` dynamically unless explicitly overridden, so switching between Dawn Mage and recorded fighters updates scene selection without restarting. `cinema.scenes()` reflects `choices()` for the active cast and arena.
 
 ### The look of the picture. What the last step had before is kept and comes back
 

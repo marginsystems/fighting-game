@@ -62,6 +62,8 @@ const M = new THREE.Matrix4(),
 export class Deck {
   declare meshes: (FxMesh | FadingMesh)[]
   declare plates: FadingMesh
+  declare steel: THREE.ShaderMaterial
+  declare flag: THREE.ShaderMaterial
   declare spot: InstancedBufferAttribute
   declare how: InstancedBufferAttribute
   declare bed: FxMesh
@@ -71,8 +73,12 @@ export class Deck {
     this.plates = irons(shared, plate(), PLATES * 2, 4.2, 'fx floor plates', {
       PLATE: 1,
       HALF: `vec2(${(LONG / 2).toFixed(3)}, ${(DEEP / 2).toFixed(3)})`,
-      ...(stone && { FLAG: 1 }),
     })
+    this.steel = this.plates.material
+    this.flag = this.steel.clone()
+    this.flag.uniforms = shared
+    this.flag.defines = { ...this.steel.defines, FLAG: 1 }
+    if (stone) this.plates.material = this.flag
     const g = new THREE.InstancedBufferGeometry(),
       b = quad(),
       own = () => new THREE.InstancedBufferAttribute(new Float32Array(16), 4).setUsage(THREE.DynamicDrawUsage)
@@ -108,14 +114,10 @@ export class Deck {
     this.beds = [0, 1, 2, 3].map(() => ({ x: 0, wide: 0, deep: DEEP / 2 - 0.02, heat: 0, crust: 0, seed: 0.3 }))
   }
   get stone(): boolean {
-    return 'FLAG' in this.plates.material.defines
+    return this.plates.material === this.flag
   }
   set stone(on: boolean) {
-    const m = this.plates.material
-    if (on === this.stone) return
-    if (on) m.defines.FLAG = 1
-    else delete m.defines.FLAG
-    m.needsUpdate = true
+    this.plates.material = on ? this.flag : this.steel
   }
   begin(): void {
     this.n = 0
@@ -155,6 +157,8 @@ export class Deck {
     for (const m of this.meshes) m.visible = false
   }
   dispose(): void {
+    const spare = this.stone ? this.steel : this.flag
+    spare.dispose()
     releaseMeshes(this.meshes)
   }
 }

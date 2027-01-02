@@ -181,6 +181,7 @@ export function createFlow(options: FlowOptions): Flow {
       begin('versus', { intro })
     },
     training() {
+      partner.reset()
       begin('training', { hands: [null, partner], rules: { training: true, rounds: 1e9, finishers: false } })
       help()
     },

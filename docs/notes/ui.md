@@ -75,7 +75,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFirst.go`: from where the line is, as fast as it is, to the goal. Then it creeps on, slower and slower, towards a point it does not reach
 - `createFirst.go.place`: nothing was heard for so long: on from here
 - `createFirst.count`: files: at least so many will come, so the first one alone is not all of it. to: the share that is reached with the last one
-- `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on
+- `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on. Restores any previous `LoadingManager.onProgress` callback attached via `count()`.
 
 ## src/ui/fit.ts
 

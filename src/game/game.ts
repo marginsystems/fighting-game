@@ -657,7 +657,7 @@ export function createGame({
       attacker?.kit === 'ranger' &&
       attacker.links === 3 &&
       attacker.landed === 'hit' &&
-      !m.shots.some((s) => s.side === e.by && !s.gone)
+      !m.shots.some((s) => s.side === e.by && !s.gone && !s.ball)
     world.fx.hit({
       ...e,
       stormReady,

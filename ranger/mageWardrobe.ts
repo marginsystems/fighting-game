@@ -1,7 +1,17 @@
-import type { BufferGeometry, ColorRepresentation, Object3D, Skeleton } from 'three'
+import type { ColorRepresentation, Object3D, Skeleton } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { isBone } from '../src/geometry.ts'
-import { type Bone, BufferAttribute, Color, Mesh, MeshStandardMaterial, SkinnedMesh } from 'three'
+import {
+  type Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Material,
+  Mesh,
+  MeshStandardMaterial,
+  SkinnedMesh,
+  Texture,
+} from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { stormSilk, dawnPin } from './wardrobe/stormSilk.ts'
 import { mageLight } from './wardrobe/mageLight.ts'
@@ -101,6 +111,7 @@ function finish(mesh: MageMesh, tint: ColorRepresentation | undefined, cloth: Fa
     mat.map = cloth.hose.map
     if (!diamond) throw Error('Missing Mage stocking pattern')
     diamond.anisotropy = 16
+    mat.userData.extraTextures = [diamond]
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uDiamond = { value: diamond }
       shader.fragmentShader =
@@ -128,13 +139,43 @@ function finish(mesh: MageMesh, tint: ColorRepresentation | undefined, cloth: Fa
   }
 }
 
+function materialTextures(material: Material): Texture[] {
+  const out = Object.values(material).filter((value): value is Texture => value instanceof Texture)
+  const extra: unknown = material.userData.extraTextures
+  if (Array.isArray(extra)) for (const value of extra) if (value instanceof Texture) out.push(value)
+  return out
+}
+
+function disposeUnused(roots: (Object3D | undefined)[], kept: MageMesh[]): void {
+  const used = new Set<BufferGeometry | Material | Texture>()
+  for (const mesh of kept) {
+    used.add(mesh.geometry)
+    used.add(mesh.material)
+    for (const tex of materialTextures(mesh.material)) used.add(tex)
+  }
+  const stale = new Set<{ dispose(): void }>()
+  for (const root of roots) {
+    root?.traverse((node) => {
+      if (!(node instanceof Mesh)) return
+      if (node.geometry instanceof BufferGeometry && !used.has(node.geometry)) stale.add(node.geometry)
+      for (const material of [node.material].flat()) {
+        if (!(material instanceof Material)) continue
+        if (!used.has(material)) stale.add(material)
+        for (const tex of materialTextures(material)) if (!used.has(tex)) stale.add(tex)
+      }
+    })
+  }
+  for (const resource of stale) resource.dispose()
+}
+
 export async function loadMage(load: (path: string) => Promise<Pick<GLTF, 'scene'>>): Promise<Mage> {
   const [base, ...wardrobe] = await Promise.all(magePaths.map((path) => load(path)))
   const scene = cloneSkinned(base.scene)
   const meshes: MageMesh[] = [],
     bones = new Map<string, Bone>(),
     cloth: Fabrics = {}
-  scene.getObjectByName('hair_hood')?.removeFromParent()
+  const hood = scene.getObjectByName('hair_hood')
+  hood?.removeFromParent()
   scene.traverse((node) => {
     if (isBone(node)) bones.set(node.name, node)
     if (isMageMesh(node)) meshes.push(node)
@@ -174,6 +215,7 @@ export async function loadMage(load: (path: string) => Promise<Pick<GLTF, 'scene
     })
     if (pending.size) throw new Error('Missing Mage pieces ' + [...pending].join(', '))
   })
+  disposeUnused([hood, ...wardrobe.map(({ scene: root }) => root)], meshes)
   dawnPin(bones.get('DEF-spine006'))
   scene.updateMatrixWorld(true)
   return { scene, bones, meshes, skeleton: anchor.skeleton }

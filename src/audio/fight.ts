@@ -366,7 +366,10 @@ export function createFight(M: Desk): Fight {
 
   const on = {
     round(_e, t) {
-      for (const q of flying.values()) if (q.h) M.stop(q.h, t, 0.1)
+      for (const q of flying.values()) {
+        if (q.h) M.stop(q.h, t, 0.1)
+        if (q.more) M.stop(q.more, t, 0.1)
+      }
       flying.clear()
       smother(0, t)
       smother(1, t)

@@ -195,7 +195,8 @@ export function createFirst(given?: HTMLElement | null): First {
     due = false,
     end = false,
     bad = false,
-    pages: Animation[] = []
+    pages: Animation[] = [],
+    restoreProgress: (() => void) | null = null
   const go = () => {
     due = false
     const now = Number(document.timeline.currentTime ?? 0),
@@ -255,11 +256,17 @@ export function createFirst(given?: HTMLElement | null): First {
       }
     },
     count(manager: LoadingManager, { files = 1, to = 1 } = {}) {
+      restoreProgress?.()
       const from = goal,
         old = manager.onProgress
-      manager.onProgress = (url, n, all) => {
+      const next: LoadingManager['onProgress'] = (url, n, all) => {
         first.at(from + ((to - from) * n) / Math.max(n, all, files))
         old?.(url, n, all)
+      }
+      manager.onProgress = next
+      restoreProgress = () => {
+        if (manager.onProgress === next) manager.onProgress = old
+        restoreProgress = null
       }
     },
     tell(list: Words[][]) {
@@ -300,6 +307,7 @@ export function createFirst(given?: HTMLElement | null): First {
       new Promise<void>((over) => {
         goal = 1
         end = true
+        restoreProgress?.()
         go()
         removeEventListener('keydown', press)
         setTimeout(() => {

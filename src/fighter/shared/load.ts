@@ -22,7 +22,6 @@ export interface BodyPart extends HairPart {
   map?: Texture | null
   normalMap?: Texture | null
   orm?: Texture | null
-  ao?: Texture | null
   mask?: Texture | null
   extras: Record<string, unknown>
   weights?: number[]
@@ -124,7 +123,8 @@ export async function loadBody(url: string, skeleton: Human): Promise<Body> {
   scene.traverse((o) => {
     if (isMesh(o)) found.push(o)
   })
-  const meshes: BodyPart[] = []
+  const meshes: BodyPart[] = [],
+    rawExtra = new Set<Texture>()
   for (const o of found) {
     const g = o.geometry,
       n = g.attributes.position.count,
@@ -255,7 +255,10 @@ export async function loadBody(url: string, skeleton: Human): Promise<Body> {
       const texture: unknown = await parser.getDependency('texture', maskIndex)
       if (texture instanceof THREE.Texture) mask = texture
     } else if (src.emissiveMap && src.emissive.getHex() === 0) mask = src.emissiveMap
-    const name = src.name || nameOf(o)
+    const name = src.name || nameOf(o),
+      maskCopy = mask && plain(mask)
+    if (mask) rawExtra.add(mask)
+    if (src.aoMap) rawExtra.add(src.aoMap)
     meshes.push({
       name,
       kind: kindOf(name),
@@ -267,11 +270,13 @@ export async function loadBody(url: string, skeleton: Human): Promise<Body> {
       map: src.map,
       normalMap: src.normalMap,
       orm: src.roughnessMap || src.metalnessMap,
-      ao: src.aoMap,
-      mask: mask && plain(mask),
+      mask: maskCopy,
       extras: { ...src.userData, ...o.userData },
     })
   }
+  const kept = new Set<Texture>()
+  for (const part of meshes) for (const t of [part.map, part.normalMap, part.orm, part.mask]) if (t) kept.add(t)
+  for (const t of rawExtra) if (!kept.has(t)) t.dispose()
   return { meshes, bones, index, fit, gltf }
 }
 

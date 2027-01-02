@@ -25,7 +25,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - Brings the parts of the sound together. Everything takes the time it happens at, so a live fight and a rendered film sound the same.
 - `knows`: pace, seconds it holds, seconds to come back: as in src/game/pace.ts
-- `createStageSound.arena`: another arena stands there (src/stage/choice.ts), and the desk has its sounds: one place sinks away while the next one rises. The music goes on
+- `createStageSound.arena`: another arena stands there (src/stage/choice.ts), and the desk has its sounds: one place sinks away while the next one rises. The Crossing uses a quiet crowd so stadium cheers do not play on the freight train. The music goes on
 - `createStageSound.song`: with the menu piece the fight in the picture is only a backdrop: far away, and nobody announces it
 - `createStageSound.menu`:
   - what menus.ts heard

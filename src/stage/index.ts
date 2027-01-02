@@ -90,6 +90,7 @@ const home = U.uFogHot.value.clone(),
 const LANES = {
   crossing: async (o: StageOptions) => (await import('./crossing/index.ts')).createCrossing(o),
   'night-market': async (o: StageOptions) => (await import('./night-market/index.ts')).createNightMarket(o),
+  shrine: async (o: StageOptions) => (await import('./shrine/index.ts')).createShrine(o),
 }
 export async function createStage({
   renderer,
@@ -98,7 +99,7 @@ export async function createStage({
   id = null,
 }: StageOptions): Promise<Stage> {
   const choice = id || stageChoice()
-  if (choice === 'crossing' || choice === 'night-market') {
+  if (choice === 'crossing' || choice === 'night-market' || choice === 'shrine') {
     try {
       const lane = await LANES[choice]({ renderer, quality, reflection })
       if (!id) mountChoice(choice)
@@ -108,14 +109,10 @@ export async function createStage({
       console.warn(`${arenaName(choice)} unavailable, opening Foundry`, error)
     }
   }
-  if (!id) mountChoice(choice === 'shrine' ? 'shrine' : 'foundry')
-  if (choice === 'shrine') {
-    const { createShrine } = await import('./shrine/index.ts')
-    return createShrine({ renderer, quality, reflection })
-  }
+  if (!id) mountChoice('foundry')
   const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches,
-    simple = quality === 'low' || touch
-  pictures(renderer, simple)
+    simple = quality === 'low' || touch,
+    releasePictures = pictures(renderer, simple)
   const group = new THREE.Group()
   group.name = 'stage'
   const low = quality === 'low',
@@ -170,7 +167,7 @@ export async function createStage({
   ])
   if (id && !(gltf && bake && raw && dots && picture)) {
     for (const p of [picture, night, works, air, fire]) p?.dispose?.()
-    pictures(null)
+    releasePictures()
     throw new Error('the foundry did not come')
   }
   const pmrem = picture
@@ -285,6 +282,7 @@ export async function createStage({
     floor.lay(o)
   }
 
+  const slots: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = []
   for (const s of [-1, 1] as const) {
     const o = new THREE.Mesh(
       new THREE.BoxGeometry(0.2, 0.4, 7.62),
@@ -293,6 +291,7 @@ export async function createStage({
     o.name = 'static__slot'
     o.position.set(s * 5.44, -0.24, 0.6)
     group.add(o)
+    slots.push(o)
   }
 
   const key = new THREE.DirectionalLight(0xfff3e4, LIVE.key),
@@ -511,7 +510,7 @@ export async function createStage({
     },
     dispose() {
       renderer.domElement?.removeEventListener?.('webglcontextrestored', redraw)
-      pictures(null)
+      releasePictures()
       group.removeFromParent()
       steel.dispose()
       sky.dispose()
@@ -524,6 +523,10 @@ export async function createStage({
       crane?.dispose?.()
       fire?.dispose()
       drop[0]?.dispose()
+      for (const s of slots) {
+        s.geometry.dispose()
+        s.material.dispose()
+      }
       for (const l of [key, pour, door, moon]) l.dispose()
       pmrem.dispose()
       round?.dispose()

@@ -24,7 +24,7 @@ import { createFx } from '../fx/index.ts'
 import { Seeing } from './seer.ts'
 import { Post } from './post.ts'
 import { Director } from './camera.ts'
-import { kitOf } from '../fighter/shared/kit.ts'
+import { kitOf, releaseKit } from '../fighter/shared/kit.ts'
 import { Lamps } from '../fighter/shared/lamps.ts'
 import { availableFighters, createFighterOf, fetchFighter } from '../fighter/cast.ts'
 import { breath, hurry, next, sent, through } from '../fighter/actor/steps.ts'
@@ -552,6 +552,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       return cast[side].body.where(bone)
     },
     reset(m: Match) {
+      dressPair()
       home()
       cast.forEach((h, i) => {
         h.anim.cut()
@@ -767,6 +768,7 @@ export async function createWorld({ canvas, quality = 'high', pair = FIRST }: Wo
       fx.dispose()
       stage.dispose()
       post.dispose()
+      releaseKit(gl)
       gl.dispose()
     },
   }

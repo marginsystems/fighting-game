@@ -9,13 +9,14 @@ const PARTNER = ['stand', 'crouch', 'jump', 'block', 'after', 'fight']
 interface TrainingPartner {
   level: number
   does: string
+  reset(): void
   read(me: Fighter, foe: Fighter, m: Match): number
 }
 export function createPartner(seed = 3): TrainingPartner {
   let does = 'stand',
     hurt = -99,
-    t = 0
-  const fighter = createAI({ seed, level: 3 })
+    t = 0,
+    fighter = createAI({ seed, level: 3 })
   return {
     level: 0,
     get does() {
@@ -23,6 +24,11 @@ export function createPartner(seed = 3): TrainingPartner {
     },
     set does(v: string) {
       if (PARTNER.includes(v)) does = v
+    },
+    reset() {
+      hurt = -99
+      t = 0
+      fighter = createAI({ seed, level: 3 })
     },
     read(me: Fighter, foe: Fighter, m: Match) {
       t++

@@ -291,6 +291,7 @@ function* merging(body: MocapBody, most: number): Generator<void, BufferGeometry
 interface Shape {
   steps: Generator<void, BufferGeometry> | null
   done: BufferGeometry | null
+  refs: number
 }
 const shapes = new WeakMap<MocapBody, Shape>()
 let eager = false
@@ -300,7 +301,7 @@ export const eagerEchoes = (): void => {
 
 export function shaped(body: MocapBody, budget = 4): boolean {
   let s = shapes.get(body)
-  if (!s) shapes.set(body, (s = { steps: merging(body, body.quality === 'low' ? 12000 : 40000), done: null }))
+  if (!s) shapes.set(body, (s = { steps: merging(body, body.quality === 'low' ? 12000 : 40000), done: null, refs: 0 }))
   const from = performance.now()
   while (s.steps) {
     const r = s.steps.next()
@@ -311,11 +312,24 @@ export function shaped(body: MocapBody, budget = 4): boolean {
   }
   return true
 }
-function shapeOf(body: MocapBody): BufferGeometry {
+function acquireShape(body: MocapBody): BufferGeometry {
   shaped(body, Infinity)
-  const done = shapes.get(body)?.done
-  if (!done) throw new Error('Missing shape of an echo')
-  return done
+  const s = shapes.get(body)
+  if (!s?.done) throw new Error('Missing shape of an echo')
+  s.refs++
+  return s.done
+}
+function releaseShape(body: MocapBody, geometry: BufferGeometry): void {
+  const s = shapes.get(body)
+  if (s && s.done === geometry) {
+    s.refs--
+    if (s.refs <= 0) {
+      s.done.dispose()
+      shapes.delete(body)
+    }
+    return
+  }
+  geometry.dispose()
 }
 
 export interface Leave {
@@ -495,9 +509,10 @@ export class Echoes {
   private readonly time = { value: 0 }
   private drawn = 0
   private next = 0
+  private disposed = false
   constructor(body: MocapBody, scene: THREE.Object3D, count: number, tint?: Vec3) {
     this.body = body
-    this.shape = shapeOf(body)
+    this.shape = acquireShape(body)
     const shared = {
       tMap: { value: body.painted.map },
       tRelief: { value: body.relief.texture },
@@ -545,8 +560,10 @@ export class Echoes {
     }
   }
   dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
     for (const e of this.all) e.dispose()
     this.group.removeFromParent()
-    this.shape.dispose()
+    releaseShape(this.body, this.shape)
   }
 }

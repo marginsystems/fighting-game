@@ -59,7 +59,6 @@ const SCENES: SceneList = {
     win_mako,
   },
   FLASH: FlashList = { sable: flashSable, mako: flashMako }
-const scenes = (): string[] => Object.keys(SCENES)
 
 const read = <T>(keys: Sequence<T>, t: number, mix: (a: T, b: T, k: number) => T): T => {
   let i = 0
@@ -134,14 +133,17 @@ function joint(body: Touch['h']['body'], name: string): Vec3 {
 export function createCinema({
   world,
   events,
-  list = world.mocap ? RECORDED.SCENES : SCENES,
-  flashes = world.mocap ? RECORDED.FLASH : FLASH,
-  table = world.mocap ? CINEMA_RECORDED : CINEMA,
+  list: customList,
+  flashes: customFlashes,
+  table: customTable,
 }: Options): Projection {
   const { cast, director } = world,
     u = world.post?.u,
     black = new THREE.MeshBasicMaterial({ name: 'ink', color: 0x000000, side: THREE.DoubleSide }),
-    paper = new THREE.Color(1, 1, 1)
+    paper = new THREE.Color(1, 1, 1),
+    scenesList = (): SceneList => customList ?? (world.mocap ? RECORDED.SCENES : SCENES),
+    flashList = (): FlashList => customFlashes ?? (world.mocap ? RECORDED.FLASH : FLASH),
+    planTable = (): ScenePlans => customTable ?? (world.mocap ? CINEMA_RECORDED : CINEMA)
   let lie: Fallen | null = null,
     run: Running | null = null,
     flash: Flash | null = null,
@@ -236,6 +238,7 @@ export function createCinema({
   }
 
   function available(id: string, m: Match | null) {
+    const list = scenesList()
     if (world.hasMage || !fitsCast(cast) || !Object.hasOwn(list, id) || typeof list[id] !== 'function') return false
     if (
       (id.endsWith('_grok') || RECORDED.OWNER[id] === 'grok') &&
@@ -247,11 +250,11 @@ export function createCinema({
     return !(world.mocap && id.startsWith('win_') && needsMachine(m?.finisher || ''))
   }
   const has = (id: string) => available(id, match)
-  const choices = () => Object.keys(list).filter(has)
+  const choices = () => Object.keys(scenesList()).filter(has)
 
   function begin(id: string, side: number, m: Match, { own = false, face, x }: Begin = {}): Running | null {
     if (!available(id, m)) return null
-    const make = list[id]
+    const make = scenesList()[id]
     cancel(true)
     lie = null
     const f = m.f[side],
@@ -342,7 +345,8 @@ export function createCinema({
       open: null,
     })
     clearPieces(s.kit, B.h)
-    const d = make(s)
+    const d = make(s),
+      table = planTable()
     const ta = install(A.h, 'scene', d.a, 1, d.level, d.planted)
     const tb = install(B.h, 'scene', d.b, -1, d.level, d.planted)
     const playing: Running = Object.assign(s, {
@@ -389,7 +393,8 @@ export function createCinema({
     if (run !== s) return
     s.d.stop?.(s)
     run = null
-    const i = 1 - s.side
+    const i = 1 - s.side,
+      table = planTable()
     if (!s.own && s.tracks[i] && table[s.id].end.lie && s.t >= s.len - 3)
       lie = { i, over: { name: 'scene', t: s.len, key: s.key, blend: 0, y: 0, face: s.face }, x: s.x, at: null }
     ink(false)
@@ -658,7 +663,7 @@ export function createCinema({
     own: false,
     pace: 1,
     gore: 1,
-    scenes: () => (arenaOnly(world.stage?.place || '') ? choices() : scenes()),
+    scenes: () => choices(),
     has,
     now: () => run,
     play(id: string, side = 0, m: Match) {
@@ -899,7 +904,7 @@ export function createCinema({
           ? RECORDED.FLASH[e.kit]
           : !world.mocap && taken
             ? RECORDED.FLASH[e.who]
-            : flashes[e.who]
+            : flashList()[e.who]
     if (!make || run) return
     const face = h.face || 1,
       body = new Touch(h, taken ? 0 : e.x, face, 1),

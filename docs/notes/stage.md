@@ -548,7 +548,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 ## src/stage/pictures.ts
 
-- The pictures of the stage. Each one is unpacked beside the main thread and laid on the graphics card as soon as it is there, while the others still come, so that nothing stands still for them. Once it is on the card nobody needs the unpacked copy any more (all of them together are 700 MB). Only the small file stays, for the day the browser takes the card away. pictures(renderer, small) which card, and whether it gets less (touch devices). Without a renderer: it is over loadPicture(name, options) a picture from public/stage, or a plain one when it does not come fresh(texture) lays it on the card once more
+- The pictures of the stage. Each one is unpacked beside the main thread and laid on the graphics card as soon as it is there, while the others still come, so that nothing stands still for them. Once it is on the card nobody needs the unpacked copy any more (all of them together are 700 MB). Only the small file stays, for the day the browser takes the card away. `pictures(renderer, small)` registers the active card and returns an owner-scoped release callback so a cancelled Foundry load cannot clear a live Foundry instance. `loadPicture(name, options)` loads a picture from `public/stage`, or a plain one when it does not come. `fresh(texture)` lays it on the card once more.
 - `again`: a lost connection costs .3 s, after three tries the file counts as missing. That costs one surface: plain grey, or flat where the picture holds the relief
 - `can`: Can this browser unpack beside the main thread, and does it know every wish? It reads the wishes it knows and leaves out the others without a word
 - `beside`: it does not know it

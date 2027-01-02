@@ -97,7 +97,10 @@ function addLight(lit: Lighting, worn: Set<Uniforms>, mat: MeshStandardMaterial)
 
 function maps(material: Material): Texture[] {
   const properties: unknown[] = Object.values(material)
-  return properties.filter((value) => value instanceof Texture)
+  const out = properties.filter((value): value is Texture => value instanceof Texture)
+  const extra: unknown = material.userData.extraTextures
+  if (Array.isArray(extra)) for (const value of extra) if (value instanceof Texture) out.push(value)
+  return out
 }
 async function lighten(meshes: MageMesh[]) {
   const all = new Map<Source, { most: number; textures: Set<Texture> }>()

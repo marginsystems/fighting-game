@@ -745,7 +745,15 @@ class Pieces {
   }
   dispose(): void {
     this.off()
-    for (const o of [...Object.values(this.sets).flat(), ...this.skins]) {
+    for (const o of Object.values(this.sets).flat()) {
+      o.removeFromParent()
+      o.geometry.index = null
+      for (const k of Object.keys(o.geometry.attributes)) o.geometry.deleteAttribute(k)
+      o.geometry.dispose()
+      o.material.dispose()
+      o.customDepthMaterial?.dispose()
+    }
+    for (const o of this.skins) {
       o.removeFromParent()
       o.material.dispose()
       o.customDepthMaterial?.dispose()

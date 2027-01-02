@@ -235,6 +235,7 @@ interface GroveSurfaces extends PavedSurface {
   moss: THREE.ShaderMaterial
   litter: THREE.ShaderMaterial
   leaves: THREE.ShaderMaterial
+  dispose(): void
 }
 export function surfaces({
   renderer,
@@ -333,6 +334,11 @@ export function surfaces({
     still() {
       for (const w of wake) w.w = 0
       cursor = 0
+    },
+    dispose() {
+      for (const m of Object.values(materials)) m.dispose()
+      ground.material.dispose()
+      plane.dispose()
     },
   }
 }

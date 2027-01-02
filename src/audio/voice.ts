@@ -76,7 +76,9 @@ export function createVoice(M: Desk, fight: Fight): Voice {
     { db = 0, odds = 1, rank = 1, wait = 0, still = 0.12, low = 0 }: Cry = {},
   ) {
     if (M.r() > odds) return null
-    const name = `${fight.cast[side]}_${kind}`,
+    const own = `${fight.cast[side]}_${kind}`,
+      fallback = `sable_${kind}`,
+      name = M.has(own) ? own : M.has(fallback) ? fallback : own,
       machine = isMachine(fight.kits[side])
     if (!machine && !M.has(name)) return null
     const old = now[side],

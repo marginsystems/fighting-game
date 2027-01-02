@@ -23,36 +23,86 @@ export const TILE = { cloth_canvas: 0.04, cloth_knit: 0.012, cloth_plain: 0.02, 
 export type Kit = Awaited<ReturnType<typeof make>>
 type QualityKits = Partial<Record<'low' | 'high', Promise<Kit>>>
 const kits = new WeakMap<WebGLRenderer, QualityKits>()
+const liveKits = new WeakMap<WebGLRenderer, Set<Kit>>()
 export function kitOf(renderer: WebGLRenderer, quality: string): Promise<Kit> {
   const of: QualityKits = kits.get(renderer) || {},
     k = quality === 'low' ? 'low' : 'high'
   kits.set(renderer, of)
-  return (of[k] ||= make(renderer, quality))
+  return (of[k] ||= make(renderer, quality, of, k))
+}
+export function releaseKit(renderer: WebGLRenderer): void {
+  const owned = liveKits.get(renderer)
+  if (owned) {
+    for (const kit of [...owned]) kit.dispose()
+    liveKits.delete(renderer)
+  }
+  kits.delete(renderer)
 }
 
-async function make(renderer: WebGLRenderer, quality: string) {
+async function make(renderer: WebGLRenderer, quality: string, of: QualityKits, k: 'low' | 'high') {
   const flat = (r: number, g: number, b: number, a = 255) => {
     const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1)
     t.needsUpdate = true
     return t
   }
-  let studio: THREE.Texture | null = null
-  return {
-    white: flat(255, 255, 255),
-    black: flat(0, 0, 0, 0),
-    up: flat(128, 128, 255),
-    scatter: scatterTable(),
-    detail: await tiles(quality === 'low' ? 512 : 1024),
+  const white = flat(255, 255, 255),
+    black = flat(0, 0, 0, 0),
+    up = flat(128, 128, 255),
+    scatter = scatterTable(),
+    detail = await tiles(quality === 'low' ? 512 : 1024)
+  let studioTarget: THREE.WebGLRenderTarget | null = null,
+    studio: THREE.Texture | null = null,
+    disposed = false
+  const kit = {
+    white,
+    black,
+    up,
+    scatter,
+    detail,
     get studio() {
       return studio
     },
     set studio(value: THREE.Texture | null) {
+      if (value !== studio && studioTarget) {
+        studioTarget.dispose()
+        studioTarget = null
+      }
       studio = value
     },
     env() {
-      return (studio ||= studioLight(renderer))
+      if (!studio) {
+        studioTarget?.dispose()
+        studioTarget = studioLight(renderer)
+        studio = studioTarget.texture
+      }
+      return studio
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      white.dispose()
+      black.dispose()
+      up.dispose()
+      scatter.dispose()
+      detail.dispose()
+      studioTarget?.dispose()
+      studioTarget = null
+      studio = null
+      liveKits.get(renderer)?.delete(kit)
+      if (of[k]) delete of[k]
     },
   }
+  if (kits.get(renderer) !== of) {
+    kit.dispose()
+    return kit
+  }
+  let set = liveKits.get(renderer)
+  if (!set) {
+    set = new Set()
+    liveKits.set(renderer, set)
+  }
+  set.add(kit)
+  return kit
 }
 
 async function tiles(size: number) {
@@ -164,7 +214,7 @@ function studioLight(renderer: WebGLRenderer) {
   add(8, 2, 3, 10, 2, 0xaec4dc, 2.4)
   add(2, 5, 11, 2, 6, 0xffa060, 1.8)
   const p = new THREE.PMREMGenerator(renderer),
-    t = p.fromScene(s, 0.02).texture
+    target = p.fromScene(s, 0.02)
   p.dispose()
   s.traverse((o) => {
     if (isMesh(o)) {
@@ -172,5 +222,5 @@ function studioLight(renderer: WebGLRenderer) {
       if (o.material instanceof THREE.Material) o.material.dispose()
     }
   })
-  return t
+  return target
 }

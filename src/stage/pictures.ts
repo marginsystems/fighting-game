@@ -17,7 +17,8 @@ interface Card {
 }
 let card: Card | null = null,
   less = false,
-  open = 0
+  open = 0,
+  owner = 0
 const files = new WeakMap<Texture, Blob>(),
   there = new Set<Texture>(),
   queue: (() => void)[] = []
@@ -43,12 +44,16 @@ const back = () => {
       console.warn('stage: a picture did not come back', e instanceof Error ? e.message : String(e)),
     )
 }
-export function pictures(renderer: Card | null, small = false): void {
+export function pictures(renderer: Card | null, small = false): () => void {
+  const token = ++owner
   card?.domElement?.removeEventListener?.('webglcontextrestored', back)
   there.clear()
   card = renderer || null
   less = small
   card?.domElement?.addEventListener?.('webglcontextrestored', back)
+  return () => {
+    if (owner === token && card === renderer) pictures(null)
+  }
 }
 
 const beside = support(AS_IT_IS)

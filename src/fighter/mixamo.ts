@@ -579,6 +579,7 @@ export class MocapBody extends SkinnedBody {
   }
   dispose(): void {
     this.release()
+    this.under?.geometry.dispose()
     this.painted.target.dispose()
     this.relief.dispose()
     this.painted.glow?.dispose()

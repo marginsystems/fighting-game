@@ -139,7 +139,7 @@ export function createAudio(events: Events, { muted = false }: { muted?: boolean
     show.start(ctx.currentTime + 0.05)
     if (wish.song !== undefined) show.song(wish.song, ctx.currentTime + 0.05)
     setTimeout(() => {
-      if (menus.open === 'title') A.say('title')
+      if (!muted && ctx?.state === 'running' && menus.open === 'title') A.say('title')
     }, 600)
   }
 

@@ -226,6 +226,7 @@ export async function createShrine({ renderer, quality, reflection }: StageOptio
       plants.dispose()
       life.dispose()
       mill.dispose()
+      floor.dispose()
       disposeScene(stage, textures, pmrem)
     },
   }

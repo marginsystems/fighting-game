@@ -1,7 +1,7 @@
 import { isMesh } from '../geometry.ts'
 import type { StageNodes } from './options.ts'
 import * as THREE from 'three'
-import L from './layout.json'
+import L from './layout.json' with { type: 'json' }
 import { U, AIR, FLOOD } from './shade.ts'
 import { noiseTexture } from './air_puff.ts'
 
@@ -177,6 +177,7 @@ export function createFlood(nodes: StageNodes, { quality = 'high' }: { quality?:
       now = want = 1
     },
     dispose() {
+      if (U.tWheel.value === t) U.tWheel.value = null
       t.dispose()
       g.dispose()
       m.material.dispose()

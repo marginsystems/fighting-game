@@ -132,9 +132,9 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `finish`:
   - Preserve the starter's original copper hair, eyes and face textures. Mirror the native character loader's fitted skin tint and gilt trim rules.
   - The source shadeFarNet softens the high-frequency lattice when distant.
-- `finish.diamond`: The knit carries the base colour. Keep the original repeating diamond mask as a detail layer, in the same UV space.
+- `finish.diamond`: The knit carries the base colour. Keep the original repeating diamond mask as a detail layer, in the same UV space, and record it on `material.userData.extraTextures` so `DawnBody.dispose()` releases it.
 - `loadMage`:
-  - The helmet lining is an alternate fringe. Keep only the open style.
+  - The helmet lining is an alternate fringe. Keep only the open style, and dispose removed `hair_hood` and unselected wardrobe GLB resources after extracting the kept garments.
   - Preserve authored primitive names and every material on multi-part garments.
 
 ## ranger/neural/motion.ts

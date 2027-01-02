@@ -55,12 +55,21 @@ export interface StageSound {
   update(m: Match | null, t: number, stage?: SoundStage): void
 }
 
+const quietCrowd = (): Crowd => ({
+  start() {},
+  say() {},
+  mood: 0,
+  singing: 0,
+  hear() {},
+  update() {},
+})
+
 export function createStageSound(M: Desk): StageSound {
   const fight = createFight(M),
     music = createMusic(M),
     around = () => {
       place = createPlace(M)
-      crowd = outdoors(M) ? createFlock(M, place) : createCrowd(M, music)
+      crowd = outdoors(M) ? createFlock(M, place) : activeStage() === 'crossing' ? quietCrowd() : createCrowd(M, music)
     }
   let place: Place, crowd: Crowd
   around()
