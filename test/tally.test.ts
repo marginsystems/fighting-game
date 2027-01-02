@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { createTally, type Played } from '../src/game/tally.ts'
 import { createVisit, type ParentReply } from '../src/game/visits.ts'
 import { present } from './present.ts'
-import { table } from './table.ts'
+import { table, type TableOptions } from './table.ts'
 
 interface Report {
   n: Record<string, number | undefined>
   play: Played
 }
 
-function counted() {
+function counted(options: TableOptions = {}) {
   let clock = 0
   let leave: ((event: ParentReply) => void) | undefined
   const reports: Report[] = []
@@ -27,7 +27,7 @@ function counted() {
     },
   }
   const visit = present(createVisit(page, () => clock))
-  const t = table({ visit })
+  const t = table({ ...options, visit })
   visit.ready()
   return {
     ...t,
@@ -130,6 +130,22 @@ test('training and drills add time without a fight', async () => {
   const { play, n } = t.read()
   assert.deepEqual(play, { m: { train: 2, school: 3 }, f: { sable: { s: 5 } }, o: {}, a: {} })
   assert.equal(n.supers, undefined)
+})
+
+test('walking alone through the open world counts from the first step, without a fight', async () => {
+  const t = counted({ host: { room() {}, connect: () => new Promise(() => {}) } })
+  await t.enter('online', 'mako')
+  t.fights('world')
+  assert.equal(t.g.match.f[0].kit, 'mako')
+  t.pass(2)
+  assert.deepEqual(t.read().play.m, {})
+  t.key('KeyW')
+  t.run(0.2)
+  t.pass(12)
+  t.key('KeyW', false)
+  const { play, n } = t.read()
+  assert.deepEqual(play, { m: { world: 12 }, f: { mako: { s: 12 } }, o: {}, a: {} })
+  assert.equal(n.solos, undefined)
 })
 
 test('menus and pauses are kept apart, standing still counts as nothing', async () => {
