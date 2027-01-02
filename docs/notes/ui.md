@@ -77,6 +77,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFirst.count`: files: at least so many will come, so the first one alone is not all of it. to: the share that is reached with the last one
 - `createFirst.done`: the line needs .4 s to its end. Embers and pages would go on for ever, also without a page to be seen on
 
+## src/ui/fit.ts
+
+- `lineSizes`: both lines of a title get the same width. A box without room measures 0, and a phone did draw one: 0 divided by 0 made a canvas without size, and every title after it stayed unprepared
+
 ## src/ui/floor.ts
 
 - The open world on the screen: a name over everybody's head and one line with what Space does right now. Both can be tapped as well.

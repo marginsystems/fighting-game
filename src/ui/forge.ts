@@ -3,6 +3,7 @@ import type { LOGO } from './logo.ts'
 import type { Springs } from './spring.ts'
 import { aside, helping } from '../aside/index.ts'
 import { distances } from '../aside/distances.ts'
+import { lineSizes } from './fit.ts'
 import { DISPLAY } from './fonts.ts'
 import { springs, loop, picture } from './spring.ts'
 
@@ -259,11 +260,9 @@ function createForge(canvas: HTMLCanvasElement) {
       made.draw(ink, s, pad, pad)
       return drawn(text, made, w, h, s, [(p.w * s) / 2, (p.h * s) / 2], made.foot?.(s))
     }
-    const full = Math.min(wide * ratio, Math.max(...lines.map((t) => measure(t, px)))),
-      size = lines.map((t) => {
-        const m = measure(t, px)
-        return lines.length > 1 || m > full ? (px * full) / m : px
-      }),
+    const long = lines.map((t) => measure(t, px)),
+      full = Math.min(wide * ratio, Math.max(...long)),
+      size = lineSizes(long, px, full),
       caps = size.map((n: number) => n * 0.8),
       air = lead * px,
       tall = caps.reduce((x, y) => x + y, 0) + air * (lines.length - 1)
