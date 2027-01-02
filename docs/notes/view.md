@@ -171,6 +171,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/view/lesser.ts
 
 - Three lists for every part of a fighter on phones: all of it for a close look, a shorter one for the fight, where a fighter is 400 dots high, and the shortest for the mirror. Before, a fighter of 131,000 triangles was worked out whole for the picture, the mirror and the shadow.
+- All three lists lie in one buffer, and a picture draws a stretch of it. With a buffer for each, three.js described the whole part to the card again whenever the list changed: 200 attributes and 250 buffers a picture
 - `lesser`: puts the list in place right before three.js draws, and the old one back after it. A part that has got another list meanwhile (a cut) is drawn with that one
 - `DOT`: metres that a dot of the screen covers at the fighter. From here on the shorter list is enough
 - `Use`: face and firm get shorter lists. strands stay whole: hair is made of single cards and vanished. small is not in the mirror at all

@@ -10,9 +10,13 @@ await simplifierReady()
 
 function drawn(use: Use, away = 4) {
   const seen: number[] = []
+  const buffers = new Set<unknown>()
   const gl: Drawer = {
     info: { render: { triangles: 0 } },
-    renderBufferDirect: (_camera, _scene, geometry) => seen.push((geometry.index?.count ?? 0) / 3),
+    renderBufferDirect: (_camera, _scene, { index, drawRange }) => {
+      if (drawRange.count < Infinity) buffers.add(index)
+      seen.push(Math.min(index?.count ?? 0, drawRange.count) / 3)
+    },
   }
   const light = lesser(gl)
   const geometry = new SphereGeometry(0.3, 120, 80)
@@ -34,6 +38,8 @@ function drawn(use: Use, away = 4) {
   light.picture(null)
   draw()
   assert.equal(geometry.index, whole)
+  assert.deepEqual(geometry.drawRange, { start: 0, count: Infinity })
+  assert.equal(buffers.size, 1, 'one buffer for the picture and the mirror')
   return { seen, whole: (whole?.count ?? 0) / 3 }
 }
 

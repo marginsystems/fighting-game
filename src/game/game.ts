@@ -18,6 +18,7 @@ import { createMemory, createBookmark } from './settings.ts'
 import { createPace } from './pace.ts'
 import { createQuality } from './quality.ts'
 import { createRate } from './rate.ts'
+import { createPurse, type Purse } from './spent.ts'
 import { createShots } from './shots.ts'
 import { createHall } from './hall.ts'
 import { createBoxes } from './training.ts'
@@ -90,6 +91,7 @@ export interface Game extends GameSession {
   act: (...args: Action) => void
   beat(real: number): void
   readonly every: number
+  readonly spent: Purse
   tick(real: number, gap?: number): void
 }
 export function createGame({
@@ -120,6 +122,7 @@ export function createGame({
     left = 0,
     heard = 1,
     idle = 0,
+    playing = false,
     quiet = 0,
     dirty = true,
     drawn = false,
@@ -140,6 +143,7 @@ export function createGame({
     tired = false
   const lasts = memory.lasts && bookmark.works
   safe(() => ui.set?.({ light: !!world.light, lasts }))
+  const spent = createPurse()
   const rate = createRate(),
     quality = createQuality(
       (k) => {
@@ -371,7 +375,11 @@ export function createGame({
       tapped[side] |= bit
     },
     act: (...args: Action) => flow.act(...args),
-    beat: (real: number) => quality.beat(real),
+    spent,
+    beat(real: number) {
+      quality.beat(real)
+      spent.add('turn', real * 1000)
+    },
     get every() {
       return quality.every
     },
@@ -411,9 +419,15 @@ export function createGame({
         )
       }
       if (!still) {
-        const n = rate.tick(gap, !this.paused && flow.place === 'fight')
+        const plays = !this.paused && flow.place === 'fight',
+          n = rate.tick(gap, plays)
+        if (!plays || !playing) spent.take()
+        playing = plays
         if (n != null) safe(() => ui.set?.({ ran: rate.ran }))
-        if (n != null && settings.rate) safe(() => ui.rate?.(n))
+        if (n != null) {
+          const where = spent.take()
+          if (settings.rate) safe(() => ui.rate?.(n, where))
+        }
         if (flow.place === 'names') rate.clear()
       }
       visit?.tick(!this.paused && flow.playing && m?.phase === 'fight')
@@ -424,7 +438,9 @@ export function createGame({
         if (dirty || ++idle % 12 === 0) {
           dirty = false
           keep(() => (flow.strolls ? stroll(0, 0) : world.update(match(), left / DT, 0, 0, 0, cinema.over)))
+          const from = performance.now()
           keep(() => world.render())
+          spent.add('draw', performance.now() - from)
         }
         return
       }
@@ -501,7 +517,9 @@ export function createGame({
       safe(() => audio.update?.(match(), real, world.stage))
       if (!blind || !drawn) {
         drawn = true
+        const from = performance.now()
         keep(() => world.render())
+        spent.add('draw', performance.now() - from)
       }
       keep(() => boxes.draw(match()))
     },

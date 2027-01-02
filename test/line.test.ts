@@ -83,6 +83,17 @@ test('a card that keeps up never loses a picture to it', () => {
     assert.equal(r.left, 0, `${cost} ms at ${hz}`)
   }
 })
+test('the line knows how long the card took for a picture', () => {
+  const quick = card(8)
+  quick.run(2000)
+  const soon = quick.line.took()
+  assert.ok(soon > 0 && soon < 18, `${soon}`)
+  assert.equal(quick.line.took(), 0, 'told once')
+  const slow = card(40)
+  slow.run(4000)
+  const long = slow.line.took()
+  assert.ok(long > 40 && long < 140, `${long}`)
+})
 test('a slow card keeps its place even when a picture takes longer than half a second', () => {
   for (const cost of [250, 750, 1500, 5000]) {
     const m = card(cost),

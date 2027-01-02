@@ -320,6 +320,41 @@ test('a computer is never held at 30, and neither is somebody who chose the size
   p.run(20)
   assert.deepEqual([p.q.every, p.k], [1, 1])
 })
+function worked(q: ReturnType<typeof createQuality>, seconds: number, work: number, card = 0) {
+  const vsync = (need: number) => Math.max(1, Math.ceil(need * 60 - 1e-6)) / 60
+  let pictures = 0
+  let turns = 0
+  for (let t = 0, last = 0, sent = -1; t < seconds;) {
+    let turn = 1 / 60
+    if (++turns >= q.every && t - sent >= card) {
+      turns = 0
+      sent = t
+      const gap = t - last
+      last = t
+      pictures++
+      q.tick(gap, false)
+      turn = q.looking ? turn : vsync(work)
+    }
+    t += turn
+    q.beat(turn)
+  }
+  return pictures / seconds
+}
+test('a phone held back by its processor keeps every turn, for a turn left out would only be lost', () => {
+  const q = createQuality(() => {}, { even: true })
+  worked(q, 30, 0.03)
+  assert.equal(q.every, 1)
+  assert.ok(worked(q, 10, 0.03) > 29)
+})
+test('a phone at every second turn goes back to every turn once its processor slows down', () => {
+  const q = createQuality(() => {}, { even: true })
+  worked(q, 30, 0.008, 0.025)
+  assert.equal(q.every, 2)
+  const slow = worked(q, 2, 0.03)
+  assert.equal(q.every, 1)
+  assert.ok(slow > 22, `${slow}`)
+  assert.ok(worked(q, 20, 0.03) > 29)
+})
 test('the ladder rises, then goes on for ever, and the streak counts', () => {
   for (let n = 1; n < RUNGS.length; n++) assert.ok(rung(n).level >= rung(n - 1).level)
   assert.equal(rung(0).level, 1)

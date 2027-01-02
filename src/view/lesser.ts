@@ -1,12 +1,18 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { listOf, shorter } from './fewer.ts'
 import type { Drawer } from './patches.ts'
 
+interface Span {
+  from: number
+  many: number
+}
 interface Lists {
   whole: THREE.BufferAttribute
   stamp: number
-  fight: THREE.BufferAttribute
-  mirror: THREE.BufferAttribute
+  all: THREE.BufferAttribute
+  near: Span
+  fight: Span
+  mirror: Span
 }
 interface Limit {
   off: number
@@ -23,7 +29,6 @@ const LIMITS = {
   mirror: { off: 0.01, normal: 0.3 },
 }
 const DOT = 0.002
-const NONE = new THREE.BufferAttribute(new Uint16Array(0), 1)
 const known = new WeakMap<THREE.BufferGeometry, Lists>()
 
 export type Use = 'face' | 'firm' | 'strands' | 'small'
@@ -34,11 +39,20 @@ export function lessen(geometry: THREE.BufferGeometry, use: Use): void {
   const thinned = use === 'face' || use === 'firm'
   const less = ({ off, normal }: Limit, long: ArrayLike<number>) =>
     thinned ? shorter(geometry, { enough: 0, off, allowed: { normal, uv: 0.02 }, bend: true, sewn: true }, long) : null
-  const near = less(use === 'face' ? LIMITS.face : LIMITS.fight, whole.array)
-  const fight = near ? listOf(geometry, near) : whole
-  const far = less(LIMITS.mirror, fight.array)
-  const mirror = far ? listOf(geometry, far) : use === 'small' ? NONE : fight
-  known.set(geometry, { whole, stamp: whole.version, fight, mirror })
+  const few = less(use === 'face' ? LIMITS.face : LIMITS.fight, whole.array)
+  const far = less(LIMITS.mirror, few ?? whole.array)
+  const all = new Uint32Array(whole.count + (few?.length ?? 0) + (far?.length ?? 0))
+  const near = { from: 0, many: whole.count }
+  all.set(whole.array)
+  if (few) all.set(few, whole.count)
+  const fight = few ? { from: whole.count, many: few.length } : near
+  if (far) all.set(far, all.length - far.length)
+  const mirror = far
+    ? { from: all.length - far.length, many: far.length }
+    : use === 'small'
+      ? { from: 0, many: 0 }
+      : fight
+  known.set(geometry, { whole, stamp: whole.version, all: listOf(geometry, all), near, fight, mirror })
 }
 
 export function dotAt(camera: THREE.PerspectiveCamera, high: number, world: THREE.Matrix4): number {
@@ -56,16 +70,27 @@ export function lesser(gl: Drawer): Lesser {
   if (draw)
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
       const lists = known.get(geometry)
-      if (!lists || !eye || geometry.index !== lists.whole || lists.whole.version !== lists.stamp)
+      const { start, count } = geometry.drawRange
+      if (
+        !lists ||
+        !eye ||
+        group ||
+        start ||
+        count < Infinity ||
+        geometry.index !== lists.whole ||
+        lists.whole.version !== lists.stamp
+      )
         return draw(camera, scene, geometry, material, object, group)
-      const list =
-        mirrored && scene ? lists.mirror : dotAt(eye, dots, object.matrixWorld) < DOT ? lists.whole : lists.fight
-      if (!list.count) return
-      geometry.index = list
+      const { from, many } =
+        mirrored && scene ? lists.mirror : dotAt(eye, dots, object.matrixWorld) < DOT ? lists.near : lists.fight
+      if (!many) return
+      geometry.index = lists.all
+      geometry.setDrawRange(from, many)
       try {
         draw(camera, scene, geometry, material, object, group)
       } finally {
         geometry.index = lists.whole
+        geometry.setDrawRange(start, count)
       }
     }
   return {

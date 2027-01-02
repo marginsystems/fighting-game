@@ -137,7 +137,11 @@ export async function start(first: First | null, visit: Visit | null): Promise<b
         last = t
         if (!ui.box.inert) {
           if (!document.hidden) log?.frame(gap, game, ui.open)
+          const from = performance.now()
           game.tick(Math.min(0.05, gap), gap)
+          game.spent.add('code', performance.now() - from)
+          const card = line.took()
+          if (card) game.spent.add('card', card)
           line.sent()
         }
       }

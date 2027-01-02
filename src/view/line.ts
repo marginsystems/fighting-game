@@ -16,6 +16,7 @@ interface RenderLine {
   full(): boolean
   sent(): void
   readonly long: number
+  took(): number
 }
 
 const MOST = 3,
@@ -67,19 +68,28 @@ export function createLine<Fence extends object = WebGLSync>(
       get long() {
         return 0
       },
+      took: () => 0,
     }
   let wait = STUCK,
     progress = 0,
-    retry = false
+    retry = false,
+    late = 0
+  const since: number[] = []
   return {
     get long() {
       return way.length
+    },
+    took() {
+      const was = late
+      late = 0
+      return was
     },
     full() {
       const count = way.length
       while (way.length && c.getSyncParameter(way[0], c.SYNC_STATUS ?? 0x9114) !== c.UNSIGNALED) {
         c.deleteSync(way[0])
         way.shift()
+        late = clock() - (since.shift() ?? 0)
       }
       if (!way.length) wait = STUCK
       else if (way.length < count) {
@@ -99,11 +109,13 @@ export function createLine<Fence extends object = WebGLSync>(
       if (!mark) return
       if (retry) {
         const tail = way.pop()
+        since.pop()
         if (tail) c.deleteSync(tail)
         if (wait < 4000) wait *= 2
       }
       if (!way.length) progress = now
       way.push(mark)
+      since.push(now)
       c.flush()
     },
   }

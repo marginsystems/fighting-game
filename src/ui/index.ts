@@ -1,5 +1,6 @@
 import type { Device } from '../game/keys.ts'
 import type { Profile } from '../game/online.ts'
+import type { Spent } from '../game/spent.ts'
 import type { Finisher } from '../sim/types.ts'
 import type {
   Act,
@@ -100,7 +101,7 @@ export interface UI {
   result(data: Partial<Result>): void
   resultLine(text: string): void
   set(values: Partial<UIConfig>): void
-  rate(n: number | null): void
+  rate(n: number | null, spent?: Spent): void
   drill(progress: DrillProgress | null): void
   floor(display: FloorDisplay | null, device: Device): void
   training(data: boolean | TrainingFrame): void
@@ -210,6 +211,11 @@ export function createUI(
   const count = el('span.value'),
     rate = el('div.rate', { 'aria-hidden': 'true' }, count, el('span', 'fps')),
     digits = wheels(count, 3, { how: { f: 6, z: 1 }, align: 'right' }),
+    shares = (['turn', 'code', 'draw', 'card'] as const).map((part) => {
+      const ms = el('span.value')
+      rate.append(el('span.share', ms, el('span', part)))
+      return { part, roll: wheels(ms, 3, { how: { f: 6, z: 1 }, align: 'right' }) }
+    }),
     rated = move(rate, { y: 6, o: 0 })
   box.append(rate)
   let wide: Visibility | null = null,
@@ -244,6 +250,7 @@ export function createUI(
     foundry?.size(w, h)
     hud.size()
     digits.size()
+    for (const { roll } of shares) roll.size()
     calls.size(w, h)
     touch.size(w, h)
     kit.size()
@@ -554,9 +561,11 @@ export function createUI(
       if (values.keys) config.keys = values.keys.map((k) => ({ ...k }))
       kit.refresh()
     },
-    rate(n) {
+    rate(n, spent) {
       if (n == null) return rated.to({ y: 6, o: 0 }, SNAP)
-      digits.set(n, rated.at('o') < 0.05)
+      const still = rated.at('o') < 0.05
+      digits.set(n, still)
+      for (const { part, roll } of shares) roll.set(spent?.[part] ?? 0, still)
       rated.to({ y: 0, o: 1 }, SNAP)
     },
     drill: kit.panel.drill,

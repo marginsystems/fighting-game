@@ -476,6 +476,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
   - smaller did not help, down to the smallest (a screen that waits shows no gain until a whole picture is saved): back to the last size that did, as soon as nobody fights
   - the larger picture only held as long as nobody fought
 - `createQuality.every`: turns of the page for one picture. A phone that cannot hold 60 at the smallest size showed 45 pictures of unequal length, and got hot on top of it. It gets every second turn instead: an even 30, and the size it had given up comes back step by step between the fights
+- `createQuality.beat`: every second turn only helps while the page itself turns fast and the graphics chip is behind. A hot iPhone 14 Pro Max needs 30 to 40 ms of processor for a picture: there a turn left out is simply lost, about 25 pictures a second became 17. So `BRISK` is asked before the halving, and three slow dozens of turns (`LAZY`) end it
   - `AGAIN`: pictures until 60 is tried once more, between two fights. Each try that fails doubles it
   - `SURE`: so many good looks in a row, and the 60 stays
 - `createQuality.tick.calm`: more was too much: back, and try again much later
@@ -486,6 +487,11 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `STOOD`: a page that stood still for a moment (another tab, a call, a phone that is looked at through a computer) says nothing about the machine. A longer gap than this ends the piece it lies in without a word.
 - `createRate.tick`: real: seconds since the last picture. plays: somebody fights or walks right now, for menus draw less often. Gives the number every half second, otherwise null.
 - `createRate.ran`: what the whole fight had, once there is enough of it: the average and the slowest half second.
+
+## src/game/spent.ts
+
+- Where the time of a picture goes, in milliseconds, next to the frame rate in the corner. Only the phone itself can tell whether its processor or its graphics chip is the limit, and Safari has no timer for the chip
+- `turn`: from one turn of the page to the next. `code`: the rules, the bodies and the signs. `draw`: three.js and the handing over of its calls, paused pictures too. The first turn after a pause empties the purse first (`game.ts`, `playing`), so the last paused picture and its `code` sample never reach the first window. `card`: from handing a picture over until the chip is done with it, seen once a turn, so up to one turn too long
 
 ## src/game/reads.ts
 

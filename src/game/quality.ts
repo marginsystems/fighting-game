@@ -30,6 +30,8 @@ const SLOW = 1 / 55,
   QUICKER = 0.8,
   TURN = 1 / 60,
   AGAIN = 1800,
+  BRISK = 1 / 50,
+  LAZY = 1 / 42,
   SURE = 8
 
 export function createQuality(
@@ -62,7 +64,9 @@ export function createQuality(
     every = 1,
     held = 0,
     again = AGAIN,
-    proof = 0
+    proof = 0,
+    turn = 0,
+    lazy = 0
   const empty = () => {
     times = []
     dull = sum = 0
@@ -93,7 +97,7 @@ export function createQuality(
   const halve = (size: number) => {
     forget()
     every = 2
-    held = proof = 0
+    held = proof = lazy = 0
     back = size
     room = 4
   }
@@ -105,6 +109,14 @@ export function createQuality(
     good = kept
     again = Math.min(again * 2, AGAIN * 8)
     set(LEAST)
+  }
+  const release = () => {
+    const kept = back || k
+    forget()
+    every = 1
+    lazy = 0
+    back = kept > k ? kept : 0
+    rest = REST
   }
   const tell = (time: number) => {
     if (!given && time > 1 / 45) {
@@ -131,6 +143,9 @@ export function createQuality(
       if (beats.length < LOOK) return
       const usual = beats.sort((a, b) => a - b)[LOOK >> 1]
       beats = []
+      turn = usual
+      lazy = every > 1 && usual > LAZY ? lazy + 1 : 0
+      if (lazy >= 3) release()
       if (usual > pace * QUICKER) return
       pace = usual
       forget()
@@ -199,7 +214,7 @@ export function createQuality(
           return
         }
         if (++slow < 2) return
-        if (even && every === 1 && pace < TURN * 1.2 && k <= LEAST) {
+        if (even && every === 1 && pace < TURN * 1.2 && turn < BRISK && k <= LEAST) {
           tell(time)
           halve(useless ? good : k)
           return
