@@ -126,11 +126,12 @@ export interface FloorTag {
   near: boolean
   away: boolean
   hot: boolean
+  cpu?: boolean
   at?: number[]
 }
 
 export interface SearchSign {
-  what: 'search' | 'lost' | 'found'
+  what: 'search' | 'lost' | 'room' | 'found'
   name: string
   seconds: number
 }
@@ -139,10 +140,13 @@ export interface FloorDisplay {
   head: string
   tip: string
   what: string
-  action?: 'search' | 'find'
+  action?: 'search' | 'find' | 'join'
   id: string
   name: string
   text: string
+  goal?: string
+  room?: boolean
+  long?: boolean
   tags: FloorTag[]
 }
 
@@ -192,6 +196,7 @@ export interface Pause {
   training?: boolean
   online?: boolean
   searching?: boolean
+  room?: boolean
   device?: Device
 }
 
@@ -245,6 +250,7 @@ export interface Result {
   alone?: boolean
   public?: boolean
   ladder?: string
+  hall?: boolean
   next?: string
   note?: string
   lesson?: string

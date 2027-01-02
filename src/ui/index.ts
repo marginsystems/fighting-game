@@ -86,7 +86,7 @@ export interface UI {
   toast(text: string, seconds?: number): Promise<void>
   title(data?: { best?: number }): void
   school(data?: School): void
-  opponent(state: 'idle' | 'ready' | 'search'): void
+  opponent(state: 'idle' | 'ready' | 'search' | 'room'): void
   coach(data: Coach | null): void
   search(sign: SearchSign | null): void
   held(labels: readonly string[]): void

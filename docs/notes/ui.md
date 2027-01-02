@@ -95,7 +95,11 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `createFloorSigns.names`: the one who can be challenged keeps the place right over the head, the others make room
 - `createFloorSigns.names.full`: no room left under the fight display, or in the smallest box: this name waits until there is
 
+- `createFloorSigns.tag.cpu`: a second line under the name says Computer. A name without it is a real player
+
 ### What the button does. The old line leaves upward while the new one arrives
+
+- `goal`: what there is to do for somebody who is alone. Until the first steps are made it also says how to walk
 
 - `createFloorSigns.set`: d: what createFloor().look() gives, with at: [x, y] of every name in the picture (0 to 1, y up), or null while there is nothing to show
 
@@ -103,7 +107,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - One line under the clock while a search for an opponent runs, over whatever is played meanwhile: how long it has taken, whether the line is lost, and who was found. A tap cancels. It is not in the order of the menus: the pause menu has **Cancel search** for keys and gamepads.
 - `createSearchStrip.set`: words change through `turning`, digits through `wheels`. Only a found opponent gives it a push.
-- On touch it stands below the pause button (`--under`), in the smallest box beside it, and in the hall, where the pause button goes up, it goes up as well. Messages and prompts make room for it while `data-seek` is set.
+- On touch it stands below the pause button (`--under`), in the smallest box beside it, and in the hall, where the pause button goes up, it goes up as well. Messages and prompts make room for it while `data-seek` is set. In the smallest box it always starts from the middle and runs to the right, with or without touch keys, so it glides to its place when the pause menu takes the keys away. Only the strip animates `top`: a message that goes low must not travel across the picture.
 - `dial`: the first wheel of the minutes is empty below ten and takes no room there
 
 ## src/ui/forge.ts
@@ -243,6 +247,7 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## src/ui/online.ts
 
 - `createOnline`: Keep keyboard/gamepad navigation on the same controls a finger can tap.
+- `createOnline.fill`: the two rows under the invite link share one line, or the last one falls off the smallest screen.
 
 ## src/ui/casting.ts
 

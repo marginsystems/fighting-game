@@ -170,9 +170,17 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 - `dice`: everybody comes in somewhere by chance: here Ann on the right and Cid on the left, out of the way that Bob walks
 - `him`: Bob walks, and Ann sees him walk
 
+## test/flow-room.test.ts
+
+- The private room that stays open while its owner fights the computer: a hidden page keeps it, the friend is announced, its end or its closing leaves the fight alone, and the visit counts none of it as a public search.
+
+## test/flow-scout.test.ts
+
+- The line that hears of a waiting opponent, in the hall and on a result: it takes nobody along, it is renewed after two minutes, and it is patient with a relay that is not there.
+
 ## test/flow-search.test.ts
 
-- The search for an opponent against a small relay made of arrays. Time is set by hand, so the three seconds of the notice and the five minutes of the queue take no time.
+- The search for an opponent on the relay of `test/lone.ts`. Time is set by hand, so the three seconds of the notice and the five minutes of the queue take no time.
 - What it guards: the hall line stays open beside the queue, a ladder fight goes on under the search, a found opponent is announced before the fight makes room, the run is there again after the duel, an opponent who leaves too early starts the search again, and `queue`, `paired` and `cancel` are told once each. A fight against the computer is never told as a found opponent.
 
 ## test/flow.test.ts
@@ -232,6 +240,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 
 - `prompt`: As in a real knockout, earlier inputs must go away when the prompt opens.
 
+## test/hall-rival.test.ts
+
+- The computer in the open world. It waits, it says what it is, no fight starts without a press, a real player makes it leave, and the ladder goes on from the hall. The last test walks every fighter through every arena, also those whose bodies are not in this repository.
+
 ## test/input.test.ts
 
 - Controls: no press gets lost, nothing keeps walking, keys can be changed and are remembered, gamepads may come and go.
@@ -284,6 +296,10 @@ What the code does not say by itself: reasons, measured numbers and traps, by fi
 ## test/line.test.ts
 
 - `card`: a card that is through with a picture so many ms after the one before, on a screen of 60
+
+## test/lone.ts
+
+- One player against a small relay made of arrays, with a clock that is set by hand. `test/flow-search.test.ts`, `test/hall-rival.test.ts`, `test/flow-scout.test.ts` and `test/flow-room.test.ts` share it.
 
 ## test/maker.test.ts
 

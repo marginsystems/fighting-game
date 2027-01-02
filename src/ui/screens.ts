@@ -306,7 +306,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const items = [
           { text: 'Resume', go: () => act('resume') },
           d.searching && {
-            text: 'Cancel search',
+            text: d.room ? 'Close room' : 'Cancel search',
             go: () => {
               act('find')
               act('resume')
@@ -342,7 +342,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
           { text: d.online ? 'Change fighter' : 'Choose fighters', go: () => act('select') },
           { text: d.online ? 'Leave' : 'Leave the fight', go: () => act('title') },
         ],
-        kind = `${!!d.training} ${!!d.online} ${config.slow} ${!!d.searching}`
+        kind = `${!!d.training} ${!!d.online} ${config.slow} ${!!d.searching} ${!!d.room}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({ label: 'Paused', role: 'menu', nav, items, onBack: () => act('resume') })
@@ -570,7 +570,7 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       headline = '',
       rows: { wheel: ReturnType<typeof wheels>; goal: number }[] = []
     const next = (d: Partial<Result> = {}) => {
-      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson} ${d.practice} ${d.ladder}`
+      const kind = `${!!d.online} ${!!d.alone} ${config.slow} ${d.public} ${d.lesson} ${d.practice} ${d.ladder} ${d.hall}`
       if (s.list && s.for === kind) return
       s.for = kind
       s.list = list({
@@ -586,8 +586,8 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
           },
           !d.online && lighter('Runs smoother'),
           d.ladder && { text: 'Back to the ladder', note: d.ladder, go: () => act('continueFight') },
-          d.online && { text: 'Open world', go: () => act('world') },
-          { text: 'Choose fighters', go: () => act('select') },
+          (d.online || d.hall) && { text: 'Open world', go: () => act('world') },
+          !d.hall && { text: 'Choose fighters', go: () => act('select') },
           { text: 'Leave', go: () => act('title') },
         ],
         onBack: () => act('title'),
@@ -599,14 +599,17 @@ export function createScreens({ root, foundry, nav, act, config, changed, roster
       const row = menuOf(s).rows.find((r) => r.name === 'find')
       if (!row) return
       const busy = state === 'search',
+        room = state === 'room',
         ready = state === 'ready'
       element(row.box.querySelector('.label')).textContent = busy
         ? 'Cancel search'
-        : ready
-          ? 'Opponent waiting'
-          : 'Find opponent'
+        : room
+          ? 'Close room'
+          : ready
+            ? 'Opponent waiting'
+            : 'Find opponent'
       const note = element(row.box.querySelector('.note'))
-      note.textContent = busy ? 'Searching…' : ready ? 'Join' : 'Online'
+      note.textContent = busy ? 'Searching…' : room ? 'Waiting for your friend' : ready ? 'Join' : 'Online'
       row.box.classList.toggle('waiting', ready)
       menuOf(s).size()
     }

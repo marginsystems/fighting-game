@@ -4,7 +4,7 @@ import { el } from './dom.ts'
 import { icon, SHUT } from './glyphs.ts'
 import { HIT, move, SNAP, SOFT, wheels } from './spring.ts'
 
-const WORD = { search: 'Searching', lost: 'Reconnecting' }
+const WORD = { search: 'Searching', lost: 'Reconnecting', room: 'Room open' }
 
 interface SearchStrip {
   box: HTMLElement
@@ -32,7 +32,7 @@ export function createSearchStrip({ root, act }: { root: HTMLElement; act: Act }
       {
         type: 'button',
         tabindex: '-1',
-        'aria-label': 'Cancel search',
+        'aria-label': 'Cancel',
         onclick: (e) => {
           e.stopPropagation()
           button.blur()

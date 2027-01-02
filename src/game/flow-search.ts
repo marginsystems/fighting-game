@@ -15,6 +15,7 @@ interface SearchOptions {
 
 interface Search {
   start(): void
+  host(): void
   stop(): void
   hide(): void
   wake(): boolean
@@ -51,8 +52,15 @@ export function createSearch({ state, dial, now = () => performance.now() }: Sea
       began = now()
       begin()
     },
+    host() {
+      state.searching = true
+      began = now()
+      wait = tries = 0
+      away = lost = false
+    },
     stop() {
       state.searching = away = false
+      state.room = ''
       drop()
     },
     hide() {
@@ -71,8 +79,9 @@ export function createSearch({ state, dial, now = () => performance.now() }: Sea
     },
     ended(code) {
       state.seek = null
-      if (code === 'version' || (code === 'busy' && tries >= TWICE)) {
+      if (state.room || code === 'version' || (code === 'busy' && tries >= TWICE)) {
         state.searching = false
+        state.room = ''
         return false
       }
       lost = code !== 'timeout'
@@ -81,6 +90,7 @@ export function createSearch({ state, dial, now = () => performance.now() }: Sea
     },
     found(name) {
       state.searching = false
+      state.room = ''
       rival = name
       enters = now() + NOTICE
       return new Promise<void>((go) => setTimeout(go, NOTICE))
@@ -100,7 +110,11 @@ export function createSearch({ state, dial, now = () => performance.now() }: Sea
     sign() {
       if (rival) return { what: 'found', name: rival, seconds: Math.max(1, Math.ceil((enters - now()) / 1000)) }
       if (!state.searching || away) return null
-      return { what: lost ? 'lost' : 'search', name: '', seconds: Math.floor((now() - began) / 1000) }
+      return {
+        what: state.room ? 'room' : lost ? 'lost' : 'search',
+        name: '',
+        seconds: Math.floor((now() - began) / 1000),
+      }
     },
   }
 }

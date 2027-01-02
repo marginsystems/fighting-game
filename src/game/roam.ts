@@ -145,6 +145,10 @@ export interface Roam {
   rest(): void
   step(keys: number, f: Pick<Fighter, 'state' | 'x' | 'prevX' | 'air'>, people?: Pedestrian[]): number
 }
+export const entry = (random: () => number): [x: number, z: number] => [
+  (random() * 2 - 1) * 3.4,
+  random() * 2.4 + (ground.lane === DECK ? -1.2 : 0.4),
+]
 export function createRoam(random = Math.random): Roam {
   const me = {
     x: 0,
@@ -170,8 +174,7 @@ export function createRoam(random = Math.random): Roam {
     enter() {
       if (placed === ground) return
       placed = ground
-      me.x = (random() * 2 - 1) * 3.4
-      me.z = random() * 2.4 + (ground.lane === DECK ? -1.2 : 0.4)
+      ;[me.x, me.z] = entry(random)
       me.y = 0
       me.yaw = me.x > 0 ? Math.PI * 0.86 : Math.PI * -0.14
       Object.assign(me.was, { x: me.x, z: me.z, y: 0, yaw: me.yaw })

@@ -8,6 +8,11 @@ import { words } from './controls.ts'
 const LIFT = 1.05,
   FREE: Record<string, number> = { wide: 0.05, tall: 0.07, low: 0.125, mini: 0.19 }
 
+const MOVE: Record<Device, string> = {
+  touch: 'Move with the stick',
+  pad: 'Left stick to move',
+  keys: 'WASD or arrows to move',
+}
 const TIP: Record<string, (labels: Labels, device: Device) => string> = {
   walk: (L, device: string) =>
     device === 'touch'
@@ -46,13 +51,13 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
 
   function tag(g: FloorTag) {
     const hot = el('b.hot', { 'aria-hidden': 'true' }, g.name),
-      inner = el('span.peer_', g.name, hot),
+      inner = el('span.peer_', g.name, hot, g.cpu && el('small', 'Computer')),
       e = el(
         'div.peer',
         {
           role: 'button',
           tabindex: '-1',
-          'aria-label': `Challenge ${g.name}`,
+          'aria-label': g.cpu ? `Fight ${g.name}, computer` : `Challenge ${g.name}`,
           onclick: (ev) => {
             ev.stopPropagation()
             if (on) act('meet', { id: g.id })
@@ -114,7 +119,7 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
         put.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - (y - up * LIFT * t.h)) < t.h * 0.98)
       )
         up++
-      const full = y - (up + 1) * LIFT * t.h < top - t.h * 0.1 || (shape === 'mini' && !g.near && !g.hot),
+      const full = y - (up + 1) * LIFT * t.h < top - t.h * 0.1 || (shape === 'mini' && !g.near && !g.hot && !g.cpu),
         foot = y - up * LIFT * t.h,
         dead = full || !free(x - half, foot - t.h, x + half, foot)
       if (dead !== t.dead) t.e.toggleAttribute('data-dead', (t.dead = dead))
@@ -151,24 +156,25 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
         sign,
         el('span', text),
       )
-  function fill({ what, action, name, id, text }: FloorDisplay, device: Device) {
+  function fill({ what, action, name, id, text, room }: FloorDisplay, device: Device) {
     const yes = cap(device === 'touch' ? '' : device === 'pad' ? 'View' : 'Space'),
       no = cap(device === 'keys' ? 'Back' : ''),
       go = (word: string) => button('meet-go', () => act('meet', { id }), yes, word),
       back = (word: string) => button('meet-no', () => act('refuse'), no, word)
     if (what === 'asked') return [el('b', name), el('span.does', 'wants to fight'), go('Fight'), back('Not now')]
     if (what === 'wait') return [el('span.does', 'Waiting for'), el('b', name), back('Take back')]
-    if (what === 'near') return [go(`Fight ${name}`)]
+    if (what === 'near' && !action) return [go(`Fight ${name}`)]
+    if (action === 'join') return [button('meet-go hot', () => act('find'), yes, 'Opponent waiting: join')]
     if (action === 'find') return [button('meet-go', () => act('find'), yes, 'Find opponent')]
     if (action)
       return [
-        button('meet-go', () => act('spar'), yes, 'Fight the computer'),
-        button('meet-no', () => act('find'), no, 'Cancel search'),
+        button('meet-go', () => act('spar'), yes, name ? `Fight ${name}` : 'Fight the computer'),
+        button('meet-no', () => act('find'), no, room ? 'Close room' : 'Cancel search'),
       ]
     return [el('span', what === 'off' ? text : 'Nobody else is here yet.')]
   }
   function say(d: FloorDisplay, device: Device) {
-    const next = [d.what, d.action, d.id, d.text, device].join()
+    const next = [d.what, d.action, d.id, d.name, d.text, d.room, device].join()
     if (next === key) return
     key = next
     if (now) {
@@ -195,8 +201,17 @@ export function createFloorSigns({ root, act, labels, free = () => true }: Floor
         shown.to({ o: on ? 1 : 0 }, on ? SOFT : SNAP)
       }
       if (!d) return
+      const goal = d.goal && d.goal + (d.tip === 'walk' ? ' · ' + MOVE[device] : '')
       head.set(
-        d.action === 'search' ? 'The search goes on while you fight' : TIP[d.tip]?.(labels(device), device) || d.head,
+        d.action === 'search'
+          ? d.room
+            ? 'The room stays open while you fight'
+            : d.long
+              ? 'Nobody yet. Invite a friend from the pause menu'
+              : 'The search goes on while you fight'
+          : d.action === 'join'
+            ? 'Somebody is looking for a fight'
+            : goal || TIP[d.tip]?.(labels(device), device) || d.head,
       )
       say(d, device)
       names(d.tags, w, h)

@@ -39,7 +39,7 @@ interface Sent {
   result?: Partial<Result>
   school?: School
   coach?: Coach | null
-  opponent?: 'idle' | 'ready' | 'search'
+  opponent?: 'idle' | 'ready' | 'search' | 'room'
   lobby?: Lobby
 }
 

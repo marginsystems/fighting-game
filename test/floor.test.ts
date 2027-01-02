@@ -9,6 +9,7 @@ import { Match } from '../src/sim/match.ts'
 import { IN } from '../src/sim/limits.ts'
 import { clear, createReport, createRoam, floorAt, near, spot, standOn, Trace, RUN } from '../src/game/roam.ts'
 import { table } from './table.ts'
+import { RIVAL } from '../src/game/hall-rival.ts'
 
 type SimSocket = Omit<GameSocket, 'onclose' | 'readyState'> & { readyState: number; onclose?(): void }
 interface Peer {
@@ -24,6 +25,8 @@ interface Peer {
   socket: SimSocket
 }
 
+const real = (p: { g: { flow: { others: { id: string }[] } } }) => p.g.flow.others.filter((g) => g.id !== RIVAL)
+
 function server() {
   const all: Peer[] = []
   const tell = (p: Peer, d: object) =>
@@ -35,6 +38,7 @@ function server() {
     const other = all.find((q) => q.id === d.to && q.on)
     if (d.t === 'hello') {
       p.hello = d
+      if (d.mode === 'watch') return tell(p, { t: 'error', code: 'version' })
       if (d.mode !== 'world') return tell(p, { t: 'waiting', code: 'XYA8K3DP' })
       p.on = true
       p.at = d.at
@@ -115,12 +119,15 @@ function server() {
     t.ui.floor = (d) => {
       t.ui.signs = d
     }
+    const latest = () => present(lines.filter((l) => l.hello.mode !== 'watch').at(-1))
     return {
       ...t,
-      lines,
+      get lines() {
+        return lines.filter((l) => l.hello.mode !== 'watch')
+      },
       wait,
       get line() {
-        return present(lines.at(-1))
+        return latest()
       },
       get panel() {
         return present(t.ui.signs)
@@ -129,7 +136,7 @@ function server() {
         return t.ui.signs
       },
       break: () => {
-        const p = present(lines.at(-1))
+        const p = latest()
         p.open = false
         leave(p)
         assert.equal(typeof p.socket.onclose, 'function')
@@ -294,7 +301,7 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
   await ann.wait()
   await bob.wait()
   cid.run(0.1)
-  assert.deepEqual(cid.g.flow.others, [], 'both have left the hall')
+  assert.deepEqual(real(cid), [], 'both have left the hall')
   assert.equal(cid.g.flow.place, 'fight')
   assert.equal(ann.g.flow.kind, 'online')
   assert.equal(bob.g.flow.kind, 'online')
@@ -303,7 +310,7 @@ test('everybody walks into one world, Space challenges, Space answers, and the f
   for (const p of [ann, bob]) {
     p.run(0.1)
     assert.equal(p.signs, null)
-    assert.deepEqual(p.g.flow.others, [])
+    assert.deepEqual(real(p), [])
   }
   ann.g.act('pause')
   ann.g.act('world')
@@ -336,7 +343,7 @@ test('without a connection one goes on walking, and finds the others again by it
   assert.equal(ann.g.flow.place, 'fight')
   assert.equal(ann.panel.what, 'off')
   assert.equal(ann.panel.text, 'Reconnecting…')
-  assert.deepEqual(ann.g.flow.others, [])
+  assert.deepEqual(real(ann), [])
   Object.assign(ann.g.flow.me, { x: 1, z: 2.5 })
   Object.assign(bob.g.flow.me, { x: -3, z: 0 })
   bob.run(0.3)
@@ -357,7 +364,7 @@ test('without a connection one goes on walking, and finds the others again by it
   await ann.wait()
   bob.run(0.1)
   assert.equal(ann.g.flow.connected, false)
-  assert.deepEqual(bob.g.flow.others, [])
+  assert.deepEqual(real(bob), [])
   ann.run(5)
   await ann.wait()
   assert.equal(ann.lines.length, 2)

@@ -64,10 +64,11 @@ export function createOnline({ kit, act }: { kit: Screens; act: Act }): (lobby: 
           },
           '.primary',
         )
-        body.append(box, copy)
-        note.textContent = 'Send the link or code to one friend.'
-      }
-      body.append(button('Cancel', back))
+        const close = button('Close', back),
+          spar = button('Fight the computer', () => act('spar'))
+        body.append(box, copy, el('div.duel-join', spar, close))
+        note.textContent = 'Send the link to one friend. The room stays open while you fight.'
+      } else body.append(button('Cancel', back))
     } else {
       const input = el('input.duel-entry', {
         type: 'text',

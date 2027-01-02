@@ -287,6 +287,7 @@ export function createFlow(options: FlowOptions): Flow {
       state.run = null
     }
     state.kept = null
+    state.hall = false
   }
   function title() {
     school.forget()
@@ -558,6 +559,7 @@ export function createFlow(options: FlowOptions): Flow {
         training: state.kind === 'training',
         online: together(),
         searching: state.searching,
+        room: !!state.room,
         device: input.deviceFor?.(0),
       }),
     )
@@ -628,7 +630,7 @@ export function createFlow(options: FlowOptions): Flow {
         } else if (state.run) prepareFight()
         break
       case 'spar':
-        if (meets()) prepareFight(true, 'fight')
+        network.spar()
         break
       case 'freePractice':
         if (!state.run) prepareFight()
@@ -858,10 +860,14 @@ export function createFlow(options: FlowOptions): Flow {
       if (keys && meets()) visit?.input('world')
       const [f, foe] = game.match.f
       foe.invincible = 9
-      return roam.step(keys, f, floor.people)
+      return roam.step(
+        keys,
+        f,
+        network.others.map((g) => g.trace.now),
+      )
     },
     get others() {
-      return [...floor.guests.values()]
+      return network.others
     },
     get meets() {
       return meets()

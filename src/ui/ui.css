@@ -381,6 +381,7 @@
 :is([data-shape=mini],[data-shape=low]) .duel-menu { gap: .3em; max-height: 94%; left: max(7em, var(--safe-l) + 60px) }
 :is([data-shape=mini],[data-shape=low]) .duel-menu .big { font-size: 2.6em }
 :is([data-shape=mini],[data-shape=low]) .duel-action, :is([data-shape=mini],[data-shape=low]) .duel-entry { padding-block: .22em; min-height: 34px }
+:is([data-shape=mini],[data-shape=low]) .duel-code:not(.url) { font-size: 1.9em; padding-block: .1em }
 :is([data-shape=mini],[data-shape=low]) .save-pick { top: calc(.7em + var(--safe-t)) }
 
 /* ---- the open world: names over the others, one line with what Space does ---- */
@@ -389,6 +390,7 @@
 .peer { position: absolute; left: 0; top: 0; width: 0; height: 0; cursor: pointer; outline: none }
 .peer_ { position: absolute; left: 0; bottom: 0; translate: -50% 0; padding: .35em .5em; white-space: nowrap; font: 640 .92em/1.1 "LR Text", sans-serif; text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 9px rgba(0, 0, 0, .7) }
 .peer_ .hot { position: absolute; inset: 0; padding: inherit; color: var(--hot) }
+.peer_ { text-align: center } .peer_ small { display: block; font-size: .74em; font-weight: 560; color: var(--dim) }
 .floor[data-on] :is(.peer:not([data-dead]) .peer_, .meet button) { pointer-events: auto }
 .meet { position: absolute; left: 0; right: 0; bottom: calc(2.3em + var(--safe-b)); display: grid; justify-items: center; gap: .3em; font-weight: 560; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 10px rgba(0, 0, 0, .55) }
 .meet::before { content: ''; position: absolute; z-index: -1; left: 50%; width: 34em; max-width: 100%; translate: -50% 0; top: -2em; bottom: -2em; background: radial-gradient(closest-side, rgba(6, 6, 6, .78), rgba(6, 6, 6, .54) 46%, rgba(6, 6, 6, .15) 80%, transparent) }
@@ -399,7 +401,7 @@
 .meet-say[data-what=off] { white-space: normal; text-wrap: balance; text-align: center; max-width: min(26em, 100vw - 24px) }
 .meet button { display: flex; align-items: center; gap: .5em; height: 32px; padding: 0 .7em; border: 0; border-radius: 3px; background: rgba(24, 23, 22, .62); color: var(--bone); font: inherit; text-shadow: none; cursor: pointer; touch-action: manipulation; outline: none }
 .meet button .key { margin: 0; font-size: .82em }
-.meet-say[data-what=asked] .meet-go { background: linear-gradient(110deg, #ffd89c, #ff993e); color: #1a0d07 } .meet-say[data-what=asked] .meet-go .key { background: rgba(26, 13, 7, .16) }
+:is(.meet-say[data-what=asked] .meet-go, .meet-go.hot) { background: linear-gradient(110deg, #ffd89c, #ff993e); color: #1a0d07 } :is(.meet-say[data-what=asked] .meet-go, .meet-go.hot) .key { background: rgba(26, 13, 7, .16) }
 [data-shape=low] .floor { font-size: 14px } [data-shape=tall] .floor { font-size: 15px } [data-shape=mini] .floor { font-size: 12px }
 [data-thumbs] .meet button { padding: 0 1em; height: 34px }
 [data-thumbs][data-shape=low] .meet { bottom: calc(1.6em + var(--safe-b)) }
@@ -550,9 +552,9 @@
 .seek-time { display: flex; align-items: center; color: var(--dim); font-variant-numeric: tabular-nums } .seek-time > span, .seek-left { display: flex } .seek .wheel { width: .56em; height: 1.2em } .seek .wheel b { height: 1.2em; line-height: 1.2em; max-width: none; overflow: visible; color: inherit; font-weight: inherit } .seek-left { color: var(--hot); font-weight: 740 }
 .seek-min .wheel:first-child { margin-left: -.56em }
 .seek-shut { display: flex } .seek-shut .icon { width: .78em; height: .78em; opacity: .74 } .seek:hover .icon { opacity: 1 }
-.seeking, .toast, .prompt, .drill { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) }
+.seeking, .toast, .prompt, .drill { transition: translate .42s cubic-bezier(.22, 1.12, .36, 1) } .seeking { transition-property: translate, top }
 [data-thumbs] .seeking { top: calc(var(--under) + 4px) } [data-floor][data-thumbs] .seeking { translate: 0 calc(-7.9em * var(--u, 1)) }
-[data-thumbs][data-shape=mini] .seeking { left: 50%; justify-content: flex-start; translate: 12px -36px } [data-floor][data-thumbs][data-shape=mini] .seeking { translate: -52px -14px } [data-shape=mini] .seek-long { display: none } [data-shape=mini] .seek-face b { max-width: 5.5em }
+[data-shape=mini] .seeking { left: 50%; justify-content: flex-start; translate: -54px 0 } [data-thumbs][data-shape=mini] .seeking { translate: 12px -36px } [data-floor][data-thumbs][data-shape=mini] .seeking { translate: -52px -14px } [data-shape=mini] .seek-long { display: none } [data-shape=mini] .seek-face b { max-width: 5.5em }
 .coach:not([inert]) ~ .seeking { top: calc(7.7 * clamp(15px, 1.3vw, 24px) + var(--safe-t)) }
 [data-shape=low] .coach:not([inert]) ~ .seeking { top: calc(70px + var(--safe-t)) }
 [data-shape=tall] .coach:not([inert]) ~ .seeking { top: calc(172px + var(--safe-t)) }

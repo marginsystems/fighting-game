@@ -232,7 +232,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createFlow.quickDuel`: this duel came out of a search, from the queue or from a challenge while the queue line was open. A result can observe a waiting public opponent without occupying a seat. Only a deliberate search can graduate into a live match.
 - `createFlow.backToResult`: Finding a partner is provisional. Either client can still fail to get both fighters or leave the ready screen before the relay starts play.
 - `createFlow.find`: starts the search or cancels it. The hall line stays open beside the queue line: the relay does not count a guest of the hall as seated, so one player may hold both. Leaving the hall for the queue hid two lonely players from each other: one searched, the other one walked through an empty hall.
-- `createFlow.hush`: closes only the line that watches the queue. The next fight, the school and a rematch use it, so the search survives them. `stopSearch` ends the search as well.
+- `createFlow.hush`: closes only the line that watches the queue (`flow-scout.ts`). The next fight, the school and a rematch use it, so the search survives them. `stopSearch` ends the search as well.
 - `createFlow.meet`: the queue line becomes the session. Over a fight or a lesson the name stands there for three seconds first. On a result nothing is interrupted, so the lobby comes at once.
 - `createFlow.fellThrough`: the duel ended before it started. Back to the result, to the same rung of the ladder, or to the hall. Only when the other one left does the search start again: a fighter that cannot load fails the next time too.
 - `createFlow.kept`: rung, streak and falls of the ladder run an online duel pushed aside. Taken before `quit` ends the run. `prepareFight` picks it up again once both fighters are loaded, `quit` drops it. It is always the player's own run: a second online fight from the hall still offers the way back to it.
@@ -636,6 +636,24 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 
 - `Hunch`: the computer reacts after 13 to 27 steps, too late for most blows. For Grok it sometimes senses a wind-up after 3 steps, more often for blows it has seen, with a rest of 6 to 10 seconds. That gives one and a half to two catches a match.
 
+## src/game/flow-scout.ts
+
+- The `watch` line: it only hears whether somebody with the same rules waits in the public queue, and holds no seat. It runs on a solo result and in the open world, never beside a search of one's own.
+- `createScout.listen.end`: the relay closes it after two minutes with no reason, like a lost line. Whether it lived for a minute tells the two apart: an old line is renewed at once, a short one waits five seconds and then twice as long each time, up to a minute. `version` is final.
+- `createScout.ready`: what the line said last. It counts only while the line is open, so nobody is sent into an empty queue by an old answer.
+- In the open world a waiting opponent comes before the computer: the line offers **Opponent waiting: join** even beside the rival of the ladder.
+
+## src/game/hall-rival.ts
+
+- The next rival of the ladder, standing in the open world while the player is alone there. To the picture it is a guest like any other (`Guest`, drawn by `src/view/guests.ts`), only its steps come from here and not from the relay. Nothing about it is sent to anybody.
+- It is never counted in "N fighters here", and its name always carries the word Computer.
+- `createRival.come`: on the other side of the player, the farthest of twelve tries, so walking over is the first thing to do and Space cannot start a fight by accident.
+- `createRival.update`: it trains, walks a few steps, and stops and turns as soon as the player is within `CLOSE`. It never walks up to anybody. `REACH` is where the line offers the fight.
+- `createNetwork.wait`: a real player always comes first. On a phone only one guest has a body (`guests.most`), so the rival leaves for the first one who walks in. Somebody who has been silent for six seconds (`away`) is no company, then it comes back. Through a short break of the line it stays where it is, but it does not appear in one.
+- `createNetwork.spar`: waits for `game.alone`, so the body in the hall is gone before the same fighter is loaded for the fight. A phone has no memory for both.
+- `FlowState.hall`: this ladder fight began in the hall, so its result offers the way back. `quit` clears it.
+- `createNetwork.look`: the rival is offered while the line to the relay is down too. A lost connection must not leave anybody with nothing to do.
+
 ## src/game/flow-search.ts
 
 - The search for a public opponent, apart from what is played meanwhile. It owns the clock on the strip and the tries, `flow-network.ts` owns the line itself (`state.seek`).
@@ -643,6 +661,7 @@ The menu flow selects modes and starts loads. `flow-state.ts` tracks the active 
 - `createSearch.found`: three seconds between the name and the duel. The relay allows 120 seconds for loading, so the notice costs nothing there.
 - `createSearch.hide`: a hidden page draws nothing and cannot answer, so its line is closed. `wake` opens a new one and says whether there was something to resume. The clock runs on, because the player has waited the whole time.
 - `createSearch.fresh`: the press that started the search must not count as the one that leaves for the computer.
+- `createSearch.host`: a private room waits in the same place as a search (`state.seek`), and `state.room` holds its code. It is never renewed: a new room has a new code, and the link that was sent would be dead. For the same reason a hidden page keeps it. It is not the public queue, so no `visit.queue`, `visit.paired` or `visit.cancel` belongs to it.
 
 ## src/game/flow-battle.ts
 

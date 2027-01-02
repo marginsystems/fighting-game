@@ -524,6 +524,7 @@ export function createBattle(
     }
     if (state.kind === 'ladder') {
       d.public = !!host
+      d.hall = state.hall
       d.lesson = visit?.guide === false ? '' : reads?.suggest(data.skills || []) || 'punish'
       d.practice = lessonsFor(m.f[0].kit, m.f[1].kit).find((topic) => topic.id === d.lesson)?.name
       visit?.result(d.public)
